@@ -121,8 +121,11 @@ panel_broker() {
     exit 1
   fi
 
-  local state_dir=${XDG_STATE_HOME:-$HOME/.local/state}
-  if [[ -s $state_dir/omarchy/drive-password.state ]]; then
+  # Keep the drive password journal stable until the helper finishes.
+  local state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy drive_lock
+  mkdir -p "$state_dir"
+  exec {drive_lock}>>"$state_dir/drive-password.lock"
+  if ! flock -n "$drive_lock" || [[ -s $state_dir/drive-password.state ]]; then
     echo "unfinished"
     exit 0
   fi

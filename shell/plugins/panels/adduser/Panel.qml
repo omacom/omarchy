@@ -609,9 +609,7 @@ Item {
         } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
           if (root.step === "role") {
             root.cancelAuto()
-            var pickAdmin = event.key === Qt.Key_Right
-            if (Commons.I18n.rightToLeft) pickAdmin = !pickAdmin
-            root.selectRole(pickAdmin)
+            root.selectRole(Util.readingKey(event) === Qt.Key_Right)
             event.accepted = true
           }
         }

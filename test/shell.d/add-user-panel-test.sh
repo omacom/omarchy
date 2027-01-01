@@ -116,7 +116,7 @@ check_disk_ready() { disk=""; }
 getent() { return 2; }
 add() { [[ $1 == "paneltestuser" && $2 == "--admin" && $new == "goodpass" ]] || exit 2; }
 SH
-sed -n '/^emit()/,/^}/p; /^fail_coded()/,/^}/p; /^run_session()/,/^}/p' "$ROOT/bin/omarchy-user-helper" |
+sed -n '/^emit()/,/^}/p; /^fail_coded()/,/^}/p; /^opens_disk()/,/^}/p; /^run_session()/,/^}/p' "$ROOT/bin/omarchy-user-helper" |
   sed "s|/run/lock/omarchy-user.lock|$tmpdir/user.lock|" >>"$mock_bin/omarchy-user-helper"
 echo 'run_session "$2" "${3:-}"' >>"$mock_bin/omarchy-user-helper"
 chmod +x "$mock_bin"/*
@@ -175,6 +175,13 @@ broker_out=$(MOCK_GROUPS=users run_broker_open_stdin 1 fail 0 '') || broker_rc=$
 (( broker_rc == 1 )) && [[ $broker_out == "fail not-admin" ]] || fail "standard users receive an administrator requirement" "$broker_out"
 pass "production panel broker distinguishes standard users from incorrect passwords"
 
+exec {change_lock}>"$tmpdir/state/omarchy/drive-password.lock"
+flock "$change_lock"
+broker_out=$(run_broker_open_stdin 0 fail 0 '')
+exec {change_lock}>&-
+[[ $broker_out == unfinished ]] || fail "an active password change blocks account creation" "$broker_out"
+pass "the broker respects the drive password lock"
+
 # omarchy-apply-fingerprint-pam must only insert/normalize the non-TTY gate
 # on a contiguous active Omarchy sequence and preserve custom PAM stacks.
 pam_script="$tmpdir/omarchy-apply-fingerprint-pam"
@@ -192,6 +199,21 @@ cat >"$mock_bin/sudo" <<'SH'
 exec "$@"
 SH
 chmod +x "$mock_bin/sudo"
+
+# Simulate an interrupted copy before the replacement can be published.
+cp "$tmpdir/pam-polkit" "$tmpdir/pam-sudo"
+cat >"$mock_bin/install" <<'SH'
+#!/bin/bash
+: >"${!#}"
+exit 1
+SH
+chmod +x "$mock_bin/install"
+if PATH="$mock_bin:$PATH" "$pam_script" >/dev/null; then
+  fail "fingerprint setup must report a failed install"
+fi
+cmp -s "$tmpdir/pam-polkit" "$tmpdir/pam-sudo" || fail "failed install damaged the live stack"
+rm "$mock_bin/install"
+pass "failed fingerprint setup keeps the previous sudo stack"
 
 # An ordinary Omarchy setup gets a single gate before the lid check.
 cp "$tmpdir/pam-polkit" "$tmpdir/pam-sudo"

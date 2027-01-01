@@ -120,7 +120,10 @@ add_slot() {
   local uid=$1 slot
   slot=$(header | jq -er '.keyslots as $used | first(range(32) | tostring | select(in($used) | not))') || fail_coded no-room "The disk has no room for another password."
   cryptsetup luksAddKey --pbkdf argon2id --key-slot "${unlock%%$'\n'*}" --new-key-slot "$slot" --key-file <(printf '%s' "$mine") "$disk" <(printf '%s' "$new") >&2
-  label_slot "$slot" "$uid" || { kill_slots "$slot"; fail_coded no-room "The disk has no room for another password."; }
+  if ! label_slot "$slot" "$uid"; then
+    (SESSION_MODE=0; kill_slots "$slot") || fail_coded partial "Could not undo the new disk password."
+    fail "Could not label the new disk password."
+  fi
   echo "$slot"
 }
 
@@ -161,13 +164,22 @@ prepare_disk() {
   fi
 }
 
+# A restored login database can disagree with even a labelled disk slot.
+opens_disk() {
+  [[ -n $disk ]] || return 1
+  local status=0
+  printf '%s' "$1" | cryptsetup open --test-passphrase --token-type passphrase-only --key-file - "$disk" >/dev/null 2>&1 || status=$?
+  (( status == 0 )) && return 0
+  (( status == 2 )) || fail_coded disk-unknown "Could not check the disk password."
+  return 1
+}
+
 check_new_password() {
   (( ${#new} >= 6 )) || fail "A password needs at least 6 characters."
   [[ -z $(password_of "$new") ]] || fail "That password is already used on this computer. Choose another."
-  # A key nobody is labelled with would go on opening the disk after they left.
-  local slot=""
-  [[ -z $disk ]] || slot=$(bare_slots "$new")
-  [[ -z $slot ]] || fail "That password already opens the disk. Choose another."
+  if opens_disk "$new"; then
+    fail "That password already opens the disk. Choose another."
+  fi
 }
 
 # A restored snapshot forgets the people added since, but not their files or
@@ -185,7 +197,7 @@ free_uid() {
 undo_add() {
   local name=$1 uid
   uid=$(id -u "$name" 2>/dev/null) || true
-  [[ -z $disk ]] || (kill_slots $(slots_for "$uid")) || true
+  [[ -z $disk ]] || (SESSION_MODE=0; kill_slots $(slots_for "$uid")) || true
   [[ -z $disk || -e $PEOPLE ]] || prune_labels "select(.uid == \"$caller_uid\")"
   userdel -r "$name" 2>/dev/null
 }
@@ -354,7 +366,7 @@ check_disk_ready() {
 # each answer without mutating anything, and commits through add().
 run_session() {
   local nonce=$1 flag=${2:-} line skipped=0 verb arg auth_tries=0
-  local checked_name="" checked_pw="" confirmed_pw=0 pw_checks=0 slot=""
+  local checked_name="" checked_pw="" confirmed_pw=0 pw_checks=0
   local -a flags=()
 
   SESSION_MODE=1
@@ -444,16 +456,12 @@ run_session() {
           emit "password short"
         elif [[ -n $(password_of "$arg") ]]; then
           emit "password used"
+        elif opens_disk "$arg"; then
+          emit "password opens-disk"
         else
-          slot=""
-          [[ -z $disk ]] || slot=$(bare_slots "$arg")
-          if [[ -n $slot ]]; then
-            emit "password opens-disk"
-          else
-            checked_pw=$arg
-            confirmed_pw=0
-            emit "password ok"
-          fi
+          checked_pw=$arg
+          confirmed_pw=0
+          emit "password ok"
         fi
         ;;
       confirm)

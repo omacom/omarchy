@@ -16,7 +16,7 @@ trap 'rm -f "$tmp"' EXIT
 status=0
 awk '
   function is_active(line) {
-    return line !~ /^[[:space:]]*$/ && line !~ /^[[:space:]]*#/
+    return line !~ /^[[:space:]]*($|#|-?(account|session|password)[[:space:]])/
   }
   {
     lines[NR] = $0
@@ -52,7 +52,11 @@ awk '
 ' "$pam" >"$tmp" || status=$?
 
 if (( status == 0 )) && [[ -s $tmp ]]; then
-  sudo install -m 644 "$tmp" "$pam"
+  staged=$(sudo mktemp "$pam.XXXXXX") || exit 1
+  if ! sudo install -m 644 "$tmp" "$staged" || ! sudo mv -fT "$staged" "$pam"; then
+    sudo rm -f "$staged"
+    exit 1
+  fi
 elif (( status != 2 )); then
   exit "$status"
 fi

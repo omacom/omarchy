@@ -237,7 +237,7 @@ remove_pam_config() {
     sudo sed -i \
       -e '/pam_fprintd\.so/d' \
       -e '/omarchy-hw-laptop-closed/d' \
-      -e '/^auth[[:space:]]\+\[success=[12] default=ignore\][[:space:]]\+pam_succeed_if\.so quiet tty in :unknown$/d' \
+      -e '/^[[:space:]]*auth[[:space:]]\+\[success=[12] default=ignore\][[:space:]]\+pam_succeed_if\.so quiet tty in :unknown[[:space:]]*$/d' \
       /etc/pam.d/sudo
   fi
 

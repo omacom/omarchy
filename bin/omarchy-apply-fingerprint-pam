@@ -51,7 +51,7 @@ trap 'rm -f "$sudo_pam_tmp"' EXIT
 pam_status=0
 awk -v tty2="$fprintd_tty_gate" '
   function is_active(line) {
-    return line !~ /^[[:space:]]*$/ && line !~ /^[[:space:]]*#/
+    return line !~ /^[[:space:]]*($|#|-?(account|session|password)[[:space:]])/
   }
   {
     lines[NR] = $0
@@ -91,7 +91,11 @@ awk -v tty2="$fprintd_tty_gate" '
 ' /etc/pam.d/sudo >"$sudo_pam_tmp" || pam_status=$?
 if (( pam_status == 0 )) && [[ -s $sudo_pam_tmp ]]; then
   echo "Adding non-TTY gate to sudo..."
-  as_root install -m 644 "$sudo_pam_tmp" /etc/pam.d/sudo
+  staged=$(as_root mktemp /etc/pam.d/sudo.XXXXXX)
+  if ! as_root install -m 644 "$sudo_pam_tmp" "$staged" || ! as_root mv -fT "$staged" /etc/pam.d/sudo; then
+    as_root rm -f "$staged"
+    exit 1
+  fi
 elif (( pam_status != 2 )); then
   exit "$pam_status"
 fi
