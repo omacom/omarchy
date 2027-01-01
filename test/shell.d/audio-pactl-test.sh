@@ -183,6 +183,15 @@ grep -q 'pactl set-sink-volume alsa_output.speakers 50%$' "$CALLS" ||
   fail 'audio-output-volume sets one level on a 32-channel sink' "$(calls)"
 pass 'audio-output-volume still adjusts a 32-channel sink'
 
+for step in +0 -0; do
+  : >"$CALLS"
+  SINK_VOLUME="Volume: aux0: 49152 / 75% / -7.50 dB$many_channels" omarchy-audio-output-volume "$step"
+  if grep -q 'pactl set-sink-volume' "$CALLS"; then
+    fail "audio-output-volume $step should leave channel levels alone" "$(calls)"
+  fi
+done
+pass 'audio-output-volume preserves channel levels on zero steps'
+
 expect_volume_usage() {
   local status=0
   : >"$CALLS"

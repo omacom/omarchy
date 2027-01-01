@@ -79,10 +79,10 @@ elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
     exit 1
   fi
 
-  # PA_VOLUME_NORM is 65536. At the cap, leave the raw channel levels alone
-  # so a raise cannot round down a louder level set elsewhere.
+  # Leave raw channel levels alone on a zero step or a raise at the cap.
+  # Even writing the same percentage can round levels or flatten the balance.
   volume_norm=65536
-  if [[ $direction == "-" ]] || ((peak < volume_norm)); then
+  if ((step > 0)) && { [[ $direction == "-" ]] || ((peak < volume_norm)); }; then
     if [[ $direction == "+" ]]; then
       next=$((percent + step))
       ((next <= 100)) || next=100
