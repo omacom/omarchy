@@ -504,6 +504,53 @@ function parseWifiRollcallMissing(raw) {
   }
 }
 
+// Saved Wi-Fi profiles from `omarchy-network-wifi list --known --json`:
+// one row per connection profile with its UUID and autoconnect state, for
+// the per-network options (autoconnect/metered toggles, password copy).
+// Rows without a well-formed UUID are dropped: every option action keys
+// off the UUID, and a malformed one would at best no-op in nmcli.
+function parseKnownProfiles(raw) {
+  var parsed
+  try {
+    parsed = JSON.parse(String(raw || "[]"))
+  } catch (e) {
+    return []
+  }
+  if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.networks)) parsed = parsed.networks
+  if (!Array.isArray(parsed)) return []
+
+  var profiles = []
+  for (var i = 0; i < parsed.length; i++) {
+    var row = parsed[i] || {}
+    var uuid = String(row.uuid || "")
+    if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(uuid)) continue
+    profiles.push({
+      ssid: String(row.ssid || row.name || ""),
+      uuid: uuid,
+      autoconnect: row.autoconnect === true,
+      active: row.active === true
+    })
+  }
+  return profiles
+}
+
+function profileForSsid(profiles, ssid) {
+  var list = Array.isArray(profiles) ? profiles : []
+  for (var i = 0; i < list.length; i++)
+    if (list[i] && list[i].ssid === ssid) return list[i]
+  return null
+}
+
+// `nmcli -t -f connection.metered connection show` answers
+// "connection.metered:yes" (possibly with a warning line above it) —
+// the value after the last colon of the last token wins.
+function parseMetered(raw) {
+  var tokens = String(raw || "").trim().toLowerCase().split(/\s+/)
+  var last = tokens[tokens.length - 1] || ""
+  var colon = last.lastIndexOf(":")
+  return (colon >= 0 ? last.substring(colon + 1) : last) === "yes"
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     parseNetworkStatus: parseNetworkStatus,
@@ -540,6 +587,9 @@ if (typeof module !== "undefined") {
     wifiCredentialValidationError: wifiCredentialValidationError,
     networkFailureReason: networkFailureReason,
     shouldRepromptPassphrase: shouldRepromptPassphrase,
-    parseWifiRollcallMissing: parseWifiRollcallMissing
+    parseWifiRollcallMissing: parseWifiRollcallMissing,
+    parseKnownProfiles: parseKnownProfiles,
+    profileForSsid: profileForSsid,
+    parseMetered: parseMetered
   }
 }

@@ -178,6 +178,23 @@ assertDeepEqual(
   'network computes throughput deltas'
 )
 
+assertDeepEqual(
+  network.parseKnownProfiles('[{"ssid":"Home","uuid":"7c7bba01-9784-43b2-a67f-319e77e8d395","autoconnect":true,"active":true},{"ssid":"Bad","uuid":"nope","autoconnect":true},{"name":"ByName","uuid":"93f8b096-e98d-4bd2-9fa4-a7f54a6445aa"}]'),
+  [
+    { ssid: 'Home', uuid: '7c7bba01-9784-43b2-a67f-319e77e8d395', autoconnect: true, active: true },
+    { ssid: 'ByName', uuid: '93f8b096-e98d-4bd2-9fa4-a7f54a6445aa', autoconnect: false, active: false }
+  ],
+  'network parses known profiles and drops malformed UUIDs'
+)
+assertDeepEqual(network.parseKnownProfiles('not json'), [], 'network known profiles tolerate bad json')
+assertEqual(
+  network.profileForSsid([{ ssid: 'Home', uuid: 'u' }], 'Home').uuid, 'u',
+  'network finds a saved profile by SSID'
+)
+assertEqual(network.profileForSsid([], 'Home'), null, 'network profile lookup misses cleanly')
+assertEqual(network.parseMetered('connection.metered:yes'), true, 'network parses metered yes')
+assertEqual(network.parseMetered('connection.metered:unknown'), false, 'network parses metered unknown as not metered')
+
 let ping = network.pingLatencyState(
   { pingIface: '', routerPingSamples: [], internetPingSamples: [] },
   { iface: 'wlan0', router_ping_ms: '2.0', internet_ping_ms: '20.0' },
