@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Bitwarden</title>
+  <path fill="#142851" stroke="#142851" stroke-width=".06" d="M6 3h20v1h-20zM5 4h1v15h-1zM26 4h1v15h-1zM6 19h1v2h-1zM25 19h1v2h-1zM7 21h1v2h-1zM24 21h1v2h-1zM8 23h1v1h-1zM23 23h1v1h-1zM9 24h1v1h-1zM22 24h1v1h-1zM10 25h2v1h-2zM20 25h2v1h-2zM12 26h1v1h-1zM19 26h1v1h-1zM13 27h2v1h-2zM17 27h2v1h-2zM15 28h2v1h-2z"/>
+  <path fill="#8eaae2" stroke="#8eaae2" stroke-width=".06" d="M6 4h19v1h-19zM6 5h1v13h-1zM7 19h1v1h-1zM8 21h1v1h-1z"/>
+  <path fill="#264c99" stroke="#264c99" stroke-width=".06" d="M25 4h1v15h-1zM6 18h1v1h-1zM24 19h1v2h-1zM7 20h1v1h-1zM23 21h1v2h-1zM8 22h1v1h-1zM9 23h1v1h-1zM22 23h1v1h-1zM10 24h2v1h-2zM20 24h2v1h-2zM12 25h1v1h-1zM19 25h1v1h-1zM13 26h2v1h-2zM17 26h2v1h-2zM15 27h2v1h-2z"/>
+  <path fill="#3366cc" stroke="#3366cc" stroke-width=".06" d="M7 5h18v2h-18zM7 7h9v12h-9zM23 7h2v12h-2zM8 19h8v2h-8zM22 19h2v2h-2zM9 21h7v2h-7zM21 21h2v2h-2zM20 22h1v2h-1zM10 23h6v1h-6zM18 23h2v2h-2zM21 23h1v1h-1zM12 24h4v1h-4zM17 24h1v2h-1zM13 25h4v1h-4zM18 25h1v1h-1zM15 26h2v1h-2z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M27 5h1v15h-1zM26 19h1v3h-1zM25 21h1v3h-1zM24 23h1v2h-1zM23 24h1v2h-1zM22 25h1v2h-1zM11 26h1v1h-1zM20 26h2v1h-2zM19 27h2v1h-2zM14 28h1v1h-1zM17 28h3v1h-3zM16 29h2v1h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M16 7h7v12h-7zM16 19h6v2h-6zM16 21h5v1h-5zM16 22h4v1h-4zM16 23h2v1h-2zM16 24h1v1h-1z"/>
+</svg>

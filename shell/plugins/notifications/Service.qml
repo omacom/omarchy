@@ -63,8 +63,11 @@ Item {
 
   // ------------------------------------------------------------- the bar
   //
-  // The deck hangs from the top-right corner, so it clears the bar only when
-  // the bar is on the top or right edge and visible.
+  // The deck hangs in the corner shell.json's notifications.position names, the
+  // top right unless set, and clears the bar when that is on an edge it touches.
+  readonly property string corner: String(shell?.shellConfig?.notifications?.position || "top-right")
+  readonly property bool onLeft: corner.endsWith("-left")
+  readonly property bool atBottom: corner.startsWith("bottom")
   readonly property var barRef: shell && shell.bar ? shell.bar : null
   readonly property string barPosition: barRef ? String(barRef.position || "top") : "top"
   readonly property bool barVertical: barPosition === "left" || barPosition === "right"
@@ -176,6 +179,9 @@ Item {
   // Live Notification objects stay in a JS map, never the model: a QObject in a
   // ListModel role dangles once the server destroys it and crashes the next read.
   property var refs: ({})
+  // Senders of cards that left the screen unread, by history key: kept open
+  // so a click on the replayed card still reaches them.
+  property var parked: ({})
   property int refsRevision: 0
   property int keySeed: 0
 
@@ -211,14 +217,14 @@ Item {
   }
 
   // One clock the cards' relative times hang off, rather than a timer per card.
-  // It stops with no cards on screen, so it catches up as soon as one shows:
-  // replayed history would otherwise read against the hour it last ticked.
+  // It stops with no cards on screen or while the session is locked, and
+  // catches up as soon as cards are visible again.
   property double nowTick: Date.now()
   Timer {
     interval: 20000
     repeat: true
     triggeredOnStart: true
-    running: toasts.count > 0
+    running: toasts.count > 0 && !(service.shell && service.shell.sessionLocked)
     onTriggered: service.nowTick = Date.now()
   }
 
@@ -372,7 +378,7 @@ Item {
     for (var s = 0; s < Quickshell.screens.length; s++)
       if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
     if (!screen) return true
-    var room = screen.height - marginsFor(targetDisplayName).top - gap
+    var room = screen.height - (atBottom ? marginsFor(targetDisplayName).bottom : marginsFor(targetDisplayName).top) - gap
     return place.y + (place.height || Style.space(58)) <= room
   }
 
@@ -731,7 +737,7 @@ Item {
         // cannot overwrite this newer update in history.
         storeDrop(key)
       }
-      release(key)
+      release(key, "expired")
       // A replacement for a card already on screen leaves that card as it was;
       // one still waiting to be shown is gone, and so is its saved row.
       if (rowIndexFor(key) < 0) {
@@ -762,12 +768,15 @@ Item {
   function watchNotification(notification, key) {
     var reservation = liveKeys[key]
     notification.closed.connect(function() {
+      if (service.parked[key] === notification) delete service.parked[key]
       if (service.refs[key] !== notification) return
       delete service.refs[key]
       service.refsRevision += 1
       // Visible snapshots outlive their sender; pending rows must not appear
       // after the sender withdraws them.
+      // One that stays for an answer goes with it: nobody hears its buttons now.
       if (service.rowIndexFor(key) < 0) service.finishClose(key, "closed")
+      else if (notification.hints && notification.hints.resident === true) service.closeToast(key, "closed")
     })
     // NotificationServer emits onNotification only for new objects. A
     // replaces_id update mutates this QObject and emits its property signals,
@@ -777,11 +786,19 @@ Item {
       if (!queued) return
       queued = false
       if (reservation.refresh === refresh) reservation.refresh = null
+      // An update to a parked notification is news: it arrives as a new card.
+      if (service.parked[key] === notification) {
+        delete service.parked[key]
+        service.handleNotification(notification)
+        return
+      }
       if (service.liveKeys[key] !== reservation || service.refs[key] !== notification) return
       service.handleNotification(notification)
     }
     var schedule = function() {
-      if (queued || service.liveKeys[key] !== reservation || service.refs[key] !== notification) return
+      if (queued) return
+      if (service.parked[key] !== notification
+          && (service.liveKeys[key] !== reservation || service.refs[key] !== notification)) return
       queued = true
       reservation.refresh = refresh
       Qt.callLater(refresh)
@@ -857,11 +874,45 @@ Item {
     // synchronously and must not cancel a row or release a newer sender.
     delete refs[key]
     refsRevision += 1
+    if (reason === "expired" && parkable(key, ref)) {
+      parked[key] = ref
+      return
+    }
     try {
       if (reason === "expired") ref.expire()
       else if (reason) ref.dismiss()
       else ref.tracked = false
     } catch (e) {}
+  }
+
+  // Worth keeping open: a sender that answers a click, whose card history can
+  // replay. A resident or progress card updates itself instead.
+  function parkable(key, ref) {
+    var row = Store.liveEntry(liveEntries, key) || Store.liveEntry(historyEntries, key)
+    return !!row && !Delivery.isEphemeral(row)
+      && (ref.actions || []).some(function(a) { return String(a.identifier) === "default" })
+      && !(ref.hints && (ref.hints.resident === true || Store.progressOf(ref.hints) >= 0))
+  }
+
+  // Only what a replay can show stays open; the rest expires at its sender.
+  function pruneParked() {
+    var recent = historyEntries.slice(0, replayCount)
+    for (var key in parked) {
+      if (Store.liveEntry(recent, key)) continue
+      var ref = parked[key]
+      delete parked[key]
+      try { ref.expire() } catch (e) {}
+    }
+  }
+
+  // A replayed card gets its sender back, if that is still open.
+  function unpark(key) {
+    var ref = parked[key]
+    if (!ref) return
+    delete parked[key]
+    refs[key] = ref
+    refsRevision += 1
+    watchNotification(ref, key)
   }
 
   // ------------------------------------------------------------- departure
@@ -1056,8 +1107,8 @@ Item {
     return !!(windowForPid(row.senderPid) || Markup.hostname(row.source) || String(row.link || ""))
   }
 
-  // What the sender said can be done with this notification. A restored row
-  // has no live sender, so it has none of these.
+  // What the sender said can be done with this notification. A row restored
+  // after a restart has no live sender, so it has none of these.
   function actionsOf(key, revision) { return senderActions(refs[key]) }
 
   function senderActions(ref) {
@@ -1102,6 +1153,8 @@ Item {
     if (!ref || !ref.actions) return false
     for (var i = 0; i < Math.min(ref.actions.length, Security.MAX_ACTIONS); i++) {
       if (String(ref.actions[i].identifier) === identifier) {
+        // Read first: invoking closes the notification.
+        var desktopEntry = ref.desktopEntry || ""
         try { ref.actions[i].invoke() } catch (e) { return false }
         // Copied: the row goes with its card, before the sender answers.
         var at = rowIndexFor(key)
@@ -1110,7 +1163,7 @@ Item {
           pid: Number(row.senderPid || 0),
           source: String(row.source || ""),
           app: String(row.app || ""),
-          desktopEntry: row.desktopEntry || ""
+          desktopEntry: desktopEntry
         }
         raiseUntil = Date.now() + 3000
         return true
@@ -1427,6 +1480,7 @@ Item {
   function storeRecord(row, reason) {
     var now = Date.now() / 1000
     historyEntries = Store.addHistory(historyEntries, Store.closedEntry(row, reason, now), now)
+    pruneParked()
     saveSoon("history")
   }
 
@@ -1596,6 +1650,7 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      if (replay) unpark(row.key)
       showRow(row)
     }
   }
@@ -1615,7 +1670,8 @@ Item {
 
   // ------------------------------------------------------------- history replay
   //
-  // The last few come back as restored rows: no live sender, a short grace.
+  // The last few come back as restored rows with a short grace, and with their
+  // sender while it is still open.
   readonly property int replayCount: 6
 
   function replayHistory() {
@@ -1788,7 +1844,7 @@ Item {
       // Collapse idle layers to 1x1 (fully transparent) so Glassy blur never
       // processes an empty strip; hold constant width and full height while
       // any toast remains in `toasts`, including during dismissal.
-      anchors { top: true; bottom: surface.hasSomethingToShow; right: true }
+      anchors { top: true; bottom: surface.hasSomethingToShow; right: !service.onLeft; left: service.onLeft }
       implicitWidth: surface.hasSomethingToShow ? clipper.width + Style.space(10) : 1
       implicitHeight: surface.hasSomethingToShow ? 0 : 1
 
@@ -1804,19 +1860,21 @@ Item {
       Item {
         id: clipper
         visible: surface.showingNotifications
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.topMargin: surface.margins.top
+        x: service.onLeft ? 0 : parent.width - width
+        y: service.atBottom ? parent.height - height - surface.margins.bottom + shadowSpec.bottom : surface.margins.top - shadowSpec.top
+        // Reserve blur space without moving the visible cards or their input
+        // mask. Shadows still clip at physical screen edges.
+        readonly property var shadowSpec: Shadow.surfaceSpec("notifications")
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
-        width: surface.maxCardWidth + motionInset + surface.margins.right
-        height: deck.y + deck.height + motionInset
+        width: surface.maxCardWidth + motionInset + (service.onLeft ? surface.margins.left + shadowSpec.right : surface.margins.right + shadowSpec.left)
+        height: deck.y + deck.height + (service.atBottom ? 0 : motionInset) + shadowSpec.bottom
         clip: true
 
         Item {
           id: deck
-          anchors.right: parent.right
-          anchors.rightMargin: surface.margins.right
+          x: service.onLeft ? surface.margins.left : parent.width - width - surface.margins.right
+          y: clipper.shadowSpec.top
           width: service.layout.width
           height: service.deckHeight
 
@@ -1843,8 +1901,8 @@ Item {
                 if (pl.hidden || pl.leaving) continue
                 var h = pl.height || Style.space(58)
                 var w = pl.width || service.notificationWidth
-                var left = deck.width - w
-                if (x >= left && x <= deck.width && y >= pl.y && y <= pl.y + h) { found = key; break }
+                var left = service.onLeft ? 0 : deck.width - w
+                if (x >= left && x <= left + w && y >= pl.y && y <= pl.y + h) { found = key; break }
               }
               service.hoverKey = found
             }
@@ -1882,8 +1940,9 @@ Item {
                 if (!place) continue
                 var top = place.y
                 var bottom = top + (service.heights[first.key] || Style.space(58))
-                var left = deck.width - (place.width || service.notificationWidth)
-                if (mouse.x >= left - Style.space(6) && mouse.y >= top - Style.space(6) && mouse.y <= bottom + Style.space(6)) {
+                var across = place.width || service.notificationWidth
+                var left = service.onLeft ? 0 : deck.width - across
+                if (mouse.x >= left - Style.space(6) && mouse.x <= left + across + Style.space(6) && mouse.y >= top - Style.space(6) && mouse.y <= bottom + Style.space(6)) {
                   // Opening another deck would hide the keyboard's card.
                   if (service.keyboardMode && decks[i].key !== service.openDeck) service.stopKeyboard()
                   service.pointerEntered(decks[i].key)
@@ -1903,7 +1962,7 @@ Item {
               scene: service
               // Positioned explicitly rather than anchored right: Toast mirrors
               // its own subtree in RTL locales, which would flip anchors.right.
-              x: deck.width - width
+              x: service.onLeft ? 0 : deck.width - width
               baseWidth: service.notificationWidth
               maxWidth: surface.maxCardWidth
               place: service.placements[model.key]

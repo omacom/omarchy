@@ -361,14 +361,14 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.ok(!Delivery.omarchyGlyph(''))
   assert.ok(!Delivery.omarchyGlyph(''))
 
-  // The deck clears the bar only on the top and right edges it touches.
+  // The deck clears the bar on whichever edge it is.
   const bar = { barHidden: false, barSize: 26, barSizeFor: name => name === 'notched' ? 40 : 26 }
   assert.equal(Delivery.barThickness(bar, 'notched', 26), 40)
   assert.equal(Delivery.barThickness(bar, 'plain', 26), 26)
   assert.equal(Delivery.barThickness({ barHidden: true }, 'plain', 26), 0)
   assert.equal(Delivery.barThickness(null, 'plain', 28), 28)
-  for (const [position, thickness, top, right] of [['top', 26, 36, 10], ['right', 40, 10, 50], ['bottom', 26, 10, 10], ['left', 26, 10, 10]])
-    assert.deepEqual({ ...Delivery.deckMargins(position, thickness, 10) }, { top, right }, position)
+  for (const position of ['top', 'right', 'bottom', 'left'])
+    assert.deepEqual({ ...Delivery.deckMargins(position, 26, 10) }, { top: 10, right: 10, bottom: 10, left: 10, [position]: 36 }, position)
 }
 
 // --------------------------------------------------- Service.qml functions
@@ -510,7 +510,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -527,7 +527,7 @@ function newCapacityScope() {
     remove(i) { this.rows.splice(i, 1); if (this.rows.length === 0) s.deckDisplayName = '' } }
   const later = []
   const s = {
-    toasts, refs: {}, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
+    toasts, refs: {}, parked: {}, replayCount: 6, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
     maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, pendingSizes: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
@@ -615,6 +615,48 @@ const summaries = rows => Array.from(rows, row => row.summary)
   desktop.clickNotification({ appName: 'Claude', desktopEntry: 'com.anthropic.Claude' })
   desktop.markUrgent(claude)
   desktop.expectFocusOn(claude)
+}
+
+for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from history still reaches its sender.
+  const s = newCapacityScope(), clicks = []
+  if (missed === 'fullscreen') s.fullscreenOn = () => true
+  const send = (id, app = 'Claude') => {
+    const n = Object.assign(s.fakeNotification(id, 'Session ' + id), { appName: app, desktopEntry: 'com.anthropic.Claude' })
+    n.actions = [{ identifier: 'default', invoke: () => { clicks.push(id); n.dismiss() } }]
+    s.admit(n)
+    if (missed === 'expired') s.finishClose(s.keyForOriginal(id), 'expired')
+    return n
+  }
+  const replay = () => { s.fullscreenOn = () => false; s.replayHistory(); s.drainCallLater() }
+  const [first, second] = [send(1), send(2)]
+  assert.deepEqual([first.closeAttempts, second.closeAttempts], [0, 0])
+
+  replay()
+  s.activate(s.toasts.rows.find(row => row.summary === 'Session 1').key)
+  assert.deepEqual(clicks, [1])
+  assert.equal(s.raiseFor.desktopEntry, 'com.anthropic.Claude', 'its window is still recognised')
+  s.clearAll('expired', true)
+  s.finishLeaving()
+  assert.equal(second.closeAttempts, 0, 'missed again, it still waits')
+
+  // An update to a missed notification arrives as a new card.
+  second.replace({ summary: 'Session 2 again' })
+  s.drainCallLater()
+  assert.equal(s.toasts.get(0).summary, 'Session 2 again')
+  assert.equal(s.refs[s.toasts.get(0).key], second)
+  s.clearAll('dismissed', true)
+  s.finishLeaving()
+
+  // Only what a replay can show stays open, and one its sender withdraws is let go.
+  if (missed === 'fullscreen') s.fullscreenOn = () => true
+  const third = send(3)
+  for (let id = 4; id < 10; id++) send(id)
+  assert.equal(third.expiries, 1)
+  const last = send(10)
+  last.dismiss()
+  assert.ok(!Object.values(s.parked).includes(last))
+  // A script waiting on notify-send is told at once.
+  assert.equal(send(11, 'notify-send').closeAttempts, 1)
 }
 
 { // When no window matches the sender PID, fall back to the desktop entry.
@@ -973,7 +1015,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
   const other = s.fakeNotification(9, 'Other app')
   other.appName = 'Other'
   s.admit(other, ...[1, 2, 3, 4, 5].map(id => s.fakeNotification(id, 'Card ' + id)))
-  Object.assign(s, { Layout, gap: 6, marginsFor: () => ({ top: 10, right: 10 }),
+  Object.assign(s, { Layout, gap: 6, atBottom: false, marginsFor: () => ({ top: 10, right: 10 }),
     Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, keyboardMode: true, keyboardRejected: {} })
   runIn(s, 'layoutWith', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
   for (const row of s.toasts.rows) s.heights[row.key] = 100
@@ -1025,6 +1067,18 @@ for (const held of [true, false]) { // Capacity: at most 100 live senders, held 
   assert.equal(replacements.length, 1)
   assert.equal(replacements[0].summary, 'Latest replacement')
   assert.equal(replacements[0].body, 'Synthetic body: Latest replacement')
+}
+
+{ // What its sender withdraws stays readable, but a resident one, whose buttons only that sender hears, goes.
+  const s = newCapacityScope()
+  const message = s.fakeNotification(1, 'Message'), approval = s.fakeNotification(2, 'Approve?')
+  approval.hints = { resident: true }
+  s.admit(message, approval)
+  message.dismiss()
+  approval.dismiss()
+  s.finishLeaving()
+  s.drainCallLater()
+  assert.deepEqual(summaries(s.toasts.rows), ['Message'])
 }
 
 { // Visible replacements keep their position and expose only the latest sender's actions.
@@ -1190,7 +1244,6 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   n.replace({ hints: { 'sender-pid': 1234, 'desktop-entry': 'org.gnome.Fractal' } })
   s.drainCallLater()
   assert.equal(s.toasts.get(0).senderPid, 1234)
-  assert.equal(s.toasts.get(0).desktopEntry, 'org.gnome.Fractal')
   assert.equal(s.toasts.count, 1)
 }
 

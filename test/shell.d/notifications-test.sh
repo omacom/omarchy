@@ -79,7 +79,7 @@ trap 'rm -rf "$tmp"; qml_fixture_cleanup' EXIT
 # this fixture a fixed rounded theme rather than racing the real desktop.
 cat >"$QML_FIXTURE_TMP/bin/hyprctl" <<'STUB'
 #!/bin/bash
-if [[ $* == "-j --batch getoption decoration:rounding ; getoption general:gaps_out ; getoption animations:enabled" ]]; then
+if [[ $* == "-j --batch getoption decoration:rounding ;"* ]]; then
   printf '%s\n\n' '{"option":"decoration:rounding","int":8}' '{"option":"general:gaps_out","css":"8 8 8 8"}' '{"option":"animations:enabled","bool":true}'
 else
   exec /usr/bin/hyprctl "$@"

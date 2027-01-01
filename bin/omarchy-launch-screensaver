@@ -6,9 +6,23 @@
 native=/usr/lib/omarchy-screensaver/omarchy-screensaver
 screensaver=$(omarchy-screensaver-current)
 
+# A theme with a screensaver of its own shows that, and the pick is back with the next.
+[[ ! -d ~/.local/state/omarchy/current/theme/screensaver ]] || screensaver=theme
+
 # Options are Terminal Effects' own, so asking for any asks for it.
 options=("$@")
 [[ ${1:-} == "force" ]] && options=("${@:2}")
+
+# It reads the user's branding by itself, so the theme's has to be passed along.
+native() {
+  local branding
+  branding=$(omarchy-branding-file screensaver)
+
+  if [[ $branding == */theme/unpacked/* && " ${options[*]} " != *" -i "* && " ${options[*]} " != *" --input"* ]]; then
+    set -- "$@" --input "$branding"
+  fi
+  exec "$native" "$@"
+}
 
 held_off() {
   [[ $1 != "force" ]] && { omarchy-toggle-enabled screensaver-off || [[ $(omarchy-shell lock isLocked 2>/dev/null) == "true" ]]; }
@@ -18,7 +32,7 @@ held_off() {
 # It also stands in on a machine with no GPU to draw the others with: drawn on
 # the CPU, they would cost what a screensaver is not allowed to.
 if [[ $screensaver == "terminal-effects" ]] || (( ${#options[@]} > 0 )) || omarchy-hw-software-rendering; then
-  exec "$native" "$@"
+  native "$@"
 elif ! held_off "$1"; then
   # The lock Terminal Effects takes, so only one screensaver of either kind
   # runs. It is held here alone, so it is free the moment it is let go.
@@ -31,7 +45,7 @@ elif ! held_off "$1"; then
     # Effects. One that was dismissed or stopped does not.
     if (( $? == 1 )); then
       exec 9>&-
-      exec "$native" "$@"
+      native "$@"
     fi
   fi
 fi

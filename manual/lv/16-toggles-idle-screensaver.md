@@ -1,21 +1,21 @@
 # Pārslēgi, dīkstāve un ekrānsaudzētājs
 
-Liela daļa no tā, ko maini ikdienā, patiesībā nav iestatījums. Tas ir režīms, ko ieslēdz uz stundu un pēc tam atkal izslēdz: nakts gaisma, kad strādā vēlu, netraucēt, kad prezentē, palikt nomodā, kad kaut ko skaties. Omarchy tos sauc par pārslēgiem, un tie visi darbojas vienādi: karstais taustiņš, izvēlnes ieraksts un komanda, un tie visi trāpa vienam un tam pašam slēdzim.
+Liela daļa no tā, ko ikdienā maini, patiesībā nav iestatījums. Tas ir režīms, ko ieslēdz uz stundu un pēc tam atkal izslēdz: nakts apgaismojums, kamēr strādā vēlu, netraucēt, kamēr prezentē, palikt nomodā, kamēr kaut ko skaties. Omarchy tos sauc par pārslēgiem, un tie visi darbojas vienādi: karstais taustiņš, izvēlnes ieraksts un komanda — visi trāpa vienam un tam pašam slēdzim.
 
-Šajā nodaļā ir arī par to, kas notiek, kad aizej prom: ekrānsaudzētājs, dīkstāves bloķēšana un bloķēšanas ekrāns.
+Šajā nodaļā ir arī par to, kas notiek, kad aizej prom: ekrānsaudzētājs, bloķēšana dīkstāvē un bloķēšanas ekrāns.
 
 ### Pārslēgu izvēlne
 
-`Super + Ctrl + O` atver _Aktivizētājs > Pārslēgs_ tieši, vai arī vari tur nokļūt no Omarchy izvēlnes (`Super + Space`). Slēdži tam, kā darbvirsma izskatās, atrodas tai blakus, sadaļā _Izskats_.
+`Super + Ctrl + O` atver _Trigger > Toggle_ tieši, vai arī vari tur nonākt no Omarchy izvēlnes (`Super + Space`). Slēdži tam, kā darbvirsma izskatās, atrodas tai blakus, zem _Appearance_.
 
 No termināļa tie paši slēdži ir `omarchy toggle <thing>`. Palaid `omarchy toggle` vienu pašu, lai redzētu visu grupu.
 
 | Pārslēgs | Karstais taustiņš | Komanda |
 | ------ | ------ | ------- |
-| Nakts gaisma | — | `omarchy toggle nightlight` |
-| Paziņojumu apklusināšana | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
-| Palikt nomodā (bez dīkstāves bloķēšanas) | `Super + Ctrl + I` | `omarchy toggle idle` |
-| Avāriju fiksēšana | — | `omarchy toggle crash-capture` |
+| Nakts apgaismojums | — | `omarchy toggle nightlight` |
+| Apklusināt paziņojumus | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
+| Palikt nomodā (bez bloķēšanas dīkstāvē) | `Super + Ctrl + I` | `omarchy toggle idle` |
+| Avāriju tveršana | — | `omarchy toggle crash-capture` |
 | Ekrānsaudzētājs | — | `omarchy toggle screensaver` |
 | [Herdr](https://herdr.dev) motīva sinhronizācija | — | `omarchy toggle theme sync` |
 | Augšējā josla | `Super + Shift + Space` | `omarchy toggle bar` |
@@ -26,11 +26,11 @@ No termināļa tie paši slēdži ir `omarchy toggle <thing>`. Palaid `omarchy t
 | Apturēšana | — | `omarchy toggle suspend` |
 | Hibrīdais GPU | — | `omarchy device gpu hybrid` |
 
-Skārienpaliktņa, skārienekrāna un hibrīdā GPU slēdži atrodas sadaļā _Aktivizētājs > Aparatūra_ (`Super + Ctrl + H`), nevis sadaļā Pārslēgs, jo tie parādās tikai tad, kad tev tiešām ir tāda aparatūra. Skārienpaliktnis vai skārienekrāns, ko izslēdz, paliek izslēgts arī pēc restartēšanas.
+Skārienpaliktņa, skārienekrāna un hibrīdā GPU slēdži atrodas zem _Trigger > Hardware_ (`Super + Ctrl + H`), nevis zem Toggle, jo tie parādās tikai tad, kad tev tiešām ir tāda aparatūra. Skārienpaliktnis vai skārienekrāns, ko izslēdz, paliek izslēgts arī pēc restartēšanas.
 
-_Izskats_ satur augšējo joslu (sadaļā _Izvēlnes josla_) un animācijas, kā arī dažas lietas, kas nav `omarchy toggle` komandas, bet uzvedas tāpat: akumulatora procentus augšējā joslā, darbvietas izkārtojumu pēc noklusējuma un sadaļā _Logi_ — logu atstarpes (`Super + Shift + Backspace`) un 1 loga kvadrātisko malu attiecību (`Super + Ctrl + Backspace`).
+_Appearance_ satur augšējo joslu (zem _Menu Bar_) un animācijas, kā arī dažas lietas, kas nav `omarchy toggle` komandas, bet uzvedas tāpat: akumulatora procentus augšējā joslā, noklusējuma darbvietas izkārtojumu un zem _Windows_ — logu atstarpes (`Super + Shift + Backspace`) un 1 loga kvadrātveida malu attiecību (`Super + Ctrl + Backspace`).
 
-Kad darbvirsmai nav GPU, ar ko zīmēt, un tai tā vietā jāzīmē ar CPU, kā Mac datoros, kuru GPU vēl netiek atbalstīts, lielākajā daļā virtuālo mašīnu vai kad grafikas draiveri neizdodas ielādēt, Omarchy šai sesijai izslēdz animācijas, aizmiglojumu un ēnas un vienreiz tev par to paziņo ar paziņojumu. _Izskats > Animācijas ieslēgtas_ tās atgriež atpakaļ, un Omarchy to atceras arī vēlākām sesijām.
+Kad darbvirsmai nav GPU, ar ko zīmēt, un tai jāzīmē ar CPU, kā Mac datoros, kuru GPU vēl netiek atbalstīts, lielākajā daļā virtuālo mašīnu vai kad grafikas draiveris neielādējas, Omarchy izslēdz animācijas, aizmiglojumu un ēnas tai sesijai un pasaka tev to vienreiz ar paziņojumu. _Appearance > Animations On_ tos atgriež atpakaļ, un Omarchy to atceras arī vēlākām sesijām.
 
 Lai pārbaudītu pārslēgu no skripta, izmanto `omarchy toggle enabled`, kas atbild ar savu izejas kodu:
 
@@ -38,17 +38,17 @@ Lai pārbaudītu pārslēgu no skripta, izmanto `omarchy toggle enabled`, kas at
 omarchy toggle enabled screensaver-off && echo "screensaver is off"
 ```
 
-Lielākā daļa pārslēgu ir karoga fails mapē `~/.local/state/omarchy/toggles/`. Karogi ir nosaukti pēc izslēgtā stāvokļa (`screensaver-off`, `suspend-off`, `bar-off`), tāpēc to klātbūtne nozīmē, ka funkcija ir atspējota.
+Lielākā daļa pārslēgu ir karodziņa fails zem `~/.local/state/omarchy/toggles/`. Karodziņi ir nosaukti izslēgtajam stāvoklim (`screensaver-off`, `suspend-off`, `bar-off`), tāpēc to klātbūtne nozīmē, ka funkcija ir atspējota.
 
-### Indikatori augšējā joslā
+### Rādītāji augšējā joslā
 
-Kad režīms ir ieslēgts, augšējās joslas vidū blakus pulkstenim parādās neliela zīme. Noklikšķini uz tās, lai režīmu atkal izslēgtu. Skaties [indikatorus](09-the-top-bar.md#indicators), lai uzzinātu, ko katra no tām nozīmē un kā tās paturēt vienmēr redzamas.
+Kad režīms ir ieslēgts, augšējās joslas vidū blakus pulkstenim parādās maza zīmīte. Noklikšķini uz tās, lai režīmu atkal izslēgtu. Skat. [rādītāji](09-the-top-bar.md#indicators), lai uzzinātu, ko katra nozīmē un kā tos turēt vienmēr redzamus.
 
-### Nakts gaisma
+### Nakts apgaismojums
 
-Nakts gaisma sasilda ekrānu līdz 4000K, un, pārslēdzot to vēlreiz, tā atgriežas pie 6500K. Pārslēdz to no pārslēgu izvēlnes (`Super + Ctrl + O`) vai ar `omarchy toggle nightlight`. To darbina programma hyprsunset, un pārslēgs to palaiž tavā vietā, ja tā vēl nedarbojas.
+Nakts apgaismojums sasilda ekrānu līdz 4000K, un, pārslēdzot to vēlreiz, atgriež atpakaļ uz 6500K. Pārslēdz to no pārslēgu izvēlnes (`Super + Ctrl + O`) vai ar `omarchy toggle nightlight`. To darbina programma hyprsunset, un pārslēgs to palaiž tavā vietā, ja tā vēl nedarbojas.
 
-Pēc noklusējuma ekrāns paliek neskarts, līdz palūdz siltumu. Ja labprātāk gribi, lai tā pārslēdzas pēc pulksteņa, atver _Iestatīšana > Konfigurācija > Hyprsunset_ un aizstāj profilu ar laika profilu:
+Pēc noklusējuma ekrāns paliek neskarts, līdz palūdz siltumu. Ja labāk vēlies, lai tas pārslēdzas pēc pulksteņa, atver _Setup > Config > Hyprsunset_ un aizstāj profilu ar laika profilu:
 
 ```
 profile {
@@ -57,15 +57,15 @@ profile {
 }
 ```
 
-Pēc tam palaid hyprsunset piesakoties, pievienojot `o.launch_on_start("hyprsunset")` failam `~/.config/hypr/autostart.lua`. Pārslēga izmantotais 4000K/6500K pāris ir fiksēts, tāpēc _Iestatīšana > Konfigurācija > Hyprsunset_ ir arī vieta, kurp doties, ja gribi citu temperatūru.
+Pēc tam palaid hyprsunset piesakoties, pievienojot `o.launch_on_start("hyprsunset")` failam `~/.config/hypr/autostart.lua`. Pārslēga izmantotais 4000K/6500K pāris ir fiksēts, tāpēc _Setup > Config > Hyprsunset_ ir arī vieta, kurp doties, ja vēlies citu temperatūru.
 
 ### Netraucēt
 
-`Super + Ctrl + Alt + ,` apklusina paziņojumus, un pārsvītrotā zvana indikators atrodas augšējā joslā, kamēr tas ir ieslēgts. Nekas nepazūd: apklusinātie paziņojumi tiek aizturēti, un `Super + Shift + Alt + ,` pēdējos dažus atkal parāda ekrānā. Skaties [paziņojumu apklusināšanu](12-notices.md#silencing-notifications), lai uzzinātu, kas joprojām tiek cauri.
+`Super + Ctrl + Alt + ,` apklusina paziņojumus, un pārsvītrotā zvana rādītājs atrodas augšējā joslā, kamēr tas ir ieslēgts. Nekas nepazūd: apklusinātie paziņojumi tiek aizturēti, un `Super + Shift + Alt + ,` pēdējos dažus atkal parāda ekrānā. Skat. [paziņojumu apklusināšana](12-notices.md#silencing-notifications), lai uzzinātu, kas tomēr iziet cauri.
 
 ### Dīkstāve
 
-Kad pārstāj lietot datoru, ekrānsaudzētājs sākas pēc divarpus minūtēm un ekrāns bloķējas pēc piecām. Laiki ir augšējā līmeņa `idle` bloks failā `~/.config/omarchy/shell.json`:
+Kad pārstāj lietot datoru, ekrānsaudzētājs ieslēdzas pēc divarpus minūtēm, un ekrāns bloķējas pēc piecām. Laiki ir augstākā līmeņa `idle` bloks failā `~/.config/omarchy/shell.json`:
 
 ```json
 {
@@ -77,30 +77,32 @@ Kad pārstāj lietot datoru, ekrānsaudzētājs sākas pēc divarpus minūtēm u
 }
 ```
 
-Abi skaitļi ir sekundes, kas skaitītas no brīža, kad pārgāji dīkstāvē, nevis viens no otra. Tāpēc ar noklusējumiem bloķēšanas ekrāns pārņem pēc piecām minūtēm neatkarīgi no tā, vai ekrānsaudzētājs darbojās. Saglabā failu, un čaula jaunos laikus pārņem uzreiz.
+Abi skaitļi ir sekundes, skaitītas no brīža, kad iestājās dīkstāve, nevis viens no otra. Tāpēc ar noklusējumiem bloķēšanas ekrāns pārņem pēc piecām minūtēm, neatkarīgi no tā, vai ekrānsaudzētājs darbojās. Saglabā failu, un apvalks jaunos laikus uztver uzreiz.
 
-Ja noraidi ekrānsaudzētāju pirms bloķēšanas termiņa, tas skaitās kā aktivitāte un gaidošā bloķēšana tiek atcelta. Tevi neizbloķē ārā par to, ka uzmeti datoram aci.
+Ja atmet ekrānsaudzētāju pirms bloķēšanas termiņa, tas skaitās kā aktivitāte, un gaidošā bloķēšana tiek atcelta. Tev nebloķēsies tikai tāpēc, ka uzmeti datoram aci.
 
-Lai pilnībā apturētu bloķēšanu dīkstāvē, `Super + Ctrl + I` (vai `omarchy toggle idle`) ieslēdz palikšanu nomodā, un augšējā joslā parādās kafijas tasītes indikators. Tieši tas ir jāspiež pirms garas prezentācijas vai būvējuma, ko gribi noskatīties. Nospied to vēlreiz, lai atgrieztos pie parastā režīma. `omarchy toggle idle status` izdrukā pašreizējo stāvokli kā JSON, ja tas tev vajadzīgs no skripta.
+Lai pilnībā apturētu bloķēšanu dīkstāvē, `Super + Ctrl + I` (vai `omarchy toggle idle`) ieslēdz palikšanu nomodā, un augšējā joslā parādās kafijas krūzes rādītājs. Tieši to spied pirms garas prezentācijas vai būvējuma, ko vēlies noskatīties. Nospied to vēlreiz, lai atgrieztos pie parastā režīma. `omarchy toggle idle status` izdrukā pašreizējo stāvokli kā JSON, ja tev tas vajadzīgs no skripta.
 
-Šeit ir runa par bloķēšanu un ekrānsaudzētāju, nevis par barošanu. Apturēšanai un hibernācijai ir sava iestatīšana sadaļā [sistēmas miegs](37-system-sleep.md).
+Šis ir par bloķēšanu un ekrānsaudzētāju, nevis par barošanu. Apturēšanai un hibernācijai ir sava iestatīšana sadaļā [sistēmas miegs](37-system-sleep.md).
 
 ### Ekrānsaudzētājs
 
 Omarchy ekrānsaudzētājs ir ASCII māksla, kas iet cauri nejaušiem teksta efektiem, pa vienam eksemplāram katram monitoram. Jebkurš taustiņš, klikšķis, ritināšana vai peles kustība to aizver.
 
-Vari to palaist pēc pieprasījuma no _Sistēma > Ekrānsaudzētājs_ (`Super + Esc` atver Sistēmas izvēlni), kas to uzspiež pat tad, ja dīkstāves ekrānsaudzētāju esi izslēdzis. Pēc noklusējuma tam nav sava karstā taustiņa.
+To vari palaist pēc pieprasījuma no _System > Screensaver_ (`Super + Esc` atver System izvēlni), un tas to piespiedu kārtā parāda pat tad, ja dīkstāves ekrānsaudzētāju esi izslēdzis. Pēc noklusējuma tam nav sava karstā taustiņa.
 
-`omarchy toggle screensaver` ir tas, kas izslēdz dīkstāves ekrānsaudzētāju, ja labprātāk ietu tieši no darba pie bloķēta ekrāna.
+`omarchy toggle screensaver` ir tas, kas izslēdz dīkstāves ekrānsaudzētāju, ja labāk gribi no darba uzreiz nonākt bloķētā stāvoklī.
 
-Tā zīmēto logotipu vari mainīt sadaļā _Izskats > Zīmols > Ekrānsaudzētājs_. Augšupielādē png vai svg, un Omarchy to pārveidos par ASCII. Skaties [zīmolu](42-branding.md).
+Logo, ko tas zīmē, drīksti mainīt zem _Appearance > Branding > Screensaver_. Augšupielādē png vai svg, un Omarchy to pārvērš ASCII. Skat. [zīmolvedība](42-branding.md).
 
-To sauc Terminal Effects, un tas ir noklusējums, bet tas nav vienīgais. Izvēlies _Medusa_ sadaļā _Izskats > Ekrānsaudzētājs_, lai iegūtu caurspīdīgas medūzas, kas peld pretī gaismai tava motīva krāsās. Izvēloties kādu, tas uzreiz tiek parādīts.
+Tas saucas Terminal Effects, un tas ir noklusējums, bet tas nav vienīgais. Izvēlies _Medusa_ zem _Appearance > Screensaver_, lai redzētu caurspīdīgas medūzas, kas peld pretī gaismai, tava motīva krāsās. Izvēloties kādu, tas uzreiz parādās.
 
-_Instalēt_ zem saraksta pievieno kādu no git repozitorija (`omarchy screensaver install <url>`), un _Atjaunināt_ un _Noņemt_ parādās, tiklīdz tev ir kāds paša ekrānsaudzētājs. Vai arī liec savam aģentam izveidot kādu no nulles: palūdz lidojošus tosterus, zvaigžņu lauku vai jebko citu, ko ar prieku atceries, un omarchy-make-screensaver prasme to pārņem no turienes. Ekrānsaudzētājs, ko izveidojis kāds cits, ir kods, kas darbojas tavā datorā, tāpat kā [spraudnis](46-shell-plugins.md), tāpēc instalē tikai no cilvēkiem, kuriem uzticies. Datorā, kam nav GPU, ar ko zīmēt, piemēram, lielākajā daļā virtuālo mašīnu, Omarchy rāda Terminal Effects neatkarīgi no tā, ko izvēlējies.
+_Install_ zem saraksta pievieno kādu no git repozitorija (`omarchy screensaver install <url>`), un _Update_ un _Remove_ parādās, tiklīdz tev ir kāds savējais. Vai palūdz savam aģentam uztaisīt vienu no nulles: palūdz lidojošus tosterus, zvaigžņu lauku vai jebko citu, ko siltā atmiņā atceries, un omarchy-make-screensaver prasme to turpina no turienes. Cita cilvēka taisīts ekrānsaudzētājs ir kods, kas darbojas tavā datorā, tāpat kā [spraudnis](46-shell-plugins.md), tāpēc instalē tikai no cilvēkiem, kuriem uzticies. Datorā bez GPU, ar ko zīmēt, kā lielākajā daļā virtuālo mašīnu, Omarchy rāda Terminal Effects neatkarīgi no tā, ko izvēlējies.
 
 ### Bloķēšanas ekrāns
 
-`Super + Ctrl + L` bloķē datoru. Tas palaiž bloķēšanas ekrānu no Omarchy čaulas, aptumšo displeju, atiestata tastatūras izkārtojumu uz pirmo, lai nerakstītu paroli nepareizā alfabētā, un, ja tas tev darbojas, izejot bloķē 1Password.
+`Super + Ctrl + L` bloķē datoru. Tas palaiž bloķēšanas ekrānu no Omarchy apvalka, aptumšo displeju, atiestata tastatūras izkārtojumu uz pirmo, lai nerakstītu paroli nepareizā alfabētā, un, ja tev tas darbojas, izejot bloķē arī 1Password.
 
-Bloķēšanas ekrāns pieņem paroli, un tas pieņems arī pirksta nospiedumu, tiklīdz būsi tādu iestatījis. Tas un citi autentifikācijas veidi ir aprakstīti sadaļā [aparatūras autentifikācija](38-hardware-authentication.md).
+Bloķēšanas ekrāns pieņem paroli, un tas pieņems arī pirksta nospiedumu, tiklīdz tādu būsi iestatījis. Tas un citi autentificēšanās veidi ir aprakstīti sadaļā [aparatūras autentifikācija](38-hardware-authentication.md).
+
+`omarchy lock screen layout` izvēlas, kā tas izskatās: `field` — tikai paroles lauks, `clock` — liels pulkstenis virs tā, `corner` — mazs pulkstenis stūrī vai `splash` — tas pats ekrāns, kas atbloķē tavu disku. `omarchy lock screen blur off` atstāj fona attēlu asu, un `omarchy-shell lock preview` parāda rezultātu bez bloķēšanas. Daži motīvi atnes savu bloķēšanas ekrānu, un tavējais atgriežas, kad pārslēdzies uz nākamo motīvu. Ja virs tā izvēlies citu izskatu, `omarchy lock screen layout theme` atgriež motīva izskatu.

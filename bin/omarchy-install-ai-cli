@@ -63,7 +63,11 @@ fi
 # agent the user's own mise config asks for. An account dispatcher isn't the CLI
 # itself, this home's or not.
 installed() {
-  type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/
+  local skip=/omarchy/agent-accounts/bin/
+  # A mise shim with no active version behind it can't run, such as one for an
+  # agent installed with npm under a Node version since replaced.
+  mise which "$agent" &>/dev/null || skip+=$'\n/mise/shims/'
+  type -aP "$agent" | grep -vFm1 "$skip"
 }
 
 if location=$(installed); then

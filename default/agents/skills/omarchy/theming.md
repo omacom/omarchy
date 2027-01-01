@@ -60,7 +60,7 @@ omarchy font set <name>         # Change the monospace font used everywhere
 omarchy font cjk [jp|kr|sc|tc|hk|default]  # Glyph forms for Chinese, Japanese, and Korean text
 ```
 
-`omarchy font list` shows installed Nerd Fonts; a new one comes from the menu's Appearance > Font > Install, or `omarchy install font <display-name> <package> <family>`.
+`omarchy font list` shows the monospace fonts, installed or ready to download, and `omarchy font set` downloads one that isn't installed yet; any other font package installs with `omarchy install font <display-name> <package> <family>`.
 
 ## Mouse cursors
 
@@ -87,9 +87,11 @@ omarchy icons set <name>
 omarchy icons install <git-repo-url>
 ```
 
+A theme can bring its own in an `icons/` and a `cursors/` folder, laid out as a set is (or name a set under `[icons]` or `[cursors]` in its `theme.toml`), a screensaver in `screensaver/`, and fonts for the shell in `fonts/`. They replace what is picked while that theme is on, so a pick made then only shows under other themes.
+
 ## Branding
 
-The boot splash, its disk-unlock prompt and the login screen follow the theme's colors on their own. On Apple Silicon the disk-unlock prompt keeps Omarchy's default look, and nothing themes it.
+The boot splash, its disk-unlock prompt and the login screen follow the theme's colors on their own. A theme can bring a picture for them in `splash/unlock.png`, and one for the shutdown screen in `splash/shutdown.png`, with further frames in `unlock-2.png` or `shutdown-2.png` and so on to make it move. On Apple Silicon the disk-unlock prompt keeps Omarchy's default look, and nothing themes it.
 
 ```bash
 omarchy branding about <image|text|reset> # The logo shown by About (omarchy launch about)
