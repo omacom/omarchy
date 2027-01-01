@@ -369,6 +369,14 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.equal(Delivery.barThickness(null, 'plain', 28), 28)
   for (const position of ['top', 'right', 'bottom', 'left'])
     assert.deepEqual({ ...Delivery.deckMargins(position, 26, 10) }, { top: 10, right: 10, bottom: 10, left: 10, [position]: 36 }, position)
+  // A floating bar adds the margin it keeps off the edge it hangs from.
+  const margins = { top: 6, right: 12, bottom: 12, left: 12 }
+  assert.equal(Delivery.barReach({ ...bar, position: 'top', barMargins: margins }, 'notched', 26), 46)
+  assert.equal(Delivery.barReach({ ...bar, position: 'right', barMargins: margins }, 'plain', 26), 38)
+  assert.equal(Delivery.barReach({ ...bar, position: 'top', barMargins: { top: 0, right: 0, bottom: 0, left: 0 } }, 'plain', 26), 26)
+  assert.equal(Delivery.barReach({ ...bar, position: 'top' }, 'plain', 26), 26)
+  assert.equal(Delivery.barReach({ barHidden: true, position: 'top', barMargins: margins }, 'plain', 26), 0)
+  assert.equal(Delivery.barReach(null, 'plain', 28), 28)
 }
 
 // --------------------------------------------------- Service.qml functions

@@ -11,6 +11,12 @@ text_color=${3:-}
 background_color=${4:-}
 background_path=""
 screen_size=""
+inset_top=0
+inset_right=0
+inset_bottom=0
+inset_left=0
+blend_color=""
+blend_alpha=""
 widget_spans=""
 
 shift 4 2>/dev/null || true
@@ -23,6 +29,15 @@ while (($# > 0)); do
   --screen)
     screen_size=${2:-}
     shift 2
+    ;;
+  --inset)
+    read -r inset_top inset_right inset_bottom inset_left <<<"${2:-}"
+    shift 2
+    ;;
+  --blend)
+    blend_color=${2:-}
+    blend_alpha=${3:-}
+    shift 3 2>/dev/null || shift $#
     ;;
   --spans)
     widget_spans=${2:-}
@@ -45,8 +60,15 @@ fallback() {
 
 valid_hex "$text_color" || fallback
 valid_hex "$background_color" || fallback
+if [[ -n $blend_color ]]; then
+  valid_hex "$blend_color" || fallback
+  [[ $blend_alpha =~ ^(0(\.[0-9]+)?|1(\.0+)?)$ ]] || fallback
+fi
 [[ $position =~ ^(top|bottom|left|right)$ ]] || fallback
 [[ $bar_size =~ ^[0-9]+$ ]] || fallback
+for inset in "$inset_top" "$inset_right" "$inset_bottom" "$inset_left"; do
+  [[ $inset =~ ^[0-9]+$ ]] || fallback
+done
 omarchy-cmd-present magick || fallback
 
 if [[ -z $background_path ]]; then
@@ -75,6 +97,10 @@ screen_height=${BASH_REMATCH[2]}
 if ((screen_width > 1920)); then
   screen_height=$(((screen_height * 1920 + screen_width - 1) / screen_width))
   bar_size=$(((bar_size * 1920 + screen_width - 1) / screen_width))
+  inset_top=$((inset_top * 1920 / screen_width))
+  inset_right=$((inset_right * 1920 / screen_width))
+  inset_bottom=$((inset_bottom * 1920 / screen_width))
+  inset_left=$((inset_left * 1920 / screen_width))
   screen_width=1920
 fi
 
@@ -105,26 +131,35 @@ coprime_minor() {
   fi
 }
 
+# A detached bar is inset on every edge it touches, so the strip it actually
+# covers starts that far in on the axes it spans and that far short of the far
+# edge it is anchored to. At all-zero insets this is the flush bar's strip.
 case "$position" in
 top)
-  crop="${screen_width}x${bar_size}+0+0"
-  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
+  crop_width=$((screen_width - inset_left - inset_right))
+  ((crop_width > 0 && inset_top + bar_size <= screen_height)) || fallback
+  crop="${crop_width}x${bar_size}+${inset_left}+${inset_top}"
+  sample_geometry="$(coprime_major "$crop_width")x$(coprime_minor "$bar_size")!"
   ;;
 bottom)
-  crop_y=$((screen_height - bar_size))
-  ((crop_y >= 0)) || fallback
-  crop="${screen_width}x${bar_size}+0+${crop_y}"
-  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
+  crop_width=$((screen_width - inset_left - inset_right))
+  crop_y=$((screen_height - bar_size - inset_bottom))
+  ((crop_width > 0 && crop_y >= 0)) || fallback
+  crop="${crop_width}x${bar_size}+${inset_left}+${crop_y}"
+  sample_geometry="$(coprime_major "$crop_width")x$(coprime_minor "$bar_size")!"
   ;;
 left)
-  crop="${bar_size}x${screen_height}+0+0"
-  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
+  crop_height=$((screen_height - inset_top - inset_bottom))
+  ((crop_height > 0 && inset_left + bar_size <= screen_width)) || fallback
+  crop="${bar_size}x${crop_height}+${inset_left}+${inset_top}"
+  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$crop_height")!"
   ;;
 right)
-  crop_x=$((screen_width - bar_size))
-  ((crop_x >= 0)) || fallback
-  crop="${bar_size}x${screen_height}+${crop_x}+0"
-  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
+  crop_height=$((screen_height - inset_top - inset_bottom))
+  crop_x=$((screen_width - bar_size - inset_right))
+  ((crop_height > 0 && crop_x >= 0)) || fallback
+  crop="${bar_size}x${crop_height}+${crop_x}+${inset_top}"
+  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$crop_height")!"
   ;;
 esac
 
@@ -170,7 +205,8 @@ samples=$(MAGICK_MEMORY_LIMIT=512MiB \
 major_axis=x
 [[ $position == left || $position == right ]] && major_axis=y
 
-result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" '
+# With --blend, the text sits on a pill: `color` at `alpha` over each sample.
+result=$(awk -v fg="$text_color" -v bg="$background_color" -v pill="$blend_color" -v alpha="${blend_alpha:-0}" -v spans="$widget_spans" -v major="$major_axis" '
   function channel(hex, start) {
     return strtonum("0x" substr(hex, start, 2)) / 255
   }
@@ -220,7 +256,15 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
 
     for (i = 1; i <= n; i++) {
       idx = 4 + (i - 1) * 3
-      l = rgb_luminance(tokens[idx + 1] / maxval, tokens[idx + 2] / maxval, tokens[idx + 3] / maxval)
+      r = tokens[idx + 1] / maxval
+      g = tokens[idx + 2] / maxval
+      b = tokens[idx + 3] / maxval
+      if (pill != "") {
+        r = channel(pill, 2) * alpha + r * (1 - alpha)
+        g = channel(pill, 4) * alpha + g * (1 - alpha)
+        b = channel(pill, 6) * alpha + b * (1 - alpha)
+      }
+      l = rgb_luminance(r, g, b)
       fg_cr[i] = ratio(fg_lum, l)
       bg_cr[i] = ratio(bg_lum, l)
       fg_sum += fg_cr[i]

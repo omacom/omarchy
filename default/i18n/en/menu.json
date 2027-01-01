@@ -216,6 +216,22 @@
   "appearance.top-bar.background.clear": {
     "label": "Clear"
   },
+  "appearance.top-bar.floating": {
+    "label": "Floating"
+  },
+  "appearance.top-bar.pills": {
+    "label": "Pills",
+    "title": "Bar Pills"
+  },
+  "appearance.top-bar.pills.off": {
+    "label": "Off"
+  },
+  "appearance.top-bar.pills.section": {
+    "label": "Per Section"
+  },
+  "appearance.top-bar.pills.widget": {
+    "label": "Per Widget"
+  },
   "appearance.top-bar.indicators": {
     "label": "Indicators",
     "title": "Bar Indicators"
