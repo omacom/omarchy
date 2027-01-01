@@ -502,9 +502,11 @@ chmod +x "$swap_bin/pacman" "$swap_bin/omarchy-update-pacman"
 edge_conf="$test_tmp/pacman-edge.conf"
 printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$edge_conf"
 cn_edge_inc="$test_tmp/omarchy-cn-edge.inc"
-printf 'Server = https://pkgs.omarchy.cn/edge/$arch\n' >"$cn_edge_inc"
+printf 'Server = https://pkgs.omarchy.cn/edge/$arch\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$cn_edge_inc"
 cn_edge_conf="$test_tmp/pacman-cn-edge.conf"
 printf '[options]\nArchitecture = auto\n[omarchy]\nInclude = %s\n' "$cn_edge_inc" >"$cn_edge_conf"
+mixed_conf="$test_tmp/pacman-mixed.conf"
+printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$mixed_conf"
 stable_conf="$test_tmp/pacman-stable.conf"
 printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n[other]\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$stable_conf"
 
@@ -528,6 +530,11 @@ grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 o
 run_swap_test "$git_work" "$edge_conf" "omarchy-dev omarchy-settings-dev"
 if grep -q -- "omarchy-dev" "$swap_log"; then
   fail "dev update skips swap when -dev packages are already installed" "$(<"$swap_log")"
+fi
+
+run_swap_test "$git_work" "$mixed_conf" "omarchy omarchy-settings"
+if grep -q -- "omarchy-dev" "$swap_log"; then
+  fail "dev update with mixed-channel [omarchy] servers does not swap to -dev" "$(<"$swap_log")"
 fi
 
 run_swap_test "$git_work" "$stable_conf" "omarchy omarchy-settings"
