@@ -141,6 +141,7 @@ _MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
+_OPEN_MARKDOWN_RE = re.compile(r"\[[^\]]*$|^[^`]*(?:`[^`]*`[^`]*)*`[^`]*$")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 
@@ -208,9 +209,10 @@ class SpokenProseChunker:
       text = parts[-1]
 
     while True:
-      # A short sentence, like "Sure.", goes out with the one after it.
+      # A short sentence, like "Sure.", goes out with the one after it, and a link or code in one piece.
       m = next((m for m in _SENTENCE_BREAK_RE.finditer(text)
-                if m.start() >= self.min_clause_chars or text[m.start() - 1] in "。！？"), None)
+                if (m.start() >= self.min_clause_chars or text[m.start() - 1] in "。！？")
+                and not _OPEN_MARKDOWN_RE.search(text[: m.start()])), None)
       if m:
         cleaned = sanitize_spoken_text(text[: m.start()])
         if cleaned:

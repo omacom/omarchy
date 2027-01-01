@@ -288,6 +288,8 @@ assert "the docs" in joined and len(out) >= 2
 assert sanitize_spoken_text("# Hello **world** `foo`") == "Hello world foo"
 after_short = SpokenProseChunker()
 assert after_short.feed("Sure. I just opened Firefox. Anything") == ["Sure. I just opened Firefox."] and after_short.flush() == ["Anything"]
+in_link = SpokenProseChunker()
+assert in_link.feed("Yes! See [the guide: Linux](https://example.org) and `status: ok` there. Next") == ["Yes! See the guide: Linux and status: ok there."]
 
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []
