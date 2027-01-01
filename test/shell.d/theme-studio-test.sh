@@ -7,6 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 require_command node
 require_command magick
+require_command rsvg-convert
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -44,7 +45,7 @@ chmod +x "$test_tmp/bin/claude"
 # An Omarchy whose theme set only stages the theme, leaving this desktop alone,
 # and whose shell answers once told to.
 mkdir -p "$test_tmp/omarchy/bin"
-ln -s "$ROOT/default" "$ROOT/themes" "$test_tmp/omarchy/"
+ln -s "$ROOT/default" "$ROOT/themes" "$ROOT/icons" "$test_tmp/omarchy/"
 ln -s "$ROOT"/bin/* "$test_tmp/omarchy/bin/"
 rm "$test_tmp/omarchy/bin/omarchy-theme-set" "$test_tmp/omarchy/bin/omarchy-shell" "$test_tmp/omarchy/bin/omarchy-theme-bg-set"
 printf '#!/bin/bash\n[[ -e $HOME/shell-runs ]]\n' >"$test_tmp/omarchy/bin/omarchy-shell"
@@ -229,6 +230,13 @@ try {
   const toml = `[theme]
 mode = "dark"
 
+[icons]
+name = "Cutout"
+main = "foreground"
+
+[cursors]
+name = " Kite "
+
 [hyprland]
 gaps_out = [10, 20, 10, 20] # wide
 shadow = { enabled = true }
@@ -251,6 +259,25 @@ opacity = 0.9
   const set = (mode, key, value) => request('POST', '/api/theme/set', { theme: 'full', mode, key, value });
   const saved = () => fs.readFileSync(path.join(full, 'theme.toml'), 'utf8');
   await until(fullTheme);
+  // A theme can draw over a named icon set. Templates and cursors must
+  // follow the previewed mode without touching the installed set.
+  const icons = path.join(full, 'icons');
+  fs.mkdirSync(icons);
+  fs.writeFileSync(path.join(icons, 'folio.svg.tpl'), '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="{{ icon_main }}"/></svg>');
+  const sheet = async mode => (await request('POST', '/api/theme/icons', { theme: 'full', mode })).json();
+  const corner = png => execFileSync('magick', ['png:-', '-format', '%[hex:p{0,0}]', 'info:'],
+    { input: Buffer.from(png, 'base64'), encoding: 'utf8' }).slice(0, 6);
+  for (const [mode, color, paper] of [['dark', 'EEEEEE', '101010'], ['light', '222222', 'FAFAFA']]) {
+    const { apps, cursors } = await sheet(mode);
+    assert.equal(corner(apps.find(app => app.name === 'folio').image), color);
+    assert.ok(apps.some(app => app.name === 'omarchy-terminal' && app.image));
+    assert.equal(corner(cursors), paper);
+  }
+  assert.ok(!fs.existsSync(path.join(full, 'icons/folio.svg')));
+  fs.symlinkSync(path.join(root, 'themes/omarchy-95/icons/folio.svg'), path.join(icons, 'linked.svg'));
+  assert.ok(!(await sheet('light')).apps.some(app => app.name === 'linked'));
+  fs.rmSync(icons, { recursive: true });
+
   const { mode, modes } = await fullTheme();
   assert.equal(mode, 'dark');
   assert.deepEqual(modes.light.wallpapers.map(i => i.name), ['light/1-day.jpg', '2-both.jpg'], 'a mode shows its own wallpapers and the shared ones');

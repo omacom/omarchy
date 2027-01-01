@@ -23,7 +23,7 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "cursors"))
 
-from render import CURRENT, HOME, ICONS, INVALID, STOCK, USER, palette, preview, render, require
+from render import CURRENT, HOME, ICONS, INVALID, STOCK, USER, cursor_colors, palette, preview, render, require
 
 CHOICE = CURRENT / "cursors.name"
 ACTIVE = CURRENT / "cursors.theme"
@@ -164,6 +164,22 @@ def pick(name, theme=None):
   if shown != theme:
     subprocess.run(["omarchy-notification-send", "-u", "low", "-g", "󰍽", ask(*"omarchy-i18n cursors.themed".split()), ask(*"omarchy-i18n cursors.themedBody".split())])
 
+def thumbnail(name, colors, output, themes):
+  if name in themes:
+    return preview(None, colors, output, themes[name])
+  return preview(folder(name), colors, output)
+
+# Theme Studio supplies a cursor folder or a set name and the mode on show.
+# Return the same picture as the switcher without installing or applying it.
+def studio_preview(directory, name, foreground, background, accent):
+  colors = cursor_colors(foreground, background, accent)
+  if directory:
+    png = preview(Path(directory), colors, None)
+  else:
+    themes = installed()
+    png = thumbnail(find(name.strip(), [*own(), *themes]), colors, None, themes)
+  sys.stdout.buffer.write(png)
+
 def switcher():
   cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home()/".cache") / "omarchy/cursors-selector"
   cache.mkdir(parents=True, exist_ok=True)
@@ -174,10 +190,7 @@ def switcher():
     for name in choices():
       path = cache / (name+".png")
       try:
-        if name in themes:
-          preview(None, colors, path, themes[name])
-        else:
-          preview(folder(name), colors, path)
+        thumbnail(name, colors, path, themes)
         keep.add(path)
       except INVALID as e:
         print(f"{name}: {e}", file=sys.stderr)
@@ -284,7 +297,10 @@ def main(action, arg=""):
           pick("kite")
 
 try:
-  require(2 <= len(sys.argv) <= 3, "Usage: omarchy cursors list|current|set|install|remove [name]")
-  main(*sys.argv[1:])
+  if len(sys.argv) == 7 and sys.argv[1] == "studio-preview":
+    studio_preview(*sys.argv[2:])
+  else:
+    require(2 <= len(sys.argv) <= 3, "Usage: omarchy cursors list|current|set|install|remove [name]")
+    main(*sys.argv[1:])
 except INVALID as e:
   sys.exit(f"omarchy cursors: {e}")

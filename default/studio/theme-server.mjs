@@ -192,6 +192,7 @@ function listThemes() {
         name: slug,
         title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
         full: path.basename(file) === 'theme.toml',
+        icons: Boolean(isContainedDir(path.dirname(file), 'icons')),
         cursors: Boolean(isContainedDir(path.join(THEMES_DIR, slug), 'cursors')),
         mode,
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
@@ -465,6 +466,108 @@ function barText(slug, mode, name, picked) {
   });
 }
 
+// Read only a few icons. As in omarchy-theme-set-icons, a theme's own
+// drawings take precedence over the set it names. Prefer familiar apps.
+function sampleIcons(dir, name) {
+  const sources = [isContainedDir(dir, 'icons')];
+  const set = typeof name === 'string' && name.trim().toLowerCase().replaceAll(' ', '-');
+  if (set && THEME_RE.test(set)) {
+    for (const root of [path.join(HOME, '.config/omarchy/icons'), path.join(OMARCHY_PATH, 'icons')]) {
+      sources.push(isContainedDir(root, set));
+    }
+  }
+
+  const files = new Map();
+  const preferred = ['folio', 'omarchy-terminal', 'omarchy-browser', 'omarchy-agent', 'omacalc', 'omawrite'];
+  for (const folder of sources) {
+    if (!folder) continue;
+    let names;
+    try { names = visible(folder).sort(); } catch { continue; }
+    const available = new Map();
+    for (const file of names) {
+      const id = file.match(/^([\w-][\w .+-]*)\.svg(?:\.tpl)?$/)?.[1];
+      if (id) available.set(id, file);
+    }
+    for (const id of [...preferred, ...available.keys()]) {
+      if (files.size === 6) break;
+      if (!available.has(id) || files.has(id)) continue;
+      const file = available.get(id);
+      let fd;
+      try {
+        const input = path.join(folder, file);
+        fd = fs.openSync(input, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+        const st = fs.fstatSync(fd);
+        if (!st.isFile() || !st.size || st.size > 1024 * 1024 || fs.readlinkSync(`/proc/self/fd/${fd}`) !== input) continue;
+        const data = Buffer.alloc(st.size);
+        if (fs.readSync(fd, data) === st.size) files.set(id, { data, template: file.endsWith('.tpl') });
+      } catch {
+        // A drawing being replaced can wait for the next refresh.
+      } finally {
+        if (fd !== undefined) fs.closeSync(fd);
+      }
+    }
+  }
+  return files;
+}
+
+// Render a template with the same palette as the icon switcher. Only checked
+// bytes go into the scratch directory, never paths supplied by the theme.
+async function drawIcons(icons, mode, view) {
+  const colors = [`mode = "${mode}"`];
+  // The unpacker adds the resolved [icons] roles to the palette.
+  const colorsForIcons = { ...view.settings.colors };
+  for (const [key, value] of Object.entries(view.palette)) {
+    if (key.startsWith('icon_')) colorsForIcons[key] = value;
+  }
+  for (const [key, value] of Object.entries(colorsForIcons)) {
+    if (key === 'mode' || !/^[a-z][a-z0-9_-]{0,63}$/i.test(key) || typeof value !== 'string') continue;
+    if (/^(?:#[\da-f]{6}(?:[\da-f]{2})?|rgb\([\da-f]{6}\)|rgba\([\da-f]{8}\))$/i.test(value)) {
+      colors.push(`${key} = "#${value.match(/[\da-f]{6}/i)[0]}"`);
+    }
+  }
+  const templates = [...icons.values()].filter(icon => icon.template);
+  if (templates.length) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'omarchy-icons-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'colors.toml'), colors.join('\n'));
+      templates.forEach(({ data }, i) => fs.writeFileSync(path.join(dir, `${i}.svg.tpl`), data));
+      await new Promise(resolve => execFile(path.join(OMARCHY_BIN, 'omarchy-theme-set-templates'),
+        ['--icons', dir, dir, dir], { timeout: 2500 }, resolve));
+      templates.forEach((icon, i) => {
+        try { icon.data = fs.readFileSync(path.join(dir, `${i}.svg`)); } catch { icon.data = null; }
+      });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // SVGs can contain a document of their own. Give Studio only the pixels.
+  return Promise.all([...icons].map(async ([name, { data }]) => {
+    const image = data && await new Promise(resolve => {
+      const draw = execFile('rsvg-convert', ['-a', '-w', '128', '-h', '128'], { encoding: 'base64', timeout: 1500 },
+        (err, png) => resolve(err ? null : png));
+      draw.stdin.on('error', () => {}).end(data);
+    });
+    return { name, image };
+  }));
+}
+
+async function previewIcons(slug, mode) {
+  const dir = isContainedDir(THEMES_DIR, slug);
+  const view = readTheme(slug).modes[mode];
+  if (!dir || !['light', 'dark'].includes(mode) || !view) throw new Error('Unknown theme or mode');
+  const apps = sampleIcons(dir, view.settings.icons?.name);
+  const folder = isContainedDir(dir, 'cursors');
+  const name = folder ? '' : view.settings.cursors?.name;
+  const colors = ['foreground', 'background', 'accent'].map(key => view.palette[key]);
+  let cursors;
+  if ((folder || name) && typeof name === 'string' && name.length <= 100 && !name.includes('\0') && colors.every(c => COLOR_RE.test(c))) {
+    cursors = new Promise(resolve => execFile(path.join(OMARCHY_BIN, 'omarchy-cursors'), ['studio-preview', folder || '', name, ...colors],
+      { encoding: 'base64', timeout: 3000 }, (err, png) => resolve(err ? null : png)));
+  }
+  return { apps: await drawIcons(apps, mode, view), cursors: await cursors };
+}
+
 async function applyTheme(slug, mode) {
   // omarchy theme set succeeds without the shell, leaving the old bar and wallpaper up.
   await new Promise((resolve, reject) => {
@@ -525,7 +628,7 @@ async function sendWallpaper(req, res, url) {
 
 async function themeRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
-  const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
+  const action = url.pathname.match(/^\/api\/theme\/(check|bar|icons|set|wallpaper|apply)$/)?.[1];
   if (req.method !== 'POST' || !action) return;
 
   const body = await readJsonBody(req).catch(() => ({}));
@@ -534,6 +637,7 @@ async function themeRoute(req, res, url) {
   const mode = inMode(slug, body.mode);
   try {
     if (action === 'check') return sendJson(res, 200, { problems: await checkTheme(slug, mode) });
+    if (action === 'icons') return sendJson(res, 200, await previewIcons(slug, mode));
     if (action === 'bar') return sendJson(res, 200, { text: await barText(slug, mode, body.name, Boolean(body.picked)) });
     if (activeTurns.has(slug)) throw new Error('The agent is still working on this theme');
     let name;
