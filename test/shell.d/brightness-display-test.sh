@@ -84,6 +84,10 @@ Display 1
    DRM connector:       card1-${DDC_CONNECTOR:-DP-1}
 EOF
 elif [[ $* == *" getvcp 10 "* ]]; then
+  if [[ ${DDC_WAKE_DURING_READ:-0} == "1" ]]; then
+    printf 'On\n' >"$DRM_DIR/card2-DP-1/dpms"
+    exit 1
+  fi
   [[ ${DDC_READ_FAIL:-0} == "1" ]] && exit 1
   printf 'VCP 10 C %s %s\n' "${DDC_CURRENT:-40}" "${DDC_MAXIMUM:-80}"
 fi
@@ -104,7 +108,7 @@ sed "s|/sys/class/drm|$drm_dir|g" "$ROOT/bin/omarchy-brightness-display-ddc" >"$
 chmod +x "$mock_bin/omarchy-brightness-display-ddc"
 
 run_brightness() {
-  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" DRM_DIR="$drm_dir" \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
 
@@ -178,6 +182,14 @@ fi
 printf 'On\n' >"$drm_dir/card2-DP-1/dpms"
 [[ $(run_brightness --monitor DP-1) == "50" ]] || fail "a failed brightness key press during standby does not block reads after wake"
 pass "DDC reads recover immediately after standby"
+
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+printf 'Off\n' >"$drm_dir/card2-DP-1/dpms"
+if DDC_WAKE_DURING_READ=1 run_brightness --no-osd --monitor DP-1 +5%; then
+  fail "a brightness key cannot adjust a display before DDC is ready"
+fi
+[[ $(run_brightness --monitor DP-1) == "50" ]] || fail "a DDC read spanning wake must not block the next probe"
+pass "DDC retries a failed adjustment that spanned wake"
 
 rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 detect_count=$(grep -c ' detect --brief' "$call_log")

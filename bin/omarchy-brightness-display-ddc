@@ -34,8 +34,8 @@ monitor_asleep() {
 }
 
 cache_unavailable() {
-  # A brightness key can still trigger a probe while the display sleeps.
-  if monitor_asleep; then
+  # A brightness key can wake the display before its DDC read times out.
+  if (( started_asleep )) || monitor_asleep; then
     rm -f "$cache_file"
     return
   fi
@@ -142,10 +142,13 @@ maximum=""
 percent=""
 range_cached_at=""
 
+started_asleep=0
+if monitor_asleep; then
+  [[ -n $step ]] || exit 1
+  started_asleep=1
+fi
+
 if [[ -z $step ]]; then
-  # A sleeping display can fail DDC detection and look unavailable for a
-  # minute after wake. Skip passive probes, not explicit brightness changes.
-  if monitor_asleep; then exit 1; fi
   read -r bus current maximum < <(read_brightness) || exit 1
   [[ -n ${bus:-} && -n ${current:-} && -n ${maximum:-} ]] || exit 1
   (( percent = (current * 100 + maximum / 2) / maximum ))
