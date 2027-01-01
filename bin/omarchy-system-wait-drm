@@ -10,6 +10,15 @@ shopt -s nullglob
 SIMPLEFB_DIR=/sys/bus/platform/drivers/simple-framebuffer
 DRI_DIR=/dev/dri
 
+# supergfxd takes its bus name before removing the discrete GPU, but only
+# answers mode queries after the transition. Keep the session from opening
+# HDMI audio during removal, even if the splash already has a working iGPU.
+if grep -qsE '"mode"[[:space:]]*:[[:space:]]*"Integrated"' /etc/supergfxd.conf &&
+  omarchy-cmd-present supergfxctl && systemctl is-active --quiet supergfxd.service; then
+  # An early query can fail immediately or block. Bound the whole wait.
+  timeout --kill-after=1s 5s bash -c 'until supergfxctl -g >/dev/null 2>&1; do sleep 0.2; done' || true
+fi
+
 # Fast path: if omarchy-splash-hold already adopted a native KMS card and no
 # simple-framebuffer remains, the DRM device is already initialized.
 cards=("$DRI_DIR"/card[0-9]*)
