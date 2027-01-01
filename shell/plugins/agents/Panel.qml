@@ -515,8 +515,9 @@ Panel {
       ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   }
   readonly property bool awaitingBatteryService: {
+    if (!bar) return true
     if (batteryService) return false
-    var reg = bar && bar.shell ? bar.shell.pluginRegistry : null
+    var reg = bar.shell ? bar.shell.pluginRegistry : null
     if (!reg || typeof reg.isEnabled !== "function" || typeof reg.resolveEnabledId !== "function") return false
     var _plugins = reg.installedPlugins
     var _services = bar.shell.services
