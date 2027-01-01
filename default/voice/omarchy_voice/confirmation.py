@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Event
 
-from .language import normalize_spoken_command, voice_phrase
+from .language import is_question, normalize_spoken_command, voice_phrase
 
 
 _CREDENTIAL_NAME = r"\b(?:[\w-]*[-_])?(?:password|passwd|token|api[-_]?key|secret)(?:[-_][\w-]+)?\b"
@@ -55,8 +55,7 @@ def display_command(command: str) -> str:
 
 
 def accepts_answer(transcript: str, language: str = "") -> bool:
-  # Check before command normalization strips punctuation from a question, which ends in ; in Greek.
-  if any(char == ";" or "QUESTION" in unicodedata.name(char, "") for char in transcript):
+  if is_question(transcript):
     return False
   answers = "|".join(voice_phrase(code, "voice.confirmAnswers") for code in ("en", language))
   answer = normalize_spoken_command(transcript)

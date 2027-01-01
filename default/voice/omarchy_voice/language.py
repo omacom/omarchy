@@ -45,6 +45,11 @@ def language_matches(languages: tuple[str, ...], language: str) -> bool:
   return language in languages or any(code.startswith(f"{base}-") for code in languages)
 
 
+def is_question(text: str) -> bool:
+  # Check before normalization strips punctuation. Greek questions end in a semicolon.
+  return any(char == ";" or "QUESTION" in unicodedata.name(char, "") for char in text)
+
+
 def normalize_spoken_command(text: str) -> str:
   """The same for every way a transcript can write it, as with ¡para! or the apostrophe in toʻxta."""
   command = re.sub("[ʻ‘’ʼ]", "'", unicodedata.normalize("NFC", " ".join(text.casefold().split()))).lstrip("¡")
@@ -58,7 +63,7 @@ def is_phrase(text: str, phrases: str) -> bool:
 
 
 def is_local_stop_phrase(language: str, text: str) -> bool:
-  return is_phrase(text, voice_phrase(language, "voice.stopPhrases"))
+  return not is_question(text) and is_phrase(text, voice_phrase(language, "voice.stopPhrases"))
 
 
 @lru_cache
