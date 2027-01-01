@@ -144,6 +144,7 @@ _MARKDOWN_PREFIX_RE = re.compile(r"^\s*(?:>(?!=)\s*|(?:[-*+]|\d+\.)\s+)+", re.MU
 _MARKDOWN_DECOR_RE = re.compile(r"(?<!\S)#+|(?!(?<=\d)\*[\d(]|(?<=[\w)] )\* [\w(-])[*_~]+")
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
+_OPEN_LINK_RE = re.compile(r"\[(?!\s)[^\]]*$|\]\([^)]*$")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 
@@ -156,6 +157,12 @@ def sanitize_spoken_text(text: str) -> str:
   s = _HOME_RE.sub("", s)
   s = _MARKDOWN_DECOR_RE.sub(" ", s)
   return _SPACE_RE.sub(" ", s).strip()
+
+
+def _inside_markdown(prefix: str) -> bool:
+  # Ignore brackets in finished code and treat a lone key name like "Press [ to" as prose.
+  plain = _INLINE_CODE_RE.sub("x", prefix)
+  return "`" in plain or bool(_OPEN_LINK_RE.search(plain))
 
 
 class SpokenProseChunker:
@@ -207,24 +214,30 @@ class SpokenProseChunker:
       text = parts[-1]
 
     while True:
-      m = _SENTENCE_BREAK_RE.search(text)
-      if m and (m.start() >= self.min_clause_chars or text[m.start() - 1] in "。！？"):
-        cleaned = sanitize_spoken_text(text[: m.start()])
-        if cleaned:
-          emitted.append(cleaned)
-        text = text[m.end() :]
-        continue
-      if len(text) >= self.max_clause_chars:
-        cut = text.rfind(", ", self.min_clause_chars, self.max_clause_chars)
-        if cut < 0:
-          cut = text.rfind(" ", self.min_clause_chars, self.max_clause_chars)
-        if cut > 0:
-          cleaned = sanitize_spoken_text(text[:cut])
-          if cleaned:
-            emitted.append(cleaned)
-          text = text[cut + 1 :].lstrip()
-          continue
-      break
+      # A short sentence, like "Sure.", goes out with the one after it, and a link or code in one piece.
+      cut = next((m.start() for m in _SENTENCE_BREAK_RE.finditer(text)
+                  if (m.start() >= self.min_clause_chars or text[m.start() - 1] in "。！？")
+                  and not _inside_markdown(text[: m.start()])), None)
+      resume = cut
+      if len(text) >= self.max_clause_chars and (cut is None or cut > self.max_clause_chars):
+        space = text.rfind(", ", self.min_clause_chars, self.max_clause_chars)
+        if space < 0:
+          space = text.rfind(" ", self.min_clause_chars, self.max_clause_chars)
+        # Give unfinished markup one more clause to close before treating it as literal text.
+        overdue = cut is None and len(sanitize_spoken_text(text)) >= 2 * self.max_clause_chars
+        if space > 0 and (overdue or not _inside_markdown(text[:space])):
+          cut, resume = space, space + 1
+          if overdue:
+            for pattern in (_MARKDOWN_LINK_RE, _INLINE_CODE_RE):
+              for span in pattern.finditer(text):
+                if span.start() < space < span.end():
+                  cut = resume = max(cut, span.end())
+      if cut is None:
+        break
+      cleaned = sanitize_spoken_text(text[:cut])
+      if cleaned:
+        emitted.append(cleaned)
+      text = text[resume:].lstrip()
     return emitted, text
 
   def _extract_ready(self, text: str, force: bool = False) -> list[str]:
