@@ -119,32 +119,23 @@ printf 'printf "setup-fingerprint\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user
 pass "first-run wifi.sh backs off on immediate nm-online failure, runs hooks once online, and keeps the recovery key on top"
 
 # On systemd-networkd hosts (such as Omarchy Cloud VMs without NetworkManager),
-# first-run waits on networkd/route and skips the Wi-Fi setup prompt.
+# first-run sees the live route and skips nm-online / the Wi-Fi setup prompt.
 networkd_bin="$test_tmp/networkd-bin"
 networkd_log="$test_tmp/networkd.log"
-networkd_attempts="$test_tmp/networkd-attempts"
 mkdir -p "$networkd_bin"
-echo 0 >"$networkd_attempts"
 cat >"$networkd_bin/systemctl" <<'SH'
 #!/bin/bash
-case "$*" in
-  "is-active --quiet systemd-networkd.service") exit 0 ;;
-  "is-active --quiet NetworkManager.service") exit 3 ;;
-  *) exit 1 ;;
-esac
+exit 3
 SH
 cat >"$networkd_bin/ip" <<'SH'
 #!/bin/bash
 [[ $* == "route get 1.1.1.1" ]] || exit 2
-count=$(<"$WIFI_ATTEMPTS")
-count=$((count + 1))
-echo "$count" >"$WIFI_ATTEMPTS"
-(( count == 1 )) && exit 2
 printf '1.1.1.1 via 10.0.2.2 dev enp0s7 src 10.0.2.15\n'
 SH
 cat >"$networkd_bin/nm-online" <<'SH'
 #!/bin/bash
-printf 'unexpected-nm-online\n' >>"$WIFI_LOG"
+printf 'unexpected-nm-online %s\n' "$*" >>"$WIFI_LOG"
+[[ $* == *"-t 86400"* ]] && exit 0
 exit 4
 SH
 for cmd in sleep omarchy-notification-send omarchy-i18n omarchy-notification-dismiss; do
@@ -153,11 +144,11 @@ done
 chmod +x "$networkd_bin"/*
 
 (
-  export PATH="$networkd_bin:$PATH" OMARCHY_PATH="$wifi_root" WIFI_LOG="$networkd_log" WIFI_ATTEMPTS="$networkd_attempts"
+  export PATH="$networkd_bin:$PATH" OMARCHY_PATH="$wifi_root" WIFI_LOG="$networkd_log"
   source "$ROOT/install/user/first-run/wifi.sh"
   wait
 )
 
-[[ $(<"$networkd_log") == $'sleep 5\nsetup-agent\nsetup-fingerprint\nrecovery-key' ]] ||
-  fail "first-run wifi.sh skips Wi-Fi prompt on systemd-networkd hosts without NetworkManager" "$(cat "$networkd_log")"
-pass "first-run wifi.sh skips Wi-Fi prompt on systemd-networkd hosts without NetworkManager"
+[[ $(<"$networkd_log") == $'setup-agent\nsetup-fingerprint\nrecovery-key' ]] ||
+  fail "first-run wifi.sh skips Wi-Fi prompt when already routed without NetworkManager" "$(cat "$networkd_log")"
+pass "first-run wifi.sh skips Wi-Fi prompt when already routed without NetworkManager"

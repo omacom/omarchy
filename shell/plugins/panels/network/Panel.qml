@@ -1374,13 +1374,12 @@ Panel {
   }
 
   // Poll details while the panel is open so the IP/route header catches up
-  // as soon as NetworkManager finishes activating a connection, and at a slow
-  // cadence while closed when NetworkManager is unavailable (systemd-networkd).
+  // as soon as NetworkManager finishes activating a connection.
   Timer {
     id: detailsPoll
-    interval: root.opened ? 1500 : 10000
+    interval: 1500
     repeat: true
-    running: root.opened || !root.networkManagerAvailable
+    running: root.opened
     onTriggered: root.startDetailsRead()
   }
 

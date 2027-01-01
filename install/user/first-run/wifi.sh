@@ -9,23 +9,10 @@ notify_recovery_key() {
   bash "$OMARCHY_PATH/install/user/first-run/disk-recovery-key.sh"
 }
 
-# Cloud VMs (and other systemd-networkd hosts) manage Ethernet without
-# NetworkManager, so nm-online would report offline and prompt to set up Wi-Fi.
-networkd_managed() {
-  systemctl is-active --quiet systemd-networkd.service 2>/dev/null &&
-    ! systemctl is-active --quiet NetworkManager.service 2>/dev/null
-}
-
-route_ready() {
-  ip route get 1.1.1.1 >/dev/null 2>&1 || ip -6 route get 2606:4700:4700::1111 >/dev/null 2>&1
-}
-
 announce_network() {
-  if networkd_managed; then
-    until route_ready; do
-      sleep 5
-    done
-  else
+  # Cloud VMs (and other systemd-networkd hosts) manage Ethernet without
+  # NetworkManager, so skip nm-online / Wi-Fi setup when already routed.
+  if systemctl is-active --quiet NetworkManager.service 2>/dev/null || ! ip route get 1.1.1.1 >/dev/null 2>&1; then
     # Ethernet is still negotiating DHCP when the session starts, so probing
     # right away calls a working machine offline. NetworkManager reports startup
     # complete once it has tried every connection it could auto-activate, which
