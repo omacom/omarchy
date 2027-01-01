@@ -45,9 +45,11 @@ def language_matches(languages: tuple[str, ...], language: str) -> bool:
   return language in languages or any(code.startswith(f"{base}-") for code in languages)
 
 
-def is_question(text: str) -> bool:
-  # Check before normalization strips punctuation. Greek questions end in a semicolon.
-  return any(char == ";" or "QUESTION" in unicodedata.name(char, "") for char in text)
+def is_question(text: str, language: str | None = None) -> bool:
+  # Greek uses a semicolon for questions. For approval, treat it as a question in any language.
+  if ";" in text and (language is None or language_matches(("el",), language_code(language))):
+    return True
+  return any("QUESTION" in unicodedata.name(char, "") for char in text)
 
 
 def normalize_spoken_command(text: str) -> str:
@@ -63,7 +65,7 @@ def is_phrase(text: str, phrases: str) -> bool:
 
 
 def is_local_stop_phrase(language: str, text: str) -> bool:
-  return not is_question(text) and is_phrase(text, voice_phrase(language, "voice.stopPhrases"))
+  return not is_question(text, language) and is_phrase(text, voice_phrase(language, "voice.stopPhrases"))
 
 
 @lru_cache

@@ -2197,8 +2197,10 @@ for code, word in (("es", "¡" + stop_word("es") + "!"),
   assert not is_local_stop_phrase(code, word + "?")
 for mark in (";", "\u037e"):
   assert not is_local_stop_phrase("el", stop_word("el") + mark)
+assert is_local_stop_phrase("es", stop_word("es") + ";")
 assert not is_local_stop_phrase("es", f"¿{stop_word('es')}?"), "a question stops nothing"
 new_chat = voice_phrase("es", "voice.newConversationPhrases").split("|")[0]
+assert _wants_new_conversation("es", f"Omi; {new_chat}")
 assert _wants_new_conversation("es", f"Omi, ¡{new_chat}!")
 assert not _wants_new_conversation("es", f"Omi, ¿{new_chat}?")
 assert not _wants_new_conversation("es", "Omi, " + unicodedata.normalize("NFD", new_chat) + "?")

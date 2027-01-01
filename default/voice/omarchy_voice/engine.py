@@ -201,7 +201,7 @@ def _says(phrases: str, text: str) -> bool:
 
 
 def _wants_new_conversation(language: str, text: str) -> bool:
-  return not is_question(text) and _says(voice_phrase(language, "voice.newConversationPhrases"), text)
+  return not is_question(text, language) and _says(voice_phrase(language, "voice.newConversationPhrases"), text)
 
 
 def _is_session_stop_phrase(text: str) -> bool:
