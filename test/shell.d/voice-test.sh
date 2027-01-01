@@ -168,6 +168,7 @@ from omarchy_voice.engine import (
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
 from omarchy_voice.language import voice_phrase
 from omarchy_voice import computer
+from omarchy_voice.commands import known
 from omarchy_voice import hearing, speech
 speech.SPEECH_DIR = hearing.LIBRARY = Path("/nonexistent")  # what is installed here must not decide what is tested
 
@@ -482,6 +483,10 @@ with patch("omarchy_voice.commands.voice_phrase", lambda _language, key: words.g
     assert german(request) == (does and voice_phrase("de", "voice.taskHeard")), request
     assert calls + spawned == [does] * bool(does), (request, calls, spawned)
   assert german("Das Fenster auf Arbeitsbereich 3.", history=[{"role": "assistant", "content": "Welches Fenster meinst du?"}]) is None
+# Without spaces between words, Latin ones and numbers still stay whole. Japanese has the English words until they are translated.
+with patch("omarchy_voice.commands.voice_phrase", lambda _language, key: voice_phrase("en", key)):
+  assert known("open Krita", "ja") == ("open_app", {"name": "krita"})
+  assert known("brightness 5.0%", "ja") is None
 # Follow-up workspace number after previous workspace switch
 ws_hist = [{"role": "user", "content": "Go to workspace 2."}, {"role": "assistant", "content": "Switched to workspace 2."}]
 assert try_local_reflex("Three.", runner=fake_run, spawn=spawned.append, history=ws_hist) == "Switched to workspace 3."

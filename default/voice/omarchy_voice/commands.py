@@ -80,14 +80,16 @@ _NUMBER = r"(?P<number>\d{1,3})(?:\s*%| percent| degrees)?"
 def known(text: str, language: str) -> tuple[str, dict] | None:
   """The desktop tool and its arguments for a request when the language's catalog has every word of it, but for the name of an app."""
   spaced = language.split("-")[0] not in {"ja", "ko", "th", "zh"}  # Korean has spaces, but hangs its particles on the words
+  edge = r"(?!(?<=\S)\S)" if spaced else "(?!(?<=[a-z])[a-z])"  # there is no "it" in "Krita"
 
   def plain(text: str) -> str:
-    text = unicodedata.normalize("NFC", text).casefold()
-    return (" " if spaced else "").join("".join(char if unicodedata.category(char)[0] in "LMN" else " " for char in text).split())
+    text = unicodedata.normalize("NFKC", text).casefold()
+    text = " ".join("".join(char if unicodedata.category(char)[0] in "LMN" else " " for char in text).split())
+    return text if spaced else re.sub(r"(?<![a-z\d]) | (?![a-z\d])", "", text)  # "VS Code" and "5.0" stay apart
 
   def one_of(words: Iterable[str]) -> str:
     longest_first = "|".join(map(re.escape, sorted(words, key=len, reverse=True)))
-    return rf"(?<!\S)(?:{longest_first})(?!\S)" if spaced else f"(?:{longest_first})"
+    return f"{edge}(?:{longest_first}){edge}"
 
   meanings: dict[str, set[str]] = {}
   lists = {"not": voice_phrase(language, "voice.wordNot"), "skip": voice_phrase(language, "voice.skipWords")}
