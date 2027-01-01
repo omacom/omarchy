@@ -406,6 +406,19 @@
   "appearance.dock.background.glassy": {
     "label": "Glassy"
   },
+  "appearance.dock.badges": {
+    "label": "Badges",
+    "title": "Dock Badges"
+  },
+  "appearance.dock.badges.count": {
+    "label": "Count"
+  },
+  "appearance.dock.badges.dot": {
+    "label": "Dot"
+  },
+  "appearance.dock.badges.none": {
+    "label": "None"
+  },
   "appearance.dock.position": {
     "label": "Position",
     "title": "Dock Position"

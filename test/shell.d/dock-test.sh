@@ -43,6 +43,25 @@ assertDeepEqual(
 assertDeepEqual(dock.pinnedIds({}, { pinned: ['spotify'] }), ['spotify'], 'dock falls back to the default pins')
 assertDeepEqual(dock.pinnedIds({ pinned: [] }, { pinned: ['spotify'] }), [], 'dock keeps an emptied pin list empty')
 
+const update = (sender, id, props) => JSON.stringify({ sender, member: 'Update', payload: { type: 'sa{sv}', data: [id, props] } })
+const left = name => JSON.stringify({ sender: 'org.freedesktop.DBus', member: 'NameOwnerChanged', payload: { type: 'sss', data: [name, name, ''] } })
+const int = data => ({ type: 'x', data }), bool = data => ({ type: 'b', data })
+const badges = (...lines) => lines.reduce(dock.badgesAfter, {})
+const mail = update(':1.5', 'application://org.example.Mail.desktop', { count: int(5), 'count-visible': bool(true) })
+const shown = (state, key, entryId) => dock.badgeCount(state, { key: key || 'org.example.Mail', windows: entryId ? [{ entryId }] : [] })
+assertEqual(shown(badges(mail)), 5, 'dock shows the count an app sends')
+assertEqual(shown(badges(mail, update(':1.5', 'application://org.example.Mail.desktop', { count: int(7) }))), 7, 'an update without count-visible keeps the badge')
+assertEqual(shown(badges(mail, update(':1.5', 'application://org.example.Mail.desktop', { progress: { type: 'd', data: 0.5 } }))), 5, 'a progress update leaves the count alone')
+assertEqual(shown(badges(mail, update(':1.5', 'application://org.example.Mail.desktop', { 'count-visible': bool(false) }))), 0, 'an app can hide its badge')
+assertEqual(shown(badges(mail, left(':1.6'))), 5, 'another program leaving the bus changes nothing')
+assertEqual(shown(badges(mail, left(':1.5'))), 0, 'a badge goes when its app does')
+assertEqual(shown(badges(mail, update(':1.9', 'application://org.example.Mail.desktop', { count: int(6) }), left(':1.5'))), 6, 'an app that restarted keeps its new count when the old one goes')
+assertEqual(shown(badges(mail), 'omarchy-browser', 'org.example.Mail'), 5, 'an app under a stand-in shows its own count')
+assertEqual(shown(badges(mail), 'constructor'), 0, 'an id from the object prototype is no badge')
+assertDeepEqual([5, 99, 100, 230].map(count => dock.badgeLabel(count, String)), ['5', '99', '99+', '99+'], 'dock writes 99+ past 99')
+assertEqual(shown(badges(update(':1.5', 'application://a.desktop', { count: int(-3), 'count-visible': bool(true) })), 'a'), 0, 'dock ignores a negative count')
+assertEqual(shown(badges('not json', '{}', '[]', 'null', update(':1.5', '', { count: int(1) }), mail)), 5, 'dock skips messages it cannot read')
+
 const app = (key, id, extra) => Object.assign({ key, id, hasEntry: true, workspaceId: 3 }, extra)
 const items = dock.buildItems(['chromium', 'Alacritty'], [
   app('signal', 1),
@@ -382,6 +401,18 @@ omarchy_dock sync-glass 2>/dev/null && fail "syncing an unreadable shell.json re
 mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
 omarchy_dock background none >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
+
+[[ $(omarchy_dock badges) == "count" ]] || fail "dock badges default to the count"
+omarchy_dock badges dot >/dev/null
+jq -e '.dock.badges == "dot"' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock badges are saved" "$(cat "$home/.config/omarchy/shell.json")"
+[[ $(omarchy_dock badges) == "dot" ]] || fail "dock badges read back"
+if omarchy_dock badges loud 2>/dev/null; then
+  fail "dock badges reject anything but count, dot, and none"
+fi
+jq '.dock.badges = "off"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock badges) == "count" ]] || fail "an unknown badges value reads as the count, as in the dock"
+pass "dock badges are set and read through omarchy-dock"
 
 desktop_icons() { HOME="$home" XDG_STATE_HOME="$home/state" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-desktop-icons "$@"; }
 [[ $(desktop_icons) == "off" ]] || fail "there are no desktop icons as Omarchy comes"

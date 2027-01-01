@@ -27,6 +27,9 @@ Item {
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
+  // count shows the number an app reports, dot only that there is one, and none
+  // leaves the icons bare.
+  readonly property string badgeStyle: ["dot", "none"].indexOf(dockConfig.badges) >= 0 ? dockConfig.badges : "count"
   // Keep Hyprland's blur in sync with shell.json.
   readonly property bool blurred: background !== "none"
   onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
@@ -112,6 +115,7 @@ Item {
       var entry = root.entryForAppId(toplevel.appId)
       windows.push({
         key: entry ? DockModel.standInKey(entry.id, entry.categories, pinned) : toplevel.appId,
+        entryId: entry ? entry.id : "",
         hasEntry: !!entry && !entry.noDisplay,
         workspaceId: workspace ? workspace.id : -1,
         minimized: minimized,
@@ -197,6 +201,27 @@ Item {
     function onActivePopoutChanged() {
       if (root.shell.bar.activePopout && Object.keys(root.launches).length > 0) root.launches = ({})
     }
+  }
+
+  property var badges: ({})
+
+  // Sleeps until an app updates its count or a program leaves the bus.
+  Process {
+    command: [
+      "setpriv", "--pdeathsig", "TERM",
+      "busctl", "--user", "--json=short", "monitor",
+      "--match=type='signal',interface='com.canonical.Unity.LauncherEntry',member='Update'",
+      "--match=type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg2=''"
+    ]
+    running: (root.visibility !== "off" || MinimizedWindows.needDock) && root.badgeStyle !== "none"
+    onRunningChanged: if (!running) root.badges = ({})
+    stdout: SplitParser {
+      onRead: function(line) { root.badges = DockModel.badgesAfter(root.badges, line) }
+    }
+  }
+
+  function badgeFor(item) {
+    return item ? DockModel.badgeCount(root.badges, item) : 0
   }
 
   function entryFor(item) {

@@ -5,6 +5,7 @@
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
+# omarchy:subcommand=badges [count|dot|none] — Mark the icons of apps that report a count, such as unread messages, with the number, a dot, or nothing; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -32,6 +33,11 @@ Usage: omarchy dock <command> [args...]
                                        clear, and auto is clear until the
                                        workspace has a window; prints the
                                        setting when given none
+  badges [count|dot|none]              What marks the icon of an app that
+                                       reports a count, such as unread
+                                       messages: the number, a dot, or
+                                       nothing; prints the setting when
+                                       given none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
@@ -176,6 +182,19 @@ cmd_background() {
   sync_hyprland
 }
 
+# Anything but dot and none is count, as the dock reads it.
+cmd_badges() {
+  if (( $# == 0 )); then
+    jq -r '.dock.badges | if IN("dot", "none") then . else "count" end' <(shown_config)
+    return
+  fi
+
+  local badges="$1"
+  (( $# == 1 )) || fail "badges takes a single value"
+  [[ $badges =~ ^(count|dot|none)$ ]] || fail "badges must be count, dot, or none"
+  commit "$NORMALIZE | .dock.badges = \$badges" --arg badges "$badges"
+}
+
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
   commit_defaults dock "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
@@ -189,6 +208,7 @@ case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
+  badges) cmd_badges "$@" ;;
   sync-glass) sync_hyprland "$@" || fail "could not sync Hyprland's dock state" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;

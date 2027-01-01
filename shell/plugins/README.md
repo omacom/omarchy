@@ -119,6 +119,8 @@ App dock shown on floating workspaces, and hidden on tiled ones and behind a ful
 
 Its settings live in the `dock:` subtree of `shell.json`: `position` (`top`, `bottom`, `left` or `right`) and `pinned` (desktop ids). A `shell.json` without pins uses the defaults. `omarchy dock` sets both.
 
+An app can show a count on its icon, such as unread mail, by emitting `com.canonical.Unity.LauncherEntry.Update` on the session bus with `application://<desktop id>.desktop` and `count` and `count-visible`. `dock.badges` in `shell.json` picks `count`, `dot` or `none`. The count goes when the app leaves the bus, and after a shell restart it is back with the app's next update.
+
 ## Omarchy menu
 
 Quickshell-powered Omarchy command menu.

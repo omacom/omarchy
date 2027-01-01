@@ -860,6 +860,8 @@ PanelWindow {
       transformOrigin: window.popOrigin
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+
+      Badge { count: window.dock ? window.dock.badgeFor(appSlot.modelData) : 0 }
     }
 
     // With animations off it holds still rather than spinning through
@@ -927,6 +929,44 @@ PanelWindow {
       duration: Style.duration(250)
       easing.type: Easing.OutCubic
       onFinished: previous.source = ""
+    }
+  }
+
+  // An app's own count, such as unread mail, over the corner of its icon, or a
+  // dot in its place.
+  component Badge: CornerRectangle {
+    id: badge
+
+    property real count: 0
+    readonly property bool dot: !!window.dock && window.dock.badgeStyle === "dot"
+    readonly property int ring: Math.max(1, Style.space(2))
+
+    visible: count > 0
+    anchors { top: parent.top; right: parent.right; margins: -Math.round(window.iconInset / 3) - ring }
+    height: Math.round(window.iconSize * (dot ? 0.25 : 0.42)) + ring * 2
+    width: dot ? height : Math.max(height, label.implicitWidth + Style.space(6) + ring * 2)
+    radius: dot ? height / 2 : Math.min(Style.cornerRadius, height / 2)
+    // The dot stays round, whatever corners the theme has.
+    roundingPower: dot ? 2 : Style.cornerRoundingPower
+    color: Commons.Color.background
+
+    CornerRectangle {
+      anchors { fill: parent; margins: badge.ring }
+      radius: Math.max(0, badge.radius - badge.ring)
+      roundingPower: badge.roundingPower
+      color: Commons.Color.accent
+
+      Text {
+        id: label
+        visible: !badge.dot
+        anchors.centerIn: parent
+        text: DockModel.badgeLabel(badge.count, Commons.I18n.formatNumber)
+        textFormat: Text.PlainText
+        color: Commons.Color.background
+        font.family: Style.font.family
+        font.pixelSize: Math.round(window.iconSize * 0.27)
+        font.bold: true
+      }
     }
   }
 
@@ -1001,6 +1041,17 @@ PanelWindow {
       }
 
       PopupMenuRow {
+        id: badgesRow
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.badges")
+        submenu: true
+        submenuBefore: window.submenuBefore
+        highlighted: window.openSubmenu === "badges"
+        onHoveredChanged: if (hovered) window.openSubmenu = "badges"
+        onTriggered: window.openSubmenu = "badges"
+      }
+
+      PopupMenuRow {
         visible: menu.hasEntry && menu.running
         text: Commons.I18n.t("dock.newWindow")
         onTriggered: {
@@ -1047,6 +1098,7 @@ PanelWindow {
       : window.openSubmenu === "layout" ? layoutRow
       : window.openSubmenu === "visibility" ? visibilityRow
       : window.openSubmenu === "background" ? backgroundRow
+      : window.openSubmenu === "badges" ? badgesRow
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
@@ -1131,6 +1183,22 @@ PanelWindow {
           checked: !!window.dock && window.dock.background === modelData[0]
           onTriggered: {
             Util.execDetached("omarchy-dock background " + modelData[0])
+            window.closeMenu()
+          }
+        }
+      }
+
+      Repeater {
+        model: [["count", Commons.I18n.t("dock.badgesCount")], ["dot", Commons.I18n.t("dock.badgesDot")], ["none", Commons.I18n.t("dock.badgesNone")]]
+
+        delegate: PopupMenuRow {
+          required property var modelData
+
+          visible: window.openSubmenu === "badges"
+          text: modelData[1]
+          checked: !!window.dock && window.dock.badgeStyle === modelData[0]
+          onTriggered: {
+            Util.execDetached("omarchy-dock badges " + modelData[0])
             window.closeMenu()
           }
         }

@@ -143,6 +143,53 @@ var STAND_INS = [
   { id: "omarchy-browser", category: "WebBrowser" }
 ]
 
+// The counts apps ask launchers to show, through the LauncherEntry signal that
+// Telegram and Electron apps send too. `line` is one bus message as busctl
+// prints it; the result maps a desktop id to { count, visible, sender }. An
+// update carries only what changed, and an app that leaves the bus takes its
+// count along.
+function badgesAfter(badges, line) {
+  var message
+  try { message = JSON.parse(line) } catch (e) { return badges }
+  var data = message && message.payload && message.payload.data
+  if (!Array.isArray(data)) return badges
+
+  if (message.member === "NameOwnerChanged") {
+    var gone = Object.keys(badges).filter(function(id) { return badges[id].sender === data[0] })
+    if (!gone.length) return badges
+    var left = Object.assign({}, badges)
+    gone.forEach(function(id) { delete left[id] })
+    return left
+  }
+
+  var id = String(data[0] || "").replace(/^application:\/\//, "").replace(/\.desktop$/, "")
+  if (message.member !== "Update" || !id) return badges
+  var changes = data[1] || {}
+  var old = Object.prototype.hasOwnProperty.call(badges, id) ? badges[id] : { count: 0, visible: false }
+  var next = Object.assign({}, badges)
+  next[id] = {
+    count: changes.count ? Math.max(0, Math.floor(Number(changes.count.data) || 0)) : old.count,
+    visible: changes["count-visible"] ? changes["count-visible"].data === true : old.visible,
+    sender: message.sender
+  }
+  return next
+}
+
+// The badge of a dock item. An app shown under a stand-in, as the default
+// browser is, still counts under its own desktop id.
+function badgeCount(badges, item) {
+  var ids = [item.key].concat(item.windows.map(function(window) { return window.entryId }))
+  return ids.reduce(function(count, id) {
+    var badge = Object.prototype.hasOwnProperty.call(badges, id) ? badges[id] : null
+    return badge && badge.visible ? Math.max(count, badge.count) : count
+  }, 0)
+}
+
+// Past 99 the badge would grow wider than the icon.
+function badgeLabel(count, format) {
+  return count > 99 ? format(99) + "+" : format(count)
+}
+
 function standInKey(key, categories, pinned) {
   var pins = pinned || []
   if (pins.indexOf(key) >= 0) return key
@@ -302,6 +349,9 @@ if (typeof module !== "undefined") {
     claimingEntryId: claimingEntryId,
     webAppEntryId: webAppEntryId,
     iconCandidates: iconCandidates,
+    badgesAfter: badgesAfter,
+    badgeCount: badgeCount,
+    badgeLabel: badgeLabel,
     standInKey: standInKey,
     buildItems: buildItems,
     orderItems: orderItems,

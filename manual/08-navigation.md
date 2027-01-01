@@ -109,6 +109,8 @@ Every workspace has a dock, with your pinned apps, everything that's running, an
 
 A few apps answer a click differently. Files only brings back a window from the workspace you're on and otherwise opens a new one. Terminal and Agent always start another window, though a minimized window comes back first. Apps you keep in the dock are faded while they aren't running.
 
+Some apps, Telegram for one, tell the dock how many unread messages they have. The number then sits on the corner of the app's icon until you've read them or quit the app.
+
 The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a terminal all change the same settings:
 
 | Setting | What it does | In the Omarchy menu | From a terminal |
@@ -117,6 +119,7 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 | _Layout_ | Sets [the default layout](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
 | _Visibility_ | Keeps the dock always on, has the first app hide it, or keeps it always hidden | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
 | _Background_ | Keeps the icons _Glassy_ or _Clear_ always | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
+| _Badges_ | Marks an app with unread messages with their _Count_, a _Dot_, or _None_ | _Appearance > Dock > Badges_ | `omarchy dock badges dot` |
 
 Unless you set a background, the icons stand bare on an empty workspace, and on a glassy shelf that blurs whatever is behind them once the workspace has a window.
 
