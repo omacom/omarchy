@@ -434,6 +434,9 @@ local function home(monitor, block)
   return best
 end
 
+-- Whether a monitor still waits for a workspace, as none could be created yet.
+local waiting = false
+
 -- Show a workspace on a monitor, bringing it over from another or creating it
 -- there. Bringing it over is a move rather than a focus on the current monitor,
 -- which swaps the two monitors' workspaces when it is visible over there.
@@ -447,6 +450,10 @@ local function show(monitor, id)
 
   if workspace then
     monitor:set_workspace(workspace)
+  elseif not hl.get_active_monitor() then
+    -- Creating one takes focus, and Hyprland can't move that while no monitor
+    -- has it, as right after a mirrored laptop closes its lid.
+    waiting = true
   else
     hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
     hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
@@ -938,6 +945,14 @@ end)
 
 hl.on("config.reloaded", function()
   M.reconcile()
+end)
+
+-- Hyprland reports the focus before it moves it, so wait until it has.
+hl.on("monitor.focused", function()
+  if waiting then
+    waiting = false
+    hl.timer(function() M.reconcile() end, { type = "oneshot", timeout = 1 })
+  end
 end)
 
 hl.on("monitor.added", function(monitor)
