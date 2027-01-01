@@ -24,8 +24,7 @@ pass "omarchy debug hw routes through omarchy dispatcher"
 ! "$ROOT/bin/omarchy-debug-hw" --bogus-flag >/dev/null 2>&1 || fail "rejects unknown flag"
 ! "$ROOT/bin/omarchy-debug-hw" --duration 0 >/dev/null 2>&1 || fail "rejects zero duration"
 ! "$ROOT/bin/omarchy-debug-hw" --duration abc >/dev/null 2>&1 || fail "rejects non-numeric duration"
-! "$ROOT/bin/omarchy-debug-hw" --sleep 0 >/dev/null 2>&1 || fail "rejects zero sleep cycles"
-! "$ROOT/bin/omarchy-debug-hw" --sleep nope >/dev/null 2>&1 || fail "rejects non-numeric sleep cycles"
+! "$ROOT/bin/omarchy-debug-hw" --sleep --no-sudo >/dev/null 2>&1 || fail "rejects --sleep without sudo"
 pass "omarchy-debug-hw rejects invalid flags and arguments"
 
 # 3. Mocked sysfs + large (>100 KiB) dmesg with early Unknown panel warning
@@ -135,7 +134,7 @@ stress_out=$(
 )
 [[ -d $guard_dir ]] || fail "stress run did not delete unrelated work_dir from environment"
 grep -Fq '[PASS] CPU fork churn:' <<<"$stress_out" || fail "stress ran fork churn" "$stress_out"
-grep -Fq '[PASS] Quiet audio playback: 3x 200ms silence' <<<"$stress_out" || fail "stress ran audio check" "$stress_out"
+grep -Fq '[PASS] Quiet audio playback (sink=' <<<"$stress_out" || fail "stress ran audio check" "$stress_out"
 grep -Fq '[PASS] 0 matching kernel warnings/errors during stress' <<<"$stress_out" || fail "stress checked kernel log delta" "$stress_out"
 pass "omarchy-debug-hw --stress succeeds cleanly and preserves unrelated env work_dir"
 
@@ -186,7 +185,7 @@ printf 'mock hw audit args:%s\n' "$*"
 SH
 cat >"$dbg_bin/mv" <<'SH'
 #!/bin/bash
-exit 0
+exit 1
 SH
 chmod +x "$dbg_bin"/*
 

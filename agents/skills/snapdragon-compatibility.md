@@ -78,14 +78,14 @@ Before promoting a new `linux-omarchy-aarch64` kernel or signing off on a Snapdr
   ```
 - **Test encrypted-root probe ordering explicitly:** On LUKS-encrypted laptops, wait past `deferred_probe_timeout` (10 s by default) at the unlock passphrase prompt on at least one boot, then check `/sys/class/devlink` (via `omarchy debug hw`) to confirm expected LPASS `VA -> macro` and `macro -> SoundWire` supplier links are still present.
 - **Run the read-only hardware audit first (`sudo -v && omarchy debug hw`):**
-  - Check `Boot Kernel Warnings` for known-bad patterns (`GICv3: SPI .* out of range`, `Unknown panel`, `debugfs: .* already exists`, `simulate_fw_crash`, `reserved memory is beyond device`, `regcache_sync_region`, `clk_core_disable`, `already disabled`, `CMD timeout for`, `PCIe Bus Error`, AER errors).
+  - Check `Boot Kernel Warnings (latest 50)` for known-bad patterns (`GICv3: SPI .* out of range`, `Unknown panel`, `debugfs: .* already exists`, `simulate_fw_crash`, `reserved memory is beyond device`, `regcache_sync_region`, `clk_core_disable`, `already disabled`, `CMD timeout for`, `PCIe Bus Error`, AER errors).
   - If `Unknown panel` appears, capture the automatically printed `Unknown Panel Raw EDID` hex block as starting evidence (alongside datasheet or sibling-panel timing validation) for a `drivers/gpu/drm/panel/panel-edp.c` entry.
-  - Check `NVMe & PCIe Power`: verify `max_hw_sectors_kb >= 512` (not clamped at `128`), and note whether `Max snoop latency: 0ns` is blocking ASPM L1.2 (`LTR1.2_Threshold`).
+  - Check `NVMe & PCIe Power`: verify `max_hw_sectors_kb >= 512` (not clamped at `128`), and inspect `L1SubCtl1:` (`ASPM_L1.2+`) plus `Max snoop latency: 0ns` vs `LTR1.2_Threshold`.
   - Check `CPUIDLE & Deferred Probe`: verify `DT cluster_cl5 system-state: yes` and `Deferred devices: none`.
-- **Run the active stress & soak battery (`omarchy debug hw --stress`):**
-  - Runs CPU fork churn, all-core compute with peak temperature / frequency telemetry, persistent filesystem write+fsync plus raw NVMe `O_DIRECT` read (`sudo -n`, verify `iommu.passthrough=0` in `Cmdline`), and quiet SoundWire/PipeWire playback checks, failing if any stage fails or new matching kernel warnings/errors appear after the run starts.
-  - Add `--wifi` to stress 5× `wpa_cli reassociate` cycles (catches `ath12k` / MHI / AER issues).
-  - Add `--sleep 3` to run a `pm_test=platform` dry-run (restoring the prior `pm_test` setting on exit) plus automated `rtcwake -m mem` cycles when RTC wakeup is supported. On X2 boards with `qcom,no-alarm`, follow the `pm_test=platform` dry-run with 3–5 physical lid-close/open cycles (both idle and with quiet audio active) and re-run `omarchy debug hw` to confirm `qcom_stats` counts/durations incremented and zero post-resume `simulate_fw_crash`, `regcache_sync_region`, or `clk_core_disable` errors appeared.
+- **Run the active stress & soak battery (`sudo -v && omarchy debug hw --stress`):**
+  - Runs CPU fork churn, all-core compute with peak temperature / frequency telemetry, incompressible filesystem write+fsync plus raw NVMe `O_DIRECT` read (verify `iommu.passthrough=0` in `Cmdline`), and quiet PipeWire playback (ensure internal speakers are the default sink if testing LPASS/SoundWire speakers; the command prints the active `sink=`). Fails if any stage fails or new matching kernel warnings/errors appear after the pre-stress journal cursor.
+  - Add `--wifi` to stress 5× `wpa_cli reassociate` cycles, waiting for `wpa_state=COMPLETED` on each cycle (catches `ath12k` / MHI / AER issues).
+  - Add `--sleep` to run a safe `pm_test=platform` suspend/resume callback dry-run (restoring `pm_test` to `none` on exit without bypassing screen lock or sleep hooks). Follow with 3–5 real `systemctl suspend` or physical lid-close/open cycles (both idle and with quiet audio active), record a timestamp before starting, and check `omarchy debug hw` (`qcom_stats` counts/durations) plus `journalctl -k -b 0 --since "<start>"` to confirm zero post-resume `simulate_fw_crash`, `regcache_sync_region`, or `clk_core_disable` errors.
 
 ## 9. Packaging Hygiene, Hardware Verification, and Merge Order
 

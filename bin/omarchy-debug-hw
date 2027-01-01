@@ -2,14 +2,14 @@
 
 # omarchy:summary=Audit hardware health and run stress/soak checks
 # omarchy:group=debug
-# omarchy:args=[--audit] [--stress] [--wifi] [--sleep [cycles]] [--duration <sec>] [--redact] [--no-sudo]
-# omarchy:examples=omarchy debug hw | omarchy debug hw --stress | omarchy debug hw --stress --wifi --sleep 3
+# omarchy:args=[--audit] [--stress] [--wifi] [--sleep] [--duration <sec>] [--redact] [--no-sudo]
+# omarchy:examples=omarchy debug hw | omarchy debug hw --stress | omarchy debug hw --stress --wifi --sleep
 
 set -euo pipefail
 
 RUN_STRESS=false
 RUN_WIFI=false
-SLEEP_CYCLES=0
+RUN_SLEEP=false
 DURATION=10
 NO_SUDO=false
 REDACT=false
@@ -21,8 +21,8 @@ Usage: omarchy-debug-hw [options]
 Options:
   --audit            Run read-only hardware and kernel audit (default)
   --stress           Run active CPU/fork, thermal, storage, and audio stress battery
-  --wifi             Run Wi-Fi reassociate cycle check (briefly interrupts Wi-Fi)
-  --sleep [cycles]   Run pm_test=platform dry-run plus optional RTC suspend cycles (default: 1)
+  --wifi             Run Wi-Fi reassociate + reconnect check (briefly interrupts Wi-Fi)
+  --sleep            Run pm_test=platform suspend/resume callback dry-run (requires sudo)
   --duration <sec>   Seconds for CPU compute stage (default: 10)
   --redact           Omit kernel cmdline and raw panel EDID (for uploadable debug logs)
   --no-sudo          Skip privileged checks (dmesg, lspci -vvv, debugfs, raw NVMe read)
@@ -44,17 +44,8 @@ while (( $# > 0 )); do
       shift
       ;;
     --sleep)
-      if (( $# > 1 )) && [[ $2 != -* ]]; then
-        if [[ ! $2 =~ ^[1-9][0-9]*$ ]]; then
-          echo "Error: --sleep requires a positive integer" >&2
-          exit 2
-        fi
-        SLEEP_CYCLES=$2
-        shift 2
-      else
-        SLEEP_CYCLES=1
-        shift
-      fi
+      RUN_SLEEP=true
+      shift
       ;;
     --duration)
       if (( $# < 2 )) || [[ ! $2 =~ ^[1-9][0-9]*$ ]]; then
@@ -161,7 +152,7 @@ run_audit() {
       [[ -n $bdf ]] || continue
       printf 'PCIe %s:\n' "$bdf"
       sudo -n lspci -vvv -s "$bdf" 2>/dev/null \
-        | grep -iE 'LnkSta:|LnkCtl:|Max snoop latency:|LTR1\.2_Threshold=' \
+        | grep -iE 'LnkSta:|LnkCtl:|Max snoop latency:|L1SubCtl1:|LTR1\.2_Threshold=' \
         | sed 's/^[[:space:]]*/  /' || true
     done < <(lspci -Dn 2>/dev/null | awk '$2 ~ /^0108:|^0280:/ {print $1}')
   fi
@@ -208,12 +199,12 @@ run_audit() {
     fi
   fi
 
-  section "Boot Kernel Warnings"
+  section "Boot Kernel Warnings (latest 50)"
   if ! klog=$(read_kernel_log); then
     echo "[WARN] kernel log unavailable"
   else
     local hits
-    hits=$(grep -m 50 -E "$KNOWN_BAD_PATTERN" <<<"$klog" || true)
+    hits=$(grep -E "$KNOWN_BAD_PATTERN" <<<"$klog" | tail -n 50 || true)
     if [[ -n $hits ]]; then
       printf '%s\n' "$hits"
     else
@@ -234,14 +225,17 @@ run_audit() {
 }
 
 run_stress() {
-  section "Active Stress Battery (${DURATION}s per stage)"
+  local can_sudo=false
+  has_sudo && can_sudo=true
+
+  section "Active Stress Battery (${DURATION}s compute)"
   mkdir -p "$IO_DIR"
-  python3 - "$DURATION" "$IO_DIR" "$NO_SUDO" <<'PY'
+  python3 - "$DURATION" "$IO_DIR" "$can_sudo" <<'PY'
 import glob, math, multiprocessing, os, shutil, subprocess, sys, tempfile, time, wave
 
 duration = int(sys.argv[1])
 io_dir = sys.argv[2]
-no_sudo = sys.argv[3] == "true"
+can_sudo = sys.argv[3] == "true"
 ncpus = os.cpu_count() or 4
 ctx = multiprocessing.get_context("fork")
 failed = False
@@ -326,10 +320,11 @@ else:
     post_str = f"{max(post_fs)}MHz" if post_fs else "n/a"
     print(f"[INFO] All-core compute ({ncpus} workers): peak_temp={temp_str} min_load_freq={min_str} post_max_freq={post_str}")
 
-# 3. Persistent filesystem write+fsync and optional raw NVMe direct read
+# 3. Persistent incompressible filesystem write+fsync and optional raw NVMe direct read
 with tempfile.TemporaryDirectory(prefix="omarchy-debug-hw.", dir=io_dir) as work_dir:
     test_file = os.path.join(work_dir, "io.bin")
-    block = b"\xa5" * (1024 * 1024)
+    # 1 MiB random block is incompressible per btrfs 128 KiB extent
+    block = os.urandom(1024 * 1024)
     t0 = time.monotonic()
     with open(test_file, "wb") as f:
         for _ in range(128):
@@ -337,9 +332,9 @@ with tempfile.TemporaryDirectory(prefix="omarchy-debug-hw.", dir=io_dir) as work
         f.flush()
         os.fsync(f.fileno())
     w_mb = 128.0 / max(time.monotonic() - t0, 1e-6)
-    print(f"[INFO] Filesystem write+fsync (128 MiB in {io_dir}): {w_mb:.0f} MB/s")
+    print(f"[INFO] Incompressible FS write+fsync (128 MiB in {io_dir}): {w_mb:.0f} MB/s")
 
-    if not no_sudo and os.path.exists("/dev/nvme0n1"):
+    if can_sudo and os.path.exists("/dev/nvme0n1"):
         res = subprocess.run(
             ["sudo", "-n", "dd", "if=/dev/nvme0n1", "of=/dev/null", "bs=1M", "count=256", "iflag=direct"],
             text=True, capture_output=True
@@ -351,10 +346,15 @@ with tempfile.TemporaryDirectory(prefix="omarchy-debug-hw.", dir=io_dir) as work
             print(f"[FAIL] Raw NVMe O_DIRECT read failed (rc={res.returncode}): {res.stderr.strip()}")
             failed = True
     else:
-        print("[SKIP] Raw NVMe O_DIRECT read (requires sudo and /dev/nvme0n1)")
+        print("[SKIP] Raw NVMe O_DIRECT read (requires cached sudo and /dev/nvme0n1)")
 
-    # 4. Quiet audio playback check
+    # 4. Quiet audio playback check (reports active default sink)
     if shutil.which("pw-play"):
+        sink = "default"
+        if shutil.which("pactl"):
+            sres = subprocess.run(["pactl", "get-default-sink"], text=True, capture_output=True)
+            if sres.returncode == 0 and sres.stdout.strip():
+                sink = sres.stdout.strip()
         wav = os.path.join(work_dir, "silence.wav")
         with wave.open(wav, "wb") as w:
             w.setnchannels(2)
@@ -370,7 +370,7 @@ with tempfile.TemporaryDirectory(prefix="omarchy-debug-hw.", dir=io_dir) as work
                 failed = True
                 break
         if audio_ok:
-            print("[PASS] Quiet audio playback: 3x 200ms silence")
+            print(f"[PASS] Quiet audio playback (sink={sink}): 3x 200ms silence")
     else:
         print("[SKIP] Quiet audio playback (pw-play not installed)")
 
@@ -390,12 +390,25 @@ run_wifi_stress() {
     echo "[SKIP] wpa_cli not installed"
     return 0
   fi
-  local i out wpa_cmd=(wpa_cli -i "$iface" reassociate)
+
+  local wpa_base=(wpa_cli -i "$iface")
   if has_sudo; then
-    wpa_cmd=(sudo -n "${wpa_cmd[@]}")
+    wpa_base=(sudo -n "${wpa_base[@]}")
   fi
+
+  local st
+  st=$("${wpa_base[@]}" status 2>&1) || {
+    printf '[SKIP] %s: wpa_cli status unavailable (%s)\n' "$iface" "$st"
+    return 0
+  }
+  if ! grep -q '^wpa_state=COMPLETED$' <<<"$st"; then
+    printf '[SKIP] %s: not currently associated (wpa_state != COMPLETED)\n' "$iface"
+    return 0
+  fi
+
+  local i out wait_s connected
   for i in 1 2 3 4 5; do
-    out=$("${wpa_cmd[@]}" 2>&1) || {
+    out=$("${wpa_base[@]}" reassociate 2>&1) || {
       printf '[FAIL] %s: reassociate %d/5 failed (%s)\n' "$iface" "$i" "$out"
       return 1
     }
@@ -403,15 +416,28 @@ run_wifi_stress() {
       printf '[FAIL] %s: reassociate %d/5 returned unexpected output (%s)\n' "$iface" "$i" "$out"
       return 1
     fi
-    sleep 2
+
+    connected=false
+    for wait_s in $(seq 1 15); do
+      sleep 1
+      st=$("${wpa_base[@]}" status 2>/dev/null || true)
+      if grep -q '^wpa_state=COMPLETED$' <<<"$st"; then
+        connected=true
+        break
+      fi
+    done
+    if [[ $connected == false ]]; then
+      printf '[FAIL] %s: did not reconnect within 15s after reassociate %d/5\n' "$iface" "$i"
+      return 1
+    fi
   done
-  printf '[PASS] %s: completed 5 reassociate cycles\n' "$iface"
+  printf '[PASS] %s: completed 5 reassociate+reconnect cycles\n' "$iface"
 }
 
 run_sleep_stress() {
-  section "Suspend / Resume Stress ($SLEEP_CYCLES cycles)"
+  section "Suspend / Resume Dry-Run (pm_test=platform)"
   if ! has_sudo; then
-    echo "[FAIL] --sleep requires sudo"
+    echo "[FAIL] --sleep requires cached sudo (run sudo -v first)"
     return 1
   fi
 
@@ -421,11 +447,11 @@ run_sleep_stress() {
   printf '[INFO] Active mem_sleep: %s (pm_test: %s)\n' "$mem_sleep" "$pm_test_orig"
 
   if [[ $pm_test_orig != none ]]; then
-    printf '[FAIL] /sys/power/pm_test is %s (expected none before running sleep stress)\n' "$pm_test_orig"
+    printf '[FAIL] /sys/power/pm_test is %s (expected none before running sleep dry-run)\n' "$pm_test_orig"
     return 1
   fi
 
-  echo "Running pm_test=platform dry-run..."
+  echo "Running pm_test=platform dry-run (exercises driver suspend/resume callbacks without bypassing screen lock)..."
   sudo -n bash -euo pipefail -c '
     restore() {
       if ! echo none >/sys/power/pm_test; then
@@ -441,30 +467,21 @@ run_sleep_stress() {
     return 1
   }
   echo "[PASS] pm_test=platform dry-run completed"
-
-  if [[ -e "$SYSFS/class/rtc/rtc0/device/power/wakeup" ]] && command -v rtcwake >/dev/null 2>&1; then
-    local i
-    for (( i = 1; i <= SLEEP_CYCLES; i++ )); do
-      printf 'RTC suspend cycle %d/%d (15s, mem_sleep: %s)...\n' "$i" "$SLEEP_CYCLES" "$mem_sleep"
-      sudo -n rtcwake -m mem -s 15 || {
-        printf '[FAIL] RTC suspend cycle %d/%d failed\n' "$i" "$SLEEP_CYCLES"
-        return 1
-      }
-      sleep 3
-    done
-    printf '[PASS] Completed %d RTC suspend cycles\n' "$SLEEP_CYCLES"
-  else
-    echo "[SKIP] Automated RTC cycles unavailable (no rtc0 wakeup or rtcwake); verify physical lid/key sleep manually."
-  fi
+  echo "[INFO] For real deep/s2idle cycles, use systemctl suspend or physical lid close so logind locks the screen and runs sleep hooks."
 }
 
 main() {
   local failed=0
   local start_cursor new_hits
 
+  if [[ $RUN_SLEEP == true ]] && ! has_sudo; then
+    echo "[FAIL] --sleep requires cached sudo (run sudo -v first)" >&2
+    return 1
+  fi
+
   run_audit
 
-  if [[ $RUN_STRESS == true || $RUN_WIFI == true || $SLEEP_CYCLES -gt 0 ]]; then
+  if [[ $RUN_STRESS == true || $RUN_WIFI == true || $RUN_SLEEP == true ]]; then
     start_cursor=$(journal_cursor)
 
     if [[ $RUN_STRESS == true ]]; then
@@ -473,23 +490,27 @@ main() {
     if [[ $RUN_WIFI == true ]]; then
       run_wifi_stress || failed=1
     fi
-    if (( SLEEP_CYCLES > 0 )); then
+    if [[ $RUN_SLEEP == true ]]; then
       run_sleep_stress || failed=1
     fi
 
     section "Post-Stress Kernel Log Delta"
-    local post_log
-    if ! post_log=$(read_kernel_log "$start_cursor"); then
-      echo "[WARN] could not read post-stress kernel log"
-      failed=1
+    if [[ -z $DMESG_FILE && -z $start_cursor ]]; then
+      echo "[WARN] journal cursor unavailable; skipping post-stress kernel log delta"
     else
-      new_hits=$(grep -E "$KNOWN_BAD_PATTERN" <<<"$post_log" || true)
-      if [[ -n $new_hits ]]; then
-        echo "[FAIL] New kernel warning/error line(s) detected during stress:"
-        printf '%s\n' "$new_hits"
+      local post_log
+      if ! post_log=$(read_kernel_log "$start_cursor"); then
+        echo "[WARN] could not read post-stress kernel log"
         failed=1
       else
-        echo "[PASS] 0 matching kernel warnings/errors during stress"
+        new_hits=$(grep -E "$KNOWN_BAD_PATTERN" <<<"$post_log" || true)
+        if [[ -n $new_hits ]]; then
+          echo "[FAIL] New kernel warning/error line(s) detected during stress:"
+          printf '%s\n' "$new_hits"
+          failed=1
+        else
+          echo "[PASS] 0 matching kernel warnings/errors during stress"
+        fi
       fi
     fi
   fi

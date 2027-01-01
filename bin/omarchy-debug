@@ -57,7 +57,7 @@ $(if [[ -r /var/lib/omarchy/sleep-history.tsv ]]; then echo "Recent sleeps (ts m
 =========================================
 HARDWARE & KERNEL AUDIT
 =========================================
-$(omarchy-debug-hw "${HW_AUDIT_ARGS[@]}" 2>&1 || true)
+$(if command -v omarchy-debug-hw >/dev/null 2>&1; then omarchy-debug-hw "${HW_AUDIT_ARGS[@]}" 2>&1 || true; else echo "(omarchy-debug-hw not installed)"; fi)
 
 =========================================
 DMESG
