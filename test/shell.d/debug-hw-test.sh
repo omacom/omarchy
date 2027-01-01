@@ -30,8 +30,9 @@ pass "omarchy-debug-hw rejects invalid flags and arguments"
 # 3. Mocked sysfs + large (>100 KiB) dmesg with early Unknown panel warning
 #    exercises pipefail safety, EDID capture, devlinks, and --redact behavior.
 sys="$test_tmp/sys"
+states="$sys/firmware/devicetree/base/cpus/domain-idle-states"
 mkdir -p \
-  "$sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0" \
+  "$states/cluster-sleep-0" \
   "$sys/block/nvme0n1/queue" \
   "$sys/devices/system/cpu/cpu0/cpuidle/state0" \
   "$sys/class/devlink" \
@@ -39,8 +40,9 @@ mkdir -p \
 
 printf 'lenovo,thinkpad-t14s-gen7\0qcom,mahua\0qcom,glymur\0' >"$sys/firmware/devicetree/base/compatible"
 printf 'Lenovo ThinkPad T14s Gen 7\0' >"$sys/firmware/devicetree/base/model"
-printf '\0\0\0\0' >"$sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/min-residency-us"
-: >"$sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/system-state"
+printf '\0\0\0\0' >"$states/cluster-sleep-0/min-residency-us"
+printf '\x01\x00\x00\x54' >"$states/cluster-sleep-0/arm,psci-suspend-param"
+: >"$states/cluster-sleep-0/system-state"
 printf '512\n' >"$sys/block/nvme0n1/queue/max_hw_sectors_kb"
 printf '512\n' >"$sys/block/nvme0n1/queue/max_sectors_kb"
 printf 'WFI\n' >"$sys/devices/system/cpu/cpu0/cpuidle/state0/name"
@@ -95,6 +97,32 @@ grep -Fq 'GICv3: SPI 4115 out of range (use ESPI?)' <<<"$audit_out" ||
 grep -Fq '00 ff ff ff ff ff ff 00 0d ae a2 14 00 00 00 00' <<<"$audit_out" ||
   fail "audit dumps raw EDID even on large (>100 KiB) kernel log" "$audit_out"
 pass "omarchy-debug-hw --audit handles large logs, devlinks, warnings, and unknown panel EDID"
+
+check_cluster() {
+  local result
+  result=$(PATH="$mock_hw:$ROOT/bin:$PATH" OMARCHY_DEBUG_HW_SYSFS="$sys" OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+    "$ROOT/bin/omarchy-debug-hw" --audit --redact --no-sudo | sed -n 's/^DT cluster_cl5 system-state: //p')
+  [[ $result == "$1" ]] || fail "$2" "$result"
+}
+
+printf 'asus,zenbook-14-ux3480qa\0qcom,x1p42100\0' >"$sys/firmware/devicetree/base/compatible"
+mv "$states/cluster-sleep-0" "$states/cluster-sleep-1"
+mkdir "$states/cluster-sleep-0"
+printf '\x01\x00\x00\x44' >"$states/cluster-sleep-0/arm,psci-suspend-param"
+: >"$states/cluster-sleep-0/min-residency-us"
+check_cluster "yes" "Snapdragon X finds CL5 after CL4"
+mv "$states/cluster-sleep-1/system-state" "$states/cluster-sleep-0/"
+check_cluster "no" "CL4 system-state does not count for CL5"
+pass "omarchy-debug-hw identifies CL5 by its PSCI suspend parameter"
+
+(
+  require_platform_fixtures "CL5 fallback by device tree"
+  rm "$states/cluster-sleep-1/arm,psci-suspend-param"
+  check_cluster "unknown" "missing PSCI parameter leaves CL5 unknown"
+  printf 'qcom,sc8280xp\0' >"$sys/firmware/devicetree/base/compatible"
+  check_cluster "" "older Snapdragon without CL5 omits the check"
+  pass "omarchy-debug-hw distinguishes an unknown CL5 state from an older platform"
+)
 
 # 4. --redact hides cmdline and raw EDID.
 redacted_out=$(

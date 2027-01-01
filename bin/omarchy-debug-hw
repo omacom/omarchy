@@ -169,10 +169,18 @@ run_audit() {
     state_usage=$(<"$state_dir/usage")
     printf 'cpu0 %s: usage=%s\n' "$state_name" "$state_usage"
   done
-  if [[ -r "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/min-residency-us" ]]; then
-    local has_sys="no"
-    [[ -e "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/system-state" ]] && has_sys="yes"
-    printf 'DT cluster_cl5 system-state: %s\n' "$has_sys"
+  # CL5 is cluster-sleep-1 on Snapdragon X and cluster-sleep-0 on X2.
+  local cl5=""
+  for state_dir in "$SYSFS"/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-*; do
+    [[ -r $state_dir/arm,psci-suspend-param ]] || continue
+    cmp -s "$state_dir/arm,psci-suspend-param" <(printf '\x01\x00\x00\x54') || continue
+    cl5="no"
+    [[ -e $state_dir/system-state ]] && cl5="yes"
+    break
+  done
+  if [[ -n $cl5 ]] || OMARCHY_PROC_ROOT= OMARCHY_SYS_ROOT="$SYSFS" omarchy-hw-match-device-tree \
+    qcom,x1e80100 qcom,x1p42100 qcom,glymur qcom,mahua qcom,kalambo; then
+    printf 'DT cluster_cl5 system-state: %s\n' "${cl5:-unknown}"
   fi
   if has_sudo && sudo -n test -r /sys/kernel/debug/devices_deferred 2>/dev/null; then
     local deferred
