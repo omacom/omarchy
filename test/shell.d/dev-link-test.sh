@@ -500,11 +500,13 @@ STUB
 chmod +x "$swap_bin/pacman" "$swap_bin/omarchy-update-pacman"
 
 edge_conf="$test_tmp/pacman-edge.conf"
-printf '[omarchy]\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$edge_conf"
+printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$edge_conf"
+cn_edge_inc="$test_tmp/omarchy-cn-edge.inc"
+printf 'Server = https://pkgs.omarchy.cn/edge/$arch\n' >"$cn_edge_inc"
 cn_edge_conf="$test_tmp/pacman-cn-edge.conf"
-printf '[omarchy]\nServer = https://pkgs.omarchy.cn/edge/$arch\n' >"$cn_edge_conf"
+printf '[options]\nArchitecture = auto\n[omarchy]\nInclude = %s\n' "$cn_edge_inc" >"$cn_edge_conf"
 stable_conf="$test_tmp/pacman-stable.conf"
-printf '[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n' >"$stable_conf"
+printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n[other]\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$stable_conf"
 
 run_swap_test() {
   local omarchy_path="$1" conf="$2" installed="$3"
@@ -521,7 +523,7 @@ grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 o
 
 run_swap_test "$git_work" "$cn_edge_conf" "omarchy-dev omarchy-settings"
 grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 omarchy-settings-dev" "$swap_log" ||
-  fail "dev update on CN edge swaps only the missing -dev package" "$(<"$swap_log")"
+  fail "dev update on included CN edge swaps only the missing -dev package" "$(<"$swap_log")"
 
 run_swap_test "$git_work" "$edge_conf" "omarchy-dev omarchy-settings-dev"
 if grep -q -- "omarchy-dev" "$swap_log"; then
@@ -530,11 +532,11 @@ fi
 
 run_swap_test "$git_work" "$stable_conf" "omarchy omarchy-settings"
 if grep -q -- "omarchy-dev" "$swap_log"; then
-  fail "dev update on stable repo does not swap to -dev packages" "$(<"$swap_log")"
+  fail "dev update with stable [omarchy] ignores edge URLs in other repos" "$(<"$swap_log")"
 fi
 
 run_swap_test "/usr/share/omarchy" "$edge_conf" "omarchy omarchy-settings"
 if grep -q -- "omarchy-dev" "$swap_log"; then
   fail "non-dev install on edge does not swap to -dev packages" "$(<"$swap_log")"
 fi
-pass "dev update swaps lingering release packages to -dev only on dev checkouts using edge"
+pass "dev update swaps lingering release packages to -dev only when [omarchy] resolves to edge"

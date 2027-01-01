@@ -23,9 +23,10 @@ pacman -Q pinta &>/dev/null && also=(--needed dotnet-runtime-10.0)
 # direct dev-link left the release packages installed, swap them in after -Syu
 # so migrations do not stall on exit 75 waiting on newer /etc files.
 swap_dev_pkgs() {
-  local pkg swap_pkgs=()
+  local pkg servers swap_pkgs=()
   [[ ${OMARCHY_PATH:-/usr/share/omarchy} != "/usr/share/omarchy" ]] || return 0
-  grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.(org|cn)/edge/' "${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}" 2>/dev/null || return 0
+  servers=$(pacman-conf --config "${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}" --repo omarchy Server 2>/dev/null) || return 0
+  grep -Eq '^https://pkgs\.omarchy\.(org|cn)/edge(/|$)' <<<"$servers" || return 0
 
   for pkg in omarchy omarchy-settings; do
     if ! pacman -Q "$pkg-dev" &>/dev/null && pacman -Q "$pkg" &>/dev/null; then
