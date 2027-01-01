@@ -312,16 +312,19 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
       if (screen == 1 || bg_p10[screen] < bg_worst) bg_worst = bg_p10[screen]
     }
 
-    # The color that does best on the screen it does worst on.
+    # The color that does best on the screen it does worst on. With several
+    # screens the other one can still be the only one to pass on all of them.
     best_color = bg_worst > fg_worst || (bg_worst == fg_worst && bg_sum > fg_sum) ? bg : fg
-
-    for (screen = 1; screen <= screens; screen++) {
-      if (needs_mist(screen)) {
-        print "mist"
-        exit
-      }
+    if (!reads_everywhere() && screens > 1) {
+      best_color = best_color == bg ? fg : bg
     }
-    print best_color
+    print reads_everywhere() ? best_color : "mist"
+  }
+  function reads_everywhere(screen) {
+    for (screen = 1; screen <= screens; screen++) {
+      if (needs_mist(screen)) return 0
+    }
+    return 1
   }
   # Whether the chosen color needs the mist to read on a screen.
   function needs_mist(screen, best_p10, best_p50, len, cross, speck_share, speck_floor, window, span_count, span_list, s, edge, first, last, step, start, count, specks, m, o, beside, above) {

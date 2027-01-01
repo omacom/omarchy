@@ -866,6 +866,14 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#101315" ]] || fail "screens that agree keep their color" "$got"
   pass "bar-text-color keeps the color screens agree on"
 
+  # White has the better worst case, on the grey the 16:10 screen shows, but
+  # fails on the 16:9 one's. Black passes on both.
+  magick -size 1920x1200 xc:'#959595' -fill '#7c7c7c' -draw 'rectangle 0,0 1919,40' \
+    -fill '#4d4d4d' -draw 'rectangle 0,0 287,40' "$color_tmp/greys.png"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#ffffff' '#000000' --background "$color_tmp/greys.png" --screen 1920x1200 --screen 1920x1080)
+  [[ $got == "#000000" ]] || fail "the color that passes on every screen wins over the mist" "$got"
+  pass "bar-text-color picks the one color that passes on every screen"
+
   for spans in "0.450-0.550 0.000-0.100" "0.000-0.100 0.450-0.550"; do
     read -r first second <<<"$spans"
     got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/specks.png" --screen 1920x1080 --spans "$first" --screen 1920x1080 --spans "$second")
