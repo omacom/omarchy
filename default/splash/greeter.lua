@@ -72,13 +72,13 @@ end)
 local monitors = io.open("/var/lib/omarchy/login/monitors", "r")
 if monitors then
   for line in monitors:lines() do
-    local mode, position, scale, transform, output = line:match("^([^\t]*)\t([^\t]*)\t([^\t]+)\t([^\t]+)\t(.+)$")
+    local mode, position, scale, transform, output = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]+)\t(.+)$")
     if output then
       hl.monitor({
         output = output,
         mode = mode ~= "" and mode or "preferred",
         position = position ~= "" and position or "auto",
-        scale = tonumber(scale),
+        scale = tonumber(scale) or "auto",
         transform = tonumber(transform),
       })
     end

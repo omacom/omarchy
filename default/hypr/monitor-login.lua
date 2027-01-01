@@ -7,13 +7,16 @@
 -- that over as a login screen starts, and default/splash/greeter.lua applies it.
 --
 -- One line per monitor: mode, position, scale and transform, then the monitor
--- as a rule names it, by its make, model and serial. Hyprland goes by the last
--- rule that fits, and a name also fits every longer one it begins, so the
--- longer names come later.
+-- as a rule names it, by its make, model and serial, or by its connector where
+-- those are another's too. Hyprland goes by the last rule that fits, and a make,
+-- model and serial also fit every longer one they begin, so the longer ones come
+-- later and the connectors last.
 
 local paths = require("default.hypr.paths")
 
-local STATE_FILE = paths.state_home .. "/omarchy/monitors/login"
+-- Where omarchy-login-monitors looks, which doesn't know this XDG_STATE_HOME.
+local STATE_DIR = paths.home .. "/.local/state/omarchy/monitors"
+local STATE_FILE = STATE_DIR .. "/login"
 
 local saved = ""
 local previous = io.open(STATE_FILE, "r")
@@ -23,8 +26,7 @@ if previous then
 end
 
 -- Whether the monitor lists its mode itself. One made up in hypr/monitors.lua
--- could leave the login screen dark, so it isn't handed over, nor is the
--- position that goes with its size.
+-- could leave the login screen dark.
 local function offered(monitor)
   for _, mode in ipairs(monitor.available_modes) do
     if mode.width == monitor.width and mode.height == monitor.height
@@ -36,17 +38,29 @@ local function offered(monitor)
   return false
 end
 
+-- Whether the login screen's password field fits at the monitor's scale.
+local function roomy(monitor)
+  local width, height = monitor.width / monitor.scale, monitor.height / monitor.scale
+  if monitor.transform % 2 == 1 then
+    width, height = height, width
+  end
+
+  return width >= 360 and height >= 260
+end
+
 local function save(started)
   local monitors = {}
   local described = {}
 
   -- Only what the login screen finds too: not an output that a remote session
-  -- or a Hyprland in a window made.
-  for _, monitor in ipairs(hl.get_monitors()) do
+  -- or a Hyprland in a window made. It also has those on that are off here.
+  for _, monitor in ipairs(hl.get_monitors({ all = true })) do
     local hardware = monitor.hardware_details
-    if hardware and hardware.backend == "drm" and not monitor.is_mirror then
-      monitors[#monitors + 1] = monitor
+    if hardware and hardware.backend == "drm" then
       described[monitor.description] = (described[monitor.description] or 0) + 1
+      if monitor.enabled and not monitor.is_mirror then
+        monitors[#monitors + 1] = monitor
+      end
     end
   end
 
@@ -55,10 +69,17 @@ local function save(started)
   end
 
   local lines = {}
+  local on = {}
   for _, monitor in ipairs(monitors) do
-    local mode, position = "", ""
+    local mode, position, scale = "", "", ""
     if offered(monitor) then
       mode = ("%dx%d@%.3f"):format(monitor.width, monitor.height, monitor.refresh_rate)
+    end
+    if roomy(monitor) then
+      scale = ("%.6f"):format(monitor.scale)
+    end
+    -- At another size it could cover the monitor beside it.
+    if mode ~= "" and scale ~= "" then
       position = ("%dx%d"):format(monitor.x, monitor.y)
     end
 
@@ -68,21 +89,27 @@ local function save(started)
       name = "desc:" .. monitor.description
     end
 
-    lines[#lines + 1] = { mode, position, ("%.6f"):format(monitor.scale), monitor.transform, name }
+    on[name] = true
+    lines[#lines + 1] = { mode, position, scale, monitor.transform, name }
   end
 
-  -- An unplugged monitor keeps its line, without the position, which another
-  -- one may have by now.
+  -- One that is unplugged or off keeps its line, without the position, which
+  -- another may have by now. Not one named by its connector: whatever is plugged
+  -- in there next may be another monitor.
   for line in saved:gmatch("[^\n]+") do
-    local mode, scale, transform, description = line:match("^([^\t]*)\t[^\t]*\t([^\t]*)\t([^\t]*)\tdesc:(.+)$")
-    if description and not described[description] then
-      lines[#lines + 1] = { mode, "", scale, transform, "desc:" .. description }
+    local mode, scale, transform, name = line:match("^([^\t]*)\t[^\t]*\t([^\t]*)\t([^\t]*)\t(desc:.+)$")
+    if name and not on[name] and (described[name:sub(6)] or 0) < 2 then
+      lines[#lines + 1] = { mode, "", scale, transform, name }
     end
+  end
+
+  local function rank(name)
+    return name:find("^desc:") and #name or math.huge
   end
 
   table.sort(lines, function(left, right)
     local a, b = left[5], right[5]
-    return #a < #b or (#a == #b and a < b)
+    return rank(a) < rank(b) or (rank(a) == rank(b) and a < b)
   end)
 
   for index, line in ipairs(lines) do
@@ -98,6 +125,10 @@ local function save(started)
 
   -- Renamed into place, as a login screen could be starting right now.
   local file = io.open(STATE_FILE .. ".new", "w")
+  if not file then
+    os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
+    file = io.open(STATE_FILE .. ".new", "w")
+  end
   if file then
     local written = file:write(content)
     if file:close() and written and os.rename(STATE_FILE .. ".new", STATE_FILE) then

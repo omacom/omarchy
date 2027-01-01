@@ -8,7 +8,7 @@
 # boot, after someone signs out, and over a desktop locked on a computer several
 # people use. default/hypr/monitor-login.lua keeps each desktop's monitors in
 # its owner's home, where the login screen's greeter user can't look, so those
-# of the desktop started or rearranged last go to where
+# of the desktop started, resumed or rearranged last go to where
 # default/splash/greeter.lua reads them.
 
 set -euo pipefail
@@ -17,6 +17,7 @@ export PATH=/usr/bin
 (( $# == 0 && EUID == 0 )) || exit 1
 
 login=/var/lib/omarchy/login
+now=$(date +%s%N)
 newest=0
 monitors=""
 
@@ -25,21 +26,35 @@ monitors=""
 mode='[0-9]{1,5}x[0-9]{1,5}@[0-9]{1,3}[.][0-9]{3}'
 position='-?[0-9]{1,6}x-?[0-9]{1,6}'
 scale='(0[.](2[5-9]|[3-9][0-9])|[1-9][.][0-9]{2})[0-9]{4}'
-rule="^($mode)?"$'\t'"($position)?"$'\t'"$scale"$'\t'"[0-7]"$'\t'"[^[:cntrl:]]{1,250}$"
+rule="^($mode)?"$'\t'"($position)?"$'\t'"($scale)?"$'\t'"[0-7]"$'\t'"[^[:cntrl:]]{1,250}$"
 
-while IFS=: read -r _ _ uid gid _ home _; do
+# The copy made last counts too, by the time of the file it was made from, so
+# that an older one doesn't take its place while that file's home can't be read.
+while IFS=: read -r uid gid file; do
   # Read as them, and not for long, since they can put anything in its place.
   found=$(timeout 2 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
-    bash -c '[[ -f $1 ]] && stat -c %Y "$1" && head -c 65536 "$1"' _ "$home/.local/state/omarchy/monitors/login" 2>/dev/null) || continue
-  changed=${found%%$'\n'*}
-  if [[ $changed =~ ^[0-9]+$ ]] && (( changed > newest )) && found=$(grep -aE "$rule" <<<"$found"); then
+    bash -c '[[ -f $1 ]] && stat -c %.9Y "$1" && head -c 65536 "$1"' _ "$file" 2>/dev/null) || continue
+  time=${found%%$'\n'*}
+  [[ $time =~ ^[0-9]{1,10}[.,][0-9]{9}$ ]] || continue
+  changed=$((10#${time/[.,]/}))
+  # One from the future, as a wrong clock leaves it, would stay the newest.
+  if (( changed > newest && changed <= now )) && found=$(grep -aE "$rule" <<<"$found"); then
     newest=$changed
+    written=$time
+    from=$file
     monitors=$found
   fi
-done < <(omarchy-user-list | xargs -r getent passwd)
+done < <(
+  echo "0:0:$login/monitors"
+  omarchy-user-list | xargs -r getent passwd | awk -F: -v OFS=: '{ print $3, $4, $6 "/.local/state/omarchy/monitors/login" }'
+)
 
-# Without any, the last desktop's stay.
-[[ -n $monitors && ( ! -f $login/monitors || $(<"$login/monitors") != "$monitors" ) ]] || exit 0
+[[ -n $monitors && $from != "$login/monitors" ]] || exit 0
 install -d -m 755 "$login"
-install -m 644 /dev/stdin "$login/monitors.new" <<<"$monitors"
-mv "$login/monitors.new" "$login/monitors"
+# Each has a file of its own to write, as two login screens can start at once.
+new=$(mktemp "$login/monitors.XXXXXX")
+trap 'rm -f "$new"' EXIT
+echo "$monitors" >"$new"
+chmod 644 "$new"
+touch -d "@$written" "$new"
+mv "$new" "$login/monitors"
