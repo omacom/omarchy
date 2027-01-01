@@ -7,7 +7,8 @@ for unit in omarchy-camera-relay.service omarchy-camera-guard.service; do
   [[ -L $old && $old -ef $units/$unit && -f $units/$unit && ! -L $units/$unit ]] || continue
 
   if grep -qxF 'WantedBy=pipewire.service' "$units/$unit"; then
-    sed -i -e '/^\[Unit\]$/a PartOf=graphical-session.target' \
+    # Live tuning compares both rendered units byte-for-byte before hot-applying.
+    sed -i -e '/^Description=/a PartOf=graphical-session.target' \
       -e 's/^WantedBy=pipewire\.service$/WantedBy=graphical-session.target/' "$units/$unit"
   fi
   if grep -qxF 'WantedBy=graphical-session.target' "$units/$unit"; then
