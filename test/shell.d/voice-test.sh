@@ -134,6 +134,7 @@ from omarchy_voice.brain import (
   resolve_brain,
   agent_ready,
   start_local_model,
+  who_hears,
   sanitize_spoken_text,
   try_local_reflex,
 )
@@ -3153,6 +3154,8 @@ with patch.object(DefaultAgentBrain, "stream_reply", hears), patch("omarchy_voic
       with patch("omarchy_voice.brain._read_text", return_value=hearer):
         conversation.keep(Path(talk), PreferredVoiceBrain("local").listener, talk_said)
       assert in_terminal(hearer) and not in_terminal(other), (hearer, other)
+    with patch.dict(two_models, {"last": ""}), patch("omarchy_voice.brain._read_text", return_value=""):
+      assert who_hears("local") == ("local", "glimmer"), "with none picked, one of Omarchy's own that runs"
 
 # Starting over also forgets where "there" was and what a short phrase would have finished.
 fresh = PreferredVoiceBrain("claude")

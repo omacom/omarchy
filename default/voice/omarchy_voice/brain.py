@@ -2951,8 +2951,11 @@ def who_hears(agent: str) -> tuple[str, str]:
   if agent != "local":
     return agent, ""
   status = voice_model_status()
-  recipe = _local_model(status)
-  elsewhere = "/" in recipe or ((status.get("models") or {}).get(recipe) or {}).get("external")
+  models = status.get("models") or {}
+  # With none picked, the engine answers with any of its own that runs.
+  recipe = _local_model(status) or next((name for name, row in models.items()
+                                         if row.get("unit") == "active" and row.get("kind", "text") == "text" and not row.get("external")), "")
+  elsewhere = "/" in recipe or (models.get(recipe) or {}).get("external")
   return f"{agent} {recipe}" if elsewhere else agent, recipe
 
 
