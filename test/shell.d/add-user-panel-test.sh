@@ -226,4 +226,15 @@ PATH="$mock_bin:$PATH" "$pam_script" >/dev/null
 grep -q '^auth      \[success=2 default=ignore\] pam_succeed_if\.so quiet tty in :unknown$' "$tmpdir/pam-sudo" ||
   fail "omarchy-apply-fingerprint-pam normalizes contiguous success=1 TTY gate to success=2" "$(<"$tmpdir/pam-sudo")"
 
+# 3. Customized TTY gate with trailing conditions (e.g. user = alice) must be preserved verbatim.
+cat >"$tmpdir/pam-sudo" <<'PAM'
+auth      [success=1 default=ignore] pam_succeed_if.so quiet tty in :unknown user = alice
+auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+auth      sufficient pam_fprintd.so
+auth      include system-auth
+PAM
+PATH="$mock_bin:$PATH" "$pam_script" >/dev/null
+grep -q '^auth      \[success=1 default=ignore\] pam_succeed_if\.so quiet tty in :unknown user = alice$' "$tmpdir/pam-sudo" ||
+  fail "omarchy-apply-fingerprint-pam preserves customized TTY gate conditions" "$(<"$tmpdir/pam-sudo")"
+
 pass "omarchy-apply-fingerprint-pam preserves custom stacks and normalizes contiguous PAM sequence"
