@@ -229,7 +229,8 @@ if ! desktop_file=$(find_desktop_file "$desktop_id"); then
     claude) install_desktop claude-desktop "Claude Desktop" "$desktop_id" ;;
     codex) install_desktop openai-codex-desktop "ChatGPT Desktop" "$desktop_id" ;;
     agy) install_desktop antigravity "Antigravity Desktop" "$desktop_id" ;;
-    grok) install_desktop cursor-bin "Grok Build" "$desktop_id" ;;
+    # No desktop id: the finished notification would open the editor beside it.
+    grok) install_desktop cursor-bin "Grok Build" ;;
     opencode) install_desktop opencode-desktop "OpenCode Desktop" "$desktop_id" ;;
     *) no_desktop_app "$agent's desktop app isn't installed" ;;
   esac
