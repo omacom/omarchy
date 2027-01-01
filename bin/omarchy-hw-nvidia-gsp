@@ -2,6 +2,35 @@
 
 # omarchy:summary=Detect whether the computer has an NVIDIA GPU with GSP firmware (Turing or newer).
 
+if [[ ${OMARCHY_HW_PROBE_DISABLE_RUST:-0} != "1" ]]; then
+  _hw_core=""
+  if [[ -n ${OMARCHY_PATH:-} ]]; then
+    if [[ -x $OMARCHY_PATH/bin/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/bin/omarchy-hw-probe-core"
+    elif [[ -x $OMARCHY_PATH/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
+    elif [[ -x $OMARCHY_PATH/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+    fi
+  fi
+  if [[ -z $_hw_core ]]; then
+    _hw_dir=${BASH_SOURCE[0]%/*}
+    [[ $_hw_dir != "${BASH_SOURCE[0]}" ]] || _hw_dir=.
+    if [[ -x $_hw_dir/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/omarchy-hw-probe-core"
+    elif [[ -x $_hw_dir/../cmd/omarchy-hw-probe/build/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/../cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
+    elif [[ -x $_hw_dir/../cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/../cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+    elif command -v omarchy-hw-probe-core >/dev/null 2>&1; then
+      _hw_core="omarchy-hw-probe-core"
+    fi
+  fi
+  if [[ -n $_hw_core ]]; then
+    exec "$_hw_core" nvidia-gsp "$@"
+  fi
+fi
+
 # Turing is the first generation with GSP firmware, and the first to use device
 # IDs at 0x1e00 or above; Maxwell, Pascal, and Volta all sit below that line.
 #

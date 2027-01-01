@@ -2,6 +2,35 @@
 
 # omarchy:summary=Detect whether the computer has an NVIDIA GPU without GSP firmware (Maxwell/Pascal/Volta).
 
+if [[ ${OMARCHY_HW_PROBE_DISABLE_RUST:-0} != "1" ]]; then
+  _hw_core=""
+  if [[ -n ${OMARCHY_PATH:-} ]]; then
+    if [[ -x $OMARCHY_PATH/bin/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/bin/omarchy-hw-probe-core"
+    elif [[ -x $OMARCHY_PATH/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
+    elif [[ -x $OMARCHY_PATH/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+    fi
+  fi
+  if [[ -z $_hw_core ]]; then
+    _hw_dir=${BASH_SOURCE[0]%/*}
+    [[ $_hw_dir != "${BASH_SOURCE[0]}" ]] || _hw_dir=.
+    if [[ -x $_hw_dir/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/omarchy-hw-probe-core"
+    elif [[ -x $_hw_dir/../cmd/omarchy-hw-probe/build/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/../cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
+    elif [[ -x $_hw_dir/../cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/../cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+    elif command -v omarchy-hw-probe-core >/dev/null 2>&1; then
+      _hw_core="omarchy-hw-probe-core"
+    fi
+  fi
+  if [[ -n $_hw_core ]]; then
+    exec "$_hw_core" nvidia-without-gsp "$@"
+  fi
+fi
+
 # Bounded at both ends, because the callers install the 580xx driver on a match
 # and it supports exactly this span. GSP firmware arrived with Turing, which is
 # also where device IDs cross 0x1e00. Maxwell opens at 0x1340, one ID after the

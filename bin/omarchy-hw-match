@@ -3,6 +3,35 @@
 # omarchy:summary=Match against the computer's DMI product name or product family (case-insensitive).
 # omarchy:args=<pattern>
 
+if [[ ${OMARCHY_HW_PROBE_DISABLE_RUST:-0} != "1" ]]; then
+  _hw_core=""
+  if [[ -n ${OMARCHY_PATH:-} ]]; then
+    if [[ -x $OMARCHY_PATH/bin/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/bin/omarchy-hw-probe-core"
+    elif [[ -x $OMARCHY_PATH/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
+    elif [[ -x $OMARCHY_PATH/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+    fi
+  fi
+  if [[ -z $_hw_core ]]; then
+    _hw_dir=${BASH_SOURCE[0]%/*}
+    [[ $_hw_dir != "${BASH_SOURCE[0]}" ]] || _hw_dir=.
+    if [[ -x $_hw_dir/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/omarchy-hw-probe-core"
+    elif [[ -x $_hw_dir/../cmd/omarchy-hw-probe/build/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/../cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
+    elif [[ -x $_hw_dir/../cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/../cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+    elif command -v omarchy-hw-probe-core >/dev/null 2>&1; then
+      _hw_core="omarchy-hw-probe-core"
+    fi
+  fi
+  if [[ -n $_hw_core ]]; then
+    exec "$_hw_core" match "$@"
+  fi
+fi
+
 # grep folds case by the session's locale, and a Turkish one turns I into a dotless i,
 # so a pattern and a DMI string that differ only in the case of i or I stop matching.
 # The assignment has to sit on the command itself: a standalone `LC_ALL=C` only reaches
@@ -10,4 +39,8 @@
 # LC_CTYPE would keep matching by the Turkish rules. omarchy-hw-match-device-tree can use
 # a standalone assignment because it folds case in Bash builtins, which read the shell
 # variable whether or not it is exported; this command calls an external program.
-LC_ALL=C grep -qi -- "$1" /sys/class/dmi/id/product_name /sys/class/dmi/id/product_family 2>/dev/null
+dmi_dir="/sys/class/dmi/id"
+if (( EUID != 0 )) && [[ -n ${OMARCHY_DMI_ID_PATH:-} ]]; then
+  dmi_dir="$OMARCHY_DMI_ID_PATH"
+fi
+LC_ALL=C grep -qi -- "$1" "$dmi_dir/product_name" "$dmi_dir/product_family" 2>/dev/null

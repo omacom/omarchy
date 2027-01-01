@@ -154,14 +154,29 @@ fi
 STUB
 chmod +x "$mock_bin/grep"
 
-if PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hw-match" --help; then
+# Force the Bash fallback when stubbing grep so a prebuilt Rust core does not
+# bypass the grep stub and read the host's real DMI files instead.
+if OMARCHY_HW_PROBE_DISABLE_RUST=1 PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hw-match" --help; then
   fail "hw-match treats an option-shaped hardware pattern literally"
 fi
 pass "hw-match treats an option-shaped hardware pattern literally"
 
-PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hw-match" known-hardware ||
+OMARCHY_HW_PROBE_DISABLE_RUST=1 PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hw-match" known-hardware ||
   fail "hw-match still accepts an ordinary hardware pattern"
 pass "hw-match still accepts an ordinary hardware pattern"
+
+if (( EUID != 0 )); then
+  hw_dmi="$test_tmp/dmi"
+  mkdir -p "$hw_dmi"
+  printf 'known-hardware\n' >"$hw_dmi/product_name"
+  printf '\n' >"$hw_dmi/product_family"
+  if OMARCHY_DMI_ID_PATH="$hw_dmi" "$ROOT/bin/omarchy-hw-match" --help; then
+    fail "hw-match default path treats an option-shaped hardware pattern literally"
+  fi
+  OMARCHY_DMI_ID_PATH="$hw_dmi" "$ROOT/bin/omarchy-hw-match" known-hardware ||
+    fail "hw-match default path still accepts an ordinary hardware pattern"
+  pass "hw-match default path treats option-shaped and ordinary patterns literally"
+fi
 
 pkill_calls="$test_tmp/pkill-calls"
 cat >"$mock_bin/pkill" <<'STUB'
