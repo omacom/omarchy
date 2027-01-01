@@ -2272,14 +2272,14 @@ _NUMBER_WORDS_INT = {
 def _parse_int_arg(value, default: int | None = None) -> int | None:
   if value is None or isinstance(value, bool):
     return default
-  if isinstance(value, (int, float)):
-    return int(round(value))
-  s = str(value).strip().lower().rstrip("%").strip()
-  if s in _NUMBER_WORDS_INT:
-    return _NUMBER_WORDS_INT[s]
   try:
-    return int(round(float(s)))
-  except (TypeError, ValueError):
+    if isinstance(value, (int, float)):
+      return round(value)
+    s = str(value).strip().lower().rstrip("%").strip()
+    if s in _NUMBER_WORDS_INT:
+      return _NUMBER_WORDS_INT[s]
+    return round(float(s))
+  except (TypeError, ValueError, OverflowError):
     return default
 
 

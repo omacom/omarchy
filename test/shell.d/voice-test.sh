@@ -3044,6 +3044,9 @@ assert "couldn't" in (execute_desktop_tool("adjust_audio", {"action": "up"}, run
 assert "couldn't" in (execute_desktop_tool("switch_workspace", {"target": "2"}, runner=fail_run) or "").lower()
 assert "couldn't" in (execute_desktop_tool("window_action", {"action": "close"}, runner=fail_run) or "").lower()
 
+for value in ("1e999", float("inf"), float("nan")):
+  assert execute_desktop_tool("adjust_audio", {"action": "set", "value": value}, runner=fail_run) is None
+
 # A preview based on old history can be synthesizing when the actual request commits.
 preview_requests = []
 preview_prefilling = threading.Event()
