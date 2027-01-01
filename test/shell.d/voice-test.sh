@@ -10,9 +10,11 @@ export PATH="$ROOT/bin:$PATH"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf -- "$TMP_ROOT"' EXIT
 
-# Notifications would pop up on the desktop of whoever runs this.
+# Neither notifications nor a new conversation should touch the running shell.
 mkdir "$TMP_ROOT/quiet-bin"
 printf '#!/bin/bash\n' >"$TMP_ROOT/quiet-bin/omarchy-notification-send"
+printf '#!/bin/bash\nexit 1\n' >"$TMP_ROOT/quiet-bin/omarchy-shell"
+chmod +x "$TMP_ROOT/quiet-bin/omarchy-shell"
 chmod +x "$TMP_ROOT/quiet-bin/omarchy-notification-send"
 export PATH="$TMP_ROOT/quiet-bin:$PATH"
 
@@ -91,6 +93,38 @@ assert.strictEqual(m.effectSource("aurora", "/tmp/cfg#work/effects"), "file:///t
 assert.strictEqual(m.effectSource("../escape", "/tmp/effects"), "effects/HaloEffect.qml");
 ' "$ROOT/shell/plugins/voice/VoiceModel.js"
 pass "VoiceModel.js parses payloads and handles invalid input safely"
+
+node - "$ROOT/shell/plugins/voice/Scratchpad.js" <<'JS'
+const assert = require("node:assert/strict")
+const { edit } = require(process.argv[2])
+let items = []
+function apply(request, focused = "left") {
+  items = edit(items, request, ["left", "right"], focused)
+}
+apply({action: "create", id: "fix", type: "code", text: "a < b"})
+apply({action: "create", id: "tip", type: "arrow", x: 0.25, y: 0.25, x2: 0.5, y2: 0.5})
+apply({action: "style", id: "fix", color: "red", size: 32}, "right")
+apply({action: "update", id: "fix", text: "a <= b"})
+assert.deepEqual(items[0], {id: "fix", type: "code", x: 0.1, y: 0.1, screen: "left", color: "red", size: 32, text: "a <= b"})
+apply({action: "move", id: "tip", screen: "right", x: 0.5})
+assert.equal(items[1].x2, 0.75)
+assert.equal(items[1].screen, "right")
+assert.throws(() => apply({action: "create", id: "fix", type: "text", text: "duplicate"}))
+assert.throws(() => apply({action: "style", id: "fix", size: 0}))
+assert.throws(() => apply({action: "move", id: "tip", y: 0.9}))
+assert.throws(() => apply({action: "clear", id: "fix"}))
+assert.equal(items[1].y, 0.25)
+apply({action: "delete", id: "fix"})
+assert.deepEqual(items.map(item => item.id), ["tip"])
+apply({action: "create", type: "text", text: "One"})
+const first = items[1].id
+apply({action: "delete", id: first})
+apply({action: "create", type: "text", text: "Two"})
+assert.ok(items[1].id && items[1].id !== first)
+apply({action: "clear"})
+assert.deepEqual(items, [])
+JS
+pass "Omi edits marks by id across focus changes and moves both ends of an arrow"
 
 # 2. Zero-config Python client, discovery security, barge-in, and engine tests
 PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
@@ -552,6 +586,41 @@ try:
   )
   _ = "".join(rbrain.stream_reply("Open the browser", []))
   assert remote_ran == [], f"remote speech triggered desktop action: {remote_ran!r}"
+
+  # A tool call carries code as one literal argument. A later reflex can edit it by id.
+  note = {"action": "create", "type": "code", "id": "fix", "text": "echo '$x'\na < b"}
+  with patch("omarchy_voice.brain._run_quiet", return_value=subprocess.CompletedProcess([], 0, '{"ok":true}')) as run:
+    for model in (brain, rbrain):
+      with patch.object(model, "_open_stream", side_effect=[asked("scratchpad", **note), stream({"content": "OK."})]):
+        list(model.stream_reply("Put the corrected code on screen", []))
+    run.assert_called_once_with(["omarchy-shell", "voice", "scratchpad", json.dumps(note)])
+    run.reset_mock()
+    edit = "Make that text red and bigger."
+    assert try_local_reflex(edit, match_only=True) == ""
+    run.assert_not_called()
+    # A missing or ambiguous target must not fall through to an unrelated desktop command.
+    for items in ([], [{"type": "text"}, {"type": "code"}]):
+      run.return_value = subprocess.CompletedProcess([], 0, json.dumps({"items": items}))
+      assert try_local_reflex(edit)
+      run.assert_called_once()
+      assert json.loads(run.call_args.args[0][-1]) == {"action": "list"}
+      run.reset_mock()
+    run.side_effect = [subprocess.CompletedProcess([], 0, '{"items":[{"id":"fix","type":"code","size":20}]}'),
+                       subprocess.CompletedProcess([], 0, '{"ok":true}')]
+    assert try_local_reflex(edit) == "Done."
+    assert json.loads(run.call_args.args[0][-1]) == {"action": "style", "id": "fix", "size": 25, "color": "red"}
+    history = [{"role": "assistant", "content": "Try this.\n```py\nprint('Hi')\n```"}]
+    run.side_effect = [subprocess.CompletedProcess([], 0, '{"items":[{"id":"fix","type":"code"}]}'),
+                       subprocess.CompletedProcess([], 0, '{"ok":true}')]
+    assert try_local_reflex("Put the corrected code on screen", history=history)
+    assert json.loads(run.call_args.args[0][-1]) == {"action": "update", "id": "fix", "text": "print('Hi')"}
+    history[0]["content"] += "\n```py\nprint(2)\n```"
+    assert try_local_reflex("Put the corrected code on screen", history=history) is None
+    scene = {"screens": [{"name": "left", "x": -1280, "y": 0, "width": 1280, "height": 720}]}
+    run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(reply)) for reply in ({"x": -320, "y": 180}, scene, {"ok": True})]
+    assert try_local_reflex("Draw an arrow pointing at this button.")
+    arrow = json.loads(run.call_args.args[0][-1])
+    assert (arrow["screen"], arrow["x2"], arrow["y2"]) == ("left", 0.75, 0.25)
 
   # A narrated tool call still returns its result to the model before the turn ends.
   narrated_calls = []

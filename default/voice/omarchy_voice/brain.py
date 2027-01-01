@@ -38,7 +38,7 @@ from .client import (
   local_ai_config_dir,
   local_ai_state_dir,
 )
-from . import commands, computer
+from . import commands, computer, scratchpad
 from .confirmation import Confirmation
 from .language import reply_language_instruction, voice_phrase
 
@@ -58,7 +58,8 @@ SPOKEN_REPLY_STYLE = "Reply in 1 to 3 concise spoken sentences with no markdown,
 TEXT_REPLY_STYLE = "Reply concisely for a text panel. Include complete links, paths and code blocks when useful."
 
 VOICE_SYSTEM_PROMPT = (
-  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, do_task, dictate_text, see_screen, web_lookup. "
+  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, do_task, dictate_text, see_screen, web_lookup, scratchpad. "
+  "Use scratchpad for annotations over the desktop, including code, diagrams and edits to them. Use see_screen first to locate a target if needed. "
   "You CANNOT open apps, work in them, use a website, type into windows, or see the screen by text alone — you MUST emit a tool call first. "
   "When they want something changed, filled in, found or done in a window, an app or on a website, call do_task at once, without looking first and without a word: it sees the window itself. Nothing is done before that call, and the result comes later. "
   "Use open_app when all they want is a program opened, and if it returns not_installed say so briefly. "
@@ -67,6 +68,7 @@ VOICE_SYSTEM_PROMPT = (
 )
 
 DESKTOP_TOOLS = [
+  scratchpad.TOOL,
   {
     "type": "function",
     "function": {
@@ -708,6 +710,9 @@ def try_local_reflex(
       return reply[:1].upper() + reply[1:]
     return f"That didn't work. {(proc.stderr or proc.stdout).strip()[-200:]}".strip()
 
+  if (reply := scratchpad.reflex(lower, run, match_only, history)) is not None:
+    return reply
+
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
   if (fullscreen := _fullscreen_request(fs_text)) is not None:
@@ -1192,7 +1197,7 @@ class LocalModelBrain:
     if use_tools:
       blocked = set()
       if not self.allow_desktop_actions:
-        blocked.update(("open_app", "dictate_text", "see_screen"))
+        blocked.update(("open_app", "dictate_text", "see_screen", "scratchpad"))
       if not allow_dictate:
         blocked.add("dictate_text")
       if not allow_web:
@@ -1465,6 +1470,11 @@ class LocalModelBrain:
                 if cancel_check and cancel_check():
                   return
                 result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
+        elif fn_name == "scratchpad" and isinstance(parsed_args, dict):
+          if self.allow_desktop_actions:
+            result = json.dumps(scratchpad.call(parsed_args, _run_quiet))
+          else:
+            result = "blocked: desktop actions are disabled for remote speech transcripts."
         elif fn_name == "see_screen":
           if not self.allow_desktop_actions:
             result = "blocked: screen capture is disabled for remote speech transcripts."
@@ -1508,6 +1518,7 @@ class LocalModelBrain:
 AGENT_SYSTEM_PROMPT = (
   "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
   "Do what the user asks, as you would in their terminal. "
+  + scratchpad.AGENT_GUIDE
 )
 AGENT_READONLY_SYSTEM_PROMPT = (
   "You are Omi, a fast voice assistant answering questions in strict read-only mode. "
@@ -2937,6 +2948,8 @@ class PreferredVoiceBrain:
 
   def start_over(self) -> None:
     self.agent_brain.start_over()
+    if self.allow_desktop_actions:
+      scratchpad.call({"action": "clear"}, _run_quiet)
     self.worker.stop()
     self.worker.past.clear()
     self.worker.where = self.worker.window = ""
