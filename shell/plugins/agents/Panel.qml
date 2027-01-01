@@ -72,10 +72,13 @@ Panel {
     return !!line && !!line.localModel && usage.defaultAgent === "local" && line.localModel.target === localDefaultTarget
   }
 
-  // The highest line but this one that can be the default.
+  // The highest line but this one that can be the default. A model from a
+  // server Omarchy doesn't run, here or on a paired machine, is only ever the
+  // default by being chosen: Omi talks to the default, and would send that
+  // server what it hears.
   function defaultSuccessor(line) {
     return usage.panelProviders.find(function(other) {
-      return usage.lineId(other) !== usage.lineId(line) && defaultIdFor(other) !== ""
+      return usage.lineId(other) !== usage.lineId(line) && defaultIdFor(other) !== "" && !(other.localModel && /(^|\/)ext-[^\/]*$/.test(other.localModel.target))
     }) || null
   }
 

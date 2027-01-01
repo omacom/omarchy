@@ -156,7 +156,7 @@
   "agents.editInstructions": "Edit AGENTS.md, the instructions every agent follows",
   "agents.forgetAccountConfirm": "Remove %1?",
   "agents.removeFailed": "Couldn't remove %1",
-  "agents.removeDefaultLocalModelConfirm": "Delete %1 from this machine? It stops, its download is deleted, + can set it up again, and the agent at the top becomes the default.",
+  "agents.removeDefaultLocalModelConfirm": "Delete %1 from this machine? It stops, its download is deleted, + can set it up again, and another agent becomes the default.",
   "agents.removeLocalModelConfirm": "Delete %1 from this machine? It stops, its download is deleted, and + can set it up again.",
   "agents.memoryShort": "Needs %1 GB memory (only %2 GB free)",
   "agents.unlink": "Unlink",

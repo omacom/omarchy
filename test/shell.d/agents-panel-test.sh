@@ -914,6 +914,17 @@ for (const [choose, state] of [
   assert(!choiceNav.awaitingFound, choose + ' keeps the cursor from the models found later')
 }
 
+// Deleting the default's line never hands the default to a model from a server
+// Omarchy doesn't run, even when that's the only line left.
+const ownLine = { id: 'own', localModel: { target: 'glimmer', host: '' } }
+const servedLine = { id: 'served', localModel: { target: 'ext-vllm-chat', host: '' } }
+const servedElsewhere = { id: 'elsewhere', localModel: { target: 'spark/ext-vllm-chat', host: 'spark' } }
+const successorAmong = (...lines) => new Function('with (this) {' + fn('defaultSuccessor') + 'return defaultSuccessor }')
+  .call({ usage: { panelProviders: lines, lineId: line => line.id }, defaultIdFor: () => 'local' })(ownLine)
+assertEqual(successorAmong(servedLine, servedElsewhere, ownLine, { id: 'claude' }).id, 'claude', 'the default passes over a served model when its own is deleted')
+assertEqual(successorAmong(servedLine, ownLine, { id: 'paired', localModel: { target: 'ext-spark/glimmer', host: 'ext-spark' } }).id, 'paired', "a paired machine's own model takes over, whatever the machine is called")
+assertEqual(successorAmong(servedLine, ownLine, servedElsewhere), null, 'a served model never takes over as the default')
+
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
