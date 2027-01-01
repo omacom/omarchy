@@ -300,13 +300,10 @@ def _parse_workspace_num(value) -> int | None:
     return None
   if isinstance(value, int) and not isinstance(value, bool):
     return value if 1 <= value <= 10 else None
-  key = re.sub(r"[^a-z0-9]+", "", str(value).strip().lower())
-  if key in _SPOKEN_WORKSPACE_NUMBERS:
-    return _SPOKEN_WORKSPACE_NUMBERS[key]
+  key = str(value).strip().lower()
   if key.isdigit():
-    num = int(key)
-    return num if 1 <= num <= 10 else None
-  return None
+    key = key.lstrip("0")
+  return _SPOKEN_WORKSPACE_NUMBERS.get(key)
 
 
 _PHONETIC_FOLDS = (
