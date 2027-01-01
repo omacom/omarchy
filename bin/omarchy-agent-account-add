@@ -167,7 +167,7 @@ announce_steps() {
     title=$(omarchy-i18n agents.claudeStepOne)
     body=$(omarchy-i18n agents.claudeStepOneBody)
   elif [[ $provider == "grok" ]] && mapfile -t grok_apps < <(grok_apps_signed_out) && (( ${#grok_apps[@]} > 0 )); then
-    title=$(omarchy-i18n agents.grokStepOne "$(( ${#grok_apps[@]} + 1 ))")
+    title=$(omarchy-i18n agents.signInTo "$name")
     body=$(omarchy-i18n agents.grokStepOneBody)
   else
     return 0
