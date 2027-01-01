@@ -234,39 +234,24 @@ class CaptiveDnsTests(unittest.TestCase):
 
     query = mod.build_dns_query("ping.omacom.io")
     reply = make_dns_reply(query, rcode=0, ancount=1)
-    framed = struct.pack("!H", len(reply)) + reply
-
-    raw_sock = mock.MagicMock()
-    raw_sock.__enter__.return_value = raw_sock
-    tls_sock = mock.MagicMock()
-    tls_sock.__enter__.return_value = tls_sock
-    stream = bytearray(framed)
-
-    def fake_recv(n):
-      chunk = bytes(stream[:n])
-      del stream[:n]
-      return chunk
-
-    tls_sock.recv.side_effect = fake_recv
-    fake_ctx = mock.MagicMock()
-    fake_ctx.wrap_socket.return_value = tls_sock
-    calls = []
-    detached = []
-
     with (
-      mock.patch.object(mod.socket, "socket", return_value=raw_sock),
-      mock.patch.object(mod.ssl, "create_default_context", return_value=fake_ctx),
+      mock.patch.object(mod.socket, "socket") as socket_cls,
+      mock.patch.object(mod.ssl, "create_default_context") as context,
       mock.patch.object(mod, "device_connectivities", return_value={"wlan0": ("wifi", "connected", "full", "none")}),
-      mock.patch.object(mod, "run_cmd", side_effect=lambda a, check=False: (calls.append(a), mock.Mock(returncode=0, stdout=""))[1]),
-      mock.patch.object(mod, "spawn_detached", side_effect=detached.append),
+      mock.patch.object(mod, "run_cmd") as run,
+      mock.patch.object(mod, "spawn_detached") as spawn,
     ):
+      raw_sock = socket_cls.return_value.__enter__.return_value
+      wrap = context.return_value.wrap_socket
+      tls_sock = wrap.return_value.__enter__.return_value
+      tls_sock.recv.side_effect = [struct.pack("!H", len(reply)), reply]
       still_blocked = mod.reconcile_full_markers(mod.read_pinned_servers(), assume_full=True)
 
     self.assertFalse(still_blocked)
     raw_sock.connect.assert_called_once_with(("9.9.9.9", 8853))
-    fake_ctx.wrap_socket.assert_called_once_with(raw_sock, server_hostname="dns.quad9.net")
-    self.assertIn(["resolvectl", "revert", "--", "wlan0"], calls)
-    self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
+    wrap.assert_called_once_with(raw_sock, server_hostname="dns.quad9.net")
+    run.assert_any_call(["resolvectl", "revert", "--", "wlan0"])
+    spawn.assert_called_once_with(["nmcli", "general", "reload", "dns-full"])
     self.assertFalse((self.state / "wlan0").exists())
 
   def test_probe_pinned_servers_uses_custom_ipv6_udp_port(self):

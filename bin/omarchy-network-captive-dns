@@ -300,14 +300,10 @@ def probe_pinned_servers(servers: list[str], dev: str | None = None, timeout: fl
   dot_mode, sni_by_ip, port_by_ip = read_resolved_dot_config()
   nm_sni, nm_port, explicit_dot = read_pinned_dot_hints()
 
-  for server in servers:
-    parsed = parse_server_token(server)
-    if parsed is None:
-      continue
-    addr, inline_port, inline_sni, inline_dot = parsed
-    mode = "yes" if (inline_dot or addr in explicit_dot) else dot_mode
-    sni = inline_sni or sni_by_ip.get(addr, nm_sni.get(addr))
-    port = inline_port if inline_port is not None else port_by_ip.get(addr, nm_port.get(addr))
+  for addr in servers:
+    mode = "yes" if addr in explicit_dot else dot_mode
+    sni = sni_by_ip.get(addr, nm_sni.get(addr))
+    port = port_by_ip.get(addr, nm_port.get(addr))
     if mode != "no" and probe_dot(addr, query, sni=sni, dev=dev, timeout=timeout, port=port or 853):
       return True
     if mode != "yes" and probe_udp(addr, query, dev=dev, timeout=timeout, port=port or 53):
