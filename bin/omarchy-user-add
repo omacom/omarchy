@@ -3,7 +3,206 @@
 # omarchy:summary=Add a person to this computer, who signs in with a password of their own
 # omarchy:requires-sudo=true
 
+# Passwords live in variables; never trace them.
+set +x
 set -euo pipefail
+
+# Mock helper for previewing and verifying the full-screen Add User panel
+# without touching sudo, useradd, or LUKS.
+panel_demo() {
+  local scenario=${1:-encrypted}
+  local encrypted=1 line verb arg
+  local wrong_once=0 taken_once=0 used_once=0
+  local pw=""
+
+  [[ $scenario != "plain" ]] || encrypted=0
+  [[ $scenario != "unfinished" ]] || { echo "unfinished"; exit 0; }
+
+  if [[ $scenario == "disklock" ]]; then
+    echo "disklock 3"
+    IFS= read -r line || exit 0
+    [[ $line == "confirm-disklock" ]] || exit 0
+  fi
+  echo "ask 3"
+
+  while IFS= read -r line; do
+    [[ -n $line ]] || exit 0
+    if [[ $line == "wrong" || ( $scenario == "wrong" && wrong_once -eq 0 ) ]]; then
+      wrong_once=1
+      echo "wrong"
+      continue
+    fi
+    break
+  done
+  [[ -n ${line:-} ]] || exit 0
+
+  if (( encrypted )); then
+    echo "hello encrypted"
+  else
+    echo "hello plain"
+  fi
+
+  while IFS= read -r line; do
+    verb=${line%% *}
+    if [[ $line == *" "* ]]; then
+      arg=${line#* }
+    else
+      arg=""
+    fi
+    case "$verb" in
+      name)
+        if [[ ! $arg =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+          echo "name invalid"
+        elif [[ $arg == "root" || $arg == "dhh" || ( $scenario == "taken" && taken_once -eq 0 ) ]]; then
+          taken_once=1
+          echo "name taken"
+        else
+          echo "name ok"
+        fi
+        ;;
+      password)
+        if (( ${#arg} < 6 )); then
+          echo "password short"
+        elif [[ $arg == "hunter2!" || ( $scenario == "used" && used_once -eq 0 ) ]]; then
+          used_once=1
+          echo "password used"
+        else
+          pw=$arg
+          echo "password ok"
+        fi
+        ;;
+      confirm)
+        if [[ -n $pw && $arg == "$pw" ]]; then
+          echo "confirm ok"
+        else
+          pw=""
+          echo "confirm mismatch"
+        fi
+        ;;
+      commit)
+        echo "step account"
+        sleep 0.9
+        if [[ $scenario == "disklock" ]]; then
+          echo "step disklock"
+          sleep 0.8
+        fi
+        if (( encrypted )); then
+          echo "step key"
+          sleep 1.1
+          if [[ $scenario == "fail" ]]; then
+            echo "fail no-room"
+            exit 1
+          fi
+        elif [[ $scenario == "fail" ]]; then
+          echo "fail error"
+          exit 1
+        fi
+        echo "step login"
+        sleep 0.8
+        echo "done"
+        exit 0
+        ;;
+      *)
+        exit 0
+        ;;
+    esac
+  done
+}
+
+# Line-protocol broker for the full-screen Add User panel (omarchy.adduser).
+panel_broker() {
+  if [[ ${1:-} == "--demo" ]]; then
+    panel_demo "${2:-encrypted}"
+    return
+  fi
+
+  if [[ " $(id -nG) " != *" wheel "* ]]; then
+    echo "fail not-admin"
+    exit 1
+  fi
+
+  # Keep the drive password journal stable until the helper finishes.
+  local state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy drive_lock
+  mkdir -p "$state_dir"
+  exec {drive_lock}>>"$state_dir/drive-password.lock"
+  if ! flock -n "$drive_lock" || [[ -s $state_dir/drive-password.state ]]; then
+    echo "unfinished"
+    exit 0
+  fi
+
+  local people line mine tries=0 nonce disklock_confirmed=0
+  local tmpdir fifo feeder_pid="" helper_rc=0
+  local -a helper_args=()
+  people=$(omarchy-user-list | wc -l)
+  if omarchy-luks-tpm2 --active; then
+    echo "disklock $people"
+    IFS= read -r line || exit 0
+    [[ $line == "confirm-disklock" ]] || exit 0
+    disklock_confirmed=1
+  fi
+  echo "ask $people"
+
+  while IFS= read -r mine; do
+    [[ -n $mine ]] || exit 0
+    (( ++tries ))
+    if (( tries > 6 )); then
+      echo "fail too-many"
+      exit 1
+    fi
+    (( tries > 1 )) && sleep 1
+    if ! printf '%s\n' "$mine" | setsid -w sudo -S -p '' -v >/dev/null 2>&1; then
+      echo "wrong"
+      continue
+    fi
+    nonce=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
+    helper_args=(session "$nonce")
+    (( ! disklock_confirmed )) || helper_args+=(--allow-disable-disklock)
+
+    # Feed the helper through a private FIFO from a background subshell rather
+    # than a shell pipeline: Bash waits for both ends of a pipeline, which
+    # would leave `cat` blocked on QML's open stdin after the helper exits.
+    # Duplicate stdin onto a separate fd first because non-interactive Bash
+    # redirects fd 0 of background jobs to /dev/null.
+    tmpdir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/omarchy-user-add.XXXXXX")
+    chmod 700 "$tmpdir"
+    fifo="$tmpdir/in"
+    mkfifo -m 600 "$fifo"
+    trap '[[ -z ${feeder_pid:-} ]] || kill "$feeder_pid" 2>/dev/null || true; rm -rf "${tmpdir:-}"' EXIT
+
+    exec {in_fd}<&0
+    (
+      exec 1>/dev/null 3>"$fifo"
+      printf '%s\n%s\n%s\n' "$mine" "$nonce" "$mine" >&3
+      exec cat <&"$in_fd" >&3
+    ) &
+    feeder_pid=$!
+    exec {in_fd}<&-
+
+    helper_rc=0
+    setsid -w sudo -S -p '' omarchy-user-helper "${helper_args[@]}" <"$fifo" 2>/dev/null || helper_rc=$?
+    kill "$feeder_pid" 2>/dev/null || true
+    wait "$feeder_pid" 2>/dev/null || true
+    feeder_pid=""
+    rm -rf "$tmpdir"
+    tmpdir=""
+    trap - EXIT
+    exit "$helper_rc"
+  done
+}
+
+if [[ ${1:-} == "panel" ]]; then
+  shift
+  panel_broker "$@"
+  exit 0
+fi
+
+# Away from a terminal, summon the full-screen overlay when the shell is up.
+if [[ ! -t 0 ]]; then
+  case $(omarchy-shell omarchy.adduser open 2>/dev/null || true) in
+    ok | busy) exit 0 ;;
+  esac
+fi
+
 source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
 
 # omarchy-drive-password's journal of a change that stopped part way. Which of
@@ -13,16 +212,17 @@ if [[ -s ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/drive-password.state ]]; 
   exit 1
 fi
 
+flags=()
 if omarchy-luks-tpm2 --active; then
   turn_off=$(omarchy-i18n users.turnOffDiskLock)
   [[ $(user_choose "$(omarchy-i18n users.diskLock)" "$(omarchy-i18n users.cancel)" "$turn_off") == "$turn_off" ]] || exit 1
+  flags+=(--allow-disable-disklock)
 fi
 
 name=$(user_input "$(omarchy-i18n users.name)")
 administrator=$(omarchy-i18n users.administrator)
 role=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.standard)" "$administrator")
-flags=()
-[[ $role != "$administrator" ]] || flags=(--admin)
+[[ $role != "$administrator" ]] || flags+=(--admin)
 password=$(user_new_password "$(omarchy-i18n users.passwordFor "$name")")
 user_helper "$password" 󰀔 "$(omarchy-i18n users.adding "$name")" "$(omarchy-i18n users.addFailed "$name")" \
   "$(omarchy-i18n users.added "$name")" "$(omarchy-i18n users.addedBody)" add "$name" "${flags[@]}"

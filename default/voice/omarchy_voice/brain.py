@@ -6,8 +6,10 @@ import base64
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Context, Decimal
 import difflib
 import fcntl
+import html
 import http.client
 import json
 import math
@@ -141,6 +143,7 @@ _MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
+_OPEN_LINK_RE = re.compile(r"\[(?!\s)[^\]]*$|\]\([^)]*$")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 
@@ -153,6 +156,12 @@ def sanitize_spoken_text(text: str) -> str:
   s = _HOME_RE.sub("", s)
   s = _MARKDOWN_DECOR_RE.sub(" ", s)
   return _SPACE_RE.sub(" ", s).strip()
+
+
+def _inside_markdown(prefix: str) -> bool:
+  # Ignore brackets in finished code and treat a lone key name like "Press [ to" as prose.
+  plain = _INLINE_CODE_RE.sub("x", prefix)
+  return "`" in plain or bool(_OPEN_LINK_RE.search(plain))
 
 
 class SpokenProseChunker:
@@ -171,14 +180,10 @@ class SpokenProseChunker:
     out: list[str] = []
 
     while "```" in self._buf:
-      before, after = self._buf.split("```", 1)
+      before, self._buf = self._buf.split("```", 1)
       if not self._in_code_fence:
         out.extend(self._extract_ready(before, force=True))
-        self._in_code_fence = True
-        self._buf = after.split("\n", 1)[1] if "\n" in after else ""
-      else:
-        self._in_code_fence = False
-        self._buf = after
+      self._in_code_fence = not self._in_code_fence
 
     if self._in_code_fence:
       if len(self._buf) > 4:
@@ -208,24 +213,30 @@ class SpokenProseChunker:
       text = parts[-1]
 
     while True:
-      m = _SENTENCE_BREAK_RE.search(text)
-      if m and (m.start() >= self.min_clause_chars or text[m.start() - 1] in "。！？"):
-        cleaned = sanitize_spoken_text(text[: m.start()])
-        if cleaned:
-          emitted.append(cleaned)
-        text = text[m.end() :]
-        continue
-      if len(text) >= self.max_clause_chars:
-        cut = text.rfind(", ", self.min_clause_chars, self.max_clause_chars)
-        if cut < 0:
-          cut = text.rfind(" ", self.min_clause_chars, self.max_clause_chars)
-        if cut > 0:
-          cleaned = sanitize_spoken_text(text[:cut])
-          if cleaned:
-            emitted.append(cleaned)
-          text = text[cut + 1 :].lstrip()
-          continue
-      break
+      # A short sentence, like "Sure.", goes out with the one after it, and a link or code in one piece.
+      cut = next((m.start() for m in _SENTENCE_BREAK_RE.finditer(text)
+                  if (m.start() >= self.min_clause_chars or text[m.start() - 1] in "。！？")
+                  and not _inside_markdown(text[: m.start()])), None)
+      resume = cut
+      if len(text) >= self.max_clause_chars and (cut is None or cut > self.max_clause_chars):
+        space = text.rfind(", ", self.min_clause_chars, self.max_clause_chars)
+        if space < 0:
+          space = text.rfind(" ", self.min_clause_chars, self.max_clause_chars)
+        # Give unfinished markup one more clause to close before treating it as literal text.
+        overdue = cut is None and len(sanitize_spoken_text(text)) >= 2 * self.max_clause_chars
+        if space > 0 and (overdue or not _inside_markdown(text[:space])):
+          cut, resume = space, space + 1
+          if overdue:
+            for pattern in (_MARKDOWN_LINK_RE, _INLINE_CODE_RE):
+              for span in pattern.finditer(text):
+                if span.start() < space < span.end():
+                  cut = resume = max(cut, span.end())
+      if cut is None:
+        break
+      cleaned = sanitize_spoken_text(text[:cut])
+      if cleaned:
+        emitted.append(cleaned)
+      text = text[resume:].lstrip()
     return emitted, text
 
   def _extract_ready(self, text: str, force: bool = False) -> list[str]:
@@ -268,7 +279,7 @@ _POLITE_PREFIX = (
   r"|please|can you|could you|would you|just)(?:[\s,]+|$)"
 )
 _POLITE_PREFIX_RE = re.compile(rf"^(?:no(?:[\s,]+|$)|{_POLITE_PREFIX})+", re.IGNORECASE)
-_DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
+_DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#]\S*)?)$", re.IGNORECASE)
 
 _SPOKEN_WORKSPACE_NUMBERS = {
   "1": 1, "one": 1, "won": 1, "want": 1, "first": 1,
@@ -383,22 +394,24 @@ def _match_theme(spoken: str, themes: list[str]) -> str | None:
 
 def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str]]:
   """Return [(display_name, desktop_id)] from standard XDG application directories."""
-  dirs = app_dirs or [
-    Path.home() / ".local" / "share" / "applications",
-    Path("/usr/local/share/applications"),
-    Path("/usr/share/applications"),
-  ]
+  if app_dirs is None:
+    data_home = Path(os.environ.get("XDG_DATA_HOME", ""))
+    if not data_home.is_absolute():
+      data_home = Path.home() / ".local/share"
+    data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    roots = [data_home, *(Path(d) for d in data_dirs.split(":") if os.path.isabs(d))]
+    app_dirs = [root / "applications" for root in roots]
   seen: set[str] = set()
   apps: list[tuple[str, str]] = []
-  for directory in dirs:
+  for directory in app_dirs:
     if not directory.is_dir():
       continue
     try:
-      entries = sorted(directory.glob("*.desktop"))
+      entries = sorted(directory.rglob("*.desktop"))
     except OSError:
       continue
     for path in entries:
-      desktop_id = path.name
+      desktop_id = "-".join(path.relative_to(directory).parts)
       if desktop_id in seen:
         continue
       seen.add(desktop_id)
@@ -417,9 +430,11 @@ def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, st
             continue
           if not in_entry:
             continue
-          if line.startswith("Name=") and not name:
-            name = line[5:].strip()
-          elif line in ("NoDisplay=true", "Hidden=true"):
+          key, _, value = line.partition("=")
+          key = key.strip()
+          if key == "Name" and not name:
+            name = value.strip()
+          elif key in ("NoDisplay", "Hidden") and value.strip() == "true":
             hidden = True
             break
       except OSError:
@@ -436,6 +451,10 @@ def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, s
     candidates.append(trimmed)
 
   for cand in candidates:
+    # Names written entirely in another script have no English phonetic key.
+    for name, desktop_id in apps:
+      if name.casefold() == cand.casefold():
+        return name, desktop_id
     wanted = _norm_key(cand)
     if not wanted:
       continue
@@ -734,8 +753,9 @@ def try_local_reflex(
     return _dispatch("set_theme", {"theme": m.group(1).strip()})
 
   # Instant browser / terminal / editor / files / URL / installed desktop app launch.
-  if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", lower):
-    target = m.group(1).strip()
+  if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", cleaned, re.IGNORECASE):
+    url_target = m.group(1).strip()
+    target = url_target.lower()
     if target in _BUILTIN_APP_LAUNCHERS:
       if match_only:
         return ""
@@ -744,7 +764,6 @@ def try_local_reflex(
       return f"Opening {label}."
 
     private = False
-    url_target = target
     if _PRIVATE_SUFFIX_RE.search(url_target):
       private = True
       url_target = _PRIVATE_SUFFIX_RE.sub("", url_target).strip()
@@ -754,7 +773,7 @@ def try_local_reflex(
     if dm := _DOMAIN_RE.fullmatch(url_target):
       if match_only:
         return ""
-      url = url_target if url_target.startswith(("http://", "https://")) else f"https://{dm.group(1)}"
+      url = url_target if url_target.lower().startswith(("http://", "https://")) else f"https://{dm.group(1)}"
       launch(["omarchy-launch-browser", "--private", url] if private else ["omarchy-launch-browser", url])
       return f"Opening {dm.group(1)}."
 
@@ -979,7 +998,7 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
       return
     top_title = str(hits[0].get("title") or "").strip()
     if top_title and time.monotonic() < deadline:
-      sum_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(top_title.replace(" ", "_"))
+      sum_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(top_title.replace(" ", "_"), safe="")
       try:
         with urllib.request.urlopen(urllib.request.Request(sum_url, headers=headers), timeout=_rem_timeout()) as resp:
           sdata = json.loads(resp.read(max_bytes).decode("utf-8", errors="replace"))
@@ -992,7 +1011,7 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
     snips = []
     for h in hits[:3]:
       title = str(h.get("title") or "").strip()
-      snip = re.sub(r"<[^>]+>", "", str(h.get("snippet") or "")).strip()
+      snip = html.unescape(re.sub(r"<[^>]+>", "", str(h.get("snippet") or ""))).strip()
       if title and snip:
         snips.append(f"{title}: {snip}")
     if snips:
@@ -2074,8 +2093,7 @@ class DefaultAgentBrain:
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
-  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
-  r"(?:what(?:'s| is)\s+)?\d+\s*(?:\+|-|\*|x|×|/|plus|minus|times|multiplied by|divided by)\s*\d+)[.!?]*$",
+  r"^(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*[.!?]*$",
   re.IGNORECASE,
 )
 
@@ -2284,26 +2302,25 @@ def _try_eval_simple_math(user_text: str) -> str | None:
   if not m:
     return None
   try:
-    a = float(m.group(1))
-    op = m.group(2).lower()
-    b = float(m.group(3))
+    # Keep all operand digits plus room for a carry, cents and a rounding digit.
+    calc = Context(prec=len(m[1]) + len(m[3]) + 4)
+    a, op, b = Decimal(m[1]), m[2].lower(), Decimal(m[3])
     if op in ("+", "plus"):
-      res = a + b
+      res = calc.add(a, b)
     elif op in ("-", "minus"):
-      res = a - b
+      res = calc.subtract(a, b)
     elif op in ("*", "x", "×", "times", "multiplied by"):
-      res = a * b
+      res = calc.multiply(a, b)
     elif op in ("/", "divided by"):
       if b == 0:
         return "You can't divide by zero."
-      res = a / b
+      res = calc.divide(a, b)
     else:
       return None
   except Exception:
     return None
-  if abs(res - round(res)) < 1e-9:
-    return f"That's {int(round(res))}."
-  return f"That's {round(res, 2):g}."
+  said = f"{res:.2f}".rstrip("0").rstrip(".")
+  return f"That's {'0' if said == '-0' else said}."
 
 
 def _is_high_risk_tool(tool_name: str, args: dict) -> bool:
@@ -2423,12 +2440,12 @@ _AUDIO_ACTIONS = {
   "down": (["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"], "Turned volume down."),
 }
 _MEDIA_ACTIONS = {
-  "play_pause": ("play-pause", "Toggled playback."),
+  "play_pause": ("playPause", "Toggled playback."),
   "pause": ("pause", "Paused playback."),
   "play": ("play", "Resumed playback."),
   "next": ("next", "Skipped to the next track."),
   "previous": ("previous", "Back to the previous track."),
-  "stop": ("stop", "Stopped playback."),
+  "stop": ("pause", "Paused playback."),
 }
 _WINDOW_TOGGLES = {
   "fullscreen": ('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"], "Toggled fullscreen."),
@@ -2551,12 +2568,16 @@ def execute_desktop_tool(
   if tool_name == "media_control":
     act = str(args.get("action") or "").lower()
     if act in _MEDIA_ACTIONS:
-      subcmd, msg = _MEDIA_ACTIONS[act]
-      return msg if run(["playerctl", subcmd]).returncode == 0 else "I couldn't control playback right now."
+      call, msg = _MEDIA_ACTIONS[act]
+      # Without a player, the shell answers "unhandled".
+      return msg if run(["omarchy-shell", "media", call]).stdout.strip() == "ok" else "I couldn't control playback right now."
     if act == "status":
-      proc = run(["playerctl", "metadata", "--format", "{{ title }} by {{ artist }}"])
-      out = proc.stdout.strip()
-      return f"Now playing {out}." if proc.returncode == 0 and out and out != "by" else "Nothing is playing right now."
+      try:
+        status = json.loads(run(["omarchy-shell", "media", "status"]).stdout)
+      except ValueError:
+        status = {}
+      track = " by ".join(filter(None, (status.get("title"), status.get("artist"))))
+      return f"Now playing {track}." if status.get("playing") and track else "Nothing is playing right now."
     return None
 
   if tool_name == "window_action":
@@ -2645,6 +2666,7 @@ def execute_desktop_tool(
       launch([
         "systemd-run", "--user", "--quiet", "--collect",
         f"--on-calendar=@{round(now) + mins * 60}", "--timer-property=AccuracySec=1s", f"--unit={unit}",
+        "--expand-environment=no",
         "omarchy-notification-send", "Omarchy Timer", msg,
       ])
       unit_word = "minute" if mins == 1 else "minutes"
@@ -2805,7 +2827,7 @@ class RoutedVoiceBrain:
           lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
-      if tool_name == "quick_reply" and not _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()):
+      if tool_name == "quick_reply" and not (_TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()) or _try_eval_simple_math(user_text)):
         # Never let the tiny router invent conversational answers for follow-up statements
         # (e.g. "It's the Shopify CEO."): the brain gets them, with the conversation.
         return _escalate()
