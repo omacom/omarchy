@@ -1013,6 +1013,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           text: row.dev && row.dev.groupKey
             ? root.deviceLabel(row.dev) + " (" + Commons.I18n.formatNumber(row.dev.groupCount) + ")"
             : root.deviceLabel(row.dev) || Commons.I18n.t("bluetooth.device")
@@ -1024,6 +1025,7 @@ Panel {
         }
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           visible: row.statusText !== ""
           text: row.statusText
           color: row.statusColor

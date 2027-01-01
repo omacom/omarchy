@@ -350,6 +350,7 @@ Panel {
 
               PanelSectionHeader {
                 id: scratchHeader
+                anchors.left: parent.left
                 text: Commons.I18n.t("vm.scratchTiny")
                 foreground: root.foreground
                 fontFamily: root.fontFamily

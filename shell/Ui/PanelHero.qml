@@ -91,6 +91,7 @@ Item {
     Text {
       id: metaText
       textFormat: Text.PlainText
+      horizontalAlignment: Text.AlignLeft
       width: parent.width
       text: root.meta.toUpperCase()
       visible: text !== ""

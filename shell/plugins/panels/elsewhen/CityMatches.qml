@@ -46,6 +46,7 @@ Column {
           id: matchName
           width: Math.min(Math.ceil(matchNameMetrics.advanceWidth) + 1, parent.width)
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           text: match.modelData.label
           color: list.citySearch.foreground
           font.family: list.citySearch.fontFamily

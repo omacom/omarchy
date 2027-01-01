@@ -118,6 +118,7 @@ Item {
 
       Text {
         textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignLeft
         anchors.left: parent.left
         anchors.right: chevron.left
         anchors.verticalCenter: parent.verticalCenter
@@ -239,6 +240,7 @@ Item {
 
             Text {
               textFormat: Text.PlainText
+              horizontalAlignment: Text.AlignLeft
               anchors.left: parent.left
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter

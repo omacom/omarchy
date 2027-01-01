@@ -318,6 +318,7 @@ Item {
             anchors.rightMargin: Style.spacing.controlPaddingX
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             text: root.filterText || Commons.I18n.t("dock.searchApps")
             color: Commons.Color.menu.text
             opacity: root.filterText ? 1 : 0.58

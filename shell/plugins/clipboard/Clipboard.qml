@@ -652,6 +652,7 @@ Item {
 
           Text {
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             anchors.left: parent.left
             anchors.right: clearHistoryButton.left
             anchors.rightMargin: Style.spacing.sm

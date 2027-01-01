@@ -283,6 +283,7 @@ Item {
 
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           anchors.fill: searchInput
           verticalAlignment: Text.AlignVCenter
           visible: !searchInput.text && !searchInput.preeditText

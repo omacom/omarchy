@@ -588,6 +588,7 @@ BarWidget {
 
               Text {
                 textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignLeft
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: rowIcon.right
                 anchors.leftMargin: Style.space(10)
@@ -703,6 +704,7 @@ BarWidget {
 
           Text {
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
             anchors.leftMargin: Style.space(28)
@@ -842,6 +844,7 @@ BarWidget {
 
               Text {
                 textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignLeft
                 visible: !menuRow.modelData.isSeparator
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left

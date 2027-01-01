@@ -94,6 +94,7 @@ BarWidget {
           anchors.verticalCenter: parent.verticalCenter
           visible: item.named
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           text: open.title(item.modelData)
           color: root.ink
           opacity: item.modelData.minimized ? 0.4 : item.focused || item.hovered ? 1 : 0.7

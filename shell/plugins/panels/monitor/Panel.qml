@@ -939,6 +939,7 @@ Panel {
               Text {
                 text: root.current ? root.current.title : Commons.I18n.t("monitor.display")
                 textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignLeft
                 color: root.bar.foreground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.title
@@ -952,6 +953,7 @@ Panel {
                 id: heroLabel
                 visible: text !== ""
                 textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignLeft
                 text: root.current ? root.current.specs : ""
                 color: Qt.darker(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily

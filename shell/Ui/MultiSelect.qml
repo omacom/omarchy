@@ -348,6 +348,7 @@ Item {
 
       Text {
         textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignLeft
         anchors.left: parent.left
         anchors.right: chevron.left
         anchors.verticalCenter: parent.verticalCenter
@@ -657,6 +658,7 @@ Item {
 
                     Text {
                       textFormat: Text.PlainText
+                      horizontalAlignment: Text.AlignLeft
                       text: modelData.label
                       color: index === resultList.currentIndex ? Style.hoverStateColor(root.foreground, root.accent) : root.foreground
                       font.family: root.fontFamily
@@ -666,6 +668,7 @@ Item {
                     }
                     Text {
                       textFormat: Text.PlainText
+                      horizontalAlignment: Text.AlignLeft
                       visible: text !== ""
                       text: modelData.description
                       color: Qt.darker(root.foreground, 1.5)

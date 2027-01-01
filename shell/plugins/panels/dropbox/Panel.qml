@@ -558,6 +558,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           Layout.fillWidth: true
           text: fileRow.fileName
           color: root.foreground
@@ -568,6 +569,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           Layout.fillWidth: true
           text: Model.fileMeta(fileRow.file, undefined, Commons.I18n.t, Commons.I18n.formatNumber)
           color: root.dim
