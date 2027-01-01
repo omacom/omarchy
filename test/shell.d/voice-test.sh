@@ -694,7 +694,7 @@ try:
     "omarchy-voice-router-0.6b",
     "",
     agent_brain=FakeAgentBrain(),
-    runner=lambda cmd: (router_ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")),
+    runner=lambda cmd: (router_ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")),
     spawn=router_spawned.append,
     screen_capturer=lambda: b"\xff\xd8\xffJPG",
   )
@@ -705,7 +705,7 @@ try:
   assert "".join(rb.stream_reply("Search YouTube for PipeWire tutorial", [])) == "Searching YouTube for PipeWire tutorial."
   assert "youtube.com/results?search_query=PipeWire+tutorial" in router_spawned[-1][1]
   assert "".join(rb.stream_reply("Pause the music", [])) == "Toggled playback."
-  assert router_ran[-1] == ["playerctl", "play-pause"]
+  assert router_ran[-1] == ["omarchy-shell", "media", "playPause"]
   assert "".join(rb.stream_reply("Close this window", [])) == "Closed the window."
   assert router_ran[-1] == ["hyprctl", "dispatch", "hl.dsp.window.close()"]
   assert "".join(rb.stream_reply("Open Bluetooth settings", [])) == "Opening Bluetooth."
@@ -766,6 +766,12 @@ cfg_dir = fake_home / ".config" / "omarchy" / "agent-local"
 old_home = os.environ.get("HOME")
 os.environ["HOME"] = str(fake_home)
 try:
+  voice = {"kind": "voice", "unit": "active", "endpoint": "http://127.0.0.1:11436/v1"}
+  (state_dir / "status.json").write_text(json.dumps({"models": {
+    "spanish": {**voice, "voice_languages": ["es"]}, "mexican": {**voice, "voice_languages": ["es-MX"]},
+  }}), encoding="utf-8")
+  assert discover_voice_model("es-MX").recipe == "mexican" and discover_voice_model("es").recipe == "spanish"
+
   (state_dir / "status.json").write_text(json.dumps({
     "last": "qwen3.8-27b-gufo",
     "models": {
@@ -1704,7 +1710,15 @@ mode_hc, _, _ = gate_brain.plan_turn("Close window.", [])
 assert mode_hc == "local" and gate_cmds == [], (mode_hc, gate_cmds)
 
 # Deterministic math in quick_reply & control-char stripping in dictate_text
-assert gate_brain._execute_local("quick_reply", {"text": "wrong"}, user_text="What's 17 times 23?") == "That's 391."
+gate_brain._route_with_confidence = lambda user_text, history=None: ("quick_reply", {"text": "wrong"}, 0.99)
+assert gate_brain.plan_turn("What is the forecast?", [])[0] == "stream"
+assert gate_brain.plan_turn("12 MİNUS 3", [])[0] == "stream"
+for question, answer in (
+  ("What's 17 times 23?", "391"), ("1.5 plus 2", "3.5"), ("2.675 times 1", "2.68"),
+  ("123456.78 plus 0.01", "123456.79"), ("1 divided by 3", "0.33"), ("0.001 minus 0.002", "0"),
+  ("12345678901234.5 times 12345678901234.5", "152415787532386691205623990.25"),
+):
+  assert gate_brain.plan_turn(question, []) == ("local", f"That's {answer}.", None), question
 assert _is_self_echo("No, workspace three.", "Switched to workspace three.", 1.0) is False
 assert _is_self_echo("Volume up", "Turned volume up.", 1.0) is False
 
@@ -1978,6 +1992,14 @@ with patch("omarchy_voice.tour.hyprland", side_effect=listed.get), patch("omarch
   tour.run()
 done = {call.args[0]: call.args[4] for call in told["ask"].call_args_list}
 assert done["tour.close"]("a") and not done["tour.close"]("b")
+listed["activeworkspace"] = {"name": "mail"}
+def leave_named(action):
+  if action == "o.workspaces.focus(1)":
+    listed["activeworkspace"] = {"id": 1}
+with patch("omarchy_voice.tour.hyprland", side_effect=listed.get), patch("omarchy_voice.tour.dispatch", side_effect=leave_named) as send, \
+     patch.multiple(tour, say=DEFAULT, show=DEFAULT, menu=DEFAULT, own_windows=MagicMock(return_value=[]), ask=DEFAULT):
+  tour.run()
+assert send.call_args_list[0].args == ("o.workspaces.focus(1)",)
 assert done["tour.move"]("a,3,3") and not done["tour.move"]("b,special:agent,special:agent")
 
 # Two fast cores with two threads each, and four slow ones.
@@ -2053,11 +2075,21 @@ assert slow_p.played == 6, f"expected 6 played clauses, got {slow_p.played}"
 media_cmds = []
 def media_run(cmd):
   media_cmds.append(cmd)
-  return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+  return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
 assert try_local_reflex("Pause playback", runner=media_run, spawn=lambda _: None) == "Paused playback."
-assert media_cmds[-1] == ["playerctl", "pause"]
+assert media_cmds[-1] == ["omarchy-shell", "media", "pause"]
 assert try_local_reflex("Resume music", runner=media_run, spawn=lambda _: None) == "Resumed playback."
-assert media_cmds[-1] == ["playerctl", "play"]
+assert media_cmds[-1] == ["omarchy-shell", "media", "play"]
+track = {"playing": True, "title": "Undertow", "artist": "Hollow Coast"}
+for action, shell, said in (
+  ("next", "unhandled", "I couldn't control playback right now."),
+  ("status", json.dumps(track), "Now playing Undertow by Hollow Coast."),
+  ("status", json.dumps({**track, "artist": ""}), "Now playing Undertow."),
+  ("status", json.dumps({**track, "playing": False}), "Nothing is playing right now."),
+  ("status", "", "Nothing is playing right now."),
+):
+  shell_says = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout=shell, stderr="")
+  assert execute_desktop_tool("media_control", {"action": action}, runner=shell_says) == said
 
 # The router never hands low-confidence side-effect to unrestricted coding agent
 agent_only_brain = RoutedVoiceBrain(
@@ -3079,6 +3111,9 @@ class PreviewVoice:
   def transcribe(self, pcm, sample_rate):
     return self.text
 
+  def transcribe_with_language(self, pcm, sample_rate=16000, language=""):
+    return self.text, language
+
   def synthesize(self, text, voice, speed, language=""):
     self.synthesis_calls += 1
     self.languages.append(language)
@@ -3159,11 +3194,20 @@ with patch("omarchy_voice.preview.VoiceAPIClient", return_value=PreviewVoice("He
 preview_stt_started = threading.Event()
 preview_stt_finish = threading.Event()
 busy_responses = []
+preview_stt_paths = []
 
 class CrowdedSpeechHandler(PreviewHandler):
+  def do_GET(self):
+    body = json.dumps({"models": {"turn": True}, "stt_languages": ["en_US"]}).encode()
+    self.send_response(200)
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    self.wfile.write(body)
+
   def do_POST(self):
     pcm = self.rfile.read(int(self.headers["Content-Length"]))
     if pcm == quiet:
+      preview_stt_paths.append(self.path)
       preview_stt_started.set()
       if not preview_stt_finish.wait(3):
         return
@@ -3188,7 +3232,7 @@ crowded_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), CrowdedSpeechHan
 threading.Thread(target=crowded_srv.serve_forever, daemon=True).start()
 crowded_url = f"http://127.0.0.1:{crowded_srv.server_port}/v1"
 crowded_client = VoiceAPIClient(VoiceEndpoint("voice", crowded_url, "", "active"))
-crowded_client._has_turn = True
+crowded_client.connect()
 preview_eng = VoiceEngine(
   client=crowded_client, brain=preview_brain, player=FakePlayer(),
   overlay=ShellOverlayBridge(tmp / "runtime-preview", enable_ipc=False), once=True, language="en-US",
@@ -3202,6 +3246,7 @@ try:
     assert preview_stt_started.wait(2)
     preview_eng._run_turn(loud, 1, threading.Event(), prepared=preview)
     assert busy_responses == [loud, loud]
+    assert preview_stt_paths == ["/v1/audio/transcriptions?sample_rate=16000&language=en_US"], preview_stt_paths
     speak_brain.assert_called_once()
     assert speak_brain.call_args.args[1] == "Verified."
     assert speak_brain.call_args.kwargs["language"] == "en-US"
