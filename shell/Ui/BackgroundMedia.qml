@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // The shell draws stills only. OWE owns video backgrounds on the desktop, and
 // it feeds the lock screen through its own socket.
@@ -20,7 +21,7 @@ Item {
   property bool constrainDecode: false
   property size decodeSize: Qt.size(0, 0)
   property int fillMode: Image.PreserveAspectCrop
-  property color backgroundColor: Color.background
+  property color backgroundColor: Commons.Color.background
   readonly property var current: imageLoader.item
   readonly property bool ready: current ? current.ready : false
   // The file behind path could not be loaded, as when it was deleted.
