@@ -1,7 +1,8 @@
 #!/bin/bash
 
-# omarchy:summary=Set the system monospace font
+# omarchy:summary=Set the system monospace font, downloading it first if needed
 # omarchy:args=<font-name>
+# omarchy:complete=omarchy-font-list
 # omarchy:examples=omarchy font list | omarchy font set "CaskaydiaMono Nerd Font"
 
 usage() {
@@ -21,7 +22,18 @@ case "$font_name" in
     ;;
 esac
 
+# Install has no session to tell, and its chroot can share the host's processes.
+headless=false
+[[ ${OMARCHY_FONT_HEADLESS:-} == "1" ]] && headless=true
+
 if ! fc-list | grep -Fqi -- "$font_name"; then
+  package=$(awk -F'\t' -v font="$font_name" '$1 == font { print $2 }' "$OMARCHY_PATH/default/omarchy/fonts.tsv")
+
+  # The install comes back here once the font is in place.
+  if ! $headless && [[ -n $package ]] && omarchy-pkg-missing "$package"; then
+    exec omarchy-install-font "$font_name" "$package" "$font_name"
+  fi
+
   echo "Font '$font_name' not found."
   exit 1
 fi
@@ -60,12 +72,16 @@ if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
   else
     printf '\nfont_family %s\n' "$font_name" >>~/.config/kitty/kitty.conf
   fi
-  pkill -USR1 kitty
+  if ! $headless; then
+    pkill -USR1 kitty
+  fi
 fi
 
 if [[ -f ~/.config/ghostty/config ]]; then
   sed --follow-symlinks -i "s/font-family = \".*\"/font-family = \"$quoted_sed_font_name\"/g" ~/.config/ghostty/config
-  pkill -SIGUSR2 ghostty
+  if ! $headless; then
+    pkill -SIGUSR2 ghostty
+  fi
 fi
 
 if [[ -f ~/.config/foot/foot.ini ]]; then
@@ -99,14 +115,25 @@ cat >"$fontconfig_file" <<XML
 </fontconfig>
 XML
 
-omarchy-restart-shell
-
-if pgrep -x ghostty >/dev/null; then
-  omarchy-notification-send -g  "$(omarchy-i18n font.restartToSeeChange Ghostty)"
+# A font picked while the theme brings one for terminals takes its place. The
+# theme's titlebars keep theirs.
+theme_fonts=~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
+if grep -q 'prgname"><string>Hyprland<' "$theme_fonts" 2>/dev/null; then
+  sed -i '/name="prgname"/{/prgname"><string>Hyprland</!d}' "$theme_fonts"
+else
+  rm -f ~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
 fi
 
-if pgrep -x foot >/dev/null; then
-  omarchy-notification-send -g  "$(omarchy-i18n font.restartToSeeChange Foot)"
-fi
+if ! $headless; then
+  omarchy-restart-shell
 
-omarchy-hook font-set "$font_name"
+  if pgrep -x ghostty >/dev/null; then
+    omarchy-notification-send -g  "$(omarchy-i18n font.restartToSeeChange Ghostty)"
+  fi
+
+  if pgrep -x foot >/dev/null; then
+    omarchy-notification-send -g  "$(omarchy-i18n font.restartToSeeChange Foot)"
+  fi
+
+  omarchy-hook font-set "$font_name"
+fi

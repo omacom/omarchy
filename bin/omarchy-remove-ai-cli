@@ -13,6 +13,16 @@ set -euo pipefail
 agent=${1:-}
 package=$(omarchy-install-ai-cli --package "$agent") || exit 1
 
+case "$agent" in
+claude | codex | agy)
+  if omarchy-install-ai-service --check "$agent"; then
+    echo "Remove the $agent service first: omarchy remove ai service $agent" >&2
+    exit 1
+  fi
+  ;;
+esac
+
+echo "Removing $package..."
 omarchy-pkg-drop "$package"
 rm -f "$HOME/.local/share/applications/omarchy-agent-$agent.desktop"
 omarchy-agent-account-dispatch "$agent"

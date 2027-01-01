@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Write the boot splash, login screen, and shutdown colors
+# omarchy:args=<background> <foreground> <accent> <error>
+# omarchy:hidden=true
+
+# Whenever this runs as root -- invoked directly through the passwordless
+# sudoers rule, or re-execed by require_root -- pin PATH to trusted system
+# directories so a dev link's checkout bin/ never supplies omarchy-theme-core
+# to root.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
+
+exec omarchy-theme-core set-splash-colors "$@"

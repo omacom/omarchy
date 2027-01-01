@@ -1,47 +1,64 @@
-# Aan de slag
+# Omarchy installeren
 
-Omarchy installeer je met een ISO. Je kunt kiezen tussen een installatie op de volledige schijf, waarbij de hele schijf wordt overgenomen, of een installatie in vrije ruimte, waarbij Omarchy in de niet-toegewezen ruimte op een schijf wordt geplaatst — zo dualboot je naast Windows of een ander OS (zie [dual-boot-installatie](50-dual-boot-install.md) — let op dat je eerst BitLocker in Windows moet uitschakelen). Hoe dan ook is de installatie standaard volledig versleuteld, en de optie voor de volledige schijf wist de geselecteerde schijf, dus zorg ervoor dat je een back-up maakt voordat je een bestaande schijf gebruikt!
+Op een Apple Silicon Mac installeer je in plaats daarvan vanuit macOS, zonder ISO of USB-stick. Zie [Omarchy voor Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-Op een Apple Silicon Mac installeer je in plaats daarvan vanuit macOS, zonder ISO of USB-stick. Zie [Omarchy voor Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Op andere ondersteunde machines installeert Omarchy vanaf een USB-stick in slechts een paar seconden op de snelste moderne machines en in niet meer dan 30 seconden, zelfs op een oudere computer. De installatie is altijd volledig versleuteld, en een installatie op de volledige schijf wist de geselecteerde schijf, dus zorg ervoor dat je een back-up maakt voordat je een bestaande schijf gebruikt!
 
-[Download de Omarchy ISO](https://omarchy.org/) eerst, zet hem op een USB-stick (gebruik [Rufus](https://rufus.ie/) op Windows, [balenaEtcher](https://etcher.balena.io/) op Mac of [caligula](https://github.com/ifd3f/caligula) op Linux) en start op vanaf de stick.
+1. [Download de Omarchy ISO](https://omarchy.org/) voor je machine (zie [welke ISO](#which-iso) hieronder).
+2. Zet hem op een USB-stick. Gebruik [Rufus](https://rufus.ie/) op Windows, [balenaEtcher](https://etcher.balena.io/) op Mac, of [caligula](https://github.com/ifd3f/caligula) op Linux.
+3. Schakel **Secure Boot** uit in je UEFI-instellingen (het firmwarescherm dat oudere pc's de BIOS noemen), maar laat **TPM 2.0** aanstaan. Omarchy ondersteunt Secure Boot, maar de USB-stick zelf kan er nog niet mee opstarten, dus je [stelt het in](49-security.md#secure-boot) zodra Omarchy is geïnstalleerd.
+4. Start op vanaf de stick.
+5. Beantwoord de configuratievragen en bevestig ze zo:
 
-_Je moet Secure Boot en/of TPM uitschakelen in het BIOS. Je moet deze uitschakelen om Omarchy te kunnen installeren. Het zijn beveiligingsschema's van Microsoft, bedoeld voor Windows en aan Microsoft gelieerde Linux-distributies._
+   ![De overzichtstabel van het installatieprogramma met je antwoorden, met Yes en "No, change it" eronder](images/install-config.webp)
 
-Beantwoord daarna de configuratievragen en bevestig ze als volgt:
+6. Selecteer een schijf voor je installatie, leun achterover en kijk hoe de installatieshow voorbij raast.
 
- ![install-config](images/install-config.webp)
+   ![Het installatieprogramma dat meldt dat Omarchy in 2.51 seconden is geïnstalleerd, met een Reboot Now-knop](images/install-done.webp)
 
-Selecteer daarna een schijf voor je installatie, leun achterover en kijk hoe de installatieshow zich ontvouwt. Op de snelste moderne machines kan het in minder dan een minuut klaar zijn, maar zelfs op een oudere computer zou het niet meer dan 5 minuten mogen duren.
+Nu ben je klaar om te Omarchy'en!
 
- ![install-done](images/install-done.webp)
+Nog niet klaar om te installeren? Druk op `Space` op het welkomstscherm van het installatieprogramma om het volledige Omarchy-bureaublad uit te proberen zonder je schijven aan te raken. De hardware en stuurprogramma's van je machine worden voor de sessie ingesteld, zodat je Wi-Fi, geluid, thema's en apps echt kunt testen.
 
-Nu ben je klaar voor Omarchy!
+### Welke ISO
 
-### Gebruik een bedraad of 2.4ghz-toetsenbord!
+Er zijn drie ISO's, dus kies degene voor je machine:
 
-Door de versleuteling van de volledige schijf kun je het wachtwoord bij het opstarten niet invoeren vanaf een Bluetooth-toetsenbord. Net zoals je geen Bluetooth-toetsenbord kunt gebruiken om het BIOS op een PC te openen. Je hebt een toetsenbord nodig dat een 2.4ghz-dongle gebruikt of een kabel (wat sowieso veel fijner is voor de latency!). Zelf ben ik dol op de [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+- **x86** voor pc's met een Intel- of AMD-processor.
+- **ARM** voor de NVIDIA DGX Spark, RTX Spark-laptops van ASUS en Dell, en de Raspberry Pi 4.
+- **Snapdragon** voor laptops met een Qualcomm Snapdragon-processor.
+
+Op het vasteland van China download je in plaats daarvan de ISO's van de China-editie van [omarchy.cn](https://omarchy.cn/).
+
+### Volledige schijf of dual boot
+
+Het installatieprogramma biedt twee soorten installaties:
+
+- Een **installatie op de volledige schijf** neemt de hele schijf over en wist hem.
+- Een **installatie in vrije ruimte** plaatst Omarchy in de niet-toegewezen ruimte op een schijf. Zo dualboot je naast Windows of een ander OS. Je moet eerst BitLocker in Windows uitschakelen. Zie [dual-boot installatie](04-dual-boot-install.md).
+
+### Gebruik een bekabeld of 2.4ghz-toetsenbord!
+
+De versleuteling van de volledige schijf staat je niet toe om het wachtwoord bij het opstarten in te voeren vanaf een Bluetooth-toetsenbord, net zoals je geen Bluetooth-toetsenbord kunt gebruiken om de BIOS op een pc te openen. Je hebt een toetsenbord nodig dat ofwel een 2.4ghz-dongle gebruikt of een kabel (wat sowieso veel fijner is voor de latency!). Ik ben zelf dol op de [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Installeren voor een andere eigenaar
 
-Als je een machine instelt voor iemand anders — een familielid, een nieuwe medewerker, een koper — moet je de persoonlijke vragen niet namens diegene beantwoorden. Druk op `Ctrl + C` in het allereerste scherm van het installatieprogramma (de toetsenbordselectie) en Omarchy zal aanbieden om de machine in plaats daarvan voor te bereiden voor een andere eigenaar. Het systeem wordt meteen geïnstalleerd, maar alle persoonlijke instellingen — toetsenbordindeling, gebruikersnaam, wachtwoord — worden uitgesteld tot de machine voor het eerst opstart. De schijf is nog steeds standaard versleuteld, en het wachtwoord dat de nieuwe eigenaar bij die eerste keer opstarten kiest, wordt ook het versleutelingswachtwoord. (Een machine die je al hebt gebruikt, kan ook zonder herinstallatie worden overgedragen — zie [de computer resetten](48-security.md).)
+Als je een machine instelt voor iemand anders (een familielid, een nieuwe medewerker, een koper), moet je de persoonlijke vragen niet namens hen beantwoorden. Druk op `Ctrl + C` op het allereerste scherm van het installatieprogramma (de toetsenbordselectie), en Omarchy zal aanbieden om de machine in plaats daarvan voor te bereiden voor een andere eigenaar.
+
+Het systeem installeert meteen, maar alle persoonlijke instellingen (toetsenbordindeling, gebruikersnaam, wachtwoord) worden uitgesteld tot de machine voor de eerste keer opstart. De schijf is nog steeds versleuteld, en het wachtwoord dat de nieuwe eigenaar bij die eerste opstart kiest, wordt ook het versleutelingswachtwoord.
+
+Een machine die je al hebt gebruikt, kan ook zonder herinstallatie worden overgedragen. Zie [de computer resetten](49-security.md).
 
 ### Installaties zonder toezicht
 
-De ISO kan ook volledig zelfstandig installeren — geen toetsenbord, geen wizard — wanneer de configuratie op een tweede schijf wordt aangeleverd. Zo behandel je Omarchy als een basisimage voor VM's en machineparken. Zie [installaties zonder toezicht](51-unattended-installs.md).
+De ISO kan ook volledig zelfstandig installeren, zonder toetsenbord en zonder wizard, wanneer hij zijn configuratie op een tweede schijf krijgt aangeleverd. Dat is de manier om Omarchy te behandelen als basisimage voor VMs en machineparken. Zie [installaties zonder toezicht](06-unattended-installs.md).
 
-### Installaties zonder versleuteling
+### Versleuteling
 
-Omarchy wordt standaard met versleuteling geïnstalleerd. Dat is de veilige, verantwoorde keuze voor elke computer die mogelijk kwijtraakt of wordt gestolen. Je wilt niet dat iemand met toegang tot je hardware bij je gegevens kan!
+Er is geen optie om zonder versleuteling te installeren. Het is de veilige, verantwoorde keuze voor elke computer die mogelijk verloren kan gaan of gestolen kan worden. Je wilt niet dat iemand met toegang tot je hardware bij je gegevens kan!
 
-Maar in speciale omstandigheden, zoals externe Omarchy-installaties op beveiligde computers of wegwerpinstanties zonder gevoelige gegevens, wil je misschien zonder versleuteling installeren. Je kunt op `Ctrl + C` drukken bij de bevestiging voor het formatteren van de schijf om over te schakelen naar een installatie zonder versleuteling.
+Voor een machine die moet opstarten zonder dat er iemand is om het schijfwachtwoord in te typen, zoals een machine op afstand of een die je aan een agent hebt overgedragen, schakel je in plaats daarvan [Wachtwoordloos inloggen](49-security.md#passwordless-login) in.
 
-### Taal
+### Hulp als je vastloopt
 
-Omarchy spreekt 50 talen — dezelfde set als omarchy.org — en Engels is de standaardtaal. Om te wisselen open je het Omarchy-menu en ga je naar _Setup > Region > Language_, of voer je `omarchy language <code>` uit in een terminal (`omarchy language list` toont de codes). Het menu, het bureaublad en Omarchy's eigen meldingen wisselen onmiddellijk van taal, en elke applicatie die je daarna opent, volgt ook. Apps die al open waren, wisselen zodra je ze opnieuw opstart.
-
-Om de taal te behouden maar datums, tijden, getallen, geld, eenheden en papierformaten te schrijven zoals een andere regio dat doet (bijvoorbeeld Engels met Europese datums en een 24-uursklok), kies je een regio onder _Setup > Region > Formats_, waar elke keuze een voorbeeld toont, of voer je `omarchy region formats <code>` uit (`omarchy region formats list` toont de codes). _Same as language_ gaat terug naar de formaten van de taal zelf. Net als bij het wisselen van taal geldt dit voor de apps die je daarna opent.
-
-### Hulp als je vastzit
-
-Als je vastzit, vind je meestal wel iemand die wil helpen in het _#omarchy-help_-kanaal op [de community-Discord](https://omarchy.org/discord).
+Als je vastloopt, vind je meestal wel iemand die wil helpen in het _#omarchy-help_-kanaal op [de community-Discord](https://omarchy.org/discord).

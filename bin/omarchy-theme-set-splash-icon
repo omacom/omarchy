@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Render the themed Omarchy shutdown icon PNG
+# omarchy:args=<accent> <output>
+# omarchy:hidden=true
+
+exec omarchy-theme-core set-splash-icon "$@"

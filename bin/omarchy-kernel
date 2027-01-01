@@ -21,12 +21,6 @@ LOCK_FILE="${OMARCHY_KERNEL_LOCK:-/run/lock/omarchy-kernel.lock}"
 
 usage() { echo "Usage: omarchy-kernel [get|list|set <kernel>]"; }
 
-# systemd-boot starts the kernel omarchy-boot-sync prefers; Limine the first one
-# BOOT_ORDER names.
-systemd_boot() {
-  [[ $(omarchy-boot-backend) == systemd-boot ]]
-}
-
 # Every kernel package records its pkgbase in its module tree, and that is the
 # name Limine's boot entries and BOOT_ORDER patterns refer to, and the name
 # omarchy-boot-sync keeps each kernel's boot image under.
@@ -151,8 +145,9 @@ set_kernel() {
   # While a switch to systemd-boot is under way both loaders can start the
   # machine, so the choice goes to each.
   if (( EUID == 0 )); then
-    local backend
-    for backend in $(omarchy-boot-backend --managed); do
+    local backend backends
+    backends=$(omarchy-boot-backend --managed)
+    for backend in $backends; do
       if [[ $backend == systemd-boot ]]; then
         omarchy-boot-sync prefer "$kernel"
       else
@@ -168,6 +163,7 @@ set_kernel() {
   [[ -x $self ]] || self=$OMARCHY_PATH/bin/omarchy-kernel
 
   if [[ -t 0 ]]; then
+    echo "Switching default kernel to $kernel..."
     sudo "$self" set "$kernel"
     omarchy-state set reboot-required
     echo "$kernel will boot after the next restart."
@@ -175,9 +171,9 @@ set_kernel() {
     # From the menu there is no terminal, so polkit asks once, on screen.
     if pkexec "$self" set "$kernel"; then
       omarchy-state set reboot-required
-      omarchy-notification-send -g  -t 30000 "$(omarchy-i18n kernel.nowUsing "$kernel")" "$(omarchy-i18n kernel.rebootToUse)" --exec omarchy-system reboot
+      omarchy-notification-send -g  "$(omarchy-i18n kernel.nowUsing "$kernel")" "$(omarchy-i18n kernel.rebootToUse)" --exec omarchy-system reboot
     else
-      omarchy-notification-send -g  -u critical -t 30000 "$(omarchy-i18n kernel.switchFailed "$kernel")" "$(omarchy-i18n kernel.retryInTerminal)" --exec omarchy-launch-floating-terminal-with-presentation "omarchy-kernel set $kernel"
+      omarchy-notification-send -g  -u critical "$(omarchy-i18n kernel.switchFailed "$kernel")" "$(omarchy-i18n kernel.retryInTerminal)" --exec omarchy-launch-floating-terminal-with-presentation "omarchy-kernel set $kernel"
       exit 1
     fi
   fi
@@ -185,7 +181,8 @@ set_kernel() {
 
 case "${1:-get}" in
   get)
-    if systemd_boot; then
+    backend=$(omarchy-boot-backend)
+    if [[ $backend == "systemd-boot" ]]; then
       omarchy-boot-sync preferred
     else
       default_kernel
