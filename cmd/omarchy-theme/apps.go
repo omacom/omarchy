@@ -160,14 +160,14 @@ func cmdSetBrowser(args []string, cio cmdIO) error {
 	if sawAny && allUnchanged {
 		return edgeErr
 	}
-	if edgeErr != nil {
-		fmt.Fprintln(cio.stderr, edgeErr)
-	}
 
 	// The policy is the whole computer's, so someone who isn't an administrator
 	// leaves it, rather than be asked for an administrator's password.
 	if _, err := os.Stat("/etc/omarchy/people"); err == nil && !isAdmin() {
-		return nil
+		return edgeErr
+	}
+	if edgeErr != nil {
+		fmt.Fprintln(cio.stderr, edgeErr)
 	}
 
 	// Start privileged policy writer while scanning running browsers in parallel.
