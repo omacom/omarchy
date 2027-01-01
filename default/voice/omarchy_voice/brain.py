@@ -2428,12 +2428,12 @@ _AUDIO_ACTIONS = {
   "down": (["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"], "Turned volume down."),
 }
 _MEDIA_ACTIONS = {
-  "play_pause": ("play-pause", "Toggled playback."),
+  "play_pause": ("playPause", "Toggled playback."),
   "pause": ("pause", "Paused playback."),
   "play": ("play", "Resumed playback."),
   "next": ("next", "Skipped to the next track."),
   "previous": ("previous", "Back to the previous track."),
-  "stop": ("stop", "Stopped playback."),
+  "stop": ("pause", "Paused playback."),
 }
 _WINDOW_TOGGLES = {
   "fullscreen": ('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"], "Toggled fullscreen."),
@@ -2556,12 +2556,16 @@ def execute_desktop_tool(
   if tool_name == "media_control":
     act = str(args.get("action") or "").lower()
     if act in _MEDIA_ACTIONS:
-      subcmd, msg = _MEDIA_ACTIONS[act]
-      return msg if run(["playerctl", subcmd]).returncode == 0 else "I couldn't control playback right now."
+      call, msg = _MEDIA_ACTIONS[act]
+      # Without a player, the shell answers "unhandled".
+      return msg if run(["omarchy-shell", "media", call]).stdout.strip() == "ok" else "I couldn't control playback right now."
     if act == "status":
-      proc = run(["playerctl", "metadata", "--format", "{{ title }} by {{ artist }}"])
-      out = proc.stdout.strip()
-      return f"Now playing {out}." if proc.returncode == 0 and out and out != "by" else "Nothing is playing right now."
+      try:
+        status = json.loads(run(["omarchy-shell", "media", "status"]).stdout)
+      except ValueError:
+        status = {}
+      track = " by ".join(filter(None, (status.get("title"), status.get("artist"))))
+      return f"Now playing {track}." if status.get("playing") and track else "Nothing is playing right now."
     return None
 
   if tool_name == "window_action":

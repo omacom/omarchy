@@ -678,7 +678,7 @@ try:
     "omarchy-voice-router-0.6b",
     "",
     agent_brain=FakeAgentBrain(),
-    runner=lambda cmd: (router_ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")),
+    runner=lambda cmd: (router_ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")),
     spawn=router_spawned.append,
     screen_capturer=lambda: b"\xff\xd8\xffJPG",
   )
@@ -689,7 +689,7 @@ try:
   assert "".join(rb.stream_reply("Search YouTube for PipeWire tutorial", [])) == "Searching YouTube for PipeWire tutorial."
   assert "youtube.com/results?search_query=PipeWire+tutorial" in router_spawned[-1][1]
   assert "".join(rb.stream_reply("Pause the music", [])) == "Toggled playback."
-  assert router_ran[-1] == ["playerctl", "play-pause"]
+  assert router_ran[-1] == ["omarchy-shell", "media", "playPause"]
   assert "".join(rb.stream_reply("Close this window", [])) == "Closed the window."
   assert router_ran[-1] == ["hyprctl", "dispatch", "hl.dsp.window.close()"]
   assert "".join(rb.stream_reply("Open Bluetooth settings", [])) == "Opening Bluetooth."
@@ -2037,11 +2037,21 @@ assert slow_p.played == 6, f"expected 6 played clauses, got {slow_p.played}"
 media_cmds = []
 def media_run(cmd):
   media_cmds.append(cmd)
-  return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+  return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
 assert try_local_reflex("Pause playback", runner=media_run, spawn=lambda _: None) == "Paused playback."
-assert media_cmds[-1] == ["playerctl", "pause"]
+assert media_cmds[-1] == ["omarchy-shell", "media", "pause"]
 assert try_local_reflex("Resume music", runner=media_run, spawn=lambda _: None) == "Resumed playback."
-assert media_cmds[-1] == ["playerctl", "play"]
+assert media_cmds[-1] == ["omarchy-shell", "media", "play"]
+track = {"playing": True, "title": "Undertow", "artist": "Hollow Coast"}
+for action, shell, said in (
+  ("next", "unhandled", "I couldn't control playback right now."),
+  ("status", json.dumps(track), "Now playing Undertow by Hollow Coast."),
+  ("status", json.dumps({**track, "artist": ""}), "Now playing Undertow."),
+  ("status", json.dumps({**track, "playing": False}), "Nothing is playing right now."),
+  ("status", "", "Nothing is playing right now."),
+):
+  shell_says = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout=shell, stderr="")
+  assert execute_desktop_tool("media_control", {"action": action}, runner=shell_says) == said
 
 # The router never hands low-confidence side-effect to unrestricted coding agent
 agent_only_brain = RoutedVoiceBrain(
