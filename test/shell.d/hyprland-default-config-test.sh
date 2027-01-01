@@ -321,6 +321,37 @@ assert(#check({ class = "foot", pid = game_pid, floating = false, fullscreen = 0
 assert(#check({ class = "steam", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "steam client should be ignored")
 assert(#check({ class = "steam_app_battlenet", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "battle.net should be ignored")
 assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "non-Steam window should be ignored")
+
+-- Replay Big Picture losing fullscreen to a game on the same workspace.
+local steam = { class = "steam", address = "client", workspace = { id = 11 }, fullscreen = 2 }
+local game = { class = "steam_app_280160", address = "game", workspace = { id = 11 } }
+local active, deferred
+hl.get_windows = function() return { steam, game } end
+hl.get_active_window = function() return active end
+hl.timer = function(callback) deferred = callback end
+
+local function play(initial, takes_fullscreen, focus)
+  steam.fullscreen, game.fullscreen, deferred = initial, 0, nil
+  check(game)
+  if takes_fullscreen then
+    steam.fullscreen, game.fullscreen = 0, 2
+    handlers["window.fullscreen"](game)
+  end
+  handlers["window.close"](game)
+  active = focus
+  if deferred then deferred() end
+  return dispatches
+end
+
+local restored = play(2, true, steam)
+assert(#restored == 1 and restored[1].window == steam and restored[1].action == "set", "restore Big Picture on game exit")
+assert(#play(0, true, steam) == 0, "leave windowed Steam alone")
+assert(#play(1, true, steam) == 0, "leave maximized Steam alone")
+assert(#play(2, true, { class = "steam", address = "other" }) == 0, "do not restore a different Steam window")
+assert(#play(2, false, steam) == 0, "ignore dialogs")
+assert(#play(2, true, nil) == 0, "allow Steam to close first")
+game.workspace.id = 1
+assert(#play(2, true, steam) == 0, "leave other workspaces alone")
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
 
