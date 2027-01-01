@@ -266,8 +266,7 @@ Item {
     loginColorsFile.reload()
     loginScreenHandingOff = peoplePresent
     loginScreenRevealArmed = false
-    if (loginScreenHandingOff) loginScreenRevealGuard.restart()
-    else loginScreenRevealGuard.stop()
+    loginScreenRevealGuard.stop()
     lockRequested = true
     armBlankTimer()
     logEvent("lock-requested")
@@ -710,6 +709,7 @@ Item {
       if (secure) {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
+        if (root.loginScreenHandingOff) loginScreenRevealGuard.restart()
         loginScreen.stdinEnabled = true
         loginScreen.running = true
       }
@@ -785,7 +785,13 @@ Item {
         anchors.fill: parent
         visible: root.loginScreenHandingOff
         focus: visible
-        onVisibleChanged: handoffPointer.lastPos = Qt.point(NaN, NaN)
+        onVisibleChanged: {
+          handoffPointer.lastPos = Qt.point(NaN, NaN)
+          if (visible) Qt.callLater(function() { if (handoffGuard.visible) handoffGuard.forceActiveFocus() })
+        }
+        onActiveFocusChanged: {
+          if (!activeFocus && visible) Qt.callLater(function() { if (handoffGuard.visible) handoffGuard.forceActiveFocus() })
+        }
 
         Keys.onPressed: function(event) {
           if (!root.loginScreenRevealArmed) return

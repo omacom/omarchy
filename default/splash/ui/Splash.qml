@@ -275,6 +275,7 @@ PanelWindow {
 
     readonly property bool windowActive: Window.active
     onWindowActiveChanged: if (windowActive) forceActiveFocus()
+    onActiveFocusChanged: if (!activeFocus && window.visible) Qt.callLater(window.focusInput)
 
     onTextChanged: {
       if (text === "") return

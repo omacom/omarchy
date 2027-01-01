@@ -210,7 +210,7 @@ while [[ ! -e $back ]]; do
     # greeter authentication, wait briefly for $back instead of failing when
     # early input on the newly active VT triggers manual fallback.
     if [[ -e $resuming ]]; then
-      wait_end=$(( $(mono_ms) + 3000 ))
+      wait_end=$(( $(mono_ms) + 10500 ))
       while [[ ! -e $back && -e $resuming ]] && (( $(mono_ms) < wait_end )); do
         sleep 0.02
       done
