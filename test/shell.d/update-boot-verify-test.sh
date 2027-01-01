@@ -149,16 +149,19 @@ for platform in x86 aarch64; do
 done
 pass "x86 and plain aarch64 systemd-boot updates verify boot images after AUR and block reboot on failure"
 
-# A machine on a dual-loader systemd-boot trial (omarchy-boot-backend --managed
-# prints limine + systemd-boot) still verifies systemd-boot before rebooting.
-run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 0
-(( status == 0 )) && reboot_offered || fail "x86 dual-loader trial: passing verify offers reboot" "status $status: $(cat "$tmp/err")"
-recovery=$(at 'sudo omarchy-boot-rebuild --recover-limine') verify=$(at 'sudo omarchy-boot-sync verify')
-[[ -n $recovery && -n $verify ]] && (( recovery < verify )) ||
-  fail "x86 dual-loader trial: Limine recovery precedes systemd-boot verification" "$(cat "$SUDO_TEST_LOG")"
-run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 1
-(( status == 1 )) && ! reboot_offered || fail "x86 dual-loader trial: failing verify blocks reboot" "status $status: $(cat "$tmp/err")"
-pass "dual-loader systemd-boot trial verifies boot images before offering a reboot"
+# The promoted phase boots systemd-boot but still maintains Limine as a fallback.
+for active in limine systemd-boot; do
+  SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 0
+  (( status == 0 )) && reboot_offered || fail "$active active: passing verify offers reboot" "status $status: $(cat "$tmp/err")"
+  recovery=$(at 'sudo omarchy-boot-rebuild --recover-limine' || true) verify=$(at 'sudo omarchy-boot-sync verify')
+  [[ -n $recovery && -n $verify ]] && (( recovery < verify )) ||
+    fail "$active active: Limine recovery precedes systemd-boot verification" "$(cat "$SUDO_TEST_LOG")"
+  TEST_RECOVERY_STATUS=1 SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot'
+  (( status == 1 )) && ! reboot_offered || fail "$active active: failed Limine recovery blocks reboot" "$(cat "$tmp/err")"
+  SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 1
+  (( status == 1 )) && ! reboot_offered || fail "$active active: failing verify blocks reboot" "status $status: $(cat "$tmp/err")"
+done
+pass "trial and promoted switches verify both boot loaders before offering a reboot"
 
 # The channel switch logs its full package upgrade before handing off to the updater.
 echo "omarchy-boot-rebuild: pacman install hook failed" >"$boundary_tmp/update.log"

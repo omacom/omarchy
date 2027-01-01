@@ -16,8 +16,13 @@ if (( $# )); then
   exit 2
 fi
 
-if omarchy-hw-x86 && [[ $(omarchy-boot-backend) == "limine" ]]; then
-  sudo omarchy-boot-rebuild --recover-limine
+# After promotion, systemd-boot is active but Limine is still a managed fallback.
+unset backends
+if omarchy-hw-x86; then
+  backends=$(omarchy-boot-backend --managed)
+  if grep -qx limine <<<"$backends"; then
+    sudo omarchy-boot-rebuild --recover-limine
+  fi
 fi
 
 operation=update-verify
@@ -41,7 +46,7 @@ elif (( status != 0 )); then
 elif [[ -n $resolved ]]; then
   sudo omarchy-lifecycle-dispatch "$operation"
 else
-  backends=$(omarchy-boot-backend --managed) || exit "$?"
+  backends=${backends-$(omarchy-boot-backend --managed)}
   seen=0
   verify_systemd_boot=0
   while IFS= read -r backend; do

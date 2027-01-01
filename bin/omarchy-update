@@ -232,7 +232,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
   if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]] ||
-    { omarchy-hw-x86 && [[ $(omarchy-boot-backend) == "limine" ]]; } ||
+    { omarchy-hw-x86 && omarchy-boot-backend --managed | grep -qx limine; } ||
     omarchy-boot-backend --managed 2>/dev/null | grep -qx 'systemd-boot'; then
     ensure_update_authorization
   fi
