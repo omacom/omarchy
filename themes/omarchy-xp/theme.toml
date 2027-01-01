@@ -1,0 +1,260 @@
+[theme]
+group = "Vintage Machines"
+name = "Omarchy XP"
+description = "Green hills, blue bars, and no activation required"
+mode = "light"
+
+[colors]
+accent = "#316ac6"
+selection = "#b5cdf0"
+muted = "#8a887c"
+splash_accent = "#ffffff"
+splash_foreground = "#ffffff"
+splash_background = "#5a7edc"
+background = "#ffffff"
+dark_background = "#ece9d8"
+darker_background = "#d4d0bf"
+lighter_background = "#f6f5ee"
+foreground = "#000000"
+dark_foreground = "#5f5d54"
+light_foreground = "#000000"
+bright_foreground = "#000000"
+red = "#b5230f"
+yellow = "#7a5f00"
+orange = "#a84a00"
+green = "#2c7a1f"
+cyan = "#0b6f86"
+blue = "#1f55b8"
+magenta = "#8a3596"
+brown = "#6b4a1e"
+bright_red = "#d8391a"
+bright_yellow = "#8a6c00"
+bright_green = "#2f8a22"
+bright_cyan = "#0c7b95"
+bright_blue = "#316ac6"
+bright_magenta = "#a040ae"
+
+[hyprland]
+layout = "floating"
+gaps_in = 4
+gaps_out = 8
+border_size = 3
+rounding = 7
+active_border = "#0b4fd6"
+inactive_border = "#7b97dd"
+
+[hyprland.shadow]
+enabled = true
+range = 12
+render_power = 3
+offset = [2, 4]
+color = "#00000050"
+
+[windows.titlebar]
+height = 28
+color = "#0455e0"
+image = "titlebar/bar.svg"
+image_inactive = "titlebar/bar-inactive.svg"
+icon = true
+title = true
+font = "Liberation Sans"
+font_size = 14
+font_weight = "bold"
+text_color = "#ffffff"
+text_color_inactive = "#dbe4fb"
+padding = 6
+button_padding = 2
+buttons = [
+  { action = "close", size = 21, image = "titlebar/close.svg", image_inactive = "titlebar/close-inactive.svg", image_hover = "titlebar/close-hover.svg" },
+  { action = "maximize", size = 21, image = "titlebar/maximize.svg", image_inactive = "titlebar/maximize-inactive.svg", image_hover = "titlebar/maximize-hover.svg" },
+  { action = "minimize", size = 21, image = "titlebar/minimize.svg", image_inactive = "titlebar/minimize-inactive.svg", image_hover = "titlebar/minimize-hover.svg" },
+]
+
+[bar]
+position = "bottom"
+background = "opaque"
+left = [{ id = "omarchy.menu", label = "start", attached = true }, "omarchy.window-list"]
+right = [
+  "omarchy.indicators",
+  "omarchy.tray",
+  "omarchy.camera",
+  "omarchy.keyboard-layout",
+  "omarchy.system-update",
+  "omarchy.agents",
+  "omarchy.bluetooth",
+  "omarchy.audio",
+  "omarchy.network",
+  "omarchy.power",
+  { id = "omarchy.clock", format = "h:mm AP", format_alt = "d MMMM yyyy" },
+]
+
+[dock]
+visibility = "off"
+
+[desktop]
+side = "left"
+icons = [
+  { id = "computer", label = "My Omarchy" },
+  { id = "documents", label = "New Folder (7)" },
+  { id = "network", label = "Free Wi-Fi" },
+  { id = "browser", label = "14 Toolbars" },
+  { id = "trash", label = "Recycle Bin" },
+]
+
+[lock]
+layout = "splash"
+
+[shell.bar]
+background = "#5a9bf8 #2f74ea #245edb #245edb #2460de #2460de #235cd8 #2157d0 #1f4fbe #17398f 90deg"
+background_alpha = 1.0
+text = "#ffffff"
+active = "#ffd34d"
+scale_with_font = true
+size_horizontal = 32
+size_vertical = 36
+menu_background = "#8fd07a #4fae45 #3c9a3c #389438 #3c9a3c #338a33 #256f25 90deg"
+item_background = "#7fb0fb #4486f3 #3c81f3 #3c81f3 #3a7cec #2f69d6 90deg"
+active_item_background = "#17398f #1e52b7 #1f56c0 #2259c6 90deg"
+
+[shell.hyprland]
+active_border = "#0b4fd6"
+active_border_foreground = "#0b4fd6"
+
+[shell.controls]
+normal_color = "#000000"
+normal_fill_alpha = 0
+normal_border = "#003c74"
+normal_border_width = 1
+normal_border_alpha = 1.0
+normal_background = "#ffffff #f6f5ee #ece9df #d9d5c3 90deg"
+hover_cursor_color = "#000000"
+hover_cursor_fill_alpha = 0
+hover_cursor_border = "#e59700"
+hover_cursor_border_width = 1
+hover_cursor_border_alpha = 1.0
+hover_cursor_background = "#fffdf5 #fff3d6 #fbe3ae #f8cf7c 90deg"
+focus_color = "#000000"
+focus_fill_alpha = 0
+focus_border = "#316ac6"
+focus_border_width = 1
+focus_border_alpha = 1.0
+focus_background = "#ffffff #e8effc #cfdff8 #a9c3ee 90deg"
+selected_color = "#000000"
+selected_fill_alpha = 0
+selected_border = "#003c74"
+selected_border_width = 1
+selected_border_alpha = 1.0
+selected_background = "#a9c3ee #cfdff8 #dbe7fb #e8effc 90deg"
+pressed_border = "#003c74"
+pressed_fill_alpha = 0
+pressed_background = "#d9d5c3 #e3e0d2 #ece9df 90deg"
+field_border = "#7f9db9"
+field_focus_border = "#316ac6"
+field_background = "#ffffff"
+selection_color = "#316ac6"
+selection_fill_alpha = 0.35
+
+[shell.font]
+family = "Liberation Sans"
+base_size = 12
+
+[shell.popups]
+background = "#ece9d8"
+background_alpha = 1.0
+text = "#000000"
+border = "#0b4fd6"
+border_width = 2
+border_alpha = 1.0
+
+[shell.tooltip]
+background = "#ffffe1"
+background_alpha = 1.0
+text = "#000000"
+border = "#000000"
+border_width = 1
+border_alpha = 1.0
+
+[shell.notifications]
+background = "#ffffe1"
+background_alpha = 1.0
+text = "#000000"
+border = "#5f5d54"
+border_width = 1
+border_alpha = 1.0
+countdown = "#316ac6"
+
+[shell.launcher]
+background = "#ffffff"
+background_alpha = 1.0
+text = "#000000"
+border = "#0b4fd6"
+border_width = 3
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#316ac6"
+selected_background_alpha = 1.0
+selected_text = "#ffffff"
+selected_border = "#316ac6"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.menu]
+background = "#ffffff"
+background_alpha = 1.0
+text = "#000000"
+border = "#0b4fd6"
+border_width = 3
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#316ac6"
+selected_background_alpha = 1.0
+selected_text = "#ffffff"
+selected_border = "#316ac6"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.dictation]
+shape = "blocks"
+colors = "#2fb41f #7fe05a #ffd34d"
+height = 64
+size = 8
+
+[shell.omi]
+shape = "orb"
+colors = "#4fae45 #316ac6 #ffd34d"
+
+[shell.polkit]
+background = "#ece9d8"
+background_alpha = 1.0
+text = "#000000"
+border = "#0b4fd6"
+border_error = "#b5230f"
+border_width = 2
+border_alpha = 1.0
+text_error = "#b5230f"
+scrim = "#000000"
+scrim_alpha = 0.2
+accent = "#316ac6"
+
+[shell.lock]
+background = "#ffffff"
+background_alpha = 1.0
+text = "#000000"
+placeholder = "#5f5d54"
+text_error = "#b5230f"
+border = "#7f9db9"
+border_active = "#ffd34d"
+border_error = "#d8391a"
+border_width = 2
+border_alpha = 1.0
+selection = "#316ac6"
+selection_alpha = 0.45
+
+[shell.image_picker]
+text = "#000000"
+selected_border = "#316ac6"
+selected_border_alpha = 1.0
+unselected_border = "#000000"
+unselected_border_alpha = 0.28
