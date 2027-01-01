@@ -2128,6 +2128,9 @@ for code, word in (("es", "¡" + stop_word("es") + "!"),
   assert is_local_stop_phrase(code, word), word
   assert not is_local_stop_phrase(code, word + " now")
 assert not is_local_stop_phrase("es", f"¿{stop_word('es')}?"), "a question stops nothing"
+new_chat = voice_phrase("es", "voice.newConversationPhrases").split("|")[0]
+assert _wants_new_conversation("es", f"Omi, ¡{new_chat}!")
+assert not _wants_new_conversation("es", f"Omi, ¿{new_chat}?")
 assert is_local_stop_phrase("ja", "やめて。")
 assert is_local_stop_phrase("ja", "止めて！")
 assert is_local_stop_phrase("zh-CN", "停下。")
