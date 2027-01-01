@@ -17,6 +17,7 @@ Item {
   property int backgroundVersion: 0
   property string backgroundVersionPrefix: "v"
   property size wallpaperDecodeSize: Qt.size(0, 0)
+  property int wallpaperFillMode: Image.PreserveAspectCrop
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
   property bool fingerprintReady: false
@@ -164,6 +165,7 @@ Item {
       decodeSize: root.wallpaperDecodeSize.width > 0 && root.wallpaperDecodeSize.height > 0
         ? root.wallpaperDecodeSize
         : Qt.size(width, height)
+      fillMode: root.wallpaperFillMode
     }
 
     MultiEffect {

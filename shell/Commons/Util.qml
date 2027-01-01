@@ -24,6 +24,15 @@ QtObject {
     return Math.max(min, Math.min(max, n))
   }
 
+  // Fit standard-aspect stills on super-ultrawide displays (> 2.6:1, e.g. 32:9)
+  // when cover-cropping would discard more than a third of the image's height.
+  function shouldFitWallpaper(screenWidth, screenHeight, imageWidth, imageHeight) {
+    if (!(screenWidth > 0 && screenHeight > 0 && imageWidth > 0 && imageHeight > 0)) return false
+    var screenAspect = screenWidth / screenHeight
+    var imageAspect = imageWidth / imageHeight
+    return screenAspect > 2.6 && (screenAspect / imageAspect) > 1.5
+  }
+
   function widgetList(value) {
     return Array.isArray(value) ? value.filter(isPlainObject) : []
   }

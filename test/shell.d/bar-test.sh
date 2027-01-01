@@ -836,6 +836,22 @@ if command -v magick >/dev/null 2>&1; then
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/block.png" --screen 1920x1080 --spans 0.450-0.550)
   [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
   pass "bar-text-color keeps a flat block behind widgets clear"
+
+  # On super-ultrawide (32:9), a fitted 16:9 still leaves the theme backdrop
+  # behind left/right side bars, while a native 32:9 still still covers them.
+  magick -size 512x144 xc:'#e8e2d5' "$color_tmp/light-32x9.png"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" left 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 5120x1440)
+  [[ $got == "#cacccc" ]] || fail "left bar on 32:9 fitted bright 16:9 still reads dark backdrop" "$got"
+  pass "bar-text-color samples backdrop for left bar when 16:9 still fits 32:9"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" right 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 5120x1440)
+  [[ $got == "#cacccc" ]] || fail "right bar on 32:9 fitted bright 16:9 still reads dark backdrop" "$got"
+  pass "bar-text-color samples backdrop for right bar when 16:9 still fits 32:9"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" left 26 '#cacccc' '#101315' --background "$color_tmp/light-32x9.png" --screen 5120x1440)
+  [[ $got == "#101315" ]] || fail "left bar on 32:9 native bright still reads wallpaper" "$got"
+  pass "bar-text-color still covers 32:9 when image is already ultrawide"
 fi
 
 require_quickshell "fallback bar widgets"

@@ -10,6 +10,7 @@ bar_size=${2:-}
 text_color=${3:-}
 background_color=${4:-}
 background_path=""
+backdrop_color=""
 screen_size=""
 widget_spans=""
 
@@ -18,6 +19,10 @@ while (($# > 0)); do
   case "$1" in
   --background)
     background_path=${2:-}
+    shift 2
+    ;;
+  --backdrop)
+    backdrop_color=${2:-}
     shift 2
     ;;
   --screen)
@@ -45,6 +50,11 @@ fallback() {
 
 valid_hex "$text_color" || fallback
 valid_hex "$background_color" || fallback
+if [[ -z $backdrop_color ]]; then
+  backdrop_color=$background_color
+else
+  valid_hex "$backdrop_color" || fallback
+fi
 [[ $position =~ ^(top|bottom|left|right)$ ]] || fallback
 [[ $bar_size =~ ^[0-9]+$ ]] || fallback
 omarchy-cmd-present magick || fallback
@@ -69,6 +79,26 @@ fi
 screen_width=${BASH_REMATCH[1]}
 screen_height=${BASH_REMATCH[2]}
 ((screen_width > 0 && screen_height > 0 && bar_size > 0)) || fallback
+
+# Match Util.shouldFitWallpaper(): on super-ultrawide displays (> 2.6:1),
+# fit standard-aspect stills over the theme backdrop when cover-cropping
+# would discard more than a third of the image's height.
+fit_ultrawide=0
+if ((screen_width * 10 > screen_height * 26)); then
+  image_dims=$(MAGICK_MEMORY_LIMIT=512MiB \
+    MAGICK_MAP_LIMIT=0 \
+    MAGICK_DISK_LIMIT=0 \
+    MAGICK_TIME_LIMIT=5 \
+    MAGICK_THREAD_LIMIT=2 \
+    timeout --kill-after=1s 5s magick identify -auto-orient -format '%w %h' "$background_path[0]" 2>/dev/null || true)
+  if [[ $image_dims =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
+    img_width=${BASH_REMATCH[1]}
+    img_height=${BASH_REMATCH[2]}
+    if ((img_width > 0 && img_height > 0 && screen_width * img_height * 10 > screen_height * img_width * 15)); then
+      fit_ultrawide=1
+    fi
+  fi
+fi
 
 # Sample on a canvas no wider than 1920 px; a 6K or 8K screen would otherwise
 # add a full-size intermediate image.
@@ -154,14 +184,19 @@ esac
 # glyphs; a flat block of colour or a smooth gradient is not, and text over
 # one stays legible at a low contrast, so those stay clear. Mist once speckle
 # makes up 3% of a window. A patch between the widgets counts for nothing.
+if ((fit_ultrawide)); then
+  scale_args=(-resize "${screen_width}x${screen_height}" -background "$backdrop_color" -gravity center -extent "${screen_width}x${screen_height}")
+else
+  scale_args=(-scale "${screen_width}x${screen_height}^" -gravity center -extent "${screen_width}x${screen_height}")
+fi
+
 samples=$(MAGICK_MEMORY_LIMIT=512MiB \
   MAGICK_MAP_LIMIT=0 \
   MAGICK_DISK_LIMIT=0 \
   MAGICK_TIME_LIMIT=5 \
   MAGICK_THREAD_LIMIT=2 \
   timeout --kill-after=1s 5s magick -define jpeg:size="${screen_width}x${screen_height}" "$background_path[0]" -auto-orient \
-  -scale "${screen_width}x${screen_height}^" \
-  -gravity center -extent "${screen_width}x${screen_height}" \
+  "${scale_args[@]}" \
   -gravity NorthWest -crop "$crop" +repage \
   -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
 [[ -n $samples ]] || fallback

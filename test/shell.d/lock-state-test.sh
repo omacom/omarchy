@@ -96,6 +96,8 @@ assertEqual(attempt.pendingPassword, '', 'password error after unlock still scru
 assertEqual(attempt.authenticatingPassword, false, 'password error after unlock clears authenticatingPassword')
 // Exercise the real readlinkProc handler, Background.stillCacheEntry/stillPending,
 // and lockWallpaperRequest without stubbing the desktop helpers.
+const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
+const shouldFitFn = utilQml.match(/function shouldFitWallpaper\(screenWidth, screenHeight, imageWidth, imageHeight\) \{[\s\S]*?\n  \}/)
 const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
 const backgroundMediaQml = fs.readFileSync(path.join(root, 'shell/Ui/BackgroundMedia.qml'), 'utf8')
 const readlinkBlock = serviceQml.match(/Process \{\s*id: readlinkProc[\s\S]*?\n  \}/)[0]
@@ -198,9 +200,21 @@ const lockCtx = {
   backgroundPath: '/wall/a.webp',
   backgroundSignature: 'sig-a-1',
   backgroundVersion: 0,
-  backgroundService: bgCtx
+  backgroundService: bgCtx,
+  Image: { PreserveAspectCrop: 2, PreserveAspectFit: 1 },
+  Util: {}
 }
+require('vm').runInNewContext(shouldFitFn[0], lockCtx.Util)
 require('vm').runInNewContext(`${desktopStillEntryFn[0]}\n${desktopStillPendingFn[0]}\n${lockRequestFn[0]}`, lockCtx)
+
+// Ultrawide fit rule: standard 16:9/3:2 stills fit on 32:9, while native 32:9,
+// 21:9, normal 16:9, and portrait 9:16 screens keep PreserveAspectCrop.
+assertEqual(lockCtx.Util.shouldFitWallpaper(5120, 1440, 3840, 2160), true, '16:9 still fits on 32:9 display')
+assertEqual(lockCtx.Util.shouldFitWallpaper(5120, 1440, 4335, 2990), true, '3:2 still fits on 32:9 display')
+assertEqual(lockCtx.Util.shouldFitWallpaper(5120, 1440, 5120, 1692), false, '3:1 ultrawide still crops on 32:9 display')
+assertEqual(lockCtx.Util.shouldFitWallpaper(5120, 1440, 5120, 2143), false, '21:9 still crops on 32:9 display')
+assertEqual(lockCtx.Util.shouldFitWallpaper(1440, 2560, 3840, 2160), false, '16:9 still crops on 9:16 portrait display')
+assertEqual(lockCtx.Util.shouldFitWallpaper(1920, 1080, 4335, 2990), false, '3:2 still crops on 16:9 display')
 
 // Output with desktop panel shares desktop's physical size, reloadVersion, and ?v= prefix.
 const reqDp1 = lockCtx.lockWallpaperRequest(dp1, 1920, 1080)
