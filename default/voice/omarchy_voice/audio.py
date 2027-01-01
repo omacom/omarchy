@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 import json
 import math
 import os
@@ -266,7 +267,8 @@ context.modules = [
 
 
 _PACTL_NEW_SI_RE = re.compile(r"Event 'new' on sink-input #(\d+)")
-_VOLUME_CAP = "channelmix.max-volume"  # 10 unless set
+_VOLUME_CAP = "channelmix.max-volume"
+_NO_CAP = 10.0  # what every stream starts with
 
 
 def _is_duckable_stream(props: dict) -> bool:
@@ -287,6 +289,9 @@ def _is_duckable_stream(props: dict) -> bool:
   return True
 
 
+DUCK_PCT = {"speakers": 12, "headphones": 25}
+
+
 class AudioDucker:
   """Holds down what other apps play while Omi is open, with a cap on each stream that goes when the stream does.
 
@@ -295,12 +300,11 @@ class AudioDucker:
 
   def __init__(
     self,
-    duck_pct: int = 12,
+    duck_pct: int = DUCK_PCT["speakers"],
     runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
     watch_new: bool = True,
   ) -> None:
-    # PipeWire applies the cap twice, and a volume in percent is cubic.
-    self._ducked = (max(5, min(50, int(duck_pct))) / 100) ** 1.5
+    self._ducked = self._cap(duck_pct)
     self._run = runner or (
       lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False)
     )
@@ -310,8 +314,13 @@ class AudioDucker:
     self._sub_thread: threading.Thread | None = None
     self._stop_ev = threading.Event()
 
-  def _cap_streams(self, wanted: Callable[[float], float]) -> int:
-    """Give every stream the cap that is wanted in place of the one it has."""
+  @staticmethod
+  def _cap(pct: int) -> float:
+    # PipeWire applies the cap twice, and a volume in percent is cubic.
+    return round((pct / 100) ** 1.5, 4)
+
+  def _cap_streams(self, old: tuple[float, ...], new: float) -> int:
+    """Move every stream that has one of the old caps to the new one. Any other cap is someone else's."""
     try:
       nodes = json.loads(self._run(["pw-dump"]).stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -323,66 +332,44 @@ class AudioDucker:
       if props.get("media.class") != "Stream/Output/Audio" or not _is_duckable_stream(props):
         continue
       for params in (entry.get("params") or [] for entry in (info.get("params") or {}).get("Props") or []):
-        if _VOLUME_CAP in params and wanted(cap := params[params.index(_VOLUME_CAP) + 1]) != cap:
-          value = json.dumps({"params": [_VOLUME_CAP, wanted(cap)]})
-          changed += self._run(["pw-cli", "set-param", str(node["id"]), "Props", value]).returncode == 0
+        if _VOLUME_CAP in params and round(params[params.index(_VOLUME_CAP) + 1], 4) in old:
+          value = json.dumps({"params": [_VOLUME_CAP, new]})
+          with suppress(OSError, subprocess.SubprocessError):
+            changed += self._run(["pw-cli", "set-param", str(node["id"]), "Props", value]).returncode == 0
     return changed
 
   def duck_all(self) -> int:
     with self._lock:
-      return 0 if self._stop_ev.is_set() else self._cap_streams(lambda cap: min(cap, self._ducked))
+      return 0 if self._stop_ev.is_set() else self._cap_streams((_NO_CAP,), self._ducked)
 
   def release_all(self) -> int:
-    """Also what an Omi that was killed left ducked, as nothing else caps a stream below its full volume."""
+    """Also what an Omi that was killed left ducked, on speakers or headphones."""
     with self._lock:
-      return self._cap_streams(lambda cap: 10.0 if cap < 1 else cap)
+      return self._cap_streams((self._ducked, *map(self._cap, DUCK_PCT.values())), _NO_CAP)
 
-  def _watch_loop(self) -> None:
-    try:
-      proc = subprocess.Popen(
-        ["pactl", "subscribe"],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-        bufsize=1,
-      )
-      self._sub_proc = proc
-      assert proc.stdout is not None
-      for line in proc.stdout:
-        if self._stop_ev.is_set():
-          break
-        if _PACTL_NEW_SI_RE.search(line):
-          self.duck_all()
-    except OSError:
-      pass
+  def _watch(self, events: Iterable[str]) -> None:
+    for line in events:
+      if _PACTL_NEW_SI_RE.search(line):
+        self.duck_all()
 
   def start(self) -> int:
     self._stop_ev.clear()
-    count = self.duck_all()
-    if self._watch_new and shutil.which("pactl"):
-      t = threading.Thread(target=self._watch_loop, daemon=True)
-      self._sub_thread = t
-      t.start()
-    return count
+    if self._watch_new and shutil.which("pactl"):  # before the first look, so that nothing starts in between
+      self._sub_proc = subprocess.Popen(
+        ["pactl", "subscribe"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, bufsize=1, env={**os.environ, "LC_ALL": "C"},  # it translates its events
+      )
+      self._sub_thread = threading.Thread(target=self._watch, args=(self._sub_proc.stdout,), daemon=True)
+      self._sub_thread.start()
+    return self.duck_all()
 
   def stop(self) -> None:
     self._stop_ev.set()
-    proc = self._sub_proc
-    self._sub_proc = None
-    if proc is not None and proc.poll() is None:
-      try:
-        proc.terminate()
-        proc.wait(timeout=0.3)
-      except Exception:
-        try:
-          proc.kill()
-        except Exception:
-          pass
-    sub_t = self._sub_thread
-    self._sub_thread = None
-    if sub_t is not None and sub_t.is_alive():
-      sub_t.join(timeout=0.5)
+    if self._sub_proc is not None:
+      self._sub_proc.kill()
+      self._sub_proc.wait()
+      self._sub_thread.join(timeout=0.5)
+      self._sub_proc = None
     self.release_all()
 
   def __enter__(self) -> "AudioDucker":

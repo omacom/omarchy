@@ -1339,6 +1339,10 @@ assert ducker.start() == 2 and caps() == {43: 10, 1001: 10, 999: 0.0416, 1002: 0
 assert ducker.duck_all() == 0, "a second look caps nothing again"
 AudioDucker(runner=fake_pipewire, watch_new=False).stop()
 assert set(caps().values()) == {10}, "the next Omi lets go of what a killed one had ducked"
+playing[-1]["info"]["params"]["Props"][1]["params"][1] = 0.02
+with AudioDucker(runner=fake_pipewire, watch_new=False):
+  assert caps()[1002] == 0.02 and caps()[999] == 0.0416
+assert caps()[1002] == 0.02 and caps()[999] == 10, "a cap from someone else stays"
 
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")

@@ -28,6 +28,7 @@ import wave
 from .audio import (
   AudioCapture,
   AudioDucker,
+  DUCK_PCT,
   AudioPlayer,
   PipeWireAEC,
   has_webrtc_aec,
@@ -2180,7 +2181,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
-        ducker = AudioDucker(duck_pct=25 if headphones else 12)
+        ducker = AudioDucker(DUCK_PCT["headphones" if headphones else "speakers"])
         stop_requested = False
         active_engine: VoiceEngine | None = None
         active_capture: AudioCapture | None = None
