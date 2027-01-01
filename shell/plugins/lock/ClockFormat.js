@@ -10,7 +10,9 @@ function timeFormat(bar) {
       if (!widget || (widget.id || widget) !== "omarchy.clock") continue
       // What is quoted is text, not the time.
       var format = String(widget[vertical ? "verticalFormat" : "format"] || "HH:mm").replace(/'[^']*'?/g, "")
-      if (/h/i.test(format)) return /a/i.test(format) ? "h:mm AP" : "HH:mm"
+      // Qt always formats H as a 24-hour value, even alongside AP.
+      if (/H/.test(format)) return "HH:mm"
+      if (/h/.test(format)) return /a/i.test(format) ? "h:mm AP" : "HH:mm"
     }
   }
   return ""
