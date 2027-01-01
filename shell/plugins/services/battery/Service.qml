@@ -18,6 +18,7 @@ Item {
   // shell started, so a one-off read on startup, on a power source change and
   // after omarchy-powerprofiles-set (which asks for it over IPC) recovers.
   property string activePowerProfile: ""
+  property bool powerProfileResolved: false
   property bool powerProfileReadPending: false
   property int powerProfileSignals: 0
   property int powerProfileReadSignals: 0
@@ -199,11 +200,15 @@ Item {
     command: ["busctl", "--json=short", "get-property", "net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles", "ActiveProfile"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.activePowerProfile = BatteryModel.profileAfterRead(root.activePowerProfile, text, root.powerProfileReadSignals, root.powerProfileSignals)
+      onStreamFinished: {
+        root.activePowerProfile = BatteryModel.profileAfterRead(root.activePowerProfile, text, root.powerProfileReadSignals, root.powerProfileSignals)
+        if (!root.powerProfileReadPending) root.powerProfileResolved = true
+      }
     }
-    onExited: {
+    onExited: function(exitCode) {
       // Deferred: the process still reports running while it signals exit.
       if (root.powerProfileReadPending) Qt.callLater(root.refreshPowerProfile)
+      else if (exitCode !== 0) root.powerProfileResolved = true
     }
   }
 
@@ -212,6 +217,7 @@ Item {
     function onProfileChanged() {
       root.powerProfileSignals++
       root.activePowerProfile = root.profileName(PowerProfiles.profile)
+      root.powerProfileResolved = true
     }
   }
 

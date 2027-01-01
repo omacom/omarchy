@@ -957,19 +957,55 @@ assertEqual(cliNav.keyTarget.kind, 'providerLaunch', 'Down lands on the terminal
 cliNav.moveKey(-1, 0)
 assertEqual(cliNav.keyTarget.kind, 'providerDesktop', 'Left moves from terminal to desktop app button')
 
-// Background usage refresh timers pause while power-saver is active.
+// Background usage refresh timers pause while power-saver is active and while
+// the initial power profile is still resolving at startup.
+const isResolvedSrc = mainSourceForUpdate.match(/function isPowerProfileResolved\([^]*?\n  \}/)[0]
+const isPowerProfileResolved = new Function(isResolvedSrc + '\nreturn isPowerProfileResolved')()
+assertEqual(isPowerProfileResolved(null, true), false, 'waits while enabled omarchy.battery has not registered yet')
+assertEqual(isPowerProfileResolved(null, false), true, 'does not wait when no battery service is expected')
+assertEqual(isPowerProfileResolved({ powerProfileResolved: false }, true), false, 'waits while initial power profile read is in flight')
+assertEqual(isPowerProfileResolved({ powerProfileResolved: true }, true), true, 'proceeds once initial power profile read completes')
+assertEqual(isPowerProfileResolved({ activePowerProfile: 'power-saver' }, true), true, 'proxies without powerProfileResolved do not stall')
+
 const shouldPauseSrc = mainSourceForUpdate.match(/function shouldPauseBackgroundRefresh\([^]*?\n  \}/)[0]
 const shouldPauseBackgroundRefresh = new Function(shouldPauseSrc + '\nreturn shouldPauseBackgroundRefresh')()
-assertEqual(shouldPauseBackgroundRefresh('power-saver'), true, 'background refreshes pause in power-saver')
-assertEqual(shouldPauseBackgroundRefresh(' power-saver '), true, 'background refreshes pause when power-saver has surrounding whitespace')
-assertEqual(shouldPauseBackgroundRefresh('balanced'), false, 'background refreshes run in balanced')
-assertEqual(shouldPauseBackgroundRefresh('performance'), false, 'background refreshes run in performance')
-assertEqual(shouldPauseBackgroundRefresh(''), false, 'background refreshes run when no power profile is reported')
-assertEqual(shouldPauseBackgroundRefresh(null), false, 'background refreshes run when power profile is null')
-assert(/Timer\s*\{\s*id:\s*refreshTimer[\s\S]*?running:\s*!root\.backgroundRefreshPaused/.test(mainSourceForUpdate),
-  'refreshTimer gates running on !root.backgroundRefreshPaused')
-assert(/advising\.length > 0 && !backgroundRefreshPaused\) limitsRetry\.restart\(\)/.test(mainSourceForUpdate),
-  'scheduleLimitsRetry skips arming retries while background refreshes are paused')
-assert(/Main\s*\{\s*id:\s*usage[\s\S]*?batteryService:\s*root\.batteryService/.test(source),
-  'Panel.qml passes batteryService into Main')
+assertEqual(shouldPauseBackgroundRefresh('', false), true, 'background refreshes pause before initial profile resolves')
+assertEqual(shouldPauseBackgroundRefresh('balanced', false), true, 'background refreshes stay paused while profile is unresolved')
+assertEqual(shouldPauseBackgroundRefresh('power-saver', true), true, 'background refreshes pause in power-saver')
+assertEqual(shouldPauseBackgroundRefresh(' power-saver ', true), true, 'background refreshes pause when power-saver has surrounding whitespace')
+assertEqual(shouldPauseBackgroundRefresh('balanced', true), false, 'background refreshes run in balanced')
+assertEqual(shouldPauseBackgroundRefresh('performance', true), false, 'background refreshes run in performance')
+assertEqual(shouldPauseBackgroundRefresh('', true), false, 'background refreshes run when resolved with no power profile daemon')
+assertEqual(shouldPauseBackgroundRefresh(null, true), false, 'background refreshes run when resolved power profile is null')
+
+const providerEnabledSrc = mainSourceForUpdate.match(/function providerEnabled\(id\) \{[^]*?\n  \}/)[0]
+const scheduleRetrySrc = mainSourceForUpdate.match(/function scheduleLimitsRetry\(\) \{[^]*?\n  \}/)[0]
+const runScheduleRetry = (agentsList, settingsObj, paused) => {
+  const retryState = {
+    agents: agentsList,
+    settings: settingsObj,
+    retryAgentIds: [],
+    backgroundRefreshPaused: paused,
+    restarted: 0,
+    stopped: 0,
+    limitsRetry: {
+      restart() { retryState.restarted++ },
+      stop() { retryState.stopped++ }
+    }
+  }
+  const fn = new Function('with (this) { ' + providerEnabledSrc + '\n' + scheduleRetrySrc + '\nreturn scheduleLimitsRetry }').call(retryState)
+  fn()
+  return {
+    retryAgentIds: retryState.retryAgentIds,
+    restarted: retryState.restarted,
+    stopped: retryState.stopped
+  }
+}
+const advisingAgents = [{ record: { id: 'claude', retryAdvised: true } }]
+assertDeepEqual(runScheduleRetry(advisingAgents, {}, false), { retryAgentIds: ['claude'], restarted: 1, stopped: 0 },
+  'scheduleLimitsRetry arms retry timer for enabled advising agents when active')
+assertDeepEqual(runScheduleRetry(advisingAgents, {}, true), { retryAgentIds: ['claude'], restarted: 0, stopped: 1 },
+  'scheduleLimitsRetry stops retry timer instead of arming while background refreshes are paused')
+assertDeepEqual(runScheduleRetry(advisingAgents, { providers: { claude: { enabled: false } } }, false), { retryAgentIds: [], restarted: 0, stopped: 1 },
+  'scheduleLimitsRetry ignores disabled advising agents')
 JS

@@ -514,6 +514,15 @@ Panel {
     return bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
       ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   }
+  readonly property bool awaitingBatteryService: {
+    if (batteryService) return false
+    var reg = bar && bar.shell ? bar.shell.pluginRegistry : null
+    if (!reg || typeof reg.isEnabled !== "function" || typeof reg.resolveEnabledId !== "function") return false
+    var _plugins = reg.installedPlugins
+    var _services = bar.shell.services
+    var id = reg.resolveEnabledId("omarchy.battery")
+    return !!(_plugins && _plugins[id] && reg.isEnabled(id))
+  }
   readonly property var localModels: localModelsService && localModelsService.localModel ? localModelsService.localModel.models || {} : {}
 
   // A line for each coding model set up on this machine, in whatever state,
@@ -2036,6 +2045,7 @@ Panel {
     id: usage
     settings: root.settings
     batteryService: root.batteryService
+    awaitingBatteryService: root.awaitingBatteryService
     localModelLines: root.localModelLines
     localDefaultTarget: root.localDefaultTarget
   }

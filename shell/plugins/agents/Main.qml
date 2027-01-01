@@ -95,12 +95,23 @@ Item {
   // Only the advising agents rerun, so an outage at one provider does not
   // put every other collector on a 30-second treadmill.
   property var batteryService: null
+  property bool awaitingBatteryService: false
   readonly property string activePowerProfile: batteryService ? String(batteryService.activePowerProfile || "") : ""
-  readonly property bool backgroundRefreshPaused: shouldPauseBackgroundRefresh(activePowerProfile)
+  readonly property bool powerProfileResolved: isPowerProfileResolved(batteryService, awaitingBatteryService)
+  readonly property bool backgroundRefreshPaused: shouldPauseBackgroundRefresh(activePowerProfile, powerProfileResolved)
 
-  // Pause periodic background usage polling in power-saver; opening the
-  // panel (refreshLimits) and manual refreshes still run on demand.
-  function shouldPauseBackgroundRefresh(powerProfile) {
+  // Wait for omarchy.battery's initial profile read at startup when the
+  // service is enabled; proxies without powerProfileResolved do not stall.
+  function isPowerProfileResolved(service, awaitingService) {
+    if (!service) return !awaitingService
+    return typeof service.powerProfileResolved === "boolean" ? service.powerProfileResolved : true
+  }
+
+  // Pause periodic background usage polling in power-saver and while the
+  // initial power profile is still resolving at startup; opening the panel
+  // (refreshLimits) and manual refreshes still run on demand.
+  function shouldPauseBackgroundRefresh(powerProfile, profileResolved) {
+    if (profileResolved === false) return true
     return String(powerProfile || "").trim() === "power-saver"
   }
 
