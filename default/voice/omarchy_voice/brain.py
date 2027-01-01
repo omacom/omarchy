@@ -225,6 +225,11 @@ class SpokenProseChunker:
         overdue = cut is None and len(sanitize_spoken_text(text)) >= 2 * self.max_clause_chars
         if space > 0 and (overdue or not _inside_markdown(text[:space])):
           cut, resume = space, space + 1
+          if overdue:
+            for pattern in (_MARKDOWN_LINK_RE, _INLINE_CODE_RE):
+              for span in pattern.finditer(text):
+                if span.start() < space < span.end():
+                  cut = resume = max(cut, span.end())
       if cut is None:
         break
       cleaned = sanitize_spoken_text(text[:cut])

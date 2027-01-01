@@ -311,6 +311,10 @@ long_link = SpokenProseChunker(max_clause_chars=32)
 assert long_link.feed("See [alpha beta gamma delta epsilon") == []
 assert long_link.feed(" zeta eta](https://example.org") == []
 assert long_link.feed(") now. Next") == ["See alpha beta gamma delta epsilon zeta eta now."]
+for markup in ("[the guide to changing your browser](https://example.org)", "`the guide to changing your browser`"):
+  chunker = SpokenProseChunker(max_clause_chars=32)
+  clauses = chunker.feed(f"See {markup} before you make any other changes")
+  assert clauses and " ".join(clauses + chunker.flush()) == "See the guide to changing your browser before you make any other changes"
 assert SpokenProseChunker().feed('Yes! See [the guide](https://example.org "Guide. Home") for details. Next') == ["Yes! See the guide for details."]
 inline_fence = SpokenProseChunker()
 inline_out = inline_fence.feed("Run ```ls -la``` and check the output carefully.") + inline_fence.flush()
