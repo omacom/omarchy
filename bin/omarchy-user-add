@@ -3,7 +3,166 @@
 # omarchy:summary=Add a person to this computer, who signs in with a password of their own
 # omarchy:requires-sudo=true
 
+# Passwords live in variables; never trace them.
+set +x
 set -euo pipefail
+
+# Mock helper for previewing and verifying the full-screen Add User panel
+# without touching sudo, useradd, or LUKS.
+panel_demo() {
+  local scenario=${1:-encrypted}
+  local encrypted=1 line verb arg
+  local wrong_once=0 taken_once=0 used_once=0
+  local pw=""
+
+  [[ $scenario != "plain" ]] || encrypted=0
+  [[ $scenario != "unfinished" ]] || { echo "unfinished"; exit 0; }
+
+  if [[ $scenario == "disklock" ]]; then
+    echo "disklock 3"
+    IFS= read -r line || exit 0
+    [[ $line == "confirm-disklock" ]] || exit 0
+  fi
+  echo "ask 3"
+
+  while IFS= read -r line; do
+    [[ -n $line ]] || exit 0
+    if [[ $line == "wrong" || ( $scenario == "wrong" && wrong_once -eq 0 ) ]]; then
+      wrong_once=1
+      echo "wrong"
+      continue
+    fi
+    break
+  done
+  [[ -n ${line:-} ]] || exit 0
+
+  if (( encrypted )); then
+    echo "hello encrypted"
+  else
+    echo "hello plain"
+  fi
+
+  while IFS= read -r line; do
+    verb=${line%% *}
+    if [[ $line == *" "* ]]; then
+      arg=${line#* }
+    else
+      arg=""
+    fi
+    case "$verb" in
+      name)
+        if [[ ! $arg =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+          echo "name invalid"
+        elif [[ $arg == "root" || $arg == "dhh" || ( $scenario == "taken" && taken_once -eq 0 ) ]]; then
+          taken_once=1
+          echo "name taken"
+        else
+          echo "name ok"
+        fi
+        ;;
+      password)
+        if (( ${#arg} < 6 )); then
+          echo "password short"
+        elif [[ $arg == "hunter2!" || ( $scenario == "used" && used_once -eq 0 ) ]]; then
+          used_once=1
+          echo "password used"
+        else
+          pw=$arg
+          echo "password ok"
+        fi
+        ;;
+      confirm)
+        if [[ -n $pw && $arg == "$pw" ]]; then
+          echo "confirm ok"
+        else
+          pw=""
+          echo "confirm mismatch"
+        fi
+        ;;
+      commit)
+        echo "step account"
+        sleep 0.9
+        if [[ $scenario == "disklock" ]]; then
+          echo "step disklock"
+          sleep 0.8
+        fi
+        if (( encrypted )); then
+          echo "step key"
+          sleep 1.1
+          if [[ $scenario == "fail" ]]; then
+            echo "fail no-room"
+            exit 1
+          fi
+        elif [[ $scenario == "fail" ]]; then
+          echo "fail error"
+          exit 1
+        fi
+        echo "step login"
+        sleep 0.8
+        echo "done"
+        exit 0
+        ;;
+      *)
+        exit 0
+        ;;
+    esac
+  done
+}
+
+# Line-protocol broker for the full-screen Add User panel (omarchy.adduser).
+panel_broker() {
+  if [[ ${1:-} == "--demo" ]]; then
+    panel_demo "${2:-encrypted}"
+    return
+  fi
+
+  local state_dir=${XDG_STATE_HOME:-$HOME/.local/state}
+  if [[ -s $state_dir/omarchy/drive-password.state ]]; then
+    echo "unfinished"
+    exit 0
+  fi
+
+  local people line mine tries=0 nonce
+  people=$(omarchy-user-list | wc -l)
+  if omarchy-luks-tpm2 --active; then
+    echo "disklock $people"
+    IFS= read -r line || exit 0
+    [[ $line == "confirm-disklock" ]] || exit 0
+  fi
+  echo "ask $people"
+
+  while IFS= read -r mine; do
+    [[ -n $mine ]] || exit 0
+    (( ++tries ))
+    if (( tries > 6 )); then
+      echo "fail too-many"
+      exit 1
+    fi
+    (( tries > 1 )) && sleep 1
+    if [[ " $(id -nG) " != *" wheel "* ]] || ! printf '%s\n' "$mine" | setsid -w sudo -S -p '' -v >/dev/null 2>&1; then
+      echo "wrong"
+      continue
+    fi
+    nonce=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
+    {
+      printf '%s\n%s\n%s\n' "$mine" "$nonce" "$mine"
+      cat
+    } | setsid -w sudo -S -p '' omarchy-user-helper session "$nonce" 2>/dev/null
+    exit "${PIPESTATUS[1]}"
+  done
+}
+
+if [[ ${1:-} == "panel" ]]; then
+  shift
+  panel_broker "$@"
+  exit 0
+fi
+
+# Away from a terminal, summon the full-screen overlay when the shell is up.
+if [[ ! -t 0 ]] && [[ $(omarchy-shell omarchy.adduser open 2>/dev/null || true) == "ok" ]]; then
+  exit 0
+fi
+
 source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
 
 # omarchy-drive-password's journal of a change that stopped part way. Which of

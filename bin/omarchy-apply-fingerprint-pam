@@ -27,6 +27,11 @@ as_root() {
 # working across package installs and dev-link — the latter overlays
 # $OMARCHY_PATH trees but leaves /usr/bin untouched.
 fprintd_gate="auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed"
+# Non-interactive sudo (such as `setsid -w sudo -S` from a graphical panel) has
+# no controlling terminal and pipes a password on stdin. Skip both the clamshell
+# probe and pam_fprintd so PAM reads that password immediately instead of
+# waiting on the fingerprint reader for 30 seconds.
+fprintd_tty_gate="auth      [success=2 default=ignore] pam_succeed_if.so quiet tty in :unknown"
 
 # Configure sudo
 if ! grep -q pam_fprintd.so /etc/pam.d/sudo; then
@@ -37,6 +42,11 @@ if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
   echo "Adding clamshell gate to sudo..."
   # Insert immediately before pam_fprintd so success=1 skips exactly it.
   as_root sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/sudo
+fi
+if ! grep -q 'tty in :unknown' /etc/pam.d/sudo; then
+  echo "Adding non-TTY gate to sudo..."
+  # Insert immediately before the clamshell gate so success=2 skips both it and pam_fprintd.
+  as_root sed -i "/omarchy-hw-laptop-closed/i $fprintd_tty_gate" /etc/pam.d/sudo
 fi
 
 # Configure polkit
