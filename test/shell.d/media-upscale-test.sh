@@ -225,6 +225,12 @@ print(json.dumps({{
   dup = subprocess.run([os.environ["CLI"], "media", "upscale", str(sub_a / "dup.png"), str(sub_b / "dup.png"), "--5k", "-o", str(out_dir)], env=env, capture_output=True, text=True)
   assert dup.returncode == 1 and "same output path" in dup.stderr
 
+  # A directory in the way of a later output must stop the whole batch up front.
+  (out_dir / "second-upscaled.png").mkdir()
+  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), str(second), "-o", str(out_dir)], env=env, capture_output=True, text=True)
+  assert res.returncode == 1 and "is a directory" in res.stderr, res.stderr
+  assert len(seen) == calls_before and not (out_dir / "photo-upscaled.png").exists()
+
   # New output honors process umask; existing -o target preserves its mode
   private_out = root / "existing-private.webp"
   private_out.write_bytes(b"old")

@@ -202,6 +202,8 @@ def validate_batch_plans(plans: list[tuple[Path, Path, str]], in_place: bool) ->
   for (src, dst, _), src_real in zip(plans, src_reals):
     if not sniff_input_image(src):
       raise RuntimeError(f"Unsupported image file: {src} (expected PNG, JPEG, or WebP)")
+    if dst.is_dir():
+      raise RuntimeError(f"Output path is a directory: {dst}")
     dst_real = dst.resolve()
     if dst_real in seen_dsts:
       raise RuntimeError(f"Multiple inputs map to the same output path: {dst}")
