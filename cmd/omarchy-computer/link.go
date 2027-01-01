@@ -270,27 +270,28 @@ func (c *link) pages() ([]target, error) {
 }
 
 // newTab is an empty tab that has answered once. Sent on before that, it now and then never answers again.
-func (c *link) newTab(behind bool) (*tab, error) {
+func (c *link) newTab(behind bool) (t *tab, err error) {
 	raw, err := c.call("Target.createTarget", object{"url": "about:blank", "background": behind}, way{})
 	if err != nil {
 		return nil, err
 	}
+	created := text(fields(raw)["targetId"])
+	defer func() {
+		if err != nil {
+			c.call("Target.closeTarget", object{"targetId": created}, way{})
+		}
+	}()
 	all, err := c.pages()
 	if err != nil {
 		return nil, err
 	}
-	created := text(fields(raw)["targetId"])
 	at := slices.IndexFunc(all, func(t target) bool { return t.ID == created })
 	if at < 0 {
 		return nil, fail("The browser opened no tab")
 	}
-	t, err := c.attach(all[at])
+	t, err = c.attach(all[at])
 	if err == nil {
 		_, err = t.frames(way{})
 	}
-	if err != nil {
-		c.call("Target.closeTarget", object{"targetId": created}, way{})
-		return nil, err
-	}
-	return t, nil
+	return t, err
 }

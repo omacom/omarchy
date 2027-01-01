@@ -141,13 +141,20 @@ func TestRelay(t *testing.T) {
 	if _, err := one.newTab(false); err != nil || !browser.got("S1 Page.getFrameTree") {
 		t.Errorf("a new tab was not waited for: %v", err)
 	}
+	closed := func() bool {
+		browser.Lock()
+		defer browser.Unlock()
+		params := browser.params[" Target.closeTarget"]
+		delete(browser.params, " Target.closeTarget")
+		return fields(params)["targetId"] == "T1"
+	}
 	two.home = filepath.Join(dir, "missing")
-	if _, err := two.newTab(true); err == nil {
-		t.Error("a new tab was handed out without saving its number")
+	if _, err := two.newTab(true); err == nil || !closed() {
+		t.Errorf("a tab whose number could not be saved should be closed: %v", err)
 	}
 	two.home = dir
 	call(one, "RefuseFrames", nil, "")
-	if _, err := one.newTab(true); err == nil || !browser.got(" Target.closeTarget") {
+	if _, err := one.newTab(true); err == nil || !closed() {
 		t.Errorf("a tab that failed its first call should be closed: %v", err)
 	}
 	// A page the browser opens is held until it holds its file choosers and is kept awake, then let go, and keeps that session.
