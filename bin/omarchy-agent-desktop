@@ -198,7 +198,7 @@ if [[ -n $account && $has_accounts == "true" ]]; then
 fi
 
 # Launch or focus the agent's desktop app, or install it passwordlessly on
-# first use for OpenCode, and outside China for Claude, Codex, and Antigravity,
+# first use for OpenCode, and outside China for Claude, Codex, Antigravity, and Grok,
 # with live progress. Claude and Codex isolate added accounts in per-account Electron
 # --user-data-dir profiles (plus CODEX_HOME for Codex); Antigravity reads the
 # seated keyring entry on startup, so switching to a different running account
@@ -209,8 +209,7 @@ case "$agent" in
   agy) desktop_id="antigravity" ;;
   claude) desktop_id="com.anthropic.Claude" ;;
   codex) desktop_id="chatgpt" ;;
-  cursor-agent) desktop_id="cursor" ;;
-  grok) desktop_id="grok-bot" ;;
+  cursor-agent | grok) desktop_id="cursor" ;;
   hermes) desktop_id="hermes-desktop" ;;
   opencode) desktop_id="ai.opencode.desktop" ;;
   *) no_desktop_app "$agent has no desktop app" ;;
@@ -223,12 +222,13 @@ fi
 
 desktop_file=""
 if ! desktop_file=$(find_desktop_file "$desktop_id"); then
-  # OpenCode is reachable from mainland China; the other three aren't.
+  # OpenCode is reachable from mainland China; the others aren't.
   [[ $agent == "opencode" ]] || omarchy-region-global || no_desktop_app "$agent's desktop app isn't installed"
   case "$agent" in
     claude) install_desktop claude-desktop "Claude Desktop" "$desktop_id" ;;
     codex) install_desktop openai-codex-desktop "ChatGPT Desktop" "$desktop_id" ;;
     agy) install_desktop antigravity "Antigravity Desktop" "$desktop_id" ;;
+    grok) install_desktop cursor-bin "Grok Build" "$desktop_id" ;;
     opencode) install_desktop opencode-desktop "OpenCode Desktop" "$desktop_id" ;;
     *) no_desktop_app "$agent's desktop app isn't installed" ;;
   esac
