@@ -6,6 +6,7 @@ import base64
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Context, Decimal
 import difflib
 import fcntl
 import html
@@ -2079,8 +2080,7 @@ class DefaultAgentBrain:
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
-  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
-  r"(?:what(?:'s| is)\s+)?\d+\s*(?:\+|-|\*|x|×|/|plus|minus|times|multiplied by|divided by)\s*\d+)[.!?]*$",
+  r"^(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*[.!?]*$",
   re.IGNORECASE,
 )
 
@@ -2289,26 +2289,25 @@ def _try_eval_simple_math(user_text: str) -> str | None:
   if not m:
     return None
   try:
-    a = float(m.group(1))
-    op = m.group(2).lower()
-    b = float(m.group(3))
+    # Keep all operand digits plus room for a carry, cents and a rounding digit.
+    calc = Context(prec=len(m[1]) + len(m[3]) + 4)
+    a, op, b = Decimal(m[1]), m[2].lower(), Decimal(m[3])
     if op in ("+", "plus"):
-      res = a + b
+      res = calc.add(a, b)
     elif op in ("-", "minus"):
-      res = a - b
+      res = calc.subtract(a, b)
     elif op in ("*", "x", "×", "times", "multiplied by"):
-      res = a * b
+      res = calc.multiply(a, b)
     elif op in ("/", "divided by"):
       if b == 0:
         return "You can't divide by zero."
-      res = a / b
+      res = calc.divide(a, b)
     else:
       return None
   except Exception:
     return None
-  if abs(res - round(res)) < 1e-9:
-    return f"That's {int(round(res))}."
-  return f"That's {round(res, 2):g}."
+  said = f"{res:.2f}".rstrip("0").rstrip(".")
+  return f"That's {'0' if said == '-0' else said}."
 
 
 def _is_high_risk_tool(tool_name: str, args: dict) -> bool:
@@ -2428,12 +2427,12 @@ _AUDIO_ACTIONS = {
   "down": (["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"], "Turned volume down."),
 }
 _MEDIA_ACTIONS = {
-  "play_pause": ("play-pause", "Toggled playback."),
+  "play_pause": ("playPause", "Toggled playback."),
   "pause": ("pause", "Paused playback."),
   "play": ("play", "Resumed playback."),
   "next": ("next", "Skipped to the next track."),
   "previous": ("previous", "Back to the previous track."),
-  "stop": ("stop", "Stopped playback."),
+  "stop": ("pause", "Paused playback."),
 }
 _WINDOW_TOGGLES = {
   "fullscreen": ('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"], "Toggled fullscreen."),
@@ -2556,12 +2555,16 @@ def execute_desktop_tool(
   if tool_name == "media_control":
     act = str(args.get("action") or "").lower()
     if act in _MEDIA_ACTIONS:
-      subcmd, msg = _MEDIA_ACTIONS[act]
-      return msg if run(["playerctl", subcmd]).returncode == 0 else "I couldn't control playback right now."
+      call, msg = _MEDIA_ACTIONS[act]
+      # Without a player, the shell answers "unhandled".
+      return msg if run(["omarchy-shell", "media", call]).stdout.strip() == "ok" else "I couldn't control playback right now."
     if act == "status":
-      proc = run(["playerctl", "metadata", "--format", "{{ title }} by {{ artist }}"])
-      out = proc.stdout.strip()
-      return f"Now playing {out}." if proc.returncode == 0 and out and out != "by" else "Nothing is playing right now."
+      try:
+        status = json.loads(run(["omarchy-shell", "media", "status"]).stdout)
+      except ValueError:
+        status = {}
+      track = " by ".join(filter(None, (status.get("title"), status.get("artist"))))
+      return f"Now playing {track}." if status.get("playing") and track else "Nothing is playing right now."
     return None
 
   if tool_name == "window_action":
@@ -2811,7 +2814,7 @@ class RoutedVoiceBrain:
           lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
-      if tool_name == "quick_reply" and not _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()):
+      if tool_name == "quick_reply" and not (_TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()) or _try_eval_simple_math(user_text)):
         # Never let the tiny router invent conversational answers for follow-up statements
         # (e.g. "It's the Shopify CEO."): the brain gets them, with the conversation.
         return _escalate()

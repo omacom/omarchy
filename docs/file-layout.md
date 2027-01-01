@@ -251,10 +251,7 @@ Arch's systemd package hook reloads units when the vendor drop-in is installed o
 
 Single source of truth for `OMARCHY_PATH` and dev-link-aware `PATH`. It:
 
-- Sources `/etc/omarchy.conf` (written by `omarchy-dev-link`, reset to the
-  package path by `omarchy-dev-unlink`) if present; otherwise forces
-  `OMARCHY_PATH=/usr/share/omarchy` so a stale inherited value can't survive
-  an `omarchy-dev-unlink`.
+- Sources `/etc/omarchy.conf` (written by `omarchy-dev-link`, reset to the package path by `omarchy-dev-unlink`) if present; otherwise forces `OMARCHY_PATH=/usr/share/omarchy` so a stale inherited value can't survive an `omarchy-dev-unlink`. Also falls back to `/usr/share/omarchy` when the configured checkout is missing or not reachable by the current user (for example, another person signing in on a machine dev-linked to a `0700` home directory).
 - Prepends `$OMARCHY_PATH/bin` to `PATH` **only when** `OMARCHY_PATH` is
   not `/usr/share/omarchy`. On a production install the binaries are
   already on `PATH` as `/usr/bin/omarchy-*` via the `omarchy` package.
