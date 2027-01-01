@@ -13,7 +13,10 @@ StopWhenUnneeded=yes
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/sh -c 'swapon --show=NAME --noheadings | grep -qx /swap/swapfile || { swapon -p 0 /swap/swapfile && touch /run/omarchy-hibernate-swap; }'
-ExecStop=/bin/sh -c '[ ! -e /run/omarchy-hibernate-swap ] || { swapoff /swap/swapfile && rm -f /run/omarchy-hibernate-swap; }'
+# If systemd-sleep was interrupted or its post hook failed, restore zram
+# before trying to take away the only remaining swap.
+ExecStop=/bin/sh -c 'if [ -e /run/omarchy-hibernate-zram ]; then /usr/lib/systemd/system-sleep/omarchy-hibernate-zram post hibernate || exit 1; fi; \
+  [ ! -e /run/omarchy-hibernate-swap ] || { swapoff /swap/swapfile && rm -f /run/omarchy-hibernate-swap; }'
 TimeoutStopSec=5min
 
 [Install]

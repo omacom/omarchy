@@ -20,6 +20,11 @@ if ! gum confirm "Remove hibernation setup?"; then
   exit 0
 fi
 
+# Keep disk swap and the recovery hook if zram still cannot come back.
+if [[ -e /run/omarchy-hibernate-zram ]]; then
+  sudo /usr/lib/systemd/system-sleep/omarchy-hibernate-zram post hibernate || exit 1
+fi
+
 # Disable swap if active
 if swapon --show | grep -q "$SWAP_FILE"; then
   echo "Disabling swap on $SWAP_FILE"
@@ -32,6 +37,7 @@ if [[ -f /etc/systemd/system/omarchy-hibernate-swap.service ]]; then
   sudo rm -f /etc/systemd/system/omarchy-hibernate-swap.service /run/omarchy-hibernate-swap
 fi
 sudo rm -f /etc/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf
+sudo rm -f /usr/lib/systemd/system-sleep/omarchy-hibernate-zram || exit 1
 sudo systemctl daemon-reload
 
 # Remove swapfile

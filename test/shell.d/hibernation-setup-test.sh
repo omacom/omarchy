@@ -11,7 +11,9 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 rtmp=$(mktemp -d)
 trap 'rm -rf "$rtmp"' EXIT
 mkdir -p "$rtmp/bin" "$rtmp/sys" "$rtmp/sleep"
-sed -e "s|/sys/power/|$rtmp/sys/|g" \
+echo 'MemTotal: 32505856 kB' >"$rtmp/meminfo"
+sed -e "s|/proc/meminfo|$rtmp/meminfo|g" \
+  -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|/swap/swapfile|$rtmp/swapfile|g" \
@@ -25,9 +27,20 @@ for command in omarchy-hw-aarch64-apple omarchy-hw-aarch64 omarchy-sleep-disable
 done
 printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
-printf '#!/bin/bash\necho "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\n' >"$rtmp/bin/systemctl"
+printf '#!/bin/bash\n[[ $1 == is-active ]] || echo "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\n' >"$rtmp/bin/systemctl"
 printf '#!/bin/bash\n[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"\nexit 0\n' >"$rtmp/bin/swapon"
-printf '#!/bin/bash\nif [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi\nexit 0\n' >"$rtmp/bin/btrfs"
+cat >"$rtmp/bin/btrfs" <<'SH'
+#!/bin/bash
+if [[ $2 == mkswapfile ]]; then
+  echo "$4" >"$SWAP_FILE_PATH.size"
+  : >"$SWAP_FILE_PATH"
+  [[ -n $NO_SPACE ]] || echo swap >"$SWAP_FILE_PATH"
+elif [[ $1 == inspect-internal ]]; then
+  [[ ${LOOKUP:-} == fail ]] && exit 1
+  echo 4242
+fi
+exit 0
+SH
 printf '#!/bin/bash\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\nexit 0\n' >"$rtmp/bin/findmnt"
 
 # Root ownership is not the test's to give.
@@ -142,6 +155,45 @@ grep -Fqx "$rtmp/swapfile none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
   fail "setup keeps an always-on swapfile for hibernation alone" "$(cat "$rtmp/fstab" "$rtmp/systemctl" "$rtmp/out")"
 pass "setup keeps an always-on swapfile for hibernation alone"
 
+# Existing swapfiles keep their resume offset. Only a new file needs sizing.
+echo 'MemTotal: 7864320 kB' >"$rtmp/meminfo"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "setup on an existing low-memory machine" "$(<"$rtmp/out")"
+hook=$rtmp/sleep/omarchy-hibernate-zram
+[[ -x $hook ]] || fail "setup adds the zram hook to existing hibernation installs"
+sed -e "s|/proc/meminfo|$rtmp/meminfo|g" -e "s|/run/omarchy-hibernate-zram|$rtmp/marker|g" -e "s|/proc/swaps|$rtmp/swaps|g" "$hook" >"$rtmp/hook"
+sleep_hook() {
+  PATH="$rtmp/bin:$PATH" SYSTEMCTL_LOG="$rtmp/actions" SYSTEMD_SLEEP_ACTION=$2 bash "$rtmp/hook" "$1" suspend-then-hibernate
+}
+printf '/dev/zram0 partition 7864316 5138022 100\n' >"$rtmp/swaps"
+sleep_hook pre hibernate
+echo '/swap/swapfile file 7864316 2700000 0' >>"$rtmp/swaps"
+sleep_hook pre hibernate
+sed -i 's/2700000/0/' "$rtmp/swaps"
+sleep_hook pre suspend
+[[ ! -s $rtmp/actions ]] || fail "suspend or insufficient disk swap leaves zram alone"
+sleep_hook pre hibernate
+sleep_hook post hibernate
+sleep_hook post suspend
+[[ $(<"$rtmp/actions") == $'stop dev-zram0.swap systemd-zram-setup@zram0.service\nstart dev-zram0.swap' ]] ||
+  fail "only the hibernate leg drains and restores zram once" "$(<"$rtmp/actions")"
+pass "the hibernate leg drains zram only with disk swap active and restores it once"
+
+machine
+rm "$rtmp/swapfile"
+printf '#!/bin/bash\n[[ -s $1 ]]\n' >"$rtmp/bin/swaplabel"
+if NO_SPACE=1 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || [[ -e $rtmp/swapfile || -s $rtmp/fstab ]]; then
+  fail "a failed allocation leaves no empty swapfile or fstab entry"
+fi
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "fresh low-memory setup" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/swapfile.size") == "15728640k" ]] || fail "new swapfile has room for zram plus the image"
+machine
+rm "$rtmp/swapfile"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || fail "factory reset on a low-memory machine"
+[[ $(<"$rtmp/swapfile.size") == "7864320k" ]] || fail "factory reset keeps its original space requirement"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
+echo 'MemTotal: 32505856 kB' >"$rtmp/meminfo"
+pass "new low-memory swapfiles reserve room for zram and the image"
+
 machine "$uuid_line"
 printf '%s none swap defaults,pri=0 0 0\n' "$rtmp/swapfile" >"$rtmp/fstab"
 rm -rf "$rtmp/systemd" && mkdir -p "$rtmp/systemd"
@@ -224,7 +276,9 @@ pass "an ARM computer gets hibernation when its owner asks"
 
 # Removing hibernation must also drop the resume parameters (Limine's drop-in
 # here, through omarchy-boot-cmdline) and pending rebuild marker so a later setup writes a fresh offset for the new swapfile.
-sed -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
+sed -e "s|/run/omarchy-hibernate-zram|$rtmp/marker|g" \
+  -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
+  -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/swap\"|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
@@ -246,7 +300,7 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
   fail "hibernation remove deletes resume hook, Limine drop-in, and pending rebuild marker"
 [[ $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
   fail "hibernation remove deletes resume.conf before rebuilding the boot image" "$(<"$rtmp/rebuilds")"
-[[ ! -e $rtmp/systemd/omarchy-hibernate-swap.service && ! -e $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] ||
+[[ ! -e $hook && ! -e $rtmp/systemd/omarchy-hibernate-swap.service && ! -e $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] ||
   fail "hibernation remove deletes what turns the swapfile on to hibernate"
 pass "hibernation remove cleans up the Limine resume drop-in and rebuild marker"
 
@@ -308,22 +362,13 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
   fail "hibernation remove deletes partial fstab entry" "$(<"$rtmp/fstab")"
 pass "hibernation remove cleans up a partial swapfile and fstab setup"
 machine
-cat >"$rtmp/bin/free" <<'EOF'
-#!/bin/bash
-if [[ ${LC_ALL:-} == "C" ]]; then
-  printf 'Mem: 31Gi 1Gi 30Gi\n'
-else
-  printf '内存： 31Gi 1Gi 30Gi\n'
-fi
-EOF
-
 cat >"$rtmp/bin/gum" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >"$PROMPT_LOG"
 exit 1
 EOF
 
-chmod +x "$rtmp/bin/free" "$rtmp/bin/gum"
+chmod +x "$rtmp/bin/gum"
 
 LC_ALL='' PROMPT_LOG="$rtmp/prompt" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup ||
   fail "hibernation setup reaches the prompt when the kernel offers disk" "$(<"$rtmp/out")"

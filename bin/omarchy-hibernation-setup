@@ -40,6 +40,18 @@ MKINITCPIO_CONF="/etc/mkinitcpio.conf.d/omarchy_resume.conf"
 SWAP_FILE="/swap/swapfile"
 RESUME_REBUILD_PENDING="/var/lib/omarchy/hibernation-resume-rebuild"
 
+# Match the 8 GiB cutoff in install/hardware/low-memory.sh. Draining a
+# RAM-sized zram device can fill a RAM-sized swapfile before the image lands.
+MEM_TOTAL_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+[[ $MEM_TOTAL_KB =~ ^[1-9][0-9]*$ ]] || exit 1
+LOW_MEMORY_KB=9437184
+SWAP_SIZE_KB=$MEM_TOTAL_KB
+# Factory reset stages a second swapfile alongside the original. Keep its
+# existing space requirement while both roots are on disk.
+if (( MEM_TOTAL_KB <= LOW_MEMORY_KB )) && ! $NO_REBUILD; then
+  SWAP_SIZE_KB=$((2 * MEM_TOTAL_KB))
+fi
+
 # The running kernel can keep image_size while refusing hibernation, for
 # example under lockdown. An offline setup may boot a different kernel.
 kernel_allows_hibernation() {
@@ -91,6 +103,12 @@ use_swapfile_only_for_hibernation() {
     install_root_file "$OMARCHY_PATH/default/systemd/system/omarchy-hibernate-swap.service" \
       /etc/systemd/system/omarchy-hibernate-swap.service 0644 &&
     sudo systemctl enable omarchy-hibernate-swap.service || return 1
+
+  # Publish the hook only once the service can recover an interrupted drain.
+  if (( MEM_TOTAL_KB <= LOW_MEMORY_KB )); then
+    install_root_file "$OMARCHY_PATH/default/systemd/system-sleep/omarchy-hibernate-zram" \
+      /usr/lib/systemd/system-sleep/omarchy-hibernate-zram 0755 || return 1
+  fi
 
   fstab=$(awk -v file="$SWAP_FILE" '
     $1 == file && $3 == "swap" && $4 !~ /(^|,)noauto(,|$)/ {
@@ -192,8 +210,8 @@ if ! $NO_REBUILD && ! kernel_allows_hibernation; then
 fi
 
 if ! $FORCE; then
-  MEM_TOTAL_HUMAN=$(LC_ALL=C free --human | awk '/Mem/ {print $2}')
-  if ! gum confirm "Use $MEM_TOTAL_HUMAN on boot drive to make hibernation available?"; then
+  SWAP_SIZE_HUMAN=$(LC_ALL=C numfmt --from-unit=1024 --to=iec-i "$SWAP_SIZE_KB")
+  if ! gum confirm "Use $SWAP_SIZE_HUMAN on boot drive to make hibernation available?"; then
     exit 0
   fi
 fi
@@ -210,8 +228,18 @@ fi
 # Create swapfile
 if ! sudo swaplabel "$SWAP_FILE" &>/dev/null; then
   echo "Creating swapfile in Btrfs subvolume"
-  MEM_TOTAL_KB="$(awk '/MemTotal/ {print $2}' /proc/meminfo)k"
-  sudo btrfs filesystem mkswapfile -s "$MEM_TOTAL_KB" "$SWAP_FILE"
+  # mkswapfile can report success after running out of space. Only clean
+  # up a failed allocation if the path was absent when we started.
+  if [[ -e $SWAP_FILE || -L $SWAP_FILE ]]; then
+    echo "Cannot create swapfile over existing $SWAP_FILE" >&2
+    exit 1
+  fi
+  sudo btrfs filesystem mkswapfile -s "${SWAP_SIZE_KB}k" "$SWAP_FILE" || exit 1
+  if ! sudo swaplabel "$SWAP_FILE" &>/dev/null; then
+    echo "Could not create $SWAP_FILE. Check free disk space and retry." >&2
+    sudo rm -f "$SWAP_FILE"
+    exit 1
+  fi
 fi
 
 # Add swapfile to fstab

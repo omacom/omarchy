@@ -32,7 +32,7 @@ If suspend doesn't work consistently on your machine, run `omarchy toggle suspen
 
 Hibernation isn't set up until you ask for it:
 
-1. Make sure you have the disk space. Hibernation creates a `/swap` volume on your boot drive the size of your RAM, so on a 32GB machine, you'll always need 32GB+ free for it.
+1. Make sure you have the disk space. On machines with 8 GB of RAM or less, hibernation reserves twice the size of RAM on your boot drive so it can save both compressed swap and your session. Larger machines reserve the size of RAM. If you already set up hibernation on a low-memory machine and it runs out of space, remove it and run setup again to create the larger swapfile.
 2. Run `omarchy hibernation setup` in the terminal.
 3. Look for the hibernate option in the system menu (_System_ or `Super + Esc`), and see if it works consistently on your system.
 
