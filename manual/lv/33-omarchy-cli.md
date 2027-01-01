@@ -1,10 +1,10 @@
 # Komanda omarchy
 
-Omarchy parasti pārvalda ar karstajiem taustiņiem un Omarchy izvēlni (`Super + Space`). Bet viss, ko tie dara, ir arī komanda, ko vari ierakstīt terminālī: `omarchy`, Omarchy CLI (command-line interface). Tas ir īpaši noderīgi skriptiem, saviem karstajiem taustiņiem un tad, kad kopā ar tevi pie pielāgošanas vai konfigurēšanas strādā AI agents.
+Omarchy parasti vada ar karstajiem taustiņiem un Omarchy izvēlni (`Super + Space`). Bet viss, ko tie dara, ir arī komanda, ko vari ierakstīt terminālī: `omarchy`, Omarchy CLI (komandrindas saskarne). Tas ir īpaši noderīgi skriptiem, taviem pašam saviem karstajiem taustiņiem un tad, kad tev pielāgošanā vai konfigurēšanā palīdz AI aģents.
 
 Visu pieejamo vari redzēt, terminālī palaižot `omarchy`.
 
-Tas izskatās aptuveni šādi:
+Tas izskatās apmēram šādi:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Un vari iedziļināties katrā grupā:
+Un katrā grupā vari iedziļināties sīkāk:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Īstajā izvadē ir norādītas arī opcijas, ko katra komanda pieņem.
+Īstā izvade uzskaita arī katras komandas pieejamās opcijas.
 
-Arī katra komanda pieņem `--help`, neatkarīgi no tā, vai jautā par veselu grupu (`omarchy capture --help`) vai vienu komandu (`omarchy capture screenshot --help`).
+Katra komanda pieņem arī `--help`, neatkarīgi no tā, vai jautā par veselu grupu (`omarchy capture --help`) vai vienu komandu (`omarchy capture screenshot --help`).
 
 ### Izvēlnes atvēršana no termināļa
 
-Omarchy izvēlni var arī skriptēt, kas noder saviem karstajiem taustiņiem. `omarchy menu` atver to saknē, un vari pāriet tieši uz jebkuru punktu kokā, to nosaucot: `omarchy menu summon appearance.theme` ved tieši uz tēmu atlasītāju, `omarchy menu toggle system` atver sistēmas izvēlni un atkal to aizver, ja tā jau ir atvērta, un `omarchy menu close` to aizver.
+Omarchy izvēlni var arī skriptēt, kas ir ērti taviem karstajiem taustiņiem. `omarchy menu` to atver saknē, un tu vari pāriet tieši uz jebkuru koka punktu, nosaucot to vārdā: `omarchy menu summon theme` aizved tieši uz motīvu atlasītāju, `omarchy menu toggle system` atver sistēmas izvēlni un aizver to atkal, ja tā jau ir atvērta, bet `omarchy menu close` to aizver.
 
 ### Diagnostika
 
-Palaid `omarchy debug --no-sudo --print`, lai izdrukātu diagnostiku un ierakstītu `/tmp/omarchy-debug.log` bez sudo pieprasījuma. Vairāk skatī [problēmu novēršana](50-troubleshooting.md).
+Palaid `omarchy debug --no-sudo --print`, lai izdrukātu diagnostiku un ierakstītu `/tmp/omarchy-debug.log` bez sudo uzvednes. Sīkāk skati [problēmu novēršana](50-troubleshooting.md).

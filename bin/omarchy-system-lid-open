@@ -14,10 +14,16 @@ lid_closed() {
 # Hyprland can replay a switch binding while the lid is still closed, and a
 # closed lid must never light the panel. When open and locked, wake through the
 # lock service (which runs omarchy-system-wake, resumes fingerprint auth, and
-# re-arms the blank timer); fall back to omarchy-system-wake when unlocked or
-# if the shell cannot answer. Both wake paths reconcile clamshell state.
+# re-arms the blank timer). When idle blanked the displays without locking, wake
+# through the idle service, which also restarts the idle timeout. Fall back to
+# omarchy-system-wake otherwise or if the shell cannot answer. Every wake path
+# reconciles clamshell state.
+wake_through() {
+  [[ $(omarchy-shell "$1" wake 2>/dev/null) == "ok" ]]
+}
+
 if lid_closed; then
   omarchy-hyprland-monitor-clamshell
-elif ! wake_reply=$(omarchy-shell lock wake 2>/dev/null) || [[ $wake_reply != "ok" ]]; then
+elif ! wake_through lock && ! wake_through idle; then
   omarchy-system-wake >/dev/null 2>&1 || true
 fi
