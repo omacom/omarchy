@@ -92,8 +92,45 @@ def _last_answer(history: list[dict[str, str]] | None) -> str:
   return history[-1].get("content", "") if history and history[-1].get("role") == "assistant" else ""
 
 
-def _code_blocks(answer: str) -> list[str]:
+def code_blocks(answer: str) -> list[str]:
   return re.findall(r"^```[^\n]*\n(.*?)\n```[ \t]*$", answer, re.M | re.S)
+
+
+def clipboard_request(request: str) -> tuple[str, bool] | None:
+  """Distinguish a source from a destination such as 'put that on my clipboard'."""
+  words = request.lower().replace("’", "'")
+  if "clipboard" not in words or re.search(r"\b(?:don't|not|never|clipboard history|clipboard manager)\b", words):
+    return None
+  if re.search(r"\b(?:how (?:to|do i|can i|would i)|(?:without|stop) (?:reading|using|accessing)|instead of)\b", words):
+    return None
+  source = re.search(
+    r"\b(?:from|(?:what's|what is|the [\w-]+) (?:in|on)) (?:my|the) clipboard\b"
+    r"|\b(?:read|use|translate|rewrite|summarize) (?:my|the) clipboard\b", words
+  )
+  if not source or re.search(r"\b(?:copy|put|place|save|send|paste)\b|\bwrite\s+$", words[:source.start()]):
+    return None
+  # The agent only needs the task. Omi handles the copy locally.
+  copy = re.search(r"(?:\b(?:and(?: then)?|then)\b|,)\s+"
+                   r"(?:copy\b|(?:put|place|save|send|write)\b.*\b(?:back|clipboard)\b)", words[source.end():])
+  if copy:
+    return request[:source.end() + copy.start()].rstrip(" ,"), True
+  return request, False
+
+
+def clipboard_text(run: Runner) -> str:
+  # Match the shell's clipboard watcher. A password manager's private selection must stay private.
+  try:
+    offered = run(["wl-paste", "--list-types"])
+    types = offered.stdout.splitlines()
+    mime = next((t for t in types if t.split(";")[0] == "text/plain"), None)
+    if offered.returncode or not mime or "x-kde-passwordManagerHint" in types:
+      return ""
+    result = run(["wl-paste", "--no-newline", "--type", mime])
+  except UnicodeError:
+    return ""
+  if result.returncode or not result.stdout.strip() or len(result.stdout) > 32768:
+    return ""
+  return result.stdout
 
 
 def _matches(kind: str, run: Runner) -> list[dict]:
@@ -120,7 +157,7 @@ def copy_reflex(words: str, run: Runner, match_only: bool, history: list[dict[st
   else:
     answer = _last_answer(history)
     if kind == "code":
-      blocks = _code_blocks(answer)
+      blocks = code_blocks(answer)
       answer = blocks[0] if len(blocks) == 1 else ""
     if not answer or kind == "note":
       return "What would you like me to copy?"
@@ -139,7 +176,7 @@ def reflex(words: str, run: Runner, match_only: bool, history: list[dict[str, st
 
   # Spoken replies skip fenced code. Show exactly what the agent wrote if there is just one block.
   if re.fullmatch(r"(?:put|show) (?:that|the) (?:corrected )?code on (?:the )?screen", words):
-    blocks = _code_blocks(_last_answer(history))
+    blocks = code_blocks(_last_answer(history))
     if len(blocks) != 1:
       return None
     if match_only:

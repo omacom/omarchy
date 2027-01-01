@@ -2990,6 +2990,49 @@ lm_reply = execute_desktop_tool("open_panel", {"panel": "local-models"}, spawn=p
 assert panel_spawns == [["omarchy-shell", "shell", "summon", "omarchy.agents"]], panel_spawns
 assert lm_reply == "Opening local models.", lm_reply
 
+# Clipboard input goes to the chosen agent on its own, without desktop actions or earlier conversation.
+from omarchy_voice import scratchpad
+transform = "Write a test for the function from my clipboard then put the test in my clipboard"
+clip_brain = PreferredVoiceBrain("pi", router=("http://127.0.0.1:1/v1", "router", ""))
+assert try_local_reflex(transform, match_only=True) is None
+assert clip_brain.for_turn(transform) is clip_brain
+for prompt in ("Put the code on my clipboard", "Write the answer in my clipboard", "Open clipboard history", "How do I paste from my clipboard?",
+               "Rewrite your answer and put the result in my clipboard", "Don't use the text from my clipboard"):
+  assert not scratchpad.clipboard_request(prompt)
+for task in ("Refactor the code in my clipboard", "Make a shopping list from my clipboard"):
+  assert scratchpad.clipboard_request(task + ", then put it back") == (task, True)
+source_text = "def double(x):\n  return x * 2"
+generated = "def test_double():\n  assert double(3) == 6\n"
+def reply_to_clipboard(reader, prompt, history, **kwargs):
+  assert reader.agent_id == "pi" and not reader.allow_desktop_actions and not history
+  assert json.dumps(source_text) in prompt
+  yield "Here's the result.\n\n```py\n"
+  yield generated + "\n```"
+def clip_reply(text):
+  return subprocess.CompletedProcess([], 0, text)
+types = clip_reply("text/plain;charset=utf-8\n")
+read_copy = [types, clip_reply(source_text)]
+with patch.object(DefaultAgentBrain, "stream_reply", reply_to_clipboard), patch("omarchy_voice.brain._run_quiet") as run:
+  run.side_effect = [*read_copy, *read_copy, clip_reply('{"ok":true}')]
+  assert "".join(clip_brain.stream_reply(transform, [{"role": "assistant", "content": "other"}])) == "Copied."
+  assert json.loads(run.call_args.args[0][-1]) == {"action": "copy", "text": generated}
+  run.side_effect = [*read_copy, types, clip_reply("copied while waiting")]
+  assert "changed" in "".join(clip_brain.stream_reply("Translate the text from my clipboard and copy the result", []))
+  for mime in ("text/plain\nx-kde-passwordManagerHint\n", "image/png\n", ""):
+    run.side_effect = [clip_reply(mime)]
+    assert "couldn't read" in "".join(clip_brain.stream_reply(transform, []))
+  run.reset_mock()
+  list(clip_brain.stream_reply(transform, [], cancel_check=lambda: True))
+  list(PreferredVoiceBrain("pi", allow_desktop_actions=False).stream_reply(transform, []))
+  run.assert_not_called()
+with patch.object(DefaultAgentBrain, "stream_reply", return_value=iter(["It doubles a number."])), \
+     patch("omarchy_voice.brain._run_quiet", side_effect=read_copy):
+  assert "".join(clip_brain.stream_reply("Explain the function from my clipboard", [])) == "It doubles a number."
+for invalid in ("", "```py\nincomplete", "```\none\n```\n```\ntwo\n```", "```\n```\nintro\n```py\ncode\n```"):
+  with patch.object(DefaultAgentBrain, "stream_reply", return_value=iter([invalid])), \
+       patch("omarchy_voice.brain._run_quiet", side_effect=read_copy):
+    assert "unchanged" in "".join(clip_brain.stream_reply(transform, []))
+
 # Computer requests go to a running local model first, and what it reads off the screen stays with it.
 computer_status = {"models": {"glimmer": {"unit": "active", "endpoint": "http://127.0.0.1:11435/v1"}}}
 histories = {}
