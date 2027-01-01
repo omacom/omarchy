@@ -48,9 +48,12 @@ add_image() {
 
 # A kernel installed in a root.
 install_kernel() {
-  mkdir -p "$1/usr/lib/modules/$3"
+  mkdir -p "$1/usr/lib/modules/$3/kernel/fs/btrfs"
+  printf 'mod' >"$1/usr/lib/modules/$3/kernel/fs/btrfs/btrfs.ko.zst"
   echo "$2" >"$1/usr/lib/modules/$3/pkgbase"
-  touch "$1/usr/lib/modules/$3/.owned"
+  printf 'kernel/fs/btrfs/btrfs.ko.zst:\n' >"$1/usr/lib/modules/$3/modules.dep"
+  printf 'bin' >"$1/usr/lib/modules/$3/modules.dep.bin"
+  touch "$1/usr/lib/modules/$3/modules.builtin" "$1/usr/lib/modules/$3/.owned"
 }
 
 # A snapshot of a root, pinned to an image.
@@ -389,16 +392,88 @@ grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" |
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" || fail "signed fallback loader updated"
 pass "opt-in omarchy-boot-sync publishes Type 1 signed kernel, hardening switches, and signed loader"
 
-# Kernel upgrade keeps previous signed kernel bootable.
+# Kernel upgrade keeps previous signed kernel bootable while its modules remain
+# (live or stashed under .omarchy-previous), across same-version rebuilds.
 add_image live2 linux-omarchy 7.3
 mark_signed live2
 ln -sfn ../images/live2 "$test_tmp/store/current/linux-omarchy"
 install_kernel "$test_tmp/top/@" linux-omarchy 7.3
-rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+rm "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "new kernel Type 1 entry written"
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous kernel Type 1 entry kept"
 [[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] || fail "previous signed kernel kept on ESP"
+mkdir -p "$test_tmp/top/@/usr/lib/modules/7.2/build"
+printf 'hdr\n' >"$test_tmp/top/@/usr/lib/modules/7.2/build/Makefile"
+# Exercise the actual linux-modules-cleanup and systemd-remount-fs drop-in
+# commands against the isolated module tree (including a headers-owned build/).
+dropin_bin=$test_tmp/dropin-bin
+mkdir -p "$dropin_bin"
+cat >"$dropin_bin/pacman" <<SH
+#!/bin/bash
+p=\${@: -1}
+[[ \$p == "$test_tmp/top/@/usr/lib/modules/7.2" || \$p == "$test_tmp/top/@/usr/lib/modules/7.2/build" || \$p == "$test_tmp/top/@/usr/lib/modules/7.3"* ]]
+SH
+chmod +x "$dropin_bin/pacman"
+cleanup_cmd=$(sed -n "s|^ExecStart=/bin/bash -ec '\(.*\)'$|\1|p" "$ROOT/etc/systemd/system/linux-modules-cleanup.service.d/10-keep-previous-kernel.conf")
+cleanup_cmd=${cleanup_cmd//\$\$/\$}
+cleanup_cmd=${cleanup_cmd//%v/7.3}
+cleanup_cmd=${cleanup_cmd//\/usr\/lib\/modules/$test_tmp\/top\/@\/usr\/lib\/modules}
+cleanup_cmd=${cleanup_cmd//\/var\/lib\/omarchy\/boot/$test_tmp\/store}
+PATH="$dropin_bin:$PATH" bash -ec "$cleanup_cmd" || fail "linux-modules-cleanup drop-in failed"
+[[ -f $test_tmp/top/@/usr/lib/modules/.omarchy-previous/7.2/kernel/fs/btrfs/btrfs.ko.zst ]] ||
+  fail "cleanup drop-in stashed unowned previous kernel modules"
+[[ -f $test_tmp/top/@/usr/lib/modules/7.2/build/Makefile && ! -e $test_tmp/top/@/usr/lib/modules/7.2/modules.builtin ]] ||
+  fail "cleanup drop-in kept headers-owned build/ while stashing unowned kernel modules"
+# Resume cleanup after the kernel directory was removed but pkgbase survived.
+prev_modules=$test_tmp/top/@/usr/lib/modules
+cp "$prev_modules/.omarchy-previous/7.2/pkgbase" "$prev_modules/7.2/"
+PATH="$dropin_bin:$PATH" bash -ec "$cleanup_cmd" || fail "resume cleanup of shared directory"
+[[ ! -e $prev_modules/7.2/pkgbase && -f $prev_modules/7.2/build/Makefile ]] || fail "remove downgrade conflicts and preserve headers"
+add_image live2b linux-omarchy 7.3
+mark_signed live2b
+ln -sfn ../images/live2b "$test_tmp/store/current/linux-omarchy"
+run_sb_sync sync >/dev/null
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "stashed previous kernel kept across same-version rebuild"
+# Simulate booting Omarchy (previous) 7.2 into the headers-only directory:
+# systemd-remount-fs drop-in must restore the modules while preserving build/,
+# and load zram when zram-generator ran before those modules were restored.
+remount_cmd=$(sed -n "s|^ExecStartPost=/bin/bash -ec '\(.*\)'$|\1|p" "$ROOT/etc/systemd/system/systemd-remount-fs.service.d/10-omarchy-previous-modules.conf")
+remount_cmd=${remount_cmd//\$\$/\$}
+remount_cmd=${remount_cmd//%v/7.2}
+remount_cmd=${remount_cmd//\/usr\/lib\/modules/$test_tmp\/top\/@\/usr\/lib\/modules}
+mkdir -p "$test_tmp/gen/systemd-zram-setup@zram0.service.d" "$test_tmp/gen/systemd-zram-setup@zram1.service.d" "$test_tmp/sys-block"
+remount_cmd=${remount_cmd//\/run\/systemd\/generator/$test_tmp\/gen}
+remount_cmd=${remount_cmd//\/sys\/class\/zram-control/$test_tmp\/sys-zram-control}
+remount_cmd=${remount_cmd//\/sys\/block/$test_tmp\/sys-block}
+cat >"$dropin_bin/modprobe" <<EOF
+#!/bin/bash
+[[ -s "$test_tmp/top/@/usr/lib/modules/7.2/modules.dep.bin" && -f "$test_tmp/top/@/usr/lib/modules/7.2/kernel/fs/btrfs/btrfs.ko.zst" ]] || exit 1
+printf '%s\n' "\$*" >"$test_tmp/modprobe.log"
+mkdir -p "$test_tmp/sys-zram-control" "$test_tmp/sys-block/zram0"
+: >"$test_tmp/sys-zram-control/hot_add"
+EOF
+cat >"$dropin_bin/cat" <<EOF
+#!/bin/bash
+if [[ \$1 == "$test_tmp/sys-zram-control/hot_add" ]]; then
+  printf 'hot_add\n' >>"$test_tmp/hot_add.log"
+  mkdir -p "$test_tmp/sys-block/zram1"
+  printf '1\n'
+  exit 0
+fi
+exec /usr/bin/cat "\$@"
+EOF
+chmod +x "$dropin_bin/modprobe" "$dropin_bin/cat"
+PATH="$dropin_bin:$PATH" bash -ec "$remount_cmd" || fail "systemd-remount-fs drop-in failed"
+[[ -f $test_tmp/top/@/usr/lib/modules/7.2/kernel/fs/btrfs/btrfs.ko.zst && -f $test_tmp/top/@/usr/lib/modules/7.2/modules.builtin && -f $test_tmp/top/@/usr/lib/modules/7.2/build/Makefile && ! -e $test_tmp/top/@/usr/lib/modules/.omarchy-previous/7.2 ]] ||
+  fail "remount drop-in restored stashed modules into headers-only dir and cleaned up stash"
+[[ $(/usr/bin/cat "$test_tmp/modprobe.log" 2>/dev/null) == "-q zram" && -d $test_tmp/sys-block/zram1 && $(/usr/bin/cat "$test_tmp/hot_add.log" 2>/dev/null) == "hot_add" ]] ||
+  fail "remount drop-in loads zram and hot-adds secondary devices after restoring previous kernel modules"
+rm -rf "$test_tmp/top/@/usr/lib/modules/7.2" "$test_tmp/top/@/usr/lib/modules/.omarchy-previous"
+run_sb_sync sync >/dev/null
+[[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous entry removed when modules are gone"
+[[ ! -L $test_tmp/store/previous/linux-omarchy ]] || fail "previous store link released when modules are gone"
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2b.conf ]] || fail "live kernel kept when previous modules removed"
 pass "kernel upgrade keeps previous signed kernel bootable"
 
 # Unsigned and dual-signed (signature 2) kernels are refused in Secure Boot mode.
@@ -407,7 +482,7 @@ ln -sfn ../images/badimg "$test_tmp/store/current/linux-omarchy"
 install_kernel "$test_tmp/top/@" linux-omarchy 7.4
 rm -rf "$test_tmp/top/@/usr/lib/modules/7.3"
 ! run_sb_sync sync >/dev/null 2>&1 || fail "unsigned kernel refused when secure_boot=enabled"
-[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "previous signed entry kept after refusal"
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2b.conf ]] || fail "previous signed entry kept after refusal"
 printf 'SIGNED-BY-OMARCHY-CA\nRESIGNED-BY-SBCTL\n' >"$test_tmp/store/images/badimg/vmlinuz"
 ! run_sb_sync sync >/dev/null 2>&1 || fail "dual-signed (signature 2) kernel refused when secure_boot=enabled"
 pass "omarchy-boot-sync refuses unsigned and dual-signed kernels when secure_boot=enabled"

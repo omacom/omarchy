@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Фонт"
   },
-  "appearance.font.install": {
-    "label": "Инсталирај",
-    "title": "Инсталирај фонт"
-  },
   "appearance.top-bar": {
     "label": "Трака менија"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "Уређивач"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "Игре"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "update.kernel": {
     "label": "Кернел"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Тастатура"
@@ -1369,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Кина"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1421,7 +1390,7 @@
     "label": "Искључи gcr агент"
   },
   "appearance.voice-effect": {
-    "label": "Omi ефекат"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Хармоничне траке"
@@ -1765,13 +1734,28 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Обилазак са Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Укључи видљиве пречице"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Искључи видљиве пречице"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Корисници"
+  },
+  "setup.users.add": {
+    "label": "Додај"
   }
 }

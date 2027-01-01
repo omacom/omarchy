@@ -220,8 +220,8 @@ height = 64
 size = 8
 
 [shell.omi]
-shape = "blocks"
-colors = "#008000 #c0c000 #ff0000"
+shape = "clippy"
+colors = "#a8a8b4 #ffffa0"
 
 [shell.polkit]
 background = "#c0c0c0"
