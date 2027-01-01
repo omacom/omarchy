@@ -628,3 +628,325 @@ output=$(lua_scan) || fail "Lua bind scan ends an indexed walk over a stub colle
 [[ $output != *"lua bind scan failed"* ]] || fail "Lua bind scan does not abort on an indexed walk over a stub collection ($output)"
 grep -qF $'64\tKeybindings menu\tK\texec\tomarchy-menu keybindings' <<<"$output" || fail "Lua bind scan reports binds declared after an indexed walk (got: $output)"
 pass "Lua bind scan ends an indexed walk over a stub collection and keeps the binds after it"
+
+# --- Rust fast-path byte-for-byte parity & jq-bypass verification ---
+rust_core=""
+for candidate in \
+  "$ROOT/bin/omarchy-menu-keybindings-core" \
+  "$ROOT/cmd/omarchy-menu-keybindings/build/omarchy-menu-keybindings-core" \
+  "$ROOT/cmd/omarchy-menu-keybindings/target/release/omarchy-menu-keybindings-core"; do
+  if [[ -x $candidate ]]; then
+    rust_core="$candidate"
+    break
+  fi
+done
+
+if [[ -z $rust_core ]]; then
+  skip "omarchy-menu-keybindings-core not built; skipping Rust-vs-Bash parity checks"
+else
+  parity_dir="$tmpdir/parity"
+  parity_home="$parity_dir/home"
+  parity_stub="$parity_dir/stub"
+  parity_no_jq="$parity_dir/no-jq"
+  mkdir -p "$parity_home/.config" "$parity_stub" "$parity_no_jq" "$parity_dir/platform" "$parity_dir/i18n/default/i18n/da"
+  cp -r "$ROOT/config/hypr" "$parity_home/.config/hypr"
+  cp "$ROOT/default/i18n/locales.json" "$parity_dir/i18n/default/i18n/"
+  cp -a "$ROOT/default/hypr" "$parity_dir/i18n/default/"
+  printf '%s\n' \
+    '{"Terminal": "Terminal (da)", "Close window": "Luk vindue", "Switch to workspace %1": "Skift til arbejdsområde %1", "Move window silently to workspace %1": "Flyt vindue stille til arbejdsområde %1"}' \
+    >"$parity_dir/i18n/default/i18n/da/keybindings.json"
+  printf 'da\n' >"$parity_dir/lang-da"
+  printf '%s\n' 'XF86MonBrightnessUp F2' 'XF86MonBrightnessDown F1' >"$parity_dir/platform/key-names"
+
+  parity_menu="$parity_dir/omarchy-menu-keybindings"
+  platform_root_copy "$ROOT/bin/omarchy-menu-keybindings" "$parity_menu" "$parity_dir/platform"
+
+  # Poisoned jq stub proves the Rust fast-path skips jq even for i18n translation.
+  cat >"$parity_no_jq/jq" <<SH
+#!/bin/bash
+touch "$parity_dir/jq-was-called"
+echo "unexpected jq invocation on Rust fast path" >&2
+exit 99
+SH
+  chmod +x "$parity_no_jq/jq"
+
+  cat >"$parity_stub/hyprctl" <<'SH'
+#!/bin/bash
+case "$1" in
+  binds)
+    cat <<'BINDS'
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + K
+	keycode: 0
+	catchall: false
+	description: Keybindings
+	dispatcher: __lua
+	arg: 
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + SPACE
+	keycode: 0
+	catchall: false
+	description: Omarchy menu
+	dispatcher: HL.Dispatcher(global)
+	arg: 371
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + RETURN
+	keycode: 0
+	catchall: false
+	description: Terminal
+	dispatcher: function: 0x55c70da57d20
+	arg: 18
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + W
+	keycode: 0
+	catchall: false
+	description: Close window
+	dispatcher: HL.Dispatcher(close)
+	arg: 101
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + Q
+	keycode: 0
+	catchall: false
+	description: Close window
+	dispatcher: HL.Dispatcher(close)
+	arg: 102
+bind
+	modmask: 65
+	submap: 
+	key: SUPER SHIFT + Q
+	keycode: 0
+	catchall: false
+	description: Calculator
+	dispatcher: exec
+	arg: omacalc
+bind
+	modmask: 0
+	submap: 
+	key: XF86Calculator
+	keycode: 0
+	catchall: false
+	description: Calculator
+	dispatcher: exec
+	arg: omacalc
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + code:20
+	keycode: 20
+	catchall: false
+	description: Expand window left
+	dispatcher: exec
+	arg: ~/.local/share/omarchy/bin/omarchy-resize left
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + code:21
+	keycode: 21
+	catchall: false
+	description: Shrink window left
+	dispatcher: exec
+	arg: ~/.local/share/omarchy/bin/omarchy-resize right
+bind
+	modmask: 64
+	submap: 
+	key: 
+	keycode: 49
+	catchall: false
+	description: Toggle Quake console
+	dispatcher: exec
+	arg: true
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + comma
+	keycode: 0
+	catchall: false
+	description: Dismiss, invoke, or focus
+	dispatcher: exec
+	arg: omarchy-notification-act
+bind
+	modmask: 64
+	submap: 
+	key: mouse:272
+	keycode: 0
+	catchall: false
+	description: Move window
+	dispatcher: movewindow
+	arg: 
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + 3
+	keycode: 0
+	catchall: false
+	description: Switch to workspace 3
+	dispatcher: workspace
+	arg: 3
+bind
+	modmask: 73
+	submap: 
+	key: SUPER SHIFT ALT + 10
+	keycode: 0
+	catchall: false
+	description: Move window silently to workspace 10
+	dispatcher: movetoworkspacesilent
+	arg: 10
+bind
+	modmask: 1
+	submap: 
+	key: XF86MonBrightnessUp
+	keycode: 0
+	catchall: false
+	description: Keyboard brightness up
+	dispatcher: exec
+	arg: omarchy-brightness-keyboard up
+bind
+	modmask: 64
+	submap: 
+	key: SUPER + M
+	keycode: 0
+	catchall: false
+	description: 
+	dispatcher: exec
+	arg: omarchy-launch-app -- spotify
+bind
+	modmask: 64
+	submap: 
+	key: code:201
+	keycode: 201
+	catchall: false
+	description: Copilot
+	dispatcher: exec
+	arg: true
+bind
+	modmask: 0
+	submap: 
+	key: switch:on:Lid Switch
+	keycode: 0
+	catchall: false
+	description: 
+	dispatcher: HL.Dispatcher(exec_cmd)
+	arg: 77
+BINDS
+    ;;
+  devices)
+    echo "active keymap: German"
+    ;;
+  -j)
+    if [[ $2 == getoption && $3 == "input:kb_layout" ]]; then
+      echo '{"str": "de"}'
+    elif [[ $2 == getoption && $3 == "input:kb_variant" ]]; then
+      echo '{"str": ""}'
+    fi
+    ;;
+esac
+SH
+  chmod +x "$parity_stub/hyprctl"
+
+  # 1. English --records & --print parity
+  rm -f "$parity_dir/jq-was-called"
+  env -i LC_ALL=C.UTF-8 PATH="$parity_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-bash-en" OMARCHY_PATH="$ROOT" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=1 \
+    bash "$parity_menu" --records >"$parity_dir/bash-en.records"
+  env -i LC_ALL=C.UTF-8 PATH="$(dirname "$rust_core"):$parity_no_jq:$parity_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-rust-en" OMARCHY_PATH="$ROOT" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=0 \
+    bash "$parity_menu" --records >"$parity_dir/rust-en.records"
+  [[ ! -e $parity_dir/jq-was-called ]] ||
+    fail "Rust fast-path must never invoke jq (--records)"
+  cmp -s "$parity_dir/bash-en.records" "$parity_dir/rust-en.records" ||
+    fail "Rust fast-path --records matches Bash byte-for-byte (en)" "$(diff -u "$parity_dir/bash-en.records" "$parity_dir/rust-en.records")"
+  pass "Rust fast-path --records matches Bash byte-for-byte (en, jq bypassed)"
+
+  env -i LC_ALL=C.UTF-8 PATH="$parity_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-bash-en" OMARCHY_PATH="$ROOT" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=1 \
+    bash "$parity_menu" --print >"$parity_dir/bash-en.print"
+  env -i LC_ALL=C.UTF-8 PATH="$(dirname "$rust_core"):$parity_no_jq:$parity_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-rust-en" OMARCHY_PATH="$ROOT" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=0 \
+    bash "$parity_menu" --print >"$parity_dir/rust-en.print"
+  [[ ! -e $parity_dir/jq-was-called ]] ||
+    fail "Rust fast-path must never invoke jq (--print)"
+  cmp -s "$parity_dir/bash-en.print" "$parity_dir/rust-en.print" ||
+    fail "Rust fast-path --print matches Bash byte-for-byte (en)" "$(diff -u "$parity_dir/bash-en.print" "$parity_dir/rust-en.print")"
+  pass "Rust fast-path --print matches Bash byte-for-byte (en, cached, jq bypassed)"
+
+  # 2. Non-English (da) --records parity with jq completely blocked on Rust path
+  rm -f "$parity_dir/jq-was-called"
+  env -i LC_ALL=C.UTF-8 PATH="$parity_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-bash-da" OMARCHY_PATH="$parity_dir/i18n" \
+    OMARCHY_LANGUAGE_FILE="$parity_dir/lang-da" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=1 \
+    bash "$parity_menu" --records >"$parity_dir/bash-da.records"
+  env -i LC_ALL=C.UTF-8 PATH="$(dirname "$rust_core"):$parity_no_jq:$parity_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-rust-da" OMARCHY_PATH="$parity_dir/i18n" \
+    OMARCHY_LANGUAGE_FILE="$parity_dir/lang-da" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=0 \
+    bash "$parity_menu" --records >"$parity_dir/rust-da.records"
+  [[ ! -e $parity_dir/jq-was-called ]] ||
+    fail "Rust fast-path must never invoke jq (even for i18n translation)"
+  cmp -s "$parity_dir/bash-da.records" "$parity_dir/rust-da.records" ||
+    fail "Rust fast-path --records matches Bash byte-for-byte (da i18n)" "$(diff -u "$parity_dir/bash-da.records" "$parity_dir/rust-da.records")"
+  grep -qF 'Skift til arbejdsområde 3' "$parity_dir/rust-da.records" ||
+    fail "Rust fast-path translates numbered descriptions without jq" "$(cat "$parity_dir/rust-da.records")"
+  pass "Rust fast-path --records matches Bash byte-for-byte (da i18n, jq bypassed)"
+
+  # 3. No active Hyprland session / no reported binds: --print/-p exits 0 while --records exits 1 (no cache written)
+  empty_stub="$parity_dir/empty-stub"
+  mkdir -p "$empty_stub"
+  cat >"$empty_stub/hyprctl" <<'SH'
+#!/bin/bash
+exit 1
+SH
+  chmod +x "$empty_stub/hyprctl"
+
+  for flag in --print -p; do
+    bash_status=0
+    env -i LC_ALL=C.UTF-8 PATH="$empty_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+      XDG_CACHE_HOME="$parity_dir/cache-empty-bash-$flag" OMARCHY_PATH="$ROOT" \
+      OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=1 \
+      bash "$parity_menu" "$flag" >"$parity_dir/bash-empty-$flag.out" || bash_status=$?
+    rust_status=0
+    env -i LC_ALL=C.UTF-8 PATH="$(dirname "$rust_core"):$parity_no_jq:$empty_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+      XDG_CACHE_HOME="$parity_dir/cache-empty-rust-$flag" OMARCHY_PATH="$ROOT" \
+      OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=0 \
+      bash "$parity_menu" "$flag" >"$parity_dir/rust-empty-$flag.out" || rust_status=$?
+    (( bash_status == 0 && rust_status == 0 )) ||
+      fail "both Bash and Rust $flag exit 0 without an active Hyprland session" "bash=$bash_status rust=$rust_status"
+    cmp -s "$parity_dir/bash-empty-$flag.out" "$parity_dir/rust-empty-$flag.out" ||
+      fail "Rust $flag output matches Bash without Hyprland binds" "$(diff -u "$parity_dir/bash-empty-$flag.out" "$parity_dir/rust-empty-$flag.out")"
+    [[ ! -d $parity_dir/cache-empty-rust-$flag/omarchy ]] ||
+      fail "Rust $flag does not cache static-only output when no binds are reported"
+  done
+  pass "Rust fast-path --print/-p matches Bash exit 0 and static output without Hyprland binds"
+
+  bash_rec_status=0
+  env -i LC_ALL=C.UTF-8 PATH="$empty_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-empty-bash-records" OMARCHY_PATH="$ROOT" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=1 \
+    bash "$parity_menu" --records >"$parity_dir/bash-empty-records.out" || bash_rec_status=$?
+  rust_rec_status=0
+  env -i LC_ALL=C.UTF-8 PATH="$(dirname "$rust_core"):$parity_no_jq:$empty_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-empty-rust-records" OMARCHY_PATH="$ROOT" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=0 \
+    bash "$parity_menu" --records >"$parity_dir/rust-empty-records.out" || rust_rec_status=$?
+  (( bash_rec_status == 1 && rust_rec_status == 1 )) ||
+    fail "both Bash and Rust --records exit 1 without an active Hyprland session" "bash=$bash_rec_status rust=$rust_rec_status"
+  cmp -s "$parity_dir/bash-empty-records.out" "$parity_dir/rust-empty-records.out" ||
+    fail "Rust --records output matches Bash without Hyprland binds" "$(diff -u "$parity_dir/bash-empty-records.out" "$parity_dir/rust-empty-records.out")"
+  [[ ! -d $parity_dir/cache-empty-rust-records/omarchy ]] ||
+    fail "Rust --records does not cache static-only output when no binds are reported"
+  pass "Rust fast-path --records matches Bash exit 1 and static output without Hyprland binds"
+fi

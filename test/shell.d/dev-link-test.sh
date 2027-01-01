@@ -344,6 +344,56 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+# Rust cores under cmd/*/Cargo.toml build into bin/ on dev link and gracefully
+# remove stale binaries in all three locations when cargo fails without aborting.
+rust_checkout=$(make_checkout rust-checkout)
+mkdir -p "$rust_checkout/cmd/omarchy-menu-keybindings/build" "$rust_checkout/cmd/omarchy-menu-keybindings/target/release"
+touch "$rust_checkout/cmd/omarchy-menu-keybindings/Cargo.toml"
+cat >"$stub_bin/cargo" <<'SH'
+#!/bin/bash
+if [[ $1 == "build" && $PWD == */cmd/omarchy-menu-keybindings && $* == *"--target-dir $PWD/target"* ]]; then
+  mkdir -p target/release
+  printf '#!/bin/bash\necho built-rust-core\n' >target/release/omarchy-menu-keybindings-core
+  chmod +x target/release/omarchy-menu-keybindings-core
+fi
+SH
+chmod +x "$stub_bin/cargo"
+run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-menu-keybindings-core ]] || fail "dev link builds the checkout's Rust cores"
+pass "dev link builds the checkout's Rust cores"
+
+# When cargo fails, dev link warns, keeps going, and drops stale binaries in all three locations.
+touch "$rust_checkout/cmd/omarchy-menu-keybindings/build/omarchy-menu-keybindings-core"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-menu-keybindings-core &&
+   ! -e $rust_checkout/cmd/omarchy-menu-keybindings/build/omarchy-menu-keybindings-core &&
+   ! -e $rust_checkout/cmd/omarchy-menu-keybindings/target/release/omarchy-menu-keybindings-core ]] ||
+  fail "dev link removes stale Rust core binaries in all three locations when cargo fails"
+grep -q 'sudo' "$log_file" || fail "dev link completes when a Rust core fails to build" "$(cat "$log_file")"
+grep -F "Warning: couldn't build omarchy-menu-keybindings-core" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when Rust core build fails" "$(cat "$test_tmp/rust-fallback.err")"
+pass "dev link warns, does not abort, and clears stale Rust cores in all three locations when cargo fails"
+
+# omarchy-update-dev also clears stale Rust cores in all three locations on rebuild failure after pull.
+mkdir -p "$git_work/cmd/omarchy-menu-keybindings/build" "$git_work/cmd/omarchy-menu-keybindings/target/release"
+touch "$git_work/cmd/omarchy-menu-keybindings/Cargo.toml" \
+  "$git_work/bin/omarchy-menu-keybindings-core" \
+  "$git_work/cmd/omarchy-menu-keybindings/build/omarchy-menu-keybindings-core" \
+  "$git_work/cmd/omarchy-menu-keybindings/target/release/omarchy-menu-keybindings-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m rust-update
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/rust-update.err"
+[[ ! -e $git_work/bin/omarchy-menu-keybindings-core &&
+   ! -e $git_work/cmd/omarchy-menu-keybindings/build/omarchy-menu-keybindings-core &&
+   ! -e $git_work/cmd/omarchy-menu-keybindings/target/release/omarchy-menu-keybindings-core ]] ||
+  fail "omarchy-update-dev removes stale Rust core binaries in all three locations when cargo fails"
+grep -F "Warning: couldn't build omarchy-menu-keybindings-core" "$test_tmp/rust-update.err" >/dev/null ||
+  fail "omarchy-update-dev warns when Rust core rebuild fails" "$(cat "$test_tmp/rust-update.err")"
+pass "omarchy-update-dev clears stale Rust cores in all three locations when cargo fails"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 
