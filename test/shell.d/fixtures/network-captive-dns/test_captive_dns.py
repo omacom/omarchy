@@ -222,6 +222,17 @@ class CaptiveDnsTests(unittest.TestCase):
     dot_mock.assert_not_called()
     udp_mock.assert_called_once()
 
+  def test_resolved_standard_ports_follow_the_transport(self):
+    for mode, port, expected in (("yes", 53, 853), ("no", 853, 53)):
+      with self.subTest(mode=mode):
+        server = f"9.9.9.9:{port}#dns.quad9.net"
+        self.conf.write_text(f"[global-dns-domain-*]\nservers={server}\n")
+        self.resolved_conf.write_text(f"[Resolve]\nDNSOverTLS={mode}\nDNS={server}\n")
+        with mock.patch.object(mod, "probe_dot") as dot, mock.patch.object(mod, "probe_udp") as udp:
+          mod.probe_pinned_servers(mod.read_pinned_servers())
+        probe = dot if mode == "yes" else udp
+        self.assertEqual(probe.call_args.kwargs["port"], expected)
+
   def test_same_ip_keeps_each_tls_name_with_its_port(self):
     pins = "9.9.9.9:8853#first.test 9.9.9.9:9853#second.test"
     for nm, resolved in (("dns+udp://9.9.9.9", pins), (pins.replace(" ", ","), "")):

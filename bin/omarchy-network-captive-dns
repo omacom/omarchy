@@ -286,6 +286,9 @@ def probe_pinned_servers(servers: list[str], dev: str | None = None, timeout: fl
       if (port is None or p == port) and (sni is None or name == sni)
     ]
     for target_port, name in matches or [(port, sni)]:
+      # resolved treats either standard DNS port as the default for the active transport.
+      if matches and target_port in (53, 853):
+        target_port = None
       if mode != "no" and probe_dot(addr, query, sni=name, dev=dev, timeout=timeout, port=target_port or 853):
         return True
       if mode != "yes" and probe_udp(addr, query, dev=dev, timeout=timeout, port=target_port or 53):
