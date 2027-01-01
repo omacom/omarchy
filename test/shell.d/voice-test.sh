@@ -67,6 +67,12 @@ assert.strictEqual(arabicReply.replyText, "هذه إجابة.");
 assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
 
+assert.strictEqual(m.nearestHue(0.4, [0.1, 0.35, 0.7]), 1);
+assert.strictEqual(m.nearestHue(0.95, [0.5, 0.05]), 1, "the color wheel goes around");
+assert.strictEqual(m.nearestHue(0.2, [-1, 0.6]), 1, "a gray is near no hue");
+assert.strictEqual(m.nearestHue(-1, [0.1, 0.6]), -1, "a gray stays a gray");
+assert.strictEqual(m.nearestHue(0.4, []), -1);
+
 assert.strictEqual(m.normalizeEffectName("HALO"), "halo");
 assert.strictEqual(m.normalizeEffectName("../evil"), "auto");
 assert.strictEqual(m.effectFromConfig(JSON.stringify({ voice: "woman", effect: "ribbons" })), "ribbons");
@@ -118,6 +124,7 @@ from omarchy_voice.brain import (
   _extract_dictation_text,
   _has_local_dictate_intent,
   _wait_for_app_focus,
+  _web_lookup_tool,
   _open_app_tool,
   _phonetic_similarity,
   discover_local_model,
@@ -293,6 +300,26 @@ joined = " ".join(out)
 assert "ignore me" not in joined and "https://" not in joined and "**" not in joined and "`" not in joined
 assert "the docs" in joined and len(out) >= 2
 assert sanitize_spoken_text("# Hello **world** `foo`") == "Hello world foo"
+inline_fence = SpokenProseChunker()
+inline_out = inline_fence.feed("Run ```ls -la``` and check the output carefully.") + inline_fence.flush()
+assert inline_out == ["Run", "and check the output carefully."], inline_out
+split_fence = SpokenProseChunker()
+split_out = split_fence.feed("Run ```code``") + split_fence.feed("` Then continue speaking.") + split_fence.flush()
+assert split_out == ["Run", "Then continue speaking."], split_out
+
+# --- _web_lookup_tool: encode slashes in Wikipedia titles and unescape fallback snippets ---
+wiki_seen_urls = []
+def _fake_wiki_urlopen(req, timeout=None):
+  url = req.full_url if hasattr(req, "full_url") else str(req)
+  wiki_seen_urls.append(url)
+  if "action=query" in url:
+    hit = {"title": "AC/DC", "snippet": "Rock &amp; roll &#039;band&#039;"}
+    return io.BytesIO(json.dumps({"query": {"search": [hit]}}).encode())
+  raise RuntimeError("summary unavailable")
+with patch("urllib.request.urlopen", side_effect=_fake_wiki_urlopen):
+  wiki_fallback = _web_lookup_tool("AC/DC")
+assert any(u.endswith("/page/summary/AC%2FDC") for u in wiki_seen_urls), wiki_seen_urls
+assert "Rock & roll 'band'" in wiki_fallback and "&amp;" not in wiki_fallback, wiki_fallback
 
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []
@@ -420,6 +447,10 @@ assert try_local_reflex("open nytimes.com in a browser", runner=fake_run, spawn=
 assert spawned[-1] == ["omarchy-launch-browser", "https://nytimes.com"]
 assert try_local_reflex("open nytimes.com in a private tab", runner=fake_run, spawn=spawned.append) == "Opening nytimes.com."
 assert spawned[-1] == ["omarchy-launch-browser", "--private", "https://nytimes.com"]
+try_local_reflex("Open https://example.org/Docs?ID=AbC in a private tab", spawn=spawned.append)
+assert spawned[-1] == ["omarchy-launch-browser", "--private", "https://example.org/Docs?ID=AbC"]
+try_local_reflex("open example.org?q=Test", spawn=spawned.append)
+assert spawned[-1] == ["omarchy-launch-browser", "https://example.org?q=Test"]
 assert try_local_reflex("set brightness to 75 percent", runner=fake_run, spawn=spawned.append) == "Brightness set to 75 percent."
 assert calls[-1] == ["omarchy-brightness-display", "75%"]
 
@@ -434,6 +465,22 @@ assert _open_app_tool("HEY mail", spawn=spawned.append, app_dirs=[fake_apps]) ==
 assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "HEY.desktop"]
 assert try_local_reflex("open HiddenApp", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
 assert try_local_reflex("open the pull request from yesterday", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
+
+# Search the same desktop IDs as gtk-launch, including user overrides.
+user_apps = tmp / "data/applications"
+shared_apps = tmp / "export/applications"
+user_apps.mkdir(parents=True)
+(shared_apps / "tools").mkdir(parents=True)
+(user_apps / "clock.desktop").write_text("[Desktop Entry]\nName=時計\nExec=clock\n")
+(user_apps / "old.desktop").write_text("[Desktop Entry]\nHidden = true\nName=Legacy\n")
+(shared_apps / "old.desktop").write_text("[Desktop Entry]\nName=Legacy\nExec=old\n")
+(shared_apps / "tools/chart.desktop").write_text("[Desktop Entry]\nName = Charts\nExec=chart\n")
+with patch.dict(os.environ, XDG_DATA_HOME=str(user_apps.parent), XDG_DATA_DIRS=str(shared_apps.parent)):
+  assert try_local_reflex("open 時計", spawn=spawned.append) == "Opening 時計."
+  assert spawned[-1][-1] == "clock.desktop"
+  assert _open_app_tool("Charts", spawn=spawned.append) == "exit=0"
+  assert spawned[-1][-1] == "tools-chart.desktop"
+  assert try_local_reflex("open Legacy", spawn=spawned.append) is None
 
 # --- Safe app opener never spawns missing programs ---
 app_spawned = []
@@ -665,9 +712,11 @@ try:
   assert rb._execute_local("open_app", {"name": "login"}, user_text="Log in as me.") is None
   assert rb._execute_local("desktop_action", {"action": "set_timer", "minutes": 1, "label": "CEO"}, user_text="Running as CEO.") is None
   assert rb._execute_local("desktop_action", {"action": "set_timer", "minutes": 5, "label": "tea"}, user_text="Set a 5 minute timer for tea") == "Timer set for 5 minutes for tea."
+  assert rb._execute_local("desktop_action", {"action": "set_timer", "minutes": 5, "label": "Pay $$20"}, user_text="Set a 5 minute timer for Pay $$20") == "Timer set for 5 minutes for Pay $$20."
   timer = router_spawned[-1]
   assert timer[:4] == ["systemd-run", "--user", "--quiet", "--collect"] and timer[5] == "--timer-property=AccuracySec=1s", timer
   assert abs(int(timer[4].removeprefix("--on-calendar=@")) - time.time() - 300) < 30, timer
+  assert timer[7:] == ["--expand-environment=no", "omarchy-notification-send", "Omarchy Timer", "Timer done: Pay $$20"]
 
   # 4. Coding task -> escalate(target=agent) routes to default agent!
   esc_out = "".join(rb.stream_reply("Audit the auth middleware", [], on_filler=fillers_heard.append))
@@ -1915,6 +1964,17 @@ done = {call.args[0]: call.args[4] for call in told["ask"].call_args_list}
 assert done["tour.close"]("a") and not done["tour.close"]("b")
 assert done["tour.move"]("a,3,3") and not done["tour.move"]("b,special:agent,special:agent")
 
+# Two fast cores with two threads each, and four slow ones.
+for cpu in range(8):
+  core = tmp / f"cpus/cpu{cpu}"
+  (core / "topology").mkdir(parents=True)
+  (core / "topology/thread_siblings_list").write_text(f"{cpu // 2 * 2}-{cpu // 2 * 2 + 1}" if cpu < 4 else str(cpu))
+  (core / "cpufreq").mkdir()
+  (core / "cpufreq/cpuinfo_max_freq").write_text("5000000" if cpu < 4 else "3600000")
+with patch("os.sched_getaffinity", return_value=set(range(8))):
+  assert speech._fast_cores(tmp / "cpus") == {0, 2}
+  assert speech._fast_cores(tmp / "no-cpus") == set(range(8))
+
 assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omaachee 4 point 7 point 0 is 1.2 GB."
 assert speech.spelled_out("Press Super W to close this Window.") == "Press Super double you to close this Window."
 assert sanitize_spoken_text("It's in ~/Downloads, or `~/Work`.") == "It's in Downloads, or Work."
@@ -2104,6 +2164,13 @@ downloads = tmp / "voice-home/Downloads"
 for assignment in empty_credentials:
   command = f"env {assignment} rm -rf -- 'old builds'"
   assert display_command(command) == command
+
+# Each escaped character in a quoted word once doubled the time this took.
+command = "sed -i 's/" + r"\/dir" * 24 + "/x/' notes.txt"
+started = time.monotonic()
+assert display_command(command) == command.replace("\\", r"\\")
+assert time.monotonic() - started < 2, "a command with many escapes is shown at once"
+
 for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
   assert accepts_answer(transcript), transcript
 for language, pattern in (("es", "¿{}?"), ("es", "¿{}"), ("en", "{}?"), ("ja", "{}？")):
@@ -3196,6 +3263,29 @@ kill -0 "$unrelated_pid" 2>/dev/null || fail "omarchy-voice stop killed an unrel
 kill "$unrelated_pid" 2>/dev/null || true
 wait "$unrelated_pid" 2>/dev/null || true
 pass "omarchy-voice stop never kills an unrelated recycled PID"
+
+active_voice_status() {
+  bash -c '
+    echo "$$" >"$OMARCHY_VOICE_RUNTIME_DIR/voice.pid"
+    "$ROOT/bin/omarchy-voice" status
+    exit $?
+  ' omarchy_voice
+}
+
+# On restart the new PID can appear before the worker replaces the state left by stop.
+status=$(active_voice_status)
+[[ $status == *"brain=auto, aec=false,"* ]] || fail "voice status lost the default echo cancellation flag on restart" "$status"
+
+state_file="$OMARCHY_VOICE_RUNTIME_DIR/state.json"
+: >"$state_file"
+status_json=$("$ROOT/bin/omarchy-voice" status --json)
+jq -se 'length == 1 and .[0].active == false and .[0].phase == "idle"' >/dev/null <<<"$status_json" ||
+  fail "empty state did not yield one idle status object"
+
+echo '{"phase":"starting","mode":"live","brain":"","aec":true}' >"$state_file"
+status=$(active_voice_status)
+[[ $status == *"brain=auto, aec=true,"* ]] || fail "empty brain shifted the voice status fields" "$status"
+pass "voice status handles empty state and automatic brain selection"
 
 # 4. Verify status and doctor --json with zero config files
 export HOME="$TMP_ROOT/cli-home"
