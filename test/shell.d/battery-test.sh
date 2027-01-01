@@ -6,8 +6,15 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const battery = requireFromRoot('shell/plugins/services/battery/BatteryModel.js')
+const batteryAlert = requireFromRoot('shell/plugins/battery-alert/Model.js')
 const discharging = 1
 const charging = 2
+
+assert(batteryAlert.isCritical({ isPresent: true, percentage: 0.049, state: discharging }, discharging, 5), 'battery alert activates below five percent')
+assert(!batteryAlert.isCritical({ isPresent: true, percentage: 0.05, state: discharging }, discharging, 5), 'battery alert stays hidden at five percent')
+assert(!batteryAlert.isCritical({ isPresent: true, percentage: 0.049, state: charging }, discharging, 5), 'battery alert stays hidden while charging')
+assert(batteryAlert.startedCharging(false, { isPresent: true, state: charging }, charging), 'battery alert detects charging start')
+assert(!batteryAlert.startedCharging(true, { isPresent: true, state: charging }, charging), 'battery alert does not repeat charging notification')
 
 assertEqual(battery.batteryPercentage({ isPresent: true, percentage: 0.126 }), 13, 'battery rounds display percentage')
 assertEqual(battery.batteryPercentage({ isPresent: false, percentage: 0.5 }), -1, 'battery reports missing battery')
