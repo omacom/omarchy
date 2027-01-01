@@ -12,9 +12,13 @@ while read -r session _ name; do
 done < <(omarchy-user-desktops)
 
 admin=false
-[[ " $(id -nG) " != *" wheel "* ]] || admin=true
+me_groups=$(id -nG "$(id -un)" 2>/dev/null) || me_groups=""
+[[ " $me_groups " != *" wheel "* ]] || admin=true
 
 for name in $(omarchy-user-list); do
-  echo "$name ${since[$name]:-0}"
+  user_admin=false
+  user_groups=$(id -nG "$name" 2>/dev/null) || user_groups=""
+  [[ " $user_groups " != *" wheel "* ]] || user_admin=true
+  echo "$name ${since[$name]:-0} $user_admin"
 done | jq -Rnc --argjson admin "$admin" \
-  '{admin: $admin, people: [inputs / " " | {name: .[0], since: (.[1] | tonumber)}]}'
+  '{admin: $admin, people: [inputs / " " | {name: .[0], since: (.[1] | tonumber), admin: (.[2] == "true")}]}'

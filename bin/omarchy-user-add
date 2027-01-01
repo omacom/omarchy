@@ -6,6 +6,7 @@
 # Passwords live in variables; never trace them.
 set +x
 set -euo pipefail
+source "${OMARCHY_PATH:-/usr/share/omarchy}/install/helpers/user-prompts.sh"
 
 # Mock helper for previewing and verifying the full-screen Add User panel
 # without touching sudo, useradd, or LUKS.
@@ -116,7 +117,7 @@ panel_broker() {
     return
   fi
 
-  if [[ " $(id -nG) " != *" wheel "* ]]; then
+  if ! user_is_admin "$(id -un)"; then
     echo "fail not-admin"
     exit 1
   fi
@@ -202,8 +203,6 @@ if [[ ! -t 0 ]]; then
     ok | busy) exit 0 ;;
   esac
 fi
-
-source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
 
 # omarchy-drive-password's journal of a change that stopped part way. Which of
 # the disk's keys is the owner's has to be settled first.

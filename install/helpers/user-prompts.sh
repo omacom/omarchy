@@ -51,11 +51,13 @@ user_new_password() {
 # Asks for the caller's own password and runs omarchy-user-helper with the
 # arguments after $6, giving it the new password $1, or none. One notification
 # with the glyph $2 says $3 meanwhile, and then $5 and $6, or $4 and why. The
-# first line is for sudo, which may not need it.
+# first line is for sudo, which may not need it. Set USER_PASSWORD_PROMPT to
+# customize the authentication prompt header.
 user_helper() {
-  local new=$1 glyph=$2 doing=$3 failed=$4 done=$5 body=$6 mine output id
+  local new=$1 glyph=$2 doing=$3 failed=$4 done=$5 body=$6 mine output id prompt
   shift 6
-  mine=$(user_input "$(omarchy-i18n users.yourPassword)" --password) || return 1
+  prompt=${USER_PASSWORD_PROMPT:-$(omarchy-i18n users.yourPassword)}
+  mine=$(user_input "$prompt" --password) || return 1
   id=$(user_say -p -g "$glyph" "$doing" "$(omarchy-i18n users.working)")
   if output=$(user_as_root "$mine" "$new" "$@" 2>&1); then
     user_say ${id:+-r "$id"} -g "$glyph" "$done" "$body"
@@ -65,6 +67,21 @@ user_helper() {
   fi
 }
 
+user_is_admin() {
+  local groups
+  groups=$(id -nG "$1" 2>/dev/null) || return 1
+  [[ " $groups " == *" wheel "* ]]
+}
+
+user_admin_count() {
+  local user count=0
+  while read -r user; do
+    [[ -n $user ]] || continue
+    user_is_admin "$user" && (( ++count )) || true
+  done < <(omarchy-user-list)
+  printf '%d\n' "$count"
+}
+
 # An administrator's password is tried alone first: after a typo sudo would try
 # the lines after it too, and soon lock the account. For anyone else sudo
 # doesn't ask. Away from the terminal, what sudo is granted here is this
@@ -72,7 +89,7 @@ user_helper() {
 user_as_root() {
   local mine=$1 new=$2
   shift 2
-  if [[ " $(id -nG) " == *" wheel "* ]] && ! printf '%s\n' "$mine" | setsid -w sudo -S -p '' -v; then
+  if user_is_admin "$(id -un)" && ! printf '%s\n' "$mine" | setsid -w sudo -S -p '' -v; then
     omarchy-i18n users.wrongPassword
     return 1
   fi
