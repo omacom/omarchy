@@ -104,10 +104,11 @@ use_swapfile_only_for_hibernation() {
       /etc/systemd/system/omarchy-hibernate-swap.service 0644 &&
     sudo systemctl enable omarchy-hibernate-swap.service || return 1
 
-  # Publish the hook only once the service can recover an interrupted drain.
+  # The migration uses the helper as proof the service was installed and enabled.
   if (( MEM_TOTAL_KB <= LOW_MEMORY_KB )); then
-    install_root_file "$OMARCHY_PATH/default/systemd/system-sleep/omarchy-hibernate-zram" \
-      /usr/lib/systemd/system-sleep/omarchy-hibernate-zram 0755 || return 1
+    sudo mkdir -p /usr/lib/omarchy &&
+      install_root_file "$OMARCHY_PATH/default/systemd/omarchy-hibernate-zram" \
+        /usr/lib/omarchy/hibernate-zram 0755 || return 1
   fi
 
   fstab=$(awk -v file="$SWAP_FILE" '

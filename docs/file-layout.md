@@ -175,7 +175,7 @@ logo.{txt,svg}, icon.{txt,png}  ──► omarchy-settings    /usr/share/omarchy
                                                         /etc/skel/.config/omarchy/branding/{about,screensaver}.txt
 ```
 
-The hardware-conditional `force-igpu`, `omarchy-intel-lpmd-wake-boost`, `omarchy-hibernate-zram`, and `keyboard-backlight` sources also live under `default/systemd/system-sleep/`, but their setup commands publish root-owned copies only on machines that need them; they are not installed by `omarchy-settings`.
+The hardware-conditional `force-igpu`, `omarchy-intel-lpmd-wake-boost`, and `keyboard-backlight` sources also live under `default/systemd/system-sleep/`, but their setup commands publish root-owned copies only on machines that need them; they are not installed by `omarchy-settings`. On low-memory machines, hibernation setup installs `default/systemd/omarchy-hibernate-zram` as `/usr/lib/omarchy/hibernate-zram` for the required swap service.
 
 ### Platform root
 

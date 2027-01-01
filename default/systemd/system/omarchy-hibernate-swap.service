@@ -1,7 +1,7 @@
 # Installed by omarchy-hibernation-setup. The hibernation swapfile is noauto in
 # fstab, so the desktop only ever swaps to zram and behaves the same whether or
-# not hibernation is set up. This turns the swapfile on just before the kernel
-# writes its image there, and off again once the machine has resumed. A
+# not hibernation is set up. This turns the swapfile on before the sleep
+# transaction, including the first suspend of suspend-then-hibernate. A
 # swapfile that was already on, as it is until the first boot after setup, is
 # left on: logind only allows hibernating without it once it has restarted.
 [Unit]
@@ -13,10 +13,12 @@ StopWhenUnneeded=yes
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/sh -c 'swapon --show=NAME --noheadings | grep -qx /swap/swapfile || { swapon -p 0 /swap/swapfile && touch /run/omarchy-hibernate-swap; }'
-# If systemd-sleep was interrupted or its post hook failed, restore zram
-# before trying to take away the only remaining swap.
-ExecStop=/bin/sh -c 'if [ -e /run/omarchy-hibernate-zram ]; then /usr/lib/systemd/system-sleep/omarchy-hibernate-zram post hibernate || exit 1; fi; \
+ExecStart=/bin/sh -c 'if [ -x /usr/lib/omarchy/hibernate-zram ]; then /usr/lib/omarchy/hibernate-zram drain; fi'
+# Also runs if the drain failed. Never remove the remaining disk swap until
+# zram is available again.
+ExecStopPost=/bin/sh -c 'if [ -e /run/omarchy-hibernate-zram ]; then /usr/lib/omarchy/hibernate-zram restore || exit 1; fi; \
   [ ! -e /run/omarchy-hibernate-swap ] || { swapoff /swap/swapfile && rm -f /run/omarchy-hibernate-swap; }'
+TimeoutStartSec=5min
 TimeoutStopSec=5min
 
 [Install]

@@ -17,6 +17,7 @@ sed -e "s|/proc/meminfo|$rtmp/meminfo|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|/swap/swapfile|$rtmp/swapfile|g" \
+  -e "s|/usr/lib/omarchy|$rtmp/lib|g" \
   -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
@@ -158,25 +159,55 @@ pass "setup keeps an always-on swapfile for hibernation alone"
 # Existing swapfiles keep their resume offset. Only a new file needs sizing.
 echo 'MemTotal: 7864320 kB' >"$rtmp/meminfo"
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "setup on an existing low-memory machine" "$(<"$rtmp/out")"
-hook=$rtmp/sleep/omarchy-hibernate-zram
-[[ -x $hook ]] || fail "setup adds the zram hook to existing hibernation installs"
-sed -e "s|/proc/meminfo|$rtmp/meminfo|g" -e "s|/run/omarchy-hibernate-zram|$rtmp/marker|g" -e "s|/proc/swaps|$rtmp/swaps|g" "$hook" >"$rtmp/hook"
-sleep_hook() {
-  PATH="$rtmp/bin:$PATH" SYSTEMCTL_LOG="$rtmp/actions" SYSTEMD_SLEEP_ACTION=$2 bash "$rtmp/hook" "$1" suspend-then-hibernate
+helper=$rtmp/lib/hibernate-zram
+[[ -x $helper ]] || fail "setup adds the zram helper to existing hibernation installs"
+sed -e "s|/proc/meminfo|$rtmp/meminfo|g" -e "s|/run/omarchy-hibernate-zram|$rtmp/marker|g" \
+  -e "s|/sys/block/zram0/disksize|$rtmp/disksize|g" \
+  -e "s|/proc/swaps|$rtmp/swaps|g" -e "s|/usr/lib/systemd/system-generators/zram-generator|$rtmp/bin/generator|g" "$helper" >"$rtmp/helper"
+cat >"$rtmp/bin/systemctl" <<'SH'
+#!/bin/bash
+case $1 in
+  is-active) [[ $3 != dev-zram0.swap ]] ;;
+  is-failed) [[ -e $ROOT_DIR/busy ]] ;;
+  stop) sed -i '/zram0/d' "$ROOT_DIR/swaps" ;;
+  start) [[ ! -e $ROOT_DIR/busy ]] ;;
+  *) exit 0 ;;
+esac
+SH
+cat >"$rtmp/bin/generator" <<'SH'
+#!/bin/bash
+[[ $* == "--reset-device zram0" && ! -e $ROOT_DIR/open ]] && rm "$ROOT_DIR/busy"
+SH
+cat >"$rtmp/bin/blkid" <<'SH'
+#!/bin/bash
+cat "$ROOT_DIR/uuid"
+SH
+chmod +x "$rtmp/bin/generator" "$rtmp/bin/blkid"
+echo 4096 >"$rtmp/disksize"
+echo original >"$rtmp/uuid"
+zram() {
+  PATH="$rtmp/bin:$PATH" ROOT_DIR="$rtmp" bash "$rtmp/helper" "$1"
 }
 printf '/dev/zram0 partition 7864316 5138022 100\n' >"$rtmp/swaps"
-sleep_hook pre hibernate
+zram drain
 echo '/swap/swapfile file 7864316 2700000 0' >>"$rtmp/swaps"
-sleep_hook pre hibernate
+zram drain
+[[ ! -e $rtmp/marker ]] || fail "missing or insufficient disk swap leaves zram alone"
 sed -i 's/2700000/0/' "$rtmp/swaps"
-sleep_hook pre suspend
-[[ ! -s $rtmp/actions ]] || fail "suspend or insufficient disk swap leaves zram alone"
-sleep_hook pre hibernate
-sleep_hook post hibernate
-sleep_hook post suspend
-[[ $(<"$rtmp/actions") == $'stop dev-zram0.swap systemd-zram-setup@zram0.service\nstart dev-zram0.swap' ]] ||
-  fail "only the hibernate leg drains and restores zram once" "$(<"$rtmp/actions")"
-pass "the hibernate leg drains zram only with disk swap active and restores it once"
+zram drain
+[[ -f $rtmp/marker ]] || fail "the drain records that zram needs restoration"
+touch "$rtmp/busy" "$rtmp/open"
+if zram restore || [[ ! -e $rtmp/marker ]]; then
+  fail "a busy reset must keep the recovery marker"
+fi
+rm "$rtmp/open"
+echo different >"$rtmp/uuid"
+if zram restore || [[ ! -e $rtmp/busy ]]; then
+  fail "a stale marker must not reset a repurposed device"
+fi
+echo original >"$rtmp/uuid"
+zram restore && [[ ! -e $rtmp/marker && ! -e $rtmp/busy ]] || fail "restore retries the failed reset after the device closes"
+pass "zram drains only with disk swap available and recovers after a busy reset"
 
 machine
 rm "$rtmp/swapfile"
@@ -277,6 +308,7 @@ pass "an ARM computer gets hibernation when its owner asks"
 # Removing hibernation must also drop the resume parameters (Limine's drop-in
 # here, through omarchy-boot-cmdline) and pending rebuild marker so a later setup writes a fresh offset for the new swapfile.
 sed -e "s|/run/omarchy-hibernate-zram|$rtmp/marker|g" \
+  -e "s|/usr/lib/omarchy|$rtmp/lib|g" \
   -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
@@ -300,7 +332,7 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
   fail "hibernation remove deletes resume hook, Limine drop-in, and pending rebuild marker"
 [[ $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
   fail "hibernation remove deletes resume.conf before rebuilding the boot image" "$(<"$rtmp/rebuilds")"
-[[ ! -e $hook && ! -e $rtmp/systemd/omarchy-hibernate-swap.service && ! -e $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] ||
+[[ ! -e $helper && ! -e $rtmp/systemd/omarchy-hibernate-swap.service && ! -e $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] ||
   fail "hibernation remove deletes what turns the swapfile on to hibernate"
 pass "hibernation remove cleans up the Limine resume drop-in and rebuild marker"
 

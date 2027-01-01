@@ -1,0 +1,49 @@
+#!/bin/bash
+
+# Drain before systemd-sleep starts. Its parallel sleep hooks can time out
+# while systemd continues into hibernation with a swapoff still in flight.
+marker=/run/omarchy-hibernate-zram
+setup=systemd-zram-setup@zram0.service
+swap_uuid() {
+  blkid -p -n swap -s UUID -o value /dev/zram0
+}
+
+case $1 in
+  drain)
+    # Only stop a device the generator can bring back. On older, RAM-sized
+    # swapfiles, leave a quarter of RAM for the compressed image (a half-RAM
+    # snapshot at 2:1). The actual size depends on the workload.
+    systemctl is-active --quiet "$setup" || exit 0
+    awk '
+      $1 == "MemTotal:" { ram = $2 }
+      $1 == "/dev/zram0" { active = 1; used = $4 }
+      $1 == "/swap/swapfile" { free = $3 - $4 }
+      END {
+        if (!active || !ram || ram > 9437184 || !free) exit 1
+        if (free - used < ram / 4) {
+          print "Too little swap for zram and the hibernation image. Remove and re-run hibernation setup to resize it." > "/dev/stderr"
+          exit 1
+        }
+      }
+    ' /proc/meminfo /proc/swaps || exit 0
+
+    uuid=$(swap_uuid) && [[ -n $uuid ]] || exit 1
+    echo "$uuid" >"$marker" || exit 1
+    systemctl stop dev-zram0.swap "$setup" || exit 1
+    # A successful stop job does not imply swapoff succeeded.
+    awk '$1 == "/dev/zram0" { exit 1 }' /proc/swaps
+    ;;
+  restore)
+    [[ -f $marker ]] || exit 0
+    # An open device can make the generator's reset fail after swapoff.
+    # Retry that reset before setup tries to set the compression algorithm.
+    if systemctl is-failed --quiet "$setup" && ! systemctl is-active --quiet dev-zram0.swap &&
+      [[ $(</sys/block/zram0/disksize) != 0 ]]; then
+      # A previous failed restore may have left a stale marker. Never reset
+      # a device that has since been repurposed.
+      uuid=$(swap_uuid) && [[ -n $uuid && $uuid == "$(<"$marker")" ]] || exit 1
+      /usr/lib/systemd/system-generators/zram-generator --reset-device zram0 || exit 1
+    fi
+    systemctl start dev-zram0.swap && rm -f "$marker"
+    ;;
+esac
