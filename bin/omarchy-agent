@@ -389,10 +389,12 @@ try:
     # Older sessions store the original surface directly in source.
     columns = {row[1] for row in db.execute('PRAGMA table_info(sessions)')}
     surface = "CASE WHEN source = 'local' THEN created_source ELSE source END" if 'created_source' in columns else 'source'
+    # This lookup runs before Hermes can migrate an older profile.
+    activity = 'coalesce(last_activity_at, started_at)' if 'last_activity_at' in columns else 'started_at'
     row = db.execute(f'''
         SELECT id FROM sessions AS s
         WHERE cwd = ? AND message_count > 0 AND {surface} IN ('tui', 'cli', 'oneshot')
-        ORDER BY max(coalesce(last_activity_at, started_at),
+        ORDER BY max({activity},
                      coalesce((SELECT max(timestamp) FROM messages WHERE session_id = s.id), started_at)) DESC,
                  started_at DESC, id DESC LIMIT 1
     ''', (os.getcwd(),)).fetchone()

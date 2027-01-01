@@ -635,6 +635,18 @@ assert_launched hermes "pins the most recent conversation in the requested direc
 omarchy-agent --agent hermes --provider custom --model lab/model --continue
 assert_launched hermes "continues the current workspace with the session's original route" env -u HERMES_SESSION_SOURCE \
   hermes --profile default chat --resume=here "--in=$PWD"
+python3 -I - "$test_home/.hermes/state.db" <<'PY'
+import sqlite3, sys
+
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute('ALTER TABLE sessions DROP COLUMN last_activity_at')
+    db.execute("UPDATE sessions SET source='tui' WHERE id='here'")
+    db.execute('ALTER TABLE sessions DROP COLUMN created_source')
+PY
+: >"$launch_log"
+omarchy-agent --agent hermes --continue
+assert_launched hermes "uses message times before Hermes migrates the history database" env -u HERMES_SESSION_SOURCE \
+  hermes --profile default chat --resume=here "--in=$PWD"
 omarchy-agent --agent hermes --profile work --provider custom --model lab/model
 assert_launched hermes "uses overrides for a new session" env -u HERMES_SESSION_SOURCE \
   hermes --profile work chat --yolo --provider=custom --model=lab/model
