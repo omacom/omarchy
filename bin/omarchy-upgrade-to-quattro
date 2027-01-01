@@ -2040,7 +2040,8 @@ done
 # and always write the quattro-only entry points that older installs cannot have.
 refresh_known_config_defaults
 # Keeps Voxtype for those who set it up, so it goes before the copy picks Superwhisper.
-if [[ -f $HOME/.config/voxtype/config.toml && -f $root/migrations/1791479273.sh ]]; then
+if [[ -f $HOME/.config/voxtype/config.toml && -f $root/migrations/1791479273.sh &&
+      ! -L ${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/dictation ]]; then
   PATH="$root/bin:$PATH" bash -euo pipefail "$root/migrations/1791479273.sh"
 fi
 copy_missing_config_defaults "$root/config" "$HOME/.config"
