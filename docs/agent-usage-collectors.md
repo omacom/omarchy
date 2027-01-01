@@ -6,12 +6,13 @@ Built-in collectors live in the compiled Go core in [`cmd/omarchy-agents/`](../c
 
 ## The command
 
-- Built-in wrappers use `#!/bin/bash` with `# omarchy:summary=...`, `# omarchy:args=[--force] [--limits-only]`, `# omarchy:hidden=true`, and `exec omarchy-agents-core usage collect <id> "$@"`.
-- Custom external collectors may be any executable `bin/omarchy-agent-usage-<id>` with those same `# omarchy:*` header lines and CLI flags:
+- Built-in wrappers use `#!/bin/bash` with `# omarchy:summary=...`, `# omarchy:args=[--refresh] [--force] [--limits-only]`, `# omarchy:hidden=true`, and `exec omarchy-agents-core usage collect <id> "$@"`.
+- Custom external collectors may be any executable `bin/omarchy-agent-usage-<id>` with those same `# omarchy:*` header lines, except that `--refresh` is for built-in collectors only:
   - Accept `--force` and `--limits-only`:
     - A normal run reuses a local scan for `ScanReuseSeconds = 20` and a limits probe for `ProbeMinIntervalSeconds = 15`.
     - `--limits-only` (the panel's near-limit refresh) reuses a local scan for `LimitsOnlyReuseSeconds = 900`, but asks for limits like a normal run.
-    - `--force` (a person pressing refresh) reuses nothing.
+    - `--force` reuses nothing and rebuilds the per-file indexes, rereading every transcript.
+  - Built-in collectors also accept `--refresh` (a person pressing refresh): it skips the recent scan and limits like `--force`, but keeps the indexes, so only what changed is read. `omarchy-agent-usage-update --refresh` passes `--force` to custom external collectors.
 - The single JSON record (matching [The record](#the-record)) is printed on stdout. Diagnostics go to stderr and never carry a credential.
 - A collector never writes to an agent's own files. Credentials are only read, and a token is refreshed only where the agent's own CLI does the same under its lock, never by rewriting another harness's store.
 

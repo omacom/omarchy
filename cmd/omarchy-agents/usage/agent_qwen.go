@@ -648,7 +648,7 @@ func collectQwen(opts CollectOptions) map[string]any {
 		}
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
-		routedRows, routedOK := ScanRouted(opts.Snapshot, "qwen", maxAge > 0)
+		routedRows, routedOK := ScanRouted(opts.Snapshot, "qwen", !opts.Reread)
 		for _, list := range [][]UsageRow{piRows, dbRows, routedRows} {
 			for _, r := range list {
 				m, ok := qwenModelLabel(r.Model)

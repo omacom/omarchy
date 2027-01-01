@@ -504,7 +504,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		baseURL := ClaudeCodeBaseURL(claudeDir)
 		projects := filepath.Join(claudeDir, "projects")
 		st := NewStats()
-		rows, transcriptsComplete := ClaudeCodeUsage(opts.Snapshot, "claude", projects, baseURL, true, opts.Force)
+		rows, transcriptsComplete := ClaudeCodeUsage(opts.Snapshot, "claude", projects, baseURL, true, opts.Reread)
 		for _, r := range rows {
 			st.AddRow(r, r.Model)
 		}

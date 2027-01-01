@@ -22,6 +22,7 @@ import (
 // CollectOptions configures a single agent usage collection.
 type CollectOptions struct {
 	Force        bool
+	Reread       bool
 	LimitsOnly   bool
 	CacheSeconds *float64
 	CheckKey     bool
@@ -120,6 +121,9 @@ func ParseCollectArgs(agent string, args []string) (CollectOptions, error) {
 			return opts, errShowHelp
 		case "--force":
 			opts.Force = true
+			opts.Reread = true
+		case "--refresh":
+			opts.Force = true
 		case "--limits-only":
 			opts.LimitsOnly = true
 		case "--cache-seconds":
@@ -191,7 +195,7 @@ func RunCollect(agent string, args []string) int {
 	}
 	opts, err := ParseCollectArgs(agent, args)
 	if errors.Is(err, errShowHelp) {
-		fmt.Fprintf(os.Stdout, "Usage: omarchy-agent-usage-%s [--force] [--limits-only]\n", agent)
+		fmt.Fprintf(os.Stdout, "Usage: omarchy-agent-usage-%s [--refresh] [--force] [--limits-only]\n", agent)
 		return 0
 	}
 	if err != nil {
@@ -356,8 +360,10 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 
 	var (
 		force      bool
+		reread     bool
 		limitsOnly bool
 		flags      []string
+		extFlags   []string
 		only       []string
 		excluded   = map[string]bool{}
 	)
@@ -366,10 +372,17 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 		switch args[i] {
 		case "--force":
 			force = true
+			reread = true
 			flags = append(flags, "--force")
+			extFlags = append(extFlags, "--force")
+		case "--refresh":
+			force = true
+			flags = append(flags, "--refresh")
+			extFlags = append(extFlags, "--force")
 		case "--limits-only":
 			limitsOnly = true
 			flags = append(flags, "--limits-only")
+			extFlags = append(extFlags, "--limits-only")
 		case "--except":
 			if i+1 >= len(args) || args[i+1] == "" {
 				fmt.Fprintln(os.Stderr, "--except needs an agent")
@@ -484,7 +497,7 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 			}
 		}
 		if runInProcess {
-			snap := newUpdateSnapshot(force)
+			snap := newUpdateSnapshot(reread)
 			snap.idleProcess = idleWorker
 			snap.preferCodexNative = slices.Contains(builtinTargets, "codex")
 			builtinSem := make(chan struct{}, 6)
@@ -502,6 +515,7 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 					}()
 					opts := CollectOptions{
 						Force:      force,
+						Reread:     reread,
 						LimitsOnly: limitsOnly,
 						Snapshot:   snap,
 					}
@@ -536,7 +550,7 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				out, err := runExternalCollector(t.path, flags)
+				out, err := runExternalCollector(t.path, extFlags)
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", t.agent)
 					failed.Store(true)

@@ -878,7 +878,7 @@ func collectKimi(opts CollectOptions) map[string]any {
 		for _, r := range codeRows {
 			st.AddRow(r, r.Model)
 		}
-		routedRows, routedOK := ScanRouted(opts.Snapshot, "kimi", maxAge > 0)
+		routedRows, routedOK := ScanRouted(opts.Snapshot, "kimi", !opts.Reread)
 		accept := func(provider, model string, entry map[string]any) bool { return kimiProviders[provider] }
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)

@@ -346,7 +346,7 @@ func collectOpenRouter(opts CollectOptions) map[string]any {
 			dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
 			piRows, piOK := ScanPiSessions(opts.Snapshot, accept, piRoots)
 			dshRows, dshOK := ScanDSHSessions(opts.Snapshot, accept)
-			routedRows, routedOK := ScanRouted(opts.Snapshot, "openrouter", maxAge > 0)
+			routedRows, routedOK := ScanRouted(opts.Snapshot, "openrouter", !opts.Reread)
 			for _, list := range [][]UsageRow{dbRows, piRows, dshRows, routedRows} {
 				for _, r := range list {
 					st.AddRow(r, lastPathSegment(r.Model, "openrouter"))

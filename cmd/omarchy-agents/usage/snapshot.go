@@ -84,16 +84,16 @@ type SharedSnapshot struct {
 	hermesSnap *hermesHarnessSnapshot
 }
 
-func NewSharedSnapshot(force bool) *SharedSnapshot {
+func NewSharedSnapshot(reread bool) *SharedSnapshot {
 	return &SharedSnapshot{
-		ReuseCodex:   !force,
-		RereadClaude: force,
+		ReuseCodex:   !reread,
+		RereadClaude: reread,
 		scanSem:      make(chan struct{}, 2),
 	}
 }
 
-func newUpdateSnapshot(force bool) *SharedSnapshot {
-	s := NewSharedSnapshot(force)
+func newUpdateSnapshot(reread bool) *SharedSnapshot {
+	s := NewSharedSnapshot(reread)
 	s.idleScans = true
 	return s
 }

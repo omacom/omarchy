@@ -195,7 +195,7 @@ func collectDeepSeek(opts CollectOptions) map[string]any {
 		dshRows, dshOK := ScanDSHSessions(opts.Snapshot, func(provider, model string, req map[string]any) bool {
 			return deepseekDSHProviders[provider]
 		})
-		routedRows, routedOK := ScanRouted(opts.Snapshot, "deepseek", maxAge > 0)
+		routedRows, routedOK := ScanRouted(opts.Snapshot, "deepseek", !opts.Reread)
 		addRows(st, def, piRows, dshRows, routedRows)
 		addRows(st, func(m string) string { return lastPathSegment(m, "deepseek") }, dbRows)
 		return st.SnapshotWithSpend(), piOK && dbOK && dshOK && routedOK

@@ -292,7 +292,7 @@ func collectKimchi(opts CollectOptions) map[string]any {
 		unnamed := func(provider, model string, entry map[string]any) bool { return provider == "" }
 		harnessRows, harnessOK := ScanPiSessions(opts.Snapshot, unnamed, []string{sessRoot})
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, kimchiRoute)
-		routedRows, routedOK := ScanRouted(opts.Snapshot, "kimchi", maxAge > 0)
+		routedRows, routedOK := ScanRouted(opts.Snapshot, "kimchi", !opts.Reread)
 		addRows(st, func(m string) string {
 			if m == "" {
 				return "kimchi"

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Print the Kimi usage record as JSON
-# omarchy:args=[--force] [--limits-only]
+# omarchy:args=[--refresh] [--force] [--limits-only]
 # omarchy:hidden=true
 
 exec omarchy-agents-core usage collect kimi "$@"

@@ -160,7 +160,7 @@ func collectLocal(opts CollectOptions) map[string]any {
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
 	stats, _ := CachedScan("local", sources, maxAge, func() (map[string]any, bool) {
 		st := NewStats()
-		urls, records, codexOK := opts.Snapshot.getCodexData(maxAge > 0, CodexNativeRouted(endpoints))
+		urls, records, codexOK := opts.Snapshot.getCodexData(!opts.Reread, CodexNativeRouted(endpoints))
 		for _, rec := range records {
 			for day, models := range rec.Days {
 				for model, t := range models {
@@ -183,7 +183,7 @@ func collectLocal(opts CollectOptions) map[string]any {
 			return cls.accepts(provider, model) && !localAntigravityRow(provider, model)
 		}
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, acceptOC)
-		routedRows, routedOK := ScanRouted(opts.Snapshot, "local", maxAge > 0)
+		routedRows, routedOK := ScanRouted(opts.Snapshot, "local", !opts.Reread)
 		hRows, hUnreadable := HermesHarnessRows(opts.Snapshot, "local")
 		kRows, kOK := KimiHarnessRows(opts.Snapshot, "local")
 		qRows, qOK := QwenHarnessRows(opts.Snapshot, "local")

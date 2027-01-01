@@ -66,7 +66,7 @@ func runUsageSubcommand(args []string) int {
 		return usage.RunUpdate(args[1:], accounts.RunState)
 	case "collect":
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, "Usage: omarchy-agents usage collect <agent> [--force] [--limits-only]")
+			fmt.Fprintln(os.Stderr, "Usage: omarchy-agents usage collect <agent> [--refresh] [--force] [--limits-only]")
 			return 1
 		}
 		return usage.RunCollect(args[1], args[2:])
@@ -99,8 +99,8 @@ func runAccountSubcommand(args []string) int {
 
 func printHelp() {
 	fmt.Fprintln(os.Stderr, `Usage:
-  omarchy-agents usage update [--force] [--limits-only] [--except <agent>] [agent...]
-  omarchy-agents usage collect <agent> [--force] [--limits-only]
+  omarchy-agents usage update [--refresh] [--force] [--limits-only] [--except <agent>] [agent...]
+  omarchy-agents usage collect <agent> [--refresh] [--force] [--limits-only]
   omarchy-agents usage list
   omarchy-agents account state <command> [args...]
   omarchy-agents account transfer <command> [args...]

@@ -852,7 +852,7 @@ func collectCodex(opts CollectOptions) map[string]any {
 			}
 			st.AddRow(r, m)
 		}
-		urls, records, codexOK := opts.Snapshot.getCodexData(maxAge > 0, true)
+		urls, records, codexOK := opts.Snapshot.getCodexData(!opts.Reread, true)
 		owners := map[string]bool{}
 		for _, rec := range records {
 			if rec.Provider != "" && rec.Provider != CodexNativeProvider {
