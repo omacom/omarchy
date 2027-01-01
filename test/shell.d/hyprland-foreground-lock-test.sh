@@ -75,5 +75,17 @@ handlers["window.active"](game)
 active = nil
 handlers["window.active"](nil)
 assert(#dispatched == 5 and dispatched[5].window == game and dispatched[5].value == "0", "leaving the game for an empty workspace let it take focus back")
+
+-- A window under the game takes the screen from it, and Hyprland reports no
+-- window in between, once the game is out of fullscreen.
+active = game
+handlers["window.active"](game)
+game.workspace, browser.workspace = { id = 1 }, { id = 1 }
+game.fullscreen = 0
+handlers["window.active"](nil)
+browser.fullscreen = 2
+active = browser
+handlers["window.active"](browser)
+assert(#dispatched == 7 and dispatched[7].window == game and dispatched[7].value == "0", "a game that lost the screen to a window under it could take focus back")
 LUA
 pass "a fullscreen game stays behind when left, across config reloads"

@@ -62,28 +62,34 @@ if active then
 end
 
 -- Focus left the app last active, for another app or for an empty workspace
--- (no window), where nothing else takes the keyboard either.
+-- (no window), where nothing else takes the keyboard either. Returns whether
+-- that locked anything.
 local function leave_app(previous, window)
+  local locked = false
   if holds_screen(previous) or (window and lost_screen_to(previous, window, last_active_held)) then
     set_locked(previous, true)
+    locked = true
   end
 
   local holder = app_holder and hl.get_window("address:" .. app_holder)
   if holder and holder.address ~= previous.address and not (window and holder.address == window.address) and holder.pid == previous.pid
     and (holds_screen(holder) or (window and lost_screen_to(holder, window, true))) then
     set_locked(holder, true)
+    locked = true
   end
-  app_holder = nil
+  return locked
 end
 
 hl.on("window.active", function(window)
   local previous = last_active and hl.get_window("address:" .. last_active)
 
   if not window then
-    if previous then
-      leave_app(previous, nil)
+    -- Handing the screen to a window under the game also reports no window in
+    -- between, with the game already out of fullscreen, so what was active is
+    -- kept until the window that took the screen says so.
+    if not previous or leave_app(previous, nil) then
+      last_active, last_active_held, app_holder = nil, false, nil
     end
-    last_active, last_active_held = nil, false
     return
   end
 
@@ -99,6 +105,7 @@ hl.on("window.active", function(window)
       end
     else
       leave_app(previous, window)
+      app_holder = nil
     end
   end
 
