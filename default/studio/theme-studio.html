@@ -874,6 +874,7 @@
     const action = e.target.dataset.do;
     const name = wall.dataset.name;
     if (!action) {
+      if (['unlock', 'shutdown'].includes($('desk').dataset.shows)) show('wallpaper');
       shownWallpaper = { name, picked: wall.parentElement === $('wallpapers') };
       update();
       return;
