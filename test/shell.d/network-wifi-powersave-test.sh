@@ -423,6 +423,123 @@ expected_nm_flip=$'dev wlp0 set power_save off\ndev wlp0 set power_save on'
   fail "single-interface auto drains mid-flight unplug to battery power_save on" "iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null)"
 pass "unplug during NetworkManager single-interface auto drains to battery power save"
 
+# 11c. Concurrent trigger arriving while another trigger holds the lock inside
+# desired_state() must not lose a power transition when the first trigger sees
+# an unchanged target, and an unchanged overlap must drain without launching.
+run_overlapping_trigger_case() {
+  local replacement_online=$1
+  local fifo_path="$case_dir/ps/AC0/online"
+
+  rm -f "$case_dir/dirty" "$case_dir/state" "$fifo_path" "$fifo_path.next"
+  printf '1\n' >"$fifo_path"
+  : >"$iw_log"
+  : >"$systemd_run_log"
+  run_wifi_trigger "$case_dir" trigger
+  [[ $(<"$case_dir/state") == "off" ]] ||
+    fail "prime AC state before overlapping trigger case ($replacement_online)"
+
+  : >"$iw_log"
+  : >"$systemd_run_log"
+  rm -f "$fifo_path"
+  mkfifo "$fifo_path"
+
+  run_wifi_trigger "$case_dir" trigger &
+  local trigger_a_pid=$!
+  bg_pids+=("$trigger_a_pid")
+
+  PATH="$mock_bin:$PATH" \
+    TEST_IW_LOG="$iw_log" \
+    TEST_SYSTEMD_RUN_LOG="$systemd_run_log" \
+    TEST_PHY_INFO_DIR="$case_dir/phy" \
+    TEST_NM_DIR="$case_dir/nm" \
+    OMARCHY_NET_PATH="$case_dir/net" \
+    OMARCHY_POWER_SUPPLY_PATH="$case_dir/ps" \
+    OMARCHY_SYS_MODULE_PATH="$case_dir/modules" \
+    OMARCHY_WIFI_POWERSAVE_LOCK="$case_dir/lock" \
+    OMARCHY_WIFI_POWERSAVE_STATE="$case_dir/state" \
+    OMARCHY_WIFI_POWERSAVE_DIRTY="$case_dir/dirty" \
+    python3 - "$fifo_path" "$case_dir/lock" "$case_dir/dirty" "$systemd_run_log" \
+      "$ROOT/bin/omarchy-network-wifi-powersave" "$trigger_a_pid" "$replacement_online" <<'PY' ||
+import errno
+import fcntl
+import os
+import subprocess
+import sys
+import time
+
+fifo_path, lock_path, dirty_path, sr_log, script_path, pid_str, next_online = sys.argv[1:8]
+trigger_a_pid = int(pid_str)
+
+fifo_fd = None
+lock_fd = None
+try:
+    deadline = time.monotonic() + 10.0
+    while True:
+        try:
+            fifo_fd = os.open(fifo_path, os.O_WRONLY | os.O_NONBLOCK)
+            break
+        except OSError as exc:
+            if exc.errno != errno.ENXIO:
+                raise
+            try:
+                with open(f"/proc/{trigger_a_pid}/stat", encoding="utf-8") as st:
+                    state = st.read().rsplit(")", 1)[1].split()[0]
+                if state == "Z":
+                    raise RuntimeError("trigger A exited before opening AC0/online FIFO")
+            except FileNotFoundError:
+                raise RuntimeError("trigger A exited before opening AC0/online FIFO")
+            if time.monotonic() >= deadline:
+                raise TimeoutError("timed out waiting for trigger A to enter desired_state()")
+            time.sleep(0.01)
+
+    lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pass
+    else:
+        raise RuntimeError("trigger A must hold lock while blocked in desired_state()")
+
+    next_path = fifo_path + ".next"
+    with open(next_path, "w", encoding="utf-8") as fh:
+        fh.write(f"{next_online}\n")
+    os.replace(next_path, fifo_path)
+
+    env = os.environ.copy()
+    env["TEST_SYSTEMD_RUN_DEFER"] = "1"
+    res = subprocess.run([script_path, "trigger"], env=env, check=False)
+    if res.returncode != 0:
+        raise RuntimeError(f"overlapping trigger B exited with {res.returncode}")
+
+    if not os.path.exists(dirty_path):
+        raise RuntimeError("overlapping trigger B did not create dirty marker")
+    if os.path.getsize(sr_log) != 0:
+        raise RuntimeError("overlapping trigger B must not launch systemd-run while trigger A holds the lock")
+
+    os.write(fifo_fd, b"1\n")
+finally:
+    if lock_fd is not None:
+        os.close(lock_fd)
+    if fifo_fd is not None:
+        os.close(fifo_fd)
+PY
+    fail "overlapping trigger synchronization failed (next_online=$replacement_online)"
+
+  wait "$trigger_a_pid"
+  bg_pids=()
+}
+
+run_overlapping_trigger_case 0
+[[ $(wc -l <"$systemd_run_log") == "1" && $(<"$iw_log") == "dev wlp0 set power_save on" && $(<"$case_dir/state") == "on" && ! -e $case_dir/dirty ]] ||
+  fail "overlapping trigger unplug during desired_state() must not be dropped" \
+    "sr=$(wc -l <"$systemd_run_log") iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null) dirty=$([[ -e $case_dir/dirty ]] && echo yes || echo no)"
+
+run_overlapping_trigger_case 1
+[[ ! -s $systemd_run_log && ! -s $iw_log && $(<"$case_dir/state") == "off" && ! -e $case_dir/dirty ]] ||
+  fail "overlapping unchanged trigger during desired_state() must drain dirty without launching a worker" \
+    "sr=$(wc -l <"$systemd_run_log") iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null) dirty=$([[ -e $case_dir/dirty ]] && echo yes || echo no)"
+pass "overlapping triggers during desired_state() preserve transitions and drain unchanged dirties cleanly"
+
 # 12. Manual on/off (global or per-interface) clears cached auto state;
 # trigger rejects interface arguments; udev rule parses cleanly with udevadm
 # and evaluates active rules for Mains/USB vs Device-scoped/Battery supplies.

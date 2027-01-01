@@ -215,10 +215,13 @@ prepare_auto_locked() {
     return 1
   fi
 
+  # Clear any pending dirty mark before reading power supplies so a concurrent
+  # trigger that appends dirty while desired_state runs is preserved for drain.
+  rm -f "$dirty_file"
+
   target=$(desired_state)
   last_state=$(read_last_state)
   if [[ $last_state == "$target" ]]; then
-    rm -f "$dirty_file"
     return 1
   fi
 
@@ -230,7 +233,7 @@ prepare_auto_locked() {
 # unchanged, and coalesce bursts into a single transient systemd-run worker via
 # a non-blocking lock + dirty stamp handshake so final transitions are never lost.
 trigger_auto() {
-  local launch=0 self
+  local launch=0 held_lock=0 self
 
   if [[ -z $lock_file || -z $state_file || -z $dirty_file ]]; then
     mode=auto
@@ -238,21 +241,34 @@ trigger_auto() {
     return 0
   fi
 
-  exec 9>"$lock_file"
-  if flock -n 9; then
-    if prepare_auto_locked; then
-      launch=1
+  while true; do
+    launch=0
+    held_lock=0
+    exec 9>"$lock_file"
+    if flock -n 9; then
+      held_lock=1
+      if prepare_auto_locked; then
+        launch=1
+      fi
+    else
+      # Another worker or trigger currently holds the lock. Mark dirty without
+      # truncating an existing "queued" stamp, then re-check the lock so we
+      # cannot miss a holder that already passed its trailing dirty check.
+      : >>"$dirty_file"
+      if flock -n 9; then
+        held_lock=1
+        if prepare_auto_locked; then
+          launch=1
+        fi
+      fi
     fi
-  else
-    # A worker currently holds the lock. Mark dirty without truncating an
-    # existing "queued" stamp, then re-check the lock so we cannot miss a
-    # worker that already passed its trailing dirty check.
-    : >>"$dirty_file"
-    if flock -n 9 && prepare_auto_locked; then
-      launch=1
+    exec 9>&-
+
+    if (( held_lock && ! launch )) && [[ -e $dirty_file ]] && ! dirty_is_queued_fresh; then
+      continue
     fi
-  fi
-  exec 9>&-
+    break
+  done
 
   if (( launch )); then
     if (( EUID == 0 )); then
