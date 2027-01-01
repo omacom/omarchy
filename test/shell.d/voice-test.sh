@@ -1976,6 +1976,14 @@ with patch("omarchy_voice.tour.hyprland", side_effect=listed.get), patch("omarch
   tour.run()
 done = {call.args[0]: call.args[4] for call in told["ask"].call_args_list}
 assert done["tour.close"]("a") and not done["tour.close"]("b")
+listed["activeworkspace"] = {"name": "mail"}
+def leave_named(action):
+  if action == "o.workspaces.focus(1)":
+    listed["activeworkspace"] = {"id": 1}
+with patch("omarchy_voice.tour.hyprland", side_effect=listed.get), patch("omarchy_voice.tour.dispatch", side_effect=leave_named) as send, \
+     patch.multiple(tour, say=DEFAULT, show=DEFAULT, menu=DEFAULT, own_windows=MagicMock(return_value=[]), ask=DEFAULT):
+  tour.run()
+assert send.call_args_list[0].args == ("o.workspaces.focus(1)",)
 assert done["tour.move"]("a,3,3") and not done["tour.move"]("b,special:agent,special:agent")
 
 # Two fast cores with two threads each, and four slow ones.
