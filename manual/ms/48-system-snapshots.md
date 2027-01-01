@@ -1,65 +1,65 @@
-# Syot Kilat Sistem
+# Syot Sistem
 
-Syot kilat ialah salinan sistem anda yang disimpan dan boleh anda but semula apabila sesuatu rosak. Omarchy mengambil satu secara automatik sebelum setiap kemas kini, jadi kemas kini yang buruk tidak pernah lebih daripada satu mula semula untuk dibatalkan. Anda boleh mengambil syot kilat anda sendiri pada bila-bila masa dengan `omarchy snapshot create`.
+Syot ialah salinan simpanan sistem anda yang boleh anda but semula apabila sesuatu rosak. Omarchy mengambil satu syot secara automatik sebelum setiap kemas kini, jadi kemas kini yang bermasalah tidak pernah lebih daripada satu mula semula untuk dibatalkan. Anda boleh mengambil syot anda sendiri pada bila-bila masa dengan `omarchy snapshot create`.
 
-Syot kilat meliputi sistem, bukan fail anda sendiri. Ia membawa kembali sistem fail root, iaitu tempat sistem pengendalian dan pakej-pakejnya berada, tetapi bukan `/home`. Jadi ia adalah pembaikan untuk kemas kini sistem yang rosak, dan bukan cara untuk memulihkan fail peribadi yang hilang. Untuk itu anda memerlukan sandaran anda sendiri: lihat [syot kilat bukan sandaran](#snapshots-are-not-backups).
+Syot melindungi sistem, bukan fail peribadi anda. Syot memulihkan sistem fail root, iaitu tempat sistem pengendalian dan pakejnya berada, tetapi bukan `/home`. Jadi syot ialah penyelesaian untuk kemas kini sistem yang rosak, dan bukan cara untuk memulihkan fail peribadi yang hilang. Untuk fail tersebut, anda memerlukan sandaran anda sendiri: lihat [syot bukan sandaran](#snapshots-are-not-backups).
 
-## Pemuat but yang mana anda miliki?
+## Bootloader yang manakah anda gunakan?
 
-Pemuat but ialah program kecil yang memulakan Omarchy apabila mesin dihidupkan, dan di situlah juga syot kilat disenaraikan semasa but. Omarchy menggunakan salah satu daripada dua, dan langkah-langkahnya berbeza. Jalankan `omarchy boot backend` untuk melihat yang mana anda miliki:
+Bootloader ialah program kecil yang memulakan Omarchy apabila mesin dihidupkan, dan di situlah juga syot disenaraikan semasa but. Omarchy menggunakan salah satu daripada dua bootloader, dan langkah-langkahnya berbeza. Jalankan `omarchy boot backend` untuk melihat bootloader yang anda gunakan:
 
-| Ia mencetak | Anda mempunyai | Ditemui pada |
+| Ia memaparkan | Anda menggunakan | Terdapat pada |
 | --- | --- | --- |
 | `systemd-boot` | systemd-boot | Pemasangan UEFI baharu |
-| `limine` | Limine | Pemasangan lama, mesin BIOS, dan Intel Macs |
+| `limine` | Limine | Pemasangan lama, mesin BIOS dan Mac Intel |
 
 ## Dengan systemd-boot
 
-1. **But syot kilat.** Pilih _System > Snapshots_ dalam menu Omarchy (`Super + Space`) dan pilih syot kilat yang anda mahu but ke dalamnya. Mesin dimulakan semula ke dalamnya sekali. Jika sistem tidak dapat bermula cukup jauh untuk itu, tahan `Space` semasa mesin bermula untuk melihat menu but, di mana setiap syot kilat disenaraikan dengan yang terbaharu dahulu bersama versi Omarchy dan tarikhnya.
-2. **Cubanya.** Syot kilat dibut dengan lapisan sementara di atasnya, jadi anda boleh menggunakannya seperti biasa, tetapi apa-apa yang anda ubah akan hilang pada but semula seterusnya.
+1. **But syot.** Pilih _System > Snapshots_ dalam menu Omarchy (`Super + Space`) dan pilih syot yang anda mahu but. Mesin akan dimulakan semula ke dalam syot itu sekali. Jika sistem tidak dapat dimulakan cukup jauh untuk berbuat demikian, tahan `Space` semasa mesin dimulakan untuk melihat menu but, yang menyenaraikan setiap syot dengan yang terbaharu dahulu bersama versi Omarchy dan tarikhnya.
+2. **Cubanya.** Syot dibut dengan lapisan sementara di atasnya, jadi anda boleh menggunakannya seperti biasa, tetapi apa-apa yang anda ubah akan hilang pada but semula berikutnya.
 3. **Jadikannya sistem anda.** Klik pemberitahuan yang muncul apabila anda log masuk, pilih _System > Snapshots > Restore This Snapshot_, atau jalankan `omarchy snapshot restore`. Pemulihan berlaku semasa mesin dimulakan semula.
 
-Sistem seperti sebelum pemulihan kekal dalam menu but sebagai _Before restore_, dan `omarchy snapshot restore backup` mengembalikannya semula.
+Sistem seperti sebelum pemulihan kekal dalam menu but sebagai _Before restore_, dan `omarchy snapshot restore backup` memulihkannya semula.
 
-Daripada terminal:
+Dari terminal:
 
-| Perintah | Apa yang dilakukannya |
+| Perintah | Fungsinya |
 | --- | --- |
-| `omarchy snapshot list` | Menyenaraikan syot kilat yang anda boleh but |
-| `omarchy snapshot boot 12` | Dimulakan semula ke syot kilat 12 sekali |
-| `omarchy snapshot restore 12` | Menjadikan syot kilat 12 sebagai sistem pada mula semula seterusnya |
-| `omarchy snapshot restore --cancel` | Membatalkan keputusan anda sebelum mula semula itu |
+| `omarchy snapshot list` | Menyenaraikan syot yang boleh anda but |
+| `omarchy snapshot boot 12` | Memulakan semula ke dalam syot 12 sekali |
+| `omarchy snapshot restore 12` | Menjadikan syot 12 sebagai sistem pada mula semula berikutnya |
+| `omarchy snapshot restore --cancel` | Membatalkan keputusan anda sebelum mula semula tersebut |
 
 ## Dengan Limine
 
-1. **Buka menu but.** Ia kekal tersembunyi secara lalai, jadi tekan sebarang kekunci sebaik sahaja Limine bermula untuk memaparkannya.
-2. **But syot kilat.** Pilih syot kilat yang anda mahu but ke dalamnya berdasarkan tarikh dan versi. Versi Omarchy pada masa syot kilat itu ditunjukkan di penjuru kiri bawah.
+1. **Buka menu but.** Menu ini kekal tersembunyi secara lalai, jadi tekan sebarang kekunci sebaik sahaja Limine bermula untuk memaparkannya.
+2. **But syot.** Pilih syot yang anda mahu but berdasarkan tarikh dan versinya. Versi Omarchy pada masa syot diambil ditunjukkan di sudut kiri bawah.
 
-![Menu but Limine dengan senarai syot kilat bertarikh di bawah Omarchy](images/snapshots-bootloader.webp)
+   ![Menu but Limine dengan senarai syot bertarikh di bawah Omarchy](images/snapshots-bootloader.webp)
 
-3. **Jadikannya sistem anda.** Sebaik sahaja anda log masuk, satu pemberitahuan muncul memberitahu anda bahawa anda berada dalam syot kilat yang boleh dibut. Klik pemberitahuan itu untuk memulakan pemulihan, atau jalankan `omarchy snapshot restore`.
+3. **Jadikannya sistem anda.** Sebaik sahaja anda log masuk, satu pemberitahuan akan muncul memberitahu anda bahawa anda berada dalam syot yang boleh dibut. Klik pemberitahuan itu untuk memulakan pemulihan, atau jalankan `omarchy snapshot restore`.
 
-![Pemberitahuan yang mengatakan anda berada dalam syot kilat dan perlu memulihkannya sebelum but semula](images/snapshots-restore.webp)
+   ![Pemberitahuan yang menyatakan anda berada dalam syot dan perlu memulihkannya sebelum but semula](images/snapshots-restore.webp)
 
-Pemasangan Limine berpindah ke systemd-boot apabila anda menjalankan _Setup > Security > Secure Boot_ (lihat [Secure Boot](49-security.md#secure-boot)). Perpindahan itu tidak boleh dibatalkan dan memadam syot kilat yang diambil sebelumnya, jadi pastikan anda tidak memerlukan mana-mana daripadanya terlebih dahulu.
+Pemasangan Limine beralih kepada systemd-boot apabila anda menjalankan _Setup > Security > Secure Boot_ (lihat [Secure Boot](49-security.md#secure-boot)). Peralihan itu tidak boleh dibatalkan dan memadamkan syot yang diambil sebelum itu, jadi pastikan dahulu bahawa anda tidak memerlukan mana-mana syot tersebut.
 
-## Apa yang tidak disentuh oleh pemulihan
+## Perkara yang tidak disentuh oleh pemulihan
 
-Oleh kerana `/home` tidak digulung balik, dua perkara boleh mengejutkan anda selepas pemulihan:
+Oleh kerana `/home` tidak dibatalkan, dua perkara boleh mengejutkan anda selepas pemulihan:
 
-- **Direktori `~/.config` anda dikekalkan sebagaimana adanya.** Jika anda bergulung balik ke versi terdahulu bagi pustaka atau aplikasi yang menyimpan fail konfigurasinya dalam format yang lebih baharu, anda perlu menyelesaikannya sendiri secara manual.
-- **Rekod Omarchy tentang migrasi mana yang telah dijalankan juga dikekalkan.** Ia berada dalam direktori rumah anda, jadi migrasi yang dijalankan selepas syot kilat diambil kekal ditanda sebagai selesai, walaupun perubahan yang dibuatnya pada sistem fail root telah digulung balik, dan `omarchy update` yang seterusnya tidak akan menjalankannya lagi. Jadi jika anda mengemas kini semula selepas pemulihan dan sesuatu yang telah disediakan oleh kemas kini terdahulu masih tiada, itulah sebab yang paling mungkin.
+- **Direktori `~/.config` anda dikekalkan seperti sedia ada.** Jika anda kembali kepada versi terdahulu bagi pustaka atau aplikasi yang menyimpan fail konfigurasinya dalam format yang lebih baharu, anda perlu menyelesaikannya sendiri secara manual.
+- **Rekod Omarchy tentang migrasi yang telah dijalankan juga dikekalkan.** Rekod itu berada dalam direktori home anda, jadi migrasi yang dijalankan selepas syot diambil kekal ditandakan sebagai selesai, walaupun perubahan yang dibuatnya pada sistem fail root telah dibatalkan, dan `omarchy update` seterusnya tidak akan menjalankannya semula. Jadi jika anda mengemas kini semula selepas pemulihan dan sesuatu yang telah disediakan oleh kemas kini terdahulu masih tiada, itulah kemungkinan puncanya.
 
-## Syot kilat bukan sandaran
+## Syot bukan sandaran
 
-Syot kilat melindungi sistem, bukan kerja anda. Ia tidak termasuk direktori rumah anda, dan ia berada pada pemacu yang sama seperti segala-galanya, jadi ia tidak boleh membawa kembali fail yang anda padam, dan ia akan hilang jika pemacu rosak atau komputer riba dicuri. Omarchy tidak membuat sandaran fail anda untuk anda. Anda perlu memilih satu cara dan menyediakannya sendiri.
+Syot melindungi sistem, bukan kerja anda. Syot tidak merangkumi direktori home anda, dan syot berada pada pemacu yang sama dengan segala-galanya, jadi syot tidak boleh memulihkan fail yang anda padamkan, dan syot akan hilang jika pemacu rosak atau komputer riba dicuri. Omarchy tidak membuat sandaran fail anda untuk anda. Anda perlu memilih satu cara dan menyediakannya.
 
-Perkara yang berbaloi disimpan semuanya berada dalam direktori rumah anda: dokumen, gambar, dan projek anda, tetapan anda dalam `~/.config`, dan kunci anda dalam `~/.ssh`. Tiga cara mudah untuk menyimpan salinan kedua:
+Perkara yang berbaloi disimpan semuanya berada dalam direktori home anda: dokumen, gambar dan projek anda, tetapan anda dalam `~/.config`, dan kunci anda dalam `~/.ssh`. Tiga cara mudah untuk menyimpan salinan kedua:
 
 - **Segerakkan ke awan.** Pasang Dropbox dengan _Install > Service > Dropbox_ dan simpan dokumen anda dalam foldernya. Lihat [aplikasi dan perkhidmatan komersial](22-commercial-apps-services.md).
-- **Salin ke pemacu luaran.** Palamkannya dan semak di mana ia muncul dalam Files. Jika ia melekap pada `/run/media/$USER/Backup`, jalankan `rsync -a ~/ "/run/media/$USER/Backup/home/"`. Jalankan kemudian menyalin fail yang berubah dan mengekalkan fail yang telah anda padam daripada komputer riba. Gunakan pemacu tersulit jika anda menyalin fail sensitif seperti kunci SSH.
-- **Salin ke mesin lain.** `rsync` yang sama berfungsi melalui SSH: `rsync -a ~/Work/ nas:Work/`. Untuk folder yang anda mahu dicerminkan secara berterusan semasa anda bekerja, lihat `rsw` dalam [fungsi shell](28-shell-functions.md).
+- **Salin ke pemacu luaran.** Sambungkannya dan semak tempat ia muncul dalam Files. Jika ia dilekapkan pada `/run/media/$USER/Backup`, jalankan `rsync -a ~/ "/run/media/$USER/Backup/home/"`. Salinan berikutnya menyalin fail yang telah berubah dan mengekalkan fail yang telah anda padamkan daripada komputer riba. Gunakan pemacu yang disulitkan jika anda menyalin fail sensitif seperti kunci SSH.
+- **Salin ke mesin lain.** `rsync` yang sama berfungsi melalui SSH: `rsync -a ~/Work/ nas:Work/`. Untuk folder yang anda mahu cerminkan secara berterusan semasa anda bekerja, lihat `rsw` dalam [fungsi shell](28-shell-functions.md).
 
-Kod paling selamat apabila ditolak ke remote git. Untuk fail tetapan mana yang milik anda untuk disimpan, lihat [dotfiles](44-dotfiles.md).
+Kod paling selamat apabila ditolak ke remote git. Untuk mengetahui fail tetapan yang mana milik anda untuk disimpan, lihat [dotfiles](44-dotfiles.md).
 
-Mana-mana yang anda pilih, sandaran yang berada dalam beg yang sama dengan komputer riba hanya melindungi separuh daripada apa yang boleh berlaku salah.
+Walau mana satu pun yang anda pilih, sandaran yang berada dalam beg yang sama dengan komputer riba hanya melindungi separuh daripada perkara yang boleh berlaku.

@@ -28,7 +28,8 @@ shift 2
 # A bracket range follows the locale's collation, not ASCII; compare in C.
 (LC_ALL=C; [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]) || { echo "Invalid group name: $name" >&2; exit 2; }
 
-mapfile -t backends < <(omarchy-boot-backend --managed)
+backends_out=$(omarchy-boot-backend --managed)
+mapfile -t backends <<<"$backends_out"
 # Before any boot loader tooling is installed (the installer writes hardware
 # parameters early), the machine is about to get Limine: write its format.
 [[ ${backends[*]} == "none" || ${#backends[@]} == 0 ]] && backends=(limine)

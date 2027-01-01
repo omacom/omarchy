@@ -1,45 +1,43 @@
-# Extrahovanie textu a diktovanie
+# Extrakcia textu a diktovanie
 
-Dva spôsoby, ako získať text bez písania: vytiahnuť ho z čohokoľvek na obrazovke alebo ho vysloviť.
+Dva spôsoby, ako získať text bez písania: vytiahnuť ho z čohokoľvek na obrazovke alebo ho jednoducho povedať.
 
-### Extrahovanie textu
+### Extrakcia textu
 
-Stlačte `Super + Ctrl + Print Screen` na výber oblasti na obrazovke na extrahovanie textu. Tesseract, nástroj OCR (rozpoznávania textu) s otvoreným zdrojovým kódom, potom tento výber rýchlo premení na text a umiestni ho do schránky. Potom stačí stlačiť `Super + V` na vloženie. Nachádza sa aj pod _Trigger > Capture_ v ponuke Omarchy, spolu s ostatnými [nástrojmi na zachytávanie](14-screenshots-recording.md).
+Stlačte `Super + Ctrl + Print Screen` a vyberte oblasť na obrazovke na extrakciu textu. Tesseract, open source nástroj na OCR (rozpoznávanie textu), potom tento výber rýchlo prevedie na text a umiestni ho do schránky. Potom už len stlačíte `Super + V` a vložíte ho. Nájdete ho aj v ponuke Omarchy pod položkou _Spúšťač > Zachytávanie_, spolu so zvyškom [nástrojov na zachytávanie](14-screenshots-recording.md).
 
-To je veľmi užitočné pri získavaní adries z pätičiek obrázkov alebo telefónnych čísel vložených do nadpisov webových stránok.
+Veľmi sa to hodí, keď potrebujete získať adresy z pätičiek obrázkov alebo telefónne čísla vložené do nadpisov na webových stránkach.
 
-![Upozornenie potvrdzujúce, že text z výberu bol skopírovaný do schránky](images/text-extraction.webp)
+![Oznámenie potvrdzujúce, že text z výberu bol skopírovaný do schránky](images/text-extraction.webp)
 
 ### Diktovanie
 
-Podržte `Right Alt` a hovorte a nadiktovaný text sa zobrazí v zaostrenej vstupnej oblasti. Alebo stlačte `Alt + Space` na spustenie diktovania a znova na zastavenie.
+Podržte `Right Alt` a hovorte a nadiktovaný text sa zobrazí vo vybranom vstupnom poli. Alebo stlačte `Alt + Space`, čím diktovanie spustíte, a opätovným stlačením ho zastavíte.
 
-Podporované sú štyri backendy diktovania (programy, ktoré vykonávajú prepis) a rovnaké klávesové skratky fungujú s každým z nich. Jeden si vyberiete cez _Setup > Dictation > Engine_ v ponuke Omarchy. Výber backendu ho v prípade potreby nainštaluje a nastaví ako predvolený pre diktovanie.
+Podporované sú dva backendy na diktovanie (programy, ktoré vykonávajú prepis) a s oboma fungujú rovnaké klávesové skratky. Jeden si vyberiete v ponuke Omarchy pod položkou _Nastavenie > Diktovanie > Engine_. Výber backendu ho v prípade potreby nainštaluje a nastaví ako predvolený na diktovanie.
 
 | Backend | Ako funguje | Nastavenia |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Predvolený pri čerstvých inštaláciách v každom inom jazyku, využíva cloudové spracovanie bez sťahovania offline modelov | Vlastné okno nastavení, kde si vyberiete cloudové alebo lokálne spracovanie. Udržiava sa v aktuálnom stave pomocou `omarchy update` |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | Predvolený pri čerstvých inštaláciách v arabčine, čínštine, holandčine, angličtine, francúzštine, nemčine, gréčtine, taliančine, japončine, kórejčine, poľštine, portugalčine, španielčine a vietnamčine a sám rozozná, ktorým z nich hovoríte. Beží výhradne na vašom počítači, bez účtu alebo služby na pozadí. Stiahnutie s veľkosťou 430MB, plus približne 440MB na Intel Panther Lake, kde beží na NPU. Odstraňuje aj „um“ a falošné začiatky | Netreba nič nastavovať. Píše všetko naraz, keď skončíte, alebo počas hovorenia pomocou _Setup > Dictation > Live_. Názvy a termíny, ktoré rozoznáva nesprávne, uveďte v zozname pod _Setup > Dictation > Words_, jeden na riadok. Počas počúvania sa hudba a videá pozastavia, v hornom paneli sa zobrazí ikona mikrofónu a žiara sleduje váš hlas pozdĺž spodnej časti okna |
-| [Voxtype](https://voxtype.io/) | Beží na vašom počítači. Načíta základný anglický model, ktorý zaberá 150MB | Model zmeníte pomocou `voxtype setup model` a ďalšie nastavenia v `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Beží na vašom počítači. Počas nastavenia si stiahne svoj model reči a beží ako používateľská služba `hex.service` | Otvorte jeho okno z ikony v zásobníku v hornom paneli alebo spustením `hex`, ak chcete zmeniť model a ďalšie nastavenia |
+| [Superwhisper](https://superwhisper.com/) | Predvolený pri čerstvých inštaláciách vo všetkých ostatných jazykoch, kde ho prvé stlačenie `Alt + Space` nainštaluje (sťahovanie s veľkosťou 65MB). Používa cloudové spracovanie bez sťahovania offline modelov | Vlastné okno s nastaveniami, v ktorom si vyberiete cloudové alebo lokálne spracovanie. Aktualizuje ho príkaz `omarchy update` |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Predvolený pri čerstvých inštaláciách v arabčine, čínštine, holandčine, angličtine, francúzštine, nemčine, gréčtine, taliančine, japončine, kórejčine, poľštine, portugalčine, španielčine a vietnamčine a sám rozozná, ktorým z nich hovoríte. Beží výhradne na vašom počítači, bez účtu a bez služby na pozadí. Sťahovanie s veľkosťou 430MB a ďalších približne 440MB na Intel Panther Lake, kde beží na NPU. Odstraňuje aj „ehm“ a falošné začiatky | Netreba nič nastavovať. Text napíše naraz, keď prestanete hovoriť, alebo priebežne počas hovorenia pomocou _Nastavenie > Diktovanie > Naživo_. Mená v okne, do ktorého diktujete, vyjdú správne, pretože počas vášho hovorenia číta obsah okna bez toho, aby čokoľvek ukladal alebo odosielal. Ďalšie mená a výrazy, ktoré píše nesprávne, uveďte v časti _Nastavenie > Diktovanie > Slová_, vždy jeden na riadok. Kým počúva, hudba a videá sa pozastavia, v hornom paneli sa zobrazí ikona mikrofónu a pozdĺž spodnej časti okna sleduje váš hlas žiara |
 
-Spustite `omarchy default dictation`, aby ste zistili, ktorý je vybraný.
+Spustením príkazu `omarchy default dictation` zistíte, ktorý z nich je vybraný.
 
-Pár vecí, ktoré treba vedieť o klávesoch:
+Pár vecí, ktoré by ste mali vedieť o klávesoch:
 
-- `Right Alt` tiež spustí diktovanie, keď sa použije spolu s iným modifikátorom, preto pre klávesové skratky, ktoré potrebujú Alt, používajte `Left Alt`.
-- Pri rozloženiach klávesnice, kde `Right Alt` je AltGr, vrátane prípadov, keď je takéto rozloženie jedným z tých, na ktoré prepínate, ho na chvíľu podržte samostatne, aby ste mohli diktovať. AltGr stlačený spolu s iným klávesom stále napíše svoj znak.
-- Výber Superwhisper vypne jeho vlastnú klávesovú skratku na podržanie a nastaví jeho vlastné prepínanie na `Ctrl + Alt + Space`, čím ho udrží oddelene od nahrávacích klávesov Omarchy. Superwhisper vyžaduje aspoň jednu vlastnú nahrávaciu klávesovú skratku a jeho klávesová skratka na zrušenie zostáva k dispozícii. V `~/.config/hypr/` nie je potrebná žiadna konfigurácia Superwhisper.
-- Ak ste diktovanie nastavili predtým, než sa `Alt + Space` stalo predvoleným, stále môžete mať `F9` pre push-to-talk alebo `Super + Ctrl + X` na prepínanie diktovania. Panel agentov tiež používa `Super + Ctrl + X`. Ak chcete tieto klávesy uvoľniť pre aplikácie a panel, odstráňte všetky staršie väzby diktovania pod _Setup > Keyboard > Keybindings_.
+- `Right Alt` tiež spustí diktovanie, keď sa použije spolu s ďalším modifikátorom, preto na klávesové skratky, ktoré potrebujú Alt, používajte `Left Alt`.
+- Na rozloženiach klávesnice, kde je `Right Alt` klávesom AltGr, vrátane prípadov, keď na takéto rozloženie prepnete, ho na chvíľu podržte samostatne, ak chcete diktovať. AltGr stlačený spolu s iným klávesom naďalej píše svoj znak.
+- Výber nástroja Superwhisper zakáže jeho vlastnú skratku na podržanie a nastaví jeho vlastné prepínanie na `Ctrl + Alt + Space`, takže zostane oddelené od klávesov na nahrávanie v Omarchy. Superwhisper vyžaduje aspoň jednu vlastnú skratku na nahrávanie a jeho skratka na zrušenie zostáva k dispozícii. V adresári `~/.config/hypr/` nie je potrebná žiadna konfigurácia nástroja Superwhisper.
+- Ak ste si diktovanie nastavili predtým, než sa `Alt + Space` stalo predvolenou skratkou, možno stále máte `F9` na diktovanie podržaním klávesu alebo `Super + Ctrl + X` na prepínanie diktovania. Panel agentov tiež používa `Super + Ctrl + X`. Ak chcete tieto klávesy uvoľniť pre aplikácie a panel, odstráňte všetky staršie väzby diktovania v časti _Nastavenie > Klávesnica > Klávesové skratky_.
 
-Pre vlastné klávesové skratky a skripty použite `omarchy dictation start`, `omarchy dictation stop` a `omarchy dictation toggle`. Vybraný backend spracuje nahrávanie a prepis.
+Na vlastné klávesové skratky a skripty použite `omarchy dictation start`, `omarchy dictation stop` a `omarchy dictation toggle`. Vybraný backend zabezpečí nahrávanie a prepis.
 
 ### Pridanie ďalšieho backendu
 
-Ďalšie backendy sa môžu integrovať bez zmeny Omarchy:
+Ďalšie backendy sa môžu integrovať bez zmien v Omarchy:
 
-- Poskytnite spustiteľný súbor s názvom `omarchy-dictation-<backend>` v `PATH`, ktorý prijíma `start`, `stop` a `toggle` a vracia sa okamžite, pri zlyhaní s nenulovým stavom. `stop` musí uspieť, keď je poskytovateľ nečinný alebo nedostupný.
-- Poskytnite `omarchy-install-dictation-<backend>` na nastavenie; spustí ho `omarchy default dictation <backend>`. Nakonfiguruje poskytovateľa a po úspešnom nastavení zavolá `omarchy-dictation-use <backend>`, čo zastaví predchádzajúci backend a uloží výber.
+- Poskytnite spustiteľný súbor s názvom `omarchy-dictation-<backend>` v `PATH`, ktorý prijíma príkazy `start`, `stop` a `toggle`, rýchlo sa ukončí a pri zlyhaní vráti nenulový stav. Príkaz `stop` musí uspieť, aj keď je poskytovateľ nečinný alebo nedostupný.
+- Poskytnite `omarchy-install-dictation-<backend>` na nastavenie; spustí ho príkaz `omarchy default dictation <backend>`. Nakonfiguruje poskytovateľa a po úspešnom nastavení zavolá `omarchy-dictation-use <backend>`, čo zastaví predchádzajúci backend a uloží výber.
 - Názvy backendov používajú malé písmená, číslice a spojovníky.
-- Pridajte položku ponuky pod `setup.dictation.engine` prostredníctvom rozšírenia ponuky Omarchy na vyvolanie tohto výberu.
-- Voliteľná integrácia s desktopom môže byť v `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.
+- Pridajte položku ponuky pod `setup.dictation.engine` prostredníctvom rozšírenia ponuky Omarchy, ktorá bude volať tento nástroj na výber.
+- Voliteľná integrácia s desktopom môže byť v súbore `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.

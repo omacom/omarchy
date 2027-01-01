@@ -76,7 +76,7 @@ Panel {
 
   // Identify true playback streams without reading node.properties here:
   // PwNode.properties is invalid until the node is bound, and reading it while
-  // capture streams are appearing (for example, when Voxtype starts recording)
+  // capture streams are appearing (for example, when dictation starts recording)
   // can destabilize Quickshell's Pipewire service. Quickshell versions differ
   // in how `type` is exposed (media.class, enum name, or numeric enum), but
   // playback streams consistently accept audio input from clients and publish
@@ -919,7 +919,7 @@ Panel {
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
-                font.letterSpacing: 1.2
+                font.letterSpacing: Commons.I18n.letterSpacing(1.2)
                 elide: Text.ElideRight
                 width: parent.width
               }

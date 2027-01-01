@@ -72,7 +72,10 @@ func NewSyncerFromEnv(r Runner, subcmd string) (*Syncer, error) {
 			fmt.Fprint(os.Stderr, rawStderr)
 		}
 		if subcmd != "cmdline" && subcmd != "preferred" {
-			return nil, errors.New("")
+			if rawStderr != "" {
+				return nil, errors.New("")
+			}
+			return nil, errors.New(errMsg)
 		}
 	}
 
@@ -221,7 +224,7 @@ func (s *Syncer) Dispatch(args []string) error {
 	case "secure-disable":
 		return withLock(s.CmdSecureDisable)
 	case "verify":
-		return s.CmdVerify()
+		return withLock(s.CmdVerify)
 	case "status":
 		return s.CmdStatus()
 	case "restore-stage":
@@ -1165,8 +1168,8 @@ func (s *Syncer) loaderDefault() string {
 		return ""
 	}
 	def := ""
-	for line := range strings.Lines(string(raw)) {
-		fields := strings.Fields(line)
+	for line := range strings.Lines(loaderLineEndings.Replace(string(raw))) {
+		fields := splitLoaderFields(line)
 		if len(fields) >= 2 && fields[0] == "default" {
 			def = fields[1]
 		}
@@ -1183,7 +1186,7 @@ func (s *Syncer) setLoaderDefault(entry string) error {
 	if s.DeferDefault {
 		return WriteFileAtomic(filepath.Join(s.Store, "pending-default"), []byte(entry+"\n"), 0o644)
 	}
-	return s.setLoaderDirective("default ", "default "+entry)
+	return s.setLoaderDirective("default", "default "+entry)
 }
 
 func (s *Syncer) writeEntries(entries []string) error {
@@ -1588,9 +1591,7 @@ func (s *Syncer) CmdSync() error {
 				}
 			}
 		}
-		s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
-			[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.new", ns)},
-			false, true)
+		s.cleanupType1Artifacts(ns, wantedConf, wantedImg, false, true)
 	}
 
 	s.syncBootFilesystems()
@@ -1789,6 +1790,36 @@ func (s *Syncer) CmdVerify() error {
 		failed = true
 	}
 
+	checkDefault := func(want string) {
+		conf := filepath.Join(s.ESP, "loader/loader.conf")
+		if !hasCleanSingleDirective(conf, "default", want) {
+			failMsg("%s does not cleanly default to %s", conf, want)
+		}
+		// A persistent menu selection overrides loader.conf while its entry still exists.
+		selected := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryDefault")
+		if strings.EqualFold(selected, "@saved") {
+			selected = ReadEFIVarString(s.EFIVarsDir, "LoaderEntryLastBooted")
+		}
+		if selected == "" || strings.EqualFold(selected, want) {
+			return
+		}
+		raw, err := os.ReadFile(filepath.Join(s.Store, "entries"))
+		if err != nil {
+			failMsg("Cannot check persistent boot default %s: %v", selected, err)
+			return
+		}
+		for line := range strings.Lines(string(raw)) {
+			fields := strings.SplitN(line, "\t", 3)
+			if len(fields) < 2 || strings.EqualFold(fields[1], want) {
+				continue
+			}
+			if matched, _ := filepath.Match(strings.ToLower(selected), strings.ToLower(fields[1])); matched {
+				failMsg("Persistent boot default %s matches %s instead of %s. Clear the saved default in the boot menu.", selected, fields[1], want)
+				return
+			}
+		}
+	}
+
 	sbMode, err := s.effectiveSecureBoot()
 	if err != nil {
 		return err
@@ -1912,12 +1943,10 @@ func (s *Syncer) CmdVerify() error {
 				failMsg("Published %s differs from %s", s.FallbackName, s.SignedLoader)
 			}
 			loaderConf := filepath.Join(s.ESP, "loader/loader.conf")
-			if !hasCleanSingleDirective(loaderConf, "editor ", "editor no") {
+			if !hasCleanSingleDirective(loaderConf, "editor", "no") {
 				failMsg("%s does not cleanly set editor no", loaderConf)
 			}
-			if !hasCleanSingleDirective(loaderConf, "default ", "default "+confName) {
-				failMsg("%s does not cleanly default to %s", loaderConf, confName)
-			}
+			checkDefault(confName)
 		}
 		if failed {
 			return errors.New("")
@@ -1935,9 +1964,11 @@ func (s *Syncer) CmdVerify() error {
 	if len(kernels) == 0 {
 		failMsg("No installed kernels found in %s", vroot)
 	}
-	if pref, err := s.PreferredKernel(vroot); err != nil {
+	pref, err := s.PreferredKernel(vroot)
+	if err != nil {
 		return err
-	} else if pref != "" && !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == pref }) {
+	}
+	if pref != "" && !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == pref }) {
 		failMsg("Preferred kernel %s is not installed in %s", pref, vroot)
 	}
 	for _, k := range kernels {
@@ -1959,24 +1990,42 @@ func (s *Syncer) CmdVerify() error {
 			}
 		}
 	}
+	if !s.DeferDefault && pref != "" {
+		if live := s.currentImage(pref); live != "" {
+			checkDefault(fmt.Sprintf("omarchy-%s-%s.efi", ns, live))
+		}
+	}
 	if failed {
 		return errors.New("")
 	}
 	return nil
 }
 
-func hasCleanSingleDirective(confPath, prefix, exact string) bool {
+// systemd-boot ends a directive on either CR or LF, including after comments.
+var loaderLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+func splitLoaderFields(line string) []string {
+	line = strings.TrimRight(line, "\r\n")
+	return strings.FieldsFunc(line, func(r rune) bool {
+		return r == ' ' || r == '\t'
+	})
+}
+
+func hasCleanSingleDirective(confPath, key, want string) bool {
 	raw, err := os.ReadFile(confPath)
 	if err != nil {
 		return false
 	}
 	count := 0
 	matched := false
-	for line := range strings.Lines(string(raw)) {
-		trimmed := strings.TrimRight(line, "\r\n")
-		if strings.HasPrefix(trimmed, prefix) {
+	for line := range strings.Lines(loaderLineEndings.Replace(string(raw))) {
+		fields := splitLoaderFields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		if fields[0] == key {
 			count++
-			if trimmed == exact {
+			if len(fields) == 2 && fields[1] == want {
 				matched = true
 			}
 		}
@@ -2880,9 +2929,7 @@ func (s *Syncer) CmdSecureDisable() error {
 			}
 		}
 	}
-	s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
-		[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.*", ns)},
-		true, true)
+	s.cleanupType1Artifacts(ns, wantedConf, wantedImg, true, true)
 	s.gcImages()
 	return nil
 }
