@@ -29,6 +29,11 @@ hl.config({
     enabled = false,
   },
 
+  -- The login screen only runs native Wayland Quickshell.
+  xwayland = {
+    enabled = false,
+  },
+
   -- No pointer, as at the boot splash, until it moves with the password field
   -- up, for the field's eye (ui/greeter.qml turns it on); it hides again once
   -- it rests or a key is typed.
