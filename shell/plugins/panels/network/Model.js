@@ -420,8 +420,9 @@ function sortWifiRows(rows, held, pinnedSsid) {
   return prefix.concat(nets)
 }
 
-// omarchy-network-vpn prints "uuid<tab>yes|no<tab>name" lines. The profiles
-// that are on come first, then by name.
+// omarchy-network-vpn prints "uuid<tab>yes|no<tab>name" lines. Sorted by name
+// whether on or off, so a row never moves from under the mouse; by UUID where
+// names repeat, since nmcli lists the active ones first.
 function parseVpnProfiles(raw) {
   var profiles = []
   var lines = String(raw || "").split("\n")
@@ -430,8 +431,7 @@ function parseVpnProfiles(raw) {
     if (match) profiles.push({ uuid: match[1], name: match[3], active: match[2] === "yes" })
   }
   return profiles.sort(function(a, b) {
-    if (a.active !== b.active) return a.active ? -1 : 1
-    return a.name.localeCompare(b.name)
+    return a.name.localeCompare(b.name) || (a.uuid < b.uuid ? -1 : 1)
   })
 }
 

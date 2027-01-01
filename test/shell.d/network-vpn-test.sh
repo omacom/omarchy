@@ -8,14 +8,14 @@ run_node_test <<'JS'
 const network = requireFromRoot('shell/plugins/panels/network/Model.js')
 
 assertDeepEqual(
-  network.parseVpnProfiles('u1\tno\twork\nu2\tyes\thome\nu3\tno\ta\tb: *\\\nstray\nu4\tno\twork\n'),
+  network.parseVpnProfiles('u4\tyes\twork\nu1\tno\twork\nu2\tno\thome\nu3\tno\ta\tb: *\\\nstray\n'),
   [
-    { uuid: 'u2', name: 'home', active: true },
     { uuid: 'u3', name: 'a\tb: *\\', active: false },
+    { uuid: 'u2', name: 'home', active: false },
     { uuid: 'u1', name: 'work', active: false },
-    { uuid: 'u4', name: 'work', active: false }
+    { uuid: 'u4', name: 'work', active: true }
   ],
-  'VPN profiles list the active ones first, then by name, and keep odd and repeated names'
+  'VPN profiles sort by name whether on or off, and keep odd and repeated names'
 )
 assertEqual(
   network.nmcliError("Error: Connection activation failed: No valid secrets\nHint: use 'journalctl'\n"),

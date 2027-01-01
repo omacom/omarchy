@@ -16,7 +16,7 @@ Column {
   required property var panel
 
   property var profiles: []  // [{ uuid, name, active }]
-  // Turning a profile on or off re-sorts the rows, so the cursor goes by
+  // Profiles can come and go while the panel is open, so the cursor goes by
   // profile rather than by row.
   property string cursorUuid: ""
   readonly property int cursor: Math.max(0, profiles.findIndex(function(p) { return p.uuid === cursorUuid }))

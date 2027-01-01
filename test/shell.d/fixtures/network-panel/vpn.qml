@@ -64,7 +64,7 @@ ShellRoot {
   // Each step waits for `until`, then runs `then`.
   readonly property var steps: [
     { until: function() { return vpn && vpn.profiles.length === 3 }, then: function() {
-      check(names() === "-a-home -b-full -c-bad", "profiles sort by name while all are off")
+      check(names() === "-a-home -b-full -c-bad", "profiles sort by name")
       check(vpn.visible, "the section shows once there are profiles")
       panel.focusSection = "dns"
       panel.cursorActive = true
@@ -79,26 +79,34 @@ ShellRoot {
       keys.moveRequested(0, 1)
     } },
     { until: function() { return vpn.actionUuid === "" }, then: function() {
-      check(names() === "+b-full -a-home -c-bad", "a profile that is on moves to the top")
-      check(vpn.cursorUuid === "uuid-b" && vpn.cursor === 0, "the cursor follows its profile")
+      check(names() === "-a-home +b-full -c-bad", "a profile keeps its place when turned on")
       check(shows(Commons.I18n.t("network.vpnNoTraffic")), "exit 75 reads as connected without traffic")
+      keys.moveRequested(0, -1)
       keys.moveRequested(0, -1)
       check(panel.focusSection === "dns", "up from the first profile goes to DNS")
       keys.moveRequested(0, 1)
-      changeOutside('echo uuid-a >> "$VPN_TEST/on"; sed -i /uuid-b/d "$VPN_TEST/on"')
+      keys.moveRequested(0, 1)
+      changeOutside('cd "$VPN_TEST"; printf "uuid-d\\ta-first\\n" >> profiles; sed -i /uuid-b/d on; touch change-during-read')
     } },
-    { until: function() { return names() === "+a-home -b-full -c-bad" }, then: function() {
-      check(vpn.cursorUuid === "uuid-b", "a change from outside leaves the cursor on its profile")
+    // a-home goes on while the list is being read, so this takes a second read.
+    { until: function() { return names() === "-a-first +a-home -b-full -c-bad" }, then: function() {
+      check(vpn.cursorUuid === "uuid-b" && vpn.cursor === 2, "the cursor stays on its profile when another joins above")
       check(!shows(Commons.I18n.t("network.vpnNoTraffic")), "the warning goes once the profile is off")
       keys.moveRequested(0, 1)
       keys.activateRequested(0)
     } },
     { until: function() { return vpn.actionUuid === "" }, then: function() {
-      check(names() === "+a-home -b-full -c-bad" && shows("No valid secrets"), "a failed profile shows nmcli's reason")
+      check(names() === "-a-first +a-home -b-full -c-bad" && shows("No valid secrets"), "a failed profile shows nmcli's reason")
       keys.moveRequested(0, 1)
       check(panel.focusSection === "wifi", "down from the last profile goes to Wi-Fi")
       keys.moveRequested(0, -1)
-      check(panel.focusSection === "vpn" && vpn.cursor === 2, "up from Wi-Fi goes to the last profile")
+      check(panel.focusSection === "vpn" && vpn.cursor === 3, "up from Wi-Fi goes to the last profile")
+      keys.flick.contentY = 5000
+      keys.moveRequested(0, -1)
+    } },
+    { until: function() { return keys.flick.contentY < 5000 }, then: function() {
+      var top = vpn.cursorItem().mapToItem(keys.flick, 0, 0).y
+      check(top >= 0 && top < keys.flick.height, "the panel scrolls to the cursor")
       changeOutside(': > "$VPN_TEST/profiles"')
     } },
     { until: function() { return vpn.profiles.length === 0 }, then: function() {

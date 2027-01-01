@@ -199,6 +199,12 @@ case "${1:-} ${2:-}" in
       ! grep -qx "$uuid" on || active=yes
       printf '%s\t%s\t%s\n' "$uuid" "$active" "$name"
     done <profiles
+    if [[ -e change-during-read ]]; then
+      rm change-during-read
+      echo uuid-a >>on
+      echo changed >>events
+      sleep 0.5
+    fi
     ;;
   "up uuid-b")
     sleep 0.3
@@ -212,8 +218,8 @@ case "${1:-} ${2:-}" in
   *) exit 1 ;;
 esac
 SH
-printf '#!/bin/bash\n[[ $1 == "monitor" ]] && exec tail -n +1 -F "$VPN_TEST/events"\n' >"$stage/bin/nmcli"
+printf '#!/bin/bash\n[[ $1 == "monitor" ]] && exec tail -s 0.05 -n +1 -F "$VPN_TEST/events"\n' >"$stage/bin/nmcli"
 chmod +x "$stage/bin/omarchy-network-vpn" "$stage/bin/nmcli"
 echo "NetworkManager is running" >"$stage/events"
 VPN_TEST="$stage" run_panel "network VPN"
-pass "VPN rows join the keyboard order, follow changes made elsewhere, and show why one failed"
+pass "VPN rows join the keyboard order, scroll into view, follow changes made elsewhere, and show why one failed"
