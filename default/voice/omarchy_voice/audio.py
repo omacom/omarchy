@@ -15,7 +15,6 @@ import time
 from typing import Callable, Iterable, Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
-_IN_ENGLISH = {**os.environ, "LC_ALL": "C"}  # pactl translates the words looked for in its output
 
 
 def pcm_rms(pcm_bytes: bytes) -> float:
@@ -69,6 +68,11 @@ def has_webrtc_aec() -> bool:
   )
 
 
+def _in_english() -> dict[str, str]:
+  """For pactl, which translates the words looked for in its output."""
+  return {**os.environ, "LC_ALL": "C"}
+
+
 def is_headphone_output() -> bool:
   """Return True when the default sink is headphones/headset/earbuds (never Bluetooth speakers!)."""
   if not shutil.which("pactl"):
@@ -83,7 +87,7 @@ def is_headphone_output() -> bool:
     return True
   # For bluez sinks whose name doesn't state device type, inspect pactl sink properties for headphone/headset icon.
   if "bluez" in sink:
-    info = subprocess.run(["pactl", "list", "sinks"], capture_output=True, text=True, check=False, env=_IN_ENGLISH)
+    info = subprocess.run(["pactl", "list", "sinks"], capture_output=True, text=True, check=False, env=_in_english())
     if info.returncode == 0:
       for block in info.stdout.split("Sink #"):
         if sink in block.lower():
@@ -334,7 +338,7 @@ class AudioDucker:
     self.duck_pct = max(5, min(50, int(duck_pct)))
     self.enabled = enabled
     self._run = runner or (
-      lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False, env=_IN_ENGLISH)
+      lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False, env=_in_english())
     )
     self._watch_new = watch_new
     self._lock = threading.Lock()
@@ -422,7 +426,7 @@ class AudioDucker:
         stderr=subprocess.DEVNULL,
         text=True,
         bufsize=1,
-        env=_IN_ENGLISH,
+        env=_in_english(),
       )
       self._sub_proc = proc
       assert proc.stdout is not None
