@@ -10,6 +10,7 @@ call_log="$test_tmp/calls.log"
 mkdir -p "$mock_bin"
 export PATH="$mock_bin:$PATH" CALL_LOG="$call_log" OMARCHY_PATH="$ROOT"
 export HYPRLAND_INSTANCE_SIGNATURE="test-session"
+export OMARCHY_RESUME_REBUILD_PENDING="$test_tmp/resume rebuild pending"
 export EXPECTED_PATH="$PATH" EXPECTED_OMARCHY_PATH="$OMARCHY_PATH"
 
 cat >"$mock_bin/systemd-run" <<'SH'
@@ -97,6 +98,22 @@ esac
 SH
 done
 chmod +x "$mock_bin"/*
+
+touch "$OMARCHY_RESUME_REBUILD_PENDING" || fail "mark a pending resume rebuild"
+for route in "omarchy-system hibernate" "omarchy hibernate" "omarchy system hibernate"; do
+  : >"$call_log"
+  read -ra args <<<"$route"
+  if "$ROOT/bin/${args[0]}" "${args[@]:1}" 2>"$test_tmp/error"; then
+    fail "$route refuses to hibernate until the boot image is rebuilt"
+  fi
+  grep -Fq 'omarchy-hibernation-setup' "$test_tmp/error" || fail "$route explains how to retry the rebuild"
+  "$ROOT/bin/${args[0]}" "${args[@]:1}" --help >/dev/null || fail "$route still shows help during a pending rebuild"
+  [[ ! -s $call_log ]] || fail "$route leaves systemctl alone during a pending rebuild"
+done
+"$ROOT/bin/omarchy-system" suspend || fail "a pending resume rebuild still allows suspend"
+[[ $(<"$call_log") == "systemctl suspend" ]] || fail "only suspend reached systemctl"
+rm "$OMARCHY_RESUME_REBUILD_PENDING" || fail "clear the pending resume rebuild"
+pass "a pending boot image rebuild blocks hibernation without blocking suspend"
 
 run_power_command() {
   local action="$1"
