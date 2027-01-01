@@ -182,9 +182,39 @@ func TestSymlinkedRootsWalked(t *testing.T) {
 	}
 	t.Setenv("CODEX_HOME", linkCodexHome)
 
+	// The same rollout can also be reachable from the archive. Count it once
+	// even if one name is a symlink and another is a hard link.
+	active := filepath.Join(realSessions, "2026", "12", "25", "r1.jsonl")
+	if err := os.Symlink(active, filepath.Join(realArchived, "alias.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(active, filepath.Join(realArchived, "linked.jsonl")); err != nil {
+		t.Fatal(err)
+	}
 	recs, ok := loadCodexRollouts("", false, true)
 	if !ok || len(recs) != 2 {
 		t.Fatalf("loadCodexRollouts on symlinked sessions/archived_sessions got %d records (ok=%v), want 2", len(recs), ok)
+	}
+}
+
+func TestCodexRolloutReplacedWithSameSizeAndMtime(t *testing.T) {
+	home := setupIsolatedHome(t)
+	path := filepath.Join(home, ".codex", "sessions", "active.jsonl")
+	stamp := time.Now().Truncate(time.Second)
+	for _, id := range []string{"first", "other"} {
+		writeJSONL(t, path+".new", []any{
+			map[string]any{"type": "session_meta", "payload": map[string]any{"id": id, "model_provider": "openai"}},
+		})
+		if err := os.Chtimes(path+".new", stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".new", path); err != nil {
+			t.Fatal(err)
+		}
+		recs, ok := loadCodexRollouts(CodexRolloutCachePath(), true, true)
+		if !ok || recs[path] == nil || recs[path].Session != id {
+			t.Fatalf("expected session %q after replacement, got %+v (ok=%v)", id, recs[path], ok)
+		}
 	}
 }
 

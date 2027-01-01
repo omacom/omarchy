@@ -467,6 +467,13 @@ func cloneCodexDays(src map[string]map[string][5]int64) map[string]map[string][5
 	return out
 }
 
+func codexFileID(info os.FileInfo) (dev, ino uint64) {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Dev), uint64(st.Ino)
+	}
+	return 0, 0
+}
+
 func tryCodexResume(f *os.File, prev *codexRolloutRecord) (*codexResumeState, map[string]map[string][5]int64) {
 	if prev == nil || prev.Resume == nil {
 		return nil, nil
@@ -475,10 +482,7 @@ func tryCodexResume(f *os.File, prev *codexRolloutRecord) (*codexResumeState, ma
 	if err != nil {
 		return nil, nil
 	}
-	var dev, ino uint64
-	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-		dev, ino = uint64(sys.Dev), uint64(sys.Ino)
-	}
+	dev, ino := codexFileID(st)
 	rs := prev.Resume
 	if st.Size() <= prev.Size || st.Size() < rs.Offset || rs.Dev != dev || rs.Ino != ino || rs.Head != codexDigest(f, rs.Offset) {
 		return nil, nil
@@ -778,10 +782,7 @@ func readCodexRollout(path string, info os.FileInfo, prev *codexRolloutRecord, n
 		resumable = false
 	} else if resumable && file != nil {
 		if st, err := file.Stat(); err == nil {
-			var dev, ino uint64
-			if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-				dev, ino = uint64(sys.Dev), uint64(sys.Ino)
-			}
+			dev, ino := codexFileID(st)
 			resps := make([]string, 0, len(seenResponses))
 			for k := range seenResponses {
 				resps = append(resps, k)
@@ -1032,18 +1033,26 @@ func loadCodexRollouts(cacheFile string, reuse, native bool) (map[string]*codexR
 	findRollouts := func() []fileStat {
 		cutoff := float64(time.Now().UnixNano())/1e9 - float64(CodexWindowDays*24*3600)
 		var found []fileStat
+		seen := make(map[[2]uint64]bool)
 		for _, root := range []string{filepath.Join(CodexHome(), "sessions"), filepath.Join(CodexHome(), "archived_sessions")} {
 			if !dirExists(root) {
 				continue
 			}
 			for _, p := range codexRolloutFiles(root) {
 				info, err := os.Stat(p)
-				if err != nil {
+				if err != nil || !info.Mode().IsRegular() || float64(info.ModTime().UnixNano())/1e9 < cutoff {
 					continue
 				}
-				if float64(info.ModTime().UnixNano())/1e9 >= cutoff {
-					found = append(found, fileStat{path: p, info: info})
+				// An archive may link to a live rollout. Separate files can
+				// still contribute usage to the same session.
+				if dev, ino := codexFileID(info); dev != 0 || ino != 0 {
+					id := [2]uint64{dev, ino}
+					if seen[id] {
+						continue
+					}
+					seen[id] = true
 				}
+				found = append(found, fileStat{path: p, info: info})
 			}
 		}
 		return found
@@ -1053,6 +1062,12 @@ func loadCodexRollouts(cacheFile string, reuse, native bool) (map[string]*codexR
 	isCurrent := func(rec *codexRolloutRecord, info os.FileInfo) bool {
 		if rec == nil || !rec.HasMtime {
 			return false
+		}
+		if rs := rec.Resume; rs != nil {
+			dev, ino := codexFileID(info)
+			if rs.Dev != dev || rs.Ino != ino {
+				return false
+			}
 		}
 		mtime := float64(info.ModTime().UnixNano()) / 1e9
 		return math.Abs(rec.Mtime-mtime) < 1e-6 && rec.Size == info.Size() && !(native && rec.Skipped)
