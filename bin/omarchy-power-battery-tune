@@ -9,16 +9,25 @@ set -euo pipefail
 export LC_ALL=C
 
 # Pin PATH and ignore caller overrides when running as root (udev) so a
-# dev-linked checkout or environment variable cannot redirect sysfs/procfs writes.
+# dev-linked checkout or environment variable cannot redirect sysfs/procfs
+# writes or state files.
 if (( EUID == 0 )); then
   export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
   sysfs_root=/sys
   proc_root=/proc
   lock_file=/run/omarchy-power-battery-tune.lock
+  hda_state_file=/run/omarchy-power-battery-tune.hda-power-save
 else
   sysfs_root=${OMARCHY_POWER_TUNE_SYSFS_ROOT:-/sys}
   proc_root=${OMARCHY_POWER_TUNE_PROC_ROOT:-/proc}
   lock_file=${OMARCHY_POWER_TUNE_LOCK:-}
+  if [[ -n ${OMARCHY_POWER_TUNE_STATE_FILE+x} ]]; then
+    hda_state_file=$OMARCHY_POWER_TUNE_STATE_FILE
+  elif [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && ! -L $XDG_RUNTIME_DIR && -w $XDG_RUNTIME_DIR ]]; then
+    hda_state_file="$XDG_RUNTIME_DIR/omarchy-power-battery-tune.hda-power-save"
+  else
+    hda_state_file=""
+  fi
 fi
 
 mode="${1:-auto}"
@@ -113,17 +122,27 @@ detect_power_source() {
   fi
 }
 
-sata_host_is_external() {
-  local host=$1 cmd=""
+read_saved_hda_power_save() {
+  local -n __omarchy_saved=$1
+  local __omarchy_val=""
 
-  [[ -r $host/ahci_port_cmd ]] || return 1
-  IFS= read -r cmd <"$host/ahci_port_cmd" || return 1
-  cmd=${cmd#0x}
-  cmd=${cmd#0X}
-  [[ $cmd =~ ^[0-9a-fA-F]+$ ]] || return 1
+  __omarchy_saved=""
+  [[ -n $hda_state_file && -f $hda_state_file && ! -L $hda_state_file && -r $hda_state_file ]] || return 1
+  IFS= read -r __omarchy_val <"$hda_state_file" || return 1
+  [[ $__omarchy_val =~ ^[0-9]+$ ]] || return 1
+  __omarchy_saved=$__omarchy_val
+}
 
-  # PORT_CMD_ESP (bit 21 = 0x200000): External SATA Port (hotplug-unsafe for ALPM).
-  (( (16#$cmd & 0x200000) != 0 ))
+write_saved_hda_power_save() {
+  local value=$1
+
+  [[ -n $hda_state_file && ! -L $hda_state_file ]] || return 1
+  printf '%s\n' "$value" >"$hda_state_file" 2>/dev/null
+}
+
+clear_saved_hda_power_save() {
+  [[ -n $hda_state_file && ! -L $hda_state_file && -e $hda_state_file ]] || return 0
+  rm -f -- "$hda_state_file" 2>/dev/null || : >"$hda_state_file" 2>/dev/null || true
 }
 
 write_knob() {
@@ -166,37 +185,57 @@ read_knob() {
 
 apply_profile() {
   local target=$1
-  local hda_power_save sata_policy
   local hda_dir="$sysfs_root/module/snd_hda_intel/parameters"
-  local host policy
+  local hda_power_save_path="$hda_dir/power_save"
+  local current="" saved=""
 
+  # HDA audio codec power save. Save the pre-battery value before the first
+  # battery transition so AC restores the kernel/user setting (for example,
+  # linux-omarchy's CONFIG_SND_HDA_POWER_SAVE_DEFAULT=10) instead of forcing 0.
+  # Only enable power_save_controller=Y on battery and never write N on AC:
+  # power_save_controller is module-wide, so setting N makes azx_runtime_idle()
+  # return -EBUSY and keeps idle discrete GPUs awake when they share power
+  # state with an HDMI/DP audio function.
   if [[ $target == "battery" ]]; then
-    hda_power_save=1
-    sata_policy=med_power_with_dipm
-  else
-    hda_power_save=0
-    sata_policy=max_performance
-  fi
+    if [[ -f $hda_power_save_path && ! -L $hda_power_save_path && -w $hda_power_save_path ]]; then
+      if [[ -r $hda_power_save_path ]]; then
+        IFS= read -r current <"$hda_power_save_path" || true
+      fi
+      if [[ $current != "1" ]]; then
+        if ! read_saved_hda_power_save saved && [[ $current =~ ^[0-9]+$ ]]; then
+          if [[ -z $hda_state_file ]] || write_saved_hda_power_save "$current"; then
+            if ! printf '1\n' >"$hda_power_save_path" 2>/dev/null; then
+              clear_saved_hda_power_save
+            fi
+          fi
+        else
+          write_knob "$hda_power_save_path" 1
+        fi
+      fi
+    fi
 
-  # HDA audio codec power save. Only enable power_save_controller=Y on battery
-  # and never write N on AC: power_save_controller is module-wide, so setting N
-  # makes azx_runtime_idle() return -EBUSY and keeps idle discrete GPUs awake
-  # when they share power state with an HDMI/DP audio function.
-  write_knob "$hda_dir/power_save" "$hda_power_save"
-  if [[ $target == "battery" ]]; then
     write_knob "$hda_dir/power_save_controller" Y
+  else
+    if read_saved_hda_power_save saved; then
+      if [[ -f $hda_power_save_path && ! -L $hda_power_save_path && -w $hda_power_save_path ]]; then
+        if [[ -r $hda_power_save_path ]]; then
+          IFS= read -r current <"$hda_power_save_path" || true
+        fi
+        if [[ $current == "$saved" ]] || printf '%s\n' "$saved" >"$hda_power_save_path" 2>/dev/null; then
+          clear_saved_hda_power_save
+        fi
+      elif [[ ! -e $hda_power_save_path ]]; then
+        clear_saved_hda_power_save
+      fi
+    elif [[ -n $hda_state_file && -f $hda_state_file && ! -L $hda_state_file ]]; then
+      clear_saved_hda_power_save
+    fi
   fi
 
-  # SATA AHCI Aggressive Link Power Management (ALPM).
-  # med_power_with_dipm is the safe kernel default for internal SATA links;
-  # external eSATA ports are skipped and unsupported hosts fail silently.
-  shopt -s nullglob
-  for host in "$sysfs_root"/class/scsi_host/host*; do
-    sata_host_is_external "$host" && continue
-    policy="$host/link_power_management_policy"
-    write_knob "$policy" "$sata_policy"
-  done
-  shopt -u nullglob
+  # SATA ALPM is intentionally left to the kernel: CONFIG_SATA_MOBILE_LPM_POLICY=3
+  # sets med_power_with_dipm, and ahci_update_initial_lpm_policy() upgrades s2idle
+  # systems to min_power_with_partial or min_power. Writing fixed policies on AC or
+  # battery would regress those defaults.
 
   # VM dirty writeback interval: ensure at least 15s (1500 cs) on battery to
   # coalesce disk wakeups; never lower it on AC so etc/sysctl.d/99-omarchy-sysctl.conf
@@ -213,7 +252,7 @@ apply_profile() {
 }
 
 print_status() {
-  local detected="" has_battery=0 val="" host host_name
+  local detected="" has_battery=0 val=""
   local hda_dir="$sysfs_root/module/snd_hda_intel/parameters"
 
   detect_power_source detected has_battery
@@ -224,15 +263,6 @@ print_status() {
 
   read_knob val "$hda_dir/power_save_controller"
   printf 'snd_hda_intel.power_save_controller=%s\n' "$val"
-
-  shopt -s nullglob
-  for host in "$sysfs_root"/class/scsi_host/host*; do
-    [[ -f $host/link_power_management_policy ]] || continue
-    host_name=${host##*/}
-    read_knob val "$host/link_power_management_policy"
-    printf 'scsi_host.%s.link_power_management_policy=%s\n' "$host_name" "$val"
-  done
-  shopt -u nullglob
 
   read_knob val "$proc_root/sys/vm/dirty_writeback_centisecs"
   printf 'vm.dirty_writeback_centisecs=%s\n' "$val"
