@@ -1,0 +1,439 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Ui
+
+ShellRoot {
+  id: root
+
+  readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
+  readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
+  property var failures: []
+  property bool finished: false
+
+  function fail(message) {
+    failures.push(String(message))
+  }
+
+  function assertTrue(condition, message) {
+    if (!condition) fail(message)
+  }
+
+  function assertEqual(actual, expected, message) {
+    if (actual !== expected) fail(message + " (expected=" + expected + ", actual=" + actual + ")")
+  }
+
+  function assertFresh(dateValue, message) {
+    var diff = Math.abs(dateValue.getTime() - Date.now())
+    if (!(diff < 2000)) fail(message + " (diffMs=" + diff + ")")
+  }
+
+  function wallClockOf(item) {
+    if (!item || !item.data) return null
+    for (var i = 0; i < item.data.length; i++) {
+      var child = item.data[i]
+      if (child && ("step" in child) && ("date" in child) && typeof child.arm === "function") return child
+    }
+    return null
+  }
+
+  function calendarOf(item) {
+    for (var i = 0; i < item.children.length; i++) {
+      var child = item.children[i]
+      if (child && child.item && ("viewMonth" in child.item)) return child.item
+    }
+    return null
+  }
+
+  function finish() {
+    if (finished) return
+    finished = true
+    resultFile.setText(JSON.stringify({ ok: failures.length === 0, failures: failures }))
+    exitTimer.start()
+  }
+
+  FileView {
+    id: resultFile
+    path: root.resultPath
+    atomicWrites: true
+    blockWrites: true
+    printErrors: false
+  }
+
+  Timer {
+    id: exitTimer
+    interval: 50
+    onTriggered: Qt.quit()
+  }
+
+  Item { id: host }
+
+  QtObject {
+    id: mockShell
+    property bool sessionLocked: false
+    property var bar: fakeBar
+    property var barConfig: ({ position: "top" })
+    property var lockConfig: ({ layout: "clock" })
+    property var shellConfig: ({ version: 1, desktop: { widgets: [] }, lock: { layout: "clock" } })
+    property var services: ({})
+    function firstPartyServiceFor(id) { return null }
+    function serviceFor(id) { return null }
+    function updateEntryInline(moduleName, settings) { return true }
+  }
+
+  QtObject {
+    id: fakeBar
+    property bool vertical: false
+    property string position: "top"
+    property bool barHidden: false
+    property bool sessionLocked: false
+    property int barSize: 26
+    property var activePopout: null
+    property string omarchyPath: root.rootPath
+    property string fontFamily: "monospace"
+    property color foreground: "white"
+    property color barForeground: "white"
+    property bool foregroundAnimationEnabled: false
+    property color background: "black"
+    property color urgent: "red"
+    property var shell: mockShell
+    function run(command) {}
+    function showTooltip(target, text) {}
+    function hideTooltip(target) {}
+    function requestPopout(owner) {}
+    function releasePopout(owner) {}
+    function registerClickTarget(target) {}
+    function unregisterClickTarget(target) {}
+  }
+
+  // Bar stub without its own sessionLocked property to exercise bar.shell fallback.
+  QtObject {
+    id: shellOnlyBar
+    property bool vertical: false
+    property string position: "top"
+    property bool barHidden: false
+    property int barSize: 26
+    property var activePopout: null
+    property string omarchyPath: root.rootPath
+    property string fontFamily: "monospace"
+    property color foreground: "white"
+    property color barForeground: "white"
+    property bool foregroundAnimationEnabled: false
+    property color background: "black"
+    property color urgent: "red"
+    property var shell: mockShell
+    function run(command) {}
+    function showTooltip(target, text) {}
+    function hideTooltip(target) {}
+    function requestPopout(owner) {}
+    function releasePopout(owner) {}
+    function registerClickTarget(target) {}
+    function unregisterClickTarget(target) {}
+  }
+
+  PluginBarApi {
+    id: scopedBarApi
+    pluginId: "clone.clock"
+    moduleName: "clone.clock"
+    shell: mockShell
+    foreground: "white"
+    barForeground: "white"
+    background: "black"
+    urgent: "red"
+    fontFamily: "monospace"
+    barSize: 26
+  }
+
+  function testDirectWallClock() {
+    var inactiveClock = Qt.createQmlObject("import qs.Commons; WallClock { active: false; step: 1000 }", host, "inactiveClock")
+    assertEqual(inactiveClock.running, false, "WallClock constructed with active:false stays stopped")
+
+    inactiveClock.step = 60000
+    assertEqual(inactiveClock.running, false, "changing step while inactive keeps WallClock stopped")
+
+    var stale = new Date(Date.now() - 10 * 60 * 1000)
+    inactiveClock.date = stale
+    ClockSync.resync()
+    assertFresh(inactiveClock.date, "ClockSync.resync updates date even when WallClock is inactive")
+    assertEqual(inactiveClock.running, false, "ClockSync.resync does not start an inactive WallClock")
+
+    inactiveClock.date = stale
+    inactiveClock.active = true
+    assertFresh(inactiveClock.date, "activating WallClock immediately refreshes stale date")
+    assertEqual(inactiveClock.running, true, "activating WallClock starts the timer")
+    assertTrue(inactiveClock.interval >= 1 && inactiveClock.interval <= 60000, "active WallClock arms within one step")
+
+    // Rapid toggle spam must leave timer cleanly stopped.
+    for (var i = 0; i < 6; i++) {
+      inactiveClock.active = false
+      inactiveClock.active = true
+    }
+    inactiveClock.active = false
+    assertEqual(inactiveClock.running, false, "rapid active toggle spam ends stopped")
+
+    // Non-positive step must fall back to 60000 rather than spinning or NaN.
+    inactiveClock.step = 0
+    inactiveClock.active = true
+    assertTrue(inactiveClock.running && inactiveClock.interval >= 1 && inactiveClock.interval <= 60000, "step=0 falls back to 60000 ms stride")
+    inactiveClock.step = -500
+    assertTrue(inactiveClock.running && inactiveClock.interval >= 1 && inactiveClock.interval <= 60000, "negative step falls back to 60000 ms stride")
+    inactiveClock.destroy()
+  }
+
+  function testClockBarAndCalendar() {
+    var comp = Qt.createComponent("file://" + rootPath + "/shell/plugins/panels/clock/BarWidget.qml", Component.PreferSynchronous)
+    assertEqual(comp.status, Component.Ready, "clock BarWidget.qml compiles")
+    if (comp.status !== Component.Ready) return
+
+    var widget = comp.createObject(host, {
+      bar: fakeBar,
+      moduleName: "omarchy.clock",
+      settings: { format: "HH:mm:ss" }
+    })
+    assertTrue(widget !== null, "clock BarWidget instantiates")
+    if (!widget) return
+
+    var labelClock = wallClockOf(widget)
+    var calendar = calendarOf(widget)
+    var calendarClock = wallClockOf(calendar)
+    assertTrue(labelClock !== null && calendar !== null && calendarClock !== null, "clock widget and calendar expose WallClock")
+    if (!labelClock || !calendar || !calendarClock) {
+      widget.destroy()
+      return
+    }
+
+    assertEqual(labelClock.step, 1000, "seconds format sets 1000 ms step")
+    assertEqual(labelClock.running, true, "visible bar clock runs")
+    assertEqual(calendar.opened, false, "calendar starts closed")
+    assertEqual(calendarClock.running, false, "closed calendar WallClock stays stopped")
+
+    // Fullscreen covers the bar: even a seconds clock must pause.
+    var stale = new Date(Date.now() - 8 * 60 * 1000)
+    widget.underFullscreen = true
+    assertEqual(labelClock.running, false, "bar clock pauses under fullscreen")
+    labelClock.date = stale
+    widget.displayDate = stale
+    widget.underFullscreen = false
+    assertEqual(labelClock.running, true, "bar clock resumes after fullscreen")
+    assertFresh(widget.displayDate, "bar clock displayDate catches up on fullscreen exit")
+
+    // Hidden bar pauses and catches up on reveal.
+    fakeBar.barHidden = true
+    assertEqual(labelClock.running, false, "bar clock pauses while bar is hidden")
+    labelClock.date = stale
+    widget.displayDate = stale
+    fakeBar.barHidden = false
+    assertEqual(labelClock.running, true, "bar clock resumes when bar is shown")
+    assertFresh(widget.displayDate, "bar clock displayDate catches up on bar reveal")
+
+    // Session lock via bar.sessionLocked pauses and catches up on unlock.
+    fakeBar.sessionLocked = true
+    assertEqual(labelClock.running, false, "bar clock pauses while sessionLocked via bar")
+    labelClock.date = stale
+    widget.displayDate = stale
+    fakeBar.sessionLocked = false
+    assertEqual(labelClock.running, true, "bar clock resumes on unlock via bar")
+    assertFresh(widget.displayDate, "bar clock displayDate catches up on unlock")
+
+    // Bar without sessionLocked falls back to bar.shell.sessionLocked.
+    widget.bar = shellOnlyBar
+    mockShell.sessionLocked = true
+    assertEqual(labelClock.running, false, "bar clock pauses via bar.shell.sessionLocked fallback")
+    mockShell.sessionLocked = false
+    assertEqual(labelClock.running, true, "bar clock resumes via bar.shell.sessionLocked fallback")
+
+    // Scoped PluginBarApi (cloned widget) pauses on barHidden and sessionLocked.
+    widget.bar = scopedBarApi
+    scopedBarApi.barHidden = true
+    assertEqual(labelClock.running, false, "cloned bar clock pauses on PluginBarApi.barHidden")
+    scopedBarApi.barHidden = false
+    assertEqual(labelClock.running, true, "cloned bar clock resumes on PluginBarApi.barHidden=false")
+    scopedBarApi.sessionLocked = true
+    assertEqual(labelClock.running, false, "cloned bar clock pauses on PluginBarApi.sessionLocked")
+    scopedBarApi.sessionLocked = false
+    assertEqual(labelClock.running, true, "cloned bar clock resumes on PluginBarApi.sessionLocked=false")
+    widget.bar = fakeBar
+
+    // Hidden widget (e.g. collapsed tray drawer) pauses and catches up when shown.
+    widget.visible = false
+    assertEqual(labelClock.running, false, "bar clock pauses when widget is invisible")
+    labelClock.date = stale
+    widget.displayDate = stale
+    widget.visible = true
+    assertEqual(labelClock.running, true, "bar clock resumes when widget becomes visible")
+    assertFresh(widget.displayDate, "bar clock displayDate catches up when shown")
+
+    // Closed calendar IPC resync updates date without starting its timer, and keeps browsed month.
+    var browsed = (calendar.viewMonth + 3) % 12
+    calendar.viewMonth = browsed
+    calendarClock.date = stale
+    var ipc = IpcRegistry.call("omarchy.clock", "resync", [])
+    assertEqual(ipc.ran, true, "omarchy.clock IPC resync executes")
+    assertFresh(calendarClock.date, "closed calendar WallClock date catches up on IPC resync")
+    assertEqual(calendarClock.running, false, "closed calendar WallClock remains stopped after IPC resync")
+    assertEqual(calendar.viewMonth, browsed, "closed calendar IPC resync keeps browsed month")
+
+    // Opening calendar starts its WallClock; locking pauses it; unlocking catches up.
+    widget.open()
+    assertEqual(calendar.opened, true, "calendar opens")
+    assertEqual(calendarClock.running, true, "open calendar WallClock runs")
+    fakeBar.sessionLocked = true
+    assertEqual(calendarClock.running, false, "open calendar WallClock pauses when locked")
+
+    // Simulate midnight/month change while locked on a browsed month: preserve browsed month.
+    var pastMonthDate = new Date(2025, 0, 15, 12, 0, 0)
+    calendar.today = pastMonthDate
+    calendarClock.date = pastMonthDate
+    calendar.viewYear = 2025
+    calendar.viewMonth = 5
+    fakeBar.sessionLocked = false
+    assertEqual(calendarClock.running, true, "open calendar WallClock resumes on unlock")
+    assertFresh(calendar.today, "open calendar today catches up on unlock")
+    assertEqual(calendar.viewMonth, 5, "open calendar preserves browsed month across unlock catch-up")
+
+    // Simulate midnight/month change while viewing current month: follow today on unlock.
+    fakeBar.sessionLocked = true
+    calendar.today = pastMonthDate
+    calendarClock.date = pastMonthDate
+    calendar.viewYear = 2025
+    calendar.viewMonth = 0
+    fakeBar.sessionLocked = false
+    assertFresh(calendar.today, "open calendar today catches up when viewing current month")
+    assertEqual(calendar.viewYear, calendar.today.getFullYear(), "open calendar follows today year when viewing current month")
+    assertEqual(calendar.viewMonth, calendar.today.getMonth(), "open calendar follows today month when viewing current month")
+
+    widget.close()
+    assertEqual(calendar.opened, false, "calendar closes")
+    assertEqual(calendarClock.running, false, "closing calendar stops its WallClock")
+
+    widget.destroy()
+  }
+
+  function testDesktopWidgets() {
+    var comp = Qt.createComponent("file://" + rootPath + "/shell/plugins/desktop-widgets/DesktopWidgets.qml", Component.PreferSynchronous)
+    assertEqual(comp.status, Component.Ready, "DesktopWidgets.qml compiles")
+    if (comp.status !== Component.Ready) return
+
+    mockShell.sessionLocked = false
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [] }, lock: { layout: "clock" } }
+    var desktop = comp.createObject(host, { shell: mockShell })
+    assertTrue(desktop !== null, "DesktopWidgets instantiates")
+    if (!desktop) return
+
+    var clock = wallClockOf(desktop)
+    assertTrue(clock !== null, "DesktopWidgets exposes WallClock")
+    if (!clock) {
+      desktop.destroy()
+      return
+    }
+
+    assertEqual(clock.running, false, "DesktopWidgets WallClock stays stopped with no widgets")
+
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [{ id: "playing" }] }, lock: { layout: "clock" } }
+    assertEqual(clock.running, false, "DesktopWidgets WallClock stays stopped with only non-time widgets")
+
+    var stale = new Date(Date.now() - 9 * 60 * 1000)
+    clock.date = stale
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [{ id: "clock" }] }, lock: { layout: "clock" } }
+    assertEqual(clock.running, true, "DesktopWidgets WallClock starts when clock widget is configured")
+    assertFresh(clock.date, "DesktopWidgets WallClock catches up stale date when activated")
+
+    mockShell.sessionLocked = true
+    assertEqual(clock.running, false, "DesktopWidgets WallClock pauses while session is locked")
+    clock.date = stale
+    mockShell.sessionLocked = false
+    assertEqual(clock.running, true, "DesktopWidgets WallClock resumes on unlock")
+    assertFresh(clock.date, "DesktopWidgets WallClock catches up on unlock")
+
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [{ id: "date" }] }, lock: { layout: "clock" } }
+    assertEqual(clock.running, true, "DesktopWidgets WallClock stays active for date widget")
+
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [] }, lock: { layout: "clock" } }
+    assertEqual(clock.running, false, "DesktopWidgets WallClock stops when time widgets are removed")
+
+    desktop.destroy()
+  }
+
+  function testLockServiceClock() {
+    var comp = Qt.createComponent("file://" + rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
+    assertEqual(comp.status, Component.Ready, "lock Service.qml compiles")
+    if (comp.status !== Component.Ready) return
+
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [] }, lock: { layout: "clock" } }
+    // Instantiate dynamically with null parent to match shell.qml's lock service loader.
+    var service = comp.createObject(null)
+    assertTrue(service !== null, "lock Service instantiates dynamically")
+    if (!service) return
+    service.omarchyPath = rootPath
+    service.shell = mockShell
+
+    var lockClock = wallClockOf(service)
+    assertTrue(lockClock !== null, "lock Service exposes WallClock")
+    if (!lockClock) {
+      service.destroy()
+      return
+    }
+
+    assertEqual(lockClock.running, false, "lock WallClock stays stopped while unlocked")
+
+    // Non-clock layout keeps the lock WallClock stopped even while locked.
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [] }, lock: { layout: "minimal" } }
+    service.lockRequested = true
+    assertEqual(lockClock.running, false, "lock WallClock stays stopped for non-clock layout")
+
+    // Switching to a clock layout while locked activates and catches up immediately.
+    var stale = new Date(Date.now() - 7 * 60 * 1000)
+    lockClock.date = stale
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [] }, lock: { layout: "clock" } }
+    assertEqual(lockClock.running, true, "lock WallClock runs while locked with clock layout and lit displays")
+    assertFresh(service.now, "lock Service.now catches up when clock layout activates")
+
+    // Multi-user greeter handoff hides LockView and pauses the lock clock.
+    service.loginScreenHandingOff = true
+    assertEqual(lockClock.running, false, "lock WallClock pauses during login screen handoff")
+    lockClock.date = stale
+    service.loginScreenHandingOff = false
+    assertEqual(lockClock.running, true, "lock WallClock resumes when handoff ends")
+    assertFresh(service.now, "lock Service.now catches up when handoff ends")
+
+    // Blanking displays (fingerprintPaused) pauses the lock clock.
+    service.pauseFingerprint()
+    assertEqual(lockClock.running, false, "lock WallClock pauses while displays are blanked")
+
+    // Previewing the lock screen while blanked wakes the clock, then returns to paused.
+    lockClock.date = stale
+    service.previewVisible = true
+    assertEqual(lockClock.running, true, "lock WallClock runs while previewVisible is true")
+    assertFresh(service.now, "lock Service.now catches up when preview opens")
+    service.previewVisible = false
+    assertEqual(lockClock.running, false, "lock WallClock pauses again after preview closes while blanked")
+
+    // Display wake resumes and catches up immediately.
+    lockClock.date = stale
+    service.resumeFingerprint()
+    assertEqual(lockClock.running, true, "lock WallClock resumes on wake")
+    assertFresh(service.now, "lock Service.now catches up on wake")
+
+    service.lockRequested = false
+    assertEqual(lockClock.running, false, "lock WallClock stops on unlock")
+    service.destroy()
+  }
+
+  Timer {
+    interval: 1
+    running: true
+    repeat: false
+    onTriggered: {
+      try {
+        root.testDirectWallClock()
+        root.testClockBarAndCalendar()
+        root.testDesktopWidgets()
+        root.testLockServiceClock()
+      } catch (error) {
+        root.fail("uncaught error: " + error)
+      }
+      root.finish()
+    }
+  }
+}

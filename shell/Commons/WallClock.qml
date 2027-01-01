@@ -10,10 +10,19 @@ Timer {
 
   // Milliseconds between ticks: 1000 to show seconds, 60000 for minutes.
   property int step: 60000
+  // Pause tick wakeups while hidden; activating re-reads now and arms again.
+  property bool active: true
   property date date: new Date()
+  property bool _ready: false
+  interval: 60000
 
   function arm() {
-    interval = step - Date.now() % step
+    if (!_ready || !active) {
+      stop()
+      return
+    }
+    var stride = step > 0 ? step : 60000
+    interval = stride - Date.now() % stride
     restart()
   }
 
@@ -30,10 +39,20 @@ Timer {
     function onResyncRequested() { root.resync() }
   }
 
+  onActiveChanged: {
+    if (!_ready) return
+    if (active) resync()
+    else stop()
+  }
   onStepChanged: arm()
   onTriggered: {
+    if (!active) return
     date = new Date()
     arm()
   }
-  Component.onCompleted: arm()
+  Component.onCompleted: {
+    _ready = true
+    if (active) arm()
+    else stop()
+  }
 }

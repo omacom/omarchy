@@ -95,7 +95,7 @@ Item {
     return Util.isPlainObject(config) ? config : ({})
   }
   readonly property string timeFormat: ClockFormat.timeFormat(shell && shell.barConfig)
-  readonly property date now: clockLoader.item ? clockLoader.item.date : new Date()
+  readonly property date now: lockClock.date
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
   function syncSessionLocked() {
@@ -862,11 +862,11 @@ Item {
     }
   }
 
-  // One clock for every output, and only while a lock screen shows it.
-  LazyLoader {
-    id: clockLoader
-    active: (root.locked || root.previewVisible) && ["clock", "corner", "theme"].includes(root.lockConfig.layout)
-    component: WallClock {}
+  // One clock for every output, running only while a visible lock screen shows it.
+  WallClock {
+    id: lockClock
+    active: (root.previewVisible || (root.locked && !root.fingerprintPaused && !root.loginScreenHandingOff))
+      && ["clock", "corner", "theme"].includes(root.lockConfig.layout)
   }
 
   PamContext {
