@@ -128,7 +128,7 @@ class InputMethodTest(unittest.TestCase):
 
   def test_ctrl_space_is_removed_from_every_trigger_list(self):
     path = self.config / "fcitx5/config"
-    setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Alt+space\n1=Control+space\n2=Hangul\n\n[Behavior]\nActiveByDefault=True\n")
+    setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Alt+space\n1=Control+space\n2=Hangul\n\n  [Behavior]\nActiveByDefault=True\n")
     setup.defaults(self.config)
     config = setup.sections(path.read_text())
     self.assertEqual(config["Hotkey/TriggerKeys"], {"0": "Alt+space", "1": "Hangul"})
@@ -136,7 +136,7 @@ class InputMethodTest(unittest.TestCase):
 
   def test_generated_stock_shortcuts_are_repaired(self):
     path = self.config / "fcitx5/config"
-    setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Control+space\n1=Zenkaku_Hankaku\n2=Hangul\n\n[Hotkey/EnumerateGroupForwardKeys]\n0=Super+space\n")
+    setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Control+space\n1=Zenkaku_Hankaku\n2=Hangul\n\n  [Hotkey/EnumerateGroupForwardKeys]\n0=Super+space\n")
     setup.defaults(self.config, fresh=True)
     config = setup.sections(path.read_text())
     self.assertEqual(config["Hotkey/EnumerateGroupForwardKeys"], {})
