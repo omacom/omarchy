@@ -192,7 +192,13 @@ run_resume off >/dev/null
 cat >"$mock_bin/omarchy-models" <<'SH'
 #!/bin/bash
 case $1 in
-status) echo '{"last":"small","models":{"big":{"unit":"active","sub_state":"running"}}}' ;;
+status)
+  if [[ ${OMARCHY_TEST_NO_LAST_LOCAL:-false} == "true" ]]; then
+    echo '{"models":{}}'
+  else
+    echo '{"last":"small","models":{"big":{"unit":"active","sub_state":"running"}}}'
+  fi
+  ;;
 overlay) printf '%s\n' /overlays/pi.config omarchy-local "${3:-last}" ;;
 esac
 SH
@@ -405,6 +411,8 @@ OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
 ! run_resume set --agent agy --gui --continue --prompt "bad" 2>/dev/null || fail "rejects --gui with --continue"
 ! run_resume set --gui --local-model big --prompt "bad" 2>/dev/null || fail "rejects --gui with --local-model"
 ! run_resume set --agent local --gui --prompt "bad" 2>/dev/null || fail "rejects --agent local with --gui"
+! OMARCHY_TEST_NO_LAST_LOCAL=true run_resume set --agent local --gui --prompt "bad" 2>/dev/null ||
+  fail "rejects --agent local with --gui even when no last local model is configured"
 ! run_resume set --gui --provider fireworks --prompt "bad" 2>/dev/null || fail "rejects --gui with --provider"
 ! HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
   OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" \
@@ -437,4 +445,15 @@ rm -f "$desktop_log"
 printf '%s\n' '{"agent":"codex","account_env_name":"CODEX_HOME","account_env_value":"","prompt":"Old Main"}' >"$state_file"
 OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
 [[ ! -e $desktop_log && $(cat "$tui_log") == *"OMARCHY_AGENT_CODEX_HOME= codex "* ]] || fail "pre-upgrade state keeps its CLI account"
+# Explicit CLAUDE_CONFIG_DIR="$HOME/.claude" override stays explicit instead of
+# collapsing to an empty pin (which would switch Claude to $HOME/.claude.json).
+rm -f "$desktop_log" "$tui_log"
+claude_registry main main
+HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" \
+  CLAUDE_CONFIG_DIR="$test_home/.claude" "$ROOT/bin/omarchy-agent-resume" set --agent claude --cli --dir "$work_dir" --prompt "Explicit default dir" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(cat "$tui_log") == *"CLAUDE_CONFIG_DIR=$test_home/.claude claude "* ]] ||
+  fail "explicit CLAUDE_CONFIG_DIR=\$HOME/.claude stays explicit on resume" "$(cat "$tui_log" 2>/dev/null || true)"
+
 pass "resume follows the seated and renamed accounts and preserves legacy CLI state"

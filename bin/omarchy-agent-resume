@@ -297,8 +297,8 @@ cmd_set() {
     fi
   fi
 
-  if [[ $mode == "gui" ]] && { [[ -n $local_model || -n $provider || -n $session || $continue_last == "true" ]]; }; then
-    echo "--gui cannot be combined with --local-model, --provider, --session, or --continue." >&2
+  if [[ $mode == "gui" ]] && { [[ $agent == "local" || -n $local_model || -n $provider || -n $session || $continue_last == "true" ]]; }; then
+    echo "--gui cannot be combined with --agent local, --local-model, --provider, --session, or --continue." >&2
     return 2
   fi
 
@@ -525,8 +525,17 @@ cmd_run() {
     account_id=$(jq -r '.id' <<<"$info")
     launch_key=$(jq -r '.launchKey' <<<"$info")
     if [[ $agent == "claude" ]]; then
-      account_env_value=$(jq -r '.login' <<<"$info")
-      [[ $account_env_value == "$HOME/.claude" ]] && account_env_value=""
+      local live_login norm_saved="" norm_default=""
+      live_login=$(jq -r '.login' <<<"$info")
+      norm_default=$(realpath -m "$HOME/.claude" 2>/dev/null || printf '%s' "$HOME/.claude")
+      [[ -n $account_env_value ]] && norm_saved=$(realpath -m "$account_env_value" 2>/dev/null || printf '%s' "$account_env_value")
+      if [[ $live_login == "$HOME/.claude" ]]; then
+        # Preserve an explicit CLAUDE_CONFIG_DIR="$HOME/.claude" override so
+        # Claude keeps reading $HOME/.claude/.claude.json instead of $HOME/.claude.json.
+        [[ $norm_saved == "$norm_default" ]] || account_env_value=""
+      else
+        account_env_value=$live_login
+      fi
     fi
   elif has_account_registry "$agent"; then
     mode=cli
