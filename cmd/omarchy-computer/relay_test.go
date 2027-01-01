@@ -47,6 +47,8 @@ func (f *fakeBrowser) run() {
 		switch m.Method {
 		case "Target.getTargets":
 			result = `{"targetInfos":[{"targetId":"T1","type":"page","title":"Fake","url":"about:blank"}]}`
+		case "Target.createTarget":
+			result = `{"targetId":"T1"}`
 		case "Target.attachToTarget":
 			attached++
 			result = fmt.Sprintf(`{"sessionId":"S%d"}`, attached)
@@ -126,6 +128,10 @@ func TestRelay(t *testing.T) {
 		if got := call(c, "omarchy.session", object{"targetId": "T1"}, "")["sessionId"]; got != "S1" {
 			t.Fatal(got)
 		}
+	}
+	// A new tab is handed out once it has answered: Chromium now and then loses one that is sent on before.
+	if _, err := one.newTab(false); err != nil || !browser.got("S1 Page.getFrameTree") {
+		t.Errorf("a new tab was not waited for: %v", err)
 	}
 	// A page the browser opens is held until it holds its file choosers and is kept awake, then let go, and keeps that session.
 	call(two, "Open", nil, "")
