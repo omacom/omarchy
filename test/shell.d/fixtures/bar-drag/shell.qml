@@ -28,6 +28,11 @@ ShellRoot {
   property int thinner: 0
   // Every settle state the bar's surface passes through, in order.
   property var settles: []
+  // Where a drop's room showed the widget, and its neighbour, before letting go.
+  property real roomAt: -1
+  property real neighbourAt: -1
+  // How long the left section was with the whole room at one place.
+  property real pillsLength: -1
   property var steps: []
   property int step: 0
 
@@ -64,6 +69,12 @@ ShellRoot {
 
   function along(item) {
     return item.mapToItem(null, 0, 0).x
+  }
+
+  // The length of the left section's widgets and the room a drag opens there.
+  function leftLength() {
+    return slotOf("test.a", "left").width + slotOf("test.b", "left").width
+      + bar.dragSpacers.reduce(function(sum, spacer) { return sum + spacer.width }, 0)
   }
 
   // Presses a widget and pulls it past the drag threshold.
@@ -306,7 +317,68 @@ ShellRoot {
         root.check(root.surface.settle === "" && root.surface.surfaceEdge === "top" && root.surface.surfaceThickness === root.surface.thickness, "a settle whose frames stop finishes at the current thickness: " + root.surface.settle + " " + root.surface.surfaceThickness + " against " + root.surface.thickness)
         root.check(root.settles.join(",") === "clearing,", "with no frames it never reveals, the watchdog finishes it: " + root.settles.join(","))
         root.surface.visible = true
-      }, 300]
+
+        // A widget dropped at a pill's end lands where its room showed it,
+        // pill padding included, and its neighbour stays put.
+        Style.barOverrides = {}
+        host.mutateShellConfig(function(config) {
+          config.bar.pills = "widget"
+          config.bar.layout.left = [{ id: "test.a" }, { id: "test.b" }]
+          config.bar.layout.right = config.bar.layout.right.filter(function(entry) { return entry.id !== "test.b" })
+          delete config.bar.layout.tray
+        })
+      }, 400],
+      [function() {
+        root.check(root.bar.pillsOn, "the bar draws widget pills")
+        root.lift(root.slotOf("test.a", "left"))
+      }, 180],
+      [function() { root.pointAt(root.slotOf("test.b", "left"), 0.8) }, 300],
+      [function() {
+        var spacer = root.bar.dragSpacers[0]
+        root.check(spacer, "the drag opens a room after test.b")
+        root.roomAt = spacer ? root.along(spacer.widgetRoom || spacer) : -1
+        root.neighbourAt = root.along(root.slotOf("test.b", "left"))
+
+        // Halfway there, the pill is split between the two places.
+        var halves = {}
+        halves[root.bar.barDragHome] = 0.5
+        halves[root.bar.dragShareKey(root.bar.barDragRoom)] = 0.5
+        root.pillsLength = root.leftLength()
+        root.bar.barDragShares = halves
+      }, 100],
+      [function() {
+        root.check(root.slotOf("test.a", "left").width > 0 && root.leftLength() === root.pillsLength, "a pill moving between places keeps the section's length: " + root.leftLength() + " against " + root.pillsLength)
+        root.bar.fadeDragRoom(1)
+      }, 100],
+      [function() {
+        root.letGo(root.slotOf("test.b", "left"), 0.8)
+      }, 400],
+      [function() {
+        root.check(JSON.stringify(root.ids("left")) === JSON.stringify(["test.b", "test.a"]), "test.a lands after test.b: " + JSON.stringify(root.ids("left")))
+        var landed = root.slotOf("test.a", "left")
+        var at = landed ? root.along(landed.widgetRoom) : -1
+        root.check(at === root.roomAt, "the dropped widget lands where its room showed it: " + at + " against " + root.roomAt)
+        root.check(root.along(root.slotOf("test.b", "left")) === root.neighbourAt, "its neighbour stays put: " + root.along(root.slotOf("test.b", "left")) + " against " + root.neighbourAt)
+
+        // With section pills, the room at a pill's end joins that pill.
+        host.mutateShellConfig(function(config) { config.bar.pills = "section" })
+      }, 300],
+      [function() { root.lift(root.slotOf("test.b", "left")) }, 180],
+      [function() { root.pointAt(root.slotOf("test.a", "left"), 0.8) }, 300],
+      [function() {
+        var spacer = root.bar.dragSpacers[0]
+        var first = root.slotOf("test.a", "left")
+        var reach = spacer ? root.along(spacer) + spacer.width - root.along(first) : -1
+        root.check(spacer && first.pillSpan === reach, "the pill reaches over the room at its end: " + first.pillSpan + " against " + reach)
+        root.roomAt = spacer ? root.along(spacer.widgetRoom || spacer) : -1
+        root.letGo(first, 0.8)
+      }, 400],
+      [function() {
+        root.check(JSON.stringify(root.ids("left")) === JSON.stringify(["test.a", "test.b"]), "test.b lands after test.a: " + JSON.stringify(root.ids("left")))
+        var landed = root.slotOf("test.b", "left")
+        var at = landed ? root.along(landed.widgetRoom) : -1
+        root.check(at === root.roomAt, "in a section pill too, the dropped widget lands where its room showed it: " + at + " against " + root.roomAt)
+      }, 100]
     ]
     stepper.start()
   }

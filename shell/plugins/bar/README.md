@@ -50,6 +50,33 @@ Example `shell.json` (bar subtree only shown):
 
 `center` is a box in the middle of the bar whose modules are centered as one group on the exact horizontal/vertical center. `centerBegin` and `centerEnd` hang off the box's two edges and move out as it grows; with the box empty they meet in the middle of the bar.
 
+`pills` puts widgets on their own background, so the bar background can be dropped (`"background": "none"`) and the widgets still sit on something. With `"background": "glassy"` the pills are frosted glass and the strip is not drawn. Unset, a theme's `[bar] pills` decides, and without one there are no pills.
+
+| `pills` | Effect |
+|---|---|
+| `"off"` | no pills |
+| `"section"` | one pill per run of neighboring widgets. A spacer ends the run, even at `"size": 0`, and so does a change of `"group"` value between neighbors |
+| `"widget"` | one pill per widget |
+
+```json
+"bar": {
+  "background": "none",
+  "pills": "section",
+  "layout": {
+    "right": [
+      { "id": "omarchy.tray" },
+      { "id": "omarchy.spacer", "size": 0 },
+      { "id": "omarchy.bluetooth", "group": "net" },
+      { "id": "omarchy.network", "group": "net" },
+      { "id": "omarchy.audio" },
+      { "id": "omarchy.power", "pill": false }
+    ]
+  }
+}
+```
+
+That right section draws `[tray] [bluetooth network] [audio]` and a bare power widget: `"pill": false` keeps a widget off any pill. Widgets that hide themselves drop out of their pill. Widget text is picked for legibility against the pill, and a bare widget uses the same color, so it reads best on an opaque bar background. Theme keys are in [`docs/omarchy-shell.md`](../../../docs/omarchy-shell.md#bar-pills).
+
 ## Module catalogue
 
 ### First-party interactive widgets
@@ -171,9 +198,10 @@ Item {
 
 Widgets receive `bar` (the shell root), `moduleName` (string), and `settings` (object) injected at load time. A widget that declares `fixedEdge` also gets the edge of it that stays put when it grows: `"start"` (left, or top on a vertical bar), `"end"`, or `"center"` when it grows both ways, following the section it sits in. When the center box holds more than one widget, its first gets `"end"` and its last `"start"`, like `centerBegin`'s and `centerEnd`'s. A widget that grows, like the tray's drawer or the indicator peek, can lay its content out against that edge so it doesn't shift. A widget moved to another section keeps running, and its `fixedEdge` and `settings` change in place, so bind to them rather than reading them once. The bar exposes:
 
-- `bar.barForeground` — the text color on the bar, which on a transparent bar follows the wallpaper
+- `bar.barForeground` — the text color on the bar, which follows the wallpaper on a transparent bar and the pills when they are on
 - `bar.foreground` — the text color of the panels and cards it opens
 - `bar.background`, `bar.urgent` — theme colors (live-updated)
+- `bar.pillsOn` — whether bar pills are on
 - `bar.fontFamily` — current monospace family
 - `bar.position` — `"top" | "bottom" | "left" | "right"`
 - `bar.vertical` — boolean shortcut
