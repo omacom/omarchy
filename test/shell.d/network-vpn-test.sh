@@ -17,12 +17,18 @@ assertDeepEqual(
   ],
   'VPN profiles sort by name whether on or off, and keep odd and repeated names'
 )
+const warning = "Warning: password for 'vpn.secrets.password' not given in 'passwd-file' and nmcli cannot ask without '--ask' option.\n"
+const hint = "Hint: use 'journalctl -xe NM_CONNECTION=u1 + NM_DEVICE=eth0' to get more details.\n"
 assertEqual(
-  network.nmcliError("Error: Connection activation failed: No valid secrets\nHint: use 'journalctl'\n"),
+  network.nmcliError(warning + 'Error: Connection activation failed: No valid secrets\n' + hint),
   'No valid secrets',
   'a VPN row shows only the reason from nmcli'
 )
-assertEqual(network.nmcliError('Fehler: nein\n'), 'Fehler: nein', "a VPN row shows nmcli's reason in the user's language")
+assertEqual(
+  network.nmcliError(warning.replace('Warning', 'Warnung') + 'Fehler: nein\n' + hint),
+  'Fehler: nein',
+  "a VPN row shows nmcli's reason in the user's language"
+)
 JS
 
 # A NetworkManager made of files: `profiles` has "uuid;type;name;IPv4 routes;IPv6

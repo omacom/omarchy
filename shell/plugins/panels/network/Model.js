@@ -435,10 +435,13 @@ function parseVpnProfiles(raw) {
   })
 }
 
-// The reason in nmcli's error, short enough for a row. Its second line is a
-// journalctl hint.
+// The reason in nmcli's error, short enough for a row. Warnings can come before
+// it and a journalctl hint after. "Error: " is translated, so in other languages
+// it is the last line that isn't the hint.
 function nmcliError(raw) {
-  return String(raw || "").trim().split("\n")[0].replace(/^Error: (Connection activation failed: )?/, "")
+  var lines = String(raw || "").trim().split("\n").filter(function(line) { return !line.includes("journalctl") })
+  var reason = lines.find(function(line) { return line.startsWith("Error: ") }) || lines.pop() || ""
+  return reason.replace(/^Error: (Connection activation failed: )?/, "")
 }
 
 function wifiSectionTitle(wifiNetworks, index, tr) {
