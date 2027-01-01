@@ -9,7 +9,8 @@ if (($# != 1)) || [[ $1 != "start" && $1 != "stop" && $1 != "toggle" ]]; then
   exit 1
 fi
 
-config="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/dictation"
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy"
+config="$dir/defaults/dictation"
 mkdir -p "${config%/*}"
 exec 9> "$config.lock"
 if ! flock -w 5 9; then
@@ -23,4 +24,19 @@ if omarchy-cmd-missing "$adapter"; then
   echo "The selected dictation backend ($backend) is not installed." >&2
   exit 1
 fi
+
+# A rejected press still gets a release. Don't let it stop a recording
+# started with the toggle, and never recheck the mic to finish a hold.
+blocked="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-dictation-blocked"
+if [[ $1 == "start" ]]; then
+  if [[ -x $dir/dictation-check ]] && ! timeout -k 0.1 1 "$dir/dictation-check" 9>&-; then
+    : > "$blocked"
+    exit 1
+  fi
+  if [[ -f $blocked ]]; then rm -f "$blocked"; fi
+elif [[ $1 == "stop" && -f $blocked ]]; then
+  rm -f "$blocked"
+  exit 0
+fi
+
 "$adapter" "$1" 9>&-

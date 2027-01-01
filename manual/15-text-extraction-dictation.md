@@ -32,6 +32,12 @@ A few things to know about the keys:
 
 For your own hotkeys and scripts, use `omarchy dictation start`, `omarchy dictation stop`, and `omarchy dictation toggle`. The selected backend handles the recording and transcription.
 
+### Checking the microphone before you speak
+
+If your laptop has a microphone privacy switch, the built-in mic can be disconnected even when the sound settings say it's on. To warn you before you start talking, put an executable at `~/.config/omarchy/dictation-check`. It runs on `start`, before either backend starts recording. Exit with zero to record, or show a notification with `omarchy notification send` and exit with a nonzero status to skip this press and its matching `stop`. Keep the check quick: it times out after one second.
+
+The check never runs on release or on `Alt + Space` (`toggle`), since either could be stopping a recording. Remove the executable to go back to the usual behavior.
+
 ### Adding another backend
 
 Additional backends can integrate without changing Omarchy:
