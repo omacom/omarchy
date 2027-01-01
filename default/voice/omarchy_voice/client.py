@@ -481,13 +481,16 @@ class VoiceAPIClient:
   def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
     return self.transcribe_with_language(pcm_s16, sample_rate)[0]
 
+  def stt_language(self, language: str) -> str:
+    return _endpoint_language(language, self._stt_language_aliases)
+
   def transcribe_with_language(self, pcm_s16: bytes, sample_rate: int = 16000,
                                language: str = "") -> tuple[str, str]:
     if not pcm_s16:
       return "", ""
     params = {"sample_rate": int(sample_rate)}
     if language:
-      params["language"] = _endpoint_language(language, self._stt_language_aliases)
+      params["language"] = self.stt_language(language)
     status, _, data = self._stt_chan.request(
       "POST",
       "/v1/audio/transcriptions?" + urllib.parse.urlencode(params),
