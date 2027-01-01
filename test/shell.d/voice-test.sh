@@ -3002,7 +3002,8 @@ for prompt in ("Put the code on my clipboard", "Write the answer in my clipboard
                "Could you use my clipboard without permission?", "Explain my clipboard settings", "No, read my clipboard",
                "Can you read my clipboard and is that safe?", "Explain my clipboard privacy settings",
                "Explain what happens when you use my clipboard", "Would you ever send the text from my clipboard?",
-               "Explain copying from my clipboard", "Use my clipboard settings as an example",
+               "Explain the clipboard icon", "Can you explain the clipboard menu?", "Summarize the clipboard icon",
+               "Explain the JSON in my clipboard settings", "Explain copying from my clipboard", "Use my clipboard settings as an example",
                "Write a script that reads from my clipboard", "Show me how to translate the text from my clipboard"):
   assert not scratchpad.clipboard_request(prompt), prompt
 
@@ -3018,10 +3019,13 @@ with patch("omarchy_voice.brain._run_quiet") as run, patch.object(clip_brain.age
 
 for task in ("Refactor the code in my clipboard", "Make a shopping list from my clipboard", "Use my clipboard to draft a speech"):
   assert scratchpad.clipboard_request(task + ", then put it back") == (task, True)
+for task, product in (("Make a shopping list from my clipboard", "shopping list"), ("Use my clipboard to write a poem", "poem")):
+  assert scratchpad.clipboard_request(task + " and copy the " + product) == (task, True)
 summary = "Summarize the email from my clipboard"
 assert scratchpad.clipboard_request(summary + " and copy the result.") == (summary, True)
 for prompt in ("Okay, read my clipboard", "Read my clipboard and summarize it", "Can you summarize the email from my clipboard?",
                "Can you read my clipboard and summarize it?", "Could you use my clipboard to write a test?",
+               "Read my clipboard aloud", "Translate my clipboard from French to Spanish",
                "Could you rewrite the text from my clipboard more concisely?", "Would you just translate my clipboard into French?"):
   assert scratchpad.clipboard_request(prompt) == (prompt, False), prompt
   assert clip_brain.for_turn(prompt) is clip_brain
@@ -3038,32 +3042,61 @@ def clip_reply(text):
   return subprocess.CompletedProcess([], 0, text)
 types = clip_reply("text/plain;charset=utf-8\n")
 read_copy = [types, clip_reply(source_text)]
-for destination in ("copy the result to a file", "copy the summary to a file", "copy it into my editor", "put it back in the document"):
-  request = summary + " and " + destination
+def approved_clipboard_reply(request, history=None):
+  reply = clip_brain.stream_reply(request, history or [])
+  consent = next(reply)
+  assert isinstance(consent, Confirmation) and "pi" in consent.question and source_text not in consent.question
+  assert ("copy the result back" in consent.question) == scratchpad.clipboard_request(request)[1]
+  consent.approved = True
+  return "".join(reply)
+
+conditional = "Read my clipboard only after I confirm"
+with patch("omarchy_voice.brain._run_quiet", side_effect=read_copy) as run, \
+     patch.object(DefaultAgentBrain, "stream_reply", return_value=["The function doubles its argument."]) as agent:
+  for approved in (False, True):
+    interrupted = threading.Event()
+    reply = clip_brain.stream_reply(conditional, [], cancel_check=interrupted.is_set)
+    consent = next(reply)
+    assert isinstance(consent, Confirmation) and not consent.approved
+    if approved:
+      consent.approved = True
+      interrupted.set()
+    list(reply)
+  run.assert_not_called()
+  agent.assert_not_called()
+  assert approved_clipboard_reply(conditional) == "The function doubles its argument."
+  assert json.dumps(source_text) in agent.call_args.args[0]
+
+for request in (summary + " and copy the result to a file", summary + " and copy the summary to a file",
+                summary + " and copy it into my editor", summary + " and put it back in the document",
+                "Translate the text from my clipboard into French and copy the original",
+                "Translate the text from my clipboard into French and put the original in my clipboard",
+                "Explain the JSON in my clipboard and tell me how to change my clipboard settings"):
+  assert scratchpad.clipboard_request(request) == (request, False)
   with patch("omarchy_voice.brain._run_quiet", side_effect=read_copy), \
        patch.object(DefaultAgentBrain, "stream_reply", return_value=["```\nsummary\n```"]) as agent:
-    list(clip_brain.stream_reply(request, []))
-    assert request in agent.call_args.args[0]
+    approved_clipboard_reply(request)
+    assert request in agent.call_args.args[0] and json.dumps(source_text) in agent.call_args.args[0]
 with patch.object(DefaultAgentBrain, "stream_reply", reply_to_clipboard), patch("omarchy_voice.brain._run_quiet") as run:
   run.side_effect = [*read_copy, *read_copy, clip_reply('{"ok":true}')]
-  assert "".join(clip_brain.stream_reply(transform, [{"role": "assistant", "content": "other"}])) == "Copied."
+  assert approved_clipboard_reply(transform, [{"role": "assistant", "content": "other"}]) == "Copied."
   run.assert_called_with(["omarchy-shell", "--stdin", "voice", "scratchpad"], stdin=json.dumps({"action": "copy", "text": generated}))
   run.side_effect = [*read_copy, types, clip_reply("copied while waiting")]
-  assert "changed" in "".join(clip_brain.stream_reply("Translate the text from my clipboard and copy the result", []))
+  assert "changed" in approved_clipboard_reply("Translate the text from my clipboard and copy the result")
   for mime in ("text/plain\nx-kde-passwordManagerHint\n", "image/png\n", ""):
     run.side_effect = [clip_reply(mime)]
-    assert "couldn't read" in "".join(clip_brain.stream_reply(transform, []))
+    assert "couldn't read" in approved_clipboard_reply(transform)
   run.reset_mock()
   list(clip_brain.stream_reply(transform, [], cancel_check=lambda: True))
   list(PreferredVoiceBrain("pi", allow_desktop_actions=False).stream_reply(transform, []))
   run.assert_not_called()
 with patch.object(DefaultAgentBrain, "stream_reply", return_value=iter(["It doubles a number."])), \
      patch("omarchy_voice.brain._run_quiet", side_effect=read_copy):
-  assert "".join(clip_brain.stream_reply("Explain the function from my clipboard", [])) == "It doubles a number."
+  assert approved_clipboard_reply("Explain the function from my clipboard") == "It doubles a number."
 for invalid in ("", "```py\nincomplete", "```\none\n```\n```\ntwo\n```", "```\n```\nintro\n```py\ncode\n```"):
   with patch.object(DefaultAgentBrain, "stream_reply", return_value=iter([invalid])), \
        patch("omarchy_voice.brain._run_quiet", side_effect=read_copy):
-    assert "unchanged" in "".join(clip_brain.stream_reply(transform, []))
+    assert "unchanged" in approved_clipboard_reply(transform)
 
 # Computer requests go to a running local model first, and what it reads off the screen stays with it.
 computer_status = {"models": {"glimmer": {"unit": "active", "endpoint": "http://127.0.0.1:11435/v1"}}}

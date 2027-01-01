@@ -112,8 +112,6 @@ def clipboard_request(request: str) -> tuple[str, bool] | None:
   words = request.lower().replace("’", "'")
   if "clipboard" not in words or re.search(r"\b(?:don't|not|never|(?:without|stop) (?:reading|using|accessing))\b", words):
     return None
-  if re.search(r"\bclipboard (?:history|manager|settings|permissions?|access|privacy|shortcuts?)\b", words):
-    return None
 
   # A mention such as "what happens when you read my clipboard?" grants no access.
   prefix = commands.POLITE_PREFIX_RE.match(words)
@@ -129,16 +127,25 @@ def clipboard_request(request: str) -> tuple[str, bool] | None:
   )
   if not source:
     return None
+  # "Clipboard settings" names the interface. A later question about settings can follow a real source.
+  tail = command[source.end():]
+  if re.match(r"(?:'s)?\s+(?:history|manager|settings|permissions?|access|privacy|shortcuts?|icons?|menus?|buttons?)\b", tail):
+    return None
   # "Can you read my clipboard?" asks about access. A follow-up task makes it a request.
   if prefix and re.search(r"\b(?:can|could|would) you\b", prefix[0]) and command.startswith(("read ", "use ")):
-    if not re.match(rf"[,\s]+(?:and(?: then)?|then|to) (?:{_TRANSFORM}|{_GENERATE})\b", command[source.end():]):
+    if not re.match(rf"[,\s]+(?:and(?: then)?|then|to) (?:{_TRANSFORM}|{_GENERATE})\b", tail):
       return None
 
-  # Consume only a complete clipboard destination. "Copy the result to a file" belongs to the task.
+  # Only the result can be copied back. Keep "copy the original" and other destinations in the task.
+  result = r"result|output|answer|summary|translation|rewrite|tests?"
+  product = re.search(rf"\b{_GENERATE} (?:an? |the )?([\w-]+(?: [\w-]+)?)(?= (?:for|from|and|then)\b|,)", command)
+  if product:
+    result += "|" + re.escape(product[1])
+  target = rf"(?:it|that|the (?:{result}))"
   copy = re.search(
     r"(?:,\s*|\s+(?:and(?: then)?|then)\s+)"
-    r"(?:copy (?:it|that|the [\w-]+)|put it back"
-    r"|(?:copy|put|place|save|send|write) (?:it|that|the [\w-]+) (?:back )?(?:to|in|into|on|onto) (?:my|the) clipboard)"
+    rf"(?:copy {target}|put it back"
+    rf"|(?:copy|put|place|save|send|write) {target} (?:back )?(?:to|in|into|on|onto) (?:my|the) clipboard)"
     r"(?:,? please)?[.,?!]?$", request, re.I
   )
   if copy:
