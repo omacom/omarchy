@@ -3,6 +3,7 @@
 // While dictate records, a band of fluted glass stands on the bottom border of
 // the active window. Every word lifts it in the middle and runs out to both sides,
 // and when recording stops it flattens into one last glint as the text lands.
+// A theme picks another shape, and its colors and size, in shell.toml's [dictation].
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
@@ -63,7 +64,7 @@ Item {
       leave.stop()
       floorDb = 0
       ceilingDb = -70
-      glass.reset()
+      effect.reset()
       Hyprland.refreshToplevels()
     } else {
       players.filter(player => paused.includes(player)).forEach(player => player.play())
@@ -71,10 +72,24 @@ Item {
     }
   }
 
+  // ── The theme's choices ────────────────────────────────────────────────────
+  readonly property var shapes: ["glass", "bars", "blocks", "wave", "glow"]
+  readonly property int shape: Math.max(0, shapes.indexOf(Commons.Color.pick("dictation.shape", "glass")))
+  readonly property var colors: {
+    var named = Commons.Color.pick("dictation.colors", "").split(" ").filter(name => name)
+    var own = [Commons.Color.accent, Commons.Color.magenta, Commons.Color.cyan]
+    return named.length ? own.map((color, i) => Commons.Color.flatColor(named[Math.min(i, named.length - 1)], color)) : own
+  }
+
+  function pickNumber(key, fallback, low, high) {
+    var value = Number(Commons.Color.pick("dictation." + key, fallback))
+    return isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback
+  }
+
   // The text follows about this long after recording stops.
   NumberAnimation {
     id: leave
-    target: glass
+    target: effect
     property: "release"
     to: 1
     duration: Style.duration(260)
@@ -111,7 +126,8 @@ Item {
     }
     // qmllint enable unresolved-type
     implicitWidth: root.frame ? Math.min(root.frame.size[0], 1152) : 1
-    implicitHeight: 96
+    // 8 of it are below the border.
+    implicitHeight: root.pickNumber("height", 88, 16, 240) + 8
     exclusionMode: ExclusionMode.Ignore
     mask: Region {}
     WlrLayershell.layer: WlrLayer.Overlay
@@ -119,14 +135,17 @@ Item {
     WlrLayershell.namespace: "omarchy-dictation"
 
     ShaderEffect {
-      id: glass
+      id: effect
       anchors.fill: parent
 
-      property color accent: Commons.Color.accent
-      property color cyan: Commons.Color.cyan
-      property color magenta: Commons.Color.magenta
+      property color color1: root.colors[0]
+      property color color2: root.colors[1]
+      property color color3: root.colors[2]
       property real dark: Commons.Color.background.hslLightness < 0.5 ? 1 : 0
-      property real flutes: width / 30
+      property vector2d extent: Qt.vector2d(width, height)
+      property real part: root.pickNumber("size", [15, 12, 10, 220, 600][root.shape], 4, 1200)
+      property real speed: root.pickNumber("speed", 1, 0, 3)
+      property real shape: root.shape
       property real t: 0
       property vector4d near
       property vector4d mid
@@ -135,7 +154,7 @@ Item {
       property real swell: 0
       property real live: 0
       property real release: 0
-      fragmentShader: "glass.frag.qsb"
+      fragmentShader: "effect.frag.qsb"
 
       function reset() {
         t = swell = release = 0
@@ -149,7 +168,7 @@ Item {
       property real tick: 0
 
       function step(dt) {
-        if (!Style.reduceMotion) t += dt
+        if (!Style.reduceMotion) t += dt * speed
         live += (1 - live) * (1 - Math.exp(-dt * 14))
         for (tick += dt * 60; tick >= 1; tick--) {
           past.unshift(past[0] + (root.level - past[0]) * (root.level > past[0] ? 0.6 : 0.25))
@@ -165,7 +184,7 @@ Item {
 
       FrameAnimation {
         running: window.visible
-        onTriggered: glass.step(Math.min(0.05, frameTime))
+        onTriggered: effect.step(Math.min(0.05, frameTime))
       }
     }
   }

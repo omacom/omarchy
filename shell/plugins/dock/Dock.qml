@@ -19,7 +19,9 @@ Item {
   readonly property var appLibrary: shell ? shell.appLibrary : null
   readonly property var dockConfig: shell && shell.shellConfig && shell.shellConfig.dock ? shell.shellConfig.dock : ({})
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
-  readonly property string position: DockModel.normalizePosition(dockConfig.position)
+  // In the middle of the bar, on whichever edge that is.
+  readonly property bool inBar: dockConfig.position === "bar"
+  readonly property string position: DockModel.normalizePosition(inBar && shell && shell.bar ? shell.bar.position : dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
   // Auto unless set to glassy or none, or turned on or off as the

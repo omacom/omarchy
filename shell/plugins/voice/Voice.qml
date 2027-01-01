@@ -2,7 +2,7 @@
 //
 // Pluggable unboxed floating overlay host. Owns live session state, IPC, theme
 // palette, and the shared motion clock; loads the active visual effect from
-// effects/ (built-in: "ribbons", "halo") or ~/.config/omarchy/voice/effects/.
+// effects/ or ~/.config/omarchy/voice/effects/.
 import QtQuick
 import QtQuick.Controls
 import Quickshell
@@ -21,24 +21,31 @@ Item {
 
   property bool opened: false
   property string phase: "idle"
-  readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
   property int bgTasks: 0
-  property string caption: ""
   property string replyText: ""
   property bool rightToLeft: false
   property string confirmation: ""
+  // The hotkey the tour is at, and whether it is the person's to press.
+  property var keys: []
+  property bool yourTurn: false
   property string command: ""
   property string directory: ""
-  property string configEffect: "halo"
+  property string configEffect: "auto"
   property string overrideEffect: ""
   readonly property string effect: overrideEffect !== "" ? overrideEffect : configEffect
+
+  // [omi] in the theme's shell.toml.
+  readonly property var tones: Commons.Color.pick("omi.colors", "").split(/\s+/).filter(name => name !== "").slice(0, 3)
+    .map(name => Commons.Color.flatColor(name, Commons.Color.accent))
+  readonly property real size: VoiceModel.number(Commons.Color.pick("omi.size", ""), 0, 48, 400)
+  readonly property real speed: VoiceModel.number(Commons.Color.pick("omi.speed", ""), 1, 0, 3)
 
   readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
   readonly property string stateFilePath: runtimeDir !== "" ? (runtimeDir + "/omarchy-voice/state.json") : ""
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || ((Quickshell.env("HOME") || "") + "/.config")
   readonly property string configFilePath: configHome !== "" ? (configHome + "/omarchy/voice.json") : ""
   readonly property string userEffectsDir: configHome !== "" ? (configHome + "/omarchy/voice/effects") : ""
-  readonly property string effectSource: VoiceModel.effectSource(root.effect, root.userEffectsDir)
+  readonly property string effectSource: VoiceModel.effectSource(root.effect, root.userEffectsDir, Commons.Color.pick("omi.shape", ""))
 
   // The light is redrawn only while the HUD is open and motion is allowed, so
   // a hidden or reduced-motion HUD costs nothing.
@@ -58,11 +65,6 @@ Item {
   }
   readonly property bool live: root.phase === "listening" || root.phase === "thinking" || root.phase === "speaking"
 
-  readonly property string taskTag: root.bgTasks > 0
-    ? Commons.I18n.tn("voice.tasks", root.bgTasks).arg(Commons.I18n.formatNumber(root.bgTasks))
-    : ""
-  readonly property bool captionIsReply: root.phase === "speaking" || root.phase === "error"
-  readonly property bool hasCaption: root.caption !== ""
 
   // ── Voice Level ────────────────────────────────────────────────────────────
   // 0 to 1: how loudly the user speaks into the default microphone, so effects
@@ -130,11 +132,13 @@ Item {
   }
 
   onMicrophoneChanged: {
-    if (!root.microphone) {
+    if (root.microphone) {
       root.voiceLevel = 0
       root.voiceTrail = []
       root.noiseFloorKnown = false
-    }
+    } else if (root.hearing) {
+      root.voiceLevel = 0
+    } // otherwise the last of the voice fades out with the listening
   }
 
   // Bound, because a node's audio stays empty until it is.
@@ -146,10 +150,17 @@ Item {
     onPeakChanged: root.followPeak(peak)
   }
 
+  // How much of an edge the bar takes, to stay clear of it.
+  function barAt(edge) {
+    var bar = root.shell && root.shell.bar
+    return bar && !bar.barHidden && bar.position === edge && panel.screen ? bar.barSizeFor(panel.screen.name) : 0
+  }
+
   // ── Shared Palette ─────────────────────────────────────────────────────────
-  readonly property color phaseColor: root.phase === "error" ? Commons.Color.urgent : Commons.Color.accent
-  readonly property color glowCool: root.shifted(root.phaseColor, -0.13, 0.02)
-  readonly property color glowWarm: root.shifted(root.phaseColor, 0.14, 0.0)
+  readonly property color phaseColor: tones.length === 0 ? Commons.Color.accent
+    : tones.length === 2 ? root.blend(tones[0], tones[1], 0.5) : tones[tones.length >> 1]
+  readonly property color glowCool: tones.length > 0 ? tones[0] : root.themed(root.shifted(root.phaseColor, -0.13, 0.02))
+  readonly property color glowWarm: tones.length > 0 ? tones[tones.length - 1] : root.themed(root.shifted(root.phaseColor, 0.14, 0.0))
   readonly property color ink: Commons.Color.popups.text
   readonly property color mist: Commons.Color.background
   readonly property bool darkMist: root.mist.hslLightness < 0.5
@@ -163,6 +174,17 @@ Item {
     var lightness = Math.max(0.0, Math.min(1.0, base.hslLightness + lift))
     var saturation = base.hslSaturation < 0.06 ? base.hslSaturation : Math.min(1.0, base.hslSaturation * 1.2 + 0.1)
     return Qt.hsla((hue + turn + 1.0) % 1.0, saturation, lightness, 1.0)
+  }
+
+  function hueOf(color) {
+    return color.hslSaturation < 0.06 ? -1 : color.hslHue
+  }
+
+  // The theme's own color nearest in hue, so that the glow stays in its palette. Not the accent again, unless there is no other.
+  function themed(color) {
+    var hues = Commons.Color.hues.map(value => Qt.color(value)).filter(hue => !Qt.colorEqual(hue, root.phaseColor))
+    var nearest = VoiceModel.nearestHue(root.hueOf(color), hues.map(root.hueOf))
+    return nearest < 0 ? root.phaseColor : hues[nearest]
   }
 
   function blend(from, to, amount) {
@@ -183,20 +205,16 @@ Item {
   Behavior on thinking { NumberAnimation { duration: Style.duration(260); easing.type: Easing.OutCubic } }
   Behavior on speaking { NumberAnimation { duration: Style.duration(260); easing.type: Easing.OutCubic } }
 
-  // Constant motion, like a spinner: each effect shapes its own easing.
-  NumberAnimation on clock {
-    running: root.animate && root.live
-    loops: Animation.Infinite
-    from: 0.35
-    to: 1.35
-    duration: Style.duration(16000)
-    easing.type: Easing.Linear
+  // Constant motion, like a spinner: each effect shapes its own easing. At speed 0 only the voice moves it.
+  FrameAnimation {
+    running: root.animate && root.live && (root.speed > 0 || root.hearing)
+    onTriggered: {
+      root.clock = (root.clock + frameTime * 1000 / Math.max(1, Style.duration(16000)) * root.speed) % 1
+      if (root.hearing) root.sampleVoice()
+      root.repaintRequested()
+    }
   }
 
-  onClockChanged: {
-    if (root.hearing) root.sampleVoice()
-    root.repaintRequested()
-  }
   onListeningChanged: root.repaintRequested()
   onThinkingChanged: root.repaintRequested()
   onSpeakingChanged: root.repaintRequested()
@@ -212,12 +230,13 @@ Item {
     if (next.opened) {
       phase = next.phase
       bgTasks = next.bgTasks
-      caption = next.caption
       replyText = next.replyText
       rightToLeft = next.rightToLeft
       overrideEffect = next.effect
       command = next.command
       directory = next.directory
+      keys = next.keys
+      yourTurn = next.yourTurn
     }
     confirmation = next.confirmation
     opened = next.opened
@@ -274,7 +293,7 @@ Item {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.applyConfig(text())
-    onLoadFailed: root.configEffect = "halo"
+    onLoadFailed: root.configEffect = "auto"
   }
 
   FileView {
@@ -311,8 +330,15 @@ Item {
     WlrLayershell.namespace: "omarchy-voice"
     mask: Region {
       item: effectLoader.item ? effectLoader.item.stopHitArea : null
+      Region { item: effectLoader.item && effectLoader.item.openHitArea ? effectLoader.item.openHitArea : null }
       Region { item: commandPreview.visible ? commandPreview : null }
       Region { item: replyPreview.visible ? replyPreview : null }
+    }
+
+    // Nobody touches anything while Omi works or talks. Listening alone lets the screen rest.
+    IdleInhibitor {
+      window: panel
+      enabled: root.opened && (root.bgTasks > 0 || root.phase === "thinking" || root.phase === "speaking")
     }
 
     Rectangle {
@@ -338,9 +364,9 @@ Item {
         Text {
           id: commandText
           width: parent.width
-          text: (root.replyText !== "" ? root.replyText + "\n\n" : "")
-            + Commons.I18n.t("voice.confirmDirectory").arg("\u2066" + root.directory + "\u2069")
-            + "\n\u2066" + root.command + "\u2069"
+          text: root.replyText
+            + (root.directory !== "" ? "\n\n" + Commons.I18n.t("voice.confirmDirectory").arg("\u2066" + root.directory + "\u2069") : "")
+            + (root.command !== "" ? "\n\u2066" + root.command + "\u2069" : "")
           textFormat: Text.PlainText
           LayoutMirroring.enabled: false
           horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft
@@ -356,7 +382,7 @@ Item {
       visible: root.replyText !== "" && root.confirmation === ""
       opacity: root.presence
       z: 1
-      anchors { bottom: parent.bottom; bottomMargin: Style.space(116); horizontalCenter: parent.horizontalCenter }
+      anchors { bottom: parent.bottom; bottomMargin: root.barAt("bottom") + Style.space(116); horizontalCenter: parent.horizontalCenter }
       width: Math.min(parent.width - Style.space(32), Style.space(620))
       height: Math.min(parent.height / 2, replyBody.implicitHeight + Style.space(24))
       color: Commons.Color.background
@@ -390,9 +416,29 @@ Item {
       }
     }
 
+    KeyCaps {
+      id: keyCaps
+      visible: root.keys.length > 0 && root.confirmation === ""
+      opacity: root.presence
+      keys: root.keys
+      highlighted: root.yourTurn
+      anchors { bottom: replyPreview.visible ? replyPreview.top : replyPreview.bottom; bottomMargin: replyPreview.visible ? Style.space(16) : 0; horizontalCenter: parent.horizontalCenter }
+
+      // Shows what to do, until it is done.
+      SequentialAnimation {
+        running: keyCaps.visible && keyCaps.highlighted && !Style.reduceMotion
+        loops: Animation.Infinite
+        onStopped: keyCaps.pressed = false
+        PauseAnimation { duration: Style.duration(1400) }
+        PropertyAction { target: keyCaps; property: "pressed"; value: true }
+        PauseAnimation { duration: Style.duration(220) }
+        PropertyAction { target: keyCaps; property: "pressed"; value: false }
+      }
+    }
+
     Loader {
       id: effectLoader
-      anchors.fill: parent
+      anchors { fill: parent; bottomMargin: root.barAt("bottom"); rightMargin: root.barAt("right") }
 
       function loadActiveEffect() {
         setSource(root.effectSource, { hud: root })

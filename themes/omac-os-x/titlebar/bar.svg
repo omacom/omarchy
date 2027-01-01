@@ -7,5 +7,6 @@
   <rect x="0" y="14" width="8" height="2" fill="#d9d9d9"/>
   <rect x="0" y="18" width="8" height="2" fill="#d9d9d9"/>
   <rect x="0" y="0" width="8" height="22" fill="url(#g)"/>
-  <rect x="0" y="21" width="8" height="1" fill="#8a8a8a"/>
+  <rect x="0" y="20" width="8" height="1" fill="#8a8a8a"/>
+  <rect x="0" y="21" width="8" height="1" fill="#ffffff"/>
 </svg>

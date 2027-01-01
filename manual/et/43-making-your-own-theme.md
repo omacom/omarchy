@@ -1,16 +1,16 @@
 # Oma teema loomine
 
-Teema on kaust asukohas `~/.config/omarchy/themes`. Selle südameks on üks värvide fail, `colors.toml`, mille Omarchy muudab iga temaatikaga rakenduse jaoks sobivateks seadistusteks. Kuni sinu teema on selles kaustas, on see teemavaliku menüüs olemas.
+Teema on kaust asukohas `~/.config/omarchy/themes`. Selle südameks on üks värvide fail `colors.toml`, millest Omarchy teeb sobivad seadistused iga rakenduse jaoks, mida see teemastab. Kuni sinu teema on selles kaustas, on see teemavaliku menüüs olemas.
 
-Selle loomiseks on kolm võimalust:
+Teema loomiseks on kolm võimalust:
 
-- **Agendiga.** Vali agentide paneelil _Vibe Studios > Theme_, ava rakenduste käivitajast Theme Studio või käivita `omarchy studio theme` ja kirjelda välimust, meeleolu või kohta. Theme Studio joonistab teema töölauana, samal ajal kui sinu agent selle kallal töötab. Klõpsa töölaual, et näha menüüd ja paneele, ja uuesti, et näha ainult taustapilti, muuda ise mis tahes värvi või taustapilti ja vajuta _Apply theme_, kui see meeldib sulle. Märgi _A full theme_, et saada teema kõigega, mida üks teema sisaldada saab: hele ja tume, akna nurgad, vahed ja äärised, animatsioonid, läbipaistvad terminalid, menüüd, kursorid ja logod. _In this theme_ näitab, mis teemal olemas on, ja lisab selle, mis puudu on, nii et lihtne teema saab hiljem kasvada.
-- **Käsitsi.** Kopeeri aluseks üks olemasolevatest teemadest (vaata kausta `/usr/share/omarchy/themes`), seejärel kohanda oma rõõmuks.
-- **Aetheriga.** Kaasas olev rakendus Aether võimaldab sul luua uue teema meeldiva graafilise kasutajaliidese abil, et värvidega mängida ja taustapilte otsida. Käivita see rakenduste ruudustikust klahvidega `Super + Alt + Space`.
+- **Agendiga.** Vali agentide paneelil _Vibe Studios > Theme_, ava rakenduste käivitajast Theme Studio või käivita `omarchy studio theme` ning kirjelda välimust, meeleolu või kohta. Theme Studio joonistab teema töölauana, samal ajal kui sinu agent selle kallal töötab. Lülita seda akende, menüü ja paneelide ning ainult taustapildi vahel, muuda ise mis tahes värvi või taustapilti ja vajuta _Apply theme_, kui oled rahul. Vali _Full theme_, et saada teema kõige sellega, mida üks teema sisaldada saab: hele ja tume režiim, akna nurgad, vahed ja äärised, animatsioonid, läbipaistvad terminalid, menüüd, kursorid ja logod. _Add to this theme_ lisab selle, mis teemal puudu on, nii et lihtne teema saab hiljem kasvada.
+- **Käsitsi.** Kopeeri aluseks üks olemasolevatest teemadest (vaata kausta `/usr/share/omarchy/themes`) ja siis kohanda seda oma rõõmuks.
+- **Aetheriga.** Kaasas olev rakendus Aether laseb sul luua uue teema toreda graafilise liidese abil, kus saad värvidega mängida ja taustapilte otsida. Käivita see rakenduste ruudustikust klahvidega `Super + Alt + Space`.
 
-### Mida colors.toml kujundab
+### Mida colors.toml teemastab
 
-Peamine fail, mida sul tuleb kohandada, on `colors.toml`. See määrab värvikomplekti, mida kasutatakse seadistuste loomiseks:
+Peamine fail, mida pead kohandama, on `colors.toml`. See määrab värvikomplekti, mida kasutatakse seadistuste loomiseks järgmistele:
 
 - Kogu Omarchy kest (ülemine riba, menüü, teavitused, OSD ja lukustuskuva) ja Hyprland
 - Terminal (Foot/Alacritty/Ghostty/Kitty) ja btop
@@ -18,72 +18,72 @@ Peamine fail, mida sul tuleb kohandada, on `colors.toml`. See määrab värvikom
 - Neovim, Helix, VSCode ja Obsidian
 - Qt rakendused, rakenduste ikoonid, sisestusmeetod ja ekraanijagamise valija
 - Klaviatuuri taustvalgustus
-- Mitu AI tööriista (Claude, Pi, Hermes, T3 Code, Herdr)
+- Mitmed AI tööriistad (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Hele režiim
 
-Kui teed heleda režiimi teemat, määra `colors.toml` faili ülaosas `mode = "light"`. Seejärel seotakse see automaatselt kõigi rakenduste heleda režiimiga. (Töötab ka tühja faili `light.mode` lisamine teema juurkausta.)
+Kui teed heleda režiimiga teemat, pane oma `colors.toml` faili algusesse `mode = "light"`. Siis seotakse see automaatselt kõigi rakenduste heleda režiimiga. (Töötab ka tühja faili nimega `light.mode` lisamine teema juurkausta.)
 
-### Alglaadimise ja sisselogimise kuvad
+### Alglaadimis- ja sisselogimiskuva
 
-Kuva, mis küsib alglaadimisel draivi parooli, ja sisselogimiskuva joonistavad Omarchy logo sinu teema värviga `accent` selle värvil `background`, kusjuures parooliväli on värviga `foreground` ja vale parooli korral `red`. Nende jaoks ei ole vaja midagi lisada, kuid teema saab seda teha: `splash/unlock.png` asendab logo ja `splash/shutdown.png` väljalülituskuva ikooni. Joonista need pikslikunstina, mille suurus on kuni 320 korda 200 pikslit ja 16 värvi. Suuremad vähendatakse sellele suurusele. Faili `unlock.png` või `preview-unlock.png` faili `colors.toml` kõrval ei kasutata. Apple Silicon Macidel säilitab draivi parooli kuva Omarchy vaikevälimuse, olenemata teemast.
+Kuva, mis küsib alglaadimisel draivi parooli, ja sisselogimiskuva joonistavad Omarchy logo sinu teema `accent` värviga selle `background` taustal, kusjuures parooliväli on `foreground` värviga ja vale parooli korral `red` värviga. Nende jaoks ei pea midagi lisaks kaasa panema, aga teema saab seda teha: `splash/unlock.png` asendab logo ja `splash/shutdown.png` väljalülitamiskuva ikooni. Kuni 320 korda 200 pikslit väikesed pildid loetakse pikslikunstiks ja neid suurendatakse täisarvuliste sammudega; suuremad pildid renderdatakse sujuvalt täisresolutsioonis (lukust avamiseks kuni 1920 korda 1200 ja väljalülitamiseks kuni 960 korda 540). Et pilt liiguks, lisa selle kõrvale järgmised kaadrid nimedega `unlock-2.png`, `unlock-3.png` ja nii edasi (või `shutdown-2.png`), kuni 16 sama suurusega kaadrit: lukust avamise pilt mängib, kuni draiv avaneb, ja väljalülitamise pilt seni, kuni masin on välja lülitatud. Fail `unlock.png` või `preview-unlock.png` faili `colors.toml` kõrval ei ole kasutuses. Apple Silicon Macidel säilitab draivi parooli kuva Omarchy vaikevälimuse, olenemata teemast.
 
-### Käivitusheli
+### Käivituse heli
 
-Teema saab sind sisselogimisel heliga tervitada. Lisa teema juurkausta umbes kahe sekundi pikkune `startup.mp3`, `startup.ogg` või `startup.wav`; kõik, mis ületab kaht ja poolt sekundit, lõigatakse ära. Käivitushelid on välja lülitatud, kuni lülitad need sisse jaotises _Appearance > Sounds > Startup_, mis esitab ka praeguse teema heli, et saaksid seda kuulda. Selle uuesti kuulmiseks käivita `omarchy theme startup sound play`.
+Teema saab sind sisselogimisel heliga tervitada. Lisa oma teema juurkausta umbes kahe sekundi pikkune `startup.mp3`, `startup.ogg` või `startup.wav`; kõik, mis ületab kaht ja poolt sekundit, lõigatakse ära. Käivituse helid on välja lülitatud, kuni lülitad need sisse jaotises _Appearance > Sounds > Startup_, kus mängitakse ka praeguse teema heli, et saaksid seda kuulda. Et seda uuesti kuulda, käivita `omarchy theme startup sound play`.
 
 ### Ikoonid, kursorid, ekraanisäästja ja fondid
 
-Teema saab minna värvidest kaugemale ja tuua kaasa oma variandi igast neist. Need kuvatakse, kuni sinu teema on sisse lülitatud, ja see, mille inimesed ise valisid, tuleb järgmise teemaga tagasi:
+Teema võib minna värvidest kaugemale ja tuua igaüht neist kaasa oma versiooni. Need kuvatakse, kuni sinu teema on sees, ja see, mille inimesed ise valisid, tuleb järgmise teemaga tagasi:
 
-- `icons/` sisaldab rakenduste ikoone, mis on paigutatud nagu [ikoonikomplekt](39-themes.md).
+- `icons/` sisaldab rakenduste ikoone, mis on paigutatud nagu [ikoonikomplekt](39-themes.md). Et kasutada komplekti, mis Omarchyl juba olemas on, nimeta see selle asemel failis `theme.toml`: `name = "Cutout"` jaotise `[icons]` all. Kui on mõlemad, lähevad sinu ikoonid selle komplekti peale.
 - `cursors/` sisaldab hiirekursoreid, mis on paigutatud nagu kursorikomplekt.
-- `screensaver/` sisaldab korduvat faili `screensaver.mp4` või varjutajat `screensaver.frag`, mida graafikakaart joonistab.
-- `fonts/` sisaldab fonte ribale, menüüdele ja teavitustele. `family`, fondi nimi, ja `file`, selle fail kaustas, valivad ühe: jaotise `[font]` all failis `shell.toml` teema puhul, millel on `colors.toml`, või jaotise `[shell.font]` all teema puhul, millel on `theme.toml`, mis sisaldab kogu teemat ja asendab faili `colors.toml`. Terminal säilitab fondi, mille inimesed valisid, välja arvatud juhul, kui failis `theme.toml` on jaotise `[terminal]` all `font`.
+- `screensaver/` sisaldab faili `screensaver.mp4`, mis käib ringiga, või varjundajat `screensaver.frag`, mille graafikakaart joonistab.
+- `fonts/` sisaldab fonte riba, menüüde ja teavituste jaoks. `family`, fondi nimi, ja `file`, selle fail kaustas, valivad ühe: jaotise `[font]` all failis `shell.toml` teema puhul, millel on `colors.toml`, või jaotise `[shell.font]` all teema puhul, millel on `theme.toml`, mis sisaldab kogu teemat ja asendab faili `colors.toml`. Terminal säilitab fondi, mille inimesed valisid, välja arvatud juhul, kui failis `theme.toml` on jaotise `[terminal]` all `font`.
 
-### Nende rakenduste kujundamine, mida Omarchy ei kata
+### Selliste rakenduste teemastamine, mida Omarchy ei kata
 
-Kui kasutad rakendust, mida ülaltoodud loendis ei ole, saad Omarchyle õpetada, kuidas seda ise kujundada, kasutades malli. Pane kausta `~/.config/omarchy/themed/` fail, mille nimi on selle seadistuse nimi, mida see loob, millele on lisatud laiend `.tpl`, ja kirjuta seadistus, kasutades kohatäidetena `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` kuni `{{ color15 }}` ja ülejäänud paletti. Iga kord, kui teemat vahetad, luuakse fail uuesti selle teema värvidega.
+Kui kasutad rakendust, mida ülaltoodud loendis ei ole, saad Omarchyt õpetada seda ise teemastama malli abil. Pane kausta `~/.config/omarchy/themed/` fail, mille nimi on selle seadistuse nimi, mida see loob, pluss laiend `.tpl`, ja kirjuta seadistus kohtäitjatega `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` kuni `{{ color15 }}` ja ülejäänud paletiga. Iga kord, kui teemat vahetad, luuakse fail uuesti selle teema värvidega.
 
-Selles kaustas on täielikult kommenteeritud `alacritty.toml.tpl.sample`, mida saad kopeerimise aluseks võtta. See loetleb kõiki muutujaid, mida saad kasutada, ning modifikaatoreid `_strip` ja `_rgb` rakenduste jaoks, mis soovivad oma värve ilma märgita `#` või kümnendsüsteemi RGB-na. Sinu mallid on Omarchy enda mallidest tähtsamad, nii et saad seda kasutada ka selleks, et muuta, kuidas sisseehitatud rakendust kujundatakse.
+Selles kaustas on täielikult kommenteeritud `alacritty.toml.tpl.sample`, millest kopeerida. See loetleb kõik muutujad, mida saad kasutada, pluss modifikaatorid `_strip` ja `_rgb` rakenduste jaoks, mis tahavad oma värve ilma `#`-märgita või kümnendarvulise RGB-na. Sinu mallid on Omarchy enda omadest tähtsamad, nii et saad seda kasutada ka selleks, et muuta, kuidas sisseehitatud rakendust teemastatakse.
 
 ### Oma teema levitamine
 
-Oma teema jagamiseks pane see avalikule git-serverile, näiteks GitHubi. Seejärel saavad inimesed selle installida Omarchy menüüs (`Super + Space`) valikuga _Appearance > Theme > Install_, kasutades seda URL-i.
+Et oma teemat jagada, pane see avalikule git-serverile, nagu GitHub. Siis saavad inimesed selle installida Omarchy menüüs (_Super + Space_) valiku _Appearance > Theme > Install_ kaudu selle URL-iga.
 
-Nimeta hoidla `omarchy-[themename]-theme` ja teema kuvatakse pärast installimist teemavaliku menüüs õigesti lihtsalt kujul `[themename]`. Sellest `[themename]` saab teema katalooginimi, seega kehtivad sellele reeglid:
+Nimeta repo `omarchy-[themename]-theme` ja teema kuvatakse pärast installimist teemavaliku menüüs õigesti lihtsalt nimega `[themename]`. Sellest `[themename]` saab teema kataloogi nimi, nii et sellele kehtivad reeglid:
 
-- See peab algama tähe, numbri või allkriipsuga.
+- See peab algama tähe, numbri või alakriipsuga.
 - Ülejäänud osa võib sisaldada tähti, numbreid ning märke `.`, `_`, `+` ja `-`.
 - Suurtähed muudetakse sinu eest väiketähtedeks.
-- Kõik muu, näiteks tühik, jutumärk või mitte-inglise tähemärk, lükatakse installimisel tagasi.
+- Kõik muu, nagu tühik, jutumärk või mitte-inglise märk, lükatakse installimisel tagasi.
 
-Nii installitakse `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` ja `omarchy-c++-theme` kõik probleemideta.
+Nii et `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` ja `omarchy-c++-theme` installuvad kõik probleemideta.
 
-Saad lasta oma teema lisada [lisateemade lehele](https://omarchy.org/themes/), saates pull request'i [omarchy-site hoidlasse](https://github.com/omacom-io/omarchy-site).
+Saad lasta oma teema lisada [lisateemade lehele](https://omarchy.org/themes/), saates pull requesti [omarchy-site reposse](https://github.com/omacom-io/omarchy-site).
 
-### Mida installitud teema võib sisaldada
+### Mida installitud teema sisaldada võib
 
-Kellegi teise teema installimine peaks muutma seda, kuidas sinu töölaud välja näeb, mitte kunagi seda, mida see käivitab. Seetõttu käsitleb Omarchy kahte liiki teemasid erinevalt:
+Kellegi teema installimine peaks muutma seda, kuidas sinu töölaud välja näeb, mitte kunagi seda, mida see käivitab. Nii et Omarchy kohtleb kahte liiki teemasid erinevalt:
 
-- **Teema, mille kirjutad ise** kaustas `~/.config/omarchy/themes`, võib sisaldada kõike, mida soovid. See on sinu masin ja sinu fail ning Omarchy rakendab seda kõike.
-- **Teema, mis on installitud kellegi teise hoidlast** käsuga `omarchy theme install`, säilitab kõik, mis on värv, ja kaotab need vähesed failid, mis käivitaksid sinu masinal koodi.
+- **Teema, mille kirjutad ise** kausta `~/.config/omarchy/themes`, võib sisaldada mida iganes soovid. See on sinu masin ja sinu fail ning Omarchy rakendab selle kõike.
+- **Teema, mis on installitud kellegi teise repost** käsuga `omarchy theme install`, säilitab kõik, mis on värv, ja kaotab need vähesed failid, mis sinu masinas koodi käivitaksid.
 
-Mis installitud teemast eemaldatakse ja miks:
+Mis installitud teemast ära jäetakse ja miks:
 
-| Fail | Miks see eemaldatakse |
+| Fail | Miks see ära jäetakse |
 | --- | --- |
-| Mis tahes `.lua` fail | Teema fail `hyprland.lua` on Lua, mille sinu komposiitor käivitab sisselogimisel |
+| Mis tahes `.lua` fail | Teema `hyprland.lua` on Lua, mille sinu komposiitor sisselogimisel käivitab |
 | Terminali seadistused (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Terminali seadistus nimetab programmi, mille sinu terminal käivitab |
 | `vscode.json` | See nimetab installitava VSCode laienduse |
 
-Kui teemal ei ole faili `theme.toml`, töötab kõik muu täpselt nii, nagu teema autor selle kirjutas: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, taustapildid, eelvaated ning kõik ikoonid, kursorid, ekraanisäästja ja fondid säilivad. Ainult eemaldatu luuakse sinu masinal uuesti failist `colors.toml`. Nii et kui levitad teemat, ära ehita seda nende failide ümber. Pane sama välimus selle asemel faili `theme.toml` ja need töötavad kõigil, kes selle installivad.
+Kui teemal ei ole faili `theme.toml`, töötab kõik muu täpselt nii, nagu teema autor kirjutas: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, taustapildid, eelvaated ning kõik ikoonid, kursorid, ekraanisäästja ja fondid säilivad. Ainult see, mis ära jäeti, luuakse sinu masinas uuesti failist `colors.toml`. Nii et kui levitad teemat, ära ehita seda nende failide ümber. Pane samad välimused selle asemel faili `theme.toml` ja need töötavad kõigil, kes selle installivad.
 
-Omarchy eristab neid kahte liiki selle järgi, kas teemal on enda sees oma git-hoidla, mille `omarchy theme install` kloonimisel sinna jätab.
+Omarchy eristab kahte liiki selle järgi, kas teemal on sees oma git-repo, mille `omarchy theme install` kloonimisel maha jätab.
 
 ## Üks fail kogu teema jaoks
 
-Fail `theme.toml` võib sisaldada kõike: värve, terminalide läbipaistvust, akende paigutust, vahesid, nurki, varje, animatsioone, tiitliribasid ja pildiraame, riba, menüüd ja paneele, hiirekursoreid ning logo jaotises About. See saab paigutada ka riba, doki ja ikoonid töölaual ning sinu omad tulevad tagasi, kui vahetad teisele teemale. Seejärel on selle kõrval ainult pildid ja vanemaid faile eiratakse. See võib sisaldada ka teema heledat ja tumedat versiooni:
+`theme.toml` võib sisaldada kõike: värve, seda, kui läbipaistvad terminalid on, akende paigutust, vahesid, nurki, varje, animatsioone, tiitliribasid ja pildiraame, riba, menüüd ja paneele, hiirekursoreid ning logo jaotises About. See saab paigutada ka riba, doki ja ikoonid töölauale ning sinu omad on tagasi, kui vahetad teisele teemale. Siis asuvad ainult pildid selle kõrval ja vanemaid faile eiratakse. See võib sisaldada ka teema heledat ja tumedat versiooni:
 
 ```toml
 [theme]
