@@ -28,13 +28,18 @@ channel=${OMARCHY_MIRROR:-}
 # An image build leaves the keyring to each machine's first boot, so no two
 # share a master key (install/helpers/image-target.sh). An install's keyring
 # was started at the beginning of system setup (config/pacman-keyring.sh) and
-# lands here, or is made here when it wasn't.
-if (( alarm_keyring )); then
-  if omarchy_image_init && omarchy_image_manifest_present; then
+# lands here, or is made here when it wasn't. Cloud images always defer keyring
+# creation on both x86 and aarch64 and strip any build-time gnupg directory.
+if omarchy_image_init && omarchy_image_manifest_present; then
+  omarchy_image_read_manifest
+  if (( alarm_keyring )) || [[ $omarchy_image_profile == "cloud" ]]; then
     install -m 0644 /dev/null "$omarchy_image_keyring_request"
-  else
-    omarchy_pacman_keyring_finish
+    if [[ $omarchy_image_profile == "cloud" ]]; then
+      rm -rf "$omarchy_image_root/etc/pacman.d/gnupg"
+    fi
   fi
+elif (( alarm_keyring )); then
+  omarchy_pacman_keyring_finish
 fi
 
 # Wait for CUPS to own the file, the way omarchy-settings does, so pacman does

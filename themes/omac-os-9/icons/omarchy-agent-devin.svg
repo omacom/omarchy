@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Devin CLI</title>
+  <path fill="#1b4458" stroke="#1b4458" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v4h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 8h7v1h-7zM13 8h15v1h-15zM4 9h5v19h-5zM15 9h13v1h-13zM16 10h12v2h-12zM16 12h3v1h-3zM20 12h8v1h-8zM22 13h6v1h-6zM9 14h1v4h-1zM14 14h1v4h-1zM23 14h5v14h-5zM10 15h4v2h-4zM15 15h1v2h-1zM22 18h1v10h-1zM16 19h3v9h-3zM20 19h2v9h-2zM19 20h1v8h-1zM15 22h1v6h-1zM9 23h2v5h-2zM13 23h2v5h-2zM11 24h2v4h-2z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#44aadd" stroke="#44aadd" stroke-width=".06" d="M11 8h2v7h-2zM9 9h2v5h-2zM13 9h2v5h-2zM15 10h1v5h-1zM19 12h1v8h-1zM16 13h3v6h-3zM20 13h2v6h-2zM10 14h1v1h-1zM13 14h1v1h-1zM22 14h1v4h-1zM10 17h4v6h-4zM15 17h1v5h-1zM9 18h1v5h-1zM14 18h1v5h-1zM11 23h2v1h-2z"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Tencent</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v6h-24zM3 4h1v24h-1zM28 4h1v24h-1zM2 5h1v22h-1zM29 5h1v22h-1zM4 9h10v2h-10zM16 9h12v1h-12zM18 10h10v1h-10zM4 11h4v18h-4zM19 11h9v1h-9zM8 12h1v17h-1zM21 12h7v1h-7zM23 13h5v16h-5zM9 14h4v3h-4zM17 14h6v15h-6zM16 15h1v14h-1zM9 17h3v5h-3zM15 20h1v9h-1zM9 22h2v7h-2zM11 24h4v5h-4z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M14 9h2v11h-2zM16 10h2v4h-2zM8 11h6v1h-6zM18 11h1v3h-1zM9 12h5v2h-5zM19 12h2v2h-2zM21 13h2v1h-2zM13 14h1v10h-1zM16 14h1v1h-1zM12 17h1v7h-1zM14 20h1v4h-1zM11 22h1v2h-1z"/>
+</svg>

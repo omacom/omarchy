@@ -5,7 +5,7 @@
 set -e
 
 echo "Installing VSCode..."
-omarchy-pkg-add visual-studio-code-bin
+omarchy-pkg-add-curated visual-studio-code-bin
 
 mkdir -p ~/.vscode ~/.config/Code/User
 
@@ -29,4 +29,4 @@ omarchy-cmd-jsonc default ~/.config/Code/User/settings.json update.mode none
 # Apply Omarchy theme to VSCode
 omarchy-theme-set-vscode
 
-setsid omarchy-launch-app -- gtk-launch code >/dev/null 2>&1 &
+setsid omarchy-launch-app -- gtk-launch com.microsoft.VSCode >/dev/null 2>&1 &

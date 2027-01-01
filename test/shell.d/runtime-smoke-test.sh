@@ -758,6 +758,20 @@ jq -e 'all(.[]; .id != "omarchy.audio")' <<<"$geometry" >/dev/null || {
 
 pass "bar remove reloads shell config and updates bar layout"
 
+# The menu's hardware rows show for the panels this names.
+openable() {
+  local panels
+  panels=$(scratch_ipc shell listOpenablePanels) && [[ " $panels " == *" $1 "* ]]
+}
+# A call that fails says nothing about the panel, so it does not count as gone.
+not_openable() {
+  local panels
+  panels=$(scratch_ipc shell listOpenablePanels) && [[ -n $panels && " $panels " != *" $1 "* ]]
+}
+openable omarchy.monitor || fail_with_log "shell lists a panel on the bar as openable"
+not_openable omarchy.audio || fail_with_log "shell does not list a panel taken off the bar as openable"
+pass "shell lists the panels on the bar as openable"
+
 # 'bar put' is what migrations use to place a newly shipped widget, so it has
 # to place one that is missing and leave one that is already there alone,
 # however often it runs. The widget it puts must be missing from the default
@@ -811,6 +825,12 @@ for _ in {1..80}; do
   sleep 0.1
 done
 [[ $(center_ids) != *omarchy.microphone* ]] || fail_with_log "shell falls back to defaults on an unreadable shell.json"
+for _ in {1..80}; do
+  openable omarchy.audio && break
+  sleep 0.1
+done
+openable omarchy.audio || fail_with_log "shell lists a panel on the fallback bar as openable"
+pass "shell lists a panel on the fallback bar as openable"
 [[ $(scratch_ipc shell setBarWidget omarchy.clock format '"HH:mm"' '{}') == "ok" ]] ||
   fail_with_log "bar widget setting is applied while shell.json is unreadable"
 jq -e 'any(.bar.layout[][]; .id? == "omarchy.clock" and .format? == "HH:mm")' \
@@ -835,6 +855,22 @@ for _ in {1..40}; do
 done
 jq -e "$saved" "$config" >/dev/null || fail "a bar change is saved again once shell.json is fixed" "$(cat "$config")"
 pass "a bar change is saved again once shell.json is fixed"
+
+cp "$config" "$SCRATCH_DIR/objects.json"
+jq '.bar.layout.right = ["omarchy.audio", {"id": "omarchy.monitor"}]' "$config" >"$SCRATCH_DIR/plain.json"
+cp "$SCRATCH_DIR/plain.json" "$config"
+for _ in {1..80}; do
+  openable omarchy.audio && openable omarchy.monitor && not_openable omarchy.network && break
+  sleep 0.1
+done
+openable omarchy.audio && openable omarchy.monitor && not_openable omarchy.network ||
+  fail_with_log "shell lists panels whose widgets are plain ids as openable"
+pass "shell lists panels whose widgets are plain ids as openable"
+cp "$SCRATCH_DIR/objects.json" "$config"
+for _ in {1..80}; do
+  openable omarchy.network && break
+  sleep 0.1
+done
 
 # Run the replacement-bar probes last: switching bar loaders can transiently
 # leave bar-aware panels without a visual host, which should not add noise to
