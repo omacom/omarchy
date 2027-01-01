@@ -8,6 +8,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "MenuModel.js" as MenuModel
+import "AnswerProviders.js" as AnswerProviders
 import "Answers.js" as Answers
 
 Item {
@@ -194,7 +195,7 @@ Item {
     for (var i = 0; i < root.answerProviders.length; i++) root.answerProviders[i].object.destroy()
     var loaded = []
     for (var j = 0; j < entries.length; j++) {
-      var component = Qt.createComponent(entries[j].url)
+      var component = AnswerProviders.component(entries[j].url)
       var object = component.status === Component.Ready ? component.createObject(null) : null
       if (!object || typeof object.answer !== "function") {
         console.warn("Menu: answer provider " + entries[j].id + " did not load: " + (component.errorString() || "no answer(query) function"))
