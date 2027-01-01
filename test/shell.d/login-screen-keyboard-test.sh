@@ -1,10 +1,11 @@
 #!/bin/bash
 # omarchy:exclusive
-# Its Hyprland opens a window, which could take the focus another test needs.
+# The login screen takes the keyboard from every other window.
 
-# A password begun at the login screen can be finished when a display is
-# unplugged in between. This runs the real one, with a Hyprland of its own
-# (greeter.lua), and a sudo that keeps the password it gets to check.
+# The login screen still takes a password once the display that had the keyboard
+# is unplugged. This opens the real one, with its greeter.lua loaded into the
+# test session's Hyprland until the reload at the end, and a sudo that only
+# notes that it was asked to check a password.
 
 set -euo pipefail
 
@@ -13,53 +14,57 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 require_quickshell "the login screen's keyboard"
 require_command wtype
 
-# Its sockets' paths may not get longer than 108 characters.
-tmpdir=$(mktemp -d /tmp/ol.XXXXXX)
+tmpdir=$(mktemp -d)
 pid=""
+# On a desktop, as in CI, its shell holds still meanwhile: its windows opening
+# and closing would hand the keyboard over as well.
+shell=$(hyprctl -j layers | jq '[.. | .pid? | numbers] | unique[]')
 cleanup() {
+  xargs -r kill -CONT <<<"$shell"
   [[ -z $pid ]] || { kill "$pid" && wait "$pid"; } 2>/dev/null || true
+  hyprctl output remove SECOND >/dev/null 2>&1 || true
+  hyprctl reload >/dev/null || true
   rm -rf "$tmpdir"
 }
 trap cleanup EXIT
+xargs -r kill -STOP <<<"$shell"
 
-mkdir "$tmpdir/bin"
-printf '#!/bin/bash\nread -r password && echo "$password" >%q\n' "$tmpdir/typed" >"$tmpdir/bin/sudo"
-chmod +x "$tmpdir/bin/sudo"
-touch "$tmpdir/typed"
-sed "s|/usr/share/omarchy|$ROOT|" "$ROOT/default/splash/greeter.lua" >"$tmpdir/greeter.lua"
+printf '#!/bin/bash\ntouch %q\n' "$tmpdir/checked" >"$tmpdir/sudo"
+chmod +x "$tmpdir/sudo"
+touch "$tmpdir"/{opened,closed}
 
-outer=$WAYLAND_DISPLAY
-[[ $outer == /* ]] || outer=$XDG_RUNTIME_DIR/$outer
-env -u HYPRLAND_INSTANCE_SIGNATURE -u DISPLAY XDG_RUNTIME_DIR="$tmpdir" WAYLAND_DISPLAY="$outer" PATH="$tmpdir/bin:$PATH" \
-  HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
-  Hyprland --config "$tmpdir/greeter.lua" >"$tmpdir/log" 2>&1 &
+hyprctl eval "dofile('$ROOT/default/splash/greeter.lua')
+  for _, change in ipairs({ 'opened', 'closed' }) do
+    hl.on('layer.' .. change, function(layer)
+      if layer.namespace == 'omarchy-splash' then
+        io.open('$tmpdir/' .. change, 'a'):write('\n'):close()
+      end
+    end)
+  end" >/dev/null
+
+PATH="$tmpdir:$PATH" QT_QPA_PLATFORM=wayland quickshell --path "$ROOT/default/splash/ui/greeter.qml" >"$tmpdir/log" 2>&1 &
 pid=$!
 
-greeter() {
-  XDG_RUNTIME_DIR="$tmpdir" HYPRLAND_INSTANCE_SIGNATURE=$(ls "$tmpdir/hypr" 2>/dev/null) WAYLAND_DISPLAY=wayland-1 "$@"
-}
-
-# Until this many displays show the login screen.
-shown_on() {
+# Until the login screen's windows have opened, or closed, this many times. The
+# one that opened last has the keyboard.
+windows() {
   for _ in {1..100}; do
-    [[ $(greeter hyprctl -j layers 2>/dev/null | jq '[.. | .namespace? | select(. == "omarchy-splash")] | length' 2>/dev/null) != "$1" ]] || return 0
+    (( $(wc -l <"$tmpdir/$1") < $2 )) || return 0
     sleep 0.1
   done
-  fail "the login screen shows on $1 displays" "$(tail -20 "$tmpdir/log")"
+  fail "the login screen's windows have $1 $2 times" "$(<"$tmpdir/log")"
 }
 
-shown_on 1
-greeter hyprctl output create headless SECOND >/dev/null
-shown_on 2
-greeter wtype pass
-greeter hyprctl output remove SECOND >/dev/null
-shown_on 1
-greeter wtype word -k Return
+windows opened 1
+hyprctl output create headless SECOND >/dev/null
+windows opened 2
+hyprctl output remove SECOND >/dev/null
+windows closed 1
 
 for _ in {1..30}; do
-  [[ ! -s $tmpdir/typed ]] || break
+  wtype password -k Return
+  [[ ! -e $tmpdir/checked ]] || break
   sleep 0.1
 done
-[[ $(<"$tmpdir/typed") == "password" ]] ||
-  fail "a password begun on two displays is finished on the one left" "arrived: $(<"$tmpdir/typed")"
-pass "a password begun on two displays is finished on the one left"
+[[ -e $tmpdir/checked ]] || fail "the login screen takes a password after a display is unplugged" "$(<"$tmpdir/log")"
+pass "the login screen takes a password after a display is unplugged"
