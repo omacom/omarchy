@@ -301,7 +301,8 @@ assert "ignore me" not in joined and "https://" not in joined and "**" not in jo
 assert "the docs" in joined and len(out) >= 2
 assert sanitize_spoken_text("# Hello **world** `foo`") == "Hello world foo"
 assert sanitize_spoken_text("> It *needs* RAM >= 8 GB, and **2 * 3** is > 5, as 2*3=6.") == "It needs RAM >= 8 GB, and 2 * 3 is > 5, as 2*3=6."
-assert sanitize_spoken_text("(2 + 3) * 4 and 2 * -3 or 2*(-3)") == "(2 + 3) * 4 and 2 * -3 or 2*(-3)"
+assert sanitize_spoken_text("(2 + 3) * 4 and 2 * -3 or 2*(-3), (2+3)*4") == "(2 + 3) * 4 and 2 * -3 or 2*(-3), (2+3)*4"
+assert sanitize_spoken_text("- 100. That's the limit.") == "100. That's the limit."
 assert sanitize_spoken_text("* * * *") == ""
 assert sanitize_spoken_text("> * First\n> * **Second**") == "First Second"
 assert sanitize_spoken_text("- > Keep a backup.\n1. > RAM >= 8 GB.") == "Keep a backup. RAM >= 8 GB."

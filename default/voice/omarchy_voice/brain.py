@@ -139,9 +139,9 @@ DESKTOP_TOOLS = [
 _MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
-_MARKDOWN_PREFIX_RE = re.compile(r"^\s*(?:>(?!=)\s*|(?:[-*+]|\d+\.)\s+)+", re.MULTILINE)
+_MARKDOWN_PREFIX_RE = re.compile(r"^\s*(?:>(?!=)\s*)*(?:(?:[-*+]|\d+\.)\s+)?(?:>(?!=)\s*)*", re.MULTILINE)
 # A star between two numbers or words is a sum.
-_MARKDOWN_DECOR_RE = re.compile(r"(?<!\S)#+|(?!(?<=\d)\*[\d(]|(?<=[\w)] )\* [\w(-])[*_~]+")
+_MARKDOWN_DECOR_RE = re.compile(r"(?<!\S)#+|(?!(?<=[\d)])\*[-\d(]|(?<=[\w)] )\* [\w(-])[*_~]+")
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
 _OPEN_LINK_RE = re.compile(r"\[(?!\s)[^\]]*$|\]\([^)]*$")
