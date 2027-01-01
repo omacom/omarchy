@@ -1,40 +1,40 @@
-# हॉटकीज़
+# हॉटकी
 
-यह Omarchy द्वारा सेट अप की गई हर हॉटकी का संदर्भ है। आपको इसे रटने की ज़रूरत नहीं है: `Super + K` स्क्रीन पर सभी मुख्य हॉटकीज़ दिखाता है (`Super + Alt + K` Tmux वाली हॉटकीज़ के लिए और `Super + Ctrl + K` Herdr वाली हॉटकीज़ के लिए)। अगर आप अभी शुरुआत कर रहे हैं, तो पहले [विंडोज़ और वर्कस्पेस](08-navigation.md) पढ़ें।
+यह हर उस हॉटकी का संदर्भ है जो Omarchy सेट अप करता है। आपको इसे रटने की ज़रूरत नहीं है: `Super + K` स्क्रीन पर सभी मुख्य हॉटकी दिखाता है (`Super + Alt + K` Tmux वाली के लिए और `Super + Ctrl + K` Herdr वाली के लिए)। अगर आप अभी शुरुआत कर रहे हैं, तो पहले [विंडो और workspace](08-navigation.md) पढ़ें।
 
-Super PC कीबोर्ड पर Windows की होती है और Mac कीबोर्ड पर Command की होती है।
+Super PC कीबोर्ड पर Windows कुंजी है और Mac पर Command है।
 
-## हॉटकीज़ कैसे व्यवस्थित हैं
+## हॉटकी कैसे व्यवस्थित हैं
 
-हर हॉटकी अपने मॉडिफ़ायर्स द्वारा तय किए गए एक स्तर पर रहती है, और हर स्तर का एक काम होता है। यही हॉटकीज़ को आपस में घुलने-मिलने से रोकता है, और इसका मतलब है कि आप आमतौर पर अंदाज़ा लगा सकते हैं कि कोई चीज़ कहाँ रहती है।
+हर हॉटकी एक तल पर होती है, जो उसके modifiers से तय होता है, और हर तल का एक ही काम होता है। यही हॉटकी को आपस में घुलने-मिलने से रोकता है, और इसका मतलब है कि आप आमतौर पर अंदाज़ा लगा सकते हैं कि कोई चीज़ कहाँ मिलेगी।
 
-| स्तर | वहाँ क्या रहता है | उदाहरण |
+| तल | वहाँ क्या रहता है | उदाहरण |
 | --- | --- | --- |
-| `Super + key` | सिस्टम: विंडोज़, वर्कस्पेस, लेआउट और मुख्य मेनू | `Super + Space` Omarchy मेनू, `Super + W` विंडो बंद करें, `Super + F` पूर्ण स्क्रीन |
+| `Super + key` | सिस्टम: विंडो, workspace, लेआउट, और मुख्य मेनू | `Super + Space` Omarchy मेनू, `Super + W` विंडो बंद करें, `Super + F` फ़ुल स्क्रीन |
 | `Super + Shift + key` | ऐप्स | `Super + Shift + B` ब्राउज़र, `Super + Shift + E` ईमेल, `Super + Shift + N` एडिटर |
 | `Super + Ctrl + key` | पैनल और सिस्टम मेनू | `Super + Ctrl + A` ऑडियो, `Super + Ctrl + N` नेटवर्क, `Super + Ctrl + C` कैप्चर मेनू |
-| `Super + Ctrl + Alt + key` | त्वरित कार्य और सूचनाएँ | `Super + Ctrl + Alt + T` समय दिखाएँ, `Super + Ctrl + Alt + B` बैटरी, `Super + Ctrl + Alt + C` स्क्रीनशॉट |
+| `Super + Ctrl + Alt + key` | त्वरित कार्रवाइयाँ और सूचनाएँ | `Super + Ctrl + Alt + T` समय दिखाएँ, `Super + Ctrl + Alt + B` बैटरी, `Super + Ctrl + Alt + C` स्क्रीनशॉट |
 
-किसी हॉटकी में `Alt` जोड़ने से आपको उसी चीज़ का एक रूपांतर मिलता है, कभी कोई असंबंधित चीज़ नहीं:
+किसी हॉटकी में `Alt` जोड़ने से आपको उसी चीज़ का एक variant मिलता है, कभी कोई असंबंधित चीज़ नहीं:
 
 - `Super + Shift + B` ब्राउज़र खोलता है; `Super + Shift + Alt + B` एक निजी विंडो खोलता है
 - `Super + Shift + E` ईमेल खोलता है; `Super + Shift + Alt + E` एक नया ईमेल शुरू करता है
-- `Super + F` पूर्ण स्क्रीन पर जाता है; `Super + Alt + F` पूर्ण चौड़ाई पर जाता है
-- `Super + Ctrl + C` कैप्चर मेनू खोलता है; `Super + Ctrl + Alt + C` मेनू को छोड़कर स्क्रीनशॉट लेता है
+- `Super + F` फ़ुल स्क्रीन करता है; `Super + Alt + F` फ़ुल चौड़ाई करता है
+- `Super + Ctrl + C` कैप्चर मेनू खोलता है; `Super + Ctrl + Alt + C` मेनू छोड़कर स्क्रीनशॉट लेता है
 
 हॉटकी जोड़ते समय:
 
-1. वह क्या करती है, इससे स्तर चुनें, फिर की चुनें।
-2. जगह बनाने के लिए किसी मौजूदा हॉटकी को न हटाएँ। सही स्तर पर कोई खाली की खोजें।
-3. `Alt` का उपयोग केवल उसके बिना वाली हॉटकी के रूपांतर के लिए करें।
+1. वह क्या करती है, उससे तल चुनें, फिर कुंजी चुनें।
+2. जगह बनाने के लिए मौजूदा हॉटकी को न हटाएँ। सही तल पर कोई खाली कुंजी खोजें।
+3. `Alt` का इस्तेमाल केवल उसके बिना वाली हॉटकी के variant के लिए ही करें।
 
-कुछ हॉटकीज़ ये नियम तोड़ती हैं क्योंकि वे सुविधाजनक हैं। तीर या `Tab` के साथ `Shift` ऐप खोलने के बजाय स्थानांतरित करती है या उलट देती है, और `Print`, मीडिया कीज़, `Alt + Tab`, और `Ctrl + Alt + Del` उसी तरह काम करते हैं जैसे वे हर दूसरी जगह काम करते हैं। वे अपवाद हैं, नकल करने के पैटर्न नहीं।
+कुछ हॉटकी इन नियमों को तोड़ती हैं क्योंकि वे सुविधाजनक हैं। तीर या `Tab` के साथ `Shift` ऐप खोलने के बजाय ले जाता है या उलट देता है, और `Print`, मीडिया कुंजियाँ, `Alt + Tab`, और `Ctrl + Alt + Del` वैसे ही काम करते हैं जैसे वे हर जगह करते हैं। वे अपवाद हैं, नकल करने के पैटर्न नहीं।
 
-अगर कोई डिफ़ॉल्ट आपको ठीक नहीं लगती (मान लीजिए आप Windows की तरह स्क्रीनशॉट के लिए `Super + Shift + S` चाहते हैं), तो उसे Omarchy मेनू में _सेटअप > कीबोर्ड > कीबाइंडिंग्स_ के अंतर्गत फिर से बाँधें।
+अगर कोई डिफ़ॉल्ट आपको ठीक न लगे (मान लीजिए आप Windows की तरह स्क्रीनशॉट के लिए `Super + Shift + S` चाहते हैं), तो उसे Omarchy मेनू में _Setup > Keyboard > Keybindings_ के तहत फिर से बाँधें।
 
-## नेविगेट करना
+## नेविगेशन
 
-इनका परिचय पाने के लिए [विंडोज़ और वर्कस्पेस](08-navigation.md) देखें।
+इनके बारे में विस्तार से जानने के लिए [विंडो और workspace](08-navigation.md) देखें।
 
 ### मेनू और सहायता
 
@@ -43,261 +43,261 @@ Super PC कीबोर्ड पर Windows की होती है और 
 | `Super + Space` | Omarchy मेनू (ऐप्स और बाकी सब कुछ) |
 | `Super + Alt + Space` | ऐप्स ग्रिड |
 | `Super + D` | Omi से बात करना शुरू या बंद करें (समाप्त करने के लिए "stop" कहें) |
-| `Super + Escape` | सिस्टम मेनू (सस्पेंड, रीस्टार्ट, आदि) |
+| `Super + Escape` | सिस्टम मेनू (suspend, restart, आदि) |
 | `Super + Ctrl + L` | कंप्यूटर लॉक करें |
-| `Super + K` | सभी हॉटकीज़ दिखाएँ |
-| `Super + Alt + K` | tmux हॉटकीज़ दिखाएँ |
-| `Super + Ctrl + K` | herdr हॉटकीज़ दिखाएँ |
-| `Super + I` | इनपुट भाषा बदलें (एक से अधिक लेआउट या इनपुट विधि के साथ) |
+| `Super + K` | सभी हॉटकी दिखाएँ |
+| `Super + Alt + K` | tmux हॉटकी दिखाएँ |
+| `Super + Ctrl + K` | herdr हॉटकी दिखाएँ |
+| `Super + I` | इनपुट भाषा बदलें (एक से अधिक लेआउट या इनपुट विधि होने पर) |
 | `Super + Shift + I` | इनपुट भाषा वापस बदलें |
 
-### विंडोज़ और फ़ोकस
+### विंडो और फ़ोकस
 
 | हॉटकी | कार्य |
 | --- | --- |
-| `Super + W` या `Super + Q` | विंडो बंद करें |
-| `Ctrl + Alt + Del` | सभी विंडोज़ बंद करें |
-| `Super + M` | विंडो को डॉक में छोटा करें |
-| `Super + T` | विंडो को टाइलिंग/फ़्लोटिंग के बीच टॉगल करें |
-| `Super + J` | विंडो की स्थिति टॉगल करें (क्षैतिज/लंबवत) |
-| `Super + O` | विंडो को sticky'n'floating में डालना टॉगल करें |
-| `Super + F` | पूर्ण स्क्रीन पर जाएँ |
-| `Super + Alt + F` | पूर्ण चौड़ाई पर जाएँ |
-| `Super + Ctrl + F` | विंडो के अंदर पूर्ण स्क्रीन पर जाएँ |
-| `Super + Arrow` | तीर की दिशा में विंडो पर फ़ोकस ले जाएँ, स्क्रीन के किनारे पर उस तरफ के मॉनिटर पर जाएँ |
-| `Super + Shift + Arrow` | तीर की दिशा में दूसरी विंडो के साथ अदला-बदली करें, जिसमें उस तरफ के मॉनिटर पर मौजूद विंडो भी शामिल है |
-| `Super + Left Mouse` | विंडो को चारों ओर खींचें |
+| `Super + W` or `Super + Q` | विंडो बंद करें |
+| `Ctrl + Alt + Del` | सभी विंडो बंद करें |
+| `Super + M` | विंडो को dock में minimize करें |
+| `Super + T` | विंडो को tiling/floating के बीच टॉगल करें |
+| `Super + J` | विंडो की स्थिति टॉगल करें (क्षैतिज/ऊर्ध्वाधर) |
+| `Super + O` | विंडो को sticky'n'floating में पॉप करना टॉगल करें |
+| `Super + F` | फ़ुल स्क्रीन करें |
+| `Super + Alt + F` | फ़ुल चौड़ाई करें |
+| `Super + Ctrl + F` | विंडो के अंदर फ़ुल स्क्रीन करें |
+| `Super + Arrow` | तीर की दिशा वाली विंडो पर फ़ोकस ले जाएँ, स्क्रीन के किनारे पर उस ओर के मॉनिटर पर जाएँ |
+| `Super + Shift + Arrow` | विंडो को तीर की दिशा वाली दूसरी विंडो से बदलें, उस ओर के मॉनिटर पर मौजूद विंडो समेत |
+| `Super + Left Mouse` | विंडो को खींचकर ले जाएँ |
 | `Super + Right Mouse` | विंडो का आकार बदलें |
-| `Alt + Tab` | सक्रिय वर्कस्पेस पर विंडोज़ में आगे की ओर चक्र करें |
-| `Alt + Shift + Tab` | सक्रिय वर्कस्पेस पर विंडोज़ में पीछे की ओर चक्र करें |
+| `Alt + Tab` | सक्रिय workspace पर विंडो में आगे की ओर चक्र लगाएँ |
+| `Alt + Shift + Tab` | सक्रिय workspace पर विंडो में पीछे की ओर चक्र लगाएँ |
 
 ### लेआउट
 
 | हॉटकी | कार्य |
 | --- | --- |
-| `Super + L` | dwindle, floating, और scrolling लेआउट में चक्र करें |
-| `Super + Alt + L` | लेआउट में उल्टी दिशा में चक्र करें |
+| `Super + L` | dwindle, floating, और scrolling लेआउट में चक्र लगाएँ |
+| `Super + Alt + L` | लेआउट में उलटी दिशा में चक्र लगाएँ |
 
-### वर्कस्पेस
+### Workspace
 
 | हॉटकी | कार्य |
 | --- | --- |
-| `Super + 1…9/0` | फ़ोकस किए गए मॉनिटर पर विशिष्ट वर्कस्पेस पर जाएँ (0 का मतलब 10 है) |
-| `Super + Tab` | फ़ोकस किए गए मॉनिटर पर अगले वर्कस्पेस पर जाएँ |
-| `Super + Shift + Tab` | फ़ोकस किए गए मॉनिटर पर पिछले वर्कस्पेस पर जाएँ |
-| `Super + Ctrl + Tab` | फ़ोकस किए गए मॉनिटर पर पूर्व वर्कस्पेस पर जाएँ |
-| `Super + Shift + 1…9/0` | विंडो को फ़ोकस किए गए मॉनिटर पर वर्कस्पेस पर ले जाएँ |
-| `Super + Shift + Alt + 1…9/0` | विंडो को बिना पीछे गए फ़ोकस किए गए मॉनिटर पर वर्कस्पेस पर ले जाएँ |
-| `Super + Scroll Wheel` | फ़ोकस किए गए मॉनिटर पर वर्कस्पेस में स्क्रॉल करें |
-| `Super + S` | पूर्ण स्क्रैचपैड टॉगल करें |
-| `Super + Alt + S` | विंडो को पूर्ण स्क्रैचपैड पर ले जाएँ |
-| `Super + U` | एजेंट वर्कस्पेस दिखाएँ या छिपाएँ, जहाँ एजेंट आपके रास्ते से दूर रहकर काम करते हैं |
-| `Super + the key above Tab` (US लेआउट पर grave) | Quake कंसोल टॉगल करें |
-| `Super + Shift + the key above Tab` (US लेआउट पर grave) | विंडो को Quake कंसोल पर ले जाएँ |
+| `Super + 1…9/0` | फ़ोकस किए गए मॉनिटर पर विशिष्ट workspace पर जाएँ (0 का मतलब 10 है) |
+| `Super + Tab` | फ़ोकस किए गए मॉनिटर पर अगले workspace पर जाएँ |
+| `Super + Shift + Tab` | फ़ोकस किए गए मॉनिटर पर पिछले workspace पर जाएँ |
+| `Super + Ctrl + Tab` | फ़ोकस किए गए मॉनिटर पर पूर्व workspace पर जाएँ |
+| `Super + Shift + 1…9/0` | विंडो को फ़ोकस किए गए मॉनिटर पर workspace में ले जाएँ |
+| `Super + Shift + Alt + 1…9/0` | विंडो को फ़ोकस किए गए मॉनिटर पर workspace में ले जाएँ, बिना पीछे गए |
+| `Super + Scroll Wheel` | फ़ोकस किए गए मॉनिटर पर workspace में स्क्रॉल करें |
+| `Super + S` | फ़ुल scratchpad टॉगल करें |
+| `Super + Alt + S` | विंडो को फ़ुल scratchpad में ले जाएँ |
+| `Super + U` | agent workspace दिखाएँ या छिपाएँ, जहाँ agent आपके रास्ते से दूर काम करते हैं |
+| `Super + the key above Tab` (grave on US layouts) | Quake console टॉगल करें |
+| `Super + Shift + the key above Tab` (grave on US layouts) | विंडो को Quake console में ले जाएँ |
 
-टचपैड पर, तीन- और चार-उँगली स्वाइप वर्कस्पेस बदलते हैं, विंडोज़ ले जाते हैं, और मेनू तथा Quake कंसोल खोलते हैं; जेस्चरों के लिए [कीबोर्ड, माउस, और ट्रैकपैड](35-keyboard-mouse-trackpad.md) देखें।
+Touchpad पर, तीन- और चार-उँगलियों के swipe workspace बदलते हैं, विंडो ले जाते हैं, और मेनू और Quake console खोलते हैं; gestures के लिए [कीबोर्ड, माउस, और trackpad](35-keyboard-mouse-trackpad.md) देखें।
 
 ### मॉनिटर और ज़ूम
 
 | हॉटकी | कार्य |
 | --- | --- |
 | `Super + Shift + Ctrl + Arrows` | विंडो को उस दिशा के मॉनिटर पर ले जाएँ |
-| `Super + Shift + Alt + Arrows` | वर्कस्पेस को उस दिशा के मॉनिटर पर ले जाएँ |
-| `Ctrl + Alt + Tab`| मॉनिटर में फ़ोकस आगे की ओर चक्र करें |
-| `Ctrl + Alt + Shift + Tab`| मॉनिटर में फ़ोकस पीछे की ओर चक्र करें |
-| `Super + /` | मॉनिटर स्केलिंग विकल्पों में आगे बढ़ें |
-| `Super + Alt + /` | मॉनिटर स्केलिंग विकल्पों में पीछे बढ़ें |
+| `Super + Shift + Alt + Arrows` | workspace को उस दिशा के मॉनिटर पर ले जाएँ |
+| `Ctrl + Alt + Tab`| मॉनिटर में फ़ोकस आगे की ओर चक्र लगाएँ |
+| `Ctrl + Alt + Shift + Tab`| मॉनिटर में फ़ोकस पीछे की ओर चक्र लगाएँ |
+| `Super + /` | मॉनिटर scaling विकल्पों में आगे बढ़ें |
+| `Super + Alt + /` | मॉनिटर scaling विकल्पों में पीछे बढ़ें |
 | `Super + Ctrl + Z` | स्क्रीन पर ज़ूम इन करें (अधिक ज़ूम के लिए दोहराएँ) |
 | `Super + Ctrl + Alt + Z` | स्क्रीन से पूरी तरह ज़ूम आउट करें |
 
-### विंडोज़ का आकार बदलना
+### विंडो का आकार बदलना
 
 | हॉटकी | कार्य |
 | --- | --- |
-| `Super + Minus` | विंडो को बाईं ओर बढ़ाएँ |
-| `Super + Equal` | विंडो को बाईं ओर छोटा करें |
-| `Super + Shift + Minus` | विंडो को ऊपर की ओर छोटा करें |
-| `Super + Shift + Equal` | विंडो को नीचे की ओर बढ़ाएँ |
+| `Super + Minus` | विंडो को बाईं ओर फैलाएँ |
+| `Super + Equal` | विंडो को बाईं ओर सिकोड़ें |
+| `Super + Shift + Minus` | विंडो को ऊपर की ओर सिकोड़ें |
+| `Super + Shift + Equal` | विंडो को नीचे की ओर फैलाएँ |
 | `Super + Alt + Minus/Equal` | छोटे चरणों में वही आकार बदलना |
 | `Super + Ctrl + Minus/Equal` | बड़े चरणों में वही आकार बदलना |
 | `Super + Alt + Home` | विंडो की चौड़ाई सहेजें |
-| `Super + Home` | सहेजी गई विंडो की चौड़ाई बहाल करें |
+| `Super + Home` | सहेजी गई विंडो चौड़ाई बहाल करें |
 
-आकार बदलने में 0 के दाईं ओर की दो कीज़ का उपयोग होता है, चाहे आपके कीबोर्ड पर उन पर कुछ भी छपा हो: US कीबोर्ड पर `-` और `=`, Danish और Swedish पर `+` और `´`, Norwegian पर `+` और `\`, German पर `ß` और `´`, Spanish पर `'` और `¡`, और Japanese (JIS) पर `-` और `^`। `Super + K` उन्हें वैसे ही सूचीबद्ध करता है जैसे वे आपके कीबोर्ड पर छपी हैं। JIS पर, `Super + ^` ही `Super + Equal` है, जबकि `Super + Shift + -` (जो `=` टाइप करता है) ही `Super + Shift + Minus` है। मॉनिटर स्केलिंग और पासवर्ड मैनेजर `/` का उपयोग करते हैं; उन लेआउट पर जो `/` केवल Shift के साथ टाइप करते हैं, जैसा कि अधिकांश European लेआउट करते हैं, वे इसके बजाय दाईं Shift के बाईं ओर की की का उपयोग करते हैं (Danish और German पर `-`)।
+आकार बदलने में 0 के दाईं ओर की दो कुंजियाँ इस्तेमाल होती हैं, चाहे आपका कीबोर्ड उन पर कुछ भी छापे: US कीबोर्ड पर `-` और `=`, Danish और Swedish पर `+` और `´`, Norwegian पर `+` और `\`, German पर `ß` और `´`, Spanish पर `'` और `¡`, और Japanese (JIS) पर `-` और `^`। `Super + K` उन्हें वैसे ही सूचीबद्ध करता है जैसे आपका कीबोर्ड उन्हें छापता है। JIS पर, `Super + ^` ही `Super + Equal` है, जबकि `Super + Shift + -` (जो `=` टाइप करता है) ही `Super + Shift + Minus` है। मॉनिटर scaling और password manager `/` का इस्तेमाल करते हैं; उन लेआउट पर जो `/` केवल Shift के साथ टाइप करते हैं, जैसा कि अधिकांश European लेआउट करते हैं, वे इसके बजाय right Shift के बाईं ओर वाली कुंजी का इस्तेमाल करते हैं (Danish और German पर `-`)।
 
 ### विंडो समूह
 
 | हॉटकी | कार्य |
 | --- | --- |
-| `Super + G` | विंडो समूहन टॉगल करें |
-| `Super + Alt + G` | विंडो को समूहन से बाहर ले जाएँ |
-| `Super + Alt + Tab` | समूहन में विंडोज़ के बीच चक्र करें |
-| `Super + Alt + Shift + Tab` | समूहन में विंडोज़ के बीच पीछे की ओर चक्र करें |
-| `Super + Alt + Scroll Wheel` | समूहन में विंडोज़ के बीच चक्र करें |
-| `Super + Alt + 1/2/3/4/5` | समूहन में विशिष्ट विंडो पर जाएँ |
-| `Super + Alt + Arrow` | तीर की दिशा में विंडो को समूहन में ले जाएँ, जिसमें उस तरफ के मॉनिटर पर मौजूद विंडो भी शामिल है |
-| `Super + Ctrl + Left/Right` | टाइलिंग समूह के अंदर विंडोज़ के बीच जाएँ |
+| `Super + G` | विंडो grouping टॉगल करें |
+| `Super + Alt + G` | विंडो को grouping से बाहर ले जाएँ |
+| `Super + Alt + Tab` | grouping में विंडो के बीच चक्र लगाएँ |
+| `Super + Alt + Shift + Tab` | grouping में विंडो के बीच पीछे की ओर चक्र लगाएँ |
+| `Super + Alt + Scroll Wheel` | grouping में विंडो के बीच चक्र लगाएँ |
+| `Super + Alt + 1/2/3/4/5` | grouping में विशिष्ट विंडो पर जाएँ |
+| `Super + Alt + Arrow` | विंडो को तीर की दिशा में grouping में ले जाएँ, उस ओर के मॉनिटर पर मौजूद विंडो समेत |
+| `Super + Ctrl + Left/Right` | tiling समूह के अंदर विंडो के बीच जाएँ |
 
 ## सिस्टम नियंत्रण
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | ऑडियो पैनल    |
 | `Super + Ctrl + B`           | Bluetooth पैनल    |
 | `Super + Ctrl + N`           | Wifi/नेटवर्क पैनल    |
 | `Super + Ctrl + D`           | डिस्प्ले पैनल    |
 | `Super + Ctrl + P`           | पावर पैनल    |
-| `Super + Ctrl + X`           | एजेंट पैनल    |
+| `Super + Ctrl + X`           | Agents पैनल    |
 | `Super + Ctrl + Alt + D`           | कैलेंडर पैनल    |
 | `Super + Ctrl + Alt + E`           | विश्व घड़ी पैनल    |
-| `Super + Ctrl + 1-9`           | स्थिति के अनुसार बार पैनल टॉगल करें    |
+| `Super + Ctrl + 1-9`           | स्थिति के अनुसार bar पैनल टॉगल करें    |
 | `Super + Ctrl + S` | शेयर मेनू (LocalSend के माध्यम से) |
-| `Super + Ctrl + C` | कैप्चर मेनू (स्क्रीनशॉट, रिकॉर्डिंग, कलर पिकर) |
+| `Super + Ctrl + C` | कैप्चर मेनू (screenshot, recording, color picker) |
 | `Super + Ctrl + O` | मेनू टॉगल करें |
 | `Super + Ctrl + H` | हार्डवेयर मेनू |
-| `Super + Ctrl + E` | इमोजी पिकर |
-| `Super + Ctrl + .` | मीडिया ट्रांसकोड करें |
-| `Super + Shift + Ctrl + A` | अपना डिफ़ॉल्ट एजेंट शुरू करें |
+| `Super + Ctrl + E` | Emoji picker |
+| `Super + Ctrl + .` | मीडिया transcode करें |
+| `Super + Shift + Ctrl + A` | अपना डिफ़ॉल्ट agent शुरू करें |
 | `Power` key | सिस्टम मेनू |
-| `Super + Shift + Copilot` key | Omarchy मेनू |
+| `Copilot` key | Omi से बात करना शुरू या बंद करें |
 
 ## समायोजन
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | अधिकतम स्क्रीन चमक |
 | `Shift + Brightness Down` | न्यूनतम स्क्रीन चमक |
 | `Alt + Brightness Up/Down` | सटीक 1% चमक परिवर्तन |
 | `Alt + Volume Up/Down` | सटीक 1% वॉल्यूम परिवर्तन |
-| `Keyboard Brightness Up/Down` | कीबोर्ड बैकलाइट अधिक तेज़/मंद |
-| `Keyboard Backlight` | कीबोर्ड बैकलाइट स्तरों में चक्र करें |
-| `Ctrl + Brightness Up/Down` | कीबोर्ड बैकलाइट अधिक तेज़/मंद, उन कीबोर्ड पर जिनकी अपनी कीज़ नहीं होतीं |
+| `Keyboard Brightness Up/Down` | कीबोर्ड backlight अधिक चमकदार/मंद |
+| `Keyboard Backlight` | कीबोर्ड backlight स्तरों में चक्र लगाएँ |
+| `Ctrl + Brightness Up/Down` | कीबोर्ड backlight अधिक चमकदार/मंद, उन कीबोर्ड पर जिनकी अपनी कुंजियाँ नहीं हैं |
 | `Mic Mute` | माइक्रोफ़ोन म्यूट करें |
 | `Shift + Mute` | ऑडियो आउटपुट बदलें |
-| `Touchpad Toggle` | टचपैड चालू या बंद करें |
-| `Display` key | वर्कस्पेस लेआउट में चक्र करें |
-| `Alt + Play` | अगला ट्रैक |
-| `Alt + Shift + Play` | पिछला ट्रैक |
+| `Touchpad Toggle` | touchpad चालू या बंद करें |
+| `Display` key | workspace लेआउट में चक्र लगाएँ |
+| `Alt + Play` | अगला track |
+| `Alt + Shift + Play` | पिछला track |
 
-## ऐप्स लॉन्च करना
+## ऐप लॉन्च करना
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
 | `Super + Return`           | टर्मिनल    |
 | `Super + Alt + Return` | Tmux टर्मिनल |
-| `Super + Ctrl + Return` | Herdr (एजेंट मैनेजर) |
-| `Super + Shift + Return` या `Super + Shift + B`  | ब्राउज़र    |
-| `Super + Shift + Alt + B`           | ब्राउज़र (निजी/गुप्त)    |
+| `Super + Ctrl + Return` | Herdr (agent मैनेजर) |
+| `Super + Shift + Return` or `Super + Shift + B`  | ब्राउज़र    |
+| `Super + Shift + Alt + B`           | ब्राउज़र (private/incognito)    |
 | `Super + Shift + F`           | फ़ाइल मैनेजर    |
-| `Super + Shift + Alt + F`           | टर्मिनल के cwd में फ़ाइल मैनेजर    |
-| `Super + Shift + M`           | संगीत (Spotify)    |
-| `Super + Shift + Alt + M`           | संगीत (cliamp)    |
+| `Super + Shift + Alt + F`           | terminal के cwd में फ़ाइल मैनेजर    |
+| `Super + Shift + M`           | Music (Spotify)    |
+| `Super + Shift + Alt + M`           | Music (cliamp)    |
 | `Super + Shift + /`           | पासवर्ड मैनेजर (1password)    |
-| `Super + Shift + Q` या `Calculator` key  | कैलकुलेटर (Omacalc)    |
-| `Super + Shift + D`           | Docker (lazydocker, इंस्टॉल हो जाने के बाद)    |
-| `Super + Shift + T`           | गतिविधि (btop)    |
+| `Super + Shift + Q` or `Calculator` key  | कैलकुलेटर (Omacalc)    |
+| `Super + Shift + D`           | Docker (lazydocker, इंस्टॉल होने के बाद)    |
+| `Super + Shift + T`           | Activity (btop)    |
 | `Super + Shift + N`           | एडिटर (Plain, या आपका चुना हुआ डिफ़ॉल्ट)  |
 | `Super + Shift + C`           | कैलेंडर ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | ईमेल ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | नया ईमेल ([HEY](https://hey.com/))  |
 | `Super + Shift + A`           | AI (ChatGPT)  |
 | `Super + Shift + Alt + A`           | AI (Grok)  |
-| `Super + Shift + G`           | मैसेंजर (Signal)  |
+| `Super + Shift + G`           | Messenger (Signal)  |
 | `Super + Shift + P`           | Google Photos  |
 | `Super + Shift + S`           | Google Maps  |
-| `Super + Shift + Alt + G`           | मैसेंजर (WhatsApp)  |
-| `Super + Shift + Ctrl + G`           | मैसेंजर (Google)  |
+| `Super + Shift + Alt + G`           | Messenger (WhatsApp)  |
+| `Super + Shift + Ctrl + G`           | Messenger (Google)  |
 | `Super + Shift + O`           | Obsidian  |
 | `Super + Shift + W`           | लेखन (Omawrite)  |
 | `Super + Shift + X`           | X |
 | `Super + Shift + Alt + X`           | X (नई पोस्ट) |
 | `Super + Shift + Y`           | YouTube |
 
-हॉटकीज़ को _सेटअप > कीबोर्ड > कीबाइंडिंग्स_ के अंतर्गत बदलें या जोड़ें।
+_Setup > Keyboard > Keybindings_ के तहत हॉटकी बदलें या जोड़ें।
 
-China संस्करण पर, जो सेवाएँ मुख्य भूमि China में काम नहीं करतीं, उनकी हॉटकीज़ उनके स्थानीय विकल्पों पर जाती हैं: `Super + Shift + A` DeepSeek खोलता है, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap, और `Super + Shift + X` Weibo। वहाँ Spotify, Signal, HEY, WhatsApp, Google Messages, और Google Photos हॉटकीज़ अबाँधी हुई छोड़ दी जाती हैं।
+China संस्करण पर, जो सेवाएँ mainland China में काम नहीं करतीं, उनकी हॉटकी उनके स्थानीय विकल्पों पर जाती हैं: `Super + Shift + A` DeepSeek खोलता है, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap, और `Super + Shift + X` Weibo। वहाँ Spotify, Signal, HEY, WhatsApp, Google Messages, और Google Photos की हॉटकी अनबाउंड छोड़ दी गई हैं।
 
-## सार्वभौमिक क्लिपबोर्ड
+## यूनिवर्सल clipboard
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
-| `Super + A`           | उन ऐप्स में सभी चुनें जो `Ctrl + A` का समर्थन करते हैं    |
-| `Super + C`           | कॉपी    |
-| `Super + X`           | कट (टर्मिनल में नहीं)    |
-| `Super + V`           | पेस्ट    |
-| `Super + Ctrl + V`           | क्लिपबोर्ड मैनेजर    |
+| `Super + A`           | उन ऐप्स में सब चुनें जो `Ctrl + A` का समर्थन करते हैं    |
+| `Super + C`           | कॉपी करें    |
+| `Super + X`           | कट करें (terminal में नहीं)    |
+| `Super + V`           | पेस्ट करें    |
+| `Super + Ctrl + V`           | Clipboard मैनेजर    |
 
-ये हर जगह काम करती हैं, टर्मिनल सहित। [क्लिपबोर्ड](11-unified-clipboard-history.md) देखें।
+ये हर जगह काम करते हैं, terminal समेत। [clipboard](11-unified-clipboard-history.md) देखें।
 
 ## कैप्चर
 
-| हॉटकी              | कार्य                       |
+| Hotkey              | Function                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | स्क्रीनशॉट                      |
-| `Super + Ctrl + Alt + C`            | स्क्रीनशॉट (वही शॉट, उन कीबोर्ड के लिए जिनमें कोई Print Screen की नहीं है) |
+| `Super + Ctrl + Alt + C`            | स्क्रीनशॉट (वही shot, उन कीबोर्ड के लिए जिनमें कोई Print Screen कुंजी नहीं है) |
 | `Super + Ctrl + C` | कैप्चर मेनू |
 | `Alt + Print Screen`            | स्क्रीनरिकॉर्ड                     |
-| `Super + Shift + Ctrl + Alt + C` | बिना ऑडियो के स्क्रीनरिकॉर्ड, मेनू को छोड़कर (रोकने के लिए फिर से दबाएँ) |
-| `Super + Print Screen` | कलर पिकर |
-| `Super + Ctrl + Print Screen` | क्लिपबोर्ड में टेक्स्ट निष्कर्षण |
-| `Super + Alt + [` | रिकॉर्डिंग करते समय वेबकैम ओवरले को छोटा करें |
-| `Super + Alt + ]` | रिकॉर्डिंग करते समय वेबकैम ओवरले को बड़ा करें |
-| `Alt + Shift + L` | वेबऐप या ब्राउज़र से वर्तमान URL कॉपी करें |
-| `Alt + Shift + D` | वर्तमान पृष्ठ पर मौजूद वीडियो को `~/Videos` में डाउनलोड करें |
-| `Alt + Space` | डिक्टेशन शुरू/बंद करें (_सेटअप > डिक्टेशन > इंजन_ आवश्यक है) |
-| `Right Alt` | डिक्टेट करने के लिए दबाकर रखें (_सेटअप > डिक्टेशन > इंजन_ आवश्यक है) |
+| `Super + Shift + Ctrl + Alt + C` | बिना ऑडियो के स्क्रीनरिकॉर्ड, मेनू छोड़कर (रोकने के लिए फिर दबाएँ) |
+| `Super + Print Screen` | Color picker |
+| `Super + Ctrl + Print Screen` | clipboard में टेक्स्ट निष्कर्षण |
+| `Super + Alt + [` | रिकॉर्डिंग करते समय webcam overlay छोटा करें |
+| `Super + Alt + ]` | रिकॉर्डिंग करते समय webcam overlay बड़ा करें |
+| `Alt + Shift + L` | webapp या ब्राउज़र से वर्तमान URL कॉपी करें |
+| `Alt + Shift + D` | वर्तमान पेज पर मौजूद वीडियो को `~/Videos` में डाउनलोड करें |
+| `Alt + Space` | dictation शुरू/बंद करें (_Setup > Dictation > Engine_ आवश्यक है) |
+| `Right Alt` | dictate करने के लिए दबाए रखें (_Setup > Dictation > Engine_ आवश्यक है) |
 
-स्क्रीनरिकॉर्डिंग के साथ, हॉटकी पहले पूछती है कि आप कौन सा ऑडियो चाहते हैं, फिर रिकॉर्डिंग शुरू करती है। रोकने के लिए उसे फिर से दबाएँ। विवरणों के लिए [स्क्रीनशॉट और रिकॉर्डिंग](14-screenshots-recording.md) देखें।
+स्क्रीनरिकॉर्डिंग के साथ, हॉटकी पहले पूछती है कि आप कौन सा ऑडियो चाहते हैं, फिर रिकॉर्डिंग शुरू करती है। रोकने के लिए इसे फिर दबाएँ। विवरण के लिए [स्क्रीनशॉट और रिकॉर्डिंग](14-screenshots-recording.md) देखें।
 
-सभी कैप्चर विकल्प Omarchy मेनू (`Super + Space`) में _ट्रिगर > कैप्चर_ के अंतर्गत भी उपलब्ध हैं।
+सभी कैप्चर विकल्प Omarchy मेनू (`Super + Space`) में _Trigger > Capture_ के तहत भी उपलब्ध हैं।
 
 ## सूचनाएँ
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
-| `Super + ,` | नवीनतम सूचना पर कार्रवाई करें: उसे खोलें या उसका एकमात्र बटन दबाएँ, उसके विकल्पों में से चुनें, या जब उसके पास कोई न हो तो उसे खारिज करें  |
+| `Super + ,` | नवीनतम सूचना पर कार्रवाई करें: उसे खोलें या उसका एकमात्र बटन दबाएँ, उसके विकल्पों में से चुनें, या जब कोई विकल्प न हो तो उसे खारिज करें  |
 | `Super + Shift + ,` | सभी सूचनाएँ खारिज करें |
-| `Super + Ctrl + ,` | कीबोर्ड से सूचनाएँ नियंत्रित करें  |
+| `Super + Ctrl + ,` | कीबोर्ड से सूचनाओं को नियंत्रित करें  |
 | `Super + Alt + ,` | नवीनतम सूचना खारिज करें  |
 | `Super + Shift + Alt + ,` | सूचना इतिहास खोलें  |
-| `Super + Ctrl + Alt + ,` | सूचनाएँ शांत करना टॉगल करें  |
+| `Super + Ctrl + Alt + ,` | सूचनाएँ मौन करना टॉगल करें  |
 
-## शैली
+## स्टाइल
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + T` | एक नई थीम चुनें (`Super + Ctrl + Shift + Space` भी) |
-| `Super + Ctrl + W` | थीम पृष्ठभूमि चुनें (`Super + Ctrl + Space` भी) |
-| `Super + Backspace` | किसी विंडो पर पारदर्शिता टॉगल करें |
-| `Super + Ctrl + Backspace` | एकल-विंडो वर्गाकार पहलू टॉगल करें |
+| `Super + Ctrl + T` | नई theme चुनें ( `Super + Ctrl + Shift + Space` भी) |
+| `Super + Ctrl + W` | theme पृष्ठभूमि चुनें ( `Super + Ctrl + Space` भी) |
+| `Super + Backspace` | विंडो पर पारदर्शिता टॉगल करें |
+| `Super + Ctrl + Backspace` | एकल विंडो के वर्गाकार अनुपात को टॉगल करें |
 
-Omarchy मेनू में _रूप > पृष्ठभूमि > इंस्टॉल करें_ के साथ अपनी स्वयं की पृष्ठभूमि छवियाँ जोड़ें।
+Omarchy मेनू में _Appearance > Background > Install_ से अपनी पृष्ठभूमि छवियाँ जोड़ें।
 
-सभी शैली विकल्प Omarchy मेनू (`Super + Space`) में _रूप_ के अंतर्गत भी उपलब्ध हैं।
+सभी स्टाइल विकल्प Omarchy मेनू (`Super + Space`) में _Appearance_ के तहत भी उपलब्ध हैं।
 
 ## टॉगल
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | निष्क्रिय होने पर लॉक करना टॉगल करें |
-| `Super + Ctrl + Delete` | लैपटॉप डिस्प्ले चालू/बंद टॉगल करें |
-| `Super + Ctrl + Alt + Delete` | लैपटॉप डिस्प्ले मिररिंग टॉगल करें |
-| `Super + Shift + Space` | शीर्ष बार टॉगल करें  |
+| `Super + Ctrl + I` | idle पर लॉक करना टॉगल करें |
+| `Super + Ctrl + Delete` | laptop डिस्प्ले चालू/बंद टॉगल करें |
+| `Super + Ctrl + Alt + Delete` | laptop डिस्प्ले mirroring टॉगल करें |
+| `Super + Shift + Space` | शीर्ष bar टॉगल करें  |
 | `Shift + Play` | अगले मीडिया स्रोत पर जाएँ |
-| `Super + Shift + Backspace` | विंडो अंतराल टॉगल करें |
-| `Super + Ctrl + Alt + F` | पूर्ण स्क्रीन डेस्कटॉप टॉगल करें (शीर्ष बार + विंडो अंतराल) |
+| `Super + Shift + Backspace` | विंडो gaps टॉगल करें |
+| `Super + Ctrl + Alt + F` | फ़ुल स्क्रीन डेस्कटॉप टॉगल करें (शीर्ष bar + विंडो gaps) |
 
 ## रिमाइंडर
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + R` | एक रिमाइंडर सेट करें  |
+| `Super + Ctrl + R` | रिमाइंडर सेट करें  |
 | `Super + Ctrl + Alt + R` | सभी रिमाइंडर देखें  |
 | `Super + Ctrl + Shift + R` | सभी रिमाइंडर साफ़ करें  |
 
 ## नोटिस
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + Alt + T` | समय को सूचना के रूप में दिखाएँ  |
 | `Super + Ctrl + Alt + B` | बैटरी को सूचना के रूप में दिखाएँ  |
@@ -305,39 +305,39 @@ Omarchy मेनू में _रूप > पृष्ठभूमि > इं
 
 ## Tmux
 
-अधिकांश Tmux हॉटकीज़ प्रीफ़िक्स की से शुरू होती हैं: उसे दबाएँ, छोड़ें, फिर अगली की दबाएँ। प्रीफ़िक्स `Ctrl + Space` है (`Ctrl + B` भी काम करता है)। आप इन हॉटकीज़ को `~/.config/tmux/tmux.conf` में बदल सकते हैं। Tmux क्या है, इसके लिए [टर्मिनल](25-terminal.md#tmux) देखें।
+अधिकांश Tmux हॉटकी prefix कुंजी से शुरू होती हैं: उसे दबाएँ, छोड़ें, फिर अगली कुंजी दबाएँ। prefix `Ctrl + Space` है (`Ctrl + B` भी काम करता है)। आप इन हॉटकी को `~/.config/tmux/tmux.conf` में बदल सकते हैं। Tmux क्या है, इसके लिए [terminal](25-terminal.md#tmux) देखें।
 
-### पेन
+### Pane
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
-| `Prefix + v` | पेन को बगल में विभाजित करें (लंबवत) |
-| `Prefix + h` | पेन को नीचे विभाजित करें (क्षैतिज) |
-| `Prefix + x` | पेन बंद करें |
-| `Prefix + z` | पेन ज़ूम टॉगल करें (पूर्णस्क्रीन) |
-| `Alt + Return` | पेन को नीचे विभाजित करें (कोई प्रीफ़िक्स नहीं) |
-| `Alt + Shift + Return` | पेन को बगल में विभाजित करें (कोई प्रीफ़िक्स नहीं) |
-| `Alt + Escape` | पेन बंद करें (कोई प्रीफ़िक्स नहीं) |
-| `Ctrl + Alt + Arrows` | पेन के बीच जाएँ |
-| `Ctrl + Alt + Shift + Arrows` | पेन का आकार बदलें |
+| `Prefix + v` | बगल में pane विभाजित करें (ऊर्ध्वाधर) |
+| `Prefix + h` | नीचे pane विभाजित करें (क्षैतिज) |
+| `Prefix + x` | pane समाप्त करें |
+| `Prefix + z` | pane ज़ूम टॉगल करें (फ़ुलस्क्रीन) |
+| `Alt + Return` | नीचे pane विभाजित करें (बिना prefix के) |
+| `Alt + Shift + Return` | बगल में pane विभाजित करें (बिना prefix के) |
+| `Alt + Escape` | pane समाप्त करें (बिना prefix के) |
+| `Ctrl + Alt + Arrows` | pane के बीच जाएँ |
+| `Ctrl + Alt + Shift + Arrows` | pane का आकार बदलें |
 
-### विंडोज़
+### विंडो
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | नई विंडो |
-| `Prefix + k` | विंडो बंद करें |
+| `Prefix + k` | विंडो समाप्त करें |
 | `Prefix + r` | विंडो का नाम बदलें |
 | `Alt + 1-9` | विशिष्ट विंडो पर जाएँ |
-| `Alt + Arrow Left/Right` | विंडोज़ के बीच जाएँ |
+| `Alt + Arrow Left/Right` | विंडो के बीच जाएँ |
 | `Alt + Shift + Arrow Left/Right` | विंडो को बाएँ/दाएँ ले जाएँ |
 
 ### सत्र
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | नया सत्र |
-| `Prefix + K` | सत्र बंद करें |
+| `Prefix + K` | सत्र समाप्त करें |
 | `Prefix + R` | सत्र का नाम बदलें |
 | `Prefix + N` | अगला सत्र |
 | `Prefix + P` | पिछला सत्र |
@@ -347,7 +347,7 @@ Omarchy मेनू में _रूप > पृष्ठभूमि > इं
 
 ### कॉपी मोड (vi-शैली)
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
 | `Prefix + [` | कॉपी मोड में प्रवेश करें |
 | `v` | चयन शुरू करें (कॉपी मोड में) |
@@ -355,83 +355,83 @@ Omarchy मेनू में _रूप > पृष्ठभूमि > इं
 
 ### सामान्य
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
-| `Prefix + q` | कॉन्फ़िग फिर से लोड करें |
-| `Prefix + ?` | Tmux हॉटकीज़ दिखाएँ |
-| `Prefix + :` | कमांड प्रॉम्प्ट |
+| `Prefix + q` | config फिर से लोड करें |
+| `Prefix + ?` | Tmux हॉटकी दिखाएँ |
+| `Prefix + :` | कमांड prompt |
 
 ### Tmux लेआउट फ़ंक्शन
 
-इन फ़ंक्शनों को Tmux सत्र के अंदर चलाया जाना चाहिए। हर एक कैसा दिखता है, इसके लिए [Tmux लेआउट फ़ंक्शन](25-terminal.md#tmux-layout-functions) देखें।
+ये फ़ंक्शन Tmux सत्र के अंदर चलाने होंगे। हर एक कैसा दिखता है, इसके लिए [Tmux लेआउट फ़ंक्शन](25-terminal.md#tmux-layout-functions) देखें।
 
-| Command | कार्य |
+| Command | Function |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | एडिटर, AI, और टर्मिनल के साथ dev लेआउट बनाएँ |
-| `tdlm <ai> [<second_ai>]` | प्रति उपनिर्देशिका dev लेआउट बनाएँ |
-| `tds` | एडिटर, diff वॉचर, टर्मिनल, और opencode के साथ dev वर्ग बनाएँ |
-| `tsl <count> <command>` | बहु-पेन स्वार्म लेआउट बनाएँ |
+| `tdl <ai> [<second_ai>]` | एडिटर, AI, और terminal के साथ dev लेआउट बनाएँ |
+| `tdlm <ai> [<second_ai>]` | प्रति subdirectory dev लेआउट बनाएँ |
+| `tds` | एडिटर, diff watcher, terminal, और opencode के साथ dev square बनाएँ |
+| `tsl <count> <command>` | multi-pane swarm लेआउट बनाएँ |
 
 ## Ghostty Terminal
 
-Ghostty उन [टर्मिनलों](25-terminal.md) में से एक है जिन्हें आप Omarchy मेनू में _इंस्टॉल करें > टर्मिनल_ का उपयोग करके इंस्टॉल कर सकते हैं।
+Ghostty उन [टर्मिनल](25-terminal.md) में से एक है जिन्हें आप Omarchy मेनू में _Install > Terminal_ का इस्तेमाल करके इंस्टॉल कर सकते हैं।
 
-| हॉटकी                  | कार्य              |
+| Hotkey                  | Function              |
 | ----------------------- | --------------------- |
-| `Ctrl + Shift + E` | नीचे नया विभाजन |
-| `Ctrl + Shift + O` | बगल में नया विभाजन |
-| `Ctrl + Alt + Arrows` | विभाजनों के बीच जाएँ |
-| `Super + Ctrl + Shift + Arrows` | विभाजन का आकार 10 पंक्तियों से बदलें |
-| `Super + Ctrl + Shift + Alt + Arrows` | विभाजन का आकार 100 पंक्तियों से बदलें |
-| `Ctrl + Shift + T` | नया टैब  |
-| `Ctrl + Shift + Arrows` | टैब के बीच जाएँ |
-| `Alt + Numbers` | विशिष्ट टैब पर जाएँ |
+| `Ctrl + Shift + E` | नीचे नया split |
+| `Ctrl + Shift + O` | बगल में नया split |
+| `Ctrl + Alt + Arrows` | split के बीच जाएँ |
+| `Super + Ctrl + Shift + Arrows` | split का आकार 10 लाइनों से बदलें |
+| `Super + Ctrl + Shift + Alt + Arrows` | split का आकार 100 लाइनों से बदलें |
+| `Ctrl + Shift + T` | नया tab  |
+| `Ctrl + Shift + Arrows` | tab के बीच जाएँ |
+| `Alt + Numbers` | विशिष्ट tab पर जाएँ |
 | `Shift + Pg Up/Down` | इतिहास स्क्रॉल करें |
-| `Ctrl + Left mouse` | ब्राउज़र में लिंक खोलें |
+| `Ctrl + Left mouse` | लिंक ब्राउज़र में खोलें |
 
 ## फ़ाइल मैनेजर
 
-| हॉटकी              | कार्य                       |
+| Hotkey              | Function                       |
 | ------------------- | ------------------------------ |
-| `Ctrl + L`            | पथ पर जाएँ                     |
-| `Space`               | फ़ाइल का पूर्वावलोकन करें (तीर नेविगेट करते हैं) |
-| `Alt + Up`       | मूल फ़ोल्डर पर ऊपर जाएँ        |
+| `Ctrl + L`            | path पर जाएँ                     |
+| `Space`               | फ़ाइल का पूर्वावलोकन करें (तीर से नेविगेट करें) |
+| `Alt + Up`       | parent फ़ोल्डर में ऊपर जाएँ        |
 
 ## Neovim (w/ lazyvim)
 
 ### नेविगेशन
 
-| हॉटकी                   | कार्य                        |
+| Hotkey                   | Function                        |
 | ------------------------ | ------------------------------- |
 | `Space`                    | कमांड विकल्प दिखाएँ            |
-| `Space Space`              | फ़ज़ी खोज के माध्यम से फ़ाइल खोलें      |
-| `Space E`                  | साइडबार टॉगल करें                  |
+| `Space Space`              | fuzzy खोज के माध्यम से फ़ाइल खोलें      |
+| `Space E`                  | sidebar टॉगल करें                  |
 | `Space G G`                | git नियंत्रण दिखाएँ               |
 | `Space S G`                | फ़ाइल सामग्री खोजें             |
-| `Ctrl + W W`               | साइडबार और एडिटर के बीच जाएँ |
-| `Ctrl + Left/right arrow`  | साइडबार का आकार बदलें          |
-| `Shift + H`                      | बाईं फ़ाइल टैब पर जाएँ             |
-| `Shift + L`                      | दाईं फ़ाइल टैब पर जाएँ            |
-| `Space B D`                | फ़ाइल टैब बंद करें                  |
+| `Ctrl + W W`               | sidebar और एडिटर के बीच जाएँ |
+| `Ctrl + Left/right arrow`  | sidebar का आकार बदलें          |
+| `Shift + H`                      | बाईं फ़ाइल tab पर जाएँ             |
+| `Shift + L`                      | दाईं फ़ाइल tab पर जाएँ            |
+| `Space B D`                | फ़ाइल tab बंद करें                  |
 
-### साइडबार में रहते हुए
+### sidebar में रहते हुए
 
-| हॉटकी                   | कार्य                        |
+| Hotkey                   | Function                        |
 | ------------------------ | ------------------------------- |
-| `A`                        | मूल निर्देशिका में नई फ़ाइल जोड़ें      |
-| `Shift + A`                | मूल निर्देशिका में नई उपनिर्देशिका जोड़ें    |
-| `D`                        | हाइलाइट की गई फ़ाइल/निर्देशिका हटाएँ     |
-| `M`                        | हाइलाइट की गई फ़ाइल/निर्देशिका ले जाएँ       |
-| `R`                        | हाइलाइट की गई फ़ाइल/निर्देशिका का नाम बदलें     |
+| `A`                        | parent dir में नई फ़ाइल जोड़ें      |
+| `Shift + A`                | parent dir में नई subdir जोड़ें    |
+| `D`                        | हाइलाइट की गई फ़ाइल/dir हटाएँ     |
+| `M`                        | हाइलाइट की गई फ़ाइल/dir ले जाएँ       |
+| `R`                        | हाइलाइट की गई फ़ाइल/dir का नाम बदलें     |
 | `?`                        | सभी कमांड के लिए सहायता दिखाएँ      |
 
-[LazyVim द्वारा कॉन्फ़िगर की गई सभी Neovim हॉटकीज़ देखें](https://www.lazyvim.org/keymaps).
+[LazyVim द्वारा कॉन्फ़िगर की गई सभी Neovim हॉटकी देखें](https://www.lazyvim.org/keymaps)।
 
-## त्वरित इमोजी
+## त्वरित Emoji
 
-आप एक पूर्ण इमोजी पिकर दिखाने के लिए `Super + Ctrl + E` का उपयोग कर सकते हैं जो आपकी पसंद को सीधे उस ऐप में टाइप कर देता है जिसमें आप हैं, या आप इन त्वरित पहुँच विकल्पों का उपयोग कर सकते हैं। `Shift + CapsLock` दबाएँ, छोड़ें, फिर उसके बाद आने वाली दो कीज़ टाइप करें।
+आप `Super + Ctrl + E` का इस्तेमाल करके पूरा emoji picker दिखा सकते हैं जो आपकी पसंद को सीधे उस ऐप में टाइप कर देता है जिसमें आप हैं, या आप इन त्वरित पहुँच विकल्पों का इस्तेमाल कर सकते हैं। `Shift + CapsLock` दबाएँ, छोड़ें, फिर उसके बाद की दो कुंजियाँ टाइप करें।
 
-| हॉटकी       | EM | संकेत       |
+| Hotkey       | EM | Clue       |
 | ------------ | -- | ---------- |
 | `Shift + CapsLock M S` | 😄 | मुस्कान      |
 | `Shift + CapsLock M C` | 😂 | रोना        |
@@ -440,29 +440,29 @@ Ghostty उन [टर्मिनलों](25-terminal.md) में से �
 | `Shift + CapsLock M H` | ❤️ | दिल      |
 | `Shift + CapsLock M Y` | 👍 | हाँ        |
 | `Shift + CapsLock M N` | 👎 | नहीं         |
-| `Shift + CapsLock M F` | 🖕 | fuck       |
-| `Shift + CapsLock M W` | 🤞 | कामना       |
-| `Shift + CapsLock M R` | 🤘 | rock       |
+| `Shift + CapsLock M F` | 🖕 | अपशब्द       |
+| `Shift + CapsLock M W` | 🤞 | इच्छा       |
+| `Shift + CapsLock M R` | 🤘 | रॉक       |
 | `Shift + CapsLock M K` | 😘 | चुंबन       |
 | `Shift + CapsLock M E` | 🙄 | आँखें घुमाना    |
 | `Shift + CapsLock M I` | 😉 | आँख मारना       |
 | `Shift + CapsLock M P` | 🙏 | प्रार्थना |
 | `Shift + CapsLock M D` | 🤤 | लार टपकाना      |
 | `Shift + CapsLock M M` | 💰 | पैसा      |
-| `Shift + CapsLock M X` | 🎉 | xellebrate |
+| `Shift + CapsLock M X` | 🎉 | जश्न |
 | `Shift + CapsLock M 1` | 💯 | 100%       |
 | `Shift + CapsLock M T` | 🥂 | टोस्ट      |
-| `Shift + CapsLock M O` |👌 | ok |
+| `Shift + CapsLock M O` |👌 | ठीक |
 | `Shift + CapsLock M G` |👋 | अभिवादन |
-| `Shift + CapsLock M A` |💪 | भुजा |
+| `Shift + CapsLock M A` |💪 | बाँह |
 | `Shift + CapsLock M B` |🤯 | उड़ाना |
 
 ## त्वरित पूर्णताएँ
 
-| हॉटकी       | पूर्णता       |
+| Hotkey       | Completion       |
 | ------------ |  ---------- |
 | `Shift + CapsLock Space Space` | — (mdash)   |
-| `Shift + CapsLock Space N` | आपका नाम (सेटअप पर दर्ज किए अनुसार)  |
-| `Shift + CapsLock Space E` | आपका ईमेल (सेटअप पर दर्ज किए अनुसार)  |
+| `Shift + CapsLock Space N` | आपका नाम (setup पर दर्ज किया गया)  |
+| `Shift + CapsLock Space E` | आपका ईमेल (setup पर दर्ज किया गया)  |
 
-आप `~/.XCompose` को संपादित करके, फिर परिवर्तनों को अपनाने के लिए टर्मिनल में `omarchy restart xcompose` चलाकर अपने और जोड़ सकते हैं।
+आप `~/.XCompose` को संपादित करके अपने और जोड़ सकते हैं, फिर परिवर्तनों को लागू कराने के लिए terminal में `omarchy restart xcompose` चलाएँ।

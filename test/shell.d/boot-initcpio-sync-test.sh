@@ -20,6 +20,7 @@ printf 'HOOKS=(base udev omarchy-restore)\n' >"$root/etc/mkinitcpio.conf.d/00-om
 
 cat >"$bin_dir/fake-backend" <<'SH'
 #!/bin/bash
+[[ ${FAKE_BACKEND_FAIL:-0} == "1" ]] && exit 1
 printf '%s\n' "${FAKE_BACKEND:-limine}"
 SH
 cat >"$bin_dir/fake-rebuild" <<'SH'
@@ -46,6 +47,14 @@ rebuild_count() {
 }
 
 state="$root/var/lib/omarchy/initcpio.sha256"
+
+for mode in --record --pacman-hook; do
+  if FAKE_BACKEND_FAIL=1 run_sync "$mode"; then
+    fail "$mode must report a failed boot backend probe"
+  fi
+done
+[[ ! -f $state && ! -f $log ]] || fail "a failed probe must leave the initramfs and hash alone"
+pass "boot detection errors stop both initramfs operations"
 
 # 1. Unmanaged backend (e.g. ISO chroot / Apple Silicon) skips without writing state.
 FAKE_BACKEND=none run_sync --pacman-hook
@@ -108,9 +117,11 @@ pass "--record prevents double rebuild when an earlier full rebuild already ran"
 
 # 9. Failed rebuild propagates non-zero status and keeps the old hash so next run retries.
 printf 'COMPRESSION="cat"\n' >"$linked_target"
-if FAKE_REBUILD_STATUS=1 run_sync --pacman-hook >/dev/null 2>&1; then
+if FAKE_REBUILD_STATUS=1 run_sync --pacman-hook >/dev/null 2>"$test_tmp/err"; then
   fail "failed rebuild must exit non-zero"
 fi
+grep -qx 'omarchy-boot-sync-initcpio: pacman hook failed' "$test_tmp/err" ||
+  fail "the update must see a failed settings rebuild"
 [[ $(<"$state") == "$after_record_hash" ]] || fail "failed rebuild must not advance stored hash"
 run_sync --pacman-hook >/dev/null
 (( $(rebuild_count) == 6 )) || fail "next run after failed rebuild must retry and succeed"

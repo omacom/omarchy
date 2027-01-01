@@ -215,6 +215,7 @@ def root_crypt_devices() -> list[str]:
             capture_output=True,
             text=True,
             check=True,
+            env={**os.environ, "LC_ALL": "C"},
         ).stdout
         backing = backing_device_from_status(status)
         if backing and backing not in devices:
