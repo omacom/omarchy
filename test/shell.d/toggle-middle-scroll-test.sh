@@ -86,11 +86,14 @@ local seen = {}
 hl = {
   device = function(opts) table.insert(seen, opts) end,
   get_windows = function() return {} end,
+  get_monitors = function() return {} end,
+  env = function() end,
   on = function() end,
   plugin = { load = function() end },
 }
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(#seen == 0, "reload without the flag applies nothing")
 LUA
@@ -103,11 +106,14 @@ local seen = {}
 hl = {
   device = function(opts) table.insert(seen, opts) end,
   get_windows = function() return {} end,
+  get_monitors = function() return {} end,
+  env = function() end,
   on = function() end,
   plugin = { load = function() end },
 }
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(#seen == 1, "reload with the flag applies one device")
 assert(seen[1].name == "logitech-mx-ergo")
