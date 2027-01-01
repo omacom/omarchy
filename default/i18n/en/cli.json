@@ -80,6 +80,7 @@
   "battery.durationMinutes": "%1m",
   "battery.fullyCharged": "Fully charged",
   "battery.holdingAt": "Holding at %1",
+  "battery.limitReason": "Omarchy needs permission to adjust battery charging",
   "battery.lowBody": "Battery is down to %1%",
   "battery.lowTitle": "Time to recharge!",
   "battery.statusLabel": "Battery %1%",

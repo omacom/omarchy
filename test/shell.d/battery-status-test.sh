@@ -134,6 +134,7 @@ if [[ $1 == "-i" ]]; then
   time to full:         0.2 hours
   percentage:           79.5%
   charge-end-threshold: 80%
+  charge-threshold-supported: yes
 INFO
   exit 0
 fi
@@ -146,6 +147,62 @@ hold_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$P
 
 grep -Fx $'state\tcharging' <<<"$hold_output" >/dev/null || fail "a hold below its threshold is still charging"
 pass "battery status doesn't trip a hold early"
+
+# Keep writes in a disposable copy with literal fixture paths. The privileged
+# command itself must never take a path or a sysfs override from the caller.
+pack=$hold_dir/power/BAT0
+attrs=$hold_dir/fw/vendor/attributes
+mkdir -p "$attrs"/{CustomChargeStart,CustomChargeStop}
+printf 'Battery\n' >"$pack/type"
+printf 'Standard [Custom]\n' >"$pack/charge_types"
+printf '90\n' >"$pack/charge_control_end_threshold"
+printf '85\n' >"$pack/charge_control_start_threshold"
+sed -e "s|/sys/class/power_supply|$hold_dir/power|g" \
+  -e "s|/sys/class/firmware-attributes|$hold_dir/fw|g" \
+  -e '/^if (( EUID != 0 )); then/,/^fi$/d' \
+  -e 's/systemctl is-active --quiet "$unit"/false/g' \
+  "$ROOT/bin/omarchy-battery-threshold" >"$hold_dir/bin/omarchy-battery-threshold"
+! grep -qE '/sys/class/|exec (sudo|pkexec) ' "$hold_dir/bin/omarchy-battery-threshold" || fail "threshold fixture stays isolated"
+chmod +x "$hold_dir/bin/omarchy-battery-threshold"
+slider=$hold_dir/bin/omarchy-battery-threshold
+
+charge_range() {
+  local name min max
+  for name in Start Stop; do
+    if [[ $name == "Start" ]]; then
+      min=$(($1 - $3))
+      max=$((100 - $3))
+    else
+      min=$1
+      max=100
+    fi
+    echo "$min" >"$attrs/CustomCharge$name/min_value"
+    echo "$max" >"$attrs/CustomCharge$name/max_value"
+    echo "$2" >"$attrs/CustomCharge$name/scalar_increment"
+  done
+}
+
+! "$slider" range || fail "missing firmware limits keep the original switch"
+charge_range 55 1 5
+[[ $("$slider" range) == "BAT0 55 100 1 90 on" ]] || fail "the range comes from firmware"
+custom=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'limit_end\t90' <<<"$custom" >/dev/null || fail "the panel shows the actual cap instead of UPower's preset"
+grep -Fx $'limit_start\t85' <<<"$custom" >/dev/null || fail "the panel reads the matching restart point"
+grep -Fx $'limit_battery\tBAT0' <<<"$custom" >/dev/null || fail "the slider targets the system battery"
+"$slider" 55
+[[ $(<"$pack/charge_control_start_threshold") == 50 && $(<"$pack/charge_control_end_threshold") == 55 ]] || fail "lowering the cap moves restart first"
+"$slider" 90
+charge_range 60 5 10
+for invalid in 55 61 101 '90+1'; do
+  ! "$slider" "$invalid" || fail "invalid cap accepted: $invalid"
+done
+[[ $("$slider" range) == "BAT0 60 100 5 90 on" ]] || fail "rejected caps leave the pair alone"
+"$slider" 80
+[[ $(<"$pack/charge_control_start_threshold") == 70 ]] || fail "the second range uses its own offset"
+echo 0 >"$attrs/CustomChargeStop/scalar_increment"
+! "$slider" range || fail "an invalid step must hide the slider"
+rm "$pack"/{charge_control_start_threshold,charge_types}
+pass "the slider respects the firmware range, increment and restart offset"
 
 # Once the battery reaches the threshold, idle charging is holding.
 sed -i 's/percentage:           79.5%/percentage:           80.0%/' "$hold_dir/bin/upower"

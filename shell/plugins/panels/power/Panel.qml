@@ -35,7 +35,12 @@ Panel {
   readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
   readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
   readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
-  readonly property string chargeLimitLabel: Model.chargeLimitLabel(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
+  readonly property bool adjustableLimit: !!batteryInfo.limit_battery
+  readonly property int limitStep: Number(batteryInfo.limit_step || 1)
+  readonly property int selectedLimit: pendingLimit || Number(batteryInfo.limit_end || 100)
+  property int pendingLimit: 0
+  readonly property string chargeLimitLabel: Model.chargeLimitLabel(
+    adjustableLimit ? { limit_end: selectedLimit } : batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
   readonly property bool showTopUpButton: root.chargeLimitSupported && root.chargeLimitEnabled
   readonly property bool toppingUpOnce: root.chargeLimitSupported && root.activeChargeLimit === "once"
   readonly property string sleepShort: Model.formatSleepShort(root.batteryInfo, Commons.I18n.formatNumber)
@@ -53,6 +58,10 @@ Panel {
   }
 
   function moveCursor(dx, dy) {
+    if (focusRow === "limit" && adjustableLimit && dx !== 0) {
+      previewLimit(selectedLimit + dx * limitStep)
+      return
+    }
     var next = Model.moveFocus(
       focusRow,
       profileIndex,
@@ -68,7 +77,8 @@ Panel {
 
   function activateCursor() {
     if (focusRow === "limit" && chargeLimitSupported) {
-      toggleChargeLimit()
+      if (pendingLimit) applyLimit()
+      else if (!adjustableLimit) toggleChargeLimit()
       return
     }
     if (focusRow === "topup" && showTopUpButton) {
@@ -251,6 +261,10 @@ Panel {
     // Keep last known good data if a refresh briefly returns nothing — happens
     // around AC plug/unplug events. Avoids the section collapsing mid-transition.
     if (Object.keys(next).length === 0) return
+    if (next.limit_battery !== batteryInfo.limit_battery || next.limit_end !== batteryInfo.limit_end ||
+        next.limit_min !== batteryInfo.limit_min || next.limit_step !== batteryInfo.limit_step ||
+        next.limit_state !== batteryInfo.limit_state)
+      pendingLimit = 0
     batteryInfo = next
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
@@ -288,12 +302,32 @@ Panel {
     actionProc.running = true
   }
 
+  function previewLimit(value) {
+    if (!adjustableLimit || toppingUpOnce || limitProc.running || !isFinite(value)) return
+    var minimum = Number(batteryInfo.limit_min)
+    var snapped = minimum + Math.round((value - minimum) / limitStep) * limitStep
+    var target = Math.max(minimum, Math.min(Number(batteryInfo.limit_max), snapped))
+    chargeLimitError = ""
+    pendingLimit = target === Number(batteryInfo.limit_end) ? 0 : target
+    focusRow = "limit"
+    cursorActive = true
+  }
+
+  function applyLimit() {
+    if (pendingLimit && adjustableLimit && !toppingUpOnce) setChargeLimit(String(pendingLimit))
+  }
+
   function setChargeLimit(mode) {
     if (!mode || limitProc.running || !chargeLimitSupported) return
     chargeLimitError = ""
-    activeChargeLimit = mode
-    if (mode === "off" && focusRow === "topup") focusRow = "limit"
-    limitProc.command = ["omarchy-battery-limit", mode]
+    pendingLimit = 0
+    if (adjustableLimit) {
+      limitProc.command = ["omarchy-battery-threshold", mode]
+    } else {
+      activeChargeLimit = mode
+      if (mode === "off" && focusRow === "topup") focusRow = "limit"
+      limitProc.command = ["omarchy-battery-limit", mode]
+    }
     limitProc.running = true
   }
 
@@ -302,7 +336,9 @@ Panel {
   }
 
   function toggleTopUpOnce() {
-    setChargeLimit(toppingUpOnce ? "on" : "once")
+    if (pendingLimit || !showTopUpButton) return
+    if (toppingUpOnce) setChargeLimit(adjustableLimit ? "cancel" : "on")
+    else setChargeLimit("once")
   }
 
   function togglePercentage() {
@@ -334,6 +370,7 @@ Panel {
       if (batteryService && batteryService.activePowerProfile)
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
+      pendingLimit = 0
       refresh()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
@@ -407,6 +444,7 @@ Panel {
   Process {
     id: limitProc
     onExited: function(exitCode) {
+      root.pendingLimit = 0
       if (exitCode !== 0) {
         root.chargeLimitError = Commons.I18n.t("power.chargeLimitFailed")
       } else {
@@ -866,26 +904,27 @@ Panel {
             fontFamily: root.bar.fontFamily
           }
 
-          // The two switches sit as close as the battery stats lines above.
           Column {
             width: parent.width
             spacing: Style.spacing.labelGap
 
             Item {
               width: parent.width
-              implicitHeight: limitLabel.implicitHeight
+              implicitHeight: Math.max(limitLabel.implicitHeight, applyCap.implicitHeight)
 
               InfoLabel {
                 id: limitLabel
                 text: root.chargeLimitLabel
                 elide: Text.ElideRight
                 anchors.left: parent.left
-                anchors.right: limitSwitch.left
+                anchors.right: applyCap.visible ? applyCap.left : (root.adjustableLimit ? parent.right : limitSwitch.left)
+                anchors.verticalCenter: parent.verticalCenter
                 anchors.rightMargin: Style.space(8)
               }
 
               ToggleSwitch {
                 id: limitSwitch
+                visible: !root.adjustableLimit
                 checked: root.chargeLimitEnabled
                 busy: limitProc.running
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
@@ -902,19 +941,51 @@ Panel {
                 }
                 onToggled: root.toggleChargeLimit()
               }
+
+              Button {
+                id: applyCap
+                text: Commons.I18n.t("common.apply")
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.pendingLimit !== 0
+                enabled: !limitProc.running
+                selected: true
+                bordered: true
+                fontFamily: root.bar.fontFamily
+                fontSize: Style.font.caption
+                verticalPadding: Style.space(2)
+                horizontalPadding: Style.space(9)
+                hasCursor: root.cursorActive && root.focusRow === "limit"
+                onClicked: root.applyLimit()
+              }
+            }
+
+            ChargeLimitSlider {
+              visible: root.adjustableLimit
+              width: parent.width
+              ink: root.bar.foreground
+              family: root.bar.fontFamily
+              minimum: Number(root.batteryInfo.limit_min || 0)
+              maximum: Number(root.batteryInfo.limit_max || 100)
+              increment: root.limitStep
+              value: root.selectedLimit
+              enabled: !root.toppingUpOnce && !limitProc.running
+              opacity: enabled ? 1 : 0.5
+              onPreview: function(v) { root.previewLimit(v) }
             }
 
             // Collapsing container matching the Wi-Fi band pills so toggling the
             // charge limit smoothly slides the section below instead of snapping.
             Item {
               id: topUpClip
+              enabled: !root.pendingLimit && !limitProc.running
               width: parent.width
               // Clip only while collapsing/expanding so topUpSwitch's outer cursor
               // ring isn't trimmed along the right/vertical edges at rest.
               clip: height < topUpRow.implicitHeight
               visible: height > 0
               height: root.showTopUpButton ? topUpRow.implicitHeight : 0
-              opacity: root.showTopUpButton ? 1 : 0
+              opacity: root.showTopUpButton ? (enabled ? 1 : 0.45) : 0
 
               Behavior on height {
                 NumberAnimation { duration: Style.duration(140); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }

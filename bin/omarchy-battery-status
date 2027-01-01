@@ -281,6 +281,18 @@ if [[ $shell_output == "true" ]]; then
     fi
 
     limit_end=$upower_threshold_end
+    limit_start=$upower_threshold_start
+    # UPower can still hold its preset after the firmware accepted a custom
+    # pair. Only offer the slider for the system battery we are displaying.
+    if [[ -n $sysfs_threshold_end && $upower_threshold_supported == "yes" &&
+          ! -f $battery_state_dir/top-up-once ]] &&
+      read -r pack low high step cap mode < <(omarchy-battery-threshold range 2>/dev/null) &&
+      [[ $pack == "$native_path" ]]; then
+      limit_end=$cap
+      limit_start=$sysfs_threshold_start
+      limit_state=$mode
+      printf 'limit_battery\t%s\nlimit_min\t%s\nlimit_max\t%s\nlimit_step\t%s\n' "$pack" "$low" "$high" "$step"
+    fi
     [[ -n $limit_end ]] || limit_end=$threshold_end
     if [[ -z $limit_end && $limit_mode == "threshold" ]]; then
       limit_end=80
@@ -289,7 +301,7 @@ if [[ $shell_output == "true" ]]; then
     printf 'limit_state\t%s\n' "$limit_state"
     printf 'limit_mode\t%s\n' "$limit_mode"
     [[ -n $limit_end ]] && printf 'limit_end\t%s\n' "$limit_end"
-    [[ -n $upower_threshold_start ]] && printf 'limit_start\t%s\n' "$upower_threshold_start"
+    [[ -n $limit_start ]] && printf 'limit_start\t%s\n' "$limit_start"
   fi
 
   # Last sleep drain telemetry written by /usr/lib/systemd/system-sleep/omarchy-sleep-stats.

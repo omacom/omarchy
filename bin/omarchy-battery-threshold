@@ -1,0 +1,219 @@
+#!/bin/bash
+
+# omarchy:summary=Set a numeric hardware charge limit on a single system battery
+# omarchy:args=<range|percent|once|cancel>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+packaged=/usr/bin/omarchy-battery-threshold
+unit=omarchy-battery-top-up.service
+
+discover() {
+  local supply attrs start stop types start_min start_max start_step
+  local -a batteries=() ranges=()
+  for supply in /sys/class/power_supply/*; do
+    [[ -r $supply/type && $(<"$supply/type") == Battery ]] || continue
+    [[ ! -e $supply/scope || $(<"$supply/scope") != Device ]] || continue
+    [[ ! -e $supply/present || $(<"$supply/present") == 1 ]] || continue
+    batteries+=("$supply")
+  done
+  # A single range must never be applied to an arbitrary pack.
+  (( ${#batteries[@]} == 1 )) || return 1
+  cd "${batteries[0]}" || return 1
+  [[ -r charge_control_end_threshold && -r charge_control_start_threshold && -r charge_types ]] || return 1
+  types=$(<charge_types) || return 1
+  [[ " $types " == *" [Custom] "* && " $types " == *" Standard "* ||
+     " $types " == *" [Standard] "* && " $types " == *" Custom "* ]] || return 1
+
+  # Firmware-attributes providers with paired Custom Charge Start/Stop
+  # settings (including dell-wmi-sysman). Never probe by writing test caps.
+  for attrs in /sys/class/firmware-attributes/*/attributes; do
+    [[ -d $attrs/CustomChargeStop && -d $attrs/CustomChargeStart ]] && ranges+=("$attrs")
+  done
+  (( ${#ranges[@]} == 1 )) || return 1
+  start=${ranges[0]}/CustomChargeStart
+  stop=${ranges[0]}/CustomChargeStop
+  # Read each value just once. Validate before doing shell arithmetic.
+  percentage() {
+    local number
+    [[ -r $1 ]] || return 1
+    number=$(<"$1") || return 1
+    [[ $number =~ ^([1-9]?[0-9]|100)$ ]] || return 1
+    printf '%s\n' "$number"
+  }
+  minimum=$(percentage "$stop/min_value") || return 1
+  maximum=$(percentage "$stop/max_value") || return 1
+  step=$(percentage "$stop/scalar_increment") || return 1
+  start_min=$(percentage "$start/min_value") || return 1
+  start_max=$(percentage "$start/max_value") || return 1
+  start_step=$(percentage "$start/scalar_increment") || return 1
+  # Only support matching windows with a consistent offset.
+  gap=$((minimum - start_min))
+  (( minimum > 0 && minimum < maximum && maximum == 100 &&
+     gap > 0 && maximum - start_max == gap && step > 0 &&
+     start_step == step && (maximum - minimum) % step == 0 )) || return 1
+  current=$(<charge_control_end_threshold) || return 1
+  restart=$(<charge_control_start_threshold) || return 1
+  [[ $current =~ ^([1-9][0-9]?|100)$ && $restart =~ ^[1-9]?[0-9]$ ]] || return 1
+  (( current >= minimum && current <= maximum && (current - minimum) % step == 0 &&
+     restart >= start_min && restart <= start_max && restart < current &&
+     (restart - start_min) % step == 0 )) || return 1
+}
+
+valid_cap() {
+  [[ ${1:-} =~ ^([1-9][0-9]?|100)$ ]] &&
+    (( $1 >= minimum && $1 <= maximum && ($1 - minimum) % step == 0 ))
+}
+
+[[ $# == 1 ]] || exit 2
+action=$1
+if [[ $action == "range" ]]; then
+  discover || exit 1
+  state=on
+  if [[ $(<charge_types) == *"[Standard]"* ]]; then
+    if systemctl is-active --quiet "$unit"; then
+      state=once
+    else
+      state=off
+      current=$maximum
+    fi
+  elif (( current == maximum )); then
+    state=off
+  fi
+  printf '%s %s %s %s %s %s\n' "${PWD##*/}" "$minimum" "$maximum" "$step" "$current" "$state"
+  exit 0
+fi
+
+# Only the packaged copy can ask for authentication. Both phases rediscover
+# the battery from sysfs. Neither accepts a path from the caller.
+export PATH=/usr/bin
+if (( EUID != 0 )); then
+  case $action in
+    once|cancel) ;;
+    *) discover && valid_cap "$action" || exit 2 ;;
+  esac
+  [[ -x $packaged ]] || exit 1
+  cmd=("$packaged" "$action")
+  if [[ -t 0 ]]; then
+    exec sudo "${cmd[@]}"
+  fi
+  omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "$(omarchy-i18n battery.limitReason)" || true
+  exec pkexec "${cmd[@]}"
+fi
+
+set_cap() {
+  discover || exit 1
+  valid_cap "$1" || exit 2
+  old_start=$restart
+  old_end=$current
+  old_mode=$(<charge_types)
+  if (( $1 == maximum )); then
+    if [[ $old_mode == *"[Custom]"* ]]; then
+      echo Standard >charge_types
+      if [[ $(<charge_types) != *"[Standard]"* ]]; then
+        echo Custom >charge_types
+        return 1
+      fi
+    fi
+    return
+  fi
+  target=$1
+  start=$((target - gap))
+  write_pair() {
+    local observed
+    observed=$(<charge_control_end_threshold) || return 1
+    [[ $observed =~ ^([1-9][0-9]?|100)$ ]] || return 1
+    if (( $2 > observed )); then
+      echo "$2" >charge_control_end_threshold || return 1
+      echo "$1" >charge_control_start_threshold || return 1
+    else
+      echo "$1" >charge_control_start_threshold || return 1
+      echo "$2" >charge_control_end_threshold || return 1
+    fi
+    [[ $(<charge_control_start_threshold) == "$1" && $(<charge_control_end_threshold) == "$2" ]]
+  }
+  rollback() {
+    write_pair "$old_start" "$old_end" || echo "Check battery thresholds" >&2
+    if [[ $old_mode == *"[Standard]"* ]]; then echo Standard >charge_types; fi
+  }
+  # Verify both values: some drivers silently clamp a percentage.
+  trap rollback EXIT
+  trap 'exit 1' INT TERM HUP
+  write_pair "$start" "$target"
+  if [[ $(<charge_types) != *"[Custom]"* ]]; then echo Custom >charge_types; fi
+  [[ $(<charge_types) == *"[Custom]"* ]]
+  [[ $(<charge_control_start_threshold) == "$start" && $(<charge_control_end_threshold) == "$target" ]]
+  trap - EXIT INT TERM HUP
+}
+
+# Keep the custom pair intact while Standard mode handles a single full
+# charge. A transient unit survives a panel close and a shell restart.
+top_up() {
+  discover || exit 1
+  [[ $(<charge_types) == *"[Custom]"* ]] && (( current < maximum )) || exit 1
+  original_start=$restart
+  original_end=$current
+  restore() {
+    if [[ $(<charge_types) == *"[Standard]"* ]]; then
+      echo Custom >charge_types
+      [[ $(<charge_types) == *"[Custom]"* ]] || exit 1
+      write_back=$(<charge_control_end_threshold)
+      if [[ $write_back != "$original_end" || $(<charge_control_start_threshold) != "$original_start" ]]; then
+        set_cap "$original_end"
+      fi
+    fi
+  }
+  external_power() {
+    local source seen=0
+    for source in /sys/class/power_supply/*; do
+      [[ -r $source/online && -r $source/type && $(<"$source/type") != Battery ]] || continue
+      [[ ! -e $source/scope || $(<"$source/scope") != Device ]] || continue
+      if [[ $(<"$source/online") == 1 ]]; then echo 1; return; fi
+      seen=1
+    done
+    (( seen )) || return 1
+    echo 0
+  }
+  connected=$(external_power) || exit 1
+  trap restore EXIT
+  trap 'exit 0' TERM INT HUP
+  echo Standard >charge_types
+  [[ $(<charge_types) == *"[Standard]"* ]]
+  while [[ $(<charge_types) == *"[Standard]"* ]]; do
+    online=$(external_power) || exit 1
+    if [[ $online == 1 ]]; then
+      connected=1
+      if [[ $(<capacity) == 100 || $(<status) == Full ]]; then break; fi
+    elif (( connected )); then
+      sleep 2
+      if [[ $(external_power) == 0 ]]; then break; fi
+    fi
+    sleep 2
+  done
+}
+
+# Serialise actions from different sessions. The top-up unit takes the
+# same lock after systemd has registered it, before switching modes.
+case $action in
+  once)
+    discover || exit 1
+    [[ $(<charge_types) == *"[Custom]"* ]] && (( current < maximum )) || exit 1
+    systemd-run --quiet --collect --unit="$unit" --property=Type=exec "$packaged" top-up
+    ;;
+  top-up)
+    exec 9</sys/class/power_supply
+    flock -n 9
+    [[ ${SYSTEMD_EXEC_PID:-} == "$$" ]] || exit 1
+    top_up
+    ;;
+  cancel)
+    systemctl stop "$unit"
+    ;;
+  *)
+    exec 9</sys/class/power_supply
+    flock -n 9
+    if systemctl is-active --quiet "$unit"; then exit 1; fi
+    set_cap "$action"
+    ;;
+esac
