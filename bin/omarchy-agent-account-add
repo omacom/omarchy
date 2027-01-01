@@ -228,7 +228,7 @@ finish() {
       omarchy-notification-send -r "$steps_card" --sticky -g 󰚩 --image "$(omarchy-agent-logo grok)" \
         "$(omarchy-i18n agents.readyToCode "Grok CLI")" "$(omarchy-i18n agents.grokStepBody)" \
         "${buttons[@]}" \
-        --action "$(omarchy-i18n agents.grokOpenTerminal)" "${ready_launch[@]}" --cli
+        --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
       steps_card=""
     elif [[ ${2:-} == "ready" && -n $steps_card ]]; then
       omarchy-notification-send -r "$steps_card" --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
