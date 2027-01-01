@@ -116,7 +116,8 @@ func (s *requests) tell(d *done) {
 
 // answer is what a request came to.
 func (s *requests) answer(name string, args []string) object {
-	made, late := object{}, []lateWindow(nil)
+	var made object
+	var late []lateWindow
 	args, err := s.allowed(name, args)
 	if err == nil {
 		err = enterDesktop("windows", s.onScreen) // so that what is there now is seen in the desktop it works in
@@ -142,19 +143,19 @@ func (s *requests) answer(name string, args []string) object {
 	return made
 }
 
-func serveRequests(onScreen bool) error {
+func serveRequests(onScreen bool) {
 	serving, quiet = true, 30*time.Millisecond // a window that opens later is told of with the next answer
 	s := &requests{onScreen: onScreen}
 	out := json.NewEncoder(os.Stdout)
 	out.SetEscapeHTML(false)
 	if err := out.Encode(object{"ready": true, "foreground": onScreen}); err != nil {
-		return nil // whoever asked is gone
+		return // whoever asked is gone
 	}
 	in := bufio.NewReaderSize(os.Stdin, longestRequest)
 	for {
 		line, err := in.ReadSlice('\n')
-		long := err == bufio.ErrBufferFull
-		for err == bufio.ErrBufferFull {
+		long := errors.Is(err, bufio.ErrBufferFull)
+		for errors.Is(err, bufio.ErrBufferFull) {
 			_, err = in.ReadSlice('\n')
 		}
 		if text := strings.TrimSpace(string(line)); long || text != "" && (err == nil || err == io.EOF) {
@@ -169,12 +170,12 @@ func serveRequests(onScreen bool) error {
 				made = s.answer(request.Verb, request.Args)
 			}
 			made["id"] = request.ID
-			if out.Encode(made) != nil {
-				return nil
+			if err := out.Encode(made); err != nil {
+				return
 			}
 		}
 		if err != nil {
-			return nil
+			return
 		}
 	}
 }

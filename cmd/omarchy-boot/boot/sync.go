@@ -2336,7 +2336,7 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 
 	stagedPath := filepath.Join(s.Top, staged)
 	if res := s.Runner.Run("btrfs", "-q", "subvolume", "snapshot", sourcePath, stagedPath); res.Err != nil || res.ExitCode != 0 {
-		return fmt.Errorf("could not snapshot %s to %s: %v", sourcePath, stagedPath, res.Err)
+		return fmt.Errorf("could not snapshot %s to %s: %w", sourcePath, stagedPath, res.Err)
 	}
 	journalWritten := false
 	defer func() {
@@ -2623,7 +2623,7 @@ func (s *Syncer) CmdRestoreCommit() error {
 	commitUUID, err := s.subvolUUID(s.CommitRoot)
 	if err != nil || commitUUID != stagedUUID {
 		fmt.Fprintln(s.Stderr, "omarchy-boot-sync: this boot isn't the restored root; the restore commits on its next boot")
-		return nil
+		return nil //nolint:nilerr // non-restored root intentionally defers commit to the next boot
 	}
 
 	image, err := KVGet(journal, "IMAGE")

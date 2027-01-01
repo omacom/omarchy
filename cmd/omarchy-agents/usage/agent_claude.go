@@ -2,6 +2,7 @@ package usage
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -363,7 +364,8 @@ func claudeProbeLimits(accessToken string) (limits []map[string]any, ok bool, ra
 		"Accept":         "application/json",
 	}, nil, 10*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, isHTTP := err.(*HTTPError); isHTTP && he.Status == 429 {
+		var he *HTTPError
+		if errors.As(err, &he) && he.Status == 429 {
 			suffix := ""
 			if he.Headers != nil {
 				if retryAfter := he.Headers.Get("retry-after"); retryAfter != "" {

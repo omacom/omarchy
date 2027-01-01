@@ -40,7 +40,7 @@ func (m *model) sees() bool {
 	at.Path = "/props"
 	soon, over := context.WithTimeout(context.Background(), 2*time.Second)
 	defer over()
-	request, err := http.NewRequestWithContext(soon, "GET", at.String(), nil)
+	request, err := http.NewRequestWithContext(soon, http.MethodGet, at.String(), nil)
 	if err != nil {
 		return false
 	}
@@ -93,7 +93,7 @@ func (m *model) post(path string, body object) (answer *http.Response, silence *
 	silence = time.AfterFunc(longestSilence, cancel)
 	to := *m.at
 	to.Path = path
-	request, err := http.NewRequestWithContext(ctx, "POST", to.String(), strings.NewReader(plain(body)))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, to.String(), strings.NewReader(plain(body)))
 	if err == nil {
 		request.Header.Set("Content-Type", "application/json")
 		if m.key != "" {
@@ -103,12 +103,12 @@ func (m *model) post(path string, body object) (answer *http.Response, silence *
 	}
 	stop = func() {
 		silence.Stop()
-		if answer != nil {
-			answer.Body.Close() // part way, closing tells the server to stop writing
-		}
 		cancel()
 	}
 	if err != nil {
+		if answer != nil {
+			answer.Body.Close()
+		}
 		stop()
 		return nil, nil, nil, fail("The model at %s did not answer: %v", m.at.Host, err)
 	}
@@ -124,6 +124,7 @@ func (m *model) begun(messages []said) string {
 	var told struct{ Prompt string }
 	if answer, _, stop, err := m.post("/apply-template", object{"messages": messages, "chat_template_kwargs": object{"reasoning_effort": "low"}}); err == nil {
 		all, _ := io.ReadAll(answer.Body)
+		answer.Body.Close()
 		if stop(); answer.StatusCode == http.StatusOK {
 			json.Unmarshal(all, &told)
 		}
@@ -152,9 +153,10 @@ func (m *model) lines(messages []said) iter.Seq2[string, error] {
 	return func(yield func(string, error) bool) {
 		asked := time.Now()
 		m.firstMS, m.cut = 0, false
-		path, body := "/completion", object{}
+		var path string
+		var body object
 		if begun := m.begun(messages); begun != "" {
-			body = object{"prompt": begun, "stream": true, "temperature": 0, "n_predict": 1200, "cache_prompt": true, "stop": ends}
+			path, body = "/completion", object{"prompt": begun, "stream": true, "temperature": 0, "n_predict": 1200, "cache_prompt": true, "stop": ends}
 		} else {
 			path, body = m.at.Path+"/chat/completions", object{"model": m.name, "messages": messages, "stream": true}
 			if m.local {
@@ -173,6 +175,7 @@ func (m *model) lines(messages []said) iter.Seq2[string, error] {
 			return
 		}
 		defer stop()
+		defer answer.Body.Close()
 		if answer.StatusCode != http.StatusOK {
 			why, _ := io.ReadAll(io.LimitReader(answer.Body, 500))
 			yield("", fail("The model at %s answered %d: %s", m.at.Host, answer.StatusCode, why))

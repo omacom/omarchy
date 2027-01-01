@@ -1,0 +1,59 @@
+name: Check Go commands
+
+# Static analysis, formatting, and race-detector test gate for Go commands
+# under cmd/. Runs only for pull requests that touch Go command sources or
+# this workflow configuration. A required status check must not be
+# path-filtered, since a PR that skips it waits on it forever, so this needs
+# a job-level condition instead if it is ever made one.
+on:
+  pull_request:
+    paths:
+      - 'cmd/**'
+      - '.golangci.yml'
+      - '.github/workflows/go-lint.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: cmd/omarchy-theme/go.mod
+          cache-dependency-path: cmd/**/go.sum
+      - uses: golangci/golangci-lint-action@v10.0.0
+        with:
+          version: v2.15.0
+          install-only: true
+      - name: Verify modules, formatting, lint, and race tests
+        run: |
+          set -euo pipefail
+          config="$GITHUB_WORKSPACE/.golangci.yml"
+          shopt -s nullglob
+          mod_files=(cmd/*/go.mod)
+          if (( ${#mod_files[@]} == 0 )); then
+            echo "::error::no Go modules found under cmd/*/go.mod"
+            exit 1
+          fi
+          for mod_file in "${mod_files[@]}"; do
+            mod=${mod_file%/go.mod}
+            echo "::group::$mod"
+            (
+              cd "$mod"
+              go mod verify
+              golangci-lint fmt --diff --config "$config" ./...
+              golangci-lint run --config "$config" ./...
+              go test -race ./...
+            )
+            echo "::endgroup::"
+          done

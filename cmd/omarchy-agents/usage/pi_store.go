@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -125,7 +126,7 @@ func piParentSession(path string) string {
 	defer f.Close()
 	r := bufio.NewReader(f)
 	line, err := r.ReadBytes('\n')
-	if err != nil && err != io.EOF {
+	if err != nil && !errors.Is(err, io.EOF) {
 		return ""
 	}
 	var header map[string]any
@@ -386,7 +387,7 @@ func scanPiRoot(root string) *piRootScan {
 	err := walkDirFollowRoot(realRoot, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			res.complete = false
-			return nil
+			return nil //nolint:nilerr // mark scan incomplete and continue walking remaining entries
 		}
 		if !d.IsDir() && strings.HasSuffix(d.Name(), ".jsonl") {
 			cands = append(cands, piCand{path: p, isSymlink: d.Type()&fs.ModeSymlink != 0})
@@ -429,7 +430,7 @@ func scanPiRoot(root string) *piRootScan {
 		}
 		var dev, ino uint64
 		if st, ok := info.Sys().(*syscall.Stat_t); ok {
-			dev, ino = uint64(st.Dev), uint64(st.Ino)
+			dev, ino = st.Dev, st.Ino
 		}
 		size := info.Size()
 		mtimeNs := info.ModTime().UnixNano()

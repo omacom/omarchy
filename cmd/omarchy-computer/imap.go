@@ -105,7 +105,7 @@ func (m *imap) enter() (*session, error) {
 	at, dialer := net.JoinHostPort(m.host, strconv.Itoa(m.port)), &net.Dialer{Timeout: 20 * time.Second}
 	here := slices.Contains(localHosts, m.host)
 	// Bridge's own certificate nobody else vouches for, and nothing leaves this machine.
-	config := &tls.Config{ServerName: m.host, InsecureSkipVerify: here}
+	config := &tls.Config{ServerName: m.host, InsecureSkipVerify: here} //nolint:gosec // G402: only skips verification for loopback hosts (e.g. local mail bridge)
 	greeted := func(sock net.Conn) (*session, error) {
 		s := &session{Conn: sock, in: bufio.NewReaderSize(sock, longestLine)}
 		sock.SetDeadline(time.Now().Add(20 * time.Second))

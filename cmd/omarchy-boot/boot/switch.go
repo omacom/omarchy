@@ -1840,28 +1840,31 @@ func (w *Switcher) InstallFresh(args []string) error {
 	prefer := ""
 	var rebuildArgs []string
 
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
+	for len(args) > 0 {
+		arg := args[0]
+		args = args[1:]
+		switch arg {
 		case "--no-efi-register":
 			register = false
 		case "--no-fallback":
 			fallback = false
 		case "--prefer":
-			if i+1 >= len(args) || args[i+1] == "" {
+			if len(args) == 0 || args[0] == "" {
 				return w.die("--prefer needs a kernel package")
 			}
-			i++
-			prefer = args[i]
+			prefer = args[0]
+			args = args[1:]
 		case "--initramfs":
-			if i+1 >= len(args) {
+			if len(args) == 0 {
 				return w.die("--initramfs needs PKGBASE=FILE")
 			}
-			i++
-			k, v, ok := strings.Cut(args[i], "=")
+			spec := args[0]
+			args = args[1:]
+			k, v, ok := strings.Cut(spec, "=")
 			if !ok || k == "" || v == "" {
 				return w.die("--initramfs needs PKGBASE=FILE")
 			}
-			rebuildArgs = append(rebuildArgs, "--initramfs", args[i])
+			rebuildArgs = append(rebuildArgs, "--initramfs", spec)
 		default:
 			return w.die("Usage: omarchy-boot-switch install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]")
 		}
@@ -2122,11 +2125,11 @@ func (w *Switcher) Revert() error {
 		}
 	}
 	if res := w.Runner.Run("systemctl", "daemon-reload"); res.Err != nil || res.ExitCode != 0 {
-		return fmt.Errorf("systemctl daemon-reload failed (keeping @omarchy-boot): %v", res.Err)
+		return fmt.Errorf("systemctl daemon-reload failed (keeping @omarchy-boot): %w", res.Err)
 	}
 	if w.Runner.Run("mountpoint", "-q", w.Store).ExitCode == 0 {
 		if res := w.Runner.Run("umount", w.Store); res.Err != nil || res.ExitCode != 0 {
-			return fmt.Errorf("could not unmount %s (keeping @omarchy-boot): %v", w.Store, res.Err)
+			return fmt.Errorf("could not unmount %s (keeping @omarchy-boot): %w", w.Store, res.Err)
 		}
 	}
 

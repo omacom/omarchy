@@ -410,7 +410,8 @@ func TestDesktopThatDoesNotStart(t *testing.T) {
 		}
 		return strings.Contains(told(), "special:agent silent")
 	}
-	if !start() || !start() || exits != 2 {
+	first := start()
+	if !first || !start() || exits != 2 {
 		t.Error("one that drew is to be tried again, and each asked to exit", exits)
 	}
 	if width = 0; !start() || start() || exits != 3 {
@@ -520,7 +521,7 @@ func TestRelayedNotifications(t *testing.T) {
 	notify(41, "three")
 	last := notify(0, "four")
 	server.Close()
-	server = serve() // started again, it counts from the start
+	serve() // started again, it counts from the start
 	notify(last, "five")
 	close(got)
 	var all []string

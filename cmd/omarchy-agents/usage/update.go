@@ -362,8 +362,10 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 		excluded   = map[string]bool{}
 	)
 
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
+	for len(args) > 0 {
+		arg := args[0]
+		args = args[1:]
+		switch arg {
 		case "--force":
 			force = true
 			flags = append(flags, "--force")
@@ -371,14 +373,14 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 			limitsOnly = true
 			flags = append(flags, "--limits-only")
 		case "--except":
-			if i+1 >= len(args) || args[i+1] == "" {
+			if len(args) == 0 || args[0] == "" {
 				fmt.Fprintln(os.Stderr, "--except needs an agent")
 				return 1
 			}
-			i++
-			excluded[args[i]] = true
+			excluded[args[0]] = true
+			args = args[1:]
 		default:
-			only = append(only, args[i])
+			only = append(only, arg)
 		}
 	}
 

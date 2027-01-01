@@ -3,13 +3,13 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -420,8 +420,8 @@ func renameExchangeDirs(a, b string) error {
 	atFDCWD := -100
 	_, _, errno := syscall.Syscall6(
 		trap,
-		uintptr(atFDCWD), uintptr(unsafe.Pointer(aPtr)),
-		uintptr(atFDCWD), uintptr(unsafe.Pointer(bPtr)),
+		uintptr(atFDCWD), uintptr(unsafe.Pointer(aPtr)), //nolint:gosec // G103: Linux renameat2 syscall requires unsafe.Pointer for C path strings
+		uintptr(atFDCWD), uintptr(unsafe.Pointer(bPtr)), //nolint:gosec // G103: Linux renameat2 syscall requires unsafe.Pointer for C path strings
 		uintptr(renameExchange),
 		0,
 	)
@@ -461,7 +461,7 @@ func swapDirWith(nextDir, currentDir string, exchangeFn, renameFn func(string, s
 		if _, statErr := os.Lstat(nextDir); statErr != nil {
 			return statErr
 		}
-		backup := fmt.Sprintf("%s.old.%d.%x", currentDir, os.Getpid(), rand.Uint64())
+		backup := fmt.Sprintf("%s.old.%d.%s", currentDir, os.Getpid(), rand.Text())
 		if err := os.RemoveAll(backup); err != nil {
 			return err
 		}
@@ -836,11 +836,10 @@ func snapshotBackgroundPath(bg, name, cacheDir string) string {
 func snapshotCurrentBackground(currentBGLink, cacheDir string) string {
 	_ = os.MkdirAll(cacheDir, 0o755)
 	snap := filepath.Join(cacheDir, fmt.Sprintf("previous-%d.ppm", os.Getpid()))
-	payload, _ := json.Marshal(struct {
+	if payload, err := json.Marshal(struct {
 		Cmd  string `json:"cmd"`
 		Path string `json:"path"`
-	}{"snapshot", snap})
-	if exec.Command("owe", "render", string(payload)).Run() == nil {
+	}{"snapshot", snap}); err == nil && exec.Command("owe", "render", string(payload)).Run() == nil {
 		return snap
 	}
 	cur, _ := filepath.EvalSymlinks(currentBGLink)
@@ -1353,6 +1352,6 @@ func isTerminal(f *os.File) bool {
 		return false
 	}
 	var termios syscall.Termios
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&termios)))
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&termios))) //nolint:gosec // G103: Linux TCGETS ioctl requires unsafe.Pointer for Termios output struct
 	return errno == 0
 }

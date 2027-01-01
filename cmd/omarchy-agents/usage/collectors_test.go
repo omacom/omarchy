@@ -29,7 +29,11 @@ func jsonResponse(status int, body any, headers ...string) *http.Response {
 	case []byte:
 		raw = v
 	default:
-		raw, _ = json.Marshal(v)
+		var err error
+		raw, err = json.Marshal(v)
+		if err != nil {
+			panic(err)
+		}
 	}
 	h := make(http.Header)
 	h.Set("Content-Type", "application/json")

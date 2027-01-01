@@ -3,6 +3,7 @@ package usage
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -125,7 +126,10 @@ func TestStatsAndMerge(t *testing.T) {
 }
 
 func TestJWTClaimsAndAccountKey(t *testing.T) {
-	payload, _ := json.Marshal(map[string]any{"sub": "u-123", "exp": time.Now().Add(time.Hour).Unix()})
+	payload, err := json.Marshal(map[string]any{"sub": "u-123", "exp": time.Now().Add(time.Hour).Unix()})
+	if err != nil {
+		t.Fatal(err)
+	}
 	tok := "hdr." + base64.RawURLEncoding.EncodeToString(payload) + ".sig"
 	claims := JWTClaims(tok)
 	if Str(claims["sub"]) != "u-123" {
@@ -134,7 +138,10 @@ func TestJWTClaimsAndAccountKey(t *testing.T) {
 	if TokenLapsed(tok) {
 		t.Fatalf("fresh JWT reported lapsed")
 	}
-	expiredPayload, _ := json.Marshal(map[string]any{"sub": "u-123", "exp": 1000})
+	expiredPayload, err := json.Marshal(map[string]any{"sub": "u-123", "exp": 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
 	expiredTok := "hdr." + base64.RawURLEncoding.EncodeToString(expiredPayload) + ".sig"
 	if !TokenLapsed(expiredTok) {
 		t.Fatalf("expired JWT should be lapsed")
@@ -231,9 +238,10 @@ func TestOpenJSONContract(t *testing.T) {
 		t.Fatalf("/ok failed: got=%v err=%v", got, err)
 	}
 	// Redirects must NOT be followed.
+	var he *HTTPError
 	if _, err := OpenJSON("GET", srv.URL+"/redirect", nil, nil, 2*time.Second, 1024); err == nil {
 		t.Fatalf("/redirect should fail with HTTP 302")
-	} else if he, ok := err.(*HTTPError); !ok || he.Status != 302 {
+	} else if !errors.As(err, &he) || he.Status != 302 {
 		t.Fatalf("/redirect err = %#v, want Status 302", err)
 	}
 	// Body exceeding limit must fail.
@@ -243,7 +251,7 @@ func TestOpenJSONContract(t *testing.T) {
 	// 429 carries status, headers, and body.
 	if _, err := OpenJSON("GET", srv.URL+"/429", nil, nil, 2*time.Second, 1024); err == nil {
 		t.Fatalf("/429 should fail")
-	} else if he, ok := err.(*HTTPError); !ok || he.Status != 429 || he.Headers.Get("Retry-After") != "12" {
+	} else if !errors.As(err, &he) || he.Status != 429 || he.Headers.Get("Retry-After") != "12" {
 		t.Fatalf("/429 err = %#v", err)
 	}
 }

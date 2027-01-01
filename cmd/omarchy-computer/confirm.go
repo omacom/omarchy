@@ -101,7 +101,8 @@ func (c *confirmation) check(r request) (bool, error) {
 	if r.wallet != nil && !yes {
 		r.wallet.cancel()
 	}
-	if _, told := err.(*failure); err != nil && !told {
+	var f *failure
+	if err != nil && !errors.As(err, &f) {
 		err = fail("Could not show the confirmation on the person's desktop: %v", err)
 	}
 	if err == nil && !yes {

@@ -125,7 +125,7 @@ func hashDirFollowSymlinks(root string) ([]string, error) {
 	walk = func(dir string, seen map[string]bool) error {
 		realDir, err := filepath.EvalSymlinks(dir)
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // skip missing or broken-symlink directories like find -L
 		}
 		if seen[realDir] {
 			return nil

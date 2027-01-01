@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -213,7 +214,7 @@ func sqliteQueryEach(dbPath, query string, timeout time.Duration, fn func(map[st
 				}
 			}
 		}
-	} else if err != io.EOF {
+	} else if !errors.Is(err, io.EOF) {
 		decodeErr = fmt.Errorf("sqlite3 json: %w", err)
 	}
 

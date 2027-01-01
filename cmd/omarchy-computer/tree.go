@@ -137,27 +137,27 @@ func aimAt(w *window, everything bool) (*pane, error) {
 
 // findFrame finds the app's frame for this window: the only one, the one titled like it, the active one when it is focused,
 // or the only showing one when the app has one window. Anything else is a guess.
-func (t *pane) findFrame() error {
+func (p *pane) findFrame() error {
 	all, err := clients()
 	if err != nil {
 		return err
 	}
 	siblings := 0
 	for _, c := range all {
-		if c.Pid == t.window.Pid {
+		if c.Pid == p.window.Pid {
 			siblings++
 		}
 	}
-	refs := t.bus.Below([]*atspi.Node{{Ref: t.app, Children: 1}}, mostChildren)[0]
-	i, frame, count := pickFrame(t.window, t.bus.Load(refs), siblings)
+	refs := p.bus.Below([]*atspi.Node{{Ref: p.app, Children: 1}}, mostChildren)[0]
+	i, frame, count := pickFrame(p.window, p.bus.Load(refs), siblings)
 	if count == 0 {
-		return notFound("%s has no window on the accessibility bus. %s", t.window.Class, silentHint(t.window))
+		return notFound("%s has no window on the accessibility bus. %s", p.window.Class, silentHint(p.window))
 	}
 	if frame == nil {
 		return notFound("%s has %d windows on the accessibility bus and none is clearly %q: focus that window, or work from a screenshot",
-			t.window.Class, count, strings.TrimSpace(t.window.Title))
+			p.window.Class, count, strings.TrimSpace(p.window.Title))
 	}
-	t.index, t.frame = i, &item{Node: frame}
+	p.index, p.frame = i, &item{Node: frame}
 	return nil
 }
 
@@ -193,21 +193,21 @@ func pickFrame(w *window, all []*atspi.Node, siblings int) (at int, frame *atspi
 }
 
 // look reads the window anew.
-func (t *pane) look(everything bool) {
-	t.began = time.Now()
-	t.short = false
-	t.complete, t.sheets, t.pages, t.items = true, map[*item]int{}, map[*item]float64{}, nil
-	t.measure()
-	if fresh := t.bus.Load([]atspi.Ref{t.frame.Ref})[0]; fresh != nil {
-		t.frame = &item{Node: fresh}
+func (p *pane) look(everything bool) {
+	p.began = time.Now()
+	p.short = false
+	p.complete, p.sheets, p.pages, p.items = true, map[*item]int{}, map[*item]float64{}, nil
+	p.measure()
+	if fresh := p.bus.Load([]atspi.Ref{p.frame.Ref})[0]; fresh != nil {
+		p.frame = &item{Node: fresh}
 	} else {
-		t.frame = &item{Node: &atspi.Node{Ref: t.frame.Ref}}
+		p.frame = &item{Node: &atspi.Node{Ref: p.frame.Ref}}
 	}
 	late, seen := time.Now().Add(mostTime), 1
-	for level := []*item{t.frame}; len(level) > 0; {
+	for level := []*item{p.frame}; len(level) > 0; {
 		var refs []atspi.Ref
 		var made []*item
-		for i, below := range t.children(level, late) {
+		for i, below := range p.children(level, late) {
 			for place, ref := range below.refs {
 				if !ref.None() {
 					refs = append(refs, ref)
@@ -216,11 +216,11 @@ func (t *pane) look(everything bool) {
 			}
 		}
 		if seen+len(refs) > mostNodes {
-			t.complete, t.short, refs = false, true, refs[:mostNodes-seen]
+			p.complete, p.short, refs = false, true, refs[:mostNodes-seen]
 		}
 		seen += len(refs)
 		level = nil
-		for i, node := range t.bus.Load(refs) {
+		for i, node := range p.bus.Load(refs) {
 			if node == nil {
 				continue
 			}
@@ -232,7 +232,7 @@ func (t *pane) look(everything bool) {
 			}
 		}
 		if time.Now().After(late) && len(level) > 0 {
-			t.complete, t.short = false, true
+			p.complete, p.short = false, true
 			break
 		}
 	}
@@ -245,7 +245,7 @@ func (t *pane) look(everything bool) {
 		}
 	}
 	line = func(it *item) {
-		t.items = append(t.items, it)
+		p.items = append(p.items, it)
 		for _, child := range it.below {
 			if !child.away {
 				line(child)
@@ -254,8 +254,8 @@ func (t *pane) look(everything bool) {
 			}
 		}
 	}
-	line(t.frame)
-	t.fill(append(t.items[:len(t.items):len(t.items)], unseen...))
+	line(p.frame)
+	p.fill(append(p.items[:len(p.items):len(p.items)], unseen...))
 }
 
 type children struct {
@@ -263,24 +263,24 @@ type children struct {
 	places []int
 }
 
-func (t *pane) children(of []*item, late time.Time) []children {
+func (p *pane) children(of []*item, late time.Time) []children {
 	found, plain, at := make([]children, len(of)), []*atspi.Node{}, []int{}
 	for i, it := range of {
 		if it.Role == "table" && it.Children >= 1_000_000 { // a spreadsheet, and not a long table of rows
-			if cells, columns := t.cells(it, late); cells != nil {
-				t.sheets[it] = columns
-				found[i] = children{t.bus.Nth(it.Ref, cells), cells}
+			if cells, columns := p.cells(it, late); cells != nil {
+				p.sheets[it] = columns
+				found[i] = children{p.bus.Nth(it.Ref, cells), cells}
 				continue
 			}
 		}
 		if it.Children > mostChildren {
-			t.complete = false
+			p.complete = false
 		}
 		plain, at = append(plain, it.Node), append(at, i)
 	}
-	for j, refs := range t.bus.Below(plain, mostChildren) {
+	for j, refs := range p.bus.Below(plain, mostChildren) {
 		if found[at[j]].refs = refs; refs == nil && plain[j].Children > 0 {
-			t.complete = false
+			p.complete = false
 		}
 		for i := range refs {
 			found[at[j]].places = append(found[at[j]].places, i)
@@ -291,12 +291,12 @@ func (t *pane) children(of []*item, late time.Time) []children {
 
 // cells is which of a sheet's cells to read, and how many columns it has. A sheet counts every cell it could ever hold, so
 // only those in view, and of the empty ones no more than a row and a column past what is filled in.
-func (t *pane) cells(sheet *item, late time.Time) ([]int, int) {
-	columns, box := t.bus.Columns(sheet.Ref), t.bus.Extents([]atspi.Ref{sheet.Ref})[0]
+func (p *pane) cells(sheet *item, late time.Time) ([]int, int) {
+	columns, box := p.bus.Columns(sheet.Ref), p.bus.Extents([]atspi.Ref{sheet.Ref})[0]
 	if columns < 1 || box == nil {
 		return nil, 0
 	}
-	corners := t.bus.Places(t.bus.At(sheet.Ref, [][2]int{{box.X + 3, box.Y + 3}, {box.X + box.Width - 3, box.Y + box.Height - 3}}))
+	corners := p.bus.Places(p.bus.At(sheet.Ref, [][2]int{{box.X + 3, box.Y + 3}, {box.X + box.Width - 3, box.Y + box.Height - 3}}))
 	if corners[0] < 0 || corners[1] < 0 {
 		return nil, 0
 	}
@@ -310,14 +310,14 @@ func (t *pane) cells(sheet *item, late time.Time) ([]int, int) {
 			all = append(all, row*columns+column)
 		}
 	}
-	refs := t.bus.Nth(sheet.Ref, all)
+	refs := p.bus.Nth(sheet.Ref, all)
 	lastRow, lastColumn, focused := top, left, -1
-	for i, length := range t.bus.Lengths(refs) {
+	for i, length := range p.bus.Lengths(refs) {
 		if length > 0 {
 			lastRow, lastColumn = max(lastRow, all[i]/columns), max(lastColumn, all[i]%columns)
 		}
 	}
-	for i, states := range t.bus.States(refs) {
+	for i, states := range p.bus.States(refs) {
 		if states.Has(atspi.Focused) {
 			focused = all[i]
 		}
@@ -328,7 +328,7 @@ func (t *pane) cells(sheet *item, late time.Time) ([]int, int) {
 }
 
 // fill asks for what these hold: their text and their numbers, but nothing of a secret.
-func (t *pane) fill(all []*item) {
+func (p *pane) fill(all []*item) {
 	var worded, valued, named []*item
 	for _, it := range all {
 		hidden := it.private()
@@ -342,24 +342,24 @@ func (t *pane) fill(all []*item) {
 			named = append(named, it)
 		}
 	}
-	lengths := t.bus.Lengths(refsOf(worded))
+	lengths := p.bus.Lengths(refsOf(worded))
 	kept := make([]int, len(lengths))
 	for i, n := range lengths {
 		worded[i].length, kept[i], worded[i].unread = max(n, 0), min(max(n, 0), keptText), n < 0
 	}
-	for i, text := range t.bus.Texts(refsOf(worded), kept) {
+	for i, text := range p.bus.Texts(refsOf(worded), kept) {
 		if text != nil {
 			worded[i].text = *text
 		} else {
 			worded[i].unread = true
 		}
 	}
-	for i, value := range t.bus.Values(refsOf(valued)) {
+	for i, value := range p.bus.Values(refsOf(valued)) {
 		if valued[i].value = value; value == nil {
 			valued[i].unread = true
 		}
 	}
-	for i, n := range t.bus.ActionCounts(refsOf(named)) {
+	for i, n := range p.bus.ActionCounts(refsOf(named)) {
 		named[i].acts = n > 0
 	}
 }
@@ -373,32 +373,32 @@ func refsOf(all []*item) []atspi.Ref {
 }
 
 // again is an item as it is now, or nil once it is gone.
-func (t *pane) again(it *item) *item {
-	node := t.bus.Load([]atspi.Ref{it.Ref})[0]
+func (p *pane) again(it *item) *item {
+	node := p.bus.Load([]atspi.Ref{it.Ref})[0]
 	if node == nil {
 		return nil
 	}
 	now := &item{Node: node, path: it.path, up: it.up, below: it.below}
-	t.fill([]*item{now})
+	p.fill([]*item{now})
 	return now
 }
 
 // whole is all the text an item holds now.
-func (t *pane) whole(it *item) string {
-	return deref(t.bus.Texts([]atspi.Ref{it.Ref}, []int{max(t.bus.Lengths([]atspi.Ref{it.Ref})[0], 0)})[0])
+func (p *pane) whole(it *item) string {
+	return deref(p.bus.Texts([]atspi.Ref{it.Ref}, []int{max(p.bus.Lengths([]atspi.Ref{it.Ref})[0], 0)})[0])
 }
 
 // find is the item with this place in the window as it was looked at.
-func (t *pane) find(ref atspi.Ref) *item {
-	if i := slices.IndexFunc(t.items, func(it *item) bool { return it.Ref == ref }); i >= 0 {
-		return t.items[i]
+func (p *pane) find(ref atspi.Ref) *item {
+	if i := slices.IndexFunc(p.items, func(it *item) bool { return it.Ref == ref }); i >= 0 {
+		return p.items[i]
 	}
 	return nil
 }
 
-func (t *pane) atPath(path []int) *item {
-	if i := slices.IndexFunc(t.items, func(it *item) bool { return slices.Equal(it.path, path) }); i >= 0 {
-		return t.items[i]
+func (p *pane) atPath(path []int) *item {
+	if i := slices.IndexFunc(p.items, func(it *item) bool { return slices.Equal(it.path, path) }); i >= 0 {
+		return p.items[i]
 	}
 	return nil
 }
@@ -533,7 +533,7 @@ func (e *element) worth() string {
 	return worth(e.Value)
 }
 
-func (t *pane) describe(it *item) *element {
+func (p *pane) describe(it *item) *element {
 	e := &element{Role: it.Role, Name: it.label(), it: it}
 	switch {
 	case it.secret() && (it.Is("Text") || it.Is("Value")):
@@ -542,7 +542,7 @@ func (t *pane) describe(it *item) *element {
 		e.Value, e.Cut = it.said(200), it.length > 200
 		e.Boxed = (it.Role == "text" || it.Role == "entry") && it.up != nil && it.up.Role == "combo box"
 	case it.Role == "combo box":
-		if chosen := t.chosen(it); chosen != "" {
+		if chosen := p.chosen(it); chosen != "" {
 			e.Value = chosen
 		} else if it.value != nil {
 			e.Value = *it.value
@@ -567,61 +567,63 @@ func (t *pane) describe(it *item) *element {
 
 func (it *item) enabled() bool { return it.States.Has(atspi.Enabled) || it.States.Has(atspi.Sensitive) }
 
-func (t *pane) measure() {
-	t.origin, t.factor = atspi.Rect{}, 1
-	if box := t.bus.Extents([]atspi.Ref{t.frame.Ref})[0]; box != nil {
-		t.origin = *box
+func (p *pane) measure() {
+	p.origin, p.factor = atspi.Rect{}, 1
+	if box := p.bus.Extents([]atspi.Ref{p.frame.Ref})[0]; box != nil {
+		p.origin = *box
 	}
 	// On a scaled monitor some toolkits report device pixels: a whole frame measuring the window times the scale, or
 	// (Chromium) only the web page inside a frame that measures the window.
-	if t.scaled(t.origin.Width, t.window.Width) {
-		t.factor = t.window.Scale
+	if p.scaled(p.origin.Width, p.window.Width) {
+		p.factor = p.window.Scale
 	}
 }
 
-func (t *pane) scaled(measured, logical int) bool {
-	scale := t.window.Scale
+func (p *pane) scaled(measured, logical int) bool {
+	scale := p.window.Scale
 	return scale > 1.05 && logical > 0 && math.Abs(float64(measured)/float64(logical)-scale) <= 0.03*scale
 }
 
 // pageFactor is what the web page an item sits in is scaled by, beyond the window. Iframes inherit the outermost page's,
 // and that page is scaled when it measures its container, or the frame, times the monitor's scale.
-func (t *pane) pageFactor(it *item) float64 {
+func (p *pane) pageFactor(it *item) float64 {
 	var page *item
 	for up := it; up != nil && up.up != nil; up = up.up {
 		if up.Role == "document web" || up.Role == "document frame" {
 			page = up
 		}
 	}
-	if page == nil || t.window.Scale <= 1.05 {
+	if page == nil || p.window.Scale <= 1.05 {
 		return 1
 	}
-	if known, has := t.pages[page]; has {
+	if known, has := p.pages[page]; has {
 		return known
 	}
-	boxes := t.bus.Extents([]atspi.Ref{page.Ref, page.up.Ref})
-	t.pages[page] = 1
-	if boxes[0] != nil && (t.scaled(boxes[0].Width, t.origin.Width) || boxes[1] != nil && t.scaled(boxes[0].Width, boxes[1].Width)) {
-		t.pages[page] = t.window.Scale
+	boxes := p.bus.Extents([]atspi.Ref{page.Ref, page.up.Ref})
+	p.pages[page] = 1
+	if boxes[0] != nil && (p.scaled(boxes[0].Width, p.origin.Width) || boxes[1] != nil && p.scaled(boxes[0].Width, boxes[1].Width)) {
+		p.pages[page] = p.window.Scale
 	}
-	return t.pages[page]
+	return p.pages[page]
 }
 
 // place adds to each of these where it is on the desktop.
-func (t *pane) place(all ...*element) {
+func (p *pane) place(all ...*element) {
 	refs := make([]atspi.Ref, len(all))
 	for i, e := range all {
 		refs[i] = e.it.Ref
 	}
-	for i, box := range t.bus.Extents(refs) {
+	boxes := p.bus.Extents(refs)
+	for i, e := range all {
+		box := boxes[i]
 		if box == nil || box.Width <= 0 || box.Height <= 0 {
 			continue
 		}
-		f := t.factor * t.pageFactor(all[i].it)
+		f := p.factor * p.pageFactor(e.it)
 		scaled := func(n int) int { return int(math.RoundToEven(float64(n) / f)) }
-		s := &spot{area: area{t.window.X + scaled(box.X-t.origin.X), t.window.Y + scaled(box.Y-t.origin.Y), max(1, scaled(box.Width)), max(1, scaled(box.Height))}}
+		s := &spot{area: area{p.window.X + scaled(box.X-p.origin.X), p.window.Y + scaled(box.Y-p.origin.Y), max(1, scaled(box.Width)), max(1, scaled(box.Height))}}
 		s.Center.X, s.Center.Y = s.X+s.Width/2, s.Y+s.Height/2
-		all[i].spot = s
+		e.spot = s
 	}
 }
 
@@ -634,18 +636,18 @@ type option struct {
 }
 
 // options is what a combo box offers: the box, its popup or list, the options. A closed one does not show them.
-func (t *pane) options(box *item, strict bool) (found []option, err error) {
+func (p *pane) options(box *item, strict bool) (found []option, err error) {
 	level, seen := []*atspi.Node{box.Node}, 0
 	for range 3 {
 		var below []*atspi.Node
-		for i, refs := range t.bus.Below(level, mostChildren) {
+		for i, refs := range p.bus.Below(level, mostChildren) {
 			parent := level[i]
 			limit := min(len(refs), 1500-seen)
 			if strict && parent.Children > limit {
 				return nil, notFound("The combo box has too many options to identify one by name")
 			}
 			seen += limit
-			for at, node := range t.bus.Load(refs[:limit]) {
+			for at, node := range p.bus.Load(refs[:limit]) {
 				switch {
 				case node == nil:
 				case optionRoles[node.Role]:
@@ -662,19 +664,19 @@ func (t *pane) options(box *item, strict bool) (found []option, err error) {
 
 // chosen is what a closed combo box shows: its own text, or else the name of the option marked selected. GTK names the box
 // after its choice already, and Chromium's text is only a placeholder for the popup inside it.
-func (t *pane) chosen(box *item) string {
+func (p *pane) chosen(box *item) string {
 	if shown := strings.TrimSpace(strings.ReplaceAll(box.said(200), "\ufffc", "")); shown != "" {
 		return shown
 	}
-	if t.holdsChoice(box) {
-		if ref := t.bus.Chosen(box.Ref); !ref.None() {
-			if node := t.bus.Load([]atspi.Ref{ref})[0]; node != nil {
+	if p.holdsChoice(box) {
+		if ref := p.bus.Chosen(box.Ref); !ref.None() {
+			if node := p.bus.Load([]atspi.Ref{ref})[0]; node != nil {
 				return (&item{Node: node}).label()
 			}
 		}
 		return ""
 	}
-	all, _ := t.options(box, false)
+	all, _ := p.options(box, false)
 	for _, o := range all {
 		if name := o.label(); name != "" && o.States.Has(atspi.Selected) {
 			return name
@@ -685,10 +687,10 @@ func (t *pane) chosen(box *item) string {
 
 // holdsChoice is whether the box itself holds the choice, as in GTK 3: there an option marked selected in its menu is only
 // the highlighted one, and selecting it changes nothing in the app.
-func (t *pane) holdsChoice(box *item) bool {
+func (p *pane) holdsChoice(box *item) bool {
 	if !box.Is("Selection") {
 		return false
 	}
-	name, version := t.bus.Toolkit(t.app)
+	name, version := p.bus.Toolkit(p.app)
 	return name == "gtk" && strings.HasPrefix(version, "3.")
 }

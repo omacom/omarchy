@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: non-cryptographic on-disk index resume digest compatibility
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -303,7 +303,7 @@ func codexRolloutSession(meta map[string]any, typed bool, path string) (string, 
 }
 
 func codexDigest(f *os.File, length int64) string {
-	h := sha1.New()
+	h := sha1.New() //nolint:gosec // G401: matches persisted Codex rollout index digests
 	headLen := length
 	if headLen > codexRolloutHeadBytes {
 		headLen = codexRolloutHeadBytes
@@ -323,7 +323,10 @@ func codexDigest(f *os.File, length int64) string {
 }
 
 func codexResponseKey(respID string, counts [6]int64) string {
-	b, _ := json.Marshal([]any{respID, counts[0], counts[1], counts[2], counts[3], counts[4], counts[5]})
+	b, err := json.Marshal([]any{respID, counts[0], counts[1], counts[2], counts[3], counts[4], counts[5]})
+	if err != nil {
+		return ""
+	}
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:8])
 }
@@ -477,7 +480,7 @@ func tryCodexResume(f *os.File, prev *codexRolloutRecord) (*codexResumeState, ma
 	}
 	var dev, ino uint64
 	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-		dev, ino = uint64(sys.Dev), uint64(sys.Ino)
+		dev, ino = sys.Dev, sys.Ino
 	}
 	rs := prev.Resume
 	if st.Size() <= prev.Size || st.Size() < rs.Offset || rs.Dev != dev || rs.Ino != ino || rs.Head != codexDigest(f, rs.Offset) {
@@ -780,7 +783,7 @@ func readCodexRollout(path string, info os.FileInfo, prev *codexRolloutRecord, n
 		if st, err := file.Stat(); err == nil {
 			var dev, ino uint64
 			if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-				dev, ino = uint64(sys.Dev), uint64(sys.Ino)
+				dev, ino = sys.Dev, sys.Ino
 			}
 			resps := make([]string, 0, len(seenResponses))
 			for k := range seenResponses {

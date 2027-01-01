@@ -1,0 +1,57 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - bidichk
+    - bodyclose
+    - copyloopvar
+    - durationcheck
+    - errchkjson
+    - errorlint
+    - exhaustive
+    - govet
+    - gosec
+    - ineffassign
+    - nilerr
+    - nolintlint
+    - staticcheck
+    - unconvert
+    - unused
+    - usestdlibvars
+  settings:
+    govet:
+      enable:
+        - nilness
+    gosec:
+      excludes:
+        - G104 # covered separately by errcheck when enabled
+        - G115 # integer overflow conversions (noisy in UI/IPC code)
+        - G204 # subprocess with variable args (normal in CLI tools)
+        - G301 # mkdir 0755 (normal for user config/cache dirs)
+        - G302 # chmod 0644/0755
+        - G304 # reading file path from variable (normal in CLI tools)
+        - G306 # WriteFile 0644
+        - G702 # command injection taint on execve argv without shell
+        - G703 # path traversal taint on CLI paths
+        - G704 # SSRF taint on CLI HTTP clients and local Unix sockets
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    staticcheck:
+      checks:
+        - all
+        - -QF*
+        - -ST1005
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

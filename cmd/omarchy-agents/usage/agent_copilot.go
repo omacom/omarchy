@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"os"
@@ -473,7 +474,8 @@ func copilotAskQuota(token string) map[string]any {
 		"User-Agent":    "omarchy-agent-usage",
 	}, nil, 6*time.Second, 2_000_000)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
+		var he *HTTPError
+		if errors.As(err, &he) {
 			if he.Status != 0 {
 				return map[string]any{"available": false, "reason": "http-" + strconv.Itoa(he.Status)}
 			}

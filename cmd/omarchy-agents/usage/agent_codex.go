@@ -5,7 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -704,7 +704,7 @@ afterSpend:
 func codexSignedInIdentity(home string, primary bool) string {
 	if primary {
 		if tok := os.Getenv("CODEX_ACCESS_TOKEN"); tok != "" {
-			h := sha1.Sum([]byte(tok))
+			h := sha256.Sum256([]byte(tok))
 			return "token:" + hex.EncodeToString(h[:])
 		}
 	}

@@ -1,3 +1,5 @@
+// Package luks implements Omarchy's LUKS2 TPM2 enrollment (omarchy-luks-tpm2)
+// and Secure Boot management (omarchy-security-secure-boot).
 package luks
 
 import (
@@ -14,7 +16,7 @@ import (
 )
 
 const (
-	omarchyTPM2TokenType     = "omarchy-tpm2"
+	omarchyTPM2TokenType     = "omarchy-tpm2" //nolint:gosec // G101: LUKS2 token type identifier, not a credential
 	omarchyRecoveryTokenType = "omarchy-recovery"
 	recoveryKeyAlphabet      = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 )

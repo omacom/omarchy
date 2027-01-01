@@ -158,6 +158,6 @@ func (c *wayland) close() { c.sock.Close() }
 func waylandTime() uint32 {
 	var now syscall.Timespec
 	const monotonic = 1
-	syscall.Syscall(syscall.SYS_CLOCK_GETTIME, monotonic, uintptr(unsafe.Pointer(&now)), 0)
+	syscall.Syscall(syscall.SYS_CLOCK_GETTIME, monotonic, uintptr(unsafe.Pointer(&now)), 0) //nolint:gosec // G103: clock_gettime syscall requires pointer to Timespec struct
 	return uint32(now.Nano() / int64(time.Millisecond))
 }

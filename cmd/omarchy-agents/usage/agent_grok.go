@@ -16,7 +16,7 @@ import (
 
 const (
 	grokAuthHelp       = "Start Grok, or run `grok login`, to sign in."
-	grokCreditsURL     = "https://cli-chat-proxy.grok.com/v1/billing?format=credits"
+	grokCreditsURL     = "https://cli-chat-proxy.grok.com/v1/billing?format=credits" //nolint:gosec // G101: public billing endpoint URL, not a credential
 	grokMonthlyURL     = "https://cli-chat-proxy.grok.com/v1/billing"
 	grokRefreshLifeSec = 30 * 24 * 3600.0
 )
@@ -94,7 +94,10 @@ func grokLocalStats(home string) map[string]any {
 			if day == "" {
 				continue
 			}
-			sigBytes, _ := json.Marshal([]any{turn["endedAt"], turn["modelUsage"]})
+			sigBytes, err := json.Marshal([]any{turn["endedAt"], turn["modelUsage"]})
+			if err != nil {
+				continue
+			}
 			sig := string(sigBytes)
 			if seen[sig] {
 				continue

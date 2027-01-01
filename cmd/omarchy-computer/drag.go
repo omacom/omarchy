@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"time"
 
@@ -70,7 +71,8 @@ func (t *tab) drag(what, place, how string, c *confirmation) (*Lies, error) {
 	}
 	if _, ok := named(place).(int); ok {
 		if _, err := t.find(place, ""); err != nil {
-			if f, ok := err.(*failure); !ok || f.code != 3 || how != "to" {
+			var f *failure
+			if !errors.As(err, &f) || f.code != 3 || how != "to" {
 				return nil, err
 			}
 			place = `"` + place + `"` // no control's, so its place in the list

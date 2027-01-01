@@ -601,7 +601,7 @@ func TestOpenJSONTransportVsCutShort(t *testing.T) {
 	// Socket ECONNRESET during body read -> Transport: true.
 	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
 		return &http.Response{
-			StatusCode: 200,
+			StatusCode: http.StatusOK,
 			Header:     make(http.Header),
 			Body: errBodyReader{err: &net.OpError{
 				Op: "read", Net: "tcp", Err: syscall.ECONNRESET,
@@ -609,33 +609,34 @@ func TestOpenJSONTransportVsCutShort(t *testing.T) {
 		}, nil
 	})
 	_, err := OpenJSON("GET", "https://example.test/reset", nil, nil, time.Second, 1024)
-	if he, ok := err.(*HTTPError); !ok || !he.Transport || he.CutShort {
+	var he *HTTPError
+	if !errors.As(err, &he) || !he.Transport || he.CutShort {
 		t.Fatalf("ECONNRESET classified as %#v, want Transport=true CutShort=false", err)
 	}
 
 	// io.ErrUnexpectedEOF during body read -> CutShort: true, Transport: false.
 	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
 		return &http.Response{
-			StatusCode: 200,
+			StatusCode: http.StatusOK,
 			Header:     make(http.Header),
 			Body:       errBodyReader{err: io.ErrUnexpectedEOF},
 		}, nil
 	})
 	_, err = OpenJSON("GET", "https://example.test/eof", nil, nil, time.Second, 1024)
-	if he, ok := err.(*HTTPError); !ok || !he.CutShort || he.Transport {
+	if !errors.As(err, &he) || !he.CutShort || he.Transport {
 		t.Fatalf("ErrUnexpectedEOF classified as %#v, want CutShort=true Transport=false", err)
 	}
 
 	// context.DeadlineExceeded during body read -> CutShort: true, Transport: false.
 	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
 		return &http.Response{
-			StatusCode: 200,
+			StatusCode: http.StatusOK,
 			Header:     make(http.Header),
 			Body:       errBodyReader{err: context.DeadlineExceeded},
 		}, nil
 	})
 	_, err = OpenJSON("GET", "https://example.test/slow", nil, nil, time.Second, 1024)
-	if he, ok := err.(*HTTPError); !ok || !he.CutShort || he.Transport {
+	if !errors.As(err, &he) || !he.CutShort || he.Transport {
 		t.Fatalf("DeadlineExceeded classified as %#v, want CutShort=true Transport=false", err)
 	}
 
@@ -644,7 +645,7 @@ func TestOpenJSONTransportVsCutShort(t *testing.T) {
 	testRoundTripper = nil
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		flusher, _ := w.(http.Flusher)
-		w.WriteHeader(200)
+		w.WriteHeader(http.StatusOK)
 		switch r.URL.Path {
 		case "/drip":
 			for i := 0; i < 20; i++ {
@@ -665,12 +666,12 @@ func TestOpenJSONTransportVsCutShort(t *testing.T) {
 	defer srv.Close()
 
 	_, err = OpenJSON("GET", srv.URL+"/drip", nil, nil, 100*time.Millisecond, 1024)
-	if he, ok := err.(*HTTPError); !ok || !he.CutShort || he.Transport {
+	if !errors.As(err, &he) || !he.CutShort || he.Transport {
 		t.Fatalf("slow drip classified as %#v, want CutShort=true Transport=false", err)
 	}
 
 	_, err = OpenJSON("GET", srv.URL+"/stall", nil, nil, 120*time.Millisecond, 1024)
-	if he, ok := err.(*HTTPError); !ok || !he.Transport || he.CutShort {
+	if !errors.As(err, &he) || !he.Transport || he.CutShort {
 		t.Fatalf("socket read stall classified as %#v, want Transport=true CutShort=false", err)
 	}
 }

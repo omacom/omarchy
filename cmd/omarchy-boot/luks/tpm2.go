@@ -208,7 +208,7 @@ func (a *tpm2App) withLock(fn func() int) int {
 		if err == nil {
 			break
 		}
-		if err != syscall.EINTR {
+		if !errors.Is(err, syscall.EINTR) {
 			return 1
 		}
 	}
@@ -492,7 +492,7 @@ func (a *tpm2App) pendingUnmarkedSlots(uuid string, meta *LUKSMetadata) ([]strin
 	}
 	raw, err := os.ReadFile(a.pendingFile)
 	if err != nil {
-		return nil, nil
+		return nil, nil //nolint:nilerr // treat unreadable or vanished pending file as absent
 	}
 	p := ParsePendingEnrollment(string(raw))
 	if p.DeviceUUID == "" || p.DeviceUUID != uuid || p.PinRetired {
@@ -513,7 +513,7 @@ func (a *tpm2App) pendingUnmarkedRecoverySlots(uuid string, meta *LUKSMetadata) 
 	}
 	raw, err := os.ReadFile(a.pendingFile)
 	if err != nil {
-		return nil, nil
+		return nil, nil //nolint:nilerr // treat unreadable or vanished pending file as absent
 	}
 	p := ParsePendingEnrollment(string(raw))
 	if p.DeviceUUID == "" || p.DeviceUUID != uuid || !p.RecoveryInProgress {
@@ -930,7 +930,6 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 	if err := writeSecretFile(filepath.Join(cDir, "cryptenroll.new-tpm2-pin"), newPin); err != nil {
 		return 1
 	}
-	unlockSecret = ""
 
 	if sigRC := tx.checkInterrupted(); sigRC != 0 {
 		return sigRC
@@ -1102,7 +1101,6 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 	if sigRC := tx.checkInterrupted(); sigRC != 0 {
 		return sigRC
 	}
-	newPin = ""
 	tx.removeCredDir()
 	if deferMarker {
 		if err := a.luksMarkTokenSlot(dev, omarchyTPM2TokenType, foundSlot); err != nil {
@@ -1286,7 +1284,6 @@ func (a *tpm2App) disableCore(clearUser string) int {
 			return 1
 		}
 	}
-	pin = ""
 
 	retireFailed := false
 	for _, s := range append(slices.Clone(ownedTPMSlots), omarchyRecoverySlots...) {
@@ -1333,7 +1330,6 @@ func (a *tpm2App) verifyTPM2() int {
 		return 1
 	}
 	rc := a.testTPM2Token(dev, tid, secret)
-	secret = ""
 	if rc == 0 {
 		return 0
 	}
@@ -1383,7 +1379,6 @@ func (a *tpm2App) settleTPM2() int {
 			keptSlot = pt.Slot
 		}
 	}
-	secret = ""
 	if keptSlot == "" {
 		return 2
 	}
@@ -1620,7 +1615,6 @@ func (a *tpm2App) rotate() int {
 			}
 		}
 	}
-	secret = ""
 
 	for _, s := range stale {
 		if !a.wipeSlot(dev, s) {
@@ -1661,7 +1655,6 @@ func (a *tpm2App) addPassphrase() int {
 	if err := writeSecretFile(filepath.Join(credDir, "cryptenroll.new-passphrase"), newPw); err != nil {
 		return 1
 	}
-	pin, newPw = "", ""
 	if sigRC := watcher.exitCode(); sigRC != 0 {
 		return sigRC
 	}

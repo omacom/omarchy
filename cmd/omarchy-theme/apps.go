@@ -214,7 +214,7 @@ func tmuxLine(args ...string) string {
 func cmdSetTmux(_ []string, cio cmdIO) error {
 	sessOut, err := exec.Command("tmux", "list-sessions", "-F", "#{session_id}").Output()
 	if err != nil {
-		return nil
+		return nil //nolint:nilerr // no running tmux server is a no-op
 	}
 	var sessions []string
 	for line := range strings.Lines(string(sessOut)) {
@@ -381,7 +381,7 @@ func drawSunsetGrid(w int, bg, fg, acc, red, yel, dark rgb8) []byte {
 	}
 
 	starMix := [3]float64{0.25, 0.4, 0.7}
-	rng := rand.New(rand.NewPCG(1, 1))
+	rng := rand.New(rand.NewPCG(1, 1)) //nolint:gosec // G404: deterministic PRNG for decorative starfield pixels
 	for range w / 5 {
 		setPx(rng.IntN(w), rng.IntN(125), mixRGB8(bg, fg, starMix[rng.IntN(3)]))
 	}
@@ -769,7 +769,7 @@ func cmdSetFoot(_ []string, cio cmdIO) error {
 
 	pidOut, err := exec.Command("pgrep", "-x", "foot").Output()
 	if err != nil {
-		return nil
+		return nil //nolint:nilerr // no running foot instances is a no-op
 	}
 	footPIDs := strings.Fields(string(pidOut))
 	if len(footPIDs) == 0 {
@@ -780,7 +780,7 @@ func cmdSetFoot(_ []string, cio cmdIO) error {
 	_, colors, _ := resolveColorsOrExternal(colorsToml, true, cmdIO{stderr: nil})
 	footOSC, err := oscOrExternal(colorsToml, colors, cio)
 	if err != nil || footOSC == "" {
-		return nil
+		return nil //nolint:nilerr // unavailable OSC palette is a soft no-op
 	}
 
 	alpha := 1.0
@@ -1150,8 +1150,8 @@ func encodeQOI(width, height int, rgb []byte) []byte {
 	var index [64][4]byte
 	var pr, pg, pb byte
 	run := 0
-	total := len(rgb)
-	for i := 0; i < total; i += 3 {
+	total := len(rgb) - len(rgb)%3
+	for i := 0; i+2 < len(rgb); i += 3 {
 		r, g, b := rgb[i], rgb[i+1], rgb[i+2]
 		if r == pr && g == pg && b == pb {
 			run++
@@ -1174,8 +1174,8 @@ func encodeQOI(width, height int, rgb []byte) []byte {
 			vr := int8(r - pr)
 			vg := int8(g - pg)
 			vb := int8(b - pb)
-			vgr := int8(vr - vg)
-			vgb := int8(vb - vg)
+			vgr := vr - vg
+			vgb := vb - vg
 			if vr >= -2 && vr <= 1 && vg >= -2 && vg <= 1 && vb >= -2 && vb <= 1 {
 				out = append(out, byte(0x40|((int(vr)+2)<<4)|((int(vg)+2)<<2)|(int(vb)+2)))
 			} else if vg >= -32 && vg <= 31 && vgr >= -8 && vgr <= 7 && vgb >= -8 && vgb <= 7 {
@@ -1230,9 +1230,9 @@ func decodeQOI(data []byte, maxW, maxH int) (int, int, []byte, []byte, error) {
 			c := index[b1]
 			r, g, b, a = c[0], c[1], c[2], c[3]
 		case b1&0xc0 == 0x40:
-			r += byte(((b1 >> 4) & 3) - 2)
-			g += byte(((b1 >> 2) & 3) - 2)
-			b += byte((b1 & 3) - 2)
+			r += ((b1 >> 4) & 3) - 2
+			g += ((b1 >> 2) & 3) - 2
+			b += (b1 & 3) - 2
 		case b1&0xc0 == 0x80:
 			if pos >= end {
 				return 0, 0, nil, nil, bad
@@ -1503,7 +1503,7 @@ func cmdSetSplashColors(args []string, cio cmdIO) error {
 
 	const packagedPath = "/usr/bin/omarchy-theme-set-splash-colors"
 	const systemDir = "/var/lib/omarchy/login"
-	const credential = "loader/credentials/omarchy-splash.cred"
+	const credential = "loader/credentials/omarchy-splash.cred" //nolint:gosec // G101: systemd-boot credential file path, not a secret
 
 	if os.Geteuid() != 0 {
 		useSudo := isTerminal(cio.stdinFile())

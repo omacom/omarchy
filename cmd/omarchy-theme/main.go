@@ -5,10 +5,10 @@ package main
 
 import (
 	"cmp"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
-	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -215,7 +215,7 @@ func acquireFlock(path string) (*os.File, error) {
 	}
 	for {
 		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if err != syscall.EINTR {
+		if !errors.Is(err, syscall.EINTR) {
 			break
 		}
 	}
@@ -446,8 +446,8 @@ func atomicSymlink(target, link string) error {
 		return err
 	}
 	base := filepath.Base(link)
-	for i := range 64 {
-		tmp := filepath.Join(dir, fmt.Sprintf(".%s.link.%d.%x", base, os.Getpid(), rand.Uint64()+uint64(i)))
+	for range 64 {
+		tmp := filepath.Join(dir, fmt.Sprintf(".%s.link.%d.%s", base, os.Getpid(), rand.Text()[:16]))
 		err := os.Symlink(target, tmp)
 		if errors.Is(err, os.ErrExist) {
 			continue

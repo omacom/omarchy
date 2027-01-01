@@ -2,6 +2,7 @@ package usage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -261,7 +262,11 @@ func (c *fireworksClient) request(path string, query url.Values, body map[string
 	var bodyBytes []byte
 	if body != nil {
 		method = "POST"
-		bodyBytes, _ = json.Marshal(body)
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, &fireworksErr{msg: err.Error()}
+		}
+		bodyBytes = b
 	}
 	raw, err := OpenJSON(method, u, map[string]string{
 		"Authorization": "Bearer " + c.apiKey,
@@ -269,7 +274,8 @@ func (c *fireworksClient) request(path string, query url.Values, body map[string
 		"Content-Type":  "application/json",
 	}, bodyBytes, 15*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
+		var he *HTTPError
+		if errors.As(err, &he) {
 			switch he.Status {
 			case 401:
 				return nil, &fireworksErr{msg: "Fireworks rejected the API key", auth: true}

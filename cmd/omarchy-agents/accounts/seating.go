@@ -619,7 +619,7 @@ func loginKey(provider, home string) (string, error) {
 	}
 	b, err := json.Marshal(oauth) // Go's json.Marshal sorts map keys canonically.
 	if err != nil {
-		return "", nil
+		return "", err
 	}
 	return string(b), nil
 }

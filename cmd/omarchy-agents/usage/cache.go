@@ -1,8 +1,6 @@
 package usage
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
 	"reflect"
@@ -28,8 +26,7 @@ func ScanCachePaths(agentID string, sources []string) (string, string, error) {
 		return "", "", err
 	}
 	identity := strings.Join(sources, "\x00")
-	h := sha1.Sum([]byte(identity))
-	digest := hex.EncodeToString(h[:])[:16]
+	digest := sha1Hex16(identity)
 	return filepath.Join(root, agentID+"-scan-"+digest+".json"),
 		filepath.Join(root, agentID+"-scan-"+digest+".lock"), nil
 }

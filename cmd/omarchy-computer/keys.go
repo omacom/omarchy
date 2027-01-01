@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -215,7 +216,8 @@ func (t *tab) guardKey(combos []string, i int, event object, writes bool, c *con
 	}
 	what.question = func() string { return at.asked(what.label) }
 	paused, err := c.check(what)
-	if f, ok := err.(*failure); ok && i > 0 && f.details["confirmation_required"] == true { // those before it would act again
+	var f *failure
+	if errors.As(err, &f) && i > 0 && f.details["confirmation_required"] == true { // those before it would act again
 		f.message += ". " + strings.Join(combos[:i], " ") + " went through: send only " + strings.Join(combos[i:], " ")
 		return f.with(object{"left": combos[i:]})
 	}

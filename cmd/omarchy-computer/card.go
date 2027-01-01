@@ -55,7 +55,7 @@ func validNumber(number string) bool {
 
 func isTerminal(f *os.File) bool {
 	var is syscall.Termios
-	_, _, err := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&is)))
+	_, _, err := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&is))) //nolint:gosec // G103: TCGETS ioctl requires pointer to Termios struct
 	return err == 0
 }
 

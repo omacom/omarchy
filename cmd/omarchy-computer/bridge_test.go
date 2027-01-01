@@ -92,7 +92,9 @@ func newBridge() *bridge {
 func (b *bridge) send(what object) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.out.Encode(what)
+	if err := b.out.Encode(what); err != nil {
+		panic(err)
+	}
 }
 
 // ask has the test answer.

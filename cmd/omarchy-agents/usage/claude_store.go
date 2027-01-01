@@ -3,7 +3,7 @@ package usage
 import (
 	"bufio"
 	"bytes"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: non-cryptographic on-disk index resume digest compatibility
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -158,7 +158,7 @@ func claudeCodeDigest(path string, length int64) string {
 		return ""
 	}
 	defer f.Close()
-	h := sha1.New()
+	h := sha1.New() //nolint:gosec // G401: matches persisted Claude index digests
 	headLen := length
 	if headLen > claudeCodeIndexHeadBytes {
 		headLen = claudeCodeIndexHeadBytes
@@ -323,7 +323,7 @@ func claudeCodeMoment(val any) (float64, bool) {
 		}
 	}
 	if f, ok := val.(float64); ok {
-		secs := math.Floor(float64(Number(f)))
+		secs := float64(Number(f))
 		if secs > 10_000_000_000 {
 			return secs / 1000.0, true
 		}
@@ -427,7 +427,7 @@ func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry,
 	mtime := info.ModTime().UnixNano()
 	var dev, ino uint64
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		dev, ino = uint64(st.Dev), uint64(st.Ino)
+		dev, ino = st.Dev, st.Ino
 	}
 	if prev != nil && prev.Size == size && prev.MtimeNs == mtime && prev.Dev == dev && prev.Ino == ino {
 		return prev, nil
@@ -1058,7 +1058,7 @@ func loadClaudeParsedStore(projects string, useIndex bool, reread bool) *claudeP
 			if err != nil || fe.Size != info.Size() || fe.MtimeNs != info.ModTime().UnixNano() {
 				return false
 			}
-			if st, ok := info.Sys().(*syscall.Stat_t); ok && (fe.Dev != uint64(st.Dev) || fe.Ino != uint64(st.Ino)) {
+			if st, ok := info.Sys().(*syscall.Stat_t); ok && (fe.Dev != st.Dev || fe.Ino != st.Ino) {
 				return false
 			}
 		}

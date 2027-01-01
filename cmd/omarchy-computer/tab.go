@@ -211,7 +211,7 @@ func (t *tab) js(expression string, into any, how way) error {
 			err = fail("The page's script failed: %s", why)
 		}
 		if err != nil {
-			if attempt == 1 && err != errDialog && strings.Contains(strings.ToLower(why), "context") {
+			if attempt == 1 && !errors.Is(err, errDialog) && strings.Contains(strings.ToLower(why), "context") {
 				t.context, t.script = 0, 0 // the page moved on to a new document
 				continue
 			}
@@ -411,7 +411,7 @@ func (t *tab) waitLoaded(mark int, started bool) string {
 			}
 			there, err := ask[*view](t, "window.__omarchy.written().then(there => there && window.__omarchy.settle(80, 250)).then(there => there ? ("+look+") : null)",
 				way{wait: 10 * time.Second, acts: true})
-			if err == errDialog {
+			if errors.Is(err, errDialog) {
 				return ""
 			}
 			if err == nil && there != nil && len(there.Controls) >= 5 && !there.Bare {
@@ -428,7 +428,7 @@ func (t *tab) waitLoaded(mark int, started bool) string {
 		}
 		if !started {
 			state, err := ask[string](t, "document.readyState", way{wait: time.Second, acts: true})
-			if err == errDialog {
+			if errors.Is(err, errDialog) {
 				return ""
 			}
 			loading = state != "complete"
