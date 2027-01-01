@@ -234,34 +234,30 @@ self_test
 pass "the scan flags bare pkexec names, pkexec as an AUR elevator, and a caller PATH handed to sudo"
 
 declare -A FORMS=()
-scanned=0
-while IFS= read -r -d '' file; do
-  scanned=$((scanned + 1))
-done < <(git -C "$ROOT" ls-files -z -- "${SCAN_DIRS[@]}")
+scan_dir=$(mktemp -d)
+trap 'rm -rf "$scan_dir"' EXIT
 
+cd "$ROOT"
+git ls-files -z -- "${SCAN_DIRS[@]}" >"$scan_dir/tracked" || fail "list tracked files"
+files=()
+while IFS= read -r -d '' file; do
+  [[ -L $file ]] || files+=("$file")
+done <"$scan_dir/tracked"
+
+scanned=${#files[@]}
 ((scanned > 100)) || fail "the scan reaches bin/, install/, migrations/, default/ and shell/" \
   "only $scanned files found"
 pass "the scan reaches bin/, install/, migrations/, default/ and shell/ ($scanned files)"
 
-# Only lines that mention pkexec or set PATH can match, so let git find them.
-set +e
-scan_output=$(git -C "$ROOT" grep -n -I -E -e 'pkexec' -e 'PATH=' -- "${SCAN_DIRS[@]}")
-scan_status=$?
-set -e
-# git grep: 0=matches, 1=no matches (both fine); >=2 real error
-if (( scan_status > 1 )); then
-  echo "FAIL: source scan errored (git grep exit $scan_status) - results incomplete" >&2
-  exit 1
-fi
-while IFS= read -r match; do
-  [[ $match =~ ^([^:]+):([0-9]+):(.*)$ ]] || continue
-  file=${BASH_REMATCH[1]}
-  lineno=${BASH_REMATCH[2]}
-  line=${BASH_REMATCH[3]}
+# git grep can return success after a read error if another file matched.
+grep -nHIZ -e 'pkexec' -e 'PATH=' -- "${files[@]}" >"$scan_dir/matches" ||
+  (( $? == 1 )) || fail "read all tracked files"
+
+while IFS= read -r -d '' file && IFS= read -r match; do
   [[ -v FORMS[$file] ]] || FORMS["$file"]=$(file_forms "$file")
   [[ -n ${FORMS[$file]} ]] || continue
-  scan_line "$file" "$lineno" "$line" "${FORMS[$file]}"
-done <<< "$scan_output"
+  scan_line "$file" "${match%%:*}" "${match#*:}" "${FORMS[$file]}"
+done <"$scan_dir/matches"
 
 if ((${#FINDINGS[@]} > 0)); then
   fail "root never resolves a program name through the caller's PATH" \
