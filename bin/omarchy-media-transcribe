@@ -26,6 +26,8 @@ TEXT_SECONDS = 15
 SUBTITLE_SECONDS = 6
 LIMIT_SECONDS = 30
 SUBTITLE_LINE = 42
+# 100 ms of digital silence in 16-bit PCM, including gaps too short for silencedetect.
+GAP = re.compile(rb"\0{%d,}" % (2 * RATE // 10))
 
 
 def decode(media: Path, pcm: str) -> list[tuple[float, float]]:
@@ -62,6 +64,21 @@ def chunks(duration: float, pauses: list[tuple[float, float]], wanted: float) ->
     result.append((start, end))
     start = end
   return [*result, (start, duration)]
+
+
+def spans(samples: bytes, subtitles: bool):
+  """Keep the words on either side of a dropout in separate subtitle requests."""
+  signal = re.search(rb"[^\0]", samples)
+  if not signal:
+    return
+  start = signal.start() // 2
+  if subtitles:
+    for gap in GAP.finditer(samples, start * 2):
+      # A zero byte at either edge can belong to a nonzero 16-bit sample.
+      yield start, (gap.start() + 1) // 2
+      start = gap.end() // 2
+  if start < len(samples) // 2:
+    yield start, len(samples) // 2
 
 
 def transcribe(opener, target: dict, key: str, audio: bytes, language: str | None) -> str:
@@ -153,14 +170,9 @@ def main() -> int:
         first, last = round(start * RATE), round(end * RATE)
         audio.seek(first * 2)
         samples = audio.read((last - first) * 2)
-        # Padding can fill a whole chunk or be shorter than the 300 ms pause
-        # detector catches. Start at the first nonzero 16-bit sample.
-        signal = re.search(rb"[^\0]", samples)
-        if not signal:
-          continue
-        offset = signal.start() // 2
-        if text := transcribe(opener, target, key, samples[offset * 2:], args.language):
-          spoken.append(((first + offset) / RATE, end, text))
+        for left, right in spans(samples, fmt != "txt"):
+          if text := transcribe(opener, target, key, samples[left * 2:right * 2], args.language):
+            spoken.append(((first + left) / RATE, (first + right) / RATE, text))
     if sys.stderr.isatty():
       print("\r\033[K", end="", file=sys.stderr, flush=True)
 

@@ -66,18 +66,22 @@ stub("omarchy-local-ai", f"""echo "$@" >"{root}/resolved"; echo '{json.dumps(tar
 media = root / "a talk.mp4"
 media.write_bytes(b"video")
 
-# Real timestamps matter here. Audio starts two seconds into the video and
-# has no packets from second six to eight. Neither gap should get a subtitle.
+# Audio starts late and drops out twice. The second gap fits inside the
+# last subtitle chunk and is shorter than the pause detector's threshold.
 delayed = root / "delayed.mkv"
 subprocess.run([
   "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=16x16:r=1:d=12",
   "-itsoffset", "2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=16000:d=10",
-  "-af", "asetnsamples=n=1600,aselect='not(between(n,40,59))'",
+  "-af", "asetnsamples=n=1600,aselect='not(between(n,40,59)+between(n,75,76))'",
   "-c:v", "ffv1", "-c:a", "pcm_s16le", str(delayed),
 ], check=True)
 result = run(delayed, "--format", "srt")
 assert result.returncode == 0, result.stderr
-assert result.stdout == "1\n00:00:02,000 --> 00:00:06,000\nPart 1 & more.\n\n2\n00:00:08,000 --> 00:00:12,000\nPart 2 & more.\n", result.stdout
+assert result.stdout == (
+  "1\n00:00:02,000 --> 00:00:06,000\nPart 1 & more.\n\n"
+  "2\n00:00:08,000 --> 00:00:09,500\nPart 2 & more.\n\n"
+  "3\n00:00:09,700 --> 00:00:12,000\nPart 3 & more.\n"
+), result.stdout
 
 # Text: split at the last pause before 15 seconds, else the next one, with nothing left out
 recording(40, [(4, 5), (13, 14), (31, 32)])
