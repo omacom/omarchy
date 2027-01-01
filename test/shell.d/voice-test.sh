@@ -292,6 +292,12 @@ joined = " ".join(out)
 assert "ignore me" not in joined and "https://" not in joined and "**" not in joined and "`" not in joined
 assert "the docs" in joined and len(out) >= 2
 assert sanitize_spoken_text("# Hello **world** `foo`") == "Hello world foo"
+inline_fence = SpokenProseChunker()
+inline_out = inline_fence.feed("Run ```ls -la``` and check the output carefully.") + inline_fence.flush()
+assert inline_out == ["Run", "and check the output carefully."], inline_out
+split_fence = SpokenProseChunker()
+split_out = split_fence.feed("Run ```code``") + split_fence.feed("` Then continue speaking.") + split_fence.flush()
+assert split_out == ["Run", "Then continue speaking."], split_out
 
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []

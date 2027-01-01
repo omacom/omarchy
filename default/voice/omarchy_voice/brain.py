@@ -171,14 +171,10 @@ class SpokenProseChunker:
     out: list[str] = []
 
     while "```" in self._buf:
-      before, after = self._buf.split("```", 1)
+      before, self._buf = self._buf.split("```", 1)
       if not self._in_code_fence:
         out.extend(self._extract_ready(before, force=True))
-        self._in_code_fence = True
-        self._buf = after.split("\n", 1)[1] if "\n" in after else ""
-      else:
-        self._in_code_fence = False
-        self._buf = after
+      self._in_code_fence = not self._in_code_fence
 
     if self._in_code_fence:
       if len(self._buf) > 4:
