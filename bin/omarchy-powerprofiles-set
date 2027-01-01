@@ -64,9 +64,14 @@ fi
 
 # Release the lock before notifying the shell or running user hooks so they
 # cannot hold it open or deadlock if they invoke omarchy-powerprofiles-set.
-if [[ -n ${lock_fd:-} ]]; then
+# Callers passing OMARCHY_POWERPROFILES_LOCKED=1 own the lock and dispatch
+# the hook themselves after releasing it.
+if [[ ${OMARCHY_POWERPROFILES_LOCKED:-0} != "1" ]]; then
   exec {lock_fd}>&-
 fi
 
 OMARCHY_POWERPROFILES_LOCKED=0 omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true
-OMARCHY_POWERPROFILES_LOCKED=0 omarchy-hook powerprofile-set "$profile" "$action" </dev/null || true
+
+if [[ ${OMARCHY_POWERPROFILES_LOCKED:-0} != "1" ]]; then
+  OMARCHY_POWERPROFILES_LOCKED=0 omarchy-hook powerprofile-set "$profile" "$action" </dev/null || true
+fi

@@ -179,6 +179,31 @@ ON_BATTERY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd
 (( $(wc -l <"$OSD_LOG") == osd_lines )) || fail "cycle --no-osd suppresses OSD"
 pass "power profile cycle --no-osd advances and saves battery preference quietly"
 
+export REENTER_MARKER="$tmp_dir/hook-reentered"
+export REENTER_RESULT="$tmp_dir/hook-reenter-result"
+cat >"$tmp_dir/home/.config/omarchy/hooks/powerprofile-set.d/20-reenter" <<'EOF'
+#!/bin/bash
+[[ ! -e $REENTER_MARKER ]] || exit 0
+touch "$REENTER_MARKER"
+if flock -n "$OMARCHY_POWERPROFILES_STATE_DIR/.lock" true; then
+  "$ROOT/bin/omarchy-powerprofiles-set" ac balanced
+  echo "unlocked-ok" >"$REENTER_RESULT"
+else
+  echo "locked" >"$REENTER_RESULT"
+fi
+EOF
+: >"$HOOK_LOG"
+timeout 5 env ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd ||
+  fail "cycle releases lock before running re-entrant powerprofile-set hook"
+rm -f "$tmp_dir/home/.config/omarchy/hooks/powerprofile-set.d/20-reenter"
+[[ -f $REENTER_RESULT && $(<"$REENTER_RESULT") == "unlocked-ok" ]] ||
+  fail "cycle runs powerprofile-set hook after releasing lock so re-entry succeeds" "$(cat "$REENTER_RESULT" 2>/dev/null || echo missing)"
+[[ $(<"$POWERPROFILES_ACTIVE") == "balanced" ]] ||
+  fail "re-entrant omarchy-powerprofiles-set from cycle hook updates active profile" "$(<"$POWERPROFILES_ACTIVE")"
+[[ $(head -n 1 "$HOOK_LOG") == "performance ac unlocked" ]] ||
+  fail "cycle hook receives resolved profile, source, and released lock" "$(head -n 1 "$HOOK_LOG")"
+pass "cycle releases lock before running re-entrant powerprofile-set hook"
+
 if POWERPROFILES_EMPTY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" 2>/dev/null; then
   fail "cycle fails when no profiles are available"
 fi

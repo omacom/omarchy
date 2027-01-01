@@ -43,7 +43,14 @@ else
 fi
 next_profile=${profiles[next_index]}
 
-OMARCHY_POWERPROFILES_LOCKED=1 omarchy-powerprofiles-set autodetect "$next_profile"
+if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null || true) == "b true" ]]; then
+  source=battery
+else
+  source=ac
+fi
+
+OMARCHY_POWERPROFILES_LOCKED=1 omarchy-powerprofiles-set "$source" "$next_profile"
+exec {lock_fd}>&-
 
 if (( !no_osd )); then
   case "$next_profile" in
@@ -67,3 +74,5 @@ if (( !no_osd )); then
 
   omarchy-osd -i "$icon" -m "$label"
 fi
+
+OMARCHY_POWERPROFILES_LOCKED=0 omarchy-hook powerprofile-set "$next_profile" "$source" </dev/null || true
