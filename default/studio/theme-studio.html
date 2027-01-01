@@ -44,6 +44,16 @@
 }
 #desk > * { position: absolute; font: 0.8cqw/1.06cqw var(--font); color: var(--t-foreground); }
 
+/* Only Desktop moves the stock horizontal sample. A side bar needs its own layout. */
+#desk[data-shows="desktop"][data-sample-bar] { --bar-top: 0cqw; }
+#desk[data-shows="desktop"][data-sample-bar="top"] { --bar-top: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="bottom"] { --bar-bottom: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="left"] { --bar-left: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="right"] { --bar-right: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar] .d-bar { height: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="bottom"] .d-bar { inset: auto 0 0; }
+#desk[data-shows="desktop"]:is([data-sample-bar="left"], [data-sample-bar="right"]) .d-bar { visibility: hidden; }
+
 /* The desktop sits under windows. A dock is above them and can hide when they open. */
 #desk :is(.d-icons, .d-dock) { inset: var(--bar-top, 2.03cqw) var(--bar-right, 0) var(--bar-bottom, 0) var(--bar-left, 0); }
 #desk .d-icons {
@@ -575,6 +585,16 @@
     layer.style.setProperty('--step', `${spacing}cqw`);
     layer.style.setProperty('--label', `${(Number(shell?.font?.body) || 12 * scale) / 19.2}cqw`);
     layer.style.setProperty('--frame', `${(Number(shell?.bar?.frame) || 0) / 19.2}cqw`);
+    const desk = $('desk');
+    if (!desk.dataset.bar) {
+      const side = view.settings.bar?.position;
+      const vertical = side === 'left' || side === 'right';
+      const size = vertical ? shell?.bar?.size_vertical : shell?.bar?.size_horizontal;
+      const base = Number.isFinite(size) && size > 0 ? size : vertical ? 28 : 26;
+      const thickness = Math.max(1, Math.round(base * (shell?.bar?.scale_with_font === false ? 1 : scale)));
+      desk.dataset.sampleBar = vertical || side === 'bottom' ? side : 'top';
+      desk.style.setProperty('--sample-size', `${thickness / 19.2}cqw`);
+    }
     const icons = paintShortcuts(desktop ?? {});
     const dock = paintDock(view, scale);
     const button = $('shows').querySelector('[data-shows="desktop"]');
