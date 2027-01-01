@@ -120,6 +120,23 @@ Item {
     return new Date(day.slice(0, 10) + "T00:00").toLocaleDateString(Qt.locale(I18n.formatLocale), Locale.ShortFormat)
   }
 
+  function pieceLabels(theme) {
+    if (!Array.isArray(theme?.pieces)) return ""
+    const labels = {
+      windows: I18n.t("themeBrowser.pieces.windows"),
+      bar: I18n.t("themeBrowser.pieces.bar"),
+      desktop: I18n.t("themeBrowser.pieces.desktop"),
+      lock: I18n.t("themeBrowser.pieces.lock"),
+      icons: I18n.t("themeBrowser.pieces.icons"),
+      cursors: I18n.t("themeBrowser.pieces.cursors"),
+      fonts: I18n.t("themeBrowser.pieces.fonts"),
+      screensaver: I18n.t("themeBrowser.pieces.screensaver"),
+      splash: I18n.t("themeBrowser.pieces.splash"),
+      sound: I18n.t("themeBrowser.pieces.sound")
+    }
+    return Object.keys(labels).filter(key => theme.pieces.includes(key)).map(key => labels[key]).join(", ")
+  }
+
   function facts(theme) {
     return [
       { label: I18n.t("themeBrowser.starCount"), value: I18n.formatNumber(theme.stars) },
@@ -514,6 +531,24 @@ Item {
             wrapMode: Text.Wrap
             maximumLineCount: 3
             font.pixelSize: Style.font.bodySmall
+          }
+
+          Column {
+            width: parent.width
+            spacing: Style.spacing.xs
+            visible: components.text !== ""
+
+            Line {
+              text: I18n.t("themeBrowser.includes")
+              opacity: 0.6
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Line {
+              id: components
+              text: root.pieceLabels(root.current)
+              wrapMode: Text.Wrap
+            }
           }
 
           Grid {

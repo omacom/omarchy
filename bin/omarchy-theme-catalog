@@ -36,6 +36,7 @@ jq -c --arg url "$CATALOG_URL" --slurpfile metrics "$metrics" '
     | {name: .slug, title: .name, artist: .author.login, mode, stars, added: .added_at, updated: .pushed_at, tags,
         description, license, wallpapers: .backgrounds.count, bytes: .backgrounds.total_bytes, colors,
         installs: ($metrics[0].themes[.slug].total // 0), recent: ($metrics[0].themes[.slug].week // 0),
+        pieces,
         preview: "\($url)/previews/\(.slug)/\(.commit)",
         words: ([.name, .slug, .author.login, .hue] + .tags | join(" ") | ascii_downcase)}]
 ' "$CACHE/themes.json"
