@@ -306,7 +306,7 @@ printf '#!/bin/bash\ntouch "$OMARCHY_PATH/transaction"\n' >"$stub_bin/omarchy-up
 chmod +x "$stub_bin/pacman" "$stub_bin/omarchy-update-pacman"
 update_packages() {
   OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" OMARCHY_TEST_MISE_LOG="$mise_log" \
-    PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-update-system-pkgs"
+    PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-system-pkgs"
 }
 install -m755 "$test_tmp/failing-mise" "$stub_bin/mise"
 install -m755 "$test_tmp/broken-go" "$stub_bin/go"
