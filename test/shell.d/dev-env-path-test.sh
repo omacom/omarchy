@@ -40,7 +40,7 @@ assert_path_present() {
 }
 
 tmpdir=$(mktemp -d)
-trap 'rm -rf "$tmpdir"' EXIT
+trap 'chmod -R u+rwx "$tmpdir" 2>/dev/null || true; rm -rf "$tmpdir"' EXIT
 
 home="$tmpdir/home"
 mkdir -p "$tmpdir/active/bin" "$tmpdir/unrelated/bin"
@@ -124,6 +124,34 @@ rocm_path=$(HOME="$home" PATH=/usr/bin bash -c '. "$1"; printf "%s" "$ROCM_PATH"
 [[ $rocm_path == "$tmpdir/rocm" ]] || fail "env-bootstrap sets ROCM_PATH when ROCm is installed" "actual: $rocm_path"
 pass "env-bootstrap sets ROCM_PATH when ROCm is installed"
 rm -rf "$tmpdir/rocm"
+
+# A dev-linked checkout that is missing or inside another user's 0700 home
+# directory must fall back to /usr/share/omarchy rather than breaking login.
+printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/missing" >"$tmpdir/omarchy.conf"
+mapfile -t missing_result < <(run_bootstrap bash "$bootstrap" "$home" "/usr/bin")
+[[ ${missing_result[0]} == /usr/share/omarchy ]] ||
+  fail "env-bootstrap falls back to /usr/share/omarchy when linked checkout is missing" "actual: ${missing_result[0]}"
+[[ :${missing_result[1]}: != *":$tmpdir/missing/bin:"* ]] ||
+  fail "env-bootstrap does not add a missing checkout bin to PATH" "actual PATH: ${missing_result[1]}"
+pass "env-bootstrap falls back to /usr/share/omarchy when linked checkout is missing"
+
+if (( EUID != 0 )); then
+  mkdir -p "$tmpdir/private/checkout/bin"
+  chmod 000 "$tmpdir/private"
+  printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/private/checkout" >"$tmpdir/omarchy.conf"
+  mapfile -t private_result < <(run_bootstrap bash "$bootstrap" "$home" "/usr/bin")
+  [[ ${private_result[0]} == /usr/share/omarchy ]] ||
+    fail "env-bootstrap falls back to /usr/share/omarchy when linked checkout is unreachable" "actual: ${private_result[0]}"
+  [[ :${private_result[1]}: != *":$tmpdir/private/checkout/bin:"* ]] ||
+    fail "env-bootstrap does not add an unreachable checkout bin to PATH" "actual PATH: ${private_result[1]}"
+  if command -v zsh >/dev/null 2>&1; then
+    mapfile -t private_zsh_result < <(run_bootstrap zsh "$bootstrap" "$home" "/usr/bin")
+    [[ ${private_zsh_result[0]} == /usr/share/omarchy ]] ||
+      fail "env-bootstrap falls back to /usr/share/omarchy under zsh when linked checkout is unreachable" "actual: ${private_zsh_result[0]}"
+  fi
+  chmod 700 "$tmpdir/private"
+  pass "env-bootstrap falls back to /usr/share/omarchy when linked checkout is unreachable"
+fi
 
 # Interactive shell startup caches static starship/zoxide init output keyed by
 # binary fingerprint (invalidating on both newer and older-timestamp replacements)

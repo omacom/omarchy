@@ -7,11 +7,21 @@
 # /etc/omarchy.conf is written by omarchy-dev-link and reset by
 # omarchy-dev-unlink. When absent, force the packaged default instead of
 # preserving a stale inherited value.
-if [ -f /etc/omarchy.conf ]; then
+if [ -f /etc/omarchy.conf ] && [ -r /etc/omarchy.conf ]; then
   . /etc/omarchy.conf
   : "${OMARCHY_PATH:=/usr/share/omarchy}"
 else
   OMARCHY_PATH=/usr/share/omarchy
+fi
+
+# A dev-linked checkout often lives inside one user's 0700 home directory.
+# Fall back to the packaged tree when the configured path is missing or
+# unreachable so other users on the same computer can still log in.
+if [ "$OMARCHY_PATH" != /usr/share/omarchy ]; then
+  if [ ! -d "$OMARCHY_PATH" ] || [ ! -r "$OMARCHY_PATH" ] || [ ! -x "$OMARCHY_PATH" ] ||
+    [ ! -d "${OMARCHY_PATH%/}/bin" ] || [ ! -x "${OMARCHY_PATH%/}/bin" ]; then
+    OMARCHY_PATH=/usr/share/omarchy
+  fi
 fi
 export OMARCHY_PATH
 
