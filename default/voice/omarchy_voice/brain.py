@@ -744,7 +744,7 @@ def try_local_reflex(
 
   if not english:
     # While Omi works on something, or has asked something, this is about that. ";" is the Greek question mark.
-    asked = history and re.search("[?？؟;]", history[-1]["content"])
+    asked = history and re.search("[?？؟;\u037e]", history[-1]["content"])
     known = None if working or asked else commands.known(cleaned, language)
     return _dispatch(*known) if known else None
 
