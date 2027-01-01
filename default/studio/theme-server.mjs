@@ -164,6 +164,27 @@ const newest = dir => Math.max(fs.statSync(dir).mtimeMs, ...visible(dir).map(nam
   return st.isDirectory() ? newest(path.join(dir, name)) : st.mtimeMs;
 }));
 
+// The first picture is the still. As in splashPictureEncode, a gap ends
+// the sequence. Keep the revisions so a redraw under the same name shows up.
+function splashFrames(dir, kind) {
+  const frames = [];
+  for (let i = 1; i <= 16; i++) {
+    const name = `${kind}${i === 1 ? '' : '-' + i}.png`;
+    const st = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
+    if (!st?.isFile() || !st.size || st.size > 8 * 1024 * 1024) break;
+    frames.push({ name, v: st.ctimeMs });
+  }
+  return frames;
+}
+
+function splashPictures(dir) {
+  const splash = isContainedDir(dir, 'splash');
+  if (!splash) return;
+  try {
+    return { unlock: splashFrames(splash, 'unlock'), shutdown: splashFrames(splash, 'shutdown') };
+  } catch {}
+}
+
 // The mode the desktop shows this theme in, as it is now, edits included.
 function appliedMode(slug) {
   try {
@@ -190,6 +211,7 @@ function listThemes() {
       const candidates = listImages(wallpaperDir(slug, false));
       return {
         name: slug,
+        splash: splashPictures(path.dirname(file)),
         title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
         full: path.basename(file) === 'theme.toml',
         cursors: Boolean(isContainedDir(path.join(THEMES_DIR, slug), 'cursors')),
@@ -505,6 +527,44 @@ function still(file, v, size) {
   });
 }
 
+async function sendSplash(req, res, url) {
+  const err = verifyShellSecurity(req, { requireToken: false });
+  if (err) return sendJson(res, 403, { error: err });
+  const slug = url.searchParams.get('theme');
+  const dir = isKnownItem(slug) && isContainedDir(THEMES_DIR, slug);
+  const pictures = dir && splashPictures(dir);
+  const frame = pictures && [...pictures.unlock, ...pictures.shutdown].find(({ name }) => name === url.searchParams.get('name'));
+  const missing = () => sendJson(res, 404, { error: 'No such splash picture' });
+  if (!frame || String(frame.v) !== url.searchParams.get('v')) return missing();
+
+  let fd;
+  try {
+    fd = fs.openSync(path.join(dir, 'splash', frame.name), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    if (fs.readlinkSync(`/proc/self/fd/${fd}`) !== path.join(fs.realpathSync(THEMES_DIR), slug, 'splash', frame.name)) return missing();
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > 8 * 1024 * 1024 || st.ctimeMs !== frame.v) return missing();
+    let data = Buffer.alloc(st.size);
+    if (fs.readSync(fd, data) !== data.length || data.length < 24 || data.readUInt32BE() !== 0x89504e47 ||
+        data.readUInt32BE(12) !== 0x49484452 || data.readUInt32BE(16) * data.readUInt32BE(20) > 8 * 1024 * 1024) return missing();
+    // Omarchy reads one still per file. Do not let an animated PNG play
+    // independently of the sequence or the reduced-motion preference.
+    if (data.includes('acTL')) {
+      data = await new Promise(resolve => {
+        const child = execFile('magick', ['png:-[0]', '-strip', 'png:-'], { encoding: 'buffer', timeout: 1500, maxBuffer: 8 * 1024 * 1024 },
+          (err, png) => resolve(err ? null : png));
+        child.stdin.on('error', () => {}).end(data);
+      });
+      if (!data) return missing();
+    }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+    res.end(data);
+  } catch {
+    missing();
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 async function sendWallpaper(req, res, url) {
   const err = verifyShellSecurity(req, { requireToken: false });
   if (err) return sendJson(res, 403, { error: err });
@@ -526,6 +586,12 @@ async function sendWallpaper(req, res, url) {
 async function themeRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
   const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
+  if (req.method === 'GET' && url.pathname === '/splash-preview') return sendSplash(req, res, url);
+  if (req.method === 'GET' && url.pathname === '/api/animations') {
+    const enabled = await new Promise(resolve => execFile(path.join(OMARCHY_BIN, 'omarchy-hyprland-animations-off'), { timeout: 1000 },
+      err => resolve(err?.code === 1)));
+    return sendJson(res, 200, { enabled });
+  }
   if (req.method !== 'POST' || !action) return;
 
   const body = await readJsonBody(req).catch(() => ({}));

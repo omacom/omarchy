@@ -31,7 +31,7 @@
   display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
 }
 #pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
-#pin > div { display: flex; justify-content: space-between; gap: 8px; }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
@@ -121,6 +121,10 @@
 .d-folio .soft { color: var(--soft); }
 .d-folio .on { background: color-mix(in srgb, var(--t-accent) 18%, transparent); }
 
+#desk #splash-picture { inset: 0; display: grid; place-items: center; background: var(--t-splash_background, var(--t-background)); font-size: 1.8cqw; }
+#desk[data-shows="shutdown"] #splash-picture { background: black; color: white; }
+#desk:is([data-shows="unlock"], [data-shows="shutdown"]) .d-bar { display: none; }
+
 .strip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; color: var(--dim); font-size: 11.5px; }
 .strip-head strong { color: var(--ink); font-size: 12px; }
 #swatches { isolation: isolate; display: flex; flex-wrap: wrap; gap: 10px 12px; font-size: 10.5px; line-height: 1.3; color: var(--dim); }
@@ -146,6 +150,8 @@
 #elements { display: flex; flex-wrap: wrap; gap: 8px 6px; }
 #elements > * { padding: 3px 9px; font-size: 11.5px; }
 #pin .seg { background: var(--background); }
+#shows { flex-wrap: wrap; }
+@container (width < 390px) { #shows button { padding-inline: 5px; font-size: 11px; } }
 #scope { width: max-content; margin: 0 auto 10px; }
 #new-card #scope-hint { display: block; font-size: 11.5px; }
 .locked :is(#looks, #elements button) { pointer-events: none; opacity: 0.55; }
@@ -550,7 +556,7 @@
 
   function paintDesk(view) {
     // A color this theme lacks is cleared, or the last theme's would stay.
-    for (const key of new Set([...ORDER, ...Object.keys(view.palette)])) $('desk').style.setProperty(`--t-${key}`, view.palette[key] ?? '');
+    for (const key of new Set([...ORDER, 'splash_background', ...Object.keys(view.palette)])) $('desk').style.setProperty(`--t-${key}`, view.palette[key] ?? '');
     paintLook(view);
   }
 
@@ -648,6 +654,81 @@
     for (const button of $('modes').children) button.classList.toggle('active', button.dataset.view === shownMode);
   }
 
+  const stillSplash = matchMedia('(prefers-reduced-motion: reduce)');
+  let splashKey, splashTimer;
+
+  function renderSplashes(theme) {
+    for (const [kind, label] of [['unlock', 'Boot'], ['shutdown', 'Shutdown']]) {
+      const button = $('shows').querySelector(`[data-shows="${kind}"]`);
+      if (!theme?.splash?.[kind].length) {
+        if ($('desk').dataset.shows === kind) show('wallpaper');
+        button?.remove();
+      } else if (!button) {
+        const next = kind === 'unlock' && $('shows').querySelector('[data-shows="shutdown"]');
+        const entry = document.createElement('button');
+        entry.dataset.shows = kind;
+        entry.textContent = label;
+        $('shows').insertBefore(entry, next || null);
+      }
+    }
+    paintSplash();
+  }
+
+  // Only the selected screen loads pictures. Keep the still until the whole
+  // animation is ready, including while an agent replaces individual frames.
+  async function paintSplash() {
+    const kind = $('desk').dataset.shows;
+    const frames = findTheme(activeItem)?.splash?.[kind];
+    const key = frames?.length && !document.hidden ? JSON.stringify([activeItem, frames, stillSplash.matches]) : '';
+    if (key === splashKey) return;
+    splashKey = key;
+    clearInterval(splashTimer);
+    $('splash-picture')?.remove();
+    if (!key) return;
+
+    const screen = document.createElement('div');
+    screen.id = 'splash-picture';
+    $('desk').append(screen);
+    const images = [];
+    let width, height;
+    try {
+      for (const frame of frames) {
+        if (!screen.isConnected) return;
+        const image = new Image();
+        image.alt = kind === 'unlock' ? 'Drive unlock artwork' : 'Shutdown artwork';
+        image.src = `/splash-preview?${new URLSearchParams({ theme: activeItem, ...frame })}`;
+        await image.decode();
+        if (!screen.isConnected) return;
+        if (!images.length) {
+          width = image.naturalWidth;
+          height = image.naturalHeight;
+        }
+        if (image.naturalWidth !== width || image.naturalHeight !== height) return;
+        // Mark.qml enlarges small pixel art in whole steps.
+        const fit = Math.min(960 / width, (kind === 'unlock' ? 600 : 540) / height);
+        const pixel = width <= 320 && height <= 200;
+        image.style.width = `${width * (pixel ? Math.floor(fit) : Math.min(1, fit)) * 0.06}cqw`;
+        if (pixel) image.style.imageRendering = 'pixelated';
+        images.push(image);
+        if (images.length === 1) {
+          screen.append(image);
+          if (frames.length === 1 || stillSplash.matches || width * height * frames.length > 8 * 1024 * 1024) return;
+          if (!(await api('GET', '/api/animations')).enabled) return;
+        }
+      }
+    } catch {
+      if (!images.length) screen.textContent = 'Could not load the splash picture';
+      return;
+    }
+    let index = 0;
+    splashTimer = setInterval(() => {
+      index = (index + 1) % images.length;
+      screen.replaceChildren(images[index]);
+    }, 140);
+  }
+  stillSplash.addEventListener('change', paintSplash);
+  document.addEventListener('visibilitychange', paintSplash);
+
   function renderProblems() {
     const running = chatOf(activeItem).running;
     $('problems').classList.toggle('hidden', !problems.length || running);
@@ -697,6 +778,7 @@
       renderWallpapers(view);
       renderProblems();
     }
+    renderSplashes(theme);
     updateDeck();
   }
 
@@ -778,6 +860,7 @@
   });
   function show(what) {
     $('desk').dataset.shows = what;
+    paintSplash();
     for (const button of $('shows').children) button.classList.toggle('active', button.dataset.shows === what);
   }
   $('shows').addEventListener('click', e => { if (e.target.dataset.shows) show(e.target.dataset.shows); });

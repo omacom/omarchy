@@ -109,6 +109,7 @@ try {
   assert.equal((await change('set', { key: 'colors.accent', value: '#000000' })).status, 403, 'changes need the page session');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).status, 403);
 
+  assert.equal((await request('GET', '/splash-preview?theme=tea-house&name=unlock.png')).status, 403);
   const page = await request('GET', ready.bootUrl.slice(ready.shellOrigin.length));
   assert.equal(page.status, 200);
   assert.ok(!page.text.includes('/*STUDIO_'), 'the shared style and script are filled in');
@@ -208,6 +209,21 @@ try {
   const { problems } = (await request('POST', '/api/theme/check', { theme: 'my_theme.v2' })).json();
   assert.ok(!problems.some(p => p.includes('1-waves.webp is bright')), 'only the first frame of an animation is measured');
   fs.rmSync(legacy, { recursive: true });
+
+  // Studio follows consecutive splash frames only, and rechecks a picture
+  // even if its folder was replaced after it was listed.
+  const splash = path.join(theme, 'splash');
+  fs.mkdirSync(splash);
+  for (const n of ['', '-2', '-4']) fs.copyFileSync(path.join(root, 'themes/omarchy-95/splash/unlock.png'), path.join(splash, `unlock${n}.png`));
+  const frames = (await state()).find(t => t.name === 'tea-house').splash.unlock;
+  assert.deepEqual(frames.map(f => f.name), ['unlock.png', 'unlock-2.png']);
+  const frame = () => request('GET', `/splash-preview?${new URLSearchParams({ theme: 'tea-house', ...frames[1] })}`);
+  assert.equal((await frame()).status, 200);
+  fs.renameSync(splash, splash + '-old');
+  fs.symlinkSync(splash + '-old', splash);
+  assert.equal((await frame()).status, 404);
+  fs.unlinkSync(splash);
+  fs.rmSync(splash + '-old', { recursive: true });
 
   // A colors.toml can turn light, and can't name another folder as its mode.
   const plain = path.join(themes, 'plain');
