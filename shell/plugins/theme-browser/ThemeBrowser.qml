@@ -457,6 +457,13 @@ Item {
               text: root.current ? I18n.t("themeBrowser.byArtist").arg(root.current.artist) : ""
               opacity: 0.6
             }
+
+            Line {
+              visible: text !== ""
+              text: root.current?.minimumVersion ? I18n.t("themeBrowser.minimumVersion").arg(root.current.minimumVersion) : ""
+              wrapMode: Text.Wrap
+              font.pixelSize: Style.font.bodySmall
+            }
           }
 
           Row {
