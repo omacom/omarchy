@@ -61,14 +61,16 @@ hl.config({
 
 -- Start XWayland on demand when the first X11 client connects, and attach a
 -- running fcitx5 once it comes up. Guarded because a running Hyprland reloaded
--- during an update can predate xwayland:lazy.
+-- during an update can predate xwayland:lazy. Ignore the benign already-exists
+-- reply when omarchy-fcitx5.service attached to DISPLAY first.
 if hl.get_config("xwayland.lazy") ~= nil then
   hl.config({ xwayland = { lazy = true } })
   hl.on("xwayland.ready", function(display)
     if type(display) == "string" and display:match("^:%d+$") then
       hl.exec_cmd(
-        "busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s "
+        "err=$(busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s "
           .. display
+          .. ' 2>&1) || { rc=$?; case "$err" in *"X11 connection already exists"*) exit 0 ;; esac; [ -n "$err" ] && printf "%s\\n" "$err" >&2; exit "$rc"; }'
       )
     end
   end)
