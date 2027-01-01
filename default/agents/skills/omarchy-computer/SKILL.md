@@ -96,6 +96,10 @@ A program that sends many commands keeps one process open with `omarchy agent co
 
 `omarchy agent computer do "Set the port to 8080" --window Settings` hands a small task in one window to the local model that is running, or to the one at `--url` and `--model`. The window's text goes to that model, so give an address off this machine only when the person is fine with that. It exits 0 when the model says it is done, and otherwise prints why it stopped. Check the result yourself, as after any action. Work a task yourself unless the person asked for this.
 
+`--also <window>,<window>` names other windows it may work in for the same task, and `--web` lets it look something up or get it done on the web. In a window that lists no controls it works from screenshots, if the model can see.
+
+Omi keeps talking with it through `--talk`: each line on its input is something the person says meanwhile, such as a correction, and each line of its output is JSON, a `step`, a `note` or the `end` of what was asked so far. It ends when its input closes.
+
 ## Showing the person where something is
 
 When the person asks where something is or how to do it themselves, point at it instead of pressing it:

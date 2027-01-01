@@ -1,4 +1,7 @@
 #!/bin/bash
+# omarchy:exclusive
+# Its passphrase-prompt assertions require compositor keyboard focus, which a
+# window opened by another test steals.
 
 set -euo pipefail
 
@@ -54,6 +57,9 @@ source = source.replace('  id: root', `  id: root
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
+  property alias testRowsUpdate: wifiRowsUpdate
+  property alias testOrderSettle: wifiOrderSettle
+  property alias testScanRestart: scanRestart
   property alias testBarButton: button`)
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
@@ -73,7 +79,7 @@ SH
   chmod +x "$stage/bin/omarchy-rollcall"
   # Preview uses only synthetic details, never the host's SSID or addresses.
   # Normal assertions keep the details empty to exercise missing-route handling.
-  printf '#!/bin/bash\nif [[ -n ${NETWORK_TEST_PORTAL_IFACE:-} ]]; then\n  printf "portal_iface\\t%%s\\n" "$NETWORK_TEST_PORTAL_IFACE"\nfi\nif [[ -n ${NETWORK_TEST_PREVIEW:-} ]]; then\n  printf "type\\twifi\\niface\\ttest-wifi\\nssid\\tGuest Wi-Fi\\nip\\t192.0.2.10\\ngateway\\t192.0.2.1\\n"\nfi\n' >"$stage/bin/omarchy-network-status"
+  printf '#!/bin/bash\nif [[ -n ${NETWORK_TEST_PORTAL_IFACE:-} ]]; then\n  printf "portal_iface\\t%%s\\n" "$NETWORK_TEST_PORTAL_IFACE"\nfi\nif [[ -n ${NETWORK_TEST_ETHERNET_IFACE:-} ]]; then\n  printf "iface\\t%%s\\nip\\t10.0.2.15\\nprefix\\t24\\ngateway\\t10.0.2.2\\ntype\\tethernet\\n" "$NETWORK_TEST_ETHERNET_IFACE"\nelif [[ -n ${NETWORK_TEST_PREVIEW:-} ]]; then\n  printf "type\\twifi\\niface\\ttest-wifi\\nssid\\tGuest Wi-Fi\\nip\\t192.0.2.10\\ngateway\\t192.0.2.1\\n"\nfi\n' >"$stage/bin/omarchy-network-status"
   chmod +x "$stage/bin/omarchy-network-status"
   printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "$NETWORK_TEST_WIFI_LOG"\n' >"$stage/bin/omarchy-network-wifi"
   chmod +x "$stage/bin/omarchy-network-wifi"
@@ -156,3 +162,21 @@ NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIRED_DISCONNECTED=1 NETWORK_TEST_WIFI_RO
   NETWORK_TEST_WIFI_REASON=no-interface \
   run_panel "network laptop wired unplugged and missing wifi"
 pass "network popover distinguishes a missing Wi-Fi adapter from an unplugged wired desktop and points at omarchy rollcall wifi"
+
+stage_panel scan-churn
+cat >>"$stage/bin/omarchy-network-wifi" <<'SH'
+if [[ ${!#} == "Net30" ]]; then
+  [[ $* == "connect --password-stdin --interface test-wifi -- Net30" ]] || exit 1
+  IFS= read -r -t 5 passphrase || exit 1
+  [[ $passphrase == "test-only" ]] || exit 1
+  echo "Secrets were required" >&2
+  exit 1
+fi
+SH
+run_panel "network scan churn"
+pass "network rows and an open passphrase prompt survive scans that change, add and drop networks"
+
+stage_panel networkd-ethernet
+NETWORK_TEST_BACKEND_NONE=1 NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_ETHERNET_IFACE=enp0s7 \
+  run_panel "network systemd-networkd ethernet"
+pass "network panel shows connected Ethernet when systemd-networkd manages the route without NetworkManager"

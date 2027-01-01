@@ -1,45 +1,43 @@
 # Eastóscadh Téacs & Deachtú
 
-Dhá bhealach le téacs a fháil gan é a chlóscríobh: tarraing amach as rud ar bith ar an scáileán é, nó labhair é.
+Dhá bhealach chun téacs a fháil gan é a chlóscríobh: é a tharraingt amach as aon rud ar an scáileán, nó é a labhairt.
 
 ### Eastóscadh Téacs
 
-Buail `Super + Ctrl + Print Screen` chun réigiún ar an scáileán a roghnú le haghaidh eastóscadh téacs. Déanfaidh Tesseract, inneall OCR (aithint téacs) foinse oscailte, an rogha sin a thiontú go téacs go tapa ansin agus é a chur ar an ngearrthaisce. Ansin ní gá duit ach `Super + V` a bhualadh chun é a ghreamú. Tá sé ar fáil freisin faoi _Truicear > Gabháil_ sa roghchlár Omarchy, in éineacht leis na [huirlisí gabhála](14-screenshots-recording.md) eile.
+Brúigh `Super + Ctrl + Print Screen` chun réigiún ar an scáileán a roghnú le haghaidh eastóscadh téacs. Ansin tiontóidh Tesseract, inneall OCR (aithint téacs) foinse oscailte, an roghnú sin ina théacs go tapa agus cuirfidh sé ar an ngearrthaisce é. Ansin níl le déanamh agat ach `Super + V` a bhrú chun greamú. Tá sé faoi _Trigger > Capture_ freisin sa roghchlár Omarchy, in éineacht leis na [huirlisí gabhála](14-screenshots-recording.md) eile.
 
-Tá sé seo an-chabhrach chun seoltaí a ghabháil as buntásca íomhánna nó uimhreacha gutháin atá leabaithe i gceannlínte suíomhanna gréasáin.
+Tá sé seo an-chabhrach chun seoltaí a tharraingt amach as buntásca íomhánna nó uimhreacha gutháin atá leabaithe i gceannlínte suíomhanna gréasáin.
 
-![Fógra a dheimhníonn gur cóipeáladh téacs ón rogha chuig an ngearrthaisce](images/text-extraction.webp)
+![Fógra a dheimhníonn gur cóipeáladh téacs ón roghnú chuig an ngearrthaisce](images/text-extraction.webp)
 
 ### Deachtú
 
 Coinnigh `Right Alt` síos agus labhair, agus beidh an téacs deachtaithe le feiceáil sa réimse ionchuir atá i bhfócas. Nó brúigh `Alt + Space` chun tosú ag deachtú agus arís chun stopadh.
 
-Tacaítear le ceithre chúlsheirbhís deachtaithe (na cláir a dhéanann an tras-scríobh), agus oibríonn na heochracha aicearra céanna le gach ceann acu. Roghnaigh ceann trí _Socrú > Réamhshocruithe > Deachtú_ sa roghchlár Omarchy. Má roghnaíonn tú cúlchóras, suiteálfar é más gá agus déanfar é mar réamhshocrú don deachtú é.
+Tacaítear le dhá chúlra deachtúcháin (na cláir a dhéanann an trascríobh), agus oibríonn na haicearraí céanna leis an dá cheann. Roghnaigh ceann trí _Setup > Dictation > Engine_ sa roghchlár Omarchy. Suiteálann roghnú cúlra é más gá agus déanann sé an réamhshocrú é le haghaidh deachtúcháin.
 
-| Cúlchóras | Conas a oibríonn sé | Socruithe |
+| Cúlra | Conas a oibríonn sé | Socruithe |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | An réamhshocrú ar shuiteálacha úra i ngach teanga eile, ag úsáid próiseála néil gan íoslódálacha samhlacha as líne | A fhuinneog socruithe féin, áit a roghnaíonn tú próiseáil néil nó próiseáil áitiúil. Coinníonn `omarchy update` suas chun dáta é |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | An réamhshocrú ar shuiteálacha úra in Araibis, i Sínis, in Ollainnis, i mBéarla, i bhFraincis, i nGearmáinis, i nGréigis, in Iodáilis, i Seapáinis, i gCóiréis, i bPolainnis, i bPortaingéilis, i Spáinnis agus i Vítneaimis, agus aithníonn sé leis féin cé acu díobh atá á labhairt agat. Ritheann sé go hiomlán ar do mheaisín, gan chuntas ná seirbhís chúlra ar bith. Íoslódáil 430MB, móide thart ar 440MB ar Intel Panther Lake, áit a ritheann sé ar an NPU. Baineann sé “um”anna agus tosuithe bréagacha amach freisin | Níl aon rud le socrú. Clóscríobhann sé ag gach sos agus tú ag labhairt. Fad a bhíonn sé ag éisteacht, sosann ceol agus físeáin, taispeántar deilbhín micreafóin sa bharra uachtarach agus leanann lonrú do ghuth feadh bhun na fuinneoige |
-| [Voxtype](https://voxtype.io/) | Ritheann sé ar do mheaisín. Lódálann sé bunmhúnla Béarla a thógann 150MB | Athraigh an múnla le `voxtype setup model`, agus socruithe eile in `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Ritheann sé ar do mheaisín. Íoslódálann sé a mhúnla cainte le linn an tsocraithe agus ritheann sé mar sheirbhís úsáideora `hex.service` | Oscail a fhuinneog ón deilbhín tráidire sa bharra uachtarach nó trí `hex` a rith chun an múnla agus socruithe eile a athrú |
+| [Superwhisper](https://superwhisper.com/) | An réamhshocrú ar shuiteálacha úra i ngach teanga eile, áit a suiteálann brú `Alt + Space` don chéad uair é (íoslódáil 65MB). Úsáideann sé próiseáil scamall gan íoslódálacha samhlacha as líne | A fhuinneog socruithe féin, áit a roghnaíonn tú próiseáil scamall nó logánta. Coinnítear cothrom le dáta é le `omarchy update` |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | An réamhshocrú ar shuiteálacha úra in Araibis, Sínis, Ollainnis, Béarla, Fraincis, Gearmáinis, Gréigis, Iodáilis, Seapáinis, Cóiréis, Polainnis, Portaingéilis, Spáinnis agus Vítneaimis, agus aithníonn sé leis féin cé acu díobh a labhraíonn tú. Ritheann sé go hiomlán ar do mheaisín, gan chuntas ná seirbhís chúlra. Íoslódáil 430MB, móide thart ar 440MB ar Intel Panther Lake, áit a ritheann sé ar an NPU. Baineann sé "um"anna agus tosuithe bréagacha amach freisin | Níl aon rud le socrú. Clóscríobhann sé ar aon iarraidh nuair a stopann tú, nó de réir mar a labhraíonn tú le _Setup > Dictation > Live_. Tagann ainmneacha san fhuinneog a ndeachtaíonn tú inti amach i gceart, mar léann sé an fhuinneog fad a labhraíonn tú, gan aon rud a stóráil ná a sheoladh. Liostaigh ainmneacha agus téarmaí eile a fhaigheann sé mícheart faoi _Setup > Dictation > Words_, ceann amháin in aghaidh na líne. Nuair a bhíonn sé ag éisteacht, sosann ceol agus físeáin, taispeántar deilbhín micreafóin sa bharra uachtarach agus leanann lonrú do ghuth feadh bhun na fuinneoige |
 
-Rith `omarchy default dictation` chun a fheiceáil cé acu ceann atá roghnaithe.
+Rith `omarchy default dictation` le feiceáil cé acu atá roghnaithe.
 
-Cúpla rud ba chóir a bheith ar eolas agat faoi na heochracha:
+Cúpla rud ar cheart eolas a bheith agat orthu faoi na heochracha:
 
-- Tosaíonn `Right Alt` an deachtú freisin nuair a úsáidtear in éineacht le mionathraitheoir eile é, mar sin bain úsáid as `Left Alt` le haghaidh eochracha aicearra a dteastaíonn Alt uathu.
-- Ar leagan amach méarchláir ina bhfuil `Right Alt` ina AltGr, lena n-áirítear nuair is leagan amach é sin a aistríonn tú chuige, coinnigh síos leis féin é ar feadh nóiméid chun deachtú. Nuair a bhrúitear AltGr in éineacht le heochair eile, clóscríobhann sé a charachtar fós.
-- Má roghnaíonn tú Superwhisper, díchumasaítear a eochair aicearra choinneála féin agus socraítear a scorán féin go `Ctrl + Alt + Space`, rud a choinníonn ar leith ó eochracha taifeadta Omarchy é. Teastaíonn ar a laghad eochair aicearra taifeadta amháin dá chuid féin ó Superwhisper, agus fanann a eochair aicearra chealaithe ar fáil. Ní gá aon chumraíocht Superwhisper in `~/.config/hypr/`.
-- Má shocraigh tú an deachtú sular tháinig `Alt + Space` chun bheith ina réamhshocrú, d’fhéadfadh sé go bhfuil `F9` agat fós le haghaidh brú-agus-labhair nó `Super + Ctrl + X` chun an deachtú a scoránú. Úsáideann painéal na ngníomhairí `Super + Ctrl + X` freisin. Chun na heochracha sin a shaoradh d’aipeanna agus don phainéal, bain aon cheangail deachtaithe oidhreachta faoi _Socrú > Méarchlár > Ceangail Eochracha_.
+- Tosaíonn `Right Alt` an deachtú freisin nuair a úsáidtear é in éineacht le mionathraitheoir eile, mar sin úsáid `Left Alt` le haghaidh aicearraí a dteastaíonn Alt uathu.
+- Ar leaganacha amach méarchláir ina bhfuil `Right Alt` ina AltGr, lena n-áirítear nuair is leagan amach é a aistríonn tú chuige, coinnigh síos leis féin é ar feadh nóiméid chun deachtú. Clóscríobhann AltGr a charachtar fós nuair a bhrúitear é in éineacht le heochair eile.
+- Díchumasaíonn roghnú Superwhisper a aicearra coinnithe féin agus socraíonn sé a scorán féin chuig `Ctrl + Alt + Space`, agus é á choinneáil ar leith ó eochracha taifeadta Omarchy. Teastaíonn ó Superwhisper aicearra taifeadta amháin ar a laghad dá chuid féin, agus fanann a aicearra cealaithe ar fáil. Níl aon chumraíocht Superwhisper ag teastáil in `~/.config/hypr/`.
+- Má shocraigh tú deachtú sular tháinig `Alt + Space` chun bheith ina réamhshocrú, seans go bhfuil `F9` fós agat le haghaidh brú-agus-labhair nó `Super + Ctrl + X` chun deachtú a scoránú. Úsáideann painéal na ngníomhairí `Super + Ctrl + X` freisin. Chun na heochracha sin a shaoradh d'aipeanna agus don phainéal, bain aon cheangail deachtúcháin oidhreachta faoi _Setup > Keyboard > Keybindings_.
 
-Le haghaidh d’eochracha aicearra agus do scripteanna féin, bain úsáid as `omarchy dictation start`, `omarchy dictation stop`, agus `omarchy dictation toggle`. Láimhseálann an cúlchóras roghnaithe an taifeadadh agus an tras-scríobh.
+Le haghaidh d'aicearraí agus do scripteanna féin, úsáid `omarchy dictation start`, `omarchy dictation stop`, agus `omarchy dictation toggle`. Láimhseálann an cúlra roghnaithe an taifeadadh agus an trascríobh.
 
-### Cúlchóras eile a chur leis
+### Cúlra eile a chur leis
 
-Is féidir le cúlchórais bhreise comhtháthú gan Omarchy a athrú:
+Is féidir le cúlraí breise comhtháthú gan Omarchy a athrú:
 
-- Cuir comhad inrite ar fáil darb ainm `omarchy-dictation-<backend>` ar `PATH` a ghlacann le `start`, `stop`, agus `toggle` agus a fhilleann go pras, le stádas neamh-nialasach ar theip. Caithfidh `stop` a bheith rathúil nuair atá an soláthraí díomhaoin nó nuair nach bhfuil sé ar fáil.
-- Cuir `omarchy-install-dictation-<backend>` ar fáil le haghaidh an tsocraithe; seolann `omarchy default dictation <backend>` é. Cumraíonn sé an soláthraí agus glaonn sé `omarchy-dictation-use <backend>` tar éis socrú rathúil, rud a stopann an cúlchóras roimhe seo agus a shábhálann an rogha.
-- Úsáideann ainmneacha cúlchóras litreacha beaga, digití, agus fleiscíní.
-- Cuir iontráil roghchláir Réamhshocruithe leis trí shíneadh roghchláir Omarchy chun an roghnóir sin a ghlaoch.
+- Cuir comhad inrite ar fáil darbh ainm `omarchy-dictation-<backend>` ar `PATH` a ghlacann le `start`, `stop`, agus `toggle` agus a fhilleann go pras, le stádas neamh-nialasach ar theip. Caithfidh `stop` éirí leis nuair atá an soláthraí díomhaoin nó dorochtana.
+- Cuir `omarchy-install-dictation-<backend>` ar fáil le haghaidh socraithe; seolann `omarchy default dictation <backend>` é. Cumraíonn sé an soláthraí agus glaonn sé `omarchy-dictation-use <backend>` tar éis socrú rathúil, rud a stopann an cúlra roimhe seo agus a shábhálann an rogha.
+- Úsáideann ainmneacha cúlra litreacha cás íochtair, digití, agus fleiscíní.
+- Cuir iontráil roghchláir faoi `setup.dictation.engine` trí shíneadh roghchláir Omarchy chun an roghnóir sin a ghlaoch.
 - Is féidir le comhtháthú roghnach deisce a bheith in `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.

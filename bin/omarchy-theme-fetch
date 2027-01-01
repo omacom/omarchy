@@ -20,7 +20,7 @@ marker=".git/omarchy-marketplace"
 # it's added here. The last one keeps a folder from passing as a file, since
 # "evil.png/" would bring all that's in it.
 FILES=(
-  "*.toml" light.mode
+  "*.toml" light.mode btop.theme chromium.theme keyboard.rgb
   "*.jpg" "*.jpeg" "*.png" "*.gif" "*.bmp" "*.webp" "*.svg" "*.svg.tpl"
   "*.mp4" "*.m4v" "*.mov" "*.webm" "*.mkv" "*.avi"
   "*.mp3" "*.ogg" "*.wav"

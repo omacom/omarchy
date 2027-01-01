@@ -106,6 +106,7 @@ TestCase {
     compare(String(Commons.Color.muted), "#223344")
     compare(String(Commons.Color.cyan), "#334455")
     compare(String(Commons.Color.magenta), "#556677")
+    compare(Commons.Color.hues.join(" "), "#aa1122 #bbcc33 #556677 #334455")
 
     // Splash overrides take precedence without affecting the desktop palette.
     Commons.Color.loadColors(
@@ -148,6 +149,7 @@ TestCase {
     compare(String(Commons.Color.muted), "#cacccc")
     compare(String(Commons.Color.cyan), "#cacccc")
     compare(String(Commons.Color.magenta), "#cacccc")
+    compare(Commons.Color.hues.length, 0)
 
     // Explicit keys still beat Base24 aliases regardless of key order.
     Commons.Color.loadColors(
