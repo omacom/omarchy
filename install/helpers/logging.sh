@@ -91,6 +91,7 @@ omarchy_leaf_platform() {
       ;;
     hardware/qualcomm/* | \
       hardware/anduril/* | \
+      hardware/acer/fix-acer-aspire-14-ai-speakers.sh | \
       hardware/acer/fix-acer-aspire-16-ai-speakers.sh | \
       hardware/acer/fix-acer-aspire-16-ai-boot.sh | \
       hardware/acer/fix-acer-swift-spin-14-ai-boot.sh | \
