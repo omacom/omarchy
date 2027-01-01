@@ -140,7 +140,7 @@ _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
 _QUOTE_RE = re.compile(r"^\s*(?:>\s?)+(?!=)", re.MULTILINE)
 # A star between two numbers or words is a sum.
-_MARKDOWN_DECOR_RE = re.compile(r"(?<!\S)#+|(?!(?<=\d)\*\d|(?<=[\w)] )\* [\w(-])[*_~]+")
+_MARKDOWN_DECOR_RE = re.compile(r"(?<!\S)#+|(?!(?<=\d)\*[\d(]|(?<=[\w)] )\* [\w(-])[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
