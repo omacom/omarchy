@@ -345,6 +345,8 @@ Item {
       root.openApps()
       return
     }
+    // Like the grid, a launcher never stacks on the root menu.
+    if (!root.appsOpen) root.shell.hide("omarchy.menu")
     // Without a dock to hang from, the launcher still learns which screen to
     // place itself on: the focused one.
     var monitor = Hyprland.focusedMonitor

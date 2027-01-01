@@ -284,6 +284,11 @@ assert(appGrid.opened && hidden[0] === 'omarchy.menu', 'opening the app grid hid
 appsCtx.openApps('google')
 assert(appGrid.search === 'google', 'the app grid opens with a search typed in')
 
+const launcherCtx = { appGrid: { opened: false }, Hyprland: {}, root: { launcher: 'acme.start-menu', appsOpen: false, position: 'bottom', shell: { hide(id) { hidden.push(id) }, toggle(id) { hidden.push(`toggled ${id}`) } } } }
+vm.runInNewContext(dockQml.match(/function toggleApps\(window\) \{[\s\S]*?\n  \}/)[0], launcherCtx)
+launcherCtx.toggleApps(null)
+assertDeepEqual(hidden.slice(-2), ['omarchy.menu', 'toggled acme.start-menu'], 'opening a launcher hides the root menu')
+
 // Switching launchers puts the one that was open away.
 const switchCtx = { appGrid, root: { shownLauncher: '', launcher: 'acme.start-menu', shell: { isPluginOpen: id => id === 'acme.start-menu', hide(id) { hidden.push(id) } } } }
 vm.runInNewContext(dockQml.match(/function switchLauncher\(\) \{[\s\S]*?\n  \}/)[0], switchCtx)
