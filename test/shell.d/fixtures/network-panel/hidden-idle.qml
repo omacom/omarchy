@@ -15,6 +15,8 @@ ShellRoot {
   property int checksBefore: 0
   property var listed: ({ values: [NetworkMock.network] })
 
+  Component.onCompleted: Style.reduceMotionOverride = false
+
   function check(ok, message) {
     if (!ok) {
       failed = true
@@ -158,9 +160,8 @@ ShellRoot {
     interval: 250
     onTriggered: {
       test.check(NetworkMock.wifi.scannerEnabled, "Wi-Fi scanner re-enables after unlock while panel stays open")
-      // Lock during close fade (while scannerDevice may still be held) and
-      // reopen while locked: the deferred lock release must still stop scanning.
       panel.close()
+      test.check(!panel.opened && NetworkMock.wifi.scannerEnabled, "close fade still holds the scanner when the session locks")
       mockBar.sessionLocked = true
       test.checksBefore = NetworkMock.checks
       panel.open()
