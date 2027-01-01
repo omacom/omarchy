@@ -304,7 +304,8 @@ pass "a wrapper that is told to stop takes the decoder with it"
 # Limits
 expect_status 1 "memory is limited" run python3 -c 'bytearray(5 << 30)'
 grep -q MemoryError "$tmp/stderr" || fail "memory is limited" "$(<"$tmp/stderr")"
-run python3 -c 'bytearray(1 << 30)' || fail "a large image's worth of memory is allowed"
+"$sandbox" --in "$tmp/in.png" --timeout 60 -- python3 -c 'bytearray(1 << 30)' ||
+  fail "a large image's worth of memory is allowed"
 expect_status 0 "processes are limited" run python3 -c '
 import os, sys, time
 try:
