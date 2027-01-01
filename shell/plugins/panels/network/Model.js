@@ -420,48 +420,25 @@ function sortWifiRows(rows, held, pinnedSsid) {
   return prefix.concat(nets)
 }
 
-// omarchy-network-vpn prints "name\tactive" lines, one per NetworkManager
-// wireguard/vpn connection profile -- known profiles whether or not they are
-// currently up, mirroring how the Wi-Fi list carries known-but-disconnected
-// networks.
-function parseVpnConnections(raw) {
+// omarchy-network-vpn prints "uuid<tab>yes|no<tab>name" lines. The profiles
+// that are on come first, then by name.
+function parseVpnProfiles(raw) {
+  var profiles = []
   var lines = String(raw || "").split("\n")
-  var rows = []
-
   for (var i = 0; i < lines.length; i++) {
-    var line = lines[i]
-    if (!line) continue
-    var idx = line.indexOf("\t")
-    if (idx === -1) continue
-
-    rows.push({
-      name: line.substring(0, idx),
-      active: line.substring(idx + 1).trim() === "yes"
-    })
+    var match = /^([^\t]+)\t(yes|no)\t(.*)$/.exec(lines[i])
+    if (match) profiles.push({ uuid: match[1], name: match[3], active: match[2] === "yes" })
   }
-
-  return rows
-}
-
-function sortVpnConnections(rows) {
-  var conns = Array.isArray(rows) ? rows.slice() : []
-  conns.sort(function(a, b) {
+  return profiles.sort(function(a, b) {
     if (a.active !== b.active) return a.active ? -1 : 1
     return a.name.localeCompare(b.name)
   })
-  return conns
 }
 
-// Row of the profile called `name`, or -1. The list reorders itself whenever
-// a profile goes up or down (active first), so the keyboard cursor has to
-// follow a profile by name rather than sit on a row number.
-function vpnIndexForName(rows, name) {
-  var conns = Array.isArray(rows) ? rows : []
-  if (!name) return -1
-  for (var i = 0; i < conns.length; i++) {
-    if (conns[i] && conns[i].name === name) return i
-  }
-  return -1
+// The reason in nmcli's error, short enough for a row. Its second line is a
+// journalctl hint.
+function nmcliError(raw) {
+  return String(raw || "").trim().split("\n")[0].replace(/^Error: (Connection activation failed: )?/, "")
 }
 
 function wifiSectionTitle(wifiNetworks, index, tr) {
@@ -578,9 +555,8 @@ if (typeof module !== "undefined") {
     wifiStateKey: wifiStateKey,
     wifiSignalKey: wifiSignalKey,
     sortWifiRows: sortWifiRows,
-    parseVpnConnections: parseVpnConnections,
-    sortVpnConnections: sortVpnConnections,
-    vpnIndexForName: vpnIndexForName,
+    parseVpnProfiles: parseVpnProfiles,
+    nmcliError: nmcliError,
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,

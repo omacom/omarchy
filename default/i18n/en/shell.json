@@ -660,7 +660,6 @@
   "network.ethernet": "Ethernet",
   "network.failed": "Failed",
   "network.failedToConnect": "Failed to connect",
-  "network.failedToDisconnect": "Failed to disconnect",
   "network.forgetNetwork": "Forget network",
   "network.forgetting": "Forgetting…",
   "network.gateway": "Gateway",
