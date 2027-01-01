@@ -270,7 +270,7 @@ func linkIn(href string) string {
 		}
 		return name
 	})
-	return brokenLine.Replace(strings.TrimSpace(href))
+	return brokenLine.Replace(strings.Trim(href, " \t\r\n\f"))
 }
 
 func partsOf(text string) (p parts) {
