@@ -11,7 +11,11 @@ import tempfile
 import sys
 import time
 
-import indicator
+# Cloud installs can run migrations without the desktop's Python bindings.
+try:
+  import indicator
+except ImportError:
+  indicator = None
 
 
 ROOT = Path(os.environ["OMARCHY_PATH"])
@@ -99,6 +103,8 @@ def user_config():
 
 def fcitx_home(running=True):
   # A service drop-in can move Fcitx's files without moving the picker's.
+  if indicator is None:
+    return Path(os.environ.get("FCITX_CONFIG_HOME") or user_config() / "fcitx5")
   owner = None
   if running:
     try:

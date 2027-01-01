@@ -196,21 +196,20 @@ class TypingSetupTest(unittest.TestCase):
       setter.assert_not_called()
 
   def test_adding_and_removing_a_korean_layout_switches_the_jis_mode_keys(self):
-    with tempfile.TemporaryDirectory() as temporary:
-      config = Path(temporary)
-      path = config / "fcitx5/config"
-      group = ("Default", "jp", [["keyboard-jp", ""], ["mozc", ""]])
-      typing.setup.atomic_write(config / "fcitx5/profile", typing.setup.profile_text("jp", "mozc"))
-      typing.setup.atomic_write(config / "omarchy/keyboard-layouts", "XKBLAYOUT=jp\n")
-      typing.setup.atomic_write(path, (ROOT / "config/fcitx5/config").read_text())
-      self.assertTrue(typing.setup.mode_keys(config / "fcitx5"))
-      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", return_value=group), patch.object(typing.setup, "run", return_value=""):
-        for selection in (["jp", "kr:kr104"], ["jp"]):
-          with patch.object(typing, "keyboard_selection", return_value=selection):
-            typing.save_keyboard(selection)
-          keys = typing.setup.sections(path.read_text())
-          self.assertEqual("Hangul" in keys["Hotkey/TriggerKeys"].values(), len(selection) == 2)
-          self.assertEqual("Hangul_Hanja" in keys["Hotkey/DeactivateKeys"].values(), len(selection) == 1)
+    config = typing.setup.user_config()
+    path = config / "fcitx5/config"
+    group = ("Default", "jp", [["keyboard-jp", ""], ["mozc", ""]])
+    typing.setup.atomic_write(config / "fcitx5/profile", typing.setup.profile_text("jp", "mozc"))
+    typing.setup.atomic_write(config / "omarchy/keyboard-layouts", "XKBLAYOUT=jp\n")
+    typing.setup.atomic_write(path, (ROOT / "config/fcitx5/config").read_text())
+    self.assertTrue(typing.setup.mode_keys(config / "fcitx5"))
+    with patch.object(typing.setup, "live_group", return_value=group), patch.object(typing.setup, "run", return_value=""):
+      for selection in (["jp", "kr:kr104"], ["jp"]):
+        with patch.object(typing, "keyboard_selection", return_value=selection):
+          typing.save_keyboard(selection)
+        keys = typing.setup.sections(path.read_text())
+        self.assertEqual("Hangul" in keys["Hotkey/TriggerKeys"].values(), len(selection) == 2)
+        self.assertEqual("Hangul_Hanja" in keys["Hotkey/DeactivateKeys"].values(), len(selection) == 1)
 
   def test_keyboard_save_aligns_fcitx_and_preserves_language_overrides(self):
     with tempfile.TemporaryDirectory() as temporary:
