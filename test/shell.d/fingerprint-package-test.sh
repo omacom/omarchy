@@ -146,18 +146,14 @@ run_setup() {
   fi
 }
 
+# Keep stdin open while the helper runs. EOF cancels enrollment.
+mkfifo "$scratch/panel-stdin"
 run_panel_enroll() {
   : > "$CALL_LOG"
-  local fifo="$scratch/panel-stdin" hold_fd
-  mkfifo "$fifo"
-  exec {hold_fd}<>"$fifo"
-  rm -f "$fifo"
   if SCAN_TYPE="${SCAN_TYPE-press}" PKEXEC_UID="$UID" \
-    "$enroll_script" enroll right-index-finger <&"$hold_fd" > "$scratch/events" 2> "$scratch/output"; then
-    exec {hold_fd}<&-
+    "$enroll_script" enroll right-index-finger <>"$scratch/panel-stdin" > "$scratch/events" 2> "$scratch/output"; then
     fail "panel helper stops on the simulated enrollment or installation failure"
   fi
-  exec {hold_fd}<&-
   if grep -Eq '^(pam |apply-lock$|Unexpected privileged call)' "$CALL_LOG"; then
     fail "panel helper does not change PAM or lock recovery after a failed enrollment, installation or verify"
   fi

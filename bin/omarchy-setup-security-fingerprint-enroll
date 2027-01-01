@@ -182,7 +182,7 @@ demo() {
 
 enroll() {
   local finger=$1 user device hook
-  local packages=(libfprint-git fprintd) missing_packages=() pkg libfprint_owner duplicate_check=0 attempt status
+  local packages=() libfprint_owner duplicate_check=0 attempt status
 
   (( EUID == 0 )) || fail not-root
   # pkexec clears the environment, OMARCHY_PATH with it, and root runs only
@@ -200,19 +200,15 @@ enroll() {
   # libfprint-git conflicts with stock libfprint, which --ask 4 replaces in one
   # transaction. A reader on a vendor's TOD fork keeps that fork instead.
   libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
-  if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
-    packages=(fprintd)
+  if [[ -z $libfprint_owner || $libfprint_owner == "libfprint" || $libfprint_owner == "libfprint-git" ]] && omarchy-pkg-missing libfprint-git >&2; then
+    packages+=(libfprint-git)
   fi
-  # Pass only missing packages to pacman: --needed compares exact version
-  # strings, so naming an already-installed package alongside a missing one
-  # downgrades a newer local or testing build.
-  for pkg in "${packages[@]}"; do
-    if omarchy-pkg-missing "$pkg" >&2; then
-      missing_packages+=("$pkg")
-    fi
-  done
-  if (( ${#missing_packages[@]} > 0 )); then
-    pacman -S --needed --noconfirm --ask 4 -- "${missing_packages[@]}" </dev/null >&2 || fail packages
+  # Even with --needed, naming a newer local build can downgrade it.
+  if omarchy-pkg-missing fprintd >&2; then
+    packages+=(fprintd)
+  fi
+  if (( ${#packages[@]} > 0 )); then
+    pacman -S --needed --noconfirm --ask 4 -- "${packages[@]}" </dev/null >&2 || fail packages
   fi
 
   emit "step sensor"

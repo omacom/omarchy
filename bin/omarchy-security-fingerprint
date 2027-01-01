@@ -115,7 +115,7 @@ setup_fingerprint() {
   # needs a pin bump in omarchy-pkgs. It conflicts with stock libfprint, and
   # --noconfirm answers that prompt with N; --ask 4 accepts the replacement in
   # one transaction, so a failed install leaves the existing driver in place.
-  packages=(libfprint-git fprintd)
+  local packages=() libfprint_owner
 
   # --ask 4 accepts any replacement, not just the stock-libfprint one it was
   # written for. Readers libfprint cannot drive at all run on a TOD stack instead
@@ -125,22 +125,18 @@ setup_fingerprint() {
   libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
   if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
     echo -e "\e[33mlibfprint is provided by $libfprint_owner; keeping it and skipping libfprint-git.\e[0m"
-    packages=(fprintd)
+  elif omarchy-pkg-missing libfprint-git; then
+    packages+=(libfprint-git)
   fi
 
-  # Pass only missing packages to pacman: --needed compares exact version
-  # strings, so naming an already-installed package alongside a missing one
-  # downgrades a newer local or testing build.
-  missing_packages=()
-  for pkg in "${packages[@]}"; do
-    if omarchy-pkg-missing "$pkg"; then
-      missing_packages+=("$pkg")
-    fi
-  done
+  # Even with --needed, naming a newer local build can downgrade it.
+  if omarchy-pkg-missing fprintd; then
+    packages+=(fprintd)
+  fi
 
-  if (( ${#missing_packages[@]} > 0 )); then
+  if (( ${#packages[@]} > 0 )); then
     echo "Installing required packages..."
-    sudo pacman -S --needed --noconfirm --ask 4 -- "${missing_packages[@]}"
+    sudo pacman -S --needed --noconfirm --ask 4 -- "${packages[@]}"
   fi
 
   # Enroll first fingerprint
