@@ -5,9 +5,9 @@
 # omarchy:examples=omarchy install ai cli claude | omarchy install ai cli --check codex
 
 # Every coding agent ships as a package in Omarchy's repository, on the fast
-# ring, so `omarchy update` keeps it current. Only Pi comes with the base
-# install; the others are installed from Install > AI > CLI, or by picking one
-# in the agents panel. --check answers whether the agent is installed, and
+# ring, so `omarchy update` keeps it current. Only Pi and Grok come with the
+# base install; the others are installed from Install > AI > CLI, or by picking
+# one in the agents panel. --check answers whether the agent is installed, and
 # --package names its package.
 
 mode=install

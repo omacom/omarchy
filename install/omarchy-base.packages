@@ -21,6 +21,7 @@ crun
 cups
 cups-filters
 cups-pk-helper
+cursor-bin
 ddcutil
 disktree-bin
 docker
@@ -57,6 +58,8 @@ gnome-themes-extra
 google-chrome
 greetd
 grim
+grok-bot
+grok-cli
 gpu-screen-recorder
 gum
 gvfs-mtp

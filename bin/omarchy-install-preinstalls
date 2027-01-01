@@ -21,10 +21,15 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
     hype \
     signed \
     fantasi \
-    flowtunes; then
+    flowtunes \
+    cursor-bin \
+    grok-bot \
+    grok-cli; then
     echo -e "\nPreinstalls are still marked as removed. Fix the errors above and try again."
     exit 1
   fi
+
+  omarchy-agent-account-dispatch grok
 
   # Last, so a failure above leaves the opt-out intact rather than restoring
   # keybindings for apps that never came back
