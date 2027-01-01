@@ -22,23 +22,34 @@ done
 usage_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
 accounts=$(omarchy-agent-account-state list $provider) || exit 1
 
-# Join each account with the limits its provider's usage record last saw. With
-# a single account the collectors keep its limits at the record's top level.
-accounts=$(jq -c --arg dir "$usage_dir" '
-  map(. as $p | .accounts |= map(. + {limits: []}))' <<<"$accounts")
+# Join each account with the limits and status its provider's usage record last
+# saw. With a single account the collectors keep them at the record's top level.
+accounts=$(jq -c '
+  map(.accounts |= map(. + {limits: [], stale: false, usageStatusText: "", authHelpText: ""}))' <<<"$accounts")
 for p in claude codex grok agy; do
   record="$usage_dir/$p.json"
   [[ -f $record ]] || continue
   accounts=$(jq -c --arg p "$p" --slurpfile record "$record" '
     map(if .provider == $p then
-      .accounts |= map(. as $a | . + {limits: (
+      .accounts |= map(. as $a | . + (
         if ($record[0].accounts // []) | length > 0 then
-          [$record[0].accounts[] | select(.id == $a.id) | .limits] | first // []
+          ([$record[0].accounts[] | select(.id == $a.id)] | first) as $u |
+          {
+            limits: ($u.limits // []),
+            stale: ($u.stale == true),
+            usageStatusText: ($u.usageStatusText // ""),
+            authHelpText: ($u.authHelpText // "")
+          }
         elif $a.primary then
-          $record[0].limits // []
+          {
+            limits: ($record[0].limits // []),
+            stale: ($record[0].limitsStale == true),
+            usageStatusText: ($record[0].usageStatusText // ""),
+            authHelpText: ($record[0].authHelpText // "")
+          }
         else
-          []
-        end)})
+          {}
+        end))
     else . end)' <<<"$accounts")
 done
 
@@ -49,9 +60,13 @@ else
   for (( i = 0; i < $(jq length <<<"$accounts"); i++ )); do
     jq -e ".[$i].accounts | any(.signedIn)" <<<"$accounts" >/dev/null || continue
     jq -r ".[$i] | \"\(.name) — notifies at \(.threshold)%\"" <<<"$accounts"
-    jq -r ".[$i].accounts[] |
-      \"\(if .active then \"*\" else \" \" end)\t\(.id)\t\(.label)\t\(.plan)\t\(.email)\t\" +
-      ([.limits[]? | select(.percent != null) | \"\(.label): \((.percent * 100) | round)%\"] | join(\", \"))" <<<"$accounts" |
+    jq -r --argjson i "$i" '.[$i].accounts[] |
+      ([.limits[]? | select(.percent != null) | "\(.label): \((.percent * 100) | round)%"] | join(", ")) as $limits |
+      (if (.usageStatusText // "") != "" then .usageStatusText elif .stale then "stale" else "" end) as $status |
+      (if $limits != "" and $status != "" then "\($limits) (\($status))"
+       elif $limits != "" then $limits
+       else $status end) as $summary |
+      "\(if .active then "*" else " " end)\t\(.id)\t\(.label)\t\(.plan)\t\(.email)\t\($summary)"' <<<"$accounts" |
       column -t -s $'\t' | sed 's/^/  /'
     echo
   done

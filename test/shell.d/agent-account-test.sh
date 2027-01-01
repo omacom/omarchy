@@ -1010,13 +1010,62 @@ pass "a first Claude sign-in leads on to the desktop app's"
 # ------------------------------------------------------------------ one account
 
 # With one account, the usage record keeps its limits at the top level, and
-# the list still shows them.
+# the list still shows them along with stale/status details.
 solo="$test_tmp/solo"
 mkdir -p "$solo/omarchy/agents/usage"
 echo '{"id":"claude","limits":[{"label":"Session (5-hour)","percent":0.4,"resetsAt":""}]}' >"$solo/omarchy/agents/usage/claude.json"
-[[ $(XDG_STATE_HOME="$solo" omarchy-agent-account-list claude --json | jq -c '.[0].accounts[0].limits[0].percent') == "0.4" ]] ||
+[[ $(XDG_STATE_HOME="$solo" omarchy-agent-account-list claude --json | jq -c '.[0].accounts[0] | {percent: .limits[0].percent, stale, usageStatusText, authHelpText}') == '{"percent":0.4,"stale":false,"usageStatusText":"","authHelpText":""}' ]] ||
   fail "a single account's limits are listed from the record's top level"
-pass "a single account's limits are listed"
+solo_live_table=$(XDG_STATE_HOME="$solo" omarchy-agent-account-list claude)
+grep -qF "Session (5-hour): 40%" <<<"$solo_live_table" && ! grep -qF "(stale)" <<<"$solo_live_table" ||
+  fail "a live single account prints its limits without a stale marker" "$solo_live_table"
+
+cat >"$solo/omarchy/agents/usage/claude.json" <<'JSON'
+{"id":"claude","limits":[{"label":"Weekly (7-day)","percent":0.0,"resetsAt":""}],"limitsStale":true,"usageStatusText":"Limits paused","authHelpText":"Start Claude Code to refresh it."}
+JSON
+[[ $(XDG_STATE_HOME="$solo" omarchy-agent-account-list claude --json | jq -c '.[0].accounts[0] | {stale, usageStatusText, authHelpText}') == '{"stale":true,"usageStatusText":"Limits paused","authHelpText":"Start Claude Code to refresh it."}' ]] ||
+  fail "a single account propagates top-level limitsStale, usageStatusText, and authHelpText" "$(XDG_STATE_HOME="$solo" omarchy-agent-account-list claude --json)"
+solo_paused_table=$(XDG_STATE_HOME="$solo" omarchy-agent-account-list claude)
+grep -qF "Weekly (7-day): 0% (Limits paused)" <<<"$solo_paused_table" ||
+  fail "a paused single account marks its stale limits in the table" "$solo_paused_table"
+pass "a single account's limits and status are listed"
+
+# With several accounts, each carries its own stale flag and status text from
+# the usage record's accounts array instead of looking like a live 0%.
+mkdir -p "$XDG_STATE_HOME/omarchy/agents/usage"
+cat >"$XDG_STATE_HOME/omarchy/agents/usage/claude.json" <<'JSON'
+{
+  "id": "claude",
+  "accounts": [
+    {"id": "main", "limits": [{"label": "Weekly (7-day)", "percent": 0.0, "resetsAt": ""}], "stale": true, "usageStatusText": "", "authHelpText": "Rate limited."},
+    {"id": "events", "limits": [{"label": "Weekly (7-day)", "percent": 0.52, "resetsAt": ""}], "stale": false, "usageStatusText": "", "authHelpText": ""}
+  ]
+}
+JSON
+multi_json=$(omarchy-agent-account-list claude --json)
+[[ $(jq -c '.[0].accounts | map({id, stale, usageStatusText, authHelpText})' <<<"$multi_json") == '[{"id":"main","stale":true,"usageStatusText":"","authHelpText":"Rate limited."},{"id":"events","stale":false,"usageStatusText":"","authHelpText":""},{"id":"stuck","stale":false,"usageStatusText":"","authHelpText":""}]' ]] ||
+  fail "multi-account JSON propagates stale, usageStatusText, and authHelpText per account" "$multi_json"
+multi_table=$(omarchy-agent-account-list claude)
+grep -qE 'main[[:space:]].*Weekly \(7-day\): 0% \(stale\)$' <<<"$multi_table" &&
+  grep -qE 'events[[:space:]].*Weekly \(7-day\): 52%$' <<<"$multi_table" &&
+  grep -qE 'stuck[[:space:]].*stuck@example\.com[[:space:]]*$' <<<"$multi_table" ||
+  fail "multi-account table marks stale limits without affecting live accounts" "$multi_table"
+
+cat >"$XDG_STATE_HOME/omarchy/agents/usage/claude.json" <<'JSON'
+{
+  "id": "claude",
+  "accounts": [
+    {"id": "main", "limits": [], "stale": false, "usageStatusText": "Sign-in expired", "authHelpText": "Run claude auth login."},
+    {"id": "events", "limits": [{"label": "Weekly (7-day)", "percent": 0.0, "resetsAt": ""}], "stale": true, "usageStatusText": "Limits paused", "authHelpText": "Start Claude Code to refresh it."}
+  ]
+}
+JSON
+status_table=$(omarchy-agent-account-list claude)
+grep -qE 'main[[:space:]].*[[:space:]]Sign-in expired$' <<<"$status_table" &&
+  grep -qE 'events[[:space:]].*Weekly \(7-day\): 0% \(Limits paused\)$' <<<"$status_table" ||
+  fail "multi-account table shows status text with or without cached limits" "$status_table"
+rm -f "$XDG_STATE_HOME/omarchy/agents/usage/claude.json"
+pass "multi-account stale and status details are listed"
 
 # ------------------------------------------------------------- signed out
 
