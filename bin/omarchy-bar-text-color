@@ -11,8 +11,9 @@ text_color=${3:-}
 background_color=${4:-}
 background_path=""
 backdrop_color=""
-screen_size=""
 widget_spans=""
+screen_sizes=()
+screen_spans=()
 
 shift 4 2>/dev/null || true
 while (($# > 0)); do
@@ -25,12 +26,20 @@ while (($# > 0)); do
     backdrop_color=${2:-}
     shift 2
     ;;
+  # One per screen that shows the bar. --spans after it holds that screen's.
   --screen)
-    screen_size=${2:-}
+    if [[ -n ${2:-} ]]; then
+      screen_sizes+=("$2")
+      screen_spans+=("$widget_spans")
+    fi
     shift 2
     ;;
   --spans)
-    widget_spans=${2:-}
+    if ((${#screen_sizes[@]} > 0)); then
+      screen_spans[-1]=${2:-}
+    else
+      widget_spans=${2:-}
+    fi
     shift 2
     ;;
   *)
@@ -64,7 +73,8 @@ if [[ -z $background_path ]]; then
 fi
 [[ -f $background_path ]] || fallback
 
-if [[ -z $screen_size ]]; then
+if ((${#screen_sizes[@]} == 0)); then
+  screen_size=""
   if omarchy-cmd-present hyprctl && omarchy-cmd-present jq; then
     screen_size=$(hyprctl monitors -j 2>/dev/null | jq -r '
       .[0]
@@ -73,39 +83,8 @@ if [[ -z $screen_size ]]; then
       | "\(($dims[0] / $scale) | round)x\(($dims[1] / $scale) | round)"
     ' 2>/dev/null || true)
   fi
-fi
-[[ $screen_size =~ ^([0-9]+)x([0-9]+)$ ]] || fallback
-
-screen_width=${BASH_REMATCH[1]}
-screen_height=${BASH_REMATCH[2]}
-((screen_width > 0 && screen_height > 0 && bar_size > 0)) || fallback
-
-# Match Util.shouldFitWallpaper(): on super-ultrawide displays (> 2.6:1),
-# fit standard-aspect stills over the theme backdrop when cover-cropping
-# would discard more than a third of the image's height.
-fit_ultrawide=0
-if ((screen_width * 10 > screen_height * 26)); then
-  image_dims=$(MAGICK_MEMORY_LIMIT=512MiB \
-    MAGICK_MAP_LIMIT=0 \
-    MAGICK_DISK_LIMIT=0 \
-    MAGICK_TIME_LIMIT=5 \
-    MAGICK_THREAD_LIMIT=2 \
-    timeout --kill-after=1s 5s magick identify -auto-orient -format '%w %h' "$background_path[0]" 2>/dev/null || true)
-  if [[ $image_dims =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
-    img_width=${BASH_REMATCH[1]}
-    img_height=${BASH_REMATCH[2]}
-    if ((img_width > 0 && img_height > 0 && screen_width * img_height * 10 > screen_height * img_width * 15)); then
-      fit_ultrawide=1
-    fi
-  fi
-fi
-
-# Sample on a canvas no wider than 1920 px; a 6K or 8K screen would otherwise
-# add a full-size intermediate image.
-if ((screen_width > 1920)); then
-  screen_height=$(((screen_height * 1920 + screen_width - 1) / screen_width))
-  bar_size=$(((bar_size * 1920 + screen_width - 1) / screen_width))
-  screen_width=1920
+  screen_sizes=("$screen_size")
+  screen_spans=("$widget_spans")
 fi
 
 # Choose prime sample counts coprime to the strip dimensions so periodic fine
@@ -135,29 +114,6 @@ coprime_minor() {
   fi
 }
 
-case "$position" in
-top)
-  crop="${screen_width}x${bar_size}+0+0"
-  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
-  ;;
-bottom)
-  crop_y=$((screen_height - bar_size))
-  ((crop_y >= 0)) || fallback
-  crop="${screen_width}x${bar_size}+0+${crop_y}"
-  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
-  ;;
-left)
-  crop="${bar_size}x${screen_height}+0+0"
-  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
-  ;;
-right)
-  crop_x=$((screen_width - bar_size))
-  ((crop_x >= 0)) || fallback
-  crop="${bar_size}x${screen_height}+${crop_x}+0"
-  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
-  ;;
-esac
-
 # Sample the first frame only. Without the selector a video background makes
 # ImageMagick decode the whole file and emit one value per frame, and the match
 # below then fails into the fallback colour. Let JPEG decode at about canvas size
@@ -184,24 +140,100 @@ esac
 # glyphs; a flat block of colour or a smooth gradient is not, and text over
 # one stays legible at a low contrast, so those stay clear. Mist once speckle
 # makes up 3% of a window. A patch between the widgets counts for nothing.
-if ((fit_ultrawide)); then
-  scale_args=(-resize "${screen_width}x${screen_height}" -background "$backdrop_color" -gravity center -extent "${screen_width}x${screen_height}")
-else
-  scale_args=(-scale "${screen_width}x${screen_height}^" -gravity center -extent "${screen_width}x${screen_height}")
-fi
+#
+# Prints the samples of the strip behind the bar on one screen.
+sample_strip() {
+  local screen_size=$1 bar_size=$2
+  local image_dims img_width img_height crop crop_x crop_y sample_geometry scale_args
 
-samples=$(MAGICK_MEMORY_LIMIT=512MiB \
-  MAGICK_MAP_LIMIT=0 \
-  MAGICK_DISK_LIMIT=0 \
-  MAGICK_TIME_LIMIT=5 \
-  MAGICK_THREAD_LIMIT=2 \
-  timeout --kill-after=1s 5s magick -define jpeg:size="${screen_width}x${screen_height}" "$background_path[0]" -auto-orient \
-  "${scale_args[@]}" \
-  -gravity NorthWest -crop "$crop" +repage \
-  -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
-[[ -n $samples ]] || fallback
+  local screen_width=${screen_size%x*} screen_height=${screen_size#*x}
+  ((screen_width > 0 && screen_height > 0 && bar_size > 0)) || return 1
 
-[[ $widget_spans =~ ^[0-9.,-]*$ ]] || widget_spans=""
+  # Match Util.shouldFitWallpaper(): on super-ultrawide displays (> 2.6:1),
+  # fit standard-aspect stills over the theme backdrop when cover-cropping
+  # would discard more than a third of the image's height.
+  local fit_ultrawide=0
+  if ((screen_width * 10 > screen_height * 26)); then
+    image_dims=$(MAGICK_MEMORY_LIMIT=512MiB \
+      MAGICK_MAP_LIMIT=0 \
+      MAGICK_DISK_LIMIT=0 \
+      MAGICK_TIME_LIMIT=5 \
+      MAGICK_THREAD_LIMIT=2 \
+      timeout --kill-after=1s 5s magick identify -auto-orient -format '%w %h' "$background_path[0]" 2>/dev/null || true)
+    if [[ $image_dims =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
+      img_width=${BASH_REMATCH[1]}
+      img_height=${BASH_REMATCH[2]}
+      if ((img_width > 0 && img_height > 0 && screen_width * img_height * 10 > screen_height * img_width * 15)); then
+        fit_ultrawide=1
+      fi
+    fi
+  fi
+
+  # Sample on a canvas no wider than 1920 px; a 6K or 8K screen would otherwise
+  # add a full-size intermediate image.
+  if ((screen_width > 1920)); then
+    screen_height=$(((screen_height * 1920 + screen_width - 1) / screen_width))
+    bar_size=$(((bar_size * 1920 + screen_width - 1) / screen_width))
+    screen_width=1920
+  fi
+
+  case "$position" in
+  top)
+    crop="${screen_width}x${bar_size}+0+0"
+    sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
+    ;;
+  bottom)
+    crop_y=$((screen_height - bar_size))
+    ((crop_y >= 0)) || return 1
+    crop="${screen_width}x${bar_size}+0+${crop_y}"
+    sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
+    ;;
+  left)
+    crop="${bar_size}x${screen_height}+0+0"
+    sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
+    ;;
+  right)
+    crop_x=$((screen_width - bar_size))
+    ((crop_x >= 0)) || return 1
+    crop="${bar_size}x${screen_height}+${crop_x}+0"
+    sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
+    ;;
+  esac
+
+  if ((fit_ultrawide)); then
+    scale_args=(-resize "${screen_width}x${screen_height}" -background "$backdrop_color" -gravity center -extent "${screen_width}x${screen_height}")
+  else
+    scale_args=(-scale "${screen_width}x${screen_height}^" -gravity center -extent "${screen_width}x${screen_height}")
+  fi
+
+  MAGICK_MEMORY_LIMIT=512MiB \
+    MAGICK_MAP_LIMIT=0 \
+    MAGICK_DISK_LIMIT=0 \
+    MAGICK_TIME_LIMIT=5 \
+    MAGICK_THREAD_LIMIT=2 \
+    timeout --kill-after=1s 5s magick -define jpeg:size="${screen_width}x${screen_height}" "$background_path[0]" -auto-orient \
+    "${scale_args[@]}" \
+    -gravity NorthWest -crop "$crop" +repage \
+    -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null
+}
+
+# Widgets take one text color for the whole bar, so it has to read on every
+# screen that shows it. The wallpaper is cropped or fitted to each, which can
+# leave a bright strip on one and a dark one on the next. Screens of one size
+# share their samples.
+declare -A strips=()
+samples=""
+widget_spans=""
+for i in "${!screen_sizes[@]}"; do
+  size=${screen_sizes[i]}
+  [[ $size =~ ^[0-9]+x[0-9]+$ ]] || fallback
+  [[ -n ${strips[$size]:-} ]] || strips[$size]=$(sample_strip "$size" "$bar_size") || fallback
+  [[ -n ${strips[$size]} ]] || fallback
+  samples+=${strips[$size]}$'\n'
+  [[ ${screen_spans[i]} =~ ^[0-9.,-]*$ ]] || screen_spans[i]=""
+  widget_spans+="${widget_spans:+;}${screen_spans[i]:--}"
+done
+
 major_axis=x
 [[ $position == left || $position == right ]] && major_axis=y
 
@@ -222,9 +254,9 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
     return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
   }
   # Contrast of the chosen colour at a sample, by its place along and across the bar.
-  function text_cr(along, across, i) {
+  function text_cr(screen, along, across, i) {
     i = major == "y" ? along * w + across + 1 : across * w + along + 1
-    return best_color == bg ? bg_cr[i] : fg_cr[i]
+    return best_color == bg ? bg_cr[screen, i] : fg_cr[screen, i]
   }
   function ratio(l1, l2, t) {
     if (l1 < l2) {
@@ -241,45 +273,64 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
     }
   }
   END {
-    if (tok_count < 7 || tokens[1] != "P3") exit 1
-    w = tokens[2] + 0
-    h = tokens[3] + 0
-    maxval = tokens[4] + 0
-    n = w * h
-    if (n <= 0 || maxval <= 0 || tok_count < 4 + n * 3) exit 1
-
     fg_lum = hex_luminance(fg)
     bg_lum = hex_luminance(bg)
     fg_sum = 0
     bg_sum = 0
+    screens = split(spans, screen_spans, ";")
+    at = 0
 
-    for (i = 1; i <= n; i++) {
-      idx = 4 + (i - 1) * 3
-      l = rgb_luminance(tokens[idx + 1] / maxval, tokens[idx + 2] / maxval, tokens[idx + 3] / maxval)
-      fg_cr[i] = ratio(fg_lum, l)
-      bg_cr[i] = ratio(bg_lum, l)
-      fg_sum += fg_cr[i]
-      bg_sum += bg_cr[i]
+    for (screen = 1; screen <= screens; screen++) {
+      if (tok_count < at + 7 || tokens[at + 1] != "P3") exit 1
+      w = widths[screen] = tokens[at + 2] + 0
+      h = heights[screen] = tokens[at + 3] + 0
+      maxval = tokens[at + 4] + 0
+      n = w * h
+      if (n <= 0 || maxval <= 0 || tok_count < at + 4 + n * 3) exit 1
+
+      delete fg_strip
+      delete bg_strip
+      for (i = 1; i <= n; i++) {
+        idx = at + 4 + (i - 1) * 3
+        l = rgb_luminance(tokens[idx + 1] / maxval, tokens[idx + 2] / maxval, tokens[idx + 3] / maxval)
+        fg_strip[i] = fg_cr[screen, i] = ratio(fg_lum, l)
+        bg_strip[i] = bg_cr[screen, i] = ratio(bg_lum, l)
+        fg_sum += fg_strip[i] / n
+        bg_sum += bg_strip[i] / n
+      }
+      at += 4 + n * 3
+
+      asort(fg_strip)
+      asort(bg_strip)
+      p10 = int(n * 0.10) + 1
+      p50 = int(n * 0.50) + 1
+      fg_p10[screen] = fg_strip[p10]
+      bg_p10[screen] = bg_strip[p10]
+      fg_p50[screen] = fg_strip[p50]
+      bg_p50[screen] = bg_strip[p50]
+      if (screen == 1 || fg_p10[screen] < fg_worst) fg_worst = fg_p10[screen]
+      if (screen == 1 || bg_p10[screen] < bg_worst) bg_worst = bg_p10[screen]
     }
 
-    asort(fg_cr, fg_sorted)
-    asort(bg_cr, bg_sorted)
+    # The color that does best on the screen it does worst on.
+    best_color = bg_worst > fg_worst || (bg_worst == fg_worst && bg_sum > fg_sum) ? bg : fg
 
-    p10 = int(n * 0.10) + 1
-    p50 = int(n * 0.50) + 1
-    fg_p10 = fg_sorted[p10]
-    bg_p10 = bg_sorted[p10]
-
-    if (bg_p10 > fg_p10 || (bg_p10 == fg_p10 && bg_sum > fg_sum)) {
-      best_p10 = bg_p10
-      best_p50 = bg_sorted[p50]
-      best_color = bg
-    } else {
-      best_p10 = fg_p10
-      best_p50 = fg_sorted[p50]
-      best_color = fg
+    for (screen = 1; screen <= screens; screen++) {
+      if (needs_mist(screen)) {
+        print "mist"
+        exit
+      }
     }
+    print best_color
+  }
+  # Whether the chosen color needs the mist to read on a screen.
+  function needs_mist(screen, best_p10, best_p50, len, cross, speck_share, speck_floor, window, span_count, span_list, s, edge, first, last, step, start, count, specks, m, o, beside, above) {
+    best_p10 = best_color == bg ? bg_p10[screen] : fg_p10[screen]
+    best_p50 = best_color == bg ? bg_p50[screen] : fg_p50[screen]
+    if (best_p10 < 2.2 || (best_p10 < 3.2 && best_p50 < 4.5)) return 1
 
+    w = widths[screen]
+    h = heights[screen]
     # Samples run in rows, so along a horizontal bar the major axis is x.
     len = major == "y" ? h : w
     cross = major == "y" ? w : h
@@ -287,9 +338,8 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
     speck_floor = 2.3
     window = int(len * 0.10 + 0.5)
     if (window < 1) window = 1
-    local_mist = 0
-    span_count = split(spans, span_list, ",")
-    for (s = 1; s <= span_count && !local_mist; s++) {
+    span_count = split(screen_spans[screen], span_list, ",")
+    for (s = 1; s <= span_count; s++) {
       if (split(span_list[s], edge, "-") != 2 || edge[1] == "" || edge[2] + 0 <= edge[1] + 0) continue
       first = int(edge[1] * len)
       last = int(edge[2] * len + 0.999) - 1
@@ -305,29 +355,25 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
       }
       step = int(window / 4)
       if (step < 1) step = 1
-      for (start = first; !local_mist; start += step) {
+      for (start = first; ; start += step) {
         if (start + window - 1 > last) start = last - window + 1
         count = 0
         specks = 0
         for (m = start; m < start + window; m++) {
           for (o = 0; o < cross; o++) {
             count++
-            if (text_cr(m, o) >= speck_floor) continue
-            beside = (m > 0 && text_cr(m - 1, o) >= speck_floor) || (m < len - 1 && text_cr(m + 1, o) >= speck_floor)
-            above = (o > 0 && text_cr(m, o - 1) >= speck_floor) || (o < cross - 1 && text_cr(m, o + 1) >= speck_floor)
+            if (text_cr(screen, m, o) >= speck_floor) continue
+            beside = (m > 0 && text_cr(screen, m - 1, o) >= speck_floor) || (m < len - 1 && text_cr(screen, m + 1, o) >= speck_floor)
+            above = (o > 0 && text_cr(screen, m, o - 1) >= speck_floor) || (o < cross - 1 && text_cr(screen, m, o + 1) >= speck_floor)
             if (beside && above) specks++
           }
         }
-        if (specks / count >= speck_share) local_mist = 1
+        if (specks / count >= speck_share) return 1
         if (start + window - 1 >= last) break
       }
     }
 
-    if (local_mist || best_p10 < 2.2 || (best_p10 < 3.2 && best_p50 < 4.5)) {
-      print "mist"
-    } else {
-      print best_color
-    }
+    return 0
   }
 ' <<<"$samples" 2>/dev/null || true)
 

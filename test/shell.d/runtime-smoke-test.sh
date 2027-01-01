@@ -438,6 +438,8 @@ for _ in {1..10}; do
   before=$(text_color_count)
   sleep 1
 done
+grep -qE -- '--screen [0-9]+x[0-9]+ --spans [0-9]' <<<"$(tail -n 1 "$text_color_calls")" ||
+  fail_with_log "the bar asks for its text color with each screen and its widgets" "$(tail -n 1 "$text_color_calls")"
 
 printf '{}' >"$state_dir/unrelated.tmp"
 mv "$state_dir/unrelated.tmp" "$state_dir/unrelated.json"
