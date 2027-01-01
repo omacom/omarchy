@@ -189,7 +189,7 @@ cmd_defaults() {
 
 cmd_launcher() {
   if (( $# == 0 )); then
-    jq -r '.dock.launcher // "grid"' "$(source_file)"
+    jq -r '.dock.launcher // "grid"' <(shown_config)
     return
   fi
 
