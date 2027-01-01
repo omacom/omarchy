@@ -500,3 +500,7 @@ printf '%s\n' superwhisper > "$config"
 omarchy-remove-dictation-dictate
 [[ $(cat "$config") == "superwhisper" ]] || fail "removing Omarchy Dictation preserves another selected backend"
 pass "Omarchy Dictation installs, and removal clears only its own selection"
+
+printf '%s\n' dictate > "$config"
+python3 -B "$SHELL_TEST_DIR/dictation-capture.py"
+pass "private turns exclude competing listeners through transcription and die with the caller or wake hold"

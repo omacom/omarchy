@@ -1,0 +1,232 @@
+#!/usr/bin/python3 -I
+
+# omarchy:hidden=true
+# omarchy:summary=Dictate one private local turn for a foreground caller
+# omarchy:args=--capabilities | --turn <id>
+
+from contextlib import contextmanager, ExitStack
+import ctypes
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import select
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import time
+
+DICTATE = "/usr/bin/dictate"
+RECORDER = "/usr/bin/pw-record"
+WAKE = "/usr/bin/omawake"
+MODELS = ("/usr/share/omarchy-speech/speech.gguf", "/usr/share/omarchy-dictation/cleanup.bin")
+LOCK = "omarchy-microphone.lock"
+LISTENERS = ["dictation", "voice", "wake"]
+# Selecting Dictate does not disable a native Superwhisper shortcut or
+# make direct Dictate starts use the lock. Require a separate provider
+# integration before enabling capture, even on a cooperating wake daemon.
+PROVIDERS_COOPERATE = False
+START_SECONDS, RECORD_SECONDS, TRANSCRIBE_SECONDS = 5, 30, 60
+MAX_BYTES = RECORD_SECONDS * 16000 * 2
+libc = ctypes.CDLL(None)
+
+
+def require(condition):
+  if not condition:
+    raise ValueError
+
+
+def unique(pairs):
+  obj = dict(pairs)
+  require(len(obj) == len(pairs))
+  return obj
+
+
+def invalid_constant(_):
+  raise ValueError
+
+
+def wake(stack, path, command):
+  # A legacy hold_pause ends on daemon restart. Only accept a peer that
+  # also takes the same kernel lock before *every* open, including startup.
+  peer = stack.enter_context(socket.socket(socket.AF_UNIX))
+  peer.settimeout(1)
+  peer.connect(str(path))
+  pid, uid, _ = struct.unpack("3i", peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+  require(uid == os.getuid() and os.path.samefile(f"/proc/{pid}/exe", WAKE))
+  nonce = secrets.token_hex(16)
+  request = {"protocol": 1, "id": nonce, "type": command}
+  peer.sendall(json.dumps(request).encode() + b"\n")
+  data = b""
+  deadline = time.monotonic() + 1
+  while b"\n" not in data:
+    peer.settimeout(max(0, deadline - time.monotonic()))
+    chunk = peer.recv(8192)
+    require(chunk and len(data) + len(chunk) <= 16384)
+    data += chunk
+  require(data.count(b"\n") == 1 and data.endswith(b"\n"))
+  reply = json.loads(data.decode(), object_pairs_hook=unique, parse_constant=invalid_constant)
+  require(isinstance(reply, dict) and type(reply.get("protocol")) is int and reply["protocol"] == 1
+          and reply.get("id") == nonce and reply.get("type") == "state"
+          and reply.get("state") in (("armed", "paused") if command == "status" else ("paused",))
+          and isinstance(reply.get("details"), dict) and reply["details"].get("capture_lock") == LOCK)
+  return peer
+
+
+def lock(stack, path):
+  fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+  stack.callback(os.close, fd)
+  info = os.fstat(fd)
+  require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1)
+  fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+  return fd
+
+
+def guard(parent):
+  # Linux PR_SET_PDEATHSIG. Check the fork-to-prctl window as well.
+  if libc.prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != parent:
+    os._exit(1)
+
+
+@contextmanager
+def child(args, locks, **io):
+  parent = os.getpid()
+  proc = subprocess.Popen(args, pass_fds=tuple(locks.values()), preexec_fn=lambda: guard(parent), **io)
+  try:
+    yield proc
+  finally:
+    if proc.poll() is None:
+      proc.kill()
+    proc.wait()
+
+
+def turn(turn_id, runtime, config, control, deadline):
+  with ExitStack() as stack:
+    voice = runtime / "omarchy-voice"
+    voice.mkdir(mode=0o700, exist_ok=True)
+    locks = {voice / "session.lock": lock(stack, voice / "session.lock")}
+    require(not select.select([0], [], [], 0)[0])
+    endpoint = control.lstat()
+    peer = wake(stack, control, "hold_pause")
+    # Freeze selection and exclude any earlier Dictate delivery. Never take
+    # dictate.lock, whose contents are a PID that 'dictate stop' will signal.
+    for path in (runtime / LOCK, config.with_suffix(".lock"), runtime / "dictate.turn"):
+      locks[path] = lock(stack, path)
+    # Abort on inode replacement even if the old peer stays connected or
+    # the recorder is silent. IN_ATTRIB catches unlink of an open file.
+    changes = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    require(changes >= 0)
+    stack.callback(os.close, changes)
+    for path in (control, *locks):
+      require(libc.inotify_add_watch(changes, os.fsencode(path), 0x004 | 0x400 | 0x800) >= 0)
+    require(config.read_bytes() in (b"dictate", b"dictate\n"))
+    with child([DICTATE, "status"], locks, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+               stderr=subprocess.PIPE) as status:
+      require(status.communicate(timeout=1) == (b"idle\n", b"") and status.returncode == 0)
+
+    def check():
+      # Unexpected input, EOF, a lost hold or a replaced lock invalidates
+      # the turn even when a child has just produced a complete result.
+      require(not select.select([0, peer, changes], [], [], 0)[0] and os.path.samestat(control.lstat(), endpoint))
+      for path, fd in locks.items():
+        require(os.path.samestat(path.lstat(), os.fstat(fd)))
+
+    def emit(state, **fields):
+      msg = dict(version=1, turn=turn_id, state=state, exclusive=True, listeners=LISTENERS, **fields)
+      line = json.dumps(msg, separators=(",", ":")).encode() + b"\n"
+      require(len(line) <= 65000)
+      check()
+      require(os.write(1, line) == len(line))
+
+    def wait(fd, deadline):
+      ready = select.select([0, peer, changes, fd], [], [], max(0, deadline - time.monotonic()))[0]
+      require(ready and peer not in ready and changes not in ready and time.monotonic() < deadline)
+      return ready
+
+    check()
+    require(time.monotonic() < deadline)
+    pcm = stack.enter_context(os.fdopen(os.memfd_create("dictation"), "w+b"))
+    args = [RECORDER, "--raw", "--rate=16000", "--channels=1", "--format=s16", "--latency=20ms",
+            "--media-role=Communication", "--properties={ node.name = omarchy-dictation-capture, application.name = Dictation }", "-"]
+    with child(args, locks, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as recorder:
+      command = b""
+      while command != b"finish\n":
+        ready = wait(recorder.stdout, deadline)
+        if recorder.stdout in ready:
+          chunk = os.read(recorder.stdout.fileno(), 65536)
+          require(chunk and pcm.tell() + len(chunk) <= MAX_BYTES)
+          if not pcm.tell():
+            require(recorder.poll() is None)
+            emit("recording")
+            deadline = time.monotonic() + RECORD_SECONDS
+          pcm.write(chunk)
+        if 0 in ready:
+          piece = os.read(0, 8)
+          require(pcm.tell() and piece)
+          command += piece
+          require(b"finish\n".startswith(command))
+      require(recorder.poll() is None)
+      deadline = time.monotonic() + TRANSCRIBE_SECONDS
+      recorder.terminate()
+      require(recorder.wait(timeout=1) in (0, -signal.SIGTERM))
+
+    require(pcm.tell() % 2 == 0)
+    pcm.seek(0)
+    check()
+    output = stack.enter_context(os.fdopen(os.memfd_create("text"), "w+b"))
+    errors = stack.enter_context(os.fdopen(os.memfd_create("errors"), "w+b"))
+    with child([DICTATE, "file", "/dev/stdin"], locks, stdin=pcm, stdout=output, stderr=errors) as engine:
+      pidfd = os.pidfd_open(engine.pid)
+      stack.callback(os.close, pidfd)
+      require(pidfd in wait(pidfd, deadline))
+      require(engine.wait() == 0 and errors.tell() == 0 and output.tell() <= 65000)
+    output.seek(0)
+    line = output.read().decode()
+    require(line.endswith("\n") and line.splitlines() == [line[:-1]] and "\0" not in line and "\t" not in line)
+    emit("final", text=line[:-1].strip())
+
+
+def main():
+  deadline = time.monotonic() + START_SECONDS
+  probe = sys.argv[1:] == ["--capabilities"]
+  if not probe:
+    require(len(sys.argv) == 3 and sys.argv[1] == "--turn" and re.fullmatch(r"[A-Za-z0-9_-]{16,64}", sys.argv[2]))
+    guard(os.getppid())
+    require(stat.S_ISFIFO(os.fstat(0).st_mode) and stat.S_ISFIFO(os.fstat(1).st_mode))
+    os.set_blocking(1, False)
+    require(not select.select([0], [], [], 0)[0])
+  for key in ("DICTATE_WINDOW", "DICTATE_LIVE", "DICTATE_MODELS"):
+    os.environ.pop(key, None)
+  runtime = Path(os.environ.get("XDG_RUNTIME_DIR", ""))
+  config = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "omarchy/defaults/dictation"
+  control = runtime / "omawake/control.sock"
+  try:
+    require(PROVIDERS_COOPERATE)
+    info = runtime.lstat()
+    require(runtime.is_absolute() and stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and info.st_mode & 0o077 == 0)
+    require(config.is_absolute() and config.is_file() and config.read_bytes() in (b"dictate", b"dictate\n"))
+    require(not os.getenv("OMARCHY_VOICE_RUNTIME_DIR"))
+    require(all(os.access(tool, os.X_OK) for tool in (DICTATE, RECORDER, WAKE)))
+    require(all(os.access(model, os.R_OK) for model in MODELS))
+    with ExitStack() as stack:
+      wake(stack, control, "status")
+    available = True
+  except (OSError, ValueError, RecursionError):
+    available = False
+  if probe:
+    print(json.dumps(dict(version=1, exclusive=available, local=True, listeners=LISTENERS if available else [])))
+  else:
+    require(available)
+    turn(sys.argv[2], runtime, config, control, deadline)
+
+
+if __name__ == "__main__":
+  try:
+    main()
+  except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+    sys.exit("Private dictation unavailable or interrupted.")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import suppress
+import fcntl
 import json
 import math
 import os
@@ -16,6 +17,17 @@ import time
 from typing import Callable, Iterable, Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
+
+
+def _start_listener(command, **options):
+  # The echo canceller and recorder can outlive the session on a crash.
+  # Keep private dictation out until the actual microphone users exit.
+  runtime = os.environ.get("XDG_RUNTIME_DIR")
+  if not runtime:
+    return subprocess.Popen(command, **options)
+  with open(Path(runtime) / "omarchy-microphone.lock", "a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    return subprocess.Popen(command, pass_fds=(lock.fileno(),), **options)
 
 
 def pcm_rms(pcm_bytes: bytes) -> float:
@@ -221,7 +233,7 @@ context.modules = [
       encoding="utf-8",
     )
     self._conf_file = conf_path
-    self._proc = subprocess.Popen(
+    self._proc = _start_listener(
       ["pipewire", "-c", str(conf_path)],
       stdin=subprocess.DEVNULL,
       stdout=subprocess.DEVNULL,
@@ -410,7 +422,7 @@ class AudioCapture:
     cmd.append("-")
 
     frame_bytes = self.frame_samples * 2
-    self._proc = proc = subprocess.Popen(
+    self._proc = proc = _start_listener(
       cmd,
       stdout=subprocess.PIPE,
       stderr=subprocess.DEVNULL,

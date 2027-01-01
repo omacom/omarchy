@@ -3,6 +3,14 @@
 # omarchy:summary=Record dictation using Omarchy Dictation
 # omarchy:args=<start|stop|toggle>
 
+# Dictate forks. Its recorder and the process delivering the last words
+# inherit this shared lock, even after the shortcut has returned. The
+# paste helper uses descriptor 9 for its own lock.
+if [[ -n ${XDG_RUNTIME_DIR:-} && ($1 == "start" || $1 == "toggle") ]]; then
+  exec 8>>"$XDG_RUNTIME_DIR/omarchy-microphone.lock" || exit 1
+  flock -sn 8 || exit 1
+fi
+
 live=0
 if omarchy-toggle-enabled dictation-live; then live=1; fi
 

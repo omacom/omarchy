@@ -71,7 +71,7 @@ restore_copy() {
   set -o pipefail
   sleep 0.5
   if timeout 1s wl-paste --no-newline 2>/dev/null | cmp -s - <(printf '%s' "$text"); then
-    wl-copy "${sensitive[@]}" --type "$kept_type" <"$kept" 9>&- || true
+    wl-copy "${sensitive[@]}" --type "$kept_type" <"$kept" 8>&- 9>&- || true
   fi
 }
 
@@ -85,12 +85,12 @@ else
   [[ -n $text ]] || exit
   if [[ $use_universal == "true" && $copy_only == "false" ]]; then
     # A second chunk must not save the first as the user's copy. Keep the
-    # lock through restore, but out of the long-lived wl-copy processes.
+    # paste and microphone locks through restore, but out of wl-copy.
     exec 9>"$XDG_RUNTIME_DIR/omarchy-dictation-paste.lock" || exit 1
     flock 9 || exit 1
     keep_copy
     # Dictated pieces would fill the clipboard history.
-    printf '%s' "$text" | wl-copy --sensitive 9>&-
+    printf '%s' "$text" | wl-copy --sensitive 8>&- 9>&-
   else
     printf '%s' "$text" | wl-copy
   fi

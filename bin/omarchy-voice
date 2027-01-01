@@ -155,7 +155,7 @@ start_session() {
       exec 9>&-
       trap '' HUP
       omarchy-launch-app --id Omi -p OOMPolicy=continue -- env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" \
-        python3 -m omarchy_voice run "${run_args[@]}" </dev/null >"$VOICE_LOG_FILE" 2>&1 &
+        python3 -m omarchy_voice run "${run_args[@]}" 8>&- </dev/null >"$VOICE_LOG_FILE" 2>&1 &
       printf '%s\n' "$!" >"$VOICE_PID_FILE"
       echo started
       exec >&-
@@ -213,6 +213,13 @@ show_status() {
 cmd="${1:-toggle}"
 if (( $# > 0 )); then
   shift
+fi
+
+# Reject a conflicting key press before waiting for the CLI lock. Keep
+# the guard in the foreground session or its supervising shell.
+if [[ -n ${XDG_RUNTIME_DIR:-} && ($cmd == "toggle" || $cmd == "start" || $cmd == "once") ]]; then
+  exec 8>>"$XDG_RUNTIME_DIR/omarchy-microphone.lock"
+  flock -sn 8 || exit 1
 fi
 
 case "$cmd" in
