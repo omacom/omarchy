@@ -155,7 +155,7 @@ const DECK = [
   { hue: P.cyan, rows: [[['←'], ['→'], 'MOVE'], [['ENTER'], 'PLAY']] },
   { hue: P.yellow, rows: [[['Q'], 'IN A PAUSED GAME'], [['ESC'], 'ON A TITLE SCREEN']], then: ['BACK', 'HERE'] },
   { hue: P.magenta, rows: [[['SUPER'], '+', ['W'], 'CLOSE'], [['SUPER'], '+', ['F'], 'WINDOWED']] },
-  { hue: P.green, rows: [['NEW GAME? REWORK ONE? AGENTS PANEL:'], [['MAKE SOMETHING COOL → GAME', true]]] },
+  { hue: P.green, rows: [['NEW GAME? REWORK ONE? AGENTS PANEL:'], [['VIBE STUDIOS → GAME', true]]] },
 ];
 const PLATE = LIGHT ? mix(P.background, P.foreground, 0.14) : shade(P.background, 0.5);
 const itemWidth = item => typeof item === 'string' ? tinyWidth(item) : tinyWidth(item[0]) + (item[1] ? 8 : 4);
@@ -252,7 +252,7 @@ const balls = HUES.map(hue => {
   return ball;
 });
 const stars = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), depth: Math.random() }));
-const SCROLL = `      WELCOME TO GAME VIBES ... ${N} GAME${N === 1 ? '' : 'S'} ON THE DISK ... PICK ONE AND PRESS ENTER ... WANT ANOTHER ONE? OPEN THE AGENTS PANEL AND PICK  MAKE SOMETHING COOL → GAME  ... IT CAN KEEP WORKING ON ONE OF THESE TOO ... GREETINGS TO EVERYONE RUNNING OMARCHY ...      `;
+const SCROLL = `      WELCOME TO GAME VIBES ... ${N} GAME${N === 1 ? '' : 'S'} ON THE DISK ... PICK ONE AND PRESS ENTER ... WANT ANOTHER ONE? OPEN THE AGENTS PANEL AND PICK  VIBE STUDIOS → GAME  ... IT CAN KEEP WORKING ON ONE OF THESE TOO ... GREETINGS TO EVERYONE RUNNING OMARCHY ...      `;
 
 let selected = remembered(), at = selected, kick = 0, hits = [];
 function select(i) {
@@ -343,7 +343,7 @@ function frame(now) {
     c.fillStyle = DARK; c.fillRect(cx - 43, cy - 43, 92, 92); c.fillStyle = wheel(t * 20); c.fillRect(cx - 46, cy - 46, 92, 92); c.fillStyle = DARK; c.fillRect(cx - 42, cy - 42, 84, 84);
     if (blink) write('?', 56, wheel(t * 20), cx, cy - 38);
     write('NO GAMES YET', 22, INK, cx, cy + 51, DARK);
-    write('Ask for one: Make something cool → Game', 13, SOFT, cx, cy + 78, null, 700);
+    write('Ask for one: Vibe Studios → Game', 13, SOFT, cx, cy + 78, null, 700);
   }
   const order = GAMES.map((_, i) => i).sort((a, b) => Math.abs(b - at) - Math.abs(a - at));
   for (const i of order) {

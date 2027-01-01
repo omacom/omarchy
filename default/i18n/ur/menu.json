@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "فونٹ"
   },
-  "appearance.font.install": {
-    "label": "انسٹال کریں",
-    "title": "فونٹ انسٹال کریں"
-  },
   "appearance.top-bar": {
     "label": "مینیُو بار"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "ڈکٹیشن",
-    "title": "طے شدہ ڈکٹیشن"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "ٹرمینل",
     "title": "طے شدہ ٹرمینل"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "ایڈیٹر"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "گیمنگ"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "trigger.hardware.mirror-display-on": {
     "label": "مرر ڈسپلے آن"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "کی بورڈ"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "چین"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "gcr ایجنٹ بند کریں"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice ایفیکٹ"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ہم آہنگ ربن"
@@ -1443,7 +1399,7 @@
     "label": "گرہن ہالہ"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "طے شدہ آواز"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "ڈسک لاک",
     "description": "اس کمپیوٹر کی TPM سیکیورٹی چپ استعمال کر کے ڈسک کو صرف اسی کمپیوٹر پر کھلنے کے قابل بنائیں"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice برین"
   },
   "setup.default.voice.install": {
     "label": "انسٹال کریں"
@@ -1681,5 +1634,128 @@
   },
   "appearance.screensaver.remove": {
     "label": "ہٹائیں"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "دائیں"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "چھپائیں"
+  },
+  "appearance.desktop-icons": {
+    "label": "ڈیسک ٹاپ آئیکنز"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "بائیں"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "ایجنٹ"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "ٹرمینل"
+  },
+  "appearance.sounds": {
+    "label": "آوازیں"
+  },
+  "appearance.sounds.startup": {
+    "label": "آغاز",
+    "title": "آغاز کی آواز"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "چالو"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "بند"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "مزید"
+  },
+  "install.ai.service": {
+    "label": "سروس"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "سروس",
+    "title": "ہٹائیں"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "دائرہ"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "بلاکس"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "سلاخیں"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "تھیم"
+  },
+  "setup.dictation": {
+    "label": "ڈکٹیشن"
+  },
+  "setup.dictation.words": {
+    "label": "الفاظ"
+  },
+  "setup.dictation.engine": {
+    "label": "انجن",
+    "title": "ڈکٹیشن انجن"
+  },
+  "setup.dictation.live": {
+    "label": "لائیو"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Omi کے ساتھ ٹور"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "نمایاں شارٹ کٹ آن"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "نمایاں شارٹ کٹ بند"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "صارفین"
+  },
+  "setup.users.add": {
+    "label": "شامل کریں"
   }
 }

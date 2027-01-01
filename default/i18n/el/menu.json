@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Γραμματοσειρά"
   },
-  "appearance.font.install": {
-    "label": "Εγκατάσταση",
-    "title": "Εγκατάσταση γραμματοσειράς"
-  },
   "appearance.top-bar": {
     "label": "Γραμμή μενού"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Υπαγόρευση",
-    "title": "Προεπιλεγμένη υπαγόρευση"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Τερματικό",
     "title": "Προεπιλεγμένο τερματικό"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Επεξεργαστής"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Παιχνίδια"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Καταγραφή σφαλμάτων ενεργή"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Πληκτρολόγιο"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Κίνα"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Απενεργοποίηση agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Εφέ Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Αρμονικές κορδέλες"
@@ -1443,7 +1399,7 @@
     "label": "Άλως έκλειψης"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Προεπιλεγμένη φωνή"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "Κλείδωμα δίσκου",
     "description": "Ο δίσκος ανοίγει μόνο σε αυτόν τον υπολογιστή, με το τσιπ ασφαλείας TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Εγκέφαλος Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Εγκατάσταση"
@@ -1681,5 +1634,128 @@
   },
   "appearance.screensaver.remove": {
     "label": "Αφαίρεση"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Δεξιά"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Απόκρυψη"
+  },
+  "appearance.desktop-icons": {
+    "label": "Εικονίδια επιφάνειας εργασίας"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Αριστερά"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Πράκτορας"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Τερματικό"
+  },
+  "appearance.sounds": {
+    "label": "Ήχοι"
+  },
+  "appearance.sounds.startup": {
+    "label": "Εκκίνηση",
+    "title": "Ήχος εκκίνησης"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ενεργό"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Ανενεργό"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Περισσότερα"
+  },
+  "install.ai.service": {
+    "label": "Υπηρεσία"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Υπηρεσία",
+    "title": "Κατάργηση"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Σφαίρα"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Μπλοκ"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Μπάρες"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Θέμα"
+  },
+  "setup.dictation": {
+    "label": "Υπαγόρευση"
+  },
+  "setup.dictation.words": {
+    "label": "Λέξεις"
+  },
+  "setup.dictation.engine": {
+    "label": "Μηχανή",
+    "title": "Μηχανή υπαγόρευσης"
+  },
+  "setup.dictation.live": {
+    "label": "Ζωντανή"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Ξενάγηση με την Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Ενεργοποίηση ορατών συντομεύσεων"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Απενεργοποίηση ορατών συντομεύσεων"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Χρήστες"
+  },
+  "setup.users.add": {
+    "label": "Προσθήκη"
   }
 }

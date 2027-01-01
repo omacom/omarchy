@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Set the system monospace font
+# omarchy:summary=Set the system monospace font, downloading it first if needed
 # omarchy:args=<font-name>
 # omarchy:complete=omarchy-font-list
 # omarchy:examples=omarchy font list | omarchy font set "CaskaydiaMono Nerd Font"
@@ -28,6 +28,13 @@ headless=false
 
 # Match each family alias separately, never a substring of a file path or style.
 if [[ $font_name == *$'\n'* ]] || ! fc-list -f '%{[]family{%{family}\n}}' | grep -Fxiq -- "$font_name"; then
+  package=$(awk -F'\t' -v font="$font_name" '$1 == font { print $2 }' "$OMARCHY_PATH/default/omarchy/fonts.tsv")
+
+  # The install comes back here once the font is in place.
+  if ! $headless && [[ -n $package ]] && omarchy-pkg-missing "$package"; then
+    exec omarchy-install-font "$font_name" "$package" "$font_name"
+  fi
+
   echo "Font '$font_name' not found."
   exit 1
 fi
@@ -108,6 +115,15 @@ cat >"$fontconfig_file" <<XML
   </match>
 </fontconfig>
 XML
+
+# A font picked while the theme brings one for terminals takes its place. The
+# theme's titlebars keep theirs.
+theme_fonts=~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
+if grep -q 'prgname"><string>Hyprland<' "$theme_fonts" 2>/dev/null; then
+  sed -i '/name="prgname"/{/prgname"><string>Hyprland</!d}' "$theme_fonts"
+else
+  rm -f ~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
+fi
 
 if ! $headless; then
   omarchy-restart-shell

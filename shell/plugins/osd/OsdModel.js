@@ -9,7 +9,7 @@ var widestIcon = ""
 function iconFor(name, percent, port) {
   var n = String(name || "").toLowerCase()
   if (n === "volume-muted" || n === "volume-mute" || n === "muted" || n === "mute") return ""
-  if (port?.headphones && /^(volume|volume-(low|medium|high))$/.test(n)) return "󰋋"
+  if (port?.headphones && /^(volume|volume-(low|medium|high))$/.test(n)) return port.airpods?.earbuds ? "󱡏" : "󰋋"
   if (n === "volume-low") return ""
   if (n === "volume-medium") return ""
   if (n === "volume-high" || n === "volume") return ""

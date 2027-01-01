@@ -67,6 +67,9 @@
   "system.snapshots.restore": {
     "label": "Restore This Snapshot"
   },
+  "learn.tour": {
+    "label": "Tour with Omi"
+  },
   "learn.keybindings": {
     "label": "Keybindings"
   },
@@ -87,6 +90,9 @@
   },
   "appearance.theme.choose": {
     "label": "Choose"
+  },
+  "appearance.theme.more": {
+    "label": "More"
   },
   "appearance.theme.install": {
     "label": "Install"
@@ -132,10 +138,6 @@
   "appearance.font": {
     "label": "Font"
   },
-  "appearance.font.install": {
-    "label": "Install",
-    "title": "Install Font"
-  },
   "appearance.cursors": {
     "label": "Cursors"
   },
@@ -174,6 +176,19 @@
   },
   "appearance.screensaver.remove": {
     "label": "Remove"
+  },
+  "appearance.sounds": {
+    "label": "Sounds"
+  },
+  "appearance.sounds.startup": {
+    "label": "Startup",
+    "title": "Startup Sound"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "On"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Off"
   },
   "appearance.top-bar": {
     "label": "Menu Bar"
@@ -310,13 +325,31 @@
     "label": "1-Window Ratio Off"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice Effect"
+    "label": "Omi"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocks"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bars"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonic Ribbons"
   },
   "appearance.voice-effect.halo": {
     "label": "Eclipse Halo"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Theme"
   },
   "appearance.branding": {
     "label": "Branding"
@@ -344,6 +377,18 @@
   },
   "appearance.branding.screensaver.default": {
     "label": "Restore Default"
+  },
+  "appearance.desktop-icons": {
+    "label": "Desktop Icons"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Left"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Right"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Hide"
   },
   "appearance.dock": {
     "label": "Dock"
@@ -438,6 +483,12 @@
   },
   "trigger.toggle.screensaver-off": {
     "label": "Screensaver Off"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Visible Hotkeys On"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Visible Hotkeys Off"
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Crash Capture On"
@@ -582,6 +633,15 @@
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
   },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
   "setup.hardware": {
     "label": "Hardware"
   },
@@ -684,25 +744,28 @@
   "setup.default.browser.ladybird": {
     "label": "Ladybird"
   },
-  "setup.default.dictation": {
-    "label": "Dictation",
-    "title": "Default Dictation"
+  "setup.dictation": {
+    "label": "Dictation"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
+  "setup.dictation.words": {
+    "label": "Words"
   },
-  "setup.default.dictation.superwhisper": {
+  "setup.dictation.engine": {
+    "label": "Engine",
+    "title": "Dictation Engine"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Default Voice"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice Brain"
   },
   "setup.default.voice.woman": {
     "label": "Woman"
@@ -777,6 +840,12 @@
   },
   "setup.plugin.remove": {
     "label": "Remove"
+  },
+  "setup.users": {
+    "label": "Users"
+  },
+  "setup.users.add": {
+    "label": "Add"
   },
   "setup.security": {
     "label": "Security"
@@ -868,6 +937,9 @@
   "install.ai.cli": {
     "label": "CLI"
   },
+  "install.ai.service": {
+    "label": "Service"
+  },
   "install.service": {
     "label": "Service"
   },
@@ -876,27 +948,6 @@
   },
   "install.editor": {
     "label": "Editor"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.media": {
     "label": "Media"
@@ -981,6 +1032,9 @@
   },
   "install.service.bitwarden": {
     "label": "Bitwarden"
+  },
+  "install.service.google": {
+    "label": "Google"
   },
   "install.service.microsoft": {
     "label": "Microsoft"
@@ -1094,6 +1148,15 @@
     "label": "Amp"
   },
   "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
     "label": "Antigravity"
   },
   "install.ai.cli.copilot": {
@@ -1274,6 +1337,10 @@
     "label": "CLI",
     "title": "Remove"
   },
+  "remove.ai.service": {
+    "label": "Service",
+    "title": "Remove"
+  },
   "remove.dictation": {
     "label": "Dictation"
   },
@@ -1358,6 +1425,9 @@
   "remove.service.tailscale": {
     "label": "Tailscale"
   },
+  "remove.service.google": {
+    "label": "Google"
+  },
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
@@ -1373,14 +1443,11 @@
   "remove.ai.desktop.claude": {
     "label": "Claude"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
-  },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1422,6 +1489,15 @@
     "label": "Amp"
   },
   "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
     "label": "Antigravity"
   },
   "remove.ai.cli.copilot": {

@@ -9,8 +9,12 @@ Two Arch packages are built from this one repo (PKGBUILDs live in the
 separate `omarchy-pkgs` repository, under `pkgbuilds/`):
 
 - **`omarchy`** — runtime binaries (`bin/`, including `bin/omarchy-dev-*`),
+  compiled Go cores under `cmd/` (such as `cmd/omarchy-boot/` ->
+  `omarchy-boot-core`, built into the checkout's `bin/` by `omarchy dev link`),
   install/finalize scripts (`install/`), migrations, themes, and the
-  Quickshell desktop (`shell/`). Depends on `omarchy-settings`.
+  Quickshell desktop (`shell/`). Also builds compiled Go cores under `cmd/`
+  (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`; `omarchy dev link`
+  builds them into the checkout's `bin/`). Depends on `omarchy-settings`.
 - **`omarchy-settings`** — everything that has to be on the target *before*
   the omarchy package installs (specifically before `useradd -m` and the
   limine bootloader install): all `/etc/skel/**`, `/etc/` drop-ins,
@@ -60,7 +64,7 @@ On an encrypted install `omarchy-provision-owner` then re-keys LUKS from the sta
 
 `omarchy-drive-password` reuses those journal helpers when the owner changes the password of the disk holding `/`: it changes the LUKS key and confirms the new key opens the disk and the old one no longer does. With `--login` (_Update > Password_ in the menu) it then sets the login password to the new one, and to the password a rerun settles the disk on; the journal stays in phase `login` until that succeeds, so any later run finishes it. The root password is always left alone. `~/.local/state/omarchy/drive-password.state` records the disk's UUID, the key slots and the phase (never a password) until the change is confirmed and its slot recorded, and the next run finishes an interrupted change with whichever of the old or new password the disk opens with.
 
-Prebuilt images are set up away from the machine they will run on, so their hardware setup waits for that machine. The builder writes a root-owned manifest, `/var/lib/omarchy/image/target` (`format=1`, `platform=<omarchy-hw-platform value>`), before `omarchy-apply-system`. While it exists, `omarchy-apply-hardware` runs no hardware leaf: it queues each one in `/var/lib/omarchy/image/deferred-steps` and arms `omarchy-provision-hardware.service` (shipped from `install/provisioning/`). On the machine's first boot, before owner setup and the login screen, `bin/omarchy-provision-hardware` renames the manifest to `target.booted` and runs the queue in order, dropping each step that succeeds. Before the first step it makes the machine's own pacman keyring when the build asked for one (`/var/lib/omarchy/image/pacman-keyring`, which install finalization writes on aarch64 platforms other than Apple Silicon instead of running `pacman-key --init`, so no two machines share a master key). A failed step stays queued for the next boot. It refreshes no package databases: the image carries its sync databases and every package its queued steps install, so the queue runs offline (the image build checks that it carries them; a step whose package is missing stays queued). Once the queue is empty it rebuilds the initramfs if a step changed its inputs (the mkinitcpio configuration, module options in `/etc/modprobe.d/` and `/usr/lib/modprobe.d/`, or the kernel command line in `/etc/default/limine` and `/etc/limine-entry-tool.d/`, or on systemd-boot in `/etc/kernel/cmdline` and `/etc/cmdline.d/`) or asked for the rebuild (`/var/lib/omarchy/image/boot-rebuild`), and disables the service; the unit file stays, so a start job already queued is skipped on the emptied queue rather than failed. A platform's own first boot may run `omarchy-provision-hardware` itself: runs are serialised, and it exits 75 when a step or the keyring failed and stays queued, and 1 when it refused to run (an untrusted manifest or queue) or the final rebuild failed, which the next run retries. Steps know they run on an image's first boot from `OMARCHY_IMAGE_DEFERRED_HARDWARE=1` (Bluetooth starts its service there, since boot already brought up its target). `install/helpers/image-target.sh` holds the contract. Root always uses these fixed paths; no environment variable turns a live system into an image build.
+Prebuilt images are set up away from the machine they will run on, so their hardware setup waits for that machine. The builder writes a root-owned manifest, `/var/lib/omarchy/image/target` (`format=1`, `platform=<omarchy-hw-platform value>`, optional `profile=desktop|cloud`, defaulting to `desktop`), before `omarchy-apply-system`. While it exists, `omarchy-apply-hardware` runs no hardware leaf: it queues each one in `/var/lib/omarchy/image/deferred-steps` and arms `omarchy-provision-hardware.service` (shipped from `install/provisioning/`). Cloud images (`profile=cloud`) run `install/config/cloud.sh` (autoloading `vkms`, enabling `omarchy-cloud-headless.service` globally for non-system users, enabling `seatd`/SSH/cloud-init/networkd services, stripping SSH host keys, and skipping desktop-only UFW, Snapper, ntsync, greetd, and laptop hardware leaves), queue zero deferred hardware steps, and always request first-boot pacman keyring creation on both `x86` and `aarch64` while stripping any build-time `/etc/pacman.d/gnupg`. On the machine's first boot, before owner setup and the login screen, `bin/omarchy-provision-hardware` renames the manifest to `target.booted` and runs the queue in order, dropping each step that succeeds. Before the first step it makes the machine's own pacman keyring when the build asked for one (`/var/lib/omarchy/image/pacman-keyring`, which install finalization writes on aarch64 platforms other than Apple Silicon and on all `profile=cloud` images instead of running `pacman-key --init`, so no two machines share a master key). A failed step stays queued for the next boot. It refreshes no package databases: the image carries its sync databases and every package its queued steps install, so the queue runs offline (the image build checks that it carries them; a step whose package is missing stays queued). Once the queue is empty it rebuilds the initramfs if a step changed its inputs (the mkinitcpio configuration, module options in `/etc/modprobe.d/` and `/usr/lib/modprobe.d/`, or the kernel command line in `/etc/default/limine` and `/etc/limine-entry-tool.d/`, or on systemd-boot in `/etc/kernel/cmdline` and `/etc/cmdline.d/`) or asked for the rebuild (`/var/lib/omarchy/image/boot-rebuild`), and disables the service; the unit file stays, so a start job already queued is skipped on the emptied queue rather than failed. A platform's own first boot may run `omarchy-provision-hardware` itself: runs are serialised, and it exits 75 when a step or the keyring failed and stays queued, and 1 when it refused to run (an untrusted manifest or queue) or the final rebuild failed, which the next run retries. Steps know they run on an image's first boot from `OMARCHY_IMAGE_DEFERRED_HARDWARE=1` (Bluetooth starts its service there, since boot already brought up its target). `install/helpers/image-target.sh` holds the contract. Root always uses these fixed paths; no environment variable turns a live system into an image build.
 
 Current generated theme state lives under
 `~/.local/state/omarchy/current/`. Keep `~/.config/omarchy/` for files a user
@@ -247,10 +251,7 @@ Arch's systemd package hook reloads units when the vendor drop-in is installed o
 
 Single source of truth for `OMARCHY_PATH` and dev-link-aware `PATH`. It:
 
-- Sources `/etc/omarchy.conf` (written by `omarchy-dev-link`, reset to the
-  package path by `omarchy-dev-unlink`) if present; otherwise forces
-  `OMARCHY_PATH=/usr/share/omarchy` so a stale inherited value can't survive
-  an `omarchy-dev-unlink`.
+- Sources `/etc/omarchy.conf` (written by `omarchy-dev-link`, reset to the package path by `omarchy-dev-unlink`) if present; otherwise forces `OMARCHY_PATH=/usr/share/omarchy` so a stale inherited value can't survive an `omarchy-dev-unlink`. Also falls back to `/usr/share/omarchy` when the configured checkout is missing or not reachable by the current user (for example, another person signing in on a machine dev-linked to a `0700` home directory).
 - Prepends `$OMARCHY_PATH/bin` to `PATH` **only when** `OMARCHY_PATH` is
   not `/usr/share/omarchy`. On a production install the binaries are
   already on `PATH` as `/usr/bin/omarchy-*` via the `omarchy` package.
@@ -263,6 +264,7 @@ Sourced by every entry point that needs the env set:
 /etc/profile.d/omarchy.sh                      (system login shells)
 /etc/skel/.bashrc                              (interactive shells)
 /usr/share/uwsm/env.d/10-omarchy               (Hyprland session via omarchy-system-session)
+omarchy-system-session start-cloud            (headless Hyprland user service)
 /usr/share/omarchy/default/bash/envs           (SSH / non-login bash)
 ```
 
@@ -362,12 +364,9 @@ and/or a working user systemd instance:
   `install/user/first-run/gtk-window-buttons.sh` — GNOME/GTK settings that
   need the dconf daemon.
 - `install/user/first-run/audio-tuning.sh` — apply speaker tuning.
-- `install/user/first-run/welcome.sh` — keybindings toast that greets the
-  first login and opens the cheatsheet when clicked. The caller runs
-  `omarchy-notification-wait` once before this and the Wi-Fi step, so both
-  toasts land on a live notification server.
-- `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click.
-- `install/user/first-run/wifi.sh` — Wi-Fi toast, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
+- `install/user/first-run/welcome.sh` — notifications that greet the user on first login: the themes, the keybindings and the tour with Omi (where Omi can run), from the top. The caller runs `omarchy-notification-wait` once before this and the Wi-Fi step, so they all land on a live notification server.
+- `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click. `wifi.sh` runs it last, so it stays on top.
+- `install/user/first-run/wifi.sh` — Wi-Fi toast while offline, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Offline, the stack from the top is recovery key, Wi-Fi, then the welcome toasts; once online, the Wi-Fi toast is dismissed and it is recovery key, fingerprint, agent, then the welcome toasts. Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
 
 The entire sequence has one idempotency marker: `~/.local/state/omarchy/done/first-run-user`, managed by `omarchy-done`. Completed users exit before the normal first-run steps, except that `install/user/first-run/disk-recovery-key.sh` still re-posts its reminder on subsequent logins while `~/.local/state/omarchy/disk-recovery-key` remains unsaved. On failure the marker is not written and the sequence retries next login.
 

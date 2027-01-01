@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.dictation",
+  "name": "Dictation",
+  "version": "1.0.0",
+  "description": "Fluted glass on the window being dictated into, moving with the voice.",
+  "kinds": [
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Dictation.qml"
+  }
+}

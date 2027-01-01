@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Písmo"
   },
-  "appearance.font.install": {
-    "label": "Inštalovať",
-    "title": "Inštalovať písmo"
-  },
   "appearance.top-bar": {
     "label": "Lišta menu"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktovanie",
-    "title": "Predvolené diktovanie"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminál",
     "title": "Predvolený terminál"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Editor"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Hry"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Vypnúť dotykovú obrazovku"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Klávesnica"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Čína"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Vypnúť agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efekt Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonické stuhy"
@@ -1443,7 +1399,7 @@
     "label": "Halo zatmenia"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Predvolený hlas"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "Zámok disku",
     "description": "Umožní otvoriť disk len v tomto počítači pomocou bezpečnostného čipu TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Mozog Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Inštalovať"
@@ -1681,5 +1634,128 @@
   },
   "appearance.screensaver.remove": {
     "label": "Odstrániť"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Vpravo"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Skryť"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikony plochy"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vľavo"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminál"
+  },
+  "appearance.sounds": {
+    "label": "Zvuky"
+  },
+  "appearance.sounds.startup": {
+    "label": "Spustenie",
+    "title": "Zvuk pri spustení"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Zapnuté"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Vypnuté"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Viac"
+  },
+  "install.ai.service": {
+    "label": "Služba"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Služba",
+    "title": "Odstrániť"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Guľa"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloky"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Pásy"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Téma"
+  },
+  "setup.dictation": {
+    "label": "Diktovanie"
+  },
+  "setup.dictation.words": {
+    "label": "Slová"
+  },
+  "setup.dictation.engine": {
+    "label": "Nástroj",
+    "title": "Nástroj diktovania"
+  },
+  "setup.dictation.live": {
+    "label": "Naživo"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Prehliadka s Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Viditeľné skratky zapnuté"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Viditeľné skratky vypnuté"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Používatelia"
+  },
+  "setup.users.add": {
+    "label": "Pridať"
   }
 }

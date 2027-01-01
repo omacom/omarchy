@@ -110,6 +110,17 @@
       ]
     },
     {
+      "path": "docs/polkit-lock-boundary.md",
+      "description": "Polkit cancellation during session locking, authentication service boundaries and fingerprint reader readiness",
+      "scope": [
+        "shell/plugins/lock/**",
+        "shell/plugins/polkit/**",
+        "shell/services/AuthServiceStore.js",
+        "test/shell.d/polkit*",
+        "test/shell.d/lock-*"
+      ]
+    },
+    {
       "path": "docs/menu.md",
       "description": "Menu schema, guards, providers and select/input modes",
       "scope": [
@@ -289,6 +300,15 @@
       "scope": [
         "default/audio/**",
         "bin/omarchy-audio-*"
+      ]
+    },
+    {
+      "path": "agents/skills/snapdragon-compatibility.md",
+      "description": "Qualcomm Snapdragon (aarch64-qualcomm) laptop bring-up guide: firmware extraction, DTBs/CHIDs, PWM backlight/LUKS, GPU ACD clocks, AudioReach/UCM, provided.d retirement, USB/CAMSS cameras, and cross-repo merge order",
+      "scope": [
+        "install/hardware/**",
+        "migrations/**",
+        "manual/03-omarchy-on.md"
       ]
     },
     {

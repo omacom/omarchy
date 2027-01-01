@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 
 run_node_test <<'JS'
 const fs = require('fs')
@@ -33,6 +34,24 @@ assertEqual(signIn.usageNote({providerId: 'grok', usageStatusText: '', limitsSta
 assertEqual(signIn.usageNote({usageStatusText: '', stale: true, authHelpText: 'Endpoint returned 500.'}),
   'Endpoint returned 500.', 'an account whose refresh failed still says why')
 
+// Picking an agent whose only account has lapsed renews it; a working account,
+// or one of several, still leads to naming another.
+const choose = new Function('usage', 'signInProviders', 'addChecks', `
+  let addStage = 'pick', addProvider = '', renewed = '', started = false
+  const addProcess = {running: false}, otherInOpenCode = 'other'
+  const signInAgain = p => { renewed = p.providerId }, startAdd = () => { started = true }
+  ${signInFunctions}
+  ${panelSource.match(/function chooseAddProvider\([^]*?\n  \}/)[0]}
+  chooseAddProvider('grok')
+  return {addStage, renewed, started}`)
+const chooseGrok = (record, state = 'additional') => choose({providerRecord: () => record}, [{providerId: 'grok'}], {grok: state})
+const lapsed = {providerId: 'grok', usageStatusText: 'Sign-in expired', accounts: []}
+assertDeepEqual(chooseGrok(lapsed), {addStage: 'pick', renewed: 'grok', started: false}, 'a lone lapsed account is signed in again')
+assertDeepEqual(chooseGrok({...lapsed, usageStatusText: ''}), {addStage: 'name', renewed: '', started: false}, 'a working account leads to naming another')
+assertDeepEqual(chooseGrok({...lapsed, accounts: [{}, {}]}), {addStage: 'name', renewed: '', started: false}, 'one lapsed account of several leads to naming another')
+assertDeepEqual(chooseGrok(null), {addStage: 'name', renewed: '', started: false}, 'an account not collected yet leads to naming another')
+assertDeepEqual(chooseGrok(lapsed, 'first'), {addStage: 'pick', renewed: '', started: true}, 'a first account signs in without a name')
+
 // Local history alone feeds the summary; a section needs a subscription to show.
 const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
 const subscribed = new Function(mainSource.match(/function providerHasSubscription\([^]*?\n  \}/)[0] + '\nreturn providerHasSubscription')()
@@ -45,8 +64,8 @@ assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), t
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
-  const collector = fs.readFileSync(root + '/bin/omarchy-agent-usage-' + name, 'utf8')
-  const help = collector.match(/^AUTH_HELP = "([^"]+)"$/m)
+  const collector = fs.readFileSync(root + '/cmd/omarchy-agents/usage/agent_' + name + '.go', 'utf8')
+  const help = collector.match(new RegExp('^\\s*' + name + 'AuthHelp\\s*=\\s*"([^"]+)"$', 'm'))
   assert(help && panelSource.includes('case ' + JSON.stringify(help[1]) + ':'), name + ' auth help is translated in the panel')
 }
 JS
@@ -256,6 +275,12 @@ assertEqual(
   localMeter({ unit: 'installing', install: { phase: 'dependencies' } }, false).downloading,
   undefined,
   'dependency installation keeps its titled meter'
+)
+
+assertEqual(
+  localMeter({ unit: 'inactive', fits: false, fit_reason: 'Needs 48 GiB memory (only 21.0 GiB free)' }, false).title,
+  'Needs 48 GiB memory (only 21.0 GiB free)',
+  'a stopped model that does not fit says how much memory it is short'
 )
 
 const localActions = new Function(fn('localActions') + '\nreturn localActions')()
@@ -601,6 +626,14 @@ assertEqual(agentRoot.parsedText, '', 'malformed JSON clears parsedText cache')
 // and dataRevision does not bump), finishing an update run must still schedule
 // sync (to pull remote snapshots) and re-arm any advised limits retry.
 const mainSourceForUpdate = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+{
+  const enabled = mainSourceForUpdate.match(/function providerEnabled\(id\) \{[^]*?\n  \}/)[0]
+  const body = mainSourceForUpdate.match(/readonly property bool nearLimit: \{([^]*?)\n  \}/)[1]
+  const check = new Function('agents', 'settings', 'dataRevision', enabled + '\n' + body)
+  const cached = [{record: {id: 'a', accounts: [{}, {}], limits: [{percent: 0.88}]}}]
+  assertEqual(check(cached, {providers: {a: {enabled: false}}}, 1), false, 'disabled stale limits leave normal cadence')
+  assertEqual(check(cached, {}, 2), true, 'enabled providers still trigger an early refresh')
+}
 const finishUpdateSrc = mainSourceForUpdate.match(/function finishUpdate\(\) \{[\s\S]*?\n  \}/)[0]
 const calls = []
 const deferred = []
@@ -841,7 +874,7 @@ const evalLaunch = (opts) => {
 }
 
 const freshGui = evalLaunch({})
-for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity']]) {
+for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity'], ['opencode', 'OpenCode']]) {
   const p = { providerId }
   const app = freshGui.desktopFor(p)
   assert(app && app.entry === null && app.name === name && app.installable === true,
@@ -853,20 +886,21 @@ assertEqual(freshGui.desktopFor({ providerId: 'cursor' }), null, 'non-default de
 const cnGui = evalLaunch({ isChinaRegion: true })
 assertEqual(cnGui.desktopFor({ providerId: 'claude' }), null, 'cn installs do not offer uninstalled global desktop apps')
 assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay on CLI when no desktop app is installed')
+assertEqual(cnGui.prefersGui({ providerId: 'opencode' }), true, 'cn installs still offer OpenCode, which is reachable there')
 
 // An only account is remembered under main, whatever its id, as the Agent
 // hotkey looks it up.
 assertEqual(freshGui.usage.launchModeKey({ providerId: 'claude', accounts: [{ id: 'work' }] }), 'claude/main',
   'an only account is keyed as main')
 
-// Clicking GUI remembers gui for that account and delegates to omarchy-agent --gui.
+// Clicking GUI remembers gui for that account and delegates to omarchy-agent-desktop.
 freshGui.launchDesktop({ providerId: 'codex' })
 assertDeepEqual(freshGui.modeCalls, [['codex/main', 'gui']], 'launching desktop app remembers gui preference for that account')
-assertDeepEqual(freshGui.execCalls, [['omarchy-agent', '--gui', '--agent', 'codex']],
-  'GUI launch delegates to omarchy-agent --gui')
+assertDeepEqual(freshGui.execCalls, [['omarchy-agent-desktop', 'codex']],
+  'GUI launch delegates to omarchy-agent-desktop')
 freshGui.launchDesktop({ providerId: 'claude', account: { id: 'work', active: false } })
-assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent', '--gui', '--agent', 'claude', '--account', 'work'],
-  'multi-account GUI launch forwards --account to omarchy-agent')
+assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent-desktop', 'claude', '--account', 'work'],
+  'multi-account GUI launch forwards --account to omarchy-agent-desktop')
 
 // Clicking CLI switches only that specific account to cli, leaving other
 // accounts and providers on gui; make prompts and CLI-only providers change nothing.

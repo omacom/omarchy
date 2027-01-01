@@ -40,6 +40,11 @@ apply_state() {
   esac
 }
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]"
+  exit 0
+fi
+
 case "${1:-toggle}" in
   toggle)
     if stay_awake_enabled; then

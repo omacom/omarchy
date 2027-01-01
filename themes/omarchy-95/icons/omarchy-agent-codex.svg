@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Codex</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v4h-24zM3 4h1v24h-1zM28 4h1v24h-1zM2 5h1v22h-1zM29 5h1v22h-1zM4 7h8v1h-8zM17 7h11v1h-11zM4 8h7v1h-7zM22 8h6v1h-6zM4 9h6v1h-6zM23 9h5v1h-5zM4 10h5v1h-5zM24 10h4v5h-4zM4 11h4v1h-4zM4 12h3v17h-3zM25 15h3v14h-3zM7 17h1v12h-1zM24 20h1v9h-1zM23 21h1v8h-1zM8 22h1v7h-1zM22 22h1v7h-1zM9 23h1v6h-1zM21 23h1v6h-1zM10 24h5v5h-5zM20 24h1v5h-1zM15 25h5v4h-5z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M12 7h5v6h-5zM11 8h1v5h-1zM17 8h5v10h-5zM10 9h1v15h-1zM22 9h1v13h-1zM9 10h1v13h-1zM23 10h1v11h-1zM8 11h1v11h-1zM7 12h1v5h-1zM13 13h4v2h-4zM11 14h1v4h-1zM14 15h3v3h-3zM24 15h1v5h-1zM13 17h1v7h-1zM14 18h2v6h-2zM21 18h1v5h-1zM11 19h2v5h-2zM16 19h5v5h-5zM15 24h5v1h-5z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M11 13h2v1h-2zM12 14h1v5h-1zM13 15h1v2h-1zM11 18h1v1h-1zM16 18h5v1h-5z"/>
+</svg>
