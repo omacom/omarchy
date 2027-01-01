@@ -191,6 +191,9 @@ function readLocalTextModels(network = undefined, status = undefined) {
   return [...local, ...net];
 }
 
+// From a server Omarchy doesn't run, here or on a paired machine: only used when it's picked.
+const isServedElsewhere = model => /(^|\/)ext-[^/]*$/.test(model.id);
+
 function hasLocalModel(network = undefined) {
   return readLocalTextModels(network).length > 0;
 }
@@ -343,7 +346,7 @@ export function readDefaultModelForAgent(agent, models) {
       const loose = models.find(m => m.id.toLowerCase().includes(lower) || lower.includes(m.id.toLowerCase()));
       if (loose) return loose.id;
     }
-    return models[0]?.id || '';
+    return models.find(m => !isServedElsewhere(m))?.id || '';
   };
 
   if (agent === 'claude') {
@@ -387,10 +390,11 @@ export function readDefaultModelForAgent(agent, models) {
   if (agent === 'local') {
     const pinned = readPinnedLocalModel();
     if (pinned && models.some(m => m.id === pinned)) return pinned;
-    const running = models.find(m => m.running);
+    const own = models.filter(m => !isServedElsewhere(m));
+    const running = own.find(m => m.running);
     if (running) return running.id;
     const last = readLocalModelsStatus()?.last || '';
-    return matchOrFirst(last);
+    return own.find(m => m.id === last)?.id || matchOrFirst('');
   }
 
   return matchOrFirst('');
@@ -681,7 +685,7 @@ function resolveLocalModelTarget(requestedModel, status = undefined) {
   if (pinned) return pinned;
   const st = status === undefined ? readLocalModelsStatus() : status;
   if (st?.last && st?.models?.[st.last]) return st.last;
-  const models = readLocalTextModels(undefined, st);
+  const models = readLocalTextModels(undefined, st).filter(m => !isServedElsewhere(m));
   return models.find(m => m.running)?.id || models[0]?.id || '';
 }
 

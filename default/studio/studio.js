@@ -54,7 +54,7 @@
     if (override && !models.some(m => m.id === override)) {
       models.unshift({ id: override, label: override });
     }
-    const def = entry?.defaultModel || models[0]?.id || '';
+    const def = entry?.defaultModel || '';
     if (!models.length) {
       sel.innerHTML = `<option value="">—</option>`;
       selectedModel = '';
@@ -64,6 +64,8 @@
     sel.innerHTML = models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
     const want = override || savedModelFor(agent);
     selectedModel = models.some(m => m.id === want) ? want : def;
+    // Nothing is picked for the user when all there is runs outside Omarchy.
+    if (!selectedModel) sel.insertAdjacentHTML('afterbegin', '<option value="" disabled>Choose a model…</option>');
     sel.value = selectedModel;
     if (override) {
       try { sessionStorage.setItem(`vibes-model:${agent}`, selectedModel); } catch {}
@@ -500,6 +502,10 @@
 
   async function sendPrompt(explicitText) {
     if (!activeItem || !AGENTS.length) return;
+    if (!selectedModel && modelsByAgent.get(selectedAgent)?.models.length) {
+      $('model-select').focus();
+      return;
+    }
     const input = $('prompt-input');
     const typed = (explicitText ?? input.value).trim();
     if (!typed) return;
