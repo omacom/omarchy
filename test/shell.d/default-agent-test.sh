@@ -597,14 +597,16 @@ omarchy-agent --pick --agent hermes --session 'code review' --profile work --pro
 assert_launched hermes "opens a named session rather than the desktop picker" env -u HERMES_SESSION_SOURCE \
   hermes --profile work chat --tui '--resume=code review' "--in=$test_home/Work/two words" "--query=$literal_hermes_prompt"
 seed_hermes_history() {
-  python3 -I - "$1/state.db" "$2" "$3" <<'PY'
+  python3 -I - "$1/state.db" "$2" "$3" "$HOME" <<'PY'
 import sqlite3, sys
 
-path, here, session = sys.argv[1:]
+path, here, session, home = sys.argv[1:]
 with sqlite3.connect(path) as db:
     db.execute('CREATE TABLE sessions(id TEXT PRIMARY KEY, cwd, source, created_source, message_count, started_at, last_activity_at)')
     db.execute('CREATE TABLE messages(session_id, timestamp)')
     db.executemany('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?)', [
+        ('work-root', home + '/Work', 'cli', None, 1, 1900000007, None),
+        ('home', home, 'cli', None, 1, 1900000006, None),
         ('sibling', here + '-sibling', 'tui', None, 1, 1900000005, None),
         ('empty', here, 'tui', None, 0, 1900000004, None),
         ('desktop', here, 'local', 'desktop', 1, 1900000003, None),
@@ -616,6 +618,14 @@ PY
 }
 seed_hermes_history "$test_home/.hermes" "$PWD" here
 seed_hermes_history "$test_home/.hermes/profiles/work" "$test_home/Work/two words" work-chat
+assert_hermes_home() {
+  : >"$launch_log"
+  (cd "$HOME" && omarchy-agent "$@")
+  assert_launched hermes "continues in home, not the newer Work chat" env -u HERMES_SESSION_SOURCE \
+    hermes --profile default chat --resume=home "--in=$HOME"
+}
+assert_hermes_home --agent hermes --continue
+assert_hermes_home --session latest
 : >"$launch_log"
 ! omarchy-agent --agent hermes --profile work --continue 2>/dev/null || fail "does not continue a different workspace or profile"
 [[ ! -s $launch_log ]] || fail "no matching session must not launch Hermes"
