@@ -680,7 +680,10 @@ def main(argv: list[str]) -> int:
         if arg.startswith("--title="):
             title = arg[len("--title=") :]
             i += 1
-        elif arg == "--title" and i + 1 < len(argv):
+        elif arg == "--title":
+            if i + 1 == len(argv):
+                sys.stderr.write("omarchy-cmd-run: --title requires a value\n")
+                return 2
             title = argv[i + 1]
             i += 2
         elif arg in ("-h", "--help"):

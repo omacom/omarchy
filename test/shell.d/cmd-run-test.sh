@@ -148,6 +148,12 @@ run_cmd() {
   return "$rc"
 }
 
+reset_logs
+status=0
+run_cmd --title 2>"$tmp/title.err" || status=$?
+(( status == 2 )) && [[ ! -s $tmp/term.log ]] || fail "a missing title is a usage error" "$(<"$tmp/title.err")"
+pass "a missing title never opens a terminal"
+
 # 1. Silent command exiting 0 never opens a terminal, even if it spawns a detached background process.
 reset_logs
 run_cmd bash -c '(sleep 5 </dev/null >/dev/null 2>&1 &) ; exit 0'
