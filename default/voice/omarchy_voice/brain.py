@@ -2496,7 +2496,7 @@ def execute_desktop_tool(
     raw_url = str(args.get("url") or "").strip()
     if not raw_url:
       return None
-    url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
+    url = raw_url if raw_url.lower().startswith(("http://", "https://")) else f"https://{raw_url}"
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
       return None
