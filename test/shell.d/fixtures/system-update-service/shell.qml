@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Networking
+import "./mocks"
 
 ShellRoot {
   id: root
@@ -13,11 +15,13 @@ ShellRoot {
   property var failures: []
   property var service: null
   property var updateProc: null
+  property var retryTimer: null
   property var widgetA: null
   property var widgetB: null
   property int stage: 0
   property double prevCheckedMs: 0
   property int ticks: 0
+  property int waitTicks: 0
   property int observedCalls: 0
   property bool finished: false
 
@@ -29,12 +33,10 @@ ShellRoot {
     if (!condition) fail(message)
   }
 
-  function processOf(item) {
-    for (var i = 0; i < item.data.length; i++) {
-      var child = item.data[i]
-      if (child && ("command" in child) && ("running" in child)) return child
-    }
-    return null
+  function setStage(nextStage) {
+    stage = nextStage
+    ticks = 0
+    waitTicks = 0
   }
 
   function syncCallCount() {
@@ -89,6 +91,7 @@ ShellRoot {
 
   QtObject {
     id: mockShell
+    property bool sessionLocked: false
     property var pluginRegistry: mockPluginRegistry
     property string defaultBarId: "omarchy.bar"
     property string activeBarId: "omarchy.bar"
@@ -151,7 +154,7 @@ ShellRoot {
       widgetB = widgetComp.createObject(host, { bar: mockBar })
       assertTrue(widgetA !== null && widgetB !== null, "two BarWidget instances mount")
 
-      stage = 2
+      setStage(2)
       return
     }
 
@@ -168,7 +171,7 @@ ShellRoot {
       // Trigger call 1 (exit 2 failure): must keep indicator visible and not advance lastCheckedMs.
       prevCheckedMs = service.lastCheckedMs
       service.refresh()
-      stage = 3
+      setStage(3)
       return
     }
 
@@ -198,7 +201,7 @@ ShellRoot {
 
       // Trigger call 2 (held on gate, exits 2): call refresh() while in-flight to exercise retryOnFailure.
       service.refresh()
-      stage = 4
+      setStage(4)
       return
     }
 
@@ -211,7 +214,7 @@ ShellRoot {
       service.refresh()
       assertTrue(service.retryOnFailure === true, "in-flight refresh() sets retryOnFailure")
       gateFile.setText("2\n")
-      stage = 5
+      setStage(5)
       return
     }
 
@@ -235,7 +238,7 @@ ShellRoot {
       assertTrue(!updateProc.running, "replacement bar does not re-poll while fresh")
 
       service.refresh()
-      stage = 6
+      setStage(6)
       return
     }
 
@@ -248,7 +251,7 @@ ShellRoot {
       service.clear()
       service.refresh()
       gateFile.setText("4\n")
-      stage = 7
+      setStage(7)
       return
     }
 
@@ -259,19 +262,357 @@ ShellRoot {
       }
       assertTrue(!service.updateAvailable, "a pre-update result cannot restore the cleared indicator")
       gateFile.setText("5\n")
-      stage = 8
+      setStage(8)
       return
     }
 
-    if (stage === 8 && !updateProc.running) {
+    if (stage === 8) {
+      if (updateProc.running) return
       assertTrue(service.updateAvailable && widgetA.visible && widgetB.visible, "the refresh queued after clear updates both widgets")
+
+      // Stage 9: failed startup check recovers via bounded retry (call 6 exits 2, call 7 exits 0).
+      service.lastCheckedMs = 0
+      service.updateAvailable = false
+      service.retryDelaysMs = [40, 60]
+      service.refresh()
+      setStage(9)
+      return
+    }
+
+    if (stage === 9) {
+      if (updateProc.running || observedCalls < 8) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(service.updateAvailable === true, "bounded retry recovers updateAvailable after exit 2")
+      assertTrue(service.lastCheckedMs > 0, "bounded retry stamps lastCheckedMs after recovery")
+      assertTrue(service.retryAttempt === 0, "successful retry resets retryAttempt")
+      assertTrue(!retryTimer.running, "successful retry stops retryTimer")
+
+      // Stage 10: persistent exit 2 stops strictly after retryDelaysMs.length retries.
+      service.refresh()
+      setStage(10)
+      return
+    }
+
+    if (stage === 10) {
+      callsFile.reload()
+      if (updateProc.running || observedCalls < 11) return
+      waitTicks++
+      if (waitTicks < 8) return
+      assertTrue(observedCalls === 11, "persistent exit 2 stops after retryDelaysMs.length retries (got " + observedCalls + ")")
+      assertTrue(service.retryAttempt === 2, "exhausted retries record retryDelaysMs.length attempts")
+      assertTrue(retryTimer.interval === 60, "final backoff step armed retryTimer with the last delay (got " + retryTimer.interval + ")")
+      assertTrue(!retryTimer.running, "retryTimer stops once retries are exhausted")
+
+      // Stage 11: clear() cancels a pending retryTimer.
+      service.retryDelaysMs = [5000, 5000]
+      service.refresh()
+      setStage(11)
+      return
+    }
+
+    if (stage === 11) {
+      if (updateProc.running || observedCalls < 12) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(retryTimer.running, "exit 2 arms retryTimer")
+      assertTrue(retryTimer.interval === 5000, "exit 2 arms retryTimer with first delay (got " + retryTimer.interval + ")")
+      assertTrue(service.retryAttempt === 1, "exit 2 advances retryAttempt to 1")
+      service.clear()
+      assertTrue(!retryTimer.running, "clear() stops pending retryTimer")
+      assertTrue(service.retryAttempt === 0, "clear() resets retryAttempt")
+      assertTrue(!service.refreshDeferred, "clear() keeps refreshDeferred false")
+      assertTrue(!service.retryDeferred, "clear() keeps retryDeferred false")
+
+      // Stage 12: locking while retryTimer is armed pauses retryTimer, sets retryDeferred,
+      // and runs one catch-up check on unlock (call 12 exits 2, call 13 exits 0).
+      service.refresh()
+      setStage(12)
+      return
+    }
+
+    if (stage === 12) {
+      if (updateProc.running || observedCalls < 13) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(retryTimer.running, "exit 2 arms retryTimer before lock")
+      assertTrue(service.retryAttempt === 1, "retryAttempt is 1 before lock")
+      mockShell.sessionLocked = true
+      assertTrue(!service.pollingActive, "session lock deactivates pollingActive")
+      assertTrue(!retryTimer.running, "session lock stops pending retryTimer")
+      assertTrue(service.retryDeferred === true, "session lock defers pending retry into retryDeferred")
+      assertTrue(!service.refreshDeferred, "session lock of retryTimer does not set refreshDeferred")
+
+      mockShell.sessionLocked = false
+      setStage(13)
+      return
+    }
+
+    if (stage === 13) {
+      if (updateProc.running || observedCalls < 14) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(observedCalls === 14, "unlock runs one catch-up check for deferred retry (got " + observedCalls + ")")
+      assertTrue(service.updateAvailable === true, "unlock catch-up check updates updateAvailable")
+      assertTrue(!service.retryDeferred, "unlock catch-up clears retryDeferred")
+      assertTrue(!service.refreshDeferred, "unlock catch-up keeps refreshDeferred false")
+      assertTrue(service.retryAttempt === 0, "unlock catch-up resets retryAttempt")
+      assertTrue(!retryTimer.running, "unlock catch-up leaves retryTimer stopped")
+
+      // Stage 14-16: an in-flight check failing (exit 2) while locked without retryOnFailure
+      // defers to unlock via retryDeferred without arming retryTimer (call 14 held/exits 2, call 15 exits 1).
+      service.retryDelaysMs = [40, 60]
+      service.refresh()
+      setStage(14)
+      return
+    }
+
+    if (stage === 14) {
+      if (observedCalls < 15) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(updateProc.running, "call 14 is in flight before lock")
+      assertTrue(!service.retryOnFailure, "call 14 has no retryOnFailure queued")
+      mockShell.sessionLocked = true
+      gateFile.setText("14\n")
+      setStage(15)
+      return
+    }
+
+    if (stage === 15) {
+      callsFile.reload()
+      if (updateProc.running) return
+      waitTicks++
+      if (waitTicks < 6) return
+      assertTrue(!retryTimer.running, "in-flight exit 2 while locked does not arm retryTimer")
+      assertTrue(service.retryDeferred === true, "in-flight exit 2 while locked sets retryDeferred")
+      assertTrue(!service.refreshDeferred, "in-flight exit 2 while locked does not set refreshDeferred")
+      assertTrue(observedCalls === 15, "no retry spawns while session remains locked (got " + observedCalls + ")")
+
+      mockShell.sessionLocked = false
+      setStage(16)
+      return
+    }
+
+    if (stage === 16) {
+      if (updateProc.running || observedCalls < 16) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(observedCalls === 16, "unlock runs one deferred check after in-flight locked exit 2 (got " + observedCalls + ")")
+      assertTrue(service.updateAvailable === false, "unlock deferred check records exit 1")
+      assertTrue(!service.retryDeferred, "unlock deferred check clears retryDeferred")
+      assertTrue(!service.refreshDeferred, "unlock deferred check keeps refreshDeferred false")
+      assertTrue(service.retryAttempt === 0, "unlock deferred check resets retryAttempt")
+      assertTrue(!retryTimer.running, "unlock deferred check leaves retryTimer stopped")
+
+      // Stage 17-19: an exhausted final retry failing (exit 2) while locked must NOT set
+      // retryDeferred or refreshDeferred or spawn a spurious check on unlock (call 16 exits 2, call 17 held/exits 2).
+      service.retryDelaysMs = [40]
+      service.refresh()
+      setStage(17)
+      return
+    }
+
+    if (stage === 17) {
+      if (observedCalls < 18) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(updateProc.running, "final retry call 17 is in flight before lock")
+      assertTrue(service.retryAttempt === 1, "final retry exhausted retryDelaysMs before lock")
+      mockShell.sessionLocked = true
+      gateFile.setText("17\n")
+      setStage(18)
+      return
+    }
+
+    if (stage === 18) {
+      if (updateProc.running) return
+      assertTrue(!retryTimer.running, "exhausted retry exiting while locked does not arm retryTimer")
+      assertTrue(!service.retryDeferred, "exhausted retry exiting while locked does not set retryDeferred")
+      assertTrue(!service.refreshDeferred, "exhausted retry exiting while locked does not set refreshDeferred")
+      mockShell.sessionLocked = false
+      setStage(19)
+      return
+    }
+
+    if (stage === 19) {
+      callsFile.reload()
+      waitTicks++
+      if (waitTicks < 6) return
+      assertTrue(observedCalls === 18, "unlock after exhausted retry spawns no extra check (got " + observedCalls + ")")
+      assertTrue(!retryTimer.running, "retryTimer stays stopped after unlock following exhausted retry")
+
+      // Stage 20-21: armed retry -> lock -> drop offline -> unlock while offline spawns nothing
+      // while lastCheckedMs is still fresh (call 18 exits 2).
+      assertTrue(!service.needsRefresh(), "service is fresh before locked-offline retry test")
+      NetworkMock.connectivity = NetworkConnectivity.Full
+      service.retryDelaysMs = [5000, 5000]
+      service.refresh()
+      setStage(20)
+      return
+    }
+
+    if (stage === 20) {
+      if (updateProc.running || observedCalls < 19) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(retryTimer.running, "call 18 exit 2 arms retryTimer")
+      mockShell.sessionLocked = true
+      assertTrue(!retryTimer.running, "lock stops retryTimer before offline transition")
+      assertTrue(service.retryDeferred === true, "lock sets retryDeferred before offline transition")
+      NetworkMock.connectivity = NetworkConnectivity.None
+      assertTrue(service.offline === true, "NetworkConnectivity.None marks service offline")
+      assertTrue(!service.retryDeferred, "going offline while locked cancels retryDeferred")
+      mockShell.sessionLocked = false
+      setStage(21)
+      return
+    }
+
+    if (stage === 21) {
+      callsFile.reload()
+      waitTicks++
+      if (waitTicks < 6) return
+      assertTrue(observedCalls === 19, "unlocking offline after deferred retry spawns no check (got " + observedCalls + ")")
+      assertTrue(!retryTimer.running, "retryTimer remains stopped after offline unlock")
+
+      // Stage 22-24: in-flight exit 2 while locked -> drop offline -> unlock while offline
+      // spawns nothing while fresh (call 19 held/exits 2).
+      NetworkMock.connectivity = NetworkConnectivity.Full
+      assertTrue(!service.needsRefresh(), "service stays fresh before in-flight locked-offline test")
+      service.retryDelaysMs = [40, 60]
+      service.refresh()
+      setStage(22)
+      return
+    }
+
+    if (stage === 22) {
+      if (observedCalls < 20) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(updateProc.running, "call 19 is in flight before lock")
+      mockShell.sessionLocked = true
+      gateFile.setText("19\n")
+      setStage(23)
+      return
+    }
+
+    if (stage === 23) {
+      if (updateProc.running) return
+      assertTrue(service.retryDeferred === true, "in-flight exit 2 while locked sets retryDeferred before offline")
+      NetworkMock.connectivity = NetworkConnectivity.Limited
+      assertTrue(service.offline === true, "NetworkConnectivity.Limited marks service offline")
+      assertTrue(!service.retryDeferred, "Limited connectivity while locked cancels retryDeferred")
+      mockShell.sessionLocked = false
+      setStage(24)
+      return
+    }
+
+    if (stage === 24) {
+      callsFile.reload()
+      waitTicks++
+      if (waitTicks < 6) return
+      assertTrue(observedCalls === 20, "unlocking offline after in-flight locked failure spawns no check (got " + observedCalls + ")")
+      assertTrue(!retryTimer.running, "retryTimer stays stopped after Limited unlock")
+
+      // Stage 25: explicit refresh() while locked survives a transient offline blip and runs on unlock (call 20 exits 0).
+      mockShell.sessionLocked = true
+      service.refresh()
+      assertTrue(service.refreshDeferred === true, "explicit refresh() while locked sets refreshDeferred")
+      assertTrue(!service.retryDeferred, "explicit refresh() while locked does not set retryDeferred")
+      NetworkMock.connectivity = NetworkConnectivity.None
+      assertTrue(service.refreshDeferred === true, "offline blip while locked preserves explicit refreshDeferred")
+      NetworkMock.connectivity = NetworkConnectivity.Full
+      mockShell.sessionLocked = false
+      setStage(25)
+      return
+    }
+
+    if (stage === 25) {
+      if (updateProc.running || observedCalls < 21) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(observedCalls === 21, "unlock after explicit refresh + offline blip runs one check (got " + observedCalls + ")")
+      assertTrue(service.updateAvailable === true, "explicit unlock check records exit 0")
+      assertTrue(!service.refreshDeferred && !service.retryDeferred, "explicit unlock check clears deferred flags")
+
+      // Stage 26-27: unlocked Portal connectivity cancels armed retryTimer and suppresses new retries (calls 21 & 22 exit 2).
+      service.retryDelaysMs = [5000, 5000]
+      service.refresh()
+      setStage(26)
+      return
+    }
+
+    if (stage === 26) {
+      if (updateProc.running || observedCalls < 22) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(retryTimer.running, "call 21 exit 2 arms retryTimer while Full")
+      NetworkMock.connectivity = NetworkConnectivity.Portal
+      assertTrue(service.offline === true, "NetworkConnectivity.Portal marks service offline")
+      assertTrue(!retryTimer.running, "Portal connectivity cancels armed retryTimer")
+      assertTrue(service.retryAttempt === 0, "Portal connectivity resets retryAttempt")
+
+      service.retryDelaysMs = [40, 60]
+      service.refresh()
+      setStage(27)
+      return
+    }
+
+    if (stage === 27) {
+      callsFile.reload()
+      if (updateProc.running || observedCalls < 23) return
+      waitTicks++
+      if (waitTicks < 6) return
+      assertTrue(observedCalls === 23, "exit 2 while Portal schedules no retries (got " + observedCalls + ")")
+      assertTrue(!retryTimer.running, "retryTimer stays stopped while Portal")
+      assertTrue(service.retryAttempt === 0, "retryAttempt stays 0 while Portal")
+
+      // Stage 28: widgetActive = false cancels a pending retryTimer and resets retry state (call 23 exits 2).
+      NetworkMock.connectivity = NetworkConnectivity.Unknown
+      service.retryDelaysMs = [5000, 5000]
+      service.refresh()
+      setStage(28)
+      return
+    }
+
+    if (stage === 28) {
+      if (updateProc.running || observedCalls < 24) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(retryTimer.running, "exit 2 arms retryTimer before widget removal")
+      mockShell.activeBarId = "omarchy.bar"
+      mockPluginRegistry.inBarState = false
+      mockShell.shellConfig = ({ version: 1, rev: 3 })
+      assertTrue(!service.widgetActive, "widgetActive becomes false when removed from bar")
+      assertTrue(!retryTimer.running, "widgetActive=false stops pending retryTimer")
+      assertTrue(service.retryAttempt === 0, "widgetActive=false resets retryAttempt")
+      assertTrue(!service.retryDeferred, "widgetActive=false keeps retryDeferred false")
+      assertTrue(!service.refreshDeferred, "widgetActive=false keeps refreshDeferred false")
       finish()
     }
   }
 
   Component.onCompleted: {
-    var serviceComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/services/system-update/Service.qml", Component.PreferSynchronous)
-    assertTrue(serviceComp.status === Component.Ready, "Service.qml loads: " + serviceComp.errorString())
+    // Mirror detached-DBus Unknown connectivity initially so stages 1-19 stay unchanged.
+    NetworkMock.connectivity = NetworkConnectivity.Unknown
+
+    var prodComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/services/system-update/Service.qml", Component.PreferSynchronous)
+    assertTrue(prodComp.status === Component.Ready, "production Service.qml compiles: " + prodComp.errorString())
+
+    var serviceComp = Qt.createComponent("ServiceUnderTest.qml", Component.PreferSynchronous)
+    assertTrue(serviceComp.status === Component.Ready, "ServiceUnderTest.qml loads: " + serviceComp.errorString())
     if (serviceComp.status !== Component.Ready) {
       finish()
       return
@@ -279,18 +620,26 @@ ShellRoot {
 
     service = serviceComp.createObject(host)
     assertTrue(service !== null, "Service.qml instantiates before shell injection")
-    updateProc = processOf(service)
-    assertTrue(updateProc !== null, "Service.qml owns a Process child")
-    if (!updateProc) {
+    var children = Array.from(service.data)
+    updateProc = children.find(child => child instanceof Process)
+    retryTimer = children.find(child => child instanceof Timer && !child.repeat)
+    assertTrue(!!updateProc, "Service.qml owns a Process child")
+    assertTrue(!!retryTimer, "Service.qml owns a non-repeating retry Timer")
+    if (!updateProc || !retryTimer) {
       finish()
       return
     }
     assertTrue(!service.widgetActive, "widgetActive is false while shell is null")
     assertTrue(!updateProc.running, "no process starts while shell is null")
     assertTrue(service.lastCheckedMs === 0 && service.needsRefresh(), "service starts unchecked")
+    assertTrue(service.retryDelaysMs.length === 3
+      && service.retryDelaysMs[0] === 60000
+      && service.retryDelaysMs[1] === 120000
+      && service.retryDelaysMs[2] === 300000,
+      "default retry backoff schedule is 1m, 2m, 5m")
 
     service.shell = mockShell
-    stage = 1
+    setStage(1)
     pollTimer.start()
   }
 }
