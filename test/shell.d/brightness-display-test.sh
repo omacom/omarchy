@@ -168,7 +168,15 @@ fi
 (( $(grep -c ' getvcp 10 ' "$call_log") == get_count )) || fail "the cached bus stays quiet during standby"
 run_brightness --no-osd --monitor DP-1 50% || fail "explicit brightness changes still reach DDC"
 grep -Fxq 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 40' "$call_log" || fail "standby only skips passive reads"
+
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+get_count=$(grep -c ' getvcp 10 ' "$call_log")
+if DDC_READ_FAIL=1 run_brightness --no-osd --monitor DP-1 +5%; then
+  fail "a relative change needs a working DDC read"
+fi
+(( $(grep -c ' getvcp 10 ' "$call_log") == get_count + 1 )) || fail "a relative change still attempts the read during standby"
 printf 'On\n' >"$drm_dir/card2-DP-1/dpms"
+[[ $(run_brightness --monitor DP-1) == "50" ]] || fail "a failed brightness key press during standby does not block reads after wake"
 pass "DDC reads recover immediately after standby"
 
 rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"

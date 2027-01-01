@@ -34,6 +34,12 @@ monitor_asleep() {
 }
 
 cache_unavailable() {
+  # A brightness key can still trigger a probe while the display sleeps.
+  if monitor_asleep; then
+    rm -f "$cache_file"
+    return
+  fi
+
   mkdir -p "$cache_dir" 2>/dev/null || true
   printf 'unavailable %s\n' "$(date +%s)" >"$cache_file" 2>/dev/null || true
 }
