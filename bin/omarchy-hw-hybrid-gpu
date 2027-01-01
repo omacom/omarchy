@@ -17,30 +17,9 @@ multiple_gpus() {
   ((count >= 2))
 }
 
-# Dual-GPU Intel Macs switch and power-gate their discrete GPU through the
-# Apple gmux microcontroller (ACPI HID APP000B, driven by apple-gmux and
-# vga_switcheroo), not through supergfxd's PCI unbind/remove model.
-acpi_devices_path="${OMARCHY_ACPI_DEVICES:-/sys/bus/acpi/devices}"
-
-has_apple_gmux() {
-  local device status
-
-  for device in "$acpi_devices_path"/APP000B:*; do
-    [[ -e $device ]] || continue
-    status=15
-    if [[ -r $device/status ]]; then
-      read -r status <"$device/status" || true
-    fi
-    if [[ $status =~ ^[0-9]+$ ]] && (((10#$status & 3) == 3)); then
-      return 0
-    fi
-  done
-
-  return 1
-}
-
-if has_apple_gmux; then
-  exit 1
+# Apple gmux handles switching. Only offer to undo an earlier switch to Integrated.
+if omarchy-hw-apple-gmux; then
+  grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' /etc/supergfxd.conf 2>/dev/null || exit 1
 elif omarchy-cmd-present supergfxctl; then
   # A wedged supergfxd blocks its clients forever, and this gate runs while
   # the menu renders. Bound the query, and treat a daemon that cannot answer

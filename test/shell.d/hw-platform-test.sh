@@ -355,6 +355,11 @@ gmux_empty_acpi="$test_tmp/acpi-empty"
 gmux_no_sgfx_bin="$test_tmp/gmux-no-sgfx-bin"
 gmux_sgfx_bin="$test_tmp/gmux-sgfx-bin"
 gmux_calls="$test_tmp/gmux-calls"
+gmux_conf="$test_tmp/supergfxd.conf"
+for command in omarchy-hw-hybrid-gpu omarchy-device-gpu-hybrid; do
+  sed "s|/etc/supergfxd.conf|$gmux_conf|g" "$ROOT/bin/$command" >"$test_tmp/$command"
+  chmod +x "$test_tmp/$command"
+done
 mkdir -p "$gmux_pci/0000:00:02.0" "$gmux_pci/0000:01:00.0" "$gmux_acpi/APP000B:00" "$gmux_empty_acpi" \
   "$gmux_no_sgfx_bin" "$gmux_sgfx_bin"
 printf '0x030000\n' >"$gmux_pci/0000:00:02.0/class"
@@ -380,35 +385,55 @@ chmod +x "$gmux_no_sgfx_bin/omarchy-cmd-present" "$gmux_no_sgfx_bin/omarchy-cmd-
   "$gmux_sgfx_bin/sudo" "$gmux_sgfx_bin/supergfxctl"
 
 PATH="$gmux_no_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$gmux_pci" OMARCHY_ACPI_DEVICES="$gmux_empty_acpi" \
-  "$ROOT/bin/omarchy-hw-hybrid-gpu" || fail "dual-GPU system without Apple gmux is still detected as hybrid"
+  "$test_tmp/omarchy-hw-hybrid-gpu" || fail "dual-GPU system without Apple gmux is still detected as hybrid"
 
 # APP000B without a status file defaults to present and enabled (ACPI _STA = 15).
 ! PATH="$gmux_no_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$gmux_pci" OMARCHY_ACPI_DEVICES="$gmux_acpi" \
-  "$ROOT/bin/omarchy-hw-hybrid-gpu" || fail "Apple gmux without a status file is rejected as non-supergfxd"
+  "$test_tmp/omarchy-hw-hybrid-gpu" || fail "Apple gmux without a status file is rejected as non-supergfxd"
 
 printf '0\n' >"$gmux_acpi/APP000B:00/status"
 PATH="$gmux_no_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$gmux_pci" OMARCHY_ACPI_DEVICES="$gmux_acpi" \
-  "$ROOT/bin/omarchy-hw-hybrid-gpu" || fail "disabled ACPI APP000B device is ignored"
+  "$test_tmp/omarchy-hw-hybrid-gpu" || fail "disabled ACPI APP000B device is ignored"
 
 printf '' >"$gmux_acpi/APP000B:00/status"
 PATH="$gmux_no_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$gmux_pci" OMARCHY_ACPI_DEVICES="$gmux_acpi" \
-  "$ROOT/bin/omarchy-hw-hybrid-gpu" || fail "empty ACPI APP000B status file is ignored"
+  "$test_tmp/omarchy-hw-hybrid-gpu" || fail "empty ACPI APP000B status file is ignored"
 
 printf '11' >"$gmux_acpi/APP000B:00/status"
 : >"$gmux_calls"
 ! PATH="$gmux_no_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$gmux_pci" OMARCHY_ACPI_DEVICES="$gmux_acpi" \
-  "$ROOT/bin/omarchy-hw-hybrid-gpu" || fail "enabled Apple gmux hides the hybrid GPU switch"
+  "$test_tmp/omarchy-hw-hybrid-gpu" || fail "enabled Apple gmux hides the hybrid GPU switch"
 ! PATH="$gmux_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$gmux_pci" OMARCHY_ACPI_DEVICES="$gmux_acpi" \
-  "$ROOT/bin/omarchy-hw-hybrid-gpu" || fail "enabled Apple gmux overrides supergfxctl Hybrid mode"
+  "$test_tmp/omarchy-hw-hybrid-gpu" || fail "enabled Apple gmux overrides supergfxctl Hybrid mode"
 [[ ! -s $gmux_calls ]] || fail "enabled Apple gmux exits before querying supergfxctl" "$(cat "$gmux_calls")"
 
 gmux_err="$test_tmp/gmux-device-err"
 ! PATH="$gmux_no_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_ACPI_DEVICES="$gmux_acpi" \
-  "$ROOT/bin/omarchy-device-gpu-hybrid" 2>"$gmux_err" ||
+  "$test_tmp/omarchy-device-gpu-hybrid" 2>"$gmux_err" ||
   fail "omarchy-device-gpu-hybrid refuses to run on Apple gmux Macs"
 grep -Fq "Apple gmux" "$gmux_err" || fail "omarchy-device-gpu-hybrid explains why it refused on Apple gmux" "$(cat "$gmux_err")"
 ! PATH="$gmux_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_ACPI_DEVICES="$gmux_acpi" \
-  "$ROOT/bin/omarchy-device-gpu-hybrid" 2>"$gmux_err" ||
+  "$test_tmp/omarchy-device-gpu-hybrid" 2>"$gmux_err" ||
   fail "omarchy-device-gpu-hybrid refuses on Apple gmux even when supergfxctl is installed"
 [[ ! -s $gmux_calls ]] || fail "omarchy-device-gpu-hybrid does not install or call supergfxctl on Apple gmux" "$(cat "$gmux_calls")"
 pass "Apple gmux Macs are excluded from supergfxd hybrid GPU detection and switching"
+
+# A Mac switched by an earlier release must still be able to undo it.
+printf '{"mode":"Integrated","hotplug_type":"None"}\n' >"$gmux_conf"
+printf '#!/bin/bash\nexit 0\n' >"$gmux_sgfx_bin/gum"
+printf '#!/bin/bash\necho "omarchy-system $*" >>"%s"\n' "$gmux_calls" >"$gmux_sgfx_bin/omarchy-system"
+cat >"$gmux_sgfx_bin/sudo" <<EOF
+#!/bin/bash
+echo "sudo \$*" >>"$gmux_calls"
+if [[ \$1 == "sed" && \${!#} == "$gmux_conf" ]]; then
+  sed "\${@:2}"
+fi
+EOF
+chmod +x "$gmux_sgfx_bin/"{gum,omarchy-system}
+PATH="$gmux_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_ACPI_DEVICES="$gmux_acpi" "$test_tmp/omarchy-hw-hybrid-gpu" ||
+  fail "the menu offers recovery from Integrated mode on Apple gmux"
+PATH="$gmux_sgfx_bin:$ROOT/bin:$PATH" OMARCHY_ACPI_DEVICES="$gmux_acpi" "$test_tmp/omarchy-device-gpu-hybrid" ||
+  fail "Apple gmux can return to Hybrid mode"
+jq -e '.mode == "Hybrid" and .hotplug_type == "None"' "$gmux_conf" >/dev/null && grep -q 'sudo rm .*force-igpu' "$gmux_calls" &&
+  grep -q 'sudo rm .*delay-start.conf' "$gmux_calls" && ! grep -q supergfxctl "$gmux_calls" || fail "recovery restores Hybrid without querying supergfxctl" "$(cat "$gmux_calls")"
+pass "Apple gmux Macs can undo a previous switch to Integrated mode"
