@@ -125,6 +125,9 @@ if command -v dbus-run-session >/dev/null 2>&1; then
   quickshell() { exec dbus-run-session -- quickshell "$@"; }
 fi
 
+# The keyboard widget also reads the layout on Hyprland's events, which the tests
+# running beside this one on the same desktop cause, so keep it from hearing them.
+HYPRLAND_INSTANCE_SIGNATURE="" \
 OMARCHY_INPUT_ROOT="$QML_FIXTURE_TMP/input-root" \
 OMARCHY_QML_TEST_UPDATE_CALLS="$update_calls" \
 OMARCHY_QML_TEST_UPDATE_EXIT_SEQ="0,2,1,0" \

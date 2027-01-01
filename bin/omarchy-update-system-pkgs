@@ -5,9 +5,44 @@
 
 set -e
 
+# An older omarchy-update-dev may have pulled the Go wrappers without
+# building them. Kernel hooks need the boot core during this transaction.
+if [[ $OMARCHY_PATH != "/usr/share/omarchy" && -f $OMARCHY_PATH/cmd/omarchy-boot/go.mod &&
+      ! -x $OMARCHY_PATH/bin/omarchy-boot-core ]]; then
+  build_cores="$OMARCHY_PATH/bin/omarchy-dev-build-cores"
+  [[ -x $build_cores ]] || build_cores="$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")/omarchy-dev-build-cores"
+  "$build_cores"
+fi
+
 # Arch split .NET 10 out of dotnet-runtime when 11 took the name, and pacman won't pull it in for Pinta by itself.
 also=()
 pacman -Q pinta &>/dev/null && also=(--needed dotnet-runtime-10.0)
+
+# A dev checkout backed by the edge repository runs migrations written for
+# omarchy-dev and omarchy-settings-dev. If an interrupted channel switch or
+# direct dev-link left the release packages installed, swap them in after -Syu
+# so migrations do not stall on exit 75 waiting on newer /etc files.
+swap_dev_pkgs() {
+  local pkg server servers swap_pkgs=() has_server=0
+  [[ ${OMARCHY_PATH:-/usr/share/omarchy} != "/usr/share/omarchy" ]] || return 0
+  servers=$(pacman-conf --repo omarchy Server 2>/dev/null) || return 0
+  while IFS= read -r server; do
+    [[ -n $server ]] || continue
+    [[ $server =~ ^https://pkgs\.omarchy\.(org|cn)/edge(/|$) ]] || return 0
+    has_server=1
+  done <<<"$servers"
+  (( has_server )) || return 0
+
+  for pkg in omarchy omarchy-settings; do
+    if ! pacman -Q "$pkg-dev" &>/dev/null && pacman -Q "$pkg" &>/dev/null; then
+      swap_pkgs+=("omarchy/$pkg-dev")
+    fi
+  done
+  (( ${#swap_pkgs[@]} )) || return 0
+
+  LC_ALL=C omarchy-update-pacman -S --needed --noconfirm \
+    --overwrite '/usr/share/omarchy/*' --ask 4 "${swap_pkgs[@]}"
+}
 
 # The conflict handler's last resort: pacman puts its questions to the person
 # running the update instead of answering them itself. Nothing here may capture
@@ -16,7 +51,9 @@ pacman -Q pinta &>/dev/null && also=(--needed dotnet-runtime-10.0)
 if [[ ${OMARCHY_UPDATE_CONFLICT:-} == 1 && ${OMARCHY_UPDATE_INTERACTIVE:-} == 1 ]]; then
   # The update UI recognises pacman's questions by their English text.
   [[ ${OMARCHY_UPDATE_GUI:-} != 1 ]] || export LC_ALL=C
-  exec omarchy-update-pacman -Syu --overwrite '/usr/share/omarchy/*' "${also[@]}"
+  omarchy-update-pacman -Syu --overwrite '/usr/share/omarchy/*' "${also[@]}"
+  swap_dev_pkgs
+  exit 0
 fi
 
 echo -e "\e[32m\n$(omarchy-i18n update.systemPackages)\e[0m"
@@ -30,7 +67,8 @@ trap 'rm -f "$errors"' EXIT
 # Progress bars stay on stdout. Errors are on stderr, kept for the conflict
 # handler below; LC_ALL=C is what keeps them parseable in any locale.
 if LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
-  --overwrite '/usr/share/omarchy/*' "${also[@]}" 2>"$errors"; then
+  --overwrite '/usr/share/omarchy/*' "${also[@]}" 2>"$errors" &&
+  swap_dev_pkgs 2>>"$errors"; then
   cat "$errors" >&2
   exit 0
 fi

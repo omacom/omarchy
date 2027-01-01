@@ -7,6 +7,8 @@ import json
 import subprocess
 import sys
 
+from .brain import agent_arguments, default_agent
+from .conversation import kept
 from .engine import (
   collect_doctor_report,
   desktop_voice_language_changed,
@@ -19,6 +21,7 @@ from .engine import (
   respond_to_voice_offer,
   run_live_session,
   run_say,
+  runtime_dir,
   save_effect_preference,
   save_voice_language,
   save_voice_preference,
@@ -65,7 +68,14 @@ def main(argv: list[str] | None = None) -> int:
   p_doc.add_argument("--for-start", action="store_true", help=argparse.SUPPRESS)
   p_doc.add_argument("--voice", default="", help=argparse.SUPPRESS)
 
+  sub.add_parser("agent-arguments", help=argparse.SUPPRESS)
+
   args = parser.parse_args(argv)
+
+  if args.cmd == "agent-arguments":
+    agent = default_agent()
+    print("\0".join(agent_arguments(agent, kept(runtime_dir(), agent, screen=False))), end="\0")
+    return 0
 
   if args.cmd == "language":
     try:

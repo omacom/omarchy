@@ -58,6 +58,7 @@ func TestConfirming(t *testing.T) {
 		{"boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\nOpen https://boardly.com/x1", "", "https://boardly.com/x1"},
 		{"boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\n  Open https://boardly.com/x1", "", "https://boardly.com/x1"},
 		{"boardly.com", "team@boardly.com", "Confirm your email", "<a data-href='https://boardly.com/c/2' href='https://boardly.com/c/1'>Confirm my email</a>", "", "https://boardly.com/c/1"},
+		{"boardly.com", "team@boardly.com", "Confirm your email", "<a href='\r\n https://boardly.com/c?a=1&amp;b=2&region=eu&copy=3 '>Confirm my email</a>", "", "https://boardly.com/c?a=1&b=2&region=eu&copy=3"},
 		{"boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", "", ""},
 		{"boardly.com", "team@boardly.com", "Your code", "Your login code is 482913, do not share it.", "", ""},
 		{"boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", "", ""},
@@ -98,6 +99,23 @@ Content-Type: text/html
 `, "\n", "\r\n")))
 	if !ok || !strings.Contains(l.text, "482913") {
 		t.Errorf("got %q", l.text)
+	}
+}
+
+func TestSenderOf(t *testing.T) {
+	for said, want := range map[string]string{
+		"Boardly <team@boardly.com>":                   "team@boardly.com",
+		"Boardly, Inc. <team@boardly.com>":             "team@boardly.com",
+		"Boardly: Accounts <team@boardly.com>":         "team@boardly.com",
+		"Boardly, Inc. <team..ops@boardly.com>":        "",
+		"x@other.com, Boardly <team@boardly.com>":      "",
+		"Other <x@other.com>, Bo <team@boardly.com>":   "",
+		"Boardly, Inc. <team@boardly.com>, <x@y.com>":  "",
+		"Boardly, team@boardly.com <team@boardly.com>": "",
+	} {
+		if got := senderOf(said); got != want {
+			t.Errorf("%q: got %q, want %q", said, got, want)
+		}
 	}
 }
 

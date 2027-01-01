@@ -22,11 +22,7 @@ func (t *tab) beside(addresses []string, limit int) (*result, error) {
 		}
 	}()
 	for _, address := range addresses {
-		made, err := t.newTab(true)
-		if err != nil {
-			return nil, err
-		}
-		one, err := t.attach(made)
+		one, err := t.newTab(true)
 		if err != nil {
 			return nil, err
 		}

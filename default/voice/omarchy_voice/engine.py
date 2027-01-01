@@ -28,6 +28,7 @@ import wave
 from .audio import (
   AudioCapture,
   AudioDucker,
+  DUCK_PCT,
   AudioPlayer,
   PipeWireAEC,
   has_webrtc_aec,
@@ -62,7 +63,7 @@ from .client import (
 )
 from .confirmation import Confirmation, accepts_answer, display_command
 from .language import (
-  desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
+  desktop_language, is_local_stop_phrase, is_phrase, is_question, known_language, language_code, language_matches,
   locale_settings, name_as_said, normalize_spoken_command, voice_phrase,
 )
 from . import conversation, hearing, speech
@@ -197,11 +198,11 @@ _STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omi", "omarchy", "please"}
 def _says(phrases: str, text: str) -> bool:
   """Whether this is one of these phrases and nothing more, but for calling Omi."""
   words = re.sub(r"^(?:(?:ok|okay|hey|omi|please)\b\W*)+", "", normalize_spoken_command(text))
-  return words in phrases.split("|")
+  return is_phrase(words, phrases)
 
 
 def _wants_new_conversation(language: str, text: str) -> bool:
-  return _says(voice_phrase(language, "voice.newConversationPhrases"), text)
+  return not is_question(text, language) and _says(voice_phrase(language, "voice.newConversationPhrases"), text)
 
 
 def _is_session_stop_phrase(text: str) -> bool:
@@ -1335,7 +1336,9 @@ class VoiceEngine:
 
     self._preview_worker = VoiceTurnPreview(
       brain, endpoint, prepare_pcm, SAMPLE_RATE, history,
-      voice, DEFAULT_SPEED, accept_text, language=self.language if self.language != "en" else "",
+      voice, DEFAULT_SPEED, accept_text,
+      language=self.language if self.language != "en" else "",
+      stt_language=self.client.stt_language(self.language) if isinstance(self.client, VoiceAPIClient) else self.language,
     )
     return self._preview_worker
 
@@ -1463,7 +1466,7 @@ class VoiceEngine:
         )
         return
 
-      reflex_reply = self.reflex_fn(user_text, history=list(self.history)) if english and self.reflex_fn else None
+      reflex_reply = self.reflex_fn(user_text, history=list(self.history), language=language) if self.reflex_fn else None
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if reflex_reply is not None:
@@ -2180,7 +2183,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
-        ducker = AudioDucker(state_dir=rdir, duck_pct=25 if headphones else 12, enabled=True)
+        ducker = AudioDucker(DUCK_PCT["headphones" if headphones else "speakers"])
         stop_requested = False
         active_engine: VoiceEngine | None = None
         active_capture: AudioCapture | None = None
@@ -2239,7 +2242,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             engine.run_frames(capture.frames())
           finally:
             capture.stop()
-            conversation.keep(rdir, heard_by, {"history": []} if brain.switched else engine.said())
+            conversation.keep(rdir, heard_by, {"history": []} if brain.switched else {**engine.said(), "session": brain.session})
       finally:
         if brain is not None:
           brain.close()
