@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Yazı Tipi"
   },
-  "appearance.font.install": {
-    "label": "Kur",
-    "title": "Yazı Tipi Kur"
-  },
   "appearance.top-bar": {
     "label": "Menü Çubuğu"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dikte",
-    "title": "Varsayılan Dikte"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Varsayılan Terminal"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Editör"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Oyun"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "Çekirdek"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Klavye"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Çin"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "gcr Aracısını Kapat"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice Efekti"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonik Şeritler"
@@ -1443,7 +1399,7 @@
     "label": "Tutulma Halesi"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Varsayılan Ses"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "Disk Kilidi",
     "description": "Diski yalnızca bu bilgisayarda, TPM güvenlik çipiyle açılacak şekilde ayarla"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice Beyni"
   },
   "setup.default.voice.install": {
     "label": "Kur"
@@ -1721,5 +1674,88 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Kapalı"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Daha Fazla"
+  },
+  "install.ai.service": {
+    "label": "Servis"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Servis",
+    "title": "Kaldır"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Küre"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloklar"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Çubuklar"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Dikte"
+  },
+  "setup.dictation.words": {
+    "label": "Kelimeler"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Dikte Motoru"
+  },
+  "setup.dictation.live": {
+    "label": "Canlı"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Omi'yle Tur"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Görünür Kısayolları Aç"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Görünür Kısayolları Kapat"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Kullanıcılar"
+  },
+  "setup.users.add": {
+    "label": "Ekle"
   }
 }

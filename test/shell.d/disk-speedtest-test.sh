@@ -30,6 +30,20 @@ out=$("$script" "$tmp" extra_arg 2>&1) || status=$?
 (( status == 2 )) && [[ $out == "Usage: omarchy-disk-speedtest [target-dir]" ]] || fail "rejects surplus arguments" "status $status: $out"
 pass "rejects surplus arguments"
 
+for help_arg in -h --help; do
+  status=0
+  "$script" "$help_arg" >"$tmp/out" 2>"$tmp/err" || status=$?
+  (( status == 0 )) && [[ $(<"$tmp/out") == "Usage: omarchy-disk-speedtest [target-dir]" && ! -s $tmp/err ]] ||
+    fail "prints usage to stdout for $help_arg" "status $status: out=$(<"$tmp/out") err=$(<"$tmp/err")"
+done
+pass "prints usage to stdout for -h and --help"
+
+status=0
+"$script" --help extra_arg >"$tmp/out" 2>"$tmp/err" || status=$?
+(( status == 2 )) && [[ ! -s $tmp/out && $(<"$tmp/err") == "Usage: omarchy-disk-speedtest [target-dir]" ]] ||
+  fail "rejects surplus argument after --help" "status $status: out=$(<"$tmp/out") err=$(<"$tmp/err")"
+pass "rejects surplus argument after --help"
+
 block_dev=""
 for path in /sys/class/block/*/stat; do
   [[ -r $path ]] || continue

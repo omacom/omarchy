@@ -136,7 +136,7 @@ Scope {
             id: words
             x: Style.space(12)
             y: Style.space(10)
-            width: Math.min(implicitWidth, Style.space(320))
+            width: Math.min(implicitWidth, Style.space(320), surface.width - bubble.gap * 2 - close.width - Style.space(12) * 3)
             text: root.note
             textFormat: Text.PlainText
             wrapMode: Text.Wrap

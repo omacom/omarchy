@@ -3,6 +3,11 @@
 # omarchy:summary=Add the named packages to the system from the AUR if they're missing. Returns false if it couldn't be done.
 # omarchy:args=<packages...>
 
+for arg in "$@"; do
+  [[ $arg == "--" ]] && break
+  [[ $arg == "-h" || $arg == "--help" ]] && exec omarchy pkg aur add --help
+done
+
 if omarchy-pkg-missing "$@"; then
   # With no terminal to ask in, polkit asks instead.
   elevate=()

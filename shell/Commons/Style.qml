@@ -291,7 +291,7 @@ QtObject {
   // omarchy-theme-set names the folder. Only a file in it is loaded.
   function themeFontUrl(folder, file) {
     if (!/^fonts-[0-9a-f]+$/.test(String(folder)) || !/^[^\/]+\.(ttf|otf|ttc)$/i.test(String(file))) return ""
-    return "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/" + folder + "/" + encodeURIComponent(file)
+    return "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/theme-fonts/" + folder + "/" + encodeURIComponent(file)
   }
 
   // The concrete family `monospace` resolves to right now, e.g.
@@ -369,6 +369,8 @@ QtObject {
   readonly property QtObject bar: QtObject {
     readonly property int sizeHorizontal: root.barToken("size-horizontal", 26)
     readonly property int sizeVertical:   root.barToken("size-vertical",   28)
+    // How far the bar's color is carried on around the desktop.
+    readonly property int frame: Math.max(0, Math.min(128, root.barOverrides["frame"] || 0))
     // Calibrated notch cutout height in logical px, for panels whose real
     // cutout differs from the derived default (see BarModel.notchHeight).
     // 0 means derive it. Physical alignment, so it never scales with font.
@@ -511,7 +513,7 @@ QtObject {
           nextBarScaleWithFont = boolToken(raw, nextBarScaleWithFont)
         } else if (key === "size-horizontal" || key === "size-vertical" || key === "notch-height" || key === "notch-width"
           || key === "icon-slot" || key === "icon-canvas" || key === "icon-font"
-          || key === "icon-size" || key === "status-slot") {
+          || key === "icon-size" || key === "status-slot" || key === "frame") {
           var b = parseInt(raw, 10)
           if (isFinite(b)) barOut[key] = b
         }
