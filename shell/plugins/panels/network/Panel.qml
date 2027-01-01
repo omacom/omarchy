@@ -373,7 +373,7 @@ Panel {
 
   onSessionLockedChanged: {
     if (sessionLocked) {
-      if (opened) {
+      if (opened || scannerDevice) {
         scanRestart.stop()
         // Let beginLock() start its settle timer before the synchronous D-Bus write.
         Qt.callLater(releaseScannerIfLocked)

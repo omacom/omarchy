@@ -158,13 +158,36 @@ ShellRoot {
     interval: 250
     onTriggered: {
       test.check(NetworkMock.wifi.scannerEnabled, "Wi-Fi scanner re-enables after unlock while panel stays open")
+      // Lock during close fade (while scannerDevice may still be held) and
+      // reopen while locked: the deferred lock release must still stop scanning.
       panel.close()
       mockBar.sessionLocked = true
       test.checksBefore = NetworkMock.checks
       panel.open()
       test.check(NetworkMock.checks === test.checksBefore, "opening panel while locked defers refresh")
       test.check(!panel.testBandPoll.running && !panel.testDetailsPoll.running, "panel opened while locked does not start polling timers")
-      test.check(!NetworkMock.wifi.scannerEnabled, "panel opened while locked does not enable Wi-Fi scanner")
+      lockedOpenSettled.start()
+    }
+  }
+
+  Timer {
+    id: lockedOpenSettled
+    interval: 100
+    onTriggered: {
+      test.check(!NetworkMock.wifi.scannerEnabled, "panel opened while locked does not keep or enable Wi-Fi scanner")
+      panel.close()
+      lockedClosedSettled.start()
+    }
+  }
+
+  Timer {
+    id: lockedClosedSettled
+    interval: 250
+    onTriggered: {
+      // Opening from a fully closed state while locked must never enable scanning.
+      panel.open()
+      test.check(NetworkMock.checks === test.checksBefore, "reopening closed panel while locked defers refresh")
+      test.check(!NetworkMock.wifi.scannerEnabled, "opening closed panel while locked does not enable Wi-Fi scanner")
       panel.close()
       mockBar.sessionLocked = false
       test.check(NetworkMock.checks === test.checksBefore, "closing while locked cancels the unlock refresh")
