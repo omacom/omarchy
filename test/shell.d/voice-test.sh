@@ -1908,6 +1908,17 @@ done = {call.args[0]: call.args[4] for call in told["ask"].call_args_list}
 assert done["tour.close"]("a") and not done["tour.close"]("b")
 assert done["tour.move"]("a,3,3") and not done["tour.move"]("b,special:agent,special:agent")
 
+# Two fast cores with two threads each, and four slow ones.
+for cpu in range(8):
+  core = tmp / f"cpus/cpu{cpu}"
+  (core / "topology").mkdir(parents=True)
+  (core / "topology/thread_siblings_list").write_text(f"{cpu // 2 * 2}-{cpu // 2 * 2 + 1}" if cpu < 4 else str(cpu))
+  (core / "cpufreq").mkdir()
+  (core / "cpufreq/cpuinfo_max_freq").write_text("5000000" if cpu < 4 else "3600000")
+with patch("os.sched_getaffinity", return_value=set(range(8))):
+  assert speech._fast_cores(tmp / "cpus") == {0, 2}
+  assert speech._fast_cores(tmp / "no-cpus") == set(range(8))
+
 assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omaachee 4 point 7 point 0 is 1.2 GB."
 assert speech.spelled_out("Press Super W to close this Window.") == "Press Super double you to close this Window."
 assert sanitize_spoken_text("It's in ~/Downloads, or `~/Work`.") == "It's in Downloads, or Work."
