@@ -77,11 +77,12 @@ sddm_ini_value() {
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
         if (current == target_section && name == target_key) {
+          found = 1
           result = val
         }
       }
     }
-    END { if (result != "") print result }
+    END { if (found) print result }
   ' "${files[@]}"
 }
 
@@ -167,7 +168,7 @@ restore_sddm() (
   local fallback=$root/usr/share/omarchy/install/login/sddm-fallback
   local assets=$root/usr/share/sddm
   local drop_ins=$root/etc/sddm.conf.d wayland file dest display_server script
-  local vendor_files=()
+  local vendor_files=() theme=$drop_ins/10-theme.conf
   wayland=$drop_ins/10-wayland.conf
 
   # A dev-linked checkout runs its own command through sudo's secure_path.
@@ -190,7 +191,7 @@ restore_sddm() (
   fi
 
   [[ ! -L $drop_ins ]] || return 0
-  for dest in "$drop_ins/10-theme.conf" "$wayland"; do
+  for dest in "$theme" "$wayland"; do
     if [[ ! -e $dest && ! -L $dest && -f $dest.pacsave ]]; then
       mv --update=none -- "$dest.pacsave" "$dest"
     fi
@@ -202,15 +203,21 @@ restore_sddm() (
     sed -i "s|^$sddm_compositor[.]conf$|$sddm_compositor.lua|" "$wayland"
   fi
 
-  # The old Wayland default disappeared from unmodified configs. Keep it when
-  # the installation has no other choice of backend to respect.
+  # Pacman removes unchanged stock files without saving a .pacsave.
+  for file in "$root/usr/lib/sddm/sddm.conf.d"/*; do
+    if [[ ${file##*/} == "default.conf" ]] && sddm_package_default "$file"; then
+      continue
+    fi
+    vendor_files+=("$file")
+  done
+
+  # Even an empty Current= explicitly selects the built-in theme.
+  if [[ ! -e $theme && ! -L $theme ]] &&
+    ! sddm_ini_value Theme Current "${vendor_files[@]}" "$drop_ins"/* "$root/etc/sddm.conf" | grep -q '^'; then
+    install -Dm644 -- "$fallback/10-theme.conf" "$theme"
+  fi
+
   if [[ ! -e $wayland && ! -L $wayland ]]; then
-    for file in "$root/usr/lib/sddm/sddm.conf.d"/*; do
-      if [[ ${file##*/} == "default.conf" ]] && sddm_package_default "$file"; then
-        continue
-      fi
-      vendor_files+=("$file")
-    done
     display_server=$(sddm_ini_value General DisplayServer "${vendor_files[@]}" "$drop_ins"/* "$root/etc/sddm.conf")
     if [[ -z $display_server ]]; then
       install -Dm644 -- "$fallback/10-wayland.conf" "$wayland"

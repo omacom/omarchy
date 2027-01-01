@@ -229,9 +229,24 @@ login --restore-sddm --temporary
   fail "restoring SDDM supplies the former Wayland default without another backend choice"
 pass "restoring SDDM supplies the former Wayland default without another backend choice"
 
-rm "$tree/etc/sddm.conf.d/10-theme.conf"
+theme=$tree/etc/sddm.conf.d/10-theme.conf
+rm "$theme"
+for choice in breeze ""; do
+  printf '[Theme]\nCurrent=%s\n' "$choice" >"$tree/etc/sddm.conf.d/05-local.conf"
+  login --restore-sddm --temporary
+  [[ ! -e $theme ]] || fail "restoring SDDM respects an explicit theme choice, including an empty one"
+done
+rm "$tree/etc/sddm.conf.d/05-local.conf"
+login --restore-sddm --temporary
+[[ -f $theme && $(<"$theme") == $'[Theme]\nCurrent=omarchy' ]] ||
+  fail "temporary SDDM restores the stock theme when pacman leaves no saved configuration"
+pass "restoring SDDM supplies the Omarchy theme only when no theme is configured"
 assert_sddm_configuration "temporary compatibility files still allow a stock login to migrate" stock
+rm "$theme"
+printf '[Wayland]\nEnableHiDPI=true\n' >"$tree/etc/sddm.conf.d/hidpi.conf"
 login --restore-sddm
+[[ -f $theme && $(<"$theme") == $'[Theme]\nCurrent=omarchy' ]] || fail "keeping SDDM restores the missing theme"
+rm "$tree/etc/sddm.conf.d/hidpi.conf"
 assert_sddm_configuration "the choice to keep SDDM survives a later user's stock login" custom
 
 source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
