@@ -721,7 +721,12 @@ def try_local_reflex(
       # The agent hears what isn't an app.
       name = args["name"] if args["name"] in _BUILTIN_APP_LAUNCHERS else _app_named(args["name"], app_dirs)
       return voice_phrase(language, "voice.taskHeard") if name and _open_app_tool(name, launch, app_dirs) == "exit=0" else None
-    reply = execute_desktop_tool(tool_name, args, runner=run, spawn=launch)
+    if args.get("action") == "fullscreen":
+      # Only the word alone can also leave it, like in English.
+      alone = lower in voice_phrase(language, "voice.wordFullScreen").lower().split("|")
+      reply = _reflex_fullscreen("toggle" if alone else "enter", "", run)
+    else:
+      reply = execute_desktop_tool(tool_name, args, runner=run, spawn=launch)
     if reply and reply.startswith("I couldn't"):
       return voice_phrase(language, "voice.commandFailed", "").strip()
     return reply and voice_phrase(language, "voice.taskHeard")

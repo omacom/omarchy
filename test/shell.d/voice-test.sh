@@ -459,7 +459,7 @@ assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "omawrite
 words = {
   "voice.skipWords": "kannst du|bitte|das|die|den|dem|mach|geh|auf|zu|halt|nicht|Fenster", "voice.numbers": "eins|zwei|drei", "voice.wordNot": "nicht",
   "voice.wordOpen": "öffne|ανοίξεις", "voice.wordClose": "zu", "voice.wordLouder": "größer", "voice.wordWindow": "Fenster", "voice.wordWorkspace": "Arbeitsbereich", "voice.wordMove": "verschiebe|verschieben",
-  "voice.wordMusic": "Musik", "voice.wordOn": "an", "voice.wordPause": "halt",
+  "voice.wordMusic": "Musik", "voice.wordOn": "an", "voice.wordPause": "halt", "voice.wordFullScreen": "Vollbild",
 }
 with patch("omarchy_voice.commands.voice_phrase", lambda _language, key: words.get(key, key)):
   works = lambda cmd: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
@@ -483,6 +483,10 @@ with patch("omarchy_voice.commands.voice_phrase", lambda _language, key: words.g
     assert german(request) == (does and voice_phrase("de", "voice.taskHeard")), request
     assert calls + spawned == [does] * bool(does), (request, calls, spawned)
   assert german("Das Fenster auf Arbeitsbereich 3.", history=[{"role": "assistant", "content": "Welches Fenster meinst du?"}]) is None
+  with patch("omarchy_voice.brain.voice_phrase", lambda _language, key: words.get(key, key)):
+    for request, action in (("Vollbild.", "toggle"), ("Mach das Fenster auf Vollbild.", "set")):
+      try_local_reflex(request, runner=fullscreen_run("firefox", 1), language="de")
+      assert f'action = "{action}"' in calls[-1][-1], (request, calls[-1])
 # Without spaces between words, Latin ones and numbers still stay whole. Japanese has the English words until they are translated.
 with patch("omarchy_voice.commands.voice_phrase", lambda _language, key: voice_phrase("en", key)):
   assert known("open Krita", "ja") == ("open_app", {"name": "krita"})
