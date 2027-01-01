@@ -10,6 +10,11 @@ if [[ ! -e $camera_node ]]; then
   omarchy-pkg-present linux-omarchy-dtbs || exit 0
   backends=$(omarchy-boot-backend --managed 2>/dev/null || true)
   [[ -n $backends && $backends != "none" ]] || exit 0
+
+  # A pinned tree survives every rebuild. Secure Boot uses the signed kernel's embedded trees.
+  if ! grep -Fqx '# BEGIN OMARCHY QUALCOMM DEVICE TREES' /etc/kernel/uki.conf 2>/dev/null; then
+    [[ $backends == "systemd-boot" ]] && grep -qx 'secure_boot=enabled' /var/lib/omarchy/boot/state 2>/dev/null || exit 0
+  fi
 fi
 
 # The loopback package is published from omarchy-pkgs. Stay pending, without
