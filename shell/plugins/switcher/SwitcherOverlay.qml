@@ -109,12 +109,15 @@ OverlayWindow {
 
   BorderSurface {
     id: card
+    shadowSection: "menu"
     visible: window.switcher.revealed
     anchors.centerIn: parent
     width: window.laidOut.width + window.cardPadding * 2
     height: window.laidOut.height + window.cardPadding * 2
     radius: window.cornerRadius
     color: window.background
+    fillGradient: Commons.Color.menu.backgroundGradient
+    texture: Border.texture("menu")
     borderSpec: window.borderSpec
     padding: window.cardPadding
 
@@ -179,9 +182,10 @@ OverlayWindow {
             width: place.width
             height: place.height
 
-            Rectangle {
+            CornerRectangle {
               anchors.fill: parent
               radius: window.cornerRadius
+              fillGradient: item.selected ? Commons.Color.menu.selectedBackgroundGradient : null
               color: item.selected ? window.selectedBackground : (hover.containsMouse || closeArea.containsMouse ? Style.hoverFill : "transparent")
               border.width: item.selected ? Math.max(1, Style.space(2)) : 0
               border.color: window.selectedBorder
@@ -265,7 +269,7 @@ OverlayWindow {
               }
             }
 
-            Rectangle {
+            CornerRectangle {
               id: closeButton
               visible: hover.containsMouse || closeArea.containsMouse
               anchors.top: parent.top
