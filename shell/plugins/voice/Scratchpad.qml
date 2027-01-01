@@ -33,6 +33,16 @@ Item {
     visible: false
   }
 
+  function noteSize(note, screen) {
+    measure.width = screen.width - 28
+    measure.note = note
+    measure.forceLayout()
+    var width = Math.min(screen.width, Math.ceil(measure.contentWidth) + 28)
+    var height = Math.ceil(measure.implicitHeight) + 20
+    measure.note = null
+    return {width, height}
+  }
+
   function ink(name, label) {
     var hues = Commons.Color.hues
     var index = ["red", "green", "yellow", "blue", "magenta", "cyan"].indexOf(name)
@@ -56,19 +66,9 @@ Item {
         Quickshell.clipboardText = text
         return JSON.stringify({ok: true})
       }
-      var next = Scratch.edit(items, request, screens, focused)
-      var item = request.action === "create" ? next[next.length - 1] : next.find(i => i.id === request.id)
-      if (item?.text) {
-        var screen = screens.find(s => s.workspace === item.workspace)
-        measure.width = screen.width - 28
-        measure.note = item
-        measure.forceLayout()
-        var fits = measure.implicitHeight + 20 <= screen.height
-        measure.note = null
-        if (!fits) throw Error("Note does not fit. Use fewer lines or a smaller font.")
-      }
-      items = next
-      return JSON.stringify({ok: true, id: item?.id || request.id})
+      items = Scratch.edit(items, request, screens, focused, noteSize)
+      var id = request.action === "create" ? items[items.length - 1].id : request.id
+      return JSON.stringify({ok: true, id})
     } catch (error) {
       return JSON.stringify({error: error.message})
     }

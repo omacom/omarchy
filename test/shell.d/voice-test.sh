@@ -105,11 +105,29 @@ assert.ok(styled.includes("<br>&nbsp;&nbsp;"))
 assert.ok(styled.includes("&lt;img&gt;") && styled.includes("&amp;") && !styled.includes("<img>"))
 const zig = highlight('pub fn size(comptime T: type, n: u32) usize { return @sizeOf(T) * n; }', colors)
 for (const token of ["pub", "comptime", "u32", "usize", "@sizeOf"]) assert.ok(zig.includes(">" + token + "</font>"))
-const screens = [{name: "left", workspace: 1}, {name: "right", workspace: 11}]
+const screens = [{name: "left", workspace: 1, width: 800, height: 600}, {name: "right", workspace: 11, width: 800, height: 600}]
 let items = []
 function apply(request, focused = "left") {
-  items = edit(items, request, screens, focused)
+  items = edit(items, request, screens, focused, note => ({width: 320, height: note.text.split("\n").length * 120}))
 }
+// A second spoken snippet must leave the first one readable, even across several lines.
+apply({action: "create", type: "code", text: "one\ntwo"})
+apply({action: "create", type: "code", text: "three"})
+assert.ok(items[1].y * 600 >= items[0].y * 600 + 240)
+apply({action: "create", type: "text", text: "aside\nnext"})
+assert.ok(items[2].x * 800 >= items[0].x * 800 + 320)
+apply({action: "create", type: "text", text: "placed", x: 0.1, y: 0.1})
+assert.equal(items[3].y, 0.1)
+assert.equal(items[3].x, 0.1)
+assert.throws(() => apply({action: "create", type: "code", text: "one\ntwo\nthree\nfour\nfive"}))
+assert.equal(items.length, 4)
+apply({action: "clear"})
+// Edge-anchored cards slide inward. A single requested axis still leaves the other free.
+apply({action: "create", type: "code", text: "edge", x: 1, y: 0.1})
+apply({action: "create", type: "text", text: "below", x: 0.45})
+assert.equal(items[1].x, 0.45)
+assert.ok(items[1].y * 600 >= 180)
+apply({action: "clear"})
 apply({action: "create", id: "fix", type: "code", text: "a < b"})
 apply({action: "create", id: "tip", type: "arrow", x: 0.25, y: 0.25, x2: 0.5, y2: 0.5})
 apply({action: "style", id: "fix", color: "red", size: 32}, "right")

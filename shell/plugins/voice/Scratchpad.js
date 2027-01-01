@@ -36,8 +36,40 @@ function list(items, screens) {
   return result
 }
 
+// A card near an edge slides back onto the screen. Use its visible bounds, not its anchor.
+function fitNote(items, note, request, screen, measure) {
+  function bounds(item) {
+    var {width, height} = measure(item, screen)
+    var x = Math.min(item.x * screen.width, screen.width - width)
+    var y = Math.min(item.y * screen.height, screen.height - height)
+    return {x, y, width, height}
+  }
+  var card = bounds(note)
+  if (card.height > screen.height) throw Error("Note does not fit. Use fewer lines or a smaller font.")
+  if (request.action !== "create" || (request.x !== undefined && request.y !== undefined)) return
+
+  // Try the usual spot first, then stack below earlier cards or start another column.
+  var used = items.filter(i => i.workspace === note.workspace && i.text).map(bounds)
+  if (!used.length) return
+  var gap = 12
+  var xs = [card.x], ys = [card.y]
+  if (request.x === undefined) xs = xs.concat(used.map(r => r.x + r.width + gap), 0)
+  if (request.y === undefined) ys = ys.concat(used.map(r => r.y + r.height + gap), 0)
+  for (var x of xs) {
+    for (var y of ys) {
+      if (x + card.width > screen.width || y + card.height > screen.height) continue
+      if (used.some(r => x < r.x + r.width + gap && x + card.width + gap > r.x &&
+                         y < r.y + r.height + gap && y + card.height + gap > r.y)) continue
+      if (request.x === undefined) note.x = x / screen.width
+      if (request.y === undefined) note.y = y / screen.height
+      return
+    }
+  }
+  throw Error("No room for another note. Move or remove a note first.")
+}
+
 // Work on a copy so a bad edit can't erase a good mark.
-function edit(items, request, screens, focused) {
+function edit(items, request, screens, focused, measure) {
   if (!request || typeof request !== "object" || Array.isArray(request)) throw Error("Expected an object")
   var {action, id} = request
   if (action === "clear") {
@@ -99,6 +131,7 @@ function edit(items, request, screens, focused) {
     if (typeof item.text !== "string" || !item.text.trim() || item.text.length > 4096) throw Error("Expected 1 to 4096 characters")
     if (creating && item.size === undefined) item.size = 22
     if (!Number.isInteger(item.size) || item.size < 12 || item.size > 96) throw Error("Use a size from 12 to 96")
+    fitNote(items, item, request, screens.find(s => s.workspace === item.workspace), measure)
   } else if (arrow) {
     if (action === "move") {
       item.x2 += item.x - items[index].x

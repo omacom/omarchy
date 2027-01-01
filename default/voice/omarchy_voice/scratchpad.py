@@ -16,7 +16,7 @@ GUIDE = (
   "List shows visible workspaces and IDs. Clear removes only the focused workspace's marks. "
   "Only on an explicit copy request, use copy with either a note id or literal text to put it on the clipboard without pasting. "
   "Omit color for syntax highlighting on code unless asked for a specific color. "
-  "Coordinates are fractions of the screen, "
+  "Omit x and y to place new notes in free space. Coordinates are fractions of the screen, "
   "from (0,0) top left to (1,1) bottom right. Give text or code in text, boxes a width and height, "
   "arrows a tip x2,y2. Combine elements for diagrams. Move translates the whole arrow."
 )
