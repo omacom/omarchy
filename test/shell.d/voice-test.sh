@@ -300,6 +300,22 @@ joined = " ".join(out)
 assert "ignore me" not in joined and "https://" not in joined and "**" not in joined and "`" not in joined
 assert "the docs" in joined and len(out) >= 2
 assert sanitize_spoken_text("# Hello **world** `foo`") == "Hello world foo"
+after_short = SpokenProseChunker()
+assert after_short.feed("Sure. I just opened Firefox. Anything") == ["Sure. I just opened Firefox."] and after_short.flush() == ["Anything"]
+in_link = SpokenProseChunker()
+assert in_link.feed("Yes! See [the guide: Linux](https://example.org) and `status: ok` there. Next") == ["Yes! See the guide: Linux and status: ok there."]
+assert SpokenProseChunker().feed("Press [ to open the menu. Next") == ["Press [ to open the menu."]
+assert SpokenProseChunker().feed("Use `[` to go back. Next") == ["Use [ to go back."]
+assert SpokenProseChunker(max_clause_chars=32).feed("Sure. Open settings, then select your browser. Next") == ["Sure. Open settings", "then select your browser."]
+long_link = SpokenProseChunker(max_clause_chars=32)
+assert long_link.feed("See [alpha beta gamma delta epsilon") == []
+assert long_link.feed(" zeta eta](https://example.org") == []
+assert long_link.feed(") now. Next") == ["See alpha beta gamma delta epsilon zeta eta now."]
+for markup in ("[the guide to changing your browser](https://example.org)", "`the guide to changing your browser`"):
+  chunker = SpokenProseChunker(max_clause_chars=32)
+  clauses = chunker.feed(f"See {markup} before you make any other changes")
+  assert clauses and " ".join(clauses + chunker.flush()) == "See the guide to changing your browser before you make any other changes"
+assert SpokenProseChunker().feed('Yes! See [the guide](https://example.org "Guide. Home") for details. Next') == ["Yes! See the guide for details."]
 inline_fence = SpokenProseChunker()
 inline_out = inline_fence.feed("Run ```ls -la``` and check the output carefully.") + inline_fence.flush()
 assert inline_out == ["Run", "and check the output carefully."], inline_out
