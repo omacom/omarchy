@@ -113,7 +113,7 @@ import urllib.error
 from unittest.mock import DEFAULT, MagicMock, patch
 
 from omarchy_voice.confirmation import Confirmation, accepts_answer, display_command
-from omarchy_voice.audio import AudioDucker, AudioPlayer, normalize_utterance_pcm, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, AudioPlayer, is_headphone_output, normalize_utterance_pcm, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   BrainUnavailable,
   DefaultAgentBrain,
@@ -1368,6 +1368,18 @@ playing[-1]["info"]["params"]["Props"][1]["params"][1] = 0.02
 with AudioDucker(runner=fake_pipewire, watch_new=False):
   assert caps()[1002] == 0.02 and caps()[999] == 0.0416
 assert caps()[1002] == 0.02 and caps()[999] == 10, "a cap from someone else stays"
+
+# In German, one speaker would be taken for the headphones listed next to it.
+(tmp / "german").mkdir()
+(tmp / "german/pactl").write_text("""#!/bin/bash
+[[ $1 == "get-default-sink" ]] && echo bluez_output.speaker && exit
+[[ $LC_ALL == "C" ]] && sink=Sink || sink=Ziel
+echo "$sink #1 bluez_output.speaker"
+echo "$sink #2 headphone"
+""")
+(tmp / "german/pactl").chmod(0o755)
+with patch.dict(os.environ, LC_ALL="C.UTF-8", PATH=f"{tmp / 'german'}:{os.environ['PATH']}"):
+  assert not is_headphone_output()
 
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
