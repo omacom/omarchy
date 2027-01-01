@@ -343,6 +343,9 @@ else
   if [[ $mode == "auto" ]]; then
     target=$(desired_state)
   else
+    # Clear any pre-existing dirty marker before applying a manual override so
+    # releasing the lock does not immediately revert the override back to auto.
+    [[ -z $dirty_file ]] || rm -f "$dirty_file"
     target=$mode
   fi
 

@@ -560,6 +560,29 @@ run_wifi_trigger "$case_dir" on wlp0
 run_wifi_trigger "$case_dir" trigger
 [[ $(wc -l <"$systemd_run_log") == "2" && $(<"$case_dir/state") == "off" ]] ||
   fail "trigger reconciles after a per-interface manual override" "sr=$(wc -l <"$systemd_run_log") state=$(cat "$case_dir/state" 2>/dev/null)"
+
+# Pre-existing dirty markers (e.g. from an unstarted worker or failed schedule)
+# must not cause manual on/off overrides to immediately revert back to auto.
+printf '0\n' >"$case_dir/ps/AC0/online"
+for stale_marker in "queued" ""; do
+  : >"$iw_log"
+  if [[ -n $stale_marker ]]; then
+    printf '%s\n' "$stale_marker" >"$case_dir/dirty"
+  else
+    : >"$case_dir/dirty"
+  fi
+  run_wifi_trigger "$case_dir" off
+  [[ $(<"$iw_log") == "dev wlp0 set power_save off" && ! -e $case_dir/state && ! -e $case_dir/dirty ]] ||
+    fail "manual off with stale dirty marker ($stale_marker) must not revert to auto" \
+      "iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null) dirty=$([[ -e $case_dir/dirty ]] && echo yes || echo no)"
+done
+: >"$iw_log"
+printf 'queued\n' >"$case_dir/dirty"
+run_wifi_trigger "$case_dir" off wlp0
+[[ $(<"$iw_log") == "dev wlp0 set power_save off" && ! -e $case_dir/state && ! -e $case_dir/dirty ]] ||
+  fail "per-interface manual off with stale dirty marker must not revert to auto" \
+    "iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null) dirty=$([[ -e $case_dir/dirty ]] && echo yes || echo no)"
+printf '1\n' >"$case_dir/ps/AC0/online"
 if run_wifi_trigger "$case_dir" trigger wlp0 2>/dev/null; then
   fail "trigger must reject an interface argument"
 fi
