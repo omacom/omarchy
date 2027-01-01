@@ -2,6 +2,14 @@
 
 # omarchy:summary=Returns a formatted weather status string with temperature and wind speed.
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-weather-status"
+  exit 0
+elif (( $# > 0 )); then
+  echo "Usage: omarchy-weather-status" >&2
+  exit 1
+fi
+
 place=$(omarchy-weather-location 2>/dev/null)
 
 if [[ -z $place ]]; then

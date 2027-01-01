@@ -1,70 +1,70 @@
 # Windows உடன் Dual Boot
 
-அதே drive-இல் Windows (அல்லது மற்றொரு OS) பக்கத்திலேயே Omarchy-ஐ நிறுவி, computer தொடங்கும்போது அவற்றில் ஒன்றைத் தேர்ந்தெடுக்கலாம். Omarchy-க்குத் தேவை ஒதுக்கப்படாத இடம் மட்டுமே; Windows-ஐச் சுருக்கி அந்த இடத்தை உருவாக்கலாம். Omarchy பக்கம் முழு-drive நிறுவலைப் போலவே சரியாக மறையாக்கம் செய்யப்படும்; தரமான Linux disk மறையாக்கமான LUKS உடன்.
+அதே டிரைவில் Windows (அல்லது மற்றொரு OS) அருகிலேயே Omarchy ஐ நிறுவலாம், மேலும் கணினி தொடங்கும்போது அவற்றில் ஒன்றைத் தேர்ந்தெடுக்கலாம். Omarchy க்கு ஒதுக்கப்படாத இடம் மட்டுமே தேவை; Windows ஐச் சுருக்குவதன் மூலம் அந்த இடத்தை உருவாக்கலாம். Omarchy பக்கம், முழு டிரைவ் நிறுவலைப் போலவே, நிலையான Linux டிஸ்க் குறியாக்கமான LUKS உடன் குறியாக்கம் செய்யப்படுகிறது.
 
 மொத்த வேலையும் நான்கு படிகள்தான்:
 
-1. Windows-இல் [BitLocker](#bitlocker) இயக்கத்தில் இருந்தால் அதை அணைக்கவும்.
-2. Windows partition-ஐச் சுருக்கி [இடம் உருவாக்கவும்](#making-space-on-windows).
-3. அந்தக் காலி இடத்தில் [Omarchy-ஐ நிறுவவும்](#installing-omarchy).
-4. Boot-இல் [உங்கள் OS-ஐத் தேர்ந்தெடுக்கவும்](#choosing-your-os-at-boot).
+1. Windows இல் [BitLocker](#bitlocker) இயக்கத்தில் இருந்தால் அதை அணைக்கவும்.
+2. Windows பகிர்வைச் சுருக்கி [இடத்தை உருவாக்கவும்](#making-space-on-windows).
+3. அந்த இலவச இடத்தில் [Omarchy ஐ நிறுவவும்](#installing-omarchy).
+4. துவக்கத்தில் [உங்கள் OS ஐத் தேர்ந்தெடுக்கவும்](#choosing-your-os-at-boot).
 
-தொடங்குவதற்கு முன் இழக்க முடியாத எதையும் backup செய்யவும். Partition-களின் அளவை மாற்றுவது வழக்கமான வேலைதான், ஆனாலும் அது உங்கள் drive-இல் செய்யும் அறுவை சிகிச்சைதான்.
+தொடங்குவதற்கு முன், இழக்க முடியாத எதையும் காப்புப் பிரதி எடுத்து வைக்கவும். பகிர்வுகளின் அளவை மாற்றுவது வழக்கமான வேலைதான், ஆனாலும் அது உங்கள் டிரைவில் செய்யப்படும் அறுவை சிகிச்சைதான்.
 
 ## BitLocker
 
-BitLocker என்பது Windows-இன் disk மறையாக்கம்; disk இன்னும் அதைப் பயன்படுத்தினால் Omarchy installer நின்றுவிடும். எனவே முதலில் அதை அணைக்கவும்:
+BitLocker என்பது Windows இன் டிஸ்க் குறியாக்கம், மேலும் டிஸ்க் இன்னும் அதைப் பயன்படுத்தினால் Omarchy நிறுவி நின்றுவிடும். எனவே முதலில் அதை அணைக்கவும்:
 
-1. Windows-இல், அந்த disk-இல் உள்ள ஒவ்வொரு drive-க்கும் **Control Panel > BitLocker Drive Encryption**-இல் BitLocker-ஐ அணைக்கவும், அல்லது **Settings > Privacy & security > Device encryption**-ஐ அணைக்கவும்.
-2. Volume-ஐச் சுருக்குவதற்கு முன் மறையாக்கம் நீக்கம் முடியும் வரை காத்திருக்கவும்.
+1. Windows இல், அந்த டிஸ்க்கில் உள்ள ஒவ்வொரு டிரைவுக்கும் **Control Panel > BitLocker Drive Encryption** இல் BitLocker ஐ அணைக்கவும், அல்லது **Settings > Privacy & security > Device encryption** ஐ அணைக்கவும்.
+2. வால்யூமைச் சுருக்குவதற்கு முன், அதன் குறியாக்கம் முழுமையாக நீக்கப்படும் வரை காத்திருக்கவும்.
 
-BitLocker-ஐ இடைநிறுத்துவது இங்கே போதாது. (இடைநிறுத்துவது என்பது [Secure Boot-ஐ அமைப்பதற்கு](49-security.md#windows-and-bitlocker) முன் செய்வது; அது வேறு வேலை.)
+இங்கு BitLocker ஐ இடைநிறுத்துவது மட்டும் போதாது. (இடைநிறுத்துவது என்பது [Secure Boot ஐ அமைப்பதற்கு](49-security.md#windows-and-bitlocker) முன் நீங்கள் செய்வது; அது வேறு வேலை.)
 
-![Device encryption அணைக்கப்பட்ட Windows Settings](images/dual-boot-7.webp)
+![Device encryption அணைக்கப்பட்ட நிலையில் Windows Settings](images/dual-boot-7.webp)
 
-## Windows-இல் இடம் உருவாக்குதல்
+## Windows இல் இடத்தை உருவாக்குதல்
 
-1. Start menu-வில் `disk management` என்று type செய்து **Create and format hard disk partitions** என்ற விருப்பத்தைத் தேர்ந்தெடுக்கவும்.
+1. Start மெனுவில் `disk management` என்று தட்டச்சு செய்து, **Create and format hard disk partitions** என்ற விருப்பத்தைத் தேர்ந்தெடுக்கவும்.
 
-!["disk management" என்று Windows start menu-வில் தேடுதல்](images/dual-boot-1.webp)
+   !["disk management" என்று Windows Start மெனுவில் தேடுவது](images/dual-boot-1.webp)
 
-2. Windows partition-ஐ right-click செய்து **Shrink Volume** என்பதைத் தேர்ந்தெடுக்கவும்.
+2. Windows பகிர்வில் வலது கிளிக் செய்து **Shrink Volume** ஐத் தேர்ந்தெடுக்கவும்.
 
-![Disk Management-இல் C: partition-ஐ right-click செய்து Shrink Volume தேர்ந்தெடுத்தல்](images/dual-boot-2.webp)
+   ![Disk Management இல் C: பகிர்வில் வலது கிளிக் செய்து Shrink Volume ஐத் தேர்ந்தெடுப்பது](images/dual-boot-2.webp)
 
-3. Volume-ஐ எவ்வளவு சுருக்க விரும்புகிறீர்கள் என்பதை உள்ளிடவும். இதுதான் அதன் boot partition உட்பட உங்கள் எதிர்கால Omarchy நிறுவலின் அளவாக இருக்கும்.
+3. நீங்கள் சுருக்க விரும்பும் அளவை உள்ளிடவும். இதுவே, அதன் boot பகிர்வு உட்பட, எதிர்கால Omarchy நிறுவலின் அளவாக இருக்கும்.
 
-![Shrink dialog-இல் சுருக்க வேண்டிய அளவாக 51200 MB உள்ளிடப்பட்டுள்ளது](images/dual-boot-3.webp)
+   ![Shrink உரையாடலில் சுருக்க வேண்டிய அளவாக 51200 MB உள்ளிடப்பட்டிருப்பது](images/dual-boot-3.webp)
 
-முடித்த பிறகு, இது போன்ற ஒன்றைக் காண வேண்டும்; இந்த எடுத்துக்காட்டில் 50GB பகுதியில்தான் Omarchy நிறுவப்படும்.
+முடித்த பிறகு, இது போன்ற ஒன்றை நீங்கள் காண வேண்டும்; இந்த எடுத்துக்காட்டில் 50GB பகுதியில்தான் Omarchy நிறுவப்படும்.
 
-![C: partition-க்குப் பிறகு 50 GB ஒதுக்கப்படாத இடத்தைக் காட்டும் Disk Management](images/dual-boot-4.webp)
+![C: பகிர்வுக்குப் பிறகு 50 GB ஒதுக்கப்படாத இடத்தைக் காட்டும் Disk Management](images/dual-boot-4.webp)
 
-## Omarchy-ஐ நிறுவுதல்
+## Omarchy ஐ நிறுவுதல்
 
-Omarchy USB stick-ஐ boot செய்து, [Omarchy-ஐ நிறுவுதலில்](02-getting-started.md) உள்ளது போல installer வழியாகச் செல்லவும். ஒரே வித்தியாசம் உங்கள் disk-ஐத் தேர்ந்தெடுத்த பிறகு வரும்: உங்களுக்கு **Free space install** என்ற விருப்பம் வழங்கப்படும். Installer முழு disk-ஐயும் அழித்துவிடாமல் இருக்க அதைத் தேர்ந்தெடுக்கவும்.
+Omarchy USB ஸ்டிக்கைப் பூட் செய்து, [Omarchy ஐ நிறுவுதல்](02-getting-started.md) இல் உள்ளபடி நிறுவியின் வழியாகச் செல்லவும். ஒரே வித்தியாசம் நீங்கள் உங்கள் டிஸ்க்கைத் தேர்ந்தெடுத்த பிறகு வரும்: உங்களுக்கு **Free space install** என்ற விருப்பம் வழங்கப்படும். நிறுவி முழு டிஸ்க்கையும் அழித்துவிடாமல் இருக்க அதைத் தேர்ந்தெடுக்கவும்.
 
-!["Free space install (alongside existing data)" தேர்ந்தெடுக்கப்பட்ட installer](images/dual-boot-5.webp)
+!["Free space install (alongside existing data)" தேர்ந்தெடுக்கப்பட்ட நிலையில் நிறுவி](images/dual-boot-5.webp)
 
-எல்லாம் சரியாக இருக்கிறதா என்று உறுதிசெய்து, வழக்கம் போல நிறுவல் முடியும் வரை காத்திருக்கவும்.
+எல்லாம் சரியாக இருக்கிறதா என்பதை உறுதிசெய்து, வழக்கம்போல நிறுவல் முடியும் வரை காத்திருக்கவும்.
 
-![50 GB காலி இடத்தில் Omarchy-ஐ நிறுவுவதை உறுதிசெய்யக் கேட்கும் installer](images/dual-boot-6.webp)
+![50 GB இலவச இடத்தில் Omarchy ஐ நிறுவுவதை உறுதிப்படுத்தக் கேட்கும் நிறுவி](images/dual-boot-6.webp)
 
-## Boot-இல் உங்கள் OS-ஐத் தேர்ந்தெடுத்தல்
+## துவக்கத்தில் உங்கள் OS ஐத் தேர்ந்தெடுத்தல்
 
-Omarchy-க்கும் Windows-க்கும் இடையே எப்படித் தேர்ந்தெடுப்பது என்பது உங்கள் bootloader-ஐப் பொறுத்தது; bootloader என்பது operating system-ஐத் தொடங்கும் சிறிய program. உங்களிடம் எது இருக்கிறது என்று பார்க்க `omarchy boot backend` என்று run செய்யவும்:
+Omarchy க்கும் Windows க்கும் இடையில் நீங்கள் எப்படித் தேர்ந்தெடுப்பது என்பது உங்கள் bootloader ஐப் பொறுத்தது; bootloader என்பது இயக்க முறைமையைத் தொடங்கும் சிறிய நிரல். உங்களிடம் எது இருக்கிறது என்பதைக் காண `omarchy boot backend` ஐ இயக்கவும்:
 
-| அது அச்சிடுவது | Windows-க்குச் செல்வது எப்படி |
+| அது அச்சிடுவது | Windows க்குச் செல்வது எப்படி |
 | --- | --- |
-| `systemd-boot` | Windows boot menu-வில் தானாகவே தோன்றும். Menu தோன்றாவிட்டால், computer தொடங்கும்போது `Space`-ஐப் பிடித்து வைக்கவும். Windows பட்டியலில் இல்லையென்றால், அதற்குப் பதிலாக உங்கள் computer-இன் சொந்த boot menu-விலிருந்து Windows Boot Manager-ஐத் தேர்ந்தெடுக்கவும். |
-| `limine` | Windows-ஐ menu-வில் சேர்க்க `limine-scan` என்று run செய்யவும். Menu-வைத் திறக்க Limine தொடங்கியவுடன் ஏதேனும் key-ஐ அழுத்தவும். |
+| `systemd-boot` | Windows தானாகவே boot மெனுவில் தோன்றும். மெனு தோன்றவில்லை என்றால், கணினி தொடங்கும்போது `Space` ஐ அழுத்திப் பிடிக்கவும். Windows பட்டியலில் இல்லை என்றால், அதற்குப் பதிலாக உங்கள் கணினியின் சொந்த boot மெனுவிலிருந்து Windows Boot Manager ஐத் தேர்ந்தெடுக்கவும். |
+| `limine` | மெனுவில் Windows ஐச் சேர்க்க `limine-scan` ஐ இயக்கவும். Limine தொடங்கியவுடன் மெனுவைத் திறக்க ஏதேனும் ஒரு விசையை அழுத்தவும். |
 
-## BitLocker-ஐ மீண்டும் இயக்குதல்
+## BitLocker ஐ மீண்டும் இயக்குதல்
 
-பின்னர் BitLocker-ஐ மீண்டும் இயக்கினால், Omarchy-இன் menu-விலிருந்து அல்லாமல் உங்கள் computer-இன் சொந்த boot menu-விலிருந்து Windows-ஐத் தொடங்கவும். Omarchy-இன் menu-விலிருந்து தொடங்கினால், Windows அதன் BitLocker recovery key-ஐக் கேட்கும்.
+பின்னர் நீங்கள் BitLocker ஐ மீண்டும் இயக்கினால், Omarchy இன் மெனுவிலிருந்து அல்லாமல், உங்கள் கணினியின் சொந்த boot மெனுவிலிருந்து Windows ஐத் தொடங்கவும். Omarchy இன் மெனுவிலிருந்து தொடங்கினால், Windows அதன் BitLocker மீட்பு விசையைக் கேட்கும்.
 
-அதன் பிறகு Secure Boot-ஐ அமைத்தால், அதைச் செய்வதற்கு முன் [BitLocker-ஐ இடைநிறுத்தவும்](49-security.md#windows-and-bitlocker).
+அதன் பிறகு நீங்கள் Secure Boot ஐ அமைத்தால், அதைச் செய்வதற்கு முன் [BitLocker ஐ இடைநிறுத்தவும்](49-security.md#windows-and-bitlocker).
 
-## Windows-ஐ மீண்டும் நிறுவுதல்
+## Windows ஐ மீண்டும் நிறுவுதல்
 
-இந்த computer Windows உடன் வந்திருந்தால், அதன் product key firmware-இல் சேமிக்கப்பட்டிருக்கும். அதை அச்சிட `omarchy windows key` என்று run செய்யவும்; இதனால் இந்த machine-இல் Windows-ஐ எப்போதாவது மீண்டும் நிறுவினால் அதை மீண்டும் activate செய்யலாம்.
+இந்தக் கணினி Windows உடன் வந்திருந்தால், அதன் தயாரிப்பு விசை firmware இல் சேமிக்கப்பட்டிருக்கும். அதை அச்சிட `omarchy windows key` ஐ இயக்கவும்; இதனால் இந்தக் கணினியில் நீங்கள் எப்போதாவது Windows ஐ மீண்டும் நிறுவினால் அதை மீண்டும் செயல்படுத்த முடியும்.

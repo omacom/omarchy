@@ -1,106 +1,106 @@
 # FAQ
 
-Maiikling sagot sa mga tanong na itinatanong ng mga tao sa una nilang mga linggo, na may link papunta sa kabanatang naglalaman ng buong kuwento. Kung may sira sa halip na hindi lang alam, tingnan ang [Troubleshooting](50-troubleshooting.md).
+Maikling sagot sa mga tanong na itinatanong ng mga tao sa kanilang unang ilang linggo, kasama ang link sa kabanatang may buong kuwento. Kung may sira sa halip na hindi lang alam, tingnan ang [Pag-troubleshoot](50-troubleshooting.md).
 
 ## Unang araw
 
-### Paano ko bubuksan ang menu o magsisimula ng isang app?
+### Paano ko bubuksan ang menu o maglulunsad ng app?
 
-Pindutin ang `Super + Space`. Bubuksan nito ang Omarchy menu, na siya ring app launcher: simulan lang i-type ang pangalan ng isang app at pindutin ang `Enter`. Ipinapakita ng `Super + Alt + Space` ang bawat app bilang isang grid. Tingnan ang [windows and workspaces](08-navigation.md).
+Pindutin ang `Super + Space`. Bubuksan nito ang menu ng Omarchy, na launcher din ng mga app: magsimulang i-type ang pangalan ng isang app at pindutin ang `Enter`. Ipinapakita ng `Super + Alt + Space` ang bawat app bilang grid. Tingnan ang [mga window at workspace](08-navigation.md).
 
 ### Paano ko isasara ang isang window?
 
-`Super + W`. Tingnan ang [windows and workspaces](08-navigation.md) para sa paglipat, pag-resize, at iba pa.
+`Super + W`. Tingnan ang [mga window at workspace](08-navigation.md) para sa paglipat, pag-resize, at iba pa.
 
-### Paano ko makikita ang lahat ng hotkeys?
+### Paano ko makikita ang lahat ng hotkey?
 
-Ipinapakita ng `Super + K` ang lahat ng pangunahing hotkeys sa screen. Tingnan ang [hotkeys](10-hotkeys.md) para sa buong sanggunian.
+Ipinapakita ng `Super + K` ang lahat ng pangunahing hotkey sa screen. Tingnan ang [mga hotkey](10-hotkeys.md) para sa buong sanggunian.
 
-### Paano ako mag-i-install ng isang app?
+### Paano ako mag-i-install ng app?
 
-Piliin ang _Install > Package_ sa Omarchy menu at i-type ang pangalan nito. Kung wala ito roon, subukan ang _Install > AUR_. Tingnan ang [installing and removing software](17-other-packages.md).
+Piliin ang _Mag-install > Package_ sa menu ng Omarchy at i-type ang pangalan nito. Kung wala ito roon, subukan ang _Mag-install > AUR_. Tingnan ang [pag-install at pag-alis ng software](17-other-packages.md).
 
-### Paano ko aalisin ang lahat ng karagdagang software?
+### Paano ko aalisin ang lahat ng sobrang software?
 
-Kung ayaw mo ng mga programang tulad ng Obsidian o LibreOffice o alinman sa iba pang paunang na-install na mga bagay, napakadali mong maaalis ang mga ito:
+Kung ayaw mo ng mga programang tulad ng Obsidian o LibreOffice o anumang iba pang naka-preinstall na bagay, napakadali mong maaalis ang mga ito:
 
-- **Isang package nang paisa-isa:** patakbuhin ang _Remove > Package_ para makita ang bawat package na naka-install. Piliin ang anumang gusto mong alisin gamit ang `Tab`, pagkatapos ay alisin ang lahat ng pinili mo gamit ang `Return`.
-- **Mga web app:** gamitin ang _Remove > Web App_ para alisin ang alinman sa mga paunang na-install na web app na ayaw mo.
-- **Lahat nang sabay-sabay:** patakbuhin ang _Remove > Preinstalls_ para walisin palabas ang lahat ng paunang na-install na karagdagan (mga web app, mga TUI, at mga opsyonal na application) sa iisang bagsakan. Mawawala kasama ng mga ito ang mga hotkey na naglulunsad sa kanila, kaya maiiwan ka ng isang malinis na hanay ng mga binding na mapupunan ng sarili mo sa ilalim ng _Setup > Keyboard > Keybindings_.
+- **Isang package sa isang pagkakataon:** patakbuhin ang _Mag-alis > Package_ upang makita ang bawat package na naka-install. Piliin ang anumang gusto mong alisin gamit ang `Tab`, pagkatapos ay alisin ang lahat ng pinili mo gamit ang `Return`.
+- **Mga web app:** gamitin ang _Mag-alis > Web App_ upang alisin ang anumang naka-preinstall na web app na ayaw mo.
+- **Lahat nang sabay-sabay:** patakbuhin ang _Mag-alis > Preinstalls_ upang walisin palabas ang lahat ng naka-preinstall na dagdag (mga web app, TUI, at opsyonal na application) sa isang pasada. Mawawala kasama ng mga ito ang mga hotkey na naglulunsad sa kanila, kaya maiiwan sa iyo ang malinis na listahan ng mga binding na pupunan ng sarili mo sa ilalim ng _Setup > Keyboard > Mga Keybinding_.
 
 ### Paano ko babawiin ang isang update na nagkamali?
 
-Mag-boot pabalik sa snapshot na kinuha ng Omarchy bago ang update. Tingnan ang [system snapshots](48-system-snapshots.md).
+Mag-boot pabalik sa snapshot na kinuha ng Omarchy bago ang update. Tingnan ang [mga snapshot ng system](48-system-snapshots.md).
 
 ### Paano ko papalitan ang aking password?
 
-Papitan ng _Update > Password_ sa Omarchy menu ang iyong login password at ang disk password nang magkasama. Tingnan ang [security](49-security.md#changing-your-passwords).
+Binabago ng _Mag-update > Password_ sa menu ng Omarchy nang sabay ang iyong password sa pag-login at ang password ng disk. Tingnan ang [seguridad](49-security.md#changing-your-passwords).
 
 ### Paano ko patatakbuhin ang Omarchy katabi ng Windows?
 
-Tingnan ang [dual boot with Windows](04-dual-boot-install.md). Para sa halip ay patakbuhin ang Windows sa loob ng Omarchy, tingnan ang [Windows VM](24-windows-vm.md).
+Tingnan ang [dual boot kasama ang Windows](04-dual-boot-install.md). Upang patakbuhin sa halip ang Windows sa loob ng Omarchy, tingnan ang [Windows VM](24-windows-vm.md).
 
 ## Keyboard, orasan, at rehiyon
 
-### Paano ako lilipat sa pagitan ng mga keyboard layout?
+### Paano ako magpapalipat-lipat sa pagitan ng mga layout ng keyboard?
 
-Piliin ang mga layout na gusto mo sa ilalim ng _Setup > Keyboard > Keyboard Inputs_ sa Omarchy menu, pagkatapos ay pindutin ang `Super + I` para umikot sa mga ito, at ang `Super + Shift + I` para bumalik. Ipinapakita ng top bar ang kasalukuyan mong layout kapag may higit ka sa isa, at maaari mo rin itong i-click para lumipat. Tingnan ang [Keyboard, Mouse, Trackpad](35-keyboard-mouse-trackpad.md).
+Piliin ang mga layout na gusto mo sa ilalim ng _Setup > Keyboard > Mga Layout_ sa menu ng Omarchy, pagkatapos ay pindutin ang `Super + I` upang magpalipat-lipat sa mga ito, at `Super + Shift + I` upang bumalik. Ipinapakita ng bar sa itaas ang kasalukuyan mong layout kapag higit sa isa na ang mayroon ka, at maaari mo rin itong i-click upang lumipat. Tingnan ang [Keyboard, Mouse, Trackpad](35-keyboard-mouse-trackpad.md).
 
-### Paano ko papalitan ang format ng orasan patungong 12-hour?
+### Paano ko babaguhin ang format ng orasan patungong 12-hour?
 
-I-right-click ang orasan sa top bar para umikot sa mga karaniwang format, kasama na ang mga 12-hour na format. Maaari mo ring direktang itakda ang format:
+I-right-click ang orasan sa bar sa itaas upang magpalipat-lipat sa mga karaniwang format, kasama ang mga 12-hour. Maaari mo ring direktang itakda ang format:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-Ipakikita nito ang Linggo 10:55 AM.
+Ipapakita nito ang Linggo 10:55 AM.
 
-### Paano ko papalitan ang aking timezone?
+### Paano ko babaguhin ang aking timezone?
 
-Patakbuhin ang _Setup > Region > Timezone_ sa Omarchy menu at pumili mula sa listahan. Kung tama ang timezone pero ang orasan mismo ay nalihis na, i-restart ng _Update > Time_ ang time synchronization para sa iyo.
+Patakbuhin ang _Setup > Rehiyon > Timezone_ sa menu ng Omarchy at pumili mula sa listahan. Kapag naglalakbay ka, mapapansin ng Omarchy na iba ang lokal na oras at mag-aalok itong lumipat. Kung tama ang timezone ngunit ang orasan mismo ay nalihis na, ire-restart ng _Mag-update > Oras_ ang pag-synchronize ng oras para sa iyo.
 
 ## Network at mga disk
 
-### Paano ko papalitan ang aking DNS, ibabahagi ang aking Wi-Fi, o titingnan ang bilis ng aking koneksyon?
+### Paano ko babaguhin ang aking DNS, ibabahagi ang aking Wi-Fi, o susuriin ang bilis ng aking koneksyon?
 
-Nasa ilalim ng _Setup > Network > DNS_ ang DNS, ipinapakita ng _Setup > Network > QR Code_ ang isang code na mai-scan ng isang telepono para sumali sa iyong Wi-Fi, at sinusukat ng _Trigger > Speed Test > Network Speed Test_ ang iyong koneksyon. Tingnan ang [networking](36-networking.md).
+Nasa ilalim ng _Setup > Network > DNS_ ang DNS, ipinapakita ng _Setup > Network > QR Code_ ang isang code na maaaring i-scan ng telepono upang sumali sa iyong Wi-Fi, at sinusukat ng _Trigger > Speed Test > Network_ ang iyong koneksyon. Tingnan ang [networking](36-networking.md).
 
-### Paano ko titingnan kung gaano kabilis ang aking disk?
+### Paano ko susuriin kung gaano kabilis ang aking disk?
 
-Sinusukat ng _Trigger > Speed Test > Disk Speed Test_ ang aktuwal na read at write speed sa iyong drive, o ng `omarchy disk speedtest` mula sa terminal.
+Sinusukat ng _Trigger > Speed Test > Disk_ ang live na bilis ng pagbasa at pagsulat sa iyong drive, o `omarchy disk speedtest` mula sa terminal.
 
-## Mga printer at mga display
+## Mga printer at display
 
-### Paano ako magdadagdag ng isang printer?
+### Paano ako magdaragdag ng printer?
 
-Naka-set up na at tumatakbo agad ang pag-print, pero hindi kusang lumilitaw ang mga printer sa network, kaya ikaw mismo ang magdadagdag ng bawat isa:
+Naka-setup na at tumatakbo na ang pag-print pagkalabas pa lang sa kahon, ngunit hindi kusang lumalabas ang mga printer sa network, kaya ikaw mismo ang magdaragdag ng bawat isa:
 
-1. Buksan ang _Print Settings_ mula sa apps grid (`Super + Alt + Space`).
-2. Piliin ang _Add_, at bigyan ito ng sandali para maghanap. Ang isang printer na nakasaksak sa pamamagitan ng USB, at karamihan ng mga network printer, ay hahanapin para sa iyo.
-3. Kung hindi kasama ang sa iyo sa listahan, piliin ang _Network Printer > Internet Printing Protocol (ipp)_ at ilagay ang address nito. Sasabihin sa iyo ng sariling display ng printer o ng web page nito kung ano iyon, kadalasan ay isang bagay tulad ng `192.168.1.50` na may queue na `ipp/print`.
-4. Piliin ang _Forward_ at pumili ng isang driver. Pinakamainam na gumagana ang isang modernong printer sa driverless na _IPP Everywhere_ profile, at ang isang mas luma ay nangangailangan ng sariling driver ng modelo.
+1. Buksan ang _Print Settings_ mula sa grid ng mga app (`Super + Alt + Space`).
+2. Piliin ang _Add_, at bigyan ito ng sandali upang maghanap. Matatagpuan para sa iyo ang printer na nakasaksak sa pamamagitan ng USB, at karamihan ng mga network printer.
+3. Kung wala ang sa iyo sa listahan, piliin ang _Network Printer > Internet Printing Protocol (ipp)_ at ilagay ang address nito. Sasabihin sa iyo ng sariling display ng printer o ng web page nito kung ano iyon, karaniwan ay tulad ng `192.168.1.50` na may queue na `ipp/print`.
+4. Piliin ang _Forward_ at pumili ng driver. Pinakamahusay ang modernong printer sa driverless na profile na _IPP Everywhere_, at gusto ng mas luma ang sariling driver ng modelo.
 
-I-right-click ang isang printer at piliin ang _Set as Default_ para piliin kung alin ang unang gagamitin ng iyong mga app, at ang _Properties_ para itakda ang laki ng papel, duplex at kalidad.
+I-right-click ang isang printer at piliin ang _Set as Default_ upang piliin kung alin ang unang gagamitin ng iyong mga app, at _Properties_ upang itakda ang laki ng papel, duplex at kalidad.
 
-Gumagana ang pag-print papunta sa isang PDF file nang walang anumang printer.
+Gumagana ang pag-print sa isang PDF file kahit walang anumang printer.
 
 ### Paano ko pagaganahin ang mga speaker + webcam sa aking Apple Studio Display?
 
-Aakalain mong gagana ang lahat sa pagsaksak lang ng USB-C, pero sa kasamaang-palad ay hindi ganoon ang kaso. Ang solusyong nakita ko para mapagana ito nang maaasahan ay ang paggamit ng [ang WJESOG DisplayPort + USB-A => USB-C cable](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Pagkatapos, perpektong gumagana ang mga speaker at webcam.
+Aakalain mong gagana na ang lahat sa pagsaksak lang ng USB-C, ngunit sa kasamaang-palad ay hindi ganoon. Ang solusyong nakita kong maaasahang gumana ay ang paggamit ng [ang WJESOG DisplayPort + USB-A => USB-C cable](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Pagkatapos ay gumagana ang mga speaker at webcam nang walang anumang problema.
 
-Built-in ang kontrol sa brightness para sa mga Apple display (kapwa Studio at XDR), sa mga regular na keyboard brightness key. Tingnan ang [monitors](34-monitors.md#apple-displays).
+Naka-built in na ang kontrol sa brightness para sa mga display ng Apple (parehong Studio at XDR), sa regular na mga key ng brightness sa keyboard. Tingnan ang [mga monitor](34-monitors.md#apple-displays).
 
 ## Mga file
 
-### Paano ko papalitan kung saan nase-save ang mga screenshot o screenrecording?
+### Paano ko babaguhin kung saan nase-save ang mga screenshot o screen recording?
 
-Nase-save ang mga screenshot sa `~/Pictures/Screenshots` bilang default. Para gumamit ng ibang directory, idagdag ito sa isang file sa ilalim ng `~/.config/uwsm/env.d/` (tulad ng `~/.config/uwsm/env.d/capture`):
+Napupunta ang mga na-save na screenshot sa `~/Pictures/Screenshots` bilang default. Upang gumamit ng ibang directory, idagdag ito sa isang file sa ilalim ng `~/.config/uwsm/env.d/` (tulad ng `~/.config/uwsm/env.d/capture`):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Magagawa mo rin ang parehong bagay para sa mga screenrecording gamit ang `OMARCHY_SCREENRECORD_DIR`.
+Magagawa mo rin ang pareho para sa mga screen recording gamit ang `OMARCHY_SCREENRECORD_DIR`.
 
-Awtomatikong ginagawa ng Omasnap, ang screenshot tool, ang screenshot directory nito. Ikaw mismo ang gumawa ng screenrecording directory, pagkatapos ay i-restart ang Omarchy para magkabisa ang alinmang pagbabago.
+Ang Omasnap, ang tool para sa screenshot, ay awtomatikong gumagawa ng directory nito para sa screenshot. Ikaw mismo ang gumawa ng directory para sa screen recording, pagkatapos ay i-restart ang Omarchy upang magkabisa ang alinmang pagbabago.

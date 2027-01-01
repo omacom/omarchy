@@ -3,6 +3,9 @@
 # omarchy:summary=Minimize a window to the dock
 # omarchy:args=[window-address]
 
+# Tiny runs no shell, so nothing there would bring the window back.
+[[ ${OMARCHY_TINY:-} != "1" ]] || exit 0
+
 # The active window when given no address. Minimized windows wait on a special
 # workspace, and the dock brings them back.
 if [[ -n ${1:-} ]]; then
@@ -12,16 +15,6 @@ if [[ -n ${1:-} ]]; then
 else
   read -r ADDRESS WORKSPACE WORKSPACE_NAME < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "-") \(.workspace.name // "")"')
 fi
-
-# A reload can leave the store on screen without a new focus event.
-if [[ -n $ADDRESS && $WORKSPACE_NAME == "special:minimized" ]]; then
-  exec omarchy-dock hide-minimized
-fi
-
-[[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
-
-# Without a dock there is nowhere to bring a window back from.
-[[ $(omarchy-dock visibility) != "off" ]] || exit 0
 
 remember_minimized_from() {
   local address=$1 workspace=$2 clients tag
@@ -34,18 +27,45 @@ remember_minimized_from() {
   hyprctl dispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-$workspace\", window = \"address:$address\" })" >/dev/null
 }
 
-remember_minimized_from "$ADDRESS" "$WORKSPACE"
-hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })" >/dev/null
+# A reload can leave the store visible on any monitor without a focus event.
+if [[ -n $ADDRESS && $WORKSPACE_NAME == "special:minimized" ]]; then
+  WORKSPACE=""
+elif [[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]]; then
+  remember_minimized_from "$ADDRESS" "$WORKSPACE"
+  hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })" >/dev/null
+else
+  exit 1
+fi
 
-# Return focus to the original workspace without moving the pointer.
+# Close the store where it is shown, then return focus without moving the pointer.
 hyprctl eval "
-  local focus = hl.dsp.focus({ workspace = \"$WORKSPACE\" })
+  local function finish()
+    local focused = hl.get_active_monitor()
+    for _, monitor in ipairs(hl.get_monitors()) do
+      local special = monitor.active_special_workspace
+      local other = focused and monitor.name ~= focused.name
+      if special and special.name == 'special:minimized' then
+        if other then
+          hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+        end
+        hl.dispatch(hl.dsp.workspace.toggle_special('minimized'))
+        if other then
+          hl.dispatch(hl.dsp.focus({ monitor = focused.name }))
+        end
+        break
+      end
+    end
+    if '$WORKSPACE' ~= '' then
+      return hl.dispatch(hl.dsp.focus({ workspace = \"$WORKSPACE\" }))
+    end
+  end
+
   if hl.get_config('cursor.no_warps') then
-    return hl.dispatch(focus)
+    return finish()
   end
 
   hl.config({ cursor = { no_warps = true } })
-  local ok, result = pcall(hl.dispatch, focus)
+  local ok, result = pcall(finish)
   hl.config({ cursor = { no_warps = false } })
   if not ok then
     error(result)
