@@ -2312,7 +2312,8 @@ Item {
 
         anchors.fill: parent
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
-        fillGradient: solid ? root.backgroundGradient : null
+        // The color fades between themes and a gradient can't, so it waits for the end.
+        fillGradient: solid && Qt.colorEqual(root.background, Commons.Color.bar.background) ? root.backgroundGradient : null
         borderSpec: solid ? Border.surfaceSpec("bar", "border", root.background, 0) : Border.none()
         texture: solid ? Border.texture("bar") : null
       }
