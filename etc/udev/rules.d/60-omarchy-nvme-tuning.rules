@@ -15,7 +15,8 @@ ACTION=="add|change", SUBSYSTEM=="nvme", KERNEL=="nvme[0-9]*", \
 
 # Also react to system Battery events alongside Mains/USB* because some
 # laptops (e.g. Surface Go 3) update adapter online state silently and only
-# emit a BAT* change event on unplug. Skip peripheral Device batteries.
+# emit a BAT* change event on unplug. Skip peripheral Device batteries and
+# stay inert when no APST-capable NVMe controller exists.
 ACTION=="add|change", SUBSYSTEM=="power_supply", \
   ATTR{type}=="Mains|USB*|Battery", \
   GOTO="omarchy_nvme_apst_ps"
@@ -23,7 +24,13 @@ GOTO="omarchy_nvme_apst_end"
 
 LABEL="omarchy_nvme_apst_ps"
 ATTR{scope}=="Device", GOTO="omarchy_nvme_apst_end"
-TEST=="/usr/bin/omarchy-disk-nvme-apst", \
-  RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-disk-nvme-apst auto"
+TEST!="/usr/bin/omarchy-disk-nvme-apst", GOTO="omarchy_nvme_apst_end"
+TEST!="/sys/class/nvme", GOTO="omarchy_nvme_apst_end"
+TEST=="/sys/class/nvme/nvme0/power/pm_qos_latency_tolerance_us", GOTO="omarchy_nvme_apst_run"
+PROGRAM=="/bin/sh -c '/usr/bin/stat -t /sys/class/nvme/nvme[0-9]*/power/pm_qos_latency_tolerance_us >/dev/null 2>&1'", GOTO="omarchy_nvme_apst_run"
+GOTO="omarchy_nvme_apst_end"
+
+LABEL="omarchy_nvme_apst_run"
+RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-disk-nvme-apst auto"
 
 LABEL="omarchy_nvme_apst_end"
