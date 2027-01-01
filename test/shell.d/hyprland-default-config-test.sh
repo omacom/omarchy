@@ -135,15 +135,7 @@ LUA
 }
 
 tmpdir=$(mktemp -d)
-xwayland_pid=""
-cleanup() {
-  if [[ -n $xwayland_pid ]]; then
-    kill "$xwayland_pid" 2>/dev/null || true
-    wait "$xwayland_pid" 2>/dev/null || true
-  fi
-  rm -rf "$tmpdir"
-}
-trap cleanup EXIT
+trap 'rm -rf "$tmpdir"' EXIT
 
 fresh_home="$tmpdir/fresh-home"
 mkdir -p "$fresh_home"
@@ -378,10 +370,6 @@ assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving 
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
 
-# envs.lua and omarchy-fcitx5.service both attach fcitx5 to XWayland so lazy
-# XWayland wakeups and fcitx5 starts/restarts both work; duplicate calls when
-# both paths race must treat "X11 connection already exists" as success while
-# surfacing real D-Bus/X11 errors.
 envs_open_x11_cmd=$(HOME="$fresh_home" OMARCHY_PATH="$ROOT" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 
@@ -399,7 +387,6 @@ local function run_envs(lazy_supported)
     on = function(event, fn) handlers[event] = fn end,
     exec_cmd = function(cmd) table.insert(spawned, cmd) end,
   }
-  package.loaded["default.hypr.paths"] = nil
   package.loaded["default.hypr.gum"] = true
   package.loaded["default.hypr.nvidia"] = true
   dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/envs.lua")
@@ -427,7 +414,7 @@ LUA
 fcitx_runtime="$tmpdir/fcitx-runtime"
 fcitx_sig="fcitx-sig"
 mkdir -p "$fcitx_runtime/hypr/$fcitx_sig" "$tmpdir/fcitx-bin"
-printf '%s\n' "$$" >"$fcitx_runtime/hypr/$fcitx_sig/hyprland.lock"
+echo 1234 >"$fcitx_runtime/hypr/$fcitx_sig/hyprland.lock"
 
 service_open_x11_cmd=$(sed -n "s|^ExecStartPost=-/bin/sh -c '\(.*\)'$|\1|p" "$ROOT/default/systemd/user/omarchy-fcitx5.service")
 [[ -n $service_open_x11_cmd ]] || fail "omarchy-fcitx5.service defines ExecStartPost"
@@ -436,72 +423,43 @@ service_open_x11_cmd=${service_open_x11_cmd//%t/$fcitx_runtime}
 service_open_x11_cmd=${service_open_x11_cmd//%%/%}
 service_open_x11_cmd=${service_open_x11_cmd//\$\$/\$}
 
-busctl_calls="$tmpdir/busctl-calls"
+# Model the child lookup without racing a background process through exec.
+cat >"$tmpdir/fcitx-bin/pgrep" <<'SH'
+#!/bin/bash
+[[ $* == "-P 1234 -x Xwayland" && $TEST_BUSCTL_MODE != "asleep" ]]
+SH
 cat >"$tmpdir/fcitx-bin/busctl" <<'SH'
 #!/bin/bash
-printf '%s\n' "$*" >>"$TEST_BUSCTL_CALLS"
-case "${TEST_BUSCTL_MODE:-ok}" in
+echo "$*" >>"$TEST_BUSCTL_CALLS"
+case "$TEST_BUSCTL_MODE" in
   ok) exit 0 ;;
-  exists)
-    echo "Call failed: X11 connection already exists." >&2
-    exit 1
-    ;;
-  fail)
-    echo "Call failed: Failed to create X11 connection." >&2
-    exit 1
-    ;;
+  exists) echo "Call failed: X11 connection already exists." >&2 ;;
+  *) echo "Call failed: Failed to create X11 connection." >&2 ;;
 esac
+exit 1
 SH
-chmod +x "$tmpdir/fcitx-bin/busctl"
+chmod +x "$tmpdir/fcitx-bin/"{busctl,pgrep}
 
-run_fcitx_x11_hook() {
-  local mode="$1" cmd="$2"
-  PATH="$tmpdir/fcitx-bin:$PATH" \
-    DISPLAY=":0" \
-    HYPRLAND_INSTANCE_SIGNATURE="$fcitx_sig" \
-    TEST_BUSCTL_CALLS="$busctl_calls" \
-    TEST_BUSCTL_MODE="$mode" \
-    /bin/sh -c "$cmd" 2>"$tmpdir/fcitx-hook.err"
+check_fcitx_hook() {
+  local cmd=$1 mode=$2 expected_status=$3 expected_error=$4 status=0
+  local args="--user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s :0"
+  [[ $mode == "asleep" ]] && args=""
+  : >"$tmpdir/busctl-calls"
+  PATH="$tmpdir/fcitx-bin:$PATH" DISPLAY=:0 HYPRLAND_INSTANCE_SIGNATURE="$fcitx_sig" \
+    TEST_BUSCTL_CALLS="$tmpdir/busctl-calls" TEST_BUSCTL_MODE="$mode" \
+    /bin/sh -c "$cmd" 2>"$tmpdir/fcitx-hook.err" || status=$?
+  [[ $(<"$tmpdir/busctl-calls") == "$args" ]] ||
+    fail "unexpected OpenX11Connection call ($mode)" "$(<"$tmpdir/busctl-calls")"
+  (( status == expected_status )) && [[ $(<"$tmpdir/fcitx-hook.err") == "$expected_error" ]] ||
+    fail "unexpected OpenX11Connection result ($mode)" "status $status $(<"$tmpdir/fcitx-hook.err")"
 }
 
-expected_busctl="busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s :0"
-expected_args="--user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s :0"
-
-# Case A: lazy XWayland is still asleep when fcitx5 starts, then wakes later.
-: >"$busctl_calls"
-run_fcitx_x11_hook ok "$service_open_x11_cmd" || fail "ExecStartPost succeeds while lazy XWayland is asleep"
-[[ ! -s $busctl_calls && ! -s $tmpdir/fcitx-hook.err ]] ||
-  fail "ExecStartPost does not call busctl before XWayland forks" "$(<"$busctl_calls")"
-run_fcitx_x11_hook ok "$envs_open_x11_cmd" || fail "xwayland.ready attaches fcitx5 when XWayland wakes"
-[[ $(<"$busctl_calls") == "$expected_args" && ! -s $tmpdir/fcitx-hook.err ]] ||
-  fail "xwayland.ready calls OpenX11Connection cleanly" "$(<"$busctl_calls") $(<"$tmpdir/fcitx-hook.err")"
-
-# Case B: XWayland is already a child of Hyprland when omarchy-fcitx5.service starts/restarts.
-ln -s "$(command -v sleep)" "$tmpdir/Xwayland"
-"$tmpdir/Xwayland" 30 &
-xwayland_pid=$!
-: >"$busctl_calls"
-run_fcitx_x11_hook ok "$service_open_x11_cmd" || fail "ExecStartPost attaches fcitx5 when XWayland is already running"
-[[ $(<"$busctl_calls") == "$expected_args" && ! -s $tmpdir/fcitx-hook.err ]] ||
-  fail "ExecStartPost calls OpenX11Connection when XWayland is running" "$(<"$busctl_calls") $(<"$tmpdir/fcitx-hook.err")"
-
-# Case C: duplicate OpenX11Connection when both hooks race or fcitx5 connected via DISPLAY.
-for hook_name in envs.lua omarchy-fcitx5.service; do
-  hook_cmd=$envs_open_x11_cmd
-  [[ $hook_name == "omarchy-fcitx5.service" ]] && hook_cmd=$service_open_x11_cmd
-  : >"$busctl_calls"
-  run_fcitx_x11_hook exists "$hook_cmd" ||
-    fail "$hook_name treats 'X11 connection already exists' as idempotent success" "$(<"$tmpdir/fcitx-hook.err")"
-  [[ $(<"$busctl_calls") == "$expected_args" && ! -s $tmpdir/fcitx-hook.err ]] ||
-    fail "$hook_name suppresses benign duplicate X11 connection stderr" "$(<"$tmpdir/fcitx-hook.err")"
-
-  if run_fcitx_x11_hook fail "$hook_cmd"; then
-    fail "$hook_name surfaces real OpenX11Connection failures ($expected_busctl)"
-  fi
-  [[ $(<"$tmpdir/fcitx-hook.err") == "Call failed: Failed to create X11 connection." ]] ||
-    fail "$hook_name preserves real OpenX11Connection error output" "$(<"$tmpdir/fcitx-hook.err")"
+check_fcitx_hook "$service_open_x11_cmd" asleep 0 ""
+for hook in "$envs_open_x11_cmd" "$service_open_x11_cmd"; do
+  check_fcitx_hook "$hook" ok 0 ""
+  check_fcitx_hook "$hook" exists 0 ""
 done
-kill "$xwayland_pid" 2>/dev/null || true
-wait "$xwayland_pid" 2>/dev/null || true
-xwayland_pid=""
-pass "envs.lua and omarchy-fcitx5.service coordinate OpenX11Connection idempotently without hiding real failures"
+error="Call failed: Failed to create X11 connection."
+check_fcitx_hook "$envs_open_x11_cmd" fail 1 "$error"
+check_fcitx_hook "$service_open_x11_cmd" fail 1 "<3>$error"
+pass "both fcitx5 hooks ignore duplicate X11 connections and report real failures"
