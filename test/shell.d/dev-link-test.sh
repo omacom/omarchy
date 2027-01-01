@@ -344,6 +344,119 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+# Rust cores under cmd/*/Cargo.toml are built into bin/*-core too.
+rust_checkout=$(make_checkout rust-checkout)
+mkdir -p "$rust_checkout/cmd/omarchy-plugin-watch"
+touch "$rust_checkout/cmd/omarchy-plugin-watch/Cargo.toml"
+printf '#!/bin/bash\necho packaged-rust-core-ok\n' >"$test_tmp/sys-bin-with-core/omarchy-plugin-watch-core"
+chmod +x "$test_tmp/sys-bin-with-core/omarchy-plugin-watch-core"
+cat >"$test_tmp/working-cargo" <<'SH'
+#!/bin/bash
+[[ $1 == "build" && $PWD == */cmd/omarchy-plugin-watch ]] || exit 1
+shift
+release=0
+locked=0
+target_dir=""
+while (( $# > 0 )); do
+  case "$1" in
+    --release) release=1 ;;
+    --locked) locked=1 ;;
+    --target-dir)
+      shift
+      (( $# > 0 )) || exit 1
+      target_dir=$1
+      ;;
+    *) exit 1 ;;
+  esac
+  shift
+done
+(( release == 1 && locked == 1 )) && [[ -n $target_dir ]] || exit 1
+mkdir -p "$target_dir/release"
+printf '#!/bin/bash\necho built-rust-core-ok\n' >"$target_dir/release/omarchy-plugin-watch-core"
+chmod +x "$target_dir/release/omarchy-plugin-watch-core"
+SH
+install -m755 "$test_tmp/working-cargo" "$stub_bin/cargo"
+CARGO_TARGET_DIR="$test_tmp/ignored-cargo-target" run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-plugin-watch-core ]] || fail "dev link builds the checkout's Rust cores"
+[[ $("$rust_checkout/bin/omarchy-plugin-watch-core") == "built-rust-core-ok" ]] ||
+  fail "dev link installs the newly built Rust core"
+[[ ! -e $test_tmp/ignored-cargo-target ]] ||
+  fail "dev link overrides CARGO_TARGET_DIR with --target-dir"
+pass "dev link builds the checkout's Rust cores"
+
+# When the Rust rebuild fails and a packaged fallback exists on PATH, drop stale cores and warn.
+mkdir -p "$rust_checkout/cmd/omarchy-plugin-watch/build" "$rust_checkout/cmd/omarchy-plugin-watch/target/release"
+touch "$rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core" \
+  "$rust_checkout/cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+  run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-plugin-watch-core ]] || fail "a failed Rust rebuild leaves a stale core ahead of the packaged one"
+[[ ! -e $rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core ]] || fail "a failed Rust rebuild leaves a stale build core"
+[[ ! -e $rust_checkout/cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core ]] || fail "a failed Rust rebuild leaves a stale target/release core"
+grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-plugin-watch-core" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when falling back to packaged Rust core" "$(cat "$test_tmp/rust-fallback.err")"
+pass "dev link drops stale Rust cores and falls back to the packaged core on PATH"
+
+# When Cargo is missing/failing and no packaged Rust core exists, warn, drop any stale cores,
+# and still complete dev link so runtime fallback (Perl/inotifywait) works cleanly.
+printf '#!/bin/bash\necho stale\n' >"$rust_checkout/bin/omarchy-plugin-watch-core"
+chmod +x "$rust_checkout/bin/omarchy-plugin-watch-core"
+mkdir -p "$rust_checkout/cmd/omarchy-plugin-watch/build" "$rust_checkout/cmd/omarchy-plugin-watch/target/release"
+printf '#!/bin/bash\necho stale-build\n' >"$rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core"
+chmod +x "$rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core"
+printf '#!/bin/bash\necho stale-target\n' >"$rust_checkout/cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core"
+chmod +x "$rust_checkout/cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core"
+: >"$log_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-nofallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-plugin-watch-core ]] ||
+  fail "dev link drops stale bin Rust core when Cargo fails without packaged fallback"
+[[ ! -e $rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core ]] ||
+  fail "dev link drops stale build Rust core when Cargo fails without packaged fallback"
+[[ ! -e $rust_checkout/cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core ]] ||
+  fail "dev link drops stale target/release Rust core when Cargo fails without packaged fallback"
+grep -F "Warning: couldn't build omarchy-plugin-watch-core" "$test_tmp/rust-nofallback.err" >/dev/null ||
+  fail "dev link warns when Rust core build fails without packaged fallback" "$(cat "$test_tmp/rust-nofallback.err")"
+grep -q 'sudo' "$log_file" ||
+  fail "dev link still completes when Rust core build fails without packaged fallback" "$(cat "$log_file")"
+pass "dev link warns, drops stale Rust cores, and succeeds when Cargo is unavailable"
+
+# omarchy-update-dev rebuilds Rust cores with --locked --target-dir and drops all 3 stale locations on failure.
+mkdir -p "$test_tmp/other-checkout/cmd/omarchy-plugin-watch"
+touch "$test_tmp/other-checkout/cmd/omarchy-plugin-watch/Cargo.toml"
+git -C "$test_tmp/other-checkout" add cmd/omarchy-plugin-watch/Cargo.toml
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q -m rust-core
+git -C "$test_tmp/other-checkout" push -q
+install -m755 "$test_tmp/working-cargo" "$stub_bin/cargo"
+CARGO_TARGET_DIR="$test_tmp/ignored-cargo-target" \
+  OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null
+[[ -x $git_work/bin/omarchy-plugin-watch-core && $("$git_work/bin/omarchy-plugin-watch-core") == "built-rust-core-ok" ]] ||
+  fail "omarchy-update-dev builds Rust cores with --locked --target-dir"
+[[ ! -e $test_tmp/ignored-cargo-target ]] ||
+  fail "omarchy-update-dev overrides CARGO_TARGET_DIR with --target-dir"
+pass "omarchy-update-dev builds Rust cores with --locked --target-dir"
+
+mkdir -p "$git_work/cmd/omarchy-plugin-watch/build" "$git_work/cmd/omarchy-plugin-watch/target/release"
+touch "$git_work/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core" \
+  "$git_work/cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m rust-next
+git -C "$test_tmp/other-checkout" push -q
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/rust-update-fallback.err"
+[[ ! -e $git_work/bin/omarchy-plugin-watch-core ]] ||
+  fail "omarchy-update-dev drops stale bin Rust core on rebuild failure"
+[[ ! -e $git_work/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core ]] ||
+  fail "omarchy-update-dev drops stale build Rust core on rebuild failure"
+[[ ! -e $git_work/cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core ]] ||
+  fail "omarchy-update-dev drops stale target/release Rust core on rebuild failure"
+grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-plugin-watch-core" "$test_tmp/rust-update-fallback.err" >/dev/null ||
+  fail "omarchy-update-dev warns when falling back to packaged Rust core" "$(cat "$test_tmp/rust-update-fallback.err")"
+pass "omarchy-update-dev drops all stale Rust cores and falls back on rebuild failure"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 

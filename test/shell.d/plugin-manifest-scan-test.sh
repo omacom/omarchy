@@ -28,34 +28,69 @@ try {
     fs.writeFileSync(file, content)
   }
 
-  // Exercise the actual shell command assembled by QML, without a compositor.
+  // Exercise ensureUserDir() binary discovery across bin/, cmd/*/build/, and PATH.
   const qml = fs.readFileSync(path.join(root, 'shell/services/PluginRegistry.qml'), 'utf8')
-  const body = qml.split('  function rescan() {')[1].split('\n  function ensureUserDir()')[0].replace(/\n  }\s*$/, '')
-  const scan = {}
-  new Function('scanProcess', 'registry', 'scanning', body)(scan, { omarchyPath: root, firstPartyDir: first, pluginsDir: third }, false)
-  const result = spawnSync(scan.command[0], scan.command.slice(1), { encoding: 'utf8' })
-  assertEqual(result.status, 0, 'manifest scan completes')
-  assertEqual(result.stderr, '', 'manifest scan has no read errors')
-
-  const lines = result.stdout.split('\n')
-  const parsed = []
-  for (let i = 0; i < lines.length; i++) {
-    const match = lines[i].match(/^===(firstparty|thirdparty)::(\d+)::(.+)===$/)
-    if (!match) continue
-    const count = parseInt(match[2], 10)
-    const payload = lines.slice(i + 1, i + 1 + count).join('\n')
-    i += count
-    assertEqual(lines[i + 1], '=== EOM ===', `scan frames ${match[3]} with EOM marker`)
-    i++
-    parsed.push({ kind: match[1], source: match[3], payload })
+  const initBody = qml.split('  function ensureUserDir() {')[1].split('\n  function localPluginIdForPath')[0].replace(/\n  }\s*$/, '')
+  const runInit = (omarchyPath, extraPath) => {
+    const init = {}
+    new Function('initProcess', 'registry', initBody)(init, { omarchyPath, pluginsDir: third })
+    const env = { ...process.env, PATH: extraPath ? `${extraPath}:${process.env.PATH}` : process.env.PATH }
+    const r = spawnSync(init.command[0], init.command.slice(1), { encoding: 'utf8', env })
+    assertEqual(r.status, 0, 'ensureUserDir command succeeds')
+    return r.stdout.trim()
   }
-  assertEqual(parsed.length, fixtures.length, 'scan includes grouped, sibling, local, and delimiter-bearing manifests')
-  for (const [base, relative, content] of fixtures) {
-    const kind = base === first ? 'firstparty' : 'thirdparty'
-    const directory = path.dirname(path.join(base, relative))
-    const entry = parsed.find(value => value.kind === kind && value.source === directory)
-    assert(entry !== undefined, `scan preserves source directory for ${relative}`)
-    assertEqual(entry.payload.trimEnd(), content.trimEnd(), `scan preserves manifest content for ${relative}`)
+  const fakeRoot = path.join(scratch, 'fake-omarchy')
+  const fakeBinCore = path.join(fakeRoot, 'bin/omarchy-plugin-watch-core')
+  const fakeBuildCore = path.join(fakeRoot, 'cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core')
+  const fakePathDir = path.join(scratch, 'fake-path')
+  const fakePathCore = path.join(fakePathDir, 'omarchy-plugin-watch-core')
+  for (const p of [fakeBinCore, fakeBuildCore, fakePathCore]) {
+    fs.mkdirSync(path.dirname(p), { recursive: true })
+    fs.writeFileSync(p, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  }
+  assertEqual(runInit(fakeRoot, fakePathDir), fakeBinCore, 'ensureUserDir prefers checkout bin/omarchy-plugin-watch-core')
+  fs.unlinkSync(fakeBinCore)
+  assertEqual(runInit(fakeRoot, fakePathDir), fakeBuildCore, 'ensureUserDir falls back to cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core')
+  fs.unlinkSync(fakeBuildCore)
+  assertEqual(runInit(fakeRoot, fakePathDir), fakePathCore, 'ensureUserDir falls back to omarchy-plugin-watch-core on PATH')
+
+  // Exercise the actual shell command assembled by QML, without a compositor.
+  const body = qml.split('  function rescan() {')[1].split('\n  function ensureUserDir()')[0].replace(/\n  }\s*$/, '')
+  const resolvedBin = runInit(root, '')
+  const variants = [{ label: 'scan-plugins', pluginWatchBin: '' }]
+  if (resolvedBin) variants.push({ label: 'pluginWatchBin', pluginWatchBin: resolvedBin })
+
+  for (const variant of variants) {
+    const scan = {}
+    new Function('scanProcess', 'registry', 'scanning', body)(
+      scan,
+      { omarchyPath: root, firstPartyDir: first, pluginsDir: third, pluginWatchBin: variant.pluginWatchBin },
+      false
+    )
+    const result = spawnSync(scan.command[0], scan.command.slice(1), { encoding: 'utf8' })
+    assertEqual(result.status, 0, `manifest scan (${variant.label}) completes`)
+    assertEqual(result.stderr, '', `manifest scan (${variant.label}) has no read errors`)
+
+    const lines = result.stdout.split('\n')
+    const parsed = []
+    for (let i = 0; i < lines.length; i++) {
+      const match = lines[i].match(/^===(firstparty|thirdparty)::(\d+)::(.+)===$/)
+      if (!match) continue
+      const count = parseInt(match[2], 10)
+      const payload = lines.slice(i + 1, i + 1 + count).join('\n')
+      i += count
+      assertEqual(lines[i + 1], '=== EOM ===', `scan (${variant.label}) frames ${match[3]} with EOM marker`)
+      i++
+      parsed.push({ kind: match[1], source: match[3], payload })
+    }
+    assertEqual(parsed.length, fixtures.length, `scan (${variant.label}) includes grouped, sibling, local, and delimiter-bearing manifests`)
+    for (const [base, relative, content] of fixtures) {
+      const kind = base === first ? 'firstparty' : 'thirdparty'
+      const directory = path.dirname(path.join(base, relative))
+      const entry = parsed.find(value => value.kind === kind && value.source === directory)
+      assert(entry !== undefined, `scan (${variant.label}) preserves source directory for ${relative}`)
+      assertEqual(entry.payload.trimEnd(), content.trimEnd(), `scan (${variant.label}) preserves manifest content for ${relative}`)
+    }
   }
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true })

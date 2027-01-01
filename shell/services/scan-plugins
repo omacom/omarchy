@@ -9,6 +9,39 @@ use warnings;
 #   <exact manifest lines>
 #   === EOM ===
 
+if (!$ENV{OMARCHY_SCAN_PLUGINS_PERL}) {
+  my $bin;
+  my @candidates;
+  if (defined $ENV{OMARCHY_PATH} && length $ENV{OMARCHY_PATH}) {
+    push @candidates,
+      "$ENV{OMARCHY_PATH}/bin/omarchy-plugin-watch-core",
+      "$ENV{OMARCHY_PATH}/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core",
+      "$ENV{OMARCHY_PATH}/cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core";
+  }
+  (my $script_dir = $0) =~ s{/[^/]+$}{};
+  push @candidates,
+    "$script_dir/../../bin/omarchy-plugin-watch-core",
+    "$script_dir/../../cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core",
+    "$script_dir/../../cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core";
+  for my $candidate (@candidates) {
+    if (-x $candidate && !-d $candidate) {
+      $bin = $candidate;
+      last;
+    }
+  }
+  if (!defined $bin && defined $ENV{PATH}) {
+    for my $dir (split /:/, $ENV{PATH}) {
+      next unless length $dir;
+      my $candidate = "$dir/omarchy-plugin-watch-core";
+      if (-x $candidate && !-d $candidate) {
+        $bin = $candidate;
+        last;
+      }
+    }
+  }
+  exec { $bin } $bin, 'scan', @ARGV if defined $bin;
+}
+
 my ($first_party_dir, $third_party_dir) = @ARGV;
 
 sub emit_manifest {
