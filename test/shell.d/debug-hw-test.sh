@@ -96,6 +96,31 @@ grep -Fq '00 ff ff ff ff ff ff 00 0d ae a2 14 00 00 00 00' <<<"$audit_out" ||
   fail "audit dumps raw EDID even on large (>100 KiB) kernel log" "$audit_out"
 pass "omarchy-debug-hw --audit handles large logs, devlinks, warnings, and unknown panel EDID"
 
+# 3b. X1 Hamoa layout: cluster-sleep-0 is 0x01000044 (C4 retention, no system-state)
+#     and cluster-sleep-1 is 0x01000054 (cluster_cl5, with system-state).
+hamoa_sys="$test_tmp/hamoa-sys"
+mkdir -p \
+  "$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0" \
+  "$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1"
+printf 'dell,xps13-9345\0qcom,x1e80100\0' >"$hamoa_sys/firmware/devicetree/base/compatible"
+printf 'Dell XPS 13 9345\0' >"$hamoa_sys/firmware/devicetree/base/model"
+printf '\x01\x00\x00\x44' >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/arm,psci-suspend-param"
+printf '\0\0\x09\xc4' >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/min-residency-us"
+printf '\x01\x00\x00\x54' >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1/arm,psci-suspend-param"
+printf '\0\0\x1b\x58' >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1/min-residency-us"
+: >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1/system-state"
+
+hamoa_out=$(
+  PATH="$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$hamoa_sys" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  "$ROOT/bin/omarchy-debug-hw" --audit --no-sudo
+)
+grep -Fq 'DT cluster_cl5 system-state: yes' <<<"$hamoa_out" ||
+  fail "audit detects Hamoa cluster_cl5 (0x01000054) on cluster-sleep-1" "$hamoa_out"
+pass "omarchy-debug-hw detects Hamoa cluster_cl5 on cluster-sleep-1"
+
 # 4. --redact hides cmdline and raw EDID.
 redacted_out=$(
   PATH="$mock_hw:$PATH" \

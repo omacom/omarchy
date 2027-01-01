@@ -169,9 +169,24 @@ run_audit() {
     state_usage=$(<"$state_dir/usage")
     printf 'cpu0 %s: usage=%s\n' "$state_name" "$state_usage"
   done
-  if [[ -r "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/min-residency-us" ]]; then
+  local idle_root="$SYSFS/firmware/devicetree/base/cpus/domain-idle-states"
+  local cl5_dir="" state_cand param_hex
+  if [[ -d $idle_root ]]; then
+    for state_cand in "$idle_root"/*; do
+      [[ -r "$state_cand/arm,psci-suspend-param" ]] || continue
+      param_hex=$(od -An -tx1 -v "$state_cand/arm,psci-suspend-param" 2>/dev/null | tr -d ' \n')
+      if [[ $param_hex == "01000054" ]]; then
+        cl5_dir=$state_cand
+        break
+      fi
+    done
+    if [[ -z $cl5_dir && -r "$idle_root/cluster-sleep-0/min-residency-us" ]]; then
+      cl5_dir="$idle_root/cluster-sleep-0"
+    fi
+  fi
+  if [[ -n $cl5_dir && -r "$cl5_dir/min-residency-us" ]]; then
     local has_sys="no"
-    [[ -e "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/system-state" ]] && has_sys="yes"
+    [[ -e "$cl5_dir/system-state" ]] && has_sys="yes"
     printf 'DT cluster_cl5 system-state: %s\n' "$has_sys"
   fi
   if has_sudo && sudo -n test -r /sys/kernel/debug/devices_deferred 2>/dev/null; then
@@ -276,11 +291,19 @@ def max_temp_c():
 
 def cpu_freqs_mhz():
     freqs = []
-    for p in sorted(glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq")):
-        try:
-            freqs.append(int(open(p).read().strip()) // 1000)
-        except OSError:
-            pass
+    for cpu_dir in sorted(glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq")):
+        val = None
+        for name in ("cpuinfo_avg_freq", "scaling_cur_freq"):
+            p = os.path.join(cpu_dir, name)
+            try:
+                v = int(open(p).read().strip())
+                if v > 0:
+                    val = v // 1000
+                    break
+            except (OSError, ValueError):
+                pass
+        if val is not None:
+            freqs.append(val)
     return freqs
 
 # 1. Fork + scheduler churn
