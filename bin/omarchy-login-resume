@@ -43,9 +43,24 @@ until details=$(loginctl show-session "$session" -p Active -p State) || exit 1; 
   sleep 0.02
 done
 rm -f "$run/waiting-$vt"
+# Restore WirePlumber here if omarchy-login-screen stopped it before switching
+# away, so audio recovers even if the user's shell restarted while off-VT.
+uid=$(id -u "$name")
+gid=$(id -g "$name")
+audio_marker=$run/audio-$uid
+if [[ -e $audio_marker ]]; then
+  if timeout 1 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+    env XDG_RUNTIME_DIR="/run/user/$uid" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+    systemctl --user start --no-block wireplumber.service 2>/dev/null; then
+    rm -f "$audio_marker"
+  else
+    logger -t omarchy-login-resume "failed to restore wireplumber.service for uid $uid" || true
+  fi
+fi
 # logind says so before the compositor has its display back.
 sleep 0.2
-[[ ! -d $run ]] || touch "$run/back-$(id -u "$name")"
+[[ ! -d $run ]] || touch "$run/back-$uid"
 
 # The login screen is done. One that has been off screen gets no keyboard when
 # it returns, so each lock starts another.

@@ -262,6 +262,8 @@ Item {
     }
 
     resetAuthenticationState()
+    peopleFile.reload()
+    loginColorsFile.reload()
     loginScreenHandingOff = peoplePresent
     loginScreenRevealArmed = false
     if (loginScreenHandingOff) loginScreenRevealGuard.restart()
@@ -305,6 +307,10 @@ Item {
     loginScreenHandingOff = false
     loginScreenRevealArmed = false
     loginScreenRevealGuard.stop()
+    // Close the helper's stdin so omarchy-login-screen exits cleanly on this
+    // active VT (restoring audio and stopping an idle greeter if still waiting),
+    // and onExited reclaims fingerprint and idle-blank management once it stops.
+    if (loginScreen.running) loginScreen.stdinEnabled = false
     startFingerprint()
     armBlankTimer()
   }
@@ -628,13 +634,25 @@ Item {
     }
   }
 
-  // Track multi-user mode and the login screen's background color so the lock
-  // surface matches the greeter during handoff instead of flashing LockView.
+  // Track multi-user mode and the login screen's background color synchronously
+  // so the lock surface matches the greeter during handoff instead of flashing
+  // LockView. Watch /etc/omarchy as well because FileView cannot observe a file
+  // that did not exist at startup.
+  FileView {
+    id: peopleDirWatcher
+    path: "/etc/omarchy"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: peopleFile.reload()
+  }
+
   FileView {
     id: peopleFile
     path: "/etc/omarchy/people"
     watchChanges: true
     printErrors: false
+    blockLoading: true
+    blockAllReads: true
     onLoaded: root.peoplePresent = true
     onLoadFailed: root.peoplePresent = false
     onFileChanged: reload()
@@ -645,6 +663,8 @@ Item {
     path: "/var/lib/omarchy/login/colors"
     watchChanges: true
     printErrors: false
+    blockLoading: true
+    blockAllReads: true
     function parseBackground() {
       const match = /^background=(#[0-9a-fA-F]{6})$/m.exec(text())
       root.loginScreenBackground = match ? match[1] : ""
@@ -761,18 +781,32 @@ Item {
       // screen is running elsewhere, input after the initial handoff reveals
       // the in-session lock screen so they can unlock here.
       Item {
+        id: handoffGuard
         anchors.fill: parent
         visible: root.loginScreenHandingOff
         focus: visible
+        onVisibleChanged: handoffPointer.lastPos = Qt.point(NaN, NaN)
 
         Keys.onPressed: function(event) {
           if (!root.loginScreenRevealArmed) return
           event.accepted = true
+          const hasModifier = !!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+          const typed = !hasModifier && event.text ? event.text.replace(/[\x00-\x1f\x7f-\x9f]/g, "") : ""
           root.revealInSessionLock()
+          if (typed !== "") root.enteredPassword += typed
         }
 
         MouseArea {
+          id: handoffPointer
           anchors.fill: parent
+          hoverEnabled: true
+          property point lastPos: Qt.point(NaN, NaN)
+          onPositionChanged: function(mouse) {
+            if (root.loginScreenRevealArmed && !isNaN(lastPos.x) && (mouse.x !== lastPos.x || mouse.y !== lastPos.y)) {
+              root.revealInSessionLock()
+            }
+            lastPos = Qt.point(mouse.x, mouse.y)
+          }
           onClicked: if (root.loginScreenRevealArmed) root.revealInSessionLock()
         }
       }

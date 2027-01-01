@@ -27,36 +27,53 @@ showing() {
   [[ $(loginctl show-session "$mine" -p Active --value) == "yes" ]]
 }
 
+now_ms() {
+  local ts=${EPOCHREALTIME/[.,]/}
+  printf '%s' "${ts%???}"
+}
+
 user_systemctl() {
-  setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$(id -g "$SUDO_USER")}" --clear-groups \
+  local limit=$1
+  shift
+  timeout "$limit" setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$(id -g "$SUDO_USER")}" --clear-groups \
     env XDG_RUNTIME_DIR="/run/user/$SUDO_UID" \
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \
     systemctl --user "$@"
 }
 
 user_holds_audio() {
-  local pid fd target
-  for pid in $(pgrep -u "$SUDO_UID" -x 'wireplumber|pipewire' 2>/dev/null); do
-    for fd in "/proc/$pid/fd"/*; do
-      target=$(readlink "$fd" 2>/dev/null) || continue
-      case $target in
-        /dev/snd/control* | /dev/snd/pcm*) return 0 ;;
-      esac
-    done
+  local -a pids=() fds=()
+  local pid
+  mapfile -t pids < <(pgrep -u "$SUDO_UID" -x 'wireplumber|pipewire' 2>/dev/null)
+  (( ${#pids[@]} )) || return 1
+  shopt -s nullglob
+  for pid in "${pids[@]}"; do
+    fds+=("/proc/$pid/fd"/*)
   done
-  return 1
+  shopt -u nullglob
+  (( ${#fds[@]} )) || return 1
+  readlink "${fds[@]}" 2>/dev/null | grep -Eq '^/dev/snd/(control|pcm)'
 }
 
 install -d -m 700 "$run"
 back=$run/back-$SUDO_UID
+audio_marker=$run/audio-$SUDO_UID
 rm -f "$back"
 
+restore_audio() {
+  [[ -e $audio_marker ]] || return 0
+  if user_systemctl 1 start --no-block wireplumber.service 2>/dev/null; then
+    rm -f "$audio_marker"
+  else
+    logger -t omarchy-login-screen "failed to restore wireplumber.service for uid $SUDO_UID" || true
+  fi
+}
+
 finger=""
-audio_stopped=0
 cleanup() {
   [[ -z $finger ]] || kill "$finger" 2>/dev/null || true
-  if (( audio_stopped )) && showing; then
-    user_systemctl start --no-block wireplumber.service 2>/dev/null || true
+  if showing; then
+    restore_audio
   fi
 }
 trap cleanup EXIT
@@ -78,15 +95,23 @@ if showing; then
   [[ -n $vt ]] || exit 1
   # WirePlumber's ALSA monitor keeps /dev/snd/controlC* open across VT switches
   # instead of releasing on logind seat changes. Release this user's ALSA
-  # handles before handing the seat off, bounded so a wedged audio driver can
-  # never stall chvt on the outgoing lock screen, and restore on return.
-  if user_systemctl is-active --quiet wireplumber.service 2>/dev/null; then
-    audio_stopped=1
-    user_systemctl stop --no-block wireplumber.service 2>/dev/null || true
-    for _ in {1..15}; do
+  # handles before handing the seat off, bounded by a single 300ms wall-clock
+  # deadline so a wedged audio driver or user manager can never stall chvt.
+  # Persist $audio_marker so either omarchy-login-resume or a replacement
+  # omarchy-login-screen restores wireplumber even if the shell restarts off VT.
+  audio_deadline=$(( $(now_ms) + 300 ))
+  if user_systemctl 0.15 is-active --quiet wireplumber.service 2>/dev/null; then
+    touch "$audio_marker"
+    if ! user_systemctl 0.15 stop --no-block wireplumber.service 2>/dev/null; then
+      logger -t omarchy-login-screen "failed to stop wireplumber.service for uid $SUDO_UID before switching to tty$vt" || true
+    fi
+    while (( $(now_ms) < audio_deadline )); do
       user_holds_audio || break
       sleep 0.02
     done
+    if user_holds_audio; then
+      logger -t omarchy-login-screen "uid $SUDO_UID still holds /dev/snd handles after 300ms deadline before switching to tty$vt" || true
+    fi
   fi
   # greetd would also switch when a desktop on its console ends unseen, away
   # from whoever is at the screen, so the switch is made here instead.
@@ -94,7 +119,7 @@ if showing; then
   waiting=$run/waiting-$vt
   touch "$waiting"
   chvt "$vt"
-  systemctl start "omarchy-greetd@$vt" || { rm -f "$waiting"; loginctl activate "$mine"; exit 1; }
+  systemctl start "omarchy-greetd@$vt" || { rm -f "$waiting"; loginctl activate "$mine"; restore_audio; exit 1; }
 fi
 
 fingers=0

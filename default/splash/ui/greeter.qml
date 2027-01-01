@@ -145,6 +145,8 @@ ShellRoot {
   function refuse() {
     pending = ""
     accepted = ""
+    password.revealed = false
+    password.revealHeld = false
     password.failed = true
     checking = false
   }

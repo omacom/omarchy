@@ -69,8 +69,9 @@ PanelWindow {
   }
 
   function reveal(shown, held) {
-    password.revealHeld = !!held && shown && field.visible
-    password.revealed = shown && field.visible
+    const allow = field.visible && password.editable
+    password.revealHeld = !!held && shown && allow
+    password.revealed = shown && allow
   }
 
   Mark {
@@ -82,6 +83,7 @@ PanelWindow {
   Item {
     id: field
     visible: window.shell.phase === "password"
+    opacity: window.password.editable ? 1 : 0.6
     onVisibleChanged: {
       if (visible) {
         window.focusInput()
@@ -129,7 +131,7 @@ PanelWindow {
       MouseArea {
         anchors.fill: parent
         anchors.margins: -8
-        onClicked: window.reveal(!window.password.revealed)
+        onClicked: if (window.password.editable) window.reveal(!window.password.revealed)
       }
     }
 
