@@ -34,8 +34,6 @@ try:
 except UnicodeDecodeError:
     sys.exit(0)
 newline = "\r\n" if "\r\n" in content else "\n"
-if not content.removeprefix("﻿").strip():
-    content += "{}" + newline
 
 # Blank out comments, then trailing commas, so what is left is JSON whose
 # offsets still point into the original.
@@ -43,6 +41,11 @@ string = r'"(?:[^"\\]|\\.)*"'
 uncommented = re.sub(string + r"|//[^\r\n]*|/\*[\s\S]*?\*/",
                      lambda token: token[0] if token[0].startswith('"') else " " * len(token[0]),
                      content)
+if not uncommented.strip("﻿ \t\r\n"):
+    # Nothing to edit yet: start the object below whatever comments there are.
+    addition = (newline if content and not content.endswith("\n") else "") + "{}" + newline
+    content += addition
+    uncommented += addition
 clean = re.sub(string + r"|,(?=[ \t\r\n]*[}\]])",
                lambda token: " " if token[0] == "," else token[0], uncommented)
 start = len(clean) - len(clean.lstrip("﻿ \t\r\n"))

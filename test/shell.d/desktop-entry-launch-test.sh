@@ -97,6 +97,14 @@ for script in omarchy-install-editor-emacs omarchy-install-editor-helix omarchy-
 done
 pass "editor installers exit non-zero when their package install fails"
 
+# Waits for the detached launch, or it could still write to the next check's log.
+install_vscode() {
+  : >"$OMARCHY_TEST_LOG"
+  bash "$ROOT/bin/omarchy-install-editor-vscode" >/dev/null
+  wait_for_launch "launch:omarchy-launch-app -- gtk-launch com.microsoft.VSCode" ||
+    fail "VS Code installer launches the editor" "$(<"$OMARCHY_TEST_LOG")"
+}
+
 # A reinstall, or dotfiles restored before it, finds VS Code's settings already
 # there: Omarchy's defaults join them, and a key the user set stays as set.
 cat >"$vscode_settings" <<'EOF'
@@ -107,7 +115,7 @@ cat >"$vscode_settings" <<'EOF'
 }
 EOF
 printf '// my args\n{\n  "enable-crash-reporter": false\n}\n' >"$vscode_argv"
-bash "$ROOT/bin/omarchy-install-editor-vscode" >/dev/null
+install_vscode
 grep -Fxq '/* local settings */ {' "$vscode_settings" &&
   grep -Fq '// mine' "$vscode_settings" &&
   sed '1s#^/\* local settings \*/ ##; /^ *\/\//d' "$vscode_settings" |
@@ -119,15 +127,23 @@ grep -Fxq '// my args' "$vscode_argv" &&
   fail "VS Code installer adds the password store to existing argv.json" "$(<"$vscode_argv")"
 
 cp "$vscode_argv" "$test_tmp/vscode-argv-after-install.json"
-bash "$ROOT/bin/omarchy-install-editor-vscode" >/dev/null
+install_vscode
 cmp -s "$vscode_argv" "$test_tmp/vscode-argv-after-install.json" ||
   fail "a second VS Code install leaves argv.json unchanged"
 
 printf '{\n  "password-store": "basic",\n  "enable-crash-reporter": false\n}\n' >"$vscode_argv"
-bash "$ROOT/bin/omarchy-install-editor-vscode" >/dev/null
+install_vscode
 jq -e '."password-store" == "basic" and ."enable-crash-reporter" == false' "$vscode_argv" >/dev/null ||
   fail "VS Code installer leaves an argv.json key the user set" "$(<"$vscode_argv")"
 pass "VS Code installer keeps the settings it finds"
+
+printf '// runtime arguments' >"$vscode_argv"
+install_vscode
+[[ $(<"$vscode_argv") == '// runtime arguments
+{
+  "password-store": "gnome-libsecret"
+}' ]] || fail "VS Code installer adds its default to a file of only comments" "$(<"$vscode_argv")"
+pass "VS Code installer adds its default to a file of only comments"
 
 # The menu's generic installers hand names and packages on as arguments, so
 # nothing in them is ever run.
