@@ -125,11 +125,11 @@ rotate_root_password_if_unlocked() {
 
 # Holds the passwordless toggle lock for the rest of this helper run and removes
 # individual sudoers grants for $1. Stages and validates every edit before
-# touching any file; fails for manual review on shared/aliased/UID rules.
+# touching any file; fails for manual review on shared, aliased, UID, or
+# remaining-group ($3) grants while ignoring command arguments.
 revoke_user_sudoers() {
-  local name=$1 uid=$2 file tmp i grant_lock
-  local -a staged_tmp=() staged_dst=()
-  local -a files=()
+  local name=$1 uid=$2 extra_groups=${3:-} file tmp i grant_lock
+  local -a staged_tmp=() staged_dst=() files=()
 
   exec {grant_lock}>/run/lock/omarchy-sudo-passwordless.lock
   flock -w 60 "$grant_lock" || fail "Passwordless sudo is busy. Try again."
@@ -138,31 +138,56 @@ revoke_user_sudoers() {
     (( ${#staged_tmp[@]} == 0 )) || rm -f "${staged_tmp[@]}"
   }
 
-  # Read-only policy check for /etc/sudoers and symlinked drop-ins.
-  check_unmanaged_sudoers() {
-    local path=$1
-    [[ -r $path ]] || return 0
-    if ! awk -v user="$name" -v uid="#$uid" '
+  # mode=edit drops single-user rules for $name; mode=check is read-only.
+  scan_sudoers_file() {
+    local mode=$1 path=$2
+    awk -v mode="$mode" -v user="$name" -v uid="#$uid" -v groups="$extra_groups" '
       BEGIN {
-        u = user; gsub(/\./, "\\.", u)
-        re = "(^|[[:space:],=:\"!])(" u "|" uid ")($|[[:space:],=:\"])"
+        n = split(groups, g, /[[:space:]]+/)
+        for (i = 1; i <= n; i++) if (g[i] != "") block["%" g[i]] = 1
       }
-      /^[[:space:]]*(#|$)/ { next }
+      function matches(tok) {
+        sub(/^!/, "", tok)
+        if (tok ~ /^".*"$/) tok = substr(tok, 2, length(tok) - 2)
+        return (tok == user || tok == uid || (tok in block))
+      }
+      /^[[:space:]]*$/ { if (mode == "edit") print; next }
+      /^[[:space:]]*#/ && $0 !~ /^[[:space:]]*#[0-9]+([[:space:],]|$)/ { if (mode == "edit") print; next }
       {
+        raw = $0
         while (/\\$/) {
           sub(/\\$/, "")
           if (getline part <= 0) exit 1
+          raw = raw "\n" part
           $0 = $0 part
         }
-        if ($0 ~ re) exit 1
+        line = $0
+        sub(/^[[:space:]]+/, "", line)
+        if (line ~ /^(Defaults([:@>^][^[:space:]]*)?|Host_Alias|Cmnd_Alias|Runas_Alias|@include(dir)?)([[:space:]]|$)/) {
+          if (mode == "edit") print raw
+          next
+        }
+        if (line ~ /^User_Alias[[:space:]]/) {
+          rhs = line
+          sub(/^[^=]*=/, "", rhs)
+          m = split(rhs, toks, /[[:space:],:]+/)
+          for (i = 1; i <= m; i++) if (toks[i] != "" && matches(toks[i])) exit 1
+          if (mode == "edit") print raw
+          next
+        }
+        gsub(/[[:space:]]*,[[:space:]]*/, ",", line)
+        split(line, f, /[[:space:]]+/)
+        m = split(f[1], members, ",")
+        if (mode == "edit" && m == 1 && (members[1] == user || members[1] == "\"" user "\"")) next
+        for (i = 1; i <= m; i++) if (members[i] != "" && matches(members[i])) exit 1
+        if (mode == "edit") print raw
       }
-    ' "$path"; then
-      cleanup_staged
-      fail "Review the sudoers rule for $name in ${path##*/} before trying again."
-    fi
+    ' "$path"
   }
 
-  check_unmanaged_sudoers /etc/sudoers
+  if [[ -r /etc/sudoers ]] && ! scan_sudoers_file check /etc/sudoers; then
+    fail "Review the sudoers rule for $name in sudoers before trying again."
+  fi
 
   shopt -s nullglob
   files=(/etc/sudoers.d/*)
@@ -173,35 +198,15 @@ revoke_user_sudoers() {
       "99-omarchy-nopasswd-$uid" | "99-omarchy-permanent-nopasswd-$uid") continue ;;
     esac
     if [[ -L $file ]]; then
-      check_unmanaged_sudoers "$file"
+      if [[ -r $file ]] && ! scan_sudoers_file check "$file"; then
+        cleanup_staged
+        fail "Review the sudoers rule for $name in ${file##*/} before trying again."
+      fi
       continue
     fi
     [[ -f $file ]] || continue
-    grep -qE "(${name//./\\.}|#${uid})" "$file" || continue
     tmp=$(mktemp /etc/sudoers.d/.omarchy-revoke.XXXXXX)
-    if ! awk -v user="$name" -v uid="#$uid" '
-      BEGIN {
-        u = user; gsub(/\./, "\\.", u)
-        re = "(^|[[:space:],=:\"!])(" u "|" uid ")($|[[:space:],=:\"])"
-      }
-      /^[[:space:]]*(#|$)/ { print; next }
-      {
-        raw = $0
-        while (/\\$/) {
-          sub(/\\$/, "")
-          if (getline part <= 0) exit 1
-          raw = raw "\n" part
-          $0 = $0 part
-        }
-        line = $0
-        gsub(/[[:space:]]*,[[:space:]]*/, ",", line)
-        split(line, f, /[[:space:]]+/)
-        first = f[1]
-        if (first == user || first == "\"" user "\"") next
-        if ($0 ~ re) exit 1
-        print raw
-      }
-    ' "$file" >"$tmp" || { [[ -s $tmp ]] && ! visudo -cf "$tmp" >/dev/null 2>&1; }; then
+    if ! scan_sudoers_file edit "$file" >"$tmp" || { [[ -s $tmp ]] && ! visudo -cf "$tmp" >/dev/null 2>&1; }; then
       rm -f "$tmp"
       cleanup_staged
       fail "Review the sudoers rule for $name in ${file##*/} before trying again."
@@ -430,7 +435,7 @@ password() {
 }
 
 role() {
-  local name=$1 mode=$2 uid groups primary dev_bin
+  local name=$1 mode=$2 uid groups remaining_groups="" grp primary dev_bin
   grep -qxF -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
 
   case "$mode" in
@@ -458,8 +463,11 @@ role() {
           fail "Unlink $name's dev checkout with omarchy-dev-unlink first."
         fi
       fi
+      for grp in $groups; do
+        [[ $grp == "wheel" || $grp == "docker" ]] || remaining_groups+="${remaining_groups:+ }$grp"
+      done
       ensure_wheel_sudoers
-      revoke_user_sudoers "$name" "$uid"
+      revoke_user_sudoers "$name" "$uid" "$remaining_groups"
       if [[ " $groups " == *" docker "* ]]; then
         gpasswd -d "$name" docker >/dev/null
       fi
@@ -483,16 +491,16 @@ delete() {
     has_other_usable_admin "$name" || fail "You can't delete the last administrator."
   fi
   uid=$(id -u "$name")
-  if (( was_admin )); then
-    ensure_wheel_sudoers
-  fi
-  # Acquire grant lock and clean up sudoers before irreversible account/disk
-  # steps so shared rules or lock contention fail cleanly without locking out $name.
-  revoke_user_sudoers "$name" "$uid"
   if [[ -n $disk ]]; then
     prepare_disk
     slots=$(slots_for "$uid")
   fi
+  if (( was_admin )); then
+    ensure_wheel_sudoers
+  fi
+  # Acquire grant lock and clean up sudoers after disk verification and before
+  # irreversible account/disk steps so failures never leave partial state.
+  revoke_user_sudoers "$name" "$uid"
 
   # Out of the account and the disk before anything else, so stopping part way
   # leaves no way in, and deleting again finishes it.

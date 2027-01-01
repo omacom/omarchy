@@ -302,11 +302,28 @@ assert_helper_refuses "20-shared" 1000 alice delete bob
 [[ ! -s $state/cmds ]] || fail "failed delete preflight must not lock account"
 rm -f "$sudoers_d/10-bob" "$sudoers_d/20-shared"
 
-# User_Alias, /etc/sudoers, and dev-linked checkout owned by target are refused
+# User_Alias, numeric UID, remaining-group (%sudo), and /etc/sudoers grants are refused
 printf 'User_Alias ADMINS = alice, bob\nADMINS ALL=(ALL:ALL) ALL\n' >"$sudoers_d/20-alias"
 assert_helper_refuses "20-alias" 1000 alice role bob --standard
 rm -f "$sudoers_d/20-alias"
 
+printf '#1001 ALL=(ALL:ALL) ALL\n' >"$sudoers_d/20-uid"
+assert_helper_refuses "20-uid" 1000 alice role bob --standard
+rm -f "$sudoers_d/20-uid"
+
+write_users "alice:1000:alice wheel" "bob:1001:bob wheel sudo"
+printf '%%sudo ALL=(ALL:ALL) ALL\n' >"$sudoers_d/20-group"
+assert_helper_refuses "20-group" 1000 alice role bob --standard
+rm -f "$sudoers_d/20-group"
+
+# Command arguments matching a username (e.g. 'en' in omarchy-locale-generate) must NOT block demotion
+write_users "alice:1000:alice wheel" "en:1002:en wheel"
+printf '%%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-locale-generate en, /usr/bin/omarchy-locale-generate da\n' >"$sudoers_d/omarchy-locale-generate"
+run_helper 1000 alice role en --standard
+grep -qxF "en:1002:en" "$state/users" || fail "command arg 'en' must not block demoting user 'en'"
+rm -f "$sudoers_d/omarchy-locale-generate"
+
+write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
 printf 'bob ALL=(ALL:ALL) ALL\n' >"$helper_tmp/sudoers"
 assert_helper_refuses "sudoers" 1000 alice role bob --standard
 : >"$helper_tmp/sudoers"
