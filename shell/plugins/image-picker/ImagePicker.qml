@@ -665,7 +665,7 @@ Item {
     id: currentBackgroundProc
     property bool queued: false
     property int activeGeneration: 0
-    command: ["readlink", "-f", root.stateHome + "/omarchy/current/background"]
+    command: [root.omarchyPath + "/bin/omarchy-theme-bg-current", "--path"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {

@@ -345,10 +345,12 @@ cat >"$QML_FIXTURE_TMP/bin/ln" <<SH
 #!/bin/bash
 if [[ \${1:-} == "-nsf" && \${2:-} == "--" && \${3:-} == "\${OMARCHY_QML_RACE_OLD_VIDEO:-}" && -n \${OMARCHY_QML_RACE_GATE:-} ]]; then
   : >"\$OMARCHY_QML_RACE_GATE.started"
-  for _ in {1..150}; do
+  for _ in {1..300}; do
     [[ -f "\$OMARCHY_QML_RACE_GATE.release" ]] && break
     sleep 0.02
   done
+  # Written before the theme's own link, this one could not overwrite it.
+  [[ -f "\$OMARCHY_QML_RACE_GATE.release" ]] || exit 1
   "$real_ln" "\$@"
   rc=\$?
   : >"\$OMARCHY_QML_RACE_GATE.done"
