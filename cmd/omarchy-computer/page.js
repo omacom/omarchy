@@ -1309,21 +1309,11 @@
       const drawn = []
       for (const el of every(document)) if (el.shadowRoot && box(el)) drawn.push(...[...el.shadowRoot.children].filter(e => !e.matches("style, script, template, slot") && box(e)).map(e => said(e, el.shadowRoot)))
       for (const more of [...drawn, ...framed(document)]) if (more) text += `\n\n${more}`
-      // Count Unicode code points, keeping surrogate pairs together at the limit.
-      let total = 0
-      for (const _ of text) total++
+      const total = [...text].length // letters, of which an emoji is one
       // Of a page too long to tell, what it is about comes first, not the menus above it.
       const about = total > limit ? said(document.querySelector("main, [role=main]")) : ""
       if (about) text = `${about}\n\n${text}`
-      if (total > limit) {
-        let end = 0
-        for (const letter of text) {
-          end += letter.length
-          if (--limit === 0) break
-        }
-        text = text.slice(0, end)
-      }
-      return { ...window.__omarchy.page(), text, total }
+      return { ...window.__omarchy.page(), text: [...text].slice(0, limit).join(""), total }
     },
 
     // Once the page is written out, and with scripts, once those it came with have run and what it shows answers.

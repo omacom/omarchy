@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const mostBeside = 6
@@ -46,7 +47,7 @@ func (t *tab) beside(addresses []string, limit int) (*result, error) {
 			continue
 		}
 		text := deref(v.Text)
-		if more := v.Total - utf16Length(text); more > 0 {
+		if more := v.Total - utf8.RuneCountInString(text); more > 0 {
 			text += fmt.Sprintf("\n… %d more characters", more)
 		}
 		said = append(said, fmt.Sprintf("page %s %s\n%s", quoted(v.Title), v.URL, text))
