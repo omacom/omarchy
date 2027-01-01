@@ -8,11 +8,18 @@
 # (or -trackpad, -touchscreen) and as <name>-mouse, so the alias goes too.
 mice=$(hyprctl devices -j | jq -r '.mice[].name')
 pointers=$(tr '[:upper:]' '[:lower:]' <<<"$mice" | grep -E 'touchpad|trackpad|touchscreen')
+touchpads=$(OMARCHY_HW_TOUCHPAD_ALL=1 omarchy-hw-touchpad | LC_ALL=C tr '[:upper:]' '[:lower:]')
 
 while IFS= read -r mouse; do
   [[ -n $mouse ]] || continue
   name=${mouse,,}
   [[ $name =~ touchpad|trackpad|touchscreen ]] && continue
+  while IFS= read -r touchpad; do
+    [[ -n $touchpad ]] || continue
+    if [[ $name == "$touchpad" || $name == "$touchpad-mouse" ]]; then
+      continue 2
+    fi
+  done <<<"$touchpads"
   base=${name%-mouse}
   if [[ $base != "$name" ]] &&
     grep -Fxq -e "$base-touchpad" -e "$base-trackpad" -e "$base-touchscreen" <<<"$pointers"; then

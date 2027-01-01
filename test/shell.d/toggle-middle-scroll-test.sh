@@ -30,7 +30,13 @@ case $1 in
 {"mice":[{"name":"logitech-mx-ergo"},{"name":"kensington-slimblade-trackball"},{"name":"elan-touchpad"},{"name":"syna316c:00-06cb:d053-touchpad"},{"name":"syna316c:00-06cb:d053-mouse"}]}
 JSON
   ;;
-  eval) printf '%s\n' "$2" >>"$HYPRCTL_LOG" ;;
+  eval)
+    if [[ ${HYPRCTL_EVAL_FAIL:-} == 1 ]]; then
+      echo "hyprctl eval unavailable" >&2
+      exit 1
+    fi
+    printf '%s\n' "$2" >>"$HYPRCTL_LOG"
+    ;;
 esac
 EOF
 chmod +x "$stub_dir/hyprctl"
@@ -44,6 +50,7 @@ chmod +x "$stub_dir/omarchy-notification-send"
 run_toggle() {
   HOME="$home_dir" \
     HYPRCTL_LOG="$log_file" \
+    HYPRCTL_EVAL_FAIL="${HYPRCTL_EVAL_FAIL:-}" \
     PATH="$stub_dir:$ROOT/bin:$PATH" \
     "$ROOT/bin/omarchy-toggle-middle-scroll" "$@"
 }
@@ -65,6 +72,15 @@ grep -Fx 'hl.device({ name = "logitech-mx-ergo", scroll_method = "on_button_down
 grep -F 'elan-touchpad' "$log_file" >/dev/null &&
   fail "enable leaves the touchpad alone" "$(<"$log_file")"
 pass "enable applies the grip to mice and skips the touchpad"
+
+# A failed reset must keep the captured names and flag so a later off can retry.
+: >"$log_file"
+if HYPRCTL_EVAL_FAIL=1 run_toggle off; then
+  fail "off reports failure when hyprctl cannot reset the mice"
+fi
+[[ -f $flag_file && -f $names_file ]] ||
+  fail "failed off keeps the state needed for a retry"
+pass "failed off keeps the state needed for a retry"
 
 # Disabling clears only the grip on the captured mice, and leaves their own
 # scroll_button alone.
@@ -120,3 +136,49 @@ assert(seen[1].name == "logitech-mx-ergo")
 assert(seen[1].scroll_method == "on_button_down")
 LUA
 pass "reload with the flag re-applies the grip"
+
+# Apple Silicon names its trackpad without touchpad/trackpad/touchscreen.
+# Detect every udev touchpad even when a named one exists, including numbered
+# Hyprland duplicates, and drop each device's separate -mouse alias.
+cat >"$stub_dir/hyprctl" <<'EOF'
+#!/bin/bash
+cat <<'JSON'
+{"mice":[{"name":"logitech-mx-ergo"},{"name":"elan-touchpad"},{"name":"apple-mtp-multi-touch"},{"name":"apple-mtp-multi-touch-1"},{"name":"apple-mtp-multi-touch-mouse"},{"name":"apple-mtp-multi-touch-1-mouse"}]}
+JSON
+EOF
+chmod +x "$stub_dir/hyprctl"
+input_dir="$tmpdir/apple-input"
+udev_dir="$tmpdir/apple-udev"
+mkdir -p "$input_dir/event0/device" "$input_dir/event1/device" "$input_dir/event2/device" "$udev_dir"
+printf 'ELAN TOUCHPAD\n' >"$input_dir/event0/device/name"
+printf '13:60\n' >"$input_dir/event0/dev"
+printf 'E:ID_INPUT_TOUCHPAD=1\n' >"$udev_dir/c13:60"
+printf 'Apple MTP Multi-Touch\n' >"$input_dir/event1/device/name"
+printf '13:61\n' >"$input_dir/event1/dev"
+printf 'E:ID_INPUT_MOUSE=1\n' >"$udev_dir/c13:61"
+printf 'Apple MTP Multi-Touch\n' >"$input_dir/event2/device/name"
+printf '13:62\n' >"$input_dir/event2/dev"
+printf 'E:ID_INPUT_TOUCHPAD=1\n' >"$udev_dir/c13:62"
+run_hw() {
+  PATH="$stub_dir:$ROOT/bin:$PATH" \
+    OMARCHY_INPUT_CLASS_PATH="$input_dir" \
+    OMARCHY_UDEV_DATA_PATH="$udev_dir" \
+    "$@"
+}
+detected=$(run_hw env OMARCHY_HW_TOUCHPAD_ALL=1 "$ROOT/bin/omarchy-hw-touchpad")
+[[ $detected == $'elan-touchpad\napple-mtp-multi-touch-1' ]] ||
+  fail "touchpad helper claims duplicate names before checking device type" "$detected"
+visible=$(run_hw "$ROOT/bin/omarchy-hw-mice")
+[[ $visible == $'logitech-mx-ergo\napple-mtp-multi-touch\napple-mtp-multi-touch-mouse' ]] ||
+  fail "mouse filter skips only the confirmed touchpad and its alias" "$visible"
+pass "mouse filter handles mixed-type duplicate kernel names"
+
+# Keep the all-touchpad duplicate case too: both names and both aliases go.
+printf 'E:ID_INPUT_TOUCHPAD=1\n' >"$udev_dir/c13:61"
+detected=$(run_hw env OMARCHY_HW_TOUCHPAD_ALL=1 "$ROOT/bin/omarchy-hw-touchpad")
+[[ $detected == $'elan-touchpad\napple-mtp-multi-touch\napple-mtp-multi-touch-1' ]] ||
+  fail "touchpad helper returns both confirmed duplicate touchpads" "$detected"
+visible=$(run_hw "$ROOT/bin/omarchy-hw-mice")
+[[ $visible == logitech-mx-ergo ]] ||
+  fail "mouse filter skips both confirmed touchpads and their aliases" "$visible"
+pass "mouse filter skips both confirmed duplicate touchpads"

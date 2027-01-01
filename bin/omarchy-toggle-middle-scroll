@@ -64,15 +64,19 @@ enable() {
 }
 
 disable() {
-  local name
+  local name failed=0
 
   # Only the mice this feature touched are reset. Running the toggle off when
   # it was never on must not change any pointer's scrolling.
   if [[ -f $NAMES_FILE ]]; then
     while IFS= read -r name; do
       [[ -n $name ]] || continue
-      apply_scroll "$name" false
+      apply_scroll "$name" false || failed=1
     done <"$NAMES_FILE"
+    if (( failed )); then
+      echo "Could not reset every mouse; middle-scroll state was kept for a retry" >&2
+      return 1
+    fi
     rm -f "$NAMES_FILE"
   fi
 
