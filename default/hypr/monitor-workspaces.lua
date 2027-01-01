@@ -748,12 +748,13 @@ function M.reconcile(added, gone)
   if #monitors == 0 then
     -- Hyprland starts FALLBACK on the lowest free number, and the next monitor on
     -- the one after. Show the focused window there, as that monitor then does
-    -- too, or without one, move off the number to leave it free.
+    -- too. Without one, leave the number free by moving to a block nobody has,
+    -- and not to the first, which goes to the first monitor ever seen.
     local window = hl.get_active_window()
     local address = window and window.address
     if hl.get_active_monitor() then
       hl.dispatch(hl.dsp.focus(address and { window = "address:" .. address }
-        or { workspace = tostring(free_block() * SLOTS + 1) }))
+        or { workspace = tostring(math.max(free_block(), 1) * SLOTS + 1) }))
     end
     return
   end
