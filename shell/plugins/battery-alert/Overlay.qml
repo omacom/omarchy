@@ -38,7 +38,6 @@ Item {
   }
 
   function open(payloadJson) {
-    root.dismissed = false
     root.previewMode = true
     return true
   }
@@ -48,7 +47,8 @@ Item {
   }
 
   function dismiss() {
-    root.dismissed = true
+    if (Model.shouldLatchDismissal(root.previewMode))
+      root.dismissed = true
     root.previewMode = false
     if (root.shell && typeof root.shell.hide === "function")
       root.shell.hide((root.manifest && root.manifest.id) || "omarchy.battery-alert")

@@ -24,6 +24,9 @@ assertEqual(batteryAlert.healthAdviceKey(-1), 'unavailable', 'battery alert give
 assert(batteryAlert.shouldShow(true, false, false), 'battery alert shows while critical')
 assert(!batteryAlert.shouldShow(true, false, true), 'battery alert stays dismissed while critical')
 assert(batteryAlert.shouldShow(false, true, false), 'battery alert can be previewed')
+assert(batteryAlert.shouldShow(true, true, true), 'preview remains visible without clearing a real-alert dismissal')
+assert(batteryAlert.shouldLatchDismissal(false), 'dismissing the real alert latches dismissal')
+assert(!batteryAlert.shouldLatchDismissal(true), 'dismissing a preview does not latch real-alert dismissal')
 assert(!batteryAlert.shouldShow(false, false, true), 'battery alert stays hidden after dismissal')
 
 assertEqual(battery.batteryPercentage({ isPresent: true, percentage: 0.126 }), 13, 'battery rounds display percentage')
