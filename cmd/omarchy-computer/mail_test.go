@@ -102,6 +102,23 @@ Content-Type: text/html
 	}
 }
 
+func TestSenderOf(t *testing.T) {
+	for said, want := range map[string]string{
+		"Boardly <team@boardly.com>":                   "team@boardly.com",
+		"Boardly, Inc. <team@boardly.com>":             "team@boardly.com",
+		"Boardly: Accounts <team@boardly.com>":         "team@boardly.com",
+		"Boardly, Inc. <team..ops@boardly.com>":        "",
+		"x@other.com, Boardly <team@boardly.com>":      "",
+		"Other <x@other.com>, Bo <team@boardly.com>":   "",
+		"Boardly, Inc. <team@boardly.com>, <x@y.com>":  "",
+		"Boardly, team@boardly.com <team@boardly.com>": "",
+	} {
+		if got := senderOf(said); got != want {
+			t.Errorf("%q: got %q, want %q", said, got, want)
+		}
+	}
+}
+
 // imapServer is a mail server with these mails, and what was asked of it.
 type imapServer struct {
 	sync.Mutex
