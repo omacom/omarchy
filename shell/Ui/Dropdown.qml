@@ -80,7 +80,7 @@ Item {
       textFormat: Text.PlainText
       visible: root.showLabel && root.label !== ""
       text: root.label
-      color: Qt.darker(root.foreground, 1.4)
+      color: Commons.Color.dimPopupText(root.foreground, 1.4)
       font.family: root.fontFamily
       font.pixelSize: Style.font.caption
       font.bold: true

@@ -55,6 +55,7 @@ EOF
 cat >"$fixture/qs/Commons/qmldir" <<'EOF'
 module qs.Commons
 singleton Color 1.0 Color.qml
+singleton Border 1.0 Border.qml
 singleton Style 1.0 Style.qml
 singleton Util 1.0 Util.qml
 EOF
@@ -65,16 +66,8 @@ QtObject {
   function applyShellValues(values) {}
 }
 EOF
-cat >"$fixture/qs/Commons/Util.qml" <<'EOF'
-pragma Singleton
-import QtQuick
-QtObject {
-  function clampAlpha(n) { return Math.max(0, Math.min(1, n)) }
-  function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
-}
-EOF
-
-cp "$ROOT/shell/Commons/Color.qml" "$ROOT/shell/Commons/BorderGeometry.js" "$fixture/qs/Commons/"
+cp "$ROOT/shell/Commons/"{Color.qml,Border.qml,BorderGeometry.js,Util.qml} "$fixture/qs/Commons/"
+cp "$ROOT/shell/Ui/PanelSectionHeader.qml" "$fixture/"
 
 cat >"$fixture/tst_color_palette.qml" <<'EOF'
 import QtQuick
@@ -83,6 +76,44 @@ import qs.Commons as Commons
 
 TestCase {
   name: "ColorPalette"
+
+  Component {
+    id: sectionHeader
+    PanelSectionHeader { fontFamily: "monospace"; fontSize: 12 }
+  }
+
+  function test_popup_section_heading_is_muted_data() {
+    return [
+      { tag: "rose-pine", foreground: "#575279", background: "#faf4ed" },
+      { tag: "catppuccin-latte", foreground: "#4c4f69", background: "#eff1f5" },
+      { tag: "white", foreground: "#000000", background: "#ffffff" },
+      { tag: "nord", foreground: "#d8dee9", background: "#2e3440" },
+      { tag: "tokyo-night", foreground: "#a9b1d6", background: "#1a1b26" }
+    ]
+  }
+
+  function test_popup_section_heading_is_muted(data) {
+    Commons.Color.loadColors('foreground = "' + data.foreground + '"\nbackground = "' + data.background + '"\n')
+    var label = createTemporaryObject(sectionHeader, null)
+    verify(label)
+    var background = Commons.Color.popups.background
+    var paintedLabel = Commons.Util.mix(background, label.color, label.color.a)
+    var bg = Commons.Util.luminance(background)
+    var title = Commons.Util.luminance(label.foreground)
+    var heading = Commons.Util.luminance(paintedLabel)
+    if (bg > title) {
+      verify(heading > title)
+      verify((bg + 0.05) / (heading + 0.05) >= 4.5)
+
+      // Elsewhen tints the selected city toward the foreground even at night.
+      var row = Commons.Util.mix(background, label.foreground, 0.15)
+      var offset = Commons.Color.dimPopupText(label.foreground, 2.1)
+      var paintedOffset = Commons.Util.mix(row, offset, offset.a)
+      verify((Commons.Util.luminance(row) + 0.05) / (Commons.Util.luminance(paintedOffset) + 0.05) >= 4.5)
+    } else {
+      verify(heading < title && heading > bg)
+    }
+  }
 
   function test_partial_reload_resets_omitted_keys_to_defaults() {
     Commons.Color.loadColors(

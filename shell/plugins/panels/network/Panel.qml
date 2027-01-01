@@ -1740,7 +1740,7 @@ Panel {
               return ""
             }
             visible: text !== ""
-            color: root.restricted ? root.bar.urgent : Qt.darker(root.bar.foreground, 1.4)
+            color: root.restricted ? root.bar.urgent : Commons.Color.dimPopupText(root.bar.foreground, 1.4)
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
@@ -1756,7 +1756,7 @@ Panel {
             width: parent.width
             text: root.wifiAdapterMissing ? Commons.I18n.t("network.noWifiAdapterHint") : ""
             visible: text !== ""
-            color: Qt.darker(root.bar.foreground, 1.4)
+            color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.caption
             elide: Text.ElideRight
@@ -2240,7 +2240,7 @@ Panel {
       if (isBusy) return root.bar.foreground
       if (isConnected && root.kind === "wifi" && root.hasCaptivePortal) return root.bar.urgent
       if (isConnected) return root.bar.foreground
-      return Qt.darker(root.bar.foreground, 1.5)
+      return Commons.Color.dimPopupText(root.bar.foreground, 1.5)
     }
 
     implicitHeight: rowBody.implicitHeight + (isPasswordOpen ? passwordPanel.implicitHeight + Style.spacing.md : 0)
@@ -2326,7 +2326,7 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           horizontalAlignment: Text.AlignHCenter
           text: row.forgetVisible ? "󰅙" : "󰌾"
-          color: row.forgetVisible ? root.bar.urgent : Qt.darker(root.bar.foreground, 1.4)
+          color: row.forgetVisible ? root.bar.urgent : Commons.Color.dimPopupText(root.bar.foreground, 1.4)
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.subtitle
         }

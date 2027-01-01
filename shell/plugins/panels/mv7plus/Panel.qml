@@ -21,7 +21,7 @@ Panel {
   readonly property color background: bar ? bar.background : Commons.Color.background
   readonly property color accent: Commons.Color.accent
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
-  readonly property color dim: Qt.darker(foreground, 1.4)
+  readonly property color dim: Commons.Color.dimPopupText(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   // React to USB connect/disconnect through PipeWire's live node graph without

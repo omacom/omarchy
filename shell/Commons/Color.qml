@@ -97,6 +97,14 @@ QtObject {
     return Util.alpha(flatColor(pick(colorKey, colorFallback), colorFallback), pickAlpha(alphaKey, alphaFallback))
   }
 
+  function dimPopupText(foreground, factor) {
+    if (Util.luminance(foreground) >= Util.luminance(popups.background))
+      return Qt.darker(foreground, factor)
+
+    // Leave contrast for tinted surfaces such as Elsewhen's selected city.
+    return Util.alpha(foreground, foreground.a * (0.875 + 0.125 / factor))
+  }
+
   // The gradient in a surface fill, written like a border's ("#111 #333 45deg"),
   // or null for a solid color, which the matching color role covers. The alpha
   // companion multiplies every stop's own alpha.

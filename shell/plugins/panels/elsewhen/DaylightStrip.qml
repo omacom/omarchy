@@ -25,7 +25,7 @@ Item {
   property var words: null
   property real moonPhase: 0
   property color foreground: Commons.Color.foreground
-  property color fainter: Qt.darker(foreground, 2.1)
+  property color fainter: Commons.Color.dimPopupText(foreground, 2.1)
   property color daylightMarker: "#E5C736"
   property string fontFamily: Style.font.family
 

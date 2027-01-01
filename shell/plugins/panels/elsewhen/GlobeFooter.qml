@@ -14,8 +14,8 @@ Item {
   property string badge: ""             // "home", "tracked" or ""
   property real moonPhase: 0.5
   property color foreground: Commons.Color.foreground
-  property color dim: Qt.darker(foreground, 1.55)
-  property color fainter: Qt.darker(foreground, 2.1)
+  property color dim: Commons.Color.dimPopupText(foreground, 1.55)
+  property color fainter: Commons.Color.dimPopupText(foreground, 2.1)
   property color daylightMarker
   property string fontFamily: Style.font.family
 
