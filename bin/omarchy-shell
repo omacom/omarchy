@@ -4,6 +4,17 @@
 # omarchy:args=[-q] <target> <method> [args...]
 # omarchy:examples=omarchy shell shell ping | omarchy-shell shell toggle omarchy.menu '{"menu":"root"}'
 
+if [[ ${OMARCHY_SHELL_DISABLE_RUST:-} != "1" ]]; then
+  _omarchy_shell_core=$(command -v omarchy-shell-core 2>/dev/null || true)
+  if [[ -z $_omarchy_shell_core && -n ${OMARCHY_PATH:-} && -x $OMARCHY_PATH/cmd/omarchy-shell/build/omarchy-shell-core ]]; then
+    _omarchy_shell_core="$OMARCHY_PATH/cmd/omarchy-shell/build/omarchy-shell-core"
+  fi
+  if [[ -n $_omarchy_shell_core && -x $_omarchy_shell_core ]]; then
+    exec "$_omarchy_shell_core" "$@"
+  fi
+  unset _omarchy_shell_core
+fi
+
 QUIET=0
 if [[ ${1:-} == "-q" ]]; then
   QUIET=1

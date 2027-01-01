@@ -6,6 +6,24 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command socat
 
+# Build this checkout's Rust shell IPC core when cargo is available (CI builds
+# it beforehand since the VM has no cargo) and put it first on PATH so
+# bin/omarchy-shell genuinely exercises the Rust path by default.
+if command -v cargo >/dev/null; then
+  mkdir -p "$ROOT/cmd/omarchy-shell/build"
+  _shell_core_tmp="$ROOT/cmd/omarchy-shell/build/.omarchy-shell-core.$$"
+  (cd "$ROOT/cmd/omarchy-shell" && cargo build --release --locked) &&
+    install -m 755 "$ROOT/cmd/omarchy-shell/target/release/omarchy-shell-core" "$_shell_core_tmp" || {
+      rm -f "$_shell_core_tmp"
+      fail "Shell IPC Rust core builds"
+    }
+  mv -f "$_shell_core_tmp" "$ROOT/cmd/omarchy-shell/build/omarchy-shell-core"
+  unset _shell_core_tmp
+fi
+if [[ -x $ROOT/cmd/omarchy-shell/build/omarchy-shell-core ]]; then
+  export PATH="$ROOT/cmd/omarchy-shell/build:$PATH"
+fi
+
 test_tmp=$(mktemp -d)
 server_pid=""
 session_server_pid=""
@@ -155,6 +173,41 @@ pass "the shell answers over its socket without starting qs ipc"
 output=$(shell_call -q media next)
 [[ -z $output ]] || fail "quiet calls print nothing" "got: $output"
 pass "quiet calls over the socket print nothing"
+
+output=$(shell_call shell summon omarchy.menu)
+[[ $output == "answer to shell summon omarchy.menu {}" && $(tail -n1 "$requests") == "shell|summon|omarchy.menu|{}" ]] ||
+  fail "shell summon appends default empty JSON payload" "got: $output req: $(tail -n1 "$requests")"
+output=$(shell_call shell toggle omarchy.menu)
+[[ $output == "answer to shell toggle omarchy.menu {}" && $(tail -n1 "$requests") == "shell|toggle|omarchy.menu|{}" ]] ||
+  fail "shell toggle appends default empty JSON payload" "got: $output req: $(tail -n1 "$requests")"
+pass "shell summon and toggle append default {} payload"
+
+if [[ -x $ROOT/cmd/omarchy-shell/build/omarchy-shell-core ]]; then
+  socat_wrap_bin="$test_tmp/socat-wrap"
+  socat_log="$test_tmp/socat-calls"
+  real_socat=$(type -P socat)
+  mkdir -p "$socat_wrap_bin"
+  cat >"$socat_wrap_bin/socat" <<SH
+#!/bin/bash
+printf 'socat\n' >>"\$SOCAT_LOG"
+exec "$real_socat" "\$@"
+SH
+  chmod +x "$socat_wrap_bin/socat"
+
+  : >"$socat_log"
+  output=$(PATH="$socat_wrap_bin:$PATH" SOCAT_LOG="$socat_log" shell_call media next rust-fast-path)
+  [[ $output == "answer to media next rust-fast-path" && ! -s $calls && ! -s $socat_log ]] ||
+    fail "default omarchy-shell runs the Rust core without spawning socat" "got: $output socat=$(<"$socat_log")"
+  pass "default omarchy-shell runs the Rust core without spawning socat"
+
+  : >"$socat_log"
+  output=$(OMARCHY_SHELL_DISABLE_RUST=1 PATH="$socat_wrap_bin:$PATH" SOCAT_LOG="$socat_log" shell_call media next bash-fallback)
+  [[ $output == "answer to media next bash-fallback" && ! -s $calls && -s $socat_log ]] ||
+    fail "OMARCHY_SHELL_DISABLE_RUST=1 falls back to the Bash socat IPC path" "got: $output socat=$(<"$socat_log")"
+  pass "OMARCHY_SHELL_DISABLE_RUST=1 falls back to the Bash socat IPC path"
+else
+  skip "Rust omarchy-shell-core path (cargo not available and no prebuilt binary)"
+fi
 
 printf 'skip' >"$mode"
 output=$(shell_call nosuch ping)

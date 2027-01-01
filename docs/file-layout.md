@@ -12,9 +12,10 @@ separate `omarchy-pkgs` repository, under `pkgbuilds/`):
   compiled Go cores under `cmd/` (such as `cmd/omarchy-boot/` ->
   `omarchy-boot-core`, built into the checkout's `bin/` by `omarchy dev link`),
   install/finalize scripts (`install/`), migrations, themes, and the
-  Quickshell desktop (`shell/`). Also builds compiled Go cores under `cmd/`
-  (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`; `omarchy dev link`
-  builds them into the checkout's `bin/`). Depends on `omarchy-settings`.
+  Quickshell desktop (`shell/`). Also builds compiled cores (Go and Rust)
+  under `cmd/` (such as `cmd/omarchy-theme/` -> `omarchy-theme-core` and
+  `cmd/omarchy-shell/` -> `omarchy-shell-core`; `omarchy dev link` builds
+  them into the checkout's `bin/`). Depends on `omarchy-settings`.
 - **`omarchy-settings`** — everything that has to be on the target *before*
   the omarchy package installs (specifically before `useradd -m` and the
   limine bootloader install): all `/etc/skel/**`, `/etc/` drop-ins,
