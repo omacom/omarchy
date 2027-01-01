@@ -62,4 +62,11 @@ if [[ -n $requested_profile ]]; then
   printf '%s\n' "$requested_profile" >"$state_file" || exit
 fi
 
+# Release the lock before notifying the shell or running user hooks so they
+# cannot hold it open or deadlock if they invoke omarchy-powerprofiles-set.
+if [[ -n ${lock_fd:-} ]]; then
+  exec {lock_fd}>&-
+fi
+
 OMARCHY_POWERPROFILES_LOCKED=0 omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true
+OMARCHY_POWERPROFILES_LOCKED=0 omarchy-hook powerprofile-set "$profile" "$action" </dev/null || true

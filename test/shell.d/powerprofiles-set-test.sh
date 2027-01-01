@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 
-mkdir -p "$tmp_dir/bin" "$tmp_dir/state"
+mkdir -p "$tmp_dir/bin" "$tmp_dir/state" "$tmp_dir/home"
 
 cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
 #!/bin/bash
@@ -36,6 +36,7 @@ fi
 EOF
 chmod +x "$tmp_dir/bin/busctl"
 
+export HOME="$tmp_dir/home"
 export PATH="$tmp_dir/bin:$ROOT/bin:$PATH"
 export POWERPROFILES_LOG="$tmp_dir/calls"
 export OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/state"
@@ -76,6 +77,39 @@ pass "power profile retains performance as AC default"
 "$ROOT/bin/omarchy-powerprofiles-init"
 [[ $(tail -n 1 "$tmp_dir/calls") == "power-saver" ]] || fail "init restores the autodetected preference"
 pass "power profile init restores the autodetected preference"
+
+mkdir -p "$tmp_dir/home/.config/omarchy/hooks/powerprofile-set.d"
+export HOOK_LOG="$tmp_dir/hooks"
+cat >"$tmp_dir/home/.config/omarchy/hooks/powerprofile-set.d/10-record" <<'EOF'
+#!/bin/bash
+lock_state=locked
+if flock -n "$OMARCHY_POWERPROFILES_STATE_DIR/.lock" true; then
+  lock_state=unlocked
+fi
+printf '%s %s %s\n' "$1" "$2" "$lock_state" >>"$HOOK_LOG"
+[[ ${HOOK_FAIL:-0} == "0" ]] || exit 1
+EOF
+
+"$ROOT/bin/omarchy-powerprofiles-set" ac power-saver
+[[ $(tail -n 1 "$HOOK_LOG") == "power-saver ac unlocked" ]] ||
+  fail "powerprofile-set hook receives profile, explicit source, and released lock" "$(tail -n 1 "$HOOK_LOG")"
+pass "powerprofile-set hook receives profile, explicit source, and released lock"
+
+ON_BATTERY=1 "$ROOT/bin/omarchy-powerprofiles-set" autodetect
+[[ $(tail -n 1 "$HOOK_LOG") == "performance battery unlocked" ]] ||
+  fail "powerprofile-set hook receives resolved profile and autodetected source" "$(tail -n 1 "$HOOK_LOG")"
+pass "powerprofile-set hook receives resolved profile and autodetected source"
+
+hook_lines=$(wc -l <"$HOOK_LOG")
+if POWERPROFILES_SET_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac balanced; then
+  fail "failed profile change exits non-zero"
+fi
+(( $(wc -l <"$HOOK_LOG") == hook_lines )) || fail "failed profile change does not run powerprofile-set hook"
+pass "failed profile change does not run powerprofile-set hook"
+
+HOOK_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac balanced >/dev/null
+(( $(wc -l <"$HOOK_LOG") == hook_lines + 1 )) || fail "failing powerprofile-set hook ran once"
+pass "failing powerprofile-set hook does not fail omarchy-powerprofiles-set"
 
 cat >"$tmp_dir/bin/omarchy-osd" <<'EOF'
 #!/bin/bash
