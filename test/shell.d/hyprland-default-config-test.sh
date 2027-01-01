@@ -362,6 +362,7 @@ assert(#floating == 1 and floating[1].tag == "+game", "floating Lutris game not 
 local tiled = check({ class = "native-lutris-game", pid = game_pid, floating = false, fullscreen = 0, tags = {} })
 assert(#tiled == 1 and tiled[1].tag == "+game", "tiled Lutris game not tagged")
 assert(#check({ class = "nier replicant.exe", pid = game_pid, floating = true, fullscreen = 2, tags = { "game" } }) == 0, "an already tagged game should be left alone")
+assert(#check({ class = "steam", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "Steam client cold-started from Lutris should be ignored")
 assert(#check({ class = "google-chrome", pid = game_pid, floating = false, fullscreen = 0, tags = { "chromium-based-browser*" } }) == 0, "browser launched from Lutris should be ignored")
 assert(#check({ class = "foot", pid = game_pid, floating = false, fullscreen = 0, tags = { "terminal*" } }) == 0, "terminal launched from Lutris should be ignored")
 assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "a window outside Lutris should be ignored")

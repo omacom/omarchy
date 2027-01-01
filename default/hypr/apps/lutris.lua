@@ -4,8 +4,9 @@
 -- A controller never resets the idle timer, so an untagged game still starts
 -- the screensaver. Walk the window's process and its parents: gamescope and
 -- pressure-vessel children often do not carry the variable themselves.
--- A game launched from Lutris through Steam does not inherit the variable;
--- that window is tagged from its steam_app_<id> class instead.
+-- Skip the Steam client itself: if Lutris cold-starts Steam, the Steam process
+-- inherits LUTRIS_GAME_UUID, while Steam games are tagged by steam.lua and
+-- games.lua.
 
 local function process_has_lutris_game(pid)
   local file = pid and pid > 0 and io.open("/proc/" .. tostring(pid) .. "/environ", "rb")
@@ -45,6 +46,10 @@ end
 
 local function tag_lutris_game(window)
   if window == nil or o.has_tag(window, "game") then
+    return
+  end
+  -- If Lutris cold-starts Steam, the Steam client inherits LUTRIS_GAME_UUID.
+  if window.class == "steam" then
     return
   end
   -- A browser or terminal started from a game inherits the variable.
