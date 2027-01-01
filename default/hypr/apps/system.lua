@@ -47,6 +47,10 @@ o.window("org.omarchy.screensaver-look", { no_initial_focus = true })
 o.window("omaview", { float = true })
 o.window("omaview", { center = true })
 o.window("omaview", { no_anim = true })
+-- Omaview paints a solid window, but video frames can carry alpha into its
+-- surface, letting the windows behind show through playback. Ignore the alpha;
+-- the window's opacity rules, Glassy included, still apply.
+o.window("omaview", { force_rgbx = true })
 
 -- Popped window rounding.
 o.window({ tag = "pop" }, { rounding = 8 })
