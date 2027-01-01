@@ -287,3 +287,61 @@ run_resume off >/dev/null
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=true run_resume set --agent agy --prompt "fail" 2>/dev/null || fail "fails when initial systemctl enable fails"
 [[ ! -e $state_file && ! -e $unit_file ]] || fail "cleans up unit if initial systemctl enable fails"
 pass "validates agent and flags at set time and preserves prior state on systemctl failure"
+
+# GUI resume: auto mode follows launch-modes.json (defaulting to GUI when no CLI-only flags),
+# --gui forces desktop app with fallback to CLI on exit 3, and --cli forces terminal.
+desktop_log="$test_tmp/desktop.log"
+cat >"$mock_bin/omarchy-agent-desktop" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >"$OMARCHY_TEST_DESKTOP_LOG"
+exit "${OMARCHY_TEST_DESKTOP_RC:-0}"
+SH
+chmod +x "$mock_bin/omarchy-agent-desktop"
+
+rm -f "$tui_log" "$desktop_log"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume set --agent agy --dir "$work_dir" --prompt "Verify boot" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "agy --prompt Verify boot --dir $work_dir" ]] ||
+  fail "auto mode without session flags opens desktop GUI app by default" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+
+# Auto mode respects launch-modes.json when user prefers CLI
+mkdir -p "$test_home/.local/state/omarchy/agents"
+printf '{"agy/main":"cli"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$tui_log" "$desktop_log"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume set --agent agy --dir "$work_dir" --prompt "Stay in terminal" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(cat "$tui_log") == *"agy --dangerously-skip-permissions --prompt-interactive Stay\\ in\\ terminal "* ]] ||
+  fail "auto mode respects saved CLI launch preference" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+
+# Explicit --gui overrides saved CLI preference and passes --dir + --prompt to desktop app
+rm -f "$tui_log" "$desktop_log"
+run_resume set --agent agy --gui --dir "$work_dir" --prompt "Open Antigravity GUI" >/dev/null
+status_out=$(run_resume status)
+[[ $status_out == *"mode:     gui"* ]] || fail "status prints explicit gui mode" "$status_out"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "agy --dir $work_dir --prompt Open Antigravity GUI" ]] ||
+  fail "--gui launches omarchy-agent-desktop even when saved preference is cli" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
+
+# Explicit --gui falls back to CLI when desktop app exits 3 (unavailable)
+rm -f "$tui_log" "$desktop_log"
+run_resume set --agent agy --gui --dir "$work_dir" --prompt "Fallback to CLI" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" OMARCHY_TEST_DESKTOP_RC=3 run_resume run
+[[ $(cat "$tui_log") == *"agy --dangerously-skip-permissions --prompt-interactive Fallback\\ to\\ CLI "* ]] ||
+  fail "--gui falls back to CLI when omarchy-agent-desktop exits 3" "$(cat "$tui_log" 2>/dev/null || true)"
+
+# Explicit --cli overrides default GUI preference
+rm -f "$test_home/.local/state/omarchy/agents/launch-modes.json" "$tui_log" "$desktop_log"
+run_resume set --agent agy --cli --dir "$work_dir" --prompt "Force terminal" >/dev/null
+status_out=$(run_resume status)
+[[ $status_out == *"mode:     cli"* ]] || fail "status prints explicit cli mode" "$status_out"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(cat "$tui_log") == *"agy --dangerously-skip-permissions --prompt-interactive Force\\ terminal "* ]] ||
+  fail "--cli forces terminal launch even when default preference is gui" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
+
+# Rejects invalid --gui flag combinations
+! run_resume set --agent agy --gui --cli --prompt "bad" 2>/dev/null || fail "rejects --gui with --cli"
+! run_resume set --agent agy --gui --session conv-1 --prompt "bad" 2>/dev/null || fail "rejects --gui with --session"
+! run_resume set --agent agy --gui --continue --prompt "bad" 2>/dev/null || fail "rejects --gui with --continue"
+! run_resume set --gui --local-model big --prompt "bad" 2>/dev/null || fail "rejects --gui with --local-model"
+! run_resume set --gui --provider fireworks --prompt "bad" 2>/dev/null || fail "rejects --gui with --provider"
+pass "supports GUI resume via --gui and launch-modes preference with CLI fallback and validation"
