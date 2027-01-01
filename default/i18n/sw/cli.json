@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Utahitaji kusanidi wakala ili niweze kujibu hilo.",
   "voice.brainWarming": "Ubongo wa sauti wa ndani bado unajiandaa.",
   "voice.cleanupDeferred": "Sauti ya awali bado imesakinishwa. Usafishaji unaweza kujaribiwa tena baada ya kusimama au kutotumika tena.",
+  "voice.commandFailed": "Haikufanya kazi. %1",
   "voice.confirmAgent": "%1 Sema ndiyo kuendelea.",
   "voice.confirmAnswers": "ndiyo|ndiyo tafadhali|ndiyo thibitisha|thibitisha|ithibitishe",
   "voice.confirmQuestion": "Una uhakika unataka %1? Sema “ndiyo” kuendelea au “hapana” kughairi.",

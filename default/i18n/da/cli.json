@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Du skal sætte en agent op, før jeg kan svare på det.",
   "voice.brainWarming": "Den lokale stemmehjerne bliver stadig klar.",
   "voice.cleanupDeferred": "Den forrige stemme er stadig installeret. Oprydning kan forsøges igen, når den er stoppet eller ikke længere er i brug.",
+  "voice.commandFailed": "Det virkede ikke. %1",
   "voice.confirmAgent": "%1 Sig ja for at fortsætte.",
   "voice.confirmAnswers": "ja|ja tak|ja bekræft|bekræft|bekræft det",
   "voice.confirmQuestion": "Er du sikker på, at du vil %1? Sig ja for at fortsætte.",

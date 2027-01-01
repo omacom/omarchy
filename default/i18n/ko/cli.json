@@ -699,6 +699,7 @@
   "voice.brainUnavailable": "그 질문에 답하려면 에이전트를 설정해야 해요.",
   "voice.brainWarming": "로컬 음성 브레인이 아직 준비 중이에요.",
   "voice.cleanupDeferred": "이전 음성이 아직 설치되어 있어요. 음성 사용이 끝나면 정리를 다시 시도할 수 있어요.",
+  "voice.commandFailed": "잘 안 됐어요. %1",
   "voice.confirmAgent": "%1 진행하려면 '네'라고 말해 주세요.",
   "voice.confirmAnswers": "네|예|확인|확인합니다|네 진행해 주세요",
   "voice.confirmQuestion": "%1, 정말 진행할까요? 진행하려면 '네', 취소하려면 '아니요'라고 말해 주세요.",

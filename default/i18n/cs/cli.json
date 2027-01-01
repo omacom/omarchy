@@ -717,6 +717,7 @@
   "voice.brainUnavailable": "Budete si muset nastavit agenta, abych na to mohl odpovědět.",
   "voice.brainWarming": "Místní hlasový mozek se ještě připravuje.",
   "voice.cleanupDeferred": "Předchozí hlas je stále nainstalovaný. Odstranění můžete zkusit znovu, až se zastaví nebo se přestane používat.",
+  "voice.commandFailed": "To nefungovalo. %1",
   "voice.confirmAgent": "%1 Řekněte ano pro pokračování.",
   "voice.confirmAnswers": "ano|ano prosím|ano potvrzuji|potvrdit|potvrzuji",
   "voice.confirmQuestion": "Opravdu chcete %1? Řekněte ano pro pokračování, nebo ne pro zrušení.",

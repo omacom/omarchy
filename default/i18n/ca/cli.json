@@ -717,6 +717,7 @@
   "voice.brainUnavailable": "Hauràs de configurar un agent perquè pugui respondre a això.",
   "voice.brainWarming": "El cervell de veu local encara s'està preparant.",
   "voice.cleanupDeferred": "La veu anterior encara està instal·lada. Pots tornar a provar la neteja quan s'aturi o ja no estigui en ús.",
+  "voice.commandFailed": "Això no ha funcionat. %1",
   "voice.confirmAgent": "%1 Digues sí per continuar.",
   "voice.confirmAnswers": "sí|sí sisplau|sí confirma|confirma|confirma-ho",
   "voice.confirmQuestion": "Segur que vols %1? Digues sí per continuar o no per cancel·lar.",

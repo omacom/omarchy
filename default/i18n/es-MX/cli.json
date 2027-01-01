@@ -717,6 +717,7 @@
   "voice.brainUnavailable": "Necesitas configurar un agente para que pueda responder eso.",
   "voice.brainWarming": "El cerebro de voz local todavía se está preparando.",
   "voice.cleanupDeferred": "La voz anterior sigue instalada. La limpieza se puede reintentar cuando se detenga o ya no esté en uso.",
+  "voice.commandFailed": "Eso no funcionó. %1",
   "voice.confirmAgent": "%1 Di “sí” para continuar.",
   "voice.confirmAnswers": "sí|si|sí por favor|confirmo|confirmar",
   "voice.confirmQuestion": "¿Seguro que quieres %1? Di “sí” para continuar o “no” para cancelar.",

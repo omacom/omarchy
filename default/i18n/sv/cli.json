@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Du behöver konfigurera en agent för att jag ska kunna svara på det.",
   "voice.brainWarming": "Den lokala rösthjärnan håller fortfarande på att starta.",
   "voice.cleanupDeferred": "Den tidigare rösten är fortfarande installerad. Rensningen kan försökas igen när den har stoppats eller inte längre används.",
+  "voice.commandFailed": "Det fungerade inte. %1",
   "voice.confirmAgent": "%1 Säg ”ja” för att fortsätta.",
   "voice.confirmAnswers": "ja|ja tack|bekräfta|jag bekräftar",
   "voice.confirmQuestion": "Vill du verkligen %1? Säg ”ja” för att fortsätta eller ”nej” för att avbryta.",

@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Du må sette opp en agent for at jeg kan svare på det.",
   "voice.brainWarming": "Den lokale stemmehjernen gjør seg fortsatt klar.",
   "voice.cleanupDeferred": "Den forrige stemmen er fortsatt installert. Opprydding kan prøves igjen etter at den stopper eller ikke lenger er i bruk.",
+  "voice.commandFailed": "Det fungerte ikke. %1",
   "voice.confirmAgent": "%1 Si «ja» for å fortsette.",
   "voice.confirmAnswers": "ja|ja takk|bekreft|jeg bekrefter",
   "voice.confirmQuestion": "Vil du virkelig %1? Si «ja» for å fortsette eller «nei» for å avbryte.",

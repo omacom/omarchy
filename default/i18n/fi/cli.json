@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Sinun on määritettävä agentti, jotta voin vastata siihen.",
   "voice.brainWarming": "Paikallinen ääniaivo valmistautuu vielä.",
   "voice.cleanupDeferred": "Edellinen ääni on vielä asennettuna. Siivousta voi yrittää uudelleen, kun se on pysähtynyt eikä ole enää käytössä.",
+  "voice.commandFailed": "Se ei onnistunut. %1",
   "voice.confirmAgent": "%1 Sano kyllä jatkaaksesi.",
   "voice.confirmAnswers": "kyllä|kyllä kiitos|kyllä vahvista|vahvista|vahvista se",
   "voice.confirmQuestion": "Haluatko varmasti %1? Sano kyllä jatkaaksesi tai ei peruaksesi.",

@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Du musst einen Agenten einrichten, damit ich das beantworten kann.",
   "voice.brainWarming": "Das lokale Sprachgehirn wird noch vorbereitet.",
   "voice.cleanupDeferred": "Die vorherige Stimme ist noch installiert. Das Bereinigen kann erneut versucht werden, sobald sie gestoppt ist oder nicht mehr verwendet wird.",
+  "voice.commandFailed": "Das hat nicht geklappt. %1",
   "voice.confirmAgent": "%1 Sag „Ja“ zum Fortfahren.",
   "voice.confirmAnswers": "ja|ja bitte|bestätigen|ich bestätige",
   "voice.confirmQuestion": "Möchtest du wirklich %1? Sag „Ja“ zum Fortfahren oder „Nein“ zum Abbrechen.",

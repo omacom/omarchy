@@ -699,6 +699,7 @@
   "voice.brainUnavailable": "你需要先設定代理程式，我才能回答這個問題。",
   "voice.brainWarming": "本機語音大腦還在準備中。",
   "voice.cleanupDeferred": "先前的語音仍已安裝。停止或不再使用後，可重試清理。",
+  "voice.commandFailed": "沒成功。%1",
   "voice.confirmAgent": "%1 說「是」即可繼續。",
   "voice.confirmAnswers": "是|是的|確認|確認執行",
   "voice.confirmQuestion": "確定要%1嗎？說「是」繼續，說「不」取消。",

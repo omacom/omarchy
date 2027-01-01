@@ -699,6 +699,7 @@
   "voice.brainUnavailable": "それに答えるには、エージェントを設定する必要があります。",
   "voice.brainWarming": "ローカルの音声ブレインはまだ準備中です。",
   "voice.cleanupDeferred": "以前の音声はまだインストールされています。停止するか、使用中でなくなった後にクリーンアップを再試行できます。",
+  "voice.commandFailed": "うまくいきませんでした。%1",
   "voice.confirmAgent": "%1 実行するには「はい」と言ってください。",
   "voice.confirmAnswers": "はい|はいお願いします|確認します|承認します",
   "voice.confirmQuestion": "本当に%1しますか？実行するには「はい」、キャンセルするには「いいえ」と言ってください。",

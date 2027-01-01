@@ -735,6 +735,7 @@
   "voice.brainUnavailable": "Beidh ort gníomhaire a shocrú dom chun é sin a fhreagairt.",
   "voice.brainWarming": "Tá an inchinn gutha áitiúil fós ag ullmhú.",
   "voice.cleanupDeferred": "Tá an guth roimhe fós suiteáilte. Is féidir an glanadh a thriail arís tar éis dó stopadh nó nuair nach bhfuil sé in úsáid a thuilleadh.",
+  "voice.commandFailed": "Níor oibrigh sin. %1",
   "voice.confirmAgent": "%1 Abair tá chun leanúint ar aghaidh.",
   "voice.confirmAnswers": "sea|sea le do thoil|sea deimhnigh|deimhnigh|deimhnigh é|tá",
   "voice.confirmQuestion": "An bhfuil tú cinnte gur mian leat %1? Abair tá chun leanúint ar aghaidh, nó abair níl chun cealú.",

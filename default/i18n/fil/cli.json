@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Kailangan mong mag-setup ng agent para masagot ko iyan.",
   "voice.brainWarming": "Naghahanda pa ang lokal na voice brain.",
   "voice.cleanupDeferred": "Naka-install pa rin ang dating boses. Maaaring ulitin ang paglilinis kapag huminto na ito o hindi na ginagamit.",
+  "voice.commandFailed": "Hindi iyon gumana. %1",
   "voice.confirmAgent": "%1 Sabihin ang oo para magpatuloy.",
   "voice.confirmAnswers": "oo|oo paki|oo kumpirma|kumpirma|kumpirmahin",
   "voice.confirmQuestion": "Sigurado ka bang gusto mong %1? Sabihin ang oo para magpatuloy, o hindi para kanselahin.",

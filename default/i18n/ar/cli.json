@@ -744,6 +744,7 @@
   "voice.brainUnavailable": "ستحتاج إلى إعداد وكيل لكي أجيب على ذلك.",
   "voice.brainWarming": "ما زال عقل الصوت المحلي يستعد.",
   "voice.cleanupDeferred": "ما زال الصوت السابق مثبّتًا. يمكن إعادة محاولة التنظيف بعد توقفه أو انتهاء استخدامه.",
+  "voice.commandFailed": "لم ينجح ذلك. %1",
   "voice.confirmAgent": "%1 قل نعم للمتابعة.",
   "voice.confirmAnswers": "نعم|نعم من فضلك|نعم أكد|أكد|أكده",
   "voice.confirmQuestion": "هل أنت متأكد أنك تريد %1؟ قل نعم للمتابعة أو لا للإلغاء.",

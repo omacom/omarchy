@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Buna yanıt verebilmem için bir ajan kurmanız gerekiyor.",
   "voice.brainWarming": "Yerel ses beyni hâlâ hazırlanıyor.",
   "voice.cleanupDeferred": "Önceki ses hâlâ kurulu. Temizleme, durdurulduktan veya artık kullanılmadığında yeniden denenebilir.",
+  "voice.commandFailed": "Bu işe yaramadı. %1",
   "voice.confirmAgent": "%1 Devam etmek için “evet” deyin.",
   "voice.confirmAnswers": "evet|evet lütfen|evet onaylıyorum|onaylıyorum|onayla",
   "voice.confirmQuestion": "%1 istediğinizden emin misiniz? Devam etmek için “evet”, iptal etmek için “hayır” deyin.",

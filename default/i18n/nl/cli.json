@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Je moet eerst een agent instellen, dan kan ik dat beantwoorden.",
   "voice.brainWarming": "Het lokale spraakbrein is nog aan het opstarten.",
   "voice.cleanupDeferred": "De vorige stem is nog geïnstalleerd. Opruimen kan opnieuw worden geprobeerd nadat deze is gestopt of niet meer in gebruik is.",
+  "voice.commandFailed": "Dat is niet gelukt. %1",
   "voice.confirmAgent": "%1 Zeg 'ja' om door te gaan.",
   "voice.confirmAnswers": "ja|ja graag|bevestig|ik bevestig",
   "voice.confirmQuestion": "Wil je echt %1? Zeg 'ja' om door te gaan of 'nee' om te annuleren.",

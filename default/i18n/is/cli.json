@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Þú þarft að setja upp umboðsaðila til að ég geti svarað því.",
   "voice.brainWarming": "Staðbundni raddheilinn er enn að undirbúa sig.",
   "voice.cleanupDeferred": "Fyrri röddin er enn uppsett. Hægt er að reyna hreinsun aftur eftir að hún er hætt eða ekki lengur í notkun.",
+  "voice.commandFailed": "Það virkaði ekki. %1",
   "voice.confirmAgent": "%1 Segðu já til að halda áfram.",
   "voice.confirmAnswers": "já|já takk|já staðfest|staðfest|staðfestu það",
   "voice.confirmQuestion": "Ertu viss um að þú viljir %1? Segðu já til að halda áfram eða nei til að hætta við.",

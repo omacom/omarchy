@@ -726,6 +726,7 @@
   "voice.brainUnavailable": "Musisz skonfigurować agenta, żebym mógł na to odpowiedzieć.",
   "voice.brainWarming": "Lokalny mózg głosowy jeszcze się przygotowuje.",
   "voice.cleanupDeferred": "Poprzedni głos jest nadal zainstalowany. Czyszczenie można ponowić, gdy przestanie działać lub nie będzie już używany.",
+  "voice.commandFailed": "To nie zadziałało. %1",
   "voice.confirmAgent": "%1 Powiedz „tak”, aby kontynuować.",
   "voice.confirmAnswers": "tak|tak proszę|potwierdzam|potwierdź",
   "voice.confirmQuestion": "Czy na pewno chcesz %1? Powiedz „tak”, aby kontynuować, lub „nie”, aby anulować.",

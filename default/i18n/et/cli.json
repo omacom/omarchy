@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Sellele vastamiseks tuleb sul agent seadistada.",
   "voice.brainWarming": "Kohalik häälaju alles soojeneb.",
   "voice.cleanupDeferred": "Eelmine hääl on endiselt paigaldatud. Puhastamist saab uuesti proovida, kui see peatub või pole enam kasutusel.",
+  "voice.commandFailed": "See ei õnnestunud. %1",
   "voice.confirmAgent": "%1 Jätkamiseks ütle jah.",
   "voice.confirmAnswers": "jah|jah palun|jah kinnitan|kinnitan|kinnitan selle",
   "voice.confirmQuestion": "Kas oled kindel, et soovid %1? Jätkamiseks ütle jah, tühistamiseks ütle ei.",

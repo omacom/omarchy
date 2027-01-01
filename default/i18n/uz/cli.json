@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Bunga javob berishim uchun agent sozlashingiz kerak boʻladi.",
   "voice.brainWarming": "Mahalliy ovoz miyasi hali tayyor boʻlmoqda.",
   "voice.cleanupDeferred": "Avvalgi ovoz hali ham oʻrnatilgan. U toʻxtagandan yoki endi ishlatilmay qolgandan soʻng tozalashni qayta urinish mumkin.",
+  "voice.commandFailed": "Bu ish bermadi. %1",
   "voice.confirmAgent": "%1 Davom etish uchun «ha» deng.",
   "voice.confirmAnswers": "ha|ha iltimos|ha tasdiqlayman|tasdiqlayman|tasdiqla",
   "voice.confirmQuestion": "Rostdan ham %1ni xohlaysizmi? Davom etish uchun «ha» deng, bekor qilish uchun «yoʻq» deng.",
