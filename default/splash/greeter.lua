@@ -60,6 +60,15 @@ if hl.get_config("misc.startup_hold_layer") ~= nil then
   hl.config({ misc = { startup_hold_layer = "overlay:omarchy-splash" } })
 end
 
+-- Hyprland leaves the keyboard with the window of a monitor that is unplugged, so
+-- nothing typed arrives until the pointer moves. Moving it to where it is, once
+-- that window is gone, hands the keyboard to the one on the monitor left.
+hl.on("layer.closed", function()
+  hl.timer(function()
+    hl.dispatch(hl.dsp.cursor.move(hl.get_cursor_pos()))
+  end, { type = "oneshot", timeout = 1 })
+end)
+
 hl.on("hyprland.start", function()
   hl.exec_cmd("QT_QPA_PLATFORM=wayland quickshell --path /usr/share/omarchy/default/splash/ui/greeter.qml; hyprctl dispatch 'hl.dsp.exit()'")
 end)
