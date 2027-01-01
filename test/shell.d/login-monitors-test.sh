@@ -26,7 +26,7 @@ hl = {
   get_monitors = function(options)
     local found = {}
     for _, monitor in ipairs(monitors) do
-      if options and options.all or monitor.enabled and not monitor.is_mirror then
+      if options and options.all or monitor.enabled ~= false and not monitor.is_mirror then
         found[#found + 1] = monitor
       end
     end
@@ -162,15 +162,20 @@ assert_login_screen "only what is a monitor is taken from a file" "$good"
 rm "$tmpdir/alice/$kept"
 assert_login_screen "an older desktop doesn't count while the last one's home can't be read" "$good"
 
-# Hyprland 0.56 leaves hardware_details nil. Keep real displays and skip
-# nested and headless outputs.
+# Hyprland 0.56 leaves hardware_details and enabled nil. Keep real displays and
+# skip nested and headless outputs.
 desktop alice 7000 '
-  plug("eDP-1", "BOE 0x0BC9", { transform = 1 }).hardware_details = nil
-  plug("DP-1", "", { x = 1440, physical_width = 600, physical_height = 340 }).hardware_details = nil
-  plug("WL-1", "Wayland Nested", {}).hardware_details = nil
-  plug("X11-1", "X11 Nested", {}).hardware_details = nil
-  plug("HEADLESS-2", "Virtual", {}).hardware_details = nil
-  plug("sunshine", "", {}).hardware_details = nil'
-assert_login_screen "Hyprland 0.56 saves real displays without hardware_details and skips virtual ones" \
+  local function plug056(name, description, fields)
+    local monitor = plug(name, description, fields)
+    monitor.hardware_details = nil
+    monitor.enabled = nil
+  end
+  plug056("eDP-1", "BOE 0x0BC9", { transform = 1 })
+  plug056("DP-1", "", { x = 1440, physical_width = 600, physical_height = 340 })
+  plug056("WL-1", "Wayland Nested", {})
+  plug056("X11-1", "X11 Nested", {})
+  plug056("HEADLESS-2", "Virtual", {})
+  plug056("sunshine", "", {})'
+assert_login_screen "Hyprland 0.56 saves real displays without hardware_details or enabled and skips virtual ones" \
   "desc:BOE 0x0BC9	2560x1440@59.951	0x0	1.0	1
 DP-1	2560x1440@59.951	1440x0	1.0	0"

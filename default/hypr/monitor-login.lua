@@ -76,7 +76,8 @@ local function save(started)
     if physical(monitor) then
       local description = monitor.description or ""
       described[description] = (described[description] or 0) + 1
-      if monitor.enabled and not monitor.is_mirror then
+      -- Hyprland 0.56 leaves enabled nil and only returns enabled monitors.
+      if monitor.enabled ~= false and not monitor.is_mirror then
         monitors[#monitors + 1] = monitor
       end
     end
