@@ -100,8 +100,6 @@ const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8
 const shouldFitFn = utilQml.match(/function shouldFitWallpaper\(screenWidth, screenHeight, imageWidth, imageHeight\) \{[\s\S]*?\n  \}/)
 const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
 const backgroundMediaQml = fs.readFileSync(path.join(root, 'shell/Ui/BackgroundMedia.qml'), 'utf8')
-// QtQuick has a Color of its own, which has no theme colors.
-assertEqual(/property color backgroundColor: Commons\.Color\.background/.test(backgroundMediaQml), true, 'a fitted wallpaper sits on the theme background')
 const readlinkBlock = serviceQml.match(/Process \{\s*id: readlinkProc[\s\S]*?\n  \}/)[0]
 const streamFinishedBody = readlinkBlock.match(/onStreamFinished: \{([\s\S]*?)\n      \}/)[1]
 const panelForScreenFn = backgroundQml.match(/function panelForScreen\(screen\) \{[\s\S]*?\n  \}/)

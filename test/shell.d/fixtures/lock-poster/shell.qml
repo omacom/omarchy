@@ -43,6 +43,7 @@ ShellRoot {
           check(root.view !== null, component.errorString())
           root.wallpaper = findItem(root.view, "lockWallpaper")
           check(root.wallpaper.path === "", "hidden still must not decode")
+          check(Qt.colorEqual(root.wallpaper.backgroundColor, Commons.Color.background), "a fitted wallpaper sits on the theme background")
           root.view.loadBackground = true
         } else if (root.step === 1) {
           check(root.wallpaper.path === "/still.png", "a still wallpaper shows itself")
