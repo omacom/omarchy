@@ -419,6 +419,10 @@ assert try_local_reflex("open nytimes.com in a browser", runner=fake_run, spawn=
 assert spawned[-1] == ["omarchy-launch-browser", "https://nytimes.com"]
 assert try_local_reflex("open nytimes.com in a private tab", runner=fake_run, spawn=spawned.append) == "Opening nytimes.com."
 assert spawned[-1] == ["omarchy-launch-browser", "--private", "https://nytimes.com"]
+try_local_reflex("Open https://example.org/Docs?ID=AbC in a private tab", spawn=spawned.append)
+assert spawned[-1] == ["omarchy-launch-browser", "--private", "https://example.org/Docs?ID=AbC"]
+try_local_reflex("open example.org?q=Test", spawn=spawned.append)
+assert spawned[-1] == ["omarchy-launch-browser", "https://example.org?q=Test"]
 assert try_local_reflex("set brightness to 75 percent", runner=fake_run, spawn=spawned.append) == "Brightness set to 75 percent."
 assert calls[-1] == ["omarchy-brightness-display", "75%"]
 
@@ -433,6 +437,22 @@ assert _open_app_tool("HEY mail", spawn=spawned.append, app_dirs=[fake_apps]) ==
 assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "HEY.desktop"]
 assert try_local_reflex("open HiddenApp", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
 assert try_local_reflex("open the pull request from yesterday", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
+
+# Search the same desktop IDs as gtk-launch, including user overrides.
+user_apps = tmp / "data/applications"
+shared_apps = tmp / "export/applications"
+user_apps.mkdir(parents=True)
+(shared_apps / "tools").mkdir(parents=True)
+(user_apps / "clock.desktop").write_text("[Desktop Entry]\nName=時計\nExec=clock\n")
+(user_apps / "old.desktop").write_text("[Desktop Entry]\nHidden = true\nName=Legacy\n")
+(shared_apps / "old.desktop").write_text("[Desktop Entry]\nName=Legacy\nExec=old\n")
+(shared_apps / "tools/chart.desktop").write_text("[Desktop Entry]\nName = Charts\nExec=chart\n")
+with patch.dict(os.environ, XDG_DATA_HOME=str(user_apps.parent), XDG_DATA_DIRS=str(shared_apps.parent)):
+  assert try_local_reflex("open 時計", spawn=spawned.append) == "Opening 時計."
+  assert spawned[-1][-1] == "clock.desktop"
+  assert _open_app_tool("Charts", spawn=spawned.append) == "exit=0"
+  assert spawned[-1][-1] == "tools-chart.desktop"
+  assert try_local_reflex("open Legacy", spawn=spawned.append) is None
 
 # --- Safe app opener never spawns missing programs ---
 app_spawned = []
