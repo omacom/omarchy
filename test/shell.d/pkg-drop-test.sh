@@ -477,9 +477,7 @@ OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
 rocm_pci_radeon="$test_tmp/pci-amd-radeon"
 rocm_pci_amdgpu="$test_tmp/pci-amd-amdgpu"
 rocm_pci_mixed="$test_tmp/pci-amd-mixed"
-mkdir -p "$rocm_pci_radeon/0000:00:02.0" "$rocm_pci_radeon/0000:01:00.0" \
-  "$rocm_pci_amdgpu/0000:03:00.0" \
-  "$rocm_pci_mixed/0000:01:00.0" "$rocm_pci_mixed/0000:03:00.0"
+mkdir -p "$rocm_pci_radeon/0000:00:02.0" "$rocm_pci_radeon/0000:01:00.0" "$rocm_pci_amdgpu/0000:03:00.0" "$rocm_pci_mixed"
 printf '0x8086\n' >"$rocm_pci_radeon/0000:00:02.0/vendor"
 printf '0x0d26\n' >"$rocm_pci_radeon/0000:00:02.0/device"
 printf '0x030000\n' >"$rocm_pci_radeon/0000:00:02.0/class"
@@ -492,14 +490,7 @@ printf '0x1002\n' >"$rocm_pci_amdgpu/0000:03:00.0/vendor"
 printf '0x744c\n' >"$rocm_pci_amdgpu/0000:03:00.0/device"
 printf '0x030000\n' >"$rocm_pci_amdgpu/0000:03:00.0/class"
 ln -s /sys/bus/pci/drivers/amdgpu "$rocm_pci_amdgpu/0000:03:00.0/driver"
-printf '0x1002\n' >"$rocm_pci_mixed/0000:01:00.0/vendor"
-printf '0x6821\n' >"$rocm_pci_mixed/0000:01:00.0/device"
-printf '0x030000\n' >"$rocm_pci_mixed/0000:01:00.0/class"
-ln -s /sys/bus/pci/drivers/radeon "$rocm_pci_mixed/0000:01:00.0/driver"
-printf '0x1002\n' >"$rocm_pci_mixed/0000:03:00.0/vendor"
-printf '0x744c\n' >"$rocm_pci_mixed/0000:03:00.0/device"
-printf '0x030000\n' >"$rocm_pci_mixed/0000:03:00.0/class"
-ln -s /sys/bus/pci/drivers/amdgpu "$rocm_pci_mixed/0000:03:00.0/driver"
+cp -a "$rocm_pci_radeon/0000:01:00.0" "$rocm_pci_amdgpu/0000:03:00.0" "$rocm_pci_mixed/"
 
 : >"$rocm_queue"
 OMARCHY_PCI_DEVICES_PATH="$rocm_pci_radeon" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
