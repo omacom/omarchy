@@ -1,6 +1,8 @@
 package usage
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -72,8 +74,8 @@ func refreshTranscripts(dir string, group map[string]string, s *SharedSnapshot, 
 	if err != nil {
 		return err
 	}
-	if before != after || (local && !matchEqual(s.expectedRoutes, localRouteMatch())) {
-		return errors.New("shared transcripts or routes changed during refresh; keeping previous usage")
+	if local && !matchEqual(s.expectedRoutes, localRouteMatch()) {
+		return errors.New("local routes changed during refresh; keeping previous usage")
 	}
 
 	// All JSON records have been validated and staged on this filesystem.
@@ -84,9 +86,30 @@ func refreshTranscripts(dir string, group map[string]string, s *SharedSnapshot, 
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		if err == nil && info.IsDir() {
-			return errors.New("usage destination is a directory")
+		if err == nil && !info.Mode().IsRegular() {
+			return errors.New("usage destination is not a regular file")
 		}
+	}
+	if before != after {
+		// Even --limits-only can rescan a changed store. Keep the previous
+		// transcript generation, but don't starve probes while a session is busy.
+		var probes []string
+		for _, agent := range agents {
+			if group[agent] != "" || transcriptOwner(agent) || agent == "hermes" {
+				continue
+			}
+			ok, err := stageProbe(dir, stage, agent)
+			if err != nil {
+				return err
+			}
+			if ok {
+				probes = append(probes, agent)
+			}
+		}
+		if len(probes) == 0 {
+			return errors.New("shared transcripts changed during refresh; keeping previous usage")
+		}
+		agents = probes
 	}
 	for _, agent := range agents {
 		name := agent + ".json"
@@ -95,4 +118,59 @@ func refreshTranscripts(dir string, group map[string]string, s *SharedSnapshot, 
 		}
 	}
 	return nil
+}
+
+// Replace only the subscription part of a record. In particular, carry the
+// account list with its limits, never a new reading under an old account name.
+func stageProbe(dir, stage, agent string) (bool, error) {
+	read := func(root string) (map[string]any, error) {
+		raw, err := os.ReadFile(filepath.Join(root, agent+".json"))
+		if err != nil {
+			return nil, err
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber() // Preserve large counters and nested model stats exactly.
+		var record map[string]any
+		if !json.Valid(raw) || dec.Decode(&record) != nil || record["id"] != agent {
+			return nil, errors.New("invalid usage record for " + agent)
+		}
+		return record, nil
+	}
+	probe, err := read(stage)
+	if err != nil {
+		return false, err
+	}
+	fresh := probe["limitsStale"] != true && (len(sliceOfMaps(probe["limits"])) > 0 || probe["balance"] != nil)
+	for _, account := range sliceOfMaps(probe["accounts"]) {
+		if account["stale"] != true && len(sliceOfMaps(account["limits"])) > 0 {
+			fresh = true
+		}
+	}
+	if !fresh {
+		return false, nil
+	}
+	prior, err := read(dir)
+	if os.IsNotExist(err) {
+		prior = BaseRecord(agent, Str(probe["name"]), map[string]any{"hasPromptStats": false})
+	} else if err != nil {
+		return false, err
+	}
+	if Stamp(probe["limitsFetchedAt"]) < Stamp(prior["limitsFetchedAt"]) {
+		return false, nil
+	}
+	for _, key := range []string{
+		"limits", "balance", "limitsStale", "limitsFetchedAt", "tierLabel", "resetCredits",
+		"accountName", "accountSwitch", "accounts", "ready", "usageStatusText", "authHelpText", "retryAdvised",
+	} {
+		if value, ok := probe[key]; ok {
+			prior[key] = value
+		} else {
+			delete(prior, key)
+		}
+	}
+	raw, err := json.Marshal(prior)
+	if err != nil {
+		return false, err
+	}
+	return true, writeAtomicUsageFile(stage, agent, raw)
 }
