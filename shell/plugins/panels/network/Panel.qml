@@ -69,10 +69,11 @@ Panel {
   readonly property bool networkManagerAvailable: Networking.backend === NetworkBackendType.NetworkManager
   readonly property var networkDevices: Networking.devices ? Networking.devices.values : []
   readonly property var wifiDevice: findDevice(DeviceType.Wifi)
+  readonly property bool wifiRadioOn: !!wifiDevice && Networking.wifiEnabled
   property bool wifiHardwareMissing: false
   property int wifiHardwareGeneration: 0
   property int wifiHardwareRequest: -1
-  readonly property bool needsWifiHardwareCheck: kind === "disconnected" && !wifiDevice
+  readonly property bool needsWifiHardwareCheck: networkManagerAvailable && kind === "disconnected" && !wifiDevice
   // No bound Wi-Fi device is a different state from a link that is down,
   // but a wired desktop with no Wi-Fi card at all is also disconnected when
   // its cable is unplugged. Ask `omarchy-rollcall` whether a Wi-Fi card is
@@ -102,9 +103,16 @@ Panel {
   // Bound here rather than in a row, so it also sees networks with no delegate:
   // scrolled out of view, or the panel closed.
   readonly property string wifiStateKey: Model.wifiStateKey(wifiNetworkObjects)
+  // Only an open panel shows the rows' signal.
+  readonly property string wifiSignalKey: opened ? Model.wifiSignalKey(wifiNetworkObjects, wifiOrderHeld) : ""
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
   property bool scanning: false
+  // Off while the scan started by opening the panel lands, so the list opens
+  // sorted by signal, then on until it closes, so later scans don't move rows.
+  property bool wifiOrderSettled: false
+  readonly property bool wifiOrderHeld: wifiOrderSettled || passwordSsid !== ""
+  property bool wifiRowsUpdating: false
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
@@ -130,6 +138,7 @@ Panel {
   property int failureCode: -1
   property bool failureNeedsCredentials: false
   property bool failureTimedOut: false
+  property string failureValidationStderr: ""
   readonly property string failureReason: {
     if (failureSsid === "") return ""
     if (failureTimedOut) {
@@ -137,6 +146,7 @@ Panel {
       if (failureKind === "disconnect") return Commons.I18n.t("network.timedOutDisconnecting")
       return Commons.I18n.t("network.timedOutForgetting")
     }
+    if (failureValidationStderr !== "") return Model.wifiCredentialValidationError(failureValidationStderr, Commons.I18n.t)
     return networkFailureReason(failureCode, failureNeedsCredentials)
   }
   property string passwordSsid: ""
@@ -413,6 +423,7 @@ Panel {
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
       scanRestart.stop()
+      wifiOrderSettled = false
       // Reset throughput tracking so the next open doesn't compute a fake
       // rate from a sample taken minutes ago.
       prevSampleTime = 0
@@ -441,6 +452,8 @@ Panel {
       passwordText = ""
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
     }
+    // Reconciles rows whose removal or reordering was deferred while typing.
+    if (passwordSsid === "") Qt.callLater(rebuildWifiRows)
   }
 
   // Keep selectedIndex valid as scans refresh the network list.
@@ -470,14 +483,33 @@ Panel {
     }
   }
 
+  // A retained prompt can outlive the last scan and block keyboard navigation.
+  onWifiRadioOnChanged: if (!wifiRadioOn && passwordSsid !== "") cancelPasswordPrompt()
+
   onWifiDeviceChanged: {
     setScannerEnabled(true)
     syncWifiNetworks()
     resetActiveApSignal()
   }
 
-  onWifiNetworkObjectsChanged: syncWifiNetworks()
-  onWifiStateKeyChanged: Qt.callLater(rebuildWifiRows)
+  // A scan reports its networks one at a time, dozens in a burst, so gather
+  // them into one update of the list. An action can't wait for that: a network
+  // may drop and start reconnecting in between.
+  onWifiNetworkObjectsChanged: wifiRowsUpdate.start()
+  onWifiSignalKeyChanged: if (opened) wifiRowsUpdate.start()
+  onWifiStateKeyChanged: {
+    Qt.callLater(checkWifiActions)
+    wifiRowsUpdate.start()
+  }
+
+  function hoverWifiRow(index, actionFocused) {
+    // Moving the cursor also scrolls the list. Keep it on the prompt while typing.
+    if (passwordSsid !== "") return
+    cursorActive = true
+    focusSection = "wifi"
+    selectedIndex = index
+    wifiActionFocused = actionFocused
+  }
 
   function selectByDelta(delta) {
     if (wifiNetworks.length === 0) { selectedIndex = -1; return }
@@ -535,6 +567,9 @@ Panel {
     // for the open SSID looks out of range even while it is connected. Trust
     // the device's own state then instead of flickering to disconnected.
     if (wifiDevice && wifiDevice.connected) return "wifi"
+    // Cloud VMs and other systemd-networkd hosts run without NetworkManager,
+    // so fall back to the active wired route reported by omarchy-network-status.
+    if (!networkManagerAvailable && info.type === "ethernet" && info.iface) return "ethernet"
     return "disconnected"
   }
   readonly property int signalStrength: kind === "wifi"
@@ -839,6 +874,11 @@ Panel {
     scanning = false
   }
 
+  function checkWifiActions() {
+    var networks = wifiNetworkObjects || []
+    for (var i = 0; i < networks.length; i++) checkActionCompletion(networks[i])
+  }
+
   function rebuildWifiRows() {
     var nets = []
     var networks = wifiNetworkObjects || []
@@ -850,13 +890,14 @@ Panel {
       var row = Model.wifiRow(network)
       if (row) nets.push(row)
     }
-    nets = Model.sortWifiRows(nets, passwordSsid !== "" ? wifiNetworks : null)
-    // A new model rebuilds every delegate, which takes focus from a passphrase
-    // being typed, so identical rows are left in place.
+    // Pin rows up to the open prompt so scans never shift the editor vertically.
+    nets = Model.sortWifiRows(nets, wifiOrderHeld ? wifiNetworks : null, wifiRadioOn ? passwordSsid : "")
     if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
     var selected = wifiNetworks[selectedIndex]
     cursorSsid = selected ? selected.ssid : null
+    wifiRowsUpdating = true
     wifiNetworks = nets
+    wifiRowsUpdating = false
   }
 
   function wifiSectionTitle(index) {
@@ -980,6 +1021,7 @@ Panel {
     actionKind = kind
     failureSsid = ""
     failureTimedOut = false
+    failureValidationStderr = ""
     // Already in the asked-for state: no-op without spawning the CLI.
     checkActionCompletion(network)
     if (actionKind === "") return
@@ -997,12 +1039,13 @@ Panel {
     if (actionKind === "connect" && passwordSsid === actionSsid) passwordSsid = ""
     failureSsid = ""
     failureTimedOut = false
+    failureValidationStderr = ""
     actionSsid = ""
     actionKind = ""
     refresh()
   }
 
-  function failNetworkAction(network, reason) {
+  function failNetworkAction(network, reason, validationStderr) {
     if (!network || actionKind === "" || actionSsid !== (network.name || "")) return
     actionTimeout.stop()
     actionCancelFallback.stop()
@@ -1013,6 +1056,7 @@ Panel {
     failureCode = reason
     failureNeedsCredentials = requiresCredentials(network.security)
     failureTimedOut = false
+    failureValidationStderr = validationStderr || ""
     actionSsid = ""
     actionKind = ""
     refresh()
@@ -1037,6 +1081,7 @@ Panel {
     if (settled && failureKind === "connect" && failureReason !== "" && failureSsid === (network.name || "")) {
       failureSsid = ""
       failureTimedOut = false
+      failureValidationStderr = ""
     }
     if (actionKind === "" || actionSsid !== (network.name || "")) return
     if (actionKind === "connect" && network.connected) clearNetworkAction()
@@ -1073,14 +1118,16 @@ Panel {
     })
   }
 
+  // A prompt can outlast its network's place in the scan results, and
+  // NetworkManager may still find it, so these two go by SSID alone.
   function connectWithPassphrase(ssid, passphrase) {
-    runNetworkAction("connect", networkForSsid(ssid), function(network) {
+    runNetworkAction("connect", networkForSsid(ssid) || { name: ssid }, function(network) {
       runWifiCli(network.name || ssid, wifiConnectCommand(network.name || ssid, ["--password-stdin"]), passphrase)
     })
   }
 
   function connectEnterprise(ssid, identity, passphrase) {
-    runNetworkAction("connect", networkForSsid(ssid), function(network) {
+    runNetworkAction("connect", networkForSsid(ssid) || { name: ssid }, function(network) {
       runWifiCli(
         network.name || ssid,
         wifiConnectCommand(network.name || ssid, ["--identity", identity, "--password-stdin"]),
@@ -1118,6 +1165,15 @@ Panel {
         return
       }
       if (exitCode !== 0 && root.actionKind !== "" && root.actionSsid === ssid) {
+        // Usage errors from an open credential prompt are local validation
+        // failures, so there is no NetworkManager signal to wait for.
+        if (exitCode === 2 && root.actionKind === "connect" && root.passwordSsid === ssid) {
+          const net = root.networkForSsid(ssid)
+          if (net && Model.wifiCredentialValidationError(errText, Commons.I18n.t) !== "") {
+            root.failNetworkAction(net, -1, errText)
+            return
+          }
+        }
         // Give NetworkManager's own connectionFailed signal a short head start
         // so specific reasons (Wrong password, reprompt) win over a generic fallback.
         wifiActionFailDelay.failedSsid = ssid
@@ -1151,8 +1207,9 @@ Panel {
         root.failureSsid = failedSsid
         root.failureKind = root.actionKind
         root.failureCode = reason
-        root.failureNeedsCredentials = false
+        root.failureNeedsCredentials = root.passwordSsid === failedSsid
         root.failureTimedOut = false
+        root.failureValidationStderr = ""
         root.actionSsid = ""
         root.actionKind = ""
         root.refresh()
@@ -1249,6 +1306,19 @@ Panel {
     interval: 1500
     repeat: false
     onTriggered: root.syncWifiNetworks()
+  }
+
+  Timer {
+    id: wifiRowsUpdate
+    interval: 60
+    onTriggered: root.syncWifiNetworks()
+  }
+
+  Timer {
+    id: wifiOrderSettle
+    interval: 4000
+    running: root.opened
+    onTriggered: root.wifiOrderSettled = true
   }
 
   Process {
@@ -1351,6 +1421,7 @@ Panel {
     root.failureSsid = root.actionSsid
     root.failureKind = root.actionKind
     root.failureTimedOut = true
+    root.failureValidationStderr = ""
     root.actionSsid = ""
     root.actionKind = ""
     root.refresh()
@@ -1550,7 +1621,7 @@ Panel {
           color: root.restricted ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.display
-          opacity: root.networkManagerAvailable ? 1.0 : 0.5
+          opacity: root.networkManagerAvailable || root.kind !== "disconnected" ? 1.0 : 0.5
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
         }
@@ -1673,7 +1744,7 @@ Panel {
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
-            font.letterSpacing: 1.2
+            font.letterSpacing: Commons.I18n.letterSpacing(1.2)
             elide: Text.ElideRight
           }
 
@@ -1971,9 +2042,28 @@ Panel {
 
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-        model: root.wifiStationAvailable ? root.wifiNetworks : []
-        currentIndex: root.selectedIndex
-        onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+        // Keyed rows, so a scan only adds, moves and removes the networks that
+        // changed. A plain array would rebuild every row, prompt included.
+        model: ScriptModel {
+          objectProp: "ssid"
+          values: root.wifiStationAvailable ? root.wifiNetworks : []
+        }
+        // The panel keeps the cursor. ListView's own would move with every
+        // row added above it, taking the scroll position and focus along.
+        currentIndex: -1
+
+        // Scroll to the cursor when the user moves it, not when a scan does.
+        Connections {
+          target: root
+          function onSelectedIndexChanged() {
+            if (!root.wifiRowsUpdating && root.selectedIndex >= 0) networkList.positionViewAtIndex(root.selectedIndex, ListView.Contain)
+          }
+          // A failed connect can reopen the prompt on a row scrolled away.
+          function onPasswordSsidChanged() {
+            var index = root.passwordSsid !== "" ? root.wifiIndexForSsid(root.passwordSsid) : -1
+            if (index >= 0) networkList.positionViewAtIndex(index, ListView.Contain)
+          }
+        }
 
         // Wrapper takes the required props from ListView's delegate context
         // (which doesn't bind into nested `component` declarations like
@@ -2005,7 +2095,6 @@ Panel {
               text: sectionTitle
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
-              height: visible ? implicitHeight : 0
             }
 
             NetworkRow {
@@ -2174,10 +2263,7 @@ Panel {
       cursorShape: row.isPasswordOpen ? Qt.ArrowCursor : Qt.PointingHandCursor
       enabled: !root.busy
 
-      // Move the cursor here when the mouse enters; mouse leaving doesn't
-      // clear it (so the cursor stays where the mouse last was and
-      // subsequent j/k pick up from this row).
-      onContainsMouseChanged: if (containsMouse) { root.cursorActive = true; root.focusSection = "wifi"; root.selectedIndex = row.index; root.wifiActionFocused = false }
+      onContainsMouseChanged: if (containsMouse) root.hoverWifiRow(row.index, false)
 
       onClicked: {
         if (!row.net) return
@@ -2261,7 +2347,7 @@ Panel {
           acceptedButtons: Qt.LeftButton
           enabled: row.canForget && !root.busy
           cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-          onContainsMouseChanged: if (containsMouse) { root.cursorActive = true; root.focusSection = "wifi"; root.selectedIndex = row.index; root.wifiActionFocused = true }
+          onContainsMouseChanged: if (containsMouse) root.hoverWifiRow(row.index, true)
           onClicked: if (row.net) root.forget(row.net)
         }
 
@@ -2295,11 +2381,10 @@ Panel {
           // Signal strength is conveyed by the wifi-bars icon and the
           // right-edge glyph/buttons carry protection or forget affordances,
           // so the second line only carries action status (Connecting…,
-          // Connected, Failed, etc.). Collapses to zero height when empty
-          // so rows without status keep a tight one-line look.
+          // Connected, Failed, etc.). The column skips it when empty, so
+          // rows without status keep a tight one-line look.
           text: row.statusText
           visible: row.statusText !== ""
-          height: visible ? implicitHeight : 0
           color: row.statusColor
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
@@ -2316,6 +2401,7 @@ Panel {
       onTriggered: {
         root.failureSsid = ""
         root.failureTimedOut = false
+        root.failureValidationStderr = ""
         pwField.forceActiveFocus()
       }
     }
@@ -2414,6 +2500,9 @@ Panel {
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
           text: row.isFailed ? root.failureReason : Commons.I18n.t("network.connecting")
+          wrapMode: Text.WordWrap
+          leftPadding: Style.space(4)
+          rightPadding: Style.space(4)
           color: row.isFailed ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall

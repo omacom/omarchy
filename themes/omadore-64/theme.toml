@@ -228,6 +228,16 @@ selected_border = "#d5df7c"
 selected_border_width = 0
 selected_border_alpha = 1.0
 
+[shell.dictation]
+shape = "blocks"
+colors = "blue cyan yellow"
+height = 96
+size = 16
+
+[shell.omi]
+shape = "blocks"
+colors = "blue cyan yellow"
+
 [shell.polkit]
 background = "#2d2173"
 background_alpha = 1.0

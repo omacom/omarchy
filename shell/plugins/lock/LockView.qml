@@ -39,11 +39,14 @@ Item {
 
   // shell.json's lock. "clock" has a large clock over the field, "corner" a
   // small one in the corner, and "splash" looks like the drive unlock screen.
-  // Anything else is the field alone.
+  // "theme" is a theme's own: the field where position and offset put it, with
+  // what widgets lists around it. Anything else is the field alone.
   property var config: ({})
+  property var shades: null
   readonly property string layout: String(config.layout || "")
   readonly property bool splash: layout === "splash"
   readonly property bool cornerClock: layout === "corner"
+  readonly property bool themed: layout === "theme"
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -231,6 +234,13 @@ Item {
       }
     }
 
+    PlacedWidgets {
+      model: root.themed ? Util.widgetList(root.config.widgets) : []
+      now: root.now
+      timeFormat: root.timeFormat
+      shades: root.shades
+    }
+
     MouseArea {
       anchors.fill: parent
       hoverEnabled: true
@@ -260,10 +270,12 @@ Item {
       opacity: mark.item && mark.item.loading ? 0 : 1
       width: root.fieldWidth
       height: root.fieldHeight
-      anchors.horizontalCenter: parent.horizontalCenter
+      readonly property point place: Util.placed(root.themed ? root.config : {}, width, height, parent)
+      x: Util.clamp(place.x, 0, parent.width - width)
       // Under the mark, with room below for the fingerprint notice.
-      y: Math.round(mark.item ? Math.min(mark.item.markBottom + 40, parent.height - height - 64) : (parent.height - height) / 2)
-      color: Commons.Color.lock.background
+      y: Util.clamp(mark.item ? Math.round(mark.item.markBottom + 40) : place.y, 0, parent.height - height - 64)
+      // Solid among widgets, so one behind the field never muddles the password.
+      color: root.themed ? Util.alpha(Commons.Color.lock.background, 1) : Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
       clip: true
@@ -431,8 +443,10 @@ Item {
       textFormat: Text.PlainText
       anchors.top: inputField.bottom
       anchors.topMargin: 18
-      anchors.horizontalCenter: inputField.horizontalCenter
+      x: Util.clamp(Math.round(inputField.x + (inputField.width - width) / 2), Style.gapsOut, root.width - width - Style.gapsOut)
       visible: root.fingerprintConfigured && root.fingerprintUnavailable
+      width: Math.min(implicitWidth, root.width - Style.gapsOut * 2)
+      wrapMode: Text.Wrap
       text: Commons.I18n.t("lock.fingerprintUnavailable")
       color: Commons.Color.lock.textError
       font.family: Style.font.family

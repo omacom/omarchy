@@ -1,0 +1,30 @@
+#!/bin/bash
+
+# omarchy:summary=List how much disk space each person's files take
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# For the Switch user panel (shell/plugins/panels/people). Only root can see
+# into everyone's home folder. Anyone may run it, through
+# etc/sudoers.d/omarchy-login, so it measures once in ten minutes at most,
+# or when somebody was added.
+
+set -euo pipefail
+export PATH=/usr/bin
+
+(( $# == 0 && EUID == 0 )) && [[ -e /etc/omarchy/people ]] || exit 1
+
+install -d -m 700 /run/omarchy-login
+sizes=/run/omarchy-login/usage
+exec 9>"$sizes.lock"
+flock 9
+
+if [[ -z $(find "$sizes" -mmin -10 -newer /etc/passwd 2>/dev/null) ]]; then
+  for name in $(omarchy-user-list); do
+    # Files that go away meanwhile make du fail, with the rest still counted.
+    size=$(nice ionice -c 3 du -sxB1 -- "$(getent passwd "$name" | cut -d: -f6)" 2>/dev/null | cut -f1) || true
+    echo "$name ${size:-0}"
+  done | jq -Rn '[inputs / " " | {(.[0]): (.[1] | tonumber)}] | add' >"$sizes.new"
+  mv "$sizes.new" "$sizes"
+fi
+cat "$sizes"
