@@ -180,10 +180,14 @@ greeter_env() {
 }
 
 launch_env=$(greeter_env "XDG_RUNTIME_DIR=$greeter_runtime")
-private=$greeter_runtime/omarchy-greeter
+private=$(sed -n 's/^XDG_RUNTIME_DIR=//p' <<<"$launch_env")
+[[ $private == "$greeter_runtime/"?* ]] || fail "greeter uses a separate runtime directory" "$launch_env"
+# Hyprland uses a 40-byte hash, a timestamp and a random number in its socket path.
+socket=/run/user/963${private#"$greeter_runtime"}/hypr/0123456789012345678901234567890123456789_1700000000_1234567890/.socket2.sock
+(( ${#socket} < 108 )) || fail "greeter leaves room for Hyprland sockets" "$socket"
 [[ -d $private && $(stat -c '%a' "$private") == "700" ]] ||
   fail "greeter creates a private runtime directory" "$launch_env"
-for expected in "XDG_RUNTIME_DIR=$private" "HOME=$private" "XDG_CONFIG_HOME=$private/config" \
+for expected in "HOME=$private" "XDG_CONFIG_HOME=$private/config" \
   "XDG_CACHE_HOME=$private/cache" "XDG_STATE_HOME=$private/state" "XDG_DATA_HOME=$private/data" \
   "HYPRLAND_NO_SD_VARS=1" "QT_NO_XDG_DESKTOP_PORTAL=1"; do
   grep -qxF "$expected" <<<"$launch_env" || fail "greeter exports $expected" "$launch_env"

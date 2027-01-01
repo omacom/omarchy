@@ -20,8 +20,8 @@ while IFS='=' read -r key value; do
 done < <(/usr/share/omarchy/default/splash/layouts /etc/vconsole.conf)
 
 # Hyprland can import its environment through the user manager socket even with NO_SD_VARS.
-if [[ -n ${XDG_RUNTIME_DIR:-} ]] && mkdir -m 0700 -p "$XDG_RUNTIME_DIR/omarchy-greeter"; then
-  export XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR/omarchy-greeter
+if [[ -n ${XDG_RUNTIME_DIR:-} ]] && mkdir -m 0700 -p "$XDG_RUNTIME_DIR/greeter"; then
+  export XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR/greeter
   export HOME=$XDG_RUNTIME_DIR
   export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
   export XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache
