@@ -211,12 +211,14 @@ local function internal(monitor)
 end
 
 -- The monitors that show workspaces of their own. `gone` names one Hyprland
--- still lists while it reports the monitor's removal.
+-- still lists while it reports the monitor's removal. FALLBACK only stands in
+-- while nothing is connected, so workspaces wait on it under their own numbers,
+-- which is what their layouts are saved under.
 local function connected(gone)
   local monitors = {}
 
   for _, monitor in ipairs(hl.get_monitors()) do
-    if not monitor.is_mirror and monitor.name ~= gone then
+    if not monitor.is_mirror and monitor.name ~= gone and monitor.name ~= "FALLBACK" then
       monitors[#monitors + 1] = monitor
     end
   end
@@ -400,8 +402,9 @@ local function owner(id, monitors, by_connector)
   return nil
 end
 
+-- A named workspace or one that vanished during a move can have a nil id.
 local function regular(workspace)
-  return workspace and not workspace.special and workspace.id > 0
+  return workspace and not workspace.special and type(workspace.id) == "number" and workspace.id > 0
 end
 
 -- The workspace id of a slot on a monitor.
@@ -743,6 +746,15 @@ end
 function M.reconcile(added, gone)
   local monitors = connected(gone)
   if #monitors == 0 then
+    -- Hyprland starts FALLBACK on the lowest free number, and the next monitor on
+    -- the one after. Show the focused window there, as that monitor then does
+    -- too, or without one, move off the number to leave it free.
+    local window = hl.get_active_window()
+    local address = window and window.address
+    if hl.get_active_monitor() then
+      hl.dispatch(hl.dsp.focus(address and { window = "address:" .. address }
+        or { workspace = tostring(free_block() * SLOTS + 1) }))
+    end
     return
   end
 
