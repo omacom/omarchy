@@ -31,7 +31,10 @@ function wordText(value) {
 }
 
 function words(value) {
-  var values = wordText(value).split(/[^a-z0-9]+/)
+  // wordText lowercases the input, so letters like ü and т have an uppercase form.
+  var values = wordText(value)
+    .replace(/[^a-z0-9\s]/g, function(ch) { return ch.toUpperCase() !== ch ? ch : " " })
+    .split(/\s+/)
   var result = []
   for (var i = 0; i < values.length; i++) {
     if (values[i]) result.push(values[i])
