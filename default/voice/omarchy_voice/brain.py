@@ -1797,6 +1797,8 @@ class DefaultAgentBrain:
       _end_process_group(kept.proc)
 
   def _start_ahead(self) -> None:
+    if self.agent_id == "agy":  # starting it saves a conversation, even with nothing asked
+      return
     with self._kept_lock:
       if self._stays_open and self._kept is None and (cmd := self._build_command(session=self._session)) is not None:
         with suppress(OSError):  # the question itself will tell

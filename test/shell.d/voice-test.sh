@@ -2814,7 +2814,7 @@ for line in sys.stdin:
     assert call(talk=[]) is None, "a session was used while it was summed up"
     summing_up.unlink()
 
-  # So does agy.
+  # So does agy. Starting it saves a conversation, so opening Omi must not start it.
   agent_command("agy", """exec python3 -c '
 import json, os, sys
 for line in sys.stdin:
@@ -2824,10 +2824,17 @@ for line in sys.stdin:
   print(json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "By the way."}}), flush=True)
 '""")
   open_agy = DefaultAgentBrain("agy")
-  open_agy.open()
-  first = "".join(open_agy.stream_reply("One?", []))
-  second = "".join(open_agy.stream_reply("Two?", exchange("One?", first)))
-  open_agy.close()
+  with patch.object(open_agy, "_start", wraps=open_agy._start) as start:
+    open_agy.open()
+    open_agy.close()
+    start.assert_not_called()
+
+    open_agy.open()
+    first = "".join(open_agy.stream_reply("One?", []))
+    second = "".join(open_agy.stream_reply("Two?", exchange("One?", first)))
+    open_agy.start_over()
+    open_agy.close()
+    start.assert_called_once()
   assert first.startswith("User: One?") and second == first.replace("One?", "Two?"), (first, second)
 
   read_only = DefaultAgentBrain("pi", allow_desktop_actions=False)._build_command()
