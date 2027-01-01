@@ -1,33 +1,33 @@
 # Crua-earraí Tacaithe & Meaisíní Fíorúla
 
-Ar PC le próiseálaí Intel nó AMD, suiteálann tú Omarchy leis an x86 ISO mar a thuairiscítear in [Omarchy a Shuiteáil](02-getting-started.md). Clúdaíonn an chaibidil seo gach rud eile: na meaisíní ARM agus na Macanna a dtacaíonn Omarchy leo, conas é a thriail i meaisín fíorúil, agus na tionscadail phobail a thugann níos faide é.
+Ar PC le próiseálaí Intel nó AMD, suiteálann tú Omarchy leis an ISO x86 mar a thuairiscítear in [Omarchy a Shuiteáil](02-getting-started.md). Clúdaíonn an chaibidil seo gach rud eile: na meaisíní ARM agus na Macanna a dtacaíonn Omarchy leo, agus conas triail a bhaint as i meaisín fíorúil.
 
 ## Meaisíní tacaithe
 
 | Meaisín | Conas a shuiteáil | Nótaí |
 | --- | --- | --- |
-| Apple Silicon Macs (M1, M2, M3, agus an MacBook Neo) | Ó macOS, in aice le macOS | Féach [Omarchy do Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
-| Intel Macs | x86 ISO | Tagann sé in áit macOS. Féach [Intel Macs](05-mac-support.md#intel-macs) |
-| Ríomhairí glúine NVIDIA RTX Spark | ARM ISO | Féach [thíos](#nvidia-rtx-spark-laptops) |
-| NVIDIA DGX Spark | ARM ISO | Féach [thíos](#nvidia-dgx-spark) |
-| Ríomhairí glúine Snapdragon | Snapdragon ISO | Féach [thíos](#snapdragon-laptops) |
-| Raspberry Pi 4 Model B | ARM ISO | Bluetooth agus taispeántais suas go 1440p |
+| Macanna Apple Silicon (M1, M2, M3, agus an MacBook Neo) | Ó macOS, taobh le macOS | Féach [Omarchy do Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
+| Macanna Intel | ISO x86 | Tagann sé in áit macOS. Féach [Macanna Intel](05-mac-support.md#intel-macs) |
+| Ríomhairí glúine NVIDIA RTX Spark | ISO ARM | Féach [thíos](#nvidia-rtx-spark-laptops) |
+| NVIDIA DGX Spark | ISO ARM | Féach [thíos](#nvidia-dgx-spark) |
+| Ríomhairí glúine Snapdragon | ISO Snapdragon | Féach [thíos](#snapdragon-laptops) |
+| Raspberry Pi 4 Model B | ISO ARM | Bluetooth agus taispeántais suas le 1440p |
 
-### NVIDIA RTX Spark laptops
+### Ríomhairí glúine NVIDIA RTX Spark
 
-Tá tacaíocht iomlán ag an ASUS ProArt P14 agus ag an Dell XPS 16 Creator Edition. Suiteáil leis an ARM ISO, mar atá in [Omarchy a Shuiteáil](02-getting-started.md).
+Tá tacaíocht iomlán ag an ASUS ProArt P14 agus ag an Dell XPS 16 Creator Edition. Suiteáil leis an ISO ARM, mar atá in [Omarchy a Shuiteáil](02-getting-started.md). Táimid ag obair ar mheaisíní RTX Spark ó MSI, Lenovo, agus HP a dheimhniú go luath freisin.
 
-Nuashonraigh firmware an ríomhaire glúine ar dtús: ar firmware réamhscaoilte ní féidir leis an NVIDIA GPU tosú, agus tarraingíonn an próiseálaí an deasc ina áit.
+Nuashonraigh firmware an ríomhaire glúine ar dtús: ar firmware réamheisiúna ní féidir leis an GPU NVIDIA tosú, agus tarraingíonn an próiseálaí an deasc ina ionad sin.
 
 ### NVIDIA DGX Spark
 
-Ritheann an DGX Spark deasc iomlán Omarchy, mar sin is féidir leis a bheith mar do ríomhaire laethúil chomh maith le bosca do [mhúnlaí áitiúla](32-ai.md#local-models). Suiteáil leis an ARM ISO. Tá fionraí agus geimhriú múchta ar an meaisín seo, féach [cumhacht, codladh agus geimhriú](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+Ritheann an DGX Spark deasc iomlán Omarchy, mar sin is féidir leis a bheith mar do ríomhaire laethúil chomh maith le bosca do [samhlacha áitiúla](32-ai.md#local-models). Suiteáil leis an ISO ARM. Tá fionraí agus geimhriú múchta ar an meaisín seo, féach [cumhacht, codladh agus geimhriú](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
 
-### Snapdragon laptops
+### Ríomhairí glúine Snapdragon
 
-Suiteáil leis an Snapdragon ISO. Suiteálann Omarchy an firmware fuaime, ceallraí agus grafaicí do do mhúnla, mar sin oibríonn sé fiú ar mheaisín nach raibh Windows air riamh.
+Suiteáil leis an ISO Snapdragon. Suiteálann Omarchy an firmware fuaime, ceallraí, agus grafaicí do do mhúnla, mar sin oibríonn sé fiú ar mheaisín nach raibh Windows riamh air.
 
-Is iad na príomhroghanna ná an **ASUS Zenbook A14** agus an **Zenbook A16**, agus an **Lenovo Yoga Slim 7x** díreach taobh thiar díobh. Gach múnla fíoraithe:
+Is iad na príomhroghanna ná an **ASUS Zenbook A14** agus an **Zenbook A16**, agus an **Lenovo Yoga Slim 7x**. Gach múnla fíoraithe:
 
 | Glúin | Múnlaí |
 | --- | --- |
@@ -39,31 +39,21 @@ Féach [Are We ARM Yet?](https://arewearmyet.com/) le haghaidh tuilleadh eolais.
 
 ### Raspberry Pi 4
 
-Ritheann an Raspberry Pi 4 Model B Omarchy ón ARM ISO, le Bluetooth agus taispeántais suas go 1440p.
+Ritheann an Raspberry Pi 4 Model B Omarchy ón ISO ARM, le Bluetooth agus taispeántais suas le 1440p.
 
 ## Meaisíní fíorúla
 
-Ligeann meaisín fíorúil (VM) duit Omarchy a thriail taobh istigh den chóras oibriúcháin atá á rith agat cheana, gan aon rud a shuiteáil ar do dhiosca.
+Ligeann meaisín fíorúil (VM) duit triail a bhaint as Omarchy taobh istigh den chóras oibriúcháin atá á rith agat cheana féin, gan aon rud a shuiteáil ar do dhiosca.
 
 | Cá háit | Conas |
 | --- | --- |
-| Apple Silicon Mac | Ritheann [Bain triail as Omarchy](https://github.com/omacom/try-omarchy) Omarchy i meaisín fíorúil ar aon Apple Silicon Mac le macOS 15 nó níos nuaí, gan aon rud le deighilt ná le suiteáil taobh le macOS |
+| Mac Apple Silicon | Ritheann [Try Omarchy](https://github.com/omacom/try-omarchy) Omarchy i meaisín fíorúil ar aon Mac Apple Silicon le macOS 15 nó níos nuaí, gan aon rud le deighilt nó le suiteáil taobh le macOS |
 | VirtualBox | [Is féidir leat Omarchy a rith taobh istigh de sin freisin](https://github.com/omacom/omarchy/discussions/176), ach is dócha nach mbeidh an fheidhmíocht iontach |
-| VMware Workstation ar Windows 11 | [Tá Omarchy socraithe taobh istigh de sin freisin](https://github.com/omacom/omarchy/discussions/572) |
+| VMware Workstation ar Windows 11 | [Tá Omarchy curtha ar bun taobh istigh de sin freisin](https://github.com/omacom/omarchy/discussions/572) |
 
-Is féidir leat Omarchy a thriail ar PC fíor freisin gan é a shuiteáil: brúigh `Space` ar scáileán fáilte an tsuiteálaí, mar a thuairiscítear in [Omarchy a Shuiteáil](02-getting-started.md).
+Ar Omarchy cheana féin? Ritheann Omamox níos mó meaisíní Omarchy taobh istigh de, rud atá áisiúil chun rud éigin a thriail nó chun ríomhaire dá chuid féin a thabhairt d'agent. Suiteáil é le `omarchy pkg add omamox`, ansin rith `omarchy vm open`.
 
-## Tionscadail phobail
-
-Déanann baill den phobal iad seo, ní Omarchy féin.
-
-### Steam Deck
-
-Ritheann an Steam Deck ar Arch, rud a chiallaíonn gur féidir leat Omarchy a rith ar do Steam Deck. Tá [script socraithe iomlán agus míniú ar conas é a dhéanamh](https://github.com/aorumbayev/deckarchy) ag Altynbek Orumbayev. Nach iontach an rud é sin!
-
-### NixOS
-
-Is é Omarchy i ndáiríre Arch + Hyprland, ach tá [croílár an tsocraithe aistrithe go NixOS](https://github.com/henrysipp/omarchy-nix) ag Henry Sipp. Mar sin má tá tú tar éis titim go hiomlán le Nix, is pointe tosaigh maith é seo. B'fhéidir go bhfanfaidh sé cothrom le dáta leis na hathruithe is déanaí in Omarchy nó nach bhfanfaidh, ach tá sé sách fionnuar mar sin féin!
+Is féidir leat triail a bhaint as Omarchy ar PC fíor freisin gan é a shuiteáil: brúigh `Space` ar scáileán fáilte an tsuiteálaí, mar a thuairiscítear in [Omarchy a Shuiteáil](02-getting-started.md).
 
 ## Rud éigin eile!
 
