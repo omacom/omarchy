@@ -47,35 +47,21 @@ def parse_server_token(raw: str) -> tuple[str, int | None, str | None, bool] | N
   if not sni or not VALID_DOMAIN.match(sni) or sni.startswith("~"):
     sni = None
   host = host_part.strip()
-  port: int | None = None
-  port_str = ""
-  bracketed = False
-  if host.startswith("["):
-    bracketed = True
-    end = host.find("]")
-    if end == -1:
-      return None
-    rest = host[end + 1:]
-    host = host[1:end]
-    if rest:
-      if not rest.startswith(":") or len(rest) == 1:
-        return None
-      port_str = rest[1:]
-  elif host.count(":") == 1:
-    host, port_str = host.split(":", 1)
-    if not port_str:
-      return None
-  if port_str:
-    if not (port_str.isascii() and port_str.isdigit()):
-      return None
-    port = int(port_str)
-    if not (1 <= port <= 65535):
-      return None
+  port = None
   try:
-    ip = ipaddress.ip_address(host)
+    # A bare IPv6 address has multiple colons. Its port follows a closing bracket.
+    if host.count(":") == 1 or "]:" in host:
+      host, port_str = host.rsplit(":", 1)
+      if not (port_str.isascii() and port_str.isdigit()):
+        return None
+      port = int(port_str)
+      if not (1 <= port <= 65535):
+        return None
+    if host.startswith("[") and host.endswith("]"):
+      ip = ipaddress.IPv6Address(host[1:-1])
+    else:
+      ip = ipaddress.ip_address(host)
   except ValueError:
-    return None
-  if bracketed and ip.version != 6:
     return None
   return (str(ip), port, sni, explicit_dot)
 
