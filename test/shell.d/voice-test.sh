@@ -137,7 +137,6 @@ from omarchy_voice.client import (
 )
 from omarchy_voice.tour import Desktop, Stopped, Tour, key_chords
 from omarchy_voice.engine import (
-  DEFAULT_SPEED,
   ShellOverlayBridge,
   VoiceEngine,
   _is_ack_loop,
