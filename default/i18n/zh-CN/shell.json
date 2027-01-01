@@ -716,7 +716,7 @@
   "network.wifiBand": "WI-FI 频段",
   "network.wifiBandCurrent": "WI-FI 频段: %1",
   "network.wrongPassword": "密码不正确",
-  "notifications.copyCode": "复制验证码",
+  "notifications.copyCode": "复制此码",
   "notifications.copyThisCode": "复制 %1",
   "notifications.minutesAgo": "%1分钟",
   "notifications.noneRecent": "没有最近的通知",
