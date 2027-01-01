@@ -12,6 +12,27 @@ Item {
   required property bool shown
   property var items: []
 
+  function workspaceFor(screen) {
+    var monitor = Hyprland.monitorFor(screen)
+    return monitor?.lastIpcObject.specialWorkspace?.name || monitor?.activeWorkspace?.id
+  }
+
+  component NoteText: Text {
+    property var note
+    readonly property bool syntax: note?.type === "code" && !note.color
+    text: syntax ? Scratch.highlight(note.text, Commons.Color) : note?.text || ""
+    textFormat: syntax ? Text.StyledText : Text.PlainText
+    wrapMode: Text.Wrap
+    font.family: note?.type === "code" ? "monospace" : Commons.Style.fontFamily
+    font.pixelSize: note?.size || 22
+  }
+
+  // Measure the actual wrapping before committing an edit. A click-through card can't scroll.
+  NoteText {
+    id: measure
+    visible: false
+  }
+
   function ink(name, label) {
     var hues = Commons.Color.hues
     var index = ["red", "green", "yellow", "blue", "magenta", "cyan"].indexOf(name)
@@ -22,19 +43,32 @@ Item {
   function apply(payload) {
     try {
       var request = JSON.parse(payload)
-      var screens = Quickshell.screens
-      var focused = Hyprland.focusedMonitor?.name || screens[0]?.name
-      if (request.action === "list") {
-        // An agent can pick up an edit without reading another agent's words.
-        var displays = screens.map(s => ({name: s.name, x: s.x, y: s.y, width: s.width, height: s.height}))
-        return JSON.stringify({screens: displays, focused, items: items.map(item => {
-          var summary = Object.assign({}, item)
-          delete summary.text
-          return summary
-        })})
+      var screens = Quickshell.screens.map(s => ({
+        name: s.name, workspace: workspaceFor(s), x: s.x, y: s.y, width: s.width, height: s.height
+      })).filter(s => s.workspace !== undefined)
+      var focused = Hyprland.focusedMonitor?.name
+      if (request.action === "list") return JSON.stringify({screens, focused, items: Scratch.list(items, screens)})
+      if (request.action === "copy") {
+        var source = items.find(i => i.id === request.id && screens.some(s => s.workspace === i.workspace))
+        var text = request.id === undefined ? request.text : source?.text
+        if (Object.keys(request).length !== 2 || typeof text !== "string" || !text.trim())
+          throw Error("Copy requires literal text or a visible note id")
+        Quickshell.clipboardText = text
+        return JSON.stringify({ok: true})
       }
-      items = Scratch.edit(items, request, screens.map(s => s.name), focused)
-      return JSON.stringify({ok: true, id: request.action === "create" ? items[items.length - 1].id : request.id})
+      var next = Scratch.edit(items, request, screens, focused)
+      var item = request.action === "create" ? next[next.length - 1] : next.find(i => i.id === request.id)
+      if (item?.text) {
+        var screen = screens.find(s => s.workspace === item.workspace)
+        measure.width = screen.width - 28
+        measure.note = item
+        measure.forceLayout()
+        var fits = measure.implicitHeight + 20 <= screen.height
+        measure.note = null
+        if (!fits) throw Error("Note does not fit. Use fewer lines or a smaller font.")
+      }
+      items = next
+      return JSON.stringify({ok: true, id: item?.id || request.id})
     } catch (error) {
       return JSON.stringify({error: error.message})
     }
@@ -46,7 +80,8 @@ Item {
     PanelWindow {
       id: surface
       required property var modelData
-      readonly property var marks: root.items.filter(item => item.screen === modelData.name)
+      readonly property var workspace: root.workspaceFor(modelData)
+      readonly property var marks: root.items.filter(item => item.workspace === workspace)
 
       screen: modelData
       visible: marks.length > 0
@@ -76,24 +111,24 @@ Item {
             visible: mark.label
             x: Math.min(0, surface.width - mark.x - width)
             y: Math.min(0, surface.height - mark.y - height)
-            width: Math.min(surface.width, words.implicitWidth + 28)
-            height: Math.min(surface.height, words.implicitHeight + 20)
+            width: Math.min(surface.width, Math.ceil(words.contentWidth) + 28)
+            height: Math.min(surface.height, Math.ceil(words.contentHeight) + 20)
             radius: 8
             color: Commons.Color.background
             border.color: Commons.Color.accent
             clip: true
 
-            Text {
+            NoteText {
               id: words
               x: 14
               y: 10
-              width: parent.width - 28
-              text: mark.modelData.text || ""
-              textFormat: Text.PlainText
-              wrapMode: Text.Wrap
+              // A newly mapped layer starts at 0x0. Lay out against the output from the first frame.
+              width: surface.modelData.width - 28
+              height: surface.modelData.height - 20
+              horizontalAlignment: Text.AlignLeft
+              elide: Text.ElideRight
+              note: mark.modelData
               color: mark.ink
-              font.family: mark.modelData.type === "code" ? "monospace" : Commons.Style.fontFamily
-              font.pixelSize: mark.modelData.size || 22
             }
           }
 

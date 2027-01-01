@@ -8,11 +8,15 @@ from typing import Callable
 Runner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
 KINDS = ["text", "code", "rectangle", "ellipse", "highlight", "arrow"]
-ACTIONS = ["create", "update", "move", "style", "delete", "clear", "list"]
+ACTIONS = ["create", "update", "move", "style", "delete", "clear", "list", "copy"]
 GUIDE = (
   "Draw only on request, over the desktop without changing the app. For example, to put code on screen, "
   'call with {"action":"create","type":"code","id":"fix","text":"print(42)"}. '
-  "Reuse the id for edits. Use list to find existing IDs. Coordinates are fractions of the screen, "
+  "Reuse the id for edits. To replace one line, update with line (starting at 1) and just its new text. "
+  "List shows visible workspaces and IDs. Clear removes only the focused workspace's marks. "
+  "Only on an explicit copy request, use copy with either a note id or literal text to put it on the clipboard without pasting. "
+  "Omit color for syntax highlighting on code unless asked for a specific color. "
+  "Coordinates are fractions of the screen, "
   "from (0,0) top left to (1,1) bottom right. Give text or code in text, boxes a width and height, "
   "arrows a tip x2,y2. Combine elements for diagrams. Move translates the whole arrow."
 )
@@ -31,6 +35,7 @@ TOOL = {
         "screen": {"type": "string", "description": "Omit unless asked for another monitor. Only use a name from list."},
         **{key: {"type": "number", "minimum": 0, "maximum": 1} for key in ("x", "y", "x2", "y2", "width", "height")},
         "text": {"type": "string"},
+        "line": {"type": "integer", "minimum": 1, "description": "On update, replace only this line with text."},
         "size": {"type": "integer", "minimum": 12, "maximum": 96},
         "color": {"type": "string", "description": "accent, foreground, red, green, blue, cyan, magenta, yellow or #RRGGBB"},
       },
@@ -83,6 +88,46 @@ def _point_at_cursor(run: Runner) -> str | None:
   return None
 
 
+def _last_answer(history: list[dict[str, str]] | None) -> str:
+  return history[-1].get("content", "") if history and history[-1].get("role") == "assistant" else ""
+
+
+def _code_blocks(answer: str) -> list[str]:
+  return re.findall(r"^```[^\n]*\n(.*?)\n```[ \t]*$", answer, re.M | re.S)
+
+
+def _matches(kind: str, run: Runner) -> list[dict]:
+  scene = call({"action": "list"}, run)
+  return [item for item in scene.get("items", []) if item["screen"] == scene.get("focused")
+          and (item["type"] == kind or (kind == "text" and item["type"] == "code"))]
+
+
+def copy_reflex(words: str, run: Runner, match_only: bool, history: list[dict[str, str]] | None) -> str | None:
+  target = re.fullmatch(
+    r"(?:copy|put|place|save|send) (?:your (?:last )?(answer|reply|response)|(?:that|the|this) (code|text|note)|that|it)"
+    r"(?: (?:to|on|in|onto) (?:my |the )?clipboard)?", words, re.I
+  )
+  if not target:
+    return None
+  if match_only:
+    return ""
+  kind = (target[2] or "text").lower()
+  notes = [] if target[1] else _matches("code" if kind == "code" else "text", run)
+  if len(notes) > 1:
+    return "Which note on the scratchpad?"
+  if notes:
+    request = {"action": "copy", "id": notes[0]["id"]}
+  else:
+    answer = _last_answer(history)
+    if kind == "code":
+      blocks = _code_blocks(answer)
+      answer = blocks[0] if len(blocks) == 1 else ""
+    if not answer or kind == "note":
+      return "What would you like me to copy?"
+    request = {"action": "copy", "text": answer}
+  return "Copied." if call(request, run).get("ok") else "I couldn't copy that."
+
+
 def reflex(words: str, run: Runner, match_only: bool, history: list[dict[str, str]] | None) -> str | None:
   if re.fullmatch(r"clear (?:the |your )?(?:screen|scratchpad|overlay|drawings)", words):
     if match_only:
@@ -93,20 +138,14 @@ def reflex(words: str, run: Runner, match_only: bool, history: list[dict[str, st
     return "" if match_only else _point_at_cursor(run)
 
   # Spoken replies skip fenced code. Show exactly what the agent wrote if there is just one block.
-  if history and history[-1].get("role") == "assistant" and re.fullmatch(
-    r"(?:put|show) (?:that|the) (?:corrected )?code on (?:the )?screen", words
-  ):
-    blocks = re.findall(r"^```[^\n]*\n(.*?)\n```[ \t]*$", history[-1].get("content", ""), re.M | re.S)
+  if re.fullmatch(r"(?:put|show) (?:that|the) (?:corrected )?code on (?:the )?screen", words):
+    blocks = _code_blocks(_last_answer(history))
     if len(blocks) != 1:
       return None
     if match_only:
       return ""
-    items = call({"action": "list"}, run).get("items", [])
-    notes = [item for item in items if item["type"] == "code"]
-    if len(notes) > 1:
-      return None
-    request = {"action": "update", "id": notes[0]["id"]} if notes else {"action": "create", "type": "code"}
-    return "Here it is." if call({**request, "text": blocks[0]}, run).get("ok") else "I couldn't show the code."
+    request = {"action": "create", "type": "code", "text": blocks[0]}
+    return "Here it is." if call(request, run).get("ok") else "I couldn't show the code."
 
   change = re.fullmatch(r"make (?:that|the) (text|code)(?: (red|green|blue|yellow|cyan|magenta))?(?:(?: and)? (bigger|larger|smaller))?", words)
   remove = re.fullmatch(r"(?:remove|erase|delete) (?:that|the) (arrow|highlight|rectangle|ellipse)", words)
@@ -117,8 +156,7 @@ def reflex(words: str, run: Runner, match_only: bool, history: list[dict[str, st
 
   # Don't send a missed edit to the desktop command model. It can hear "bigger" as brightness.
   kind = (change or remove)[1]
-  matches = [item for item in call({"action": "list"}, run).get("items", [])
-             if item["type"] == kind or (kind == "text" and item["type"] == "code")]
+  matches = _matches(kind, run)
   if not matches:
     return "I don't see that on the scratchpad."
   if len(matches) > 1:

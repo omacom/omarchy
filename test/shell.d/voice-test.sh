@@ -96,19 +96,42 @@ pass "VoiceModel.js parses payloads and handles invalid input safely"
 
 node - "$ROOT/shell/plugins/voice/Scratchpad.js" <<'JS'
 const assert = require("node:assert/strict")
-const { edit } = require(process.argv[2])
+const { edit, list, highlight } = require(process.argv[2])
+const code = 'if x < 42:\n  return "<img>" # a & b'
+const colors = {magenta: "#112233", warning: "#445566", cyan: "#778899", accent: "#aabbcc"}
+const styled = highlight(code, colors)
+for (const color of Object.values(colors)) assert.ok(styled.includes(color))
+assert.ok(styled.includes("<br>&nbsp;&nbsp;"))
+assert.ok(styled.includes("&lt;img&gt;") && styled.includes("&amp;") && !styled.includes("<img>"))
+const zig = highlight('pub fn size(comptime T: type, n: u32) usize { return @sizeOf(T) * n; }', colors)
+for (const token of ["pub", "comptime", "u32", "usize", "@sizeOf"]) assert.ok(zig.includes(">" + token + "</font>"))
+const screens = [{name: "left", workspace: 1}, {name: "right", workspace: 11}]
 let items = []
 function apply(request, focused = "left") {
-  items = edit(items, request, ["left", "right"], focused)
+  items = edit(items, request, screens, focused)
 }
 apply({action: "create", id: "fix", type: "code", text: "a < b"})
 apply({action: "create", id: "tip", type: "arrow", x: 0.25, y: 0.25, x2: 0.5, y2: 0.5})
 apply({action: "style", id: "fix", color: "red", size: 32}, "right")
 apply({action: "update", id: "fix", text: "a <= b"})
-assert.deepEqual(items[0], {id: "fix", type: "code", x: 0.1, y: 0.1, screen: "left", color: "red", size: 32, text: "a <= b"})
+assert.deepEqual(items[0], {id: "fix", type: "code", x: 0.1, y: 0.1, workspace: 1, color: "red", size: 32, text: "a <= b"})
+apply({action: "update", id: "fix", text: "if ok:\n  run()\ndone()"})
+apply({action: "update", id: "fix", line: 2, text: "  wait()"})
+for (const change of [{line: 0}, {line: 4}, {line: 1.5}, {line: 1, text: "a\nb"}])
+  assert.throws(() => apply({action: "update", id: "fix", text: "bad", ...change}))
+assert.equal(items[0].text, "if ok:\n  wait()\ndone()")
+assert.equal(list(items, screens)[0].lines, 3)
+assert.equal(list(items, screens)[0].text, undefined)
 apply({action: "move", id: "tip", screen: "right", x: 0.5})
 assert.equal(items[1].x2, 0.75)
-assert.equal(items[1].screen, "right")
+assert.equal(list(items, screens)[1].screen, "right")
+screens[0].workspace = 2
+assert.deepEqual(list(items, screens).map(item => item.id), ["tip"])
+assert.throws(() => apply({action: "delete", id: "fix"}))
+apply({action: "create", type: "text", text: "Only here"})
+apply({action: "clear"})
+assert.deepEqual(items.map(item => item.id), ["fix", "tip"])
+screens[0].workspace = 1
 assert.throws(() => apply({action: "create", id: "fix", type: "text", text: "duplicate"}))
 assert.throws(() => apply({action: "style", id: "fix", size: 0}))
 assert.throws(() => apply({action: "move", id: "tip", y: 0.9}))
@@ -122,9 +145,11 @@ apply({action: "delete", id: first})
 apply({action: "create", type: "text", text: "Two"})
 assert.ok(items[1].id && items[1].id !== first)
 apply({action: "clear"})
+assert.deepEqual(items.map(item => item.id), ["tip"])
+apply({action: "clear"}, "right")
 assert.deepEqual(items, [])
 JS
-pass "Omi edits marks by id across focus changes and moves both ends of an arrow"
+pass "Omi edits just the requested line, moves arrows and clears only the focused workspace"
 
 # 2. Zero-config Python client, discovery security, barge-in, and engine tests
 PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
@@ -595,25 +620,42 @@ try:
         list(model.stream_reply("Put the corrected code on screen", []))
     run.assert_called_once_with(["omarchy-shell", "voice", "scratchpad", json.dumps(note)])
     run.reset_mock()
+    copy = {"action": "copy", "text": "echo '$x'\na < b"}
+    for model, prompt in ((brain, "Explain that code"), (rbrain, "Copy that code"), (brain, "Put a snippet on my clipboard")):
+      with patch.object(model, "_open_stream", side_effect=[asked("scratchpad", **copy), stream({"content": "OK."})]):
+        list(model.stream_reply(prompt, []))
+    run.assert_called_once_with(["omarchy-shell", "voice", "scratchpad", json.dumps(copy)])
+    run.reset_mock()
+    assert try_local_reflex("Copy that code", match_only=True) == ""
     edit = "Make that text red and bigger."
     assert try_local_reflex(edit, match_only=True) == ""
     run.assert_not_called()
     # A missing or ambiguous target must not fall through to an unrelated desktop command.
-    for items in ([], [{"type": "text"}, {"type": "code"}]):
-      run.return_value = subprocess.CompletedProcess([], 0, json.dumps({"items": items}))
+    left = {"id": "fix", "screen": "left", "type": "code", "size": 20}
+    right = {"id": "old", "screen": "right", "type": "code"}
+    for items in ([], [right], [left, {"type": "text", "screen": "left"}]):
+      run.return_value = subprocess.CompletedProcess([], 0, json.dumps({"focused": "left", "items": items}))
       assert try_local_reflex(edit)
       run.assert_called_once()
       assert json.loads(run.call_args.args[0][-1]) == {"action": "list"}
       run.reset_mock()
-    run.side_effect = [subprocess.CompletedProcess([], 0, '{"items":[{"id":"fix","type":"code","size":20}]}'),
+    run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps({"focused": "left", "items": [left, right]})),
                        subprocess.CompletedProcess([], 0, '{"ok":true}')]
     assert try_local_reflex(edit) == "Done."
     assert json.loads(run.call_args.args[0][-1]) == {"action": "style", "id": "fix", "size": 25, "color": "red"}
-    history = [{"role": "assistant", "content": "Try this.\n```py\nprint('Hi')\n```"}]
-    run.side_effect = [subprocess.CompletedProcess([], 0, '{"items":[{"id":"fix","type":"code"}]}'),
+    run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps({"focused": "left", "items": [left, right]})),
                        subprocess.CompletedProcess([], 0, '{"ok":true}')]
+    assert try_local_reflex("Copy that code to my clipboard.") == "Copied."
+    assert json.loads(run.call_args.args[0][-1]) == {"action": "copy", "id": "fix"}
+    history = [{"role": "assistant", "content": "Try this.\n```py\nprint('Hi')\n```"}]
+    run.side_effect = [subprocess.CompletedProcess([], 0, '{"ok":true}')]
+    assert try_local_reflex("Copy your last answer", history=history) == "Copied."
+    assert json.loads(run.call_args.args[0][-1]) == {"action": "copy", "text": history[0]["content"]}
+    run.reset_mock()
+    run.side_effect = [subprocess.CompletedProcess([], 0, '{"ok":true}')]
     assert try_local_reflex("Put the corrected code on screen", history=history)
-    assert json.loads(run.call_args.args[0][-1]) == {"action": "update", "id": "fix", "text": "print('Hi')"}
+    run.assert_called_once()
+    assert json.loads(run.call_args.args[0][-1]) == {"action": "create", "type": "code", "text": "print('Hi')"}
     history[0]["content"] += "\n```py\nprint(2)\n```"
     assert try_local_reflex("Put the corrected code on screen", history=history) is None
     scene = {"screens": [{"name": "left", "x": -1280, "y": 0, "width": 1280, "height": 720}]}

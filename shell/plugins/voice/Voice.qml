@@ -316,6 +316,13 @@ Item {
       if (!root.opened || root.shell?.sessionLocked) return JSON.stringify({error: "Omi is closed"})
       return pad.apply(payloadJson)
     }
+    function clearScratchpad(): string {
+      return pad.apply('{"action":"clear"}')
+    }
+    function resetScratchpad(): string {
+      pad.items = []
+      return "ok"
+    }
     function refresh(): string {
       root.refreshFromFile()
       return "ok"

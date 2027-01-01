@@ -268,6 +268,9 @@ _POLITE_PREFIX = (
   r"|please|can you|could you|would you|just)(?:[\s,]+|$)"
 )
 _POLITE_PREFIX_RE = re.compile(rf"^(?:no(?:[\s,]+|$)|{_POLITE_PREFIX})+", re.IGNORECASE)
+_COPY_REQUEST = re.compile(
+  rf"^(?:{_POLITE_PREFIX})*(?:copy\b|(?:put|place|save|send)\b.+\bclipboard\b)", re.IGNORECASE
+)
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#]\S*)?)$", re.IGNORECASE)
 
 _SPOKEN_WORKSPACE_NUMBERS = {
@@ -710,6 +713,8 @@ def try_local_reflex(
       return reply[:1].upper() + reply[1:]
     return f"That didn't work. {(proc.stderr or proc.stdout).strip()[-200:]}".strip()
 
+  if _COPY_REQUEST.match(user_text.strip()):
+    return scratchpad.copy_reflex(cleaned, run, match_only, history)
   if (reply := scratchpad.reflex(lower, run, match_only, history)) is not None:
     return reply
 
@@ -1471,7 +1476,9 @@ class LocalModelBrain:
                   return
                 result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
         elif fn_name == "scratchpad" and isinstance(parsed_args, dict):
-          if self.allow_desktop_actions:
+          if parsed_args.get("action") == "copy" and not _COPY_REQUEST.match(user_text.strip()):
+            result = "blocked: copying requires an explicit clipboard request."
+          elif self.allow_desktop_actions:
             result = json.dumps(scratchpad.call(parsed_args, _run_quiet))
           else:
             result = "blocked: desktop actions are disabled for remote speech transcripts."
@@ -2949,7 +2956,7 @@ class PreferredVoiceBrain:
   def start_over(self) -> None:
     self.agent_brain.start_over()
     if self.allow_desktop_actions:
-      scratchpad.call({"action": "clear"}, _run_quiet)
+      _run_quiet(["omarchy-shell", "voice", "resetScratchpad"])
     self.worker.stop()
     self.worker.past.clear()
     self.worker.where = self.worker.window = ""
