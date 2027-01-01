@@ -2220,6 +2220,10 @@ assert time.monotonic() - started < 2, "a command with many escapes is shown at 
 
 for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
   assert accepts_answer(transcript), transcript
+for language, pattern in (("es", "¿{}?"), ("es", "¿{}"), ("en", "{}?"), ("ja", "{}？"), ("el", "{};"), ("es", "{}⁈")):
+  yes = voice_phrase(language, "voice.confirmAnswers").split("|")[0].capitalize()
+  assert accepts_answer(yes, language), yes
+  assert not accepts_answer(pattern.format(yes), language), pattern
 for transcript in ("", "no", "cancel", "stop", "did you say yes", "yes, but wait", "yes yes", "confirm it later"):
   assert not accepts_answer(transcript), transcript
 for language, yes, no in (("de", "Ja", "Nein"), ("es-MX", "Sí", "No"), ("ja", "はい。", "いいえ。")):
@@ -2227,6 +2231,26 @@ for language, yes, no in (("de", "Ja", "Nein"), ("es-MX", "Sí", "No"), ("ja", "
   assert accepts_answer("confirm", language)
   assert not accepts_answer(no, language)
 from omarchy_voice.language import is_local_stop_phrase
+import unicodedata
+
+def stop_word(code):
+  return voice_phrase(code, "voice.stopPhrases").split("|")[0]
+
+for code, word in (("es", "¡" + stop_word("es") + "!"),
+                   ("fr", unicodedata.normalize("NFD", stop_word("fr"))),
+                   ("uz", stop_word("uz").replace("ʻ", "'"))):
+  assert is_local_stop_phrase(code, word), word
+  assert not is_local_stop_phrase(code, word + " now")
+  assert not is_local_stop_phrase(code, word + "?")
+for mark in (";", "\u037e"):
+  assert not is_local_stop_phrase("el", stop_word("el") + mark)
+assert is_local_stop_phrase("es", stop_word("es") + ";")
+assert not is_local_stop_phrase("es", f"¿{stop_word('es')}?"), "a question stops nothing"
+new_chat = voice_phrase("es", "voice.newConversationPhrases").split("|")[0]
+assert _wants_new_conversation("es", f"Omi; {new_chat}")
+assert _wants_new_conversation("es", f"Omi, ¡{new_chat}!")
+assert not _wants_new_conversation("es", f"Omi, ¿{new_chat}?")
+assert not _wants_new_conversation("es", "Omi, " + unicodedata.normalize("NFD", new_chat) + "?")
 assert is_local_stop_phrase("ja", "やめて。")
 assert is_local_stop_phrase("ja", "止めて！")
 assert is_local_stop_phrase("zh-CN", "停下。")
