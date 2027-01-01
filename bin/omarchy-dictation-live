@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle whether Omarchy Dictation types as you speak or when you stop
+# omarchy:args=[toggle|on|off]
+# omarchy:examples=omarchy dictation live | omarchy dictation live off | omarchy dictation live on
+
+case ${1:-toggle} in
+toggle | on | off) omarchy-toggle dictation-live "${1:-toggle}" ;;
+*)
+  echo "Usage: omarchy-dictation-live [toggle|on|off]" >&2
+  exit 1
+  ;;
+esac || exit 1
+
+if omarchy-toggle-enabled dictation-live; then
+  echo "Live dictation is on"
+else
+  echo "Live dictation is off"
+fi

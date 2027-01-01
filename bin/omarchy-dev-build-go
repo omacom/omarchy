@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# omarchy:summary=Build an Omarchy Go core module using PATH Go or mise
+# omarchy:args=<module-dir> <output-path>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+if (( $# != 2 )); then
+  echo "Usage: omarchy-dev-build-go <module-dir> <output-path>" >&2
+  exit 2
+fi
+
+dir=$1
+out=$(realpath -m -- "$2")
+
+# An inactive mise shim is on PATH, but `go` cannot run until a config selects
+# a version. Probe in the module directory, where the build itself runs, so a
+# project Go selected by the caller's cwd cannot hide an unusable shim here.
+if command -v go >/dev/null && (cd "$dir" && go version >/dev/null 2>&1); then
+  (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$out" .)
+  exit $?
+fi
+
+# Otherwise ask mise to reuse an installed Go (works offline) or install latest
+# without modifying ~/.config/mise/config.toml. Go's GOTOOLCHAIN=auto handles
+# go.mod version/toolchain directives from there.
+if command -v mise >/dev/null; then
+  ver=$(mise ls --installed --no-header go 2>/dev/null | awk '$2 ~ /^[0-9]/ { print $2 }' | LC_ALL=C sort -V | tail -n1 || true)
+  spec="go@${ver:-latest}"
+  mise_go() {
+    (cd "$dir" && MISE_AUTO_INSTALL=1 MISE_EXEC_AUTO_INSTALL=1 MISE_MINIMUM_RELEASE_AGE=0 mise x "$spec" -- go "$@")
+  }
+  if mise_go version >/dev/null 2>&1; then
+    CGO_ENABLED=0 mise_go build -trimpath -o "$out" .
+    exit $?
+  fi
+fi
+
+exit 1

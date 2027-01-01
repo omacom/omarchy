@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# omarchy:summary=Enable or disable hardware-bound TPM2 disk encryption unlock
-# omarchy:args=[status]
+# omarchy:summary=Lock or unlock the encrypted disk to this computer with its TPM2 chip
+# omarchy:args=[status|--interactive]
 # omarchy:requires-sudo=true
 
 # Passphrases live in variables; never trace them.
@@ -19,7 +19,7 @@ if (( EUID != 0 )) && [[ -n ${OMARCHY_SECURITY_TPM_TEST_ROOT:-} ]]; then
 fi
 
 usage() {
-  echo "Usage: omarchy-security-tpm [status]" >&2
+  echo "Usage: omarchy-security-tpm [status|--interactive]" >&2
   exit 2
 }
 
@@ -215,26 +215,37 @@ show_status() {
   fi
 }
 
-present_recovery_key() {
-  local user key_file home_dir reply recovery_key=""
-  user=$(target_user)
+recovery_key_file() {
+  local user=$1 home_dir
   if [[ -n $TEST_ROOT ]]; then
     home_dir="${TEST_ROOT}/home/${user}"
   else
     home_dir=$(getent passwd "$user" | cut -d: -f6) || return 1
   fi
   [[ -n $home_dir ]] || return 1
-  key_file="${home_dir}/.local/state/omarchy/disk-recovery-key"
+  printf '%s\n' "${home_dir}/.local/state/omarchy/disk-recovery-key"
+}
 
+# The new recovery key waiting to be saved, or nothing.
+staged_recovery_key() {
+  local user key_file
+  user=$(target_user)
+  key_file=$(recovery_key_file "$user") || return 1
   if (( EUID == 0 )) && [[ $user != "root" ]]; then
-    recovery_key=$(runuser -u "$user" -- sh -c '
+    runuser -u "$user" -- sh -c '
       if [ -f "$1" ] && [ ! -L "$1" ]; then
         tr -d "[:space:]" <"$1"
       fi
-    ' _ "$key_file") || return 1
+    ' _ "$key_file"
   elif [[ -f $key_file && ! -L $key_file ]]; then
-    recovery_key=$(tr -d '[:space:]' <"$key_file") || return 1
+    tr -d '[:space:]' <"$key_file"
   fi
+}
+
+present_recovery_key() {
+  local key_file reply recovery_key
+  key_file=$(recovery_key_file "$(target_user)") || return 1
+  recovery_key=$(staged_recovery_key) || return 1
   if [[ -z $recovery_key ]]; then
     echo "Keep your existing disk recovery key."
     return 0
@@ -251,13 +262,104 @@ present_recovery_key() {
   fi
 }
 
-enable_tpm() {
-  local root_uuid=$1 bare_slots=$2
-  if drive_password_change_pending "$root_uuid"; then
+# Take the lock, check that the disk can change, and read what it has now.
+prepare() {
+  local preflight line
+  mode="" bare_slots="" disabling=0 omarchy_recovery=0 other_recovery=0
+  local root_uuid=""
+
+  acquire_password_lock
+  if ! tpm2_state --active && ! has_tpm2_hardware; then
+    echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
+    exit 1
+  fi
+  ensure_sudo
+  preflight=$(run_tpm2_helper __preflight) || exit 1
+  while IFS= read -r line; do
+    case "$line" in
+      MODE=*) mode=${line#MODE=} ;;
+      UUID=*) root_uuid=${line#UUID=} ;;
+      BARE_SLOTS=*) bare_slots=${line#BARE_SLOTS=} ;;
+      DISABLING=*) disabling=${line#DISABLING=} ;;
+      OMARCHY_RECOVERY=*) omarchy_recovery=${line#OMARCHY_RECOVERY=} ;;
+      OTHER_RECOVERY=*) other_recovery=${line#OTHER_RECOVERY=} ;;
+    esac
+  done <<<"$preflight"
+  if [[ $mode == "enable" ]] && drive_password_change_pending "$root_uuid"; then
     echo "A disk password change is incomplete. Run omarchy security password first." >&2
     exit 1
   fi
+}
 
+# Do it in the full-screen disk lock panel, which runs `omarchy-security-tpm
+# panel` as root behind one authorization prompt. When the shell can't show it,
+# this opens a terminal.
+open_panel() {
+  if [[ $(omarchy-shell omarchy.disklock open 2>/dev/null) != "ok" ]]; then
+    exec omarchy-launch-floating-terminal-with-presentation omarchy-security-tpm
+  fi
+}
+
+# What the disk lock panel runs, as root through pkexec. Prints one event per
+# line and reads one password per line; an empty line or the end of stdin
+# cancels. Whatever goes wrong is explained on stderr.
+#   enable <slots>                         a password will lock the disk
+#   disable <has recovery key> <resuming>  a password will undo that, or finish
+#                                          undoing it after an interruption
+#   wrong                                  that password opens nothing
+#   done | done recovery | done unread     finished, with a new key to save, or
+#                                          one that couldn't be read back
+run_panel() {
+  if (( EUID == 0 )); then
+    # pkexec clears the environment, and root runs only the packaged Omarchy.
+    export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+    export OMARCHY_PATH=/usr/share/omarchy
+    [[ ${PKEXEC_UID:-} =~ ^[0-9]+$ ]] || usage
+    SUDO_USER=$(id -nu "$PKEXEC_UID")
+  elif [[ -z $TEST_ROOT ]]; then
+    usage
+  fi
+
+  prepare
+  local user password status reason recovery_key
+  local -a change slots
+  user=$(target_user)
+  if [[ $mode == "enable" ]]; then
+    IFS=, read -ra slots <<<"$bare_slots"
+    change=(enroll --stage-for "$user")
+    echo "enable ${#slots[@]}"
+  else
+    change=(disable --clear-staged-for "$user")
+    echo "disable $omarchy_recovery $disabling"
+  fi
+
+  while IFS= read -r password && [[ -n $password ]]; do
+    if [[ $mode == "enable" ]]; then
+      sync_boot_images </dev/null >&2
+    fi
+    status=0
+    reason=$(printf '%s\0' "$password" | run_tpm2_helper "${change[@]}" 2>&1 >/dev/null) || status=$?
+    password=""
+    if (( status == 0 )); then
+      if [[ $mode == "disable" ]]; then
+        echo "done"
+      elif ! recovery_key=$(staged_recovery_key); then
+        echo "done unread"
+      else
+        echo "done${recovery_key:+ recovery}"
+      fi
+      return 0
+    elif (( status == 2 )); then
+      echo "wrong"
+    else
+      echo "${reason:-The change stopped before it finished. Try again.}" >&2
+      return 1
+    fi
+  done
+}
+
+enable_tpm() {
+  local bare_slots=$1
   local -a bare_slot_list=()
   if [[ -n $bare_slots ]]; then
     IFS=, read -ra bare_slot_list <<<"$bare_slots"
@@ -358,9 +460,10 @@ disable_tpm() {
 
 case "${1:-}" in
   -h | --help)
-    echo "Usage: omarchy-security-tpm [status]"
+    echo "Usage: omarchy-security-tpm [status|--interactive]"
     echo ""
-    echo "Interactively enable or disable hardware-bound TPM2 disk encryption unlock."
+    echo "Lock the encrypted disk to this computer with its TPM2 chip, or undo that."
+    echo "Pass '--interactive' to do it in a full-screen panel instead of the terminal."
     echo "Pass 'status' to check whether TPM2 disk unlock is enabled or disabled."
     exit 0
     ;;
@@ -369,29 +472,20 @@ case "${1:-}" in
     show_status
     exit 0
     ;;
+  panel)
+    (( $# == 1 )) || usage
+    run_panel
+    ;;
+  --interactive)
+    (( $# == 1 )) || usage
+    open_panel
+    ;;
   "")
-    acquire_password_lock
-    if ! tpm2_state --active && ! has_tpm2_hardware; then
-      echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
-      exit 1
-    fi
-    ensure_sudo
-    preflight=$(run_tpm2_helper __preflight) || exit 1
-    mode="" root_uuid="" bare_slots="" disabling=0 omarchy_recovery=0 other_recovery=0
-    while IFS= read -r line; do
-      case "$line" in
-        MODE=*) mode=${line#MODE=} ;;
-        UUID=*) root_uuid=${line#UUID=} ;;
-        BARE_SLOTS=*) bare_slots=${line#BARE_SLOTS=} ;;
-        DISABLING=*) disabling=${line#DISABLING=} ;;
-        OMARCHY_RECOVERY=*) omarchy_recovery=${line#OMARCHY_RECOVERY=} ;;
-        OTHER_RECOVERY=*) other_recovery=${line#OTHER_RECOVERY=} ;;
-      esac
-    done <<<"$preflight"
+    prepare
     if [[ $mode == "disable" ]]; then
       disable_tpm "$disabling" "$omarchy_recovery" "$other_recovery"
     else
-      enable_tpm "$root_uuid" "$bare_slots"
+      enable_tpm "$bare_slots"
     fi
     ;;
   *)

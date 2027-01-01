@@ -8,4 +8,9 @@ if (($# == 0)); then
   exit 1
 fi
 
+if [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-notification-dismiss <summary>"
+  exit 0
+fi
+
 omarchy-shell -q notifications dismiss "$1"

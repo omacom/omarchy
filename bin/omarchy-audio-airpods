@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Follow and set the listening mode of connected AirPods for the audio panel
+# omarchy:group=audio
+# omarchy:args=<bluetooth-address>
+# omarchy:hidden=true
+
+"""Speak the AirPods' own protocol (AAP) over L2CAP, as LibrePods documents it.
+
+Prints a JSON line with the listening mode and battery levels whenever they
+change, and sets the mode named on each line of stdin. Runs until stdin closes
+or the AirPods disconnect.
+"""
+
+import json
+import os
+import select
+import socket
+import sys
+import time
+
+PSM = 0x1001
+HANDSHAKE = bytes.fromhex("00000400010002000000000000000000")
+# Enables Adaptive, which AirPods otherwise answer with another mode.
+FEATURES = bytes.fromhex("040004004d00d700000000000000")
+SUBSCRIBE = bytes.fromhex("040004000f00ffffffffff")
+
+BATTERY = bytes.fromhex("040004000400")
+LISTENING_MODE = bytes.fromhex("0400040009000d")
+
+MODES = {"anc": 2, "transparency": 3, "adaptive": 4}
+PARTS = {1: "single", 2: "right", 4: "left"}
+DISCONNECTED = 4
+# AirPods take up to two seconds to confirm a mode. Until then the one asked for
+# stands; afterwards their own report does, so a refused mode does not stick.
+SETTLE_SECONDS = 3
+
+
+def parse(packet):
+    """The state a packet carries, or {} for the many that carry none of ours."""
+    if packet.startswith(LISTENING_MODE) and len(packet) > 7:
+        return {"mode": next((name for name, value in MODES.items() if value == packet[7]), "")}
+    if packet.startswith(BATTERY) and len(packet) > 6:
+        # A count, then per part: id, 1, level, charging status, 1.
+        parts = [packet[i:i + 5] for i in range(7, 7 + packet[6] * 5, 5)]
+        return {"battery": {
+            PARTS[part[0]]: part[2]
+            for part in parts
+            if len(part) == 5 and part[0] in PARTS and part[3] != DISCONNECTED
+        }}
+    return {}
+
+
+def follow(sock):
+    state = {}
+    reported = ""
+    settles = None
+    while True:
+        wait = None if settles is None else max(0, settles - time.monotonic())
+        ready, _, _ = select.select([sock, sys.stdin], [], [], wait)
+        update = {}
+        if sock in ready:
+            packet = sock.recv(4096)
+            if not packet:
+                return
+            update = parse(packet)
+            reported = update.get("mode", reported)
+            if settles is not None:
+                update.pop("mode", None)
+        if sys.stdin in ready:
+            names = os.read(sys.stdin.fileno(), 4096).decode().split()
+            if not names:
+                return
+            if names[-1] in MODES:
+                sock.send(LISTENING_MODE + bytes([MODES[names[-1]], 0, 0, 0]))
+                update["mode"] = names[-1]
+                settles = time.monotonic() + SETTLE_SECONDS
+        elif settles is not None and time.monotonic() >= settles:
+            update["mode"] = reported
+            settles = None
+        if update:
+            state.update(update)
+            print(json.dumps(state), flush=True)
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("Usage: omarchy-audio-airpods <bluetooth-address>")
+    try:
+        with socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP) as sock:
+            sock.settimeout(5)
+            sock.connect((sys.argv[1], PSM))
+            for packet in (HANDSHAKE, FEATURES, SUBSCRIBE):
+                sock.send(packet)
+            follow(sock)
+    except OSError as error:
+        sys.exit(f"AirPods: {error}")
+
+
+if __name__ == "__main__":
+    main()

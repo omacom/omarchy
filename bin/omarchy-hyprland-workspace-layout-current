@@ -3,6 +3,11 @@
 # omarchy:summary=Print the layout of a workspace: dwindle, floating, or scrolling
 # omarchy:args=[workspace-id]
 
+if (( $# > 1 )) || { (( $# == 1 )) && [[ ! $1 =~ ^[1-9][0-9]*$ ]]; }; then
+  echo "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" >&2
+  exit 1
+fi
+
 if [[ -n $1 ]]; then
   WORKSPACE_ID=$1
   TILED_LAYOUT=$(hyprctl workspaces -j | jq -r --arg id "$WORKSPACE_ID" 'first(.[] | select((.id | tostring) == $id) | .tiledLayout) // empty')
