@@ -49,12 +49,20 @@ BarWidget {
   readonly property bool multipleInputs: (inputState.methods || []).length > 1
   readonly property string inputLabel: KeyboardLayoutModel.inputLabel(inputState, layoutLabel)
 
+  readonly property bool pollingPaused: !root.bar || root.bar.sessionLocked || root.bar.barHidden
+  property bool refreshDeferred: false
+
   // A query already in flight was started before this event, so it may read the
   // layout the switch replaced. Remember the request and re-run once it lands
   // rather than dropping it; nothing else would correct the label afterwards.
   property bool refreshPending: false
 
   function refresh() {
+    if (pollingPaused) {
+      refreshDeferred = true
+      return
+    }
+    refreshDeferred = false
     if (queryProc.running) {
       refreshPending = true
       return
@@ -62,6 +70,19 @@ BarWidget {
 
     refreshPending = false
     queryProc.running = true
+  }
+
+  onPollingPausedChanged: {
+    if (pollingPaused) {
+      if (refreshTimer.running) {
+        refreshTimer.stop()
+        refreshDeferred = true
+      }
+      return
+    }
+    if (refreshDeferred || !keyboardName || keyboardUnresolved || !InputDevices.healthy) {
+      refresh()
+    }
   }
 
   // Keyboards someone can actually type on, which is not everything Hyprland
@@ -104,7 +125,7 @@ BarWidget {
     if (!root.bar || root.layoutCount < 2 || root.syncNames.length === 0) return
     const next = (root.layoutIndex + 1) % root.layoutCount
     root.bar.run(root.syncNames.map(name =>
-      "hyprctl switchxkblayout " + Util.shellQuote(name) + " " + next).join("; "))
+      "hyprctl switchxkblayout -- " + Util.shellQuote(name) + " " + next).join("; "))
     refreshTimer.restart()
   }
 
@@ -139,7 +160,10 @@ BarWidget {
       }
 
       stallTimer.stop()
-      if (root.refreshPending) root.refresh()
+      if (root.refreshPending) {
+        root.refreshPending = false
+        root.refresh()
+      }
     }
     stdout: StdioCollector {
       waitForEnd: true
@@ -227,7 +251,8 @@ BarWidget {
     interval: 5000
     onTriggered: {
       queryProc.running = false
-      refreshTimer.restart()
+      if (root.pollingPaused) root.refreshDeferred = true
+      else refreshTimer.restart()
     }
   }
 
@@ -245,7 +270,7 @@ BarWidget {
   // forever for an answer only a device change can alter.
   Timer {
     interval: 10000
-    running: !root.keyboardName || root.keyboardUnresolved || !InputDevices.healthy
+    running: !root.pollingPaused && (!root.keyboardName || root.keyboardUnresolved || !InputDevices.healthy)
     repeat: true
     onTriggered: root.refresh()
   }

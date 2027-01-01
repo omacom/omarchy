@@ -5,23 +5,25 @@ import Quickshell.Wayland
 import qs.Commons
 
 // Fullscreen shutdown/reboot cover: fades straight from the desktop into the
-// exact Omarchy logo screen Plymouth renders (/var/lib/omarchy/login/shutdown.png,
-// falling back to default/plymouth/shutdown.png), matching Plymouth's
+// exact screen Plymouth renders (the theme's shutdown-picture.png or shutdown.png in
+// /var/lib/omarchy/login, falling back to default/plymouth/shutdown.png), matching Plymouth's
 // device-scale and integer-scale geometry so the handoff from Hyprland to
 // Plymouth has no black gap or icon jump.
 Item {
   id: root
 
   readonly property size referenceCanvasSize: Qt.size(3840, 2160)
-  readonly property string themedImageUrl: Util.fileUrl("/var/lib/omarchy/login/shutdown.png")
-  readonly property string fallbackImageUrl: {
+  // Tried in the order default/plymouth/omarchy.script does.
+  readonly property var imageUrls: {
+    var paths = ["/var/lib/omarchy/login/shutdown-picture.png", "/var/lib/omarchy/login/shutdown.png"]
     var path = Quickshell.env("OMARCHY_PATH")
-    return path ? Util.fileUrl(path + "/default/plymouth/shutdown.png") : ""
+    if (path) paths.push(path + "/default/plymouth/shutdown.png")
+    return paths.map(Util.fileUrl)
   }
 
   property bool active: false
   property bool fadeStarted: false
-  property bool useFallback: false
+  property int imageIndex: 0
   property real coverOpacity: 0
 
   // Mirror plymouth 26.134's ply_guess_device_scale / get_device_scale (libply
@@ -68,7 +70,7 @@ Item {
       fadeIn.stop()
       coverOpacity = 0
       fadeStarted = false
-      useFallback = false
+      imageIndex = 0
       active = true
       safetyTimer.restart()
       Qt.callLater(startFadeIfReady)
@@ -83,7 +85,7 @@ Item {
     fadeIn.stop()
     active = false
     fadeStarted = false
-    useFallback = false
+    imageIndex = 0
     coverOpacity = 0
   }
 
@@ -126,7 +128,7 @@ Item {
       required property var modelData
       readonly property real imageUnit: root.imageUnitFor(Hyprland.monitorFor(modelData), modelData)
       readonly property bool imageReady: shutdownImage.status === Image.Ready ||
-        (shutdownImage.status === Image.Error && (root.useFallback || !root.fallbackImageUrl))
+        (shutdownImage.status === Image.Error && root.imageIndex === root.imageUrls.length - 1)
 
       screen: modelData
       // Keep the window surface transparent and animate opacity on the inner
@@ -162,14 +164,14 @@ Item {
           anchors.centerIn: parent
           width: implicitWidth * panel.imageUnit
           height: implicitHeight * panel.imageUnit
-          source: root.useFallback ? root.fallbackImageUrl : root.themedImageUrl
+          source: root.imageUrls[root.imageIndex]
           cache: false
-          smooth: false
+          smooth: panel.imageUnit !== Math.round(panel.imageUnit)
           asynchronous: true
           onStatusChanged: {
-            if (status === Image.Error && !root.useFallback && root.fallbackImageUrl) {
-              root.useFallback = true
-            }
+            // By the picture that failed, as each display reports it.
+            var next = root.imageUrls.indexOf(String(source)) + 1
+            if (status === Image.Error && next < root.imageUrls.length && next > root.imageIndex) root.imageIndex = next
           }
         }
       }

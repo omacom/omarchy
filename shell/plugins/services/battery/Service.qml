@@ -46,11 +46,13 @@ Item {
 
   // Hourly screen-on, plugged-in and battery level tallies for the power
   // panel's last 24 hours (BatteryModel.recordUsage). Tallied in memory on the
-  // battery check below and saved when the hour, the power source or the
-  // screen changes, so the disk is written a few times an hour at most.
+  // battery check below and saved when the hour, power source, screen or
+  // whole-percent level changes. It also saves on clock jumps and every five
+  // minutes to preserve the unfinished hour across shutdown.
   // omarchy-brightness-display reports the screen turning off and on.
   property var usage: ({})
   property var usageHeld: null
+  property var usageSaved: null
   property bool screenOn: true
 
   FileView {
@@ -61,16 +63,28 @@ Item {
     printErrors: false
   }
 
+  FileView {
+    id: uptimeFile
+    path: "/proc/uptime"
+    printErrors: false
+    preload: false
+    blockAllReads: true
+  }
+
   function recordUsage(save) {
     if (batteryPercentage() < 0) return
     var level = Math.round(UPower.displayDevice.percentage * 1000) / 10
     if (!usageHeld) usage = BatteryModel.parseUsage(usageFile.text())
 
-    var now = { at: Math.floor(Date.now() / 1000), plugged: !UPower.onBattery, screenOn: screenOn, level: level }
-    var newHour = !usageHeld || Math.floor(now.at / 3600) !== Math.floor(usageHeld.at / 3600)
-    usage = BatteryModel.recordUsage(usage, usageHeld, now, 90)
+    uptimeFile.reload()
+    var now = { at: Math.floor(Date.now() / 1000), boot: BatteryModel.parseUptime(uptimeFile.text()), plugged: !UPower.onBattery, screenOn: screenOn, level: level }
+    var record = BatteryModel.recordUsage(usage, usageHeld, now, 90, usageSaved, save)
+    usage = record.history
     usageHeld = now
-    if (save || newHour) usageFile.setText(JSON.stringify(usage) + "\n")
+    if (record.persist) {
+      usageSaved = now
+      usageFile.setText(JSON.stringify(usage) + "\n")
+    }
   }
 
   function setScreenOn(on) {
@@ -153,10 +167,9 @@ Item {
 
   Process { id: warningProcess }
 
-  Process {
-    id: chargeLimitProcess
-    onExited: root.refreshChargeLimit()
-  }
+  // No exit handler: a successful omarchy-battery-limit refreshes the shell
+  // itself, and re-checking after a failed one would retry it in a tight loop.
+  Process { id: chargeLimitProcess }
 
   // Wait briefly on unplug before re-arming a one-time top-up so USB-C PD
   // power-role renegotiation glitches don't cancel a charge early.

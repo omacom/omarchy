@@ -18,7 +18,7 @@ update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 echo
 echo "Battle.net and its Proton prefix at $PREFIX have been removed."
 
-if omarchy-pkg-present umu-launcher; then
+if [[ -t 0 ]] && omarchy-pkg-present umu-launcher; then
   echo
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n battlenet.removeUmu)"; then
     omarchy-pkg-drop umu-launcher
@@ -26,7 +26,7 @@ if omarchy-pkg-present umu-launcher; then
 fi
 
 PROTON_DIR="$HOME/.local/share/Steam/compatibilitytools.d"
-if compgen -G "$PROTON_DIR/GE-Proton*" >/dev/null; then
+if [[ -t 0 ]] && compgen -G "$PROTON_DIR/GE-Proton*" >/dev/null; then
   echo
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n battlenet.removeProton)"; then
     rm -rf "$PROTON_DIR"/GE-Proton*

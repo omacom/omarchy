@@ -399,7 +399,7 @@ Panel {
                   color: Qt.darker(root.contentForeground, 1.5)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.bodySmall
-                  font.letterSpacing: 1
+                  font.letterSpacing: Commons.I18n.letterSpacing(1)
                 }
 
                 TextField {
@@ -423,7 +423,7 @@ Panel {
                   color: Qt.darker(root.contentForeground, 1.5)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.bodySmall
-                  font.letterSpacing: 1
+                  font.letterSpacing: Commons.I18n.letterSpacing(1)
                 }
 
                 TextField {
@@ -449,7 +449,7 @@ Panel {
                 color: Qt.darker(root.contentForeground, 1.5)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.bodySmall
-                font.letterSpacing: 1
+                font.letterSpacing: Commons.I18n.letterSpacing(1)
               }
 
               Text {
@@ -511,7 +511,7 @@ Panel {
                 color: Qt.darker(root.contentForeground, 1.5)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.bodySmall
-                font.letterSpacing: 1
+                font.letterSpacing: Commons.I18n.letterSpacing(1)
               }
 
               Text {
@@ -595,7 +595,7 @@ Panel {
                 // It is the one control in the panel whose meaning is not
                 // self-evident, so it carries a tooltip naming the day the
                 // click will switch to.
-                Rectangle {
+                CornerRectangle {
                   width: root.weekColumnWidth
                   height: Style.space(16)
                   radius: Style.cornerRadius
@@ -612,7 +612,7 @@ Panel {
                       : Qt.darker(root.contentForeground, 1.9)
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.caption
-                    font.letterSpacing: 1
+                    font.letterSpacing: Commons.I18n.letterSpacing(1)
                     font.bold: true
                   }
 
@@ -652,7 +652,7 @@ Panel {
                     font.pixelSize: Style.font.caption
                     fontSizeMode: Text.HorizontalFit
                     minimumPixelSize: 1
-                    font.letterSpacing: 1
+                    font.letterSpacing: Commons.I18n.letterSpacing(1)
                     font.bold: true
                   }
                 }
@@ -685,7 +685,7 @@ Panel {
                   Repeater {
                     model: modelData.days
 
-                    Rectangle {
+                    CornerRectangle {
                       required property var modelData
 
                       width: calendarScroll.dayWidth
@@ -763,7 +763,7 @@ Panel {
                 color: Qt.darker(root.contentForeground, 1.4)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.body
-                font.letterSpacing: 1
+                font.letterSpacing: Commons.I18n.letterSpacing(1)
               }
 
               PanelActionButton {

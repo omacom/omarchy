@@ -42,6 +42,7 @@ Item {
   property bool finishingTransition: false
   property int backgroundVersion: 0
   property int reloadVersion: 0
+  property bool reloadVersionPending: false
   property int revealStartedVersion: -1
   property int pendingThemeVersion: -1
   property string pendingColorsRaw: ""
@@ -55,6 +56,12 @@ Item {
     }
     return true
   }
+  // The boot cover waits until the wallpaper is drawn, as clearing over one that
+  // is only loaded shows black for a frame. An unreadable wallpaper must not hold
+  // it after recovery fails.
+  readonly property bool startupReady: isVideo(displayedBackground) || (backgrounds.instances.length > 0
+    && backgrounds.instances.every(panel => panel.drawnFrames >= 2
+      || (panel.backgroundFailed && unreadableBackgroundVersion === backgroundVersion)))
 
   function isVideo(path) {
     return Util.isVideoPath(path)
@@ -79,7 +86,7 @@ Item {
   // cannot satisfy the request yet.
   function stillCacheEntry(screen, path, signature) {
     if (!screen || !path || !signature || suspended || isVideo(path)) return null
-    if (displayedBackground !== path) return null
+    if (displayedBackground !== path || incomingBackground) return null
     var meta = nativeSizes[path]
     if (!meta || !meta.signature || meta.signature !== signature) return null
     var panel = panelForScreen(screen)
@@ -125,6 +132,7 @@ Item {
   // in turn once the running lookup is done.
   property string failedBackground: ""
   property int recoverVersion: -1
+  property int unreadableBackgroundVersion: -1
 
   function recoverBackground(failedPath) {
     if (!failedPath || failedPath !== displayedBackground) return
@@ -142,12 +150,14 @@ Item {
       recoverBackground(failedPath)
       return
     }
-    if (!path || path === failedPath) return
-    setBackground(path, true)
+    if (!path || path === failedPath) {
+      unreadableBackgroundVersion = recoverVersion
+    } else {
+      setBackground(path, true)
+    }
   }
 
   function setBackground(path, instant) {
-    if (instant) reloadVersion += 1
     transitionBackground("", path, path, instant, instant)
   }
 
@@ -162,7 +172,8 @@ Item {
     // The incoming frame gates the reveal, so its size is read first.
     requestNativeSize(path)
     requestNativeSize(fromPath || displayedBackground)
-    requestNativeSize(finalPath)
+    // The next theme, or its other mode, can have another picture at this path.
+    requestNativeSize(finalPath, true)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""
@@ -185,6 +196,10 @@ Item {
       incomingBackground = ""
       preparedBackground = ""
       displayedBackground = finalPath
+      if (instant || reloadVersionPending) {
+        reloadVersion += 1
+        reloadVersionPending = false
+      }
       revealProgress = 1
       return
     }
@@ -275,8 +290,8 @@ Item {
     preparedBackgroundTimer.restart()
   }
 
-  function requestNativeSize(path) {
-    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || nativeSizes[path] !== undefined || sizeQueue.indexOf(path) !== -1) return
+  function requestNativeSize(path, again) {
+    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || (!again && nativeSizes[path] !== undefined) || sizeQueue.indexOf(path) !== -1) return
     sizeQueue = sizeQueue.concat([path])
     probeNextSize()
   }
@@ -321,6 +336,42 @@ Item {
       Util.execArgv(["omarchy-shell", "shell", "summon", "omarchy.image-picker", payload])
   }
 
+  // A small picture of how light the wallpaper is, for a theme's widgets that
+  // come in several colors. Kept here so the lock screen has it at once.
+  property var shades: null
+  readonly property string shadesKey: {
+    var sections = [shell?.shellConfig?.desktop, shell?.shellConfig?.lock]
+    var wanted = sections.some(function(section) {
+      return Util.widgetList(section?.widgets).some(function(widget) { return Array.isArray(widget.color) })
+    })
+    var signature = nativeSizes[currentBackground]?.signature
+    return wanted && signature ? currentBackground + "\n" + signature : ""
+  }
+  onShadesKeyChanged: readShades()
+
+  function readShades() {
+    if (isVideo(currentBackground)) shades = null
+    if (!shadesKey || shadesProc.running) return
+    shadesProc.key = shadesKey
+    shadesProc.command = ["timeout", "5s", "magick", "-define", "jpeg:size=64x64", currentBackground + "[0]",
+      "-auto-orient", "-strip", "-colorspace", "LinearGray", "-resize", "32x32", "-depth", "16", "-compress", "none", "pgm:-"]
+    shadesProc.running = true
+  }
+
+  Process {
+    id: shadesProc
+    property string key: ""
+    stdout: StdioCollector { id: shadesOut }
+    onExited: function(exitCode) {
+      var values = String(shadesOut.text || "").trim().split(/\s+/)
+      root.shades = exitCode !== 0 || values[0] !== "P2" ? null : {
+        columns: Number(values[1]), rows: Number(values[2]),
+        light: values.slice(4).map(function(value) { return value / 65535 })
+      }
+      if (root.shadesKey !== key) root.readShades()
+    }
+  }
+
   Process {
     id: sizeProbe
     property string path: ""
@@ -336,7 +387,17 @@ Item {
       var probedSig = exitCode === 0 ? signature : ""
       if (probedSig && path.indexOf("/background-transitions/") === -1) {
         var prevSig = root.seenPathSignatures[path]
-        if (prevSig !== undefined && prevSig !== probedSig) root.reloadVersion += 1
+        if (prevSig !== undefined && prevSig !== probedSig) {
+          // Probing an incoming or prepared wallpaper must not bump reloadVersion
+          // while base still shows the outgoing still, or base clears to
+          // transparent mid-transition. Apply the bump when base switches.
+          if ((root.incomingBackground && !root.finishingTransition) || path !== root.displayedBackground) {
+            root.reloadVersionPending = true
+          } else {
+            root.reloadVersion += 1
+            root.reloadVersionPending = false
+          }
+        }
         root.seenPathSignatures[path] = probedSig
       }
       known[path] = {
@@ -442,6 +503,10 @@ Item {
         // stays until OWE takes the background.
         root.displayedBackground = root.currentBackground && !root.isVideo(root.currentBackground)
           ? root.currentBackground : root.incomingBackground
+        if (root.reloadVersionPending) {
+          root.reloadVersion += 1
+          root.reloadVersionPending = false
+        }
         root.finishingTransition = true
       }
       root.revealProgress = 1
@@ -487,6 +552,17 @@ Item {
         onTriggered: panel.readyFrames += 1
       }
 
+      // Frames this window has drawn with the wallpaper loaded. Two, as one
+      // without it can still be in flight.
+      property int drawnFrames: 0
+      Connections {
+        target: base.ready && panel.drawnFrames < 2 ? base.Window.window : null
+        function onFrameSwapped() {
+          panel.drawnFrames += 1
+          base.Window.window.update()
+        }
+      }
+
       // Decode the wallpaper at the size this screen can show, not the size
       // it was shipped at. With PreserveAspectCrop Qt takes sourceSize as the
       // area to cover, so this is the smallest decode that still fills the
@@ -496,9 +572,12 @@ Item {
       // the window's size and the wallpaper's native size so nothing is ever
       // decoded at native size first, and a wallpaper smaller than the screen
       // is decoded at its own size rather than scaled up to cover the screen.
-      readonly property bool sized: width > 0 && height > 0
-      readonly property int decodeWidth: sized ? Math.ceil(width * screen.devicePixelRatio) : 0
-      readonly property int decodeHeight: sized ? Math.ceil(height * screen.devicePixelRatio) : 0
+      readonly property real effectiveWidth: width > 0 ? width : (modelData && modelData.width > 0 ? modelData.width : 0)
+      readonly property real effectiveHeight: height > 0 ? height : (modelData && modelData.height > 0 ? modelData.height : 0)
+      readonly property real effectiveDpr: (screen && screen.devicePixelRatio > 0) ? screen.devicePixelRatio : (modelData && modelData.devicePixelRatio > 0 ? modelData.devicePixelRatio : 1)
+      readonly property bool sized: effectiveWidth > 0 && effectiveHeight > 0
+      readonly property int decodeWidth: sized ? Math.ceil(effectiveWidth * effectiveDpr) : 0
+      readonly property int decodeHeight: sized ? Math.ceil(effectiveHeight * effectiveDpr) : 0
 
       function decodeSize(path) {
         if (!sized || !path) return Qt.size(0, 0)
@@ -648,6 +727,7 @@ Item {
     }
   }
 
+  // What lies on every wallpaper, still or video.
   // Inline components do not see this file's ids, so each one is handed the service.
   component DesktopClicks: MouseArea {
     required property var service
@@ -657,6 +737,14 @@ Item {
       if (mouse.button === Qt.RightButton) service.openThemeSwitcher()
       else service.openSelector()
       mouse.accepted = true
+    }
+
+    // The bar's color, carried around the desktop by a theme's [bar] frame.
+    Rectangle {
+      anchors.fill: parent
+      visible: border.width > 0
+      color: "transparent"
+      border { width: Style.bar.frame; color: Commons.Color.bar.background }
     }
   }
 }

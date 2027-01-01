@@ -1,49 +1,64 @@
-# Darbo pradžia
+# Omarchy diegimas
 
-Omarchy diegiama naudojant ISO. Galite rinktis viso disko diegimą, kuris užima visą diską, arba laisvos vietos diegimą, kuris įdeda Omarchy į nepaskirstytą disko vietą — taip greta Windows ar kitos OS paleidžiate dvi sistemas (žr. [dvigubos įkrovos diegimą](50-dual-boot-install.md) — atminkite, kad Windows sistemoje pirmiausia reikės išjungti BitLocker). Bet kuriuo atveju diegiant pagal numatytuosius nustatymus naudojamas visiškas šifravimas, o viso disko parinktis ištrins pasirinktą diską, todėl prieš naudodami esamą diską būtinai pasidarykite atsarginę kopiją!
+Apple Silicon Mac kompiuteryje diegiate iš macOS, be ISO ar USB atmintinės. Žr. [Omarchy, skirta Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-Apple Silicon Mac kompiuteryje diegiate iš macOS, be ISO ar USB atmintinės. Žr. [Omarchy, skirtą Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Kitose palaikomose mašinose Omarchy įdiegiama iš USB atmintinės per vos kelias sekundes greičiausiose šiuolaikinėse mašinose ir ne daugiau kaip per 30 sekundžių net senesniame kompiuteryje. Diegimas visada visiškai užšifruotas, o viso disko diegimas išvalo pasirinktą diską, todėl prieš naudodami esamą būtinai pasidarykite atsarginę kopiją!
 
-[Pirmiausia atsisiųskite Omarchy ISO](https://omarchy.org/), įrašykite jį į USB atmintinę (Windows sistemoje naudokite [Rufus](https://rufus.ie/), Mac kompiuteryje — [balenaEtcher](https://etcher.balena.io/), o Linux sistemoje — [caligula](https://github.com/ifd3f/caligula)) ir paleiskite kompiuterį iš atmintinės.
+1. [Atsisiųskite Omarchy ISO](https://omarchy.org/) savo mašinai (žr. [kurį ISO](#which-iso) žemiau).
+2. Įrašykite jį į USB atmintinę. Naudokite [Rufus](https://rufus.ie/) Windows sistemoje, [balenaEtcher](https://etcher.balena.io/) Mac kompiuteryje arba [caligula](https://github.com/ifd3f/caligula) Linux sistemoje.
+3. Išjunkite **Secure Boot** savo UEFI nustatymuose (programinės aparatinės įrangos ekrane, kurį senesni PC vadina BIOS), bet palikite **TPM 2.0** įjungtą. Omarchy palaiko Secure Boot, bet pati USB atmintinė su juo kol kas negali pasileisti, todėl jį [sukonfigūruosite](49-security.md#secure-boot), kai Omarchy bus įdiegta.
+4. Paleiskite iš atmintinės.
+5. Atsakykite į konfigūracijos klausimus ir patvirtinkite juos taip:
 
-_BIOS nustatymuose privalote išjungti Secure Boot ir (arba) TPM. Turite juos išjungti, kad galėtumėte įdiegti Omarchy. Tai Microsoft saugumo schemos, skirtos Windows ir su Microsoft susijusioms Linux distribucijoms._
+   ![Diegimo programos jūsų atsakymų peržiūros lentelė su Yes ir „No, change it“ apačioje](images/install-config.webp)
 
-Tada atsakykite į konfigūracijos klausimus ir patvirtinkite juos taip:
+6. Pasirinkite diską diegimui, atsiloškite ir stebėkite diegimo šou.
 
- ![install-config](images/install-config.webp)
-
-Tada pasirinkite diegimo diską, atsiloškite ir stebėkite diegimo šou. Greičiausiuose šiuolaikiniuose kompiuteriuose tai gali būti atlikta greičiau nei per minutę, bet net senesniame kompiuteryje neturėtų užtrukti ilgiau nei 5 minutes.
-
- ![install-done](images/install-done.webp)
+   ![Diegimo programa praneša, kad Omarchy buvo įdiegta per 2.51 sekundės, su mygtuku Reboot Now](images/install-done.webp)
 
 Dabar esate pasiruošę Omarchy!
 
+Dar nesate pasiruošę diegti? Paspauskite `Space` diegimo programos pasveikinimo ekrane, kad išbandytumėte visą Omarchy darbalaukį neliesdami savo diskų. Jūsų mašinos aparatinė įranga ir tvarkyklės sukonfigūruojamos seansui, todėl galite iš tikrųjų išbandyti Wi-Fi, garsą, temas ir programas.
+
+### Kurį ISO pasirinkti
+
+Yra trys ISO, todėl pasirinkite tą, kuris skirtas jūsų mašinai:
+
+- **x86** PC su Intel arba AMD procesoriumi.
+- **ARM** NVIDIA DGX Spark, ASUS ir Dell RTX Spark nešiojamiesiems kompiuteriams ir Raspberry Pi 4.
+- **Snapdragon** nešiojamiesiems kompiuteriams su Qualcomm Snapdragon procesoriumi.
+
+Žemyninėje Kinijoje vietoj to atsisiųskite China leidimo ISO iš [omarchy.cn](https://omarchy.cn/).
+
+### Visas diskas ar dvigubas paleidimas
+
+Diegimo programa siūlo dviejų rūšių diegimą:
+
+- **Viso disko diegimas** perima visą diską ir jį išvalo.
+- **Laisvos vietos diegimas** įdeda Omarchy į nepaskirstytą disko vietą. Taip galite paleisti dvigubai kartu su Windows ar kita OS. Pirmiausia Windows sistemoje reikės išjungti BitLocker. Žr. [dvigubo paleidimo diegimas](04-dual-boot-install.md).
+
 ### Naudokite laidinę arba 2.4ghz klaviatūrą!
 
-Viso disko šifravimas neleis paleidimo metu įvesti slaptažodžio iš Bluetooth klaviatūros. Lygiai taip pat negalite naudoti Bluetooth klaviatūros, kad įeitumėte į BIOS PC kompiuteryje. Jums reikės klaviatūros, kuri naudoja 2.4ghz raktą arba laidą (o tai bet kuriuo atveju kur kas geriau dėl vėlinimo!). Man asmeniškai labai patinka [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Viso disko šifravimas neleis jums įvesti slaptažodžio iš Bluetooth klaviatūros paleidimo metu, lygiai taip pat, kaip negalite naudoti Bluetooth klaviatūros BIOS įvesti PC kompiuteryje. Jums reikės klaviatūros, kuri naudoja arba 2.4ghz adapterį, arba kabelį (kas bet kuriuo atveju daug maloniau dėl delsos!). Man asmeniškai labai patinka [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Diegimas kitam savininkui
 
-Jei rengiate kompiuterį kitam žmogui — šeimos nariui, naujam darbuotojui, pirkėjui — neturėtumėte jų vardu atsakinėti į asmeninius klausimus. Pačiame pirmame diegimo programos ekrane (klaviatūros pasirinkimo) paspauskite `Ctrl + C` ir Omarchy vietoj to pasiūlys paruošti kompiuterį kitam savininkui. Sistema įdiegiama iš karto, bet visa asmeninė sąranka — klaviatūros išdėstymas, naudotojo vardas, slaptažodis — atidedama iki pirmojo kompiuterio paleidimo. Diskas pagal numatytuosius nustatymus vis tiek šifruojamas, o slaptažodis, kurį naujasis savininkas pasirenka per tą pirmąjį paleidimą, tampa ir šifravimo slaptažodžiu. (Kompiuterį, kurį jau naudojote, taip pat galima perduoti neįdiegiant iš naujo — žr. [kompiuterio atstatymą](48-security.md).)
+Jei ruošiate mašiną kam nors kitam (šeimos nariui, naujam darbuotojui, pirkėjui), neturėtumėte atsakinėti į asmeninius klausimus jų vardu. Paspauskite `Ctrl + C` pačiame pirmame diegimo programos ekrane (klaviatūros pasirinkimo) ir Omarchy pasiūlys vietoj to paruošti mašiną kitam savininkui.
+
+Sistema įsirašo iš karto, bet visa asmeninė sąranka (klaviatūros išdėstymas, vartotojo vardas, slaptažodis) atidedama iki pirmojo mašinos paleidimo. Diskas vis tiek užšifruotas, o slaptažodis, kurį naujasis savininkas pasirenka per tą pirmąjį paleidimą, tampa ir šifravimo slaptažodžiu.
+
+Mašiną, kurią jau naudojote, taip pat galima perduoti be pakartotinio diegimo. Žr. [kompiuterio atstatymas](49-security.md).
 
 ### Diegimas be priežiūros
 
-ISO taip pat gali įsidiegti visiškai savarankiškai — be klaviatūros, be vedlio — kai jo konfigūracija jam perduodama antrame diske. Taip Omarchy reikėtų traktuoti kaip bazinį atvaizdą VM ir kompiuterių parko mašinoms. Žr. [diegimą be priežiūros](51-unattended-installs.md).
+ISO taip pat gali įsidiegti visiškai savarankiškai, be klaviatūros ir be vedlio, kai jam perduodama konfigūracija antrame diske. Taip Omarchy reikėtų traktuoti kaip bazinį atvaizdą VM ir mašinų parkui. Žr. [diegimai be priežiūros](06-unattended-installs.md).
 
 ### Šifravimas
 
-Omarchy visada diegiama su šifravimu. Tai saugus ir atsakingas pasirinkimas bet kuriam kompiuteriui, kuris gali būti pamestas ar pavogtas. Nenorite, kad kas nors, gavęs prieigą prie jūsų aparatinės įrangos, galėtų pasiekti jūsų duomenis!
+Nėra galimybės diegti be šifravimo. Tai saugus, atsakingas pasirinkimas bet kuriam kompiuteriui, kuris gali būti pamestas ar pavogtas. Nenorite, kad kas nors, turintis prieigą prie jūsų aparatinės įrangos, galėtų pasiekti jūsų duomenis!
 
-Kompiuteriui, kuris turi įsijungti niekam neįvedant disko slaptažodžio, pavyzdžiui, nuotoliniam kompiuteriui arba tam, kurį perdavėte agentui, vietoj to įjunkite [prisijungimą be slaptažodžio](48-security.md#passwordless-login).
-
-### Kalba
-
-Omarchy kalba 50 kalbų — tas pats rinkinys kaip omarchy.org — o numatytoji kalba yra anglų. Norėdami ją pakeisti, atidarykite Omarchy meniu ir eikite į _Sąranka > Regionas > Kalba_ arba terminale paleiskite `omarchy language <code>` (`omarchy language list` parodo kodus). Meniu, darbalaukis ir paties Omarchy pranešimai kalbą pakeičia iš karto, o kiekviena po to atidaryta programa taip pat paseks paskui. Jau atidarytos programos persijungs, kai jas paleisite iš naujo.
-
-Jei norite išsaugoti kalbą, bet datas, laikus, skaičius, pinigus, vienetus ir popieriaus formatus rašyti taip, kaip įprasta kitame regione (tarkime, anglų kalbą su europietiškomis datomis ir 24 valandų laikrodžiu), pasirinkite regioną skiltyje _Sąranka > Regionas > Formatai_, kur prie kiekvieno pasirinkimo rodomas pavyzdys, arba paleiskite `omarchy region formats <code>` (`omarchy region formats list` parodo kodus). _Tas pats kaip kalba_ grąžina pačios kalbos formatus. Kaip ir keičiant kalbą, tai paveikia programas, kurias atidarote po to.
-
-Omarchy turi du leidimus. Kinijos leidime yra Omarchy Kinijos veidrodiniai serveriai ir programos, veikiančios žemyninėje Kinijoje, vietoj užblokuotų programų, su jų sparčiaisiais klavišais; pasaulinis leidimas yra visa kita. Diegimo programa Kinijos leidimą parenka pagal žemyninės Kinijos laiko juostą. Norėdami perjungti, skiltyje _Sąranka > Regionas > Leidimas_ pasirinkite _Kinija_ arba _Pasaulinis_ arba paleiskite `omarchy region set cn` arba `omarchy region set global`. Tai iš karto prideda leidimo programas ir sparčiuosius klavišus bei atnaujina sistemą iš jo veidrodinių serverių; kūrėjų įrankiai, tokie kaip npm, pip ir Go, paseks po kito jūsų paleidimo iš naujo. Apple Silicon įrenginiuose Asahi paketai vis tiek gaunami iš GitHub, todėl norint ten atnaujinti, GitHub turi būti pasiekiamas.
+Mašinai, kuri turi pasileisti, kai nėra kam įvesti disko slaptažodžio, pavyzdžiui, nuotolinei mašinai arba tai, kurią perdavėte agentui, vietoj to įjunkite [Prisijungimas be slaptažodžio](49-security.md#passwordless-login).
 
 ### Pagalba, jei užstrigote
 
-Jei užstrigsite, paprastai rasite ką nors, kas norės padėti, _#omarchy-help_ kanale [bendruomenės Discord](https://omarchy.org/discord).
+Jei užstrigsite, paprastai galite rasti ką nors, norintį padėti, _#omarchy-help_ kanale [bendruomenės Discord](https://omarchy.org/discord).
