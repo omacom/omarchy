@@ -100,6 +100,8 @@ brightness_display="$test_tmp/copy/omarchy-brightness-display"
 platform_root_copy "$ROOT/bin/omarchy-brightness-display" "$brightness_display" "$platform_root"
 sed -i "s|/sys/class/drm|$drm_dir|g" "$brightness_display"
 grep -qF "$drm_dir/card" "$brightness_display" || fail "omarchy-brightness-display reads DRM connectors from the fixture"
+sed "s|/sys/class/drm|$drm_dir|g" "$ROOT/bin/omarchy-brightness-display-ddc" >"$mock_bin/omarchy-brightness-display-ddc"
+chmod +x "$mock_bin/omarchy-brightness-display-ddc"
 
 run_brightness() {
   CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
@@ -148,6 +150,26 @@ fi
 (( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
   fail "unsupported external monitor detection is temporarily cached"
 pass "unsupported external monitor has no brightness backend"
+
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+printf 'Off\n' >"$drm_dir/card2-DP-1/dpms"
+detect_count=$(grep -c ' detect --brief' "$call_log")
+if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
+  fail "a sleeping monitor has no brightness reading"
+fi
+printf 'On\n' >"$drm_dir/card2-DP-1/dpms"
+[[ $(run_brightness --monitor DP-1) == "50" ]] || fail "standby does not cache a DDC failure across wake"
+(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || fail "only the awake monitor is probed"
+printf 'Off\n' >"$drm_dir/card2-DP-1/dpms"
+get_count=$(grep -c ' getvcp 10 ' "$call_log")
+if run_brightness --monitor DP-1 >/dev/null 2>&1; then
+  fail "a cached bus does not bypass standby"
+fi
+(( $(grep -c ' getvcp 10 ' "$call_log") == get_count )) || fail "the cached bus stays quiet during standby"
+run_brightness --no-osd --monitor DP-1 50% || fail "explicit brightness changes still reach DDC"
+grep -Fxq 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 40' "$call_log" || fail "standby only skips passive reads"
+printf 'On\n' >"$drm_dir/card2-DP-1/dpms"
+pass "DDC reads recover immediately after standby"
 
 rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 detect_count=$(grep -c ' detect --brief' "$call_log")
@@ -285,6 +307,11 @@ fi
 grep -Fx 'omarchy-brightness-display-apple --no-osd +5%' "$call_log" >/dev/null || \
   fail "connector name shared by two connected cards keeps the other backends" "$(cat "$call_log")"
 pass "connector name shared by two connected cards uses neither backlight"
+
+printf 'Off\n' >"$drm_dir/card1-DP-4/dpms"
+printf 'On\n' >"$drm_dir/card2-DP-4/dpms"
+[[ $(DDC_CONNECTOR=DP-4 run_brightness --monitor DP-4) == "50" ]] || fail "another card's sleeping connector does not suppress a DDC read"
+pass "ambiguous connector power falls back to DDC detection"
 
 # If another card's matching status file exists but cannot be read, treat the
 # connector as ambiguous rather than guessing the readable card is unique.

@@ -15,6 +15,24 @@ cache_file="$cache_dir/$cache_name.bus"
 unavailable_cache_seconds=60
 range_cache_seconds=10
 
+monitor_asleep() {
+  local status connector=""
+
+  for status in /sys/class/drm/card*-"$monitor"/status; do
+    [[ -e $status ]] || continue
+    [[ -r $status ]] || return 1
+    [[ $(<"$status") == "connected" ]] || continue
+    [[ -z $connector ]] || return 1
+    connector="${status%/status}"
+  done
+
+  [[ -n $connector && -r $connector/dpms ]] || return 1
+  case $(<"$connector/dpms") in
+    Off|Standby|Suspend) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 cache_unavailable() {
   mkdir -p "$cache_dir" 2>/dev/null || true
   printf 'unavailable %s\n' "$(date +%s)" >"$cache_file" 2>/dev/null || true
@@ -119,6 +137,9 @@ percent=""
 range_cached_at=""
 
 if [[ -z $step ]]; then
+  # A sleeping display can fail DDC detection and look unavailable for a
+  # minute after wake. Skip passive probes, not explicit brightness changes.
+  if monitor_asleep; then exit 1; fi
   read -r bus current maximum < <(read_brightness) || exit 1
   [[ -n ${bus:-} && -n ${current:-} && -n ${maximum:-} ]] || exit 1
   (( percent = (current * 100 + maximum / 2) / maximum ))
