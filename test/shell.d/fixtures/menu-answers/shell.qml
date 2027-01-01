@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Commons" as Commons
 import "plugins/menu" as MenuPlugin
 
 ShellRoot {
@@ -26,21 +27,47 @@ ShellRoot {
     atomicWrites: true
   }
 
+  // Whether the open menu draws this text, wherever its card sits in the tree.
+  function shows(item, text) {
+    if (!item || item.visible === false) return false
+    if (item.text === text) return true
+    var kids = item.contentItem ? [item.contentItem] : (item.children || [])
+    for (var i = 0; i < kids.length; i++) if (shows(kids[i], text)) return true
+    return false
+  }
+
+  function menuShows(text) {
+    for (var i = 0; i < menu.data.length; i++) if (shows(menu.data[i], text)) return true
+    return false
+  }
+
   Timer {
     interval: 200
     running: true
     onTriggered: {
       menu.loadAnswerProviders()
-      var own = menu.answerProviders.length
-      var plugin = menu.answerHintText("plugin")
-      var number = menu.answerHintText("number")
       menu.opened = true
       menu.filterText = "vol "
-      var hint = menu.answerPending ? menu.answerPending.hint : ""
-      result.setText(JSON.stringify({
-        ok: own === 1 && hint === "plugin" && plugin === "Keep typing…" && number === "Keep typing the calculation…",
-        own: own, hint: hint, plugin: plugin, number: number
-      }))
+      check.start()
+    }
+  }
+
+  Timer {
+    id: check
+    interval: 300
+    property var seen: ({})
+    onTriggered: {
+      var neutral = Commons.I18n.t("menu.answer.hint.plugin")
+      var calculation = Commons.I18n.t("menu.answer.hint.number")
+      if (menu.filterText === "vol ") {
+        seen = { providers: menu.answerProviders.length, pluginNeutral: root.menuShows(neutral), pluginCalculation: root.menuShows(calculation) }
+        menu.filterText = "8 + "
+        start()
+        return
+      }
+      seen.numberCalculation = root.menuShows(calculation)
+      seen.ok = seen.providers === 1 && seen.pluginNeutral && !seen.pluginCalculation && seen.numberCalculation
+      result.setText(JSON.stringify(seen))
     }
   }
 }
