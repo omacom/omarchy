@@ -31,6 +31,8 @@ ShellRoot {
   // Where a drop's room showed the widget, and its neighbour, before letting go.
   property real roomAt: -1
   property real neighbourAt: -1
+  // How long the left section was with the whole room at one place.
+  property real pillsLength: -1
   property var steps: []
   property int step: 0
 
@@ -67,6 +69,12 @@ ShellRoot {
 
   function along(item) {
     return item.mapToItem(null, 0, 0).x
+  }
+
+  // The length of the left section's widgets and the room a drag opens there.
+  function leftLength() {
+    return slotOf("test.a", "left").width + slotOf("test.b", "left").width
+      + bar.dragSpacers.reduce(function(sum, spacer) { return sum + spacer.width }, 0)
   }
 
   // Presses a widget and pulls it past the drag threshold.
@@ -330,6 +338,19 @@ ShellRoot {
         root.check(spacer, "the drag opens a room after test.b")
         root.roomAt = spacer ? root.along(spacer.widgetRoom || spacer) : -1
         root.neighbourAt = root.along(root.slotOf("test.b", "left"))
+
+        // Halfway there, the pill is split between the two places.
+        var halves = {}
+        halves[root.bar.barDragHome] = 0.5
+        halves[root.bar.dragShareKey(root.bar.barDragRoom)] = 0.5
+        root.pillsLength = root.leftLength()
+        root.bar.barDragShares = halves
+      }, 100],
+      [function() {
+        root.check(root.slotOf("test.a", "left").width > 0 && root.leftLength() === root.pillsLength, "a pill moving between places keeps the section's length: " + root.leftLength() + " against " + root.pillsLength)
+        root.bar.fadeDragRoom(1)
+      }, 100],
+      [function() {
         root.letGo(root.slotOf("test.b", "left"), 0.8)
       }, 400],
       [function() {

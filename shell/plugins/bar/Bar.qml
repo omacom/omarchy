@@ -253,6 +253,9 @@ Item {
   // `barDragHome`, where it keeps its room in its slot.
   property var barDragShares: ({})
   readonly property var barDragLengths: BarModel.roomLengths(barDragExtent, barDragShares)
+  // Each place's share of the padding and gap around a pill of its own, moved
+  // along with the room so the widgets beside it stay put (BarModel.pillEnds).
+  readonly property var barDragPillEnds: BarModel.roomLengths(Style.bar.pillPadding * 2 + Style.bar.pillGap, barDragShares)
   readonly property string barDragPlaces: Object.keys(barDragShares).filter(function(place) { return barDragShares[place] > 0 }).sort().join(",")
   property string barDragHome: ""
   // The keys each section showed as the drag started (layoutWidgets). They
@@ -3075,10 +3078,11 @@ Item {
 
     readonly property var pillState: dragged ? BarModel.pillState(dragged.entry, length > 0) : null
     readonly property string pillRole: pillRun && pillIndex >= 0 && pillRun.roles[pillIndex] ? pillRun.roles[pillIndex] : "none"
-    readonly property int pillGapLead: BarModel.pillGapLead(Style.bar.pillGap)
-    readonly property int pillGapTrail: Style.bar.pillGap - pillGapLead
-    readonly property int pillLead: BarModel.pillStartsRound(pillRole) ? Style.bar.pillPadding + pillGapLead : 0
-    readonly property int pillTrail: BarModel.pillEndsRound(pillRole) ? Style.bar.pillPadding + pillGapTrail : 0
+    readonly property var pillEnds: BarModel.pillEnds(pillRole, Style.bar.pillPadding, Style.bar.pillGap, root.barDragPillEnds[region + ":" + place] || 0)
+    readonly property int pillGapLead: pillEnds.gapLead
+    readonly property int pillGapTrail: pillEnds.gapTrail
+    readonly property int pillLead: pillEnds.lead
+    readonly property int pillTrail: pillEnds.trail
     readonly property real pillSpan: pillRun && pillIndex >= 0 && pillRun.spans[pillIndex] ? pillRun.spans[pillIndex] : 0
     // Where a widget dropped here lands: past the pill padding.
     readonly property Item widgetRoom: room
@@ -3678,10 +3682,11 @@ Item {
     readonly property string pillRole: pillRun && pillIndex >= 0 && pillRun.roles[pillIndex] ? pillRun.roles[pillIndex] : "none"
     // Half the pill gap on each side of a pill; the halves of two neighbours
     // add up to pill-gap exactly, odd values included.
-    readonly property int pillGapLead: BarModel.pillGapLead(Style.bar.pillGap)
-    readonly property int pillGapTrail: Style.bar.pillGap - pillGapLead
-    readonly property int pillLead: BarModel.pillStartsRound(pillRole) ? Style.bar.pillPadding + pillGapLead : 0
-    readonly property int pillTrail: BarModel.pillEndsRound(pillRole) ? Style.bar.pillPadding + pillGapTrail : 0
+    readonly property var pillEnds: BarModel.pillEnds(pillRole, Style.bar.pillPadding, Style.bar.pillGap, dragSource ? root.barDragPillEnds[root.barDragHome] || 0 : undefined)
+    readonly property int pillGapLead: pillEnds.gapLead
+    readonly property int pillGapTrail: pillEnds.gapTrail
+    readonly property int pillLead: pillEnds.lead
+    readonly property int pillTrail: pillEnds.trail
     readonly property real pillSpan: pillRun && pillIndex >= 0 && pillRun.spans[pillIndex] ? pillRun.spans[pillIndex] : 0
 
     // Where the dragged widget lands when it goes back where it was.
