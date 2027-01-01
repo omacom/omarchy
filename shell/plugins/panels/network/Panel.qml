@@ -1923,6 +1923,46 @@ Panel {
         }
       }
 
+      // Whole-panel scrolling: the fitted card height can be shorter than
+      // the stacked sections (hero + stats + DNS + band + network list), in
+      // which case the content flicks and focus reveals its section instead
+      // of painting past the card's bottom edge.
+      function revealItem(item) {
+        if (!item || panelFlick.contentHeight <= panelFlick.height) return
+        var mapped = item.mapToItem(column, 0, 0)
+        var top = mapped.y - Style.space(8)
+        var bottom = mapped.y + item.height + Style.space(8)
+        if (top < panelFlick.contentY) panelFlick.contentY = Math.max(0, top)
+        else if (bottom > panelFlick.contentY + panelFlick.height)
+          panelFlick.contentY = Math.min(panelFlick.contentHeight - panelFlick.height, bottom - panelFlick.height)
+      }
+
+      function revealSection(section) {
+        if (section === "wifi") revealItem(networkList)
+        else if (section === "dns") revealItem(dnsRow)
+        else if (section === "band") revealItem(bandSection)
+        else if (section === "portal") revealItem(portalAction)
+        else if (section === "header") panelFlick.contentY = 0
+      }
+
+      Connections {
+        target: root
+        function onFocusSectionChanged() { keyCatcher.revealSection(root.focusSection) }
+        function onSelectedIndexChanged() { if (root.focusSection === "wifi") keyCatcher.revealItem(networkList) }
+        function onOptionsSsidChanged() { if (root.optionsSsid !== "") keyCatcher.revealItem(networkList) }
+        function onPasswordSsidChanged() { if (root.passwordSsid !== "") keyCatcher.revealItem(networkList) }
+      }
+
+    Flickable {
+      id: panelFlick
+      anchors.fill: parent
+      contentWidth: width
+      contentHeight: column.implicitHeight
+      clip: true
+      boundsBehavior: Flickable.StopAtBounds
+      flickableDirection: Flickable.VerticalFlick
+      interactive: contentHeight > height + 1
+
     Column {
       id: column
       anchors.left: parent.left
@@ -2195,6 +2235,7 @@ Panel {
       }
 
       Column {
+        id: bandSection
         visible: root.canSelectBand
         width: parent.width
         spacing: Style.space(10)
@@ -2470,6 +2511,7 @@ Panel {
         }
       }
     }
+      }
     }
   }
 
