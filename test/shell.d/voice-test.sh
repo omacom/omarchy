@@ -477,6 +477,8 @@ try_local_reflex("Open https://example.org/Docs?ID=AbC in a private tab", spawn=
 assert spawned[-1] == ["omarchy-launch-browser", "--private", "https://example.org/Docs?ID=AbC"]
 try_local_reflex("open example.org?q=Test", spawn=spawned.append)
 assert spawned[-1] == ["omarchy-launch-browser", "https://example.org?q=Test"]
+assert execute_desktop_tool("open_url", {"url": "HTTPS://example.org/Docs?ID=AbC"}, spawn=spawned.append) == "Opening example.org."
+assert spawned[-1] == ["omarchy-launch-browser", "HTTPS://example.org/Docs?ID=AbC"]
 assert try_local_reflex("set brightness to 75 percent", runner=fake_run, spawn=spawned.append) == "Brightness set to 75 percent."
 assert calls[-1] == ["omarchy-brightness-display", "75%"]
 
