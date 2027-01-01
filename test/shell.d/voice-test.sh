@@ -151,6 +151,7 @@ from omarchy_voice.engine import (
   _is_session_stop_phrase,
   _is_stitchable_continuation,
   _looks_like_incomplete_clause,
+  _wants_new_conversation,
   is_session_locked,
   list_available_effects,
   list_voice_plugins,
@@ -270,6 +271,12 @@ with patch.dict(os.environ, {"PATH": f"{fake_omarchy}:{os.environ['PATH']}", "FA
 assert LocalModelBrain("https://example.com/v1", "fixture", "", allow_preview=True, worker=worker).worker is None
 
 from omarchy_voice.language import voice_phrase
+
+# German nouns keep their capitals in the catalog, and Greek has a final sigma.
+for locale in ("de", "el"):
+  for phrase in voice_phrase(locale, "voice.newConversationPhrases").split("|"):
+    assert _wants_new_conversation(locale, f"Omi, {phrase}."), phrase
+    assert not _wants_new_conversation(locale, f"{phrase} tomorrow"), phrase
 
 for locale in ("ga", "ar"):
   prompt = voice_phrase(locale, "voice.confirmQuestion", "ACTION").casefold()
