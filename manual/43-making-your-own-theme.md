@@ -83,7 +83,11 @@ Omarchy tells the two kinds apart by whether the theme has its own git repo insi
 
 ## One file for the whole theme
 
-A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' layout, gaps, corners, shadows, animations, titlebars and picture frames, the bar, menu and panels, the mouse cursors, and the logo in About. It can also arrange the bar, the dock and the icons on the desktop, and yours are back when you switch to another theme. Then only the pictures sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
+A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' layout, gaps, corners, shadows, animations, titlebars and picture frames, the bar, menu and panels, the mouse cursors, and the logo in About. It can also arrange the bar, the dock and the icons on the desktop, and yours are back when you switch to another theme. Then only the pictures sit beside it, and the older files are ignored.
+
+In Theme Studio, choose _Desktop_ below the preview to see the icons, a text listing or a dock outside the bar. The icons and pinned apps are examples. Choose _Wallpaper_ to see the picture on its own.
+
+A `theme.toml` can hold a light and a dark version of the theme too.
 
 ```toml
 [theme]
