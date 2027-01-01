@@ -62,14 +62,14 @@ class _Speaker:
 @cache
 def _fast_cores(cpus: Path = Path("/sys/devices/system/cpu")) -> set[int]:
   """Up to four of the fastest cores. On all of them, the voice takes several times the work and is no faster."""
-  cores = {}
-  for cpu in os.sched_getaffinity(0):
+  allowed, cores = os.sched_getaffinity(0), {}
+  for cpu in allowed:
     core = cpus / f"cpu{cpu}"
     try:  # one thread of each
       cores.setdefault((core / "topology/thread_siblings_list").read_text(), (int((core / "cpufreq/cpuinfo_max_freq").read_text()), cpu))
     except OSError:  # a virtual machine doesn't say
-      return os.sched_getaffinity(0)
-  fastest = sorted(cores.values(), reverse=True)[:4]
+      return allowed
+  fastest = sorted(cores.values(), reverse=True)[: max(1, min(4, len(allowed) // 2))]  # the rest is for the sound
   return {cpu for speed, cpu in fastest if speed > fastest[0][0] * 0.8}
 
 
