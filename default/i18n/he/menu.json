@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "גופן"
   },
-  "appearance.font.install": {
-    "label": "התקנה",
-    "title": "התקנת גופן"
-  },
   "appearance.top-bar": {
     "label": "שורת תפריט"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "עורך"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "משחקים"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "update.kernel": {
     "label": "ליבה"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "מקלדת"
@@ -1369,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "סין"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1421,7 +1390,7 @@
     "label": "כיבוי סוכן gcr"
   },
   "appearance.voice-effect": {
-    "label": "אפקט Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "סרטים הרמוניים"
@@ -1765,13 +1734,28 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "סיור עם Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "מקשי קיצור גלויים מופעלים"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "מקשי קיצור גלויים כבויים"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "משתמשים"
+  },
+  "setup.users.add": {
+    "label": "הוספה"
   }
 }

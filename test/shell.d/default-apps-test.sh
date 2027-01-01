@@ -596,3 +596,21 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+# Simulate an unreadable but writable file even when tests run as root.
+cat >"$vdec_bin/sed" <<'SH'
+#!/bin/bash
+[[ ${!#} == */chromium-flags.conf ]] && exit 2
+exec /usr/bin/sed "$@"
+SH
+chmod +x "$vdec_bin/sed"
+: >"$vdec_chrome_conf"
+cp "$vdec_chromium_conf" "$test_tmp/unreadable-flags"
+HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-camera" ||
+  fail "an unreadable flags file must not block camera setup"
+grep -Fq WebRtcPipeWireCamera "$vdec_chrome_conf" || fail "Chrome still gets PipeWire camera capture"
+HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode" ||
+  fail "an unreadable flags file must not block video setup"
+cmp -s "$vdec_chromium_conf" "$test_tmp/unreadable-flags" || fail "unreadable flags must stay unchanged"
+grep -Fq AcceleratedVideoDecoder "$vdec_chrome_conf" || fail "Chrome still gets video decode"
+pass "Snapdragon camera and video setup skip unreadable flags and configure the other browser"
