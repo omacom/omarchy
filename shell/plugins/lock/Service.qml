@@ -22,6 +22,10 @@ Item {
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
+  property bool peoplePresent: false
+  property bool loginScreenHandingOff: false
+  property bool loginScreenRevealArmed: false
+  property string loginScreenBackground: ""
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
   // The reader has a finger and is matching it. pam_fprintd says nothing until
@@ -258,6 +262,10 @@ Item {
     }
 
     resetAuthenticationState()
+    loginScreenHandingOff = peoplePresent
+    loginScreenRevealArmed = false
+    if (loginScreenHandingOff) loginScreenRevealGuard.restart()
+    else loginScreenRevealGuard.stop()
     lockRequested = true
     armBlankTimer()
     logEvent("lock-requested")
@@ -277,6 +285,8 @@ Item {
     lockRequested = false
     pendingSessionLock = false
     sessionLockStabilizeTimer.stop()
+    loginScreenRevealGuard.stop()
+    loginScreenRevealArmed = false
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
@@ -288,6 +298,15 @@ Item {
     syncSessionLocked()
     logEvent("unlocked")
     runWake()
+  }
+
+  function revealInSessionLock() {
+    if (!loginScreenHandingOff) return
+    loginScreenHandingOff = false
+    loginScreenRevealArmed = false
+    loginScreenRevealGuard.stop()
+    startFingerprint()
+    armBlankTimer()
   }
 
   function armBlankTimer(delayMs) {
@@ -609,6 +628,38 @@ Item {
     }
   }
 
+  // Track multi-user mode and the login screen's background color so the lock
+  // surface matches the greeter during handoff instead of flashing LockView.
+  FileView {
+    id: peopleFile
+    path: "/etc/omarchy/people"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.peoplePresent = true
+    onLoadFailed: root.peoplePresent = false
+    onFileChanged: reload()
+  }
+
+  FileView {
+    id: loginColorsFile
+    path: "/var/lib/omarchy/login/colors"
+    watchChanges: true
+    printErrors: false
+    function parseBackground() {
+      const match = /^background=(#[0-9a-fA-F]{6})$/m.exec(text())
+      root.loginScreenBackground = match ? match[1] : ""
+    }
+    onLoaded: parseBackground()
+    onLoadFailed: root.loginScreenBackground = ""
+    onFileChanged: reload()
+  }
+
+  Timer {
+    id: loginScreenRevealGuard
+    interval: 1500
+    onTriggered: root.loginScreenRevealArmed = true
+  }
+
   // With several people on the computer the login screen covers a locked
   // desktop, for anyone's password. It ends well only once ours was given there,
   // which root says; closing its stdin tells it we unlocked here instead. While
@@ -620,6 +671,9 @@ Item {
       if (exitCode === 0 && exitStatus === 0) {
         root.finishUnlock()
       } else if (root.lockRequested) {
+        root.loginScreenHandingOff = false
+        root.loginScreenRevealArmed = false
+        loginScreenRevealGuard.stop()
         root.startFingerprint()
         root.armBlankTimer()
       }
@@ -649,6 +703,12 @@ Item {
         sessionLockStabilizeTimer.stop()
       }
 
+      if (!locked) {
+        root.loginScreenHandingOff = false
+        root.loginScreenRevealArmed = false
+        loginScreenRevealGuard.stop()
+      }
+
       if (!locked && root.lockRequested) {
         root.lockRequested = false
         loginScreen.stdinEnabled = false
@@ -661,11 +721,14 @@ Item {
 
     WlSessionLockSurface {
       id: lockSurface
-      color: Commons.Color.background
+      color: root.loginScreenHandingOff && root.loginScreenBackground
+        ? root.loginScreenBackground
+        : Commons.Color.background
 
       LockView {
         id: lockView
         anchors.fill: parent
+        visible: !root.loginScreenHandingOff
         readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
@@ -681,8 +744,8 @@ Item {
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
-        inputEnabled: root.lockRequested
-        loadBackground: root.locked
+        inputEnabled: root.lockRequested && !root.loginScreenHandingOff
+        loadBackground: root.locked && !root.loginScreenHandingOff
         now: root.now
         config: root.lockConfig
         shades: root.backgroundService?.shades ?? null
@@ -694,6 +757,25 @@ Item {
         onWakeRequested: root.wakeForInput()
       }
 
+      // If someone manually switches back to this console while the login
+      // screen is running elsewhere, input after the initial handoff reveals
+      // the in-session lock screen so they can unlock here.
+      Item {
+        anchors.fill: parent
+        visible: root.loginScreenHandingOff
+        focus: visible
+
+        Keys.onPressed: function(event) {
+          if (!root.loginScreenRevealArmed) return
+          event.accepted = true
+          root.revealInSessionLock()
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          onClicked: if (root.loginScreenRevealArmed) root.revealInSessionLock()
+        }
+      }
     }
   }
 

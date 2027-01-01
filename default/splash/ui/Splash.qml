@@ -32,6 +32,13 @@ PanelWindow {
   WlrLayershell.namespace: "omarchy-splash"
   color: colors.background
 
+  function focusInput() {
+    if (visible) input.forceActiveFocus()
+  }
+
+  Component.onCompleted: Qt.callLater(focusInput)
+  onVisibleChanged: if (visible) Qt.callLater(focusInput)
+
   // The one font the boot image carries (etc/initcpio/install/omarchy-splash),
   // at the same path in the real root for the login screen.
   FontLoader {
@@ -75,9 +82,13 @@ PanelWindow {
   Item {
     id: field
     visible: window.shell.phase === "password"
-    onVisibleChanged: if (!visible) {
-      pointer.moved = false
-      window.reveal(false)
+    onVisibleChanged: {
+      if (visible) {
+        window.focusInput()
+      } else {
+        pointer.moved = false
+        window.reveal(false)
+      }
     }
     width: 286
     height: 48
@@ -253,11 +264,15 @@ PanelWindow {
   // method; composed text lands in `text`. Every key event is handled here,
   // so the TextInput never edits on its own.
   TextInput {
+    id: input
     width: 1
     height: 1
     opacity: 0
     focus: true
     echoMode: TextInput.Password
+
+    readonly property bool windowActive: Window.active
+    onWindowActiveChanged: if (windowActive) forceActiveFocus()
 
     onTextChanged: {
       if (text === "") return

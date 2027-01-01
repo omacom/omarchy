@@ -27,9 +27,39 @@ showing() {
   [[ $(loginctl show-session "$mine" -p Active --value) == "yes" ]]
 }
 
+user_systemctl() {
+  setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$(id -g "$SUDO_USER")}" --clear-groups \
+    env XDG_RUNTIME_DIR="/run/user/$SUDO_UID" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \
+    systemctl --user "$@"
+}
+
+user_holds_audio() {
+  local pid fd target
+  for pid in $(pgrep -u "$SUDO_UID" -x 'wireplumber|pipewire' 2>/dev/null); do
+    for fd in "/proc/$pid/fd"/*; do
+      target=$(readlink "$fd" 2>/dev/null) || continue
+      case $target in
+        /dev/snd/control* | /dev/snd/pcm*) return 0 ;;
+      esac
+    done
+  done
+  return 1
+}
+
 install -d -m 700 "$run"
 back=$run/back-$SUDO_UID
 rm -f "$back"
+
+finger=""
+audio_stopped=0
+cleanup() {
+  [[ -z $finger ]] || kill "$finger" 2>/dev/null || true
+  if (( audio_stopped )) && showing; then
+    user_systemctl start --no-block wireplumber.service 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
 
 # Only whoever is at the screen gets to change what is on it. A desktop locked
 # while someone else's is up just waits for its owner.
@@ -46,6 +76,18 @@ if showing; then
     fi
   done
   [[ -n $vt ]] || exit 1
+  # WirePlumber's ALSA monitor keeps /dev/snd/controlC* open across VT switches
+  # instead of releasing on logind seat changes. Release this user's ALSA
+  # handles before handing the seat off, bounded so a wedged audio driver can
+  # never stall chvt on the outgoing lock screen, and restore on return.
+  if user_systemctl is-active --quiet wireplumber.service 2>/dev/null; then
+    audio_stopped=1
+    user_systemctl stop --no-block wireplumber.service 2>/dev/null || true
+    for _ in {1..15}; do
+      user_holds_audio || break
+      sleep 0.02
+    done
+  fi
   # greetd would also switch when a desktop on its console ends unseen, away
   # from whoever is at the screen, so the switch is made here instead.
   sed -e "s/^vt = .*/vt = $vt\nswitch = false/" -e '/^switch = /d' -e '/^\[initial_session\]/,$d' /etc/greetd/config.toml >"$run/$vt.toml"
@@ -62,8 +104,7 @@ fi
 
 # The screen stops waiting once a password is accepted there
 # (omarchy-login-resume), which leaves the reader to whoever that was.
-finger="" next=0
-trap '[[ -z $finger ]] || kill "$finger" 2>/dev/null || true' EXIT
+next=0
 while [[ ! -e $back ]]; do
   status=0
   read -r -t 0.2 _ || status=$?
