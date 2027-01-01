@@ -272,10 +272,10 @@ assert LocalModelBrain("https://example.com/v1", "fixture", "", allow_preview=Tr
 
 from omarchy_voice.language import voice_phrase
 
-# German nouns keep their capitals in the catalog, and Greek has a final sigma.
-for locale in ("de", "el"):
+# German nouns keep their capitals, Greek has a final sigma, and Russian can spell Omi in Cyrillic.
+for locale, name in (("de", "Omi"), ("el", "Omi"), ("ru", "Оми")):
   for phrase in voice_phrase(locale, "voice.newConversationPhrases").split("|"):
-    assert _wants_new_conversation(locale, f"Omi, {phrase}."), phrase
+    assert _wants_new_conversation(locale, f"{name}, {phrase}."), phrase
     assert not _wants_new_conversation(locale, f"{phrase} tomorrow"), phrase
 
 for locale in ("ga", "ar"):

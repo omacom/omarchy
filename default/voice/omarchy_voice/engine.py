@@ -196,7 +196,7 @@ _STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omi", "omarchy", "please"}
 
 def _says(phrases: str, text: str) -> bool:
   """Whether this is one of these phrases and nothing more, but for calling Omi."""
-  words = re.sub(r"^(?:(?:ok|okay|hey|omi|please)\b\W*)+", "", normalize_spoken_command(text))
+  words = re.sub(r"^(?:(?:ok|okay|hey|omi|оми|please)\b\W*)+", "", normalize_spoken_command(text))
   return words in phrases.casefold().split("|")
 
 
