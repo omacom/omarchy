@@ -205,16 +205,17 @@ if [[ ${1:-} == "apply" ]]; then
   exit 0
 fi
 
-omarchy-hw-accelerometer || exit 0
-
 # omarchy-hyprland-monitor-rotate calls this after a turn: one made by hand in
-# the display panel raises no event the daemon could follow.
+# the display panel raises no event the daemon could follow, and a
+# touchscreen needs it with or without an accelerometer.
 if [[ ${1:-} == "touch" ]]; then
   if [[ ${2:-} == "$(laptop_monitor)" && ${3:-} =~ ^[0-3]$ ]]; then
     sync_touch "$2" "$3"
   fi
   exit 0
 fi
+
+omarchy-hw-accelerometer || exit 0
 
 watch_events &
 watcher_pid=$!

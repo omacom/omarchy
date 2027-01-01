@@ -391,6 +391,15 @@ autorotate "$ROOT/bin/omarchy-hyprland-monitor-rotate" --monitor DP-1 90
 ! evaled 1 hl.device || fail "turning another monitor leaves touch alone" "$(cat "$eval_log")"
 pass "turning another monitor leaves touch alone"
 
+# A touchscreen needs this whether or not anything can turn the panel by itself.
+rm -f "$eval_log"
+rm -rf "${iio_dir:?}"/*
+autorotate "$ROOT/bin/omarchy-hyprland-monitor-rotate" --monitor eDP-1 90
+evaled 1 'name = "wacom-hid-525c-finger", output = "eDP-1", transform = 1' ||
+  fail "touch turns by hand without an accelerometer" "$(cat "$eval_log" 2>/dev/null)"
+pass "touch turns by hand without an accelerometer"
+accelerometer
+
 rm -f "$lock"
 rm -f "$rotate_log" "$eval_log"
 echo right-up >"$orientation_file"
