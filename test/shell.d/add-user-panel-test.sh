@@ -87,7 +87,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -S) shift ;;
     -p) shift 2 ;;
-    -v) IFS= read -r pw || exit 1; [[ $pw == "secret" ]]; exit $? ;;
+    -v)
+      IFS= read -r pw || exit 1
+      [[ ${MOCK_CACHED_SUDO:-0} == 1 || $pw == "secret" ]]
+      exit $?
+      ;;
     *) break ;;
   esac
 done
@@ -96,18 +100,50 @@ SH
 cat >"$mock_bin/omarchy-user-helper" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >"$MOCK_ARGS_LOG"
-# Consume sudo password, nonce, and verified password.
+# Consume sudo password line, nonce line, and initial password line.
 IFS= read -r _ || exit 1
-IFS= read -r _ || exit 1
-IFS= read -r _ || exit 1
-echo "fail luks1"
+IFS= read -r nonce || exit 1
+IFS= read -r pw || exit 1
+
+if [[ ${MOCK_HELPER_MODE:-fail} == "fail" ]]; then
+  echo "fail luks1"
+  exit 1
+fi
+
+# Interactive mode: support cached-sudo password retries and full post-auth
+# command forwarding through the real FIFO feeder.
+while [[ $pw != "secret" ]]; do
+  echo "wrong"
+  IFS= read -r pw || exit 1
+done
+echo "hello encrypted"
+
+while IFS= read -r line; do
+  case "$line" in
+    "name "*) echo "name ok" ;;
+    "password "*) echo "password ok" ;;
+    "confirm "*) echo "confirm ok" ;;
+    "commit "*)
+      echo "step account"
+      echo "step key"
+      echo "step login"
+      echo "done"
+      exit 0
+      ;;
+    *) exit 1 ;;
+  esac
+done
 exit 1
 SH
 chmod +x "$mock_bin"/*
 
-# Keep stdin open via a FIFO while the helper exits immediately after fail luks1.
+runtime_dir="$tmpdir/runtime"
+mkdir -p "$runtime_dir"
+
+# Keep stdin open via a FIFO while the helper exits immediately after fail luks1
+# or after a full interactive session.
 run_broker_open_stdin() {
-  local disklock=$1 input=$2 fifo=$tmpdir/stdin-fifo writer_pid
+  local disklock=$1 mode=$2 cached=$3 input=$4 fifo=$tmpdir/stdin-fifo writer_pid
   rm -f "$fifo"
   mkfifo "$fifo"
   (
@@ -117,7 +153,8 @@ run_broker_open_stdin() {
   ) &
   writer_pid=$!
   local rc=0
-  timeout 3 env PATH="$mock_bin:$PATH" XDG_STATE_HOME="$tmpdir/state" MOCK_DISKLOCK="$disklock" MOCK_ARGS_LOG="$args_log" \
+  timeout 3 env PATH="$mock_bin:$PATH" XDG_STATE_HOME="$tmpdir/state" XDG_RUNTIME_DIR="$runtime_dir" \
+    MOCK_DISKLOCK="$disklock" MOCK_HELPER_MODE="$mode" MOCK_CACHED_SUDO="$cached" MOCK_ARGS_LOG="$args_log" \
     "$ROOT/bin/omarchy-user-add" panel <"$fifo" || rc=$?
   kill "$writer_pid" 2>/dev/null || true
   wait "$writer_pid" 2>/dev/null || true
@@ -125,15 +162,26 @@ run_broker_open_stdin() {
 }
 
 broker_rc=0
-broker_out=$(run_broker_open_stdin 0 'secret\n') || broker_rc=$?
+broker_out=$(run_broker_open_stdin 0 fail 0 'secret\n') || broker_rc=$?
 (( broker_rc == 1 )) || fail "production panel broker exits immediately with helper status instead of hanging on open stdin" "rc=$broker_rc out=$broker_out"
 [[ $broker_out == $'ask 2\nfail luks1' ]] || fail "production panel broker forwards fail luks1" "got:\n$broker_out"
 [[ $(<"$args_log") != *"--allow-disable-disklock"* ]] || fail "broker does not pass --allow-disable-disklock when Disk Lock was off" "$(<"$args_log")"
 pass "production panel broker exits promptly on helper exit without Disk Lock flag"
 
 broker_rc=0
-broker_out=$(run_broker_open_stdin 1 'confirm-disklock\nsecret\n') || broker_rc=$?
+broker_out=$(run_broker_open_stdin 1 fail 0 'confirm-disklock\nsecret\n') || broker_rc=$?
 (( broker_rc == 1 )) || fail "production panel broker exits cleanly after Disk Lock confirmation" "rc=$broker_rc out=$broker_out"
 [[ $broker_out == $'disklock 2\nask 2\nfail luks1' ]] || fail "production panel broker emits disklock then ask then fail luks1" "got:\n$broker_out"
 [[ $(<"$args_log") == *"--allow-disable-disklock"* ]] || fail "broker passes --allow-disable-disklock after explicit confirmation" "$(<"$args_log")"
 pass "production panel broker forwards explicit Disk Lock confirmation"
+
+# Full interactive session through the real FIFO feeder, including cached-sudo
+# wrong-password retry, post-auth commands, prompt exit with open stdin, and
+# FIFO directory cleanup.
+broker_rc=0
+broker_out=$(run_broker_open_stdin 0 interactive 1 'wrongpw\nsecret\nname ada\npassword goodpass\nconfirm goodpass\ncommit admin\n') || broker_rc=$?
+(( broker_rc == 0 )) || fail "production panel broker forwards cached-sudo retry and full interactive session to commit" "rc=$broker_rc out=$broker_out"
+expected_full=$'ask 2\nwrong\nhello encrypted\nname ok\npassword ok\nconfirm ok\nstep account\nstep key\nstep login\ndone'
+[[ $broker_out == "$expected_full" ]] || fail "production panel broker delivers post-auth commands and completion" "got:\n$broker_out"
+[[ -z $(ls -A "$runtime_dir") ]] || fail "production panel broker cleans up its private FIFO directory" "$(ls -la "$runtime_dir")"
+pass "production panel broker forwards cached-sudo retries, post-auth commands, and cleans up FIFO"

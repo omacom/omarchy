@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Add, change and delete the people who use this computer, as root
-# omarchy:args=add NAME [--admin] | password [NAME] | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]
+# omarchy:args=add NAME [--admin] [--allow-disable-disklock] | password [NAME] | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -24,6 +24,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin
 readonly PEOPLE=/etc/omarchy/people
 readonly TOKEN=omarchy-user
 SESSION_MODE=0
+ADDING_MODE=0
 proto_fd=1
 allow_disable_disklock=0
 state_changed=0
@@ -48,7 +49,13 @@ fail_coded() {
   local code=$1
   shift
   echo "$1" >&2
-  (( SESSION_MODE )) && printf 'fail %s\n' "$code" >&"$proto_fd" || true
+  if (( SESSION_MODE )); then
+    if (( state_changed )) && [[ $code != "partial" && $code != "disklock-off" ]]; then
+      printf 'fail partial\n' >&"$proto_fd"
+    else
+      printf 'fail %s\n' "$code" >&"$proto_fd"
+    fi
+  fi
   exit 1
 }
 
@@ -129,11 +136,9 @@ add_slot() {
 # their password opens: it may be the only one left. Sets unlock to it.
 prepare_disk() {
   local slot locked=false
-  # In session mode, Disk Lock may only be disabled when the caller explicitly
-  # confirmed the Disk Lock prompt before starting the wizard. In CLI mode, a
-  # restored snapshot can be wrong about Disk Lock, and turning it off is
-  # something omarchy-user-add asks about first.
-  if (( SESSION_MODE )); then
+  # When adding a user (panel or terminal), Disk Lock may only be disabled
+  # when the caller explicitly confirmed the Disk Lock prompt before starting.
+  if (( ADDING_MODE )); then
     (( allow_disable_disklock )) && locked=true || locked=false
   else
     ! omarchy-luks-tpm2 --active || locked=true
@@ -142,9 +147,11 @@ prepare_disk() {
   if omarchy-luks-tpm2 --active; then
     $locked || fail_coded disklock-on "Disk Lock is on. Add them again to turn it off."
     emit "step disklock"
-    # Disk Lock keeps one password, and counts everyone else's as a wrong guess.
-    printf '%s\0' "$mine" | omarchy-luks-tpm2 disable --clear-staged-for "$caller" || fail_coded disklock-off "Could not turn off Disk Lock."
+    # Mark mutation before invoking disable because TPM2 removal may partially
+    # alter LUKS state even if it returns an error.
     state_changed=1
+    # Disk Lock keeps one password, and counts everyone else's as a wrong guess.
+    printf '%s\0' "$mine" | omarchy-luks-tpm2 disable --clear-staged-for "$caller" || fail_coded disklock-off "Could not finish turning off Disk Lock."
   fi
   if [[ -z $(slots_for "$caller_uid") ]]; then
     # Their password may be on the disk twice.
@@ -192,7 +199,16 @@ undo_add() {
 }
 
 add() {
-  local name=$1 admin=${2:-} uid groups=""
+  local name=$1 admin="" flag uid groups=""
+  shift
+  for flag in "$@"; do
+    case "$flag" in
+      --admin) admin="--admin" ;;
+      --allow-disable-disklock) allow_disable_disklock=1 ;;
+      *) fail "Unknown option: $flag" ;;
+    esac
+  done
+  ADDING_MODE=1
   [[ $name =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "A username starts with a letter and has only lowercase letters, numbers, - and _."
   ! getent passwd "$name" >/dev/null && ! getent group "$name" >/dev/null || fail "$name is already taken."
   [[ ! -e /home/$name ]] || fail "/home/$name already exists. Move it away first."
@@ -225,16 +241,19 @@ add() {
   trap - EXIT
   state_changed=1
 
-  {
-    if [[ $admin == "--admin" ]]; then
-      # The ISO grants its owner sudo by name.
-      echo "%wheel ALL=(ALL:ALL) ALL" >/etc/sudoers.d/00-omarchy-wheel
-      chmod 440 /etc/sudoers.d/00-omarchy-wheel
-    fi
-    mkdir -p "${PEOPLE%/*}"
-    touch "$PEOPLE"
-    omarchy-system-login --no-autologin
-  } || fail_coded partial "The account was created, but finishing sign-in setup failed."
+  if [[ $admin == "--admin" ]]; then
+    # The ISO grants its owner sudo by name.
+    echo "%wheel ALL=(ALL:ALL) ALL" >/etc/sudoers.d/00-omarchy-wheel ||
+      fail_coded partial "The account was created, but writing sudoers failed."
+    chmod 440 /etc/sudoers.d/00-omarchy-wheel ||
+      fail_coded partial "The account was created, but setting sudoers permissions failed."
+  fi
+  mkdir -p "${PEOPLE%/*}" ||
+    fail_coded partial "The account was created, but creating /etc/omarchy failed."
+  touch "$PEOPLE" ||
+    fail_coded partial "The account was created, but recording multi-user state failed."
+  omarchy-system-login --no-autologin ||
+    fail_coded partial "The account was created, but finishing sign-in setup failed."
 }
 
 # The old key goes last, so one that opens the disk always remains.
@@ -365,7 +384,15 @@ run_session() {
   # Loop on password verification here too so retries still work when sudo
   # accepted a cached timestamp or NOPASSWD without checking the password.
   mine=""
-  while IFS= read -r -t 300 line; do
+  local read_rc=0
+  while :; do
+    read_rc=0
+    IFS= read -r -t 300 line || read_rc=$?
+    if (( read_rc > 128 )); then
+      fail_coded timeout "Timed out waiting for your password."
+    elif (( read_rc != 0 )); then
+      exit 0
+    fi
     [[ -n $line ]] || exit 0
     (( ++auth_tries ))
     if (( auth_tries > 6 )); then
@@ -388,7 +415,14 @@ run_session() {
     emit "hello plain"
   fi
 
-  while IFS= read -r -t 300 line; do
+  while :; do
+    read_rc=0
+    IFS= read -r -t 300 line || read_rc=$?
+    if (( read_rc > 128 )); then
+      fail_coded timeout "Timed out waiting for input."
+    elif (( read_rc != 0 )); then
+      exit 0
+    fi
     verb=${line%% *}
     if [[ $line == *" "* ]]; then
       arg=${line#* }
@@ -470,10 +504,14 @@ run_session() {
 case "${1:-} $#" in
   "password 1") ;;
   "add 2" | "password 2" | "delete 2" | "session 2") ;;
-  "add 3") [[ $3 == "--admin" ]] || fail "Unknown option: $3" ;;
+  "add 3") [[ $3 == "--admin" || $3 == "--allow-disable-disklock" ]] || fail "Unknown option: $3" ;;
+  "add 4")
+    [[ ( $3 == "--admin" && $4 == "--allow-disable-disklock" ) || ( $3 == "--allow-disable-disklock" && $4 == "--admin" ) ]] ||
+      fail "Unknown options: $3 $4"
+    ;;
   "delete 3") [[ $3 == "--delete-home" ]] || fail "Unknown option: $3" ;;
   "session 3") [[ $3 == "--allow-disable-disklock" ]] || fail "Unknown option: $3" ;;
-  *) fail "Usage: omarchy-user-helper add NAME [--admin] | password [NAME] | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]" ;;
+  *) fail "Usage: omarchy-user-helper add NAME [--admin] [--allow-disable-disklock] | password [NAME] | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]" ;;
 esac
 (( EUID == 0 )) && [[ ${SUDO_UID:-0} != "0" ]] || fail "Run this through sudo."
 caller_uid=$SUDO_UID

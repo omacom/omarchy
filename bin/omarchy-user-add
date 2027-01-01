@@ -153,18 +153,22 @@ panel_broker() {
     # Feed the helper through a private FIFO from a background subshell rather
     # than a shell pipeline: Bash waits for both ends of a pipeline, which
     # would leave `cat` blocked on QML's open stdin after the helper exits.
+    # Duplicate stdin onto a separate fd first because non-interactive Bash
+    # redirects fd 0 of background jobs to /dev/null.
     tmpdir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/omarchy-user-add.XXXXXX")
     chmod 700 "$tmpdir"
     fifo="$tmpdir/in"
     mkfifo -m 600 "$fifo"
     trap '[[ -z ${feeder_pid:-} ]] || kill "$feeder_pid" 2>/dev/null || true; rm -rf "${tmpdir:-}"' EXIT
 
+    exec {in_fd}<&0
     (
       exec 1>/dev/null 3>"$fifo"
       printf '%s\n%s\n%s\n' "$mine" "$nonce" "$mine" >&3
-      exec cat >&3
+      exec cat <&"$in_fd" >&3
     ) &
     feeder_pid=$!
+    exec {in_fd}<&-
 
     helper_rc=0
     setsid -w sudo -S -p '' omarchy-user-helper "${helper_args[@]}" <"$fifo" 2>/dev/null || helper_rc=$?
@@ -198,16 +202,17 @@ if [[ -s ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/drive-password.state ]]; 
   exit 1
 fi
 
+flags=()
 if omarchy-luks-tpm2 --active; then
   turn_off=$(omarchy-i18n users.turnOffDiskLock)
   [[ $(user_choose "$(omarchy-i18n users.diskLock)" "$(omarchy-i18n users.cancel)" "$turn_off") == "$turn_off" ]] || exit 1
+  flags+=(--allow-disable-disklock)
 fi
 
 name=$(user_input "$(omarchy-i18n users.name)")
 administrator=$(omarchy-i18n users.administrator)
 role=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.standard)" "$administrator")
-flags=()
-[[ $role != "$administrator" ]] || flags=(--admin)
+[[ $role != "$administrator" ]] || flags+=(--admin)
 password=$(user_new_password "$(omarchy-i18n users.passwordFor "$name")")
 user_helper "$password" 󰀔 "$(omarchy-i18n users.adding "$name")" "$(omarchy-i18n users.addFailed "$name")" \
   "$(omarchy-i18n users.added "$name")" "$(omarchy-i18n users.addedBody)" add "$name" "${flags[@]}"

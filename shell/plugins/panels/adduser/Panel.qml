@@ -39,6 +39,7 @@ Item {
   property bool matched: false
   property bool refused: false
   property bool busy: false
+  property bool dismissing: false
   property bool completed: false
   property string errorText: ""
   property string workStep: ""
@@ -156,6 +157,7 @@ Item {
     matched = false
     refused = false
     busy = false
+    dismissing = false
     completed = false
     errorText = ""
     workStep = ""
@@ -177,6 +179,7 @@ Item {
 
   function dismiss() {
     if (!opened || !canDismiss || fadeOut.running) return
+    dismissing = true
     cancelAuto()
     if (proc.running) {
       proc.write("\n")
@@ -201,6 +204,7 @@ Item {
     opened = false
     step = "idle"
     busy = false
+    dismissing = false
     completed = false
     veil = 1
     if (shouldOpenPeople) {
@@ -373,8 +377,9 @@ Item {
       encrypted = ev.value === "encrypted"
       authed = true
       vault.playAuthSweep(function() {
+        if (!root.opened || root.step !== "auth") return
         root.busy = false
-        if (root.opened) root.enterStep("name")
+        root.enterStep("name")
       })
       break
     case "name":
@@ -411,7 +416,7 @@ Item {
       if (ev.value === "ok") {
         matched = true
         vault.playConverge(function() {
-          if (!root.opened) return
+          if (!root.opened || root.step !== "confirm") return
           root.step = "working"
           root.workStep = "account"
           root.progress = 0.08
@@ -441,6 +446,9 @@ Item {
       break
     case "fail":
       busy = false
+      errorText = ""
+      refused = false
+      refuseClearTimer.stop()
       vault.stopWorking()
       failCode = ev.value
       step = "failed"
@@ -489,9 +497,12 @@ Item {
     case "single-slot": return Commons.I18n.t("adduser.failSingleSlot")
     case "no-room": return Commons.I18n.t("adduser.failNoRoom")
     case "too-many": return Commons.I18n.t("adduser.failTooMany")
+    case "timeout": return Commons.I18n.t("adduser.failTimeout")
     case "disklock-off": return Commons.I18n.t("adduser.failDiskLock")
     case "disklock-on": return Commons.I18n.t("adduser.failDiskLockOn")
     case "disk-mismatch": return Commons.I18n.t("adduser.failDiskMismatch")
+    case "disk-unknown": return Commons.I18n.t("adduser.failDiskUnknown")
+    case "boot-check": return Commons.I18n.t("adduser.failBootCheck")
     case "not-admin": return Commons.I18n.t("adduser.failNotAdmin")
     case "auth-expired": return Commons.I18n.t("adduser.failAuthExpired")
     case "partial": return Commons.I18n.t("adduser.failPartial")
@@ -524,17 +535,21 @@ Item {
     stdinEnabled: true
     stdout: SplitParser { onRead: function(line) { root.handleEvent(line) } }
     onExited: function(exitCode) {
-      if (!root.opened) return
+      if (!root.opened || root.dismissing) return
       if (root.step === "done" || root.step === "failed" || root.step === "blocked") return
-      if (exitCode !== 0 && root.step !== "idle") {
-        var wasWorking = root.step === "working"
-        root.busy = false
-        vault.stopWorking()
-        root.failCode = wasWorking ? "partial" : "error"
-        root.step = "failed"
-      } else if (root.step === "idle") {
+      if (root.step === "idle") {
         root.finishClose()
+        return
       }
+      var wasWorking = root.step === "working"
+      root.busy = false
+      root.errorText = ""
+      root.refused = false
+      refuseClearTimer.stop()
+      vault.stopWorking()
+      root.failCode = wasWorking ? "partial" : "error"
+      root.step = "failed"
+      Qt.callLater(function() { if (root.opened) keyScope.forceActiveFocus() })
     }
   }
 

@@ -33,20 +33,25 @@ fprintd_gate="auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/om
 # waiting on the fingerprint reader for 30 seconds.
 fprintd_tty_gate="auth      [success=2 default=ignore] pam_succeed_if.so quiet tty in :unknown"
 
-# Configure sudo
-if ! grep -q pam_fprintd.so /etc/pam.d/sudo; then
+# Configure sudo: keep the exact contiguous Omarchy-owned sequence
+# (non-TTY gate -> clamshell gate -> pam_fprintd.so) and normalize any older
+# success=1 non-TTY gate if the clamshell gate is inserted underneath it.
+if ! grep -Eq '^[[:space:]]*auth[[:space:]].*pam_fprintd\.so' /etc/pam.d/sudo; then
   echo "Configuring sudo for fingerprint authentication..."
   as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/sudo
 fi
-if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
+if ! grep -Eq '^[[:space:]]*auth[[:space:]].*omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
   echo "Adding clamshell gate to sudo..."
   # Insert immediately before pam_fprintd so success=1 skips exactly it.
-  as_root sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/sudo
+  as_root sed -i "/^[[:space:]]*auth[[:space:]].*pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/sudo
+  # If a success=1 non-TTY gate existed directly above pam_fprintd, widen it to
+  # success=2 now that the clamshell gate sits between them.
+  as_root sed -i -E 's/^([[:space:]]*auth[[:space:]]+)\[success=1 default=ignore\]([[:space:]]+pam_succeed_if\.so quiet tty in :unknown)$/\1[success=2 default=ignore]\2/' /etc/pam.d/sudo
 fi
-if ! grep -q 'pam_succeed_if\.so quiet tty in :unknown' /etc/pam.d/sudo; then
+if ! grep -Eq '^[[:space:]]*auth[[:space:]].*pam_succeed_if\.so quiet tty in :unknown' /etc/pam.d/sudo; then
   echo "Adding non-TTY gate to sudo..."
   # Insert immediately before the clamshell gate so success=2 skips both it and pam_fprintd.
-  as_root sed -i "/omarchy-hw-laptop-closed/i $fprintd_tty_gate" /etc/pam.d/sudo
+  as_root sed -i "/^[[:space:]]*auth[[:space:]].*omarchy-hw-laptop-closed/i $fprintd_tty_gate" /etc/pam.d/sudo
 fi
 
 # Configure polkit
