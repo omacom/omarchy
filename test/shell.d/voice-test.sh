@@ -305,6 +305,7 @@ assert sanitize_spoken_text("(2 + 3) * 4 and 2 * -3 or 2*(-3)") == "(2 + 3) * 4 
 assert sanitize_spoken_text("* * * *") == ""
 assert sanitize_spoken_text("> * First\n> * **Second**") == "First Second"
 assert sanitize_spoken_text("- > Keep a backup.\n1. > RAM >= 8 GB.") == "Keep a backup. RAM >= 8 GB."
+assert sanitize_spoken_text("- `+` increases the value.") == "+ increases the value."
 inline_fence = SpokenProseChunker()
 inline_out = inline_fence.feed("Run ```ls -la``` and check the output carefully.") + inline_fence.flush()
 assert inline_out == ["Run", "and check the output carefully."], inline_out

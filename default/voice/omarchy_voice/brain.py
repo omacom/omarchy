@@ -148,10 +148,10 @@ _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 def sanitize_spoken_text(text: str) -> str:
   """Strip markdown, URLs, and symbols so TTS sounds natural."""
-  s = _MARKDOWN_LINK_RE.sub(r"\1", text)
+  s = _MARKDOWN_PREFIX_RE.sub("", text)
+  s = _MARKDOWN_LINK_RE.sub(r"\1", s)
   s = _INLINE_CODE_RE.sub(r"\1", s)
   s = _URL_RE.sub("", s)
-  s = _MARKDOWN_PREFIX_RE.sub("", s)
   s = _HOME_RE.sub("", s)
   s = _MARKDOWN_DECOR_RE.sub(" ", s)
   return _SPACE_RE.sub(" ", s).strip()
