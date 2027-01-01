@@ -174,13 +174,13 @@ run_audit() {
   if [[ -d $idle_root ]]; then
     for state_cand in "$idle_root"/*; do
       [[ -r "$state_cand/arm,psci-suspend-param" ]] || continue
-      param_hex=$(od -An -tx1 -v "$state_cand/arm,psci-suspend-param" 2>/dev/null | tr -d ' \n')
+      param_hex=$(od -An -tx1 -v "$state_cand/arm,psci-suspend-param" 2>/dev/null | tr -d ' \n' || true)
       if [[ $param_hex == "01000054" ]]; then
         cl5_dir=$state_cand
         break
       fi
     done
-    if [[ -z $cl5_dir && -r "$idle_root/cluster-sleep-0/min-residency-us" ]]; then
+    if [[ -z $cl5_dir && ! -e "$idle_root/cluster-sleep-0/arm,psci-suspend-param" && -r "$idle_root/cluster-sleep-0/min-residency-us" ]]; then
       cl5_dir="$idle_root/cluster-sleep-0"
     fi
   fi

@@ -119,7 +119,27 @@ hamoa_out=$(
 )
 grep -Fq 'DT cluster_cl5 system-state: yes' <<<"$hamoa_out" ||
   fail "audit detects Hamoa cluster_cl5 (0x01000054) on cluster-sleep-1" "$hamoa_out"
-pass "omarchy-debug-hw detects Hamoa cluster_cl5 on cluster-sleep-1"
+rm -f "$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1/system-state"
+hamoa_missing_out=$(
+  PATH="$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$hamoa_sys" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  "$ROOT/bin/omarchy-debug-hw" --audit --no-sudo
+)
+grep -Fq 'DT cluster_cl5 system-state: no' <<<"$hamoa_missing_out" ||
+  fail "audit reports no when Hamoa cluster_cl5 lacks system-state" "$hamoa_missing_out"
+rm -rf "$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1"
+c4_only_out=$(
+  PATH="$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$hamoa_sys" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  "$ROOT/bin/omarchy-debug-hw" --audit --no-sudo
+)
+! grep -Fq 'DT cluster_cl5 system-state:' <<<"$c4_only_out" ||
+  fail "audit omits cluster_cl5 line when only C4 (0x01000044) exists" "$c4_only_out"
+pass "omarchy-debug-hw detects Hamoa cluster_cl5 on cluster-sleep-1 and ignores C4-only states"
 
 # 4. --redact hides cmdline and raw EDID.
 redacted_out=$(
