@@ -858,10 +858,13 @@ pass "the panel names the missing software and waits for consent"
     [[ $(<"$test_tmp/grok-closed") != "$prompt" || -s $test_tmp/lazy-log ]]; then
     fail "closing the panel declines all three Grok packages" "$(<"$test_tmp/grok-closed")"
   fi
+  : >"$notifications"
   if omarchy-agent-account-add --panel grok <<<install >"$test_tmp/grok-failed" ||
     [[ $(<"$test_tmp/lazy-log") != "pkexec "*" grok-cli cursor-bin grok-bot" ]] || ! grep -q '^@@omarchy error ' "$test_tmp/grok-failed"; then
     fail "one approved Grok install reports failure before login" "$(cat "$test_tmp/grok-failed" "$test_tmp/lazy-log")"
   fi
+  grep -q 'omarchy-launch-tui ' "$notifications" && ! grep -q 'omarchy-install-ai-cli' "$notifications" ||
+    fail "the failure card opens the log without replaying the approved install" "$(<"$notifications")"
   : >"$test_tmp/lazy-log"
   touch "$XDG_DATA_HOME/applications/cursor.desktop"
   if omarchy-agent-account-add --panel grok <<<install >"$test_tmp/grok-retry" ||
@@ -872,9 +875,12 @@ pass "the panel names the missing software and waits for consent"
 )
 pass "Grok asks before installing its CLI and each missing desktop app"
 
+: >"$notifications"
 if OMARCHY_TEST_INSTALL_FAILS=1 add_lazy Lazy >"$test_tmp/lazy-failed" 2>&1; then
   fail "a CLI install that fails stops the add"
 fi
+grep -q 'omarchy-install-progress .*omarchy-install-ai-cli codex' "$notifications" ||
+  fail "ordinary --events installs keep the notification's retry action" "$(<"$notifications")"
 grep -qx "@@omarchy error Installing the Codex CLI didn't finish." "$test_tmp/lazy-failed" ||
   fail "a failed CLI install is reported as a tagged error" "$(cat "$test_tmp/lazy-failed")"
 grep -q "^run codex" "$test_tmp/lazy-log" && fail "a failed CLI install never starts the login" "$(cat "$test_tmp/lazy-log")"

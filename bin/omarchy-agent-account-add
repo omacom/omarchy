@@ -188,9 +188,8 @@ finish() {
   # and does nothing once the extension is seeded.
   if [[ $install_extension == "true" ]]; then
     if [[ $panel == "true" ]]; then
-      # The account is already signed in. A failure here can be retried
-      # from the extension's own notification without signing in again.
-      interruptible omarchy-install-progress --foreground --quiet -- "$(omarchy-i18n agents.claudeExtension)" omarchy-install-chromium-claude </dev/null || true
+      # A failure here leaves the successful sign-in intact.
+      interruptible omarchy-install-progress --foreground --quiet --no-retry -- "$(omarchy-i18n agents.claudeExtension)" omarchy-install-chromium-claude </dev/null || true
     else
       interruptible omarchy-install-chromium-claude </dev/null >/dev/null 2>&1 || true
     fi
@@ -306,8 +305,10 @@ interruptible() {
 # so Cancel ends the add at once; a pacman already running as root finishes.
 install_agent() {
   if [[ $events == "true" ]]; then
+    local options=()
+    [[ $panel == "true" ]] && options=(--no-retry)
     printf '@@omarchy install %s\n' "$1"
-    omarchy-install-progress --foreground --quiet -- "$app" "${@:2}" &
+    omarchy-install-progress --foreground --quiet "${options[@]}" -- "$app" "${@:2}" &
     wait $!
   else
     echo "$1"

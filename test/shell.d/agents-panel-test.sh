@@ -929,8 +929,8 @@ freshGui.launchDesktop({ providerId: 'codex' })
 assertDeepEqual([freshGui.execCalls, freshGui.modeCalls], [[], []], 'a missing app waits for consent before opening or changing preferences')
 freshGui.answerInstall(true)
 assertDeepEqual(freshGui.modeCalls, [['codex/main', 'gui']], 'launching desktop app remembers gui preference for that account')
-assertDeepEqual(freshGui.execCalls, [['omarchy-agent-desktop', 'codex']],
-  'GUI launch delegates to omarchy-agent-desktop')
+assertDeepEqual(freshGui.execCalls, [['omarchy-agent-desktop', 'codex', '--no-retry']],
+  'an approved desktop install cannot be replayed from its notification')
 freshGui.checkInstall = (_, finish) => finish(['ready'])
 freshGui.launchDesktop({ providerId: 'claude', account: { id: 'work', active: false } })
 assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent-desktop', 'claude', '--installed-only', '--account', 'work'],

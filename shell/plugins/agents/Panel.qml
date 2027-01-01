@@ -1024,7 +1024,7 @@ Panel {
     checkInstall(["bash", "-c", 'if omarchy-install-ai-cli --check "$1"; then echo ready; else omarchy-install-ai-cli --package "$1"; fi', "check", id], function(packages) {
       if (packages[0] === "ready") action()
       else if (packages.length) askInstall(packages, function() {
-        cliInstall.command = ["omarchy-install-progress", "--foreground", "--quiet", "--", packages[0], "omarchy-install-ai-cli", id]
+        cliInstall.command = ["omarchy-install-progress", "--foreground", "--quiet", "--no-retry", "--", packages[0], "omarchy-install-ai-cli", id]
         cliInstall.afterInstall = action
         cliInstall.running = true
         root.close()
@@ -1405,8 +1405,7 @@ Panel {
     root.close()
     var harness = harnessFor(provider)
     if (harness !== "") {
-      var command = ["omarchy-agent-desktop", harness]
-      if (!installing) command.push("--installed-only")
+      var command = ["omarchy-agent-desktop", harness, installing ? "--no-retry" : "--installed-only"]
       if (provider.account && provider.account.id) command.push("--account", String(provider.account.id))
       Util.execArgv(command)
       return

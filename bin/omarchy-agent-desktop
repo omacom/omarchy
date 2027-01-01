@@ -12,11 +12,16 @@ account=""
 prompt=""
 launch_dir=""
 installed_only=false
+progress_options=()
 
 while (($#)); do
   case "$1" in
     --installed-only)
       installed_only=true
+      shift
+      ;;
+    --no-retry)
+      progress_options=(--no-retry)
       shift
       ;;
     --account)
@@ -146,7 +151,7 @@ install_desktop() {
 
   # In the foreground, since the app opens once it is there. A failure says so itself.
   local status=0
-  omarchy-install-progress --foreground --open "$desktop_id" "$display_name" omarchy-pkg-add-curated "$package" || status=$?
+  omarchy-install-progress --foreground "${progress_options[@]}" --open "$desktop_id" "$display_name" omarchy-pkg-add-curated "$package" || status=$?
   flock -u 9 2>/dev/null || true
   exec 9>&-
   (( status == 0 )) || exit "$status"
