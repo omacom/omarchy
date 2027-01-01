@@ -123,6 +123,21 @@ elif [[ $upower_threshold_enabled != "no" ]]; then
   fi
 fi
 
+# Standard mode can leave the saved Custom pair readable. Resolve the
+# active mode before calculating the ETA, hold state or threshold label.
+adjustable_pack=""
+if [[ -n $sysfs_threshold_end && $upower_threshold_supported == "yes" ]] &&
+  read -r pack low high step cap mode < <(omarchy-battery-threshold range 2>/dev/null) &&
+  [[ $pack == "$native_path" ]]; then
+  if [[ $mode != "on" ]]; then
+    threshold_start=""
+    threshold_end=""
+  fi
+  if [[ ! -f $battery_state_dir/top-up-once ]]; then
+    adjustable_pack=$pack
+  fi
+fi
+
 # The time to full counts to this battery's own limit, never another one's.
 charge_limit=${threshold_end:-100}
 if [[ -z $sysfs_threshold_end && $upower_threshold_enabled != "no" ]]; then
@@ -282,16 +297,12 @@ if [[ $shell_output == "true" ]]; then
 
     limit_end=$upower_threshold_end
     limit_start=$upower_threshold_start
-    # UPower can still hold its preset after the firmware accepted a custom
-    # pair. Only offer the slider for the system battery we are displaying.
-    if [[ -n $sysfs_threshold_end && $upower_threshold_supported == "yes" &&
-          ! -f $battery_state_dir/top-up-once ]] &&
-      read -r pack low high step cap mode < <(omarchy-battery-threshold range 2>/dev/null) &&
-      [[ $pack == "$native_path" ]]; then
+    if [[ -n $adjustable_pack ]]; then
       limit_end=$cap
       limit_start=$sysfs_threshold_start
       limit_state=$mode
-      printf 'limit_battery\t%s\nlimit_min\t%s\nlimit_max\t%s\nlimit_step\t%s\n' "$pack" "$low" "$high" "$step"
+      if [[ $mode == "off" ]]; then limit_end=$high; fi
+      printf 'limit_battery\t%s\nlimit_min\t%s\nlimit_max\t%s\nlimit_step\t%s\n' "$adjustable_pack" "$low" "$high" "$step"
     fi
     [[ -n $limit_end ]] || limit_end=$threshold_end
     if [[ -z $limit_end && $limit_mode == "threshold" ]]; then

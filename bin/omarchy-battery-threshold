@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set a numeric hardware charge limit on a single system battery
-# omarchy:args=<range|percent|once|cancel>
+# omarchy:args=<range|percent|once|cancel|resume>
 # omarchy:hidden=true
 
 set -euo pipefail
@@ -72,12 +72,8 @@ if [[ $action == "range" ]]; then
   discover || exit 1
   state=on
   if [[ $(<charge_types) == *"[Standard]"* ]]; then
-    if systemctl is-active --quiet "$unit"; then
-      state=once
-    else
-      state=off
-      current=$maximum
-    fi
+    state=off
+    if systemctl is-active --quiet "$unit"; then state=once; fi
   elif (( current == maximum )); then
     state=off
   fi
@@ -90,7 +86,7 @@ fi
 export PATH=/usr/bin
 if (( EUID != 0 )); then
   case $action in
-    once|cancel) ;;
+    once|cancel|resume) ;;
     *) discover && valid_cap "$action" || exit 2 ;;
   esac
   [[ -x $packaged ]] || exit 1
@@ -169,8 +165,11 @@ top_up() {
     for source in /sys/class/power_supply/*; do
       [[ -r $source/online && -r $source/type && $(<"$source/type") != Battery ]] || continue
       [[ ! -e $source/scope || $(<"$source/scope") != Device ]] || continue
-      if [[ $(<"$source/online") == 1 ]]; then echo 1; return; fi
-      seen=1
+      # USB Power Delivery PPS reports programmable power as online=2.
+      case $(<"$source/online") in
+        1|2) echo 1; return ;;
+        0) seen=1 ;;
+      esac
     done
     (( seen )) || return 1
     echo 0
@@ -214,6 +213,19 @@ case $action in
     exec 9</sys/class/power_supply
     flock -n 9
     if systemctl is-active --quiet "$unit"; then exit 1; fi
-    set_cap "$action"
+    if [[ $action == "resume" ]]; then
+      # Standard leaves both custom values in place. Switch the mode back
+      # without replacing the saved pair with the UPower preset.
+      discover || exit 1
+      [[ $(<charge_types) == *"[Standard]"* ]] && (( current < maximum )) || exit 1
+      echo Custom >charge_types
+      if [[ $(<charge_types) != *"[Custom]"* || $(<charge_control_end_threshold) != "$current" ||
+            $(<charge_control_start_threshold) != "$restart" ]]; then
+        echo Standard >charge_types
+        exit 1
+      fi
+    else
+      set_cap "$action"
+    fi
     ;;
 esac
