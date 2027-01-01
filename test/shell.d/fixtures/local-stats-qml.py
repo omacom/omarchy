@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -86,10 +87,12 @@ with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   mixed = copy.deepcopy(record)
   mixed['localLive']['models'][0].update(promptTokPerSec=None, engineRates={'prompt': 130.5, 'generation': 99})
   cases.append({'name': 'mixed', 'record': mixed, 'expect': [label('generation', 20), sampled, label('prompt', 130.5), label('averages')], 'absent': [label('generation', 99)]})
+  # Forbid either rate at any value, even if the catalog changes the units or moves %1.
+  rate_patterns = [re.escape(label(phase)).replace('%1', r'[^\n·]+') for phase in ('generation', 'prompt')]
   idle = copy.deepcopy(record)
   idle['localLive']['models'][0].update(state='idle', activeRequests=0, generationTokPerSec=None, promptTokPerSec=None)
   idle['localLive']['status'] = '1 loaded model(s) · 0 processing'
-  cases.append({'name': 'idle', 'record': idle, 'expect': ['fixture-model · ' + label('idle'), observed], 'absent': ['tok/s']})
+  cases.append({'name': 'idle', 'record': idle, 'expect': ['fixture-model · ' + label('idle'), observed], 'absent': [], 'absentPatterns': rate_patterns})
   def missing_metadata(port, path):
     if path == '/models':
       return json.dumps({'data': [{'id': 'fixture-model', 'status': {'value': 'loaded'}}]})
@@ -104,7 +107,8 @@ with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   assert 'activity unknown' in missing['usageStatusText'].splitlines()[0]
   assert '0 processing' not in missing['usageStatusText']
   assert 'PRIVATE_ERROR_SENTINEL' not in json.dumps(missing)
-  cases.append({'name': 'missing-metrics', 'record': missing, 'expect': [missing['localLive']['status'], '--metrics required', 'activity unknown', label('occupancy', label('unavailable'))], 'absent': ['0 tok/s', '0 processing', 'PRIVATE_ERROR_SENTINEL']})
+  cases.append({'name': 'missing-metrics', 'record': missing, 'expect': [missing['localLive']['status'], '--metrics required', 'activity unknown', label('occupancy', label('unavailable'))],
+      'absent': ['0 processing', 'PRIVATE_ERROR_SENTINEL'], 'absentPatterns': rate_patterns})
   partial = copy.deepcopy(record)
   partial['calendarWeek']['legacySamplesUnknown'] = True
   week = partial['calendarWeek']
@@ -115,7 +119,7 @@ with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   cases.append({'name': 'long-label', 'record': long, 'expect': [long['localLive']['models'][0]['model']], 'absent': []})
   stale = copy.deepcopy(engine)
   stale['localLive']['observedAt'] = now-100
-  cases.append({'name': 'stale', 'record': stale, 'expect': [label('stale'), observed], 'absent': ['tok/s', processing]})
+  cases.append({'name': 'stale', 'record': stale, 'expect': [label('stale'), observed], 'absent': [processing], 'absentPatterns': rate_patterns})
   unknown = ledger.record(now, 'Activation pending')
   unknown['calendarWeek'].update(inputTokens=None, outputTokens=None, totalTokens=None, recordedDays=0, samples=0, lastSampleAt=None)
   cases.append({'name': 'unknown-history', 'record': unknown, 'expect': [label('noHistory'), label('stale')], 'absent': [label('observed', 0, 0, 0, count=0)]})
@@ -275,6 +279,8 @@ ShellRoot {
         if (stats.text.indexOf(fixture.expect[i]) < 0) throw new Error("Missing " + fixture.name + ": " + fixture.expect[i])
       for (var j = 0; j < fixture.absent.length; j++)
         if (stats.text.indexOf(fixture.absent[j]) >= 0) throw new Error("Unexpected " + fixture.name + ": " + fixture.absent[j])
+      for (var pattern of fixture.absentPatterns || [])
+        if (new RegExp(pattern).test(stats.text)) throw new Error("Unexpected rate in " + fixture.name + ": " + pattern)
       console.log("LOCAL_RENDER " + JSON.stringify({name:fixture.name,text:stats.text,width:stats.width,height:stats.height,contentWidth:stats.contentWidth,contentHeight:stats.contentHeight,lineCount:stats.lineCount,truncated:stats.truncated,windowHeight:window.height,implicitHeight:window.implicitHeight}))
       if (stats.wrapMode !== Text.Wrap) throw new Error("Wrap ordinary words intact and split only oversized aliases")
       if (stats.textFormat !== Text.PlainText || stats.truncated || stats.lineCount < 2 || stats.contentWidth > stats.width + 1 || stats.y + stats.contentHeight > window.height - 24 + 1) throw new Error("Native text clipped/markup")
