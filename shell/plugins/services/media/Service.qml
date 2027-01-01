@@ -456,7 +456,8 @@ Item {
     var audio = volumeSink && volumeSink.audio
     if (!audio) return false
 
-    var step = MediaModel.volumeKeyStep(action, Math.round(audio.volume * 100), audio.muted)
+    var percent = audio.volume * 100
+    var step = MediaModel.volumeKeyStep(action, percent, audio.muted)
     if (!step) return false
 
     if (action === "mute-toggle") {
@@ -468,15 +469,16 @@ Item {
       audio.muted = step.muted
     } else {
       audio.muted = false
-      audio.volume = step.percent / 100
+      if (step.percent !== percent) audio.volume = step.percent / 100
     }
 
     // The payload omarchy-osd builds, from the values just set: the node may
     // not report them back before the OSD draws.
+    var displayedPercent = Math.round(step.percent)
     shell.summon("omarchy.osd", JSON.stringify({
-      icon: MediaModel.volumeOsdIcon(step.percent, step.muted),
+      icon: MediaModel.volumeOsdIcon(displayedPercent, step.muted),
       message: "",
-      value: String(step.percent),
+      value: String(displayedPercent),
       max: "100",
       duration: ""
     }))

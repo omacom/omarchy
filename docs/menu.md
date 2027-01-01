@@ -44,7 +44,7 @@ submenu. The fields:
 | `description` | Subtitle shown while searching, and extra search text matched by whole word |
 | `important` | `true` ranks the entry above others that match a search equally well, so `omar` finds Update > Omarchy before Learn > Omarchy. A better match still wins |
 | `localSearch` | `true` keeps the entry out of search results unless you are searching inside its own parent submenu — for generic labels like On, Off, and Auto. Naming its path (`loops off`) finds it from anywhere |
-| `belowList` | `true` puts the entry after the rows its submenu's provider lists, so Font opens on your fonts with Install below them. Without it the entry comes first, as Restore This Snapshot does |
+| `belowList` | `true` puts the entry after the rows its submenu's provider lists, so Screensaver opens on your screensavers with Install below them. Without it the entry comes first, as Restore This Snapshot does |
 | `when` / `checked` / `disabled` | Shell conditions (see Guards) |
 | `alt` | Id of another action entry that stands in for this row while Alt is held |
 | `ctrl` | Id of another action entry that stands in for this row while Ctrl is held |
@@ -61,6 +61,8 @@ Search terms can come in any order. Each must match the row itself or start a wo
 For example, `dock` finds Dock without listing Position just because its title is Dock Position. In Danish, `dockplacering` finds Position by its title. A path can also reach an action directly, as in `install steam` or `loops off`. A plural finds the singular, so `fonts` finds Font.
 
 An app named exactly what was typed comes first, then a submenu of that name in the top two levels, then an app with the word in its name, then everything else: `browser` is the Browser app, `theme` is Appearance > Theme before Theme Studio.
+
+Rows in Remove's submenus stay out of a search until it names Remove or is made inside the Remove menu, while the rows right under Remove (its categories, Factory Reset) are found as usual: `steam` offers the app, or Install > Gaming > Steam before it is installed, while `remove steam` or `uninstall steam` offers the removal.
 
 Labels can therefore stay short: name what the parent doesn't already say. Theme > Choose and Theme > Install, not Theme > Choose Theme.
 
@@ -138,7 +140,7 @@ can point a submenu at an existing provider but cannot declare a new one:
   the launcher. App rows are searchable by their desktop Keywords but never
   routable, so an installed app cannot capture a menu route (htop ships
   `Keywords=system;...`, and SUPER+ESCAPE must still open the system menu).
-- `fonts`, `power-profiles`, `kernels`, `languages`, and `screensavers` are bash one-liners in the `providers` map in
+- `fonts`, `power-profiles`, `kernels`, `languages`, `screensavers`, and `users` are bash one-liners in the `providers` map in
   `Menu.qml`. The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only
   term for the row (the languages provider passes each language's English name, so

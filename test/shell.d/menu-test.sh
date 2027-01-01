@@ -320,6 +320,16 @@ assertDeepEqual(
 )
 assert(rankScore('install.ai.cli.cursor', 'install cursor') < rankScore('install.editor.cursor', 'install cursor'), 'the exact label outranks a shallower match on the id alone')
 assert(!pathResults('gaming').includes('install.gaming.steam'), 'menu search needs a term of the row itself, not only its path')
+
+// A name alone asks to open or install the thing, never to uninstall it.
+assert(pathResults('steam').includes('install.gaming.steam'), 'menu search finds an Install row by name alone')
+for (const query of ['steam', 'gaming steam'])
+  assert(!pathResults(query).includes('remove.gaming.steam'), `menu search keeps Remove rows out of "${query}"`)
+for (const query of ['rem steam', 'uninstall steam', 'deletes steam'])
+  assert(pathResults(query).includes('remove.gaming.steam'), `menu search finds a Remove row for "${query}"`)
+assert(pathResults('factory reset').includes('remove.factory-reset'), 'menu search still finds the rows right under Remove by name alone')
+for (const active of ['remove', 'remove.gaming'])
+  assert(pathResults('steam', active).includes('remove.gaming.steam'), `menu search finds a Remove row by name inside ${active}`)
 assert(!pathResults('install missing').length, 'menu search rejects terms found in neither the row nor its path')
 
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.
@@ -598,7 +608,7 @@ assert(
     .itemOrder.join(',') === 'root,apps,style.font.mono,style.font.serif',
   'repeating a provider merge does not duplicate rows'
 )
-// Font opens on the fonts, and Snapshots on the row that restores the booted one.
+// Screensaver opens on the screensavers, and Snapshots on the row that restores the booted one.
 const listMenu = menu.mergeMenuSources(menu.parseMenuJsonc(fs.readFileSync(`${root}/default/omarchy/omarchy-menu.jsonc`, 'utf8')), [])
 const listRows = (parent, value) => {
   const row = { id: `${parent}.${value}`, kind: 'action', parent, label: value }
@@ -606,7 +616,7 @@ const listRows = (parent, value) => {
   merged = menu.swapProviderRows(merged.items, merged.itemOrder, parent, [{ ...row }])
   return merged.itemOrder.filter(id => merged.items[id].parent === parent)
 }
-assertDeepEqual(listRows('appearance.font', 'mono'), ['appearance.font.mono', 'appearance.font.install'], 'a belowList row follows its provider rows')
+assertDeepEqual(listRows('appearance.screensaver', 'stars').slice(0, 2), ['appearance.screensaver.stars', 'appearance.screensaver.install'], 'a belowList row follows its provider rows')
 assertDeepEqual(listRows('system.snapshots', '42'), ['system.snapshots.restore', 'system.snapshots.42'], 'other static rows stay above their provider rows')
 // A plugin drops out of the Enable list the moment it is enabled, so a
 // provider that runs again has to lose the rows it contributed last time.
@@ -810,6 +820,28 @@ for unknown_case in \
     fail "unknown option $kind '$arg' must not summon omarchy-shell"
 done
 pass "omarchy-menu-input and omarchy-menu-select reject unknown options"
+
+# -h and --help print usage to stdout and exit 0 without summoning the menu shell.
+for help_flag in -h --help; do
+  for help_case in "$help_flag" "Pick:--:$help_flag" "Pick:One:--:$help_flag"; do
+    IFS=: read -ra args <<<"$help_case"
+    rm -f "$select_tmp/bad-summon.json" "$select_tmp/help.out" "$select_tmp/help.err"
+    status=0
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "${args[@]}" >"$select_tmp/help.out" 2>"$select_tmp/help.err" || status=$?
+    (( status == 0 )) ||
+      fail "omarchy-menu-select ${args[*]} exits 0" "exit $status: $(cat "$select_tmp/help.err")"
+    grep -qF -- "Usage: omarchy-menu-select" "$select_tmp/help.out" ||
+      fail "omarchy-menu-select ${args[*]} prints usage to stdout" "out=$(cat "$select_tmp/help.out") err=$(cat "$select_tmp/help.err")"
+    [[ ! -s $select_tmp/help.err && ! -e $select_tmp/bad-summon.json ]] ||
+      fail "omarchy-menu-select ${args[*]} prints nothing to stderr and does not summon omarchy-shell"
+  done
+done
+select_flag_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/flag-opt.json" FAKE_ANSWER="--help" \
+  "$ROOT/bin/omarchy-menu-select" "Flags" "-h" "--help")
+[[ $select_flag_answer == "--help" ]] && jq -e '.options == ["-h", "--help"]' "$select_tmp/flag-opt.json" >/dev/null ||
+  fail "omarchy-menu-select keeps -h and --help as selectable option labels" "$select_flag_answer"
+pass "omarchy-menu-select prints usage for -h and --help"
 
 # The Snapshots provider lists systemd-boot's entries. On Limine its menu is
 # hidden, and a search must not run omarchy-snapshot list there: it asks sudo

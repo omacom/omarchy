@@ -1038,7 +1038,10 @@ Panel {
     var state = addChecks[id] || ""
     if (state === "") return
     addProvider = id
-    if (state === "additional") addStage = "name"
+    var current = usage.providerRecord(id)
+    // A lone account whose sign-in lapsed may have no section to renew it from.
+    if (state === "additional" && needsSignIn(current) && current.accounts.length < 2) signInAgain(current, null)
+    else if (state === "additional") addStage = "name"
     else startAdd("")
   }
 
@@ -1232,18 +1235,18 @@ Panel {
   }
 
   // The desktop app a subscription has: the terminal button starts the coding
-  // agent, this opens the app. Claude, Codex, and Antigravity are offered even
-  // before their package is installed (outside China) and install passwordlessly
-  // on first launch; the rest show once installed.
+  // agent, this opens the app. Claude, Codex, Antigravity, and Grok (outside China) and
+  // OpenCode (everywhere) are offered even before their package is installed and
+  // install passwordlessly on first launch; the rest show once installed.
   readonly property var desktopApps: ({
     agy: { id: "antigravity", name: "Antigravity", installable: true },
     claude: { id: "com.anthropic.Claude", name: "Claude", installable: true },
     codex: { id: "chatgpt", name: "ChatGPT", installable: true },
     cursor: { id: "cursor" },
-    grok: { id: "grok-bot" },
+    grok: { id: "cursor", name: "Grok Build", installable: true },
     grokbot: { id: "grok-bot" },
     hermes: { id: "hermes-desktop" },
-    opencode: { id: "ai.opencode.desktop" }
+    opencode: { id: "ai.opencode.desktop", name: "OpenCode", installable: true, everywhere: true }
   })
 
   function desktopFor(provider) {
@@ -1251,7 +1254,7 @@ Panel {
     if (!spec) return null
     var entry = DesktopEntries.applications.values.length ? DesktopEntries.byId(spec.id) : null
     if (entry) return { entry: entry, name: entry.name }
-    if (spec.installable && !isChinaRegion) return { entry: null, name: spec.name, installable: true }
+    if (spec.installable && (spec.everywhere || !isChinaRegion)) return { entry: null, name: spec.name, installable: true }
     return null
   }
 
@@ -2625,7 +2628,7 @@ Panel {
                 elide: Text.ElideRight
               }
 
-              Rectangle {
+              CornerRectangle {
                 id: ownModelRecommended
                 visible: ownModel.recommended
                 opacity: ownModel.shortfall ? 0.5 : 1
@@ -3709,7 +3712,7 @@ Panel {
 
   // A starter: its glyph and what it makes, on a soft tile that warms to the
   // accent on hover.
-  component StarterTile: Rectangle {
+  component StarterTile: CornerRectangle {
     id: tile
     signal clicked()
     signal hovered()

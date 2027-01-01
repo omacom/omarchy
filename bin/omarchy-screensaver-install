@@ -24,11 +24,11 @@ omarchy-git-url-check "$REPO_URL" || exit 1
 # Named as omarchy-theme-install names a theme: the repository's own name,
 # without the scp-style host, an omarchy- prefix or a -screensaver suffix. It
 # becomes a folder and a name passed around, so it is held to what a
-# screensaver's name is, and may not take the name of Terminal Effects.
+# screensaver's name is, and may not take the name of Terminal Effects or of the theme's own.
 REPO_PATH="$REPO_URL"
 [[ $REPO_PATH != *"://"* && $REPO_PATH == *:* && ${REPO_PATH%%:*} != */* ]] && REPO_PATH="${REPO_PATH#*:}"
 NAME=$(basename -- "$REPO_PATH" .git | tr '[:upper:]_.' '[:lower:]--' | sed -E 's/^omarchy-//; s/-screensaver$//')
-if ! (LC_ALL=C; [[ $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]]) || [[ $NAME == "terminal-effects" ]]; then
+if ! (LC_ALL=C; [[ $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]]) || [[ $NAME == "terminal-effects" || $NAME == "theme" ]]; then
   echo "Error: '$REPO_URL' does not give a usable screensaver name."
   exit 1
 fi

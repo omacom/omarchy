@@ -1,20 +1,26 @@
 #!/bin/bash
 
 # omarchy:summary=Launch an application in a managed systemd scope under app-graphical.slice
-# omarchy:args=[-p PROPERTY=VALUE]... [--] <command> [args...]
+# omarchy:args=[--id NAME] [-p PROPERTY=VALUE]... [--] <command> [args...]
 
 set -euo pipefail
 
 usage() {
-  echo "Usage: omarchy-launch-app [-p PROPERTY=VALUE]... [--] <command> [args...]" >&2
+  echo "Usage: omarchy-launch-app [--id NAME] [-p PROPERTY=VALUE]... [--] <command> [args...]" >&2
   exit 2
 }
 
 declare -a properties=()
+app_id=""
 has_oom_policy=0
 
 while (( $# > 0 )); do
   case "$1" in
+    --id)
+      (( $# >= 2 )) || usage
+      app_id=$2
+      shift 2
+      ;;
     -p)
       (( $# >= 2 )) || usage
       properties+=("--property=$2")
@@ -89,7 +95,7 @@ desktop_entry_is_terminal() {
   return 1
 }
 
-app_id=${1##*/}
+app_id=${app_id:-${1##*/}}
 if [[ $app_id == "gtk-launch" ]]; then
   for arg in "${@:2}"; do
     [[ $arg == -* ]] && continue
@@ -133,9 +139,10 @@ if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && [[ $cursor =~ ^[A-
   export XCURSOR_THEME="$cursor" HYPRCURSOR_THEME="$cursor"
 fi
 
+# Arguments can be prompts, file names and links, so a $ in them stays literal.
 exec systemd-run --user --scope \
   --unit="app-${desktop}-${app_id:-app}-$$.scope" \
   --slice=app-graphical.slice \
-  --collect --quiet --same-dir \
+  --collect --quiet --same-dir --expand-environment=no \
   "${properties[@]}" \
   -- "$@"

@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell.Io
 import qs.Commons
-import qs.Commons as Commons
 import qs.Ui
 
 BarIndicator {
@@ -14,7 +13,6 @@ BarIndicator {
   activeText: "󰟵"
   activeTooltipText: I18n.t("bar.disablePasswordlessSudo")
   useActiveColor: true
-  activeColor: Commons.Color.urgent
   revealWhenInactive: false
 
   function refresh() {
