@@ -91,8 +91,62 @@ def without_ctrl_space(text):
   return text[:section.start(1)] + body + text[section.end(1):]
 
 
+def jis_mozc(config_home):
+  # Fcitx hotkeys are global. The same keysyms are Korean mode keys.
+  profile = sections(read(config_home / "fcitx5/profile"))
+  layout = profile.get("Groups/0", {}).get("Default Layout", "")
+  if layout.split("-")[0] != "jp" or any(re.fullmatch(r"Groups/[1-9]\d*", key) for key in profile):
+    return False
+  items = [(data.get("Name"), data.get("Layout", "")) for key, data in profile.items() if re.fullmatch(r"Groups/0/Items/\d+", key)]
+  if items != [(f"keyboard-{layout}", ""), ("mozc", "")]:
+    return False
+  layouts = values(read(config_home / "omarchy/keyboard-layouts")).get("XKBLAYOUT")
+  if not layouts:
+    layouts, _, _ = installed_keyboard()
+  return "kr" not in layouts.split(",")
+
+
+def mode_keys(config_home, was_jis=False):
+  japanese = jis_mozc(config_home)
+  if not japanese and not was_jis:
+    return False
+
+  # Move Hangul from toggle to activate as one change. Never split a custom
+  # set of shortcuts, even when just one list has been explicitly cleared.
+  path = config_home / "fcitx5/config"
+  text = read(path)
+  config = sections(text)
+  names = ("Hotkey/TriggerKeys", "Hotkey/ActivateKeys", "Hotkey/DeactivateKeys")
+  stock = (["Control+space", "Zenkaku_Hankaku", "Hangul"], ["Hangul_Hanja"], ["Hangul_Romaja"])
+  current = tuple(list(config[name].values()) if name in config else fallback for name, fallback in zip(names, stock))
+  # Only configure --defaults owns the Ctrl+Space policy.
+  toggle = ["Control+space", "Zenkaku_Hankaku"] if "Control+space" in current[0] else ["Zenkaku_Hankaku"]
+  standard = (toggle + ["Hangul"], ["Henkan"], ["Muhenkan"])
+  jis = (toggle, ["Henkan", "Hangul"], ["Muhenkan", "Hangul_Hanja"])
+  if japanese:
+    if current[0] != standard[0] or current[1:] not in (standard[1:], stock[1:]):
+      return False
+  elif current != jis:
+    return False
+
+  # Leaving a JIS-only profile in the picker restores the Korean toggle.
+  target = jis if japanese else standard
+  for name, keys in zip(names, target):
+    body = "".join(f"{index}={key}\n" for index, key in enumerate(keys))
+    if name not in config:
+      text = text.rstrip() + ("\n\n" if text.strip() else "") + f"[{name}]\n" + body
+    else:
+      pattern = r"(?m)^\[" + name + r"\][ \t]*\n((?:\d+=.*(?:\n|$))*)"
+      matches = list(re.finditer(pattern, text))
+      if len(matches) != 1 or len(matches[0][1].splitlines()) != len(config[name]):
+        return False
+      text = text[:matches[0].start(1)] + body + text[matches[0].end(1):]
+  return atomic_write(path, text)
+
+
 def defaults(config_home, fresh=False):
   changed = False
+  japanese = fresh and jis_mozc(config_home)
   files = ["config", "conf/quickphrase.conf", "conf/wayland.conf", "conf/xcb.conf", "conf/pinyin.conf"]
   for name in files:
     target = config_home / "fcitx5" / name
@@ -105,6 +159,9 @@ def defaults(config_home, fresh=False):
       additions = []
       for section, entries in sections(shipped).items():
         # Missing hotkey sections also represent a choice: Fcitx's defaults.
+        if japanese and section in ("Hotkey/ActivateKeys", "Hotkey/DeactivateKeys"):
+          # Apply all three lists together once the profile has been saved.
+          continue
         if not fresh and section.startswith("Hotkey/"):
           continue
         # Existing lists (including explicitly empty lists) are user choices.
@@ -167,13 +224,20 @@ def transaction(config_home):
     raise
 
 
-def selection():
+def installed_keyboard():
   vconsole = values(read(Path(os.environ.get("OMARCHY_VCONSOLE", "/etc/vconsole.conf"))))
   preference = values(read(Path(os.environ.get("OMARCHY_INPUT_SELECTION", "/etc/omarchy/input-method"))))
-  layout = vconsole.get("XKBLAYOUT", "us").split(",")[0] or "us"
-  variant = vconsole.get("XKBVARIANT", "").split(",")[0]
-  if preference.get("XKB_LAYOUT") in ("kr", "kr:kr104", "la") and vconsole.get("XKBLAYOUT", "us") == "us" and not variant:
+  layout = vconsole.get("XKBLAYOUT", "us")
+  variant = vconsole.get("XKBVARIANT", "")
+  if preference.get("XKB_LAYOUT") in ("kr", "kr:kr104", "la") and layout == "us" and not variant:
     layout, _, variant = preference["XKB_LAYOUT"].partition(":")
+  return layout, variant, preference
+
+
+def selection():
+  layouts, variants, preference = installed_keyboard()
+  layout = layouts.split(",")[0] or "us"
+  variant = variants.split(",")[0]
   method = preference.get("INPUT_METHOD", "mozc" if layout == "jp" else "none")
   if method not in PRESETS:
     raise ValueError(f"Unknown installed input method: {method}")
@@ -284,9 +348,13 @@ def wait_ready(method):
   raise RuntimeError(f"Fcitx did not load the {method} engine after restart")
 
 
+def fcitx_running():
+  return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "fcitx5"], capture_output=True).returncode == 0
+
+
 def configure(args):
   config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
-  running = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "fcitx5"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+  running = fcitx_running()
   # Finalization can be retried after login. A live daemon owns its profile.
   if args.seed and running:
     return
@@ -303,12 +371,12 @@ def configure_inner(args, config_home, running):
       return
     atomic_write(profile, profile_text(layout, method))
     defaults(config_home, fresh=True)
+    mode_keys(config_home)
     activation_default()
     font_default(config_home, method)
     return
 
   fresh = stock_profile(original)
-  changed = defaults(config_home, fresh=fresh)
   if activation_default():
     reload_bus()
   # Upgrades can run through sudo/SSH without access to the live user's bus.
@@ -332,17 +400,24 @@ def configure_inner(args, config_home, running):
         print(f"Input profile alignment deferred until login: {error}", file=sys.stderr)
     else:
       atomic_write(profile, profile_text(layout, method))
+  changed = defaults(config_home, fresh=fresh)
+  changed |= mode_keys(config_home)
   if running and changed:
-    try:
-      run(CONTROLLER + ["ReloadConfig"])
-    except (OSError, subprocess.CalledProcessError) as error:
-      print(f"Input defaults reload deferred until login: {error}", file=sys.stderr)
+    reload_config()
+
+
+def reload_config():
+  try:
+    run(CONTROLLER + ["ReloadConfig"])
+  except (OSError, subprocess.CalledProcessError) as error:
+    print(f"Input defaults reload deferred until login: {error}", file=sys.stderr)
 
 
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
   commands = parser.add_subparsers(dest="command", required=True)
   commands.add_parser("status")
+  commands.add_parser("mode-keys")
   configure_parser = commands.add_parser("configure")
   mode = configure_parser.add_mutually_exclusive_group(required=True)
   mode.add_argument("--seed", action="store_true")
@@ -355,6 +430,9 @@ def main():
   if args.command == "status":
     method, layout = selection()
     print(json.dumps({"installed_method": method, "layout": layout}))
+  elif args.command == "mode-keys":
+    if mode_keys(config_home) and fcitx_running():
+      reload_config()
   elif args.command == "font" and args.variant == "default":
     font_set(config_home, None)
   elif args.command == "font" and args.seed:

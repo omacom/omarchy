@@ -143,14 +143,17 @@ def save_inputs(selected, overrides=None):
   if missing:
     load_engines(missing, catalog)
     group, layout, items = setup.live_group()
+  config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
+  was_jis = setup.jis_mozc(config_home)
   set_inputs(group, layout, items, input_items(items, selected, overrides, layout))
   # Only a saved engine claims the CJK font fallback, and a failed font write
   # returns the group so the menu's restored checks stay true.
-  config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
   try:
     for name in selected:
       if name in setup.PRESETS:
         setup.font_default(config_home, name)
+    if setup.mode_keys(config_home, was_jis):
+      setup.reload_config()
   except BaseException:
     setup.live_set(group, layout, items)
     raise
@@ -193,6 +196,7 @@ def save_keyboard(selected):
   config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
   path = config_home / "omarchy/keyboard-layouts"
   original = setup.read(path) if path.exists() else None
+  was_jis = setup.jis_mozc(config_home)
   group, old_layout, before = setup.live_group()
   group_changed = False
   previous_errors = setup.run(["hyprctl", "configerrors"])
@@ -222,6 +226,8 @@ def save_keyboard(selected):
     setup.live_set(group, group_layout, after)
     if setup.live_group() != (group, group_layout, after):
       raise RuntimeError("Fcitx did not retain the keyboard selection")
+    if setup.mode_keys(config_home, was_jis):
+      setup.reload_config()
   except BaseException:
     if original is None:
       path.resolve().unlink(missing_ok=True)
