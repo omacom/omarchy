@@ -536,7 +536,7 @@ Item {
             required property int index
             readonly property bool isNew: index === 0
             readonly property bool isYou: index === 31
-            readonly property bool isUsed: index >= (32 - Math.max(1, vault.peopleCount))
+            readonly property bool isUsed: index >= (32 - Math.min(31, Math.max(1, vault.peopleCount)))
             readonly property bool isLit: (isNew && vault.seatLit) || (isYou && vault.authSlotLit && vault.encrypted)
             readonly property bool isLive: vault.authed || (vault.authSweep > 0 && (index / 32) <= vault.authSweep)
             readonly property real r0: index % 8 === 0 ? 96 : (index % 4 === 0 ? 97.5 : 99)

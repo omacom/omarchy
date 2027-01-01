@@ -43,7 +43,7 @@ if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
   # Insert immediately before pam_fprintd so success=1 skips exactly it.
   as_root sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/sudo
 fi
-if ! grep -q 'tty in :unknown' /etc/pam.d/sudo; then
+if ! grep -q 'pam_succeed_if\.so quiet tty in :unknown' /etc/pam.d/sudo; then
   echo "Adding non-TTY gate to sudo..."
   # Insert immediately before the clamshell gate so success=2 skips both it and pam_fprintd.
   as_root sed -i "/omarchy-hw-laptop-closed/i $fprintd_tty_gate" /etc/pam.d/sudo

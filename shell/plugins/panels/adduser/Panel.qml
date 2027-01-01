@@ -490,7 +490,11 @@ Item {
     case "no-room": return Commons.I18n.t("adduser.failNoRoom")
     case "too-many": return Commons.I18n.t("adduser.failTooMany")
     case "disklock-off": return Commons.I18n.t("adduser.failDiskLock")
+    case "disklock-on": return Commons.I18n.t("adduser.failDiskLockOn")
     case "disk-mismatch": return Commons.I18n.t("adduser.failDiskMismatch")
+    case "not-admin": return Commons.I18n.t("adduser.failNotAdmin")
+    case "auth-expired": return Commons.I18n.t("adduser.failAuthExpired")
+    case "partial": return Commons.I18n.t("adduser.failPartial")
     }
     return Commons.I18n.t("adduser.failGeneric")
   }
@@ -523,9 +527,10 @@ Item {
       if (!root.opened) return
       if (root.step === "done" || root.step === "failed" || root.step === "blocked") return
       if (exitCode !== 0 && root.step !== "idle") {
+        var wasWorking = root.step === "working"
         root.busy = false
         vault.stopWorking()
-        root.failCode = "error"
+        root.failCode = wasWorking ? "partial" : "error"
         root.step = "failed"
       } else if (root.step === "idle") {
         root.finishClose()
@@ -806,7 +811,7 @@ Item {
                 }
                 Text {
                   textFormat: Text.PlainText
-                  text: Math.round(root.progress * 100) + "%"
+                  text: Commons.I18n.t("adduser.progressPercent").arg(Commons.I18n.formatNumber(Math.round(root.progress * 100)))
                   color: Commons.Color.accent
                   font.family: Style.font.family
                   font.pixelSize: Style.font.body

@@ -28,7 +28,7 @@ function parseEvent(line) {
   case "ask":
     if (!/^[0-9]+$/.test(value)) return null
     var count = parseInt(value, 10)
-    return count >= 0 && count <= MAX_PEOPLE ? { kind: kind, value: count } : null
+    return isFinite(count) && count >= 0 ? { kind: kind, value: count } : null
   case "hello":
     return HELLO_MODES.indexOf(value) !== -1 ? { kind: kind, value: value } : null
   case "name":
@@ -40,7 +40,7 @@ function parseEvent(line) {
   case "step":
     return WORK_STEPS.indexOf(value) !== -1 ? { kind: kind, value: value } : null
   case "fail":
-    return /^[a-z][a-z-]*$/.test(value) ? { kind: kind, value: value } : null
+    return /^[a-z][a-z0-9-]*$/.test(value) ? { kind: kind, value: value } : null
   }
   return null
 }

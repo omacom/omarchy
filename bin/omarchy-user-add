@@ -122,12 +122,15 @@ panel_broker() {
     exit 0
   fi
 
-  local people line mine tries=0 nonce
+  local people line mine tries=0 nonce disklock_confirmed=0
+  local tmpdir fifo feeder_pid="" helper_rc=0
+  local -a helper_args=()
   people=$(omarchy-user-list | wc -l)
   if omarchy-luks-tpm2 --active; then
     echo "disklock $people"
     IFS= read -r line || exit 0
     [[ $line == "confirm-disklock" ]] || exit 0
+    disklock_confirmed=1
   fi
   echo "ask $people"
 
@@ -144,11 +147,34 @@ panel_broker() {
       continue
     fi
     nonce=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
-    {
-      printf '%s\n%s\n%s\n' "$mine" "$nonce" "$mine"
-      cat
-    } | setsid -w sudo -S -p '' omarchy-user-helper session "$nonce" 2>/dev/null
-    exit "${PIPESTATUS[1]}"
+    helper_args=(session "$nonce")
+    (( ! disklock_confirmed )) || helper_args+=(--allow-disable-disklock)
+
+    # Feed the helper through a private FIFO from a background subshell rather
+    # than a shell pipeline: Bash waits for both ends of a pipeline, which
+    # would leave `cat` blocked on QML's open stdin after the helper exits.
+    tmpdir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/omarchy-user-add.XXXXXX")
+    chmod 700 "$tmpdir"
+    fifo="$tmpdir/in"
+    mkfifo -m 600 "$fifo"
+    trap '[[ -z ${feeder_pid:-} ]] || kill "$feeder_pid" 2>/dev/null || true; rm -rf "${tmpdir:-}"' EXIT
+
+    (
+      exec 1>/dev/null 3>"$fifo"
+      printf '%s\n%s\n%s\n' "$mine" "$nonce" "$mine" >&3
+      exec cat >&3
+    ) &
+    feeder_pid=$!
+
+    helper_rc=0
+    setsid -w sudo -S -p '' omarchy-user-helper "${helper_args[@]}" <"$fifo" 2>/dev/null || helper_rc=$?
+    kill "$feeder_pid" 2>/dev/null || true
+    wait "$feeder_pid" 2>/dev/null || true
+    feeder_pid=""
+    rm -rf "$tmpdir"
+    tmpdir=""
+    trap - EXIT
+    exit "$helper_rc"
   done
 }
 

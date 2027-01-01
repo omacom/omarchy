@@ -9,7 +9,7 @@ const model = requireFromRoot('shell/plugins/panels/adduser/AddUserModel.js')
 
 assertEqual(JSON.stringify(model.parseEvent('ask 3')), '{"kind":"ask","value":3}', 'ask carries existing people count')
 assertEqual(JSON.stringify(model.parseEvent('disklock 1')), '{"kind":"disklock","value":1}', 'disklock carries count')
-assertEqual(model.parseEvent('ask 99'), null, 'people count beyond 32 LUKS slots is dropped')
+assertEqual(JSON.stringify(model.parseEvent('ask 99')), '{"kind":"ask","value":99}', 'people count beyond 32 is accepted and clamped visually')
 assertEqual(model.parseEvent('ask -1'), null, 'negative people count is dropped')
 assertEqual(JSON.stringify(model.parseEvent('hello encrypted')), '{"kind":"hello","value":"encrypted"}', 'hello encrypted parses')
 assertEqual(model.parseEvent('hello sideways'), null, 'unknown hello mode is dropped')
@@ -20,6 +20,7 @@ assertEqual(JSON.stringify(model.parseEvent('step key')), '{"kind":"step","value
 assertEqual(JSON.stringify(model.parseEvent('done')), '{"kind":"done","value":""}', 'bare done parses')
 assertEqual(model.parseEvent('done extra'), null, 'bare event with extra value is dropped')
 assertEqual(JSON.stringify(model.parseEvent('fail no-room')), '{"kind":"fail","value":"no-room"}', 'coded failure parses')
+assertEqual(JSON.stringify(model.parseEvent('fail luks1')), '{"kind":"fail","value":"luks1"}', 'alphanumeric failure code (luks1) parses')
 assertEqual(model.parseEvent('fail <b>'), null, 'non-code failure is dropped')
 assertEqual(model.parseEvent('sudo chatter line'), null, 'tool chatter is dropped')
 
@@ -49,3 +50,90 @@ expected_dl=$'disklock 3\nask 3\nwrong\nhello encrypted\nname taken\nname ok\npa
 [[ $disklock_out == "$expected_dl" ]] || fail "disklock demo broker follows wire protocol" "got:\n$disklock_out"
 
 pass "omarchy-user-add panel demo broker protocol"
+
+# Production panel broker: must exit immediately when the privileged helper
+# exits (never hang waiting on open stdin) and forward explicit Disk Lock
+# confirmation only when the user confirmed it.
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+mock_bin="$tmpdir/bin"
+mkdir -p "$mock_bin"
+args_log="$tmpdir/helper-args"
+
+cat >"$mock_bin/omarchy-user-list" <<'SH'
+#!/bin/bash
+printf 'alice\nbob\n'
+SH
+cat >"$mock_bin/omarchy-luks-tpm2" <<'SH'
+#!/bin/bash
+[[ ${MOCK_DISKLOCK:-0} == 1 ]]
+SH
+cat >"$mock_bin/id" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "-nG" ]]; then
+  echo "alice wheel"
+else
+  exec /usr/bin/id "$@"
+fi
+SH
+cat >"$mock_bin/setsid" <<'SH'
+#!/bin/bash
+shift # -w
+exec "$@"
+SH
+cat >"$mock_bin/sudo" <<'SH'
+#!/bin/bash
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -S) shift ;;
+    -p) shift 2 ;;
+    -v) IFS= read -r pw || exit 1; [[ $pw == "secret" ]]; exit $? ;;
+    *) break ;;
+  esac
+done
+exec "$@"
+SH
+cat >"$mock_bin/omarchy-user-helper" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >"$MOCK_ARGS_LOG"
+# Consume sudo password, nonce, and verified password.
+IFS= read -r _ || exit 1
+IFS= read -r _ || exit 1
+IFS= read -r _ || exit 1
+echo "fail luks1"
+exit 1
+SH
+chmod +x "$mock_bin"/*
+
+# Keep stdin open via a FIFO while the helper exits immediately after fail luks1.
+run_broker_open_stdin() {
+  local disklock=$1 input=$2 fifo=$tmpdir/stdin-fifo writer_pid
+  rm -f "$fifo"
+  mkfifo "$fifo"
+  (
+    exec 1>/dev/null 3>"$fifo"
+    printf '%b' "$input" >&3
+    sleep 10
+  ) &
+  writer_pid=$!
+  local rc=0
+  timeout 3 env PATH="$mock_bin:$PATH" XDG_STATE_HOME="$tmpdir/state" MOCK_DISKLOCK="$disklock" MOCK_ARGS_LOG="$args_log" \
+    "$ROOT/bin/omarchy-user-add" panel <"$fifo" || rc=$?
+  kill "$writer_pid" 2>/dev/null || true
+  wait "$writer_pid" 2>/dev/null || true
+  return "$rc"
+}
+
+broker_rc=0
+broker_out=$(run_broker_open_stdin 0 'secret\n') || broker_rc=$?
+(( broker_rc == 1 )) || fail "production panel broker exits immediately with helper status instead of hanging on open stdin" "rc=$broker_rc out=$broker_out"
+[[ $broker_out == $'ask 2\nfail luks1' ]] || fail "production panel broker forwards fail luks1" "got:\n$broker_out"
+[[ $(<"$args_log") != *"--allow-disable-disklock"* ]] || fail "broker does not pass --allow-disable-disklock when Disk Lock was off" "$(<"$args_log")"
+pass "production panel broker exits promptly on helper exit without Disk Lock flag"
+
+broker_rc=0
+broker_out=$(run_broker_open_stdin 1 'confirm-disklock\nsecret\n') || broker_rc=$?
+(( broker_rc == 1 )) || fail "production panel broker exits cleanly after Disk Lock confirmation" "rc=$broker_rc out=$broker_out"
+[[ $broker_out == $'disklock 2\nask 2\nfail luks1' ]] || fail "production panel broker emits disklock then ask then fail luks1" "got:\n$broker_out"
+[[ $(<"$args_log") == *"--allow-disable-disklock"* ]] || fail "broker passes --allow-disable-disklock after explicit confirmation" "$(<"$args_log")"
+pass "production panel broker forwards explicit Disk Lock confirmation"
