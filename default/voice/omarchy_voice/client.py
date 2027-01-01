@@ -120,9 +120,9 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
   status = _load_json(state_dir / "status.json")
   models = status.get("models") if status else None
   if isinstance(models, dict):
-    for recipe, entry in models.items():
-      if not isinstance(entry, dict) or entry.get("kind") != "voice":
-        continue
+    voices = [(recipe, entry) for recipe, entry in models.items() if isinstance(entry, dict) and entry.get("kind") == "voice"]
+    # One for the region, such as es-MX, comes before one for the language.
+    for recipe, entry in sorted(voices, key=lambda voice: language not in _voice_languages(voice[1].get("voice_languages"))):
       if not language_matches(_voice_languages(entry.get("voice_languages")), language):
         continue
       unit = str(entry.get("unit") or "")
