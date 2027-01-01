@@ -48,6 +48,24 @@ local function roomy(monitor)
   return width >= 360 and height >= 260
 end
 
+-- Whether a monitor is a physical display the login screen can find, not a
+-- remote-desktop output or a nested Hyprland window. Hyprland 0.57 names the
+-- backend directly. Version 0.56 leaves hardware_details nil, so fall back to
+-- the connector prefix and EDID fields as monitor-workspaces.lua does.
+local function physical(monitor)
+  local hardware = monitor.hardware_details
+  if hardware ~= nil then
+    return hardware.backend == "drm"
+  end
+  local name = monitor.name or ""
+  if name:match("^WL%-") or name:match("^X11%-") or name:match("^HEADLESS%-") then
+    return false
+  end
+  return (monitor.description or "") ~= ""
+    or (monitor.physical_width or 0) > 0
+    or (monitor.physical_height or 0) > 0
+end
+
 local function save(started)
   local monitors = {}
   local described = {}
@@ -55,9 +73,9 @@ local function save(started)
   -- Only what the login screen finds too: not an output that a remote session
   -- or a Hyprland in a window made. It also has those on that are off here.
   for _, monitor in ipairs(hl.get_monitors({ all = true })) do
-    local hardware = monitor.hardware_details
-    if hardware and hardware.backend == "drm" then
-      described[monitor.description] = (described[monitor.description] or 0) + 1
+    if physical(monitor) then
+      local description = monitor.description or ""
+      described[description] = (described[description] or 0) + 1
       if monitor.enabled and not monitor.is_mirror then
         monitors[#monitors + 1] = monitor
       end
@@ -84,9 +102,10 @@ local function save(started)
     end
 
     -- Only the connector tells two monitors apart that report the same.
+    local description = monitor.description or ""
     local name = monitor.name
-    if monitor.description ~= "" and described[monitor.description] == 1 then
-      name = "desc:" .. monitor.description
+    if description ~= "" and described[description] == 1 then
+      name = "desc:" .. description
     end
 
     on[name] = true
