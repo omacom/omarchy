@@ -41,33 +41,33 @@ ShellRoot {
     return false
   }
 
-  Timer {
-    interval: 200
-    running: true
-    onTriggered: {
-      menu.loadAnswerProviders()
-      menu.opened = true
-      menu.filterText = "vol "
-      check.start()
-    }
-  }
+  property var seen: ({ providers: 0, pluginNeutral: false, pluginCalculation: false, numberCalculation: false })
 
+  // Polls, since the card shows only once the compositor has a screen for it.
   Timer {
-    id: check
-    interval: 300
-    property var seen: ({})
+    interval: 100
+    running: true
+    repeat: true
+    property int tries: 0
     onTriggered: {
       var neutral = Commons.I18n.t("menu.answer.hint.plugin")
       var calculation = Commons.I18n.t("menu.answer.hint.number")
-      if (menu.filterText === "vol ") {
-        seen = { providers: menu.answerProviders.length, pluginNeutral: root.menuShows(neutral), pluginCalculation: root.menuShows(calculation) }
-        menu.filterText = "8 + "
-        start()
-        return
+      if (tries++ === 0) {
+        menu.loadAnswerProviders()
+        root.seen.providers = menu.answerProviders.length
+        menu.opened = true
+        menu.filterText = "vol "
+      } else if (menu.filterText === "vol ") {
+        root.seen.pluginNeutral = root.menuShows(neutral)
+        root.seen.pluginCalculation = root.menuShows(calculation)
+        if (root.seen.pluginNeutral && !root.seen.pluginCalculation) menu.filterText = "8 + "
+      } else {
+        root.seen.numberCalculation = root.menuShows(calculation)
       }
-      seen.numberCalculation = root.menuShows(calculation)
-      seen.ok = seen.providers === 1 && seen.pluginNeutral && !seen.pluginCalculation && seen.numberCalculation
-      result.setText(JSON.stringify(seen))
+      if (!root.seen.numberCalculation && tries < 100) return
+      running = false
+      root.seen.ok = root.seen.providers === 1 && root.seen.numberCalculation
+      result.setText(JSON.stringify(root.seen))
     }
   }
 }
