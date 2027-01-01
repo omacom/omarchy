@@ -293,7 +293,12 @@ Item {
   }
 
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
-  onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
+  onIdleTimersEnabledChanged: {
+    if (!idleTimersEnabled) {
+      screensaverInhibitRestart.stop()
+      cancelIdleCycle("idle-timers-disabled")
+    }
+  }
 
   IdleMonitor {
     id: idleMonitor
@@ -365,14 +370,14 @@ Item {
     command: ["/usr/bin/python3", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/services/idle/screensaver.py"]
     // The helper exits when this pipe closes, so it cannot outlive the shell.
     stdinEnabled: true
-    running: true
+    running: root.idleTimersEnabled && !screensaverInhibitRestart.running
     stdout: SplitParser {
       onRead: function(line) { root.applyAppInhibitors(line) }
     }
     onExited: function(exitCode, exitStatus) {
       root.logEvent("process-exit", "screensaver-inhibit exitCode=" + exitCode + " status=" + exitStatus)
       root.appInhibitors = []
-      if (exitCode !== 78) screensaverInhibitRestart.restart()
+      if (root.idleTimersEnabled && exitCode !== 78) screensaverInhibitRestart.restart()
     }
   }
 
@@ -380,7 +385,6 @@ Item {
     id: screensaverInhibitRestart
     interval: 5000
     repeat: false
-    onTriggered: screensaverInhibitService.running = true
   }
 
   Process {
