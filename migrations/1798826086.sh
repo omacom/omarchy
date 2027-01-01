@@ -33,6 +33,11 @@ if [[ ! -e $camera_node ]]; then
   exit 75
 fi
 
+if ! systemctl --user show-environment &>/dev/null; then
+  echo "Waiting for a user session to enable the Latitude 7455 camera. Run omarchy-migrate after logging in." >&2
+  exit 75
+fi
+
 sudo modprobe v4l2loopback || true
 sudo udevadm control --reload-rules || true
 sudo udevadm trigger --subsystem-match=dma_heap || true
