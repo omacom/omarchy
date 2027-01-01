@@ -21,12 +21,16 @@ function isPlainObject(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
+const qmlDirs = new Set()
+
 function walk(dir) {
   const rows = []
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const fullPath = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       rows.push(...walk(fullPath))
+    } else if (entry.isFile() && entry.name.endsWith('.qml')) {
+      qmlDirs.add(dir)
     } else if (entry.isFile() && (entry.name === 'manifest.json' || entry.name.endsWith('.manifest.json'))) {
       rows.push(fullPath)
     }
@@ -196,24 +200,9 @@ for (const id of ['omarchy.lock', 'omarchy.polkit', 'omarchy.idle']) {
   check(manifestsById[id]?.keepLoaded === true, `${id} must stay loaded across plugin reloads`)
 }
 
-// Quickshell synthesizes a module name from each QML directory's relative path
-// under shell/ unless that directory provides a qmldir file. Hyphenated plugin
-// directories must carry a qmldir listing their uppercase QML types so
-// quickshell.qmlscanner does not warn on invalid module-name characters.
-function walkQmlDirs(dir) {
-  const dirs = new Set()
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      for (const sub of walkQmlDirs(fullPath)) dirs.add(sub)
-    } else if (entry.isFile() && entry.name.endsWith('.qml')) {
-      dirs.add(dir)
-    }
-  }
-  return dirs
-}
-
-for (const qmlDir of [...walkQmlDirs(pluginsDir)].sort()) {
+// Without a qmldir Quickshell uses the directory path as a module name.
+// Hyphens in plugin names make that invalid.
+for (const qmlDir of [...qmlDirs].sort()) {
   const rel = relativeFromPlugins(qmlDir)
   if (/^[A-Za-z0-9_/]+$/.test(rel)) continue
   const qmldirPath = path.join(qmlDir, 'qmldir')

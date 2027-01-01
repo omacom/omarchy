@@ -14,53 +14,25 @@ Item {
   property color color
   // The lock screen shows its own user's. This one is of whoever set the
   // machine's last.
-  property url picturePath: "file:///var/lib/omarchy/login/unlock-picture.png"
+  property url picturePath: ""
   // For a picture straight from a theme, which can be of any size.
   property alias asynchronous: picture.asynchronous
   readonly property bool loading: picture.status === Image.Loading
   // One of the splash's pixels, and one of the display's, in the window's.
   property real unit: 1
   property real dot: 1 / Screen.devicePixelRatio
-  property url pictureSource: ""
-  property bool completed: false
 
-  // Check local file:// targets before handing them to Image so missing
-  // optional splash pictures fall back to the wordmark without scene errors.
-  function syncPictureSource() {
-    if (!completed) return
-    const raw = String(picturePath || "")
-    if (raw === "") {
-      pictureSource = ""
-      return
-    }
-    if (!raw.startsWith("file://")) {
-      pictureSource = picturePath
-      return
-    }
-    const stripped = raw.slice(7).replace(/[?#].*$/, "")
-    let localPath = stripped
-    try {
-      localPath = decodeURIComponent(stripped)
-    } catch (e) {}
-    pictureFile.path = localPath
-    pictureFile.reload()
-    const exists = pictureFile.data().byteLength > 0
-    pictureFile.path = ""
-    pictureSource = exists ? picturePath : ""
-  }
-
-  onPicturePathChanged: syncPictureSource()
-  Component.onCompleted: {
-    completed = true
-    syncPictureSource()
-  }
-
+  // Only the size-limited login picture needs to be ready on the first frame.
   FileView {
-    id: pictureFile
-    preload: false
+    id: loginPicture
+    path: "/var/lib/omarchy/login/unlock-picture.png"
     blockLoading: true
-    blockAllReads: true
     printErrors: false
+  }
+
+  Component.onCompleted: {
+    if (loginPicture.data().byteLength) picturePath = "file://" + loginPicture.path
+    loginPicture.path = ""
   }
 
   readonly property real markBottom: middle.y + middle.height
@@ -93,7 +65,7 @@ Item {
       id: picture
       anchors.fill: parent
       visible: mark.hasPicture
-      source: mark.pictureSource
+      source: mark.picturePath
       // As large as omarchy-theme-set-splash-picture makes one.
       sourceSize: Qt.size(1920, 1200)
       cache: false

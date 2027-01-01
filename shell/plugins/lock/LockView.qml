@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Effects
 import Quickshell
@@ -188,7 +189,12 @@ Item {
       onLoaded: {
         item.asynchronous = true
         // Each new theme replaces the picture at the same path.
-        item.picturePath = Qt.binding(() => Util.fileUrl(Commons.Color.currentThemePath + "/splash/unlock.png") + "?v=" + Commons.Color.themeRevision)
+        item.picturePath = Qt.binding(() => {
+          const revision = Commons.Color.themeRevision
+          const path = Commons.Color.currentThemePath.slice(Commons.Color.home.length + 1) + "/splash/unlock.png"
+          const picture = StandardPaths.locate(StandardPaths.HomeLocation, path).toString()
+          return picture ? picture + "?v=" + revision : ""
+        })
         item.color = Qt.binding(() => Commons.Color.splashAccent)
       }
     }
