@@ -949,6 +949,7 @@
     "other": "%1 warm"
   },
   "menu.answer.hint.number": "Keep typing the calculation…",
+  "menu.answer.hint.plugin": "Keep typing…",
   "menu.answer.copyHint": "Tab to copy",
   "menu.answer.copied": "Copied",
   "menu.answer.actionHint": "Tab to run",

@@ -185,8 +185,6 @@ Item {
   function loadAnswerProviders() {
     var entries = root.shell && typeof root.shell.answerProviderEntries === "function"
       ? root.shell.answerProviderEntries() : []
-    var ownId = root.manifest ? String(root.manifest.id || "") : ""
-    entries = entries.filter(function(e) { return e.id !== ownId })
     var key = JSON.stringify(entries)
     if (key === root.answerProviderKey) return
     root.answerProviderKey = key
@@ -239,10 +237,10 @@ Item {
   onAnswerChanged: Qt.callLater(root.syncShownAnswer)
   onAnswerPendingChanged: Qt.callLater(root.syncShownAnswer)
 
-  // The placeholder while a calculation is being typed; a provider's
-  // pending() supplies its own text.
+  // The placeholder while a question is being typed, unless a provider's
+  // pending() supplied its own text.
   function answerHintText(hint) {
-    return Commons.I18n.t("menu.answer.hint.number")
+    return hint === "plugin" ? Commons.I18n.t("menu.answer.hint.plugin") : Commons.I18n.t("menu.answer.hint.number")
   }
 
   function answerText(a) {
