@@ -122,7 +122,7 @@ chmod +x "$test_tmp/sys-bin-with-core/omarchy-theme-core"
 # mise may select Go only inside the module, even when the caller has no Go.
 cat >"$test_tmp/working-go" <<'SH'
 #!/bin/bash
-if [[ $PWD != */cmd/omarchy-theme ]]; then
+if [[ $PWD != */cmd/omarchy-* ]]; then
   echo "mise ERROR No version is set for shim: go" >&2
   exit 1
 fi
@@ -308,19 +308,57 @@ update_packages() {
   OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" OMARCHY_TEST_MISE_LOG="$mise_log" \
     PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-update-system-pkgs"
 }
+install -m755 "$test_tmp/failing-mise" "$stub_bin/mise"
 install -m755 "$test_tmp/broken-go" "$stub_bin/go"
 if update_packages >"$test_tmp/packages.log" 2>&1 || [[ -e $git_work/transaction ]]; then
   fail "package upgrade ran without the boot core"
 fi
-install -m755 "$test_tmp/working-go" "$test_tmp/sys-bin-empty/omarchy-boot-core"
+printf '#!/bin/bash\necho packaged-boot-ok\n' >"$test_tmp/sys-bin-empty/omarchy-boot-core"
+chmod +x "$test_tmp/sys-bin-empty/omarchy-boot-core"
 update_packages >>"$test_tmp/packages.log" 2>&1
-[[ -e $git_work/transaction ]] || fail "package upgrade ignored the packaged boot core"
-rm -f "$test_tmp/sys-bin-empty/omarchy-boot-core" "$git_work/transaction"
+[[ ! -e $git_work/bin/omarchy-boot-core && -e $git_work/transaction ]] ||
+  fail "package upgrade ignored the packaged boot core" "$(cat "$test_tmp/packages.log")"
+rm -f "$git_work/transaction"
 install -m755 "$test_tmp/working-go" "$stub_bin/go"
 update_packages >>"$test_tmp/packages.log" 2>&1
-[[ -x $git_work/bin/omarchy-boot-core && -e $git_work/transaction ]] ||
+[[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-core-ok" && -e $git_work/transaction ]] ||
+  fail "package upgrade skipped building checkout boot core when a packaged copy existed" "$(cat "$test_tmp/packages.log")"
+rm -f "$test_tmp/sys-bin-empty/omarchy-boot-core" "$git_work/bin/omarchy-boot-core" "$git_work/transaction"
+update_packages >>"$test_tmp/packages.log" 2>&1
+[[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-core-ok" && -e $git_work/transaction ]] ||
   fail "package upgrade did not bootstrap the missing boot core" "$(cat "$test_tmp/packages.log")"
 pass "package upgrade requires a working boot core after an old updater pulls Go wrappers"
+
+# When omarchy-update-dev fails to rebuild omarchy-boot-core after a pull with no
+# packaged fallback, abort before pacman while keeping the existing checkout core intact.
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m boot-abort
+git -C "$test_tmp/other-checkout" push -q
+if OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/boot-abort.err"; then
+  fail "omarchy-update-dev continued when omarchy-boot-core failed with no packaged fallback"
+fi
+[[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-core-ok" ]] ||
+  fail "omarchy-update-dev deleted the existing omarchy-boot-core when aborting"
+grep -Fq "Error: couldn't build omarchy-boot-core" "$test_tmp/boot-abort.err" ||
+  fail "omarchy-update-dev did not explain boot core abort" "$(cat "$test_tmp/boot-abort.err")"
+pass "omarchy-update-dev aborts without deleting an existing boot core when no packaged fallback exists"
+
+# With a packaged fallback, omarchy-update-dev drops the stale checkout boot core and falls back.
+printf '#!/bin/bash\necho packaged-boot-ok\n' >"$test_tmp/sys-bin-empty/omarchy-boot-core"
+chmod +x "$test_tmp/sys-bin-empty/omarchy-boot-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m boot-fallback
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/boot-fallback.err"
+[[ ! -e $git_work/bin/omarchy-boot-core ]] ||
+  fail "omarchy-update-dev left a stale boot core ahead of the packaged fallback"
+grep -Fq "Falling back to $test_tmp/sys-bin-empty/omarchy-boot-core" "$test_tmp/boot-fallback.err" ||
+  fail "omarchy-update-dev did not warn when falling back to packaged boot core" "$(cat "$test_tmp/boot-fallback.err")"
+pass "omarchy-update-dev drops a stale boot core and falls back when packaged copy exists"
+
+rm -rf "$git_work/cmd/omarchy-boot" "$test_tmp/sys-bin-empty/omarchy-boot-core" "$git_work/transaction"
+install -m755 "$test_tmp/working-mise" "$stub_bin/mise"
 
 # 2) Go completely absent from PATH -> asks mise for go@latest directly.
 nogo_bin="$test_tmp/nogo-bin"
