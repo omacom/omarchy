@@ -682,12 +682,12 @@ Panel {
   onDisplaysChanged: clampCursor()
   onVisibleSectionsChanged: clampCursor()
 
-  // Only poll while the panel is open; the bar glyph tracks monitor count via
+  // Only poll while the panel is focused; the bar glyph tracks monitor count via
   // Quickshell.screens, and open-time refresh + Component.onCompleted cover the
-  // rest. External brightness changes are reflected whenever the panel is open.
+  // rest. External brightness changes are reflected while the panel has focus.
   Timer {
     interval: 5000
-    running: root.opened
+    running: root.opened && panel.focusTarget.activeFocus
     repeat: true
     onTriggered: root.refresh()
   }
