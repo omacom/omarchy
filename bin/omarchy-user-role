@@ -16,58 +16,35 @@ name=$1
 mode=${2:-}
 me=$(id -un)
 
-if ! user_can_manage; then
-  user_problem "$(omarchy-i18n users.adminRequired)" "$(omarchy-i18n users.adminRequiredBody)"
-  exit 1
-fi
+user_require_admin
+user_require_exists "$name" "$(omarchy-i18n users.roleFailed "$name")"
 
-grep -qxF -- "$name" < <(omarchy-user-list) || {
-  user_problem "$(omarchy-i18n users.roleFailed "$name")" "$(omarchy-i18n users.notFound "$name")"
-  exit 1
-}
-
+interactive=false
 if [[ -z $mode ]]; then
-  administrator=$(omarchy-i18n users.administrator)
-  standard=$(omarchy-i18n users.standard)
+  interactive=true
   if user_is_admin "$name"; then
-    if [[ $name == "$me" ]]; then
-      user_problem "$(omarchy-i18n users.demoteSelf)" "$(omarchy-i18n users.demoteSelfBody)"
-      exit 1
-    fi
-    if (( $(user_admin_count) <= 1 )); then
-      user_problem "$(omarchy-i18n users.lastAdmin)" "$(omarchy-i18n users.lastAdminRoleBody)"
-      exit 1
-    fi
-    choice=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.cancel)" "$standard")
-    [[ $choice == "$standard" ]] || exit 1
     mode="--standard"
   else
-    choice=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.cancel)" "$administrator")
-    [[ $choice == "$administrator" ]] || exit 1
     mode="--admin"
   fi
 fi
 
 case "$mode" in
   --admin)
+    label=$(omarchy-i18n users.administrator)
     prompt=$(omarchy-i18n users.confirmMakeAdmin "$name")
     doing=$(omarchy-i18n users.makingAdmin "$name")
     done_title=$(omarchy-i18n users.madeAdmin "$name")
-    done_body=$(omarchy-i18n users.madeAdminBody)
     ;;
   --standard)
     if [[ $name == "$me" ]]; then
       user_problem "$(omarchy-i18n users.demoteSelf)" "$(omarchy-i18n users.demoteSelfBody)"
       exit 1
     fi
-    if user_is_admin "$name" && (( $(user_admin_count) <= 1 )); then
-      user_problem "$(omarchy-i18n users.lastAdmin)" "$(omarchy-i18n users.lastAdminRoleBody)"
-      exit 1
-    fi
+    label=$(omarchy-i18n users.standard)
     prompt=$(omarchy-i18n users.confirmMakeStandard "$name")
     doing=$(omarchy-i18n users.makingStandard "$name")
     done_title=$(omarchy-i18n users.madeStandard "$name")
-    done_body=$(omarchy-i18n users.madeStandardBody)
     ;;
   *)
     echo "Usage: omarchy-user-role NAME [--admin|--standard]" >&2
@@ -75,5 +52,10 @@ case "$mode" in
     ;;
 esac
 
-USER_PASSWORD_PROMPT="$prompt" user_helper "" 󰀔 "$doing" "$(omarchy-i18n users.roleFailed "$name")" \
-  "$done_title" "$done_body" role "$name" "$mode"
+if $interactive; then
+  choice=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.cancel)" "$label")
+  [[ $choice == "$label" ]] || exit 1
+fi
+
+USER_AUTH_PROMPT="$prompt" user_helper "" 󰀔 "$doing" "$(omarchy-i18n users.roleFailed "$name")" \
+  "$done_title" "$(omarchy-i18n users.roleChangedBody)" role "$name" "$mode"

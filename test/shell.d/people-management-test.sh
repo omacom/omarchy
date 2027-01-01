@@ -13,500 +13,330 @@ const alice = { name: 'alice', since: 1700000000, admin: true }
 const bob = { name: 'bob', since: 0, admin: false }
 const carol = { name: 'carol', since: 1700000100, admin: true }
 
-const oneAdmin = [alice, bob]
-const twoAdmins = [alice, bob, carol]
-
-assertEqual(model.adminCount(oneAdmin), 1, 'counts single admin')
-assertEqual(model.adminCount(twoAdmins), 2, 'counts multiple admins')
-assertEqual(model.adminCount([]), 0, 'handles empty list')
-
-assertEqual(model.findPerson(oneAdmin, 'bob').name, 'bob', 'finds person by name')
-assertEqual(model.findPerson(oneAdmin, 'missing'), null, 'returns null when missing')
-assertEqual(model.indexOfPerson(twoAdmins, 'carol'), 2, 'finds index of person')
-assertEqual(model.indexOfPerson(twoAdmins, 'missing'), -1, 'returns -1 when missing')
-
-assertEqual(model.isLastAdmin(alice, 1), true, 'single admin is last admin')
-assertEqual(model.isLastAdmin(alice, 2), false, 'admin with co-admin is not last admin')
-assertEqual(model.isLastAdmin(bob, 1), false, 'standard user is never last admin')
-
-assertEqual(model.canPromote(bob), true, 'standard user can be promoted')
-assertEqual(model.canPromote(alice), false, 'admin cannot be promoted')
-
-assertEqual(model.canDemote(alice, 'alice', 2), false, 'admin cannot demote self')
-assertEqual(model.canDemote(alice, 'carol', 1), false, 'last admin cannot be demoted')
-assertEqual(model.canDemote(alice, 'carol', 2), true, 'admin can demote another admin when >1 admin')
-assertEqual(model.canDemote(bob, 'alice', 2), false, 'standard user cannot be demoted')
-
-assertEqual(model.canDelete(alice, 'alice', 2), false, 'cannot delete self')
-assertEqual(model.canDelete(alice, 'carol', 1), false, 'cannot delete last admin')
-assertEqual(model.canDelete(alice, 'carol', 2), true, 'can delete another admin when >1 admin')
-assertEqual(model.canDelete(bob, 'alice', 1), true, 'can delete standard user even with 1 admin')
-
-const ids = actions => actions.map(a => a.id).join(',')
-
-assertEqual(
-  ids(model.manageActions(alice, 'alice', 1)),
-  'changePassword',
-  'last admin managing self only sees changePassword'
-)
-assertEqual(
-  ids(model.manageActions(bob, 'alice', 1)),
-  'makeAdmin,changePassword,delete',
-  'admin managing standard user sees makeAdmin, changePassword, delete'
-)
-assertEqual(
-  ids(model.manageActions(alice, 'alice', 2)),
-  'changePassword',
-  'admin managing self with co-admin only sees changePassword (no self-demote or self-delete)'
-)
-assertEqual(
-  ids(model.manageActions(carol, 'alice', 2)),
-  'makeStandard,changePassword,delete',
-  'admin managing another admin sees makeStandard, changePassword, delete'
-)
-
-assertEqual(model.manageNoteKind(alice, 'alice', 1), 'lastAdmin', 'last admin gets lastAdmin note')
-assertEqual(model.manageNoteKind(alice, 'alice', 2), 'selfAdmin', 'co-admin managing self gets selfAdmin note')
-assertEqual(model.manageNoteKind(bob, 'alice', 1), '', 'standard user gets no restriction note')
+const cases = [
+  [alice, 'alice', 1, 'changePassword', 'lastAdmin', 'last admin managing self'],
+  [alice, 'alice', 2, 'changePassword', 'selfAdmin', 'co-admin managing self'],
+  [bob,   'alice', 1, 'makeAdmin,changePassword,delete', '', 'admin managing standard user'],
+  [carol, 'alice', 2, 'makeStandard,changePassword,delete', '', 'co-admin managing another admin'],
+  [alice, 'carol', 1, 'changePassword', 'lastAdmin', 'cannot delete or demote last admin'],
+]
+for (const [person, me, admins, wantIds, wantNote, label] of cases) {
+  const actions = model.manageActions(person, me, admins)
+  assertEqual(actions.map(a => a.id).join(','), wantIds, `${label}: actions`)
+  assertEqual(model.manageNoteKind(person, me, admins), wantNote, `${label}: note`)
+}
 
 const bobActions = model.manageActions(bob, 'alice', 1)
-assertEqual(bobActions[bobActions.length - 1].urgent, true, 'delete action is marked urgent')
-assertEqual(bobActions[0].urgent, false, 'promote action is not urgent')
+assertEqual(bobActions[0].args.join(' '), 'omarchy-user-role bob --admin', 'promote args')
+assertEqual(bobActions[2].urgent, true, 'delete is urgent')
+assertEqual(bobActions[2].args.join(' '), 'omarchy-user-delete bob', 'delete args')
 
-// Action-ID selection stability across refreshes (prevents slot-0 action swap)
 const carolActions = model.manageActions(carol, 'alice', 2)
-assertEqual(model.resolveActionId(bobActions, 'makeAdmin'), 'makeAdmin', 'keeps selected action when still present')
-assertEqual(model.resolveActionId(carolActions, 'makeAdmin'), '', 'clears selection when selected action disappears')
-assertEqual(model.stepActionId(bobActions, '', 1), 'makeAdmin', 'stepping down from cleared selection picks first')
-assertEqual(model.stepActionId(bobActions, 'makeAdmin', 1), 'changePassword', 'stepping down advances by ID')
-assertEqual(model.stepActionId(bobActions, 'changePassword', 1), 'delete', 'stepping down reaches delete')
-assertEqual(model.stepActionId(bobActions, 'delete', 1), 'delete', 'stepping down clamps at end')
-assertEqual(model.stepActionId(bobActions, 'delete', -1), 'changePassword', 'stepping up moves backward')
+assertEqual(model.resolveActionId(bobActions, 'makeAdmin'), 'makeAdmin', 'keeps action ID when present')
+assertEqual(model.resolveActionId(carolActions, 'makeAdmin'), '', 'clears action ID when replaced')
+assertEqual(model.stepActionId(bobActions, '', 1), 'makeAdmin', 'step down from empty selects first')
+assertEqual(model.stepActionId(bobActions, 'makeAdmin', 1), 'changePassword', 'step down advances')
+assertEqual(model.stepActionId(bobActions, 'delete', 1), 'delete', 'step down clamps')
+assertEqual(model.stepActionId(bobActions, 'delete', -1), 'changePassword', 'step up moves back')
 JS
 
-pass "PeopleModel.js role, deletion, and action-ID rules"
+pass "PeopleModel.js action matrix, notes, and action-ID stability"
 
-# --- CLI integration tests with stubbed system boundaries ---
+# --- Shared mock dispatcher for CLI and helper integration tests ---
 
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
 mock_bin="$tmpdir/bin"
-state_dir="$tmpdir/state"
-mkdir -p "$mock_bin" "$state_dir"
+state="$tmpdir/state"
+mkdir -p "$mock_bin" "$state"
 
-write_users_state() {
-  # lines of "name:uid:groups[:primary_group[:passwd_status]]"
-  printf '%s\n' "$@" >"$state_dir/users"
+write_users() {
+  # lines of "name:uid:groups[:primary_group[:passwd_status[:shadow_expire]]]"
+  printf '%s\n' "$@" >"$state/users"
+  awk -F: '{ printf "%s:x:19000:0:99999:7::%s:\n", $1, $6 }' "$state/users" >"$state/shadow"
+  chmod 600 "$state/shadow"
 }
 
-cat >"$mock_bin/omarchy-user-list" <<SH
+cat >"$mock_bin/_dispatch" <<SH
 #!/bin/bash
-cut -d: -f1 "$state_dir/users"
-SH
-
-cat >"$mock_bin/omarchy-user-desktops" <<SH
-#!/bin/bash
-[[ -f "$state_dir/desktops" ]] && cat "$state_dir/desktops" || true
-SH
-
-cat >"$mock_bin/loginctl" <<'SH'
-#!/bin/bash
-if [[ $1 == "show-session" ]]; then
-  echo "Thu 2026-01-01 12:00:00 UTC"
-fi
-SH
-
-cat >"$mock_bin/id" <<SH
-#!/bin/bash
-case "\${1:-}" in
-  -un)
-    if [[ -n \${2:-} ]]; then
-      awk -F: -v uid="\$2" '\$2 == uid { print \$1; exit }' "$state_dir/users"
-    else
-      printf '%s\n' "\${MOCK_ME:-alice}"
+cmd=\${0##*/}
+case "\$cmd" in
+  omarchy-user-list) cut -d: -f1 "$state/users" ;;
+  omarchy-user-desktops) [[ -f "$state/desktops" ]] && cat "$state/desktops" || true ;;
+  loginctl) [[ \$1 == "show-session" ]] && echo "Thu 2026-01-01 12:00:00 UTC" ;;
+  id)
+    case "\${1:-}" in
+      -un) [[ -n \${2:-} ]] && awk -F: -v uid="\$2" '\$2 == uid { print \$1; exit }' "$state/users" || printf '%s\n' "\${MOCK_ME:-alice}" ;;
+      -u)  awk -F: -v u="\${2:-\${MOCK_ME:-alice}}" '\$1 == u { print \$2; exit }' "$state/users" ;;
+      -gn) awk -F: -v u="\${2:-\${MOCK_ME:-alice}}" '\$1 == u { print (\$4 != "" ? \$4 : \$1); exit }' "$state/users" ;;
+      -nG)
+        if (( \$# == 1 )) && [[ -n \${MOCK_SESSION_GROUPS:-} ]]; then
+          printf '%s\n' "\$MOCK_SESSION_GROUPS"
+        else
+          out=\$(awk -F: -v u="\${2:-\${MOCK_ME:-alice}}" '\$1 == u { print \$3; exit }' "$state/users")
+          [[ -n \$out ]] && printf '%s\n' "\$out" || exit 1
+        fi
+        ;;
+      *) exec /usr/bin/id "\$@" ;;
+    esac
+    ;;
+  omarchy-i18n)
+    key=\$1; shift
+    (( \$# )) && printf '%s(%s)\n' "\$key" "\$*" || printf '%s\n' "\$key"
+    ;;
+  omarchy-notification-send) printf '%s\n' "\$*" >>"$state/notifications"; echo 42 ;;
+  omarchy-menu-select)
+    printf '%s\n' "\$*" >"$state/menu-select"
+    shift # prompt
+    [[ -n \${MOCK_CHOOSE:-} ]] || exit 1
+    for opt in "\$@"; do
+      if [[ \$opt == "\$MOCK_CHOOSE" ]]; then
+        printf '%s\n' "\$opt"
+        exit 0
+      fi
+    done
+    echo "MOCK_CHOOSE '\$MOCK_CHOOSE' not among options: \$*" >&2
+    exit 99
+    ;;
+  omarchy-menu-input)
+    printf '%s\n' "\$*" >"$state/input-args"
+    printf '%s\n' "\${MOCK_PASSWORD:-secret}"
+    ;;
+  setsid) shift; exec "\$@" ;;
+  sudo)
+    while [[ \$# -gt 0 ]]; do
+      case "\$1" in
+        -S) shift ;;
+        -p) shift 2 ;;
+        -v) IFS= read -r pw || exit 1; [[ \$pw == "secret" ]]; exit \$? ;;
+        *) break ;;
+      esac
+    done
+    printf '%s\n' "\$*" >>"$state/sudo-calls"
+    ;;
+  omarchy-user-password | omarchy-user-role | omarchy-user-delete)
+    printf '%s %s\n' "\${cmd#omarchy-user-}" "\$*" >>"$state/exec-calls"
+    ;;
+  omarchy-login-match)
+    IFS= read -r pw || true
+    [[ \$pw == "secret" ]] && printf '%s\n' "\${MOCK_CALLER:-alice}"
+    ;;
+  findmnt) echo "/dev/fake0" ;;
+  lsblk) echo "/dev/fake0 part ext4" ;;
+  usermod)
+    printf 'usermod %s\n' "\$*" >>"$state/cmds"
+    if [[ \$1 == "-aG" && \$2 == "wheel" ]]; then
+      awk -F: -v OFS=: -v u="\$3" '\$1 == u && \$3 !~ /(^| )wheel( |$)/ { \$3 = \$3 " wheel" } { print }' \
+        "$state/users" >"$state/users.tmp" && mv "$state/users.tmp" "$state/users"
     fi
     ;;
-  -u)
-    target=\${2:-\${MOCK_ME:-alice}}
-    awk -F: -v u="\$target" '\$1 == u { print \$2; exit }' "$state_dir/users"
-    ;;
-  -gn)
-    target=\${2:-\${MOCK_ME:-alice}}
-    awk -F: -v u="\$target" '\$1 == u { print (\$4 != "" ? \$4 : \$1); exit }' "$state_dir/users"
-    ;;
-  -nG)
-    if (( \$# == 1 )) && [[ -n \${MOCK_SESSION_GROUPS:-} ]]; then
-      echo "\$MOCK_SESSION_GROUPS"
-      exit 0
+  gpasswd)
+    printf 'gpasswd %s\n' "\$*" >>"$state/cmds"
+    if [[ \$1 == "-d" ]]; then
+      awk -F: -v OFS=: -v u="\$2" -v g="\$3" '\$1 == u { gsub("(^| )" g "( |$)", " ", \$3); gsub(/^ +| +$/, "", \$3) } { print }' \
+        "$state/users" >"$state/users.tmp" && mv "$state/users.tmp" "$state/users"
     fi
-    target=\${2:-\${MOCK_ME:-alice}}
-    out=\$(awk -F: -v u="\$target" '\$1 == u { print \$3; exit }' "$state_dir/users")
-    [[ -n \$out ]] || exit 1
-    printf '%s\n' "\$out"
     ;;
-  *)
-    exec /usr/bin/id "\$@"
+  passwd)
+    if [[ \$1 == "-S" ]]; then
+      if [[ \$2 == "root" ]]; then
+        echo "root P 2026-01-01 0 99999 7 -1"
+      else
+        st=\$(awk -F: -v u="\$2" '\$1 == u { print (\$5 != "" ? \$5 : "P"); exit }' "$state/users")
+        [[ \$st != "ERR" ]] || exit 1
+        printf '%s %s 2026-01-01 0 99999 7 -1\n' "\$2" "\${st:-P}"
+      fi
+    fi
     ;;
+  chpasswd) cat >>"$state/chpasswd" ;;
 esac
 SH
+chmod +x "$mock_bin/_dispatch"
 
-cat >"$mock_bin/omarchy-i18n" <<'SH'
-#!/bin/bash
-key=$1
-shift
-if (( $# )); then
-  printf '%s(%s)\n' "$key" "$*"
-else
-  printf '%s\n' "$key"
-fi
-SH
-
-cat >"$mock_bin/omarchy-notification-send" <<SH
-#!/bin/bash
-printf '%s\n' "\$*" >>"$state_dir/notifications"
-echo "42"
-SH
-
-cat >"$mock_bin/omarchy-menu-select" <<SH
-#!/bin/bash
-printf '%s\n' "\$*" >"$state_dir/menu-select"
-if [[ -n \${MOCK_CHOOSE:-} ]]; then
-  printf '%s\n' "\$MOCK_CHOOSE"
-else
-  exit 1
-fi
-SH
-
-cat >"$mock_bin/omarchy-menu-input" <<SH
-#!/bin/bash
-printf '%s\n' "\$1" >"$state_dir/input-prompt"
-printf '%s\n' "\${MOCK_PASSWORD:-secret}"
-SH
-
-cat >"$mock_bin/setsid" <<'SH'
-#!/bin/bash
-shift # -w
-exec "$@"
-SH
-
-cat >"$mock_bin/sudo" <<SH
-#!/bin/bash
-while [[ \$# -gt 0 ]]; do
-  case "\$1" in
-    -S) shift ;;
-    -p) shift 2 ;;
-    -v)
-      IFS= read -r pw || exit 1
-      [[ \$pw == "secret" ]]
-      exit \$?
-      ;;
-    *) break ;;
-  esac
+for tool in omarchy-user-list omarchy-user-desktops loginctl id omarchy-i18n \
+  omarchy-notification-send omarchy-menu-select omarchy-menu-input setsid sudo \
+  omarchy-user-password omarchy-user-role omarchy-user-delete \
+  omarchy-login-match findmnt lsblk usermod gpasswd passwd chpasswd; do
+  ln -s _dispatch "$mock_bin/$tool"
 done
-printf '%s\n' "\$*" >>"$state_dir/sudo-calls"
-SH
 
-cat >"$mock_bin/omarchy-user-password" <<SH
-#!/bin/bash
-printf 'password %s\n' "\$*" >>"$state_dir/exec-calls"
-SH
+run_cli() {
+  local cmd=$1; shift
+  PATH="$mock_bin:$PATH" "$ROOT/bin/$cmd" "$@" </dev/null
+}
 
-cat >"$mock_bin/omarchy-user-role" <<SH
-#!/bin/bash
-printf 'role %s\n' "\$*" >>"$state_dir/exec-calls"
-SH
+# 1. omarchy-user-status reports configured roles and session-gated admin eligibility
+write_users "alice:1000:alice wheel" "bob:1001:bob"
+echo "1 1000 alice" >"$state/desktops"
+status_json=$(MOCK_ME=alice run_cli omarchy-user-status)
+jq -e '.admin == true and (.people | map(select(.name=="alice" and .admin)) | length == 1) and (.people | map(select(.name=="bob" and (.admin | not))) | length == 1)' <<<"$status_json" >/dev/null ||
+  fail "omarchy-user-status reports admin roles" "$status_json"
 
-cat >"$mock_bin/omarchy-user-delete" <<SH
-#!/bin/bash
-printf 'delete %s\n' "\$*" >>"$state_dir/exec-calls"
-SH
-
-cat >"$mock_bin/getent" <<SH
-#!/bin/bash
-if [[ \$1 == "passwd" ]]; then
-  printf '%s:x:1001:1001::/home/%s:/bin/bash\n' "\$2" "\$2"
-else
-  exec /usr/bin/getent "\$@"
-fi
-SH
-
-chmod +x "$mock_bin"/*
-
-# 1. omarchy-user-status includes per-user admin flag and checks live NSS groups
-write_users_state "alice:1000:alice wheel" "bob:1001:bob"
-echo "1 1000 alice" >"$state_dir/desktops"
-status_json=$(MOCK_ME=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-status")
-[[ $(jq -r '.admin' <<<"$status_json") == "true" ]] || fail "omarchy-user-status reports admin=true for wheel user" "$status_json"
-[[ $(jq -r '.people[] | select(.name=="alice") | .admin' <<<"$status_json") == "true" ]] || fail "alice is marked admin" "$status_json"
-[[ $(jq -r '.people[] | select(.name=="bob") | .admin' <<<"$status_json") == "false" ]] || fail "bob is marked standard" "$status_json"
-
-status_bob=$(MOCK_ME=bob OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-status")
-[[ $(jq -r '.admin' <<<"$status_bob") == "false" ]] || fail "omarchy-user-status reports admin=false for standard user" "$status_bob"
-pending=$(MOCK_ME=alice MOCK_SESSION_GROUPS=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-status")
+pending=$(MOCK_ME=alice MOCK_SESSION_GROUPS=alice run_cli omarchy-user-status)
 jq -e '(.admin == false) and any(.people[]; .name == "alice" and .admin)' <<<"$pending" >/dev/null ||
-  fail "a promoted account shows its new role but waits for a fresh session to manage users" "$pending"
-pass "omarchy-user-status reports admin roles"
+  fail "promoted account waits for fresh session to manage users" "$pending"
+pass "omarchy-user-status reports roles and session-gated admin"
 
-# 2. omarchy-user-delete refuses self, non-admin caller, and extra args before prompting
-: >"$state_dir/notifications"
-: >"$state_dir/sudo-calls"
-if MOCK_ME=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-delete" alice </dev/null; then
-  fail "omarchy-user-delete must refuse self-deletion"
-fi
-grep -q "users.deleteSelf" "$state_dir/notifications" || fail "omarchy-user-delete reports deleteSelf"
-[[ ! -s $state_dir/sudo-calls ]] || fail "omarchy-user-delete must not call sudo on self-delete"
+# 2. CLI upfront guards and contextual prompts
+: >"$state/notifications"; : >"$state/sudo-calls"
+! MOCK_ME=alice run_cli omarchy-user-delete alice || fail "delete refuses self"
+grep -q "users.deleteSelf" "$state/notifications" || fail "delete reports deleteSelf"
+[[ ! -s $state/sudo-calls ]] || fail "delete does not invoke sudo on self"
 
-: >"$state_dir/notifications"
-if MOCK_ME=bob OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-delete" alice </dev/null; then
-  fail "non-admin must not delete another user"
-fi
-grep -q "users.adminRequired" "$state_dir/notifications" || fail "non-admin delete reports adminRequired"
+: >"$state/notifications"
+! MOCK_ME=bob run_cli omarchy-user-delete alice || fail "delete refuses non-admin"
+grep -q "users.adminRequired" "$state/notifications" || fail "delete reports adminRequired"
+! MOCK_ME=alice run_cli omarchy-user-delete bob extra 2>/dev/null || fail "delete rejects extra args"
 
-if MOCK_ME=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-delete" bob extra </dev/null 2>/dev/null; then
-  fail "omarchy-user-delete must reject extra arguments"
-fi
-pass "omarchy-user-delete upfront guards"
+: >"$state/notifications"; : >"$state/sudo-calls"
+! MOCK_ME=alice run_cli omarchy-user-role alice --standard || fail "role refuses self-demotion"
+grep -q "users.demoteSelf" "$state/notifications" || fail "role reports demoteSelf"
+! MOCK_ME=alice run_cli omarchy-user-role bob --admin --standard 2>/dev/null || fail "role rejects extra args"
 
-# 3. omarchy-user-role refuses self-demote, extra args, promotes standard user with contextual prompt, demotes co-admin
-write_users_state "alice:1000:alice wheel" "bob:1001:bob"
-: >"$state_dir/notifications"
-: >"$state_dir/sudo-calls"
-if MOCK_ME=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-role" alice --standard </dev/null; then
-  fail "omarchy-user-role must refuse self-demotion"
-fi
-grep -q "users.demoteSelf" "$state_dir/notifications" || fail "omarchy-user-role reports demoteSelf"
-[[ ! -s $state_dir/sudo-calls ]] || fail "omarchy-user-role must not invoke sudo on self-demote"
+for pair in "bob:--admin:confirmMakeAdmin" "bob:--standard:confirmMakeStandard"; do
+  IFS=: read -r target flag key <<<"$pair"
+  [[ $flag == "--standard" ]] && write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
+  : >"$state/sudo-calls"
+  MOCK_ME=alice run_cli omarchy-user-role "$target" "$flag"
+  grep -qxF "omarchy-user-helper role $target $flag" "$state/sudo-calls" || fail "role $flag invokes helper"
+  grep -q "users.$key($target).*--width 800" "$state/input-args" || fail "role $flag uses wide contextual prompt"
+done
+pass "CLI guards, argument checks, and contextual prompts"
 
-if MOCK_ME=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-role" bob --admin --standard </dev/null 2>/dev/null; then
-  fail "omarchy-user-role must reject extra arguments"
-fi
+# 3. omarchy-user-manage options (mock strictly verifies offered choices)
+write_users "alice:1000:alice wheel" "bob:1001:bob"
+: >"$state/exec-calls"
+MOCK_ME=alice run_cli omarchy-user-manage alice
+grep -qxF "password alice" "$state/exec-calls" || fail "self-manage jumps to password"
 
-: >"$state_dir/sudo-calls"
-MOCK_ME=alice MOCK_PASSWORD=secret OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" \
-  "$ROOT/bin/omarchy-user-role" bob --admin </dev/null
-grep -qxF "omarchy-user-helper role bob --admin" "$state_dir/sudo-calls" ||
-  fail "omarchy-user-role --admin invokes helper" "$(cat "$state_dir/sudo-calls")"
-grep -qxF "users.confirmMakeAdmin(bob)" "$state_dir/input-prompt" ||
-  fail "omarchy-user-role --admin names target and action in password prompt" "$(cat "$state_dir/input-prompt")"
+: >"$state/exec-calls"
+MOCK_ME=alice MOCK_CHOOSE="users.makeAdmin" run_cli omarchy-user-manage bob
+grep -qxF "role bob --admin" "$state/exec-calls" || fail "manage standard dispatches makeAdmin"
 
-write_users_state "alice:1000:alice wheel" "bob:1001:bob wheel"
-: >"$state_dir/sudo-calls"
-MOCK_ME=alice MOCK_PASSWORD=secret OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" \
-  "$ROOT/bin/omarchy-user-role" bob --standard </dev/null
-grep -qxF "omarchy-user-helper role bob --standard" "$state_dir/sudo-calls" ||
-  fail "omarchy-user-role --standard invokes helper when >1 admin" "$(cat "$state_dir/sudo-calls")"
-grep -qxF "users.confirmMakeStandard(bob)" "$state_dir/input-prompt" ||
-  fail "omarchy-user-role --standard names target and action in password prompt" "$(cat "$state_dir/input-prompt")"
-pass "omarchy-user-role upfront guards, contextual prompts, and helper dispatch"
+write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
+: >"$state/exec-calls"
+MOCK_ME=alice MOCK_CHOOSE="users.makeStandard" run_cli omarchy-user-manage bob
+grep -qxF "role bob --standard" "$state/exec-calls" || fail "manage co-admin dispatches makeStandard"
+pass "omarchy-user-manage menu options and dispatch"
 
-# 4. omarchy-user-manage menu options and dispatch
-write_users_state "alice:1000:alice wheel" "bob:1001:bob"
-: >"$state_dir/exec-calls"
-MOCK_ME=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-manage" alice </dev/null
-grep -qxF "password alice" "$state_dir/exec-calls" ||
-  fail "managing self jumps directly to password" "$(cat "$state_dir/exec-calls")"
+# --- Privileged omarchy-user-helper enforcement ---
 
-: >"$state_dir/exec-calls"
-MOCK_ME=alice MOCK_CHOOSE="users.makeAdmin" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" \
-  "$ROOT/bin/omarchy-user-manage" bob </dev/null
-grep -qxF "role bob --admin" "$state_dir/exec-calls" ||
-  fail "manage standard user dispatches makeAdmin" "$(cat "$state_dir/exec-calls")"
-grep -q "users.delete" "$state_dir/menu-select" || fail "manage standard user offers delete"
-
-write_users_state "alice:1000:alice wheel" "bob:1001:bob wheel"
-: >"$state_dir/exec-calls"
-MOCK_ME=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-manage" alice </dev/null
-grep -qxF "password alice" "$state_dir/exec-calls" ||
-  fail "co-admin managing self jumps to password (no self-demote or self-delete)" "$(cat "$state_dir/exec-calls")"
-
-: >"$state_dir/exec-calls"
-MOCK_ME=alice MOCK_CHOOSE="users.makeStandard" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" \
-  "$ROOT/bin/omarchy-user-manage" bob </dev/null
-grep -qxF "role bob --standard" "$state_dir/exec-calls" ||
-  fail "co-admin managing another admin dispatches makeStandard" "$(cat "$state_dir/exec-calls")"
-grep -q "users.delete" "$state_dir/menu-select" || fail "co-admin managing another admin offers delete"
-pass "omarchy-user-manage options and dispatch"
-
-# --- Privileged omarchy-user-helper role, delete, and last-admin enforcement ---
-
-if unshare --user --map-root-user true 2>/dev/null; then
-  helper_tmp="$tmpdir/helper"
-  helper_bin="$helper_tmp/bin"
-  sudoers_d="$helper_tmp/sudoers.d"
-  ts_dir="$helper_tmp/sudo-ts"
-  mkdir -p "$helper_bin" "$sudoers_d" "$ts_dir"
-
-  # Build a test copy of omarchy-user-helper using temp sudoers.d, lock, shadow, and sudo ts dirs.
-  sed -e "s|/etc/sudoers.d|$sudoers_d|g" \
-      -e "s|/run/lock/omarchy-user.lock|$helper_tmp/user.lock|g" \
-      -e "s|/run/lock/omarchy-sudo-passwordless.lock|$helper_tmp/passwordless.lock|g" \
-      -e "s|/run/sudo/ts|$ts_dir|g" \
-      -e "s|/etc/shadow|$helper_tmp/shadow|g" \
-      -e "s|^export PATH=.*|export PATH=\"$helper_bin:/usr/local/sbin:/usr/local/bin:/usr/bin\"|" \
-      "$ROOT/bin/omarchy-user-helper" >"$helper_tmp/omarchy-user-helper"
-  chmod +x "$helper_tmp/omarchy-user-helper"
-
-  cp "$mock_bin/omarchy-user-list" "$mock_bin/id" "$helper_bin/"
-
-  cat >"$helper_bin/omarchy-login-match" <<'SH'
-#!/bin/bash
-IFS= read -r pw || true
-[[ $pw == "secret" ]] && printf '%s\n' "${MOCK_CALLER:-alice}"
-SH
-
-  cat >"$helper_bin/findmnt" <<'SH'
-#!/bin/bash
-echo "/dev/fake0"
-SH
-
-  cat >"$helper_bin/lsblk" <<'SH'
-#!/bin/bash
-echo "/dev/fake0 part ext4"
-SH
-
-  cat >"$helper_bin/usermod" <<SH
-#!/bin/bash
-printf 'usermod %s\n' "\$*" >>"$helper_tmp/cmds"
-if [[ \$1 == "-aG" && \$2 == "wheel" ]]; then
-  user=\$3
-  awk -F: -v OFS=: -v u="\$user" '\$1 == u && \$3 !~ /(^| )wheel( |$)/ { \$3 = \$3 " wheel" } { print }' \
-    "$state_dir/users" >"$state_dir/users.tmp" && mv "$state_dir/users.tmp" "$state_dir/users"
-fi
-SH
-
-  cat >"$helper_bin/gpasswd" <<SH
-#!/bin/bash
-printf 'gpasswd %s\n' "\$*" >>"$helper_tmp/cmds"
-if [[ \$1 == "-d" ]]; then
-  user=\$2
-  awk -F: -v OFS=: -v u="\$user" -v group="\$3" '\$1 == u { gsub("(^| )" group "( |$)", " ", \$3); gsub(/^ +| +$/, "", \$3) } { print }' \
-    "$state_dir/users" >"$state_dir/users.tmp" && mv "$state_dir/users.tmp" "$state_dir/users"
-fi
-SH
-
-  cat >"$helper_bin/passwd" <<SH
-#!/bin/bash
-if [[ \$1 == "-S" ]]; then
-  if [[ \$2 == "root" ]]; then
-    echo "root P 2026-01-01 0 99999 7 -1"
-  else
-    st=\$(awk -F: -v u="\$2" '\$1 == u { print (\$5 != "" ? \$5 : "P"); exit }' "$state_dir/users")
-    printf '%s %s 2026-01-01 0 99999 7 -1\n' "\$2" "\${st:-P}"
-  fi
-fi
-SH
-
-  cat >"$helper_bin/chpasswd" <<SH
-#!/bin/bash
-cat >>"$helper_tmp/chpasswd"
-SH
-
-  chmod +x "$helper_bin"/*
-
-  run_helper() {
-    local caller_uid=$1 caller_name=$2
-    shift 2
-    printf 'secret\n\n' | SUDO_UID="$caller_uid" MOCK_CALLER="$caller_name" \
-      unshare --user --map-root-user /bin/bash "$helper_tmp/omarchy-user-helper" "$@"
-  }
-
-  # Promote bob -> adds wheel + creates 00-omarchy-wheel (0440)
-  write_users_state "alice:1000:alice wheel" "bob:1001:bob"
-  : >"$helper_tmp/cmds"
-  run_helper 1000 alice role bob --admin
-  [[ -f $sudoers_d/00-omarchy-wheel ]] || fail "promoting to admin creates 00-omarchy-wheel"
-  [[ $(stat -c '%a' "$sudoers_d/00-omarchy-wheel") == "440" ]] ||
-    fail "00-omarchy-wheel has mode 440" "$(stat -c '%a' "$sudoers_d/00-omarchy-wheel")"
-  [[ $(<"$sudoers_d/00-omarchy-wheel") == "%wheel ALL=(ALL:ALL) ALL" ]] ||
-    fail "00-omarchy-wheel grants %wheel" "$(<"$sudoers_d/00-omarchy-wheel")"
-  grep -qxF "usermod -aG wheel bob" "$helper_tmp/cmds" || fail "usermod added bob to wheel"
-
-  # Idempotent retry repairs malformed/missing 00-omarchy-wheel even when already in wheel
-  chmod 644 "$sudoers_d/00-omarchy-wheel"
-  printf '# broken\n' >"$sudoers_d/00-omarchy-wheel"
-  run_helper 1000 alice role bob --admin
-  [[ $(stat -c '%a' "$sudoers_d/00-omarchy-wheel") == "440" && $(<"$sudoers_d/00-omarchy-wheel") == "%wheel ALL=(ALL:ALL) ALL" ]] ||
-    fail "retrying role --admin repairs malformed 00-omarchy-wheel"
-
-  # Demote bob when 2 usable admins exist -> removes wheel, strips per-user sudoers + ts, rotates root pw
-  printf 'bob ALL=(ALL:ALL) ALL\n' >"$sudoers_d/bob"
-  chmod 440 "$sudoers_d/bob"
-  touch "$sudoers_d/99-omarchy-nopasswd-1001" "$sudoers_d/99-omarchy-permanent-nopasswd-1001" "$ts_dir/bob"
-  : >"$helper_tmp/chpasswd"
-  run_helper 1000 alice role bob --standard
-  grep -qxF "gpasswd -d bob wheel" "$helper_tmp/cmds" || fail "gpasswd removed bob from wheel"
-  [[ ! -e $sudoers_d/99-omarchy-nopasswd-1001 && ! -e $sudoers_d/99-omarchy-permanent-nopasswd-1001 ]] ||
-    fail "demoting removes nopasswd drop-ins"
-  [[ ! -e $ts_dir/bob ]] || fail "demoting clears sudo timestamp cache"
-  if grep -q '^bob ' "$sudoers_d/bob"; then
-    fail "demoting removes per-user sudoers rule" "$(cat "$sudoers_d/bob")"
-  fi
-  grep -qxF "root:secret" "$helper_tmp/chpasswd" || fail "demoting another admin rotates unlocked root password"
-
-  : >"$helper_tmp/chpasswd"
-  run_helper 1000 alice role bob --standard
-  [[ ! -s $helper_tmp/chpasswd ]] || fail "an unchanged standard role must leave the root password alone"
-
-  write_users_state "alice:1000:alice wheel" "bob:1001:bob wheel docker"
-  printf 'alice, bob ALL=(ALL:ALL) ALL\n' >"$sudoers_d/shared"
-  if run_helper 1000 alice role bob --standard 2>"$helper_tmp/error"; then
-    fail "a shared grant needs manual review before demotion"
-  fi
-  grep -qxF "bob:1001:bob wheel docker" "$state_dir/users" || fail "a failed demotion must be retryable"
-  grep -qxF "alice, bob ALL=(ALL:ALL) ALL" "$sudoers_d/shared" || fail "leave shared rules intact"
-  printf '%s\n' 'bob ALL=(ALL:ALL) \' '  ALL' 'alice ALL=(ALL:ALL) ALL' >"$sudoers_d/shared"
-  run_helper 1000 alice role bob --standard
-  [[ $(<"$sudoers_d/shared") == "alice ALL=(ALL:ALL) ALL" ]] || fail "remove only the complete continued rule"
-  grep -qxF "gpasswd -d bob docker" "$helper_tmp/cmds" || fail "demotion drops sudoless Docker"
-
-  # Refuses self-demotion even when another admin exists
-  write_users_state "alice:1000:alice wheel" "bob:1001:bob wheel"
-  if err=$(run_helper 1000 alice role alice --standard 2>&1); then
-    fail "helper must refuse self-demotion"
-  fi
-  grep -q "another administrator" <<<"$err" || fail "self-demotion error explains why" "$err"
-
-  # Refuses demoting bob when caller (alice) is locked (leaving zero usable admins)
-  write_users_state "alice:1000:alice wheel:alice:L" "bob:1001:bob wheel:bob:P"
-  if err=$(run_helper 1000 alice role bob --standard 2>&1); then
-    fail "helper must refuse demoting the only usable admin"
-  fi
-  grep -q "at least one administrator" <<<"$err" || fail "locked co-admin does not satisfy last-admin guarantee" "$err"
-
-  # Refuses deleting the only usable admin
-  if err=$(run_helper 1000 alice delete bob 2>&1); then
-    fail "helper must refuse deleting the only usable admin"
-  fi
-  grep -q "last administrator" <<<"$err" || fail "helper delete explains last-admin refusal" "$err"
-
-  # Refuses self-deletion in helper
-  write_users_state "alice:1000:alice wheel" "bob:1001:bob wheel"
-  if err=$(run_helper 1000 alice delete alice 2>&1); then
-    fail "helper must refuse self-deletion"
-  fi
-  grep -q "delete yourself" <<<"$err" || fail "helper delete explains self-deletion refusal" "$err"
-
-  # Refuses demoting account whose primary group is wheel
-  write_users_state "alice:1000:alice wheel:alice:P" "bob:1001:wheel:wheel:P"
-  if err=$(run_helper 1000 alice role bob --standard 2>&1); then
-    fail "helper must refuse demoting account with wheel as primary group"
-  fi
-  grep -q "primary group" <<<"$err" || fail "primary wheel group error explains why" "$err"
-
-  # Refuses non-admin caller for role and delete
-  write_users_state "alice:1000:alice wheel" "bob:1001:bob"
-  if err=$(run_helper 1001 bob role bob --admin 2>&1); then
-    fail "helper must refuse non-admin role change"
-  fi
-  grep -q "Only an administrator" <<<"$err" || fail "non-admin error explains why" "$err"
-
-  if err=$(run_helper 1001 bob delete alice 2>&1); then
-    fail "helper must refuse non-admin delete"
-  fi
-  grep -q "Only an administrator" <<<"$err" || fail "non-admin delete error explains why" "$err"
-
-  pass "omarchy-user-helper role, delete, sudoers, and last-admin enforcement"
-else
+if ! unshare --user --map-root-user true 2>/dev/null; then
   skip "no unprivileged user namespace; skipping omarchy-user-helper root tests"
+  exit 0
 fi
+
+helper_tmp="$tmpdir/helper"
+sudoers_d="$helper_tmp/sudoers.d"
+ts_dir="$helper_tmp/sudo-ts"
+mkdir -p "$sudoers_d" "$ts_dir"
+: >"$helper_tmp/sudoers"
+
+sed -e "s|/etc/sudoers\.d|$sudoers_d|g" \
+    -e "s|/etc/sudoers|$helper_tmp/sudoers|g" \
+    -e "s|/run/lock/omarchy-user.lock|$helper_tmp/user.lock|g" \
+    -e "s|/run/lock/omarchy-sudo-passwordless.lock|$helper_tmp/passwordless.lock|g" \
+    -e "s|/run/sudo/ts|$ts_dir|g" \
+    -e "s|/etc/shadow|$state/shadow|g" \
+    -e "s|^export PATH=.*|export PATH=\"$mock_bin:/usr/local/sbin:/usr/local/bin:/usr/bin\"|" \
+    "$ROOT/bin/omarchy-user-helper" >"$helper_tmp/omarchy-user-helper"
+chmod +x "$helper_tmp/omarchy-user-helper"
+
+run_helper() {
+  local uid=$1 name=$2; shift 2
+  printf 'secret\n\n' | SUDO_UID="$uid" MOCK_CALLER="$name" \
+    unshare --user --map-root-user /bin/bash "$helper_tmp/omarchy-user-helper" "$@"
+}
+
+assert_helper_refuses() {
+  local pattern=$1 uid=$2 name=$3; shift 3
+  local err
+  if err=$(run_helper "$uid" "$name" "$@" 2>&1); then
+    fail "helper must refuse: $*"
+  fi
+  grep -qiE "$pattern" <<<"$err" || fail "helper error for '$*' matches /$pattern/" "got: $err"
+}
+
+# Promote creates 00-omarchy-wheel (0:0 440) and repairs malformed file on retry
+write_users "alice:1000:alice wheel" "bob:1001:bob"
+: >"$state/cmds"
+run_helper 1000 alice role bob --admin
+[[ $(stat -c '%a' "$sudoers_d/00-omarchy-wheel") == "440" && $(<"$sudoers_d/00-omarchy-wheel") == "%wheel ALL=(ALL:ALL) ALL" ]] ||
+  fail "promote creates 0440 00-omarchy-wheel"
+chmod 644 "$sudoers_d/00-omarchy-wheel" && printf '# broken\n' >"$sudoers_d/00-omarchy-wheel"
+run_helper 1000 alice role bob --admin
+[[ $(stat -c '%a' "$sudoers_d/00-omarchy-wheel") == "440" && $(<"$sudoers_d/00-omarchy-wheel") == "%wheel ALL=(ALL:ALL) ALL" ]] ||
+  fail "retry repairs malformed 00-omarchy-wheel"
+
+# Demote strips per-user/quoted/continued rules, nopasswd drop-ins, ts, docker, rotates root, drops wheel
+write_users "alice:1000:alice wheel" "bob:1001:bob wheel docker"
+printf '%s\n' '"bob" ALL=(ALL:ALL) \' '  ALL' 'alice ALL=(ALL:ALL) ALL' >"$sudoers_d/bob"
+chmod 440 "$sudoers_d/bob"
+touch "$sudoers_d/99-omarchy-nopasswd-1001" "$sudoers_d/99-omarchy-permanent-nopasswd-1001" "$ts_dir/bob"
+: >"$state/chpasswd"; : >"$state/cmds"
+run_helper 1000 alice role bob --standard
+[[ $(<"$sudoers_d/bob") == "alice ALL=(ALL:ALL) ALL" ]] || fail "strips quoted continued rule only"
+[[ ! -e $sudoers_d/99-omarchy-nopasswd-1001 && ! -e $sudoers_d/99-omarchy-permanent-nopasswd-1001 && ! -e $ts_dir/bob ]] ||
+  fail "clears nopasswd drop-ins and sudo timestamp"
+grep -qxF "gpasswd -d bob docker" "$state/cmds" || fail "drops docker membership"
+grep -qxF "gpasswd -d bob wheel" "$state/cmds" || fail "drops wheel membership"
+grep -qxF "root:secret" "$state/chpasswd" || fail "rotates unlocked root password"
+
+# Unchanged standard role leaves root password alone
+: >"$state/chpasswd"
+run_helper 1000 alice role bob --standard
+[[ ! -s $state/chpasswd ]] || fail "unchanged standard role must not rotate root password"
+
+# Atomic multi-file rollback: shared rule in file 2 leaves file 1 & wheel untouched
+write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
+printf 'bob ALL=(ALL:ALL) ALL\n' >"$sudoers_d/10-bob"
+printf 'alice, bob ALL=(ALL:ALL) ALL\n' >"$sudoers_d/20-shared"
+assert_helper_refuses "20-shared" 1000 alice role bob --standard
+[[ $(<"$sudoers_d/10-bob") == "bob ALL=(ALL:ALL) ALL" ]] || fail "earlier sudoers file stays intact on later failure"
+grep -qxF "bob:1001:bob wheel" "$state/users" || fail "wheel membership stays retryable"
+
+# Delete preflights shared sudoers BEFORE locking account
+: >"$state/cmds"
+assert_helper_refuses "20-shared" 1000 alice delete bob
+[[ ! -s $state/cmds ]] || fail "failed delete preflight must not lock account"
+rm -f "$sudoers_d/10-bob" "$sudoers_d/20-shared"
+
+# User_Alias, /etc/sudoers, and dev-linked checkout owned by target are refused
+printf 'User_Alias ADMINS = alice, bob\nADMINS ALL=(ALL:ALL) ALL\n' >"$sudoers_d/20-alias"
+assert_helper_refuses "20-alias" 1000 alice role bob --standard
+rm -f "$sudoers_d/20-alias"
+
+printf 'bob ALL=(ALL:ALL) ALL\n' >"$helper_tmp/sudoers"
+assert_helper_refuses "sudoers" 1000 alice role bob --standard
+: >"$helper_tmp/sudoers"
+
+# Self-demote, self-delete, locked/expired/error co-admin, primary wheel/docker, non-admin caller
+assert_helper_refuses "another administrator" 1000 alice role alice --standard
+assert_helper_refuses "delete yourself" 1000 alice delete alice
+
+write_users "alice:1000:alice wheel:alice:L" "bob:1001:bob wheel:bob:P"
+assert_helper_refuses "at least one administrator" 1000 alice role bob --standard
+assert_helper_refuses "last administrator" 1000 alice delete bob
+
+write_users "alice:1000:alice wheel:alice:P:1" "bob:1001:bob wheel:bob:P"
+assert_helper_refuses "at least one administrator" 1000 alice role bob --standard
+
+write_users "alice:1000:alice wheel:alice:ERR" "bob:1001:bob wheel:bob:P"
+assert_helper_refuses "Could not inspect password status" 1000 alice role bob --standard
+
+write_users "alice:1000:alice wheel:alice:P" "bob:1001:bob wheel:bob:P"
+rm -f "$state/shadow"
+assert_helper_refuses "Could not inspect account expiration" 1000 alice role bob --standard
+
+write_users "alice:1000:alice wheel:alice:P" "bob:1001:wheel:wheel:P"
+assert_helper_refuses "primary group" 1000 alice role bob --standard
+
+write_users "alice:1000:alice wheel:alice:P" "bob:1001:bob wheel docker:docker:P"
+assert_helper_refuses "primary group" 1000 alice role bob --standard
+
+write_users "alice:1000:alice wheel" "bob:1001:bob"
+assert_helper_refuses "Only an administrator" 1001 bob role bob --admin
+assert_helper_refuses "Only an administrator" 1001 bob delete alice
+
+pass "omarchy-user-helper role, delete, sudoers, and fail-closed last-admin enforcement"

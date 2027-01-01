@@ -22,18 +22,20 @@ Panel {
 
   property bool panelAvailable: false
   property bool pendingOpen: false
+  property bool statusReady: false
   property var status: ({ admin: false, people: [] })
   property var sizes: ({})
   readonly property var people: status.people || []
-  readonly property int admins: PeopleModel.adminCount(people)
+  readonly property int admins: people.filter(p => p.admin).length
+  readonly property bool canManage: statusReady && !!status.admin
 
   property int cursor: -1
   property bool actionFocused: false
   property string managingName: ""
   property string manageActionId: ""
 
-  readonly property var managedPerson: PeopleModel.findPerson(people, managingName)
-  readonly property bool inManageView: managingName !== "" && managedPerson !== null && !!status.admin
+  readonly property var managedPerson: people.find(p => p.name === managingName) || null
+  readonly property bool inManageView: canManage && managedPerson !== null
   readonly property var manageActions: inManageView ? PeopleModel.manageActions(managedPerson, me, admins) : []
   readonly property string manageNoteKind: inManageView ? PeopleModel.manageNoteKind(managedPerson, me, admins) : ""
 
@@ -41,12 +43,18 @@ Panel {
   implicitWidth: visible ? button.implicitWidth : 0
   implicitHeight: visible ? button.implicitHeight : 0
 
-  onOpenedChanged: {
-    if (!opened) {
-      managingName = ""
-      actionFocused = false
-      manageActionId = ""
-    }
+  onOpenedChanged: if (!opened) resetManagement()
+
+  function resetManagement() {
+    managingName = ""
+    manageActionId = ""
+    actionFocused = false
+  }
+
+  function handleStatusFailure() {
+    statusReady = false
+    status = { admin: false, people: status.people || [] }
+    resetManagement()
   }
 
   function open() {
@@ -57,9 +65,8 @@ Panel {
     }
     pendingOpen = false
     cursor = -1
-    actionFocused = false
-    managingName = ""
-    manageActionId = ""
+    statusReady = false
+    resetManagement()
     statusProc.running = true
     sizesProc.running = true
     controller.show()
@@ -96,55 +103,37 @@ Panel {
     return Commons.I18n.t("people.signedInSince").arg(Qt.locale(Commons.I18n.formatLocale).toString(since, today ? "HH:mm" : "ddd HH:mm"))
   }
 
-  function personDetail(person) {
-    return Commons.I18n.t("people.statusWithRole").arg(roleLabel(person)).arg(statusText(person))
-  }
-
-  function manageMeta(person) {
-    const base = statusText(person)
-    const bytes = person && sizes[person.name]
-    if (!bytes) return base
-    return Commons.I18n.t("people.statusWithRole").arg(base).arg(size(bytes))
+  function detailPair(left, right) {
+    return right ? Commons.I18n.t("people.detailPair").arg(left).arg(right) : left
   }
 
   function enterManage(name) {
-    const person = PeopleModel.findPerson(people, name)
-    if (!status.admin || !person) return
+    if (!canManage) return
     managingName = name
-    const actions = PeopleModel.manageActions(person, me, admins)
-    manageActionId = actions.length > 0 ? actions[0].id : ""
+    manageActionId = manageActions.length ? manageActions[0].id : ""
     actionFocused = false
   }
 
   function exitManage() {
-    const idx = PeopleModel.indexOfPerson(people, managingName)
-    managingName = ""
-    actionFocused = false
-    manageActionId = ""
+    const idx = people.findIndex(p => p.name === managingName)
+    resetManagement()
     if (idx >= 0) cursor = idx
   }
 
-  function runManageAction(actionId) {
-    const name = managingName
-    if (!name) return
+  function runManageAction(action) {
+    if (!action || !action.args) return
+    const args = action.args
     close()
-    if (actionId === "makeAdmin") {
-      Quickshell.execDetached(["omarchy-user-role", name, "--admin"])
-    } else if (actionId === "makeStandard") {
-      Quickshell.execDetached(["omarchy-user-role", name, "--standard"])
-    } else if (actionId === "changePassword") {
-      Quickshell.execDetached(["omarchy-user-password", name])
-    } else if (actionId === "delete") {
-      Quickshell.execDetached(["omarchy-user-delete", name])
-    }
+    Quickshell.execDetached(args)
   }
 
   // Past the last person is the row to add another, for administrators.
   function pick(index) {
     const person = people[index]
+    const allowAdd = canManage
     close()
     if (!person) {
-      if (status.admin) Quickshell.execDetached(["omarchy-user-add"])
+      if (allowAdd) Quickshell.execDetached(["omarchy-user-add"])
     } else if (person.name !== me) Quickshell.execDetached(["omarchy-system-lock"])
   }
 
@@ -168,35 +157,24 @@ Panel {
     id: statusProc
     command: ["omarchy-user-status"]
     onExited: function(exitCode) {
-      if (exitCode !== 0) {
-        root.managingName = ""
-        root.manageActionId = ""
-        root.actionFocused = false
-      }
+      if (exitCode !== 0) root.handleStatusFailure()
     }
     stdout: StdioCollector {
       onStreamFinished: {
         if (!text) {
-          root.managingName = ""
-          root.manageActionId = ""
-          root.actionFocused = false
+          root.handleStatusFailure()
           return
         }
         try {
           root.status = JSON.parse(text)
+          root.statusReady = true
         } catch (e) {
-          root.managingName = ""
-          root.manageActionId = ""
-          root.actionFocused = false
+          root.handleStatusFailure()
           return
         }
         if (root.managingName !== "") {
-          if (!root.status.admin || !PeopleModel.findPerson(root.status.people, root.managingName)) {
-            root.managingName = ""
-            root.manageActionId = ""
-          } else {
-            root.manageActionId = PeopleModel.resolveActionId(root.manageActions, root.manageActionId)
-          }
+          if (!root.inManageView) root.resetManagement()
+          else root.manageActionId = PeopleModel.resolveActionId(root.manageActions, root.manageActionId)
         }
       }
     }
@@ -245,20 +223,17 @@ Panel {
 
       onMoveRequested: function(dx, dy) {
         if (root.inManageView) {
-          if (dx < 0) {
-            root.exitManage()
-          } else if (dy !== 0 && root.manageActions.length > 0) {
-            root.manageActionId = PeopleModel.stepActionId(root.manageActions, root.manageActionId, dy)
-          }
+          if (dx < 0) root.exitManage()
+          else if (dy !== 0) root.manageActionId = PeopleModel.stepActionId(root.manageActions, root.manageActionId, dy)
           return
         }
         if (dy !== 0) {
-          const maxRow = root.people.length - (root.status.admin ? 0 : 1)
+          const maxRow = root.people.length - (root.canManage ? 0 : 1)
           if (maxRow >= 0) {
             root.cursor = Math.max(0, Math.min(maxRow, root.cursor + dy))
             root.actionFocused = false
           }
-        } else if (dx > 0 && root.status.admin && root.cursor >= 0 && root.cursor < root.people.length) {
+        } else if (dx > 0 && root.canManage && root.cursor >= 0 && root.cursor < root.people.length) {
           root.actionFocused = true
         } else if (dx < 0) {
           root.actionFocused = false
@@ -267,23 +242,15 @@ Panel {
 
       onActivateRequested: {
         if (root.inManageView) {
-          if (PeopleModel.indexOfAction(root.manageActions, root.manageActionId) >= 0) {
-            root.runManageAction(root.manageActionId)
-          }
-          return
-        }
-        if (root.actionFocused && root.cursor >= 0 && root.cursor < root.people.length) {
+          root.runManageAction(root.manageActions.find(a => a.id === root.manageActionId))
+        } else if (root.actionFocused && root.cursor >= 0 && root.cursor < root.people.length) {
           root.enterManage(root.people[root.cursor].name)
         } else if (root.cursor >= 0) {
           root.pick(root.cursor)
         }
       }
 
-      onCloseRequested: {
-        if (root.inManageView) root.exitManage()
-        else root.close()
-      }
-
+      onCloseRequested: root.inManageView ? root.exitManage() : root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
       Flickable {
@@ -303,167 +270,166 @@ Panel {
         Column {
           id: column
           width: flick.width
-          spacing: Style.space(14)
-
-          // --- Main users list view ---
-
-          PanelHero {
-            visible: !root.inManageView
-            title: Commons.I18n.t("people.users")
-            meta: Commons.I18n.t("people.signedInCount")
-              .arg(Commons.I18n.formatNumber(root.people.filter(person => person.since).length))
-              .arg(Commons.I18n.formatNumber(root.people.length))
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            iconComponent: Component {
-              Text {
-                textFormat: Text.PlainText
-                text: button.text
-                color: root.foreground
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.display
-              }
-            }
-          }
-
-          PanelSeparator {
-            visible: !root.inManageView
-            foreground: root.foreground
-          }
 
           Column {
             visible: !root.inManageView
             width: parent.width
-            spacing: Style.space(10)
+            spacing: Style.space(14)
 
-            PanelSectionHeader {
-              text: Commons.I18n.t("people.title")
+            PanelHero {
+              title: Commons.I18n.t("people.users")
+              meta: Commons.I18n.t("people.signedInCount")
+                .arg(Commons.I18n.formatNumber(root.people.filter(person => person.since).length))
+                .arg(Commons.I18n.formatNumber(root.people.length))
               foreground: root.foreground
               fontFamily: root.fontFamily
+              iconComponent: Component {
+                Text {
+                  textFormat: Text.PlainText
+                  text: button.text
+                  color: root.foreground
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.display
+                }
+              }
             }
+
+            PanelSeparator { foreground: root.foreground }
 
             Column {
               width: parent.width
-              spacing: Style.space(4)
+              spacing: Style.space(10)
 
-              Repeater {
-                model: root.people
-                ChoiceRow {
-                  required property var modelData
-                  icon: "\uf007"
-                  faded: !modelData.since
-                  title: modelData.name
-                  detail: root.personDetail(modelData)
-                  trailing: root.sizes[modelData.name] ? root.size(root.sizes[modelData.name]) : ""
-                  current: modelData.name === root.me
-                  rowHasCursor: !root.inManageView && root.cursor === index && !root.actionFocused
-                  showManage: !!root.status.admin
-                  manageHasCursor: !root.inManageView && root.cursor === index && root.actionFocused
-                  onHovered: {
-                    root.cursor = index
-                    root.actionFocused = false
-                  }
-                  onActivated: root.pick(index)
-                  onManageHovered: function(on) {
-                    if (on) {
+              PanelSectionHeader {
+                text: Commons.I18n.t("people.title")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+              }
+
+              Column {
+                width: parent.width
+                spacing: Style.space(4)
+
+                Repeater {
+                  model: root.people
+                  ChoiceRow {
+                    required property var modelData
+                    icon: "\uf007"
+                    faded: !modelData.since
+                    title: modelData.name
+                    detail: root.detailPair(root.roleLabel(modelData), root.statusText(modelData))
+                    trailing: root.sizes[modelData.name] ? root.size(root.sizes[modelData.name]) : ""
+                    current: modelData.name === root.me
+                    hasCursor: !root.inManageView && root.cursor === index && !root.actionFocused
+                    showManage: root.canManage
+                    manageHasCursor: !root.inManageView && root.cursor === index && root.actionFocused
+                    onHovered: {
                       root.cursor = index
-                      root.actionFocused = true
-                    } else if (root.cursor === index) {
                       root.actionFocused = false
                     }
+                    onActivated: root.pick(index)
+                    onManageHovered: function(on) {
+                      if (on) {
+                        root.cursor = index
+                        root.actionFocused = true
+                      } else if (root.cursor === index) {
+                        root.actionFocused = false
+                      }
+                    }
+                    onManageClicked: root.enterManage(modelData.name)
                   }
-                  onManageClicked: root.enterManage(modelData.name)
                 }
               }
             }
-          }
 
-          PanelSeparator {
-            visible: !root.inManageView && !!root.status.admin
-            foreground: root.foreground
-          }
-
-          ChoiceRow {
-            visible: !root.inManageView && !!root.status.admin
-            index: root.people.length
-            icon: "\uf234"
-            title: Commons.I18n.t("people.add")
-            rowHasCursor: !root.inManageView && root.cursor === index && !root.actionFocused
-            onHovered: {
-              root.cursor = index
-              root.actionFocused = false
+            PanelSeparator {
+              visible: root.canManage
+              foreground: root.foreground
             }
-            onActivated: root.pick(index)
-          }
 
-          // --- Inline manage account view ---
-
-          PanelHero {
-            visible: root.inManageView
-            title: root.managedPerson ? root.managedPerson.name : ""
-            detail: root.managedPerson ? root.roleLabel(root.managedPerson) : ""
-            meta: root.managedPerson ? root.manageMeta(root.managedPerson) : ""
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            iconComponent: Component {
-              PanelActionButton {
-                iconText: "\uf060"
-                tooltipText: Commons.I18n.t("people.back")
-                foreground: root.foreground
-                hoverColor: root.foreground
-                fontFamily: root.fontFamily
-                fontSize: Style.font.heading
-                size: Style.space(32)
-                bordered: true
-                onClicked: root.exitManage()
+            ChoiceRow {
+              visible: root.canManage
+              index: root.people.length
+              icon: "\uf234"
+              title: Commons.I18n.t("people.add")
+              hasCursor: !root.inManageView && root.cursor === index && !root.actionFocused
+              onHovered: {
+                root.cursor = index
+                root.actionFocused = false
               }
+              onActivated: root.pick(index)
             }
-          }
-
-          PanelSeparator {
-            visible: root.inManageView
-            foreground: root.foreground
           }
 
           Column {
             visible: root.inManageView
             width: parent.width
-            spacing: Style.space(10)
+            spacing: Style.space(14)
 
-            PanelSectionHeader {
-              text: Commons.I18n.t("people.manageSection")
+            PanelHero {
+              title: root.managedPerson ? root.managedPerson.name : ""
+              detail: root.managedPerson ? root.roleLabel(root.managedPerson) : ""
+              meta: root.managedPerson
+                ? root.detailPair(root.statusText(root.managedPerson), root.sizes[root.managedPerson.name] ? root.size(root.sizes[root.managedPerson.name]) : "")
+                : ""
               foreground: root.foreground
               fontFamily: root.fontFamily
-            }
-
-            Column {
-              width: parent.width
-              spacing: Style.space(4)
-
-              Repeater {
-                model: root.manageActions
-                ChoiceRow {
-                  required property var modelData
-                  icon: modelData.icon
-                  title: root.actionLabel(modelData.id)
-                  urgent: !!modelData.urgent
-                  rowHasCursor: root.inManageView && root.manageActionId === modelData.id
-                  onHovered: root.manageActionId = modelData.id
-                  onActivated: root.runManageAction(modelData.id)
+              iconComponent: Component {
+                PanelActionButton {
+                  iconText: "\uf060"
+                  tooltipText: Commons.I18n.t("people.back")
+                  foreground: root.foreground
+                  hoverColor: root.foreground
+                  fontFamily: root.fontFamily
+                  fontSize: Style.font.heading
+                  size: Style.space(32)
+                  bordered: true
+                  onClicked: root.exitManage()
                 }
               }
             }
 
-            Text {
-              visible: root.inManageView && root.manageNoteKind !== ""
-              width: parent.width - Style.space(20)
-              x: Style.space(10)
-              textFormat: Text.PlainText
-              text: root.noteText(root.manageNoteKind)
-              color: Qt.darker(root.foreground, 1.5)
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.WordWrap
+            PanelSeparator { foreground: root.foreground }
+
+            Column {
+              width: parent.width
+              spacing: Style.space(10)
+
+              PanelSectionHeader {
+                text: Commons.I18n.t("people.manageSection")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+              }
+
+              Column {
+                width: parent.width
+                spacing: Style.space(4)
+
+                Repeater {
+                  model: root.manageActions
+                  ChoiceRow {
+                    required property var modelData
+                    icon: modelData.icon
+                    title: root.actionLabel(modelData.id)
+                    urgent: !!modelData.urgent
+                    hasCursor: root.inManageView && root.manageActionId === modelData.id
+                    onHovered: root.manageActionId = modelData.id
+                    onActivated: root.runManageAction(modelData)
+                  }
+                }
+              }
+
+              Text {
+                visible: root.manageNoteKind !== ""
+                width: parent.width - Style.space(20)
+                x: Style.space(10)
+                textFormat: Text.PlainText
+                text: root.noteText(root.manageNoteKind)
+                color: Qt.darker(root.foreground, 1.5)
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                wrapMode: Text.WordWrap
+              }
             }
           }
         }
@@ -488,7 +454,6 @@ Panel {
     property alias trailing: trailingLabel.text
     property bool faded: false
     property bool urgent: false
-    property bool rowHasCursor: false
     property bool showManage: false
     property bool manageHasCursor: false
 
@@ -501,7 +466,6 @@ Panel {
     implicitHeight: info.implicitHeight + Style.spacing.rowPaddingX
     foreground: urgent ? Commons.Color.urgent : root.foreground
     accent: urgent ? Commons.Color.urgent : Commons.Color.accent
-    hasCursor: rowHasCursor
     onHasCursorChanged: if (hasCursor && panel.loadedContent) panel.loadedContent.flick.reveal(row)
 
     Label {
@@ -511,7 +475,7 @@ Panel {
       anchors.left: parent.left
       anchors.leftMargin: Style.space(10)
       anchors.verticalCenter: parent.verticalCenter
-      color: row.urgent ? Commons.Color.urgent : root.foreground
+      color: row.foreground
       opacity: row.faded ? 0.5 : 1
       font.pixelSize: Style.font.heading
     }
@@ -527,7 +491,7 @@ Panel {
       Label {
         id: titleLabel
         width: parent.width
-        color: row.urgent ? Commons.Color.urgent : root.foreground
+        color: row.foreground
         font.pixelSize: Style.font.body
       }
 

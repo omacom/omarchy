@@ -12,39 +12,24 @@ me=$(id -un)
 
 if [[ $name == "$me" ]]; then
   exec omarchy-user-password "$name"
-elif ! user_can_manage; then
-  user_problem "$(omarchy-i18n users.adminRequired)" "$(omarchy-i18n users.adminRequiredBody)"
-  exit 1
 fi
 
-grep -qxF -- "$name" < <(omarchy-user-list) || {
-  user_problem "$(omarchy-i18n users.roleFailed "$name")" "$(omarchy-i18n users.notFound "$name")"
-  exit 1
-}
-
-target_admin=0
-! user_is_admin "$name" || target_admin=1
-admins=$(user_admin_count)
+user_require_admin
+user_require_exists "$name" "$(omarchy-i18n users.roleFailed "$name")"
 
 change_password=$(omarchy-i18n users.changePassword)
-make_admin=$(omarchy-i18n users.makeAdmin)
-make_standard=$(omarchy-i18n users.makeStandard)
 delete=$(omarchy-i18n users.delete)
-
-options=("$change_password")
-if (( ! target_admin )); then
-  options+=("$make_admin")
-elif (( admins > 1 )); then
-  options+=("$make_standard")
-fi
-if (( ! target_admin || admins > 1 )); then
-  options+=("$delete")
+if user_is_admin "$name"; then
+  role=$(omarchy-i18n users.makeStandard)
+  mode=--standard
+else
+  role=$(omarchy-i18n users.makeAdmin)
+  mode=--admin
 fi
 
-case $(user_choose "$name" "${options[@]}") in
+case $(user_choose "$name" "$change_password" "$role" "$delete") in
   "") exit 1 ;;
-  "$make_admin") exec omarchy-user-role "$name" --admin ;;
-  "$make_standard") exec omarchy-user-role "$name" --standard ;;
+  "$role") exec omarchy-user-role "$name" "$mode" ;;
   "$delete") exec omarchy-user-delete "$name" ;;
   *) exec omarchy-user-password "$name" ;;
 esac

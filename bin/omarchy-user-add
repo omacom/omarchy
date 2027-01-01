@@ -204,6 +204,8 @@ if [[ ! -t 0 ]]; then
   esac
 fi
 
+user_require_admin
+
 # omarchy-drive-password's journal of a change that stopped part way. Which of
 # the disk's keys is the owner's has to be settled first.
 if [[ -s ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/drive-password.state ]]; then
