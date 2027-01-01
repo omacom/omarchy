@@ -37,6 +37,16 @@ const state = {
 }
 state.root = state
 const context = vm.createContext(state)
+
+const running = qml.match(/id: screensaverInhibitService[\s\S]*?running: (.+)/)[1]
+function runsHelper(stayAwakeStateLoaded, idleTimersEnabled, restarting = false) {
+  return vm.runInNewContext(running, { root: { stayAwakeStateLoaded, idleTimersEnabled }, screensaverInhibitRestart: { running: restarting } })
+}
+assert(!runsHelper(false, true), 'idle waits for shell settings before starting the helper with default timeouts')
+assert(!runsHelper(true, false), 'idle skips the helper with both timers off')
+assert(runsHelper(true, true), 'idle starts the helper when a timer is enabled')
+assert(!runsHelper(true, true, true), 'idle waits for the restart delay after a helper exit')
+
 for (const name of ['runProcess', 'lockSystem', 'handleBlanked', 'cancelIdleCycle', 'wakeBlanked', 'handleActiveSignal', 'userReturned']) {
   const start = qml.indexOf('  function ' + name + '(')
   vm.runInContext(qml.slice(start, qml.indexOf('\n  }\n', start) + 4), context)
