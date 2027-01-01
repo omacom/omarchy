@@ -286,7 +286,11 @@ func (c *link) newTab(behind bool) (*tab, error) {
 	}
 	t, err := c.attach(all[at])
 	if err == nil {
-		t.frames(way{})
+		_, err = t.frames(way{})
 	}
-	return t, err
+	if err != nil {
+		c.call("Target.closeTarget", object{"targetId": created}, way{})
+		return nil, err
+	}
+	return t, nil
 }

@@ -29,6 +29,7 @@ const floodSize = 20000
 
 func (f *fakeBrowser) run() {
 	defer f.out.Close()
+	refuseFrames := false
 	for attached := 0; ; {
 		raw, err := f.in.ReadBytes(0)
 		if err != nil {
@@ -52,6 +53,13 @@ func (f *fakeBrowser) run() {
 		case "Target.attachToTarget":
 			attached++
 			result = fmt.Sprintf(`{"sessionId":"S%d"}`, attached)
+		case "RefuseFrames":
+			refuseFrames = true
+		case "Page.getFrameTree":
+			if refuseFrames {
+				f.say(`{"id":%d,"error":{"message":"tab unavailable"}}`, *m.ID)
+				continue
+			}
 		case "Page.enable":
 			f.say(`{"method":"Page.javascriptDialogOpening","sessionId":%q,"params":{"type":"confirm","message":"Sure?"}}`, m.SessionID)
 		case "Target.setAutoAttach":
@@ -138,6 +146,10 @@ func TestRelay(t *testing.T) {
 		t.Error("a new tab was handed out without saving its number")
 	}
 	two.home = dir
+	call(one, "RefuseFrames", nil, "")
+	if _, err := one.newTab(true); err == nil || !browser.got(" Target.closeTarget") {
+		t.Errorf("a tab that failed its first call should be closed: %v", err)
+	}
 	// A page the browser opens is held until it holds its file choosers and is kept awake, then let go, and keeps that session.
 	call(two, "Open", nil, "")
 	call(two, "Worker", nil, "")
