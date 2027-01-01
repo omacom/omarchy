@@ -113,10 +113,12 @@ for card in "$dri"/card*; do
   exec {fd}<"$card"
   cards+=("$fd:$identity:$card")
 done
-out=$(PERL5OPT=-MDrm PERL5LIB="$test_tmp" drop_master "${cards[@]}") ||
+PERL5OPT=-MDrm PERL5LIB="$test_tmp" drop_master "${cards[@]}" ||
   fail "an unplug during DROP_MASTER is harmless"
-[[ $out == "${cards[1]%%:*}:$dri/card1" ]] ||
-  fail "only the surviving original card can hand over the splash" "$out"
+[[ ! -e /dev/fd/${cards[0]%%:*} && ! -e /dev/fd/${cards[2]%%:*} ]] ||
+  fail "the holder closes unplugged and replacement cards while another display remains"
+[[ /dev/fd/${cards[1]%%:*} -ef $dri/card1 ]] ||
+  fail "the holder keeps the surviving original card open"
 pass "DROP_MASTER skips unplugged and replaced cards and keeps the other display"
 
 adopt=$test_tmp/adopt

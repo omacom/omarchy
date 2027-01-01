@@ -64,10 +64,10 @@ original_card() {
 }
 
 # A device's first open makes it master, which would keep logind from
-# making the compositor master. Drop it even on a replacement, but only
-# return fd:device pairs for the original cards still present.
+# making the compositor master. Drop it even on a replacement.
 drop_master() {
-  perl -e '
+  local discarded fd
+  discarded=$(perl -e '
     use Errno qw(EINVAL ENODEV);
     for my $arg (@ARGV) {
       my ($fd, $dev, $ino, $device) = split(/:/, $arg, 4);
@@ -75,14 +75,20 @@ drop_master() {
       if (ioctl($fh, 0x641F, 0)) {
         print STDERR "$device had no DRM master, so its opening made one; dropped it\n";
       } elsif ($! == ENODEV) {
+        print "$fd\n";
         next;
       } elsif ($! != EINVAL) {
         die "cannot drop DRM master of $device: $!\n";
       }
       my @stat = stat($fh) or die "cannot stat $device: $!\n";
-      print "$fd:$device\n" if $stat[0] == $dev && $stat[1] == $ino;
+      print "$fd\n" unless $stat[0] == $dev && $stat[1] == $ino;
     }
-  ' -- "$@"
+  ' -- "$@") || return 1
+
+  # Only the holder can close its copies and let a replacement reach drm_lastclose.
+  for fd in $discarded; do
+    exec {fd}<&-
+  done
 }
 
 # A native driver can replace simpledrm during the handoff. Even if it
@@ -91,7 +97,7 @@ refresh_displays() {
   local pair node
   nodes=()
   for pair in "${opened[@]}"; do
-    node=${pair#*:}
+    node=${pair##*:}
     [[ $node -ef /dev/fd/${pair%%:*} ]] && nodes+=("$node")
   done
   if (( ${#nodes[@]} == 0 )); then
@@ -179,8 +185,7 @@ for device in "${devices[@]}"; do
     exit 1
   fi
 done
-live=$(drop_master "${opened[@]}") || exit 1
-mapfile -t opened < <(printf %s "$live")
+drop_master "${opened[@]}" || exit 1
 if ! refresh_displays; then
   systemd-notify --ready
   exit 0
