@@ -105,6 +105,13 @@ if grep -Eq '^(gum|reboot)' "$log_file"; then
 fi
 pass "dev link --no-reboot skips the reboot prompt"
 
+# Isolate mise from the host machine so tests control when mise can provide Go.
+cat >"$test_tmp/failing-mise" <<'SH'
+#!/bin/bash
+exit 1
+SH
+install -m755 "$test_tmp/failing-mise" "$stub_bin/mise"
+
 # The wrappers in bin/ would otherwise run the packaged Go cores.
 mkdir -p "$checkout/cmd/omarchy-theme" "$test_tmp/sys-bin-with-core" "$test_tmp/sys-bin-empty"
 touch "$checkout/cmd/omarchy-theme/go.mod"
@@ -115,7 +122,7 @@ chmod +x "$test_tmp/sys-bin-with-core/omarchy-theme-core"
 # mise may select Go only inside the module, even when the caller has no Go.
 cat >"$test_tmp/working-go" <<'SH'
 #!/bin/bash
-if [[ $PWD != */cmd/omarchy-theme ]]; then
+if [[ $PWD != */cmd/omarchy-* ]]; then
   echo "mise ERROR No version is set for shim: go" >&2
   exit 1
 fi
@@ -249,6 +256,158 @@ for caller in "$test_tmp/home" "$project_dir"; do
   done
 done
 
+# mise automatically supplies Go when Go is missing or an inactive shim,
+# reusing an already-installed version (for offline builds) or installing latest.
+mise_log="$test_tmp/mise.log"
+cat >"$test_tmp/working-mise" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_MISE_LOG"
+if [[ $1 == "ls" ]]; then
+  if [[ -n ${OMARCHY_TEST_MISE_INSTALLED:-} ]]; then
+    printf '%s\n' "$OMARCHY_TEST_MISE_INSTALLED"
+  fi
+  exit 0
+fi
+if [[ $1 == "x" ]]; then
+  [[ ${MISE_AUTO_INSTALL:-} == "1" && ${MISE_EXEC_AUTO_INSTALL:-} == "1" && ${MISE_MINIMUM_RELEASE_AGE:-} == "0" ]] || exit 1
+  spec=$2
+  shift 2
+  [[ $1 == "--" && $2 == "go" ]] || exit 1
+  shift 2
+  [[ $1 == "version" ]] && { echo "go version go1.27.5 linux/amd64"; exit 0; }
+  [[ $1 == "build" && ${CGO_ENABLED:-} == "0" ]] || exit 1
+  printf '#!/bin/bash\necho mise-built:%s\n' "$spec" >"${@: -2:1}"
+  chmod +x "${@: -2:1}"
+  exit 0
+fi
+exit 1
+SH
+install -m755 "$test_tmp/working-mise" "$stub_bin/mise"
+
+# 1) Inactive mise Go shim with no Go installed yet -> asks mise for go@latest.
+: >"$mise_log"
+rm -f -- "$checkout/bin/omarchy-theme-core" "$git_work/bin/omarchy-theme-core"
+OMARCHY_TEST_MISE_LOG="$mise_log" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/mise-link.err"
+[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@latest" ]] ||
+  fail "dev link uses mise go@latest when go shim is inactive" "$(cat "$test_tmp/mise-link.err" "$mise_log")"
+if grep -Fq "mise ERROR" "$test_tmp/mise-link.err"; then
+  fail "dev link leaked inactive shim error before falling back to mise" "$(cat "$test_tmp/mise-link.err")"
+fi
+OMARCHY_PATH="$git_work" OMARCHY_TEST_MISE_LOG="$mise_log" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/mise-update.err"
+[[ $(PATH="$git_work/bin:$PATH" "$git_work/bin/omarchy-theme-core") == "mise-built:go@latest" ]] ||
+  fail "omarchy-update-dev uses mise go@latest when go shim is inactive" "$(cat "$test_tmp/mise-update.err" "$mise_log")"
+pass "dev link and update-dev automatically build with mise when the go shim is inactive"
+
+# An older updater can pull the Go wrappers without building any cores.
+mkdir -p "$git_work/cmd/omarchy-boot"
+touch "$git_work/cmd/omarchy-boot/go.mod"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/pacman"
+printf '#!/bin/bash\ntouch "$OMARCHY_PATH/transaction"\n' >"$stub_bin/omarchy-update-pacman"
+chmod +x "$stub_bin/pacman" "$stub_bin/omarchy-update-pacman"
+# The CLI can see a separate bin directory that the privileged boot wrapper never searches.
+ln -s /usr/bin/true "$test_tmp/sys-bin-with-core/omarchy-boot-core"
+update_packages() {
+  OMARCHY_PATH="$git_work" OMARCHY_TEST_MISE_LOG="$mise_log" \
+    OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+    PATH="$stub_bin:$test_tmp/sys-bin-empty:$PATH" "$ROOT/bin/omarchy-update-system-pkgs"
+}
+install -m755 "$test_tmp/failing-mise" "$stub_bin/mise"
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
+if update_packages >"$test_tmp/packages.log" 2>&1 || [[ -e $git_work/transaction ]]; then
+  fail "package upgrade ran without the boot core"
+fi
+printf '#!/bin/bash\necho packaged-boot-ok\n' >"$test_tmp/sys-bin-empty/omarchy-boot-core"
+chmod +x "$test_tmp/sys-bin-empty/omarchy-boot-core"
+update_packages >>"$test_tmp/packages.log" 2>&1
+[[ ! -e $git_work/bin/omarchy-boot-core && -e $git_work/transaction ]] ||
+  fail "package upgrade ignored the packaged boot core" "$(cat "$test_tmp/packages.log")"
+cp "$ROOT/bin/omarchy-boot-sync" "$git_work/bin/"
+[[ $(OMARCHY_BOOT_CORE="" PATH="$test_tmp/sys-bin-empty:$PATH" "$git_work/bin/omarchy-boot-sync" status) == "packaged-boot-ok" ]] ||
+  fail "boot wrapper did not resolve the packaged core"
+rm -f "$git_work/transaction"
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+update_packages >>"$test_tmp/packages.log" 2>&1
+[[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-core-ok" && -e $git_work/transaction ]] ||
+  fail "package upgrade skipped building checkout boot core when a packaged copy existed" "$(cat "$test_tmp/packages.log")"
+rm -f "$test_tmp/sys-bin-empty/omarchy-boot-core" "$git_work/bin/omarchy-boot-core" "$git_work/transaction"
+update_packages >>"$test_tmp/packages.log" 2>&1
+[[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-core-ok" && -e $git_work/transaction ]] ||
+  fail "package upgrade did not bootstrap the missing boot core" "$(cat "$test_tmp/packages.log")"
+pass "package upgrade requires a working boot core after an old updater pulls Go wrappers"
+
+# When omarchy-update-dev fails to rebuild omarchy-boot-core after a pull with no
+# packaged fallback, drop the stale core and abort — and keep blocking retries until fixed.
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m boot-abort
+git -C "$test_tmp/other-checkout" push -q
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/boot-abort.err"; then
+  fail "omarchy-update-dev continued when omarchy-boot-core failed with no packaged fallback"
+fi
+[[ ! -e $git_work/bin/omarchy-boot-core && ! -e $git_work/bin/omarchy-theme-core ]] ||
+  fail "omarchy-update-dev left a stale core after a failed rebuild"
+grep -Fq "Error: couldn't build omarchy-boot-core" "$test_tmp/boot-abort.err" ||
+  fail "omarchy-update-dev did not explain boot core abort" "$(cat "$test_tmp/boot-abort.err")"
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1; then
+  fail "retrying omarchy-update-dev bypassed the missing boot core check"
+fi
+pass "omarchy-update-dev drops a stale boot core on abort and keeps blocking retries"
+
+# With a packaged fallback, omarchy-update-dev drops the stale checkout boot core and falls back.
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null
+[[ -x $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev did not rebuild boot core once Go recovered"
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
+printf '#!/bin/bash\necho packaged-boot-ok\n' >"$test_tmp/sys-bin-empty/omarchy-boot-core"
+chmod +x "$test_tmp/sys-bin-empty/omarchy-boot-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m boot-fallback
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/boot-fallback.err"
+[[ ! -e $git_work/bin/omarchy-boot-core ]] ||
+  fail "omarchy-update-dev left a stale boot core ahead of the packaged fallback"
+grep -Fq "Falling back to $test_tmp/sys-bin-empty/omarchy-boot-core" "$test_tmp/boot-fallback.err" ||
+  fail "omarchy-update-dev did not warn when falling back to packaged boot core" "$(cat "$test_tmp/boot-fallback.err")"
+pass "omarchy-update-dev drops a stale boot core and falls back when packaged copy exists"
+
+rm -rf "$git_work/cmd/omarchy-boot" "$test_tmp/sys-bin-empty/omarchy-boot-core" "$git_work/transaction"
+install -m755 "$test_tmp/working-mise" "$stub_bin/mise"
+
+# 2) Go completely absent from PATH -> asks mise for go@latest directly.
+nogo_bin="$test_tmp/nogo-bin"
+mkdir -p "$nogo_bin"
+for cmd in bash awk sort tail realpath dirname basename mkdir mktemp rm mv cp chmod cat grep visudo; do
+  ln -sf "$(type -P "$cmd")" "$nogo_bin/$cmd"
+done
+rm -f -- "$stub_bin/go" "$checkout/bin/omarchy-theme-core"
+: >"$mise_log"
+PATH="$nogo_bin" OMARCHY_TEST_MISE_LOG="$mise_log" run_dev link "$checkout" --no-reboot >/dev/null
+[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@latest" ]] ||
+  fail "dev link uses mise go@latest when go is absent from PATH" "$(cat "$mise_log")"
+pass "dev link automatically builds with mise when go is absent from PATH"
+
+# 3) Already-installed mise Go is reused directly (works offline).
+: >"$mise_log"
+rm -f -- "$checkout/bin/omarchy-theme-core"
+PATH="$nogo_bin" OMARCHY_TEST_MISE_LOG="$mise_log" OMARCHY_TEST_MISE_INSTALLED=$'go  1.26.9\ngo  1.27.5' \
+  run_dev link "$checkout" --no-reboot >/dev/null
+[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@1.27.5" ]] ||
+  fail "dev link reuses the newest already-installed mise Go" "$(cat "$mise_log")"
+pass "dev link reuses an already-installed mise Go"
+
+# 4) Working PATH Go builds directly without calling mise.
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+: >"$mise_log"
+rm -f -- "$checkout/bin/omarchy-theme-core"
+OMARCHY_TEST_MISE_LOG="$mise_log" run_dev link "$checkout" --no-reboot >/dev/null
+[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "built-core-ok" ]] ||
+  fail "dev link uses PATH Go directly when it works"
+[[ ! -s $mise_log ]] || fail "dev link skips mise when PATH Go works" "$(cat "$mise_log")"
+pass "dev link uses PATH Go directly without invoking mise"
+
+install -m755 "$test_tmp/failing-mise" "$stub_bin/mise"
 install -m755 "$test_tmp/working-go" "$stub_bin/go"
 rm -f -- "$checkout/bin/omarchy-theme-core"
 : >"$log_file"

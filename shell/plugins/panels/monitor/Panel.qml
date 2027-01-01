@@ -957,7 +957,7 @@ Panel {
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
-                font.letterSpacing: 1.2
+                font.letterSpacing: Commons.I18n.letterSpacing(1.2)
                 elide: Text.ElideRight
                 width: parent.width
               }
@@ -1418,8 +1418,8 @@ Panel {
       BorderSurface {
         id: rotateMenu
         visible: root.rotateMenuName !== ""
-        width: Math.max(Style.space(140), rotateColumn.implicitWidth) + padding * 2
-        height: rotateColumn.implicitHeight + padding * 2
+        width: Math.max(Style.space(140), rotateColumn.implicitWidth) + contentLeftInset + contentRightInset
+        height: rotateColumn.implicitHeight + contentTopInset + contentBottomInset
         x: Math.max(0, Math.min(root.rotateMenuX, parent.width - width))
         y: Math.max(0, Math.min(root.rotateMenuY, parent.height - height))
         radius: Style.cornerRadius

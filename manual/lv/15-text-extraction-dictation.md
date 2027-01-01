@@ -1,45 +1,43 @@
-# Teksta izgūšana un diktēšana
+# Teksta iegūšana un diktēšana
 
-Divi veidi, kā iegūt tekstu, to nerakstot: izvelciet to no jebkā ekrānā vai ierunājiet to.
+Divi veidi, kā iegūt tekstu, to nerakstot: izvilkt to no jebkā ekrānā vai ierunāt to.
 
-### Teksta izgūšana
+### Teksta iegūšana
 
-Nospiediet `Super + Ctrl + Print Screen`, lai atlasītu ekrāna apgabalu teksta izgūšanai. Tesseract, atvērtā koda OCR (teksta atpazīšanas) dzinējs, pēc tam ātri pārvērtīs šo atlasi tekstā un ievietos to starpliktuvē. Pēc tam vienkārši nospiediet `Super + V`, lai ielīmētu. Tas ir pieejams arī Omarchy izvēlnes sadaļā _Trigger > Capture_ kopā ar pārējiem [uztveršanas rīkiem](14-screenshots-recording.md).
+Nospied `Super + Ctrl + Print Screen`, lai atlasītu ekrāna apgabalu teksta iegūšanai. Tesseract, atvērtā koda OCR (teksta atpazīšanas) dzinējs, pēc tam ātri pārvērtīs šo atlasi par tekstu un ievietos to starpliktuvē. Pēc tam vienkārši nospied `Super + V`, lai ielīmētu. Tas ir pieejams arī Omarchy izvēlnē sadaļā _Trigger > Capture_ kopā ar pārējiem [uztveršanas rīkiem](14-screenshots-recording.md).
 
-Tas ir ļoti noderīgi, lai iegūtu adreses no attēlu kājenēm vai tālruņa numurus, kas iegulti vietņu virsrakstos.
+Tas ir ļoti noderīgi, lai paņemtu adreses no attēlu kājenēm vai tālruņa numurus, kas iegulti vietņu virsrakstos.
 
-![Paziņojums, kas apstiprina, ka teksts no atlases tika kopēts starpliktuvē](images/text-extraction.webp)
+![Paziņojums, kas apstiprina, ka atlasītais teksts ir kopēts starpliktuvē](images/text-extraction.webp)
 
 ### Diktēšana
 
-Turiet nospiestu `Right Alt` un runājiet, un diktētais teksts parādīsies fokusētajā ievades laukā. Vai arī nospiediet `Alt + Space`, lai sāktu diktēt, un vēlreiz, lai pārtrauktu.
+Turi nospiestu `Right Alt` un runā, un nodiktētais teksts parādīsies fokusētajā ievades laukā. Vai arī nospied `Alt + Space`, lai sāktu diktēt, un vēlreiz, lai beigtu.
 
-Tiek atbalstīti četri diktēšanas dzinēji (programmas, kas veic transkripciju), un ar katru no tiem darbojas tie paši karstie taustiņi. Izvēlieties vienu Omarchy izvēlnes sadaļā _Setup > Defaults > Dictation_. Atlasot dzinēju, tas nepieciešamības gadījumā tiek instalēts un kļūst par diktēšanas noklusējumu.
+Tiek atbalstītas divas diktēšanas aizmugursistēmas (programmas, kas veic transkribēšanu), un ar abām darbojas vieni un tie paši karstie taustiņi. Izvēlies vienu Omarchy izvēlnē sadaļā _Setup > Dictation > Engine_. Aizmugursistēmas atlasīšana to instalē, ja tas ir nepieciešams, un padara to par diktēšanas noklusējumu.
 
-| Dzinējs | Kā tas darbojas | Iestatījumi |
+| Aizmugursistēma | Kā tā darbojas | Iestatījumi |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Noklusējums jaunās instalācijās visās pārējās valodās, izmanto mākoņapstrādi bez bezsaistes modeļu lejupielādēm | Savs iestatījumu logs, kurā izvēlaties mākoņa vai lokālo apstrādi. To aktuālu uztur `omarchy update` |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | Noklusējums jaunās instalācijās arābu, ķīniešu, nīderlandiešu, angļu, franču, vācu, grieķu, itāļu, japāņu, korejiešu, poļu, portugāļu, spāņu un vjetnamiešu valodā, un tas pats atpazīst, kurā no tām jūs runājat. Darbojas pilnībā jūsu datorā, bez konta vai fona pakalpojuma. 430MB lejupielāde, plus aptuveni 440MB Intel Panther Lake datoros, kuros tas darbojas NPU. Arī noņem „um” un iesāktas, nepabeigtas frāzes | Nekas nav jāiestata. Tas ievada visu uzreiz, kad pārtraucat, vai arī, kamēr runājat, ar `omarchy dictation live on`. Kamēr tas klausās, mūzika un video tiek pauzēti, augšējā joslā parādās mikrofona ikona, un loga apakšmalā jūsu balsij seko mirdzums |
-| [Voxtype](https://voxtype.io/) | Darbojas jūsu datorā. Ielādē pamata angļu valodas modeli, kas aizņem 150MB | Mainiet modeli ar `voxtype setup model`, bet citus iestatījumus — vietā `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Darbojas jūsu datorā. Lejupielādē runas modeli iestatīšanas laikā un darbojas kā `hex.service` lietotāja pakalpojums | Atveriet tā logu no sistēmas teknes ikonas augšējā joslā vai palaižot `hex`, lai mainītu modeli un citus iestatījumus |
+| [Superwhisper](https://superwhisper.com/) | Noklusējums jaunās instalācijās visās pārējās valodās, kur pirmā `Alt + Space` nospiešana to instalē (65MB lejupielāde). Izmanto mākoņa apstrādi bez bezsaistes modeļu lejupielādēm | Paša iestatījumu logs, kurā izvēlies mākoņa vai lokālu apstrādi. To aktuālu uztur `omarchy update` |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Noklusējums jaunās instalācijās arābu, ķīniešu, nīderlandiešu, angļu, franču, vācu, grieķu, itāļu, japāņu, korejiešu, poļu, portugāļu, spāņu un vjetnamiešu valodā, un tā pati saklausa, kurā no tām tu runā. Darbojas pilnībā tavā datorā, bez konta un bez fona pakalpojuma. 430MB lejupielāde, plus aptuveni 440MB uz Intel Panther Lake, kur tā darbojas uz NPU. Tā izņem arī „um” un nepabeigtus iesākumus | Nekas nav jāiestata. Tā raksta visu uzreiz, kad beidz, vai arī, kamēr runā, ar _Setup > Dictation > Live_. Vārdi logā, kurā diktē, iznāk pareizi, jo tā lasa logu, kamēr tu runā, neko neglabājot un nekur nesūtot. Citus vārdus un terminus, ko tā saprot nepareizi, norādi sadaļā _Setup > Dictation > Words_, pa vienam rindā. Kamēr tā klausās, mūzika un video tiek pauzēti, augšējā joslā parādās mikrofona ikona un loga apakšā mirdzums seko tavai balsij |
 
-Palaidiet `omarchy default dictation`, lai redzētu, kurš ir atlasīts.
+Palaid `omarchy default dictation`, lai redzētu, kura ir atlasīta.
 
 Dažas lietas, kas jāzina par taustiņiem:
 
-- `Right Alt` sāk diktēšanu arī tad, kad to lieto kopā ar citu modifikatoru, tāpēc karstajiem taustiņiem, kuriem nepieciešams Alt, izmantojiet `Left Alt`.
-- Tastatūras izkārtojumos, kuros `Right Alt` ir AltGr, tostarp tad, kad šāds izkārtojums ir viens no tiem, uz kuriem pārslēdzaties, turiet to atsevišķi nospiestu brīdi, lai diktētu. AltGr, kas nospiests kopā ar citu taustiņu, joprojām ievada tā rakstzīmi.
-- Atlasot Superwhisper, tiek atspējots tā turēšanas karstais taustiņš un tā pārslēgšana tiek iestatīta uz `Ctrl + Alt + Space`, tādējādi to nošķirot no Omarchy ierakstīšanas taustiņiem. Superwhisper ir nepieciešams vismaz viens savs ierakstīšanas karstais taustiņš, un tā atcelšanas karstais taustiņš paliek pieejams. Vietā `~/.config/hypr/` nav nepieciešama nekāda Superwhisper konfigurācija.
-- Ja diktēšanu iestatījāt pirms `Alt + Space` kļuva par noklusējumu, jums joprojām var būt `F9` funkcijai „spied, lai runātu” vai `Super + Ctrl + X` diktēšanas pārslēgšanai. Arī aģentu panelis izmanto `Super + Ctrl + X`. Lai atbrīvotu šos taustiņus lietotnēm un panelim, noņemiet visas mantotās diktēšanas taustiņu piesaistes sadaļā _Setup > Keyboard > Keybindings_.
+- `Right Alt` sāk diktēšanu arī tad, ja to lieto kopā ar citu modifikatoru, tāpēc karstajiem taustiņiem, kuriem vajadzīgs Alt, izmanto `Left Alt`.
+- Tastatūras izkārtojumos, kuros `Right Alt` ir AltGr, tostarp tad, ja šāds izkārtojums ir viens no tiem, uz kuriem tu pārslēdzies, turi to vienu pašu brīdi, lai diktētu. AltGr, nospiests kopā ar citu taustiņu, joprojām ievada tā rakstzīmi.
+- Superwhisper atlasīšana atspējo tā paša turēšanas karsto taustiņu un iestata tā pārslēgšanu uz `Ctrl + Alt + Space`, turot to atsevišķi no Omarchy ierakstīšanas taustiņiem. Superwhisper prasa vismaz vienu paša ierakstīšanas karsto taustiņu, un tā atcelšanas karstais taustiņš paliek pieejams. Nekāda Superwhisper konfigurācija mapē `~/.config/hypr/` nav vajadzīga.
+- Ja diktēšanu iestatīji pirms `Alt + Space` kļuva par noklusējumu, tev joprojām var būt `F9` kā turi-lai-runātu taustiņš vai `Super + Ctrl + X` diktēšanas pārslēgšanai. Aģentu panelis arī izmanto `Super + Ctrl + X`. Lai atbrīvotu šos taustiņus lietotnēm un panelim, noņem visas mantotās diktēšanas saistības sadaļā _Setup > Keyboard > Keybindings_.
 
-Saviem karstajiem taustiņiem un skriptiem izmantojiet `omarchy dictation start`, `omarchy dictation stop` un `omarchy dictation toggle`. Atlasītais dzinējs veic ierakstīšanu un transkripciju.
+Saviem karstajiem taustiņiem un skriptiem izmanto `omarchy dictation start`, `omarchy dictation stop` un `omarchy dictation toggle`. Atlasītā aizmugursistēma veic ierakstīšanu un transkribēšanu.
 
-### Vēl viena dzinēja pievienošana
+### Vēl vienas aizmugursistēmas pievienošana
 
-Papildu dzinēji var integrēties, nemainot Omarchy:
+Papildu aizmugursistēmas var integrēties, nemainot Omarchy:
 
-- Nodrošiniet izpildāmu failu ar nosaukumu `omarchy-dictation-<backend>` vietā `PATH`, kas pieņem `start`, `stop` un `toggle`, ātri atgriežas un kļūmes gadījumā atgriež no nulles atšķirīgu statusu. `stop` ir jāizpildās veiksmīgi, kad nodrošinātājs ir dīkstāvē vai nav pieejams.
-- Nodrošiniet `omarchy-install-dictation-<backend>` iestatīšanai; `omarchy default dictation <backend>` to palaiž. Tas konfigurē nodrošinātāju un pēc veiksmīgas iestatīšanas izsauc `omarchy-dictation-use <backend>`, kas aptur iepriekšējo dzinēju un saglabā izvēli.
-- Dzinēju nosaukumos izmanto mazos burtus, ciparus un defises.
-- Pievienojiet Defaults izvēlnes ierakstu, izmantojot Omarchy izvēlnes paplašinājumu, lai izsauktu šo atlasītāju.
-- Neobligātā darbvirsmas integrācija var atrasties `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.
+- Nodrošini izpildāmu failu ar nosaukumu `omarchy-dictation-<backend>` ceļā `PATH`, kas pieņem `start`, `stop` un `toggle` un atgriežas nekavējoties, kļūmes gadījumā ar statusu, kas nav nulle. `stop` jāizdodas, kad nodrošinātājs ir dīkstāvē vai nav pieejams.
+- Nodrošini `omarchy-install-dictation-<backend>` iestatīšanai; `omarchy default dictation <backend>` to palaiž. Tas konfigurē nodrošinātāju un pēc veiksmīgas iestatīšanas izsauc `omarchy-dictation-use <backend>`, kas aptur iepriekšējo aizmugursistēmu un saglabā atlasi.
+- Aizmugursistēmu nosaukumos izmanto mazos burtus, ciparus un defises.
+- Pievieno izvēlnes ierakstu zem `setup.dictation.engine`, izmantojot Omarchy izvēlnes paplašinājumu, lai izsauktu šo atlasītāju.
+- Papildu darbvirsmas integrācija var atrasties `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.

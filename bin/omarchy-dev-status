@@ -9,18 +9,32 @@ default_target="/usr/share/omarchy"
 sudoers_file="/etc/sudoers.d/omarchy-dev-path"
 configured="$default_target"
 conf_present=0
+conf_readable=1
 linked=0
+
+checkout_accessible() {
+  local target=${1%/}
+  [[ -d $target && -r $target && -x $target &&
+    -d $target/bin && -x $target/bin &&
+    -f $target/default/bash/env-bootstrap && -r $target/default/bash/env-bootstrap &&
+    -f $target/default/hypr/bootstrap.lua && -r $target/default/hypr/bootstrap.lua &&
+    -f $target/default/hypr/omarchy.lua && -r $target/default/hypr/omarchy.lua ]]
+}
 
 if [[ -f /etc/omarchy.conf ]]; then
   conf_present=1
-  configured=$(
-    OMARCHY_PATH=
-    # shellcheck disable=SC1091
-    . /etc/omarchy.conf
-    printf '%s' "${OMARCHY_PATH:-<empty>}"
-  )
-  if [[ $configured != "$default_target" ]]; then
-    linked=1
+  if [[ -r /etc/omarchy.conf ]]; then
+    configured=$(
+      OMARCHY_PATH=
+      # shellcheck disable=SC1091
+      . /etc/omarchy.conf
+      printf '%s' "${OMARCHY_PATH:-$default_target}"
+    )
+    if [[ $configured != "$default_target" ]]; then
+      linked=1
+    fi
+  else
+    conf_readable=0
   fi
 fi
 
@@ -44,11 +58,23 @@ sudo_bin_dir() {
   dirname "$resolved"
 }
 
+expected="$default_target"
+if (( linked )) && checkout_accessible "$configured"; then
+  expected="$configured"
+fi
+
 if (( linked )); then
   echo "dev-link: configured"
   echo "  /etc/omarchy.conf -> OMARCHY_PATH=$configured"
   echo "  sudo resolves omarchy-* from: $(sudo_bin_dir)"
-  echo "  status: reboot required before all session layers use this checkout"
+  if [[ $expected == "$default_target" ]]; then
+    echo "  status: not accessible to this user; falling back to $default_target"
+  else
+    echo "  status: reboot required before all session layers use this checkout"
+  fi
+elif (( conf_present && !conf_readable )); then
+  echo "dev-link: unavailable"
+  echo "  /etc/omarchy.conf -> not readable by this user; falling back to $default_target"
 else
   echo "dev-link: inactive"
   if (( conf_present )); then
@@ -58,7 +84,7 @@ fi
 
 echo "  current shell:       OMARCHY_PATH=${OMARCHY_PATH:-<unset>}"
 
-if [[ ${OMARCHY_PATH:-$default_target} != "$configured" ]]; then
+if [[ ${OMARCHY_PATH:-$default_target} != "$expected" ]]; then
   echo
   echo "Note: the running session does not match /etc/omarchy.conf. Reboot to settle it."
 fi

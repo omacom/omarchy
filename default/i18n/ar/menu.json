@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "الخط"
   },
-  "appearance.font.install": {
-    "label": "تثبيت",
-    "title": "تثبيت خط"
-  },
   "appearance.top-bar": {
     "label": "شريط القائمة"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "الإملاء الصوتي",
-    "title": "الإملاء الصوتي الافتراضي"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "الطرفية",
     "title": "الطرفية الافتراضية"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "المحرر"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "الألعاب"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "النواة"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "لوحة المفاتيح"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "الصين"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "إيقاف وكيل gcr"
   },
   "appearance.voice-effect": {
-    "label": "تأثير Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "شرائط متناغمة"
@@ -1719,9 +1675,6 @@
   "appearance.sounds.startup.off": {
     "label": "إيقاف"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1764,5 +1717,45 @@
   },
   "appearance.voice-effect.auto": {
     "label": "السمة"
+  },
+  "setup.dictation": {
+    "label": "إملاء صوتي"
+  },
+  "setup.dictation.words": {
+    "label": "كلمات"
+  },
+  "setup.dictation.engine": {
+    "label": "المحرك",
+    "title": "محرك الإملاء الصوتي"
+  },
+  "setup.dictation.live": {
+    "label": "مباشر"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "جولة مع Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "تفعيل مفاتيح الاختصار المرئية"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "تعطيل مفاتيح الاختصار المرئية"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "المستخدمون"
+  },
+  "setup.users.add": {
+    "label": "إضافة"
   }
 }

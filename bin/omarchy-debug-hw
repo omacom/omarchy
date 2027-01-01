@@ -1,0 +1,526 @@
+#!/bin/bash
+
+# omarchy:summary=Audit hardware health and run stress/soak checks
+# omarchy:group=debug
+# omarchy:args=[--audit] [--stress] [--wifi] [--sleep] [--duration <sec>] [--redact] [--no-sudo]
+# omarchy:examples=omarchy debug hw | omarchy debug hw --stress | omarchy debug hw --stress --wifi --sleep
+
+set -euo pipefail
+
+RUN_STRESS=false
+RUN_WIFI=false
+RUN_SLEEP=false
+DURATION=10
+NO_SUDO=false
+REDACT=false
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy-debug-hw [options]
+
+Options:
+  --audit            Run read-only hardware and kernel audit (default)
+  --stress           Run active CPU/fork, thermal, storage, and audio stress battery
+  --wifi             Run Wi-Fi reassociate + reconnect check (briefly interrupts Wi-Fi)
+  --sleep            Run pm_test=platform suspend/resume callback dry-run (requires sudo)
+  --duration <sec>   Seconds for CPU compute stage (default: 10)
+  --redact           Omit kernel cmdline and raw panel EDID (for uploadable debug logs)
+  --no-sudo          Skip privileged checks (dmesg, lspci -vvv, debugfs, raw NVMe read)
+  -h, --help         Show this help
+EOF
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+    --audit)
+      shift
+      ;;
+    --stress)
+      RUN_STRESS=true
+      shift
+      ;;
+    --wifi)
+      RUN_WIFI=true
+      shift
+      ;;
+    --sleep)
+      RUN_SLEEP=true
+      shift
+      ;;
+    --duration)
+      if (( $# < 2 )) || [[ ! $2 =~ ^[1-9][0-9]*$ ]]; then
+        echo "Error: --duration requires a positive integer" >&2
+        exit 2
+      fi
+      DURATION=$2
+      shift 2
+      ;;
+    --redact)
+      REDACT=true
+      shift
+      ;;
+    --no-sudo)
+      NO_SUDO=true
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+SYSFS="${OMARCHY_DEBUG_HW_SYSFS:-/sys}"
+PROC_CMDLINE="${OMARCHY_DEBUG_HW_PROC_CMDLINE:-/proc/cmdline}"
+DMESG_FILE="${OMARCHY_DEBUG_HW_DMESG_FILE:-}"
+IO_DIR="${OMARCHY_DEBUG_HW_IO_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/omarchy}"
+
+KNOWN_BAD_PATTERN='WARNING:|BUG:|Oops:|detected stalls|GICv3: SPI [0-9]+ out of range|Unknown panel .* using conservative timings|debugfs: .* already exists|simulate_fw_crash|reserved memory is beyond device|regcache_sync_region|clk_core_disable|clk_core_unprepare|already disabled|already unprepared|CMD timeout for|Port resume timed out|PCIe Bus Error|AER: .*(Corrected|Uncorrected|Multiple|error)'
+
+section() {
+  printf '\n== %s ==\n' "$1"
+}
+
+has_sudo() {
+  [[ $NO_SUDO == false ]] && sudo -n true 2>/dev/null
+}
+
+run_journalctl() {
+  if has_sudo; then
+    sudo -n journalctl "$@" 2>/dev/null && return 0
+  fi
+  journalctl "$@" 2>/dev/null
+}
+
+read_kernel_log() {
+  local cursor="${1:-}"
+  if [[ -n $DMESG_FILE ]]; then
+    [[ -r $DMESG_FILE ]] || return 1
+    cat "$DMESG_FILE"
+    return 0
+  fi
+
+  if [[ -n $cursor ]]; then
+    run_journalctl -k -b 0 --no-pager --after-cursor="$cursor"
+    return $?
+  fi
+
+  if has_sudo; then
+    sudo -n dmesg 2>/dev/null && return 0
+  fi
+
+  run_journalctl -k -b 0 --no-pager
+}
+
+journal_cursor() {
+  [[ -n $DMESG_FILE ]] && return 0
+  run_journalctl -k -b 0 -n 0 --show-cursor | sed -n 's/^-- cursor: //p' | tail -n 1 || true
+}
+
+run_audit() {
+  local klog="" nvme_dir dev max_hw max_cur
+
+  section "Platform Identity"
+  printf 'Kernel: %s (%s)\n' "$(uname -r)" "$(omarchy-hw-platform)"
+  if [[ -r "$SYSFS/firmware/devicetree/base/compatible" ]]; then
+    printf 'DT compatible: %s\n' "$(tr '\0' ',' <"$SYSFS/firmware/devicetree/base/compatible" | sed 's/,$//')"
+  fi
+  if [[ -r "$SYSFS/firmware/devicetree/base/model" ]]; then
+    printf 'DT model: %s\n' "$(tr -d '\0' <"$SYSFS/firmware/devicetree/base/model")"
+  fi
+  pacman -Q linux-omarchy linux-omarchy-dtbs 2>/dev/null | sed 's/^/Package: /' || true
+  if [[ $REDACT == false && -r $PROC_CMDLINE ]]; then
+    printf 'Cmdline: %s\n' "$(<"$PROC_CMDLINE")"
+  fi
+
+  section "NVMe & PCIe Power"
+  local found_nvme=false
+  for nvme_dir in "$SYSFS"/block/nvme*; do
+    [[ -r "$nvme_dir/queue/max_hw_sectors_kb" && -r "$nvme_dir/queue/max_sectors_kb" ]] || continue
+    found_nvme=true
+    dev=$(basename "$nvme_dir")
+    max_hw=$(<"$nvme_dir/queue/max_hw_sectors_kb")
+    max_cur=$(<"$nvme_dir/queue/max_sectors_kb")
+    printf '%s: max_hw_sectors_kb=%s max_sectors_kb=%s\n' "$dev" "$max_hw" "$max_cur"
+  done
+  $found_nvme || echo "(no nvme block devices)"
+
+  if has_sudo && command -v lspci >/dev/null 2>&1; then
+    local bdf
+    while IFS= read -r bdf; do
+      [[ -n $bdf ]] || continue
+      printf 'PCIe %s:\n' "$bdf"
+      sudo -n lspci -vvv -s "$bdf" 2>/dev/null \
+        | grep -iE 'LnkSta:|LnkCtl:|Max snoop latency:|L1SubCtl1:|LTR1\.2_Threshold=' \
+        | sed 's/^[[:space:]]*/  /' || true
+    done < <(lspci -Dn 2>/dev/null | awk '$2 ~ /^0108:|^0280:/ {print $1}')
+  fi
+
+  section "CPUIDLE & Deferred Probe"
+  local state_dir state_name state_usage
+  for state_dir in "$SYSFS"/devices/system/cpu/cpu0/cpuidle/state*; do
+    [[ -r "$state_dir/name" && -r "$state_dir/usage" ]] || continue
+    state_name=$(<"$state_dir/name")
+    state_usage=$(<"$state_dir/usage")
+    printf 'cpu0 %s: usage=%s\n' "$state_name" "$state_usage"
+  done
+  if [[ -r "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/min-residency-us" ]]; then
+    local has_sys="no"
+    [[ -e "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/system-state" ]] && has_sys="yes"
+    printf 'DT cluster_cl5 system-state: %s\n' "$has_sys"
+  fi
+  if has_sudo && sudo -n test -r /sys/kernel/debug/devices_deferred 2>/dev/null; then
+    local deferred
+    deferred=$(sudo -n cat /sys/kernel/debug/devices_deferred 2>/dev/null || true)
+    printf 'Deferred devices: %s\n' "${deferred:-none}"
+  fi
+
+  if omarchy-hw-aarch64-qualcomm; then
+    section "Qualcomm LPASS Devlinks & Sleep Stats"
+    if [[ -d "$SYSFS/class/devlink" ]]; then
+      local macro_links swr_links
+      macro_links=$(find "$SYSFS/class/devlink" -maxdepth 1 -name '*.codec--platform:*.codec' -printf '%f\n' 2>/dev/null | sort || true)
+      swr_links=$(find "$SYSFS/class/devlink" -maxdepth 1 -name '*.codec--platform:*.soundwire' -printf '%f\n' 2>/dev/null | sort || true)
+      printf 'Macro->macro links: %s\n' "${macro_links:-MISSING}"
+      printf 'Macro->SoundWire links: %s\n' "${swr_links:-MISSING}"
+    fi
+
+    if has_sudo && sudo -n test -d /sys/kernel/debug/qcom_stats 2>/dev/null; then
+      local stat_name
+      for stat_name in apss cxsd aosd ddr; do
+        sudo -n test -r "/sys/kernel/debug/qcom_stats/$stat_name" 2>/dev/null || continue
+        sudo -n awk -F': ' -v name="$stat_name" '
+          $1 == "Count" { count = $2 }
+          $1 == "Accumulated Duration" { dur = $2 / 19200000 }
+          END { printf "qcom_stats %s: count=%s duration=%.1fs\n", name, (count == "" ? "0" : count), dur + 0 }
+        ' "/sys/kernel/debug/qcom_stats/$stat_name" 2>/dev/null || true
+      done
+    fi
+  fi
+
+  section "Boot Kernel Warnings (latest 50)"
+  if ! klog=$(read_kernel_log); then
+    echo "[WARN] kernel log unavailable"
+  else
+    local hits
+    hits=$(grep -E "$KNOWN_BAD_PATTERN" <<<"$klog" | tail -n 50 || true)
+    if [[ -n $hits ]]; then
+      printf '%s\n' "$hits"
+    else
+      echo "none"
+    fi
+
+    if [[ $REDACT == false ]] && grep -q 'Unknown panel .* using conservative timings' <<<"$klog"; then
+      section "Unknown Panel Raw EDID"
+      local edid_file edid_hex
+      for edid_file in "$SYSFS"/class/drm/card*-eDP-*/edid; do
+        [[ -r $edid_file ]] || continue
+        edid_hex=$(od -An -tx1 -v -w16 "$edid_file" 2>/dev/null | sed 's/^ //' || true)
+        [[ -n $edid_hex ]] || continue
+        printf 'EDID (%s):\n%s\n' "$edid_file" "$edid_hex"
+      done
+    fi
+  fi
+}
+
+run_stress() {
+  local can_sudo=false
+  has_sudo && can_sudo=true
+
+  section "Active Stress Battery (${DURATION}s compute)"
+  mkdir -p "$IO_DIR"
+  python3 - "$DURATION" "$IO_DIR" "$can_sudo" <<'PY'
+import glob, math, multiprocessing, os, shutil, subprocess, sys, tempfile, time, wave
+
+duration = int(sys.argv[1])
+io_dir = sys.argv[2]
+can_sudo = sys.argv[3] == "true"
+ncpus = os.cpu_count() or 4
+ctx = multiprocessing.get_context("fork")
+failed = False
+
+def churn_worker(stop_at):
+    n = 0
+    while time.monotonic() < stop_at:
+        pid = os.fork()
+        if pid == 0:
+            os._exit(0)
+        _, status = os.waitpid(pid, 0)
+        if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+            raise RuntimeError(f"child exited abnormally: {status}")
+        n += 1
+    return n
+
+def burn_worker(stop_at):
+    acc = 0.0
+    while time.monotonic() < stop_at:
+        for i in range(1, 5000):
+            acc += math.sqrt(i)
+    return acc
+
+def max_temp_c():
+    temps = []
+    for p in glob.glob("/sys/class/thermal/thermal_zone*/temp"):
+        try:
+            v = int(open(p).read().strip())
+            if 1000 < v < 150000:
+                temps.append(v / 1000.0)
+        except OSError:
+            pass
+    return max(temps) if temps else None
+
+def cpu_freqs_mhz():
+    freqs = []
+    for p in sorted(glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq")):
+        try:
+            freqs.append(int(open(p).read().strip()) // 1000)
+        except OSError:
+            pass
+    return freqs
+
+# 1. Fork + scheduler churn
+t0 = time.monotonic()
+stop = t0 + min(duration, 10)
+nworkers = min(ncpus, 4)
+with ctx.Pool(nworkers) as pool:
+    spawns = sum(pool.map(churn_worker, [stop] * nworkers))
+print(f"[PASS] CPU fork churn: {spawns} processes in {time.monotonic() - t0:.1f}s")
+
+# 2. All-core compute + thermal/frequency telemetry
+t0 = time.monotonic()
+stop = t0 + duration
+procs = [ctx.Process(target=burn_worker, args=(stop,)) for _ in range(ncpus)]
+for p in procs:
+    p.start()
+peak_temp = None
+min_freq = None
+while time.monotonic() < stop:
+    temp = max_temp_c()
+    if temp is not None:
+        peak_temp = temp if peak_temp is None else max(peak_temp, temp)
+    fs = cpu_freqs_mhz()
+    if fs:
+        cur_min = min(fs)
+        min_freq = cur_min if min_freq is None else min(min_freq, cur_min)
+    time.sleep(0.5)
+bad_workers = 0
+for p in procs:
+    p.join()
+    if p.exitcode != 0:
+        bad_workers += 1
+time.sleep(1.0)
+post_fs = cpu_freqs_mhz()
+if bad_workers:
+    print(f"[FAIL] All-core compute: {bad_workers}/{ncpus} workers failed")
+    failed = True
+else:
+    temp_str = f"{peak_temp:.1f}C" if peak_temp is not None else "n/a"
+    min_str = f"{min_freq}MHz" if min_freq is not None else "n/a"
+    post_str = f"{max(post_fs)}MHz" if post_fs else "n/a"
+    print(f"[INFO] All-core compute ({ncpus} workers): peak_temp={temp_str} min_load_freq={min_str} post_max_freq={post_str}")
+
+# 3. Persistent incompressible filesystem write+fsync and optional raw NVMe direct read
+with tempfile.TemporaryDirectory(prefix="omarchy-debug-hw.", dir=io_dir) as work_dir:
+    test_file = os.path.join(work_dir, "io.bin")
+    # 1 MiB random block is incompressible per btrfs 128 KiB extent
+    block = os.urandom(1024 * 1024)
+    t0 = time.monotonic()
+    with open(test_file, "wb") as f:
+        for _ in range(128):
+            f.write(block)
+        f.flush()
+        os.fsync(f.fileno())
+    w_mb = 128.0 / max(time.monotonic() - t0, 1e-6)
+    print(f"[INFO] Incompressible FS write+fsync (128 MiB in {io_dir}): {w_mb:.0f} MB/s")
+
+    if can_sudo and os.path.exists("/dev/nvme0n1"):
+        res = subprocess.run(
+            ["sudo", "-n", "dd", "if=/dev/nvme0n1", "of=/dev/null", "bs=1M", "count=256", "iflag=direct"],
+            text=True, capture_output=True
+        )
+        if res.returncode == 0:
+            last = [l for l in res.stderr.splitlines() if "copied" in l]
+            print(f"[INFO] Raw NVMe O_DIRECT read (256 MiB): {last[-1] if last else 'ok'}")
+        else:
+            print(f"[FAIL] Raw NVMe O_DIRECT read failed (rc={res.returncode}): {res.stderr.strip()}")
+            failed = True
+    else:
+        print("[SKIP] Raw NVMe O_DIRECT read (requires cached sudo and /dev/nvme0n1)")
+
+    # 4. Quiet audio playback check (reports active default sink)
+    if shutil.which("pw-play"):
+        sink = "default"
+        if shutil.which("pactl"):
+            sres = subprocess.run(["pactl", "get-default-sink"], text=True, capture_output=True)
+            if sres.returncode == 0 and sres.stdout.strip():
+                sink = sres.stdout.strip()
+        wav = os.path.join(work_dir, "silence.wav")
+        with wave.open(wav, "wb") as w:
+            w.setnchannels(2)
+            w.setsampwidth(2)
+            w.setframerate(48000)
+            w.writeframes(b"\x00" * (48000 * 4 // 5))
+        audio_ok = True
+        for i in range(3):
+            res = subprocess.run(["pw-play", wav], text=True, capture_output=True, timeout=10)
+            if res.returncode != 0:
+                print(f"[FAIL] Quiet audio playback attempt {i + 1}/3 failed (rc={res.returncode}): {res.stderr.strip()}")
+                audio_ok = False
+                failed = True
+                break
+        if audio_ok:
+            print(f"[PASS] Quiet audio playback (sink={sink}): 3x 200ms silence")
+    else:
+        print("[SKIP] Quiet audio playback (pw-play not installed)")
+
+sys.exit(1 if failed else 0)
+PY
+}
+
+run_wifi_stress() {
+  section "Wi-Fi Reassociate Stress"
+  local iface
+  iface=$(iw dev 2>/dev/null | awk '$1 == "Interface" {print $2; exit}')
+  if [[ -z $iface ]]; then
+    echo "[SKIP] no wireless interface found"
+    return 0
+  fi
+  if ! command -v wpa_cli >/dev/null 2>&1; then
+    echo "[SKIP] wpa_cli not installed"
+    return 0
+  fi
+
+  local wpa_base=(wpa_cli -i "$iface")
+  if has_sudo; then
+    wpa_base=(sudo -n "${wpa_base[@]}")
+  fi
+
+  local st
+  st=$("${wpa_base[@]}" status 2>&1) || {
+    printf '[SKIP] %s: wpa_cli status unavailable (%s)\n' "$iface" "$st"
+    return 0
+  }
+  if ! grep -q '^wpa_state=COMPLETED$' <<<"$st"; then
+    printf '[SKIP] %s: not currently associated (wpa_state != COMPLETED)\n' "$iface"
+    return 0
+  fi
+
+  local i out wait_s connected
+  for i in 1 2 3 4 5; do
+    out=$("${wpa_base[@]}" reassociate 2>&1) || {
+      printf '[FAIL] %s: reassociate %d/5 failed (%s)\n' "$iface" "$i" "$out"
+      return 1
+    }
+    if [[ $out != *OK* ]]; then
+      printf '[FAIL] %s: reassociate %d/5 returned unexpected output (%s)\n' "$iface" "$i" "$out"
+      return 1
+    fi
+
+    connected=false
+    for wait_s in $(seq 1 15); do
+      sleep 1
+      st=$("${wpa_base[@]}" status 2>/dev/null || true)
+      if grep -q '^wpa_state=COMPLETED$' <<<"$st"; then
+        connected=true
+        break
+      fi
+    done
+    if [[ $connected == false ]]; then
+      printf '[FAIL] %s: did not reconnect within 15s after reassociate %d/5\n' "$iface" "$i"
+      return 1
+    fi
+  done
+  printf '[PASS] %s: completed 5 reassociate+reconnect cycles\n' "$iface"
+}
+
+run_sleep_stress() {
+  section "Suspend / Resume Dry-Run (pm_test=platform)"
+  if ! has_sudo; then
+    echo "[FAIL] --sleep requires cached sudo (run sudo -v first)"
+    return 1
+  fi
+
+  local mem_sleep pm_test_orig
+  mem_sleep=$(cat "$SYSFS/power/mem_sleep" 2>/dev/null || echo "unknown")
+  pm_test_orig=$(grep -o '\[[^]]*\]' "$SYSFS/power/pm_test" 2>/dev/null | tr -d '[]' || echo "unknown")
+  printf '[INFO] Active mem_sleep: %s (pm_test: %s)\n' "$mem_sleep" "$pm_test_orig"
+
+  if [[ $pm_test_orig != none ]]; then
+    printf '[FAIL] /sys/power/pm_test is %s (expected none before running sleep dry-run)\n' "$pm_test_orig"
+    return 1
+  fi
+
+  echo "Running pm_test=platform dry-run (exercises driver suspend/resume callbacks without bypassing screen lock)..."
+  sudo -n bash -euo pipefail -c '
+    restore() {
+      if ! echo none >/sys/power/pm_test; then
+        echo "[FAIL] failed to restore /sys/power/pm_test to none" >&2
+        exit 1
+      fi
+    }
+    trap restore EXIT
+    echo platform >/sys/power/pm_test
+    echo mem >/sys/power/state
+  ' || {
+    echo "[FAIL] pm_test=platform dry-run failed"
+    return 1
+  }
+  echo "[PASS] pm_test=platform dry-run completed"
+  echo "[INFO] For real deep/s2idle cycles, use systemctl suspend or physical lid close so logind locks the screen and runs sleep hooks."
+}
+
+main() {
+  local failed=0
+  local start_cursor new_hits
+
+  if [[ $RUN_SLEEP == true ]] && ! has_sudo; then
+    echo "[FAIL] --sleep requires cached sudo (run sudo -v first)" >&2
+    return 1
+  fi
+
+  run_audit
+
+  if [[ $RUN_STRESS == true || $RUN_WIFI == true || $RUN_SLEEP == true ]]; then
+    start_cursor=$(journal_cursor)
+
+    if [[ $RUN_STRESS == true ]]; then
+      run_stress || failed=1
+    fi
+    if [[ $RUN_WIFI == true ]]; then
+      run_wifi_stress || failed=1
+    fi
+    if [[ $RUN_SLEEP == true ]]; then
+      run_sleep_stress || failed=1
+    fi
+
+    section "Post-Stress Kernel Log Delta"
+    if [[ -z $DMESG_FILE && -z $start_cursor ]]; then
+      echo "[FAIL] journal cursor unavailable; cannot verify post-stress kernel log delta"
+      failed=1
+    else
+      local post_log
+      if ! post_log=$(read_kernel_log "$start_cursor"); then
+        echo "[WARN] could not read post-stress kernel log"
+        failed=1
+      else
+        new_hits=$(grep -E "$KNOWN_BAD_PATTERN" <<<"$post_log" || true)
+        if [[ -n $new_hits ]]; then
+          echo "[FAIL] New kernel warning/error line(s) detected during stress:"
+          printf '%s\n' "$new_hits"
+          failed=1
+        else
+          echo "[PASS] 0 matching kernel warnings/errors during stress"
+        fi
+      fi
+    fi
+  fi
+
+  return "$failed"
+}
+
+main
