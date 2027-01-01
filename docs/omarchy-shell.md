@@ -119,7 +119,7 @@ The lower-level IPC methods remain available through `omarchy-shell shell ...`.
 }
 ```
 
-`dock` and `button` are left out when the dock is not on screen, as on a tiled workspace; the launcher then places itself on `screen`. Both are given where an auto-hidden dock comes out to. A launcher that covers the screen to catch clicks outside itself should leave `dock` out of its input region, so the button can close it and the other apps stay clickable.
+`dock` and `button` are left out when the dock is not on screen, as when it is turned off or under a fullscreen window; the launcher then places itself on `screen`. Both are given where an auto-hidden dock comes out to. A launcher that covers the screen to catch clicks outside itself should leave `dock` out of its input region, so the button can close it and the other apps stay clickable.
 
 ## Keeping the clock current
 
