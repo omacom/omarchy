@@ -1547,9 +1547,11 @@ Item {
         return widget.visible && widget.setting("attached", false) === true && window && window.screen && window.screen.name === targetScreen.name
       }) || null
     }
-    readonly property int barThickness: button ? bar.barSizeFor(targetScreen.name) : 0
-    readonly property int roomAcross: width - Style.gapsOut * 2 - (button && button.vertical ? barThickness : 0)
-    readonly property int room: height - Style.gapsOut * 2 - (button && !button.vertical ? barThickness : 0)
+    // How far the bar reaches in from its screen edge: its thickness, plus the
+    // margin a floating bar keeps off that edge.
+    readonly property int barReach: button ? bar.barSizeFor(targetScreen.name) + (bar.barMargins[bar.position] || 0) : 0
+    readonly property int roomAcross: width - Style.gapsOut * 2 - (button && button.vertical ? barReach : 0)
+    readonly property int room: height - Style.gapsOut * 2 - (button && !button.vertical ? barReach : 0)
 
     // Lined up with the button's near end, or its far end past the middle.
     function besideButton(start, size, cardSize, screenSize) {
@@ -1557,7 +1559,7 @@ Item {
       return Math.round(Util.clamp(at, Style.gapsOut, screenSize - cardSize - Style.gapsOut))
     }
     function besideBar(edge, cardSize, screenSize) {
-      var inset = barThickness + Style.gapsOut
+      var inset = barReach + Style.gapsOut
       return bar.position === edge ? inset : screenSize - inset - cardSize
     }
     readonly property point cardPosition: {
