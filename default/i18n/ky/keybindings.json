@@ -1,7 +1,6 @@
 {
   "Activity": "Иш-аракеттер",
   "Agent": "Агент",
-  "Agent dialogue": "Агент менен маек",
   "Agents": "Агенттер",
   "Amap": "Amap",
   "Apps": "Тиркемелер",
@@ -112,6 +111,7 @@
   "Next workspace": "Кийинки иш мейкиндиги",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy менюсу",
+  "Omi": "Omi",
   "Omawrite": "Omawrite",
   "Open notification history": "Билдирмелердин тарыхын ачуу",
   "Passwords": "Сырсөздөр",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux баскыч айкалыштары",
   "Toggle Quake console": "Quake консолун ачуу/жабуу",
+  "Toggle agent workspace": "Агент иш мейкиндигин ачуу/жабуу",
   "Toggle dictation": "Үндөн текст жазууну күйгүзүү/өчүрүү",
   "Toggle full screen desktop": "Иш тактасын толук экранга которуу",
   "Toggle laptop display": "Ноутбуктун экранын күйгүзүү/өчүрүү",

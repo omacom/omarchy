@@ -1,6 +1,6 @@
 # Колдоого алынган жабдуулар жана виртуалдык машиналар
 
-Intel же AMD процессору бар PC'де Omarchy'ни [Omarchy'ни орнотуу](02-getting-started.md) бөлүмүндө жазылгандай x86 ISO менен орнотосуз. Бул бөлүм калганынын баарын камтыйт: Omarchy колдогон ARM машиналары жана Mac'тар, аны виртуалдык машинада кантип сынап көрүү жана аны андан ары өнүктүргөн коомчулук долбоорлору.
+Intel же AMD процессору бар PC'де Omarchy'ни [Omarchy'ни орнотуу](02-getting-started.md) бөлүмүндө жазылгандай x86 ISO менен орнотосуз. Бул бөлүм калганынын баарын камтыйт: Omarchy колдогон ARM машиналары жана Mac'тар жана аны виртуалдык машинада кантип сынап көрүү.
 
 ## Колдоого алынган машиналар
 
@@ -15,7 +15,7 @@ Intel же AMD процессору бар PC'де Omarchy'ни [Omarchy'ни о
 
 ### NVIDIA RTX Spark ноутбуктары
 
-ASUS ProArt P14 жана Dell XPS 16 Creator Edition толук колдоого алынат. [Omarchy'ни орнотуу](02-getting-started.md) бөлүмүндөгүдөй ARM ISO менен орнотуңуз.
+ASUS ProArt P14 жана Dell XPS 16 Creator Edition толук колдоого алынат. [Omarchy'ни орнотуу](02-getting-started.md) бөлүмүндөгүдөй ARM ISO менен орнотуңуз. MSI, Lenovo жана HP'нин RTX Spark машиналарын да жакында тастыктоонун үстүндө иштеп жатабыз.
 
 Адегенде ноутбуктун микропрограммасын жаңыртыңыз: чыгарылышка чейинки микропрограммада NVIDIA GPU иштей албайт, ошондо иш тактасын анын ордуна процессор тартат.
 
@@ -27,11 +27,13 @@ DGX Spark толук Omarchy иш тактасын иштетет, ошонду�
 
 Snapdragon ISO менен орнотуңуз. Omarchy моделиңиз үчүн үн, батарея жана графика микропрограммаларын орнотот, ошондуктан ал эч качан Windows орнотулбаган машинада да иштейт.
 
-| Канчалык жакшы | Моделдер |
+Эң мыкты тандоолор — **ASUS Zenbook A14** жана **Zenbook A16**, ошондой эле **Lenovo Yoga Slim 7x**. Текшерилген бардык моделдер:
+
+| Муун | Моделдер |
 | --- | --- |
-| Эң жакшы колдоого алынат | ASUS Zenbook A14 жана Zenbook A16 |
-| Алардан кийин эле | Lenovo Yoga Slim 7x |
-| Булар да иштейт | ASUS Zenbook 14, Vivobook S 15 жана S 16, ProArt PZ13; Lenovo IdeaPad Slim 5x жана IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8 жана Surface Pro 11; HP OmniBook X 14 жана OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
+| Snapdragon X2 | Acer Swift Spin 14 AI; Anduril BlueChip; ASUS Zenbook A14 (UX3407NA) жана Zenbook A16; HP OmniBook Ultra 14 жана OmniBook X 14 (14-kr1); Lenovo ThinkPad T14s Gen 7, Yoga Slim 7x Gen 11 (14Q8Y11) жана IdeaPad Slim 5 (15Q8Y11); Microsoft Surface Laptop 8 (13.8" жана 15") жана Surface Pro 12th Edition |
+| Snapdragon X | Acer Aspire 16 AI; ASUS Zenbook A14 (UX3407QA/RA), Zenbook 14 (UX3480QA), Vivobook S 14, S 15 жана S 16, ProArt PZ13; Dell XPS 13 9345 (Googlebook да) жана Inspiron 14 5441; HP OmniBook X 14 (14-fe0), OmniBook 5 жана OmniBook 3 (14-hz0 жана 16-bz0); Lenovo Yoga Slim 7x (Gen 9, 14Q8X9), ThinkPad T14s Gen 6, IdeaPad Slim 5x жана IdeaCentre Mini; Microsoft Surface Laptop 7 (13.8" жана 15"), Surface Pro 11 жана Surface Pro 12-inch; Samsung Galaxy Book4 Edge 14" жана 16" |
+| Snapdragon 7c+ | HP OmniBook 3 (16-ct0) |
 
 Кененирээк [Are We ARM Yet?](https://arewearmyet.com/) сайтын караңыз.
 
@@ -49,19 +51,9 @@ Raspberry Pi 4 Model B Omarchy'ни ARM ISO'дон иштетет, Bluetooth ж�
 | VirtualBox | [Omarchy'ни анын ичинде да иштетсеңиз болот](https://github.com/omacom/omarchy/discussions/176), бирок өндүрүмдүүлүгү анча жакшы болбосо керек |
 | Windows 11'деги VMware Workstation | [Omarchy анын ичинде да орнотулуп көрүлгөн](https://github.com/omacom/omarchy/discussions/572) |
 
+Omarchy'ни мурунтан колдонуп жатасызбы? Omamox анын ичинде дагы Omarchy машиналарын иштетет, бул бир нерсени сынап көрүү же агентке өз компьютерин берүү үчүн ыңгайлуу. Аны `omarchy pkg add omamox` менен орнотуп, андан кийин `omarchy vm open` иштетиңиз.
+
 Omarchy'ни чыныгы PC'де да орнотпостон сынап көрсөңүз болот: [Omarchy'ни орнотуу](02-getting-started.md) бөлүмүндө жазылгандай, орноткучтун куттуктоо экранында `Space` басыңыз.
-
-## Коомчулук долбоорлору
-
-Буларды Omarchy өзү эмес, коомчулуктун мүчөлөрү жасаган.
-
-### Steam Deck
-
-Steam Deck Arch'та иштейт, демек Omarchy'ни Steam Deck'иңизде иштетсеңиз болот. Altynbek Orumbayev'дин [муну кантип жасоо боюнча толук орнотуу скрипти жана түшүндүрмөсү](https://github.com/aorumbayev/deckarchy) бар. Сонун эмеспи!
-
-### NixOS
-
-Omarchy чындыгында Arch + Hyprland, бирок Henry Sipp [орнотуунун маңызын NixOS'ко көчүргөн](https://github.com/henrysipp/omarchy-nix). Ошондуктан nix'ке берилип калган болсоңуз, бул жакшы башталыш. Ал Omarchy'нин акыркы өзгөрүүлөрүнөн артта калбай жаңыланып турушу да, турбашы да мүмкүн, бирок баары бир абдан кызык!
 
 ## Башка бир нерсе!
 

@@ -26,15 +26,15 @@ BitLocker — Windows'тун диск шифрлөөсү, жана диск да
 
 1. Start менюсуна `disk management` деп терип, **Create and format hard disk partitions** вариантын тандаңыз.
 
-![Windows Start менюсунан "disk management" издөө](images/dual-boot-1.webp)
+   ![Windows Start менюсунан "disk management" издөө](images/dual-boot-1.webp)
 
 2. Windows бөлүмүн оң баскыч менен басып, **Shrink Volume** тандаңыз.
 
-![Disk Management'те C: бөлүмүн оң баскыч менен басып, Shrink Volume тандоо](images/dual-boot-2.webp)
+   ![Disk Management'те C: бөлүмүн оң баскыч менен басып, Shrink Volume тандоо](images/dual-boot-2.webp)
 
 3. Томду канчага кичирейткиңиз келгенин киргизиңиз. Бул жүктөө бөлүмүн кошкондо келечектеги Omarchy орнотууңуздун өлчөмү болот.
 
-![Кичирейтүү көлөмү катары 51200 MB киргизилген Shrink терезеси](images/dual-boot-3.webp)
+   ![Кичирейтүү көлөмү катары 51200 MB киргизилген Shrink терезеси](images/dual-boot-3.webp)
 
 Бүткөндө, ушуга окшош нерсени көрүшүңүз керек, бул мисалда Omarchy 50GB бөлүгүнө орнотулат.
 
