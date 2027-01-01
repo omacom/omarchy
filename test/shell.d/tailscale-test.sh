@@ -222,7 +222,7 @@ assertDeepEqual(
 
 assertDeepEqual(
   tailscale.addAccountPlan('alice_1'),
-  { command: ['pkexec', 'tailscale', 'login', '--operator=alice_1', '--accept-routes', '--timeout=5m'] },
+  { command: ['pkexec', '/usr/bin/tailscale', 'login', '--operator=alice_1', '--accept-routes', '--timeout=5m'] },
   'tailscale builds a privileged add-account login command with operator authorization'
 )
 assertEqual(tailscale.addAccountPlan('--evil=1'), null, 'tailscale add-account plan rejects malformed usernames')
@@ -469,7 +469,7 @@ badUserCtx.authorizeTailscaleOperator()
 assert(!badUserCtx.operatorProcess.running, 'tailscale operator auth rejects malformed username')
 const goodUserCtx = makeServiceCtx({ userName: 'alice_1' })
 goodUserCtx.authorizeTailscaleOperator()
-assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'set', '--operator=alice_1'], 'tailscale operator auth accepts valid username')
+assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', '/usr/bin/tailscale', 'set', '--operator=alice_1'], 'tailscale operator auth accepts valid username')
 
 const peerAddressFn = serviceQml.match(/function peerAddress\(peer\) \{[\s\S]*?\n  \}/)[0]
 const canSshFn = serviceQml.match(/function canSsh\(peer\) \{[\s\S]*?\n  \}/)[0]
@@ -566,8 +566,8 @@ addCtx.addAccount()
 assert(addCtx.loginProcess.running && addCtx._addingAccount && addCtx._loginInProgress, 'addAccount starts privileged login process')
 assertDeepEqual(
   addCtx.loginProcess.command,
-  ['pkexec', 'tailscale', 'login', '--operator=dhh', '--accept-routes', '--timeout=5m'],
-  'addAccount runs pkexec tailscale login with operator flag'
+  ['pkexec', '/usr/bin/tailscale', 'login', '--operator=dhh', '--accept-routes', '--timeout=5m'],
+  'addAccount runs pkexec /usr/bin/tailscale login with operator flag'
 )
 addCtx.openAuthUrlFrom('https://login.tailscale.com/a/new-acct', false)
 assertDeepEqual(

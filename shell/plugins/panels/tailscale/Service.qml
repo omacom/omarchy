@@ -558,7 +558,7 @@ Item {
     _operatorOutput = ""
     _operatorError = ""
     actionStatus = I18n.t("tailscale.authorizingOperator")
-    operatorProcess.command = ["pkexec", "tailscale", "set", "--operator=" + userName]
+    operatorProcess.command = ["pkexec", "/usr/bin/tailscale", "set", "--operator=" + userName]
     operatorProcess.running = true
   }
 
