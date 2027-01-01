@@ -189,12 +189,9 @@ socket=/run/user/963${private#"$greeter_runtime"}/hypr/0123456789012345678901234
   fail "greeter creates a private runtime directory" "$launch_env"
 for expected in "HOME=$private" "XDG_CONFIG_HOME=$private/config" \
   "XDG_CACHE_HOME=$private/cache" "XDG_STATE_HOME=$private/state" "XDG_DATA_HOME=$private/data" \
-  "HYPRLAND_NO_SD_VARS=1" "QT_NO_XDG_DESKTOP_PORTAL=1"; do
+  "HYPRLAND_NO_SD_VARS=1" "QT_NO_XDG_DESKTOP_PORTAL=1" "DBUS_SESSION_BUS_ADDRESS=disabled:" "QT_QPA_PLATFORMTHEME="; do
   grep -qxF "$expected" <<<"$launch_env" || fail "greeter exports $expected" "$launch_env"
 done
-if grep -Eq '^(DBUS_SESSION_BUS_ADDRESS|QT_QPA_PLATFORMTHEME)=' <<<"$launch_env"; then
-  fail "greeter drops the session bus and Qt platform theme" "$launch_env"
-fi
 pass "greeter isolates its runtime and home from the desktop session"
 
 launch_env=$(greeter_env)

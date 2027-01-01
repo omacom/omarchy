@@ -28,10 +28,14 @@ if [[ -n ${XDG_RUNTIME_DIR:-} ]] && mkdir -m 0700 -p "$XDG_RUNTIME_DIR/greeter";
   export XDG_STATE_HOME=$XDG_RUNTIME_DIR/state
   export XDG_DATA_HOME=$XDG_RUNTIME_DIR/data
 fi
-# Keep the greeter from starting desktop targets and portals in its systemd user session.
-export HYPRLAND_NO_SD_VARS=1
-export QT_NO_XDG_DESKTOP_PORTAL=1
-unset DBUS_SESSION_BUS_ADDRESS QT_QPA_PLATFORMTHEME
+
+# The login screen is a standalone compositor + Quickshell overlay: keep
+# Hyprland from starting hyprland-session.target and keep Qt/Quickshell off the
+# user session bus so portals, at-spi, PipeWire and WirePlumber never start as
+# the greeter user and race with a logged-in desktop's audio/camera hardware.
+export HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_TARGET=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1
+export DBUS_SESSION_BUS_ADDRESS=disabled: GSETTINGS_BACKEND=memory QT_QPA_PLATFORMTHEME="" QT_NO_XDG_DESKTOP_PORTAL=1 NO_AT_BRIDGE=1 QT_ACCESSIBILITY=0
+export QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1
 
 # aquamarine keeps whatever a display shows rather than set its mode, which is
 # the boot splash's picture only while omarchy-splash-hold.service says so.
