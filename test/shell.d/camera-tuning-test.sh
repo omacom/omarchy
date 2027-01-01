@@ -113,6 +113,50 @@ bash -n "$ROOT/migrations/1795705800.sh" || fail "camera-tuning migration has va
 python3 -m py_compile "$ROOT/bin/omarchy-camera" || fail "omarchy-camera has valid syntax"
 python3 -m py_compile "$ROOT/bin/omarchy-camera-relay-daemon" || fail "omarchy-camera-relay-daemon has valid syntax"
 
+# 1b. Idle time between streams adds one frame to the output timestamps, so
+# constant-rate readers don't fill it with copies of the last frame. The blank
+# start frames fill both v4l2sink buffers, each with its own timestamp of at least
+# 1 us: v4l2loopback replaces 0 us with the uptime.
+python3 - "$ROOT/bin/omarchy-camera-relay-daemon" <<'PY' || fail "relay timestamps skip idle time between streams"
+import importlib.machinery, importlib.util, os, sys
+from unittest.mock import MagicMock, patch
+
+sys.dont_write_bytecode = True
+gst = MagicMock()
+repository = MagicMock(Gst=gst)
+sys.modules.update({"gi": MagicMock(repository=repository), "gi.repository": repository})
+loader = importlib.machinery.SourceFileLoader("relay_daemon", sys.argv[1])
+mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(mod)
+
+env = {"OMARCHY_CAMERA_DEVICE": "/dev/null", "CAMERA_NAME": "cam", "FRAMERATE": "30/1",
+       "WIDTH": "16", "HEIGHT": "16", "OMARCHY_CAMERA_RELAY_SOCKET": "relay.sock"}
+pushed = []
+gst.parse_launch.return_value.get_by_name.return_value.emit.side_effect = (
+    lambda signal, buf: pushed.append(buf.pts) if signal == "push-buffer" else None)
+with patch.dict(os.environ, env), patch.object(mod.fcntl, "ioctl"), patch.object(mod, "socket"), \
+     patch.object(mod.os, "chmod"), patch.object(mod.os, "makedirs"), patch.object(mod.os, "unlink"):
+    relay = mod.LiveCameraRelay()
+
+frame, us, ms = 33_333_333, 1_000, 1_000_000
+assert "show-preroll-frame=false" in gst.parse_launch.call_args.args[0]
+assert all(isinstance(pts, int) for pts in pushed), pushed
+origin = pushed[-1]
+assert pushed[0] >= us and pushed == [origin - frame, origin], pushed
+
+def stream(*clock):
+    pushed.clear()
+    relay.start_input()
+    gst.util_get_timestamp.side_effect = clock
+    for _ in clock:
+        relay._on_new_sample(MagicMock())
+    relay.stop_input()
+    return [pts - origin for pts in pushed]
+
+assert stream(127_000 * ms, 127_050 * ms) == [frame, frame + 50 * ms]
+assert stream(900_000 * ms, 900_033 * ms) == [2 * frame + 50 * ms, 2 * frame + 83 * ms]
+PY
+
 # 2. Non-matching laptop is a clean no-op
 ! MOCK_DT_MATCH="other,board" run_tuning match >/dev/null || fail "match fails on unrelated boards"
 out="$(MOCK_DT_MATCH="other,board" run_tuning on)"

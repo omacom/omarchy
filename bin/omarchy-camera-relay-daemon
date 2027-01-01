@@ -54,6 +54,8 @@ class LiveCameraRelay:
         self.height = int(os.environ.get("HEIGHT") or "1080")
         self.fmt = os.environ.get("FORMAT") or "NV12"
         self.fps = os.environ.get("FRAMERATE") or "30/1"
+        fps_num, _, fps_den = self.fps.partition("/")
+        self.frame_duration = 1_000_000_000 * int(fps_den or "1") // int(fps_num)
 
         self.gamma = parse_float(os.environ.get("GAMMA"), 1.5, 0.5, 3.0)
         self.base_gamma = parse_float(
@@ -84,6 +86,8 @@ class LiveCameraRelay:
         self.gamma_elem = None
         self.balance_elem = None
         self.running_input = False
+        self.last_pts = 0
+        self.pts_offset: int | None = None
 
         Gst.init(None)
 
@@ -99,22 +103,29 @@ class LiveCameraRelay:
             else f"videoconvert n-threads=4 ! video/x-raw,format={self.fmt} ! "
         )
         out_desc = (
-            f"appsrc name=appsrc is-live=true format=time do-timestamp=true "
+            f"appsrc name=appsrc is-live=true format=time "
             f"caps=video/x-raw,format={self.pipe_fmt},width={self.width},height={self.height},"
             f"framerate={self.fps},pixel-aspect-ratio=1/1,interlace-mode=progressive,colorimetry=bt709 ! "
             f"{convert}"
-            f"v4l2sink name=v4l2sink device={self.dev_path} sync=false"
+            f"v4l2sink name=v4l2sink device={self.dev_path} sync=false show-preroll-frame=false"
         )
         self.out_pipe = Gst.parse_launch(out_desc)
         self.appsrc = self.out_pipe.get_by_name("appsrc")
         self.out_pipe.set_state(Gst.State.PLAYING)
 
-        # Push one black YUV frame so v4l2sink calls VIDIOC_S_FMT and switches
+        # Push black YUV frames so v4l2sink calls VIDIOC_S_FMT and switches
         # v4l2loopback to Video Capture immediately without waking libcamera.
+        # v4l2loopback can hand the first reader either of v4l2sink's two buffers,
+        # so fill both. Each needs its own timestamp above 0: v4l2loopback replaces
+        # 0 with the system uptime, and live frames would then go back in time.
         y_size = self.width * self.height
         uv_size = y_size // 2
         blank = bytes(y_size) + bytes([128] * uv_size)
-        self.appsrc.emit("push-buffer", Gst.Buffer.new_wrapped(blank))
+        for _ in range(2):
+            self.last_pts += self.frame_duration
+            blank_buf = Gst.Buffer.new_wrapped(blank)
+            blank_buf.pts = self.last_pts
+            self.appsrc.emit("push-buffer", blank_buf)
         self.out_pipe.get_state(2 * Gst.SECOND)
 
         # Subscribe to v4l2loopback reader count push events.
@@ -174,6 +185,16 @@ class LiveCameraRelay:
             self.balance_elem.set_property("contrast", self.contrast)
             self.balance_elem.set_property("saturation", self.saturation)
 
+    def _next_pts(self) -> int:
+        # v4l2loopback can give a new reader a frame written earlier, however old.
+        # Count the time without an input stream as one frame: constant-rate
+        # readers such as ffmpeg fill a longer gap with copies of that old frame.
+        now = Gst.util_get_timestamp()
+        if self.pts_offset is None:
+            self.pts_offset = now - self.last_pts - self.frame_duration
+        self.last_pts = now - self.pts_offset
+        return self.last_pts
+
     def _on_new_sample(self, appsink):
         sample = appsink.emit("pull-sample")
         if sample is None:
@@ -208,7 +229,7 @@ class LiveCameraRelay:
                         buf.unmap(info)
             if out_buf is None:
                 out_buf = buf.copy_region(Gst.BufferCopyFlags.MEMORY, 0, buf.get_size())
-            out_buf.pts = Gst.CLOCK_TIME_NONE
+            out_buf.pts = self._next_pts()
             out_buf.dts = Gst.CLOCK_TIME_NONE
             out_buf.duration = Gst.CLOCK_TIME_NONE
             self.appsrc.emit("push-buffer", out_buf)
@@ -234,6 +255,7 @@ class LiveCameraRelay:
             self.balance_elem = self.input_pipe.get_by_name("balance")
             sink = self.input_pipe.get_by_name("sink")
             sink.connect("new-sample", self._on_new_sample)
+            self.pts_offset = None
             self.input_pipe.set_state(Gst.State.PLAYING)
             self.running_input = True
 
