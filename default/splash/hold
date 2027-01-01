@@ -1,22 +1,22 @@
 #!/bin/bash
 # Keeps the boot splash's last picture on its displays from the splash's stop
-# until the next compositor has taken them. A DRM device puts the console back
+# until the compositor takes the remaining cards. A DRM device puts the console back
 # when its last file closes (drm_lastclose), which the stop would otherwise do;
 # holding a file across the gap leaves the picture for aquamarine to adopt
 # (AQ_SPLASH_ADOPT). omarchy-splash-hold.service runs this just before
 # omarchy-splash-stop.service, on a boot the omarchy-splash late hook leaves the
 # splash up for, and stops it with the display manager.
 #
-# /run/omarchy-splash-hold/adopt exists until a session takes a display: the
-# login screen and the desktop set AQ_SPLASH_ADOPT only while it does, so the
-# splash's last frame goes to whichever comes first. aquamarine adopts whatever
+# Remove /run/omarchy-splash-hold/adopt when a session takes its first card
+# or the last original card disappears. The greeter and desktop check the
+# marker to adopt the boot splash, so its last frame goes to whichever
+# comes first. aquamarine adopts whatever
 # a display shows, and after the login screen that is the console
 # (docs/boot-splash.md).
 
 set -uo pipefail
 
-# How long a compositor has from the stop to take the displays before the
-# console comes back. Hyprland takes them a second or two after it.
+# How long to wait for a session once logind is running.
 cap=20
 adopt=/run/omarchy-splash-hold/adopt
 # boot-splash-hold-test.sh points these at fixtures.
