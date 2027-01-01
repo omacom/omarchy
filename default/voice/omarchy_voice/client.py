@@ -361,6 +361,7 @@ def hold_server_main(recipe: str, sock_path: str | None = None, owner_dir: str |
   hold_closed = False
   owner_marker = _owner_marker_path(recipe, owner_dir)
   owned = False
+  owned_inv = ""
   start_proc: subprocess.Popen[str] | None = None
 
   def release_hold() -> None:
@@ -401,6 +402,8 @@ def hold_server_main(recipe: str, sock_path: str | None = None, owner_dir: str |
     else:
       saved_inv = _read_owner_id(owner_marker)
       owned = bool(saved_inv and live_inv and saved_inv == live_inv)
+      if owned:
+        owned_inv = live_inv
 
     if not emit("held"):
       release_hold()
@@ -423,12 +426,14 @@ def hold_server_main(recipe: str, sock_path: str | None = None, owner_dir: str |
     )
 
     def _watch_start() -> None:
+      nonlocal owned_inv
       assert start_proc is not None
       out, _ = start_proc.communicate()
       if start_proc.returncode == 0:
         if owned:
           _, new_inv = _unit_state(recipe)
           if new_inv:
+            owned_inv = new_inv
             _write_owner_id(owner_marker, new_inv)
         emit("started")
       else:
@@ -441,10 +446,11 @@ def hold_server_main(recipe: str, sock_path: str | None = None, owner_dir: str |
 
     wait_eof()
     cut_short = start_proc.poll() is None
-    if owned:
+    if owned and owned_inv:
       _, current_inv = _unit_state(recipe)
-      if current_inv:
-        _write_owner_id(owner_marker, current_inv)
+      if current_inv and current_inv != owned_inv:
+        # Another instance replaced the unit mid-session (e.g. manual restart); do not stop it.
+        owned = False
     release_hold()
     if cut_short and owned and not is_model_shared(recipe) and not _other_holders_exist(hold_file):
       with suppress(OSError):

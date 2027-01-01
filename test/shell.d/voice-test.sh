@@ -3970,6 +3970,13 @@ calls_3e, _ = run_keeper_case(
 )
 assert not any("stop" in c for c in calls_3e), calls_3e
 
+# 3f. Mid-session manual restart replaces Omi's InvocationID -> must NOT stop the replacement.
+calls_3f, _ = run_keeper_case(
+  [("inactive", ""), ("active", "omi-inv-6"), ("active", "manual-restarted-inv-7")],
+  [{"models": {"es-voice": {"kind": "voice", "unit": "inactive", "shared": False}}}],
+)
+assert not any("stop" in c for c in calls_3f), calls_3f
+
 # 4. LocalServer readiness & error paths:
 #    - never polls /props before keeper emits "held"
 #    - 401 fails immediately on attempt 1
@@ -4309,5 +4316,40 @@ with patch.object(vengine, "voice_model_status", return_value=sample_status), \
   except RuntimeError:
     pass
 assert sorted(stopped_recipes) == ["loading-voice", "new-voice"], stopped_recipes
+
+# 9b. setup reads /props to populate voice-voices.json before stopping a newly installed model.
+class SetupPropsHandler(http.server.BaseHTTPRequestHandler):
+  def do_GET(self):
+    body = json.dumps({"voices": ["ef_dora", "em_alex"], "tts_languages": ["es-MX"]}).encode()
+    self.send_response(200)
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    self.wfile.write(body)
+  def log_message(self, *a):
+    pass
+
+s_setup = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SetupPropsHandler)
+threading.Thread(target=s_setup.serve_forever, daemon=True).start()
+try:
+  with tempfile.TemporaryDirectory() as td:
+    tmp = Path(td)
+    setup_status = {
+      "models": {
+        "fresh-es-voice": {
+          "kind": "voice",
+          "unit": "active",
+          "shared": False,
+          "endpoint": f"http://127.0.0.1:{s_setup.server_address[1]}/v1",
+        }
+      }
+    }
+    stopped_fresh = []
+    with patch.dict(os.environ, {"HOME": str(tmp), "XDG_STATE_HOME": str(tmp / ".local" / "state")}),          patch.object(vengine, "voice_model_status", return_value=setup_status),          patch.object(vengine.shutil, "which", return_value="/fake/omarchy-models"),          patch.object(vengine.subprocess, "run", side_effect=lambda cmd, **kw: (stopped_fresh.append(cmd[-1]), SimpleNamespace(returncode=0, stdout=""))[1]),          patch.object(vengine, "clean_up_voices"),          patch.object(vengine, "_voice_preferences", return_value=MagicMock(__enter__=lambda s: {}, __exit__=lambda *a: False)):
+      finish_voice_setup()
+      assert stopped_fresh == ["fresh-es-voice"], stopped_fresh
+      assert cached_voice_names("fresh-es-voice") == ["ef_dora", "em_alex"], cached_voice_names("fresh-es-voice")
+finally:
+  s_setup.shutdown()
+  s_setup.server_close()
 PY
 pass "Omi opens immediately while its speech model loads and stops owned unshared models on close"

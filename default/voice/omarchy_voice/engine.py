@@ -56,6 +56,8 @@ from .client import (
   LocalServer,
   VoiceAPIClient,
   VoiceEndpoint,
+  _is_safe_local_endpoint,
+  local_ai_state_dir,
   VoiceServerBusy,
   cached_voice_names,
   discover_voice_model,
@@ -504,6 +506,27 @@ def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
         data["voice_offers"] = {code: offer for code, offer in offers.items() if code != language}
 
 
+def _cache_voices_before_stop(recipe: str, entry: dict) -> None:
+  """Fetch /props once while a newly set-up local voice model is active so --list knows its voices."""
+  endpoint = str(entry.get("endpoint") or "").strip()
+  if not endpoint or entry.get("unit") != "active" or not _is_safe_local_endpoint(endpoint):
+    return
+  api_key = str(entry.get("api_key") or "")
+  if not api_key:
+    key_file = local_ai_state_dir() / "keys" / f"{recipe}.key"
+    try:
+      api_key = key_file.read_text(encoding="utf-8").strip()
+    except OSError:
+      api_key = ""
+  cli = VoiceAPIClient(VoiceEndpoint(recipe=recipe, endpoint=endpoint, api_key=api_key, unit="active"))
+  try:
+    cli.connect()
+  except (OSError, RuntimeError):
+    pass
+  finally:
+    cli.close()
+
+
 def stop_idle_voice_models(
   only_recipes: Iterable[str] | None = None,
   exclude_recipes: Iterable[str] = (),
@@ -526,6 +549,7 @@ def stop_idle_voice_models(
       and entry.get("unit") in ("active", "activating")
       and not entry.get("shared")
     ):
+      _cache_voices_before_stop(recipe, entry)
       try:
         res = subprocess.run(
           [models_bin, "stop", "--unless-used", recipe],
