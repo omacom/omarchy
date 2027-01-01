@@ -67,6 +67,12 @@ assert.strictEqual(arabicReply.replyText, "هذه إجابة.");
 assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
 
+assert.strictEqual(m.nearestHue(0.4, [0.1, 0.35, 0.7]), 1);
+assert.strictEqual(m.nearestHue(0.95, [0.5, 0.05]), 1, "the color wheel goes around");
+assert.strictEqual(m.nearestHue(0.2, [-1, 0.6]), 1, "a gray is near no hue");
+assert.strictEqual(m.nearestHue(-1, [0.1, 0.6]), -1, "a gray stays a gray");
+assert.strictEqual(m.nearestHue(0.4, []), -1);
+
 assert.strictEqual(m.normalizeEffectName("HALO"), "halo");
 assert.strictEqual(m.normalizeEffectName("../evil"), "auto");
 assert.strictEqual(m.effectFromConfig(JSON.stringify({ voice: "woman", effect: "ribbons" })), "ribbons");
