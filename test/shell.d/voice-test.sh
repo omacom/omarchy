@@ -2465,6 +2465,73 @@ try:
   assert kept_codex["prompts"][1:3] == ["User: Two?", "User: Install it."], kept_codex
   assert asked == [("make install", "/srv")] and kept_codex["answers"][0]["result"]["decision"] == "accept" and "error" in kept_codex["answers"][1], kept_codex
 
+  # Grok stays open and asks aloud too, and what it says of work it left running isn't taken for the answer.
+  grok_record = tmp / "grok.json"
+  (agent_bin / "grok").write_text(f"""#!/usr/bin/env python3
+import json, sys
+heard = {{"argv": sys.argv[1:], "prompts": [], "answers": []}}
+def say(**message):
+  print(json.dumps({{"jsonrpc": "2.0"}} | message), flush=True)
+def update(session="talk", **update):
+  say(method="session/update", params={{"sessionId": session, "update": update}})
+def speak(text, session="talk"):
+  update(session, sessionUpdate="agent_message_chunk", content={{"type": "text", "text": text}})
+def run(prompt):
+  say(method="_x.ai/queue/changed", params={{"sessionId": "talk", "runningPromptId": prompt, "runningKind": "prompt"}})
+for line in sys.stdin:
+  message = json.loads(line)
+  if message["method"] == "session/new":
+    heard["session"] = message["params"]
+    say(id=message["id"], result={{"sessionId": "talk"}})
+  elif message["method"] == "session/prompt":
+    prompt = message["params"]["prompt"][0]["text"]
+    heard["prompts"].append(prompt)
+    if "Two?" in prompt:
+      run("task-completed-1")
+      speak("By the way.")
+    run("1")
+    speak("Aside.", "helper")
+    stop = "end_turn"
+    if "Install it." in prompt:
+      speak("Installing.")
+      update(sessionUpdate="tool_call")
+      say(id=0, method="session/request_permission", params={{"sessionId": "talk",
+        "toolCall": {{"kind": "execute", "rawInput": {{"command": "make install"}}}},
+        "options": [{{"optionId": "yes", "kind": "allow_once"}}, {{"optionId": "no", "kind": "reject_once"}}]}})
+      answer = json.loads(sys.stdin.readline())["result"]["outcome"]["optionId"]
+      heard["answers"].append(answer)
+      stop = "end_turn" if answer == "yes" else "cancelled"
+    if stop == "end_turn":
+      speak("Grok says hello.")
+    with open({str(grok_record)!r}, "w") as record:
+      json.dump(heard, record)
+    say(id=message["id"], result={{"stopReason": stop}})
+""", encoding="utf-8")
+  (agent_bin / "grok").chmod(0o755)
+  open_grok = DefaultAgentBrain("grok")
+  open_grok.open()
+  talk = []
+  for question in ("One?", "Two?"):
+    assert "".join(open_grok.stream_reply(question, talk)) == "Grok says hello."
+    talk += exchange(question, "Grok says hello.")
+  for approved, reply in ((True, "Installing.\n\nGrok says hello."), (False, "Installing.\n\n")):
+    said = ""
+    for part in open_grok.stream_reply("Install it.", talk):
+      if isinstance(part, Confirmation):
+        assert part.command == "make install"
+        part.approved = approved
+      else:
+        said += part
+    assert said == reply, said
+    talk += exchange("Install it.", said)
+  open_grok.close()
+  kept_grok = json.loads(grok_record.read_text(encoding="utf-8"))
+  assert len(kept_grok["prompts"]) == 4 and kept_grok["answers"] == ["yes", "no"] and kept_grok["session"]["_meta"] == {"autoMode": True}, kept_grok
+  # A remote transcript's Grok is read-only, and nobody is asked to let it do more.
+  assert list(DefaultAgentBrain("grok", allow_desktop_actions=False).stream_reply("Install it.", [])) == ["Installing.", "\n\n"]
+  remote_grok = json.loads(grok_record.read_text(encoding="utf-8"))
+  assert remote_grok["answers"] == ["no"] and "read-only" in remote_grok["argv"] and remote_grok["session"]["_meta"] == {"autoMode": False}, remote_grok
+
   cli_events = {
     "claude": [
       {"type": "stream_event", "event": {"content_block": {"type": "tool_use"}}},
@@ -2735,7 +2802,7 @@ echo '{"type":"agent_settled"}'""")
   for default, models, agent, reply, opens_panel in (
     ("", "exit 1", "local", english("brainUnavailable"), True), ("local", running, "local", "glimmer", False),
     ("claude", running, "claude", english("agentUnavailable", "claude"), False),
-    ("grok", running, "grok", english("agentUnsupported", "grok"), True),
+    ("kimi", running, "kimi", english("agentUnsupported", "kimi"), True),
   ):
     agent_command("omarchy-default-agent", f"echo {default}")
     agent_command("omarchy-models", models)
@@ -2759,10 +2826,10 @@ echo '{"type":"agent_settled"}'""")
 
   # An agent picked while Omi is open answers the next turn.
   agent_command("omarchy-models", running)
-  agent_command("omarchy-default-agent", "echo grok")
+  agent_command("omarchy-default-agent", "echo kimi")
   with patch("omarchy_voice.brain.voice_model_status", return_value={}), patch("omarchy_voice.brain._launch_detached"):
     answering = resolve_brain()
-    assert list(answering.stream_reply("Hello.", [])) == [english("agentUnsupported", "grok")]
+    assert list(answering.stream_reply("Hello.", [])) == [english("agentUnsupported", "kimi")]
     agent_command("omarchy-default-agent", "echo local")
     assert "".join(answering.stream_reply("Hello.", [])) == "glimmer"
 
