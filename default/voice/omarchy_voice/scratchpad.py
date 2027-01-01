@@ -102,7 +102,8 @@ def code_blocks(answer: str) -> list[str]:
   return re.findall(r"^```[^\n]*\n(.*?)\n```[ \t]*$", answer, re.M | re.S)
 
 
-_TRANSFORM = r"(?:turn|translate|rewrite|summarize|explain|fix|refactor|format|convert|analyze|review|edit|shorten|proofread)"
+_EDIT = r"(?:translate|rewrite|fix|refactor|format|edit|shorten|proofread)"
+_TRANSFORM = rf"(?:{_EDIT}|turn|summarize|explain|convert|analyze|review)"
 _GENERATE = r"(?:write|make|create|generate|draft|build)"
 
 
@@ -139,7 +140,10 @@ def clipboard_request(request: str) -> tuple[str, bool] | None:
   # Only the result can be copied back. Keep "copy the original" and other destinations in the task.
   result = r"result|output|answer|summary|translation|rewrite|tests?"
   product = re.search(rf"\b{_GENERATE} (?:an? |the )?([\w-]+(?: [\w-]+)?)(?= (?:for|from|and|then)\b|,)", command)
-  if product:
+  # An edit can name the same thing twice, as in "fix the code ... and copy the code".
+  if not product:
+    product = re.search(rf"\b{_EDIT} (?:the )?([\w-]+)(?= (?:from|in|on|and|then)\b|,)", command)
+  if product and product[1] != "original":
     result += "|" + re.escape(product[1])
   target = rf"(?:it|that|the (?:{result}))"
   copy = re.search(

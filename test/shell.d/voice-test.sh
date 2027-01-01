@@ -3019,7 +3019,8 @@ with patch("omarchy_voice.brain._run_quiet") as run, patch.object(clip_brain.age
 
 for task in ("Refactor the code in my clipboard", "Make a shopping list from my clipboard", "Use my clipboard to draft a speech"):
   assert scratchpad.clipboard_request(task + ", then put it back") == (task, True)
-for task, product in (("Make a shopping list from my clipboard", "shopping list"), ("Use my clipboard to write a poem", "poem")):
+for task, product in (("Make a shopping list from my clipboard", "shopping list"), ("Use my clipboard to write a poem", "poem"),
+                      ("Format the JSON in my clipboard", "JSON"), ("Use my clipboard to rewrite the email", "email")):
   assert scratchpad.clipboard_request(task + " and copy the " + product) == (task, True)
 summary = "Summarize the email from my clipboard"
 assert scratchpad.clipboard_request(summary + " and copy the result.") == (summary, True)
@@ -3069,6 +3070,10 @@ with patch("omarchy_voice.brain._run_quiet", side_effect=read_copy) as run, \
 
 for request in (summary + " and copy the result to a file", summary + " and copy the summary to a file",
                 summary + " and copy it into my editor", summary + " and put it back in the document",
+                "Fix the code from my clipboard and copy the code to a file",
+                "Fix the code from my clipboard and copy the original",
+                "Proofread the original in my clipboard and copy the original",
+                "Explain the code from my clipboard and copy the code",
                 "Translate the text from my clipboard into French and copy the original",
                 "Translate the text from my clipboard into French and put the original in my clipboard",
                 "Explain the JSON in my clipboard and tell me how to change my clipboard settings"):
@@ -3078,9 +3083,10 @@ for request in (summary + " and copy the result to a file", summary + " and copy
     approved_clipboard_reply(request)
     assert request in agent.call_args.args[0] and json.dumps(source_text) in agent.call_args.args[0]
 with patch.object(DefaultAgentBrain, "stream_reply", reply_to_clipboard), patch("omarchy_voice.brain._run_quiet") as run:
-  run.side_effect = [*read_copy, *read_copy, clip_reply('{"ok":true}')]
-  assert approved_clipboard_reply(transform, [{"role": "assistant", "content": "other"}]) == "Copied."
-  run.assert_called_with(["omarchy-shell", "--stdin", "voice", "scratchpad"], stdin=json.dumps({"action": "copy", "text": generated}))
+  for request in (transform, "Fix the code from my clipboard and copy the code"):
+    run.side_effect = [*read_copy, *read_copy, clip_reply('{"ok":true}')]
+    assert approved_clipboard_reply(request, [{"role": "assistant", "content": "other"}]) == "Copied."
+    run.assert_called_with(["omarchy-shell", "--stdin", "voice", "scratchpad"], stdin=json.dumps({"action": "copy", "text": generated}))
   run.side_effect = [*read_copy, types, clip_reply("copied while waiting")]
   assert "changed" in approved_clipboard_reply("Translate the text from my clipboard and copy the result")
   for mime in ("text/plain\nx-kde-passwordManagerHint\n", "image/png\n", ""):
