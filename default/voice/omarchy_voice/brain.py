@@ -313,7 +313,7 @@ def _parse_workspace_num(value) -> int | None:
     return None
   if isinstance(value, int) and not isinstance(value, bool):
     return value if 1 <= value <= 10 else None
-  key = str(value).strip().lower()
+  key = str(value).strip().lower().removeprefix("#")
   if key.isdigit():
     key = key.lstrip("0")
   return _SPOKEN_WORKSPACE_NUMBERS.get(key)
