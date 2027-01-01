@@ -290,6 +290,9 @@ after_short = SpokenProseChunker()
 assert after_short.feed("Sure. I just opened Firefox. Anything") == ["Sure. I just opened Firefox."] and after_short.flush() == ["Anything"]
 in_link = SpokenProseChunker()
 assert in_link.feed("Yes! See [the guide: Linux](https://example.org) and `status: ok` there. Next") == ["Yes! See the guide: Linux and status: ok there."]
+assert SpokenProseChunker().feed("Press [ to open the menu. Next") == ["Press [ to open the menu."]
+assert SpokenProseChunker().feed("Use `[` to go back. Next") == ["Use [ to go back."]
+assert SpokenProseChunker(max_clause_chars=32).feed("Sure. Open settings, then select your browser. Next") == ["Sure. Open settings", "then select your browser."]
 
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []
