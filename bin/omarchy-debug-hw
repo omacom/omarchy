@@ -169,24 +169,9 @@ run_audit() {
     state_usage=$(<"$state_dir/usage")
     printf 'cpu0 %s: usage=%s\n' "$state_name" "$state_usage"
   done
-  local idle_root="$SYSFS/firmware/devicetree/base/cpus/domain-idle-states"
-  local cl5_dir="" state_cand param_hex
-  if [[ -d $idle_root ]]; then
-    for state_cand in "$idle_root"/*; do
-      [[ -r "$state_cand/arm,psci-suspend-param" ]] || continue
-      param_hex=$(od -An -tx1 -v "$state_cand/arm,psci-suspend-param" 2>/dev/null | tr -d ' \n' || true)
-      if [[ $param_hex == "01000054" ]]; then
-        cl5_dir=$state_cand
-        break
-      fi
-    done
-    if [[ -z $cl5_dir && ! -e "$idle_root/cluster-sleep-0/arm,psci-suspend-param" && -r "$idle_root/cluster-sleep-0/min-residency-us" ]]; then
-      cl5_dir="$idle_root/cluster-sleep-0"
-    fi
-  fi
-  if [[ -n $cl5_dir && -r "$cl5_dir/min-residency-us" ]]; then
+  if [[ -r "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/min-residency-us" ]]; then
     local has_sys="no"
-    [[ -e "$cl5_dir/system-state" ]] && has_sys="yes"
+    [[ -e "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/system-state" ]] && has_sys="yes"
     printf 'DT cluster_cl5 system-state: %s\n' "$has_sys"
   fi
   if has_sudo && sudo -n test -r /sys/kernel/debug/devices_deferred 2>/dev/null; then
@@ -249,12 +234,13 @@ run_stress() {
 
   section "Active Stress Battery (${DURATION}s compute)"
   mkdir -p "$IO_DIR"
-  python3 - "$DURATION" "$IO_DIR" "$can_sudo" <<'PY'
+  python3 - "$DURATION" "$IO_DIR" "$can_sudo" "$SYSFS" <<'PY'
 import glob, math, multiprocessing, os, shutil, subprocess, sys, tempfile, time, wave
 
 duration = int(sys.argv[1])
 io_dir = sys.argv[2]
 can_sudo = sys.argv[3] == "true"
+sysfs = sys.argv[4]
 ncpus = os.cpu_count() or 4
 ctx = multiprocessing.get_context("fork")
 failed = False
@@ -280,7 +266,7 @@ def burn_worker(stop_at):
 
 def max_temp_c():
     temps = []
-    for p in glob.glob("/sys/class/thermal/thermal_zone*/temp"):
+    for p in glob.glob(os.path.join(sysfs, "class/thermal/thermal_zone*/temp")):
         try:
             v = int(open(p).read().strip())
             if 1000 < v < 150000:
@@ -291,7 +277,7 @@ def max_temp_c():
 
 def cpu_freqs_mhz():
     freqs = []
-    for cpu_dir in sorted(glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq")):
+    for cpu_dir in sorted(glob.glob(os.path.join(sysfs, "devices/system/cpu/cpu[0-9]*/cpufreq"))):
         val = None
         for name in ("cpuinfo_avg_freq", "scaling_cur_freq"):
             p = os.path.join(cpu_dir, name)

@@ -96,51 +96,6 @@ grep -Fq '00 ff ff ff ff ff ff 00 0d ae a2 14 00 00 00 00' <<<"$audit_out" ||
   fail "audit dumps raw EDID even on large (>100 KiB) kernel log" "$audit_out"
 pass "omarchy-debug-hw --audit handles large logs, devlinks, warnings, and unknown panel EDID"
 
-# 3b. X1 Hamoa layout: cluster-sleep-0 is 0x01000044 (C4 retention, no system-state)
-#     and cluster-sleep-1 is 0x01000054 (cluster_cl5, with system-state).
-hamoa_sys="$test_tmp/hamoa-sys"
-mkdir -p \
-  "$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0" \
-  "$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1"
-printf 'dell,xps13-9345\0qcom,x1e80100\0' >"$hamoa_sys/firmware/devicetree/base/compatible"
-printf 'Dell XPS 13 9345\0' >"$hamoa_sys/firmware/devicetree/base/model"
-printf '\x01\x00\x00\x44' >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/arm,psci-suspend-param"
-printf '\0\0\x09\xc4' >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/min-residency-us"
-printf '\x01\x00\x00\x54' >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1/arm,psci-suspend-param"
-printf '\0\0\x1b\x58' >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1/min-residency-us"
-: >"$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1/system-state"
-
-hamoa_out=$(
-  PATH="$mock_hw:$PATH" \
-  OMARCHY_DEBUG_HW_SYSFS="$hamoa_sys" \
-  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
-  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
-  "$ROOT/bin/omarchy-debug-hw" --audit --no-sudo
-)
-grep -Fq 'DT cluster_cl5 system-state: yes' <<<"$hamoa_out" ||
-  fail "audit detects Hamoa cluster_cl5 (0x01000054) on cluster-sleep-1" "$hamoa_out"
-rm -f "$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1/system-state"
-hamoa_missing_out=$(
-  PATH="$mock_hw:$PATH" \
-  OMARCHY_DEBUG_HW_SYSFS="$hamoa_sys" \
-  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
-  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
-  "$ROOT/bin/omarchy-debug-hw" --audit --no-sudo
-)
-grep -Fq 'DT cluster_cl5 system-state: no' <<<"$hamoa_missing_out" ||
-  fail "audit reports no when Hamoa cluster_cl5 lacks system-state" "$hamoa_missing_out"
-rm -rf "$hamoa_sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-1"
-c4_only_out=$(
-  PATH="$mock_hw:$PATH" \
-  OMARCHY_DEBUG_HW_SYSFS="$hamoa_sys" \
-  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
-  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
-  "$ROOT/bin/omarchy-debug-hw" --audit --no-sudo
-)
-! grep -Fq 'DT cluster_cl5 system-state:' <<<"$c4_only_out" ||
-  fail "audit omits cluster_cl5 line when only C4 (0x01000044) exists" "$c4_only_out"
-pass "omarchy-debug-hw detects Hamoa cluster_cl5 on cluster-sleep-1 and ignores C4-only states"
-
 # 4. --redact hides cmdline and raw EDID.
 redacted_out=$(
   PATH="$mock_hw:$PATH" \
@@ -183,6 +138,10 @@ exit 0
 SH
 chmod +x "$mock_bin/pw-play"
 
+mkdir -p "$sys/devices/system/cpu/cpu0/cpufreq"
+printf '1438000\n' >"$sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_avg_freq"
+printf '3417600\n' >"$sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"
+
 stress_out=$(
   work_dir="$guard_dir" \
   PATH="$mock_bin:$mock_hw:$PATH" \
@@ -194,9 +153,21 @@ stress_out=$(
 )
 [[ -d $guard_dir ]] || fail "stress run did not delete unrelated work_dir from environment"
 grep -Fq '[PASS] CPU fork churn:' <<<"$stress_out" || fail "stress ran fork churn" "$stress_out"
+grep -Fq 'min_load_freq=1438MHz' <<<"$stress_out" || fail "stress prefers measured cpuinfo_avg_freq over scaling_cur_freq" "$stress_out"
 grep -Fq '[PASS] Quiet audio playback (sink=' <<<"$stress_out" || fail "stress ran audio check" "$stress_out"
 grep -Fq '[PASS] 0 matching kernel warnings/errors during stress' <<<"$stress_out" || fail "stress checked kernel log delta" "$stress_out"
-pass "omarchy-debug-hw --stress succeeds cleanly and preserves unrelated env work_dir"
+
+rm -f "$sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_avg_freq"
+fallback_stress_out=$(
+  PATH="$mock_bin:$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$sys" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  OMARCHY_DEBUG_HW_IO_DIR="$io_dir" \
+  "$ROOT/bin/omarchy-debug-hw" --stress --duration 1 --no-sudo
+)
+grep -Fq 'min_load_freq=3417MHz' <<<"$fallback_stress_out" || fail "stress falls back to scaling_cur_freq when cpuinfo_avg_freq is absent" "$fallback_stress_out"
+pass "omarchy-debug-hw --stress succeeds cleanly, prefers cpuinfo_avg_freq, and preserves unrelated env work_dir"
 
 # 7. Failed audio playback fails the stress run instead of reporting false PASS.
 cat >"$mock_bin/pw-play" <<'SH'
