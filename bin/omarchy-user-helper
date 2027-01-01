@@ -123,108 +123,105 @@ rotate_root_password_if_unlocked() {
   fi
 }
 
-# Holds the passwordless toggle lock for the rest of this helper run and removes
-# individual sudoers grants for $1. Stages and validates every edit before
-# touching any file; fails for manual review on shared, aliased, UID, or
-# remaining-group ($3) grants while ignoring command arguments.
+sudo_grants() {
+  local out rc=0 grants
+  out=$(LC_ALL=C sudo -l -U "$1" 2>&1) || rc=$?
+  if (( rc != 0 )); then
+    [[ $out == *"is not allowed to run sudo"* ]] && return 0
+    return 1
+  fi
+  grep -qE '^User .* may run the following commands' <<<"$out" || return 1
+  grants=$(sed -n '/^User .* may run the following commands/,$p' <<<"$out" | tail -n +2)
+  [[ -n $grants ]] || return 1
+  printf '%s\n' "$grants"
+}
+
+is_installer_owner_rule() {
+  local name=$1 file=$2 lines
+  [[ -f $file && ! -L $file ]] || return 1
+  lines=$(awk '
+    /^[[:space:]]*$/ { next }
+    /^[[:space:]]*#/ && $0 !~ /^[[:space:]]*#(include(dir)?[[:space:]]|[0-9]+([[:space:],]|$))/ { next }
+    { print }
+  ' "$file")
+  [[ $lines =~ ^${name//./\\.}[[:space:]]+ALL=\(ALL(:ALL)?\)[[:space:]]+(NOPASSWD:[[:space:]]+)?ALL$ ]]
+}
+
+# Holds the passwordless toggle lock for the rest of this helper run, removes
+# Omarchy/archinstall per-user drop-ins and wheel membership, and asks sudo
+# itself whether any custom grants remain. Keeps a rollback trap armed on exit
+# until the caller commits by calling commit_revoke_sudoers.
+REVOKE_BACKUP=""
+REVOKE_NAME=""
+REVOKE_WAS_ADMIN=0
+REVOKE_REMOVED=()
+
+rollback_revoke_sudoers() {
+  local saved ok=1
+  [[ -n $REVOKE_BACKUP ]] || return 0
+  if (( REVOKE_WAS_ADMIN )); then
+    usermod -aG wheel "$REVOKE_NAME" >/dev/null 2>&1 || ok=0
+  fi
+  for saved in "${REVOKE_REMOVED[@]}"; do
+    mv -fT "$REVOKE_BACKUP/$saved" "/etc/sudoers.d/$saved" 2>/dev/null || ok=0
+  done
+  if (( ok )); then
+    rm -rf "$REVOKE_BACKUP"
+  fi
+  REVOKE_BACKUP=""
+  REVOKE_REMOVED=()
+}
+
+commit_revoke_sudoers() {
+  trap - EXIT
+  [[ -z $REVOKE_BACKUP ]] || rm -rf "$REVOKE_BACKUP"
+  REVOKE_BACKUP=""
+  REVOKE_REMOVED=()
+  rm -f "/run/sudo/ts/$REVOKE_NAME"
+}
+
 revoke_user_sudoers() {
-  local name=$1 uid=$2 extra_groups=${3:-} file tmp i grant_lock
-  local -a staged_tmp=() staged_dst=() files=()
+  local name=$1 uid=$2 was_admin=$3 file base user_grants base_grants grant_lock
+  local -a files=()
 
   exec {grant_lock}>/run/lock/omarchy-sudo-passwordless.lock
   flock -w 60 "$grant_lock" || fail "Passwordless sudo is busy. Try again."
 
-  cleanup_staged() {
-    (( ${#staged_tmp[@]} == 0 )) || rm -f "${staged_tmp[@]}"
-  }
-
-  # mode=edit drops single-user rules for $name; mode=check is read-only.
-  scan_sudoers_file() {
-    local mode=$1 path=$2
-    awk -v mode="$mode" -v user="$name" -v uid="#$uid" -v groups="$extra_groups" '
-      BEGIN {
-        n = split(groups, g, /[[:space:]]+/)
-        for (i = 1; i <= n; i++) if (g[i] != "") block["%" g[i]] = 1
-      }
-      function matches(tok) {
-        sub(/^!/, "", tok)
-        if (tok ~ /^".*"$/) tok = substr(tok, 2, length(tok) - 2)
-        return (tok == user || tok == uid || (tok in block))
-      }
-      /^[[:space:]]*$/ { if (mode == "edit") print; next }
-      /^[[:space:]]*#/ && $0 !~ /^[[:space:]]*#[0-9]+([[:space:],]|$)/ { if (mode == "edit") print; next }
-      {
-        raw = $0
-        while (/\\$/) {
-          sub(/\\$/, "")
-          if (getline part <= 0) exit 1
-          raw = raw "\n" part
-          $0 = $0 part
-        }
-        line = $0
-        sub(/^[[:space:]]+/, "", line)
-        if (line ~ /^(Defaults([:@>^][^[:space:]]*)?|Host_Alias|Cmnd_Alias|Runas_Alias|@include(dir)?)([[:space:]]|$)/) {
-          if (mode == "edit") print raw
-          next
-        }
-        if (line ~ /^User_Alias[[:space:]]/) {
-          rhs = line
-          sub(/^[^=]*=/, "", rhs)
-          m = split(rhs, toks, /[[:space:],:]+/)
-          for (i = 1; i <= m; i++) if (toks[i] != "" && matches(toks[i])) exit 1
-          if (mode == "edit") print raw
-          next
-        }
-        gsub(/[[:space:]]*,[[:space:]]*/, ",", line)
-        split(line, f, /[[:space:]]+/)
-        m = split(f[1], members, ",")
-        if (mode == "edit" && m == 1 && (members[1] == user || members[1] == "\"" user "\"")) next
-        for (i = 1; i <= m; i++) if (members[i] != "" && matches(members[i])) exit 1
-        if (mode == "edit") print raw
-      }
-    ' "$path"
-  }
-
-  if [[ -r /etc/sudoers ]] && ! scan_sudoers_file check /etc/sudoers; then
-    fail "Review the sudoers rule for $name in sudoers before trying again."
-  fi
+  REVOKE_BACKUP=$(mktemp -d /etc/sudoers.d/.omarchy-revoke.XXXXXX)
+  REVOKE_NAME=$name
+  REVOKE_WAS_ADMIN=$was_admin
+  REVOKE_REMOVED=()
+  trap rollback_revoke_sudoers EXIT
 
   shopt -s nullglob
   files=(/etc/sudoers.d/*)
   shopt -u nullglob
 
   for file in "${files[@]}"; do
-    case "${file##*/}" in
-      "99-omarchy-nopasswd-$uid" | "99-omarchy-permanent-nopasswd-$uid") continue ;;
+    base=${file##*/}
+    [[ $base != *.* && $base != *~ ]] || continue
+    case "$base" in
+      "99-omarchy-nopasswd-$uid" | "99-omarchy-permanent-nopasswd-$uid")
+        [[ -f $file || -L $file ]] || continue
+        ;;
+      *) is_installer_owner_rule "$name" "$file" || continue ;;
     esac
-    if [[ -L $file ]]; then
-      if [[ -r $file ]] && ! scan_sudoers_file check "$file"; then
-        cleanup_staged
-        fail "Review the sudoers rule for $name in ${file##*/} before trying again."
-      fi
-      continue
-    fi
-    [[ -f $file ]] || continue
-    tmp=$(mktemp /etc/sudoers.d/.omarchy-revoke.XXXXXX)
-    if ! scan_sudoers_file edit "$file" >"$tmp" || { [[ -s $tmp ]] && ! visudo -cf "$tmp" >/dev/null 2>&1; }; then
-      rm -f "$tmp"
-      cleanup_staged
-      fail "Review the sudoers rule for $name in ${file##*/} before trying again."
-    fi
-    if cmp -s "$file" "$tmp"; then
-      rm -f "$tmp"
-    else
-      staged_tmp+=("$tmp")
-      staged_dst+=("$file")
-    fi
+    mv -fT "$file" "$REVOKE_BACKUP/$base"
+    REVOKE_REMOVED+=("$base")
   done
 
-  rm -f /etc/sudoers.d/99-omarchy-nopasswd-"$uid" /etc/sudoers.d/99-omarchy-permanent-nopasswd-"$uid"
-  rm -f "/run/sudo/ts/$name"
-  for (( i = 0; i < ${#staged_tmp[@]}; i++ )); do
-    chmod --reference="${staged_dst[i]}" "${staged_tmp[i]}"
-    mv -fT "${staged_tmp[i]}" "${staged_dst[i]}"
-  done
+  if (( was_admin )); then
+    if ! gpasswd -d "$name" wheel >/dev/null || is_admin "$name"; then
+      fail "Could not remove $name from wheel."
+    fi
+  fi
+
+  if ! user_grants=$(sudo_grants "$name") || ! base_grants=$(sudo_grants nobody); then
+    fail "Could not verify sudo privileges for $name."
+  fi
+  if [[ $user_grants != "$base_grants" ]]; then
+    fail "$name still has custom sudoers rules; review /etc/sudoers and /etc/sudoers.d/ first."
+  fi
 }
 
 header() {
@@ -435,7 +432,7 @@ password() {
 }
 
 role() {
-  local name=$1 mode=$2 uid groups remaining_groups="" grp primary dev_bin
+  local name=$1 mode=$2 uid groups primary dev_bin
   grep -qxF -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
 
   case "$mode" in
@@ -463,20 +460,15 @@ role() {
           fail "Unlink $name's dev checkout with omarchy-dev-unlink first."
         fi
       fi
-      for grp in $groups; do
-        [[ $grp == "wheel" || $grp == "docker" ]] || remaining_groups+="${remaining_groups:+ }$grp"
-      done
       ensure_wheel_sudoers
-      revoke_user_sudoers "$name" "$uid" "$remaining_groups"
+      revoke_user_sudoers "$name" "$uid" 1
       if [[ " $groups " == *" docker "* ]]; then
         gpasswd -d "$name" docker >/dev/null
       fi
       # Setup gives root the owner's password, which an administrator who steps
       # down may know. Rotate unlocked root to the active administrator's password.
       rotate_root_password_if_unlocked
-      # People offers a retry while the account is still in wheel.
-      gpasswd -d "$name" wheel >/dev/null
-      ! is_admin "$name" || fail "Could not remove $name from wheel."
+      commit_revoke_sudoers
       ;;
   esac
 }
@@ -498,9 +490,15 @@ delete() {
   if (( was_admin )); then
     ensure_wheel_sudoers
   fi
-  # Acquire grant lock and clean up sudoers after disk verification and before
-  # irreversible account/disk steps so failures never leave partial state.
-  revoke_user_sudoers "$name" "$uid"
+  # Acquire grant lock and verify sudo access is gone before irreversible
+  # account/disk steps so failures never leave partial state.
+  revoke_user_sudoers "$name" "$uid" "$was_admin"
+  # Setup gives root the owner's password, which an administrator who leaves
+  # may know. Rotate before locking/deleting so retries never miss it.
+  if (( was_admin )); then
+    rotate_root_password_if_unlocked
+  fi
+  commit_revoke_sudoers
 
   # Out of the account and the disk before anything else, so stopping part way
   # leaves no way in, and deleting again finishes it.
@@ -517,11 +515,6 @@ delete() {
     pgrep -u "$uid" >/dev/null || break
     sleep 0.1
   done
-  # Setup gives root the owner's password, which an administrator who leaves
-  # may know. A locked root stays locked.
-  if (( was_admin )); then
-    rotate_root_password_if_unlocked
-  fi
   # Files that stay go to the caller, or the next person given this uid has them.
   home=$(getent passwd "$name" | cut -d: -f6)
   [[ ${#flags[@]} != "0" || ! -d $home ]] || chown -Rh --from="$uid" "$caller:" "$home"

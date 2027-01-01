@@ -105,6 +105,21 @@ case "\$cmd" in
     ;;
   setsid) shift; exec "\$@" ;;
   sudo)
+    if [[ \${1:-} == "-l" && \${2:-} == "-U" ]]; then
+      target=\$3
+      if [[ -f "$state/sudo-error" ]]; then
+        cat "$state/sudo-error" >&2
+        exit 1
+      fi
+      printf 'User %s may run the following commands on test:\n' "\$target"
+      printf '    (root) NOPASSWD: /usr/bin/omarchy-login-screen ""\n'
+      if [[ \$target != "nobody" ]]; then
+        groups=\$(awk -F: -v u="\$target" '\$1 == u { print \$3; exit }' "$state/users")
+        [[ " \$groups " != *" wheel "* ]] || printf '    (ALL : ALL) ALL\n'
+        [[ ! -f "$state/sudo-extra-\$target" ]] || cat "$state/sudo-extra-\$target"
+      fi
+      exit 0
+    fi
     while [[ \$# -gt 0 ]]; do
       case "\$1" in
         -S) shift ;;
@@ -269,16 +284,15 @@ run_helper 1000 alice role bob --admin
 [[ $(stat -c '%a' "$sudoers_d/00-omarchy-wheel") == "440" && $(<"$sudoers_d/00-omarchy-wheel") == "%wheel ALL=(ALL:ALL) ALL" ]] ||
   fail "retry repairs malformed 00-omarchy-wheel"
 
-# Demote strips per-user/quoted/continued rules, nopasswd drop-ins, ts, docker, rotates root, drops wheel
+# Demote removes archinstall owner rule, nopasswd drop-ins, ts, docker, wheel, and rotates root
 write_users "alice:1000:alice wheel" "bob:1001:bob wheel docker"
-printf '%s\n' '"bob" ALL=(ALL:ALL) \' '  ALL' 'alice ALL=(ALL:ALL) ALL' >"$sudoers_d/bob"
-chmod 440 "$sudoers_d/bob"
+printf 'bob ALL=(ALL) ALL\n' >"$sudoers_d/12_bob"
+chmod 440 "$sudoers_d/12_bob"
 touch "$sudoers_d/99-omarchy-nopasswd-1001" "$sudoers_d/99-omarchy-permanent-nopasswd-1001" "$ts_dir/bob"
 : >"$state/chpasswd"; : >"$state/cmds"
 run_helper 1000 alice role bob --standard
-[[ $(<"$sudoers_d/bob") == "alice ALL=(ALL:ALL) ALL" ]] || fail "strips quoted continued rule only"
-[[ ! -e $sudoers_d/99-omarchy-nopasswd-1001 && ! -e $sudoers_d/99-omarchy-permanent-nopasswd-1001 && ! -e $ts_dir/bob ]] ||
-  fail "clears nopasswd drop-ins and sudo timestamp"
+[[ ! -e $sudoers_d/12_bob && ! -e $sudoers_d/99-omarchy-nopasswd-1001 && ! -e $sudoers_d/99-omarchy-permanent-nopasswd-1001 && ! -e $ts_dir/bob ]] ||
+  fail "removes installer owner rule, nopasswd drop-ins, and sudo timestamp"
 grep -qxF "gpasswd -d bob docker" "$state/cmds" || fail "drops docker membership"
 grep -qxF "gpasswd -d bob wheel" "$state/cmds" || fail "drops wheel membership"
 grep -qxF "root:secret" "$state/chpasswd" || fail "rotates unlocked root password"
@@ -288,45 +302,46 @@ grep -qxF "root:secret" "$state/chpasswd" || fail "rotates unlocked root passwor
 run_helper 1000 alice role bob --standard
 [[ ! -s $state/chpasswd ]] || fail "unchanged standard role must not rotate root password"
 
-# Atomic multi-file rollback: shared rule in file 2 leaves file 1 & wheel untouched
+# Custom sudoers grant detected by sudo -l -U rolls back wheel AND installer drop-in
 write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
-printf 'bob ALL=(ALL:ALL) ALL\n' >"$sudoers_d/10-bob"
-printf 'alice, bob ALL=(ALL:ALL) ALL\n' >"$sudoers_d/20-shared"
-assert_helper_refuses "20-shared" 1000 alice role bob --standard
-[[ $(<"$sudoers_d/10-bob") == "bob ALL=(ALL:ALL) ALL" ]] || fail "earlier sudoers file stays intact on later failure"
-grep -qxF "bob:1001:bob wheel" "$state/users" || fail "wheel membership stays retryable"
+printf 'bob ALL=(ALL) ALL\n' >"$sudoers_d/12_bob"
+chmod 440 "$sudoers_d/12_bob"
+printf '    (ALL) /usr/bin/custom\n' >"$state/sudo-extra-bob"
+assert_helper_refuses "custom sudoers rules" 1000 alice role bob --standard
+[[ -f $sudoers_d/12_bob && $(<"$sudoers_d/12_bob") == "bob ALL=(ALL) ALL" ]] || fail "rolls back removed drop-in on custom sudoers"
+grep -qxF "bob:1001:bob wheel" "$state/users" || fail "rolls back wheel membership on custom sudoers"
 
-# Delete preflights shared sudoers BEFORE locking account
+# Delete fails cleanly before locking account when custom sudoers remain
 : >"$state/cmds"
-assert_helper_refuses "20-shared" 1000 alice delete bob
-[[ ! -s $state/cmds ]] || fail "failed delete preflight must not lock account"
-rm -f "$sudoers_d/10-bob" "$sudoers_d/20-shared"
+assert_helper_refuses "custom sudoers rules" 1000 alice delete bob
+if grep -q "usermod -L" "$state/cmds"; then
+  fail "failed delete must not lock account" "$(cat "$state/cmds")"
+fi
+rm -f "$state/sudo-extra-bob" "$sudoers_d/12_bob"
 
-# User_Alias, numeric UID, remaining-group (%sudo), and /etc/sudoers grants are refused
-printf 'User_Alias ADMINS = alice, bob\nADMINS ALL=(ALL:ALL) ALL\n' >"$sudoers_d/20-alias"
-assert_helper_refuses "20-alias" 1000 alice role bob --standard
-rm -f "$sudoers_d/20-alias"
+# File with #include directive is NOT mistaken for an installer owner drop-in
+write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
+printf '#include /etc/sudoers.extra\nbob ALL=(ALL) ALL\n' >"$sudoers_d/12_bob_inc"
+chmod 440 "$sudoers_d/12_bob_inc"
+run_helper 1000 alice role bob --standard
+[[ -f $sudoers_d/12_bob_inc ]] || fail "must not remove sudoers file containing #include"
+rm -f "$sudoers_d/12_bob_inc"
 
-printf '#1001 ALL=(ALL:ALL) ALL\n' >"$sudoers_d/20-uid"
-assert_helper_refuses "20-uid" 1000 alice role bob --standard
-rm -f "$sudoers_d/20-uid"
+# Broken sudo policy fails closed and rolls back wheel
+write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
+printf 'sudo: parse error in /etc/sudoers\n' >"$state/sudo-error"
+assert_helper_refuses "Could not verify sudo privileges" 1000 alice role bob --standard
+grep -qxF "bob:1001:bob wheel" "$state/users" || fail "rolls back wheel when sudo inspection fails"
+rm -f "$state/sudo-error"
 
-write_users "alice:1000:alice wheel" "bob:1001:bob wheel sudo"
-printf '%%sudo ALL=(ALL:ALL) ALL\n' >"$sudoers_d/20-group"
-assert_helper_refuses "20-group" 1000 alice role bob --standard
-rm -f "$sudoers_d/20-group"
-
-# Command arguments matching a username (e.g. 'en' in omarchy-locale-generate) must NOT block demotion
+# User named 'en' with omarchy-locale-generate succeeds cleanly
 write_users "alice:1000:alice wheel" "en:1002:en wheel"
-printf '%%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-locale-generate en, /usr/bin/omarchy-locale-generate da\n' >"$sudoers_d/omarchy-locale-generate"
+printf '%%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-locale-generate en\n' >"$sudoers_d/omarchy-locale-generate"
 run_helper 1000 alice role en --standard
-grep -qxF "en:1002:en" "$state/users" || fail "command arg 'en' must not block demoting user 'en'"
+grep -qxF "en:1002:en" "$state/users" || fail "user 'en' demotes cleanly"
 rm -f "$sudoers_d/omarchy-locale-generate"
 
 write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
-printf 'bob ALL=(ALL:ALL) ALL\n' >"$helper_tmp/sudoers"
-assert_helper_refuses "sudoers" 1000 alice role bob --standard
-: >"$helper_tmp/sudoers"
 
 # Self-demote, self-delete, locked/expired/error co-admin, primary wheel/docker, non-admin caller
 assert_helper_refuses "another administrator" 1000 alice role alice --standard
