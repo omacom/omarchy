@@ -20,9 +20,17 @@ hl.config({
     force_default_wallpaper = 0,
     -- default/splash/greeter runs Hyprland without start-hyprland on purpose.
     disable_watchdog_warning = true,
+    -- ui/greeter.qml turns the displays off when nobody is typing.
+    key_press_enables_dpms = true,
+    mouse_move_enables_dpms = true,
   },
 
   animations = {
+    enabled = false,
+  },
+
+  -- The login screen only runs native Wayland Quickshell.
+  xwayland = {
     enabled = false,
   },
 
@@ -53,5 +61,5 @@ if hl.get_config("misc.startup_hold_layer") ~= nil then
 end
 
 hl.on("hyprland.start", function()
-  hl.exec_cmd("quickshell --path /usr/share/omarchy/default/splash/ui/greeter.qml; hyprctl dispatch 'hl.dsp.exit()'")
+  hl.exec_cmd("QT_QPA_PLATFORM=wayland quickshell --path /usr/share/omarchy/default/splash/ui/greeter.qml; hyprctl dispatch 'hl.dsp.exit()'")
 end)

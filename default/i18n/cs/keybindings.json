@@ -1,7 +1,6 @@
 {
   "Activity": "Aktivita",
   "Agent": "Agent",
-  "Agent dialogue": "Dialog agenta",
   "Agents": "Agenti",
   "Amap": "Amap",
   "Apps": "Aplikace",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Nabídka Omarchy",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Otevřít historii oznámení",
   "Passwords": "Hesla",
   "Pause": "Pozastavit",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Klávesové zkratky Tmux",
   "Toggle Quake console": "Přepnout konzoli Quake",
+  "Toggle agent workspace": "Přepnout plochu agenta",
   "Toggle dictation": "Přepnout diktování",
   "Toggle full screen desktop": "Přepnout plochu na celou obrazovku",
   "Toggle laptop display": "Přepnout displej notebooku",

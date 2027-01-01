@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Slack</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M5 0h3v2h-3zM9 0h3v2h-3zM4 1h1v4h-1zM8 1h1v15h-1zM12 1h1v8h-1zM3 2h1v3h-1zM13 2h1v3h-1zM2 3h1v2h-1zM14 3h1v2h-1zM1 4h1v9h-1zM5 4h3v1h-3zM15 4h1v9h-1zM0 5h1v3h-1zM16 5h1v3h-1zM2 8h6v1h-6zM9 8h3v1h-3zM13 8h2v1h-2zM0 9h1v3h-1zM4 9h1v7h-1zM16 9h1v3h-1zM2 12h2v2h-2zM9 12h6v1h-6zM12 13h3v1h-3zM3 14h1v1h-1zM12 14h2v1h-2zM5 15h3v2h-3zM9 15h4v1h-4zM9 16h3v1h-3z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M5 2h3v2h-3zM2 5h6v3h-6zM9 9h6v3h-6zM9 13h3v2h-3z"/>
+  <path fill="#8cc8d8" stroke="#8cc8d8" stroke-width=".06" d="M9 2h3v6h-3zM13 5h2v3h-2zM2 9h2v3h-2zM5 9h3v6h-3z"/>
+</svg>

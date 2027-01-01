@@ -1,7 +1,6 @@
 {
   "Activity": "Активност",
   "Agent": "Агент",
-  "Agent dialogue": "Дијалог агента",
   "Agents": "Агенти",
   "Amap": "Amap",
   "Apps": "Апликације",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy мени",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Отвори историју обавештења",
   "Passwords": "Лозинке",
   "Pause": "Паузирај",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux пречице",
   "Toggle Quake console": "Пребаци Quake конзолу",
+  "Toggle agent workspace": "Пребаци радни простор агента",
   "Toggle dictation": "Укључи/искључи диктирање",
   "Toggle full screen desktop": "Укључи/искључи цео екран радне површине",
   "Toggle laptop display": "Укључи/искључи екран лаптопа",

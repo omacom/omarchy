@@ -42,7 +42,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | --- | --- |
 | `Super + Space` | Omarchy menu (apps and everything else) |
 | `Super + Alt + Space` | Apps grid |
-| `Super + D` | Start or stop agent dialogue (say "stop" to end) |
+| `Super + D` | Start or stop talking with Omi (say "stop" to end) |
 | `Super + Escape` | System menu (suspend, restart, etc) |
 | `Super + Ctrl + L` | Lock computer |
 | `Super + K` | Show all hotkeys |
@@ -91,6 +91,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + Scroll Wheel` | Scroll through workspaces on the focused monitor |
 | `Super + S` | Toggle full scratchpad |
 | `Super + Alt + S` | Move window to full scratchpad |
+| `Super + U` | Show or hide the agent workspace, where agents work out of your way |
 | `Super + the key above Tab` (grave on US layouts) | Toggle Quake console |
 | `Super + Shift + the key above Tab` (grave on US layouts) | Move window to Quake console |
 
@@ -158,7 +159,7 @@ Resizing uses the two keys right of 0, whatever your keyboard prints on them: `-
 | `Super + Ctrl + .` | Transcode media |
 | `Super + Shift + Ctrl + A` | Start your default agent |
 | `Power` key | System menu |
-| `Super + Shift + Copilot` key | Omarchy menu |
+| `Copilot` key | Start or stop talking with Omi |
 
 ## Adjustments
 
@@ -243,8 +244,8 @@ These work everywhere, including the terminal. See [clipboard](11-unified-clipbo
 | `Super + Alt + ]` | Make webcam overlay larger while recording |
 | `Alt + Shift + L` | Copy current URL from webapp or browser |
 | `Alt + Shift + D` | Download the video on the current page to `~/Videos` |
-| `Alt + Space` | Start/stop dictation (requires _Setup > Defaults > Dictation_) |
-| `Right Alt` | Hold to dictate (requires _Setup > Defaults > Dictation_) |
+| `Alt + Space` | Start/stop dictation (requires _Setup > Dictation > Engine_) |
+| `Right Alt` | Hold to dictate (requires _Setup > Dictation > Engine_) |
 
 With screenrecordings, the hotkey first asks which audio you want, then starts recording. Hit it again to stop. See [screenshots and recording](14-screenshots-recording.md) for the details.
 
@@ -270,7 +271,7 @@ All capture options are also accessible under _Trigger > Capture_ in the Omarchy
 | `Super + Backspace` | Toggle transparency on a window |
 | `Super + Ctrl + Backspace` | Toggle single-window square aspect |
 
-Add your own background images with _Install > Style > Background_ in the Omarchy menu.
+Add your own background images with _Appearance > Background > Install_ in the Omarchy menu.
 
 All style options are also accessible under _Appearance_ in the Omarchy menu (`Super + Space`).
 

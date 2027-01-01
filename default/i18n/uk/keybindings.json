@@ -1,7 +1,6 @@
 {
   "Activity": "Активність",
   "Agent": "Агент",
-  "Agent dialogue": "Діалог з агентом",
   "Agents": "Агенти",
   "Amap": "Amap",
   "Apps": "Застосунки",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Меню Omarchy",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Відкрити історію сповіщень",
   "Passwords": "Паролі",
   "Pause": "Пауза",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Комбінації клавіш Tmux",
   "Toggle Quake console": "Перемкнути консоль Quake",
+  "Toggle agent workspace": "Перемкнути простір агента",
   "Toggle dictation": "Перемкнути диктування",
   "Toggle full screen desktop": "Перемкнути стільницю на весь екран",
   "Toggle laptop display": "Перемкнути дисплей ноутбука",

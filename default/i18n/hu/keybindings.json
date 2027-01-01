@@ -1,7 +1,6 @@
 {
   "Activity": "Tevékenység",
   "Agent": "Ügynök",
-  "Agent dialogue": "Ügynök-párbeszéd",
   "Agents": "Ügynökök",
   "Amap": "Amap",
   "Apps": "Alkalmazások",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy menü",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Értesítési előzmények megnyitása",
   "Passwords": "Jelszavak",
   "Pause": "Szünet",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux billentyűparancsok",
   "Toggle Quake console": "Quake-konzol kapcsolása",
+  "Toggle agent workspace": "Ügynök-munkaterület váltása",
   "Toggle dictation": "Diktálás kapcsolása",
   "Toggle full screen desktop": "Teljes képernyős asztal kapcsolása",
   "Toggle laptop display": "Laptop kijelzőjének kapcsolása",

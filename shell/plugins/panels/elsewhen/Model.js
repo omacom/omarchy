@@ -419,12 +419,9 @@ function hereAfterPick(zones, current, pick, localZone) {
   return { here: here, zones: out, zoneChange: "" }
 }
 
-// argv that moves this machine's clock to `zone` through the passwordless
-// `timedatectl set-timezone` rule the timezone menu uses (etc/sudoers.d/omarchy-tzupdate),
-// then tells the bar clock. `-n`: a missing rule fails rather than waiting on a
-// password nobody can type. The zone is an argument, never script text.
+// Use the same passwordless time zone setter as the menu, then refresh the bar clock.
 function timezoneCommand(zone) {
-  return ["bash", "-c", 'sudo -n timedatectl set-timezone "$1" && omarchy-shell -q omarchy.clock refresh', "bash", String(zone)]
+  return ["bash", "-c", 'sudo -n /usr/bin/omarchy-apply-timezone "$1" && omarchy-shell -q omarchy.clock refresh', "bash", String(zone)]
 }
 
 // ---- people
