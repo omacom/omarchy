@@ -36,6 +36,12 @@ assertEqual(weather.parseLocationFile('{"name":"Malibu","latitude":34.02577,"lon
 assertEqual(weather.parseLocationFile('{"name":"Malibu","country":"United States"}').country, '', 'weather ignores non-ISO country strings in weather.json')
 assertEqual(weather.parseLocationFile('{"name":"Amsterdam"}').country, '', 'weather reads missing country as empty')
 assertEqual(weather.parseLocationFile('').country, '', 'weather reads missing location file as empty country')
+assertDeepEqual(
+  weather.parseLocationFile('{"name":"Malibu","latitude":34.02,"longitude":"118.78W","country":"US"}'),
+  { name: 'Malibu', latitude: null, longitude: null, country: 'US' },
+  'weather falls back to the place name instead of reading a west longitude as east'
+)
+assertEqual(weather.parseLocationFile('{"latitude":"0","longitude":"-118.78"}').longitude, -118.78, 'weather accepts numeric strings')
 
 // 2. Open-Meteo geocoding keeps country_code for pinned places.
 assertDeepEqual(
