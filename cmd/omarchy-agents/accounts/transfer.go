@@ -707,6 +707,12 @@ func importProvider(provider string, incoming transferProviderPayload, replace b
 				if transferHomeInUse(provider, home) {
 					return accountErr("Quit the running %s sessions for %s before replacing its login", providers[provider].Name, existing.Label)
 				}
+				if provider == "claude" {
+					// Refuse before anything is backed up: a rollback replaces a symlink with a file.
+					if _, err := accountConfig(claudeAccountFile(home)); err != nil {
+						return err
+					}
+				}
 				account = existing
 				if wasEmpty && account.Primary {
 					account.Label = entry.Label

@@ -691,6 +691,58 @@ func TestTransferExportImportValidationAndRollback(t *testing.T) {
 	}
 }
 
+// A .claude.json that can't be read is refused, not rewritten from empty. A
+// broken login is still replaced: that is what the copy is for.
+func TestTransferRefusesUnreadableClaudeConfig(t *testing.T) {
+	srcHome, _ := setupTestEnv(t)
+	seedClaude(t, filepath.Join(srcHome, ".claude"), "personal", "personal@example.com", "fake-personal", "default_claude_max_20x")
+	payload, err := exportAccounts([]string{"claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	incoming := payload.Providers["claude"]
+
+	dstHome, _ := setupTestEnv(t)
+	config := filepath.Join(dstHome, ".claude.json")
+	login := filepath.Join(dstHome, ".claude", ".credentials.json")
+	dotfile := filepath.Join(dstHome, "dotfiles.json")
+	malformed := `{"projects": {"local": {"trusted": true}}, "mcpServers": `
+	if err := os.WriteFile(dotfile, []byte(malformed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dotfile, config); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importProvider("claude", incoming, false); err == nil || !strings.Contains(err.Error(), config+" can't be read") {
+		t.Errorf("expected the malformed config to be refused, got: %v", err)
+	}
+	if raw, _ := os.ReadFile(config); string(raw) != malformed {
+		t.Errorf("malformed config was rewritten: %s", raw)
+	}
+	if target, _ := os.Readlink(config); target != dotfile {
+		t.Error("refused copy replaced the symlinked config with a file")
+	}
+	if pathExists(login) {
+		t.Error("refused copy left its login behind")
+	}
+	if left, _ := filepath.Glob(filepath.Join(dstHome, ".account-copy-*")); len(left) > 0 {
+		t.Errorf("refused copy left files behind: %v", left)
+	}
+
+	dstHome, _ = setupTestEnv(t)
+	seedClaude(t, filepath.Join(dstHome, ".claude"), "personal", "personal@example.com", "before-break", "default_claude_max_20x")
+	login = filepath.Join(dstHome, ".claude", ".credentials.json")
+	if err := os.WriteFile(login, []byte(`{"claudeAiOauth": `), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importProvider("claude", incoming, false); err != nil {
+		t.Fatal(err)
+	}
+	if mapField(readJSONMap(login), "claudeAiOauth")["accessToken"] != "fake-personal" {
+		t.Error("broken login was not replaced by the copied one")
+	}
+}
+
 func TestTransferValidationRejectsMalformedStreams(t *testing.T) {
 	valid := `{"version":1,"providers":{"claude":{"active":"main","threshold":95,"accounts":[{"id":"main","label":"Main","primary":true,"accountId":"u1","files":{".claude.json":{"oauthAccount":{"accountUuid":"u1"}},".credentials.json":{"claudeAiOauth":{"accessToken":"t"}}}}]}}}`
 	if _, err := parseAndValidateTransfer([]byte(valid)); err != nil {
