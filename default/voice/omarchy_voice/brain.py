@@ -2645,6 +2645,7 @@ def execute_desktop_tool(
       launch([
         "systemd-run", "--user", "--quiet", "--collect",
         f"--on-calendar=@{round(now) + mins * 60}", "--timer-property=AccuracySec=1s", f"--unit={unit}",
+        "--expand-environment=no",
         "omarchy-notification-send", "Omarchy Timer", msg,
       ])
       unit_word = "minute" if mins == 1 else "minutes"

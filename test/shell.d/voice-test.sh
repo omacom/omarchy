@@ -664,9 +664,11 @@ try:
   assert rb._execute_local("open_app", {"name": "login"}, user_text="Log in as me.") is None
   assert rb._execute_local("desktop_action", {"action": "set_timer", "minutes": 1, "label": "CEO"}, user_text="Running as CEO.") is None
   assert rb._execute_local("desktop_action", {"action": "set_timer", "minutes": 5, "label": "tea"}, user_text="Set a 5 minute timer for tea") == "Timer set for 5 minutes for tea."
+  assert rb._execute_local("desktop_action", {"action": "set_timer", "minutes": 5, "label": "Pay $$20"}, user_text="Set a 5 minute timer for Pay $$20") == "Timer set for 5 minutes for Pay $$20."
   timer = router_spawned[-1]
   assert timer[:4] == ["systemd-run", "--user", "--quiet", "--collect"] and timer[5] == "--timer-property=AccuracySec=1s", timer
   assert abs(int(timer[4].removeprefix("--on-calendar=@")) - time.time() - 300) < 30, timer
+  assert timer[7:] == ["--expand-environment=no", "omarchy-notification-send", "Omarchy Timer", "Timer done: Pay $$20"]
 
   # 4. Coding task -> escalate(target=agent) routes to default agent!
   esc_out = "".join(rb.stream_reply("Audit the auth middleware", [], on_filler=fillers_heard.append))
