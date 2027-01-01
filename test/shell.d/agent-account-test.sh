@@ -1007,6 +1007,41 @@ if first_sign_in failed ""; then fail "a sign-in that doesn't finish fails"; fi
 grep -q "^shell -q notifications dismissId 7$" "$notifications" || fail "a failed sign-in takes its card down" "$(cat "$notifications")"
 pass "a first Claude sign-in leads on to the desktop app's"
 
+# Grok has two apps, each with a sign-in of its own. The card counts and offers
+# the ones still signed out, and opening one leaves a card for the other.
+grok_sign_in() {
+  : >"$notifications"
+  env -u XDG_CONFIG_HOME HOME="$two/$1" XDG_STATE_HOME="$two/$1/state" PATH="$two/bin:$PATH" \
+    omarchy-agent-account-add --events grok </dev/null >/dev/null 2>&1
+}
+build_signed_in() {
+  mkdir -p "$two/$1/.config/Cursor/User/globalStorage"
+  sqlite3 "$two/$1/.config/Cursor/User/globalStorage/state.vscdb" \
+    "CREATE TABLE ItemTable (key TEXT, value BLOB); INSERT INTO ItemTable VALUES ('cursorAuth/accessToken', 'token')"
+}
+bot_account() {
+  mkdir -p "$two/$1/.config/Grok Bot"
+  jq -n --argjson active "$2" '{"cursor-accounts": ({active: $active, accounts: {}} | tojson)}' >"$two/$1/.config/Grok Bot/sand-secrets.json"
+}
+mkdir -p "$two"/grok-{out,build,in}
+bot_account grok-out null
+grok_sign_in grok-out || fail "a first Grok sign-in with both apps signed out finishes"
+grep -qF -- "$(omarchy-i18n agents.grokStepOne 3)" "$notifications" &&
+  grep -q -- "^-r 7 .* omarchy-agent-grok-step cursor grok-bot --action .* omarchy-agent-grok-step grok-bot cursor --action .* --cli$" "$notifications" ||
+  fail "a first Grok sign-in leads on to both apps" "$(cat "$notifications")"
+build_signed_in grok-build
+grok_sign_in grok-build || fail "a first Grok sign-in with Grok Build signed in finishes"
+grep -qF -- "$(omarchy-i18n agents.grokStepOne 2)" "$notifications" && ! grep -q "grok-step cursor" "$notifications" &&
+  grep -q -- "^-r 7 .* omarchy-agent-grok-step grok-bot --action .* --cli$" "$notifications" ||
+  fail "a Grok app that's signed in isn't offered" "$(cat "$notifications")"
+build_signed_in grok-in
+bot_account grok-in '"me"'
+grok_sign_in grok-in || fail "a first Grok sign-in with both apps signed in finishes"
+if grep -qE -- "^-p |^-r 7 " "$notifications"; then
+  fail "Grok apps that are signed in need no more steps" "$(cat "$notifications")"
+fi
+pass "a first Grok sign-in leads on to the apps still signed out"
+
 # ------------------------------------------------------------------ one account
 
 # With one account, the usage record keeps its limits at the top level, and
