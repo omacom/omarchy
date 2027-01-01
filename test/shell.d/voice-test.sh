@@ -2667,21 +2667,43 @@ for line in sys.stdin:
     assert call(talk=[]) is None, "a session was used while it was summed up"
     summing_up.unlink()
 
-  # So does agy.
-  agent_command("agy", """exec python3 -c '
-import json, os, sys
+  # So does agy. Starting it saves a conversation, so opening Omi must not start it.
+  agy_log, agy_conversations = tmp / "agy-invocations", tmp / "agy-conversations"
+  agy_conversations.mkdir()
+  agent_command("agy", f"""exec python3 -c '
+import json, os, sys, uuid
+from pathlib import Path
+log, store = Path("{agy_log}"), Path("{agy_conversations}")
+with log.open("a") as started:
+  print(os.getpid(), file=started)
+cid = str(uuid.uuid4())
+(store / cid).write_text("untitled")
+print(json.dumps({{"event": "init", "conversation_id": cid}}), flush=True)
 for line in sys.stdin:
-  for step in ({"step_type": "user_input"}, {"step_type": "agent_response", "text_delta": json.loads(line)["message"]["content"].splitlines()[-1] + str(os.getpid())}):
-    print(json.dumps({"event": "step_update", "step_update": step}))
-  print(json.dumps({"event": "result", "result": {"status": "SUCCESS"}}))
-  print(json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "By the way."}}), flush=True)
+  asked = json.loads(line)["message"]["content"]
+  (store / cid).write_text(asked)
+  for step in ({{"step_type": "user_input"}}, {{"step_type": "agent_response", "text_delta": asked.splitlines()[-1] + str(os.getpid())}}):
+    print(json.dumps({{"event": "step_update", "step_update": step}}))
+  print(json.dumps({{"event": "result", "result": {{"status": "SUCCESS", "conversation_id": cid}}}}))
+  print(json.dumps({{"event": "step_update", "step_update": {{"step_type": "agent_response", "text_delta": "By the way."}}}}), flush=True)
 '""")
+  idle_agy = DefaultAgentBrain("agy")
+  idle_agy.open()
+  for _ in range(40):
+    if agy_log.exists():
+      break
+    time.sleep(0.05)
+  idle_agy.close()
+  assert not agy_log.exists() and not any(agy_conversations.iterdir()), "opening Omi left an agy conversation"
   open_agy = DefaultAgentBrain("agy")
   open_agy.open()
   first = "".join(open_agy.stream_reply("One?", []))
   second = "".join(open_agy.stream_reply("Two?", exchange("One?", first)))
   open_agy.close()
+  started = agy_log.read_text().splitlines()
+  kept = list(agy_conversations.iterdir())
   assert first.startswith("User: One?") and second == first.replace("One?", "Two?"), (first, second)
+  assert len(started) == 1 and len(kept) == 1 and "User: Two?" in kept[0].read_text(), (started, kept)
 
   read_only = DefaultAgentBrain("pi", allow_desktop_actions=False)._build_command()
   assert read_only[read_only.index("--tools") + 1] == "read,grep,find,ls" and "--no-extensions" in read_only and "--no-mcp" in read_only

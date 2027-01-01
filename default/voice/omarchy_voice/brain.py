@@ -1705,7 +1705,7 @@ class DefaultAgentBrain:
     self._session: dict | None = None  # the saved one the kept agent goes on with
 
   def open(self) -> None:
-    """Have the agent started before it is asked, and keep it between questions. Pi can't yet."""
+    """Have the agent started before it is asked, and keep it between questions. Pi can't yet. agy waits for the first question, because starting it saves a conversation."""
     self._stays_open = self.agent_id in ("claude", "codex", "agy")
     if self._saves() and not self._compacting():
       self._session = (_load_json(_sessions_file()) or {}).get(str(self._work_dir())) or self._new_session()
@@ -1772,6 +1772,8 @@ class DefaultAgentBrain:
       _end_process_group(kept.proc)
 
   def _start_ahead(self) -> None:
+    if self.agent_id == "agy":  # starting it saves a conversation, even with nothing asked
+      return
     with self._kept_lock:
       if self._stays_open and self._kept is None and (cmd := self._build_command(session=self._session)) is not None:
         with suppress(OSError):  # the question itself will tell
