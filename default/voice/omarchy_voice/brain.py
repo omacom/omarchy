@@ -6,6 +6,7 @@ import base64
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 import difflib
 import fcntl
 import http.client
@@ -2283,9 +2284,9 @@ def _try_eval_simple_math(user_text: str) -> str | None:
   if not m:
     return None
   try:
-    a = float(m.group(1))
+    a = Decimal(m.group(1))
     op = m.group(2).lower()
-    b = float(m.group(3))
+    b = Decimal(m.group(3))
     if op in ("+", "plus"):
       res = a + b
     elif op in ("-", "minus"):
@@ -2803,7 +2804,7 @@ class RoutedVoiceBrain:
           lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
-      if tool_name == "quick_reply" and not any(asked.match(user_text.strip()) for asked in (_TRIVIAL_QUICK_REPLY_RE, _SIMPLE_MATH_RE)):
+      if tool_name == "quick_reply" and not (_TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()) or _try_eval_simple_math(user_text)):
         # Never let the tiny router invent conversational answers for follow-up statements
         # (e.g. "It's the Shopify CEO."): the brain gets them, with the conversation.
         return _escalate()

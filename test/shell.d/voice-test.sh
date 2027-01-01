@@ -1634,7 +1634,7 @@ assert mode_hc == "local" and gate_cmds == [], (mode_hc, gate_cmds)
 # Deterministic math in quick_reply & control-char stripping in dictate_text
 gate_brain._route_with_confidence = lambda user_text, history=None: ("quick_reply", {"text": "wrong"}, (0.99, 0.0))
 for question, answer in (
-  ("What's 17 times 23?", "391"), ("1.5 plus 2", "3.5"), ("123456.78 plus 0.01", "123456.79"), ("1 divided by 3", "0.33"), ("0.001 minus 0.002", "0"),
+  ("What's 17 times 23?", "391"), ("1.5 plus 2", "3.5"), ("2.675 times 1", "2.68"), ("123456.78 plus 0.01", "123456.79"), ("1 divided by 3", "0.33"), ("0.001 minus 0.002", "0"),
 ):
   assert gate_brain.plan_turn(question, []) == ("local", f"That's {answer}.", None), question
 assert _is_self_echo("No, workspace three.", "Switched to workspace three.", 1.0) is False
