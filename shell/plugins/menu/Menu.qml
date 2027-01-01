@@ -1844,6 +1844,14 @@ Item {
               fillGradient: row.hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
               borderSpec: row.hasCursor ? root.selectedBorderSpec : Border.none()
 
+              // Held down, the row lights up, as a button does.
+              CornerRectangle {
+                anchors.fill: parent
+                visible: mouseArea.pressed && !row.disabled
+                radius: row.radius
+                color: Style.pressedFillFor(root.foreground, Commons.Color.accent)
+              }
+
               CornerRectangle {
                 visible: false
                 width: Style.space(4)
