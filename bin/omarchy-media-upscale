@@ -164,7 +164,7 @@ def verify_decoded_image(path: str, fmt: str) -> None:
 def atomic_write(dst: Path, data: bytes, fmt: str, expected_stat: tuple[int, int, int, int] | None = None) -> None:
   dst.parent.mkdir(parents=True, exist_ok=True)
   mode = stat.S_IMODE(dst.stat().st_mode) if dst.exists() else default_file_mode()
-  fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".tmp")
+  fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=".omarchy-upscale-", suffix=".tmp")
   try:
     with os.fdopen(fd, "wb") as handle:
       handle.write(data)

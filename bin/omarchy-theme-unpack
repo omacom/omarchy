@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Turn a theme's theme.toml into the files Omarchy reads
-# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --check <theme-dir> [mode]
+# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]
 # omarchy:hidden=true
 
 # theme.toml holds a whole theme, light and dark. In the theme omarchy-theme-set
@@ -16,9 +16,11 @@
 #   --colors     print the colors.toml the theme gives in the mode it is in
 #   --modes      print that mode, then any other the theme has
 #   --json       print every mode's settings and full palette, for Theme Studio
+#   --groups     print the name and group of each theme that is in one, for the picker
 #   --check      report what is wrong with a theme that isn't staged
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -301,6 +303,27 @@ def picture(directory):
     return parse
 
 
+# The shell gets a PNG drawn here, never the theme's own SVG, `height` pixels tall
+# or `width` by `height`. It is named by its content, since the shell caches by name.
+def drawn(directory, height, width=None):
+    def parse(value):
+        picture(directory)(value)
+        path = f"{directory}/{value}"
+        shape = ["--width", str(width), "--height", str(height)] if width else ["--height", str(height), "--keep-aspect-ratio"]
+        size = f"{width}x{height}!" if width else f"x{height}"
+        draw = ["rsvg-convert", *shape, path] if value.endswith(".svg") else ["magick", f"png:{path}", "-resize", size, "png:-"]
+        try:
+            image = subprocess.run(draw, check=True, timeout=2, capture_output=True).stdout
+        except (OSError, subprocess.SubprocessError):
+            raise Invalid("names a picture that can't be drawn, or takes too long to")
+        file = f"unpacked/pictures/{hashlib.sha256(image).hexdigest()[:16]}.png"
+        os.makedirs(f"{directory}/unpacked/pictures", exist_ok=True)
+        with open(f"{directory}/{file}", "wb") as target:
+            target.write(image)
+        return file
+    return parse
+
+
 # Each with the name omarchy-hyprland-titlebars has for it.
 def titlebar(section, directory):
     names = {
@@ -440,14 +463,40 @@ def terminals(section):
     return lines if values else {}, font
 
 
-def shell(section):
+# A frame is drawn at twice its size on screen, so it is sharp on a dense display,
+# with `size` as the width of its sides and corners. Its picture is laid out as
+# one in [windows.frame] is.
+def shell_pictures(name, values, directory):
+    values = dict(values)
+    keys = {key: values.pop(key) for key in ("frame_image", "frame_size", "frame_slice", "frame_repeat", "art", "art_height") if key in values}
+    sizes = checked({key: value for key, value in keys.items() if key not in ("frame_image", "art")}, {
+        # The lock field has one height, which has to fit the password too.
+        "frame_size": integer(1, 16 if name == "lock" else 64), "frame_slice": integer(1, 512), "frame_repeat": integer(1, 1024), "art_height": integer(16, 240),
+    }, f"shell.{name}")
+    size, corner = sizes.get("frame_size", 12), sizes.get("frame_slice", 12)
+    side = (2 * corner + sizes.get("frame_repeat", 12)) * size * 2 // corner
+    if "frame_image" in keys and side > 1024:
+        warn(f"shell.{name}.frame_image would be over 1024 pixels a side at that size")
+        del keys["frame_image"]
+    art = sizes.get("art_height", 64)
+    pictures = checked({key: keys[key] for key in ("frame_image", "art") if key in keys}, {
+        "frame_image": drawn(directory, side, side), "art": drawn(directory, art * 2),
+    }, f"shell.{name}")
+    if "frame_image" in pictures:
+        values |= {"frame_image": pictures["frame_image"], "frame_size": size}
+    if "art" in pictures:
+        values |= {"art": pictures["art"], "art_height": art}
+    return values
+
+
+def shell(section, directory):
     lines = []
     for name, values in section.items():
         if not re.fullmatch(KEY, name) or not isinstance(values, dict):
             warn(f"shell.{name} must be a table, such as [shell.menu]")
             continue
         lines.append(f"[{name.replace('_', '-')}]")
-        for key, value in values.items():
+        for key, value in shell_pictures(name, values, directory).items():
             try:
                 check(re.fullmatch(KEY, key), "is not a setting's name")
                 lines.append(f"{key.replace('_', '-')} = {shell_value(value)}")
@@ -456,7 +505,7 @@ def shell(section):
     return lines
 
 
-# --- [bar], [dock] and [desktop] ---
+# --- [bar], [dock], [desktop] and [lock] ---
 
 # A list of ids, or tables of an id and its settings. Only Omarchy's own, and only
 # how they look: the bar would run a command or load a file named in an entry.
@@ -471,38 +520,80 @@ def listed(section, ids, settings):
     return parse
 
 
-def layout_json(document):
+def layout_json(document, directory):
     manifests = [json.load(open(path, encoding="utf-8"))
                  for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True)]
     widgets = listed("bar", [manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]], {
         "app": text("start|end", '"start" or "end"'),
+        "mark": text("text|accent|theme", '"text", "accent" or "theme"'),
+        "mark_size": integer(8, 64),
+        **dict.fromkeys(("image", "image_active", "image_empty"), drawn(directory, 128)),
+        "image_size": integer(6, 48),
         "min_width": integer(16, 2000),
         "max_width": integer(16, 2000),
         "always_show": boolean,
+        "attached": boolean,
         "show_percentage": boolean,
         **dict.fromkeys(("label", "text", "format", "format_alt", "vertical_format", "vertical_format_alt"), WORDS),
     })
     bar = checked(document.get("bar", {}), {
         "position": SIDE, "background": text("opaque|glassy|none", '"opaque", "glassy" or "none"'),
-        **dict.fromkeys(BAR_SECTIONS, widgets),
+        **dict.fromkeys((*BAR_SECTIONS, "widgets"), widgets),
     }, "bar")
     dock = checked(document.get("dock", {}), {
-        "position": SIDE, "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
+        "position": text("top|bottom|left|right|bar", '"top", "bottom", "left", "right" or "bar"'), "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
         "visibility": text("always|first-app|hidden|off", '"always", "first-app", "hidden" or "off"'),
     }, "dock")
+    place = {
+        "position": text("(top|bottom)-(left|right)|top|bottom|left|right|center", "a corner, a side or center"),
+        "offset": integers(2, -4000, 4000),
+    }
+    # The shell reads #aarrggbb.
+    def ink(value):
+        channels = re.search(r"\((\w+)\)", color(value))[1]
+        return "#" + (channels[6:] + channels[:6] if len(channels) == 8 else channels)
+
+    def inks(value):
+        check(not isinstance(value, list) or 1 <= len(value) <= 8, "must be a color or up to 8 of them")
+        return [ink(entry) for entry in value] if isinstance(value, list) else ink(value)
+
+    widget = {
+        **place,
+        "format": WORDS,
+        "font": text(r"[\w-][\w .-]*\.(?:ttf|otf|ttc)", "a file in the theme's fonts folder"),
+        "color": inks,
+        "size": integer(8, 800),
+        "image": drawn(directory, 1024),
+    }
     desktop = checked(document.get("desktop", {}), {
         "side": text("left|right|off", '"left", "right" or "off"'),
         "icons": listed("desktop", ICONS, {"label": WORDS}),
         "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
+        "widgets": listed("desktop.widgets", ("clock", "date", "playing", "picture"), widget),
     }, "desktop")
+    corner = text("(top|bottom)-(left|right)", "top-left, top-right, bottom-left or bottom-right")
+    notifications = checked(document.get("notifications", {}), {"position": corner}, "notifications")
+    osd = checked(document.get("osd", {}), {
+        "position": text("(top|bottom)(-(left|right))?|center", "top, bottom, a corner or center"),
+    }, "osd")
+    lock = checked(document.get("lock", {}), {
+        "layout": text("field|clock|corner|splash", '"field", "clock", "corner" or "splash"'), "blur": boolean,
+        # A stranger can read the lock screen, so it doesn't say what is playing.
+        **place, "widgets": listed("lock.widgets", ("clock", "date", "picture"), widget),
+    }, "lock")
+    if lock.keys() & {"position", "offset", "widgets"}:
+        lock.setdefault("layout", "theme")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
+        if bar.pop("widgets", None):
+            warn("bar.widgets is for the user's own bar, and this theme lists its own")
     # null takes away what the user's shell.json has for the same thing.
     for section, key, other in ((bar, "layout", "id"), (bar, "background", "transparent"), (dock, "background", "backdrop"),
                                 (dock, "visibility", "autohide"), (desktop, "icons", "list")):
         if key in section:
             section.setdefault(other, None)
-    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop)) if section}
+    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop), ("lock", lock),
+                                          ("notifications", notifications), ("osd", osd)) if section}
 
 
 # --- The file as a whole ---
@@ -520,10 +611,14 @@ WORDS = text(r"[^<>&\x00-\x09\x0b-\x1f]{1,100}", "up to 100 letters, without <, 
 BAR_SECTIONS = {"left": "left", "center_begin": "centerBegin", "center": "center", "center_end": "centerEnd",
                 "right": "right", "tray": "tray"}
 ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browser", "settings", "trash")
+# The roles omarchy-theme-icon-palette works out, for a theme to set itself.
+ICON_COLORS = ("main", "main_end", "mark", "paper", "body", "edge", "ink", "shadow", "contrast", "red", "orange")
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
-THEME = {"name": LINE, "author": LINE, "description": LINE, "mode": MODE}
+# The picker keeps a group's previews in a folder of this name.
+GROUP = text(r"[^\x00-\x1f/.][^\x00-\x1f/]{0,39}", "up to 40 letters, without a slash or a dot at the start")
+THEME = {"name": LINE, "author": LINE, "description": LINE, "group": GROUP, "mode": MODE}
 
 
 def load(path, chosen=None):
@@ -561,19 +656,30 @@ def mode_of(colors):
     return "light" if value and sum(bytes.fromhex(value[0])) > 382 else "dark"
 
 
+# Leaves the palette with the names it gives, which the other settings may use.
 def colors_toml(document, mode):
-    lines = [f'mode = "{mode}"'] if mode else []
+    global palette
+    colors = {"mode": mode} if mode else {}
     for key, value in table(document.get("colors", {}), "colors").items():
         if key == "mode" or not re.fullmatch(KEY, key):
             warn(f"unknown setting colors.{key}")
         elif key.startswith("hyprland_") and isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%-]*", value, re.ASCII):
-            lines.append(f'{key} = "{value}"')
+            colors[key] = value
         elif isinstance(value, str) and re.fullmatch(COLOR, value):
             # Some apps take nothing but #rrggbb.
-            lines.append(f'{key} = "#{re.search("[0-9A-Fa-f]{6}", value)[0]}"')
+            colors[key] = f'#{re.search("[0-9A-Fa-f]{6}", value)[0]}'
         else:
             warn(f"colors.{key} must be a color")
-    return "\n".join(lines) + "\n"
+
+    def written():
+        return "".join(f'{key} = "{value}"\n' for key, value in colors.items())
+    with tempfile.TemporaryDirectory() as scratch:
+        write(f"{scratch}/colors.toml", written())
+        palette = read_colors(f"{scratch}/colors.toml", "--all")
+    icons = table(document.get("icons", {}), "icons")
+    for role, value in checked({key: icons[key] for key in icons if key != "name"}, dict.fromkeys(ICON_COLORS, color), "icons").items():
+        colors[f"icon_{role}"] = f'#{re.search("[0-9A-Fa-f]{6}", value)[0]}'
+    return written()
 
 
 # A theme may be kept elsewhere and linked in, and a link is replaced, never
@@ -646,13 +752,11 @@ def neovim(section):
 
 
 def unpack(directory, untrusted, chosen=None):
-    global palette
     document, mode, _ = load(f"{directory}/theme.toml", chosen)
     remove_older_files(directory)
 
     colors = f"{directory}/colors.toml"
     write(colors, colors_toml(document, mode))
-    palette = read_colors(colors, "--all")
     missing = [name for name in HUES if not palette.get(name)]
     if "background" in missing or "foreground" in missing:
         sys.exit("theme.toml: has no [colors] with a background and a foreground")
@@ -677,7 +781,7 @@ def unpack(directory, untrusted, chosen=None):
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
-    settings["shell.toml"] = shell(table(document.get("shell", {}), "shell"))
+    settings["shell.toml"] = shell(table(document.get("shell", {}), "shell"), directory)
     for file, lines in settings.items():
         if lines:
             write(f"{directory}/unpacked/settings/{file}", "\n".join(lines) + "\n")
@@ -705,19 +809,22 @@ def unpack(directory, untrusted, chosen=None):
 
     # What stands in for the user's own pick while the theme is on.
     cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
-    for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout")),
+    # The colors in [icons] are in colors.toml.
+    icons = checked({key: value for key, value in table(document.get("icons", {}), "icons").items() if key == "name"},
+                    {"name": text(r"[\w][\w .+-]{0,99}", "an icon set's name")}, "icons")
+    for file, value in (("cursors", cursors.get("name")), ("icons", icons.get("name")), ("layout", layout.get("layout")),
                         ("fontconfig.conf", theme_fonts(font, titlebar_font))):
         if value:
             write(f"{directory}/unpacked/{file}", value + "\n")
-    if arranged := layout_json(document):
+    if arranged := layout_json(document, directory):
         write(f"{directory}/unpacked/shell.json", json.dumps(arranged) + "\n")
     checked(document.get("branding", {}), {
         "about": branding(directory, "about", ("--width", "54", "--height", "26")),
         "screensaver": branding(directory, "screensaver", ()),
     }, "branding")
 
-    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
-             "bar", "dock", "desktop"}
+    known = {"branding", "cursors", "icons", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
+             "bar", "dock", "desktop", "lock", "notifications", "osd"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 
@@ -751,6 +858,14 @@ if __name__ == "__main__":
     elif len(args) == 2 and args[0] == "--modes":
         _, mode, others = load(args[1])
         print("\n".join(filter(None, [mode, *others])))
+    elif len(args) > 1 and args[0] == "--groups":
+        for path in args[1:]:
+            try:
+                with open(path, "rb") as file:
+                    group = GROUP(tomllib.load(file)["theme"]["group"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            print(os.path.basename(os.path.dirname(path)), group, sep="\t")
     elif len(args) == 2 and args[0] == "--json":
         print(json.dumps(describe(args[1]), default=str))
     elif len(args) in (2, 3) and args[0] == "--check":
@@ -759,4 +874,4 @@ if __name__ == "__main__":
         unpack(STAGED, bool(args))
     else:
         sys.exit("Usage: omarchy-theme-unpack [--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | "
-                 "--json <theme.toml> | --check <theme-dir> [mode]")
+                 "--json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]")

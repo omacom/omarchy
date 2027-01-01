@@ -17,6 +17,18 @@ An encrypted install has two passwords: one unlocks the drive at boot, the other
 - If a change is interrupted, run _Update > Password_ again. It asks for the password that unlocks the drive now, finishes the change, and sets your login password to it.
 - To change the password of another encrypted drive, run `omarchy drive password` in a terminal.
 
+## Sharing a computer
+
+_Setup > Users > Add_ gives someone else an account on your computer. Everyone picks a password of their own, and that password is all it takes to say who you are: type yours when the computer starts and it opens your desktop, type theirs and it opens theirs. The login screen works the same way.
+
+To change person, lock the screen and have them type their password. Your desktop stays open behind theirs, and comes back as you left it when you lock theirs and type yours. The people icon at the right end of the top bar shows who is signed in and how much space everyone's files take; picking someone there locks the screen for you. Shutting down or restarting warns you when somebody else is still signed in.
+
+- **Administrators** can change the system and add or delete people. **Standard** users can't.
+- Each password must be different from everyone else's. An administrator can set a new one for anybody under _Setup > Users_. Standard users change their own under _Update > Password_, unless the computer is encrypted, where an administrator does it.
+- On an encrypted computer every person's password opens the disk, so the disk is only as safe as the weakest of them. Accounts keep people out of each other's files in everyday use, but someone who can open the disk and knows how can read everything on it, so share a computer with people you trust.
+- Disk Lock (below) works for one person. Adding a second turns it off, along with its recovery key.
+- When you delete someone, their password stops opening the disk. You can keep their files, which then become yours.
+
 ## Passwordless sudo
 
 Sometimes you want `sudo` to stop asking, most often when an AI agent is doing a long stretch of system work for you. _Setup > Security > Passwordless Sudo_ turns that on, and it stays on, across reboots too, until you turn it off. A warning icon, red in most themes, sits beside the other indicators in the top bar the whole time. Click it, or run the command again, to turn passwordless sudo off. From a terminal, it's `omarchy security passwordless sudo`.
@@ -33,7 +45,7 @@ Turning it on gives you a recovery key, unless the disk already has one. Save it
 
 ## Passwordless login
 
-Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop. Waking from sleep stops asking for your password too. It stays on, with a warning icon in the top bar, until you click that icon or run it again to turn it off, which removes the key from the disk.
+Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop. Waking from sleep or from an idle screen stops asking for your password too, so you're only asked when you locked the screen yourself. It stays on, with a warning icon in the top bar, until you click that icon or run it again to turn it off, which removes the key from the disk.
 
 While it's on, the encryption no longer protects the machine against someone who takes it: the key travels with it. Turn it on only for as long as you need it. (For hands-off installs of such machines, see [unattended installs](06-unattended-installs.md).)
 
@@ -83,7 +95,7 @@ Two more things are locked down that you might expect to be open:
 
 ## Where your software comes from
 
-By default, Omarchy only relies on packages from Arch's own core/extra/multilib repositories (Arch Linux ARM's on ARM machines) and its own Omarchy Package Repository. You can install software from the AUR, but the base install doesn't. Only a few optional installs, like the third-party browsers, pull from the AUR.
+By default, Omarchy only relies on packages from Arch's own core/extra/multilib repositories (Arch Linux ARM's on ARM machines) and its own Omarchy Package Repository. The built-in browser and editor installers also use these repositories. You can still install software from the AUR using _Install > AUR_.
 
 Omarchy's distribution infrastructure (the ISOs, the Omarchy packages, the Arch mirror) is hosted on Cloudflare's CDN, behind its DDoS protection, which keeps it available. Everything is signed, see [signing keys](#signing-keys).
 
@@ -141,7 +153,7 @@ Then check each of these:
 
    If it prints nothing, you're ready. If it reports a problem, fix it (see [Troubleshooting](#troubleshooting)) and run the check again.
 
-2. If you've already set up Omarchy Secure Boot and kept its keys, or you manage your keys with `sbctl`, skip to step 3. If you rely on other custom Secure Boot keys, stop here and check with whoever manages those keys. Clearing them can stop another operating system from booting. Otherwise, reboot into your UEFI settings with `systemctl reboot --firmware-setup`, clear all Secure Boot keys as shown in the table below, then save and exit.
+2. If you've already set up Omarchy Secure Boot and kept its keys, or you manage your keys with `sbctl`, skip to step 3. If you rely on other custom Secure Boot keys, stop here and check with whoever manages those keys. Changing them can stop another operating system from booting. Otherwise, reboot into your UEFI settings with `systemctl reboot --firmware-setup` and follow the steps for your firmware below to enter Setup Mode. Save your final changes and boot Omarchy.
 
 3. Back in Omarchy, enroll the Secure Boot keys:
 
@@ -165,7 +177,7 @@ Then check each of these:
 
 ### Clearing Secure Boot keys
 
-Choose the option that clears **all** keys. Don't choose **Restore Factory Keys**, **Reset All Keys**, or **Reset BIOS Defaults**. Menu names vary between models, so check your computer's manual if you can't find it.
+Use the steps for your firmware to enter Setup Mode. On other brands, choose the option that clears **all** Secure Boot keys. Choose **Restore Factory Keys** only when those steps call for it. Avoid **Reset All Keys** and **Reset BIOS Defaults**. Menu names vary between models, so check your computer's manual if you can't find the option.
 
 | Brand | Where to find it |
 |---|---|
@@ -176,7 +188,7 @@ Choose the option that clears **all** keys. Don't choose **Restore Factory Keys*
 | **Gigabyte / AORUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Reset to Setup Mode_. Answer no if it offers to **Reset without saving**. |
 | **ASRock** | _Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
 | **HP / OMEN** | _Security > Secure Boot Configuration_ (or _Boot Options_ on OmniBook): **Clear All Secure Boot Keys**, then confirm when you reboot. |
-| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Leave **Enforce Secure Boot** on. |
+| **Framework** | _Security > Secure Boot > PK Options_: delete only the **Platform Key (PK)**. Leave **Enforce Secure Boot** as it is while deleting the PK. Avoid **Erase all Secure Boot Settings**, which can hide the Secure Boot state from Linux on affected firmware. If you already erased the keys, turn **Enforce Secure Boot** off, choose **Restore Secure Boot to Factory Settings**, then save and boot Omarchy once. Return to firmware to delete the PK and leave **Enforce Secure Boot** off until Omarchy enrolls its keys. After enrolling and rebooting, turn **Enforce Secure Boot** back on in UEFI if Secure Boot stays off. |
 
 ### Windows and BitLocker
 
@@ -214,7 +226,7 @@ manage-bde -protectors -enable C:
 | TPM 2.0 is missing | Turn on **TPM 2.0** (Intel PTT or AMD fTPM) in your UEFI settings. If there's a PCR bank setting, choose **SHA-256**. |
 | IOMMU is unavailable | Turn on **Intel VT-d** or **AMD-Vi** in your UEFI settings. |
 | `iommu.passthrough=0 missing or overridden` | Run `sudo omarchy boot rebuild` and reboot. |
-| An `immutable` key error during enrollment | Your firmware may have cleared only one key. If you're setting up with new keys, use the option that clears **all** Secure Boot keys. |
+| An `immutable` key error during enrollment | An existing firmware key may be blocking enrollment. If you're setting up with new keys, follow the [instructions for your firmware](#clearing-secure-boot-keys) to enter Setup Mode. |
 | Setup keeps asking you to clear the keys, or the UEFI offers only **Audit Mode** | On affected Dell firmware, clear all Secure Boot keys and select **Audit Mode** in UEFI. On XPS 13 DX13260 InsydeH2O firmware (_Security_ tab), set **Secure Boot** to **Enabled**, **Select Secure Mode** to **Audit Mode**, then under _Expert Key Management_ set **Custom Mode** to **Enabled** and **Delete all Keys** to **YES**, and accept the confirmation code shown on reboot. Secure Boot enforcement stays off while the firmware is in Audit Mode. Boot Omarchy and open _Setup > Security > Secure Boot_. Choose **Re-enroll Secure Boot keys** if offered, then confirm **Enable Secure Boot now?** and follow the wizard's reboot instructions. |
 | `SecureBoot=0` after rebooting | Turn on **Secure Boot** in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**. |
 | An `extra signature` error | Another tool, such as `sbctl sign`, re-signed Omarchy's boot files. Run `sudo omarchy boot secure status` and use `sudo sbctl remove-file <path>` for each path listed on the `sbctl tracking` line. If the error names the kernel, reinstall it with `sudo pacman -S linux-omarchy`. If it names the loader, run `sudo pacman -S systemd-boot-omarchy-signed`. Then run `sudo omarchy boot rebuild`. Don't use `sbctl sign` on Omarchy's files. |

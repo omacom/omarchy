@@ -1,14 +1,17 @@
+pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
 import "Model.js" as Model
 
-Item {
+Singleton {
   id: root
 
-  property var settings: ({})
-  property bool panelOpen: false
+  // Share pending commands across screens. Only polling follows the open panel.
+  property QtObject panel: null
+  readonly property bool sessionLocked: !!(panel && panel.bar && panel.bar.sessionLocked)
+  readonly property bool panelOpen: !!(panel && panel.opened) && !sessionLocked
 
   property bool installed: false
   property bool checkedInstall: false
@@ -23,12 +26,15 @@ Item {
   property var host: ({ memUsedBytes: 0, memTotalBytes: 0 })
   property string pendingVmName: ""
   property string actionStatus: ""
+  property string actionError: ""
   property string lastError: ""
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 5, 2, 3600)
   readonly property bool canLaunchScratch: installed && daemonRunning && hasBaseImage
+  readonly property bool needsBaseImage: installed && daemonRunning && !hasBaseImage
   readonly property bool canOpenApp: appInstalled || installed
   readonly property bool actionBusy: actionProcess.running
+  readonly property bool pollingTimersRunning: openRefreshTimer.running || delayedRefresh.running || settleTimer.running
   readonly property string statusText: Model.headerBadge(installed, daemonRunning, runningCount, pool)
 
   property string _locateOutput: ""
@@ -36,12 +42,14 @@ Item {
   property string _statusError: ""
   property bool _statusFallback: false
   property bool _refreshQueued: false
+  property bool _autoStartAttempted: false
   property string _actionOutput: ""
   property string _actionError: ""
   property string _vmsSig: "[]"
   property var _pendingOpenArgs: null
 
   function setting(name, fallback) {
+    var settings = panel?.settings
     var value = settings ? settings[name] : undefined
     return value === undefined || value === null ? fallback : value
   }
@@ -60,6 +68,7 @@ Item {
   }
 
   function showActionStatus(text) {
+    actionError = ""
     actionStatus = String(text || "")
     if (actionStatus !== "") actionStatusTimer.restart()
   }
@@ -81,6 +90,7 @@ Item {
   }
 
   function refresh(recheck) {
+    if (sessionLocked) return
     if (!installed || (recheck === true && !appInstalled)) {
       if (locateProcess.running || statusProcess.running) {
         _refreshQueued = true
@@ -178,6 +188,7 @@ Item {
     var name = String(vmName || "").trim()
     if (!installed || !daemonRunning || name === "" || actionProcess.running) return
     pendingVmName = name
+    actionError = ""
     lastError = ""
     actionStatus = message
     actionStatusTimer.stop()
@@ -204,6 +215,14 @@ Item {
 
     if (!installed) return false
 
+    if (extra.indexOf("--templates") >= 0) {
+      lastError = ""
+      execInTerminal([omamoxBin, "image", "pull", "omarchy-cloud"])
+      showActionStatus(I18n.t("vm.pullingCloud"))
+      kickSettle()
+      return true
+    }
+
     var vmIdx = extra.indexOf("--vm")
     var vmName = vmIdx >= 0 && vmIdx + 1 < extra.length ? extra[vmIdx + 1] : ""
     var tabIdx = extra.indexOf("--tab")
@@ -224,7 +243,29 @@ Item {
     return true
   }
 
-  onPanelOpenChanged: if (!panelOpen) {
+  function openTemplates() {
+    if (!canOpenApp) return false
+    return openApp(["--templates"])
+  }
+
+  function maybeAutoStartDaemon() {
+    if (!panelOpen || !installed || daemonRunning || _autoStartAttempted || daemonStartProcess.running) return
+    _autoStartAttempted = true
+    daemonStartProcess.command = [
+      "bash", "-c",
+      'command -v systemctl >/dev/null 2>&1 && [ "$(systemctl --user show -p LoadState --value omamox.service 2>/dev/null)" = "loaded" ] && (systemctl --user enable --now omamox.service 2>/dev/null || systemctl --user start omamox.service 2>/dev/null)'
+    ]
+    daemonStartProcess.running = true
+  }
+
+  onPanelOpenChanged: {
+    if (panelOpen) {
+      refresh(true)
+      return
+    }
+    // A failure that arrives while hidden must survive the next status refresh.
+    if (!(panel && panel.opened)) actionError = ""
+    _refreshQueued = false
     delayedRefresh.stop()
     settleTimer.stop()
     settleTimer.ticks = 0
@@ -295,7 +336,7 @@ Item {
       if (exitCode === 0 && cliPath !== "") {
         root.omamoxBin = cliPath
         root.installed = true
-        root.pollStatus(false)
+        if (!root.sessionLocked) root.pollStatus(false)
       } else {
         root.installed = false
         root.clearRuntimeState()
@@ -303,7 +344,7 @@ Item {
       if (root._pendingOpenArgs !== null) {
         var pending = root._pendingOpenArgs
         root._pendingOpenArgs = null
-        root.openApp(pending)
+        if (!root.sessionLocked) root.openApp(pending)
       }
     }
   }
@@ -321,8 +362,10 @@ Item {
         root.applyStatus(stdout)
       } else if (!root._statusFallback) {
         // Older omamox binary without `panel-status` — fall back to `ls --json`.
-        root.pollStatus(true)
-        return
+        if (!root.sessionLocked) {
+          root.pollStatus(true)
+          return
+        }
       } else {
         root.clearRuntimeState()
         var errText = stderr || stdout
@@ -332,7 +375,24 @@ Item {
           root.lastError = ""
         }
       }
-      if (root._refreshQueued) root.refresh()
+      if (root.panelOpen && root.installed && !root.daemonRunning) {
+        root.maybeAutoStartDaemon()
+      }
+      if (root._refreshQueued) {
+        root._refreshQueued = false
+        if (!root.sessionLocked) root.refresh()
+      }
+    }
+  }
+
+  Process {
+    id: daemonStartProcess
+    running: false
+    command: []
+    onExited: function(exitCode) {
+      if (exitCode === 0 && root.panelOpen) {
+        root.kickSettle()
+      }
     }
   }
 
@@ -346,13 +406,8 @@ Item {
       var stdout = String(actionStdout.text || root._actionOutput || "")
       var stderr = String(actionStderr.text || root._actionError || "")
       root.pendingVmName = ""
-      if (exitCode !== 0) {
-        root.actionStatus = ""
-        root.lastError = root.elideStatus(stderr || stdout || I18n.t("vm.commandFailed"))
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-      }
+      root.actionStatus = ""
+      root.actionError = exitCode === 0 ? "" : root.elideStatus(stderr || stdout || I18n.t("vm.commandFailed"))
       root.kickSettle()
     }
   }

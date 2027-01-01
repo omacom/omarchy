@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -270,8 +271,23 @@ BarWidget {
         Layout.topMargin: firstGuest && root.vertical ? Style.space(6) : 0
 
         bar: root.bar
+        // A theme's own picture for each workspace takes the number's place.
+        readonly property string picture: String((shown ? root.setting("imageActive", "") : occupied ? "" : root.setting("imageEmpty", "")) || root.setting("image", ""))
+        labelVisible: picture === ""
+
+        Image {
+          anchors.centerIn: parent
+          visible: parent.picture !== ""
+          source: visible ? "file://" + Commons.Color.currentThemePath + "/" + parent.picture : ""
+          height: Style.space(root.setting("imageSize", 14))
+          width: Style.space(20)
+          fillMode: Image.PreserveAspectFit
+          mipmap: true
+          scale: parent.pressScale
+        }
+
         text: shown ? root.modeGlyph(root.activeMode) : (slot === root.slots ? "0" : String(slot))
-        opacity: occupied || shown ? 1 : 0.5
+        opacity: occupied || shown || root.setting("imageEmpty", "") !== "" ? 1 : 0.5
         horizontalMargin: 6
         verticalPadding: 6
         fixedWidth: root.vertical ? root.barSize : Style.space(20)

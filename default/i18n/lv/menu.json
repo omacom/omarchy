@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Fonts"
   },
-  "appearance.font.install": {
-    "label": "Instalēt",
-    "title": "Instalēt fontu"
-  },
   "appearance.top-bar": {
     "label": "Izvēlņu josla"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktēšana",
-    "title": "Noklusējuma diktēšana"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminālis",
     "title": "Noklusējuma terminālis"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Redaktors"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Spēles"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Izslēgt skārienekrānu"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Tastatūra"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Ķīna"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Izslēgt gcr aģentu"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice efekts"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniskās lentes"
@@ -1443,7 +1399,7 @@
     "label": "Aptumsuma oreols"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Noklusējuma balss"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "Diska bloķēšana",
     "description": "Ļauj disku atvērt tikai šajā datorā, izmantojot tā TPM drošības mikroshēmu"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice smadzenes"
   },
   "setup.default.voice.install": {
     "label": "Instalēt"
@@ -1722,10 +1675,87 @@
   "appearance.sounds.startup.off": {
     "label": "Izslēgts"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Vairāk"
+  },
+  "install.ai.service": {
+    "label": "Pakalpojums"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Pakalpojums",
+    "title": "Noņemt"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Lode"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloki"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Joslas"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tēma"
+  },
+  "setup.dictation": {
+    "label": "Diktēšana"
+  },
+  "setup.dictation.words": {
+    "label": "Vārdi"
+  },
+  "setup.dictation.engine": {
+    "label": "Dzinējs",
+    "title": "Diktēšanas dzinējs"
+  },
+  "setup.dictation.live": {
+    "label": "Tiešraide"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Ekskursija ar Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Redzamie īsinājumtaustiņi ieslēgti"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Redzamie īsinājumtaustiņi izslēgti"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Lietotāji"
+  },
+  "setup.users.add": {
+    "label": "Pievienot"
   }
 }
