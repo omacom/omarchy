@@ -330,7 +330,7 @@ update_packages >>"$test_tmp/packages.log" 2>&1
 pass "package upgrade requires a working boot core after an old updater pulls Go wrappers"
 
 # When omarchy-update-dev fails to rebuild omarchy-boot-core after a pull with no
-# packaged fallback, abort before pacman while keeping the existing checkout core intact.
+# packaged fallback, drop the stale core and abort — and keep blocking retries until fixed.
 install -m755 "$test_tmp/broken-go" "$stub_bin/go"
 git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m boot-abort
 git -C "$test_tmp/other-checkout" push -q
@@ -338,13 +338,22 @@ if OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PAT
   "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/boot-abort.err"; then
   fail "omarchy-update-dev continued when omarchy-boot-core failed with no packaged fallback"
 fi
-[[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-core-ok" ]] ||
-  fail "omarchy-update-dev deleted the existing omarchy-boot-core when aborting"
+[[ ! -e $git_work/bin/omarchy-boot-core && ! -e $git_work/bin/omarchy-theme-core ]] ||
+  fail "omarchy-update-dev left a stale core after a failed rebuild"
 grep -Fq "Error: couldn't build omarchy-boot-core" "$test_tmp/boot-abort.err" ||
   fail "omarchy-update-dev did not explain boot core abort" "$(cat "$test_tmp/boot-abort.err")"
-pass "omarchy-update-dev aborts without deleting an existing boot core when no packaged fallback exists"
+if OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1; then
+  fail "retrying omarchy-update-dev bypassed the missing boot core check"
+fi
+pass "omarchy-update-dev drops a stale boot core on abort and keeps blocking retries"
 
 # With a packaged fallback, omarchy-update-dev drops the stale checkout boot core and falls back.
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null
+[[ -x $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev did not rebuild boot core once Go recovered"
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
 printf '#!/bin/bash\necho packaged-boot-ok\n' >"$test_tmp/sys-bin-empty/omarchy-boot-core"
 chmod +x "$test_tmp/sys-bin-empty/omarchy-boot-core"
 git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m boot-fallback

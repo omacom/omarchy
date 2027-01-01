@@ -9,11 +9,7 @@ set -e
 # building them. Kernel hooks need the boot core during this transaction.
 if [[ $OMARCHY_PATH != "/usr/share/omarchy" && -f $OMARCHY_PATH/cmd/omarchy-boot/go.mod &&
       ! -x $OMARCHY_PATH/bin/omarchy-boot-core ]]; then
-  if [[ -x $OMARCHY_PATH/bin/omarchy-dev-build-cores ]]; then
-    "$OMARCHY_PATH/bin/omarchy-dev-build-cores"
-  else
-    omarchy-dev-build-cores
-  fi
+  omarchy-dev-build-cores
 fi
 
 # Arch split .NET 10 out of dotnet-runtime when 11 took the name, and pacman won't pull it in for Pinta by itself.

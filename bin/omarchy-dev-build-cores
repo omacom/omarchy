@@ -20,6 +20,7 @@ build_go="$OMARCHY_PATH/bin/omarchy-dev-build-go"
 [[ -x $build_go ]] || build_go="$script_dir/omarchy-dev-build-go"
 system_bin_dir="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
 tmp_core=""
+status=0
 trap 'rm -f -- "${tmp_core:-}"' EXIT
 
 for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
@@ -44,14 +45,14 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
     echo "Warning: couldn't rebuild ${name}-core (requires Go); keeping existing checkout binary since HEAD did not change." >&2
     continue
   fi
+  rm -f -- "$core"
   if [[ -n $system_bin_dir && -x $system_bin_dir/${name}-core ]]; then
-    rm -f -- "$core"
     echo "Warning: couldn't build ${name}-core, which takes Go. Falling back to $system_bin_dir/${name}-core." >&2
   elif [[ $name == "omarchy-boot" ]]; then
     echo "Error: couldn't build omarchy-boot-core and no packaged copy is installed. Fix the Go build and rerun omarchy update before upgrading kernels." >&2
-    exit 1
+    status=1
   else
-    rm -f -- "$core"
     echo "Warning: couldn't build ${name}-core (requires Go); continuing so system package updates can supply it." >&2
   fi
 done
+exit "$status"

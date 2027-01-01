@@ -27,9 +27,7 @@ fi
 before_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 git -C "$OMARCHY_PATH" pull --ff-only
 # Run the build logic from the revision we just pulled.
-if [[ -x $OMARCHY_PATH/bin/omarchy-dev-build-cores ]]; then
-  "$OMARCHY_PATH/bin/omarchy-dev-build-cores" "$before_head"
-else
-  script_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
-  "$script_dir/omarchy-dev-build-cores" "$before_head"
-fi
+script_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+build_cores="$OMARCHY_PATH/bin/omarchy-dev-build-cores"
+[[ -x $build_cores ]] || build_cores="$script_dir/omarchy-dev-build-cores"
+"$build_cores" "$before_head"
