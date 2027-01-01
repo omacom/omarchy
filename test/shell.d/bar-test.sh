@@ -781,6 +781,10 @@ assertEqual(bar.sectionEndMargin([], true, true, 2, 6, 8), 8, 'an empty section 
 // An odd gap splits unevenly, and two neighbours still add up to it.
 assertEqual(bar.pillGapLead(7), 3, 'an odd gap puts the smaller half before a pill')
 assertEqual(bar.pillGapLead(6), 3, 'an even gap splits evenly')
+assertDeepEqual(bar.pillEnds('solo', 4, 7), { lead: 7, trail: 8, gapLead: 3, gapTrail: 4 }, 'a pill of its own has both ends')
+assertDeepEqual(bar.pillEnds('first', 4, 6, 2), { lead: 7, trail: 0, gapLead: 3, gapTrail: 3 }, 'a dragged widget in a shared pill leaves its end whole')
+assertDeepEqual(bar.pillEnds('solo', 4, 6, 4), { lead: 2, trail: 2, gapLead: 2, gapTrail: 2 }, 'a dragged pill has only its share of the ends')
+assertDeepEqual(bar.pillEnds('solo', 4, 6, 0), { lead: 0, trail: 0, gapLead: 0, gapTrail: 0 }, 'a dragged pill folds away whole')
 assertEqual(bar.sectionEndMargin([true], false, true, 2, 7, 8), -1, 'the start of a section takes the smaller half of an odd gap')
 assertEqual(bar.sectionEndMargin([true], true, true, 2, 7, 8), -2, 'the end of a section takes the larger half of an odd gap')
 

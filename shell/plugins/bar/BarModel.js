@@ -929,6 +929,24 @@ function pillGapLead(pillGap) {
   return Math.floor(pillGap / 2)
 }
 
+// What a slot adds around its widget for its pill: the padding plus its half
+// of the gap, at each end the pill has there. A dragged widget in a pill of
+// its own takes only `room` of the two ends together, its place's share of
+// them, so the pill folds away at one place as it opens at the next.
+function pillEnds(role, padding, gap, room) {
+  var gapLead = pillGapLead(gap)
+  var gapTrail = gap - gapLead
+  var lead = pillStartsRound(role) ? padding + gapLead : 0
+  var trail = pillEndsRound(role) ? padding + gapTrail : 0
+  if (role === "solo" && room !== undefined && lead + trail > 0) {
+    lead = Math.round(room * lead / (lead + trail))
+    trail = room - lead
+    gapLead = Math.min(gapLead, lead)
+    gapTrail = Math.min(gapTrail, trail)
+  }
+  return { lead: lead, trail: trail, gapLead: gapLead, gapTrail: gapTrail }
+}
+
 function pillStartsRound(role) {
   return role === "solo" || role === "first"
 }
@@ -994,6 +1012,7 @@ if (typeof module !== "undefined") {
     pillEndsRound: pillEndsRound,
     sectionEndMargin: sectionEndMargin,
     pillGapLead: pillGapLead,
+    pillEnds: pillEnds,
     blendHex: blendHex,
     contrastRatio: contrastRatio,
     pickTextColor: pickTextColor,
