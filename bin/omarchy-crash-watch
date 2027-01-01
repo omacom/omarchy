@@ -41,6 +41,7 @@ readonly ignore_pattern=${OMARCHY_CRASH_IGNORE:-}
 
 declare -A last_notified
 declare -A last_oom_notified
+declare -A seen_oom_cursors=()
 last_oom_at=0
 
 # Resolve a systemd USER_UNIT (such as
@@ -136,6 +137,134 @@ oom_unit_survived() {
   [[ $policy == "continue" && $state == "active" ]]
 }
 
+is_container_scope() {
+  [[ $1 =~ ^(libpod|docker)-[0-9a-f]{12,}\.scope$ ]]
+}
+
+# True when a cgroup v2 path is this user's unit itself or a descendant of it.
+memcg_in_user_unit() {
+  local path=$1 unit=$2
+  local prefix="/user.slice/user-${UID}.slice/user@${UID}.service/"
+
+  [[ $path == "$prefix"* ]] || return 1
+  [[ $path != *"/../"* && $path != *"/.." ]] || return 1
+  [[ $path == *"/$unit" || $path == *"/$unit/"* ]]
+}
+
+# Return 0 only when the kernel journal confirms this container scope hit its
+# own cgroup memory limit (CONSTRAINT_MEMCG with oom_memcg at or inside the
+# scope). Fails open (returns 1) on system-wide OOMs, parent-slice limits,
+# unreadable kernel logs, or ambiguous same-burst kills.
+container_hit_own_memory_limit() {
+  local unit=$1 event_rt_us=$2 boot_id=$3
+  local event_sec since_sec until_sec attempt seen_cursor
+  local cursor k_rt_us msg constraint oom_memcg task_memcg
+  local best_cursor="" best_diff="" best_is_self=0
+  local has_non_self=0 matched_any=0 diff is_self
+  local -a query_args
+
+  is_container_scope "$unit" || return 1
+
+  if [[ $event_rt_us =~ ^[0-9]{7,}$ ]]; then
+    event_sec=$(( event_rt_us / 1000000 ))
+  else
+    event_rt_us=$(( EPOCHSECONDS * 1000000 ))
+    event_sec=$EPOCHSECONDS
+  fi
+  since_sec=$(( event_sec - 3 ))
+  until_sec=$(( event_sec + 3 ))
+
+  if (( ${#seen_oom_cursors[@]} > 100 )); then
+    for seen_cursor in "${!seen_oom_cursors[@]}"; do
+      (( event_sec - seen_oom_cursors[$seen_cursor] > 60 )) && unset "seen_oom_cursors[$seen_cursor]"
+    done
+  fi
+
+  query_args=(-o json --no-pager --since "@$since_sec" --until "@$until_sec" --grep='^oom-kill:' _TRANSPORT=kernel)
+  [[ $boot_id != "-" ]] && query_args+=("_BOOT_ID=$boot_id")
+
+  for attempt in 1 2; do
+    best_cursor=""
+    best_diff=""
+    best_is_self=0
+    has_non_self=0
+    matched_any=0
+
+    while IFS=$'\t' read -r cursor k_rt_us msg; do
+      [[ -n $cursor && $cursor != "-" && -n ${seen_oom_cursors[$cursor]:-} ]] && continue
+      [[ $msg == oom-kill:constraint=* ]] || continue
+
+      constraint=""
+      oom_memcg=""
+      task_memcg=""
+      [[ $msg =~ constraint=([^,]+) ]] && constraint=${BASH_REMATCH[1]}
+      if [[ $msg == *",oom_memcg="*",task_memcg="* ]]; then
+        oom_memcg=${msg#*,oom_memcg=}
+        oom_memcg=${oom_memcg%%,task_memcg=*}
+      fi
+      if [[ $msg == *",task_memcg="*",task="* ]]; then
+        task_memcg=${msg#*,task_memcg=}
+        task_memcg=${task_memcg%%,task=*}
+      fi
+
+      # Match only kernel records for a task killed inside this container scope.
+      memcg_in_user_unit "$task_memcg" "$unit" || continue
+
+      if [[ $k_rt_us =~ ^[0-9]{7,}$ ]]; then
+        diff=$(( event_rt_us - k_rt_us ))
+        (( diff < 0 )) && diff=$(( -diff ))
+        (( diff <= 3000000 )) || continue
+      else
+        diff=0
+      fi
+
+      matched_any=1
+      is_self=0
+      if [[ $constraint == "CONSTRAINT_MEMCG" ]] &&
+         memcg_in_user_unit "$oom_memcg" "$unit" &&
+         [[ $task_memcg == "$oom_memcg" || $task_memcg == "$oom_memcg/"* ]]; then
+        is_self=1
+      elif (( diff <= 500000 )); then
+        has_non_self=1
+      fi
+
+      if [[ -z $best_diff ]] || (( diff < best_diff )); then
+        best_diff=$diff
+        best_cursor=$cursor
+        best_is_self=$is_self
+      fi
+    done < <(
+      journalctl "${query_args[@]}" 2>/dev/null |
+        jq -r 'def field:
+                 if type == "string" and . != "" then
+                   gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
+                 else "-"
+                 end;
+               def msg_field:
+                 if type == "string" then gsub("[\t\r\n]"; "")
+                 elif type == "array" and all(.[]; type == "number" and . >= 0 and . <= 255) then
+                   map(if . < 128 then . else 63 end) | implode | gsub("[\t\r\n]"; "")
+                 else ""
+                 end;
+               [(.__CURSOR | field),
+                (.__REALTIME_TIMESTAMP | field),
+                (.MESSAGE | msg_field)] | join("\t")' 2>/dev/null
+    )
+
+    if (( matched_any )); then
+      [[ -n $best_cursor && $best_cursor != "-" ]] && seen_oom_cursors[$best_cursor]=$event_sec
+      (( best_is_self && !has_non_self )) && return 0
+      return 1
+    fi
+
+    # The kernel oom-kill line can land in the journal slightly after systemd
+    # emits SD_MESSAGE_UNIT_OUT_OF_MEMORY; retry once after a brief pause.
+    (( attempt == 1 )) && sleep 0.25
+  done
+
+  return 1
+}
+
 announce_oom() {
   local app_name=$1 survived=${2:-0} body
 
@@ -170,7 +299,7 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
+    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us boot_id < <(
       jq -r 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
@@ -184,7 +313,8 @@ journalctl -f -n 0 -o json \
               (.COREDUMP_SIGNAL_NAME | field),
               (.USER_UNIT | field),
               (.__REALTIME_TIMESTAMP | field),
-              (.COREDUMP_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
+              (.COREDUMP_TIMESTAMP | field),
+              (._BOOT_ID | field)] | join("\t")' <<<"$entry" 2>/dev/null
     )
 
     # Only this user's events; a daemon dying is a sysadmin's problem.
@@ -195,6 +325,11 @@ journalctl -f -n 0 -o json \
       # Kernel OOM events can propagate to parent slices; notify only for the
       # killed unit itself.
       [[ $user_unit == *.slice ]] && continue
+
+      if [[ $msg_id == $OOM_KILL_MESSAGE_ID ]] &&
+         container_hit_own_memory_limit "$user_unit" "$rt_us" "$boot_id"; then
+        continue
+      fi
 
       now=$EPOCHSECONDS
       last_oom_at=$now
