@@ -458,6 +458,9 @@ assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "omawrite
 ws_hist = [{"role": "user", "content": "Go to workspace 2."}, {"role": "assistant", "content": "Switched to workspace 2."}]
 assert try_local_reflex("Three.", runner=fake_run, spawn=spawned.append, history=ws_hist) == "Switched to workspace 3."
 assert calls[-1] == ["hyprctl", "dispatch", "o.workspaces.focus(3)"]
+assert try_local_reflex("#3", runner=fake_run, spawn=spawned.append, history=ws_hist) == "Switched to workspace 3."
+assert try_local_reflex("1 + 0", runner=fake_run, spawn=spawned.append, history=ws_hist) is None
+assert try_local_reflex("-1", runner=fake_run, spawn=spawned.append, history=ws_hist) is None
 assert try_local_reflex("open Blender", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
 assert try_local_reflex("open Signal", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
 assert try_local_reflex("Hey Omarchy, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
