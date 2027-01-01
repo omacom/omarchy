@@ -2,7 +2,7 @@
 
 # omarchy:summary=Configure how the lock screen looks
 # omarchy:args=<layout|blur|defaults> [value]
-# omarchy:subcommand=layout [field|clock|corner|splash] — Show the password field alone, with a large clock over it, with a small one in the corner, or as the drive unlock screen; prints the layout when given none
+# omarchy:subcommand=layout [field|clock|corner|splash|theme] — Show the password field alone, with a large clock over it, with a small one in the corner, as the drive unlock screen, or back as the theme has it; prints the layout when given none
 # omarchy:subcommand=blur [on|off] — Blur the wallpaper or leave it sharp; prints the setting when given none
 # omarchy:subcommand=defaults — Restore the default lock screen
 # omarchy:examples=omarchy lock screen layout clock | omarchy lock screen blur off
@@ -20,11 +20,15 @@ case "$setting:$value" in
   layout:field | layout:clock | layout:corner | layout:splash)
     commit "$NORMALIZE | .lock = ((.lock | object_or_empty) + {layout: \$layout})" --arg layout "$value"
     ;;
-  layout:*) fail "layout must be field, clock, corner, or splash" ;;
+  layout:theme)
+    drop_theme_edits lock layout
+    refresh_shell_config
+    ;;
+  layout:*) fail "layout must be field, clock, corner, splash, or theme" ;;
   blur:) jq -r 'if [.lock.blur?] == [false] then "off" else "on" end' <(shown_config) ;;
   blur:on) commit "$NORMALIZE | .lock = ((.lock | object_or_empty) + {blur: true})" ;;
   blur:off) commit "$NORMALIZE | .lock = ((.lock | object_or_empty) + {blur: false})" ;;
   blur:*) fail "blur must be on or off" ;;
   defaults:) commit_defaults lock "$NORMALIZE | del(.lock)" ;;
-  *) fail "usage: omarchy lock screen layout [field|clock|corner|splash] | blur [on|off] | defaults" ;;
+  *) fail "usage: omarchy lock screen layout [field|clock|corner|splash|theme] | blur [on|off] | defaults" ;;
 esac

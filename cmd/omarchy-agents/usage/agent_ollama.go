@@ -1,9 +1,8 @@
 package usage
 
 import (
-	"fmt"
+	"cmp"
 	"math"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,37 +16,19 @@ const (
 )
 
 func ollamaAPIKey() string {
-	if env := strings.TrimSpace(os.Getenv("OLLAMA_API_KEY")); env != "" {
+	if env := firstEnv("OLLAMA_API_KEY"); env != "" {
 		return env
 	}
 	cfg := ReadJSON(filepath.Join(ConfigHome(), "omarchy", "agents", "ollama.json"))
 	if k := strings.TrimSpace(Str(cfg["apiKey"])); k != "" {
 		return k
 	}
-	for _, p := range []string{
-		filepath.Join(piAgentDir(), "auth.json"),
-		filepath.Join(homeDir(), ".omp", "agent", "auth.json"),
-	} {
-		if entry, ok := ReadJSON(p)["ollama-cloud"].(map[string]any); ok {
-			k := strings.TrimSpace(Str(entry["key"]))
-			if k != "" && !strings.HasPrefix(k, "!") && !strings.HasPrefix(k, "$") {
-				return k
-			}
+	for _, p := range piAuthPaths() {
+		if k, _ := readAuthJSONKey(p, []string{"ollama-cloud"}, nil, true); k != "" {
+			return k
 		}
 	}
 	return ""
-}
-
-func ollamaResetTime(v any) string {
-	s, ok := v.(string)
-	if !ok {
-		return ""
-	}
-	s = strings.TrimSpace(s)
-	if _, ok := parseISO(s); !ok {
-		return ""
-	}
-	return s
 }
 
 func ollamaBalanceLimits(payload any) []map[string]any {
@@ -65,27 +46,15 @@ func ollamaBalanceLimits(payload any) []map[string]any {
 			continue
 		}
 		if rem, ok := strictFloat(win["remaining_percent"]); ok && rem >= 0 {
-			frac := math.Min(1.0, rem/100.0)
-			out = append(out, map[string]any{
-				"label":    sp.label,
-				"percent":  1.0 - frac,
-				"resetsAt": ollamaResetTime(win["resets_at"]),
-			})
+			out = append(out, limitWindow(sp.label, 1.0-math.Min(1.0, rem/100.0), validISO(win["resets_at"])))
 		}
 	}
 	bal, bOK := strictFloat(included["balance_usd"])
 	allow, aOK := strictFloat(included["allowance_usd"])
 	if bOK && aOK && allow > 0 {
-		resetsAt := ""
-		if p, ok := included["period"].(map[string]any); ok {
-			resetsAt = ollamaResetTime(p["until"])
-		}
-		out = append(out, map[string]any{
-			"label":    "Included credits",
-			"title":    "Monthly",
-			"percent":  math.Max(0.0, math.Min(1.0, (allow-bal)/allow)),
-			"resetsAt": resetsAt,
-		})
+		w := limitWindow("Included credits", (allow-bal)/allow, validISO(Obj(included["period"])["until"]))
+		w["title"] = "Monthly"
+		out = append(out, w)
 	}
 	return out
 }
@@ -129,12 +98,10 @@ func collectOllama(opts CollectOptions) map[string]any {
 	modelPrefix := strings.ToLower(strings.TrimSpace(Str(cfg["modelPrefix"])))
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
 
-	sources := append(PiSessionRoots(), OpenCodeDB())
-	sources = append(sources, RoutedSources()...)
 	match := RoutedMatch()
 	match["modelPrefix"] = modelPrefix
 
-	stats, _ := CachedScan("ollama", sources, maxAge, func() (map[string]any, bool) {
+	stats, _ := CachedScan("ollama", sharedStoreSources(), maxAge, func() (map[string]any, bool) {
 		st := NewStats()
 		accept := func(provider, model string, entry map[string]any) bool {
 			return provider == "ollama-cloud" || (provider == "ollama" && CloudModel(model))
@@ -144,10 +111,7 @@ func collectOllama(opts CollectOptions) map[string]any {
 		routedRows, routedOK := ScanRouted(opts.Snapshot, "ollama", maxAge > 0)
 		for _, list := range [][]UsageRow{piRows, dbRows, routedRows} {
 			for _, r := range list {
-				m := r.Model
-				if m == "" {
-					m = "ollama"
-				}
+				m := cmp.Or(r.Model, "ollama")
 				if before, _, hasColon := strings.Cut(m, ":"); hasColon {
 					m = before
 				}
@@ -163,41 +127,47 @@ func collectOllama(opts CollectOptions) map[string]any {
 	hasStats := hasModelUsage(stats)
 	key := ollamaAPIKey()
 	rec := BaseRecord("ollama", "Ollama Cloud", map[string]any{"hasLocalStats": hasStats})
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	if key == "" && !hasStats {
 		return rec
 	}
 
 	limits := []map[string]any{}
 	var balance map[string]any
-	tierLabel := ""
-	usageStatus := ""
-	authHelp := ""
-	live := false
+	tierLabel, usageStatus, authHelp := "", "", ""
+	live, retryAdvised := false, false
 	var fetchedAt int64
-	retryAdvised := false
 
 	if key == "" {
-		usageStatus = "Waiting for auth"
-		authHelp = ollamaAuthNoKey
+		usageStatus, authHelp = "Waiting for auth", ollamaAuthNoKey
 	} else {
 		cache, _ := NewLimitsCache("ollama", "limits", key)
 		cachedPlan := ""
 		var cachedBal map[string]any
 		if cache != nil {
 			cachedPlan = Str(cache.Data["plan"])
-			if b, ok := cache.Data["balance"].(map[string]any); ok {
-				cachedBal = b
-			}
+			cachedBal, _ = cache.Data["balance"].(map[string]any)
 			if cache.Fresh(opts.Force, ProbeMinIntervalSeconds, cachedBal != nil) {
-				limits = cache.Limits
-				tierLabel = cachedPlan
-				live = true
-				fetchedAt = cache.FetchedAt
-				balance = cachedBal
+				limits, tierLabel, live, fetchedAt, balance = cache.Limits, cachedPlan, true, cache.FetchedAt, cachedBal
 				goto doneLimits
+			}
+		}
+
+		keepStale := func(authErr bool) {
+			var fb []map[string]any
+			if cache != nil {
+				fb, _ = cache.Kept()
+			}
+			if len(fb) > 0 || cachedBal != nil {
+				limits, tierLabel, balance = fb, cachedPlan, cachedBal
+				if cache != nil {
+					fetchedAt = cache.FetchedAt
+				}
+			}
+			if authErr {
+				usageStatus = "Sign-in expired"
+			} else if len(fb) == 0 && cachedBal == nil {
+				usageStatus = "Ollama limits unavailable"
 			}
 		}
 
@@ -206,76 +176,32 @@ func collectOllama(opts CollectOptions) map[string]any {
 			"Accept":        "application/json",
 		}, nil, 10*time.Second, HTTPBodyLimit)
 		if err != nil {
-			authErr := false
-			if he, ok := err.(*HTTPError); ok {
-				if he.Status == 401 || he.Status == 403 {
-					authErr = true
-					authHelp = ollamaAuthBadKey
-				} else if he.Status != 0 {
-					authHelp = fmt.Sprintf("Ollama's balance endpoint returned status %d. Local stats are still shown.", he.Status)
-				} else if he.Transport {
-					retryAdvised = true
-					authHelp = "Couldn't reach Ollama's balance endpoint. Retrying shortly. Local stats are still shown."
-				} else {
-					authHelp = "Ollama's balance endpoint returned an invalid answer. Local stats are still shown."
-				}
-			} else {
-				authHelp = "Ollama's balance endpoint returned an invalid answer. Local stats are still shown."
-			}
-			var fb []map[string]any
-			if cache != nil {
-				fb = cache.KeptFirst()
-			}
-			if len(fb) > 0 || cachedBal != nil {
-				limits = fb
-				tierLabel = cachedPlan
-				if cache != nil {
-					fetchedAt = cache.FetchedAt
-				}
-				balance = cachedBal
-			}
-			if authErr {
-				usageStatus = "Sign-in expired"
-			} else if len(fb) == 0 && cachedBal == nil {
-				usageStatus = "Ollama limits unavailable"
-			}
+			var authErr bool
+			authErr, retryAdvised, authHelp = classifyHTTPError(
+				err,
+				ollamaAuthBadKey,
+				"Ollama's balance endpoint returned status %d. Local stats are still shown.",
+				"Couldn't reach Ollama's balance endpoint. Retrying shortly. Local stats are still shown.",
+				"Ollama's balance endpoint returned an invalid answer. Local stats are still shown.",
+			)
+			keepStale(authErr)
+		} else if out, bal := ollamaBalanceLimits(raw), ollamaPurchasedBalance(raw); len(out) == 0 && bal == nil {
+			authHelp = "Ollama's balance endpoint returned no limits. Local stats are still shown."
+			keepStale(false)
 		} else {
-			out := ollamaBalanceLimits(raw)
-			bal := ollamaPurchasedBalance(raw)
-			if len(out) == 0 && bal == nil {
-				authHelp = "Ollama's balance endpoint returned no limits. Local stats are still shown."
-				var fb []map[string]any
-				if cache != nil {
-					fb = cache.KeptFirst()
-				}
-				if len(fb) > 0 || cachedBal != nil {
-					limits = fb
-					tierLabel = cachedPlan
-					if cache != nil {
-						fetchedAt = cache.FetchedAt
-					}
-					balance = cachedBal
-				} else {
-					usageStatus = "Ollama limits unavailable"
-				}
-			} else {
-				plan, pOK := ollamaProbePlan(key)
-				if !pOK {
-					plan = cachedPlan
-				}
-				if out == nil {
-					out = []map[string]any{}
-				}
-				if cache != nil {
-					fetchedAt = cache.Save(out, true, map[string]any{"plan": plan, "balance": bal})
-				} else {
-					fetchedAt = NowMs()
-				}
-				limits = out
-				tierLabel = plan
-				live = true
-				balance = bal
+			plan, pOK := ollamaProbePlan(key)
+			if !pOK {
+				plan = cachedPlan
 			}
+			if out == nil {
+				out = []map[string]any{}
+			}
+			if cache != nil {
+				fetchedAt = cache.Save(out, true, map[string]any{"plan": plan, "balance": bal})
+			} else {
+				fetchedAt = NowMs()
+			}
+			limits, tierLabel, live, balance = out, plan, true, bal
 		}
 	}
 
@@ -294,9 +220,4 @@ doneLimits:
 		rec["retryAdvised"] = true
 	}
 	return rec
-}
-
-func (c *LimitsCache) KeptFirst() []map[string]any {
-	fb, _ := c.Kept()
-	return fb
 }

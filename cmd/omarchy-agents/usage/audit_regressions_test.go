@@ -341,7 +341,7 @@ func TestVibeIndexDeepEqualAndEACCES(t *testing.T) {
 	if !snap1.complete || len(snap1.byOwner["vibe"]) != 1 || snap1.byOwner["vibe"][0].InputTokens != 120 {
 		t.Fatalf("vibe scan failed: complete=%v rows=%+v", snap1.complete, snap1.byOwner["vibe"])
 	}
-	if !fileExists(vibeIndexPath(saveDir, "session")) {
+	if !fileExists(diskIndexPath("vibe-index", resolvePath(saveDir)+"\x00session")) {
 		t.Fatal("expected vibe persistent index file to be created")
 	}
 
@@ -575,7 +575,7 @@ func TestPiPersistentDiskIndex(t *testing.T) {
 	if !ok1 || len(rows1) != 1 || rows1[0].InputTokens != 42 {
 		t.Fatalf("first pi scan failed: ok=%v rows=%+v", ok1, rows1)
 	}
-	if !fileExists(piIndexPath(sessDir)) {
+	if !fileExists(diskIndexPath("pi-index", resolvePath(sessDir))) {
 		t.Fatal("expected pi persistent disk index to be written")
 	}
 	// Second scan with fresh SharedSnapshot must hit disk index cleanly.
@@ -813,8 +813,8 @@ func TestDSHUndatedMidnightRolloverAndInodeSwap(t *testing.T) {
 	if !ok1 || len(rows1) != 1 || rows1[0].Day != Today() || rows1[0].InputTokens != 123 {
 		t.Fatalf("first DSH scan failed: ok=%v rows=%+v", ok1, rows1)
 	}
-	idxPath := dshIndexPath(filepath.Join(home, ".dsh", "sessions"))
-	loaded := loadDSHDiskIndex(idxPath, currentZoneKey())
+	idxPath := diskIndexPath("dsh-index", resolvePath(filepath.Join(home, ".dsh", "sessions")))
+	loaded := loadDiskIndex[dshIndexEntry](idxPath, dshIndexVersion, currentZoneKey())
 	if len(loaded[logPath].Slots) != 1 || !loaded[logPath].Slots[0].Undated {
 		t.Fatalf("expected Undated=true in DSH disk index, got %+v", loaded[logPath])
 	}
@@ -884,25 +884,8 @@ func TestAgyUsageKillsChildProcessGroup(t *testing.T) {
 	if err != nil || pid <= 0 {
 		t.Fatalf("bad child pid %q", string(raw))
 	}
-	isGoneOrZombie := func(p int) bool {
-		if err := syscall.Kill(p, 0); err != nil {
-			return true
-		}
-		if status, err := os.ReadFile("/proc/" + strconv.Itoa(p) + "/status"); err == nil {
-			for _, line := range strings.Split(string(status), "\n") {
-				if strings.HasPrefix(line, "State:") && strings.Contains(line, "Z") {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	deadline := time.Now().Add(1 * time.Second)
-	for time.Now().Before(deadline) {
-		if isGoneOrZombie(pid) {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
+	if waitChildDeadOrZombie(t, pid, 1*time.Second) {
+		return
 	}
 	_ = syscall.Kill(pid, syscall.SIGKILL)
 	t.Fatalf("#22455 regression: child pid %d survived agyRunUsage", pid)
@@ -984,5 +967,230 @@ func TestAgyTranscriptTopLevelTokensWithoutModelOrUsage(t *testing.T) {
 	}
 	if len(buckets) != 1 || buckets[0].Model != "unknown" || buckets[0].Counts[0] != 150 || buckets[0].Counts[1] != 45 {
 		t.Fatalf("top-level input_tokens/output_tokens step dropped: %+v", buckets)
+	}
+}
+
+func waitChildDeadOrZombie(t *testing.T, pid int, timeout time.Duration) bool {
+	t.Helper()
+	isGoneOrZombie := func(p int) bool {
+		if err := syscall.Kill(p, 0); err != nil {
+			return true
+		}
+		if status, err := os.ReadFile("/proc/" + strconv.Itoa(p) + "/status"); err == nil {
+			for _, line := range strings.Split(string(status), "\n") {
+				if strings.HasPrefix(line, "State:") && strings.Contains(line, "Z") {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if isGoneOrZombie(pid) {
+			return true
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return isGoneOrZombie(pid)
+}
+
+func TestAgyUsageKillsInheritedStdioChildBeforeWait(t *testing.T) {
+	tmp := t.TempDir()
+	pidFile := filepath.Join(tmp, "child.pid")
+	fakeAgy := filepath.Join(tmp, "agy")
+	script := "#!/bin/bash\nsleep 300 &\necho \"$!\" > \"" + pidFile + "\"\necho '{\"status\":\"SUCCESS\",\"command\":{\"data\":{\"models\":[{\"label\":\"Gemini\",\"remainingFraction\":0.75}]}}}'\n"
+	if err := os.WriteFile(fakeAgy, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data, kind := agyRunUsage(fakeAgy, "", false)
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("fake agy did not record child pid: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("bad child pid %q", string(raw))
+	}
+	if !waitChildDeadOrZombie(t, pid, 1*time.Second) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Fatalf("inherited-stdio child pid %d survived agyRunUsage", pid)
+	}
+	if kind != "" || data == nil {
+		t.Fatalf("agyRunUsage failed when child inherited stdio (WaitDelay before PGID kill): kind=%q data=%+v", kind, data)
+	}
+}
+
+func TestCodexRPCKillsChildGroupWhenServerExitsEarly(t *testing.T) {
+	home := setupIsolatedHome(t)
+	codexHome := filepath.Join(home, ".codex")
+	if err := os.MkdirAll(codexHome, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(codexHome, "auth.json"), []byte(`{"tokens":{"access_token":"tok"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	pidFile := filepath.Join(tmp, "child.pid")
+	fakeCodex := filepath.Join(tmp, "codex")
+	script := "#!/bin/bash\nsleep 300 >/dev/null 2>&1 &\necho \"$!\" > \"" + pidFile + "\"\necho \"boom\" >&2\nexit 1\n"
+	if err := os.WriteFile(fakeCodex, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tmp+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	res := fetchCodexRPC(codexHome, true)
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("fake codex did not record child pid: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("bad child pid %q", string(raw))
+	}
+	if !waitChildDeadOrZombie(t, pid, 1*time.Second) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Fatalf("child pid %d survived fetchCodexRPC after server exited", pid)
+	}
+	if !strings.Contains(Str(res["authHelpText"]), "boom") {
+		t.Fatalf("expected stderr detail in authHelpText, got %+v", res)
+	}
+}
+
+func TestCodexProviderURLsSubprocessHelper(t *testing.T) {
+	if os.Getenv("OMARCHY_TEST_CODEX_PROVIDER_SUBPROC") != "1" {
+		return
+	}
+	if ready := os.Getenv("OMARCHY_TEST_READY_FILE"); ready != "" {
+		_ = os.WriteFile(ready, []byte("1"), 0o600)
+	}
+	_ = CodexProviderURLs()
+}
+
+func TestCodexProviderURLsConcurrentUpdatesPreserveHomes(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCodexCfg := func(dir, name, url string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cfg := "[model_providers." + name + "]\nbase_url = \"" + url + "\"\n"
+		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(cfg), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spawn := func(stateHome, codexHome, readyFile string) *exec.Cmd {
+		cmd := exec.Command(exe, "-test.run=^TestCodexProviderURLsSubprocessHelper$")
+		env := append(os.Environ(),
+			"OMARCHY_TEST_CODEX_PROVIDER_SUBPROC=1",
+			"XDG_STATE_HOME="+stateHome,
+			"CODEX_HOME="+codexHome,
+		)
+		if readyFile != "" {
+			env = append(env, "OMARCHY_TEST_READY_FILE="+readyFile)
+		}
+		cmd.Env = env
+		return cmd
+	}
+
+	// 1. Deterministic lock serialization: hold local-codex-providers.json.lock
+	// while a child runs CodexProviderURLs, write a sibling home entry under the
+	// lock, release, and verify both homes survive.
+	state1 := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state1)
+	providersPath := codexProvidersPath()
+	if err := os.MkdirAll(filepath.Dir(providersPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lockFD, err := syscall.Open(providersPath+".lock", syscall.O_WRONLY|syscall.O_CREAT|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(lockFD, syscall.LOCK_EX); err != nil {
+		_ = syscall.Close(lockFD)
+		t.Fatal(err)
+	}
+	lockClosed := false
+	defer func() {
+		if !lockClosed {
+			_ = syscall.Close(lockFD)
+		}
+	}()
+
+	homeA := filepath.Join(t.TempDir(), "codex-a")
+	homeB := filepath.Join(t.TempDir(), "codex-b")
+	readyFile := filepath.Join(t.TempDir(), "ready")
+	writeCodexCfg(homeA, "alpha", "https://alpha.example/v1")
+
+	cmdA := spawn(state1, homeA, readyFile)
+	if err := cmdA.Start(); err != nil {
+		t.Fatal(err)
+	}
+	doneA := make(chan error, 1)
+	go func() { doneA <- cmdA.Wait() }()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(readyFile); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	select {
+	case err := <-doneA:
+		t.Fatalf("CodexProviderURLs exited without waiting for %s.lock (err=%v)", providersPath, err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	if err := WriteJSON(providersPath, map[string]any{
+		"homes": map[string]any{
+			homeB: map[string]any{"beta": "https://beta.example/v1"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	lockClosed = true
+	_ = syscall.Close(lockFD)
+	if err := <-doneA; err != nil {
+		t.Fatalf("child A failed: %v", err)
+	}
+
+	homes := Obj(ReadJSON(providersPath)["homes"])
+	if Str(Obj(homes[homeA])["alpha"]) != "https://alpha.example/v1" || Str(Obj(homes[homeB])["beta"]) != "https://beta.example/v1" {
+		t.Fatalf("expected both homeA and homeB preserved, got %#v", homes)
+	}
+
+	// 2. Concurrent multi-process updates on a brand-new XDG_STATE_HOME where
+	// the state directory does not exist yet must preserve every home entry.
+	state2 := t.TempDir()
+	const n = 8
+	baseDir := t.TempDir()
+	homeDirs := make([]string, n)
+	cmds := make([]*exec.Cmd, n)
+	for i := range n {
+		homeDirs[i] = filepath.Join(baseDir, "codex-"+strconv.Itoa(i))
+		writeCodexCfg(homeDirs[i], "prov"+strconv.Itoa(i), "https://p"+strconv.Itoa(i)+".example/v1")
+		cmds[i] = spawn(state2, homeDirs[i], "")
+	}
+	for _, c := range cmds {
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, c := range cmds {
+		if err := c.Wait(); err != nil {
+			t.Fatalf("concurrent child %d failed: %v", i, err)
+		}
+	}
+	t.Setenv("XDG_STATE_HOME", state2)
+	homes2 := Obj(ReadJSON(codexProvidersPath())["homes"])
+	for i := range n {
+		want := "https://p" + strconv.Itoa(i) + ".example/v1"
+		got := Str(Obj(homes2[homeDirs[i]])["prov"+strconv.Itoa(i)])
+		if got != want {
+			t.Fatalf("concurrent home %d lost or corrupted: got %q, want %q (all=%#v)", i, got, want, homes2)
+		}
 	}
 }

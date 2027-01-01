@@ -299,9 +299,9 @@ custom_provider:
 
 	iniPath := filepath.Join(t.TempDir(), "auth.ini")
 	_ = os.WriteFile(iniPath, []byte("[default]\napi_key = sk-123\n[other]\nurl = https://x.example\n"), 0o644)
-	ini := ParseINI(iniPath)
-	if ini["default"]["api_key"] != "sk-123" || ini["other"]["url"] != "https://x.example" {
-		t.Fatalf("ParseINI = %v", ini)
+	ini := ParseINIOrdered(iniPath)
+	if len(ini) < 3 || ini[1].Name != "default" || ini[1].Values["api_key"] != "sk-123" || ini[2].Name != "other" || ini[2].Values["url"] != "https://x.example" {
+		t.Fatalf("ParseINIOrdered = %v", ini)
 	}
 
 	// Protobuf wire: field 1 varint 42, field 2 bytes "ok"

@@ -291,27 +291,19 @@ func HermesHarnessRows(snap *SharedSnapshot, owner string) ([]UsageRow, []string
 
 func collectHermes(opts CollectOptions) map[string]any {
 	rec := BaseRecord("hermes", "Hermes", nil)
-	paths := hermesStatePaths()
-	if len(paths) == 0 {
+	sources := HermesHarnessSources()
+	if len(sources) == 0 {
 		return rec
-	}
-	sources := make([]string, len(paths))
-	for i, p := range paths {
-		sources[i] = resolvePath(p)
 	}
 	var unreadable []string
 	stats, _ := CachedScan("hermes", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
 		st := NewStats()
 		rows, missed := HermesHarnessRows(opts.Snapshot, "hermes")
 		unreadable = missed
-		for _, r := range rows {
-			st.AddRow(r, r.Model)
-		}
+		addRows(st, nil, rows)
 		return st.Snapshot(), len(missed) == 0
 	}, nil)
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	hasLocal := hasModelUsage(stats) || Number(stats["totalSessions"]) > 0
 	rec["hasLocalStats"] = hasLocal
 	rec["ready"] = hasLocal || len(unreadable) > 0

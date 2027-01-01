@@ -32,25 +32,16 @@ func piAgentDir() string {
 	return filepath.Join(homeDir(), ".pi", "agent")
 }
 
-func openrouterReadKey(path string, stripPiRef bool) string {
-	entry, ok := ReadJSON(path)["openrouter"].(map[string]any)
-	if !ok {
-		return ""
-	}
-	key := strings.TrimSpace(Str(entry["key"]))
-	if stripPiRef && (strings.HasPrefix(key, "!") || strings.HasPrefix(key, "$")) {
-		return ""
-	}
-	return key
-}
-
 func openrouterAPIKey(snap *SharedSnapshot, cfg map[string]any) string {
 	for _, fn := range []func() string{
-		func() string { return strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY")) },
+		func() string { return firstEnv("OPENROUTER_API_KEY") },
 		func() string { return OpenCodeCredentialKeyWithSnap(snap, "openrouter") },
-		func() string { return openrouterReadKey(filepath.Join(DataHome(), "opencode", "auth.json"), false) },
-		func() string { return openrouterReadKey(filepath.Join(piAgentDir(), "auth.json"), true) },
-		func() string { return openrouterReadKey(filepath.Join(homeDir(), ".omp", "agent", "auth.json"), true) },
+		func() string {
+			k, _ := readAuthJSONKey(opencodeAuthPath(), []string{"openrouter"}, nil, false)
+			return k
+		},
+		func() string { k, _ := readAuthJSONKey(piAuthPaths()[0], []string{"openrouter"}, nil, true); return k },
+		func() string { k, _ := readAuthJSONKey(piAuthPaths()[1], []string{"openrouter"}, nil, true); return k },
 		func() string { return strings.TrimSpace(Str(cfg["apiKey"])) },
 	} {
 		if candidate := fn(); candidate != "" {
@@ -61,7 +52,7 @@ func openrouterAPIKey(snap *SharedSnapshot, cfg map[string]any) string {
 }
 
 func openrouterManagementKey(cfg map[string]any) string {
-	if k := strings.TrimSpace(os.Getenv("OPENROUTER_MANAGEMENT_KEY")); k != "" {
+	if k := firstEnv("OPENROUTER_MANAGEMENT_KEY"); k != "" {
 		return k
 	}
 	return strings.TrimSpace(Str(cfg["managementKey"]))
@@ -73,18 +64,17 @@ func openrouterAPIGet(path, key string) (map[string]any, *openrouterErr) {
 		"Accept":        "application/json",
 	}, nil, 15*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
-			if he.Status == 401 || he.Status == 403 {
-				return nil, &openrouterErr{msg: fmt.Sprintf("OpenRouter refused the key (status %d)", he.Status), authCode: he.Status}
-			}
-			if he.Status != 0 {
-				return nil, &openrouterErr{msg: fmt.Sprintf("OpenRouter's API returned status %d.", he.Status)}
-			}
-			if he.Transport {
-				return nil, &openrouterErr{msg: "Couldn't reach the OpenRouter API. Retrying shortly.", transport: true}
-			}
+		if he, ok := err.(*HTTPError); ok && (he.Status == 401 || he.Status == 403) {
+			return nil, &openrouterErr{msg: fmt.Sprintf("OpenRouter refused the key (status %d)", he.Status), authCode: he.Status}
 		}
-		return nil, &openrouterErr{msg: "OpenRouter returned an invalid response."}
+		_, transport, msg := classifyHTTPError(
+			err,
+			"",
+			"OpenRouter's API returned status %d.",
+			"Couldn't reach the OpenRouter API. Retrying shortly.",
+			"OpenRouter returned an invalid response.",
+		)
+		return nil, &openrouterErr{msg: msg, transport: transport}
 	}
 	return Obj(raw), nil
 }

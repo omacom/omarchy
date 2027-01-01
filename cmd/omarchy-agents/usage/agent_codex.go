@@ -3,6 +3,7 @@ package usage
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
@@ -447,14 +448,16 @@ func fetchCodexRPC(home string, primary bool) map[string]any {
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = 1 * time.Second
-	stdin, err := cmd.StdinPipe()
+	stdoutR, stdoutW, err := os.Pipe()
 	if err != nil {
 		res["usageStatusText"] = "Codex limits unavailable"
 		res["authHelpText"] = err.Error()
 		return res
 	}
-	stdoutR, stdoutW, err := os.Pipe()
+	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		_ = stdoutR.Close()
+		_ = stdoutW.Close()
 		res["usageStatusText"] = "Codex limits unavailable"
 		res["authHelpText"] = err.Error()
 		return res
@@ -471,13 +474,24 @@ func fetchCodexRPC(home string, primary bool) map[string]any {
 	}
 	_ = stdoutW.Close()
 
-	// Exactly one goroutine owns cmd.Wait(); closing waitDone happens-after
-	// Wait() returns (and exec.Cmd's stderr copy goroutine finishes).
-	waitDone := make(chan struct{})
+	// Wait for leader exit without reaping so its PID/PGID stays pinned
+	// until we finish signaling -pid and reap via cmd.Wait().
+	pid := cmd.Process.Pid
+	exited := make(chan struct{})
 	go func() {
-		_ = cmd.Wait()
-		close(waitDone)
+		waitProcessNoReap(pid)
+		close(exited)
 	}()
+	reaped := false
+	reap := func() {
+		if reaped {
+			return
+		}
+		reaped = true
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		<-exited
+		_ = cmd.Wait()
+	}
 
 	// Background goroutine reads stdout lines into a channel so we can select
 	// with timeout cleanly and stop promptly when fetchCodexRPC returns.
@@ -512,16 +526,17 @@ func fetchCodexRPC(home string, primary bool) map[string]any {
 		_ = stdin.Close()
 		close(stopReader)
 		_ = stdoutR.Close()
-		select {
-		case <-waitDone:
-		default:
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		if !reaped {
 			select {
-			case <-waitDone:
-			case <-time.After(1 * time.Second):
-				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-				<-waitDone
+			case <-exited:
+			default:
+				_ = syscall.Kill(-pid, syscall.SIGTERM)
+				select {
+				case <-exited:
+				case <-time.After(1 * time.Second):
+				}
 			}
+			reap()
 		}
 		<-readerDone
 	}()
@@ -569,13 +584,10 @@ func fetchCodexRPC(home string, primary bool) map[string]any {
 			return res
 		}
 		// Give process a brief moment to finish writing stderr.
-		exited := false
 		select {
-		case <-waitDone:
-			exited = true
+		case <-exited:
+			reap()
 		case <-time.After(1 * time.Second):
-		}
-		if !exited {
 			msg := strings.TrimSpace(err.Error())
 			if len(msg) > 300 {
 				msg = msg[:300]
@@ -874,26 +886,16 @@ func collectCodex(opts CollectOptions) map[string]any {
 	}, CodexScanMatch())
 
 	registered := RegisteredAccounts("codex")
-	var accounts []map[string]any
-	var current map[string]any
-	for _, acc := range registered {
-		h := Str(acc["home"])
-		if h == "" {
-			h = filepath.Join(homeDir(), ".codex")
-		}
+	accounts, current := collectAccounts(registered, func(_ int, acc map[string]any) map[string]any {
+		h := cmp.Or(Str(acc["home"]), filepath.Join(homeDir(), ".codex"))
 		primary, _ := acc["primary"].(bool)
 		rpc := codexCollectLimits(h, opts.Force, primary)
-		email := codexSignedInEmail(h, primary)
 		extra := map[string]any{"resetCredits": rpc["resetCredits"]}
-		if email != "" {
+		if email := codexSignedInEmail(h, primary); email != "" {
 			extra["email"] = email
 		}
-		entry := AccountEntry(acc, rpc, Str(rpc["tierLabel"]), extra)
-		accounts = append(accounts, entry)
-		if entry["active"] == true && current == nil {
-			current = entry
-		}
-	}
+		return AccountEntry(acc, rpc, Str(rpc["tierLabel"]), extra)
+	})
 
 	var rpc map[string]any
 	var accountName string
@@ -936,12 +938,8 @@ func collectCodex(opts CollectOptions) map[string]any {
 		"ready":         Number(stats["totalSessions"]) > 0 || len(limList) > 0 || len(accounts) > 0,
 		"hasLocalStats": true,
 	})
-	for k, v := range stats {
-		rec[k] = v
-	}
-	for k, v := range rpc {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
+	mergeInto(rec, rpc)
 	if accountName != "" {
 		rec["accountName"] = accountName
 	}

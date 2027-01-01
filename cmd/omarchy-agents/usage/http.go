@@ -37,10 +37,6 @@ func (e *HTTPError) Error() string {
 	return "invalid answer"
 }
 
-func (e *HTTPError) Invalid() bool {
-	return e.Status == 0 && !e.Transport
-}
-
 var testRoundTripper http.RoundTripper
 
 type readTimeoutConn struct {

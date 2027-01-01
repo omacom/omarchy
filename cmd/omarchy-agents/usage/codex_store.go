@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"math"
@@ -192,39 +193,43 @@ func codexProvidersPath() string {
 
 func CodexProviderURLs() map[string]string {
 	path := codexProvidersPath()
-	homes := Obj(ReadJSON(path)["homes"])
 	key := CodexHome()
-	known := map[string]string{}
-	if rawKnown, ok := homes[key].(map[string]any); ok {
-		for pid, rawURL := range rawKnown {
-			if u, ok := rawURL.(string); ok && u != "" && !CodexNativeKey(pid) {
-				known[pid] = u
+	var urls map[string]string
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	WithExclusiveLock(path+".lock", func() {
+		homes := Obj(ReadJSON(path)["homes"])
+		known := map[string]string{}
+		if rawKnown, ok := homes[key].(map[string]any); ok {
+			for pid, rawURL := range rawKnown {
+				if u, ok := rawURL.(string); ok && u != "" && !CodexNativeKey(pid) {
+					known[pid] = u
+				}
 			}
 		}
-	}
-	urls := make(map[string]string, len(known))
-	for pid, u := range known {
-		urls[pid] = u
-	}
-	for pid, u := range CodexConfigURLs() {
-		urls[pid] = u
-	}
-	remembered := map[string]string{}
-	for pid, u := range urls {
-		if u != "" && !CodexNativeKey(pid) {
-			remembered[pid] = u
+		urls = make(map[string]string, len(known))
+		for pid, u := range known {
+			urls[pid] = u
 		}
-	}
-	if !matchEqual(remembered, known) {
-		newHomes := make(map[string]any, len(homes)+1)
-		for k, v := range homes {
-			newHomes[k] = v
+		for pid, u := range CodexConfigURLs() {
+			urls[pid] = u
 		}
-		newHomes[key] = remembered
-		if err := WriteJSON(path, map[string]any{"homes": newHomes}); err != nil {
-			Warn("could not remember Codex providers (" + err.Error() + ")")
+		remembered := map[string]string{}
+		for pid, u := range urls {
+			if u != "" && !CodexNativeKey(pid) {
+				remembered[pid] = u
+			}
 		}
-	}
+		if !matchEqual(remembered, known) {
+			newHomes := make(map[string]any, len(homes)+1)
+			for k, v := range homes {
+				newHomes[k] = v
+			}
+			newHomes[key] = remembered
+			if err := WriteJSON(path, map[string]any{"homes": newHomes}); err != nil {
+				Warn("could not remember Codex providers (" + err.Error() + ")")
+			}
+		}
+	})
 	return urls
 }
 
@@ -820,147 +825,135 @@ func CodexRolloutCachePath() string {
 	return filepath.Join(root, "codex-rollouts-"+sha1Hex16(CodexHome())+".json")
 }
 
-func strictJSONInt(v any) (int64, bool) {
-	switch x := v.(type) {
-	case int:
-		return int64(x), true
-	case int64:
-		return x, true
-	case json.Number:
-		if n, err := x.Int64(); err == nil {
-			return n, true
-		}
-		return 0, false
-	case float64:
-		if math.IsNaN(x) || math.IsInf(x, 0) || math.Trunc(x) != x || x < -9007199254740992 || x > 9007199254740992 {
-			return 0, false
-		}
-		return int64(x), true
-	default:
-		return 0, false
+type codexCounts [5]int64
+
+func (c *codexCounts) UnmarshalJSON(data []byte) error {
+	var s []int64
+	if err := json.Unmarshal(data, &s); err != nil || len(s) != 5 {
+		return errors.New("bad codex counts")
 	}
+	copy(c[:], s)
+	return nil
 }
 
-func strictJSONFloat(v any) (float64, bool) {
-	switch x := v.(type) {
-	case float64:
-		if math.IsNaN(x) || math.IsInf(x, 0) {
-			return 0, false
-		}
-		return x, true
-	case json.Number:
-		f, err := x.Float64()
-		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			return 0, false
-		}
-		return f, true
-	default:
-		return 0, false
+type codexOptString struct {
+	present bool
+	hasVal  bool
+	val     string
+}
+
+func (o *codexOptString) UnmarshalJSON(data []byte) error {
+	o.present = true
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		o.hasVal = false
+		return nil
 	}
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	o.hasVal = true
+	o.val = s
+	return nil
+}
+
+type codexDiskResume struct {
+	File      []uint64       `json:"file"`
+	Offset    int64          `json:"offset"`
+	Head      string         `json:"head"`
+	Model     string         `json:"model"`
+	Meta      bool           `json:"meta"`
+	Typed     bool           `json:"typed"`
+	Pending   []string       `json:"pending"`
+	Total     map[string]any `json:"total"`
+	Records   bool           `json:"records"`
+	Responses []string       `json:"responses"`
+	Done      bool           `json:"done"`
+}
+
+type codexDiskFile struct {
+	Mtime    *float64                          `json:"mtime"`
+	Size     *int64                            `json:"size"`
+	Provider *string                           `json:"provider"`
+	Session  codexOptString                    `json:"session"`
+	Skipped  bool                              `json:"skipped,omitempty"`
+	Days     map[string]map[string]codexCounts `json:"days"`
+	Resume   json.RawMessage                   `json:"resume,omitempty"`
+}
+
+type codexDiskCache struct {
+	SchemaVersion int                        `json:"schemaVersion"`
+	Zone          any                        `json:"zone"`
+	ForcedAt      json.RawMessage            `json:"forcedAt"`
+	Files         map[string]json.RawMessage `json:"files"`
 }
 
 func loadCodexCache(shared string, reuse bool, started float64) (map[string]*codexRolloutRecord, float64, bool) {
 	if shared == "" {
 		return map[string]*codexRolloutRecord{}, 0, false
 	}
-	payload := readJSONUseNumber(shared)
-	if Number(payload["schemaVersion"]) != CodexRolloutSchema || !matchEqual(payload["zone"], currentZoneKey()) {
+	raw, err := os.ReadFile(shared)
+	if err != nil {
+		return map[string]*codexRolloutRecord{}, 0, false
+	}
+	var disk codexDiskCache
+	if json.Unmarshal(raw, &disk) != nil || disk.SchemaVersion != CodexRolloutSchema || !matchEqual(disk.Zone, currentZoneKey()) {
 		return map[string]*codexRolloutRecord{}, 0, false
 	}
 	var forcedAt float64
 	hasForcedAt := false
-	if v, ok := strictJSONFloat(payload["forcedAt"]); ok {
-		forcedAt = v
-		hasForcedAt = true
+	if trimmed := bytes.TrimSpace(disk.ForcedAt); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		var f float64
+		if json.Unmarshal(trimmed, &f) == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+			forcedAt = f
+			hasForcedAt = true
+		}
 	}
 	if !reuse && (!hasForcedAt || forcedAt < started) {
 		return map[string]*codexRolloutRecord{}, 0, false
 	}
-	files := Obj(payload["files"])
-	out := make(map[string]*codexRolloutRecord, len(files))
-	for p, rawRec := range files {
-		m, ok := rawRec.(map[string]any)
-		if !ok {
+	out := make(map[string]*codexRolloutRecord, len(disk.Files))
+	for p, rawRec := range disk.Files {
+		var df codexDiskFile
+		if json.Unmarshal(rawRec, &df) != nil || df.Mtime == nil || math.IsNaN(*df.Mtime) || math.IsInf(*df.Mtime, 0) ||
+			df.Size == nil || df.Provider == nil || !df.Session.present || df.Days == nil {
 			continue
 		}
-		mtime, mOk := strictJSONFloat(m["mtime"])
-		sizeInt, sOk := strictJSONInt(m["size"])
-		prov, pOk := m["provider"].(string)
-		sessVal, hasSess := m["session"]
-		rawDays, dOk := m["days"].(map[string]any)
-		if !mOk || math.IsNaN(mtime) || math.IsInf(mtime, 0) || !sOk || !pOk || !hasSess || !dOk {
-			continue
-		}
-		rec := &codexRolloutRecord{
-			Mtime:    mtime,
-			HasMtime: true,
-			Size:     sizeInt,
-			Provider: prov,
-			Skipped:  m["skipped"] == true,
-			Days:     map[string]map[string][5]int64{},
-		}
-		if sessVal != nil {
-			if s, ok := sessVal.(string); ok {
-				rec.Session = s
-				rec.HasSession = true
-			} else {
-				continue
-			}
-		}
+		days := make(map[string]map[string][5]int64, len(df.Days))
 		valid := true
-		for day, rawModels := range rawDays {
-			mm, ok := rawModels.(map[string]any)
-			if !ok {
+		for day, mm := range df.Days {
+			if mm == nil {
 				valid = false
 				break
 			}
-			rec.Days[day] = map[string][5]int64{}
-			for model, rawTotals := range mm {
-				arr, ok := rawTotals.([]any)
-				if !ok || len(arr) != 5 {
-					valid = false
-					break
-				}
-				var counts [5]int64
-				for i := 0; i < 5; i++ {
-					n, ok := strictJSONInt(arr[i])
-					if !ok {
-						valid = false
-						break
-					}
-					counts[i] = n
-				}
-				if !valid {
-					break
-				}
-				rec.Days[day][model] = counts
+			dm := make(map[string][5]int64, len(mm))
+			for model, counts := range mm {
+				dm[model] = [5]int64(counts)
 			}
-			if !valid {
-				break
-			}
+			days[day] = dm
 		}
 		if !valid {
 			continue
 		}
-		if rm, ok := m["resume"].(map[string]any); ok {
-			if fArr, ok := rm["file"].([]any); ok && len(fArr) == 2 {
-				rs := &codexResumeState{
-					Dev:       parseExactUint64(fArr[0]),
-					Ino:       parseExactUint64(fArr[1]),
-					Offset:    Number(rm["offset"]),
-					Head:      Str(rm["head"]),
-					Model:     Str(rm["model"]),
-					Meta:      rm["meta"] == true,
-					Typed:     rm["typed"] == true,
-					Pending:   stringSlice(rm["pending"]),
-					Records:   rm["records"] == true,
-					Responses: stringSlice(rm["responses"]),
-					Done:      rm["done"] == true,
+		rec := &codexRolloutRecord{
+			Mtime:      *df.Mtime,
+			HasMtime:   true,
+			Size:       *df.Size,
+			Provider:   *df.Provider,
+			Session:    df.Session.val,
+			HasSession: df.Session.hasVal,
+			Skipped:    df.Skipped,
+			Days:       days,
+		}
+		if len(df.Resume) > 0 {
+			var dr codexDiskResume
+			if json.Unmarshal(df.Resume, &dr) == nil && len(dr.File) == 2 {
+				rec.Resume = &codexResumeState{
+					Dev: dr.File[0], Ino: dr.File[1], Offset: dr.Offset,
+					Head: dr.Head, Model: dr.Model, Meta: dr.Meta, Typed: dr.Typed,
+					Pending: dr.Pending, Total: dr.Total, Records: dr.Records,
+					Responses: dr.Responses, Done: dr.Done,
 				}
-				if tu, ok := rm["total"].(map[string]any); ok {
-					rs.Total = tu
-				}
-				rec.Resume = rs
 			}
 		}
 		out[p] = rec
@@ -968,69 +961,62 @@ func loadCodexCache(shared string, reuse bool, started float64) (map[string]*cod
 	return out, forcedAt, hasForcedAt
 }
 
+type codexDiskFileOut struct {
+	Mtime    float64                        `json:"mtime"`
+	Size     int64                          `json:"size"`
+	Provider string                         `json:"provider"`
+	Session  *string                        `json:"session"`
+	Skipped  bool                           `json:"skipped,omitempty"`
+	Days     map[string]map[string][5]int64 `json:"days"`
+	Resume   *codexDiskResume               `json:"resume,omitempty"`
+}
+
 func saveCodexCache(shared string, files map[string]*codexRolloutRecord, forcedAt float64, hasForcedAt bool) error {
-	rawFiles := make(map[string]any, len(files))
+	rawFiles := make(map[string]codexDiskFileOut, len(files))
 	for p, rec := range files {
-		days := make(map[string]any, len(rec.Days))
-		for d, models := range rec.Days {
-			mm := make(map[string]any, len(models))
-			for m, t := range models {
-				mm[m] = []int64{t[0], t[1], t[2], t[3], t[4]}
-			}
-			days[d] = mm
+		days := rec.Days
+		if days == nil {
+			days = map[string]map[string][5]int64{}
 		}
-		var sessVal any = nil
+		entry := codexDiskFileOut{
+			Mtime: rec.Mtime, Size: rec.Size, Provider: rec.Provider,
+			Skipped: rec.Skipped, Days: days,
+		}
 		if rec.HasSession {
-			sessVal = rec.Session
-		}
-		entry := map[string]any{
-			"mtime":    rec.Mtime,
-			"size":     rec.Size,
-			"provider": rec.Provider,
-			"session":  sessVal,
-			"days":     days,
-		}
-		if rec.Skipped {
-			entry["skipped"] = true
+			s := rec.Session
+			entry.Session = &s
 		}
 		if rec.Resume != nil {
-			var totalVal any = nil
-			if rec.Resume.Total != nil {
-				totalVal = rec.Resume.Total
-			}
-			pending := rec.Resume.Pending
+			pending, resps := rec.Resume.Pending, rec.Resume.Responses
 			if pending == nil {
 				pending = []string{}
 			}
-			resps := rec.Resume.Responses
 			if resps == nil {
 				resps = []string{}
 			}
-			entry["resume"] = map[string]any{
-				"file":      []uint64{rec.Resume.Dev, rec.Resume.Ino},
-				"offset":    rec.Resume.Offset,
-				"head":      rec.Resume.Head,
-				"model":     rec.Resume.Model,
-				"meta":      rec.Resume.Meta,
-				"typed":     rec.Resume.Typed,
-				"pending":   pending,
-				"total":     totalVal,
-				"records":   rec.Resume.Records,
-				"responses": resps,
-				"done":      rec.Resume.Done,
+			entry.Resume = &codexDiskResume{
+				File: []uint64{rec.Resume.Dev, rec.Resume.Ino}, Offset: rec.Resume.Offset,
+				Head: rec.Resume.Head, Model: rec.Resume.Model, Meta: rec.Resume.Meta,
+				Typed: rec.Resume.Typed, Pending: pending, Total: rec.Resume.Total,
+				Records: rec.Resume.Records, Responses: resps, Done: rec.Resume.Done,
 			}
 		}
 		rawFiles[p] = entry
 	}
-	var forcedVal any = nil
+	var forcedPtr *float64
 	if hasForcedAt {
-		forcedVal = forcedAt
+		forcedPtr = &forcedAt
 	}
-	return WriteJSON(shared, map[string]any{
-		"schemaVersion": CodexRolloutSchema,
-		"zone":          currentZoneKey(),
-		"forcedAt":      forcedVal,
-		"files":         rawFiles,
+	return WriteJSON(shared, struct {
+		SchemaVersion int                         `json:"schemaVersion"`
+		Zone          any                         `json:"zone"`
+		ForcedAt      *float64                    `json:"forcedAt"`
+		Files         map[string]codexDiskFileOut `json:"files"`
+	}{
+		SchemaVersion: CodexRolloutSchema,
+		Zone:          currentZoneKey(),
+		ForcedAt:      forcedPtr,
+		Files:         rawFiles,
 	})
 }
 

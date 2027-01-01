@@ -3,9 +3,9 @@ package usage
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -428,33 +428,38 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 		env = append(env, k+"="+v)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), agyProbeTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, agyBin, args...)
+	cmd := exec.Command(agyBin, args...)
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return nil
-		}
-		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		if errors.Is(err, syscall.ESRCH) {
-			return os.ErrProcessDone
-		}
-		return err
-	}
 	cmd.WaitDelay = 500 * time.Millisecond
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	runErr := cmd.Run()
-	if cmd.Process != nil {
-		// Reap any MCP server children left behind by `agy -p /usage` after agy exits.
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	if err := cmd.Start(); err != nil {
+		return nil, "error"
 	}
+	pid := cmd.Process.Pid
+	exited := make(chan struct{})
+	go func() {
+		waitProcessNoReap(pid)
+		close(exited)
+	}()
+	timer := time.NewTimer(agyProbeTimeout)
+	timedOut := false
+	select {
+	case <-exited:
+	case <-timer.C:
+		timedOut = true
+	}
+	timer.Stop()
+	// Kill the process group while the leader PID is still un-reaped so
+	// lingering MCP children die without racing PID reuse after cmd.Wait().
+	_ = syscall.Kill(-pid, syscall.SIGKILL)
+	<-exited
+	runErr := cmd.Wait()
 
 	combinedLower := strings.ToLower(stdout.String() + stderr.String())
-	if ctx.Err() == context.DeadlineExceeded {
+	if timedOut {
 		if strings.Contains(combinedLower, authPrompt) {
 			return nil, "auth"
 		}
@@ -726,11 +731,11 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 			}
 
 			matches, _ := filepath.Glob(filepath.Join(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
-			agyIdxPath := agyTranscriptIndexPath(root)
+			agyIdxPath := diskIndexPath("agy-transcripts", resolvePath(root))
 			zone := currentZoneKey()
 			prevAgyIdx := map[string]agyTranscriptEntry{}
 			if !opts.Force {
-				prevAgyIdx = loadAgyTranscriptIndex(agyIdxPath, zone)
+				prevAgyIdx = loadDiskIndex[agyTranscriptEntry](agyIdxPath, agyTranscriptIndexVersion, zone)
 			}
 			currAgyIdx := make(map[string]agyTranscriptEntry, len(matches))
 			agyIdxDirty := false
@@ -764,7 +769,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 				agyIdxDirty = true
 			}
 			if complete && (agyIdxDirty || len(currAgyIdx) != len(prevAgyIdx)) {
-				saveAgyTranscriptIndex(agyIdxPath, zone, currAgyIdx)
+				saveDiskIndex(agyIdxPath, agyTranscriptIndexVersion, zone, currAgyIdx)
 			}
 		})
 
@@ -813,20 +818,11 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 		return nil, fmt.Errorf("failed to lock agy accounts: %w", err)
 	}
 
-	var accounts []map[string]any
-	var current map[string]any
-	for i, acc := range registered {
+	accounts, current := collectAccounts(registered, func(i int, acc map[string]any) map[string]any {
 		lim := agyCollectLimits(entries[i], agyBin, opts.Force, true)
-		email := Str(lim["accountName"])
-		if email == "" {
-			email = Str(acc["email"])
-		}
-		entry := AccountEntry(acc, lim, Str(lim["tierLabel"]), map[string]any{"email": email})
-		accounts = append(accounts, entry)
-		if entry["active"] == true && current == nil {
-			current = entry
-		}
-	}
+		email := cmp.Or(Str(lim["accountName"]), Str(acc["email"]))
+		return AccountEntry(acc, lim, Str(lim["tierLabel"]), map[string]any{"email": email})
+	})
 
 	ready := seated != nil || stats["hasLocalStats"] == true
 	var limits map[string]any
@@ -880,9 +876,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 		rec["accountSwitch"] = registered[0]["switch"]
 		rec["accounts"] = accounts
 	}
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	return rec, nil
 }
 
@@ -900,48 +894,6 @@ type agyTranscriptEntry struct {
 	Size    int64                 `json:"s"`
 	MtimeNs int64                 `json:"mt"`
 	Buckets []agyTranscriptBucket `json:"b,omitempty"`
-}
-
-type agyTranscriptDiskIndex struct {
-	Version int                           `json:"version"`
-	Zone    []any                         `json:"zone"`
-	Files   map[string]agyTranscriptEntry `json:"files"`
-}
-
-func agyTranscriptIndexPath(root string) string {
-	cacheRoot, err := CacheRoot()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(cacheRoot, "agy-transcripts-"+sha256Hex16(resolvePath(root))+".json")
-}
-
-func loadAgyTranscriptIndex(path string, zone []any) map[string]agyTranscriptEntry {
-	if path == "" {
-		return map[string]agyTranscriptEntry{}
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return map[string]agyTranscriptEntry{}
-	}
-	var idx agyTranscriptDiskIndex
-	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != agyTranscriptIndexVersion || !matchEqual(idx.Zone, zone) || idx.Files == nil {
-		return map[string]agyTranscriptEntry{}
-	}
-	return idx.Files
-}
-
-func saveAgyTranscriptIndex(path string, zone []any, files map[string]agyTranscriptEntry) {
-	if path == "" {
-		return
-	}
-	raw, err := json.Marshal(agyTranscriptDiskIndex{Version: agyTranscriptIndexVersion, Zone: zone, Files: files})
-	if err != nil {
-		return
-	}
-	WithExclusiveLock(path+".lock", func() {
-		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
-	})
 }
 
 var agyLineMarkers = [][]byte{

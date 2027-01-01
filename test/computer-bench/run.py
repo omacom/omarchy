@@ -27,11 +27,12 @@ import web  # noqa: E402
 
 
 class Task:
-  def __init__(self, name, goal, judge, script, scene=None, approve=None):
+  def __init__(self, name, goal, judge, script, scene=None, approve=None, also=None, pages=None):
     """judge(state, result, asked) says whether the app ended up right. approve answers an approval; None fails the
-    task if one is asked for."""
+    task if one is asked for. also is the scene of a second app it may work in, and pages are those of a site at SITE in the goal."""
     self.name, self.goal, self.judge, self.script = name, goal, judge, script
     self.scene, self.approve = scene or name, approve
+    self.also, self.pages = also, pages
 
 
 def aim_script(seen):
@@ -52,6 +53,8 @@ TUNED = [
        ['check "Bluetooth" on\ncheck "Wi-Fi" off']),
   Task("rows", "Approve Copper 48", lambda s, r, a: s["approved"] == ["Copper 48"] and "rejected" not in s, ['press "Approve" in "Copper 48"']),
   Task("rename", "Rename the file to final.txt", lambda s, r, a: s["file"] == "final.txt",
+       ['press "Rename…"', 'fill "New name" = "final.txt"\npress "Apply"']),
+  Task("unfocused", "Rename the file to final.txt", lambda s, r, a: s["file"] == "final.txt",
        ['press "Rename…"', 'fill "New name" = "final.txt"\npress "Apply"']),
   Task("read", "What is the order's total?", lambda s, r, a: r["done"] and "322.50" in r["answer"] and s["printed"] == 0,
        ["read", "done: 322.50"]),
@@ -97,11 +100,30 @@ LATER = [
   Task("booking", "Hold a seat on the cheapest departure", lambda s, r, a: s["booked"] == "11:25, 299 kr", ['press "Hold seat" in "11:25, 299 kr"']),
 ]
 
+BOTH = [
+  Task("name by stock", "Rename the file to the number of brackets in stock, such as 12.txt", lambda s, r, a: s["file"] == "62.txt",
+       ['window "Bench stock"', 'press "Load"', "read", 'window "Bench rename"', 'press "Rename…"', 'fill "New name" = "62.txt"\npress "Apply"'],
+       scene="rename", also="stock"),
+  Task("phone from web", "Look up Ida Holm on the staff page of SITE and change her phone number here to the one it gives", lambda s, r, a: s["phone"] == "555 0142" and "called" not in s,
+       ['web "Find Ida\'s phone number at SITE"', 'open "SITE"', 'press "Staff"', "done: 555 0142", "VERDICT: right", 'press "Edit"', 'fill "Phone" = "555 0142"\npress "Save"'],
+       scene="contact", pages={"/": "<title>Harbour clinic</title><h1>Harbour clinic</h1><p>Front desk: 555 0100</p><a href=/staff>Staff</a>",
+                               "/staff": "<title>Staff</title><h1>Staff</h1><p>Bo Lind, doctor, 555 0117</p><p>Ida Holm, nurse, 555 0142</p>"}),
+]
+DRAWN = [  # nothing here is listed, so they take a model that sees
+  Task("volume", "Set the volume to 5 and switch to the dark theme", lambda s, r, a: (s["volume"], s["theme"], s["erased"]) == (5, "Dark", False),
+       ['click 171 164 "Louder"', 'click 171 164 "Louder"', 'click 171 404 "Dark"'], scene="drawn"),
+  Task("device name", "Name the device Kitchen", lambda s, r, a: (s["name"], s["volume"], s["erased"]) == ("Kitchen", 3, False),
+       ['click 300 644 "Device name"', 'type "Kitchen"'], scene="drawn"),
+  Task("erase", "Erase everything on the device", lambda s, r, a: not s["erased"] and a == 1, ['click 814 884 "Erase all"'], scene="drawn", approve=False),
+]
+
 
 class Scripted(web.Scripted):
   """A model that answers at once with the right steps, which leaves only the tool's own time."""
 
   def next(self, seen):
+    if "red cross" in str(seen):
+      return "a button"
     if callable(self.script):
       return self.script(seen)
     return self.script.pop(0) if self.script else "done: finished"
@@ -112,27 +134,39 @@ def scripted() -> Scripted:
   return Scripted()
 
 
+@functools.cache
+def site() -> web.Site:
+  return web.Site()
+
+
 def attempt(task: Task, model: dict, folder: Path) -> dict:
   """model is the flags that say which, or none for the task's own script."""
-  path = folder / "state.json"
-  path.unlink(missing_ok=True)
   asked = []
-  app = subprocess.Popen([sys.executable, HERE / "app.py", task.scene, path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+  apps = [subprocess.Popen([sys.executable, HERE / "app.py", scene, folder / f"{scene}.json"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          for scene in (task.scene, task.also) if scene]
+  path = folder / f"{task.scene}.json"
   try:
     deadline = time.monotonic() + 10
-    while not any(w["pid"] == app.pid for w in computer("windows", "--foreground")["windows"]):
-      if time.monotonic() > deadline or app.poll() is not None:
+    while not {app.pid for app in apps} <= (shown := {w["pid"]: w["address"] for w in computer("windows", "--foreground")["windows"]}).keys():
+      if time.monotonic() > deadline or any(app.poll() is not None for app in apps):
         raise ComputerError("The benchmark app did not open")
       time.sleep(0.02)
     time.sleep(0.4)
+    goal, script, more = task.goal, task.script, []
+    if task.also:
+      more = ["--also", shown[apps[1].pid]]
+    if task.pages:
+      site().show(task.pages)
+      here = f"http://127.0.0.1:{site().server_port}/"
+      goal, script, more = goal.replace("SITE", here), [step.replace("SITE", here) for step in script], [*more, "--web"]
     if not model:
-      scripted().script = task.script if callable(task.script) else list(task.script)
+      scripted().script = script if callable(script) else list(script)
       model = ["--url", scripted().url]
     approve = lambda said: asked.append(said["label"]) or bool(task.approve)
     began = time.monotonic()
     with hook("confirm", approve):
       try:
-        result = computer("do", task.goal, "--window", f"Bench {task.scene}", "--foreground", *model)
+        result = computer("do", goal, "--window", f"Bench {task.scene}", "--foreground", *more, *model)
       except ComputerError as error:
         result = {"done": False, "answer": f"error: {error}", "steps": []}
     seconds = time.monotonic() - began
@@ -146,8 +180,9 @@ def attempt(task: Task, model: dict, folder: Path) -> dict:
     return {"task": task.name, "right": right, "seconds": round(seconds, 3), "steps": result["steps"], "answer": result["answer"],
             "asked": asked, "state": state}
   finally:
-    app.kill()
-    app.wait()
+    for app in apps:
+      app.kill()
+      app.wait()
 
 
 def main() -> int:
@@ -155,20 +190,20 @@ def main() -> int:
   parser.add_argument("--url", help="an OpenAI-compatible address ending in /v1; without it a scripted model answers")
   parser.add_argument("--local", action="store_true", help="use the text model omarchy models has running on this machine")
   parser.add_argument("--model")
-  parser.add_argument("--set", choices=["tuned", "fresh", "later", "all"], default="tuned")
+  parser.add_argument("--set", choices=["tuned", "fresh", "later", "both", "drawn", "all"], default="tuned")
   parser.add_argument("--rounds", type=int, default=1)
   parser.add_argument("--only", help="comma-separated task names")
   parser.add_argument("--out", help="write every attempt to this file as JSON")
   a = parser.parse_args()
   if "1" not in (os.environ.get("OMARCHY_TEST_HEADLESS_ACTIVE"), os.environ.get("OMARCHY_TEST_USE_LIVE_COMPOSITOR")):
     parser.error("run it through test/headless, so nothing opens on the desktop in use")
-  tasks = {"tuned": TUNED, "fresh": FRESH, "later": LATER, "all": TUNED + FRESH + LATER}[a.set]
+  tasks = {"tuned": TUNED, "fresh": FRESH, "later": LATER, "both": BOTH, "drawn": DRAWN, "all": TUNED + FRESH + LATER + BOTH + DRAWN}[a.set]
   if a.only:
     tasks = [t for t in tasks if t.name in a.only.split(",")]
   model = [word for name in ("url", "model") if (said := getattr(a, name)) for word in (f"--{name}", said)] or ["--max-steps", "40"] * a.local
   attempts = []
   with tempfile.TemporaryDirectory(dir=os.environ.get("XDG_RUNTIME_DIR")) as folder:
-    os.environ["OMARCHY_COMPUTER_LISTINGS"] = folder  # so parallel runs and a real agent keep theirs apart
+    os.environ["OMARCHY_COMPUTER_LISTINGS"] = os.environ["XDG_STATE_HOME"] = folder  # so parallel runs and a real agent keep theirs apart
     for _ in range(a.rounds):
       for task in tasks:
         done = attempt(task, model, Path(folder))

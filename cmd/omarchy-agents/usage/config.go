@@ -882,16 +882,3 @@ func ParseINIOrdered(path string) []INISection {
 	}
 	return sections
 }
-
-// ParseINI reads an INI file into section -> key -> value (lowercased keys).
-func ParseINI(path string) map[string]map[string]string {
-	ordered := ParseINIOrdered(path)
-	if ordered == nil {
-		return nil
-	}
-	sections := make(map[string]map[string]string, len(ordered))
-	for _, sec := range ordered {
-		sections[sec.Name] = sec.Values
-	}
-	return sections
-}

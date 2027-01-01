@@ -1,8 +1,8 @@
 package usage
 
 import (
+	"cmp"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,86 +33,54 @@ var (
 	}
 )
 
-func zaiAuthJSONKey(path, provider string) string {
-	entry, ok := ReadJSON(path)[provider].(map[string]any)
-	if !ok {
-		return ""
-	}
-	k := strings.TrimSpace(Str(entry["key"]))
-	if strings.HasPrefix(k, "!") || strings.HasPrefix(k, "$") {
-		return ""
-	}
-	return k
-}
-
 func zaiCredentials(snap *SharedSnapshot) (string, string) {
 	cfg := ReadJSON(filepath.Join(ConfigHome(), "omarchy", "agents", "zai.json"))
 	key := strings.TrimSpace(Str(cfg["apiKey"]))
 	platform := strings.ToLower(strings.TrimSpace(Str(cfg["platform"])))
-
-	setPlat := func(def string) {
+	pick := func(v, defPlat string) bool {
+		if v == "" {
+			return false
+		}
+		key = v
 		if platform == "" {
-			platform = def
+			platform = defPlat
 		}
+		return true
 	}
 
+	envSpecs := []struct{ name, plat string }{
+		{"ZAI_API_KEY", "zai"},
+		{"ZHIPU_API_KEY", "zhipu"},
+		{"ZHIPUAI_API_KEY", "zhipu"},
+	}
 	if key == "" {
-		if v := strings.TrimSpace(os.Getenv("ZAI_API_KEY")); v != "" {
-			key = v
-			setPlat("zai")
-		} else if v := strings.TrimSpace(os.Getenv("ZHIPU_API_KEY")); v != "" {
-			key = v
-			setPlat("zhipu")
-		} else if v := strings.TrimSpace(os.Getenv("ZHIPUAI_API_KEY")); v != "" {
-			key = v
-			setPlat("zhipu")
+		for _, sp := range envSpecs {
+			if pick(strings.TrimSpace(os.Getenv(sp.name)), sp.plat) {
+				break
+			}
 		}
 	}
 	if key == "" {
-		for _, envPath := range []string{
-			filepath.Join(homeDir(), ".omp", "agent", ".env"),
-			filepath.Join(piAgentDir(), ".env"),
-		} {
+		for _, envPath := range []string{filepath.Join(homeDir(), ".omp", "agent", ".env"), filepath.Join(piAgentDir(), ".env")} {
 			vals := ParseDotenv(envPath)
-			if v := vals["ZAI_API_KEY"]; v != "" {
-				key = v
-				setPlat("zai")
-				break
+			for _, sp := range envSpecs {
+				if pick(vals[sp.name], sp.plat) {
+					break
+				}
 			}
-			if v := vals["ZHIPU_API_KEY"]; v != "" {
-				key = v
-				setPlat("zhipu")
-				break
-			}
-			if v := vals["ZHIPUAI_API_KEY"]; v != "" {
-				key = v
-				setPlat("zhipu")
+			if key != "" {
 				break
 			}
 		}
 	}
 	if key == "" {
-		if v := OpenCodeCredentialKeyWithSnap(snap, "zai"); v != "" {
-			key = v
-			setPlat("zai")
-		} else if v := OpenCodeCredentialKeyWithSnap(snap, "zhipuai"); v != "" {
-			key = v
-			setPlat("zhipu")
+		if !pick(OpenCodeCredentialKeyWithSnap(snap, "zai"), "zai") {
+			pick(OpenCodeCredentialKeyWithSnap(snap, "zhipuai"), "zhipu")
 		}
 	}
 	if key == "" {
-		for _, authPath := range []string{
-			filepath.Join(piAgentDir(), "auth.json"),
-			filepath.Join(homeDir(), ".omp", "agent", "auth.json"),
-		} {
-			if v := zaiAuthJSONKey(authPath, "zai"); v != "" {
-				key = v
-				setPlat("zai")
-				break
-			}
-			if v := zaiAuthJSONKey(authPath, "zhipu"); v != "" {
-				key = v
-				setPlat("zhipu")
+		for _, authPath := range piAuthPaths() {
+			if k, prov := readAuthJSONKey(authPath, []string{"zai", "zhipu"}, nil, true); pick(k, prov) {
 				break
 			}
 		}
@@ -141,18 +109,14 @@ func zaiFetchLimits(apiKey, platform string) map[string]any {
 		"Content-Type":    "application/json",
 	}, nil, 15*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
-			if he.Status == 401 || he.Status == 403 {
-				return map[string]any{"ok": false, "keyRejected": true, "detail": zaiAuthBadKey}
-			}
-			if he.Status != 0 {
-				return map[string]any{"ok": false, "detail": fmt.Sprintf("Z.ai's monitor endpoint returned HTTP %d. Local stats are still shown.", he.Status)}
-			}
-			if he.Transport {
-				return map[string]any{"ok": false, "transport": true, "detail": "Couldn't reach Z.ai's monitor endpoint. Retrying shortly. Local stats are still shown."}
-			}
-		}
-		return map[string]any{"ok": false, "detail": "Z.ai returned an invalid monitor response. Local stats are still shown."}
+		rejected, transport, detail := classifyHTTPError(
+			err,
+			zaiAuthBadKey,
+			"Z.ai's monitor endpoint returned HTTP %d. Local stats are still shown.",
+			"Couldn't reach Z.ai's monitor endpoint. Retrying shortly. Local stats are still shown.",
+			"Z.ai returned an invalid monitor response. Local stats are still shown.",
+		)
+		return map[string]any{"ok": false, "keyRejected": rejected, "transport": transport, "detail": detail}
 	}
 	body, _ := raw.(map[string]any)
 	data, dataOK := Obj(body)["data"].(map[string]any)
@@ -192,11 +156,7 @@ func zaiFetchLimits(apiKey, platform string) map[string]any {
 		if !ok {
 			continue
 		}
-		limits = append(limits, map[string]any{
-			"label":    label,
-			"percent":  math.Max(0.0, math.Min(1.0, pctVal/100.0)),
-			"resetsAt": zaiISOFromMs(item["nextResetTime"]),
-		})
+		limits = append(limits, limitWindow(label, pctVal/100.0, zaiISOFromMs(item["nextResetTime"])))
 	}
 	if len(limits) == 0 {
 		return map[string]any{"ok": false, "detail": "Z.ai's monitor endpoint returned no limits. Local stats are still shown."}
@@ -211,34 +171,18 @@ func zaiFetchLimits(apiKey, platform string) map[string]any {
 
 func collectZai(opts CollectOptions) map[string]any {
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	sources := append(PiSessionRoots(), OpenCodeDB())
-	sources = append(sources, RoutedSources()...)
-	stats, _ := CachedScan("zai", sources, maxAge, func() (map[string]any, bool) {
-		st := NewStats()
+	stats, _ := CachedScan("zai", sharedStoreSources(), maxAge, func() (map[string]any, bool) {
 		accept := func(provider, model string, entry map[string]any) bool {
 			return zaiProviders[strings.ToLower(provider)]
 		}
-		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
-		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
-		routedRows, routedOK := ScanRouted(opts.Snapshot, "zai", maxAge > 0)
-		for _, list := range [][]UsageRow{piRows, dbRows, routedRows} {
-			for _, r := range list {
-				m := r.Model
-				if m == "" {
-					m = "glm"
-				}
-				st.AddRow(r, m)
-			}
-		}
+		st, ok := scanSharedStores(opts.Snapshot, "zai", accept, maxAge, func(m string) string { return cmp.Or(m, "glm") })
 		snap := st.Snapshot()
 		snap["hasLocalStats"] = len(st.ModelUsage) > 0
-		return snap, piOK && dbOK && routedOK
+		return snap, ok
 	}, RoutedMatch())
 
 	rec := BaseRecord("zai", "Z.ai", nil)
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 
 	apiKey, platform := zaiCredentials(opts.Snapshot)
 	if apiKey == "" {

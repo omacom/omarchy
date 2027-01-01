@@ -12,16 +12,14 @@ This is very helpful for grabbing addresses out of image footers or phone number
 
 ### Dictation
 
-Hold down `Right Alt` and talk, and the dictated text appears in the focused input area when you let go. Or press `Alt + Space` to start dictating and again to stop.
+Hold down `Right Alt` and talk, and the dictated text appears in the focused input area. Or press `Alt + Space` to start dictating and again to stop.
 
-Four dictation backends (the programs that do the transcribing) are supported, and the same hotkeys work with every one. Choose one through _Setup > Defaults > Dictation_ in the Omarchy menu. Selecting a backend installs it if needed and makes it the default for dictation.
+Two dictation backends (the programs that do the transcribing) are supported, and the same hotkeys work with both. Choose one through _Setup > Dictation > Engine_ in the Omarchy menu. Selecting a backend installs it if needed and makes it the default for dictation.
 
 | Backend | How it works | Settings |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | The default on fresh installs in every other language, using cloud processing without offline model downloads | Its own settings window, where you choose cloud or local processing. It's kept up to date by `omarchy update` |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | The default on fresh installs in Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese, and it hears by itself which of them you speak. Runs entirely on your machine, with no account or background service. A 430MB download, plus about 440MB on Intel Panther Lake, where it runs on the NPU. Also takes out "um"s and false starts | Nothing to set up. While it listens, music and videos pause, a microphone icon shows in the top bar and a glow follows your voice along the bottom of the window |
-| [Voxtype](https://voxtype.io/) | Runs on your machine. Loads a base English model that takes up 150MB | Change the model with `voxtype setup model`, and other settings in `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Runs on your machine. Downloads its speech model during setup and runs as the `hex.service` user service | Open its window from the tray icon in the top bar or by running `hex` to change the model and other settings |
+| [Superwhisper](https://superwhisper.com/) | The default on fresh installs in every other language, where pressing `Alt + Space` for the first time installs it (a 65MB download). Uses cloud processing without offline model downloads | Its own settings window, where you choose cloud or local processing. It's kept up to date by `omarchy update` |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | The default on fresh installs in Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese, and it hears by itself which of them you speak. Runs entirely on your machine, with no account or background service. A 430MB download, plus about 440MB on Intel Panther Lake, where it runs on the NPU. Also takes out "um"s and false starts | Nothing to set up. It types all at once when you stop, or as you speak with _Setup > Dictation > Live_. Names in the window you dictate into come out right, as it reads the window while you talk, without storing or sending anything. List other names and terms it gets wrong under _Setup > Dictation > Words_, one to a line. While it listens, music and videos pause, a microphone icon shows in the top bar and a glow follows your voice along the bottom of the window |
 
 Run `omarchy default dictation` to see which one is selected.
 
@@ -41,5 +39,5 @@ Additional backends can integrate without changing Omarchy:
 - Provide an executable named `omarchy-dictation-<backend>` on `PATH` that accepts `start`, `stop`, and `toggle` and returns promptly, with a nonzero status on failure. `stop` must succeed when the provider is idle or unavailable.
 - Provide `omarchy-install-dictation-<backend>` for setup; `omarchy default dictation <backend>` launches it. It configures the provider and calls `omarchy-dictation-use <backend>` after successful setup, which stops the previous backend and saves the selection.
 - Backend names use lowercase letters, digits, and hyphens.
-- Add a Defaults menu entry through an Omarchy menu extension to call that selector.
+- Add a menu entry under `setup.dictation.engine` through an Omarchy menu extension to call that selector.
 - Optional desktop integration can live in `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.

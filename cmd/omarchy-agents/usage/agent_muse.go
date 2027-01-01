@@ -454,18 +454,14 @@ func museProbeKey(token string) map[string]any {
 		"Content-Type":  "application/json",
 	}, []byte("{}"), 10*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
-			if he.Status == 401 || he.Status == 403 {
-				return map[string]any{"ok": false, "expired": true, "helpText": "Muse's saved sign-in was rejected. Run `muse login` to refresh it."}
-			}
-			if he.Status != 0 {
-				return map[string]any{"ok": false, "helpText": fmt.Sprintf("Muse's usage endpoint returned status %d. Local Muse stats are still shown.", he.Status)}
-			}
-			if he.Transport {
-				return map[string]any{"ok": false, "transport": true, "helpText": "Couldn't reach Muse's usage endpoint. Retrying shortly. Local Muse stats are still shown."}
-			}
-		}
-		return map[string]any{"ok": false, "helpText": "Muse's usage endpoint returned an unreadable response. Local Muse stats are still shown."}
+		expired, transport, helpText := classifyHTTPError(
+			err,
+			"Muse's saved sign-in was rejected. Run `muse login` to refresh it.",
+			"Muse's usage endpoint returned status %d. Local Muse stats are still shown.",
+			"Couldn't reach Muse's usage endpoint. Retrying shortly. Local Muse stats are still shown.",
+			"Muse's usage endpoint returned an unreadable response. Local Muse stats are still shown.",
+		)
+		return map[string]any{"ok": false, "expired": expired, "transport": transport, "helpText": helpText}
 	}
 	payload, _ := raw.(map[string]any)
 	usage, hasUsage := Obj(payload)["subs_usage"].(map[string]any)

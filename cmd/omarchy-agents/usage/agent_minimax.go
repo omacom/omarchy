@@ -1,7 +1,7 @@
 package usage
 
 import (
-	"fmt"
+	"cmp"
 	"math"
 	"os"
 	"path/filepath"
@@ -118,23 +118,9 @@ func minimaxCredentials(snap *SharedSnapshot) (string, string) {
 			return k, hostForProvider(prov)
 		}
 	}
-	for _, p := range []string{
-		filepath.Join(DataHome(), "opencode", "auth.json"),
-		filepath.Join(piAgentDir(), "auth.json"),
-		filepath.Join(homeDir(), ".omp", "agent", "auth.json"),
-	} {
-		parsed := ReadJSON(p)
-		for _, prov := range minimaxProviders {
-			if entry, ok := parsed[prov].(map[string]any); ok {
-				for _, f := range []string{"key", "apiKey", "token"} {
-					if v, ok := entry[f].(string); ok {
-						v = strings.TrimSpace(v)
-						if v != "" && !strings.HasPrefix(v, "!") && !strings.HasPrefix(v, "$") {
-							return v, hostForProvider(prov)
-						}
-					}
-				}
-			}
+	for _, p := range append([]string{opencodeAuthPath()}, piAuthPaths()...) {
+		if k, prov := readAuthJSONKey(p, minimaxProviders, []string{"key", "apiKey", "token"}, true); k != "" {
+			return k, hostForProvider(prov)
 		}
 	}
 	host := minimaxDefaultBase
@@ -246,21 +232,17 @@ func minimaxFetchQuota(apiKey, baseURL string) (map[string]any, *minimaxErr) {
 		"Content-Type":  "application/json",
 	}, nil, 12*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
-			if he.Status == 401 || he.Status == 403 {
-				return nil, &minimaxErr{msg: minimaxAuthBadKey, rejected: true}
-			}
-			if he.Status >= 300 && he.Status < 400 {
-				return nil, &minimaxErr{msg: "MiniMax's quota endpoint redirected elsewhere; the key was not sent on."}
-			}
-			if he.Status != 0 {
-				return nil, &minimaxErr{msg: fmt.Sprintf("MiniMax's quota endpoint returned HTTP %d.", he.Status)}
-			}
-			if he.Transport {
-				return nil, &minimaxErr{msg: "Couldn't reach the MiniMax API. Retrying shortly.", transport: true}
-			}
+		if he, ok := err.(*HTTPError); ok && he.Status >= 300 && he.Status < 400 {
+			return nil, &minimaxErr{msg: "MiniMax's quota endpoint redirected elsewhere; the key was not sent on."}
 		}
-		return nil, &minimaxErr{msg: "MiniMax returned an invalid quota response."}
+		rejected, transport, msg := classifyHTTPError(
+			err,
+			minimaxAuthBadKey,
+			"MiniMax's quota endpoint returned HTTP %d.",
+			"Couldn't reach the MiniMax API. Retrying shortly.",
+			"MiniMax returned an invalid quota response.",
+		)
+		return nil, &minimaxErr{msg: msg, rejected: rejected, transport: transport}
 	}
 	payload, ok := raw.(map[string]any)
 	if !ok {
@@ -284,38 +266,20 @@ func minimaxFetchQuota(apiKey, baseURL string) (map[string]any, *minimaxErr) {
 
 func collectMiniMax(opts CollectOptions) map[string]any {
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	sources := append([]string{OpenCodeDB()}, PiSessionRoots()...)
-	sources = append(sources, RoutedSources()...)
-	stats, _ := CachedScan("minimax", sources, maxAge, func() (map[string]any, bool) {
+	stats, _ := CachedScan("minimax", sharedStoreSources(), maxAge, func() (map[string]any, bool) {
 		st := NewStats()
+		def := func(m string) string { return cmp.Or(m, "minimax") }
 		routedRows, routedOK := ScanRouted(opts.Snapshot, "minimax", maxAge > 0)
-		for _, r := range routedRows {
-			m := r.Model
-			if m == "" {
-				m = "minimax"
-			}
-			st.AddRow(r, m)
-		}
 		accept := func(provider, model string, entry map[string]any) bool { return minimaxProviderSet[provider] }
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
-		for _, r := range piRows {
-			m := r.Model
-			if m == "" {
-				m = "minimax"
-			}
-			st.AddRow(r, m)
-		}
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
-		for _, r := range dbRows {
-			st.AddRow(r, lastPathSegment(r.Model, "minimax"))
-		}
+		addRows(st, def, routedRows, piRows)
+		addRows(st, func(m string) string { return lastPathSegment(m, "minimax") }, dbRows)
 		return st.Snapshot(), routedOK && piOK && dbOK
 	}, RoutedMatch())
 
 	rec := BaseRecord("minimax", "MiniMax", nil)
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	hasStats := hasModelUsage(rec) || Number(rec["totalPrompts"]) > 0
 	rec["hasLocalStats"] = hasStats
 

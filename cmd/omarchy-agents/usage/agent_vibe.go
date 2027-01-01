@@ -490,11 +490,6 @@ type vibeIndexEntry struct {
 	Row      *vibeIndexRow  `json:"row,omitempty"`
 }
 
-type vibeDiskIndex struct {
-	Version int                       `json:"version"`
-	Files   map[string]vibeIndexEntry `json:"files"`
-}
-
 func vibeFileSignature(path string) (vibeFileSig, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -582,42 +577,6 @@ func vibeUnifiedSignature(sessDir, configPath string) ([]vibeFileSig, []vibeName
 	return []vibeFileSig{curSig, metaSig, cfgSig}, extras, nil
 }
 
-func vibeIndexPath(saveDir, prefix string) string {
-	root, err := CacheRoot()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(root, "vibe-index-"+sha256Hex16(resolvePath(saveDir)+"\x00"+prefix)+".json")
-}
-
-func loadVibeDiskIndex(path string) map[string]vibeIndexEntry {
-	if path == "" {
-		return map[string]vibeIndexEntry{}
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return map[string]vibeIndexEntry{}
-	}
-	var idx vibeDiskIndex
-	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != vibeIndexVersion || idx.Files == nil {
-		return map[string]vibeIndexEntry{}
-	}
-	return idx.Files
-}
-
-func saveVibeDiskIndex(path string, files map[string]vibeIndexEntry) {
-	if path == "" {
-		return
-	}
-	raw, err := json.Marshal(vibeDiskIndex{Version: vibeIndexVersion, Files: files})
-	if err != nil {
-		return
-	}
-	WithExclusiveLock(path+".lock", func() {
-		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
-	})
-}
-
 func vibeEntryMatches(a vibeIndexEntry, sig []vibeFileSig, journals []vibeNamedSig) bool {
 	return reflect.DeepEqual(a.Sig, sig) && reflect.DeepEqual(a.Journals, journals)
 }
@@ -634,8 +593,8 @@ func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
 		return snap
 	}
 
-	indexPath := vibeIndexPath(saveDir, prefix)
-	prevIndex := loadVibeDiskIndex(indexPath)
+	indexPath := diskIndexPath("vibe-index", resolvePath(saveDir)+"\x00"+prefix)
+	prevIndex := loadDiskIndex[vibeIndexEntry](indexPath, vibeIndexVersion, nil)
 	currIndex := make(map[string]vibeIndexEntry, len(prevIndex))
 	indexDirty := false
 
@@ -857,7 +816,7 @@ func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
 		}
 	}
 	if snap.complete && (indexDirty || len(currIndex) != len(prevIndex)) {
-		saveVibeDiskIndex(indexPath, currIndex)
+		saveDiskIndex(indexPath, vibeIndexVersion, nil, currIndex)
 	}
 	return snap
 }

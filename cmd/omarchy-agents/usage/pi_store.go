@@ -171,47 +171,6 @@ type piIndexEntry struct {
 	Lines         []piIndexLine `json:"l,omitempty"`
 }
 
-type piDiskIndex struct {
-	Version int                     `json:"version"`
-	Files   map[string]piIndexEntry `json:"files"`
-}
-
-func piIndexPath(root string) string {
-	cacheRoot, err := CacheRoot()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(cacheRoot, "pi-index-"+sha256Hex16(resolvePath(root))+".json")
-}
-
-func loadPiDiskIndex(path string) map[string]piIndexEntry {
-	if path == "" {
-		return map[string]piIndexEntry{}
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return map[string]piIndexEntry{}
-	}
-	var idx piDiskIndex
-	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != piIndexVersion || idx.Files == nil {
-		return map[string]piIndexEntry{}
-	}
-	return idx.Files
-}
-
-func savePiDiskIndex(path string, files map[string]piIndexEntry) {
-	if path == "" {
-		return
-	}
-	raw, err := json.Marshal(piDiskIndex{Version: piIndexVersion, Files: files})
-	if err != nil {
-		return
-	}
-	WithExclusiveLock(path+".lock", func() {
-		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
-	})
-}
-
 type piFileData struct {
 	realPath      string
 	parentSession string
@@ -439,8 +398,8 @@ func scanPiRoot(root string) *piRootScan {
 	}
 	sort.Slice(cands, func(i, j int) bool { return cands[i].path < cands[j].path })
 
-	idxPath := piIndexPath(realRoot)
-	prevIndex := loadPiDiskIndex(idxPath)
+	idxPath := diskIndexPath("pi-index", resolvePath(realRoot))
+	prevIndex := loadDiskIndex[piIndexEntry](idxPath, piIndexVersion, nil)
 	currIndex := make(map[string]piIndexEntry, len(cands))
 	indexDirty := false
 
@@ -511,7 +470,7 @@ func scanPiRoot(root string) *piRootScan {
 		indexDirty = true
 	}
 	if res.complete && (indexDirty || len(currIndex) != len(prevIndex)) {
-		savePiDiskIndex(idxPath, currIndex)
+		saveDiskIndex(idxPath, piIndexVersion, nil, currIndex)
 	}
 	return res
 }

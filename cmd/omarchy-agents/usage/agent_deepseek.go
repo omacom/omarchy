@@ -1,7 +1,7 @@
 package usage
 
 import (
-	"fmt"
+	"cmp"
 	"math"
 	"os"
 	"path/filepath"
@@ -72,38 +72,20 @@ func deepseekReadDSHCredsKey(path string) string {
 	return ""
 }
 
-func deepseekReadJSONKey(path string) string {
-	parsed := ReadJSON(path)
-	entry := parsed["deepseek"]
-	var raw string
-	switch v := entry.(type) {
-	case string:
-		raw = v
-	case map[string]any:
-		for _, f := range []string{"key", "apiKey", "api_key"} {
-			if s, ok := v[f].(string); ok && strings.TrimSpace(s) != "" {
-				raw = s
-				break
-			}
-		}
-	}
-	k := strings.TrimSpace(raw)
-	if strings.HasPrefix(k, "!") || strings.HasPrefix(k, "$") {
-		return ""
-	}
-	return k
-}
-
 func deepseekAPIKey(snap *SharedSnapshot) string {
-	if k := strings.TrimSpace(os.Getenv("DEEPSEEK_API_KEY")); k != "" {
+	if k := firstEnv("DEEPSEEK_API_KEY"); k != "" {
 		return k
 	}
 	dsh := DSHHome()
+	fields := []string{"key", "apiKey", "api_key"}
 	for _, fn := range []func() string{
-		func() string { return deepseekReadJSONKey(filepath.Join(piAgentDir(), "auth.json")) },
-		func() string { return deepseekReadJSONKey(filepath.Join(homeDir(), ".omp", "agent", "auth.json")) },
+		func() string { k, _ := readAuthJSONKey(piAuthPaths()[0], []string{"deepseek"}, fields, true); return k },
+		func() string { k, _ := readAuthJSONKey(piAuthPaths()[1], []string{"deepseek"}, fields, true); return k },
 		func() string { return OpenCodeCredentialKeyWithSnap(snap, "deepseek") },
-		func() string { return deepseekReadJSONKey(filepath.Join(DataHome(), "opencode", "auth.json")) },
+		func() string {
+			k, _ := readAuthJSONKey(opencodeAuthPath(), []string{"deepseek"}, fields, true)
+			return k
+		},
 		func() string { return deepseekReadDSHCredsKey(filepath.Join(dsh, ".credentials.yaml")) },
 		func() string { return ParseDotenv(filepath.Join(dsh, ".env"))["DEEPSEEK_API_KEY"] },
 	} {
@@ -142,18 +124,14 @@ func deepseekFetchBalance(baseURL, key string) (remaining float64, remStr, curre
 		"Accept":        "application/json",
 	}, nil, 15*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
-			if he.Status == 401 || he.Status == 403 {
-				return 0, "", "", false, &deepseekErr{msg: "DeepSeek rejected the saved API key. Set a current one in DEEPSEEK_API_KEY or the agent that holds it.", refused: true}
-			}
-			if he.Status != 0 {
-				return 0, "", "", false, &deepseekErr{msg: fmt.Sprintf("DeepSeek's balance endpoint returned HTTP %d.", he.Status)}
-			}
-			if he.Transport {
-				return 0, "", "", false, &deepseekErr{msg: "Couldn't reach the DeepSeek API. Retrying shortly.", transport: true}
-			}
-		}
-		return 0, "", "", false, &deepseekErr{msg: "DeepSeek returned an invalid balance response."}
+		refused, transport, msg := classifyHTTPError(
+			err,
+			"DeepSeek rejected the saved API key. Set a current one in DEEPSEEK_API_KEY or the agent that holds it.",
+			"DeepSeek's balance endpoint returned HTTP %d.",
+			"Couldn't reach the DeepSeek API. Retrying shortly.",
+			"DeepSeek returned an invalid balance response.",
+		)
+		return 0, "", "", false, &deepseekErr{msg: msg, transport: transport, refused: refused}
 	}
 	payload, ok := raw.(map[string]any)
 	if !ok {
@@ -206,56 +184,25 @@ func deepseekBalanceRecord(rem float64, currency string) map[string]any {
 }
 
 func collectDeepSeek(opts CollectOptions) map[string]any {
-	baseURL := opts.APIBaseURL
-	if baseURL == "" {
-		baseURL = os.Getenv("DEEPSEEK_API_BASE_URL")
-	}
-	if baseURL == "" {
-		baseURL = deepseekDefaultBase
-	}
+	baseURL := cmp.Or(opts.APIBaseURL, os.Getenv("DEEPSEEK_API_BASE_URL"), deepseekDefaultBase)
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	sources := append([]string{OpenCodeDB(), DSHHome()}, PiSessionRoots()...)
-	sources = append(sources, RoutedSources()...)
-	stats, _ := CachedScan("deepseek", sources, maxAge, func() (map[string]any, bool) {
+	stats, _ := CachedScan("deepseek", sharedStoreSources(DSHHome()), maxAge, func() (map[string]any, bool) {
 		st := NewStats()
 		accept := func(provider, model string, entry map[string]any) bool { return provider == "deepseek" }
+		def := func(m string) string { return cmp.Or(m, "deepseek") }
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
-		for _, r := range piRows {
-			m := r.Model
-			if m == "" {
-				m = "deepseek"
-			}
-			st.AddRow(r, m)
-		}
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
-		for _, r := range dbRows {
-			st.AddRow(r, lastPathSegment(r.Model, "deepseek"))
-		}
 		dshRows, dshOK := ScanDSHSessions(opts.Snapshot, func(provider, model string, req map[string]any) bool {
 			return deepseekDSHProviders[provider]
 		})
-		for _, r := range dshRows {
-			m := r.Model
-			if m == "" {
-				m = "deepseek"
-			}
-			st.AddRow(r, m)
-		}
 		routedRows, routedOK := ScanRouted(opts.Snapshot, "deepseek", maxAge > 0)
-		for _, r := range routedRows {
-			m := r.Model
-			if m == "" {
-				m = "deepseek"
-			}
-			st.AddRow(r, m)
-		}
+		addRows(st, def, piRows, dshRows, routedRows)
+		addRows(st, func(m string) string { return lastPathSegment(m, "deepseek") }, dbRows)
 		return st.SnapshotWithSpend(), piOK && dbOK && dshOK && routedOK
 	}, RoutedMatch())
 
 	rec := BaseRecord("deepseek", "DeepSeek", nil)
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	hasLocal := Number(stats["totalSessions"]) > 0 || hasModelUsage(stats)
 	rec["hasLocalStats"] = hasLocal
 	rec["ready"] = hasLocal

@@ -635,9 +635,7 @@ func collectFireworks(opts CollectOptions) map[string]any {
 	rec := fireworksBaseRecord(map[string]any{"ready": true})
 	if usagePart != nil {
 		rows, _ := usagePart["serverlessCosts"].([]any)
-		for k, v := range fireworksSummarizeUsage(rows, today) {
-			rec[k] = v
-		}
+		mergeInto(rec, fireworksSummarizeUsage(rows, today))
 		rec["hasLocalStats"] = true
 	}
 	if spendPart != nil {

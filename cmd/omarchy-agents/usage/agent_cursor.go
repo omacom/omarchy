@@ -119,21 +119,17 @@ func (c *cursorClient) call(method string, payload map[string]any) (map[string]a
 		"x-cursor-client-type":     "cli",
 	}, body, 20*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
-			if he.Status == 401 || he.Status == 403 {
-				return nil, &cursorErr{msg: cursorAuthHelp, auth: true}
-			}
-			if he.Status != 0 {
-				return nil, &cursorErr{msg: fmt.Sprintf("Cursor's dashboard returned status %d.", he.Status)}
-			}
-			if he.CutShort {
-				return nil, &cursorErr{msg: "Cursor's dashboard cut its reply short."}
-			}
-			if he.Transport {
-				return nil, &cursorErr{msg: "Couldn't reach Cursor's dashboard. Retrying shortly.", transport: true}
-			}
+		if he, ok := err.(*HTTPError); ok && he.CutShort {
+			return nil, &cursorErr{msg: "Cursor's dashboard cut its reply short."}
 		}
-		return nil, &cursorErr{msg: "Cursor's dashboard returned malformed JSON."}
+		auth, transport, msg := classifyHTTPError(
+			err,
+			cursorAuthHelp,
+			"Cursor's dashboard returned status %d.",
+			"Couldn't reach Cursor's dashboard. Retrying shortly.",
+			"Cursor's dashboard returned malformed JSON.",
+		)
+		return nil, &cursorErr{msg: msg, auth: auth, transport: transport}
 	}
 	m, ok := raw.(map[string]any)
 	if !ok {
@@ -678,20 +674,16 @@ func collectGrokBot(opts CollectOptions) map[string]any {
 			"x-cursor-client-type":     "cli",
 		}, []byte("{}"), 15*time.Second, HTTPBodyLimit)
 		if err != nil {
-			if he, ok := err.(*HTTPError); ok {
-				if he.Status == 401 || he.Status == 403 {
-					status = "Sign-in expired"
-					detail = "Cursor refused the saved sign-in. " + grokbotAuthHelp
-				} else if he.Status != 0 {
-					detail = fmt.Sprintf("Cursor's dashboard returned status %d.", he.Status)
-				} else if he.Transport {
-					detail = "Couldn't reach Cursor's dashboard. Retrying shortly."
-					retry = true
-				} else {
-					detail = "Cursor's dashboard sent a reply that couldn't be read."
-				}
-			} else {
-				detail = "Cursor's dashboard sent a reply that couldn't be read."
+			refused, transport, msg := classifyHTTPError(
+				err,
+				"Cursor refused the saved sign-in. "+grokbotAuthHelp,
+				"Cursor's dashboard returned status %d.",
+				"Couldn't reach Cursor's dashboard. Retrying shortly.",
+				"Cursor's dashboard sent a reply that couldn't be read.",
+			)
+			detail, retry = msg, transport
+			if refused {
+				status = "Sign-in expired"
 			}
 		} else if answer, ok := raw.(map[string]any); !ok {
 			detail = "Cursor's dashboard sent a reply that couldn't be read."

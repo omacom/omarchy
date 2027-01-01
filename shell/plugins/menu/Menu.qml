@@ -96,6 +96,10 @@ Item {
   property string doneFile: ""
   property int dmenuWidth: 300
   property int dmenuMaxHeight: 0
+  // An input for a password: shown as bullets, which don't say what they are, so
+  // the prompt stays above them. Never handed to an input method.
+  readonly property bool dmenuSecret: mode === "input" && dmenuSecretRequested
+  property bool dmenuSecretRequested: false
   property bool requestActive: false
   property bool rowsLoaded: false
   property string activeMenu: "root"
@@ -142,6 +146,11 @@ Item {
   property int contentMargin: Style.spacing.panelPadding
   property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
   property int contentSpacing: Style.spacing.md
+  // A theme's picture over the menu, from [menu] art.
+  readonly property string art: root.dmenuActive ? "" : String(Border.value("menu", "art"))
+  readonly property int artHeight: root.art === "" ? 0 : Style.space(Number(Border.value("menu", "art-height")))
+  // What the card holds besides its rows.
+  readonly property int cardChrome: contentMargin * 2 + Border.top(borderSpec) + Border.bottom(borderSpec) + headerHeight + (artHeight > 0 ? artHeight + contentSpacing : 0)
   property int baseRowHeight: Math.max(Style.space(50), Style.font.body + Style.spacing.rowPaddingX * 2)
   property int detailRowHeight: Math.max(Style.space(58), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   // How much of the first hidden row stays visible at the fold — enough to
@@ -155,8 +164,8 @@ Item {
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.roomAcross)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
-    ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
-    : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.room)
+    ? Math.min(cardChrome + (dmenuSecret ? secretLabel.height + contentSpacing : 0) + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
+    : Math.min(cardChrome + contentSpacing + visibleRowsHeight, panel.room)
 
   function finishRequest(selection) {
     if (!root.requestActive || !root.doneFile) {
@@ -171,10 +180,14 @@ Item {
     root.doneFile = ""
 
     if (selection === null || selection === undefined) {
+      resultProc.answer = ""
       resultProc.command = ["bash", "-c", ": > " + Util.shellQuote(activeDoneFile)]
     } else {
-      resultProc.command = ["bash", "-c", "printf '%s\\n' " + Util.shellQuote(selection) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
+      // Over stdin, since any process can read another's arguments.
+      resultProc.answer = String(selection) + "\n"
+      resultProc.command = ["bash", "-c", "cat > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
     }
+    resultProc.stdinEnabled = true
     resultProc.running = true
   }
 
@@ -213,7 +226,7 @@ Item {
   // derived from the card height, which this value feeds.
   function availableRowsHeight() {
     var room = panel.cardTop >= 0 && !panel.button ? panel.height - panel.cardTop - Style.gapsOut : panel.room
-    var available = room - root.contentMargin * 2 - root.headerHeight - root.contentSpacing
+    var available = room - root.cardChrome - root.contentSpacing
     // The starting menu sets the ceiling along with the offset: drilling into
     // a longer submenu scrolls behind the fold instead of growing the card.
     if (panel.maxRowsHeight >= 0) available = Math.min(available, panel.maxRowsHeight)
@@ -411,6 +424,12 @@ Item {
       icon: "\uf1ab",
       volatile: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
+    },
+    "users": {
+      script: "me=$(id -un); omarchy-user-list | while read -r u; do printf '%s\\t%s\\t%s\\n' \"$u\" \"$u\" \"$me\"; done",
+      icon: "\uf007",
+      volatile: true,
+      actionFor: function(value) { return "omarchy-user-manage " + Util.shellQuote(value) }
     }
   })
 
@@ -1090,6 +1109,7 @@ Item {
     requestActive = !!doneFile
     dmenuWidth = Math.max(1, Number(payload.width || 300))
     dmenuMaxHeight = Math.max(0, Number(payload.maxHeight || 0))
+    dmenuSecretRequested = payload.secret === true
     activeMenu = "root"
     navStack = []
     filterText = ""
@@ -1278,6 +1298,13 @@ Item {
 
   Process {
     id: resultProc
+    property string answer: ""
+    stdinEnabled: true
+    onStarted: {
+      write(answer)
+      answer = ""
+      stdinEnabled = false
+    }
     onExited: {
       if (root.applySerial === root.requestSerial)
         root.opened = false
@@ -1663,6 +1690,28 @@ Item {
         anchors.leftMargin: card.contentLeftInset
         spacing: root.contentSpacing
 
+        Image {
+          visible: root.art !== ""
+          source: visible ? "file://" + Commons.Color.currentThemePath + "/" + root.art : ""
+          width: parent.width
+          height: root.artHeight
+          fillMode: Image.PreserveAspectFit
+          mipmap: true
+        }
+
+        Text {
+          id: secretLabel
+          textFormat: Text.PlainText
+          visible: root.dmenuSecret
+          width: parent.width
+          text: root.dmenuPrompt
+          color: root.foreground
+          opacity: 0.58
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.heading
+          elide: Text.ElideRight
+        }
+
         CornerRectangle {
           width: parent.width
           height: root.headerHeight
@@ -1693,6 +1742,8 @@ Item {
             keyHandler: keyCatcher
             // Input-method commits bypass key handling, so the dialog has to refuse them here.
             readOnly: root.deleteConfirmOpen
+            echoMode: root.dmenuSecret ? TextInput.Password : TextInput.Normal
+            inputMethodHints: root.dmenuSecret ? Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
             color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
@@ -1703,7 +1754,7 @@ Item {
             textFormat: Text.PlainText
             anchors.fill: filterInput
             verticalAlignment: Text.AlignVCenter
-            visible: !root.filterText && !filterInput.preeditText
+            visible: !root.filterText && !filterInput.preeditText && !root.dmenuSecret
             text: root.dmenuActive ? (root.dmenuPrompt + "…") : ((root.item(root.activeMenu) ? (root.item(root.activeMenu).title || root.item(root.activeMenu).label) : "Go") + "…")
             color: root.foreground
             opacity: 0.58
@@ -1879,7 +1930,7 @@ Item {
                   // A parent path's separator points along the reading direction.
                   text: Commons.I18n.rightToLeft && row.kind !== "dmenu" ? row.detail.replace(/ › /g, " ‹ ") : row.detail
                   visible: root.showsDetail(row.itemId, row.detail)
-                  color: root.foreground
+                  color: row.hasCursor ? root.selectedText : root.foreground
                   opacity: root.isSnapshotRow(row.itemId) ? 0.85 : 0.52
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall

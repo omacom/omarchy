@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.people",
+  "name": "People",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Who has a desktop open, and switching to someone else's, on a computer several people use",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "People",
+    "description": "Who has a desktop open, and switching to someone else's",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

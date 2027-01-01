@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"os"
@@ -362,29 +363,23 @@ func claudeProbeLimits(accessToken string) (limits []map[string]any, ok bool, ra
 		"Accept":         "application/json",
 	}, nil, 10*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, isHTTP := err.(*HTTPError); isHTTP {
-			if he.Status != 0 {
-				retryAfter := ""
-				if he.Headers != nil {
-					retryAfter = he.Headers.Get("retry-after")
+		if he, isHTTP := err.(*HTTPError); isHTTP && he.Status == 429 {
+			suffix := ""
+			if he.Headers != nil {
+				if retryAfter := he.Headers.Get("retry-after"); retryAfter != "" {
+					suffix = fmt.Sprintf(" (retry after %ss)", retryAfter)
 				}
-				if he.Status == 429 {
-					suffix := ""
-					if retryAfter != "" {
-						suffix = fmt.Sprintf(" (retry after %ss)", retryAfter)
-					}
-					return nil, false, true, false, false, "Anthropic's usage endpoint is rate limiting checks right now" + suffix + ". Local Claude Code stats are still shown."
-				}
-				if he.Status == 401 || he.Status == 403 {
-					return nil, false, false, true, false, "Anthropic refused Claude Code's sign-in. Start Claude Code, or run `claude auth login`, to sign in again."
-				}
-				return nil, false, false, false, false, fmt.Sprintf("Anthropic's usage endpoint returned status %d. Local Claude Code stats are still shown.", he.Status)
 			}
-			if he.Transport {
-				return nil, false, false, false, true, "Couldn't reach Anthropic's usage endpoint. Retrying shortly. Local Claude Code stats are still shown."
-			}
+			return nil, false, true, false, false, "Anthropic's usage endpoint is rate limiting checks right now" + suffix + ". Local Claude Code stats are still shown."
 		}
-		return nil, false, false, false, false, "Anthropic's usage endpoint returned an invalid answer. Local Claude Code stats are still shown."
+		refused, transport, detail := classifyHTTPError(
+			err,
+			"Anthropic refused Claude Code's sign-in. Start Claude Code, or run `claude auth login`, to sign in again.",
+			"Anthropic's usage endpoint returned status %d. Local Claude Code stats are still shown.",
+			"Couldn't reach Anthropic's usage endpoint. Retrying shortly. Local Claude Code stats are still shown.",
+			"Anthropic's usage endpoint returned an invalid answer. Local Claude Code stats are still shown.",
+		)
+		return nil, false, false, refused, transport, detail
 	}
 	payload := Obj(raw)
 	if session, ok := payload["five_hour"].(map[string]any); ok {
@@ -581,18 +576,10 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		return nil, fmt.Errorf("failed to lock claude accounts: %w", err)
 	}
 
-	var accounts []map[string]any
-	var current map[string]any
-	for i, acc := range registered {
+	accounts, current := collectAccounts(registered, func(i int, acc map[string]any) map[string]any {
 		lg := logins[i]
-		rawKey := lg.identity
-		if rawKey == "" {
-			rawKey = Str(acc["accountId"])
-		}
-		key := claudeKeyClean.ReplaceAllString(rawKey, "")
-		if key == "" {
-			key = Str(acc["id"])
-		}
+		rawKey := cmp.Or(lg.identity, Str(acc["accountId"]))
+		key := cmp.Or(claudeKeyClean.ReplaceAllString(rawKey, ""), Str(acc["id"]))
 		cacheName := "claude-limits-" + key + ".json"
 		if acc["primary"] == true && lg.identity == "" {
 			cacheName = "claude-limits.json"
@@ -602,12 +589,8 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		if lg.email != "" {
 			extra = map[string]any{"email": lg.email}
 		}
-		entry := AccountEntry(acc, lim, lg.plan, extra)
-		accounts = append(accounts, entry)
-		if entry["active"] == true && current == nil {
-			current = entry
-		}
-	}
+		return AccountEntry(acc, lim, lg.plan, extra)
+	})
 
 	var plan, accountName string
 	var limits map[string]any
@@ -677,9 +660,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		rec["accountSwitch"] = registered[0]["switch"]
 		rec["accounts"] = accounts
 	}
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	return rec, nil
 }
 
