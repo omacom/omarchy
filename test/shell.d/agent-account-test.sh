@@ -1041,6 +1041,13 @@ if grep -qE -- "^-p |^-r 7 " "$notifications"; then
 fi
 pass "a first Grok sign-in leads on to the apps still signed out"
 
+printf '#!/bin/bash\nexit 1\n' >"$two/bin/omarchy-notification-send"
+printf '#!/bin/bash\necho "$*"\n' >"$two/bin/omarchy-launch-app"
+chmod +x "$two/bin/omarchy-launch-app"
+[[ $(PATH="$two/bin:$PATH" omarchy-agent-grok-step cursor grok-bot) == "-- gtk-launch cursor.desktop" ]] ||
+  fail "Grok Build opens even when the Grok Bot notification fails"
+pass "a failed follow-up notification still opens the chosen Grok app"
+
 # ------------------------------------------------------------------ one account
 
 # With one account, the usage record keeps its limits at the top level, and
