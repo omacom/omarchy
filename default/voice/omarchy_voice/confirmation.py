@@ -55,8 +55,8 @@ def display_command(command: str) -> str:
 
 
 def accepts_answer(transcript: str, language: str = "") -> bool:
-  # Check before command normalization strips punctuation from a question.
-  if any("QUESTION MARK" in unicodedata.name(char, "") for char in transcript):
+  # Check before command normalization strips punctuation from a question, which ends in ; in Greek.
+  if any(char == ";" or "QUESTION" in unicodedata.name(char, "") for char in transcript):
     return False
   answers = "|".join(voice_phrase(code, "voice.confirmAnswers") for code in ("en", language))
   answer = normalize_spoken_command(transcript)

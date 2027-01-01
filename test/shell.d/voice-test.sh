@@ -2173,7 +2173,7 @@ assert time.monotonic() - started < 2, "a command with many escapes is shown at 
 
 for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
   assert accepts_answer(transcript), transcript
-for language, pattern in (("es", "¿{}?"), ("es", "¿{}"), ("en", "{}?"), ("ja", "{}？")):
+for language, pattern in (("es", "¿{}?"), ("es", "¿{}"), ("en", "{}?"), ("ja", "{}？"), ("el", "{};"), ("es", "{}⁈")):
   yes = voice_phrase(language, "voice.confirmAnswers").split("|")[0].capitalize()
   assert accepts_answer(yes, language), yes
   assert not accepts_answer(pattern.format(yes), language), pattern
