@@ -133,6 +133,10 @@ func TestDispatchRouting(t *testing.T) {
 	if got := switchSelfCmd("ignored", func() (string, error) { return "/custom/omarchy-boot-switch", nil }); !slices.Equal(got, []string{"/custom/omarchy-boot-switch"}) {
 		t.Fatalf("resolved switch binary selfCmd = %v", got)
 	}
+	// Absolute wrapper argv0 (passed via exec -a from bin/omarchy-boot-switch) is preserved over os.Executable.
+	if got := switchSelfCmd("/home/dev/omarchy/bin/omarchy-boot-switch", func() (string, error) { return "/usr/bin/omarchy-boot-core", nil }); !slices.Equal(got, []string{"/home/dev/omarchy/bin/omarchy-boot-switch"}) {
+		t.Fatalf("absolute wrapper argv0 selfCmd = %v", got)
+	}
 
 	// RunSecureBoot rejects unexpected flags without invoking host sudo/firmware.
 	if code := luks.RunSecureBoot([]string{"--bogus"}); code != 2 {

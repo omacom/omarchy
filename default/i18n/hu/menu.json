@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Betűtípus"
   },
-  "appearance.font.install": {
-    "label": "Telepítés",
-    "title": "Betűtípus telepítése"
-  },
   "appearance.top-bar": {
     "label": "Menüsor"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "Szerkesztő"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "Játék"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "update.kernel": {
     "label": "Kernel"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Billentyűzet"
@@ -1369,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Kína"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1421,7 +1390,7 @@
     "label": "gcr-ügynök kikapcsolása"
   },
   "appearance.voice-effect": {
-    "label": "Omi-effektus"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonikus szalagok"
@@ -1765,13 +1734,28 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Bemutató Omival"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Látható gyorsbillentyűk be"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Látható gyorsbillentyűk ki"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Felhasználók"
+  },
+  "setup.users.add": {
+    "label": "Hozzáadás"
   }
 }

@@ -111,6 +111,7 @@ ShellRoot {
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
+  onSessionLockedChanged: if (!sessionLocked) ClockSync.resync()
   property string _sessionLockPublisherId: ""
 
   Timer {
@@ -824,7 +825,7 @@ ShellRoot {
       }
     })
     if (!api) return null
-    if (barCapabilities)
+    if (barCapabilities || shell.manifestHasKind(manifest, "service"))
       api.sessionLocked = Qt.binding(function() { return shell.sessionLocked })
 
     var next = ({})

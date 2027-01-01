@@ -34,6 +34,24 @@ assertEqual(signIn.usageNote({providerId: 'grok', usageStatusText: '', limitsSta
 assertEqual(signIn.usageNote({usageStatusText: '', stale: true, authHelpText: 'Endpoint returned 500.'}),
   'Endpoint returned 500.', 'an account whose refresh failed still says why')
 
+// Picking an agent whose only account has lapsed renews it; a working account,
+// or one of several, still leads to naming another.
+const choose = new Function('usage', 'signInProviders', 'addChecks', `
+  let addStage = 'pick', addProvider = '', renewed = '', started = false
+  const addProcess = {running: false}, otherInOpenCode = 'other'
+  const signInAgain = p => { renewed = p.providerId }, startAdd = () => { started = true }
+  ${signInFunctions}
+  ${panelSource.match(/function chooseAddProvider\([^]*?\n  \}/)[0]}
+  chooseAddProvider('grok')
+  return {addStage, renewed, started}`)
+const chooseGrok = (record, state = 'additional') => choose({providerRecord: () => record}, [{providerId: 'grok'}], {grok: state})
+const lapsed = {providerId: 'grok', usageStatusText: 'Sign-in expired', accounts: []}
+assertDeepEqual(chooseGrok(lapsed), {addStage: 'pick', renewed: 'grok', started: false}, 'a lone lapsed account is signed in again')
+assertDeepEqual(chooseGrok({...lapsed, usageStatusText: ''}), {addStage: 'name', renewed: '', started: false}, 'a working account leads to naming another')
+assertDeepEqual(chooseGrok({...lapsed, accounts: [{}, {}]}), {addStage: 'name', renewed: '', started: false}, 'one lapsed account of several leads to naming another')
+assertDeepEqual(chooseGrok(null), {addStage: 'name', renewed: '', started: false}, 'an account not collected yet leads to naming another')
+assertDeepEqual(chooseGrok(lapsed, 'first'), {addStage: 'pick', renewed: '', started: true}, 'a first account signs in without a name')
+
 // Local history alone feeds the summary; a section needs a subscription to show.
 const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
 const subscribed = new Function(mainSource.match(/function providerHasSubscription\([^]*?\n  \}/)[0] + '\nreturn providerHasSubscription')()

@@ -98,6 +98,10 @@ Item {
   property string doneFile: ""
   property int dmenuWidth: 300
   property int dmenuMaxHeight: 0
+  // An input for a password: shown as bullets, which don't say what they are, so
+  // the prompt stays above them. Never handed to an input method.
+  readonly property bool dmenuSecret: mode === "input" && dmenuSecretRequested
+  property bool dmenuSecretRequested: false
   property bool requestActive: false
   property bool rowsLoaded: false
   property string activeMenu: "root"
@@ -331,7 +335,7 @@ Item {
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.roomAcross)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
-    ? Math.min(cardChrome + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
+    ? Math.min(cardChrome + (dmenuSecret ? secretLabel.height + contentSpacing : 0) + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
     : Math.min(cardChrome + (visibleRowsHeight > 0 ? contentSpacing + visibleRowsHeight : 0), panel.room)
 
   function finishRequest(selection) {
@@ -347,10 +351,14 @@ Item {
     root.doneFile = ""
 
     if (selection === null || selection === undefined) {
+      resultProc.answer = ""
       resultProc.command = ["bash", "-c", ": > " + Util.shellQuote(activeDoneFile)]
     } else {
-      resultProc.command = ["bash", "-c", "printf '%s\\n' " + Util.shellQuote(selection) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
+      // Over stdin, since any process can read another's arguments.
+      resultProc.answer = String(selection) + "\n"
+      resultProc.command = ["bash", "-c", "cat > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
     }
+    resultProc.stdinEnabled = true
     resultProc.running = true
   }
 
@@ -588,6 +596,12 @@ Item {
       icon: "\uf1ab",
       volatile: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
+    },
+    "users": {
+      script: "me=$(id -un); omarchy-user-list | while read -r u; do printf '%s\\t%s\\t%s\\n' \"$u\" \"$u\" \"$me\"; done",
+      icon: "\uf007",
+      volatile: true,
+      actionFor: function(value) { return "omarchy-user-manage " + Util.shellQuote(value) }
     }
   })
 
@@ -1267,6 +1281,7 @@ Item {
     requestActive = !!doneFile
     dmenuWidth = Math.max(1, Number(payload.width || 300))
     dmenuMaxHeight = Math.max(0, Number(payload.maxHeight || 0))
+    dmenuSecretRequested = payload.secret === true
     activeMenu = "root"
     navStack = []
     filterText = ""
@@ -1455,6 +1470,13 @@ Item {
 
   Process {
     id: resultProc
+    property string answer: ""
+    stdinEnabled: true
+    onStarted: {
+      write(answer)
+      answer = ""
+      stdinEnabled = false
+    }
     onExited: {
       if (root.applySerial === root.requestSerial)
         root.opened = false
@@ -1959,6 +1981,19 @@ Item {
           mipmap: true
         }
 
+        Text {
+          id: secretLabel
+          textFormat: Text.PlainText
+          visible: root.dmenuSecret
+          width: parent.width
+          text: root.dmenuPrompt
+          color: root.foreground
+          opacity: 0.58
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.heading
+          elide: Text.ElideRight
+        }
+
         CornerRectangle {
           width: parent.width
           height: root.headerHeight
@@ -1989,6 +2024,8 @@ Item {
             keyHandler: keyCatcher
             // Input-method commits bypass key handling, so the dialog has to refuse them here.
             readOnly: root.deleteConfirmOpen
+            echoMode: root.dmenuSecret ? TextInput.Password : TextInput.Normal
+            inputMethodHints: root.dmenuSecret ? Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
             color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
@@ -1999,7 +2036,7 @@ Item {
             textFormat: Text.PlainText
             anchors.fill: filterInput
             verticalAlignment: Text.AlignVCenter
-            visible: !root.filterText && !filterInput.preeditText
+            visible: !root.filterText && !filterInput.preeditText && !root.dmenuSecret
             text: root.dmenuActive ? (root.dmenuPrompt + "…") : ((root.item(root.activeMenu) ? (root.item(root.activeMenu).title || root.item(root.activeMenu).label) : "Go") + "…")
             color: root.foreground
             opacity: 0.58

@@ -926,16 +926,32 @@ func copyPreservingSymlink(src, dst string) error {
 		}
 		return AtomicSymlink(target, dst)
 	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file or symlink", src)
+	}
 	return CopyFile(src, dst, info.Mode().Perm()&0o644)
 }
 
 func (w *Switcher) convertCmdline() error {
 	backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline")
 	etcCmd := w.rootPath("etc/kernel/cmdline")
-	if _, err := os.Lstat(backupCmd); errors.Is(err, os.ErrNotExist) && IsRegularFile(etcCmd) {
-		if err := copyPreservingSymlink(etcCmd, backupCmd); err != nil {
-			return err
+	cmdPerm := os.FileMode(0o644)
+	if st, err := os.Stat(etcCmd); err == nil {
+		cmdPerm = (st.Mode().Perm() & 0o644) | 0o600
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("could not inspect %s: %w", etcCmd, err)
+	}
+	if info, err := os.Lstat(backupCmd); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("could not inspect %s: %w", backupCmd, err)
 		}
+		if IsRegularFile(etcCmd) || IsSymlink(etcCmd) {
+			if err := copyPreservingSymlink(etcCmd, backupCmd); err != nil {
+				return err
+			}
+		}
+	} else if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+		return fmt.Errorf("invalid cmdline backup at %s: not a regular file or symlink", backupCmd)
 	}
 
 	baseList, err := CmdlineValues(w.rootPath("etc/default/limine"))
@@ -943,7 +959,7 @@ func (w *Switcher) convertCmdline() error {
 		return err
 	}
 	baseVals := normalizeSpaces(strings.Join(baseList, " "))
-	if err := WriteFileAtomic(etcCmd, []byte(baseVals+"\n"), 0o644); err != nil {
+	if err := WriteFileAtomic(etcCmd, []byte(baseVals+"\n"), cmdPerm); err != nil {
 		return err
 	}
 
@@ -1001,7 +1017,7 @@ func (w *Switcher) convertCmdline() error {
 		return w.die("The converted command line doesn't match Limine's:\n  Limine:    %s\n  converted: %s\nNothing that boots has changed; run omarchy-boot-switch revert to clean up.", effective, assembled)
 	}
 	if cleaned := CmdlineBaseWithoutManagedDuplicates(baseVals, assembled); cleaned != baseVals {
-		if err := WriteFileAtomic(etcCmd, []byte(cleaned+"\n"), 0o644); err != nil {
+		if err := WriteFileAtomic(etcCmd, []byte(cleaned+"\n"), cmdPerm); err != nil {
 			return err
 		}
 	}
@@ -1999,6 +2015,16 @@ func (w *Switcher) Revert() error {
 	if finalStep != "" {
 		return w.die("The switch is finishing and Limine is already being removed. Reboot to let it finish, or run omarchy-boot-switch confirm.")
 	}
+	backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline")
+	hasBackupCmd := false
+	if info, err := os.Lstat(backupCmd); err == nil {
+		if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+			return fmt.Errorf("invalid /etc/kernel/cmdline backup at %s (keeping %s backups): not a regular file or symlink", backupCmd, w.Store)
+		}
+		hasBackupCmd = true
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("could not inspect /etc/kernel/cmdline backup (keeping %s backups): %w", w.Store, err)
+	}
 
 	entry, err := w.stateGet("loader_entry")
 	if err != nil {
@@ -2015,6 +2041,19 @@ func (w *Switcher) Revert() error {
 	createdCmdline, err := w.stateGet("created_cmdline")
 	if err != nil {
 		return err
+	}
+	// The Bash and Go writers join absolute paths with spaces. Only the next
+	// directory prefix distinguishes a separator from a space in a filename.
+	var dropins []string
+	if createdCmdline != "" {
+		const prefix = "/etc/cmdline.d/"
+		names, ok := strings.CutPrefix(createdCmdline, prefix)
+		dropins = strings.Split(names, " "+prefix)
+		for _, name := range dropins {
+			if !ok || filepath.Base(name) != name || !strings.HasSuffix(name, ".conf") {
+				return w.die("Invalid created_cmdline in switch state. Switch state was kept.")
+			}
+		}
 	}
 
 	created := ""
@@ -2046,13 +2085,12 @@ func (w *Switcher) Revert() error {
 			}
 		}
 	}
-	for _, file := range strings.Fields(createdCmdline) {
-		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+	for _, name := range dropins {
+		if err := os.Remove(w.rootPath("etc/cmdline.d/" + name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline")
-	if _, err := os.Lstat(backupCmd); err == nil {
+	if hasBackupCmd {
 		if err := copyPreservingSymlink(backupCmd, w.rootPath("etc/kernel/cmdline")); err != nil {
 			return fmt.Errorf("could not restore /etc/kernel/cmdline (keeping %s backups): %w", w.Store, err)
 		}
