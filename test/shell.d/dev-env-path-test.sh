@@ -46,6 +46,7 @@ home="$tmpdir/home"
 mkdir -p "$tmpdir/active/bin" "$tmpdir/active/default/bash" "$tmpdir/active/default/hypr" "$tmpdir/unrelated/bin"
 : >"$tmpdir/active/default/bash/env-bootstrap"
 : >"$tmpdir/active/default/hypr/bootstrap.lua"
+: >"$tmpdir/active/default/hypr/omarchy.lua"
 
 # Test against a copy so the test controls /etc/omarchy.conf and /opt/rocm without mutating
 # or reading the host's, since every AMD install has /opt/rocm/bin.
@@ -166,10 +167,21 @@ status_partial=$(OMARCHY_PATH=/usr/share/omarchy "$dev_status")
   fail "omarchy-dev-status reports fallback without mismatch when checkout is incomplete" "$status_partial"
 pass "omarchy-dev-status reports fallback for inaccessible or incomplete checkouts"
 
+# Empty /etc/omarchy.conf resets any inherited checkout and strips its bin/.
+: >"$tmpdir/omarchy.conf"
+mapfile -t empty_conf_result < <(OMARCHY_PATH="$tmpdir/active" run_bootstrap bash "$bootstrap" "$home" "$tmpdir/active/bin:/usr/bin")
+status_empty=$(OMARCHY_PATH=/usr/share/omarchy "$dev_status")
+[[ ${empty_conf_result[0]} == /usr/share/omarchy && :${empty_conf_result[1]}: != *":$tmpdir/active/bin:"* ]] ||
+  fail "env-bootstrap resets inherited OMARCHY_PATH and strips stale bin when omarchy.conf is empty" "actual: ${empty_conf_result[*]}"
+[[ $status_empty == *"dev-link: inactive"* && $status_empty != *"Reboot to settle it."* ]] ||
+  fail "omarchy-dev-status treats empty omarchy.conf as inactive packaged default" "$status_empty"
+pass "empty omarchy.conf consistently falls back to /usr/share/omarchy and strips inherited bin"
+
 if (( EUID != 0 )); then
   mkdir -p "$tmpdir/private/checkout/bin" "$tmpdir/private/checkout/default/bash" "$tmpdir/private/checkout/default/hypr"
   : >"$tmpdir/private/checkout/default/bash/env-bootstrap"
   : >"$tmpdir/private/checkout/default/hypr/bootstrap.lua"
+  : >"$tmpdir/private/checkout/default/hypr/omarchy.lua"
   chmod 000 "$tmpdir/private"
   printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/private/checkout" >"$tmpdir/omarchy.conf"
   mapfile -t private_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/private/checkout/bin:/usr/bin")
@@ -184,12 +196,18 @@ if (( EUID != 0 )); then
   fi
   chmod 700 "$tmpdir/private"
 
-  # Inaccessible bin/ alone and unreadable bootstrap.lua alone must also fall back.
+  # Inaccessible bin/, unreadable env-bootstrap, or unreadable bootstrap.lua must also fall back.
   chmod 000 "$tmpdir/private/checkout/bin"
   mapfile -t nobin_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/private/checkout/bin:/usr/bin")
   chmod 700 "$tmpdir/private/checkout/bin"
   [[ ${nobin_result[0]} == /usr/share/omarchy && :${nobin_result[1]}: != *":$tmpdir/private/checkout/bin:"* ]] ||
     fail "env-bootstrap falls back when checkout bin/ is not traversable" "actual: ${nobin_result[*]}"
+
+  chmod 000 "$tmpdir/private/checkout/default/bash/env-bootstrap"
+  mapfile -t noboot_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/private/checkout/bin:/usr/bin")
+  chmod 644 "$tmpdir/private/checkout/default/bash/env-bootstrap"
+  [[ ${noboot_result[0]} == /usr/share/omarchy && :${noboot_result[1]}: != *":$tmpdir/private/checkout/bin:"* ]] ||
+    fail "env-bootstrap falls back when default/bash/env-bootstrap is unreadable" "actual: ${noboot_result[*]}"
 
   chmod 000 "$tmpdir/private/checkout/default/hypr/bootstrap.lua"
   mapfile -t nolua_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/private/checkout/bin:/usr/bin")
@@ -197,13 +215,16 @@ if (( EUID != 0 )); then
   [[ ${nolua_result[0]} == /usr/share/omarchy && :${nolua_result[1]}: != *":$tmpdir/private/checkout/bin:"* ]] ||
     fail "env-bootstrap falls back when default/hypr/bootstrap.lua is unreadable" "actual: ${nolua_result[*]}"
 
-  # Unreadable /etc/omarchy.conf must fall back cleanly in both env-bootstrap and omarchy-dev-status.
+  # Unreadable /etc/omarchy.conf must fall back cleanly and strip any inherited checkout bin from PATH.
   chmod 000 "$tmpdir/omarchy.conf"
-  mapfile -t unconf_result < <(run_bootstrap bash "$bootstrap" "$home" "/usr/bin")
+  mapfile -t unconf_result < <(OMARCHY_PATH="$tmpdir/active" run_bootstrap bash "$bootstrap" "$home" "$tmpdir/active/bin:/usr/bin")
+  mapfile -t unconf_sh_result < <(OMARCHY_PATH="$tmpdir/active" run_bootstrap /bin/sh "$bootstrap" "$home" "$tmpdir/active/bin:/usr/bin")
   status_unconf=$(OMARCHY_PATH=/usr/share/omarchy "$dev_status")
   chmod 644 "$tmpdir/omarchy.conf"
-  [[ ${unconf_result[0]} == /usr/share/omarchy ]] ||
-    fail "env-bootstrap falls back when /etc/omarchy.conf is unreadable" "actual: ${unconf_result[0]}"
+  [[ ${unconf_result[0]} == /usr/share/omarchy && :${unconf_result[1]}: != *":$tmpdir/active/bin:"* ]] ||
+    fail "env-bootstrap falls back and strips inherited checkout bin when /etc/omarchy.conf is unreadable" "actual: ${unconf_result[*]}"
+  [[ ${unconf_sh_result[0]} == /usr/share/omarchy && :${unconf_sh_result[1]}: != *":$tmpdir/active/bin:"* ]] ||
+    fail "env-bootstrap falls back and strips inherited checkout bin under /bin/sh when /etc/omarchy.conf is unreadable" "actual: ${unconf_sh_result[*]}"
   [[ $status_unconf == *"not readable by this user; falling back to /usr/share/omarchy"* ]] ||
     fail "omarchy-dev-status reports unreadable /etc/omarchy.conf without aborting" "$status_unconf"
 
