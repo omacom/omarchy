@@ -6,6 +6,11 @@ function countryCode(value) {
   return /^[A-Z]{2}$/.test(code) ? code : ""
 }
 
+function coordinate(value) {
+  if (typeof value === "number") return value
+  return typeof value === "string" && value.trim() ? Number(value) : NaN
+}
+
 // weather.json holds
 // {"name": ..., "latitude": ..., "longitude": ..., "country": ...} (see
 // omarchy-weather-location, which owns the format). Missing, blank, or
@@ -16,8 +21,8 @@ function parseLocationFile(raw) {
     var data = JSON.parse(String(raw || ""))
     if (!data || typeof data !== "object") return unset
 
-    var latitude = parseFloat(data.latitude)
-    var longitude = parseFloat(data.longitude)
+    var latitude = coordinate(data.latitude)
+    var longitude = coordinate(data.longitude)
     var hasCoordinates = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
     return {
       name: typeof data.name === "string" ? data.name.replace(/^\s+|\s+$/g, "") : "",
