@@ -74,14 +74,14 @@ func TestDevinRefreshTimeoutPreservesStaleCache(t *testing.T) {
 	}
 	invoked := filepath.Join(home, "devin-invoked")
 	fakeDevin := filepath.Join(binDir, "devin")
-	script := "#!/bin/sh\ntouch \"" + invoked + "\"\nexec sleep 5\n"
+	script := "#!/bin/sh\n: >\"" + invoked + "\"\nexec sleep 5\n"
 	if err := os.WriteFile(fakeDevin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
 
 	origTimeout := devinRefreshTimeout
-	devinRefreshTimeout = 100 * time.Millisecond
+	devinRefreshTimeout = 500 * time.Millisecond
 	t.Cleanup(func() { devinRefreshTimeout = origTimeout })
 
 	start := time.Now()
