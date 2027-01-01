@@ -17,6 +17,7 @@ ShellRoot {
   property var usageItem: null
   property var refreshTimer: null
   property var limitsRetryTimer: null
+  property var updateProc: null
   property var batterySvc: null
   property int stage: 0
   property int ticks: 0
@@ -214,10 +215,16 @@ ShellRoot {
       return
     }
 
-    // Stage 5: verify on-demand refreshLimits() ran with --limits-only.
+    // Stage 5: verify on-demand refreshLimits() ran with --limits-only and finished exiting.
     if (stage === 5) {
+      if (!updateProc) {
+        updateProc = findDescendant(usageItem, function(obj) {
+          return obj && ("command" in obj) && ("running" in obj) && obj.command && obj.command[0] === "omarchy-agent-usage-update"
+        })
+      }
       var calls = readCalls()
       if (calls.length < 1) return
+      if (updateProc && updateProc.running) return
       assertEqual(calls.length, 1, "on-demand refreshLimits spawned one update")
       assertEqual(calls[0], "call:--limits-only", "on-demand refreshLimits passed --limits-only")
       advance(6)
@@ -226,6 +233,7 @@ ShellRoot {
 
     // Stage 6: confirm limitsRetry stays stopped after reload in power-saver, then switch to balanced.
     if (stage === 6) {
+      if (updateProc && updateProc.running) return
       if (ticks < 4) return
       assertEqual(limitsRetryTimer.running, false, "limitsRetry stays stopped after refresh in power-saver")
       assertEqual(lineCount(), 1, "no extra periodic refresh fired in power-saver")
