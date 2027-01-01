@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell.Io
 import qs.Commons
-import qs.Commons as Commons
 import qs.Ui
 
 BarIndicator {
@@ -14,7 +13,6 @@ BarIndicator {
   activeText: "󰟵"
   activeTooltipText: I18n.t("bar.disablePasswordlessSudo")
   useActiveColor: true
-  activeColor: Commons.Color.urgent
   revealWhenInactive: false
 
   function refresh() {
@@ -31,8 +29,8 @@ BarIndicator {
   Component.onCompleted: refresh()
 
   // No polling: each probe is a hardened script plus sudo calls that can log.
-  // omarchy-sudo-passwordless refreshes omarchy.indicators on enable, disable
-  // and expiry instead.
+  // omarchy-sudo-passwordless refreshes omarchy.indicators on enable and
+  // disable instead.
   Connections {
     target: root.indicatorHost
     ignoreUnknownSignals: true

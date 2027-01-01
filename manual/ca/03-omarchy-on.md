@@ -1,10 +1,10 @@
 # Maquinari compatible i màquines virtuals
 
-En un PC amb un processador Intel o AMD, instal·leu Omarchy amb la ISO x86 tal com es descriu a [Instal·lació d'Omarchy](02-getting-started.md). Aquest capítol cobreix tota la resta: les màquines ARM i els Mac compatibles amb Omarchy, com provar-lo en una màquina virtual i els projectes de la comunitat que el porten més enllà.
+En un PC amb un processador Intel o AMD, instal·leu Omarchy amb la ISO x86 tal com es descriu a [Instal·lació d'Omarchy](02-getting-started.md). Aquest capítol tracta de tota la resta: les màquines ARM i els Mac compatibles amb Omarchy, i com provar-lo en una màquina virtual.
 
 ## Màquines compatibles
 
-| Màquina | Com s'instal·la | Notes |
+| Màquina | Com instal·lar-lo | Notes |
 | --- | --- | --- |
 | Macs amb Apple Silicon (M1, M2, M3 i el MacBook Neo) | Des de macOS, al costat de macOS | Vegeu [Omarchy per a Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
 | Macs amb Intel | ISO x86 | Substitueix macOS. Vegeu [Macs amb Intel](05-mac-support.md#intel-macs) |
@@ -13,27 +13,29 @@ En un PC amb un processador Intel o AMD, instal·leu Omarchy amb la ISO x86 tal 
 | Portàtils Snapdragon | ISO Snapdragon | Vegeu [més avall](#snapdragon-laptops) |
 | Raspberry Pi 4 Model B | ISO ARM | Bluetooth i pantalles de fins a 1440p |
 
-### Portàtils NVIDIA RTX Spark
+### NVIDIA RTX Spark laptops
 
-L'ASUS ProArt P14 i el Dell XPS 16 Creator Edition són totalment compatibles. Instal·leu-lo amb la ISO ARM, com a [Instal·lació d'Omarchy](02-getting-started.md).
+L'ASUS ProArt P14 i el Dell XPS 16 Creator Edition són totalment compatibles. Instal·leu amb la ISO ARM, com a [Instal·lació d'Omarchy](02-getting-started.md). També estem treballant per certificar aviat les màquines RTX Spark de MSI, Lenovo i HP.
 
-Actualitzeu primer el microprogramari del portàtil: amb el microprogramari preliminar, la GPU NVIDIA no pot arrencar i l'escriptori el dibuixa el processador.
+Actualitzeu primer el firmware del portàtil: amb un firmware preliminar la GPU NVIDIA no pot arrencar, i l'escriptori el dibuixa el processador en lloc seu.
 
 ### NVIDIA DGX Spark
 
-El DGX Spark executa l'escriptori complet d'Omarchy, de manera que pot ser el vostre ordinador de cada dia i també una màquina per als [models locals](32-ai.md#local-models). Instal·leu-lo amb la ISO ARM. La suspensió i la hibernació estan desactivades en aquesta màquina; vegeu [energia, suspensió i hibernació](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+La DGX Spark executa l'escriptori complet d'Omarchy, així que pot ser el vostre ordinador de cada dia a més d'una màquina per a [models locals](32-ai.md#local-models). Instal·leu amb la ISO ARM. La suspensió i la hibernació estan desactivades en aquesta màquina, vegeu [energia, suspensió i hibernació](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
 
-### Portàtils Snapdragon
+### Snapdragon laptops
 
-Instal·leu-lo amb la ISO Snapdragon. Omarchy instal·la el microprogramari de so, bateria i gràfics per al vostre model, de manera que funciona fins i tot en una màquina que mai no ha tingut Windows.
+Instal·leu amb la ISO Snapdragon. Omarchy instal·la el firmware de so, bateria i gràfics del vostre model, així que funciona fins i tot en una màquina que mai ha tingut Windows.
 
-| Quin grau de compatibilitat | Models |
+Les opcions insígnia són l'**ASUS Zenbook A14** i el **Zenbook A16**, i el **Lenovo Yoga Slim 7x**. Tots els models verificats:
+
+| Generació | Models |
 | --- | --- |
-| Amb millor suport | ASUS Zenbook A14 i Zenbook A16 |
-| Just al darrere | Lenovo Yoga Slim 7x |
-| També funcionen | ASUS Zenbook 14, Vivobook S 15 i S 16, i ProArt PZ13; Lenovo IdeaPad Slim 5x i IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8 i Surface Pro 11; HP OmniBook X 14 i OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
+| Snapdragon X2 | Acer Swift Spin 14 AI; Anduril BlueChip; ASUS Zenbook A14 (UX3407NA) i Zenbook A16; HP OmniBook Ultra 14 i OmniBook X 14 (14-kr1); Lenovo ThinkPad T14s Gen 7, Yoga Slim 7x Gen 11 (14Q8Y11) i IdeaPad Slim 5 (15Q8Y11); Microsoft Surface Laptop 8 (13.8" i 15") i Surface Pro 12th Edition |
+| Snapdragon X | Acer Aspire 16 AI; ASUS Zenbook A14 (UX3407QA/RA), Zenbook 14 (UX3480QA), Vivobook S 14, S 15 i S 16, i ProArt PZ13; Dell XPS 13 9345 (inclòs el Googlebook) i Inspiron 14 5441; HP OmniBook X 14 (14-fe0), OmniBook 5 i OmniBook 3 (14-hz0 i 16-bz0); Lenovo Yoga Slim 7x (Gen 9, 14Q8X9), ThinkPad T14s Gen 6, IdeaPad Slim 5x i IdeaCentre Mini; Microsoft Surface Laptop 7 (13.8" i 15"), Surface Pro 11 i Surface Pro 12-inch; Samsung Galaxy Book4 Edge 14" i 16" |
+| Snapdragon 7c+ | HP OmniBook 3 (16-ct0) |
 
-Vegeu [Are We ARM Yet?](https://arewearmyet.com/) per a més informació.
+Consulteu [Are We ARM Yet?](https://arewearmyet.com/) per a més informació.
 
 ### Raspberry Pi 4
 
@@ -41,28 +43,18 @@ El Raspberry Pi 4 Model B executa Omarchy des de la ISO ARM, amb Bluetooth i pan
 
 ## Màquines virtuals
 
-Una màquina virtual (VM) us permet provar Omarchy dins del sistema operatiu que ja feu servir, sense instal·lar res al disc.
+Una màquina virtual (VM) us permet provar Omarchy dins del sistema operatiu que ja utilitzeu, sense instal·lar res al vostre disc.
 
 | On | Com |
 | --- | --- |
-| Mac amb Apple Silicon | [Try Omarchy](https://github.com/omacom/try-omarchy) executa Omarchy en una màquina virtual en qualsevol Mac amb Apple Silicon amb macOS 15 o posterior, sense haver de fer particions ni instal·lar res al costat de macOS |
+| Mac amb Apple Silicon | [Prova Omarchy](https://github.com/omacom/try-omarchy) executa Omarchy en una màquina virtual en qualsevol Mac amb Apple Silicon amb macOS 15 o més recent, sense haver de particionar ni instal·lar res al costat de macOS |
 | VirtualBox | [També podeu executar Omarchy dins d'això](https://github.com/omacom/omarchy/discussions/176), però probablement el rendiment no serà gaire bo |
 | VMware Workstation a Windows 11 | [Omarchy també s'ha configurat dins d'això](https://github.com/omacom/omarchy/discussions/572) |
 
+Ja sou a Omarchy? Omamox executa més màquines Omarchy dins seu, cosa que va bé per provar alguna cosa o per donar a un agent un ordinador propi. Instal·leu-lo amb `omarchy pkg add omamox` i després executeu `omarchy vm open`.
+
 També podeu provar Omarchy en un PC real sense instal·lar-lo: premeu `Space` a la pantalla de benvinguda de l'instal·lador, tal com es descriu a [Instal·lació d'Omarchy](02-getting-started.md).
 
-## Projectes de la comunitat
+## Alguna altra cosa!
 
-Aquests els fan membres de la comunitat, no el mateix Omarchy.
-
-### Steam Deck
-
-La Steam Deck funciona amb Arch, cosa que significa que podeu executar Omarchy a la vostra Steam Deck. Altynbek Orumbayev té [un script de configuració complet i una explicació de com fer-ho](https://github.com/aorumbayev/deckarchy). Que guai, oi!
-
-### NixOS
-
-Omarchy és en realitat Arch + Hyprland, però Henry Sipp ha [portat l'essència de la configuració a NixOS](https://github.com/henrysipp/omarchy-nix). Així que, si esteu «nix-pilled», aquí teniu un bon punt de partida. Pot ser que es mantingui actualitzat amb els canvis més recents d'Omarchy o pot ser que no, però és bastant guai igualment!
-
-## Una altra cosa!
-
-Si intenteu fer funcionar Omarchy en una configuració que no es cobreix aquí, uniu-vos al canal #omarchy-on-other del [Discord de la comunitat](https://discord.gg/tXFUdasqhY).
+Si esteu intentant que Omarchy funcioni en una configuració que no es tracta aquí, uniu-vos al canal #omarchy-on-other al [Discord de la comunitat](https://discord.gg/tXFUdasqhY).

@@ -1,7 +1,6 @@
 {
   "Activity": "פעילות",
   "Agent": "סוכן",
-  "Agent dialogue": "דו-שיח עם סוכן",
   "Agents": "סוכנים",
   "Amap": "Amap",
   "Apps": "יישומים",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "תפריט Omarchy",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "פתיחת היסטוריית התראות",
   "Passwords": "סיסמאות",
   "Pause": "השהיה",

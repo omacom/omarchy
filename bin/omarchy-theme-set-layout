@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# omarchy:summary=Set the default workspace layout the current theme asks for
+# omarchy:hidden=true
+
+# Setting a default drops the layouts of empty workspaces, so all the user's are
+# kept aside, and come back with the next theme that asks for none.
+LAYOUTS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
+STATE="$HOME/.local/state/omarchy/theme-layout"
+
+default_in() {
+  sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$1/default.lua" 2>/dev/null
+}
+
+wanted=$(cat "$HOME/.local/state/omarchy/current/theme/unpacked/layout" 2>/dev/null)
+wanted=${wanted/tiling/dwindle}
+applied=$(cat "$STATE/applied" 2>/dev/null)
+[[ $wanted == "$applied" ]] && exit 0
+
+# A default picked while a theme's was on is the user's own too.
+if [[ -z $applied || $(default_in "$LAYOUTS") != "$applied" ]]; then
+  rm -rf "$STATE"
+  mkdir -p "$STATE" "$LAYOUTS"
+  cp -r "$LAYOUTS" "$STATE/own" || exit 1
+fi
+
+if [[ -n $wanted ]]; then
+  omarchy-hyprland-workspace-layout-default "$wanted" --quiet || exit 1
+  echo "$wanted" >"$STATE/applied"
+else
+  # Exactly the user's, so none that a workspace got from the theme stays.
+  rm -rf "$LAYOUTS"
+  mv "$STATE/own" "$LAYOUTS" || exit 1
+  rm -rf "$STATE"
+  omarchy-restart-hyprctl
+  omarchy-shell -q omarchy.workspaces refresh
+  omarchy-shell -q omarchy.dock refresh
+fi
