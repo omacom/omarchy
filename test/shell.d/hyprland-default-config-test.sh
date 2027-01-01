@@ -326,11 +326,14 @@ assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 
 local steam = { class = "steam", address = "client", workspace = { id = 11 }, fullscreen = 2 }
 local game = { class = "steam_app_280160", address = "game", workspace = { id = 11 } }
 local active, deferred
-hl.get_windows = function() return { steam, game } end
+-- Another display may also have a fullscreen Steam window. Enumeration
+-- order must not decide which client gets restored.
+local other = { class = "steam", address = "other", workspace = { id = 42 }, fullscreen = 2 }
+hl.get_windows = function() return { other, steam, game } end
 hl.get_active_window = function() return active end
 hl.timer = function(callback) deferred = callback end
 
-local function play(initial, takes_fullscreen, focus)
+local function play(initial, takes_fullscreen, focus, move_to)
   steam.fullscreen, game.fullscreen, deferred = initial, 0, nil
   check(game)
   if takes_fullscreen then
@@ -339,6 +342,7 @@ local function play(initial, takes_fullscreen, focus)
   end
   handlers["window.close"](game)
   active = focus
+  if move_to then steam.workspace.id = move_to end
   if deferred then deferred() end
   return dispatches
 end
@@ -347,9 +351,13 @@ local restored = play(2, true, steam)
 assert(#restored == 1 and restored[1].window == steam and restored[1].action == "set", "restore Big Picture on game exit")
 assert(#play(0, true, steam) == 0, "leave windowed Steam alone")
 assert(#play(1, true, steam) == 0, "leave maximized Steam alone")
-assert(#play(2, true, { class = "steam", address = "other" }) == 0, "do not restore a different Steam window")
+local replacement = { class = "steam", address = "replacement", workspace = steam.workspace, fullscreen = 0 }
+assert(#play(2, true, replacement) == 0, "do not restore a different Steam window")
 assert(#play(2, false, steam) == 0, "ignore dialogs")
 assert(#play(2, true, nil) == 0, "allow Steam to close first")
+-- A display disconnect can move Steam between close and the deferred callback.
+assert(#play(2, true, steam, 1) == 0, "do not fullscreen Steam on its new workspace")
+steam.workspace.id = 11
 game.workspace.id = 1
 assert(#play(2, true, steam) == 0, "leave other workspaces alone")
 LUA
