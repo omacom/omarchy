@@ -32,6 +32,35 @@ safe_stage_path() {
   [[ $suffix =~ ^[[:alnum:]]{6}$ ]]
 }
 
+has_apple_gmux() {
+  local acpi_devices_path=/sys/bus/acpi/devices device status
+
+  if (( EUID != 0 )); then
+    acpi_devices_path="${OMARCHY_ACPI_DEVICES:-/sys/bus/acpi/devices}"
+  fi
+
+  for device in "$acpi_devices_path"/APP000B:*; do
+    [[ -e $device ]] || continue
+    status=15
+    if [[ -r $device/status ]]; then
+      read -r status <"$device/status" || true
+    fi
+    if [[ $status =~ ^[0-9]+$ ]] && (((10#$status & 3) == 3)); then
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+# Dual-GPU Intel Macs manage their discrete GPU through apple-gmux and
+# vga_switcheroo. Installing supergfxd there rescans the PCI bus and alters
+# runtime PM without supporting the hardware mux.
+if has_apple_gmux; then
+  echo "Hybrid GPU switching via supergfxd is not supported on Apple gmux Macs." >&2
+  exit 1
+fi
+
 if omarchy-cmd-missing supergfxctl; then
   echo "Installing supergfxctl..."
   omarchy-pkg-add supergfxctl
