@@ -5,11 +5,13 @@
 # omarchy:subcommand=toggle [--voice <name>] — Toggle live full-duplex voice mode on or off
 # omarchy:subcommand=start [--once] [--foreground] [--voice <name>] — Start voice mode
 # omarchy:subcommand=stop — Stop an active voice session
+# omarchy:subcommand=open — Go on with the conversation in a terminal, with the agent Omi talks to
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
-# omarchy:subcommand=effect [auto|halo|ribbons|bars|blocks|orb|<name>|--list] — Show or set the Omi HUD visual effect
+# omarchy:subcommand=effect [auto|halo|ribbons|bars|blocks|orb|clippy|omi|<name>|--list] — Show or set the Omi HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
 # omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
+# omarchy:subcommand=available [--notify] — Whether this machine has the memory for Omi, with its exit status
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
 # omarchy:subcommand=doctor [--json] — Check audio, omarchy-models voice server, and brain readiness
@@ -59,6 +61,14 @@ acquire_cli_lock() {
   flock -w 5 9 || exit 1
 }
 
+close_session() {
+  rm -f -- "$VOICE_PID_FILE"
+  if [[ -d $VOICE_RUNTIME_DIR ]]; then
+    printf '{"active":false,"phase":"idle"}\n' >"$VOICE_STATE_FILE" 2>/dev/null || true
+  fi
+  omarchy-shell -q voice close >/dev/null 2>&1 || true
+}
+
 stop_session() {
   local pid=""
   if pid=$(running_pid); then
@@ -72,11 +82,23 @@ stop_session() {
       kill -KILL "$pid" 2>/dev/null || true
     fi
   fi
-  rm -f -- "$VOICE_PID_FILE"
-  if [[ -d $VOICE_RUNTIME_DIR ]]; then
-    printf '{"active":false,"phase":"idle"}\n' >"$VOICE_STATE_FILE" 2>/dev/null || true
+  close_session
+}
+
+# As omarchy-agent does: agents refuse to remember trust for $HOME.
+enter_work_dir() {
+  if [[ ($PWD == "$HOME" || $PWD == "/") && -d $HOME/Work ]]; then
+    cd "$HOME/Work"
   fi
-  omarchy-shell -q voice close >/dev/null 2>&1 || true
+}
+
+# Omi takes 1.4 GB beside the desktop. A 4 GB machine reports less than that, after firmware and graphics.
+available() {
+  (( $(awk '$1 == "MemTotal:" { print $2 }' "${OMARCHY_MEMINFO:-/proc/meminfo}") >= 3 * 1024 * 1024 )) && return
+  if [[ ${1:-} == "--notify" ]]; then
+    omarchy-notification-send -g  "$(omarchy-i18n voice.machineUnsupported)" "$(omarchy-i18n voice.memoryNeeded)"
+  fi
+  return 1
 }
 
 start_session() {
@@ -113,10 +135,13 @@ start_session() {
     return 0
   fi
 
+  available --notify || return 1
+
   mkdir -p -- "$VOICE_RUNTIME_DIR"
   chmod 0700 "$VOICE_RUNTIME_DIR"
 
   run_args+=("${voice_args[@]}")
+  enter_work_dir
 
   if ! run_py doctor --for-start "${voice_args[@]}" >&2; then
     return 1
@@ -125,12 +150,22 @@ start_session() {
   if (( foreground )); then
     exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" 9>&-
   else
-    nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" \
-      </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
-    local child=$!
-    printf '%s\n' "$child" >"$VOICE_PID_FILE"
-    chmod 0600 "$VOICE_PID_FILE" 2>/dev/null || true
-    disown "$child" 2>/dev/null || true
+    # As an app, so that it is not kept in memory with the desktop, or the desktop stopped with it.
+    read -r < <(
+      exec 9>&-
+      trap '' HUP
+      omarchy-launch-app --id Omi -p OOMPolicy=continue -- env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" \
+        python3 -m omarchy_voice run "${run_args[@]}" </dev/null >"$VOICE_LOG_FILE" 2>&1 &
+      printf '%s\n' "$!" >"$VOICE_PID_FILE"
+      echo started
+      exec >&-
+      wait $! || true
+      # Killed, say to free memory, it leaves this file, its helpers running and its effect on the screen.
+      if [[ -f $VOICE_PID_FILE && $(<"$VOICE_PID_FILE") == "$!" ]]; then
+        systemctl --user stop "app-*-Omi-$!.scope" || true
+        close_session
+      fi
+    )
   fi
 }
 
@@ -231,12 +266,31 @@ stop)
   acquire_cli_lock
   stop_session
   ;;
+open)
+  acquire_cli_lock
+  # Agents keep their conversations by directory.
+  if pid=$(running_pid); then
+    cd "$(readlink "/proc/$pid/cwd")"
+  fi
+  enter_work_dir
+  # Held so that Omi doesn't have Claude sum the conversation up as it stops.
+  mkdir -p "$HOME/.local/state/omarchy"
+  exec 8>"$HOME/.local/state/omarchy/voice-sessions.lock"
+  flock --nonblock 8 || true
+  stop_session
+  mapfile -d "" -t agent_args < <(run_py agent-arguments)
+  exec 8>&- 9>&-
+  exec omarchy-agent "${agent_args[@]}"
+  ;;
 say)
   (( $# > 0 )) || {
     echo "Usage: omarchy voice say [--voice <name>] [--language <code>] <text...>" >&2
     exit 2
   }
   run_py say "$@"
+  ;;
+available)
+  available "$@"
   ;;
 status)
   show_status "$@"
@@ -263,7 +317,7 @@ doctor)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|voice|effect|language|say|status|setup|doctor>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|open|once|voice|effect|language|say|available|status|setup|doctor>" >&2
   exit 2
   ;;
 esac

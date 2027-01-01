@@ -16,6 +16,22 @@ import (
 
 // --- Pure unit tests: LUKS metadata, recovery key, state & parsing ---
 
+func TestSeveralPeople(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"keyslots": {"0": {}}, "tokens": {"0": {"type": "omarchy-user", "keyslots": ["0"]}}}`: true,
+		// A factory reset leaves the label without its slot.
+		`{"keyslots": {"0": {}}, "tokens": {"0": {"type": "omarchy-user", "keyslots": []}}}`: false,
+	} {
+		meta, err := ParseLUKSMetadata(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := meta.SeveralPeople(); got != want {
+			t.Errorf("SeveralPeople() = %v for %s", got, raw)
+		}
+	}
+}
+
 func TestParseLUKSMetadata(t *testing.T) {
 	raw := `{
 		"keyslots": {
@@ -2136,4 +2152,23 @@ func TestTPM2PreservesUncertainReusedRecoverySlot(t *testing.T) {
 			t.Fatalf("__rotate wiped unrelated TPM2+PIN slot 2: slots=%v", fl.slots)
 		}
 	})
+}
+
+func TestMakeCredDirUsesDevShm(t *testing.T) {
+	dir, err := makeCredDir()
+	if err != nil {
+		t.Fatalf("makeCredDir() error = %v", err)
+	}
+	defer os.RemoveAll(dir)
+
+	if filepath.Dir(dir) != "/dev/shm" {
+		t.Fatalf("makeCredDir() = %q, want directory under /dev/shm", dir)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("stat %q: %v", dir, err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o700 {
+		t.Fatalf("makeCredDir() mode = %o, want 700", perm)
+	}
 }
