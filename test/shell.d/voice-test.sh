@@ -113,7 +113,7 @@ import urllib.error
 from unittest.mock import DEFAULT, MagicMock, patch
 
 from omarchy_voice.confirmation import Confirmation, accepts_answer, display_command
-from omarchy_voice.audio import AudioDucker, AudioPlayer, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, AudioPlayer, normalize_utterance_pcm, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   BrainUnavailable,
   DefaultAgentBrain,
@@ -1323,36 +1323,35 @@ assert "Background analysis finished." in bg_cli.synthesized
 # Local reply happened BEFORE the background task even finished!
 assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
 
-# --- AudioDucker: ducks music streams, skips DSP filter & Omi, but not Chromium, restores exact volume ---
-sample_si = """Sink Input #43
-\tMute: no
-\tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
-\t\tmedia.name = "Laptop Speakers"
-Sink Input #999
-\tMute: no
-\tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 52428 / 80% / -1.94 dB
-\t\tapplication.name = "PipeWire ALSA [cliamp]"
-\t\tmedia.name = "ALSA Playback"
-Sink Input #1001
-\tMute: no
-\tVolume: front-left: 65536 / 100% / 0.00 dB
-\t\tapplication.name = "Omi"
-"""
-sample_si += sample_si[sample_si.index("Sink Input #999"):sample_si.index("Sink Input #1001")].replace("999", "1002").replace("PipeWire ALSA [cliamp]", "Chromium")
-parsed_si = parse_sink_inputs(sample_si)
-assert len(parsed_si) == 4 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
-duck_cmds = []
-def fake_pactl(cmd):
-  duck_cmds.append(cmd)
-  if cmd[:2] == ["pactl", "list"]:
-    return subprocess.CompletedProcess(cmd, 0, stdout=sample_si, stderr="")
-  return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-ducker = AudioDucker(state_dir=tmp / "duck", duck_pct=12, runner=fake_pactl, watch_new=False)
-assert ducker.start() == 2
-assert all(["pactl", "set-sink-input-volume", one, "12%"] in duck_cmds for one in ("999", "1002"))
-assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
-ducker.stop()
-assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
+# --- AudioDucker: caps what other apps play, and never touches their volume ---
+def stream(number, props):
+  return {"id": number, "info": {"props": {"media.class": "Stream/Output/Audio", **props}, "params": {"Props": [{"volume": 1.0}, {"params": ["channelmix.max-volume", 10.0]}]}}}
+
+playing = [
+  {"id": 1, "info": None}, {"id": 2, "info": {"props": {"media.class": "Audio/Sink", "application.name": "Speakers"}}},
+  stream(43, {"media.name": "Laptop Speakers"}), stream(1001, {"application.name": "Omi"}),
+  stream(999, {"application.name": "PipeWire ALSA [cliamp]"}), stream(1002, {"application.name": "Chromium"}),
+]
+def fake_pipewire(cmd):
+  if cmd[0] == "pw-cli":
+    assert cmd[1] == "set-param" and cmd[3] == "Props", cmd
+    next(node for node in playing if node["id"] == int(cmd[2]))["info"]["params"]["Props"][1] = json.loads(cmd[4])
+  return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(playing), stderr="")
+def caps():
+  return {node["id"]: round(node["info"]["params"]["Props"][1]["params"][1], 4) for node in playing[2:]}
+
+ducker = AudioDucker(duck_pct=12, runner=fake_pipewire, watch_new=False)
+assert ducker.start() == 2 and caps() == {43: 10, 1001: 10, 999: 0.0416, 1002: 0.0416}, caps()
+assert ducker.duck_all() == 0, "a second look caps nothing again"
+speakers = AudioDucker(runner=fake_pipewire, watch_new=False)
+AudioDucker(duck_pct=25, runner=fake_pipewire, watch_new=False).start()
+assert caps()[999] == 0.125 and speakers.start() == 2 and caps()[999] == 0.0416, "headphones came off in between"
+speakers.stop()
+assert set(caps().values()) == {10}, "the next Omi lets go of what a killed one had ducked"
+playing[-1]["info"]["params"]["Props"][1]["params"][1] = 0.02
+with AudioDucker(runner=fake_pipewire, watch_new=False):
+  assert caps()[1002] == 0.02 and caps()[999] == 0.0416
+assert caps()[1002] == 0.02 and caps()[999] == 10, "a cap from someone else stays"
 
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
