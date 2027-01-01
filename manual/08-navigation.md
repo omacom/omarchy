@@ -2,6 +2,8 @@
 
 Omarchy is a tiling desktop: windows arrange themselves to fill the screen instead of overlapping, and you move between them, and between workspaces (virtual desktops), from the keyboard. Everything in Omarchy happens via the keyboard. _EVERYTHING!_
 
+The quickest way to learn it is to let Omi show you: pick _Learn > Tour with Omi_ in the Omarchy menu, or click the notification you get on a new install. She opens a few apps, moves them around, and then has you try the hotkeys yourself. It takes a couple of minutes, turns your sound on if it's muted, and stops with `Super + D`.
+
 When the system first starts, you get an empty workspace with the top bar and the dock, and you can click an app in the dock or the Omarchy logo in the top bar. But the fast way is to hit `Super + Space` to reveal the Omarchy menu, and from here you can do just about everything.
 
 ![An empty workspace with the top bar above and the dock of pinned apps below](images/navigation-dock.webp)
@@ -118,7 +120,20 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 
 Unless you set a background, the icons stand bare on an empty workspace, and on a glassy shelf that blurs whatever is behind them once the workspace has a window.
 
-To turn the dock off, use _Appearance > Dock > Visibility > Disable_ or `omarchy dock visibility off`. A menu plugin, such as a start menu, can take the apps button's place: `omarchy dock launcher <plugin-id>` hands it over, and `omarchy dock launcher grid` brings the grid back.
+To turn the dock off, use _Appearance > Dock > Visibility > Disable_ or `omarchy dock visibility off`. It then only comes out while a window is minimized, so you can get that window back, unless the bar has a [window list or menu bar](09-the-top-bar.md#a-taskbar-or-a-menu-bar).
+
+A menu plugin, such as a start menu, can take the apps button's place: `omarchy dock launcher <plugin-id>` hands it over, and `omarchy dock launcher grid` brings the grid back.
+
+### Desktop icons
+
+The desktop is bare as it comes. _Appearance > Desktop Icons_ puts icons down the left or right side of it, for your computer, home folder, documents, disk, network, browser, terminal, settings and trash. Double-click one to open it.
+
+To have only some of them, name the ones you want, in order:
+
+```bash
+omarchy desktop icons left home documents trash
+omarchy desktop icons off
+```
 
 ### Grouping windows
 
@@ -142,7 +157,9 @@ It works well for controls or a terminal you want to interact with quickly witho
 
 Finally, there's a half-height Quake console that drops down over whatever workspace you're currently on. Toggle it with `Super + the key above Tab` (grave on US layouts), and place a window there using `Super + Shift + the key above Tab`.
 
-The first time it opens, it starts your default [agent](32-ai.md), or asks you to pick one if you haven't chosen one yet. While the console holds a single window, it drops down as a centered panel rather than spanning the screen. Put a second app on it and it goes back to the full width, so the two have room to sit side by side.
+The first time it opens, it starts a terminal. If you'd rather have your default [agent](32-ai.md) there, pick it under _Setup > Keyboard > Qconsole_. Machines installed before this setting existed stay on the agent until you change it.
+
+While the console holds a single window, it drops down as a centered panel rather than spanning the screen. Put a second app on it and it goes back to the full width, so the two have room to sit side by side.
 
 To move a window off either the scratchpad or the console, send it directly to another workspace with something like `Super + Shift + 1`.
 

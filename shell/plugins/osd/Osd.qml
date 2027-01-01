@@ -9,6 +9,10 @@ import "OsdModel.js" as OsdModel
 Item {
   id: root
 
+  property var shell: null
+  // Where shell.json's osd.position puts it: top, bottom, a corner or center.
+  readonly property string position: String(shell?.shellConfig?.osd?.position || "bottom")
+
   property bool opened: false
   property string icon: ""
   property string message: ""
@@ -137,12 +141,13 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "popups"
       width: card.borderLeft + root.pad + root.contentWidth + root.pad + card.borderRight
       height: card.borderTop + root.pad + Style.font.displayLarge + root.pad + card.borderBottom
-      anchors.horizontalCenter: parent.horizontalCenter
-      anchors.bottom: parent.bottom
-      anchors.bottomMargin: Style.space(67)
-      color: Util.alpha(Commons.Color.background, 0.97)
+      readonly property int edge: Style.space(67)
+      x: root.position.endsWith("-left") ? edge : root.position.endsWith("-right") ? parent.width - width - edge : Math.round((parent.width - width) / 2)
+      y: root.position === "center" ? Math.round((parent.height - height) / 2) : root.position.startsWith("top") ? edge : parent.height - height - edge
+      color: Util.alpha(Commons.Color.popups.background, 0.97)
       borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
       radius: Style.cornerRadius
       opacity: root.opened ? 1 : 0

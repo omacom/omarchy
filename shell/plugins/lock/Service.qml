@@ -5,6 +5,7 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "ClockFormat.js" as ClockFormat
 import "FingerprintModel.js" as FingerprintModel
 
 Item {
@@ -21,6 +22,10 @@ Item {
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
+  property bool peoplePresent: false
+  property bool loginScreenHandingOff: false
+  property bool loginScreenRevealArmed: false
+  property string loginScreenBackground: ""
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
   // The reader has a finger and is matching it. pam_fprintd says nothing until
@@ -84,6 +89,13 @@ Item {
   property bool strandedLock: false
   property bool strandedLockResolved: false
 
+  // A clone of this plugin gets lockConfig in place of the whole shellConfig.
+  readonly property var lockConfig: {
+    var config = shell && (shell.shellConfig ? shell.shellConfig.lock : shell.lockConfig)
+    return Util.isPlainObject(config) ? config : ({})
+  }
+  readonly property string timeFormat: ClockFormat.timeFormat(shell && shell.barConfig)
+  readonly property date now: clockLoader.item ? clockLoader.item.date : new Date()
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
   function syncSessionLocked() {
@@ -250,6 +262,11 @@ Item {
     }
 
     resetAuthenticationState()
+    peopleFile.reload()
+    loginColorsFile.reload()
+    loginScreenHandingOff = peoplePresent
+    loginScreenRevealArmed = false
+    loginScreenRevealGuard.stop()
     lockRequested = true
     armBlankTimer()
     logEvent("lock-requested")
@@ -269,9 +286,12 @@ Item {
     lockRequested = false
     pendingSessionLock = false
     sessionLockStabilizeTimer.stop()
+    loginScreenRevealGuard.stop()
+    loginScreenRevealArmed = false
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
+    loginScreen.stdinEnabled = false
     // A successful authentication of our own lock resolves startup uncertainty,
     // including discovery that exhausted its retry budget before this lock.
     strandedLock = false
@@ -279,6 +299,19 @@ Item {
     syncSessionLocked()
     logEvent("unlocked")
     runWake()
+  }
+
+  function revealInSessionLock() {
+    if (!loginScreenHandingOff) return
+    loginScreenHandingOff = false
+    loginScreenRevealArmed = false
+    loginScreenRevealGuard.stop()
+    // Close the helper's stdin so omarchy-login-screen exits cleanly on this
+    // active VT (restoring audio and stopping an idle greeter if still waiting),
+    // and onExited reclaims fingerprint and idle-blank management once it stops.
+    if (loginScreen.running) loginScreen.stdinEnabled = false
+    startFingerprint()
+    armBlankTimer()
   }
 
   function armBlankTimer(delayMs) {
@@ -354,7 +387,7 @@ Item {
   // then takes both away again if nothing else happens. The idle service
   // repeats the same request without sleeping, so the sleep has to be seen.
   function noteSleepRequested() {
-    if (!lockRequested || !fingerprintPaused) return
+    if (!lockRequested) return
     // logind holds a suspend for its inhibitor delay, at most 15 seconds here.
     fingerprintResumeTimer.ticksLeft = 20
     fingerprintResumeTimer.lastTickMs = Date.now()
@@ -412,6 +445,7 @@ Item {
   }
 
   function runBlank() {
+    if (loginScreen.running) return
     pauseFingerprint()
     wokeAtMs = 0
     if (!blankProcess.running) blankProcess.running = true
@@ -456,7 +490,7 @@ Item {
 
   function startFingerprint() {
     if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused) return
-    if (fingerprintPam.active || fingerprintAuthenticating) return
+    if (fingerprintPam.active || fingerprintAuthenticating || loginScreen.running) return
 
     fingerprintAuthenticating = true
     fingerprintAttemptReachedDevice = false
@@ -599,6 +633,72 @@ Item {
     }
   }
 
+  // Track multi-user mode and the login screen's background color synchronously
+  // so the lock surface matches the greeter during handoff instead of flashing
+  // LockView. Watch /etc/omarchy as well because FileView cannot observe a file
+  // that did not exist at startup.
+  FileView {
+    id: peopleDirWatcher
+    path: "/etc/omarchy"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: peopleFile.reload()
+  }
+
+  FileView {
+    id: peopleFile
+    path: "/etc/omarchy/people"
+    watchChanges: true
+    printErrors: false
+    blockLoading: true
+    blockAllReads: true
+    onLoaded: root.peoplePresent = true
+    onLoadFailed: root.peoplePresent = false
+    onFileChanged: reload()
+  }
+
+  FileView {
+    id: loginColorsFile
+    path: "/var/lib/omarchy/login/colors"
+    watchChanges: true
+    printErrors: false
+    blockLoading: true
+    blockAllReads: true
+    function parseBackground() {
+      const match = /^background=(#[0-9a-fA-F]{6})$/m.exec(text())
+      root.loginScreenBackground = match ? match[1] : ""
+    }
+    onLoaded: parseBackground()
+    onLoadFailed: root.loginScreenBackground = ""
+    onFileChanged: reload()
+  }
+
+  Timer {
+    id: loginScreenRevealGuard
+    interval: 1500
+    onTriggered: root.loginScreenRevealArmed = true
+  }
+
+  // With several people on the computer the login screen covers a locked
+  // desktop, for anyone's password. It ends well only once ours was given there,
+  // which root says; closing its stdin tells it we unlocked here instead. While
+  // it runs, the display and the fingerprint reader are its to look after.
+  Process {
+    id: loginScreen
+    command: ["bash", "-c", "[[ -e /etc/omarchy/people ]] && exec sudo -n /usr/bin/omarchy-login-screen"]
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0 && exitStatus === 0) {
+        root.finishUnlock()
+      } else if (root.lockRequested) {
+        root.loginScreenHandingOff = false
+        root.loginScreenRevealArmed = false
+        loginScreenRevealGuard.stop()
+        root.startFingerprint()
+        root.armBlankTimer()
+      }
+    }
+  }
+
   WlSessionLock {
     id: sessionLock
 
@@ -609,7 +709,9 @@ Item {
       if (secure) {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
-        root.startFingerprint()
+        if (root.loginScreenHandingOff) loginScreenRevealGuard.restart()
+        loginScreen.stdinEnabled = true
+        loginScreen.running = true
       }
     }
 
@@ -621,8 +723,15 @@ Item {
         sessionLockStabilizeTimer.stop()
       }
 
+      if (!locked) {
+        root.loginScreenHandingOff = false
+        root.loginScreenRevealArmed = false
+        loginScreenRevealGuard.stop()
+      }
+
       if (!locked && root.lockRequested) {
         root.lockRequested = false
+        loginScreen.stdinEnabled = false
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         root.resetAuthenticationState()
@@ -632,11 +741,14 @@ Item {
 
     WlSessionLockSurface {
       id: lockSurface
-      color: Commons.Color.background
+      color: root.loginScreenHandingOff && root.loginScreenBackground
+        ? root.loginScreenBackground
+        : Commons.Color.background
 
       LockView {
         id: lockView
         anchors.fill: parent
+        visible: !root.loginScreenHandingOff
         readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
@@ -652,8 +764,12 @@ Item {
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
-        inputEnabled: root.lockRequested
-        loadBackground: root.locked
+        inputEnabled: root.lockRequested && !root.loginScreenHandingOff
+        loadBackground: root.locked && !root.loginScreenHandingOff
+        now: root.now
+        config: root.lockConfig
+        shades: root.backgroundService?.shades ?? null
+        timeFormat: root.timeFormat
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
@@ -661,6 +777,45 @@ Item {
         onWakeRequested: root.wakeForInput()
       }
 
+      // If someone manually switches back to this console while the login
+      // screen is running elsewhere, input after the initial handoff reveals
+      // the in-session lock screen so they can unlock here.
+      Item {
+        id: handoffGuard
+        anchors.fill: parent
+        visible: root.loginScreenHandingOff
+        focus: visible
+        onVisibleChanged: {
+          handoffPointer.lastPos = Qt.point(NaN, NaN)
+          if (visible) Qt.callLater(function() { if (handoffGuard.visible) handoffGuard.forceActiveFocus() })
+        }
+        onActiveFocusChanged: {
+          if (!activeFocus && visible) Qt.callLater(function() { if (handoffGuard.visible) handoffGuard.forceActiveFocus() })
+        }
+
+        Keys.onPressed: function(event) {
+          if (!root.loginScreenRevealArmed) return
+          event.accepted = true
+          const hasModifier = !!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+          const typed = !hasModifier && event.text ? event.text.replace(/[\x00-\x1f\x7f-\x9f]/g, "") : ""
+          root.revealInSessionLock()
+          if (typed !== "") root.enteredPassword += typed
+        }
+
+        MouseArea {
+          id: handoffPointer
+          anchors.fill: parent
+          hoverEnabled: true
+          property point lastPos: Qt.point(NaN, NaN)
+          onPositionChanged: function(mouse) {
+            if (root.loginScreenRevealArmed && !isNaN(lastPos.x) && (mouse.x !== lastPos.x || mouse.y !== lastPos.y)) {
+              root.revealInSessionLock()
+            }
+            lastPos = Qt.point(mouse.x, mouse.y)
+          }
+          onClicked: if (root.loginScreenRevealArmed) root.revealInSessionLock()
+        }
+      }
     }
   }
 
@@ -693,6 +848,10 @@ Item {
       failedAttempts: 0
       inputEnabled: false
       loadBackground: root.previewVisible
+      now: root.now
+      config: root.lockConfig
+      shades: root.backgroundService?.shades ?? null
+      timeFormat: root.timeFormat
       passwordText: ""
     }
 
@@ -701,6 +860,13 @@ Item {
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: root.previewVisible = false
     }
+  }
+
+  // One clock for every output, and only while a lock screen shows it.
+  LazyLoader {
+    id: clockLoader
+    active: (root.locked || root.previewVisible) && ["clock", "corner", "theme"].includes(root.lockConfig.layout)
+    component: WallClock {}
   }
 
   PamContext {
@@ -866,7 +1032,7 @@ Item {
         // A panel blanked before the sleep stays dark through the resume, and
         // opening the lid is no input that would light it.
         root.runWake(idleBlankTimer.resumeMs)
-      } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
+      } else if (slept || --ticksLeft <= 0) {
         stop()
       }
     }
@@ -1167,8 +1333,9 @@ Item {
     function lock(): string {
       if (!root.passwordPamConfigured) return "missing-pam"
       // omarchy-system-sleep-lock asks for the lock before every suspend.
-      if (root.currentlyLocked()) root.noteSleepRequested()
       if (!root.currentlyLocked() && !root.beginLock()) return "failed"
+      // The panel can still blank between this request and the suspend.
+      root.noteSleepRequested()
       return "ok"
     }
 
@@ -1204,6 +1371,12 @@ Item {
       root.refreshBackground()
       root.refreshFingerprintStatus()
       root.previewVisible = true
+      return "ok"
+    }
+
+    // The system clock jumped, as it does over a suspend.
+    function resync(): string {
+      ClockSync.resync()
       return "ok"
     }
 

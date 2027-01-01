@@ -76,7 +76,7 @@ Panel {
 
   // Identify true playback streams without reading node.properties here:
   // PwNode.properties is invalid until the node is bound, and reading it while
-  // capture streams are appearing (for example, when Voxtype starts recording)
+  // capture streams are appearing (for example, when dictation starts recording)
   // can destabilize Quickshell's Pipewire service. Quickshell versions differ
   // in how `type` is exposed (media.class, enum name, or numeric enum), but
   // playback streams consistently accept audio input from clients and publish
@@ -919,7 +919,7 @@ Panel {
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
-                font.letterSpacing: 1.2
+                font.letterSpacing: Commons.I18n.letterSpacing(1.2)
                 elide: Text.ElideRight
                 width: parent.width
               }
@@ -1134,7 +1134,12 @@ Panel {
             }
 
             Repeater {
-              model: root.displayAudioStreams
+              // Any app that starts or stops playing makes the list anew. Keyed
+              // by id, the other rows stay, and so does a slider being dragged.
+              model: ScriptModel {
+                objectProp: "id"
+                values: root.displayAudioStreams
+              }
 
               StreamRow {
                 required property var modelData
@@ -1229,7 +1234,7 @@ Panel {
     }
 
     // One segmented control: a tinted track with the chosen mode filled solid.
-    Rectangle {
+    CornerRectangle {
       id: modes
       visible: sinkRow.isActive && root.listeningModes.length > 0
       anchors.left: parent.left
@@ -1244,7 +1249,7 @@ Panel {
         Repeater {
           model: sinkRow.isActive ? root.listeningModes : []
 
-          Rectangle {
+          CornerRectangle {
             id: segment
             required property var modelData
             readonly property bool chosen: modelData.id === root.airpodsState.mode
@@ -1441,6 +1446,8 @@ Panel {
         // Notches at 50%, 100% and 150%, so full volume has a place on the track.
         tickCount: 4
         value: streamRow.streamVolume
+        // Cancel the grab if this stream disappears and PipeWire reuses its id.
+        enabled: !!streamRow.node
         opacity: streamRow.streamMuted ? 0.5 : 1.0
 
         onMoved: function(v) {

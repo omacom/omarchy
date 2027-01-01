@@ -79,6 +79,24 @@ printf 'o.workspace_mode({ workspace = "4", mode = "floating" })\n' >"$modes_dir
   fail "a saved floating mode is reported, though Hyprland cannot report it"
 pass "the layout of a workspace comes from its saved mode before Hyprland's"
 
+for bad in abc 0 -1 01 08 ""; do
+  if run omarchy-hyprland-workspace-layout-current "$bad" >"$tmpdir/out" 2>"$tmpdir/err"; then
+    fail "an invalid workspace id ($bad) is refused"
+  fi
+  [[ ! -s $tmpdir/out ]] ||
+    fail "an invalid workspace id ($bad) prints nothing to stdout" "$(cat "$tmpdir/out")"
+  [[ $(<"$tmpdir/err") == "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" ]] ||
+    fail "an invalid workspace id ($bad) prints usage to stderr" "$(cat "$tmpdir/err")"
+done
+if run omarchy-hyprland-workspace-layout-current 1 extra >"$tmpdir/out" 2>"$tmpdir/err"; then
+  fail "extra workspace arguments are refused"
+fi
+[[ ! -s $tmpdir/out ]] ||
+  fail "extra workspace arguments print nothing to stdout" "$(cat "$tmpdir/out")"
+[[ $(<"$tmpdir/err") == "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" ]] ||
+  fail "extra workspace arguments print usage to stderr" "$(cat "$tmpdir/err")"
+pass "invalid and extra workspace arguments are refused"
+
 # --- The default layout -------------------------------------------------------
 
 [[ $(run omarchy-hyprland-workspace-layout-default) == "dwindle" ]] || fail "the default layout starts as tiling"
@@ -336,8 +354,8 @@ hl = {
   get_config = function(key) return config[key] end,
   config = function(values)
     if values.plugin then
-      titlebar_config = values.plugin.hyprbars
-      return
+      titlebar_config = titlebar_config or {}
+      for key, value in pairs(values.plugin.hyprbars) do titlebar_config[key] = value end
     end
     local function flatten(prefix, options)
       for key, value in pairs(options) do
@@ -354,9 +372,6 @@ hl = {
     load = function(path)
       plugin_loads = plugin_loads + 1
       assert(path == "/usr/lib/omarchy-hyprland-titlebars/titlebars.so", "the titlebars were loaded from the wrong place")
-      if os.getenv("TITLEBARS_LOADED") == "1" then
-        hl.plugin.hyprbars = { add_button = function(button) table.insert(buttons, button) end }
-      end
     end,
   },
 }
@@ -386,6 +401,13 @@ end
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
 require("default.hypr.helpers")
+require("default.hypr.tiny")
+-- A plugin already in stays in through a reload, so the theme finds it.
+if os.getenv("TITLEBARS_LOADED") == "1" then
+  hl.plugin.hyprbars = { add_button = function(button) table.insert(buttons, button) end }
+end
+require("default.hypr.require_optional").module("omarchy.current.theme.hyprland")
+require("default.hypr.workspace-modes").titlebars()
 LUA
 
 run_lua() {
@@ -718,7 +740,7 @@ assert(bar.bar_color == "rgb(223344)", "titlebars do not stand out from the wind
 assert(bar.inactive_button_color == nil, "an unfocused titlebar button draws a face over the titlebar")
 for _, button in ipairs(s.buttons) do
   assert(button.bg_color == "rgba(00000000)", "a titlebar button draws a face over the titlebar")
-  assert(button.shape and button.icon, "a titlebar button is not drawn as a shape, with text for a plugin that draws none")
+  assert(button.shape and button.icon, "a titlebar button is not drawn as a shape")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
@@ -726,24 +748,55 @@ assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme f
 fi
 pass "titlebars load when a workspace floats and follow the theme"
 
-mkdir -p "$home_dir/.config/omarchy"
-for visibility in off hidden; do
-  printf '{"dock":{"visibility":"%s"}}\n' "$visibility" >"$home_dir/.config/omarchy/shell.json"
-  run env OMARCHY_PATH="$ROOT" omarchy-dock sync-glass
+# A theme.toml's titlebars and frame, as omarchy-theme-unpack writes them.
+cat >"$state_home/omarchy/current/theme/hyprland.lua" <<'EOF'
+if o.frames() then
+  o.frame = { frame_image = "/knit.svg" }
+end
+o.titlebar = { bar_height = 20, bar_image = "/bar.svg" }
+o.titlebar_buttons = { { action = "front", side = "left", image = "/front.svg" }, { action = "close" } }
+EOF
+themed='
+window("0x1", 1, { at = { x = 20, y = 50 }, size = { x = 900, y = 600 } })
+hl.config({ plugin = { hyprbars = { bar_image = "/mine.svg" } } })
+require("default.hypr.workspace-layouts")
+local s = state()
+'
+if ! run_lua "$themed"'
+local bar = s.titlebar_config
+assert(bar.bar_height == 20 and bar.bar_color, "the theme does not draw the titlebar")
+assert(bar.bar_image == "/mine.svg", "the theme wins over the user")
+assert(bar.frame_image == "/knit.svg", "the theme draws no frame")
+assert(#s.buttons == 2 and s.buttons[1].align == "left" and s.buttons[1].image == "/front.svg", "the theme does not pick the buttons")
+assert(s.buttons[1].action:find("alter_zorder") and s.buttons[2].action:find("window.close"), "a theme button does something else")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a theme draws the titlebars and the frame"
+fi
+printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
+mkdir -p "$state_home/omarchy/toggles/hypr"
+touch "$state_home/omarchy/toggles/hypr/window-no-gaps.lua"
+if ! run_lua "$themed"'
+assert(not s.titlebar_config.frame_image, "a frame stays with gaps turned off")
+local placed = hl.get_windows()[1].at.y
+assert(placed == 50 + 10 + 20, "a saved floating workspace places windows below another titlebar: " .. tostring(placed))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a frame goes with the gaps, and saved workspaces fit the theme's titlebar"
+fi
+rm "$state_home/omarchy/current/theme/hyprland.lua" "$state_home/omarchy/toggles/hypr/window-no-gaps.lua" "$modes_dir/1.lua"
+pass "a theme draws the titlebars and the frame"
+
+for tiny in "" 1; do
   if ! run_lua '
 require("default.hypr.workspace-layouts")
-local buttons = {}
-for _, button in ipairs(state().buttons) do
-  buttons[button.shape] = true
-end
-assert(buttons.close and buttons.tile and buttons.maximize, "other titlebar buttons are missing")
-assert((buttons.minimize == true) == (os.getenv("DOCK_VISIBILITY") ~= "off"), "minimize does not follow dock visibility")
-' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 DOCK_VISIBILITY="$visibility"; then
-    fail "titlebar minimize follows dock visibility"
+local shapes = {}
+for _, button in ipairs(state().buttons) do shapes[button.shape] = true end
+assert(shapes.close and shapes.tile and shapes.maximize, "other titlebar buttons are missing")
+assert((shapes.minimize == true) == not o.tiny(), "the minimize button is wrong for this session")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 OMARCHY_TINY="$tiny"; then
+    fail "titlebars minimize, except in Tiny"
   fi
 done
-rm -f "$home_dir/.config/omarchy/shell.json" "$state_home/omarchy/toggles/hypr/dock-glassy.lua"
-pass "titlebar minimize follows dock visibility"
+pass "titlebars minimize, except in Tiny"
 
 # Every floating window gets a titlebar, so titlebars are on with no workspace
 # floating, and keyed to a tag every window carries rather than the mode's. A
