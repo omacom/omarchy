@@ -296,13 +296,26 @@ cat >"$mock_bin/omarchy-agent-desktop" <<'SH'
 printf '%s\n' "$*" >"$OMARCHY_TEST_DESKTOP_LOG"
 exit "${OMARCHY_TEST_DESKTOP_RC:-0}"
 SH
-chmod +x "$mock_bin/omarchy-agent-desktop"
+cat >"$mock_bin/omarchy-agent-account-state" <<'SH'
+#!/bin/bash
+case "${1:-}" in
+  desktop)
+    id=${OMARCHY_TEST_ACCOUNT_ID:-main}
+    printf '{"id":"%s","launchKey":"%s/%s"}\n' "$id" "$2" "$id"
+    ;;
+  list)
+    printf '[{"provider":"%s","accounts":[{"id":"main","home":"%s/.%s"},{"id":"work","home":"%s/.%s-work"}]}]\n' \
+      "$2" "$HOME" "$2" "$HOME" "$2"
+    ;;
+esac
+SH
+chmod +x "$mock_bin/omarchy-agent-desktop" "$mock_bin/omarchy-agent-account-state"
 
 rm -f "$tui_log" "$desktop_log"
 OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume set --agent agy --dir "$work_dir" --prompt "Verify boot" >/dev/null
 OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
-[[ ! -e $tui_log && $(cat "$desktop_log") == "agy --prompt Verify boot --dir $work_dir" ]] ||
-  fail "auto mode without session flags opens desktop GUI app by default" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+[[ ! -e $tui_log && $(cat "$desktop_log") == "agy --account main --dir $work_dir --prompt Verify boot" ]] ||
+  fail "auto mode without session flags opens desktop GUI app for saved account by default" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
 
 # Auto mode respects launch-modes.json when user prefers CLI
 mkdir -p "$test_home/.local/state/omarchy/agents"
@@ -313,14 +326,45 @@ OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
 [[ ! -e $desktop_log && $(cat "$tui_log") == *"agy --dangerously-skip-permissions --prompt-interactive Stay\\ in\\ terminal "* ]] ||
   fail "auto mode respects saved CLI launch preference" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
 
-# Explicit --gui overrides saved CLI preference and passes --dir + --prompt to desktop app
+# Explicit --gui overrides saved CLI preference and passes --account, --dir, and --prompt to desktop app
 rm -f "$tui_log" "$desktop_log"
 run_resume set --agent agy --gui --dir "$work_dir" --prompt "Open Antigravity GUI" >/dev/null
 status_out=$(run_resume status)
 [[ $status_out == *"mode:     gui"* ]] || fail "status prints explicit gui mode" "$status_out"
 OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
-[[ ! -e $tui_log && $(cat "$desktop_log") == "agy --dir $work_dir --prompt Open Antigravity GUI" ]] ||
+[[ ! -e $tui_log && $(cat "$desktop_log") == "agy --account main --dir $work_dir --prompt Open Antigravity GUI" ]] ||
   fail "--gui launches omarchy-agent-desktop even when saved preference is cli" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
+
+# Account switch before login preserves saved account and its launch preference in both auto and --gui modes
+printf '{"claude/work":"gui","claude/main":"cli"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$tui_log" "$desktop_log"
+OMARCHY_TEST_ACCOUNT_ID="work" OMARCHY_TEST_ACCOUNT_HOME="$test_home/.claude-work" \
+  run_resume set --agent claude --dir "$work_dir" --prompt "Work prompt" >/dev/null
+OMARCHY_TEST_ACCOUNT_ID="main" OMARCHY_TEST_ACCOUNT_HOME="" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "claude --account work --dir $work_dir --prompt Work prompt" ]] ||
+  fail "auto mode preserves saved work account and its GUI preference across account switch" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+
+printf '{"claude/work":"cli","claude/main":"gui"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$tui_log" "$desktop_log"
+OMARCHY_TEST_ACCOUNT_ID="work" OMARCHY_TEST_ACCOUNT_HOME="$test_home/.claude-work" \
+  run_resume set --agent claude --dir "$work_dir" --prompt "Work CLI prompt" >/dev/null
+OMARCHY_TEST_ACCOUNT_ID="main" OMARCHY_TEST_ACCOUNT_HOME="" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  run_resume run
+[[ ! -e $desktop_log && $(cat "$tui_log") == *"CLAUDE_CONFIG_DIR=$test_home/.claude-work claude --permission-mode auto -- Work\\ CLI\\ prompt "* ]] ||
+  fail "auto mode preserves saved work account CLI preference even after switching to GUI main" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+
+rm -f "$tui_log" "$desktop_log"
+HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" OMARCHY_TEST_TUI_LOG="$tui_log" \
+  OMARCHY_TEST_NOTIFY_LOG="$notify_log" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  OMARCHY_TEST_ACCOUNT_ID="main" CLAUDE_CONFIG_DIR="$test_home/.claude-work" \
+  "$ROOT/bin/omarchy-agent-resume" set --agent claude --gui --dir "$work_dir" --prompt "Explicit env work GUI" >/dev/null
+OMARCHY_TEST_ACCOUNT_ID="main" OMARCHY_TEST_ACCOUNT_HOME="" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "claude --account work --dir $work_dir --prompt Explicit env work GUI" ]] ||
+  fail "--gui resolves explicit CLAUDE_CONFIG_DIR to saved work account ID" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
 
 # Explicit --gui falls back to CLI when desktop app exits 3 (unavailable)
 rm -f "$tui_log" "$desktop_log"
@@ -344,4 +388,4 @@ OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
 ! run_resume set --agent agy --gui --continue --prompt "bad" 2>/dev/null || fail "rejects --gui with --continue"
 ! run_resume set --gui --local-model big --prompt "bad" 2>/dev/null || fail "rejects --gui with --local-model"
 ! run_resume set --gui --provider fireworks --prompt "bad" 2>/dev/null || fail "rejects --gui with --provider"
-pass "supports GUI resume via --gui and launch-modes preference with CLI fallback and validation"
+pass "supports GUI resume via --gui and launch-modes preference with saved account pinning and CLI fallback"

@@ -56,6 +56,58 @@ account_home_env_for() {
   esac
 }
 
+has_account_registry() {
+  case "$1" in
+    claude | codex | grok | agy) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+launch_mode_key_for() {
+  local agent=$1 account_id=${2:-}
+  case "$agent" in
+    claude | codex | agy | grok)
+      printf '%s/%s\n' "$agent" "${account_id:-main}"
+      ;;
+    cursor-agent)
+      printf 'cursor\n'
+      ;;
+    *)
+      printf '%s\n' "$agent"
+      ;;
+  esac
+}
+
+saved_launch_mode_for() {
+  local launch_key=$1
+  local modes_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
+  local mode="gui"
+  if [[ -f $modes_file && -n $launch_key ]]; then
+    local saved_mode=""
+    saved_mode=$(jq -r --arg key "$launch_key" '.[$key] // empty' "$modes_file" 2>/dev/null || true)
+    [[ $saved_mode == "cli" ]] && mode="cli"
+  fi
+  printf '%s\n' "$mode"
+}
+
+resolve_account_for_home() {
+  local agent=$1 target_home=$2
+  [[ -n $target_home ]] || return 1
+  local norm_target
+  norm_target=$(realpath -m "$target_home" 2>/dev/null || printf '%s' "$target_home")
+  local list_json="" id="" home="" norm_home=""
+  list_json=$(omarchy-agent-account-state list "$agent" 2>/dev/null) || return 1
+  while IFS=$'\t' read -r id home; do
+    [[ -n $id && -n $home ]] || continue
+    norm_home=$(realpath -m "$home" 2>/dev/null || printf '%s' "$home")
+    if [[ $norm_home == "$norm_target" ]]; then
+      printf '%s\n' "$id"
+      return 0
+    fi
+  done < <(jq -r '.[0].accounts[]? | "\(.id // "")\t\(.home // "")"' <<<"$list_json" 2>/dev/null)
+  return 1
+}
+
 is_armed() {
   [[ -f $state_file ]] || return 1
   jq -e '.agent | type == "string" and length > 0' "$state_file" >/dev/null 2>&1
@@ -292,15 +344,31 @@ cmd_set() {
     fi
   fi
 
-  local home_env account_env_value=""
+  local home_env account_env_value="" account_id="" launch_key=""
+  local explicit_home_env=false
   home_env=$(account_home_env_for "$agent")
   if [[ -n $home_env ]]; then
     if [[ -n ${!home_env:-} ]]; then
       account_env_value=${!home_env}
+      explicit_home_env=true
     else
       account_env_value=$(omarchy-agent-account-home "$agent" 2>/dev/null || true)
     fi
   fi
+
+  if has_account_registry "$agent"; then
+    if [[ $explicit_home_env == "true" ]]; then
+      account_id=$(resolve_account_for_home "$agent" "$account_env_value" 2>/dev/null || true)
+    else
+      local desktop_info=""
+      desktop_info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
+      if [[ -n $desktop_info ]]; then
+        account_id=$(jq -r '.id // empty' <<<"$desktop_info" 2>/dev/null || true)
+        launch_key=$(jq -r '.launchKey // empty' <<<"$desktop_info" 2>/dev/null || true)
+      fi
+    fi
+  fi
+  [[ -n $launch_key ]] || launch_key=$(launch_mode_key_for "$agent" "$account_id")
 
   local armed_at state_json
   armed_at=$(date -Iseconds)
@@ -317,6 +385,8 @@ cmd_set() {
     --arg app_id "$app_id" \
     --arg account_env_name "$home_env" \
     --arg account_env_value "$account_env_value" \
+    --arg account_id "$account_id" \
+    --arg launch_key "$launch_key" \
     --arg armed_at "$armed_at" \
     --argjson every_login "$every_login" \
     '{
@@ -331,6 +401,8 @@ cmd_set() {
       app_id: $app_id,
       account_env_name: $account_env_name,
       account_env_value: $account_env_value,
+      account_id: $account_id,
+      launch_key: $launch_key,
       armed_at: $armed_at,
       every_login: $every_login
     }')
@@ -429,7 +501,7 @@ cmd_run() {
   fi
 
   local agent mode local_model provider session continue_last dir prompt app_id
-  local account_env_name account_env_value
+  local account_env_name account_env_value account_id launch_key
   agent=$(jq -r '.agent' <<<"$state_json")
   mode=$(jq -r '.mode // ""' <<<"$state_json")
   local_model=$(jq -r '.local_model // ""' <<<"$state_json")
@@ -441,6 +513,9 @@ cmd_run() {
   app_id=$(jq -r '.app_id // "org.omarchy.agent"' <<<"$state_json")
   account_env_name=$(jq -r '.account_env_name // ""' <<<"$state_json")
   account_env_value=$(jq -r '.account_env_value // ""' <<<"$state_json")
+  account_id=$(jq -r '.account_id // ""' <<<"$state_json")
+  launch_key=$(jq -r '.launch_key // ""' <<<"$state_json")
+  [[ -n $launch_key ]] || launch_key=$(launch_mode_key_for "$agent" "$account_id")
 
   if [[ -n $dir ]]; then
     if [[ ! -d $dir ]]; then
@@ -461,8 +536,21 @@ cmd_run() {
     nm-online -q -t 30 || true
   fi
 
+  local try_gui=false
   if [[ $mode == "gui" ]]; then
+    try_gui=true
+  elif [[ -z $mode && -z $local_model && -z $provider && -z $session && $continue_last != "true" ]]; then
+    # When an explicit CLI config home did not resolve to a registered account
+    # ID, stay on CLI so --account-home preserves that exact profile directory.
+    if [[ -z $account_env_value || -n $account_id ]] &&
+      [[ $(saved_launch_mode_for "$launch_key") == "gui" ]]; then
+      try_gui=true
+    fi
+  fi
+
+  if [[ $try_gui == "true" ]]; then
     local desktop_args=("$agent")
+    [[ -n $account_id ]] && desktop_args+=(--account "$account_id")
     [[ -n $dir ]] && desktop_args+=(--dir "$dir")
     [[ -n $prompt ]] && desktop_args+=(--prompt "$prompt")
     local status=0
@@ -471,12 +559,7 @@ cmd_run() {
     (( status == 3 )) || return "$status"
   fi
 
-  local agent_args=(--agent "$agent" --app-id="$app_id")
-  if [[ $mode == "cli" || $mode == "gui" ]]; then
-    agent_args+=(--cli)
-  elif [[ -z $local_model && -z $provider && -z $session && $continue_last != "true" ]]; then
-    agent_args+=(--pick)
-  fi
+  local agent_args=(--agent "$agent" --app-id="$app_id" --cli)
   [[ -n $dir ]] && agent_args+=(--dir "$dir")
   if [[ -n $local_model ]]; then
     agent_args+=(--local-model "$local_model")
