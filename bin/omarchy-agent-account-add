@@ -299,8 +299,8 @@ interruptible() {
   wait $!
 }
 
-# Each agent's CLI (and desktop app on a first sign-in for Claude, Codex, or
-# Gemini) is installed the first time it's needed, before the browser opens.
+# Each agent's CLI (and on a first sign-in its desktop apps, where it has any)
+# is installed the first time it's needed, before the browser opens.
 # From the panel that's followed in the same notification as an install from the
 # menu, which also says why one failed. It sits behind a `wait`, like a login,
 # so Cancel ends the add at once; a pacman already running as root finishes.
@@ -318,20 +318,41 @@ install_agent() {
 need_cli=false
 omarchy-install-ai-cli --check "$harness" || need_cli=true
 
-desktop_package=""
-case "$provider" in
-claude) desktop_package=claude-desktop; desktop_name="Claude Desktop" ;;
-codex) desktop_package=openai-codex-desktop; desktop_name="ChatGPT Desktop" ;;
-agy) desktop_package=antigravity; desktop_name="Antigravity Desktop" ;;
-opencode) desktop_package=opencode-desktop; desktop_name="OpenCode Desktop" ;;
-esac
+desktop_packages=()
+desktop_items=()
+desktop_name=""
+add_desktop() {
+  local package=$1 title=$2 agent=${3:-$provider}
+  # Grok Build and Grok Bot can be installed independently, including
+  # outside the package manager. Only offer the apps still missing.
+  if [[ $panel == "true" ]]; then
+    if omarchy-agent-app-id "$agent" >/dev/null || omarchy-pkg-present "$package"; then
+      return 0
+    fi
+    desktop_items+=("$title ($package)")
+    desktop_name+="${desktop_name:+, }$title"
+  fi
+  desktop_packages+=("$package")
+}
+
 need_desktop=false
-# The desktop apps aren't built for every platform, and the CLI does without.
-if [[ -n $desktop_package && -z $reauth ]] && ! primary_signed_in "$provider" &&
-  { [[ $provider == "opencode" ]] || omarchy-region-global; } &&
-  { [[ $panel == "false" ]] || ! omarchy-agent-app-id "$provider" >/dev/null; } &&
-  ! omarchy-pkg-present "$desktop_package" && pacman -Si -- "$desktop_package" &>/dev/null; then
-  need_desktop=true
+if [[ -z $reauth && ( $accounts == "true" || $provider == "opencode" ) ]] && ! primary_signed_in "$provider" &&
+  { [[ $provider == "opencode" ]] || omarchy-region-global; }; then
+  case "$provider" in
+  claude) add_desktop claude-desktop "Claude Desktop" ;;
+  codex) add_desktop openai-codex-desktop "ChatGPT Desktop" ;;
+  grok)
+    add_desktop cursor-bin "Grok Build Desktop"
+    add_desktop grok-bot "Grok Bot" grokbot
+    ;;
+  agy) add_desktop antigravity "Antigravity Desktop" ;;
+  opencode) add_desktop opencode-desktop "OpenCode Desktop" ;;
+  esac
+  # The desktop apps aren't built for every platform, and the CLI does without.
+  if (( ${#desktop_packages[@]} )) && { [[ $panel == "true" ]] || ! omarchy-pkg-present "${desktop_packages[@]}"; } &&
+    pacman -Si -- "${desktop_packages[@]}" &>/dev/null; then
+    need_desktop=true
+  fi
 fi
 
 install_extension=false
@@ -345,7 +366,7 @@ if [[ $panel == "true" ]]; then
     package=$(omarchy-install-ai-cli --package "$harness") || exit 1
     missing+=("${app% CLI} CLI ($package)")
   fi
-  [[ $need_desktop == "true" ]] && missing+=("$desktop_name ($desktop_package)")
+  [[ $need_desktop == "true" ]] && missing+=("${desktop_items[@]}")
   if [[ $install_extension == "true" ]]; then
     if omarchy-install-chromium-claude --check; then
       install_extension=false
@@ -367,9 +388,9 @@ else
 fi
 
 if [[ $need_cli == "true" ]]; then
-  # Both in one transaction, so there's one download to follow.
+  # All in one transaction, so there's one download to follow.
   with=()
-  [[ $need_desktop == "true" ]] && with=(env "OMARCHY_INSTALL_AI_CLI_WITH=$desktop_package")
+  [[ $need_desktop == "true" ]] && with=(env "OMARCHY_INSTALL_AI_CLI_WITH=${desktop_packages[*]}")
   if ! install_agent "$(omarchy-i18n agents.installingCli "$name_for_install")" "${with[@]}" omarchy-install-ai-cli "$harness"; then
     failed=$(omarchy-i18n agents.installCliFailed "$name_for_install")
     # The install's own notification stays up with the reason.
@@ -378,7 +399,7 @@ if [[ $need_cli == "true" ]]; then
   fi
 elif [[ $need_desktop == "true" ]]; then
   # Outside the panel the desktop app remains best effort.
-  if ! install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "$desktop_package" && [[ $panel == "true" ]]; then
+  if ! install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "${desktop_packages[@]}" && [[ $panel == "true" ]]; then
     printf '@@omarchy error %s\n' "$(omarchy-i18n install.failed "$desktop_name")"
     exit 1
   fi

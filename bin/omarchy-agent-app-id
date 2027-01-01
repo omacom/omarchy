@@ -9,6 +9,7 @@ agy) id="antigravity" ;;
 claude) id="com.anthropic.Claude" ;;
 codex) id="chatgpt" ;;
 cursor | cursor-agent | grok) id="cursor" ;;
+grokbot) id="grok-bot" ;;
 opencode) id="ai.opencode.desktop" ;;
 *) exit 1 ;;
 esac

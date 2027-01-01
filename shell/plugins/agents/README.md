@@ -92,7 +92,7 @@ per local coding model added.
   that subscription, switching to an account first when it isn't the one in use
   (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
   the model last used there, else most used, else first listed).
-  The panel asks before installing a missing CLI or desktop app. Claude, ChatGPT, and Antigravity (outside China) and OpenCode (everywhere) can install alongside the CLI on first sign-in or when opened later. Outside China the panel also offers Grok Build on first launch. An installed desktop app is pinned to the dock on first sign-in. The panel closes while the notification tracks installation and comes back for a code, an API key, or an installation failure. Other desktop apps appear once installed. With several
+  The panel asks before installing a missing CLI or desktop app. Claude, ChatGPT, Antigravity, and Grok Build (outside China) and OpenCode (everywhere) can install alongside the CLI on first sign-in or when opened later. On first Grok sign-in outside China, the panel also offers Grok Bot. It lists only the apps still missing. An installed desktop app is pinned to the dock on first sign-in. The panel closes while the notification tracks installation and comes back for a code, an API key, or an installation failure. Other desktop apps appear once installed. With several
   accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
   profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
   (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side

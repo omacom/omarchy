@@ -42,7 +42,7 @@ from . import commands, computer
 from .confirmation import Confirmation
 from .language import reply_language_instruction, voice_phrase
 
-VOICE_AGENTS = ("claude", "codex", "agy", "pi", "local")  # local is Pi on the local model
+VOICE_AGENTS = ("claude", "codex", "grok", "agy", "pi", "local")  # local is Pi on the local model
 
 COMMAND_MODEL = Path("/usr/share/omarchy-voice-commands/commands.gguf")
 
@@ -1551,6 +1551,12 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
     if event.get("method") == "item/completed" and kind == "agentMessage":
       return "\n" if streamed else "", False
     return "", kind in ("commandExecution", "fileChange", "mcpToolCall", "webSearch", "dynamicToolCall")
+  elif agent_id == "grok":
+    update = (event.get("params") or {}).get("update") or {}
+    if update.get("sessionUpdate") == "agent_message_chunk":
+      return (update.get("content") or {}).get("text", ""), False
+    tool = update.get("sessionUpdate") == "tool_call"
+    return "\n\n" if tool and streamed else "", tool  # what it said before a tool is said while the tool runs
   elif agent_id in ("pi", "local"):
     update = event.get("assistantMessageEvent") or {}
     if update.get("type") == "text_start" and streamed:
@@ -1684,7 +1690,7 @@ class _AgentProcess:
   last: float | None = None  # when the last reply before that was given
   session: dict | None = None  # the saved one it goes on with
   account: str = ""  # the one it was started with
-  thread: str = ""  # what Codex calls the conversation, once it has started
+  thread: str = ""  # what Codex or Grok calls the conversation, once it has started
 
   def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
     """What was said since without it, or None if this is another conversation."""
@@ -1719,7 +1725,7 @@ class DefaultAgentBrain:
 
   def open(self) -> None:
     """Have the agent started before it is asked, and keep it between questions. Pi can't yet."""
-    self._stays_open = self.agent_id in ("claude", "codex", "agy")
+    self._stays_open = self.agent_id in ("claude", "codex", "grok", "agy")
     if self._saves() and not self._compacting():
       self._session = (_load_json(_sessions_file()) or {}).get(str(self._work_dir())) or self._new_session()
     self._start_ahead()
@@ -1814,6 +1820,15 @@ class DefaultAgentBrain:
         ):
           proc.stdin.write(json.dumps(message) + "\n")
         proc.stdin.flush()
+    elif self.agent_id == "grok":
+      with suppress(BrokenPipeError):
+        for message in (
+          {"id": "hello", "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {}}},
+          {"id": "thread", "method": "session/new", "params": {
+            "cwd": str(self._work_dir()), "mcpServers": [], "_meta": {"autoMode": self.allow_desktop_actions}}},
+        ):
+          proc.stdin.write(json.dumps({"jsonrpc": "2.0"} | message) + "\n")
+        proc.stdin.flush()
     return proc
 
   def _take(self, history: list[dict[str, str]]) -> _AgentProcess | None:
@@ -1869,6 +1884,8 @@ class DefaultAgentBrain:
         "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
     elif program == "codex":
       cmd = ["codex", "app-server"]  # told what it may do as its conversation starts
+    elif program == "grok":
+      cmd = ["grok", *([] if act else ["--sandbox", "read-only", "--permission-mode", "plan", "--deny", "MCP"]), "agent", "--no-leader", "stdio"]
     elif program == "agy":
       cmd = ["agy", "--input-format", "stream-json", "--output-format", "stream-json"]
       if act:
@@ -1958,6 +1975,22 @@ class DefaultAgentBrain:
       approved = yield from ask(voice_phrase(language, "voice.confirmQuestion", action),
                                 params.get("command") or params.get("reason") or json.dumps(params), params.get("cwd") or "")
       return {"id": event["id"], "result": {"decision": "accept" if approved else "decline"}}
+    if self.agent_id == "grok":
+      params = event.get("params") or {}
+      reply = {"jsonrpc": "2.0", "id": event["id"]}
+      if method != "session/request_permission":
+        return reply | {"error": {"code": -32601, "message": "Omi can't answer this. Ask any question in your spoken reply instead."}}
+      call = params.get("toolCall") or {}
+      tool_input = call.get("rawInput") or {}
+      approved = False
+      if self.allow_desktop_actions:
+        action = voice_phrase(language, "voice.confirmUnknown") if call.get("kind") == "execute" else (
+          voice_phrase(language, "voice.confirmTool", str(call.get("title") or call.get("kind"))))
+        approved = yield from ask(voice_phrase(language, "voice.confirmQuestion", action),
+                                  tool_input.get("command") or json.dumps(tool_input, ensure_ascii=False))
+      wanted = "allow_once" if approved else "reject_once"
+      option = next((option["optionId"] for option in params.get("options") or [] if option.get("kind") == wanted), None)
+      return reply | {"result": {"outcome": {"outcome": "selected", "optionId": option} if option else {"outcome": "cancelled"}}}
     if event.get("type") != "extension_ui_request" or method not in _PI_QUESTIONS:
       return None
     options = event.get("options") or []
@@ -1983,7 +2016,7 @@ class DefaultAgentBrain:
     started = time.monotonic()
     yielded_any = False
     used_tool = False
-    finished = failed = False
+    finished = failed = declined = False
     cancelled = cancel_check or (lambda: False)
 
     def mark_tool() -> None:
@@ -2015,11 +2048,14 @@ class DefaultAgentBrain:
           "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
           "codex": {"id": "turn", "method": "turn/start", "params": {"threadId": agent.thread, "input": [
             {"type": "text", "text": prompt}, *([{"type": "localImage", "path": str(image)}] if image else [])]}},
+          "grok": {"jsonrpc": "2.0", "id": "turn", "method": "session/prompt", "params": {
+            "sessionId": agent.thread, "prompt": [{"type": "text", "text": prompt}]}},
           "agy": {"event": "user", "message": {"content": prompt}},
         }.get(self.agent_id, {"type": "prompt", "message": prompt}))
 
       with suppress(BrokenPipeError):
-        if self.agent_id != "codex" or agent.thread:
+        rpc = self.agent_id in ("codex", "grok")
+        if not rpc or agent.thread:
           ask()
         for line in proc.stdout:
           if cancelled():
@@ -2036,26 +2072,33 @@ class DefaultAgentBrain:
           usage = (event.get("message") or {}).get("usage") if kind == "assistant" and not event.get("parent_tool_use_id") else None
           if usage and agent.session is not None:
             agent.session["tokens"] = sum(usage.get(f"{part}input_tokens") or 0 for part in ("", "cache_read_", "cache_creation_"))
-          if kind in ("control_request", "extension_ui_request") or (self.agent_id == "codex" and event.get("method") and "id" in event):
+          if kind in ("control_request", "extension_ui_request") or (rpc and event.get("method") and "id" in event):
             if kind != "extension_ui_request" or event.get("method") in _PI_QUESTIONS:
               mark_tool()
             answer = yield from self._pass_on(event, lambda: cancelled() or proc.poll() is not None, language)
             if answer:
               send(answer)
             continue
-          if self.agent_id == "codex" and "id" in event:
+          if rpc and "id" in event:
             if event.get("error"):
               break
+            result = event.get("result") or {}
             if event["id"] == "thread":
-              agent.thread = event["result"]["thread"]["id"]
+              agent.thread = result["thread"]["id"] if self.agent_id == "codex" else result["sessionId"]
               ask()
+            elif event["id"] == "turn" and self.agent_id == "grok":  # answered once it is done, and cancelled by a no
+              declined = result.get("stopReason") == "cancelled"
+              finished = declined or result.get("stopReason") == "end_turn"
+              break
             continue
-          if self.agent_id == "codex" and (event.get("params") or {}).get("threadId") != agent.thread:
-            continue  # a helper Codex started has a conversation of its own
+          params = event.get("params") or {}
+          if rpc and params.get("threadId", params.get("sessionId")) != agent.thread:
+            continue  # a helper it started has a conversation of its own
           if kind == "result":
             failed = event["result"].get("status") != "SUCCESS" if self.agent_id == "agy" else bool(event.get("is_error"))
           if talked:  # until it gets to this question, it may still speak of work it left running
             talked = not ((kind == "user" and event.get("isReplay")) or kind == "turn/started"
+                          or (params.get("runningKind") == "prompt" and not params["runningPromptId"].startswith("task-completed"))
                           or (event.get("step_update") or {}).get("step_type") == "user_input")
             if failed:
               break
@@ -2081,7 +2124,7 @@ class DefaultAgentBrain:
       done_ev.set()
       watchdog.join()
       self._give_back(agent, finished and not cancelled())
-    if cancelled():
+    if cancelled() or declined:
       return
     if not yielded_any:
       if on_answer:
