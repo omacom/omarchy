@@ -122,6 +122,46 @@ run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensav
   fail "Terminal Effects is shown again once the picked screensaver is removed" "$(run omarchy-screensaver-current)"
 pass "removing the picked screensaver brings back Terminal Effects"
 
+# A theme's own is a shader or a movie drawn by Omarchy's QML, with nothing but
+# numbers and booleans read from its settings. Quickshell and the shader
+# compiler are stubbed, so this sees what the drawing is told.
+themed="$home/.local/state/omarchy/current/theme/screensaver"
+mkdir -p "$themed"
+touch "$themed/screensaver.mp4" "$themed/image3.png" "$themed/Screensaver.qml"
+printf 'rows = 256 # big\nsmooth = true\nmovie = "/etc/passwd"\nfps = "9"\n' >"$themed/screensaver.toml"
+printf '#!/bin/bash\necho "$OMARCHY_SCREENSAVER_SETTINGS" >"$TOLD"\n' >"$mock_bin/quickshell"
+chmod +x "$mock_bin/quickshell"
+TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null || fail "a theme's own screensaver runs"
+[[ $(jq -c . "$test_tmp/told") == '{"rows":256,"smooth":true,"movie":"screensaver.mp4","images":{"3":"image3.png"}}' ]] ||
+  fail "a theme's screensaver is told only its own files and plain settings" "$(<"$test_tmp/told")"
+pass "a theme's own screensaver is drawn from its files and plain settings"
+
+printf '# /**/ inc\\\nlude "/etc/passwd"\n' >"$themed/screensaver.frag"
+rm "$test_tmp/told"
+TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null || fail "a theme with a movie and a broken shader runs"
+[[ $(jq -r .movie "$test_tmp/told") == "screensaver.mp4" ]] || fail "a movie plays whatever the shader beside it"
+rm "$test_tmp/told"
+mv "$themed/screensaver.mp4" "$test_tmp/movie.mp4"
+if TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >"$test_tmp/err" 2>&1 || [[ -e $test_tmp/told ]]; then
+  fail "a theme's shader that includes a file is refused"
+fi
+grep -q "word include" "$test_tmp/err" || fail "a refused shader says why" "$(<"$test_tmp/err")"
+rm "$themed/screensaver.frag"
+mv "$test_tmp/movie.mp4" "$themed/screensaver.mp4"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/jq"
+chmod +x "$mock_bin/jq"
+if TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null 2>&1 || [[ -e $test_tmp/told ]]; then
+  fail "a theme's screensaver without settings doesn't run"
+fi
+rm "$mock_bin/jq"
+pass "a theme's screensaver can't include files, and never falls back to its own QML"
+
+rm "$themed/screensaver.mp4"
+status=0
+TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null 2>&1 || status=$?
+(( status == 1 )) && [[ ! -e $test_tmp/told ]] || fail "a theme without a movie or shader gives way to Terminal Effects"
+pass "a theme without a movie or shader gives way to Terminal Effects"
+
 # What the lock and the idle service stop by its command line.
 pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
 for running in "/bin/bash /usr/share/omarchy/bin/omarchy-screensaver-run medusa" \
