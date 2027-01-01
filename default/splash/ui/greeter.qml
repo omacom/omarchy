@@ -18,13 +18,14 @@ ShellRoot {
   // default/splash/login-session, which autologin starts too.
   readonly property var session: ["/usr/share/omarchy/default/splash/login-session"]
 
-  // password: the field. progress: while greetd checks it and starts the
-  // session.
-  property string phase: "password"
+  // Keep the password field up without a progress bar: authentication and
+  // session resume are fast enough that a bar would only flash briefly.
+  readonly property string phase: "password"
+  readonly property real progress: 0
+  property bool checking: false
   readonly property Password password: Password {
-    editable: root.phase === "password"
+    editable: !root.checking
   }
-  property real progress: 0
   property string pending: ""
   property string accepted: ""
 
@@ -53,10 +54,9 @@ ShellRoot {
   }
 
   function submit() {
-    if (phase !== "password") return
+    if (checking) return
     pending = password.take()
-    phase = "progress"
-    fakeProgress.restart()
+    checking = true
     match.running = true
   }
 
@@ -117,7 +117,7 @@ ShellRoot {
     id: idle
     timeout: 30
     respectInhibitors: false
-    onIsIdleChanged: if (isIdle && root.phase === "password") root.setDisplays("off")
+    onIsIdleChanged: if (isIdle && !root.checking) root.setDisplays("off")
   }
 
   // Waking from sleep brings no input, but the clock has jumped past the timer.
@@ -139,16 +139,16 @@ ShellRoot {
   Timer {
     id: blankAgain
     interval: 30000
-    onTriggered: if (idle.isIdle && root.phase === "password") root.setDisplays("off")
+    onTriggered: if (idle.isIdle && !root.checking) root.setDisplays("off")
   }
 
   function refuse() {
     pending = ""
     accepted = ""
+    password.revealed = false
+    password.revealHeld = false
     password.failed = true
-    phase = "password"
-    fakeProgress.stop()
-    progress = 0
+    checking = false
   }
 
   Connections {
@@ -186,16 +186,6 @@ ShellRoot {
   SplashColors {
     id: theme
     path: "/var/lib/omarchy/login/colors"
-  }
-
-  NumberAnimation {
-    id: fakeProgress
-    target: root
-    property: "progress"
-    from: 0
-    to: 0.7
-    duration: 15000
-    easing.type: Easing.OutQuad
   }
 
   Variants {

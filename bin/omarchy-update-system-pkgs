@@ -5,6 +5,15 @@
 
 set -e
 
+# An older omarchy-update-dev may have pulled the Go wrappers without
+# building them. Kernel hooks need the boot core during this transaction.
+if [[ $OMARCHY_PATH != "/usr/share/omarchy" && -f $OMARCHY_PATH/cmd/omarchy-boot/go.mod &&
+      ! -x $OMARCHY_PATH/bin/omarchy-boot-core ]]; then
+  build_cores="$OMARCHY_PATH/bin/omarchy-dev-build-cores"
+  [[ -x $build_cores ]] || build_cores="$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")/omarchy-dev-build-cores"
+  "$build_cores"
+fi
+
 # Arch split .NET 10 out of dotnet-runtime when 11 took the name, and pacman won't pull it in for Pinta by itself.
 also=()
 pacman -Q pinta &>/dev/null && also=(--needed dotnet-runtime-10.0)

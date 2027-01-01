@@ -19,6 +19,7 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   property bool panelAvailable: false
+  property bool pendingOpen: false
   property var status: ({ admin: false, people: [] })
   property var sizes: ({})
   readonly property var people: status.people
@@ -29,7 +30,12 @@ Panel {
   implicitHeight: visible ? button.implicitHeight : 0
 
   function open() {
-    if (!panelAvailable) return
+    if (!panelAvailable) {
+      pendingOpen = true
+      peopleFile.reload()
+      return
+    }
+    pendingOpen = false
     cursor = -1
     statusProc.running = true
     sizesProc.running = true
@@ -58,11 +64,18 @@ Panel {
   }
 
   FileView {
+    id: peopleFile
     path: "/etc/omarchy/people"
     watchChanges: true
     printErrors: false
-    onLoaded: root.panelAvailable = true
-    onLoadFailed: root.panelAvailable = false
+    onLoaded: {
+      root.panelAvailable = true
+      if (root.pendingOpen) Qt.callLater(root.open)
+    }
+    onLoadFailed: {
+      root.panelAvailable = false
+      root.pendingOpen = false
+    }
     onFileChanged: reload()
   }
 
