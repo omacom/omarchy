@@ -84,6 +84,19 @@ import qs.Commons as Commons
 TestCase {
   name: "ColorPalette"
 
+  function test_shell_text_colors_use_trailing_alpha() {
+    Commons.Color.loadShell(
+      '[bar]\ntext = "#00ff00ff"\nactive = "rgba(11223380)"\n' +
+      '[menu]\ntext = "rgb(abcdef)"\nselected-text = "#12345678"\n'
+    )
+    compare(String(Commons.Color.bar.text), "#00ff00")
+    compare(String(Commons.Color.bar.active), "#80112233")
+    compare(String(Commons.Color.menu.text), "#abcdef")
+    compare(String(Commons.Color.menu.selectedText), "#78123456")
+    Commons.Color.loadShell("")
+    compare(Commons.Color.bar.text, Commons.Color.foreground)
+  }
+
   function test_partial_reload_resets_omitted_keys_to_defaults() {
     Commons.Color.loadColors(
       'foreground = "#112233"\n' +
@@ -171,6 +184,6 @@ EOF
 
 output=$(HOME="$fixture/home" QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software \
   "$qml_test_runner" -import "$fixture" -input "$fixture/tst_color_palette.qml" -o -,txt 2>&1) ||
-  fail "partial colors.toml reload resets omitted palette roles to defaults" "$output"
+  fail "palette reloads and shell text colors" "$output"
 printf '%s\n' "$output" | sed -n '/^Totals:/p'
-pass "partial colors.toml reload resets omitted palette roles to defaults"
+pass "palette reloads and shell text colors"
