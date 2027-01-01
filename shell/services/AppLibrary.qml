@@ -29,6 +29,10 @@ Item {
   property var pendingIconIndex: ({})
   property bool iconRescanQueued: false
   property bool desktopEntryRescanQueued: false
+  property bool desktopEntryScanActive: false
+  property bool desktopEntryScanStarted: false
+  property bool desktopEntryCandidateHandled: false
+  property int desktopEntryCandidateIndex: 0
   property bool deferStartupScans: false
   property bool startupScansStarted: false
 
@@ -124,8 +128,8 @@ Item {
   }
 
   function refreshDesktopEntries() {
-    if (desktopEntryScan.running) root.desktopEntryRescanQueued = true
-    else desktopEntryScan.running = true
+    if (root.desktopEntryScanActive) root.desktopEntryRescanQueued = true
+    else root.startDesktopEntryScan()
   }
 
   function refreshVersions() {
@@ -277,11 +281,54 @@ Item {
       root.pendingIconIndex[name] = value
   }
 
-  function desktopEntryScanCommand() {
-    var desktop = [Quickshell.env("XDG_CURRENT_DESKTOP"), Quickshell.env("XDG_SESSION_DESKTOP"), Quickshell.env("DESKTOP_SESSION")].filter(function(v) { return String(v || "").length > 0 }).join(":")
-    var script = root.omarchyPath + "/shell/services/desktop-entries.sh"
-    return Util.shellQuote(script) + " " + Util.shellQuote(desktop)
+  function desktopEntryDesktopNames() {
+    return [Quickshell.env("XDG_CURRENT_DESKTOP"), Quickshell.env("XDG_SESSION_DESKTOP"), Quickshell.env("DESKTOP_SESSION")].filter(function(v) { return String(v || "").length > 0 }).join(":")
   }
+
+  function desktopEntryScanCandidates() {
+    var script = root.omarchyPath + "/shell/services/desktop-entries.sh"
+    if (Quickshell.env("OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST") === "1") return [script]
+    var candidates = []
+    if (root.omarchyPath) {
+      candidates.push(root.omarchyPath + "/bin/omarchy-desktop-entries-core")
+      candidates.push(root.omarchyPath + "/cmd/omarchy-desktop-entries/build/omarchy-desktop-entries-core")
+      candidates.push(root.omarchyPath + "/cmd/omarchy-desktop-entries/target/release/omarchy-desktop-entries-core")
+    }
+    candidates.push("omarchy-desktop-entries-core")
+    candidates.push(script)
+    return candidates
+  }
+
+  function launchDesktopEntryScanCandidate() {
+    var candidates = root.desktopEntryScanCandidates()
+    if (root.desktopEntryCandidateIndex < 0 || root.desktopEntryCandidateIndex >= candidates.length) {
+      root.desktopEntryScanActive = false
+      return
+    }
+    root.desktopEntryScanStarted = false
+    root.desktopEntryCandidateHandled = false
+    desktopEntryOutput.text = ""
+    desktopEntryScan.command = [candidates[root.desktopEntryCandidateIndex], root.desktopEntryDesktopNames()]
+    desktopEntryScan.running = true
+  }
+
+  function advanceDesktopEntryCandidate() {
+    var candidates = root.desktopEntryScanCandidates()
+    if (root.desktopEntryCandidateIndex + 1 >= candidates.length) return false
+    root.desktopEntryCandidateIndex++
+    Qt.callLater(root.launchDesktopEntryScanCandidate)
+    return true
+  }
+
+  function startDesktopEntryScan() {
+    if (root.desktopEntryScanActive) return
+    var candidates = root.desktopEntryScanCandidates()
+    if (root.desktopEntryCandidateIndex >= candidates.length) root.desktopEntryCandidateIndex = 0
+    root.desktopEntryScanActive = true
+    root.launchDesktopEntryScanCandidate()
+  }
+
+  onOmarchyPathChanged: root.desktopEntryCandidateIndex = 0
 
   function toplevelCount() {
     try { return ToplevelManager.toplevels.values.length } catch (e) { return 0 }
@@ -317,20 +364,32 @@ Item {
     property string text: ""
   }
 
-  // Both scans must run in non-login shells. A login shell sources the user's
+  // Runs omarchy-desktop-entries-core directly when present (falling back to
+  // desktop-entries.sh) without a login shell. A login shell sources the user's
   // profile, and tools like mise touch ~/.local/share on activation — a
   // directory the desktop-entry watcher monitors — so every scan would
   // trigger the next one, pinning a core at idle.
   Process {
     id: desktopEntryScan
-    command: ["bash", "-c", root.desktopEntryScanCommand()]
     stdout: SplitParser { onRead: function(line) { desktopEntryOutput.text += line + "\n" } }
-    onStarted: desktopEntryOutput.text = ""
-    onExited: {
+    onStarted: {
+      root.desktopEntryScanStarted = true
+      desktopEntryOutput.text = ""
+    }
+    onRunningChanged: {
+      if (running || !root.desktopEntryScanActive || root.desktopEntryScanStarted || root.desktopEntryCandidateHandled) return
+      root.desktopEntryCandidateHandled = true
+      if (!root.advanceDesktopEntryCandidate()) root.desktopEntryScanActive = false
+    }
+    onExited: function(exitCode) {
+      if (root.desktopEntryCandidateHandled) return
+      root.desktopEntryCandidateHandled = true
+      if (exitCode !== 0 && root.advanceDesktopEntryCandidate()) return
+      root.desktopEntryScanActive = false
       root.loadDesktopEntryScan(desktopEntryOutput.text)
       if (root.desktopEntryRescanQueued) {
         root.desktopEntryRescanQueued = false
-        running = true
+        root.startDesktopEntryScan()
       }
     }
   }
@@ -456,7 +515,7 @@ Item {
   function startDeferredScans() {
     if (startupScansStarted) return
     startupScansStarted = true
-    if (!desktopEntryScan.running) desktopEntryScan.running = true
+    if (!root.desktopEntryScanActive) root.startDesktopEntryScan()
     if (!iconIndexScan.running) iconIndexScan.running = true
   }
 
