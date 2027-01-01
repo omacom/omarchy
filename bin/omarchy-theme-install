@@ -1,12 +1,13 @@
 #!/bin/bash
 
-# omarchy:summary=Install a theme from a git repository
-# omarchy:args=[git-repo-url]
+# omarchy:summary=Install a theme from themes.omarchy.org or a git repository
+# omarchy:args=[theme-name|git-repo-url]
+# omarchy:examples=omarchy theme install lumon-oldjobobo
 # omarchy:examples=omarchy theme install https://github.com/example/omarchy-example-theme.git
 # omarchy:examples=omarchy theme install git@github.com:example/omarchy-example-theme.git
 
 if [[ -z $1 ]]; then
-  echo -e "\e[32mSee https://omarchy.org/themes/\n\e[0m"
+  echo -e "\e[32mSee https://themes.omarchy.org\n\e[0m"
   REPO_URL=$(gum input --placeholder="$(omarchy-i18n theme.repoPlaceholder)" --header="")
 else
   REPO_URL="$1"
@@ -14,6 +15,13 @@ fi
 
 if [[ -z $REPO_URL ]]; then
   exit 1
+fi
+
+# Every address git takes has a slash or a colon, so anything else is the name of
+# a theme on themes.omarchy.org.
+if [[ $REPO_URL != *[/:]* ]]; then
+  omarchy-theme-fetch "$REPO_URL" || exit 1
+  exec omarchy-theme-set "$REPO_URL"
 fi
 
 # Refuse a URL that names a git option or a transport helper before cloning. The
@@ -34,7 +42,7 @@ THEME_PATH="$THEMES_DIR/$THEME_NAME"
 
 # The name comes from the URL, is joined into a path that is about to be
 # removed, and then names a directory the rest of Omarchy passes around by
-# name: Style > Unlock builds a command line out of the one the picker
+# name: Appearance > Unlock builds a command line out of the one the picker
 # returned. So it is held to the characters a theme name needs rather than
 # screened for the harm of the day -- a repo called `..` would take
 # ~/.config/omarchy with it, and one called `a';'id` would carry its own

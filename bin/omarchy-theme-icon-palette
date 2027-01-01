@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Derive the app icon colors from a resolved theme palette
+# omarchy:args=< key<TAB>value lines from omarchy-theme-color --all, and its --raw lines prefixed raw_
+# omarchy:hidden=true
+
+exec omarchy-theme-core icon-palette "$@"

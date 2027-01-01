@@ -2,6 +2,14 @@
 
 # omarchy:summary=Prompt for confirmation before starting an update
 
+for arg in "$@"; do
+  if [[ $arg == "--" ]]; then
+    break
+  elif [[ $arg == "-h" || $arg == "--help" ]]; then
+    exec omarchy update confirm --help
+  fi
+done
+
 gum style --border normal --padding "1 2" \
   "$(omarchy-i18n update.ready)" \
   "" \
@@ -13,6 +21,6 @@ gum style --border normal --padding "1 2" \
 echo
 
 if ! gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n update.continue)"; then
-  echo "Update cancelled"
+  echo "$(omarchy-i18n update.cancelled)"
   exit 1
 fi

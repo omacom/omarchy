@@ -5,9 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
-const fs = require('fs')
 const idle = requireFromRoot('shell/plugins/services/idle/IdleModel.js')
-const serviceSource = fs.readFileSync(root + '/shell/plugins/services/idle/Service.qml', 'utf8')
 
 assertEqual(idle.secondsFromConfig('42.9', 10), 42, 'idle floors configured seconds')
 assertEqual(idle.secondsFromConfig('-1', 10), 10, 'idle rejects negative seconds')
@@ -20,64 +18,71 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+JS
 
-assert(
-  serviceSource.includes('IdleModel.firstIdleTimeout(screensaverTimeoutSeconds, lockTimeoutSeconds)'),
-  'idle ignores a zero timeout when computing the first idle deadline'
-)
-assert(
-  /enabled: root\.idleEnabled && root\.idleTimersEnabled/.test(serviceSource),
-  'idle monitor is off when both screensaver and lock are disabled'
-)
-assert(
-  /if \(root\.lockEnabled\) \{\s*\n\s*if \(root\.lockDelaySeconds === 0\) lockSystem/.test(serviceSource),
-  'idle does not lock immediately when lock timeout is disabled'
-)
-assert(
-  /id: screensaverTimer[\s\S]*?onTriggered: if \(root\.screensaverEnabled\) root\.launchScreensaver\(\)/.test(serviceSource),
-  'idle does not launch a pending screensaver once its timeout is set to 0'
-)
-assert(
-  /id: lockTimer[\s\S]*?onTriggered: if \([^)]*root\.lockEnabled\) root\.lockSystem\("lock-timeout"\)/.test(serviceSource),
-  'idle does not fire a pending lock once its timeout is set to 0'
-)
-assert(
-  /lockTimer\.interval = root\.lockDelaySeconds \* 1000\s*\n\s*lockTimer\.restart\(\)/.test(serviceSource) &&
-    !/interval: root\.lockDelaySeconds/.test(serviceSource),
-  'idle keeps a pending lock on its deadline when shell.json changes mid-cycle'
-)
-assert(
-  /screensaverTimer\.interval = root\.screensaverDelaySeconds \* 1000\s*\n\s*screensaverTimer\.restart\(\)/.test(serviceSource) &&
-    !/interval: root\.screensaverDelaySeconds/.test(serviceSource),
-  'idle keeps a pending screensaver on its deadline when shell.json changes mid-cycle'
-)
-assert(
-  /onIdleTimersEnabledChanged: if \(!idleTimersEnabled\) cancelIdleCycle\(/.test(serviceSource),
-  'idle ends a running cycle when both timeouts are set to 0'
-)
+# Drive the real service handlers without a compositor.
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const { spawnSync } = require('child_process')
+const qml = fs.readFileSync(path.join(root, 'shell/plugins/services/idle/Service.qml'), 'utf8')
+function timer() {
+  return { running: false, restarts: 0, restart() { this.running = true; this.restarts++ }, stop() { this.running = false } }
+}
+const state = {
+  idleEnabled: true, idledThisCycle: true, screensaverStartedThisCycle: true, blanked: false, blankedExitCode: 75,
+  screensaverTimer: timer(), lockTimer: timer(), screensaverLaunchGraceTimer: timer(), idleMonitorRearmTimer: timer(),
+  idleMonitor: { isIdle: true }, screensaverStopProcess: { running: false },
+  lockProcess: { running: false }, wakeProcess: { running: false }, logEvent() {}
+}
+state.root = state
+const context = vm.createContext(state)
+for (const name of ['runProcess', 'lockSystem', 'handleBlanked', 'cancelIdleCycle', 'wakeBlanked', 'handleActiveSignal', 'userReturned']) {
+  const start = qml.indexOf('  function ' + name + '(')
+  vm.runInContext(qml.slice(start, qml.indexOf('\n  }\n', start) + 4), context)
+}
+function blank() {
+  Object.assign(state, { idledThisCycle: true, screensaverStartedThisCycle: true, blanked: false })
+  state.idleMonitor.isIdle = true
+  state.wakeProcess.running = state.screensaverStopProcess.running = false
+  state.lockSystem('test')
+  state.lockProcess.running = false
+  state.handleBlanked()
+}
 
-assertDeepEqual(idle.eventParts({ data: 'a,b,c' }, 2), ['a', 'b', 'c'], 'idle parses raw event data')
-assertDeepEqual(
-  idle.eventParts({ parse: function(count) { return ['parsed', count] } }, 4),
-  ['parsed', 4],
-  'idle prefers event parser when available'
-)
+function lockStep(active) {
+  const mocks = ['omarchy-brightness-keyboard', 'omarchy-brightness-display', 'omarchy-system-lock']
+    .map(name => name + '() { echo ' + name + ' $*; }').join('\n')
+  return spawnSync('bash', ['-c', mocks + '\nomarchy-security-passwordless-login() { ' + active + '; }\n' + state.lockProcess.command[2]], { encoding: 'utf8' })
+}
+blank()
+const passwordless = lockStep('true')
+assertEqual(passwordless.stdout, 'omarchy-brightness-keyboard off\nomarchy-brightness-display off\n', 'idle only blanks with passwordless login')
+assertEqual(passwordless.status, state.blankedExitCode, 'idle reports that it blanked instead of locking')
+const locked = lockStep('false')
+assertEqual(locked.stdout, 'omarchy-system-lock\n', 'idle locks without passwordless login')
+assertEqual(locked.status, 0, 'a real lock is not taken for a blank')
 
-assertDeepEqual(
-  idle.screensaverWindowsAfter({ a: true }, 'b', true),
-  { windows: { a: true, b: true }, count: 2 },
-  'idle adds visible screensaver windows'
-)
-assertDeepEqual(
-  idle.screensaverWindowsAfter({ a: true, b: true }, 'a', false),
-  { windows: { b: true }, count: 1 },
-  'idle removes closed screensaver windows'
-)
-assertDeepEqual(
-  idle.screensaverWindowsAfter({ a: true }, '', false),
-  { windows: { a: true }, count: 1 },
-  'idle leaves screensaver windows unchanged without an address'
-)
+state.idleMonitor.isIdle = false
+state.handleActiveSignal()
+assert(state.wakeProcess.running && state.screensaverStopProcess.running && !state.blanked, 'input wakes a blanked desktop and stops its screensaver')
+
+blank()
+assertEqual(state.wakeBlanked(), 'ok', 'opening the lid wakes a blanked desktop')
+assert(state.wakeProcess.running && !state.idledThisCycle && !state.blanked, 'opening the lid ends the blanked cycle')
+assertEqual(state.idleMonitorRearmTimer.restarts, 1, 'opening the lid restarts the idle timeout')
+
+assertEqual(state.wakeBlanked(), 'active', 'opening the lid leaves a lit desktop to the plain wake')
+assertEqual(state.idleMonitorRearmTimer.restarts, 1, 'opening the lid leaves the timeout of a lit desktop alone')
+
+state.lockProcess.running = true
+state.wakeProcess.running = false
+assertEqual(state.wakeBlanked(), 'active', 'opening the lid during a blank still runs the plain wake')
+assertEqual(state.idleMonitorRearmTimer.restarts, 2, 'opening the lid during a blank restarts the idle timeout')
+state.lockProcess.running = false
+state.idleMonitor.isIdle = false
+state.handleBlanked()
+assert(state.wakeProcess.running && !state.blanked, 'a blank that lands after the lid opened wakes again')
 JS
 
 test_tmp=$(mktemp -d)
@@ -92,8 +97,127 @@ HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" stay-awake >/dev/null
 HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" allow-idle >/dev/null
 [[ ! -f $test_home/.local/state/omarchy/indicators/stay-awake ]] || fail "Stay Awake toggle persists disabled state"
 
-if rg -q 'omarchy-shell' "$ROOT/bin/omarchy-toggle-idle"; then
-  fail "Stay Awake toggle avoids reentrant shell IPC"
+pass "Stay Awake toggle persists state"
+
+for help_arg in -h --help; do
+  status=0
+  HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" "$help_arg" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 0 )) || fail "Stay Awake $help_arg exits 0" "exit $status"
+  [[ $(<"$test_tmp/out") == "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" ]] ||
+    fail "Stay Awake $help_arg prints usage to stdout" "$(<"$test_tmp/out")"
+  [[ ! -s $test_tmp/err ]] || fail "Stay Awake $help_arg writes nothing to stderr" "$(<"$test_tmp/err")"
+  [[ ! -e $test_home/.local/state/omarchy/indicators/stay-awake ]] ||
+    fail "Stay Awake $help_arg leaves state unchanged"
+done
+for bad_args in "bogus" "--help bogus"; do
+  read -r -a args <<<"$bad_args"
+  status=0
+  HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" "${args[@]}" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 1 )) || fail "Stay Awake $bad_args exits 1" "exit $status"
+  [[ ! -s $test_tmp/out ]] || fail "Stay Awake $bad_args writes nothing to stdout" "$(<"$test_tmp/out")"
+  [[ $(<"$test_tmp/err") == "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" ]] ||
+    fail "Stay Awake $bad_args prints usage to stderr" "$(<"$test_tmp/err")"
+  [[ ! -e $test_home/.local/state/omarchy/indicators/stay-awake ]] ||
+    fail "Stay Awake $bad_args leaves state unchanged"
+done
+pass "Stay Awake handles help and rejects invalid arguments without changing state"
+
+if ! command -v dbus-run-session >/dev/null; then
+  skip "screensaver helper honors inhibits on a private bus"
+else
+  if ! output=$(timeout 20 dbus-run-session -- /usr/bin/python3 - "$ROOT/shell/plugins/services/idle/screensaver.py" 2>&1 <<'PY'
+import json, select, subprocess, sys, time
+from gi.repository import Gio, GLib
+
+helper = subprocess.Popen(["/usr/bin/python3", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+def apps():
+  if not select.select([helper.stdout], [], [], 5)[0]:
+    sys.exit("helper published nothing")
+  return [i["app"] for i in json.loads(helper.stdout.readline())["inhibitors"]]
+
+def client():
+  address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None)
+  flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+  return Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
+
+def call(connection, path, method, args):
+  return connection.call_sync("org.freedesktop.ScreenSaver", path, "org.freedesktop.ScreenSaver", method, args, None, 0, 5000, None)
+
+def has_owner(connection, name):
+  return connection.call_sync(
+    "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
+    GLib.Variant("(s)", (name,)), None, 0, 5000, None,
+  ).unpack()[0]
+
+assert apps() == []
+player, other = client(), client()
+for _ in range(50):
+  if has_owner(player, "org.freedesktop.ScreenSaver"):
+    break
+  time.sleep(0.1)
+
+assert has_owner(player, "org.freedesktop.ScreenSaver"), "ScreenSaver name is owned"
+assert not has_owner(player, "org.freedesktop.PowerManagement"), "PowerManagement stays unowned"
+
+(cookie,) = call(player, "/org/freedesktop/ScreenSaver", "Inhibit", GLib.Variant("(ss)", ("chromium", "Video Wake Lock"))).unpack()
+assert cookie != 0, "cookie must be nonzero for xdg-desktop-portal-gtk"
+assert apps() == ["chromium"], "Inhibit on Chromium path"
+
+# Another client cannot release someone else's inhibit by cookie.
+call(other, "/ScreenSaver", "UnInhibit", GLib.Variant("(u)", (cookie,)))
+(cookie2,) = call(player, "/ScreenSaver", "Inhibit", GLib.Variant("(ss)", ("firefox", "Playing video"))).unpack()
+assert cookie2 != 0 and cookie2 != cookie
+assert apps() == ["chromium", "firefox"], "another client cannot release an inhibit"
+
+# Acquiring and releasing a well-known name (like MPRIS) must not drop inhibits.
+player.call_sync(
+  "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+  GLib.Variant("(su)", ("org.mpris.MediaPlayer2.testplayer", 0)), None, 0, 5000, None,
+)
+player.call_sync(
+  "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReleaseName",
+  GLib.Variant("(s)", ("org.mpris.MediaPlayer2.testplayer",)), None, 0, 5000, None,
+)
+
+# Owner releases its first cookie; second remains active.
+call(player, "/org/freedesktop/ScreenSaver", "UnInhibit", GLib.Variant("(u)", (cookie,)))
+assert apps() == ["firefox"], "owner releases only its own cookie and MPRIS drop keeps inhibits"
+
+# Client leaving the bus releases remaining inhibits.
+player.close_sync(None)
+assert apps() == [], "disconnect releases remaining inhibits"
+
+# Closing stdin exits helper promptly.
+helper.stdin.close()
+assert helper.wait(5) == 0, "helper exits cleanly when stdin closes"
+
+# Broken stdout pipe fails Inhibit and exits instead of holding the name stale.
+broken = subprocess.Popen(["/usr/bin/python3", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+assert select.select([broken.stdout], [], [], 5)[0]
+assert json.loads(broken.stdout.readline()) == {"inhibitors": []}
+watcher = client()
+for _ in range(50):
+  if has_owner(watcher, "org.freedesktop.ScreenSaver"):
+    break
+  time.sleep(0.1)
+broken.stdout.close()
+try:
+  call(watcher, "/org/freedesktop/ScreenSaver", "Inhibit", GLib.Variant("(ss)", ("chromium", "Video Wake Lock")))
+  sys.exit("Inhibit should fail when helper stdout is closed")
+except GLib.Error as err:
+  assert "idle service disconnected" in err.message, f"unexpected error: {err.message}"
+assert broken.wait(5) == 0, "helper exits cleanly on broken stdout pipe"
+broken.stdin.close()
+watcher.close_sync(None)
+PY
+  ); then
+    fail "screensaver helper honors inhibits on a private bus" "$output"
+  fi
+  pass "screensaver helper honors inhibits on a private bus"
 fi
 
-pass "Stay Awake toggle persists state without reentrant shell IPC"
+no_bus_status=0
+env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$ROOT/shell/plugins/services/idle/screensaver.py" </dev/null >/dev/null 2>&1 || no_bus_status=$?
+(( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
+pass "screensaver helper exits 78 without a session bus"

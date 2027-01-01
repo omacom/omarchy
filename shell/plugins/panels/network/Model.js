@@ -14,9 +14,16 @@ function parseNetworkStatus(raw) {
   }
 }
 
+// NetworkManager turns dBm into its 0-100 strength with two formulas: scan
+// results map -100..-40 dBm linearly onto 0..100, and the connected access
+// point's station refresh uses dBm + 120 (floor 30 at -90 dBm). The same link
+// reads 83 after a scan and 70 between scans at -50 dBm. The two only meet at
+// -70 dBm, so every cut-off leaves a few dB where they disagree; these keep
+// those bands to about 4 dB: full from -60 dBm (-64 for scan results), three
+// from -70, two from -80 (-76), one down to about -90.
 function wifiIconFor(strength) {
   var icons = ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"]
-  var index = Math.max(0, Math.min(4, Math.ceil(strength / 20) - 1))
+  var index = strength >= 60 ? 4 : strength >= 50 ? 3 : strength >= 40 ? 2 : strength >= 15 ? 1 : 0
   return icons[index]
 }
 
@@ -44,14 +51,20 @@ function parseActiveApSignal(raw) {
 
 // A known plain-HTTP endpoint lets the network redirect the browser to its
 // login page. Never execute or automatically open an untrusted Location header.
-var captivePortalUrl = "http://ping.archlinux.org/nm-check.txt"
+var captivePortalUrl = "http://ping.omacom.io/nm-check.txt"
 
-function connectivityState(kind, connectivity, states, checksEnabled) {
+function connectivityState(kind, connectivity, states, checksEnabled, limitedSettled, portalIface) {
   if (kind === "disconnected") return "none"
   // Ignore stale cached results when the operator has disabled probing.
   if (!checksEnabled) return "unknown"
   if (connectivity === states.Portal) return "portal"
-  if (connectivity === states.Limited) return "limited"
+  // NetworkManager ranks Limited (3) above Portal (2), so on a multi-NIC host
+  // with another Limited link global connectivity stays Limited even while one
+  // link reports portal. Promote non-Full states when a link reports portal.
+  if (connectivity !== states.Full && portalIface) return "portal"
+  // NetworkManager reports Limited for every fresh link until its first probe
+  // answers, so it is only an outage once it has held.
+  if (connectivity === states.Limited) return limitedSettled ? "limited" : "unknown"
   if (connectivity === states.Full) return "full"
   if (connectivity === states.None) return "none"
   return "unknown"
@@ -258,6 +271,15 @@ function pingPacketLossPercent(samples) {
   return Math.round((lost / values.length) * 100)
 }
 
+// Ping and loss only mean something once the internet is reachable. Behind a
+// portal, on a limited link or offline every probe is lost by design, so the
+// rows read "--" instead of a "Timeout" and "100%" that just restate that.
+function internetPingReadable(samples, connectivity) {
+  var values = Array.isArray(samples) ? samples : []
+  if (connectivity === "portal" || connectivity === "limited" || connectivity === "none") return false
+  return values.length > 0
+}
+
 function formatPacketLoss(percent, hasSamples, fmt) {
   var f = formatter(fmt)
   if (hasSamples === false) return "--"
@@ -333,14 +355,69 @@ function wifiRow(network) {
   }
 }
 
-function sortWifiRows(rows) {
+// Every listed network's state as one comparable value. A network can connect,
+// drop, be saved or be forgotten without the list itself changing.
+function wifiStateKey(networks) {
+  var list = networks || []
+  var keys = []
+  for (var i = 0; i < list.length; i++) {
+    var n = list[i]
+    if (n) keys.push([n.name || "", !!n.connected, !!n.known, !!n.stateChanging, n.security].join("\u001f"))
+  }
+  return keys.sort().join("\u001e")
+}
+
+// The signal of every listed network as one comparable value: a reading can
+// change without the list or any state doing so. `barsOnly` leaves out changes
+// too small to show.
+function wifiSignalKey(networks, barsOnly) {
+  var list = networks || []
+  var keys = []
+  for (var i = 0; i < list.length; i++) {
+    var signal = list[i] ? Math.round((list[i].signalStrength || 0) * 100) : 0
+    keys.push(barsOnly ? wifiIconFor(signal) : signal)
+  }
+  return keys.join(" ")
+}
+
+// `held` is the list on screen, passed once its order should stop following
+// the signal: its rows keep their place, so a scan doesn't reshuffle the list
+// under the pointer or a passphrase prompt. New networks slot in by signal
+// after them; connected and known still lead, so the section headers stay right.
+// When `pinnedSsid` is set, the rows up to and including it keep their exact
+// slots and section membership while refreshing signal live, and every other
+// network stays below it until the prompt closes.
+function sortWifiRows(rows, held, pinnedSsid) {
   var nets = Array.isArray(rows) ? rows.slice() : []
+  var heldList = Array.isArray(held) ? held : []
+  // No prototype, so an SSID like "hasOwnProperty" is just a key.
+  var place = Object.create(null)
+  for (var i = 0; i < heldList.length; i++) {
+    if (heldList[i]) place[heldList[i].ssid] = i
+  }
+  var prefix = []
+  if (pinnedSsid && pinnedSsid in place) {
+    prefix = heldList.slice(0, place[pinnedSsid] + 1)
+    nets = nets.filter(function(row) {
+      var index = place[row.ssid]
+      if (index === undefined || index >= prefix.length) return true
+
+      // Keep the slot and heading, but let clicks and status labels use the live row.
+      var prev = prefix[index]
+      prefix[index] = Object.assign({}, row, { sectionKnown: prev.sectionKnown ?? prev.known })
+      return false
+    })
+  }
   nets.sort(function(a, b) {
     if (a.connected !== b.connected) return a.connected ? -1 : 1
     if (a.known !== b.known) return a.known ? -1 : 1
+    var aHeld = a.ssid in place
+    var bHeld = b.ssid in place
+    if (aHeld !== bHeld) return aHeld ? -1 : 1
+    if (aHeld) return place[a.ssid] - place[b.ssid]
     return b.signal - a.signal
   })
-  return nets
+  return prefix.concat(nets)
 }
 
 function wifiSectionTitle(wifiNetworks, index, tr) {
@@ -351,8 +428,14 @@ function wifiSectionTitle(wifiNetworks, index, tr) {
   var net = networks[index]
   if (!net) return ""
 
-  if (net.known && index === 0) return t("network.knownNetworks", "KNOWN NETWORKS")
-  if (!net.known && (index === 0 || (networks[index - 1] && networks[index - 1].known))) return t("network.otherNetworks", "OTHER NETWORKS")
+  function inKnownSection(row) { return row.sectionKnown ?? row.known }
+  if (inKnownSection(net) && index === 0) return t("network.knownNetworks", "KNOWN NETWORKS")
+  if (!inKnownSection(net)) {
+    for (var i = 0; i < index; i++) {
+      if (networks[i] && !inKnownSection(networks[i])) return ""
+    }
+    return t("network.otherNetworks", "OTHER NETWORKS")
+  }
   return ""
 }
 
@@ -369,18 +452,19 @@ function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
 
-// The password arrives on stdin and reaches nmcli through the scriptable
-// `connection edit` editor -- argv is world-readable in /proc, so the secret
-// must never be an argument (printf is a bash builtin, so no process spawns
-// with it either).
-var enterpriseConnectScript =
-  "u=$(uuidgen); IFS= read -r pw;" +
-  " nmcli connection add type wifi con-name \"$1\" ssid \"$1\" connection.uuid \"$u\"" +
-  " wifi-sec.key-mgmt wpa-eap 802-1x.eap peap 802-1x.phase2-auth mschapv2" +
-  " 802-1x.identity \"$2\" 802-1x.auth-timeout 8 >/dev/null" +
-  " && printf 'set 802-1x.password %s\\nsave\\nquit\\n' \"$pw\" | nmcli connection edit uuid \"$u\" >/dev/null" +
-  " && nmcli connection up uuid \"$u\"" +
-  " || { nmcli connection delete uuid \"$u\" >/dev/null 2>&1; false; }"
+function wifiCredentialValidationError(stderr, tr) {
+  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  switch (stderr) {
+    case "omarchy-network-wifi: passphrase cannot be empty":
+      return t("network.passphraseRequired", "Passphrase required")
+    case "omarchy-network-wifi: passphrase cannot contain newlines":
+      return t("network.passwordLineBreaks", "Password cannot contain line breaks")
+    case "omarchy-network-wifi: Wi-Fi passphrase must be 8-63 characters (or 64 hex characters)":
+      return t("network.passphraseLength", "Use 8–63 characters or 64 hex digits")
+    default:
+      return ""
+  }
+}
 
 function networkFailureReason(reason, needsCredentials, reasons, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
@@ -395,14 +479,29 @@ function networkFailureReason(reason, needsCredentials, reasons, tr) {
 
 // Whether a failed connect should reopen the passphrase prompt. NoSecrets
 // means credentials are missing only for a network that actually uses them.
-// An auth timeout on such a network means the saved passphrase is wrong (the
-// same profile a first failed attempt leaves behind as "known"), so the user
-// needs a chance to re-enter it -- connectWithPsk overwrites the stored PSK on
-// submit.
-function shouldRepromptPassphrase(reason, needsCredentials, reasons) {
+// An auth timeout means the saved passphrase is wrong, and on personal
+// WPA3/SAE a wrong passphrase can fail before association and reach
+// NetworkManager as WifiNetworkLost ("ssid-not-found"), so reprompt there too
+// -- omarchy-network-wifi overwrites the stored PSK on submit. Enterprise
+// profiles are excluded from WifiNetworkLost so out-of-range failures do not
+// prompt to create a new PEAP profile.
+function shouldRepromptPassphrase(reason, needsCredentials, reasons, isEnterprise) {
   var r = reasons || {}
   if (!needsCredentials) return false
-  return reason === r.NoSecrets || reason === r.WifiAuthTimeout
+  if (reason === r.NoSecrets || reason === r.WifiAuthTimeout) return true
+  return !isEnterprise && reason === r.WifiNetworkLost
+}
+
+// NetworkManager failures also fail rollcall, even with a working driver.
+function parseWifiRollcallMissing(raw) {
+  try {
+    var report = JSON.parse(raw)
+    return Array.isArray(report.checks) && report.checks.some(function(check) {
+      return check && check.id === "wifi" && check.result === "fail" && check.reason === "no-interface"
+    })
+  } catch (e) {
+    return false
+  }
 }
 
 if (typeof module !== "undefined") {
@@ -426,17 +525,21 @@ if (typeof module !== "undefined") {
     throughputState: throughputState,
     pingLatencyState: pingLatencyState,
     pingPacketLossPercent: pingPacketLossPercent,
+    internetPingReadable: internetPingReadable,
     formatPacketLoss: formatPacketLoss,
     formatBytes: formatBytes,
     formatRate: formatRate,
     formatPingLatency: formatPingLatency,
     wifiRow: wifiRow,
+    wifiStateKey: wifiStateKey,
+    wifiSignalKey: wifiSignalKey,
     sortWifiRows: sortWifiRows,
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
-    enterpriseConnectScript: enterpriseConnectScript,
+    wifiCredentialValidationError: wifiCredentialValidationError,
     networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase
+    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    parseWifiRollcallMissing: parseWifiRollcallMissing
   }
 }

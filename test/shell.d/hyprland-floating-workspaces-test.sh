@@ -4,6 +4,9 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
+# Reload this session's Hyprland, as a desktop does, even when run over ssh.
+export HYPRLAND_INSTANCE_SIGNATURE=test
+
 require_command lua
 require_command jq
 
@@ -37,6 +40,8 @@ EOF
 for command in omarchy-notification-send omarchy-bar omarchy-shell; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>"$FAKE/commands.log"\n' "$command" >"$stub_dir/$command"
 done
+# -p prints the notification's id, or nothing where it was dropped (NOTIFY_ID=).
+printf '[[ " $* " == *" -p "* ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
 chmod +x "$stub_dir"/*
 
 run() {
@@ -73,6 +78,24 @@ printf 'o.workspace_mode({ workspace = "4", mode = "floating" })\n' >"$modes_dir
 [[ $(run omarchy-hyprland-workspace-layout-current 4) == "floating" ]] ||
   fail "a saved floating mode is reported, though Hyprland cannot report it"
 pass "the layout of a workspace comes from its saved mode before Hyprland's"
+
+for bad in abc 0 -1 01 08 ""; do
+  if run omarchy-hyprland-workspace-layout-current "$bad" >"$tmpdir/out" 2>"$tmpdir/err"; then
+    fail "an invalid workspace id ($bad) is refused"
+  fi
+  [[ ! -s $tmpdir/out ]] ||
+    fail "an invalid workspace id ($bad) prints nothing to stdout" "$(cat "$tmpdir/out")"
+  [[ $(<"$tmpdir/err") == "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" ]] ||
+    fail "an invalid workspace id ($bad) prints usage to stderr" "$(cat "$tmpdir/err")"
+done
+if run omarchy-hyprland-workspace-layout-current 1 extra >"$tmpdir/out" 2>"$tmpdir/err"; then
+  fail "extra workspace arguments are refused"
+fi
+[[ ! -s $tmpdir/out ]] ||
+  fail "extra workspace arguments print nothing to stdout" "$(cat "$tmpdir/out")"
+[[ $(<"$tmpdir/err") == "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" ]] ||
+  fail "extra workspace arguments print usage to stderr" "$(cat "$tmpdir/err")"
+pass "invalid and extra workspace arguments are refused"
 
 # --- The default layout -------------------------------------------------------
 
@@ -220,7 +243,7 @@ local subscriptions = {}
 local plugin_loads = 0
 local titlebar_config = nil
 local buttons = {}
-local config = { ["input.follow_mouse"] = 1, ["decoration.shadow.enabled"] = false }
+local config = { ["decoration.shadow.enabled"] = false }
 local rules = {}
 local placed = {}
 local active = { id = 1 }
@@ -238,6 +261,8 @@ function window(address, workspace, options)
     tags = options.tags or {},
     workspace = { id = workspace },
     monitor = monitor,
+    at = options.at or { x = 0, y = 30 },
+    size = options.size or { x = 2560, y = 1410 },
   }
   table.insert(all, created)
   return created
@@ -285,6 +310,9 @@ hl = {
     local target = action.window
     if action.kind == "place" then
       placed[target.address] = true
+      if action.relative == false then
+        target[action.geometry] = { x = action.x, y = action.y }
+      end
     elseif action.kind == "fullscreen" then
       if action.mode == "maximized" then
         target.fullscreen = action.action == "unset" and 0 or 1
@@ -311,9 +339,9 @@ hl = {
     window = {
       float = function(spec) return spec end,
       tag = function(spec) return spec end,
-      resize = function(spec) spec.kind = "place" return spec end,
+      resize = function(spec) spec.kind = "place" spec.geometry = "size" return spec end,
       center = function(spec) spec.kind = "place" return spec end,
-      move = function(spec) spec.kind = "place" return spec end,
+      move = function(spec) spec.kind = "place" spec.geometry = "at" return spec end,
       fullscreen = function(spec) spec.kind = "fullscreen" return spec end,
     },
   },
@@ -326,8 +354,8 @@ hl = {
   get_config = function(key) return config[key] end,
   config = function(values)
     if values.plugin then
-      titlebar_config = values.plugin.hyprbars
-      return
+      titlebar_config = titlebar_config or {}
+      for key, value in pairs(values.plugin.hyprbars) do titlebar_config[key] = value end
     end
     local function flatten(prefix, options)
       for key, value in pairs(options) do
@@ -344,9 +372,6 @@ hl = {
     load = function(path)
       plugin_loads = plugin_loads + 1
       assert(path == "/usr/lib/omarchy-hyprland-titlebars/titlebars.so", "the titlebars were loaded from the wrong place")
-      if os.getenv("TITLEBARS_LOADED") == "1" then
-        hl.plugin.hyprbars = { add_button = function(button) table.insert(buttons, button) end }
-      end
     end,
   },
 }
@@ -364,8 +389,25 @@ function state()
   }
 end
 
+function latest_open_rule(index)
+  local found
+  for _, rule in ipairs(rules) do
+    if rule.name == "omarchy-floating-open-" .. tostring(index or 1) then
+      found = rule
+    end
+  end
+  return found
+end
+
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
 require("default.hypr.helpers")
+require("default.hypr.tiny")
+-- A plugin already in stays in through a reload, so the theme finds it.
+if os.getenv("TITLEBARS_LOADED") == "1" then
+  hl.plugin.hyprbars = { add_button = function(button) table.insert(buttons, button) end }
+end
+require("default.hypr.require_optional").module("omarchy.current.theme.hyprland")
+require("default.hypr.workspace-modes").titlebars()
 LUA
 
 run_lua() {
@@ -377,12 +419,13 @@ run_lua() {
 
 rm -rf "$modes_dir"
 
-# Nothing floats: the titlebar plugin stays out and nothing changes.
+# Nothing floats: no window changes. The titlebar plugin still loads, since a
+# dialog or a window floated with Super + T on a tiled workspace gets a titlebar.
 if ! run_lua '
 local tiled = window("0x1", 1)
 require("default.hypr.workspace-layouts")
 local s = state()
-assert(s.plugin_loads == 0, "the titlebar plugin was loaded with nothing floating")
+assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with nothing floating")
 assert(not tiled.floating, "a window floated with nothing floating")
 assert(#s.rules == 0, "window rules were added with nothing floating")
 ' TITLEBARS_INSTALLED=1; then
@@ -416,12 +459,6 @@ assert(not has_tag(own_layout, "omarchy-floating-workspace"), "a tiled window go
 assert(not scratch.floating and #scratch.tags == 0, "a window on a special workspace was touched")
 assert(not fullscreen.floating, "a fullscreen window was floated")
 assert(has_tag(fullscreen, "omarchy-floating-workspace"), "a fullscreen window on a floating workspace got no titlebar tag")
-
--- Pointer focus follows the active workspace.
-assert(s.config["input.follow_mouse"] == 0, "a floating workspace focused on hover")
-s.active.id = 2
-s.subscriptions["workspace.active"][1]()
-assert(s.config["input.follow_mouse"] == 1, "a tiled workspace lost the user focus setting")
 
 -- Shadows only for windows on floating workspaces, when the user has none.
 assert(s.config["decoration.shadow.enabled"] == true, "floating windows got no shadows to tell them apart")
@@ -506,6 +543,32 @@ assert(open_rule().enabled == false, "the open rule still applies after the work
 fi
 pass "windows the open rule floats tile again when the workspace stops floating"
 
+# A workspace floated with windows on it keeps them where they were tiled, so
+# none lands on another. A window that had the workspace to itself, and one
+# scrolled out of view, have no spot to keep and take the mode's own size.
+rm -f "$modes_dir"/*.lua
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local left = window("0x1", 1, { at = { x = 0, y = 26 }, size = { x = 720, y = 784 } })
+local right = window("0x2", 1, { at = { x = 720, y = 26 }, size = { x = 720, y = 784 } })
+local scrolled_away = window("0x3", 1, { at = { x = 721, y = 26 }, size = { x = 720, y = 784 } })
+local alone = window("0x4", 2, { at = { x = 0, y = 26 }, size = { x = 1440, y = 784 } })
+local monitor = left.monitor
+monitor.width, monitor.height, monitor.scale = 1920, 1080, 1.3333333730697632
+monitor.reserved.top = 26
+o.workspace_mode({ workspace = "1", mode = "floating" })
+o.workspace_mode({ workspace = "2", mode = "floating" })
+
+assert(left.floating and right.floating, "the tiled windows were not floated")
+assert(left.at.x == 10 and left.size.x == 700, "a window at the bottom edge lost its tiled spot")
+assert(right.at.x == 730 and right.size.x == 700, "a window at the right edge lost its tiled spot")
+assert(scrolled_away.size.x == 921, "a window scrolled out of view kept a spot nobody can see")
+assert(alone.size.x == 921, "a window alone on its workspace floated at the size of the whole screen")
+'; then
+  fail "a workspace floated all at once keeps its windows where they were tiled"
+fi
+pass "a workspace floated all at once keeps its windows where they were tiled"
+
 # A maximized window on a floating workspace comes back to its own size when
 # another window opens there, and one on a tiled workspace is left maximized.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
@@ -565,6 +628,80 @@ assert(rule.match.title == "negative:(?:^Meet - .+)", "the open rule does not pa
 fi
 pass "apps floated through a tag are left to it on a floating workspace"
 
+# The user config loads saved workspace modes before its personal-rule tail.
+# Refresh exclusions before the first window, without relying on window.open.
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+o.window("^late-class$", { float = true })
+assert(latest_open_rule().match.class == "negative:(?:^late-class$)", "a late class float rule did not refresh the first-window exclusion")
+o.window({ title = "^Late picker$" }, { float = true })
+assert(latest_open_rule().match.title == "negative:(?:^Late picker$)", "a late title float rule did not refresh the first-window exclusion")
+'; then
+  fail "personal float rules registered after saved modes exclude the first window"
+fi
+pass "personal float rules registered after saved modes exclude the first window"
+
+# Either half of a tag relationship can arrive after the workspace modes.
+if ! run_lua '
+o.window("^tagged-before$", { tag = "+late-float-tag" })
+o.window({ tag = "early-float-tag" }, { float = true })
+require("default.hypr.workspace-layouts")
+o.window({ tag = "late-float-tag" }, { float = true })
+assert(latest_open_rule().match.class == "negative:(?:^tagged-before$)", "a late tag float rule missed an earlier tagged app")
+o.window({ title = "^Tagged later$" }, { tag = "+early-float-tag" })
+assert(latest_open_rule().match.title == "negative:(?:^Tagged later$)", "a late tagging rule missed an earlier float tag")
+'; then
+  fail "late tag relationships refresh exclusions in either registration order"
+fi
+pass "late tag relationships refresh exclusions in either registration order"
+
+# Two personal rules added in the tail must also work in either order.
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+o.window("^tag-first$", { tag = "+tag-first" })
+o.window({ tag = "tag-first" }, { float = true })
+assert(latest_open_rule().match.class == "negative:(?:^tag-first$)", "two late rules missed the tag-first app")
+o.window({ tag = "float-first" }, { float = true })
+o.window({ title = "^Float first$" }, { tag = "+float-first" })
+assert(latest_open_rule().match.title == "negative:(?:^Float first$)", "two late rules missed the float-first title")
+'; then
+  fail "tag and float rules both registered late exclude their first window"
+fi
+pass "tag and float rules both registered late exclude their first window"
+
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+o.workspace_mode({ workspace = "3", mode = "floating" })
+o.window("^late-on-either$", { float = true })
+for index = 1, 2 do
+  assert(latest_open_rule(index).match.class == "negative:(?:^late-on-either$)", "a late rule missed a floating workspace")
+end
+o.workspace_mode({ workspace = "1", mode = "dwindle" })
+o.workspace_mode({ workspace = "3", mode = "dwindle" })
+o.window({ title = "^After tiling$" }, { float = true })
+for index = 1, 2 do
+  assert(latest_open_rule(index).enabled == false, "a late personal rule re-enabled floating mode")
+end
+'; then
+  fail "late rules refresh all floating workspaces without reviving disabled modes"
+fi
+pass "late rules refresh all floating workspaces without reviving disabled modes"
+
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local before = #state().rules
+o.window("^ordinary-rule$", { opacity = "0.9" })
+assert(#state().rules == before + 1, "an unrelated personal rule rebuilt floating rules")
+package.loaded["default.hypr.helpers"] = nil
+require("default.hypr.helpers")
+before = #state().rules
+o.window("^fresh-config$", { float = true })
+assert(#state().rules == before + 1, "reloading helpers retained the previous modes callback")
+'; then
+  fail "unrelated rules and fresh helpers leave generated rules alone"
+fi
+pass "unrelated rules and fresh helpers leave generated rules alone"
+
 # A window moved to a special workspace, like the scratchpad, is left alone.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 if ! run_lua '
@@ -599,44 +736,113 @@ local s = state()
 assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with a workspace floating")
 local bar = s.titlebar_config
 assert(bar, "the titlebars were not configured once loaded")
-assert(bar.workspace_tag == "omarchy-floating-workspace", "titlebars are not limited to floating workspaces")
 assert(bar.bar_color == "rgb(223344)", "titlebars do not stand out from the window background: " .. tostring(bar.bar_color))
-assert(bar.inactive_button_color == "rgb(223344)", "titlebar buttons do not match the titlebar")
+assert(bar.inactive_button_color == nil, "an unfocused titlebar button draws a face over the titlebar")
 for _, button in ipairs(s.buttons) do
-  assert(button.bg_color == "rgb(223344)", "a titlebar button does not match the titlebar")
+  assert(button.bg_color == "rgba(00000000)", "a titlebar button draws a face over the titlebar")
+  assert(button.shape and button.icon, "a titlebar button is not drawn as a shape")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
-assert(not bar.edge_snap, "dragged windows snap to screen edges")
-assert(#s.buttons == 3, "the titlebars do not have exactly close, maximize, and minimize")
-local actions = s.buttons[1].action .. s.buttons[2].action .. s.buttons[3].action
-assert(actions:find("window.close", 1, true), "no button closes the window")
-assert(actions:find("maximized", 1, true), "no button maximizes the window")
-assert(actions:find("omarchy-hyprland-window-minimize", 1, true), "no button minimizes the window to the dock")
-assert(bar.on_double_click:find("maximized", 1, true), "double-clicking a titlebar does not maximize")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
 
-# A workspace that starts floating after the config loaded, with Super + L,
-# gets titlebars at once rather than on the next reload, and only once however
-# many workspaces start floating after it.
+# A theme.toml's titlebars and frame, as omarchy-theme-unpack writes them.
+cat >"$state_home/omarchy/current/theme/hyprland.lua" <<'EOF'
+if o.frames() then
+  o.frame = { frame_image = "/knit.svg" }
+end
+o.titlebar = { bar_height = 20, bar_image = "/bar.svg" }
+o.titlebar_buttons = { { action = "front", side = "left", image = "/front.svg" }, { action = "close" } }
+EOF
+themed='
+window("0x1", 1, { at = { x = 20, y = 50 }, size = { x = 900, y = 600 } })
+hl.config({ plugin = { hyprbars = { bar_image = "/mine.svg" } } })
+require("default.hypr.workspace-layouts")
+local s = state()
+'
+if ! run_lua "$themed"'
+local bar = s.titlebar_config
+assert(bar.bar_height == 20 and bar.bar_color, "the theme does not draw the titlebar")
+assert(bar.bar_image == "/mine.svg", "the theme wins over the user")
+assert(bar.frame_image == "/knit.svg", "the theme draws no frame")
+assert(#s.buttons == 2 and s.buttons[1].align == "left" and s.buttons[1].image == "/front.svg", "the theme does not pick the buttons")
+assert(s.buttons[1].action:find("alter_zorder") and s.buttons[2].action:find("window.close"), "a theme button does something else")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a theme draws the titlebars and the frame"
+fi
+printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
+mkdir -p "$state_home/omarchy/toggles/hypr"
+touch "$state_home/omarchy/toggles/hypr/window-no-gaps.lua"
+if ! run_lua "$themed"'
+assert(not s.titlebar_config.frame_image, "a frame stays with gaps turned off")
+local placed = hl.get_windows()[1].at.y
+assert(placed == 50 + 10 + 20, "a saved floating workspace places windows below another titlebar: " .. tostring(placed))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a frame goes with the gaps, and saved workspaces fit the theme's titlebar"
+fi
+rm "$state_home/omarchy/current/theme/hyprland.lua" "$state_home/omarchy/toggles/hypr/window-no-gaps.lua" "$modes_dir/1.lua"
+pass "a theme draws the titlebars and the frame"
+
+for tiny in "" 1; do
+  if ! run_lua '
+require("default.hypr.workspace-layouts")
+local shapes = {}
+for _, button in ipairs(state().buttons) do shapes[button.shape] = true end
+assert(shapes.close and shapes.tile and shapes.maximize, "other titlebar buttons are missing")
+assert((shapes.minimize == true) == not o.tiny(), "the minimize button is wrong for this session")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 OMARCHY_TINY="$tiny"; then
+    fail "titlebars minimize, except in Tiny"
+  fi
+done
+pass "titlebars minimize, except in Tiny"
+
+# Every floating window gets a titlebar, so titlebars are on with no workspace
+# floating, and keyed to a tag every window carries rather than the mode's. A
+# workspace that starts floating with Super + L does not set them up again.
 rm -f "$modes_dir"/*.lua
 if ! run_lua '
 window("0x1", 3)
 require("default.hypr.workspace-layouts")
-assert(state().plugin_loads == 0, "the titlebar plugin was loaded with nothing floating")
-o.workspace_mode({ workspace = "3", mode = "floating" })
 local s = state()
-assert(s.plugin_loads == 1, "a workspace that started floating did not load the titlebar plugin")
-assert(s.titlebar_config and s.titlebar_config.enabled, "a workspace that started floating did not turn titlebars on")
+assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with nothing floating")
+assert(s.titlebar_config and s.titlebar_config.enabled, "titlebars were not turned on with nothing floating")
+local tag = s.titlebar_config.workspace_tag
+assert(tag ~= "omarchy-floating-workspace", "titlebars are limited to floating workspaces")
+local tagged = false
+for _, rule in ipairs(s.rules) do
+  if rule.match.class == ".*" and rule.tag == "+" .. tag then
+    tagged = true
+  end
+end
+assert(tagged, "not every window carries the titlebar tag")
 local buttons = #s.buttons
-o.workspace_mode({ workspace = "4", mode = "floating" })
-assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars were set up again for a second floating workspace")
+o.workspace_mode({ workspace = "3", mode = "floating" })
+assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars were set up again for a floating workspace")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
-  fail "a workspace that starts floating gets titlebars without a reload"
+  fail "floating windows get titlebars on any workspace"
 fi
-pass "a workspace that starts floating gets titlebars without a reload"
+pass "floating windows get titlebars on any workspace"
+
+# A tiled window has no titlebar to float it again from, so the tile button
+# says which key does, the first time only.
+reset_logs
+mkdir -p "$tmpdir/down"
+printf '#!/bin/bash\nexit 1\n' >"$tmpdir/down/hyprctl"
+chmod +x "$tmpdir/down/hyprctl"
+run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-tile 0xabc || true
+[[ ! -s $fake/commands.log ]] ||
+  fail "a tile that failed keeps the hint for one that works" "$(cat "$fake/commands.log")"
+# A hint that was dropped (Tiny shows no notifications) waits for one shown.
+run env NOTIFY_ID= omarchy-hyprland-window-tile 0xabc
+run omarchy-hyprland-window-tile 0xabc
+run omarchy-hyprland-window-tile 0xabc
+[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "off", window = "address:0xabc" })' "$fake/hyprctl.log") == 3 ]] ||
+  fail "the tile button tiles its window" "$(cat "$fake/hyprctl.log")"
+[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 2 ]] ||
+  fail "the tile button's hint shows once, after one that was dropped" "$(cat "$fake/commands.log")"
+pass "the tile button tiles its window and explains the way back once"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 
 # A theme whose raised surface is its background would hide the titlebar again,
@@ -672,8 +878,6 @@ pass "titlebars follow the theme when XDG_STATE_HOME points elsewhere"
 
 run_node_test <<'JS'
 const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/Workspaces.qml'), 'utf8')
-assert(source.includes('function onFocusedWorkspaceChanged() { root.showFocusedMode() }'), 'a workspace switch shows the cached layout instead of running the script')
-assert(source.includes('String(event.name) === "configreloaded") root.refresh()'), 'a config reload drops every cached layout')
 
 // Run the widget's own cache logic against a fake Hyprland and process.
 function body(pattern) {
@@ -687,12 +891,13 @@ const fn = name => new Function(...args, body(new RegExp(`\\n  function ${name}\
 const streamFinished = new Function(...args, 'text', body(/onStreamFinished: \{([\s\S]*?)\n      \}/))
 const exited = new Function(...args, body(/onExited: \{([\s\S]*?)\n    \}/))
 
-const hyprland = { focusedWorkspace: { id: 1 } }
+const hyprland = {}
 const proc = { running: false, command: null, runs: [] }
 const deferred = []
 const qt = { callLater: callback => deferred.push(callback) }
-const widget = { focusedMode: 'dwindle', modeStale: false, modeCache: {}, modeGeneration: 0, modeProcWorkspace: -1, modeProcGeneration: 0 }
-for (const name of ['focusedWorkspaceId', 'showFocusedMode', 'readMode', 'refresh']) {
+// Each bar follows the workspace its own monitor shows.
+const widget = { monitor: { activeWorkspace: { id: 1 } }, activeMode: 'dwindle', modeStale: false, modeCache: {}, modeGeneration: 0, modeProcWorkspace: -1, modeProcGeneration: 0 }
+for (const name of ['activeWorkspaceId', 'showActiveMode', 'readMode', 'refresh']) {
   const call = fn(name)
   widget[name] = () => call(widget, hyprland, proc, qt, widget.readMode)
 }
@@ -705,14 +910,14 @@ const finish = output => {
   proc.running = false
   while (deferred.length) deferred.shift()()
 }
-const focus = id => { hyprland.focusedWorkspace = { id }; widget.showFocusedMode(); start() }
+const focus = id => { widget.monitor.activeWorkspace = { id }; widget.showActiveMode(); start() }
 
 widget.refresh(); start()
 finish('scrolling\n')
-assertEqual(widget.focusedMode, 'scrolling', 'the first read shows the focused layout')
+assertEqual(widget.activeMode, 'scrolling', 'the first read shows the focused layout')
 focus(2); finish('floating\n')
 focus(1)
-assertEqual(widget.focusedMode, 'scrolling', 'returning to a read workspace shows its cached layout')
+assertEqual(widget.activeMode, 'scrolling', 'returning to a read workspace shows its cached layout')
 assertDeepEqual(proc.runs, ['1', '2'], 'a cached workspace switch runs no script')
 
 widget.refresh(); start()
@@ -725,16 +930,16 @@ assert(widget.modeCache[1] === undefined, 'a read that predates a refresh is not
 start()
 assertDeepEqual(proc.runs, ['1', '2', '1', '1'], 'a stale read is retried once it exits')
 finish('floating\n')
-assertEqual(widget.focusedMode, 'floating', 'the retried read shows the current layout')
+assertEqual(widget.activeMode, 'floating', 'the retried read shows the current layout')
 
 widget.refresh(); start()
 focus(2)
 assert(widget.modeStale, 'switching to an uncached workspace during a read marks it pending')
 finish('scrolling\n')
 assertEqual(widget.modeCache[1], 'scrolling', 'the in-flight read still caches its own workspace')
-assertEqual(widget.focusedMode, 'floating', 'a read for a workspace no longer focused leaves the shown layout alone')
+assertEqual(widget.activeMode, 'floating', 'a read for a workspace no longer focused leaves the shown layout alone')
 start()
 assertEqual(proc.runs[proc.runs.length - 1], '2', 'the pending read follows the newly focused workspace')
 finish('dwindle\n')
-assertEqual(widget.focusedMode, 'dwindle', 'the newly focused workspace shows its own layout')
+assertEqual(widget.activeMode, 'dwindle', 'the newly focused workspace shows its own layout')
 JS

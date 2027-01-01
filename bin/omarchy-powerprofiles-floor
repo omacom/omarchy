@@ -1,0 +1,112 @@
+#!/bin/bash
+
+# omarchy:summary=Give logged-in users' work a CPU frequency floor that follows the power profile
+# omarchy:args=[monitor|apply|release|supports]
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# Snapdragon X runs schedutil, which raises a core's clock only as a task's
+# tracked utilisation grows, over tens of milliseconds. Bursty work such as a
+# browser's finishes most bursts before the clock catches up: Speedometer 3.1
+# scored 22 in balanced on an X2 Elite. Holding every core at full clock with
+# the performance governor scored 47, but cost 2W at idle and was the likely
+# cause of hard resets on battery.
+#
+# A utilisation clamp floor (uclamp.min) gets the speed without that cost:
+# schedutil runs a clamped task's core at least at the floor whenever the task
+# is runnable, and idle cores still drop to their lowest clock. Measured on a
+# Zenbook A16 on battery, Speedometer 3.1 scored 42 in balanced with a 75%
+# floor and 45 in performance with a 100% floor.
+#
+# The floor is set on every process of each user logind tracks, and new
+# processes inherit it from whatever forks them, the user's systemd manager
+# included. Setting it on the manager takes CAP_SYS_NICE, since the manager
+# holds a capability its user doesn't, so this runs as root. It is re-applied
+# when the power profile changes and when a user logs in, from D-Bus signals.
+# The service releases it after the monitor stops, since stopping signals
+# every process the monitor would release it with.
+
+# A floor above a core's capacity tells the scheduler that no task fits on
+# that core, so every task is steered to the bigger cores. A platform whose
+# smallest cores have less capacity than 768 (Apple Silicon's efficiency
+# cores: about 460 to 530) sets OMARCHY_POWERPROFILES_FLOOR_BALANCED to
+# smallest-core, and balanced then floors at that capacity. A number sets the
+# balanced floor directly. Unset, it stays 768.
+smallest_core_capacity() {
+  local file capacity smallest=1024
+  for file in "${OMARCHY_CPU_SYSFS_DIR:-/sys/devices/system/cpu}"/cpu[0-9]*/cpu_capacity; do
+    [[ -r $file ]] || continue
+    capacity=$(<"$file")
+    if [[ $capacity =~ ^[0-9]{1,4}$ ]] && (( 10#$capacity > 0 && 10#$capacity < smallest )); then
+      smallest=$(( 10#$capacity ))
+    fi
+  done
+  echo "$smallest"
+}
+
+balanced_floor() {
+  local floor=${OMARCHY_POWERPROFILES_FLOOR_BALANCED:-768} smallest
+  if [[ $floor == "smallest-core" ]]; then
+    smallest=$(smallest_core_capacity)
+    floor=$(( smallest < 768 ? smallest : 768 ))
+  fi
+  # Read as decimal: at most four digits cannot overflow, and 10# keeps a
+  # leading zero from being taken as octal
+  if [[ ! $floor =~ ^[0-9]{1,4}$ ]] || (( 10#$floor > 1024 )); then
+    floor=768
+  fi
+  echo "$(( 10#$floor ))"
+}
+
+floor_for_profile() {
+  case $1 in
+    performance) echo 1024 ;;
+    balanced) balanced_floor ;;
+    *) echo 0 ;;
+  esac
+}
+
+apply_floor() {
+  local floor=$1 uid pid
+
+  for uid in $(loginctl list-users --no-legend | awk '{ print $1 }'); do
+    for pid in $(pgrep -U "$uid"); do
+      # A process can exit between the listing and the write
+      uclampset -m "$floor" -a -p "$pid" >/dev/null 2>&1 || true
+    done
+  done
+}
+
+apply_profile_floor() {
+  apply_floor "$(floor_for_profile "$(powerprofilesctl get)")"
+}
+
+monitor() {
+  local line listening=0
+
+  # dbus-monitor prints its first line once it is listening, so the first
+  # floor is applied then: a profile change before it would be missed
+  while IFS= read -r line; do
+    if (( !listening )) || [[ $line == signal* && ($line == *member=PropertiesChanged* || $line == *member=SessionNew*) ]]; then
+      listening=1
+      apply_profile_floor
+    fi
+  done < <(dbus-monitor --system \
+    "type='signal',sender='org.freedesktop.UPower.PowerProfiles',path='/org/freedesktop/UPower/PowerProfiles',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'" \
+    "type='signal',sender='org.freedesktop.login1',interface='org.freedesktop.login1.Manager',member='SessionNew'")
+
+  # The monitor only ends if it lost the bus; fail so the service restarts it
+  echo "The D-Bus monitor stopped" >&2
+  return 1
+}
+
+case ${1:-monitor} in
+  monitor) monitor ;;
+  apply) apply_profile_floor ;;
+  release) apply_floor 0 ;;
+  supports) [[ ${2:-} == "smallest-core" ]] ;;
+  *)
+    echo "Usage: omarchy-powerprofiles-floor [monitor|apply|release|supports]" >&2
+    exit 1
+    ;;
+esac

@@ -4,89 +4,107 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-TMPDIR=""
-QS_PID=""
+require_quickshell "remote session service test"
+require_command grim
+require_command hyprctl
+require_command pgrep
+
+qml_fixture_scratch
+
+real_hyprctl=$(type -P hyprctl)
+real_pgrep=$(type -P pgrep)
+stub_name="gt-$$"
+run_id="remote-session-test-$$"
+rule_initialized=0
+
+eval_hyprctl() {
+  local reply
+  if ! reply=$("$real_hyprctl" eval "$1" 2>&1); then
+    echo "hyprctl eval failed: $reply" >&2
+    return 1
+  fi
+  if [[ $reply != "ok" ]]; then
+    echo "hyprctl eval returned unexpected reply: $reply" >&2
+    return 1
+  fi
+}
 
 cleanup() {
-  if [[ -n $QS_PID ]] && kill -0 "$QS_PID" 2>/dev/null; then
-    kill "$QS_PID" 2>/dev/null || true
-    wait "$QS_PID" 2>/dev/null || true
+  local status=$?
+  if [[ -f $QML_FIXTURE_TMP/stub.pid ]]; then
+    kill "$(<"$QML_FIXTURE_TMP/stub.pid")" 2>/dev/null || true
   fi
-  if [[ -n $TMPDIR && -f $TMPDIR/stub.pid ]]; then
-    kill "$(<"$TMPDIR/stub.pid")" 2>/dev/null || true
+  qml_fixture_cleanup
+  if (( rule_initialized )); then
+    if ! eval_hyprctl "if omarchy_test_capture_run == \"$run_id\" then omarchy_test_capture_run = nil; hl.window_rule({ name = \"omarchy-test-remote-screen-share\", enabled = false }); omarchy_test_capture_rule = nil; omarchy_test_capture_owner = nil; omarchy_test_closed_capture_owners = nil end"; then
+      if (( status == 0 )); then
+        status=1
+      fi
+    fi
   fi
-  if [[ -n $TMPDIR && -d $TMPDIR ]]; then
-    rm -rf "$TMPDIR"
-  fi
+  exit "$status"
 }
 trap cleanup EXIT
 
-require_compositor "remote session service test"
-
-if ! command -v quickshell >/dev/null 2>&1; then
-  skip "quickshell not installed; skipping remote session service test"
-  exit 0
+# Live desktop omarchy-shell also runs remote-session/Service.qml against the
+# same Hyprland compositor when OMARCHY_TEST_USE_LIVE_COMPOSITOR=1. Give the
+# fixture its own Hyprland Lua namespace, a non-matching window class, and a
+# per-run guard so the two services never overwrite each other's
+# omarchy_capture_owner, lower live screen-share protection, or undo cleanup.
+cat >"$QML_FIXTURE_TMP/bin/hyprctl" <<SH
+#!/bin/bash
+if [[ \${1:-} != "eval" ]] || (( \$# != 2 )); then
+  echo "unexpected hyprctl invocation in remote-session test: \$*" >&2
+  exit 1
 fi
+lua=\$2
+assert_re='^(assert\(omarchy_closed_capture_owners\["[0-9]+-[a-z0-9]*"\]\); )?(assert\(omarchy_capture_owner == "[0-9]+-[a-z0-9]*"\); )?assert\(omarchy_test_capture_rule:is_enabled\(\) == (true|false)\)$'
+mutate_re='^omarchy_closed_capture_owners = omarchy_closed_capture_owners or \{\}; (omarchy_closed_capture_owners\["[0-9]+-[a-z0-9]*"\] = true; if omarchy_capture_owner == "[0-9]+-[a-z0-9]*" then |if not omarchy_closed_capture_owners\["[0-9]+-[a-z0-9]*"\] then omarchy_capture_owner = "[0-9]+-[a-z0-9]*"; )hl\.window_rule\(\{ name = "omarchy-remote-screen-share", match = \{ class = "\.\*" \}, no_screen_share = false, enabled = (true|false) \}\); end$'
+if [[ \$lua =~ \$assert_re ]]; then
+  lua=\${lua//omarchy_capture_owner/omarchy_test_capture_owner}
+  lua=\${lua//omarchy_closed_capture_owners/omarchy_test_closed_capture_owners}
+  exec $(printf "%q" "$real_hyprctl") eval "assert(omarchy_test_capture_run == \"$(printf "%s" "$run_id")\"); \$lua"
+elif [[ \$lua =~ \$mutate_re ]]; then
+  lua=\${lua//'name = "omarchy-remote-screen-share"'/'name = "omarchy-test-remote-screen-share"'}
+  lua=\${lua//'match = { class = ".*" }'/'match = { class = "^omarchy-remote-session-test-never-match$" }'}
+  lua=\${lua//omarchy_capture_owner/omarchy_test_capture_owner}
+  lua=\${lua//omarchy_closed_capture_owners/omarchy_test_closed_capture_owners}
+  exec $(printf "%q" "$real_hyprctl") eval "if omarchy_test_capture_run == \"$(printf "%s" "$run_id")\" then \$lua end"
+else
+  echo "unexpected hyprctl eval payload in remote-session test: \$lua" >&2
+  exit 1
+fi
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/hyprctl"
 
-require_command jq
-require_command grim
-
-TMPDIR=$(mktemp -d)
-result="$TMPDIR/result.json"
-log="$TMPDIR/quickshell.log"
-config_dir="$TMPDIR/remote-session"
-mkdir -p "$config_dir" "$TMPDIR/home" "$TMPDIR/bin"
-cp "$SHELL_TEST_DIR/fixtures/remote-session/shell.qml" "$config_dir/shell.qml"
-
-# A stand-in for the real server: the probe matches it by process name, so it
-# must stay a script called gliff-server rather than exec into sleep, and it
-# takes its sleep down with it when killed. Its ssh peer comes from the
-# environment the fixture launches it with. It cannot capture the screen, so
-# the fixture uses grim for the screencast event.
-cat >"$TMPDIR/bin/gliff-server" <<'SH'
+# Launch the stub directly under a per-test process name so no process named
+# gliff-server is ever visible to a live omarchy-shell, and a real gliff-server
+# session cannot break this fixture's idle or peer assertions.
+cat >"$QML_FIXTURE_TMP/bin/$stub_name" <<'SH'
 #!/bin/bash
 sleep 30 &
 trap 'kill $!' TERM EXIT
 wait $!
 SH
+chmod +x "$QML_FIXTURE_TMP/bin/$stub_name"
 
-chmod +x "$TMPDIR/bin/gliff-server"
-
-OMARCHY_PATH="$ROOT" \
-OMARCHY_QML_TEST_RESULT="$result" \
-OMARCHY_QML_TEST_STUB_PID="$TMPDIR/stub.pid" \
-OMARCHY_QML_TEST_FRAME="$TMPDIR/frame.png" \
-HOME="$TMPDIR/home" \
-XDG_CONFIG_HOME="$TMPDIR/home/.config" \
-XDG_CACHE_HOME="$TMPDIR/home/.cache" \
-XDG_STATE_HOME="$TMPDIR/home/.local/state" \
-QML2_IMPORT_PATH="$ROOT/shell${QML2_IMPORT_PATH:+:$QML2_IMPORT_PATH}" \
-QML_IMPORT_PATH="$ROOT/shell${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
-PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
-  quickshell -p "$config_dir" --no-color >"$log" 2>&1 &
-QS_PID=$!
-
-for _ in {1..150}; do
-  [[ -s $result ]] && break
-  if ! kill -0 "$QS_PID" 2>/dev/null; then
-    sed -n '1,160p' "$log" >&2
-    fail "remote session quickshell exited before writing result"
-  fi
-  sleep 0.1
-done
-
-[[ -s $result ]] || {
-  sed -n '1,160p' "$log" >&2
-  fail "remote session service test timed out"
-}
-
-if ! jq -e '.ok == true' "$result" >/dev/null; then
-  jq . "$result" >&2
-  sed -n '1,160p' "$log" >&2
-  fail "remote session service tracks a gliff-server session"
+cat >"$QML_FIXTURE_TMP/bin/pgrep" <<SH
+#!/bin/bash
+if [[ \${1:-} == "-x" && \${2:-} == "-u" && \${4:-} == "gliff-server" ]] && (( \$# == 4 )); then
+  exec $(printf "%q" "$real_pgrep") -x -u "\$3" $(printf "%q" "$stub_name")
+else
+  exec $(printf "%q" "$real_pgrep") "\$@"
 fi
-pass "remote session service tracks a gliff-server session"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/pgrep"
 
-[[ -s $TMPDIR/frame.png ]] || fail "the fixture raised screencast events through grim"
+rule_initialized=1
+eval_hyprctl "omarchy_test_capture_run = \"$run_id\"; omarchy_test_capture_owner = nil; omarchy_test_closed_capture_owners = nil; omarchy_test_capture_rule = hl.window_rule({ name = \"omarchy-test-remote-screen-share\", match = { class = \"^omarchy-remote-session-test-never-match$\" }, enabled = false })"
+
+OMARCHY_QML_TEST_STUB_BIN="$QML_FIXTURE_TMP/bin/$stub_name" \
+OMARCHY_QML_TEST_STUB_PID="$QML_FIXTURE_TMP/stub.pid" \
+OMARCHY_QML_TEST_FRAME="$QML_FIXTURE_TMP/frame.png" \
+  run_qml_fixture remote-session "remote session service tracks a gliff-server session"
+
+[[ -s $QML_FIXTURE_TMP/frame.png ]] || fail "the fixture raised screencast events through grim"
 pass "the fixture raised screencast events through grim"
-

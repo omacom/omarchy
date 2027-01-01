@@ -47,6 +47,7 @@ cat >"$tmp/reset" <<'SH'
 set -euo pipefail
 source "$TMP/functions"
 TOP_MNT=$TMP/top
+ESP_MNT=$TMP/esp-mount
 NEXT_NAME=@omarchy-reset-next
 PROVISIONING_DIR=/var/lib/omarchy/provisioning
 LOG_FILE=$TMP/reset.log
@@ -72,13 +73,22 @@ sync() { :; }
 mountpoint() { return 0; }
 mount() { echo "mount $*" >>"$TMP/calls"; }
 umount() { :; }
-chroot() { echo "chroot ${*:2}" >>"$TMP/calls"; }
+chroot() {
+  echo "chroot ${*:2}" >>"$TMP/calls"
+  # A systemd-boot install's image and the default it defers to activation.
+  if [[ $* == *omarchy-boot-switch* ]]; then
+    mkdir -p "$ESP_MNT/EFI/Linux" "$ESP_MNT/loader"
+    : >"$ESP_MNT/EFI/Linux/omarchy-new.efi"
+    echo omarchy-new.efi >"$TOP_MNT/@omarchy-boot-next/pending-default"
+  fi
+}
 reset_limine_config() { echo "limine menu reset" >>"$TMP/calls"; }
 verify_limine_hashes() { :; }
 
 btrfs() {
   case "$1 $2" in
     "subvolume snapshot") cp -a "$3" "$4" ;;
+    "subvolume create") mkdir -p "${!#}" ;;
     "subvolume delete") rm -rf "${!#}" ;;
     "subvolume show") return 1 ;;
   esac
@@ -91,6 +101,10 @@ mv() {
   fi
   if [[ -e $TMP/activate-fail && $1 == "$TOP_MNT/$NEXT_NAME" ]]; then
     echo "mv: the fixture refuses the activation" >&2
+    return 1
+  fi
+  if [[ -e $TMP/default-fail && " $* " == *"/loader.conf.omarchy-reset "* ]]; then
+    echo "mv: the fixture refuses the boot default" >&2
     return 1
   fi
   if [[ -e $TMP/restore-fail && $1 == "$TOP_MNT"/@omarchy-old-* ]]; then
@@ -174,10 +188,16 @@ fixture() {
   : >"$tmp/reset.log"
 }
 
+# The real omarchy-boot-partitions reads the factory root's fstab, as on a machine.
+mkdir -p "$tmp/helpers"
+ln -sfn "$ROOT/bin/omarchy-boot-partitions" "$tmp/helpers/omarchy-boot-partitions"
+printf '#!/bin/bash\necho limine\n' >"$tmp/helpers/omarchy-boot-backend"
+chmod +x "$tmp/helpers/omarchy-boot-backend"
+
 run() {
   local mode=$1 platform=$2
   TMP=$tmp ROOT=$ROOT MODE=$mode CURRENT=$current_password DEVICE=${DEVICE-$device} TEST_DISPATCH=${TEST_DISPATCH:-} \
-    OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT=$lifecycle PATH="$tmp/$platform/bin:$PATH" \
+    OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT=$lifecycle PATH="$tmp/$platform/bin:$tmp/helpers:$PATH" \
     bash "$tmp/reset" >"$tmp/out" 2>&1
 }
 
@@ -193,9 +213,12 @@ untouched() {
 # x86: the generic Limine UKI path, with boot-package entrypoints on disk that
 # would record themselves if they ran.
 fixture
+mkdir "$tmp/top/@tmp"
+touch "$tmp/top/@tmp/unrelated"
 run owner x86 && [[ $(cat "$tmp/out") == "generic" ]] || fail "x86: the reset boot step is generic" "$(cat "$tmp/out")"
 run reset x86 || fail "x86: an encrypted reset stages" "$(cat "$tmp/out" "$tmp/reset.log")"
 activated || fail "x86: the factory root is activated"
+[[ -f $tmp/top/@tmp/unrelated ]] || fail "reset leaves an unrelated @tmp alone"
 grep -qx 'chroot /usr/bin/limine-update' "$tmp/calls" || fail "x86: limine-update rebuilds the factory root's UKI" "$(cat "$tmp/calls")"
 [[ -f $tmp/top/@/etc/omarchy/provisioning.key && -f $tmp/top/@/etc/limine-entry-tool.d/99-omarchy-provisioning-unlock.conf &&
   -f $tmp/top/@/etc/mkinitcpio.conf.d/99-omarchy-provisioning-key.conf ]] || fail "x86: the UKI carries the reset's auto-unlock"
@@ -204,17 +227,83 @@ grep -qx 'chroot /usr/bin/limine-update' "$tmp/calls" || fail "x86: limine-updat
 ! grep -q '^reset-' "$tmp/calls" || fail "x86: no boot-package entrypoint runs" "$(cat "$tmp/calls")"
 pass "x86: dispatch is a no-op and the generic Limine UKI path resets the machine"
 
-# A failed activation on the generic path puts the previous root back and
-# revokes the throwaway slot. The ESP already holds the factory root's UKI, so
-# the screen says to rebuild the boot files rather than claiming nothing changed.
+fixture
+mkdir "$tmp/top/@tmp"
+echo "UUID=abc /tmp btrfs subvol=/@tmp 0 0" >>"$tmp/top/@factory/etc/fstab"
+if run reset x86; then fail "a factory mount cannot take over an unrelated @tmp"; fi
+untouched || fail "the @tmp conflict leaves the old root active"
+pass "a conflicting @tmp stops reset before activation"
+
+# A factory root installed with systemd-boot is built by its own install, into
+# a boot store of its own that replaces this system's once it is at @.
+fixture
+mkdir -p "$tmp/top/@factory/usr/lib/snapper/plugins" "$tmp/top/@omarchy-boot" "$tmp/top/@tmp"
+printf 'UUID=abc\t/tmp\tbtrfs\trw,relatime,nosuid,nodev,subvol=/@tmp\t0\t0\n' >>"$tmp/top/@factory/etc/fstab"
+setfattr -n user.omarchy.tmp -v 1 "$tmp/top/@tmp"
+touch "$tmp/top/@tmp/old-temp-file"
+mkdir "$tmp/top/@tmp-next"
+touch "$tmp/top/@factory/usr/lib/snapper/plugins/20-omarchy-boot"
+touch "$tmp/top/@omarchy-boot/old-owner-image"
+run reset x86 || fail "x86 systemd-boot: an encrypted reset stages" "$(cat "$tmp/out" "$tmp/reset.log")"
+activated || fail "x86 systemd-boot: the factory root is activated"
+[[ -d $tmp/top/@tmp && ! -e $tmp/top/@tmp/old-temp-file && -d $tmp/top/@tmp-next && $(stat -c %a "$tmp/top/@tmp") == 1777 ]] &&
+  compgen -G "$tmp/top/@omarchy-old-tmp-*/old-temp-file" >/dev/null ||
+  fail "x86 systemd-boot: the old temp files leave with the old root" "$(ls "$tmp/top")"
+grep -qx 'chroot env OMARCHY_PATH=/usr/share/omarchy OMARCHY_BOOT_DEFER_DEFAULT=1 /usr/bin/omarchy-boot-switch install --no-efi-register' "$tmp/calls" ||
+  fail "x86 systemd-boot: the factory root's own install builds its boot images" "$(cat "$tmp/calls")"
+! grep -q 'limine' "$tmp/calls" || fail "x86 systemd-boot: nothing of Limine runs" "$(cat "$tmp/calls")"
+grep -q "mount --bind $tmp/top/@omarchy-boot-next $tmp/top/@omarchy-reset-next/var/lib/omarchy/boot" "$tmp/calls" ||
+  fail "x86 systemd-boot: the build gets a fresh boot store" "$(cat "$tmp/calls")"
+[[ -d $tmp/top/@omarchy-boot && ! -e $tmp/top/@omarchy-boot/old-owner-image && ! -e $tmp/top/@omarchy-boot-next ]] ||
+  fail "x86 systemd-boot: the fresh store replaces the old owner's" "$(ls -R "$tmp/top" | head -20)"
+[[ $(cat "$tmp/top/@/etc/cmdline.d/99-omarchy-provisioning-unlock.conf") == 'cryptkey=rootfs:/etc/omarchy/provisioning.key' &&
+  ! -e $tmp/top/@/etc/limine-entry-tool.d/99-omarchy-provisioning-unlock.conf ]] ||
+  fail "x86 systemd-boot: the auto-unlock is in systemd-boot's command line"
+[[ $(sed -n 's/^default //p' "$tmp/esp-mount/loader/loader.conf") == omarchy-new.efi ]] ||
+  fail "x86 systemd-boot: the factory root's default is current"
+pass "x86: a factory root installed with systemd-boot resets onto a fresh boot store"
+
+# Making that default current is part of activation: failing, the old root is
+# back at @, its boot files and boot store as they were, before anything is
+# retired or the reset reports success. Single-ESP, as most machines are.
+fixture
+rm -rf "$tmp/esp-mount"
+mkdir -p "$tmp/top/@factory/usr/lib/snapper/plugins" "$tmp/top/@omarchy-boot" "$tmp/esp-mount/loader"
+mkdir "$tmp/top/@tmp"
+setfattr -n user.omarchy.tmp -v 1 "$tmp/top/@tmp"
+touch "$tmp/top/@tmp/running"
+touch "$tmp/top/@factory/usr/lib/snapper/plugins/20-omarchy-boot" "$tmp/top/@omarchy-boot/old-owner-image" "$tmp/default-fail"
+printf 'default omarchy-old.efi\n' >"$tmp/esp-mount/loader/loader.conf"
+! run reset x86 || fail "x86 systemd-boot: a default that can't be made current fails the reset"
+[[ -f $tmp/top/@tmp/running ]] || fail "failed activation puts the running temp files back"
+untouched || fail "x86 systemd-boot: the old root is back at @ and the throwaway slot is gone" "$(ls "$tmp/top") $(cat "$tmp/slots")"
+[[ -f $tmp/top/@omarchy-boot/old-owner-image && ! -e $tmp/top/@omarchy-boot-next ]] ||
+  fail "x86 systemd-boot: the old boot store isn't retired" "$(ls -R "$tmp/top" | head -20)"
+[[ $(cat "$tmp/esp-mount/loader/loader.conf") == 'default omarchy-old.efi' && ! -e $tmp/esp-mount/loader/loader.conf.omarchy-reset ]] ||
+  fail "x86 systemd-boot: loader.conf is this system's again" "$(ls "$tmp/esp-mount/loader"; cat "$tmp/esp-mount/loader/loader.conf")"
+rm -f "$tmp/default-fail"
+pass "x86: a factory default that can't be made current puts the old root and its loader.conf back"
+
+fixture
+mkdir -p "$tmp/top/@factory/usr/lib/snapper/plugins" "$tmp/top/@omarchy-boot"
+touch "$tmp/top/@factory/usr/lib/snapper/plugins/20-omarchy-boot"
+touch "$tmp/top/@omarchy-boot/old-owner-image" "$tmp/activate-fail"
+if run reset x86; then fail "x86 systemd-boot: a failed activation fails the reset"; fi
+untouched || fail "x86 systemd-boot: a failed activation puts the previous root back"
+[[ -f $tmp/top/@omarchy-boot/old-owner-image && ! -e $tmp/top/@omarchy-boot-next ]] ||
+  fail "x86 systemd-boot: a failed reset keeps this system's store and drops the new one" "$(ls "$tmp/top")"
+pass "x86: a failed systemd-boot reset keeps this system's boot store"
+
+# A failed activation on the generic path puts the previous root back,
+# restores its boot files on the ESP and revokes the throwaway slot.
 fixture
 touch "$tmp/activate-fail"
 if run reset x86; then fail "x86: a failed activation fails the reset"; fi
 untouched || fail "x86: a failed activation puts the previous root back and revokes the throwaway slot" "$(ls "$tmp/top"; cat "$tmp/slots")"
 ! grep -q '^reset-' "$tmp/calls" || fail "x86: a failed activation runs no boot-package entrypoint" "$(cat "$tmp/calls")"
-grep -q "run 'sudo limine-update' before rebooting" "$tmp/screen" ||
-  fail "x86: a failed activation says the boot files need rebuilding" "$(cat "$tmp/screen")"
-pass "x86: a failed activation puts the previous root back, revokes the throwaway slot and says to rebuild the boot files"
+grep -q 'the current root is back at @' "$tmp/screen" && grep -q "Restored this system's boot files" "$tmp/screen" ||
+  fail "x86: a failed activation says the current root is back and its boot files restored" "$(cat "$tmp/screen")"
+pass "x86: a failed activation puts the previous root back, restores its boot files and revokes the throwaway slot"
 
 # Apple: the boot package prepares and verifies the factory root before the
 # throwaway slot exists, and gets the key only once the factory root is active.
