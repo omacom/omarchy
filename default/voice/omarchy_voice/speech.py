@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import array
+from contextlib import suppress
 import ctypes
 from ctypes import POINTER, Structure, c_bool, c_char_p, c_double, c_float, c_size_t, c_uint32, c_void_p
 from functools import cache
@@ -87,7 +88,8 @@ def stream(text: str, voice: str, cancelled: Callable[[], bool] | None = None) -
   def work() -> None:
     try:
       with _turn:
-        os.sched_setaffinity(0, _fast_cores())  # of this thread, and those the voice starts
+        with suppress(OSError):  # a core can have gone since
+          os.sched_setaffinity(0, _fast_cores())  # for this thread, and those the voice starts
         _speaker().say(text, voice, heard)
       sound.put(None)
     except Exception as error:
