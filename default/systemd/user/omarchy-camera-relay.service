@@ -1,5 +1,7 @@
 [Unit]
 Description=Omarchy webcam relay and image tuning
+# SSH and lingering user managers can start PipeWire before logind grants camera access.
+PartOf=graphical-session.target
 # Open the v4l2loopback output side before WirePlumber probes V4L2 devices at
 # login so WirePlumber immediately sees Video Capture and exposes the webcam
 # without needing a root udevadm trigger.
@@ -18,4 +20,4 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-WantedBy=pipewire.service
+WantedBy=graphical-session.target
