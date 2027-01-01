@@ -7,6 +7,7 @@ import errno
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tty
@@ -15,6 +16,7 @@ from heapq import merge
 
 SGR = re.compile(rb"\x1b\[[0-9;:]*m")
 LINK = re.compile(rb"\x1b]8;[^\x00-\x1f\x7f;]*;([^\x00-\x1f\x7f]*)(?:\x1b\\|\x07)")
+PAGING = sys.stdout.isatty() and os.getenv("BAT_PAGING") != "never"
 
 
 def markers(pattern, data):
@@ -68,14 +70,34 @@ def highlight(command, text):
     return bytes(data)
 
 
+def run_pager(command, data):
+  interrupted = False
+
+  def on_interrupt(*_):
+    nonlocal interrupted
+    interrupted = True
+
+  if PAGING:
+    # Let the pager restore the terminal. A handler resets on exec, SIG_IGN does not.
+    signal.signal(signal.SIGINT, on_interrupt)
+  status = subprocess.run(command, input=data).returncode
+
+  # less -K exits with 2 on Ctrl+C. man reports a command failure if we
+  # return that code or 130 instead of terminating by signal.
+  if interrupted and (status == -signal.SIGINT or (status == 2 and os.path.basename(command[0]) == "less")):
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    signal.raise_signal(signal.SIGINT)
+  sys.exit(status)
+
+
 def display(data, pager):
   # Passing the result through bat again splits one link into several
   # clickable regions at color changes. Send it straight to the pager.
-  if pager and sys.stdout.isatty() and os.getenv("BAT_PAGING") != "never":
+  if pager and PAGING:
     if pager == ["less"]:
       pager.append("-RK" if os.getenv("BAT_PAGING") == "always" else "-RFK")
     try:
-      sys.exit(subprocess.run(pager, input=data).returncode)
+      run_pager(pager, data)
     except OSError:
       # Match bat's direct output when the configured pager cannot start.
       pass
@@ -97,7 +119,7 @@ if not targets or targets[-1]:
   if pager is None:
     # Ignore only the malformed value. A configured bat pager outranks PAGER.
     os.environ[pager_var] = ""
-  sys.exit(subprocess.run(bat, input=plain).returncode)
+  run_pager(bat, plain)
 else:
   colored = highlight(bat + ["--paging=never", "--wrap=never"], plain)
   lines = colored.split(b"\n")

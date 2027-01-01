@@ -38,19 +38,22 @@ pass "man pages drop both ends of an unmappable link"
 echo --color=never >"$BAT_CONFIG_PATH"
 python3 -I - "$linked" "$colored" <<'PY'
 import os
+import signal
 import subprocess
 import sys
 import tty
 
 page, colored = [(arg + "\n").encode() for arg in sys.argv[1:]]
 
-def render(text=page, **settings):
+def render(text=page, expected=0, **settings):
   master, slave = os.openpty()
   with os.fdopen(master, "rb", buffering=0) as output, os.fdopen(slave, "wb") as terminal:
     tty.setraw(slave)
     os.set_blocking(master, False)
     env = dict(os.environ, **settings)
-    subprocess.run([env["MANPAGER"]], input=text, stdout=terminal, env=env, check=True, timeout=5)
+    result = subprocess.run([env["MANPAGER"]], input=text, stdout=terminal, env=env,
+                            start_new_session=True, timeout=5)
+    assert result.returncode == expected, (result.returncode, expected)
     return output.read(4096)
 
 assert render() == page, "bat --color=never"
@@ -66,5 +69,21 @@ assert render(NO_COLOR="1") == page, "NO_COLOR"
 assert render(BAT_PAGING="auto", BAT_PAGER="", PAGER="false") == colored, "empty pager"
 assert render(BAT_PAGING="auto", BAT_PAGER="bad '") == colored, "malformed BAT_PAGER"
 assert render(BAT_PAGING="auto", PAGER='bad "') == colored, "malformed PAGER"
+
+# The viewer leads its own session, so the pager can interrupt it once ready.
+interrupt = """python3 -I -c '
+import os, signal, sys
+assert signal.getsignal(signal.SIGINT) != signal.SIG_IGN
+os.kill(os.getpgrp(), signal.SIGINT)
+if sys.argv[1:] == ["quit"]:
+  signal.signal(signal.SIGINT, signal.SIG_DFL)
+  signal.raise_signal(signal.SIGINT)
+sys.stdout.buffer.write(sys.stdin.buffer.read())
+'"""
+for text in (page, b"plain\n"):
+  assert render(text, BAT_PAGING="auto", PAGER=interrupt) == render(text), "Ctrl+C while paging"
+render(BAT_PAGING="auto", PAGER=interrupt + " quit", expected=-signal.SIGINT)
+for code in (2, 130):
+  render(BAT_PAGING="auto", PAGER=f"sh -c 'exit {code}'", expected=code)
 PY
-pass "man pages respect bat colors and pager settings"
+pass "man pages respect bat colors, pager settings and Ctrl+C"
