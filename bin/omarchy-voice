@@ -298,6 +298,13 @@ status)
   show_status "$@"
   ;;
 setup)
+  local_ai_status="$HOME/.local/state/omarchy/agent-local/status.json"
+  keep_active_args=()
+  if [[ -f $local_ai_status ]]; then
+    while IFS= read -r active_recipe; do
+      [[ -n $active_recipe ]] && keep_active_args+=(--keep-active "$active_recipe")
+    done < <(jq -r '.models // {} | to_entries[] | select(.value.kind == "voice" and (.value.unit == "active" or .value.unit == "activating")) | .key' "$local_ai_status" 2>/dev/null || true)
+  fi
   if (( $# > 0 )); then
     omarchy-models use "$@"
   else
@@ -308,7 +315,7 @@ setup)
       omarchy-models use best voice --language "$language"
     fi
   fi
-  if ! run_py language --clean-up; then
+  if ! run_py language --clean-up "${keep_active_args[@]}"; then
     omarchy-i18n voice.cleanupDeferred >&2
   fi
   ;;

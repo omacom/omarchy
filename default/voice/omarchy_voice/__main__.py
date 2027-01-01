@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from .brain import agent_arguments, default_agent
+from .client import hold_server_main
 from .conversation import kept
 from .engine import (
   collect_doctor_report,
@@ -57,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
   language_mode.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
+  p_language.add_argument("--keep-active", action="append", default=[], help=argparse.SUPPRESS)
 
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
   p_say.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
@@ -69,8 +71,15 @@ def main(argv: list[str] | None = None) -> int:
   p_doc.add_argument("--voice", default="", help=argparse.SUPPRESS)
 
   sub.add_parser("agent-arguments", help=argparse.SUPPRESS)
+  p_hold = sub.add_parser("hold-server", help=argparse.SUPPRESS)
+  p_hold.add_argument("recipe")
+  p_hold.add_argument("--socket", default=None)
+  p_hold.add_argument("--owner-dir", default=None)
 
   args = parser.parse_args(argv)
+
+  if args.cmd == "hold-server":
+    return hold_server_main(args.recipe, args.socket, args.owner_dir)
 
   if args.cmd == "agent-arguments":
     agent = default_agent()
@@ -84,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
           p_language.error("--desktop-change requires an Omarchy language code")
         desktop_voice_language_changed(args.code)
       elif args.clean_up:
-        finish_voice_setup()
+        finish_voice_setup(keep_active=args.keep_active)
       elif args.install and not args.token:
         language = language_code(args.code) if args.code else voice_language()
         if not known_language(language):

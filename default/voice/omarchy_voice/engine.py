@@ -53,12 +53,12 @@ from .brain import (
   voice_model_status,
 )
 from .client import (
-  ModelHold,
+  LocalServer,
   VoiceAPIClient,
   VoiceEndpoint,
   VoiceServerBusy,
+  cached_voice_names,
   discover_voice_model,
-  ensure_voice_model_running,
   installed_voice_languages,
 )
 from .confirmation import Confirmation, accepts_answer, display_command
@@ -504,7 +504,45 @@ def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
         data["voice_offers"] = {code: offer for code, offer in offers.items() if code != language}
 
 
-def finish_voice_setup() -> None:
+def stop_idle_voice_models(
+  only_recipes: Iterable[str] | None = None,
+  exclude_recipes: Iterable[str] = (),
+) -> None:
+  """Stop unshared local voice models left running by setup without touching text LLMs."""
+  models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
+  if not models_bin:
+    return
+  models = voice_model_status().get("models")
+  if not isinstance(models, dict):
+    return
+  allowed = set(only_recipes) if only_recipes is not None else None
+  excluded = set(exclude_recipes)
+  for recipe, entry in models.items():
+    if recipe in excluded or (allowed is not None and recipe not in allowed):
+      continue
+    if (
+      isinstance(entry, dict)
+      and entry.get("kind") == "voice"
+      and entry.get("unit") in ("active", "activating")
+      and not entry.get("shared")
+    ):
+      try:
+        res = subprocess.run(
+          [models_bin, "stop", "--unless-used", recipe],
+          stdin=subprocess.DEVNULL,
+          stdout=subprocess.PIPE,
+          stderr=subprocess.STDOUT,
+          text=True,
+          timeout=35.0,
+          check=False,
+        )
+        if res.returncode != 0:
+          print(f"omarchy-voice: stop --unless-used {recipe} failed: {(res.stdout or '').strip()}", file=sys.stderr)
+      except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"omarchy-voice: stop --unless-used {recipe} error: {exc}", file=sys.stderr)
+
+
+def finish_voice_setup(keep_active: Iterable[str] = ()) -> None:
   with _voice_preferences() as data:
     offers = data.get("voice_offers", {})
     if offers:
@@ -513,7 +551,10 @@ def finish_voice_setup() -> None:
         code: offer for code, offer in offers.items()
         if not any(language_matches(codes, code) for codes in installed)
       }
-  clean_up_voices()
+  try:
+    clean_up_voices()
+  finally:
+    stop_idle_voice_models(exclude_recipes=keep_active)
 
 
 def save_voice_language(value: str) -> str:
@@ -635,18 +676,23 @@ def list_available_voices() -> list[str]:
       voices.append(plugin)
       seen.add(plugin.lower())
   endpoint = discover_voice_model(session_language())
-  if endpoint is not None and endpoint.unit == "active":
-    client = VoiceAPIClient(endpoint)
-    try:
-      props = client.connect()
-      for name in props.get("voices") or []:
-        if isinstance(name, str) and name.strip() and name.strip().lower() not in seen:
-          voices.append(name.strip())
-          seen.add(name.strip().lower())
-    except Exception:
-      pass
-    finally:
-      client.close()
+  if endpoint is not None:
+    advertised: list[str] = []
+    if endpoint.unit == "active":
+      client = VoiceAPIClient(endpoint)
+      try:
+        props = client.connect()
+        advertised = [n.strip() for n in (props.get("voices") or []) if isinstance(n, str) and n.strip()]
+      except Exception:
+        advertised = []
+      finally:
+        client.close()
+    if not advertised:
+      advertised = cached_voice_names(endpoint.recipe)
+    for name in advertised:
+      if name.lower() not in seen:
+        voices.append(name)
+        seen.add(name.lower())
   return voices
 
 
@@ -987,8 +1033,11 @@ class VoiceEngine:
     language: str = "en",
     requested_language: str | None = None,
     greet_after_secs: float | None = None,
+    pending_server: LocalServer | None = None,
   ) -> None:
     self.client = client
+    self._pending_server = pending_server
+    self._client_lock = threading.Lock()
     self.brain = brain
     self.player = player
     self.overlay = overlay
@@ -1294,9 +1343,61 @@ class VoiceEngine:
     finally:
       finished.set()
 
-  def _stt_pcm(self, pcm: bytes) -> bytes:
+  def _promote_pending_server(self):
+    """Promote a ready LocalServer onto self.client. Call only on the run_frames thread."""
+    pending = self._pending_server
+    if pending is None:
+      return None
+    srv = pending.ready_client()
+    if srv is not None:
+      old = self.client
+      swapped = False
+      with self._client_lock:
+        if self._pending_server is pending:
+          self.client = srv
+          self._pending_server = None
+          swapped = True
+      if swapped:
+        old.reset_vad()
+        srv.reset_vad()
+        _vlog("server_hot_swap", recipe=srv.endpoint.recipe)
+        return srv
+      return None
+    if pending.failed:
+      failed = False
+      with self._client_lock:
+        if self._pending_server is pending:
+          self._pending_server = None
+          failed = True
+      if failed:
+        _vlog("server_wake_failed", error=pending.error)
+    return None
+
+  def _resolve_tts_client(self, language: str, cancelled: Callable[[], bool], deadline: float | None = None):
+    with self._client_lock:
+      client = self.client
+      pending = self._pending_server
+    plugin = find_voice_plugin(self.voice)
+    if (plugin is not None and voice_plugin_speaks(plugin, language)) or speech.speaks(self.voice, language):
+      return client
+    if language_matches(getattr(client, "tts_languages", ()), language) or pending is None:
+      return client
+    if (srv := pending.ready_client()) is not None:
+      return srv
+    limit = deadline if deadline is not None else time.monotonic() + 15.0
+    while not cancelled() and time.monotonic() < limit:
+      step = min(0.05, max(0.0, limit - time.monotonic()))
+      srv = pending.wait_ready(timeout=step)
+      if srv is not None:
+        return srv
+      if pending.failed:
+        return client
+    return pending.ready_client() or client
+
+  def _stt_pcm(self, pcm: bytes, client=None) -> bytes:
     # What comes with Omarchy hears quiet speech as it is.
-    if self.mic_preamp_gain <= 1.0 or getattr(self.client, "endpoint", None) is hearing.ENDPOINT:
+    target = client if client is not None else self.client
+    if self.mic_preamp_gain <= 1.0 or getattr(target, "endpoint", None) is hearing.ENDPOINT:
       return pcm
     return normalize_utterance_pcm(pcm)
 
@@ -1362,18 +1463,19 @@ class VoiceEngine:
         return
       self.overlay.update(active=True, phase="thinking", assistant_text="")
       raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
-      stt_pcm = self._stt_pcm(pcm_bytes)
+      stt_client = self.client
+      stt_pcm = self._stt_pcm(pcm_bytes, stt_client)
       t_stt = time.monotonic()
       preview = prepared or self._preview_worker
       while True:
         try:
-          if isinstance(self.client, VoiceAPIClient):
-            user_text, detected = self.client.transcribe_with_language(stt_pcm, SAMPLE_RATE, self.language)
+          if isinstance(stt_client, VoiceAPIClient):
+            user_text, detected = stt_client.transcribe_with_language(stt_pcm, SAMPLE_RATE, self.language)
             if (detected and detected.split("-")[0] != self.language.split("-")[0]
-                and language_matches(self.client.tts_languages, detected)):
+                and language_matches(stt_client.tts_languages, detected)):
               language = detected
           else:
-            user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
+            user_text = stt_client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
           break
         except VoiceServerBusy:
           if preview is None or time.monotonic() - t_stt >= 30.0:
@@ -1562,6 +1664,8 @@ class VoiceEngine:
 
   def _greeting(self) -> str:
     """Something to open with, where it can be talked over and is in the language she speaks."""
+    if self._pending_server is not None:
+      return ""
     greetings = voice_phrase(self.language, "voice.greetings")
     translated = language_matches(("en",), self.language) or greetings != voice_phrase("en", "voice.greetings")
     return random.choice(greetings.split("|")) if translated and self.allow_barge_in and self._can_speak(self.language) else ""
@@ -1647,10 +1751,11 @@ class VoiceEngine:
       utterance.extend(frame)
       if silent * FRAME_MS >= self.min_silence_secs * 1000 and not rejected():
         self._confirmation_frames = None
-        pcm = self._stt_pcm(bytes(utterance))
-        if isinstance(self.client, VoiceAPIClient):
-          return self.client.transcribe_with_language(pcm, SAMPLE_RATE, language)[0]
-        return self.client.transcribe(pcm, sample_rate=SAMPLE_RATE)
+        confirm_client = self.client
+        pcm = self._stt_pcm(bytes(utterance), confirm_client)
+        if isinstance(confirm_client, VoiceAPIClient):
+          return confirm_client.transcribe_with_language(pcm, SAMPLE_RATE, language)[0]
+        return confirm_client.transcribe(pcm, sample_rate=SAMPLE_RATE)
     return ""
 
   def _speak_brain_turn(
@@ -1704,9 +1809,18 @@ class VoiceEngine:
 
   def _can_speak(self, language: str) -> bool:
     plugin = find_voice_plugin(self.voice)
-    return (plugin is not None and voice_plugin_speaks(plugin, language)) or speech.speaks(self.voice, language) or language_matches(
-      getattr(self.client, "tts_languages", ("en",)), language,
-    )
+    if (plugin is not None and voice_plugin_speaks(plugin, language)) or speech.speaks(self.voice, language):
+      return True
+    with self._client_lock:
+      client = self.client
+      pending = self._pending_server
+    if language_matches(getattr(client, "tts_languages", ("en",)), language):
+      return True
+    if pending is None or pending.failed:
+      return False
+    if (srv := pending.ready_client()) is not None:
+      return language_matches(getattr(srv, "tts_languages", ("en",)), language)
+    return language_matches((self.language,), language)
 
   def _speak_stream(
     self,
@@ -1735,12 +1849,12 @@ class VoiceEngine:
     filler_lock = threading.Lock()
     real_clause_started = False
     filler_sent = False
+    degraded = False
+    wake_deadline: float | None = None
     tts_error: list[Exception] = []
 
     def cancelled() -> bool:
       return worker_done.is_set() or not self._is_current_turn(turn_id, turn_cancel)
-
-    speech_client = self.client if prepared is None else PreviewSpeechClient(self.client, prepared, cancelled)
 
     def emit_filler(phrase: str) -> None:
       nonlocal filler_sent
@@ -1759,6 +1873,7 @@ class VoiceEngine:
     synth_done = threading.Event()
 
     def synth_worker() -> None:
+      nonlocal degraded, wake_deadline
       try:
         while not cancelled():
           try:
@@ -1768,16 +1883,40 @@ class VoiceEngine:
           if item is None or cancelled():
             break
           clause, is_filler = item
+          # Drop a stale filler if the first real clause already arrived while waking.
+          if is_filler is True and first_clause_arrived.is_set():
+            continue
           pcm, sr = b"", 0
-          if speaks:
-            pcm, sr = synthesize_speech(
-              self.client if is_filler else speech_client,
-              clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled,
-              language=language if language != "en" or self.language != "en" else "",
+          if speaks and not degraded:
+            if wake_deadline is None:
+              wake_deadline = time.monotonic() + 15.0
+            tts_client = self._resolve_tts_client(language, cancelled, deadline=wake_deadline)
+            if cancelled():
+              break
+            plugin = find_voice_plugin(self.voice)
+            client_speaks = (
+              (plugin is not None and voice_plugin_speaks(plugin, language))
+              or speech.speaks(self.voice, language)
+              or language_matches(getattr(tts_client, "tts_languages", ("en",)), language)
             )
-            if not pcm:
-              if isinstance(is_filler, Confirmation):
-                confirmation_done.set()
+            if not client_speaks:
+              degraded = True
+            else:
+              target_client = tts_client if is_filler or prepared is None else PreviewSpeechClient(tts_client, prepared, cancelled)
+              pcm, sr = synthesize_speech(
+                target_client,
+                clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled,
+                language=language if language != "en" or self.language != "en" else "",
+              )
+              if not pcm and not isinstance(is_filler, Confirmation):
+                continue
+          if speaks and degraded:
+            if not isinstance(is_filler, Confirmation):
+              if is_filler is False:
+                self.overlay.update(
+                  active=True, phase="thinking", text_reply=True,
+                  assistant_text=" ".join(spoken_parts) or clause,
+                )
               continue
           if cancelled():
             continue
@@ -1893,12 +2032,12 @@ class VoiceEngine:
       if not self._stop_event.is_set() and self._saying is saying:
         self._saying = None
       return
-    if not speaks:
-      self.overlay.update(active=True, phase="thinking", assistant_text=full_reply)
+    if not speaks or degraded:
+      self.overlay.update(active=True, phase="thinking", text_reply=True, assistant_text=full_reply)
     if full_reply.strip():
       if record_history:
         self._remember(user_text, full_reply)
-      if self.once and not speaks:
+      if self.once and (not speaks or degraded):
         turn_cancel.wait(min(45.0, max(4.0, len(full_reply) / 9)))
 
   def _put_clause(
@@ -1942,21 +2081,33 @@ class VoiceEngine:
     greeted = self.greet_after_secs is None
     frames = iter(frame_iter)
 
-    self.overlay.update(
-      active=True,
-      phase="listening",
-      mode="once" if self.once else "live",
-      user_text="",
-      assistant_text=self.recognition_notice,
-      text_reply=bool(self.recognition_notice),
-      brain=self.brain.name,
-      aec=self.aec_active,
-    )
+    listening_announced = False
 
     try:
       for frame in frames:
         if self._stop_event.is_set():
           break
+
+        if not listening_announced:
+          listening_announced = True
+          self.overlay.update(
+            active=True,
+            phase="listening",
+            mode="once" if self.once else "live",
+            user_text="",
+            assistant_text=self.recognition_notice,
+            text_reply=bool(self.recognition_notice),
+            brain=self.brain.name,
+            aec=self.aec_active,
+          )
+
+        if (
+          self._pending_server is not None
+          and not in_speech
+          and barge_in_frames == 0
+          and not self._confirmation_active.is_set()
+        ):
+          self._promote_pending_server()
 
         now = time.monotonic()
         if self._confirmation_active.is_set():
@@ -2104,6 +2255,9 @@ class VoiceEngine:
             self.client.reset_vad()
             last_activity = time.monotonic()
             if had_enough_speech:
+              if self._pending_server is not None and self._promote_pending_server() is not None and prepared is not None:
+                prepared.cancel()
+                prepared = None
               self._start_turn(utterance, prepared)
               prepared = None
               if self.once:
@@ -2115,7 +2269,7 @@ class VoiceEngine:
             pre_roll.pop(0)
           if self._bg_task_count() > 0:
             last_activity = now
-          if not greeted and now - opened_at >= self.greet_after_secs:
+          if not greeted and self._pending_server is None and now - opened_at >= self.greet_after_secs:
             greeted = True
             if self._active_turn_id == 0 and (greeting := self._greeting()):  # nobody has said anything yet
               self._bg_completed.put(("", greeting, self.language))
@@ -2158,96 +2312,152 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
   if lock_fp is None:
     return 0
 
+  stop_event = threading.Event()
+  active_engine: VoiceEngine | None = None
+  active_capture: AudioCapture | None = None
+  active_client = None
+  server: LocalServer | None = None
+  overlay: ShellOverlayBridge | None = None
+
+  def _handle_sig(_signum, _frame) -> None:
+    # Lock-free & non-blocking: abort active HTTP calls and terminate pw-record
+    # so ducker/AEC context managers and server release finish well before SIGKILL.
+    stop_event.set()
+    if active_client is not None:
+      active_client.abort_all()
+    if server is not None:
+      server.abort_all()
+    if active_engine is not None:
+      active_engine.request_stop()
+    if active_capture is not None:
+      active_capture.request_stop()
+
+  signal.signal(signal.SIGTERM, _handle_sig)
+  signal.signal(signal.SIGINT, _handle_sig)
+
   try:
     offer_voice_install()
     requested_language = voice_language()
     language, selected = _session_voice(chosen_voice)
-    endpoint = ensure_voice_model_running(language, selected)
+    if selected is None:
+      raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
     english_fallback = language == "en" and not language_matches(("en",), requested_language)
-    allow_desktop_actions = not endpoint.remote and not english_fallback
+    allow_desktop_actions = not selected.remote and not english_fallback
     if speech.speaks(chosen_voice, language):
       speech.warm(chosen_voice)
-    with ModelHold(endpoint):
-      if endpoint is hearing.ENDPOINT:
-        client = hearing.hearing()
-        client.language = language.split("-")[0]
-      else:
-        client = VoiceAPIClient(endpoint)
-      brain = None
-      try:
-        client.connect()
-        if is_session_locked():
+
+    overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
+    # VoiceModel.normalizePhase renders "starting" as calm/idle until the first mic frame arrives.
+    overlay.update(
+      active=True,
+      phase="starting",
+      mode="once" if once else "live",
+      user_text="",
+      assistant_text="",
+      brain="",
+    )
+    if stop_event.is_set() or is_session_locked():
+      return 0
+
+    use_local_hearing = selected is hearing.ENDPOINT or (not selected.remote and hearing.hears(language))
+    pending_server: LocalServer | None = None
+    if selected is not hearing.ENDPOINT:
+      server = LocalServer(selected, runtime_dir=rdir)
+      server.start()
+      if use_local_hearing:
+        pending_server = server
+
+    brain = None
+    client = None
+    headphones = is_headphone_output()
+    aec = PipeWireAEC(enabled=True, state_dir=rdir)
+    ducker = AudioDucker(DUCK_PCT["headphones" if headphones else "speakers"])
+    try:
+      with ducker, aec:
+        if stop_event.is_set() or is_session_locked():
           return 0
+        capture = AudioCapture(
+          sample_rate=SAMPLE_RATE,
+          frame_samples=FRAME_SAMPLES,
+          target=aec.capture_target,
+          on_overflow=lambda n: _vlog("capture_overflow", dropped=n),
+          on_first_frame=lambda: overlay.update(active=True, phase="listening", aec=aec.active),
+        )
+        active_capture = capture
+        capture.start()
+
+        if use_local_hearing:
+          client = hearing.hearing()
+          client.language = language.split("-")[0]
+          client.connect()
+        else:
+          assert server is not None
+          client = server.wait_ready(cancel=stop_event)
+          if stop_event.is_set() or is_session_locked():
+            return 0
+          if client is None:
+            raise RuntimeError(server.error or voice_phrase(language, "voice.speechUnavailable", language))
+        active_client = client
+
+        if stop_event.is_set() or is_session_locked():
+          return 0
+
         brain = resolve_brain(allow_desktop_actions=allow_desktop_actions)
         brain.open(quick_commands=language.split("-")[0] == "en")
-        overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
-        headphones = is_headphone_output()
-        aec = PipeWireAEC(enabled=True, state_dir=rdir)
-        ducker = AudioDucker(DUCK_PCT["headphones" if headphones else "speakers"])
-        stop_requested = False
-        active_engine: VoiceEngine | None = None
-        active_capture: AudioCapture | None = None
+        player = AudioPlayer()
+        speaker_aec_barge_in = (not headphones) and aec.active and aec.monitor_mode
+        _vlog("session_start", voice=chosen_voice, aec=aec.active, hot_swap=pending_server is not None)
+        engine = VoiceEngine(
+          client=client,
+          brain=brain,
+          player=player,
+          overlay=overlay,
+          voice=chosen_voice,
+          once=once,
+          aec_active=aec.active,
+          # Full-duplex barge-in on headphones AND on speakers when post-DSP monitor-mode
+          # WebRTC AEC is active; fall back to mic gating only when AEC is unavailable.
+          allow_barge_in=headphones or speaker_aec_barge_in,
+          barge_in_frames=SPEAKER_BARGE_IN_FRAMES if speaker_aec_barge_in else BARGE_IN_FRAMES,
+          barge_in_vad_threshold=SPEAKER_BARGE_IN_VAD if speaker_aec_barge_in else VAD_THRESHOLD,
+          barge_in_rms_threshold=SPEAKER_BARGE_IN_RMS if speaker_aec_barge_in else 0.0,
+          mic_preamp_gain=MIC_PREAMP_GAIN,
+          language=language,
+          requested_language=requested_language,
+          greet_after_secs=None if once else GREET_AFTER_SECS,
+          allow_local_reflex=allow_desktop_actions,
+          pending_server=pending_server,
+        )
+        active_engine = engine
+        if stop_event.is_set():
+          engine.request_stop()
+          return 0
 
-        def _handle_sig(_signum, _frame) -> None:
-          nonlocal stop_requested
-          # Lock-free & non-blocking: abort active HTTP calls and terminate pw-record
-          # so ducker/AEC context managers always finish cleanup well before SIGKILL.
-          stop_requested = True
-          client.abort_all()
-          if active_engine is not None:
-            active_engine.request_stop()
-          if active_capture is not None:
-            active_capture.request_stop()
-
-        signal.signal(signal.SIGTERM, _handle_sig)
-        signal.signal(signal.SIGINT, _handle_sig)
-
-        with ducker, aec:
-          if stop_requested:
-            return 0
-          capture = AudioCapture(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES, target=aec.capture_target)
-          active_capture = capture
-          player = AudioPlayer()
-          speaker_aec_barge_in = (not headphones) and aec.active and aec.monitor_mode
-          _vlog("session_start", voice=chosen_voice, aec=aec.active)
-          engine = VoiceEngine(
-            client=client,
-            brain=brain,
-            player=player,
-            overlay=overlay,
-            voice=chosen_voice,
-            once=once,
-            aec_active=aec.active,
-            # Full-duplex barge-in on headphones AND on speakers when post-DSP monitor-mode
-            # WebRTC AEC is active; fall back to mic gating only when AEC is unavailable.
-            allow_barge_in=headphones or speaker_aec_barge_in,
-            barge_in_frames=SPEAKER_BARGE_IN_FRAMES if speaker_aec_barge_in else BARGE_IN_FRAMES,
-            barge_in_vad_threshold=SPEAKER_BARGE_IN_VAD if speaker_aec_barge_in else VAD_THRESHOLD,
-            barge_in_rms_threshold=SPEAKER_BARGE_IN_RMS if speaker_aec_barge_in else 0.0,
-            mic_preamp_gain=MIC_PREAMP_GAIN,
-            language=language,
-            requested_language=requested_language,
-            greet_after_secs=None if once else GREET_AFTER_SECS,
-            allow_local_reflex=allow_desktop_actions,
-          )
-          active_engine = engine
-          if stop_requested:
-            engine.request_stop()
-            return 0
-
-          heard_by = brain.agent
-          # Speech from another machine would hear what was on the screen too.
-          engine.take_up(conversation.kept(rdir, heard_by, screen=brain.answers_here and allow_desktop_actions))
-          try:
-            engine.run_frames(capture.frames())
-          finally:
-            capture.stop()
-            conversation.keep(rdir, heard_by, {"history": []} if brain.switched else {**engine.said(), "session": brain.session})
-      finally:
-        if brain is not None:
-          brain.close()
+        heard_by = brain.agent
+        # Speech from another machine would hear what was on the screen too.
+        engine.take_up(conversation.kept(rdir, heard_by, screen=brain.answers_here and allow_desktop_actions))
+        try:
+          engine.run_frames(capture.frames())
+        finally:
+          capture.stop()
+          active_capture = None
+          # Release the voice server first so idle memory starts freeing immediately on close.
+          if server is not None:
+            server.release()
+            server = None
+          conversation.keep(rdir, heard_by, {"history": []} if brain.switched else {**engine.said(), "session": brain.session})
+    finally:
+      if active_capture is not None:
+        active_capture.stop()
+      if brain is not None:
+        brain.close()
+      if client is not None:
         client.close()
   finally:
+    if server is not None:
+      server.release()
+    if overlay is not None:
+      overlay.update(active=False, phase="idle")
     release_session_lock(rdir, lock_fp)
   return 0
 
@@ -2276,20 +2486,18 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
     selected = discover_voice_model(language, allow_remote=explicit_language or session_locale == language)
   if selected is None:
     offer_voice_install(language)
-  endpoint = ensure_voice_model_running(language, selected)
-  with ModelHold(endpoint):
-    client = VoiceAPIClient(endpoint)
-    try:
-      client.connect()
-      if not language_matches(client.tts_languages, language):
-        offer_voice_install(language, check_best=True)
-        raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
-      for clause in clauses:
-        pcm, sr = synthesize_speech(client, clause, voice=chosen_voice, speed=DEFAULT_SPEED, language=language)
-        if pcm and not player.play_pcm_s16(pcm, sr):
-          break
-    finally:
-      client.close()
+    raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
+  with LocalServer(selected, runtime_dir=runtime_dir()) as server:
+    client = server.wait_ready(timeout=60.0)
+    if client is None:
+      raise RuntimeError(server.error or voice_phrase(language, "voice.speechUnavailable", language))
+    if not language_matches(client.tts_languages, language):
+      offer_voice_install(language, check_best=True)
+      raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
+    for clause in clauses:
+      pcm, sr = synthesize_speech(client, clause, voice=chosen_voice, speed=DEFAULT_SPEED, language=language)
+      if pcm and not player.play_pcm_s16(pcm, sr):
+        break
   return 0
 
 
