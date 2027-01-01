@@ -956,4 +956,20 @@ cliNav.moveKey(0, 1)
 assertEqual(cliNav.keyTarget.kind, 'providerLaunch', 'Down lands on the terminal button when CLI is preferred')
 cliNav.moveKey(-1, 0)
 assertEqual(cliNav.keyTarget.kind, 'providerDesktop', 'Left moves from terminal to desktop app button')
+
+// Background usage refresh timers pause while power-saver is active.
+const shouldPauseSrc = mainSourceForUpdate.match(/function shouldPauseBackgroundRefresh\([^]*?\n  \}/)[0]
+const shouldPauseBackgroundRefresh = new Function(shouldPauseSrc + '\nreturn shouldPauseBackgroundRefresh')()
+assertEqual(shouldPauseBackgroundRefresh('power-saver'), true, 'background refreshes pause in power-saver')
+assertEqual(shouldPauseBackgroundRefresh(' power-saver '), true, 'background refreshes pause when power-saver has surrounding whitespace')
+assertEqual(shouldPauseBackgroundRefresh('balanced'), false, 'background refreshes run in balanced')
+assertEqual(shouldPauseBackgroundRefresh('performance'), false, 'background refreshes run in performance')
+assertEqual(shouldPauseBackgroundRefresh(''), false, 'background refreshes run when no power profile is reported')
+assertEqual(shouldPauseBackgroundRefresh(null), false, 'background refreshes run when power profile is null')
+assert(/Timer\s*\{\s*id:\s*refreshTimer[\s\S]*?running:\s*!root\.backgroundRefreshPaused/.test(mainSourceForUpdate),
+  'refreshTimer gates running on !root.backgroundRefreshPaused')
+assert(/advising\.length > 0 && !backgroundRefreshPaused\) limitsRetry\.restart\(\)/.test(mainSourceForUpdate),
+  'scheduleLimitsRetry skips arming retries while background refreshes are paused')
+assert(/Main\s*\{\s*id:\s*usage[\s\S]*?batteryService:\s*root\.batteryService/.test(source),
+  'Panel.qml passes batteryService into Main')
 JS
