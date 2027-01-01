@@ -70,6 +70,50 @@ class CaptiveDnsTests(unittest.TestCase):
     if hasattr(socket, "SO_BINDTODEVICE"):
       fake_sock.setsockopt.assert_called_once_with(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"wlan0\x00")
 
+  def test_parse_server_token_extracts_custom_ports_and_rejects_invalid_ports(self):
+    self.assertEqual(
+      mod.parse_server_token("9.9.9.9:8853#dns.quad9.net"),
+      ("9.9.9.9", 8853, "dns.quad9.net", False),
+    )
+    self.assertEqual(
+      mod.parse_server_token("dns+tls://9.9.9.9:8853#dns.quad9.net"),
+      ("9.9.9.9", 8853, "dns.quad9.net", True),
+    )
+    self.assertEqual(
+      mod.parse_server_token("[2606:4700:4700::1111]:8853#cloudflare-dns.com"),
+      ("2606:4700:4700::1111", 8853, "cloudflare-dns.com", False),
+    )
+    self.assertEqual(
+      mod.parse_server_token("[2620:fe::fe]:5353"),
+      ("2620:fe::fe", 5353, None, False),
+    )
+    self.assertEqual(
+      mod.parse_server_token("[2620:fe::fe]"),
+      ("2620:fe::fe", None, None, False),
+    )
+    self.assertEqual(
+      mod.parse_server_token("2620:fe::fe"),
+      ("2620:fe::fe", None, None, False),
+    )
+    for bad in (
+      "9.9.9.9:",
+      "9.9.9.9:0",
+      "9.9.9.9:65536",
+      "9.9.9.9:abc",
+      "[2620:fe::fe]:",
+      "[2620:fe::fe]:0",
+      "[2620:fe::fe]:70000",
+      "[2620:fe::fe]:bad",
+      "[2620:fe::fe]extra",
+      "[1.1.1.1]:853",
+    ):
+      self.assertIsNone(mod.parse_server_token(bad), bad)
+
+    self.assertEqual(
+      mod.parse_valid_ips(["9.9.9.9:8853#dns.quad9.net", "[2620:fe::fe]:5353", "9.9.9.9:0", "[2620:fe::fe]:bad"]),
+      ["9.9.9.9", "2620:fe::fe"],
+    )
+
   def test_read_resolved_dot_config_parses_mode_sni_and_dropins(self):
     self.resolved_conf.write_text(
       "[Resolve]\n"
@@ -79,9 +123,28 @@ class CaptiveDnsTests(unittest.TestCase):
     self.resolved_conf_dir.mkdir()
     (self.resolved_conf_dir / "10-strict.conf").write_text("[Resolve]\nDNSOverTLS=yes\n")
 
-    mode, sni = mod.read_resolved_dot_config()
+    mode, sni, ports = mod.read_resolved_dot_config()
     self.assertEqual(mode, "yes")
     self.assertEqual(sni, {"1.1.1.1": "cloudflare-dns.com", "2606:4700:4700::1111": "cloudflare-dns.com"})
+    self.assertEqual(ports, {})
+
+  def test_read_resolved_dot_config_parses_custom_ports_and_resets_on_empty_dns(self):
+    self.resolved_conf.write_text(
+      "[Resolve]\n"
+      "DNS=9.9.9.9:8853#dns.quad9.net [2620:fe::fe]:5353\n"
+      "DNSOverTLS=opportunistic\n"
+    )
+    mode, sni, ports = mod.read_resolved_dot_config()
+    self.assertEqual(mode, "opportunistic")
+    self.assertEqual(sni, {"9.9.9.9": "dns.quad9.net"})
+    self.assertEqual(ports, {"9.9.9.9": 8853, "2620:fe::fe": 5353})
+
+    self.resolved_conf_dir.mkdir()
+    (self.resolved_conf_dir / "10-reset.conf").write_text("[Resolve]\nDNS=\nDNS=9.9.9.9#dns.quad9.net\n")
+    mode, sni, ports = mod.read_resolved_dot_config()
+    self.assertEqual(mode, "opportunistic")
+    self.assertEqual(sni, {"9.9.9.9": "dns.quad9.net"})
+    self.assertEqual(ports, {})
 
   def test_probe_pinned_servers_opportunistic_succeeds_via_dot_when_udp53_blocked(self):
     self.resolved_conf.write_text(
@@ -157,6 +220,88 @@ class CaptiveDnsTests(unittest.TestCase):
     self.assertFalse(ok)
     dot_mock.assert_not_called()
     udp_mock.assert_called_once()
+
+  def test_probe_pinned_servers_uses_custom_dot_port_for_recovery(self):
+    self.conf.write_text("[global-dns]\n\n[global-dns-domain-*]\nservers=9.9.9.9:8853#dns.quad9.net\n")
+    self.resolved_conf.write_text(
+      "[Resolve]\n"
+      "DNS=9.9.9.9:8853#dns.quad9.net\n"
+      "DNSOverTLS=yes\n"
+    )
+    self.state.mkdir(parents=True)
+    (self.state / "wlan0").write_text("192.168.77.1\n")
+
+    query = mod.build_dns_query("ping.omacom.io")
+    reply = make_dns_reply(query, rcode=0, ancount=1)
+    framed = struct.pack("!H", len(reply)) + reply
+
+    raw_sock = mock.MagicMock()
+    raw_sock.__enter__.return_value = raw_sock
+    tls_sock = mock.MagicMock()
+    tls_sock.__enter__.return_value = tls_sock
+    stream = bytearray(framed)
+
+    def fake_recv(n):
+      chunk = bytes(stream[:n])
+      del stream[:n]
+      return chunk
+
+    tls_sock.recv.side_effect = fake_recv
+    fake_ctx = mock.MagicMock()
+    fake_ctx.wrap_socket.return_value = tls_sock
+    calls = []
+    detached = []
+
+    with (
+      mock.patch.object(mod.socket, "socket", return_value=raw_sock),
+      mock.patch.object(mod.ssl, "create_default_context", return_value=fake_ctx),
+      mock.patch.object(mod, "device_connectivities", return_value={"wlan0": ("wifi", "connected", "full", "none")}),
+      mock.patch.object(mod, "run_cmd", side_effect=lambda a, check=False: (calls.append(a), mock.Mock(returncode=0, stdout=""))[1]),
+      mock.patch.object(mod, "spawn_detached", side_effect=detached.append),
+    ):
+      still_blocked = mod.reconcile_full_markers(mod.read_pinned_servers(), assume_full=True)
+
+    self.assertFalse(still_blocked)
+    raw_sock.connect.assert_called_once_with(("9.9.9.9", 8853))
+    fake_ctx.wrap_socket.assert_called_once_with(raw_sock, server_hostname="dns.quad9.net")
+    self.assertIn(["resolvectl", "revert", "--", "wlan0"], calls)
+    self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
+    self.assertFalse((self.state / "wlan0").exists())
+
+  def test_probe_pinned_servers_uses_custom_ipv6_udp_port(self):
+    self.conf.write_text("[global-dns]\n\n[global-dns-domain-*]\nservers=2620:fe::fe\n")
+    self.resolved_conf.write_text("[Resolve]\nDNS=[2620:fe::fe]:5353\nDNSOverTLS=no\n")
+
+    query = mod.build_dns_query("ping.omacom.io")
+    reply = make_dns_reply(query, rcode=0, ancount=1)
+    fake_sock = mock.MagicMock()
+    fake_sock.__enter__.return_value = fake_sock
+    fake_sock.recv.return_value = reply
+
+    with mock.patch.object(mod.socket, "socket", return_value=fake_sock) as sock_cls:
+      ok = mod.probe_pinned_servers(mod.read_pinned_servers(), dev="wlan0")
+
+    self.assertTrue(ok)
+    sock_cls.assert_called_once_with(socket.AF_INET6, socket.SOCK_DGRAM)
+    fake_sock.connect.assert_called_once_with(("2620:fe::fe", 5353))
+
+  def test_probe_pinned_servers_uses_custom_dot_port_from_nm_hint_on_ipv6(self):
+    self.conf.write_text(
+      "[global-dns]\n\n[global-dns-domain-*]\n"
+      "servers=dns+tls://[2606:4700:4700::1111]:8853#cloudflare-dns.com\n"
+    )
+    with (
+      mock.patch.object(mod, "probe_dot", return_value=True) as dot_mock,
+      mock.patch.object(mod, "probe_udp", return_value=False) as udp_mock,
+    ):
+      ok = mod.probe_pinned_servers(mod.read_pinned_servers(), dev="wlan0")
+
+    self.assertTrue(ok)
+    dot_mock.assert_called_once()
+    self.assertEqual(dot_mock.call_args.args[0], "2606:4700:4700::1111")
+    self.assertEqual(dot_mock.call_args.kwargs["sni"], "cloudflare-dns.com")
+    self.assertEqual(dot_mock.call_args.kwargs["port"], 8853)
+    udp_mock.assert_not_called()
 
   def test_probe_dot_verifies_tls_binds_device_and_reads_fragmented_reply(self):
     query = mod.build_dns_query("ping.omacom.io")
