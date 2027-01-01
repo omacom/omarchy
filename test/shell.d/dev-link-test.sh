@@ -399,3 +399,14 @@ fi
 grep -F 'Usage: omarchy dev unlink [--no-reboot]' "$test_tmp/invalid.err" >/dev/null ||
   fail "dev unlink explains valid arguments" "$(cat "$test_tmp/invalid.err")"
 pass "dev unlink rejects unknown arguments"
+
+# A personal makepkg output directory must not hide the package from pkg-test.
+mkdir -p "$test_tmp/pkgbuilds/omarchy-dev" "$test_tmp/packages"
+echo 'pkgver=1' >"$test_tmp/pkgbuilds/omarchy-dev/PKGBUILD"
+printf '#!/bin/bash\ntouch "${PKGDEST:-$PWD}/omarchy-dev-1-1-any.pkg.tar.zst"\n' >"$stub_bin/makepkg"
+chmod +x "$stub_bin/makepkg"
+: >"$log_file"
+OMARCHY_PKGBUILDS_DIR="$test_tmp/pkgbuilds" PKGDEST="$test_tmp/packages" run_dev pkg-test omarchy-dev "$checkout" >/dev/null ||
+  fail "dev pkg-test finds the package with PKGDEST set"
+[[ $(<"$log_file") == $'sudo\tpacman\t-U\t'*'/omarchy-dev-1-1-any.pkg.tar.zst' ]] || fail "dev pkg-test installs the built archive"
+pass "dev pkg-test finds and installs its build with PKGDEST set"

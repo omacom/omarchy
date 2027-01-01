@@ -122,7 +122,7 @@ for PKG in "${PKGS[@]}"; do
 
   (
     cd "$package_build_dir"
-    OMARCHY_SRC="$CHECKOUT" makepkg -s --skipchecksums --noconfirm "${MAKEPKG_ARGS[@]}"
+    PKGDEST="$PWD" OMARCHY_SRC="$CHECKOUT" makepkg -s --skipchecksums --noconfirm "${MAKEPKG_ARGS[@]}"
   )
 
   # Install separately so we can pass --overwrite='*' (makepkg -i can't).
