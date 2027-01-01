@@ -882,7 +882,7 @@ assertEqual(answers.answer('123456789 * 987654321').detail, '123456789 × 987654
 assertEqual(value('0.1 + 0.2'), 0.3, 'answers drop floating-point noise')
 assertEqual(answers.pending('8 + 3 *') && answers.pending('8 + 3 *').hint, 'number', 'a calculation still being typed is pending')
 assertEqual(answers.pending('firefox'), null, 'a word being typed is not pending')
-assert(['1/0', 'sqrt(-1)', '5 % 0', '200!', '2.5!'].every(q => answers.answer(q) === null && answers.pending(q) === null), 'a finished calculation without an answer is not pending')
+assert(['1/0', 'sqrt(-1)', '5 % 0', '200!', '2.5!', '(-1)! ^ 0', 'sqrt(-1) ^ 0', '(1/0) ^ 0'].every(q => answers.answer(q) === null && answers.pending(q) === null), 'a finished calculation without an answer is not pending')
 assertEqual(answers.pending('1/0 +').hint, 'number', 'typing on after one is pending again')
 
 // The card must never claim a menu row or an app name as its question.

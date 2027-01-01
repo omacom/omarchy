@@ -161,7 +161,8 @@ Parser.prototype.power = function() {
     this.i++
     var exponent = this.unary().v
     this.operated = true
-    return { v: Math.pow(base.v, exponent), pct: false }
+    // Math.pow makes anything to the 0 a 1, even a base with no value.
+    return { v: isFinite(base.v) ? Math.pow(base.v, exponent) : NaN, pct: false }
   }
   return base
 }
