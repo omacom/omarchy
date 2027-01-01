@@ -46,8 +46,8 @@ def language_matches(languages: tuple[str, ...], language: str) -> bool:
 
 
 def normalize_spoken_command(text: str) -> str:
-  """The same for every way a transcript can write it, as with ¡alto! or the apostrophe in toʻxta."""
-  command = re.sub("[ʻ‘’ʼ]", "'", unicodedata.normalize("NFC", " ".join(text.casefold().split()))).lstrip("¡¿")
+  """The same for every way a transcript can write it, as with ¡para! or the apostrophe in toʻxta."""
+  command = re.sub("[ʻ‘’ʼ]", "'", unicodedata.normalize("NFC", " ".join(text.casefold().split()))).lstrip("¡")
   while command and unicodedata.category(command[-1]).startswith("P"):
     command = command[:-1].rstrip()
   return command

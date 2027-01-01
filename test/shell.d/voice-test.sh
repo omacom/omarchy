@@ -2127,6 +2127,7 @@ for code, word in (("es", "¡" + stop_word("es") + "!"),
                    ("uz", stop_word("uz").replace("ʻ", "'"))):
   assert is_local_stop_phrase(code, word), word
   assert not is_local_stop_phrase(code, word + " now")
+assert not is_local_stop_phrase("es", f"¿{stop_word('es')}?"), "a question stops nothing"
 assert is_local_stop_phrase("ja", "やめて。")
 assert is_local_stop_phrase("ja", "止めて！")
 assert is_local_stop_phrase("zh-CN", "停下。")
