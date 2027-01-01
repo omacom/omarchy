@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/boot-core.sh"
 
 # omarchy-drive-password against fake drives. findmnt and lsblk describe a
 # system drive under / and a data drive, and blkid has the empty cache a user
@@ -27,6 +28,8 @@ new_password='new pass:word'
 recovery_key=recovery-passphrase
 data_password=data-password
 journal=$tmp/state/omarchy/drive-password.state
+
+export OMARCHY_USER_LOCK=$tmp/omarchy-user.lock
 
 mkdir -p "$tmp/bin" "$tmp/real" "$tmp/dev"
 
@@ -269,7 +272,7 @@ SH
 }
 install_luks_slots "$tmp"
 
-export TEST_TMP=$tmp OMARCHY_PATH=$ROOT XDG_STATE_HOME=$tmp/state SUDO_USER=owner OMARCHY_LIFECYCLE_ROOT=$tmp/lifecycle
+export TEST_TMP=$tmp OMARCHY_PATH=$ROOT XDG_STATE_HOME=$tmp/state SUDO_USER=owner OMARCHY_LIFECYCLE_ROOT=$tmp/lifecycle OMARCHY_LUKS_TPM2_TEST_ROOT=$tmp/tpm2-root
 base_path=$PATH
 platform=x86
 
@@ -561,6 +564,17 @@ consistent "beside an enrolled token" "$new_password"
 pass "an enrolled token never answers for a password, and its slot is left alone"
 
 fixture
+mkdir -p "${journal%/*}"
+printf 'uuid=%s\nmode=tpm2\nsync_login=true\nphase=login\n' "$(<"$system.uuid")" >"$journal"
+printf 'owner\tprevious-login-password\n' >"$tmp/accounts"
+if attempt 0 not-the-password; then fail "a completed TPM2 disable still requires the current disk password"; fi
+[[ -f $journal && $(account owner) == "previous-login-password" ]] ||
+  fail "an unverified password leaves the login sync pending"
+attempt 0 "$old_password" || fail "a saved TPM2 login sync finishes after disabling TPM2" "$(cat "$tmp/output")"
+[[ ! -e $journal && $(account owner) == "$old_password" ]] || fail "a verified password completes the saved login sync"
+pass "a pending TPM2 login sync can finish after the disk returns to an ordinary password"
+
+fixture
 export TEST_CHANGE_FAIL=1
 if attempt 0 "$old_password" "$new_password" "$new_password"; then fail "a failed luksChangeKey fails the command"; fi
 [[ -n $(opens "$system" "$old_password") && ! -e $journal ]] || fail "a failed luksChangeKey leaves the disk and no journal"
@@ -757,6 +771,23 @@ exec {held}>&-
 grep -Fq 'Another drive password change is running.' "$tmp/output" && ! grep -q 'luksChangeKey' "$tmp/sudo-calls" ||
   fail "a second run changes nothing while another holds the lock"
 pass "two runs never interleave"
+
+fixture
+exec {held}>"$OMARCHY_USER_LOCK"
+flock "$held"
+attempt 0 "$old_password" "$new_password" "$new_password" {held}>&- &
+waiting=$!
+for (( tries = 0; tries < 100; tries++ )); do
+  ! grep -qF "flock $OMARCHY_USER_LOCK" "$tmp/sudo-calls" || break
+  sleep 0.1
+done
+(( tries < 100 )) || fail "the system disk's change takes the lock of account changes" "$(cat "$tmp/output")"
+sleep 0.5
+! grep -q 'luksChangeKey' "$tmp/sudo-calls" || fail "the system disk's change waits while someone is being added"
+exec {held}>&-
+wait "$waiting" || fail "the change goes on once they are added" "$(cat "$tmp/output")"
+consistent "after an account change" "$new_password"
+pass "the system disk's change takes turns with account changes"
 
 fixture
 export TEST_TRACE=1

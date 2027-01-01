@@ -69,6 +69,17 @@ ShellRoot {
     return null
   }
 
+  function findDescendant(item, match) {
+    if (!item) return null
+    if (match(item)) return item
+    var kids = item.children || []
+    for (var i = 0; i < kids.length; i++) {
+      var hit = findDescendant(kids[i], match)
+      if (hit) return hit
+    }
+    return null
+  }
+
   // Each step changes something, then the next one checks it after the
   // deferred rebuild has run.
   property var steps: [
@@ -144,6 +155,66 @@ ShellRoot {
     },
     function() {
       check(panel.passwordSsid === "", "a prompt closes once its network connects, with no error left behind it")
+      // Start a panel connect on a known WPA3/SAE network before instantiating
+      // the row delegates so onConnectionFailed(WifiNetworkLost) runs on the
+      // real delegate handler (keeping Cafe at index 0 via higher signal).
+      home.connected = false
+      cafe.connected = false
+      cafe.known = true
+      cafe.signalStrength = 0.99
+      cafe.security = WifiSecurityType.Sae
+    },
+    function() {
+      panel.connectDirectly("Cafe")
+      panel.testEnsureContent()
+    },
+    function() {
+      cafe.connectionFailed(ConnectionFailReason.WifiNetworkLost)
+      check(panel.passwordSsid === "Cafe", "panel-started WifiNetworkLost on SAE network opens passphrase prompt")
+      check(panel.failureReason === Commons.I18n.t("network.networkLost"), "WifiNetworkLost keeps Network lost failure reason")
+      var cafeDelegate = panel.testNetworkList.itemAtIndex(panel.wifiIndexForSsid("Cafe"))
+      var cafeRow = findDescendant(cafeDelegate, function(item) { return item.isPasswordOpen !== undefined })
+      var statusText = findDescendant(cafeRow, function(item) {
+        return item.text === Commons.I18n.t("network.networkLost") && item.horizontalAlignment === Text.AlignHCenter
+      })
+      check(statusText !== null, "reopened passphrase prompt shows the actual Network lost reason")
+
+      // Background auto-connect failure must not reopen the prompt once dismissed.
+      panel.cancelPasswordPrompt()
+      cafe.connectionFailed(ConnectionFailReason.WifiNetworkLost)
+      check(panel.passwordSsid === "", "background WifiNetworkLost does not open passphrase prompt")
+
+      // Restore Home to top for the existing band-pill and open-password-row checks.
+      cafe.signalStrength = 0.3
+      home.connected = true
+    },
+    function() {
+      panel.bandAvailable = ["2.4", "5"]
+      panel.bandSelected = "5"
+      panel.bandAutoFocused = true
+      panel.focusSection = "band"
+      panel.cursorActive = true
+      panel.openPasswordPrompt("Home")
+    },
+    function() {
+      var pill = findDescendant(panel.testBandRow, function(item) { return item.band === "5" })
+      check(pill !== null, "band pill delegate is instantiated")
+      if (pill) {
+        pill.hovered(true)
+        check(!panel.bandAutoFocused && panel.bandIndex === pill.slot && pill.hasCursor, "hovering a band pill clears bandAutoFocused")
+      }
+      var homeDelegate = panel.testNetworkList.itemAtIndex(panel.wifiIndexForSsid("Home"))
+      var homeRow = findDescendant(homeDelegate, function(item) { return item.isPasswordOpen !== undefined })
+      var rowMouse = homeRow ? findDescendant(homeRow, function(item) { return item.acceptedButtons === Qt.LeftButton }) : null
+      var cancelBtn = homeRow ? findDescendant(homeRow, function(item) { return item.iconText === "✕" }) : null
+      check(homeRow !== null && rowMouse !== null && cancelBtn !== null, "open password row exposes header click area and cancel button")
+      if (homeRow && rowMouse && cancelBtn) {
+        check(rowMouse.cursorShape === Qt.ArrowCursor, "open password row header shows arrow cursor")
+        rowMouse.clicked(null)
+        check(panel.passwordSsid === "Home" && panel.actionKind === "" && home.calls === 0, "clicking an open password row header does not drop or reconnect")
+        cancelBtn.clicked()
+        check(panel.passwordSsid === "" && rowMouse.cursorShape === Qt.PointingHandCursor, "clicking Cancel closes the password prompt cleanly")
+      }
       if (!test.failed) console.log("RESULT pass")
       Qt.quit()
     }
@@ -154,6 +225,6 @@ ShellRoot {
     interval: 100
     running: true
     repeat: true
-    onTriggered: test.steps[test.step++]()
+    onTriggered: if (!panel.testRowsUpdate.running) test.steps[test.step++]()
   }
 }

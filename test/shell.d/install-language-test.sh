@@ -41,8 +41,11 @@ export XDG_CONFIG_HOME=$work/config OMARCHY_LANGUAGE_FILE=$work/language SEED_LO
 for command in sudo pkexec locale-gen omarchy-notification-send dbus-update-activation-environment; do
   printf '#!/bin/bash\necho "%s $*" >>"$SEED_LOG"\n' "$command" >"$work/stubs/$command"
 done
+# A language's font is recorded, never set on this machine.
+printf '#!/bin/bash\necho "omarchy-font-set headless=${OMARCHY_FONT_HEADLESS:-} args=$# $1" >>"$SEED_LOG"\n%s\n' 'exit ${FONT_SET_EXIT:-0}' >"$work/stubs/omarchy-font-set"
 chmod +x "$work/stubs/"*
-seed() { : >"$SEED_LOG"; OMARCHY_PATH=$ROOT PATH="$work/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-language" seed "$@" </dev/null; }
+mkdir -p "$work/home"
+seed() { : >"$SEED_LOG"; HOME=$work/home OMARCHY_PATH=$ROOT PATH="$work/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-language" seed "$@" </dev/null; }
 seed zh-CN
 [[ $(<"$OMARCHY_LANGUAGE_FILE") == zh-CN ]] || fail "seeding persists the preset language"
 grep -qx 'export LANG=zh_CN.UTF-8' "$XDG_CONFIG_HOME/uwsm/env.d/50-omarchy-language" || fail "seeding sets the session LANG for the first login"
@@ -51,8 +54,28 @@ if seed xx 2>/dev/null; then fail "seeding rejects unknown codes"; fi
 printf 'da\n' >"$OMARCHY_LANGUAGE_FILE"
 seed zh-CN
 [[ $(<"$OMARCHY_LANGUAGE_FILE") == da ]] || fail "seeding keeps a language the user already chose"
+! grep -q '^omarchy-font-set ' "$SEED_LOG" || fail "a kept language sets no font" "$(<"$SEED_LOG")"
 ! grep -q '^dbus-update-activation-environment ' "$SEED_LOG" || fail "seeding needs no session bus" "$(<"$SEED_LOG")"
 pass "seeding sets the user's language and session LANG without elevating or notifying"
+
+# A language with a font of its own starts the install on it, headless and
+# only for a user without one; a language without one leaves the default.
+rm -f "$OMARCHY_LANGUAGE_FILE"
+seed zh-CN
+grep -qxF 'omarchy-font-set headless=1 args=1 Maple Mono NF CN' "$SEED_LOG" || fail "a Simplified Chinese install starts on Maple Mono NF CN, set headless" "$(<"$SEED_LOG")"
+rm -f "$OMARCHY_LANGUAGE_FILE"
+seed da
+! grep -q '^omarchy-font-set ' "$SEED_LOG" || fail "a language without a font keeps the default" "$(<"$SEED_LOG")"
+rm -f "$OMARCHY_LANGUAGE_FILE"
+FONT_SET_EXIT=1 seed zh-CN 2>"$work/font-error" || fail "a font that cannot be set does not fail the install"
+grep -q '^omarchy-font-set ' "$SEED_LOG" && [[ -s $work/font-error ]] || fail "a font that cannot be set is tried and warned about"
+mkdir -p "$work/home/.config/fontconfig"
+: >"$work/home/.config/fontconfig/fonts.conf"
+rm -f "$OMARCHY_LANGUAGE_FILE"
+seed zh-CN
+! grep -q '^omarchy-font-set ' "$SEED_LOG" || fail "an install keeps a font already picked" "$(<"$SEED_LOG")"
+rm "$work/home/.config/fontconfig/fonts.conf"
+pass "an install in a language with its own font starts on it, headless, unless one was picked"
 
 # A deferred install's region, settled at first boot against the owner's
 # timezone; the function is taken from owner setup itself. Owner setup runs as

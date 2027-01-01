@@ -19,10 +19,11 @@ if [[ ${1:-} == "--install" ]]; then
   install=1
 fi
 
-# When invoked as a Limine pre-hook, only boot image builds need the device tree
-# list refreshed. limine-install only copies the EFI loader and
-# limine-snapper-sync only updates snapshot entries.
-if (( ! install )) && [[ -n ${HOOK_CALLER:-} && $HOOK_CALLER != "limine-mkinitcpio-install" ]]; then
+# When invoked as a boot pre-hook, only boot image builds
+# (limine-mkinitcpio-install and omarchy-boot-rebuild) need the device tree list
+# refreshed. limine-install only copies the EFI loader and limine-snapper-sync
+# only updates snapshot entries.
+if (( ! install )) && [[ -n ${HOOK_CALLER:-} && $HOOK_CALLER != "limine-mkinitcpio-install" && $HOOK_CALLER != "omarchy-boot-rebuild" ]]; then
   exit 0
 fi
 
@@ -130,9 +131,11 @@ written=1
 if [[ -f $uki_config ]]; then
   cp -p "$uki_config" "$uki_tmp" &&
     awk -v begin="$managed_begin" -v end="$managed_end" '
+      managed && $0 == begin { exit 1 }
       $0 == begin { managed = 1; next }
       managed && $0 == end { managed = 0; next }
       !managed { print }
+      END { if (managed) exit 1 }
     ' "$uki_config" >"$uki_tmp" || written=0
 else
   chmod 0644 "$uki_tmp" || written=0

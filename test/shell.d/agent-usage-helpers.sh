@@ -17,6 +17,8 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   exit 1
 fi
 
+source "$SHELL_TEST_DIR/agents-core.sh"
+
 # Variables a developer's own shell may carry that point a collector at a
 # real credential or store, matched by prefix, plus any *_API_KEY. Kept in
 # step with DEVELOPER_PREFIXES in agent_usage_fixtures.py.
@@ -65,7 +67,7 @@ agent_sandbox() {
 
   # What run_collector's isolated PATH holds besides a home's own bin/.
   mkdir -p "$SANDBOX/tools"
-  for name in python3 rg jq sqlite3; do
+  for name in python3 rg jq sqlite3 omarchy-agents-core; do
     if command -v "$name" >/dev/null; then
       ln -s "$(command -v "$name")" "$SANDBOX/tools/$name"
     fi

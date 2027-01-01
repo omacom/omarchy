@@ -21,12 +21,16 @@ Target = usr/lib/libcryptsetup.so
 Target = usr/lib/libp11-kit.so
 Target = usr/lib/libpcsclite.so
 Target = usr/lib/modprobe.d/
+# As 90-mkinitcpio-install.hook: what a Snapdragon boot image embeds.
+Target = boot/dtbs/*
+Target = usr/lib/systemd/boot/hwids/*
 
 [Trigger]
 Type = Path
 Operation = Install
 Operation = Upgrade
 Target = usr/lib/modules/*/vmlinuz
+Target = usr/lib/modules/*/vmlinuz.efi.signed
 
 [Trigger]
 Type = Package

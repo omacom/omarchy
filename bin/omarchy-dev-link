@@ -37,9 +37,8 @@ themes/, applications/, config/. Files installed at fixed system paths
 creation) are NOT covered — for those, use omarchy-dev-pkg-test to build
 and install the package from the checkout.
 
-The Plymouth and SDDM themes under /usr/share are the exception: omarchy
-plymouth set and omarchy refresh plymouth republish them from the checkout,
-reading this link's authorization out of the root-owned /etc/omarchy.conf.
+Go cores under cmd/ are built into the checkout's bin/ here. Link again
+after changing cmd/.
 
 Also writes $sudoers_file so sudo resolves omarchy-*
 from the checkout instead of the packaged copies, and links every agent
@@ -94,7 +93,8 @@ done
 # read takes every rule after it down with it, including the %wheel grant, and
 # the password prompt needed to undo that is on the other side of the breakage.
 staged_sudoers=$(mktemp)
-trap 'rm -f "$staged_sudoers"' EXIT
+staged_cores=""
+trap 'rm -rf "$staged_sudoers" ${staged_cores:+"$staged_cores"}' EXIT
 
 {
   printf 'Defaults secure_path='
@@ -106,6 +106,57 @@ if ! visudo -cf "$staged_sudoers" >/dev/null; then
   echo "Error: refusing to install an invalid $sudoers_file for $target" >&2
   exit 1
 fi
+
+# Only accept a packaged fallback core that both PATH and sudo's secure_path
+# resolve (or an explicit test override that is also on PATH).
+packaged_core_path() {
+  local name="$1" dir
+  if [[ -n ${OMARCHY_DEV_TEST_SYSTEM_BIN_DIR+x} ]]; then
+    dir=${OMARCHY_DEV_TEST_SYSTEM_BIN_DIR%/}
+    [[ -n $dir && :$PATH: == *":$dir:"* && -x $dir/${name}-core ]] && printf '%s' "$dir/${name}-core"
+    return 0
+  fi
+  local IFS=:
+  for dir in $system_secure_path; do
+    if [[ :$PATH: == *":$dir:"* && -x $dir/${name}-core ]]; then
+      printf '%s' "$dir/${name}-core"
+      return 0
+    fi
+  done
+}
+
+script_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+
+built_cores=()
+fallback_cores=()
+for mod in "$target"/cmd/*/go.mod; do
+  [[ -e $mod ]] || continue
+  dir=${mod%/go.mod}
+  name=${dir##*/}
+  if [[ -z $staged_cores ]]; then
+    mkdir -p "$target/bin"
+    staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
+  fi
+  if "$script_dir/omarchy-dev-build-go" "$dir" "$staged_cores/${name}-core"; then
+    built_cores+=("$name")
+  else
+    fallback=$(packaged_core_path "$name")
+    if [[ -n $fallback ]]; then
+      echo "Warning: couldn't build ${name}-core, which takes Go. Falling back to $fallback." >&2
+      fallback_cores+=("$name")
+    else
+      echo "Error: couldn't build ${name}-core (requires Go) and no packaged ${name}-core is installed." >&2
+      exit 1
+    fi
+  fi
+done
+
+for name in "${built_cores[@]}"; do
+  mv -f -- "$staged_cores/${name}-core" "$target/bin/${name}-core"
+done
+for name in "${fallback_cores[@]}"; do
+  rm -f -- "$target/bin/${name}-core"
+done
 
 {
   printf 'export OMARCHY_PATH='

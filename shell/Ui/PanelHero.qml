@@ -37,7 +37,7 @@ Item {
   Column {
     id: heroLabels
     anchors.left: iconLoader.right
-    anchors.leftMargin: Style.space(14)
+    anchors.leftMargin: Style.heroTitleInset(iconLoader.width)
     anchors.right: parent.right
     anchors.rightMargin: root.trailingInset
     anchors.verticalCenter: parent.verticalCenter
@@ -98,7 +98,7 @@ Item {
       font.family: root.fontFamily
       font.pixelSize: Style.font.caption
       font.bold: true
-      font.letterSpacing: 1.2
+      font.letterSpacing: Commons.I18n.letterSpacing(1.2)
       elide: Text.ElideRight
     }
   }

@@ -18,8 +18,8 @@
 -- Scale every monitor without a choice of its own (Omarchy picks "auto").
 -- hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.6 })
 
--- GTK and XWayland scale, a whole number (Omarchy sets 2 until a scale is
--- chosen in the panel, then follows the lowest monitor scale).
+-- GTK and XWayland scale, a whole number. Omarchy follows the lowest monitor
+-- scale by default. A scale saved in the panel takes precedence over this line.
 -- hl.env("GDK_SCALE", "1")
 
 -- Keep a monitor off, such as the phantom output an Apple 6K XDR can show.
@@ -33,5 +33,5 @@
 -- 10-bit color.
 -- hl.monitor({ output = "DP-2", mode = "preferred", position = "auto", scale = 1, bitdepth = 10 })
 
--- Variable refresh rate (0 = off, 1 = always, 2 = fullscreen only).
--- hl.config({ misc = { vrr = 0 } })
+-- Variable refresh rate (0 = off, 1 = always, 2 = fullscreen only, 3 = fullscreen games/video).
+-- hl.config({ misc = { vrr = 2 } })
