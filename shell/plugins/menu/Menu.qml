@@ -88,6 +88,7 @@ Item {
   property var displayRows: []
   property bool dmenuMultiple: false
   property var dmenuSelected: []
+  readonly property var dmenuChecked: MenuModel.dmenuLookup(dmenuSelected)
   // What the last confirmed change applied; a failed change returns the checks here.
   property var dmenuSaved: []
   property string dmenuChangeKey: ""
@@ -735,17 +736,19 @@ Item {
       // "<glyph>\t<label>\t<subtext>". The glyph never comes back with the
       // selection; the subtext renders under the label, filters alongside it,
       // and returns with the selection as a stable key for same-named rows.
-      var parts = String(root.dmenuOptions[i] || "").split("\t")
+      var option = root.dmenuOptions[i]
+      var parts = String(option || "").split("\t")
       var icon = parts.length > 1 ? parts.shift() : ""
       var label = parts.shift() || ""
       var detail = parts.join("\t")
       if (query && label.toLowerCase().indexOf(query) < 0
           && detail.toLowerCase().indexOf(query) < 0) continue
+      if (root.dmenuMultiple) icon = root.dmenuChecked[MenuModel.dmenuValue(option)] ? "✓" : "○"
       rows.push({
         itemId: "dmenu." + i,
         disabled: false,
         kind: "dmenu",
-        icon: root.dmenuMultiple ? (root.dmenuSelected.indexOf(MenuModel.dmenuValue(root.dmenuOptions[i])) !== -1 ? "✓" : "○") : icon,
+        icon: icon,
         iconFont: "",
         appIcon: "",
         appId: "",
@@ -781,7 +784,8 @@ Item {
         displayModel.setProperty(i, "detail", Commons.I18n.tn("menu.selectedCount", root.dmenuSelected.length).arg(Commons.I18n.formatNumber(root.dmenuSelected.length)))
       } else if (row.kind === "dmenu") {
         var value = MenuModel.dmenuValue(root.dmenuOptions[Number(row.itemId.substring(6))])
-        displayModel.setProperty(i, "icon", root.dmenuSelected.indexOf(value) !== -1 ? "✓" : "○")
+        var icon = root.dmenuChecked[value] ? "✓" : "○"
+        if (row.icon !== icon) displayModel.setProperty(i, "icon", icon)
       }
     }
   }
