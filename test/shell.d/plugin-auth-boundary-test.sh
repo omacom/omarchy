@@ -6,6 +6,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 shell_qml="$ROOT/shell/shell.qml"
 bar_qml="$ROOT/shell/plugins/bar/Bar.qml"
+bar_panel_qml="$ROOT/shell/plugins/bar/BarPanel.qml"
+bar_plugin_api_mgr="$ROOT/shell/plugins/bar/BarPluginApiManager.qml"
 plugin_shell_api="$ROOT/shell/services/PluginShellApi.qml"
 idle_service="$ROOT/shell/plugins/services/idle/Service.qml"
 
@@ -61,7 +63,7 @@ pass "third-party entry points receive scoped shell facades"
 if qml_matches "$plugin_shell_api" 'function +pluginShellForId\('; then
   fail "replacement-bar facade exposes a generic plugin-shell factory"
 fi
-qml_matches "$bar_qml" 'else if *\( *root\.shell *&& *typeof root\.shell\.pluginShellForBarEntry *=== *"function" *\) *\{[^}]*pluginShell *= *root\.shell\.pluginShellForBarEntry\( *key, *moduleName *\)' ||
+qml_matches "$bar_plugin_api_mgr" 'else if *\( *manager\.bar\.shell *&& *typeof manager\.bar\.shell\.pluginShellForBarEntry *=== *"function" *\) *\{[^}]*pluginShell *= *manager\.bar\.shell\.pluginShellForBarEntry\( *key, *moduleName *\)' ||
   fail "replacement bars do not fall back to a service-less entry facade"
 pass "replacement bars cannot manufacture another plugin's service facade"
 
@@ -71,32 +73,33 @@ qml_matches "$shell_qml" 'bar\.barConfig *= *shell\.barConfigFor\( *shell\.activ
   fail "replacement-bar configuration updates are not detached"
 pass "replacement bars receive detached configuration snapshots"
 
-qml_matches "$bar_qml" 'target\.bar *= *firstParty *\? *root *: *root\.pluginBarApiFor\( *pluginApiId, *moduleName, *registered *\)' ||
+qml_matches "$bar_panel_qml" 'target\.bar *= *firstParty *\? *barWindow\.bar *: *barWindow\.bar\.pluginBarApiFor\( *pluginApiId, *moduleName, *registered *\)' ||
   fail "third-party widgets receive a bar facade instead of the host bar"
-qml_matches "$bar_qml" 'api\.clickTargets *= *root\.pluginClickTargets\( *api\.pluginId *\)' ||
+qml_matches "$bar_plugin_api_mgr" 'api\.clickTargets *= *manager\.pluginClickTargets\( *api\.pluginId *\)' ||
   fail "third-party bar facades exclude other widgets from their object graph"
 pass "third-party widgets receive a bar facade instead of the host bar"
 
 qml_matches "$shell_qml" 'widgets: *shell\.publicBarWidgetSnapshot\( *\)' ||
   fail "third-party widget registries receive detached snapshots"
-qml_matches "$bar_qml" 'root\.markPluginObject\( *pluginId, *target, *"clickTarget" *\)' ||
+qml_matches "$bar_plugin_api_mgr" 'manager\.markPluginObject\( *pluginId, *target, *"clickTarget" *\)' ||
   fail "third-party bar-object ownership is stamped by the host callback"
-qml_matches "$bar_qml" 'root\.markPluginObject\( *pluginId, *owner, *"popout" *\)' ||
+qml_matches "$bar_plugin_api_mgr" 'manager\.markPluginObject\( *pluginId, *owner, *"popout" *\)' ||
   fail "owner-less popouts receive trusted ownership before activation"
 qml_matches "$shell_qml" 'manifest\.__hostCapabilities\.indexOf\( *"authentication" *\)' ||
   fail "authentication isolation follows host-stamped capabilities"
 pass "registry mutation and ownership boundaries are host-controlled"
 
-qml_matches "$bar_qml" 'root\.moduleWidgets\( *moduleName *\)' ||
+qml_matches "$bar_plugin_api_mgr" 'manager\.bar\.moduleWidgets\( *moduleName *\)' ||
   fail "custom bar module widget lookups use their real module name"
 qml_matches "$shell_qml" 'shell\.pluginShellForBarEntry\( *cacheKey *\+ *":" *\+ *ownerId, *moduleName *\)' ||
   fail "full-bar plugins receive a scoped settings facade for custom modules"
 pass "custom bar modules retain settings and popout identity"
 
-if qml_matches "$bar_qml" 'on(Foreground|BarForeground|Background|Urgent|FontFamily|Vertical|BarSize|Transparent)Changed: *sync'; then
+if qml_matches "$bar_qml" 'on(Foreground|BarForeground|Background|Urgent|FontFamily|Vertical|BarSize|Transparent)Changed: *sync' ||
+   qml_matches "$bar_plugin_api_mgr" 'on(Foreground|BarForeground|Background|Urgent|FontFamily|Vertical|BarSize|Transparent)Changed: *sync'; then
   fail "animated scalar properties still trigger full facade resyncs"
 fi
-qml_matches "$bar_qml" 'api\.foreground *= *Qt\.binding\( *function\( *\) *\{ *return root\.foreground *\} *\)' ||
+qml_matches "$bar_plugin_api_mgr" 'api\.foreground *= *Qt\.binding\( *function\( *\) *\{ *return manager\.bar\.foreground *\} *\)' ||
   fail "third-party bar scalar mirrors use bindings"
 qml_matches "$shell_qml" 'shell\.prunePluginApis\( *\)' ||
   fail "disabled plugin facade caches are pruned"
