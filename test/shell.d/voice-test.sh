@@ -124,6 +124,7 @@ from omarchy_voice.brain import (
   _extract_dictation_text,
   _has_local_dictate_intent,
   _wait_for_app_focus,
+  _web_lookup_tool,
   _open_app_tool,
   _phonetic_similarity,
   discover_local_model,
@@ -298,6 +299,20 @@ assert inline_out == ["Run", "and check the output carefully."], inline_out
 split_fence = SpokenProseChunker()
 split_out = split_fence.feed("Run ```code``") + split_fence.feed("` Then continue speaking.") + split_fence.flush()
 assert split_out == ["Run", "Then continue speaking."], split_out
+
+# --- _web_lookup_tool: encode slashes in Wikipedia titles and unescape fallback snippets ---
+wiki_seen_urls = []
+def _fake_wiki_urlopen(req, timeout=None):
+  url = req.full_url if hasattr(req, "full_url") else str(req)
+  wiki_seen_urls.append(url)
+  if "action=query" in url:
+    hit = {"title": "AC/DC", "snippet": "Rock &amp; roll &#039;band&#039;"}
+    return io.BytesIO(json.dumps({"query": {"search": [hit]}}).encode())
+  raise RuntimeError("summary unavailable")
+with patch("urllib.request.urlopen", side_effect=_fake_wiki_urlopen):
+  wiki_fallback = _web_lookup_tool("AC/DC")
+assert any(u.endswith("/page/summary/AC%2FDC") for u in wiki_seen_urls), wiki_seen_urls
+assert "Rock & roll 'band'" in wiki_fallback and "&amp;" not in wiki_fallback, wiki_fallback
 
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []

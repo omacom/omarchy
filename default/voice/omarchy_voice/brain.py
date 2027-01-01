@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import difflib
 import fcntl
+import html
 import http.client
 import json
 import math
@@ -983,7 +984,7 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
       return
     top_title = str(hits[0].get("title") or "").strip()
     if top_title and time.monotonic() < deadline:
-      sum_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(top_title.replace(" ", "_"))
+      sum_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(top_title.replace(" ", "_"), safe="")
       try:
         with urllib.request.urlopen(urllib.request.Request(sum_url, headers=headers), timeout=_rem_timeout()) as resp:
           sdata = json.loads(resp.read(max_bytes).decode("utf-8", errors="replace"))
@@ -996,7 +997,7 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
     snips = []
     for h in hits[:3]:
       title = str(h.get("title") or "").strip()
-      snip = re.sub(r"<[^>]+>", "", str(h.get("snippet") or "")).strip()
+      snip = html.unescape(re.sub(r"<[^>]+>", "", str(h.get("snippet") or ""))).strip()
       if title and snip:
         snips.append(f"{title}: {snip}")
     if snips:
