@@ -224,18 +224,17 @@ func decoded(charset string, from io.Reader) (io.Reader, error) {
 	return set.NewDecoder().Reader(from), nil
 }
 
-var loosely = regexp.MustCompile(`^[^<>@]*<([^\s<>@,;:"()]+@[^\s<>@,;:"()]+)>$`)
+var noQuotes = regexp.MustCompile(`^[^<>@]*(<[^<>]+>)$`) // a name that lacks the quotes it needs, and an address
 
 // senderOf is the address a mail is from, or "" where that is not one alone. Many leave out the quotes that a name such as
 // Boardly, Inc. needs. Such a name is passed over, unless it holds an address too, which the server may have gone by instead.
 func senderOf(said string) string {
-	if from, err := (&mail.AddressParser{WordDecoder: headerWords}).Parse(said); err == nil {
-		return from.Address
+	said = noQuotes.ReplaceAllString(strings.TrimSpace(said), "$1")
+	from, err := (&mail.AddressParser{WordDecoder: headerWords}).Parse(said)
+	if err != nil {
+		return ""
 	}
-	if from := loosely.FindStringSubmatch(strings.TrimSpace(said)); from != nil {
-		return from[1]
-	}
-	return ""
+	return from.Address
 }
 
 // readLetter is a mail as it was sent, unless the person's own server says that who sent it is not who it says.

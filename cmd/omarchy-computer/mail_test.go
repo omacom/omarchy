@@ -106,6 +106,7 @@ func TestSenderOf(t *testing.T) {
 		"Boardly <team@boardly.com>":                   "team@boardly.com",
 		"Boardly, Inc. <team@boardly.com>":             "team@boardly.com",
 		"Boardly: Accounts <team@boardly.com>":         "team@boardly.com",
+		"Boardly, Inc. <team..ops@boardly.com>":        "",
 		"x@other.com, Boardly <team@boardly.com>":      "",
 		"Other <x@other.com>, Bo <team@boardly.com>":   "",
 		"Boardly, Inc. <team@boardly.com>, <x@y.com>":  "",
