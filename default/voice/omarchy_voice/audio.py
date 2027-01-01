@@ -12,7 +12,7 @@ import struct
 import subprocess
 import threading
 import time
-from typing import Callable, Iterator
+from typing import Callable, Iterable, Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
 
@@ -174,6 +174,8 @@ class PipeWireAEC:
     conf_dir = self.state_dir or Path(f"/tmp/omarchy-voice-{os.getuid()}")
     conf_dir.mkdir(parents=True, exist_ok=True)
     conf_path = conf_dir / "aec.conf"
+    # Noise suppression keeps steady room noise (fans, heating, traffic) from
+    # reading as speech: without it the VAD hears a sentence that never ends.
     conf_path.write_text(
       f"""context.properties = {{ log.level = 0 }}
 context.spa-libs = {{
@@ -195,7 +197,7 @@ context.modules = [
       aec.args = {{
         webrtc.gain_control = false
         webrtc.high_pass_filter = true
-        webrtc.noise_suppression = false
+        webrtc.noise_suppression = true
         webrtc.voice_detection = false
       }}
       capture.props = {{
@@ -203,7 +205,7 @@ context.modules = [
       }}
       source.props = {{
         node.name = "{AEC_SOURCE_NAME}"
-        node.description = "Omarchy Voice AEC Mic"
+        node.description = "Omi AEC Mic"
         media.class = Audio/Source
       }}
       sink.props = {{
@@ -307,7 +309,7 @@ def _is_duckable_stream(stream: dict) -> bool:
   if not app:
     return False
   low_app = app.lower()
-  if any(tok in low_app for tok in ("omarchy voice", "pw-play", "paplay")):
+  if low_app == "omi" or any(tok in low_app for tok in ("pw-play", "paplay")):
     return False
   if node.startswith(("omarchy_speaker_tuning", "omarchy_voice_")):
     return False
@@ -510,20 +512,22 @@ class AudioCapture:
     cmd.append("-")
 
     frame_bytes = self.frame_samples * 2
-    self._proc = subprocess.Popen(
+    self._proc = proc = subprocess.Popen(
       cmd,
       stdout=subprocess.PIPE,
       stderr=subprocess.DEVNULL,
       bufsize=frame_bytes,
     )
-    assert self._proc.stdout is not None
+    assert proc.stdout is not None
     try:
       while not self._stop.is_set():
         buf = bytearray()
         while len(buf) < frame_bytes and not self._stop.is_set():
-          chunk = self._proc.stdout.read(frame_bytes - len(buf))
+          chunk = proc.stdout.read(frame_bytes - len(buf))
           if not chunk:
-            return
+            if self._stop.is_set():
+              return
+            raise RuntimeError("The microphone stopped")
           buf.extend(chunk)
         if len(buf) == frame_bytes:
           yield bytes(buf)
@@ -581,9 +585,9 @@ class AudioPlayer:
       except OSError:
         pass
 
-  def play_pcm_s16(self, pcm_bytes: bytes, sample_rate: int) -> bool:
-    """Play mono s16le PCM. Returns False if interrupted by barge-in."""
-    if not pcm_bytes or self._interrupted.is_set():
+  def play_pcm_s16(self, pcm: bytes | Iterable[bytes], sample_rate: int) -> bool:
+    """Play mono s16le PCM, all of it or as it comes. Returns False if interrupted by barge-in."""
+    if not pcm or self._interrupted.is_set():
       return False
 
     if not shutil.which("pw-play"):
@@ -606,7 +610,7 @@ class AudioPlayer:
       if self._interrupted.is_set():
         return False
       env = os.environ.copy()
-      env["PIPEWIRE_PROPS"] = 'application.name="Omarchy Voice"'
+      env["PIPEWIRE_PROPS"] = 'application.name="Omi"'
       proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
@@ -618,17 +622,18 @@ class AudioPlayer:
 
     try:
       assert proc.stdin is not None
-      view = memoryview(pcm_bytes)
       chunk_size = 4096
-      for offset in range(0, len(view), chunk_size):
-        if self._interrupted.is_set():
-          proc.kill()
-          return False
-        try:
-          proc.stdin.write(view[offset : offset + chunk_size])
-          proc.stdin.flush()
-        except BrokenPipeError:
-          return False
+      for part in (pcm,) if isinstance(pcm, bytes) else pcm:
+        view = memoryview(part)
+        for offset in range(0, len(view), chunk_size):
+          if self._interrupted.is_set():
+            proc.kill()
+            return False
+          try:
+            proc.stdin.write(view[offset : offset + chunk_size])
+            proc.stdin.flush()
+          except BrokenPipeError:
+            return False
       try:
         proc.stdin.close()
       except (BrokenPipeError, OSError):

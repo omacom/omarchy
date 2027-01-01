@@ -13,7 +13,7 @@ is_pgid_leader() {
 
 # Lead our own process group in-place (preserving PID and cgroup) so shutdown
 # stops every worker and stuck helper atomically with `kill -- -$$`, even when
-# launched in a shared process group (uwsm-app).
+# launched in a shared process group (omarchy-launch-app).
 if ! is_pgid_leader && [[ -z ${OMARCHY_MONITOR_WATCH_PGID:-} ]] && command -v setsid >/dev/null 2>&1; then
   exec env OMARCHY_MONITOR_WATCH_PGID=1 setsid "$0" "$@"
 fi

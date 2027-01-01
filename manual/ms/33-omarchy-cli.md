@@ -1,6 +1,6 @@
 # Perintah omarchy
 
-Omarchy biasanya dikawal melalui kekunci pintas dan menu Omarchy (`Super + Space`). Tetapi semua yang dilakukannya juga merupakan perintah yang boleh anda taip dalam terminal: `omarchy`, CLI (command-line interface) Omarchy. Ini amat berguna untuk skrip, untuk kekunci pintas anda sendiri, dan apabila anda membiarkan ejen AI bekerja dengan anda dalam penyesuaian atau konfigurasi.
+Omarchy biasanya dikawal melalui kekunci pintas dan menu Omarchy (`Super + Space`). Tetapi semua yang dilakukannya juga adalah perintah yang boleh anda taip dalam terminal: `omarchy`, CLI Omarchy (antara muka baris perintah). Ini amat berguna untuk skrip, untuk kekunci pintas anda sendiri, dan apabila anda mempunyai ejen AI yang bekerjasama dengan anda dalam penyesuaian atau konfigurasi.
 
 Anda boleh melihat semua yang tersedia dengan menjalankan `omarchy` dalam terminal.
 
@@ -56,13 +56,13 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Output sebenar turut menyenaraikan pilihan yang diterima oleh setiap perintah.
+Output sebenar juga menyenaraikan pilihan yang diterima oleh setiap perintah.
 
-Setiap perintah turut menerima `--help`, sama ada anda bertanya kepada keseluruhan kumpulan (`omarchy capture --help`) atau satu perintah sahaja (`omarchy capture screenshot --help`).
+Setiap perintah juga menerima `--help`, sama ada anda menanyakan keseluruhan kumpulan (`omarchy capture --help`) atau satu perintah sahaja (`omarchy capture screenshot --help`).
 
 ### Membuka menu daripada terminal
 
-Menu Omarchy juga boleh diskrip, yang berguna untuk kekunci pintas anda sendiri. `omarchy menu` membukanya pada akar, dan anda boleh melompat terus ke mana-mana titik dalam pepohon dengan menamakannya: `omarchy menu summon appearance.theme` terus pergi ke pemilih tema, `omarchy menu toggle system` membuka menu sistem dan menutupnya semula jika ia sudah dipaparkan, dan `omarchy menu close` menyimpannya.
+Menu Omarchy juga boleh diskrip, yang berguna untuk kekunci pintas anda sendiri. `omarchy menu` membukanya pada akar, dan anda boleh melompat terus ke mana-mana titik dalam pohon dengan menamakannya: `omarchy menu summon theme` terus pergi ke pemilih tema, `omarchy menu toggle system` membuka menu sistem dan menutupnya semula jika ia sudah terbuka, dan `omarchy menu close` menyimpannya.
 
 ### Diagnostik
 

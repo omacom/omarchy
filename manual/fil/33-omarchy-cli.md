@@ -1,10 +1,10 @@
-# Ang utos na omarchy
+# Ang command na omarchy
 
-Karaniwang kinokontrol ang Omarchy sa pamamagitan ng mga hotkey at ng menu ng Omarchy (`Super + Space`). Ngunit ang lahat ng ginagawa nila ay isa ring utos na maaari mong i-type sa terminal: `omarchy`, ang CLI (command-line interface) ng Omarchy. Partikular itong kapaki-pakinabang para sa mga script, para sa sarili mong mga hotkey, at kapag may AI agent kang katrabaho sa pag-customize o pag-configure.
+Karaniwang kinokontrol ang Omarchy sa pamamagitan ng mga hotkey at ng menu ng Omarchy (`Super + Space`). Pero lahat ng ginagawa nila ay isa ring command na maaari mong i-type sa terminal: `omarchy`, ang CLI (command-line interface) ng Omarchy. Lalo itong kapaki-pakinabang para sa mga script, para sa sarili mong mga hotkey, at kapag may AI agent kang katrabaho sa customization o configuration.
 
 Makikita mo ang lahat ng available sa pamamagitan ng pagpapatakbo ng `omarchy` sa terminal.
 
-Ganito ang hitsura nito:
+Mukhang ganito ito:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-At maaari kang sumisid nang mas malalim sa bawat grupo:
+At maaari kang sumisid nang mas malalim sa bawat group:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Inililista rin ng tunay na output ang mga opsyon na tinatanggap ng bawat utos.
+Inililista rin ng totoong output ang mga option na tinatanggap ng bawat command.
 
-Tinatanggap din ng bawat utos ang `--help`, hilingin mo man ito sa isang buong grupo (`omarchy capture --help`) o sa isang utos lang (`omarchy capture screenshot --help`).
+Tumatanggap din ang bawat command ng `--help`, tanungin mo man ang isang buong group (`omarchy capture --help`) o isang command lang (`omarchy capture screenshot --help`).
 
 ### Pagbubukas ng menu mula sa terminal
 
-Nasascript din ang menu ng Omarchy, na madaling gamitin para sa sarili mong mga hotkey. Binubuksan ito ng `omarchy menu` sa root, at maaari kang tumalon nang diretso sa anumang punto sa tree sa pamamagitan ng pagtukoy dito: dumidiretso ang `omarchy menu summon appearance.theme` sa theme picker, binubuksan ng `omarchy menu toggle system` ang system menu at isinasara itong muli kung nakabukas na ito, at inililigpit ito ng `omarchy menu close`.
+Maaari ring i-script ang menu ng Omarchy, na maginhawa para sa sarili mong mga hotkey. Binubuksan ito ng `omarchy menu` sa root, at maaari kang dumiretso sa anumang punto sa tree sa pamamagitan ng pagbanggit dito: dumidiretso ang `omarchy menu summon theme` sa theme picker, binubuksan ng `omarchy menu toggle system` ang system menu at isinasara itong muli kung nakabukas na ito, at itinatago ito ng `omarchy menu close`.
 
-### Mga diagnostic
+### Mga Diagnostic
 
-Patakbuhin ang `omarchy debug --no-sudo --print` upang i-print ang mga diagnostic at isulat ang `/tmp/omarchy-debug.log` nang walang sudo prompt. Tingnan ang [pag-troubleshoot](50-troubleshooting.md) para sa karagdagang impormasyon.
+Patakbuhin ang `omarchy debug --no-sudo --print` upang mag-print ng mga diagnostic at magsulat sa `/tmp/omarchy-debug.log` nang walang sudo prompt. Tingnan ang [pag-troubleshoot](50-troubleshooting.md) para sa karagdagang impormasyon.

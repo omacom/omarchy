@@ -35,9 +35,8 @@
 #   Seeds battery_aware=false before power-profiles-daemon starts; applies on
 #   every platform that ships power-profiles-daemon.
 # etc/tmpfiles.d/omarchy-thp.conf
-#   Writes only when /sys/kernel/mm/transparent_hugepage/enabled and
-#   khugepaged/defrag exist; systemd-tmpfiles ignores them cleanly on kernels
-#   built without THP.
+#   Writes the THP eligibility and defrag settings only where their sysfs
+#   paths exist; systemd-tmpfiles ignores them on kernels built without THP.
 # etc/tmpfiles.d/omarchy-chromium.conf
 #   Excludes Chromium and Chrome runtime singleton directories in /tmp from
 #   age-based tmpfiles cleanup, preventing SingletonCookie deletion.

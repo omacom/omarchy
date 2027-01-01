@@ -155,6 +155,9 @@ Panel {
   readonly property string tempUnit:        "°" + (useImperial ? "F" : "C")
   readonly property string reportFeels:     current ? formatTemp(useImperial ? current.FeelsLikeF : current.FeelsLikeC) : ""
   readonly property string reportWind:      current ? (useImperial ? (displayNumber(current.windspeedMiles) + " mph") : (displayNumber(current.windspeedKmph) + " km/h")) : ""
+  // The one-line reading a right-click on the bar icon sends as a notification.
+  readonly property string status: current && reportLocation ? Commons.I18n.t("weather.status").arg(reportLocation).arg(reportTempNum + tempUnit).arg(reportWind)
+                                                             : Commons.I18n.t("weather.unavailable")
   readonly property string reportHumidity:  current ? (displayNumber(current.humidity) + "%") : ""
 
   // The report's numbers arrive as strings ("13"), and blank when missing.
@@ -682,7 +685,7 @@ Panel {
               color: Qt.darker(root.bar.foreground, 1.4)
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.body
-              font.letterSpacing: 1
+              font.letterSpacing: Commons.I18n.letterSpacing(1)
               anchors.verticalCenter: parent.verticalCenter
             }
           }
@@ -776,7 +779,7 @@ Panel {
                 color: Qt.darker(root.bar.foreground, 1.5)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
-                font.letterSpacing: 1
+                font.letterSpacing: Commons.I18n.letterSpacing(1)
               }
               Text {
                 textFormat: Text.PlainText
@@ -795,7 +798,7 @@ Panel {
                 color: Qt.darker(root.bar.foreground, 1.5)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
-                font.letterSpacing: 1
+                font.letterSpacing: Commons.I18n.letterSpacing(1)
               }
               Text {
                 textFormat: Text.PlainText
@@ -814,7 +817,7 @@ Panel {
                 color: Qt.darker(root.bar.foreground, 1.5)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
-                font.letterSpacing: 1
+                font.letterSpacing: Commons.I18n.letterSpacing(1)
               }
               Text {
                 textFormat: Text.PlainText
@@ -837,7 +840,7 @@ Panel {
         Repeater {
           model: root.locationSuggestions
 
-          Rectangle {
+          CornerRectangle {
             required property var modelData
             required property int index
             width: parent.width
@@ -939,7 +942,7 @@ Panel {
                   color: Qt.darker(root.bar.foreground, 1.4)
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.caption
-                  font.letterSpacing: 1
+                  font.letterSpacing: Commons.I18n.letterSpacing(1)
                 }
 
                 Row {

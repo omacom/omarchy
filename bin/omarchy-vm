@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# omarchy:group=vm
+# omarchy:summary=Manage Omarchy Tiny and Full Omarchy virtual machines via Omamox
+# omarchy:subcommand=ls [--json] — List instances with live CPU, RAM, and endpoints
+# omarchy:subcommand=new <name> [--full] [--size s|m|l] — Create a new Tiny or Full Omarchy VM
+# omarchy:subcommand=run [<name>] [--rm] [--control] — Launch or claim warm VM via SSH or Control
+# omarchy:subcommand=control <vm> [--headless] [--print] — Control a VM's remote desktop via Gliff
+# omarchy:subcommand=ssh <vm> [--serial] [-- <cmd...>] — SSH into a VM (or --serial console)
+# omarchy:subcommand=agent <vm> [--agent id] [prompt...] — Drive a VM with an Omarchy coding agent
+# omarchy:subcommand=start|stop|restart|rm <vm> — Manage instance power state or delete a VM
+# omarchy:subcommand=snap ls|create|restore|rm <vm> [snap] — Manage live and offline snapshots
+# omarchy:subcommand=image ls|pull|import|seal|rm ... — Manage Omarchy Cloud base images and ISOs
+# omarchy:subcommand=open [<vm>|--new] [--print] — Open the Omamox Web UI
+# omarchy:examples=omarchy vm ls|omarchy vm image pull omarchy-cloud|omarchy vm new dev1|omarchy vm control dev1|omarchy vm run --rm --control|omarchy vm agent dev1
+
+if omarchy-cmd-missing omamox; then
+  echo "omamox is not installed. Install it from omacom/omamox or via: omarchy pkg add omamox" >&2
+  exit 1
+fi
+
+exec omamox "$@"
