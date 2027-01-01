@@ -27,22 +27,17 @@ local function steam_game_id(pid)
   return id ~= "0" and id or nil
 end
 
--- When a game takes fullscreen, Big Picture falls back to its floating
--- size, which can span multiple displays. Remember the fullscreen client
--- by address since Big Picture's title varies with Steam's language.
+-- A tiled game can displace Big Picture before window.open runs.
+-- Remember the fullscreen Steam client while the workspace still has it.
 local displaced = {}
 
-local function remember_client(game)
-  if not game.workspace then return end
-
-  for _, client in ipairs(hl.get_windows()) do
-    if client.class == "steam" and client.fullscreen == 2 and client.workspace
-      and client.workspace.id == game.workspace.id then
-      displaced[game.address] = { address = client.address, workspace = client.workspace.id }
-      return
-    end
+hl.on("window.open_early", function(window)
+  local workspace = window.workspace
+  local client = workspace and workspace.fullscreen_window
+  if client and client.class == "steam" and client.fullscreen == 2 then
+    displaced[window.address] = { address = client.address, workspace = workspace.id }
   end
-end
+end)
 
 -- A launcher or dialog can share the game's class without ever taking fullscreen.
 hl.on("window.fullscreen", function(window)
@@ -55,6 +50,7 @@ hl.on("window.close", function(window)
   if not client then return end
   displaced[window.address] = nil
   if not client.taken then return end
+  if not (window.class or ""):match("^steam_app_%d+$") and not o.has_tag(window, "steam-game") then return end
 
   -- Let Hyprland finish transferring focus. Never pull the user back
   -- from another window or workspace.
@@ -69,10 +65,7 @@ end)
 
 hl.on("window.open", function(window)
   local class = window.class or ""
-  if class:match("^steam_app_%d+$") then
-    remember_client(window)
-    return
-  end
+  -- steam_app_* has its own rules above; skip the client without a /proc read.
   if class == "steam" or class:match("^steam_app_") then
     return
   end
@@ -92,7 +85,6 @@ hl.on("window.open", function(window)
     return
   end
 
-  remember_client(window)
   hl.dispatch(hl.dsp.window.tag({ tag = "+steam-game", window = window }))
   hl.dispatch(hl.dsp.window.tag({ tag = "+game", window = window }))
   if (window.fullscreen or 0) == 0 then
