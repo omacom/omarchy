@@ -76,9 +76,7 @@ is_admin() {
   [[ " $groups " == *" wheel "* ]]
 }
 
-# Whether an administrator account can actually sign in (unlocked password,
-# not expired). Prevents a locked or half-deleted account from satisfying the
-# last-administrator check.
+# A locked or expired account cannot take over as the last administrator.
 is_usable_admin() {
   local user=$1 status expire today
   is_admin "$user" || return 1
@@ -86,7 +84,7 @@ is_usable_admin() {
   [[ $status == "$user P "* ]] || return 1
   if [[ -r /etc/shadow ]]; then
     expire=$(awk -F: -v u="$user" '$1 == u { print $8; exit }' /etc/shadow)
-    if [[ $expire =~ ^[0-9]+$ && $expire -gt 0 ]]; then
+    if [[ $expire =~ ^[0-9]+$ ]] && (( expire > 0 )); then
       today=$(( $(date +%s) / 86400 ))
       (( expire > today )) || return 1
     fi
@@ -116,7 +114,7 @@ ensure_wheel_sudoers() {
   tmp=$(mktemp /etc/sudoers.d/.00-omarchy-wheel.XXXXXX)
   printf '%s\n' "$expected" >"$tmp"
   chmod 440 "$tmp"
-  if command -v visudo >/dev/null 2>&1 && ! visudo -cf "$tmp" >/dev/null 2>&1; then
+  if ! visudo -cf "$tmp" >/dev/null 2>&1; then
     rm -f "$tmp"
     fail "Could not validate administrator sudoers rule."
   fi
@@ -124,22 +122,41 @@ ensure_wheel_sudoers() {
 }
 
 revoke_user_sudoers() {
-  local name=$1 uid=$2 file tmp mode rule
+  local name=$1 uid=$2 file tmp grant_lock
+  # Hold the passwordless toggle's lock until the account or its wheel membership is gone.
+  exec {grant_lock}>/run/lock/omarchy-sudo-passwordless.lock
+  flock -w 60 "$grant_lock" || fail "Passwordless sudo is busy. Try again."
   rm -f /etc/sudoers.d/99-omarchy-nopasswd-"$uid" /etc/sudoers.d/99-omarchy-permanent-nopasswd-"$uid"
   rm -f "/run/sudo/ts/$name"
-  rule="^[[:space:]]*${name//./\\.}[[:space:]]"
   for file in /etc/sudoers.d/*; do
     [[ -f $file && ! -L $file ]] || continue
-    grep -qE "$rule" "$file" || continue
+    grep -qF -- "$name" "$file" || continue
     tmp=$(mktemp /etc/sudoers.d/.omarchy-revoke.XXXXXX)
-    sed -E "/$rule/d" "$file" >"$tmp"
-    mode=$(stat -c '%a' "$file" 2>/dev/null || echo 440)
-    chmod "$mode" "$tmp"
-    if command -v visudo >/dev/null 2>&1 && [[ -s $tmp ]] && ! visudo -cf "$tmp" >/dev/null 2>&1; then
+    # Drop whole logical rules for this user alone. Shared rules need a human edit.
+    if ! awk -v user="$name" '
+      {
+        raw = $0
+        while (/\\$/) {
+          sub(/\\$/, "")
+          if (getline part <= 0) exit 1
+          raw = raw "\n" part
+          $0 = $0 part
+        }
+        gsub(/[[:space:]]*,[[:space:]]*/, ",")
+        if ($1 == user) next
+        if (index("," $1 ",", "," user ",")) exit 1
+        print raw
+      }
+    ' "$file" >"$tmp" || ! visudo -cf "$tmp" >/dev/null 2>&1; then
       rm -f "$tmp"
-      fail "Could not safely update sudoers file ${file##*/}."
+      fail "Review the sudoers rule for $name in ${file##*/} before trying again."
     fi
-    mv -fT "$tmp" "$file"
+    if cmp -s "$file" "$tmp"; then
+      rm -f "$tmp"
+    else
+      chmod --reference="$file" "$tmp"
+      mv -fT "$tmp" "$file"
+    fi
   done
 }
 
@@ -354,7 +371,7 @@ password() {
 }
 
 role() {
-  local name=$1 mode=$2 uid
+  local name=$1 mode=$2 uid groups primary root_status
   grep -qxF -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
   uid=$(id -u "$name")
 
@@ -369,24 +386,29 @@ role() {
       ;;
     --standard)
       [[ $name != "$caller" ]] || fail "Sign in as another administrator to make this account standard."
+      is_admin "$name" || return 0
       if is_usable_admin "$name" && (( $(usable_admin_count) <= 1 )); then
         fail "There has to be at least one administrator."
       fi
-      if [[ $(id -gn "$name") == "wheel" ]]; then
-        fail "Cannot make $name standard while wheel is their primary group."
+      primary=$(id -gn "$name")
+      if [[ $primary == "wheel" || $primary == "docker" ]]; then
+        fail "Cannot make $name standard while $primary is their primary group."
       fi
-      # Ensure remaining wheel administrators retain sudo before stripping per-user rules.
+      groups=$(id -nG "$name")
       ensure_wheel_sudoers
-      if is_admin "$name"; then
-        gpasswd -d "$name" wheel >/dev/null
-      fi
-      ! is_admin "$name" || fail "Could not remove $name from wheel."
       revoke_user_sudoers "$name" "$uid"
+      if [[ " $groups " == *" docker "* ]]; then
+        gpasswd -d "$name" docker >/dev/null
+      fi
       # Setup gives root the owner's password, which an administrator who steps
       # down may know. Rotate unlocked root to the active administrator's password.
-      if [[ $(passwd -S root) == "root P "* ]]; then
+      root_status=$(passwd -S root)
+      if [[ $root_status == "root P "* ]]; then
         printf 'root:%s\n' "$mine" | chpasswd
       fi
+      # People offers a retry while the account is still in wheel.
+      gpasswd -d "$name" wheel >/dev/null
+      ! is_admin "$name" || fail "Could not remove $name from wheel."
       ;;
     *)
       fail "Unknown option: $mode"

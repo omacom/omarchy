@@ -136,6 +136,10 @@ case "\${1:-}" in
     awk -F: -v u="\$target" '\$1 == u { print (\$4 != "" ? \$4 : \$1); exit }' "$state_dir/users"
     ;;
   -nG)
+    if (( \$# == 1 )) && [[ -n \${MOCK_SESSION_GROUPS:-} ]]; then
+      echo "\$MOCK_SESSION_GROUPS"
+      exit 0
+    fi
     target=\${2:-\${MOCK_ME:-alice}}
     out=\$(awk -F: -v u="\$target" '\$1 == u { print \$3; exit }' "$state_dir/users")
     [[ -n \$out ]] || exit 1
@@ -232,13 +236,16 @@ chmod +x "$mock_bin"/*
 # 1. omarchy-user-status includes per-user admin flag and checks live NSS groups
 write_users_state "alice:1000:alice wheel" "bob:1001:bob"
 echo "1 1000 alice" >"$state_dir/desktops"
-status_json=$(MOCK_ME=alice PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-status")
+status_json=$(MOCK_ME=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-status")
 [[ $(jq -r '.admin' <<<"$status_json") == "true" ]] || fail "omarchy-user-status reports admin=true for wheel user" "$status_json"
 [[ $(jq -r '.people[] | select(.name=="alice") | .admin' <<<"$status_json") == "true" ]] || fail "alice is marked admin" "$status_json"
 [[ $(jq -r '.people[] | select(.name=="bob") | .admin' <<<"$status_json") == "false" ]] || fail "bob is marked standard" "$status_json"
 
-status_bob=$(MOCK_ME=bob PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-status")
+status_bob=$(MOCK_ME=bob OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-status")
 [[ $(jq -r '.admin' <<<"$status_bob") == "false" ]] || fail "omarchy-user-status reports admin=false for standard user" "$status_bob"
+pending=$(MOCK_ME=alice MOCK_SESSION_GROUPS=alice OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-user-status")
+jq -e '(.admin == false) and any(.people[]; .name == "alice" and .admin)' <<<"$pending" >/dev/null ||
+  fail "a promoted account shows its new role but waits for a fresh session to manage users" "$pending"
 pass "omarchy-user-status reports admin roles"
 
 # 2. omarchy-user-delete refuses self, non-admin caller, and extra args before prompting
@@ -333,6 +340,7 @@ if unshare --user --map-root-user true 2>/dev/null; then
   # Build a test copy of omarchy-user-helper using temp sudoers.d, lock, shadow, and sudo ts dirs.
   sed -e "s|/etc/sudoers.d|$sudoers_d|g" \
       -e "s|/run/lock/omarchy-user.lock|$helper_tmp/user.lock|g" \
+      -e "s|/run/lock/omarchy-sudo-passwordless.lock|$helper_tmp/passwordless.lock|g" \
       -e "s|/run/sudo/ts|$ts_dir|g" \
       -e "s|/etc/shadow|$helper_tmp/shadow|g" \
       -e "s|^export PATH=.*|export PATH=\"$helper_bin:/usr/local/sbin:/usr/local/bin:/usr/bin\"|" \
@@ -370,9 +378,9 @@ SH
   cat >"$helper_bin/gpasswd" <<SH
 #!/bin/bash
 printf 'gpasswd %s\n' "\$*" >>"$helper_tmp/cmds"
-if [[ \$1 == "-d" && \$3 == "wheel" ]]; then
+if [[ \$1 == "-d" ]]; then
   user=\$2
-  awk -F: -v OFS=: -v u="\$user" '\$1 == u { gsub(/(^| )wheel( |$)/, " ", \$3); gsub(/^ +| +$/, "", \$3) } { print }' \
+  awk -F: -v OFS=: -v u="\$user" -v group="\$3" '\$1 == u { gsub("(^| )" group "( |$)", " ", \$3); gsub(/^ +| +$/, "", \$3) } { print }' \
     "$state_dir/users" >"$state_dir/users.tmp" && mv "$state_dir/users.tmp" "$state_dir/users"
 fi
 SH
@@ -435,6 +443,22 @@ SH
     fail "demoting removes per-user sudoers rule" "$(cat "$sudoers_d/bob")"
   fi
   grep -qxF "root:secret" "$helper_tmp/chpasswd" || fail "demoting another admin rotates unlocked root password"
+
+  : >"$helper_tmp/chpasswd"
+  run_helper 1000 alice role bob --standard
+  [[ ! -s $helper_tmp/chpasswd ]] || fail "an unchanged standard role must leave the root password alone"
+
+  write_users_state "alice:1000:alice wheel" "bob:1001:bob wheel docker"
+  printf 'alice, bob ALL=(ALL:ALL) ALL\n' >"$sudoers_d/shared"
+  if run_helper 1000 alice role bob --standard 2>"$helper_tmp/error"; then
+    fail "a shared grant needs manual review before demotion"
+  fi
+  grep -qxF "bob:1001:bob wheel docker" "$state_dir/users" || fail "a failed demotion must be retryable"
+  grep -qxF "alice, bob ALL=(ALL:ALL) ALL" "$sudoers_d/shared" || fail "leave shared rules intact"
+  printf '%s\n' 'bob ALL=(ALL:ALL) \' '  ALL' 'alice ALL=(ALL:ALL) ALL' >"$sudoers_d/shared"
+  run_helper 1000 alice role bob --standard
+  [[ $(<"$sudoers_d/shared") == "alice ALL=(ALL:ALL) ALL" ]] || fail "remove only the complete continued rule"
+  grep -qxF "gpasswd -d bob docker" "$helper_tmp/cmds" || fail "demotion drops sudoless Docker"
 
   # Refuses self-demotion even when another admin exists
   write_users_state "alice:1000:alice wheel" "bob:1001:bob wheel"

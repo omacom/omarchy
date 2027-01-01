@@ -5,6 +5,8 @@
 
 set -euo pipefail
 
+source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+
 declare -A since
 while read -r session _ name; do
   # date knows few time zone abbreviations, but always UTC.
@@ -12,13 +14,11 @@ while read -r session _ name; do
 done < <(omarchy-user-desktops)
 
 admin=false
-me_groups=$(id -nG "$(id -un)" 2>/dev/null) || me_groups=""
-[[ " $me_groups " != *" wheel "* ]] || admin=true
+if user_can_manage; then admin=true; fi
 
 for name in $(omarchy-user-list); do
   user_admin=false
-  user_groups=$(id -nG "$name" 2>/dev/null) || user_groups=""
-  [[ " $user_groups " != *" wheel "* ]] || user_admin=true
+  if user_is_admin "$name"; then user_admin=true; fi
   echo "$name ${since[$name]:-0} $user_admin"
 done | jq -Rnc --argjson admin "$admin" \
   '{admin: $admin, people: [inputs / " " | {name: .[0], since: (.[1] | tonumber), admin: (.[2] == "true")}]}'

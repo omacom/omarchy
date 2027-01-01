@@ -13,7 +13,7 @@ if (( $# != 1 )); then
 fi
 name=$1
 
-if ! user_is_admin "$(id -un)"; then
+if ! user_can_manage; then
   user_problem "$(omarchy-i18n users.adminRequired)" "$(omarchy-i18n users.adminRequiredBody)"
   exit 1
 fi

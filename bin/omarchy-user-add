@@ -6,7 +6,7 @@
 # Passwords live in variables; never trace them.
 set +x
 set -euo pipefail
-source "${OMARCHY_PATH:-/usr/share/omarchy}/install/helpers/user-prompts.sh"
+source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
 
 # Mock helper for previewing and verifying the full-screen Add User panel
 # without touching sudo, useradd, or LUKS.
@@ -117,7 +117,7 @@ panel_broker() {
     return
   fi
 
-  if ! user_is_admin "$(id -un)"; then
+  if ! user_can_manage; then
     echo "fail not-admin"
     exit 1
   fi

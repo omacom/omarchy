@@ -73,11 +73,16 @@ user_is_admin() {
   [[ " $groups " == *" wheel "* ]]
 }
 
+# The account changes immediately, but sudo also needs wheel in this session.
+user_can_manage() {
+  [[ " $(id -nG) " == *" wheel "* ]] && user_is_admin "$(id -un)"
+}
+
 user_admin_count() {
   local user count=0
   while read -r user; do
     [[ -n $user ]] || continue
-    user_is_admin "$user" && (( ++count )) || true
+    if user_is_admin "$user"; then (( ++count )); fi
   done < <(omarchy-user-list)
   printf '%d\n' "$count"
 }

@@ -10,10 +10,9 @@ source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
 name=${1:?Usage: omarchy-user-manage NAME}
 me=$(id -un)
 
-if ! user_is_admin "$me"; then
-  if [[ $name == "$me" ]]; then
-    exec omarchy-user-password "$name"
-  fi
+if [[ $name == "$me" ]]; then
+  exec omarchy-user-password "$name"
+elif ! user_can_manage; then
   user_problem "$(omarchy-i18n users.adminRequired)" "$(omarchy-i18n users.adminRequiredBody)"
   exit 1
 fi
@@ -22,10 +21,6 @@ grep -qxF -- "$name" < <(omarchy-user-list) || {
   user_problem "$(omarchy-i18n users.roleFailed "$name")" "$(omarchy-i18n users.notFound "$name")"
   exit 1
 }
-
-if [[ $name == "$me" ]]; then
-  exec omarchy-user-password "$name"
-fi
 
 target_admin=0
 ! user_is_admin "$name" || target_admin=1
