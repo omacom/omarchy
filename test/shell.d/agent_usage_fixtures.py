@@ -21,12 +21,11 @@ import contextlib
 import email.message
 import glob
 import http.client
-import importlib.machinery
-import importlib.util
 import io
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -43,7 +42,6 @@ sys.dont_write_bytecode = True
 
 ROOT = Path(os.environ["ROOT"])
 OMARCHY_PATH = Path(os.environ["OMARCHY_PATH"])
-sys.path.insert(0, str(OMARCHY_PATH / "shell" / "plugins" / "agents"))
 
 # Variables a developer's own shell may carry that point a collector at a
 # real credential or a real store. The sandbox drops every one of them, and
@@ -130,52 +128,26 @@ def state_home() -> Path:
 
 def cache_root() -> Path:
   """$XDG_CACHE_HOME/omarchy/agent-usage, where every collector caches."""
-  import collectors
-  return collectors.cache_root()
+  return Path(os.environ.get("XDG_CACHE_HOME") or home() / ".cache") / "omarchy" / "agent-usage"
 
 
 # -------------------------------------------------------------- collectors
 
-_loaded = 0
-
-
-def load_collector(agent_id: str) -> Any:
-  """bin/omarchy-agent-usage-<id> as a fresh module. The shared module stays
-  imported once, so anything patched on urllib reaches every load."""
-  global _loaded
-  _loaded += 1
-  path = ROOT / "bin" / f"omarchy-agent-usage-{agent_id}"
-  loader = importlib.machinery.SourceFileLoader(f"agent_usage_{agent_id.replace('-', '_')}_{_loaded}", str(path))
-  spec = importlib.util.spec_from_loader(loader.name, loader)
-  module = importlib.util.module_from_spec(spec)
-  loader.exec_module(module)
-  module.FIXTURE_ID = agent_id
-  return module
-
-
-def run_main(module: Any, *args: str) -> dict:
-  """Run a loaded collector's main() with `args` and return the record it
-  printed. A collector that exits non-zero or prints no record fails the test."""
-  saved = sys.argv
-  sys.argv = [f"omarchy-agent-usage-{module.FIXTURE_ID}", *args]
-  output = io.StringIO()
-  try:
-    with contextlib.redirect_stdout(output):
-      try:
-        code = module.main()
-      except SystemExit as exit_:
-        code = exit_.code
-  finally:
-    sys.argv = saved
-  lines = [line for line in output.getvalue().splitlines() if line.strip()]
-  if code not in (None, 0) or not lines:
-    check(f"{module.FIXTURE_ID} {' '.join(args)} prints a record", False, f"exit {code!r}, stdout {output.getvalue()!r}")
-  return json.loads(lines[-1])
-
 
 def collect(agent_id: str, *args: str) -> dict:
-  """load_collector() and run_main() in one: a fresh module per run."""
-  return run_main(load_collector(agent_id), *args)
+  """Run bin/omarchy-agent-usage-<id> as a subprocess and return the record it printed."""
+  path = ROOT / "bin" / f"omarchy-agent-usage-{agent_id}"
+  env = dict(os.environ)
+  core_dir = str(ROOT / "cmd" / "omarchy-agents" / "build")
+  cur_path = env.get("PATH", "")
+  if core_dir not in cur_path.split(os.pathsep):
+    env["PATH"] = f"{cur_path}{os.pathsep}{core_dir}" if cur_path else core_dir
+  result = subprocess.run([str(path), *args], capture_output=True, text=True, env=env)
+  lines = [line for line in result.stdout.splitlines() if line.strip()]
+  if result.returncode != 0 or not lines:
+    check(f"{agent_id} {' '.join(args)} prints a record", False,
+          f"exit {result.returncode!r}, stdout {result.stdout!r}, stderr {result.stderr!r}")
+  return json.loads(lines[-1])
 
 
 # -------------------------------------------------------------------- http
@@ -382,10 +354,7 @@ def _route_tls_to(base_url: str) -> None:
       return real_opener(PassThrough()).open(mapped, timeout=10)
 
   urllib.request.build_opener = lambda *handlers: real_opener(LocalTLS(), *handlers)
-  # The shared module installs its redirect-refusing opener when it is first
-  # imported; install it again so it carries the fixture transport.
-  import collectors
-  urllib.request.install_opener(urllib.request.build_opener(collectors._RefuseRedirects()))
+  urllib.request.install_opener(urllib.request.build_opener())
 
 
 # -------------------------------------------------------------------- time
@@ -408,18 +377,16 @@ class _DayClock(datetime):
 
 
 def freeze_today() -> None:
-  """Hold "today" to the local day it is now, for the rest of the process:
-  the shared module's clock, and the rows the fixtures stamp "now"
-  (pi_reply(), opencode rows, today_stamp()), run on as usual until local
-  midnight and then stop at that day's last microsecond. A test that
-  straddles midnight then dates every row and scan by the day it began;
-  time.time(), and so every cache age, runs on. check_scan_cache freezes
-  today itself; a test comparing today's totals across runs calls this first."""
+  """Hold "today" to the local day it is now, waiting past local midnight when
+  started within two minutes of it so Go collector subprocesses stay on the same day."""
   global _frozen_day
-  import collectors
   if _frozen_day is None:
+    now = datetime.now()
+    midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
+    remaining = (midnight - now).total_seconds()
+    if 0 <= remaining < 120:
+      time.sleep(remaining + 1)
     _frozen_day = datetime.now().date()
-  collectors.datetime = _DayClock
 
 
 def fixture_now() -> datetime:

@@ -204,6 +204,11 @@ rm -r "$state/theme/backgrounds/outros"
 grep -Fxq "shell: shell switchBackground $road $clip $state/theme/backgrounds/outros/1-sky.mp4" "$log" || fail "a background change hands over the outgoing background's outro" "$(cat "$log")"
 pass "background changes go to the shell, or straight to the link without it"
 
+cp "$sky" "$test_tmp/-sky.webp"
+(cd "$test_tmp" && set_background -sky.webp)
+grep -Fxq "shell: shell switchBackground $test_tmp/-sky.webp  " "$log" || fail "the shell receives the resolved path of a dash-prefixed background" "$(cat "$log")"
+pass "background set accepts a filename starting with a dash"
+
 # Non-media files and audio-only files are refused before the link is touched
 # or the shell is notified.
 reject_background() {

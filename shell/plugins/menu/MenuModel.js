@@ -181,7 +181,7 @@ function swapProviderRows(items, itemOrder, menuId, rows) {
     var existing = source[id]
     if (!existing || existing.providerMenu === menuId) continue
     nextItems[id] = existing
-    // Font > Install follows the fonts, so the submenu opens on them. A row
+    // Screensaver > Install follows the screensavers, so the submenu opens on them. A row
     // such as Snapshots > Restore This Snapshot stays above its list.
     if (existing.belowList && existing.parent === menuId) trailing.push(id)
     else nextOrder.push(id)

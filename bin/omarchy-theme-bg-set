@@ -9,7 +9,7 @@ if [[ -z $1 ]]; then
   exit 1
 fi
 
-BACKGROUND="$(realpath "$1")"
+BACKGROUND="$(realpath -- "$1")"
 CURRENT_BACKGROUND_LINK="$HOME/.local/state/omarchy/current/background"
 
 if [[ ! -f $BACKGROUND ]]; then

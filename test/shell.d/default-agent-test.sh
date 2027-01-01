@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
 
 test_tmp=$(mktemp -d)
@@ -1039,6 +1040,23 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- chatgpt --user-data-dir=$codex_desktop " ]] && grep -qx 'CODEX_HOME=unset' "$multi_env_log" ||
   fail "promoted Codex uses the default CLI home with its existing desktop profile" "$(<"$multi_env_log")"
 
+# Grok Build's editor and agents window share a class; Grok is only the latter.
+touch "$multi_data/applications/cursor.desktop"
+grok_editor='{"class":"cursor","address":"0xeditor","initialTitle":"Grok Build"}'
+grok_agents='{"class":"cursor","address":"0xagents","initialTitle":"Grok Build Agents"}'
+: >"$gui_app_log"
+: >"$gui_focus_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[$grok_editor]" omarchy-agent-desktop grok
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- cursor --glass " && ! -s $gui_focus_log ]] ||
+  fail "Grok opens its agents window beside an open editor" "$(tr '\0' ' ' <"$gui_app_log")"
+: >"$gui_app_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[$grok_editor,$grok_agents]" omarchy-agent-desktop grok
+[[ $(<"$gui_focus_log") == *'address:0xagents'* && ! -s $gui_app_log ]] ||
+  fail "Grok focuses its open agents window" "$(<"$gui_focus_log")"
+pass "Grok opens Grok Build's agents window, never its editor"
+
 # Antigravity running on Main or an unknown account restarts when launching Work.
 for running_account in main ""; do
   OMARCHY_AGENT_ACCOUNT=$running_account python3 -c 'import time; time.sleep(30)' &
@@ -1171,6 +1189,25 @@ fi
   fail "omarchy agent prompt answers an empty prompt with its usage" "$(<"$test_tmp/empty-prompt-output")"
 [[ ! -s $launch_log ]] || fail "omarchy agent prompt starts nothing for an empty prompt"
 pass "omarchy agent keeps prompts on the prompt route"
+
+for help_args in "--help" "-h" "--inline --help"; do
+  : >"$launch_log"
+  : >"$inline_log"
+  read -r -a args <<<"$help_args"
+  omarchy-agent "${args[@]}" >"$test_tmp/help-out" 2>"$test_tmp/help-err" ||
+    fail "omarchy-agent $help_args exits 0" "$(<"$test_tmp/help-err")"
+  grep -Fxq "Usage:" "$test_tmp/help-out" && grep -Fq "omarchy-agent" "$test_tmp/help-out" ||
+    fail "omarchy-agent $help_args prints usage" "$(<"$test_tmp/help-out")"
+  [[ ! -s $test_tmp/help-err && ! -s $launch_log && ! -s $inline_log ]] ||
+    fail "omarchy-agent $help_args prints no error and launches nothing" "$(<"$test_tmp/help-err")"
+done
+: >"$inline_log"
+omarchy-agent --inline --prompt --help >"$test_tmp/help-prompt-out" 2>"$test_tmp/help-prompt-err" ||
+  fail "omarchy-agent passes --help as a --prompt value" "$(<"$test_tmp/help-prompt-err")"
+mapfile -d '' -t inline_args <"$inline_log"
+[[ ${inline_args[*]} == "opencode --auto --prompt --help" ]] ||
+  fail "omarchy-agent preserves --help as a --prompt value" "${inline_args[*]}"
+pass "omarchy-agent prints usage for -h and --help without launching"
 
 printf '%s\n' "missing" >"$agent_file"
 if OMARCHY_TEST_MISSING_COMMAND=missing omarchy-agent >"$test_tmp/missing-output" 2>&1; then
