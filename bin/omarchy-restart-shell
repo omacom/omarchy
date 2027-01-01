@@ -54,7 +54,9 @@ fi
 # ask the lock service rather than merely pinging the shell: only a locker
 # that reports the lock secure or in progress is worth preserving.
 relock=0
-if omarchy-hyprland-session-locked; then
+lock_status=0
+omarchy-hyprland-session-locked || lock_status=$?
+if (( lock_status == 0 )); then
   locking=$(OMARCHY_PATH="$session_omarchy_path" OMARCHY_SHELL_IPC_TIMEOUT=0.5s omarchy-shell lock status 2>/dev/null |
     jq -r '.secure or .requested' 2>/dev/null)
   if [[ $locking == "true" ]]; then
@@ -62,6 +64,9 @@ if omarchy-hyprland-session-locked; then
     exit 1
   fi
   relock=1
+elif (( lock_status != 1 )); then
+  echo "Refusing to restart Omarchy shell because Hyprland cannot determine the session lock state." >&2
+  exit 1
 fi
 
 # The lock plugin loads asynchronously, so a fresh shell answers ping before
