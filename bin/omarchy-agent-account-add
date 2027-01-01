@@ -228,8 +228,8 @@ finish() {
       esac
       # Each button names the other app too, which is offered next.
       buttons=()
-      [[ ${grok_apps[0]} == "cursor" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Grok Build")" omarchy-agent-grok-step cursor "${grok_apps[@]:1}")
-      [[ ${grok_apps[-1]} == "grok-bot" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Grok Bot")" omarchy-agent-grok-step grok-bot "${grok_apps[@]:0:${#grok_apps[@]}-1}")
+      [[ ${grok_apps[0]} == "cursor" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Build")" omarchy-agent-grok-step cursor "${grok_apps[@]:1}")
+      [[ ${grok_apps[-1]} == "grok-bot" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Bot")" omarchy-agent-grok-step grok-bot "${grok_apps[@]:0:${#grok_apps[@]}-1}")
       omarchy-notification-send -r "$steps_card" --sticky -g 󰚩 --image "$(omarchy-agent-logo grok)" \
         "$(omarchy-i18n agents.readyToCode "Grok CLI")" "$body" \
         "${buttons[@]}" \
