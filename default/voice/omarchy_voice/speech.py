@@ -20,7 +20,7 @@ SPEECH_DIR = Path("/usr/share/omarchy-voice")
 SAMPLE_RATE = 24000
 
 _HEARD = ctypes.CFUNCTYPE(c_bool, POINTER(c_float), c_size_t, c_void_p)
-_VERSION_RE = re.compile(r"\b\d+(?:\.\d+){2,}\b")
+_VERSION_RE = re.compile(r"\b[vV]?\d+(?:\.\d+){2,}\b")
 
 
 def speaks(voice: str, language: str) -> bool:

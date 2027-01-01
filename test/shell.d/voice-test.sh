@@ -1998,6 +1998,7 @@ with patch("os.sched_getaffinity", return_value=set(range(8))):
   assert speech._fast_cores(tmp / "no-cpus") == set(range(8))
 
 assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omaachee 4 point 7 point 0 is 1.2 GB."
+assert speech.spelled_out("Upgrade from v4.7.0 to v4.7.0.1.") == "Upgrade from v4 point 7 point 0 to v4 point 7 point 0 point 1."
 assert speech.spelled_out("Press Super W to close this Window.") == "Press Super double you to close this Window."
 assert sanitize_spoken_text("It's in ~/Downloads, or `~/Work`.") == "It's in Downloads, or Work."
 with patch.dict(os.environ, {"PATH": f"{tmp / 'play'}:{os.environ['PATH']}"}):
