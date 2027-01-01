@@ -46,22 +46,19 @@ def language_matches(languages: tuple[str, ...], language: str) -> bool:
 
 
 def normalize_spoken_command(text: str) -> str:
-  command = " ".join(text.casefold().split())
+  """The same for every way a transcript can write it, as with ¡alto! or the apostrophe in toʻxta."""
+  command = re.sub("[ʻ‘’ʼ]", "'", unicodedata.normalize("NFC", " ".join(text.casefold().split()))).lstrip("¡¿")
   while command and unicodedata.category(command[-1]).startswith("P"):
     command = command[:-1].rstrip()
   return command
 
 
-def is_local_stop_phrase(language: str, text: str) -> bool:
-  def spoken(value: str) -> str:
-    word = unicodedata.normalize("NFC", normalize_spoken_command(value.lstrip().lstrip("¡¿")))
-    # Uzbek oʻ is also transcribed with a straight or curly apostrophe.
-    if language_code(language).split("-")[0] == "uz":
-      word = re.sub("[ʻ‘’ʼ]", "'", word)
-    return word
+def is_phrase(text: str, phrases: str) -> bool:
+  return normalize_spoken_command(text) in map(normalize_spoken_command, phrases.split("|"))
 
-  command = spoken(text)
-  return bool(command) and any(command == spoken(phrase) for phrase in voice_phrase(language, "voice.stopPhrases").split("|"))
+
+def is_local_stop_phrase(language: str, text: str) -> bool:
+  return is_phrase(text, voice_phrase(language, "voice.stopPhrases"))
 
 
 @lru_cache

@@ -62,7 +62,7 @@ from .client import (
 )
 from .confirmation import Confirmation, accepts_answer, display_command
 from .language import (
-  desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
+  desktop_language, is_local_stop_phrase, is_phrase, known_language, language_code, language_matches,
   locale_settings, name_as_said, normalize_spoken_command, voice_phrase,
 )
 from . import conversation, hearing, speech
@@ -197,7 +197,7 @@ _STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omi", "omarchy", "please"}
 def _says(phrases: str, text: str) -> bool:
   """Whether this is one of these phrases and nothing more, but for calling Omi."""
   words = re.sub(r"^(?:(?:ok|okay|hey|omi|please)\b\W*)+", "", normalize_spoken_command(text))
-  return words in phrases.split("|")
+  return is_phrase(words, phrases)
 
 
 def _wants_new_conversation(language: str, text: str) -> bool:
