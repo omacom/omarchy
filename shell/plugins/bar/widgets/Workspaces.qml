@@ -76,6 +76,16 @@ BarWidget {
     return null
   }
 
+  // A monitor's workspaces are renumbered when it leaves and when it returns. An
+  // answer from Hyprland already on its way by then leaves copies under the old
+  // numbers in Quickshell's list for good, so a workspace is only visiting while
+  // it is shown or has windows.
+  function isGuest(workspace) {
+    if (!workspace.monitor || workspace.monitor.name !== root.monitorName) return false
+    if (workspace === root.monitor.activeWorkspace) return true
+    return Hyprland.toplevels.values.some(window => window.workspace === workspace)
+  }
+
   // The first five of the monitor's own, and any of the rest that exist. After
   // them come workspaces that are only visiting: those of a monitor that is
   // unplugged, which had no room to join this one's.
@@ -90,7 +100,7 @@ BarWidget {
       if (id <= 0) continue
       if (root.blockOf(id) === root.block) {
         if (ids.indexOf(id) === -1) ids.push(id)
-      } else if (values[i].monitor && values[i].monitor.name === root.monitorName) {
+      } else if (root.isGuest(values[i])) {
         guests.push(id)
       }
     }

@@ -1349,3 +1349,31 @@ check(shows("DP-3") == 11 and shows("eDP-1") == 1 and world.active_window == "0x
   "monitors, focus, and cleanup stayed clean")
 ' || fail "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
 pass "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
+
+run_node_test <<'JS'
+const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/Workspaces.qml'), 'utf8')
+
+// The workspaces DP-1's bar lists, run on the widget's own functions.
+function listed(workspaces, windows, activeWorkspace) {
+  const hyprland = { workspaces: { values: workspaces }, toplevels: { values: windows.map(workspace => ({ workspace })) } }
+  const widget = { slots: 10, block: 0, monitorName: 'DP-1', monitor: { name: 'DP-1', activeWorkspace } }
+  for (const [, name, params, body] of source.matchAll(/\n  function (\w+)\(([^)]*)\) \{([\s\S]*?)\n  \}/g)) {
+    const call = new Function('root', 'Hyprland', params, body)
+    widget[name] = (...args) => call(widget, hyprland, ...args)
+  }
+  return widget.workspaceIds()
+}
+
+// DP-2 is back with 11 and 12. Quickshell also holds the copies that an answer
+// from before they were renumbered left on DP-1.
+const workspace = (id, monitor) => ({ id, monitor: { name: monitor } })
+const own = workspace(1, 'DP-1')
+const returned = [workspace(11, 'DP-2'), workspace(12, 'DP-2')]
+const copies = [workspace(12, 'DP-1'), workspace(11, 'DP-1')]
+const guest = workspace(13, 'DP-1')
+
+assertDeepEqual(listed([...returned, ...copies, own], [own, ...returned], own), [1, 2, 3, 4, 5], 'a monitor that comes back leaves no guests on the other bar')
+assertDeepEqual(listed([...copies, own], [own], own), [1, 2, 3, 4, 5], 'nor do they show up once its workspaces close')
+assertDeepEqual(listed([...copies, own, guest], [own, guest], own), [1, 2, 3, 4, 5, 13], 'a guest with windows is listed')
+assertDeepEqual(listed([own, guest], [own], guest), [1, 2, 3, 4, 5, 13], 'an empty guest is listed while its monitor shows it')
+JS
