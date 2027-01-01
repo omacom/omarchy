@@ -76,8 +76,8 @@ Item {
   signal linkOpened()
 
   readonly property bool critical: row.urgency === 2
-  readonly property color dimColor: Qt.darker(Commons.Color.notifications.text, 1.4)
-  readonly property color bodyColor: Qt.darker(Commons.Color.notifications.text, 1.15)
+  readonly property color dimColor: Util.dim(Commons.Color.notifications.text, 1.4)
+  readonly property color bodyColor: Util.dim(Commons.Color.notifications.text, 1.15)
   readonly property color accentColor: critical ? Commons.Color.urgent
                                                : (row.urgency === 0 ? dimColor : Commons.Color.notifications.countdown)
   readonly property bool inProgress: Number(row.progress) >= 0

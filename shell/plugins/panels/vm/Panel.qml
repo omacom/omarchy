@@ -27,7 +27,7 @@ Panel {
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
-  readonly property color dim: Qt.darker(foreground, 1.5)
+  readonly property color dim: Util.dim(foreground, 1.5)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool active: omamox.daemonRunning && omamox.runningCount > 0
   readonly property var vmActions: ({

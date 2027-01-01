@@ -132,8 +132,8 @@ Panel {
   implicitHeight: button.implicitHeight
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
-  readonly property color dim: Qt.darker(foreground, 1.55)
-  readonly property color fainter: Qt.darker(foreground, 2.1)
+  readonly property color dim: Util.dim(foreground, 1.4)
+  readonly property color fainter: Util.dim(foreground, 1.55)
   // A literal gold: several themes' "yellow" is not yellow.
   readonly property color daylightMarker: "#E5C736"
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family

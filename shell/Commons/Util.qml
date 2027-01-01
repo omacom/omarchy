@@ -105,6 +105,17 @@ QtObject {
     return Qt.rgba(c.r, c.g, c.b, a)
   }
 
+  // Subdue a foreground color by reducing its opacity so it softens toward
+  // whatever surface sits behind it on both dark and light themes. Accepts a
+  // dimming factor > 1 (like Qt.darker's 1.4 / 1.5 / 2.0) or an alpha in (0, 1].
+  function dim(color, factor) {
+    var f = Number(factor)
+    var opacity = (!isFinite(f) || f <= 0) ? 0.7 : (f > 1 ? 1 / f : f)
+    if (!color) return Qt.rgba(0, 0, 0, clampAlpha(opacity))
+    var c = typeof color === "string" ? Qt.color(color) : color
+    return Qt.rgba(c.r, c.g, c.b, clampAlpha(c.a * opacity))
+  }
+
   // Relative luminance (WCAG) of a Qt color, in 0..1.
   function luminance(color) {
     if (!color) return 0

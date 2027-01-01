@@ -24,7 +24,7 @@ Panel {
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
-  readonly property color dim: Qt.darker(foreground, 1.55)
+  readonly property color dim: Util.dim(foreground, 1.55)
   readonly property color surface: Commons.Color.popups.background
   readonly property color track: Style.selectedFillFor(foreground, Commons.Color.accent)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
@@ -3332,7 +3332,7 @@ Panel {
           tooltipText: blocked ? String(section.localState.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory")
             : stops ? Commons.I18n.t("localModels.stop") : Commons.I18n.t("localModels.start")
           foreground: blocked ? root.dim : root.foreground
-          opacity: blocked ? 0.5 : 1
+          unavailable: blocked
           fontFamily: root.fontFamily
           hasCursor: root.hasKey("localToggle", section.providerIndex)
           onHovered: function(isHovered) { if (isHovered) root.hoverAt("localToggle", section.providerIndex) }
@@ -3380,7 +3380,7 @@ Panel {
           fontSize: Math.round(Style.font.icon * 0.8)
           tooltipText: section.updating ? Commons.I18n.t("localModels.updating") : root.updateTip(section.localState)
           foreground: section.updating ? root.dim : root.foreground
-          opacity: section.updating ? 0.5 : 1
+          unavailable: section.updating
           fontFamily: root.fontFamily
           hasCursor: root.hasKey("localUpdate", section.providerIndex)
           onHovered: function(isHovered) { if (isHovered) root.hoverAt("localUpdate", section.providerIndex) }
@@ -3440,7 +3440,6 @@ Panel {
       textFormat: Text.PlainText
       text: section.local ? [section.local.host, root.ownModelFacts(section.local)].filter(function(part) { return part !== "" }).join(" · ") : ""
       color: root.dim
-      opacity: section.resting ? 0.6 : 1
       font.family: root.fontFamily
       font.pixelSize: Style.font.caption
       elide: Text.ElideRight

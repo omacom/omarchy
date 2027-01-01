@@ -46,6 +46,9 @@ BorderSurface {
   // Lit by an accent outline and glyph instead of a fill, as the agents
   // panel's buttons are.
   property bool outlined: false
+  // Stays enabled so its tooltip still shows on hover, while keeping the
+  // dimmed look on hover and keyboard cursor instead of lighting up.
+  property bool unavailable: false
 
   signal clicked()
   signal hovered(bool isHovered)
@@ -60,7 +63,7 @@ BorderSurface {
   radius: Style.cornerRadius
 
   readonly property bool _showFocusRing: focusable && activeFocus
-  readonly property bool _hot: (mouse.containsMouse || root.hasCursor) && root.enabled
+  readonly property bool _hot: (mouse.containsMouse || root.hasCursor) && root.enabled && !root.unavailable
   readonly property var _borderSpec: _showFocusRing
     ? Border.controlSpec("focus", hoverColor, hoverColor)
     : (_hot && outlined
@@ -99,7 +102,7 @@ BorderSurface {
     text: root.iconText
     color: root.enabled
       ? (root._hot ? (root.outlined ? Commons.Color.accent : root.hoverColor) : root.foreground)
-      : Qt.darker(root.foreground, 2.0)
+      : Util.dim(root.foreground, 2.0)
     font.family: root.fontFamily
     font.pixelSize: root.fontSize
   }

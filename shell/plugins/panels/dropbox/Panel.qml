@@ -41,11 +41,11 @@ Panel {
   readonly property string heroPhraseText: activePhrases[phraseIndex % activePhrases.length]
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
-  readonly property color dim: Qt.darker(foreground, 1.55)
+  readonly property color dim: Util.dim(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color iconColor: dropbox.authenticated && dropbox.active ? foreground : dim
   readonly property string toggleHint: dropbox.active ? Commons.I18n.t("dropbox.pauseSyncing") : Commons.I18n.t("dropbox.resumeSyncing")
-  readonly property color barIconColor: dropbox.authenticated && dropbox.active ? barForeground : Qt.darker(barForeground, 1.55)
+  readonly property color barIconColor: dropbox.authenticated && dropbox.active ? barForeground : Util.dim(barForeground, 1.15)
   // Only claim the header cursor when the switch is actually on screen —
   // "header" stays navigable, but an absent CLI leaves nothing to highlight.
   readonly property bool headerHasCursor: cursorActive && focusSection === "header" && dropbox.installed
@@ -187,7 +187,6 @@ Panel {
           iconSize: button.iconSize / aspectRatio
           artworkScale: 1
           color: root.barIconColor
-          opacity: dropbox.active ? 1.0 : 0.6
         }
       }
     }
@@ -261,7 +260,6 @@ Panel {
               meta: dropbox.active ? root.heroPhraseText : Commons.I18n.t("dropbox.syncingPaused")
               foreground: root.foreground
               fontFamily: root.fontFamily
-              iconOpacity: dropbox.active ? 1.0 : 0.5
               // Status only — the switch owns toggling, mouse and keyboard alike.
               iconComponent: Component {
                 DropboxIcon {
