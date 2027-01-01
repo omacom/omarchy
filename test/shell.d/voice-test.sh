@@ -524,8 +524,12 @@ assert try_local_reflex("tell codex to audit the tests", runner=fake_run, spawn=
 assert [d.get("content") for d in iter_sse_chunks(iter([
   b'data: {"choices":[{"delta":{"content":"Hello "}}]}\n',
   b': keep-alive\n',
+  b'\n',
+  b'data:\n',
+  b'\n',
   b'data: {"choices":[{"delta":{"content":"world."}}]}\n',
   b'data: [DONE]\n',
+  b'data: {"choices":[{"delta":{"content":"ignored"}}]}\n',
 ]))] == ["Hello ", "world."]
 
 # --- LocalModelBrain executes open_app tool calls over streaming SSE (no arbitrary run_shell) ---
