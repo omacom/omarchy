@@ -2016,7 +2016,7 @@ class DefaultAgentBrain:
     started = time.monotonic()
     yielded_any = False
     used_tool = False
-    finished = failed = False
+    finished = failed = declined = False
     cancelled = cancel_check or (lambda: False)
 
     def mark_tool() -> None:
@@ -2087,7 +2087,8 @@ class DefaultAgentBrain:
               agent.thread = result["thread"]["id"] if self.agent_id == "codex" else result["sessionId"]
               ask()
             elif event["id"] == "turn" and self.agent_id == "grok":  # answered once it is done, and cancelled by a no
-              finished = result.get("stopReason") in ("end_turn", "cancelled")
+              declined = result.get("stopReason") == "cancelled"
+              finished = declined or result.get("stopReason") == "end_turn"
               break
             continue
           params = event.get("params") or {}
@@ -2123,7 +2124,7 @@ class DefaultAgentBrain:
       done_ev.set()
       watchdog.join()
       self._give_back(agent, finished and not cancelled())
-    if cancelled():
+    if cancelled() or declined:
       return
     if not yielded_any:
       if on_answer:

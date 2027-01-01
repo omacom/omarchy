@@ -2492,8 +2492,9 @@ for line in sys.stdin:
     run("1")
     speak("Aside.", "helper")
     stop = "end_turn"
-    if "Install it." in prompt:
-      speak("Installing.")
+    if "Install it." in prompt or "Quietly." in prompt:
+      if "Quietly." not in prompt:
+        speak("Installing.")
       update(sessionUpdate="tool_call")
       say(id=0, method="session/request_permission", params={{"sessionId": "talk",
         "toolCall": {{"kind": "execute", "rawInput": {{"command": "make install"}}}},
@@ -2529,6 +2530,8 @@ for line in sys.stdin:
   assert len(kept_grok["prompts"]) == 4 and kept_grok["answers"] == ["yes", "no"] and kept_grok["session"]["_meta"] == {"autoMode": True}, kept_grok
   # A remote transcript's Grok is read-only, and nobody is asked to let it do more.
   assert list(DefaultAgentBrain("grok", allow_desktop_actions=False).stream_reply("Install it.", [])) == ["Installing.", "\n\n"]
+  # Told no before it said anything, it has nothing to say, which isn't a broken answer.
+  assert list(DefaultAgentBrain("grok", allow_desktop_actions=False).stream_reply("Quietly.", [], on_answer=lambda: None)) == []
   remote_grok = json.loads(grok_record.read_text(encoding="utf-8"))
   assert remote_grok["answers"] == ["no"] and "read-only" in remote_grok["argv"] and remote_grok["session"]["_meta"] == {"autoMode": False}, remote_grok
 
