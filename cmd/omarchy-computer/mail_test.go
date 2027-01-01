@@ -10,9 +10,12 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -192,11 +195,13 @@ func TestWaitMail(t *testing.T) {
 	refused("Nothing is expected")
 	filled("Ida@example.com")
 	coded("app.notely.so", second) // not the one from before it was asked for
+	server.Lock()
 	for _, what := range server.asked {
 		if strings.HasPrefix(what, "SELECT") || strings.Contains(what, "FETCH") && !strings.Contains(what, "BODY.PEEK") {
 			t.Errorf("the person's mail must be left unread: %s", what)
 		}
 	}
+	server.Unlock()
 	mailUsed("notely.so")
 	refused("Nothing is expected")
 
@@ -232,4 +237,33 @@ func TestWaitMail(t *testing.T) {
 	account.Port = sealed.Addr().(*net.TCPAddr).Port
 	keep(mailFile, []byte(plain(account)))
 	coded("notely.so", second)
+}
+
+var siteTestSeq atomic.Int64
+
+func TestSiteConcurrent(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/bash\nhost=\"\"\nfor a in \"$@\"; do host=\"$a\"; done\nprintf \"%s\\n\" \"${host#*.}\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "psl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	run := siteTestSeq.Add(1)
+	sharedHost := fmt.Sprintf("shared.race-%d.test", run)
+	sharedWant := fmt.Sprintf("race-%d.test", run)
+	var wg sync.WaitGroup
+	for id := range 16 {
+		wg.Go(func() {
+			if got := site(sharedHost); got != sharedWant {
+				t.Errorf("shared: got %q, want %q", got, sharedWant)
+			}
+			host := fmt.Sprintf("sub.race-%d-%d.test", run, id)
+			want := fmt.Sprintf("race-%d-%d.test", run, id)
+			if got := site(host); got != want {
+				t.Errorf("%s: got %q, want %q", host, got, want)
+			}
+		})
+	}
+	wg.Wait()
 }

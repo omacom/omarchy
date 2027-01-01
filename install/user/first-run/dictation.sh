@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# Fresh installs come with Superwhisper selected but not set up. Omarchy
-# Dictation takes over in the languages it understands. Superwhisper's per-user
-# setup (service, shortcuts, bar panel) needs a live session, so it runs here
-# rather than in the image. Unattended: no settings window, no toast. An image
-# built without the packages is left alone, since first-run cannot ask for sudo.
+# Fresh installs come with Superwhisper selected but not installed. Omarchy
+# Dictation takes over in the languages it understands. In the others, using
+# dictation for the first time installs Superwhisper. Where it's installed
+# already, its per-user setup (service, shortcuts, bar panel) runs here, with no
+# settings window and no toast.
 
 set -e
 

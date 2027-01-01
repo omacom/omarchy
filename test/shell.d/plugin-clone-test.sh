@@ -84,7 +84,9 @@ pass "clone updates identity without replacing the manifest"
 
 grep -qx 'omarchy-plugin-enable tester.clock' "$CALLS" ||
   fail "clone does not enable the editable copy"
-grep -qx 'omarchy-notification-send -u low -g 󰐱 Editing Cloned Plugin Original plugin has been replace by clone.' "$CALLS" ||
+clone_title=$(jq -r '."plugin.editingClone"' "$ROOT/default/i18n/en/cli.json")
+clone_body=$(jq -r '."plugin.replacedByClone"' "$ROOT/default/i18n/en/cli.json")
+grep -qx "omarchy-notification-send -u low -g 󰐱 $clone_title $clone_body" "$CALLS" ||
   fail "clone does not notify that the editable clone is active"
 pass "clone enables bar widgets and confirms the editable clone"
 

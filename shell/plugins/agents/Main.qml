@@ -136,6 +136,7 @@ Item {
     for (var i = 0; i < agents.length; i++) {
       var record = agents[i] ? agents[i].record : null
       if (!record || !Array.isArray(record.accounts) || record.accounts.length < 2) continue
+      if (!providerEnabled(String(record.id || ""))) continue
       var limits = Array.isArray(record.limits) ? record.limits : []
       var threshold = Number(record.accountSwitch && record.accountSwitch.threshold || 95)
       var from = Math.min(0.8, (threshold - 15) / 100)
@@ -577,6 +578,12 @@ Item {
       syncDeviceCount: deviceCount,
       syncUpdatedAt: aggregateData && aggregateData.updatedAt ? aggregateData.updatedAt : ""
     }
+  }
+
+  // An agent as last collected, whether or not it has anything to show.
+  function providerRecord(id) {
+    var agent = agents.find(function(a) { return a && a.record && String(a.record.id) === id })
+    return agent ? displayProvider(agent.record) : null
   }
 
   function setting(name, fallback) {

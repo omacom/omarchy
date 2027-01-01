@@ -222,6 +222,10 @@ colors = "accent"
 height = 72
 size = 20
 
+[shell.omi]
+shape = "bars"
+colors = "accent"
+
 [shell.polkit]
 background = "#0055aa"
 background_alpha = 1.0
