@@ -7,7 +7,7 @@ import json
 import subprocess
 import sys
 
-from .brain import agent_arguments, default_agent
+from .brain import agent_arguments, default_agent, who_hears
 from .conversation import kept
 from .engine import (
   collect_doctor_report,
@@ -74,7 +74,8 @@ def main(argv: list[str] | None = None) -> int:
 
   if args.cmd == "agent-arguments":
     agent = default_agent()
-    print("\0".join(agent_arguments(agent, kept(runtime_dir(), agent, screen=False))), end="\0")
+    listener, recipe = who_hears(agent)
+    print("\0".join(agent_arguments(agent, kept(runtime_dir(), listener, screen=False), recipe)), end="\0")
     return 0
 
   if args.cmd == "language":

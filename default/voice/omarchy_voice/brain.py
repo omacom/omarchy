@@ -1674,7 +1674,7 @@ def _claude_has(session_id: str) -> bool:
   return any((Path(home) if home else Path.home() / ".claude").glob(f"projects/*/{session_id}.jsonl"))
 
 
-def agent_arguments(agent_id: str, said: dict) -> list[str]:
+def agent_arguments(agent_id: str, said: dict, recipe: str = "") -> list[str]:
   """What omarchy-agent goes on with the kept conversation with, in a terminal: Claude's own session, or for the others, what was said."""
   history = said.get("history", [])
   session = said.get("session")
@@ -1684,10 +1684,11 @@ def agent_arguments(agent_id: str, said: dict) -> list[str]:
     session = saved and {"id": saved["id"], "dir": work_dir}
   if session and _claude_has(session["id"]):
     return ["--agent", "claude", "--session", session["id"], "--dir", session["dir"]]
-  if not history:
+  if not history or (agent_id == "local" and not recipe):
     return ["--pick", "--cli"]
   said = "\n".join(f"{'User' if turn['role'] == 'user' else 'Assistant'}: {turn['content']}" for turn in history)
-  return ["--agent", agent_id, "--prompt",
+  # By name, as another local model may be picked before it opens.
+  return [*(["--local-model", recipe] if agent_id == "local" else ["--agent", agent_id]), "--prompt",
           f"This is what we have said out loud so far. Don't act on it, just say that you're ready to go on.\n\n{said}"]
 
 
@@ -2943,12 +2944,16 @@ def voice_model_status() -> dict:
   return status if isinstance(status, dict) else {}
 
 
-def _model_elsewhere() -> str:
-  """The local model picked, when it isn't one of Omarchy's own here: host/recipe is a paired machine's, and where one
-  from a server Omarchy doesn't run sends what it hears is that server's to say."""
+def who_hears(agent: str) -> tuple[str, str]:
+  """Who a conversation with this agent is said to, and the local model it is with. That's the agent, and which model when
+  it isn't one of Omarchy's own here: host/recipe is a paired machine's, and where one from a server Omarchy doesn't run
+  sends what it hears is that server's to say."""
+  if agent != "local":
+    return agent, ""
   status = voice_model_status()
   recipe = _local_model(status)
-  return recipe if "/" in recipe or ((status.get("models") or {}).get(recipe) or {}).get("external") else ""
+  elsewhere = "/" in recipe or ((status.get("models") or {}).get(recipe) or {}).get("external")
+  return f"{agent} {recipe}" if elsewhere else agent, recipe
 
 
 class PreferredVoiceBrain:
@@ -2961,7 +2966,7 @@ class PreferredVoiceBrain:
     self._screen_shown = False  # whether the agent was given a picture of it
     self.switched = False  # whether another agent was picked meanwhile
     self.agent = ""
-    self.listener = ""  # who hears the conversation: the agent, and which model when that isn't one of Omarchy's own here
+    self.listener = ""  # who_hears the conversation
     self.agent_brain = None
     self._stays_open = False
     self._following = threading.RLock()
@@ -2977,7 +2982,7 @@ class PreferredVoiceBrain:
   @property
   def answers_here(self) -> bool:
     """Whether the agent runs on a model on this machine, which may hear what came from the screen."""
-    return self.agent == "local" and not _model_elsewhere()
+    return who_hears(self.agent)[0] == "local"
 
   @property
   def session(self) -> dict | None:
@@ -3028,7 +3033,7 @@ class PreferredVoiceBrain:
     """A default agent picked while Omi is open answers the next turn."""
     with self._following:
       agent = self._chosen or default_agent()
-      listener = " ".join(filter(None, (agent, _model_elsewhere() if agent == "local" else "")))
+      listener, _ = who_hears(agent)
       if listener == self.listener:
         return
       if self.agent_brain is not None:

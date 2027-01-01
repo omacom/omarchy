@@ -3139,6 +3139,20 @@ with patch.object(DefaultAgentBrain, "stream_reply", hears), patch("omarchy_voic
     list(moving.stream_reply("What time is it?", letter))
     assert moving.switched and moving.listener != own and PreferredVoiceBrain("local").listener == moving.listener
   assert heard == [["The screen shows a letter."], []], heard
+  # Nor does a terminal opened on the conversation hand it to the other, only to the one that heard it.
+  with tempfile.TemporaryDirectory() as talk, patch("omarchy_voice.__main__.runtime_dir", return_value=Path(talk)), \
+       patch("omarchy_voice.__main__.default_agent", return_value="local"):
+    def in_terminal(picked):
+      with patch("omarchy_voice.brain._read_text", return_value=picked), patch("sys.stdout", new_callable=io.StringIO) as printed:
+        sys.modules["omarchy_voice.__main__"].main(["agent-arguments"])
+      arguments = printed.getvalue().split("\0")
+      assert "Noted down." not in printed.getvalue() or arguments[:3] == ["--local-model", picked, "--prompt"], arguments
+      return "Noted down." in printed.getvalue()
+    talk_said = {"history": [{"role": "assistant", "content": "Noted down."}], "before_screen": 1, "screen_at": 0}
+    for hearer, other in (("glimmer", "ext-vllm-chat"), ("ext-vllm-chat", "glimmer")):
+      with patch("omarchy_voice.brain._read_text", return_value=hearer):
+        conversation.keep(Path(talk), PreferredVoiceBrain("local").listener, talk_said)
+      assert in_terminal(hearer) and not in_terminal(other), (hearer, other)
 
 # Starting over also forgets where "there" was and what a short phrase would have finished.
 fresh = PreferredVoiceBrain("claude")
