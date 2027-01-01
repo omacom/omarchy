@@ -166,6 +166,8 @@ exit 0
 SH
 chmod +x "$mock_bin/pw-play"
 
+# Match the two fixture CPUs so spawning workers doesn't consume the sampling window on quota-limited runners.
+export PYTHON_CPU_COUNT=2
 cpu="$sys/devices/system/cpu"
 mkdir -p "$cpu"/cpu{0,1}/cpufreq "$sys/class/thermal"/thermal_zone{0,1}
 echo 67500 >"$sys/class/thermal/thermal_zone0/temp"
