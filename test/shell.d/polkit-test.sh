@@ -388,8 +388,36 @@ fake_process() { # pid ppid comm uid [arguments...]
   : >"$proc_dir/$pid/environ"
 }
 
-requester() {
-  OMARCHY_PROC_ROOT="$proc_dir" python3 "$ROOT/shell/plugins/polkit/requester.py" "$1"
+rust_requester=""
+for candidate in \
+  "$ROOT/bin/omarchy-polkit-requester-core" \
+  "$ROOT/cmd/omarchy-polkit-requester/build/omarchy-polkit-requester-core" \
+  "$ROOT/cmd/omarchy-polkit-requester/target/release/omarchy-polkit-requester-core"; do
+  if [[ -f $candidate && -x $candidate ]]; then
+    rust_requester=$candidate
+    break
+  fi
+done
+
+if [[ -z $rust_requester ]]; then
+  skip "omarchy-polkit-requester-core not built; skipping Rust parity checks"
+fi
+
+assert_requester() {
+  local shown=$1 expected=$2 message=$3 py_file="$proc_dir/.py-out" rust_file="$proc_dir/.rust-out" py_out
+  OMARCHY_PROC_ROOT="$proc_dir" python3 "$ROOT/shell/plugins/polkit/requester.py" "$shown" >"$py_file" ||
+    fail "$message" "requester.py exited with status $?"
+  py_out=$(<"$py_file")
+  [[ $py_out == "$expected" ]] ||
+    fail "$message" "requester.py got: $py_out, want: $expected"
+  if [[ -n $rust_requester ]]; then
+    OMARCHY_PATH="$ROOT" OMARCHY_PROC_ROOT="$proc_dir" "$rust_requester" "$shown" >"$rust_file" ||
+      fail "$message" "omarchy-polkit-requester-core exited with status $?"
+    cmp -s "$py_file" "$rust_file" ||
+      fail "$message" "omarchy-polkit-requester-core output differed byte-for-byte from requester.py"
+  fi
+  rm -f "$py_file" "$rust_file"
+  pass "$message"
 }
 
 long=(/usr/bin/pacman -S --noconfirm valkey redis-cli sidekiq-dashboard postgresql-libs)
@@ -398,44 +426,37 @@ fake_process 101 100 bash "$uid"
 fake_process 102 101 pkexec "$uid" --disable-internal-agent "${long[@]}"
 shown="${long[*]}"
 shown="${shown:0:38} ... ${shown: -37}"
-[[ $(requester "$shown") == $'claude\tClaude\t0' ]] || fail "polkit names the agent a pkexec runs under, its command line cut as the prompt cuts it"
-pass "polkit names the agent a pkexec runs under, its command line cut as the prompt cuts it"
+assert_requester "$shown" $'claude\tClaude\t0' "polkit names the agent a pkexec runs under, its command line cut as the prompt cuts it"
 
 rm -rf "${proc_dir:?}"/*
 fake_process 100 1 foot "$uid"
 fake_process 101 100 bash "$uid"
 fake_process 102 101 pkexec "$uid" /usr/bin/true
-[[ -z $(requester /usr/bin/true) ]] || fail "polkit names no agent for a pkexec from a terminal"
-pass "polkit names no agent for a pkexec from a terminal"
+assert_requester /usr/bin/true "" "polkit names no agent for a pkexec from a terminal"
 
 rm -rf "${proc_dir:?}"/*
 fake_process 100 1 claude "$uid"
 fake_process 101 100 pkexec "$uid" /usr/bin/pacman -Syu
-[[ -z $(requester "/usr/bin/rm -rf /srv") ]] || fail "polkit names no agent when no pkexec runs the prompt's command line"
-pass "polkit names no agent when no pkexec runs the prompt's command line"
+assert_requester "/usr/bin/rm -rf /srv" "" "polkit names no agent when no pkexec runs the prompt's command line"
 
 rm -rf "${proc_dir:?}"/*
 fake_process 100 1 node "$uid"
 fake_process 101 100 bash "$uid"
 printf 'PATH=/usr/bin\0CLAUDECODE=1\0' >"$proc_dir/101/environ"
 fake_process 102 101 pkexec "$uid" true
-[[ $(requester /usr/local/bin/true) == $'claude\tClaude\t0' ]] || fail "polkit knows Claude Code by its environment, and a program given by name by the end of the line"
-pass "polkit knows Claude Code by its environment, and a program given by name by the end of the line"
-[[ -z $(requester "/usr/bin/echo /usr/local/bin/true") ]] || fail "polkit does not match a bare program name when it appears in arguments"
-pass "polkit does not match a bare program name when it appears in arguments"
+assert_requester /usr/local/bin/true $'claude\tClaude\t0' "polkit knows Claude Code by its environment, and a program given by name by the end of the line"
+assert_requester "/usr/bin/echo /usr/local/bin/true" "" "polkit does not match a bare program name when it appears in arguments"
 
 rm -rf "${proc_dir:?}"/*
 fake_process 100 1 node "$uid" /usr/bin/copilot --stdio
 fake_process 101 100 pkexec "$uid" -- /usr/bin/true
-[[ $(requester /usr/bin/true) == $'copilot\tCopilot\t1' ]] || fail "polkit recognizes interpreter-wrapped agents and pkexec -- separator"
-pass "polkit recognizes interpreter-wrapped agents and pkexec -- separator"
+assert_requester /usr/bin/true $'copilot\tCopilot\t1' "polkit recognizes interpreter-wrapped agents and pkexec -- separator"
 
 rm -rf "${proc_dir:?}"/*
 fake_process 100 1 bash "$uid"
 printf 'ANTIGRAVITY_AGENT=1\0' >"$proc_dir/100/environ"
 fake_process 101 100 pkexec "$uid" /usr/bin/true
-[[ $(requester /usr/bin/true) == $'agy\tAntigravity\t1' ]] || fail "polkit recognizes Antigravity from its environment"
-pass "polkit recognizes Antigravity from its environment"
+assert_requester /usr/bin/true $'agy\tAntigravity\t1' "polkit recognizes Antigravity from its environment"
 
 rm -rf "${proc_dir:?}"/*
 fake_process 100 1 claude "$uid"
@@ -444,16 +465,14 @@ fake_process 200 1 codex "$uid"
 fake_process 201 200 pkexec "$uid" /usr/bin/pacman -Syu
 fake_process 300 1 grok 4242
 fake_process 301 300 pkexec 4242 /usr/bin/pacman -Syu
-[[ $(requester "/usr/bin/pacman -Syu") == $'codex\tCodex\t1' ]] || fail "polkit picks the pkexec that runs the prompt's command line, of this user"
-pass "polkit picks the pkexec that runs the prompt's command line, of this user"
+assert_requester "/usr/bin/pacman -Syu" $'codex\tCodex\t1' "polkit picks the pkexec that runs the prompt's command line, of this user"
 
 rm -rf "${proc_dir:?}"/*
 fake_process 100 1 claude "$uid"
 fake_process 101 100 pkexec "$uid" /usr/bin/true
 fake_process 200 1 foot "$uid"
 fake_process 201 200 pkexec "$uid" /usr/bin/true
-[[ -z $(requester /usr/bin/true) ]] || fail "polkit names no agent when two waiting pkexecs disagree"
-pass "polkit names no agent when two waiting pkexecs disagree"
+assert_requester /usr/bin/true "" "polkit names no agent when two waiting pkexecs disagree"
 
 rm -rf "${proc_dir:?}"/*
 multiline_script=$'for f in /sys/devices/system/cpu/cpu*/cpufreq/boost; do\n  [ -w "$f" ] && echo 1 > "$f"\ndone'
@@ -461,8 +480,7 @@ fake_process 100 1 agy "$uid"
 fake_process 101 100 pkexec "$uid" /usr/bin/sh -c "$multiline_script"
 multiline_raw="/usr/bin/sh -c $multiline_script"
 multiline_shown="${multiline_raw:0:38} ... ${multiline_raw: -37}"
-[[ $(requester "$multiline_shown") == $'agy\tAntigravity\t1' ]] || fail "polkit still recognizes the agent behind a multi-line pkexec command"
-pass "polkit still recognizes the agent behind a multi-line pkexec command"
+assert_requester "$multiline_shown" $'agy\tAntigravity\t1' "polkit still recognizes the agent behind a multi-line pkexec command"
 
 require_quickshell "Polkit cancellation lifecycle"
 (

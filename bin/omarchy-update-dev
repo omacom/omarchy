@@ -59,3 +59,23 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
     echo "Warning: couldn't build ${name}-core (requires Go); continuing so system package updates can supply it." >&2
   fi
 done
+
+for manifest in "$OMARCHY_PATH"/cmd/*/Cargo.toml; do
+  [[ -e $manifest ]] || continue
+  dir=${manifest%/Cargo.toml}
+  name=${dir##*/}
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked) && [[ -x $dir/target/release/${name}-core ]]; then
+    install -Dm755 -- "$dir/target/release/${name}-core" "$OMARCHY_PATH/bin/${name}-core"
+    continue
+  fi
+  if [[ $before_head == "$after_head" && -x $OMARCHY_PATH/bin/${name}-core ]]; then
+    echo "Warning: couldn't rebuild ${name}-core (requires Rust/Cargo); keeping existing checkout binary since HEAD did not change." >&2
+    continue
+  fi
+  rm -f -- "$OMARCHY_PATH/bin/${name}-core" "$dir/build/${name}-core" "$dir/target/release/${name}-core"
+  if [[ -n $system_bin_dir && -x $system_bin_dir/${name}-core ]]; then
+    echo "Warning: couldn't build ${name}-core, which takes Rust/Cargo. Falling back to $system_bin_dir/${name}-core." >&2
+  else
+    echo "Warning: couldn't build ${name}-core (requires Rust/Cargo); continuing with script fallback." >&2
+  fi
+done

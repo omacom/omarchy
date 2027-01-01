@@ -237,7 +237,21 @@ Item {
   function lookUpRequester() {
     if (requesterProc.running) return
     requesterProc.forSerial = requestSerial
-    requesterProc.command = ["python3", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/polkit/requester.py", PolkitModel.promptProgram(currentMessage)]
+    requesterProc.command = [
+      "sh", "-c",
+      'if [ "${OMARCHY_POLKIT_DISABLE_RUST:-0}" != "1" ]; then ' +
+        'if [ -n "$1" ]; then ' +
+          'for bin in "$1/bin/omarchy-polkit-requester-core" "$1/cmd/omarchy-polkit-requester/build/omarchy-polkit-requester-core" "$1/cmd/omarchy-polkit-requester/target/release/omarchy-polkit-requester-core"; do ' +
+            '[ -f "$bin" ] && [ -x "$bin" ] && exec "$bin" "$2"; ' +
+          'done; ' +
+        'fi; ' +
+        'command -v omarchy-polkit-requester-core >/dev/null 2>&1 && exec omarchy-polkit-requester-core "$2"; ' +
+      'fi; ' +
+      'exec python3 "$1/shell/plugins/polkit/requester.py" "$2"',
+      "sh",
+      Quickshell.env("OMARCHY_PATH"),
+      PolkitModel.promptProgram(currentMessage)
+    ]
     requesterProc.running = true
   }
 
