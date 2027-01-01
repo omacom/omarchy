@@ -255,7 +255,7 @@ ShellRoot {
     assertEqual(labelClock.running, true, "cloned bar clock resumes on PluginBarApi.sessionLocked=false")
     widget.bar = fakeBar
 
-    // Hidden widget (e.g. collapsed tray drawer) pauses and catches up when shown.
+    // Invisible widget pauses and catches up when shown.
     widget.visible = false
     assertEqual(labelClock.running, false, "bar clock pauses when widget is invisible")
     labelClock.date = stale
@@ -382,8 +382,70 @@ ShellRoot {
     service.lockRequested = true
     assertEqual(lockClock.running, false, "lock WallClock stays stopped for non-clock layout")
 
-    // Switching to a clock layout while locked activates and catches up immediately.
+    // Splash and field layouts (even with leftover widgets) keep the lock WallClock stopped.
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [] }, lock: { layout: "splash" } }
+    assertEqual(lockClock.running, false, "lock WallClock stays stopped for splash layout")
+    mockShell.shellConfig = {
+      version: 1,
+      desktop: { widgets: [] },
+      lock: { layout: "field", widgets: [{ id: "clock" }] }
+    }
+    assertEqual(lockClock.running, false, "lock WallClock stays stopped for field layout even with widgets")
+
+    // Themed lock screens without clock/date widgets (only field position or picture) keep the timer stopped.
+    mockShell.shellConfig = {
+      version: 1,
+      desktop: { widgets: [] },
+      lock: { layout: "theme", position: "bottom-left", offset: [40, 40] }
+    }
+    assertEqual(lockClock.running, false, "lock WallClock stays stopped for position-only theme layout")
+    mockShell.shellConfig = {
+      version: 1,
+      desktop: { widgets: [] },
+      lock: { layout: "theme", widgets: [{ id: "picture" }] }
+    }
+    assertEqual(lockClock.running, false, "lock WallClock stays stopped for picture-only theme layout")
+    mockShell.shellConfig = {
+      version: 1,
+      desktop: { widgets: [] },
+      lock: { layout: "theme", widgets: [] }
+    }
+    assertEqual(lockClock.running, false, "lock WallClock stays stopped for empty-widgets theme layout")
+
+    // Adding a clock or date widget in theme layout activates and catches up immediately.
     var stale = new Date(Date.now() - 7 * 60 * 1000)
+    lockClock.date = stale
+    mockShell.shellConfig = {
+      version: 1,
+      desktop: { widgets: [] },
+      lock: { layout: "theme", widgets: [{ id: "picture" }, { id: "clock" }] }
+    }
+    assertEqual(lockClock.running, true, "lock WallClock runs for theme layout with clock widget")
+    assertFresh(service.now, "lock Service.now catches up when theme clock widget activates")
+
+    mockShell.shellConfig = {
+      version: 1,
+      desktop: { widgets: [] },
+      lock: { layout: "theme", widgets: [{ id: "date" }] }
+    }
+    assertEqual(lockClock.running, true, "lock WallClock runs for theme layout with date widget")
+
+    // Removing clock/date widgets from theme layout stops the timer again.
+    mockShell.shellConfig = {
+      version: 1,
+      desktop: { widgets: [] },
+      lock: { layout: "theme", widgets: [{ id: "picture" }] }
+    }
+    assertEqual(lockClock.running, false, "lock WallClock stops when theme clock/date widgets are removed")
+
+    // Corner and clock layouts activate and catch up immediately from a stopped state.
+    lockClock.date = stale
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [] }, lock: { layout: "corner" } }
+    assertEqual(lockClock.running, true, "lock WallClock runs for corner layout")
+    assertFresh(service.now, "lock Service.now catches up for corner layout")
+
+    mockShell.shellConfig = { version: 1, desktop: { widgets: [] }, lock: { layout: "minimal" } }
+    assertEqual(lockClock.running, false, "lock WallClock stops again for minimal layout")
     lockClock.date = stale
     mockShell.shellConfig = { version: 1, desktop: { widgets: [] }, lock: { layout: "clock" } }
     assertEqual(lockClock.running, true, "lock WallClock runs while locked with clock layout and lit displays")
@@ -415,9 +477,311 @@ ShellRoot {
     assertEqual(lockClock.running, true, "lock WallClock resumes on wake")
     assertFresh(service.now, "lock Service.now catches up on wake")
 
+    // Cloned lock service uses shell.lockConfig (no shellConfig).
+    service.shell = clonedLockShell
+    clonedLockShell.lockConfig = { layout: "theme", widgets: [{ id: "picture" }] }
+    assertEqual(lockClock.running, false, "cloned lock service stays stopped for picture-only theme")
+    lockClock.date = stale
+    clonedLockShell.lockConfig = { layout: "theme", widgets: [{ id: "clock" }] }
+    assertEqual(lockClock.running, true, "cloned lock service runs for themed clock widget")
+    assertFresh(service.now, "cloned lock service catches up when themed clock widget activates")
+    service.shell = mockShell
+
     service.lockRequested = false
     assertEqual(lockClock.running, false, "lock WallClock stops on unlock")
     service.destroy()
+  }
+
+  QtObject {
+    id: clonedLockShell
+    property var lockConfig: ({ layout: "theme", widgets: [] })
+    property var barConfig: ({ position: "top" })
+    property var services: ({})
+    function serviceFor(id) { return null }
+  }
+
+  QtObject {
+    id: barRegistry
+    property int revision: 0
+    property var widgets: ({})
+    function metadataFor(id) {
+      if (id === "omarchy.tray" || id === "omarchy.clock") return { firstParty: true }
+      if (id === "clone.clock") return { firstParty: false }
+      return null
+    }
+  }
+
+  QtObject {
+    id: barHost
+    property bool sessionLocked: false
+    property var config: ({
+      bar: {
+        position: "top",
+        background: "opaque",
+        layout: {
+          left: [],
+          center: [{ id: "clone.clock", format: "HH:mm:ss" }],
+          right: [{ id: "omarchy.tray" }],
+          tray: [{ id: "omarchy.clock", format: "HH:mm:ss" }]
+        }
+      }
+    })
+    function mutateShellConfig(mutator) {
+      var copy = JSON.parse(JSON.stringify(config))
+      mutator(copy)
+      config = copy
+    }
+    function updateEntryInline(moduleName, settings) { return true }
+  }
+
+  QtObject {
+    id: fakeFullscreenWindow
+    property bool underFullscreen: true
+  }
+
+  Timer {
+    id: waitTimer
+    property var checkFn: null
+    property var doneFn: null
+    property double deadline: 0
+    interval: 20
+    repeat: true
+
+    function waitFor(predicate, timeoutMs, callback) {
+      checkFn = predicate
+      doneFn = callback
+      deadline = Date.now() + timeoutMs
+      if (predicate()) {
+        var cb = doneFn
+        checkFn = null
+        doneFn = null
+        Qt.callLater(function() { if (cb) cb(true) })
+        return
+      }
+      start()
+    }
+
+    onTriggered: {
+      var ok = checkFn && checkFn()
+      if (!ok && Date.now() < deadline) return
+      stop()
+      var cb = doneFn
+      checkFn = null
+      doneFn = null
+      if (cb) cb(!!ok)
+    }
+  }
+
+  function findBarSlot(bar, moduleName, region) {
+    if (!bar || !bar.moduleSlots) return null
+    for (var i = 0; i < bar.moduleSlots.length; i++) {
+      var slot = bar.moduleSlots[i]
+      if (!slot || slot.moduleName !== moduleName) continue
+      if (region && slot.region !== region) continue
+      return slot
+    }
+    return null
+  }
+
+  function testBarTrayAndClonedFullscreen(done) {
+    var trayComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/bar/widgets/Tray.qml", Component.PreferSynchronous)
+    var clockComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/panels/clock/BarWidget.qml", Component.PreferSynchronous)
+    var barComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/bar/Bar.qml", Component.PreferSynchronous)
+    assertEqual(trayComp.status, Component.Ready, "Tray.qml compiles for bar integration test")
+    assertEqual(clockComp.status, Component.Ready, "clock BarWidget.qml compiles for bar integration test")
+    assertEqual(barComp.status, Component.Ready, "Bar.qml compiles for bar integration test")
+    if (trayComp.status !== Component.Ready || clockComp.status !== Component.Ready || barComp.status !== Component.Ready) {
+      done()
+      return
+    }
+
+    barRegistry.widgets = {
+      "omarchy.tray": { component: trayComp },
+      "omarchy.clock": { component: clockComp },
+      "clone.clock": { component: clockComp }
+    }
+
+    var prevReduceMotionOverride = Style.reduceMotionOverride
+    Style.reduceMotionOverride = false
+
+    var bar = barComp.createObject(host, {
+      barWidgetRegistry: barRegistry,
+      shell: barHost,
+      barConfig: barHost.config.bar
+    })
+    assertTrue(bar !== null, "Bar.qml instantiates for tray and clone test")
+    if (!bar) {
+      Style.reduceMotionOverride = prevReduceMotionOverride
+      done()
+      return
+    }
+    bar.barConfig = Qt.binding(function() { return barHost.config.bar })
+
+    function cleanup() {
+      Style.reduceMotionOverride = prevReduceMotionOverride
+      bar.destroy()
+      done()
+    }
+
+    waitTimer.waitFor(function() {
+      var traySlot = findBarSlot(bar, "omarchy.tray", "right")
+      var trayClockSlot = findBarSlot(bar, "omarchy.clock", "tray")
+      var cloneSlot = findBarSlot(bar, "clone.clock", "center")
+      return !!traySlot && !!traySlot.activeItem && !!traySlot.activeItem.sectionHost
+        && !!trayClockSlot && !!trayClockSlot.activeItem && !!trayClockSlot.activeItem.bar
+        && !!cloneSlot && !!cloneSlot.activeItem && !!cloneSlot.activeItem.bar
+    }, 3000, function(ready) {
+      assertTrue(ready, "Bar mounts tray, tray clock, and cloned center clock")
+      if (!ready) { cleanup(); return }
+
+      var traySlot = findBarSlot(bar, "omarchy.tray", "right")
+      var trayClockSlot = findBarSlot(bar, "omarchy.clock", "tray")
+      var cloneSlot = findBarSlot(bar, "clone.clock", "center")
+      var tray = traySlot.activeItem
+      var trayClock = trayClockSlot.activeItem
+      var cloneClock = cloneSlot.activeItem
+      var trayWallClock = wallClockOf(trayClock)
+      var cloneWallClock = wallClockOf(cloneClock)
+      assertTrue(trayWallClock !== null && cloneWallClock !== null, "bar-hosted clocks expose WallClock")
+      if (!trayWallClock || !cloneWallClock) { cleanup(); return }
+
+      // 1) Collapsed tray drawer keeps its slots mounted (visible: true), yet pauses its 1 Hz clock.
+      assertEqual(tray.drawerOpen, false, "tray starts collapsed")
+      assertEqual(tray.revealProgress, 0, "tray starts at revealProgress=0")
+      assertEqual(trayClock.visible, true, "tray clock remains mounted with visible:true while collapsed")
+      assertEqual(trayClock.inTraySection, true, "tray clock knows it is inTraySection")
+      assertEqual(trayClock.traySectionHidden, true, "Bar marks collapsed tray clock traySectionHidden=true")
+      assertEqual(trayWallClock.step, 1000, "tray clock uses 1 Hz seconds step")
+      assertEqual(trayWallClock.running, false, "collapsed tray clock does not tick at 1 Hz")
+
+      // 2) Cloned clock gets scoped PluginBarApi and still receives underFullscreen through Bar.qml.
+      assertEqual(cloneSlot.host.firstParty, false, "clone.clock is non-first-party in Bar WidgetHost")
+      assertTrue(cloneClock.bar !== bar, "clone.clock receives scoped PluginBarApi instead of host Bar")
+      assertEqual(cloneClock.acceptsUnderFullscreen, true, "clock BarWidget opts into acceptsUnderFullscreen")
+      assertEqual(cloneWallClock.running, true, "visible cloned center clock runs")
+
+      var stale = new Date(Date.now() - 8 * 60 * 1000)
+      var origCloneWindow = cloneSlot.window
+      fakeFullscreenWindow.underFullscreen = true
+      cloneSlot.window = fakeFullscreenWindow
+      assertEqual(cloneClock.underFullscreen, true, "Bar.qml injects underFullscreen=true into cloned clock")
+      assertEqual(cloneWallClock.running, false, "cloned clock pauses under fullscreen via Bar.qml")
+
+      cloneWallClock.date = stale
+      cloneClock.displayDate = stale
+      fakeFullscreenWindow.underFullscreen = false
+      assertEqual(cloneClock.underFullscreen, false, "Bar.qml clears underFullscreen on cloned clock")
+      assertEqual(cloneWallClock.running, true, "cloned clock resumes when fullscreen clears via Bar.qml")
+      assertFresh(cloneClock.displayDate, "cloned clock displayDate catches up on fullscreen exit")
+      cloneSlot.window = origCloneWindow
+
+      // 3) Expanding the tray drawer wakes the tray clock and refreshes stale time immediately.
+      trayWallClock.date = stale
+      trayClock.displayDate = stale
+      tray.expanded = true
+      assertEqual(trayClock.traySectionHidden, false, "expanding tray clears traySectionHidden immediately")
+      assertEqual(trayWallClock.running, true, "expanding tray resumes tray clock immediately")
+      assertFresh(trayClock.displayDate, "expanding tray refreshes stale displayDate immediately")
+
+      // Rapid hover spam mid-animation then collapse must finish cleanly paused.
+      tray.expanded = false
+      tray.expanded = true
+      tray.expanded = false
+      tray.expanded = true
+      tray.expanded = false
+
+      waitTimer.waitFor(function() {
+        return tray.revealProgress === 0 && !tray.drawerOpen && trayClock.traySectionHidden && !trayWallClock.running
+      }, 1500, function(collapsedOk) {
+        assertTrue(collapsedOk, "collapsing tray after animation pauses tray clock again")
+
+        // 4) reduceMotion toggles tray drawer instantaneously without leaving the clock running.
+        Style.reduceMotionOverride = true
+        trayWallClock.date = stale
+        trayClock.displayDate = stale
+        tray.expanded = true
+        assertEqual(tray.revealProgress, 1, "reduceMotion snaps tray open")
+        assertEqual(trayWallClock.running, true, "reduceMotion tray open wakes clock")
+        assertFresh(trayClock.displayDate, "reduceMotion tray open catches up displayDate")
+        tray.expanded = false
+        assertEqual(tray.revealProgress, 0, "reduceMotion snaps tray closed")
+        assertEqual(trayClock.traySectionHidden, true, "reduceMotion tray close sets traySectionHidden=true")
+        assertEqual(trayWallClock.running, false, "reduceMotion tray close pauses clock immediately")
+
+        // 5) Opening calendar popup from a tray-hosted clock holds tray open and wakes the clock.
+        trayWallClock.date = stale
+        trayClock.displayDate = stale
+        trayClock.open()
+        assertEqual(bar.traySectionPopoutOpen, true, "opening tray clock popup sets traySectionPopoutOpen")
+        assertEqual(tray.drawerOpen, true, "traySectionPopoutOpen holds tray drawer open")
+        assertEqual(trayWallClock.running, true, "tray clock runs while its popup holds the tray open")
+        assertFresh(trayClock.displayDate, "tray clock catches up when opened via popup")
+        trayClock.close()
+        assertEqual(bar.traySectionPopoutOpen, false, "closing tray clock popup releases traySectionPopoutOpen")
+        assertEqual(tray.drawerOpen, false, "tray drawer closes after tray clock popup closes")
+        assertEqual(trayWallClock.running, false, "tray clock pauses again after its popup closes")
+
+        // 6) Moving clock out of tray into right section resumes it; putting clone into tray pauses it.
+        barHost.mutateShellConfig(function(cfg) {
+          cfg.bar.layout.center = []
+          cfg.bar.layout.right = [{ id: "omarchy.tray" }, { id: "omarchy.clock", format: "HH:mm:ss" }]
+          cfg.bar.layout.tray = [{ id: "clone.clock", format: "HH:mm:ss" }]
+        })
+
+        waitTimer.waitFor(function() {
+          var movedClockSlot = findBarSlot(bar, "omarchy.clock", "right")
+          var trayCloneSlot = findBarSlot(bar, "clone.clock", "tray")
+          return !!movedClockSlot && !!movedClockSlot.activeItem
+            && !!trayCloneSlot && !!trayCloneSlot.activeItem
+        }, 2000, function(movedOk) {
+          assertTrue(movedOk, "Bar moves omarchy.clock to right and clone.clock into tray")
+          if (!movedOk) { cleanup(); return }
+
+          var movedClock = findBarSlot(bar, "omarchy.clock", "right").activeItem
+          var movedWallClock = wallClockOf(movedClock)
+          var trayClone = findBarSlot(bar, "clone.clock", "tray").activeItem
+          var trayCloneWallClock = wallClockOf(trayClone)
+
+          assertEqual(movedClock.inTraySection, false, "clock moved out of tray clears inTraySection")
+          assertEqual(movedClock.traySectionHidden, false, "clock moved out of tray clears traySectionHidden")
+          assertEqual(movedWallClock.running, true, "clock moved out of tray resumes ticking")
+
+          assertEqual(trayClone.inTraySection, true, "cloned clock moved into tray sets inTraySection")
+          assertEqual(trayClone.traySectionHidden, true, "cloned clock in collapsed tray gets traySectionHidden=true")
+          assertEqual(trayCloneWallClock.running, false, "cloned clock in collapsed tray stays paused")
+
+          // 7) Vertical bar orientation preserves collapsed-tray pausing and wake on expand.
+          barHost.mutateShellConfig(function(cfg) { cfg.bar.position = "left" })
+          waitTimer.waitFor(function() {
+            var vTraySlot = findBarSlot(bar, "omarchy.tray", "right")
+            var vCloneSlot = findBarSlot(bar, "clone.clock", "tray")
+            return bar.vertical && !!vTraySlot && !!vTraySlot.activeItem && !!vTraySlot.activeItem.sectionHost
+              && !!vCloneSlot && !!vCloneSlot.activeItem
+          }, 2000, function(verticalOk) {
+            assertTrue(verticalOk, "vertical bar remounts tray and tray-hosted cloned clock")
+            if (!verticalOk) { cleanup(); return }
+
+            var vTray = findBarSlot(bar, "omarchy.tray", "right").activeItem
+            var vClone = findBarSlot(bar, "clone.clock", "tray").activeItem
+            var vCloneWallClock = wallClockOf(vClone)
+
+            assertEqual(vClone.traySectionHidden, true, "vertical collapsed tray sets traySectionHidden=true")
+            assertEqual(vCloneWallClock.running, false, "vertical collapsed tray keeps clock paused")
+
+            vCloneWallClock.date = stale
+            vClone.displayDate = stale
+            vTray.expanded = true
+            assertEqual(vClone.traySectionHidden, false, "vertical expanded tray clears traySectionHidden")
+            assertEqual(vCloneWallClock.running, true, "vertical expanded tray resumes clock")
+            assertFresh(vClone.displayDate, "vertical expanded tray refreshes stale displayDate")
+            vTray.expanded = false
+            assertEqual(vCloneWallClock.running, false, "vertical collapsed tray pauses clock again")
+
+            cleanup()
+          })
+        })
+      })
+    })
   }
 
   Timer {
@@ -432,8 +796,10 @@ ShellRoot {
         root.testLockServiceClock()
       } catch (error) {
         root.fail("uncaught error: " + error)
+        root.finish()
+        return
       }
-      root.finish()
+      root.testBarTrayAndClonedFullscreen(function() { root.finish() })
     }
   }
 }

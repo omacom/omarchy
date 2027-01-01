@@ -11,6 +11,7 @@ qml_fixture_scratch
 for helper in \
   fprintd-list \
   gdbus \
+  omarchy-bar \
   omarchy-brightness-display \
   omarchy-brightness-keyboard \
   omarchy-hyprland-session-lock-stranded \

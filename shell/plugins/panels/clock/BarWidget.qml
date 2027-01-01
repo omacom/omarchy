@@ -31,9 +31,10 @@ BarWidget {
 
   // A seconds label needs the clock to tick sixty times as often, and a
   // repaint a second is a price only the formats that print seconds pay.
+  readonly property bool acceptsUnderFullscreen: true
   readonly property bool showsSeconds: Model.clockNeedsSeconds(activeFormat)
   readonly property bool sessionLocked: !!(root.bar && (root.bar.sessionLocked || (root.bar.shell && root.bar.shell.sessionLocked)))
-  readonly property bool clockActive: root.visible && !root.sessionLocked && !(root.bar && root.bar.barHidden) && !root.underFullscreen
+  readonly property bool clockActive: root.visible && !root.traySectionHidden && !root.sessionLocked && !(root.bar && root.bar.barHidden) && !root.underFullscreen
   readonly property string displayText: formatted(displayDate)
   readonly property var verticalLines: displayText.split("\n")
 

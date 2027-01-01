@@ -862,11 +862,20 @@ Item {
     }
   }
 
+  readonly property bool lockShowsClock: {
+    var layout = String(root.lockConfig.layout || "")
+    if (layout === "clock" || layout === "corner") return true
+    if (layout !== "theme") return false
+    return Util.widgetList(root.lockConfig.widgets).some(function(widget) {
+      return widget.id === "clock" || widget.id === "date"
+    })
+  }
+
   // One clock for every output, running only while a visible lock screen shows it.
   WallClock {
     id: lockClock
     active: (root.previewVisible || (root.locked && !root.fingerprintPaused && !root.loginScreenHandingOff))
-      && ["clock", "corner", "theme"].includes(root.lockConfig.layout)
+      && root.lockShowsClock
   }
 
   PamContext {
