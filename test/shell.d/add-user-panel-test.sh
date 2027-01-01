@@ -185,3 +185,45 @@ expected_full=$'ask 2\nwrong\nhello encrypted\nname ok\npassword ok\nconfirm ok\
 [[ $broker_out == "$expected_full" ]] || fail "production panel broker delivers post-auth commands and completion" "got:\n$broker_out"
 [[ -z $(ls -A "$runtime_dir") ]] || fail "production panel broker cleans up its private FIFO directory" "$(ls -la "$runtime_dir")"
 pass "production panel broker forwards cached-sudo retries, post-auth commands, and cleans up FIFO"
+
+# omarchy-apply-fingerprint-pam must only insert/normalize the non-TTY gate
+# on a contiguous active Omarchy sequence and preserve custom PAM stacks.
+pam_script="$tmpdir/omarchy-apply-fingerprint-pam"
+sed -e "s#/etc/pam.d/sudo#$tmpdir/pam-sudo#g" \
+    -e "s#/etc/pam.d/polkit-1#$tmpdir/pam-polkit#g" \
+    "$ROOT/bin/omarchy-apply-fingerprint-pam" >"$pam_script"
+chmod +x "$pam_script"
+cat >"$tmpdir/pam-polkit" <<'PAM'
+auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+auth      sufficient pam_fprintd.so
+auth      include system-auth
+PAM
+cat >"$mock_bin/sudo" <<'SH'
+#!/bin/bash
+exec "$@"
+SH
+chmod +x "$mock_bin/sudo"
+
+# 1. Custom module between clamshell gate and pam_fprintd must NOT get a success=2 skip.
+cat >"$tmpdir/pam-sudo" <<'PAM'
+auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+auth      required pam_access.so
+auth      sufficient pam_fprintd.so
+auth      include system-auth
+PAM
+PATH="$mock_bin:$PATH" "$pam_script" >/dev/null
+! grep -q 'pam_succeed_if\.so quiet tty in :unknown' "$tmpdir/pam-sudo" ||
+  fail "omarchy-apply-fingerprint-pam preserves custom PAM stacks without skipping required rules" "$(<"$tmpdir/pam-sudo")"
+
+# 2. Existing success=1 TTY gate above contiguous clamshell + pam_fprintd normalizes to success=2.
+cat >"$tmpdir/pam-sudo" <<'PAM'
+auth      [success=1 default=ignore] pam_succeed_if.so quiet tty in :unknown
+auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+auth      sufficient pam_fprintd.so
+auth      include system-auth
+PAM
+PATH="$mock_bin:$PATH" "$pam_script" >/dev/null
+grep -q '^auth      \[success=2 default=ignore\] pam_succeed_if\.so quiet tty in :unknown$' "$tmpdir/pam-sudo" ||
+  fail "omarchy-apply-fingerprint-pam normalizes contiguous success=1 TTY gate to success=2" "$(<"$tmpdir/pam-sudo")"
+
+pass "omarchy-apply-fingerprint-pam preserves custom stacks and normalizes contiguous PAM sequence"

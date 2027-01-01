@@ -35,7 +35,8 @@ fprintd_tty_gate="auth      [success=2 default=ignore] pam_succeed_if.so quiet t
 
 # Configure sudo: keep the exact contiguous Omarchy-owned sequence
 # (non-TTY gate -> clamshell gate -> pam_fprintd.so) and normalize any older
-# success=1 non-TTY gate if the clamshell gate is inserted underneath it.
+# success=1 non-TTY gate only when it sits directly above the contiguous
+# clamshell + pam_fprintd pair. Unfamiliar custom PAM layouts are preserved.
 if ! grep -Eq '^[[:space:]]*auth[[:space:]].*pam_fprintd\.so' /etc/pam.d/sudo; then
   echo "Configuring sudo for fingerprint authentication..."
   as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/sudo
@@ -44,15 +45,58 @@ if ! grep -Eq '^[[:space:]]*auth[[:space:]].*omarchy-hw-laptop-closed' /etc/pam.
   echo "Adding clamshell gate to sudo..."
   # Insert immediately before pam_fprintd so success=1 skips exactly it.
   as_root sed -i "/^[[:space:]]*auth[[:space:]].*pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/sudo
-  # If a success=1 non-TTY gate existed directly above pam_fprintd, widen it to
-  # success=2 now that the clamshell gate sits between them.
-  as_root sed -i -E 's/^([[:space:]]*auth[[:space:]]+)\[success=1 default=ignore\]([[:space:]]+pam_succeed_if\.so quiet tty in :unknown)$/\1[success=2 default=ignore]\2/' /etc/pam.d/sudo
 fi
-if ! grep -Eq '^[[:space:]]*auth[[:space:]].*pam_succeed_if\.so quiet tty in :unknown' /etc/pam.d/sudo; then
+sudo_pam_tmp=$(mktemp)
+trap 'rm -f "$sudo_pam_tmp"' EXIT
+pam_status=0
+awk -v tty2="$fprintd_tty_gate" '
+  function is_active(line) {
+    return line !~ /^[[:space:]]*$/ && line !~ /^[[:space:]]*#/
+  }
+  {
+    lines[NR] = $0
+    if (is_active($0)) active_idx[++n_active] = NR
+  }
+  END {
+    changed = 0
+    for (i = 1; i <= n_active; i++) {
+      ln = active_idx[i]
+      if (lines[ln] ~ /^[[:space:]]*auth[[:space:]]+\[success=1 default=ignore\][[:space:]]+pam_succeed_if\.so quiet tty in :unknown([[:space:]]|$)/) {
+        if (i + 2 <= n_active &&
+            lines[active_idx[i + 1]] ~ /^[[:space:]]*auth[[:space:]]+\[success=1 default=ignore\][[:space:]]+pam_exec\.so quiet \/usr\/bin\/omarchy-hw-laptop-closed([[:space:]]|$)/ &&
+            lines[active_idx[i + 2]] ~ /^[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_fprintd\.so([[:space:]]|$)/) {
+          lines[ln] = tty2
+          changed = 1
+        }
+        break
+      }
+      if (lines[ln] ~ /^[[:space:]]*auth[[:space:]].*pam_succeed_if\.so quiet tty in :unknown/) {
+        break
+      }
+      if (lines[ln] ~ /^[[:space:]]*auth[[:space:]]+\[success=1 default=ignore\][[:space:]]+pam_exec\.so quiet \/usr\/bin\/omarchy-hw-laptop-closed([[:space:]]|$)/) {
+        if (i + 1 <= n_active &&
+            lines[active_idx[i + 1]] ~ /^[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_fprintd\.so([[:space:]]|$)/) {
+          insert_at = ln
+          changed = 1
+        }
+        break
+      }
+    }
+    if (!changed) exit 2
+    for (k = 1; k <= NR; k++) {
+      if (k == insert_at) print tty2
+      print lines[k]
+    }
+  }
+' /etc/pam.d/sudo >"$sudo_pam_tmp" || pam_status=$?
+if (( pam_status == 0 )) && [[ -s $sudo_pam_tmp ]]; then
   echo "Adding non-TTY gate to sudo..."
-  # Insert immediately before the clamshell gate so success=2 skips both it and pam_fprintd.
-  as_root sed -i "/^[[:space:]]*auth[[:space:]].*omarchy-hw-laptop-closed/i $fprintd_tty_gate" /etc/pam.d/sudo
+  as_root install -m 644 "$sudo_pam_tmp" /etc/pam.d/sudo
+elif (( pam_status != 2 )); then
+  exit "$pam_status"
 fi
+rm -f "$sudo_pam_tmp"
+trap - EXIT
 
 # Configure polkit
 if [[ -f /etc/pam.d/polkit-1 ]]; then
