@@ -19,6 +19,13 @@ import re
 import sys
 import tomllib
 
+POLITE_PREFIX = (
+  r"(?:so|but|and|uh|um|well|actually|wait|hey|hi|ok|okay"
+  r"|omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey"
+  r"|please|can you|could you|would you|just)(?:[\s,]+|$)"
+)
+POLITE_PREFIX_RE = re.compile(rf"^(?:{POLITE_PREFIX})+", re.IGNORECASE)
+
 _SLOT_RE = re.compile(r"\{([a-z_]+)\}")
 _NUMBER = r"(?P<number>\d{1,3})(?:\s*%| percent| degrees)?"
 

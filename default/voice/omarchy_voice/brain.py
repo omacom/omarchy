@@ -262,14 +262,9 @@ def _hypr_dispatch(
   return runner(["hyprctl", "dispatch", *fallback])
 
 
-_POLITE_PREFIX = (
-  r"(?:so|but|and|uh|um|well|actually|wait|hey|hi|ok|okay"
-  r"|omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey"
-  r"|please|can you|could you|would you|just)(?:[\s,]+|$)"
-)
-_POLITE_PREFIX_RE = re.compile(rf"^(?:no(?:[\s,]+|$)|{_POLITE_PREFIX})+", re.IGNORECASE)
+_POLITE_PREFIX_RE = re.compile(rf"^(?:no(?:[\s,]+|$)|{commands.POLITE_PREFIX})+", re.IGNORECASE)
 _COPY_REQUEST = re.compile(
-  rf"^(?:{_POLITE_PREFIX})*(?:copy\b|(?:put|place|save|send)\b.+\bclipboard\b)", re.IGNORECASE
+  rf"^(?:{commands.POLITE_PREFIX})*(?:copy\b|(?:put|place|save|send)\b.+\bclipboard\b)", re.IGNORECASE
 )
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#]\S*)?)$", re.IGNORECASE)
 
@@ -572,7 +567,6 @@ _NON_FULLSCREEN_START_RE = re.compile(
 _GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app", "application", "here", "one"})
 
 
-_FULLSCREEN_PREFIX_RE = re.compile(rf"^(?:{_POLITE_PREFIX})+", re.IGNORECASE)
 _FULLSCREEN_LOOSE_TARGET_RES = (
   re.compile(
     r"\b(?:want|have|keep|make|leave|put|take|get|bring|move|pull|use|check)\s+"
@@ -721,7 +715,7 @@ def try_local_reflex(
     return reply
 
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
-  fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
+  fs_text = commands.POLITE_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
   if (fullscreen := _fullscreen_request(fs_text)) is not None:
     if match_only:
       return ""

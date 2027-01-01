@@ -5,6 +5,8 @@ import re
 import subprocess
 from typing import Callable
 
+from . import commands
+
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 KINDS = ["text", "code", "rectangle", "ellipse", "highlight", "arrow"]
@@ -100,33 +102,44 @@ def code_blocks(answer: str) -> list[str]:
   return re.findall(r"^```[^\n]*\n(.*?)\n```[ \t]*$", answer, re.M | re.S)
 
 
+_TRANSFORM = r"(?:turn|translate|rewrite|summarize|explain|fix|refactor|format|convert|analyze|review|edit|shorten|proofread)"
+_GENERATE = r"(?:write|make|create|generate|draft|build)"
+
+
 def clipboard_request(request: str) -> tuple[str, bool] | None:
   """Only a direct request to work with the current selection may send it to the agent."""
   request = request.strip()
   words = request.lower().replace("’", "'")
-  if "clipboard" not in words or re.search(r"\b(?:don't|not|never|clipboard history|clipboard manager)\b", words):
+  if "clipboard" not in words or re.search(r"\b(?:don't|not|never|(?:without|stop) (?:reading|using|accessing))\b", words):
     return None
-  if re.search(r"\b(?:without|stop) (?:reading|using|accessing)\b", words):
+  if re.search(r"\bclipboard (?:history|manager|settings|permissions?|access|privacy|shortcuts?)\b", words):
     return None
+
   # A mention such as "what happens when you read my clipboard?" grants no access.
-  command = re.sub(r"^(?:(?:hey|omi|please)[,\s]+)+", "", words)
-  if re.fullmatch(r"(?:read|what(?:'s| is) (?:in|on)) (?:my|the) clipboard[.?!]?", command):
+  prefix = commands.POLITE_PREFIX_RE.match(words)
+  command = words[prefix.end():] if prefix else words
+  if re.fullmatch(r"what(?:'s| is) (?:in|on) (?:my|the) clipboard[.?!]?", command):
     return request, False
   source = re.match(
-    r"(?:(?:use|translate|rewrite|summarize) "
-    r"|(?:read|use|translate|rewrite|summarize|explain|fix|refactor|format|convert|analyze|review|edit|shorten|proofread) "
+    r"(?:(?:read|use|translate|rewrite|summarize|explain) "
+    rf"|(?:read|use|{_TRANSFORM}) "
     r"(?:(?:the [\w-]+|text|code|data) (?:from|in|on)|what(?:'s| is) (?:in|on)) "
-    r"|(?:write|make|create|generate|draft|build) (?:an? |the )?[\w-]+(?: [\w-]+)? (?:for (?:the )?[\w-]+ )?from )"
-    r"(?:my|the) clipboard(?=$|[.,!?]| (?:and|then|to|into|in|as|for|with|using|please)\b)", command
+    rf"|{_GENERATE} (?:an? |the )?[\w-]+(?: [\w-]+)? (?:for (?:the )?[\w-]+ )?from )"
+    r"(?:my|the) clipboard\b", command
   )
   if not source:
     return None
+  # "Can you read my clipboard?" asks about access. A follow-up task makes it a request.
+  if prefix and re.search(r"\b(?:can|could|would) you\b", prefix[0]) and command.startswith(("read ", "use ")):
+    if not re.match(rf"[,\s]+(?:and(?: then)?|then|to) (?:{_TRANSFORM}|{_GENERATE})\b", command[source.end():]):
+      return None
+
   # Consume only a complete clipboard destination. "Copy the result to a file" belongs to the task.
   copy = re.search(
     r"(?:,\s*|\s+(?:and(?: then)?|then)\s+)"
-    r"(?:copy (?:it|that|the result|the answer|the output)|put it back"
+    r"(?:copy (?:it|that|the [\w-]+)|put it back"
     r"|(?:copy|put|place|save|send|write) (?:it|that|the [\w-]+) (?:back )?(?:to|in|into|on|onto) (?:my|the) clipboard)"
-    r"[.?!]?$", request, re.I
+    r"(?:,? please)?[.,?!]?$", request, re.I
   )
   if copy:
     return request[:copy.start()].rstrip(" ,"), True

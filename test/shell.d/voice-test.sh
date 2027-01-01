@@ -2998,7 +2998,9 @@ assert try_local_reflex(transform, match_only=True) is None
 assert clip_brain.for_turn(transform) is clip_brain
 for prompt in ("Put the code on my clipboard", "Write the answer in my clipboard", "Open clipboard history",
                "How do I paste from my clipboard?", "Rewrite your answer and put the result in my clipboard",
-               "Don't use the text from my clipboard", "Can you read my clipboard?",
+               "Don't use the text from my clipboard", "Can you read my clipboard?", "Okay, can you read my clipboard?",
+               "Could you use my clipboard without permission?", "Explain my clipboard settings", "No, read my clipboard",
+               "Can you read my clipboard and is that safe?", "Explain my clipboard privacy settings",
                "Explain what happens when you use my clipboard", "Would you ever send the text from my clipboard?",
                "Explain copying from my clipboard", "Use my clipboard settings as an example",
                "Write a script that reads from my clipboard", "Show me how to translate the text from my clipboard"):
@@ -3018,6 +3020,13 @@ for task in ("Refactor the code in my clipboard", "Make a shopping list from my 
   assert scratchpad.clipboard_request(task + ", then put it back") == (task, True)
 summary = "Summarize the email from my clipboard"
 assert scratchpad.clipboard_request(summary + " and copy the result.") == (summary, True)
+for prompt in ("Okay, read my clipboard", "Read my clipboard and summarize it", "Can you summarize the email from my clipboard?",
+               "Can you read my clipboard and summarize it?", "Could you use my clipboard to write a test?",
+               "Could you rewrite the text from my clipboard more concisely?", "Would you just translate my clipboard into French?"):
+  assert scratchpad.clipboard_request(prompt) == (prompt, False), prompt
+  assert clip_brain.for_turn(prompt) is clip_brain
+summarize = "Summarize what's in my clipboard"
+assert scratchpad.clipboard_request(summarize + " and copy the summary") == (summarize, True)
 source_text = "def double(x):\n  return x * 2"
 generated = "def test_double():\n  assert double(3) == 6\n"
 def reply_to_clipboard(reader, prompt, history, **kwargs):
@@ -3029,7 +3038,7 @@ def clip_reply(text):
   return subprocess.CompletedProcess([], 0, text)
 types = clip_reply("text/plain;charset=utf-8\n")
 read_copy = [types, clip_reply(source_text)]
-for destination in ("copy the result to a file", "copy it into my editor", "put it back in the document"):
+for destination in ("copy the result to a file", "copy the summary to a file", "copy it into my editor", "put it back in the document"):
   request = summary + " and " + destination
   with patch("omarchy_voice.brain._run_quiet", side_effect=read_copy), \
        patch.object(DefaultAgentBrain, "stream_reply", return_value=["```\nsummary\n```"]) as agent:
