@@ -29,7 +29,7 @@ pass "omarchy-debug-hw rejects invalid flags and arguments"
 
 # 3. Mocked sysfs + large (>100 KiB) dmesg with early Unknown panel warning
 #    exercises pipefail safety, EDID capture, devlinks, and --redact behavior.
-sys="$test_tmp/sys"
+sys="$test_tmp/sys[1]"
 states="$sys/firmware/devicetree/base/cpus/domain-idle-states"
 mkdir -p \
   "$states/cluster-sleep-0" \
@@ -167,7 +167,9 @@ SH
 chmod +x "$mock_bin/pw-play"
 
 cpu="$sys/devices/system/cpu"
-mkdir -p "$cpu"/cpu{0,1}/cpufreq
+mkdir -p "$cpu"/cpu{0,1}/cpufreq "$sys/class/thermal"/thermal_zone{0,1}
+echo 67500 >"$sys/class/thermal/thermal_zone0/temp"
+echo unavailable >"$sys/class/thermal/thermal_zone1/temp"
 echo 1438000 >"$cpu/cpu0/cpufreq/cpuinfo_avg_freq"
 echo 3417000 >"$cpu/cpu0/cpufreq/scaling_cur_freq"
 echo 0 >"$cpu/cpu1/cpufreq/cpuinfo_avg_freq"
@@ -184,6 +186,8 @@ stress_out=$(
 )
 [[ -d $guard_dir ]] || fail "stress run did not delete unrelated work_dir from environment"
 grep -Fq '[PASS] CPU fork churn:' <<<"$stress_out" || fail "stress ran fork churn" "$stress_out"
+grep -Fq 'peak_temp=67.5C' <<<"$stress_out" || fail "stress reads thermal zones from the selected sysfs root" "$stress_out"
+grep -Fq 'min_load_freq=1438MHz' <<<"$stress_out" || fail "stress measures the clock under load" "$stress_out"
 grep -Fq 'post_max_freq=2200MHz' <<<"$stress_out" || fail "stress prefers measured clocks and falls back per CPU" "$stress_out"
 grep -Fq '[PASS] Quiet audio playback (sink=' <<<"$stress_out" || fail "stress ran audio check" "$stress_out"
 grep -Fq '[PASS] 0 matching kernel warnings/errors during stress' <<<"$stress_out" || fail "stress checked kernel log delta" "$stress_out"
@@ -197,14 +201,18 @@ exit 1
 SH
 chmod +x "$mock_bin/pw-play"
 
+rm "$cpu/cpu1/cpufreq/cpuinfo_avg_freq"
+echo 1200000 >"$cpu/cpu1/cpufreq/scaling_cur_freq"
 if PATH="$mock_bin:$mock_hw:$PATH" \
   OMARCHY_DEBUG_HW_SYSFS="$sys" \
   OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
   OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
   OMARCHY_DEBUG_HW_IO_DIR="$io_dir" \
-  "$ROOT/bin/omarchy-debug-hw" --stress --duration 1 --no-sudo >/dev/null 2>&1; then
+  "$ROOT/bin/omarchy-debug-hw" --stress --duration 1 --no-sudo >"$test_tmp/failed-stress.log" 2>&1; then
   fail "stress fails when pw-play fails"
 fi
+grep -Fq 'min_load_freq=1200MHz' "$test_tmp/failed-stress.log" || fail "stress falls back when the average clock is missing"
+grep -Fq '[FAIL] Quiet audio playback' "$test_tmp/failed-stress.log" || fail "stress reports the playback failure"
 pass "omarchy-debug-hw --stress fails on audio playback error"
 
 # 8. omarchy-debug --print --no-sudo integrates redacted hardware audit cleanly.

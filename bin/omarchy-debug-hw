@@ -243,13 +243,13 @@ run_stress() {
   section "Active Stress Battery (${DURATION}s compute)"
   mkdir -p "$IO_DIR"
   python3 - "$DURATION" "$IO_DIR" "$can_sudo" "$SYSFS" <<'PY'
-import glob, math, multiprocessing, os, shutil, subprocess, sys, tempfile, time, wave
+import math, multiprocessing, os, shutil, subprocess, sys, tempfile, time, wave
 from pathlib import Path
 
 duration = int(sys.argv[1])
 io_dir = sys.argv[2]
 can_sudo = sys.argv[3] == "true"
-cpu_root = Path(sys.argv[4]) / "devices/system/cpu"
+sysfs = Path(sys.argv[4])
 ncpus = os.cpu_count() or 4
 ctx = multiprocessing.get_context("fork")
 failed = False
@@ -275,18 +275,18 @@ def burn_worker(stop_at):
 
 def max_temp_c():
     temps = []
-    for p in glob.glob("/sys/class/thermal/thermal_zone*/temp"):
+    for p in sysfs.glob("class/thermal/thermal_zone*/temp"):
         try:
-            v = int(open(p).read().strip())
+            v = int(p.read_text())
             if 1000 < v < 150000:
                 temps.append(v / 1000.0)
-        except OSError:
+        except (OSError, ValueError):
             pass
     return max(temps) if temps else None
 
 def cpu_freqs_mhz():
     freqs = []
-    for policy in cpu_root.glob("cpu[0-9]*/cpufreq"):
+    for policy in sysfs.glob("devices/system/cpu/cpu[0-9]*/cpufreq"):
         # The requested clock can stay high while the hardware throttles.
         for name in ("cpuinfo_avg_freq", "scaling_cur_freq"):
             try:
