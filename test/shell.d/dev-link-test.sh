@@ -476,3 +476,65 @@ fi
 grep -F 'Usage: omarchy dev unlink [--no-reboot]' "$test_tmp/invalid.err" >/dev/null ||
   fail "dev unlink explains valid arguments" "$(cat "$test_tmp/invalid.err")"
 pass "dev unlink rejects unknown arguments"
+
+# A dev checkout backed by the edge repo swaps lingering release packages
+# (omarchy / omarchy-settings) to omarchy-dev / omarchy-settings-dev during
+# omarchy-update-system-pkgs so migrations do not stall on exit 75.
+swap_bin="$test_tmp/swap-bin"
+mkdir -p "$swap_bin"
+swap_log="$test_tmp/swap-pacman.log"
+cat >"$swap_bin/pacman" <<'STUB'
+#!/bin/bash
+if [[ $1 == -Q ]]; then
+  case " ${INSTALLED_PKGS:-} " in
+    *" $2 "*) exit 0 ;;
+    *) exit 1 ;;
+  esac
+fi
+exit 1
+STUB
+cat >"$swap_bin/omarchy-update-pacman" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$SWAP_LOG"
+STUB
+chmod +x "$swap_bin/pacman" "$swap_bin/omarchy-update-pacman"
+
+edge_conf="$test_tmp/pacman-edge.conf"
+printf '[omarchy]\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$edge_conf"
+cn_edge_conf="$test_tmp/pacman-cn-edge.conf"
+printf '[omarchy]\nServer = https://pkgs.omarchy.cn/edge/$arch\n' >"$cn_edge_conf"
+stable_conf="$test_tmp/pacman-stable.conf"
+printf '[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n' >"$stable_conf"
+
+run_swap_test() {
+  local omarchy_path="$1" conf="$2" installed="$3"
+  : >"$swap_log"
+  OMARCHY_PATH="$omarchy_path" OMARCHY_PACMAN_CONF="$conf" \
+    INSTALLED_PKGS="$installed" SWAP_LOG="$swap_log" \
+    PATH="$swap_bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-update-system-pkgs" >/dev/null 2>&1
+}
+
+run_swap_test "$git_work" "$edge_conf" "omarchy omarchy-settings"
+grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 omarchy-dev omarchy-settings-dev" "$swap_log" ||
+  fail "dev update on edge swaps release packages to -dev" "$(<"$swap_log")"
+
+run_swap_test "$git_work" "$cn_edge_conf" "omarchy-dev omarchy-settings"
+grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 omarchy-settings-dev" "$swap_log" ||
+  fail "dev update on CN edge swaps only the missing -dev package" "$(<"$swap_log")"
+
+run_swap_test "$git_work" "$edge_conf" "omarchy-dev omarchy-settings-dev"
+if grep -q -- "omarchy-dev" "$swap_log"; then
+  fail "dev update skips swap when -dev packages are already installed" "$(<"$swap_log")"
+fi
+
+run_swap_test "$git_work" "$stable_conf" "omarchy omarchy-settings"
+if grep -q -- "omarchy-dev" "$swap_log"; then
+  fail "dev update on stable repo does not swap to -dev packages" "$(<"$swap_log")"
+fi
+
+run_swap_test "/usr/share/omarchy" "$edge_conf" "omarchy omarchy-settings"
+if grep -q -- "omarchy-dev" "$swap_log"; then
+  fail "non-dev install on edge does not swap to -dev packages" "$(<"$swap_log")"
+fi
+pass "dev update swaps lingering release packages to -dev only on dev checkouts using edge"
