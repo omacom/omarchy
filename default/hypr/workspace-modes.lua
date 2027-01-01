@@ -32,8 +32,8 @@ local FLOATED_TAG = "omarchy-mode-floated"
 local WORKSPACE_TAG = "omarchy-floating-workspace"
 local OPENED_TAG = "omarchy-mode-opened"
 -- Followed by the window's own box, counted from its monitor's corner, how far
--- its frame keeps it from each side of the usable area, and the monitor:
--- x_y_width_height_left_top_right_bottom_monitor.
+-- its frame keeps it from each side, the usable area's size and the monitor:
+-- x_y_width_height_left_top_right_bottom_areaWidth_areaHeight_monitor.
 local MAXIMIZED_TAG = "omarchy-maximized-"
 local OPEN_RULE = "omarchy-floating-open-"
 local LAST_WORKSPACE = 2147483647
@@ -249,6 +249,7 @@ local function maximized(window)
         tag = tag,
         own = { x = numbers[1], y = numbers[2], width = numbers[3], height = numbers[4] },
         frame = { left = numbers[5], top = numbers[6], right = numbers[7], bottom = numbers[8] },
+        width = numbers[9], height = numbers[10],
         monitor = monitor,
       }
     end
@@ -306,14 +307,23 @@ local function unmaximize(window, held)
   end
 
   local own = held.own
-  if monitor.name == held.monitor then
+  local area, frame = usable_area(monitor), held.frame
+  local same = monitor.name == held.monitor
+  if same then
     own.x, own.y = own.x + (monitor.x or 0), own.y + (monitor.y or 0)
-  else
-    local area, frame = usable_area(monitor), held.frame
+  end
+
+  -- Leave a window straddling two screens alone unless its screen shrank.
+  if not same or area.width < (held.width or 0) or area.height < (held.height or 0) then
     own.width = math.min(own.width, area.width - frame.left - frame.right)
     own.height = math.min(own.height, area.height - frame.top - frame.bottom)
-    own.x = area.x + math.floor((area.width - own.width) / 2)
-    own.y = area.y + math.floor((area.height - own.height + frame.top) / 2)
+    if same then
+      own.x = math.max(area.x + frame.left, math.min(own.x, area.x + area.width - frame.right - own.width))
+      own.y = math.max(area.y + frame.top, math.min(own.y, area.y + area.height - frame.bottom - own.height))
+    else
+      own.x = area.x + math.floor((area.width - own.width) / 2)
+      own.y = area.y + math.floor((area.height - own.height + frame.top) / 2)
+    end
   end
   set_box(window, own)
 end
@@ -334,11 +344,11 @@ local function maximize(window)
 
   local own, area = box_on_monitor(window), usable_area(monitor)
   hl.dispatch(hl.dsp.window.tag({
-    tag = string.format("+%s%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%s", MAXIMIZED_TAG,
+    tag = string.format("+%s%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%s", MAXIMIZED_TAG,
       own.x, own.y, own.width, own.height,
       full.x - area.x, full.y - area.y,
       area.x + area.width - full.x - full.width, area.y + area.height - full.y - full.height,
-      monitor.name or ""),
+      area.width, area.height, monitor.name or ""),
     window = window,
   }))
   -- A new window can have the address of one that closed.
@@ -395,7 +405,13 @@ local function float_for_mode(windows)
 
     local held = maximized(window)
     if (window.fullscreen or 0) == 1 then
-      if held then
+      if held and not window.floating then
+        -- Back from a tiled workspace with its original floating box still saved.
+        set_hyprland_maximized(window, false)
+        set_claimed(window, true)
+        set_floating(window, true)
+        refit(window)
+      elseif held then
         unmaximize(window, held)
       else
         table.insert(maximizing, window)
@@ -429,16 +445,19 @@ end
 -- A pinned window is one the user asked to keep above everything, and tiling it
 -- would unpin it as well, so the mode leaves it be. A maximized window goes
 -- back to Hyprland's own maximize, which is what tiled workspaces use.
-local function tile_for_mode(window, mine)
+local function tile_for_mode(window, mine, moving)
   set_on_floating_workspace(window, false)
 
   local held = (window.fullscreen or 0) == 0 and maximized(window)
   local was_maximized = held and window.floating
-  if held then
+  local tile = mine[window.address] and not window.pinned
+  if was_maximized and moving and tile then
+    filled[window.address] = nil
+  elseif held then
     unmaximize(window, held)
   end
 
-  if mine[window.address] and not window.pinned then
+  if tile then
     set_claimed(window, false)
     set_floating(window, false)
   end
@@ -580,7 +599,7 @@ local function arrange(windows, workspace)
       if floating_workspace(id) then
         table.insert(floating, window)
       else
-        tile_for_mode(window, mine)
+        tile_for_mode(window, mine, workspace)
       end
     end
   end
@@ -620,6 +639,11 @@ local function watch()
   end)
 
   hl.on("window.active", let_go_if_moved)
+  hl.on("window.destroy", function(window)
+    if window and window.address then
+      filled[window.address] = nil
+    end
+  end)
 
   -- A maximized window tiled by hand has its own size back when it floats
   -- again. This comes late enough to find a window maximized since it floated.

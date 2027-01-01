@@ -642,16 +642,33 @@ fi
 pass "a maximized window follows the bar until it is moved or resized by hand"
 
 if ! run_lua "$maximize_lua"'
+first.at = { x = 1550, y = 500 }
+first.size = { x = 900, y = 800 }
 toggle(first)
-first.workspace = { id = 2 }
-fire("window.move_to_workspace", first, { id = 2 })
-assert(first.fullscreen == 1, "a maximized window carried to a tiled workspace was not maximized there")
-first.workspace = { id = 1 }
-fire("window.move_to_workspace", first, { id = 1 })
-assert(first.fullscreen == 0, "a maximized window carried in from a tiled workspace kept the place Hyprland has")
-check(first, "2,62 2556x1376", "a maximized window carried in from a tiled workspace lost its size")
+first.monitor.scale = 2
+fire("monitor.layout_changed")
 toggle(first)
-check(first, "300,200 901x600", "a maximized window lost its own size on the way")
+check(first, "378,62 900x656", "the restored window did not fit the smaller work area")
+'; then
+  fail "restoring after a scale change keeps the window on screen"
+fi
+pass "restoring after a scale change keeps the window on screen"
+
+if ! run_lua "$maximize_lua"'
+for _, claimed in ipairs({ false, true }) do
+  if claimed then table.insert(first.tags, "omarchy-mode-floated") end
+  toggle(first)
+  first.workspace = { id = 2 }
+  fire("window.move_to_workspace", first, { id = 2 })
+  assert(first.floating ~= claimed, "only a window floated by the mode should tile")
+  assert(first.fullscreen == 1, "a maximized window carried to a tiled workspace was not maximized there")
+  first.workspace = { id = 1 }
+  fire("window.move_to_workspace", first, { id = 1 })
+  assert(first.fullscreen == 0, "a maximized window carried in from a tiled workspace kept the place Hyprland has")
+  check(first, "2,62 2556x1376", "a maximized window carried in from a tiled workspace lost its size")
+  toggle(first)
+  check(first, "300,200 901x600", "a maximized window lost its own size on the way")
+end
 '; then
   fail "a maximized window stays maximized between floating and tiled workspaces"
 fi
