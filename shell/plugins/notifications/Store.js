@@ -244,17 +244,23 @@ function addHistory(entries, entry, now) {
   if (!entry || !entry.key) return retain([entry].concat(entries), now)
   var winner = entry
   var winnerTs = Number(entry.ts) || 0
+  var position = 0
   var rest = []
   for (var i = 0; i < entries.length; i++) {
     var item = entries[i]
     if (item.key === entry.key) {
       var itemTs = Number(item.ts) || 0
-      if (itemTs > winnerTs) { winner = item; winnerTs = itemTs }
+      if (itemTs > winnerTs) {
+        winner = item
+        winnerTs = itemTs
+        position = rest.length
+      }
     } else {
       rest.push(item)
     }
   }
-  return retain([winner].concat(rest), now)
+  rest.splice(position, 0, winner)
+  return retain(rest, now)
 }
 
 // A newer row for the same key replaces the old one in place; the oldest go
