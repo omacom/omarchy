@@ -39,10 +39,10 @@ function rankOf(order) {
 }
 
 // Omarchy's own helpers stay out of the switcher, as they do out of the dock:
-// the Quake console, which Super + grave brings up, the screensaver, and the
-// webcam a screen recording pins over every workspace (WebcamOverlay-small,
-// -medium or -large).
-var HELPER_WORKSPACES = ["special:qconsole", "special:screensaver"]
+// the Quake console, which Super + grave brings up, the hidden workspace
+// omarchy agent works on, the screensaver, and the webcam a screen recording
+// pins over every workspace (WebcamOverlay-small, -medium or -large).
+var HELPER_WORKSPACES = ["special:qconsole", "special:agent", "special:screensaver"]
 var HELPER_APP_IDS = ["org.omarchy.screensaver"]
 var HELPER_APP_ID_PREFIXES = ["WebcamOverlay-"]
 

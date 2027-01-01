@@ -21,6 +21,7 @@ const windows = [
   { address: '0xf', parent: '0xa' },
   { address: '0xg', parent: '', shown: false, focusHistory: 2 },
   { address: '0xq', parent: '', workspace: 'special:qconsole' },
+  { address: '0xk', parent: '', workspace: 'special:agent' },
   { address: '0xs', parent: '', appId: 'org.omarchy.screensaver' },
   { address: '0xw', parent: '', appId: 'WebcamOverlay-small' }
 ]
