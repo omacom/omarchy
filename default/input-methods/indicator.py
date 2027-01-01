@@ -49,7 +49,7 @@ def layout_switches(keyboards, index=None, step=1):
     return []
   layout = keyboard["layout"]
   following = index if index is not None else (keyboard.get("active_layout_index", 0) + step) % len(layout.split(","))
-  return [["hyprctl", "switchxkblayout", item["name"], str(following)]
+  return [["hyprctl", "switchxkblayout", "--", item["name"], str(following)]
           for item in keyboards if item.get("layout") == layout and item.get("name")]
 
 

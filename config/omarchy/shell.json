@@ -70,12 +70,16 @@
         },
         {
           "id": "omarchy.power"
+        },
+        {
+          "id": "omarchy.people"
         }
       ]
     }
   },
   "dock": {
     "position": "bottom",
+    "background": "auto",
     "pinned": [
       "folio",
       "omarchy-browser",

@@ -13,6 +13,7 @@ Supported metadata keys:
 - `# omarchy:summary=...` - short help text
 - `# omarchy:args=...` - usage arguments
 - `# omarchy:subcommand=<args> — <summary>` - one line per subcommand, for a command that takes subcommands (`omarchy bar use <id>`, `omarchy bar reset`, ...); listings and help show each on its own row with its own summary, and `args` is derived from them
+- `# omarchy:complete=<command> [args]` - an `omarchy-*` command whose output, one per line, completes the first argument (`omarchy-theme-set` uses `omarchy-theme-list --folders`)
 - `# omarchy:examples=...` - examples separated with ` | `
 - `# omarchy:alias=...` / `# omarchy:aliases=...` - alternate routes
 - `# omarchy:hidden=true` - hide from default command listings

@@ -1,11 +1,15 @@
 #!/bin/bash
 
-# omarchy:summary=Log out, reboot, reboot to the BIOS, or shut down after closing applications
-# omarchy:args=<logout|reboot|firmware|shutdown>
-# omarchy:examples=omarchy system logout | omarchy system reboot | omarchy system firmware | omarchy system shutdown
-# omarchy:aliases=omarchy logout | omarchy reboot | omarchy shutdown
+# omarchy:summary=Suspend, hibernate, log out, reboot, reboot to the BIOS, or shut down
+# omarchy:subcommand=suspend — Suspend the machine to RAM
+# omarchy:subcommand=hibernate — Hibernate the machine to disk
+# omarchy:subcommand=logout — Log out after closing applications
+# omarchy:subcommand=reboot — Reboot after closing applications
+# omarchy:subcommand=firmware — Reboot into UEFI firmware setup after closing applications
+# omarchy:subcommand=shutdown — Shut down after closing applications
+# omarchy:aliases=omarchy suspend | omarchy hibernate | omarchy logout | omarchy reboot | omarchy shutdown
 
-usage="Usage: omarchy-system <logout|reboot|firmware|shutdown>"
+usage="Usage: omarchy-system <suspend|hibernate|logout|reboot|firmware|shutdown>"
 for arg in "$@"; do
   case $arg in
     -h | --help) echo "$usage"; exit 0 ;;
@@ -18,7 +22,14 @@ fi
 
 action=${1:-}
 case $action in
-  logout) command=(uwsm stop) ;;
+  suspend | hibernate)
+    if (( $# != 1 )); then
+      echo "$usage" >&2
+      exit 2
+    fi
+    exec systemctl "$action"
+    ;;
+  logout) command=(omarchy-system-session stop) ;;
   reboot) command=(systemctl reboot --no-wall) ;;
   firmware) command=(systemctl reboot --firmware-setup --no-wall) ;;
   shutdown) command=(systemctl poweroff --no-wall) ;;
@@ -61,6 +72,23 @@ notify_failure() {
   omarchy-notification-send -u critical "$title" "$body"
 }
 
+# Whoever else has a desktop open would lose what they haven't saved.
+confirm_others() {
+  [[ $action != "logout" && -e /etc/omarchy/people ]] || return 0
+  local others anyway
+  others=$(loginctl list-sessions --json=short | jq -r --argjson uid "$UID" \
+    '[.[] | select(.seat == "seat0" and .class == "user" and .uid != $uid) | .user] | unique | join(", ")')
+  [[ -n $others ]] || return 0
+
+  source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+  if [[ $action == "shutdown" ]]; then
+    anyway=$(omarchy-i18n system.shutdownAnyway)
+  else
+    anyway=$(omarchy-i18n system.rebootAnyway)
+  fi
+  [[ $(user_choose "$(omarchy-i18n system.othersSignedIn "$others")" "$(omarchy-i18n users.cancel)" "$anyway") == "$anyway" ]]
+}
+
 exit_session() {
   # systemctl only finds out the firmware can't do it after the apps are gone.
   if [[ $action == "firmware" ]]; then
@@ -73,7 +101,7 @@ exit_session() {
 
   local cover_shown=0 cover_pid="" cover_ms="" osd_pid=""
   if [[ $action != "logout" ]]; then
-    omarchy-state clear re*-required
+    omarchy-state clear "re*-required"
     cover_ms=$(omarchy-shell shell showShutdownCover 2>/dev/null || true)
     if [[ $cover_ms =~ ^[0-9]+$ ]]; then
       cover_shown=1
@@ -136,6 +164,7 @@ elif [[ ${2:-} == "--execute" ]]; then
     exit "$status"
   fi
 elif [[ -z ${2:-} ]]; then
+  confirm_others || exit 1
   # Survive closing the terminal that requested the session exit.
   systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s \
     --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE --setenv=OMARCHY_PATH \

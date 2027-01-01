@@ -3,6 +3,7 @@
 # omarchy:summary=Control Bluetooth power, scanning, pairing, and devices
 # omarchy:group=bluetooth
 # omarchy:subcommand=status [--json] — Show Bluetooth adapter power, controller, and connected devices
+# omarchy:subcommand=start|stop [--json] — Start or stop the Bluetooth service
 # omarchy:subcommand=on|off|toggle [--json] — Turn Bluetooth on, off, or toggle it (persists across reboots)
 # omarchy:subcommand=list [--connected] [--paired] [--all] [--json] — List known or discovered Bluetooth devices
 # omarchy:subcommand=scan [--timeout <sec>] [--all] [--json] — Scan for nearby Bluetooth devices
@@ -27,6 +28,7 @@ USAGE = """\
 Usage: omarchy bluetooth [--json] <command> [args...]
 
   status [--json]                         Show Bluetooth adapter power and connected devices
+  start | stop [--json]                   Start or stop the Bluetooth service
   on | off | toggle [--json]              Turn Bluetooth on, off, or toggle it
   list [--connected] [--paired] [--all] [--json]
                                           List known and discovered Bluetooth devices
@@ -42,6 +44,7 @@ Usage: omarchy bluetooth [--json] <command> [args...]
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+SYSTEMCTL = "/usr/bin/systemctl"
 
 
 class UsageError(Exception):
@@ -63,11 +66,12 @@ def run_cmd(
     *,
     timeout: float | None = 15,
     check: bool = False,
+    allow_stdin: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     try:
         proc = subprocess.run(
             args,
-            stdin=subprocess.DEVNULL,
+            stdin=None if allow_stdin else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -80,6 +84,36 @@ def run_cmd(
         msg = strip_ansi((proc.stderr or proc.stdout).strip())
         raise RuntimeError(msg or f"{args[0]} exited with status {proc.returncode}")
     return proc
+
+
+def bluetooth_service_stopped() -> bool:
+    try:
+        proc = run_cmd(["systemctl", "is-active", "bluetooth.service"], timeout=5)
+    except (FileNotFoundError, RuntimeError):
+        return False
+    if proc.returncode == 0:
+        return False
+    return proc.stdout.strip() in ("inactive", "deactivating", "failed")
+
+
+def systemctl_bluetooth(action: str) -> None:
+    if action == "stop":
+        try:
+            run_cmd(["systemctl", "--user", "stop", "bt-agent.service"], timeout=5)
+        except (FileNotFoundError, RuntimeError):
+            pass
+
+    if os.geteuid() == 0:
+        cmd = ["systemctl", action, "bluetooth.service"]
+    else:
+        cmd = ["sudo", SYSTEMCTL, action, "bluetooth.service"]
+    run_cmd(cmd, timeout=15, check=True, allow_stdin=True)
+
+    if action == "start":
+        try:
+            run_cmd(["systemctl", "--user", "start", "bt-agent.service"], timeout=5)
+        except (FileNotFoundError, RuntimeError):
+            pass
 
 
 def bt_cmd(args: list[str], *, timeout: float = 10, check: bool = False) -> subprocess.CompletedProcess[str]:
@@ -374,6 +408,16 @@ def resolve_device(query: str) -> tuple[dict, bool]:
 
 
 def read_status() -> dict:
+    if bluetooth_service_stopped():
+        return {
+            "service": "stopped",
+            "available": False,
+            "powered": False,
+            "power": "off",
+            "controller": None,
+            "controllers": [],
+            "connected": [],
+        }
     controllers = read_controllers()
     powered = any_powered(controllers)
     default_ctrl = next((c for c in controllers if c["default"]), controllers[0] if controllers else None)
@@ -383,6 +427,7 @@ def read_status() -> dict:
         else []
     )
     return {
+        "service": "running",
         "available": bool(controllers),
         "powered": powered,
         "power": "on" if powered else "off",
@@ -395,6 +440,9 @@ def read_status() -> dict:
 def print_status(st: dict, as_json: bool) -> None:
     if as_json:
         print(json.dumps(st))
+        return
+    if st.get("service") == "stopped":
+        print("Bluetooth:   stopped (run `omarchy bluetooth start` to start it)")
         return
     if not st["available"]:
         print("Bluetooth:   unavailable (no Bluetooth adapter found)")
@@ -549,8 +597,6 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
             raise RuntimeError(f"timed out connecting to {label} ({addr})")
         if as_json:
             print(json.dumps(updated))
-        else:
-            print(f"Paired and connected {updated['label']} ({addr})")
         return 0
 
     if action == "connect":
@@ -563,8 +609,6 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
             raise RuntimeError(f"timed out connecting to {label} ({addr})")
         if as_json:
             print(json.dumps(updated))
-        else:
-            print(f"Connected {updated['label']} ({addr})")
         return 0
 
     if action == "disconnect":
@@ -572,11 +616,8 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         updated = read_device_info(addr)
         if updated and updated["connected"]:
             raise RuntimeError(f"timed out disconnecting {label} ({addr})")
-        result = updated or {**dev, "connected": False}
         if as_json:
-            print(json.dumps(result))
-        else:
-            print(f"Disconnected {result['label']} ({addr})")
+            print(json.dumps(updated or {**dev, "connected": False}))
         return 0
 
     if action == "forget":
@@ -586,18 +627,12 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         bt_cmd(["--timeout", "10", "remove", addr], timeout=15, check=True)
         if as_json:
             print(json.dumps({"forgotten": {"address": addr, "label": label}}))
-        else:
-            print(f"Forgot {label} ({addr})")
         return 0
 
     if action in ("trust", "untrust"):
         bt_cmd([action, addr], timeout=10, check=True)
-        updated = read_device_info(addr) or dev
         if as_json:
-            print(json.dumps(updated))
-        else:
-            verb = "Trusted" if action == "trust" else "Untrusted"
-            print(f"{verb} {updated['label']} ({addr})")
+            print(json.dumps(read_device_info(addr) or dev))
         return 0
 
     raise UsageError(f"unknown command '{action}'")
@@ -644,6 +679,14 @@ def main(argv: list[str]) -> int:
         print_status(read_status(), as_json)
         return 0
 
+    if cmd in ("start", "stop"):
+        if strip_double_dash(rest):
+            raise UsageError(f"Usage: omarchy bluetooth {cmd} [--json]")
+        systemctl_bluetooth(cmd)
+        if as_json:
+            print(json.dumps(read_status()))
+        return 0
+
     if cmd in ("on", "off", "toggle"):
         if strip_double_dash(rest):
             raise UsageError(f"Usage: omarchy bluetooth {cmd} [--json]")
@@ -653,8 +696,6 @@ def main(argv: list[str]) -> int:
             wait_powered_off()
         if as_json:
             print(json.dumps(read_status()))
-        else:
-            print(f"Bluetooth {target}")
         return 0
 
     if cmd == "list":

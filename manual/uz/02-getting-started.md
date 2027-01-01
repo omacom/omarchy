@@ -1,49 +1,64 @@
-# Ishni boshlash
+# Omarchy ni oʻrnatish
 
-Omarchy ISO yordamida o'rnatiladi. Siz butun diskni egallaydigan to'liq diskka o'rnatish yoki Omarchy ni diskdagi ajratilmagan joyga qo'yadigan bo'sh joyga o'rnatish o'rtasida tanlov qilishingiz mumkin — Windows yoki boshqa OS yonida ikkita tizimni yonma-yon yuklash shunday amalga oshiriladi (qarang: [ikkita tizimni yonma-yon o'rnatish](50-dual-boot-install.md) — e'tibor bering, avval Windows da BitLocker ni o'chirishingiz kerak bo'ladi). Har qanday holatda ham o'rnatish sukut bo'yicha to'liq shifrlash bilan bo'ladi, to'liq disk varianti esa tanlangan diskni butunlay o'chirib yuboradi, shuning uchun mavjud diskdan foydalansangiz, avval zaxira nusxasini olib qo'yishni unutmang!
+Apple Silicon Mac da siz buning oʻrniga macOS dan oʻrnatasiz, ISO ham, USB fleshka ham kerak emas. Qarang: [Apple Silicon uchun Omarchy](05-mac-support.md#omarchy-for-apple-silicon).
 
-Apple Silicon Mac da siz buning o'rniga macOS dan o'rnatasiz, ISO ham, USB stick ham kerak emas. Qarang: [Apple Silicon uchun Omarchy](44-mac-support.md#omarchy-for-apple-silicon).
+Qoʻllab-quvvatlanadigan boshqa mashinalarda Omarchy USB fleshkadan oʻrnatiladi — eng tez zamonaviy mashinalarda atigi bir necha soniyada, hatto eski kompyuterda ham 30 soniyadan koʻp vaqt olmaydi. Oʻrnatish har doim toʻliq shifrlangan boʻladi va toʻliq diskka oʻrnatish tanlangan diskni butunlay tozalab tashlaydi, shuning uchun mavjud diskdan foydalansangiz, avval albatta zaxira nusxasini oling!
 
-Avval [Omarchy ISO sini yuklab oling](https://omarchy.org/), uni USB stick ga yozing (Windows da [Rufus](https://rufus.ie/) dan, Mac da [balenaEtcher](https://etcher.balena.io/) dan yoki Linux da [caligula](https://github.com/ifd3f/caligula) dan foydalaning) va shu stick dan yuklang.
+1. Mashinangiz uchun [Omarchy ISO sini yuklab oling](https://omarchy.org/) (pastdagi [qaysi ISO](#which-iso) boʻlimiga qarang).
+2. Uni USB fleshkaga yozing. Windows da [Rufus](https://rufus.ie/), Mac da [balenaEtcher](https://etcher.balena.io/), Linux da [caligula](https://github.com/ifd3f/caligula) dan foydalaning.
+3. UEFI sozlamalarida (eski PC lar BIOS deb ataydigan proshivka ekrani) **Secure Boot** ni oʻchiring, lekin **TPM 2.0** ni yoqilgan holda qoldiring. Omarchy Secure Boot ni qoʻllab-quvvatlaydi, lekin USB fleshkaning oʻzi u yoqilgan holatda hali ishga tusha olmaydi, shuning uchun Omarchy oʻrnatilgandan keyin uni [sozlaysiz](49-security.md#secure-boot).
+4. Fleshkadan yuklaning.
+5. Konfiguratsiya savollariga javob bering va ularni mana bunday tasdiqlang:
 
-_BIOS da Secure Boot va/yoki TPM ni o'chirishingiz shart. Omarchy ni o'rnata olish uchun ularni o'chirishingiz kerak. Ular Windows va Microsoft bilan bog'liq Linux distributivlari uchun mo'ljallangan Microsoft xavfsizlik sxemalaridir._
+   ![Javoblaringizning oʻrnatuvchi tomonidan koʻrib chiqish jadvali, pastida Ha va "Yoʻq, oʻzgartir" variantlari bilan](images/install-config.webp)
 
-Keyin konfiguratsiya savollariga javob bering va ularni mana bunday tasdiqlang:
+6. Oʻrnatish uchun diskni tanlang, soʻng orqaga suyanib, oʻrnatish shousini tomosha qiling.
 
- ![install-config](images/install-config.webp)
+   ![Omarchy 2.51 soniyada oʻrnatilganini xabar qilayotgan oʻrnatuvchi, Hozir qayta yuklash tugmasi bilan](images/install-done.webp)
 
-Keyin o'rnatish uchun diskni tanlang, orqaga suyanib o'tiring va o'rnatish shousini tomosha qiling. Eng tezkor zamonaviy mashinalarda buni bir daqiqadan kam vaqtda bajarish mumkin, lekin eskiroq kompyuterda ham 5 daqiqadan ko'p vaqt olmasligi kerak.
+Endi Omarchy dan boshlashga tayyorsiz!
 
- ![install-done](images/install-done.webp)
+Oʻrnatishga hali tayyor emasmisiz? Disklaringizga tegmasdan toʻliq Omarchy ish stolini sinab koʻrish uchun oʻrnatuvchining xush kelibsiz ekranida `Space` tugmasini bosing. Mashinangizning apparat taʼminoti va drayverlari sessiya uchun sozlanadi, shuning uchun Wi-Fi, ovoz, mavzular va ilovalarni haqiqatan sinab koʻrishingiz mumkin.
 
-Endi siz Omarchy ga tayyorsiz!
+### Qaysi ISO
+
+Uchta ISO bor, shuning uchun mashinangizga mosini tanlang:
+
+- **x86** — Intel yoki AMD protsessorli PC lar uchun.
+- **ARM** — NVIDIA DGX Spark, ASUS va Dell ning RTX Spark noutbuklari hamda Raspberry Pi 4 uchun.
+- **Snapdragon** — Qualcomm Snapdragon protsessorli noutbuklar uchun.
+
+Xitoyning materik qismida boʻlsangiz, buning oʻrniga Xitoy nashri ISO larini [omarchy.cn](https://omarchy.cn/) saytidan yuklab oling.
+
+### Toʻliq disk yoki dual boot
+
+Oʻrnatuvchi ikki xil oʻrnatishni taklif qiladi:
+
+- **Toʻliq diskka oʻrnatish** butun diskni egallaydi va uni tozalab tashlaydi.
+- **Boʻsh joyga oʻrnatish** Omarchy ni diskdagi ajratilmagan boʻsh joyga joylashtiradi. Windows yoki boshqa OS yonida dual boot qilish shunday amalga oshiriladi. Avval Windows da BitLocker ni oʻchirishingiz kerak boʻladi. Qarang: [dual-boot oʻrnatish](04-dual-boot-install.md).
 
 ### Simli yoki 2.4ghz klaviaturadan foydalaning!
 
-To'liq disk shifrlashi ishga tushishda Bluetooth klaviaturadan parol kiritishingizga ruxsat bermaydi. Xuddi PC da BIOS ga kirish uchun Bluetooth klaviaturadan foydalana olmaganingizdek. Sizga 2.4ghz dongle yoki kabel ishlatadigan klaviatura kerak bo'ladi (kabel kechikish jihatidan ham ancha yoqimli!). Men shaxsan [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard) ni juda yaxshi ko'raman!
+Toʻliq disk shifrlashi ishga tushishda parolni Bluetooth klaviaturadan kiritishingizga yoʻl qoʻymaydi, xuddi PC da BIOS ga kirish uchun Bluetooth klaviaturadan foydalana olmaganingiz kabi. Sizga yo 2.4ghz dongle dan foydalanadigan, yo kabel bilan ulanadigan klaviatura kerak boʻladi (kabel kechikish jihatidan ham ancha yoqimli!). Menga shaxsan [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard) juda yoqadi!
 
-### Boshqa egasi uchun o'rnatish
+### Boshqa egasi uchun oʻrnatish
 
-Agar siz mashinani boshqa birov — oila a'zosi, yangi xodim, xaridor — uchun sozlayotgan bo'lsangiz, shaxsiy savollarga uning nomidan javob bermasligingiz kerak. O'rnatuvchining eng birinchi ekranida (klaviatura tanlovi) `Ctrl + C` ni bosing, shunda Omarchy buning o'rniga mashinani boshqa egasi uchun tayyorlashni taklif qiladi. Tizim darhol o'rnatiladi, lekin barcha shaxsiy sozlashlar — klaviatura tartibi, foydalanuvchi nomi, parol — mashina birinchi marta yuklanguniga qadar qoldiriladi. Disk sukut bo'yicha baribir shifrlanadi, yangi egasi o'sha birinchi yuklanishda tanlagan parol esa shifrlash paroliga ham aylanadi. (Siz allaqachon foydalanib kelayotgan mashinani qayta o'rnatmasdan ham topshirish mumkin — qarang: [kompyuterni tiklash](48-security.md).)
+Agar mashinani boshqa birov (oila aʼzosi, yangi xodim, xaridor) uchun sozlayotgan boʻlsangiz, shaxsiy savollarga uning oʻrniga javob bermasligingiz kerak. Oʻrnatuvchining eng birinchi ekranida (klaviaturani tanlash) `Ctrl + C` tugmalarini bosing, shunda Omarchy buning oʻrniga mashinani boshqa egasi uchun tayyorlashni taklif qiladi.
 
-### Nazoratsiz o'rnatishlar
+Tizim darhol oʻrnatiladi, lekin barcha shaxsiy sozlashlar (klaviatura tartibi, foydalanuvchi nomi, parol) mashina birinchi marta yuklangunicha qoldiriladi. Disk baribir shifrlangan boʻladi va yangi egasi oʻsha birinchi yuklanishda tanlagan parol shifrlash paroliga ham aylanadi.
 
-ISO, konfiguratsiyasi ikkinchi diskda berilsa, butunlay o'zi ham o'rnatilishi mumkin — klaviatura ham kerak emas, usta ham kerak emas. Omarchy ga VMs va mashinalar parki uchun bazaviy obraz sifatida qarashning yo'li shu. Qarang: [nazoratsiz o'rnatishlar](51-unattended-installs.md).
+Allaqachon foydalanib kelayotgan mashinani ham qayta oʻrnatmasdan topshirish mumkin. Qarang: [kompyuterni tiklash](49-security.md).
+
+### Nazoratsiz oʻrnatishlar
+
+ISO ga uning konfiguratsiyasi ikkinchi diskda berilsa, u klaviaturasiz ham, oʻrnatish ustasisiz ham butunlay oʻzi oʻrnatilishi mumkin. Omarchy ga VM lar va mashinalar parki uchun asosiy obraz sifatida qarashning yoʻli shu. Qarang: [nazoratsiz oʻrnatishlar](06-unattended-installs.md).
 
 ### Shifrlash
 
-Omarchy hamisha shifrlash bilan o'rnatiladi. Yo'qolishi yoki o'g'irlanishi mumkin bo'lgan har qanday kompyuter uchun bu xavfsiz, mas'uliyatli tanlovdir. Qurilmangizga kira oladigan kimdir ma'lumotlaringizga ham kira olishini xohlamaysiz!
+Shifrlashsiz oʻrnatish varianti yoʻq. Yoʻqolishi yoki oʻgʻirlanishi mumkin boʻlgan har qanday kompyuter uchun bu xavfsiz va masʼuliyatli tanlovdir. Apparat taʼminotingizga kira oladigan kimdir maʼlumotlaringizga ham kira olishini xohlamaysiz-ku!
 
-Disk parolini teradigan hech kim yo'q joyda yuklanishi kerak bo'lgan mashina uchun, masalan masofaviy mashina yoki agent ga topshirgan mashinangiz uchun, buning o'rniga [Parolsiz kirish](48-security.md#passwordless-login) ni yoqing.
+Disk parolini kiritadigan hech kim yoʻq joyda yuklanishi kerak boʻlgan mashina uchun, masalan masofadagi mashina yoki agentga topshirgan mashinangiz uchun, buning oʻrniga [Parolsiz kirish](49-security.md#passwordless-login) ni yoqing.
 
-### Til
+### Qiyin vaziyatda qolsangiz yordam
 
-Omarchy 50 tilda gapiradi — omarchy.org dagi xuddi shu to'plam — va sukut bo'yicha ingliz tili turadi. Almashtirish uchun Omarchy menyusini oching va _Setup > Region > Language_ ga o'ting, yoki terminalda `omarchy language <code>` ni ishga tushiring (`omarchy language list` kodlarni ko'rsatadi). Menyu, ish stoli va Omarchy ning o'z bildirishnomalari darhol tilni o'zgartiradi, undan keyin ochadigan har bir ilovangiz ham shunga ergashadi. Allaqachon ochiq bo'lgan ilovalar ularni qayta ishga tushirganingizdan keyin almashadi.
-
-Tilni saqlab qolish, lekin sanalar, vaqtlar, raqamlar, pul, birliklar va qog'oz o'lchamlarini boshqa mintaqa uslubida yozish uchun (aytaylik, Yevropa sanalari va 24 soatlik soatga ega ingliz tili), _Setup > Region > Formats_ ostida mintaqani tanlang, u yerda har bir tanlov namuna ko'rsatadi, yoki `omarchy region formats <code>` ni ishga tushiring (`omarchy region formats list` kodlarni ko'rsatadi). _Same as language_ tilning o'z formatlariga qaytaradi. Tilni almashtirish kabi, u ham undan keyin ochadigan ilovalaringizga yetib boradi.
-
-Omarchy ikkita nashrda chiqadi. China nashrida Omarchy ning China mirror lari va materik China da bloklangan ilovalar o'rnida ishlaydigan ilovalar, ularning tezkor tugmalari bilan birga bor; global nashr esa qolgan hamma narsadir. O'rnatuvchi China nashrini materik China vaqt zonasiga qarab tanlaydi. Almashtirish uchun _Setup > Region > Edition_ ostida _China_ yoki _Global_ ni tanlang, yoki `omarchy region set cn` yoki `omarchy region set global` ni ishga tushiring. U nashrning ilovalari va tezkor tugmalarini qo'shadi va tizimni uning mirror laridan darhol yangilaydi; npm, pip va Go kabi dasturchi vositalari keyingi qayta ishga tushirishingizdan keyin ergashadi. Apple Silicon da Asahi paketlari baribir GitHub dan keladi, shuning uchun u yerda yangilash uchun GitHub ga yetib borish mumkin bo'lishi kerak.
-
-### Qotib qolsangiz yordam
-
-Agar qotib qolsangiz, odatda [hamjamiyat Discord](https://omarchy.org/discord) dagi _#omarchy-help_ kanalida yordam berishga tayyor kimnidir topishingiz mumkin.
+Agar qiyin vaziyatda qolsangiz, [hamjamiyat Discord](https://omarchy.org/discord) idagi _#omarchy-help_ kanalida odatda yordam berishga tayyor kimnidir topishingiz mumkin.

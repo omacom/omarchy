@@ -1,49 +1,64 @@
-# Kom i gang
+# Installere Omarchy
 
-Omarchy installeres ved hjelp av en ISO. Du kan velge mellom en fulldiskinstallasjon, som tar over hele disken, eller en installasjon i ledig plass, som legger Omarchy i den utildelte plassen på en disk — det er slik du dual-booter ved siden av Windows eller et annet OS (se [installasjon med dual boot](50-dual-boot-install.md) — merk at du først må slå av BitLocker i Windows). Uansett er installasjonen som standard fullkryptert, og alternativet for full disk vil slette den valgte disken, så sørg for å ta en sikkerhetskopi før du bruker en eksisterende en!
+På en Mac med Apple Silicon installerer du fra macOS i stedet, uten ISO eller USB-pinne. Se [Omarchy for Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-På en Mac med Apple Silicon installerer du fra macOS i stedet, uten ISO eller USB-pinne. Se [Omarchy for Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+På andre maskiner som støttes, installeres Omarchy fra en USB-pinne på bare noen få sekunder på de raskeste moderne maskinene og ikke mer enn 30 sekunder selv på en eldre datamaskin. Installasjonen er alltid fullstendig kryptert, og en full-disk-installasjon sletter den valgte disken fullstendig, så husk å ta en sikkerhetskopi før du bruker en eksisterende disk!
 
-[Last ned Omarchy ISO-en](https://omarchy.org/) først, legg den på en USB-pinne (bruk [Rufus](https://rufus.ie/) på Windows, [balenaEtcher](https://etcher.balena.io/) på Mac, eller [caligula](https://github.com/ifd3f/caligula) på Linux), og start opp fra pinnen.
+1. [Last ned Omarchy-ISO-en](https://omarchy.org/) for maskinen din (se [hvilken ISO](#which-iso) nedenfor).
+2. Legg den på en USB-pinne. Bruk [Rufus](https://rufus.ie/) på Windows, [balenaEtcher](https://etcher.balena.io/) på Mac eller [caligula](https://github.com/ifd3f/caligula) på Linux.
+3. Slå av **Secure Boot** i UEFI-innstillingene (fastvareskjermen eldre PC-er kaller BIOS), men la **TPM 2.0** stå på. Omarchy støtter Secure Boot, men selve USB-pinnen kan ikke starte med det på ennå, så du [setter det opp](49-security.md#secure-boot) når Omarchy er installert.
+4. Start opp fra pinnen.
+5. Svar på konfigurasjonsspørsmålene, og bekreft dem slik:
 
-_Du må slå av Secure Boot og/eller TPM i BIOS. Du må slå disse av for å kunne installere Omarchy. De er Microsofts sikkerhetsopplegg ment for Windows og Microsoft-tilknyttede Linux-distribusjoner._
+   ![Installasjonsprogrammets oversiktstabell over svarene dine, med Ja og «Nei, endre det» nedenfor](images/install-config.webp)
 
-Svar deretter på konfigurasjonsspørsmålene, og bekreft dem slik:
+6. Velg en disk til installasjonen, og len deg tilbake og se installasjonsshowet.
 
- ![install-config](images/install-config.webp)
+   ![Installasjonsprogrammet som viser at Omarchy ble installert på 2.51 sekunder, med en Reboot Now-knapp](images/install-done.webp)
 
-Velg deretter en disk for installasjonen, og len deg tilbake og se installasjonsshowet rulle. Det kan være ferdig på under et minutt på de raskeste moderne maskinene, men det bør ikke ta mer enn 5 minutter selv på en eldre datamaskin.
+Nå er du klar for Omarchy!
 
- ![install-done](images/install-done.webp)
+Ikke klar til å installere? Trykk på `Space` på velkomstskjermen til installasjonsprogrammet for å prøve hele Omarchy-skrivebordet uten å røre diskene dine. Maskinens maskinvare og drivere blir satt opp for økten, så du kan teste Wi-Fi, lyd, temaer og apper på ordentlig.
 
-Nå er du klar til Omarchy!
+### Hvilken ISO
+
+Det finnes tre ISO-er, så velg den som passer for maskinen din:
+
+- **x86** for PC-er med en Intel- eller AMD-prosessor.
+- **ARM** for NVIDIA DGX Spark, RTX Spark-laptoper fra ASUS og Dell og Raspberry Pi 4.
+- **Snapdragon** for laptoper med en Qualcomm Snapdragon-prosessor.
+
+På det kinesiske fastlandet laster du i stedet ned ISO-ene til Kina-utgaven fra [omarchy.cn](https://omarchy.cn/).
+
+### Full disk eller dobbeltoppstart
+
+Installasjonsprogrammet tilbyr to typer installasjon:
+
+- En **full-disk-installasjon** tar over hele disken og sletter den.
+- En **installasjon i ledig plass** legger Omarchy i den ikke-allokerte plassen på en disk. Slik dobbeltstarter du ved siden av Windows eller et annet OS. Du må slå av BitLocker i Windows først. Se [installasjon med dobbeltoppstart](04-dual-boot-install.md).
 
 ### Bruk et tastatur med kabel eller 2.4ghz!
 
-Fulldiskkrypteringen lar deg ikke skrive inn passordet fra et Bluetooth-tastatur ved oppstart. Akkurat som du ikke kan bruke et Bluetooth-tastatur til å gå inn i BIOS på en PC. Du trenger et tastatur som enten bruker en 2.4ghz-dongle eller en kabel (som uansett er mye bedre med tanke på forsinkelse!). Jeg elsker personlig [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Krypteringen av hele disken lar deg ikke skrive inn passordet fra et Bluetooth-tastatur ved oppstart, akkurat som du ikke kan bruke et Bluetooth-tastatur til å gå inn i BIOS på en PC. Du trenger et tastatur som enten bruker en 2.4ghz-dongel eller en kabel (som uansett er mye bedre for forsinkelse!). Jeg elsker personlig [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Installere for en annen eier
 
-Hvis du setter opp en maskin for noen andre — et familiemedlem, en ny ansatt, en kjøper — bør du ikke svare på de personlige spørsmålene på deres vegne. Trykk `Ctrl + C` på den aller første skjermen i installasjonsprogrammet (tastaturvalget), så tilbyr Omarchy å klargjøre maskinen for en annen eier i stedet. Systemet installeres med en gang, men alt personlig oppsett — tastaturoppsett, brukernavn, passord — utsettes til maskinen starter opp for første gang. Disken er fortsatt kryptert som standard, og passordet den nye eieren velger ved den første oppstarten, blir også krypteringspassordet. (En maskin du allerede har brukt, kan også overleveres uten å installere på nytt — se [tilbakestille datamaskinen](48-security.md).)
+Hvis du setter opp en maskin for noen andre (et familiemedlem, en ny ansatt, en kjøper), bør du ikke svare på de personlige spørsmålene på deres vegne. Trykk `Ctrl + C` på den aller første skjermen i installasjonsprogrammet (tastaturvalget), og Omarchy vil i stedet tilby å klargjøre maskinen for en annen eier.
 
-### Installasjoner uten tilsyn
+Systemet installeres med en gang, men all personlig konfigurasjon (tastaturoppsett, brukernavn, passord) utsettes til maskinen starter for første gang. Disken er fortsatt kryptert, og passordet den nye eieren velger ved den første oppstarten, blir også krypteringspassordet.
 
-ISO-en kan også installere helt på egen hånd — uten tastatur, uten veiviser — når den får konfigurasjonen sin på en annen disk. Det er måten å behandle Omarchy som et basisimage for VM-er og maskinparker på. Se [installasjoner uten tilsyn](51-unattended-installs.md).
+En maskin du allerede har brukt, kan også overleveres uten ny installasjon. Se [tilbakestilling av datamaskinen](49-security.md).
+
+### Ubetjente installasjoner
+
+ISO-en kan også installere helt på egen hånd, uten tastatur og uten veiviser, når den får konfigurasjonen sin på en ekstra disk. Slik kan du behandle Omarchy som et grunnbilde for VM-er og maskinparker. Se [ubetjente installasjoner](06-unattended-installs.md).
 
 ### Kryptering
 
-Omarchy installeres alltid med kryptering. Det er det trygge, ansvarlige valget for enhver datamaskin som kan mistes eller bli stjålet. Du vil ikke at noen med tilgang til maskinvaren din skal kunne få tak i dataene dine!
+Det finnes ikke noe alternativ for å installere uten kryptering. Det er det trygge, ansvarlige valget for enhver datamaskin som kan mistes eller bli stjålet. Du vil ikke at noen med tilgang til maskinvaren din skal kunne få tak i dataene dine!
 
-For en maskin som må starte opp uten at noen er der til å skrive inn diskpassordet, som en ekstern maskin eller en du har gitt til en agent, slå på [Passordløs pålogging](48-security.md#passwordless-login) i stedet.
-
-### Språk
-
-Omarchy snakker 50 språk — det samme utvalget som omarchy.org — og engelsk er standarden. For å bytte åpner du Omarchy-menyen og går til _Oppsett > Region > Språk_, eller kjører `omarchy language <code>` i en terminal (`omarchy language list` viser kodene). Menyen, skrivebordet og Omarchys egne varsler bytter språk umiddelbart, og alle programmer du åpner etterpå, følger også etter. Programmer som allerede var åpne, bytter når du starter dem på nytt.
-
-For å beholde språket, men skrive datoer, tider, tall, penger, enheter og papirstørrelser slik en annen region gjør det (engelsk med europeiske datoer og 24-timers klokke, for eksempel), velg en region under _Oppsett > Region > Formater_, der hvert valg viser et eksempel, eller kjør `omarchy region formats <code>` (`omarchy region formats list` viser kodene). _Samme som språk_ går tilbake til språkets egne formater. Som et språkbytte når det programmene du åpner etterpå.
-
-Omarchy kommer i to utgaver. Kina-utgaven har Omarchys China-speil, og apper som fungerer på fastlands-Kina i stedet for blokkerte, med hurtigtastene deres; den globale utgaven er alt annet. Installasjonsprogrammet velger Kina-utgaven fra en tidssone på fastlands-Kina. For å bytte velger du _Kina_ eller _Global_ under _Oppsett > Region > Utgave_, eller kjører `omarchy region set cn` eller `omarchy region set global`. Den legger til utgavens apper og hurtigtaster og oppdaterer systemet fra dens speil med en gang; utviklerverktøy som npm, pip og Go følger etter neste omstart. På Apple Silicon kommer Asahi-pakkene fortsatt fra GitHub, så oppdatering der krever at GitHub er nåbar.
+For en maskin som må starte uten at noen er der til å skrive inn diskpassordet, for eksempel en ekstern maskin eller en du har gitt til en agent, slår du på [Innlogging uten passord](49-security.md#passwordless-login) i stedet.
 
 ### Hjelp hvis du står fast
 
-Hvis du står fast, kan du vanligvis finne noen som er villig til å hjelpe, i kanalen _#omarchy-help_ på [fellesskapets Discord](https://omarchy.org/discord).
+Hvis du står fast, finner du vanligvis noen som vil hjelpe i kanalen _#omarchy-help_ på [Discord-serveren til fellesskapet](https://omarchy.org/discord).

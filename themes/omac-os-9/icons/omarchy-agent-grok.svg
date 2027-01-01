@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Grok Build</title>
+  <path fill="#4a4a51" stroke="#4a4a51" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v5h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 9h10v1h-10zM18 9h5v1h-5zM24 9h4v19h-4zM4 10h8v1h-8zM20 10h2v1h-2zM23 10h1v18h-1zM4 11h7v1h-7zM14 11h7v1h-7zM4 12h6v3h-6zM13 12h7v1h-7zM12 13h7v1h-7zM11 14h7v1h-7zM19 14h2v5h-2zM4 15h5v13h-5zM11 15h6v1h-6zM18 15h1v6h-1zM11 16h5v2h-5zM17 16h1v5h-1zM16 17h1v4h-1zM9 18h1v10h-1zM12 18h4v3h-4zM19 19h1v1h-1zM22 19h1v9h-1zM11 21h2v7h-2zM21 21h1v7h-1zM10 22h1v6h-1zM13 22h1v6h-1zM19 22h2v6h-2zM14 23h5v5h-5z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#bbbbcc" stroke="#bbbbcc" stroke-width=".06" d="M14 9h4v2h-4zM23 9h1v1h-1zM12 10h2v2h-2zM18 10h2v1h-2zM22 10h1v9h-1zM11 11h1v3h-1zM21 11h1v10h-1zM10 12h1v10h-1zM12 12h1v1h-1zM20 12h1v2h-1zM19 13h1v1h-1zM18 14h1v1h-1zM9 15h1v3h-1zM17 15h1v1h-1zM16 16h1v1h-1zM11 18h1v3h-1zM20 19h1v3h-1zM19 20h1v2h-1zM13 21h6v1h-6zM14 22h5v1h-5z"/>
+</svg>
