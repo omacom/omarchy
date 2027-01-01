@@ -10,9 +10,12 @@ notify_recovery_key() {
 }
 
 announce_network() {
-  # Cloud VMs (and other systemd-networkd hosts) manage Ethernet without
-  # NetworkManager, so skip nm-online / Wi-Fi setup when already routed.
-  if systemctl is-active --quiet NetworkManager.service 2>/dev/null || ! ip route get 1.1.1.1 >/dev/null 2>&1; then
+  if ! systemctl is-active --quiet NetworkManager.service 2>/dev/null && systemctl is-active --quiet systemd-networkd.service 2>/dev/null; then
+    # Cloud VMs manage Ethernet with systemd-networkd (no NetworkManager/Wi-Fi).
+    until ip route get 1.1.1.1 >/dev/null 2>&1; do
+      sleep 5
+    done
+  else
     # Ethernet is still negotiating DHCP when the session starts, so probing
     # right away calls a working machine offline. NetworkManager reports startup
     # complete once it has tried every connection it could auto-activate, which

@@ -119,17 +119,26 @@ printf 'printf "setup-fingerprint\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user
 pass "first-run wifi.sh backs off on immediate nm-online failure, runs hooks once online, and keeps the recovery key on top"
 
 # On systemd-networkd hosts (such as Omarchy Cloud VMs without NetworkManager),
-# first-run sees the live route and skips nm-online / the Wi-Fi setup prompt.
+# first-run waits for a default route even if DHCP arrives late and skips Wi-Fi setup.
 networkd_bin="$test_tmp/networkd-bin"
 networkd_log="$test_tmp/networkd.log"
+networkd_attempts="$test_tmp/networkd-attempts"
 mkdir -p "$networkd_bin"
+echo 0 >"$networkd_attempts"
 cat >"$networkd_bin/systemctl" <<'SH'
 #!/bin/bash
-exit 3
+case "$*" in
+  "is-active --quiet systemd-networkd.service") exit 0 ;;
+  *) exit 3 ;;
+esac
 SH
 cat >"$networkd_bin/ip" <<'SH'
 #!/bin/bash
 [[ $* == "route get 1.1.1.1" ]] || exit 2
+count=$(<"$WIFI_ATTEMPTS")
+count=$((count + 1))
+echo "$count" >"$WIFI_ATTEMPTS"
+(( count == 1 )) && exit 2
 printf '1.1.1.1 via 10.0.2.2 dev enp0s7 src 10.0.2.15\n'
 SH
 cat >"$networkd_bin/nm-online" <<'SH'
@@ -144,11 +153,11 @@ done
 chmod +x "$networkd_bin"/*
 
 (
-  export PATH="$networkd_bin:$PATH" OMARCHY_PATH="$wifi_root" WIFI_LOG="$networkd_log"
+  export PATH="$networkd_bin:$PATH" OMARCHY_PATH="$wifi_root" WIFI_LOG="$networkd_log" WIFI_ATTEMPTS="$networkd_attempts"
   source "$ROOT/install/user/first-run/wifi.sh"
   wait
 )
 
-[[ $(<"$networkd_log") == $'setup-agent\nsetup-fingerprint\nrecovery-key' ]] ||
-  fail "first-run wifi.sh skips Wi-Fi prompt when already routed without NetworkManager" "$(cat "$networkd_log")"
-pass "first-run wifi.sh skips Wi-Fi prompt when already routed without NetworkManager"
+[[ $(<"$networkd_log") == $'sleep 5\nsetup-agent\nsetup-fingerprint\nrecovery-key' ]] ||
+  fail "first-run wifi.sh waits for a networkd route and skips Wi-Fi prompt" "$(cat "$networkd_log")"
+pass "first-run wifi.sh waits for a networkd route and skips Wi-Fi prompt"
