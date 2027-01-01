@@ -56,6 +56,23 @@
 .d-bar i { font-style: normal; font-size: 1cqw; }
 .d-bar .logo { font-family: omarchy; }
 .d-bar s { text-decoration: none; opacity: 0.5; }
+/* The two sections beside the clock grow away from the middle. */
+.d-bar:has(.custom) > span { min-width: 0; white-space: nowrap; overflow: clip; }
+.d-bar > .custom { flex: none; max-width: 50%; padding: 0 0.85cqw; }
+.d-bar .near { display: flex; align-items: center; gap: inherit; }
+.d-bar > :first-child .near { margin-left: auto; }
+.d-bar > :last-child .near { margin-right: auto; }
+.d-bar .chip { display: flex; align-items: center; gap: 0.4cqw; padding: 0.18cqw 0.5cqw; background: color-mix(in srgb, currentColor 12%, transparent); }
+#desk:not([data-shows="windows"]) .d-bar .occupied, #desk[data-shows="windows"] .d-bar .empty { display: none; }
+
+/* A theme can open the menu against its button, as in Omarchy 95. */
+.d-bar .attached { anchor-name: --menu-button; }
+#desk:has(.d-bar .attached) .d-menu {
+  position-anchor: --menu-button;
+  left: clamp(0.6cqw, anchor(left, 0.6cqw), 81.4cqw); top: 2.63cqw;
+}
+#desk:has(.d-bar > :last-child .attached) .d-menu { left: auto; right: max(0.6cqw, anchor(right, 0.6cqw)); }
+#desk:has(.d-bar > :last-child .attached) :is(.d-panel, .d-note) { left: 0.6cqw; right: auto; }
 
 /* A window or a surface of the shell, shaped by paintLook. Its border is a ring of
    its own, as a gradient can't be a CSS border with round corners. */
@@ -443,11 +460,89 @@
       + `<div class="column">${folder('agents', true)}${file('AGENTS.md')}${folder('applications')}${folder('bin')}${folder('config')}${folder('default')}${folder('icons')}${folder('install')}${file('LICENSE')}${folder('manual')}${folder('migrations')}${file('README.md')}</div><div class="column">${folder('skills')}</div>`;
   }
 
+  // A theme naming even one section supplies the entire bar. Otherwise
+  // [bar].widgets only styles the widgets already on the sample bar.
+  function barLayout({ bar = {}, dock = {} }) {
+    const sections = ['left', 'center_begin', 'center', 'center_end', 'right', 'tray'];
+    const pins = dock.position === 'bar' && dock.visibility !== 'off';
+    if (sections.some(name => Array.isArray(bar[name]))) {
+      const layout = { custom: true, pins };
+      for (const name of sections) layout[name] = Array.isArray(bar[name]) ? bar[name].slice(0, 64) : [];
+      return layout;
+    }
+
+    const layout = {
+      left: ['omarchy.menu', 'omarchy.workspaces'],
+      center: ['omarchy.indicators', 'omarchy.clock', 'omarchy.elsewhen', 'omarchy.weather'],
+      right: ['omarchy.tray', 'omarchy.agents', 'omarchy.bluetooth', 'omarchy.audio', 'omarchy.network', 'omarchy.power'],
+    };
+    // A dock in the bar takes the middle, with the clock last on the right.
+    if (pins) {
+      layout.right = ['omarchy.indicators', 'omarchy.elsewhen', 'omarchy.weather', ...layout.right, 'omarchy.clock'];
+      layout.center = [];
+    }
+    if (Array.isArray(bar.widgets) && bar.widgets.length <= 64) {
+      for (const side in layout) layout[side] = layout[side].map(id => bar.widgets.find(item => item?.id === id) || id);
+    }
+    return { ...layout, pins };
+  }
+
+  // The same Sunday evening as the sample windows, using the clock's Qt format.
+  function barTime(format) {
+    if (!format || typeof format !== 'string') return 'Sunday 21:14';
+    const twelve = /a/i.test(format.replace(/'[^']*'?/g, ''));
+    const parts = {
+      d: 24, dd: 24, ddd: 'Sun', dddd: 'Sunday', M: 12, MM: 12, MMM: 'Dec', MMMM: 'December', yy: '23', yyyy: '2023', ww: 51,
+      H: 21, HH: 21, h: twelve ? 9 : 21, hh: twelve ? '09' : 21, m: 14, mm: 14, s: 0, ss: '00', A: 'PM', AP: 'PM', a: 'pm', ap: 'pm',
+    };
+    return format.replace(/'(?:[^']|'')*'|d{1,4}|M{1,4}|yyyy|yy|ww|H{1,2}|h{1,2}|m{1,2}|s{1,2}|AP?|ap?/g,
+      part => part === "''" ? "'" : parts[part] ?? part.slice(1, -1).replaceAll("''", "'"));
+  }
+
+  const BAR_ICONS = {
+    tray: 0xF0141, agents: 0xF06A9, bluetooth: 0xF00AF, audio: 0xF0928, network: 0xF057E, power: 0xF0379,
+    elsewhen: 0xF01E7, weather: 0xF0163, camera: 0xF0567, 'keyboard-layout': 0xF030C, 'system-update': 0xF0450,
+    monitor: 0xF0379, microphone: 0xF036C, media: 0xF075A, vm: 0xF0A1B, dropbox: 0xF01E3, tailscale: 0xF04A2,
+  };
+
+  function barContent(settings) {
+    const layout = barLayout(settings);
+    const custom = layout.custom || layout.pins || settings.bar?.widgets?.length;
+    const hasMenu = Object.values(layout).some(section => Array.isArray(section) && section.some(item => (item?.id || item) === 'omarchy.menu'));
+    const mark = '<i class="logo">\ue900</i>';
+    const app = label => `<span class="occupied">Files</span><span class="empty">${esc(label)}</span>`;
+    const widget = item => {
+      const id = typeof item === 'string' ? item : item?.id;
+      if (typeof id !== 'string' || !id.startsWith('omarchy.')) return '';
+      const name = id.slice(8);
+      if (name === 'clock') return esc(barTime(item.format));
+      if (name === 'workspaces') return icon(0xF14FB) + [2, 3, 4, 5].map(n => `<s>${n}</s>`).join('');
+      if (name === 'indicators') return t('red', icon(0xF06B0));
+      if (name === 'power' && item.show_percentage) return icon(0xF0081) + '<span>78%</span>';
+      if (name === 'power' && layout.custom) return icon(0xF0081);
+      if (Object.hasOwn(BAR_ICONS, name)) return icon(BAR_ICONS[name]);
+      if (name === 'menu') {
+        const button = item.label ? `<span class="chip">${mark}${esc(item.label)}</span>` : mark;
+        return item.attached ? `<span class="attached">${button}</span>` : button;
+      }
+      if (name === 'menu-bar') return (hasMenu ? '' : item.mark === 'accent' ? t('accent', mark) : mark)
+        + (item.app === 'end' ? '' : b(app('Desktop'))) + '<span>File</span><span>Edit</span><span>Go</span><span>Window</span>';
+      if (name === 'active-window') return app(item.label || (item.min_width ? 'Desktop' : ''));
+      if (name === 'screen-title') return esc(item.text || 'Omarchy %1  ·  %2 GB free').replace('%1', '4').replace('%2', '8.0');
+      if (name === 'window-list') return ['Neovim', 'btop', 'Terminal', 'Files'].map(label => `<span class="occupied chip">${label}</span>`).join('');
+      return '';
+    };
+    const group = name => (layout[name] || []).map(widget).join('');
+    const near = name => layout[name]?.length ? `<span class="near">${group(name)}</span>` : '';
+    const pins = [0xF003B, 0xF0256, 0xF059F, 0xF018D, 0xF06A9, 0xF00EC, 0xF03EB, 0xF075A, 0xF0297];
+    return `<span>${group('left')}${near('center_begin')}</span>`
+      + `<span${custom ? ' class="custom"' : ''}>${layout.pins ? pins.map(icon).join('') : group('center')}</span>`
+      + `<span>${near('center_end')}${group('right')}</span>`;
+  }
+
+  let barHtml = '';
   const win = (kind, html) => `<div class="d-win framed ${kind}">${html}</div>`;
-  $('desk').innerHTML = `<div class="d-bar">
-      <span><i class="logo">\ue900</i>${icon(0xF14FB)}${[2, 3, 4, 5].map(n => `<s>${n}</s>`).join('')}</span>
-      <span>${t('red', icon(0xF06B0))}Sunday 21:14${icon(0xF01E7)}${icon(0xF0163)}</span>
-      <span>${[0xF0141, 0xF06A9, 0xF00AF, 0xF0928, 0xF057E, 0xF0379].map(icon).join('')}</span></div>`
+  $('desk').innerHTML = '<div class="d-bar"></div>'
     + win('d-nvim', nvim()) + win('d-btop', btop()) + win('d-term', listing()) + win('d-folio active', folio())
     + `<div class="d-menu framed" data-surface="menu"><div style="opacity:0.6">Go…</div>${MENU.map(([code, name], i) => `<div class="row${i ? '' : ' on framed'}">${icon(code)}  ${name}</div>`).join('')}</div>`
     + `<div class="d-panel framed" data-surface="popups">${b('Audio')}<br>Output<u></u>Input<u></u></div>`
@@ -552,6 +647,8 @@
     // A color this theme lacks is cleared, or the last theme's would stay.
     for (const key of new Set([...ORDER, ...Object.keys(view.palette)])) $('desk').style.setProperty(`--t-${key}`, view.palette[key] ?? '');
     paintLook(view);
+    const html = barContent(view.settings);
+    if (barHtml !== html) $('desk').querySelector('.d-bar').innerHTML = barHtml = html;
   }
 
   const wallpaperUrl = (image, picked, thumb) =>
