@@ -380,12 +380,12 @@ def resolve_device(query: str) -> tuple[dict, bool]:
             False,
         )
 
-    q = raw.lower()
+    q = raw.casefold()
     devices = list_devices(include_unnamed=True, strict=True)
     exact = [
         d
         for d in devices
-        if d["name"].lower() == q or d["alias"].lower() == q or d["label"].lower() == q
+        if d["name"].casefold() == q or d["alias"].casefold() == q or d["label"].casefold() == q
     ]
     if len(exact) == 1:
         return exact[0], True
@@ -396,7 +396,7 @@ def resolve_device(query: str) -> tuple[dict, bool]:
     partial = [
         d
         for d in devices
-        if q in d["name"].lower() or q in d["alias"].lower() or q in d["label"].lower()
+        if q in d["name"].casefold() or q in d["alias"].casefold() or q in d["label"].casefold()
     ]
     if len(partial) == 1:
         return partial[0], True

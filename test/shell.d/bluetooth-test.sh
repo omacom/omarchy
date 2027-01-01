@@ -388,7 +388,7 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
     if mac == "AA:BB:CC:DD:EE:03":
         print("Device AA:BB:CC:DD:EE:03 (public)")
         print("\tName: JBL Go 3")
-        print("\tAlias: JBL Go 3")
+        print("\tAlias: Großer Lautsprecher")
         print("\tIcon: audio-card")
         print(f"\tPaired: {read_s('speaker_paired', 'no')}")
         print(f"\tTrusted: {read_s('speaker_trusted', 'no')}")
@@ -550,6 +550,10 @@ import json, sys
 assert json.loads(sys.argv[1])["label"] == "AirPods Pro"
 PY
 pass "bluetooth CLI info resolves devices by name or hyphen/colon MAC address"
+
+out=$(bt_cli info "GROSSER" --json)
+[[ $out == *"AA:BB:CC:DD:EE:03"* ]] || fail "bluetooth CLI finds Großer Lautsprecher by a partial uppercase alias" "$out"
+pass "bluetooth CLI matches aliases across Unicode case changes"
 
 for blank in "" "   "; do
   status=0
