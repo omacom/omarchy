@@ -108,7 +108,7 @@ const ctx = { Qt: { color: (hex) => {
   const [a, r, g, b] = hex.slice(1).padStart(8, 'f').match(/../g).map((channel) => parseInt(channel, 16) / 255)
   return { a, r, g, b }
 } } }
-for (const name of ['clamp', 'luminance', 'standout'])
+for (const name of ['clamp', 'luminance', 'shouldFitWallpaper', 'standout'])
   vm.runInNewContext(utilQml.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n  \\}`))[0], ctx)
 
 // Dark in the middle left, light elsewhere, and the outer columns cut off on a square screen.
@@ -120,5 +120,18 @@ assert.equal(pick(60), '#000000')
 assert.equal(pick(5, ['#000000']), '#000000')
 assert.equal(pick(5, ['#00ffffff', '#ffff00']), '#ffff00')
 assert.equal(ctx.standout(['#000000', '#ffffff'], null, { x: 5, y: 10, width: 30, height: 20 }, square), '#000000')
+
+// A bright 16:9 wallpaper fitted on 32:9 leaves the dark backdrop at the sides.
+const bright = { width: 3840, height: 2160, columns: 32, rows: 18, light: Array(32 * 18).fill(1) }
+const ultrawide = { width: 5120, height: 1440 }
+const over = (x, shades, area = ultrawide, backdrop = '#101315') =>
+  ctx.standout(['#101315', '#ffffff'], shades, { x, y: 600, width: 400, height: 200 }, area, backdrop)
+assert.equal(over(60, bright), '#ffffff')
+assert.equal(over(4660, bright), '#ffffff')
+assert.equal(over(2360, bright), '#101315')
+assert.equal(over(4660, bright, ultrawide, '#ffffff'), '#101315')
+// Where the wallpaper covers the screen, the backdrop does not count.
+assert.equal(over(60, bright, { width: 2560, height: 1440 }), '#101315')
+assert.equal(over(4660, { ...bright, width: 5120, height: 1440 }), '#101315')
 JS
 pass "a widget takes the color that stands out from the wallpaper behind it"

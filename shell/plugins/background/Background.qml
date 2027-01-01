@@ -366,7 +366,9 @@ Item {
     stdout: StdioCollector { id: shadesOut }
     onExited: function(exitCode) {
       var values = String(shadesOut.text || "").trim().split(/\s+/)
+      var native = root.nativeSizes[key.split("\n")[0]]
       root.shades = exitCode !== 0 || values[0] !== "P2" ? null : {
+        width: native?.width ?? 0, height: native?.height ?? 0,
         columns: Number(values[1]), rows: Number(values[2]),
         light: values.slice(4).map(function(value) { return value / 65535 })
       }

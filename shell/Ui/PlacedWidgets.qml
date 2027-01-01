@@ -50,7 +50,7 @@ Repeater {
       textFormat: Text.PlainText
       text: root.words(piece.modelData)
       horizontalAlignment: piece.at.endsWith("left") ? Text.AlignLeft : piece.at.endsWith("right") ? Text.AlignRight : Text.AlignHCenter
-      color: Util.standout([].concat(piece.modelData.color || Commons.Color.foreground), root.shades, piece, piece.parent)
+      color: Util.standout([].concat(piece.modelData.color || Commons.Color.foreground), root.shades, piece, piece.parent, Commons.Color.background)
       font.family: face.status === FontLoader.Ready ? face.font.family : Style.font.family
       font.styleName: face.status === FontLoader.Ready ? face.font.styleName : ""
       font.pixelSize: piece.size
