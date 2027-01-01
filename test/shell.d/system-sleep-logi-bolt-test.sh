@@ -16,7 +16,8 @@ touch "$driver/"{3-2.3.3,3-9}:1.0
 
 hook() {
   rm -f "$driver/"{bind,unbind}
-  OMARCHY_USB_BUS_PATH="$test_tmp" bash "$ROOT/default/systemd/system-sleep/logi-bolt-receiver" "$1" suspend
+  OMARCHY_USB_BUS_PATH="$test_tmp" OMARCHY_SLEEP_RUN_DIR="$test_tmp" \
+    bash "$ROOT/default/systemd/system-sleep/logi-bolt-receiver" "$1" suspend
 }
 
 hook pre
@@ -28,7 +29,12 @@ hook post
 [[ $(cat "$driver/bind") == "3-2.3.3:1.0" && ! -e $driver/unbind ]] ||
   fail "the Bolt receiver's keyboard interface comes back after sleep"
 
+hook pre
+hook post
+[[ ! -e $driver/bind ]] || fail "a keyboard interface already unbound before sleep stays unbound"
+
 touch "$driver/3-2.3.3:1.0"
+hook pre
 hook post
 [[ ! -e $driver/bind ]] || fail "a receiver plugged in again during sleep is left alone"
 

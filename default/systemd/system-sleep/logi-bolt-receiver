@@ -12,10 +12,15 @@ for device in "$usb"/devices/*; do
   [[ $(<"$device/idVendor") == "046d" && $(<"$device/idProduct") == "c548" ]] || continue
 
   interface="${device##*/}:1.0"
-  if [[ $1 == "pre" && -e $usb/drivers/usbhid/$interface ]]; then
-    echo "$interface" >"$usb/drivers/usbhid/unbind"
-  elif [[ $1 == "post" && ! -e $usb/drivers/usbhid/$interface ]]; then
-    echo "$interface" >"$usb/drivers/usbhid/bind"
+  marker="${OMARCHY_SLEEP_RUN_DIR:-/run}/omarchy-logi-bolt-$interface"
+  if [[ $1 == "pre" ]]; then
+    rm -f "$marker"
+    [[ -e $usb/drivers/usbhid/$interface ]] || continue
+    : >"$marker" || continue
+    echo "$interface" >"$usb/drivers/usbhid/unbind" || rm -f "$marker"
+  elif [[ $1 == "post" && -f $marker ]]; then
+    rm -f "$marker"
+    [[ -e $usb/drivers/usbhid/$interface ]] || echo "$interface" >"$usb/drivers/usbhid/bind"
   fi
 done
 
