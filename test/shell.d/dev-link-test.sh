@@ -182,10 +182,11 @@ printf '#!/bin/bash\necho "$*"\n' >"$stub_bin/omarchy-i18n"
 chmod +x "$stub_bin/omarchy-i18n"
 git_remote="$test_tmp/remote.git"
 git_work="$test_tmp/work-checkout"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 git init --bare -q "$git_remote"
 git clone -q "$git_remote" "$git_work" 2>/dev/null
 mkdir -p "$git_work/bin" "$git_work/cmd/omarchy-theme"
-touch "$git_work/cmd/omarchy-theme/go.mod"
+touch "$git_work/cmd/omarchy-theme/go.mod" "$git_work/README.md"
 git -C "$git_work" config user.email test@example.com
 git -C "$git_work" config user.name Test
 git -C "$git_work" add -A
@@ -204,9 +205,34 @@ OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PA
 pass "omarchy-update-dev keeps a Go core the pull didn't change"
 
 git clone -q "$git_remote" "$test_tmp/other-checkout"
-git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m next
+echo "module example.com/theme" >"$test_tmp/other-checkout/cmd/omarchy-theme/go.mod"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -qam next
 git -C "$test_tmp/other-checkout" push -q
-OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-fallback.err"
+
+# Reapplying an autostash can leave conflicts even when Git reports success.
+before=$(git -C "$git_work" rev-parse HEAD)
+git -C "$git_work" config merge.autostash true
+echo "module local" >"$git_work/cmd/omarchy-theme/go.mod"
+if OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >"$test_tmp/overlap.log" 2>&1; then
+  fail "dev update accepted overlapping edits with autostash enabled" "$(<"$test_tmp/overlap.log")"
+fi
+[[ $(git -C "$git_work" rev-parse HEAD) == "$before" && $(<"$git_work/cmd/omarchy-theme/go.mod") == "module local" ]] ||
+  fail "dev update changed the checkout after an overlapping edit"
+pass "dev update refuses overlapping edits even with autostash enabled"
+git -C "$git_work" restore cmd/omarchy-theme/go.mod
+git -C "$git_work" config --unset merge.autostash
+
+# Omarchy enables pull.rebase. An unrelated edit must survive a fast-forward.
+git -C "$git_work" config pull.rebase true
+echo "local edit" >"$git_work/README.md"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-fallback.err" ||
+  fail "dev update fast-forwards with an unrelated edit" "$(<"$test_tmp/update-fallback.err")"
+[[ $(git -C "$git_work" rev-parse HEAD) == "$(git -C "$test_tmp/other-checkout" rev-parse HEAD)" && $(<"$git_work/README.md") == "local edit" ]] ||
+  fail "dev update must advance HEAD and keep the local edit"
+pass "dev update fast-forwards without losing unrelated edits"
+git -C "$git_work" restore README.md
+
 [[ ! -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev drops stale Go core on rebuild failure"
 grep -Fq "compile failed" "$test_tmp/update-fallback.err" || fail "omarchy-update-dev keeps Go build errors visible"
 grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$test_tmp/update-fallback.err" >/dev/null ||
