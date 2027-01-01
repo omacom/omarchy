@@ -45,6 +45,11 @@ host_fn() {
   ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "$@"
 }
 
+LD_PRELOAD=libm.so.6 VIVALDI_PRELOADS=libm.so.6 host_fn bash -c '
+  [[ ! -v LD_PRELOAD && ! -v VIVALDI_PRELOADS ]]
+' || fail "yt-dlp native host keeps browser preloads out of child processes"
+pass "yt-dlp native host keeps browser preloads out of child processes"
+
 download_dir="$TMPDIR/videos"
 mkdir -p "$download_dir" "$TMPDIR/outside"
 good_file="$download_dir/clip [id].mp4"

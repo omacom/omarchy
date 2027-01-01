@@ -130,6 +130,34 @@ pin_desktop() {
   fi
 }
 
+# Claude's CLI and desktop app each need a sign-in of their own. The app keeps
+# its in the sessionKey cookie; only its presence is read, never its value. A
+# store that can't be read counts as signed out.
+claude_desktop_signed_out() {
+  local cookies="${XDG_CONFIG_HOME:-$HOME/.config}/Claude/Cookies"
+  omarchy-pkg-present claude-desktop || return 1
+  [[ $(sqlite3 "file:$cookies?immutable=1" "SELECT 1 FROM cookies WHERE name = 'sessionKey' LIMIT 1" 2>/dev/null) != "1" ]]
+}
+
+# Without a word about it, the app asking for a second sign-in looks like the
+# first one failed. One card follows both: it goes up as the browser opens, and
+# finish turns it into the way on to the app.
+steps_card=""
+announce_steps() {
+  [[ $provider == "claude" && $events == "true" ]] && claude_desktop_signed_out || return 0
+  steps_card=$(omarchy-notification-send -p --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
+    "$(omarchy-i18n agents.claudeStepOne)" "$(omarchy-i18n agents.claudeStepOneBody)") || steps_card=""
+  # The panel opens over the corner the card is in.
+  [[ -z $steps_card ]] || omarchy-shell -q omarchy.agents close
+}
+
+close_steps() {
+  [[ -n $steps_card ]] || return 0
+  # Closing it over D-Bus would leave it up: visible cards outlive their sender.
+  omarchy-shell -q notifications dismissId "$steps_card" || true
+  steps_card=""
+}
+
 # The first agent signed in on a machine with none chosen becomes the
 # default, so `omarchy agent` and the panel's starter prompts have one to run.
 # A default someone already picked is never touched.
@@ -166,7 +194,13 @@ finish() {
     else
       ready_launch+=(--pick --agent "$harness")
     fi
-    if [[ ${2:-} == "ready" ]]; then
+    if [[ ${2:-} == "ready" && -n $steps_card ]]; then
+      omarchy-notification-send -r "$steps_card" --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
+        "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.claudeStepTwoBody)" \
+        --action "$(omarchy-i18n agents.claudeOpenDesktop)" omarchy-agent-desktop claude \
+        --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
+      steps_card=""
+    elif [[ ${2:-} == "ready" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.readyToCodeBody)" \
         --exec "${ready_launch[@]}"
@@ -234,6 +268,7 @@ fail() {
 home=""
 browser_dir=""
 cleanup() {
+  close_steps
   [[ -n $browser_dir ]] && rm -rf "$browser_dir"
   [[ -n $home && -d $home && $home == */.pending/* ]] && rm -rf "$home"
 }
@@ -449,6 +484,7 @@ fi
 # normal browser: nothing is signed in there yet that it could be mistaken for.
 if ! primary_signed_in "$provider"; then
   say "$(omarchy-i18n agents.signInBrowser "$name")"
+  announce_steps
   if login && primary_signed_in "$provider"; then
     default_if_unset "$provider"
     omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &

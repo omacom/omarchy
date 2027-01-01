@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Tipus de lletra"
   },
-  "appearance.font.install": {
-    "label": "Instal·la",
-    "title": "Instal·la un tipus de lletra"
-  },
   "appearance.top-bar": {
     "label": "Barra de menú"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dictat",
-    "title": "Dictat per defecte"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Terminal per defecte"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Editor"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Jocs"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "Nucli"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Teclat"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Xina"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Desactiva l'agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efecte Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Cintes harmòniques"
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "Bloqueig del disc",
     "description": "Fes que el disc només s'obri en aquest ordinador, utilitzant el xip de seguretat TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Cervell d'Omi"
   },
   "setup.default.voice.install": {
     "label": "Instal·la"
@@ -1722,13 +1675,87 @@
   "appearance.sounds.startup.off": {
     "label": "Desactivat"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Més"
+  },
+  "install.ai.service": {
+    "label": "Servei"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Servei",
+    "title": "Elimina"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orbe"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocs"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Barres"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Dictat"
+  },
+  "setup.dictation.words": {
+    "label": "Paraules"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Motor de dictat"
+  },
+  "setup.dictation.live": {
+    "label": "En directe"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Visita amb Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Dreceres visibles activades"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Dreceres visibles desactivades"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Usuaris"
+  },
+  "setup.users.add": {
+    "label": "Afegeix"
   }
 }

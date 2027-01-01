@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# Stands in for sudo while omarchy-migrate runs migrations for someone who
+# can't use it. A command, since exec sudo would go around a function.
+echo "$*" >>"$OMARCHY_SUDO_LEFT_OUT"
+# Take what a pipe hands tee, so the writer doesn't fail.
+[[ " $* " != *" tee "* ]] || cat >/dev/null
+echo "Left to an administrator: sudo $*" >&2
