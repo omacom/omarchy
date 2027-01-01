@@ -218,7 +218,7 @@ class Tour:
       end)""")
 
   def run(self) -> None:
-    if "id" not in hyprland("activeworkspace"):  # a named one, which the ten don't count
+    if hyprland("activeworkspace").get("id", 0) < 1:  # a named one, which the ten don't count
       dispatch("o.workspaces.focus(1)")
     here = hyprland("activeworkspace")["id"]
     first = here - slot_of(here)  # each monitor has ten of its own
