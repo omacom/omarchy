@@ -344,6 +344,49 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+# Rust cores under cmd/*/Cargo.toml build into bin/ and fall back gracefully
+# while cleaning stale binaries in bin/, cmd/*/build/, and cmd/*/target/release/ when Cargo fails.
+rust_checkout=$(make_checkout rust-checkout)
+mkdir -p "$rust_checkout/cmd/omarchy-clipboard/build"
+printf '#!/bin/bash\nexit 0\n' >"$rust_checkout/cmd/omarchy-clipboard/build/omarchy-clipboard-core"
+chmod +x "$rust_checkout/cmd/omarchy-clipboard/build/omarchy-clipboard-core"
+touch "$rust_checkout/cmd/omarchy-clipboard/Cargo.toml"
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-clipboard && " $* " == *" --release --locked --target-dir $PWD/target "* ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-core-ok\\n" >target/release/omarchy-clipboard-core; chmod +x target/release/omarchy-clipboard-core; fi\n' >"$stub_bin/cargo"
+chmod +x "$stub_bin/cargo"
+run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-clipboard-core && $("$rust_checkout/bin/omarchy-clipboard-core") == "rust-core-ok" ]] ||
+  fail "dev link builds the checkout's Rust cores"
+pass "dev link builds the checkout's Rust cores"
+
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-clipboard-core && ! -e $rust_checkout/cmd/omarchy-clipboard/build/omarchy-clipboard-core && ! -e $rust_checkout/cmd/omarchy-clipboard/target/release/omarchy-clipboard-core ]] ||
+  fail "dev link cleans stale Rust cores in bin/, cmd/*/build/, and cmd/*/target/release/ when Cargo fails"
+grep -F "falling back to shell scripts" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when Rust core falls back to shell scripts" "$(cat "$test_tmp/rust-fallback.err")"
+grep -q 'sudo' "$log_file" || fail "dev link completes gracefully when Rust core build fails"
+pass "dev link falls back gracefully and cleans stale Rust cores when Cargo fails"
+
+mkdir -p "$git_work/cmd/omarchy-clipboard/build"
+touch "$git_work/cmd/omarchy-clipboard/Cargo.toml"
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-clipboard && " $* " == *" --release --locked --target-dir $PWD/target "* ]]; then mkdir -p target/release; install -m 755 /dev/null target/release/omarchy-clipboard-core; fi\n' >"$stub_bin/cargo"
+chmod +x "$stub_bin/cargo"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ -x $git_work/bin/omarchy-clipboard-core ]] || fail "omarchy-update-dev rebuilds Rust cores"
+pass "omarchy-update-dev rebuilds Rust cores"
+
+touch "$git_work/cmd/omarchy-clipboard/build/omarchy-clipboard-core"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m rust-next
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-rust-fallback.err"
+[[ ! -e $git_work/bin/omarchy-clipboard-core && ! -e $git_work/cmd/omarchy-clipboard/build/omarchy-clipboard-core && ! -e $git_work/cmd/omarchy-clipboard/target/release/omarchy-clipboard-core ]] ||
+  fail "omarchy-update-dev drops stale Rust cores in bin/, cmd/*/build/, and cmd/*/target/release/ on rebuild failure"
+grep -F "falling back to shell scripts" "$test_tmp/update-rust-fallback.err" >/dev/null ||
+  fail "omarchy-update-dev warns when Rust core falls back to shell scripts" "$(cat "$test_tmp/update-rust-fallback.err")"
+pass "omarchy-update-dev drops stale Rust cores when Cargo fails after pull"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 

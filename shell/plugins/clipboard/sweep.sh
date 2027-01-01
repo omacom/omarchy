@@ -8,6 +8,29 @@
 set -o pipefail
 umask 077
 
+resolve_clipboard_core() {
+  [[ ${OMARCHY_CLIPBOARD_DISABLE_RUST:-0} == "1" ]] && return 1
+
+  local candidate
+  if [[ -n ${OMARCHY_PATH:-} ]]; then
+    for candidate in \
+      "$OMARCHY_PATH/bin/omarchy-clipboard-core" \
+      "$OMARCHY_PATH/cmd/omarchy-clipboard/build/omarchy-clipboard-core" \
+      "$OMARCHY_PATH/cmd/omarchy-clipboard/target/release/omarchy-clipboard-core"; do
+      if [[ -x $candidate ]]; then
+        printf '%s' "$candidate"
+        return 0
+      fi
+    done
+  fi
+
+  command -v omarchy-clipboard-core 2>/dev/null
+}
+
+if core=$(resolve_clipboard_core); then
+  exec "$core" sweep "$@"
+fi
+
 history_path=${1:-}
 image_dir=${2:-}
 
