@@ -105,7 +105,8 @@
       sel.disabled = true;
       return;
     }
-    sel.innerHTML = models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
+    sel.innerHTML = '<button><selectedcontent></selectedcontent></button>'
+      + models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
     const want = override || savedModelFor(agent);
     selectedModel = models.some(m => m.id === want) ? want : def;
     sel.value = selectedModel;
