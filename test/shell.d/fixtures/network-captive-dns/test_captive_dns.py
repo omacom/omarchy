@@ -124,10 +124,12 @@ class CaptiveDnsTests(unittest.TestCase):
     self.resolved_conf_dir.mkdir()
     (self.resolved_conf_dir / "10-strict.conf").write_text("[Resolve]\nDNSOverTLS=yes\n")
 
-    mode, sni, ports = mod.read_resolved_dot_config()
+    mode, endpoints = mod.read_resolved_dot_config()
     self.assertEqual(mode, "yes")
-    self.assertEqual(sni, {"1.1.1.1": "cloudflare-dns.com", "2606:4700:4700::1111": "cloudflare-dns.com"})
-    self.assertEqual(ports, {})
+    self.assertEqual(endpoints, {
+      "1.1.1.1": [(None, "cloudflare-dns.com")],
+      "2606:4700:4700::1111": [(None, "cloudflare-dns.com")],
+    })
 
   def test_read_resolved_dot_config_parses_custom_ports_and_resets_on_empty_dns(self):
     self.resolved_conf.write_text(
@@ -135,17 +137,15 @@ class CaptiveDnsTests(unittest.TestCase):
       "DNS=9.9.9.9:8853#dns.quad9.net [2620:fe::fe]:5353\n"
       "DNSOverTLS=opportunistic\n"
     )
-    mode, sni, ports = mod.read_resolved_dot_config()
+    mode, endpoints = mod.read_resolved_dot_config()
     self.assertEqual(mode, "opportunistic")
-    self.assertEqual(sni, {"9.9.9.9": "dns.quad9.net"})
-    self.assertEqual(ports, {"9.9.9.9": 8853, "2620:fe::fe": 5353})
+    self.assertEqual(endpoints, {"9.9.9.9": [(8853, "dns.quad9.net")], "2620:fe::fe": [(5353, None)]})
 
     self.resolved_conf_dir.mkdir()
     (self.resolved_conf_dir / "10-reset.conf").write_text("[Resolve]\nDNS=\nDNS=9.9.9.9#dns.quad9.net\n")
-    mode, sni, ports = mod.read_resolved_dot_config()
+    mode, endpoints = mod.read_resolved_dot_config()
     self.assertEqual(mode, "opportunistic")
-    self.assertEqual(sni, {"9.9.9.9": "dns.quad9.net"})
-    self.assertEqual(ports, {})
+    self.assertEqual(endpoints, {"9.9.9.9": [(None, "dns.quad9.net")]})
 
   def test_probe_pinned_servers_opportunistic_succeeds_via_dot_when_udp53_blocked(self):
     self.resolved_conf.write_text(
@@ -203,7 +203,7 @@ class CaptiveDnsTests(unittest.TestCase):
       mock.patch.object(mod, "probe_dot", return_value=True) as dot_mock,
       mock.patch.object(mod, "probe_udp", return_value=False) as udp_mock,
     ):
-      ok = mod.probe_pinned_servers(["9.9.9.9"], dev="wlan0")
+      ok = mod.probe_pinned_servers(mod.read_pinned_servers(), dev="wlan0")
 
     self.assertTrue(ok)
     dot_mock.assert_called_once()
@@ -221,6 +221,23 @@ class CaptiveDnsTests(unittest.TestCase):
     self.assertFalse(ok)
     dot_mock.assert_not_called()
     udp_mock.assert_called_once()
+
+  def test_same_ip_keeps_each_tls_name_with_its_port(self):
+    pins = "9.9.9.9:8853#first.test 9.9.9.9:9853#second.test"
+    for nm, resolved in (("dns+udp://9.9.9.9", pins), (pins.replace(" ", ","), "")):
+      with self.subTest(nm=nm):
+        self.conf.write_text(f"[global-dns-domain-*]\nservers={nm}\n")
+        self.resolved_conf.write_text(f"[Resolve]\nDNSOverTLS=yes\nDNS={resolved}\n")
+        with (
+          mock.patch.object(mod, "probe_dot", side_effect=[False, True]) as dot,
+          mock.patch.object(mod, "probe_udp") as udp,
+        ):
+          self.assertTrue(mod.probe_pinned_servers(mod.read_pinned_servers()))
+        self.assertEqual(
+          [(call.kwargs["port"], call.kwargs["sni"]) for call in dot.call_args_list],
+          [(8853, "first.test"), (9853, "second.test")],
+        )
+        udp.assert_not_called()
 
   def test_probe_pinned_servers_uses_custom_dot_port_for_recovery(self):
     self.conf.write_text("[global-dns]\n\n[global-dns-domain-*]\nservers=9.9.9.9:8853#dns.quad9.net\n")

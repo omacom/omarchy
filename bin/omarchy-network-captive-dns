@@ -93,7 +93,7 @@ def parse_valid_domains(tokens) -> list[str]:
   return result
 
 
-def read_pinned_server_tokens(conf: Path | None = None) -> list[str]:
+def read_pinned_servers(conf: Path | None = None) -> list[str]:
   path = conf if conf is not None else NM_DNS_CONF
   if not path.is_file():
     return []
@@ -110,19 +110,16 @@ def read_pinned_server_tokens(conf: Path | None = None) -> list[str]:
       continue
     if in_default and line.startswith("servers") and "=" in line:
       value = line.split("=", 1)[1]
-      return [tok for tok in re.split(r"[\s,]+", value) if tok]
+      tokens = re.split(r"[\s,]+", value)
+      return [tok for tok in dict.fromkeys(tokens) if parse_server_token(tok)]
   return []
-
-
-def read_pinned_servers(conf: Path | None = None) -> list[str]:
-  return parse_valid_ips(read_pinned_server_tokens(conf))
 
 
 def read_resolved_dot_config(
   conf: Path | None = None,
   conf_dir: Path | None = None,
-) -> tuple[str, dict[str, str], dict[str, int]]:
-  """Return (dot_mode, {ip: sni}, {ip: port}) from systemd-resolved config and drop-ins."""
+) -> tuple[str, dict[str, list[tuple[int | None, str | None]]]]:
+  """Return the TLS mode and each address's configured (port, server name) pairs."""
   main_conf = conf if conf is not None else RESOLVED_CONF
   dropin_dir = conf_dir if conf_dir is not None else RESOLVED_CONF_DIR
   files: list[Path] = []
@@ -132,8 +129,7 @@ def read_resolved_dot_config(
     files.extend(sorted(p for p in dropin_dir.iterdir() if p.is_file() and p.suffix == ".conf"))
 
   dot_mode = "no"
-  sni_by_ip: dict[str, str] = {}
-  port_by_ip: dict[str, int] = {}
+  endpoints: dict[str, list[tuple[int | None, str | None]]] = {}
   for path in files:
     in_resolve = False
     for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -156,37 +152,17 @@ def read_resolved_dot_config(
           dot_mode = "no"
       elif key == "DNS":
         if not value:
-          sni_by_ip.clear()
-          port_by_ip.clear()
+          endpoints.clear()
           continue
         for tok in value.split():
           parsed = parse_server_token(tok)
           if parsed is None:
             continue
-          addr, port, sni, _is_dot = parsed
-          if port is not None:
-            port_by_ip[addr] = port
-          if sni:
-            sni_by_ip[addr] = sni
-  return (dot_mode, sni_by_ip, port_by_ip)
-
-
-def read_pinned_dot_hints(conf: Path | None = None) -> tuple[dict[str, str], dict[str, int], set[str]]:
-  sni_by_ip: dict[str, str] = {}
-  port_by_ip: dict[str, int] = {}
-  explicit_dot: set[str] = set()
-  for tok in read_pinned_server_tokens(conf):
-    parsed = parse_server_token(tok)
-    if parsed is None:
-      continue
-    addr, port, sni, is_dot = parsed
-    if port is not None:
-      port_by_ip[addr] = port
-    if sni:
-      sni_by_ip[addr] = sni
-    if is_dot:
-      explicit_dot.add(addr)
-  return (sni_by_ip, port_by_ip, explicit_dot)
+          addr, port, sni, _ = parsed
+          pairs = endpoints.setdefault(addr, [])
+          if (port, sni) not in pairs:
+            pairs.append((port, sni))
+  return dot_mode, endpoints
 
 
 def build_dns_query(host: str, txid: int = 0x51A7) -> bytes:
@@ -297,17 +273,23 @@ def probe_dot(
 def probe_pinned_servers(servers: list[str], dev: str | None = None, timeout: float = 2.0) -> bool:
   """Probe configured pinned servers over DoT and/or UDP per resolved.conf policy."""
   query = build_dns_query(PROBE_HOST)
-  dot_mode, sni_by_ip, port_by_ip = read_resolved_dot_config()
-  nm_sni, nm_port, explicit_dot = read_pinned_dot_hints()
-
-  for addr in servers:
-    mode = "yes" if addr in explicit_dot else dot_mode
-    sni = sni_by_ip.get(addr, nm_sni.get(addr))
-    port = port_by_ip.get(addr, nm_port.get(addr))
-    if mode != "no" and probe_dot(addr, query, sni=sni, dev=dev, timeout=timeout, port=port or 853):
-      return True
-    if mode != "yes" and probe_udp(addr, query, dev=dev, timeout=timeout, port=port or 53):
-      return True
+  dot_mode, endpoints = read_resolved_dot_config()
+  for server in servers:
+    parsed = parse_server_token(server)
+    if parsed is None:
+      continue
+    addr, port, sni, explicit_dot = parsed
+    mode = "yes" if explicit_dot else dot_mode
+    # Provider pins are bare IPs. A custom pin can select a specific endpoint.
+    matches = [
+      (p, name) for p, name in endpoints.get(addr, [])
+      if (port is None or p == port) and (sni is None or name == sni)
+    ]
+    for target_port, name in matches or [(port, sni)]:
+      if mode != "no" and probe_dot(addr, query, sni=name, dev=dev, timeout=timeout, port=target_port or 853):
+        return True
+      if mode != "yes" and probe_udp(addr, query, dev=dev, timeout=timeout, port=target_port or 53):
+        return True
   return False
 
 
