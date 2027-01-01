@@ -3,6 +3,27 @@
 # omarchy:summary=Returns a formatted battery status string with percentage and power draw/charge.
 # omarchy:args=[--shell]
 
+if [[ ${OMARCHY_BATTERY_STATUS_DISABLE_RUST:-0} != "1" ]]; then
+  _omarchy_core=""
+  if [[ -n ${OMARCHY_PATH:-} ]]; then
+    for _omarchy_candidate in \
+      "$OMARCHY_PATH/bin/omarchy-battery-status-core" \
+      "$OMARCHY_PATH/cmd/omarchy-battery-status/build/omarchy-battery-status-core" \
+      "$OMARCHY_PATH/cmd/omarchy-battery-status/target/release/omarchy-battery-status-core"; do
+      if [[ -x $_omarchy_candidate ]]; then
+        _omarchy_core=$_omarchy_candidate
+        break
+      fi
+    done
+  fi
+  if [[ -z $_omarchy_core ]]; then
+    _omarchy_core=$(command -v omarchy-battery-status-core 2>/dev/null || true)
+  fi
+  if [[ -n $_omarchy_core && -x $_omarchy_core ]]; then
+    exec "$_omarchy_core" "$@"
+  fi
+fi
+
 shell_output=false
 power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
 sleep_run_dir="${OMARCHY_SLEEP_RUN_DIR:-/run/omarchy}"

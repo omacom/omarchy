@@ -344,6 +344,67 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+# Optional Rust cores under cmd/*/Cargo.toml: build when Cargo succeeds, and on
+# failure warn, drop stale binaries in all three locations, and never abort dev link.
+rust_checkout=$(make_checkout rust-checkout)
+mkdir -p "$rust_checkout/cmd/omarchy-battery-status/build" "$rust_checkout/cmd/omarchy-battery-status/target/release"
+touch "$rust_checkout/cmd/omarchy-battery-status/Cargo.toml"
+cat >"$stub_bin/cargo" <<'SH'
+#!/bin/bash
+if [[ $1 == "build" && $PWD == */cmd/omarchy-battery-status ]]; then
+  mkdir -p target/release
+  printf '#!/bin/bash\necho built-rust-core-ok\n' >target/release/omarchy-battery-status-core
+  chmod +x target/release/omarchy-battery-status-core
+  exit 0
+fi
+exit 1
+SH
+chmod +x "$stub_bin/cargo"
+
+: >"$log_file"
+run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-battery-status-core ]] || fail "dev link builds optional Rust cores"
+pass "dev link builds optional Rust cores"
+
+# When cargo fails, dev link still succeeds and removes stale binaries in all three locations.
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+touch "$rust_checkout/cmd/omarchy-battery-status/build/omarchy-battery-status-core"
+chmod +x "$rust_checkout/cmd/omarchy-battery-status/build/omarchy-battery-status-core"
+: >"$log_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-battery-status-core ]] || fail "dev link removes stale Rust core in bin/"
+[[ ! -e $rust_checkout/cmd/omarchy-battery-status/build/omarchy-battery-status-core ]] || fail "dev link removes stale Rust core in cmd/*/build/"
+[[ ! -e $rust_checkout/cmd/omarchy-battery-status/target/release/omarchy-battery-status-core ]] || fail "dev link removes stale Rust core in cmd/*/target/release/"
+grep -F "falling back to script implementation" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when falling back from Rust core to script" "$(cat "$test_tmp/rust-fallback.err")"
+grep -q 'sudo' "$log_file" || fail "dev link completes without aborting when Rust core fails to build"
+pass "dev link warns, cleans all three stale Rust core paths, and falls back without aborting"
+
+# omarchy-update-dev cleans all three stale Rust core locations on rebuild failure after HEAD advances.
+mkdir -p "$git_work/cmd/omarchy-battery-status/build" "$git_work/cmd/omarchy-battery-status/target/release"
+touch "$git_work/cmd/omarchy-battery-status/Cargo.toml"
+git -C "$git_work" add cmd/omarchy-battery-status/Cargo.toml
+git -C "$git_work" commit -q -m "add rust core"
+git -C "$git_work" push -q
+git -C "$test_tmp/other-checkout" pull -q --ff-only
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m "bump rust core"
+git -C "$test_tmp/other-checkout" push -q
+touch "$git_work/bin/omarchy-battery-status-core" \
+  "$git_work/cmd/omarchy-battery-status/build/omarchy-battery-status-core" \
+  "$git_work/cmd/omarchy-battery-status/target/release/omarchy-battery-status-core"
+chmod +x "$git_work/bin/omarchy-battery-status-core" \
+  "$git_work/cmd/omarchy-battery-status/build/omarchy-battery-status-core" \
+  "$git_work/cmd/omarchy-battery-status/target/release/omarchy-battery-status-core"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-rust-fallback.err"
+[[ ! -e $git_work/bin/omarchy-battery-status-core ]] || fail "omarchy-update-dev drops stale Rust core in bin/"
+[[ ! -e $git_work/cmd/omarchy-battery-status/build/omarchy-battery-status-core ]] || fail "omarchy-update-dev drops stale Rust core in cmd/*/build/"
+[[ ! -e $git_work/cmd/omarchy-battery-status/target/release/omarchy-battery-status-core ]] || fail "omarchy-update-dev drops stale Rust core in cmd/*/target/release/"
+grep -F "falling back to script implementation" "$test_tmp/update-rust-fallback.err" >/dev/null ||
+  fail "omarchy-update-dev warns on Rust core fallback" "$(cat "$test_tmp/update-rust-fallback.err")"
+pass "omarchy-update-dev cleans all three stale Rust core paths on rebuild failure"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 
