@@ -26,6 +26,13 @@ cat >"$stub_dir/hyprctl" <<'EOF'
 #!/bin/bash
 
 case "$1" in
+  -j)
+    case "$2" in
+      activewindow) cat "$FAKE/activewindow.json" ;;
+      clients) cat "$FAKE/clients.json" ;;
+      *) cat "$FAKE/activewindow.json" ;;
+    esac
+    ;;
   activeworkspace) cat "$FAKE/activeworkspace.json" ;;
   activewindow) cat "$FAKE/activewindow.json" ;;
   clients) cat "$FAKE/clients.json" ;;
@@ -33,6 +40,18 @@ case "$1" in
   workspaces) cat "$FAKE/workspaces.json" ;;
   plugin) printf '[]\n' ;;
   getoption) printf '{"option": "%s", "str": "%s"}\n' "$2" "${HYPRCTL_LAYOUT:-dwindle}" ;;
+  dispatch)
+    printf '%s\n' "$*" >>"$FAKE/hyprctl.log"
+    if [[ $* == *"address:0xabc"* ]]; then
+      tmp="$FAKE/clients.json.tmp"
+      jq 'map(if .address == "0xabc" then .floating = ((.floating // false) | not) else . end)' "$FAKE/clients.json" >"$tmp" &&
+        mv "$tmp" "$FAKE/clients.json"
+    elif [[ $* == *"action = \"toggle\""* ]]; then
+      tmp="$FAKE/activewindow.json.tmp"
+      jq '.floating = ((.floating // false) | not)' "$FAKE/activewindow.json" >"$tmp" &&
+        mv "$tmp" "$FAKE/activewindow.json"
+    fi
+    ;;
   *) printf '%s\n' "$*" >>"$FAKE/hyprctl.log" ;;
 esac
 EOF
@@ -893,6 +912,14 @@ pass "the titlebars mode is on, floating only, or off"
 # In floating-only mode, tiling removes the titlebar toggle, so it says which
 # key does, the first time only.
 reset_logs
+printf '{"address":"0xabc","floating":false}\n' >"$fake/activewindow.json"
+printf '[{"address":"0xabc","floating":false}]\n' >"$fake/clients.json"
+run omarchy-hyprland-window-float-toggle ||
+  fail "toggling the focused tiled window returned an error"
+[[ ! -s $fake/commands.log ]] ||
+  fail "toggling a tiled window to floating shows the tiling hint" "$(cat "$fake/commands.log")"
+printf '{"address":"0xabc","floating":true}\n' >"$fake/activewindow.json"
+printf '[{"address":"0xabc","floating":true}]\n' >"$fake/clients.json"
 mkdir -p "$tmpdir/down"
 printf '#!/bin/bash\nexit 1\n' >"$tmpdir/down/hyprctl"
 chmod +x "$tmpdir/down/hyprctl"
@@ -901,11 +928,14 @@ run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-fl
   fail "a toggle that failed keeps the hint for one that works" "$(cat "$fake/commands.log")"
 # A hint that was dropped (Tiny shows no notifications) waits for one shown.
 run env NOTIFY_ID= omarchy-hyprland-window-float-toggle 0xabc
+printf '[{"address":"0xabc","floating":true}]\n' >"$fake/clients.json"
 run omarchy-hyprland-window-float-toggle 0xabc
+printf '[{"address":"0xabc","floating":false}]\n' >"$fake/clients.json"
 run omarchy-hyprland-window-float-toggle 0xabc
 [[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "toggle", window = "address:0xabc" })' "$fake/hyprctl.log") == 3 ]] ||
   fail "the titlebar button toggles the target window" "$(cat "$fake/hyprctl.log")"
-[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 2 ]] ||
+notification_count=$(grep -c "omarchy-notification-send" "$fake/commands.log" || true)
+[[ $notification_count == 2 ]] ||
   fail "the toggle's hint shows once, after one that was dropped" "$(cat "$fake/commands.log")"
 pass "the titlebar button toggles the window and explains the way back once"
 

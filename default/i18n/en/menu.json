@@ -312,10 +312,10 @@
     "label": "Theme"
   },
   "appearance.windows.corners.sharp": {
-    "label": "Sharp"
+    "label": "Sharp Corners"
   },
   "appearance.windows.corners.rounded": {
-    "label": "Rounded"
+    "label": "Rounded Corners"
   },
   "appearance.windows.transparency": {
     "label": "Opacity",

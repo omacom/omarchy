@@ -6,10 +6,32 @@
 
 # The active window when given no address. A dispatch that fails changed
 # nothing, so it says nothing either.
+WINDOW_ADDRESS=
+BEFORE_FLOATING=false
+if [[ -z ${1:-} ]]; then
+  ACTIVE_WINDOW=$(hyprctl -j activewindow 2>/dev/null) || exit 1
+  WINDOW_ADDRESS=$(jq -r '.address // empty' <<<"$ACTIVE_WINDOW" 2>/dev/null) || exit 1
+  BEFORE_FLOATING=$(jq -r '.floating // false' <<<"$ACTIVE_WINDOW" 2>/dev/null) || exit 1
+else
+  WINDOW_ADDRESS=$1
+  BEFORE_FLOATING=$(hyprctl -j clients 2>/dev/null |
+    jq -r --arg address "$WINDOW_ADDRESS" '.[] | select(.address == $address) | .floating // false' 2>/dev/null) || exit 1
+fi
+
 if [[ -n ${1:-} ]]; then
   hyprctl dispatch "hl.dsp.window.float({ action = \"toggle\", window = \"address:$1\" })" >/dev/null || exit 1
 else
   hyprctl dispatch 'hl.dsp.window.float({ action = "toggle" })' >/dev/null || exit 1
+fi
+
+AFTER_FLOATING=false
+if [[ -n $WINDOW_ADDRESS ]]; then
+  AFTER_FLOATING=$(hyprctl -j clients 2>/dev/null |
+    jq -r --arg address "$WINDOW_ADDRESS" '.[] | select(.address == $address) | .floating // false' 2>/dev/null) || exit 1
+fi
+if [[ -z $AFTER_FLOATING ]]; then
+  AFTER_FLOATING=$(hyprctl -j activewindow 2>/dev/null |
+    jq -r --arg address "$WINDOW_ADDRESS" 'select(.address == $address) | .floating // false' 2>/dev/null) || exit 1
 fi
 
 # When titlebars only appear on floating windows, tiling one removes its
@@ -17,7 +39,8 @@ fi
 # button remains available, so nothing needs explaining.
 HINTED="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/window-tile-hinted"
 
-if [[ ! -e $HINTED ]] && [[ $(omarchy-hyprland-window-titlebars) == "floating" ]] &&
+if [[ $BEFORE_FLOATING == "true" && $AFTER_FLOATING == "false" ]] &&
+  [[ ! -e $HINTED ]] && [[ $(omarchy-hyprland-window-titlebars) == "floating" ]] &&
   id=$(omarchy-notification-send -p -g 󱂬 "$(omarchy-i18n window.tiled)" "$(omarchy-i18n window.tiledHint)") &&
   [[ $id =~ ^[0-9]+$ ]]; then
   mkdir -p "$(dirname "$HINTED")" && touch "$HINTED"
