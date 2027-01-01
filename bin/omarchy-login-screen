@@ -27,46 +27,87 @@ showing() {
   [[ $(loginctl show-session "$mine" -p Active --value) == "yes" ]]
 }
 
-now_ms() {
-  local ts=${EPOCHREALTIME/[.,]/}
-  printf '%s' "${ts%???}"
+mono_ms() {
+  local up sec frac
+  read -r up _ </proc/uptime
+  sec=${up%.*}
+  frac=${up#*.}
+  printf '%d' "$(( 10#$sec * 1000 + 10#$frac * 10 ))"
+}
+
+ms_to_sec() {
+  local ms=$1
+  (( ms > 10 )) || ms=10
+  printf '%d.%03d' "$(( ms / 1000 ))" "$(( ms % 1000 ))"
 }
 
 user_systemctl() {
   local limit=$1
   shift
-  timeout "$limit" setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$(id -g "$SUDO_USER")}" --clear-groups \
+  timeout -k 0.05 "$limit" setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$(id -g "$SUDO_USER")}" --clear-groups \
     env XDG_RUNTIME_DIR="/run/user/$SUDO_UID" \
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \
     systemctl --user "$@"
 }
 
+# Returns 0 if audio handles are still open, 1 if confirmed released, 2 if
+# inspection timed out before reaching a verdict.
 user_holds_audio() {
+  local limit=$1
   local -a pids=() fds=()
-  local pid
-  mapfile -t pids < <(pgrep -u "$SUDO_UID" -x 'wireplumber|pipewire' 2>/dev/null)
-  (( ${#pids[@]} )) || return 1
+  local pid pgrep_out="" targets="" rc=0
+
+  pgrep_out=$(timeout -k 0.05 "$limit" pgrep -u "$SUDO_UID" -x 'wireplumber|pipewire' 2>/dev/null) || rc=$?
+  if (( rc == 124 || rc == 137 )); then
+    return 2
+  fi
+  [[ -n $pgrep_out ]] || return 1
+  mapfile -t pids <<<"$pgrep_out"
+
   shopt -s nullglob
   for pid in "${pids[@]}"; do
     fds+=("/proc/$pid/fd"/*)
   done
   shopt -u nullglob
   (( ${#fds[@]} )) || return 1
-  readlink "${fds[@]}" 2>/dev/null | grep -Eq '^/dev/snd/(control|pcm)'
+
+  # Ignore readlink's exit status when an unrelated fd closes mid-scan so
+  # pipefail cannot turn a positive /dev/snd match into a false negative.
+  rc=0
+  targets=$(timeout -k 0.05 "$limit" readlink "${fds[@]}" 2>/dev/null) || rc=$?
+  if (( rc == 124 || rc == 137 )); then
+    return 2
+  fi
+  grep -Eq '^/dev/snd/(control|pcm)' <<<"$targets"
 }
 
 install -d -m 700 "$run"
 back=$run/back-$SUDO_UID
+resuming=$run/resuming-$SUDO_UID
 audio_marker=$run/audio-$SUDO_UID
 rm -f "$back"
 
+# Queue WirePlumber startup and confirm it reaches active state asynchronously
+# so unlock is never blocked and the marker is only cleared once confirmed.
 restore_audio() {
   [[ -e $audio_marker ]] || return 0
-  if user_systemctl 1 start --no-block wireplumber.service 2>/dev/null; then
-    rm -f "$audio_marker"
-  else
-    logger -t omarchy-login-screen "failed to restore wireplumber.service for uid $SUDO_UID" || true
-  fi
+  (
+    exec </dev/null >/dev/null 2>&1
+    local attempt
+    for attempt in {1..5}; do
+      if user_systemctl 1 is-active --quiet wireplumber.service; then
+        rm -f "$audio_marker"
+        exit 0
+      fi
+      user_systemctl 1 start --no-block wireplumber.service || true
+      sleep 0.5
+    done
+    if user_systemctl 1 is-active --quiet wireplumber.service; then
+      rm -f "$audio_marker"
+    else
+      logger -t omarchy-login-screen "wireplumber.service did not become active for uid $SUDO_UID" || true
+    fi
+  ) &
 }
 
 finger=""
@@ -95,23 +136,44 @@ if showing; then
   [[ -n $vt ]] || exit 1
   # WirePlumber's ALSA monitor keeps /dev/snd/controlC* open across VT switches
   # instead of releasing on logind seat changes. Release this user's ALSA
-  # handles before handing the seat off, bounded by a single 300ms wall-clock
+  # handles before handing the seat off, bounded by a single 300ms monotonic
   # deadline so a wedged audio driver or user manager can never stall chvt.
   # Persist $audio_marker so either omarchy-login-resume or a replacement
   # omarchy-login-screen restores wireplumber even if the shell restarts off VT.
-  audio_deadline=$(( $(now_ms) + 300 ))
-  if user_systemctl 0.15 is-active --quiet wireplumber.service 2>/dev/null; then
+  audio_deadline=$(( $(mono_ms) + 300 ))
+  wp_rc=0
+  user_systemctl 0.12 is-active --quiet wireplumber.service 2>/dev/null || wp_rc=$?
+  if (( wp_rc == 0 )); then
     touch "$audio_marker"
-    if ! user_systemctl 0.15 stop --no-block wireplumber.service 2>/dev/null; then
-      logger -t omarchy-login-screen "failed to stop wireplumber.service for uid $SUDO_UID before switching to tty$vt" || true
+    rem_ms=$(( audio_deadline - $(mono_ms) ))
+    if (( rem_ms > 0 )); then
+      stop_limit=$(( rem_ms < 120 ? rem_ms : 120 ))
+      if ! user_systemctl "$(ms_to_sec "$stop_limit")" stop --no-block wireplumber.service 2>/dev/null; then
+        logger -t omarchy-login-screen "failed to stop wireplumber.service for uid $SUDO_UID before switching to tty$vt" || true
+      fi
     fi
-    while (( $(now_ms) < audio_deadline )); do
-      user_holds_audio || break
-      sleep 0.02
-    done
-    if user_holds_audio; then
-      logger -t omarchy-login-screen "uid $SUDO_UID still holds /dev/snd handles after 300ms deadline before switching to tty$vt" || true
+  elif (( wp_rc != 3 && wp_rc != 4 )); then
+    logger -t omarchy-login-screen "wireplumber.service status check failed (rc=$wp_rc) for uid $SUDO_UID before switching to tty$vt" || true
+  fi
+  audio_released=0
+  while :; do
+    rem_ms=$(( audio_deadline - $(mono_ms) ))
+    (( rem_ms > 0 )) || break
+    check_rc=0
+    user_holds_audio "$(ms_to_sec "$rem_ms")" || check_rc=$?
+    if (( check_rc == 1 )); then
+      audio_released=1
+      break
+    elif (( check_rc == 2 )); then
+      break
     fi
+    rem_ms=$(( audio_deadline - $(mono_ms) ))
+    (( rem_ms > 0 )) || break
+    sleep_ms=$(( rem_ms < 20 ? rem_ms : 20 ))
+    sleep "$(ms_to_sec "$sleep_ms")"
+  done
+  if (( ! audio_released )); then
+    logger -t omarchy-login-screen "uid $SUDO_UID audio handles were not confirmed released within 300ms before switching to tty$vt" || true
   fi
   # greetd would also switch when a desktop on its console ends unseen, away
   # from whoever is at the screen, so the switch is made here instead.
@@ -134,6 +196,16 @@ while [[ ! -e $back ]]; do
   status=0
   read -r -t 0.2 _ || status=$?
   if (( status <= 128 )); then
+    # If omarchy-login-resume is already activating this desktop after valid
+    # greeter authentication, wait briefly for $back instead of failing when
+    # early input on the newly active VT triggers manual fallback.
+    if [[ -e $resuming ]]; then
+      wait_end=$(( $(mono_ms) + 3000 ))
+      while [[ ! -e $back && -e $resuming ]] && (( $(mono_ms) < wait_end )); do
+        sleep 0.02
+      done
+      [[ ! -e $back ]] || break
+    fi
     # Unlocked on its own console: nobody needs the login screen. While that is
     # showing it stays, since only the desktop's shell has gone, to come back.
     if [[ -e $waiting ]] && showing; then

@@ -49,7 +49,7 @@ QtObject {
       return !isAutoRepeat && fieldVisible && editable ? "toggleReveal" : "ignore"
     }
     if (key === Qt.Key_F8 && (modifiers & Qt.AltModifier)) {
-      return editable ? "reveal" : "ignore"
+      return !isAutoRepeat && fieldVisible && editable ? "reveal" : "ignore"
     }
     if (key === Qt.Key_Escape || text === "\x1b") {
       return "dismiss"

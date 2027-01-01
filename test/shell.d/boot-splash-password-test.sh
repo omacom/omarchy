@@ -101,6 +101,8 @@ TestCase {
     compare(password.actionForKey(Qt.Key_Tab, Qt.NoModifier, "\t", false, true, 1), "ignore")
     compare(password.actionForKey(Qt.Key_F8, Qt.AltModifier, "", false, true, 1), "ignore")
     password.editable = true
+    compare(password.actionForKey(Qt.Key_F8, Qt.AltModifier, "", false, true, 1), "reveal")
+    compare(password.actionForKey(Qt.Key_F8, Qt.AltModifier, "", true, true, 1), "ignore")
   }
 
   function test_shift_tab_cycles_layout_only_with_multiple_layouts() {

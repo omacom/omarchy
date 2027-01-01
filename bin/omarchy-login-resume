@@ -32,6 +32,13 @@ trap 'rm -f "$run/waiting-$vt"' EXIT
 
 read -r session _ < <(omarchy-user-desktops | awk -v name="$name" '$3 == name') || exit 1
 
+uid=$(id -u "$name")
+gid=$(id -g "$name")
+resuming=$run/resuming-$uid
+install -d -m 700 "$run"
+touch "$resuming"
+trap 'rm -f "$run/waiting-$vt" "$resuming"' EXIT
+
 # Shown before it is unlocked: a compositor off screen doesn't paint, and would
 # come back with its lock screen's last frame.
 loginctl activate "$session"
@@ -39,28 +46,42 @@ loginctl activate "$session"
 # Exit 3 when it is there but won't show: they must not get a second one.
 until details=$(loginctl show-session "$session" -p Active -p State) || exit 1; [[ $details == *Active=yes* ]]; do
   [[ $details != *State=closing* ]] || exit 1
-  (( SECONDS < 10 )) || { trap - EXIT; exit 3; }
+  (( SECONDS < 10 )) || { rm -f "$resuming"; trap - EXIT; exit 3; }
   sleep 0.02
 done
 rm -f "$run/waiting-$vt"
-# Restore WirePlumber here if omarchy-login-screen stopped it before switching
-# away, so audio recovers even if the user's shell restarted while off-VT.
-uid=$(id -u "$name")
-gid=$(id -g "$name")
-audio_marker=$run/audio-$uid
-if [[ -e $audio_marker ]]; then
-  if timeout 1 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
-    env XDG_RUNTIME_DIR="/run/user/$uid" \
-    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
-    systemctl --user start --no-block wireplumber.service 2>/dev/null; then
-    rm -f "$audio_marker"
-  else
-    logger -t omarchy-login-resume "failed to restore wireplumber.service for uid $uid" || true
-  fi
-fi
 # logind says so before the compositor has its display back.
 sleep 0.2
-[[ ! -d $run ]] || touch "$run/back-$uid"
+touch "$run/back-$uid"
+rm -f "$resuming"
+
+# Restore WirePlumber asynchronously once the desktop is unlocking, and only
+# clear $audio_marker after confirming the service reached active state.
+audio_marker=$run/audio-$uid
+if [[ -e $audio_marker ]]; then
+  (
+    exec </dev/null >/dev/null 2>&1
+    user_ctl() {
+      timeout -k 0.05 1 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+        env XDG_RUNTIME_DIR="/run/user/$uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        systemctl --user "$@"
+    }
+    for _ in {1..5}; do
+      if user_ctl is-active --quiet wireplumber.service; then
+        rm -f "$audio_marker"
+        exit 0
+      fi
+      user_ctl start --no-block wireplumber.service || true
+      sleep 0.5
+    done
+    if user_ctl is-active --quiet wireplumber.service; then
+      rm -f "$audio_marker"
+    else
+      logger -t omarchy-login-resume "wireplumber.service did not become active for uid $uid" || true
+    fi
+  ) &
+fi
 
 # The login screen is done. One that has been off screen gets no keyboard when
 # it returns, so each lock starts another.
