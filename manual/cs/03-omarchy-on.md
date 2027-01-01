@@ -1,33 +1,33 @@
-# Podporovaný hardware a virtuální počítače
+# Podporovaný hardware a virtuální stroje
 
-Na PC s procesorem Intel nebo AMD nainstalujete Omarchy pomocí x86 ISO, jak je popsáno v [Instalace Omarchy](02-getting-started.md). Tato kapitola pokrývá všechno ostatní: počítače s ARM a Macy, které Omarchy podporuje, jak si ji vyzkoušet ve virtuálním počítači a komunitní projekty, které ji posouvají dál.
+Na PC s procesorem Intel nebo AMD nainstalujete Omarchy pomocí x86 ISO, jak popisuje [Instalace Omarchy](02-getting-started.md). Tato kapitola pokrývá všechno ostatní: ARM počítače a Macy, které Omarchy podporuje, a jak si ho vyzkoušet ve virtuálním stroji.
 
 ## Podporované počítače
 
 | Počítač | Jak nainstalovat | Poznámky |
 | --- | --- | --- |
 | Macy s Apple Silicon (M1, M2, M3 a MacBook Neo) | Z macOS, vedle macOS | Viz [Omarchy pro Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
-| Macy s Intelem | x86 ISO | Nahrazuje macOS. Viz [Macy s Intelem](05-mac-support.md#intel-macs) |
+| Macy s Intelem | x86 ISO | Nahradí macOS. Viz [Macy s Intelem](05-mac-support.md#intel-macs) |
 | Notebooky NVIDIA RTX Spark | ARM ISO | Viz [níže](#nvidia-rtx-spark-laptops) |
 | NVIDIA DGX Spark | ARM ISO | Viz [níže](#nvidia-dgx-spark) |
-| Notebooky se Snapdragonem | Snapdragon ISO | Viz [níže](#snapdragon-laptops) |
+| Notebooky Snapdragon | Snapdragon ISO | Viz [níže](#snapdragon-laptops) |
 | Raspberry Pi 4 Model B | ARM ISO | Bluetooth a displeje až do 1440p |
 
 ### Notebooky NVIDIA RTX Spark
 
-ASUS ProArt P14 a Dell XPS 16 Creator Edition jsou plně podporované. Nainstalujte je pomocí ARM ISO, stejně jako v [Instalace Omarchy](02-getting-started.md).
+ASUS ProArt P14 a Dell XPS 16 Creator Edition jsou plně podporované. Nainstalujte je pomocí ARM ISO, jak popisuje [Instalace Omarchy](02-getting-started.md). Pracujeme na tom, abychom brzy certifikovali i počítače RTX Spark od MSI, Lenovo a HP.
 
-Nejprve aktualizujte firmware notebooku: s předběžnou verzí firmwaru se NVIDIA GPU nedokáže spustit a plochu místo ní vykresluje procesor.
+Nejprve aktualizujte firmware notebooku: s předprodukčním firmwarem se NVIDIA GPU nedokáže spustit a plochu místo ní vykresluje procesor.
 
 ### NVIDIA DGX Spark
 
-Na DGX Spark běží kompletní desktop Omarchy, takže může sloužit jako váš každodenní počítač i jako stroj pro [lokální modely](32-ai.md#local-models). Nainstalujte pomocí ARM ISO. Režim spánku a hibernace jsou na tomto počítači vypnuté, viz [napájení, spánek a hibernace](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+Na DGX Spark běží kompletní desktop Omarchy, takže může být vaším každodenním počítačem i mašinou pro [lokální modely](32-ai.md#local-models). Nainstalujte ho pomocí ARM ISO. Uspání a hibernace jsou na tomto počítači vypnuté, viz [napájení, spánek a hibernace](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
 
-### Notebooky se Snapdragonem
+### Notebooky Snapdragon
 
-Nainstalujte pomocí Snapdragon ISO. Omarchy nainstaluje firmware pro zvuk, baterii a grafiku určený pro váš model, takže funguje i na počítači, na kterém nikdy nebyl Windows.
+Nainstalujte je pomocí Snapdragon ISO. Omarchy nainstaluje firmware pro zvuk, baterii a grafiku pro váš model, takže funguje i na počítači, na kterém nikdy nebyl Windows.
 
-Nejlepší volbou jsou **ASUS Zenbook A14** a **Zenbook A16**, těsně za nimi je **Lenovo Yoga Slim 7x**. Všechny ověřené modely:
+Vlajkovými tipy jsou **ASUS Zenbook A14** a **Zenbook A16** a **Lenovo Yoga Slim 7x**. Všechny ověřené modely:
 
 | Generace | Modely |
 | --- | --- |
@@ -41,29 +41,19 @@ Další informace najdete na [Are We ARM Yet?](https://arewearmyet.com/).
 
 Na Raspberry Pi 4 Model B běží Omarchy z ARM ISO, s Bluetooth a displeji až do 1440p.
 
-## Virtuální počítače
+## Virtuální stroje
 
-Virtuální počítač (VM) vám umožní vyzkoušet Omarchy uvnitř operačního systému, který už používáte, aniž byste cokoli instalovali na disk.
+Virtuální stroj (VM) vám umožní vyzkoušet si Omarchy uvnitř operačního systému, který už používáte, aniž byste cokoli instalovali na disk.
 
 | Kde | Jak |
 | --- | --- |
-| Mac s Apple Silicon | [Try Omarchy](https://github.com/omacom/try-omarchy) spustí Omarchy ve virtuálním počítači na jakémkoli Macu s Apple Silicon a macOS 15 nebo novějším, aniž byste museli cokoli rozdělovat na disku nebo instalovat vedle macOS |
-| VirtualBox | [Omarchy můžete spustit i v něm](https://github.com/omacom/omarchy/discussions/176), ale výkon pravděpodobně nebude skvělý |
-| VMware Workstation na Windows 11 | [Omarchy byla zprovozněna i v ní](https://github.com/omacom/omarchy/discussions/572) |
+| Mac s Apple Silicon | [Try Omarchy](https://github.com/omacom/try-omarchy) spustí Omarchy ve virtuálním stroji na jakémkoli Macu s Apple Silicon s macOS 15 nebo novějším, aniž byste museli cokoli rozdělovat na disku nebo instalovat vedle macOS |
+| VirtualBox | [Omarchy můžete spustit i v něm](https://github.com/omacom/omarchy/discussions/176), ale výkon pravděpodobně nebude nic moc |
+| VMware Workstation ve Windows 11 | [Omarchy už někdo rozběhl i tam](https://github.com/omacom/omarchy/discussions/572) |
 
-Omarchy si můžete vyzkoušet i na skutečném PC, aniž byste ji instalovali: na uvítací obrazovce instalátoru stiskněte `Space`, jak je popsáno v [Instalace Omarchy](02-getting-started.md).
+Už Omarchy používáte? Omamox v něm spustí další počítače s Omarchy, což se hodí, když si chcete něco vyzkoušet nebo dát agentovi jeho vlastní počítač. Nainstalujte ho příkazem `omarchy pkg add omamox` a pak spusťte `omarchy vm open`.
 
-## Komunitní projekty
-
-Tyto projekty vytvářejí členové komunity, ne samotná Omarchy.
-
-### Steam Deck
-
-Steam Deck běží na Archu, což znamená, že na svém Steam Decku můžete spustit Omarchy. Altynbek Orumbayev k tomu má [kompletní instalační skript a vysvětlení, jak na to](https://github.com/aorumbayev/deckarchy). No není to skvělé!
-
-### NixOS
-
-Omarchy je ve skutečnosti Arch + Hyprland, ale Henry Sipp [přenesl podstatu tohoto nastavení do NixOS](https://github.com/henrysipp/omarchy-nix). Takže pokud jste propadli Nixu, tady máte dobrý výchozí bod. Může, ale nemusí držet krok s nejnovějšími změnami v Omarchy, ale i tak je to docela super!
+Omarchy si můžete vyzkoušet i na skutečném PC, aniž byste ho instalovali: na uvítací obrazovce instalátoru stiskněte `Space`, jak popisuje [Instalace Omarchy](02-getting-started.md).
 
 ## Něco jiného!
 
