@@ -90,6 +90,13 @@ has_sudo() {
   [[ $NO_SUDO == false ]] && sudo -n true 2>/dev/null
 }
 
+run_journalctl() {
+  if has_sudo; then
+    sudo -n journalctl "$@" 2>/dev/null && return 0
+  fi
+  journalctl "$@" 2>/dev/null
+}
+
 read_kernel_log() {
   local cursor="${1:-}"
   if [[ -n $DMESG_FILE ]]; then
@@ -99,7 +106,7 @@ read_kernel_log() {
   fi
 
   if [[ -n $cursor ]]; then
-    journalctl -k -b 0 --no-pager --after-cursor="$cursor" 2>/dev/null
+    run_journalctl -k -b 0 --no-pager --after-cursor="$cursor"
     return $?
   fi
 
@@ -107,29 +114,26 @@ read_kernel_log() {
     sudo -n dmesg 2>/dev/null && return 0
   fi
 
-  journalctl -k -b 0 --no-pager 2>/dev/null
+  run_journalctl -k -b 0 --no-pager
 }
 
 journal_cursor() {
   [[ -n $DMESG_FILE ]] && return 0
-  journalctl -k -b 0 -n 0 --show-cursor 2>/dev/null | sed -n 's/^-- cursor: //p' | tail -n 1 || true
+  run_journalctl -k -b 0 -n 0 --show-cursor | sed -n 's/^-- cursor: //p' | tail -n 1 || true
 }
 
 run_audit() {
-  local klog="" dt_compat="" nvme_dir dev max_hw max_cur
+  local klog="" nvme_dir dev max_hw max_cur
 
   section "Platform Identity"
-  printf 'Kernel: %s (%s)\n' "$(uname -r)" "$(uname -m)"
+  printf 'Kernel: %s (%s)\n' "$(uname -r)" "$(omarchy-hw-platform)"
   if [[ -r "$SYSFS/firmware/devicetree/base/compatible" ]]; then
-    dt_compat=$(tr '\0' ',' <"$SYSFS/firmware/devicetree/base/compatible" | sed 's/,$//')
-    printf 'DT compatible: %s\n' "$dt_compat"
+    printf 'DT compatible: %s\n' "$(tr '\0' ',' <"$SYSFS/firmware/devicetree/base/compatible" | sed 's/,$//')"
   fi
   if [[ -r "$SYSFS/firmware/devicetree/base/model" ]]; then
     printf 'DT model: %s\n' "$(tr -d '\0' <"$SYSFS/firmware/devicetree/base/model")"
   fi
-  if command -v pacman >/dev/null 2>&1; then
-    pacman -Q linux-omarchy linux-omarchy-dtbs 2>/dev/null | sed 's/^/Package: /' || true
-  fi
+  pacman -Q linux-omarchy linux-omarchy-dtbs 2>/dev/null | sed 's/^/Package: /' || true
   if [[ $REDACT == false && -r $PROC_CMDLINE ]]; then
     printf 'Cmdline: %s\n' "$(<"$PROC_CMDLINE")"
   fi
@@ -176,7 +180,7 @@ run_audit() {
     printf 'Deferred devices: %s\n' "${deferred:-none}"
   fi
 
-  if [[ $dt_compat == *qcom,* ]]; then
+  if omarchy-hw-aarch64-qualcomm; then
     section "Qualcomm LPASS Devlinks & Sleep Stats"
     if [[ -d "$SYSFS/class/devlink" ]]; then
       local macro_links swr_links
@@ -496,7 +500,8 @@ main() {
 
     section "Post-Stress Kernel Log Delta"
     if [[ -z $DMESG_FILE && -z $start_cursor ]]; then
-      echo "[WARN] journal cursor unavailable; skipping post-stress kernel log delta"
+      echo "[FAIL] journal cursor unavailable; cannot verify post-stress kernel log delta"
+      failed=1
     else
       local post_log
       if ! post_log=$(read_kernel_log "$start_cursor"); then

@@ -60,7 +60,20 @@ dmesg_log="$test_tmp/dmesg.log"
   done
 } >"$dmesg_log"
 
+mock_hw="$test_tmp/mock-hw"
+mkdir -p "$mock_hw"
+cat >"$mock_hw/omarchy-hw-platform" <<'SH'
+#!/bin/bash
+echo "aarch64-qualcomm"
+SH
+cat >"$mock_hw/omarchy-hw-aarch64-qualcomm" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$mock_hw"/*
+
 audit_out=$(
+  PATH="$mock_hw:$PATH" \
   OMARCHY_DEBUG_HW_SYSFS="$sys" \
   OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
   OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
@@ -85,6 +98,7 @@ pass "omarchy-debug-hw --audit handles large logs, devlinks, warnings, and unkno
 
 # 4. --redact hides cmdline and raw EDID.
 redacted_out=$(
+  PATH="$mock_hw:$PATH" \
   OMARCHY_DEBUG_HW_SYSFS="$sys" \
   OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
   OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
@@ -96,6 +110,7 @@ pass "omarchy-debug-hw --redact omits cmdline and raw EDID"
 
 # 5. Unavailable kernel log warns instead of reporting clean.
 missing_out=$(
+  PATH="$mock_hw:$PATH" \
   OMARCHY_DEBUG_HW_SYSFS="$sys" \
   OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
   OMARCHY_DEBUG_HW_DMESG_FILE="$test_tmp/does-not-exist.log" \
@@ -125,7 +140,7 @@ chmod +x "$mock_bin/pw-play"
 
 stress_out=$(
   work_dir="$guard_dir" \
-  PATH="$mock_bin:$PATH" \
+  PATH="$mock_bin:$mock_hw:$PATH" \
   OMARCHY_DEBUG_HW_SYSFS="$sys" \
   OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
   OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
@@ -146,7 +161,7 @@ exit 1
 SH
 chmod +x "$mock_bin/pw-play"
 
-if PATH="$mock_bin:$PATH" \
+if PATH="$mock_bin:$mock_hw:$PATH" \
   OMARCHY_DEBUG_HW_SYSFS="$sys" \
   OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
   OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
