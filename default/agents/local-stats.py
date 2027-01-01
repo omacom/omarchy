@@ -159,6 +159,8 @@ def get(port, path):
 # Definitions: 1517-1535,1639-1680,1716-1746,1754-1768,
 # 2437-2462,2541-2552,2789-2850,2955-3042,3314-3349,
 # 3574-3612,3670-3677,3810-3818.
+# v0.6.0 (d8123504) also injects --log-colors (server-models.cpp:527);
+# common/arg.cpp:3917-3932 consumes one value.
 # Equals forms are collector compatibility syntax; the pin accepts split only.
 WORKER_ARG_SCHEMA = (
   ('--alias', 1, ('-a',)),
@@ -186,6 +188,7 @@ WORKER_ARG_SCHEMA = (
   ('--control-vector', 1, ()),
   ('--control-vector-scaled', 1, ()),
   ('--control-vector-layer-range', 2, ()),
+  ('--log-colors', 1, ()),
   ('--jinja', 0, ()),
   ('--no-jinja', 0, ()),
   ('--metrics', 0, ()),

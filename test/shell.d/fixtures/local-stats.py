@@ -533,6 +533,18 @@ class RobustnessTests(StatsTests):
              for name in ('--jinja', '--no-jinja')]
     self._worker_request_cases(cases, 'JINJA_COMPAT_CASE')
 
+  def test_router_log_colors_worker_launch_admission(self):
+    # v0.6.0 routers pass --log-colors to their workers, even when off.
+    base = ['llama-server', '--host', '127.0.0.1', '--model', 'Model_Name=Exact.gguf',
+            '--ctx-size', '8192', '--alias', 'm', '--port', '9001', '--metrics', '--slots']
+    ready = base + ['--sleep-idle-seconds', '-1']
+    cases = [(color, ready + ['--log-colors', color], ready[1:] + ['--log-colors', color], True, True, 'm')
+             for color in ('on', 'off', 'auto')]
+    cases.append(('missing color', ready + ['--log-colors'], ready[1:], False, False, 'm'))
+    consumed = base + ['--log-colors', '--sleep-idle-seconds=-1']
+    cases.append(('color is not sleep policy', consumed, consumed[1:], True, False, 'm'))
+    self._worker_request_cases(cases, 'LOG_COLORS_CASE')
+
   def test_parallel_worker_launch_admission(self):
     # common/arg.cpp:2541-2552 at bed0a856: -np/--parallel consume one int.
     base = ['/synthetic/bin/llama-server', '--host', '127.0.0.1', '--jinja',
