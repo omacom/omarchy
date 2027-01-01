@@ -26,13 +26,13 @@ Usage:
 
 Options for `set`:
   --agent <name>         Agent to resume (defaults to omarchy-default-agent)
-  --gui                  Reopen the agent's desktop app (falls back to CLI if unavailable)
+  --gui                  Try the desktop app (CLI for agents without an app or prompt support)
   --cli                  Reopen in a terminal even when the agent prefers its desktop app
   --local-model <recipe> Resume it on this local model (pi), started if it isn't running
   --provider <id>        Resume it on this pay-as-you-go provider (OpenCode)
   --session <id>         Conversation or session ID to resume
   --continue             Continue the most recent session in the working directory
-  --dir <path>           Working directory (defaults to current directory)
+  --dir <path>           Working directory (use --cli to guarantee the folder)
   --prompt <text>        Prompt to send when the session reopens
   --prompt-file <path>   Read the prompt from a file
   --app-id=<id>          Terminal app-id (default: org.omarchy.agent)
@@ -63,21 +63,6 @@ has_account_registry() {
   esac
 }
 
-launch_mode_key_for() {
-  local agent=$1 account_id=${2:-}
-  case "$agent" in
-    claude | codex | agy | grok)
-      printf '%s/%s\n' "$agent" "${account_id:-main}"
-      ;;
-    cursor-agent)
-      printf 'cursor\n'
-      ;;
-    *)
-      printf '%s\n' "$agent"
-      ;;
-  esac
-}
-
 saved_launch_mode_for() {
   local launch_key=$1
   local modes_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
@@ -90,93 +75,28 @@ saved_launch_mode_for() {
   printf '%s\n' "$mode"
 }
 
-default_home_for() {
-  case "$1" in
-    claude | codex | grok) printf '%s/.%s\n' "$HOME" "$1" ;;
-    *) echo "" ;;
-  esac
-}
-
-resolve_account_for_home() {
-  local agent=$1 target_home=$2
-  [[ -n $target_home ]] || return 1
-  local norm_target
-  norm_target=$(realpath -m "$target_home" 2>/dev/null || printf '%s' "$target_home")
-  local list_json="" id="" home="" norm_home=""
-  list_json=$(omarchy-agent-account-state list "$agent" 2>/dev/null) || return 1
-  while IFS=$'\t' read -r id home; do
-    [[ -n $id && -n $home ]] || continue
-    norm_home=$(realpath -m "$home" 2>/dev/null || printf '%s' "$home")
-    if [[ $norm_home == "$norm_target" ]]; then
-      printf '%s\n' "$id"
-      return 0
+# A login home can change occupants. Match the terminal pin when arming,
+# then follow the saved desktop profile or account home across renames.
+resume_account() {
+  local agent=$1 lookup=$2 target=$3 desktop=${4:-} id home active primary info
+  if [[ $lookup == "login" ]]; then
+    target=$(realpath -m "${target:-$HOME/.$agent}") || return 1
+  fi
+  while IFS=$'\t' read -r id home active primary; do
+    case "$lookup" in
+      active) [[ $active == "1" ]] || continue ;;
+      login) [[ $(realpath -m "$home") == "$target" ]] || continue ;;
+      primary) [[ $primary == "1" ]] || continue ;;
+    esac
+    info=$(omarchy-agent-account-state desktop "$agent" "$id") || return 1
+    if [[ $lookup == "profile" ]]; then
+      jq -e --arg home "$target" --arg desktop "$desktop" '
+        ($home != "" and .home == $home) or ($desktop != "" and .desktopDir == $desktop)
+      ' <<<"$info" >/dev/null || continue
     fi
-  done < <(jq -r '.[0].accounts[]? | "\(.id // "")\t\(.home // "")"' <<<"$list_json" 2>/dev/null)
-  return 1
-}
-
-# Re-resolve a saved registered account by stable identity (primary flag,
-# immutable account home, or desktop profile dir) so renaming an account after
-# arming still targets the same profile and never routes to a reassigned ID.
-# Prints the resolved ID on stdout.
-# Exit codes: 0 = resolved, 1 = registry unavailable/legacy state, 2 = removed.
-resolve_live_account_id() {
-  local agent=$1 saved_primary=$2 saved_home=$3 saved_desktop_dir=$4
-  local list_json=""
-  list_json=$(omarchy-agent-account-state list "$agent" 2>/dev/null) || return 1
-  jq -e '.[0].accounts | type == "array" and length > 0' <<<"$list_json" >/dev/null 2>&1 || return 1
-
-  local id=""
-  if [[ $saved_primary == "true" ]]; then
-    id=$(jq -r '.[0].accounts[]? | select(.primary == true) | .id // empty' <<<"$list_json" 2>/dev/null | head -n 1 || true)
-    [[ -n $id ]] && { printf '%s\n' "$id"; return 0; }
-    return 2
-  fi
-
-  local norm_home="" norm_desktop=""
-  [[ -n $saved_home ]] && norm_home=$(realpath -m "$saved_home" 2>/dev/null || printf '%s' "$saved_home")
-  [[ -n $saved_desktop_dir ]] && norm_desktop=$(realpath -m "$saved_desktop_dir" 2>/dev/null || printf '%s' "$saved_desktop_dir")
-
-  if [[ -n $norm_home ]]; then
-    local cand_id="" cand_home="" norm_cand=""
-    while IFS=$'\t' read -r cand_id cand_home; do
-      [[ -n $cand_id && -n $cand_home ]] || continue
-      norm_cand=$(realpath -m "$cand_home" 2>/dev/null || printf '%s' "$cand_home")
-      if [[ $norm_cand == "$norm_home" ]]; then
-        printf '%s\n' "$cand_id"
-        return 0
-      fi
-    done < <(jq -r '.[0].accounts[]? | "\(.id // "")\t\(.home // "")"' <<<"$list_json" 2>/dev/null)
-  fi
-
-  # For seated providers (e.g. claude, agy) list .home reports the seated home
-  # (~/.claude or $HOME), so inspect each account's immutable desktop info.
-  if [[ -n $norm_home || -n $norm_desktop ]]; then
-    local cand_id="" info="" cand_home="" cand_desktop="" norm_cand_home="" norm_cand_desktop=""
-    while IFS= read -r cand_id; do
-      [[ -n $cand_id ]] || continue
-      info=$(omarchy-agent-account-state desktop "$agent" "$cand_id" 2>/dev/null || true)
-      [[ -n $info ]] || continue
-      cand_home=$(jq -r '.home // empty' <<<"$info" 2>/dev/null || true)
-      cand_desktop=$(jq -r '.desktopDir // empty' <<<"$info" 2>/dev/null || true)
-      if [[ -n $norm_home && -n $cand_home ]]; then
-        norm_cand_home=$(realpath -m "$cand_home" 2>/dev/null || printf '%s' "$cand_home")
-        if [[ $norm_cand_home == "$norm_home" ]]; then
-          printf '%s\n' "$cand_id"
-          return 0
-        fi
-      fi
-      if [[ -n $norm_desktop && -n $cand_desktop ]]; then
-        norm_cand_desktop=$(realpath -m "$cand_desktop" 2>/dev/null || printf '%s' "$cand_desktop")
-        if [[ $norm_cand_desktop == "$norm_desktop" ]]; then
-          printf '%s\n' "$cand_id"
-          return 0
-        fi
-      fi
-    done < <(jq -r '.[0].accounts[]? | .id // empty' <<<"$list_json" 2>/dev/null)
-    return 2
-  fi
-
+    jq --arg login "$home" '. + {login: $login}' <<<"$info"
+    return
+  done < <(omarchy-agent-account-state homes "$agent")
   return 1
 }
 
@@ -265,20 +185,12 @@ cmd_set() {
         agent=${2:?--agent needs a value}
         shift 2
         ;;
-      --gui)
-        if [[ $mode == "cli" ]]; then
+      --gui | --cli)
+        if [[ -n $mode && $mode != "${1#--}" ]]; then
           echo "Use either --gui or --cli, not both." >&2
           return 2
         fi
-        mode="gui"
-        shift
-        ;;
-      --cli)
-        if [[ $mode == "gui" ]]; then
-          echo "Use either --gui or --cli, not both." >&2
-          return 2
-        fi
-        mode="cli"
+        mode=${1#--}
         shift
         ;;
       --local-model)
@@ -416,65 +328,26 @@ cmd_set() {
     fi
   fi
 
-  local home_env account_env_value="" account_id="" launch_key=""
-  local account_primary=false account_home="" account_desktop_dir=""
-  local explicit_home_env=false pinned_default_home=false
+  local home_env account_env_value="" lookup=active profile=null info
   home_env=$(account_home_env_for "$agent")
   if [[ -n $home_env ]]; then
-    local pinned_env_var="OMARCHY_AGENT_${agent^^}_HOME"
-    if [[ -n ${!home_env:-} ]]; then
-      account_env_value=${!home_env}
-      explicit_home_env=true
-    elif [[ -n ${!pinned_env_var+x} ]]; then
-      account_env_value=${!pinned_env_var}
-      if [[ -n $account_env_value ]]; then
-        explicit_home_env=true
-      else
-        pinned_default_home=true
-      fi
+    local pin="OMARCHY_AGENT_${agent^^}_HOME"
+    if [[ -n ${!home_env:-} || -v $pin ]]; then
+      account_env_value=${!home_env:-${!pin:-}}
+      lookup=login
     else
       account_env_value=$(omarchy-agent-account-home "$agent" 2>/dev/null || true)
     fi
   fi
 
   if has_account_registry "$agent"; then
-    local desktop_info=""
-    if [[ $explicit_home_env == "true" ]]; then
-      account_id=$(resolve_account_for_home "$agent" "$account_env_value" 2>/dev/null || true)
-      if [[ -n $account_id ]]; then
-        desktop_info=$(omarchy-agent-account-state desktop "$agent" "$account_id" 2>/dev/null || true)
-      elif [[ $mode == "gui" ]]; then
-        echo "--gui requires a registered account; omit --gui to resume with custom $home_env in CLI." >&2
-        return 2
-      fi
-    elif [[ $pinned_default_home == "true" ]]; then
-      # An empty OMARCHY_AGENT_<AGENT>_HOME pins whichever account currently
-      # occupies the default home (~/.claude, ~/.codex, ~/.grok), which for
-      # seated providers like Claude may be a non-primary account.
-      local default_home=""
-      default_home=$(default_home_for "$agent")
-      account_id=$(resolve_account_for_home "$agent" "$default_home" 2>/dev/null || true)
-      if [[ -z $account_id ]]; then
-        local list_json=""
-        list_json=$(omarchy-agent-account-state list "$agent" 2>/dev/null || true)
-        account_id=$(jq -r '.[0].accounts[]? | select(.primary == true) | .id // empty' <<<"$list_json" 2>/dev/null | head -n 1 || true)
-        account_id=${account_id:-main}
-      fi
-      desktop_info=$(omarchy-agent-account-state desktop "$agent" "$account_id" 2>/dev/null || true)
-    else
-      desktop_info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
-    fi
-    if [[ -n $desktop_info ]]; then
-      [[ -n $account_id ]] || account_id=$(jq -r '.id // empty' <<<"$desktop_info" 2>/dev/null || true)
-      launch_key=$(jq -r '.launchKey // empty' <<<"$desktop_info" 2>/dev/null || true)
-      if jq -e '.primary == true' <<<"$desktop_info" >/dev/null 2>&1; then
-        account_primary=true
-      fi
-      account_home=$(jq -r '.home // empty' <<<"$desktop_info" 2>/dev/null || true)
-      account_desktop_dir=$(jq -r '.desktopDir // empty' <<<"$desktop_info" 2>/dev/null || true)
+    if info=$(resume_account "$agent" "$lookup" "$account_env_value"); then
+      profile=$(jq '{primary, home, desktopDir}' <<<"$info")
+    elif [[ $mode == "gui" ]]; then
+      echo "--gui requires a registered account. Omit --gui to resume with a custom home in CLI." >&2
+      return 2
     fi
   fi
-  [[ -n $launch_key ]] || launch_key=$(launch_mode_key_for "$agent" "$account_id")
 
   local armed_at state_json
   armed_at=$(date -Iseconds)
@@ -491,11 +364,7 @@ cmd_set() {
     --arg app_id "$app_id" \
     --arg account_env_name "$home_env" \
     --arg account_env_value "$account_env_value" \
-    --arg account_id "$account_id" \
-    --argjson account_primary "$account_primary" \
-    --arg account_home "$account_home" \
-    --arg account_desktop_dir "$account_desktop_dir" \
-    --arg launch_key "$launch_key" \
+    --argjson profile "$profile" \
     --arg armed_at "$armed_at" \
     --argjson every_login "$every_login" \
     '{
@@ -510,11 +379,7 @@ cmd_set() {
       app_id: $app_id,
       account_env_name: $account_env_name,
       account_env_value: $account_env_value,
-      account_id: $account_id,
-      account_primary: $account_primary,
-      account_home: $account_home,
-      account_desktop_dir: $account_desktop_dir,
-      launch_key: $launch_key,
+      profile: $profile,
       armed_at: $armed_at,
       every_login: $every_login
     }')
@@ -613,9 +478,10 @@ cmd_run() {
   fi
 
   local agent mode local_model provider session continue_last dir prompt app_id
-  local account_env_name account_env_value account_id account_primary account_home account_desktop_dir launch_key
+  local account_env_name account_env_value account_id="" launch_key info
   agent=$(jq -r '.agent' <<<"$state_json")
-  mode=$(jq -r '.mode // ""' <<<"$state_json")
+  # Resumes armed before desktop support have no profile and always ran in a terminal.
+  mode=$(jq -r '.mode // "cli"' <<<"$state_json")
   local_model=$(jq -r '.local_model // ""' <<<"$state_json")
   provider=$(jq -r '.provider // ""' <<<"$state_json")
   session=$(jq -r '.session // ""' <<<"$state_json")
@@ -625,44 +491,6 @@ cmd_run() {
   app_id=$(jq -r '.app_id // "org.omarchy.agent"' <<<"$state_json")
   account_env_name=$(jq -r '.account_env_name // ""' <<<"$state_json")
   account_env_value=$(jq -r '.account_env_value // ""' <<<"$state_json")
-  account_id=$(jq -r '.account_id // ""' <<<"$state_json")
-  account_primary=$(jq -r '.account_primary // false' <<<"$state_json")
-  account_home=$(jq -r '.account_home // ""' <<<"$state_json")
-  account_desktop_dir=$(jq -r '.account_desktop_dir // ""' <<<"$state_json")
-  launch_key=$(jq -r '.launch_key // ""' <<<"$state_json")
-
-  if has_account_registry "$agent" && [[ $account_primary == "true" || -n $account_home || -n $account_desktop_dir ]]; then
-    local live_id="" resolve_rc=0
-    live_id=$(resolve_live_account_id "$agent" "$account_primary" "$account_home" "$account_desktop_dir") || resolve_rc=$?
-    if (( resolve_rc == 0 )) && [[ -n $live_id ]]; then
-      account_id=$live_id
-      local live_info="" live_launch_key=""
-      live_info=$(omarchy-agent-account-state desktop "$agent" "$account_id" 2>/dev/null || true)
-      if [[ -n $live_info ]]; then
-        live_launch_key=$(jq -r '.launchKey // empty' <<<"$live_info" 2>/dev/null || true)
-        [[ -n $live_launch_key ]] && launch_key=$live_launch_key
-      fi
-      if [[ -n $account_env_name ]]; then
-        local live_list="" live_login_home="" default_home="" norm_live="" norm_default=""
-        live_list=$(omarchy-agent-account-state list "$agent" 2>/dev/null || true)
-        live_login_home=$(jq -r --arg id "$account_id" '.[0].accounts[]? | select(.id == $id) | .home // empty' <<<"$live_list" 2>/dev/null | head -n 1 || true)
-        if [[ -n $live_login_home ]]; then
-          default_home=$(default_home_for "$agent")
-          norm_live=$(realpath -m "$live_login_home" 2>/dev/null || printf '%s' "$live_login_home")
-          norm_default=$(realpath -m "$default_home" 2>/dev/null || printf '%s' "$default_home")
-          if [[ -n $default_home && $norm_live == "$norm_default" ]]; then
-            account_env_value=""
-          else
-            account_env_value=$live_login_home
-          fi
-        fi
-      fi
-    elif (( resolve_rc == 2 )); then
-      echo "Saved $agent account no longer exists." >&2
-      return 1
-    fi
-  fi
-  [[ -n $launch_key ]] || launch_key=$(launch_mode_key_for "$agent" "$account_id")
 
   if [[ -n $dir ]]; then
     if [[ ! -d $dir ]]; then
@@ -683,19 +511,29 @@ cmd_run() {
     nm-online -q -t 30 || true
   fi
 
-  local try_gui=false
-  if [[ $mode == "gui" ]]; then
-    try_gui=true
-  elif [[ -z $mode && -z $local_model && -z $provider && -z $session && $continue_last != "true" ]]; then
-    # When an explicit CLI config home did not resolve to a registered account
-    # ID, stay on CLI so --account-home preserves that exact profile directory.
-    if [[ -z $account_env_value || -n $account_id ]] &&
-      [[ $(saved_launch_mode_for "$launch_key") == "gui" ]]; then
-      try_gui=true
+  launch_key=$agent
+  [[ $agent == "cursor-agent" ]] && launch_key=cursor
+  if jq -e '.profile != null' <<<"$state_json" >/dev/null; then
+    local lookup=profile home desktop
+    jq -e '.profile.primary' <<<"$state_json" >/dev/null && lookup=primary
+    home=$(jq -r '.profile.home' <<<"$state_json")
+    desktop=$(jq -r '.profile.desktopDir' <<<"$state_json")
+    if ! info=$(resume_account "$agent" "$lookup" "$home" "$desktop"); then
+      echo "Saved $agent account is no longer registered." >&2
+      return 1
     fi
+    account_id=$(jq -r '.id' <<<"$info")
+    launch_key=$(jq -r '.launchKey' <<<"$info")
+    if [[ $agent == "claude" ]]; then
+      account_env_value=$(jq -r '.login' <<<"$info")
+      [[ $account_env_value == "$HOME/.claude" ]] && account_env_value=""
+    fi
+  elif has_account_registry "$agent"; then
+    mode=cli
   fi
 
-  if [[ $try_gui == "true" ]]; then
+  if [[ $mode == "gui" ]] || { [[ -z $mode && -z $local_model && -z $provider && -z $session && $continue_last != "true" ]] &&
+    [[ $(saved_launch_mode_for "$launch_key") == "gui" ]]; }; then
     local desktop_args=("$agent")
     [[ -n $account_id ]] && desktop_args+=(--account "$account_id")
     [[ -n $dir ]] && desktop_args+=(--dir "$dir")
@@ -707,6 +545,7 @@ cmd_run() {
   fi
 
   local agent_args=(--agent "$agent" --app-id="$app_id" --cli)
+  [[ $agent == "agy" && -n $account_id ]] && agent_args+=(--account "$account_id")
   [[ -n $dir ]] && agent_args+=(--dir "$dir")
   if [[ -n $local_model ]]; then
     agent_args+=(--local-model "$local_model")
