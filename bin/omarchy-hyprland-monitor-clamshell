@@ -326,8 +326,15 @@ disable_internal() {
 omarchy-hyprland-monitor-internal recover >/dev/null 2>&1 || true
 omarchy-hyprland-monitor-internal-mirror recover >/dev/null 2>&1 || true
 
-if omarchy-hw-clamshell && omarchy-hyprland-monitor-external-active; then
-  disable_internal
+if omarchy-hw-clamshell; then
+  # A missed query during a modeset (2) would drop the rule and force two
+  # reloads when the display returns. Leave it alone until the next sync.
+  state=0
+  omarchy-hyprland-monitor-external-active || state=$?
+  case $state in
+    0) disable_internal ;;
+    1) enable_internal ;;
+  esac
 else
   enable_internal
 fi

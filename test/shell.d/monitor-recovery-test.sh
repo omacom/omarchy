@@ -62,3 +62,37 @@ recover_mirror '[{"name":"HDMI-A-1","disabled":false}]'
 recover_mirror '[{"name":"FALLBACK","disabled":false}]'
 [[ ! -e $mirror && -s $external_tmp/reloads ]] || fail "mirror recovery clears the rule after a confirmed unplug"
 pass "mirror recovery waits for a confirmed unplug"
+
+# With the lid closed and the cable still connected, losing one monitor reply
+# must not remove the clamshell rule and recreate it on the next poll (#9368).
+mkdir -p "$external_tmp/lid/LID" "$external_tmp/drm/card0-DP-1"
+echo 'state: closed' >"$external_tmp/lid/LID/state"
+echo connected >"$external_tmp/drm/card0-DP-1/status"
+clamshell="${mirror%/*}/internal-monitor-clamshell.lua"
+docked='[{"name":"eDP-1","disabled":true},{"name":"DP-1","disabled":false}]'
+
+sync_clamshell() {
+  HOME="$external_tmp" XDG_STATE_HOME="$external_tmp/.local/state" \
+    OMARCHY_ACPI_LID_PATH="$external_tmp/lid" OMARCHY_DRM_PATH="$external_tmp/drm" \
+    PATH="$external_tmp:$ROOT/bin:$PATH" OMARCHY_TEST_MONITORS="$1" "$ROOT/bin/omarchy-hyprland-monitor-clamshell"
+}
+
+sync_clamshell "$docked"
+[[ -s $clamshell ]] || fail "clamshell mode disables the panel while docked"
+: >"$external_tmp/reloads"
+OMARCHY_TEST_HYPRCTL_FAIL=1 sync_clamshell ''
+sync_clamshell ''
+sync_clamshell "$docked"
+[[ -s $clamshell && ! -s $external_tmp/reloads ]] ||
+  fail "a missed monitor query must not cycle the panel while docked"
+sync_clamshell '[{"name":"eDP-1","disabled":true},{"name":"FALLBACK","disabled":false}]'
+[[ ! -e $clamshell && -s $external_tmp/reloads ]] ||
+  fail "clamshell recovery restores the panel when no external display is active"
+
+sync_clamshell "$docked"
+: >"$external_tmp/reloads"
+echo 'state: open' >"$external_tmp/lid/LID/state"
+OMARCHY_TEST_HYPRCTL_FAIL=1 sync_clamshell ''
+[[ ! -e $clamshell && -s $external_tmp/reloads ]] ||
+  fail "opening the lid clears the clamshell rule even when Hyprland cannot answer"
+pass "clamshell recovery keeps the panel off across missed monitor queries"
