@@ -133,6 +133,11 @@ func TestRelay(t *testing.T) {
 	if _, err := one.newTab(false); err != nil || !browser.got("S1 Page.getFrameTree") {
 		t.Errorf("a new tab was not waited for: %v", err)
 	}
+	two.home = filepath.Join(dir, "missing")
+	if _, err := two.newTab(true); err == nil {
+		t.Error("a new tab was handed out without saving its number")
+	}
+	two.home = dir
 	// A page the browser opens is held until it holds its file choosers and is kept awake, then let go, and keeps that session.
 	call(two, "Open", nil, "")
 	call(two, "Worker", nil, "")

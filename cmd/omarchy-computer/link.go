@@ -276,10 +276,13 @@ func (c *link) newTab(behind bool) (*tab, error) {
 		return nil, err
 	}
 	all, err := c.pages()
+	if err != nil {
+		return nil, err
+	}
 	created := text(fields(raw)["targetId"])
 	at := slices.IndexFunc(all, func(t target) bool { return t.ID == created })
 	if at < 0 {
-		return nil, errors.Join(err, fail("The browser opened no tab"))
+		return nil, fail("The browser opened no tab")
 	}
 	t, err := c.attach(all[at])
 	if err == nil {
