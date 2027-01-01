@@ -1180,7 +1180,7 @@ func (s *SharedSnapshot) getClaudeStore(projects string, useIndex, reread bool) 
 	return s.claudeScans.get(key, func() *claudeParsedStore {
 		var loaded *claudeParsedStore
 		s.withScanSlot(func() {
-			loaded = loadClaudeParsedStore(projects, useIndex, reread || s.RereadClaude)
+			loaded = loadClaudeParsedStore(projects, useIndex, reread || s.Reread)
 		})
 		return loaded
 	})

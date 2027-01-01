@@ -454,12 +454,15 @@ func qwenTrustedTime(values ...any) (any, bool) {
 	return nil, !present
 }
 
-func loadQwenHarnessSnapshot() *qwenHarnessSnapshot {
+func loadQwenHarnessSnapshot(reread bool) *qwenHarnessSnapshot {
 	snap := &qwenHarnessSnapshot{byOwner: map[string][]UsageRow{}, complete: true}
 	rc := loadQwenRouteConfig(qwenHome())
 
 	indexPath := diskIndexPath("qwen-index", strings.Join(QwenHarnessSources(), "\x00"))
-	prevIndex := loadDiskIndex[qwenIndexEntry](indexPath, qwenIndexVersion, nil)
+	prevIndex := map[string]qwenIndexEntry{}
+	if !reread {
+		prevIndex = loadDiskIndex[qwenIndexEntry](indexPath, qwenIndexVersion, nil)
+	}
 	currIndex := make(map[string]qwenIndexEntry, len(prevIndex))
 	indexDirty := false
 
@@ -617,12 +620,12 @@ func QwenHarnessRows(snap *SharedSnapshot, owner string) ([]UsageRow, bool) {
 	if snap != nil {
 		snap.qwenOnce.Do(func() {
 			snap.withScanSlot(func() {
-				snap.qwenSnap = loadQwenHarnessSnapshot()
+				snap.qwenSnap = loadQwenHarnessSnapshot(snap.Reread)
 			})
 		})
 		qs = snap.qwenSnap
 	} else {
-		qs = loadQwenHarnessSnapshot()
+		qs = loadQwenHarnessSnapshot(false)
 	}
 	return qs.byOwner[owner], qs.complete
 }

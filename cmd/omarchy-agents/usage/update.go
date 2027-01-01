@@ -202,6 +202,7 @@ func RunCollect(agent string, args []string) int {
 		fmt.Fprintf(os.Stderr, "omarchy-agent-usage-%s: %v\n", agent, err)
 		return 2
 	}
+	opts.Snapshot = NewSharedSnapshot(opts.Reread)
 	rec, err := Agents[agent](opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "omarchy-agent-usage-%s: %v\n", agent, err)

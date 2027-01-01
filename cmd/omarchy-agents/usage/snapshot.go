@@ -39,7 +39,7 @@ type claudeScanKey struct {
 // ONCE across all 23 collectors, with bounded concurrency and idle priority.
 type SharedSnapshot struct {
 	ReuseCodex        bool
-	RereadClaude      bool
+	Reread            bool
 	preferCodexNative bool
 
 	scanSem     chan struct{}
@@ -86,9 +86,9 @@ type SharedSnapshot struct {
 
 func NewSharedSnapshot(reread bool) *SharedSnapshot {
 	return &SharedSnapshot{
-		ReuseCodex:   !reread,
-		RereadClaude: reread,
-		scanSem:      make(chan struct{}, 2),
+		ReuseCodex: !reread,
+		Reread:     reread,
+		scanSem:    make(chan struct{}, 2),
 	}
 }
 

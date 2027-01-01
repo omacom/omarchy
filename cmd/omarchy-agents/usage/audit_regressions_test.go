@@ -265,7 +265,7 @@ func TestQwenPersistentIndexPreservesUndatedMtimeAndTailResumes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	snap1 := loadQwenHarnessSnapshot()
+	snap1 := loadQwenHarnessSnapshot(false)
 	if !snap1.complete || len(snap1.byOwner["qwen"]) != 2 {
 		t.Fatalf("first qwen scan failed: complete=%v rows=%+v", snap1.complete, snap1.byOwner["qwen"])
 	}
@@ -286,7 +286,7 @@ func TestQwenPersistentIndexPreservesUndatedMtimeAndTailResumes(t *testing.T) {
 	}
 	f.Close()
 
-	snap2 := loadQwenHarnessSnapshot()
+	snap2 := loadQwenHarnessSnapshot(false)
 	if !snap2.complete || len(snap2.byOwner["qwen"]) != 3 {
 		t.Fatalf("second qwen scan failed: complete=%v rows=%+v", snap2.complete, snap2.byOwner["qwen"])
 	}
@@ -337,7 +337,7 @@ func TestVibeIndexDeepEqualAndEACCES(t *testing.T) {
 	if err := WriteJSON(filepath.Join(sessDir, "meta.json"), meta); err != nil {
 		t.Fatal(err)
 	}
-	snap1 := loadVibeHarnessSnapshot()
+	snap1 := loadVibeHarnessSnapshot(false)
 	if !snap1.complete || len(snap1.byOwner["vibe"]) != 1 || snap1.byOwner["vibe"][0].InputTokens != 120 {
 		t.Fatalf("vibe scan failed: complete=%v rows=%+v", snap1.complete, snap1.byOwner["vibe"])
 	}
@@ -350,7 +350,7 @@ func TestVibeIndexDeepEqualAndEACCES(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer os.Chmod(saveDir, 0o755)
-		snap2 := loadVibeHarnessSnapshot()
+		snap2 := loadVibeHarnessSnapshot(false)
 		if snap2.complete {
 			t.Fatal("expected unreadable vibe save_dir to set complete=false")
 		}
@@ -936,7 +936,7 @@ func TestQwenMidFileRewriteInvalidatesTailResume(t *testing.T) {
 	if err := os.WriteFile(chatFile, []byte(mkRec("r1", 100)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	snap1 := loadQwenHarnessSnapshot()
+	snap1 := loadQwenHarnessSnapshot(false)
 	if !snap1.complete || len(snap1.byOwner["qwen"]) != 1 || snap1.byOwner["qwen"][0].InputTokens != 100 {
 		t.Fatalf("first qwen scan failed: %+v", snap1.byOwner["qwen"])
 	}
@@ -944,7 +944,7 @@ func TestQwenMidFileRewriteInvalidatesTailResume(t *testing.T) {
 	if err := os.WriteFile(chatFile, []byte(rewritten), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	snap2 := loadQwenHarnessSnapshot()
+	snap2 := loadQwenHarnessSnapshot(false)
 	var sumIn int64
 	for _, r := range snap2.byOwner["qwen"] {
 		sumIn += r.InputTokens
