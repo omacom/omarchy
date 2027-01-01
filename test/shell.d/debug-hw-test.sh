@@ -166,6 +166,13 @@ exit 0
 SH
 chmod +x "$mock_bin/pw-play"
 
+cpu="$sys/devices/system/cpu"
+mkdir -p "$cpu"/cpu{0,1}/cpufreq
+echo 1438000 >"$cpu/cpu0/cpufreq/cpuinfo_avg_freq"
+echo 3417000 >"$cpu/cpu0/cpufreq/scaling_cur_freq"
+echo 0 >"$cpu/cpu1/cpufreq/cpuinfo_avg_freq"
+echo 2200000 >"$cpu/cpu1/cpufreq/scaling_cur_freq"
+
 stress_out=$(
   work_dir="$guard_dir" \
   PATH="$mock_bin:$mock_hw:$PATH" \
@@ -177,6 +184,7 @@ stress_out=$(
 )
 [[ -d $guard_dir ]] || fail "stress run did not delete unrelated work_dir from environment"
 grep -Fq '[PASS] CPU fork churn:' <<<"$stress_out" || fail "stress ran fork churn" "$stress_out"
+grep -Fq 'post_max_freq=2200MHz' <<<"$stress_out" || fail "stress prefers measured clocks and falls back per CPU" "$stress_out"
 grep -Fq '[PASS] Quiet audio playback (sink=' <<<"$stress_out" || fail "stress ran audio check" "$stress_out"
 grep -Fq '[PASS] 0 matching kernel warnings/errors during stress' <<<"$stress_out" || fail "stress checked kernel log delta" "$stress_out"
 pass "omarchy-debug-hw --stress succeeds cleanly and preserves unrelated env work_dir"
