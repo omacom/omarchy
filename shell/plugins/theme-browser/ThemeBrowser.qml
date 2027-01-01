@@ -21,6 +21,8 @@ Item {
   property var installed: []
   property string mode: "all"
   property string sort: "trending"
+  property bool superOnly: false
+  readonly property bool hasSuperthemes: themes.some(theme => theme.supertheme === true)
   property bool failed: false
 
   // The theme last installed or switched to, and why that failed if it did.
@@ -43,7 +45,7 @@ Item {
     { value: "newest", label: I18n.t("themeBrowser.newest"), tooltip: "Ctrl+S" },
     { value: "stars", label: I18n.t("themeBrowser.stars"), tooltip: "Ctrl+S" }
   ]
-  readonly property var visibleThemes: ThemeBrowserModel.visible(themes, searchInput.text, mode, sort)
+  readonly property var visibleThemes: ThemeBrowserModel.visible(themes, searchInput.text, mode, sort, superOnly)
   readonly property var current: visibleThemes[grid.currentIndex] || null
   readonly property bool inUse: !!current && current.name === String(activeTheme.text || "").trim()
   readonly property bool isTarget: !!current && current.name === target
@@ -58,6 +60,7 @@ Item {
   function open(payload) {
     searchInput.text = ""
     mode = "all"
+    superOnly = false
     error = ""
     opened = true
     showFirst()
@@ -151,6 +154,8 @@ Item {
     return options[(index + 1) % options.length].value
   }
 
+  onHasSuperthemesChanged: if (!hasSuperthemes) superOnly = false
+  onSuperOnlyChanged: showFirst()
   onModeChanged: showFirst()
   onSortChanged: showFirst()
 
@@ -241,6 +246,7 @@ Item {
           else if (event.key === Qt.Key_Home) root.move(-root.themes.length)
           else if (event.key === Qt.Key_End) root.move(root.themes.length)
           else if (event.key === Qt.Key_Tab) root.mode = root.next(root.modes, root.mode)
+          else if (event.key === Qt.Key_T && control && root.hasSuperthemes) root.superOnly = !root.superOnly
           else if (event.key === Qt.Key_S && control) root.sort = root.next(root.sorts, root.sort)
           else if (event.key === Qt.Key_O && control) root.openPage()
           else event.accepted = false
@@ -253,13 +259,16 @@ Item {
         anchors.topMargin: card.contentTopInset
         anchors.leftMargin: card.contentLeftInset
         anchors.rightMargin: card.contentRightInset
-        height: Math.max(searchInput.height, filters.height)
+        // Leave room to type even when the translated filter labels are long.
+        readonly property bool stackFilters: superButton.visible && width < filters.width + superButton.width + Style.space(200)
+        readonly property int searchHeight: Math.max(searchInput.height, superButton.visible ? superButton.height : 0, stackFilters ? 0 : filters.height)
+        height: searchHeight + (stackFilters ? Style.spacing.lg + filters.height : 0)
 
         Text {
           id: searchGlyph
           textFormat: Text.PlainText
           anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
+          anchors.verticalCenter: searchInput.verticalCenter
           text: "\uf002"
           color: root.foreground
           opacity: 0.6
@@ -272,9 +281,9 @@ Item {
           keyHandler: keyCatcher
           anchors.left: searchGlyph.right
           anchors.leftMargin: Style.spacing.xl
-          anchors.right: filters.left
+          anchors.right: superButton.visible ? superButton.left : filters.left
           anchors.rightMargin: Style.spacing.xl
-          anchors.verticalCenter: parent.verticalCenter
+          y: (header.searchHeight - height) / 2
           color: root.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.title
@@ -294,10 +303,29 @@ Item {
           elide: Text.ElideRight
         }
 
+        Button {
+          id: superButton
+          anchors.right: header.stackFilters ? parent.right : filters.left
+          anchors.rightMargin: header.stackFilters ? 0 : Style.spacing.huge
+          y: (header.searchHeight - height) / 2
+          visible: root.hasSuperthemes
+          selected: root.superOnly
+          bordered: true
+          foreground: root.foreground
+          accent: root.accent
+          background: root.background
+          fontFamily: root.fontFamily
+          iconText: "\uf0e7"
+          iconSize: Style.font.body
+          text: I18n.t("themeBrowser.super")
+          tooltipText: I18n.t("themeBrowser.superOnly") + "  Ctrl+T"
+          onClicked: root.superOnly = !root.superOnly
+        }
+
         Row {
           id: filters
           anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
+          anchors.bottom: parent.bottom
           spacing: Style.spacing.huge
 
           ButtonGroup {
@@ -440,6 +468,7 @@ Item {
           Preview {
             theme: root.current
             size: 1200
+            showLabel: true
             width: parent.width
           }
 
@@ -595,6 +624,8 @@ Item {
   }
 
   component Preview: Rectangle {
+    id: preview
+    property bool showLabel: false
     property var theme: null
     property int size: 480
 
@@ -608,6 +639,28 @@ Item {
       source: parent.theme && root.opened ? parent.theme.preview + "/" + parent.size + ".webp" : ""
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
+    }
+
+    Rectangle {
+      visible: preview.theme?.supertheme === true
+      anchors { left: parent.left; top: parent.top; margins: Style.spacing.lg }
+      color: root.foreground
+      radius: Style.cornerRadius
+      width: Math.min(preview.width - Style.spacing.lg * 2, badge.implicitWidth + Style.spacing.lg * 2)
+      height: badge.implicitHeight + Style.spacing.sm * 2
+
+      Text {
+        id: badge
+        anchors.centerIn: parent
+        textFormat: Text.PlainText
+        width: parent.width - Style.spacing.lg * 2
+        elide: Text.ElideRight
+        text: preview.showLabel ? "\uf0e7  " + I18n.t("themeBrowser.supertheme") : "\uf0e7"
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        font.bold: true
+        color: Qt.alpha(root.background, 1)
+      }
     }
   }
 }

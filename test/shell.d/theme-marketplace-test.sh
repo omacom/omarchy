@@ -98,12 +98,15 @@ mkdir -p "$theme"
 pass "a theme of the user's own is never replaced"
 
 jq -n --arg commit "$first" '{themes: [
-  {slug: "dune", name: "Dune", author: {login: "paul"}, mode: "dark", hue: "orange", stars: 1, added_at: "2026-01-01", tags: ["sand"], $commit},
+  {slug: "dune", name: "Dune", author: {login: "paul"}, mode: "dark", modes: ["dark", "light"], supertheme: true, hue: "orange", stars: 1, added_at: "2026-01-01", tags: ["sand"], $commit},
   {slug: "../up", name: "Up", author: {login: "x"}, mode: "dark", hue: "red", stars: 1, added_at: "2026-01-01", tags: [], $commit}
 ]}' >"$site/catalog.json"
 echo '{"themes": {"dune": {"total": 9, "week": 7}}}' >"$site/metrics.json"
-[[ $(omarchy-theme-catalog | jq -c 'map([.name, .installs, .recent, .words])') == '[["dune",9,7,"dune dune paul orange sand"]]' ]] ||
+[[ $(omarchy-theme-catalog | jq -c 'map([.name, .installs, .recent, .words])') == '[["dune",9,7,"dune dune paul orange sand supertheme"]]' ]] ||
   fail "the catalog lists the themes that can be installed" "$(omarchy-theme-catalog)"
+
+[[ $(omarchy-theme-catalog | jq -c '.[0] | [.modes, .supertheme]') == '[["dark","light"],true]' ]] ||
+  fail "the catalog keeps both modes and the supertheme marker"
 
 echo '<html>Sign in to the Wi-Fi</html>' >"$site/catalog.json"
 touch -d '2 hours ago' "$XDG_CACHE_HOME/omarchy/theme-catalog/themes.json"
@@ -124,4 +127,9 @@ assertEqual(titles('', 'all', 'newest'), 'New Hot Old', 'newest is by the day li
 assertEqual(titles('', 'all', 'stars'), 'Old New Hot', 'stars is by stars')
 assertEqual(titles('AMBER sand', 'all', 'trending'), 'Old', 'a search finds every word')
 assertEqual(titles('', 'light', 'trending'), 'New', 'a mode leaves out the other')
+themes[0].modes = ['dark', 'light']
+themes[0].supertheme = true
+assertEqual(titles('', 'light', 'trending'), 'Old New', 'dual-mode themes also appear under their second mode')
+assertEqual(titles('amber', 'dark', 'trending', true), 'Old', 'superthemes combine with mode and search')
+assertEqual(titles('teal', 'light', 'newest', true), '', 'a supertheme still has to match the search')
 JS
