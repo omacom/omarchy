@@ -708,6 +708,7 @@
   "voice.brainUnavailable": "Be kell állítania egy ügynököt, hogy erre válaszolni tudjak.",
   "voice.brainWarming": "A helyi hangagy még készül.",
   "voice.cleanupDeferred": "Az előző hang még telepítve van. A tisztítás újra megpróbálható, miután leállt vagy már nincs használatban.",
+  "voice.commandFailed": "Ez nem működött. %1",
   "voice.confirmAgent": "%1 A folytatáshoz mondja, hogy igen.",
   "voice.confirmAnswers": "igen|igen kérem|igen megerősítem|megerősítem|megerősítem azt",
   "voice.confirmQuestion": "Biztos benne, hogy %1? A folytatáshoz mondja, hogy igen, a megszakításhoz pedig azt, hogy nem.",

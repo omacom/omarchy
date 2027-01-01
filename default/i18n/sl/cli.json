@@ -726,6 +726,7 @@
   "voice.brainUnavailable": "Da bom lahko odgovoril na to, boste morali nastaviti agenta.",
   "voice.brainWarming": "Lokalni glasovni možgani se še pripravljajo.",
   "voice.cleanupDeferred": "Prejšnji glas je še vedno nameščen. Čiščenje lahko poskusite znova, ko se ustavi ali ni več v uporabi.",
+  "voice.commandFailed": "To ni delovalo. %1",
   "voice.confirmAgent": "%1 Recite »da« za nadaljevanje.",
   "voice.confirmAnswers": "da|da prosim|da potrdi|potrdi|potrdi to",
   "voice.confirmQuestion": "Ali res želite %1? Recite »da« za nadaljevanje ali »ne« za preklic.",

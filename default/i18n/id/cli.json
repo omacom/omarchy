@@ -699,6 +699,7 @@
   "voice.brainUnavailable": "Anda perlu menyiapkan agen agar saya bisa menjawab itu.",
   "voice.brainWarming": "Otak suara lokal masih bersiap.",
   "voice.cleanupDeferred": "Suara sebelumnya masih terinstal. Pembersihan dapat dicoba lagi setelah berhenti atau tidak lagi digunakan.",
+  "voice.commandFailed": "Itu tidak berhasil. %1",
   "voice.confirmAgent": "%1 Ucapkan ya untuk melanjutkan.",
   "voice.confirmAnswers": "ya|ya silakan|ya konfirmasi|konfirmasi|konfirmasikan",
   "voice.confirmQuestion": "Anda yakin ingin %1? Ucapkan ya untuk melanjutkan, atau tidak untuk membatalkan.",

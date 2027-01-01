@@ -717,6 +717,7 @@
   "voice.brainUnavailable": "Va trebui să configurați un agent ca să pot răspunde la asta.",
   "voice.brainWarming": "Creierul vocal local încă se pregătește.",
   "voice.cleanupDeferred": "Vocea anterioară este încă instalată. Curățarea poate fi reîncercată după ce se oprește sau nu mai este folosită.",
+  "voice.commandFailed": "Nu a funcționat. %1",
   "voice.confirmAgent": "%1 Spuneți da pentru a continua.",
   "voice.confirmAnswers": "da|da te rog|da confirm|confirm|confirm asta",
   "voice.confirmQuestion": "Sigur doriți să %1? Spuneți da pentru a continua sau nu pentru a anula.",

@@ -717,6 +717,7 @@
   "voice.brainUnavailable": "צריך להגדיר סוכן כדי שאוכל לענות על כך.",
   "voice.brainWarming": "המוח הקולי המקומי עדיין מתכונן.",
   "voice.cleanupDeferred": "הקול הקודם עדיין מותקן. ניתן לנסות שוב את הניקוי לאחר שייפסק או לא יהיה עוד בשימוש.",
+  "voice.commandFailed": "זה לא עבד. %1",
   "voice.confirmAgent": "%1 אמור כן כדי להמשיך.",
   "voice.confirmAnswers": "כן|כן בבקשה|כן אשר|אשר|אשר זאת",
   "voice.confirmQuestion": "האם באמת %1? כדי להמשיך יש לומר כן, וכדי לבטל יש לומר לא.",

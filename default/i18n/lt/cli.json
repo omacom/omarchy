@@ -717,6 +717,7 @@
   "voice.brainUnavailable": "Turėsite nustatyti agentą, kad galėčiau į tai atsakyti.",
   "voice.brainWarming": "Vietinės balso smegenys vis dar ruošiasi.",
   "voice.cleanupDeferred": "Ankstesnis balsas vis dar įdiegtas. Valymą galima bandyti dar kartą, kai jis sustos arba nebebus naudojamas.",
+  "voice.commandFailed": "Nepavyko. %1",
   "voice.confirmAgent": "%1 Sakykite taip, kad tęstumėte.",
   "voice.confirmAnswers": "taip|taip, prašau|taip, patvirtinu|patvirtinu|patvirtinu tai",
   "voice.confirmQuestion": "Ar tikrai norite %1? Sakykite taip, kad tęstumėte, arba ne, kad atšauktumėte.",

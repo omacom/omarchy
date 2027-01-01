@@ -717,6 +717,7 @@
   "voice.brainUnavailable": "Lai es varētu atbildēt, jums jāiestata aģents.",
   "voice.brainWarming": "Lokālās balss smadzenes vēl gatavojas.",
   "voice.cleanupDeferred": "Iepriekšējā balss joprojām ir instalēta. Tīrīšanu var mēģināt vēlreiz, kad tā būs apturēta vai vairs netiks lietota.",
+  "voice.commandFailed": "Tas neizdevās. %1",
   "voice.confirmAgent": "%1 Sakiet jā, lai turpinātu.",
   "voice.confirmAnswers": "jā|jā, lūdzu|jā, apstiprinu|apstiprinu|apstiprinu to",
   "voice.confirmQuestion": "Vai tiešām vēlaties %1? Sakiet jā, lai turpinātu, vai nē, lai atceltu.",

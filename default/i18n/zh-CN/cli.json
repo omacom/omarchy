@@ -699,6 +699,7 @@
   "voice.brainUnavailable": "需要先设置智能体，我才能回答。",
   "voice.brainWarming": "本地语音大脑还在准备中。",
   "voice.cleanupDeferred": "上一个语音仍已安装。待其停止或不再使用后，可重试清理。",
+  "voice.commandFailed": "没成功。%1",
   "voice.confirmAgent": "%1 说“是”继续。",
   "voice.confirmAnswers": "是|是的|确认|确认执行",
   "voice.confirmQuestion": "确定要%1吗？说“是”继续，说“不”取消。",

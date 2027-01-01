@@ -699,6 +699,7 @@
   "voice.brainUnavailable": "Bạn cần thiết lập một agent để tôi có thể trả lời điều đó.",
   "voice.brainWarming": "Bộ não giọng nói cục bộ vẫn đang chuẩn bị.",
   "voice.cleanupDeferred": "Giọng nói trước vẫn còn được cài đặt. Có thể thử dọn dẹp lại sau khi nó dừng hoặc không còn được dùng.",
+  "voice.commandFailed": "Không thực hiện được. %1",
   "voice.confirmAgent": "%1 Hãy nói “có” để tiếp tục.",
   "voice.confirmAnswers": "có|có, làm đi|có, xác nhận|xác nhận|xác nhận đi",
   "voice.confirmQuestion": "Bạn có chắc muốn %1 không? Hãy nói “có” để tiếp tục, hoặc “không” để hủy.",
