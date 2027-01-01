@@ -67,7 +67,27 @@ See [`snapdragon-power-tuning.md`](snapdragon-power-tuning.md) for measurement p
 - **Delete `wakeup-event-action` from `switch-lid` in the board's `.dts`** and gate both the sleep leaf and sleep migration on `linux-omarchy-dtbs >= <pkgver>-<pkgrel>` AND the live DT having `/sys/firmware/devicetree/base/gpio-keys/switch-lid` present without `wakeup-event-action`. In the migration, exit `0` on unmanaged bootloaders or pinned device trees (matching `migrations/1798672202.sh`) so custom setups never stall the migration queue; otherwise call `omarchy-state set reboot-required` and `exit 75` until rebooted onto the new DTB.
 - **No RTC alarm on many X2 boards:** `pmk8850_rtc` often carries `qcom,no-alarm`, so `rtcwake` cannot wake the machine remotely. Run `pm_test=platform` first, then verify a real physical lid-close/open sleep cycle and check `qcom_stats/{apss,cxsd,aosd,ddr}`.
 
-## 8. Packaging Hygiene, Hardware Verification, and Merge Order
+## 8. Soak and Stress Testing Across Machines (`omarchy debug hw`)
+
+Before promoting a new `linux-omarchy-aarch64` kernel or signing off on a Snapdragon laptop, run the repeatable hardware audit and soak battery across test machines to catch boot warnings, missing device links, IOMMU/NVMe bottlenecks, thermal/frequency drops, and `s2idle` teardown bugs:
+
+- **Enable pseudo-NMI backtraces on test units** (then reboot and verify `irqchip.gicv3_pseudo_nmi=1` in `/proc/cmdline`) to improve backtrace capture on IRQ-disabled CPU lockups that otherwise time out as `unresponsive to backtrace IPI`:
+  ```bash
+  sudo omarchy-boot-cmdline set debug-nmi irqchip.gicv3_pseudo_nmi=1
+  sudo omarchy-boot-rebuild
+  ```
+- **Test encrypted-root probe ordering explicitly:** On LUKS-encrypted laptops, wait past `deferred_probe_timeout` (10 s by default) at the unlock passphrase prompt on at least one boot, then check `/sys/class/devlink` (via `omarchy debug hw`) to confirm expected LPASS `VA -> macro` and `macro -> SoundWire` supplier links are still present.
+- **Run the read-only hardware audit first (`sudo -v && omarchy debug hw`):**
+  - Check `Boot Kernel Warnings` for known-bad patterns (`GICv3: SPI .* out of range`, `Unknown panel`, `debugfs: .* already exists`, `simulate_fw_crash`, `reserved memory is beyond device`, `regcache_sync_region`, `clk_core_disable`, `already disabled`, `CMD timeout for`, `PCIe Bus Error`, AER errors).
+  - If `Unknown panel` appears, capture the automatically printed `Unknown Panel Raw EDID` hex block as starting evidence (alongside datasheet or sibling-panel timing validation) for a `drivers/gpu/drm/panel/panel-edp.c` entry.
+  - Check `NVMe & PCIe Power`: verify `max_hw_sectors_kb >= 512` (not clamped at `128`), and note whether `Max snoop latency: 0ns` is blocking ASPM L1.2 (`LTR1.2_Threshold`).
+  - Check `CPUIDLE & Deferred Probe`: verify `DT cluster_cl5 system-state: yes` and `Deferred devices: none`.
+- **Run the active stress & soak battery (`omarchy debug hw --stress`):**
+  - Runs CPU fork churn, all-core compute with peak temperature / frequency telemetry, persistent filesystem write+fsync plus raw NVMe `O_DIRECT` read (`sudo -n`, verify `iommu.passthrough=0` in `Cmdline`), and quiet SoundWire/PipeWire playback checks, failing if any stage fails or new matching kernel warnings/errors appear after the run starts.
+  - Add `--wifi` to stress 5× `wpa_cli reassociate` cycles (catches `ath12k` / MHI / AER issues).
+  - Add `--sleep 3` to run a `pm_test=platform` dry-run (restoring the prior `pm_test` setting on exit) plus automated `rtcwake -m mem` cycles when RTC wakeup is supported. On X2 boards with `qcom,no-alarm`, follow the `pm_test=platform` dry-run with 3–5 physical lid-close/open cycles (both idle and with quiet audio active) and re-run `omarchy debug hw` to confirm `qcom_stats` counts/durations incremented and zero post-resume `simulate_fw_crash`, `regcache_sync_region`, or `clk_core_disable` errors appeared.
+
+## 9. Packaging Hygiene, Hardware Verification, and Merge Order
 
 - **Always work in git worktrees** on both `omacom/omarchy-pkgs` and `omacom/omarchy`.
 - **In `omacom/omarchy-pkgs`:**
