@@ -1989,6 +1989,17 @@ ShellRoot {
   // an IPC client or script. The list is shared with default/hypr/helpers.lua, which binds a
   // route or panel missing from it through the command instead.
 
+  function parseShortcuts(raw) {
+    var entries = []
+    var lines = String(raw || "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var match = /^([A-Za-z]+)\s+(\S+)\s*$/.exec(lines[i])
+      if (match && ["menu", "panel", "panelAt", "audio", "brightness", "ipc"].indexOf(match[1]) !== -1)
+        entries.push({ kind: match[1], target: match[2], name: match[1] + "." + match[2] })
+    }
+    return entries
+  }
+
   // The IPC targets an ipc shortcut may name, and the service that owns each.
   readonly property var ipcShortcutServices: ({ media: "omarchy.media", notifications: "omarchy.notifications" })
 
@@ -2030,14 +2041,16 @@ ShellRoot {
     }
   }
 
-  ShortcutList {
-    id: shortcutList
-    path: shell.omarchyPath ? (shell.omarchyPath + "/default/omarchy/shortcuts") : ""
+  FileView {
+    id: shortcutsFile
+    path: shell.omarchyPath + "/default/omarchy/shortcuts"
+    watchChanges: true
+    onFileChanged: reload()
   }
 
   // qmllint disable unresolved-type required
   Variants {
-    model: shortcutList.shortcuts
+    model: shell.parseShortcuts(shortcutsFile.text())
 
     GlobalShortcut {
       required property var modelData
