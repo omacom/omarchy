@@ -6,6 +6,7 @@ import base64
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Context, Decimal
 import difflib
 import fcntl
 import html
@@ -2079,8 +2080,7 @@ class DefaultAgentBrain:
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
-  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
-  r"(?:what(?:'s| is)\s+)?\d+\s*(?:\+|-|\*|x|×|/|plus|minus|times|multiplied by|divided by)\s*\d+)[.!?]*$",
+  r"^(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*[.!?]*$",
   re.IGNORECASE,
 )
 
@@ -2289,26 +2289,25 @@ def _try_eval_simple_math(user_text: str) -> str | None:
   if not m:
     return None
   try:
-    a = float(m.group(1))
-    op = m.group(2).lower()
-    b = float(m.group(3))
+    # Keep all operand digits plus room for a carry, cents and a rounding digit.
+    calc = Context(prec=len(m[1]) + len(m[3]) + 4)
+    a, op, b = Decimal(m[1]), m[2].lower(), Decimal(m[3])
     if op in ("+", "plus"):
-      res = a + b
+      res = calc.add(a, b)
     elif op in ("-", "minus"):
-      res = a - b
+      res = calc.subtract(a, b)
     elif op in ("*", "x", "×", "times", "multiplied by"):
-      res = a * b
+      res = calc.multiply(a, b)
     elif op in ("/", "divided by"):
       if b == 0:
         return "You can't divide by zero."
-      res = a / b
+      res = calc.divide(a, b)
     else:
       return None
   except Exception:
     return None
-  if abs(res - round(res)) < 1e-9:
-    return f"That's {int(round(res))}."
-  return f"That's {round(res, 2):g}."
+  said = f"{res:.2f}".rstrip("0").rstrip(".")
+  return f"That's {'0' if said == '-0' else said}."
 
 
 def _is_high_risk_tool(tool_name: str, args: dict) -> bool:
@@ -2815,7 +2814,7 @@ class RoutedVoiceBrain:
           lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
-      if tool_name == "quick_reply" and not _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()):
+      if tool_name == "quick_reply" and not (_TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()) or _try_eval_simple_math(user_text)):
         # Never let the tiny router invent conversational answers for follow-up statements
         # (e.g. "It's the Shopify CEO."): the brain gets them, with the conversation.
         return _escalate()
