@@ -396,6 +396,62 @@ OMARCHY_TEST_ACCOUNT_ID="work" OMARCHY_TEST_ACCOUNT_HOME="$test_home/.claude-wor
 [[ ! -e $tui_log && $(cat "$desktop_log") == "claude --account main --dir $work_dir --prompt Pinned main GUI" ]] ||
   fail "OMARCHY_AGENT_CLAUDE_HOME='' pins main account instead of active work account" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
 
+# Seated Work terminal pin (OMARCHY_AGENT_CLAUDE_HOME="" while Work occupies ~/.claude)
+# resolves to Work instead of assuming primary/main.
+cat >"$mock_bin/omarchy-agent-account-state" <<'SH'
+#!/bin/bash
+case "${1:-}" in
+  desktop)
+    id=${3:-${OMARCHY_TEST_ACCOUNT_ID:-main}}
+    if [[ $id == "main" ]]; then
+      printf '{"id":"main","primary":true,"home":"","desktopDir":"","launchKey":"%s/main"}\n' "$2"
+    elif [[ $id == "office" ]]; then
+      printf '{"id":"office","primary":false,"home":"%s/.%s-work","desktopDir":"%s/.desktop-work","launchKey":"%s/office"}\n' "$HOME" "$2" "$HOME" "$2"
+    elif [[ $id == "work" && ${OMARCHY_TEST_RENAMED_WORK:-false} == "true" ]]; then
+      printf '{"id":"work","primary":false,"home":"%s/.%s-work-new","desktopDir":"%s/.desktop-work-new","launchKey":"%s/work"}\n' "$HOME" "$2" "$HOME" "$2"
+    else
+      printf '{"id":"%s","primary":false,"home":"%s/.%s-%s","desktopDir":"%s/.desktop-%s","launchKey":"%s/%s"}\n' "$id" "$HOME" "$2" "$id" "$HOME" "$id" "$2" "$id"
+    fi
+    ;;
+  list)
+    if [[ ${OMARCHY_TEST_SEATED_WORK:-false} == "true" ]]; then
+      printf '[{"provider":"%s","accounts":[{"id":"main","primary":true,"home":"%s/.%s-primary"},{"id":"work","primary":false,"home":"%s/.%s"}]}]\n' \
+        "$2" "$HOME" "$2" "$HOME" "$2"
+    elif [[ ${OMARCHY_TEST_RENAMED_WORK:-false} == "true" ]]; then
+      printf '[{"provider":"%s","accounts":[{"id":"main","primary":true,"home":"%s/.%s"},{"id":"office","primary":false,"home":"%s/.%s-work"},{"id":"work","primary":false,"home":"%s/.%s-work-new"}]}]\n' \
+        "$2" "$HOME" "$2" "$HOME" "$2" "$HOME" "$2"
+    else
+      printf '[{"provider":"%s","accounts":[{"id":"main","primary":true,"home":"%s/.%s"},{"id":"work","primary":false,"home":"%s/.%s-work"}]}]\n' \
+        "$2" "$HOME" "$2" "$HOME" "$2"
+    fi
+    ;;
+esac
+SH
+chmod +x "$mock_bin/omarchy-agent-account-state"
+
+rm -f "$tui_log" "$desktop_log"
+HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" OMARCHY_TEST_TUI_LOG="$tui_log" \
+  OMARCHY_TEST_NOTIFY_LOG="$notify_log" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  OMARCHY_TEST_SEATED_WORK=true OMARCHY_TEST_ACCOUNT_ID="work" OMARCHY_AGENT_CLAUDE_HOME="" \
+  "$ROOT/bin/omarchy-agent-resume" set --agent claude --gui --dir "$work_dir" --prompt "Seated work GUI" >/dev/null
+OMARCHY_TEST_SEATED_WORK=true OMARCHY_TEST_ACCOUNT_ID="main" OMARCHY_TEST_ACCOUNT_HOME="" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "claude --account work --dir $work_dir --prompt Seated work GUI" ]] ||
+  fail "OMARCHY_AGENT_CLAUDE_HOME='' resolves seated Work account instead of Main" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
+
+# Renaming Codex account work -> office (even if a new 'work' account is created)
+# resolves to office by immutable account home/desktopDir and follows office's launch mode.
+printf '{"codex/office":"gui","codex/work":"cli"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$tui_log" "$desktop_log"
+OMARCHY_TEST_ACCOUNT_ID="work" OMARCHY_TEST_ACCOUNT_HOME="$test_home/.codex-work" \
+  run_resume set --agent codex --dir "$work_dir" --prompt "Renamed work auto" >/dev/null
+OMARCHY_TEST_RENAMED_WORK=true OMARCHY_TEST_ACCOUNT_ID="work" OMARCHY_TEST_ACCOUNT_HOME="$test_home/.codex-work-new" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "codex --account office --dir $work_dir --prompt Renamed work auto" ]] ||
+  fail "renaming work to office keeps auto resume targeting office and office's launch mode" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+
 # Rejects invalid --gui flag combinations
 ! run_resume set --agent agy --gui --cli --prompt "bad" 2>/dev/null || fail "rejects --gui with --cli"
 ! run_resume set --agent agy --gui --session conv-1 --prompt "bad" 2>/dev/null || fail "rejects --gui with --session"
