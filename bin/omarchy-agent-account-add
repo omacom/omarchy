@@ -130,6 +130,34 @@ pin_desktop() {
   fi
 }
 
+# Claude's CLI and desktop app each need a sign-in of their own. The app keeps
+# its in the sessionKey cookie; only its presence is read, never its value. A
+# store that can't be read counts as signed out.
+claude_desktop_signed_out() {
+  local cookies="${XDG_CONFIG_HOME:-$HOME/.config}/Claude/Cookies"
+  omarchy-pkg-present claude-desktop || return 1
+  [[ $(sqlite3 "file:$cookies?immutable=1" "SELECT 1 FROM cookies WHERE name = 'sessionKey' LIMIT 1" 2>/dev/null) != "1" ]]
+}
+
+# Without a word about it, the app asking for a second sign-in looks like the
+# first one failed. One card follows both: it goes up as the browser opens, and
+# finish turns it into the way on to the app.
+steps_card=""
+announce_steps() {
+  [[ $provider == "claude" && $events == "true" ]] && claude_desktop_signed_out || return 0
+  steps_card=$(omarchy-notification-send -p --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
+    "$(omarchy-i18n agents.claudeStepOne)" "$(omarchy-i18n agents.claudeStepOneBody)") || steps_card=""
+  # The panel opens over the corner the card is in.
+  [[ -z $steps_card ]] || omarchy-shell -q omarchy.agents close
+}
+
+close_steps() {
+  [[ -n $steps_card ]] || return 0
+  # Closing it over D-Bus would leave it up: visible cards outlive their sender.
+  omarchy-shell -q notifications dismissId "$steps_card" || true
+  steps_card=""
+}
+
 # The first agent signed in on a machine with none chosen becomes the
 # default, so `omarchy agent` and the panel's starter prompts have one to run.
 # A default someone already picked is never touched.
@@ -159,20 +187,33 @@ finish() {
   fi
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
-    if [[ ${2:-} == "ready" ]]; then
+    # A key's provider runs in OpenCode, which only a terminal opens on it.
+    ready_launch=(omarchy-agent --app-id="org.omarchy.$harness")
+    if [[ -n $key_provider ]]; then
+      ready_launch+=(--provider "$provider")
+    else
+      ready_launch+=(--pick --agent "$harness")
+    fi
+    if [[ ${2:-} == "ready" && -n $steps_card ]]; then
+      omarchy-notification-send -r "$steps_card" --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
+        "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.claudeStepTwoBody)" \
+        --action "$(omarchy-i18n agents.claudeOpenDesktop)" omarchy-agent-desktop claude \
+        --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
+      steps_card=""
+    elif [[ ${2:-} == "ready" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.readyToCodeBody)" \
-        --exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec "${ready_launch[@]}"
     elif [[ ${2:-} == "more" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyForMore "$ready_name")" "$(omarchy-i18n agents.readyForMoreBody "$3")" \
-        --exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec "${ready_launch[@]}"
     elif [[ ${2:-} == "again" ]]; then
       # A click starts the agent only when sessions use the renewed account;
       # otherwise it would start on another one.
       start=()
       if [[ $3 == "1" ]]; then
-        start=(--exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness")
+        start=(--exec "${ready_launch[@]}")
       fi
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyAgain "$ready_name")" "$(omarchy-i18n agents.readyAgainBody)" "${start[@]}"
@@ -227,6 +268,7 @@ fail() {
 home=""
 browser_dir=""
 cleanup() {
+  close_steps
   [[ -n $browser_dir ]] && rm -rf "$browser_dir"
   [[ -n $home && -d $home && $home == */.pending/* ]] && rm -rf "$home"
 }
@@ -242,8 +284,8 @@ interruptible() {
   wait $!
 }
 
-# Each agent's CLI (and desktop app on a first sign-in for Claude, Codex, or
-# Gemini) is installed the first time it's needed, before the browser opens.
+# Each agent's CLI (and on a first sign-in its desktop apps, where it has any)
+# is installed the first time it's needed, before the browser opens.
 # From the panel that's followed in the same notification as an install from the
 # menu, which also says why one failed. It sits behind a `wait`, like a login,
 # so Cancel ends the add at once; a pacman already running as root finishes.
@@ -261,23 +303,27 @@ install_agent() {
 need_cli=false
 omarchy-install-ai-cli --check "$harness" || need_cli=true
 
-desktop_package=""
+desktop_packages=()
 case "$provider" in
-claude) desktop_package=claude-desktop ;;
-codex) desktop_package=openai-codex-desktop ;;
-agy) desktop_package=antigravity ;;
+claude) desktop_packages=(claude-desktop) ;;
+codex) desktop_packages=(openai-codex-desktop) ;;
+# Grok Build, then Grok Bot.
+grok) desktop_packages=(cursor-bin grok-bot) ;;
+agy) desktop_packages=(antigravity) ;;
+opencode) desktop_packages=(opencode-desktop) ;;
 esac
 need_desktop=false
 # The desktop apps aren't built for every platform, and the CLI does without.
-if [[ -n $desktop_package && -z $reauth ]] && ! primary_signed_in "$provider" && omarchy-region-global &&
-  ! omarchy-pkg-present "$desktop_package" && pacman -Si -- "$desktop_package" &>/dev/null; then
+if [[ -n ${desktop_packages[*]} && -z $reauth ]] && ! primary_signed_in "$provider" &&
+  { [[ $provider == "opencode" ]] || omarchy-region-global; } &&
+  ! omarchy-pkg-present "${desktop_packages[@]}" && pacman -Si -- "${desktop_packages[@]}" &>/dev/null; then
   need_desktop=true
 fi
 
 if [[ $need_cli == "true" ]]; then
-  # Both in one transaction, so there's one download to follow.
+  # All in one transaction, so there's one download to follow.
   with=()
-  [[ $need_desktop == "true" ]] && with=(env "OMARCHY_INSTALL_AI_CLI_WITH=$desktop_package")
+  [[ $need_desktop == "true" ]] && with=(env "OMARCHY_INSTALL_AI_CLI_WITH=${desktop_packages[*]}")
   if ! install_agent "$(omarchy-i18n agents.installingCli "$name")" "${with[@]}" omarchy-install-ai-cli "$harness"; then
     failed=$(omarchy-i18n agents.installCliFailed "$name")
     # The install's own notification stays up with the reason.
@@ -286,7 +332,7 @@ if [[ $need_cli == "true" ]]; then
   fi
 elif [[ $need_desktop == "true" ]]; then
   # The CLI is there to sign in with, whether or not the app makes it.
-  install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "$desktop_package" || true
+  install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "${desktop_packages[@]}" || true
 fi
 # A CLI installed outside Omarchy has no account dispatcher yet.
 omarchy-agent-account-dispatch "$harness"
@@ -440,6 +486,7 @@ fi
 # normal browser: nothing is signed in there yet that it could be mistaken for.
 if ! primary_signed_in "$provider"; then
   say "$(omarchy-i18n agents.signInBrowser "$name")"
+  announce_steps
   if login && primary_signed_in "$provider"; then
     default_if_unset "$provider"
     omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &

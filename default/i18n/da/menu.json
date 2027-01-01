@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Skrifttype"
   },
-  "appearance.font.install": {
-    "label": "Installer",
-    "title": "Installer skrifttype"
-  },
   "appearance.top-bar": {
     "label": "Menulinje"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktering",
-    "title": "Standarddiktering"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Standardterminal"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Editor"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Spil"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "Kerne"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Tastatur"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Kina"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Sluk gcr-agent"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniske bånd"
@@ -1443,7 +1399,7 @@
     "label": "Formørkelseshalo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardstemme"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1414,6 @@
   "setup.security.tpm": {
     "label": "Disklås",
     "description": "Få disken til kun at åbne på denne computer med dens TPM-sikkerhedschip"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice-hjerne"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-tuning",
@@ -1687,5 +1640,122 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Skrivebordsikoner"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Venstre"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Højre"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Skjul"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Lyde"
+  },
+  "appearance.sounds.startup": {
+    "label": "Opstart",
+    "title": "Opstartslyd"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Til"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Fra"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mere"
+  },
+  "install.ai.service": {
+    "label": "Tjeneste"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Tjeneste",
+    "title": "Fjern"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kugle"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokke"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bjælker"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Diktering"
+  },
+  "setup.dictation.words": {
+    "label": "Ord"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Dikteringsmotor"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Rundtur med Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Synlige genvejstaster til"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Synlige genvejstaster fra"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Brugere"
+  },
+  "setup.users.add": {
+    "label": "Tilføj"
   }
 }

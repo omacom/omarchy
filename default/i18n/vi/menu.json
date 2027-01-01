@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Phông chữ"
   },
-  "appearance.font.install": {
-    "label": "Cài đặt",
-    "title": "Cài phông chữ"
-  },
   "appearance.top-bar": {
     "label": "Thanh menu"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Đọc chính tả",
-    "title": "Đọc chính tả mặc định"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Terminal mặc định"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Trình soạn thảo"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Trò chơi"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "Kernel"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Bàn phím"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Trung Quốc"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Tắt agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Hiệu ứng Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Dải sóng hài"
@@ -1443,7 +1399,7 @@
     "label": "Hào quang nhật thực"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Giọng mặc định"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "Khóa đĩa",
     "description": "Chỉ cho phép mở ổ đĩa trên máy này bằng chip bảo mật TPM của máy"
-  },
-  "setup.default.voice-brain": {
-    "label": "Bộ não Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Cài đặt"
@@ -1687,5 +1640,122 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Biểu tượng màn hình nền"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Trái"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Phải"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ẩn"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Âm thanh"
+  },
+  "appearance.sounds.startup": {
+    "label": "Khởi động",
+    "title": "Âm thanh khởi động"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Bật"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Tắt"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Xem thêm"
+  },
+  "install.ai.service": {
+    "label": "Dịch vụ"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Dịch vụ",
+    "title": "Gỡ bỏ"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Quả cầu"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Khối"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Thanh"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Chủ đề"
+  },
+  "setup.dictation": {
+    "label": "Đọc chính tả"
+  },
+  "setup.dictation.words": {
+    "label": "Từ vựng"
+  },
+  "setup.dictation.engine": {
+    "label": "Công cụ",
+    "title": "Công cụ đọc chính tả"
+  },
+  "setup.dictation.live": {
+    "label": "Trực tiếp"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Khám phá cùng Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Bật hiển thị phím tắt"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Tắt hiển thị phím tắt"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Người dùng"
+  },
+  "setup.users.add": {
+    "label": "Thêm"
   }
 }
