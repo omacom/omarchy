@@ -42,6 +42,8 @@ Item {
   // killing the entire shell. Hidden panels stay mapped but park off-screen
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
+  // Maximized windows on floating workspaces fill the space the bar leaves.
+  onBarHiddenChanged: Hyprland.dispatch("o.refit_maximized")
   readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
   property string home: Quickshell.env("HOME")
   property string stateHome: home + "/.local/state"

@@ -249,7 +249,7 @@ local placed = {}
 local active = { id = 1 }
 local titlebars_installed = os.getenv("TITLEBARS_INSTALLED") == "1"
 
-local monitor = { width = 2560, height = 1440, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 30, bottom = 0 } }
+local monitor = { name = "DP-1", width = 2560, height = 1440, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 30, bottom = 0 } }
 
 function window(address, workspace, options)
   options = options or {}
@@ -315,8 +315,19 @@ hl = {
       end
     elseif action.kind == "fullscreen" then
       if action.mode == "maximized" then
+        -- Hyprland keeps the box a window leaves, and its border and titlebar
+        -- take room from the one it gives.
+        if action.action == "unset" and target.fullscreen == 1 then
+          target.at, target.size = target.left_at or target.at, target.left_size or target.size
+        elseif action.action == "set" and target.fullscreen ~= 1 then
+          target.left_at, target.left_size = target.at, target.size
+          target.at = { x = monitor.reserved.left + 2, y = monitor.reserved.top + 32 }
+          target.size = { x = 2560 - 4, y = 1440 - monitor.reserved.top - 34 }
+        end
         target.fullscreen = action.action == "unset" and 0 or 1
       end
+    elseif action.kind == "other" then
+      return
     elseif action.tag then
       local name = action.tag:sub(2)
       if action.tag:sub(1, 1) == "+" then
@@ -343,13 +354,16 @@ hl = {
       center = function(spec) spec.kind = "place" return spec end,
       move = function(spec) spec.kind = "place" spec.geometry = "at" return spec end,
       fullscreen = function(spec) spec.kind = "fullscreen" return spec end,
+      alter_zorder = function(spec) spec.kind = "other" return spec end,
     },
+    event = function() return { kind = "other" } end,
   },
   on = function(event, callback)
     subscriptions[event] = subscriptions[event] or {}
     table.insert(subscriptions[event], callback)
   end,
   timer = function(callback) callback() end,
+  get_cursor_pos = function() return pointer end,
   get_active_workspace = function() return active end,
   get_config = function(key) return config[key] end,
   config = function(values)
@@ -444,7 +458,7 @@ local first = window("0x1", 1)
 local dialog = window("0x2", 1, { floating = true })
 local own_layout = window("0x3", 2)
 local scratch = window("0x4", -98)
-local fullscreen = window("0x5", 3, { fullscreen = 1 })
+local fullscreen = window("0x5", 3, { fullscreen = 2 })
 require("default.hypr.workspace-layouts")
 local s = state()
 
@@ -569,23 +583,79 @@ assert(alone.size.x == 921, "a window alone on its workspace floated at the size
 fi
 pass "a workspace floated all at once keeps its windows where they were tiled"
 
-# A maximized window on a floating workspace comes back to its own size when
-# another window opens there, and one on a tiled workspace is left maximized.
+# A maximized window on a floating workspace is an ordinary one filling the
+# screen, so any number of them stay maximized whatever opens or is maximized
+# next, and each goes back to where it was. Tiled workspaces keep Hyprland's own.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
-if ! run_lua '
+maximize_lua='
 require("default.hypr.workspace-layouts")
-local maximized = window("0x1", 1, { floating = true, fullscreen = 1 })
-local tiled_max = window("0x2", 2, { fullscreen = 1 })
-local opening = window("0x3", 1, { floating = true })
-state().subscriptions["window.open"][1](opening)
-assert(maximized.fullscreen == 0, "a maximized window stayed maximized when another opened on its floating workspace")
-local next_door = window("0x4", 2)
-state().subscriptions["window.open"][1](next_door)
-assert(tiled_max.fullscreen == 1, "a maximized window on a tiled workspace was unmaximized")
+function box(w) return string.format("%d,%d %dx%d", w.at.x, w.at.y, w.size.x, w.size.y) end
+function fire(event, ...) for _, callback in ipairs(state().subscriptions[event]) do callback(...) end end
+function toggle(w)
+  hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = w.fullscreen == 1 and "unset" or "set", window = w }))
+  fire("window.fullscreen", w)
+end
+function check(w, expected, message) assert(box(w) == expected, message .. ": " .. box(w)) end
+first = window("0x1", 1, { floating = true, at = { x = 300, y = 200 }, size = { x = 901, y = 600 } })
+second = window("0x2", 1, { floating = true, at = { x = 500, y = 260 }, size = { x = 800, y = 500 } })
+'
+if ! run_lua "$maximize_lua"'
+toggle(first)
+toggle(second)
+fire("window.open", window("0x3", 1, { floating = true }))
+check(first, "2,62 2556x1376", "a maximized window lost its size to another")
+check(second, "2,62 2556x1376", "a maximized window lost its size to one that opened")
+assert(first.fullscreen == 0 and second.fullscreen == 0, "a maximized window still held the one place Hyprland has")
+toggle(first)
+check(first, "300,200 901x600", "a maximized window did not go back where it was")
+local tiled = window("0x4", 2)
+toggle(tiled)
+assert(tiled.fullscreen == 1 and #tiled.tags == 0, "a window on a tiled workspace was not left to Hyprland")
+local reused = window("0x2", 1, { floating = true, at = { x = 700, y = 300 }, size = { x = 800, y = 500 } })
+toggle(reused)
+check(reused, "2,62 2556x1376", "a window with the address of a closed maximized one did not fill the screen")
 '; then
-  fail "a new window on a floating workspace brings a maximized one back to size"
+  fail "windows on a floating workspace stay maximized side by side and go back where they were"
 fi
-pass "a new window on a floating workspace brings a maximized one back to size"
+pass "windows on a floating workspace stay maximized side by side and go back where they were"
+
+if ! run_lua "$maximize_lua"'
+toggle(first)
+toggle(second)
+first.monitor.reserved.top = 0
+fire("layer.closed")
+check(first, "2,32 2556x1406", "a maximized window did not take up the space the bar left")
+
+pointer = { x = 1000, y = 400 }
+first.at = { x = 102, y = 420 }
+fire("window.active", first)
+assert(first.size.x == 901 and first.size.y == 600 and first.at.y == 420, "a maximized window dragged away did not take its own size under the pointer: " .. box(first))
+assert(first.at.x < pointer.x and first.at.x + first.size.x > pointer.x, "a window dragged away left the pointer: " .. box(first))
+
+second.size = { x = 1500, y = 1000 }
+fire("window.active", second)
+fire("layer.opened")
+check(second, "2,32 1500x1000", "a maximized window resized by hand was resized again")
+'; then
+  fail "a maximized window follows the bar until it is moved or resized by hand"
+fi
+pass "a maximized window follows the bar until it is moved or resized by hand"
+
+if ! run_lua "$maximize_lua"'
+toggle(first)
+first.workspace = { id = 2 }
+fire("window.move_to_workspace", first, { id = 2 })
+assert(first.fullscreen == 1, "a maximized window carried to a tiled workspace was not maximized there")
+first.workspace = { id = 1 }
+fire("window.move_to_workspace", first, { id = 1 })
+assert(first.fullscreen == 0, "a maximized window carried in from a tiled workspace kept the place Hyprland has")
+check(first, "2,62 2556x1376", "a maximized window carried in from a tiled workspace lost its size")
+toggle(first)
+check(first, "300,200 901x600", "a maximized window lost its own size on the way")
+'; then
+  fail "a maximized window stays maximized between floating and tiled workspaces"
+fi
+pass "a maximized window stays maximized between floating and tiled workspaces"
 
 # Apps with float rules of their own keep them on a floating workspace: the
 # open rule passes them over, so they open at their own size and the mode never

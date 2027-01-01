@@ -32,7 +32,8 @@ PanelWindow {
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
   // The most fullscreen window on the workspace, as Hyprland counts it: 1 is
-  // maximized, and 2 or 3 fullscreen.
+  // maximized, and 2 or 3 fullscreen. A window maximized on a floating
+  // workspace is an ordinary one with a tag; see default/hypr/workspace-modes.lua.
   readonly property int fullscreenMode: currentFullscreenMode()
 
   function currentFullscreenMode() {
@@ -42,7 +43,9 @@ PanelWindow {
       var toplevel = toplevels[i]
       if (!toplevel.workspace || toplevel.workspace.id !== workspaceId) continue
       var ipc = toplevel.lastIpcObject
-      mode = Math.max(mode, ipc && ipc.fullscreen ? ipc.fullscreen : 0)
+      if (!ipc) continue
+      mode = Math.max(mode, ipc.fullscreen || 0)
+      if (mode < 1 && ipc.floating && (ipc.tags || []).some(tag => tag.startsWith("omarchy-maximized-"))) mode = 1
     }
     return mode
   }
