@@ -66,7 +66,7 @@ escape_unit() {
 
 # The first matching desktop file wins, even if it removes a system entry's terminal category.
 desktop_entry_is_terminal() {
-  local id=$1 dir file line in_entry=0 categories="" terminal=""
+  local id=$1 dir file line in_entry=0 categories="" terminal="" command=""
   local -a dirs
   [[ -n $id && $id != */* && $id != "." && $id != ".." ]] || return 1
 
@@ -85,28 +85,31 @@ desktop_entry_is_terminal() {
           categories=${BASH_REMATCH[1]}
         elif [[ $line =~ ^Terminal[[:space:]]*=[[:space:]]*(.*)$ ]]; then
           terminal=${BASH_REMATCH[1]}
+        elif [[ $line =~ ^Exec[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+          command=${BASH_REMATCH[1]}
         fi
       fi
     done <"$file"
 
-    [[ ";$categories;" == *";TerminalEmulator;"* || $terminal == "true" ]]
+    [[ ";$categories;" == *";TerminalEmulator;"* || $terminal == "true" ||
+      $command =~ ^xdg-terminal-exec([[:space:]]|$) ]]
     return
   done
   return 1
 }
 
-app_id=${app_id:-${1##*/}}
-if [[ $app_id == "gtk-launch" ]]; then
+if [[ ${1##*/} == "gtk-launch" ]]; then
   for arg in "${@:2}"; do
     [[ $arg == -* ]] && continue
     [[ -n $arg ]] || break
-    app_id=$arg
+    app_id=${app_id:-$arg}
     if (( ! has_oom_policy )) && desktop_entry_is_terminal "${arg%.desktop}"; then
       properties+=("--property=OOMPolicy=continue")
     fi
     break
   done
 fi
+app_id=${app_id:-${1##*/}}
 raw_app_id=${app_id%.desktop}
 app_id=$(escape_unit "$raw_app_id")
 desktop=${XDG_CURRENT_DESKTOP:-Hyprland}

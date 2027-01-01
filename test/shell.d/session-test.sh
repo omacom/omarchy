@@ -105,6 +105,8 @@ Terminal=false
 DESKTOP
 check_oom_policy continue -- gtk-launch -- foot.desktop
 check_oom_policy continue -- gtk-launch foot
+check_oom_policy continue --id Build -- gtk-launch -- foot.desktop
+check_oom_policy "" --id gtk-launch -- cat foot.desktop
 check_oom_policy stop -p OOMPolicy=stop -- gtk-launch -- foot.desktop
 
 cat >"$xdg_sys/applications/btop.desktop" <<'DESKTOP'
@@ -117,6 +119,16 @@ Categories=System;Monitor;
 DESKTOP
 check_oom_policy continue -- gtk-launch -- btop.desktop
 
+# Omarchy's TUI launchers start the terminal themselves.
+cat >"$xdg_sys/applications/tui.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=TUI
+Exec=xdg-terminal-exec --app-id=TUI.tile -e btop
+Terminal=false
+DESKTOP
+check_oom_policy continue -- gtk-launch -- tui.desktop
+
 cat >"$xdg_sys/applications/browser.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -127,6 +139,7 @@ Categories=Network;WebBrowser;NotTerminalEmulator;
 
 [Desktop Action Terminal]
 Name=Decoy
+Exec=xdg-terminal-exec
 Categories=TerminalEmulator;
 DESKTOP
 check_oom_policy "" -- gtk-launch -- browser.desktop
