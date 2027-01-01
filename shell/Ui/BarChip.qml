@@ -21,12 +21,12 @@ BorderSurface {
   Behavior on color { ColorAnimation { duration: Style.duration(120) } }
 
   // The color above is under a fill, so the pointer's tint goes over it.
-  Rectangle {
+  CornerRectangle {
     anchors.fill: parent
     visible: root.fillGradient !== null
-    radius: root.effectiveRadius
+    radius: root.radius
     color: Util.alpha(root.ink, root.hovered ? 0.12 : 0)
 
-    Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+    Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
   }
 }
