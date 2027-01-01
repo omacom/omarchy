@@ -133,6 +133,8 @@ for (const key of collectKeys(path.join(root, 'install'), ['.sh', '.hook'], cliK
 for (const key of collectKeys(path.join(root, 'default'), ['.py'], cliKeyPattern)) cliKeys.add(key)
 const voicePhrasePattern = /\b(?:voice_phrase\([^,\n]+,|(?:say|show|ask)\()\s*"((?:voice|tour)\.[a-zA-Z0-9]+)"/g
 for (const key of collectKeys(path.join(root, 'default', 'voice'), ['.py'], voicePhrasePattern)) cliKeys.add(key)
+// Omi's table of requests names the words by the end of their key, Sound for voice.wordSound.
+for (const word of collectKeys(path.join(root, 'default', 'voice'), ['commands.py'], /(?<=^  \("[^{]*)\b([A-Z][a-zA-Z]+)/gm)) cliKeys.add(`voice.word${word}`)
 for (const key of collectKeys(path.join(root, 'etc'), ['.jsonc'], cliKeyPattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-install-progress'], /\btr\("(install\.[a-zA-Z]+)"/g)) cliKeys.add(key)
 const formKeyPattern = /omarchy_form_text ([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)/g

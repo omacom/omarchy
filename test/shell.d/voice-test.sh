@@ -454,6 +454,34 @@ assert try_local_reflex("Open on my right.", runner=fake_run, spawn=spawned.appe
 assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "omawrite.desktop"]
 assert try_local_reflex("No, open the application on my right.", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Write."
 assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "omawrite.desktop"]
+# In other languages a request needs every word in the catalog, in any order, but for the name of an app. The agent hears the rest.
+words = {
+  "voice.skipWords": "kannst du|bitte|das|die|den|dem|mach|geh|auf|zu|halt|nicht|Fenster", "voice.numbers": "eins|zwei|drei", "voice.wordNot": "nicht",
+  "voice.wordOpen": "öffne|ανοίξεις", "voice.wordClose": "zu", "voice.wordLouder": "größer", "voice.wordWindow": "Fenster", "voice.wordWorkspace": "Arbeitsbereich", "voice.wordMove": "verschiebe|verschieben",
+  "voice.wordMusic": "Musik", "voice.wordOn": "an", "voice.wordPause": "halt",
+}
+with patch("omarchy_voice.commands.voice_phrase", lambda _language, key: words.get(key, key)):
+  works = lambda cmd: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+  german = lambda text, **now: try_local_reflex(text, runner=works, spawn=spawned.append, app_dirs=[phonetic_apps], language="de", **now)
+  move, client = ["hyprctl", "dispatch", "o.workspaces.move_window(3)"], ["omarchy-launch-app", "--", "gtk-launch", "--", "footclient.desktop"]
+  for request, does in {
+    "Kannst du das Fenster bitte auf Arbeitsbereich 3 verschieben?": move,
+    "Auf Arbeitsbereich drei das Fenster.": move,
+    "Halt die Musik an.": ["omarchy-shell", "media", "pause"],  # halt can be a filler too, which would start it
+    "Mach das Fenster zu.": ["hyprctl", "dispatch", "hl.dsp.window.close()"],
+    "Geh zu dem Fenster.": None,
+    "Mach das Fenster größer.": None,  # not the sound
+    "Öffne den Foot-Client.": client,
+    "Verschiebe das Fenster nicht auf Arbeitsbereich 3.": None,
+    "Verschiebe das Fenster später auf Arbeitsbereich 3.": None,
+    "Öffne Wetter.": None,  # the weather, not Aether
+    "Μην ανοίξεις Foot Client.": None,  # Greek for don't open it
+  }.items():
+    calls.clear()
+    spawned.clear()
+    assert german(request) == (does and voice_phrase("de", "voice.taskHeard")), request
+    assert calls + spawned == [does] * bool(does), (request, calls, spawned)
+  assert german("Das Fenster auf Arbeitsbereich 3.", history=[{"role": "assistant", "content": "Welches Fenster meinst du?"}]) is None
 # Follow-up workspace number after previous workspace switch
 ws_hist = [{"role": "user", "content": "Go to workspace 2."}, {"role": "assistant", "content": "Switched to workspace 2."}]
 assert try_local_reflex("Three.", runner=fake_run, spawn=spawned.append, history=ws_hist) == "Switched to workspace 3."
@@ -1674,6 +1702,17 @@ for words, closes in (("Omi, stop.", False), ("Stop listening.", True)):
   stop_eng._run_turn(b"\x00\x04" * 1600, 1, threading.Event())
   assert stop_eng._stop_event.is_set() is closes and stop_eng.worker.busy is closes, words
 assert not stop_called, stop_called
+# What else is said meanwhile is for the task, not a quick command, whatever the language.
+heard = []
+task_eng = VoiceEngine(
+  client=StopClient(),
+  brain=SimpleNamespace(name="local", worker=SimpleNamespace(busy=True), stream_reply=lambda text, *a, **kw: heard.append(text) or iter(["Ja."])),
+  player=FakePlayer(), overlay=ShellOverlayBridge(tmp / "runtime-task", enable_ipc=False), language="de",
+)
+task_eng.client.transcribe = lambda *a, **kw: "Halt!"
+with patch("omarchy_voice.commands.known", return_value=("media_control", {"action": "pause"})):
+  task_eng._run_turn(b"\x00\x04" * 1600, 0, threading.Event())
+assert heard == ["Halt!"]
 
 # --- Regression: TTS exception must NOT add unsaid reply to conversation history ---
 err_cli = FakeClient(fail_tts=True)

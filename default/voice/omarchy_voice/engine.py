@@ -1466,7 +1466,8 @@ class VoiceEngine:
         )
         return
 
-      reflex_reply = self.reflex_fn(user_text, history=list(self.history), language=language) if self.reflex_fn else None
+      working = self.worker is not None and self.worker.busy
+      reflex_reply = self.reflex_fn(user_text, history=list(self.history), language=language, working=working) if self.reflex_fn else None
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if reflex_reply is not None:

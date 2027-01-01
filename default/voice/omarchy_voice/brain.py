@@ -490,6 +490,16 @@ def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, s
   return None
 
 
+def _app_named(spoken: str, app_dirs: list[Path] | None = None) -> str | None:
+  """The app with this name, or with this and more words, for other languages than English: Wetter, German for weather, sounds like Aether."""
+  key = _norm_key(spoken) if spoken.isascii() else ""
+  named = [
+    name for name, desktop_id in _list_desktop_apps(app_dirs)
+    if f"{name} ".casefold().startswith(f"{spoken} ".casefold()) or key and key in (_norm_key(name), _norm_key(desktop_id.removesuffix(".desktop")))
+  ]
+  return min(named, key=len, default=None)
+
+
 _REFLEX_EXACT: dict[str, tuple[str, dict]] = {
   "what time is it": ("desktop_action", {"action": "time"}),
   "whats the time": ("desktop_action", {"action": "time"}),
@@ -688,6 +698,7 @@ def try_local_reflex(
   *,
   language: str = "en",
   match_only: bool = False,
+  working: bool = False,
 ) -> str | None:
   """Handle local desktop actions, or return an empty string for a match without running it."""
   run = runner or _run_quiet
@@ -704,7 +715,16 @@ def try_local_reflex(
   def _dispatch(tool_name: str, args: dict) -> str | None:
     if match_only:
       return ""
-    return execute_desktop_tool(tool_name, args, runner=run, spawn=launch, user_text=user_text)
+    if english:
+      return execute_desktop_tool(tool_name, args, runner=run, spawn=launch, user_text=user_text)
+    if tool_name == "open_app":
+      # The agent hears what isn't an app.
+      name = args["name"] if args["name"] in _BUILTIN_APP_LAUNCHERS else _app_named(args["name"], app_dirs)
+      return voice_phrase(language, "voice.taskHeard") if name and _open_app_tool(name, launch, app_dirs) == "exit=0" else None
+    reply = execute_desktop_tool(tool_name, args, runner=run, spawn=launch)
+    if reply and reply.startswith("I couldn't"):
+      return voice_phrase(language, "voice.commandFailed", "").strip()
+    return reply and voice_phrase(language, "voice.taskHeard")
 
   if english and lower in _REFLEX_EXACT:
     return _dispatch(*_REFLEX_EXACT[lower])
@@ -723,7 +743,10 @@ def try_local_reflex(
     return voice_phrase(language, "voice.commandFailed", (proc.stderr or proc.stdout).strip()[-200:]).strip()
 
   if not english:
-    return None
+    # While Omi works on something, or has asked something, this is about that. ";" is the Greek question mark.
+    asked = history and re.search("[?？؟;]", history[-1]["content"])
+    known = None if working or asked else commands.known(cleaned, language)
+    return _dispatch(*known) if known else None
 
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
