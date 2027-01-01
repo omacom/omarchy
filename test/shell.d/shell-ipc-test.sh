@@ -152,6 +152,16 @@ output=$(shell_call media next extra-arg)
 [[ $(tail -n1 "$requests") == "media|next|extra-arg" ]] || fail "arguments travel as separate fields" "got: $(tail -n1 "$requests")"
 pass "the shell answers over its socket without starting qs ipc"
 
+payload=$'{"text":"a < b\\n$HOME ☀"}'
+output=$(printf '%s' "$payload" | shell_call --stdin voice scratchpad)
+[[ $output == "answer to voice scratchpad $payload" && ! -s $calls ]] || fail "stdin arrives as one literal argument"
+: >"$requests"
+for byte in 00 1e 1f; do
+  printf '%b' "a\\x${byte}b" | shell_call --stdin voice scratchpad 2>/dev/null && fail "stdin accepts an IPC delimiter"
+  [[ ! -s $requests && ! -s $calls ]] || fail "invalid stdin reaches the shell"
+done
+pass "private text travels as one socket field"
+
 output=$(shell_call -q media next)
 [[ -z $output ]] || fail "quiet calls print nothing" "got: $output"
 pass "quiet calls over the socket print nothing"
@@ -160,6 +170,10 @@ printf 'skip' >"$mode"
 output=$(shell_call nosuch ping)
 [[ $output == "from-qs on $display" && -s $calls ]] || fail "a call the shell did not run goes to qs ipc" "got: $output"
 pass "a call the shell did not run goes to qs ipc for its exact answer"
+
+shell_call --stdin voice scratchpad <<<"$payload" 2>/dev/null && fail "a rejected stdin call reports success"
+[[ ! -s $calls ]] || fail "a rejected stdin call exposes private text to qs ipc"
+pass "stdin calls never fall back to qs ipc"
 
 printf 'ok' >"$mode"
 : >"$requests"

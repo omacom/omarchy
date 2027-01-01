@@ -237,9 +237,9 @@ class SpokenProseChunker:
     return emitted
 
 
-def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProcess[str]:
+def _run_quiet(cmd: list[str], timeout: float = 5.0, *, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
   try:
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    return subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout, check=False)
   except subprocess.TimeoutExpired as exc:
     return subprocess.CompletedProcess(cmd, 124, stdout="", stderr=str(exc))
   except (OSError, subprocess.SubprocessError) as exc:

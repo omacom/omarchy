@@ -630,19 +630,20 @@ try:
   _ = "".join(rbrain.stream_reply("Open the browser", []))
   assert remote_ran == [], f"remote speech triggered desktop action: {remote_ran!r}"
 
-  # A tool call carries code as one literal argument. A later reflex can edit it by id.
+  # Notes and copies carry private text over stdin. A later reflex can edit by id.
   note = {"action": "create", "type": "code", "id": "fix", "text": "echo '$x'\na < b"}
+  scratch_cmd = ["omarchy-shell", "--stdin", "voice", "scratchpad"]
   with patch("omarchy_voice.brain._run_quiet", return_value=subprocess.CompletedProcess([], 0, '{"ok":true}')) as run:
     for model in (brain, rbrain):
       with patch.object(model, "_open_stream", side_effect=[asked("scratchpad", **note), stream({"content": "OK."})]):
         list(model.stream_reply("Put the corrected code on screen", []))
-    run.assert_called_once_with(["omarchy-shell", "voice", "scratchpad", json.dumps(note)])
+    run.assert_called_once_with(scratch_cmd, stdin=json.dumps(note))
     run.reset_mock()
     copy = {"action": "copy", "text": "echo '$x'\na < b"}
     for model, prompt in ((brain, "Explain that code"), (rbrain, "Copy that code"), (brain, "Put a snippet on my clipboard")):
       with patch.object(model, "_open_stream", side_effect=[asked("scratchpad", **copy), stream({"content": "OK."})]):
         list(model.stream_reply(prompt, []))
-    run.assert_called_once_with(["omarchy-shell", "voice", "scratchpad", json.dumps(copy)])
+    run.assert_called_once_with(scratch_cmd, stdin=json.dumps(copy))
     run.reset_mock()
     assert try_local_reflex("Copy that code", match_only=True) == ""
     edit = "Make that text red and bigger."
@@ -668,12 +669,11 @@ try:
     history = [{"role": "assistant", "content": "Try this.\n```py\nprint('Hi')\n```"}]
     run.side_effect = [subprocess.CompletedProcess([], 0, '{"ok":true}')]
     assert try_local_reflex("Copy your last answer", history=history) == "Copied."
-    assert json.loads(run.call_args.args[0][-1]) == {"action": "copy", "text": history[0]["content"]}
+    run.assert_called_with(scratch_cmd, stdin=json.dumps({"action": "copy", "text": history[0]["content"]}))
     run.reset_mock()
     run.side_effect = [subprocess.CompletedProcess([], 0, '{"ok":true}')]
     assert try_local_reflex("Put the corrected code on screen", history=history)
-    run.assert_called_once()
-    assert json.loads(run.call_args.args[0][-1]) == {"action": "create", "type": "code", "text": "print('Hi')"}
+    run.assert_called_once_with(scratch_cmd, stdin=json.dumps({"action": "create", "type": "code", "text": "print('Hi')"}))
     history[0]["content"] += "\n```py\nprint(2)\n```"
     assert try_local_reflex("Put the corrected code on screen", history=history) is None
     scene = {"screens": [{"name": "left", "x": -1280, "y": 0, "width": 1280, "height": 720}]}
@@ -3038,7 +3038,7 @@ for destination in ("copy the result to a file", "copy it into my editor", "put 
 with patch.object(DefaultAgentBrain, "stream_reply", reply_to_clipboard), patch("omarchy_voice.brain._run_quiet") as run:
   run.side_effect = [*read_copy, *read_copy, clip_reply('{"ok":true}')]
   assert "".join(clip_brain.stream_reply(transform, [{"role": "assistant", "content": "other"}])) == "Copied."
-  assert json.loads(run.call_args.args[0][-1]) == {"action": "copy", "text": generated}
+  run.assert_called_with(["omarchy-shell", "--stdin", "voice", "scratchpad"], stdin=json.dumps({"action": "copy", "text": generated}))
   run.side_effect = [*read_copy, types, clip_reply("copied while waiting")]
   assert "changed" in "".join(clip_brain.stream_reply("Translate the text from my clipboard and copy the result", []))
   for mime in ("text/plain\nx-kde-passwordManagerHint\n", "image/png\n", ""):

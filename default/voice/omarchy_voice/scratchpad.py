@@ -5,7 +5,7 @@ import re
 import subprocess
 from typing import Callable
 
-Runner = Callable[[list[str]], subprocess.CompletedProcess[str]]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 KINDS = ["text", "code", "rectangle", "ellipse", "highlight", "arrow"]
 ACTIONS = ["create", "update", "move", "style", "delete", "clear", "list", "copy"]
@@ -46,7 +46,7 @@ TOOL = {
 }
 
 AGENT_GUIDE = (
-  "For on-screen notes and diagrams, run omarchy-shell voice scratchpad with one shell-quoted JSON argument. "
+  "For on-screen notes and diagrams, run omarchy-shell --stdin voice scratchpad with one JSON object on standard input. "
   f"Actions: {', '.join(ACTIONS)}. Types: {', '.join(KINDS)}. "
   "Optional screen from list, x, y, color (theme name or #RRGGBB) and font size (size, 12-96). "
   "Omi supplies clipboard input separately on request. Never retrieve clipboard contents yourself. "
@@ -55,7 +55,10 @@ AGENT_GUIDE = (
 
 
 def call(args: dict, run: Runner) -> dict:
-  result = run(["omarchy-shell", "voice", "scratchpad", json.dumps(args)])
+  if "text" in args:
+    result = run(["omarchy-shell", "--stdin", "voice", "scratchpad"], stdin=json.dumps(args))
+  else:
+    result = run(["omarchy-shell", "voice", "scratchpad", json.dumps(args)])
   if result.returncode == 0:
     try:
       reply = json.loads(result.stdout)
