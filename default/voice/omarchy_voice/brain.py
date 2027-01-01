@@ -675,14 +675,17 @@ def try_local_reflex(
   app_dirs: list[Path] | None = None,
   history: list[dict[str, str]] | None = None,
   *,
+  language: str = "en",
   match_only: bool = False,
 ) -> str | None:
   """Handle local desktop actions, or return an empty string for a match without running it."""
   run = runner or _run_quiet
   launch = spawn or _launch_detached
+  english = language.split("-")[0] == "en"
 
-  cleaned = re.sub(r"[.!?,]+$", "", user_text.strip()).strip()
-  cleaned = _POLITE_PREFIX_RE.sub("", cleaned).strip()
+  cleaned = re.sub(r"^[¿¡]+|[.!?,;。！？؟]+$", "", user_text.strip()).strip()
+  if english:
+    cleaned = _POLITE_PREFIX_RE.sub("", cleaned).strip()
   lower = cleaned.lower()
   if not lower:
     return None
@@ -692,11 +695,11 @@ def try_local_reflex(
       return ""
     return execute_desktop_tool(tool_name, args, runner=run, spawn=launch, user_text=user_text)
 
-  if lower in _REFLEX_EXACT:
+  if english and lower in _REFLEX_EXACT:
     return _dispatch(*_REFLEX_EXACT[lower])
 
   # Explicit dictation runs before loose reflexes so phrases like "Dictate: no full screen" type literally.
-  if (dictated := _extract_reflex_dictation(user_text)) is not None:
+  if english and (dictated := _extract_reflex_dictation(user_text)) is not None:
     return _dispatch("dictate_text", {"text": dictated})
 
   if found := commands.find(lower):
@@ -706,7 +709,10 @@ def try_local_reflex(
     proc = runner(cmd) if runner else _run_quiet(cmd, timeout=15.0)
     if proc.returncode == 0:
       return reply[:1].upper() + reply[1:]
-    return f"That didn't work. {(proc.stderr or proc.stdout).strip()[-200:]}".strip()
+    return voice_phrase(language, "voice.commandFailed", (proc.stderr or proc.stdout).strip()[-200:]).strip()
+
+  if not english:
+    return None
 
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()

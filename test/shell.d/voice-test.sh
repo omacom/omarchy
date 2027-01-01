@@ -1197,6 +1197,16 @@ eng._speak_stream("Show an example", iter((full_reply,)), 0, threading.Event())
 assert cli.synthesized and all("https://" not in clause and "print(" not in clause for clause in cli.synthesized)
 assert eng.history[-1]["content"] == full_reply
 
+# The user's own commands come before the agent in every language.
+for code, request in (("el", "Ανάβεις το φως;"), ("es-MX", "¿Enciendes la luz?")):
+  cli = RecordingClient()
+  cli.transcribe = lambda *_args, **_kwargs: request
+  eng = VoiceEngine(cli, SlowBrain(), FastPlayer(), ShellOverlayBridge(tmp / "runtime-own-command", enable_ipc=False), language=code)
+  with patch("omarchy_voice.commands.find", return_value=(["true"], "έτοιμο.")) as find:
+    eng._run_turn(loud, 0, threading.Event())
+  find.assert_called_once_with(request.strip("¿?;").lower())
+  assert eng.history[-1]["content"] == "Έτοιμο."
+
 # The desktop's automatic English fallback must warn and refuse to type dictation.
 for locale in ("de", "ar", "fi"):
   cli = RecordingClient()
