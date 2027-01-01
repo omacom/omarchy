@@ -116,6 +116,7 @@ case "\$cmd" in
       if [[ \$target != "nobody" ]]; then
         groups=\$(awk -F: -v u="\$target" '\$1 == u { print \$3; exit }' "$state/users")
         [[ " \$groups " != *" wheel "* ]] || printf '    (ALL : ALL) ALL\n'
+        [[ ! -f "$tmpdir/helper/sudoers.d/12_\${target}_inc" ]] || printf '    (ALL) ALL\\n'
         [[ ! -f "$state/sudo-extra-\$target" ]] || cat "$state/sudo-extra-\$target"
       fi
       exit 0
@@ -141,8 +142,14 @@ case "\$cmd" in
   lsblk) echo "/dev/fake0 part ext4" ;;
   usermod)
     printf 'usermod %s\n' "\$*" >>"$state/cmds"
-    if [[ \$1 == "-aG" && \$2 == "wheel" ]]; then
-      awk -F: -v OFS=: -v u="\$3" '\$1 == u && \$3 !~ /(^| )wheel( |$)/ { \$3 = \$3 " wheel" } { print }' \
+    if [[ \$1 == "-aG" ]]; then
+      awk -F: -v OFS=: -v u="\$3" -v groups="\$2" '
+        \$1 == u {
+          n = split(groups, list, ",")
+          for (i = 1; i <= n; i++) if (!index(" " \$3 " ", " " list[i] " ")) \$3 = \$3 " " list[i]
+        }
+        { print }
+      ' \
         "$state/users" >"$state/users.tmp" && mv "$state/users.tmp" "$state/users"
     fi
     ;;
@@ -164,7 +171,7 @@ case "\$cmd" in
       fi
     fi
     ;;
-  chpasswd) cat >>"$state/chpasswd" ;;
+  chpasswd) [[ ! -e "$state/fail-chpasswd" ]] && cat >>"$state/chpasswd" ;;
 esac
 SH
 chmod +x "$mock_bin/_dispatch"
@@ -302,6 +309,13 @@ grep -qxF "root:secret" "$state/chpasswd" || fail "rotates unlocked root passwor
 run_helper 1000 alice role bob --standard
 [[ ! -s $state/chpasswd ]] || fail "unchanged standard role must not rotate root password"
 
+# A failed password rotation leaves the administrator's original groups intact.
+write_users "alice:1000:alice wheel" "bob:1001:bob wheel docker"
+touch "$state/fail-chpasswd"
+if run_helper 1000 alice role bob --standard; then fail "demotion must fail when chpasswd fails"; fi
+rm -f "$state/fail-chpasswd"
+grep -qxF "bob:1001:bob wheel docker" "$state/users" || fail "restore wheel and docker after failed demotion"
+
 # Custom sudoers grant detected by sudo -l -U rolls back wheel AND installer drop-in
 write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
 printf 'bob ALL=(ALL) ALL\n' >"$sudoers_d/12_bob"
@@ -323,7 +337,7 @@ rm -f "$state/sudo-extra-bob" "$sudoers_d/12_bob"
 write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
 printf '#include /etc/sudoers.extra\nbob ALL=(ALL) ALL\n' >"$sudoers_d/12_bob_inc"
 chmod 440 "$sudoers_d/12_bob_inc"
-run_helper 1000 alice role bob --standard
+assert_helper_refuses "custom sudoers rules" 1000 alice role bob --standard
 [[ -f $sudoers_d/12_bob_inc ]] || fail "must not remove sudoers file containing #include"
 rm -f "$sudoers_d/12_bob_inc"
 
