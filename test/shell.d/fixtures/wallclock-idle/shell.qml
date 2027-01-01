@@ -750,34 +750,99 @@ ShellRoot {
           assertEqual(trayClone.traySectionHidden, true, "cloned clock in collapsed tray gets traySectionHidden=true")
           assertEqual(trayCloneWallClock.running, false, "cloned clock in collapsed tray stays paused")
 
-          // 7) Vertical bar orientation preserves collapsed-tray pausing and wake on expand.
-          barHost.mutateShellConfig(function(cfg) { cfg.bar.position = "left" })
+          // 7) Notch crowding hides CenterSections with enabled:false / opacity:0 without flipping visible.
+          barHost.mutateShellConfig(function(cfg) {
+            cfg.bar.layout.centerBegin = [{ id: "clone.clock", format: "HH:mm:ss" }]
+            cfg.bar.layout.center = [{ id: "omarchy.clock", format: "HH:mm:ss" }]
+            cfg.bar.layout.right = [{ id: "omarchy.tray" }]
+            cfg.bar.layout.tray = []
+          })
           waitTimer.waitFor(function() {
-            var vTraySlot = findBarSlot(bar, "omarchy.tray", "right")
-            var vCloneSlot = findBarSlot(bar, "clone.clock", "tray")
-            return bar.vertical && !!vTraySlot && !!vTraySlot.activeItem && !!vTraySlot.activeItem.sectionHost
-              && !!vCloneSlot && !!vCloneSlot.activeItem
-          }, 2000, function(verticalOk) {
-            assertTrue(verticalOk, "vertical bar remounts tray and tray-hosted cloned clock")
-            if (!verticalOk) { cleanup(); return }
+            var cSlot = findBarSlot(bar, "omarchy.clock", "center")
+            var bSlot = findBarSlot(bar, "clone.clock", "centerBegin")
+            return !bar.vertical && !!cSlot && !!cSlot.activeItem && !!cSlot.activeItem.bar
+              && !!bSlot && !!bSlot.activeItem && !!bSlot.activeItem.bar
+          }, 2000, function(notchReady) {
+            assertTrue(notchReady, "horizontal bar mounts center and centerBegin clocks for notch crowding test")
+            if (!notchReady) { cleanup(); return }
 
-            var vTray = findBarSlot(bar, "omarchy.tray", "right").activeItem
-            var vClone = findBarSlot(bar, "clone.clock", "tray").activeItem
-            var vCloneWallClock = wallClockOf(vClone)
+            var cSlot = findBarSlot(bar, "omarchy.clock", "center")
+            var bSlot = findBarSlot(bar, "clone.clock", "centerBegin")
+            var cClock = cSlot.activeItem
+            var bClock = bSlot.activeItem
+            var cWallClock = wallClockOf(cClock)
+            var bWallClock = wallClockOf(bClock)
 
-            assertEqual(vClone.traySectionHidden, true, "vertical collapsed tray sets traySectionHidden=true")
-            assertEqual(vCloneWallClock.running, false, "vertical collapsed tray keeps clock paused")
+            var sections = cSlot.parent
+            while (sections && !("notchSpan" in sections && "fit" in sections))
+              sections = sections.parent
+            assertTrue(!!sections, "located CenterSections ancestor for notch crowding test")
+            if (!sections) { cleanup(); return }
 
-            vCloneWallClock.date = stale
-            vClone.displayDate = stale
-            vTray.expanded = true
-            assertEqual(vClone.traySectionHidden, false, "vertical expanded tray clears traySectionHidden")
-            assertEqual(vCloneWallClock.running, true, "vertical expanded tray resumes clock")
-            assertFresh(vClone.displayDate, "vertical expanded tray refreshes stale displayDate")
-            vTray.expanded = false
-            assertEqual(vCloneWallClock.running, false, "vertical collapsed tray pauses clock again")
+            assertEqual(cClock.enabled, true, "center clock starts enabled without notch crowding")
+            assertEqual(bClock.enabled, true, "centerBegin clock starts enabled without notch crowding")
+            assertEqual(cWallClock.running, true, "center clock runs without notch crowding")
+            assertEqual(bWallClock.running, true, "centerBegin clock runs without notch crowding")
 
-            cleanup()
+            // Make the notch span fill the bar so CenterSections hides both sections via enabled:false + opacity:0.
+            sections.notchSpan = Math.max(sections.width, 1000)
+            assertTrue(!!sections.fit && sections.fit.box === false && sections.fit.begin === false,
+              "CenterSections marks center and centerBegin crowded around wide notch")
+            assertEqual(cClock.visible, true, "notch-crowded center clock stays visible=true")
+            assertEqual(bClock.visible, true, "notch-crowded centerBegin clock stays visible=true")
+            assertEqual(cClock.enabled, false, "notch-crowded center clock inherits enabled=false")
+            assertEqual(bClock.enabled, false, "notch-crowded centerBegin clock inherits enabled=false")
+            assertEqual(cWallClock.running, false, "notch-crowded center clock pauses WallClock")
+            assertEqual(bWallClock.running, false, "notch-crowded centerBegin clock pauses WallClock")
+
+            // Clearing the notch restores enabled=true and immediately catches up stale displayDate.
+            cWallClock.date = stale
+            cClock.displayDate = stale
+            bWallClock.date = stale
+            bClock.displayDate = stale
+            sections.notchSpan = 0
+            assertEqual(cClock.enabled, true, "uncrowded center clock restores enabled=true")
+            assertEqual(bClock.enabled, true, "uncrowded centerBegin clock restores enabled=true")
+            assertEqual(cWallClock.running, true, "uncrowded center clock resumes WallClock")
+            assertEqual(bWallClock.running, true, "uncrowded centerBegin clock resumes WallClock")
+            assertFresh(cClock.displayDate, "uncrowded center clock catches up stale displayDate")
+            assertFresh(bClock.displayDate, "uncrowded centerBegin clock catches up stale displayDate")
+
+            // 8) Vertical bar orientation preserves collapsed-tray pausing and wake on expand.
+            barHost.mutateShellConfig(function(cfg) {
+              cfg.bar.position = "left"
+              cfg.bar.layout.centerBegin = []
+              cfg.bar.layout.center = []
+              cfg.bar.layout.right = [{ id: "omarchy.tray" }, { id: "omarchy.clock", format: "HH:mm:ss" }]
+              cfg.bar.layout.tray = [{ id: "clone.clock", format: "HH:mm:ss" }]
+            })
+            waitTimer.waitFor(function() {
+              var vTraySlot = findBarSlot(bar, "omarchy.tray", "right")
+              var vCloneSlot = findBarSlot(bar, "clone.clock", "tray")
+              return bar.vertical && !!vTraySlot && !!vTraySlot.activeItem && !!vTraySlot.activeItem.sectionHost
+                && !!vCloneSlot && !!vCloneSlot.activeItem && !!vCloneSlot.activeItem.bar
+            }, 2000, function(verticalOk) {
+              assertTrue(verticalOk, "vertical bar remounts tray and tray-hosted cloned clock")
+              if (!verticalOk) { cleanup(); return }
+
+              var vTray = findBarSlot(bar, "omarchy.tray", "right").activeItem
+              var vClone = findBarSlot(bar, "clone.clock", "tray").activeItem
+              var vCloneWallClock = wallClockOf(vClone)
+
+              assertEqual(vClone.traySectionHidden, true, "vertical collapsed tray sets traySectionHidden=true")
+              assertEqual(vCloneWallClock.running, false, "vertical collapsed tray keeps clock paused")
+
+              vCloneWallClock.date = stale
+              vClone.displayDate = stale
+              vTray.expanded = true
+              assertEqual(vClone.traySectionHidden, false, "vertical expanded tray clears traySectionHidden")
+              assertEqual(vCloneWallClock.running, true, "vertical expanded tray resumes clock")
+              assertFresh(vClone.displayDate, "vertical expanded tray refreshes stale displayDate")
+              vTray.expanded = false
+              assertEqual(vCloneWallClock.running, false, "vertical collapsed tray pauses clock again")
+
+              cleanup()
+            })
           })
         })
       })
