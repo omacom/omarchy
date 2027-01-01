@@ -446,8 +446,8 @@ printf '%s\n' '#%PAM-1.0' $'auth\tinclude\tsystem-auth' > "$pam_dir/sudo"
 printf 'auth\tsufficient\tpam_fprintd.so\n' > "$pam_dir/polkit-1"
 PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" > "$scratch/output" 2>&1 ||
   fail "fresh sudo PAM fingerprint configuration succeeds" "$(cat "$scratch/output")"
-[[ $(<"$pam_dir/sudo") == $'auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed\nauth      sufficient pam_fprintd.so timeout=5\n#%PAM-1.0\nauth\tinclude\tsystem-auth' ]] ||
-  fail "fresh sudo PAM configuration adds pam_fprintd timeout=5 behind the lid gate" "$(cat "$pam_dir/sudo")"
+[[ $(<"$pam_dir/sudo") == $'auth      [success=2 default=ignore] pam_succeed_if.so quiet tty in :unknown\nauth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed\nauth      sufficient pam_fprintd.so timeout=5\n#%PAM-1.0\nauth\tinclude\tsystem-auth' ]] ||
+  fail "fresh sudo PAM configuration adds pam_fprintd timeout=5 behind the non-TTY and lid gates" "$(cat "$pam_dir/sudo")"
 ! grep -q 'timeout=' "$pam_dir/polkit-1" ||
   fail "fresh fingerprint configuration leaves polkit PAM without sudo timeout" "$(cat "$pam_dir/polkit-1")"
 

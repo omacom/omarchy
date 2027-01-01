@@ -1,50 +1,51 @@
 # Temos
 
-Tema vienu metu nustato visos sistemos spalvas ir foną. Omarchy pateikiama su dvidešimt aštuoniomis gražiomis temomis. Jas galite pasirinkti per _Išvaizda > Tema > Pasirinkti_ Omarchy meniu (`Super + Space`) arba pereiti tiesiai į temų pasirinkimą naudodami `Super + Ctrl + T`.
+Tema vienu metu nustato visos sistemos spalvas ir foną. Su Omarchy gaunate trisdešimt gražių temų. Jas galite pasirinkti Omarchy meniu (`Super + Space`) per _Appearance > Theme > Choose_ arba iš karto atverti temų parinkiklį paspaudę `Super + Ctrl + T`.
 
-Kiekviena tema formuoja darbalaukio, terminalo, Neovim, Activity Monitor (btop), jūsų naršyklės (Chrome, Chromium, Edge arba Brave) ir viso Omarchy apvalkalo stilių: viršutinę juostą, meniu, pranešimus, garsumo ir ryškumo iššokančius langus bei užrakinimo ekraną. Naudodami Obsidian, Omarchy temą turite rankiniu būdu pasirinkti per _Išvaizda > Temos_ pačioje programoje.
+Kiekviena tema formuoja darbalaukio, terminalo, Neovim, Activity Monitor (btop), jūsų naršyklės (Chrome, Chromium, Edge arba Brave) ir visos Omarchy aplinkos stilių: viršutinę juostą, meniu, pranešimus, garsumo ir ryškumo iššokančius langus bei užrakinimo ekraną. Obsidian programoje Omarchy temą turite rankiniu būdu pasirinkti per _Appearance > Themes_ pačioje programoje.
 
-Temos turi foninių vaizdų rinkinį, iš kurio galite rinktis naudodami `Super + Ctrl + W`. Kaip pridėti savų, žr. [fonai](40-backgrounds.md).
+Temos turi fonų paveikslėlių rinkinį, iš kurio galite rinktis paspaudę `Super + Ctrl + W`. Kaip pridėti savų, žiūrėkite [fonus](40-backgrounds.md).
 
-_Vintage Machines_ yra atskira kortelė netoli pabaigos. Paspauskite `Enter`, kad ją atidarytumėte, ir rinkitės iš _Omarchy 95_, _Omadore 64_, _Omiga Workbench_, _Omac OS 9_ ir _Omac OS X_, kurios visą darbalaukį paverčia kitu kompiuteriu, su savomis piktogramomis, žymekliais, antraščių juostomis, juosta, ekrano užsklanda ir užrakinimo ekranu. `Escape` grąžina atgal.
+_Vintage Machines_ pabaigoje yra atskira kortelė. Paspauskite `Enter`, kad ją atvertumėte ir pasirinktumėte iš _Omarchy 95_, _Omadore 64_, _Omiga Workbench_, _Omac OS 9_ ir _Omac OS X_, kurios visą darbalaukį paverčia kitu kompiuteriu su savomis piktogramomis, žymekliais, antraščių juostomis, juosta, ekrano užsklanda ir užrakinimo ekranu. `Escape` grąžina atgal.
 
-Paskutinė kortelė, _More themes_, atidaro bendruomenės sukurtas temas svetainėje [themes.omarchy.org](https://themes.omarchy.org). Rašykite, kad ieškotumėte, ir paspauskite `Enter`, kad įdiegtumėte pasirinktą temą ir į ją persijungtumėte. _Išvaizda > Tema > Atnaujinti_ gauna naujausias jų versijas. Taip pat galite [sukurti savo temą](43-making-your-own-theme.md).
+Paskutinė kortelė, _More themes_, atveria bendruomenės sukurtas temas [themes.omarchy.org](https://themes.omarchy.org) svetainėje. Rašykite, kad ieškotumėte, ir paspauskite `Enter`, kad įdiegtumėte pasirinktą temą ir perjungtumėte į ją. _Appearance > Theme > Update_ gauna naujausias jų versijas. Taip pat galite [susikurti savo temą](43-making-your-own-theme.md).
 
 ### Pelės žymekliai
 
-Atidarykite _Išvaizda > Žymekliai > Pasirinkti_, kad peržiūrėtumėte rinkinius dabartinėmis spalvomis. **Kite**, numatytasis, turi sulenktą rodyklę ir besisukantį žiedą. **Arcade** derina laiptuotus kraštus ir pikseliuotą smėlio laikrodį su Arcade piktogramomis. **Monolith** yra santūrusis: pleištas be uodegos, tiesūs kraštai ir aštrūs kampai visur, o laukimui – blokelių žiedas. Visi trys prisitaiko prie jūsų spalvų, kai keičiate temas. Pasirinkite **Adwaita**, kad grįžtumėte prie standartinio žymeklio.
+Atverkite _Appearance > Cursors > Choose_, kad peržiūrėtumėte rinkinius dabartinėmis spalvomis. **Kite**, numatytasis, turi sulankstytą rodyklę ir besisukantį žiedą. **Arcade** derina laiptuotas briaunas ir pikselių smėlio laikrodį su Arcade piktogramomis. **Monolith** yra santūrusis: pleištas be uodegos, tiesios briaunos ir aštrūs kampai visur, o laukimui – blokų žiedas. Visi trys prisitaiko prie jūsų spalvų keičiant temas. Pasirinkite **Adwaita**, kad grįžtumėte prie standartinio žymeklio.
 
-Žymeklių temos, kurias įdiegiate patys, iš paketo arba į `~/.local/share/icons`, rodomos tame pačiame pasirinkime su savo peržiūra. Jos išlaiko savo spalvas.
+Žymeklių temos, kurias įdiegiate patys, iš paketo arba į `~/.local/share/icons`, rodomos tame pačiame parinkiklyje su savo peržiūra. Jos išlaiko savo spalvas.
 
-Taip pat galite paleisti `omarchy cursors list`, `omarchy cursors current` ir `omarchy cursors set Kite`. Įdiekite rinkinį iš Git saugyklos per _Išvaizda > Žymekliai > Įdiegti_ arba su `omarchy cursors install <git-url>`. Norėdami vieną pašalinti, naudokite _Išvaizda > Žymekliai > Pašalinti_ arba `omarchy cursors remove <name>`. Pašalinus aktyvų rinkinį, grįžta Kite.
+Taip pat galite paleisti `omarchy cursors list`, `omarchy cursors current` ir `omarchy cursors set Kite`. Įdiekite rinkinį iš Git saugyklos per _Appearance > Cursors > Install_ arba su `omarchy cursors install <git-url>`. Norėdami pašalinti, naudokite _Appearance > Cursors > Remove_ arba `omarchy cursors remove <name>`. Pašalinus aktyvų rinkinį, grįžta Kite.
 
-Darbalaukio žymeklis pasikeičia iš karto. Jei langas vis dar rodo ankstesnį žymeklį, uždarykite programą ir vėl ją atidarykite iš paleidyklės. Qt, Electron, XWayland ir Flatpak programos gali išlaikyti žymeklį, kurį įkėlė paleidimo metu. Jau atidarytas terminalas gali perduoti ankstesnį pasirinkimą savo antriniams procesams.
+Darbalaukio rodyklė pasikeičia iš karto. Jei lange vis dar rodoma ankstesnė rodyklė, uždarykite programą ir vėl ją atverkite iš paleidyklės. Qt, Electron, XWayland ir Flatpak programos gali išlaikyti žymeklį, kurį įkėlė paleidimo metu. Jau atidarytas terminalas gali perduoti ankstesnį pasirinkimą savo antriniams procesams.
 
 ### Programų piktogramos
 
-Programų paleidyklėje ir doke esančios piktogramos piešiamos jūsų temos spalvomis, todėl keičiasi kartu su ja. Jos yra iš piktogramų rinkinio, kurį pasirenkate atskirai nuo temos per _Išvaizda > Piktogramos > Pasirinkti_, iš kiekvieno rinkinio peržiūrų, taip pat, kaip renkate temą:
+Programų paleidyklėje ir doke esančios piktogramos piešiamos jūsų temos spalvomis, todėl keičiasi kartu su ja. Jos yra iš piktogramų rinkinio, kurį pasirenkate atskirai nuo temos per _Appearance > Icons > Choose_, iš kiekvieno rinkinio peržiūrų, taip pat, kaip renkate temą:
 
-- _Papercraft_ yra numatytasis: viskas, kas įdiegta, nupiešta vienu stiliumi. Programos, žinomos iš savo logotipo, pavyzdžiui, Chrome, HEY ar YouTube, išlaiko savo formą ir įgauna temos spalvas.
-- _Arcade_ tas pačias programas piešia kaip 8 bitų pikselių grafiką, kaip tai darytų sena žaidimų konsolė.
-- _Original_ kiekvieną programą rodo su piktograma, kurią jai suteikė jos kūrėjas.
+- _Papercraft_ yra numatytasis: viskas, kas įdiegta, nupiešta vienu stiliumi. Programos, žinomos iš savo logotipo, kaip Chrome, HEY ar YouTube, išlaiko jo formą ir įgauna temos spalvas.
+- _Arcade_ tas pačias programas piešia kaip 8 bitų pikselių grafiką, kaip senoje žaidimų konsolėje.
+- _Cutout_ jas piešia kaip ryškius ranka iškirptus spaudus su popieriaus briauna. Tai rinkinys, su kuriuo ateina _Bound_.
+- _Original_ rodo kiekvieną programą su piktograma, kurią jai davė jos kūrėjas.
 
 #### Piktogramų rinkinių diegimas ir kūrimas
 
-Kito sukurtą piktogramų rinkinį galite įdiegti per _Išvaizda > Piktogramos > Įdiegti_ (arba `omarchy icons install <git url>`) ir vėl jį pašalinti per _Išvaizda > Piktogramos > Pašalinti_. _Išvaizda > Piktogramos > Atnaujinti_ gauna naujausią jūsų įdiegtų rinkinių versiją.
+Piktogramų rinkinį, kurį sukūrė kažkas kitas, galite įdiegti per _Appearance > Icons > Install_ (arba `omarchy icons install <git url>`), ir vėl pašalinti per _Appearance > Icons > Remove_. _Appearance > Icons > Update_ atsisiunčia naujausią įdiegtų rinkinių versiją.
 
-Norėdami sukurti savo, įdėkite piktogramas į `~/.config/omarchy/icons/<name>/`, po vieną failą kiekvienai programai, pavadintą pagal programos `.desktop` failo (jos paleidyklės įrašo) eilutę `Icon=`:
+Norėdami susikurti savo, sudėkite piktogramas į `~/.config/omarchy/icons/<name>/`, vieną failą kiekvienai programai, pavadintą pagal programos `.desktop` failo (jos paleidyklės įrašo) eilutę `Icon=`:
 
 - Failas, besibaigiantis `.svg`, rodomas toks, koks yra.
 - Failas, besibaigiantis `.svg.tpl`, piešiamas temos spalvomis: rašykite `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` arba `{{ icon_orange }}` ten, kur turi būti spalva.
-- Pridėkite `preview.png`, kad jūsų rinkinys būtų rodomas pasirinkime. Be jo Omarchy nupiešia peržiūrą iš jūsų piktogramų.
+- Pridėkite `preview.png`, kad rinkinys būtų rodomas parinkiklyje. Be jo Omarchy nupiešia peržiūrą iš jūsų piktogramų.
 
 Numatytasis rinkinys `/usr/share/omarchy/icons/papercraft/` yra gera vieta pradėti. Norėdami pakeisti vieną numatytojo rinkinio piktogramą, įdėkite savo versiją į `~/.config/omarchy/icons/papercraft/`.
 
 ### Paleidimas ir prisijungimas
 
-Ekranas, kuris prašo jūsų disko slaptažodžio, kai kompiuteris paleidžiamas, ir prisijungimo ekranas taip pat paklūsta temai. Kiekvieną kartą, kai perjungiate temas, jie perima jos fono, teksto, akcento ir raudonas spalvas bei jos pačios paveikslėlį vietoje Omarchy logotipo, jei ji jį turi, todėl nėra jokio atskiro atrakinimo dizaino, kurį reikėtų rinktis. Tema taip pat gali turėti paveikslėlį išjungimo ekranui. Apple Silicon Mac kompiuteriuose disko slaptažodžio ekranas išlaiko numatytąją Omarchy išvaizdą, kad ir kokia būtų tema.
+Ekranas, kuris paleidžiant kompiuterį prašo disko slaptažodžio, ir prisijungimo ekranas taip pat seka temą. Kiekvieną kartą keičiant temas, jie perima jos foną, teksto, akcento ir raudonas spalvas bei, jei tema turi, savo paveikslėlį vietoje Omarchy logotipo, todėl nėra atskiro atrakinimo dizaino, kurį reikėtų rinktis. Tema taip pat gali turėti paveikslėlį išjungimo ekranui. Apple Silicon Mac kompiuteriuose disko slaptažodžio ekranas išlaiko numatytąją Omarchy išvaizdą, kad ir kokia tema būtų.
 
-![Disko slaptažodžio ekranas trijose temose, kiekvienoje su Omarchy logotipu ir slaptažodžio lauku tos temos spalvomis](images/themes-login.webp)
+![Disko slaptažodžio ekranas trijose temose, kiekvienoje Omarchy logotipas ir slaptažodžio laukas tos temos spalvomis](images/themes-login.webp)
 
 ### Temos
 
@@ -116,3 +117,9 @@ _Solitude_
 
  ![starship](../themes/starship/preview.png)
 _Starship_
+
+ ![bound](../themes/bound/preview.png)
+_Bound_
+
+ ![giants](../themes/giants/preview.png)
+_Giants_

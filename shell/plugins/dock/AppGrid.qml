@@ -503,8 +503,8 @@ Item {
       readonly property bool pinned: !!entry && !!root.dock && root.dock.isPinned(String(entry.id || ""))
 
       visible: !!entry && !root.dragging
-      width: Math.max(Style.space(160), menuColumn.implicitWidth) + padding * 2
-      height: menuColumn.implicitHeight + padding * 2
+      width: Math.max(Style.space(160), menuColumn.implicitWidth) + contentLeftInset + contentRightInset
+      height: menuColumn.implicitHeight + contentTopInset + contentBottomInset
       // Opens along the reading direction from the pointer.
       x: LayoutMirroring.enabled
         ? Math.max(Style.gapsOut, root.menuPoint.x - width)
