@@ -139,10 +139,24 @@ for policy in '    Options: !authenticate' '    Options: authenticate'; do
   expected=1
   [[ $policy != *'!authenticate'* ]] || expected=0
   TEST_POLICY="$policy" assert_status "$expected" run_public --active
-  [[ $(wc -l <"$test_tmp/commands") == 1 ]]
+  # A filtered listing without the tags is followed by the full one (sudo-rs).
+  ! grep -qv '^sudo -n -l -l' "$test_tmp/commands" || fail "menu probe ran more than a policy listing"
   grep -q '^sudo -n -l -l -- .* __status ' "$test_tmp/commands"
 done
 pass "menu probe reads policy tags without executing a privileged action"
+
+# sudo-rs prints the matched entry's tags only on an unfiltered listing.
+rs_entry=$'Sudoers entry:\n    RunAsUsers: ALL\n    RunAsGroups: ALL\n    Commands:\n\tALL'
+rs_grant=$'\nSudoers entry:\n    RunAsUsers: ALL\n    Options: !authenticate\n    Commands:\n\tALL'
+TEST_POLICY=/usr/bin/omarchy-sudo-passwordless TEST_UNFILTERED_POLICY="$rs_entry$rs_grant" \
+  run_public --active || fail "sudo-rs grant not detected as active"
+TEST_POLICY=/usr/bin/omarchy-sudo-passwordless TEST_UNFILTERED_POLICY="$rs_entry" \
+  assert_status 1 run_public --active
+pass "active detection reads a sudo-rs grant from the unfiltered listing"
+
+TEST_POLICY=$'Sudoers entry:\n    RunAsUsers: ALL\n    Commands:\n\tALL' \
+  TEST_UNFILTERED_POLICY="$rs_entry$rs_grant" assert_status 1 run_public --active
+pass "classic sudo's filtered answer cannot be overridden by an unfiltered grant"
 
 # listpw=always can require a password to list policy.
 export TEST_POLICY_FAILURE=1
