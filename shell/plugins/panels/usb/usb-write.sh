@@ -85,42 +85,64 @@ if ! flock -n 9; then
   exit 1
 fi
 
-# Unmount everything on the drive. A busy mount refuses the write rather
-# than letting dd cut the filesystem out from under its users.
-# Collect mountpoints of the whole disk and every partition below it. Read
-# them from lsblk: findmnt -r escapes spaces in a mountpoint
-# ("/run/media/user/My USB" becomes ".../My\\x20USB") and that spelling does
-# not name the mount, so unmounting by it would fail and abort the write.
-declare -A mount_seen=()
-unmount_source() {
+# System mountpoints are never unmounted or written over. Keep this list in
+# step with is_system_mountpoint in bin/omarchy-drive-unmount.
+is_system_mount() {
+  case $1 in
+    /|"[SWAP]"|/boot|/boot/*|/efi|/efi/*|/home|/var|/var/*|/tmp|/etc|/usr|/nix|/.snapshots) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Collect every mountpoint on the whole disk and each partition below it
+# before unmounting any, so a protected or busy mount refuses the write
+# before earlier mounts are already torn down. Read them from lsblk without
+# -r: raw mode escapes spaces and newlines ("/run/media/user/My USB" becomes
+# ".../My\x20USB" and two mounts join into one cell with \x0a), and that
+# spelling names no real mount, so unmounting by it would fail and abort the
+# write. Plain output prints each mountpoint on its own line, spaces intact.
+mountpoints=()
+collect_mountpoints() {
   local src=$1 mp
   while IFS= read -r mp; do
-    [[ -n $mp && -z ${mount_seen["$mp"]+x} ]] || continue
-    case $mp in
-      /|/boot|/boot/*|/efi|/efi/*) echo "FAIL system-mount $mp"; exit 1 ;;
-    esac
-    mount_seen["$mp"]=1
-    umount "$mp" || { echo "FAIL busy-mount $mp"; exit 1; }
+    [[ -n $mp ]] || continue
+    mountpoints+=("$mp")
   done < <(lsblk -no MOUNTPOINTS "$src" 2>/dev/null | awk 'NF')
 }
-unmount_source "$device"
+collect_mountpoints "$device"
 while IFS= read -r name; do
   [[ -n $name ]] || continue
-  unmount_source "/dev/$name"
+  collect_mountpoints "/dev/$name"
 done < <(lsblk -rno NAME "$device" | tail -n +2)
+
+for mp in "${mountpoints[@]}"; do
+  if is_system_mount "$mp"; then
+    echo "FAIL system-mount $mp"
+    exit 1
+  fi
+done
+
+# Unmount everything on the drive. A busy mount refuses the write rather
+# than letting dd cut the filesystem out from under its users.
+declare -A mount_seen=()
+for mp in "${mountpoints[@]}"; do
+  [[ -z ${mount_seen["$mp"]+x} ]] || continue
+  mount_seen["$mp"]=1
+  umount "$mp" || { echo "FAIL busy-mount $mp"; exit 1; }
+done
 
 # A mount that is still there after the attempts above (busy: an application
 # holds a file open) must stop the write. Writing anyway would overwrite the
-# filesystem those applications are still using. lsblk reports the real
-# mountpoints with spaces intact, unlike findmnt raw output.
+# filesystem those applications are still using.
 still_mounted=""
 check_mounted() {
   local src=$1 mp
   while IFS= read -r mp; do
     [[ -n $mp ]] || continue
-    case $mp in
-      /|/boot|/boot/*|/efi|/efi/*) echo "FAIL system-mount $mp"; exit 1 ;;
-    esac
+    if is_system_mount "$mp"; then
+      echo "FAIL system-mount $mp"
+      exit 1
+    fi
     still_mounted=$mp
   done < <(lsblk -no MOUNTPOINTS "$src" 2>/dev/null | awk 'NF')
 }
