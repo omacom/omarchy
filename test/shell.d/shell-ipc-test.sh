@@ -392,15 +392,8 @@ rm -f "$stub_bin/busctl"
 
 run_node_test <<'JS'
 const fs = require('fs')
-const { execSync } = require('child_process')
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
 const registry = fs.readFileSync(path.join(root, 'shell/Commons/IpcRegistry.qml'), 'utf8')
-
-// Only handlers that register can answer over the socket, so every
-// first-party one does; the registry's own bare handler is the reference for
-// the functions a handler never exposes.
-const bare = execSync(`grep -rln 'IpcHandler {' ${path.join(root, 'shell')} --include=*.qml || true`).toString().trim().split('\n').filter(Boolean)
-assertDeepEqual(bare.map((f) => path.relative(root, f)).sort(), ['shell/Commons/IpcRegistry.qml', 'shell/Commons/ShellIpc.qml'], 'first-party IPC handlers register through ShellIpc')
 
 // Declared functions are allowed by name: destroy() and other QObject
 // methods are callable yet not enumerable, so subtracting builtins from what a
@@ -435,14 +428,18 @@ handlers.splice(0, 1)
 assert(leads(second, 0), 'the next handler takes over when the leader goes')
 assert(!leads(first, 0), 'a handler the registry no longer knows does not lead')
 
-// omarchy-shell hands every argument over the socket as text, and a bool
-// parameter takes the text "false" as true, so no IPC function declares one:
-// a flag arrives as "true" or "false" and is compared as text.
 const qmlFiles = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
   entry.isDirectory() ? qmlFiles(path.join(dir, entry.name)) : entry.name.endsWith('.qml') ? [path.join(dir, entry.name)] : [])
-const boolParams = qmlFiles(path.join(root, 'shell')).flatMap(file => {
+const bare = []
+const boolParams = []
+for (const file of qmlFiles(path.join(root, 'shell'))) {
   const source = fs.readFileSync(file, 'utf8')
-  const found = []
+  // Only registered handlers can answer over the socket. The registry uses
+  // its own bare handler as a reference for the functions it never exposes.
+  if (source.includes('IpcHandler {')) bare.push(path.relative(root, file))
+
+  // The socket sends arguments as text, so a bool parameter would take
+  // even the text "false" as true.
   for (let at = source.indexOf('ShellIpc {'); at >= 0; at = source.indexOf('ShellIpc {', at + 1)) {
     let depth = 0, end = at
     for (let i = source.indexOf('{', at); i < source.length; i++) {
@@ -450,10 +447,10 @@ const boolParams = qmlFiles(path.join(root, 'shell')).flatMap(file => {
       else if (source[i] === '}' && --depth === 0) { end = i; break }
     }
     for (const match of source.slice(at, end).matchAll(/function (\w+)\([^)]*:\s*bool\b/g))
-      found.push(path.relative(root, file) + ' ' + match[1])
+      boolParams.push(path.relative(root, file) + ' ' + match[1])
   }
-  return found
-})
+}
+assertDeepEqual(bare.sort(), ['shell/Commons/IpcRegistry.qml', 'shell/Commons/ShellIpc.qml'], 'first-party IPC handlers register through ShellIpc')
 assertDeepEqual(boolParams, [], 'no shell IPC function takes a bool, which the socket would hand over as text')
 
 // OSD's IPC show() reports malformed JSON instead of claiming success, while
@@ -473,16 +470,23 @@ JS
 # The same takeover in a real Quickshell: two ShellIpc handlers for one
 # target, as two bars build, where only the first answers, the second takes
 # over once the first is gone, and Quickshell never warns about the second.
-if compositor_reachable && command -v quickshell >/dev/null; then
-  ulimit -c 0 2>/dev/null || true
-  takeover=$(mktemp -d)
-  ln -s "$ROOT/shell/Commons" "$takeover/Commons"
-  cp "$SHELL_TEST_DIR/fixtures/shell-ipc-takeover/shell.qml" "$takeover/shell.qml"
-  output=$(timeout 10 quickshell -p "$takeover" --no-color 2>&1) || true
-  rm -rf "$takeover"
-  [[ $output == *"RESULT pass"* ]] || fail "a second ShellIpc for a target takes over when the first goes" "$output"
-  [[ $output != *"will not be used"* ]] || fail "Quickshell does not warn about a second ShellIpc for a target" "$output"
-  pass "a second ShellIpc for a target takes over when the first goes"
-else
-  skip "a second ShellIpc for a target takes over when the first goes (no compositor)"
+if ! command -v quickshell >/dev/null; then
+  skip "quickshell unavailable; skipping ShellIpc takeover"
+  exit 0
 fi
+
+# The handlers need only Qt's event loop. Keep the fixture off the desktop
+# and its IPC sockets out of the running shell's runtime directory.
+ulimit -c 0 2>/dev/null || true
+takeover="$test_tmp/takeover"
+mkdir -p "$takeover" "$test_tmp/home"
+mkdir -m 700 "$test_tmp/runtime"
+ln -s "$ROOT/shell/Commons" "$takeover/Commons"
+cp "$SHELL_TEST_DIR/fixtures/shell-ipc-takeover/shell.qml" "$takeover/shell.qml"
+output=$(HOME="$test_tmp/home" XDG_RUNTIME_DIR="$test_tmp/runtime" \
+  QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= QT_QUICK_BACKEND=software \
+  timeout 10 quickshell -p "$takeover" --no-color 2>&1) ||
+  fail "ShellIpc takeover fixture exits cleanly" "$output"
+[[ $output == *"RESULT pass"* ]] || fail "a second ShellIpc for a target takes over when the first goes" "$output"
+[[ $output != *"will not be used"* ]] || fail "Quickshell does not warn about a second ShellIpc for a target" "$output"
+pass "a second ShellIpc for a target takes over when the first goes"
