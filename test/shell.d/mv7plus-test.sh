@@ -221,12 +221,17 @@ with tempfile.TemporaryDirectory() as lock_tmp:
             def get_feat(self, pfx, feat):
                 if (pfx, feat) == (0x00, (0x01, 0x04)):
                     return None
+                if (pfx, feat) == (0x00, (0x01, 0x02)):
+                    return b"\x07"  # Only the first byte of gain_db
                 return super().get_feat(pfx, feat)
         ctl.MV7Plus = PartialMic
+        rc, _, err = invoke(["gain"])
+        assert rc == 1 and "gain_db" in err
         rc, _, err = invoke(["status"])
-        assert rc == 1 and "mute" in err
+        assert rc == 1 and "mute" in err and "gain_db" in err
         rc, out, _ = invoke(["--json", "status"])
         assert rc == 0 and json.loads(out)["state"]["mute"] is None
+        assert json.loads(out)["state"]["gain_db"] is None
     finally:
         ctl.find_mv7plus = orig_find
         ctl.MV7Plus = orig_cls
