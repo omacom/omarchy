@@ -126,6 +126,16 @@ class InputMethodTest(unittest.TestCase):
     self.assertEqual(config["Behavior"], {"ActiveByDefault": "True"})
     self.assertEqual(quickphrase.read_text(), "[TriggerKey]\n\n")
 
+  def test_unicode_shortcuts_move_to_super_unless_the_user_chose_keys(self):
+    unicode = self.config / "fcitx5/conf/unicode.conf"
+    setup.defaults(self.config)
+    data = setup.sections(unicode.read_text())
+    self.assertEqual(data["TriggerKey"], {"0": "Control+Alt+Shift+Super+U"})
+    self.assertEqual(data["DirectUnicodeMode"], {"0": "Control+Shift+Super+U"})
+    setup.atomic_write(unicode, "[TriggerKey]\n\n[DirectUnicodeMode]\n0=Control+Shift+U\n")
+    self.assertFalse(setup.defaults(self.config))
+    self.assertEqual(unicode.read_text(), "[TriggerKey]\n\n[DirectUnicodeMode]\n0=Control+Shift+U\n")
+
   def test_ctrl_space_is_removed_from_every_trigger_list(self):
     path = self.config / "fcitx5/config"
     setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Alt+space\n1=Control+space\n2=Hangul\n\n[Behavior]\nActiveByDefault=True\n")
