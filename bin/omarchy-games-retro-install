@@ -19,7 +19,9 @@ if (( $# == 0 )); then
   core="${core##*(}"
   core="${core%)}"
 
-  game_path=$(omarchy-menu-file "$(omarchy-i18n games.pickGame)" "$HOME/Games/roms" "7z bin ccd chd cue dmg elf fds gb gba gbc iso lha m3u md n64 nds nes pbp sfc smc swc zip z64") || exit 0
+  # The files this core plays, and the archives RetroArch unpacks for any of them.
+  formats=$(sed -n 's/^supported_extensions = "\(.*\)"/\1/p' "/usr/share/libretro/info/${core}_libretro.info" | tr '|' ' ')
+  game_path=$(omarchy-menu-file "$(omarchy-i18n games.pickGame)" "$HOME/Games/roms" "$formats 7z zip") || exit 0
   [[ -n $game_path ]] || exit 0
 elif (( $# == 2 )); then
   core="$1"
