@@ -210,6 +210,12 @@ function listThemes() {
 // with reflinks makes it free. A .git beside them is left alone both ways.
 const visible = dir => fs.readdirSync(dir).filter(name => !name.startsWith('.'));
 
+// A reinstall can put the very same text under the same name.
+function folderId(dir) {
+  const { dev, ino, birthtimeNs } = fs.statSync(dir, { bigint: true });
+  return `${dev}:${ino}:${birthtimeNs}`;
+}
+
 function copyInto(from, to) {
   for (const name of visible(from)) {
     fs.cpSync(path.join(from, name), path.join(to, name), { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
@@ -614,15 +620,19 @@ await startStudio({
   beginEdit(slug) {
     const dir = isContainedDir(THEMES_DIR, slug);
     if (!dir) throw new Error(`No theme called ${slug}`);
+    const folder = folderId(dir);
     const before = fileRevisions(dir);
     const pending = snapshot(slug);
     // A failed turn can still have made an edit. An empty one must not evict a real step.
     return () => {
-      let changed = true;
+      let keep = false;
       try {
-        changed = isContainedDir(THEMES_DIR, slug) && !isDeepStrictEqual(before, fileRevisions(dir));
+        const current = isContainedDir(THEMES_DIR, slug);
+        // Keep an unreadable change only if this is still the original installation.
+        keep = current && folderId(current) === folder;
+        if (keep) keep = !isDeepStrictEqual(before, fileRevisions(current));
       } catch {}
-      if (changed) pending.keep();
+      if (keep) pending.keep();
       else pending.discard();
     };
   },

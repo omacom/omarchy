@@ -365,6 +365,18 @@ blur = true
   await until(async () => (await change('set', { key: 'colors.red', value: '#aa0000' })).status === 200);
   assert.match(colors(), /^accent = "#445566"$/m);
 
+  // A turn can outlive its theme. Its copy must not join a new installation's history.
+  fs.unlinkSync(path.join(process.env.HOME, 'finish'));
+  assert.equal((await ask('warmer')).status, 200);
+  fs.renameSync(theme, path.join(process.env.HOME, 'previous'));
+  assert.ok(!(await state()).some(t => t.name === 'tea-house'));
+  fs.mkdirSync(theme);
+  fs.writeFileSync(path.join(theme, 'colors.toml'), before);
+  fs.writeFileSync(path.join(process.env.HOME, 'finish'), '');
+  await until(async () => (await change('set', { key: 'colors.accent', value: '#123456' })).status === 200);
+  assert.equal((await undone()).status, 200);
+  assert.equal((await undone()).status, 404, 'the old turn cannot be undone on the new theme');
+
   // A new theme shows up, and is the turn's, while the agent is still working on it.
   await request('POST', '/api/vibe', { newTheme: true, prompt: 'fog', agent: 'claude' });
   await until(async () => (await state()).some(t => t.name === 'made'));
