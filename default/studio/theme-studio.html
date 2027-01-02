@@ -31,15 +31,19 @@
   display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
 }
 #pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
-#pin > div { display: flex; justify-content: space-between; gap: 8px; }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
+
+/* Leave room below the pinned controls for a focused wallpaper, even when they wrap. */
+#pin { container-type: inline-size; max-height: calc(100cqh - 90px); }
+@container (height < 240px) { #pin { position: static; max-height: none; } }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
    Folio, tiled with Hyprland's gaps and borders under a see-through bar. Sizes
    follow its width, so it is one picture at any size; only the text is a little
    larger than life, to be read at this scale. */
 #desk {
-  position: relative; aspect-ratio: 16 / 9; width: min(100%, var(--desk)); margin: 0 auto; flex-shrink: 0; overflow: hidden; container-type: inline-size;
+  position: relative; aspect-ratio: 16 / 9; height: min(56.25cqw, calc(var(--desk) * 9 / 16)); margin: 0 auto; overflow: hidden; container-type: inline-size;
   background: var(--t-darker_background) center / cover; border: 1px solid var(--shadow);
 }
 #desk > * { position: absolute; font: 0.8cqw/1.06cqw var(--font); color: var(--t-foreground); }
@@ -149,16 +153,18 @@
 #scope { width: max-content; margin: 0 auto 10px; }
 #new-card #scope-hint { display: block; font-size: 11.5px; }
 .locked :is(#looks, #elements button) { pointer-events: none; opacity: 0.55; }
-.locked .swatch input, .locked .wall button { pointer-events: none; }
-.locked .wall button { opacity: 0.55; }
+.locked .swatch input, .locked .wall [data-do] { pointer-events: none; }
+.locked .wall [data-do] { opacity: 0.55; }
 
 .walls { display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 #wallpapers, #candidates { display: contents; }
 #candidates:not(:empty)::before { content: "To pick from"; height: 81px; box-sizing: border-box; writing-mode: vertical-rl; rotate: 180deg; text-align: center; white-space: nowrap; font-size: 10px; color: var(--dim); border-right: 1px solid var(--border-hi); padding-right: 6px; }
 .wall { position: relative; flex: 0 0 144px; }
+.wall .preview { display: block; }
+#studio-view #theme-stage .preview:focus-visible { outline: 2px solid var(--ink); outline-offset: -5px; }
 .wall img { display: block; width: 144px; height: 81px; object-fit: cover; background: var(--surface); border: 2px solid var(--border); cursor: pointer; }
 .wall.on img { border-color: var(--accent); }
-.wall button { position: absolute; bottom: 7px; padding: 1px 6px; font-size: 10.5px; }
+.wall [data-do] { position: absolute; bottom: 7px; padding: 1px 6px; font-size: 10.5px; }
 .wall [data-do="first"] { left: 5px; }
 .wall [data-do="drop"], .wall [data-do="pick"] { right: 5px; }
 @media (hover: hover) { .wall:not(:hover, :focus-within) :is([data-do="first"], [data-do="drop"]) { opacity: 0; } }
@@ -324,6 +330,7 @@
     ...['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'brown'].map(c => [c, [c, `bright_${c}`]]),
   ];
   const ORDER = FAMILIES.flatMap(([, keys]) => keys);
+  let restoringWallpaperFocus = false;
   let shownMode = '';           // light or dark, of a theme with both
   let shownWallpaper = null;    // the exact file and collection, or the first wallpaper
   let problems = [];
@@ -586,11 +593,31 @@
     paintBar(view, shown, picked);
     const draw = (images, picked) => images.map((image, i) => `
       <div class="wall${image === shown ? ' on' : ''}" data-name="${esc(image.name)}">
-        <img src="${esc(wallpaperUrl(image, picked, true))}" alt="${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
+        <button class="preview" aria-pressed="${image === shown}">
+          <img src="${esc(wallpaperUrl(image, picked, true))}" alt="Preview ${picked ? 'wallpaper' : 'suggested wallpaper'} ${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
+        </button>
         ${picked ? `${i ? '<button class="key" data-do="first">Make first</button>' : ''}<button class="key" data-do="drop" title="Take out of the theme">×</button>` : '<button class="key" data-do="pick">+ Add</button>'}
       </div>`).join('');
+    const focused = document.querySelector('.wall .preview:focus')?.parentElement;
+    const group = focused?.parentElement;
+    const tile = focused?.getBoundingClientRect();
+    const strip = group?.parentElement.getBoundingClientRect();
+    const visible = focused?.querySelector(':focus-visible') && tile.left >= strip.left - 1 && tile.right <= strip.right + 1;
     $('wallpapers').innerHTML = draw(view.wallpapers, true) || '<span class="dim">None yet</span>';
     $('candidates').innerHTML = draw(view.candidates, false);
+    if (group) {
+      const name = CSS.escape(focused.dataset.name);
+      const preview = group.querySelector(`[data-name="${name}"] .preview`);
+      if (!preview) return;
+      restoringWallpaperFocus = true;
+      try {
+        preview.focus({ preventScroll: true });
+      } finally {
+        restoringWallpaperFocus = false;
+      }
+      // A suggestion can sort ahead of the focused image. Follow it within the strip only if it was in view.
+      if (visible) preview.scrollIntoView({ container: 'nearest', block: 'nearest', inline: 'nearest' });
+    }
   }
 
   function renderLooks(theme, view) {
@@ -785,6 +812,13 @@
   // The name and value of the color under the pointer, where the hint is.
   $('swatches').addEventListener('pointerover', e => { if (e.target.dataset.color) $('colors-hint').textContent = `${e.target.dataset.color.replaceAll('_', ' ')} ${e.target.value}`; });
   $('swatches').addEventListener('pointerleave', colorsHint);
+  $('theme-stage').addEventListener('focusin', e => {
+    if (restoringWallpaperFocus || !e.target.matches('.wall :focus-visible')) return;
+    const wall = e.target.closest('.wall');
+    const pin = $('pin');
+    wall.style.scrollMarginTop = getComputedStyle(pin).position === 'sticky' ? `${pin.offsetHeight}px` : '';
+    wall.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
   $('theme-stage').addEventListener('click', async e => {
     const wall = e.target.closest('.wall');
     if (!wall) return;
