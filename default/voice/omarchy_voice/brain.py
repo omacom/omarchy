@@ -1663,6 +1663,38 @@ def _sessions_file() -> Path:
   return Path.home() / ".local" / "state" / "omarchy" / "voice-sessions.json"
 
 
+def _update_sessions_file(mutator) -> None:
+  path = _sessions_file()
+  path.parent.mkdir(parents=True, exist_ok=True)
+  lock_path = path.with_suffix(".write.lock")
+  with open(os.open(lock_path, os.O_WRONLY | os.O_CREAT, 0o600), "w", encoding="utf-8") as lock_fh:
+    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+    saved = _load_json(path)
+    data = dict(saved) if isinstance(saved, dict) else {}
+    if not mutator(data):
+      return
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+      with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as fh:
+        json.dump(data, fh)
+      tmp.replace(path)
+    except Exception:
+      tmp.unlink(missing_ok=True)
+      raise
+
+
+def clear_saved_session(cwd: Path | None = None) -> None:
+  """Remove the saved Claude voice session for this working directory so cleared history does not resume."""
+  with suppress(OSError):
+    work_dir = str(cwd or DefaultAgentBrain("claude")._work_dir())
+    def _drop(data: dict) -> bool:
+      if work_dir not in data:
+        return False
+      data.pop(work_dir, None)
+      return True
+    _update_sessions_file(_drop)
+
+
 def _claude_has(session_id: str) -> bool:
   """Whether the active account has this session. One nothing was said in isn't saved, and Claude clears out old ones."""
   home = os.environ.get("CLAUDE_CONFIG_DIR") or _run_quiet(["omarchy-agent-account-home", "claude"]).stdout.strip()
@@ -1700,7 +1732,7 @@ class _AgentProcess:
 
   def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
     """What was said since without it, or None if this is another conversation."""
-    start = next((index + 1 for index, message in enumerate(history) if self.last and message.get("at") == self.last), 0)
+    start = next((index + 1 for index, message in enumerate(history) if self.last and message.get("role") == "assistant" and message.get("at") == self.last), 0)
     since = history[start:]
     own = next((index for index, message in enumerate(since)
                 if message.get("role") == "user" and message.get("content") == self.asked), None)
@@ -1746,7 +1778,7 @@ class DefaultAgentBrain:
     if self._saves():
       self._session = self._new_session()
       self._save_session()
-    self._let_go()
+    self._let_go(busy=True)
     self._start_ahead()
 
   def _saves(self) -> bool:
@@ -1758,13 +1790,13 @@ class DefaultAgentBrain:
     return {"id": str(uuid.uuid4()), "asked": "", "last": None, "tokens": 0}
 
   def _save_session(self) -> None:
-    path = _sessions_file()
+    work_dir = str(self._work_dir())
+    session = self._session
     with suppress(OSError):
-      path.parent.mkdir(parents=True, exist_ok=True)
-      new = path.with_suffix(".new")
-      with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
-        json.dump({**(_load_json(path) or {}), str(self._work_dir()): self._session}, file)
-      new.replace(path)
+      def _put(data: dict) -> bool:
+        data[work_dir] = session
+        return True
+      _update_sessions_file(_put)
 
   def _compact(self) -> None:
     """Have Claude sum the session up now that nobody waits for it. Omi called meanwhile does without the session."""

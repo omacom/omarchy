@@ -2475,7 +2475,7 @@ try:
   assert Path(rec_local["cwd"]).resolve() == proj_dir.resolve(), rec_local
 
   def exchange(question, answer):
-    return [{"role": "user", "content": question}, {"role": "assistant", "content": answer, "at": time.time()}]
+    return [{"role": "user", "content": question, "at": (now := time.time())}, {"role": "assistant", "content": answer, "at": now}]
 
   # Codex stays open too, asks aloud what it can't settle itself, and says so when it breaks off.
   account = tmp / "codex-account"
@@ -3315,6 +3315,23 @@ with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice), 
     assert len(preview_requests) == 2
     asking.release.set()
     preview.cancel()
+  # Muting stops the speech that was prepared, and not the reply. Muted, none is prepared.
+  for muted_from_start in (True, False):
+    quieted = PreviewVoice()
+    quieted.cancel_speech = quieted.release.set
+    mute = threading.Event()
+    if muted_from_start:
+      mute.set()
+    with patch("omarchy_voice.preview.VoiceAPIClient", return_value=quieted):
+      preview = VoiceTurnPreview(preferred_preview.preview_brain(), preview_endpoint, lambda: quiet,
+                                 16000, [], "woman", 1.08, accept_preview, muted=mute.is_set)
+      if not muted_from_start:
+        assert quieted.started.wait(2)
+        mute.set()
+        preview.cancel_speech()
+      assert "".join(preferred_preview.stream_reply("Partial.", [], prepared=preview)) == "Prepared reply. "
+      assert quieted.synthesis_calls == (0 if muted_from_start else 1) and not quieted.aborted.is_set()
+      preview.cancel()
 no_window.stop()
 
 with patch("omarchy_voice.preview.VoiceAPIClient", return_value=PreviewVoice("Slow.")):
@@ -3669,3 +3686,1149 @@ fi
 "$ROOT/bin/omarchy-voice" language auto
 pass "Omi follows the desktop language with an English fallback and saves an explicit override"
 
+# Omi's menu: live subtitles, mute, and history
+node - "$ROOT" <<'JS'
+const assert = require("assert")
+const VM = require(process.argv[2] + "/shell/plugins/voice/VoiceModel.js")
+
+// 1. prefsFromConfig fails closed on malformed or non-boolean values
+assert.deepStrictEqual(VM.prefsFromConfig(""), { effect: "auto", subtitles: false, muted: false })
+assert.deepStrictEqual(VM.prefsFromConfig("{bad"), { effect: "auto", subtitles: false, muted: false })
+assert.deepStrictEqual(VM.prefsFromConfig('{"subtitles":"yes","muted":1,"effect":"orb"}'), { effect: "orb", subtitles: false, muted: false })
+assert.deepStrictEqual(VM.prefsFromConfig('{"subtitles":true,"muted":true,"effect":"halo"}'), { effect: "halo", subtitles: true, muted: true })
+
+// 2. stateFromPayload keeps spokenText separate from replyText unless text_reply/muted/confirmation
+const spoken = VM.stateFromPayload(JSON.stringify({
+  active: true, phase: "speaking", user_text: "Hola Omi", assistant_text: "Todo listo.", text_reply: false, muted: false, filler: false
+}))
+assert.strictEqual(spoken.userText, "Hola Omi")
+assert.strictEqual(spoken.spokenText, "Todo listo.")
+assert.strictEqual(spoken.replyText, "")
+assert.strictEqual(spoken.muted, false)
+assert.strictEqual(spoken.isFiller, false)
+
+const mutedState = VM.stateFromPayload(JSON.stringify({
+  active: true, phase: "thinking", user_text: "Silencio", assistant_text: "Respuesta escrita.", text_reply: false, muted: true
+}))
+assert.strictEqual(mutedState.replyText, "Respuesta escrita.")
+assert.strictEqual(mutedState.muted, true)
+
+// 3. parseHistory filters expired screen entries and preserves timestamps
+const now = 2000
+const screenHistory = JSON.stringify({
+  history: [
+    { role: "user", content: "Primero", at: 1000 },
+    { role: "assistant", content: "Respuesta 1", at: 1001 },
+    { role: "user", content: "De la pantalla", at: 1200 },
+    { role: "assistant", content: "Vi tu pantalla", at: 1201 }
+  ],
+  before_screen: 2,
+  screen_at: 1200
+})
+assert.strictEqual(VM.parseHistory(screenHistory, true, now).length, 4, "nothing goes while Omi is open")
+const hist = VM.parseHistory(screenHistory, false, now)
+assert.strictEqual(hist.length, 2)
+assert.strictEqual(hist[0].content, "Primero")
+assert.strictEqual(hist[1].at, 1001)
+
+// 4. isOmiNotification / filterOmiNotifications: zero false positives on T3 Code, 100% recall on Omi
+const liveJson = JSON.stringify([
+  { key: "k1", app: "omarchy-action", glyph: "\ue900", summary: "Omi", plainBody: true, body: "Voice ready", ts: 1700000100 },
+  { key: "k2", app: "T3 Code Nightly", glyph: "", summary: "Entorno XPS para OMI", plainBody: true, body: "PR #26329", ts: 1700000200 }
+])
+const histJson = JSON.stringify([
+  { key: "k1", app: "omarchy-action", glyph: "\ue900", summary: "Omi", plainBody: true, body: "Voice ready", ts: 1700000100 },
+  { key: "k3", app: "omarchy-action", glyph: "", summary: "Omarchy Timer", plainBody: true, body: "Tea is ready", closed_ts: 1700000300 },
+  { key: "k4", app: "omarchy-action", glyph: "\uf10ac", summary: "Update", plainBody: true, body: "System updated", ts: 1700000400 },
+  { key: "k5", app: "omarchy-action", glyph: "", execArgv: '["omarchy-voice","language","--install"]', summary: "Install voice", ts: 1700000050 }
+])
+const filtered = VM.filterOmiNotifications(liveJson, histJson)
+assert.deepStrictEqual(filtered.map(n => n.key), ["k3", "k1", "k5"])
+assert.strictEqual(filtered[0].body, "Tea is ready")
+assert.strictEqual(filtered[1].body, "Voice ready")
+JS
+
+mkdir -p "$TMP_ROOT/menu-home/rt"
+HOME="$TMP_ROOT/menu-home" XDG_CONFIG_HOME="$TMP_ROOT/menu-home/.config" XDG_STATE_HOME="$TMP_ROOT/menu-home/.local/state" \
+  XDG_DATA_HOME="$TMP_ROOT/menu-home/.local/share" XDG_RUNTIME_DIR="$TMP_ROOT/menu-home/rt" \
+  PYTHONPATH="$ROOT/default/voice" OMARCHY_PATH="$ROOT" python3 - <<'PY'
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+from omarchy_voice import conversation
+from omarchy_voice.audio import AudioPlayer
+from omarchy_voice.brain import Confirmation
+from omarchy_voice.engine import (
+  ShellOverlayBridge,
+  VoiceEngine,
+  read_voice_history,
+  send_control_command,
+)
+
+# 1. AudioPlayer.set_muted(True) returns True (never mistaken for barge-in abort)
+ap = AudioPlayer()
+ap.set_muted(True)
+assert ap.is_muted is True
+assert ap.play_pcm_s16(b"\x01\x02" * 64, 24000) is True
+ap.set_muted(False)
+assert ap.is_muted is False
+
+# 2. Live mute mid-reply skips further TTS, preserves Confirmation & history, and unmute restores speech
+with tempfile.TemporaryDirectory() as td:
+  rdir = Path(td)
+  ov = ShellOverlayBridge(rdir, enable_ipc=False, language="en")
+  synth_calls = []
+  confirm_seen = []
+
+  class FakeClient:
+    tts_languages = ("en",)
+    has_turn = False
+    def is_speech(self, pcm, threshold=0.5):
+      return False
+    def reset_vad(self):
+      pass
+    def cancel_speech(self):
+      pass
+    def synthesize(self, text, **kw):
+      synth_calls.append(text)
+      return (b"\x01\x02" * 64, 24000)
+    def close(self):
+      pass
+
+  class FakeBrain:
+    name = "test"
+    agent = "claude"
+    switched = False
+    session = None
+    started_over = 0
+    def start_over(self):
+      self.started_over += 1
+    def cancel(self):
+      pass
+
+  player = AudioPlayer()
+  brain = FakeBrain()
+  flushed = []
+
+  eng = VoiceEngine(
+    FakeClient(), brain, player, ov,
+    language="en",
+    muted=True,
+    on_history_change=lambda: flushed.append(len(eng.history)),
+    control_dir=rdir,
+  )
+  eng._confirm = lambda conf, clause, pcm, sr, cancelled, lang: (confirm_seen.append((conf.question, pcm)), conf.done.set())
+  eng._active_turn_id = 1
+  items = ["First muted clause. ", "Second muted clause.", Confirmation("Run command?", "ls", "/tmp")]
+  eng._speak_stream("hello", iter(items), 1, threading.Event(), language="en")
+
+  assert synth_calls == [], f"muted turn must skip TTS synthesis, got {synth_calls}"
+  assert confirm_seen == [("Run command?", b"")], confirm_seen
+  assert len(eng.history) == 2 and eng.history[0]["role"] == "user" and "at" in eng.history[0], eng.history
+  assert flushed == [2], flushed
+  state = json.loads(ov.state_file.read_text())
+  assert state["text_reply"] is True and state["muted"] is True, state
+
+  # 3. Control socket live commands: mute off & clear history
+  eng._start_control_server()
+  try:
+    assert send_control_command("mute off", rdir) is True
+    assert eng._muted.is_set() is False
+    assert send_control_command("clear", rdir) is True
+    assert eng.history == []
+    assert brain.started_over == 1
+  finally:
+    eng._stop_control_server()
+
+  # What came from the screen stays in the history until the session ends, and another agent isn't told any of it
+  conversation.keep(rdir, "claude", {"history": [{"role": "user", "content": "seen"}], "before_screen": 0, "screen_at": 1.0, "switched": True})
+  eng._start_control_server()
+  assert len(read_voice_history(rdir)) == 1
+  eng._stop_control_server()
+  assert read_voice_history(rdir) == []
+  assert conversation.kept(rdir, "claude", screen=False) == {}
+
+  # Called again, she keeps only what she goes on with
+  keep = eng._on_history_change
+  eng._on_history_change = lambda: conversation.keep(rdir, "claude", eng.conversation())
+  for before_screen, left in ((1, ["said"]), (0, [])):
+    conversation.keep(rdir, "claude", {"history": [{"role": "user", "content": "said"}, {"role": "user", "content": "seen"}],
+                                       "before_screen": before_screen, "screen_at": 1.0, "tasks": [], "where": "", "window": ""})
+    eng._start_control_server()
+    eng.take_up(conversation.kept(rdir, "claude", screen=False))
+    assert [entry["content"] for entry in read_voice_history(rdir)] == left
+    eng._stop_control_server()
+  eng._on_history_change = keep
+
+  # Muted while speech is made, the reply goes on in writing, and the turn stays at work
+  eng.voice = "af_heart"  # one from a server, also where Omi has her own
+  player.clear_interrupt()
+  for unmuted_at_once in (False, True):
+    eng.set_muted(False)
+    eng.history = []
+    def broken_off(text, **kw):
+      eng.set_muted(True)
+      if unmuted_at_once:
+        eng.set_muted(False)
+      raise RuntimeError("the request was broken off")
+    eng.client.synthesize = broken_off
+    eng._speak_stream("hello", iter(["First clause. "]), eng._active_turn_id, threading.Event(), language="en")
+    assert eng.history[-1]["content"] == "First clause. ", eng.history
+  eng.set_muted(False)
+  eng.client.synthesize = lambda text, **kw: (b"\x01\x02" * 64, 24000)
+  def muted_halfway(pcm, rate):
+    eng.set_muted(True)
+    return True
+  seen = []
+  def reply():
+    yield "The first clause is here. And this one "
+    deadline = time.monotonic() + 5
+    while not eng._muted.is_set() and time.monotonic() < deadline:
+      time.sleep(0.01)
+    time.sleep(0.1)
+    seen.append((eng._muted.is_set(), eng._thinking_event.is_set(), eng._speaking_event.is_set()))
+  eng.player = type("Player", (), {"clear_interrupt": lambda self: None, "interrupt": lambda self: None, "set_muted": lambda self, on: None,
+                                   "play_pcm_s16": lambda self, pcm, rate: muted_halfway(pcm, rate)})()
+  eng._speak_stream("hello", reply(), eng._active_turn_id, threading.Event(), language="en")
+  assert seen == [(True, True, False)], seen
+  eng._thinking_event.clear()
+
+  # Muting leaves a question that waits for approval as it is
+  eng.set_muted(False)
+  eng._saying = ("hello", ["Let me check."])
+  eng._confirmation_active.set()
+  ov.update(phase="listening", assistant_text="Run command?")
+  eng.set_muted(True)
+  state = json.loads(ov.state_file.read_text())
+  assert (state["assistant_text"], state["phase"], state["muted"]) == ("Run command?", "listening", True), state
+  eng._confirmation_active.clear()
+  eng._saying = None
+
+  # Cleared as Omi closes, she stays closed
+  ov.update(active=False, phase="idle")
+  eng._control_stop.set()
+  eng.clear_history()
+  assert json.loads(ov.state_file.read_text())["active"] is False
+  eng._control_stop.clear()
+
+  # The socket outlives a turn, and a cleared turn can't put its words back
+  eng._turn_active.set()
+  eng._run_announce_turn("", "All done.", "en", 1, threading.Event())
+  gen, started_over = eng._history_gen, brain.started_over
+  with patch("omarchy_voice.engine.clear_saved_session") as clear_saved:
+    eng.clear_history()
+  assert brain.started_over == started_over + 1 and not clear_saved.called, "only the brain knows whether the saved session is its own"
+  eng._remember("old", "late reply", expected_gen=gen)
+  assert eng.history == [], eng.history
+  assert json.loads(ov.state_file.read_text())["phase"] == "listening"
+
+# Muting and unmuting at once goes on with the reply, and what is silenced is no interruption
+with tempfile.TemporaryDirectory() as td:
+  fake = Path(td) / "pw-play"
+  fake.write_text("#!/bin/bash\nexec cat >/dev/null\n")
+  fake.chmod(0o755)
+  path_before = os.environ["PATH"]
+  os.environ["PATH"] = f"{td}:{path_before}"
+  try:
+    live = AudioPlayer()
+    started = threading.Event()
+    def slow_pcm():
+      for _ in range(100):
+        started.set()
+        time.sleep(0.01)
+        yield b"\x01\x02" * 512
+    result = []
+    t = threading.Thread(target=lambda: result.append(live.play_pcm_s16(slow_pcm(), 24000)))
+    t.start()
+    assert started.wait(5)
+    while live._proc is None and t.is_alive():
+      time.sleep(0.005)
+    live.set_muted(True)
+    live.set_muted(False)
+    t.join(10)
+    assert result == [True], result
+  finally:
+    os.environ["PATH"] = path_before
+
+# Several threads keep the conversation at once
+with tempfile.TemporaryDirectory() as td:
+  rdir = Path(td)
+  failed = []
+  def write(n):
+    try:
+      for i in range(100):
+        conversation.keep(rdir, "claude", {"history": [{"role": "user", "content": f"{n}-{i}"}]})
+        json.loads((rdir / "conversation.json").read_text())
+    except Exception as exc:
+      failed.append(exc)
+  threads = [threading.Thread(target=write, args=(n,)) for n in range(4)]
+  for t in threads: t.start()
+  for t in threads: t.join()
+  assert failed == [], failed[:2]
+  assert [p.name for p in rdir.iterdir()] == ["conversation.json"]
+
+# 4. CLI subtitles, mute, and history preserve existing voice.json keys under isolated HOME/XDG
+with tempfile.TemporaryDirectory() as td:
+  tmp = Path(td)
+  cfg_dir = tmp / "cfg"
+  rt_dir = tmp / "rt"
+  cfg_dir.mkdir()
+  rt_dir.mkdir()
+  (cfg_dir / "omarchy").mkdir()
+  (cfg_dir / "omarchy" / "voice.json").write_text(json.dumps({"voice": "man", "effect": "orb"}))
+  env = {
+    **os.environ,
+    "HOME": str(tmp),
+    "XDG_CONFIG_HOME": str(cfg_dir),
+    "XDG_STATE_HOME": str(tmp / "state"),
+    "XDG_RUNTIME_DIR": str(rt_dir),
+    "OMARCHY_VOICE_RUNTIME_DIR": str(rt_dir),
+    "OMARCHY_PATH": os.environ["OMARCHY_PATH"],
+  }
+  cli_bin = str(Path(os.environ["OMARCHY_PATH"]) / "bin" / "omarchy-voice")
+  assert subprocess.check_output([cli_bin, "subtitles", "on"], env=env, text=True).strip() == "on"
+  assert subprocess.check_output([cli_bin, "mute", "on"], env=env, text=True).strip() == "on"
+  saved = json.loads((cfg_dir / "omarchy" / "voice.json").read_text())
+  assert saved == {"voice": "man", "effect": "orb", "subtitles": True, "muted": True}, saved
+  assert subprocess.check_output([cli_bin, "mute", "off"], env=env, text=True).strip() == "off"
+
+  conversation.keep(rt_dir, "claude", {
+    "history": [{"role": "user", "content": "hola", "at": time.time()}, {"role": "assistant", "content": "listo", "at": time.time()}],
+    "before_screen": 2,
+    "screen_at": 0.0,
+  })
+  hist_out = json.loads(subprocess.check_output([cli_bin, "history", "--json"], env=env, text=True))
+  assert len(hist_out["history"]) == 2
+  subprocess.check_call([cli_bin, "history", "clear"], env=env)
+  assert json.loads(subprocess.check_output([cli_bin, "history", "--json"], env=env, text=True)) == {"history": []}
+PY
+PYTHONPATH="$ROOT/default/voice" OMARCHY_PATH="$ROOT" python3 - <<'PY'
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+from unittest.mock import MagicMock, patch
+
+with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"HOME": td, "XDG_STATE_HOME": f"{td}/state", "XDG_CONFIG_HOME": f"{td}/config"}):
+  from omarchy_voice.brain import DefaultAgentBrain
+  from omarchy_voice.engine import clear_voice_history
+  from omarchy_voice.tour import Tour
+
+  # Cleared from another directory, the session of the conversation goes and no other
+  rdir, sessions = Path(td) / "run", Path(td) / ".local/state/omarchy/voice-sessions.json"  # where earlier versions kept them
+  rdir.mkdir()
+  sessions.parent.mkdir(parents=True)
+  sessions.write_text(json.dumps({"/work/project": {"id": "a"}, "/work/other": {"id": "b"}}))
+  (rdir / "conversation.json").write_text(json.dumps({"history": [], "session": {"id": "a", "dir": "/work/project"}}))
+  clear_voice_history(rdir)
+  assert json.loads(sessions.read_text()) == {"/work/other": {"id": "b"}}
+  assert not (rdir / "conversation.json").exists()
+
+  # Claude's session here stays when another agent's conversation is cleared
+  here = str(DefaultAgentBrain("claude")._work_dir())
+  kept = {here: {"id": "c"}, "/work/other": {"id": "b"}}
+  sessions.write_text(json.dumps(kept))
+  (rdir / "conversation.json").write_text(json.dumps({"brain": "codex", "history": [], "session": None}))
+  with patch("omarchy_voice.engine.default_agent", return_value="claude"):
+    clear_voice_history(rdir)
+  assert json.loads(sessions.read_text()) == kept and not (rdir / "conversation.json").exists()
+  for agent, left in (("codex", kept), ("claude", {"/work/other": {"id": "b"}})):
+    with patch("omarchy_voice.engine.default_agent", return_value=agent):
+      clear_voice_history(rdir)
+    assert json.loads(sessions.read_text()) == left, agent
+
+  # The tour goes on in writing once it is muted, also halfway through a sentence
+  class Desktop:
+    def __init__(self): self.changed = threading.Condition()
+    def wait(self, done, seconds):
+      with self.changed:
+        return self.changed.wait_for(done, min(seconds, 0.25))
+    def nudge(self):
+      with self.changed:
+        self.changed.notify_all()
+
+  playing, cut = threading.Event(), threading.Event()
+  player, overlay, muted = MagicMock(), MagicMock(), threading.Event()
+  player.play_pcm_s16.side_effect = lambda *_: (playing.set(), cut.wait(5))
+  player.interrupt.side_effect = cut.set
+  tour = Tour(Desktop(), overlay, player, {}, "", "en", MagicMock())
+  with patch("omarchy_voice.tour.load_mute_preference", side_effect=muted.is_set), \
+       patch("omarchy_voice.tour.synthesize_speech", return_value=(b"", 24000)):
+    threading.Thread(target=lambda: (playing.wait(5), muted.set()), daemon=True).start()
+    tour._speak("Hello there. And more.")
+    assert cut.is_set() and player.play_pcm_s16.call_count == 1
+    assert any(call.kwargs.get("text_reply") is True for call in overlay.update.call_args_list)
+    tour._speak("Still quiet.")
+    assert player.play_pcm_s16.call_count == 1
+PY
+pass "Omi context menu, live subtitles, live mute, and history/notifications work"
+
+# The subtitles follow the words as they are said
+node - "$ROOT" <<'JS'
+const assert = require("assert")
+const VM = require(process.argv[2] + "/shell/plugins/voice/VoiceModel.js")
+const starts = [0, 400, 900]
+assert.deepStrictEqual([-50, 0, 399, 400, 2000].map(ms => VM.spokenWord(starts, ms, -1)), [-1, 0, 0, 1, 2])
+assert.strictEqual(VM.spokenWord([0], -1, -1), -1, "nothing lights up before it is heard")
+assert.strictEqual(VM.spokenWord(starts, 100, 2), 2, "a correction never goes back")
+const words = "One two three four five six, seven eight nine ten eleven twelve thirteen fourteen.".split(" ")
+assert.deepStrictEqual(VM.wordPage(words, 0, 10), { start: 0, words: words.slice(0, 6) })
+assert.deepStrictEqual(VM.wordPage(words, -1, 10), VM.wordPage(words, 0, 10))
+assert.deepStrictEqual(VM.wordPage(words, 6, 10), { start: 6, words: words.slice(6) })
+assert.deepStrictEqual(VM.wordPage(words.slice(0, 12), 0, 10).words.length, 12, "no page for a word or two")
+assert.deepStrictEqual(VM.wordPage([], 0, 10), { start: 0, words: [] })
+JS
+PYTHONPATH="$ROOT/default/voice" OMARCHY_PATH="$ROOT" python3 - <<'PY'
+import json
+from pathlib import Path
+import tempfile
+import threading
+
+from omarchy_voice import word_timing
+from omarchy_voice.engine import ShellOverlayBridge, VoiceEngine
+
+for text, duration in (("a b c d e", 200), ("Hello, world! Ready now?", 2000), ("Son 1600 megas, más o menos.", 1800), ("مرحبا، كيف حالك؟", 1500)):
+  starts = word_timing.word_starts_ms(text, duration)
+  assert len(starts) == len(text.split()) and starts[0] == 0, (text, starts)
+  assert starts == sorted(starts) and starts[-1] < duration, (text, starts)
+assert word_timing.word_starts_ms("今日はいい天気ですね。", 2000) == []
+assert word_timing.word_starts_ms("", 2000) == []
+# Words that read the other way keep their order only in one piece
+for text, timed in (("فتحت Google Chrome على الشاشة.", False), ("شغلت GB 16 الآن.", False), ("I wrote صباح الخير for you.", False),
+                    ("افتح Яндекс Браузер الآن.", False), ("Я написал صباح الخير тебе.", False), ("افتح Яндекс الآن.", True),
+                    ("يستخدم Chrome أكبر قدر.", True), ("يستخدم 1.6 غيغابايت.", True), ("I wrote صباح for you now.", False), ("Both tabs are open.", True)):
+  assert bool(word_timing.word_starts_ms(text, 2000)) is timed, text
+assert word_timing.audible(b"\x00\x00" * 10 + b"\x00\x10" * 20 + b"\x00\x00" * 30 + b"\x00") == (10, 29)
+assert word_timing.audible(b"\x00\x00" * 10) is word_timing.audible(b"") is None
+
+class Client:
+  tts_languages = ("en",)
+  def cancel_speech(self): pass
+
+class Player:
+  def __init__(self): self.heard = []
+  def clear_interrupt(self): pass
+  def interrupt(self): pass
+  def play_pcm_s16(self, pcm, rate):
+    self.heard.append(b"".join([pcm] if isinstance(pcm, bytes) else pcm))
+    return True
+
+with tempfile.TemporaryDirectory() as td:
+  overlay = ShellOverlayBridge(Path(td), enable_ipc=False, language="en")
+  seen = []
+  update = overlay.update
+  overlay.update = lambda **fields: (seen.append(fields), update(**fields))[1]
+  engine = VoiceEngine(Client(), None, Player(), overlay, language="en")
+  never = lambda: False
+  second = b"\x00\x10" * 24000
+  silence = b"\x00\x00" * 2400
+
+  # A whole clause is timed from its audio, and played as it was
+  assert engine._timed_speech("One two.", second, 24000, never) is second
+  assert len(seen) == 1 and seen[0]["speech_word_starts_ms"] == word_timing.word_starts_ms("One two.", 999), seen
+
+  # A streamed one is timed as it starts, then put right from the same start, and the next is expected at that pace
+  seen.clear()
+  assert b"".join(engine._timed_speech("One two.", iter([b"", silence, second, second, silence]), 24000, never)) == silence + second * 2 + silence
+  assert [s["speech_word_starts_ms"] for s in seen][-1] == word_timing.word_starts_ms("One two.", 1999), seen
+  assert len(seen) == 2 and seen[0]["speech_started_at_ms"] == seen[1]["speech_started_at_ms"] > 0, seen
+  assert engine._speech_pace > 1
+
+  # Nothing is written once the reply is stopped, or when nothing was said
+  seen.clear()
+  list(engine._timed_speech("One two.", iter([second]), 24000, lambda: True))
+  list(engine._timed_speech("One two.", iter([silence]), 24000, never))
+  assert seen == [], seen
+PY
+pass "Omi's subtitles follow the words as they are said"
+
+# Voice Match listens only to the voices it knows
+node - "$ROOT" <<'JS'
+const assert = require("assert")
+const VM = require(process.argv[2] + "/shell/plugins/voice/VoiceModel.js")
+assert.deepStrictEqual(VM.parseSpeakers("{bad"), { enabled: false, sensitivity: "normal", list: [] })
+assert.deepStrictEqual(VM.parseSpeakers(JSON.stringify({ enabled: true, sensitivity: "strict", speakers: [{ id: "a", name: "Ana", templates: [[1]] }, null, { id: "b" }] })),
+  { enabled: true, sensitivity: "strict", list: [{ id: "a", name: "Ana", enabled: true }] })
+const tour = VM.stateFromPayload(JSON.stringify({ active: true, voice_match: "", enrolling: null }))
+assert.deepStrictEqual([tour.voiceMatch, tour.enrolling, tour.unknownVoices], ["", null, 0])
+const closed = VM.stateFromPayload(JSON.stringify({ active: false, voice_match: "ready", enrolling: { name: "Ana" }, unknown_voices: 4 }))
+assert.deepStrictEqual([closed.voiceMatch, closed.enrolling, closed.unknownVoices], ["", null, 0])
+JS
+mkdir "$TMP_ROOT/voice-match"
+env HOME="$TMP_ROOT/voice-match" XDG_STATE_HOME="$TMP_ROOT/voice-match/state" XDG_RUNTIME_DIR="$TMP_ROOT/voice-match" PYTHONPATH="$ROOT/default/voice" python3 - <<'PY'
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import queue
+import struct
+import threading
+import time
+from unittest.mock import patch
+
+from omarchy_voice import engine as engine_module, speakers
+from omarchy_voice.__main__ import main
+from omarchy_voice.engine import FRAME_SAMPLES, VOICE_PAUSE_FRAMES, ShellOverlayBridge, TalkingOver, VoiceEngine
+from omarchy_voice.speakers import DIMENSIONS, Enrollment, SpeakerStore, VoiceMatch, clean_name, likeness
+
+tmp = Path(os.environ["HOME"])
+
+def print_of(*values):
+  return speakers.unit([*values, *[0.0] * (DIMENSIONS - len(values))])
+
+def sound(level, frames=1):
+  return struct.pack(f"<{FRAME_SAMPLES}h", *[level] * FRAME_SAMPLES) * frames
+
+# A sound is as loud as its voice is: Ana's is 8000, the film's is 5000
+ANA, FILM, QUIET = 8000, 5000, 0
+heard = []
+def describe(voice):
+  levels = struct.unpack(f"<{len(voice) // 2}h", voice)
+  heard.append(len(levels))
+  assert QUIET not in levels, "silence says nothing of a voice"
+  return print_of(1) if levels[-1] == ANA else print_of(0, 1)
+
+# --- Who Omi knows ---
+store = SpeakerStore()
+assert store.load() == {"enabled": False, "sensitivity": "normal", "speakers": []}
+assert not store.turn(True), "with nobody to listen to, it can't be on"
+store.add("Ana", [print_of(1)] * 3)
+assert store.load()["enabled"], "adding the first one is to have only them heard"
+store.turn(False)
+store.add("Bea", [print_of(0, 0, 1)])
+assert not store.load()["enabled"], "a second one leaves it as it was"
+assert store.path.stat().st_mode & 0o777 == 0o600
+assert sorted(p.name for p in store.path.parent.iterdir()) == ["voice-speakers.json", "voice-speakers.lock"]
+
+stored = json.loads(store.path.read_text())
+stored["speakers"] += [{"id": "x"}, None, {"id": "y", "name": "Short", "templates": [[1, 2]]}, {"id": "z", "name": "NaN", "templates": [[float("nan")] * DIMENSIONS]}]
+store.path.write_text(json.dumps(stored))
+assert [s["name"] for s in store.load()["speakers"]] == ["Ana", "Bea"], "one that can't be read doesn't take the others with it"
+store.path.write_text(json.dumps({**stored, "model": "another"}))
+assert store.load()["speakers"] == [], "what another model says of a voice can't be compared"
+store.path.write_text(json.dumps(stored))
+
+threads = [threading.Thread(target=SpeakerStore().add, args=(f"Guest {i}", [print_of(0, 0, 0, 1)])) for i in range(8)]
+[t.start() for t in threads]; [t.join() for t in threads]
+assert len(store.load()["speakers"]) == 10, "changes made at once are all kept"
+
+assert clean_name("  Ana\nMaría\u202e  ") == "Ana María" and len(clean_name("x" * 90)) == 32 and clean_name("\u200b") == ""
+assert likeness(print_of(1), [print_of(1), print_of(1), print_of(0, 1)]) > 0.99
+
+def cli(*args):
+  with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+    return main(["speakers", *args]), out.getvalue()
+
+store.clear()
+store.add("-Ana", [print_of(1)])
+ana = store.load()["speakers"][0]["id"]
+assert "templates" not in cli("--json")[1] and json.loads(cli("--json")[1])["speakers"] == [{"id": ana, "name": "-Ana", "enabled": True}]
+for action in ("enable", "disable", "remove"):
+  assert cli(action, "nobody")[0] == 1, action
+assert cli("disable", ana)[0] == 0 and cli("on")[0] == 1 and cli("enable", ana)[0] == 0 and cli("on")[0] == 0
+for action in ("disable", "remove"):  # with nobody left to hear, it is off and says so
+  store.clear()
+  store.add("Ana", [print_of(1)])
+  store.add("Bea", [print_of(0, 0, 1)])
+  first, last = (speaker["id"] for speaker in store.load()["speakers"])
+  assert cli(action, first)[0] == 0 and json.loads(cli("--json")[1])["enabled"], action
+  assert cli(action, last)[0] == 0 and not json.loads(cli("--json")[1])["enabled"] and "Voice Match: off" in cli()[1], action
+store.clear()
+store.add("Ana", [print_of(1)])
+assert cli("anyone")[0] == 1, "nobody is there to ask"
+with patch("omarchy_voice.speakers.available", return_value=True), patch("omarchy_voice.__main__.send_control_command", return_value=True) as sent:
+  assert cli("add", "--", "-Ana  Luz")[0] == 0 and sent.call_args.args == ("enroll start -Ana Luz",)
+  assert cli("add", "--now", "--", "-Ana  Luz")[0] == 0 and sent.call_args.args == ("enroll now -Ana Luz",)
+  assert cli("add", " ")[0] == 1
+assert cli("sensitivity", "strict")[0] == 0 and store.load()["sensitivity"] == "strict"
+store.set_sensitivity("normal")
+
+# --- Telling voices apart ---
+def alike(amount):
+  return print_of(amount, (1 - amount ** 2) ** 0.5)
+
+match = VoiceMatch(describe=lambda voice: alike(0.35))
+secs = lambda n: bytes(int(n * 16000) * 2)
+assert match.knows(secs(0.6)) and not match.knows(secs(1.5)), "less is asked of a short one"
+store.add("Bea", [print_of(0, 0, 1)])
+store.add("Cleo", [print_of(0, 0, 0, 1)])
+match = VoiceMatch(describe=lambda voice: alike(0.47))
+assert not match.knows(secs(2)), "the more speakers, the more is asked"
+store.clear()
+assert VoiceMatch(describe=lambda voice: 1 / 0).knows(secs(2)), "with nobody added, everyone is heard, and nothing is worked out"
+store.add("Ana", [print_of(1)])
+
+with patch("omarchy_voice.speakers.available", return_value=False):
+  match = VoiceMatch()
+  assert match.status == "missing" and not match.on and match.knows(secs(1))
+with patch("omarchy_voice.speakers.available", return_value=True), contextlib.redirect_stderr(io.StringIO()):
+  with patch("omarchy_voice.speakers.VoicePrints", side_effect=OSError("broken")):
+    match = VoiceMatch()
+    assert match.on and match.knows(secs(1)) and match.status == "failed" and not match.on, "a broken install leaves Omi listening"
+    assert not match.warm()
+  with patch("omarchy_voice.speakers.VoicePrints", return_value=describe):
+    match.reload()
+    assert match.warm() and match.on, "and is tried again once it is put right"
+
+# --- Learning a voice ---
+match = VoiceMatch(describe=describe)
+learning = Enrollment("Ana", ["One", "Two"])
+for voice, problem in ((sound(ANA, 20), "short"), (sound(20, 60), "quiet"), (sound(ANA, 60), ""), (sound(FILM, 60), "different")):
+  learning.hear(match, voice)
+  assert learning.problem == problem, (learning.problem, problem)
+assert learning.shown() == {"name": "Ana", "step": 2, "steps": 2, "sentence": "Two", "problem": "different"}
+for voice, takes in ((ANA, 1), (ANA, 2)):  # a film that came first doesn't keep Ana out
+  learning.sentences = ["One", "Two", "Three"]
+  learning.hear(match, sound(voice, 60))
+  assert len(learning.takes) == takes and learning.takes[-1] == print_of(1), takes
+learning.hear(match, sound(FILM, 60))
+assert learning.problem == "different" and len(learning.takes) == 2, "two that match stay"
+assert not learning.abandoned
+learning._since -= speakers.ENROLL_PATIENCE_SECS + 1
+assert learning.abandoned
+
+# --- When to ask whose voice it is ---
+over = TalkingOver()
+assert [over.hear(sound(ANA), True) for _ in range(5)] == [False] * 5
+assert [over.hear(sound(QUIET), False) for _ in range(VOICE_PAUSE_FRAMES)] == [False] * (VOICE_PAUSE_FRAMES - 1) + [True], "a short stop counts once it pauses"
+assert over.voice == sound(ANA, 5) and over.frames == 5 + VOICE_PAUSE_FRAMES
+
+# --- In a conversation ---
+class Client:
+  has_turn = False
+  def __init__(self): self.turns = []
+  def is_speech(self, pcm, threshold=0.5): return pcm != sound(QUIET)
+  def reset_vad(self): pass
+  def cancel_speech(self): pass
+  def transcribe(self, pcm, sample_rate=16000):
+    self.turns.append(pcm)
+    return "question"
+  def synthesize(self, text, voice="", speed=1.0): return b"\x00\x10" * 200, 24000
+
+class Brain:
+  name = "fake"
+  def stream_reply(self, text, history, cancel_check=None, on_filler=None): yield "An answer."
+
+class Player:
+  def __init__(self, secs=0.0):
+    self.secs, self.started, self.stopped = secs, threading.Event(), threading.Event()
+  def clear_interrupt(self): self.stopped.clear()
+  def interrupt(self): self.stopped.set()
+  def play_pcm_s16(self, pcm, rate):
+    self.started.set()
+    return not self.stopped.wait(self.secs)
+
+def session(name, player=None, **options):
+  client = Client()
+  overlay = ShellOverlayBridge(tmp / name, enable_ipc=False)
+  engine = VoiceEngine(client, Brain(), player or Player(), overlay, voice="af_heart", voice_match=VoiceMatch(describe=describe), allow_local_reflex=False,
+                       min_silence_secs=0.06, max_silence_secs=0.16, barge_in_frames=4, idle_timeout_secs=0, enable_filler=False, **options)
+  return engine, client, lambda: json.loads(overlay.state_file.read_text())
+
+def until(ready):
+  deadline = time.monotonic() + 5
+  while not ready():
+    assert time.monotonic() < deadline, "waited for nothing"
+    time.sleep(0.005)
+
+def says(level, frames=30):
+  yield from [sound(level)] * frames + [sound(QUIET)] * 20
+
+engine, client, state = session("turns")
+def frames():
+  yield from says(FILM)
+  assert not client.turns and state()["unknown_voices"] == 1
+  yield from says(ANA)
+  until(lambda: client.turns)
+  engine._wait_active_turn(5)
+  assert state()["unknown_voices"] == 0
+  # Once, anyone may speak
+  assert engine._handle_control_command("hear anyone")
+  yield from says(FILM)
+  until(lambda: len(client.turns) == 2)
+  engine._wait_active_turn(5)
+  yield from says(FILM)
+  assert len(client.turns) == 2
+  # Someone Omi knows uses it up too
+  engine._handle_control_command("hear anyone")
+  yield from says(ANA)
+  until(lambda: len(client.turns) == 3)
+  engine._wait_active_turn(5)
+  yield from says(FILM)
+  assert len(client.turns) == 3
+  engine._handle_control_command("hear anyone")
+  engine._hear_anyone_until = time.monotonic() - 1
+  yield from says(FILM)
+  assert len(client.turns) == 3, "the leave to speak runs out"
+engine.run_frames(frames())
+
+# A film doesn't stop a reply, and a short stop does, with all its frames in order
+player = Player(secs=5)
+engine, client, state = session("over", player)
+def frames():
+  yield from says(ANA)
+  assert player.started.wait(5)
+  before = len(heard)
+  yield from [sound(FILM)] * 100
+  assert not player.stopped.is_set() and 0 < len(heard) - before <= 100 // engine_module.VOICE_LATEST_FRAMES + 4, "asked now and then, not with every frame"
+  yield from [sound(QUIET)] * 10
+  assert not player.stopped.is_set() and state()["unknown_voices"] == 0
+  yield from [sound(ANA), sound(ANA), sound(QUIET), sound(ANA), sound(ANA)] + [sound(QUIET)] * 20
+  until(lambda: len(client.turns) == 2)  # a gap within a short word doesn't undo it
+  said = client.turns[1]
+  assert sound(ANA, 2) + sound(QUIET) + sound(ANA, 2) + sound(QUIET, VOICE_PAUSE_FRAMES) in said and sound(FILM) not in said
+  player.secs = 0
+  player.stopped.set()
+engine.run_frames(frames())
+
+# A stop too short to tell whose it is makes her quiet all the same, and nothing else does
+for said, hushed in (("Omi, stop.", True), ("Quiet!", True), ("Stop the music.", False), ("question", False)):
+  player = Player(secs=5)
+  engine, client, state = session("hush", player)
+  def frames():
+    yield from says(ANA)
+    assert player.started.wait(5)
+    client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or said
+    yield from [sound(FILM)] * 8 + [sound(QUIET)] * 20
+    until(lambda: len(client.turns) == 2)
+    engine._stop_listener.join(5)
+    yield sound(QUIET)
+    yield sound(QUIET)
+    assert player.stopped.is_set() is hushed and not engine._stop_event.is_set(), said
+    assert client.turns[1].count(sound(FILM)) == 8
+    yield from [sound(FILM)] * 60 + [sound(QUIET)] * 20  # more than a stop is a film, and isn't written down
+    assert len(client.turns) == 2
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
+# With her voice off there is nothing to silence, and the reply she is writing goes on
+for late in (False, True):
+  player = Player(secs=5)
+  engine, client, state = session(f"hush-muted-{late}", player)
+  def frames():
+    off = threading.Event()
+    client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or off.wait(5) and "Quiet."
+    engine._spawn_turn(engine._run_announce_turn, ("", "An answer.", "en"), wait_timeout=0.5)
+    assert player.started.wait(5)
+    if late:  # turned off before Omi has made out what was said
+      yield from [sound(FILM)] * 8 + [sound(QUIET)] * VOICE_PAUSE_FRAMES
+    engine._muted.set()
+    off.set()
+    if late:
+      engine._stop_listener.join(5)
+    yield from says(FILM, 8)
+    assert not player.stopped.is_set() and len(client.turns) == late
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
+# While she waits for the rest of a reply she has begun, she can still be told to stop
+for begun, hushed in ((True, True), (False, False)):
+  engine, client, state = session(f"hush-between-{begun}")
+  def frames():
+    client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or "Quiet."
+    engine._spawn_turn(lambda turn_id, cancel: cancel.wait(5), (), wait_timeout=0.5)
+    turn = engine._active_turn_cancel
+    if begun:
+      engine._speaking_event.set()
+      yield sound(QUIET)
+      engine._speaking_event.clear()
+    engine._thinking_event.set()
+    yield from says(FILM, 8)
+    if engine._stop_listener is not None:
+      engine._stop_listener.join(5)
+      yield sound(QUIET)
+      yield sound(QUIET)
+    assert turn.is_set() is hushed, begun
+    turn.set()
+    engine._thinking_event.clear()
+  engine.run_frames(frames())
+
+# What someone else says isn't sent to a recognizer on another machine
+player = Player(secs=5)
+engine, client, state = session("hush-remote", player)
+client.endpoint = type("Endpoint", (), {"remote": True})
+def frames():
+  engine._spawn_turn(engine._run_announce_turn, ("", "An answer.", "en"), wait_timeout=0.5)
+  assert player.started.wait(5)
+  yield from says(FILM, 8)
+  assert engine._stop_listener is None and not client.turns and not player.stopped.is_set()
+  player.secs = 0
+  player.stopped.set()
+engine.run_frames(frames())
+
+# A word that is nearly alike does too, whatever it was, but not while a film goes on, or went on just before
+for film in (None, "before", "over"):
+  player = Player(secs=5)
+  engine, client, state = session(f"nearly-{film}", player)
+  engine.voice_match._describe = lambda voice: print_of(0.2, 0.98) if sound(ANA) in voice else print_of(0, 1)
+  def frames():
+    if film == "before":
+      yield from says(FILM, 25)
+    # Before she talks it might be anything, and there is a question to lose
+    held = threading.Event()
+    engine._spawn_turn(lambda turn_id, cancel: (held.wait(5), engine._run_announce_turn("", "An answer.", "en", turn_id, cancel)), (), wait_timeout=0.5)
+    engine._thinking_event.set()
+    yield from says(ANA, 8)
+    assert engine._stop_listener is None and not engine._active_turn_cancel.is_set()
+    held.set()
+    assert player.started.wait(5)
+    if film == "over":
+      yield from says(FILM, 25)
+    yield from says(ANA, 8)
+    if engine._stop_listener is not None:
+      engine._stop_listener.join(5)
+      yield sound(QUIET)
+      yield sound(QUIET)
+    assert player.stopped.is_set() is (film is None) and engine._active_turn_id == 1
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
+# From someone she knows it does the same, and isn't a question for her
+player = Player(secs=5)
+engine, client, state = session("hush-known", player)
+def frames():
+  yield from says(ANA)
+  assert player.started.wait(5)
+  client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or "Stop."
+  yield from says(ANA, 8)
+  until(lambda: len(client.turns) == 2)
+  engine._wait_active_turn(5)
+  assert not engine._stop_event.is_set() and all(message["content"] != "Stop." for message in engine.history)
+  player.secs = 0
+  yield from says(ANA, 8)
+  until(engine._stop_event.is_set)  # when she isn't talking, it still ends the conversation
+engine.run_frames(frames())
+
+# The rest of a word is quieter than how it starts. While a film goes on, that is the film's
+def loudness(level): return engine_module.pcm_rms(sound(level))
+FAINT = ANA // 2
+for film in (False, True):
+  player = Player(secs=5)
+  engine, client, state = session(f"faint-{film}", player, barge_in_rms_threshold=loudness(ANA) * 0.9)
+  engine.voice_match._describe = lambda voice: print_of(1) if sound(FAINT, 10) in voice else print_of(0, 1)
+  client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or "question"
+  def frames():
+    engine._spawn_turn(engine._run_announce_turn, ("", "An answer.", "en"), wait_timeout=0.5)
+    assert player.started.wait(5)
+    answer = engine._active_turn_id
+    if film:
+      yield from [sound(ANA + 1)] * 25 + [sound(QUIET)] * 20
+    yield from [sound(ANA)] * 5 + [sound(FAINT)] * 10 + [sound(QUIET)] * 20
+    whole = lambda: any(sound(FAINT, 10) in turn for turn in client.turns)
+    if film:
+      assert engine._active_turn_id == answer, "a film was taken for someone she knows"
+    else:
+      until(whole)
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
+# Short gaps in what they say don't cost them the beginning, nor bring in the film before it
+over = engine_module.TalkingOver(latest=True)
+for frame in [sound(FILM)] * 60:
+  over.hear(frame, True)
+for _ in range(20):
+  over.hear(sound(ANA), True)
+  over.hear(sound(QUIET), False)
+  over.hear(sound(QUIET), False)
+knows_ana = type("Engine", (), {"_knows": lambda self, voice, **_: sound(FILM) not in voice})()
+assert VoiceEngine._known_frames(knows_ana, over, over_omi=True) == 60
+assert over.since(engine_module.VOICE_RECHECK_FRAMES) == 87, "27 of the film, and the 60 after it"
+
+# Someone Omi knows is heard while a film goes on under them, without waiting for a pause
+player = Player(secs=5)
+engine, client, state = session("under", player)
+engine.voice_match._describe = lambda voice: print_of(1) if voice.count(sound(ANA)) > voice.count(sound(FILM)) else print_of(0, 1)
+def frames():
+  yield from says(ANA)
+  assert player.started.wait(5)
+  yield from [sound(FILM)] * 60 + [sound(ANA)] * 20
+  assert player.stopped.is_set()
+  player.secs = 0
+  yield from [sound(QUIET)] * 20
+engine.run_frames(frames())
+
+# Nor does a film right before it drown out a stop, or get into what was said
+for film, quiet, stop in ((60, 0, 16), (30, VOICE_PAUSE_FRAMES, 5)):
+  player = Player(secs=5)
+  engine, client, state = session(f"over-film-{quiet}", player)
+  engine.voice_match._describe = lambda voice: print_of(1) if voice.count(sound(ANA)) > voice.count(sound(FILM)) else print_of(0, 1)
+  def frames():
+    yield from says(ANA)
+    assert player.started.wait(5)
+    yield from [sound(FILM)] * film + [sound(QUIET)] * quiet
+    assert not player.stopped.is_set()
+    yield from says(ANA, stop)
+    until(lambda: len(client.turns) == 2)
+    assert client.turns[1].count(sound(FILM)) <= (0 if quiet else 4), quiet
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
+# What is said just as Omi finishes counts too, whether or not it goes on after
+for after in (0, 2):
+  player = Player(secs=5)
+  engine, client, state = session(f"tail-{after}", player)
+  def frames():
+    yield from says(ANA)
+    assert player.started.wait(5)
+    yield from [sound(ANA)] * 10
+    assert not player.stopped.is_set()
+    player.secs = 0
+    player.stopped.set()
+    engine._wait_active_turn(5)
+    yield from says(ANA, after)
+    until(lambda: len(client.turns) == 2)
+    assert sound(ANA, 10 + after) in client.turns[1]
+  engine.run_frames(frames())
+
+# A film doesn't keep Omi open, in a session or for one question
+for once in (False, True):
+  engine, client, state = session(f"idle-{once}", once=once)
+  engine.idle_timeout_secs = 0.2
+  def frames():
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+      for frame in says(FILM, 10):
+        yield frame
+        time.sleep(0.002)
+    raise AssertionError("still open for the film")
+  engine.run_frames(frames())
+  assert not client.turns
+
+# When it breaks down half way, the panel says so, whoever finds out first
+engine, client, state = session("broken")
+engine.voice_match._describe = lambda voice: (_ for _ in ()).throw(RuntimeError("broken"))
+def frames():
+  with contextlib.redirect_stderr(io.StringIO()):
+    engine.voice_match.knows(sound(FILM, 5))
+    yield from says(FILM)
+  until(lambda: client.turns)
+  assert state()["voice_match"] == "failed"
+engine.run_frames(frames())
+
+# Closing waits for a model that is loading, and none is loaded after that
+loading, loaded = threading.Event(), []
+def load():
+  loading.set()
+  time.sleep(0.2)
+  loaded.append(True)
+  return describe
+with patch("omarchy_voice.speakers.available", return_value=True), patch("omarchy_voice.speakers.VoicePrints", side_effect=load):
+  match = VoiceMatch()
+  threading.Thread(target=match.warm).start()
+  assert loading.wait(5)
+  match.close()
+  assert loaded == [True]
+  match = VoiceMatch()
+  match.close()
+  assert not match.warm() and loaded == [True]
+
+# Only a speaker can answer before something runs, whoever else was just let in
+engine, client, state = session("answer")
+engine._hear_anyone_until = time.monotonic() + 30
+answers = queue.Queue()
+[answers.put(frame) for frame in says(FILM, 8)]
+with patch.object(engine_module, "CONFIRMATION_TIMEOUT", 0.3):
+  assert engine._confirmation_answer(answers, lambda: False, "en") == "" and not client.turns
+[answers.put(frame) for level in (FILM, ANA) for frame in says(level, 8)]
+assert engine._confirmation_answer(answers, lambda: False, "en") == "question"
+assert sound(FILM) not in client.turns[0]
+# Right after the film pauses too
+client.turns.clear()
+[answers.put(frame) for frame in [sound(FILM)] * 30 + [sound(QUIET)] * VOICE_PAUSE_FRAMES + [*says(ANA, 8)]]
+assert engine._confirmation_answer(answers, lambda: False, "en") == "question"
+assert sound(FILM) not in client.turns[0]
+# A film that never pauses before it doesn't take the answer with it
+client.turns.clear()
+with patch.object(engine_module, "CONFIRMATION_UTTERANCE_LIMIT", 0.2):
+  def room():
+    for frame in [sound(FILM)] * 80:
+      answers.put(frame)
+      time.sleep(0.005)
+    for frame in says(ANA, 8):
+      answers.put(frame)
+  threading.Thread(target=room).start()
+  assert engine._confirmation_answer(answers, lambda: False, "en") == "question"
+  assert len(client.turns[0]) <= len(sound(FILM)) * (engine_module.VOICE_KEPT_FRAMES + 20)
+# One that goes on right over it leaves time to say it again
+client.turns.clear()
+again = threading.Event()
+client.reset_vad = again.set
+with patch.object(engine_module, "CONFIRMATION_UTTERANCE_LIMIT", 0.1):
+  def room():
+    for frame in [sound(ANA)] * 20:
+      answers.put(frame)
+    while not again.is_set():
+      answers.put(sound(FILM))
+      time.sleep(0.002)
+    for frame in says(ANA, 8):
+      answers.put(frame)
+  threading.Thread(target=room).start()
+  assert engine._confirmation_answer(answers, lambda: False, "en") == "question"
+  assert len(client.turns) == 1 and sound(ANA, 20) not in client.turns[0]
+# Nor does the time running out as it is said
+knows = engine._knows
+def goes_on(*args, **options):
+  known = knows(*args, **options)
+  for _ in range(20 if known else 0):
+    answers.put(sound(QUIET))
+  return known
+for before in (30, 0):
+  while not answers.empty():
+    answers.get()
+  [answers.put(frame) for frame in [sound(FILM)] * before + [sound(ANA)] * 8]
+  with patch.object(engine_module, "CONFIRMATION_TIMEOUT", 0.3), patch.object(engine, "_knows", goes_on):
+    assert engine._confirmation_answer(answers, lambda: False, "en") == "question", before
+assert state()["unknown_voices"] == 0, "listening to anyone isn't offered for an answer"
+
+# Sentences read aloud teach a voice, and aren't answered
+store.clear()
+engine, client, state = session("learn")
+sentences = len(engine_module.voice_phrase("en", "voice.enrollSentences").split("|"))
+def frames():
+  assert engine._handle_control_command("enroll start Ana")
+  assert not engine._handle_control_command("enroll start Bea"), "the first one asked for isn't forgotten"
+  engine._bg_completed.put(("", "News from a task.", "en"))
+  yield from [sound(QUIET)] * 10
+  assert state()["enrolling"]["step"] == 1 and state()["phase"] == "listening"
+  assert not engine._handle_control_command("enroll start Bea"), "one at a time"
+  for _ in range(sentences):
+    assert not engine._active_turn_id, "news waits until it is learnt"
+    yield from says(ANA, 60)
+  assert state()["enrolling"] is None and [s["name"] for s in store.load()["speakers"]] == ["Ana"]
+  assert engine.voice_match.on and not client.turns
+  yield sound(QUIET)
+  until(lambda: engine._active_turn_id)
+  engine._wait_active_turn(5)
+  # Cancelled half way through a sentence, the rest of it isn't a request
+  engine._speech_cooldown_until = 0
+  assert engine._handle_control_command("enroll start Bea")
+  yield from [sound(QUIET)] * 10 + [sound(ANA)] * 30
+  assert engine._handle_control_command("enroll cancel")
+  yield from says(ANA, 30)
+  assert state()["enrolling"] is None and not client.turns and len(store.load()["speakers"]) == 1
+  # Left alone, it gives up
+  engine._handle_control_command("enroll start Bea")
+  yield from [sound(QUIET)] * 2
+  engine._enrollment._since -= speakers.ENROLL_PATIENCE_SECS + 1
+  yield sound(QUIET)
+  assert state()["enrolling"] is None
+  # And on a locked screen, Omi stops instead
+  engine._handle_control_command("enroll start Bea")
+  with patch.object(engine_module, "is_session_locked", return_value=True):
+    yield from [sound(QUIET)] * 10 + [*says(ANA, 60)]
+  raise AssertionError("still listening behind the lock screen")
+engine.run_frames(frames())
+assert len(store.load()["speakers"]) == 1
+
+# Omi doesn't close for being idle before she gets to it
+engine, client, state = session("learn-late")
+engine.idle_timeout_secs = 0.05
+def frames():
+  yield sound(QUIET)
+  engine._speech_cooldown_until = time.monotonic() + 0.2
+  assert engine._handle_control_command("enroll start Bea")
+  while time.monotonic() < engine._speech_cooldown_until:
+    time.sleep(0.01)
+    yield sound(QUIET)
+  yield sound(QUIET)
+  assert state()["enrolling"]["name"] == "Bea"
+  engine._handle_control_command("enroll cancel")
+  learnt.append(True)
+learnt = []
+engine.run_frames(frames())
+assert learnt, "closed before it was asked to read"
+
+# Asked for in the menu, it doesn't wait for an answer that takes long
+engine, client, state = session("learn-now")
+release = threading.Event()
+def endless(text, history, cancel_check=None, on_filler=None):
+  while not cancel_check() and not release.wait(0.01):
+    pass
+  yield from ()
+def frames():
+  for ask, starts in (("enroll start Bea", False), ("enroll now Bea", True)):
+    with patch.object(engine.brain, "stream_reply", endless):
+      engine._start_turn(sound(ANA, 20))
+      until(lambda: engine._thinking_event.is_set())
+      assert engine._handle_control_command(ask)
+      assert not engine._handle_control_command("enroll now Ana"), "one at a time"
+      yield sound(QUIET)
+      engine._wait_active_turn(5 if starts else 0.3)
+      assert engine._turn_active.is_set() is not starts, ask
+      engine._speech_cooldown_until = 0
+      yield sound(QUIET)
+      assert (state()["enrolling"] is not None) is starts, ask
+      engine._handle_control_command("enroll cancel")
+      engine._cancel_active_turn()
+      engine._wait_active_turn(5)
+engine.run_frames(frames())
+
+# Nor for what is being said, which isn't answered
+engine, client, state = session("learn-over-speech")
+def frames():
+  yield from [sound(ANA)] * 20
+  assert engine._handle_control_command("enroll now Bea")
+  yield from [sound(ANA)] * 3
+  assert state()["enrolling"]["name"] == "Bea"
+  yield from [sound(QUIET)] * 10
+  assert not engine._active_turn_id and not client.turns
+  # Cancelled with a film still on, a request without a pause before it is heard
+  engine._handle_control_command("enroll cancel")
+  engine._handle_control_command("enroll now Bea")
+  yield from [sound(FILM)] * 20
+  assert state()["enrolling"]["name"] == "Bea"
+  engine._handle_control_command("enroll cancel")
+  yield from says(ANA, 10)
+  until(lambda: client.turns)
+  assert sound(ANA, 10) in client.turns[0] and sound(FILM) not in client.turns[0]
+engine.run_frames(frames())
+
+# The rest of it isn't taken for the sentence either, asked for in the menu or not
+for ask, before in (("now", [FILM] * 20), ("now", [QUIET]), ("start", [QUIET])):
+  store.clear()
+  engine, client, state = session(f"learn-rest-{ask}-{len(before)}")
+  def frames():
+    yield from [sound(level) for level in before]
+    assert engine._handle_control_command(f"enroll {ask} Ana")
+    yield sound(QUIET)
+    assert state()["enrolling"]["step"] == 1
+    yield from [sound(FILM)] * 30 + [sound(QUIET)] + [sound(FILM)] * 50 + [sound(QUIET)] * 20
+    assert not engine._enrollment.takes and not engine._enrollment.problem, (ask, len(before))
+    yield from says(ANA, 60)
+    assert engine._enrollment.takes == [print_of(1)], (ask, len(before))
+    engine._handle_control_command("enroll cancel")
+  engine.run_frames(frames())
+
+# One question ends with its answer, which isn't cut off for a voice that couldn't be learnt
+engine, client, state = session("learn-once", once=True)
+assert engine._handle_control_command("enroll now Bea")
+engine._handle_control_command("enroll cancel")
+with patch.object(engine.brain, "stream_reply", endless):
+  engine._start_turn(sound(ANA, 20))
+  until(lambda: engine._thinking_event.is_set())
+  for ask in ("enroll start Bea", "enroll now Bea"):
+    assert not engine._handle_control_command(ask) and not engine._active_turn_cancel.is_set(), ask
+  engine._cancel_active_turn()
+  engine._wait_active_turn(5)
+
+# Without Voice Match, as in the tour, there is nothing to ask for
+engine, client, state = session("none")
+engine.voice_match = None
+assert not engine._handle_control_command("enroll start Ana") and not engine._handle_control_command("speakers reload")
+engine.run_frames(says(FILM))
+assert state()["voice_match"] == ""
+PY
+pass "Voice Match listens only to the voices it knows"
