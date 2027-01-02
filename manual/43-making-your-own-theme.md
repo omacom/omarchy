@@ -8,6 +8,8 @@ There are three ways to make one:
 - **By hand.** Copy one of the existing themes as a base (look in `/usr/share/omarchy/themes`), then tweak to your delight.
 - **With Aether.** The included Aether application lets you create a new theme using a lovely GUI to play with colors and search for backgrounds. Start it from the apps grid on `Super + Alt + Space`.
 
+If the theme has a desktop clock, date or music widget, choose _Desktop_ below the preview in Theme Studio to see how it looks against each wallpaper. The time, date, track and artist are examples. Choose _Wallpaper_ to see the picture on its own.
+
 ### What colors.toml themes
 
 The main file you have to tweak is `colors.toml`. It defines the color set that's used to generate configurations for:
