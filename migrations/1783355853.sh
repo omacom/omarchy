@@ -15,11 +15,11 @@ if [[ -f $HOOKS_CONF ]]; then
 # LUKS prompt, but only when that layout types Latin letters.
 if [[ -f /etc/vconsole.conf ]]; then
   _omarchy_vc=$(unset XKBLAYOUT XKBVARIANT; . /etc/vconsole.conf 2>/dev/null && printf '%s:%s' "${XKBLAYOUT%%,*}" "${XKBVARIANT%%,*}")
-  if [[ $_omarchy_vc == rs:latin* && $_omarchy_vc != rs:latinunicode* ]]; then
+  if [[ $_omarchy_vc == rs:latin* ]]; then
     FILES+=(/etc/vconsole.conf)
   else
     case $(. /etc/vconsole.conf && echo "${XKBLAYOUT%%,*}") in
-      af | am | ara | bd | bg | by | et | ge | gr | il | in | iq | ir | kg | kh | kz | la | lk | mk | mm | mn | mv | np | rs | ru | sy | th | tj | ua) ;;
+      af | am | ara | bd | bg | bt | by | et | ge | gr | il | in | iq | ir | kg | kh | kz | la | lk | ma | mk | mm | mn | mv | np | pk | rs | ru | sy | th | tj | ua | uz) ;;
       *) FILES+=(/etc/vconsole.conf) ;;
     esac
   fi

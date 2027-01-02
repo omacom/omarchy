@@ -31,8 +31,14 @@ if ! grep -rqs "initramfs_async" "$(dirname "$async_conf")" "$default_conf"; the
     for param in $(<"$running_cmdline"); do
       key=${param%%=*}
       case $key in
-        root | rw | ro | cryptdevice | cryptkey | rd.luks.name | rd.luks.uuid | rd.luks.options | rd.luks.key | rd.luks.crypttab | dm-mod.create | rootflags | rootfstype | rootwait | rootdelay | resume | resume_offset | rd.lvm.lv | rd.lvm.vg | rd.md.uuid | rd.dm.uuid)
+        root | rw | ro | cryptdevice | cryptkey | rd.luks.name | rd.luks.uuid | rd.luks.options | rd.luks.key | rd.luks.crypttab | dm-mod.create | rootfstype | rootwait | rootdelay | resume | resume_offset | rd.lvm.lv | rd.lvm.vg | rd.md.uuid | rd.dm.uuid | quiet | splash)
           boot_params+=("$param")
+          ;;
+        rootflags)
+          # Skip rootflags pointing into a snapshot: the user booted a
+          # snapshot temporarily, and pinning rootflags=subvol=@/.snapshots/...
+          # would make every future default boot mount that snapshot too.
+          [[ $param == *".snapshots"* ]] || boot_params+=("$param")
           ;;
       esac
     done
@@ -62,5 +68,11 @@ fi
 booted=$(<"$running_cmdline")
 [[ " $booted " != *" initramfs_async=0 "* ]] || exit 0
 
-sudo limine-mkinitcpio
+# Only record the marker after a successful rebuild. If limine-mkinitcpio
+# fails (for example when the ESP fills up), exiting non-zero keeps the
+# migration pending so a retry rebuilds once space is freed.
+if ! sudo limine-mkinitcpio; then
+  echo "Failed to rebuild the boot image. Fix the error above, then run omarchy-migrate again before rebooting." >&2
+  exit 1
+fi
 sudo install -Dm644 /dev/null "$rebuild_marker"
