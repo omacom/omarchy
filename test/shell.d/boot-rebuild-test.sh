@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/boot-core.sh"
 
 # omarchy-boot-rebuild on systemd-boot builds an initramfs per installed kernel
 # and stores it as a boot image. --initramfs PKGBASE=FILE stores a given one
@@ -26,10 +27,12 @@ while (($#)); do
   shift
 done
 echo "mkinitcpio $kver" >>"$CALLS"
+[[ ${FAIL_KERNEL:-} != "$kver" ]] || exit 1
 printf 'built for %s\n' "$kver" >"$out"
 SH
 cat >"$test_tmp/bin/omarchy-boot-sync" <<'SH'
 #!/bin/bash
+[[ ${FAIL_SYNC_STEP:-} != "$1" ]] || exit 1
 if [[ $1 == "import" ]]; then
   echo "import $2 $3 $(<"$5")${6:+ signed=$6}" >>"$CALLS"
 else
@@ -143,50 +146,21 @@ rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
   fail "the pacman rebuild imports only the installed version, not the restored running kernel" "$(cat "$test_tmp/calls")"
 pass "the pacman rebuild imports only the installed kernel after a downgrade"
 
+for failure in FAIL_KERNEL=6.12.9 FAIL_SYNC_STEP=import FAIL_SYNC_STEP=sync; do
+  if (
+    export "$failure"
+    rebuild --pacman-install </dev/null
+  ); then
+    fail "a failed pacman rebuild exits successfully ($failure)"
+  fi
+  grep -qx 'omarchy-boot-rebuild: pacman install hook failed' "$test_tmp/out" ||
+    fail "a failed pacman rebuild produces no failure marker ($failure)" "$(<"$test_tmp/out")"
+done
+pass "the pacman rebuild reports build, import and sync failures"
+
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
-awk '
-  /^[a-z_]+\(\) \{/ { copying = 1 }
-  copying { print }
-  /^}/ { copying = 0 }
-' "$ROOT/bin/omarchy-boot-switch" >"$test_tmp/functions"
-
-install_fresh_with() {
-  bash -c '
-    set -euo pipefail
-    source "$1/functions"
-    dir=$1
-    ESP=$1/esp BOOT=$1/esp STORE=$1/store TOP=$1/top LOADER_SOURCE=$1/loader.efi FALLBACK=EFI/BOOT/BOOTX64.EFI
-    findmnt() { [[ $* != *FSTYPE* ]] || echo vfat; }
-    stat() { echo btrfs; }
-    mountpoint() { return 1; }
-    omarchy-boot-backend() { echo systemd-boot; }
-    omarchy-boot-partitions() { :; }
-    create_store() { :; }
-    adopt_cmdline() { :; }
-    install_loader() { :; }
-    state_get() { :; }
-    state_set() { :; }
-    systemctl() { :; }
-    systemd-detect-virt() { return 1; }
-    omarchy-boot-sync() { :; }
-    omarchy-boot-rebuild() { printf "%s\n" "rebuild $*" >"$dir/rebuild"; }
-    shift
-    install_fresh --no-efi-register --no-fallback "$@"
-  ' _ "$test_tmp" "$@"
-}
-
-mkdir -p "$test_tmp/esp"
-printf 'loader\n' >"$test_tmp/loader.efi"
-install_fresh_with || fail "an install without --initramfs runs"
-[[ $(<"$test_tmp/rebuild") == "rebuild " ]] || fail "an install without --initramfs rebuilds every kernel" "$(cat "$test_tmp/rebuild")"
-install_fresh_with --initramfs "linux-omarchy=/var/lib/omarchy-iso/prebuilt-initramfs.img" --prefer linux-lts ||
-  fail "an install with --initramfs runs"
-[[ $(<"$test_tmp/rebuild") == "rebuild --initramfs linux-omarchy=/var/lib/omarchy-iso/prebuilt-initramfs.img" ]] ||
-  fail "an install passes --initramfs to the rebuild" "$(cat "$test_tmp/rebuild")"
-if install_fresh_with --initramfs linux-omarchy 2>/dev/null; then
-  fail "an install refuses --initramfs without a file"
-fi
-pass "omarchy-boot-switch install passes --initramfs to the rebuild"
+run_boot_go_test '^TestInstallFreshAndRevert$' \
+  "omarchy-boot-switch install passes --initramfs to the rebuild"
 
 # Importing a pre-built initramfs touches $STORE/prebuilt-initramfs; --prebuilt
 # rebuilds and clears the marker, and is a no-op once cleared or while pacman runs.
@@ -227,33 +201,8 @@ pass "--prebuilt discards build and keeps marker when pacman overlaps mkinitcpio
 
 # confirm() schedules a background rebuild on the first live boot when the
 # pre-built marker is present, and skips snapshots and unprovisioned roots.
-run_confirm() {
-  local is_live=$1 prov_key=$2
-  rm -f "$test_tmp/scheduled"
-  IS_LIVE=$is_live PROV_KEY=$prov_key bash -c '
-    set -euo pipefail
-    source "$1/functions"
-    dir=$1
-    STORE=$1/store
-    OMARCHY_PROVISIONING_KEY=$PROV_KEY
-    live_root() { ((IS_LIVE)); }
-    omarchy-boot-sync() { :; }
-    systemd-run() { printf "%s\n" "$*" >"$dir/scheduled"; }
-    confirm
-  ' _ "$test_tmp"
-}
-
-printf 'phase=active\n' >"$test_tmp/store/state"
-touch "$test_tmp/store/prebuilt-initramfs"
-run_confirm 0 "$test_tmp/no-key"
-[[ ! -e $test_tmp/scheduled ]] || fail "snapshot boots do not schedule pre-built initramfs rebuild" "$(cat "$test_tmp/scheduled")"
-touch "$test_tmp/prov-key"
-run_confirm 1 "$test_tmp/prov-key"
-[[ ! -e $test_tmp/scheduled ]] || fail "unprovisioned roots do not schedule pre-built initramfs rebuild" "$(cat "$test_tmp/scheduled")"
-run_confirm 1 "$test_tmp/no-key"
-grep -q -- '/usr/bin/omarchy-boot-rebuild --prebuilt' "$test_tmp/scheduled" ||
-  fail "active live boot schedules background --prebuilt rebuild" "$(cat "$test_tmp/scheduled" 2>/dev/null || true)"
-pass "omarchy-boot-switch confirm schedules background rebuild for pre-built initramfs"
+run_boot_go_test '^TestConfirmPrebuiltRebuildScheduling$' \
+  "omarchy-boot-switch confirm schedules background rebuild for pre-built initramfs"
 
 # aarch64 signed kernel (linux-omarchy-efi-signed): vmlinuz.efi.signed beside
 # raw vmlinuz is passed as the optional 5th import argument and triggers

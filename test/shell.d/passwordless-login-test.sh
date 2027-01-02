@@ -181,18 +181,6 @@ cat >"$STUBS/gum" <<'STUB'
 sub=$1
 shift
 case "$sub" in
-  choose)
-    # Record options (arguments after --header <val>)
-    while (($#)); do
-      if [[ $1 == "--header" ]]; then
-        shift 2
-      else
-        printf '%s\n' "$1" >>"$LOG_DIR/gum.log"
-        shift
-      fi
-    done
-    printf '%s\n' "${TEST_GUM_CHOICE:-Next boot}"
-    ;;
   confirm)
     exit "${TEST_GUM_CONFIRM:-0}"
     ;;
@@ -223,89 +211,59 @@ run_cmd() {
     "$SCRIPT" "$@"
 }
 
-# 1. Interactive picker offers only "Next boot", "Next 3 boots", "Always"
+# 1. Running it turns it on, running it again turns it off
 reset_fixture
-TEST_GUM_CHOICE="Next boot" run_cmd >/dev/null
-options=$(paste -sd'|' "$LOG_DIR/gum.log")
-[[ $options == "Next boot|Next 3 boots|Always" ]] ||
-  fail "interactive menu offers exactly Next boot, Next 3 boots, Always" "got: $options"
-pass "interactive menu offers exactly Next boot, Next 3 boots, Always"
+run_cmd >/dev/null
+run_cmd --active || fail "enabling marks passwordless login active"
+[[ -f $FAKE_ROOT/crypto_keyfile.bin ]] || fail "enabling creates the keyfile"
+[[ -f $FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf ]] || fail "enabling writes the mkinitcpio drop-in"
+[[ -f $SLOTS_DIR/1 ]] || fail "enabling enrolls LUKS key slot 1"
+(( $(wc -l <"$LOG_DIR/rebuild.log") == 1 )) || fail "enabling rebuilds boot images once"
 
-# Next boot enabled state + single boot expiry
-run_cmd --active || fail "Next boot marks passwordless login active"
-[[ -f $FAKE_ROOT/crypto_keyfile.bin ]] || fail "Next boot creates keyfile"
-[[ -f $FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf ]] || fail "Next boot writes mkinitcpio drop-in"
-[[ -f $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "Next boot installs expiry service"
-[[ -L $FAKE_ROOT/etc/systemd/system/multi-user.target.wants/omarchy-passwordless-login-expire.service ]] || fail "Next boot enables expiry service"
-[[ -f $SLOTS_DIR/1 ]] || fail "Next boot enrolls LUKS key slot 1"
-(( $(wc -l <"$LOG_DIR/rebuild.log") == 1 )) || fail "Next boot rebuilds boot images once"
-
-# Boot 1 ticks 1 -> 0 and immediately revokes everything
-run_cmd __boot-tick >/dev/null
-if run_cmd --active; then
-  fail "Next boot deactivates on its first boot"
-fi
-[[ ! -e $FAKE_ROOT/crypto_keyfile.bin ]] || fail "Next boot expiry removes keyfile"
-[[ ! -e $FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf ]] || fail "Next boot expiry removes mkinitcpio drop-in"
-[[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "Next boot expiry removes systemd unit"
-[[ ! -e $FAKE_ROOT/var/lib/omarchy/passwordless-login ]] || fail "Next boot expiry removes state file"
-[[ ! -e $SLOTS_DIR/1 && -f $SLOTS_DIR/0 ]] || fail "Next boot expiry revokes only the boot key slot and keeps slot 0"
-(( $(wc -l <"$LOG_DIR/rebuild.log") == 2 )) || fail "Next boot expiry rebuilds boot images"
-pass "Next boot unlocks one boot and revokes itself cleanly on that boot"
-
-# 2. Next 3 boots counts down 3 -> 2 -> 1 -> revoke
-reset_fixture
-TEST_GUM_CHOICE="Next 3 boots" run_cmd >/dev/null
-run_cmd __boot-tick >/dev/null
-run_cmd --active || fail "Next 3 boots stays active after boot 1"
-grep -q '^REMAINING=2$' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" || fail "boot 1 decrements remaining to 2"
-(( $(wc -l <"$LOG_DIR/rebuild.log") == 1 )) || fail "boot 1 does not rebuild boot images"
-
-# The old name must still work when called through a symlink.
-ln -s "$ROOT/bin/omarchy-setup-security-passwordless-login" "$test_tmp/legacy-passwordless-login"
-SCRIPT="$test_tmp/legacy-passwordless-login" run_cmd __boot-tick >/dev/null
-run_cmd --active || fail "Next 3 boots stays active after boot 2"
-grep -q '^REMAINING=1$' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" || fail "boot 2 decrements remaining to 1"
-(( $(wc -l <"$LOG_DIR/rebuild.log") == 1 )) || fail "boot 2 does not rebuild boot images"
-
-run_cmd __boot-tick >/dev/null
-if run_cmd --active; then
-  fail "Next 3 boots revokes on boot 3"
-fi
-[[ ! -e $SLOTS_DIR/1 && -f $SLOTS_DIR/0 ]] || fail "boot 3 revokes only slot 1"
-(( $(wc -l <"$LOG_DIR/rebuild.log") == 2 )) || fail "boot 3 rebuilds boot images"
-pass "Next 3 boots counts down across 3 boots and revokes on the 3rd boot"
-
-# 3. Always stays active without an expiry unit, switching durations works, and re-running disables it
-reset_fixture
-TEST_GUM_CHOICE="Always" run_cmd >/dev/null
-run_cmd --active || fail "Always activates passwordless login"
-[[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "Always installs no expiry unit"
-run_cmd __boot-tick >/dev/null
-run_cmd --active || fail "Always survives boot ticks"
-
-# Switching Always -> 1 adds the expiry unit even if the loader is now unmanaged.
-TEST_BOOT_BACKEND=none run_cmd 1 >/dev/null
-[[ -f $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "switching Always to 1 installs expiry unit"
-[[ ! -e $SLOTS_DIR/2 ]] || fail "switching duration reuses existing LUKS key slot"
-(( $(wc -l <"$LOG_DIR/rebuild.log") == 1 )) || fail "switching duration does not rebuild initramfs unnecessarily"
-
-# Switching 1 -> Always removes the expiry unit
-run_cmd always >/dev/null
-[[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "switching 1 to Always removes expiry unit"
-
-# Re-running with no args disables it even if the loader is now unmanaged.
+# Turning it off must work even if the loader is now unmanaged.
 TEST_BOOT_BACKEND=none run_cmd >/dev/null
 if run_cmd --active; then
-  fail "re-running while active disables passwordless login"
+  fail "running it again turns passwordless login off"
 fi
-[[ ! -e $SLOTS_DIR/1 && -f $SLOTS_DIR/0 ]] || fail "manual disable revokes only slot 1"
-pass "Always installs no expiry unit, duration switching reuses slot, and re-running disables cleanly"
+[[ ! -e $FAKE_ROOT/crypto_keyfile.bin ]] || fail "disabling removes the keyfile"
+[[ ! -e $FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf ]] || fail "disabling removes the mkinitcpio drop-in"
+[[ ! -e $FAKE_ROOT/var/lib/omarchy/passwordless-login ]] || fail "disabling removes the state file"
+[[ ! -e $SLOTS_DIR/1 && -f $SLOTS_DIR/0 ]] || fail "disabling revokes only slot 1"
+(( $(wc -l <"$LOG_DIR/rebuild.log") == 2 )) || fail "disabling rebuilds boot images"
+pass "running it toggles passwordless login on and off"
 
-# 4. sd-encrypt sets and unsets rd.luks.key cmdline drop-in
+# 2. A machine enabled for a number of boots by an older version still has its
+# countdown unit, which may call the old name through a symlink. Its next run
+# turns passwordless login off.
+reset_fixture
+run_cmd >/dev/null
+sed -i 's/^MODE=always$/MODE=count\nREMAINING=3/' "$FAKE_ROOT/var/lib/omarchy/passwordless-login"
+: >"$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service"
+run_cmd --active || fail "a counted grant from an older version is active"
+ln -s "$ROOT/bin/omarchy-setup-security-passwordless-login" "$test_tmp/legacy-passwordless-login"
+SCRIPT="$test_tmp/legacy-passwordless-login" run_cmd __boot-tick >/dev/null
+if run_cmd --active; then
+  fail "the countdown unit of an older version turns passwordless login off"
+fi
+[[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "the countdown unit is removed"
+[[ ! -e $SLOTS_DIR/1 && -f $SLOTS_DIR/0 ]] || fail "the countdown unit revokes only slot 1"
+pass "a counted grant from an older version ends on the next boot"
+
+# A unit left behind without a count must not end what was since turned on.
+# omarchy-iso enables through the old name with the old "always" argument.
+reset_fixture
+: >"$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service"
+printf 'user-passphrase' | SCRIPT="$test_tmp/legacy-passwordless-login" run_cmd __enable always >/dev/null ||
+  fail "the old name still accepts __enable always"
+run_cmd __boot-tick >/dev/null
+run_cmd --active || fail "a leftover countdown unit leaves passwordless login on"
+[[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "a leftover countdown unit removes itself"
+pass "a leftover countdown unit does not turn off a later enable"
+
+# 3. sd-encrypt sets and unsets rd.luks.key cmdline drop-in
 reset_fixture
 printf 'rd.luks.name=11111111-2222-3333-4444-555555555555=root root=/dev/mapper/root\n' >"$FAKE_ROOT/proc/cmdline"
-run_cmd always >/dev/null
+run_cmd >/dev/null
 grep -q '^set omarchy-passwordless-login rd\.luks\.key=11111111-2222-3333-4444-555555555555=/crypto_keyfile\.bin$' "$LOG_DIR/cmdline.log" ||
   fail "sd-encrypt sets rd.luks.key kernel parameter" "$(<"$LOG_DIR/cmdline.log")"
 run_cmd --disable >/dev/null
@@ -313,20 +271,19 @@ grep -q '^unset omarchy-passwordless-login$' "$LOG_DIR/cmdline.log" ||
   fail "sd-encrypt unsets rd.luks.key kernel parameter on disable" "$(<"$LOG_DIR/cmdline.log")"
 pass "sd-encrypt configures and clears rd.luks.key cmdline drop-ins"
 
-# 5. Rollback when omarchy-boot-rebuild fails during enable
+# 4. Rollback when omarchy-boot-rebuild fails during enable
 reset_fixture
-if TEST_REBUILD_FAIL=1 run_cmd 1 >/dev/null 2>&1; then
+if TEST_REBUILD_FAIL=1 run_cmd >/dev/null 2>&1; then
   fail "enable fails when omarchy-boot-rebuild fails"
 fi
 [[ ! -e $FAKE_ROOT/crypto_keyfile.bin ]] || fail "rollback removes keyfile"
 [[ ! -e $FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf ]] || fail "rollback removes mkinitcpio drop-in"
 [[ ! -e $FAKE_ROOT/var/lib/omarchy/passwordless-login ]] || fail "rollback removes state file"
-[[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "rollback removes expiry unit"
 [[ ! -e $SLOTS_DIR/1 && -f $SLOTS_DIR/0 ]] || fail "rollback revokes enrolled key slot and preserves slot 0"
 pass "failed boot-image rebuild rolls back LUKS slot and all files"
 
 reset_fixture
-if TEST_BOOT_BACKEND=none run_cmd 1 >"$LOG_DIR/unsupported-backend.log" 2>&1; then
+if TEST_BOOT_BACKEND=none run_cmd >"$LOG_DIR/unsupported-backend.log" 2>&1; then
   fail "enable refuses a machine without a managed boot loader"
 fi
 grep -q 'requires a boot loader' "$LOG_DIR/unsupported-backend.log" ||
@@ -335,9 +292,9 @@ grep -q 'requires a boot loader' "$LOG_DIR/unsupported-backend.log" ||
   fail "enable rejects an unmanaged boot loader before enrolling a key or rebuilding"
 pass "enable rejects an unmanaged boot loader before changing the disk"
 
-# 6. Refuses to revoke the last remaining LUKS key slot
+# 5. Refuses to revoke the last remaining LUKS key slot
 reset_fixture
-run_cmd always >/dev/null
+run_cmd >/dev/null
 rm -f "$SLOTS_DIR/0"
 if run_cmd --disable >/dev/null 2>&1; then
   fail "disable refuses to remove the last remaining LUKS slot"
@@ -345,33 +302,33 @@ fi
 [[ -f $SLOTS_DIR/1 ]] || fail "last remaining LUKS slot stays intact"
 pass "disable refuses to revoke the last remaining LUKS key slot"
 
-# 7. Rejects non-LUKS root drives and unmanaged /crypto_keyfile.bin
+# 6. Rejects non-LUKS root drives and unmanaged /crypto_keyfile.bin
 reset_fixture
-if TEST_UNENCRYPTED=1 run_cmd 1 >/dev/null 2>&1; then
+if TEST_UNENCRYPTED=1 run_cmd >/dev/null 2>&1; then
   fail "non-LUKS root drive is rejected"
 fi
 [[ ! -e $FAKE_ROOT/crypto_keyfile.bin ]] || fail "non-LUKS rejection writes no keyfile"
 
 reset_fixture
 printf 'existing-custom-key' >"$FAKE_ROOT/crypto_keyfile.bin"
-if run_cmd 1 >/dev/null 2>&1; then
+if run_cmd >/dev/null 2>&1; then
   fail "existing unmanaged /crypto_keyfile.bin is not overwritten"
 fi
 [[ $(<"$FAKE_ROOT/crypto_keyfile.bin") == "existing-custom-key" ]] || fail "unmanaged keyfile content stays untouched"
 pass "rejects non-LUKS root drives and preserves unmanaged /crypto_keyfile.bin"
 
-# 8. Wrong disk passphrase fails cleanly and rolls back the keyfile
+# 7. Wrong disk passphrase fails cleanly and rolls back the keyfile
 reset_fixture
-wrong_err=$(TEST_PASSPHRASE="wrong-password" run_cmd 1 2>&1) && fail "wrong disk passphrase fails" || true
+wrong_err=$(TEST_PASSPHRASE="wrong-password" run_cmd 2>&1) && fail "wrong disk passphrase fails" || true
 [[ $wrong_err == *"No key available with this passphrase."* ]] || fail "wrong passphrase prints cryptsetup error" "$wrong_err"
 [[ ! -e $FAKE_ROOT/crypto_keyfile.bin && ! -e $SLOTS_DIR/1 ]] || fail "wrong passphrase rolls back keyfile and adds no slot"
 pass "wrong disk passphrase prints error and rolls back cleanly"
 
-# 9. Enable and disable push indicator refreshes, disable explains what it is
+# 8. Enable and disable push indicator refreshes, disable explains what it is
 # doing before prompting, and the bar indicator routes active clicks to
 # --disable and inactive clicks to setup.
 reset_fixture
-run_cmd 1 >/dev/null
+run_cmd >/dev/null
 grep -qxF -- "-q omarchy.indicators refresh" "$LOG_DIR/refresh.log" ||
   fail "enabling refreshes the bar indicator" "$(<"$LOG_DIR/refresh.log")"
 : >"$LOG_DIR/refresh.log"
@@ -382,11 +339,11 @@ grep -qxF -- "-q omarchy.indicators refresh" "$LOG_DIR/refresh.log" ||
   fail "disabling refreshes the bar indicator" "$(<"$LOG_DIR/refresh.log")"
 pass "enable and disable push bar indicator refreshes"
 
-# 10. Missing or replaced keyfile refuses to finish disabling while its LUKS
+# 9. Missing or replaced keyfile refuses to finish disabling while its LUKS
 # slot is still enabled, keeps state intact, and completes once the slot is
 # manually killed.
 reset_fixture
-run_cmd always >/dev/null
+run_cmd >/dev/null
 rm -f "$FAKE_ROOT/crypto_keyfile.bin"
 missing_err=$(run_cmd --disable 2>&1) && fail "disable fails when keyfile is missing and slot is still enabled" || true
 [[ $missing_err == *"sudo cryptsetup luksKillSlot /dev/nvme0n1p2 1"* ]] ||

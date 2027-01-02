@@ -10,6 +10,16 @@ import unicodedata
 
 I18N = Path(__file__).resolve().parents[2] / "i18n"
 _CODE = re.compile(r"([a-z]{2,3})(?:[-_]([a-z]{2}))?", re.IGNORECASE | re.ASCII)
+_NAME = re.compile("omarchy", re.IGNORECASE)
+# "Omarchy" the way each language writes oh-mah-chee, as the sample on omachee.org says it.
+_NAME_AS_SAID = {
+  "ar": "أوماتشي", "bg": "Омачи", "bn": "ওমাচি", "ca": "Omatxi", "cs": "Omači", "da": "Omatji", "de": "Omatschi",
+  "el": "Ομάτσι", "en": "Omaachee", "es": "Omachi", "et": "Omatši", "fa": "اوماچی", "fi": "Omatši", "fr": "Omatchi",
+  "ga": "Omaitsí", "he": "אומאצ'י", "hi": "ओमाची", "hr": "Omači", "hu": "Omacsi", "id": "Omaci", "is": "Omatsí", "it": "Omaci",
+  "ja": "オマーチー", "ko": "오마치", "lt": "Omači", "lv": "Omači", "ms": "Omaci", "nl": "Omatsjie", "no": "Omatchi", "pl": "Omaczi",
+  "pt": "Omátchi", "ro": "Omaci", "ru": "Омачи", "si": "ඕමාචි", "sk": "Omači", "sl": "Omači", "sr": "Омачи", "sv": "Omatchi",
+  "ta": "ஓமாச்சி", "th": "โอมาชี", "tr": "Omaçi", "uk": "Омачі", "ur": "اوماچی", "vi": "Ômachi", "zh": "欧玛奇",
+}
 _VOICE_ONLY_NAMES = {"es": "Spanish (Spain)"}
 _LOCALE_ALIASES = {"tl": "fil", "iw": "he", "in": "id"}
 
@@ -23,6 +33,11 @@ def language_code(value: object) -> str:
   return f"{base}-{region.upper()}" if region else base
 
 
+def name_as_said(text: str, language: str = "") -> str:
+  """What a voice is given to read, so that it says the name right."""
+  return _NAME.sub(_NAME_AS_SAID.get(language_code(language).split("-")[0] or "en", "Omachi"), text)
+
+
 def language_matches(languages: tuple[str, ...], language: str) -> bool:
   base, _, region = language.partition("-")
   if region:
@@ -30,15 +45,27 @@ def language_matches(languages: tuple[str, ...], language: str) -> bool:
   return language in languages or any(code.startswith(f"{base}-") for code in languages)
 
 
+def is_question(text: str, language: str | None = None) -> bool:
+  # Greek uses a semicolon for questions. For approval, treat it as a question in any language.
+  if ";" in text and (language is None or language_matches(("el",), language_code(language))):
+    return True
+  return any("QUESTION" in unicodedata.name(char, "") for char in text)
+
+
 def normalize_spoken_command(text: str) -> str:
-  command = " ".join(text.casefold().split())
+  """The same for every way a transcript can write it, as with ¡para! or the apostrophe in toʻxta."""
+  command = re.sub("[ʻ‘’ʼ]", "'", unicodedata.normalize("NFC", " ".join(text.casefold().split()))).lstrip("¡")
   while command and unicodedata.category(command[-1]).startswith("P"):
     command = command[:-1].rstrip()
   return command
 
 
+def is_phrase(text: str, phrases: str) -> bool:
+  return normalize_spoken_command(text) in map(normalize_spoken_command, phrases.split("|"))
+
+
 def is_local_stop_phrase(language: str, text: str) -> bool:
-  return normalize_spoken_command(text) in voice_phrase(language, "voice.stopPhrases").split("|")
+  return not is_question(text, language) and is_phrase(text, voice_phrase(language, "voice.stopPhrases"))
 
 
 @lru_cache

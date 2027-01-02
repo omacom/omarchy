@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Theme Studio
+Comment=Make a theme with an agent, watching it take shape
+Exec=omarchy-studio theme
+Icon=omarchy-theme-studio
+Categories=Settings;DesktopSettings;
+Terminal=false
+StartupNotify=true
+StartupWMClass=chrome-127.0.0.1__theme-studio-Default

@@ -67,6 +67,9 @@
   "system.snapshots.restore": {
     "label": "Restore This Snapshot"
   },
+  "learn.tour": {
+    "label": "Tour with Omi"
+  },
   "learn.keybindings": {
     "label": "Keybindings"
   },
@@ -85,11 +88,29 @@
   "appearance.theme": {
     "label": "Theme"
   },
+  "appearance.theme.choose": {
+    "label": "Choose"
+  },
+  "appearance.theme.more": {
+    "label": "More"
+  },
+  "appearance.theme.install": {
+    "label": "Install"
+  },
+  "appearance.theme.update": {
+    "label": "Update"
+  },
+  "appearance.theme.remove": {
+    "label": "Remove"
+  },
   "appearance.background": {
     "label": "Background"
   },
   "appearance.background.choose": {
     "label": "Choose"
+  },
+  "appearance.background.install": {
+    "label": "Install"
   },
   "appearance.background.loops": {
     "label": "Loops",
@@ -117,35 +138,87 @@
   "appearance.font": {
     "label": "Font"
   },
+  "appearance.cursors": {
+    "label": "Cursors"
+  },
   "appearance.icons": {
     "label": "Icons"
+  },
+  "appearance.cursors.choose": {
+    "label": "Choose"
+  },
+  "appearance.cursors.install": {
+    "label": "Install"
+  },
+  "appearance.cursors.remove": {
+    "label": "Remove"
+  },
+  "appearance.icons.choose": {
+    "label": "Choose"
+  },
+  "appearance.icons.install": {
+    "label": "Install"
+  },
+  "appearance.icons.update": {
+    "label": "Update"
+  },
+  "appearance.icons.remove": {
+    "label": "Remove"
+  },
+  "appearance.screensaver": {
+    "label": "Screensaver"
+  },
+  "appearance.screensaver.install": {
+    "label": "Install"
+  },
+  "appearance.screensaver.update": {
+    "label": "Update"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Remove"
+  },
+  "appearance.sounds": {
+    "label": "Sounds"
+  },
+  "appearance.sounds.startup": {
+    "label": "Startup",
+    "title": "Startup Sound"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "On"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Off"
   },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },
   "appearance.top-bar.hide": {
-    "label": "Hide Bar"
+    "label": "Hide"
   },
   "appearance.top-bar.show": {
-    "label": "Show Bar"
+    "label": "Show"
   },
   "appearance.top-bar.position": {
-    "label": "Position Bar"
+    "label": "Position",
+    "title": "Position Bar"
   },
   "appearance.top-bar.background": {
-    "label": "Bar Background"
+    "label": "Background",
+    "title": "Bar Background"
   },
   "appearance.top-bar.background.opaque": {
-    "label": "Opaque Bar"
+    "label": "Opaque"
   },
   "appearance.top-bar.background.glassy": {
-    "label": "Glassy Bar"
+    "label": "Glassy"
   },
   "appearance.top-bar.background.clear": {
-    "label": "Clear Bar"
+    "label": "Clear"
   },
   "appearance.top-bar.indicators": {
-    "label": "Bar Indicators"
+    "label": "Indicators",
+    "title": "Bar Indicators"
   },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "Show Battery %"
@@ -199,49 +272,51 @@
     "label": "14 30"
   },
   "appearance.top-bar.position.top": {
-    "label": "Top Bar"
+    "label": "Top"
   },
   "appearance.top-bar.position.bottom": {
-    "label": "Bottom Bar"
+    "label": "Bottom"
   },
   "appearance.top-bar.position.left": {
-    "label": "Left Bar"
+    "label": "Left"
   },
   "appearance.top-bar.position.right": {
-    "label": "Right Bar"
+    "label": "Right"
   },
   "appearance.windows": {
     "label": "Windows"
   },
   "appearance.windows.gaps-on": {
-    "label": "Window Gaps On"
+    "label": "Gaps On"
   },
   "appearance.windows.gaps-off": {
-    "label": "Window Gaps Off"
+    "label": "Gaps Off"
   },
   "appearance.windows.corners": {
-    "label": "Window Corners"
+    "label": "Corners",
+    "title": "Window Corners"
   },
   "appearance.windows.corners.theme": {
-    "label": "Theme Corners"
+    "label": "Theme"
   },
   "appearance.windows.corners.sharp": {
-    "label": "Sharp Corners"
+    "label": "Sharp"
   },
   "appearance.windows.corners.rounded": {
-    "label": "Rounded Corners"
+    "label": "Rounded"
   },
   "appearance.windows.transparency": {
-    "label": "Window Opacity"
+    "label": "Opacity",
+    "title": "Window Opacity"
   },
   "appearance.windows.transparency.opaque": {
-    "label": "Opaque Windows"
+    "label": "Opaque"
   },
   "appearance.windows.transparency.transparent": {
-    "label": "Transparent Windows"
+    "label": "Transparent"
   },
   "appearance.windows.transparency.glassy": {
-    "label": "Glassy Windows"
+    "label": "Glassy"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-Window Ratio On"
@@ -250,13 +325,31 @@
     "label": "1-Window Ratio Off"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice Effect"
+    "label": "Omi"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocks"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bars"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonic Ribbons"
   },
   "appearance.voice-effect.halo": {
     "label": "Eclipse Halo"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Theme"
   },
   "appearance.branding": {
     "label": "Branding"
@@ -285,50 +378,65 @@
   "appearance.branding.screensaver.default": {
     "label": "Restore Default"
   },
+  "appearance.desktop-icons": {
+    "label": "Desktop Icons"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Left"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Right"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Hide"
+  },
   "appearance.dock": {
     "label": "Dock"
   },
   "appearance.dock.background": {
-    "label": "Dock Background"
+    "label": "Background",
+    "title": "Dock Background"
   },
   "appearance.dock.background.auto": {
-    "label": "Auto Dock"
+    "label": "Auto"
   },
   "appearance.dock.background.clear": {
-    "label": "Clear Dock"
+    "label": "Clear"
   },
   "appearance.dock.background.glassy": {
-    "label": "Glassy Dock"
+    "label": "Glassy"
   },
   "appearance.dock.position": {
-    "label": "Dock Position"
+    "label": "Position",
+    "title": "Dock Position"
   },
   "appearance.dock.position.top": {
-    "label": "Top Dock"
+    "label": "Top"
   },
   "appearance.dock.position.bottom": {
-    "label": "Bottom Dock"
+    "label": "Bottom"
   },
   "appearance.dock.position.left": {
-    "label": "Left Dock"
+    "label": "Left"
   },
   "appearance.dock.position.right": {
-    "label": "Right Dock"
+    "label": "Right"
   },
   "appearance.dock.visibility": {
-    "label": "Dock Visibility"
+    "label": "Visibility",
+    "title": "Dock Visibility"
   },
   "appearance.dock.visibility.always": {
-    "label": "Show Dock"
+    "label": "Show"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Hide Dock on App"
+    "label": "Hide on App"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Hide Dock"
+    "label": "Hide"
   },
   "appearance.dock.visibility.off": {
-    "label": "Disable Dock"
+    "label": "Disable"
   },
   "appearance.workspace-layout": {
     "label": "Workspace Layout",
@@ -375,6 +483,12 @@
   },
   "trigger.toggle.screensaver-off": {
     "label": "Screensaver Off"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Visible Hotkeys On"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Visible Hotkeys Off"
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Crash Capture On"
@@ -502,10 +616,10 @@
     "label": "Receive"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Network Speed Test"
+    "label": "Network"
   },
   "trigger.tests.disk-speedtest": {
-    "label": "Disk Speed Test"
+    "label": "Disk"
   },
   "setup.keyboard": {
     "label": "Keyboard"
@@ -514,12 +628,36 @@
     "label": "Keybindings"
   },
   "setup.keyboard.inputs": {
-    "label": "Keyboard Inputs"
+    "label": "Layouts"
   },
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
   },
-  "setup.input": {
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "setup.hardware": {
+    "label": "Hardware"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Audio"
+  },
+  "setup.hardware.display": {
+    "label": "Display"
+  },
+  "setup.hardware.power": {
+    "label": "Power"
+  },
+  "setup.hardware.input": {
     "label": "Input"
   },
   "setup.region": {
@@ -547,6 +685,9 @@
   },
   "setup.network": {
     "label": "Network"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   },
   "setup.network.dns": {
     "label": "DNS"
@@ -603,25 +744,28 @@
   "setup.default.browser.ladybird": {
     "label": "Ladybird"
   },
-  "setup.default.dictation": {
-    "label": "Dictation",
-    "title": "Default Dictation"
+  "setup.dictation": {
+    "label": "Dictation"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
+  "setup.dictation.words": {
+    "label": "Words"
   },
-  "setup.default.dictation.superwhisper": {
+  "setup.dictation.engine": {
+    "label": "Engine",
+    "title": "Dictation Engine"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Default Voice"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice Brain"
   },
   "setup.default.voice.woman": {
     "label": "Woman"
@@ -630,7 +774,7 @@
     "label": "Man"
   },
   "setup.default.voice.install": {
-    "label": "Install Omavoice"
+    "label": "Install"
   },
   "setup.default.terminal": {
     "label": "Terminal",
@@ -683,19 +827,25 @@
     "label": "Plugins"
   },
   "setup.plugin.enable": {
-    "label": "Enable Plugin"
+    "label": "Enable"
   },
   "setup.plugin.disable": {
-    "label": "Disable Plugin"
+    "label": "Disable"
   },
   "setup.plugin.add": {
-    "label": "Add Plugin"
+    "label": "Add"
   },
   "setup.plugin.clone": {
-    "label": "Clone Plugin"
+    "label": "Clone"
   },
   "setup.plugin.remove": {
-    "label": "Remove Plugin"
+    "label": "Remove"
+  },
+  "setup.users": {
+    "label": "Users"
+  },
+  "setup.users.add": {
+    "label": "Add"
   },
   "setup.security": {
     "label": "Security"
@@ -714,31 +864,31 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publish SSH Key to GitHub",
+    "label": "Publish Key to GitHub",
     "description": "Create this computer's SSH key and add it to GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Revoke SSH Key on GitHub",
+    "label": "Revoke Key on GitHub",
     "description": "Delete this or a lost computer's SSH key from GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Sync SSH Keys from GitHub",
+    "label": "Sync Keys from GitHub",
     "description": "Let the SSH keys on GitHub log in here, and drop the ones removed there"
   },
   "setup.security.ssh.sshd": {
-    "label": "Allow SSH Logins",
+    "label": "Allow Logins",
     "description": "Let other computers log in to this one over SSH with an authorized key"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Stop SSH Logins",
+    "label": "Stop Logins",
     "description": "Turn off the SSH server and close its port"
   },
   "setup.security.ssh.switch": {
-    "label": "Switch SSH to TPM",
+    "label": "Switch to TPM",
     "description": "Replace gcr's SSH agent with the TPM agent that holds this computer's key"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Turn Off gcr SSH Agent",
+    "label": "Turn Off gcr Agent",
     "description": "Stop gcr's SSH agent, so SSH uses one you set up yourself"
   },
   "setup.security.sudoless-docker": {
@@ -754,7 +904,8 @@
     "label": "Secure Boot"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disk Lock",
+    "description": "Make the disk open only in this computer, using its TPM security chip"
   },
   "setup.git": {
     "label": "Git"
@@ -786,6 +937,9 @@
   "install.ai.cli": {
     "label": "CLI"
   },
+  "install.ai.service": {
+    "label": "Service"
+  },
   "install.service": {
     "label": "Service"
   },
@@ -797,42 +951,6 @@
   },
   "install.media": {
     "label": "Media"
-  },
-  "install.style": {
-    "label": "Style"
-  },
-  "install.style.theme": {
-    "label": "Theme"
-  },
-  "install.style.background": {
-    "label": "Background"
-  },
-  "install.style.icons": {
-    "label": "Icons"
-  },
-  "install.style.font": {
-    "label": "Font"
-  },
-  "install.style.font.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "install.style.font.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "install.style.font.fira": {
-    "label": "Fira Code"
-  },
-  "install.style.font.victor": {
-    "label": "Victor Code"
-  },
-  "install.style.font.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "install.style.font.iosevka": {
-    "label": "Iosevka"
-  },
-  "install.style.font.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming": {
     "label": "Gaming"
@@ -851,9 +969,6 @@
   },
   "install.windows": {
     "label": "Windows"
-  },
-  "install.phone": {
-    "label": "Phone"
   },
   "install.aur": {
     "label": "AUR"
@@ -918,6 +1033,9 @@
   "install.service.bitwarden": {
     "label": "Bitwarden"
   },
+  "install.service.google": {
+    "label": "Google"
+  },
   "install.service.microsoft": {
     "label": "Microsoft"
   },
@@ -973,25 +1091,25 @@
     "label": "Kitty"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1032,6 +1150,15 @@
   "install.ai.cli.antigravity": {
     "label": "Antigravity"
   },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
   "install.ai.cli.copilot": {
     "label": "GitHub Copilot"
   },
@@ -1039,7 +1166,7 @@
     "label": "Crush"
   },
   "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
+    "label": "Cursor"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1078,7 +1205,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1210,11 +1337,15 @@
     "label": "CLI",
     "title": "Remove"
   },
+  "remove.ai.service": {
+    "label": "Service",
+    "title": "Remove"
+  },
   "remove.dictation": {
     "label": "Dictation"
   },
   "remove.service": {
-    "label": "Services",
+    "label": "Service",
     "title": "Remove"
   },
   "remove.development": {
@@ -1224,12 +1355,6 @@
   "remove.media": {
     "label": "Media",
     "title": "Remove"
-  },
-  "remove.theme": {
-    "label": "Theme"
-  },
-  "remove.icons": {
-    "label": "Icons"
   },
   "remove.gaming": {
     "label": "Gaming",
@@ -1248,9 +1373,6 @@
   "remove.windows": {
     "label": "Windows"
   },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "remove.preinstalls": {
     "label": "Preinstalls"
   },
@@ -1268,7 +1390,7 @@
     "label": "Sudoless Docker"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.browser.chromium": {
     "label": "Chromium"
@@ -1303,29 +1425,29 @@
   "remove.service.tailscale": {
     "label": "Tailscale"
   },
+  "remove.service.google": {
+    "label": "Google"
+  },
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
-  },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1369,6 +1491,15 @@
   "remove.ai.cli.antigravity": {
     "label": "Antigravity"
   },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
   "remove.ai.cli.copilot": {
     "label": "GitHub Copilot"
   },
@@ -1376,7 +1507,7 @@
     "label": "Crush"
   },
   "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
+    "label": "Cursor"
   },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1415,7 +1546,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1442,7 +1573,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox Controllers (󰂯)"
+    "label": "Xbox Controllers"
   },
   "remove.gaming.moonlight": {
     "label": "Moonlight"
@@ -1457,7 +1588,7 @@
     "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "remove.media.audacity": {
     "label": "Audacity"
@@ -1555,12 +1686,6 @@
   "update.config": {
     "label": "Config",
     "title": "Reset to default"
-  },
-  "update.themes": {
-    "label": "Extra Themes"
-  },
-  "update.icons": {
-    "label": "Extra Icons"
   },
   "update.games": {
     "label": "Game Vibes Games"

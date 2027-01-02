@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>RetroArch</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M5 2h1v1h-1zM12 2h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM11 3h1v1h-1zM13 3h1v1h-1zM5 4h1v1h-1zM7 4h4v1h-4zM12 4h1v1h-1zM4 5h1v1h-1zM13 5h1v1h-1zM3 6h1v1h-1zM14 6h1v1h-1zM2 7h1v2h-1zM15 7h1v2h-1zM1 9h1v3h-1zM16 9h1v3h-1zM3 10h1v2h-1zM14 10h1v2h-1zM5 11h8v1h-8zM2 12h1v1h-1zM4 12h1v1h-1zM7 12h1v1h-1zM10 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM5 13h2v1h-2zM11 13h2v1h-2z"/>
+  <path fill="#dd9083" stroke="#dd9083" stroke-width=".06" d="M5 3h1v1h-1zM12 3h1v1h-1zM6 4h1v2h-1zM11 4h1v2h-1zM5 5h1v6h-1zM7 5h4v6h-4zM12 5h1v6h-1zM4 6h1v6h-1zM13 6h1v6h-1zM3 7h1v3h-1zM6 7h1v4h-1zM11 7h1v4h-1zM14 7h1v3h-1zM2 9h1v3h-1zM15 9h1v3h-1zM5 12h2v1h-2zM11 12h2v1h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M6 6h1v1h-1zM11 6h1v1h-1z"/>
+</svg>

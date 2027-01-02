@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Cards</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M12 2h7v1h-7zM8 3h4v1h-4zM15 3h7v1h-7zM4 4h7v3h-7zM22 4h4v1h-4zM3 5h1v9h-1zM26 5h1v1h-1zM2 6h1v4h-1zM27 6h1v4h-1zM4 7h6v7h-6zM26 10h1v7h-1zM4 14h5v5h-5zM25 17h1v8h-1zM5 19h4v2h-4zM5 21h3v3h-3zM6 24h2v4h-2zM24 25h1v3h-1zM8 26h1v3h-1zM9 27h4v2h-4zM7 28h1v1h-1zM13 28h7v1h-7zM23 28h1v1h-1zM9 29h2v1h-2zM20 29h3v1h-3z"/>
+  <path fill="#0000ff" stroke="#0000ff" stroke-width=".06" d="M12 3h3v11h-3zM11 4h1v23h-1zM15 4h7v7h-7zM22 5h4v12h-4zM26 6h1v4h-1zM10 7h1v20h-1zM15 11h2v1h-2zM19 11h3v2h-3zM15 12h1v1h-1zM20 13h2v1h-2zM9 14h1v13h-1zM12 14h2v1h-2zM21 14h1v2h-1zM12 15h1v1h-1zM22 17h3v8h-3zM12 18h1v9h-1zM13 19h3v1h-3zM13 20h2v8h-2zM18 20h4v8h-4zM8 21h1v5h-1zM15 21h3v7h-3zM22 25h2v3h-2zM20 28h3v1h-3z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M28 7h1v4h-1zM27 10h1v8h-1zM26 17h1v9h-1zM25 25h1v4h-1zM24 28h1v2h-1zM8 29h1v1h-1zM11 29h9v1h-9zM23 29h1v2h-1zM10 30h2v1h-2zM21 30h2v1h-2z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M17 11h2v9h-2zM16 12h1v9h-1zM15 13h1v6h-1zM19 13h1v7h-1zM14 14h1v5h-1zM20 14h1v6h-1zM13 15h1v4h-1zM12 16h1v2h-1zM21 16h1v4h-1zM15 20h1v1h-1zM17 20h1v1h-1z"/>
+</svg>

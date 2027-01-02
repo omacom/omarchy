@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Browser</title>
+  <defs><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.92"/><stop offset="1" stop-color="#fff" stop-opacity="0.12"/></linearGradient><radialGradient id="sh" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><radialGradient id="gb" cx="0.5" cy="0.75" r="0.7"><stop offset="0" stop-color="#8fd3ff"/><stop offset="0.6" stop-color="#2f86de"/><stop offset="1" stop-color="#164a9c"/></radialGradient></defs>
+  <ellipse cx="64" cy="117" rx="50" ry="7" fill="url(#sh)"/><circle cx="64" cy="62" r="50" fill="url(#gb)" stroke="#1b4c96"/><g fill="none" stroke="#fff" stroke-opacity=".65" stroke-width="2.500"><ellipse cx="64" cy="62" rx="22" ry="49"/><path d="M64 13v98M15 62h98M22 38q42 15 84 0M22 86q42-15 84 0"/></g><ellipse cx="64" cy="37" rx="36" ry="21" fill="url(#gl)"/><path d="M66 54L66 108 79 96 88 117 99 112 90 92 108 91z" fill="#fff" stroke="#26303d" stroke-width="4" stroke-linejoin="round"/>
+</svg>

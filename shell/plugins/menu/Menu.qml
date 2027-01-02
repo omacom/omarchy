@@ -3,6 +3,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
+import QtQuick.Effects
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -95,6 +96,10 @@ Item {
   property string doneFile: ""
   property int dmenuWidth: 300
   property int dmenuMaxHeight: 0
+  // An input for a password: shown as bullets, which don't say what they are, so
+  // the prompt stays above them. Never handed to an input method.
+  readonly property bool dmenuSecret: mode === "input" && dmenuSecretRequested
+  property bool dmenuSecretRequested: false
   property bool requestActive: false
   property bool rowsLoaded: false
   property string activeMenu: "root"
@@ -141,6 +146,11 @@ Item {
   property int contentMargin: Style.spacing.panelPadding
   property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
   property int contentSpacing: Style.spacing.md
+  // A theme's picture over the menu, from [menu] art.
+  readonly property string art: root.dmenuActive ? "" : String(Border.value("menu", "art"))
+  readonly property int artHeight: root.art === "" ? 0 : Style.space(Number(Border.value("menu", "art-height")))
+  // What the card holds besides its rows.
+  readonly property int cardChrome: contentMargin * 2 + Border.top(borderSpec) + Border.bottom(borderSpec) + headerHeight + (artHeight > 0 ? artHeight + contentSpacing : 0)
   property int baseRowHeight: Math.max(Style.space(50), Style.font.body + Style.spacing.rowPaddingX * 2)
   property int detailRowHeight: Math.max(Style.space(58), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   // How much of the first hidden row stays visible at the fold — enough to
@@ -151,11 +161,11 @@ Item {
   property bool searchDivider: false
   property int layoutSerial: 0
   readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
-  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
+  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.roomAcross)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
-    ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
-    : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.height - Style.gapsOut * 2)
+    ? Math.min(cardChrome + (dmenuSecret ? secretLabel.height + contentSpacing : 0) + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
+    : Math.min(cardChrome + contentSpacing + visibleRowsHeight, panel.room)
 
   function finishRequest(selection) {
     if (!root.requestActive || !root.doneFile) {
@@ -170,10 +180,14 @@ Item {
     root.doneFile = ""
 
     if (selection === null || selection === undefined) {
+      resultProc.answer = ""
       resultProc.command = ["bash", "-c", ": > " + Util.shellQuote(activeDoneFile)]
     } else {
-      resultProc.command = ["bash", "-c", "printf '%s\\n' " + Util.shellQuote(selection) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
+      // Over stdin, since any process can read another's arguments.
+      resultProc.answer = String(selection) + "\n"
+      resultProc.command = ["bash", "-c", "cat > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
     }
+    resultProc.stdinEnabled = true
     resultProc.running = true
   }
 
@@ -211,8 +225,8 @@ Item {
   // Uses panel.cardTop rather than effectiveCardTop: the centered top is
   // derived from the card height, which this value feeds.
   function availableRowsHeight() {
-    var top = panel.cardTop >= 0 ? panel.cardTop : Style.gapsOut
-    var available = panel.height - top - Style.gapsOut - root.contentMargin * 2 - root.headerHeight - root.contentSpacing
+    var room = panel.cardTop >= 0 && !panel.button ? panel.height - panel.cardTop - Style.gapsOut : panel.room
+    var available = room - root.cardChrome - root.contentSpacing
     // The starting menu sets the ceiling along with the offset: drilling into
     // a longer submenu scrolls behind the fold instead of growing the card.
     if (panel.maxRowsHeight >= 0) available = Math.min(available, panel.maxRowsHeight)
@@ -373,6 +387,18 @@ Item {
       },
       actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }
     },
+    // Terminal Effects is the screensaver Omarchy draws itself; the rest are
+    // named after their folders, as themes are.
+    "screensavers": {
+      script: "current=$(omarchy-screensaver-current); omarchy-screensaver-list | while read -r s; do printf '%s\\t%s\\t%s\\n' \"$s\" \"$s\" \"$current\"; done",
+      icon: "\udb84\udd04",
+      volatile: true,
+      labelFor: function(value) {
+        if (value === "terminal-effects") return Commons.I18n.t("menu.screensaverTerminalEffects")
+        return value.split("-").map(function(word) { return word.charAt(0).toUpperCase() + word.slice(1) }).join(" ")
+      },
+      actionFor: function(value) { return "omarchy-screensaver-set " + Util.shellQuote(value) }
+    },
     // Kernel names are package names, the same in every language.
     "kernels": {
       script: "current=$(omarchy-kernel get 2>/dev/null); omarchy-kernel list 2>/dev/null | while read -r k; do [[ -z $k ]] && continue; printf '%s\\t%s\\t%s\\n' \"$k\" \"$k\" \"$current\"; done",
@@ -398,6 +424,12 @@ Item {
       icon: "\uf1ab",
       volatile: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
+    },
+    "users": {
+      script: "me=$(id -un); omarchy-user-list | while read -r u; do printf '%s\\t%s\\t%s\\n' \"$u\" \"$u\" \"$me\"; done",
+      icon: "\uf007",
+      volatile: true,
+      actionFor: function(value) { return "omarchy-user-manage " + Util.shellQuote(value) }
     }
   })
 
@@ -636,7 +668,7 @@ Item {
   // list around it is the point. Search is a list of what you can do, so it
   // leaves them out.
   function matchesQuery(entry, query, activeMenu) {
-    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry), activeMenu)
+    return MenuModel.matchesQuery(root.items, entry, query, root.isVisible(entry) && !root.isDisabled(entry), activeMenu)
   }
 
   function searchScore(entry, query) {
@@ -1006,7 +1038,7 @@ Item {
     root.deleteTarget = null
     if (!target) return
     // The menu stays open: the app drops out of the list once it is gone, and
-    // only an uninstall that needs a terminal closes it.
+    // only an uninstall that asks for a password closes it.
     deleteConfirm.selectedIndex = 1
     root.disarmPointer()
     Qt.callLater(function() { filterInput.forceActiveFocus() })
@@ -1077,6 +1109,7 @@ Item {
     requestActive = !!doneFile
     dmenuWidth = Math.max(1, Number(payload.width || 300))
     dmenuMaxHeight = Math.max(0, Number(payload.maxHeight || 0))
+    dmenuSecretRequested = payload.secret === true
     activeMenu = "root"
     navStack = []
     filterText = ""
@@ -1265,6 +1298,13 @@ Item {
 
   Process {
     id: resultProc
+    property string answer: ""
+    stdinEnabled: true
+    onStarted: {
+      write(answer)
+      answer = ""
+      stdinEnabled = false
+    }
     onExited: {
       if (root.applySerial === root.requestSerial)
         root.opened = false
@@ -1496,6 +1536,37 @@ Item {
       }
     }
     onShownChanged: if (!shown) { cardTop = -1; maxRowsHeight = -1 }
+
+    // The bar's menu button on this output, if its `attached` setting holds the
+    // menu against it. The card then keeps to the bar's edge as it changes size.
+    readonly property var bar: root.shell && root.shell.bar ? root.shell.bar : null
+    readonly property var button: {
+      if (!targetScreen || root.dmenuActive || !bar || bar.barHidden || typeof bar.moduleWidgets !== "function") return null
+      return bar.moduleWidgets("omarchy.menu").find(function(widget) {
+        var window = widget.QsWindow.window
+        return widget.visible && widget.setting("attached", false) === true && window && window.screen && window.screen.name === targetScreen.name
+      }) || null
+    }
+    readonly property int barThickness: button ? bar.barSizeFor(targetScreen.name) : 0
+    readonly property int roomAcross: width - Style.gapsOut * 2 - (button && button.vertical ? barThickness : 0)
+    readonly property int room: height - Style.gapsOut * 2 - (button && !button.vertical ? barThickness : 0)
+
+    // Lined up with the button's near end, or its far end past the middle.
+    function besideButton(start, size, cardSize, screenSize) {
+      var at = start + size / 2 > screenSize / 2 ? start + size - cardSize : start
+      return Math.round(Util.clamp(at, Style.gapsOut, screenSize - cardSize - Style.gapsOut))
+    }
+    function besideBar(edge, cardSize, screenSize) {
+      var inset = barThickness + Style.gapsOut
+      return bar.position === edge ? inset : screenSize - inset - cardSize
+    }
+    readonly property point cardPosition: {
+      if (!button) return Qt.point(Math.round((width - card.width) / 2), effectiveCardTop)
+      var at = button.mapToItem(null, 0, 0)
+      return button.vertical
+        ? Qt.point(besideBar("left", card.width, width), besideButton(at.y, button.height, card.height, height))
+        : Qt.point(besideButton(at.x, button.width, card.width, width), besideBar("top", card.height, height))
+    }
     onTargetScreenChanged: { cardTop = -1; maxRowsHeight = -1 }
 
     Rectangle {
@@ -1510,13 +1581,16 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "menu"
       width: root.cardWidth
-      height: Math.min(root.cardHeight, panel.height - Style.gapsOut - panel.effectiveCardTop)
+      height: Math.min(root.cardHeight, panel.button ? panel.room : panel.height - Style.gapsOut - panel.effectiveCardTop)
       radius: root.cornerRadius
-      anchors.horizontalCenter: parent.horizontalCenter
-      y: panel.effectiveCardTop
+      x: panel.cardPosition.x
+      y: panel.cardPosition.y
       color: root.background
+      fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: root.borderSpec
+      texture: Border.texture("menu")
       padding: root.contentMargin
 
       MouseArea {
@@ -1616,7 +1690,29 @@ Item {
         anchors.leftMargin: card.contentLeftInset
         spacing: root.contentSpacing
 
-        Rectangle {
+        Image {
+          visible: root.art !== ""
+          source: visible ? "file://" + Commons.Color.currentThemePath + "/" + root.art : ""
+          width: parent.width
+          height: root.artHeight
+          fillMode: Image.PreserveAspectFit
+          mipmap: true
+        }
+
+        Text {
+          id: secretLabel
+          textFormat: Text.PlainText
+          visible: root.dmenuSecret
+          width: parent.width
+          text: root.dmenuPrompt
+          color: root.foreground
+          opacity: 0.58
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.heading
+          elide: Text.ElideRight
+        }
+
+        CornerRectangle {
           width: parent.width
           height: root.headerHeight
           radius: root.cornerRadius
@@ -1646,6 +1742,8 @@ Item {
             keyHandler: keyCatcher
             // Input-method commits bypass key handling, so the dialog has to refuse them here.
             readOnly: root.deleteConfirmOpen
+            echoMode: root.dmenuSecret ? TextInput.Password : TextInput.Normal
+            inputMethodHints: root.dmenuSecret ? Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
             color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
@@ -1656,7 +1754,7 @@ Item {
             textFormat: Text.PlainText
             anchors.fill: filterInput
             verticalAlignment: Text.AlignVCenter
-            visible: !root.filterText && !filterInput.preeditText
+            visible: !root.filterText && !filterInput.preeditText && !root.dmenuSecret
             text: root.dmenuActive ? (root.dmenuPrompt + "…") : ((root.item(root.activeMenu) ? (root.item(root.activeMenu).title || root.item(root.activeMenu).label) : "Go") + "…")
             color: root.foreground
             opacity: 0.58
@@ -1674,6 +1772,13 @@ Item {
           ListView {
             id: resultList
             anchors.fill: parent
+            layer.enabled: scrollMask.active
+            layer.effect: MultiEffect {
+              maskEnabled: true
+              maskSource: scrollMask
+              maskThresholdMin: 0.5
+              maskSpreadAtMin: 1.0
+            }
             model: displayModel
             clip: true
             spacing: root.rowSpacing
@@ -1736,9 +1841,10 @@ Item {
                 ? root.heldVariantFor(row.itemId) : null
               radius: root.cornerRadius
               color: row.hasCursor ? root.selectedBackground : "transparent"
+              fillGradient: row.hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
               borderSpec: row.hasCursor ? root.selectedBorderSpec : Border.none()
 
-              Rectangle {
+              CornerRectangle {
                 visible: false
                 width: Style.space(4)
                 height: parent.height - Style.space(18)
@@ -1824,11 +1930,13 @@ Item {
                   // A parent path's separator points along the reading direction.
                   text: Commons.I18n.rightToLeft && row.kind !== "dmenu" ? row.detail.replace(/ › /g, " ‹ ") : row.detail
                   visible: root.showsDetail(row.itemId, row.detail)
-                  color: root.foreground
+                  color: row.hasCursor ? root.selectedText : root.foreground
                   opacity: root.isSnapshotRow(row.itemId) ? 0.85 : 0.52
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
-                  elide: Text.ElideRight
+                  // The end of a path says which Off or Install this is, so
+                  // a long one loses its start.
+                  elide: row.kind === "dmenu" || root.isSnapshotRow(row.itemId) ? Text.ElideRight : Text.ElideLeft
                 }
               }
 
@@ -1906,12 +2014,30 @@ Item {
           // tracks the distance still hidden past each edge rather than
           // animating on a clock, so a programmatic jump — wrapping from the
           // last row back to the first — lands with the fade already applied.
+          // No one color blends into a gradient card, so there the rows
+          // themselves fade out instead of being covered.
           Rectangle {
+            id: scrollMask
+            readonly property bool active: (!!Commons.Color.menu.backgroundGradient || !!Border.texture("menu")) && resultList.contentHeight > resultList.height
+            readonly property real fade: height > 0 ? topFade.height / height : 0
+            anchors.fill: parent
+            visible: false
+            layer.enabled: active
+            gradient: Gradient {
+              GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 1 - topFade.opacity) }
+              GradientStop { position: scrollMask.fade; color: "white" }
+              GradientStop { position: 1 - scrollMask.fade; color: "white" }
+              GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 1 - bottomFade.opacity) }
+            }
+          }
+
+          Rectangle {
+            id: topFade
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             height: Math.min(Style.space(28), parent.height / 2)
-            visible: opacity > 0
+            visible: opacity > 0 && !scrollMask.active
             opacity: resultList.contentHeight > resultList.height
               ? Math.max(0, Math.min(1, (resultList.contentY - resultList.originY) / height))
               : 0
@@ -1922,11 +2048,12 @@ Item {
           }
 
           Rectangle {
+            id: bottomFade
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: Math.min(Style.space(28), parent.height / 2)
-            visible: opacity > 0
+            visible: opacity > 0 && !scrollMask.active
             opacity: resultList.contentHeight > resultList.height
               ? Math.max(0, Math.min(1, (resultList.originY + resultList.contentHeight - resultList.height - resultList.contentY) / height))
               : 0
