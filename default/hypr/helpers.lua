@@ -14,17 +14,23 @@ o.shell_quote = shell_quote
 -- (chrome-<host>_<path>-<profile>) aren't included.
 o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|Vivaldi-stable|helium)"
 
--- Apps that draw their own header with a close button: those browsers.
--- Floating workspaces give them no titlebar, except a browser set to use the
--- system title bar, which then has no frame of its own. Web apps keep theirs,
--- having no tab strip to drag the window by. GTK apps with a header bar are not
--- here: Omarchy's empty GTK button layout leaves them no close button, so they
--- take the titlebar like any other window.
+-- These apps can draw their own close button. Web apps have no tab strip
+-- to drag by, and Omarchy's GTK button layout leaves header bars without a close button.
 --
 -- Their maximize requests stay suppressed: Hyprland reports every app as
 -- maximized and takes any maximize request as a toggle, so Chrome's request to
 -- return to "maximized" after leaving fullscreen would maximize a normal window.
-o.self_framed_apps = o.chromium_browsers
+-- Steam is deliberately absent: floating XWayland Steam dialogs lose their
+-- drag handle when Omarchy's titlebar is hidden, until Hyprland honors their
+-- XWayland move requests (omacom/omarchy-pkgs#7185).
+o.self_framed_apps = "(" .. table.concat({
+  o.chromium_browsers,
+  "discord",
+  "vesktop",
+  "spotify",
+  "obsidian",
+  "md\\.obsidian\\.Obsidian",
+}, "|") .. ")"
 
 local function file_exists(path)
   local file = io.open(path, "r")

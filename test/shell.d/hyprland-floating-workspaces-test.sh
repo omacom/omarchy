@@ -729,7 +729,7 @@ assert(state().plugin_loads == 0, "titlebars were asked for without being instal
   fail "a missing titlebar package leaves floating without titlebars"
 fi
 
-if ! run_lua '
+if ! self_framed=$(run_lua '
 window("0x1", 1)
 require("default.hypr.workspace-layouts")
 local s = state()
@@ -743,10 +743,28 @@ for _, button in ipairs(s.buttons) do
   assert(button.shape and button.icon, "a titlebar button is not drawn as a shape")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
-' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+for _, rule in ipairs(s.rules) do
+  if rule.match and rule.match.tag == "game" and rule["hyprbars:no_bar"] then
+    error("game windows without their own frame lose the Omarchy titlebar")
+  end
+  if rule.match and rule.match.class and rule.match.class:find("steam") and rule["hyprbars:no_bar"] then
+    error("Steam windows lose their only drag handle before XWayland move support ships")
+  end
+  if rule.match and rule.match.class == o.self_framed_apps then
+    assert(rule.match.xwayland == false, "XWayland Obsidian loses its only window controls in native frame mode")
+    assert(rule["hyprbars:no_bar"] == "csd", "apps requesting a native frame lose the Omarchy titlebar")
+    print(rule.match.class)
+  end
+end
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1); then
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
+[[ md.obsidian.Obsidian =~ ^($self_framed)$ ]] || fail "Obsidian gets a second titlebar over its own controls"
+for class in steam steam_app_1151640 steam_app_230410; do
+  [[ $class =~ ^($self_framed)$ ]] && fail "Steam window $class loses its only drag handle"
+done
+pass "Steam dialogs and Proton windows keep Omarchy's titlebar and drag handle"
 
 # A theme.toml's titlebars and frame, as omarchy-theme-unpack writes them.
 cat >"$state_home/omarchy/current/theme/hyprland.lua" <<'EOF'
