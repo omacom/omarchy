@@ -335,3 +335,75 @@ keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM when greetd's co
 login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
+
+# Exercise the real transition with a package tree and two isolated homes.
+pkg_root="$pin_root/share/omarchy"
+mkdir -p "$pkg_root/config"
+printf 'stock about\n' >"$pkg_root/icon.txt"
+printf 'stock screensaver\n' >"$pkg_root/logo.txt"
+
+user_setup_script=$(sed -n "/^    bash <<'USER_SETUP'$/,/^USER_SETUP$/p" "$upgrade_to_quattro" | sed '1d;$d')
+user_setup_script=${user_setup_script/root=\/usr\/share\/omarchy/root=$pkg_root}
+run_user_setup() {
+  env -i PATH="$PATH" HOME="$1" BACKUP_SUFFIX=20260101000500 OMARCHY_UPGRADE_YES=1 \
+    OMARCHY_USER_NAME="" OMARCHY_USER_EMAIL="" bash -c "$user_setup_script"
+}
+
+rerun_home="$pin_root/rerun-home"
+config="$rerun_home/.config/omarchy"
+dotfiles="$rerun_home/dotfiles"
+mkdir -p "$rerun_home/.config" "$dotfiles/config/omarchy"
+ln -s "$dotfiles/config/omarchy" "$config"
+mkdir -p "$config/branding" "$config/themes/custom-dir" "$config/backgrounds/tokyo-night" \
+  "$dotfiles/.local/share/omarchy/themes/my-abs-theme" "$dotfiles/themes/my-rel-theme"
+printf 'custom about\n' >"$config/branding/about.txt"
+printf 'custom screensaver\n' >"$dotfiles/screensaver.txt"
+ln -s "$dotfiles/screensaver.txt" "$config/branding/screensaver.txt"
+ln -s "$rerun_home/.local/share/omarchy/themes/tokyo-night" "$config/themes/tokyo-night"
+ln -s "$rerun_home/.local/share/omarchy/themes/osaka-jade" "$config/themes/.old-theme"
+ln -sr "$rerun_home/.local/share/omarchy/themes/everforest" "$config/themes/everforest"
+ln -s "$dotfiles/.local/share/omarchy/themes/my-abs-theme" "$config/themes/my-abs-theme"
+ln -sr "$dotfiles/themes/my-rel-theme" "$config/themes/my-rel-theme"
+
+prefix="$rerun_home/.local/share/omarchy.omarchy-upgrade-to-quattro"
+old="$prefix.20260101000001.bak"
+recent="$prefix.20260101000200.bak"
+images=themes/tokyo-night/backgrounds
+for backup in "$old" "$recent"; do
+  mkdir -p "$backup/$images"
+  git -C "$backup" init -q
+done
+printf 'stock bg\n' >"$old/$images/stock.jpg"
+git -C "$old" add "$images/stock.jpg"
+printf 'user bg\n' >"$old/$images/custom-photo.jpg"
+printf 'old\n' >"$old/$images/repeated.jpg"
+printf 'recent\n' >"$recent/$images/repeated.jpg"
+printf 'backup\n' >"$old/$images/restored.jpg"
+dest="$config/backgrounds/tokyo-night"
+printf 'restored\n' >"$dest/restored.jpg"
+
+run_user_setup "$rerun_home" || fail "Omarchy 4 upgrade user transition succeeds on rerun"
+[[ $(cat "$config/branding/about.txt") == "custom about" &&
+  -L $config/branding/screensaver.txt && $(cat "$dotfiles/screensaver.txt") == "custom screensaver" ]] ||
+  fail "Omarchy 4 upgrade preserves existing user branding files"
+pass "Omarchy 4 upgrade preserves existing user branding files"
+
+[[ ! -L $config/themes/tokyo-night && ! -L $config/themes/everforest && ! -L $config/themes/.old-theme ]] ||
+  fail "Omarchy 4 upgrade removes legacy stock theme symlinks"
+[[ -L $config/themes/my-abs-theme && -L $config/themes/my-rel-theme && -d $config/themes/custom-dir ]] ||
+  fail "Omarchy 4 upgrade preserves dotfiles-linked and directory user themes"
+pass "Omarchy 4 upgrade removes only legacy stock theme symlinks"
+
+[[ $(cat "$dest/custom-photo.jpg") == "user bg" && ! -e $dest/stock.jpg ]] ||
+  fail "Omarchy 4 upgrade recovers only untracked backgrounds from an earlier backup"
+[[ $(cat "$dest/restored.jpg") == "restored" && -f $old/$images/restored.jpg &&
+  $(cat "$dest/repeated.jpg") == "recent" && -f $old/$images/repeated.jpg ]] ||
+  fail "Omarchy 4 upgrade keeps restored and newer backgrounds without discarding older copies"
+pass "Omarchy 4 upgrade rescues user backgrounds across reruns"
+
+fresh_home="$pin_root/fresh-home"
+run_user_setup "$fresh_home" || fail "Omarchy 4 upgrade user transition succeeds without backups"
+[[ $(cat "$fresh_home/.config/omarchy/branding/about.txt") == "stock about" &&
+  $(cat "$fresh_home/.config/omarchy/branding/screensaver.txt") == "stock screensaver" ]] ||
+  fail "Omarchy 4 upgrade seeds default branding files when absent"
+pass "Omarchy 4 upgrade seeds missing branding files and handles absent legacy backups"
