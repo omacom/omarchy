@@ -360,7 +360,15 @@ blur = true
   await request('POST', '/api/vibe', { newTheme: true, prompt: 'fog', agent: 'claude' });
   await until(async () => (await state()).some(t => t.name === 'made'));
   assert.equal((await request('POST', '/api/theme/set', { theme: 'made', key: 'colors.accent', value: '#abcdef' })).status, 400);
-  assert.equal((await request('POST', '/api/vibe/stop', { theme: 'made' })).json().stopped, true);
+  // A reloaded page has missed agent:start and must still be able to Stop the adopted turn.
+  const reconnected = await fetch(ready.shellOrigin + '/api/events', { headers, signal: AbortSignal.timeout(5000) });
+  const reconnectReader = reconnected.body.pipeThrough(new TextDecoderStream()).getReader();
+  let data = '';
+  while (!data.includes('\n\n')) data += (await reconnectReader.read()).value;
+  await reconnectReader.cancel();
+  const liveTurns = JSON.parse(data.match(/^data: (.+)$/m)?.[1] || '{}').turns;
+  assert.equal(liveTurns?.[0]?.key, 'made', 'reconnecting reports the live turn under its new name');
+  assert.equal((await request('POST', '/api/vibe/stop', { theme: liveTurns[0].key })).json().stopped, true);
 } finally {
   server.kill('SIGTERM');
 }

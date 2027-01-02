@@ -325,10 +325,10 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
   }
 
   const startedAt = Date.now();
-  const turn = { proc: null, key: targetKey, stopped: false };
+  const turn = { proc: null, key: targetKey, stopped: false, startedAt, isNew, prompt: promptText, text: '' };
   activeTurns.set(targetKey, turn);
 
-  turnEvent('agent:start', turn, { agent, copied, prompt: promptText });
+  turnEvent('agent:start', turn, { agent, copied, prompt: promptText, startedAt });
   if (copied) broadcastList();
 
   const launchAgentProc = spec => {
@@ -337,7 +337,6 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
 
     let buf = '';
     let errBuf = '';
-    let responseText = '';
     let errored = false;
     let hasThinking = false;
     let needTextBreak = false;
@@ -373,17 +372,17 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
         turnEvent('agent:thinking', turn, { text: prefix + text });
       },
       startText() {
-        if (responseText) needTextBreak = true;
+        if (turn.text) needTextBreak = true;
       },
       emitDelta(text) {
         if (!text) return;
         ctx.sawDelta = true;
         ctx.sawMsgText = true;
         if (needTextBreak) {
-          text = (responseText.endsWith('\n\n') ? '' : responseText.endsWith('\n') ? '\n' : '\n\n') + text;
+          text = (turn.text.endsWith('\n\n') ? '' : turn.text.endsWith('\n') ? '\n' : '\n\n') + text;
           needTextBreak = false;
         }
-        responseText += text;
+        turn.text += text;
         turnEvent('agent:delta', turn, { text });
       },
       emitSnapshot(kind, id, fullText) {
@@ -483,7 +482,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
 
       if (turn.stopped) {
         turnEvent('agent:done', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, durationMs: Date.now() - startedAt });
-      } else if (code !== 0 && !responseText.trim()) {
+      } else if (code !== 0 && !turn.text.trim()) {
         const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
         turnEvent('agent:error', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), message: msg });
       } else {
@@ -817,7 +816,12 @@ const shellServer = http.createServer(async (req, res) => {
       'Cache-Control': 'no-store',
       'Connection': 'keep-alive',
     });
-    res.write(': connected\n\n');
+    // Reconnect to work that started before this page opened. Only this
+    // authenticated stream receives the prompt and reply in progress.
+    const live = [...activeTurns.values()];
+    const turns = live.map(({ key, startedAt, prompt, text }) => ({ key, startedAt, prompt, text }));
+    const list = live.some(turn => turn.isNew && turn.key !== '__new__') ? listEvent() : undefined;
+    res.write(`data: ${JSON.stringify({ type: 'agent:state', turns, list })}\n\n`);
     sseClients.add(res);
     clearTimeout(idleTimer);
     req.on('close', () => {

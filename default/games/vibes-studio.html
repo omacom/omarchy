@@ -292,6 +292,7 @@
   const studio = {
     kind: 'game',
     find: slug => findGame(slug),
+    open: slug => openGame(slug, { openVibe: true }),
     showing: () => mode === 'studio' && vibeOpen,
     update() { if (mode === 'studio') updateStudioChrome(); },
     palette: colors => applyPalette(colors),
@@ -495,6 +496,7 @@
   }
 
   function backToLauncher() {
+    activeItem = null;
     mode = 'launcher';
     vibeOpen = false;
     clearError();
@@ -1756,10 +1758,12 @@
   populateAgentSelect();
   applyPalette(BOOT.palette);
   connectEvents();
-  if (BOOT.initialNew) {
+  const restored = restoreChats();
+  const initial = restored ? restored.item : (BOOT.initialNew ? '__new__' : BOOT.initialItem);
+  if (initial === '__new__') {
     openNewGame();
-  } else if (BOOT.initialItem && findGame(BOOT.initialItem)) {
-    openGame(BOOT.initialItem, { openVibe: false });
+  } else if (initial && findGame(initial)) {
+    openGame(initial, { openVibe: restored?.showing });
   }
   requestAnimationFrame(frame);
 })();
