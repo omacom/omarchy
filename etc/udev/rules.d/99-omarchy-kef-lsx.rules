@@ -1,0 +1,5 @@
+# Fix the KEF LSX II LT's hardware volume at 0 dB on connect. WirePlumber controls
+# its volume in software (wireplumber.conf.d/50-kef-lsx-soft-volume.conf), so any
+# lower level would cap the loudness. Runs after 90-alsa-restore.rules, and stores
+# the level because alsa-restore.service restores the saved one later in boot.
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", ATTRS{idVendor}=="27ac", ATTRS{idProduct}=="1070", RUN+="/usr/bin/amixer -q -c $attr{device/number} sset PCM 0dB unmute", RUN+="/usr/bin/alsactl store $attr{device/number}"
