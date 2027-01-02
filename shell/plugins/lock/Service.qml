@@ -859,6 +859,8 @@ Item {
       anchors.fill: parent
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: root.previewVisible = false
+      focus: true
+      Keys.onEscapePressed: root.previewVisible = false
     }
   }
 

@@ -177,6 +177,34 @@
   "appearance.screensaver.remove": {
     "label": "Remove"
   },
+  "appearance.lock-style": {
+    "label": "Lock Style"
+  },
+  "appearance.lock-style.field": {
+    "label": "Password Only"
+  },
+  "appearance.lock-style.clock": {
+    "label": "Large Clock"
+  },
+  "appearance.lock-style.corner": {
+    "label": "Corner Clock"
+  },
+  "appearance.lock-style.splash": {
+    "label": "Drive Unlock"
+  },
+  "appearance.lock-style.theme": {
+    "label": "As the Theme"
+  },
+  "appearance.lock-style.blur": {
+    "label": "Blur",
+    "title": "Blur Wallpaper"
+  },
+  "appearance.lock-style.blur.on": {
+    "label": "On"
+  },
+  "appearance.lock-style.blur.off": {
+    "label": "Off"
+  },
   "appearance.sounds": {
     "label": "Sounds"
   },

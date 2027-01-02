@@ -244,7 +244,7 @@ widgets = [
 ]
 ```
 
-The colors are in [`[shell.lock]`](#surface-tokens). The time is 12-hour or 24-hour as the bar's clock is, or as Setup > Region > Formats says when the bar shows no time. `omarchy-shell lock preview` shows the result without locking, and a click closes it. Leave anything about the owner, such as a name or a notification, out of the lock screen, since a stranger can read it.
+The colors are in [`[shell.lock]`](#surface-tokens). The time is 12-hour or 24-hour as the bar's clock is, or as Setup > Region > Formats says when the bar shows no time. `omarchy-shell lock preview` shows the result without locking, and `Escape` or a click closes it. Leave anything about the owner, such as a name or a notification, out of the lock screen, since a stranger can read it.
 
 ### Titlebars and frames
 
