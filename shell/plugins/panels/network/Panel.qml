@@ -1503,6 +1503,14 @@ Panel {
       property alias heroMeta: heroMeta
       implicitHeight: column.implicitHeight
       anchors.fill: parent
+
+      readonly property Item cursorItem: !root.cursorActive ? null
+        : root.focusSection === "portal" ? portalAction
+        : root.focusSection === "band" ? (root.bandAutoFocused ? bandAutoRow : bandPillsClip)
+        : root.focusSection === "dns" ? dnsRow
+        : root.focusSection === "wifi" ? networkList : null
+      onCursorItemChanged: if (root.cursorActive) scroll.reveal(cursorItem)
+
       // Freeze the cursor model while the inline password prompt is open;
       // the TextField inside owns input until Esc/Enter/Cancel.
       blocked: root.passwordSsid !== ""
@@ -1601,11 +1609,15 @@ Panel {
         else if (t === "w" || t === "W") root.toggleNetwork()
       }
 
+    PanelFlickable {
+      id: scroll
+      anchors.fill: parent
+      host: panel
+      contentHeight: column.implicitHeight
+
     Column {
       id: column
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.top: parent.top
+      width: scroll.width
       spacing: Style.space(12)
 
       // ---------- Hero: network icon · SSID + state · actions ----------
@@ -2026,7 +2038,8 @@ Panel {
       }
 
       // Scrollable network list — cap the height so a busy neighbourhood
-      // doesn't push the popup off-screen. ListView (vs Repeater+Column)
+      // doesn't push the popup off-screen, to what a short screen has left
+      // below the rest, or a few rows. ListView (vs Repeater+Column)
       // gives us positionViewAtIndex for free, which is what keeps the
       // keyboard-selected row scrolled into view as j/k walk past the
       // visible window.
@@ -2034,7 +2047,7 @@ Panel {
         id: networkList
         visible: root.wifiStationAvailable
         width: parent.width
-        height: Math.min(contentHeight, Style.space(252))
+        height: Math.min(contentHeight, Style.space(252), Math.max(Style.space(112), panel.contentRoom - y))
         spacing: Style.space(4)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -2106,6 +2119,7 @@ Panel {
           }
         }
       }
+    }
     }
     }
   }

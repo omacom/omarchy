@@ -661,7 +661,11 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroStatus: heroStatus
-      function revealDeviceCursor() { Qt.callLater(deviceListView.revealCursor) }
+      function revealDeviceCursor() {
+        Qt.callLater(deviceListView.revealCursor)
+        scroll.reveal(root.focusSection === "header" ? null
+          : root.focusSection === "connected" ? connectedRepeater.itemAt(root.selectedIndex) : deviceListView)
+      }
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
@@ -681,9 +685,15 @@ Panel {
         if (t === "b" || t === "B") root.toggleBluetooth()
       }
 
+      PanelFlickable {
+        id: scroll
+        anchors.fill: parent
+        host: panel
+        contentHeight: column.implicitHeight
+
       Column {
         id: column
-        anchors.fill: parent
+        width: scroll.width
         spacing: Style.space(14)
 
         // ---------- Hero: Bluetooth icon · status ----------
@@ -760,7 +770,8 @@ Panel {
         }
 
         // Scrollable device list — capped so a noisy neighborhood doesn't
-        // grow the popup past the screen.
+        // grow the popup past the screen, to what a short one has left below
+        // the rest, or a few rows.
         PanelSeparator {
           foreground: root.bar.foreground
         }
@@ -779,6 +790,7 @@ Panel {
           }
 
           Repeater {
+            id: connectedRepeater
             model: root.connectedRows
             DeviceRow {
               required property var modelData
@@ -802,7 +814,7 @@ Panel {
         ListView {
           id: deviceListView
           width: parent.width
-          height: Math.min(contentHeight, Style.space(400))
+          height: Math.min(contentHeight, Style.space(400), Math.max(Style.space(112), panel.contentRoom - y))
           spacing: Style.space(4)
           clip: true
           boundsBehavior: Flickable.StopAtBounds
@@ -891,6 +903,7 @@ Panel {
           wrapMode: Text.WordWrap
           width: parent.width
         }
+      }
       }
     }
   }

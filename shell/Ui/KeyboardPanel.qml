@@ -214,6 +214,9 @@ PanelWindow {
     ? Math.max(120, screenH - ((barPos === "top" || barPos === "bottom") ? barThickness + gap + margin : margin * 2))
     : 0
   readonly property real verticalContentInset: padding * 2 + Border.top(borderSpec) + Border.bottom(borderSpec)
+  // The tallest the content can be before the screen crops it.
+  readonly property real contentRoom: availableCardHeight > 0
+    ? Math.floor(availableCardHeight) - verticalContentInset : Infinity
 
   function fittedContentWidth(width, cap) {
     var desired = Math.max(1, Number(width) || 1)

@@ -11,7 +11,8 @@ require_compositor "network panel runtime test"
 require_command quickshell
 
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+short_output="NETWORK-SHORT"
+trap 'rm -rf -- "$scratch"; hyprctl output remove "$short_output" >/dev/null 2>&1 || true' EXIT
 fixtures="$SHELL_TEST_DIR/fixtures/network-panel"
 
 # stage_panel <fixture>: a disposable shell that loads the real network Panel.qml
@@ -180,3 +181,20 @@ stage_panel networkd-ethernet
 NETWORK_TEST_BACKEND_NONE=1 NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_ETHERNET_IFACE=enp0s7 \
   run_panel "network systemd-networkd ethernet"
 pass "network panel shows connected Ethernet when systemd-networkd manages the route without NetworkManager"
+
+stage_panel short-screen
+mkdir -p "$stage/home/.config/omarchy"
+hyprctl output create headless "$short_output" >/dev/null
+# Short in logical pixels, and a common one at the largest text size.
+for screen in "1280x800 1.6 12" "1280x800 1.6 20" "1920x1080 1.25 20"; do
+  read -r mode scale text_size <<<"$screen"
+  hyprctl eval "hl.monitor({ output = \"$short_output\", mode = \"$mode@60\", position = \"auto\", scale = $scale })" >/dev/null
+  for _ in {1..40}; do
+    hyprctl -j monitors | jq -e --arg output "$short_output" --argjson scale "$scale" --argjson width "${mode%x*}" \
+      'any(.[]; .name == $output and .width == $width and ((.scale - $scale) | fabs) < 0.01)' >/dev/null && break
+    sleep 0.05
+  done
+  printf '[font]\nbase-size = %s\n' "$text_size" >"$stage/home/.config/omarchy/shell.toml"
+  NETWORK_TEST_OUTPUT="$short_output" run_panel "network panel on $mode at ${scale}x with ${text_size}px text"
+done
+pass "network panel fits short screens and large text, and keeps the cursor in view"

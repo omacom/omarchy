@@ -490,6 +490,13 @@ Panel {
       property alias heroStatus: heroStatus
       anchors.fill: parent
       implicitHeight: column.implicitHeight
+
+      readonly property Item cursorItem: !root.cursorActive ? null
+        : root.focusRow === "limit" ? limitSwitch
+        : root.focusRow === "topup" ? topUpSwitch
+        : root.focusRow === "profile" ? profileRow : null
+      onCursorItemChanged: if (cursorItem) scroll.reveal(cursorItem)
+
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) { root.cursorActive = true; return }
         root.moveCursor(dx, dy)
@@ -498,11 +505,15 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
+      PanelFlickable {
+        id: scroll
+        anchors.fill: parent
+        host: panel
+        contentHeight: column.implicitHeight
+
       Column {
         id: column
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
+        width: scroll.width
         spacing: Style.space(14)
 
         // ---------- Hero: battery icon · title/status · percentage ----------
@@ -1034,6 +1045,7 @@ Panel {
             }
           }
         }
+      }
       }
     }
   }
