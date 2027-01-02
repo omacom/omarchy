@@ -113,7 +113,7 @@ import urllib.error
 from unittest.mock import DEFAULT, MagicMock, patch
 
 from omarchy_voice.confirmation import Confirmation, accepts_answer, display_command
-from omarchy_voice.audio import AudioDucker, AudioPlayer, is_headphone_output, normalize_utterance_pcm, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, AudioPlayer, PipeWireAEC, is_headphone_output, normalize_utterance_pcm, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   BrainUnavailable,
   DefaultAgentBrain,
@@ -1004,6 +1004,25 @@ omarchy_speaker_tuning_output:output_FL
 """
 assert resolve_hardware_sink("omarchy_speaker_tuning", pw_links=sample_links) == "alsa_output.platform-mtk_sdw_mc.HiFi__Speaker__sink"
 assert resolve_hardware_sink("alsa_output.usb.headphones", pw_links=sample_links) == "alsa_output.usb.headphones"
+
+# Where PipeWire may be at another rate than the echo canceller, it changes to it before the canceller starts
+with (
+  tempfile.TemporaryDirectory() as temp, patch("omarchy_voice.audio.has_webrtc_aec", return_value=True),
+  patch("omarchy_voice.audio.shutil.which", return_value="/usr/bin/true"), patch.object(PipeWireAEC, "_wait_for_source", return_value=True),
+  patch("omarchy_voice.audio.resolve_hardware_sink", return_value="speakers"),
+  patch("omarchy_voice.audio.subprocess.run") as run, patch("omarchy_voice.audio.subprocess.Popen") as popen,
+):
+  commands = MagicMock()
+  commands.attach_mock(run, "run")
+  commands.attach_mock(popen, "popen")
+  for allowed, settles in (("[ 48000 ]", False), ("", False), ("[ 44100, 48000, 88200 ]", True)):
+    commands.reset_mock()
+    run.return_value.stdout = f"Found \"settings\" metadata 1234\nupdate: id:0 key:'clock.allowed-rates' value:'{allowed}' type:''\n"
+    assert PipeWireAEC(state_dir=Path(temp)).start()
+    started = [call.args[0] for call in commands.mock_calls if call.args]
+    assert [command[0] for command in started] == ["pw-metadata"] + ["pw-play"] * settles + ["pipewire"], (allowed, started)
+  assert started[1][1:5] == ["--target", "speakers", "--rate", "48000"]
+  assert run.call_args.kwargs["input"] == bytes(48000 * 2 // 20), "0.05 s of silence"
 
 # --- Full-duplex engine: barge-in preserves full spoken utterance + cancels cleanly ---
 loud = struct.pack("<512h", *([8000] * 512))
