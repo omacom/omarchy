@@ -1884,7 +1884,7 @@ Item {
       readonly property int maxCardWidth: Math.min(service.maxNotificationWidth,
           Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
       readonly property bool stepAside: service.fullscreenOn(String(modelData.name))
-      readonly property bool hasSomethingToShow: showingNotifications && toasts.count > 0
+      readonly property bool hasSomethingToShow: showingNotifications && (toasts.count > 0 || clearPause.running)
       visible: !stepAside || hasSomethingToShow
       color: "transparent"
 
@@ -1898,7 +1898,7 @@ Item {
 
       // Collapse idle layers to 1x1 (fully transparent) so Glassy blur never
       // processes an empty strip; hold constant width and full height while
-      // any toast remains in `toasts`, including during dismissal.
+      // any toast remains in `toasts`, including during dismissal, or clickShield is up.
       anchors { top: true; bottom: surface.hasSomethingToShow; right: !service.onLeft; left: service.onLeft }
       implicitWidth: surface.hasSomethingToShow ? clipper.width + Style.space(10) : 1
       implicitHeight: surface.hasSomethingToShow ? 0 : 1
@@ -1907,6 +1907,7 @@ Item {
         item: surface.showingNotifications ? deck : null
         Region { item: surface.showingNotifications && clearVisibleButton.shown ? clearVisibleButton : null }
         Region { item: surface.showingNotifications && clearAllButton.shown ? clearAllButton : null }
+        Region { item: surface.showingNotifications && clearPause.running ? clickShield : null }
       }
 
       Item {
@@ -1951,7 +1952,7 @@ Item {
           label: service.unseenCount > 0 ? I18n.t("notifications.clearVisible") : I18n.t("notifications.clearAll")
           count: service.visibleKeys.length
           shown: service.clearAllShown
-          onClicked: service.clearCards(service.visibleKeys)
+          onClicked: { clickShield.cover(); service.clearCards(service.visibleKeys) }
         }
 
         // Only while there are cards out of sight, which this takes as well.
@@ -1962,7 +1963,25 @@ Item {
           label: I18n.t("notifications.clearAll")
           count: service.shownCount
           shown: service.clearAllShown && service.unseenCount > 0
-          onClicked: service.clearCards(service.shownKeys)
+          onClicked: { clickShield.cover(); service.clearCards(service.shownKeys) }
+        }
+
+        // Takes the second half of a double click: the buttons may have shrunk or
+        // gone by then, and it would land on a card or the window underneath.
+        MouseArea {
+          id: clickShield
+          z: 1
+          x: service.onLeft ? surface.margins.left : parent.width - width - surface.margins.right
+          y: clearVisibleButton.y
+          height: clearVisibleButton.height
+          acceptedButtons: Qt.AllButtons
+          enabled: clearPause.running
+
+          // As wide as the buttons are before the click changes them.
+          function cover() {
+            if (clearPause.running) return
+            width = clearVisibleButton.width + (clearAllButton.shown ? service.gap + clearAllButton.width : 0)
+          }
         }
 
         // Only the screen with the deck speaks for the buttons. Restoring would

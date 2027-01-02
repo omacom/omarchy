@@ -15,7 +15,8 @@ Item {
   // What the deck moves over by to make room, the gap included.
   property real gap: 0
   readonly property real room: shown ? height + gap : 0
-  readonly property bool hovered: area.containsMouse
+  // A hidden button can keep containsMouse until the pointer moves.
+  readonly property bool hovered: shown && area.containsMouse
 
   signal clicked()
 
@@ -51,7 +52,7 @@ Item {
     anchors { leftMargin: plate.borderLeft; rightMargin: plate.borderRight
               topMargin: plate.borderTop; bottomMargin: plate.borderBottom }
     color: button.hovered ? Style.hoverFillFor(Commons.Color.notifications.text, Commons.Color.accent) : "transparent"
-    Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+    Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
   }
 
   Text {
