@@ -166,7 +166,10 @@ handed_over "$road $clip false" || fail "a clip older OWE could not prepare star
 pass "older OWE keeps the ordinary intro startup path"
 
 printf '%s\n' "$road" >"$home/.local/state/omarchy/theme-backgrounds/beta"
-TEST_LIVE_FRAME=true set_theme beta
+TEST_LIVE_FRAME=true TEST_INTRO_PLAYING=true set_theme beta
+awk '/^owe: raw {"cmd":"intro-stop"}$/ { stopped = 1 }
+     /^shell: shell playThemeIntro / { handed = stopped }
+     END { exit !handed }' "$log" || fail "a switch reusing the wallpaper path stops the old intro before handing over the new one" "$(cat "$log")"
 cover=$(awk '/^shell: shell prepareThemeIntro / { print $4; exit }' "$log")
 [[ -f $cover && $(<"$cover") == "live video frame" ]] || fail "an interrupted video supplies the outgoing cover instead of its final still"
 pass "interrupted playback uses its current frame as the outgoing cover"

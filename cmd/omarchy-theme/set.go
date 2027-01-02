@@ -1013,6 +1013,11 @@ func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 		}
 		themeID := devInode(p.currentTheme)
 		if shellIPC("shell", "prepareThemeIntro", p.oldBGSnapshot, themeID, p.colorsPayload, p.shellPayload) {
+			// OWE only interrupts the outgoing intro when the link changes paths.
+			// Two themes can stage different wallpapers at the same path.
+			if current, _ := os.Readlink(p.currentBGLink); current == chosen {
+				_ = exec.Command("owe", "raw", `{"cmd":"intro-stop"}`).Run()
+			}
 			if err := atomicSymlink(chosen, p.currentBGLink); err != nil {
 				fmt.Fprintf(cio.stderr, "omarchy-theme-set: failed updating background link: %v\n", err)
 			}
