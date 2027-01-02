@@ -167,6 +167,7 @@ def normalize_security(raw: str) -> str:
     return sec
 
 
+CONNECTED_DEVICE_STATES = {"connected", "connected (externally)"}
 IDLE_DEVICE_STATES = {"disconnected", "unavailable", "unmanaged"}
 
 
@@ -203,7 +204,7 @@ def pick_wifi_device(preferred: str | None = None) -> dict | None:
                 return d
         raise RuntimeError(f"Wi-Fi interface '{preferred}' not found")
     for d in devs:
-        if d["state"] == "connected":
+        if d["state"] in CONNECTED_DEVICE_STATES:
             return d
     return devs[0] if devs else None
 
@@ -403,7 +404,7 @@ def read_wifi_status(preferred_iface: str | None = None) -> dict:
         }
 
     iface = dev["device"]
-    connected = enabled and dev["state"] == "connected"
+    connected = enabled and dev["state"] in CONNECTED_DEVICE_STATES
     kv = nm_parse_kv(
         run_cmd(
             [
@@ -1088,7 +1089,7 @@ def main(argv: list[str]) -> int:
         if len(pos) > 1:
             raise UsageError("Usage: omarchy network wifi password [interface]")
         dev = pick_wifi_device(pos[0] if pos else None)
-        if dev is None or dev["state"] != "connected":
+        if dev is None or dev["state"] not in CONNECTED_DEVICE_STATES:
             raise RuntimeError("no active Wi-Fi connection")
         proc = run_cmd([omarchy_bin("omarchy-network-password"), dev["device"]], check=True)
         pw = proc.stdout.rstrip("\r\n")

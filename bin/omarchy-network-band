@@ -56,11 +56,14 @@ nm_get() {
 
 wifi_device() {
   nm_get DEVICE,TYPE,STATE device status |
-    awk -F: '$2 == "wifi" && $3 == "connected" { print $1; exit }'
+    awk -F: '$2 == "wifi" && ($3 == "connected" || $3 == "connected (externally)") { print $1; exit }'
 }
 
 wifi_profile() {
-  nm_get GENERAL.CONNECTION device show "$1"
+  local profile
+  if profile=$(nm_get GENERAL.CONNECTION device show "$1") && [[ $profile != "--" ]]; then
+    printf '%s\n' "$profile"
+  fi
 }
 
 # iwd ignores band pins, but NetworkManager still filters its synthetic APs
@@ -167,7 +170,7 @@ set_band() {
 
   profile=$(wifi_profile "$device")
   if [[ -z $profile ]]; then
-    echo "Error: no active Wi-Fi connection profile." >&2
+    echo "Error: could not find an active Wi-Fi connection profile." >&2
     exit 1
   fi
 

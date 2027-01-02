@@ -569,11 +569,11 @@ if stripped[:2] == ["device", "status"]:
         if "-g" in args:
             print(f"wlan0:wifi:{wifi_state}")
             if os.environ.get("TEST_DUAL_WIFI") == "1":
-                print("wlan1:wifi:connected:LabNet")
+                print(f"wlan1:wifi:{read_s('wlan1_state', 'connected')}")
         else:
             print(f"wlan0:wifi:{wifi_state}:{wifi_conn}")
             if os.environ.get("TEST_DUAL_WIFI") == "1":
-                print("wlan1:wifi:connected:LabNet")
+                print(f"wlan1:wifi:{read_s('wlan1_state', 'connected')}:LabNet")
     if os.environ.get("TEST_NO_ETH") != "1":
         if "-g" not in args:
             print(f"eth0:ethernet:{eth0_state}:{eth0_conn}")
@@ -590,7 +590,9 @@ if stripped[:2] == ["device", "show"] and len(stripped) >= 3:
             print("11111111-1111-1111-1111-111111111111" if dev == "wlan0" else "22222222-2222-2222-2222-222222222222")
             raise SystemExit(0)
         if field == "GENERAL.CONNECTION":
-            print(read_s("wifi_conn", "Quattro"))
+            if os.environ.get("TEST_PROFILE_LOOKUP_FAIL") == "1":
+                raise SystemExit(10)
+            print(read_s("wlan1_conn", "LabNet") if dev == "wlan1" else read_s("wifi_conn", "Quattro"))
             raise SystemExit(0)
     def fmt_mac(m):
         return m if escape_off else m.replace(":", r"\:")
@@ -897,6 +899,26 @@ assert d["band"] == "2.4" and d["band_selected"] == "2.4" and d["band_available"
 assert d["mac"] == "AA:BB:CC:DD:EE:01", d
 PY
 pass "wifi CLI status <interface> reads band info from the requested adapter"
+
+echo "connecting (externally)" >"$NET_STATE_DIR/wifi_state"
+echo "connected (externally)" >"$NET_STATE_DIR/wlan1_state"
+out=$(TEST_DUAL_WIFI=1 wifi_cli status --json)
+jq -e '.device == "wlan1" and .connected and .band == "2.4"' <<<"$out" >/dev/null ||
+  fail "wifi status should pick the externally connected adapter" "$out"
+echo "--" >"$NET_STATE_DIR/wlan1_conn"
+out=$(TEST_DUAL_WIFI=1 wifi_cli band --json)
+jq -e '.current == "2.4" and .available == ["2.4"]' <<<"$out" >/dev/null ||
+  fail "wifi band should read the external link without a saved profile" "$out"
+for lookup_fail in 0 1; do
+  if out=$(TEST_DUAL_WIFI=1 TEST_PROFILE_LOOKUP_FAIL=$lookup_fail wifi_cli band auto 2>&1); then
+    fail "wifi band should refuse changes without an active profile"
+  fi
+  [[ $out == *"active Wi-Fi connection profile"* ]] || fail "wifi band should explain the missing profile" "$out"
+done
+rm "$NET_STATE_DIR/wlan1_conn"
+echo connected >"$NET_STATE_DIR/wifi_state"
+echo connected >"$NET_STATE_DIR/wlan1_state"
+pass "wifi status and band distinguish externally connected adapters from connecting ones"
 
 # 3. NetworkManager read failure exits non-zero instead of returning empty state
 status=0
