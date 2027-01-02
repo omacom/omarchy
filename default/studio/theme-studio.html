@@ -31,7 +31,7 @@
   display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
 }
 #pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
-#pin > div { display: flex; justify-content: space-between; gap: 8px; }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
@@ -43,6 +43,66 @@
   background: var(--t-darker_background) center / cover; border: 1px solid var(--shadow);
 }
 #desk > * { position: absolute; font: 0.8cqw/1.06cqw var(--font); color: var(--t-foreground); }
+
+/* Only Desktop moves the stock horizontal sample. A side bar needs its own layout. */
+#desk[data-shows="desktop"][data-sample-bar] { --bar-top: 0cqw; }
+#desk[data-shows="desktop"][data-sample-bar="top"] { --bar-top: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="bottom"] { --bar-bottom: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="left"] { --bar-left: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="right"] { --bar-right: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar] .d-bar { height: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="bottom"] .d-bar { inset: auto 0 0; }
+#desk[data-shows="desktop"]:is([data-sample-bar="left"], [data-sample-bar="right"]) .d-bar { visibility: hidden; }
+
+/* The desktop sits under windows. A dock is above them and can hide when they open. */
+#desk :is(.d-icons, .d-dock) { inset: var(--bar-top, 2.03cqw) var(--bar-right, 0) var(--bar-bottom, 0) var(--bar-left, 0); }
+#desk .d-icons {
+  margin: calc(var(--frame) + 0.84em) calc(var(--frame) + 0.63em); width: max-content; max-width: 95%; overflow: hidden;
+  display: grid; grid-auto-flow: column; grid-auto-columns: 5.2em; grid-template-rows: repeat(auto-fill, 4.8em); row-gap: 0.52em;
+  font-size: var(--step); white-space: pre; --plate: color-mix(in srgb, var(--t-background) 75%, transparent);
+}
+#desk .d-icons.right { left: auto; direction: rtl; }
+.d-icons.right:has(.trash)::after { content: ''; grid-column: 1; grid-row: -2; }
+.d-icons.right .trash { position: absolute; right: 0; bottom: 0; width: 5.2em; height: 4.8em; }
+.d-icons.right .trash ~ .trash { display: none; }
+.d-icons .tile { display: flex; flex-direction: column; align-items: center; justify-content: space-between; direction: ltr; }
+.d-icons .tile i { font: 2.9em/1 var(--font); letter-spacing: 0.2em; color: var(--t-accent); filter: drop-shadow(0 0 0.09cqw var(--t-background)) drop-shadow(0 0.1cqw 0.12cqw #0006); }
+.d-icons .tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; background: var(--plate); border-radius: var(--radius); padding: 0.1em 0.4em; font: var(--label)/normal var(--shell-font, sans-serif); }
+#desk .d-icons.list { display: block; top: auto; direction: ltr; padding: 0.3em; background: var(--plate); }
+.d-icons.list div { font-size: calc(1.5 * var(--label)); line-height: 1.4; width: fit-content; padding: 0 0.3em; }
+.d-icons.list .title { color: var(--t-background); background: var(--t-foreground); }
+
+.d-dock {
+  --span: calc(100cqw - var(--bar-left, 0cqw) - var(--bar-right, 0cqw)); --gap: 0.63cqw; --pad: 0.55cqw;
+  margin: auto; width: max-content; height: max-content; display: flex; gap: var(--gap); padding: var(--pad); isolation: isolate;
+}
+.d-dock:is([data-edge="left"], [data-edge="right"]) {
+  --span: calc(56.25cqw - var(--bar-top, 2.03cqw) - var(--bar-bottom, 0cqw));
+  flex-direction: column;
+}
+#desk .d-dock[data-edge="bottom"] { top: auto; }
+#desk .d-dock[data-edge="top"] { bottom: auto; }
+#desk .d-dock[data-edge="left"] { right: auto; }
+#desk .d-dock[data-edge="right"] { left: auto; }
+.d-dock[data-visibility="hidden"]:not(:hover), #desk[data-shows="windows"] .d-dock[data-visibility="first-app"]:not(:hover) { opacity: 0; }
+.d-dock[data-background="glassy"]::before, #desk[data-shows="windows"] .d-dock[data-background="auto"]::before {
+  content: ''; position: absolute; inset: var(--inset, 0.17cqw); z-index: -1; background: var(--shelf); border: var(--edge);
+  border-radius: var(--round, 0.5cqw); opacity: var(--alpha); backdrop-filter: blur(1cqw);
+}
+.d-dock.flush { --inset: 0; }
+.d-dock.flush, .d-dock.striped { --round: 0; }
+.d-dock i {
+  /* Shrink the sample icons together when the dock would extend past the desktop. */
+  font: min(var(--dock-icon), (var(--span) - 2 * var(--pad) - (var(--pins) - 1) * var(--gap)) / var(--pins))/1 var(--font);
+  letter-spacing: 0.2em; width: 1em; height: 1em; text-align: center; color: var(--t-accent); filter: drop-shadow(0 0.1cqw 0.1cqw #0005);
+}
+.d-dock i:nth-child(3n) { color: var(--t-blue); }
+.d-dock i:nth-child(3n + 1) { color: var(--t-orange); }
+
+#desk:not([data-shows="windows"], [data-shows="menu"], [data-shows="desktop"]) :is(.d-icons, .d-dock) { display: none; }
+#shows { flex-wrap: wrap; }
+@container (width < 390px) { #shows:has([data-shows="desktop"]) button { padding-inline: 5px; font-size: 11px; } }
+
 #desk b { font-weight: 700; }
 #desk { cursor: pointer; user-select: none; }
 #desk:not([data-shows="windows"]) .d-win, #desk:not([data-shows="menu"]) :is(.d-menu, .d-panel, .d-note) { display: none; }
@@ -70,10 +130,10 @@
   white-space: pre; padding: 1.26cqw; background: var(--t-win); opacity: var(--opacity-inactive);
   backdrop-filter: var(--blur); box-shadow: var(--shadow-inactive); filter: var(--dim);
 }
-.d-win:nth-child(even) { left: var(--gap-left); }
-.d-win:nth-child(odd) { right: var(--gap-right); }
-.d-win:nth-child(-n+3) { top: var(--gap-top); }
-.d-win:nth-child(n+4) { bottom: var(--gap-bottom); }
+.d-nvim, .d-term { left: var(--gap-left); }
+.d-btop, .d-folio { right: var(--gap-right); }
+.d-nvim, .d-btop { top: var(--gap-top); }
+.d-term, .d-folio { bottom: var(--gap-bottom); }
 .d-win.active { --edge: var(--edge-active); opacity: var(--opacity-active); box-shadow: var(--shadow-active); filter: none; }
 .d-folio { background: var(--t-background); backdrop-filter: none; }
 #desk[data-layout="floating"] .d-win { width: 46cqw; height: 24cqw; }
@@ -466,6 +526,87 @@
     $('desk').style.setProperty('--bar-text', text === 'mist' ? 'var(--t-foreground)' : text);
   }
 
+  $('desk').querySelector('.d-bar').insertAdjacentHTML('afterend', '<div class="d-icons hidden"></div>');
+  $('desk').querySelector('.d-menu').insertAdjacentHTML('beforebegin',
+    `<div class="d-dock hidden">${[0xF003B, 0xF0256, 0xF059F, 0xF018D, 0xF06A9, 0xF00EC, 0xF03EB, 0xF075A, 0xF0297].map(icon).join('')}</div>`);
+
+  const SHORTCUTS = {
+    computer: ['Computer', 0xF0322], disk: ['Hard Disk', 0xF02CA], home: ['Home', 0xF02DC],
+    documents: ['Documents', 0xF0256], network: ['Network', 0xF06F3], terminal: ['Terminal', 0xF018D],
+    browser: ['Browser', 0xF059F], settings: ['Settings', 0xF0493], trash: ['Trash', 0xF01B4],
+  };
+
+  function paintShortcuts({ side, icons, list }) {
+    const layer = $('desk').querySelector('.d-icons');
+    const entries = Array.isArray(icons) ? icons.slice(0, 64) : Object.keys(SHORTCUTS);
+    const tiles = ['left', 'right'].includes(side) && entries.map(entry => {
+      const id = typeof entry === 'string' ? entry : entry?.id;
+      if (typeof id !== 'string' || !Object.hasOwn(SHORTCUTS, id)) return '';
+      const [name, glyph] = SHORTCUTS[id];
+      const label = esc(entry.label || name);
+      return list ? `<div>${label}</div>` : `<div class="tile ${id}">${icon(glyph)}<span>${label}</span></div>`;
+    }).join('');
+    layer.classList.toggle('right', side === 'right');
+    layer.classList.toggle('list', !!list);
+    layer.innerHTML = tiles ? (list?.title ? `<div class="title">${esc(list.title)}</div>` : '')
+      + tiles + (list?.footer ? `<div>${esc(list.footer)}</div>` : '') : '';
+    layer.classList.toggle('hidden', !tiles);
+    return !!tiles;
+  }
+
+  // The theme positions the dock. The apps pinned to it belong to the user, so stand in a few examples.
+  function paintDock(view, scale) {
+    const dock = $('desk').querySelector('.d-dock');
+    const config = view.settings.dock ?? {};
+    const style = view.settings.shell?.dock ?? {};
+    const shown = !!(view.settings.dock || view.settings.shell?.dock) && config.visibility !== 'off' && config.position !== 'bar';
+    dock.classList.toggle('hidden', !shown);
+    if (!shown) return false;
+    dock.dataset.edge = ['left', 'right', 'top'].includes(config.position) ? config.position : 'bottom';
+    dock.dataset.visibility = config.visibility || 'first-app';
+    dock.dataset.background = config.background || 'auto';
+    dock.classList.toggle('flush', !!style.flush);
+    const stripe = String(style.background_texture).match(/^stripes\((#[\da-f]{6}) (#[\da-f]{6})(?: (\d+))?\)$/i);
+    dock.classList.toggle('striped', !!stripe);
+    const width = (Number(stripe?.[3]) || 1) / 19.2;
+    dock.style.setProperty('--shelf', stripe ? `repeating-linear-gradient(${stripe[1]} 0 ${width}cqw, ${stripe[2]} ${width}cqw ${2 * width}cqw)` : 'var(--t-background)');
+    dock.style.setProperty('--alpha', Number(style.background_alpha ?? 0.35));
+    dock.style.setProperty('--edge', `${(Number(style.border_width) || 0) / 19.2}cqw solid ${cssColor(view, style.border)}`);
+    dock.style.setProperty('--pins', dock.childElementCount);
+    dock.style.setProperty('--dock-icon', `${Math.min(64, Math.max(16, Number(style.icon_size) || 36)) * scale / 19.2}cqw`);
+    return true;
+  }
+
+  function renderDesktopIcons(view) {
+    const { shell, desktop } = view.settings;
+    const scale = (Number(shell?.font?.base_size) || 12) / 12;
+    const spacing = (Number(shell?.spacing?.scale) || 1) * (shell?.spacing?.scale_with_font === false ? 1 : scale);
+    const layer = $('desk').querySelector('.d-icons');
+    layer.style.setProperty('--step', `${spacing}cqw`);
+    layer.style.setProperty('--label', `${(Number(shell?.font?.body) || 12 * scale) / 19.2}cqw`);
+    layer.style.setProperty('--frame', `${(Number(shell?.bar?.frame) || 0) / 19.2}cqw`);
+    const desk = $('desk');
+    if (!desk.dataset.bar) {
+      const side = view.settings.bar?.position;
+      const vertical = side === 'left' || side === 'right';
+      const size = vertical ? shell?.bar?.size_vertical : shell?.bar?.size_horizontal;
+      const base = Number.isFinite(size) && size > 0 ? size : vertical ? 28 : 26;
+      const thickness = Math.max(1, Math.round(base * (shell?.bar?.scale_with_font === false ? 1 : scale)));
+      desk.dataset.sampleBar = vertical || side === 'bottom' ? side : 'top';
+      desk.style.setProperty('--sample-size', `${thickness / 19.2}cqw`);
+    }
+    const icons = paintShortcuts(desktop ?? {});
+    const dock = paintDock(view, scale);
+    const button = $('shows').querySelector('[data-shows="desktop"]');
+    if (!icons && !dock) {
+      button?.remove();
+      if ($('desk').dataset.shows === 'desktop') show('wallpaper');
+    } else if (!button) {
+      $('shows').querySelector('[data-shows="wallpaper"]').insertAdjacentHTML('beforebegin',
+        '<button data-shows="desktop" title="Preview desktop icons and dock">Desktop</button>');
+    }
+  }
+
   // A color as theme.toml writes it: a name from the palette, #rrggbb(aa), rgb() or rgba().
   function cssColor(view, value, alpha = 1) {
     const hex = String(view.palette[value] ?? value).match(/^(?:#|rgba?\()([0-9a-f]{6}(?:[0-9a-f]{2})?)\)?$/i)?.[1];
@@ -691,6 +832,7 @@
       const view = theme.modes[shownMode];
       renderModes(theme);
       paintDesk(view);
+      renderDesktopIcons(view);
       renderSwatches(view);
       renderLooks(theme, view);
       renderElements(theme, view);
