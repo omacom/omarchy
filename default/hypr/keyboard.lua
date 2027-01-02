@@ -133,4 +133,37 @@ function keyboard.altgr()
   return keymaps:find("key <RALT>%s*{[^}]*ISO_Level3_Shift") ~= nil
 end
 
+-- Layouts that can't type Latin letters. Keep in sync with the list in
+-- etc/mkinitcpio.conf.d/omarchy_hooks.conf.
+local non_latin_layouts =
+  " af am ara bd bg by et ge gr il in iq ir kg kh kz la lk mk mm mn mv np rs ru sy th tj ua "
+
+function keyboard.is_non_latin(layout, variant)
+  local v = variant or ""
+  if layout == "rs" and v:match("^latin") and not v:match("^latinunicode") then
+    return false
+  end
+  return non_latin_layouts:find(" " .. (layout or "") .. " ", 1, true) ~= nil
+end
+
+-- Whether input.lua enables grp:alts_toggle for the selected layouts: either
+-- the first layout is non-Latin (so US is prepended) or multiple layouts
+-- include a non-Latin one.
+function keyboard.alts_toggle(selected)
+  local kb_layout = selected.XKBLAYOUT or "us"
+  local kb_variant = selected.XKBVARIANT or ""
+  if keyboard.is_non_latin(kb_layout:match("^[^,]*"), kb_variant:match("^[^,]*")) then
+    return true
+  end
+
+  if kb_layout:find(",", 1, true) then
+    for layout in (kb_layout .. ","):gmatch("([^,]*),") do
+      if non_latin_layouts:find(" " .. layout .. " ", 1, true) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 return keyboard
