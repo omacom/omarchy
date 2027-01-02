@@ -26,6 +26,9 @@ wait).
   "description": "A clock that does cool things",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "Widget.qml" },
+  "keybindings": [
+    { "keys": "SUPER + ALT + F11", "label": "Cool clock", "action": "toggle" }
+  ],
   "barWidget": {
     "displayName": "Cool clock",
     "category": "Time",
@@ -52,7 +55,9 @@ wait).
 
 Only one full bar option is active at a time. The built-in `omarchy.bar` is
 used when `bar.id` is omitted or when a selected third-party bar cannot load.
-Panels, overlays, and menus are loaded when summoned. Plugins can set the top-level manifest key `keepLoaded: true` to survive between summons, and to keep a service mounted across plugin hot-reload (so `omarchy.lock` is not destroyed while Hyprland still holds the session lock). The kept service instance is not replaced, so changes to its code take effect on a shell restart. First-party services are loaded at startup.
+Panels, overlays, and menus are loaded when summoned, and also when `shell call` needs a method on one that is not mounted yet. Plugins can set the top-level manifest key `keepLoaded: true` to survive between summons, and to keep a service mounted across plugin hot-reload (so `omarchy.lock` is not destroyed while Hyprland still holds the session lock). The kept service instance is not replaced, so changes to its code take effect on a shell restart. First-party services are loaded at startup.
+
+An optional `keybindings` array lets a plugin declare default chords while it is enabled. Each entry has `keys`, `label`, and an `action` of `toggle`, `summon`, or `call` (with `function` and optional `args`). Those bindings are written to the session state file and applied after the shipped defaults and `~/.config/hypr/bindings.lua`, so an existing chord still wins.
 
 Entry points are QML `Item`s. Panel, overlay, and menu entry points expose `open(payloadJson)` and `close()` for summon/hide; on load the host injects `omarchyPath`, `shell`, `manifest`, and the registries (`pluginRegistry` / `barWidgetRegistry`) as properties. Built-in plugins receive the trusted host objects. Third-party plugins receive capability-scoped facades instead: ordinary plugins may look up and control only their own service and lifecycle, built-in clones retain narrow source-specific configuration and UI compatibility, menu plugins receive an application-library facade, and plugins can read detached scalar bar state. A full-bar plugin additionally receives detached bar configuration and widget-catalog snapshots, narrow proxies for the non-authentication services used by built-in bar widgets, and lifecycle control over configured non-authentication UI plugins. Authentication capabilities are stamped from trusted first-party manifests, authentication services are kept out of the host's public service map and QML object tree, and third-party registry/configuration snapshots can be changed only locally without mutating host state. The facades are API boundaries, not same-process QML sandboxes: a visual widget shares the host bar's scene and can walk its parent hierarchy to ordinary host objects. Sensitive state must not rely on the facade alone for isolation.
 
@@ -132,7 +137,7 @@ or `omarchy.power`. There is no `bar` target.
 | `hide <id>`                           | close a previously-summoned     |
 | `toggle <id> <payloadJson>`           | summon if closed, hide if open  |
 | `togglePanelAt <section> <index>`     | toggle the panel at a bar position; any center section counts `centerBegin`, `center` and `centerEnd` as one |
-| `call <id> <method> <arg>`            | call an already-loaded plugin   |
+| `call <id> <method> <arg>`            | call a plugin method, loading a panel, overlay, or menu first if it is not mounted yet |
 | `rescanPlugins`                       | re-walk plugin dirs and hot-reload plugin code |
 | `reloadConfig`                        | reload shell.json and the theme's layout |
 | `applyTheme <colorsB64> <shellB64>`   | push theme colors + shell.toml  |

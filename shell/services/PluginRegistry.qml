@@ -95,6 +95,28 @@ QtObject {
         return null
       }
     }
+    if (manifest.keybindings !== undefined && manifest.keybindings !== null) {
+      if (!Array.isArray(manifest.keybindings)) {
+        console.warn("PluginRegistry: keybindings must be an array at " + sourcePath)
+        return null
+      }
+      var validActions = ["toggle", "summon", "call"]
+      for (var k = 0; k < manifest.keybindings.length; k++) {
+        var kb = manifest.keybindings[k]
+        if (!Util.isPlainObject(kb)
+            || typeof kb.keys !== "string" || kb.keys.length === 0 || /[\x00-\x1f]/.test(kb.keys)
+            || typeof kb.label !== "string" || kb.label.length === 0 || /[\x00-\x1f]/.test(kb.label)
+            || typeof kb.action !== "string" || validActions.indexOf(kb.action) === -1) {
+          console.warn("PluginRegistry: invalid keybindings entry at index " + k + " in " + sourcePath)
+          return null
+        }
+        if (kb.action === "call"
+            && (typeof kb["function"] !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(kb["function"]))) {
+          console.warn("PluginRegistry: invalid keybindings call function at index " + k + " in " + sourcePath)
+          return null
+        }
+      }
+    }
     return manifest
   }
 
@@ -816,6 +838,90 @@ QtObject {
     var slash = relative.indexOf("/")
     return slash === -1 ? relative : relative.slice(0, slash)
   }
+
+  property string lastSyncedKeybindings: "\0"
+  property string pendingKeybindingsContent: ""
+  property bool keybindingsSyncQueued: false
+
+  property Process keybindingsSyncProcess: Process {
+    running: false
+    onExited: function() {
+      if (registry.keybindingsSyncQueued && !registry.destroying) {
+        registry.keybindingsSyncQueued = false
+        registry.runKeybindingsSync(registry.pendingKeybindingsContent)
+      }
+    }
+  }
+
+  function normalizeBindingSignature(keys) {
+    var parts = String(keys || "").split("+").map(function(p) { return p.trim() }).filter(function(p) { return p.length > 0 })
+    if (parts.length === 0) return ""
+    var key = parts.pop().toUpperCase()
+    parts = parts.map(function(m) { return m.toUpperCase() }).sort()
+    parts.push(key)
+    return parts.join("+")
+  }
+
+  function syncPluginKeybindings() {
+    if (destroying) return
+    var ids = Object.keys(installedPlugins).sort()
+    var seenSignatures = {}
+    var lines = []
+
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i]
+      if (!isEnabled(id)) continue
+      var manifest = installedPlugins[id]
+      if (!manifest || !Array.isArray(manifest.keybindings)) continue
+
+      for (var j = 0; j < manifest.keybindings.length; j++) {
+        var kb = manifest.keybindings[j]
+        var sig = normalizeBindingSignature(kb.keys)
+        if (!sig) continue
+        if (seenSignatures[sig]) {
+          console.warn("PluginRegistry: skipping conflicting keybinding '" + kb.keys + "' (" + kb.label + ") from plugin " + id)
+          continue
+        }
+        seenSignatures[sig] = id
+        var funcName = kb.action === "call" ? String(kb["function"] || "") : ""
+        var argsJson = (kb.args !== undefined && kb.args !== null) ? JSON.stringify(kb.args) : ""
+        lines.push([id, kb.keys, kb.label, kb.action, funcName, argsJson].join("\t"))
+      }
+    }
+
+    var content = lines.length > 0 ? lines.join("\n") + "\n" : ""
+    if (content === lastSyncedKeybindings) return
+    lastSyncedKeybindings = content
+    runKeybindingsSync(content)
+  }
+
+  function runKeybindingsSync(content) {
+    if (keybindingsSyncProcess.running) {
+      pendingKeybindingsContent = content
+      keybindingsSyncQueued = true
+      return
+    }
+    var stateHome = Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")
+    var targetFile = stateHome + "/omarchy/plugin-keybindings.tsv"
+    keybindingsSyncProcess.command = [
+      "bash", "-c",
+      "target=\"$1\"; content=\"$2\"; mkdir -p \"$(dirname \"$target\")\"; " +
+      "tmp=$(mktemp \"$(dirname \"$target\")/.plugin-keybindings.XXXXXX\") || exit 1; " +
+      "printf '%s' \"$content\" > \"$tmp\" || { rm -f \"$tmp\"; exit 1; }; " +
+      "if [ -f \"$target\" ] && cmp -s \"$tmp\" \"$target\"; then " +
+      "  rm -f \"$tmp\"; " +
+      "else " +
+      "  mv \"$tmp\" \"$target\" && " +
+      "  if [ -n \"${HYPRLAND_INSTANCE_SIGNATURE:-}\" ]; then " +
+      "    hyprctl reload >/dev/null 2>&1 || true; " +
+      "  fi; " +
+      "fi",
+      "--", targetFile, content
+    ]
+    keybindingsSyncProcess.running = true
+  }
+
+  onPluginsChanged: syncPluginKeybindings()
 
   Component.onCompleted: {
     if (firstPartyDir) rescan()

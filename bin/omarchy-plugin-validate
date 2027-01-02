@@ -108,11 +108,107 @@ for kind_entry_point in \
     || fail "kind '$kind' requires an 'entryPoints.$entry_point' to load"
 done
 
+# Optional keybindings array: each entry binds a chord to one of this plugin's
+# own IPC actions (toggle, summon, or call).
+jq -e '
+  if (has("keybindings") and .keybindings != null) then
+    (.keybindings | type) == "array"
+    and all(.keybindings[];
+      type == "object"
+      and (.keys | type) == "string" and (.keys | length) > 0 and (.keys | test("[[:cntrl:]]") | not)
+      and (.label | type) == "string" and (.label | length) > 0 and (.label | test("[[:cntrl:]]") | not)
+      and (.action | type) == "string" and (.action as $a | ["toggle", "summon", "call"] | index($a)) != null
+      and (if .action == "call" then
+            (.function | type) == "string" and (.function | test("^[A-Za-z_][A-Za-z0-9_]*$"))
+          else
+            true
+          end)
+    )
+  else
+    true
+  end
+' "$MANIFEST" >/dev/null 2>&1 \
+  || fail "'keybindings' must be an array of {keys, label, action} objects (action: toggle, summon, or call with function)"
+
 # Refuse any symlink anywhere inside the plugin folder. Symlinks could point a
 # copied plugin back at arbitrary files on disk after it lands in the trusted
 # plugins directory. The .git dir is skipped: installed plugins are git
 # checkouts, and git's internals are never loaded by the shell.
 link=$(find "$PLUGIN_DIR" -name .git -prune -o -type l -print -quit 2>/dev/null)
 [[ -z $link ]] || fail "symlinks are not allowed inside a plugin folder: $link"
+
+# Warn (without failing) when a declared keybinding conflicts with shipped
+# defaults, the user's bindings.lua, or another entry in the same manifest.
+if jq -e '(.keybindings? | type) == "array" and (.keybindings | length) > 0' "$MANIFEST" >/dev/null 2>&1; then
+  timeout 10 lua -E - <(jq -r '.keybindings[] | [.keys, .label] | @tsv' "$MANIFEST") <<'LUA'
+local omarchy_path = os.getenv("OMARCHY_PATH")
+if not omarchy_path or omarchy_path == "" then
+  return
+end
+local home = os.getenv("HOME") or ""
+package.path = home .. "/.config/?.lua;" .. omarchy_path .. "/?.lua;" .. package.path
+
+local function noop_proxy()
+  return setmetatable({}, {
+    __index = function(self, key)
+      local v = noop_proxy()
+      rawset(self, key, v)
+      return v
+    end,
+    __call = function() return {} end,
+  })
+end
+
+hl = setmetatable({
+  dsp = noop_proxy(),
+  bind = function() end,
+  unbind = function() end,
+  config = function() end,
+  env = function() end,
+  monitor = function() end,
+  window_rule = function() end,
+  workspace_rule = function() end,
+  layer_rule = function() end,
+  gesture = function() end,
+  animation = function() end,
+  curve = function() end,
+  exec_cmd = function() end,
+  dispatch = function() end,
+  on = function() end,
+  timer = function() end,
+  get_config = function() return nil end,
+  get_active_window = function() return nil end,
+}, {
+  __index = function() return function() return {} end end,
+})
+
+debug.sethook(function()
+  error("instruction limit exceeded")
+end, "", 50000000)
+pcall(require, "default.hypr.omarchy")
+pcall(require, "hypr.bindings")
+debug.sethook()
+
+if not (o and o.binding_signature and o.bound_signatures) then
+  return
+end
+
+local seen = {}
+local file = io.open(arg[1], "r")
+if not file then return end
+for line in file:lines() do
+  local keys, label = line:match("^([^\t]+)\t([^\t]+)$")
+  if keys and label then
+    local sig = o.binding_signature(keys, false)
+    if o.bound_signatures[sig] or seen[sig] then
+      io.stderr:write("omarchy-plugin-validate: warning: keybinding '" .. keys .. "' (" .. label .. ") conflicts with an existing binding and will be skipped\n")
+    else
+      seen[sig] = true
+    end
+  end
+end
+file:close()
+LUA
+fi
 
 exit 0

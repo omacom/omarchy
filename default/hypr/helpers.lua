@@ -189,6 +189,116 @@ function o.region()
   return region
 end
 
+-- X11 keycodes are evdev codes plus 8. Normalizing them for the active layout
+-- lets conflict checks catch a keysym colliding with a bound keycode,
+-- regardless of modifier order. For layouts without a static map, keep code:N
+-- verbatim so we never produce false positives or spawn subprocesses on reload.
+local us_keycode_keysyms = {
+  [10] = "1", [11] = "2", [12] = "3", [13] = "4", [14] = "5",
+  [15] = "6", [16] = "7", [17] = "8", [18] = "9", [19] = "0",
+  [20] = "MINUS", [21] = "EQUAL",
+  [34] = "BRACKETLEFT", [35] = "BRACKETRIGHT",
+  [47] = "SEMICOLON", [48] = "APOSTROPHE", [49] = "GRAVE", [51] = "BACKSLASH",
+  [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
+}
+
+local fr_azerty_keycode_keysyms = {
+  [10] = "AMPERSAND", [11] = "EACUTE", [12] = "QUOTEDBL", [13] = "APOSTROPHE", [14] = "PARENLEFT",
+  [15] = "MINUS", [16] = "EGRAVE", [17] = "UNDERSCORE", [18] = "CCEDILLA", [19] = "AGRAVE",
+  [20] = "PARENRIGHT", [21] = "EQUAL",
+  [59] = "SEMICOLON", [60] = "COLON", [61] = "EXCLAM",
+}
+
+local fr_azerty_variants = " azerty latin9 oss "
+
+-- US variants that keep the number row and the punctuation Omarchy binds by
+-- keycode. intl is the common one; dvorak and colemak move those keys.
+local us_keycode_variants = " intl alt-intl altgr-intl mac "
+
+-- Layouts that can't type Latin letters; default/hypr/input.lua prepends us
+-- ahead of them so Hyprland resolves keysym bindings against US.
+local non_latin_layouts =
+  " af am ara bd bg by et ge gr il in iq ir kg kh kz la lk mk mm mn mv np rs ru sy th tj ua "
+local non_latin_us_variants = " chr rus "
+
+local function us_layout_keycode_keysyms(variant)
+  local v = variant or ""
+  if v == "" or us_keycode_variants:find(" " .. v .. " ", 1, true) then
+    return us_keycode_keysyms
+  end
+  return nil
+end
+
+local function is_non_latin(layout, variant)
+  local v = variant or ""
+  if layout == "rs" and v:match("^latin") and not v:match("^latinunicode") then
+    return false
+  end
+  return non_latin_layouts:find(" " .. (layout or "") .. " ", 1, true) ~= nil
+end
+
+local function layout_keycode_keysyms()
+  local keyboard = require("default.hypr.keyboard")
+  local selected = keyboard.selected()
+  local kb_layout = selected.XKBLAYOUT or "us"
+  local kb_variant = selected.XKBVARIANT or ""
+  local layout = kb_layout:match("^[^,]*")
+  local variant = kb_variant:match("^[^,]*")
+
+  if is_non_latin(layout, variant) then
+    local layouts, variants = {}, {}
+    for l in (kb_layout .. ","):gmatch("([^,]*),") do
+      layouts[#layouts + 1] = l
+    end
+    for v in (kb_variant .. ","):gmatch("([^,]*),") do
+      variants[#variants + 1] = v
+    end
+    for i, l in ipairs(layouts) do
+      if l == "us" and not non_latin_us_variants:find(" " .. (variants[i] or "") .. " ", 1, true) then
+        return us_layout_keycode_keysyms(variants[i] or "")
+      end
+    end
+    return us_keycode_keysyms
+  end
+
+  if layout == "" or layout == "us" then
+    return us_layout_keycode_keysyms(variant)
+  end
+
+  if layout == "fr" and (variant == "" or fr_azerty_variants:find(" " .. variant .. " ", 1, true) ~= nil) then
+    return fr_azerty_keycode_keysyms
+  end
+
+  return nil
+end
+
+o.bound_signatures = {}
+
+function o.binding_signature(keys, release)
+  local parts = {}
+  for raw in (tostring(keys or "") .. "+"):gmatch("([^+]*)%+") do
+    local part = raw:match("^%s*(.-)%s*$")
+    if part ~= "" then
+      table.insert(parts, part)
+    end
+  end
+
+  local key = table.remove(parts) or ""
+  local code = tonumber(key:match("^[Cc][Oo][Dd][Ee]:(%d+)$") or "")
+  local keycode_map = code and layout_keycode_keysyms() or nil
+  if code and keycode_map and keycode_map[code] then
+    key = keycode_map[code]
+  end
+
+  for index, modifier in ipairs(parts) do
+    parts[index] = modifier:upper()
+  end
+  table.sort(parts)
+  table.insert(parts, key:upper())
+
+  return table.concat(parts, "+") .. (release and " (release)" or "")
+end
+
 function o.bind(keys, description, dispatcher, options)
   local opts = options or {}
 
@@ -202,12 +312,25 @@ function o.bind(keys, description, dispatcher, options)
     dispatcher = hl.dsp.exec_cmd(dispatcher)
   end
 
+  o.bound_signatures[o.binding_signature(keys, opts.release == true)] = true
   hl.bind(keys, dispatcher, opts)
 end
 
 function o.rebind(keys, description, dispatcher, options)
   hl.unbind(keys)
   o.bind(keys, description, dispatcher, options)
+end
+
+-- config/hypr/bindings.lua documents hl.unbind to drop a default. Hyprland
+-- removes the bind, so drop the matching signature too or plugin-bindings.lua
+-- still treats the freed chord as taken.
+do
+  local hypr_unbind = hl.unbind
+  hl.unbind = function(keys, ...)
+    o.bound_signatures[o.binding_signature(keys, false)] = nil
+    o.bound_signatures[o.binding_signature(keys, true)] = nil
+    return hypr_unbind(keys, ...)
+  end
 end
 
 function o.launch(command)

@@ -25,3 +25,7 @@ require("default.hypr.workspace-layouts")
 -- After hypr/monitors.lua, so each monitor's mode, position and scale as
 -- chosen in the display panel win over a rule written there.
 require("default.hypr.monitor-settings")
+
+-- After shipped defaults and hypr/bindings.lua, so user and default bindings
+-- always win over plugin-declared keybindings.
+require("default.hypr.plugin-bindings")

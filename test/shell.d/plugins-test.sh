@@ -212,3 +212,65 @@ if (publicManifestMatch) {
 
 assert(errors.length === 0, 'plugin manifests match shell registry contract', errors.join('\n'))
 JS
+
+# A call shortcut can arrive before a panel without keepLoaded has been opened.
+# Drive the real shell helpers: queue the call, then deliver it once the loader
+# mounts, the same order the Instantiator uses.
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+
+const source = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+function qmlFunction(name) {
+  const match = source.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))
+  if (!match) fail(`shell.qml defines ${name}`)
+  return match[0]
+}
+
+const calls = []
+const shell = {
+  pluginRegistry: {
+    installedPlugins: {
+      'acme.todos': { kinds: ['panel'] }
+    },
+    resolveEnabledId: id => id,
+    isEnabled: id => id === 'acme.todos'
+  },
+  panelLoaders: {},
+  pendingPayloads: {},
+  pendingCalls: {},
+  openPanelIds: {},
+  serviceFor: () => null
+}
+shell.shell = shell
+vm.createContext(shell)
+for (const name of ['panelPluginCanLoad', 'queuePanelCall', 'deliverIfLoaded', 'invokeCallTarget', 'callIfLoaded']) {
+  vm.runInContext(qmlFunction(name), shell)
+}
+
+assertEqual(shell.callIfLoaded('acme.todos', 'capture', '{}'), 'unknown', 'call on an unopened panel stays unknown until the method can run')
+assertEqual(JSON.stringify(shell.pendingCalls['acme.todos']), JSON.stringify([{ method: 'capture', arg: '{}' }]), 'call on an unopened panel is queued until the loader mounts')
+
+shell.panelLoaders['acme.todos'] = {
+  item: {
+    opened: false,
+    capture(arg) { calls.push(arg) },
+    open() { this.opened = true }
+  }
+}
+shell.deliverIfLoaded('acme.todos')
+assertEqual(JSON.stringify(calls), JSON.stringify(['{}']), 'queued panel call runs once the loader mounts')
+assertEqual(shell.pendingCalls['acme.todos'], undefined, 'delivered panel calls leave the queue')
+assertEqual(shell.callIfLoaded('acme.todos', 'open', '{}'), 'ok', 'call on a loaded panel runs the method')
+assertEqual(shell.panelLoaders['acme.todos'].item.opened, true, 'calling open marks the panel opened')
+shell.queuePanelCall('acme.todos', 'open', '{}')
+shell.panelLoaders['acme.todos'].item.opened = false
+shell.openPanelIds = {}
+shell.deliverIfLoaded('acme.todos')
+assertEqual(shell.openPanelIds['acme.todos'], true, 'a queued open keeps the host tracking the panel')
+assertEqual(shell.callIfLoaded('acme.todos', 'capture', '{}'), 'ok', 'call on a loaded panel runs the method')
+assertEqual(shell.callIfLoaded('acme.todos', 'ping', '{}'), 'unknown', 'missing method on a loaded panel stays unknown')
+assertEqual(shell.pendingCalls['acme.todos'], undefined, 'missing method on a loaded panel is not queued')
+
+assertEqual(shell.callIfLoaded('acme.missing', 'capture', '{}'), 'unknown', 'call on a plugin that cannot load stays unknown')
+JS
