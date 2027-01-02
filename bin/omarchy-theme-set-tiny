@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Show Tiny's background in the current theme's colors
+# omarchy:hidden=true
+
+exec omarchy-theme-core set-tiny "$@"

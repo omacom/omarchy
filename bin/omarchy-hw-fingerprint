@@ -8,7 +8,11 @@
 # ship fingerprint readers; multi-purpose vendors (e.g. Elan/STMicro, which
 # also make USB touchscreens) are left out to avoid nagging laptops with no
 # reader — those still match on the product string below when present.
-fingerprint_vendors=" 27c6 138a 06cb 08ff 1c7a 147e "
+# FocalTech (2808) belongs in the list even though it also makes touch
+# controllers: its match-on-chip readers name no function ("FocalTech FT9365
+# ESS"), so the product string can never carry them, while its touch devices
+# bind usbhid/i2c-hid and are rejected by the driver check below.
+fingerprint_vendors=" 27c6 138a 06cb 08ff 1c7a 147e 2808 "
 usb_devices_path="${OMARCHY_USB_DEVICES_PATH:-/sys/bus/usb/devices}"
 
 # A reader the kernel drives without USB (a Mac's Touch ID, behind its Secure
@@ -33,6 +37,12 @@ fi
 # on the Dell XPS 14), touchpads and touchscreens (usbhid), cameras (uvcvideo)
 # — all bind one. Only the vendor-ID guess needs this; a device that names
 # itself a fingerprint reader is trusted outright.
+ascii_lower() {
+  local -n _dest=$1
+  local LC_ALL=C
+  _dest=${2,,}
+}
+
 has_kernel_driver() {
   local intf driver
   for intf in "$1"/*:*; do
@@ -52,7 +62,7 @@ for dev in "$usb_devices_path"/*; do
   # Fingerprint USB Device" — driver-independent and vendor-agnostic.
   if [[ -r $dev/product ]]; then
     product=$(<"$dev/product")
-    product=${product,,}
+    ascii_lower product "$product"
     # Elan's match-on-chip readers report "ELAN:ARM-M4" and Fingerprint Cards'
     # report "FPC Sensor Controller" or "FPC L:0000 FW:1425046" — the family or
     # the manufacturer rather than the function. Both vendors are left out of

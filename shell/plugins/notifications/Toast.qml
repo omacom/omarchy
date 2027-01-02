@@ -12,6 +12,7 @@ import "Security.js" as Security
 import "Delivery.js" as Delivery
 import "Store.js" as Store
 import "Icons.js" as Icons
+import "../../Commons/BorderGeometry.js" as Geometry
 
 Item {
   id: card
@@ -23,9 +24,12 @@ Item {
   property bool sole: false                  // the only card on screen
   property bool paused: false
   property bool hovered: false
+  property bool showActions: place.front
   property bool selected: false              // the keyboard's card
   property double now: Date.now()
-  property real cardWidth: Style.space(380)
+  property real baseWidth: Style.space(380)
+  property real minWidth: Style.space(160)
+  property real maxWidth: Style.space(560)
   property var actions: []                   // what the sender put on the wire
 
   // The pointer in the deck's coordinates: the deck owns hover, so cards and
@@ -45,6 +49,7 @@ Item {
   // Nothing while it is fresh, then minutes, then the clock time, then
   // "yesterday", then the day.
   function ago() {
+    if (inProgress) return ""   // the bar is all it has to say
     var t = Number(row.ts || 0) * 1000
     if (!t) return ""
     var s = Math.max(0, (now - t) / 1000)
@@ -75,7 +80,9 @@ Item {
   readonly property color bodyColor: Qt.darker(Commons.Color.notifications.text, 1.15)
   readonly property color accentColor: critical ? Commons.Color.urgent
                                                : (row.urgency === 0 ? dimColor : Commons.Color.notifications.countdown)
+  readonly property bool inProgress: Number(row.progress) >= 0
   readonly property bool hasBody: String(row.body || "").length > 0
+  readonly property string ageText: ago()
   readonly property bool redacted: Store.redacted(row)
   // Omarchy's own toasts and bare notify-send calls name no source worth a
   // letter, and a summary that opens with its own glyph already has its mark.
@@ -172,7 +179,26 @@ Item {
     }
   }
 
-  width: cardWidth
+  // Single-line toasts without action buttons hug their text (within
+  // [minWidth, maxWidth]); body and button cards keep the standard column.
+  // At rest, single-line toasts omit the right-side stamp/close slot so left
+  // and right padding stay even, expanding smoothly on hover for the close mark.
+  readonly property bool dynamicWidth: !hasBody && allDeeds.length === 0
+  readonly property bool rightSideReserved: !dynamicWidth || hovered || ageText.length > 0
+  readonly property real naturalWidth: Math.ceil(
+    plate.contentLeftInset + plate.contentRightInset
+    + Style.space(12) * 2
+    + (thumb.visible ? thumb.width + layout.spacing : 0)
+    + titleProbe.implicitWidth + 1
+    + (titleMarks.visible ? titleMarks.width + Style.space(7) : 0)
+    + (rightSideReserved ? rightSide.width + Style.space(8) : 0)
+  )
+  readonly property real targetWidth: dynamicWidth
+      ? Math.min(maxWidth, Math.max(minWidth, naturalWidth))
+      : baseWidth
+  property real drawnWidth: targetWidth
+
+  width: drawnWidth > 0 ? drawnWidth : targetWidth
   height: body.height
 
   LayoutMirroring.enabled: Commons.I18n.rightToLeft
@@ -221,10 +247,12 @@ Item {
   // inset by those exact widths.
   BorderSurface {
     id: plate
+    shadowSection: "notifications"
     width: body.width
     height: body.height
     radius: Style.cornerRadius
     color: Commons.Color.notifications.background
+    texture: Border.texture("notifications")
     borderSpec: Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border,
                                    Math.max(1, Style.space(2)))
   }
@@ -242,14 +270,61 @@ Item {
     id: body
     width: parent.width
     height: card.drawnHeight
+    clip: true
+
+    // How far along the work is, along the bottom edge of the text. Both parts
+    // are the card's shape inside its border, clipped to a strip, so the ends
+    // follow the card's corners.
+    Item {
+      id: progressTrack
+      visible: card.inProgress
+      opacity: card.contentOpacity
+      anchors { left: parent.left; right: parent.right; bottom: deedArea.top
+                leftMargin: plate.borderLeft; rightMargin: plate.borderRight }
+      height: Style.space(3)
+      clip: true
+
+      CornerRectangle {
+        id: trackShape
+        y: plate.borderTop - progressTrack.y
+        width: progressTrack.width
+        height: body.height - plate.borderTop - plate.borderBottom
+        // effectiveRadius is already scaled by the rounding power, which
+        // CornerRectangle does again.
+        radius: Math.max(0, plate.effectiveRadius - plate.borderBottom * (1 - Geometry.chamferCorrection(plate.roundingPower)))
+                * 2 / plate.roundingPower
+        color: Qt.rgba(card.dimColor.r, card.dimColor.g, card.dimColor.b, 0.25)
+      }
+
+      Item {
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: progressTrack.width * Math.max(0, Math.min(100, Number(card.row.progress) || 0)) / 100
+        clip: true
+        Behavior on width {
+          NumberAnimation { duration: Style.duration(200); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+        }
+
+        CornerRectangle {
+          anchors.left: parent.left   // mirrors with the fill in RTL locales
+          y: trackShape.y
+          width: trackShape.width
+          height: trackShape.height
+          radius: trackShape.radius
+          color: Commons.Color.notifications.countdown
+        }
+      }
+    }
 
     Row {
       id: layout
       // Top-anchored: centred content would slide up as the card grows.
-      anchors { left: parent.left; right: parent.right; top: parent.top
+      // Always measure at targetWidth so cards collapsed behind a wider or
+      // narrower front card keep a stable wrapped height across deck motion.
+      anchors { left: parent.left; top: parent.top
                 leftMargin: plate.contentLeftInset + Style.space(12)
-                rightMargin: plate.contentRightInset + Style.space(12)
                 topMargin: plate.contentTopInset + card.contentPaddingY }
+      width: Math.max(1, card.targetWidth
+             - plate.contentLeftInset - plate.contentRightInset - Style.space(12) * 2)
       spacing: thumb.compact ? Style.space(8) : Style.space(12)
 
       // The sender's image, else the icon resolved for its source, else the
@@ -270,7 +345,20 @@ Item {
 
         function entryIcon(icon) {
           var value = String(icon || "")
-          return value.charAt(0) === "/" ? Util.fileUrl(value) : value ? Quickshell.iconPath(value, true) : ""
+          if (value.charAt(0) === "/") return Util.fileUrl(value)
+          if (!value) return ""
+          var library = card.scene && card.scene.shell ? card.scene.shell.appLibrary : null
+          var indexed = library && library.iconIndex && Object.prototype.hasOwnProperty.call(library.iconIndex, value)
+            ? library.iconIndex[value] : ""
+          // User icon sets (Papercraft/Arcade) override Qt's cached themed lookup
+          // and carry ?theme= so they redraw live on theme switches.
+          if (indexed && library.userIconsPath && indexed.indexOf(library.userIconsPath) === 0)
+            return library.iconSource(value)
+          var themed = Quickshell.iconPath(value, true)
+          if (themed) return themed
+          // Qt can keep missing an installed icon; the app library's index
+          // refreshes on app changes and keeps these icons available live.
+          return indexed ? library.iconSource(value) : ""
         }
 
         // Only what the sender handed over and what is installed for its source:
@@ -289,12 +377,12 @@ Item {
           return ""
         }
         readonly property var sources: {
-          var appsRevision = DesktopEntries.applications.values.length
+          var apps = DesktopEntries.applications.values || []
           var want = Icons.candidates(card.row)
           var found = [sent,
-            firstOf(want.themed, function(name) { return Quickshell.iconPath(name, true) }),
+            firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
             firstOf(want.entries, function(name) {
-              var entry = DesktopEntries.heuristicLookup(name)
+              var entry = DesktopEntries.heuristicLookup(name) || Icons.entryByName(apps, name)
               return entry ? thumb.entryIcon(entry.icon) : ""
             })]
           return found.filter(function(url, i) { return url && found.indexOf(url) === i })
@@ -306,7 +394,7 @@ Item {
         readonly property bool photo: best !== "" && best === sent
         readonly property bool mono: !photo && Icons.isSymbolic(best)
 
-        Rectangle {
+        CornerRectangle {
           anchors.fill: parent
           visible: thumb.lettered
           radius: Style.cornerRadius
@@ -353,7 +441,10 @@ Item {
           // rounded like the card, only when the theme rounds at all.
           readonly property bool rounded: thumb.photo && Style.cornerRadius > 0
           opacity: thumb.mono ? 0.85 : 1
-          layer.enabled: visible && (thumb.mono || rounded)
+          // A DPR change reloads the image asynchronously. Keep its effect
+          // alive while Loading: Qt may still be visiting that sibling in
+          // the same device-pixel-ratio walk.
+          layer.enabled: thumb.mono || rounded
           layer.effect: MultiEffect {
             maskEnabled: picture.rounded
             maskSource: mask
@@ -363,7 +454,7 @@ Item {
           }
         }
 
-        Rectangle {
+        CornerRectangle {
           id: mask
           anchors.fill: parent
           visible: false
@@ -391,17 +482,29 @@ Item {
             id: title
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(1, parent.width - rightSide.width
-                   - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0)
-                   - Style.space(8))
+            width: Math.max(1, parent.width
+                   - (card.rightSideReserved ? rightSide.width + Style.space(8) : 0)
+                   - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0))
             text: card.redacted ? I18n.t("notifications.redactedSummary") : String(card.row.summary || "")
             color: Commons.Color.notifications.text
-            font.family: "Liberation Sans"
+            font.family: Style.font.proseFamily
             font.pixelSize: Style.font.title
             font.bold: true
             wrapMode: Text.Wrap
             maximumLineCount: card.bodyOpen ? 8 : 3
             elide: Text.ElideRight
+          }
+
+          // Unwrapped measure of the headline so a single-line card can size
+          // itself to its words without feeding back into title.width. Text
+          // (not TextMetrics) shapes fallback glyphs like Nerd Font arrows at
+          // their real advance.
+          Text {
+            id: titleProbe
+            visible: false
+            textFormat: Text.PlainText
+            text: title.text
+            font: title.font
           }
 
           Row {
@@ -446,7 +549,7 @@ Item {
                 textFormat: Text.PlainText
                 id: stamp
                 anchors.centerIn: parent
-                text: card.ago()
+                text: card.ageText
                 color: card.dimColor
                 opacity: card.hovered ? 0 : 1
                 visible: opacity > 0.01
@@ -489,7 +592,7 @@ Item {
 
         FontMetrics {
           id: metrics
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
         }
 
@@ -507,7 +610,7 @@ Item {
           text: card.redacted ? I18n.t("notifications.redactedBody") : String(card.row.bodyRich || "")
           color: card.bodyColor
           linkColor: Commons.Color.notifications.countdown
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
           wrapMode: Text.Wrap
           maximumLineCount: card.bodyLines
@@ -529,7 +632,7 @@ Item {
                 leftMargin: plate.borderLeft; rightMargin: plate.borderRight
                 bottomMargin: plate.borderBottom }
 
-      readonly property bool shown: card.allDeeds.length > 0 && (card.expanded ? card.hovered : card.place.front)
+      readonly property bool shown: card.allDeeds.length > 0 && card.showActions
       readonly property int columns: Math.max(1, Math.min(3, card.allDeeds.length))
       readonly property int rows: Math.ceil(card.allDeeds.length / columns)
       readonly property real rule: 1

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Google Chrome</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 0h6v2h-6zM4 1h2v2h-2zM12 1h2v2h-2zM3 2h1v2h-1zM14 2h1v2h-1zM2 3h1v12h-1zM15 3h1v3h-1zM1 4h1v10h-1zM16 4h1v10h-1zM3 5h1v11h-1zM0 6h1v6h-1zM4 6h1v11h-1zM17 6h1v6h-1zM5 7h1v10h-1zM6 11h1v7h-1zM7 12h2v6h-2zM15 12h1v3h-1zM14 14h1v2h-1zM12 15h2v2h-2zM9 16h3v2h-3z"/>
+  <path fill="#d5df7c" stroke="#d5df7c" stroke-width=".06" d="M6 2h6v4h-6zM4 3h2v3h-2zM12 3h2v12h-2zM3 4h1v1h-1zM14 4h1v10h-1zM5 6h2v1h-2zM11 6h1v1h-1zM15 6h1v6h-1zM11 11h1v5h-1zM9 12h2v4h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M7 6h4v6h-4zM6 7h1v4h-1zM11 7h1v4h-1z"/>
+</svg>

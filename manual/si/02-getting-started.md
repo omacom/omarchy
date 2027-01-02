@@ -1,43 +1,64 @@
-# ආරම්භය
+# Omarchy ස්ථාපනය කිරීම
 
-Omarchy ස්ථාපනය කරන්නේ ISO එකක් භාවිතා කරලයි. ඔබට සම්පූර්ණ තැටියම අත්පත් කර ගන්නා full-disk ස්ථාපනයක් හෝ, තැටියක වෙන් නොකළ ඉඩෙහි Omarchy දමන free-space ස්ථාපනයක් අතරින් තේරිය හැකියි — Windows හෝ වෙනත් OS එකක් සමඟ dual boot කරන්නේ එහෙමයි (බලන්න [dual-boot ස්ථාපනය](50-dual-boot-install.md) — මුලින්ම Windows තුළ BitLocker අක්‍රිය කළ යුතු බව සලකන්න). ඕනෑම ආකාරයකින්, ස්ථාපනය පෙරනිමියෙන් සම්පූර්ණ encryption සහිතයි, full-disk විකල්පය තෝරාගත් drive එක සම්පූර්ණයෙන්ම මකා දමයි, ඒ නිසා දැනට පවතින drive එකක් භාවිතා කරනවා නම් අනිවාර්යයෙන්ම ඊට පෙර backup එකක් ගන්න!
+Apple Silicon Mac එකකදී, ඔබ ISO එකක් හෝ USB stick එකක් නොමැතිව, ඒ වෙනුවට macOS වෙතින් ස්ථාපනය කරයි. [Apple Silicon සඳහා Omarchy](05-mac-support.md#omarchy-for-apple-silicon) බලන්න.
 
-මුලින්ම [Omarchy ISO එක බාගන්න](https://omarchy.org/), එය USB stick එකකට දාන්න (Windows මත [Rufus](https://rufus.ie/), Mac මත [balenaEtcher](https://etcher.balena.io/), හෝ Linux මත [caligula](https://github.com/ifd3f/caligula) භාවිතා කරන්න), stick එකෙන් boot කරන්න.
+වෙනත් සහාය දක්වන යන්ත්‍රවල, Omarchy USB stick එකකින් ස්ථාපනය වන්නේ වේගවත්ම නවීන යන්ත්‍රවල තත්පර කිහිපයක් තරම් කෙටි කාලයකින් සහ පැරණි පරිගණකයක පවා තත්පර 30 කට නොවැඩි කාලයකිනි. ස්ථාපනය සැමවිටම සම්පූර්ණයෙන්ම සංකේතනය කර ඇති අතර, full-disk install එකක් තෝරාගත් drive එක මකා දමන බැවින්, පවතින එකක් භාවිත කිරීමට පෙර backup එකක් ගැනීමට වග බලා ගන්න!
 
-_BIOS තුළ Secure Boot සහ/හෝ TPM අක්‍රිය කළ යුතුමයි. Omarchy ස්ථාපනය කිරීමට ඒවා අක්‍රිය කළ යුතුමයි. ඒවා Windows සහ Microsoft සමඟ අනුබද්ධ Linux distributions සඳහා අදහස් කළ Microsoft ආරක්ෂක ක්‍රමවේදයි._
+1. ඔබේ යන්ත්‍රය සඳහා [Omarchy ISO එක බාගන්න](https://omarchy.org/) (පහත [කුමන ISO එකද](#which-iso) බලන්න).
+2. එය USB stick එකකට දාන්න. Windows මත [Rufus](https://rufus.ie/), Mac මත [balenaEtcher](https://etcher.balena.io/), හෝ Linux මත [caligula](https://github.com/ifd3f/caligula) භාවිත කරන්න.
+3. ඔබේ UEFI settings තුළ (පැරණි PC වල BIOS ලෙස හඳුන්වන firmware තිරය) **Secure Boot** අක්‍රිය කරන්න, නමුත් **TPM 2.0** සක්‍රියව තබන්න. Omarchy Secure Boot සඳහා සහාය දක්වයි, නමුත් USB stick එකටම එය සක්‍රියව ඇති විට තවම ආරම්භ විය නොහැක, එබැවින් Omarchy ස්ථාපනය කළ පසු ඔබ [එය සකසන්න](49-security.md#secure-boot).
+4. stick එකෙන් boot කරන්න.
+5. වින්‍යාස ප්‍රශ්නවලට පිළිතුරු දී, මෙලෙස ඒවා තහවුරු කරන්න:
 
-ඉන්පසු වින්‍යාස ප්‍රශ්නවලට පිළිතුරු දෙන්න, මේ ආකාරයට ඒවා තහවුරු කරන්න:
+   ![ඔබේ පිළිතුරු පිළිබඳ installer එකේ review table එක, ඊට පහළින් Yes සහ "No, change it" සමඟ](images/install-config.webp)
 
- ![install-config](images/install-config.webp)
+6. ඔබේ ස්ථාපනය සඳහා drive එකක් තෝරා, ස්ථාපන සංදර්ශනය නැරඹිමින් විවේකීව සිටින්න.
 
-ඉන්පසු ඔබේ ස්ථාපනය සඳහා drive එකක් තෝරන්න, ඉඳගෙන ස්ථාපන සංදර්ශනය නරඹන්න. වේගවත්ම නවීන යන්ත්‍රවල එය විනාඩියකට අඩු කාලයකින් අවසන් කළ හැකියි, පැරණි පරිගණකයක වුවද එය විනාඩි 5 කට වඩා ගත නොවිය යුතුයි.
+   ![Omarchy තත්පර 2.51 කින් ස්ථාපනය කළ බව වාර්තා කරන installer එක, Reboot Now බොත්තම සමඟ](images/install-done.webp)
 
- ![install-done](images/install-done.webp)
+දැන් ඔබ Omarchy භාවිතයට සූදානම්!
 
-දැන් ඔබ Omarchy සඳහා සූදානම්!
+ස්ථාපනය කිරීමට තවම සූදානම් නැද්ද? ඔබේ disks ස්පර්ශ නොකර සම්පූර්ණ Omarchy desktop එක අත්හදා බැලීමට installer එකේ welcome තිරයේ `Space` ඔබන්න. සැසිය සඳහා ඔබේ යන්ත්‍රයේ hardware සහ drivers සකසා ඇති බැවින්, ඔබට Wi-Fi, ශබ්දය, themes, සහ apps සැබැවින්ම පරීක්ෂා කළ හැක.
 
-### වයර් සහිත හෝ 2.4ghz keyboard එකක් භාවිතා කරන්න!
+### කුමන ISO එකද
 
-Full-disk encryption මඟින් ආරම්භයේදී Bluetooth keyboard එකකින් මුරපදය ඇතුළත් කිරීමට ඉඩ නොදෙයි. PC එකක BIOS එකට ඇතුළු වීමට Bluetooth keyboard එකක් භාවිතා කළ නොහැකිවාක් මෙන්මයි. ඔබට 2.4ghz dongle එකක් හෝ cable එකක් භාවිතා කරන keyboard එකක් අවශ්‍ය වේ (එය latency අතින්ද බෙහෙවින් හොඳයි!). මම පුද්ගලිකවම [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard) එකට ගොඩක් කැමතියි!
+ISO තුනක් ඇත, එබැවින් ඔබේ යන්ත්‍රය සඳහා එකක් තෝරන්න:
 
-### වෙනත් අයිතිකරුවෙකු වෙනුවෙන් ස්ථාපනය කිරීම
+- **x86** Intel හෝ AMD processor එකක් ඇති PC සඳහා.
+- **ARM** NVIDIA DGX Spark, ASUS සහ Dell වෙතින් RTX Spark laptops, සහ Raspberry Pi 4 සඳහා.
+- **Snapdragon** Qualcomm Snapdragon processor එකක් ඇති laptops සඳහා.
 
-ඔබ වෙනත් කෙනෙකු වෙනුවෙන් — පවුලේ සාමාජිකයෙකු, නව සේවකයෙකු, ගැනුම්කරුවෙකු වෙනුවෙන් — යන්ත්‍රයක් සකසනවා නම්, ඔවුන් වෙනුවෙන් පුද්ගලික ප්‍රශ්නවලට පිළිතුරු නොදිය යුතුයි. Installer එකේ ඉතාමත් පළමු තිරයේ (keyboard තේරීමේදී) `Ctrl + C` ඔබන්න, එවිට Omarchy විසින් ඒ වෙනුවට යන්ත්‍රය වෙනත් අයිතිකරුවෙකු වෙනුවෙන් සූදානම් කිරීමට ඉදිරිපත් වේවි. පද්ධතිය වහාම ස්ථාපනය වේ, නමුත් සියලුම පුද්ගලික සැකසුම් — keyboard layout එක, username එක, password එක — යන්ත්‍රය පළමු වරට boot වන තෙක් කල් දමනු ලැබේ. Drive එක තවමත් පෙරනිමියෙන් encrypted වන අතර, නව අයිතිකරු එම පළමු boot එකේදී තෝරා ගන්නා password එකම encryption password එකද වේ. (ඔබ දැනටමත් භාවිතා කරමින් සිටි යන්ත්‍රයක් නැවත ස්ථාපනයකින් තොරවම භාර දිය හැකියි — බලන්න [පරිගණකය යළි සැකසීම](48-security.md).)
+චීනයේ ප්‍රධාන භූමියේදී, ඒ වෙනුවට China edition එකේ ISOs [omarchy.cn](https://omarchy.cn/) වෙතින් බාගන්න.
 
-### අවධානයකින් තොර ස්ථාපන
+### Full disk හෝ dual boot
 
-දෙවන drive එකක් මත එයට වින්‍යාසය ලබා දී ඇත්නම්, ISO එකට සම්පූර්ණයෙන්ම තනිවම — keyboard එකක් නැතිව, wizard එකක් නැතිව — ස්ථාපනය විය හැකියි. VM සහ fleet යන්ත්‍ර සඳහා Omarchy මූලික image එකක් ලෙස සැලකීමට ඇති ක්‍රමය එයයි. බලන්න [අවධානයකින් තොර ස්ථාපන](51-unattended-installs.md).
+installer එක ස්ථාපන වර්ග දෙකක් ඉදිරිපත් කරයි:
 
-### Encryption රහිත ස්ථාපන
+- **full-disk install** එකක් මුළු drive එකම අත්පත් කරගෙන එය මකා දමයි.
+- **free-space install** එකක් drive එකක වෙන් නොකළ ඉඩ තුළ Omarchy දමයි. Windows හෝ වෙනත් OS එකක් සමඟ dual boot කරන්නේ එලෙසයි. ඔබට පළමුව Windows තුළ BitLocker අක්‍රිය කිරීමට අවශ්‍ය වේ. [dual-boot install](04-dual-boot-install.md) බලන්න.
 
-Omarchy පෙරනිමියෙන් encryption සමඟ ස්ථාපනය වේ. නැති වීමට හෝ සොරකම් කිරීමට ඉඩ ඇති ඕනෑම පරිගණකයක් සඳහා එය ආරක්ෂිත, වගකීම් සහිත තේරීමයි. ඔබේ hardware වෙත ප්‍රවේශය ඇති කිසිවෙකුට ඔබේ දත්ත ලබා ගැනීමට හැකි වීම ඔබට අවශ්‍ය නැහැ!
+### Wired හෝ 2.4ghz keyboard එකක් භාවිත කරන්න!
 
-නමුත් විශේෂ අවස්ථාවලදී, ආරක්ෂිත පරිගණකවල දුරස්ථ Omarchy ස්ථාපන වැනි හෝ සංවේදී දත්ත නොමැති ඉවත දමන ස්ථාපන සඳහා, ඔබට encryption නොමැතිව ස්ථාපනය කිරීමට අවශ්‍ය විය හැකියි. Encryption රහිත ස්ථාපනයකට මාරු වීමට disk formatting තහවුරු කිරීමේදී `Ctrl + C` ඔබන්න.
+Full-disk encryption එක ආරම්භයේදී Bluetooth keyboard එකකින් password එක ඇතුළත් කිරීමට ඔබට ඉඩ නොදෙනු ඇත, PC එකක BIOS එකට ඇතුළු වීමට Bluetooth keyboard එකක් භාවිත කළ නොහැකිවාක් මෙනි. ඔබට 2.4ghz dongle එකක් හෝ cable එකක් භාවිත කරන keyboard එකක් අවශ්‍ය වේ (එය latency අතින් ද බොහෝ සෙයින් හොඳය!). මම පෞද්ගලිකව [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard) එකට බොහෝ කැමතියි!
 
-### භාෂාව
+### වෙනත් හිමිකරුවෙකු සඳහා ස්ථාපනය කිරීම
 
-Omarchy භාෂා 50 කින් කතා කරයි — omarchy.org හි ඇති එම කට්ටලයමයි — English පෙරනිමිය වේ. මාරු වීමට, Omarchy menu එක විවෘත කර _සැකසුම > භාෂාව_ වෙත යන්න, හෝ terminal එකක `omarchy language <code>` ධාවනය කරන්න (`omarchy language list` මඟින් codes පෙන්වයි). Menu එක, desktop එක, සහ Omarchy හිම දැනුම්දීම් වහාම භාෂාව වෙනස් කරන අතර, ඉන්පසු ඔබ විවෘත කරන සෑම application එකක්ම එය අනුගමනය කරයි. දැනටමත් විවෘතව තිබූ Apps ඔබ ඒවා restart කළ පසු මාරු වේ.
+ඔබ වෙනත් කෙනෙකු සඳහා (පවුලේ සාමාජිකයෙකු, නව සේවකයෙකු, ගැනුම්කරුවෙකු) යන්ත්‍රයක් සකසන්නේ නම්, ඔවුන් වෙනුවෙන් පුද්ගලික ප්‍රශ්නවලට ඔබ පිළිතුරු නොදිය යුතුය. installer එකේ ඉතාමත් පළමු තිරයේ (keyboard තේරීමේ) `Ctrl + C` ඔබන්න, එවිට Omarchy ඒ වෙනුවට යන්ත්‍රය වෙනත් හිමිකරුවෙකු සඳහා සූදානම් කිරීමට ඉදිරිපත් වනු ඇත.
 
-### ඔබ හිරවුණොත් උදව්
+පද්ධතිය වහාම ස්ථාපනය වේ, නමුත් සියලුම පුද්ගලික සැකසුම් (keyboard layout, username, password) යන්ත්‍රය පළමු වරට boot වන තෙක් කල් දමනු ලැබේ. drive එක තවදුරටත් සංකේතනය කර ඇති අතර, එම පළමු boot එකේදී නව හිමිකරු තෝරන password එක encryption password එක ද බවට පත්වේ.
 
-ඔබ හිරවුණොත්, සාමාන්‍යයෙන් [ප්‍රජා Discord](https://omarchy.org/discord) එකේ _#omarchy-help_ channel එකේ උදව් කිරීමට කැමති කෙනෙකු සොයා ගත හැකියි.
+ඔබ දැනටමත් භාවිත කරමින් සිටි යන්ත්‍රයක් නැවත ස්ථාපනය කිරීමකින් තොරව ද භාර දිය හැක. [පරිගණකය යළි සැකසීම](49-security.md) බලන්න.
+
+### අධීක්ෂණයකින් තොර ස්ථාපන
+
+දෙවන drive එකකින් එහි වින්‍යාසය ලබා දුන් විට, ISO එකට keyboard එකක් හෝ wizard එකක් නොමැතිව, සම්පූර්ණයෙන්ම තනිවම ස්ථාපනය විය හැක. VMs සහ fleet යන්ත්‍ර සඳහා Omarchy base image එකක් ලෙස සැලකීමේ ක්‍රමය එයයි. [අධීක්ෂණයකින් තොර ස්ථාපන](06-unattended-installs.md) බලන්න.
+
+### සංකේතනය
+
+සංකේතනයකින් තොරව ස්ථාපනය කිරීමේ විකල්පයක් නොමැත. නැති වීමට හෝ සොරකම් කිරීමට ඉඩ ඇති ඕනෑම පරිගණකයක් සඳහා එය ආරක්ෂිත, වගකිවයුතු තේරීමයි. ඔබේ hardware වෙත ප්‍රවේශය ඇති කිසිවෙකුට ඔබේ දත්ත ලබා ගැනීමට හැකි වීම ඔබ අකමැතියි!
+
+disk password එක ටයිප් කිරීමට කිසිවෙකු නොමැතිව boot විය යුතු යන්ත්‍රයක් සඳහා, remote යන්ත්‍රයක් හෝ ඔබ agent කෙනෙකුට භාර දුන් එකක් වැනි, ඒ වෙනුවට [Passwordless login](49-security.md#passwordless-login) සක්‍රිය කරන්න.
+
+### ඔබ සිර වී ඇත්නම් උදව්
+
+ඔබ සිර වුවහොත්, සාමාන්‍යයෙන් [community Discord](https://omarchy.org/discord) එකේ _#omarchy-help_ channel එකේ උදව් කිරීමට කැමති කෙනෙකු ඔබට සොයාගත හැක.

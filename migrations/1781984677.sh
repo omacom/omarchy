@@ -23,15 +23,20 @@ unit_active() {
 }
 
 needs_repair=0
+snapper_root_config="${OMARCHY_SNAPPER_ROOT_CONFIG:-/etc/snapper/configs/root}"
 
-[[ -f /etc/snapper/configs/root ]] || needs_repair=1
+[[ -f $snapper_root_config ]] || needs_repair=1
 
 if ! unit_enabled snapper-cleanup.timer || ! unit_active snapper-cleanup.timer; then
   needs_repair=1
 fi
 
-if ! unit_enabled limine-snapper-sync.service || ! unit_active limine-snapper-sync.service; then
-  needs_repair=1
+# Mirror install/config/snapper.sh, which only enables limine-snapper-sync.service
+# when the active boot backend is limine.
+if [[ $(omarchy-boot-backend 2>/dev/null || true) == "limine" ]]; then
+  if ! unit_enabled limine-snapper-sync.service || ! unit_active limine-snapper-sync.service; then
+    needs_repair=1
+  fi
 fi
 
 (( needs_repair )) || exit 0

@@ -1,42 +1,63 @@
-# Erste Schritte
+# Omarchy installieren
 
-Omarchy wird mithilfe einer ISO installiert. Du kannst zwischen einer Installation auf der gesamten Festplatte, die das gesamte Laufwerk übernimmt, oder einer Installation im freien Speicherplatz wählen, die Omarchy in den nicht zugewiesenen Speicherplatz auf einem Laufwerk legt — so richtest du ein Dual-Boot-System neben Windows oder einem anderen OS ein (siehe [Dual-Boot-Installation](50-dual-boot-install.md) — beachte, dass du zuerst BitLocker in Windows deaktivieren musst). In beiden Fällen verwendet die Installation standardmäßig eine vollständige Verschlüsselung, und die Option für die gesamte Festplatte löscht das ausgewählte Laufwerk, also erstelle unbedingt ein Backup, bevor du ein vorhandenes Laufwerk verwendest!
+Auf einem Mac mit Apple Silicon installierst du stattdessen von macOS aus, ohne ISO oder USB-Stick. Siehe [Omarchy für Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-[Lade die Omarchy ISO herunter](https://omarchy.org/), kopiere sie auf einen USB-Stick (verwende [Rufus](https://rufus.ie/) unter Windows, [balenaEtcher](https://etcher.balena.io/) auf dem Mac oder [caligula](https://github.com/ifd3f/caligula) unter Linux) und boote von dem Stick.
+Auf anderen unterstützten Maschinen installiert sich Omarchy von einem USB-Stick, in nur wenigen Sekunden auf den schnellsten modernen Maschinen und in nicht mehr als 30 Sekunden selbst auf einem älteren Computer. Die Installation ist immer vollständig verschlüsselt, und eine Installation auf der gesamten Festplatte löscht das ausgewählte Laufwerk, also erstelle unbedingt ein Backup, bevor du ein bestehendes verwendest!
 
-_Du musst Secure Boot und/oder TPM im BIOS deaktivieren. Du musst diese deaktivieren, um Omarchy installieren zu können. Das sind Microsoft-Sicherheitssysteme, die für Windows und mit Microsoft verbundene Linux-Distributionen gedacht sind._
+1. [Lade die Omarchy ISO herunter](https://omarchy.org/) für deine Maschine (siehe [welche ISO](#which-iso) unten).
+2. Übertrage sie auf einen USB-Stick. Verwende [Rufus](https://rufus.ie/) unter Windows, [balenaEtcher](https://etcher.balena.io/) auf dem Mac oder [caligula](https://github.com/ifd3f/caligula) unter Linux.
+3. Schalte **Secure Boot** in deinen UEFI-Einstellungen aus (der Firmware-Bildschirm, den ältere PCs BIOS nennen), aber lasse **TPM 2.0** eingeschaltet. Omarchy unterstützt Secure Boot, aber der USB-Stick selbst kann damit noch nicht starten, also [richtest du es ein](49-security.md#secure-boot), sobald Omarchy installiert ist.
+4. Starte vom Stick.
+5. Beantworte die Konfigurationsfragen und bestätige sie wie folgt:
 
-Beantworte dann die Konfigurationsfragen und bestätige sie wie folgt:
+   ![Die Übersichtstabelle des Installers mit deinen Antworten, mit Ja und „Nein, ändern“ darunter](images/install-config.webp)
 
- ![install-config](images/install-config.webp)
+6. Wähle ein Laufwerk für deine Installation aus und lehne dich zurück und genieße die Installationsshow.
 
-Wähle dann ein Laufwerk für deine Installation aus, lehne dich zurück und sieh dir die Installationsshow an. Auf den schnellsten modernen Rechnern ist sie in weniger als einer Minute erledigt, aber selbst auf einem älteren Computer sollte sie nicht mehr als 5 Minuten dauern.
+   ![Der Installer meldet, dass Omarchy in 2.51 Sekunden installiert wurde, mit einer Schaltfläche zum sofortigen Neustart](images/install-done.webp)
 
- ![install-done](images/install-done.webp)
+Jetzt bist du startklar für Omarchy!
 
-Jetzt bist du bereit für Omarchy!
+Nicht bereit zu installieren? Drücke auf dem Willkommensbildschirm des Installers `Space`, um den vollständigen Omarchy-Desktop auszuprobieren, ohne deine Festplatten anzufassen. Die Hardware und Treiber deiner Maschine werden für die Sitzung eingerichtet, sodass du Wi-Fi, Sound, Themes und Apps wirklich testen kannst.
+
+### Welche ISO
+
+Es gibt drei ISOs, also wähle die für deine Maschine:
+
+- **x86** für PCs mit einem Intel- oder AMD-Prozessor.
+- **ARM** für den NVIDIA DGX Spark, RTX Spark Laptops von ASUS und Dell und den Raspberry Pi 4.
+- **Snapdragon** für Laptops mit einem Qualcomm Snapdragon Prozessor.
+
+In Festlandchina lade stattdessen die ISOs der China-Edition von [omarchy.cn](https://omarchy.cn/) herunter.
+
+### Gesamte Festplatte oder Dual Boot
+
+Der Installer bietet zwei Installationsarten:
+
+- Eine **Installation auf der gesamten Festplatte** übernimmt das gesamte Laufwerk und löscht es.
+- Eine **Installation im freien Speicherplatz** installiert Omarchy im nicht zugewiesenen Speicherplatz auf einem Laufwerk. So kannst du im Dual Boot neben Windows oder einem anderen OS starten. Du musst zuerst BitLocker in Windows ausschalten. Siehe [Dual-Boot-Installation](04-dual-boot-install.md).
 
 ### Verwende eine kabelgebundene oder 2.4ghz-Tastatur!
 
-Die vollständige Festplattenverschlüsselung erlaubt es dir nicht, das Passwort beim Start von einer Bluetooth-Tastatur einzugeben. Genau wie du keine Bluetooth-Tastatur verwenden kannst, um auf einem PC ins BIOS zu gelangen. Du benötigst eine Tastatur, die entweder einen 2.4ghz-Dongle oder ein Kabel verwendet (was ohnehin viel angenehmer für die Latenz ist!). Ich persönlich liebe die [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Die Verschlüsselung der gesamten Festplatte erlaubt es dir nicht, das Passwort beim Start über eine Bluetooth-Tastatur einzugeben, genauso wie du keine Bluetooth-Tastatur verwenden kannst, um das BIOS auf einem PC aufzurufen. Du brauchst eine Tastatur, die entweder einen 2.4ghz-Dongle oder ein Kabel verwendet (was für die Latenz ohnehin viel angenehmer ist!). Ich persönlich liebe die [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
-### Installation für einen anderen Besitzer
+### Für einen anderen Besitzer installieren
 
-Wenn du einen Rechner für jemand anderen einrichtest — ein Familienmitglied, einen neuen Mitarbeiter, einen Käufer — solltest du die persönlichen Fragen nicht in deren Namen beantworten. Drücke auf dem allerersten Bildschirm des Installers (der Tastaturauswahl) `Ctrl + C`, und Omarchy wird anbieten, den Rechner stattdessen für einen anderen Besitzer vorzubereiten. Das System wird sofort installiert, aber die gesamte persönliche Einrichtung — Tastaturlayout, Benutzername, Passwort — wird aufgeschoben, bis der Rechner zum ersten Mal startet. Das Laufwerk wird weiterhin standardmäßig verschlüsselt, und das Passwort, das der neue Besitzer bei diesem ersten Start wählt, wird auch zum Verschlüsselungspasswort. (Ein Rechner, den du bereits verwendet hast, kann auch ohne Neuinstallation übergeben werden — siehe [Zurücksetzen des Computers](48-security.md).)
+Wenn du eine Maschine für jemand anderen einrichtest (ein Familienmitglied, einen neuen Mitarbeiter, einen Käufer), solltest du die persönlichen Fragen nicht in ihrem Namen beantworten. Drücke auf dem allerersten Bildschirm des Installers (der Tastaturauswahl) `Ctrl + C`, und Omarchy wird stattdessen anbieten, die Maschine für einen anderen Besitzer vorzubereiten.
+
+Das System wird sofort installiert, aber die gesamte persönliche Einrichtung (Tastaturlayout, Benutzername, Passwort) wird verschoben, bis die Maschine zum ersten Mal startet. Das Laufwerk ist weiterhin verschlüsselt, und das Passwort, das der neue Besitzer bei diesem ersten Start wählt, wird auch zum Verschlüsselungspasswort.
+
+Eine Maschine, die du bereits verwendet hast, kann auch ohne Neuinstallation übergeben werden. Siehe [Computer zurücksetzen](49-security.md).
 
 ### Unbeaufsichtigte Installationen
 
-Die ISO kann auch vollständig eigenständig installieren — ohne Tastatur, ohne Assistent — wenn ihr ihre Konfiguration auf einem zweiten Laufwerk übergeben wird. So behandelst du Omarchy als Basis-Image für VMs und Maschinenflotten. Siehe [unbeaufsichtigte Installationen](51-unattended-installs.md).
+Die ISO kann auch völlig eigenständig installieren, ohne Tastatur und ohne Assistenten, wenn ihr ihre Konfiguration auf einem zweiten Laufwerk übergeben wird. So behandelst du Omarchy als Basis-Image für VMs und eine ganze Maschinenflotte. Siehe [unbeaufsichtigte Installationen](06-unattended-installs.md).
 
-### Installationen ohne Verschlüsselung
+### Verschlüsselung
 
-Omarchy wird standardmäßig mit Verschlüsselung installiert. Das ist die sichere, verantwortungsvolle Wahl für jeden Computer, der möglicherweise verloren gehen oder gestohlen werden kann. Du willst nicht, dass jemand mit Zugriff auf deine Hardware an deine Daten gelangen kann!
+Es gibt keine Option, ohne Verschlüsselung zu installieren. Das ist die sichere, verantwortungsvolle Wahl für jeden Computer, der möglicherweise verloren gehen oder gestohlen werden kann. Du willst nicht, dass jemand mit Zugriff auf deine Hardware an deine Daten kommen kann!
 
-Aber unter besonderen Umständen, wie bei entfernten Omarchy-Installationen auf geschützten Computern oder bei Wegwerf-Installationen ohne sensible Daten, möchtest du vielleicht ohne Verschlüsselung installieren. Du kannst bei der Bestätigung der Festplattenformatierung `Ctrl + C` drücken, um zu einer Installation ohne Verschlüsselung zu wechseln.
-
-### Sprache
-
-Omarchy spricht 50 Sprachen — dieselbe Auswahl wie omarchy.org — und Englisch ist die Standardeinstellung. Um zu wechseln, öffne das Omarchy-Menü und gehe zu _Setup > Sprache_, oder führe `omarchy language <code>` in einem Terminal aus (`omarchy language list` zeigt die Codes an). Das Menü, der Desktop und Omarchys eigene Benachrichtigungen wechseln sofort die Sprache, und jede Anwendung, die du danach öffnest, zieht ebenfalls nach. Anwendungen, die bereits geöffnet waren, wechseln, sobald du sie neu startest.
+Für eine Maschine, die starten muss, ohne dass jemand da ist, um das Festplattenpasswort einzugeben, wie eine Remote-Maschine oder eine, die du einem Agenten übergeben hast, aktiviere stattdessen [Passwordless login](49-security.md#passwordless-login).
 
 ### Hilfe, wenn du nicht weiterkommst
 
