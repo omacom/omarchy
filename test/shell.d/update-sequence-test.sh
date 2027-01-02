@@ -152,6 +152,7 @@ sed "s#/tmp/omarchy-update\.log#$test_tmp/analyze.log#" "$ROOT/bin/omarchy-updat
 grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && ! grep -qF /tmp/omarchy-update.log "$analyzer_bin/omarchy-update-analyze-logs" ||
   fail "the log check under test reads the test's log"
 printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
+printf '#!/bin/bash\necho "${TEST_MANAGED_LOADERS:-limine}"\n' >"$analyzer_bin/omarchy-boot-backend"
 chmod +x "$analyzer_bin/"*
 ln -s "$ROOT/bin/omarchy-i18n" "$analyzer_bin/omarchy-i18n"
 analyze() {
@@ -161,6 +162,7 @@ analyze() {
     OMARCHY_LIMINE_ENTRY_CONF="${OMARCHY_LIMINE_ENTRY_CONF:-$test_tmp/no-limine-entry.conf}" \
     OMARCHY_LIMINE_ETC_DROPIN_DIR="${OMARCHY_LIMINE_ETC_DROPIN_DIR:-$test_tmp/no-limine-etc.d}" \
     OMARCHY_LIMINE_DEFAULT="${OMARCHY_LIMINE_DEFAULT:-$test_tmp/no-limine-default}" \
+    OMARCHY_BOOT_TRIAL_HOOK="${OMARCHY_BOOT_TRIAL_HOOK:-$test_tmp/no-trial}" \
     PATH="$analyzer_bin:$PATH" \
     omarchy-update-analyze-logs "$@"
 }
@@ -533,6 +535,10 @@ printf '%s\n' \
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "dev-linked non-trial Limine settings rebuild was wrongly blocked by later hook error" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+TEST_MANAGED_LOADERS=$'limine\nsystemd-boot' OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx 'staged:\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "Limine publication cleared a staged switch warning before the trial hook was installed"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # If the update is interrupted (e.g. SIGTERM or killed pacman) after UKI generation
 # and before installation or error replay finishes, preserve the existing linux
 # warning and fail closed rather than clearing it.

@@ -126,7 +126,10 @@ run_shared_initramfs_op() {
 
 trial_hook="${OMARCHY_BOOT_TRIAL_HOOK:-${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook}"
 trial_active=0
-[[ ! -e $trial_hook ]] || trial_active=1
+# A switch records both loaders as managed before installing the trial hook.
+if [[ -e $trial_hook ]] || ! managed=$(omarchy-boot-backend --managed) || [[ $managed == *$'\n'* ]]; then
+  trial_active=1
+fi
 
 # Pacman hooks invoke the packaged /usr/bin/* helpers directly, which may
 # predate these completion lines while running from an omarchy dev link
