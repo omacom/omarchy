@@ -2,12 +2,16 @@
 
 # omarchy:summary=Ensure default application launchers are installed.
 
+set -e
+
 # The region's list names the launchers it installs (docs/regions.md).
 mkdir -p ~/.local/share/applications
+names=$(sed -e 's/[[:space:]]*#.*//' -e '/^[[:space:]]*$/d' "$OMARCHY_PATH/default/regions/$(omarchy-region)/applications")
 launchers=()
 while read -r name; do
+  [[ -n $name ]] || continue
   launchers+=("$OMARCHY_PATH/applications/$name.desktop")
-done < <(sed -e 's/[[:space:]]*#.*//' -e '/^[[:space:]]*$/d' "$OMARCHY_PATH/default/regions/$(omarchy-region)/applications")
+done <<<"$names"
 
 if omarchy-cmd-present alacritty; then
   launchers+=("$OMARCHY_PATH/default/alacritty/Alacritty.desktop")
