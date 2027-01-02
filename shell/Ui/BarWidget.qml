@@ -13,6 +13,7 @@ import qs.Commons
 //                 against it stays put while the widget grows.
 //   inTraySection - whether it sits in the tray's drawer, which already
 //                   hides it until hovered.
+//   traySectionHidden - whether its tray drawer is currently collapsed.
 //   underFullscreen - whether a fullscreen window covers this widget's bar
 //                     surface.
 //
@@ -25,6 +26,7 @@ Item {
   property var settings: ({})
   property string fixedEdge: "center"
   property bool inTraySection: false
+  property bool traySectionHidden: false
   property bool underFullscreen: false
 
   // Bar geometry, lifted off the host. Widgets read these constantly to pick

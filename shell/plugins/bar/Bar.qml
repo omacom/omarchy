@@ -3111,6 +3111,7 @@ Item {
     property var keys: []
     property string region: ""
     property string trayHostRegion: ""
+    property bool traySectionHidden: false
     // The edge of each module that stays put when the module grows: the side
     // this list is anchored by. The centered box grows both ways.
     property string fixedEdge: "center"
@@ -3164,6 +3165,7 @@ Item {
             widgetKey: modelData.key
             region: moduleListRoot.region
             trayHostRegion: moduleListRoot.trayHostRegion
+            traySectionHidden: moduleListRoot.traySectionHidden
             fixedEdge: BarModel.slotEdge(moduleListRoot.keys.length, moduleListRoot.keys.indexOf(modelData.key), moduleListRoot.fixedEdge, moduleListRoot.firstEdge, moduleListRoot.lastEdge)
             pool: moduleListRoot.pool
             window: moduleListRoot.window
@@ -3265,6 +3267,8 @@ Item {
     property string fixedEdge: "center"
     // Whether that slot is in the tray's drawer.
     property bool inTraySection: false
+    // Whether that slot's tray drawer is currently collapsed.
+    readonly property bool traySectionHidden: owner ? owner.traySectionHidden : inTraySection
     // Whether a fullscreen window covers this widget's bar surface.
     readonly property bool underFullscreen: !!owner && !!owner.window && !!owner.window.underFullscreen
     readonly property string moduleName: root.entryId(entry)
@@ -3377,6 +3381,7 @@ Item {
     onModuleSettingsChanged: injectProps()
     onFixedEdgeChanged: injectProps()
     onInTraySectionChanged: injectProps()
+    onTraySectionHiddenChanged: injectProps()
     onUnderFullscreenChanged: injectProps()
 
     function injectProps() {
@@ -3386,6 +3391,7 @@ Item {
       // a bar, as the indicators do by reporting which are already active.
       if ("fixedEdge" in target) target.fixedEdge = fixedEdge
       if ("inTraySection" in target) target.inTraySection = inTraySection
+      if ("traySectionHidden" in target) target.traySectionHidden = traySectionHidden
       if ("bar" in target) target.bar = firstParty
         ? root : root.pluginBarApiFor(pluginApiId, moduleName, registered)
       if ("moduleName" in target) target.moduleName = moduleName
@@ -3409,6 +3415,7 @@ Item {
     property string widgetKey: ""
     property string region: ""
     property string trayHostRegion: ""
+    property bool traySectionHidden: false
     property string fixedEdge: "center"
     property var pool: null
     // The bar surface its section is drawn on.
@@ -3453,6 +3460,18 @@ Item {
     // The tray, or a clone of it, hosts the tray section in its drawer; one
     // inside the drawer does not, so the section never holds itself.
     readonly property bool hostsTraySection: region !== "tray" && !!activeItem && "sectionHost" in activeItem
+    // Whether the tray drawer hosted by this slot currently hides its section.
+    readonly property bool hostedTraySectionHidden: {
+      if (!hostsTraySection) return false
+      if ("sectionVisible" in activeItem) return activeItem.sectionVisible !== true
+      if ("drawerOpen" in activeItem || "revealProgress" in activeItem)
+        return activeItem.drawerOpen !== true && !(Number(activeItem.revealProgress) > 0)
+      if ("sectionShown" in activeItem) {
+        var shown = activeItem.sectionShown
+        return !shown || !(root.vertical ? shown.height > 0 : shown.width > 0)
+      }
+      return false
+    }
     // Its drawer section is outlined while a widget that could go in it is
     // dragged on this bar, as the center box is.
     readonly property bool traySectionShown: hostsTraySection && root.traySectionDragActive && root.sameWindow(root.barDragWindow, window)
@@ -3615,6 +3634,7 @@ Item {
     Binding { target: traySectionLoader.item; property: "trayHostRegion"; value: slot.region }
     // Its widgets grow from the edge the tray anchors the section by.
     Binding { target: traySectionLoader.item; property: "fixedEdge"; value: slot.hostsTraySection && slot.activeItem.sectionEdge || "center" }
+    Binding { target: traySectionLoader.item; property: "traySectionHidden"; value: slot.hostedTraySectionHidden }
 
     MouseArea {
       id: modulePointer

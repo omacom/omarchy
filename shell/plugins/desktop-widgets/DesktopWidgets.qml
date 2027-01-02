@@ -15,8 +15,13 @@ Item {
 
   readonly property var widgets: Util.widgetList(shell?.shellConfig?.desktop?.widgets)
   readonly property var media: widgets.some(function(widget) { return widget.id === "playing" }) ? shell.firstPartyServiceFor("omarchy.media") : null
+  readonly property bool hasTimeWidget: widgets.some(function(widget) { return widget.id === "clock" || widget.id === "date" })
+  readonly property bool clockActive: hasTimeWidget && !(shell && shell.sessionLocked)
 
-  WallClock { id: clock }
+  WallClock {
+    id: clock
+    active: root.clockActive
+  }
 
   Variants {
     model: root.widgets.length > 0 ? Quickshell.screens : []

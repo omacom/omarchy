@@ -231,8 +231,12 @@ Panel {
     return String(labelLocale.dayName(weekday, Locale.ShortFormat)).toUpperCase()
   }
 
+  readonly property bool sessionLocked: !!(bar && (bar.sessionLocked || (bar.shell && bar.shell.sessionLocked)))
+  readonly property bool clockActive: root.opened && !root.sessionLocked
+
   WallClock {
     id: clock
+    active: root.clockActive
     onDateChanged: {
       if (Model.keyForDate(clock.date) === String(root.todayKey)) return
       var followToday = root.viewingCurrentMonth
