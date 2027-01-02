@@ -220,14 +220,34 @@ if command -v script >/dev/null; then
   done
   if grep -q '^tty-index:' "/proc/$fdinfo_pid/fdinfo"/* 2>/dev/null; then
     mkdir -p "$tmpdir/fdinfo-bin"
-    printf '#!/bin/bash\nif [[ $1 == "-x" && $2 == "foot" ]]; then echo %s; else exec %q "$@"; fi\n' \
-      "$fdinfo_pid" "$real_pgrep" >"$tmpdir/fdinfo-bin/pgrep"
+    printf '#!/bin/bash\nif [[ $1 == "-x" && $2 == "foot" ]]; then echo "$FOOT_PID"; else exec %q "$@"; fi\n' \
+      "$real_pgrep" >"$tmpdir/fdinfo-bin/pgrep"
     chmod +x "$tmpdir/fdinfo-bin/pgrep"
     printf 'background = "#304050"\nforeground = "#ffffff"\n' >"$foot_theme/colors.toml"
-    HOME="$foot_home" PATH="$tmpdir/fdinfo-bin:$PATH" omarchy-theme-set-foot
+    FOOT_PID="$fdinfo_pid" HOME="$foot_home" PATH="$tmpdir/fdinfo-bin:$PATH" omarchy-theme-set-foot
     sleep 0.3
     grep -qF '#304050' "$tmpdir/typescript-fdinfo" || fail "foot terminals retint via /proc fdinfo even when the child redirects stdin/stdout/stderr"
     pass "foot terminals retint via /proc fdinfo when the child redirects all stdio"
+
+    HOME="$foot_home" PATH="$tmpdir/fdinfo-bin:$PATH" python3 - <<'PY' || fail "skip a backed-up foot terminal"
+import os, select, subprocess, tty
+
+master, slave = os.openpty()
+os.environ["FOOT_PID"] = str(os.getpid())
+tty.setraw(slave)
+os.set_blocking(slave, False)
+# A Linux PTY can still accept a prefix of an escape sequence after it stops reporting writable.
+queued = 0
+while select.select([], [slave], [], 0.05)[1]:
+    queued += os.write(slave, b"." * 128)
+subprocess.run(["omarchy-theme-set-foot"], check=True, timeout=5)
+while queued:
+    queued -= len(os.read(master, queued))
+assert not select.select([master], [], [], 0.1)[0], "palette sent into a backed-up PTY"
+subprocess.run(["omarchy-theme-set-foot"], check=True, timeout=5)
+assert select.select([master], [], [], 1)[0] and os.read(master, 4096).startswith(b"\x1b]")
+PY
+    pass "foot retints a backed-up terminal only after it drains"
   else
     skip "foot terminals retint via /proc fdinfo: kernel does not expose tty-index"
   fi
