@@ -1,6 +1,6 @@
 # Stable system and configuration roots
 
-Omarchy uses `OMARCHY_PATH` to locate its runtime files. When you run `omarchy dev link`, it writes the checkout path to `/etc/omarchy.conf`. The environment bootstrap reads that path for login shells and desktop sessions, so moving or deleting the checkout can leave those sessions looking for Omarchy files at the old location. The packaged files remain installed at their system paths.
+Omarchy uses `OMARCHY_PATH` to locate its runtime files. Running `omarchy dev link` writes the checkout path to the system-wide `/etc/omarchy.conf`. Login shells and desktop sessions use that checkout when it is available. If the checkout is missing or inaccessible, the environment bootstrap falls back to `/usr/share/omarchy` for that session. The configured path stays in place.
 
 The system runtime should resolve through a stable, system-owned path and remain usable when every development checkout is absent. `/usr/share/omarchy` is the current packaged runtime path. A system-owned `/omarchy` root is a possible stable location for persistent Omarchy-wide configuration and state, provided it remains separate from the packaged runtime and from user checkouts.
 
