@@ -4383,6 +4383,23 @@ def frames():
   player.stopped.set()
 engine.run_frames(frames())
 
+# Nor does a film right before it drown out a stop, or get into what was said
+for film, quiet, stop in ((60, 0, 16), (30, VOICE_PAUSE_FRAMES, 5)):
+  player = Player(secs=5)
+  engine, client, state = session(f"over-film-{quiet}", player)
+  engine.voice_match._describe = lambda voice: print_of(1) if voice.count(sound(ANA)) > voice.count(sound(FILM)) else print_of(0, 1)
+  def frames():
+    yield from says(ANA)
+    assert player.started.wait(5)
+    yield from [sound(FILM)] * film + [sound(QUIET)] * quiet
+    assert not player.stopped.is_set()
+    yield from says(ANA, stop)
+    until(lambda: len(client.turns) == 2)
+    assert client.turns[1].count(sound(FILM)) <= (0 if quiet else 4), quiet
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
 # What is said just as Omi finishes counts too, whether or not it goes on after
 for after in (0, 2):
   player = Player(secs=5)
@@ -4450,6 +4467,11 @@ answers = queue.Queue()
 with patch.object(engine_module, "CONFIRMATION_TIMEOUT", 0.3):
   assert engine._confirmation_answer(answers, lambda: False, "en") == "" and not client.turns
 [answers.put(frame) for level in (FILM, ANA) for frame in says(level, 8)]
+assert engine._confirmation_answer(answers, lambda: False, "en") == "question"
+assert sound(FILM) not in client.turns[0]
+# Right after the film pauses too
+client.turns.clear()
+[answers.put(frame) for frame in [sound(FILM)] * 30 + [sound(QUIET)] * VOICE_PAUSE_FRAMES + [*says(ANA, 8)]]
 assert engine._confirmation_answer(answers, lambda: False, "en") == "question"
 assert sound(FILM) not in client.turns[0]
 # A film that never pauses before it doesn't take the answer with it
@@ -4567,6 +4589,7 @@ def frames():
       until(lambda: engine._thinking_event.is_set())
       assert engine._handle_control_command(ask)
       assert not engine._handle_control_command("enroll now Ana"), "one at a time"
+      yield sound(QUIET)
       engine._wait_active_turn(5 if starts else 0.3)
       assert engine._turn_active.is_set() is not starts, ask
       engine._speech_cooldown_until = 0
@@ -4576,6 +4599,30 @@ def frames():
       engine._cancel_active_turn()
       engine._wait_active_turn(5)
 engine.run_frames(frames())
+
+# Nor for what is being said, which isn't answered
+engine, client, state = session("learn-over-speech")
+def frames():
+  yield from [sound(ANA)] * 20
+  assert engine._handle_control_command("enroll now Bea")
+  yield from [sound(ANA)] * 3
+  assert state()["enrolling"]["name"] == "Bea"
+  engine._handle_control_command("enroll cancel")
+  yield from says(ANA, 10)
+  assert not engine._active_turn_id and not client.turns
+engine.run_frames(frames())
+
+# One question ends with its answer, which isn't cut off for a voice that couldn't be learnt
+engine, client, state = session("learn-once", once=True)
+assert engine._handle_control_command("enroll now Bea")
+engine._handle_control_command("enroll cancel")
+with patch.object(engine.brain, "stream_reply", endless):
+  engine._start_turn(sound(ANA, 20))
+  until(lambda: engine._thinking_event.is_set())
+  for ask in ("enroll start Bea", "enroll now Bea"):
+    assert not engine._handle_control_command(ask) and not engine._active_turn_cancel.is_set(), ask
+  engine._cancel_active_turn()
+  engine._wait_active_turn(5)
 
 # Without Voice Match, as in the tour, there is nothing to ask for
 engine, client, state = session("none")

@@ -1136,6 +1136,7 @@ class VoiceEngine:
     self._hear_anyone_until = 0.0
     self._enroll_lock = threading.Lock()
     self._enroll_next = ""  # whose voice to learn once Omi is free
+    self._enroll_now = False  # or before anything else
     self._enrollment: Enrollment | None = None
     self.brain = brain
     self.player = player
@@ -1347,12 +1348,14 @@ class VoiceEngine:
       self._hear_anyone_until = time.monotonic() + HEAR_ANYONE_SECS
       self._forget_unknown_voices()
       return True
-    if data.startswith("enroll start ") and self._enrollment is None and not self._enroll_next:
-      self._enroll_next = data.removeprefix("enroll start ")
-      return True
-    if data.startswith("enroll now ") and self._enrollment is None and not self._enroll_next:
-      self._enroll_next = data.removeprefix("enroll now ")
-      self._cancel_active_turn()  # an answer may take minutes
+    if data.startswith(("enroll start ", "enroll now ")):
+      if self._enrollment is not None or self._enroll_next or (self.once and self._active_turn_id):  # one question ends with its answer
+        return False
+      _, when, name = data.split(" ", 2)
+      with self._enroll_lock:
+        self._enroll_next, self._enroll_now = name, when == "now" or self.once
+      if when == "now":
+        self._cancel_active_turn()  # an answer may take minutes
       return True
     if data == "enroll cancel":
       self.cancel_enrollment()
@@ -1401,9 +1404,18 @@ class VoiceEngine:
       self.overlay.update(unknown_voices=len(self._unknown_voices))
     return False
 
+  def _known_frames(self, talk: TalkingOver, **options: bool) -> int:
+    """How many of the latest frames to take from who talks over Omi or a film, or none for someone she doesn't know."""
+    if self._knows(bytes(talk.voice), **options):
+      return talk.frames + 8
+    if talk.paused and talk.speech > VOICE_CHECK_FRAMES:  # a few words right after a film's voice
+      if self._knows(bytes(talk.voice[-VOICE_CHECK_FRAMES * FRAME_SAMPLES * 2:]), **options):
+        return VOICE_CHECK_FRAMES + VOICE_PAUSE_FRAMES
+    return 0
+
   def _start_enrollment(self) -> None:
     with self._enroll_lock:
-      name, self._enroll_next = self._enroll_next, ""
+      name, self._enroll_next, self._enroll_now = self._enroll_next, "", False
       if name:
         self._enrollment = Enrollment(name, voice_phrase(self.requested_language, "voice.enrollSentences").split("|"))
         self.overlay.update(active=True, phase="listening", user_text="", assistant_text="", text_reply=False,
@@ -1411,7 +1423,7 @@ class VoiceEngine:
 
   def cancel_enrollment(self) -> None:
     with self._enroll_lock:
-      self._enroll_next, self._enrollment = "", None
+      self._enroll_next, self._enroll_now, self._enrollment = "", False, None
       self.overlay.update(enrolling=None)
 
   def _learn(self, voice: bytes) -> None:
@@ -2068,11 +2080,8 @@ class VoiceEngine:
 
     def knows_speaker() -> bool:
       nonlocal known, silent, deadline
-      spoken = speaker.frames + 8
-      known = speaker.speech >= BARGE_IN_FRAMES and self._knows(bytes(speaker.voice), answer=True)
-      if not known and speaker.paused and speaker.speech > VOICE_CHECK_FRAMES:  # a short answer right after a film's voice
-        spoken = VOICE_CHECK_FRAMES + VOICE_PAUSE_FRAMES
-        known = self._knows(bytes(speaker.voice[-VOICE_CHECK_FRAMES * FRAME_SAMPLES * 2:]), answer=True)
+      spoken = self._known_frames(speaker, answer=True) if speaker.speech >= BARGE_IN_FRAMES else 0
+      known = spoken > 0
       if known:
         utterance.extend(b"".join(list(onset)[-spoken:]))
         silent = speaker.pause
@@ -2098,6 +2107,8 @@ class VoiceEngine:
       if not known:
         onset.append(frame)
         if speaker.hear(frame, is_speech) and not knows_speaker() and speaker.paused:
+          while len(onset) > speaker.pause:  # the film isn't how an answer begins
+            onset.popleft()
           speaker.clear()
           self.client.reset_vad()
         if not known:
@@ -2538,6 +2549,26 @@ class VoiceEngine:
           last_activity = now
           continue
 
+        if self._enroll_now:  # neither an answer nor what is being said holds it up
+          in_speech = was_active_turn = smart_turn_incomplete = False
+          speech_frames = silence_frames = barge_in_frames = 0
+          speech_buf.clear()
+          pre_roll.clear()
+          over_omi.clear()
+          if prepared is not None:
+            prepared.cancel()
+            prepared = None
+          last_activity = now
+          if self._turn_active.is_set():
+            self._cancel_active_turn()
+            continue
+          if now < self._speech_cooldown_until:
+            continue
+          greeted = True
+          self.client.reset_vad()
+          self._start_enrollment()
+          continue
+
         # On laptop speakers (especially behind DSP speaker tuning), mute capture while
         # speaking plus a short acoustic tail so the assistant never hears its own voice.
         if not self.allow_barge_in and (
@@ -2584,8 +2615,10 @@ class VoiceEngine:
           if len(pre_roll) > (VOICE_KEPT_FRAMES if only_known else barge_in_needed + 8):
             pre_roll.pop(0)
           if only_known:
-            barge_in = over_omi.hear(frame, is_speech) and over_omi.speech >= barge_in_needed and self._knows(bytes(over_omi.voice), over_omi=True)
+            known_frames = self._known_frames(over_omi, over_omi=True) if over_omi.hear(frame, is_speech) and over_omi.speech >= barge_in_needed else 0
+            barge_in = known_frames > 0
             if over_omi.paused and not barge_in:
+              del pre_roll[:-over_omi.pause]  # a film isn't how the next words begin
               over_omi.clear()
           else:
             barge_in_frames = barge_in_frames + 1 if is_speech else 0
@@ -2609,7 +2642,7 @@ class VoiceEngine:
             learning = False
             speech_frames = barge_in_needed
             voice = over_omi.voice
-            speech_buf = bytearray(b"".join(pre_roll[-(over_omi.frames + 8):] if only_known else pre_roll))
+            speech_buf = bytearray(b"".join(pre_roll[-known_frames:] if only_known else pre_roll))
             pre_roll.clear()
             silence_frames = over_omi.pause
             over_omi.clear()
