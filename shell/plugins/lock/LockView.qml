@@ -84,6 +84,14 @@ Item {
     passwordInput.forceActiveFocus()
   }
 
+  // Where an OSD card of this height goes: near the bottom edge, or near the top
+  // when the field reaches down there, so it never covers the password.
+  function osdY(cardHeight) {
+    var edge = Style.space(67)
+    var low = height - cardHeight - edge
+    return inputField.y + inputField.height > low ? edge : low
+  }
+
   function clearPassword() {
     passwordTextEdited("")
   }

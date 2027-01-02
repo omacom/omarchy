@@ -5,6 +5,7 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 import "ClockFormat.js" as ClockFormat
 import "FingerprintModel.js" as FingerprintModel
 
@@ -815,6 +816,16 @@ Item {
           }
           onClicked: if (root.loginScreenRevealArmed) root.revealInSessionLock()
         }
+      }
+
+      OsdCard {
+        id: lockOsd
+        objectName: "lockOsdCard"
+        x: Math.round((parent.width - width) / 2)
+        y: lockView.osdY(height)
+        // The handoff to the login screen shows nothing but its background.
+        shown: Commons.OsdState.opened && Commons.OsdState.sessionLocked && !root.loginScreenHandingOff
+        visible: shown
       }
     }
   }

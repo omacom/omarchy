@@ -39,7 +39,7 @@ next_sink_json_volume=""
   ')
 
 if [[ -z $next_sink_name ]]; then
-  omarchy-osd -m "$(omarchy-i18n audio.noDevices)"
+  omarchy-osd -i volume-muted -m "$(omarchy-i18n audio.noDevices)"
   exit 1
 fi
 

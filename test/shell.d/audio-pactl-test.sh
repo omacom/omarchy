@@ -65,7 +65,10 @@ Sink Input #42
 OUT
     ;;
   "-f json list sinks")
-    cat <<'OUT'
+    if [[ -n ${SINKS_JSON:-} ]]; then
+      printf '%s\n' "$SINKS_JSON"
+    else
+      cat <<'OUT'
 [
   {
     "index": 1,
@@ -83,6 +86,7 @@ OUT
   }
 ]
 OUT
+    fi
     ;;
   "get-default-sink")
     echo "alsa_output.speakers"
@@ -138,6 +142,15 @@ grep -qx 'C pactl get-sink-mute alsa_output.headphones' "$CALLS" ||
 grep -Fxq 'omarchy-osd -i volume-medium -m Studio\DAC Headphones' "$CALLS" ||
   fail 'audio-output-switch preserves backslashes in sink descriptions' "$(calls)"
 pass 'audio-output-switch reads pactl outputs in the C locale'
+
+: >"$CALLS"
+rc=0
+SINKS_JSON='[]' omarchy-audio-output-switch 2>/dev/null || rc=$?
+(( rc == 1 )) || fail "audio-output-switch exits 1 when no outputs exist (rc=$rc)" "$(calls)"
+no_devices_msg=$(omarchy-i18n audio.noDevices)
+grep -Fxq "omarchy-osd -i volume-muted -m $no_devices_msg" "$CALLS" ||
+  fail 'audio-output-switch sends -i volume-muted when no outputs exist' "$(calls)"
+pass 'audio-output-switch sends -i volume-muted and exits 1 when no outputs exist'
 
 : >"$CALLS"
 LC_ALL=en_US.UTF-8 omarchy-audio-output-volume +5 2>/dev/null || true
