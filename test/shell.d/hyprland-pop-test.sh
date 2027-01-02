@@ -111,7 +111,7 @@ run_pop() {
     FAKE_MONITORS="${FAKE_MONITORS:-$test_tmp/monitors.json}" \
     FAKE_DISPATCH_LOG="$test_tmp/dispatch.log" \
     PATH="$test_tmp/bin:$PATH" \
-    "$ROOT/bin/omarchy-hyprland-window-pop"
+    "$ROOT/bin/omarchy-hyprland-window-pop" "${@:3}"
 }
 
 geom_file="$test_tmp/run/omarchy/windows/test-sig/pop-0x111-geometry"
@@ -163,6 +163,30 @@ run_pop '{"address":"0x222","pinned":true,"floating":true,"monitor":0,"size":[13
 grep -Fq 'hl.dsp.window.float({ window = "address:0x222", action = "off" })' "$test_tmp/dispatch.log" ||
   fail "unpopping a previously tiled window tiles it again" "$(<"$test_tmp/dispatch.log")"
 pass "tiled window pop/unpop returns to tiled"
+
+# The default size is 1300x900, or 80% of the usable area where that is smaller.
+assert_pop_size() {
+  local description="$1" size="$2"
+  shift 2
+
+  FAKE_MONITORS="$test_tmp/sizes.json" run_pop "$@"
+  grep -Fq "hl.dsp.window.resize({ window = \"address:0x444\", $size })" "$test_tmp/dispatch.log" ||
+    fail "$description" "$(<"$test_tmp/dispatch.log")"
+  pass "$description"
+}
+
+cat >"$test_tmp/sizes.json" <<'JSON'
+[
+  { "id": 0, "x": 0, "y": 0, "width": 3840, "height": 2160, "scale": 1, "transform": 0, "reserved": [0, 30, 0, 0] },
+  { "id": 1, "x": 3840, "y": 0, "width": 3840, "height": 2160, "scale": 2.4, "transform": 0, "reserved": [0, 26, 0, 0] },
+  { "id": 2, "x": 5440, "y": 0, "width": 2560, "height": 1600, "scale": 2, "transform": 1, "reserved": [40, 26, 0, 0] }
+]
+JSON
+tiled='{"address":"0x444","pinned":false,"floating":false,"monitor":%d,"size":[1200,800],"at":[10,40]}'
+assert_pop_size "a large display keeps the 1300x900 pop-out" 'x = 1300, y = 900' "$(printf "$tiled" 0)"
+assert_pop_size "a scaled display fits the pop-out in its usable area" 'x = 1280, y = 699' "$(printf "$tiled" 1)"
+assert_pop_size "a rotated display fits the pop-out in its usable area" 'x = 608, y = 900' "$(printf "$tiled" 2)"
+assert_pop_size "an explicit pop-out size is kept" 'x = 1500, y = 950' "$(printf "$tiled" 1)" "$test_tmp/run" 1500 950
 
 # 4. Without XDG_RUNTIME_DIR nothing is saved, and the window still pops out.
 run_pop '{"address":"0x333","pinned":false,"floating":true,"monitor":0,"size":[720,540],"at":[140,180]}' ""
