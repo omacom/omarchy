@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# omarchy:summary=Hide themes from the theme picker or restore them
+# omarchy:examples=omarchy theme blacklist
+
+HIDDEN_THEMES_PATH="$HOME/.config/omarchy/hidden-themes"
+
+# The list the picker offers, hidden themes included so they can be restored.
+# A theme this machine cannot show -- made for other hardware, or a directory
+# with no palette of its own -- is not offered here either, or restoring it
+# would leave the picker unchanged.
+mapfile -t THEMES < <(omarchy-theme-list --all --folders)
+
+if (( ${#THEMES[@]} == 0 )); then
+  echo "No themes found." >&2
+  exit 1
+fi
+
+selected_args=()
+for theme in "${THEMES[@]}"; do
+  [[ -f $HIDDEN_THEMES_PATH/$theme ]] && selected_args+=(--selected "$theme")
+done
+
+selection=$(omarchy-menu-select "$(omarchy-i18n theme.blacklistTitle)" "${THEMES[@]}" \
+  -- --multiple --width 520 --maxheight 520 "${selected_args[@]}") || exit $?
+
+mapfile -t HIDDEN < <(jq -r '.[]' <<<"$selection")
+declare -A hidden_themes=()
+for theme in "${HIDDEN[@]}"; do
+  [[ -n $theme ]] && hidden_themes[$theme]=1
+done
+
+mkdir -p "$HIDDEN_THEMES_PATH" || exit 1
+for theme in "${THEMES[@]}"; do
+  if [[ -n ${hidden_themes[$theme]:-} ]]; then
+    touch -- "$HIDDEN_THEMES_PATH/$theme" || exit 1
+  else
+    rm -f -- "$HIDDEN_THEMES_PATH/$theme" || exit 1
+  fi
+done

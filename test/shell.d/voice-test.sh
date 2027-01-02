@@ -349,6 +349,8 @@ calls = []
 spawned = []
 def fake_run(cmd):
   calls.append(cmd)
+  if cmd == ["omarchy-theme-list", "--all"]:
+    return subprocess.CompletedProcess(cmd, 0, stdout="Tokyo Night\nGruvbox\nCatppuccin\n", stderr="")
   if cmd == ["omarchy-theme-list"]:
     return subprocess.CompletedProcess(cmd, 0, stdout="Tokyo Night\nGruvbox\nCatppuccin\n", stderr="")
   return subprocess.CompletedProcess(cmd, 0, stdout="84%", stderr="")

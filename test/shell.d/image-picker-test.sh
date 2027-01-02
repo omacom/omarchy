@@ -186,16 +186,27 @@ assert(!reveal.layoutSettled, 'settle does nothing once the picker is closed')
 assertEqual(typeof picker.parseThemeNames, 'function', 'image picker model parses extra theme listings')
 assertDeepEqual(picker.parseThemeNames('fjord\ngiants\n\nspace\n'), ['fjord', 'giants', 'space'], 'image picker parses extra theme names one per line')
 assertDeepEqual(picker.parseThemeNames(''), [], 'image picker parses an empty extra theme listing')
+
+const extraThemesCommandFn = imagePickerQml.match(/function extraThemesCommand\(path\) \{[\s\S]*?\n  \}/)[0]
+const extraThemesCommandCtx = {}
+require('vm').runInNewContext(extraThemesCommandFn, extraThemesCommandCtx)
+const catalogTmp = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'omarchy-theme-catalog-'))
+const absentCatalog = extraThemesCommandCtx.extraThemesCommand(require('path').join(catalogTmp, 'missing'))
+const absentCatalogResult = require('child_process').spawnSync(absentCatalog[0], absentCatalog.slice(1), { encoding: 'utf8' })
+assertEqual(absentCatalogResult.status, 0, 'a missing user theme directory is a successful empty catalog')
+assertEqual(absentCatalogResult.stdout, '', 'a missing user theme directory lists no extra themes')
+fs.rmSync(catalogTmp, { recursive: true, force: true })
 assert(picker.canDeleteTheme('fjord', ['fjord', 'giants']), 'an extra theme can be deleted from the picker')
-assert(!picker.canDeleteTheme('nord', ['fjord', 'giants']), 'a stock theme cannot be deleted from the picker')
+assert(picker.canDeleteTheme('nord', ['fjord', 'giants'], ['nord']), 'a bundled theme can be hidden from the picker')
 assert(!picker.canDeleteTheme('', ['fjord']), 'no selection cannot be deleted from the picker')
 assert(!picker.canDeleteTheme('fjord', []), 'nothing can be deleted before extra themes are known')
-assert(!picker.canDeleteTheme('nord', ['nord', 'fjord'], ['nord']), 'a user override of a stock theme is not deleted from the picker')
+assert(picker.canDeleteTheme('nord', ['nord', 'fjord'], ['nord']), 'a bundled theme with customizations can be hidden')
 assert(picker.canDeleteTheme('fjord', ['fjord'], ['nord']), 'an extra theme beside the stock list can be deleted from the picker')
 
 // Run the delete flow itself against a mocked selection and remove process.
 const deleteFns = [
   imagePickerQml.match(/function selectedThemeName\(\) \{[\s\S]*?\n  \}/)[0],
+  imagePickerQml.match(/function isBundledTheme\(name\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function canDeleteSelectedTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function requestDeleteSelectedTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function cancelDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0],
@@ -208,6 +219,7 @@ function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
     extraThemeNames: extras,
     stockThemeNames: [],
     stockThemesKnown: true,
+    hiddenThemesPath: '/home/test/.config/omarchy/hidden-themes',
     awaitingDeleteRefresh: false,
     pendingDeleteTheme: '',
     deleteSelectionPath: '',
@@ -235,8 +247,11 @@ deletion.confirmDeleteTheme()
 assertDeepEqual(deletion.deleteThemeProc.command, ['omarchy-theme-remove', 'fjord'], 'confirming deletion removes exactly the selected theme')
 assert(deletion.deleteThemeProc.running && !deletion.deleteConfirmOpen, 'confirming deletion runs the removal and closes the dialog')
 deletion = deleteContext('/cache/previews/nord.png', ['fjord'], true)
+deletion.stockThemeNames = ['nord']
 deletion.requestDeleteSelectedTheme()
-assert(!deletion.deleteConfirmOpen, 'Delete does nothing on a stock theme')
+assert(deletion.deleteConfirmOpen, 'Delete asks whether to hide a bundled theme')
+deletion.confirmDeleteTheme()
+assertDeepEqual(deletion.deleteThemeProc.command, ['bash', '-c', 'mkdir -p "$1" && touch "$1/$2"', 'omarchy-theme-hide', '/home/test/.config/omarchy/hidden-themes', 'nord'], 'confirming a bundled theme hides it with a marker instead of removing files')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false)
 deletion.requestDeleteSelectedTheme()
 assert(!deletion.deleteConfirmOpen, 'Delete does nothing in the background picker')
@@ -305,7 +320,9 @@ assertDeepEqual(retention.deleteThemeProc.command, ['omarchy-theme-remove', 'bra
 deletion = deleteContext('/cache/previews/nord.png', ['nord', 'fjord'], true)
 deletion.stockThemeNames = ['nord']
 deletion.requestDeleteSelectedTheme()
-assert(!deletion.deleteConfirmOpen, 'Delete does nothing on a stock theme override')
+assert(deletion.deleteConfirmOpen, 'Delete can hide a bundled theme with a custom overlay')
+deletion.confirmDeleteTheme()
+assertDeepEqual(deletion.deleteThemeProc.command, ['bash', '-c', 'mkdir -p "$1" && touch "$1/$2"', 'omarchy-theme-hide', '/home/test/.config/omarchy/hidden-themes', 'nord'], 'hiding a bundled theme with an overlay keeps the overlay files intact')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
 deletion.stockThemeNames = ['nord']
 deletion.deleteThemeProc.running = true
@@ -322,15 +339,21 @@ refreshCtx.themeRowsProc.queued = false
 refreshCtx.refreshThemeRows()
 assert(refreshCtx.themeRowsProc.running, 'a refresh asked while idle starts at once')
 
-const updateFn = imagePickerQml.match(/function updateThemeRows\(rows\) \{[\s\S]*?\n  \}/)[0]
+const updateFn = [
+  imagePickerQml.match(/function cancel\(\) \{[\s\S]*?\n  \}/)[0],
+  imagePickerQml.match(/function updateThemeRows\(rows\) \{[\s\S]*?\n  \}/)[0]
+].join('\n')
 const updateCtx = {
-  themeRows: 'old', themeOpenPending: false, themeMode: true, opened: true,
+  themeRows: 'old', themeOpenPending: false, backgroundOpenPending: false, themeMode: true, opened: true,
   deleteSelectionPath: '/p/alpha.png', selectedImage: '', imageRows: '', loaded: null,
+  requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done', releasedDoneFiles: [],
+  finishDoneFile(path) { updateCtx.releasedDoneFiles.push(path) },
   currentPath() { return '/p/bravo.png' },
   currentThemePreview() { return '' },
   openThemeRows() {},
   loadRows(rows, reveal) { updateCtx.loaded = [rows, reveal] }
 }
+updateCtx.root = updateCtx
 require('vm').runInNewContext(updateFn, updateCtx)
 updateCtx.updateThemeRows('new-rows')
 assertEqual(updateCtx.selectedImage, '/p/alpha.png', 'a row refresh after deletion selects the remembered previous theme')
@@ -340,6 +363,15 @@ updateCtx.themeRows = 'new-rows'
 updateCtx.loaded = null
 updateCtx.updateThemeRows('new-rows')
 assertEqual(updateCtx.selectedImage, '/p/alpha.png', 'an unchanged refresh leaves the selection alone')
+updateCtx.awaitingDeleteRefresh = true
+updateCtx.updateThemeRows('')
+assert(!updateCtx.opened && !updateCtx.themeMode && !updateCtx.awaitingDeleteRefresh,
+  'hiding the last theme closes the picker and releases keyboard focus')
+assertDeepEqual(updateCtx.releasedDoneFiles, ['/tmp/done'],
+  'hiding the last theme releases the caller done file so omarchy theme switcher does not hang')
+assert(!updateCtx.requestActive && updateCtx.doneFile === '' && updateCtx.selectionFile === '',
+  'hiding the last theme clears the pending generic picker request')
+
 
 deletion = deleteContext('/cache/previews/nord.png', ['nord', 'fjord'], true)
 deletion.stockThemeNames = []
@@ -394,6 +426,8 @@ assertEqual(shown('c64', '')[0], 'C64', 'typing finds a theme inside a group')
 assertEqual(grouped[picker.nextSelectedIndexForFilter(grouped, 4, '', '')].filePath, 'group:Vintage Machines', 'a theme in use inside a group selects the card of the group')
 
 updateCtx.awaitingDeleteRefresh = true
+updateCtx.themeMode = true
+updateCtx.opened = true
 updateCtx.deleteSelectionPath = '/p/alpha.png'
 updateCtx.themeRows = 'new-rows'
 updateCtx.updateThemeRows('after-delete-rows')

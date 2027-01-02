@@ -167,7 +167,9 @@ Item {
 
   Process {
     id: installedProc
-    command: [root.omarchyPath + "/bin/omarchy-theme-list", "--folders"]
+    // --all: a hidden theme is still installed, and offering to install it
+    // again would fetch a second copy into the user's themes directory.
+    command: [root.omarchyPath + "/bin/omarchy-theme-list", "--all", "--folders"]
     stdout: StdioCollector { onStreamFinished: root.installed = text.trim().split("\n") }
   }
 
