@@ -25,8 +25,12 @@ if (( ${#tui_desktop_files[@]} == 0 )); then
 fi
 
 for file in "${tui_desktop_files[@]}"; do
-  app_name=$(basename "$file" .desktop)
+  app_name=${file##*/}
+  [[ $app_name == ".desktop" ]] || app_name=${app_name%.desktop}
   icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
+  if [[ -z $icon_name ]]; then
+    icon_name="tui-$(printf '%s' "$app_name" | sha256sum | cut -c1-12)"
+  fi
   echo "Removing TUI: $app_name"
   rm -f "$file"
   rm -f "$ICON_DIR/$icon_name.png" "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
