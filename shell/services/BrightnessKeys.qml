@@ -21,6 +21,10 @@ Item {
   // only re-probed if reading the sysfs files fails.
   property string device: ""
   property int maxBrightness: 0
+  // Spurious brightness-up events on some HP laptops arrive tens of
+  // milliseconds apart and would otherwise ramp the panel to 100%.
+  property double lastKeyAt: 0
+  property string lastAction: ""
   readonly property string devicePath: device ? "/sys/class/backlight/" + device : ""
 
   onDeviceChanged: maxBrightness = 0
@@ -44,6 +48,9 @@ Item {
     // repeat cannot race the writes.
     if (setProc.running) return true
 
+    var now = Date.now()
+    if (action === root.lastAction && root.lastKeyAt > 0 && now - root.lastKeyAt < 250) return true
+
     var max = ensureMax()
     if (!(max > 0)) {
       if (!deviceProc.running) deviceProc.running = true
@@ -57,6 +64,8 @@ Item {
     }
     var current = Math.round(100 * level / max)
 
+    root.lastKeyAt = now
+    root.lastAction = action
     setProc.command = ["brightnessctl", "-q", "-d", device, "set", BrightnessModel.brightnessKeyTarget(action, current) + "%"]
     setProc.running = true
     return true
