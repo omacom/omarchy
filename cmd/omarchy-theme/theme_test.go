@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -921,6 +922,25 @@ func TestGlassMarkersAndSymlinks(t *testing.T) {
 	}
 	if !isSymlink(loopA) {
 		t.Fatal("symlink loop entry was replaced on error")
+	}
+}
+
+func TestSelectedTextStaysReadable(t *testing.T) {
+	base := map[string]string{"background": "#050404", "foreground": "#f7f2ad", "bright_foreground": "#f9f5c2"}
+	for _, tc := range []struct {
+		name, selection, background, foreground, want string
+	}{
+		{"unreadable text on a dark fill", "#1e1d1d", "", "#050404", "#f9f5c2"},
+		{"default text on a light fill", "#f0d4e4", "", "", "#050404"},
+		{"readable text is kept", "#6d6fbe", "", "#050404", "#050404"},
+		{"a theme's own pair is kept", "", "#1e1d1d", "#050404", "#050404"},
+	} {
+		colors := maps.Clone(base)
+		colors["selection"], colors["selection_background"], colors["selection_foreground"] = tc.selection, tc.background, tc.foreground
+		resolveColors(colors, t.TempDir())
+		if got := colors["selection_foreground"]; got != tc.want {
+			t.Errorf("%s: selection_foreground = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

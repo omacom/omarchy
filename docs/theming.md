@@ -370,6 +370,8 @@ in that ramp; Omarchy derives `selection_background = selection` and
 `omarchy dev theme-preview [theme]` to inspect that ramp, including
 `dark_background`, `darker_background`, and a selected-text sample.
 
+Unless a theme sets both `selection_background` and `selection_foreground` itself, selected text with less than 2:1 contrast on its fill becomes whichever of `bright_foreground`, `foreground` and `background` reads best there.
+
 ## Template placeholders
 
 Templates are plain files ending in `.tpl`. `omarchy-theme-set-templates`
