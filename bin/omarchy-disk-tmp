@@ -139,8 +139,18 @@ if [[ -e $top/@tmp || -L $top/@tmp ]]; then
   [[ $(getfattr --only-values -n user.omarchy.tmp "$top/@tmp" 2>/dev/null) == "1" ]] ||
     { echo "Error: @tmp on $device already exists without omarchy's user.omarchy.tmp tag; it may belong to another installation" >&2; exit 1; }
 else
-  btrfs subvolume create "$top/@tmp"
-  setfattr -n user.omarchy.tmp -v 1 "$top/@tmp"
+  # Publish only a tagged subvolume, as omarchy-apply-tmp does: create and tag
+  # under a hidden staging name, then rename into place. An interrupted setup
+  # (power cut, Ctrl-C, a failed setfattr) leaves @tmp itself free for retry.
+  stage=$(mktemp -d "$top/.omarchy-tmp.XXXXXXXX")
+  if ! btrfs -q subvolume create "$stage/@tmp" ||
+    ! setfattr -n user.omarchy.tmp -v 1 "$stage/@tmp" ||
+    ! mv -T --update=none-fail "$stage/@tmp" "$top/@tmp"; then
+    [[ ! -d $stage/@tmp ]] || btrfs subvolume delete "$stage/@tmp" >&2
+    rmdir "$stage"
+    exit 1
+  fi
+  rmdir "$stage"
 fi
 chmod 1777 "$top/@tmp"
 

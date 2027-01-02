@@ -66,9 +66,12 @@ SH
 
 cat > "$test_tmp/mockbin/btrfs" <<'SH'
 #!/bin/bash
+# btrfs [-q] subvolume show|create|delete PATH, against the fixture dirs.
+[[ $1 == "-q" ]] && shift
 case "$1 $2" in
   "subvolume show") [[ -e ${@: -1}/.subvol ]] ;;
   "subvolume create") mkdir -p "${@: -1}" && : > "${@: -1}/.subvol" ;;
+  "subvolume delete") rm -r "${@: -1}" ;;
   *) exit 1 ;;
 esac
 SH
@@ -177,6 +180,24 @@ if (( have_device )); then
     $(getfattr --only-values -n user.omarchy.tmp "$test_tmp/top-scratch/@tmp" 2>/dev/null) == "1" &&
     $(stat -c %a "$test_tmp/top-scratch/@tmp") == 1777 ]] || fail "a fresh scratch @tmp is created, tagged and 1777"
   pass "a scratch disk with no entry gets a tagged @tmp and an entry"
+
+  # An interrupted creation (here: a failed ownership tag) must not publish an
+  # untagged @tmp: the name stays free and a retry succeeds.
+  reset_fixture
+  printf '#!/bin/bash\nexit 28\n' > "$test_tmp/mockbin/setfattr"
+  chmod +x "$test_tmp/mockbin/setfattr"
+  before=$(cat "$test_tmp/etc/fstab")
+  if run_disk_tmp "$scratch_node"; then fail "a failed tag must stop the setup"; fi
+  [[ ! -e $test_tmp/top-scratch/@tmp && $(cat "$test_tmp/etc/fstab") == "$before" ]] ||
+    fail "a failed tag must leave @tmp free for retry" "$(ls -A "$test_tmp/top-scratch")"
+  [[ -z $(ls -A "$test_tmp/top-scratch") ]] || fail "a failed tag cleans up its staging dir" "$(ls -A "$test_tmp/top-scratch")"
+  rm "$test_tmp/mockbin/setfattr"
+  run_disk_tmp "$scratch_node" || fail "retrying after a failed tag succeeds" "$out"
+  [[ $(getfattr --only-values -n user.omarchy.tmp "$test_tmp/top-scratch/@tmp" 2>/dev/null) == "1" &&
+    $(stat -c %a "$test_tmp/top-scratch/@tmp") == 1777 ]] || fail "the retry installs a tagged 1777 subvolume"
+  [[ $(fstab_tmp_line) == "$(expected_tmp_line scratch-uuid-2222 "$scratch_options")" ]] ||
+    fail "the retry writes the entry" "$(fstab_tmp_line)"
+  pass "a failed ownership tag leaves @tmp free for retry"
 
   # An existing @tmp without omarchy's tag may belong to another installation.
   reset_fixture
