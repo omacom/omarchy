@@ -35,9 +35,10 @@ QtObject {
     return Math.max(from, Math.ceil(at * scale - 0.5 - 1 / 64) / scale)
   }
 
-  // A line's thickness in whole pixels, at least one.
+  // A line's thickness in whole pixels, at least one. Rounded down, so a
+  // hairline stays one pixel thick until the scale reaches 2.
   function thickness(size, scale) {
-    return size > 0 ? Math.max(1, Math.round(size * scale)) / scale : 0
+    return size > 0 ? Math.max(1, Math.floor(size * scale + 0.001)) / scale : 0
   }
 
   // A window's size, rounded up until it is whole in both kinds of pixels. One
