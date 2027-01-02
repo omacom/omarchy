@@ -82,7 +82,7 @@ def main():
     print(describe(status))
   else:
     print("No media player found.")
-  return 0 if status["hasPlayer"] else 1
+  return 0
 
 
 if __name__ == "__main__":

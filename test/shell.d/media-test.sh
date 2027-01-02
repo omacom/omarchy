@@ -54,9 +54,14 @@ for action in play pause next previous; do
 done
 pass "media dispatches playback actions through the shell"
 
+output=$(MEDIA_REPLY='{"hasPlayer":false}' omarchy media status --json) || fail "empty playback is a successful status query"
+jq -e '.hasPlayer == false' <<<"$output" >/dev/null || fail "empty playback preserves the shell status"
+output=$(MEDIA_REPLY='{"hasPlayer":false}' omarchy media) || fail "empty playback succeeds in text mode"
+[[ $output == "No media player found." ]] || fail "empty playback explains that no player exists" "$output"
 status=0
-output=$(MEDIA_REPLY='{"hasPlayer":false}' omarchy media status --json) || status=$?
-(( status == 1 )) && jq -e '.hasPlayer == false' <<<"$output" >/dev/null || fail "no player returns status 1 and readable JSON"
+output=$(MEDIA_EXIT=1 MEDIA_REPLY='' omarchy media status --json) || status=$?
+(( status == 1 )) && jq -e '.ok == false and .error' <<<"$output" >/dev/null || fail "an unreachable shell fails the status query"
+pass "media distinguishes an empty player list from an unreachable shell"
 for reply in unhandled "" unexpected; do
   status=0
   output=$(MEDIA_REPLY="$reply" omarchy media next --json) || status=$?
@@ -67,4 +72,4 @@ MEDIA_REPLY='{}' omarchy-media status 2>"$tmp/error" && fail "missing player sta
 : >"$MEDIA_CALLS"
 omarchy media play pause 2>"$tmp/error" && fail "media rejects extra actions"
 [[ ! -s $MEDIA_CALLS ]] || fail "invalid arguments must not change playback"
-pass "media rejects missing players, unhandled actions, failed calls and invalid arguments"
+pass "media rejects unhandled actions, failed calls and invalid arguments"
