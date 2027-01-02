@@ -334,6 +334,7 @@ STUB
 cat >"$work/stubs/omarchy-notification-send" <<'STUB'
 #!/bin/bash
 echo "$@" >>"$NOTIFY_LOG"
+exit "${TEST_NOTIFY_STATUS:-0}"
 STUB
 cat >"$work/stubs/omarchy-voice" <<'STUB'
 #!/bin/bash
@@ -470,7 +471,9 @@ assert_bash_equal "$(cat "$ELEVATE_LOG")" "" "no password prompt when nothing pr
 assert_bash_equal "$(head -n 1 "$SESSION_ENV_LOG")" 'eval hl.env("LANG", "da_DK.UTF-8", true)' "an already-generated locale still reaches the session"
 
 # Switching back writes the new LANG over the old one rather than adding to it.
-omarchy-language en </dev/null
+: >"$VOICE_LOG"
+TEST_NOTIFY_STATUS=1 omarchy-language en </dev/null || fail "a failed notification leaves the language switch successful"
+assert_bash_equal "$(cat "$VOICE_LOG")" "language --desktop-change da" "Voice still follows the language when notifications are unavailable"
 assert_bash_equal "$(grep -c '^export LANG=' "$session_env") $(grep '^export LANG=' "$session_env")" "1 export LANG=en_US.UTF-8" "switching language replaces the session LANG"
 
 # With etc/sudoers.d/omarchy-locale-generate installed, a language whose locale
@@ -481,7 +484,7 @@ cat >"$work/stubs/locale" <<'STUB'
 if [[ $1 == "-a" ]]; then echo "en_US.utf8"; else echo "LANG=en_US.UTF-8"; fi
 STUB
 : >"$LOCALE_GEN_LOG"; : >"$ELEVATE_LOG"
-TEST_VOICE_STATUS=1 TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
+TEST_NOTIFY_STATUS=1 TEST_VOICE_STATUS=1 TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
 assert_bash_equal "$(cat "$ELEVATE_LOG")" "sudo -n omarchy-locale-generate sv" "with the grant, a new language generates its locale without a password prompt"
 assert_bash_equal "$(cat "$LOCALE_GEN_LOG")" "sv_SE.UTF-8" "the passwordless helper generates the language's locale"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "sv" "the passwordless switch persists the choice"

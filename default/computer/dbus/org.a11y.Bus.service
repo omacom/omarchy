@@ -1,0 +1,4 @@
+# Accessibility listens at one path in the runtime folder, where it would take the place of the person's own.
+[D-BUS Service]
+Name=org.a11y.Bus
+Exec=/bin/sh -c 'XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR/omarchy-computer/desktop exec /usr/lib/at-spi-bus-launcher --launch-immediately'

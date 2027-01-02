@@ -1,6 +1,6 @@
-# Prompts shared by omarchy-user-add, -password and -delete, asked in the
-# terminal they run in, or without one in the shell's menu, where how it went is
-# said in a notification. Sourcing performs no setup.
+# Prompts shared by omarchy-user-add, -password, -role and -delete, asked in
+# the terminal they run in, or without one in the shell's menu, where how it
+# went is said in a notification. Sourcing performs no setup.
 
 # Passwords live in variables; never trace them.
 set +x
@@ -48,6 +48,32 @@ user_new_password() {
   printf '%s' "$password"
 }
 
+user_is_admin() {
+  local groups
+  groups=$(id -nG "$1" 2>/dev/null) || return 1
+  [[ " $groups " == *" wheel "* ]]
+}
+
+# The account changes immediately, but sudo also needs wheel in this session.
+user_can_manage() {
+  [[ " $(id -nG) " == *" wheel "* ]] && user_is_admin "$(id -un)"
+}
+
+user_require_admin() {
+  if ! user_can_manage; then
+    user_problem "$(omarchy-i18n users.adminRequired)" "$(omarchy-i18n users.adminRequiredBody)"
+    exit 1
+  fi
+}
+
+user_require_exists() {
+  local name=$1 failed_title=$2
+  grep -qxF -- "$name" < <(omarchy-user-list) || {
+    user_problem "$failed_title" "$(omarchy-i18n users.notFound "$name")"
+    exit 1
+  }
+}
+
 # Asks for the caller's own password and runs omarchy-user-helper with the
 # arguments after $6, giving it the new password $1, or none. One notification
 # with the glyph $2 says $3 meanwhile, and then $5 and $6, or $4 and why. The
@@ -72,7 +98,7 @@ user_helper() {
 user_as_root() {
   local mine=$1 new=$2
   shift 2
-  if [[ " $(id -nG) " == *" wheel "* ]] && ! printf '%s\n' "$mine" | setsid -w sudo -S -p '' -v; then
+  if user_can_manage && ! printf '%s\n' "$mine" | setsid -w sudo -S -p '' -v; then
     omarchy-i18n users.wrongPassword
     return 1
   fi
