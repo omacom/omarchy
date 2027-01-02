@@ -38,6 +38,22 @@ listeners.keydown({ code: 'KeyJ', key: 'j', repeat: true, preventDefault() {} })
 assert.equal(cardsInput.isHeld('deal'), true, 'A layout change during auto-repeat must preserve the held binding');
 listeners.keyup({ code: 'KeyJ' });  // Studio releases held keys by code on blur.
 assert.equal(cardsInput.isHeld('deal'), false);
+// A later success must not release the queue left by a failed or stopped edit.
+const chatSource = fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf8');
+const turnHandler = chatSource.slice(chatSource.indexOf('function handleStudioEvent('), chatSource.indexOf('// ---- Deck wiring'));
+for (const end of [{ type: 'agent:error', message: 'Offline' }, { type: 'agent:done', stopped: true }]) {
+  const chat = { messages: [], queue: [] };
+  const handle = vm.runInNewContext(turnHandler + '\nhandleStudioEvent', {
+    activeItem: null, studio: { kind: 'game' }, chatOf: () => chat, dispatchPrompt: () => assert.fail('sent the paused edit'),
+  });
+  handle({ type: 'agent:start', game: 'pong', prompt: 'Wider paddles', startedAt: 1 });
+  chat.queue.push({ text: 'Make them red' });
+  handle({ ...end, game: 'pong' });
+  handle({ type: 'agent:start', game: 'pong', prompt: 'Change the score', startedAt: 2 });
+  handle({ type: 'agent:done', game: 'pong' });
+  assert.equal(chat.queue[0]?.text, 'Make them red');
+}
+
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-home-'));
 const tmpState = path.join(tmpHome, '.local', 'state');
 fs.mkdirSync(path.join(tmpState, 'omarchy', 'agent-local'), { recursive: true });

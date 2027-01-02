@@ -293,6 +293,7 @@
   const studio = {
     kind: 'theme',
     find: findTheme,
+    open: openTheme,
     showing: () => true,
     update,
     palette: paintFrame,
@@ -825,7 +826,8 @@
 
   paintFrame(BOOT.palette);
   populateAgentSelect();
-  openTheme(BOOT.initialNew ? '__new__' : BOOT.initialItem || (THEMES.find(item => item.applied) || THEMES[0])?.name);
+  const restored = restoreChats();
+  openTheme(restored?.item || (BOOT.initialNew ? '__new__' : BOOT.initialItem || (THEMES.find(item => item.applied) || THEMES[0])?.name));
   connectEvents();
 })();
 </script>

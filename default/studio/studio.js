@@ -3,6 +3,7 @@
   // BOOT and `studio`:
   //   kind                        what it makes, as in the server's startStudio
   //   find(slug)                  the item, for its undo state
+  //   open(slug)                  open the item with its conversation
   //   showing()                   whether the deck is on screen
   //   update()                    redraw around the deck; ends in updateDeck()
   //   palette(colors)             the desktop's theme changed
@@ -187,6 +188,45 @@
     if (!chats.has(key)) chats.set(key, { messages: [], queue: [], running: false, currentTurn: null });
     return chats.get(key);
   };
+
+  // Carry the conversation across a reload in this tab only. The page consumes
+  // the copy on startup. Leave unsent drafts and tool traces out of storage.
+  window.addEventListener('pagehide', e => {
+    if (e.persisted) return;
+    try {
+      const entries = [...chats].map(([key, { messages, queue, paused }]) => [
+        key, messages.map(({ role, text, running, startedAt, durationMs, error }) => ({
+          role, text, running, startedAt, durationMs, error: error ? 'Request failed' : undefined,
+        })), queue, paused,
+      ]);
+      sessionStorage.setItem('vibes-reload', JSON.stringify({ item: activeItem, showing: studio.showing(), entries }));
+    } catch {}
+  });
+
+  function restoreChats() {
+    try {
+      const saved = sessionStorage.getItem('vibes-reload');
+      sessionStorage.removeItem('vibes-reload');
+      if (BOOT.token || !saved || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
+      const { item, showing, entries } = JSON.parse(saved);
+      for (const [key, messages, queue, paused] of entries) {
+        if (key !== '__new__' && !studio.find(key)) continue;
+        if (!Array.isArray(messages) || !Array.isArray(queue)) continue;
+        const chat = chatOf(key);
+        chat.messages = messages;
+        chat.queue = queue;
+        chat.paused = paused;
+        const last = messages.at(-1);
+        if (last?.running) {
+          chat.running = true;
+          chat.currentTurn = last;
+          chat.startedAt = last.startedAt;
+          last.trace = [];
+        }
+      }
+      if (item === null || item === '__new__' || studio.find(item)) return { item, showing };
+    } catch {}
+  }
 
   const $ = id => document.getElementById(id);
 
@@ -486,7 +526,12 @@
     chat.running = true;
     if (targetKey === activeItem) studio.update();
     try {
-      await api('POST', '/api/vibe', { ...target(targetKey), prompt: text, agent, model });
+      const count = chat.messages.length;
+      const { startedAt } = await api('POST', '/api/vibe', { ...target(targetKey), prompt: text, agent, model });
+      // The request can start before the event stream has reconnected.
+      if (chat.running && chat.messages.length === count) {
+        handleStudioEvent({ type: 'agent:start', [studio.kind]: targetKey, prompt: text, startedAt });
+      }
     } catch (err) {
       chat.running = false;
       chat.messages.push({ role: 'user', text });
@@ -571,8 +616,9 @@
     }
     if (ev.type === 'agent:start') {
       const chat = chatOf(ev[studio.kind]);
+      if (chat.currentTurn?.startedAt === ev.startedAt) return;
       chat.running = true;
-      chat.startedAt = Date.now();
+      chat.startedAt = ev.startedAt;
       chat.status = 'Thinking…';
       studio.progress?.(1);
       chat.messages.push({ role: 'user', text: ev.prompt });
@@ -658,12 +704,37 @@
     const finishTurn = (chat, stepState, durationMs) => {
       chat.running = false;
       chat.status = '';
+      // An interrupted queue waits for ▶, even after a reload or another successful request.
+      if (ev.type !== 'agent:done' || ev.stopped) chat.paused = Boolean(chat.queue.length);
       if (chat.currentTurn) {
         chat.currentTurn.running = false;
         chat.currentTurn.durationMs = durationMs || (Date.now() - (chat.currentTurn.startedAt || chat.startedAt || Date.now()));
         for (const e of chat.currentTurn.trace || []) if (e.kind === 'step' && e.state === 'running') e.state = stepState;
       }
     };
+    if (ev.type === 'agent:state') {
+      if (!ev.turns.length && ![...chats.values()].some(chat => chat.currentTurn)) return;
+      if (ev.list) handleEvent(ev.list);
+      const creating = chats.get('__new__')?.currentTurn;
+      const made = creating && [...ev.turns, ev.lastCreation].find(t => t && t.key !== '__new__' && t.startedAt === creating.startedAt);
+      if (made && studio.find(made.key)) {
+        adoptNewChat(made.key);
+        if (activeItem === '__new__') studio.open(made.key);
+      }
+      for (const [key, chat] of chats) {
+        if (!chat.currentTurn || ev.turns.some(t => t.key === key && t.startedAt === chat.startedAt)) continue;
+        finishTurn(chat, 'done');
+        if (!chat.currentTurn.text) chat.currentTurn.text = '(Ended while disconnected)';
+        chat.currentTurn = null;
+      }
+      for (const turn of ev.turns) {
+        const chat = chatOf(turn.key);
+        if (!chat.currentTurn) handleStudioEvent({ ...turn, type: 'agent:start', [studio.kind]: turn.key });
+        chat.currentTurn.text = turn.text;
+      }
+      if (activeItem) { studio.update(); renderChat(); }
+      return;
+    }
     if (ev.type === 'agent:error') {
       if (ev.from === '__new__') adoptNewChat(ev[studio.kind]);
       const chat = chatOf(ev[studio.kind]);
@@ -680,7 +751,7 @@
       finishTurn(chat, 'done', ev.durationMs);
       if (chat.currentTurn && ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
       chat.currentTurn = null;
-      if (!ev.stopped && chat.queue.length) {
+      if (!ev.stopped && !chat.paused && chat.queue.length) {
         const next = chat.queue.shift();
         if (ev[studio.kind] === activeItem) { studio.update(); renderChat(); }
         dispatchPrompt(ev[studio.kind], next);
@@ -724,6 +795,7 @@
     if (run) {
       const chat = chatOf(activeItem);
       if (chat.running) return;
+      chat.paused = false;
       const [entry] = chat.queue.splice(Number(run.dataset.runQueue), 1);
       renderQueue();
       if (entry) dispatchPrompt(activeItem, entry);
@@ -731,7 +803,9 @@
     }
     const rm = e.target.closest('[data-unqueue]');
     if (!rm) return;
-    chatOf(activeItem).queue.splice(Number(rm.dataset.unqueue), 1);
+    const chat = chatOf(activeItem);
+    chat.queue.splice(Number(rm.dataset.unqueue), 1);
+    if (!chat.queue.length) chat.paused = false;
     renderQueue();
   });
 
