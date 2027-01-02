@@ -16,6 +16,8 @@ Item {
   property int selectedIndex: 0
   property bool cursorActive: false
   property bool clearConfirmOpen: false
+  property var markedKeys: []
+  property bool groupDeleteOnThisPress: false
   property var history: []
   property bool historyReady: false
   property bool historyLoaded: false
@@ -53,6 +55,7 @@ Item {
   function open(payloadJson) {
     root.opened = true
     root.filterText = ""
+    root.markedKeys = []
     root.selectedIndex = 0
     root.cursorActive = true
     root.disarmPointer()
@@ -62,6 +65,7 @@ Item {
 
   function close() {
     root.cancelClearHistory()
+    root.markedKeys = []
     root.opened = false
   }
 
@@ -240,6 +244,9 @@ Item {
     root.history = ClipboardHistory.clearHistory()
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
+    // Every entry is gone, so no mark can still refer to one; keeping them
+    // would route the next Delete into a group deletion that matches nothing.
+    root.markedKeys = []
     root.selectedIndex = 0
     root.cursorActive = false
     root.disarmPointer()
@@ -248,12 +255,52 @@ Item {
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
 
+  function toggleMarked(index) {
+    if (index < 0 || index >= displayModel.count) return
+    var key = String(displayModel.get(index).rowKey || "")
+    if (key === "") return
+    var next = root.markedKeys.slice()
+    var at = next.indexOf(key)
+    if (at === -1) next.push(key)
+    else next.splice(at, 1)
+    root.markedKeys = next
+  }
+
+  function removeMarkedEntries() {
+    // A mark can outlive its entry (a clear or a historyLimit eviction), so
+    // only keys still in history count; stale ones are dropped rather than
+    // letting a group deletion that would remove nothing consume Delete.
+    // With no marks there is nothing to prune or remove, so return before
+    // keying history: keying an uncached long clip hashes its full text on
+    // the UI thread, which would stall every plain Delete after a restart.
+    var marked = root.markedKeys || []
+    if (marked.length === 0) return false
+    // Collect the live keys in one pass: filtering each mark through
+    // inHistory would rescan all of history per mark on the UI thread.
+    var live = ClipboardHistory.historyKeys(root.history)
+    var keys = marked.filter(function(key) { return live[key] === true })
+    root.markedKeys = keys
+    if (keys.length === 0) return false
+    var previous = root.history
+    root.history = ClipboardHistory.removeEntries(previous, keys)
+    root.pruneRemovedImages(previous, root.history)
+    root.markedKeys = []
+    root.saveHistory()
+    if (root.history.length === 0) root.cursorActive = false
+    var remaining = ClipboardHistory.displayRows(root.history, root.filterText, 50, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber).length
+    root.selectedIndex = Math.min(root.selectedIndex, Math.max(0, remaining - 1))
+    root.disarmPointer()
+    root.rebuildDisplay(true)
+    return true
+  }
+
   function removeDisplayIndex(index) {
     if (index < 0 || index >= displayModel.count) return
 
     var row = displayModel.get(index)
     var previous = root.history
     root.history = ClipboardHistory.removeEntryAt(previous, row.historyIndex)
+    root.markedKeys = (root.markedKeys || []).filter(function(key) { return key !== String(row.rowKey || "") })
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
 
@@ -266,6 +313,14 @@ Item {
 
     root.disarmPointer()
     root.rebuildDisplay(true)
+  }
+
+  // Returns true when a marked group was removed, false when the single row
+  // under the cursor was removed instead (no live marks).
+  function deleteAt(index) {
+    if (root.removeMarkedEntries()) return true
+    root.removeDisplayIndex(index)
+    return false
   }
 
   function rebuildDisplay(preserveScroll) {
@@ -282,6 +337,7 @@ Item {
         previewImage: row.previewImage ? Util.fileUrl(row.previewImage) : "",
         path: row.path,
         mime: row.mime,
+        rowKey: ClipboardHistory.entryKey(root.history[row.index] || {}),
         historyIndex: row.index
       })
     }
@@ -326,6 +382,7 @@ Item {
 
   function setFilter(nextFilter) {
     root.filterText = nextFilter
+    root.markedKeys = []
     root.selectedIndex = 0
     root.cursorActive = true
     root.disarmPointer()
@@ -567,6 +624,9 @@ Item {
         focus: true
 
         Keys.priority: Keys.BeforeItem
+        Keys.onReleased: function(event) {
+          if (event.key === Qt.Key_Delete) root.groupDeleteOnThisPress = false
+        }
         Keys.onPressed: function(event) {
           if (root.clearConfirmOpen) {
             if (clearConfirm.handleKey(event)) event.accepted = true
@@ -580,9 +640,18 @@ Item {
           } else if (Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
             event.accepted = true
+          } else if (event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
+            // Ignore auto-repeat: each repeat would toggle the mark again, so
+            // holding the keys could flip it back off before Delete is pressed.
+            if (!event.isAutoRepeat && root.cursorActive && root.selectedIndex < displayModel.count) root.toggleMarked(root.selectedIndex)
+            event.accepted = true
           } else if (event.key === Qt.Key_Delete) {
             if (event.modifiers & Qt.ShiftModifier) root.requestClearHistory()
-            else root.removeDisplayIndex(root.selectedIndex)
+            else if (event.isAutoRepeat && root.groupDeleteOnThisPress) {
+              // Ignore repeats once the marked group has been removed by this press.
+            } else {
+              root.groupDeleteOnThisPress = root.deleteAt(root.selectedIndex)
+            }
             event.accepted = true
           } else if (event.key === Qt.Key_Up) {
             root.select(-1)
@@ -714,20 +783,33 @@ Item {
                   required property string previewText
                   required property string fullText
                   required property string previewImage
+                  required property string rowKey
 
                   readonly property bool hasCursor: root.cursorActive && index === root.selectedIndex
+                  readonly property bool marked: root.markedKeys.indexOf(rowKey) !== -1
 
                   width: ListView.view.width
                   height: root.rowHeight
                   radius: root.cornerRadius
-                  color: hasCursor ? root.selectedBackground : "transparent"
-                  fillGradient: hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
+                  color: hasCursor || marked ? root.selectedBackground : "transparent"
+                  fillGradient: hasCursor || marked ? Commons.Color.menu.selectedBackgroundGradient : null
 
                   HoverHandler { id: rowHover }
 
+                  Text {
+                    visible: row.marked
+                    anchors.left: parent.left
+                    anchors.leftMargin: Style.space(10)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "󰄬"
+                    color: root.selectedText
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.body
+                  }
+
                   Row {
                     anchors.fill: parent
-                    anchors.leftMargin: Style.space(12)
+                    anchors.leftMargin: row.marked ? Style.space(30) : Style.space(12)
                     anchors.rightMargin: deleteButton.width + Style.space(14)
                     anchors.topMargin: Style.space(8)
                     anchors.bottomMargin: Style.space(8)
@@ -764,10 +846,11 @@ Item {
                     onPositionChanged: function(mouse) {
                       root.selectFromPointer(row.index, row, mouse)
                     }
-                    onClicked: {
+                    onClicked: function(mouse) {
                       root.cursorActive = true
                       root.selectedIndex = row.index
-                      root.activateIndex(row.index)
+                      if (mouse.modifiers & Qt.ControlModifier) root.toggleMarked(row.index)
+                      else root.activateIndex(row.index)
                     }
                   }
 
@@ -867,6 +950,12 @@ Item {
                   iconText: "󰏌"
                   text: Commons.I18n.t("common.open")
                   onClicked: root.openIndex(root.selectedIndex)
+                }
+
+                PreviewAction {
+                  iconText: "󰆴"
+                  text: Commons.I18n.t("common.delete")
+                  onClicked: root.removeDisplayIndex(root.selectedIndex)
                 }
 
                 PreviewAction {
