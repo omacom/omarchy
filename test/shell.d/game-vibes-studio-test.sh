@@ -322,9 +322,14 @@ try {
   const mockBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-mock-agent-'));
   const fakeAgy = path.join(mockBin, 'agy');
   fs.writeFileSync(fakeAgy, `#!/bin/bash
+if [[ $PWD == */demo-test ]]; then
+  until [[ -f ../premature-test/index.html ]]; do sleep 0.05; done
+  exit 0
+fi
 mkdir -p "$HOME/Games/vibes/premature-test"
 printf '<!doctype html><title>Dodge</title>' > "$HOME/Games/vibes/premature-test/index.html"
 sleep 0.6
+until [[ -e $HOME/other-done ]]; do sleep 0.05; done
 printf '<!doctype html><title>Malibu Arkanoid</title>' > "$HOME/Games/vibes/premature-test/index.html"
 printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu Arkanoid."}}\\n'
 `, { mode: 0o755 });
@@ -349,6 +354,10 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
     assert.match(boot2.body, /"prefs":\{"musicMuted":true,"launcherTheme":"arcade"\}/, 'preferences must survive shell port change');
     const c2 = String(boot2.headers['set-cookie'] || '').split(';')[0];
     const t2 = boot2.body.match(/"token":"([0-9a-f]{64})"/)[1];
+    const post2 = (url, body) => req(u2.port, 'POST', url, {
+      Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2,
+      Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+    }, JSON.stringify(body));
     const { ipcToken: ipc2 } = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
     const events = [];
     let stopOtherResult = null;
@@ -366,26 +375,23 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
             for (const l of blk.split('\n')) if (l.startsWith('data: ')) {
               const ev = JSON.parse(l.slice(6));
               events.push(ev);
-              if (ev.type === 'agent:done') { sse2.destroy(); resolve(); }
+              if (ev.type === 'agent:done') {
+                if (ev.game === 'demo-test') fs.writeFileSync(path.join(tmpHome, 'other-done'), '');
+                else { sse2.destroy(); resolve(); }
+              }
             }
           }
         });
-        setTimeout(() => {
-          req(u2.port, 'POST', '/api/vibe', {
-            Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2,
-            Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-          }, JSON.stringify({ newGame: true, prompt: 'malibu arkanoid', agent: 'agy' }));
-        }, 100);
+        setTimeout(() => post2('/api/vibe', { newGame: true, prompt: 'malibu arkanoid', agent: 'agy' }), 100);
         // Opening another game via /ipc/open mid-build must NOT adopt/steal the __new__ turn.
         setTimeout(async () => {
           await req(u2.port, 'POST', '/ipc/open', {
             Host: u2.host, 'X-Vibes-IPC': ipc2, 'Content-Type': 'application/json',
           }, JSON.stringify({ open: 'demo-test' }));
-          const stopRes = await req(u2.port, 'POST', '/api/vibe/stop', {
-            Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2,
-            Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-          }, JSON.stringify({ game: 'demo-test' }));
+          const stopRes = await post2('/api/vibe/stop', { game: 'demo-test' });
           stopOtherResult = JSON.parse(stopRes.body);
+          // Finishing an edit elsewhere must leave the new game's chat with its build.
+          await post2('/api/vibe', { game: 'demo-test', prompt: 'edit', agent: 'agy' });
         }, 250);
       });
       sse2.on('error', () => {});
@@ -396,6 +402,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
     assert.equal(stopOtherResult?.stopped, false, '/ipc/open must not transfer __new__ turn onto an opened game');
     const addedEvents = events.filter(e => e.type === 'games' && Array.isArray(e.added) && e.added.includes('premature-test'));
     assert.equal(addedEvents.length, 1, 'premature-test should be added exactly once');
+    assert.equal(addedEvents[0].from, '__new__', 'the finished game must inherit the new chat');
     const addedGame = addedEvents[0].games.find(g => g.name === 'premature-test');
     assert.equal(addedGame?.title, 'Malibu Arkanoid', 'must open finished game, not premature Dodge template');
   } finally {

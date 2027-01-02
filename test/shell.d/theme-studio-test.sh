@@ -23,21 +23,22 @@ printf 'kept' >"$themes/tea-house/.git/HEAD"
 mkdir "$themes/tea-house/backgrounds/intros"
 printf 'opening' >"$themes/tea-house/backgrounds/intros/2-garden.mp4"
 
-# A stand-in agent: makes a theme and works on until it is stopped, or changes
-# the one it runs in and finishes once told to.
+# A stand-in agent asks a question before making a theme, or changes the one it runs in.
 cat >"$test_tmp/bin/claude" <<'AGENT'
 #!/bin/bash
 printf '%s\n' "$*" >>"$HOME/agent.log"
 echo '{"type":"system","session_id":"s1"}'
 if [[ $* == *"Create a new Omarchy theme"* ]]; then
+  echo '{"type":"result","result":"Which colors?"}'
+elif [[ $* == *"--resume s1"* ]]; then
   mkdir "$HOME/.config/omarchy/themes/made"
   printf 'mode = "dark"\naccent = "#112233"\n' >"$HOME/.config/omarchy/themes/made/colors.toml"
   sleep 60
 else
   sed -i 's/^accent = .*/accent = "#445566"/' colors.toml
   until [[ -e $HOME/finish ]]; do sleep 0.05; done
+  echo '{"type":"result","result":"Done"}'
 fi
-echo '{"type":"result","result":"Done"}'
 AGENT
 chmod +x "$test_tmp/bin/claude"
 
@@ -72,6 +73,8 @@ HOME="$test_tmp/home" XDG_CONFIG_HOME="" XDG_CACHE_HOME="" XDG_STATE_HOME="$test
   node --input-type=module - "$ROOT" "$themes" "$candidates" <<'NODE'
 import fs from 'node:fs';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 
@@ -356,7 +359,27 @@ blur = true
   await until(async () => (await change('set', { key: 'colors.red', value: '#aa0000' })).status === 200);
   assert.match(colors(), /^accent = "#445566"$/m);
 
-  // A new theme shows up, and is the turn's, while the agent is still working on it.
+  // Installing a theme between turns must leave the new chat waiting for its answer.
+  const install = name => {
+    fs.mkdirSync(path.join(themes, name));
+    fs.writeFileSync(path.join(themes, name, 'colors.toml'), before);
+  };
+  const events = await fetch(ready.shellOrigin + '/api/events', { headers, signal: AbortSignal.timeout(5000) });
+  const input = Readable.fromWeb(events.body);
+  await request('POST', '/api/vibe', { newTheme: true, prompt: 'a new theme', agent: 'claude' });
+  for await (const line of createInterface({ input })) {
+    if (!line.startsWith('data: ')) continue;
+    const event = JSON.parse(line.slice(6));
+    if (event.type === 'agent:done') install('installed');
+    if (event.added?.includes('installed')) {
+      input.destroy();
+      assert.equal(event.from, undefined, 'an unrelated install must not take the new chat');
+      break;
+    }
+  }
+
+  // Resume before the watcher reports another install. Only the agent's own theme is busy.
+  install('another');
   await request('POST', '/api/vibe', { newTheme: true, prompt: 'fog', agent: 'claude' });
   await until(async () => (await state()).some(t => t.name === 'made'));
   assert.equal((await request('POST', '/api/theme/set', { theme: 'made', key: 'colors.accent', value: '#abcdef' })).status, 400);

@@ -180,36 +180,29 @@ function scanItems() {
 }
 
 function adoptNewTurn(createdSlug) {
-  if (!createdSlug || activeTurns.has(createdSlug)) return false;
-  let adopted = false;
+  // A session may be waiting for an answer when something unrelated is installed.
   const turn = activeTurns.get('__new__');
-  if (turn) {
-    activeTurns.delete('__new__');
-    turn.key = createdSlug;
-    activeTurns.set(createdSlug, turn);
-    adopted = true;
-  }
+  if (!turn || !createdSlug || activeTurns.has(createdSlug)) return false;
+
+  activeTurns.delete('__new__');
+  turn.key = createdSlug;
+  activeTurns.set(createdSlug, turn);
   const sess = sessions.get('__new__');
   if (sess && !sessions.has(createdSlug)) {
     sessions.delete('__new__');
     sessions.set(createdSlug, sess);
-    adopted = true;
   }
-  return adopted;
+  return true;
 }
 
-function syncItems({ adoptNew = false } = {}) {
-  if (studio.deferNew && !adoptNew && activeTurns.has('__new__')) return { added: [], adoptedFromNew: false };
+function syncItems({ adoptNew = !studio.deferNew } = {}) {
+  if (!adoptNew && activeTurns.has('__new__')) return { added: [], adoptedFromNew: false };
 
   const ready = scanItems();
   const added = [...ready].filter(name => !knownItems.has(name));
   knownItems = ready;
 
-  let adoptedFromNew = false;
-  if (added.length && (activeTurns.has('__new__') || sessions.has('__new__'))) {
-    adoptedFromNew = adoptNewTurn(added[0]);
-  }
-  return { added, adoptedFromNew };
+  return { added, adoptedFromNew: adoptNewTurn(added[0]) };
 }
 
 // One recursive watcher on the root handles both live reload for every item and
@@ -323,6 +316,9 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
     }
     return { error: `Agent "${agent}" does not support streaming mode yet. Pick Antigravity, Claude Code, Codex, OpenCode, or Pi.` };
   }
+
+  // An install just before this prompt may still be waiting for the watcher.
+  if (isNew) knownItems = scanItems();
 
   const startedAt = Date.now();
   const turn = { proc: null, key: targetKey, stopped: false };
@@ -472,22 +468,21 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
 
       // Re-scan before finishing so a newly created item is adopted and opened
       // once the agent finishes building it (never prematurely on template copy).
-      const prevKey = turn.key;
-      const { added, adoptedFromNew } = syncItems({ adoptNew: true });
+      const { added, adoptedFromNew } = syncItems({ adoptNew: turn.key === '__new__' });
       const finalKey = turn.key;
-      const renamedFrom = adoptedFromNew && prevKey === '__new__' && finalKey !== '__new__' ? '__new__' : '';
+      const origin = adoptedFromNew ? { from: '__new__' } : {};
       activeTurns.delete(finalKey);
       if (sess.sessionId) sessions.set(finalKey, sess);
 
-      broadcast({ ...listEvent(), added, ...(renamedFrom ? { from: renamedFrom } : {}) });
+      broadcast({ ...listEvent(), added, ...origin });
 
       if (turn.stopped) {
-        turnEvent('agent:done', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, durationMs: Date.now() - startedAt });
+        turnEvent('agent:done', turn, { ...origin, stopped: true, durationMs: Date.now() - startedAt });
       } else if (code !== 0 && !responseText.trim()) {
         const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
-        turnEvent('agent:error', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), message: msg });
+        turnEvent('agent:error', turn, { ...origin, message: msg });
       } else {
-        turnEvent('agent:done', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), stopped: false, durationMs: Date.now() - startedAt });
+        turnEvent('agent:done', turn, { ...origin, stopped: false, durationMs: Date.now() - startedAt });
       }
     });
   };
