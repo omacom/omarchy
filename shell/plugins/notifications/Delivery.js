@@ -84,8 +84,9 @@ function barThickness(bar, screenName, defaultBarSize) {
   return Math.max(0, size)
 }
 
-// The deck hangs from the top-right corner, so it clears the bar only on the
-// two edges it touches.
+// The gap the deck keeps from each edge, plus the bar's room on the edge it
+// sits on. On a narrow screen a card can reach the edge across from its corner,
+// so both sides count.
 function deckMargins(barPosition, thickness, gap) {
   var position = String(barPosition || "top")
   var edge = Number(gap)
@@ -98,4 +99,12 @@ function deckMargins(barPosition, thickness, gap) {
     bottom: (position === "bottom" ? bar : 0) + edge,
     left: (position === "left" ? bar : 0) + edge
   }
+}
+
+// The widest a card may be on a screen: `widest`, unless the screen is too
+// narrow to hold it between the deck's left and right margins.
+function cardWidthLimit(widest, screenWidth, margins) {
+  var room = Number(screenWidth) - Number(margins && margins.left) - Number(margins && margins.right)
+  if (!isFinite(room) || room <= 0) return widest
+  return Math.max(1, Math.min(widest, Math.floor(room)))
 }

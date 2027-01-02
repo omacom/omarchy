@@ -369,6 +369,13 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.equal(Delivery.barThickness(null, 'plain', 28), 28)
   for (const position of ['top', 'right', 'bottom', 'left'])
     assert.deepEqual({ ...Delivery.deckMargins(position, 26, 10) }, { top: 10, right: 10, bottom: 10, left: 10, [position]: 36 }, position)
+
+  // A card never runs off the left edge of a screen narrower than it.
+  assert.equal(Delivery.cardWidthLimit(380, 1920, { left: 10, right: 10 }), 380)
+  assert.equal(Delivery.cardWidthLimit(380, 320, { left: 10, right: 10 }), 300)
+  assert.equal(Delivery.cardWidthLimit(380, 320, { left: 36, right: 10 }), 274)
+  assert.equal(Delivery.cardWidthLimit(380, 320.5, { left: 10, right: 10 }), 300)
+  assert.equal(Delivery.cardWidthLimit(380, 0, { left: 10, right: 10 }), 380)
 }
 
 // --------------------------------------------------- Service.qml functions
