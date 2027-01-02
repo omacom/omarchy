@@ -1,7 +1,6 @@
 [Unit]
 Description=Omarchy OpenSSH agent
 Documentation=man:ssh-agent(1)
-PartOf=graphical-session.target
 
 [Service]
 Type=simple
@@ -15,4 +14,6 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-WantedBy=graphical-session.target
+# Start with the user manager, not just the graphical session, so the agent
+# is also available to SSH-only logins before a desktop session opens.
+WantedBy=default.target

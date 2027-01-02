@@ -31,11 +31,13 @@ user_mimeapps_lists=(
   "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
   "${XDG_DATA_HOME:-$HOME/.local/share}/applications/mimeapps.list"
 )
+# Only redirect PDF entries. Evince and Papers also handled DjVu, PS, and
+# other formats that Omadoc rejects; Evince stays installed for those.
 for user_mimeapps in "${user_mimeapps_lists[@]}"; do
   if [[ -f $user_mimeapps ]]; then
     sed --follow-symlinks -i \
-      -e 's/org\.gnome\.Papers\.desktop/omadoc.desktop/g' \
-      -e 's/org\.gnome\.Evince\.desktop/omadoc.desktop/g' \
+      -e '/^application\/pdf=/ s/org\.gnome\.Papers\.desktop/omadoc.desktop/g' \
+      -e '/^application\/pdf=/ s/org\.gnome\.Evince\.desktop/omadoc.desktop/g' \
       "$user_mimeapps"
   fi
 done

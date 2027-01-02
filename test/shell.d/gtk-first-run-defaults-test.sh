@@ -67,15 +67,15 @@ grep -Fxq 'gtk-enable-primary-paste=true' <(settings gtk-4.0) || fail "paste def
 [[ $(cat "$DCONF_STATE" 2>/dev/null) == true ]] || fail "paste default seeds dconf for the portal" "$(cat "$DCONF_STATE" 2>/dev/null)"
 pass "first run seeds the middle-click paste default in settings.ini and dconf"
 
-# A choice in settings.ini is left alone, dconf included.
+# A choice in settings.ini is mirrored into dconf so GTK 4's portal sees it.
 reset
 mkdir -p "$XDG_CONFIG_HOME/gtk-3.0" "$XDG_CONFIG_HOME/gtk-4.0"
 printf '%s\n' '[Settings]' 'gtk-enable-primary-paste=false' >"$XDG_CONFIG_HOME/gtk-3.0/settings.ini"
 printf '%s\n' '[Settings]' 'gtk-enable-primary-paste=false' >"$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
 bash "$leaf"
-[[ ! -e $DCONF_STATE ]] || fail "a settings.ini choice keeps dconf untouched" "$(cat "$DCONF_STATE")"
+[[ $(cat "$DCONF_STATE" 2>/dev/null) == false ]] || fail "a settings.ini choice is mirrored into dconf for the portal" "$(cat "$DCONF_STATE" 2>/dev/null)"
 grep -Fxq 'gtk-enable-primary-paste=false' <(settings gtk-3.0) || fail "a settings.ini choice is preserved" "$(settings gtk-3.0)"
-pass "first run leaves an existing settings.ini paste choice alone"
+pass "first run mirrors a settings.ini paste choice into dconf for GTK 4"
 
 # A choice in dconf is left alone, and nothing is seeded into settings.ini.
 reset
@@ -96,14 +96,14 @@ pass "first run does not re-seed over an existing dconf value"
 
 leaf="$ROOT/install/user/first-run/gtk-print-preview.sh"
 
-# Omadoc present, no command chosen: the preview points at Omadoc.
+# Omadoc present, no command chosen: the preview points at the Omadoc wrapper.
 reset
 printf '#!/bin/bash\nexit 0\n' >"$stubs/omadoc"
 chmod +x "$stubs/omadoc"
 bash "$leaf"
-grep -Fxq 'gtk-print-preview-command=omadoc %f' <(settings gtk-3.0) || fail "print preview seeds GTK 3" "$(settings gtk-3.0)"
-grep -Fxq 'gtk-print-preview-command=omadoc %f' <(settings gtk-4.0) || fail "print preview seeds GTK 4" "$(settings gtk-4.0)"
-pass "first run points the GTK print preview at Omadoc"
+grep -Fxq 'gtk-print-preview-command=omarchy-print-preview %f' <(settings gtk-3.0) || fail "print preview seeds GTK 3" "$(settings gtk-3.0)"
+grep -Fxq 'gtk-print-preview-command=omarchy-print-preview %f' <(settings gtk-4.0) || fail "print preview seeds GTK 4" "$(settings gtk-4.0)"
+pass "first run points the GTK print preview at the Omadoc wrapper"
 
 # A user's own command wins.
 reset

@@ -85,8 +85,9 @@ run_first_run_step "hide GTK window buttons" \
   bash "$OMARCHY_PATH/install/user/first-run/gtk-window-buttons.sh"
 # Provisioning applies the theme headlessly, without a session bus, so the
 # settings portal still serves GNOME's defaults until the GNOME side runs here.
-run_first_run_step "set GNOME theme" \
-  omarchy-theme-set-gnome
+# Not a step: an administrator may lock a dconf key, and that choice shouldn't
+# rerun first-run at every login. The next theme switch tries again.
+omarchy-theme-set-gnome || log_first_run "Could not set the GNOME theme (a dconf key may be locked)"
 run_first_run_step "set GTK theme" \
   omarchy-theme-set-gtk
 run_first_run_step "set GTK primary paste" \

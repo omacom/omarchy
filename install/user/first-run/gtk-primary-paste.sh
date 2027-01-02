@@ -5,21 +5,34 @@
 # chosen a value in any store GTK reads: GTK 3 reads settings.ini, while GTK 4
 # on Wayland reads the settings portal, which serves org.gnome.desktop.interface
 # from dconf and overrides settings.ini. Theme switches never touch the key.
+#
+# A value in settings.ini but not dconf still leaves GTK 4 on the schema
+# default, so mirror the settings.ini choice into dconf for the portal.
 
 set -euo pipefail
 
-chosen=0
-if [[ -n $(dconf read /org/gnome/desktop/interface/gtk-enable-primary-paste 2>/dev/null) ]]; then
-  chosen=1
+dconf_value=$(dconf read /org/gnome/desktop/interface/gtk-enable-primary-paste 2>/dev/null || true)
+
+if [[ -n $dconf_value ]]; then
+  # The user already chose through dconf; the portal serves it to GTK 4.
+  # Leave every store as the user set it.
+  exit 0
 fi
-for version in gtk-3.0 gtk-4.0; do
-  if [[ -n $(omarchy-gtk-settings get "$version" gtk-enable-primary-paste) ]]; then
-    chosen=1
-  fi
+
+ini_value=""
+for version in gtk-4.0 gtk-3.0; do
+  ini_value=$(omarchy-gtk-settings get "$version" gtk-enable-primary-paste)
+  [[ -n $ini_value ]] && break
 done
 
-if (( chosen == 0 )); then
-  # Best-effort: a chroot has no session bus to write dconf through.
+if [[ -n $ini_value ]]; then
+  # The user chose in settings.ini but dconf is unset; GTK 4 would fall back
+  # to the schema default and ignore the settings.ini choice. Mirror it into
+  # dconf so the portal serves the same value. Best-effort: a chroot has no
+  # session bus to write dconf through.
+  gsettings set org.gnome.desktop.interface gtk-enable-primary-paste "$ini_value" 2>/dev/null || true
+else
+  # Nothing chosen anywhere: seed the default in every store GTK reads.
   gsettings set org.gnome.desktop.interface gtk-enable-primary-paste true 2>/dev/null || true
   omarchy-gtk-settings gtk-3.0 gtk-enable-primary-paste=true
   omarchy-gtk-settings gtk-4.0 gtk-enable-primary-paste=true

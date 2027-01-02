@@ -14,6 +14,13 @@ fi
 
 omarchy-pkg-drop qtengine qtengine-qt5
 
+# qtengine is gone; point existing sessions at qt6ct now rather than waiting
+# for the next Hyprland start. hl.env in envs.lua only reaches the compositor,
+# and autostart.lua exports to the user manager only on hyprland.start, so
+# apps launched from an already-running terminal would still request qtengine.
+systemctl --user set-environment QT_QPA_PLATFORMTHEME=qt6ct 2>/dev/null || true
+dbus-update-activation-environment --systemd QT_QPA_PLATFORMTHEME=qt6ct 2>/dev/null || true
+
 # The staged palette remains available even when the user has hidden its
 # theme source. Generate only the Qt palette from that data; refreshing the
 # removed source would make this migration fail on those systems.
