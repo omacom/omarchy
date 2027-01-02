@@ -1275,6 +1275,18 @@ run_provisioning() {
     log_step "LUKS re-key complete"
   fi
 
+  # Fresh users inherit every migration marker through /etc/skel, so the LUKS
+  # trim migration never runs for them. First-boot encryption opens root without
+  # allow-discards and writes a luks-only crypttab entry; persist the LUKS2
+  # header flags while root is open, so the next boot passes discards and the
+  # weekly timer reaches the drive.
+  if encrypted_install; then
+    local home
+    home=$(getent passwd "$username" | cut -d: -f6)
+    HOME="${home:-/root}" bash -euo pipefail "$OMARCHY_PATH/migrations/1796424900.sh" ||
+      log_step "could not set up TRIM on the LUKS root"
+  fi
+
   # Bind disk encryption to this computer's TPM 2.0 chip when present and stage
   # the 256-bit recovery key for the first-login overlay (~1.5s, no extra UKI
   # rebuild since omarchy-splash already bundles the TPM2 runtime). Failures
