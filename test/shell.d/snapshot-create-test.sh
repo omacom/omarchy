@@ -81,6 +81,71 @@ grep -qFx 'snapper -c root cleanup number' "$test_tmp/calls.log" ||
   fail "snapshot create prunes older snapshots"
 pass "snapshot create snapshots every configured Snapper config"
 
+# PAM messages on sudo's stdout (e.g. fingerprint prompt/timeout) precede the
+# CSV header and must not be parsed as config names, while CSV-quoted subvolume
+# paths containing commas must still be snapshotted.
+cat >"$fake_bin/snapper" <<'STUB'
+#!/bin/bash
+printf 'snapper %s\n' "$*" >>"$TEST_LOG"
+if [[ $* == *"list-configs"* ]]; then
+  echo "Place your right index finger on the fingerprint reader"
+  echo "Verification timed out"
+  echo "config,subvolume"
+  echo "root,/"
+  echo 'data,"/mnt/data,backup"'
+elif [[ $* == *" create "*" -p" ]]; then
+  echo 10
+fi
+STUB
+chmod +x "$fake_bin/snapper"
+
+: >"$test_tmp/calls.log"
+TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create >/dev/null
+
+! grep -qF 'Verification timed out' "$test_tmp/calls.log" ||
+  fail "snapshot create ignores PAM messages on sudo stdout" "$(cat "$test_tmp/calls.log")"
+grep -qFx 'snapper -c root create -c number -d 4.0.0 -p' "$test_tmp/calls.log" ||
+  fail "snapshot create still snapshots root after PAM noise" "$(cat "$test_tmp/calls.log")"
+grep -qFx 'snapper -c data create -c number -d 4.0.0 -p' "$test_tmp/calls.log" ||
+  fail "snapshot create snapshots configs with CSV-quoted subvolume paths" "$(cat "$test_tmp/calls.log")"
+pass "snapshot create ignores PAM stdout noise and handles quoted CSV subvolume paths"
+
+# A failing list-configs command must fail without reporting no configs.
+cat >"$fake_bin/snapper" <<'STUB'
+#!/bin/bash
+printf 'snapper %s\n' "$*" >>"$TEST_LOG"
+if [[ $* == *"list-configs"* ]]; then
+  exit 1
+fi
+STUB
+chmod +x "$fake_bin/snapper"
+
+: >"$test_tmp/calls.log"
+set +e
+stderr=$(TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create 2>&1 >/dev/null)
+status=$?
+set -e
+
+(( status != 0 )) || fail "snapshot create fails when list-configs exits non-zero"
+! grep -qF 'No Snapper configs found' <<<"$stderr" ||
+  fail "snapshot create does not misreport list-configs failure as no configs" "$stderr"
+pass "snapshot create propagates list-configs failure without claiming no configs"
+
+# Restore standard snapper stub for subsequent tests.
+cat >"$fake_bin/snapper" <<'STUB'
+#!/bin/bash
+printf 'snapper %s\n' "$*" >>"$TEST_LOG"
+if [[ $* == *"list-configs"* ]]; then
+  echo "config,subvolume"
+  echo "root,/"
+elif [[ $* == *" create "*" -p" ]]; then
+  echo 9
+fi
+STUB
+chmod +x "$fake_bin/snapper"
+
 # On systemd-boot an update only goes ahead once its rollback point boots: the
 # new root snapshot must have an entry after the sync.
 printf '#!/bin/bash\necho systemd-boot\n' >"$fake_bin/omarchy-boot-backend"

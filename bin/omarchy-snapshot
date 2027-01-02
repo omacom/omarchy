@@ -46,8 +46,18 @@ create)
   # The description is just a label, so never let it abort the snapshot.
   DESC="$(omarchy-version 2>/dev/null || echo unknown)"
 
-  # Get existing snapper config names from CSV output
-  mapfile -t CONFIGS < <(sudo snapper --csvout list-configs | awk -F, 'NR>1 {print $1}')
+  # Get existing snapper config names from CSV output.
+  # Only parse rows after the CSV header so PAM messages on sudo's stdout
+  # (e.g. fingerprint timeout) are never treated as config names, while still
+  # accepting CSV-quoted subvolume paths.
+  configs_output=$(sudo snapper --csvout list-configs)
+  mapfile -t CONFIGS < <(awk -F, '
+    !header {
+      if ($0 == "config,subvolume") header = 1
+      next
+    }
+    $1 != "" && $1 !~ /[[:space:]]/ && $2 ~ /^"?\// { print $1 }
+  ' <<<"$configs_output")
 
   # Snapper installed but unconfigured snapshots nothing. Staying quiet here
   # reads as a successful snapshot, so the next update looks recoverable when
