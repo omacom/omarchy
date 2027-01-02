@@ -48,6 +48,7 @@ Item {
   property bool stayAwakeStateLoaded: false
   property bool hasPendingStayAwakePersist: false
   property bool pendingStayAwakePersist: false
+  property bool stayAwakeStateRefreshPending: false
   property bool idledThisCycle: false
   property bool screensaverStartedThisCycle: false
   property bool blanked: false
@@ -244,7 +245,13 @@ Item {
   }
 
   function refreshStayAwakeState() {
-    if (!stayAwakeStateProbe.running) stayAwakeStateProbe.running = true
+    if (stayAwakeStateProbe.running) {
+      root.stayAwakeStateRefreshPending = true
+      return
+    }
+
+    root.stayAwakeStateRefreshPending = false
+    stayAwakeStateProbe.running = true
   }
 
   function applyStayAwake(value, persist, reason) {
@@ -387,9 +394,17 @@ Item {
     id: stayAwakeStateProbe
     command: ["bash", "-c", "mkdir -p \"$HOME/.local/state/omarchy/indicators\"; if [[ -f $HOME/.local/state/omarchy/indicators/stay-awake ]]; then echo yes; else echo no; fi"]
     stdout: SplitParser {
-      onRead: function(line) { root.applyStayAwake(String(line).trim() === "yes", false, "state-file") }
+      onRead: function(line) {
+        // The line was read before a newer choice or file change. Applying it
+        // would undo that; the exit handler reads the marker again.
+        if (stayAwakeStateWriter.running || root.hasPendingStayAwakePersist || root.stayAwakeStateRefreshPending) return
+        root.applyStayAwake(String(line).trim() === "yes", false, "state-file")
+      }
     }
-    onExited: function() { stayAwakeStateDirWatcher.reload() }
+    onExited: function() {
+      stayAwakeStateDirWatcher.reload()
+      if (root.stayAwakeStateRefreshPending) root.refreshStayAwakeState()
+    }
   }
 
   Process {
