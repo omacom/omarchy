@@ -5,5 +5,5 @@ Exec=omarchy-launch-webapp https://www.bilibili.com/
 StartupWMClass=chrome-www.bilibili.com__-Default
 Terminal=false
 Type=Application
-Icon=bilibili
+Icon=omarchy-bilibili
 StartupNotify=true
