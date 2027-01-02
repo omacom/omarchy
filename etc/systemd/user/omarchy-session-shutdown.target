@@ -1,5 +1,5 @@
 [Unit]
-Description=Shutdown Omarchy graphical session
+Description=Omarchy graphical session shutdown
 DefaultDependencies=no
 Conflicts=graphical-session-pre.target graphical-session.target xdg-desktop-autostart.target omarchy-session.target omarchy-hyprland.service
 After=graphical-session-pre.target graphical-session.target xdg-desktop-autostart.target omarchy-session.target omarchy-hyprland.service

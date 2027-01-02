@@ -64,7 +64,7 @@ ShellRoot {
   function portalChecks() {
     check(panel.hasCaptivePortal && panel.restricted, "native portal activates restricted mode")
     check(panel.testButton.visible, "portal button visible")
-    check(panel.testButton.text === "Sign into network", "prominent action label")
+    check(panel.testButton.text === Commons.I18n.t("network.openCaptivePortal"), "prominent action label")
     check(panel.icon === "󰤩" && panel.testBarButton.active, "blocked bar icon and warning color")
     check(panel.testMeta.text === "" && !panel.testMeta.visible, "hero leaves the portal to the sign-in button instead of the cheerful connection phrase")
     check(panel.testTitle.text === "Guest Wi-Fi", "connected SSID survives missing route details")

@@ -50,7 +50,8 @@ wait_until "clipboard selection restores test text" 15 bash -c '[[ $(wl-paste --
 # Exercise the system branch without invoking any destructive action.
 omarchy-shell shell summon omarchy.menu '{"menu":"system"}' >/dev/null
 wait_until "system menu opens" 15 layer_on_overlay "omarchy-menu"
-wait_until "system menu content is visible" 15 screen_contains "Shutdown"
+shutdown_label=$(jq -er '."system.shutdown".label' "$OMARCHY_PATH/default/i18n/en/menu.json")
+wait_until "system menu content is visible" 15 screen_contains "$shutdown_label"
 screenshot "success-system-menu"
 wtype -k Escape
 wait_until "system menu closes" 15 layer_absent "omarchy-menu"

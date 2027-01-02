@@ -9,7 +9,7 @@ If you'd rather stay in the terminal, `nmtui` gives you the same controls, and t
 Hotels, airports, and coffee shops often let you join their Wi-Fi but block the internet until you've signed in or accepted their terms on a web page. Omarchy notices when a network does this.
 
 1. Connect to the network as usual from the network panel (`Super + Ctrl + N`).
-2. The network is marked _Sign-in required_, and the panel shows a _Sign into network_ button. Click it.
+2. The network is marked _Sign-in required_, and the panel shows a _Sign in to network_ button. Click it.
 3. The network's sign-in page opens in a small floating window. Sign in or accept the terms.
 4. The window closes by itself once you're online.
 

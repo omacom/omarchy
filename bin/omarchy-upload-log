@@ -24,7 +24,7 @@ if command -v fastfetch &>/dev/null; then
     echo ""
   } >"$SYSTEM_INFO"
 else
-  # Fallback to basic info if fastfetch isn't available
+  # Fall back to basic info if fastfetch isn't available
   {
     echo "========================================="
     echo "SYSTEM INFORMATION"

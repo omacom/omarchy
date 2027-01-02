@@ -122,7 +122,7 @@ func cmdSet(args []string, cio cmdIO) error {
 	previousTheme := readTrimmed(currentNamePath)
 	rememberCurrentThemeBackground(previousTheme, currentBGLink, bgStatePath)
 
-	// Setup clean next-theme staging directory and discard it if we abort before swap.
+	// Set up clean next-theme staging directory and discard it if we abort before swap.
 	if err := os.RemoveAll(nextTheme); err != nil {
 		return err
 	}

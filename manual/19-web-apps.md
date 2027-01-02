@@ -12,7 +12,7 @@ If you wish to remove a web app, just go to _Remove > Web App_ in the Omarchy me
 
 Two things to know:
 
-- It's best to log into all your accounts using a regular browser before using the web apps. The frameless window doesn't work well with 1Password, so it's easier to be logged in already.
+- It's best to log in to all your accounts using a regular browser before using the web apps. The frameless window doesn't work well with 1Password, so it's easier to be logged in already.
 - When you're in a web app, you can copy the current URL to the clipboard using `Alt + Shift + L`.
 
 ## The web apps that come installed

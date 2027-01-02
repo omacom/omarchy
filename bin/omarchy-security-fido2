@@ -113,7 +113,7 @@ setup_fido2() {
     fi
 
     sudo install -d -m 755 -o root -g root "$authdir"
-    echo -e "\e[32m\nLet's setup your device by confirming on the device now.\e[0m"
+    echo -e "\e[32m\nLet's set up your device by confirming on the device now.\e[0m"
     if [[ ${REGISTRATION_FLAGS[0]:-} == "-N" ]]; then
       echo -e "Enter your key's PIN when asked, then touch the key when it lights up...\n"
     else
