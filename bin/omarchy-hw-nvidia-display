@@ -25,14 +25,17 @@ drm_path="${OMARCHY_DRM_PATH:-/sys/class/drm}"
 
 shopt -s nullglob
 
-configured_vendor=""
 IFS=: read -ra configured <<<"${AQ_DRM_DEVICES-}"
 for entry in "${configured[@]}"; do
   device=$(readlink -e -- "$entry") || continue
-  vendor_file="$drm_path/${device##*/}/device/vendor"
-  if [[ -f $vendor_file ]]; then
-    configured_vendor=$(< "$vendor_file")
-    break
+  card="$drm_path/${device##*/}"
+  [[ -d $card ]] || continue
+
+  # Virtual cards such as vkms have no PCI vendor but still take precedence.
+  if [[ -r $card/device/vendor && $(< "$card/device/vendor") == "0x10de" ]]; then
+    exit 0
+  else
+    exit 1
   fi
 done
 
@@ -73,13 +76,7 @@ for device in "$pci_devices_path"/*; do
   fi
 done
 
-if [[ -n $configured_vendor ]]; then
-  if [[ $configured_vendor == "0x10de" ]]; then
-    exit 0
-  else
-    exit 1
-  fi
-elif (( nvidia_panels > other_panels )); then
+if (( nvidia_panels > other_panels )); then
   exit 0
 elif (( other_panels > nvidia_panels )); then
   exit 1

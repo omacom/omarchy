@@ -54,3 +54,8 @@ printf '0\n' >"$tmp_dir/pci/nvidia/boot_vga"
 assert_display "an NVIDIA panel takes precedence over an AMD boot GPU" 0
 AQ_DRM_DEVICES="$tmp_dir/dev/card2" \
   assert_display "an explicit AMD GPU takes precedence over an NVIDIA panel" 1
+
+touch "$tmp_dir/dev/card0"
+mkdir -p "$tmp_dir/drm/card0/device"
+AQ_DRM_DEVICES="$tmp_dir/dev/card0:$tmp_dir/dev/card11" \
+  assert_display "a primary card without a PCI vendor does not inherit NVIDIA settings" 1
