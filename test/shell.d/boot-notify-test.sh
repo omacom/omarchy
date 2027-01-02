@@ -65,3 +65,35 @@ printf 'notice_id=9\nnotice_key=finishInstallFailed\nnotice_arg=\n' >"$test_tmp/
 notify || fail "the notifier runs with a switch notice waiting"
 [[ ! -s $test_tmp/calls ]] || fail "a boot loader switch notice is not a notification" "$(cat "$test_tmp/calls")"
 pass "the boot loader switch's notices are left to the setup terminal"
+
+for arg in 'rootflags=subvol=@/.snapshots/12/snapshot-backup' 'otherrootflags=subvol=@/.snapshots/12/snapshot' 'rootflags=othersubvol=@/.snapshots/12/snapshot'; do
+  echo "$arg rw" >"$test_tmp/cmdline"
+  notify || fail "the notifier handles a similar boot argument"
+  [[ ! -s $test_tmp/calls ]] || fail "a partial match must not offer to restore snapshot 12" "$arg"
+done
+
+for flags in 'subvol=@/.snapshots/12/snapshot' 'compress=zstd,subvol=/@/.snapshots/12/snapshot,noatime' 'subvol=@/.snapshots/12/snapshot rw'; do
+  : >"$test_tmp/calls"
+  echo "root=UUID=1 rootflags=$flags" >"$test_tmp/cmdline"
+  notify || fail "the notifier handles a snapshot boot"
+  grep -q 'omarchy-snapshot restore 12$' "$test_tmp/calls" || fail "a snapshot boot offers to restore the right snapshot" "$flags"
+done
+pass "the restore offer requires a complete snapshot subvolume name"
+
+# An unnumbered restore should recognize the same snapshot boots as the notifier.
+sed "s|/proc/cmdline|$test_tmp/cmdline|g" "$ROOT/bin/omarchy-snapshot" >"$test_tmp/snapshot"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-cmd-missing"
+printf '#!/bin/bash\necho systemd-boot\n' >"$test_tmp/bin/omarchy-boot-backend"
+printf '#!/bin/bash\n[[ $1 == choose ]] && echo 8\n' >"$test_tmp/bin/gum"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/sudo"
+chmod +x "$test_tmp/bin/"*
+printf 'snapshot-8\tSnapshot 8\tExample\n' >"$test_tmp/store/entries"
+
+restore_prompt() {
+  echo "rootflags=subvol=@/.snapshots/12/$1 rw" >"$test_tmp/cmdline"
+  PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" bash "$test_tmp/snapshot" restore || true
+}
+
+[[ $(restore_prompt snapshot-backup) == "snapshot.restoreExplain 8" ]] || fail "a different subvolume leaves the restore choice to the user"
+[[ $(restore_prompt snapshot) == "snapshot.restoreExplain 12" ]] || fail "a snapshot boot defaults to the booted snapshot"
+pass "the restore prompt only defaults to a complete snapshot subvolume"

@@ -24,7 +24,7 @@ backend=$(omarchy-boot-backend)
 
 # The snapshot the running system was booted from, if any.
 booted_snapshot() {
-  sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' /proc/cmdline
+  sed -nE 's#^(.* )?rootflags=([^ ]*,)?subvol=[^ ,]*/\.snapshots/([0-9]+)/snapshot([ ,].*)?$#\3#p' /proc/cmdline
 }
 
 # entries: PROFILE-ID <TAB> ENTRY-ID <TAB> TITLE, written by omarchy-boot-sync.

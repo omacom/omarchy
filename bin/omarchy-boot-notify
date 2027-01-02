@@ -34,7 +34,7 @@ for _ in $(seq 120); do
   sleep 1
 done
 
-snapshot=$(sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' "$PROC_CMDLINE")
+snapshot=$(sed -nE 's#^(.* )?rootflags=([^ ]*,)?subvol=[^ ,]*/\.snapshots/([0-9]+)/snapshot([ ,].*)?$#\3#p' "$PROC_CMDLINE")
 notice_id=$(state_get notice_id)
 # The boot loader switch's notices are the setup terminal's to show.
 [[ $(state_get notice_key) == restore* ]] || notice_id=""
