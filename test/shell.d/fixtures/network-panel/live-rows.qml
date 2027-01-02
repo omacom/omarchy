@@ -189,14 +189,17 @@ ShellRoot {
       home.connected = true
     },
     function() {
-      panel.bandAvailable = ["2.4", "5"]
-      panel.bandSelected = "5"
       panel.bandAutoFocused = true
       panel.focusSection = "band"
       panel.cursorActive = true
       panel.openPasswordPrompt("Home")
     },
     function() {
+      // Set the fixture's band list in the same step as the assertion: the
+      // stubbed `omarchy-network-band` reply can land between 100ms steps and
+      // would otherwise overwrite it with an empty list.
+      panel.bandAvailable = ["2.4", "5"]
+      panel.bandSelected = "5"
       var pill = findDescendant(panel.testBandRow, function(item) { return item.band === "5" })
       check(pill !== null, "band pill delegate is instantiated")
       if (pill) {
