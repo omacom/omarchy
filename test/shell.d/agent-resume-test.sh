@@ -4,6 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$SHELL_TEST_DIR/agents-core.sh"
+unset HERMES_HOME
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -254,7 +255,7 @@ tui_out=$(cat "$tui_log")
   fail "codex --continue passes --last and full prompt after --" "$tui_out"
 pass "codex --continue passes multi-line --prompt-file and off is idempotent"
 
-# Session/continue flags across pi, opencode, kilo, and fresh-session hermes
+# Session/continue flags across pi, opencode, kilo, and Hermes
 rm -f "$tui_log"
 run_resume set --agent pi --session pi-1 --dir "$work_dir" --prompt "Check GPU" >/dev/null
 run_resume run
@@ -276,15 +277,74 @@ run_resume run
 rm -f "$tui_log"
 run_resume set --agent hermes --dir "$work_dir" --prompt "Verify audio" >/dev/null
 run_resume run
-[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent env -u HERMES_SESSION_SOURCE hermes chat --yolo --tui --query=Verify\\ audio "* ]] ||
+[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent env -u HERMES_SESSION_SOURCE hermes --profile default chat --yolo --tui --query=Verify\\ audio "* ]] ||
   fail "hermes opens fresh session through omarchy-agent" "$(cat "$tui_log")"
 pass "pi, opencode, kilo, and hermes launch with exact flags through omarchy-agent"
+
+mkdir -p "$test_home/.hermes/profiles/work"
+touch "$test_home/.hermes/profiles/work/config.yaml"
+printf 'work\n' >"$test_home/.hermes/active_profile"
+run_resume set --agent hermes --session 's 1' --dir "$work_dir" --prompt '--profile other' >/dev/null
+printf 'default\n' >"$test_home/.hermes/active_profile"
+[[ $(run_resume status --json | jq -r '.profile') == "work" ]] || fail "pins the active Hermes profile when arming"
+run_resume run
+[[ $(<"$tui_log") == *"hermes --profile work chat --tui --resume=s\\ 1 --in=$work_dir --query=--profile\\ other "* ]] ||
+  fail "Hermes resumes the pinned session in the saved workspace with one literal query" "$(<"$tui_log")"
+
+run_resume set --agent hermes --session existing --provider custom --model lab/model >/dev/null
+run_resume run
+[[ $(<"$tui_log") == *"hermes --profile default chat --resume=existing " ]] ||
+  fail "a named session keeps its own launch policy and directory unless specified" "$(<"$tui_log")"
+
+run_resume set --agent hermes --profile work --provider custom --model lab/model --dir "$work_dir" >/dev/null
+[[ $(run_resume status) == *"profile:  work"*"model:    lab/model"*"provider: custom"* ]] || fail "status names the Hermes route"
+run_resume run
+[[ $(<"$tui_log") == *"PWD=$work_dir"*"hermes --profile work chat --yolo --provider=custom --model=lab/model " ]] ||
+  fail "a fresh login chat uses the requested route" "$(<"$tui_log")"
+
+run_resume set --agent hermes --profile work --provider custom --model lab/model --continue --dir "$work_dir" --every-login >/dev/null
+run_resume status --json | jq -e '.profile == "work" and .provider == "" and .model == ""' >/dev/null ||
+  fail "a continued chat does not advertise new-session overrides"
+python3 -I - "$test_home/.hermes/profiles/work/state.db" "$work_dir" <<'PY'
+import sqlite3, sys
+
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute('CREATE TABLE sessions(id, cwd, source, message_count, started_at, last_activity_at)')
+    db.execute('CREATE TABLE messages(session_id, timestamp)')
+    db.execute("INSERT INTO sessions VALUES ('other', ?, 'tui', 3, 1900000001, NULL)", (sys.argv[2] + '2',))
+    db.execute("INSERT INTO sessions VALUES ('saved', ?, 'cli', 1, 1900000000, NULL)", (sys.argv[2],))
+PY
+run_resume run
+[[ $(<"$tui_log") == *"hermes --profile work chat --resume=saved --in=$work_dir "* ]] ||
+  fail "Hermes continues in the saved workspace without opening OpenCode" "$(<"$tui_log")"
+for latest in latest ' Latest '; do
+  (cd "$work_dir" && run_resume set --agent hermes --profile work --session "$latest" >/dev/null)
+  jq -e --arg dir "$work_dir" '.dir == $dir and .continue_last and .session == ""' "$state_file" >/dev/null ||
+    fail "Hermes latest saves the arming directory as a continuation"
+  : >"$tui_log"
+  run_resume run
+  [[ $(<"$tui_log") == *"PWD=$work_dir"*"hermes --profile work chat --resume=saved --in=$work_dir "* ]] ||
+    fail "Hermes latest reopens the saved project from a different directory"
+done
+(cd "$test_home" && run_resume set --agent hermes --session latest >/dev/null)
+jq -e --arg home "$test_home" '.dir == $home' "$state_file" >/dev/null || fail "Hermes does not replace home with Work"
+jq '.session = "latest" | .continue_last = false | .dir = ""' "$state_file" >"$state_file.old"
+mv "$state_file.old" "$state_file"
+: >"$tui_log"
+! run_resume run 2>/dev/null || fail "rejects a legacy Hermes latest record with no folder"
+[[ ! -s $tui_log ]] || fail "does not open a fallback chat at login"
+run_resume set --agent hermes --profile work --continue --dir "$work_dir" --every-login >/dev/null
+! run_resume set --agent hermes --profile absent --continue 2>/dev/null || fail "does not arm a missing profile"
+! run_resume set --agent pi --profile work 2>/dev/null || fail "does not drop a Hermes profile on another agent"
+run_resume --active || fail "invalid Hermes route leaves the previous arming intact"
+run_resume off >/dev/null
+pass "Hermes login resumes keep the profile and workspace and leave the route to the session"
 
 # Validation rejects bad agent/flags and preserves earlier arming if systemctl enable fails
 ! run_resume set --agent cluade --prompt "bad" 2>/dev/null || fail "rejects unknown agent name at set time"
 ! run_resume set --session a --continue 2>/dev/null || fail "rejects --session with --continue"
 ! run_resume set --prompt "a" --prompt-file "$prompt_file" 2>/dev/null || fail "rejects --prompt with --prompt-file"
-! run_resume set --agent hermes --session s1 --prompt "bad" 2>/dev/null || fail "rejects --session for unsupported harness"
+! run_resume set --agent muse --session s1 --prompt "bad" 2>/dev/null || fail "rejects --session for unsupported harness"
 
 run_resume set --agent agy --session keep-me --dir "$work_dir" --prompt "Keep this" >/dev/null
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=true run_resume set --agent claude --prompt "fail" 2>/dev/null || fail "fails when systemctl enable fails"
@@ -304,6 +364,50 @@ printf '%s\n' "$*" >"$OMARCHY_TEST_DESKTOP_LOG"
 exit "${OMARCHY_TEST_DESKTOP_RC:-0}"
 SH
 chmod +x "$mock_bin/omarchy-agent-desktop"
+
+# A pinned Hermes profile is not a desktop account, even with the GUI default.
+rm -f "$tui_log" "$desktop_log"
+run_resume set --agent hermes --profile work --dir "$work_dir" --prompt "Profile prompt" >/dev/null
+! run_resume set --agent hermes --gui --profile work 2>/dev/null || fail "rejects a desktop launch that would drop a Hermes profile"
+! run_resume set --agent hermes --gui --model lab/model 2>/dev/null || fail "rejects a desktop launch that would drop a Hermes model"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(<"$tui_log") == *"hermes --profile work chat --yolo --tui --query=Profile\\ prompt "* ]] ||
+  fail "desktop preference cannot override a pinned Hermes profile"
+pass "keeps Hermes profile launches separate from GUI account selection"
+
+# A desktop app cannot receive a CLI profile or a custom Hermes root.
+mkdir -p "$test_home/custom"
+missed=()
+for route in work custom default; do
+  rm -f "$desktop_log" "$tui_log"
+  printf 'default\n' >"$test_home/.hermes/active_profile"
+  case $route in
+    work) printf 'work\n' >"$test_home/.hermes/active_profile" ;;
+    custom) export HERMES_HOME="$test_home/custom" ;;
+  esac
+  run_resume set --agent hermes --gui --dir "$work_dir" >/dev/null
+  unset HERMES_HOME
+  if [[ $route == "work" ]]; then
+    printf 'default\n' >"$test_home/.hermes/active_profile"
+  else
+    printf 'work\n' >"$test_home/.hermes/active_profile"
+  fi
+  OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+  case $route in
+    work) expected="hermes --profile work chat --yolo " ;;
+    custom) expected="HERMES_HOME=$test_home/custom env -u HERMES_SESSION_SOURCE hermes --profile default chat --yolo " ;;
+    default) expected="hermes --profile default chat --yolo " ;;
+  esac
+  [[ ! -e $desktop_log && -f $tui_log && $(<"$tui_log") == *"$expected" ]] || missed+=("$route")
+done
+(( ${#missed[@]} == 0 )) || fail "GUI resume loses the saved Hermes route: ${missed[*]}"
+printf 'default\n' >"$test_home/.hermes/active_profile"
+rm -f "$desktop_log" "$tui_log"
+run_resume set --agent hermes --gui --dir "$work_dir" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(<"$desktop_log") == "hermes --dir $work_dir" ]] || fail "ordinary Hermes GUI resume still opens the desktop"
+pass "Hermes GUI resume keeps the original profile and home across login changes"
+
 rm -f "$mock_bin/omarchy-agent-account-home"
 accounts="$test_home/.local/state/omarchy/agents/accounts"
 mkdir -p "$accounts"
