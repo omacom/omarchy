@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.printer",
+  "name": "Printer",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "license": "MIT",
+  "description": "Printer status, supply levels, and the print queue in the Omarchy bar.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Printer",
+    "description": "See printer status and supply levels, and cancel print jobs.",
+    "category": "Hardware",
+    "aliases": [
+      "cups",
+      "print",
+      "toner"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "tray",
+    "defaults": {
+      "notifications": true,
+      "notifyJobNames": false
+    },
+    "schema": [
+      {
+        "key": "notifications",
+        "type": "boolean",
+        "label": "Notify on finished jobs, paper problems, and low supplies",
+        "defaultValue": true
+      },
+      {
+        "key": "notifyJobNames",
+        "type": "boolean",
+        "label": "Show document titles in notifications",
+        "defaultValue": false
+      }
+    ]
+  }
+}
