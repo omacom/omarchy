@@ -569,7 +569,7 @@ def layout_json(document, directory):
         "side": text("left|right|off", '"left", "right" or "off"'),
         "icons": listed("desktop", ICONS, {"label": WORDS}),
         "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
-        "widgets": listed("desktop.widgets", ("clock", "date", "playing", "picture"), widget),
+        "widgets": listed("desktop.widgets", ("clock", "date", "playing", "picture", "daylight"), widget),
     }, "desktop")
     corner = text("(top|bottom)-(left|right)", "top-left, top-right, bottom-left or bottom-right")
     notifications = checked(document.get("notifications", {}), {"position": corner}, "notifications")

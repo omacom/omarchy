@@ -4,7 +4,7 @@
   "name": "Desktop widgets",
   "version": "1.0.0",
   "author": "Omarchy",
-  "description": "A clock, the date, what is playing and pictures on the desktop",
+  "description": "Theme widgets on the desktop beneath the windows",
   "kinds": [
     "service"
   ],

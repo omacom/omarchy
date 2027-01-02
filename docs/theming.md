@@ -190,14 +190,17 @@ These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpa
 [desktop]
 widgets = [
   { id = "clock", position = "bottom-left", offset = [56, 78], size = 104, font = "Italic.ttf", color = "accent" },
+  { id = "daylight", position = "bottom-left", offset = [56, 30], size = 18, format = "HH:mm" },
   { id = "picture", position = "top-right", offset = [40, 40], size = 200, image = "art/moon.svg" },
 ]
 ```
 
-- `id` is `clock`, `date`, `playing` (the title and artist while music plays) or `picture`.
+- `id` is `clock`, `date`, `daylight`, `playing` (the title and artist while music plays) or `picture`.
 - `position` is a corner, a side or `center`, and `offset` moves it inward from there, across and then down or up.
 - `size` is the text's or the picture's height in pixels, `font` a file in the theme's `fonts/` folder, and `format` the clock's or the date's.
 - `color` can be a list, such as `["background", "accent"]`, for a theme whose wallpapers are both light and dark. The one that stands out most from the wallpaper behind it is used. Over a video it is the first.
+
+`daylight` shows sunrise and sunset above a 24-hour strip. The bright part marks the daylight hours and the dot shows the current time. Its `format` works like the clock's. It uses the local city chosen in Elsewhen or, as an approximation, the city of the system time zone. With neither available it stays hidden.
 
 ### Pictures in the shell
 
@@ -232,7 +235,7 @@ layout = "clock"
 blur = false
 ```
 
-For a lock screen of the theme's own, leave `layout` out. `position` and `offset` place the password field, and `widgets` stand around it, written as [the desktop's](#desktop-widgets) are. Only `playing` stays on the desktop. The field is solid here, whatever its `background_alpha`. A user who picks one of the four layouts gets that one instead.
+For a lock screen of the theme's own, leave `layout` out. `position` and `offset` place the password field, and `widgets` stand around it, written as [the desktop's](#desktop-widgets) are. The lock screen accepts `clock`, `date` and `picture`. The field is solid here, whatever its `background_alpha`. A user who picks one of the four layouts gets that one instead.
 
 ```toml
 [lock]
