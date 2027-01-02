@@ -326,6 +326,7 @@ assert SpokenProseChunker().feed('Yes! See [the guide](https://example.org "Guid
 wiki_link = SpokenProseChunker()
 assert wiki_link.feed('Read [the article](https://example.org/Mercury_(planet)/history "More. ') == []
 assert wiki_link.feed('Details") for context. Next') == ["Read the article for context."]
+assert SpokenProseChunker().feed('Read [the guide](https://example.org "Press (") for details. Next') == ["Read the guide for details."]
 inline_fence = SpokenProseChunker()
 inline_out = inline_fence.feed("Run ```ls -la``` and check the output carefully.") + inline_fence.flush()
 assert inline_out == ["Run", "and check the output carefully."], inline_out
