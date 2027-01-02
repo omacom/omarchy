@@ -6,7 +6,7 @@
 
 # Proves that the boot files the package steps left boot the updated system;
 # omarchy update neither finishes nor offers a reboot until this passes.
-# x86 Limine first retries interrupted kernel work. Platforms with a boot
+# Limine retries interrupted kernel work. Platforms with a boot
 # package run update-verify. Otherwise managed systemd-boot images are verified.
 
 set -e
@@ -14,15 +14,6 @@ set -e
 if (( $# )); then
   echo "Usage: omarchy-update-boot" >&2
   exit 2
-fi
-
-# After promotion, systemd-boot is active but Limine is still a managed fallback.
-unset backends
-if omarchy-hw-x86; then
-  backends=$(omarchy-boot-backend --managed)
-  if grep -qx limine <<<"$backends"; then
-    sudo omarchy-boot-rebuild --recover-limine
-  fi
 fi
 
 operation=update-verify
@@ -46,15 +37,17 @@ elif (( status != 0 )); then
 elif [[ -n $resolved ]]; then
   sudo omarchy-lifecycle-dispatch "$operation"
 else
-  backends=${backends-$(omarchy-boot-backend --managed)}
+  backends=$(omarchy-boot-backend --managed)
   seen=0
+  recover_limine=0
   verify_systemd_boot=0
   while IFS= read -r backend; do
     [[ -n $backend ]] || continue
     seen=1
     case $backend in
     systemd-boot) verify_systemd_boot=1 ;;
-    limine | none) ;;
+    limine) recover_limine=1 ;;
+    none) ;;
     *)
       echo "Error: unexpected boot backend '$backend'" >&2
       exit 1
@@ -64,6 +57,10 @@ else
   if ((!seen)); then
     echo "Error: unexpected boot backend ''" >&2
     exit 1
+  fi
+  # Limine is still managed during a trial even after systemd-boot is promoted.
+  if ((recover_limine)); then
+    sudo omarchy-boot-rebuild --recover-limine
   fi
   if ((verify_systemd_boot)); then
     sudo omarchy-boot-sync verify

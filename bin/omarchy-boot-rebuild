@@ -76,32 +76,82 @@ rebuild_limine() {
   return "$status"
 }
 
-# Ask Limine's configuration loader where it writes limine.conf. Keep its
-# functions and configuration variables in a subshell.
-limine_config_path() (
-  source /usr/lib/limine/limine-common-functions || return 1
-  load_config && check_boot_partition "$ESP_PATH" || return 1
-  printf '%s/limine.conf\n' "${ESP_PATH%/}"
-)
-
-# limine-entry-tool --tree exposes names only. The generated comments in
-# limine.conf carry the kernel version for both UKIs and split boot images.
-# Ignore other installations and entries under the snapshot or fallback menus.
-limine_live_kernels() {
-  local config=${OMARCHY_LIMINE_CONFIG:-} machine_id_file=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
-  [[ -n $config ]] || config=$(limine_config_path) || return 1
-  awk -v id="$(<"$machine_id_file")" '
-    /^[[:space:]]*\// {
-      if ($1 ~ /^\/[^\/]/) mine = 0
-      live = mine && $1 ~ /^\/\/[^\/]/
-      name = version = ""
-    }
-    /^comment: machine-id=/ { mine = ($2 == "machine-id=" id) }
-    live && $1 == "comment:" && $2 == "Kernel" && $3 == "version:" && NF == 4 { version = $4 }
-    live && $1 == "comment:" && $2 ~ /^kernel-id=/ { name = substr($2, 11) }
-    live && name && version { print name, version; name = version = "" }
-  ' "$config"
+# The hook writes the menu on the ESP. Split kernels can live on a separate
+# boot partition, which Limine addresses by partition UUID.
+limine_image_exists() {
+  local ref=${1%%#*} path
+  ref=${ref#\$}
+  case $ref in
+    'boot():/'*) path=$ESP_PATH${ref#*:} ;;
+    "uuid($boot_guid):/"* | "guid($boot_guid):/"*)
+      [[ -n $boot_guid ]] || return 1
+      path=$BOOT_PATH${ref#*:} ;;
+    *) return 1 ;;
+  esac
+  [[ -f $path && -s $path ]]
 }
+
+# Select live entries, never a snapshot or another installation. Sealed VM
+# images have no machine id in the menu until the clone is provisioned.
+limine_live_kernels() (
+  local config=${OMARCHY_LIMINE_CONFIG:-$ESP_PATH/limine.conf} machine_id_file=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
+  local name version protocol image modules module initramfs
+  set -f
+  # The mount has been checked. An interrupted replacement can leave no menu.
+  [[ -e $config || -L $config ]] || return 0
+  local id
+  id=$(<"$machine_id_file") || return 1
+  [[ -n $id ]] || return 1
+  awk -v id="$id" -v target="${TARGET_OS_NAME:-}" '
+    function emit() {
+      if (live && name && version && image && protocol)
+        entries[mine] = entries[mine] name " " version " " protocol " " image modules "\n"
+    }
+    /^[[:space:]]*\// {
+      emit()
+      if ($1 ~ /^\/[^\/]/) {
+        title = $0
+        sub(/^[[:space:]]*\/\+?/, "", title)
+        mine = (length(target) && title == target) ? "clone" : ""
+        parent = 1
+      } else {
+        parent = 0
+      }
+      live = mine && $1 ~ /^\/\/[^\/]/
+      name = version = protocol = image = modules = ""
+      next
+    }
+    parent && $1 == "comment:" && $2 ~ /^machine-id=/ {
+      mine = ($2 == "machine-id=" id) ? "local" : ""
+      if (mine) identified = 1
+    }
+    live && $1 == "comment:" && $2 == "Kernel" && $3 == "version:" { version = $4 }
+    live && $1 == "comment:" && $2 ~ /^kernel-id=/ { name = substr($2, 11) }
+    live && $1 == "protocol:" { protocol = $2 }
+    live && ($1 == "path:" || $1 == "kernel_path:") { image = $2 }
+    live && $1 == "module_path:" { modules = modules " " $2 }
+    END {
+      emit()
+      printf "%s", entries[identified ? "local" : "clone"]
+    }
+  ' "$config" | while read -r name version protocol image modules; do
+    limine_image_exists "$image" || continue
+    case $protocol in
+      efi | efi_chainload) ;;
+      linux)
+        initramfs=""
+        for module in $modules; do
+          limine_image_exists "$module" || continue 2
+          case ${module%%#*} in
+            */initramfs | */initramfs-fallback | */initramfs-*.img) initramfs=$module ;;
+          esac
+        done
+        [[ -n $initramfs ]] || continue ;;
+      *) continue ;;
+    esac
+    printf '%s %s\n' "$name" "$version"
+  done
+)
 
 limine_package_state_matches() {
   if [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$1" ]]; then
@@ -133,12 +183,25 @@ recover_dkms() {
 
 # pacman may have recorded the kernel before running its post-transaction
 # hooks. Keep the marker until modules, indexes and images are all ready.
-recover_limine() {
+recover_limine() (
   local modules package kver fstype db_before entries kernel stale=0
-  local -a packages=() unindexed=() expected=()
+  local -a packages=() unindexed=() expected=() required=()
+  local boot_guid="" backends
   with_rebuild_lock
   db_before=$(pacman_db_stamp)
   limine_package_state_matches "$db_before"
+
+  if [[ -n ${OMARCHY_LIMINE_CONFIG:-} ]]; then
+    ESP_PATH=${OMARCHY_LIMINE_CONFIG%/*}
+    BOOT_PATH=${OMARCHY_LIMINE_BOOT_PATH:-$ESP_PATH}
+  else
+    source /usr/lib/limine/limine-common-functions
+    load_config || return 1
+    check_boot_partition "$ESP_PATH" || return 1
+  fi
+  if [[ ${BOOT_PATH%/} != "${ESP_PATH%/}" ]]; then
+    boot_guid=$(findmnt -no PARTUUID -M "$BOOT_PATH")
+  fi
 
   if ! entries=$(limine_live_kernels); then
     echo "Cannot read the Limine boot configuration. Check that the EFI system partition is mounted." >&2
@@ -153,8 +216,9 @@ recover_limine() {
     kver=${modules##*/}
     packages+=("$package")
     expected+=("$package $kver")
-    if ! grep -Fqx -- "$package $kver" <<<"$entries"; then
-      stale=1
+    required+=("$package $kver")
+    if [[ ${MKINITCPIO_FALLBACK:-} == "yes" || ${MKINITCPIO_FALLBACK:-} == "$package" ]]; then
+      required+=("$package-fallback $kver")
     fi
     if [[ ! -s $modules/modules.dep.bin || ! -s $modules/modules.alias.bin ]]; then
       unindexed+=("$kver")
@@ -166,6 +230,11 @@ recover_limine() {
     return 1
   fi
   limine_package_state_matches "$db_before"
+  for kernel in "${required[@]}"; do
+    if ! grep -Fqx -- "$kernel" <<<"$entries"; then
+      stale=1
+    fi
+  done
   if [[ ! -e $LIMINE_RECOVERY_MARKER ]] && ((${#unindexed[@]} == 0 && !stale)); then
     return 0
   fi
@@ -195,16 +264,24 @@ recover_limine() {
   limine_package_state_matches "$db_before"
   rebuild_limine "${packages[@]}"
   entries=$(limine_live_kernels)
-  for kernel in "${expected[@]}"; do
+  for kernel in "${required[@]}"; do
     if ! grep -Fqx -- "$kernel" <<<"$entries"; then
       echo "Limine did not publish a boot entry for $kernel." >&2
       return 1
     fi
   done
   limine_package_state_matches "$db_before"
+
+  # The same interruption can skip the systemd-boot trial hook. Keep the
+  # marker until both loaders have the new kernel, even on a promoted trial.
+  backends=$(omarchy-boot-backend --managed)
+  if grep -qx systemd-boot <<<"$backends"; then
+    rebuild_systemd_boot_locked
+    limine_package_state_matches "$db_before"
+  fi
   ((dkms_status == 0)) || return 1
   rm -f "$LIMINE_RECOVERY_MARKER"
-}
+)
 
 # The boot hooks Limine's entry tool runs before it builds an image, kept as
 # the contract: Snapdragon's device tree list refreshes there
@@ -225,9 +302,13 @@ run_pre_hooks() {
 }
 
 rebuild_systemd_boot() {
+  with_rebuild_lock || return 1
+  rebuild_systemd_boot_locked "$@"
+}
+
+rebuild_systemd_boot_locked() {
   local -a only=("$@")
   local pkgbase kver initramfs db_before failed=0 built=0 used_prebuilt=0 deferred=0
-  with_rebuild_lock || return 1
   if ((DEFER_ON_PACMAN)); then
     [[ -e $PREBUILT_MARKER && ! -e $PACMAN_LOCK ]] || return 0
     db_before=$(pacman_db_stamp)

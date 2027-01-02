@@ -41,7 +41,7 @@ fi
 SH
 cat >"$test_tmp/bin/omarchy-boot-backend" <<'SH'
 #!/bin/bash
-echo systemd-boot
+echo "${TEST_BACKENDS:-systemd-boot}"
 SH
 cat >"$test_tmp/bin/pacman" <<'SH'
 #!/bin/bash
@@ -204,9 +204,17 @@ cat "$OMARCHY_LIMINE_CONFIG.rebuilt" >"$OMARCHY_LIMINE_CONFIG"
 SH
 cat >"$test_tmp/bin/findmnt" <<'SH'
 #!/bin/bash
-echo btrfs
+if [[ $2 == "PARTUUID" ]]; then
+  echo abcd-1234
+else
+  echo btrfs
+fi
 SH
 chmod +x "$test_tmp/bin/depmod" "$test_tmp/bin/limine-mkinitcpio" "$test_tmp/bin/findmnt"
+export TEST_BACKENDS=limine TARGET_OS_NAME=Omarchy
+for image in omarchy.efi vmlinuz initramfs; do
+  echo image >"$test_tmp/$image"
+done
 echo 0123456789abcdef0123456789abcdef >"$test_tmp/machine-id"
 cat >"$test_tmp/limine.conf" <<'CONF'
 /+Omarchy
@@ -214,18 +222,27 @@ comment: machine-id=0123456789abcdef0123456789abcdef order-priority=50
   //linux-omarchy
   comment: Kernel version: 7.2.1
   comment: kernel-id=linux-omarchy
+  protocol: efi
+  path: boot():/omarchy.efi#abc
   //linux-lts
   comment: Kernel version: 6.12.9
   comment: kernel-id=linux-lts
+  protocol: linux
+  path: boot():/vmlinuz
+  module_path: boot():/initramfs
   //Snapshots
     ///linux-omarchy
     comment: Kernel version: 7.2.2
     comment: kernel-id=linux-omarchy
-/+Other system
+    protocol: efi
+    path: boot():/omarchy.efi
+/+Omarchy
 comment: machine-id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   //Other Linux
   comment: Kernel version: 7.2.3
   comment: kernel-id=linux-omarchy
+  protocol: efi
+  path: boot():/omarchy.efi
 CONF
 cp "$test_tmp/limine.conf" "$test_tmp/limine.conf.rebuilt"
 echo different-pkgbase >"$test_tmp/modules/6.12.9/pkgbase"
@@ -288,8 +305,64 @@ rebuild --recover-limine || fail "Limine recovery repairs a stale boot entry aft
 pass "a stale live entry triggers recovery even when all module indexes exist"
 
 # Leave matching versions in the snapshot and the other installation only.
-sed -i -e '/^  \/\/linux-omarchy$/,+2d' -e 's/Kernel version: 7\.2\.[23]/Kernel version: 7.2.1/' "$test_tmp/limine.conf"
+sed -i -e '/^  \/\/linux-omarchy$/,+4d' -e 's/Kernel version: 7\.2\.[23]/Kernel version: 7.2.1/' "$test_tmp/limine.conf"
 rebuild --recover-limine || fail "Limine recovery repairs a missing live entry" "$(cat "$test_tmp/out")"
 [[ $(<"$test_tmp/calls") == "limine-mkinitcpio linux-lts linux-omarchy" ]] ||
   fail "snapshot and other installations' entries do not satisfy a missing live boot entry" "$(cat "$test_tmp/calls")"
 pass "a missing live entry triggers recovery even with matching snapshot and other installations' entries"
+
+# An old sealed image with a matching title must not mask the live menu.
+sed '/machine-id=0123456789abcdef/d' "$test_tmp/limine.conf" >"$test_tmp/clone"
+sed -i 's/7.2.1/7.2.0/' "$test_tmp/limine.conf"
+cat "$test_tmp/clone" >>"$test_tmp/limine.conf"
+rebuild --recover-limine && [[ -s $test_tmp/calls ]] || fail "explicit machine id takes priority over a matching VM menu"
+sed -i '/machine-id=0123456789abcdef/d' "$test_tmp/limine.conf"
+rebuild --recover-limine && [[ ! -s $test_tmp/calls ]] || fail "a sealed VM uses its named menu without rebuilding"
+rm "$test_tmp/limine.conf"
+rebuild --recover-limine && [[ -s $test_tmp/limine.conf ]] || fail "rebuild an interrupted menu replacement"
+for image in omarchy.efi vmlinuz initramfs; do
+  : >"$test_tmp/$image"
+  if rebuild --recover-limine || [[ ! -e $test_tmp/store/limine-recovery-pending ]]; then
+    fail "an empty $image must fail even when the hook refreshes the menu"
+  fi
+  echo image >"$test_tmp/$image"
+  rebuild --recover-limine || fail "retry after restoring $image"
+done
+pass "Limine checks the referenced UKI or both split images and can replace a lost menu"
+
+# A microcode module is not the initramfs. A separate boot partition uses
+# uuid() on current installations and guid() on earlier ones.
+export OMARCHY_LIMINE_BOOT_PATH="$test_tmp/boot"
+mkdir "$test_tmp/boot"
+for image in vmlinuz initramfs microcode.img; do
+  echo image >"$test_tmp/boot/$image"
+done
+sed -i -e 's|boot():/vmlinuz|uuid(abcd-1234):/vmlinuz|' -e 's|boot():/initramfs|guid(abcd-1234):/microcode.img|' "$test_tmp/limine.conf"
+cp "$test_tmp/limine.conf" "$test_tmp/limine.conf.rebuilt"
+if rebuild --recover-limine; then
+  fail "microcode alone must not satisfy the split image check"
+fi
+sed -i '/microcode.img/a\  module_path: uuid(other):/initramfs' "$test_tmp/limine.conf.rebuilt"
+if rebuild --recover-limine; then
+  fail "the initramfs must be on the referenced partition"
+fi
+sed -i 's/uuid(other)/uuid(abcd-1234)/' "$test_tmp/limine.conf.rebuilt"
+rebuild --recover-limine || fail "split images on the configured boot partition" "$(cat "$test_tmp/out")"
+pass "Limine checks the initramfs and resolves the separate boot partition"
+
+export MKINITCPIO_FALLBACK=linux-omarchy
+if rebuild --recover-limine; then
+  fail "the normal kernel cannot stand in for its enabled fallback"
+fi
+echo image >"$test_tmp/fallback.efi"
+sed -i '/^  \/\/Snapshots/i\  //Fallback\n  comment: Kernel version: 7.2.1 fallback\n  comment: kernel-id=linux-omarchy-fallback\n  protocol: efi\n  path: boot():/fallback.efi' "$test_tmp/limine.conf.rebuilt"
+rebuild --recover-limine || fail "the configured fallback was not recognized" "$(cat "$test_tmp/out")"
+rebuild --recover-limine && [[ ! -s $test_tmp/calls ]] || fail "a healthy fallback needs no rebuild"
+sed -i 's/7.2.1 fallback/7.2.0 fallback/' "$test_tmp/limine.conf"
+export TEST_BACKENDS=$'limine\nsystemd-boot'
+if (export FAIL_SYNC_STEP=sync; rebuild --recover-limine) || [[ ! -e $test_tmp/store/limine-recovery-pending ]]; then
+  fail "a stale fallback triggers both builds and failure to publish the trial leaves a retry pending"
+fi
+rebuild --recover-limine && grep -qx sync "$test_tmp/calls" && [[ ! -e $test_tmp/store/limine-recovery-pending ]] ||
+  fail "trial recovery republishes the systemd-boot images before clearing the marker" "$(cat "$test_tmp/calls")"
+pass "recovery covers the selected fallback and the managed systemd-boot trial"

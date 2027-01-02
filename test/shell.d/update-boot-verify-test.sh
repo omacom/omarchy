@@ -72,11 +72,10 @@ reboot_offered() {
   grep -q '^step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG"
 }
 
-# x86 without Limine and plain aarch64: the boot check is a no-op, even with a
+# Without managed boot loaders: the boot check is a no-op, even with a
 # failing boot-package entrypoint on disk, and nothing asks for root.
 for platform in x86 aarch64; do
   backend=none
-  [[ $platform == aarch64 ]] && backend=limine
   run_update "$platform" "$tmp/failing" "$backend"
   ! grep -q 'sudo omarchy-boot-rebuild' "$SUDO_TEST_LOG" || fail "$platform: no Limine recovery" "$(cat "$SUDO_TEST_LOG")"
   (( status == 0 )) || fail "$platform: an update reports success" "status $status: $(cat "$tmp/err")"
@@ -86,14 +85,16 @@ for platform in x86 aarch64; do
   [[ ! -s $tmp/err ]] || fail "$platform: the boot check prints nothing" "$(cat "$tmp/err")"
   reboot_offered || fail "$platform: the reboot is offered" "$(cat "$SUDO_TEST_LOG")"
 done
-pass "x86 without Limine and plain aarch64 need no boot check and offer the reboot"
+pass "machines without managed loaders need no boot check and offer the reboot"
 
-TEST_RECOVERY_STATUS=1 run_update x86 "$tmp/failing"
-(( status == 1 )) && ! reboot_offered || fail "failed Limine recovery blocks the reboot" "$(cat "$tmp/err")"
-recovery=$(at 'sudo omarchy-boot-rebuild --recover-limine') aur=$(at 'step:omarchy-update-aur-pkgs')
-[[ -n $recovery && -n $aur ]] && (( aur < recovery )) ||
-  fail "Limine recovery follows the package steps" "$(cat "$SUDO_TEST_LOG")"
-pass "x86 Limine recovery runs after packages and must succeed before the reboot offer"
+for platform in x86 aarch64; do
+  TEST_RECOVERY_STATUS=1 run_update "$platform" "$tmp/failing"
+  (( status == 1 )) && ! reboot_offered || fail "$platform: failed Limine recovery blocks the reboot" "$(cat "$tmp/err")"
+  recovery=$(at 'sudo omarchy-boot-rebuild --recover-limine') aur=$(at 'step:omarchy-update-aur-pkgs')
+  [[ -n $recovery && -n $aur ]] && (( aur < recovery )) ||
+    fail "$platform: Limine recovery follows the package steps" "$(cat "$SUDO_TEST_LOG")"
+done
+pass "Limine recovery on x86 and ARM runs after packages and must succeed before the reboot offer"
 
 for platform in x86 aarch64; do
   TEST_ROOT_FSTYPE=overlay run_update "$platform" "$tmp/failing"
@@ -208,9 +209,10 @@ assert 'sudo true' in between, between
 PY
 pass "x86 systemd-boot reauthorizes before omarchy-boot-sync verify when sudo cache expires during AUR"
 
-run_update x86 "$tmp/failing" limine 0
-(( status == 0 )) || fail "x86 limine reauth: update failed" "status $status: $(cat "$tmp/err")"
-python3 - "$SUDO_TEST_LOG" <<'PY' || fail "x86 limine reauth: did not reauthorize before omarchy-boot-rebuild --recover-limine" "$(cat "$SUDO_TEST_LOG")"
+for platform in x86 aarch64; do
+  run_update "$platform" "$tmp/failing" limine 0
+  (( status == 0 )) || fail "$platform limine reauth: update failed" "status $status: $(cat "$tmp/err")"
+  python3 - "$SUDO_TEST_LOG" <<'PY' || fail "$platform limine reauth: did not reauthorize before omarchy-boot-rebuild --recover-limine" "$(cat "$SUDO_TEST_LOG")"
 import sys
 lines = open(sys.argv[1]).read().splitlines()
 aur = lines.index('step:omarchy-update-aur-pkgs ')
@@ -219,7 +221,8 @@ between = lines[aur + 1:verify]
 assert 'sudo -n true' in between, between
 assert 'sudo true' in between, between
 PY
-pass "x86 limine reauthorizes before omarchy-boot-rebuild --recover-limine when sudo cache expires during AUR"
+  pass "$platform limine reauthorizes before omarchy-boot-rebuild --recover-limine when sudo cache expires during AUR"
+done
 ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 
 # A failing or unexpected boot backend detection fails closed instead of
@@ -235,6 +238,7 @@ pass "failed or unexpected boot backend detection fails verification closed with
 # Apple: verify runs once the last package step, AUR, is done, under the
 # update's one authorization, before the reboot offer.
 run_update aarch64-apple "$tmp/passing"
+! grep -q "sudo omarchy-boot-rebuild" "$SUDO_TEST_LOG" || fail "Apple boot recovery belongs to its platform package"
 (( status == 0 )) || fail "apple: an update whose boot check passes reports success" "status $status: $(cat "$tmp/err")"
 [[ $(cat "$tmp/boot-ran") == "update-verify" ]] || fail "apple: verify runs once" "$(cat "$tmp/boot-ran")"
 aur=$(at 'step:omarchy-update-aur-pkgs') verify=$(at 'sudo omarchy-lifecycle-dispatch update-verify') hook=$(at 'step:omarchy-hook post-update')
