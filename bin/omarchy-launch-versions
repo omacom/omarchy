@@ -9,33 +9,45 @@
 # override of a packaged app, like Omarchy's own for foot, still shows the
 # version of the package it launches.
 
-dirs=("${XDG_DATA_HOME:-$HOME/.local/share}/applications")
 IFS=":" read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-for dir in "${data_dirs[@]}"; do
-  dirs+=("$dir/applications")
-done
-
-declare -A file_ids seen_ids
+declare -A parents versions seen_ids
+ids=()
 files=()
-for dir in "${dirs[@]}"; do
+for data_dir in "${XDG_DATA_HOME:-$HOME/.local/share}" "${data_dirs[@]}"; do
+  [[ -n $data_dir ]] || continue
+  # pacman reports the physical directory even when XDG names a symlink.
+  dir=$(realpath -e -- "$data_dir/applications" 2>/dev/null) || continue
   [[ -d $dir ]] || continue
+  parents[$dir]="$dir"
   while IFS= read -r -d "" file; do
     id="${file#"$dir"/}"
     id="${id%.desktop}"
     id="${id//\//-}"
-    file_ids[$file]="$id"
-    files+=("$file")
+    [[ -n $id ]] || continue
+    # Keep each traversed ID, even when several directories point to the same files.
+    parent=${file%/*}
+    if [[ -z ${parents[$parent]-} ]]; then
+      parents[$parent]=$(realpath -e -- "$parent" 2>/dev/null) || continue
+    fi
+    files+=("${parents[$parent]}/${file##*/}")
+    ids+=("$id")
   done < <(find -L "$dir" -name "*.desktop" -print0 2>/dev/null | sort -z)
 done
 
 (( ${#files[@]} )) || exit 0
 
-LC_ALL=C pacman -Qo "${files[@]}" 2>/dev/null | while IFS= read -r line; do
+while IFS= read -r line; do
   [[ $line =~ ^(.*)\ is\ owned\ by\ [^\ ]+\ ([^\ ]+)$ ]] || continue
   file="${BASH_REMATCH[1]}"
   version="${BASH_REMATCH[2]#*:}"
   version="${version%-*}"
-  id="${file_ids[$file]}"
+  versions[$file]="$version"
+done < <(LC_ALL=C pacman -Qo "${files[@]}" 2>/dev/null)
+
+for i in "${!files[@]}"; do
+  id=${ids[i]}
+  version=${versions[${files[i]}]-}
+  [[ -n $version ]] || continue
   [[ -n ${seen_ids[$id]-} ]] && continue
   seen_ids[$id]=1
   printf '%s\t%s\n' "$id" "$version"
