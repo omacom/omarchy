@@ -107,3 +107,61 @@ pass "invalid theme names cannot escape the background state directory"
 # Staged background selection (remembered file restoration, outgoing-only
 # rejection, and same-theme cycling) now lives in cmd/omarchy-theme/set.go
 # and is unit-tested in cmd/omarchy-theme/theme_test.go.
+
+# Drive the built CLI so snapshot cleanup runs the theme core, not the Go test binary.
+commands="$test_tmp/commands"
+mkdir -p "$commands"
+ln -s "$(command -v omarchy-theme-core)" "$commands/omarchy-theme-core"
+ln -s "$ROOT/bin/omarchy-theme-set" "$commands/omarchy-theme-set"
+ln -s /usr/bin/cat "$commands/cat"
+for command in "$ROOT"/bin/omarchy-restart-* "$ROOT"/bin/omarchy-theme-set-* omarchy-hook omarchy-theme-bg-cache omarchy-theme-bg-generate; do
+  [[ ${command##*/} == "omarchy-theme-set-templates" ]] || ln -s /usr/bin/true "$commands/${command##*/}"
+done
+cat >"$commands/omarchy-shell" <<'STUB'
+#!/bin/bash
+echo "$1 $2${5:+ $5}" >>"$HOME/shell.log"
+STUB
+cat >"$commands/omarchy-notification-send" <<'STUB'
+#!/bin/bash
+echo "$*" >>"$HOME/notifications"
+STUB
+chmod +x "$commands/omarchy-shell" "$commands/omarchy-notification-send"
+
+refresh_theme() {
+  : >"$test_home/shell.log"
+  HOME="$test_home" XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_PATH="$ROOT" PATH="$commands" \
+    OMARCHY_PACKAGED_THEMES_PATH="$packaged" OMARCHY_THEME_HEADLESS="$1" "$ROOT/bin/omarchy-theme-refresh"
+}
+
+link="$current_state/background"
+first="$current_state/theme/backgrounds/$theme_b_first"
+selected="$current_state/theme/backgrounds/2-shared"
+mv "$packaged/$theme_b/backgrounds/2-shared.webp" "$packaged/$theme_b/backgrounds/2-shared.jpg"
+for headless in 0 1; do
+  ln -nsf "$selected.webp" "$link"
+  refresh_theme "$headless"
+  [[ -f $link && $(readlink "$link") == "$selected.jpg" ]] || fail "refresh restores converted wallpaper by stem"
+  if (( !headless )); then
+    [[ $(<"$test_home/shell.log") == "background themeTransition $selected.jpg" ]] || fail "shell switches to the converted wallpaper"
+  fi
+
+  refresh_theme "$headless"
+  [[ $(readlink "$link") == "$selected.jpg" ]] || fail "refresh preserves a valid wallpaper"
+  if (( !headless )); then
+    [[ $(<"$test_home/shell.log") == "shell applyTheme" ]] || fail "refresh only applies colors for a valid link"
+  fi
+
+  ln -nsf "$selected-removed.png" "$link"
+  refresh_theme "$headless"
+  [[ -f $link && $(readlink "$link") == "$first" ]] || fail "refresh falls back after removal"
+  rm "$link"
+  refresh_theme "$headless"
+  [[ -f $link && $(readlink "$link") == "$first" ]] || fail "refresh repairs a missing link"
+done
+pass "desktop and headless refresh preserve valid wallpapers and repair broken links"
+
+mv "$packaged/$theme_b/backgrounds" "$test_tmp/removed-backgrounds"
+: >"$test_home/notifications"
+refresh_theme 0
+[[ ! -s $test_home/notifications && $(<"$test_home/shell.log") == "shell applyTheme" ]] || fail "refresh without wallpapers applies colors quietly"
+pass "refresh without wallpapers applies colors quietly"

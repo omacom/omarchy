@@ -2065,6 +2065,13 @@ func TestStagedBackgroundSelectionAndVideoSnapshots(t *testing.T) {
 		t.Fatalf("restore remembered: got (%q, %v), want (%q, true)", chosen, ok, wantSelected)
 	}
 
+	// A format conversion keeps the remembered wallpaper across theme switches.
+	os.WriteFile(filepath.Join(bgState, "staged-test"), []byte(filepath.Join(currentTheme, "backgrounds/selected.webm")+"\n"), 0o644)
+	chosen, _, ok = chooseStagedThemeBackground("staged-test", "other", nextTheme, currentTheme, currentBGLink, bgState)
+	if !ok || chosen != wantSelected {
+		t.Fatalf("restore converted wallpaper: got (%q, %v), want %q", chosen, ok, wantSelected)
+	}
+
 	// Rejects remembered file absent from incoming theme.
 	os.WriteFile(filepath.Join(currentTheme, "backgrounds/outgoing-only.png"), []byte("out\n"), 0o644)
 	os.WriteFile(filepath.Join(bgState, "staged-test"), []byte(filepath.Join(currentTheme, "backgrounds/outgoing-only.png")+"\n"), 0o644)
