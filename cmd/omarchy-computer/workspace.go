@@ -154,7 +154,7 @@ func shellWords(line string) (words []string) {
 // entryCommand is what starts an installed app, for the agent alone where private.
 func entryCommand(id string, private bool) ([]string, error) {
 	if !private {
-		return []string{"gtk-launch", "--", id}, nil
+		return []string{"gtk-launch", id}, nil
 	}
 	entry := readEntry(id)
 	if entry == nil {

@@ -138,6 +138,10 @@ func TestDesktopEntries(t *testing.T) {
 			t.Errorf("%s: %s", id, got)
 		}
 	}
+	command, err := entryCommand("Spotify.desktop", false)
+	if err != nil || fmt.Sprint(command) != "[gtk-launch Spotify.desktop]" {
+		t.Fatalf("public launch passes the desktop id straight to gtk-launch: %v %v", command, err)
+	}
 	// One the person hides stays hidden, though the system has it too, and an ID is no path out of the folder of entries.
 	own := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", own)
