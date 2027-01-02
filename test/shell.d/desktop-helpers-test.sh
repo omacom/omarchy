@@ -221,6 +221,14 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+printf '#!/bin/bash\ncat\n' >"$tmp/bin/omarchy-menu-select"
+chmod +x "$tmp/bin/omarchy-menu-select"
+mkdir -p "$tmp/media/child" "$tmp/media/.hidden"
+touch "$tmp/media/photo.png" "$tmp/media/.hidden/other.png" "$tmp/media/.private.png"
+files=$(cd "$tmp/media/child" && PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-menu-file" "Pick" .. png)
+[[ $files == "../photo.png" ]] || fail "omarchy-menu-file searches the parent but skips hidden entries" "$files"
+pass "omarchy-menu-file searches the parent but skips hidden entries"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.
