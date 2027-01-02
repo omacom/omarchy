@@ -20,6 +20,48 @@ import { spawn } from 'node:child_process';
 
 const root = process.argv[2];
 
+// A manual Persistent choice follows one chat and ends with New chat.
+const fields = {};
+const field = id => fields[id] ??= {
+  addEventListener(event, handler) { this[event] = handler; },
+  classList: { toggle() {} }, replaceChildren() {},
+};
+const storage = new Map();
+const model = { id: 'demo', defaultEffort: 'medium', efforts: ['medium', 'high', 'persistent'] };
+const studioJs = fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf8');
+const effort = await vm.runInNewContext(`(async () => {
+  ${studioJs}
+  activeItem = 'demo-test';
+  await loadModelsForAgent(selectedAgent);
+  updateDeck();
+  return key => {
+    if (key) {
+      activeItem = key;
+      updateDeck();
+    }
+    return selectedEffort;
+  };
+})()`, {
+  BOOT: { token: 'test', agents: [{ id: 'codex' }] },
+  studio: { kind: 'game', find() {}, emptyChat() {} },
+  document: { getElementById: field, querySelectorAll: () => [] },
+  window: { addEventListener() {} }, setInterval() {}, matchMedia() {}, Option: class {},
+  sessionStorage: {
+    getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key),
+  },
+  fetch: async () => ({ ok: true, json: async () => ({ models: [model] }) }),
+});
+const picker = field('effort-select');
+for (const level of ['high', 'persistent']) {
+  picker.value = level;
+  picker.onchange();
+}
+assert.equal(effort(), 'persistent');
+assert.equal(effort('other'), 'high', 'a different project uses the usual level');
+assert.equal(effort('demo-test'), 'persistent', 'returning resumes the same chat');
+await field('btn-reset-chat').click();
+assert.equal(effort(), 'high', 'New chat clears Persistent');
+
 // Colemak N is on physical KeyJ. Old physical KeyN now types K.
 const cardsHtml = fs.readFileSync(path.join(root, 'default/games/vibes/cards/index.html'), 'utf8');
 const cardsKeys = cardsHtml.slice(cardsHtml.indexOf('const ACTIONS = {'), cardsHtml.indexOf('// The mouse,'));
@@ -661,6 +703,13 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   // Streaming thinking, live tool-call drafting, and step completion across all 5 agents.
   const streamBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-stream-bin-'));
   const claudeArgsFile = path.join(streamBin, 'claude-args.txt');
+  fs.mkdirSync(path.join(tmpHome, '.codex'), { recursive: true });
+  fs.writeFileSync(path.join(tmpHome, '.codex/models_cache.json'), JSON.stringify({
+    models: [
+      { slug: 'test-model', default_reasoning_level: 'low', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] },
+      { slug: 'long-task', supported_reasoning_levels: [{ effort: 'ultra' }, { effort: 'persistent' }] },
+    ],
+  }));
   const writeMockJsonl = (name, records, prelude = '') => {
     const body = records.map(r => `cat <<'JSON'\n${JSON.stringify(r)}\nJSON`).join('\n');
     fs.writeFileSync(path.join(streamBin, name), `#!/bin/bash\n${prelude}${body}\n`, { mode: 0o755 });
@@ -689,14 +738,20 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     { type: 'assistant', session_id: 'cl-1', message: { content: [{ type: 'thinking', thinking: 'Checking physics loop' }, { type: 'tool_use', id: 'tu1', name: 'Edit', input: { file_path: 'index.html' } }, { type: 'text', text: 'Boosted speed.' }] } },
     { type: 'user', session_id: 'cl-1', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', is_error: false }] } },
     { type: 'result', session_id: 'cl-1', result: 'Boosted speed.' },
-  ], `printf '%s\\n' "$*" > "${claudeArgsFile}"\n`);
+  ], `printf '%s\\n' "$@" > "${claudeArgsFile}"\n`);
   writeMockJsonl('agy', [
     { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 1, state: 'ACTIVE', step_type: 'agent_response', thought_delta: 'Inspecting layout' } },
     { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 2, state: 'ACTIVE', step_type: 'tool', tool_name: 'view_file', tool_info: { name: 'view_file', parameters: { Path: 'index.html' } } } },
     { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'view_file', duration_seconds: 0.2, tool_info: { name: 'view_file', parameters: { Path: 'index.html' } } } },
     { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 3, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Tuned camera.' } },
     { event: 'result', result: { conversation_id: 'agy-1', status: 'SUCCESS', response: 'Tuned camera.' } },
-  ]);
+  ], `if [[ $1 == "models" ]]; then
+  printf '%s\\n' 'calm  Calm' 'quick  Storm (Low)' 'slow  Storm (High)'
+  exit 0
+else
+  printf '%s\\n' "$*" > "${streamBin}/agy-args"
+fi
+`);
   writeMockJsonl('codex', [
     { type: 'thread.started', thread_id: 'cx-1' },
     { type: 'item.updated', item: { id: 'r1', type: 'reasoning', text: '**Tuning gravity**' } },
@@ -705,17 +760,23 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     { type: 'item.completed', item: { id: 'fc1', type: 'file_change', changes: [{ path: 'index.html', kind: 'update' }] } },
     { type: 'item.updated', item: { id: 'm1', type: 'agent_message', text: 'Gravity' } },
     { type: 'item.completed', item: { id: 'm1', type: 'agent_message', text: 'Gravity updated.' } },
-  ]);
+  ], `printf '%s\\n' "$*" > "${streamBin}/codex-args"\n`);
   writeMockJsonl('opencode', [
     { type: 'reasoning', sessionID: 'oc-1', part: { type: 'reasoning', text: 'Checking audio synth' } },
     { type: 'tool_use', sessionID: 'oc-1', part: { type: 'tool', callID: 'oc-t1', tool: 'edit', state: { status: 'completed', input: { file_path: 'index.html' } } } },
     { type: 'text', sessionID: 'oc-1', part: { type: 'text', text: 'Sound polished.' } },
   ]);
+  const claudeHome = path.join(tmpHome, '.claude');
+  fs.mkdirSync(claudeHome, { recursive: true });
+  fs.writeFileSync(path.join(claudeHome, 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_EFFORT_LEVEL: 'high' } }));
   const srv5 = spawn(
     process.execPath,
     [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
-      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, OPENAI_API_KEY: 'sk-test', PATH: `${streamBin}:${process.env.PATH}` },
+      env: {
+        ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime,
+        OPENAI_API_KEY: 'sk-test', OMARCHY_AGENT_CLAUDE_HOME: claudeHome, CLAUDE_CODE_EFFORT_LEVEL: 'medium', PATH: `${streamBin}:${process.env.PATH}`,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   );
@@ -734,7 +795,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     const h5 = { Host: u5.host, Cookie: c5, 'X-Vibes-Token': t5, 'Sec-Fetch-Site': 'same-origin' };
     const postH5 = { ...h5, Origin: r5.shellOrigin, 'Content-Type': 'application/json' };
 
-    const collectTurn = agent => new Promise((resolve, reject) => {
+    const collectTurn = (agent, options = {}) => new Promise((resolve, reject) => {
       const evs = [];
       const sse = http.request({ hostname: '127.0.0.1', port: u5.port, method: 'GET', path: '/api/events', headers: h5 }, res => {
         let b = '';
@@ -751,7 +812,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
           }
         });
         setTimeout(() => {
-          req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify({ game: 'demo-test', prompt: 'polish', agent }));
+          req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify({ game: 'demo-test', prompt: 'polish', agent, ...options }));
         }, 80);
       });
       sse.on('error', () => {});
@@ -768,20 +829,53 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     assert.ok(piEvs.some(e => e.type === 'agent:activity' && e.id === 'tc1' && e.state === 'done'), 'pi tool_execution_end must finish activity');
 
     const claudeEvs = await collectTurn('claude');
+    assert.doesNotMatch(fs.readFileSync(claudeArgsFile, 'utf8'), /--effort|--settings/, 'leave the agent default alone');
     assert.match(fs.readFileSync(claudeArgsFile, 'utf8'), /--include-partial-messages/, 'claude must enable --include-partial-messages');
     assert.equal(joinText(claudeEvs, 'agent:thinking'), 'Checking physics loop', 'claude thinking must stream once without assistant-message duplication');
     assert.equal(joinText(claudeEvs, 'agent:delta'), 'Boosted speed.', 'claude text must stream once without assistant-message duplication');
     assert.ok(claudeEvs.some(e => e.type === 'agent:activity' && e.id === 'tu1' && e.label === 'Editing index.html' && e.state === 'done'));
 
-    const agyEvs = await collectTurn('agy');
+    const claude = JSON.parse((await req(u5.port, 'GET', '/api/models?agent=claude', h5)).body);
+    await collectTurn('claude', { model: 'opus', effort: 'low' });
+    const args = fs.readFileSync(claudeArgsFile, 'utf8').split('\n');
+    const settings = args.indexOf('--settings');
+    assert.equal(settings < 0 ? undefined : JSON.parse(args[settings + 1]).env?.CLAUDE_CODE_EFFORT_LEVEL, 'low', 'override the configured Claude environment for this turn');
+    assert.equal(claude.models.find(m => m.id === 'opus').defaultEffort, 'high', 'Claude settings.env takes priority over the process environment');
+
+    const agyModels = async () => JSON.parse((await req(u5.port, 'GET', '/api/models?agent=agy', h5)).body);
+    assert.equal((await agyModels()).models.find(m => m.label === 'Storm').id, 'slow');
+    const agyDir = path.join(tmpHome, '.gemini/antigravity-cli');
+    fs.mkdirSync(agyDir, { recursive: true });
+    fs.writeFileSync(path.join(agyDir, 'settings.json'), JSON.stringify({ model: 'quick' }));
+    const agy = await agyModels();
+    assert.equal(agy.defaultModel, 'quick', 'grouping thinking levels must preserve the configured model ID');
+    assert.deepEqual(agy.models.filter(m => m.label === 'Storm'), [{ id: 'quick', label: 'Storm', efforts: ['low', 'high'], defaultEffort: 'low' }]);
+    const agyEvs = await collectTurn('agy', { model: agy.defaultModel, effort: 'high' });
+    assert.match(fs.readFileSync(path.join(streamBin, 'agy-args'), 'utf8'), /--model slow/);
     assert.equal(joinText(agyEvs, 'agent:thinking'), 'Inspecting layout');
     assert.equal(joinText(agyEvs, 'agent:delta'), 'Tuned camera.');
     assert.ok(agyEvs.some(e => e.type === 'agent:activity' && e.label === 'Reading index.html' && e.state === 'done'), 'agy tool_info.parameters.Path must format file label');
 
-    const codexEvs = await collectTurn('codex');
+    const codexModels = async () => JSON.parse((await req(u5.port, 'GET', '/api/models?agent=codex', h5)).body).models;
+    const config = path.join(tmpHome, '.codex/config.toml');
+    fs.writeFileSync(config, '[profiles.unused]\nmodel_reasoning_effort = "high"\n');
+    const codex = await codexModels();
+    assert.equal(codex[0].defaultEffort, 'low', 'an inactive profile must not override the model default');
+    fs.writeFileSync(config, 'model_reasoning_effort = "persistent"\n');
+    const configured = await codexModels();
+    assert.equal(configured[1].defaultEffort, 'persistent', 'refresh preferences even with a cached catalog');
+    assert.equal(configured[0].defaultEffort, undefined, 'do not guess an unsupported level');
+    assert.deepEqual(codex[0].efforts, ['low', 'high']);
+    assert.deepEqual(codex[1].efforts, ['ultra', 'persistent']);
+    const unsupported = { game: 'demo-test', prompt: 'polish', agent: 'codex', model: 'test-model', effort: 'persistent' };
+    assert.equal((await req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify(unsupported))).status, 400);
+    const codexEvs = await collectTurn('codex', { model: 'test-model', effort: 'high' });
+    assert.match(fs.readFileSync(path.join(streamBin, 'codex-args'), 'utf8'), /--model test-model --effort high/);
     assert.equal(joinText(codexEvs, 'agent:thinking'), '**Tuning gravity**\nLowering fall speed.', 'codex reasoning snapshots must emit incremental deltas without duplication');
     assert.equal(joinText(codexEvs, 'agent:delta'), 'Gravity updated.', 'codex agent_message snapshots must emit incremental deltas without duplication');
     assert.ok(codexEvs.some(e => e.type === 'agent:activity' && e.label === 'Editing index.html' && e.state === 'done'));
+    await collectTurn('codex', { model: 'long-task', effort: 'persistent' });
+    assert.match(fs.readFileSync(path.join(streamBin, 'codex-args'), 'utf8'), /--model long-task --effort persistent resume cx-1/);
 
     const ocEvs = await collectTurn('opencode');
     assert.equal(joinText(ocEvs, 'agent:thinking'), 'Checking audio synth');

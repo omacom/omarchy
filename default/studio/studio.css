@@ -272,18 +272,22 @@ button { cursor: pointer; background: none; border: none; }
 .setup-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .setup-actions .candy { padding: 5px 12px; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; }
 .setup-actions .key:not(.candy) { padding: 5px 10px; font-size: 11.5px; }
-#agent-select, #model-select {
+.agent-picker select {
   font-family: inherit; font-size: 11.5px; font-weight: 700; height: 24px;
   color: var(--ink); background: var(--surface-hi);
   border: 0; border-radius: 2px; padding: 0 6px;
   box-shadow: inset 0 1px 0 var(--border-hi), 0 2px 0 var(--shadow);
   outline: none; cursor: pointer; min-width: 0;
 }
+.agent-picker:has(#effort-select:not(.hidden)) { flex-basis: 310px; }
 #agent-select { flex: 0 1 auto; }
-#model-select { flex: 1 1 0; max-width: 280px; font-weight: 500; text-overflow: ellipsis; }
-#agent-select:hover:not(:disabled), #model-select:hover:not(:disabled) { filter: brightness(1.08); }
-#agent-select:focus-visible, #model-select:focus-visible { box-shadow: inset 0 1px 0 var(--border-hi), 0 2px 0 var(--accent); }
-#agent-select:disabled, #model-select:disabled { opacity: 0.5; cursor: default; }
+#effort-select { flex: none; font-weight: 500; }
+#model-select { flex: 1 1 0; max-width: 280px; font-weight: 500; }
+#model-select selectedcontent { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#model-select option { white-space: normal; overflow-wrap: anywhere; }
+.agent-picker select:hover:not(:disabled) { filter: brightness(1.08); }
+.agent-picker select:focus-visible { box-shadow: inset 0 1px 0 var(--border-hi), 0 2px 0 var(--accent); }
+.agent-picker select:disabled { opacity: 0.5; cursor: default; }
 
 /* The menus follow the theme too, rather than being the browser's own. */
 select, select::picker(select) { appearance: base-select; }

@@ -19,7 +19,8 @@ const NETWORK_MODELS_FILE = path.join(LOCAL_MODELS_DIR, 'network.json');
 let networkRefreshInFlight = null;
 let lastNetworkModels = null;     // { data, at }
 export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/;
-export const modelCache = new Map();     // agentId -> Promise<Array<{id, label}>>
+export const modelCache = new Map();     // agentId -> promise of models and their supported efforts
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export const OMARCHY_BIN = path.join(OMARCHY_PATH, 'bin');
 
@@ -236,9 +237,9 @@ export function fetchModelsForAgent(agent, onChange) {
   const task = (async () => {
     if (agent === 'claude') {
       return [
-        { id: 'fable', label: 'Fable' },
-        { id: 'opus', label: 'Opus' },
-        { id: 'sonnet', label: 'Sonnet' },
+        { id: 'fable', label: 'Fable', efforts: EFFORTS },
+        { id: 'opus', label: 'Opus', efforts: EFFORTS },
+        { id: 'sonnet', label: 'Sonnet', efforts: EFFORTS },
         { id: 'haiku', label: 'Haiku' },
       ];
     }
@@ -247,8 +248,8 @@ export function fetchModelsForAgent(agent, onChange) {
       return await new Promise(resolve => {
         execFile('agy', ['models'], { timeout: 8000 }, (err, stdout) => {
           if (err || !stdout) return resolve([]);
-          // Group thinking-level variants ("Model (Low|Medium|High|XHigh|Max)") into
-          // one clean model entry, keeping each model's default (first non-low) variant.
+          // Keep one row per model, but retain every ID so a configured variant
+          // can take precedence over the first non-low variant.
           const EFFORT_RE = /\s*\((Low|Medium|High|XHigh|Max)\)\s*$/i;
           const byBase = new Map();
           for (const line of stdout.split('\n')) {
@@ -259,12 +260,15 @@ export function fetchModelsForAgent(agent, onChange) {
             if (!MODEL_RE.test(id)) continue;
             const effort = (rawLabel.match(EFFORT_RE)?.[1] || '').toLowerCase();
             const label = rawLabel.replace(EFFORT_RE, '').trim();
-            const existing = byBase.get(label);
-            if (!existing || (existing.effort === 'low' && effort !== 'low')) {
-              byBase.set(label, { id, label, effort });
-            }
+            const model = byBase.get(label) || { id, label, variants: new Map() };
+            if (model.variants.get(model.id) === 'low' && effort !== 'low') model.id = id;
+            model.variants.set(id, effort);
+            byBase.set(label, model);
           }
-          resolve([...byBase.values()].map(({ id, label }) => ({ id, label })));
+          resolve([...byBase.values()].map(model => {
+            const levels = new Set(model.variants.values());
+            return { ...model, efforts: EFFORTS.filter(level => levels.has(level)) };
+          }));
         });
       });
     }
@@ -279,7 +283,12 @@ export function fetchModelsForAgent(agent, onChange) {
             const id = m.slug || m.id || '';
             return MODEL_RE.test(id) && !id.includes('auto-review');
           })
-          .map(m => ({ id: m.slug || m.id, label: m.display_name || m.slug || m.id }));
+          .map(m => {
+            const levels = Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : [];
+            const efforts = ['none', 'minimal', ...EFFORTS, 'ultra', 'persistent']
+              .filter(level => levels.some(l => l?.effort === level));
+            return { id: m.slug || m.id, label: m.display_name || m.slug || m.id, efforts, defaultEffort: m.default_reasoning_level };
+          });
       } catch {
         return [];
       }
@@ -334,11 +343,10 @@ export function fetchModelsForAgent(agent, onChange) {
   return task;
 }
 
-export function readDefaultModelForAgent(agent, models) {
+export function readModelDefaults(agent, models) {
   const matchOrFirst = want => {
     if (want) {
-      const exact = models.find(m => m.id === want);
-      if (exact) return exact.id;
+      if (models.some(m => m.id === want || m.variants?.has(want))) return want;
       const lower = want.toLowerCase();
       const loose = models.find(m => m.id.toLowerCase().includes(lower) || lower.includes(m.id.toLowerCase()));
       if (loose) return loose.id;
@@ -346,31 +354,42 @@ export function readDefaultModelForAgent(agent, models) {
     return models[0]?.id || '';
   };
 
+  const defaults = (model, effort) => ({ defaultModel: matchOrFirst(model), effort });
+
   if (agent === 'claude') {
     const claudeDir = getAccountHome('claude') || path.join(HOME, '.claude');
+    let settings;
     try {
-      const settings = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
-      if (settings?.model) return matchOrFirst(String(settings.model));
+      settings = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
     } catch {}
-    return matchOrFirst('opus');
+    // In --print mode Claude ignores the interactive effortLevel and applies settings.env over the process environment.
+    const effort = settings?.env?.CLAUDE_CODE_EFFORT_LEVEL ?? process.env.CLAUDE_CODE_EFFORT_LEVEL;
+    return defaults(String(settings?.model || 'opus'), effort);
   }
 
   if (agent === 'codex') {
     const codexHome = getAccountHome('codex') || path.join(HOME, '.codex');
     try {
+      // Don't treat settings inside an unrelated profile as global defaults.
       const toml = fs.readFileSync(path.join(codexHome, 'config.toml'), 'utf8');
-      const m = toml.match(/^\s*model\s*=\s*"([^"]+)"/m);
-      if (m?.[1]) return matchOrFirst(m[1]);
-    } catch {}
-    return matchOrFirst('');
+      const [top, ...tables] = ('\n' + toml).split(/\n(?=[ \t]*\[)/);
+      const profile = top.match(/^\s*profile\s*=\s*["']([^"']+)["']/m)?.[1];
+      const active = profile && tables.find(t => t.trimStart().startsWith(`[profiles.${profile}]`));
+      const config = active ? active + '\n' + top : top;
+      const model = config.match(/^\s*model\s*=\s*["']([^"']+)["']/m)?.[1];
+      const effort = config.match(/^\s*model_reasoning_effort\s*=\s*["']([^"']+)["']/m)?.[1];
+      return defaults(model, effort);
+    } catch {
+      return defaults();
+    }
   }
 
   if (agent === 'agy') {
     try {
       const settings = JSON.parse(fs.readFileSync(path.join(HOME, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'));
-      if (settings?.model) return matchOrFirst(String(settings.model));
+      if (settings?.model) return defaults(String(settings.model));
     } catch {}
-    return matchOrFirst('');
+    return defaults();
   }
 
   if (agent === 'pi') {
@@ -378,26 +397,26 @@ export function readDefaultModelForAgent(agent, models) {
       const settings = JSON.parse(fs.readFileSync(path.join(getPiAgentDir(), 'settings.json'), 'utf8'));
       const provider = settings?.defaultProvider ? String(settings.defaultProvider) : '';
       const model = settings?.defaultModel ? String(settings.defaultModel) : '';
-      if (provider && model) return matchOrFirst(`${provider}/${model}`);
-      if (model) return matchOrFirst(model);
+      if (provider && model) return defaults(`${provider}/${model}`);
+      if (model) return defaults(model);
     } catch {}
-    return matchOrFirst('');
+    return defaults();
   }
 
   if (agent === 'local') {
     const pinned = readPinnedLocalModel();
-    if (pinned && models.some(m => m.id === pinned)) return pinned;
+    if (pinned && models.some(m => m.id === pinned)) return defaults(pinned);
     const running = models.find(m => m.running);
-    if (running) return running.id;
+    if (running) return defaults(running.id);
     const last = readLocalModelsStatus()?.last || '';
-    return matchOrFirst(last);
+    return defaults(last);
   }
 
-  return matchOrFirst('');
+  return defaults();
 }
 
 // Build agent command and parse normalized streaming events across Omarchy's agents.
-export function buildAgentCommand(agent, prompt, sessionId, model, env) {
+export function buildAgentCommand(agent, prompt, sessionId, model, env, effort) {
   const safeModel = (typeof model === 'string' && MODEL_RE.test(model)) ? model : '';
 
   const applyAccountHome = (name, envVar) => {
@@ -415,6 +434,8 @@ export function buildAgentCommand(agent, prompt, sessionId, model, env) {
     applyAccountHome('claude', 'CLAUDE_CONFIG_DIR');
     const args = ['--permission-mode', 'auto', '--print', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
     if (safeModel) args.push('--model', safeModel);
+    // Claude's effort environment variable wins over --effort, even when it comes from settings.json.
+    if (effort) args.push('--settings', JSON.stringify({ env: { CLAUDE_CODE_EFFORT_LEVEL: effort } }));
     if (sessionId) args.push('--resume', sessionId);
     args.push('--', prompt);
     return { cmd: 'claude', args, env, format: 'claude' };
@@ -423,6 +444,7 @@ export function buildAgentCommand(agent, prompt, sessionId, model, env) {
     applyAccountHome('codex', 'CODEX_HOME');
     const args = ['exec', '--dangerously-bypass-approvals-and-sandbox', '--json'];
     if (safeModel) args.push('--model', safeModel);
+    if (effort) args.push('--effort', effort);
     if (sessionId) args.push('resume', sessionId);
     args.push('--', prompt);
     return { cmd: 'codex', args, env, format: 'codex' };

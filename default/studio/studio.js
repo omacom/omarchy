@@ -31,6 +31,8 @@
 
   const modelsByAgent = new Map();
   let selectedModel = '';
+  let selectedEffort = '';
+  let effortChat = null;
   let preferredModel = BOOT.initialModel
     ? { agent: BOOT.initialAgent || '', model: BOOT.initialModel }
     : null;
@@ -39,8 +41,51 @@
     try { return sessionStorage.getItem(`vibes-model:${agent}`) || ''; } catch { return ''; }
   }
 
+  function renderEffortSelect(model) {
+    const sel = $('effort-select');
+    const levels = model?.efforts || [];
+    sel.classList.toggle('hidden', !levels.length);
+    selectedEffort = '';
+    if (!levels.length) return;
+
+    // Choosing Persistent lasts for this chat. Leave the tab's usual level for the next one.
+    const key = `vibes-effort:${selectedAgent}:${model.id}`;
+    const inherited = model.defaultEffort || '';
+    let saved;
+    try { saved = sessionStorage.getItem(key); } catch {}
+    if (saved === 'persistent') saved = '';
+    if (effortChat?.persistentModels.has(key)) saved = 'persistent';
+    if (levels.includes(saved) && saved !== inherited) selectedEffort = saved;
+
+    sel.replaceChildren(...levels.map(level => {
+      const label = level === 'xhigh' ? 'Extra high' : level[0].toUpperCase() + level.slice(1);
+      return new Option(label, level);
+    }));
+    if (!inherited) {
+      const placeholder = new Option('Thinking', '');
+      placeholder.title = 'Use the agent’s own setting';
+      sel.prepend(placeholder);
+    }
+    sel.value = selectedEffort || inherited;
+    sel.disabled = $('model-select').disabled;
+    sel.onchange = () => {
+      selectedEffort = sel.value === inherited ? '' : sel.value;
+      if (selectedEffort === 'persistent') {
+        effortChat?.persistentModels.add(key);
+        return;
+      }
+      effortChat?.persistentModels.delete(key);
+      try {
+        if (selectedEffort) sessionStorage.setItem(key, selectedEffort);
+        else sessionStorage.removeItem(key);
+      } catch {}
+    };
+  }
+
   function renderModelSelect(agent, entry, loading = false) {
     const sel = $('model-select');
+    selectedModel = '';
+    renderEffortSelect();
     if (loading) {
       sel.innerHTML = `<option value="">Loading…</option>`;
       sel.disabled = true;
@@ -57,11 +102,11 @@
     const def = entry?.defaultModel || models[0]?.id || '';
     if (!models.length) {
       sel.innerHTML = `<option value="">—</option>`;
-      selectedModel = '';
       sel.disabled = true;
       return;
     }
-    sel.innerHTML = models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
+    sel.innerHTML = '<button><selectedcontent></selectedcontent></button>'
+      + models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
     const want = override || savedModelFor(agent);
     selectedModel = models.some(m => m.id === want) ? want : def;
     sel.value = selectedModel;
@@ -70,11 +115,11 @@
     }
     const chat = activeItem ? chatOf(activeItem) : null;
     sel.disabled = !AGENTS.length || Boolean(chat?.running);
+    renderEffortSelect(models.find(m => m.id === selectedModel));
   }
 
   async function loadModelsForAgent(agent) {
     if (!agent) {
-      selectedModel = '';
       renderModelSelect('', null);
       return;
     }
@@ -130,6 +175,7 @@
       badge.classList.remove('hidden');
       selectedAgent = '';
       selectedModel = '';
+      renderEffortSelect();
       return;
     }
     sel.classList.remove('hidden');
@@ -181,10 +227,10 @@
 
   const target = key => ({ [studio.kind]: key, [`new${studio.kind[0].toUpperCase()}${studio.kind.slice(1)}`]: key === '__new__' });
 
-  // Per-item chat state: key -> { messages: [], queue: [], running: false, currentTurn: null }
+  // Per-item chat state follows a new project when it gets its name.
   const chats = new Map();
   const chatOf = key => {
-    if (!chats.has(key)) chats.set(key, { messages: [], queue: [], running: false, currentTurn: null });
+    if (!chats.has(key)) chats.set(key, { messages: [], queue: [], running: false, currentTurn: null, persistentModels: new Set() });
     return chats.get(key);
   };
 
@@ -479,14 +525,14 @@
     }).join('');
   }
 
-  async function dispatchPrompt(targetKey, { text, agent, model }) {
+  async function dispatchPrompt(targetKey, { text, agent, model, effort }) {
     const chat = chatOf(targetKey);
     const isNew = targetKey === '__new__';
     if (isNew) studio.starting?.();
     chat.running = true;
     if (targetKey === activeItem) studio.update();
     try {
-      await api('POST', '/api/vibe', { ...target(targetKey), prompt: text, agent, model });
+      await api('POST', '/api/vibe', { ...target(targetKey), prompt: text, agent, model, effort });
     } catch (err) {
       chat.running = false;
       chat.messages.push({ role: 'user', text });
@@ -509,7 +555,7 @@
       input.style.height = 'auto';
     }
     const chat = chatOf(activeItem);
-    const entry = { text, agent: selectedAgent, model: selectedModel };
+    const entry = { text, agent: selectedAgent, model: selectedModel, effort: selectedEffort };
     if (chat.running) {
       chat.queue.push(entry);
       renderQueue();
@@ -539,6 +585,11 @@
     if (hasAgent) $('agent-select').value = selectedAgent;
     const cachedEntry = modelsByAgent.get(selectedAgent);
     $('model-select').disabled = !hasAgent || !(cachedEntry?.models?.length) || Boolean(chat?.running);
+    if (chat !== effortChat) {
+      effortChat = chat;
+      renderEffortSelect(cachedEntry?.models.find(m => m.id === selectedModel));
+    }
+    $('effort-select').disabled = $('model-select').disabled;
     $('btn-stop').classList.toggle('hidden', !chat?.running);
     const undoDepth = item?.undoDepth || 0;
     $('btn-undo').disabled = !undoDepth || Boolean(chat?.running);
@@ -698,6 +749,7 @@
   });
   $('model-select').addEventListener('change', e => {
     selectedModel = e.target.value;
+    renderEffortSelect(modelsByAgent.get(selectedAgent)?.models.find(m => m.id === selectedModel));
     try { sessionStorage.setItem(`vibes-model:${selectedAgent}`, selectedModel); } catch {}
   });
   $('send-btn').addEventListener('click', () => sendPrompt());
@@ -713,10 +765,12 @@
   $('btn-stop').addEventListener('click', stopAgent);
   $('btn-reset-chat').addEventListener('click', async () => {
     if (!activeItem) return;
-    await api('POST', '/api/vibe/reset', target(activeItem)).catch(() => {});
-    chats.set(activeItem, { messages: [], queue: [], running: false, currentTurn: null });
+    const key = activeItem;
+    await api('POST', '/api/vibe/reset', target(key)).catch(() => {});
+    chats.delete(key);
+    if (key !== activeItem) return;
+    updateDeck();
     renderChat();
-    renderQueue();
   });
   $('queue-list').addEventListener('click', e => {
     if (!activeItem) return;
