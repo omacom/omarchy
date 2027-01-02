@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Detect whether the computer is a Minisforum V3 tablet.
+
+dmi_dir="${OMARCHY_DMI_DIR:-/sys/class/dmi/id}"
+
+omarchy-hw-x86 &&
+  [[ $(cat "$dmi_dir/sys_vendor" 2>/dev/null) == "Micro Computer (HK) Tech Limited" ]] &&
+  [[ $(cat "$dmi_dir/product_name" 2>/dev/null) == "V3" ]] &&
+  [[ $(cat "$dmi_dir/board_name" 2>/dev/null) == "HPPAC" ]]

@@ -62,6 +62,7 @@ omarchy_leaf_platform() {
       hardware/asus/fix-z13-touchpad.sh | \
       hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh | \
       hardware/hp/fix-hp-zbook-ultra-g3a-display.sh | \
+      hardware/minisforum/fix-minisforum-v3-display.sh | \
       hardware/lenovo/fix-yoga-pro7-bass-speakers.sh | \
       hardware/fix-bcm43xx.sh | \
       hardware/fix-surface-keyboard.sh | \
