@@ -31,14 +31,16 @@ func (e *deepseekErr) Error() string { return e.msg }
 
 func deepseekUnquote(v string) string {
 	v = strings.TrimSpace(v)
-	if len(v) > 0 && (v[0] == '\'' || v[0] == '"') {
+	if len(v) > 0 && (v[0] == '\'' || v[0] == '"' || v[0] == '`') {
 		if end := strings.IndexByte(v[1:], v[0]); end >= 0 {
-			return v[1 : 1+end]
+			return strings.TrimSpace(v[1 : 1+end])
 		}
 		return ""
 	}
-	if before, _, ok := strings.Cut(v, " #"); ok {
-		return strings.TrimSpace(before)
+	for i, c := range v {
+		if c == '#' && (i == 0 || v[i-1] == ' ' || v[i-1] == '\t') {
+			return strings.TrimSpace(v[:i])
+		}
 	}
 	return v
 }
@@ -54,22 +56,45 @@ func deepseekReadDSHCredsKey(path string) string {
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
+		name, val, ok := strings.Cut(trimmed, ":")
+		name = strings.TrimSpace(name)
 		if line[0] != ' ' && line[0] != '\t' {
-			name, val, _ := strings.Cut(line, ":")
-			section = strings.TrimSpace(name)
-			if section == "DEEPSEEK_API_KEY" {
-				return deepseekUnquote(val)
+			section = ""
+			if ok {
+				section = name
 			}
+		} else if section != "refs" {
 			continue
 		}
-		if section == "refs" {
-			name, val, _ := strings.Cut(trimmed, ":")
-			if strings.TrimSpace(name) == "DEEPSEEK_API_KEY" {
-				return deepseekUnquote(val)
+		if name == "DEEPSEEK_API_KEY" {
+			if key := deepseekUnquote(val); key != "" {
+				return key
 			}
 		}
 	}
 	return ""
+}
+
+// DSH may leave blank placeholders after a valid assignment.
+func deepseekDotenvKey(path string) string {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	key := ""
+	for line := range strings.SplitSeq(string(data), "\n") {
+		name, val, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "export "), "=")
+		if ok && strings.TrimSpace(name) == "DEEPSEEK_API_KEY" {
+			if v := deepseekUnquote(val); v != "" {
+				key = v
+			}
+		}
+	}
+	return key
 }
 
 func deepseekAPIKey(snap *SharedSnapshot) string {
@@ -87,7 +112,7 @@ func deepseekAPIKey(snap *SharedSnapshot) string {
 			return k
 		},
 		func() string { return deepseekReadDSHCredsKey(filepath.Join(dsh, ".credentials.yaml")) },
-		func() string { return ParseDotenv(filepath.Join(dsh, ".env"))["DEEPSEEK_API_KEY"] },
+		func() string { return deepseekDotenvKey(filepath.Join(dsh, ".env")) },
 	} {
 		if k := fn(); k != "" {
 			return k
@@ -184,7 +209,7 @@ func deepseekBalanceRecord(rem float64, currency string) map[string]any {
 }
 
 func collectDeepSeek(opts CollectOptions) map[string]any {
-	baseURL := cmp.Or(opts.APIBaseURL, os.Getenv("DEEPSEEK_API_BASE_URL"), deepseekDefaultBase)
+	baseURL := cmp.Or(opts.APIBaseURL, firstEnv("DEEPSEEK_API_BASE_URL"), deepseekDefaultBase)
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
 	stats, _ := CachedScan("deepseek", sharedStoreSources(DSHHome()), maxAge, func() (map[string]any, bool) {
 		st := NewStats()
