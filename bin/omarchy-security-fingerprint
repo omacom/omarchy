@@ -106,7 +106,8 @@ setup_fingerprint() {
   echo -e "\e[32mSetting up fingerprint scanner for authentication.\n\e[0m"
 
   # Bail before installing anything if there's no reader to talk to.
-  if ! omarchy-hw-fingerprint; then
+  local reader_source
+  if ! reader_source=$(omarchy-hw-fingerprint --print-source); then
     echo -e "\e[31mNo fingerprint sensor detected.\e[0m"
     exit 1
   fi
@@ -123,7 +124,10 @@ setup_fingerprint() {
   # so this would remove the only driver they have without asking. Check who owns
   # the library: the TOD packages are named differently per vendor.
   libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
-  if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
+  # fprintd may load its driver from outside the package that owns the library.
+  if [[ $reader_source == "fprintd" ]]; then
+    packages=(fprintd usbutils)
+  elif [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
     echo -e "\e[33mlibfprint is provided by $libfprint_owner; keeping it and skipping libfprint-git.\e[0m"
     packages=(fprintd usbutils)
   fi
