@@ -840,6 +840,7 @@ Item {
     return monitor ? ({
       width: monitor.width,
       height: monitor.height,
+      availableModes: monitor.lastIpcObject ? monitor.lastIpcObject.availableModes : null,
       transform: monitor.lastIpcObject ? monitor.lastIpcObject.transform : 0
     }) : null
   }
