@@ -700,7 +700,10 @@ Panel {
   PwNodePeakMonitor {
     id: inputPeakMonitor
     node: root.inputPeakNode
-    enabled: root.opened && !!root.inputPeakNode
+    // Only capture microphone samples while the panel is open and actually
+    // focused; clicking into another app leaves the panel open but stops
+    // the PipeWire input stream it opened.
+    enabled: root.opened && !!root.inputPeakNode && (panel.focusTarget ? panel.focusTarget.activeFocus : false)
   }
 
   Process {

@@ -481,6 +481,7 @@ BarWidget {
     owner: root
     bar: root.bar
     open: root.managePopupOpen
+    dismissOnOutsideClick: true
     onVisibleChanged: if (!visible) manageFlick.contentY = 0
     contentWidth: managePopup.fittedContentWidth(Style.space(300))
     contentHeight: managePopup.fittedContentHeight(
@@ -646,6 +647,7 @@ BarWidget {
     owner: root
     bar: root.bar
     open: root.trayMenuOpen
+    dismissOnOutsideClick: true
     // The card fades out over 140ms (visible stays true for that whole time --
     // see PopupCard's own visible: open || card.opacity > 0), so resetting on
     // "open" would swap a live submenu for the root menu mid-fade: a visible

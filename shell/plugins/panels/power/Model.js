@@ -49,6 +49,17 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
+// The battery's own direction, not AC presence (UPower.onBattery): a charger
+// that supplies less than the machine draws keeps onBattery false while the
+// battery drains. This reads the same source as the script's state field, so
+// snapshot readings are always compared against the direction they were
+// measured in.
+function isDischarging(device, states) {
+  var d = device || {}
+  var s = states || {}
+  return !!(d.isPresent && d.state === s.Discharging)
+}
+
 // rateFresh is false while the charge rate still dates from before external
 // power arrived. A battery that reports its rate every half minute reads
 // "charging at 0 W" until then, which is not a threshold holding it.
@@ -249,6 +260,7 @@ if (typeof module !== "undefined") {
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
+    isDischarging: isDischarging,
     chargeThresholdActive: chargeThresholdActive,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,

@@ -1337,13 +1337,18 @@ Panel {
     }
   }
 
+  // The panel stays open when the user clicks into another app, so `opened`
+  // alone no longer means anyone is looking. Poll only while the panel holds
+  // keyboard focus; an outside click moves focus away and stops the checks.
+  readonly property bool panelFocused: panel.focusTarget ? panel.focusTarget.activeFocus : false
+
   // Slower than detailsPoll on purpose: this shells out to nmcli several times,
   // and band availability only moves when a scan turns up a new BSSID.
   Timer {
     id: bandPoll
     interval: 4000
     repeat: true
-    running: root.opened
+    running: root.opened && root.panelFocused
     onTriggered: {
       if (bandProc.running) return
       bandProc.command = ["omarchy-network-band"]
@@ -1373,13 +1378,13 @@ Panel {
     }
   }
 
-  // Poll details while the panel is open so the IP/route header catches up
+  // Poll details while the panel is focused so the IP/route header catches up
   // as soon as NetworkManager finishes activating a connection.
   Timer {
     id: detailsPoll
     interval: 1500
     repeat: true
-    running: root.opened
+    running: root.opened && root.panelFocused
     onTriggered: root.startDetailsRead()
   }
 
@@ -2414,6 +2419,12 @@ Panel {
       id: passwordPanel
       visible: opacity > 0
       opacity: row.isPasswordOpen ? 1 : 0
+      // Disabled while closed, not just faded out: the panel's key catcher is
+      // a FocusScope, and the focus-restore call in onPasswordSsidChanged
+      // refocuses it — which restores whichever descendant held focus last.
+      // A closed but enabled prompt field would get focus back mid-fade-out
+      // and keep swallowing keys after the prompt is gone.
+      enabled: row.isPasswordOpen
       Behavior on opacity {
         NumberAnimation { duration: Style.duration(row.isPasswordOpen ? 180 : 90); easing.type: Easing.OutCubic }
       }

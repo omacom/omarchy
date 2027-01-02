@@ -123,6 +123,7 @@ BarWidget {
     owner: root
     bar: root.bar
     open: root.menuOpen && root.canSwitch
+    dismissOnOutsideClick: true
     margin: 0
     alignStart: root.fixedEdge !== "end"
     padding: Style.space(6)

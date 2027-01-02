@@ -30,7 +30,12 @@ import QtQuick
 //
 // blocked: when true, ALL keys are forwarded to descendants without
 // triggering signals.
-Item {
+//
+// FocusScope (not a plain Item) so activeFocus propagates up from inline
+// editors: when a descendant TextField (wifi passphrase, gallery demo) holds
+// focus, this item still reports activeFocus, and panels can gate polling on
+// `focusTarget.activeFocus` without the polls stopping mid-edit.
+FocusScope {
   id: root
 
   property bool blocked: false
