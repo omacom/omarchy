@@ -14,6 +14,9 @@ mkdir -p "$fake_bin"
 
 cat >"$fake_bin/sudo" <<'STUB'
 #!/bin/bash
+if [[ ${TEST_PAM_NOISE:-} == 1 && $* == "snapper --csvout list-configs" ]]; then
+  printf '%s\n' 'Place your finger on the fingerprint reader' 'Verification timed out'
+fi
 exec "$@"
 STUB
 chmod +x "$fake_bin/sudo"
@@ -63,8 +66,8 @@ cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
 printf 'snapper %s\n' "$*" >>"$TEST_LOG"
 if [[ "$*" == *"list-configs"* ]]; then
-  echo "config,subvolume"
-  echo "root,/"
+  printf '%s\n' 'config,subvolume' 'archive,"/home/data,archive"' 'root,/'
+  exit "${LIST_STATUS:-0}"
 elif [[ "$*" == *" create "*" -p" ]]; then
   echo 9
 fi
@@ -72,14 +75,29 @@ STUB
 chmod +x "$fake_bin/snapper"
 
 : >"$test_tmp/calls.log"
-TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+if stderr=$(LIST_STATUS=1 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create 2>&1 >/dev/null); then
+  fail "snapshot create accepted a failed config listing"
+fi
+grep -qF "$(omarchy-i18n snapshot.listFailed)" <<<"$stderr" ||
+  fail "snapshot create reports a failed listing" "$stderr"
+! grep -q '^snapper -c ' "$test_tmp/calls.log" ||
+  fail "snapshot create does not use partial output" "$(cat "$test_tmp/calls.log")"
+pass "snapshot create rejects partial output from a failed config listing"
+
+: >"$test_tmp/calls.log"
+TEST_PAM_NOISE=1 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
   bash "$snapshot" create >/dev/null
 
 grep -qFx 'snapper -c root create -c number -d 4.0.0 -p' "$test_tmp/calls.log" ||
   fail "snapshot create snapshots each configured subvolume" "$(cat "$test_tmp/calls.log")"
 grep -qFx 'snapper -c root cleanup number' "$test_tmp/calls.log" ||
   fail "snapshot create prunes older snapshots"
-pass "snapshot create snapshots every configured Snapper config"
+grep -qFx 'snapper -c archive create -c number -d 4.0.0 -p' "$test_tmp/calls.log" ||
+  fail "snapshot create accepts a quoted subvolume path" "$(cat "$test_tmp/calls.log")"
+! grep -qF 'Verification timed out' "$test_tmp/calls.log" ||
+  fail "a PAM message must not become a Snapper config argument" "$(cat "$test_tmp/calls.log")"
+pass "snapshot create snapshots every configured subvolume despite PAM noise"
 
 # On systemd-boot an update only goes ahead once its rollback point boots: the
 # new root snapshot must have an entry after the sync.
