@@ -1,6 +1,9 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Window-Rules/
 
-o.window(".*", { suppress_event = "maximize" })
+-- Chromium browsers and their web apps request maximize after leaving fullscreen,
+-- which would maximize a window that was floating at its normal size.
+o.window(o.chromium_browsers, { suppress_event = "maximize" })
+o.window("(chrome|brave|msedge|vivaldi|opera|helium)-(.+__.*|_?[a-p]{32}-.+)", { suppress_event = "maximize" })
 
 -- Fix some dragging issues with XWayland.
 o.window(

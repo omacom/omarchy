@@ -6,7 +6,8 @@
 --
 -- Battle.net also asks to go fullscreen, which fights the float on small or
 -- scaled panels, so the close bind looks like a resize. Ignore that request.
--- suppress_event replaces the global "maximize" one, so maximize stays listed.
+-- The maximize suppression in windows.lua is scoped to Chromium browsers, so
+-- maximize stays listed here to keep Battle.net's behavior unchanged.
 o.window({ class = "^steam_app_battlenet$", title = "^Battle\\.net$" }, {
   float = true,
   suppress_event = "fullscreen maximize",
