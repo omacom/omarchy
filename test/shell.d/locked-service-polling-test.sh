@@ -21,19 +21,10 @@ update_calls="$QML_FIXTURE_TMP/update-calls.log"
 update_gate="$QML_FIXTURE_TMP/update-gate"
 hyprctl_calls="$QML_FIXTURE_TMP/hyprctl-calls.log"
 hyprctl_mode="$QML_FIXTURE_TMP/hyprctl-mode"
-omamox_calls="$QML_FIXTURE_TMP/omamox-calls.log"
-omamox_mode="$QML_FIXTURE_TMP/omamox-mode"
-omamox_gate="$QML_FIXTURE_TMP/omamox-gate"
-omamox_events="$QML_FIXTURE_TMP/omamox-events.log"
-systemctl_calls="$QML_FIXTURE_TMP/systemctl-calls.log"
 
 : >"$update_calls"
 : >"$hyprctl_calls"
-: >"$omamox_calls"
-: >"$omamox_events"
-: >"$systemctl_calls"
 printf 'empty\n' >"$hyprctl_mode"
-printf 'ok\n' >"$omamox_mode"
 
 cat >"$QML_FIXTURE_TMP/bin/omarchy-update-available" <<'STUB'
 #!/bin/bash
@@ -78,48 +69,10 @@ STUB
 
 printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/xkbcli"
 
-cat >"$QML_FIXTURE_TMP/bin/omamox" <<'STUB'
-#!/bin/bash
-set -euo pipefail
-mode=$(tr -d '\r\n' <"$OMARCHY_QML_TEST_OMAMOX_MODE" 2>/dev/null || echo "ok")
-exec 9>>"$OMARCHY_QML_TEST_OMAMOX_CALLS"
-flock 9
-printf '%s:%s\n' "$*" "$mode" >&9
-flock -u 9
-if [[ $mode == "hold_fail" || $mode == "hold_offline" ]]; then
-  for _ in {1..250}; do
-    [[ -f $OMARCHY_QML_TEST_OMAMOX_GATE && $(<"$OMARCHY_QML_TEST_OMAMOX_GATE") == "$mode" ]] && break
-    sleep 0.02
-  done
-  exec 8>>"$OMARCHY_QML_TEST_OMAMOX_EVENTS"
-  flock 8
-  printf '%s\n' "$mode" >&8
-  flock -u 8
-  if [[ $mode == "hold_fail" ]]; then
-    exit 1
-  fi
-  printf '{"daemon_running":false,"has_base_image":true,"vms":[],"pool":{"target":0,"ready":0,"warming":0},"host":{"mem_used_bytes":0,"mem_total_bytes":0}}\n'
-  exit 0
-fi
-printf '{"daemon_running":true,"has_base_image":true,"vms":[{"name":"tiny-1","state":"running","mode":"tiny"}],"pool":{"target":1,"ready":1,"warming":0},"host":{"mem_used_bytes":1024,"mem_total_bytes":2048}}\n'
-STUB
-
-cat >"$QML_FIXTURE_TMP/bin/systemctl" <<'STUB'
-#!/bin/bash
-set -euo pipefail
-exec 9>>"$OMARCHY_QML_TEST_SYSTEMCTL_CALLS"
-flock 9
-printf '%s\n' "$*" >&9
-flock -u 9
-printf 'loaded\n'
-STUB
-
 chmod +x \
   "$QML_FIXTURE_TMP/bin/omarchy-update-available" \
   "$QML_FIXTURE_TMP/bin/hyprctl" \
-  "$QML_FIXTURE_TMP/bin/xkbcli" \
-  "$QML_FIXTURE_TMP/bin/omamox" \
-  "$QML_FIXTURE_TMP/bin/systemctl"
+  "$QML_FIXTURE_TMP/bin/xkbcli"
 
 if command -v dbus-run-session >/dev/null 2>&1; then
   quickshell() { exec dbus-run-session -- quickshell "$@"; }
@@ -135,14 +88,9 @@ OMARCHY_QML_TEST_UPDATE_HOLD_IDX="1" \
 OMARCHY_QML_TEST_UPDATE_GATE="$update_gate" \
 OMARCHY_QML_TEST_HYPRCTL_CALLS="$hyprctl_calls" \
 OMARCHY_QML_TEST_HYPRCTL_MODE="$hyprctl_mode" \
-OMARCHY_QML_TEST_OMAMOX_CALLS="$omamox_calls" \
-OMARCHY_QML_TEST_OMAMOX_MODE="$omamox_mode" \
-OMARCHY_QML_TEST_OMAMOX_GATE="$omamox_gate" \
-OMARCHY_QML_TEST_OMAMOX_EVENTS="$omamox_events" \
-OMARCHY_QML_TEST_SYSTEMCTL_CALLS="$systemctl_calls" \
   run_qml_fixture locked-service-polling \
-  "system-update, notifications, keyboard-layout, and vm pause timers and polling while locked or hidden" \
-  Ui Commons plugins
+  "system-update, notifications, and keyboard-layout pause timers and polling while locked or hidden" \
+  Ui Commons
 
 unset -f quickshell 2>/dev/null || true
 

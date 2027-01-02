@@ -285,9 +285,12 @@ if [[ -x /usr/bin/fc-match ]] && letters=$(fc-match -f '%{file}' monospace) && [
   cp "$letters" "$themes/typed/fonts/$bundled"
   family=$(fc-match -f '%{family[0]}' monospace)
   printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
+  # A font picked before the theme came stays everywhere but in terminals. Its rule
+  # is for what asks for monospace, which fontconfig's own rules add, as below.
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" OMARCHY_FONT_HEADLESS=1 "$ROOT/bin/omarchy-font-set" "$family" || fail "a font can be picked"
   set_theme typed || fail "a theme with a terminal font applies" "$(cat "$test_tmp/stderr")"
   cat >"$test_tmp/fonts/fonts.conf" <<XML
-<fontconfig><dir>$(dirname "$letters")</dir><cachedir>$test_tmp/fonts/cache</cachedir><include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include></fontconfig>
+<fontconfig><dir>$(dirname "$letters")</dir><cachedir>$test_tmp/fonts/cache</cachedir><match target="pattern"><edit name="family" mode="append_last"><string>monospace</string></edit></match><include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include><include>~/.config/fontconfig/fonts.conf</include></fontconfig>
 XML
   font_for() {
     cp /usr/bin/fc-match "$test_tmp/fonts/$1"
@@ -296,6 +299,7 @@ XML
   for terminal in alacritty foot ghostty kitty; do
     [[ $(font_for "$terminal") == "$state/theme/fonts/$bundled" ]] || fail "$terminal shows the theme's font" "$(font_for "$terminal")"
   done
+  [[ $(font_for foot monospace) == "$state/theme/fonts/$bundled" ]] || fail "a terminal set to monospace shows the theme's font" "$(font_for foot monospace)"
   [[ $(font_for browser) == "$letters" ]] || fail "other apps keep the system's font of the same name" "$(font_for browser)"
   # Of two fonts with the same characters, the newer version wins, whatever it is.
   sed 's#</fontconfig>#<match target="scan"><test name="file" compare="contains"><string>/theme/fonts</string></test><edit name="fontversion" mode="assign"><int>2147483647</int></edit></match>&#' \
