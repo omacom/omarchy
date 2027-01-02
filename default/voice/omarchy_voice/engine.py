@@ -94,7 +94,7 @@ VOICE_RECHECK_FRAMES = 47
 VOICE_LATEST_FRAMES = 10  # how often to ask about the latest words alone, when a film goes on under them
 VOICE_PAUSE_FRAMES = 6
 VOICE_STOP_FRAMES = 30  # longer than it takes to ask Omi to stop
-VOICE_KEPT_FRAMES = 64
+VOICE_KEPT_FRAMES = 128  # the frames asked about, with the gaps between them
 VOICE_QUIET_SHARE = 0.3  # of the loudness that it takes to start talking over Omi, for the rest of what is said
 VOICE_FILM_SECS = 10.0
 VOICE_STOP_LEEWAY = 0.08  # in how alike a voice is, when all it can do is make Omi be quiet
@@ -1091,6 +1091,7 @@ class TalkingOver:
 
   def clear(self) -> None:
     self.voice = bytearray()  # the latest frames with speech in them
+    self.spoken_at: deque[int] = deque(maxlen=VOICE_RECHECK_FRAMES)  # and which ones they were
     self.speech = self.pause = self.frames = 0
 
   @property
@@ -1102,12 +1103,17 @@ class TalkingOver:
     """Whether it is time to ask about all of it, rather than the latest words."""
     return self.paused or self.speech == VOICE_CHECK_FRAMES or self.speech % VOICE_RECHECK_FRAMES == 0
 
+  def since(self, speech: int) -> int:
+    """How many frames ago the latest of these with speech in them began, with the gaps between them."""
+    return self.frames - self.spoken_at[-min(speech, len(self.spoken_at))]
+
   def hear(self, frame: bytes, is_speech: bool) -> bool:
     if is_speech:
       self.speech += 1
       self.pause = 0
       self.voice += frame
       del self.voice[:-VOICE_RECHECK_FRAMES * len(frame)]
+      self.spoken_at.append(self.frames)
     elif self.speech:
       self.pause += 1
     else:
@@ -1429,14 +1435,14 @@ class VoiceEngine:
   def _known_frames(self, talk: TalkingOver, **options: bool) -> int:
     """How many of the latest frames to take from who talks over Omi or a film, or none for someone she doesn't know."""
     if (talk.whole or not talk.latest) and self._knows(bytes(talk.voice), **options):
-      return talk.frames + 8
+      return talk.since(VOICE_RECHECK_FRAMES) + 8
     if (talk.paused or talk.latest) and talk.speech > VOICE_CHECK_FRAMES:  # a few words right after a film's voice, or over it
       if self._knows(bytes(talk.voice[-VOICE_CHECK_FRAMES * FRAME_SAMPLES * 2:]), **options):
-        return VOICE_CHECK_FRAMES + VOICE_PAUSE_FRAMES
+        return talk.since(VOICE_CHECK_FRAMES)
     return 0
 
   def _hear_stop(self, sound: bytes) -> None:
-    """Find out whether this asks Omi to be quiet. It is too short to tell whose voice it is, and does no harm from anyone."""
+    """Find out whether this asks Omi to stop talking. It is too short to tell whose voice it is, and does no harm from anyone."""
     turn, endpoint = self._active_turn_cancel, getattr(self.client, "endpoint", None)
     if self._stop_listener is not None and self._stop_listener.is_alive():
       return
@@ -2678,16 +2684,17 @@ class VoiceEngine:
             barge_in = known_frames > 0
             if asked and not barge_in and over_omi.speech >= VOICE_CHECK_FRAMES:
               film_until = now + VOICE_FILM_SECS
+            audible = speaking_now and not self._muted.is_set()  # a reply she only writes has nothing to silence
             if over_omi.paused and not barge_in:
-              if barge_in_needed <= over_omi.speech < VOICE_STOP_FRAMES:
-                if calm and speaking_now and self.voice_match.knows(bytes(over_omi.voice), leeway=VOICE_STOP_LEEWAY):
+              if audible and barge_in_needed <= over_omi.speech < VOICE_STOP_FRAMES:
+                if calm and self.voice_match.knows(bytes(over_omi.voice), leeway=VOICE_STOP_LEEWAY):
                   self._hushed_turn = self._active_turn_cancel
                 else:
                   self._hear_stop(b"".join(pre_roll[-(over_omi.frames + 5):]))
               del pre_roll[:-over_omi.pause]  # a film isn't how the next words begin
               over_omi.clear()
             if self._hushed_turn is not None and not barge_in:
-              if self._hushed_turn is self._active_turn_cancel and not self._hushed_turn.is_set():
+              if audible and self._hushed_turn is self._active_turn_cancel and not self._hushed_turn.is_set():
                 _vlog("hushed", known=False)
                 self._cancel_active_turn()
                 self.overlay.update(active=True, phase="listening", assistant_text="")

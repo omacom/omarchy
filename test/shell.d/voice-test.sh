@@ -4410,6 +4410,27 @@ for said, hushed in (("Omi, stop.", True), ("Quiet!", True), ("Stop the music.",
     player.stopped.set()
   engine.run_frames(frames())
 
+# With her voice off there is nothing to silence, and the reply she is writing goes on
+for late in (False, True):
+  player = Player(secs=5)
+  engine, client, state = session(f"hush-muted-{late}", player)
+  def frames():
+    off = threading.Event()
+    client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or off.wait(5) and "Quiet."
+    engine._spawn_turn(engine._run_announce_turn, ("", "An answer.", "en"), wait_timeout=0.5)
+    assert player.started.wait(5)
+    if late:  # turned off before Omi has made out what was said
+      yield from [sound(FILM)] * 8 + [sound(QUIET)] * VOICE_PAUSE_FRAMES
+    engine._muted.set()
+    off.set()
+    if late:
+      engine._stop_listener.join(5)
+    yield from says(FILM, 8)
+    assert not player.stopped.is_set() and len(client.turns) == late
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
 # What someone else says isn't sent to a recognizer on another machine
 player = Player(secs=5)
 engine, client, state = session("hush-remote", player)
@@ -4436,10 +4457,7 @@ for film in (None, "before", "over"):
     engine._spawn_turn(lambda turn_id, cancel: (held.wait(5), engine._run_announce_turn("", "An answer.", "en", turn_id, cancel)), (), wait_timeout=0.5)
     engine._thinking_event.set()
     yield from says(ANA, 8)
-    engine._stop_listener.join(5)
-    yield sound(QUIET)
-    assert not engine._active_turn_cancel.is_set()
-    engine._stop_listener = None
+    assert engine._stop_listener is None and not engine._active_turn_cancel.is_set()
     held.set()
     assert player.started.wait(5)
     if film == "over":
@@ -4493,6 +4511,18 @@ for film in (False, True):
     player.secs = 0
     player.stopped.set()
   engine.run_frames(frames())
+
+# Short gaps in what they say don't cost them the beginning, nor bring in the film before it
+over = engine_module.TalkingOver(latest=True)
+for frame in [sound(FILM)] * 60:
+  over.hear(frame, True)
+for _ in range(20):
+  over.hear(sound(ANA), True)
+  over.hear(sound(QUIET), False)
+  over.hear(sound(QUIET), False)
+knows_ana = type("Engine", (), {"_knows": lambda self, voice, **_: sound(FILM) not in voice})()
+assert VoiceEngine._known_frames(knows_ana, over, over_omi=True) == 60
+assert over.since(engine_module.VOICE_RECHECK_FRAMES) == 87, "27 of the film, and the 60 after it"
 
 # Someone Omi knows is heard while a film goes on under them, without waiting for a pause
 player = Player(secs=5)
