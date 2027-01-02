@@ -283,6 +283,20 @@ grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
   fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
 pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
 
+printf '#!/bin/bash\nexit 0\n' >"$restart_bin/gum"
+printf '#!/bin/bash\nexit 7\n' >"$restart_bin/omarchy-system"
+chmod +x "$restart_bin/omarchy-system"
+reboot_status=0
+# Only the reboot phase runs from OMARCHY_PATH. Keep the service phase stubbed.
+HOME="$restart_home" OMARCHY_PATH="$ROOT" OMARCHY_KERNEL_MODULES_PATH="$test_tmp/modules" PATH="$restart_bin:$PATH" \
+  run_update </dev/null || reboot_status=$?
+(( reboot_status == 7 )) || fail "a failed reboot request reaches the updater" "status $reboot_status"
+grep -Fq "omarchy-system reboot" "$test_tmp/err" || fail "a failed reboot request explains how to retry it"
+if grep -Fq "$(omarchy-i18n update.failedReview)" "$test_tmp/out" "$test_tmp/err"; then
+  fail "a failed reboot request asks to retry the completed update"
+fi
+pass "the updater reports a failed reboot request and suggests retrying just the reboot"
+
 # Exercise the service phase an older updater executes after replacing its package.
 restart_with_marker="$test_tmp/restart-with-marker"
 sed "s#/var/lib/omarchy/first-update#$test_tmp/first-update#" "$ROOT/bin/omarchy-update-restart" >"$restart_with_marker"

@@ -251,7 +251,11 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   fi
 
   if (( boot_verified )); then
-    "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only
+    "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only || {
+      status=$?
+      echo -e "\e[31m\n$(omarchy-i18n system.rebootRetry)\n\nomarchy-system reboot\e[0m" >&2
+      exit "$status"
+    }
   else
     echo -e "\e[31m\n$(omarchy-i18n update.bootUnverified "omarchy update")\e[0m" >&2
     exit 1
