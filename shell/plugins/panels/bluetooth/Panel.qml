@@ -485,19 +485,22 @@ Panel {
   onDiscoveredRowsChanged: Qt.callLater(refreshDeviceCursor)
 
   readonly property bool panelAvailable: adapter !== null
+  // The panel stays open when the user clicks into another app; discovery
+  // only serves someone actually looking at the panel, so track focus too.
+  readonly property bool panelFocused: panel.focusTarget ? panel.focusTarget.activeFocus : false
   visible: panelAvailable
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
   // BlueZ rejects StartDiscovery while the adapter is still powering up, and
-  // discovery can also time out on its own. While the panel is open, keep
-  // nudging it back on so an enabled adapter is always scanning.
+  // discovery can also time out on its own. While the panel is open and
+  // focused, keep nudging it back on so an enabled adapter is always scanning.
   Timer {
     id: discoveryRetry
     interval: 1000
     repeat: true
     triggeredOnStart: true
-    running: root.opened && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
+    running: root.opened && root.panelFocused && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
     onTriggered: {
       root.owesDiscoveryStop = true
       root.adapter.discovering = true
@@ -508,7 +511,8 @@ Panel {
   // is held by quickshell's D-Bus connection, so nothing ends it at close:
   // without this timer, one visit to the panel left the radio in inquiry
   // until the next shell restart, starving A2DP audio on the same controller
-  // into stutters.
+  // into stutters. The panel now stays open on outside clicks, so losing
+  // keyboard focus stops the scan as well, not just an explicit close.
   //
   // A timer bound to the confirmed state rather than a write at close time:
   // quickshell only forwards a discovering write that differs from the last
@@ -523,7 +527,7 @@ Panel {
     interval: 1000
     repeat: true
     property int attempts: 0
-    running: !root.opened && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
+    running: (!root.opened || !root.panelFocused) && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
     onRunningChanged: if (running) attempts = 0
     onTriggered: {
       // The scan now serves the open panel, so the debt moves with it — B may
