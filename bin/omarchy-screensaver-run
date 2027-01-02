@@ -32,7 +32,8 @@ fi
 # Whatever stops a screensaver looks for this command's name, which the folder
 # gives the host too.
 run=$(mktemp -d "$XDG_RUNTIME_DIR/omarchy-screensaver-run.XXXXXX") || exit 1
-trap 'rm -rf "$run"' EXIT
+kept=""
+trap 'rm -rf "$run"; rm -f "$kept"' EXIT
 host=""
 trap '[[ -n $host ]] && kill $host; exit 143' TERM INT HUP
 
@@ -69,12 +70,28 @@ if [[ $name == "theme" ]]; then
   export OMARCHY_SCREENSAVER_SETTINGS
 fi
 
-while IFS= read -r -d '' shader; do
-  if ! /usr/lib/qt6/bin/qsb --qt6 -o "$shader.qsb" "$shader"; then
-    echo "Error: ${shader#"$run/scene/"} does not compile." >&2
-    exit 1
+# The compiled shaders are kept until qsb or any file of the screensaver changes,
+# as a shader can include the others.
+mapfile -d '' shaders < <(cd "$run" && find scene -type f \( -name '*.frag' -o -name '*.vert' \) -print0)
+if (( ${#shaders[@]} > 0 )); then
+  qsb=(/usr/lib/qt6/bin/qsb --qt6)
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/screensavers"
+  (cd "$run/scene" && echo "${qsb[*]}" && "${qsb[@]}" --version && find -L . -name .git -prune -o -type f -exec sha256sum {} + | sort) >"$run/key"
+
+  if ! tar -xf "$cache/$name.tar" -C "$run" kept "${shaders[@]/%/.qsb}" 2>/dev/null || ! cmp -s "$run/key" "$run/kept"; then
+    for shader in "${shaders[@]}"; do
+      if ! "${qsb[@]}" -o "$run/$shader.qsb" "$run/$shader"; then
+        echo "Error: ${shader#scene/} does not compile." >&2
+        exit 1
+      fi
+    done
+
+    # Moved into place whole, so another start never reads half of it.
+    if mkdir -p "$cache" && kept=$(mktemp "$cache/.$name.XXXXXX"); then
+      mv "$run/key" "$run/kept" && tar -cf "$kept" -C "$run" kept "${shaders[@]/%/.qsb}" && mv -f "$kept" "$cache/$name.tar"
+    fi 2>/dev/null
   fi
-done < <(find "$run/scene" -type f \( -name '*.frag' -o -name '*.vert' \) -print0)
+fi
 
 # A color the theme leaves out is left out here too, so a screensaver's own
 # stand-in for it is used.
