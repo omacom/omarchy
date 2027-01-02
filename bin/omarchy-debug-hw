@@ -441,18 +441,28 @@ with tempfile.TemporaryDirectory(prefix="omarchy-debug-hw.", dir=io_dir) as work
     if shutil.which("pw-play"):
         sink = "default"
         if shutil.which("pactl"):
-            sres = subprocess.run(["pactl", "get-default-sink"], text=True, capture_output=True)
-            if sres.returncode == 0 and sres.stdout.strip():
-                sink = sres.stdout.strip()
+            try:
+                sres = subprocess.run(["pactl", "get-default-sink"], text=True, capture_output=True, timeout=5)
+                if sres.returncode == 0 and sres.stdout.strip():
+                    sink = sres.stdout.strip()
+            except (subprocess.TimeoutExpired, OSError):
+                pass
         wav = os.path.join(work_dir, "silence.wav")
         with wave.open(wav, "wb") as w:
             w.setnchannels(2)
             w.setsampwidth(2)
             w.setframerate(48000)
             w.writeframes(b"\x00" * (48000 * 4 // 5))
+        audio_timeout = float(os.environ.get("OMARCHY_DEBUG_HW_AUDIO_TIMEOUT", "10"))
         audio_ok = True
         for i in range(3):
-            res = subprocess.run(["pw-play", wav], text=True, capture_output=True, timeout=10)
+            try:
+                res = subprocess.run(["pw-play", wav], text=True, capture_output=True, timeout=audio_timeout)
+            except subprocess.TimeoutExpired:
+                print(f"[FAIL] Quiet audio playback attempt {i + 1}/3 timed out after {audio_timeout:g}s")
+                audio_ok = False
+                failed = True
+                break
             if res.returncode != 0:
                 print(f"[FAIL] Quiet audio playback attempt {i + 1}/3 failed (rc={res.returncode}): {res.stderr.strip()}")
                 audio_ok = False
@@ -475,52 +485,129 @@ run_wifi_stress() {
     echo "[SKIP] no wireless interface found"
     return 0
   fi
-  if ! command -v wpa_cli >/dev/null 2>&1; then
-    echo "[SKIP] wpa_cli not installed"
-    return 0
-  fi
 
-  local wpa_base=(wpa_cli -i "$iface")
-  if has_sudo; then
-    wpa_base=(sudo -n "${wpa_base[@]}")
-  fi
-
-  local st
-  st=$("${wpa_base[@]}" status 2>&1) || {
-    printf '[SKIP] %s: wpa_cli status unavailable (%s)\n' "$iface" "$st"
-    return 0
-  }
-  if ! grep -q '^wpa_state=COMPLETED$' <<<"$st"; then
-    printf '[SKIP] %s: not currently associated (wpa_state != COMPLETED)\n' "$iface"
-    return 0
-  fi
-
-  local i out wait_s connected
-  for i in 1 2 3 4 5; do
-    out=$("${wpa_base[@]}" reassociate 2>&1) || {
-      printf '[FAIL] %s: reassociate %d/5 failed (%s)\n' "$iface" "$i" "$out"
-      return 1
-    }
-    if [[ $out != *OK* ]]; then
-      printf '[FAIL] %s: reassociate %d/5 returned unexpected output (%s)\n' "$iface" "$i" "$out"
-      return 1
+  local st i out wait_s connected
+  if command -v wpa_cli >/dev/null 2>&1; then
+    local wpa_base=(wpa_cli -i "$iface")
+    if has_sudo; then
+      wpa_base=(sudo -n "${wpa_base[@]}")
     fi
 
-    connected=false
-    for wait_s in $(seq 1 15); do
-      sleep 1
-      st=$("${wpa_base[@]}" status 2>/dev/null || true)
-      if grep -q '^wpa_state=COMPLETED$' <<<"$st"; then
-        connected=true
-        break
+    if st=$("${wpa_base[@]}" status 2>&1); then
+      if ! grep -q '^wpa_state=COMPLETED$' <<<"$st"; then
+        printf '[SKIP] %s: not currently associated (wpa_state != COMPLETED)\n' "$iface"
+        return 0
       fi
-    done
-    if [[ $connected == false ]]; then
-      printf '[FAIL] %s: did not reconnect within 15s after reassociate %d/5\n' "$iface" "$i"
-      return 1
+
+      for i in 1 2 3 4 5; do
+        out=$("${wpa_base[@]}" reassociate 2>&1) || {
+          printf '[FAIL] %s: reassociate %d/5 failed (%s)\n' "$iface" "$i" "$out"
+          return 1
+        }
+        if [[ $out != *OK* ]]; then
+          printf '[FAIL] %s: reassociate %d/5 returned unexpected output (%s)\n' "$iface" "$i" "$out"
+          return 1
+        fi
+
+        connected=false
+        for wait_s in $(seq 1 15); do
+          sleep 1
+          st=$("${wpa_base[@]}" status 2>/dev/null || true)
+          if grep -q '^wpa_state=COMPLETED$' <<<"$st"; then
+            connected=true
+            break
+          fi
+        done
+        if [[ $connected == false ]]; then
+          printf '[FAIL] %s: did not reconnect within 15s after reassociate %d/5\n' "$iface" "$i"
+          return 1
+        fi
+      done
+      printf '[PASS] %s: completed 5 reassociate+reconnect cycles\n' "$iface"
+      return 0
     fi
-  done
-  printf '[PASS] %s: completed 5 reassociate+reconnect cycles\n' "$iface"
+  fi
+
+  if command -v nmcli >/dev/null 2>&1; then
+    local nm_info=() nm_state="" con_uuid=""
+    if mapfile -t nm_info < <(LC_ALL=C nmcli -e no -g GENERAL.STATE,GENERAL.CON-UUID device show "$iface" 2>/dev/null) && (( ${#nm_info[@]} > 0 )) && [[ -n ${nm_info[0]} && ${nm_info[0]} != 10\ * ]]; then
+      nm_state="${nm_info[0]}"
+      con_uuid="${nm_info[1]:-}"
+      if [[ $nm_state != 100\ * || -z $con_uuid ]]; then
+        printf '[SKIP] %s: not currently connected (NetworkManager state: %s)\n' "$iface" "$nm_state"
+        return 0
+      fi
+
+      for i in 1 2 3 4 5; do
+        out=$(LC_ALL=C nmcli connection down uuid "$con_uuid" 2>&1) || {
+          printf '[FAIL] %s: NetworkManager disconnect %d/5 failed (%s)\n' "$iface" "$i" "$out"
+          return 1
+        }
+        out=$(LC_ALL=C nmcli connection up uuid "$con_uuid" 2>&1) || {
+          printf '[FAIL] %s: NetworkManager reconnect %d/5 failed (%s)\n' "$iface" "$i" "$out"
+          return 1
+        }
+
+        connected=false
+        for wait_s in $(seq 0 15); do
+          nm_state=$(LC_ALL=C nmcli -e no -g GENERAL.STATE device show "$iface" 2>/dev/null | head -n 1 || true)
+          if [[ $nm_state == 100\ * ]]; then
+            connected=true
+            break
+          fi
+          (( wait_s < 15 )) && sleep 1
+        done
+        if [[ $connected == false ]]; then
+          printf '[FAIL] %s: did not reconnect within 15s after NetworkManager cycle %d/5\n' "$iface" "$i"
+          return 1
+        fi
+      done
+      printf '[PASS] %s: completed 5 NetworkManager reconnect cycles\n' "$iface"
+      return 0
+    fi
+  fi
+
+  if command -v iwctl >/dev/null 2>&1; then
+    local iwd_st="" iwd_state="" iwd_network=""
+    if iwd_st=$(iwctl station "$iface" show 2>/dev/null); then
+      iwd_st=$(sed -E $'s/\x1b\\[[0-9;]*m//g' <<<"$iwd_st")
+      iwd_state=$(awk '$1 == "State" { print $2; exit }' <<<"$iwd_st")
+      iwd_network=$(awk '/^[[:space:]]*Connected network[[:space:]]+/ { sub(/^[[:space:]]*Connected network[[:space:]]+/, ""); sub(/[[:space:]]+$/, ""); print; exit }' <<<"$iwd_st")
+      if [[ $iwd_state != "connected" || -z $iwd_network ]]; then
+        printf '[SKIP] %s: not currently connected (iwd state: %s)\n' "$iface" "${iwd_state:-unknown}"
+        return 0
+      fi
+
+      for i in 1 2 3 4 5; do
+        out=$(iwctl station "$iface" disconnect 2>&1) || {
+          printf '[FAIL] %s: iwd disconnect %d/5 failed (%s)\n' "$iface" "$i" "$out"
+          return 1
+        }
+        out=$(iwctl station "$iface" connect "$iwd_network" 2>&1) || {
+          printf '[FAIL] %s: iwd connect %d/5 failed (%s)\n' "$iface" "$i" "$out"
+          return 1
+        }
+
+        connected=false
+        for wait_s in $(seq 0 15); do
+          iwd_st=$(iwctl station "$iface" show 2>/dev/null | sed -E $'s/\x1b\\[[0-9;]*m//g' || true)
+          if [[ $(awk '$1 == "State" { print $2; exit }' <<<"$iwd_st") == "connected" ]]; then
+            connected=true
+            break
+          fi
+          (( wait_s < 15 )) && sleep 1
+        done
+        if [[ $connected == false ]]; then
+          printf '[FAIL] %s: did not reconnect within 15s after iwd cycle %d/5\n' "$iface" "$i"
+          return 1
+        fi
+      done
+      printf '[PASS] %s: completed 5 iwd reconnect cycles\n' "$iface"
+      return 0
+    fi
+  fi
+
+  printf '[SKIP] %s: no active wpa_cli, nmcli, or iwctl controller available\n' "$iface"
 }
 
 run_sleep_stress() {
