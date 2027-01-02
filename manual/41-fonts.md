@@ -8,6 +8,12 @@ Change it under _Appearance > Font_ in the Omarchy menu (`Super + Space`).
 
 The list also has other popular programming fonts: Cascadia Mono (as CaskaydiaMono), Meslo LG Mono, Fira Code, Victor Mono, Bitstream Vera Mono (as BitstromWera), Iosevka, and Maple Mono CN. Pick one you don't have yet, and Omarchy downloads it before switching to it. They come in their Nerd Font versions, which add the icon glyphs the top bar and terminal rely on.
 
+## Terminal font size
+
+The terminal font is 9pt by default. To make only the terminal bigger or smaller, run `omarchy font size 12` (any whole size from 6 to 24), `omarchy font size` to see the current one, and `omarchy font size reset` to go back to 9pt. It changes Alacritty, Ghostty, Kitty, and Foot together and leaves the bar, menus, and apps alone. Running terminals pick it up right away, except Foot, which needs a new window.
+
+To scale text across the whole desktop instead, use `omarchy display text size` (see [Monitors](34-monitors.md)). That sets the terminal too, in proportion with everything else, so run `omarchy font size` after it if you want the terminal to differ.
+
 ## Chinese, Japanese, and Korean
 
 Chinese, Japanese, and Korean share many characters but draw some of them differently, so the same character looks right to one reader and foreign to another. Picking one of these languages under _Setup > Region > Language_, or its input method, sets the matching forms for you.
