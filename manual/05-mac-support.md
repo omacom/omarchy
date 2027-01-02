@@ -74,6 +74,8 @@ On an Intel Mac, Omarchy has to be the **only** OS installed. During the install
 
 Read [Installing Omarchy](02-getting-started.md) first and have your USB stick with the x86 ISO ready. Then there are two Mac-specific parts: letting the Mac boot from USB, and starting from the stick.
 
+> Your macOS version doesn't matter. Recovery and Startup Security Utility are identical across versions on Intel Macs, so an older macOS — Mojave included — works fine, and any USB stick (USB 2.0 or 3.x) boots.
+
 #### 1. Disable Secure Boot
 
 Apple's Secure Boot has to be off to boot both the USB stick and Omarchy itself:
