@@ -272,8 +272,10 @@ Item {
       height: root.fieldHeight
       readonly property point place: Util.placed(root.themed ? root.config : {}, width, height, parent)
       x: Util.clamp(place.x, 0, parent.width - width)
-      // Under the mark, with room below for the fingerprint notice.
-      y: Util.clamp(mark.item ? Math.round(mark.item.markBottom + 40) : place.y, 0, parent.height - height - 64)
+      // Under the mark, with room below for the fingerprint notice or active lockscreen OSK.
+      readonly property int noticeReserve: root.fingerprintConfigured && root.fingerprintUnavailable ? 56 : 0
+      readonly property int bottomClearance: lockOsk.active ? lockOsk.panelHeight + 24 + noticeReserve : 64
+      y: Util.clamp(mark.item ? Math.round(mark.item.markBottom + 40) : place.y, 0, Math.max(0, parent.height - height - bottomClearance))
       // Solid among widgets, so one behind the field never muddles the password.
       color: root.themed ? Util.alpha(Commons.Color.lock.background, 1) : Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
@@ -453,6 +455,36 @@ Item {
       font.pixelSize: Style.font.heading
       font.italic: true
       horizontalAlignment: Text.AlignHCenter
+    }
+
+    LockOsk {
+      id: lockOsk
+      anchors.fill: parent
+      lockActive: root.inputEnabled && !root.authenticatingPassword
+      onTypeText: function(ch) {
+        if (!root.inputEnabled || root.authenticatingPassword) return
+        root.wakeRequested()
+        if (root.failureMessage.length > 0) root.clearFailureRequested()
+        root.passwordTextEdited(root.passwordText + ch)
+      }
+      onBackspace: {
+        if (!root.inputEnabled || root.authenticatingPassword) return
+        root.wakeRequested()
+        if (root.passwordText.length > 0)
+          root.passwordTextEdited(root.passwordText.slice(0, -1))
+      }
+      onClearAll: {
+        if (!root.inputEnabled || root.authenticatingPassword) return
+        root.wakeRequested()
+        root.passwordTextEdited("")
+      }
+      onSubmit: {
+        if (!root.inputEnabled || root.authenticatingPassword) return
+        root.wakeRequested()
+        var submitted = root.passwordText
+        root.passwordTextEdited("")
+        if (submitted.length > 0) root.submitPassword(submitted)
+      }
     }
   }
 }

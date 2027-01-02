@@ -223,10 +223,12 @@ const closedBody = /onClosed: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const screensChangedBody = /function onScreensChanged\(\) \{([\s\S]*?)\n    \}/.exec(overlay)[1]
 
 let refreshed = 0
+let oskRefreshed = 0
 const Hyprland = { refreshMonitors() { refreshed++ } }
+const Commons = { OskState: { refresh() { oskRefreshed++ } } }
 const pending = []
 const Qt = { callLater(callback) { pending.push(callback) } }
-const runShown = new Function('window', 'Hyprland', `with (window) { ${shownHandler} }`)
+const runShown = new Function('window', 'Hyprland', 'Commons', `with (window) { ${shownHandler} }`)
 const runScale = new Function('shown', 'Hyprland', scaleHandler)
 const runRemap = new Function('window', 'Qt', `with (window) { ${remapBody} }`)
 const runClosed = new Function('window', `with (window) { ${closedBody} }`)
@@ -243,15 +245,18 @@ const win = {
   geometryReady: false,
   hasRevealed: true,
   remap() { runRemap(win, Qt) },
+  syncOskAttachment() {},
 }
 
-runShown(win, Hyprland)
+runShown(win, Hyprland, Commons)
 assertEqual(refreshed, 0, 'closing does not refresh monitor data')
+assertEqual(oskRefreshed, 0, 'closing does not refresh OSK inset state')
 assert(!win.focusConfirmed && !win.hasRevealed, 'closing clears focusConfirmed and hasRevealed for the next open')
 win.shown = true
 win.focusConfirmed = true
-runShown(win, Hyprland)
+runShown(win, Hyprland, Commons)
 assertEqual(refreshed, 1, 'opening refreshes monitor scales after a live change while closed')
+assertEqual(oskRefreshed, 1, 'opening refreshes OSK inset state')
 assert(win.focusConfirmed, 'opening preserves focusConfirmed if bindings already confirmed it')
 runScale(false, Hyprland)
 assertEqual(refreshed, 1, 'scale changes on hidden windows do not refresh monitor data')
@@ -307,7 +312,7 @@ assert(!win.closeRecoveryAttempted, 'screensChanged resets close recovery guard'
 assert(win.remapping && pending.length === 1,
   'screensChanged recovers a showing overlay whose surface was closed while a screen is live')
 win.shown = false
-runShown(win, Hyprland)
+runShown(win, Hyprland, Commons)
 assert(!win.remapping, 'closing immediately clears remapping')
 pending.shift()()
 assert(!win.shown && !win.remapping, 'closing before deferred remap does not reopen a hidden overlay')
@@ -370,4 +375,368 @@ for (const file of overlayFiles) {
   const namespace = /WlrLayershell\.namespace: "([^"]+)"/.exec(read(file))
   assert(namespace && unanimated.includes(namespace[1]), `${file} is exempt from Hyprland's layer animation`)
 }
+
+// OSK bottom inset: parses `<height>` and `<height> <output>`, isolates
+// multi-monitor overlays to the OSK's output, clamps to 75% of output height,
+// masks the reserved bottom strip only on opted-in overlays, and keeps
+// Menu/Clipboard/Emojis cards and dismiss areas inside usableHeight.
+const oskQml = read('shell/Commons/OskState.qml')
+const parseStateBody = /function parseState\(raw\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const parseState = new Function('raw', parseStateBody)
+assertDeepEqual(parseState('336'), { height: 336, output: '' },
+  'OskState accepts plain integer height')
+assertDeepEqual(parseState('336 DSI-1\n'), { height: 336, output: 'DSI-1' },
+  'OskState accepts height with Wayland output name')
+assertDeepEqual(parseState('336\nDP-2\n'), { height: 336, output: 'DP-2' },
+  'OskState accepts newline-separated output name')
+assertDeepEqual(parseState('0 DSI-1'), { height: 0, output: '' },
+  'OskState treats zero height as inactive')
+assertDeepEqual(parseState('-10'), { height: 0, output: '' },
+  'OskState rejects negative heights')
+assertDeepEqual(parseState('336px'), { height: 0, output: '' },
+  'OskState rejects malformed heights')
+
+const insetForScreenBody = /function insetForScreen\(screenName, multiMonitor\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const insetForScreen = new Function('screenName', 'multiMonitor', 'insetState', insetForScreenBody)
+assertEqual(insetForScreen('DSI-1', true, parseState('336 DSI-1')), 336,
+  'OSK inset applies to its matching output in multi-monitor setups')
+assertEqual(insetForScreen('DP-1', true, parseState('336 DSI-1')), 0,
+  'OSK inset does not shrink an unrelated external monitor')
+assertEqual(insetForScreen('DSI-1', false, parseState('336')), 336,
+  'height-only OSK inset applies on single-screen setups')
+assertEqual(insetForScreen('DP-1', true, parseState('336')), 0,
+  'height-only OSK inset does not shrink monitors when multiple displays are connected')
+
+const liveScreenCountBody = /readonly property int liveScreenCount: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const computeLiveScreenCount = new Function('Quickshell', 'isRealScreen', liveScreenCountBody)
+assertEqual(computeLiveScreenCount({ screens: [placeholder, fallbackOutput] }, isRealScreen), 0,
+  'liveScreenCount ignores placeholder and FALLBACK screens')
+assertEqual(computeLiveScreenCount({ screens: [placeholder, screen] }, isRealScreen), 1,
+  'liveScreenCount counts a single real screen')
+assertEqual(computeLiveScreenCount({ screens: [screen, { name: 'DP-1', width: 1920, height: 1080 }] }, isRealScreen), 2,
+  'liveScreenCount detects multi-monitor setups')
+
+const bottomInsetBody = /readonly property int bottomInset: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const computeBottomInset = new Function('targetScreen', 'liveScreenCount', 'height', 'Commons', bottomInsetBody)
+const topInsetBody = /readonly property int topInset: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const computeTopInset = (targetMonitor, barSource = null, targetScreen = { name: 'DSI-1' }) =>
+  new Function('barSource', 'targetScreen', 'targetMonitor', topInsetBody)(barSource, targetScreen, targetMonitor)
+const usableHeightExpr = /readonly property int usableHeight: ([^\n]+)/.exec(overlay)[1]
+const computeUsableHeight = new Function('height', 'topInset', 'bottomInset', `return ${usableHeightExpr}`)
+const oskMock = (raw) => {
+  const parsed = parseState(raw)
+  return { OskState: { insetForScreen: (name, multi) => insetForScreen(name, multi, parsed) } }
+}
+assertEqual(computeBottomInset({ name: 'DSI-1' }, 2, 900, oskMock('336 DSI-1')), 336,
+  'OverlayWindow applies OSK inset on matching screen')
+assertEqual(computeBottomInset({ name: 'DP-1' }, 2, 900, oskMock('336 DSI-1')), 0,
+  'OverlayWindow skips OSK inset on non-matching screen')
+assertEqual(computeBottomInset(null, 1, 900, oskMock('336')), 0,
+  'OverlayWindow applies no OSK inset when targetScreen is null')
+assertEqual(computeBottomInset({ name: 'DSI-1' }, 1, 400, oskMock('360')), 300,
+  'OverlayWindow clamps OSK inset to 75% of output height')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, 30, 0, 336] } }), 30,
+  'OverlayWindow reads topInset from monitor reserved[1]')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, -5, 0, 0] } }), 0,
+  'OverlayWindow clamps negative topInset to zero')
+assertEqual(computeTopInset(null), 0, 'OverlayWindow defaults topInset to zero without monitor info')
+assertEqual(computeTopInset({ lastIpcObject: {} }), 0, 'OverlayWindow defaults topInset to zero without reserved array')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, 0, 0, 0] } }, { barHidden: false, position: 'top', barSizeFor: () => 30 }), 30,
+  'OverlayWindow reads live topInset from barSource when a top bar is visible')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, 30, 0, 0] } }, { barHidden: true, position: 'top', barSizeFor: () => 30 }), 0,
+  'OverlayWindow clears topInset immediately when barSource reports the bar hidden')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, 0, 0, 0] } }, { barHidden: false, position: 'left', barSizeFor: () => 32 }), 0,
+  'OverlayWindow ignores vertical barSource thickness for topInset')
+assertEqual(computeUsableHeight(900, 30, 336), 534, 'usableHeight subtracts topInset and bottomInset from height')
+assertEqual(computeUsableHeight(900, 0, 336), 564, 'usableHeight subtracts bottomInset when no top bar is reserved')
+assertEqual(computeUsableHeight(300, 30, 400), 0, 'usableHeight never goes negative')
+
+const respectsDefaultExpr = /\n  property bool respectsOskInset: ([^\n]+)/.exec(overlay)[1]
+assertEqual(new Function(`return ${respectsDefaultExpr}`)(), false,
+  'OverlayWindow defaults respectsOskInset to false so unadapted overlays keep full input')
+
+const maskExpr = /\n  mask: ([^\n]+)/.exec(overlay)[1]
+const evalMask = new Function('window', 'usableInputRegion', `return ${maskExpr}`)
+const regionBlock = /Region \{\s*id: usableInputRegion\n([\s\S]*?)\n  \}/.exec(overlay)[1]
+const regionVal = (prop, win) => {
+  const expr = new RegExp(`^\\s*${prop}: ([^\\n]+)`, 'm').exec(regionBlock)[1]
+  return new Function('window', `return ${expr}`)(win)
+}
+const regionObj = { id: 'usableInputRegion' }
+assertEqual(evalMask({ respectsOskInset: false, bottomInset: 336 }, regionObj), null,
+  'unadapted overlay keeps full input even when an OSK inset is active')
+assertEqual(evalMask({ respectsOskInset: true, bottomInset: 0 }, regionObj), null,
+  'opted-in overlay keeps full input when no OSK inset is active')
+assertEqual(evalMask({ respectsOskInset: true, bottomInset: 336 }, regionObj), regionObj,
+  'opted-in overlay applies usableInputRegion when an OSK inset is active')
+
+// Verify OverlayWindow pairs OskState attach/detach and runs reservedTimer only when shown && respectsOskInset.
+const syncAttachBody = /function syncOskAttachment\(\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+let attaches = 0
+let detaches = 0
+const attachWin = { shown: false, respectsOskInset: false, _oskAttached: false }
+const attachCommons = { OskState: { attach() { attaches++ }, detach() { detaches++ } } }
+const runSyncAttach = new Function('window', 'Commons', syncAttachBody)
+runSyncAttach(attachWin, attachCommons)
+assertEqual(attaches, 0, 'hidden overlay does not attach OskState watcher')
+attachWin.shown = true
+runSyncAttach(attachWin, attachCommons)
+assertEqual(attaches, 0, 'unadapted overlay does not attach OskState watcher')
+attachWin.respectsOskInset = true
+runSyncAttach(attachWin, attachCommons)
+runSyncAttach(attachWin, attachCommons)
+assertEqual(attaches, 1, 'opted-in showing overlay attaches OskState watcher once')
+attachWin.shown = false
+runSyncAttach(attachWin, attachCommons)
+runSyncAttach(attachWin, attachCommons)
+assertEqual(detaches, 1, 'closing overlay detaches OskState watcher once')
+
+const rawEventMatch = /Connections \{\s*target: Hyprland\n\s*function onRawEvent\(event\) \{([\s\S]*?)\n    \}\n  \}/.exec(overlay)
+assert(rawEventMatch, 'OverlayWindow refreshes reserved edges on Hyprland events')
+let rawRefreshes = 0
+const rawHypr = { refreshMonitors() { rawRefreshes++ } }
+const runRawEvent = (winState, ev) => new Function('window', 'Hyprland', 'event', rawEventMatch[1])(winState, rawHypr, ev)
+runRawEvent({ shown: false, respectsOskInset: true }, { name: 'openlayer' })
+runRawEvent({ shown: true, respectsOskInset: false }, { name: 'openlayer' })
+runRawEvent({ shown: true, respectsOskInset: true }, { name: 'activewindow' })
+assertEqual(rawRefreshes, 0, 'ignores Hyprland events when hidden, unadapted, or unrelated')
+runRawEvent({ shown: true, respectsOskInset: true }, { name: 'openlayer' })
+runRawEvent({ shown: true, respectsOskInset: true }, { name: 'configreloaded' })
+assertEqual(rawRefreshes, 2, 'refreshes monitors on layer/config compositor events while open')
+
+// Verify OskState event-driven dirWatcher and refresh() re-arming with zero polling.
+const dirWatcherBlock = /Process \{\n([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const dirRunningExpr = /^\s*running: ([^\n]+)/m.exec(dirWatcherBlock)[1]
+const evalDirRunning = new Function('root', `return ${dirRunningExpr}`)
+assertEqual(evalDirRunning({ activeOverlayCount: 0, runtimeDir: '/run/user/1000' }), false,
+  'OskState dirWatcher stays idle when no opted-in overlay is open')
+assertEqual(evalDirRunning({ activeOverlayCount: 1, runtimeDir: '/run/user/1000' }), true,
+  'OskState dirWatcher runs while an opted-in overlay is open')
+assertEqual(evalDirRunning({ activeOverlayCount: 1, runtimeDir: '' }), false,
+  'OskState dirWatcher stays idle when XDG_RUNTIME_DIR is unset')
+
+const handlesEventBody = /function handlesDirEvent\(fileName\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const handlesDirEvent = (name) => new Function('root', 'fileName', handlesEventBody)({ insetFileName: 'omarchy-osk-height' }, name)
+assertEqual(handlesDirEvent('omarchy-osk-height\n'), true, 'OskState reacts to omarchy-osk-height directory events')
+assertEqual(handlesDirEvent('wayland-1'), false, 'OskState ignores unrelated runtime directory events')
+
+const rearmBody = /function _rearmWatcher\(\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const oskRefreshBody = /function refresh\(\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const watchTransitions = []
+let readerReloads = 0
+let readerLoaded = true
+let readerContent = '336 DSI-1'
+const mockWatcher = {
+  set watchChanges(v) { watchTransitions.push(['watchChanges', v]) },
+  reload() { watchTransitions.push(['reload']) },
+}
+const mockReader = {
+  reload() { readerReloads++ },
+  get loaded() { return readerLoaded },
+  text() { return readerContent },
+}
+const oskStateCtx = {
+  insetFilePath: '/run/user/1000/omarchy-osk-height',
+  insetText: '',
+  _readFailed: false,
+  _rearmWatcher() { new Function('watcher', rearmBody)(mockWatcher) },
+}
+const runOskRefresh = new Function('ctx', 'reader', `with (ctx) { ${oskRefreshBody} }`)
+runOskRefresh(oskStateCtx, mockReader)
+assertDeepEqual(watchTransitions, [['watchChanges', false], ['watchChanges', true], ['reload']],
+  'OskState re-arms watcher before reading so recreated files are tracked')
+assertEqual(readerReloads, 1, 'OskState reloads reader synchronously')
+assertEqual(oskStateCtx.insetText, '336 DSI-1', 'OskState updates insetText on successful read')
+oskStateCtx._readFailed = true
+readerLoaded = false
+readerContent = 'stale'
+runOskRefresh(oskStateCtx, mockReader)
+assertEqual(oskStateCtx.insetText, '', 'OskState clears insetText when the inset file disappears')
+const sampleWin = { width: 1440, height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 }
+assertDeepEqual(
+  {
+    x: regionVal('x', sampleWin),
+    y: regionVal('y', sampleWin),
+    width: regionVal('width', sampleWin),
+    height: regionVal('height', sampleWin),
+  },
+  { x: 0, y: 0, width: 1440, height: 564 },
+  'usableInputRegion covers the scrim down to the keyboard while keeping the top bar covered'
+)
+
+const testStyle = { gapsOut: 10, space: (n) => n }
+const checkPickerOverlay = (file, opts) => {
+  const src = read(file)
+  const overlayStart = src.indexOf('OverlayWindow {')
+  assert(overlayStart >= 0, `${file} renders through OverlayWindow`)
+  const overlaySrc = src.slice(overlayStart)
+  const headerBlock = overlaySrc.slice(0, overlaySrc.indexOf('Rectangle {'))
+  const respectsExpr = /^\s*respectsOskInset: ([^\n]+)/m.exec(headerBlock)
+  assert(respectsExpr && new Function(`return ${respectsExpr[1]}`)() === true,
+    `${file} opts into OverlayWindow OSK input masking`)
+  const dismissBlock = /\n    MouseArea \{([\s\S]*?)\n    \}/.exec(overlaySrc)[1]
+  assert(!/anchors\.fill|anchors\.bottom|\bbottom:\s*parent\.bottom/.test(dismissBlock),
+    `${file} dismiss MouseArea does not cover the reserved bottom OSK strip`)
+  const dismissHeightExpr = /^\s*height: ([^\n]+)/m.exec(dismissBlock)[1]
+  const evalDismissHeight = new Function('panel', `return ${dismissHeightExpr}`)
+  assertEqual(evalDismissHeight({ height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 }), 564,
+    `${file} dismiss MouseArea covers down to height - bottomInset`)
+  assertEqual(evalDismissHeight({ height: 300, topInset: 0, bottomInset: 400, usableHeight: 0 }), 0,
+    `${file} dismiss MouseArea height never goes negative`)
+  if (opts.checkCard) opts.checkCard(src, overlaySrc)
+}
+
+checkPickerOverlay('shell/plugins/menu/Menu.qml', {
+  checkCard(src, overlaySrc) {
+    const oskChangedBody = /onBottomInsetChanged: \{([^\n]*)\}/.exec(overlaySrc)[1]
+    const menuState = { cardTop: 180, maxRowsHeight: 400 }
+    new Function('panel', `with (panel) { ${oskChangedBody} }`)(menuState)
+    assertEqual(menuState.cardTop, -1, 'changing OSK inset unfreezes menu cardTop')
+    assertEqual(menuState.maxRowsHeight, -1, 'changing OSK inset unfreezes menu maxRowsHeight')
+
+    const topChangedBody = /onTopInsetChanged: \{([^\n]*)\}/.exec(overlaySrc)[1]
+    const menuTopState = { cardTop: 180, maxRowsHeight: 400 }
+    new Function('panel', `with (panel) { ${topChangedBody} }`)(menuTopState)
+    assertEqual(menuTopState.cardTop, -1, 'changing topInset unfreezes menu cardTop')
+    assertEqual(menuTopState.maxRowsHeight, -1, 'changing topInset unfreezes menu maxRowsHeight')
+
+    const topOccExpr = /readonly property int topOccupied: ([^\n]+)/.exec(overlaySrc)[1]
+    const botOccExpr = /readonly property int bottomBarOccupied: ([^\n]+)/.exec(overlaySrc)[1]
+    const roomExpr = /readonly property int room: ([^\n]+)/.exec(overlaySrc)[1]
+    const evalTopOcc = new Function('button', 'bar', 'topInset', 'barThickness', `return ${topOccExpr}`)
+    const evalBotOcc = new Function('button', 'bar', 'barThickness', `return ${botOccExpr}`)
+    const evalRoom = new Function('height', 'bottomInset', 'topOccupied', 'bottomBarOccupied', 'Style', `return ${roomExpr}`)
+    const menuRoom = (height, bottomInset, topInset, button, bar, barThickness) => {
+      const topOcc = evalTopOcc(button, bar, topInset, barThickness)
+      const botOcc = evalBotOcc(button, bar, barThickness)
+      return evalRoom(height, bottomInset, topOcc, botOcc, testStyle)
+    }
+    assertEqual(menuRoom(900, 336, 30, null, null, 0), 514, 'menu room shrinks to usableHeight minus gaps')
+    assertEqual(menuRoom(900, 336, 30, { vertical: false }, { position: 'top' }, 30), 514,
+      'menu room does not double-subtract a top bar already accounted for in topInset')
+    assertEqual(menuRoom(900, 336, 0, { vertical: false }, { position: 'bottom' }, 32), 512,
+      'menu room subtracts a bottom horizontal bar thickness')
+
+    const centeredTopExpr = /readonly property int centeredTop: ([^\n]+)/.exec(overlaySrc)[1]
+    const evalCenteredTop = new Function('topInset', 'usableHeight', 'height', 'Style', 'root', `return ${centeredTopExpr}`)
+    assertEqual(evalCenteredTop(30, 534, 900, testStyle, { cardHeight: 400 }), 97,
+      'menu centers vertically between topInset and keyboard')
+    assertEqual(evalCenteredTop(30, 534, 900, testStyle, { cardHeight: 540 }), 40,
+      'menu centeredTop stays at least topInset + gapsOut below the top bar')
+
+    const availRowsBody = /function availableRowsHeight\(\) \{([\s\S]*?)\n  \}/.exec(src)[1]
+    const evalAvailRows = new Function('panel', 'root', 'Style', availRowsBody)
+    const menuRoot = { cardChrome: 80, contentSpacing: 12 }
+    assertEqual(evalAvailRows({ cardTop: 100, button: null, height: 900, topInset: 30, bottomInset: 336, usableHeight: 534, room: 514, maxRowsHeight: -1 }, menuRoot, testStyle), 362,
+      'menu availableRowsHeight respects height - bottomInset when cardTop is frozen')
+    assertEqual(evalAvailRows({ cardTop: 100, button: null, height: 900, topInset: 30, bottomInset: 336, usableHeight: 534, room: 514, maxRowsHeight: 200 }, menuRoot, testStyle), 200,
+      'menu availableRowsHeight still honors frozen maxRowsHeight ceiling')
+
+    const besideBtnBody = /function besideButton\(start, size, cardSize, screenSize, minEdge\) \{([\s\S]*?)\n    \}/.exec(overlaySrc)[1]
+    const evalBesideButton = new Function('start', 'size', 'cardSize', 'screenSize', 'minEdge', 'Style', 'Util', besideBtnBody)
+    const utilMock = { clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)) }
+    assertEqual(evalBesideButton(10, 32, 400, 564, 40, testStyle, utilMock), 40,
+      'besideButton keeps vertical-bar menus below topInset + gapsOut')
+    assertEqual(evalBesideButton(500, 32, 400, 564, 40, testStyle, utilMock), 132,
+      'besideButton keeps vertical-bar menus above height - bottomInset - gapsOut')
+
+    const besideBarBody = /function besideBar\(edge, cardSize, screenSize\) \{([\s\S]*?)\n    \}/.exec(overlaySrc)[1]
+    const evalBesideBar = (barPos, barThickness, topInset, edge, cardSize, screenSize) =>
+      new Function('edge', 'cardSize', 'screenSize', 'barThickness', 'topInset', 'Style', 'bar', besideBarBody)(
+        edge, cardSize, screenSize, barThickness, topInset, testStyle, { position: barPos }
+      )
+    assertEqual(evalBesideBar('top', 24, 30, 'top', 400, 564), 40,
+      'besideBar clears topInset + gapsOut even when reserved exceeds barThickness')
+    assertEqual(evalBesideBar('left', 32, 60, 'left', 300, 360), 42,
+      'besideBar never applies topInset horizontally to a left bar')
+    assertEqual(evalBesideBar('bottom', 32, 0, 'top', 400, 564), 122,
+      'besideBar positions bottom-bar menus above the bottom edge')
+
+    const cardPosBody = /readonly property point cardPosition: \{([\s\S]*?)\n    \}/.exec(overlaySrc)[1]
+    const evalCardPos = new Function('button', 'Qt', 'width', 'height', 'topInset', 'bottomInset', 'usableHeight', 'Style', 'card', 'effectiveCardTop', 'besideBar', 'besideButton', cardPosBody)
+    const seenArgs = []
+    evalCardPos(
+      { vertical: true, height: 32, mapToItem: () => ({ x: 0, y: 100 }) },
+      { point: (x, y) => ({ x, y }) },
+      1440, 900, 30, 336, 534, testStyle, { width: 300, height: 400 }, 97,
+      () => 10,
+      (_s, _sz, _cs, screenSize, minEdge) => { seenArgs.push([screenSize, minEdge]); return 40 }
+    )
+    evalCardPos(
+      { vertical: false, width: 40, mapToItem: () => ({ x: 20, y: 0 }) },
+      { point: (x, y) => ({ x, y }) },
+      1440, 900, 30, 336, 534, testStyle, { width: 300, height: 400 }, 97,
+      (_e, _cs, screenSize) => { seenArgs.push([screenSize]); return 40 },
+      () => 10
+    )
+    assertDeepEqual(seenArgs, [[564, 40], [564]], 'menu attached cardPosition bounds placement to [topInset + gapsOut, height - bottomInset]')
+
+    const cardBlock = /BorderSurface \{([\s\S]*?)\n      MouseArea \{/.exec(overlaySrc)[1]
+    const cardHeightExpr = /^\s*height: ([^\n]+)/m.exec(cardBlock)[1]
+    const evalMenuCardHeight = new Function('root', 'panel', 'Style', `return ${cardHeightExpr}`)
+    assertEqual(evalMenuCardHeight({ cardHeight: 700 }, { button: null, height: 900, topInset: 30, bottomInset: 336, usableHeight: 534, room: 514, effectiveCardTop: 40 }, testStyle), 514,
+      'menu card height stays between top bar and reserved OSK strip')
+  }
+})
+
+for (const [file, expectedFull] of [
+  ['shell/plugins/clipboard/Clipboard.qml', 514],
+  ['shell/plugins/emojis/Emojis.qml', 500],
+]) {
+  checkPickerOverlay(file, {
+    checkCard(src, overlaySrc) {
+      const cardHeightExpr = /^\s*property int cardHeight: ([^\n]+)/m.exec(src)[1]
+      const evalCardHeight = new Function('Style', 'panel', `return ${cardHeightExpr}`)
+      assertEqual(evalCardHeight(testStyle, { height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 }), expectedFull,
+        `${file} clamps cardHeight against panel.usableHeight`)
+      assertEqual(evalCardHeight(testStyle, { height: 900, topInset: 30, bottomInset: 390, usableHeight: 480 }), 460,
+        `${file} shrinks cardHeight when usableHeight is smaller than the default card`)
+      assertEqual(evalCardHeight(testStyle, { height: 900, topInset: 30, bottomInset: 865, usableHeight: 5 }), 0,
+        `${file} never computes a negative cardHeight`)
+      const cardBlock = /BorderSurface \{([\s\S]*?)\n      MouseArea \{/.exec(overlaySrc)[1]
+      const cardYExpr = /^\s*y: ([^\n]+)/m.exec(cardBlock)[1]
+      const evalCardY = new Function('Style', 'panel', 'height', `return ${cardYExpr}`)
+      const cardH = evalCardHeight(testStyle, { height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 })
+      const cardY = evalCardY(testStyle, { height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 }, cardH)
+      assert(cardY >= 30 + testStyle.gapsOut && cardY + cardH <= 564 - testStyle.gapsOut,
+        `${file} centers card strictly within [topInset, height - bottomInset] (y=${cardY}, h=${cardH})`)
+    }
+  })
+}
+
+checkPickerOverlay('shell/plugins/dock/AppGrid.qml', {
+  checkCard(src, overlaySrc) {
+    const vMarginExpr = /^\s*readonly property int verticalMargin: ([^\n]+)/m.exec(src)[1]
+    const evalVMargin = new Function('panel', 'Style', 'screenMargin', `return ${vMarginExpr}`)
+    assertEqual(evalVMargin({ bottomInset: 0 }, testStyle, 40), 40, 'AppGrid keeps screenMargin when OSK is closed')
+    assertEqual(evalVMargin({ bottomInset: 336 }, testStyle, 40), 10, 'AppGrid uses gapsOut when OSK is open')
+
+    const cardHeightExpr = /^\s*readonly property int cardHeight: ([^\n]+)/m.exec(src)[1]
+    const evalCardHeight = new Function('panel', 'verticalMargin', 'inset', 'headerHeight', 'headerSpacing', 'visibleRows', 'cellHeight', `return ${cardHeightExpr}`)
+    assertEqual(evalCardHeight({ usableHeight: 534 }, 10, 20, 36, 16, 4, 150), 514,
+      'AppGrid clamps cardHeight to usableHeight minus margins')
+    assertEqual(evalCardHeight({ usableHeight: 10 }, 10, 20, 36, 16, 4, 150), 0,
+      'AppGrid never computes a negative cardHeight')
+
+    const cardBlock = /BorderSurface \{([\s\S]*?)\n      MouseArea \{/.exec(overlaySrc)[1]
+    const cardYExpr = /^\s*y: ([^\n]+)/m.exec(cardBlock)[1]
+    const evalCardY = new Function('panel', 'root', 'height', `return ${cardYExpr}`)
+    const cardY = evalCardY({ topInset: 30, usableHeight: 534 }, { verticalMargin: 10 }, 514)
+    assertEqual(cardY, 40, 'AppGrid keeps card top at or below topInset + verticalMargin')
+    const centeredY = evalCardY({ topInset: 30, usableHeight: 534 }, { verticalMargin: 10 }, 400)
+    assertEqual(centeredY, 97, 'AppGrid centers card vertically between top bar and keyboard')
+
+    const popupStart = overlaySrc.indexOf('objectName: "appGridMenu"')
+    assert(popupStart >= 0, 'AppGrid defines appGridMenu popup')
+    const popupBlock = overlaySrc.slice(popupStart, overlaySrc.indexOf('MouseArea {', popupStart))
+    const popupYExpr = /^\s*y: ([^\n]+)/m.exec(popupBlock)[1]
+    const evalPopupY = new Function('panel', 'root', 'Style', 'height', `return ${popupYExpr}`)
+    assertEqual(evalPopupY({ height: 900, topInset: 30, bottomInset: 336 }, { menuPoint: { y: 530 } }, testStyle, 120), 434,
+      'appGridMenu popup clamps above the reserved OSK strip so lower actions stay clickable')
+    assertEqual(evalPopupY({ height: 900, topInset: 30, bottomInset: 336 }, { menuPoint: { y: 10 } }, testStyle, 120), 40,
+      'appGridMenu popup clamps below topInset + gapsOut')
+    assertEqual(evalPopupY({ height: 900, topInset: 30, bottomInset: 0 }, { menuPoint: { y: 200 } }, testStyle, 120), 200,
+      'appGridMenu popup stays at pointer y when clear of top bar and OSK')
+  }
+})
 JS

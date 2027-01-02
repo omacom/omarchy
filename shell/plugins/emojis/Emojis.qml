@@ -38,7 +38,7 @@ Item {
   property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
   property int contentSpacing: Style.spacing.md
   property int cardWidth: Math.min(Style.space(400), panel.width - Style.gapsOut * 2)
-  property int cardHeight: Math.min(Style.space(500), panel.height - Style.gapsOut * 2)
+  property int cardHeight: Math.min(Style.space(500), Math.max(0, panel.usableHeight - Style.gapsOut * 2))
 
   property int cellWidth: Math.max(Style.space(44), Style.font.display + Style.spacing.md)
   property int cellHeight: Math.max(Style.space(44), Style.font.display + Style.spacing.md)
@@ -167,6 +167,8 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened
+    respectsOskInset: true
+    barSource: root.shell ? root.shell.bar : null
     WlrLayershell.namespace: "omarchy-emojis"
 
     Rectangle {
@@ -175,7 +177,8 @@ Item {
     }
 
     MouseArea {
-      anchors.fill: parent
+      anchors { top: parent.top; left: parent.left; right: parent.right }
+      height: Math.max(0, panel.height - panel.bottomInset)
       onClicked: root.dismiss()
     }
 
@@ -185,7 +188,8 @@ Item {
       width: root.cardWidth
       height: root.cardHeight
       radius: root.cornerRadius
-      anchors.centerIn: parent
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: Math.max(panel.topInset + Style.gapsOut, panel.topInset + Math.round((panel.usableHeight - height) / 2))
       color: root.background
       fillGradient: Commons.Color.menu.backgroundGradient
       texture: Border.texture("menu")

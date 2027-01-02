@@ -10,6 +10,7 @@ import "ClipboardHistory.js" as ClipboardHistory
 Item {
   id: root
 
+  property var shell: null
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property bool opened: false
   property string filterText: ""
@@ -46,7 +47,7 @@ Item {
   property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
   property int contentSpacing: Style.spacing.md
   property int cardWidth: Math.min(Style.space(875), panel.width - Style.gapsOut * 2)
-  property int cardHeight: Math.min(Style.space(600), panel.height - Style.gapsOut * 2)
+  property int cardHeight: Math.min(Style.space(600), Math.max(0, panel.usableHeight - Style.gapsOut * 2))
   property int rowHeight: Math.max(Style.space(50), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   property int historyLimit: 500
 
@@ -533,6 +534,8 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened
+    respectsOskInset: true
+    barSource: root.shell ? root.shell.bar : null
     WlrLayershell.namespace: "omarchy-clipboard"
 
     Rectangle {
@@ -541,7 +544,8 @@ Item {
     }
 
     MouseArea {
-      anchors.fill: parent
+      anchors { top: parent.top; left: parent.left; right: parent.right }
+      height: Math.max(0, panel.height - panel.bottomInset)
       onClicked: root.close()
     }
 
@@ -551,7 +555,8 @@ Item {
       width: root.cardWidth
       height: root.cardHeight
       radius: root.cornerRadius
-      anchors.centerIn: parent
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: Math.max(panel.topInset + Style.gapsOut, panel.topInset + Math.round((panel.usableHeight - height) / 2))
       color: root.background
       fillGradient: Commons.Color.menu.backgroundGradient
       texture: Border.texture("menu")

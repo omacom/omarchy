@@ -49,7 +49,8 @@ Item {
   readonly property int cardWidth: Math.min(panel.width - screenMargin * 2, maxColumns * cellWidth + inset * 2)
   readonly property int columns: Math.max(1, Math.floor((cardWidth - inset * 2) / cellWidth))
   readonly property int gridWidth: columns * cellWidth
-  readonly property int cardHeight: Math.min(panel.height - screenMargin * 2, inset * 2 + headerHeight + headerSpacing + visibleRows * cellHeight)
+  readonly property int verticalMargin: panel.bottomInset > 0 ? Style.gapsOut : screenMargin
+  readonly property int cardHeight: Math.min(Math.max(0, panel.usableHeight - verticalMargin * 2), inset * 2 + headerHeight + headerSpacing + visibleRows * cellHeight)
 
   function open(search) {
     var query = String(search || "")
@@ -192,6 +193,8 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened
+    respectsOskInset: true
+    barSource: root.dock && root.dock.shell ? root.dock.shell.bar : null
     WlrLayershell.namespace: "omarchy-dock-apps"
     Rectangle {
       anchors.fill: parent
@@ -205,7 +208,8 @@ Item {
     }
 
     MouseArea {
-      anchors.fill: parent
+      anchors { top: parent.top; left: parent.left; right: parent.right }
+      height: Math.max(0, panel.height - panel.bottomInset)
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: {
         if (root.menuEntry) root.menuEntry = null
@@ -217,7 +221,8 @@ Item {
       id: card
       width: root.cardWidth
       height: root.cardHeight
-      anchors.centerIn: parent
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: Math.max(panel.topInset + root.verticalMargin, panel.topInset + Math.round((panel.usableHeight - height) / 2))
       radius: Style.cornerRadius
       color: Commons.Color.menu.background
       fillGradient: Commons.Color.menu.backgroundGradient
@@ -509,7 +514,7 @@ Item {
       x: LayoutMirroring.enabled
         ? Math.max(Style.gapsOut, root.menuPoint.x - width)
         : Math.min(root.menuPoint.x, panel.width - width - Style.gapsOut)
-      y: Math.min(root.menuPoint.y, panel.height - height - Style.gapsOut)
+      y: Math.max(panel.topInset + Style.gapsOut, Math.min(root.menuPoint.y, panel.height - panel.bottomInset - height - Style.gapsOut))
       radius: Style.cornerRadius
       color: Commons.Color.popups.background
       fillGradient: Commons.Color.popups.backgroundGradient

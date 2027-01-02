@@ -16,6 +16,43 @@ PanelWindow {
   property int shownLayer: WlrLayer.Overlay
   property int shownKeyboardFocus: WlrKeyboardFocus.Exclusive
 
+  // Whether this overlay yields the bottom OSK strip to pass taps through to
+  // WlrLayer.Top keyboards. Overlays opt in once they size/position within
+  // usableHeight so lower controls on unadapted overlays stay clickable.
+  property bool respectsOskInset: false
+
+  // Optional bar API (shell.bar) so topInset stays live without polling when
+  // a top bar hides, shows, moves, or resizes without unmapping.
+  property var barSource: null
+
+  // Bottom and top insets (logical pixels): the fullscreen scrim still covers
+  // the entire output, while overlay cards size and position themselves within
+  // [topInset, height - bottomInset] to stay clear of both a top bar and an
+  // active on-screen keyboard.
+  readonly property int liveScreenCount: {
+    var count = 0
+    for (var i = 0; i < Quickshell.screens.length; i++) {
+      if (isRealScreen(Quickshell.screens[i])) count++
+    }
+    return count
+  }
+  readonly property int bottomInset: {
+    if (!targetScreen) return 0
+    var raw = Commons.OskState.insetForScreen(targetScreen.name, liveScreenCount > 1)
+    return Math.min(raw, Math.max(0, Math.round(height * 0.75)))
+  }
+  readonly property int topInset: {
+    if (barSource && targetScreen) {
+      if (barSource.barHidden) return 0
+      if (barSource.position === "top" && typeof barSource.barSizeFor === "function") {
+        return Math.max(0, Math.round(barSource.barSizeFor(targetScreen.name) || 0))
+      }
+    }
+    var reserved = targetMonitor && targetMonitor.lastIpcObject && targetMonitor.lastIpcObject.reserved ? targetMonitor.lastIpcObject.reserved : null
+    return reserved ? Math.max(0, Math.round(reserved[1] || 0)) : 0
+  }
+  readonly property int usableHeight: Math.max(0, height - topInset - bottomInset)
+
   property bool remapping: false
   property bool closeRecoveryAttempted: false
   property bool focusConfirmed: false
@@ -124,6 +161,35 @@ PanelWindow {
     Qt.callLater(function() { window.remapping = false })
   }
 
+  property bool _oskAttached: false
+
+  function syncOskAttachment() {
+    var want = window.shown && window.respectsOskInset
+    if (want === window._oskAttached) return
+    window._oskAttached = want
+    if (want) Commons.OskState.attach()
+    else Commons.OskState.detach()
+  }
+
+  onRespectsOskInsetChanged: syncOskAttachment()
+  Component.onDestruction: if (window._oskAttached) {
+    window._oskAttached = false
+    Commons.OskState.detach()
+  }
+
+  // Refresh monitor reserved edges on compositor events when barSource is not
+  // bound, avoiding any polling timer while overlays are open.
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!window.shown || !window.respectsOskInset || !event || !event.name) return
+      var name = String(event.name)
+      if (name === "openlayer" || name === "closelayer" || name === "configreloaded" || name === "monitoradded" || name === "monitorremoved") {
+        Hyprland.refreshMonitors()
+      }
+    }
+  }
+
   // Live monitor scaling does not emit a Hyprland monitor event, so its cached
   // scale can lag behind Qt. Refresh on opening and on scale changes while open.
   onShownChanged: {
@@ -133,7 +199,11 @@ PanelWindow {
       focusConfirmed = false
       hasRevealed = false
     }
-    if (shown) Hyprland.refreshMonitors()
+    syncOskAttachment()
+    if (shown) {
+      Hyprland.refreshMonitors()
+      Commons.OskState.refresh()
+    }
   }
   onDevicePixelRatioChanged: if (shown) Hyprland.refreshMonitors()
 
@@ -163,8 +233,20 @@ PanelWindow {
   anchors { top: true; left: true; bottom: true; right: true }
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
+  // Let taps in the reserved OSK strip pass through to keyboards running on
+  // WlrLayer.Top (e.g. unpatched squeekboard or wvkbd) instead of being caught
+  // by an opted-in overlay's fullscreen surface.
+  mask: window.respectsOskInset && window.bottomInset > 0 ? usableInputRegion : null
   WlrLayershell.layer: shownLayer
   WlrLayershell.keyboardFocus: shownKeyboardFocus
+
+  Region {
+    id: usableInputRegion
+    x: 0
+    y: 0
+    width: window.width
+    height: Math.max(0, window.height - window.bottomInset)
+  }
 
   // Opacity preserves keyboard handling while the scale arrives, including
   // search keystrokes and Escape pressed immediately after opening.
