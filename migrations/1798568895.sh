@@ -11,10 +11,8 @@ from pathlib import Path
 import sys
 import tempfile
 
-# A config this script cannot read or update (say one with Latin-1 comments
-# Fcitx itself reads fine) is the user's own to fix. Skip it rather than
-# raise: a non-zero exit keeps the migration pending and holds back every
-# later migration on the machine.
+# Leave inaccessible or non-UTF-8 settings alone. A full disk needs a retry
+# once space is available, so let other I/O errors reach the migrator.
 try:
   path = Path(sys.argv[1]).resolve()
   # A read-only dotfiles target is managed outside Omarchy. Retrying it would block later migrations.
@@ -64,7 +62,7 @@ try:
   finally:
     if os.path.exists(temporary):
       os.unlink(temporary)
-except (OSError, UnicodeError):
+except (PermissionError, UnicodeDecodeError):
   sys.exit(0)
 
 print("changed")
