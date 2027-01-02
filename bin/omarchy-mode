@@ -1,0 +1,819 @@
+#!/bin/bash
+
+# omarchy:summary=Apply a desktop mode that sets several settings at once, and put them back
+# omarchy:subcommand=<name> — Apply a mode such as focus, present or travel
+# omarchy:subcommand=off — Leave the active mode and restore the settings it changed
+# omarchy:subcommand=status [--json] — Show the active mode and the settings it holds
+# omarchy:subcommand=list — List the built-in modes and your own
+# omarchy:examples=omarchy mode present | omarchy mode off | omarchy mode status --json
+
+set -uo pipefail
+
+STATE_DIR="$HOME/.local/state/omarchy"
+STATE_FILE="$STATE_DIR/mode.json"
+LOCK_FILE="$STATE_DIR/mode.lock"
+STATE_TMP="$STATE_DIR/mode.json.tmp"
+BUILTIN_DIR="$OMARCHY_PATH/default/omarchy/modes"
+USER_DIR="$HOME/.config/omarchy/modes"
+
+LOCK_FD=""
+
+PRESET_KEYS=()
+declare -A PRESET_VALUES=()
+
+STATE_MODE=""
+STATE_SINCE=""
+STATE_KEYS=()
+STATE_PRIORS=()
+STATE_APPLIEDS=()
+declare -A OLD_INDEX=()
+RESTORE_KEPT_APPLIED=""
+
+warn() {
+  printf 'omarchy-mode: %s\n' "$1" >&2
+}
+
+usage() {
+  warn "Usage: omarchy-mode <name>|off|status [--json]|list"
+}
+
+is_valid_mode_name() {
+  local name="$1"
+  local re='^[abcdefghijklmnopqrstuvwxyz0123456789][abcdefghijklmnopqrstuvwxyz0123456789-]*$'
+
+  [[ $name =~ $re ]] && [[ $name != "off" && $name != "status" && $name != "list" ]]
+}
+
+setting_allowed_values() {
+  case $1 in
+    dnd) printf '%s\n' on off ;;
+    stay-awake) printf '%s\n' on off ;;
+    bar) printf '%s\n' shown hidden ;;
+    animations) printf '%s\n' on off ;;
+    power-profile) printf '%s\n' power-saver balanced performance ;;
+    *) return 1 ;;
+  esac
+}
+
+setting_snapshot_values() {
+  case $1 in
+    animations) printf '%s\n' default off on-without-gpu off-without-gpu ;;
+    *) setting_allowed_values "$1" ;;
+  esac
+}
+
+is_known_setting() {
+  setting_allowed_values "$1" >/dev/null
+}
+
+is_allowed_value() {
+  local key="$1" value="$2" allowed
+
+  while IFS= read -r allowed; do
+    if [[ $value == $allowed ]]; then
+      return 0
+    fi
+  done < <(setting_allowed_values "$key")
+
+  return 1
+}
+
+is_snapshot_value() {
+  local key="$1" value="$2" allowed
+
+  while IFS= read -r allowed; do
+    if [[ $value == $allowed ]]; then
+      return 0
+    fi
+  done < <(setting_snapshot_values "$key")
+
+  return 1
+}
+
+setting_read() {
+  local key="$1" value=""
+
+  case $key in
+    dnd)
+      if value=$(omarchy-shell notifications isDnd 2>/dev/null) &&
+        [[ $value == "on" || $value == "off" ]]; then
+        printf '%s\n' "$value"
+        return 0
+      else
+        return 1
+      fi
+      ;;
+    stay-awake)
+      if [[ -f $HOME/.local/state/omarchy/indicators/stay-awake ]]; then
+        printf 'on\n'
+      else
+        printf 'off\n'
+      fi
+      return 0
+      ;;
+    bar)
+      if omarchy-toggle-enabled bar-off >/dev/null 2>&1; then
+        printf 'hidden\n'
+      else
+        printf 'shown\n'
+      fi
+      return 0
+      ;;
+    animations)
+      if omarchy-hyprland-animations-off >/dev/null 2>&1; then
+        printf 'off\n'
+      else
+        printf 'on\n'
+      fi
+      return 0
+      ;;
+    power-profile)
+      if value=$(powerprofilesctl get 2>/dev/null) &&
+        [[ $value == "power-saver" || $value == "balanced" || $value == "performance" ]]; then
+        printf '%s\n' "$value"
+        return 0
+      else
+        return 1
+      fi
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+setting_snapshot() {
+  local key="${1:-}" has_p=0 has_w=0
+
+  if [[ $key == "animations" ]]; then
+    if omarchy-hyprland-toggle-enabled no-animations >/dev/null 2>&1; then
+      has_p=1
+    fi
+    if omarchy-toggle-enabled animations-without-gpu >/dev/null 2>&1; then
+      has_w=1
+    fi
+    if (( has_p && has_w )); then
+      printf 'off-without-gpu\n'
+    elif (( has_p )); then
+      printf 'off\n'
+    elif (( has_w )); then
+      printf 'on-without-gpu\n'
+    else
+      printf 'default\n'
+    fi
+    return 0
+  else
+    setting_read "$key"
+  fi
+}
+
+setting_write() {
+  local key="$1" value="$2" output=""
+
+  case $key in
+    dnd)
+      if output=$(omarchy-shell notifications setDnd "$value" 2>/dev/null) && [[ $output == $value ]]; then
+        omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1
+        return 0
+      else
+        return 1
+      fi
+      ;;
+    stay-awake)
+      if [[ $value == "on" ]]; then
+        omarchy-toggle-idle stay-awake >/dev/null 2>&1
+      else
+        omarchy-toggle-idle allow-idle >/dev/null 2>&1
+      fi
+      ;;
+    bar)
+      if [[ $value == "hidden" ]]; then
+        omarchy-toggle-bar on >/dev/null 2>&1
+      else
+        omarchy-toggle-bar off >/dev/null 2>&1
+      fi
+      ;;
+    animations)
+      if [[ $value == "on" || $value == "off" ]]; then
+        omarchy-toggle-animations "$value" >/dev/null 2>&1
+      else
+        return 1
+      fi
+      ;;
+    power-profile)
+      omarchy-powerprofiles-set autodetect "$value" >/dev/null 2>&1
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+setting_restore() {
+  local key="${1:-}" snapshot="${2:-}" w_action="" p_action="" rc=0
+
+  if [[ $key == "animations" ]]; then
+    case $snapshot in
+      default) w_action="off"; p_action="off" ;;
+      off) w_action="off"; p_action="on" ;;
+      on-without-gpu) w_action="on"; p_action="off" ;;
+      off-without-gpu) w_action="on"; p_action="on" ;;
+      *) return 1 ;;
+    esac
+
+    # Update the without-gpu flag before the Hyprland toggle reloads Hyprland,
+    # and run the second step even when the first fails.
+    if ! omarchy-toggle animations-without-gpu "$w_action" >/dev/null 2>&1; then
+      rc=1
+    fi
+    if ! omarchy-hyprland-toggle no-animations "$p_action" >/dev/null 2>&1; then
+      rc=1
+    fi
+    return "$rc"
+  else
+    setting_write "$key" "$snapshot"
+  fi
+}
+
+setting_apply() {
+  local key="${1:-}" value="${2:-}" actual=""
+
+  if [[ -z $value ]]; then
+    return 1
+  fi
+
+  if ! setting_write "$key" "$value"; then
+    return 1
+  fi
+
+  if actual=$(setting_read "$key") && [[ $actual == $value ]]; then
+    return 0
+  else
+    return 1
+  fi
+}
+
+setting_put_back() {
+  local key="${1:-}" snapshot="${2:-}" actual=""
+
+  if [[ -z $snapshot ]]; then
+    return 1
+  fi
+
+  if ! setting_restore "$key" "$snapshot"; then
+    return 1
+  fi
+
+  if actual=$(setting_snapshot "$key") && [[ $actual == $snapshot ]]; then
+    return 0
+  else
+    return 1
+  fi
+}
+
+acquire_lock() {
+  if ! mkdir -p "$STATE_DIR" 2>/dev/null; then
+    warn "could not lock $STATE_DIR"
+    return 1
+  fi
+
+  if ! { exec {LOCK_FD}>"$LOCK_FILE"; } 2>/dev/null; then
+    LOCK_FD=""
+    warn "could not lock $STATE_DIR"
+    return 1
+  fi
+
+  if ! flock "$LOCK_FD" 2>/dev/null; then
+    { exec {LOCK_FD}>&-; } 2>/dev/null
+    LOCK_FD=""
+    warn "could not lock $STATE_DIR"
+    return 1
+  fi
+
+  return 0
+}
+
+release_lock() {
+  if [[ -n $LOCK_FD ]]; then
+    { exec {LOCK_FD}>&-; } 2>/dev/null
+    LOCK_FD=""
+  fi
+}
+
+validate_state_raw() {
+  local raw="$1"
+
+  # Slurping catches empty files and trailing JSON values; rejecting control
+  # characters lets parse_state_raw split fields on NUL safely.
+  jq -se '
+    def no_ctrl: type == "string" and (explode | all(. >= 32));
+    length == 1
+    and (.[0] | type == "object")
+    and (.[0].mode | no_ctrl)
+    and (.[0].since | no_ctrl)
+    and (.[0].settings | type == "object")
+    and (.[0].settings | to_entries | all(
+      (.key | no_ctrl)
+      and (.value | type == "object")
+      and (.value.prior | no_ctrl)
+      and (.value.applied | no_ctrl)
+    ))
+  ' <<<"$raw" >/dev/null 2>&1
+}
+
+parse_state_raw() {
+  local raw="$1"
+  local key prior applied idx=0
+
+  STATE_MODE=""
+  STATE_SINCE=""
+  STATE_KEYS=()
+  STATE_PRIORS=()
+  STATE_APPLIEDS=()
+  OLD_INDEX=()
+
+  {
+    IFS= read -r -d '' STATE_MODE
+    IFS= read -r -d '' STATE_SINCE
+    while IFS= read -r -d '' key &&
+      IFS= read -r -d '' prior &&
+      IFS= read -r -d '' applied; do
+      STATE_KEYS+=("$key")
+      STATE_PRIORS+=("$prior")
+      STATE_APPLIEDS+=("$applied")
+      if [[ -n $key ]]; then
+        OLD_INDEX["$key"]=$idx
+      fi
+      idx=$(( idx + 1 ))
+    done
+  } < <(
+    jq -j '
+      .mode, "\u0000",
+      .since, "\u0000",
+      (.settings | to_entries[] | .key, "\u0000", .value.prior, "\u0000", .value.applied, "\u0000")
+    ' <<<"$raw" 2>/dev/null
+  )
+}
+
+# Returns 0 with state loaded, 2 when there is no state file, 1 when invalid.
+read_state_file() {
+  local raw=""
+
+  if ! raw=$(cat "$STATE_FILE" 2>/dev/null); then
+    if [[ ! -e $STATE_FILE ]]; then
+      return 2
+    else
+      warn "$STATE_FILE is not a valid mode state; remove it to reset"
+      return 1
+    fi
+  fi
+
+  if ! validate_state_raw "$raw"; then
+    warn "$STATE_FILE is not a valid mode state; remove it to reset"
+    return 1
+  fi
+
+  parse_state_raw "$raw"
+  return 0
+}
+
+write_state() {
+  local mode="$1" since="$2"
+  shift 2
+
+  if ! {
+    jq -cn --arg mode "$mode" --arg since "$since" '
+      ($ARGS.positional) as $a |
+      {
+        mode: $mode,
+        since: $since,
+        settings: (
+          reduce range(0; ($a | length); 3) as $i ({}; . + {($a[$i]): {prior: $a[$i + 1], applied: $a[$i + 2]}})
+        )
+      }
+    ' --args "$@" >"$STATE_TMP"
+  } 2>/dev/null; then
+    warn "could not write $STATE_FILE"
+    return 1
+  fi
+
+  if ! mv -f "$STATE_TMP" "$STATE_FILE" 2>/dev/null; then
+    warn "could not write $STATE_FILE"
+    return 1
+  fi
+
+  return 0
+}
+
+remove_state() {
+  if rm -f "$STATE_FILE" 2>/dev/null; then
+    return 0
+  else
+    warn "could not write $STATE_FILE"
+    return 1
+  fi
+}
+
+resolve_preset() {
+  local name="$1"
+
+  if [[ -f $USER_DIR/$name.conf ]]; then
+    printf '%s\n' "$USER_DIR/$name.conf"
+    return 0
+  elif [[ -f $BUILTIN_DIR/$name.conf ]]; then
+    printf '%s\n' "$BUILTIN_DIR/$name.conf"
+    return 0
+  else
+    return 1
+  fi
+}
+
+parse_preset() {
+  local path="$1"
+  local line="" key="" value="" err="" fd=""
+  local line_num=0
+  local tab=$'\t'
+  local kv_re='^([abcdefghijklmnopqrstuvwxyz][abcdefghijklmnopqrstuvwxyz-]*)=([abcdefghijklmnopqrstuvwxyz][abcdefghijklmnopqrstuvwxyz-]*)$'
+
+  PRESET_KEYS=()
+  PRESET_VALUES=()
+
+  if ! { exec {fd}<"$path"; } 2>/dev/null; then
+    warn "$path: cannot be read"
+    return 2
+  fi
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    line_num=$(( line_num + 1 ))
+
+    if [[ $line == *$'\r'* ]]; then
+      err="$path:$line_num: not a key=value line"
+      break
+    elif [[ -z ${line//[ $tab]/} ]]; then
+      continue
+    elif [[ $line == "#"* ]]; then
+      continue
+    elif [[ $line =~ $kv_re ]]; then
+      key=${BASH_REMATCH[1]}
+      value=${BASH_REMATCH[2]}
+      if ! is_known_setting "$key"; then
+        err="$path:$line_num: unknown setting $key"
+        break
+      elif ! is_allowed_value "$key" "$value"; then
+        err="$path:$line_num: $value is not a value for $key"
+        break
+      elif [[ -n ${PRESET_VALUES[$key]:-} ]]; then
+        err="$path:$line_num: $key is set twice"
+        break
+      else
+        PRESET_KEYS+=("$key")
+        PRESET_VALUES["$key"]="$value"
+      fi
+    else
+      err="$path:$line_num: not a key=value line"
+      break
+    fi
+  done <&"$fd"
+
+  { exec {fd}<&-; } 2>/dev/null
+
+  if [[ -n $err ]]; then
+    warn "$err"
+    return 2
+  elif (( ${#PRESET_KEYS[@]} == 0 )); then
+    warn "$path: no settings"
+    return 2
+  else
+    return 0
+  fi
+}
+
+preset_summary() {
+  local path="$1" first_line=""
+
+  { IFS= read -r first_line <"$path"; } 2>/dev/null || true
+  if [[ $first_line == "# "* ]]; then
+    printf '%s' "${first_line#\# }"
+  fi
+}
+
+# Returns 0 when done, 1 when the entry must be kept (with RESTORE_KEPT_APPLIED set).
+restore_entry() {
+  local key="$1" prior="$2" applied="$3"
+  local current="" snapshot="" after=""
+
+  RESTORE_KEPT_APPLIED="$applied"
+
+  if ! is_known_setting "$key"; then
+    warn "dropping unknown setting $key"
+    return 0
+  fi
+
+  if ! is_snapshot_value "$key" "$prior" || ! is_allowed_value "$key" "$applied"; then
+    warn "dropping invalid entry $key"
+    return 0
+  fi
+
+  if ! current=$(setting_read "$key"); then
+    warn "$key is unavailable, not restored"
+    return 1
+  fi
+
+  if [[ $current != $applied ]]; then
+    return 0
+  fi
+
+  if ! snapshot=$(setting_snapshot "$key"); then
+    warn "$key is unavailable, not restored"
+    return 1
+  fi
+
+  if [[ $snapshot == $prior ]]; then
+    return 0
+  fi
+
+  if setting_put_back "$key" "$prior"; then
+    return 0
+  else
+    warn "could not restore $key"
+    if after=$(setting_read "$key"); then
+      RESTORE_KEPT_APPLIED="$after"
+    fi
+    return 1
+  fi
+}
+
+cmd_status() {
+  local format="$1"
+  local raw="" rc=0 i
+
+  if raw=$(cat "$STATE_FILE" 2>/dev/null); then
+    rc=0
+  else
+    rc=$?
+    if [[ ! -e $STATE_FILE ]]; then
+      rc=2
+    fi
+  fi
+
+  if (( rc == 2 )); then
+    if [[ $format == "json" ]]; then
+      printf '{"mode":null}\n'
+    else
+      printf 'none\n'
+    fi
+    return 0
+  elif (( rc != 0 )) || ! validate_state_raw "$raw"; then
+    warn "$STATE_FILE is not a valid mode state; remove it to reset"
+    return 1
+  else
+    if [[ $format == "json" ]]; then
+      jq -c . <<<"$raw" 2>/dev/null
+    else
+      parse_state_raw "$raw"
+      printf '%s since %s\n' "$STATE_MODE" "$STATE_SINCE"
+      for (( i = 0; i < ${#STATE_KEYS[@]}; i++ )); do
+        printf '%s=%s (was %s)\n' "${STATE_KEYS[$i]}" "${STATE_APPLIEDS[$i]}" "${STATE_PRIORS[$i]}"
+      done
+    fi
+    return 0
+  fi
+}
+
+cmd_list() {
+  local -A preset_files=()
+  local dir file base name summary
+
+  for dir in "$BUILTIN_DIR" "$USER_DIR"; do
+    [[ -d $dir ]] || continue
+    for file in "$dir"/*.conf; do
+      [[ -f $file ]] || continue
+      base=${file##*/}
+      name=${base%.conf}
+      if is_valid_mode_name "$name"; then
+        preset_files["$name"]="$file"
+      fi
+    done
+  done
+
+  if (( ${#preset_files[@]} > 0 )); then
+    while IFS= read -r name; do
+      summary=$(preset_summary "${preset_files[$name]}")
+      printf '%s\t%s\n' "$name" "$summary"
+    done < <(printf '%s\n' "${!preset_files[@]}" | LC_ALL=C sort)
+  fi
+
+  return 0
+}
+
+cmd_off() {
+  local rc=0 i
+  local -a kept_entries=()
+
+  if ! acquire_lock; then
+    return 1
+  fi
+
+  read_state_file
+  rc=$?
+  if (( rc == 2 )); then
+    release_lock
+    printf 'none\n'
+    return 0
+  elif (( rc != 0 )); then
+    release_lock
+    return 1
+  fi
+
+  for (( i = 0; i < ${#STATE_KEYS[@]}; i++ )); do
+    if ! restore_entry "${STATE_KEYS[$i]}" "${STATE_PRIORS[$i]}" "${STATE_APPLIEDS[$i]}"; then
+      kept_entries+=("${STATE_KEYS[$i]}" "${STATE_PRIORS[$i]}" "$RESTORE_KEPT_APPLIED")
+    fi
+  done
+
+  if (( ${#kept_entries[@]} == 0 )); then
+    if ! remove_state; then
+      release_lock
+      return 1
+    fi
+    release_lock
+    omarchy-hook mode-set off >/dev/null
+    printf 'none\n'
+    return 0
+  else
+    if ! write_state "$STATE_MODE" "$STATE_SINCE" "${kept_entries[@]}"; then
+      release_lock
+      return 1
+    fi
+    release_lock
+    cmd_status text
+    return 1
+  fi
+}
+
+cmd_apply() {
+  local name="$1"
+  local preset_path="" rc=0
+  local key="" current="" snapshot="" prior="" applied="" after="" since=""
+  local old_idx=0 entry_idx=0 i=0
+  local carried_count=0 fresh_count=0 had_failure=0 write_failed=0
+  local -A preset_class=()
+  local -A carried_keys=()
+  local -A kept_keys=()
+  local -a kept_entries=()
+  local -a new_entries=()
+  local -a fresh_keys=()
+  local -a fresh_values=()
+  local -a fresh_applieds=()
+  local -a fresh_entry_indices=()
+  local -a all_entries=()
+
+  if ! is_valid_mode_name "$name"; then
+    warn "Unknown mode: $name"
+    return 2
+  fi
+
+  if ! preset_path=$(resolve_preset "$name"); then
+    warn "Unknown mode: $name"
+    return 2
+  fi
+
+  if ! parse_preset "$preset_path"; then
+    return 2
+  fi
+
+  if ! acquire_lock; then
+    return 1
+  fi
+
+  STATE_MODE=""
+  STATE_SINCE=""
+  STATE_KEYS=()
+  STATE_PRIORS=()
+  STATE_APPLIEDS=()
+  OLD_INDEX=()
+
+  read_state_file
+  rc=$?
+  if (( rc == 1 )); then
+    release_lock
+    return 1
+  fi
+
+  for key in "${PRESET_KEYS[@]}"; do
+    if ! current=$(setting_read "$key"); then
+      warn "$key is unavailable, skipping"
+      preset_class["$key"]="skip"
+    elif [[ -n ${OLD_INDEX[$key]:-} ]]; then
+      old_idx=${OLD_INDEX[$key]}
+      if [[ ${STATE_APPLIEDS[$old_idx]} == $current && ${STATE_APPLIEDS[$old_idx]} == ${PRESET_VALUES[$key]} ]]; then
+        preset_class["$key"]="carried"
+        carried_keys["$key"]=1
+        carried_count=$(( carried_count + 1 ))
+      else
+        preset_class["$key"]="fresh"
+        fresh_count=$(( fresh_count + 1 ))
+      fi
+    else
+      preset_class["$key"]="fresh"
+      fresh_count=$(( fresh_count + 1 ))
+    fi
+  done
+
+  if (( carried_count == 0 && fresh_count == 0 )); then
+    warn "none of the settings of $name are available"
+    release_lock
+    return 1
+  fi
+
+  for (( i = 0; i < ${#STATE_KEYS[@]}; i++ )); do
+    key=${STATE_KEYS[$i]}
+    if [[ -n $key && -n ${carried_keys[$key]:-} ]]; then
+      continue
+    fi
+    if ! restore_entry "$key" "${STATE_PRIORS[$i]}" "${STATE_APPLIEDS[$i]}"; then
+      kept_entries+=("$key" "${STATE_PRIORS[$i]}" "$RESTORE_KEPT_APPLIED")
+      if [[ -n $key ]]; then
+        kept_keys["$key"]=1
+      fi
+      had_failure=1
+    fi
+  done
+
+  for key in "${PRESET_KEYS[@]}"; do
+    if [[ ${preset_class[$key]} == "carried" ]]; then
+      old_idx=${OLD_INDEX[$key]}
+      new_entries+=("$key" "${STATE_PRIORS[$old_idx]}" "${PRESET_VALUES[$key]}")
+    elif [[ ${preset_class[$key]} == "fresh" ]]; then
+      if [[ -n ${kept_keys[$key]:-} ]]; then
+        warn "$key is still held by the previous mode, skipping"
+      elif current=$(setting_read "$key") && snapshot=$(setting_snapshot "$key"); then
+        prior="$snapshot"
+        applied=${PRESET_VALUES[$key]}
+        entry_idx=$(( ${#kept_entries[@]} + ${#new_entries[@]} ))
+        new_entries+=("$key" "$prior" "$applied")
+        fresh_keys+=("$key")
+        fresh_values+=("$current")
+        fresh_applieds+=("$applied")
+        fresh_entry_indices+=("$entry_idx")
+      else
+        warn "$key is unavailable, skipping"
+      fi
+    fi
+  done
+
+  since=$(date -Iseconds)
+  all_entries=("${kept_entries[@]}" "${new_entries[@]}")
+  if ! write_state "$name" "$since" "${all_entries[@]}"; then
+    release_lock
+    return 1
+  fi
+
+  for (( i = 0; i < ${#fresh_keys[@]}; i++ )); do
+    if [[ ${fresh_values[$i]} != ${fresh_applieds[$i]} ]]; then
+      if ! setting_apply "${fresh_keys[$i]}" "${fresh_applieds[$i]}"; then
+        warn "could not set ${fresh_keys[$i]}"
+        had_failure=1
+        write_failed=1
+        if after=$(setting_read "${fresh_keys[$i]}"); then
+          all_entries[$(( fresh_entry_indices[$i] + 2 ))]="$after"
+        fi
+      fi
+    fi
+  done
+
+  if (( write_failed )); then
+    if ! write_state "$name" "$since" "${all_entries[@]}"; then
+      release_lock
+      return 1
+    fi
+  fi
+
+  release_lock
+  omarchy-hook mode-set "$name" >/dev/null
+  cmd_status text || had_failure=1
+
+  if (( had_failure )); then
+    return 1
+  else
+    return 0
+  fi
+}
+
+main() {
+  if (( $# == 1 )); then
+    case $1 in
+      status) cmd_status text ;;
+      list) cmd_list ;;
+      off) cmd_off ;;
+      --json)
+        usage
+        return 2
+        ;;
+      *) cmd_apply "$1" ;;
+    esac
+  elif (( $# == 2 )) && [[ $1 == "status" && $2 == "--json" ]]; then
+    cmd_status json
+  else
+    usage
+    return 2
+  fi
+}
+
+main "$@"
