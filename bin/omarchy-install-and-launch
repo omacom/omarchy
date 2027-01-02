@@ -8,7 +8,7 @@ name="${1-}"
 packages="${2-}"
 desktop_id="${3-}"
 
-if [[ -z $name || -z $packages || -z $desktop_id ]]; then
+if (( $# != 3 )) || [[ -z $name || -z $packages || -z $desktop_id ]]; then
   echo "Usage: omarchy-install-and-launch <display-name> <packages> <desktop-id>" >&2
   exit 1
 fi

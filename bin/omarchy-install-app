@@ -7,7 +7,7 @@
 name="${1-}"
 packages="${2-}"
 
-if [[ -z $name || -z $packages ]]; then
+if (( $# != 2 )) || [[ -z $name || -z $packages ]]; then
   echo "Usage: omarchy-install-app <display-name> <packages>" >&2
   exit 1
 fi
