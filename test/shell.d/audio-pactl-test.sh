@@ -75,6 +75,14 @@ OUT
     "volume": {"front-left": {"value_percent": "50%"}}
   },
   {
+    "index": 3,
+    "name": "effect_output.smart_eq",
+    "description": "Internal Smart EQ",
+    "properties": {"filter.smart": "true"},
+    "ports": [],
+    "volume": {"front-left": {"value_percent": "100%"}}
+  },
+  {
     "index": 2,
     "name": "alsa_output.headphones",
     "description": "Studio\\DAC Headphones",
@@ -259,6 +267,20 @@ Source #1102
 	Ports:
 		[In] Mic: Microphone (type: Mic, priority: 100, availability unknown)
 	Active Port: [In] Mic
+Source #1103
+	Name: effect_output.smart_mic
+	Properties:
+		filter.smart = "true"
+		filter.smart.name = "smart-mic"
+	Formats:
+		pcm
+Source #1104
+	Name: effect_output.targetable_smart_mic
+	Properties:
+		filter.smart = "true"
+		filter.smart.targetable = "true"
+	Formats:
+		pcm
 OUT
 cat >"$SINKS" <<'OUT'
 Sink #57
@@ -266,20 +288,27 @@ Sink #57
 	Ports:
 		[Out] analog-output-headphones: Headphones (type: Headphones, priority: 300, availability group: Headphone, not available)
 	Active Port: [Out] analog-output-headphones
+Sink #58
+	Name: effect_output.smart_sink
+	Properties:
+		filter.smart = "true"
+	Formats:
+		pcm
 OUT
 
 : >"$CALLS"
-expected=$'alsa_input.pci-0000_00_1f.3.analog-stereo\t0\neasyeffects_source\t1\neffect_output.mic-filter\t1'
+expected=$'alsa_input.pci-0000_00_1f.3.analog-stereo\t0\neasyeffects_source\t1\neffect_output.mic-filter\t1\neffect_output.smart_mic\t0\neffect_output.targetable_smart_mic\t1'
 actual=$(omarchy-audio-sink-availability sources)
-[[ $actual == "$expected" ]] || fail 'source availability reports an empty jack input unavailable' "$actual"
+[[ $actual == "$expected" ]] || fail 'source availability hides unplugged jacks and non-targetable smart filters' "$actual"
 grep -qx 'C pactl list sources' "$CALLS" || fail 'source availability reads pactl in the C locale' "$(calls)"
-pass 'source availability reports an empty jack input unavailable'
+pass 'source availability hides unplugged jacks and non-targetable smart filters'
 
 : >"$CALLS"
+expected=$'alsa_output.pci-0000_00_1f.3.analog-stereo\t0\neffect_output.smart_sink\t0'
 actual=$(LC_ALL=de_DE.UTF-8 omarchy-audio-sink-availability)
-[[ $actual == $'alsa_output.pci-0000_00_1f.3.analog-stereo\t0' ]] || fail 'sink availability reports an empty headphone jack unavailable' "$actual"
+[[ $actual == "$expected" ]] || fail 'sink availability hides empty headphone jacks and non-targetable smart filters' "$actual"
 grep -qx 'C pactl list sinks' "$CALLS" || fail 'sink availability reads pactl in the C locale whatever the caller'"'"'s' "$(calls)"
-pass 'sink availability reports an empty headphone jack unavailable, in the C locale'
+pass 'sink availability hides empty headphone jacks and non-targetable smart filters, in the C locale'
 
 # --- omarchy-audio-input-set-default ---
 

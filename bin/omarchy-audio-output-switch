@@ -23,6 +23,7 @@ next_sink_json_volume=""
   jq -j --arg fronted "$fronted" --arg current "$current_sink_name" '
     [.[]
       | select((.ports | length == 0) or ([.ports[]? | .availability != "not available"] | any))
+      | select((.properties?."filter.smart" // "") != "true" or (.properties?."filter.smart.targetable" // "") == "true")
       | select($fronted == "" or .name != $fronted)] as $sinks
     | if ($sinks | length) == 0 then empty else
         (($sinks | map(.name) | index($current)) as $idx
