@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 unset HERMES_HOME
 
 test_tmp=$(mktemp -d)
@@ -69,7 +70,7 @@ SH
 chmod +x "$mock_bin"/*
 
 run_resume() {
-  env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME -u HERMES_HOME \
+  env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME \
     -u OMARCHY_AGENT_CLAUDE_HOME -u OMARCHY_AGENT_CODEX_HOME -u OMARCHY_AGENT_GROK_HOME \
     -u INVOCATION_ID \
     HOME="$test_home" \
@@ -192,7 +193,13 @@ run_resume off >/dev/null
 cat >"$mock_bin/omarchy-models" <<'SH'
 #!/bin/bash
 case $1 in
-status) echo '{"last":"small","models":{"big":{"unit":"active","sub_state":"running"}}}' ;;
+status)
+  if [[ ${OMARCHY_TEST_NO_LAST_LOCAL:-false} == "true" ]]; then
+    echo '{"models":{}}'
+  else
+    echo '{"last":"small","models":{"big":{"unit":"active","sub_state":"running"}}}'
+  fi
+  ;;
 overlay) printf '%s\n' /overlays/pi.config omarchy-local "${3:-last}" ;;
 esac
 SH
@@ -347,3 +354,210 @@ run_resume off >/dev/null
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=true run_resume set --agent agy --prompt "fail" 2>/dev/null || fail "fails when initial systemctl enable fails"
 [[ ! -e $state_file && ! -e $unit_file ]] || fail "cleans up unit if initial systemctl enable fails"
 pass "validates agent and flags at set time and preserves prior state on systemctl failure"
+
+# GUI resume: auto mode follows launch-modes.json (defaulting to GUI when no CLI-only flags),
+# --gui forces desktop app with fallback to CLI on exit 3, and --cli forces terminal.
+desktop_log="$test_tmp/desktop.log"
+cat >"$mock_bin/omarchy-agent-desktop" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >"$OMARCHY_TEST_DESKTOP_LOG"
+exit "${OMARCHY_TEST_DESKTOP_RC:-0}"
+SH
+chmod +x "$mock_bin/omarchy-agent-desktop"
+
+# A pinned Hermes profile is not a desktop account, even with the GUI default.
+rm -f "$tui_log" "$desktop_log"
+run_resume set --agent hermes --profile work --dir "$work_dir" --prompt "Profile prompt" >/dev/null
+! run_resume set --agent hermes --gui --profile work 2>/dev/null || fail "rejects a desktop launch that would drop a Hermes profile"
+! run_resume set --agent hermes --gui --model lab/model 2>/dev/null || fail "rejects a desktop launch that would drop a Hermes model"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(<"$tui_log") == *"hermes --profile work chat --yolo --tui --query=Profile\\ prompt "* ]] ||
+  fail "desktop preference cannot override a pinned Hermes profile"
+pass "keeps Hermes profile launches separate from GUI account selection"
+
+# A desktop app cannot receive a CLI profile or a custom Hermes root.
+mkdir -p "$test_home/custom"
+missed=()
+for route in work custom default; do
+  rm -f "$desktop_log" "$tui_log"
+  printf 'default\n' >"$test_home/.hermes/active_profile"
+  case $route in
+    work) printf 'work\n' >"$test_home/.hermes/active_profile" ;;
+    custom) export HERMES_HOME="$test_home/custom" ;;
+  esac
+  run_resume set --agent hermes --gui --dir "$work_dir" >/dev/null
+  unset HERMES_HOME
+  if [[ $route == "work" ]]; then
+    printf 'default\n' >"$test_home/.hermes/active_profile"
+  else
+    printf 'work\n' >"$test_home/.hermes/active_profile"
+  fi
+  OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+  case $route in
+    work) expected="hermes --profile work chat --yolo " ;;
+    custom) expected="HERMES_HOME=$test_home/custom env -u HERMES_SESSION_SOURCE hermes --profile default chat --yolo " ;;
+    default) expected="hermes --profile default chat --yolo " ;;
+  esac
+  [[ ! -e $desktop_log && -f $tui_log && $(<"$tui_log") == *"$expected" ]] || missed+=("$route")
+done
+(( ${#missed[@]} == 0 )) || fail "GUI resume loses the saved Hermes route: ${missed[*]}"
+printf 'default\n' >"$test_home/.hermes/active_profile"
+rm -f "$desktop_log" "$tui_log"
+run_resume set --agent hermes --gui --dir "$work_dir" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(<"$desktop_log") == "hermes --dir $work_dir" ]] || fail "ordinary Hermes GUI resume still opens the desktop"
+pass "Hermes GUI resume keeps the original profile and home across login changes"
+
+rm -f "$mock_bin/omarchy-agent-account-home"
+accounts="$test_home/.local/state/omarchy/agents/accounts"
+mkdir -p "$accounts"
+claude_registry() {
+  jq -n --arg home "$test_home/.claude-work" --arg active "$1" --arg seated "$2" \
+    '{active:$active,seated:$seated,accounts:[{id:"main",primary:true},{id:"work",home:$home}]}' >"$accounts/claude.json"
+}
+
+rm -f "$tui_log" "$desktop_log"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume set --agent agy --dir "$work_dir" --prompt "Verify boot" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "agy --account main --dir $work_dir --prompt Verify boot" ]] ||
+  fail "auto mode without session flags opens desktop GUI app for saved account by default" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+
+# Auto mode respects launch-modes.json when user prefers CLI
+printf '{"agy/main":"cli"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$tui_log" "$desktop_log"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume set --agent agy --dir "$work_dir" --prompt "Stay in terminal" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(cat "$tui_log") == *"agy --dangerously-skip-permissions --prompt-interactive Stay\\ in\\ terminal "* ]] ||
+  fail "auto mode respects saved CLI launch preference" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+
+# Explicit --gui overrides saved CLI preference and passes --account, --dir, and --prompt to desktop app
+rm -f "$tui_log" "$desktop_log"
+run_resume set --agent agy --gui --dir "$work_dir" --prompt "Open Antigravity GUI" >/dev/null
+status_out=$(run_resume status)
+[[ $status_out == *"mode:     gui"* ]] || fail "status prints explicit gui mode" "$status_out"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "agy --account main --dir $work_dir --prompt Open Antigravity GUI" ]] ||
+  fail "--gui launches omarchy-agent-desktop even when saved preference is cli" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
+
+# Account switch before login preserves saved account and its launch preference in both auto and --gui modes
+printf '{"claude/work":"gui","claude/main":"cli"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$tui_log" "$desktop_log"
+claude_registry work main
+run_resume set --agent claude --dir "$work_dir" --prompt "Work prompt" >/dev/null
+claude_registry main main
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "claude --account work --dir $work_dir --prompt Work prompt" ]] ||
+  fail "auto mode preserves saved work account and its GUI preference across account switch" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+
+printf '{"claude/work":"cli","claude/main":"gui"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$tui_log" "$desktop_log"
+claude_registry work main
+run_resume set --agent claude --dir "$work_dir" --prompt "Work CLI prompt" >/dev/null
+claude_registry main main
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(cat "$tui_log") == *"CLAUDE_CONFIG_DIR=$test_home/.claude-work claude --permission-mode auto -- Work\\ CLI\\ prompt "* ]] ||
+  fail "auto mode preserves saved work account CLI preference even after switching to GUI main" "desktop=$(cat "$desktop_log" 2>/dev/null || true) tui=$(cat "$tui_log" 2>/dev/null || true)"
+
+rm -f "$tui_log" "$desktop_log"
+HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" OMARCHY_TEST_TUI_LOG="$tui_log" \
+  OMARCHY_TEST_NOTIFY_LOG="$notify_log" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  CLAUDE_CONFIG_DIR="$test_home/.claude-work" \
+  "$ROOT/bin/omarchy-agent-resume" set --agent claude --gui --dir "$work_dir" --prompt "Explicit env work GUI" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "claude --account work --dir $work_dir --prompt Explicit env work GUI" ]] ||
+  fail "--gui resolves explicit CLAUDE_CONFIG_DIR to saved work account ID" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
+
+# Explicit --gui falls back to CLI when desktop app exits 3 (unavailable)
+rm -f "$tui_log" "$desktop_log"
+run_resume set --agent agy --gui --dir "$work_dir" --prompt "Fallback to CLI" >/dev/null
+jq -n --arg home "$accounts/agy/work" '{active:"work",seated:"work",accounts:[{id:"main",primary:true},{id:"work",home:$home}]}' >"$accounts/agy.json"
+cat >"$mock_bin/omarchy-agent-account-use" <<'SH'
+#!/bin/bash
+echo "$@" >"$HOME/switch"
+SH
+chmod +x "$mock_bin/omarchy-agent-account-use"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" OMARCHY_TEST_DESKTOP_RC=3 run_resume run
+[[ $(cat "$test_home/switch") == "agy main" ]] || fail "CLI fallback restores the armed Gemini account"
+[[ $(cat "$tui_log") == *"agy --dangerously-skip-permissions --prompt-interactive Fallback\\ to\\ CLI "* ]] ||
+  fail "--gui falls back to CLI when omarchy-agent-desktop exits 3" "$(cat "$tui_log" 2>/dev/null || true)"
+
+# Explicit --cli overrides default GUI preference
+rm -f "$test_home/.local/state/omarchy/agents/launch-modes.json" "$tui_log" "$desktop_log"
+run_resume set --agent agy --cli --dir "$work_dir" --prompt "Force terminal" >/dev/null
+jq '(.active, .seated) = "main"' "$accounts/agy.json" >"$test_tmp/switched"
+mv "$test_tmp/switched" "$accounts/agy.json"
+status_out=$(run_resume status)
+[[ $status_out == *"mode:     cli"* ]] || fail "status prints explicit cli mode" "$status_out"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(cat "$tui_log") == *"agy --dangerously-skip-permissions --prompt-interactive Force\\ terminal "* ]] ||
+  fail "--cli forces terminal launch even when default preference is gui" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
+[[ $(cat "$test_home/switch") == "agy work" ]] || fail "--cli restores the armed Gemini account"
+
+# Main terminal pin (OMARCHY_AGENT_CLAUDE_HOME="") stays pinned to main even after switching active account to work
+printf '{"claude/work":"cli","claude/main":"gui"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$tui_log" "$desktop_log"
+claude_registry work main
+HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" OMARCHY_TEST_TUI_LOG="$tui_log" \
+  OMARCHY_TEST_NOTIFY_LOG="$notify_log" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  OMARCHY_AGENT_CLAUDE_HOME="" \
+  "$ROOT/bin/omarchy-agent-resume" set --agent claude --dir "$work_dir" --prompt "Pinned main GUI" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "claude --account main --dir $work_dir --prompt Pinned main GUI" ]] ||
+  fail "OMARCHY_AGENT_CLAUDE_HOME='' pins main account instead of active work account" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
+
+# Rejects invalid --gui flag combinations
+! run_resume set --agent agy --gui --cli --prompt "bad" 2>/dev/null || fail "rejects --gui with --cli"
+! run_resume set --agent agy --gui --session conv-1 --prompt "bad" 2>/dev/null || fail "rejects --gui with --session"
+! run_resume set --agent agy --gui --continue --prompt "bad" 2>/dev/null || fail "rejects --gui with --continue"
+! run_resume set --gui --local-model big --prompt "bad" 2>/dev/null || fail "rejects --gui with --local-model"
+! run_resume set --agent local --gui --prompt "bad" 2>/dev/null || fail "rejects --agent local with --gui"
+! OMARCHY_TEST_NO_LAST_LOCAL=true run_resume set --agent local --gui --prompt "bad" 2>/dev/null ||
+  fail "rejects --agent local with --gui even when no last local model is configured"
+! run_resume set --gui --provider fireworks --prompt "bad" 2>/dev/null || fail "rejects --gui with --provider"
+! HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" CLAUDE_CONFIG_DIR="$test_home/.claude-unregistered" \
+  "$ROOT/bin/omarchy-agent-resume" set --agent claude --gui --prompt "bad" 2>/dev/null ||
+  fail "rejects --gui with unregistered custom CLAUDE_CONFIG_DIR"
+pass "supports GUI resume via --gui and launch-modes preference with saved account pinning and CLI fallback"
+
+# Exercise the registry itself. An empty Claude pin follows whoever occupies ~/.claude.
+rm -f "$desktop_log" "$tui_log"
+claude_registry work work
+HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" \
+  OMARCHY_AGENT_CLAUDE_HOME="" "$ROOT/bin/omarchy-agent-resume" set --agent claude --gui --dir "$work_dir" --prompt "Seated Work" >/dev/null
+claude_registry main work
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "claude --account work --dir $work_dir --prompt Seated Work" ]] || fail "empty pin follows the seated Claude account" "$(cat "$desktop_log")"
+
+jq -n --arg home "$accounts/codex/work" '{active:"work",accounts:[{id:"main",primary:true},{id:"work",home:$home}]}' >"$accounts/codex.json"
+run_resume set --agent codex --dir "$work_dir" --prompt "Renamed" >/dev/null
+HOME="$test_home" XDG_STATE_HOME="$test_home/.local/state" omarchy-agent-account-state rename codex work Office >/dev/null
+jq --arg home "$accounts/codex/new" '.active = "work" | .accounts += [{id:"work",home:$home}]' "$accounts/codex.json" >"$test_tmp/renamed"
+mv "$test_tmp/renamed" "$accounts/codex.json"
+printf '{"codex/office":"gui","codex/work":"cli"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$desktop_log" "$tui_log"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "codex --account office --dir $work_dir --prompt Renamed" ]] || fail "desktop resume follows a renamed account" "$(cat "$desktop_log")"
+
+rm -f "$desktop_log"
+printf '%s\n' '{"agent":"codex","account_env_name":"CODEX_HOME","account_env_value":"","prompt":"Old Main"}' >"$state_file"
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(cat "$tui_log") == *"OMARCHY_AGENT_CODEX_HOME= codex "* ]] || fail "pre-upgrade state keeps its CLI account"
+# Explicit CLAUDE_CONFIG_DIR="$HOME/.claude" override stays explicit instead of
+# collapsing to an empty pin (which would switch Claude to $HOME/.claude.json).
+rm -f "$desktop_log" "$tui_log"
+claude_registry main main
+HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" \
+  CLAUDE_CONFIG_DIR="$test_home/.claude" "$ROOT/bin/omarchy-agent-resume" set --agent claude --cli --dir "$work_dir" --prompt "Explicit default dir" >/dev/null
+OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
+[[ ! -e $desktop_log && $(cat "$tui_log") == *"CLAUDE_CONFIG_DIR=$test_home/.claude claude "* ]] ||
+  fail "explicit CLAUDE_CONFIG_DIR=\$HOME/.claude stays explicit on resume" "$(cat "$tui_log" 2>/dev/null || true)"
+
+pass "resume follows the seated and renamed accounts and preserves legacy CLI state"

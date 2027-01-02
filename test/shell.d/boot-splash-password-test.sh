@@ -92,6 +92,17 @@ TestCase {
     compare(password.actionForKey(Qt.Key_Tab, Qt.NoModifier, "\t", false, false, 1), "ignore")
     compare(password.actionForKey(Qt.Key_Tab, Qt.ControlModifier, "\t", false, true, 2), "append")
     compare(password.actionForKey(Qt.Key_Tab, Qt.AltModifier, "\t", false, true, 2), "append")
+
+    password.revealed = true
+    password.revealHeld = true
+    password.editable = false
+    verify(!password.revealed, "disabling editability hides a revealed password")
+    verify(!password.revealHeld, "disabling editability clears hold-reveal")
+    compare(password.actionForKey(Qt.Key_Tab, Qt.NoModifier, "\t", false, true, 1), "ignore")
+    compare(password.actionForKey(Qt.Key_F8, Qt.AltModifier, "", false, true, 1), "ignore")
+    password.editable = true
+    compare(password.actionForKey(Qt.Key_F8, Qt.AltModifier, "", false, true, 1), "reveal")
+    compare(password.actionForKey(Qt.Key_F8, Qt.AltModifier, "", true, true, 1), "ignore")
   }
 
   function test_shift_tab_cycles_layout_only_with_multiple_layouts() {

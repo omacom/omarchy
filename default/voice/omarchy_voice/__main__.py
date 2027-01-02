@@ -7,6 +7,8 @@ import json
 import subprocess
 import sys
 
+from .brain import agent_arguments, default_agent
+from .conversation import kept
 from .engine import (
   collect_doctor_report,
   desktop_voice_language_changed,
@@ -19,6 +21,7 @@ from .engine import (
   respond_to_voice_offer,
   run_live_session,
   run_say,
+  runtime_dir,
   save_effect_preference,
   save_voice_language,
   save_voice_preference,
@@ -43,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
   p_voice.add_argument("--preview", action="store_true", help="Speak a short sample in the chosen voice")
 
   p_effect = sub.add_parser("effect", help="Show or set the Voice HUD visual effect")
-  p_effect.add_argument("name", nargs="?", default="", help="Effect name (halo, ribbons, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
+  p_effect.add_argument("name", nargs="?", default="", help="Effect name (auto for the theme's own, halo, ribbons, bars, blocks, orb, clippy, omi, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
   p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
 
   p_language = sub.add_parser("language", help="Show or set the speech language")
@@ -65,7 +68,14 @@ def main(argv: list[str] | None = None) -> int:
   p_doc.add_argument("--for-start", action="store_true", help=argparse.SUPPRESS)
   p_doc.add_argument("--voice", default="", help=argparse.SUPPRESS)
 
+  sub.add_parser("agent-arguments", help=argparse.SUPPRESS)
+
   args = parser.parse_args(argv)
+
+  if args.cmd == "agent-arguments":
+    agent = default_agent()
+    print("\0".join(agent_arguments(agent, kept(runtime_dir(), agent, screen=False))), end="\0")
+    return 0
 
   if args.cmd == "language":
     try:
