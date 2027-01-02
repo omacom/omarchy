@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+
+# omarchy:summary=Toggle maximize for a window double-clicked on an empty part of its own header
+# omarchy:hidden=true
+# omarchy:args=<window-address> <x> <y> <window-top>
+
+# Empty means the pixels from the window's top edge down past the pointer are
+# plain background: a tab, button, label or address bar leaves an edge there.
+
+import subprocess
+import sys
+
+HALF_WIDTH = 14  # logical pixels looked at either side of the pointer
+BELOW = 8        # and below it
+STEP = 14        # largest color change between neighboring pixels, of 255
+DRIFT = 40       # largest change across all of them, for a gradient
+
+
+def is_empty(ppm, above):
+    """above is the share of the picture's height that is over the pointer."""
+    _, size, _, data = ppm.split(b"\n", 3)
+    columns, rows = map(int, size.split())
+
+    # The pointer's arrow is in the picture, below and right of the spot it
+    # points at, so from there down only the pixels to its left count.
+    arrow_row = int(rows * above) - 5
+    arrow_column = columns // 2 - 5
+    lines = [data[row * columns * 3:(row * columns + (arrow_column if row >= arrow_row else columns)) * 3]
+             for row in range(rows)]
+
+    step = max(abs(a - b) for line in lines for a, b in zip(line, line[3:]))
+    step = max([step] + [abs(a - b) for over, line in zip(lines, lines[1:]) for a, b in zip(over, line)])
+    drift = max(max(max(line[c::3]) for line in lines) - min(min(line[c::3]) for line in lines) for c in range(3))
+    return step <= STEP and drift <= DRIFT
+
+
+def main():
+    if len(sys.argv) != 5:
+        sys.exit("Usage: omarchy-hyprland-window-header-maximize <window-address> <x> <y> <window-top>")
+
+    address = sys.argv[1]
+    x, y, top = map(int, sys.argv[2:])
+    first = top + 2
+    height = max(y + BELOW - first, 4)
+    area = f"{x - HALF_WIDTH},{first} {HALF_WIDTH * 2}x{height}"
+    ppm = subprocess.run(["grim", "-t", "ppm", "-g", area, "-"], check=True, stdout=subprocess.PIPE).stdout
+
+    if is_empty(ppm, max(y - first, 0) / height):
+        subprocess.run(["hyprctl", "dispatch",
+                        'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", '
+                        f'window = "address:{address}" }})'], check=True, stdout=subprocess.DEVNULL)
+
+
+main()
