@@ -41,10 +41,15 @@ o.titlebar = {}
 o.titlebar_buttons = nil
 o.frame = {}
 
--- Whether a theme's frame shows: with the plugin that draws it, which reloads the
--- config once it is in, and not with gaps turned off, which takes every border away.
+-- An update can leave the previous titlebar plugin running until the next login.
+-- The plugin added frame_size and the no_frame rule together.
+function o.supports_frames()
+  return hl.plugin.hyprbars and hl.get_config("plugin.hyprbars.frame_size") ~= nil
+end
+
+-- Turning gaps off takes every border away, including the theme's frame.
 function o.frames()
-  return hl.plugin.hyprbars and not file_exists(paths.state_home .. "/omarchy/toggles/hypr/window-no-gaps.lua")
+  return o.supports_frames() and not file_exists(paths.state_home .. "/omarchy/toggles/hypr/window-no-gaps.lua")
 end
 
 -- Hyprland reaps its own children, so os.execute() can't retrieve an exit status

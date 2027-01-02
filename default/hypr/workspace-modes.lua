@@ -532,7 +532,10 @@ function M.titlebars()
   })
 
   hl.config({ plugin = { hyprbars = o.titlebar } })
-  hl.config({ plugin = { hyprbars = o.frame } })
+  local supports_frames = o.supports_frames()
+  if supports_frames then
+    hl.config({ plugin = { hyprbars = o.frame } })
+  end
 
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })
 
@@ -548,7 +551,7 @@ function M.titlebars()
     { class = "^WebcamOverlay-(small|medium|large)$" },
     { class = "^(Hermes|com\\.nousresearch\\.hermes)$", title = "^Hermes HUD$" },
   }) do
-    hl.window_rule({ match = overlay, ["hyprbars:no_bar"] = true, ["hyprbars:no_frame"] = true })
+    hl.window_rule({ match = overlay, ["hyprbars:no_bar"] = true, ["hyprbars:no_frame"] = supports_frames or nil })
   end
 
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
