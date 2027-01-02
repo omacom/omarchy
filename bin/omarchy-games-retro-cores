@@ -35,5 +35,6 @@ preferred_cores=(
 for preferred_core in "${preferred_cores[@]}"; do
   label="${preferred_core%%|*}"
   core="${preferred_core#*|}"
-  [[ -f $core_dir/${core}_libretro.so ]] && printf '%s (%s)\n' "$label" "$core"
+  [[ -f $core_dir/${core}_libretro.so ]] || continue
+  printf '%s (%s)\n' "$label" "$core"
 done
