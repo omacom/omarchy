@@ -832,6 +832,10 @@ for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from
   assert.equal(history[0].summary, 'Progress 150%')
   assert.equal(history.filter(e => e.key === 'progress').length, 1)
   assert.equal(history[99].key, 'msg-0', 'earlier real history items are not evicted')
+
+  history = Store.addHistory(history, { key: 'chat', ts: now - 1, closed_ts: now - 1 }, now)
+  history = Store.addHistory(history, { key: 'progress', ts: now - 20, closed_ts: now }, now)
+  assert.equal(history[0].key, 'chat', 'closing a stale card does not promote its older history entry above a newer message')
 }
 
 { // Rapid single dismissals must skip rows that are leaving but not yet removed.
