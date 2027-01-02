@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
+unset PI_CODING_AGENT_DIR
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -100,6 +101,44 @@ done
 [[ $(readlink "$test_tmp/pi-theirs/.pi/agent/extensions/omarchy") == "/opt/elsewhere/pi-package" ]] ||
   fail "a Pi extension of the user's own named omarchy stays"
 pass "omarchy-agent-pi-defaults links Omarchy's Pi package to the tree in use and keeps the user's"
+
+pi_profile="$test_tmp/custom pi"
+HOME="$test_tmp/pi-home" PI_CODING_AGENT_DIR="$pi_profile" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT"
+[[ $(readlink "$pi_profile/extensions/omarchy") == "$ROOT/default/agents/pi" && ! -e $test_tmp/pi-home/.pi ]] ||
+  fail "Pi's extension follows PI_CODING_AGENT_DIR without creating a default profile"
+jq -e '.collapseChangelog and .quietStartup' "$pi_profile/settings.json" >/dev/null ||
+  fail "Pi's configured profile gets the startup defaults"
+pass "Pi's extensions and settings follow PI_CODING_AGENT_DIR"
+
+(
+  cd "$test_tmp"
+  export HOME="$test_tmp/pi-home" XDG_CONFIG_HOME="$test_tmp/pi-home/.config" PI_CODING_AGENT_DIR="~/profile"
+  "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT"
+  "$ROOT/bin/omarchy-agent-instructions" >/dev/null
+)
+[[ -L $test_tmp/pi-home/profile/extensions/omarchy && -f $test_tmp/pi-home/profile/settings.json && ! -e $test_tmp/"~" ]] ||
+  fail "Pi expands a leading tilde relative to home"
+[[ $(readlink "$test_tmp/pi-home/profile/AGENTS.md") == "$test_tmp/pi-home/.agents/AGENTS.md" ]] ||
+  fail "Pi's instructions follow its extensions and settings into the same profile"
+pass "Pi setup and instructions expand a leading tilde"
+
+managed="$test_tmp/managed"
+mkdir -p "$managed" "$test_tmp/pi-managed"
+ln -s "$managed" "$test_tmp/pi-managed/extensions"
+chmod a-w "$managed"
+if [[ -w $managed ]]; then
+  skip "read-only Pi extensions need an unprivileged user"
+else
+  HOME="$test_tmp/pi-home" PI_CODING_AGENT_DIR="$test_tmp/pi-managed" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT" ||
+    fail "managed extensions must not block Pi setup"
+  [[ -L $test_tmp/pi-managed/extensions && ! -L $managed/omarchy ]] &&
+    jq -e '.collapseChangelog and .quietStartup' "$test_tmp/pi-managed/settings.json" >/dev/null ||
+    fail "Pi leaves read-only extensions alone and still sets writable defaults"
+  pass "Pi supports a read-only extensions directory"
+  HOME="$test_tmp/pi-home" PI_CODING_AGENT_DIR="$managed/missing" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT" 2>/dev/null ||
+    fail "an unavailable Pi profile must not block migrations"
+  pass "Pi setup skips a profile it cannot create"
+fi
 
 [[ -L $test_tmp/pi-moved/.pi/agent/settings.json && $(jq -c '[.theme, .collapseChangelog, .quietStartup]' "$test_tmp/pi-moved/dotfiles/pi-settings.json") == '["light",true,true]' ]] ||
   fail "Pi's changelog is condensed and its startup header and listing left out by default, through a settings file linked from dotfiles"

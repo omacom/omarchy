@@ -14,17 +14,35 @@
 set -euo pipefail
 
 root=${1:-$OMARCHY_PATH}
-pi_dir=~/.pi/agent
-mkdir -p "$pi_dir"
+if [[ -n ${PI_CODING_AGENT_DIR:-} ]]; then
+  pi_dir=$PI_CODING_AGENT_DIR
+  if [[ $pi_dir == "~" || $pi_dir == "~/"* ]]; then
+    pi_dir="$HOME${pi_dir:1}"
+  elif [[ $pi_dir != /* ]]; then
+    pi_dir="$PWD/$pi_dir"
+  fi
+  # An unavailable custom profile must not hold up the migrations that call us.
+  mkdir -p "$pi_dir" || exit 0
+else
+  pi_dir=~/.pi/agent
+  mkdir -p "$pi_dir"
+fi
+[[ -w $pi_dir && -x $pi_dir ]] || exit 0
 
 package="$root/default/agents/pi"
-link="$pi_dir/extensions/omarchy"
-if [[ -L $link && $(readlink "$link") == */default/agents/pi ]]; then
-  rm "$link"
+extensions="$pi_dir/extensions"
+if [[ -d $package && ! -e $extensions && ! -L $extensions ]]; then
+  mkdir -p "$extensions"
 fi
-if [[ -d $package && ! -e $link && ! -L $link ]]; then
-  mkdir -p "${link%/*}"
-  ln -s "$package" "$link"
+# A profile can link to managed extensions and still have writable settings.
+if [[ -d $extensions && -w $extensions && -x $extensions ]]; then
+  link="$extensions/omarchy"
+  if [[ -L $link && $(readlink "$link") == */default/agents/pi ]]; then
+    rm "$link"
+  fi
+  if [[ -d $package && ! -e $link && ! -L $link ]]; then
+    ln -s "$package" "$link"
+  fi
 fi
 
 # Pi shows its whole changelog after every update, and Omarchy keeps Pi
@@ -38,6 +56,7 @@ if [[ ! -e $settings && ! -L $settings ]]; then
   jq -n "$defaults" >"$settings"
 elif jq -e --argjson defaults "$defaults" 'type == "object" and ($defaults | keys) - keys != []' "$settings" &>/dev/null; then
   target=$(realpath "$settings")
+  [[ -w $target && -w ${target%/*} && -x ${target%/*} ]] || exit 0
   tmp=$(mktemp "$target.XXXXXX")
   jq --argjson defaults "$defaults" '$defaults + .' "$target" >"$tmp" && mv "$tmp" "$target"
 fi
