@@ -193,6 +193,13 @@ run_as_user() {
       runuser -u "$target_user" -- "$@"
     fi
   else
+    # Without root we cannot switch users. Refuse to run as a different user
+    # than the caller: running as the caller with the target's $HOME would
+    # replace the caller's config and remove the caller's units while the
+    # system transition configures the target's login.
+    if [[ $target_user != "$(id -un)" ]]; then
+      fail "Running as '$(id -un)' but --user '$target_user' was given. Re-run as root or as '$target_user' so the user transition touches the right account."
+    fi
     "$@"
   fi
 }
