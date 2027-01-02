@@ -199,5 +199,9 @@ if listed "$operation" "${user_operations[@]}"; then
   for name in HOME USER XDG_CONFIG_HOME XDG_STATE_HOME XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY OMARCHY_PATH; do
     [[ -z ${!name:-} ]] || environment+=("$name=${!name}")
   done
+  # App hooks create and remove desktop entries in the same data directory.
+  if [[ ( $operation == "post-install" || $operation == "pre-remove" ) && ${XDG_DATA_HOME:-} == /* ]]; then
+    environment+=("XDG_DATA_HOME=$XDG_DATA_HOME")
+  fi
 fi
 exec /usr/bin/env -i "${environment[@]}" "$entrypoint" "$@"

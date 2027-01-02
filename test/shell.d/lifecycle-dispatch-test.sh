@@ -289,15 +289,23 @@ env -u WAYLAND_DISPLAY "${session[@]}" OMARCHY_PROC_ROOT="$tmp/aarch64-apple/pro
 [[ $(cat "$tmp/ran") == "setup-system image-first-boot" ]] || fail "apple: setup-system gets its argument" "$(cat "$tmp/ran")"
 [[ $(grep -Ev '^(_|PWD|OLDPWD|SHLVL)=' "$tmp/env" | sort) == "PATH=/usr/local/sbin:/usr/local/bin:/usr/bin" ]] ||
   fail "apple: setup-system gets PATH alone" "$(cat "$tmp/env")"
-expected=$(printf '%s\n' DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus HOME=/home/owner OMARCHY_PATH=/usr/share/omarchy \
+expected_session=$(printf '%s\n' DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus HOME=/home/owner OMARCHY_PATH=/usr/share/omarchy \
   PATH=/usr/local/sbin:/usr/local/bin:/usr/bin USER=owner XDG_CONFIG_HOME=/home/owner/.cfg XDG_RUNTIME_DIR=/run/user/1000 XDG_STATE_HOME=/home/owner/.st)
 for invocation in "setup-user" "post-install steam" "pre-remove steam"; do
+  expected=$expected_session
+  if [[ $invocation != "setup-user" ]]; then
+    expected=$(printf '%s\n' "$expected_session" XDG_DATA_HOME=/home/owner/.data | sort)
+  fi
   rm -f "$tmp/ran"
   env -u WAYLAND_DISPLAY "${session[@]}" OMARCHY_PROC_ROOT="$tmp/aarch64-apple/proc" OMARCHY_LIFECYCLE_ROOT="$with_mac" \
     PATH="$tmp/aarch64-apple/bin:$PATH" "$dispatch" $invocation || fail "apple: $invocation runs"
   [[ $(cat "$tmp/ran") == "$invocation" ]] || fail "apple: $invocation runs its entrypoint with its argument" "$(cat "$tmp/ran")"
   [[ $(grep -Ev '^(_|PWD|OLDPWD|SHLVL)=' "$tmp/env" | sort) == "$expected" ]] ||
     fail "apple: $invocation gets the user's home and session, and nothing else" "$(cat "$tmp/env")"
+done
+for operation in post-install pre-remove; do
+  XDG_DATA_HOME=relative on aarch64-apple "$with_mac" "$operation" steam
+  ! grep -q '^XDG_DATA_HOME=' "$tmp/env" || fail "apple: $operation ignores a relative data home" "$(cat "$tmp/env")"
 done
 echo 3 >"$tmp/fail-with"
 status=0
