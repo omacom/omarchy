@@ -391,6 +391,18 @@ for (const name of ['requestNativeSize', 'transitionBackground'])
 switchCtx.transitionBackground('/tmp/previous', '/tmp/next', '/wall/a.webp', false, true)
 assertEqual(switchCtx.sizeQueue.includes('/wall/a.webp'), true, 'a theme switch looks again at the wallpaper path on screen')
 
+const panels = [{ incomingFailed: true }, { incomingFailed: false }]
+Object.assign(switchCtx, {
+  backgrounds: { instances: panels }, Qt: { callLater: fn => fn() },
+  maskReady: false, incomingReady: () => false
+})
+require('vm').runInNewContext(backgroundQml.match(/function maybeStartReveal\(\) \{[\s\S]*?\n      \}/)[0], switchCtx)
+switchCtx.maybeStartReveal()
+assertEqual(switchCtx.incomingBackground, '/tmp/next', 'a screen still decoding keeps its snapshot')
+panels[1].incomingFailed = true
+switchCtx.maybeStartReveal()
+assertEqual(switchCtx.incomingBackground, '/wall/a.webp', 'when every screen loses the snapshot the reveal loads the real wallpaper')
+
 // Transient /background-transitions/ snapshots must not grow seenPathSignatures.
 probeCtx.path = '/home/user/.cache/omarchy/background-transitions/next-1234'
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-tmp\n'

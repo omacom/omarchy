@@ -587,11 +587,19 @@ Item {
         return Qt.size(decodeWidth, decodeHeight)
       }
 
+      readonly property bool incomingFailed: incomingFrame.status === Image.Error
+
       function maybeStartReveal() {
-        if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
+        if (!root.incomingBackground) return
         Qt.callLater(function() {
-          if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
-          root.startReveal(panel)
+          if (!root.incomingBackground || root.revealProgress >= 1 || maskReady) return
+          if (incomingReady()) {
+            root.startReveal(panel)
+          } else if (root.incomingBackground !== root.currentBackground && !root.isVideo(root.currentBackground)
+                     && backgrounds.instances.every(other => other.incomingFailed)) {
+            // The theme snapshot can expire before any screen decodes it.
+            root.incomingBackground = root.currentBackground
+          }
         })
       }
 
