@@ -102,12 +102,14 @@ transcode_video() {
     ;;
   esac
 
+  # Left alone, the encoders keep 10-bit (phone HDR) and 4:4:4 color, which
+  # most phones and browsers can't play. HEVC players do handle 10-bit.
   case "$format" in
   mp4)
     if [[ $resolution == "4k" ]]; then
-      ffmpeg -i "$input" -vf "$scale" -c:v libx265 -preset slow -crf 24 -c:a aac -b:a 192k -movflags +faststart "$output"
+      ffmpeg -i "$input" -vf "$scale,format=yuv420p|yuv420p10le" -c:v libx265 -preset slow -crf 24 -c:a aac -b:a 192k -movflags +faststart "$output"
     else
-      ffmpeg -i "$input" -vf "$scale" -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 192k -movflags +faststart "$output"
+      ffmpeg -i "$input" -vf "$scale,format=yuv420p" -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 192k -movflags +faststart "$output"
     fi
     ;;
   gif)
