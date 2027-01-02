@@ -1,0 +1,41 @@
+#!/bin/bash
+
+# omarchy:summary=Preview files with the Omarchy quick previewer
+# omarchy:args=<path>
+# omarchy:examples=omarchy preview ~/Downloads/manual.pdf|omarchy preview ~/Pictures/photo.jpg
+
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  omarchy preview <path>
+
+Preview a file or directory with Folio's Quick Look previewer.
+EOF
+}
+
+if [[ ${1:-} == "--help" || ${1:-} == "-h" ]]; then
+  usage
+  exit 0
+fi
+
+if (( $# == 0 )); then
+  usage >&2
+  exit 2
+fi
+
+if (( $# > 1 )); then
+  echo "omarchy preview: expected one path, got $#" >&2
+  usage >&2
+  exit 2
+fi
+
+first_path="$1"
+if [[ ! -e $first_path ]]; then
+  echo "omarchy preview: not found: $first_path" >&2
+  exit 1
+fi
+
+path=$(realpath -- "$first_path")
+exec setsid uwsm-app -- folio preview "$path"
