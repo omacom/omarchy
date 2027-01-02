@@ -5,9 +5,11 @@
 
 echo "Removing Tailscale..."
 # Signing a bridge out needs Tailscale itself, so the bridges go first.
-omarchy-tailscale-bridge list | cut -f1 | while read -r tailnet; do
-  omarchy-tailscale-bridge remove "$tailnet"
-done
+bridges=$(omarchy-tailscale-bridge list) || exit
+while IFS=$'\t' read -r tailnet _; do
+  [[ -n $tailnet ]] || continue
+  omarchy-tailscale-bridge remove "$tailnet" || exit
+done <<<"$bridges"
 "${OMARCHY_SUDO:-sudo}" bash -ec "tailscale down 2>/dev/null || true
 systemctl disable --now tailscaled.service 2>/dev/null || true
 omarchy-pkg-drop tailscale" || exit
