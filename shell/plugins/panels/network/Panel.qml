@@ -130,6 +130,9 @@ Panel {
   // Keyboard focus inside the open options sub-row: 0 autoconnect,
   // 1 metered, 2 copy password; -1 = none (row activation owns Enter).
   property int optionsFocusIndex: -1
+  // Last keyboard navigation time; whole-panel reveals follow the keyboard
+  // only, so hover-driven cursor moves never scroll under the pointer.
+  property real lastKeyboardNavMs: 0
   onOptionsSsidChanged: optionsFocusIndex = -1
   property bool scanning: false
   // Off while the scan started by opening the panel lands, so the list opens
@@ -1822,6 +1825,7 @@ Panel {
       blocked: root.passwordSsid !== ""
 
       onMoveRequested: function(dx, dy) {
+        root.lastKeyboardNavMs = Date.now()
         if (!root.cursorActive) {
           root.cursorActive = true
           if (dy >= 0) return
@@ -1900,6 +1904,7 @@ Panel {
         }
       }
       onActivateRequested: {
+        root.lastKeyboardNavMs = Date.now()
         if (root.cursorActive) {
           if (root.focusSection === "header") root.activateHeader()
           else if (root.focusSection === "portal") root.openCaptivePortal()
@@ -1911,6 +1916,7 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
+        root.lastKeyboardNavMs = Date.now()
         if (t === "r" || t === "R") root.refresh()
         else if (t === "w" || t === "W") root.toggleNetwork()
         else if (t === "o" || t === "O") {
@@ -1928,7 +1934,7 @@ Panel {
       // which case the content flicks and focus reveals its section instead
       // of painting past the card's bottom edge.
       function revealItem(item) {
-        if (!item) return
+        if (!item || Date.now() - root.lastKeyboardNavMs > 1000) return
         // Opening options/password changes the layout after the signal that
         // asked for the reveal; measure on the next tick, when the new
         // heights (and any overflow they create) are in force.
@@ -1943,8 +1949,22 @@ Panel {
         })
       }
 
+      // Aligning the list's top (not its bottom) keeps the first rows —
+      // where keyboard focus lands from DNS — inside the viewport even
+      // when the capped list is taller than the card.
+      function revealListTop() {
+        if (Date.now() - root.lastKeyboardNavMs > 1000) return
+        Qt.callLater(function() {
+          if (panelFlick.contentHeight <= panelFlick.height) return
+          var mapped = networkList.mapToItem(column, 0, 0)
+          panelFlick.contentY = Math.max(0, Math.min(mapped.y - Style.space(8),
+            panelFlick.contentHeight - panelFlick.height))
+        })
+      }
+
       function revealSection(section) {
-        if (section === "wifi") revealItem(networkList)
+        if (Date.now() - root.lastKeyboardNavMs > 1000) return
+        if (section === "wifi") revealListTop()
         else if (section === "dns") revealItem(dnsRow)
         else if (section === "band") revealItem(bandSection)
         else if (section === "portal") revealItem(portalAction)
@@ -1954,7 +1974,7 @@ Panel {
       Connections {
         target: root
         function onFocusSectionChanged() { keyCatcher.revealSection(root.focusSection) }
-        function onSelectedIndexChanged() { if (root.focusSection === "wifi") keyCatcher.revealItem(networkList) }
+        function onSelectedIndexChanged() { if (root.focusSection === "wifi") keyCatcher.revealListTop() }
         function onOptionsSsidChanged() { if (root.optionsSsid !== "") keyCatcher.revealItem(networkList) }
         function onPasswordSsidChanged() { if (root.passwordSsid !== "") keyCatcher.revealItem(networkList) }
       }
