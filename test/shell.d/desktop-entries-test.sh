@@ -41,3 +41,17 @@ pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desk
 clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
+
+# The Obsidian launcher keeps the packaged associations and any custom entry.
+obsidian="$scratch/packaged-obsidian.desktop"
+printf '[Desktop Entry]\nName=Obsidian\nExec=/usr/bin/obsidian %%U\nMimeType=x-scheme-handler/obsidian;\n' >"$obsidian"
+user_obsidian="$HOME/.local/share/applications/obsidian.desktop"
+OMARCHY_OBSIDIAN_DESKTOP="$obsidian" "$ROOT/bin/omarchy-obsidian-desktop"
+grep -qx 'Exec=omarchy-launch-obsidian %U' "$user_obsidian" &&
+  grep -qx 'MimeType=x-scheme-handler/obsidian;' "$user_obsidian" ||
+  fail "the Obsidian launcher focuses and keeps its link handler" "$(cat "$user_obsidian")"
+printf '[Desktop Entry]\nName=My Obsidian\nExec=obsidian --ozone-platform=x11 %%U\n' >"$user_obsidian"
+OMARCHY_OBSIDIAN_DESKTOP="$obsidian" "$ROOT/bin/omarchy-obsidian-desktop"
+grep -qx 'Name=My Obsidian' "$user_obsidian" ||
+  fail "a custom Obsidian launcher is kept" "$(cat "$user_obsidian")"
+pass "the Obsidian launcher keeps associations and custom entries"

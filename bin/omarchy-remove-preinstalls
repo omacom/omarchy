@@ -26,4 +26,9 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
     signed \
     fantasi \
     flowtunes
+
+  obsidian_desktop="${XDG_DATA_HOME:-$HOME/.local/share}/applications/obsidian.desktop"
+  if omarchy-pkg-missing obsidian && grep -q '^Exec=omarchy-launch-obsidian' "$obsidian_desktop" 2>/dev/null; then
+    rm -f -- "$obsidian_desktop"
+  fi
 fi
