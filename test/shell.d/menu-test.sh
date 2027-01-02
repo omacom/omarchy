@@ -653,6 +653,16 @@ assertDeepEqual(
   'keybindings record parser keeps tabs inside command arguments and skips blank lines'
 )
 
+const cycle = 'omarchy-hyprland-workspace-layout-toggle'
+const layouts = menu.parseKeybindingsRecords(
+  'Next\texec\t' + cycle + '\nPrevious\texec\t' + cycle + ' back\nFloat\texec\t' + cycle + ' floating',
+  'Alpha · Beta · Gamma'
+)
+assertDeepEqual(layouts.options, ['\tNext\tAlpha · Beta · Gamma', '\tPrevious\tAlpha · Beta · Gamma', 'Float'],
+  'only layout cycling shortcuts list all modes as searchable subtext')
+assertDeepEqual(layouts.entries[1], { label: 'Previous', dispatcher: 'exec', arg: cycle + ' back' },
+  'layout subtext leaves the shortcut dispatch intact')
+
 // Every glyph the menu draws in the Omarchy font is one the font carries. The
 // ranges come from the font itself, so a new glyph needs no edit here.
 const fontRanges = require('child_process')

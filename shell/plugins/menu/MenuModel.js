@@ -850,10 +850,11 @@ function toggleDmenuSelection(selected, value) {
 
 // Parses tab-separated records from `omarchy-menu-keybindings --records`:
 // "<display>\t<dispatcher>\t<arg>". Keeps any literal tabs inside <arg>.
-function parseKeybindingsRecords(raw) {
+function parseKeybindingsRecords(raw, workspaceLayouts) {
   var lines = String(raw || "").split("\n")
   var entries = []
   var options = []
+  var cycle = "omarchy-hyprland-workspace-layout-toggle"
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i]
     if (!line) continue
@@ -869,7 +870,9 @@ function parseKeybindingsRecords(raw) {
     var dispatcher = secondTab < 0 ? rest : rest.slice(0, secondTab)
     var arg = secondTab < 0 ? "" : rest.slice(secondTab + 1)
     entries.push({ label: label, dispatcher: dispatcher, arg: arg })
-    options.push(label)
+    // Match the command so translated labels and rebound keys work too.
+    var cyclesLayout = dispatcher === "exec" && (arg === cycle || arg === cycle + " back")
+    options.push(cyclesLayout && workspaceLayouts ? "\t" + label + "\t" + workspaceLayouts : label)
   }
   return { entries: entries, options: options }
 }

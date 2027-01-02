@@ -1325,7 +1325,12 @@ Item {
       if (exitCode === 0 && exitStatus === 0 && keybindingsProc.collected.length > 0) {
         var firstLoad = !root.keybindingsLoaded
         if (keybindingsProc.collected !== root.keybindingsRaw) {
-          var parsed = MenuModel.parseKeybindingsRecords(keybindingsProc.collected)
+          var workspaceLayouts = [
+            Commons.I18n.t("dock.layoutTiling"),
+            Commons.I18n.t("dock.layoutFloating"),
+            Commons.I18n.t("dock.layoutScrolling")
+          ].join(" · ")
+          var parsed = MenuModel.parseKeybindingsRecords(keybindingsProc.collected, workspaceLayouts)
           root.keybindingsRaw = keybindingsProc.collected
           root.keybindingsEntries = parsed.entries
           root.keybindingsOptions = parsed.options
