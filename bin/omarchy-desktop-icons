@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Show icons down a side of the desktop, or print where they are when given no side
-# omarchy:args=[left|right|off] [computer|home|documents|disk|network|browser|terminal|settings|trash...]
-# omarchy:examples=omarchy desktop icons left | omarchy desktop icons right home documents trash | omarchy desktop icons off
+# omarchy:args=[left|right|off|defaults] [computer|home|documents|disk|network|browser|terminal|settings|trash...]
+# omarchy:examples=omarchy desktop icons left | omarchy desktop icons right home documents trash | omarchy desktop icons off | omarchy desktop icons defaults
 
 set -euo pipefail
 
@@ -15,7 +15,16 @@ fi
 
 side=$1
 shift
-[[ $side =~ ^(left|right|off)$ ]] || fail "side must be left, right, or off"
+if [[ $side == "defaults" ]]; then
+  (( $# == 0 )) || fail "defaults does not take arguments"
+  # The desktop's widgets are in the same section, and stay.
+  for key in side icons list; do
+    drop_theme_edits desktop "$key"
+  done
+  THEME_LAYOUT="" commit "$NORMALIZE | if (.desktop | type) == \"object\" then del(.desktop.side, .desktop.icons, .desktop.list) else . end | if .desktop == {} then del(.desktop) else . end"
+  exit
+fi
+[[ $side =~ ^(left|right|off)$ ]] || fail "side must be left, right, off, or defaults"
 for icon in "$@"; do
   [[ $icon =~ ^(computer|home|documents|disk|network|browser|terminal|settings|trash)$ ]] || fail "no such icon: $icon"
 done

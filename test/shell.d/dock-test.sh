@@ -392,6 +392,17 @@ desktop_icons left
 if desktop_icons left sofa 2>/dev/null; then
   fail "desktop icons rejects one that does not exist"
 fi
+mkdir -p "$home/.local/state/omarchy/current"
+echo mine >"$home/.local/state/omarchy/current/theme.name"
+echo '{"mine":{"desktop":{"side":"off","widgets":[]},"dock":{"position":"left"}}}' >"$home/.local/state/omarchy/theme-layout-edits.json"
+desktop_icons defaults
+[[ $(desktop_icons) == "off" && $(jq -c .desktop "$home/.config/omarchy/shell.json") == "null" ]] || fail "desktop icons defaults drops the picked ones"
+[[ $(<"$home/.local/state/omarchy/theme-layout-edits.json") == '{"mine":{"desktop":{"widgets":[]},"dock":{"position":"left"}}}' ]] ||
+  fail "desktop icons defaults drops only the changes to this theme's icons"
+desktop_icons left
+jq '.desktop.widgets = [{"id":"clock"}]' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+desktop_icons defaults
+[[ $(jq -c .desktop "$home/.config/omarchy/shell.json") == '{"widgets":[{"id":"clock"}]}' ]] || fail "desktop icons defaults keeps the desktop's widgets"
 pass "desktop icons are picked and moved through omarchy-desktop-icons"
 
 lock_screen() { HOME="$home" XDG_STATE_HOME="$home/state" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-lock-screen "$@"; }

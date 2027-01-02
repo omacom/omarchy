@@ -180,7 +180,7 @@ These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpa
 - **Dock in the bar:** `position = "bar"` in `[dock]` puts the apps in the middle of the bar, always out. The user's widgets in the middle move to the right, with those at the very center, such as the clock, last. They are only shown there: a change made to the bar is saved to the user's own, with those widgets still in the middle unless they were moved in between others. A theme that lists its own widgets should leave the middle empty. The user can still move the dock to another edge.
 - **Desktop icons:** `computer`, `disk`, `home`, `documents`, `network`, `terminal`, `browser`, `settings` and `trash`, each with a `label` if it should have another name. `[desktop.list]` shows them as lines of text, between its `title` and `footer`.
 - **Only Omarchy's own:** a theme can't name another plugin, a command or a QML file, since those run code. The user's own plugins on a bar the theme replaces come back with it.
-- **Changes while it is on:** a change to a key the theme sets, such as a widget added to its bar or dragged elsewhere, belongs to that theme. It is there again when the user comes back to it, and `omarchy bar defaults` or `omarchy dock defaults` drops it. A change to any other key, such as an app pinned to the dock, is to the user's own.
+- **Changes while it is on:** a change to a key the theme sets, such as a widget added to its bar or dragged elsewhere, belongs to that theme. It is there again when the user comes back to it, and `omarchy bar defaults`, `omarchy dock defaults`, `omarchy desktop icons defaults` or `omarchy lock screen defaults` drops it. A change to any other key, such as an app pinned to the dock, is to the user's own.
 
 ### Desktop widgets
 

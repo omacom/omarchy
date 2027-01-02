@@ -131,6 +131,7 @@ To have only some of them, name the ones you want, in order:
 ```bash
 omarchy desktop icons left home documents trash
 omarchy desktop icons off
+omarchy desktop icons defaults   # back to how the theme has them
 ```
 
 ### Grouping windows
