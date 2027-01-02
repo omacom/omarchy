@@ -5,6 +5,13 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   exit 1
 fi
 
+# Running one test file directly skips the runner, so refuse a real desktop
+# here too: the tests type into whatever window has focus.
+if [[ ${OMARCHY_ACCEPTANCE_ALLOW_HOST:-} != "1" ]] && ! systemd-detect-virt --vm --quiet; then
+  echo "not ok - refusing to run outside a virtual machine; run it through omarchy-iso-test, or set OMARCHY_ACCEPTANCE_ALLOW_HOST=1 on a desktop you can lose" >&2
+  exit 1
+fi
+
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 ARTIFACTS="${OMARCHY_ACCEPTANCE_DIR:-/tmp/omarchy-acceptance}"
 
@@ -80,12 +87,36 @@ wait_until() {
   pass "$description"
 }
 
+# --sync-omarchy replaces only the tests. A reused VM can still ship Chromium.
+set_browser_expectations() {
+  case $(grep -xE 'chromium|google-chrome' "${OMARCHY_PATH:-/usr/share/omarchy}/install/omarchy-base.packages") in
+    google-chrome)
+      browser_name=chrome
+      browser_command=google-chrome-stable
+      browser_class='^google-chrome$'
+      browser_desktop=google-chrome.desktop
+      ;;
+    chromium)
+      browser_name=chromium
+      browser_command=chromium
+      browser_class='(?i)chromium'
+      browser_desktop=chromium.desktop
+      ;;
+    *) fail "the installed base manifest names one supported browser" ;;
+  esac
+}
+
 window_present() {
   hyprctl -j clients | jq -e --arg class "$1" '[.[] | select(.class | test($class))] | length > 0'
 }
 
 window_absent() {
   ! window_present "$1"
+}
+
+# Typing goes to the focused window, so wait for this before sending keys.
+window_focused() {
+  hyprctl -j activewindow | jq -e --arg class "$1" '(.class // "") | test($class)'
 }
 
 layer_present() {

@@ -5,6 +5,7 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+set_browser_expectations
 selection=$(omarchy-input-method status)
 initial_method=$(jq -r .installed_method <<< "$selection")
 initial_layout=$(jq -r .layout <<< "$selection")
@@ -156,6 +157,7 @@ for method in mozc hangul pinyin chewing cangjie5; do
 
   launch_app "foot --app-id=org.omarchy.ime-test $work/reader $work/result"
   wait_until "$method test terminal opens" 15 window_present '^org\.omarchy\.ime-test$'
+  wait_until "$method test terminal has focus" 15 window_focused '^org\.omarchy\.ime-test$'
   [[ $(fcitx5-remote) == "1" ]] || fail "$method setup starts in Latin mode"
   compose
   screenshot "success-input-$method-composition"
@@ -172,10 +174,11 @@ for method in mozc hangul pinyin chewing cangjie5; do
     case "$toolkit" in
       gtk) command="python $work/entry.py"; class='^org\.omarchy\.ime-test-gtk$' ;;
       qt) command="qml6 $work/entry.qml"; class='^org\.qt-project\.qml6?$' ;;
-      browser) command="chromium --user-data-dir=$work/chromium --no-first-run --app=file://$work/omarchy-ime-entry.html"; class='^chrome-.*_omarchy-ime-entry\.html-Default$' ;;
+      browser) command="$browser_command --user-data-dir=$work/chromium --no-first-run --app=file://$work/omarchy-ime-entry.html"; class='^chrome-.*_omarchy-ime-entry\.html-Default$' ;;
     esac
     launch_app "omarchy-launch-app -- $command"
     wait_until "$method $toolkit opens" 30 window_present "$class"
+    wait_until "$method $toolkit has focus" 15 window_focused "$class"
     sleep 1
     compose
     screenshot "success-input-$method-$toolkit-composition"
