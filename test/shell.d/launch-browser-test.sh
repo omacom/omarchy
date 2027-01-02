@@ -289,6 +289,26 @@ grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, when the default is not Chromium-based"
 
+# The user's copy masks system Chrome even when its Exec still works. NoDisplay
+# only hides a launcher from menus, so Chromium can still open the web app.
+printf '[Desktop Entry]\nExec=google-chrome-stable %%U\nHidden=true\n' >"$XDG_DATA_HOME/applications/google-chrome.desktop"
+printf '[Desktop Entry]\nNoDisplay=true\nExec=chromium %%U\n' >"$XDG_DATA_HOME/applications/chromium.desktop"
+launch_webapp
+grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
+  fail "web apps skip hidden Chrome and keep NoDisplay Chromium" "$(cat "$launch_log" 2>/dev/null)"
+
+sed -i 's/http=firefox.desktop/http=google-chrome.desktop/' "$XDG_CONFIG_HOME/mimeapps.list"
+launch_webapp
+grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
+  fail "web apps fall back when the configured default is hidden" "$(cat "$launch_log" 2>/dev/null)"
+sed -i 's/http=google-chrome.desktop/http=firefox.desktop/' "$XDG_CONFIG_HOME/mimeapps.list"
+
+printf '[Desktop Entry]\nExec=%s/removed-browser %%U\n' "$mock_bin" >"$XDG_DATA_HOME/applications/google-chrome.desktop"
+launch_webapp
+grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
+  fail "web apps skip Chrome when its command is gone" "$(cat "$launch_log" 2>/dev/null)"
+pass "web app fallback respects desktop overrides and checks for an installed browser"
+
 # An update restarts the hidden browser only while none of its windows, web
 # apps included, are open, and leaves it alone when they can't be listed.
 cat >"$mock_bin/systemctl" <<'SH'
