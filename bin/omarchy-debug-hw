@@ -169,10 +169,18 @@ run_audit() {
     state_usage=$(<"$state_dir/usage")
     printf 'cpu0 %s: usage=%s\n' "$state_name" "$state_usage"
   done
-  if [[ -r "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/min-residency-us" ]]; then
-    local has_sys="no"
-    [[ -e "$SYSFS/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/system-state" ]] && has_sys="yes"
-    printf 'DT cluster_cl5 system-state: %s\n' "$has_sys"
+  # CL5 is cluster-sleep-1 on Snapdragon X and cluster-sleep-0 on X2.
+  local cl5=""
+  for state_dir in "$SYSFS"/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-*; do
+    [[ -r $state_dir/arm,psci-suspend-param ]] || continue
+    cmp -s "$state_dir/arm,psci-suspend-param" <(printf '\x01\x00\x00\x54') || continue
+    cl5="no"
+    [[ -e $state_dir/system-state ]] && cl5="yes"
+    break
+  done
+  if [[ -n $cl5 ]] || OMARCHY_PROC_ROOT= OMARCHY_SYS_ROOT="$SYSFS" omarchy-hw-match-device-tree \
+    qcom,x1e80100 qcom,x1p42100 qcom,glymur qcom,mahua qcom,kalambo; then
+    printf 'DT cluster_cl5 system-state: %s\n' "${cl5:-unknown}"
   fi
   if has_sudo && sudo -n test -r /sys/kernel/debug/devices_deferred 2>/dev/null; then
     local deferred
@@ -234,12 +242,14 @@ run_stress() {
 
   section "Active Stress Battery (${DURATION}s compute)"
   mkdir -p "$IO_DIR"
-  python3 - "$DURATION" "$IO_DIR" "$can_sudo" <<'PY'
-import glob, math, multiprocessing, os, shutil, subprocess, sys, tempfile, time, wave
+  python3 - "$DURATION" "$IO_DIR" "$can_sudo" "$SYSFS" <<'PY'
+import math, multiprocessing, os, shutil, subprocess, sys, tempfile, time, wave
+from pathlib import Path
 
 duration = int(sys.argv[1])
 io_dir = sys.argv[2]
 can_sudo = sys.argv[3] == "true"
+sysfs = Path(sys.argv[4])
 ncpus = os.cpu_count() or 4
 ctx = multiprocessing.get_context("fork")
 failed = False
@@ -265,22 +275,27 @@ def burn_worker(stop_at):
 
 def max_temp_c():
     temps = []
-    for p in glob.glob("/sys/class/thermal/thermal_zone*/temp"):
+    for p in sysfs.glob("class/thermal/thermal_zone*/temp"):
         try:
-            v = int(open(p).read().strip())
+            v = int(p.read_text())
             if 1000 < v < 150000:
                 temps.append(v / 1000.0)
-        except OSError:
+        except (OSError, ValueError):
             pass
     return max(temps) if temps else None
 
 def cpu_freqs_mhz():
     freqs = []
-    for p in sorted(glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq")):
-        try:
-            freqs.append(int(open(p).read().strip()) // 1000)
-        except OSError:
-            pass
+    for policy in sysfs.glob("devices/system/cpu/cpu[0-9]*/cpufreq"):
+        # The requested clock can stay high while the hardware throttles.
+        for name in ("cpuinfo_avg_freq", "scaling_cur_freq"):
+            try:
+                khz = int((policy / name).read_text())
+            except (OSError, ValueError):
+                continue
+            if khz > 0:
+                freqs.append(khz // 1000)
+                break
     return freqs
 
 # 1. Fork + scheduler churn

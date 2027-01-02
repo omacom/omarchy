@@ -29,9 +29,10 @@ pass "omarchy-debug-hw rejects invalid flags and arguments"
 
 # 3. Mocked sysfs + large (>100 KiB) dmesg with early Unknown panel warning
 #    exercises pipefail safety, EDID capture, devlinks, and --redact behavior.
-sys="$test_tmp/sys"
+sys="$test_tmp/sys[1]"
+states="$sys/firmware/devicetree/base/cpus/domain-idle-states"
 mkdir -p \
-  "$sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0" \
+  "$states/cluster-sleep-0" \
   "$sys/block/nvme0n1/queue" \
   "$sys/devices/system/cpu/cpu0/cpuidle/state0" \
   "$sys/class/devlink" \
@@ -39,8 +40,9 @@ mkdir -p \
 
 printf 'lenovo,thinkpad-t14s-gen7\0qcom,mahua\0qcom,glymur\0' >"$sys/firmware/devicetree/base/compatible"
 printf 'Lenovo ThinkPad T14s Gen 7\0' >"$sys/firmware/devicetree/base/model"
-printf '\0\0\0\0' >"$sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/min-residency-us"
-: >"$sys/firmware/devicetree/base/cpus/domain-idle-states/cluster-sleep-0/system-state"
+printf '\0\0\0\0' >"$states/cluster-sleep-0/min-residency-us"
+printf '\x01\x00\x00\x54' >"$states/cluster-sleep-0/arm,psci-suspend-param"
+: >"$states/cluster-sleep-0/system-state"
 printf '512\n' >"$sys/block/nvme0n1/queue/max_hw_sectors_kb"
 printf '512\n' >"$sys/block/nvme0n1/queue/max_sectors_kb"
 printf 'WFI\n' >"$sys/devices/system/cpu/cpu0/cpuidle/state0/name"
@@ -96,6 +98,32 @@ grep -Fq '00 ff ff ff ff ff ff 00 0d ae a2 14 00 00 00 00' <<<"$audit_out" ||
   fail "audit dumps raw EDID even on large (>100 KiB) kernel log" "$audit_out"
 pass "omarchy-debug-hw --audit handles large logs, devlinks, warnings, and unknown panel EDID"
 
+check_cluster() {
+  local result
+  result=$(PATH="$mock_hw:$ROOT/bin:$PATH" OMARCHY_DEBUG_HW_SYSFS="$sys" OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+    "$ROOT/bin/omarchy-debug-hw" --audit --redact --no-sudo | sed -n 's/^DT cluster_cl5 system-state: //p')
+  [[ $result == "$1" ]] || fail "$2" "$result"
+}
+
+printf 'asus,zenbook-14-ux3480qa\0qcom,x1p42100\0' >"$sys/firmware/devicetree/base/compatible"
+mv "$states/cluster-sleep-0" "$states/cluster-sleep-1"
+mkdir "$states/cluster-sleep-0"
+printf '\x01\x00\x00\x44' >"$states/cluster-sleep-0/arm,psci-suspend-param"
+: >"$states/cluster-sleep-0/min-residency-us"
+check_cluster "yes" "Snapdragon X finds CL5 after CL4"
+mv "$states/cluster-sleep-1/system-state" "$states/cluster-sleep-0/"
+check_cluster "no" "CL4 system-state does not count for CL5"
+pass "omarchy-debug-hw identifies CL5 by its PSCI suspend parameter"
+
+(
+  require_platform_fixtures "CL5 fallback by device tree"
+  rm "$states/cluster-sleep-1/arm,psci-suspend-param"
+  check_cluster "unknown" "missing PSCI parameter leaves CL5 unknown"
+  printf 'qcom,sc8280xp\0' >"$sys/firmware/devicetree/base/compatible"
+  check_cluster "" "older Snapdragon without CL5 omits the check"
+  pass "omarchy-debug-hw distinguishes an unknown CL5 state from an older platform"
+)
+
 # 4. --redact hides cmdline and raw EDID.
 redacted_out=$(
   PATH="$mock_hw:$PATH" \
@@ -138,6 +166,17 @@ exit 0
 SH
 chmod +x "$mock_bin/pw-play"
 
+# Match the two fixture CPUs so spawning workers doesn't consume the sampling window on quota-limited runners.
+export PYTHON_CPU_COUNT=2
+cpu="$sys/devices/system/cpu"
+mkdir -p "$cpu"/cpu{0,1}/cpufreq "$sys/class/thermal"/thermal_zone{0,1}
+echo 67500 >"$sys/class/thermal/thermal_zone0/temp"
+echo unavailable >"$sys/class/thermal/thermal_zone1/temp"
+echo 1438000 >"$cpu/cpu0/cpufreq/cpuinfo_avg_freq"
+echo 3417000 >"$cpu/cpu0/cpufreq/scaling_cur_freq"
+echo 0 >"$cpu/cpu1/cpufreq/cpuinfo_avg_freq"
+echo 2200000 >"$cpu/cpu1/cpufreq/scaling_cur_freq"
+
 stress_out=$(
   work_dir="$guard_dir" \
   PATH="$mock_bin:$mock_hw:$PATH" \
@@ -149,6 +188,9 @@ stress_out=$(
 )
 [[ -d $guard_dir ]] || fail "stress run did not delete unrelated work_dir from environment"
 grep -Fq '[PASS] CPU fork churn:' <<<"$stress_out" || fail "stress ran fork churn" "$stress_out"
+grep -Fq 'peak_temp=67.5C' <<<"$stress_out" || fail "stress reads thermal zones from the selected sysfs root" "$stress_out"
+grep -Fq 'min_load_freq=1438MHz' <<<"$stress_out" || fail "stress measures the clock under load" "$stress_out"
+grep -Fq 'post_max_freq=2200MHz' <<<"$stress_out" || fail "stress prefers measured clocks and falls back per CPU" "$stress_out"
 grep -Fq '[PASS] Quiet audio playback (sink=' <<<"$stress_out" || fail "stress ran audio check" "$stress_out"
 grep -Fq '[PASS] 0 matching kernel warnings/errors during stress' <<<"$stress_out" || fail "stress checked kernel log delta" "$stress_out"
 pass "omarchy-debug-hw --stress succeeds cleanly and preserves unrelated env work_dir"
@@ -161,14 +203,18 @@ exit 1
 SH
 chmod +x "$mock_bin/pw-play"
 
+rm "$cpu/cpu1/cpufreq/cpuinfo_avg_freq"
+echo 1200000 >"$cpu/cpu1/cpufreq/scaling_cur_freq"
 if PATH="$mock_bin:$mock_hw:$PATH" \
   OMARCHY_DEBUG_HW_SYSFS="$sys" \
   OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
   OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
   OMARCHY_DEBUG_HW_IO_DIR="$io_dir" \
-  "$ROOT/bin/omarchy-debug-hw" --stress --duration 1 --no-sudo >/dev/null 2>&1; then
+  "$ROOT/bin/omarchy-debug-hw" --stress --duration 1 --no-sudo >"$test_tmp/failed-stress.log" 2>&1; then
   fail "stress fails when pw-play fails"
 fi
+grep -Fq 'min_load_freq=1200MHz' "$test_tmp/failed-stress.log" || fail "stress falls back when the average clock is missing"
+grep -Fq '[FAIL] Quiet audio playback' "$test_tmp/failed-stress.log" || fail "stress reports the playback failure"
 pass "omarchy-debug-hw --stress fails on audio playback error"
 
 # 8. omarchy-debug --print --no-sudo integrates redacted hardware audit cleanly.
