@@ -383,6 +383,15 @@ func TestDesktopOfThisLogin(t *testing.T) {
 			t.Error(env, got)
 		}
 	}
+	// What a verb starts itself saves its settings where the desktop's apps do.
+	for _, name := range []string{"OMARCHY_AGENT_HOST_BUS", "WAYLAND_DISPLAY", "DCONF_PROFILE"} {
+		t.Setenv(name, "")
+	}
+	os.WriteFile(filepath.Join(dir, "env.json"), []byte(plain(desktopEnv{"nested", "wayland-2", "unix:path=/x"})), 0o600)
+	defer func() { entered = nil }()
+	if err := moveIn(); err != nil || !*entered || os.Getenv("DCONF_PROFILE") != "/omarchy/default/computer/desktop.dconf" {
+		t.Error(err, os.Getenv("DCONF_PROFILE"))
+	}
 }
 
 // One that does not come up is asked to exit, and only one that had no output to draw on is not tried again in that login.
@@ -436,6 +445,55 @@ func TestDesktopCannotStopThePersonsSession(t *testing.T) {
 	said, _ := output(time.Second, "", append(command[:i:i], "sh", "-c", `echo "${NOTIFY_SOCKET-unset}"`)...)
 	if said != "unset" {
 		t.Error(said)
+	}
+}
+
+// On the person's database, the dconf-service of the desktop's bus would undo whatever the person changed since it started.
+func TestDesktopSavesSettingsOfItsOwn(t *testing.T) {
+	staged(t, func() []object { return nil })
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OMARCHY_PATH", root)
+	command, err := desktopCommand("/dir")
+	i := slices.Index(command, "--")
+	if err != nil || i < 0 {
+		t.Fatal(command, err)
+	}
+	config := t.TempDir()
+	for name, value := range map[string]string{"PATH": "/usr/bin", "XDG_CONFIG_HOME": config, "XDG_RUNTIME_DIR": t.TempDir(),
+		"GIO_USE_VFS": "local", "DCONF_PROFILE": "", "GSETTINGS_BACKEND": ""} {
+		if t.Setenv(name, value); value == "" {
+			os.Unsetenv(name)
+		}
+	}
+	for _, name := range []string{"dbus-run-session", "gsettings", "dconf"} {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Skip(name + " is not installed")
+		}
+	}
+	run := func(script string, bus ...string) string {
+		said, err := output(20*time.Second, "", append(slices.Clone(bus), "sh", "-ec", script, "org.gnome.desktop.interface")...)
+		if err != nil {
+			t.Fatal(said, err)
+		}
+		return said
+	}
+	run(`gsettings set "$0" color-scheme prefer-light`, "dbus-run-session", "--")
+	theirs := filepath.Join(config, "dconf/user")
+	before, err := os.ReadFile(theirs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := run(`gsettings get "$0" color-scheme; gsettings set "$0" cursor-size 30; gsettings get "$0" cursor-size; gsettings reset "$0" enable-animations`, command[:i+1]...)
+	if seen != "'prefer-light'\n30" {
+		t.Error("the desktop reads", seen)
+	}
+	if after, err := os.ReadFile(theirs); err != nil {
+		t.Error(err)
+	} else if string(after) != string(before) {
+		t.Error("a setting saved on the desktop rewrote the person's database")
 	}
 }
 

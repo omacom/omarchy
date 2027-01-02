@@ -22,8 +22,9 @@ import (
 // the person sees it all with Super + U and can work in it too.
 //
 // It runs on a D-Bus session of its own, so its dialogs open in it and not on the person's screen. It keeps the agent's
-// input apart from the person's, not its programs: they run as the person, as before. Where it cannot start, such as a
-// machine without GPU buffers to share, the agent works on the hidden workspace itself.
+// input apart from the person's, not its programs: they run as the person, as before, and read the person's settings, but
+// save their own in a database of the desktop's. Where it cannot start, such as a machine without GPU buffers to share, the
+// agent works on the hidden workspace itself.
 
 // desktopEnv is what tells a program which desktop it is in.
 type desktopEnv struct {
@@ -76,6 +77,7 @@ func moveIn() error {
 		os.Setenv("HYPRLAND_INSTANCE_SIGNATURE", env.Instance)
 		os.Setenv("WAYLAND_DISPLAY", env.Display)
 		os.Setenv("DBUS_SESSION_BUS_ADDRESS", env.Bus)
+		os.Setenv("DCONF_PROFILE", settingsProfile()) // for what this process starts itself, as the desktop's apps have it
 	}
 	entered = &in
 	return nil
@@ -92,6 +94,10 @@ func desktopDir() (string, error) {
 
 func desktopConfig() string {
 	return filepath.Join(os.Getenv("OMARCHY_PATH"), "default/computer/desktop.lua")
+}
+
+func settingsProfile() string {
+	return filepath.Join(filepath.Dir(desktopConfig()), "desktop.dconf")
 }
 
 var hyprctl = func(instance string, args ...string) (string, error) {
@@ -201,8 +207,8 @@ func startDesktop(wait time.Duration) (env *desktopEnv, err error) {
 	return env, err
 }
 
-// desktopCommand starts the desktop with the person's keyboard layout, and tells it where to find this program and the
-// person's session bus.
+// desktopCommand starts the desktop with the person's keyboard layout and the profile for its apps' settings, and tells it
+// where to find this program and the person's session bus.
 func desktopCommand(dir string) ([]string, error) {
 	program, err := os.Executable()
 	if err != nil {
@@ -211,7 +217,8 @@ func desktopCommand(dir string) ([]string, error) {
 	// It runs in the person's compositor unit, which takes notifications from any process in it until it has started, and
 	// throughout if it could not narrow that: the STOPPING=1 Hyprland sends on exit would stop the person's session.
 	command := []string{"env", "-u", "NOTIFY_SOCKET", "OMARCHY_AGENT_HOST=" + os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"),
-		"OMARCHY_AGENT_HOST_BUS=" + dbus.Session(), "OMARCHY_AGENT_COMPUTER=" + program}
+		"OMARCHY_AGENT_HOST_BUS=" + dbus.Session(), "OMARCHY_AGENT_COMPUTER=" + program,
+		"DCONF_PROFILE=" + settingsProfile()}
 	for _, name := range []string{"kb_layout", "kb_variant", "kb_model", "kb_options"} {
 		var option struct{ Str string }
 		hyprland("getoption input:"+name, &option) // without one it has the usual layout
