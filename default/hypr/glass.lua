@@ -3,10 +3,8 @@
 local paths = require("default.hypr.paths")
 
 return function()
-  -- Blur costs every frame when the session renders on the CPU, so the Glassy
-  -- toggles leave it as it is there: off, unless the user's own looknfeel.lua
-  -- turned it on or Appearance turned animations back on.
-  if o.software_rendering_defaults() then
+  -- Saved Glassy toggles load after Tiny and software rendering turn blur off.
+  if o.tiny() or o.software_rendering_defaults() then
     return
   end
 
@@ -30,6 +28,9 @@ return function()
         vibrancy = 0.35,
         vibrancy_darkness = 0.35,
         popups = true,
+        -- Skip low-alpha pixels so Chromium/Electron context-menu drop shadows
+        -- don't turn into a blurred halo, matching the Glassy layer rules.
+        popups_ignorealpha = 0.3,
       },
     },
   })

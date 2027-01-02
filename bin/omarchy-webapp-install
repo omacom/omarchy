@@ -8,6 +8,7 @@ set -e
 [[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy webapp install --help
 
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+DESKTOP_DIR="$HOME/.local/share/applications"
 
 safe_icon_name() {
   printf '%s\n' "$1" \
@@ -15,7 +16,7 @@ safe_icon_name() {
     | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
 }
 
-require_plain_name() {
+prepare_launcher_path() {
   # The name becomes a filename. A slash would turn it into directory levels, so
   # the launcher lands somewhere omarchy-webapp-remove cannot address and the app
   # is stuck in the launcher; a leading ../ leaves the applications directory
@@ -27,6 +28,19 @@ require_plain_name() {
   fi
   if [[ $1 == */* ]]; then
     echo "App name cannot contain '/': $1"
+    exit 1
+  fi
+  if [[ $1 == .* ]]; then
+    echo "App name cannot start with '.'" >&2
+    exit 1
+  fi
+  DESKTOP_FILE="$DESKTOP_DIR/$1.desktop"
+  refuse_symlinked_launcher
+}
+
+refuse_symlinked_launcher() {
+  if [[ -L $DESKTOP_FILE ]]; then
+    echo "Error: Refusing to overwrite a symlink: $DESKTOP_FILE" >&2
     exit 1
   fi
 }
@@ -145,7 +159,7 @@ desktop_exec_arg() {
 if (( $# < 3 )); then
   echo -e "\e[32m$(omarchy-i18n webapp.intro)\n\e[0m"
   APP_NAME=$(gum input --prompt "$(omarchy-i18n tui.namePrompt)" --placeholder "$(omarchy-i18n webapp.namePlaceholder)")
-  require_plain_name "$APP_NAME"
+  prepare_launcher_path "$APP_NAME"
   APP_URL=$(gum input --prompt "URL> " --placeholder "https://example.com")
   APP_URL=$(normalize_webapp_url "$APP_URL")
   require_http_url "$APP_URL"
@@ -179,7 +193,7 @@ if [[ -z $APP_NAME || -z $APP_URL ]]; then
   exit 1
 fi
 
-require_plain_name "$APP_NAME"
+prepare_launcher_path "$APP_NAME"
 
 if [[ -z $ICON_REF ]]; then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
@@ -215,15 +229,19 @@ else
 fi
 
 # Create application .desktop file
-DESKTOP_DIR="$HOME/.local/share/applications"
-DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
+refuse_symlinked_launcher
 mkdir -p "$DESKTOP_DIR"
+
+# Write the complete launcher separately, then replace the directory entry.
+staging_dir=$(mktemp -d "$DESKTOP_DIR/.webapp.XXXXXX")
+staged_file="$staging_dir/launcher"
+trap 'rm -f -- "$staged_file"; rmdir -- "$staging_dir"' EXIT
 
 name_field=$(desktop_string_escape "$APP_NAME")
 exec_field=$(desktop_string_escape "$EXEC_COMMAND")
 icon_field=$(desktop_string_escape "$ICON_VALUE")
 
-cat >"$DESKTOP_FILE" <<EOF
+cat >"$staged_file" <<EOF
 [Desktop Entry]
 Version=1.0
 Name=$name_field
@@ -237,17 +255,18 @@ EOF
 
 # Add mime types if provided
 if [[ -n $MIME_TYPES ]]; then
-  printf 'MimeType=%s\n' "$(desktop_string_escape "$MIME_TYPES")" >>"$DESKTOP_FILE"
+  printf 'MimeType=%s\n' "$(desktop_string_escape "$MIME_TYPES")" >>"$staged_file"
 fi
 
 # Floating titlebars name the window after this entry rather than its page
 # title, and the dock finds the entry for its windows by it. A custom Exec,
 # such as HEY's mailto handler, still opens the web app at this URL.
 if [[ -n $APP_URL ]]; then
-  printf 'StartupWMClass=%s\n' "$(desktop_string_escape "$(omarchy-webapp-window-class "$APP_URL")")" >>"$DESKTOP_FILE"
+  printf 'StartupWMClass=%s\n' "$(desktop_string_escape "$(omarchy-webapp-window-class "$APP_URL")")" >>"$staged_file"
 fi
 
-chmod +x "$DESKTOP_FILE"
+chmod +x "$staged_file"
+mv -fT -- "$staged_file" "$DESKTOP_FILE"
 
 if [[ $INTERACTIVE_MODE == "true" ]]; then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"

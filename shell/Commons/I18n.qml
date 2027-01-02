@@ -26,6 +26,9 @@ QtObject {
   readonly property string decimal: localeSettings.decimal || "."
   readonly property string zeroDigit: localeSettings.zeroDigit || "0"
   readonly property bool rightToLeft: localeSettings.direction === "rtl"
+  // Arabic script joins its letters, and Hindi and Bengali join theirs with a
+  // line along the top.
+  readonly property bool joinedLetters: ["ar", "bn", "fa", "hi", "ur"].indexOf(root.language) !== -1
 
   // Reading text loads the catalog on the first lookup. These bindings
   // also rebuild the maps when a watched catalog changes.
@@ -62,6 +65,11 @@ QtObject {
   // without them the value is written as it is.
   function formatNumber(value, decimals) {
     return Numbers.format(value, decimals, root.decimal, root.zeroDigit)
+  }
+
+  // Letter spacing for a label, none where it would pull joined letters apart.
+  function letterSpacing(pixels) {
+    return root.joinedLetters ? 0 : pixels
   }
 
   function parseCatalog(raw) {

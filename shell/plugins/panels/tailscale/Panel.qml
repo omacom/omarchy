@@ -343,7 +343,14 @@ Panel {
       stops.push("rename")
       return stops
     }
-    if (section === "peers") return tailscale.canSendFiles(filteredPeers[index]) ? ["send", "copy"] : ["copy"]
+    if (section === "peers") {
+      var peer = filteredPeers[index]
+      var peerStops = []
+      if (tailscale.canSendFiles(peer)) peerStops.push("send")
+      if (tailscale.canSsh(peer)) peerStops.push("ssh")
+      peerStops.push("copy")
+      return peerStops
+    }
     return ["row"]
   }
 
@@ -434,6 +441,7 @@ Panel {
       toggleSearch()
     } else if (focusSection === "peers") {
       if (keyStop === "send") sendPeerFile(selectedPeer())
+      else if (keyStop === "ssh") sshPeer(selectedPeer())
       else openSelectedPeerCopyMenu()
     } else if (focusSection === "exitNodes") {
       chooseExitNode(selectedExitNode())
@@ -485,6 +493,13 @@ Panel {
   function sendPeerFile(peer) {
     if (!tailscale.canSendFiles(peer)) return
     tailscale.sendFile(peer)
+    close()
+  }
+
+  // The terminal takes over from here, so get the panel out of the way.
+  function sshPeer(peer) {
+    if (!tailscale.canSsh(peer)) return
+    tailscale.sshTo(peer)
     close()
   }
 
@@ -687,6 +702,7 @@ Panel {
         else if (t === "n" || t === "N") tailscale.copyPeerName(root.selectedPeer())
         else if (t === "d" || t === "D") tailscale.copyPeerDnsName(root.selectedPeer())
         else if (t === "s" || t === "S") root.sendPeerFile(root.selectedPeer())
+        else if (t === "o" || t === "O") root.sshPeer(root.selectedPeer())
         else if (t === "/" && tailscale.machines.length > 0) root.openSearch()
         else if ((t === "r" || t === "R") && root.focusSection === "accounts") root.beginAccountRenameAt(root.accountIndex)
         else if (t === "b" || t === "B") {
@@ -1610,30 +1626,48 @@ Panel {
         }
       }
 
-      PanelActionButton {
-        id: sendButton
-        visible: tailscale.canSendFiles(peerRow.peer)
-        iconText: "󰒊"
-        tooltipText: Commons.I18n.t("tailscale.sendFiles")
-        foreground: root.foreground
-        fontFamily: root.fontFamily
-        hasCursor: root.hasStop("peers", peerRow.rowIndex, "send")
-        onHovered: function(on) { if (on) root.setPeerCursor(peerRow.rowIndex, "send") }
+      Row {
+        spacing: Style.space(2)
         Layout.alignment: Qt.AlignVCenter
-        onClicked: root.sendPeerFile(peerRow.peer)
-      }
 
-      PanelActionButton {
-        id: copyButton
-        iconText: "󰆏"
-        tooltipText: Commons.I18n.t("network.copyToClipboard")
-        foreground: root.foreground
-        fontFamily: root.fontFamily
-        enabled: peerRow.peerIp !== "" || peerRow.peerName !== "" || peerRow.peerDns !== "" || peerRow.peerIpv6 !== ""
-        hasCursor: root.hasStop("peers", peerRow.rowIndex, "copy")
-        onHovered: function(on) { if (on) root.setPeerCursor(peerRow.rowIndex, "copy") }
-        Layout.alignment: Qt.AlignVCenter
-        onClicked: peerRow.openCopyMenu()
+        PanelActionButton {
+          id: sendButton
+          visible: tailscale.canSendFiles(peerRow.peer)
+          iconText: "󰒊"
+          tooltipText: Commons.I18n.t("tailscale.sendFiles")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasStop("peers", peerRow.rowIndex, "send")
+          onHovered: function(on) { if (on) root.setPeerCursor(peerRow.rowIndex, "send") }
+          anchors.verticalCenter: parent.verticalCenter
+          onClicked: root.sendPeerFile(peerRow.peer)
+        }
+
+        PanelActionButton {
+          id: sshButton
+          visible: tailscale.canSsh(peerRow.peer)
+          iconText: "󰞷"
+          tooltipText: Commons.I18n.t("tailscale.openSsh")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasStop("peers", peerRow.rowIndex, "ssh")
+          onHovered: function(on) { if (on) root.setPeerCursor(peerRow.rowIndex, "ssh") }
+          anchors.verticalCenter: parent.verticalCenter
+          onClicked: root.sshPeer(peerRow.peer)
+        }
+
+        PanelActionButton {
+          id: copyButton
+          iconText: "󰆏"
+          tooltipText: Commons.I18n.t("network.copyToClipboard")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          enabled: peerRow.peerIp !== "" || peerRow.peerName !== "" || peerRow.peerDns !== "" || peerRow.peerIpv6 !== ""
+          hasCursor: root.hasStop("peers", peerRow.rowIndex, "copy")
+          onHovered: function(on) { if (on) root.setPeerCursor(peerRow.rowIndex, "copy") }
+          anchors.verticalCenter: parent.verticalCenter
+          onClicked: peerRow.openCopyMenu()
+        }
       }
     }
   }

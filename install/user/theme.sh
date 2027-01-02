@@ -5,6 +5,14 @@ mkdir -p ~/.config/omarchy/themes
 default_theme=$(omarchy-theme-default)
 
 if [[ ! -s $HOME/.local/state/omarchy/current/theme.name ]]; then
+  # A new account starts on Kite, and setting the theme below draws it. A
+  # migration does the same for accounts from before Kite.
+  cursor_choice="$HOME/.local/state/omarchy/current/cursors.name"
+  if [[ ! -e $cursor_choice ]]; then
+    mkdir -p "${cursor_choice%/*}"
+    echo kite >"$cursor_choice"
+  fi
+
   # iso-chroot and provision-owner both run without a live session to notify.
   if [[ ${OMARCHY_SETUP_CONTEXT:-runtime} != "runtime" ]]; then
     OMARCHY_THEME_HEADLESS=1 omarchy-theme-set "$default_theme"

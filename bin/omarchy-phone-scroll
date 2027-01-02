@@ -1,7 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Scroll a list on the phone's screen
-# omarchy:args=<down|up|left|right> [number|name] [--no-changes] [--device serial] [--json]
-# omarchy:examples=omarchy phone scroll down | omarchy phone scroll down 7
-
-PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone scroll "$@"
