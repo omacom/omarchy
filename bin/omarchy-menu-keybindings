@@ -872,7 +872,8 @@ else
     omarchy-menu-select "$(omarchy-i18n keybindings.title)" -- --width 800 --height 500)
 
   if [[ -n $selection ]]; then
-    record=$(awk -F '\t' -v selection="$selection" '$1 == selection { print; exit }' <<<"$records")
+    # awk -v would expand backslash escapes in the selected label.
+    record=$(selection="$selection" awk -F '\t' '$1 == ENVIRON["selection"] { print; exit }' <<<"$records")
     dispatcher=$(cut -f2 <<<"$record")
     arg=$(cut -f3- <<<"$record")
 
