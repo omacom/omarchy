@@ -204,6 +204,9 @@ function syncItems({ adoptNew = false } = {}) {
   const ready = scanItems();
   const added = [...ready].filter(name => !knownItems.has(name));
   knownItems = ready;
+  for (const turn of activeTurns.values()) {
+    if (turn.created) for (const name of added) turn.created.add(name);
+  }
 
   let adoptedFromNew = false;
   if (added.length && (activeTurns.has('__new__') || sessions.has('__new__'))) {
@@ -325,7 +328,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
   }
 
   const startedAt = Date.now();
-  const turn = { proc: null, key: targetKey, stopped: false };
+  const turn = { proc: null, key: targetKey, stopped: false, created: isNew ? new Set() : null };
   activeTurns.set(targetKey, turn);
 
   turnEvent('agent:start', turn, { agent, copied, prompt: promptText });
@@ -473,21 +476,29 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
       // Re-scan before finishing so a newly created item is adopted and opened
       // once the agent finishes building it (never prematurely on template copy).
       const prevKey = turn.key;
-      const { added, adoptedFromNew } = syncItems({ adoptNew: true });
+      const { added, adoptedFromNew } = syncItems({ adoptNew: prevKey === '__new__' });
       const finalKey = turn.key;
       const renamedFrom = adoptedFromNew && prevKey === '__new__' && finalKey !== '__new__' ? '__new__' : '';
       activeTurns.delete(finalKey);
-      if (sess.sessionId) sessions.set(finalKey, sess);
+      // The watcher opens the first new item for live preview. A concurrent
+      // install can appear first, so don't aim the next edit at it by guessing.
+      const result = renamedFrom ? { from: renamedFrom } : {};
+      if (turn.created?.size > 1) {
+        result.choices = [...turn.created];
+        if (sessions.get(finalKey) === sess) sessions.delete(finalKey);
+      } else if (sess.sessionId) {
+        sessions.set(finalKey, sess);
+      }
 
-      broadcast({ ...listEvent(), added, ...(renamedFrom ? { from: renamedFrom } : {}) });
+      broadcast({ ...listEvent(), added, ...(adoptedFromNew ? { from: '__new__' } : {}) });
 
       if (turn.stopped) {
-        turnEvent('agent:done', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, durationMs: Date.now() - startedAt });
+        turnEvent('agent:done', turn, { ...result, stopped: true, durationMs: Date.now() - startedAt });
       } else if (code !== 0 && !responseText.trim()) {
         const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
-        turnEvent('agent:error', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), message: msg });
+        turnEvent('agent:error', turn, { ...result, message: msg });
       } else {
-        turnEvent('agent:done', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), stopped: false, durationMs: Date.now() - startedAt });
+        turnEvent('agent:done', turn, { ...result, stopped: false, durationMs: Date.now() - startedAt });
       }
     });
   };

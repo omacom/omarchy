@@ -292,6 +292,7 @@
   const studio = {
     kind: 'game',
     find: slug => findGame(slug),
+    open: slug => openGame(slug, { openVibe: true }),
     showing: () => mode === 'studio' && vibeOpen,
     update() { if (mode === 'studio') updateStudioChrome(); },
     palette: colors => applyPalette(colors),

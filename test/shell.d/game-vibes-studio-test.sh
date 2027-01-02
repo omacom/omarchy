@@ -325,6 +325,8 @@ try {
 mkdir -p "$HOME/Games/vibes/premature-test"
 printf '<!doctype html><title>Dodge</title>' > "$HOME/Games/vibes/premature-test/index.html"
 sleep 0.6
+mkdir -p "$HOME/Games/vibes/second-game"
+printf '<!doctype html><title>Second game</title>' > "$HOME/Games/vibes/second-game/index.html"
 printf '<!doctype html><title>Malibu Arkanoid</title>' > "$HOME/Games/vibes/premature-test/index.html"
 printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu Arkanoid."}}\\n'
 `, { mode: 0o755 });
@@ -398,6 +400,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
     assert.equal(addedEvents.length, 1, 'premature-test should be added exactly once');
     const addedGame = addedEvents[0].games.find(g => g.name === 'premature-test');
     assert.equal(addedGame?.title, 'Malibu Arkanoid', 'must open finished game, not premature Dodge template');
+    assert.deepEqual(events.at(-1).choices?.sort(), ['premature-test', 'second-game'], 'two new games require a target for queued edits');
   } finally {
     srv2.kill('SIGTERM');
     fs.rmSync(mockBin, { recursive: true, force: true });
