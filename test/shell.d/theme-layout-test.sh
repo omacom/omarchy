@@ -167,3 +167,12 @@ run_desktop_widgets set clock
 if run_desktop_widgets set picture "$HOME/missing.png" 2>/dev/null; then fail "an unreadable picture is refused"; fi
 jq -e --argjson own "$own" '.desktop.widgets | .[:-1] == $own and .[-1].position == "bottom-right" and .[-1].size == 32' "$config" >/dev/null || fail "a widget keeps its settings and its neighbors"
 pass "desktop widgets are placed and hidden independently"
+
+omarchy-file-select() { return "$CHOOSER_STATUS"; }
+export -f omarchy-file-select
+before=$(<"$config")
+CHOOSER_STATUS=1 run_desktop_widgets choose picture || fail "cancelling the picture chooser is a clean exit"
+status=0
+CHOOSER_STATUS=2 run_desktop_widgets choose picture || status=$?
+(( status == 2 )) && [[ $(<"$config") == "$before" ]] || fail "only a chooser error fails, and neither changes the picture"
+pass "the picture picker distinguishes cancellation from a chooser failure"

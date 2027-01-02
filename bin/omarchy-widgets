@@ -62,8 +62,10 @@ program="$NORMALIZE | $layout"
 if [[ $command == "choose" ]]; then
   (( $# == 2 )) || fail "choose takes one widget"
   if [[ $id == "picture" ]]; then
-    value=$(omarchy-file-select --extensions "png jpg jpeg webp svg")
-    [[ -n $value ]] || exit 0
+    status=0
+    value=$(omarchy-file-select --extensions "png jpg jpeg webp svg") || status=$?
+    (( status < 2 )) || exit "$status"
+    (( status == 0 )) && [[ -n $value ]] || exit 0
     command=set
   fi
 fi
