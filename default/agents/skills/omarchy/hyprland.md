@@ -93,7 +93,7 @@ hl.config({
 })
 ```
 
-- `omarchy setup keyboard` picks the layouts interactively, and `omarchy setup input [mozc|hangul|pinyin|chewing|cangjie5]` adds a Japanese, Korean or Chinese input method (fcitx5, configured in `~/.config/fcitx5/`).
+- `omarchy setup keyboard` picks the layouts interactively, and `omarchy setup input [mozc|hangul|pinyin|chewing|cangjie5|unikey]` adds a Japanese, Korean, Chinese or Vietnamese input method (fcitx5, configured in `~/.config/fcitx5/`).
 - Compose sequences go in `~/.XCompose`; apply with `omarchy restart xcompose`.
 - `omarchy device keyboard toprow [mediakeys|fnkeys]` picks what the top row sends; `omarchy device touchpad|touchscreen [on|off|toggle]` turns those off.
 - To drop Omarchy's touchpad gestures, uncomment `omarchy_default_gestures = false` in `~/.config/hypr/hyprland.lua`, above the line that loads Omarchy's defaults.
