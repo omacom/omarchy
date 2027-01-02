@@ -16,7 +16,9 @@ import (
 const (
 	claudeAuthHelp             = "Run `claude auth login` to restore authoritative usage."
 	claudeUsageEndpoint        = "https://api.anthropic.com/api/oauth/usage"
+	claudeProfileEndpoint      = "https://api.anthropic.com/api/oauth/profile"
 	claudeCurrentEnoughSeconds = 900.0
+	claudeFreePlan             = "Free"
 )
 
 var claudeLocalCommands = map[string]bool{
@@ -356,12 +358,27 @@ func claudeScopedLimits(payload map[string]any) []map[string]any {
 	return out
 }
 
-func claudeProbeLimits(accessToken string) (limits []map[string]any, ok bool, rateLimited, refused, transport bool, helpText string) {
-	raw, err := OpenJSON("GET", claudeUsageEndpoint, map[string]string{
+func claudeOAuthGet(endpoint, accessToken string) (any, error) {
+	return OpenJSON("GET", endpoint, map[string]string{
 		"Authorization":  "Bearer " + accessToken,
 		"anthropic-beta": "oauth-2025-04-20",
 		"Accept":         "application/json",
 	}, nil, 10*time.Second, HTTPBodyLimit)
+}
+
+// claudeOrganizationType is the plan Anthropic says the account is on now,
+// "claude_free" once a subscription has ended, or "" when it can't be read. The
+// saved sign-in and profile keep naming the paid plan after a cancellation.
+func claudeOrganizationType(accessToken string) string {
+	raw, err := claudeOAuthGet(claudeProfileEndpoint, accessToken)
+	if err != nil {
+		return ""
+	}
+	return Str(Obj(Obj(raw)["organization"])["organization_type"])
+}
+
+func claudeProbeLimits(accessToken string) (limits []map[string]any, ok bool, rateLimited, refused, transport bool, helpText string) {
+	raw, err := claudeOAuthGet(claudeUsageEndpoint, accessToken)
 	if err != nil {
 		if he, isHTTP := err.(*HTTPError); isHTTP && he.Status == 429 {
 			suffix := ""
@@ -423,6 +440,9 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 		fb, fa := cache.Kept()
 		fallback = fb
 		res["fetchedAtMs"] = fa
+		if accessToken != "" && cache.Data["plan"] == claudeFreePlan {
+			res["plan"] = claudeFreePlan
+		}
 	} else {
 		fallback = []map[string]any{}
 	}
@@ -448,7 +468,8 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 		res["authHelpText"] = "Claude Code's saved sign-in expired" + extra + " Start Claude Code, or run `claude auth login`, to refresh it."
 		return res
 	}
-	if cache != nil && cache.Fresh(force, ProbeMinIntervalSeconds, false) {
+	if cache != nil && (cache.Fresh(force, ProbeMinIntervalSeconds, false) ||
+		(res["plan"] == claudeFreePlan && cache.Fresh(force, claudeCurrentEnoughSeconds, true))) {
 		res["limits"] = fallback
 		res["live"] = true
 		res["authHelpText"] = ""
@@ -456,6 +477,7 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 	}
 	limits, ok, rateLimited, refused, transport, helpText := claudeProbeLimits(accessToken)
 	if ok {
+		delete(res, "plan")
 		res["limits"] = limits
 		res["live"] = true
 		res["authHelpText"] = ""
@@ -465,6 +487,27 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 			res["fetchedAtMs"] = NowMs()
 		}
 		return res
+	}
+	// Paid accounts are rate limited too, so a 429 alone doesn't end a plan.
+	// Limits measured minutes ago are still current and need no second request.
+	if rateLimited && !(len(fallback) > 0 && cache.YoungerThan(claudeCurrentEnoughSeconds)) {
+		switch organization := claudeOrganizationType(accessToken); {
+		case organization == "claude_free":
+			if cache != nil {
+				cache.Save(nil, false, map[string]any{"plan": claudeFreePlan})
+			}
+			res["plan"] = claudeFreePlan
+		case organization != "" && res["plan"] == claudeFreePlan:
+			// Subscribed again, with no limits read yet.
+			cache.Save(nil, false, nil)
+			delete(res, "plan")
+		}
+		if res["plan"] == claudeFreePlan {
+			res["live"] = true
+			res["authHelpText"] = ""
+			res["fetchedAtMs"] = int64(0)
+			return res
+		}
 	}
 	if transport {
 		res["retryAdvised"] = true
@@ -585,11 +628,14 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 			cacheName = "claude-limits.json"
 		}
 		lim := claudeCollectLimits(lg.token, lg.expMs, lg.refreshExpMs, opts.Force, cacheName)
-		var extra map[string]any
+		extra := map[string]any{}
 		if lg.email != "" {
-			extra = map[string]any{"email": lg.email}
+			extra["email"] = lg.email
 		}
-		return AccountEntry(acc, lim, lg.plan, extra)
+		if lim["plan"] == claudeFreePlan {
+			extra["subscribed"] = false
+		}
+		return AccountEntry(acc, lim, cmp.Or(Str(lim["plan"]), lg.plan), extra)
 	})
 
 	var plan, accountName string
@@ -610,13 +656,13 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		fetchedAt = Stamp(current["fetchedAt"])
 	} else {
 		tok, exp, rexp, pl := claudeOAuthLogin(claudeDir)
-		plan = pl
 		id := claudeKeyClean.ReplaceAllString(claudeCurrentAccountID(claudeDir), "")
 		cacheName := "claude-limits.json"
 		if id != "" {
 			cacheName = "claude-limits-" + id + ".json"
 		}
 		limits = claudeCollectLimits(tok, exp, rexp, opts.Force, cacheName)
+		plan = cmp.Or(Str(limits["plan"]), pl)
 		live, _ := limits["live"].(bool)
 		limList := sliceOfMaps(limits["limits"])
 		stale = !live && len(limList) > 0
@@ -641,7 +687,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		limList = []map[string]any{}
 	}
 	rec := BaseRecord("claude", "Claude", map[string]any{
-		"ready":           Number(stats["totalPrompts"]) > 0 || hasModelUsage(stats) || len(limList) > 0,
+		"ready":           plan == claudeFreePlan || Number(stats["totalPrompts"]) > 0 || hasModelUsage(stats) || len(limList) > 0,
 		"hasLocalStats":   true,
 		"tierLabel":       plan,
 		"usageStatusText": Str(limits["usageStatusText"]),
