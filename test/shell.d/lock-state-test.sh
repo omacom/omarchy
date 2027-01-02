@@ -257,9 +257,7 @@ bgCtx.suspended = false
 // Hotplugged output without a desktop panel yet falls back per-output instead of suppressing preload.
 const reqHdmi = lockCtx.lockWallpaperRequest(hdmi1, 1920, 1080)
 assertEqual(reqHdmi.shared, false, 'output without a desktop panel does not suppress preload')
-assertEqual(reqHdmi.width, 1920, 'unowned output falls back to its own width')
-const reqHiDpi = lockCtx.lockWallpaperRequest({ ...hdmi1, devicePixelRatio: 2 }, 1920, 1080)
-assertEqual(`${reqHiDpi.width}x${reqHiDpi.height}`, '3840x2160', 'unowned scaled output falls back to physical pixels')
+assertEqual(reqHdmi.width, 1920, 'unowned output falls back to logical width')
 
 // Video wallpaper never suppresses preload.
 lockCtx.videoBackground = true

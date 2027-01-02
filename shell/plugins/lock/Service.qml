@@ -963,13 +963,11 @@ Item {
         shared: true
       }
     }
-    // In physical pixels, as the desktop decodes its own.
-    var dpr = screen && screen.devicePixelRatio > 0 ? screen.devicePixelRatio : 1
     return {
       version: backgroundVersion,
       versionPrefix: "lockv",
-      width: Math.ceil(fallbackWidth * dpr),
-      height: Math.ceil(fallbackHeight * dpr),
+      width: fallbackWidth,
+      height: fallbackHeight,
       shared: false
     }
   }
@@ -984,9 +982,8 @@ Item {
       readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
       visible: false
       source: desktopOwnsOutput ? "" : root.lockWallpaperUrl
-      readonly property var request: root.lockWallpaperRequest(modelData, modelData.width, modelData.height)
-      sourceSize.width: request.width
-      sourceSize.height: request.height
+      sourceSize.width: modelData.width
+      sourceSize.height: modelData.height
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
       cache: true
