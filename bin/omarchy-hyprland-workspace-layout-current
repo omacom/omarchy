@@ -22,10 +22,30 @@ MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 # saved before floating existed name no mode, and a workspace without a mode of
 # its own follows the default layout.
 if [[ $WORKSPACE_ID =~ ^[0-9]+$ ]] && (( WORKSPACE_ID >= 1 )); then
-  MODE=$(sed -n 's/.*mode = "\([a-z]*\)".*/\1/p' "$MODES_DIR/$WORKSPACE_ID.lua" 2>/dev/null)
+  MODE=$(sed -nE 's/.*(mode|layout) = "([a-z]*)".*/\2/p' "$MODES_DIR/$WORKSPACE_ID.lua" 2>/dev/null)
 
-  if [[ -z $MODE && -f $MODES_DIR/default.lua ]]; then
+  if [[ -z $MODE && ( -f $MODES_DIR/default.lua || -z $TILED_LAYOUT ) ]]; then
     MODE=$(omarchy-hyprland-workspace-layout-default)
+  elif [[ -z $MODE ]]; then
+    # A workspace with no mode of its own follows the default, and a floating
+    # default floats it whatever tiled layout Hyprland reports underneath:
+    # floating keeps the layout the workspace had, so that report can name a
+    # mode the workspace has already left. The selection resolves the default to
+    # floating only when floating is the first enabled layout, so only then is
+    # the report distrusted; under a tiled default it is trusted, a following
+    # workspace reporting its own layout anyway.
+    read -r FIRST_ENABLED < <(omarchy-hyprland-workspace-layout-cycle)
+    if [[ $FIRST_ENABLED == "floating" && "$(omarchy-hyprland-workspace-layout-default)" == "floating" ]]; then
+      MODE=floating
+    fi
+  fi
+  MODE=${MODE:-$TILED_LAYOUT}
+  if [[ -n $MODE ]]; then
+    RESOLVED=$(omarchy-hyprland-workspace-layout-cycle --resolve "$MODE")
+    case $MODE in
+      "$RESOLVED") ;;
+      *) MODE=$(omarchy-hyprland-workspace-layout-default) ;;
+    esac
   fi
 fi
 
