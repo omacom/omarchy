@@ -98,6 +98,20 @@ if (( EUID != 0 )); then
   exec pkexec "${cmd[@]}"
 fi
 
+write_pair() {
+  local observed
+  observed=$(<charge_control_end_threshold) || return 1
+  [[ $observed =~ ^([1-9][0-9]?|100)$ ]] || return 1
+  if (( $2 > observed )); then
+    echo "$2" >charge_control_end_threshold || return 1
+    echo "$1" >charge_control_start_threshold || return 1
+  else
+    echo "$1" >charge_control_start_threshold || return 1
+    echo "$2" >charge_control_end_threshold || return 1
+  fi
+  [[ $(<charge_control_start_threshold) == "$1" && $(<charge_control_end_threshold) == "$2" ]]
+}
+
 set_cap() {
   discover || exit 1
   valid_cap "$1" || exit 2
@@ -116,19 +130,6 @@ set_cap() {
   fi
   target=$1
   start=$((target - gap))
-  write_pair() {
-    local observed
-    observed=$(<charge_control_end_threshold) || return 1
-    [[ $observed =~ ^([1-9][0-9]?|100)$ ]] || return 1
-    if (( $2 > observed )); then
-      echo "$2" >charge_control_end_threshold || return 1
-      echo "$1" >charge_control_start_threshold || return 1
-    else
-      echo "$1" >charge_control_start_threshold || return 1
-      echo "$2" >charge_control_end_threshold || return 1
-    fi
-    [[ $(<charge_control_start_threshold) == "$1" && $(<charge_control_end_threshold) == "$2" ]]
-  }
   rollback() {
     write_pair "$old_start" "$old_end" || echo "Check battery thresholds" >&2
     if [[ $old_mode == *"[Standard]"* ]]; then echo Standard >charge_types; fi
@@ -151,12 +152,12 @@ top_up() {
   original_start=$restart
   original_end=$current
   restore() {
+    trap '' TERM INT HUP
     if [[ $(<charge_types) == *"[Standard]"* ]]; then
       echo Custom >charge_types
       [[ $(<charge_types) == *"[Custom]"* ]] || exit 1
-      write_back=$(<charge_control_end_threshold)
-      if [[ $write_back != "$original_end" || $(<charge_control_start_threshold) != "$original_start" ]]; then
-        set_cap "$original_end"
+      if [[ $(<charge_control_end_threshold) != "$original_end" || $(<charge_control_start_threshold) != "$original_start" ]]; then
+        write_pair "$original_start" "$original_end" || exit 1
       fi
     fi
   }
@@ -176,9 +177,12 @@ top_up() {
   }
   connected=$(external_power) || exit 1
   trap restore EXIT
-  trap 'exit 0' TERM INT HUP
+  trap 'exit 1' TERM INT HUP
   echo Standard >charge_types
   [[ $(<charge_types) == *"[Standard]"* ]]
+  # The panel refreshes as soon as the start job completes. Signal only after readback.
+  systemd-notify --ready
+  trap 'exit 0' TERM INT HUP
   while [[ $(<charge_types) == *"[Standard]"* ]]; do
     online=$(external_power) || exit 1
     if [[ $online == 1 ]]; then
@@ -198,7 +202,8 @@ case $action in
   once)
     discover || exit 1
     [[ $(<charge_types) == *"[Custom]"* ]] && (( current < maximum )) || exit 1
-    systemd-run --quiet --collect --unit="$unit" --property=Type=exec "$packaged" top-up
+    # The notifier can send from its own PID. Bound startup, not the charge.
+    systemd-run --quiet --collect --unit="$unit" --property=Type=notify --property=NotifyAccess=all --property=TimeoutStartSec=10s "$packaged" top-up
     ;;
   top-up)
     exec 9</sys/class/power_supply

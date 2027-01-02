@@ -161,10 +161,11 @@ sed -e "s|/sys/class/power_supply|$hold_dir/power|g" \
   -e "s|/sys/class/firmware-attributes|$hold_dir/fw|g" \
   -e '/^if (( EUID != 0 )); then/,/^fi$/d' \
   -e 's/systemctl is-active --quiet "$unit"/false/g' \
-  -e 's|^    systemd-run .*|    echo requested >>../top-up-requests|' \
+  -e 's|^    systemd-run |    ../run |' \
+  -e 's|^  systemd-notify |  ../notify |' \
   -e 's/^    systemctl stop .*/    exit 2/' \
   "$ROOT/bin/omarchy-battery-threshold" >"$hold_dir/bin/omarchy-battery-threshold"
-! grep -qE '/sys/class/|exec (sudo|pkexec) |systemd-run .*[^#]$' "$hold_dir/bin/omarchy-battery-threshold" || fail "threshold fixture stays isolated"
+! grep -qE '/sys/class/|exec (sudo|pkexec) |systemd-run .*[^#]$|systemd-notify ' "$hold_dir/bin/omarchy-battery-threshold" || fail "threshold fixture stays isolated"
 chmod +x "$hold_dir/bin/omarchy-battery-threshold"
 slider=$hold_dir/bin/omarchy-battery-threshold
 
@@ -250,6 +251,12 @@ limit_cli once || fail "once succeeds when already charging to full"
 limit_cli toggle
 [[ $(limit_cli status) == on && $(<"$pack/charge_control_start_threshold") == 85 && $(<"$pack/charge_control_end_threshold") == 90 ]] ||
   fail "toggle restores the saved pair from Standard"
+cat >"$hold_dir/power/run" <<'RUN'
+#!/bin/bash
+[[ " $* " == *" --property=Type=notify "* ]] || exit 1
+echo requested >>../top-up-requests
+RUN
+chmod +x "$hold_dir/power/run"
 limit_cli once || fail "an active custom cap can still request a top-up"
 [[ $(<"$hold_dir/power/top-up-requests") == requested ]] || fail "an active cap starts one top-up"
 pass "Standard mode agrees across the time estimate, hold detection, panel and CLI"
@@ -260,6 +267,39 @@ printf 'USB_PD_PPS\n' >"$hold_dir/power/ac/type"
 printf '2\n' >"$hold_dir/power/ac/online"
 printf '100\n' >"$pack/capacity"
 printf 'Full\n' >"$pack/status"
+# Keep the service unready while the driver is still applying Standard.
+cat >"$hold_dir/power/notify" <<'NOTIFY'
+#!/bin/bash
+[[ $1 == --ready && $(<charge_types) == *"[Standard]"* ]] || exit 1
+echo ready >../ready
+if [[ -f ../fail-notify ]]; then
+  echo 95 >charge_control_end_threshold
+  echo 90 >charge_control_start_threshold
+  exit 1
+fi
+NOTIFY
+chmod +x "$hold_dir/power/notify"
+# Pause the simulated driver before the write and inspect the notification order.
+mkfifo "$hold_dir/power/"{waiting,release}
+sed '/^  echo .*Standard.* >charge_types$/i\  echo waiting >&8; read -r -t 5 -u 7' "$slider" >"$hold_dir/bin/delayed"
+chmod +x "$hold_dir/bin/delayed"
+exec 8<>"$hold_dir/power/waiting" 7<>"$hold_dir/power/release"
+"$hold_dir/bin/delayed" top-up &
+worker=$!
+read -r -t 5 -u 8 && [[ ! -e $hold_dir/power/ready ]] || fail "top-up waits for Standard"
+echo proceed >&7
+wait "$worker" && [[ -f $hold_dir/power/ready ]] || fail "signal readiness after switching to Standard"
+exec 8>&- 7>&-
+rm "$hold_dir/power/ready"
+# Simulate firmware resetting the pair before notification fails.
+touch "$hold_dir/power/fail-notify"
+! "$slider" top-up || fail "failed readiness must fail startup"
+[[ -f $hold_dir/power/ready && $(<"$pack/charge_types") == *"[Custom]"* &&
+   $(<"$pack/charge_control_start_threshold") == 85 && $(<"$pack/charge_control_end_threshold") == 90 ]] ||
+  fail "failed startup restores the saved cap"
+rm "$hold_dir/power/fail-notify"
+pass "top-up waits for Standard and restores the cap if notification fails"
+
 "$slider" top-up || fail "an online PPS source checks for a full battery"
 [[ $(<"$pack/charge_types") == *"[Custom]"* ]] || fail "full on PPS restores Custom"
 sed -i '/^  connected=$(external_power)/a\  echo 2 >../ac/online' "$slider"
