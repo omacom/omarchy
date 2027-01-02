@@ -10,6 +10,8 @@ ShellRoot {
 
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
 
+  FileView { id: stripes; path: Quickshell.env("GRAB") + ".svg"; blockWrites: true }
+
   PanelWindow {
     id: window
     implicitWidth: 300
@@ -18,6 +20,7 @@ ShellRoot {
 
     Rectangle {
       id: canvas
+      property url iconSource
       anchors.fill: parent
       color: "white"
 
@@ -33,8 +36,7 @@ ShellRoot {
           width: 40
           height: 40
           asynchronous: false
-          // Striped pixel by pixel, for the size it covers at this scale.
-          source: "file://" + Quickshell.env("ICONS") + "/" + pixels + ".svg"
+          source: canvas.iconSource
         }
       }
     }
@@ -42,10 +44,22 @@ ShellRoot {
     Timer {
       interval: 300
       running: window.backingWindowVisible
-      onTriggered: canvas.grabToImage(function(grab) {
-        var saved = grab.saveToFile(Quickshell.env("GRAB"))
-        result.setText(JSON.stringify({ ok: saved && icons.itemAt(0).status === Image.Ready, pixels: icons.itemAt(0).pixels }))
-      })
+      onTriggered: {
+        // One physical pixel per stripe, across the top and down the bottom.
+        var size = Math.round(40 * window.devicePixelRatio)
+        var top = Math.floor(size / 2)
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '"><rect width="100%" height="100%" fill="white"/>'
+        for (var x = 0; x < size; x += 2)
+          svg += '<rect x="' + x + '" width="1" height="' + top + '"/>'
+        for (var y = top; y < size; y += 2)
+          svg += '<rect y="' + y + '" width="' + size + '" height="1"/>'
+        stripes.setText(svg + '</svg>')
+        canvas.iconSource = "file://" + stripes.path
+        canvas.grabToImage(function(grab) {
+          var saved = grab.saveToFile(Quickshell.env("GRAB"))
+          result.setText(JSON.stringify({ ok: saved && icons.itemAt(0).status === Image.Ready, pixels: size }))
+        })
+      }
     }
   }
 }
