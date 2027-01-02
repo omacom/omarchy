@@ -46,10 +46,11 @@ for dir in bin root-bin; do
 #!/bin/bash
 [[ ${FAIL_BACKEND:-0} == "0" ]] || exit 1
 if [[ ${1:-} == --managed ]]; then
-  printf '%s\n' ${BOOT_MANAGED:-${BOOT_BACKEND:-limine}}
+  printf '%s\n' ${BOOT_MANAGED-${BOOT_BACKEND-limine}}
 else
-  echo "${BOOT_BACKEND:-limine}"
+  echo "${BOOT_BACKEND-limine}"
 fi
+exit "${BOOT_BACKEND_STATUS:-0}"
 SH
   cat > "$scratch/$dir/omarchy-boot-sync" <<'SH'
 #!/bin/bash
@@ -142,6 +143,21 @@ fi
 pass "get leaves the kernel unknown when boot detection fails"
 
 reset_fixture
+for backend in "" unknown $'limine\nsystemd-boot'; do
+  if BOOT_BACKEND="$backend" "$command" get > "$scratch/default" 2> "$scratch/error"; then
+    fail "get refuses an invalid loader"
+  fi
+  [[ ! -s $scratch/default ]] || fail "get does not guess a kernel"
+done
+if BOOT_BACKEND=systemd-boot BOOT_BACKEND_STATUS=1 "$command" get > "$scratch/default" 2> "$scratch/error"; then
+  fail "a failed lookup cannot select a default"
+fi
+[[ ! -s $scratch/default && ! -s $CALL_LOG ]] || fail "get ignores a partial reply"
+default=$(BOOT_BACKEND=none "$command" get)
+[[ -z $default ]] || fail "an unmanaged machine has no known default"
+pass "get distinguishes no managed loader from a failed lookup"
+
+reset_fixture
 if "$command" set linux-lts 2> "$scratch/output"; then
   fail "a kernel that is not installed is refused"
 fi
@@ -172,6 +188,22 @@ if (( EUID != 0 )) && ! unshare --user --map-root-user true 2>/dev/null; then
   skip "root half needs a user namespace"
   exit 0
 fi
+
+reset_fixture
+for managed in "" none unknown "limine unknown" "systemd-boot limine"; do
+  if BOOT_MANAGED="$managed" as_root "$command" set linux 2> "$scratch/error"; then
+    fail "set needs a complete list of managed loaders"
+  fi
+  [[ -s $scratch/error ]] || fail "a refused switch explains why"
+done
+for managed in "" limine; do
+  if BOOT_MANAGED="$managed" BOOT_BACKEND_STATUS=1 as_root "$command" set linux 2> "$scratch/error"; then
+    fail "set stops when loader detection fails"
+  fi
+done
+[[ ! -s $CALL_LOG ]] || fail "a failed lookup starts no loader" "$(<"$CALL_LOG")"
+cmp -s "$OMARCHY_KERNEL_LIMINE_CONF" "$scratch/original-limine" || fail "a failed lookup leaves Limine alone"
+pass "set checks all managed loaders before changing either default"
 
 reset_fixture
 as_root "$command" set linux

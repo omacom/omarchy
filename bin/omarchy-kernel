@@ -145,15 +145,24 @@ set_kernel() {
   # While a switch to systemd-boot is under way both loaders can start the
   # machine, so the choice goes to each.
   if (( EUID == 0 )); then
-    local backend backends
-    backends=$(omarchy-boot-backend --managed)
-    for backend in $backends; do
-      if [[ $backend == systemd-boot ]]; then
-        omarchy-boot-sync prefer "$kernel"
-      else
+    local managed
+    managed=$(omarchy-boot-backend --managed) || managed=""
+    case $managed in
+      limine) apply_kernel "$kernel" ;;
+      systemd-boot) omarchy-boot-sync prefer "$kernel" ;;
+      $'limine\nsystemd-boot')
         apply_kernel "$kernel"
-      fi
-    done
+        omarchy-boot-sync prefer "$kernel"
+        ;;
+      none)
+        echo "Error: no managed boot loader can set the default kernel." >&2
+        exit 1
+        ;;
+      *)
+        echo "Error: could not determine the managed boot loaders." >&2
+        exit 1
+        ;;
+    esac
     return
   fi
 
@@ -181,12 +190,16 @@ set_kernel() {
 
 case "${1:-get}" in
   get)
-    backend=$(omarchy-boot-backend)
-    if [[ $backend == "systemd-boot" ]]; then
-      omarchy-boot-sync preferred
-    else
-      default_kernel
-    fi
+    backend=$(omarchy-boot-backend) || backend=""
+    case $backend in
+      limine) default_kernel ;;
+      systemd-boot) omarchy-boot-sync preferred ;;
+      none) exit 0 ;;
+      *)
+        echo "Error: could not determine the boot loader." >&2
+        exit 1
+        ;;
+    esac
     ;;
   list) installed_kernels ;;
   set) set_kernel "${2:-}" ;;
