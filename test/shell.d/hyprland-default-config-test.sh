@@ -154,6 +154,7 @@ local environment = {}
 hl = {
   env = function(name, value) environment[name] = value end,
   config = function() end,
+  get_config = function() return nil end,
 }
 o = {
   shell_succeeds = function() return false end,
