@@ -1160,6 +1160,12 @@ PY
 pass "ethernet CLI status --json reports unescaped MAC, carrier, link speed, and default route"
 
 : >"$NET_STATE_DIR/nmcli.log"
+eth_cli connect
+grep -qx "device connect eth0" "$NET_STATE_DIR/nmcli.log" || fail "ethernet connect picks the connected device"
+(( $(grep -c 'device status$' "$NET_STATE_DIR/nmcli.log") == 1 )) || fail "ethernet connect scans devices once"
+! grep -q "connection show" "$NET_STATE_DIR/nmcli.log" || fail "connecting a device needs no saved profile lookup"
+
+: >"$NET_STATE_DIR/nmcli.log"
 status=0
 eth_cli static 192.168.50.10/24 --gateway 192.168.50.1 eth1 >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "ethernet static on eth1 without its own profile should fail" "got $status"
