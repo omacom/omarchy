@@ -5,7 +5,7 @@
 
 CURRENT_THEME_DIR="$HOME/.local/state/omarchy/current/theme"
 
-[[ -f $CURRENT_THEME_DIR/obsidian.css ]] || exit 0
+[[ -f $CURRENT_THEME_DIR/obsidian.css && -f $HOME/.config/obsidian/obsidian.json ]] || exit 0
 
 jq -r '.vaults | values[].path' ~/.config/obsidian/obsidian.json 2>/dev/null | while read -r vault_path; do
   [[ -d $vault_path/.obsidian ]] || continue
