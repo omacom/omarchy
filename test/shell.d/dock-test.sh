@@ -376,6 +376,12 @@ jq '.dock.visibility = " Off "' "$home/.config/omarchy/shell.json" >"$TMPDIR/she
 [[ $(omarchy_dock visibility) == "off" ]] || fail "saved dock visibility is normalized the same way as the shell"
 omarchy_dock sync-glass
 [[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a glassy dock turned off keeps its blur, for when a minimized window brings it out"
+echo "-- from an older version" >"$home/state/omarchy/toggles/hypr/dock-glassy.lua"
+rm -f "$home/reloads"
+omarchy_dock sync-glass
+omarchy_dock sync-glass
+cmp -s "$ROOT/default/hypr/toggles/dock-glassy.lua" "$home/state/omarchy/toggles/hypr/dock-glassy.lua" && [[ $(cat "$home/reloads") == "reload" ]] ||
+  fail "syncing brings an outdated blur toggle up to date, reloading Hyprland once"
 cp "$home/.config/omarchy/shell.json" "$TMPDIR/good.json" && echo '{' >"$home/.config/omarchy/shell.json"
 omarchy_dock sync-glass 2>/dev/null && fail "syncing an unreadable shell.json reports the failure"
 [[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "syncing an unreadable shell.json leaves the blur as it was"

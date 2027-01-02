@@ -383,6 +383,22 @@ PanelWindow {
   implicitWidth: window.surfaceVertical ? window.gap + window.fullSlotSize + window.popupRoom + window.submenuRoom : 0
   implicitHeight: window.surfaceVertical ? 0 : window.gap + window.fullSlotSize + window.popupRoom
 
+  // Hyprland blurs behind the shelf and the menus only while they show, rather
+  // than behind the whole surface, empty or not, on every frame. The shelf's
+  // region is a little larger than it, since regions have whole pixels, and the
+  // dock-glassy toggle's ignore_alpha cuts the blur to its shape. A clear dock
+  // has no toggle, and its menus no blur.
+  readonly property bool blurMenus: !!dock && dock.blurred
+  BackgroundEffect.blurRegion: Region {
+    x: Math.floor(shelf.x) - 2
+    y: Math.floor(shelf.y) - 2
+    width: shelf.visible ? Math.ceil(shelf.width) + 5 : 0
+    height: shelf.visible ? Math.ceil(shelf.height) + 5 : 0
+
+    Region { item: window.blurMenus && menu.visible ? menu : null }
+    Region { item: window.blurMenus && submenu.visible ? submenu : null }
+  }
+
   mask: Region {
     item: window.contentShown ? body : null
 
@@ -435,8 +451,8 @@ PanelWindow {
   }
 
   // A glassy dock stands its icons on a see-through shelf of the theme's
-  // background, which Hyprland blurs behind (the dock-glassy toggle, as for a
-  // glassy bar); a clear one leaves them bare on whatever is under them. An
+  // background, which Hyprland blurs behind (blurRegion above, with the
+  // dock-glassy toggle); a clear one leaves them bare on whatever is under them. An
   // auto dock goes by its workspace having a window and not by what the
   // dock is over: any choice made by that was wrong on some window.
   //

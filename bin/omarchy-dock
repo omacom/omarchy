@@ -144,7 +144,7 @@ sync_hyprland() {
   [[ -n $background ]] || return 1
 
   if [[ $background != "none" ]]; then
-    if [[ ! -f $flag ]]; then
+    if ! cmp -s "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag"; then
       mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
       reload=true
     fi
