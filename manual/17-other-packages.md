@@ -24,7 +24,7 @@ Omarchy doesn't set up Flatpak out of the box, because nearly everything is alre
 omarchy install flatpak
 ```
 
-After that, `flatpak install` works as it does anywhere else, and the apps show up in the Omarchy menu and the apps grid next to everything else. They aren't touched by Omarchy's own updates, so run `flatpak update` yourself now and then. NVIDIA GeForce NOW, under _Install > Gaming_, comes as a Flatpak and sets this up for you.
+After that, `flatpak install` works as it does anywhere else, and the apps show up in the Omarchy menu and the apps grid next to everything else. They aren't touched by Omarchy's own updates, so run `flatpak update` yourself now and then. NVIDIA GeForce NOW, under _Install > Gaming_, comes as a Flatpak on x86 and sets this up for you.
 
 ## AppImages
 
