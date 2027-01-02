@@ -65,7 +65,7 @@ if [[ -d $chosen ]]; then
   homes+=("$chosen")
 fi
 for home in "${homes[@]}"; do
-  while IFS= read -r -d '' file; do
+  find "$home" -type f -print0 | while IFS= read -r -d '' file; do
     seeded="$HOME/${file#"$home"/}"
     if [[ $(realpath -m "$seeded") != "$real_home/${file#"$home"/}" ]]; then
       continue
@@ -77,7 +77,7 @@ for home in "${homes[@]}"; do
     elif cmp -s "$file" "$seeded"; then
       rm "$seeded"
     fi
-  done < <(find "$home" -type f -print0)
+  done
 done
 
 # Its launchers, and its web app hotkeys, which Hyprland loads on reload.

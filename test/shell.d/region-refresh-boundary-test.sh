@@ -178,3 +178,14 @@ OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" global >"$bound
 [[ -f $SUDO_TEST_HOME/.gemrc && $(<"$SUDO_TEST_HOME/.cargo/config.toml") == "mine" ]] || fail "edited and pre-existing config files stay"
 [[ -f $boundary_tmp/dotfiles/config.json ]] || fail "a file behind a symlinked folder stays"
 pass "an edition switch swaps the config-file mirrors, leaving any the user wrote, changed or linked"
+
+reset_boundary
+ln -s /usr/bin/false "$SUDO_TEST_ROOT/bin/find"
+if OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1; then
+  fail "an incomplete scan of the region's config files succeeded"
+fi
+grep -qF "rerun: omarchy-region-set cn" "$boundary_tmp/output" || fail "a failed scan says how to resume the switch"
+if grep -qF "step:omarchy-update " "$SUDO_TEST_LOG"; then
+  fail "a failed scan started the update"
+fi
+pass "an edition switch stops if it cannot list the region's config files"
