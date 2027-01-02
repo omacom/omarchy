@@ -17,6 +17,15 @@ function formatTokens(count: number): string {
   return `${(count / 1_000_000).toFixed(1)}M`;
 }
 
+function shortenHome(cwd: string, home: string | undefined): string {
+  if (!home) return cwd;
+  const trimmed = home.replace(/\/+$/, "");
+  if (!trimmed && cwd === "/") return "~";
+  if (cwd === trimmed) return "~";
+  if (cwd.startsWith(`${trimmed}/`)) return `~${cwd.slice(trimmed.length)}`;
+  return cwd;
+}
+
 export default function (pi: ExtensionAPI) {
   let firstToken: number | undefined;
   let tps: number | undefined;
@@ -24,7 +33,7 @@ export default function (pi: ExtensionAPI) {
   let requestRender = () => {};
 
   function place(ctx: ExtensionContext): string {
-    let text = ctx.sessionManager.getCwd().replace(process.env.HOME ?? "\0", "~");
+    let text = shortenHome(ctx.sessionManager.getCwd(), process.env.HOME);
     const current = branch();
     if (current) text += ` (${current})`;
     const name = ctx.sessionManager.getSessionName();
