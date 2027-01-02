@@ -1,8 +1,10 @@
 echo "Show the theme's colors on the drive-unlock splash under Secure Boot"
 
-# The Type 1 entries a machine boots with Secure Boot on now load the boot
+# The Type 1 entries an x86 machine boots with Secure Boot on now load the boot
 # splash's colors as a second initrd. Publish them right away rather than
 # waiting for the next snapshot or kernel update.
+omarchy-hw-x86 || exit 0
+
 if (( EUID != 0 )) && [[ " $(id -Gn) " != *" wheel "* ]]; then
   exit 0
 fi

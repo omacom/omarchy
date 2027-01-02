@@ -1633,7 +1633,7 @@ func writeESPCredentials(backends []string, limineConf, credential, colorsText s
 				fmt.Fprintf(stderr, "omarchy-theme-set-splash-colors: cannot write %s\n", dest)
 				ok = false
 			}
-			// Type 1 entries, which on x86 boot without systemd-stub, load the
+			// On x86, Type 1 entries boot without systemd-stub and load the
 			// credentials from an initrd beside them, there for as long as
 			// omarchy-boot-sync has an entry naming it.
 			dest = filepath.Join(filepath.Dir(dest), "omarchy-colors.cpio")

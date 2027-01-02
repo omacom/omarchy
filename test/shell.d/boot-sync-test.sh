@@ -939,12 +939,21 @@ rm -f "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" "$test_tmp/esp/EFI/BOOT/BO
 printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/systemd/systemd-bootaa64.efi"
 printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI"
 printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+# The signed kernel brings systemd-stub, which hands over the splash's colors
+# itself: no archive is packed, and not even one that is there is named.
+mkdir -p "$test_tmp/esp/loader/credentials"
+printf 'accent=#445566\n' >"$test_tmp/esp/loader/credentials/omarchy-splash.cred"
+run_sb_sync sync >/dev/null
+[[ ! -e $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] || fail "aarch64 packs no splash initrd"
+printf 'archive\n' >"$test_tmp/esp/loader/credentials/omarchy-colors.cpio"
 run_sb_sync sync >/dev/null
 sb_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live.conf
 for sw in "lockdown=integrity" "iommu.passthrough=0" "sysctl.kernel.kexec_load_disabled=1"; do
   grep -q "$sw" "$sb_conf" || fail "aarch64 entry options include $sw" "$(cat "$sb_conf")"
 done
 ! grep -q "intel_iommu=on" "$sb_conf" || fail "aarch64 entry omits intel_iommu=on" "$(cat "$sb_conf")"
+[[ $(grep '^initrd ' "$sb_conf") == "initrd  /omarchy-$ns/live/initramfs.img" ]] ||
+  fail "aarch64 entry names no splash initrd" "$(cat "$sb_conf")"
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootaa64.efi" || fail "aarch64 signed loader installed"
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI" || fail "aarch64 signed fallback loader installed"
 [[ ! -e $test_tmp/esp/EFI/systemd/systemd-bootx64.efi ]] || fail "aarch64 sync does not write systemd-bootx64.efi"
@@ -963,7 +972,7 @@ out=$(run_sb_sync restore-stage 16 2>&1 || true)
 [[ $out == *"lacks a trusted signed systemd-boot loader"* ]] ||
   fail "aarch64 restore-stage requires systemd-bootaa64.efi.signed, not x64" "$out"
 rm -f "$test_tmp/bin/omarchy-hw-aarch64"
-pass "aarch64 Secure Boot publishes aa64 loaders, omits intel_iommu=on, and validates aa64 restore loader"
+pass "aarch64 Secure Boot publishes aa64 loaders, omits intel_iommu=on and the splash initrd, and validates aa64 restore loader"
 
 # aarch64 vmlinuz.efi.signed beside raw vmlinuz: UKI mode keeps raw vmlinuz,
 # Secure Boot Type 1 verifies and publishes vmlinuz.efi.signed, and x86_64

@@ -576,8 +576,9 @@ func (s *Syncer) cleanupType1Artifacts(ns string, wantedConf, wantedImg map[stri
 
 // splashInitrd holds the boot splash's colors and picture, on $BOOT, as an
 // initrd for Type 1 entries: on x86 no systemd-stub hands them the credentials
-// beside it (omarchy-boot-splash-initrd). It isn't named after the splash:
-// systemd-boot heads the kernel command line with each initrd's path, and
+// beside it (omarchy-boot-splash-initrd). On aarch64 the signed kernel brings
+// the stub, so no archive is packed or named there. It isn't named after the
+// splash: systemd-boot heads the kernel command line with each initrd's path, and
 // Plymouth takes the first "splash" it finds there for the switch, so that word
 // in a path turns the shutdown splash into text.
 const (
@@ -647,7 +648,7 @@ func (s *Syncer) publishType1Conf(ns, image, pid, title, kver, cmdline string) e
 	conf := filepath.Join(s.Boot, "loader/entries", name)
 	initrds := fmt.Sprintf("initrd  /omarchy-%s/%s/initramfs.img\n", ns, image)
 	// After the initramfs: the kernel looks for microcode in the first only.
-	if FileNonEmpty(filepath.Join(s.Boot, splashInitrd)) {
+	if s.EFIArch != "aa64" && FileNonEmpty(filepath.Join(s.Boot, splashInitrd)) {
 		initrds += splashInitrdLine + "\n"
 	}
 	content := fmt.Sprintf("title   %s\nversion %s\nlinux   /omarchy-%s/%s/vmlinuz\n%soptions %s\n",
@@ -759,7 +760,7 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 
 	// Packed before any entry is written: an entry names the archive only when
 	// it is there, as systemd-boot refuses one whose initrd is missing.
-	if s.Runner.RunAttached(nil, s.Stdout, s.Stderr, "omarchy-boot-splash-initrd", s.Boot) != 0 {
+	if s.EFIArch != "aa64" && s.Runner.RunAttached(nil, s.Stdout, s.Stderr, "omarchy-boot-splash-initrd", s.Boot) != 0 {
 		s.warn("could not pack the boot splash's colors and picture for %s", s.Boot)
 	}
 

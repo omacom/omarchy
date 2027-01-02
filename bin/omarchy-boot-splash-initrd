@@ -9,8 +9,8 @@
 # /.extra/global_credentials/, where systemd-stub puts the credentials in
 # $BOOT/loader/credentials/ for a UKI's initramfs. Under Secure Boot the kernel
 # starts from a Type 1 entry, on x86 without the stub, so omarchy-boot-sync
-# names this archive in every entry as a second initrd: the same files at the
-# same paths, with the modes the stub gives them.
+# names this archive in every entry there as a second initrd: the same files at
+# the same paths, with the modes the stub gives them.
 #
 # Without a credential the archive holds the directory alone. An entry then
 # still names a file that is there (systemd-boot refuses one whose initrd is
