@@ -171,7 +171,7 @@ Panel {
           root.handleStatusFailure()
           return
         }
-        if (root.canManage) sizesProc.running = true
+        if (root.opened && root.canManage) sizesProc.running = true
         if (root.managingName !== "") {
           if (!root.inManageView) root.resetManagement()
           else root.manageActionId = PeopleModel.resolveActionId(root.manageActions, root.manageActionId)
@@ -518,7 +518,7 @@ Panel {
       anchors.verticalCenter: parent.verticalCenter
       iconText: "\uf013"
       tooltipText: Commons.I18n.t("people.manage")
-      foreground: Qt.darker(root.foreground, 1.5)
+      foreground: Qt.alpha(root.foreground, 0.55)
       hoverColor: root.foreground
       fontFamily: root.fontFamily
       hasCursor: row.manageHasCursor
