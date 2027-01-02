@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import qs.Commons
 import qs.Commons as Commons
 
@@ -149,28 +148,15 @@ BorderSurface {
     }
   }
 
-  ToolTip {
-    visible: root.tooltipText !== "" && mouseArea.containsMouse
+  PanelToolTip {
+    visible: root.tooltipText !== "" && mouseArea.containsMouse && !mouseArea.pressed
     text: root.tooltipText
-    delay: 400
-    padding: 0
-    background: BorderSurface {
-      shadowSection: "tooltip"
-      color: root.tooltipBackground
-      borderSpec: root._tooltipBorderSpec
-      radius: 0
-    }
-    contentItem: Text {
-      textFormat: Text.PlainText
-      text: root.tooltipText
-      color: root.tooltipForeground
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      leftPadding: Border.left(root._tooltipBorderSpec) + Style.spacing.controlPaddingX
-      rightPadding: Border.right(root._tooltipBorderSpec) + Style.spacing.controlPaddingX
-      topPadding: Border.top(root._tooltipBorderSpec) + Style.spacing.controlPaddingY
-      bottomPadding: Border.bottom(root._tooltipBorderSpec) + Style.spacing.controlPaddingY
-    }
+    fontFamily: root.fontFamily
+    panelBackground: root.tooltipBackground
+    panelForeground: root.tooltipForeground
+    panelBorder: root.tooltipBorder
+    panelBorderSpec: root._tooltipBorderSpec
+    panelRadius: 0
   }
 
   Row {
