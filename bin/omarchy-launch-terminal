@@ -68,9 +68,8 @@ executable_present() {
 # to xdg-terminal-exec.
 resolve_plain_terminal() {
   local list_dir desktop list line desktop_id data_dir desktop_file
-  local in_entry try_exec exec_line dir_arg app_id_arg exec_arg
+  local in_entry categories try_exec exec_line dir_arg app_id_arg exec_arg
   local -a config_dirs data_dirs desktops list_dirs
-  local -A excluded=()
 
   IFS=: read -ra config_dirs <<<"${XDG_CONFIG_HOME:-$HOME/.config}:${XDG_CONFIG_DIRS:-/etc/xdg}"
   IFS=: read -ra data_dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
@@ -87,24 +86,25 @@ resolve_plain_terminal() {
       list="$list_dir/${desktop:+${desktop,,}-}xdg-terminals.list"
       [[ -r $list ]] || continue
 
-      while IFS= read -r line || [[ -n $line ]]; do
-        line=${line%$'\r'}
+      # Match xdg-terminal-exec's trimming of list entries and accept CRLF.
+      while IFS=$' \t\r' read -r line || [[ -n $line ]]; do
         if [[ $line == -* ]]; then
-          excluded[${line#-}]=1
-          continue
+          # A minus excludes a terminal from fallback only. It can still be
+          # explicitly preferred here or in a lower-priority list.
+          return 1
         fi
         [[ -n $line && $line != \#* && $line != /* ]] || continue
         # Desktop actions (foo.desktop:Action) and un-exclusions (+foo.desktop)
         # fall through to xdg-terminal-exec.
         [[ $line != *:* && $line != +* ]] || return 1
         desktop_id=$line
-        [[ -z ${excluded[$desktop_id]:-} ]] || continue
 
         for data_dir in "${data_dirs[@]}"; do
           desktop_file="$data_dir/applications/$desktop_id"
           [[ -r $desktop_file ]] || continue
 
           in_entry=0
+          categories=""
           try_exec=""
           exec_line=""
           dir_arg=""
@@ -119,6 +119,7 @@ resolve_plain_terminal() {
             elif (( in_entry )); then
               case "$line" in
                 Hidden=true | DBusActivatable=true | OnlyShowIn=* | NotShowIn=*) return 1 ;;
+                Categories=*) categories=${line#Categories=} ;;
                 TryExec=*) try_exec=${line#TryExec=} ;;
                 Exec=*) exec_line=${line#Exec=} ;;
                 X-TerminalArgDir=*) dir_arg=${line#X-TerminalArgDir=} ;;
@@ -130,6 +131,9 @@ resolve_plain_terminal() {
               esac
             fi
           done <"$desktop_file"
+
+          # Even explicitly listed entries must be terminal emulators.
+          [[ ";$categories;" == *";TerminalEmulator;"* ]] || return 1
 
           # Only fast-path simple single-token Exec= and simple arg specs (no
           # spaces, quotes, escapes, or field codes)
