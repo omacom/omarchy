@@ -917,8 +917,9 @@ var ZONE_COUNTRY = {
 var FALLBACK = "en"
 
 // Offset-only zones such as Etc/GMT+5 have no country and get the fallback.
-function languageFor(zoneId) {
+function languageFor(zoneId, region) {
   var id = String(zoneId)
+  if (id === "Europe/Brussels" && region === "Flanders, BE") return "nl"
   if (OVERRIDES[id] && LANGUAGES[OVERRIDES[id]]) return OVERRIDES[id]
   // countryFor, not ZONE_COUNTRY, so the alias corrections apply.
   var key = COUNTRIES[countryFor(id)]
@@ -926,8 +927,8 @@ function languageFor(zoneId) {
 }
 
 // { text, roman, language, key } for a zone at a local hour.
-function greeting(zoneId, hour) {
-  var key = languageFor(zoneId)
+function greeting(zoneId, hour, region) {
+  var key = languageFor(zoneId, region)
   var bands = LANGUAGES[key].bands
   var h = Math.max(0, Math.min(23, Math.floor(Number(hour))))
   if (!isFinite(h)) h = 0

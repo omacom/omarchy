@@ -168,7 +168,7 @@ The table is three levels deep - a zone belongs to a country, a country is greet
 
 Two decisions inside it are judgement calls, and are meant to be:
 
-**It picks the language you would hear, not the one on the paperwork.** Brussels is French, Dublin is Irish, Hong Kong is Cantonese rather than Mandarin, Nairobi is Swahili. An official-languages list would have made several of these duller and one or two of them wrong.
+**It picks the language you would hear, not the one on the paperwork.** Brussels is French, cities in Flanders use Dutch when the saved region identifies them, Dublin is Irish, Hong Kong is Cantonese rather than Mandarin, Nairobi is Swahili. An official-languages list would have made several of these duller and one or two of them wrong.
 
 **It does not invent an hourly split where a language has none.** Burmese greets you with မင်္ဂလာပါ at any hour and Thai barely moves, so those tables are one and two bands long. A short table is a fact about the language, not a gap in the data.
 
