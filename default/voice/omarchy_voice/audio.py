@@ -108,6 +108,8 @@ def resolve_hardware_sink(default_sink: str | None = None, pw_links: str | None 
     if proc.returncode != 0:
       return None
     sink = proc.stdout.strip()
+    if sink.startswith(("alsa_output.", "bluez_output.")):
+      return sink
   if not sink:
     return None
 
@@ -128,6 +130,12 @@ def resolve_hardware_sink(default_sink: str | None = None, pw_links: str | None 
         node = target.split(":", 1)[0].strip()
         if node and node != sink:
           return node
+
+  # Prefer the exact link above. The volume helper also accepts stream name prefixes.
+  if default_sink is None and (sink == "easyeffects_sink" or sink.startswith("effect_input.")):
+    proc = subprocess.run(["omarchy-audio-output-sink", sink], capture_output=True, text=True, check=False)
+    if proc.returncode == 0:
+      return proc.stdout.strip() or sink
 
   return sink
 
