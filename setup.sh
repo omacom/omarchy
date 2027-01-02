@@ -113,17 +113,26 @@ if [[ $LATEST -eq 1 ]]; then
   echo "Latest: v$VERSION"
 fi
 
-# --- Snapdragon detection: Linux aarch64 with a Qualcomm CPU ---
+# --- Snapdragon detection: aarch64 with a Qualcomm CPU (Snapdragon X) ---
+# Linux/WSL: /proc/cpuinfo shows Qualcomm (implementer 0x51). Git Bash on ARM64
+# Windows exposes PROCESSOR_IDENTIFIER ("Snapdragon..."). Every other ARM machine
+# (NVIDIA RTX Spark / DGX Spark, Raspberry Pi, Ampere, ...) takes the aarch64 ISO.
 SNAPDRAGON=0
-if [[ $OS == Linux && $ARCH == aarch64 ]] && grep -qiE 'qualcomm|snapdragon|CPU implementer[[:space:]]*:[[:space:]]*0x51' /proc/cpuinfo 2>/dev/null; then SNAPDRAGON=1; fi
+if [[ -z "$ARCH_OVERRIDE" && ( $ARCH == aarch64 || $ARCH == arm64 ) ]]; then
+  if [[ -r /proc/cpuinfo ]] && grep -qiE 'qualcomm|snapdragon|CPU implementer[[:space:]]*:[[:space:]]*0x51' /proc/cpuinfo 2>/dev/null; then
+    SNAPDRAGON=1
+  elif [[ "${PROCESSOR_IDENTIFIER:-}" == *[Ss]napdragon* ]]; then
+    SNAPDRAGON=1
+  fi
+fi
 
 # --- resolve ISO kind (x86 / aarch64 / snapdragon) ---
 case "$ARCH" in
   x86_64)               KIND=x86;        PINNED_SHA="$SHA_X86" ;;
   snapdragon)           KIND=snapdragon; PINNED_SHA="$SHA_SNAP" ;;
   aarch64|armv7l|armv8l|arm64)
-    if [[ -z "$ARCH_OVERRIDE" && ( $SNAPDRAGON -eq 1 || $WSL -eq 1 ) ]]; then
-      KIND=snapdragon; PINNED_SHA="$SHA_SNAP"   # auto-detect Windows-on-ARM / Snapdragon X
+    if [[ -z "$ARCH_OVERRIDE" && $SNAPDRAGON -eq 1 ]]; then
+      KIND=snapdragon; PINNED_SHA="$SHA_SNAP"   # auto-detected Snapdragon X
     else
       KIND=aarch64;    PINNED_SHA="$SHA_ARM"
     fi ;;
@@ -268,6 +277,19 @@ if [[ $OS == Darwin ]]; then
   SIZE="$(diskutil info "$DEVICE" 2>/dev/null | awk '/Disk Size:/{print $3, $4; exit}')"
 else
   SIZE="$(lsblk -dn -o SIZE "$DEVICE" 2>/dev/null | awk '{print $1; exit}')"
+fi
+
+# Refuse to write an ISO larger than the stick (it would fail after overwriting data).
+iso_bytes="$(stat -f%z "$ISO" 2>/dev/null || stat -c%s "$ISO" 2>/dev/null || true)"
+if [[ $OS == Darwin ]]; then
+  DINFO="$(diskutil info "$DEVICE" 2>/dev/null)"
+  dev_bytes="$(printf '%s' "$DINFO" | sed -nE 's/.*\(([0-9]+) Bytes\).*/\1/p' | head -1)"
+else
+  dev_bytes="$(lsblk -b -dn -o SIZE "$DEVICE" 2>/dev/null | awk '{print $1; exit}')"
+fi
+if [[ -n "$iso_bytes" && -n "$dev_bytes" ]] && [[ "$dev_bytes" -lt "$iso_bytes" ]]; then
+  echo "error: $DEVICE is too small for the ISO (${dev_bytes} bytes < ${iso_bytes} bytes)." >&2
+  exit 1
 fi
 
 echo

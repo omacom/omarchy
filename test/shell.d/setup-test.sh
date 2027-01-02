@@ -101,8 +101,8 @@ reset; export MOCK_OS=Darwin MOCK_ARCH=arm64; run
 ck "Apple Silicon Mac detected" "S1 AppleSilicon: native guide"
 ckrc 0 "S1 exit 0"
 
-# S2 Rosetta (Apple Silicon under Rosetta)
-reset; export MOCK_OS=Darwin MOCK_ARCH=arm64 MOCK_ROSETTA=1; run
+# S2 Rosetta (Apple Silicon shell running under Rosetta: uname -m = x86_64)
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ROSETTA=1; run
 ck "Apple Silicon Mac detected" "S2 Rosetta: native guide"
 ckrc 0 "S2 exit 0"
 
@@ -120,17 +120,19 @@ ck "SHA-256 verified" "S4 LinuxX86: verified"
 ck "About to WIPE /dev/zzfakeusb" "S4 LinuxX86: USB disk selected"
 ckrc 1 "S4 exit 1 (device-node check: mock /dev/sda absent)"
 
-# S5 Linux ARM aarch64 (USB transport)
+# S5 Linux ARM aarch64 (USB transport) — --arch aarch64 pins the generic ARM image
+# so a real Qualcomm /proc/cpuinfo on the test host can't flip it to snapdragon
 reset; export MOCK_OS=Linux MOCK_ARCH=aarch64 MOCK_ACTUAL_SHA="$SHA_ARM" MOCK_LSBLOCKS="zzfakeusb disk usb"
-run --yes
+run --arch aarch64 --yes
 ck "SHA-256 verified" "S5 LinuxARM: verified"
 ck "About to WIPE /dev/zzfakeusb" "S5 LinuxARM: USB disk selected"
 ckrc 1 "S5 exit 1 (device-node check)"
 
-# S6 --latest (version from API tag_name, SHA from the .sha256 sidecar)
-reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4" MOCK_RELEASE_JSON='{"tag_name":"v4.6.3"}' MOCK_SHA_SIDECAR="$SHA_X86  omarchy-4.6.3-x86.iso"
+# S6 --latest (version from API tag_name, SHA from the .sha256 sidecar) — fake
+# version/digest so the test proves the sidecar was fetched, not the pinned values
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" MOCK_DISKUTIL="$DEV4" MOCK_RELEASE_JSON='{"tag_name":"v9.9.9"}' MOCK_SHA_SIDECAR="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  omarchy-9.9.9-x86.iso"
 run --latest --yes
-ck "Latest: v4.6.3" "S6 --latest: version parsed"
+ck "Latest: v9.9.9" "S6 --latest: version parsed"
 ck "SHA-256 verified" "S6 --latest: SHA from sidecar"
 ckrc 0 "S6 exit 0"
 
