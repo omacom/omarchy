@@ -50,7 +50,11 @@ rm -f "$out"
 # A file may carry a fragment, like game.html#seed=1.
 url=$target
 file=${target%%#*}
-[[ -f $file ]] && url="file://$(realpath "$file")${target:${#file}}"
+if [[ -f $file ]]; then
+  # Encode the filename before appending the page's fragment.
+  url=$(/usr/bin/python3 -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().as_uri())' "$file") || exit 1
+  url+="${target:${#file}}"
+fi
 if [[ -n $theme ]]; then
   dir=$(omarchy-theme-dir "$theme")
   colors=$dir/theme.toml

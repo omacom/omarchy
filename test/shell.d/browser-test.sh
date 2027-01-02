@@ -54,6 +54,14 @@ if [[ -z $CHROMIUM ]]; then
   echo "ok - no Chromium installed; skipping the live browser test # SKIP"
   exit 0
 fi
+
+# Give the preview command the same browser as the rest of the suite.
+ln -s "$(realpath -- "$(command -v -- "$CHROMIUM")")" "$TMP_ROOT/google-chrome-stable"
+echo '<script>if (location.hash !== "#demo") console.error("missing fragment")</script>' >"$TMP_ROOT/demo%20page.html"
+touch "$TMP_ROOT/pathlib.py"
+(cd "$TMP_ROOT" && PATH="$TMP_ROOT:$PATH" omarchy-agent-look-page "demo%20page.html#demo" --after 100 --out page.png) >"$TMP_ROOT/look.log" 2>&1 ||
+  fail "page previews preserve literal percent escapes and fragments" "$(<"$TMP_ROOT/look.log")"
+
 SPEED_PERCENT=$(process_speed_percent)
 export CHROMIUM SPEED_PERCENT PYTHONDONTWRITEBYTECODE=1
 
