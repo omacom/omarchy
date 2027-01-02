@@ -1,89 +1,89 @@
-# अपनी खुद की थीम बनाना
+# अपना खुद का Theme बनाना
 
-थीम `~/.config/omarchy/themes` में एक फ़ोल्डर होती है। इसका दिल रंगों की एक फ़ाइल है, `colors.toml`, जिसे Omarchy उन सभी apps के लिए मेल खाते configs में बदल देता है जिन्हें वह थीम करता है। जब तक आपकी थीम उस फ़ोल्डर के अंदर है, वह थीम चुनने के menu में शामिल रहती है।
+Theme `~/.config/omarchy/themes` में एक फ़ोल्डर है। इसका दिल रंगों की एक फ़ाइल है, `colors.toml`, जिसे Omarchy हर उस app के लिए matching configs में बदल देता है जिसे वो theme करता है। जब तक आपका theme उस फ़ोल्डर के अंदर है, वो theme selection menu में शामिल रहता है।
 
 इसे बनाने के तीन तरीके हैं:
 
-- **किसी agent के साथ।** agents panel में _Vibe Studios > Theme_ चुनें, app launcher से Theme Studio खोलें, या `omarchy studio theme` चलाएँ, और कोई लुक, कोई मूड, या कोई जगह बताएँ। जब आपका agent थीम पर काम करता है, तब Theme Studio उसे desktop के रूप में बनाकर दिखाता है। menu और panels देखने के लिए desktop पर click करें, और केवल wallpaper देखने के लिए फिर से click करें, कोई भी रंग या wallpaper खुद बदलें, और जब वह पसंद आ जाए तो _Apply theme_ दबाएँ। _A full theme_ पर टिक करें ताकि ऐसी थीम मिले जिसमें वह सब कुछ हो जो किसी थीम में हो सकता है: light और dark, window के कोने, gaps और borders, animations, पारदर्शी terminals, menus, cursors, और logos। _In this theme_ दिखाता है कि किसी थीम में क्या है और जो कमी है उसे जोड़ता है, ताकि एक साधारण थीम बाद में बढ़ सके।
-- **हाथ से।** किसी मौजूदा थीम को base बनाकर copy करें ( `/usr/share/omarchy/themes` में देखें), फिर मनचाहे ढंग से उसे बदलें।
-- **Aether के साथ।** शामिल Aether application आपको रंगों के साथ खेलने और backgrounds खोजने के लिए एक सुंदर GUI का उपयोग करके नई थीम बनाने देता है। इसे apps grid से `Super + Alt + Space` पर शुरू करें।
+- **Agent के साथ।** Agents panel में _Vibe Studios > Theme_ चुनें, app launcher से Theme Studio खोलें, या `omarchy studio theme` चलाएं, और कोई look, कोई mood या कोई जगह बताएं। Theme Studio theme को desktop के रूप में बनाता है जबकि आपका agent उस पर काम करता है। उसे windows, menu और panels, और सिर्फ़ wallpaper के बीच switch करें, कोई भी color या wallpaper खुद बदलें, और जब पसंद आ जाए तो _Apply theme_ दबाएं। _Full theme_ चुनें ताकि आपको वो सब कुछ मिले जो एक theme में हो सकता है: light और dark, window corners, gaps और borders, animations, see-through terminals, menus, cursors और logos। _Add to this theme_ वो जोड़ता है जो theme में नहीं है, ताकि एक simple theme बाद में बढ़ सके।
+- **हाथ से।** किसी मौजूदा theme को base के रूप में copy करें (`/usr/share/omarchy/themes` में देखें), फिर अपनी खुशी के हिसाब से tweak करें।
+- **Aether के साथ।** शामिल Aether application आपको colors के साथ खेलने और backgrounds खोजने के लिए एक प्यारे GUI का इस्तेमाल करके नया theme बनाने देता है। उसे apps grid से `Super + Alt + Space` पर शुरू करें।
 
-### `colors.toml` किन चीज़ों को थीम करता है
+### colors.toml क्या theme करता है
 
-जिस मुख्य फ़ाइल को आपको बदलना है वह `colors.toml` है। यह उस रंग समूह को तय करती है जिसका उपयोग इनके लिए configurations बनाने में होता है:
+मुख्य फ़ाइल जिसे आपको tweak करना है वो `colors.toml` है। यह उस color set को define करता है जिसका इस्तेमाल इनके लिए configurations generate करने में होता है:
 
-- पूरा Omarchy shell (top bar, menu, notifications, OSD, और lock screen) और Hyprland
-- terminal (Foot/Alacritty/Ghostty/Kitty) और btop
+- पूरा Omarchy shell (top bar, menu, notifications, OSD और lock screen) और Hyprland
+- Terminal (Foot/Alacritty/Ghostty/Kitty) और btop
 - Chrome और अन्य Chromium browsers
-- Neovim, Helix, VSCode, और Obsidian
-- Qt apps, app icons, input method, और screen-share picker
-- keyboard backlight
+- Neovim, Helix, VSCode और Obsidian
+- Qt apps, app icons, input method और screen-share picker
+- Keyboard backlight
 - कई AI tools (Claude, Pi, Hermes, T3 Code, Herdr)
 
-### लाइट मोड
+### Light mode
 
-यदि आप light mode थीम बना रहे हैं, तो अपनी `colors.toml` के सबसे ऊपर `mode = "light"` सेट करें। फिर वह सभी apps के लिए अपने आप light mode के साथ जुड़ जाएगी। (अपनी थीम की root में `light.mode` नाम की खाली फ़ाइल डालना भी काम करता है।)
+अगर आप light mode theme बना रहे हैं, तो अपने `colors.toml` के सबसे ऊपर `mode = "light"` set करें। फिर वो अपने आप सभी apps के लिए light mode के साथ paired हो जाएगा। (अपने theme के root में `light.mode` नाम की खाली फ़ाइल डालना भी काम करता है।)
 
-### बूट और लॉगिन स्क्रीन
+### Boot और login screens
 
-boot पर drive का password माँगने वाली स्क्रीन, और login screen, Omarchy logo को आपकी थीम के `background` पर उसके `accent` रंग में बनाती हैं, जिसमें password फ़ील्ड उसके `foreground` में और गलत password के लिए `red` होता है। उनके लिए कुछ अतिरिक्त भेजने की ज़रूरत नहीं है, लेकिन कोई थीम ऐसा कर सकती है: `splash/unlock.png` logo की जगह ले लेती है, और `splash/shutdown.png` shutdown screen के icon की जगह ले लेती है। 320 बाय 200 pixels तक की छोटी images को pixel art माना जाता है और पूरे चरणों में बड़ा किया जाता है; बड़ी images पूरी resolution पर स्मूथ रूप से render होती हैं (unlock के लिए 1920 बाय 1200 तक और shutdown के लिए 960 बाय 540 तक)। किसी एक को चलता हुआ बनाने के लिए, उसके अगले frames को उसके बगल में `unlock-2.png`, `unlock-3.png` आदि के रूप में जोड़ें (या `shutdown-2.png`), एक ही आकार के अधिकतम 16 तक: unlock तस्वीर तब चलती है जब drive unlock होता है, और shutdown तस्वीर तब तक चलती है जब तक machine बंद नहीं हो जाती। `colors.toml` के बगल में रखी `unlock.png` या `preview-unlock.png` का उपयोग नहीं होता। Apple Silicon Macs पर, drive password स्क्रीन थीम चाहे जो भी हो Omarchy का default लुक ही रखती है।
+Boot पर drive password मांगने वाली screen और login screen Omarchy logo को आपके theme के `accent` color में उसके `background` पर बनाती हैं, जिसमें password field उसके `foreground` में होता है और ग़लत password के लिए `red` होता है। उनके लिए कुछ अतिरिक्त ship करने की ज़रूरत नहीं है, लेकिन एक theme ऐसा कर सकता है: `splash/unlock.png` logo की जगह ले लेता है, और `splash/shutdown.png` shutdown screen के icon की जगह लेता है। 320 by 200 pixels तक की छोटी images को pixel art माना जाता है और पूरे steps में बड़ा किया जाता है; बड़ी images full resolution पर smoothly render होती हैं (unlock के लिए 1920 by 1200 तक और shutdown के लिए 960 by 540 तक)। किसी एक को चलाने के लिए, उसके अगले frames उसके बगल में `unlock-2.png`, `unlock-3.png` आदि के रूप में जोड़ें (या `shutdown-2.png`), एक ही size के 16 तक: unlock picture तब चलता है जब drive unlock होता है, और shutdown picture तब तक चलता है जब तक machine बंद न हो जाए। `colors.toml` के बगल में रखा `unlock.png` या `preview-unlock.png` इस्तेमाल नहीं होता। Apple Silicon Macs पर, drive password screen theme चाहे जो भी हो, Omarchy का default look ही बनाए रखती है।
 
-### स्टार्टअप साउंड
+### Startup sound
 
-कोई थीम login करने पर ध्वनि से आपका स्वागत कर सकती है। अपनी थीम की root में लगभग दो सेकंड की `startup.mp3`, `startup.ogg` या `startup.wav` जोड़ें; ढाई सेकंड से आगे का हिस्सा काट दिया जाता है। Startup sounds तब तक बंद रहती हैं जब तक आप उन्हें _Appearance > Sounds > Startup_ के तहत चालू नहीं करते, जो वर्तमान थीम की ध्वनि भी बजाता है ताकि आप उसे सुन सकें। इसे फिर से सुनने के लिए, `omarchy theme startup sound play` चलाएँ।
+Theme login करने पर किसी sound के साथ आपका स्वागत कर सकता है। अपने theme के root में लगभग दो seconds का `startup.mp3`, `startup.ogg` या `startup.wav` जोड़ें; ढाई seconds से आगे का कोई भी हिस्सा काट दिया जाता है। Startup sounds तब तक बंद रहते हैं जब तक आप उन्हें _Appearance > Sounds > Startup_ के तहत चालू न करें, जो current theme की sound भी बजाता है ताकि आप उसे सुन सकें। उसे फिर से सुनने के लिए, `omarchy theme startup sound play` चलाएं।
 
-### आइकन, कर्सर, एक स्क्रीनसेवर और फ़ॉन्ट
+### Icons, cursors, एक screensaver और fonts
 
-कोई थीम रंगों से आगे जाकर इनमें से प्रत्येक की अपनी चीज़ ला सकती है। वे तब दिखाई देती हैं जब आपकी थीम चालू होती है, और लोगों ने खुद जो चुना था वह अगली थीम के साथ वापस आ जाता है:
+Theme colors से आगे बढ़कर इनमें से हर चीज़ के अपने versions भी ला सकता है। वे तब तक दिखते हैं जब तक आपका theme चालू है, और लोगों ने खुद जो चुना था वो अगले theme के साथ वापस आ जाता है:
 
-- `icons/` में app icons होते हैं, जो [किसी icon set](39-themes.md) की तरह व्यवस्थित होते हैं। Omarchy के पास पहले से मौजूद किसी set का उपयोग करने के लिए, इसके बजाय उसका नाम `theme.toml` में दें: `[icons]` के तहत `name = "Cutout"`।
-- `cursors/` में mouse cursors होते हैं, जो किसी cursor set की तरह व्यवस्थित होते हैं।
-- `screensaver/` में एक `screensaver.mp4` होता है जो loop होता है, या graphics card द्वारा बनाए जाने के लिए एक `screensaver.frag` shader होता है।
-- `fonts/` में bar, menus और notifications के लिए fonts होते हैं। `family`, font का नाम, और `file`, फ़ोल्डर में उसकी फ़ाइल, किसी एक को चुनते हैं: `colors.toml` वाली थीम के लिए `shell.toml` में `[font]` के तहत, या `theme.toml` वाली थीम के लिए `[shell.font]` के तहत, जो पूरी थीम रखती है और `colors.toml` की जगह ले लेती है। terminal लोगों द्वारा चुना गया font ही रखता है, जब तक कि किसी `theme.toml` में `[terminal]` के तहत कोई `font` न हो।
+- `icons/` में app icons होते हैं, जो [icon set](39-themes.md) की तरह रखे जाते हैं। Omarchy के पास पहले से मौजूद किसी set का इस्तेमाल करने के लिए, इसके बजाय उसे `theme.toml` में नाम दें: `[icons]` के तहत `name = "Cutout"`। दोनों होने पर, आपके icons उस set के ऊपर जाते हैं।
+- `cursors/` में mouse cursors होते हैं, जो cursor set की तरह रखे जाते हैं।
+- `screensaver/` में एक `screensaver.mp4` होता है जो loop होता है, या एक `screensaver.frag` shader होता है जिसे graphics card बनाता है।
+- `fonts/` में bar, menus और notifications के लिए fonts होते हैं। `family`, font का नाम, और `file`, फ़ोल्डर में उसकी फ़ाइल, एक को चुनते हैं: `colors.toml` वाले theme के लिए `shell.toml` में `[font]` के तहत, या `theme.toml` वाले theme के लिए `[shell.font]` के तहत, जो पूरे theme को रखता है और `colors.toml` की जगह लेता है। Terminal लोगों द्वारा चुना गया font ही रखता है, जब तक कि `theme.toml` में `[terminal]` के तहत कोई `font` न हो।
 
-### उन apps को थीम करना जिन्हें Omarchy कवर नहीं करता
+### उन apps को theme करना जिन्हें Omarchy cover नहीं करता
 
-यदि आप ऐसे app का उपयोग करते हैं जो ऊपर की सूची में नहीं है, तो आप template के साथ Omarchy को खुद उसे थीम करना सिखा सकते हैं। `~/.config/omarchy/themed/` में एक फ़ाइल डालें जिसका नाम उसके द्वारा बनाए जाने वाले config के नाम पर हो और उसमें `.tpl` extension हो, और config को placeholders के रूप में `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` से लेकर `{{ color15 }}` तक, और palette के बाकी हिस्सों के साथ लिखें। हर बार जब आप थीम बदलते हैं, फ़ाइल उस थीम के रंगों के साथ फिर से बन जाती है।
+अगर आप कोई ऐसा app इस्तेमाल करते हैं जो ऊपर दी गई list में नहीं है, तो आप template के साथ Omarchy को खुद उसे theme करना सिखा सकते हैं। `~/.config/omarchy/themed/` में एक फ़ाइल डालें जिसका नाम उसके द्वारा generate किए जाने वाले config के नाम पर हो और उसमें `.tpl` extension हो, और config को `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` से लेकर `{{ color15 }}` तक, और palette के बाकी हिस्सों को placeholders के रूप में लिखकर बनाएं। हर बार जब आप themes switch करते हैं, फ़ाइल उस theme के colors के साथ फिर से generate हो जाती है।
 
-उस फ़ोल्डर में copy करने के लिए पूरी तरह commented `alacritty.toml.tpl.sample` मौजूद है। इसमें हर वह variable सूचीबद्ध है जिसका आप उपयोग कर सकते हैं, साथ ही उन apps के लिए `_strip` और `_rgb` modifiers भी हैं जो अपने रंग बिना `#` के या decimal RGB के रूप में चाहते हैं। आपके templates को Omarchy के अपने templates से ज़्यादा प्राथमिकता मिलती है, इसलिए आप इसका उपयोग यह बदलने के लिए भी कर सकते हैं कि किसी built-in app को कैसे थीम किया जाए।
+उस फ़ोल्डर में पूरी तरह commented `alacritty.toml.tpl.sample` है जिससे आप copy कर सकते हैं। इसमें हर वो variable सूचीबद्ध है जिसका आप इस्तेमाल कर सकते हैं, साथ ही उन apps के लिए `_strip` और `_rgb` modifiers भी हैं जो अपने colors को `#` के बिना या decimal RGB के रूप में चाहते हैं। आपके templates को Omarchy के अपने templates से ज़्यादा priority मिलती है, इसलिए आप इसका इस्तेमाल किसी built-in app के theme होने के तरीके को override करने के लिए भी कर सकते हैं।
 
-### अपनी थीम बाँटना
+### अपना theme distribute करना
 
-अपनी थीम साझा करने के लिए, उसे GitHub जैसे किसी public git server पर रखें। फिर लोग उस URL के साथ Omarchy menu (`Super + Space`) में _Appearance > Theme > Install_ का उपयोग करके उसे install कर सकते हैं।
+अपना theme share करने के लिए, उसे GitHub जैसे किसी public git server पर रखें। फिर लोग Omarchy menu (`Super + Space`) में _Appearance > Theme > Install_ का इस्तेमाल करके उस URL के साथ उसे install कर सकते हैं।
 
-repo का नाम `omarchy-[themename]-theme` रखें, और installation के बाद थीम थीम चुनने के menu में सही ढंग से केवल `[themename]` के रूप में दिखाई देती है। वह `[themename]` थीम की directory का नाम बन जाता है, इसलिए इसके लिए नियम हैं:
+Repo का नाम `omarchy-[themename]-theme` रखें, और installation के बाद theme selection menu में theme सही तरीके से सिर्फ़ `[themename]` के रूप में दिखेगा। वो `[themename]` theme का directory name बन जाता है, इसलिए इसके लिए नियम हैं:
 
-- इसकी शुरुआत किसी अक्षर, अंक, या underscore से होनी चाहिए।
-- बाकी हिस्से में अक्षर, अंक, `.`, `_`, `+`, और `-` हो सकते हैं।
-- बड़े अक्षर आपके लिए छोटे अक्षरों में बदल दिए जाते हैं।
-- इसके अलावा कुछ भी, जैसे space, quote, या कोई गैर-अंग्रेज़ी वर्ण, install के समय अस्वीकार कर दिया जाता है।
+- इसकी शुरुआत किसी letter, digit या underscore से होनी चाहिए।
+- बाकी हिस्से में letters, digits, `.`, `_`, `+` और `-` हो सकते हैं।
+- Capitals आपके लिए lowercase कर दिए जाते हैं।
+- बाकी कुछ भी, जैसे space, quote या non-English character, install के समय मना कर दिया जाता है।
 
-इसलिए `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, और `omarchy-c++-theme` सभी ठीक से install होते हैं।
+इसलिए `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` और `omarchy-c++-theme` सभी ठीक से install हो जाते हैं।
 
-आप [omarchy-site repo](https://github.com/omacom-io/omarchy-site) को pull request भेजकर अपनी थीम को [अतिरिक्त थीम पेज](https://omarchy.org/themes/) पर जुड़वा सकते हैं।
+आप [omarchy-site repo](https://github.com/omacom-io/omarchy-site) को pull request भेजकर अपने theme को [extra themes page](https://omarchy.org/themes/) में जुड़वा सकते हैं।
 
-### एक installed थीम में क्या हो सकता है
+### Installed theme में क्या हो सकता है
 
-किसी की थीम install करने से आपका desktop कैसा दिखता है यह बदलना चाहिए, यह कभी नहीं कि वह क्या चलाता है। इसलिए Omarchy दोनों तरह की थीमों के साथ अलग व्यवहार करता है:
+किसी के theme को install करने से आपके desktop का look बदलना चाहिए, कभी भी वो नहीं जो वो चलाता है। इसलिए Omarchy दोनों तरह के themes के साथ अलग-अलग व्यवहार करता है:
 
-- **`~/.config/omarchy/themes` में खुद लिखी गई थीम** में जो चाहें रख सकते हैं। यह आपकी machine और आपकी फ़ाइल है, और Omarchy इसका सब कुछ लागू करता है।
-- **`omarchy theme install` के साथ किसी और के repo से installed थीम** वह सब कुछ रखती है जो रंग है, और उन मुट्ठी भर फ़ाइलों को खो देती है जो आपकी machine पर code चलातीं।
+- **`~/.config/omarchy/themes` में खुद आपके द्वारा लिखा गया theme** उसमें जो चाहे रख सकता है। यह आपकी machine और आपकी फ़ाइल है, और Omarchy इसका सारा हिस्सा apply करता है।
+- **`omarchy theme install` के साथ किसी और के repo से install किया गया theme** वो सब कुछ रखता है जो color है, और उन मुट्ठी भर फ़ाइलों को खो देता है जो आपकी machine पर code चलातीं।
 
-installed थीम से क्या हटाया जाता है, और क्यों:
+Installed theme से क्या हटाया जाता है, और क्यों:
 
 | File | इसे क्यों हटाया जाता है |
 | --- | --- |
-| कोई भी `.lua` फ़ाइल | थीम की `hyprland.lua` वह Lua है जिसे आपका compositor login पर चलाता है |
-| terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | terminal config उस program का नाम बताता है जिसे आपका terminal शुरू करता है |
+| कोई भी `.lua` फ़ाइल | Theme की `hyprland.lua` वो Lua है जिसे आपका compositor login पर चलाता है |
+| Terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Terminal config उस program का नाम बताता है जिसे आपका terminal शुरू करता है |
 | `vscode.json` | यह install किए जाने वाले VSCode extension का नाम बताता है |
 
-जब तक थीम में `theme.toml` न हो, बाकी सब कुछ ठीक उसी तरह काम करता है जैसा थीम लेखक ने लिखा था: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, backgrounds, previews, और कोई भी icons, cursors, screensaver और fonts सभी रखे जाते हैं। केवल जो हटाया गया था वही आपकी machine पर `colors.toml` से फिर से बनाया जाता है। इसलिए यदि आप कोई थीम बाँट रहे हैं, तो उसे उन फ़ाइलों के इर्द-गिर्द न बनाएँ। इसके बजाय वही लुक `theme.toml` में डालें, और वे उसे install करने वाले हर व्यक्ति के लिए काम करेंगे।
+जब तक theme में `theme.toml` न हो, बाकी सब कुछ ठीक वैसा ही काम करता है जैसा theme author ने लिखा था: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, backgrounds, previews, और कोई भी icons, cursors, screensaver और fonts सभी रखे जाते हैं। सिर्फ़ जो हटाया गया था वही आपकी machine पर `colors.toml` से फिर से generate होता है। इसलिए अगर आप theme distribute कर रहे हैं, तो उसे उन फ़ाइलों के इर्द-गिर्द न बनाएं। इसके बजाय वही looks `theme.toml` में रखें, और वे हर उस व्यक्ति के लिए काम करेंगे जो उसे install करता है।
 
-Omarchy दोनों तरहों को इससे अलग पहचानता है कि थीम के अंदर उसका अपना git repo है या नहीं, जो `omarchy theme install` clone करने पर पीछे छोड़ जाता है।
+Omarchy दोनों तरहों को इससे अलग पहचानता है कि theme के अंदर उसका अपना git repo है या नहीं, जो वही है जो `omarchy theme install` clone करते समय पीछे छोड़ देता है।
 
-## पूरी थीम के लिए एक फ़ाइल
+## पूरे theme के लिए एक फ़ाइल
 
-एक `theme.toml` सब कुछ रख सकती है: रंग, terminals कितने पारदर्शी हैं, windows का layout, gaps, कोने, shadows, animations, titlebars और picture frames, bar, menu और panels, mouse cursors, और About में logo। यह bar, dock और desktop पर icons को भी व्यवस्थित कर सकती है, और जब आप दूसरी थीम पर जाते हैं तो आपकी अपनी व्यवस्था वापस आ जाती है। फिर केवल तस्वीरें उसके बगल में रहती हैं, और पुरानी फ़ाइलों को नज़रअंदाज़ कर दिया जाता है। यह थीम के light और dark संस्करण भी रख सकती है:
+`theme.toml` सब कुछ रख सकता है: colors, terminals कितने see-through हैं, windows का layout, gaps, corners, shadows, animations, titlebars और picture frames, bar, menu और panels, mouse cursors, और About में logo। यह bar, dock और desktop पर icons को arrange भी कर सकता है, और जब आप किसी दूसरे theme पर switch करते हैं तो आपके अपने वापस आ जाते हैं। फिर सिर्फ़ pictures उसके बगल में रहती हैं, और पुरानी फ़ाइलों को ignore कर दिया जाता है। यह theme के light और dark version को भी रख सकता है:
 
 ```toml
 [theme]
@@ -108,4 +108,4 @@ accent = "#2e7de9"
 # and the rest of the palette
 ```
 
-`omarchy theme mode light` और `omarchy theme mode dark` के साथ उनके बीच स्विच करें। [हर setting यहाँ सूचीबद्ध है](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml)।
+`omarchy theme mode light` और `omarchy theme mode dark` के साथ उनके बीच switch करें। [हर setting यहाँ सूचीबद्ध है](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml)।

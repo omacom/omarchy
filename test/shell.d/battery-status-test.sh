@@ -307,6 +307,7 @@ sleep_env=(
   OMARCHY_UPTIME_PATH="$hwdb_dir/uptime"
   OMARCHY_PMC_DEBUG_PATH="$hwdb_dir/no-pmc"
   OMARCHY_AMD_PMC_DEBUG_PATH="$hwdb_dir/no-amd"
+  OMARCHY_QCOM_STATS_DEBUG_PATH="$hwdb_dir/no-qcom"
 )
 
 env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
@@ -451,10 +452,11 @@ usbc_env=(
   OMARCHY_SLEEP_STATE_DIR="$usbc_dir/sleep-state"
   OMARCHY_MEM_SLEEP_PATH="$usbc_dir/mem_sleep"
   OMARCHY_UPTIME_PATH="$usbc_dir/uptime"
-  OMARCHY_SUSPEND_STATS_PATH="$usbc_dir/no-stats"
+  OMARCHY_SUSPEND_STATS_PATH="$usbc_dir/suspend_stats"
   OMARCHY_CPUIDLE_PATH="$usbc_dir/no-cpuidle"
   OMARCHY_PMC_DEBUG_PATH="$usbc_dir/no-pmc"
   OMARCHY_AMD_PMC_DEBUG_PATH="$usbc_dir/no-amd"
+  OMARCHY_QCOM_STATS_DEBUG_PATH="$usbc_dir/qcom_stats"
 )
 env "${usbc_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
 printf '4600.00 0.00\n' >"$usbc_dir/uptime"
@@ -496,6 +498,48 @@ env "${usbc_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" po
 grep -Fx $'ac_plugged\t1' "$usbc_dir/sleep-run/last-sleep" >/dev/null || fail "USB-PD PPS (online=2) marks sleep as ac_plugged=1" "$(cat "$usbc_dir/sleep-run/last-sleep")"
 pps_hold_out=$(OMARCHY_POWER_SUPPLY_PATH="$usbc_dir/power" OMARCHY_SLEEP_RUN_DIR="$usbc_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$usbc_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$usbc_dir/bat-state" PATH="$usbc_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'state\tholding' <<<"$pps_hold_out" >/dev/null || fail "USB-PD PPS (online=2) counts as AC online for charge holding" "$pps_hold_out"
+
+# Reuse the unplugged Qualcomm battery for 1000-second sleeps. CXSD ticks at 19.2 MHz.
+printf '0\n' >"$usbc_dir/power/qcom-battmgr-usb/online"
+printf 'Discharging\n' >"$usbc_dir/power/qcom-battmgr-bat/status"
+mkdir "$usbc_dir/qcom_stats" "$usbc_dir/suspend_stats"
+cxsd_sleep() {
+  local mode=$1 seconds=$2 expected=$3
+  local cxsd="$usbc_dir/qcom_stats/cxsd" hook="$ROOT/default/systemd/system-sleep/omarchy-sleep-stats"
+  printf '[%s]\n' "$mode" >"$usbc_dir/mem_sleep"
+  printf '1000.00 0.00\n' >"$usbc_dir/uptime"
+  if [[ $seconds == "missing" ]]; then
+    rm -f "$cxsd"
+  else
+    printf 'Count: 10\nAccumulated Duration: 100000000000\n' >"$cxsd"
+  fi
+  env "${usbc_env[@]}" "$hook" pre suspend
+  printf '2000.00 0.00\n' >"$usbc_dir/uptime"
+  if [[ -f $cxsd ]]; then
+    printf 'Count: 11\nAccumulated Duration: %s\n' "$(( 100000000000 + seconds * 19200000 ))" >"$cxsd"
+  fi
+  env "${usbc_env[@]}" "$hook" post suspend
+  grep -Fx $'cxsd_pct\t'"$expected" "$usbc_dir/sleep-run/last-sleep" >/dev/null || fail "$mode with $seconds seconds of CXSD expected '$expected'" "$(cat "$usbc_dir/sleep-run/last-sleep")"
+}
+
+cxsd_sleep deep 986 99
+printf '0\n' >"$usbc_dir/suspend_stats/last_hw_sleep"
+cxsd_sleep s2idle 950 95
+cxsd_out=$(env "${usbc_env[@]}" PATH="$usbc_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_cxsd\t95%' <<<"$cxsd_out" >/dev/null || fail "zero last_hw_sleep does not mask CXSD" "$cxsd_out"
+! grep -q '^sleep_s0ix' <<<"$cxsd_out" || fail "CXSD is not S0ix" "$cxsd_out"
+printf '600000000\n' >"$usbc_dir/suspend_stats/last_hw_sleep"
+cxsd_sleep s2idle 950 ""
+grep -Fx $'s0ix_pct\t60' "$usbc_dir/sleep-run/last-sleep" >/dev/null || fail "positive s2idle residency takes priority"
+cxsd_sleep deep 986 99
+rm "$usbc_dir/sleep-run/last-sleep"
+cxsd_out=$(env "${usbc_env[@]}" PATH="$usbc_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_cxsd\t99%' <<<"$cxsd_out" >/dev/null || fail "persistent history preserves deep CXSD" "$cxsd_out"
+rm "$usbc_dir/suspend_stats/last_hw_sleep"
+cxsd_sleep s2idle 1020 100
+cxsd_sleep s2idle 1200 ""
+cxsd_sleep s2idle -1 ""
+cxsd_sleep s2idle missing ""
 rm -rf "$usbc_dir"
 pass "omarchy-sleep-stats tracks battery drain, detects USB-C AC, clamps wrapped S0ix, and falls back across AC/short sleeps"
 

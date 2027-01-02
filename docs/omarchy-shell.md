@@ -110,7 +110,7 @@ The clock's `WallClock` moves only on its next whole-minute tick (whole-second w
 
 `OnClockChange=yes` makes the user manager wait on a `timerfd` created with `TFD_TIMER_CANCEL_ON_SET`. The kernel cancels that timerfd when `CLOCK_REALTIME` jumps against `CLOCK_MONOTONIC`, which a resume from suspend, an NTP step, `settimeofday` and `timedatectl set-time` all do. `OnTimezoneChange=yes` fires when `/etc/localtime` is replaced or relinked, which `timedatectl set-timezone` and `ln -sf` both do. The timer starts the service, which runs `omarchy-shell -q omarchy.clock resync`, and the same for `lock`, whose clock a theme can turn on.
 
-`resync` makes the label's `WallClock` and the calendar's re-read the time and arm their next tick from now. Unlike `refresh`, it leaves a month the user is browsing in the calendar where it is. A plugin with a clock of its own can register an IPC method that does the same and have a user unit call it.
+`resync` (and session unlock in `shell.qml`) calls `ClockSync.resync()`, which notifies every live `WallClock` — the bar clock, the calendar, the lock screen clock, the desktop widgets clock, and any plugin that uses `WallClock` — to re-read the time and arm its next tick from now. `omarchy.clock refresh` also broadcasts `ClockSync.resync()` before refreshing the bar widget and resetting the calendar to today; `resync` alone leaves a month the user is browsing in the calendar where it is. A plugin that uses `WallClock` gets these resyncs automatically without wiring its own IPC or user unit.
 
 ## Elsewhen
 

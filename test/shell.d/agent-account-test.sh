@@ -436,6 +436,14 @@ mv "$mock_bin/grok" "$test_tmp/grok-aside"
 if PATH="$foreign/:$foreign:$cli_only_path" omarchy-install-ai-cli --check grok; then
   fail "another home's dispatcher doesn't make its CLI installed"
 fi
+# Nor is a shim mise has no active version for.
+mkdir -p "$test_tmp/mise/shims"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/mise/shims/mise"
+chmod +x "$test_tmp/mise/shims/mise"
+ln -s mise "$test_tmp/mise/shims/grok"
+if PATH="$test_tmp/mise/shims:$cli_only_path" omarchy-install-ai-cli --check grok; then
+  fail "a dead mise shim doesn't make its CLI installed"
+fi
 PATH="$foreign/:$foreign:$cli_only_path" omarchy-agent-account-dispatch grok
 [[ ! -e $dispatchers/grok ]] || fail "another home's dispatcher doesn't get a CLI a dispatcher"
 mv "$test_tmp/grok-aside" "$mock_bin/grok"
@@ -802,6 +810,7 @@ done
 ln -s /usr/bin/true "$lazy_bin/herdr"
 cat >"$lazy_bin/mise" <<SH
 #!/bin/bash
+[[ \${0##*/} == "mise" && \$1 == "which" ]] && exit 0
 echo "run codex \$1" >>"$test_tmp/lazy-log"
 exec "$mock_bin/codex" "\$@"
 SH
@@ -973,7 +982,7 @@ pass "cancelling a sign-in stops the login and cleans up"
 
 # The desktop app needs a sign-in of its own, so a first one says so up front
 # and its card becomes the way on to the app. An app that's already signed in
-# leaves the usual card, and a sign-in that fails takes its own down.
+# is only offered, and a sign-in that fails takes its own down.
 two="$test_tmp/two"
 mkdir -p "$two/bin"
 printf '#!/bin/bash\nexit 0\n' >"$two/bin/omarchy-pkg-present"
@@ -994,9 +1003,59 @@ first_sign_in in u-two sessionKey || fail "a first Claude sign-in with the app s
 if grep -qE -- "^-p |^-r 7 " "$notifications"; then
   fail "a desktop app that's signed in needs no second step" "$(cat "$notifications")"
 fi
+grep -q -- "^--sticky .*--action .* omarchy-agent-desktop claude --action .* --cli$" "$notifications" ||
+  fail "a signed-in desktop app is still offered beside the CLI" "$(cat "$notifications")"
 if first_sign_in failed ""; then fail "a sign-in that doesn't finish fails"; fi
 grep -q "^shell -q notifications dismissId 7$" "$notifications" || fail "a failed sign-in takes its card down" "$(cat "$notifications")"
 pass "a first Claude sign-in leads on to the desktop app's"
+
+# Grok has two apps, each with a sign-in of its own. The card offers the
+# ones still signed out, and opening one leaves a card for the other.
+grok_sign_in() {
+  : >"$notifications"
+  env -u XDG_CONFIG_HOME HOME="$two/$1" XDG_STATE_HOME="$two/$1/state" PATH="$two/bin:$PATH" \
+    omarchy-agent-account-add --events grok </dev/null >/dev/null 2>&1
+}
+build_signed_in() {
+  mkdir -p "$two/$1/.config/Cursor/User/globalStorage"
+  sqlite3 "$two/$1/.config/Cursor/User/globalStorage/state.vscdb" \
+    "CREATE TABLE ItemTable (key TEXT, value BLOB); INSERT INTO ItemTable VALUES ('cursorAuth/accessToken', 'token')"
+}
+bot_account() {
+  mkdir -p "$two/$1/.config/Grok Bot"
+  jq -n --argjson active "$2" '{"cursor-accounts": ({active: $active, accounts: {}} | tojson)}' >"$two/$1/.config/Grok Bot/sand-secrets.json"
+}
+mkdir -p "$two"/grok-{out,build,in}
+bot_account grok-out null
+grok_sign_in grok-out || fail "a first Grok sign-in with both apps signed out finishes"
+grep -q -- "^-r 7 .* omarchy-agent-grok-step cursor grok-bot --action .* omarchy-agent-grok-step grok-bot cursor --action .* --cli$" "$notifications" ||
+  fail "a first Grok sign-in leads on to both apps" "$(cat "$notifications")"
+build_signed_in grok-build
+grok_sign_in grok-build || fail "a first Grok sign-in with Grok Build signed in finishes"
+! grep -q "grok-step cursor" "$notifications" &&
+  grep -q -- "^-r 7 .* omarchy-agent-grok-step grok-bot --action .* --cli$" "$notifications" ||
+  fail "a Grok app that's signed in isn't offered" "$(cat "$notifications")"
+build_signed_in grok-in
+bot_account grok-in '"me"'
+grok_sign_in grok-in || fail "a first Grok sign-in with both apps signed in finishes"
+if grep -qE -- "^-p |^-r 7 " "$notifications"; then
+  fail "Grok apps that are signed in need no more steps" "$(cat "$notifications")"
+fi
+pass "a first Grok sign-in leads on to the apps still signed out"
+
+printf '#!/bin/bash\n[[ $1 != -p ]] || exit 1\necho "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n' >"$two/bin/omarchy-notification-send"
+grok_sign_in grok-retry && grep -q -- "^--sticky .*grok-step cursor grok-bot --action .*grok-step grok-bot cursor" "$notifications" ||
+  fail "a missed first notification still offers both Grok apps" "$(cat "$notifications")"
+first_sign_in claude-retry u-two && grep -qF "$(omarchy-i18n agents.appNeedsLogin "Claude Desktop")" "$notifications" ||
+  fail "a missed first notification still explains the Claude Desktop login" "$(cat "$notifications")"
+pass "desktop sign-in guidance survives a failed first notification"
+
+printf '#!/bin/bash\nexit 1\n' >"$two/bin/omarchy-notification-send"
+printf '#!/bin/bash\necho "$*"\n' >"$two/bin/omarchy-launch-app"
+chmod +x "$two/bin/omarchy-launch-app"
+[[ $(PATH="$two/bin:$PATH" omarchy-agent-grok-step cursor grok-bot) == "-- gtk-launch cursor.desktop" ]] ||
+  fail "Grok Build opens even when the Grok Bot notification fails"
+pass "a failed follow-up notification still opens the chosen Grok app"
 
 # ------------------------------------------------------------------ one account
 

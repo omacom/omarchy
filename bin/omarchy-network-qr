@@ -61,7 +61,11 @@ escape_wifi_qr() {
   printf '%s' "$value"
 }
 
-if [[ -n $key_management && $key_management != "none" ]]; then
+if [[ $key_management == "owe" ]]; then
+  # NetworkManager can retain keys from a profile's previous security mode.
+  password=""
+  security=nopass
+elif [[ -n $key_management && $key_management != "none" ]]; then
   [[ -n $password ]] || { echo "Could not read the Wi-Fi password" >&2; exit 1; }
   security=WPA
 elif [[ -n $wep_key ]]; then

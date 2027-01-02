@@ -7,6 +7,7 @@ source "$(dirname "$0")/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+export OMARCHY_PATH=/usr/share/omarchy
 stub_bin="$test_tmp/bin"
 mkdir -p "$stub_bin"
 

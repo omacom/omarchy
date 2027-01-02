@@ -5,6 +5,7 @@
 set -e
 
 echo "Installing Muse..."
-omarchy-webapp-install "Muse" "https://muse.ai" ""
+omarchy-webapp-install "Muse" "https://muse.ai" "" >/dev/null ||
+  omarchy-webapp-install "Muse" "https://muse.ai" "muse"
 
 setsid omarchy-launch-webapp "https://muse.ai" >/dev/null 2>&1 &

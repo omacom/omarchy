@@ -145,12 +145,16 @@ func (s *requests) answer(name string, args []string) object {
 func serveRequests(onScreen bool) error {
 	serving, quiet = true, 30*time.Millisecond // a window that opens later is told of with the next answer
 	s := &requests{onScreen: onScreen}
-	out := json.NewEncoder(os.Stdout)
+	return s.serve(os.Stdin, os.Stdout)
+}
+
+func (s *requests) serve(input io.Reader, output io.Writer) error {
+	out := json.NewEncoder(output)
 	out.SetEscapeHTML(false)
-	if err := out.Encode(object{"ready": true, "foreground": onScreen}); err != nil {
+	if err := out.Encode(object{"ready": true, "foreground": s.onScreen}); err != nil {
 		return nil // whoever asked is gone
 	}
-	in := bufio.NewReaderSize(os.Stdin, longestRequest)
+	in := bufio.NewReaderSize(input, longestRequest+1) // room for the newline or to detect EOF at the limit
 	for {
 		line, err := in.ReadSlice('\n')
 		long := err == bufio.ErrBufferFull
