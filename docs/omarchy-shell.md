@@ -60,6 +60,8 @@ A third-party replacement bar can render registered widget components, but widge
 
 A bar widget with a panel exposes `open()`, `close()`, and `opened`. One whose hardware can be missing also sets `panelAvailable`, as Bluetooth and Power do, so the menu does not offer a panel with nothing in it.
 
+An optional top-level `postEnable` string is printed after `omarchy plugin enable` (and after `omarchy plugin add --enable`). It is display-only: control bytes are stripped, and the text is never executed.
+
 Full schema: [`shell/services/PluginRegistry.qml`](../shell/services/PluginRegistry.qml).
 
 ## Installing a third-party plugin
