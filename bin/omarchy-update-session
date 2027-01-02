@@ -923,7 +923,6 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
     update_transcript_fields(state, transcript_path, run_dir / "transcript-tail.log")
     if not state["tailLines"]:
         state["tailLines"] = ["Update session exited unexpectedly."]
-    apply_boot_markers(state)
 
     if state.get("cancelled"):
         if pane and not pane["attached"]:
@@ -945,6 +944,8 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
     elif state.get("doneSeen") and not state.get("failedStage") and not state.get("bootUnverified"):
         exit_code = 0
     finalize_state(state, exit_code)
+    # An inherited marker blocks reboot without turning a clean run into a failed one.
+    apply_boot_markers(state)
     publish_state(root, run_dir, state)
     if pane and not pane["attached"]:
         tmux_cmd(run_dir / "tmux.sock", "kill-server")

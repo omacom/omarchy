@@ -1315,6 +1315,13 @@ def initramfs_warning():
     assert not status_after_repair["initramfsWarning"], f"reboot stayed blocked after pre-existing external marker was repaired: {status_after_repair}"
     assert reboots(), "reboot did not unblock after pre-existing external initramfs-warning was repaired"
 
+    (shared / "boot-unverified").touch()
+    live.start(retry)
+    state = live.wait("inherited boot warning", lambda s: s["status"] in ("complete", "failed"))
+    assert state["bootUnverified"] and not reboots(), "ignored an inherited boot verification warning"
+    (shared / "boot-unverified").unlink()
+    assert reboots(), "an inherited boot verification warning outlived the repair"
+
     # A GUI run that already persisted a scoped shared initramfs-warning must NOT have
     # read_events recreate an empty private marker (which analyze-logs treats as wildcard '*').
     private_initramfs = live.dir / "state/omarchy/initramfs-warning"
