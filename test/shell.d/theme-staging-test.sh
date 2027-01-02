@@ -179,7 +179,7 @@ mkdir -p "$themes/ristretto/unpacked"
 write_colors "$themes/ristretto/colors.toml"
 echo "$marker" >"$themes/ristretto/unpacked/icons"
 set_theme ristretto || fail "a user's colors apply over a stock theme.toml" "$(cat "$test_tmp/stderr")"
-grep -q '#7aa2f7' "$(staged colors.toml)" && [[ $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's colors go over a stock theme.toml, and nothing unchecked with them"
+grep -q '#7aa2f7' "$(staged colors.toml)" && grep -q 'RistrettoStripes.ttf' "$(staged unpacked/shell.json)" && [[ ! -e $(staged unpacked/icons) ]] || fail "a user's colors go over a stock theme.toml, and nothing unchecked with them"
 rm -r "$themes/ristretto"
 
 mkdir -p "$themes/bound/backgrounds/dark" "$themes/bound/icons"
