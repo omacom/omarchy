@@ -339,6 +339,25 @@ fi
 [[ ! -e $settings_file ]] || fail "monitor persist saves nothing when it refuses"
 pass "monitor persist refuses a setting that would misconfigure the monitor"
 
+# Runs a command that can create files but not write a byte to them.
+with_full_disk() (
+  trap '' XFSZ
+  ulimit -f 0
+  "$@" 2>/dev/null
+)
+
+# The new file replaces the one with every monitor's settings, so it only may
+# once it is whole.
+fresh
+printf '%s\t%s\t%s\t%s\t%s\n' "2560x1440@144" "0x0" "1" "0" "Some other monitor" >"$settings_file"
+cp "$settings_file" "$test_tmp/old-settings"
+if HOME="$home_dir" PATH="$stub_bin:$ROOT/bin:$PATH" with_full_disk "$ROOT/bin/omarchy-hyprland-monitor-persist" eDP-1 2; then
+  fail "monitor persist reports settings it couldn't save"
+fi
+cmp -s "$settings_file" "$test_tmp/old-settings" || fail "monitor persist keeps the saved settings when the disk is full" "actual: $(<"$settings_file")"
+! compgen -G "$settings_file.*" >/dev/null || fail "monitor persist leaves no temporary file"
+pass "monitor persist keeps every monitor's settings when the disk is full"
+
 # An older monitors.lua gets the new template on top and keeps everything that
 # isn't one of Omarchy's own lines, exactly as written: rules, changed values,
 # block comments, conditionals.
@@ -390,6 +409,24 @@ hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
 hl.config({ misc = { vrr = 0 } })
 LUA
 cp "$monitor_lua" "$test_tmp/old-monitors.lua"
+# Fail each cat separately so a later failure can't mask a missed template error.
+for failure in cp "cat $template" "cat -s" sed chmod mv; do
+  tool=${failure%% *}
+  if [[ $tool == "cat" ]]; then
+    printf '#!/bin/bash\n[[ $1 != %q ]] && exec /usr/bin/cat "$@"\n' "${failure#cat }" >"$stub_bin/cat"
+    chmod +x "$stub_bin/cat"
+  else
+    ln -s /usr/bin/false "$stub_bin/$tool"
+  fi
+  if run_upgrade 2>/dev/null; then
+    fail "monitors upgrade reports a monitors.lua it couldn't write ($failure)"
+  fi
+  rm "$stub_bin/$tool"
+  cmp -s "$monitor_lua" "$test_tmp/old-monitors.lua" && [[ $(ls "${monitor_lua%/*}") == "monitors.lua" ]] ||
+    fail "monitors upgrade keeps monitors.lua when it can't write a new one ($failure)" "actual: $(<"$monitor_lua")"
+done
+pass "monitors upgrade keeps an older monitors.lua when it can't write a new one"
+
 run_upgrade
 head -n "$(wc -l <"$template")" "$monitor_lua" | cmp -s - "$template" || fail "monitors upgrade puts the new template on top" "$(<"$monitor_lua")"
 expected='hl.monitor({ output = "DP-1", mode = "5120x2880@60", position = "0x0", scale = 2 })

@@ -39,7 +39,8 @@ identity=$(omarchy-hyprland-monitor-identity "$output")
 
 mkdir -p "${settings%/*}"
 touch "$settings"
-tmp=$(mktemp "$settings.XXXXXX")
+tmp=$(mktemp "$settings.XXXXXX") || exit 1
+trap 'rm -f "$tmp"' EXIT
 awk -F'\t' -v OFS='\t' -v identity="$identity" -v mode="$mode" -v position="$position" -v scale="$scale" -v transform="$transform" '
   $NF == identity {
     if (mode == "") mode = $1
@@ -49,8 +50,12 @@ awk -F'\t' -v OFS='\t' -v identity="$identity" -v mode="$mode" -v position="$pos
   }
   { print }
   END { print mode, position, scale, transform, identity }
-' "$settings" >"$tmp"
-mv "$tmp" "$settings"
+' "$settings" >"$tmp" && mv "$tmp" "$settings" || {
+  # A full disk leaves the new file short, and it holds every monitor's settings.
+  echo "Couldn't save the monitor settings, so the saved ones are left as they were" >&2
+  exit 1
+}
+trap - EXIT
 
 # Saving never moves a monitor: the command that saved applies the change, in
 # an order that keeps monitors from overlapping. This only brings GDK_SCALE up
