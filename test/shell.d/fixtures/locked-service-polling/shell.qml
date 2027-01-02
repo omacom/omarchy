@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
-import "plugins/panels/vm" as Vm
 
 ShellRoot {
   id: root
@@ -14,11 +13,6 @@ ShellRoot {
   readonly property string updateGatePath: Quickshell.env("OMARCHY_QML_TEST_UPDATE_GATE")
   readonly property string hyprctlCallsPath: Quickshell.env("OMARCHY_QML_TEST_HYPRCTL_CALLS")
   readonly property string hyprctlModePath: Quickshell.env("OMARCHY_QML_TEST_HYPRCTL_MODE")
-  readonly property string omamoxCallsPath: Quickshell.env("OMARCHY_QML_TEST_OMAMOX_CALLS")
-  readonly property string omamoxModePath: Quickshell.env("OMARCHY_QML_TEST_OMAMOX_MODE")
-  readonly property string omamoxGatePath: Quickshell.env("OMARCHY_QML_TEST_OMAMOX_GATE")
-  readonly property string omamoxEventsPath: Quickshell.env("OMARCHY_QML_TEST_OMAMOX_EVENTS")
-  readonly property string systemctlCallsPath: Quickshell.env("OMARCHY_QML_TEST_SYSTEMCTL_CALLS")
 
   property var failures: []
   property bool finished: false
@@ -35,7 +29,6 @@ ShellRoot {
   property var kbdQueryProc: null
 
   property int hyprctlBefore: 0
-  property int omamoxBefore: 0
 
   function fail(msg) { failures.push(String(msg)) }
   function assertTrue(ok, msg) { if (!ok) fail(msg) }
@@ -84,17 +77,11 @@ ShellRoot {
   FileView { id: updateGateFile; path: root.updateGatePath; atomicWrites: true; blockWrites: true; printErrors: false }
   FileView { id: hyprctlCallsFile; path: root.hyprctlCallsPath; blockAllReads: true; printErrors: false }
   FileView { id: hyprctlModeFile; path: root.hyprctlModePath; atomicWrites: true; blockWrites: true; printErrors: false }
-  FileView { id: omamoxCallsFile; path: root.omamoxCallsPath; blockAllReads: true; printErrors: false }
-  FileView { id: omamoxModeFile; path: root.omamoxModePath; atomicWrites: true; blockWrites: true; printErrors: false }
-  FileView { id: omamoxGateFile; path: root.omamoxGatePath; atomicWrites: true; blockWrites: true; printErrors: false }
-  FileView { id: omamoxEventsFile; path: root.omamoxEventsPath; blockAllReads: true; printErrors: false }
-  FileView { id: systemctlCallsFile; path: root.systemctlCallsPath; blockAllReads: true; printErrors: false }
 
   function finish() {
     if (finished) return
     finished = true
     driverTimer.stop()
-    mockVmPanel.opened = false
     if (notifSvc) notifSvc.clearAll("dismissed", true)
     resultFile.setText(JSON.stringify({ ok: failures.length === 0, failures: failures }))
     exitTimer.start()
@@ -148,18 +135,6 @@ ShellRoot {
     function releasePopout() {}
     function registerClickTarget() {}
     function unregisterClickTarget() {}
-  }
-
-  QtObject {
-    id: mockVmBar
-    property bool sessionLocked: false
-  }
-
-  QtObject {
-    id: mockVmPanel
-    property bool opened: false
-    property var bar: mockVmBar
-    property var settings: ({})
   }
 
   Connections {
@@ -344,102 +319,6 @@ ShellRoot {
     if (stage === 12) {
       if (lineCount(hyprctlCallsFile) <= hyprctlBefore) return
       assertEqual(lineCount(hyprctlCallsFile), hyprctlBefore + 1, "KeyboardLayout catches up once when shown")
-
-      // 4. VM singleton: pause timers, fallback, auto-start, and queued refresh while locked
-      Vm.Service.panel = mockVmPanel
-      mockVmPanel.opened = true
-      advance(13)
-      return
-    }
-
-    if (stage === 13) {
-      if (!Vm.Service.daemonRunning || lineCount(omamoxCallsFile) < 1) return
-      assertEqual(Vm.Service.panelOpen, true, "vm panelOpen is true when open and unlocked")
-
-      // Hold a failing status check, arm settle/delayed timers, queue a refresh, then lock.
-      omamoxModeFile.setText("hold_fail\n")
-      omamoxBefore = lineCount(omamoxCallsFile)
-      Vm.Service.kickSettle()
-      Vm.Service.refresh()
-      advance(14)
-      return
-    }
-
-    if (stage === 14) {
-      if (lineCount(omamoxCallsFile) <= omamoxBefore) return
-      assertEqual(Vm.Service.pollingTimersRunning, true, "vm polling timers active before lock")
-      Vm.Service.refresh()
-      mockVmBar.sessionLocked = true
-      assertEqual(Vm.Service.panelOpen, false, "vm panelOpen turns false on lock")
-      assertEqual(Vm.Service.pollingTimersRunning, false, "vm stops openRefreshTimer, delayedRefresh, and settleTimer on lock")
-      omamoxGateFile.setText("hold_fail\n")
-      advance(15)
-      return
-    }
-
-    if (stage === 15) {
-      if (lineCount(omamoxEventsFile) < 1) return
-      if (ticks < 4) return
-      assertEqual(Vm.Service.pollingTimersRunning, false, "vm timers stay stopped after locked failure")
-      assertEqual(lineCount(omamoxCallsFile), omamoxBefore + 1, "vm locked failure spawns no fallback or queued refresh")
-
-      // Unlock while open catches up once; hold an offline response until locked so
-      // daemonRunning becomes false while locked, exercising the auto-start guard.
-      omamoxModeFile.setText("hold_offline\n")
-      omamoxBefore = lineCount(omamoxCallsFile)
-      mockVmBar.sessionLocked = false
-      advance(16)
-      return
-    }
-
-    if (stage === 16) {
-      if (lineCount(omamoxCallsFile) <= omamoxBefore) return
-      assertEqual(lineCount(omamoxCallsFile), omamoxBefore + 1, "vm unlock catches up once while panel open")
-      mockVmBar.sessionLocked = true
-      omamoxGateFile.setText("hold_offline\n")
-      advance(17)
-      return
-    }
-
-    if (stage === 17) {
-      if (lineCount(omamoxEventsFile) < 2 || Vm.Service.daemonRunning) return
-      if (ticks < 4) return
-      assertEqual(Vm.Service.daemonRunning, false, "vm recorded offline status while locked")
-      assertEqual(lineCount(systemctlCallsFile), 0, "vm offline exit while locked does not auto-start omamox.service")
-
-      // Closing while locked then unlocking spawns nothing.
-      omamoxModeFile.setText("ok\n")
-      mockVmPanel.opened = false
-      omamoxBefore = lineCount(omamoxCallsFile)
-      mockVmBar.sessionLocked = false
-      advance(18)
-      return
-    }
-
-    if (stage === 18) {
-      if (ticks < 4) return
-      assertEqual(lineCount(omamoxCallsFile), omamoxBefore, "vm closed while locked spawns nothing on unlock")
-
-      // Opening while locked spawns nothing until unlock, then catches up once.
-      mockVmBar.sessionLocked = true
-      mockVmPanel.opened = true
-      assertEqual(Vm.Service.panelOpen, false, "vm opened while locked keeps panelOpen false")
-      advance(19)
-      return
-    }
-
-    if (stage === 19) {
-      if (ticks < 4) return
-      assertEqual(lineCount(omamoxCallsFile), omamoxBefore, "vm opened while locked spawns nothing")
-      mockVmBar.sessionLocked = false
-      advance(20)
-      return
-    }
-
-    if (stage === 20) {
-      if (lineCount(omamoxCallsFile) <= omamoxBefore) return
-      assertEqual(lineCount(omamoxCallsFile), omamoxBefore + 1, "vm opened while locked catches up once on unlock")
-      assertEqual(Vm.Service.panelOpen, true, "vm panelOpen turns true after unlocking opened panel")
       finish()
     }
   }

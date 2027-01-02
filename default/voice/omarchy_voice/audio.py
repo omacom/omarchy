@@ -83,7 +83,9 @@ def is_headphone_output() -> bool:
     return True
   # For bluez sinks whose name doesn't state device type, inspect pactl sink properties for headphone/headset icon.
   if "bluez" in sink:
-    info = subprocess.run(["pactl", "list", "sinks"], capture_output=True, text=True, check=False)
+    info = subprocess.run(
+      ["pactl", "list", "sinks"], capture_output=True, text=True, check=False, env={**os.environ, "LC_ALL": "C"},
+    )
     if info.returncode == 0:
       for block in info.stdout.split("Sink #"):
         if sink in block.lower():

@@ -54,13 +54,12 @@ func (c *link) current(navigating bool) (*tab, error) {
 		// Its numbers would mean another tab's controls, and its page may hold someone's unfinished work.
 		return nil, fail("The current tab has closed: omarchy agent browser tabs lists the others, and tab <number> chooses one")
 	}
-	var use target
+	var t *tab
 	if len(tabs) > 0 && chosen == "" {
-		use = tabs[0]
-	} else if use, err = c.newTab(false); err != nil { // open after a close gets a tab of its own
-		return nil, err
+		t, err = c.attach(tabs[0])
+	} else {
+		t, err = c.newTab(false) // open after a close gets a tab of its own
 	}
-	t, err := c.attach(use)
 	if err != nil {
 		return nil, err
 	}
