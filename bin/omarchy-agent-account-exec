@@ -1,27 +1,36 @@
 #!/bin/bash
 
-# omarchy:summary=Run Claude, Codex, or Grok as the selected subscription account
-# omarchy:args=<claude|codex|grok> [args...]
+# omarchy:summary=Run a coding agent, up to date and as the selected subscription account
+# omarchy:args=<agent> [args...]
 # omarchy:hidden=true
 
 set -euo pipefail
 
-case "${1:-}" in
-  claude) account_env="CLAUDE_CONFIG_DIR" ;;
-  codex) account_env="CODEX_HOME" ;;
-  grok) account_env="GROK_HOME" ;;
-  *)
-    echo "Usage: omarchy-agent-account-exec <claude|codex|grok> [args...]" >&2
-    exit 1
-    ;;
-esac
+if (( $# == 0 )); then
+  echo "Usage: omarchy-agent-account-exec <agent> [args...]" >&2
+  exit 1
+fi
 
 provider=$1
 shift
 
+# Only these keep subscription accounts.
+case $provider in
+  claude) account_env="CLAUDE_CONFIG_DIR" ;;
+  codex) account_env="CODEX_HOME" ;;
+  grok) account_env="GROK_HOME" ;;
+  *) account_env="" ;;
+esac
+
+# A newer version already downloaded installs before the agent starts, in about
+# a second. Nothing is waiting on most starts, so this costs them one glob.
+if compgen -G "$HOME/.local/state/omarchy/app-updates/*" >/dev/null; then
+  omarchy-update-apps ready "$provider" </dev/null &>/dev/null || true
+fi
+
 # Pin the resolved home for children, including an implicit Main account.
 # Explicit provider homes still take precedence.
-if [[ -z ${!account_env:-} ]]; then
+if [[ -n $account_env && -z ${!account_env:-} ]]; then
   account_home=$(omarchy-agent-account-home "$provider")
   export "OMARCHY_AGENT_${provider^^}_HOME=$account_home"
   if [[ -n $account_home ]]; then

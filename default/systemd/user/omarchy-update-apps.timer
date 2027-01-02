@@ -1,0 +1,13 @@
+[Unit]
+Description=Keep coding agents and browsers current between updates
+PartOf=graphical-session.target
+
+[Timer]
+# Shortly after login, when no browser window is open yet, then through the
+# day by the wall clock, which keeps counting through a suspend.
+OnActiveSec=2min
+OnCalendar=00/6:00
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=graphical-session.target
