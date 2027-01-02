@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# omarchy:summary=Enable or disable background intros
-# omarchy:args=<enable|disable|toggle|status>
-# omarchy:examples=omarchy theme bg intro toggle | omarchy theme bg intro disable
+# omarchy:summary=Control background intros or replay the current one
+# omarchy:args=<enable|disable|toggle|status|replay>
+# omarchy:examples=omarchy theme bg intro toggle | omarchy theme bg intro replay
 
 set -euo pipefail
 
@@ -27,8 +27,17 @@ case ${1:-} in
   status)
     [[ ! -f $toggle ]]
     ;;
+  replay)
+    intro=$(omarchy-theme-bg-boot-intro --resolve-enabled)
+    if [[ -n $intro ]]; then
+      exec owe intro "$intro"
+    else
+      echo "The current background has no intro or playback is disabled." >&2
+      exit 1
+    fi
+    ;;
   *)
-    echo "Usage: omarchy-theme-bg-intro <enable|disable|toggle|status>" >&2
+    echo "Usage: omarchy-theme-bg-intro <enable|disable|toggle|status|replay>" >&2
     exit 1
     ;;
 esac
