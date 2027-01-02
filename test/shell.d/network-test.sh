@@ -1083,14 +1083,24 @@ printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/band_pin"
 TEST_IW_SSID=Quattro band_cli 5
-grep -q "connection modify Quattro 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
-  fail "wpa_supplicant backend pins available 5GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"
+active_uuid=11111111-1111-1111-1111-111111111111
+grep -q "connection modify uuid $active_uuid 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" &&
+  grep -q "connection up uuid $active_uuid ifname wlan0" "$NET_STATE_DIR/nmcli.log" ||
+  fail "band pinning modifies the active profile and reconnects its adapter" "$(cat "$NET_STATE_DIR/nmcli.log")"
 status=0
 err=$(TEST_IW_SSID=Quattro band_cli 2.4 2>&1) || status=$?
 (( status == 1 )) && [[ $err == *"2.4GHz is not available on this network"* ]] ||
   fail "wpa_supplicant backend rejects unavailable band" "status=$status err=$err"
 TEST_IW_SSID=Quattro band_cli auto
 [[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "band auto clears pinned band"
+
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'bg\n' >"$NET_STATE_DIR/band_pin"
+if TEST_FAIL_UP=1 TEST_IW_SSID=Quattro band_cli 5 2>/dev/null; then fail "failed reassociation should fail the band change"; fi
+grep -Fxq "connection modify uuid $active_uuid 802-11-wireless.band bg" "$NET_STATE_DIR/nmcli.log" &&
+  [[ $(<"$NET_STATE_DIR/band_pin") == "bg" && $(grep -Fxc "connection up uuid $active_uuid ifname wlan0" "$NET_STATE_DIR/nmcli.log") == 2 ]] ||
+  fail "rollback restores the old band and retries the same profile on wlan0" "$(cat "$NET_STATE_DIR/nmcli.log")"
+: >"$NET_STATE_DIR/band_pin"
 
 iwd_cfg=$'[device]\nwifi.backend=iwd'
 stale_cfg=$'[device]\nwifi.backend=wpa_supplicant'

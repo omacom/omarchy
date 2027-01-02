@@ -59,8 +59,11 @@ wifi_device() {
     awk -F: '$2 == "wifi" && $3 == "connected" { print $1; exit }'
 }
 
+# Several profiles can have the same name. Keep the active UUID through rollback.
 wifi_profile() {
-  nm_get GENERAL.CONNECTION device show "$1"
+  local uuid
+  uuid=$(nm_get GENERAL.CON-UUID device show "$1") || return
+  if [[ $uuid != "--" ]]; then printf '%s\n' "$uuid"; fi
 }
 
 # iwd ignores band pins, but NetworkManager still filters its synthetic APs
@@ -95,7 +98,7 @@ wifi_backend_is_iwd() {
 }
 
 selected_band() {
-  band_from_nm "$(nm_get 802-11-wireless.band connection show "$1")"
+  band_from_nm "$(nm_get 802-11-wireless.band connection show uuid "$1")"
 }
 
 # Sets $ssid and $freq from one `iw dev <device> link`. iw prints the SSID as
@@ -189,17 +192,17 @@ set_band() {
     desired=$(nm_band_for "$target")
   fi
 
-  previous=$(nm_get 802-11-wireless.band connection show "$profile")
+  previous=$(nm_get 802-11-wireless.band connection show uuid "$profile")
   [[ $previous == "$desired" ]] && exit 0
 
-  nmcli connection modify "$profile" 802-11-wireless.band "$desired" >/dev/null
+  nmcli connection modify uuid "$profile" 802-11-wireless.band "$desired" >/dev/null
 
   # A band change only takes effect on reassociation. If the radio cannot come
   # back up on the requested band, put the previous setting back and reconnect
   # rather than leaving the machine stranded offline.
-  if ! nmcli connection up "$profile" >/dev/null 2>&1; then
-    nmcli connection modify "$profile" 802-11-wireless.band "$previous" >/dev/null
-    nmcli connection up "$profile" >/dev/null 2>&1 || true
+  if ! nmcli connection up uuid "$profile" ifname "$device" >/dev/null 2>&1; then
+    nmcli connection modify uuid "$profile" 802-11-wireless.band "$previous" >/dev/null
+    nmcli connection up uuid "$profile" ifname "$device" >/dev/null 2>&1 || true
     echo "Error: could not connect on ${target}; reverted to previous band." >&2
     exit 1
   fi
