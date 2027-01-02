@@ -89,11 +89,14 @@ var webAddress = func(said string) (string, error) {
 	if scheme, _, found := strings.Cut(said, "://"); found {
 		return "", usage("%s addresses are not opened: use http or https", scheme)
 	}
-	address := "https://" + said
-	if host := parsed(address).Hostname(); isLocalHost(host) || host == "127.0.0.1." {
+	authority := said
+	if end := strings.IndexAny(said, "/?#"); end >= 0 {
+		authority = said[:end]
+	}
+	if host := parsed("//" + authority).Hostname(); isLocalHost(host) || host == "127.0.0.1." {
 		return "http://" + said, nil
 	}
-	return address, nil
+	return "https://" + said, nil
 }
 
 // caller is who runs commands: a person or an agent one at a time, or a pilot many.

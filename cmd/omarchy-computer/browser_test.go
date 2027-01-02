@@ -45,6 +45,7 @@ func TestWebAddress(t *testing.T) {
 		"localhost":                        "http://localhost",
 		"localhost.":                       "http://localhost.",
 		"localhost:3000":                   "http://localhost:3000",
+		"localhost:3000/#progress-100%":    "http://localhost:3000/#progress-100%",
 		"localhost.:3000":                  "http://localhost.:3000",
 		"localhost./app":                   "http://localhost./app",
 		"LOCALHOST/app":                    "http://LOCALHOST/app",
