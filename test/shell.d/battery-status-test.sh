@@ -7,6 +7,11 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 
+battery_json() {
+  OMARCHY_POWER_SUPPLY_PATH="$1/power" OMARCHY_SURFACE_BATTERY_DIR="$1/surface" \
+    PATH="$1/bin:$PATH" "$ROOT/bin/omarchy" battery status --json
+}
+
 mkdir -p "$tmp_dir/bin"
 # Apple Silicon: a battery not called BAT*, power_now signed by direction, and
 # the thresholds and cycle count only under the native path.
@@ -23,7 +28,9 @@ cat >"$tmp_dir/bin/upower" <<'STUB'
 if [[ $1 == "-e" ]]; then
   echo "/org/freedesktop/UPower/devices/line_power_macsmc_ac"
   echo "/org/freedesktop/UPower/devices/battery_hidpp_battery_0"
-  echo "/org/freedesktop/UPower/devices/battery_${OMARCHY_TEST_NATIVE_PATH//-/_}"
+  if [[ -n $OMARCHY_TEST_NATIVE_PATH ]]; then
+    echo "/org/freedesktop/UPower/devices/battery_${OMARCHY_TEST_NATIVE_PATH//-/_}"
+  fi
   exit 0
 fi
 
@@ -68,6 +75,17 @@ grep -Fx $'threshold\t75-80%' <<<"$shell_output" >/dev/null || fail "battery sta
 line_output=$(OMARCHY_TEST_NATIVE_PATH=macsmc-battery OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
 [[ $line_output == *$' '"10.8W"$' / '"56Wh" ]] || fail "a draw signed negative still shows in the status line" "$line_output"
 
+json=$(OMARCHY_TEST_NATIVE_PATH=macsmc-battery battery_json "$tmp_dir")
+jq -e '.present == true and .percent == 51 and .state == "discharging" and .minutes == 157 and .watts == 10.8 and .cycles == 212 and .limit == 80' <<<"$json" >/dev/null ||
+  fail "battery JSON uses the panel's live readings as numbers" "$json"
+echo "da" >"$tmp_dir/language"
+danish_json=$(OMARCHY_TEST_NATIVE_PATH=macsmc-battery OMARCHY_LANGUAGE_FILE="$tmp_dir/language" battery_json "$tmp_dir")
+[[ $danish_json == "$json" ]] || fail "battery JSON is independent of the Omarchy language" "$danish_json"
+desktop=$(OMARCHY_TEST_NATIVE_PATH="" battery_json "$tmp_dir")
+jq -e 'contains({present:false, percent:null, state:null, minutes:null, watts:null, health:null, cycles:null, limit:null})' <<<"$desktop" >/dev/null ||
+  fail "a desktop with a wireless mouse has no system battery" "$desktop"
+pass "battery JSON reports typed readings or an absent battery in any language"
+
 # The BAT* name the script used to key on is one of many; CMB0 is another.
 mkdir -p "$tmp_dir/power/CMB0"
 printf '7300000\n' >"$tmp_dir/power/CMB0/power_now"
@@ -107,6 +125,16 @@ printf 'unknown\n' >"$surface_dir/cycle-count"
 grep -Fx $'cycles\t0' <<<"$(cycles_output)" >/dev/null || fail "an unreadable Surface EC count is ignored"
 rm -r "$surface_dir" "$tmp_dir/power/CMB0/cycle_count"
 pass "battery status takes the Surface EC's cycle count when the battery reports none"
+
+printf '#!/bin/bash\nexit 1\n' >"$tmp_dir/bin/upower"
+if battery_json "$tmp_dir" >"$tmp_dir/out" 2>"$tmp_dir/err"; then
+  fail "a failed UPower scan is not a desktop without a battery"
+fi
+printf '#!/bin/bash\n[[ $1 == "-e" ]] || exit 1\necho /org/freedesktop/UPower/devices/battery_BAT0\n' >"$tmp_dir/bin/upower"
+if battery_json "$tmp_dir" >"$tmp_dir/out" 2>"$tmp_dir/err"; then
+  fail "an unreadable battery is not a desktop without a battery"
+fi
+pass "battery JSON distinguishes UPower errors from absence"
 
 # An 80% hold threshold doesn't trip while the battery is still below it.
 hold_dir=$(mktemp -d)
@@ -152,6 +180,9 @@ sed -i 's/percentage:           79.5%/percentage:           80.0%/' "$hold_dir/b
 held_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'percentage\t80%' <<<"$held_output" >/dev/null || fail "threshold percentage still displays as 80%"
 grep -Fx $'state\tholding' <<<"$held_output" >/dev/null || fail "idle charging at the threshold is holding"
+json=$(battery_json "$hold_dir")
+jq -e '.state == "holding" and .limit == 80 and .minutes == null' <<<"$json" >/dev/null ||
+  fail "a held battery has no time to full in JSON" "$json"
 pass "battery status reports holding once the raw percentage reaches the threshold"
 
 # Charging counts up to the charge limit, not to a full battery.
@@ -184,12 +215,16 @@ grep -Fx $'time\t1h 30m' <<<"$unlimited_output" >/dev/null || fail "time to full
 pass "battery status times charging to its own battery's limit"
 
 # The status line and its durations follow the Omarchy language.
-echo "da" >"$tmp_dir/language"
 danish_output=$(OMARCHY_LANGUAGE_FILE="$tmp_dir/language" OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
 [[ $danish_output == "Batteri 40%  ·  1 t 30 min til fuld  ·  "* ]] || fail "battery status reads in the Omarchy language" "$danish_output"
 danish_time=$(OMARCHY_LANGUAGE_FILE="$tmp_dir/language" OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'time\t1 t 30 min' <<<"$danish_time" >/dev/null || fail "battery status durations follow the Omarchy language" "$danish_time"
 pass "battery status reads in the Omarchy language"
+
+sed -i '/power supply: *yes/a\  charge-threshold-supported: yes\n  charge-threshold-enabled: yes' "$hold_dir/bin/upower"
+json=$(battery_json "$hold_dir")
+jq -e '.state == "charging" and .watts == 27.8 and .limit == null and .minutes == null' <<<"$json" >/dev/null ||
+  fail "an active firmware limit with no target has no countdown to 100%" "$json"
 
 # A full battery says so, with no time to count and no 0W draw.
 cat >"$hold_dir/bin/upower" <<'STUB'
@@ -207,9 +242,9 @@ if [[ $1 == "-i" ]]; then
   state:                fully-charged
   energy:               53.2 Wh
   energy-full:          53.2 Wh
-  energy-rate:          0 W
   percentage:           100%
 INFO
+  [[ -z ${OMARCHY_TEST_TIME:-} ]] || echo "  time to empty: $OMARCHY_TEST_TIME"
   exit 0
 fi
 
@@ -219,11 +254,22 @@ printf '0\n' >"$hold_dir/power/BAT0/power_now"
 full_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
 [[ $full_output == "Battery 100%  ·  Fully charged  ·  53Wh" ]] || fail "a full battery shows no time or draw" "$full_output"
 
+# A full battery can still report a stale nonzero rate.
+printf '10000000\n' >"$hold_dir/power/BAT0/power_now"
+json=$(battery_json "$hold_dir")
+jq -e '.state == "fully-charged" and .minutes == null' <<<"$json" >/dev/null ||
+  fail "a full battery has no countdown in JSON" "$json"
+
 # A load bigger than the adapter drains a battery still reading 100%.
 sed -i 's/state:                fully-charged/state:                discharging/' "$hold_dir/bin/upower"
-printf '10000000\n' >"$hold_dir/power/BAT0/power_now"
 draining_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
 [[ $draining_output == "Battery 100%  ·  5h 19m left  ·  "*"10W"*"53Wh" ]] || fail "a battery draining on AC at 100% is not fully charged" "$draining_output"
+rm "$hold_dir/power/BAT0/power_now"
+for estimate in "45 seconds:1" "2 days:2880" "5 unknown:null"; do
+  json=$(OMARCHY_TEST_TIME="${estimate%:*}" battery_json "$hold_dir")
+  jq -e --argjson minutes "${estimate#*:}" '.state == "discharging" and .watts == null and .minutes == $minutes' <<<"$json" >/dev/null ||
+    fail "battery JSON respects discharge at 100% and the UPower time unit in ${estimate%:*}" "$json"
+done
 sed -i 's/state:                discharging/state:                fully-charged/' "$hold_dir/bin/upower"
 
 # A battery with no time estimate and no capacity reading leaves both out.
@@ -233,6 +279,13 @@ printf '9000000\n' >"$hold_dir/power/BAT0/power_now"
 sparse_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
 [[ $sparse_output == "Battery 60%  ·  "$' '"9W" ]] || fail "missing readings drop out of the status line" "$sparse_output"
 pass "battery status leaves out readings it doesn't have"
+
+rm "$hold_dir/power/BAT0/power_now"
+printf '402\n' >"$hold_dir/power/BAT1/cycle_count"
+sed -i 's/percentage:           60%/percentage:           unknown\n  energy-rate:          unknown/' "$hold_dir/bin/upower"
+json=$(battery_json "$hold_dir")
+jq -e '.present == true and contains({percent:null, minutes:null, watts:null, health:null, cycles:null, limit:null})' <<<"$json" >/dev/null ||
+  fail "missing readings and another battery's cycles and limit stay null in JSON" "$json"
 
 # UPower 1.91+ prints hwdb 75/80% thresholds even when disabled (sysfs is 100%).
 # Battery health and charge limit state must reflect reality, not hwdb defaults.
@@ -280,6 +333,9 @@ grep -Fx $'limit_supported\t1' <<<"$hwdb_out" >/dev/null || fail "battery status
 grep -Fx $'limit_state\toff' <<<"$hwdb_out" >/dev/null || fail "sysfs 100% overrides UPower hwdb default threshold" "$hwdb_out"
 grep -Fx $'limit_end\t80' <<<"$hwdb_out" >/dev/null || fail "battery status keeps UPower target limit for the 80% button" "$hwdb_out"
 ! grep -q '^threshold'$'\t' <<<"$hwdb_out" || fail "disabled hwdb threshold is not emitted as active" "$hwdb_out"
+json=$(battery_json "$hwdb_dir")
+jq -e '.health == 87 and .limit == null' <<<"$json" >/dev/null ||
+  fail "battery JSON reports health and ignores a disabled limit" "$json"
 
 # Top-up-once marker reports limit_state=once when limit is off.
 printf '1795760000\n' >"$hwdb_dir/bat-state/top-up-once"
@@ -347,6 +403,27 @@ drain_w	1.0
 SLEEP
 dual_out=$(OMARCHY_POWER_SUPPLY_PATH="$dual_dir/power" OMARCHY_SLEEP_RUN_DIR="$dual_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$dual_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$dual_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'sleep_standby_hours\t40.0' <<<"$dual_out" >/dev/null || fail "battery status sums remaining energy across dual batteries for standby" "$dual_out"
+
+mkdir -p "$dual_dir/bin"
+cat >"$dual_dir/bin/upower" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-e" ]]; then
+  printf '/org/freedesktop/UPower/devices/battery_BAT%s\n' "$FIRST" "$((1 - FIRST))"
+elif [[ $2 == */battery_BAT0 ]]; then
+  printf 'power supply: yes\npresent: yes\nstate: fully-charged\npercentage: 100%%\n'
+elif [[ $2 == */battery_BAT1 ]]; then
+  printf 'power supply: yes\npresent: yes\nstate: discharging\npercentage: 40%%\nenergy-rate: 10 W\ntime to empty: 2 hours\n'
+else
+  exit 1
+fi
+STUB
+chmod +x "$dual_dir/bin/upower"
+for first in 0 1; do
+  json=$(FIRST=$first battery_json "$dual_dir")
+  jq -e 'contains({present:true, percent:null, state:null, minutes:null, watts:null, health:null, cycles:null, limit:null})' <<<"$json" >/dev/null ||
+    fail "battery JSON cannot use BAT$first alone to describe a two-pack system" "$json"
+done
+pass "battery JSON withholds ambiguous readings in either battery order"
 
 # After a reboot clears /run/omarchy/last-sleep, fall back to persistent sleep history.
 rm -f "$hwdb_dir/sleep-run/last-sleep"

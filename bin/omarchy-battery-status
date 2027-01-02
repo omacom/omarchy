@@ -1,26 +1,24 @@
 #!/bin/bash
 
-# omarchy:summary=Returns a formatted battery status string with percentage and power draw/charge.
-# omarchy:args=[--shell]
+# omarchy:summary=Show battery charge, power draw, and time remaining
+# omarchy:args=[--shell|--json]
 
-shell_output=false
+output=${1:-}
 power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
 sleep_run_dir="${OMARCHY_SLEEP_RUN_DIR:-/run/omarchy}"
 sleep_state_dir="${OMARCHY_SLEEP_STATE_DIR:-/var/lib/omarchy}"
 battery_state_dir="${OMARCHY_BATTERY_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/battery}"
 surface_battery_dir="${OMARCHY_SURFACE_BATTERY_DIR:-/run/surface-pro-11-battery}"
 
-case "${1:-}" in
-  "")
-    ;;
-  --shell)
-    shell_output=true
-    ;;
-  *)
-    echo "Usage: omarchy-battery-status [--shell]" >&2
-    exit 2
-    ;;
-esac
+if (( $# > 1 )) || { (( $# == 1 )) && [[ $output != "--shell" && $output != "--json" ]]; }; then
+  echo "Usage: omarchy-battery-status [--shell|--json]" >&2
+  exit 2
+fi
+
+if [[ $output == "--json" ]]; then
+  # Keep UPower's labels and decimal point independent of the caller's locale.
+  export LC_ALL=C
+fi
 
 # Durations and the status line read in the Omarchy language; the --shell
 # time feeds the power panel, which shows it as-is.
@@ -40,29 +38,74 @@ format_duration() {
 }
 
 # UPower names the device after the sysfs entry, and only some kernels call
-# that BAT*: Apple Silicon reports battery_macsmc_battery. Match on the class,
-# then take the first one that powers the machine: a wireless mouse or keyboard
-# is a battery_ device too, and UPower marks it "power supply: no".
+# that BAT*: Apple Silicon reports battery_macsmc_battery. A wireless mouse
+# or keyboard is a battery_ device too, marked "power supply: no".
 battery=""
 battery_info=""
+battery_count=0
+if ! devices=$(upower -e 2>/dev/null) && [[ $output == "--json" ]]; then
+  echo "Could not list UPower devices." >&2
+  exit 1
+fi
+read_failed=false
 while read -r candidate; do
-  [[ -n $candidate ]] || continue
-  candidate_info=$(upower -i "$candidate" 2>/dev/null) || continue
+  [[ $candidate == */battery_* ]] || continue
+  if ! candidate_info=$(upower -i "$candidate" 2>/dev/null); then
+    read_failed=true
+    continue
+  fi
   if grep -qE '^\s*power supply:\s+yes' <<<"$candidate_info"; then
+    if [[ $output == "--json" ]] && grep -qE '^\s*present:\s+no' <<<"$candidate_info"; then
+      continue
+    fi
     battery=$candidate
     battery_info=$candidate_info
-    break
+    (( ++battery_count ))
+    [[ $output == "--json" ]] || break
+  elif [[ $output == "--json" ]] && ! grep -qE '^\s*power supply:\s+no' <<<"$candidate_info"; then
+    read_failed=true
   fi
-done < <(upower -e 2>/dev/null | grep '/battery_')
-[[ -z $battery ]] && exit 0
+done <<<"$devices"
+if [[ $output == "--json" && $read_failed == "true" ]]; then
+  echo "Could not read battery status from UPower." >&2
+  exit 1
+fi
+if (( battery_count != 1 )); then
+  if [[ $output == "--json" ]]; then
+    # One pack's readings cannot describe the whole machine on a multi-battery laptop.
+    jq -cn --argjson count "$battery_count" '{
+      present: ($count > 0), percent: null, state: null, minutes: null,
+      watts: null, health: null, cycles: null, limit: null
+    }'
+  fi
+  exit
+fi
 
+if [[ $output == "--json" ]]; then
+  # Drop unavailable readings before awk can turn them into a measured zero.
+  battery_info=$(awk '
+    $1 == "percentage:" && ($2 !~ /^[0-9]+([.][0-9]+)?%?$/ || $2 + 0 > 100) { next }
+    $1 ~ /^energy(-rate|-full|-full-design)?:$/ && $2 !~ /^-?[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?$/ { next }
+    { print }
+  ' <<<"$battery_info")
+fi
 percentage=$(awk '/percentage/ { print int($2); exit }' <<<"$battery_info")
 capacity=$(awk '/energy-full:/ { printf "%d", $2; exit }' <<<"$battery_info")
 energy=$(awk '/^ *energy:/ { print $2; exit }' <<<"$battery_info")
 energy_full=$(awk '/energy-full:/ { print $2; exit }' <<<"$battery_info")
 energy_full_design=$(awk '/energy-full-design:/ { print $2; exit }' <<<"$battery_info")
 upower_capacity=$(awk '/^ *capacity:/ { gsub(/%/, "", $2); print $2; exit }' <<<"$battery_info")
-upower_hours=$(awk '/time to (empty|full)/ { print ($5 ~ /^minute/ ? $4 / 60 : $4); exit }' <<<"$battery_info")
+upower_hours=$(awk -v output="$output" '/time to (empty|full)/ {
+  if (output != "--json") {
+    print ($5 ~ /^minute/ ? $4 / 60 : $4)
+  } else if ($4 ~ /^[0-9]+([.][0-9]+)?$/) {
+    if ($5 ~ /^seconds?$/) printf "%.17g", $4 / 3600
+    else if ($5 ~ /^minutes?$/) printf "%.17g", $4 / 60
+    else if ($5 ~ /^hours?$/) print $4
+    else if ($5 ~ /^days?$/) print $4 * 24
+  }
+  exit
+}' <<<"$battery_info")
 power_rate_raw=$(awk '/energy-rate/ { print $2; exit }' <<<"$battery_info")
 native_path=$(awk '/native-path/ { print $2; exit }' <<<"$battery_info")
 battery_path="$power_supply_path/$native_path"
@@ -125,7 +168,12 @@ fi
 
 # The time to full counts to this battery's own limit, never another one's.
 charge_limit=${threshold_end:-100}
-if [[ -z $sysfs_threshold_end && $upower_threshold_enabled != "no" ]]; then
+# Firmware can enforce a charge limit without disclosing the target percentage.
+if [[ $output == "--json" && -z $sysfs_threshold_end && -z $threshold_end &&
+      ( $upower_threshold_enabled == "yes" || ( $upower_threshold_supported == "yes" && -z $upower_threshold_enabled ) ) ]]; then
+  charge_limit=""
+fi
+if [[ $output != "--json" && -z $sysfs_threshold_end && $upower_threshold_enabled != "no" ]]; then
   if [[ -z $threshold_end ]]; then
     fallback_end=$(cat "$power_supply_path"/BAT*/charge_control_end_threshold 2>/dev/null | head -1)
     if [[ $fallback_end =~ ^[0-9]+$ ]] && (( fallback_end > 0 && fallback_end < 100 )); then
@@ -143,6 +191,7 @@ fi
 minutes_remaining=$(awk \
   -v energy="$energy" -v full="$energy_full" -v rate="${power_rate_raw:-0}" \
   -v state="$state" -v limit="$charge_limit" -v fallback="$upower_hours" 'BEGIN {
+  if (state == "charging" && limit == "") exit
   if (rate < 0) rate = -rate
   if (energy != "" && full != "" && rate > 0.2) {
     hours = state == "charging" ? (full * limit / 100 - energy) / rate : energy / rate
@@ -152,7 +201,9 @@ minutes_remaining=$(awk \
   if (hours == "" || hours <= 0) exit
   printf "%d", int(hours * 60 + 0.5)
 }')
-time_remaining=$(format_duration "$minutes_remaining")
+if [[ $output != "--json" ]]; then
+  time_remaining=$(format_duration "$minutes_remaining")
+fi
 
 ac_online=false
 for supply in "$power_supply_path"/*; do
@@ -182,7 +233,8 @@ for supply in "$power_supply_path"/*; do
 done
 
 charge_idle=false
-if awk -v rate="${power_rate_raw:-0}" 'BEGIN { if (rate < 0) rate = -rate; exit !(rate <= 0.2) }'; then
+if [[ $output != "--json" || -n $power_rate_raw ]] &&
+  awk -v rate="${power_rate_raw:-0}" 'BEGIN { if (rate < 0) rate = -rate; exit !(rate <= 0.2) }'; then
   charge_idle=true
 fi
 
@@ -190,10 +242,20 @@ charge_holding=false
 if [[ $ac_online == "true" && -n $threshold_end ]]; then
   if [[ $state == "pending-charge" ]]; then
     charge_holding=true
-  elif [[ $state == "fully-charged" ]] && (( percentage < 99 )); then
+  elif [[ $state == "fully-charged" && ( $output != "--json" || -n $percentage ) ]] && (( percentage < 99 )); then
     charge_holding=true
   elif [[ $state == "charging" && $charge_idle == "true" ]] && (( threshold_end < 99 && percentage >= threshold_end )); then
     charge_holding=true
+  fi
+fi
+
+battery_full=false
+if [[ $state == "fully-charged" ]]; then
+  battery_full=true
+elif [[ $ac_online == "true" ]] && (( percentage >= 100 )); then
+  # A load bigger than the adapter drains a battery that still reads 100%.
+  if [[ $state != "discharging" || $charge_idle == "true" ]]; then
+    battery_full=true
   fi
 fi
 
@@ -213,16 +275,12 @@ compute_health() {
   }'
 }
 
-if [[ $shell_output == "true" ]]; then
-  printf 'percentage\t%s\n' "${percentage}%"
+if [[ $output == "--shell" || $output == "--json" ]]; then
   if [[ $charge_holding == "true" ]]; then
-    printf 'state\tholding\n'
-  else
-    printf 'state\t%s\n' "$state"
+    state=holding
+  elif [[ $output == "--json" && $battery_full == "true" ]]; then
+    state=fully-charged
   fi
-  printf 'rate\t%s\n' "${power_rate}W"
-  printf 'size\t%s\n' "${capacity}Wh"
-  printf 'time\t%s\n' "$time_remaining"
 
   health=$(compute_health "$energy_full" "$energy_full_design" "$upower_capacity")
   if [[ -z $health ]]; then
@@ -230,11 +288,12 @@ if [[ $shell_output == "true" ]]; then
     sysfs_design=$(read_sysfs_number "$battery_path/energy_full_design" || read_sysfs_number "$battery_path/charge_full_design" || true)
     health=$(compute_health "$sysfs_full" "$sysfs_design" "")
   fi
-  [[ -n $health ]] && printf 'health\t%s\n' "${health}%"
 
   cycles=""
   [[ ! -r $battery_path/cycle_count ]] || cycles=$(<"$battery_path/cycle_count")
-  [[ -n $cycles ]] || cycles=$(cat "$power_supply_path"/BAT*/cycle_count 2>/dev/null | head -1)
+  if [[ -z $cycles && $output == "--shell" ]]; then
+    cycles=$(cat "$power_supply_path"/BAT*/cycle_count 2>/dev/null | head -1)
+  fi
   # The Surface Pro 11's battery manager firmware keeps no count and reads 0;
   # the Surface EC has it, and microsoft-surface-pro-11-support writes it here.
   if [[ -z $cycles || $cycles == "0" ]]; then
@@ -242,6 +301,32 @@ if [[ $shell_output == "true" ]]; then
     [[ -z $surface_cycles ]] || cycles=$surface_cycles
   fi
 
+  if [[ $output == "--json" ]]; then
+    if [[ $state != "charging" && $state != "discharging" ]]; then
+      minutes_remaining=""
+    fi
+    jq -cn --arg percent "$percentage" --arg state "$state" --arg minutes "$minutes_remaining" \
+      --arg watts "${power_rate_raw:+$power_rate}" --arg health "$health" --arg cycles "$cycles" --arg limit "$threshold_end" '
+      def reading: (tonumber? | select(. >= 0)) // null;
+      {
+        present: true,
+        percent: ($percent | reading),
+        state: ($state | select(. != "" and . != "unknown") // null),
+        minutes: ($minutes | reading),
+        watts: ($watts | reading),
+        health: ($health | reading),
+        cycles: ($cycles | reading),
+        limit: ($limit | reading)
+      }'
+    exit
+  fi
+
+  printf 'percentage\t%s\n' "${percentage}%"
+  printf 'state\t%s\n' "$state"
+  printf 'rate\t%s\n' "${power_rate}W"
+  printf 'size\t%s\n' "${capacity}Wh"
+  printf 'time\t%s\n' "$time_remaining"
+  [[ -n $health ]] && printf 'health\t%s\n' "${health}%"
   [[ -n $cycles ]] && printf 'cycles\t%s\n' "$cycles"
 
   if [[ -n $threshold_end ]]; then
@@ -396,16 +481,6 @@ fi
 
 # Each part of the line shows only when it has a reading behind it: a full or
 # idle battery has no time to count and no draw worth a "0W".
-battery_full=false
-if [[ $state == "fully-charged" ]]; then
-  battery_full=true
-elif [[ $ac_online == "true" ]] && (( percentage >= 100 )); then
-  # A load bigger than the adapter drains a battery that still reads 100%.
-  if [[ $state != "discharging" || $charge_idle == "true" ]]; then
-    battery_full=true
-  fi
-fi
-
 parts=("$(omarchy-i18n battery.statusLabel "$percentage")")
 
 if [[ $charge_holding == "true" ]]; then
