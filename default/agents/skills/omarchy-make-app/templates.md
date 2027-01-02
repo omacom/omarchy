@@ -21,6 +21,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+find_package(Fontconfig REQUIRED)
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
@@ -29,7 +30,7 @@ list(REMOVE_ITEM <name>_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(<name>_core STATIC ${<name>_sources})
 target_include_directories(<name>_core PUBLIC src)
 target_link_libraries(<name>_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Fontconfig::Fontconfig)
 target_compile_options(<name>_core PUBLIC -Wall -Wextra)
 
 add_executable(<name> src/main.cpp src/resources.qrc)
@@ -153,6 +154,10 @@ jobs:
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    // <Name> sets its own style, fonts and colors; the session's platform theme
+    // (qtengine on Omarchy) would only add QtWidgets, KF6 and a portal read.
+    qputenv("QT_QPA_PLATFORMTHEME", "generic");
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("<name>");
     app.setApplicationVersion("0.1.0");
@@ -217,7 +222,7 @@ int main(int argc, char *argv[]) {
 
 ## `src/theme.h` and `src/theme.cpp`
 
-Follows the Omarchy theme live: the whole palette, light or dark, a readable color to put on the accent, and Hyprland's window rounding as `radius`, asked for on start and again only when Hyprland's event socket says its config reloaded, with no timer polling it. Tests construct it with a temp directory, a fake `hyprctl`, and their own event socket.
+Follows the Omarchy theme live: the whole palette, light or dark, a readable color to put on the accent, Omarchy's font and text size, and Hyprland's window rounding as `radius`, asked for on start and again only when Hyprland's event socket says its config reloaded, with no timer polling it. Tests construct it with a temp directory, a fake `hyprctl`, and their own event socket.
 
 ```cpp
 #pragma once
@@ -232,7 +237,7 @@ Follows the Omarchy theme live: the whole palette, light or dark, a readable col
 #include <QVariantMap>
 
 // Follows the Omarchy theme live: its whole palette, whether it is light or
-// dark, and Hyprland's window rounding as radius.
+// dark, Omarchy's font and text size, and Hyprland's window rounding as radius.
 class Theme : public QObject {
     Q_OBJECT
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
@@ -241,6 +246,8 @@ class Theme : public QObject {
     Q_PROPERTY(QColor foreground READ foreground NOTIFY changed)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
+    Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY changed)
+    Q_PROPERTY(int textSize READ textSize NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
 
 public:
@@ -255,6 +262,9 @@ public:
     QColor foreground() const { return color("foreground"); }
     QVariantMap colors() const;
     bool light() const { return m_light; }
+    QString fontFamily() const { return m_fontFamily; }
+    // In pixels: `[font] base-size` from shell.toml, 12 unless set.
+    int textSize() const { return m_textSize; }
     int radius() const { return m_radius; }
 
     struct Palette {
@@ -262,6 +272,8 @@ public:
         bool light = false;
     };
     static Palette readThemeColors(const QString &path);
+    // `base-size` under `[font]` in a shell.toml, or 0 when it isn't set.
+    static int readBaseSize(const QString &path);
 
 signals:
     void changed();
@@ -272,8 +284,11 @@ private:
     void refreshRounding();
 
     QString m_directory;
+    QString m_config;
     QHash<QString, QColor> m_colors;
     bool m_light = false;
+    QString m_fontFamily;
+    int m_textSize = 12;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QString m_hyprctl;
@@ -298,6 +313,7 @@ private:
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <cmath>
+#include <fontconfig/fontconfig.h>
 
 namespace {
 
@@ -330,11 +346,36 @@ double luminance(const QColor &c) {
     return .2126 * linear(c.redF()) + .7152 * linear(c.greenF()) + .0722 * linear(c.blueF());
 }
 
+// `omarchy font set` points fontconfig's monospace at the font picked. Qt read
+// fontconfig once at start, so ask a configuration loaded afresh.
+QString monospaceFamily() {
+    QString family = "monospace";
+    FcConfig *config = FcInitLoadConfigAndFonts();
+    if (!config)
+        return family;
+    FcPattern *pattern = FcNameParse(reinterpret_cast<const FcChar8 *>("monospace"));
+    FcConfigSubstitute(config, pattern, FcMatchPattern);
+    FcDefaultSubstitute(pattern);
+    FcResult result;
+    if (FcPattern *match = FcFontMatch(config, pattern, &result)) {
+        FcChar8 *name = nullptr;
+        if (FcPatternGetString(match, FC_FAMILY, 0, &name) == FcResultMatch)
+            family = QString::fromUtf8(reinterpret_cast<const char *>(name));
+        FcPatternDestroy(match);
+    }
+    FcPatternDestroy(pattern);
+    FcConfigDestroy(config);
+    return family;
+}
+
 } // namespace
 
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
     : QObject(parent),
-      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory),
+      // Where `omarchy font set` and `omarchy display text size` write.
+      m_config(directory.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                                   : directory) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -455,6 +496,22 @@ Theme::Palette Theme::readThemeColors(const QString &path) {
     return palette;
 }
 
+int Theme::readBaseSize(const QString &path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return 0;
+    bool inFont = false;
+    static const QRegularExpression section(R"re(^\s*\[([^\]]*)\])re");
+    static const QRegularExpression baseSize(R"re(^\s*base-size\s*=\s*([0-9]+))re");
+    for (const QString &line : QString::fromUtf8(file.readAll()).split('\n')) {
+        if (const auto match = section.match(line); match.hasMatch())
+            inFont = match.captured(1).trimmed() == "font";
+        else if (const auto match = baseSize.match(line); inFont && match.hasMatch())
+            return match.captured(1).toInt();
+    }
+    return 0;
+}
+
 QColor Theme::color(const QString &key) const {
     if (const auto it = m_colors.constFind(key); it != m_colors.constEnd())
         return *it;
@@ -487,17 +544,31 @@ void Theme::reload() {
     while (!QFileInfo::exists(ancestor) && ancestor != "/")
         ancestor = QFileInfo(ancestor).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
-                           m_directory + "/theme", m_directory + "/theme/colors.toml"};
+                           m_directory + "/theme", m_directory + "/theme/colors.toml",
+                           m_directory + "/theme/shell.toml", m_config, m_config + "/fontconfig",
+                           m_config + "/fontconfig/fonts.conf", m_config + "/omarchy",
+                           m_config + "/omarchy/shell.toml"};
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
             m_watcher.addPath(path);
 
+    // The user's text size wins, then the theme's, then the shell's default,
+    // the same order the Omarchy shell resolves it in.
+    int textSize = readBaseSize(m_config + "/omarchy/shell.toml");
+    if (textSize <= 0)
+        textSize = readBaseSize(m_directory + "/theme/shell.toml");
+    if (textSize <= 0)
+        textSize = 12;
+    const QString fontFamily = monospaceFamily();
+
     const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
     const bool light = palette.colors.isEmpty() ? false : palette.light;
-    if (palette.colors != m_colors || light != m_light) {
+    if (palette.colors != m_colors || light != m_light || fontFamily != m_fontFamily || textSize != m_textSize) {
         m_colors = palette.colors;
         m_light = light;
+        m_fontFamily = fontFamily;
+        m_textSize = textSize;
         emit changed();
     }
 }
@@ -793,6 +864,9 @@ ApplicationWindow {
     Material.accent: theme.accent
     Material.background: theme.background
     Material.foreground: theme.foreground
+    // Omarchy's font and text size, which every control inherits.
+    font.family: theme.fontFamily
+    font.pixelSize: theme.textSize
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
 
@@ -816,7 +890,7 @@ ApplicationWindow {
                 objectName: "count"
                 Layout.alignment: Qt.AlignHCenter
                 text: qsTr("%Ln presses", "", backend.count)
-                font.pixelSize: 32
+                font.pixelSize: theme.textSize * 3
             }
 
             Button {
@@ -1136,6 +1210,19 @@ private slots:
         QVERIFY(theme.light());
     }
 
+    void themeFollowsTheTextSize() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("theme") && QDir(dir.path()).mkpath("omarchy"));
+        Theme theme(dir.path());
+        QCOMPARE(theme.textSize(), 12);
+
+        // The theme's size, until the user picks their own.
+        QVERIFY(write(dir.path() + "/theme/shell.toml", "[font]\nbase-size = 14\n"));
+        QTRY_COMPARE(theme.textSize(), 14);
+        QVERIFY(write(dir.path() + "/omarchy/shell.toml", "[bar]\nbase-size = 9\n[font]\nbase-size = 16\n"));
+        QTRY_COMPARE(theme.textSize(), 16);
+    }
+
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
         // The fake Hyprland lives outside the theme directory, whose changes
         // the Theme also follows.
@@ -1401,7 +1488,7 @@ arch=('x86_64' 'aarch64')
 url='https://github.com/<owner>/<name>'
 license=('MIT')
 options=('!debug')
-depends=('hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'xdg-desktop-portal')
+depends=('fontconfig' 'hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'xdg-desktop-portal')
 makedepends=('cmake' 'gcc' 'make')
 checkdepends=()
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
