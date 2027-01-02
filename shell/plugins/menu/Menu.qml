@@ -110,6 +110,10 @@ Item {
   property bool cursorActive: false
   // Rows with an `alt:` or `ctrl:` stand-in show and run it while held.
   property int heldModifiers: 0
+  // Escape closes on release: closing on press hands keyboard focus back to
+  // the window underneath while the key is still down, so it gets the release
+  // (a fullscreen browser leaves fullscreen on it).
+  property bool escapeArmed: false
   property int requestSerial: 0
   property int applySerial: 0
   property var items: ({})
@@ -126,6 +130,7 @@ Item {
   property var deleteTarget: null
   onOpenedChanged: {
     heldModifiers = 0
+    escapeArmed = false
     if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
@@ -1613,12 +1618,19 @@ Item {
           root.heldModifiers = event.modifiers
             & ~(event.key === Qt.Key_Alt ? Qt.AltModifier : 0)
             & ~(event.key === Qt.Key_Control ? Qt.ControlModifier : 0)
+          if (event.key === Qt.Key_Escape && !event.isAutoRepeat && root.escapeArmed) {
+            root.escapeArmed = false
+            root.cancel()
+            event.accepted = true
+          }
         }
 
         Keys.onPressed: function(event) {
           root.heldModifiers = event.modifiers
             | (event.key === Qt.Key_Alt ? Qt.AltModifier : 0)
             | (event.key === Qt.Key_Control ? Qt.ControlModifier : 0)
+          // Any other key in between cancels the pending close.
+          if (event.key !== Qt.Key_Escape) root.escapeArmed = false
 
           if (root.deleteConfirmOpen) {
             // Swallow the rest too, or it would type into the search line behind the dialog.
@@ -1631,8 +1643,10 @@ Item {
             root.requestDeleteSelected()
             event.accepted = true
           } else if (event.key === Qt.Key_Escape) {
-            if (root.filterText) root.setFilter("")
-            else root.cancel()
+            if (!event.isAutoRepeat) {
+              if (root.filterText) root.setFilter("")
+              else root.escapeArmed = true
+            }
             event.accepted = true
           } else if (Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
