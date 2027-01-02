@@ -115,6 +115,13 @@ fixture() {
   git -C "$repo" -c user.name=Fixture -c user.email=fixture@example.org commit -qm fixture
 }
 fixture
+mkdir -p "$user"
+cp -r "$stock/kite" "$user/_ink"
+omarchy-cursors set _ink
+[[ $(omarchy-cursors current --id) == "_ink" ]] || fail "a listed underscore set can be selected"
+omarchy-cursors remove "$(omarchy-cursors current)"
+[[ ! -e $user/_ink ]] || fail "the displayed cursor label can be removed"
+
 omarchy-cursors install "$repo"
 [[ $(omarchy-cursors current) == "Test" && -s $icons/$(<"$state/cursors.theme")/cursors/xterm ]] || fail "incomplete set has visible legacy aliases"
 ! omarchy-cursors install "$repo" || fail "install preserves existing sets"
@@ -125,6 +132,11 @@ echo '<svg' >"$user/test/default.svg.tpl"
 [[ $(<"$state/cursors.theme") == "Adwaita" ]] || fail "invalid data restores Adwaita"
 printf '#!/bin/bash\n[[ $2 == "Test" ]] && echo "$2"\n' >"$tmp/bin/omarchy-menu-select"
 chmod +x "$tmp/bin/omarchy-menu-select"
+cp "$tmp/bin/omarchy-menu-select" "$tmp/chooser"
+echo 'exit 2' >>"$tmp/bin/omarchy-menu-select"
+! omarchy-cursors remove || fail "an unsuccessful chooser cannot confirm removal"
+[[ -d $user/test ]] || fail "failed chooser output leaves the cursor set alone"
+cp "$tmp/chooser" "$tmp/bin/omarchy-menu-select"
 omarchy-cursors remove
 [[ $(omarchy-cursors current) == "Kite" && ! -e $user/test ]] || fail "remove goes back to the default set"
 mkdir "$user/pixel" "$user/pixel-"
@@ -191,3 +203,9 @@ printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/hyprctl"
 ! OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub omarchy-cursors set Kite || fail "a failed live update is reported"
 grep -q "cursor-theme $(<"$state/cursors.theme")" "$HOME/calls" || fail "one failing client doesn't stop the rest"
 pass "live settings and newly launched apps get the rendered cursor"
+
+rm "$tmp/bin/hyprctl"
+: >"$HOME/calls"
+! PATH="$tmp/bin" OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub DISPLAY= \
+  "$ROOT/bin/omarchy-cursors" set Adwaita || fail "a missing live client is reported"
+grep -q 'cursor-theme Adwaita' "$HOME/calls" || fail "remaining clients still receive the cursor"

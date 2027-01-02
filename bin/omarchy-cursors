@@ -105,7 +105,11 @@ def apply(theme):
   failed = []
 
   def tell(*command, **options):
-    result = subprocess.run(command, env={**os.environ, **cursor}, text=True, **options)
+    try:
+      result = subprocess.run(command, env={**os.environ, **cursor}, text=True, **options)
+    except OSError:
+      failed.append(command[0])
+      return ""
     if result.returncode:
       failed.append(command[0])
     return result.stdout or ""
@@ -243,7 +247,8 @@ def refresh():
 
 # Only the newline goes: a set named `pixel-` is labelled "Pixel ".
 def ask(*command):
-  return subprocess.run(command, stdout=subprocess.PIPE, text=True).stdout.rstrip("\n")
+  result = subprocess.run(command, stdout=subprocess.PIPE, text=True)
+  return result.stdout.rstrip("\n") if result.returncode == 0 else ""
 
 def ask_url():
   return ask("gum", "input", "--placeholder=" + ask(*"omarchy-i18n cursors.repoPlaceholder".split()), "--header=")
@@ -273,7 +278,8 @@ def main(action, arg=""):
     with lock():
       refresh()
   else:
-    require(THEME.fullmatch(key(arg)), "Invalid cursor set name")
+    # Match only enumerated sets. A leading underscore in a user set
+    # becomes a space in its label and a dash in its lookup key.
     with lock():
       if action == "set":
         pick(find(arg, choices()))
