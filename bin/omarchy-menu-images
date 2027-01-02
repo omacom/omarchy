@@ -125,8 +125,8 @@ cache_key=$(printf '%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
 rows_cache_file="$cache_dir/$cache_key.rows"
 rows_signature_file="$cache_dir/$cache_key.signature"
 rows_fast_signature_file="$cache_dir/$cache_key.fast-signature"
-rows_signature="v4"$'\n'
-rows_fast_signature="v4"$'\n'
+rows_signature="v5"$'\n'
+rows_fast_signature="v5"$'\n'
 rows_cacheable=true
 rows_cache_hit=false
 image_files=()
@@ -135,7 +135,8 @@ declare -A index_hashes=()
 index_loaded=false
 
 # Each file's size and mtime, not just the directory's: overwriting an image in
-# place leaves the directory untouched. One find per directory keeps it cheap.
+# place leaves the directory untouched. Keep the fractional mtime in both
+# signatures and the thumbnail key shared with image-picker/list.sh.
 for dir in "${image_dirs[@]}"; do
   [[ -d $dir ]] && rows_fast_signature+="$dir"$'\n'"$(find -L "$dir" -maxdepth 1 -type f -printf '%f:%s:%T@\n' 2>/dev/null)"$'\n'
 done
@@ -157,7 +158,7 @@ else
       done < <(find -L "$dir" -maxdepth 1 -type f \
         \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.bmp' -o -iname '*.webp' \
            -o -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \) \
-        -printf '%p\t%s:%Ts\0' 2>/dev/null | sort -z)
+        -printf '%p\t%s:%T@\0' 2>/dev/null | sort -z)
     fi
   done
 fi
@@ -230,10 +231,9 @@ load_index() {
 RESOLVED_THUMBNAIL=""
 thumbnail_for() {
   local image="$1"
-  local signature="${image_sigs[$image]:-}" hash thumbnail
+  local signature="${image_sigs[$image]}" hash thumbnail
 
   RESOLVED_THUMBNAIL=""
-  [[ -n $signature ]] || signature=$(stat -Lc '%s:%Y' "$image") || return
   hash="${index_hashes["$image"$'\t'"$signature"]:-}"
 
   if [[ -z $hash ]]; then

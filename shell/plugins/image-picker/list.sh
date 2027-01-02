@@ -51,16 +51,15 @@ drain_pending_video_thumbnails() {
     bash -c 'generate_video_thumbnail "$1" "$2"' _ >/dev/null 2>&1 || true
 }
 
-# Resolve signatures, index lookups, and thumbnail hashes in one pass instead
-# of forking stat/awk/md5sum per file, and only compute legacy content hashes
-# when cache_dir actually holds unmatched .jpg thumbnails.
+# Let find supply the same size and fractional mtime as omarchy-menu-images.
+# Only compute legacy content hashes when the cache holds unmatched thumbnails.
 {
   while IFS= read -r dir; do
     [[ -n $dir && -d $dir ]] || continue
     find -L "$dir" -maxdepth 1 -type f \
       \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.bmp' -o -iname '*.webp' \
          -o -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \) \
-      -print0 2>/dev/null
+      -printf '%p\t%s:%T@\0' 2>/dev/null
   done <<<"$image_dirs" | sort -z
 } | python3 -c '
 import hashlib
@@ -95,19 +94,16 @@ try:
 except OSError:
   pass
 
-raw_paths = sys.stdin.buffer.read().split(b"\0")
+records = sys.stdin.buffer.read().split(b"\0")
 entries = []
 matched_jpgs = set()
 
-for raw in raw_paths:
-  if not raw:
+for record in records:
+  if not record:
     continue
+  raw, signature = record.rsplit(b"\t", 1)
   image = os.fsdecode(raw)
-  try:
-    st = os.stat(image)
-  except OSError:
-    continue
-  sig = f"{st.st_size}:{int(st.st_mtime)}"
+  sig = signature.decode("ascii")
   h = indexed.get((image, sig))
   if not h:
     h = hashlib.md5(f"{image}\t{sig}".encode("utf-8", "surrogateescape")).hexdigest()
