@@ -2,6 +2,7 @@
 // rendering only the safe subset of the body markup the spec allows.
 .pragma library
 .import "Security.js" as Security
+.import "Detect.js" as Detect
 
 var ALLOWED = ["b", "i", "u", "s", "em", "strong"]
 
@@ -85,9 +86,12 @@ function liftSource(body) {
 }
 
 function linkify(escaped) {
-  return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
-    var safe = Security.safeHttpUrl(decodeEntities(url))
-    return safe ? '<a href="' + safe.replace(/&/g, '&amp;') + '">' + url + '</a>' : url
+  return escaped.replace(/(https?:\/\/[^\s<]+)/gi, function(url) {
+    // Trim after decoding so the semicolon in &amp; stays part of the entity.
+    var text = decodeEntities(url)
+    var link = Detect.bareUrl(text)
+    var safe = Security.safeHttpUrl(link)
+    return safe ? '<a href="' + escapeAll(safe) + '">' + escapeAll(link) + '</a>' + text.slice(link.length) : url
   })
 }
 

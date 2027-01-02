@@ -75,12 +75,25 @@ function codes(text) {
   return out.slice(0, Security.MAX_CODES)
 }
 
+// Skip sentence punctuation but keep balanced brackets and everything inside them.
+function bareUrl(text) {
+  var pairs = { "(": ")", "[": "]", "{": "}" }
+  var closing = [], end = 0
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i]
+    if (pairs[ch]) closing.push(pairs[ch])
+    else if (ch === closing[closing.length - 1]) closing.pop()
+    else if (/[.,;:!?)\]}'"]/.test(ch)) continue
+    end = i + 1
+  }
+  return text.slice(0, end)
+}
+
 function links(text) {
   var out = [], seen = {}, m
-  var re = /(https?:\/\/[^\s<>"']+)/g
+  var re = /(https?:\/\/[^\s<>"']+)/gi
   while ((m = re.exec(Security.bounded(text, Security.MAX_BODY))) !== null) {
-    // Trailing punctuation belongs to the sentence, not the URL.
-    var url = Security.safeHttpUrl(m[1].replace(/[.,;:!?)\]}'"]+$/, ""))
+    var url = Security.safeHttpUrl(bareUrl(m[1]))
     if (!url || seen[url]) continue
     seen[url] = true
     out.push(url)
