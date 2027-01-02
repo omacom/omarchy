@@ -165,9 +165,9 @@ assert(environment.XCURSOR_THEME == os.getenv("CURSOR_EXPECTED"),
 LUA
 }
 
-check_startup_cursor_theme light capitaine-cursors
-check_startup_cursor_theme dark capitaine-cursors-light
-check_startup_cursor_theme bg-light capitaine-cursors
+check_startup_cursor_theme light capitaine-cursors || fail "startup cursor matches a light theme"
+check_startup_cursor_theme dark capitaine-cursors-light || fail "startup cursor matches a dark theme"
+check_startup_cursor_theme bg-light capitaine-cursors || fail "startup cursor resolves the bg alias"
 pass "Hyprland startup chooses the Capitaine cursor variant for the current theme"
 
 fresh_home="$tmpdir/fresh-home"
