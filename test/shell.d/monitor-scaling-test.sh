@@ -433,3 +433,20 @@ old_monitor_lua <"$template"
 run_upgrade
 cmp -s "$monitor_lua" "$template" && (( $(backup_count) == 0 )) || fail "monitors upgrade leaves a new monitors.lua alone"
 pass "monitors upgrade leaves a new monitors.lua alone"
+
+# Shipped example comments that mention omarchy_monitor_scale or omarchy_gdk_scale
+# must not prevent unchanged default pairs from being dropped.
+old_monitor_lua <<'LUA'
+-- See https://wiki.hypr.land/Configuring/Basics/Monitors/
+-- Straight 1x setup for low-resolution displays like 1080p, 1440p, or ultrawides: both 1.
+-- local omarchy_monitor_scale = 1
+-- local omarchy_gdk_scale = 1
+local omarchy_monitor_scale = "auto"
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = omarchy_monitor_scale })
+local omarchy_gdk_scale = 2
+hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
+LUA
+run_upgrade
+cmp -s "$monitor_lua" "$template" ||
+  fail "monitors upgrade drops unchanged defaults even when shipped example comments are present" "$(<"$monitor_lua")"
+pass "monitors upgrade ignores shipped comments when checking if defaults are used elsewhere"
