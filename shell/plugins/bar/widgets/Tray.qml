@@ -45,12 +45,33 @@ BarWidget {
   // can go, and so does any panel open from the tray or the tray section.
   readonly property bool barDragging: !!bar && bar.traySectionDragActive === true
   readonly property bool holdOpen: trayMenuOpen || managePopupOpen || barDragging || (!!bar && bar.traySectionPopoutOpen === true)
+  // Closing a tray-section panel releases holdOpen at once, while its overlay
+  // is still fading out over the bar and the drawer's hover state is stale
+  // (expanded stays false until the overlay unmaps). Without a grace period
+  // the drawer collapses, then re-expands when the hover lands. Hold it a
+  // little longer; if the pointer is not back over the drawer by then, it
+  // still collapses as before.
+  property bool holdGrace: false
+  Timer {
+    id: holdGraceTimer
+    interval: 300
+    onTriggered: root.holdGrace = false
+  }
+  onHoldOpenChanged: {
+    if (holdOpen) {
+      holdGraceTimer.stop()
+      holdGrace = false
+    } else if (!expanded) {
+      holdGrace = true
+      holdGraceTimer.restart()
+    }
+  }
   // The mark under the bar sits under the icon whose menu is open.
   readonly property Item openPanelIndicatorItem: trayMenuOpen ? activeTrayAnchor : null
   // Expand briskly on hover and collapse slightly faster so the drawer stays crisp.
   readonly property int expandDuration: 200
   readonly property int collapseDuration: 135
-  readonly property bool drawerOpen: expanded || holdOpen
+  readonly property bool drawerOpen: expanded || holdOpen || holdGrace
   property real revealProgress: 0
   readonly property real revealExtent: drawerExtent * revealProgress
   // The pinned icons sit against the tray's fixed edge with the chevron past
