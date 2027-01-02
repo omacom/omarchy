@@ -54,3 +54,16 @@ check_extra_arg_rejected hdl inside
 check_extra_arg_rejected hdl outside
 check_extra_arg_rejected hdlm inside
 check_extra_arg_rejected hdlm outside
+
+# Herdr accepts a decimal point even where POSIX awk uses a decimal comma.
+for numeric_locale in de_DE.UTF-8 fr_FR.UTF-8 tr_TR.UTF-8 C; do
+  if [[ $numeric_locale == "C" ]]; then
+    skip "hsl split ratios need a locale with a decimal comma"
+    break
+  fi
+  [[ $(LC_ALL="$numeric_locale" locale decimal_point 2>/dev/null) == "," ]] || continue
+  ratio=$(LC_ALL="$numeric_locale" POSIXLY_CORRECT=1 _herdr_ratio 1 2)
+  [[ $ratio =~ ^0\.50*$ ]] || fail "hsl passes a decimal point to herdr pane split" "$ratio"
+  pass "hsl formats split ratios independently of the decimal separator"
+  break
+done

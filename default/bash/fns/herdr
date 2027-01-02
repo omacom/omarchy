@@ -1,7 +1,7 @@
 # Echo a split ratio as a float
 # Usage: _herdr_ratio <numerator> <denominator>
 _herdr_ratio() {
-  awk -v a="$1" -v b="$2" 'BEGIN { printf "%.4f", a / b }'
+  LC_ALL=C awk -v a="$1" -v b="$2" 'BEGIN { printf "%.4f", a / b }'
 }
 
 # Split a herdr pane and echo the id of the new pane
