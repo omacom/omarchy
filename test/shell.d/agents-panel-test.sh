@@ -582,6 +582,25 @@ handleAddLine('@@omarchy install Installing')
 handleAddLine('@@omarchy error Offline')
 assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addResult], [true, 'error', 'Offline'], 'an install failure brings the panel back with the error')
 
+// The sign-in command can create the state directory after the watch started.
+let savedModes = { 'codex/main': 'cli' }
+const modes = pasteState.usage
+modes.launchModes = {}
+modes.launchModesFile = {
+  reload() { this.pending = savedModes },
+  waitForJob() { if (this.pending) modes.launchModes = this.pending },
+  setText(text) { savedModes = JSON.parse(text) }
+}
+Object.assign(modes, new Function('with (this) { ' +
+  mainSource.match(/function (?:launchModeKey|launchModeFor|reloadLaunchModes|setLaunchMode)\([^]*?\n  \}/g).join('\n') +
+  '\nreturn { reloadLaunchModes, launchModeFor, setLaunchMode } }').call(modes))
+handleAddLine('@@omarchy status Sign in')
+handleAddLine('@@omarchy done Signed in')
+assertEqual(modes.launchModeFor({ providerId: 'codex' }), 'cli', 'finishing setup picks up the saved CLI choice without a file change event')
+savedModes = { ...savedModes, 'agy/main': 'cli' }
+modes.setLaunchMode({ providerId: 'claude' }, 'gui')
+assertDeepEqual(savedModes, { 'codex/main': 'cli', 'agy/main': 'cli', 'claude/main': 'gui' }, 'a later launch preserves CLI-only setup even with a stale cache')
+
 // Dismissing a sign-in error can clear the provider before setupShown changes.
 const heroTitle = new Function('root', 'Commons', 'return ' + source.match(/id: hero\b[^]*?title: (.*(?:\n\s+: .*)*)/)[1])
 const setup = { setupShown: true, addProviderEntry: { providerName: 'Codex' } }

@@ -1289,6 +1289,7 @@ Panel {
           setProviderShown(addProvider, true)
           addProvider = ""
           addReauth = false
+          usage.reloadLaunchModes()
           usage.refreshLimits()
           // Nothing to show yet means the sign-in is what counts as set up.
           if (usage.enabledProviders.length === 0 && !checkProcess.running) {
