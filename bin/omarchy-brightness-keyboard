@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# omarchy:summary=Adjust keyboard backlight brightness using available steps.
-# omarchy:args=[--no-osd] <up|down|cycle|off|restore>
+# omarchy:summary=Read or adjust keyboard backlight brightness.
+# omarchy:args=[--no-osd] <available|get|up|down|cycle|off|restore> | [--no-osd] set <0-100>
 
 no_osd=0
 if [[ ${1:-} == "--no-osd" ]]; then
@@ -9,72 +9,182 @@ if [[ ${1:-} == "--no-osd" ]]; then
   shift
 fi
 
-direction="${1:-up}"
+if (( $# == 0 )); then
+  action="up"
+else
+  action="$1"
+  shift
+fi
 
-# Find keyboard backlight device (look for *kbd_backlight* pattern in leds class).
+keyboard_led_root="${OMARCHY_KEYBOARD_LED_ROOT:-/sys/class/leds}"
 device=""
-for candidate in /sys/class/leds/*kbd_backlight*; do
-  if [[ -e $candidate ]]; then
-    device="$(basename "$candidate")"
-    break
-  fi
-done
+max_brightness=""
+current_brightness=""
 
-if [[ -z $device ]]; then
-  echo "No keyboard backlight device found" >&2
+usage_error() {
+  printf '%s\n' "Usage: omarchy-brightness-keyboard [--no-osd] <available|get|up|down|cycle|off|restore> | [--no-osd] set <0-100>" >&2
+  exit 2
+}
+
+find_device() {
+  local candidate
+
+  # Look for *kbd_backlight* pattern in the leds class.
+  for candidate in "$keyboard_led_root"/*kbd_backlight*; do
+    if [[ -e $candidate ]]; then
+      device=${candidate##*/}
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+read_levels() {
+  if ! max_brightness=$(brightnessctl -d "$device" max); then
+    printf '%s\n' "Unable to read keyboard backlight maximum" >&2
+    return 1
+  fi
+  if ! current_brightness=$(brightnessctl -d "$device" get); then
+    printf '%s\n' "Unable to read keyboard backlight brightness" >&2
+    return 1
+  fi
+  if [[ ! $max_brightness =~ ^[0-9]+$ || ! $current_brightness =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "Keyboard backlight returned an invalid brightness" >&2
+    return 1
+  fi
+
+  max_brightness=$((10#$max_brightness))
+  current_brightness=$((10#$current_brightness))
+  if (( max_brightness <= 0 )); then
+    printf '%s\n' "Keyboard backlight maximum must be positive" >&2
+    return 1
+  fi
+}
+
+percent_for_level() {
+  local level=$1 max=$2 percent
+
+  percent=$(( (level * 100 + max / 2) / max ))
+  (( percent > 100 )) && percent=100
+  printf '%s\n' "$percent"
+}
+
+show_osd() {
+  local percent=$1
+
+  if (( no_osd )); then
+    return 0
+  fi
+  if ! omarchy-osd -i keyboard -p "$percent"; then
+    printf '%s\n' "Keyboard brightness write succeeded but OSD failed" >&2
+  fi
+  return 0
+}
+
+write_level() {
+  local target=$1 actual
+
+  if ! brightnessctl -d "$device" set "$target" >/dev/null; then
+    printf '%s\n' "Unable to set keyboard backlight brightness" >&2
+    return 1
+  fi
+  if ! actual=$(brightnessctl -d "$device" get) || [[ ! $actual =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "Unable to verify keyboard backlight brightness" >&2
+    return 1
+  fi
+  actual=$((10#$actual))
+  if (( actual != target )); then
+    printf '%s\n' "Keyboard backlight did not accept brightness change" >&2
+    return 1
+  fi
+  exec {lock_fd}>&-
+  show_osd "$(percent_for_level "$actual" "$max_brightness")"
+}
+
+case $action in
+  set)
+    (( $# == 1 )) || usage_error
+    [[ $1 =~ ^0*([0-9]{1,3})$ ]] || usage_error
+    value=$((10#${BASH_REMATCH[1]}))
+    (( value <= 100 )) || usage_error
+    ;;
+  available | get | up | down | cycle | off | restore)
+    (( $# == 0 )) || usage_error
+    ;;
+  *) usage_error ;;
+esac
+
+if ! find_device; then
+  [[ $action == "available" ]] || echo "No keyboard backlight device found" >&2
   exit 1
 fi
 
-# The level from before the first "off" since the last "restore", so the lock
-# blanking again after a resume cannot save its own 0 over it.
+if [[ $action == "available" ]]; then
+  exit 0
+elif [[ $action == "get" ]]; then
+  read_levels || exit 1
+  percent_for_level "$current_brightness" "$max_brightness"
+  exit 0
+fi
+
+# Serialize writers through read-back so a repeating key cannot change the level mid-step.
 saved="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-keyboard-$device"
+exec {lock_fd}>>"$saved.lock" || exit 1
+flock "$lock_fd" || exit 1
 
-if [[ $direction == "off" || $direction == "restore" ]]; then
-  # The lock runs blank and wake as separate processes that can overlap.
-  exec {lock_fd}>"$saved.lock" || exit 1
-  flock "$lock_fd" || exit 1
-fi
-
-if [[ $direction == "off" ]]; then
-  if [[ ! -s $saved ]]; then
-    level="$(brightnessctl -d "$device" get)"
-    if [[ $level =~ ^[0-9]+$ ]] && ! echo "$level" >"$saved"; then
-      rm -f "$saved"
+case $action in
+  set)
+    read_levels || exit 1
+    write_level "$(( (value * max_brightness + 50) / 100 ))"
+    ;;
+  off | restore)
+    # The level from before the first "off" since the last "restore", so the lock
+    # blanking again after a resume cannot save its own 0 over it.
+    if [[ $action == "off" ]]; then
+      if [[ ! -s $saved ]]; then
+        level="$(brightnessctl -d "$device" get)" || exit 1
+        if [[ $level =~ ^[0-9]+$ ]] && ! echo "$level" >"$saved"; then
+          rm -f "$saved"
+        fi
+      fi
+      # Never blank a level there is no record of to restore.
+      if [[ -s $saved ]]; then
+        brightnessctl -d "$device" set 0 >/dev/null || exit 1
+      fi
+    else
+      if [[ -f $saved ]]; then
+        level="$(<"$saved")"
+        if [[ ! $level =~ ^[0-9]+$ ]]; then
+          rm -f "$saved"
+        elif brightnessctl -d "$device" set "$level" >/dev/null; then
+          rm -f "$saved"
+        else
+          exit 1
+        fi
+      fi
     fi
-  fi
-  # Never blank a level there is no record of to restore.
-  [[ -s $saved ]] && brightnessctl -d "$device" set 0 >/dev/null
-  exit 0
-elif [[ $direction == "restore" ]]; then
-  if [[ -f $saved ]]; then
-    level="$(<"$saved")"
-    if [[ ! $level =~ ^[0-9]+$ ]] || brightnessctl -d "$device" set "$level" >/dev/null; then
-      rm -f "$saved"
+    exit 0
+    ;;
+  up | down | cycle)
+    read_levels || exit 1
+
+    # Calculate step as 10% of max brightness. Keyboards with many levels (e.g. 512)
+    # need larger steps; keyboards with few levels (e.g. 3) fall back to step=1.
+    step=$(( max_brightness / 10 ))
+    (( step < 1 )) && step=1
+
+    if [[ $action == "cycle" ]]; then
+      new_brightness=$(( current_brightness + step ))
+      (( new_brightness > max_brightness )) && new_brightness=0
+    elif [[ $action == "up" ]]; then
+      new_brightness=$(( current_brightness + step ))
+      (( new_brightness > max_brightness )) && new_brightness=$max_brightness
+    else
+      new_brightness=$(( current_brightness - step ))
+      (( new_brightness < 0 )) && new_brightness=0
     fi
-  fi
-  exit 0
-fi
 
-# Get current and max brightness to determine step size.
-max_brightness="$(brightnessctl -d "$device" max)"
-current_brightness="$(brightnessctl -d "$device" get)"
-
-# Calculate step as 10% of max brightness. Keyboards with many levels (e.g. 512)
-# need larger steps; keyboards with few levels (e.g. 3) fall back to step=1.
-step=$(( max_brightness / 10 ))
-(( step < 1 )) && step=1
-
-if [[ $direction == "cycle" ]]; then
-  new_brightness=$(( current_brightness + step ))
-  (( new_brightness > max_brightness )) && new_brightness=0
-elif [[ $direction == "up" ]]; then
-  new_brightness=$(( current_brightness + step ))
-  (( new_brightness > max_brightness )) && new_brightness=$max_brightness
-else
-  new_brightness=$(( current_brightness - step ))
-  (( new_brightness < 0 )) && new_brightness=0
-fi
-
-# Set the new brightness.
-brightnessctl -d "$device" set "$new_brightness" >/dev/null
-(( no_osd )) || omarchy-osd -i keyboard -p "$(( new_brightness * 100 / max_brightness ))"
+    write_level "$new_brightness"
+    ;;
+esac
