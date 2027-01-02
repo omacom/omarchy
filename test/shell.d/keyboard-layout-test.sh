@@ -7,6 +7,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const model = requireFromRoot('shell/plugins/bar/widgets/KeyboardLayoutModel.js')
 
+assertEqual(model.inputLabel({ current: 'custom', language: 'zh_TW' }, 'EN'), 'ZH', 'a regional language code does not end in a separator')
+assertEqual(model.inputLabel({ current: 'custom', label: 'AB🦊C' }, 'EN'), 'AB🦊', 'the three-character limit keeps supplementary characters intact')
+assertEqual(model.inputLabel({ current: 'mozc', label: '   ' }, 'EN'), 'あ', 'a blank mode label does not hide the engine glyph')
+assertEqual(model.inputLabel({ current: 'custom' }, 'EN'), 'EN', 'missing engine metadata keeps the layout switcher visible')
+assertEqual(model.shortLabel('AB🦊C', {}), 'AB🦊', 'layout descriptions share the character limit with input methods')
+
 const japanese = { methods: ['keyboard-us', 'mozc'], current: 'mozc', name: 'Mozc', language: 'ja' }
 assertEqual(model.inputLabel(japanese, 'EN'), 'あ', 'Japanese input has a distinct active label')
 assertEqual(model.inputLabel({ ...japanese, label: 'ア' }, 'EN'), 'ア', 'the live engine mode takes precedence over its default glyph')
