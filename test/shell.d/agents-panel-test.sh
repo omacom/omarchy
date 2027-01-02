@@ -957,3 +957,197 @@ assertEqual(cliNav.keyTarget.kind, 'providerLaunch', 'Down lands on the terminal
 cliNav.moveKey(-1, 0)
 assertEqual(cliNav.keyTarget.kind, 'providerDesktop', 'Left moves from terminal to desktop app button')
 JS
+
+# Exact local reset time in meter tooltips and rolling-window threshold notifications.
+run_node_test <<'JS'
+const fs = require('fs')
+const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+const enStrings = JSON.parse(fs.readFileSync(root + '/default/i18n/en/shell.json', 'utf8'))
+
+assert(typeof enStrings['agents.resetsAt'] === 'string' && enStrings['agents.resetsAt'].includes('%1'),
+  'en/shell.json defines agents.resetsAt with placeholder')
+assert(typeof enStrings['agents.resetTimeFormat'] === 'string' && enStrings['agents.resetTimeFormat'].length > 0,
+  'en/shell.json defines agents.resetTimeFormat')
+
+// Exercise Panel.qml's formatResetTime and CompactLimit PanelToolTip text builder.
+const formatResetTimeSrc = panelSource.match(/function formatResetTime\([^]*?\n  \}/)[0]
+const tooltipMatch = panelSource.match(/PanelToolTip\s*\{\s*visible:\s*compactHover\.hovered\s*&&\s*!!compact\.window\s*text:\s*\{([^]*?)\n      \}\s*\n    \}/)
+assert(tooltipMatch, 'CompactLimit PanelToolTip text block found in Panel.qml')
+
+const argString = (str) => {
+  const s = new String(str)
+  s.arg = (val) => {
+    const m = String(s).match(/%(\d+)/)
+    return argString(m ? String(s).replace('%' + m[1], String(val)) : String(s))
+  }
+  return s
+}
+const Commons = {
+  I18n: {
+    formatLocale: 'en_US',
+    t: (key) => argString(enStrings[key] || key),
+    formatNumber: (n) => String(n)
+  }
+}
+const Qt = { locale: (name) => ({ name }) }
+const formatCalls = []
+class FakeDate extends Date {
+  toLocaleString(locale, fmt) {
+    const fmtStr = String(fmt)
+    formatCalls.push({ locale, fmt: fmtStr, iso: this.toISOString() })
+    return `LOCAL(${this.toISOString()}|${fmtStr})`
+  }
+}
+const formatResetTime = new Function('Qt', 'Commons', 'Date', formatResetTimeSrc + '\nreturn formatResetTime')(Qt, Commons, FakeDate)
+const buildCompactTooltip = new Function('root', 'compact', 'Commons', tooltipMatch[1])
+
+assertEqual(formatResetTime(''), '', 'formatResetTime returns empty string for empty input')
+assertEqual(formatResetTime('not-a-date'), '', 'formatResetTime returns empty string for invalid timestamp')
+const formattedReset = formatResetTime('2026-11-12T23:35:00Z')
+assertEqual(formatCalls.length, 1, 'formatResetTime invokes toLocaleString once for valid timestamp')
+assertEqual(formatCalls[0].locale.name, 'en_US', 'formatResetTime passes I18n.formatLocale to Qt.locale')
+assertEqual(formatCalls[0].fmt, enStrings['agents.resetTimeFormat'], 'formatResetTime passes agents.resetTimeFormat')
+
+const tooltipRoot = {
+  nowMs: Date.parse('2026-11-12T20:00:00Z'),
+  windowDisplayTitle: (t) => t,
+  formatDuration: () => '3h 35m',
+  formatResetTime,
+  scopedAllowanceText: () => ''
+}
+const tooltipWithReset = buildCompactTooltip(tooltipRoot, {
+  window: { title: 'Session', percent: 0.72, resetAt: '2026-11-12T23:35:00Z' },
+  resetMs: 3 * 3600 * 1000 + 35 * 60 * 1000,
+  stale: false,
+  fetchedAt: 0,
+  scoped: []
+}, Commons)
+const expectedResetLine = String(Commons.I18n.t('agents.resetsAt').arg(formattedReset))
+assert(tooltipWithReset.split('\n').includes(expectedResetLine),
+  'CompactLimit tooltip includes exact local reset time line when resetMs > 0')
+
+const tooltipWithoutReset = buildCompactTooltip(tooltipRoot, {
+  window: { title: 'Session', percent: 0.72, resetAt: '' },
+  resetMs: 0,
+  stale: false,
+  fetchedAt: 0,
+  scoped: []
+}, Commons)
+const expectedWindowUsed = String(Commons.I18n.t('agents.windowUsed').arg('Session').arg('72'))
+assertEqual(tooltipWithoutReset, expectedWindowUsed,
+  'CompactLimit tooltip omits reset time line when resetMs <= 0')
+
+const fns = ['parseNotifyThresholds', 'isRollingWindow', 'sameResetWindow', 'evaluateThresholdNotifications']
+  .map(name => mainSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0])
+  .join('\n')
+const { parseNotifyThresholds, isRollingWindow, sameResetWindow, evaluateThresholdNotifications } =
+  new Function(fns + '\nreturn { parseNotifyThresholds, isRollingWindow, sameResetWindow, evaluateThresholdNotifications }')()
+
+assertDeepEqual(parseNotifyThresholds(undefined), [70, 80], 'default thresholds are 70 and 80')
+assertDeepEqual(parseNotifyThresholds('80, 70, 70'), [70, 80], 'string thresholds deduplicate and sort')
+assertDeepEqual(parseNotifyThresholds([60, 75]), [60, 75], 'array thresholds are supported')
+assertDeepEqual(parseNotifyThresholds(''), [], 'empty string disables notifications')
+
+assert(isRollingWindow({ label: '5h window', title: 'Session' }), 'Session title is a rolling window')
+assert(isRollingWindow({ label: 'GPT-5.3-Codex-Spark 5h window', title: 'GPT-5.3-Codex-Spark Session' }), 'model-scoped Session title is a rolling window')
+assert(isRollingWindow({ label: '5h window' }), '5h window label is a rolling window')
+assert(!isRollingWindow({ label: 'Weekly (7-day)', title: 'Weekly' }), 'Weekly is not a rolling window')
+assert(!isRollingWindow({ label: 'Fable Weekly', title: 'Fable Weekly' }), 'model-scoped Weekly is not a rolling window')
+assert(!isRollingWindow({ label: 'Monthly', title: 'Monthly' }), 'Monthly is not a rolling window')
+
+const nowMs = Date.parse('2026-11-12T20:00:00Z')
+const resetA = '2026-11-12T23:35:00Z'
+const resetB = '2026-11-13T04:35:00Z'
+const thresholds = [70, 80]
+
+// First successful refresh already past 70% notifies rather than treating it as a baseline.
+const state = {}
+const first = evaluateThresholdNotifications(
+  [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.72, resetsAt: resetA }] }],
+  thresholds, state, nowMs
+)
+assertEqual(first.length, 1, 'notifies on first successful refresh when already past 70%')
+assertEqual(first[0].threshold, 70, 'records 70% threshold crossed')
+
+// Same window still at 75% does not re-notify.
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.75, resetsAt: resetA }] }],
+    thresholds, state, nowMs
+  ).length,
+  0,
+  'does not re-notify while still in the 70% band'
+)
+
+// Crossing 80% notifies.
+const at80 = evaluateThresholdNotifications(
+  [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.81, resetsAt: resetA }] }],
+  thresholds, state, nowMs
+)
+assertEqual(at80.length, 1, 'notifies when crossing 80%')
+assertEqual(at80[0].threshold, 80, 'records 80% threshold crossed')
+
+// Crossing 90% does NOT notify again (red widget state is sufficient).
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.92, resetsAt: resetA }] }],
+    thresholds, state, nowMs
+  ).length,
+  0,
+  'does not notify again at 90%'
+)
+
+// Stale records do not fire notifications.
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'claude', name: 'Claude', limitsStale: true, limits: [{ label: 'Session (5-hour)', title: 'Session', percent: 0.85, resetsAt: resetA }] }],
+    thresholds, state, nowMs
+  ).length,
+  0,
+  'stale records do not trigger threshold notifications'
+)
+
+// A new rolling window (new resetsAt) notifies again.
+const nextWindow = evaluateThresholdNotifications(
+  [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.71, resetsAt: resetB }] }],
+  thresholds, state, nowMs
+)
+assertEqual(nextWindow.length, 1, 'notifies again in a new rolling window')
+
+// Minor resetsAt jitter (e.g. resetInSec-derived timestamps) does not re-notify in the same window.
+const resetAJitter = '2026-11-12T23:35:45Z'
+const opencodeState = {}
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'opencode', name: 'OpenCode', limits: [{ label: '5h window', title: 'Session', percent: 0.75, resetsAt: resetA }] }],
+    thresholds, opencodeState, nowMs
+  ).length,
+  1,
+  'initial OpenCode Go 75% alert fires'
+)
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'opencode', name: 'OpenCode', limits: [{ label: '5h window', title: 'Session', percent: 0.75, resetsAt: resetAJitter }] }],
+    thresholds, opencodeState, nowMs
+  ).length,
+  0,
+  'slight resetsAt jitter within the same window does not re-trigger alert'
+)
+
+// Model-scoped session allowance triggers its own alert even when general session is below threshold.
+const modelState = {}
+const modelAlerts = evaluateThresholdNotifications(
+  [{
+    id: 'codex', name: 'Codex', limits: [
+      { label: '5h window', title: 'Session', percent: 0.60, resetsAt: resetA },
+      { label: 'GPT-5.3-Codex-Spark 5h window', title: 'GPT-5.3-Codex-Spark Session', percent: 0.85, resetsAt: resetA }
+    ]
+  }],
+  thresholds, modelState, nowMs
+)
+assertEqual(modelAlerts.length, 1, 'model-scoped session window triggers threshold alert')
+assertEqual(modelAlerts[0].threshold, 80, 'model-scoped session alert records 80% threshold')
+assertEqual(modelAlerts[0].name, 'Codex GPT-5.3-Codex-Spark', 'model-scoped session alert includes model scope in name')
+assertEqual(first[0].name, 'Codex', 'general session alert keeps provider name without extra scope')
+JS

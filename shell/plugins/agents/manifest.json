@@ -44,6 +44,7 @@
         "local": { "enabled": true }
       },
       "refreshIntervalSec": 900,
+      "notifyThresholds": "70, 80",
       "syncMode": "Off",
       "syncDir": "",
       "syncFileName": "",
@@ -51,6 +52,7 @@
     },
     "schema": [
       { "key": "refreshIntervalSec", "type": "integer", "label": "Refresh interval (seconds)", "min": 30, "max": 3600, "step": 30, "defaultValue": 900 },
+      { "key": "notifyThresholds", "type": "string", "label": "Rolling-window alert thresholds (%)", "defaultValue": "70, 80", "description": "Comma-separated percentages for rolling-window notifications (leave empty to disable)." },
       { "key": "syncMode", "type": "enum", "label": "Synced aggregation", "options": ["Off", "On"], "defaultValue": "Off", "description": "When On, write this machine's local usage snapshot and merge snapshots from other machines." },
       { "key": "syncDir", "type": "path", "label": "Sync folder", "defaultValue": "", "description": "A folder synced by Syncthing, Dropbox, rsync, etc." },
       { "key": "syncFileName", "type": "string", "label": "Snapshot file name", "defaultValue": "", "description": "Optional. Defaults to <hostname>.json. Use a different file name on each machine, such as laptop.json or desktop.json." },

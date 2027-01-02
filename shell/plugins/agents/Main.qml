@@ -86,6 +86,151 @@ Item {
     dataRevision++
     scheduleLimitsRetry()
     scheduleSync()
+    checkLimitThresholds()
+  }
+
+  // Rolling-window threshold notifications (default 70%, 80%). Each entry
+  // tracks the highest threshold already notified for a given window reset
+  // cycle so we notify at 70% and 80%, do not re-notify at 90% (where the
+  // red meter is already shown), and still notify if the first successful
+  // refresh arrives after a threshold was crossed.
+  property var notifiedThresholds: ({})
+
+  function parseNotifyThresholds(raw) {
+    if (raw === undefined) return [70, 80]
+    if (raw === null || raw === false || raw === "") return []
+    var parts = Array.isArray(raw) ? raw : String(raw).split(/[\s,]+/)
+    var seen = {}
+    var out = []
+    for (var i = 0; i < parts.length; i++) {
+      var token = String(parts[i] === undefined || parts[i] === null ? "" : parts[i]).trim()
+      if (token === "") continue
+      var n = Number(token)
+      if (!isFinite(n) || n <= 0 || n > 100) continue
+      var pct = Math.round(n)
+      if (!seen[pct]) {
+        seen[pct] = true
+        out.push(pct)
+      }
+    }
+    out.sort(function(a, b) { return a - b })
+    return out
+  }
+
+  function isRollingWindow(entry) {
+    if (!entry) return false
+    var title = String(entry.title || "").trim()
+    if (title !== "") return title === "Session" || /^.+ Session$/.test(title)
+    var text = String(entry.label || "").toLowerCase()
+    if (text.indexOf("week") >= 0 || text.indexOf("7-day") >= 0 || text.indexOf("seven") >= 0
+        || text.indexOf("month") >= 0 || text.indexOf("30-day") >= 0) return false
+    return text.indexOf("session") >= 0 || /\d+\s*-?\s*(h(?:our)?|m(?:in(?:ute)?s?)?)\b/.test(text)
+  }
+
+  function sameResetWindow(a, b) {
+    if (a === b) return true
+    if (!a || !b) return false
+    var msA = new Date(a).getTime()
+    var msB = new Date(b).getTime()
+    return isFinite(msA) && isFinite(msB) && Math.abs(msA - msB) <= 120000
+  }
+
+  function formatResetTime(resetAt) {
+    if (!resetAt) return ""
+    var date = new Date(resetAt)
+    if (!isFinite(date.getTime())) return ""
+    return date.toLocaleString(Qt.locale(I18n.formatLocale), I18n.t("agents.resetTimeFormat"))
+  }
+
+  function evaluateThresholdNotifications(records, thresholds, state, nowMs) {
+    var alerts = []
+    if (!thresholds || thresholds.length === 0) return alerts
+    for (var i = 0; i < records.length; i++) {
+      var record = records[i]
+      if (!record) continue
+      var providerId = String(record.id || "")
+      if (providerId === "") continue
+      var providerName = String(record.name || providerId)
+      var targets = []
+      if (Array.isArray(record.accounts) && record.accounts.length > 0) {
+        for (var a = 0; a < record.accounts.length; a++) {
+          var acc = record.accounts[a]
+          if (!acc || acc.stale === true) continue
+          var accLabel = String(acc.label || "").trim()
+          targets.push({
+            id: String(acc.id || a),
+            name: accLabel !== "" ? providerName + " (" + accLabel + ")" : providerName,
+            limits: acc.limits || []
+          })
+        }
+      } else if (record.limitsStale !== true) {
+        targets.push({ id: "", name: providerName, limits: record.limits || [] })
+      }
+      for (var t = 0; t < targets.length; t++) {
+        var target = targets[t]
+        for (var l = 0; l < target.limits.length; l++) {
+          var entry = target.limits[l]
+          if (!isRollingWindow(entry)) continue
+          var resetAt = String(entry.resetsAt || "")
+          if (resetAt !== "") {
+            var resetMs = new Date(resetAt).getTime()
+            if (isFinite(resetMs) && resetMs <= nowMs) {
+              delete state[providerId + ":" + target.id + ":" + String(entry.title || entry.label || l)]
+              continue
+            }
+          }
+          var pct = Math.round(Number(entry.percent) * 100)
+          if (!isFinite(pct) || pct < 0) continue
+          var key = providerId + ":" + target.id + ":" + String(entry.title || entry.label || l)
+          var crossed = 0
+          for (var k = 0; k < thresholds.length; k++) {
+            if (pct >= thresholds[k]) crossed = thresholds[k]
+          }
+          if (crossed === 0) {
+            delete state[key]
+            continue
+          }
+          var prev = state[key]
+          if (prev && sameResetWindow(prev.resetAt, resetAt) && prev.threshold >= crossed) continue
+          state[key] = { resetAt: resetAt, threshold: crossed }
+          var scopeMatch = String(entry.title || "").trim().match(/^(.+) Session$/)
+          var alertName = scopeMatch ? target.name + " " + scopeMatch[1] : target.name
+          alerts.push({
+            providerId: providerId,
+            name: alertName,
+            percent: pct,
+            threshold: crossed,
+            resetAt: resetAt
+          })
+        }
+      }
+    }
+    return alerts
+  }
+
+  function sendThresholdNotification(alert) {
+    var title = I18n.t("agents.thresholdTitle").arg(alert.name).arg(I18n.formatNumber(alert.percent))
+    var resetTime = formatResetTime(alert.resetAt)
+    var body = resetTime !== "" ? I18n.t("agents.resetsAt").arg(resetTime) : ""
+    Util.execArgv([
+      "bash", "-c",
+      'logo=$(omarchy-agent-logo "$1" 2>/dev/null || true); if [[ -n $logo ]]; then omarchy-notification-send --app-name "Omarchy Agents" -g 󰚩 --image "$logo" "$2" "$3"; else omarchy-notification-send --app-name "Omarchy Agents" -g 󰚩 "$2" "$3"; fi',
+      "agent-threshold-notify", alert.providerId, title, body
+    ])
+  }
+
+  function checkLimitThresholds() {
+    var thresholds = parseNotifyThresholds(settings ? settings.notifyThresholds : undefined)
+    if (thresholds.length === 0) return
+    var records = []
+    for (var i = 0; i < agents.length; i++) {
+      var record = agents[i] ? agents[i].record : null
+      if (record && providerEnabled(String(record.id || "")))
+        records.push(record)
+    }
+    var alerts = evaluateThresholdNotifications(records, thresholds, notifiedThresholds, Date.now())
+    for (var j = 0; j < alerts.length; j++)
+      sendThresholdNotification(alerts[j])
   }
 
   // A collector that could not reach its limits endpoint at all — typically
