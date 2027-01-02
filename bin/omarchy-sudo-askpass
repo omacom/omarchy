@@ -9,6 +9,7 @@ prompt=${1:-"Password: "}
 
 python3 - "$prompt" <<'PY'
 import os
+import signal
 import sys
 import termios
 
@@ -52,6 +53,13 @@ try:
       sys.exit(130)
     if byte == b"\x04":
       break
+    if byte == b"\x1a":
+      # Ctrl-Z suspends like stock sudo: restore the terminal, stop the
+      # foreground process group, and re-enter raw mode when resumed.
+      termios.tcsetattr(fd, termios.TCSADRAIN, old)
+      os.kill(0, signal.SIGTSTP)
+      termios.tcsetattr(fd, termios.TCSADRAIN, new)
+      continue
     if byte[0] < 0x80 or (byte[0] & 0xC0) == 0xC0:
       os.write(fd, "•".encode())
     password.extend(byte)
