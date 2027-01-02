@@ -86,10 +86,7 @@ if omarchy-cmd-missing "$terminal"; then
   fi
 fi
 
-cat >~/.config/xdg-terminals.list <<EOF
-# Terminal emulator preference order for xdg-terminal-exec
-# The first found and valid terminal will be used
-$desktop_id
-EOF
+source "$OMARCHY_PATH/install/helpers/terminal.sh"
+set_terminal_preference "$desktop_id" || exit 1
 
 omarchy-notification-send -u low -g $glyph "$(omarchy-i18n default.terminalSet "$name")"
