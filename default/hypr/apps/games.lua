@@ -62,3 +62,9 @@ hl.on("config.reloaded", function()
   typing_setting, cursor_setting = nil, nil
   follow_focus(hl.get_active_window())
 end)
+
+-- Closing the last window names that window as the active one, not nil, so a
+-- game that leaves its workspace empty is let go once it is gone.
+hl.on("window.destroy", function()
+  follow_focus(hl.get_active_window())
+end)

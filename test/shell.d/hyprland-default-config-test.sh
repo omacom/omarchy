@@ -357,6 +357,13 @@ assert(cursor_timeout == 0, "leaving a game should stop hiding the idle cursor")
 focus(nil)
 assert(typing == true, "an empty workspace is not a game")
 
+-- Closing the last window reports it as active once more, before it is gone.
+local gone = assert(handlers["window.destroy"], "games.lua did not subscribe to window.destroy")
+hl.get_active_window = function() return nil end
+focus(game)
+gone(game)
+assert(typing == true and cursor_timeout == 0, "closing the last game should let its settings go")
+
 typing = false
 focus(game)
 focus(other)
