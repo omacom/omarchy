@@ -8,8 +8,7 @@ case "${1:?Usage: omarchy-agent-app-id <agent>}" in
 agy) id="antigravity" ;;
 claude) id="com.anthropic.Claude" ;;
 codex) id="chatgpt" ;;
-cursor | cursor-agent) id="cursor" ;;
-grok) id="grok-bot" ;;
+cursor | cursor-agent | grok) id="cursor" ;;
 opencode) id="ai.opencode.desktop" ;;
 *) exit 1 ;;
 esac

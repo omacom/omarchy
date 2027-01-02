@@ -122,7 +122,7 @@ chmod +x "$test_tmp/sys-bin-with-core/omarchy-theme-core"
 # mise may select Go only inside the module, even when the caller has no Go.
 cat >"$test_tmp/working-go" <<'SH'
 #!/bin/bash
-if [[ $PWD != */cmd/omarchy-theme ]]; then
+if [[ $PWD != */cmd/omarchy-* ]]; then
   echo "mise ERROR No version is set for shim: go" >&2
   exit 1
 fi
@@ -298,6 +298,83 @@ OMARCHY_PATH="$git_work" OMARCHY_TEST_MISE_LOG="$mise_log" PATH="$stub_bin:$PATH
   fail "omarchy-update-dev uses mise go@latest when go shim is inactive" "$(cat "$test_tmp/mise-update.err" "$mise_log")"
 pass "dev link and update-dev automatically build with mise when the go shim is inactive"
 
+# An older updater can pull the Go wrappers without building any cores.
+mkdir -p "$git_work/cmd/omarchy-boot"
+touch "$git_work/cmd/omarchy-boot/go.mod"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/pacman"
+printf '#!/bin/bash\ntouch "$OMARCHY_PATH/transaction"\n' >"$stub_bin/omarchy-update-pacman"
+chmod +x "$stub_bin/pacman" "$stub_bin/omarchy-update-pacman"
+# The CLI can see a separate bin directory that the privileged boot wrapper never searches.
+ln -s /usr/bin/true "$test_tmp/sys-bin-with-core/omarchy-boot-core"
+update_packages() {
+  OMARCHY_PATH="$git_work" OMARCHY_TEST_MISE_LOG="$mise_log" \
+    OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+    PATH="$stub_bin:$test_tmp/sys-bin-empty:$PATH" "$ROOT/bin/omarchy-update-system-pkgs"
+}
+install -m755 "$test_tmp/failing-mise" "$stub_bin/mise"
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
+if update_packages >"$test_tmp/packages.log" 2>&1 || [[ -e $git_work/transaction ]]; then
+  fail "package upgrade ran without the boot core"
+fi
+printf '#!/bin/bash\necho packaged-boot-ok\n' >"$test_tmp/sys-bin-empty/omarchy-boot-core"
+chmod +x "$test_tmp/sys-bin-empty/omarchy-boot-core"
+update_packages >>"$test_tmp/packages.log" 2>&1
+[[ ! -e $git_work/bin/omarchy-boot-core && -e $git_work/transaction ]] ||
+  fail "package upgrade ignored the packaged boot core" "$(cat "$test_tmp/packages.log")"
+cp "$ROOT/bin/omarchy-boot-sync" "$git_work/bin/"
+[[ $(OMARCHY_BOOT_CORE="" PATH="$test_tmp/sys-bin-empty:$PATH" "$git_work/bin/omarchy-boot-sync" status) == "packaged-boot-ok" ]] ||
+  fail "boot wrapper did not resolve the packaged core"
+rm -f "$git_work/transaction"
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+update_packages >>"$test_tmp/packages.log" 2>&1
+[[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-core-ok" && -e $git_work/transaction ]] ||
+  fail "package upgrade skipped building checkout boot core when a packaged copy existed" "$(cat "$test_tmp/packages.log")"
+rm -f "$test_tmp/sys-bin-empty/omarchy-boot-core" "$git_work/bin/omarchy-boot-core" "$git_work/transaction"
+update_packages >>"$test_tmp/packages.log" 2>&1
+[[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-core-ok" && -e $git_work/transaction ]] ||
+  fail "package upgrade did not bootstrap the missing boot core" "$(cat "$test_tmp/packages.log")"
+pass "package upgrade requires a working boot core after an old updater pulls Go wrappers"
+
+# When omarchy-update-dev fails to rebuild omarchy-boot-core after a pull with no
+# packaged fallback, drop the stale core and abort — and keep blocking retries until fixed.
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m boot-abort
+git -C "$test_tmp/other-checkout" push -q
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/boot-abort.err"; then
+  fail "omarchy-update-dev continued when omarchy-boot-core failed with no packaged fallback"
+fi
+[[ ! -e $git_work/bin/omarchy-boot-core && ! -e $git_work/bin/omarchy-theme-core ]] ||
+  fail "omarchy-update-dev left a stale core after a failed rebuild"
+grep -Fq "Error: couldn't build omarchy-boot-core" "$test_tmp/boot-abort.err" ||
+  fail "omarchy-update-dev did not explain boot core abort" "$(cat "$test_tmp/boot-abort.err")"
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1; then
+  fail "retrying omarchy-update-dev bypassed the missing boot core check"
+fi
+pass "omarchy-update-dev drops a stale boot core on abort and keeps blocking retries"
+
+# With a packaged fallback, omarchy-update-dev drops the stale checkout boot core and falls back.
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null
+[[ -x $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev did not rebuild boot core once Go recovered"
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
+printf '#!/bin/bash\necho packaged-boot-ok\n' >"$test_tmp/sys-bin-empty/omarchy-boot-core"
+chmod +x "$test_tmp/sys-bin-empty/omarchy-boot-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m boot-fallback
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/boot-fallback.err"
+[[ ! -e $git_work/bin/omarchy-boot-core ]] ||
+  fail "omarchy-update-dev left a stale boot core ahead of the packaged fallback"
+grep -Fq "Falling back to $test_tmp/sys-bin-empty/omarchy-boot-core" "$test_tmp/boot-fallback.err" ||
+  fail "omarchy-update-dev did not warn when falling back to packaged boot core" "$(cat "$test_tmp/boot-fallback.err")"
+pass "omarchy-update-dev drops a stale boot core and falls back when packaged copy exists"
+
+rm -rf "$git_work/cmd/omarchy-boot" "$test_tmp/sys-bin-empty/omarchy-boot-core" "$git_work/transaction"
+install -m755 "$test_tmp/working-mise" "$stub_bin/mise"
+
 # 2) Go completely absent from PATH -> asks mise for go@latest directly.
 nogo_bin="$test_tmp/nogo-bin"
 mkdir -p "$nogo_bin"
@@ -399,3 +476,78 @@ fi
 grep -F 'Usage: omarchy dev unlink [--no-reboot]' "$test_tmp/invalid.err" >/dev/null ||
   fail "dev unlink explains valid arguments" "$(cat "$test_tmp/invalid.err")"
 pass "dev unlink rejects unknown arguments"
+
+# A dev checkout backed by the edge repo swaps lingering release packages
+# (omarchy / omarchy-settings) to omarchy-dev / omarchy-settings-dev during
+# omarchy-update-system-pkgs so migrations do not stall on exit 75.
+swap_bin="$test_tmp/swap-bin"
+mkdir -p "$swap_bin"
+swap_log="$test_tmp/swap-pacman.log"
+cat >"$swap_bin/pacman" <<'STUB'
+#!/bin/bash
+if [[ $1 == -Q ]]; then
+  case " ${INSTALLED_PKGS:-} " in
+    *" $2 "*) exit 0 ;;
+    *) exit 1 ;;
+  esac
+fi
+exit 1
+STUB
+cat >"$swap_bin/pacman-conf" <<'STUB'
+#!/bin/bash
+exec /usr/bin/pacman-conf --config "$SWAP_PACMAN_CONF" "$@"
+STUB
+cat >"$swap_bin/omarchy-update-pacman" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$SWAP_LOG"
+STUB
+chmod +x "$swap_bin/pacman" "$swap_bin/pacman-conf" "$swap_bin/omarchy-update-pacman"
+
+edge_conf="$test_tmp/pacman-edge.conf"
+printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$edge_conf"
+cn_edge_inc="$test_tmp/omarchy-cn-edge.inc"
+printf 'Server = https://pkgs.omarchy.cn/edge/$arch\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$cn_edge_inc"
+cn_edge_conf="$test_tmp/pacman-cn-edge.conf"
+printf '[options]\nArchitecture = auto\n[omarchy]\nInclude = %s\n' "$cn_edge_inc" >"$cn_edge_conf"
+mixed_conf="$test_tmp/pacman-mixed.conf"
+printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$mixed_conf"
+stable_conf="$test_tmp/pacman-stable.conf"
+printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n[other]\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$stable_conf"
+
+run_swap_test() {
+  local omarchy_path="$1" conf="$2" installed="$3"
+  : >"$swap_log"
+  OMARCHY_PATH="$omarchy_path" SWAP_PACMAN_CONF="$conf" \
+    INSTALLED_PKGS="$installed" SWAP_LOG="$swap_log" \
+    PATH="$swap_bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-update-system-pkgs" >/dev/null 2>&1
+}
+
+run_swap_test "$git_work" "$edge_conf" "omarchy omarchy-settings"
+grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 omarchy/omarchy-dev omarchy/omarchy-settings-dev" "$swap_log" ||
+  fail "dev update on edge swaps release packages to omarchy/*-dev" "$(<"$swap_log")"
+
+run_swap_test "$git_work" "$cn_edge_conf" "omarchy-dev omarchy-settings"
+grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 omarchy/omarchy-settings-dev" "$swap_log" ||
+  fail "dev update on included CN edge swaps only the missing omarchy/*-dev package" "$(<"$swap_log")"
+
+run_swap_test "$git_work" "$edge_conf" "omarchy-dev omarchy-settings-dev"
+if grep -q -- "omarchy-dev" "$swap_log"; then
+  fail "dev update skips swap when -dev packages are already installed" "$(<"$swap_log")"
+fi
+
+run_swap_test "$git_work" "$mixed_conf" "omarchy omarchy-settings"
+if grep -q -- "omarchy-dev" "$swap_log"; then
+  fail "dev update with mixed-channel [omarchy] servers does not swap to -dev" "$(<"$swap_log")"
+fi
+
+run_swap_test "$git_work" "$stable_conf" "omarchy omarchy-settings"
+if grep -q -- "omarchy-dev" "$swap_log"; then
+  fail "dev update with stable [omarchy] ignores edge URLs in other repos" "$(<"$swap_log")"
+fi
+
+run_swap_test "/usr/share/omarchy" "$edge_conf" "omarchy omarchy-settings"
+if grep -q -- "omarchy-dev" "$swap_log"; then
+  fail "non-dev install on edge does not swap to -dev packages" "$(<"$swap_log")"
+fi
+pass "dev update swaps lingering release packages to -dev only when [omarchy] resolves to edge"

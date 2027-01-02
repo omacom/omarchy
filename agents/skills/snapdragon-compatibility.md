@@ -67,7 +67,27 @@ See [`snapdragon-power-tuning.md`](snapdragon-power-tuning.md) for measurement p
 - **Delete `wakeup-event-action` from `switch-lid` in the board's `.dts`** and gate both the sleep leaf and sleep migration on `linux-omarchy-dtbs >= <pkgver>-<pkgrel>` AND the live DT having `/sys/firmware/devicetree/base/gpio-keys/switch-lid` present without `wakeup-event-action`. In the migration, exit `0` on unmanaged bootloaders or pinned device trees (matching `migrations/1798672202.sh`) so custom setups never stall the migration queue; otherwise call `omarchy-state set reboot-required` and `exit 75` until rebooted onto the new DTB.
 - **No RTC alarm on many X2 boards:** `pmk8850_rtc` often carries `qcom,no-alarm`, so `rtcwake` cannot wake the machine remotely. Run `pm_test=platform` first, then verify a real physical lid-close/open sleep cycle and check `qcom_stats/{apss,cxsd,aosd,ddr}`.
 
-## 8. Packaging Hygiene, Hardware Verification, and Merge Order
+## 8. Soak and Stress Testing Across Machines (`omarchy debug hw`)
+
+Before promoting a new `linux-omarchy-aarch64` kernel or signing off on a Snapdragon laptop, run the repeatable hardware audit and soak battery across test machines to catch boot warnings, missing device links, IOMMU/NVMe bottlenecks, thermal/frequency drops, and `s2idle` teardown bugs:
+
+- **Enable pseudo-NMI backtraces on EL2 test units only** — first confirm `journalctl -k -b | grep -E 'started at EL|GICD_CTLR|gunyah'` reports `CPU: All CPU(s) started at EL2`, and keep a known-good boot snapshot before rebooting. **Do not set `irqchip.gicv3_pseudo_nmi=1` on EL1 / Gunyah Snapdragon laptops** (for example, X1E Samsung Galaxy Book4 Edge 14, which boots at EL1 under `gunyah-hyp@80000000` with `GICv3: GICD_CTLR.DS=1, SCR_EL3.FIQ=0`): it hangs early kernel boot before mounting `/` or starting `systemd-journald`. On verified EL2 units, set it, reboot, and confirm `irqchip.gicv3_pseudo_nmi=1` in `/proc/cmdline` to improve backtrace capture on IRQ-disabled CPU lockups that otherwise time out as `unresponsive to backtrace IPI`:
+  ```bash
+  sudo omarchy-boot-cmdline set debug-nmi irqchip.gicv3_pseudo_nmi=1
+  sudo omarchy-boot-rebuild
+  ```
+- **Test encrypted-root probe ordering explicitly:** On LUKS-encrypted laptops, wait past `deferred_probe_timeout` (10 s by default) at the unlock passphrase prompt on at least one boot, then check `/sys/class/devlink` (via `omarchy debug hw`) to confirm expected LPASS `VA -> macro` and `macro -> SoundWire` supplier links are still present.
+- **Run the read-only hardware audit first (`sudo -v && omarchy debug hw`):**
+  - Check `Boot Kernel Warnings (latest 50)` for known-bad patterns (`GICv3: SPI .* out of range`, `Unknown panel`, `debugfs: .* already exists`, `simulate_fw_crash`, `reserved memory is beyond device`, `regcache_sync_region`, `clk_core_disable`, `already disabled`, `CMD timeout for`, `PCIe Bus Error`, AER errors).
+  - If `Unknown panel` appears, capture the automatically printed `Unknown Panel Raw EDID` hex block as starting evidence (alongside datasheet or sibling-panel timing validation) for a `drivers/gpu/drm/panel/panel-edp.c` entry.
+  - Check `Storage & PCIe Power`: verify `max_hw_sectors_kb >= 512` (not clamped at `128`) on NVMe or UFS storage, and inspect `L1SubCtl1:` (`ASPM_L1.2+`) plus `Max snoop latency: 0ns` vs `LTR1.2_Threshold`.
+  - Check `CPUIDLE & Deferred Probe`: verify `DT cluster_cl5 system-state: yes` and `Deferred devices: none`.
+- **Run the active stress & soak battery (`sudo -v && omarchy debug hw --stress`):**
+  - Runs CPU fork churn, all-core compute with peak temperature / frequency telemetry, incompressible filesystem write+fsync plus raw NVMe or UFS `O_DIRECT` read (falls back to the largest writable >= 256 MiB UFS `sd*` device when `/dev/nvme0n1` is absent; verify `iommu.passthrough=0` in `Cmdline`), and quiet PipeWire playback (ensure internal speakers are the default sink if testing LPASS/SoundWire speakers; the command prints the active `sink=`). Fails if any stage fails or new matching kernel warnings/errors appear after the pre-stress journal cursor.
+  - Add `--wifi` to stress 5× `wpa_cli reassociate` cycles, waiting for `wpa_state=COMPLETED` on each cycle (catches `ath12k` / MHI / AER issues).
+  - Add `--sleep` to run a safe `pm_test=platform` suspend/resume callback dry-run (targeting `freeze` when `MemorySleepMode=s2idle` is configured or only `[s2idle]` is exposed, otherwise `mem`, and restoring `pm_test` to `none` on exit without bypassing screen lock or sleep hooks). Follow with 3–5 real `systemctl suspend` or physical lid-close/open cycles (both idle and with quiet audio active), record a timestamp before starting, and check `omarchy debug hw` (`qcom_stats` counts/durations) plus `journalctl -k -b 0 --since "<start>"` to confirm zero post-resume `simulate_fw_crash`, `regcache_sync_region`, or `clk_core_disable` errors.
+
+## 9. Packaging Hygiene, Hardware Verification, and Merge Order
 
 - **Always work in git worktrees** on both `omacom/omarchy-pkgs` and `omacom/omarchy`.
 - **In `omacom/omarchy-pkgs`:**

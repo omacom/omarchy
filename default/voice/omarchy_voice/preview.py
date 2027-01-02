@@ -17,12 +17,16 @@ from .computer import answered
 class VoiceTurnPreview:
   """Keep speculative model output private until the committed request matches."""
 
-  def __init__(self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text, language=""):
+  def __init__(
+    self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text,
+    language="", stt_language="",
+  ):
     self._brain = brain
     self._client = hearing.hearing() if endpoint is hearing.ENDPOINT else VoiceAPIClient(endpoint)
     self._voice = voice
     self._speed = speed
     self._language = language
+    self._stt_language = stt_language or language
     self._cancelled = threading.Event()
     self._lines: queue.Queue[bytes | None] = queue.Queue(maxsize=64)
     self._request = None
@@ -100,7 +104,10 @@ class VoiceTurnPreview:
       pcm = prepare_pcm()
       if not pcm or self._cancelled.is_set():
         return
-      text = self._client.transcribe(pcm, sample_rate=rate)
+      if hasattr(self._client, "transcribe_with_language"):
+        text = self._client.transcribe_with_language(pcm, sample_rate=rate, language=self._stt_language)[0]
+      else:
+        text = self._client.transcribe(pcm, sample_rate=rate)
       if not text or self._cancelled.is_set() or not accept_text(text):
         return
       self._request = brain._reply_request(text, history, language=self._language)

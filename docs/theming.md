@@ -538,7 +538,7 @@ border = "bevel(#ffffff #dfdfdf #808080 #000000)"
 border-width = 2
 ```
 
-The four colors are the outer light, inner light, inner shade and outer shade. Two colors, `bevel(#ffffff #808080)`, make a single ring. In reverse order the edge is sunken. A bevel ignores the border alpha, and with rounded corners it turns into a plain border in the last color. `[bar]` takes `border` and `border-width` too, shown while the bar is solid. Its `item-border` and `active-item-border`, with their widths, go around the items with a label, such as the windows in the window list, and the one in use.
+The four colors are the outer light, inner light, inner shade and outer shade. Two colors, `bevel(#ffffff #808080)`, make a single ring. In reverse order the edge is sunken. A bevel ignores the border alpha, and with rounded corners it turns into a plain border in the last color. `[bar]` takes `border` and `border-width` too, shown while the bar is solid. Its `item-border` and `active-item-border`, with their widths, go around the items with a label, such as the windows in the window list, and the one in use. `item-background` and `active-item-background` fill them, and `menu-background` the menu button when it has a label. Those and the solid bar's own `background` can be gradients.
 
 ### Border widths
 
@@ -676,7 +676,7 @@ colors = "#00c000 #ffe000 #ff3030"
 | Key | What it sets |
 | --- | --- |
 | `shape` | `halo`, the default, `ribbons`, `bars` (glossy tubes), `blocks` (squares, as on an old equalizer), `orb` (a glass ball of colored water), `clippy` (a paper clip with eyes) or `omi` (the Omarchy logo with a face) |
-| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. A `clippy` is made of the first and holds paper of the last. `omi` is one color, the middle one. Without it, the accent and its neighbors |
+| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. A `clippy` is made of the first and holds paper of the last. `omi` is one color, the middle one. Without it, the accent and the two colors of the theme that are nearest to its neighbors |
 | `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo`, `orb` and `clippy`, 118 for `omi`, 128 for `bars` and `blocks`, 220 for `ribbons` |
 | `speed` | How fast it moves on its own, from 0 to 3. 1 by default. At 0 it moves only with the user's voice, and stands still while Omi thinks and speaks |
 
