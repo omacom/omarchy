@@ -122,10 +122,19 @@ fi
 # The broker runs as root via pkexec; the Python helper verifies root ownership
 # of itself and the socket directory. Here we only check the file exists and
 # is not a symlink.
-[[ -f $root_helper && ! -L $root_helper ]] || {
-  echo "Error: the Omarchy privilege helper is not available at $root_helper." >&2
-  exit 1
-}
+if [[ ! -f $root_helper || -L $root_helper ]]; then
+  # A dev checkout linked with `omarchy dev link` on a base install predates
+  # the packaged helper, and dev link does not cover fixed system paths.
+  # Bootstrap it through pkexec so the broker still loads a root-owned copy,
+  # never the user-writable checkout path directly.
+  if [[ -f $helper && ! -L $helper && $helper != "$root_helper" ]]; then
+    "$pkexec_bin" /usr/bin/install -Dm644 -o root -g root "$helper" "$root_helper" 2>/dev/null || :
+  fi
+  [[ -f $root_helper && ! -L $root_helper ]] || {
+    echo "Error: the Omarchy privilege helper is not available at $root_helper." >&2
+    exit 1
+  }
+fi
 
 [[ -d $runtime_dir && ! -L $runtime_dir && -O $runtime_dir ]] || {
   echo "Error: no private runtime directory is available for the privilege helper." >&2
