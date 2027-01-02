@@ -526,3 +526,39 @@ check_watch_args 0 --help
 check_watch_args 1 --bogus
 check_watch_args 1 --help bogus
 pass "crash watch handles help and rejects unsupported arguments before running journalctl"
+
+# The crash agent's own defaults file picks the agent, model and effort, so a
+# diagnosis does not inherit whatever the default agent last saved.
+crash_bin="$TMPDIR/crash-bin"
+crash_home="$TMPDIR/crash-home"
+CRASH_AGENT_LOG="$TMPDIR/crash-agent-log"
+mkdir -p "$crash_bin" "$crash_home/.config/omarchy/defaults"
+
+cat >"$crash_bin/omarchy-agent" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$CRASH_AGENT_LOG"
+SH
+cat >"$crash_bin/coredumpctl" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$crash_bin/omarchy-agent" "$crash_bin/coredumpctl"
+
+run_agent_crash() {
+  PATH="$crash_bin:$ROOT/bin:$PATH" HOME="$crash_home" OMARCHY_PATH="$ROOT" \
+    CRASH_AGENT_LOG="$CRASH_AGENT_LOG" "$ROOT/bin/omarchy-agent-crash" 4242 demo /usr/bin/demo SIGABRT
+  mapfile -d '' -t crash_agent_args <"$CRASH_AGENT_LOG"
+}
+
+run_agent_crash
+[[ ${crash_agent_args[*]:0:2} == "--pick --prompt" ]] ||
+  fail "without a crash defaults file the default agent opens as before" "${crash_agent_args[*]}"
+pass "without a crash defaults file the default agent opens as before"
+
+# Comments and unknown keys are skipped, and a last line without a newline counts.
+printf '# small and fast\nagent=codex\ncolour=blue\nmodel=gpt-mini\neffort=low' \
+  >"$crash_home/.config/omarchy/defaults/agent-crash"
+run_agent_crash
+[[ ${crash_agent_args[*]:0:8} == "--pick --agent codex --model gpt-mini --effort low --prompt" ]] ||
+  fail "the crash defaults file picks the agent, model and effort" "${crash_agent_args[*]}"
+pass "the crash defaults file picks the agent, model and effort"

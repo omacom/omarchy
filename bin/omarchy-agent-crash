@@ -49,4 +49,21 @@ mechanism, read the skill files directly and follow them instead:
 PROMPT
 )
 
-exec omarchy-agent --pick --prompt "$prompt"
+# A diagnosis needs neither the default agent nor the model and effort it last
+# saved for other work. ~/.config/omarchy/defaults/agent-crash can pick all
+# three, one key=value per line (agent=claude, model=sonnet, effort=low). A
+# key left out keeps the default agent's own.
+agent_args=()
+crash_file="$HOME/.config/omarchy/defaults/agent-crash"
+if [[ -f $crash_file ]]; then
+  while IFS='=' read -r key value || [[ -n $key ]]; do
+    [[ -n $value ]] || continue
+    case "$key" in
+      agent) agent_args+=(--agent "$value") ;;
+      model) agent_args+=(--model "$value") ;;
+      effort) agent_args+=(--effort "$value") ;;
+    esac
+  done <"$crash_file"
+fi
+
+exec omarchy-agent --pick "${agent_args[@]}" --prompt "$prompt"
