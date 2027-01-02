@@ -244,16 +244,18 @@ func decideAlert(reg *Registry, usage map[string][]LimitEntry, now time.Time, st
 	}
 }
 
-func usageByAccount(provider string) (map[string][]LimitEntry, map[string]bool) {
-	usage := map[string][]LimitEntry{}
-	stale := map[string]bool{}
+// usageByAccount also names the accounts whose subscription has ended.
+func usageByAccount(provider string) (usage map[string][]LimitEntry, stale, ended map[string]bool) {
+	usage = map[string][]LimitEntry{}
+	stale = map[string]bool{}
+	ended = map[string]bool{}
 	raw := readJSONMap(usageRecordPath(provider))
 	if raw == nil {
-		return usage, stale
+		return usage, stale, ended
 	}
 	rawAccs, ok := raw["accounts"].([]any)
 	if !ok {
-		return usage, stale
+		return usage, stale, ended
 	}
 	for _, item := range rawAccs {
 		m, ok := item.(map[string]any)
@@ -261,6 +263,10 @@ func usageByAccount(provider string) (map[string][]LimitEntry, map[string]bool) 
 			continue
 		}
 		id := strField(m, "id")
+		if b, ok := m["subscribed"].(bool); ok && !b {
+			ended[id] = true
+			continue
+		}
 		if id == "" || strField(m, "usageStatusText") == "Waiting for auth" {
 			continue
 		}
@@ -276,7 +282,21 @@ func usageByAccount(provider string) (map[string][]LimitEntry, map[string]bool) 
 			}
 		}
 	}
-	return usage, stale
+	return usage, stale, ended
+}
+
+// withoutEnded leaves out accounts with no subscription: they have no limits to
+// run into, and would otherwise read as unknown and hold back the alert that
+// every account is over.
+func withoutEnded(reg *Registry, ended map[string]bool) *Registry {
+	paid := *reg
+	paid.Accounts = nil
+	for _, a := range reg.Accounts {
+		if !ended[a.ID] || a == activeAccount(reg) {
+			paid.Accounts = append(paid.Accounts, a)
+		}
+	}
+	return &paid
 }
 
 func runAlert(provider string, now time.Time) error {
@@ -292,8 +312,8 @@ func runAlert(provider string, now time.Time) error {
 		if err := catchUp(provider, reg); err != nil {
 			return err
 		}
-		usage, stale := usageByAccount(provider)
-		decision := decideAlert(reg, usage, now, stale)
+		usage, stale, ended := usageByAccount(provider)
+		decision := decideAlert(withoutEnded(reg, ended), usage, now, stale)
 		if decision == nil {
 			return nil
 		}

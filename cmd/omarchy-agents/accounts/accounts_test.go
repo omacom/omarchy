@@ -554,6 +554,32 @@ func TestAlertPolicyDecide(t *testing.T) {
 	if d := decideAlert(reg, usage, now, map[string]bool{}); d != nil {
 		t.Fatalf("expected nil when an account has unknown limits, got %+v", d)
 	}
+
+	// An account whose subscription ended has no limits to know: only the
+	// paid ones count, and it takes two of them to say all are over.
+	d = decideAlert(withoutEnded(reg, map[string]bool{"side": true}), usage, now, map[string]bool{})
+	if d == nil || d.Action != "exhausted" || d.SoonestAcc.ID != "work" {
+		t.Fatalf("expected exhausted across the paid accounts, got %+v", d)
+	}
+	if d := decideAlert(withoutEnded(reg, map[string]bool{"side": true, "work": true}), usage, now, map[string]bool{}); d != nil {
+		t.Fatalf("expected nil with one paid account, got %+v", d)
+	}
+}
+
+func TestUsageByAccountNamesEndedSubscriptions(t *testing.T) {
+	setupTestEnv(t)
+	path := usageRecordPath("claude")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	record := `{"accounts":[{"id":"work","limits":[{"label":"Weekly","percent":0.97}]},{"id":"personal","limits":[],"subscribed":false}]}`
+	if err := os.WriteFile(path, []byte(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	usage, _, ended := usageByAccount("claude")
+	if len(usage["work"]) != 1 || ended["work"] || !ended["personal"] {
+		t.Fatalf("usage = %#v, ended = %#v", usage, ended)
+	}
 }
 
 func TestTransferExportImportValidationAndRollback(t *testing.T) {
