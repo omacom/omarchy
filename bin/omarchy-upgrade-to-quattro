@@ -1457,9 +1457,21 @@ EOF
 }
 
 normalize_login() {
-  local login_user="" autologin=()
+  local login_user="" autologin=() sddm_configuration
 
   log "Normalizing login configuration"
+  # This runs before the login migration. Channels with the SDDM fallback
+  # also ship the helper that recognizes the old installer defaults.
+  if as_root systemctl is-enabled --quiet sddm.service 2>/dev/null &&
+    as_root test -f /usr/share/omarchy/install/login/sddm-fallback/hyprland.lua; then
+    sddm_configuration=$(as_root env PATH="$root_path" omarchy-system-login --sddm-configuration)
+    if [[ $sddm_configuration == "custom" ]]; then
+      log "Keeping the customized SDDM login screen"
+      as_root env PATH="$root_path" omarchy-system-login --restore-sddm
+      return
+    fi
+  fi
+
   # The login screen signs in the user SDDM autologged in, while that account
   # exists, and otherwise the one upgrading.
   if as_root test -f /etc/sddm.conf.d/autologin.conf; then

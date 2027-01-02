@@ -148,6 +148,125 @@ printf 'User=bob\n' >"$tree/etc/sddm.conf.d/10-headerless.conf"
 login --from-sddm
 assert_login "vendor sddm.conf.d autologin carries over and section resets per file" alice alice
 
+assert_sddm_configuration() {
+  local description=$1 expected=$2 actual
+  actual=$(login --sddm-configuration)
+  [[ $actual == "$expected" ]] || fail "$description" "Expected $expected, got $actual"
+  pass "$description"
+}
+
+new_tree
+mkdir -p "$tree/usr/share/omarchy/install/login"
+cp -a "$ROOT/install/login/sddm-fallback" "$tree/usr/share/omarchy/install/login/"
+wayland="$tree/etc/sddm.conf.d/10-wayland.conf"
+printf '[General]\nDisplayServer=wayland\n\n[Wayland]\nCompositorCommand=start-hyprland -- --config /usr/share/sddm/hyprland.conf\n' >"$wayland"
+printf '[Autologin]\nUser=alice\nSession=omarchy\n\n[Theme]\nCurrent=omarchy\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+assert_sddm_configuration "stock Omarchy 3.8.4 login files can migrate" stock
+sed -i 's/Current=omarchy/Current=breeze/' "$tree/etc/sddm.conf.d/autologin.conf"
+assert_sddm_configuration "a custom theme in the 3.x autologin file keeps SDDM" custom
+printf 'EnableHiDPI=true\n' >>"$wayland"
+local_conf="$tree/etc/sddm.conf.d/90-local.conf"
+legacy="start-hyprland -- --config /usr/share/sddm/hyprland.conf"
+printf '[Wayland]\n  CompositorCommand = %s  # local\n[Other]\nCompositorCommand=%s\n' "$legacy" "$legacy" >"$local_conf"
+login --restore-sddm
+[[ $(<"$local_conf") == "[Wayland]"$'\n'"  CompositorCommand = ${legacy%.conf}.lua  # local"$'\n[Other]\n'"CompositorCommand=$legacy" ]] ||
+  fail "a later Wayland override follows the new path without changing other sections"
+[[ $(<"$wayland") == *$'hyprland.lua\nEnableHiDPI=true' && -s $tree/usr/share/sddm/hyprland.lua &&
+  $(<"$tree/etc/sddm.conf.d/autologin.conf") == *"Current=breeze" ]] ||
+  fail "a retained 3.x greeter needs the Lua compositor config and its local changes"
+printf '[Wayland]\nCompositorCommand = %s\n' "$legacy" >"$wayland"
+printf '[Wayland]\nCompositorCommand=%s --custom\n' "$legacy" >"$tree/etc/sddm.conf"
+login --restore-sddm
+[[ $(<"$wayland") == *"CompositorCommand = ${legacy%.conf}.lua" && $(<"$tree/etc/sddm.conf") == *"$legacy --custom" ]] ||
+  fail "spaces around the assignment are allowed, custom arguments stay untouched"
+sed -i 's|/usr/share/sddm/hyprland.lua|/etc/local-greeter.conf|' "$wayland"
+login --restore-sddm
+[[ $(<"$wayland") == *"/etc/local-greeter.conf"* ]] || fail "a custom compositor command must survive restoration"
+pass "retained 3.x SDDM uses Lua without overwriting local changes"
+
+new_tree
+printf '[Theme]\nCurrent=omarchy\n' >"$tree/etc/sddm.conf.d/10-theme.conf"
+printf '[General]\nDisplayServer=wayland\n\n[Wayland]\nCompositorCommand=start-hyprland -- --config /usr/share/sddm/hyprland.lua\n' >"$tree/etc/sddm.conf.d/10-wayland.conf"
+printf '[Users]\nRememberLastUser=true\nRememberLastSession=true\n' >"$tree/etc/sddm.conf.d/99-omarchy-login.conf"
+printf '[Autologin]\nUser=alice\nSession=omarchy.desktop\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+printf '[Last]\nSession=/usr/share/wayland-sessions/omarchy.desktop\nUser=alice\n' >"$tree/var/lib/sddm/state.conf"
+assert_sddm_configuration "Omarchy's shipped SDDM configuration can migrate" stock
+
+printf '[Theme]\nCurrent=omarchy\n\n[Users]\nRememberLastUser=true\nRememberLastSession=true\n' >"$tree/etc/sddm.conf.d/99-omarchy-login.conf"
+assert_sddm_configuration "the older stock SDDM configuration with the Omarchy theme can migrate" stock
+
+printf '[Theme]\nCurrent=breeze\n\n[Users]\nRememberLastUser=true\nRememberLastSession=true\n' >"$tree/etc/sddm.conf.d/99-omarchy-login.conf"
+assert_sddm_configuration "a changed theme in the older stock drop-in opts out of the migration" custom
+
+printf '[Users]\nRememberLastUser=true\nRememberLastSession=true\n' >"$tree/etc/sddm.conf.d/99-omarchy-login.conf"
+
+printf '[Theme]\nCurrent=breeze\n[Autologin]\nUser=\n' >"$tree/etc/sddm.conf.d/kde_settings.conf"
+assert_sddm_configuration "a custom SDDM drop-in opts out of the migration" custom
+
+new_tree
+printf '[Autologin]\nUser=alice\nSession=plasma.desktop\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+assert_sddm_configuration "an alternate session in the installer autologin file opts out" custom
+
+new_tree
+printf '[Last]\nSession=/usr/share/wayland-sessions/plasma.desktop\nUser=alice\n' >"$tree/var/lib/sddm/state.conf"
+assert_sddm_configuration "SDDM's last session can reveal a different desktop even without overrides" custom
+
+new_tree
+printf '[Theme]\nCurrent=breeze\n' >"$tree/etc/sddm.conf"
+assert_sddm_configuration "an administrator's main SDDM configuration opts out" custom
+
+new_tree
+mkdir -p "$tree/etc/systemd/system/sddm.service.d"
+printf '[Service]\nEnvironment=QT_SCALE_FACTOR=2\n' >"$tree/etc/systemd/system/sddm.service.d/local.conf"
+assert_sddm_configuration "an SDDM systemd override opts out" custom
+
+new_tree
+mkdir -p "$tree/usr/lib/sddm/sddm.conf.d"
+printf '[Autologin]\nUser=alice\nSession=plasma.desktop\n' >"$tree/usr/lib/sddm/sddm.conf.d/plasma.conf"
+assert_sddm_configuration "a vendor drop-in for another desktop opts out" custom
+
+new_tree
+mkdir -p "$tree/usr/share/omarchy/install/login" "$tree/usr/share/sddm/themes/omarchy"
+cp -a "$ROOT/install/login/sddm-fallback" "$tree/usr/share/omarchy/install/login/"
+printf '[Theme]\nCurrent=breeze\n' >"$tree/etc/sddm.conf.d/10-theme.conf.pacsave"
+printf '[General]\nDisplayServer=x11\n' >"$tree/etc/sddm.conf"
+printf 'local theme edit\n' >"$tree/usr/share/sddm/themes/omarchy/Main.qml"
+login --restore-sddm --temporary
+[[ $(<"$tree/etc/sddm.conf.d/10-theme.conf") == $'[Theme]\nCurrent=breeze' &&
+  ! -e $tree/etc/sddm.conf.d/10-theme.conf.pacsave && ! -e $tree/etc/sddm.conf.d/10-wayland.conf ]] ||
+  fail "restoring SDDM reactivates saved settings and respects an explicit backend"
+pass "restoring SDDM reactivates saved settings and respects an explicit backend"
+[[ $(<"$tree/usr/share/sddm/themes/omarchy/Main.qml") == "local theme edit" &&
+  -s $tree/usr/share/sddm/themes/omarchy/metadata.desktop && -s $tree/usr/share/sddm/hyprland.lua ]] ||
+  fail "restoring SDDM fills in missing assets while preserving local edits"
+pass "restoring SDDM fills in missing assets while preserving local edits"
+
+rm "$tree/etc/sddm.conf"
+login --restore-sddm --temporary
+[[ $(<"$tree/etc/sddm.conf.d/10-wayland.conf") == *"DisplayServer=wayland"* ]] ||
+  fail "restoring SDDM supplies the former Wayland default without another backend choice"
+pass "restoring SDDM supplies the former Wayland default without another backend choice"
+
+theme=$tree/etc/sddm.conf.d/10-theme.conf
+rm "$theme"
+for choice in breeze ""; do
+  printf '[Theme]\nCurrent=%s\n' "$choice" >"$tree/etc/sddm.conf.d/05-local.conf"
+  login --restore-sddm --temporary
+  [[ ! -e $theme ]] || fail "restoring SDDM respects an explicit theme choice, including an empty one"
+done
+rm "$tree/etc/sddm.conf.d/05-local.conf"
+login --restore-sddm --temporary
+[[ -f $theme && $(<"$theme") == $'[Theme]\nCurrent=omarchy' ]] ||
+  fail "temporary SDDM restores the stock theme when pacman leaves no saved configuration"
+pass "restoring SDDM supplies the Omarchy theme only when no theme is configured"
+assert_sddm_configuration "temporary compatibility files still allow a stock login to migrate" stock
+rm "$theme"
+printf '[Wayland]\nEnableHiDPI=true\n' >"$tree/etc/sddm.conf.d/hidpi.conf"
+login --restore-sddm
+[[ -f $theme && $(<"$theme") == $'[Theme]\nCurrent=omarchy' ]] || fail "keeping SDDM restores the missing theme"
+rm "$tree/etc/sddm.conf.d/hidpi.conf"
+assert_sddm_configuration "the choice to keep SDDM survives a later user's stock login" custom
+
 source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
 if prepare_turkish_test_locale "$test_tmp/locales"; then
   new_tree
@@ -156,6 +275,7 @@ if prepare_turkish_test_locale "$test_tmp/locales"; then
 
   new_tree
   printf '[Autologin]\nUser=alice\nSession=omarchy.desktop\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+  LC_ALL=tr_TR.UTF-8 assert_sddm_configuration "stock SDDM with an i in the username migrates under Turkish locale" stock
   LC_ALL=tr_TR.UTF-8 login --from-sddm
   assert_login "SDDM autologin user with i carries over under Turkish locale" alice alice
 else
