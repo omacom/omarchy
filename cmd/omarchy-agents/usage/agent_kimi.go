@@ -31,9 +31,6 @@ var kimiProviders = map[string]bool{
 	"kimi-code":             true,
 	"kimi-code-plan-global": true,
 	"kimi-code-plan-cn":     true,
-	"moonshotai":            true,
-	"moonshotai-cn":         true,
-	"moonshot":              true,
 }
 
 var kimiWireMarkers = [][]byte{

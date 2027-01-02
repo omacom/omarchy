@@ -23,6 +23,7 @@
         "codex": { "enabled": true },
         "grok": { "enabled": true },
         "kimi": { "enabled": true },
+        "moonshot": { "enabled": true },
         "cursor": { "enabled": true },
         "grokbot": { "enabled": true },
         "copilot": { "enabled": true },

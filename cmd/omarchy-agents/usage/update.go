@@ -57,6 +57,7 @@ var Agents = map[string]CollectorFunc{
 	"kimi":       wrapCollector(collectKimi),
 	"local":      wrapCollector(collectLocal),
 	"minimax":    wrapCollector(collectMiniMax),
+	"moonshot":   wrapCollector(collectMoonshot),
 	"muse":       wrapCollector(collectMuse),
 	"ollama":     wrapCollector(collectOllama),
 	"opencode":   wrapCollector(collectOpenCode),
@@ -67,7 +68,7 @@ var Agents = map[string]CollectorFunc{
 	"zai":        wrapCollector(collectZai),
 }
 
-// AgentNames lists all 23 built-in agents in alphabetical order (derived from Agents).
+// AgentNames lists all 24 built-in agents in alphabetical order (derived from Agents).
 var AgentNames = func() []string {
 	names := make([]string, 0, len(Agents))
 	for name := range Agents {
@@ -150,7 +151,7 @@ func ParseCollectArgs(agent string, args []string) (CollectOptions, error) {
 			}
 			opts.AuthPath = s
 		case "--api-base-url":
-			if agent != "fireworks" && agent != "cursor" && agent != "deepseek" && agent != "minimax" {
+			if agent != "fireworks" && agent != "cursor" && agent != "deepseek" && agent != "minimax" && agent != "moonshot" {
 				return opts, fmt.Errorf("unknown flag: %s", arg)
 			}
 			s, err := nextVal()

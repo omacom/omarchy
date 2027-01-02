@@ -68,6 +68,46 @@ for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
   const help = collector.match(new RegExp('^\\s*' + name + 'AuthHelp\\s*=\\s*"([^"]+)"$', 'm'))
   assert(help && panelSource.includes('case ' + JSON.stringify(help[1]) + ':'), name + ' auth help is translated in the panel')
 }
+
+// Moonshot keeps its estimated local spend beside its prepaid balance, while
+// a balance-only provider keeps the balance row as its sole meter.
+const spendVisible = new Function(panelSource.match(/function spendVisible\([^]*?\n  \}/)[0] + '\nreturn spendVisible')()
+assert(spendVisible({ providerId: 'moonshot', balance: { remaining: 5 }, spend: { amount: 10 } }), 'Moonshot shows its estimated spend alongside its prepaid balance')
+assert(!spendVisible({ providerId: 'deepseek', balance: { remaining: 5 }, spend: { amount: 10 } }), 'a balance-only provider does not gain an unrelated spend row')
+assert(spendVisible({ providerId: 'deepseek', spend: { amount: 10 } }), 'spend without a balance remains visible')
+
+// Moonshot is a pay-as-you-go provider the panel opens in OpenCode, so it
+// appears in keyProviders, launches there, and defaults to OpenCode.
+const harnessesSrc = panelSource.match(/readonly property var harnesses: \((\{[^]*?\n  \})\)/)[1]
+const keyProvidersSrc = panelSource.match(/readonly property var keyProviders: (\[[^]*?\])/)[1]
+const launchFns = ['harnessFor', 'opensInAgent', 'launches', 'defaultIdFor'].map(name =>
+  panelSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]).join('\n')
+const panelLaunch = new Function('localRunning',
+  'const harnesses = (' + harnessesSrc + ')\n' +
+  'const keyProviders = ' + keyProvidersSrc + '\n' +
+  launchFns + '\nreturn { harnessFor, opensInAgent, launches, defaultIdFor }'
+)(() => false)
+assert(panelLaunch.opensInAgent({ providerId: 'moonshot' }), 'Moonshot opens in OpenCode')
+assert(panelLaunch.launches({ providerId: 'moonshot' }), 'Moonshot launches')
+assertEqual(panelLaunch.defaultIdFor({ providerId: 'moonshot' }), 'opencode', 'Moonshot defaults to OpenCode')
+
+// The Moonshot collector caches fixed help in English; the panel translates
+// each at display time, keeping the status code or endpoint name.
+const moonshotCollector = fs.readFileSync(root + '/cmd/omarchy-agents/usage/agent_moonshot.go', 'utf8')
+const helpDisplayText = new Function('Commons', panelSource.match(/function helpDisplayText\([^]*?\n  \}/)[0] + '\nreturn helpDisplayText')(
+  { I18n: { t: key => ({ arg: value => key + ' ' + value, toString: () => key }) } }
+)
+const display = message => String(helpDisplayText(message))
+const moonshotOutOfCredsHelp = moonshotCollector.match(/^const moonshotOutOfCredsHelp = "([^"]+)"$/m)
+assert(moonshotOutOfCredsHelp, 'Moonshot collector names its out-of-credits help')
+assertEqual(display(moonshotOutOfCredsHelp[1]), 'agents.helpMoonshotOutOfCredits', 'out-of-credits help is translated')
+assertEqual(display("Moonshot's balance endpoint returned HTTP 500."), 'agents.helpMoonshotHttp 500', 'HTTP help keeps the status code')
+assertEqual(display("Moonshot rejected the saved API key. Set a current one in MOONSHOT_API_KEY or the agent that holds it."), 'agents.helpMoonshotRejectedKey MOONSHOT_API_KEY', 'rejected-key help is translated')
+assertEqual(display("Couldn't reach the Moonshot API. Retrying shortly."), 'agents.helpMoonshotUnreachable', 'unreachable help is translated')
+assertEqual(display("Moonshot returned an invalid balance response."), 'agents.helpMoonshotInvalidResponse', 'invalid-response help is translated')
+assertEqual(display("Moonshot's balance response carried no available_balance."), 'agents.helpMoonshotMissingBalance', 'missing-balance help is translated')
+assertEqual(display("The Moonshot endpoint must use HTTPS (plain HTTP only for loopback)."), 'agents.helpMoonshotHttps', 'insecure-endpoint help is translated')
+assertEqual(display('A raw provider error.'), 'A raw provider error.', 'unmapped error text passes through')
 JS
 
 # The panel reads a window out of a label, and that guess cannot survive a
