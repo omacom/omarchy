@@ -31,8 +31,7 @@ mode=braille
 threshold=50
 invert=false
 trim=true
-image_path=""
-output_path=""
+paths=()
 
 while (($# > 0)); do
   case "$1" in
@@ -66,26 +65,31 @@ while (($# > 0)); do
   --no-trim)
     trim=false
     ;;
+  --)
+    shift
+    paths+=("$@")
+    break
+    ;;
   -*)
     echo "Unknown option: $1" >&2
     usage >&2
     exit 1
     ;;
   *)
-    if [[ -z $image_path ]]; then
-      image_path="$1"
-    elif [[ -z $output_path ]]; then
-      output_path="$1"
-    else
-      echo "Unexpected argument: $1" >&2
-      usage >&2
-      exit 1
-    fi
+    paths+=("$1")
     ;;
   esac
   shift
 done
 
+if ((${#paths[@]} > 2)); then
+  echo "Unexpected argument: ${paths[2]}" >&2
+  usage >&2
+  exit 1
+fi
+
+image_path=${paths[0]}
+output_path=${paths[1]}
 if [[ -z $image_path || -z $output_path ]]; then
   usage >&2
   exit 1
@@ -109,6 +113,7 @@ else
   pixel_height=$((height * 2))
 fi
 
+[[ $image_path == -* ]] && image_path="./$image_path"
 alpha_range=$(magick -background none "$image_path" -alpha extract -format '%[fx:minima] %[fx:maxima]' info: 2>/dev/null) || {
   echo "Unable to read logo image: $image_path" >&2
   exit 1
@@ -233,6 +238,6 @@ if [[ ! -s $tmp_output ]]; then
   exit 1
 fi
 
-mkdir -p "$(dirname "$output_path")"
-cp "$tmp_output" "$output_path"
+mkdir -p -- "$(dirname -- "$output_path")" || exit 1
+cp -- "$tmp_output" "$output_path" || exit 1
 echo "Wrote ASCII art to $output_path"
