@@ -8,7 +8,7 @@
 # it instead of resizing after the first paint. Bash defers WINCH traps while read
 # blocks, so poll for size changes and re-render fastfetch whenever it is resized.
 
-LOGO_FILE="$HOME/.config/omarchy/branding/about.txt"
+LOGO_FILE=$(omarchy-branding-file about)
 FIT_FILE="$HOME/.local/state/omarchy/windows/about.fit"
 OMARCHY_FASTFETCH_DIR=/etc/fastfetch
 # Without a runtime directory there is nowhere private to put the translated
@@ -143,6 +143,11 @@ write_about_config() {
 
 # A user's own fastfetch config runs as it is; otherwise the translated copy does.
 about_fastfetch() {
+  # The config names the user's logo, so the theme's has to be passed along.
+  if [[ $LOGO_FILE == */theme/unpacked/* ]] && ! custom_fastfetch_config; then
+    set -- --logo "$LOGO_FILE" "$@"
+  fi
+
   if [[ -n $ABOUT_CONFIG && -f $ABOUT_CONFIG ]] && ! custom_fastfetch_config; then
     fastfetch -c "$ABOUT_CONFIG" "$@"
   else

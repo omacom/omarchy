@@ -93,10 +93,32 @@ function authorizationLabel(message, tr, agentName) {
   // udisks formatting a drive, named as udisks names it.
   match = clean.match(/^Authentication is required to format (.+)$/i)
   if (match) return t("polkit.authorizeFormatting", "Authorize formatting of %1").replace("%1", function() { return match[1] })
-  // Fingerprint setup policy message, translated through the shell catalog.
+  // Omarchy's own policy messages, translated through the shell catalog.
   if (clean === "Set up fingerprint authentication")
     return t("fingerprint.authorize", "Set up fingerprint authentication")
+  if (clean === "Change how your disk is locked")
+    return t("disklock.authorize", "Change how your disk is locked")
   return clean
+}
+
+// Pick the signed-in user when polkit offers multiple wheel identities, so a
+// second administrator authenticates against their own account instead of the
+// first user listed in /etc/group.
+function preferredIdentity(identities, me) {
+  var user = String(me || "").trim()
+  if (!identities || !user) return null
+  for (var i = 0; i < identities.length; i++) {
+    var ident = identities[i]
+    if (ident && !ident.isGroup && ident.string === user) return ident
+  }
+  return null
+}
+
+function selectPreferredIdentity(flow, me) {
+  if (!flow) return null
+  var preferred = preferredIdentity(flow.identities, me)
+  if (preferred && flow.selectedIdentity !== preferred) flow.selectedIdentity = preferred
+  return preferred
 }
 
 if (typeof module !== "undefined") {
@@ -107,6 +129,8 @@ if (typeof module !== "undefined") {
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
     expectedLabel: expectedLabel,
-    parseRequester: parseRequester
+    parseRequester: parseRequester,
+    preferredIdentity: preferredIdentity,
+    selectPreferredIdentity: selectPreferredIdentity
   }
 }

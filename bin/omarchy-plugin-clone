@@ -158,7 +158,7 @@ done
 (( discovered )) || fail "cloned plugin '$new_id' was not discovered"
 omarchy-plugin-enable "$new_id" >/dev/null
 clone_complete=1
-omarchy-notification-send -g 󰐱 \
+omarchy-notification-send -u low -g 󰐱 \
   "$(omarchy-i18n plugin.editingClone)" \
   "$(omarchy-i18n plugin.replacedByClone)"
 echo "Cloned $source_id to $target_dir and switched to $new_id"

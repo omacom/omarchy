@@ -1,0 +1,35 @@
+#!/bin/bash
+
+# omarchy:summary=Turn the theme's startup sound on or off, or play it now
+# omarchy:args=<on|off|play>
+# omarchy:examples=omarchy theme startup sound on | omarchy theme startup sound play
+
+set -euo pipefail
+
+case ${1:-} in
+  # Turning it on lets you hear what you'll get.
+  on) omarchy-toggle startup-sound-on on ;;
+  off)
+    omarchy-toggle startup-sound-on off
+    exit
+    ;;
+  play) ;;
+  *)
+    echo "Usage: omarchy-theme-startup-sound <on|off|play>" >&2
+    exit 1
+    ;;
+esac
+
+for sound in "$HOME"/.local/state/omarchy/current/theme/startup.{mp3,ogg,wav}; do
+  [[ -f $sound ]] || continue
+
+  # At login there is nothing to play on until WirePlumber has found a sink.
+  for _ in {1..20}; do
+    timeout 1 wpctl inspect @DEFAULT_AUDIO_SINK@ &>/dev/null && break
+    sleep 0.5
+  done
+
+  # Two seconds and the time it takes to get going. Being cut off is no failure.
+  timeout 2.5 pw-play --volume=0.25 "$sound" &>/dev/null || true
+  exit
+done

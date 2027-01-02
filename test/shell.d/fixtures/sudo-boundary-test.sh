@@ -62,6 +62,16 @@ echo "${SUDO_TEST_PLATFORM:-x86}"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
 
+cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-backend" <<'STUB'
+#!/bin/bash
+if [[ ${SUDO_TEST_BOOT_BACKEND_FAIL:-0} == "1" ]]; then
+  echo "backend detection failed" >&2
+  exit 1
+fi
+echo "${SUDO_TEST_BOOT_BACKEND:-limine}"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-boot-backend"
+
 cat >"$SUDO_TEST_ROOT/mock/sudo" <<'STUB'
 #!/bin/bash
 set -euo pipefail
@@ -111,7 +121,7 @@ cat >"$SUDO_TEST_ROOT/bin/test-step" <<'STUB'
 set -euo pipefail
 step=${0##*/}
 if [[ $step == "pacman" && ${1:-} == "-Q" ]]; then
-  [[ -n ${SUDO_TEST_PINTA:-} && ${2:-} == "pinta" ]]
+  [[ -n ${2:-} && " ${SUDO_TEST_PACKAGES:-} " == *" $2 "* ]]
   exit $?
 fi
 printf 'step:%s %s\n' "$step" "$*" >>"$SUDO_TEST_LOG"
@@ -141,7 +151,7 @@ case "$step" in
 esac
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/test-step"
-for step in omarchy-update-lock omarchy-update-requires-free-space omarchy-update-confirm omarchy-update-pkg-prune omarchy-snapshot omarchy-update-stay-awake omarchy-update-dev omarchy-update-legacy-mac-check omarchy-update-boot omarchy-update-keyring omarchy-update-system-pkgs omarchy-update-apple-graphics omarchy-migrate omarchy-hook omarchy-update-aur-pkgs omarchy-restart-browser omarchy-update-mise omarchy-update-orphan-pkgs omarchy-update-analyze-logs omarchy-shell omarchy-update-restart omarchy-pkg-aur-accessible omarchy-notification-dismiss omarchy-restart-shell pacman systemd-run cp yay; do
+for step in omarchy-update-lock omarchy-update-requires-free-space omarchy-update-confirm omarchy-update-pkg-prune omarchy-snapshot omarchy-update-stay-awake omarchy-update-dev omarchy-update-legacy-mac-check omarchy-update-boot omarchy-update-repo-priority omarchy-update-keyring omarchy-update-system-pkgs omarchy-update-apple-graphics omarchy-migrate omarchy-hook omarchy-update-aur-pkgs omarchy-restart-browser omarchy-update-mise omarchy-update-orphan-pkgs omarchy-update-analyze-logs omarchy-shell omarchy-update-restart omarchy-pkg-aur-accessible omarchy-notification-dismiss omarchy-restart-shell pacman systemd-run cp yay; do
   ln -s test-step "$SUDO_TEST_ROOT/bin/$step"
 done
 ln -s ../bin/test-step "$SUDO_TEST_ROOT/mock/pacman"
@@ -161,5 +171,5 @@ chmod +x "$SUDO_TEST_ROOT/bin/systemctl"
 reset_boundary() {
   : >"$SUDO_TEST_LOG"
   /usr/bin/rm -f "$SUDO_TEST_CACHE"
-  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_PINTA
+  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_BOOT_BACKEND SUDO_TEST_PACKAGES
 }

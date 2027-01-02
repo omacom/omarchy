@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Kdenlive</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M13 5h6v1h-6zM12 6h1v1h-1zM19 6h1v1h-1zM13 7h1v2h-1zM18 7h1v2h-1zM14 9h1v17h-1zM17 9h1v17h-1zM7 10h7v1h-7zM18 10h2v1h-2zM6 11h1v3h-1zM20 11h2v1h-2zM22 12h1v1h-1zM23 13h1v1h-1zM7 14h7v2h-7zM24 14h2v1h-2zM4 15h3v1h-3zM26 15h1v1h-1zM3 16h1v3h-1zM27 16h1v1h-1zM28 17h1v1h-1zM27 18h1v1h-1zM4 19h10v1h-10zM26 19h1v1h-1zM9 20h5v1h-5zM25 20h1v1h-1zM8 21h1v1h-1zM23 21h2v1h-2zM7 22h1v2h-1zM22 22h1v1h-1zM21 23h1v1h-1zM8 24h1v1h-1zM18 24h3v1h-3zM9 25h5v1h-5zM15 26h2v1h-2z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M13 6h6v1h-6zM14 7h4v2h-4zM15 9h2v17h-2z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M19 7h2v1h-2zM19 8h1v2h-1zM18 9h1v1h-1zM28 18h2v1h-2zM27 19h2v1h-2zM5 20h4v1h-4zM26 20h2v1h-2zM25 21h2v1h-2zM23 22h3v1h-3zM22 23h2v1h-2zM21 24h2v1h-2zM18 25h4v1h-4zM10 26h5v1h-5zM17 26h2v1h-2zM16 27h2v1h-2z"/>
+  <path fill="#ff00ff" stroke="#ff00ff" stroke-width=".06" d="M7 11h6v2h-6zM18 11h1v12h-1zM19 12h2v11h-2zM21 13h1v9h-1zM22 14h1v7h-1zM23 15h2v5h-2zM4 16h9v2h-9zM25 16h1v3h-1zM26 17h1v1h-1zM9 21h4v3h-4zM8 22h1v1h-1z"/>
+  <path fill="#800080" stroke="#800080" stroke-width=".06" d="M13 11h1v3h-1zM19 11h1v1h-1zM21 12h1v1h-1zM7 13h6v1h-6zM22 13h1v1h-1zM23 14h1v1h-1zM25 15h1v1h-1zM13 16h1v3h-1zM26 16h1v1h-1zM27 17h1v1h-1zM4 18h9v1h-9zM26 18h1v1h-1zM25 19h1v1h-1zM23 20h2v1h-2zM13 21h1v4h-1zM22 21h1v1h-1zM21 22h1v1h-1zM8 23h1v1h-1zM18 23h3v1h-3zM9 24h4v1h-4z"/>
+</svg>

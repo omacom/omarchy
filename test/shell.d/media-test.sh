@@ -26,4 +26,9 @@ assert(!media.muteBounced(press, 'bluez_output.headset', 1100), 'mute follows th
 assert(media.muteBounced(press, press.sink, 1249), 'mute ignores a bounce on the same output')
 assert(!media.muteBounced(press, press.sink, 1250), 'mute accepts a new press after 250 ms')
 assert(!media.muteBounced(press, press.sink, 990), 'a clock correction does not block mute')
+
+const boosted = media.volumeKeyStep('raise', 130.4, true)
+assert(boosted.percent === 130.4 && !boosted.muted, 'volume up preserves the exact boosted level and unmutes')
+assert(media.volumeKeyStep('raise', 98, false).percent === 100, 'volume up still stops at 100%')
+assert(media.volumeKeyStep('lower', 130.4, false).percent === 125, 'volume down still steps down from a boosted level')
 JS
