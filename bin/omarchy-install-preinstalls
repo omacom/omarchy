@@ -18,6 +18,7 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
     monologue \
     omacalc \
     omawrite \
+    omayt \
     hype \
     signed \
     fantasi \
