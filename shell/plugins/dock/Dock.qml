@@ -28,10 +28,9 @@ Item {
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
   readonly property string border: dockConfig.border || defaultDockConfig.border || "surface"
-  // Hyprland blurs behind the dock only while its toggle follows a dock that is
-  // turned on and may show its shelf, so whatever wrote shell.json, the shell
-  // brings it along, from its first start onwards.
-  readonly property bool blurred: background !== "none" && visibility !== "off"
+  // Keep Hyprland's blur in sync with shell.json. A glassy dock turned off
+  // keeps its blur, for when a minimized window brings its shelf back out.
+  readonly property bool blurred: background !== "none"
   onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
