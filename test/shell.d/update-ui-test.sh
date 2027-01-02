@@ -1233,17 +1233,21 @@ def initramfs_warning():
     assert not reboots(), "rebooted into an initramfs that may be broken"
 
     # A run that itself recorded warn=initramfs must not turn safe if the marker disappears externally.
+    private_marker = live.dir / "state/omarchy/initramfs-warning"
+    assert private_marker.exists(), "warn=initramfs did not create persistent private marker"
     log = live.dir / "log"
     log.write_text("Updating linux initcpios...\n"
                    "==> Starting build: 6.17.2-arch1-1\n==> Initcpio image generation successful\n"
                    "==> Starting build: 6.12.10-lts\n==> Initcpio image generation successful\n")
     live.env["OMARCHY_UPDATE_LOG_PATH"] = str(log)
     live.run(f"{ROOT}/bin/omarchy-update-analyze-logs", "0")
+    assert not private_marker.exists(), "clean build did not remove the private initramfs marker"
+    assert not (Path(live.env["OMARCHY_SYSTEM_STATE_DIR"]) / "initramfs-warning").exists(), "unexpected shared initramfs marker remained"
     assert not reboots(), "a finished run with its own initramfs failure turned safe after the fact"
 
     # Re-create the failure marker so the next clean retry inherits it, then verify
     # a retry that builds nothing stays blocked until an image rebuild clears the marker.
-    (live.dir / "state/omarchy/initramfs-warning").write_text("linux\n")
+    private_marker.write_text("linux\n")
     live.session("clear")
     assert not (live.root / "current.json").exists(), "clear kept a finished run"
 
