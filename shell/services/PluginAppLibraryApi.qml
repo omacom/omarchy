@@ -12,6 +12,8 @@ QtObject {
   property var _entryName: null
   property var _entrySubtext: null
   property var _sortedEntries: null
+  property var _menuSearchOptions: null
+  property var _recordMenuUsage: null
   property var _iconSource: null
   property var _refreshIcons: null
   property var _launch: null
@@ -27,6 +29,14 @@ QtObject {
 
   function sortedEntries(query) {
     return _sortedEntries ? _sortedEntries(String(query || "")) : []
+  }
+
+  function menuSearchOptions() {
+    return _menuSearchOptions ? _menuSearchOptions() : ({})
+  }
+
+  function recordMenuUsage(id) {
+    if (_recordMenuUsage) _recordMenuUsage(String(id || ""))
   }
 
   function iconSource(icon) {

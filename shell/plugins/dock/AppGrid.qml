@@ -58,9 +58,9 @@ Item {
       root.appLibrary.refreshIcons()
       root.appLibrary.refreshVersions()
     }
-    // The cells from last time are reused when nothing changed, so the grid
-    // opens with its icons already drawn.
-    if (root.appsStale || root.filterText !== query || root.apps.length === 0) {
+    // Reuse the alphabetical grid and its icons. A search may have a new
+    // order after a launch elsewhere, even when its text hasn't changed.
+    if (query || root.filterText || root.appsStale || root.apps.length === 0) {
       root.filterText = query
       root.rebuild()
     } else {

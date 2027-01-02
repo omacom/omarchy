@@ -8,6 +8,8 @@ When the system first starts, you get an empty workspace with the top bar and th
 
 ![An empty workspace with the top bar above and the dock of pinned apps below](images/navigation-dock.webp)
 
+Typing in the menu searches every submenu at once, and abbreviations work: `frfx` finds Firefox and `inst stm` finds Install > Gaming > Steam. The menu also learns from what you launch, so apps and actions you use often rank higher among close matches. Only app and menu IDs, scores, and last-use times are saved, normally in `~/.local/state/omarchy/launcher-frecency.json`; delete that file to clear the history. To turn either feature off, set `"fuzzy": false` or `"frecency": false` in the `launcher` object of `~/.config/omarchy/shell.json`.
+
 But the Omarchy menu is not even intended to be the main way to operate the system most of the time. You can get faster than that! All the most important apps are bound directly to individual hotkeys. You start the terminal with `Super + Return` and a browser with `Super + Shift + Return`. Try doing one after the other, and you'll see the magic of Hyprland's tiling in action:
 
 ![A browser and a terminal tiled side by side](images/navigation-browser-terminal.webp)
