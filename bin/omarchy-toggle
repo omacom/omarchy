@@ -3,13 +3,35 @@
 # omarchy:summary=Toggle Omarchy features between enabled and disabled
 # omarchy:args=<flag-name> [toggle|on|off]
 
-if (($# < 1)); then
-  echo "Usage: omarchy-toggle <flag-name> [toggle|on|off]" >&2
-  exit 1
-fi
+usage() {
+  echo "Usage: omarchy-toggle <flag-name> [toggle|on|off]"
+}
+
+case "${1:-}" in
+  -h|--help|"")
+    if (( $# == 1 )) && [[ -n $1 ]]; then
+      usage
+      exit 0
+    else
+      usage >&2
+      exit 1
+    fi
+    ;;
+esac
 
 FLAG_NAME="$1"
 ACTION="${2:-toggle}"
+
+# A flag is a file under the toggles dir. Nested names like crash-ignore/<program>
+# are fine, but nothing that reads as an option or leaves the dir.
+case "/$FLAG_NAME/" in
+  /-*|*//*|*/../*|*/./*)
+    echo "Not a flag name: $FLAG_NAME" >&2
+    usage >&2
+    exit 1
+    ;;
+esac
+
 FLAG="$HOME/.local/state/omarchy/toggles/$FLAG_NAME"
 
 enable() {
@@ -36,7 +58,7 @@ case "$ACTION" in
     disable
     ;;
   *)
-    echo "Usage: omarchy-toggle <flag-name> [toggle|on|off]" >&2
+    usage >&2
     exit 1
     ;;
 esac
