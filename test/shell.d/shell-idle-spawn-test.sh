@@ -300,6 +300,8 @@ add_allowances() {
   if LC_ALL=C nmcli -t -f TYPE,STATE device 2>/dev/null | grep -qx 'wifi:connected'; then
     allow '(^|/)nmcli -t -f IN-USE,SIGNAL device wifi list ifname ' $(( screens * (IDLE_WINDOW / 5 + 1) )) \
       "the network widget's 5s strength read while Wi-Fi is connected"
+    allow '(^|/)iw dev [^ ]+ link$' $(( screens * (IDLE_WINDOW / 5 + 1) )) \
+      "the network widget's live link read when the cached access point strength is missing"
   fi
 }
 
