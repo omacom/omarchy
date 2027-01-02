@@ -13,6 +13,7 @@ pinned=$(jq -r '.pinned // false' <<<"$active")
 addr=$(jq -r '.address // empty' <<<"$active")
 [[ $addr =~ ^0x[[:xdigit:]]+$ ]] || exit 0
 floating=$(jq -r '.floating // false' <<<"$active")
+popped=$(jq -r '(.tags // []) | any(.[]; . == "pop" or . == "pop*")' <<<"$active")
 monitor_id=$(jq -r '.monitor // empty' <<<"$active")
 workspace=$(jq -r '.workspace.id // 0' <<<"$active")
 mode=
@@ -122,15 +123,19 @@ if [[ $pinned == "true" ]]; then
   # it sat when popped: a saved spot is restored, and a window that was tiled
   # when popped goes back into the layout too -- a floating one would have left
   # its geometry in the runtime dir, so with a runtime dir to save under and no
-  # file, tiling is what it was doing. With the mode unknown (a special
-  # workspace) saved geometry still wins, and a window without one is tiled as
-  # before. Without a runtime dir nothing was saved either way, so the prior
-  # state is unknown and a Floating workspace leaves the window floating.
+  # file, tiling is what it was doing. That inference only holds for a window
+  # this script popped, which the pop tag marks: one pinned by a rule (a
+  # picture-in-picture window) or by hand never went through pop, so no file
+  # says nothing about how it was doing, and a Floating workspace leaves it
+  # floating. With the mode unknown (a special workspace) saved geometry still
+  # wins, and a window without one is tiled as before. Without a runtime dir
+  # nothing was saved either way, so the prior state is unknown and a Floating
+  # workspace leaves the window floating.
   if [[ -n $mode && $mode != "floating" ]]; then
     lua=("$pin_lua" "$untag_lua" "$tile_lua")
   elif [[ $restored == "true" ]]; then
     lua=("$pin_lua" "$untag_lua" "$resize_lua" "$move_lua")
-  elif [[ $mode != "floating" || -n $geometry_file ]]; then
+  elif [[ $mode != "floating" || ( -n $geometry_file && $popped == "true" ) ]]; then
     lua=("$pin_lua" "$untag_lua" "$tile_lua")
   else
     lua=("$pin_lua" "$untag_lua")
@@ -147,7 +152,7 @@ if [[ $pinned == "true" ]]; then
     elif [[ $restored == "true" ]]; then
       hypr_dispatch "$resize_lua" resizewindowpixel "exact $target_width $target_height,$window"
       hypr_dispatch "$move_lua" movewindowpixel "exact $target_x $target_y,$window"
-    elif [[ $mode != "floating" || -n $geometry_file ]]; then
+    elif [[ $mode != "floating" || ( -n $geometry_file && $popped == "true" ) ]]; then
       hypr_dispatch "$tile_lua" togglefloating "$window"
     fi
   elif (( status != 0 )); then
