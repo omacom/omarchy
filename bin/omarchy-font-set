@@ -61,36 +61,43 @@ quoted_font_name=${font_name//\\/\\\\}
 quoted_font_name=${quoted_font_name//\"/\\\"}
 quoted_sed_font_name=$(sed_escape "$quoted_font_name")
 
-if [[ -f ~/.config/alacritty/alacritty.toml ]]; then
-  sed --follow-symlinks -i "s/family = \".*\"/family = \"$quoted_sed_font_name\"/g" ~/.config/alacritty/alacritty.toml
+terminal_config="${XDG_CONFIG_HOME:-$HOME/.config}"
+kitty_config="$terminal_config/kitty/kitty.conf"
+# A new override would hide Kitty's existing fallback settings.
+if [[ ! -f $kitty_config && -f ~/.config/kitty/kitty.conf ]]; then
+  kitty_config="$HOME/.config/kitty/kitty.conf"
 fi
 
-if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
-  mkdir -p ~/.config/kitty
-  if grep -qE '^[[:space:]]*font_family[[:space:]]+' ~/.config/kitty/kitty.conf 2>/dev/null; then
-    sed --follow-symlinks -i -E "s/^[[:space:]]*font_family[[:space:]]+.*/font_family $sed_font_name/" ~/.config/kitty/kitty.conf
+if [[ -f "$terminal_config/alacritty/alacritty.toml" ]]; then
+  sed --follow-symlinks -i "s/family = \".*\"/family = \"$quoted_sed_font_name\"/g" "$terminal_config/alacritty/alacritty.toml"
+fi
+
+if [[ -f $kitty_config ]] || omarchy-cmd-present kitty; then
+  mkdir -p "${kitty_config%/*}"
+  if grep -qE '^[[:space:]]*font_family[[:space:]]+' "$kitty_config" 2>/dev/null; then
+    sed --follow-symlinks -i -E "s/^[[:space:]]*font_family[[:space:]]+.*/font_family $sed_font_name/" "$kitty_config"
   else
-    printf '\nfont_family %s\n' "$font_name" >>~/.config/kitty/kitty.conf
+    printf '\nfont_family %s\n' "$font_name" >>"$kitty_config"
   fi
   if ! $headless; then
     pkill -USR1 kitty
   fi
 fi
 
-if [[ -f ~/.config/ghostty/config ]]; then
-  sed --follow-symlinks -i "s/font-family = \".*\"/font-family = \"$quoted_sed_font_name\"/g" ~/.config/ghostty/config
+if [[ -f "$terminal_config/ghostty/config" ]]; then
+  sed --follow-symlinks -i "s/font-family = \".*\"/font-family = \"$quoted_sed_font_name\"/g" "$terminal_config/ghostty/config"
   if ! $headless; then
     pkill -SIGUSR2 ghostty
   fi
 fi
 
-if [[ -f ~/.config/foot/foot.ini ]]; then
+if [[ -f "$terminal_config/foot/foot.ini" ]]; then
   # Preserve the primary font's size, not a fallback's; Omarchy ships 9 when none is present.
-  foot_size="$(sed -n 's/^font=[^,]*:size=\([0-9.]\+\).*/\1/p' ~/.config/foot/foot.ini | head -1)"
+  foot_size="$(sed -n 's/^font=[^,]*:size=\([0-9.]\+\).*/\1/p' "$terminal_config/foot/foot.ini" | head -1)"
   if [[ -z $foot_size ]]; then
     foot_size=9
   fi
-  sed --follow-symlinks -i "s/^font=.*/font=$sed_font_name:size=$foot_size/g" ~/.config/foot/foot.ini
+  sed --follow-symlinks -i "s/^font=.*/font=$sed_font_name:size=$foot_size/g" "$terminal_config/foot/foot.ini"
 fi
 
 # fontconfig is the canonical source of truth — the omarchy shell, Qt apps,

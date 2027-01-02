@@ -4,6 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+unset XDG_CONFIG_HOME
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -128,6 +129,36 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
 ! grep -q 'base-size' "$tmp/dots/shell.toml" ||
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
+
+(
+  export HOME="$tmp/xdg-home" XDG_CONFIG_HOME="$tmp/custom config" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH"
+  mkdir -p "$XDG_CONFIG_HOME/kitty" "$HOME/.config/kitty"
+  printf 'font_family Old\nfont_size 9.0\n' >"$XDG_CONFIG_HOME/kitty/kitty.conf"
+  printf 'font_size 8.0\n' >"$HOME/.config/kitty/kitty.conf"
+  omarchy-font-set "$font_name"
+  omarchy-display-text-size 16 >/dev/null
+  grep -Fxq "font_family $font_name" "$XDG_CONFIG_HOME/kitty/kitty.conf" &&
+    grep -Fxq 'font_size 12.0' "$XDG_CONFIG_HOME/kitty/kitty.conf" ||
+    fail "the terminal font and size use Kitty's XDG config"
+  [[ $(omarchy-display-text-size) == *"terminal font: 12.0 pt"* ]] ||
+    fail "the size report reads Kitty's XDG config"
+  [[ $(<"$HOME/.config/kitty/kitty.conf") == "font_size 8.0" ]] ||
+    fail "font controls leave the inactive Kitty config alone"
+
+  # Kitty falls back to ~/.config when XDG_CONFIG_HOME has no Kitty config.
+  rm "$XDG_CONFIG_HOME/kitty/kitty.conf"
+  printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/kitty"
+  chmod +x "$tmp/bin/kitty"
+  printf 'include colors.conf\n' >>"$HOME/.config/kitty/kitty.conf"
+  omarchy-display-text-size 16 >/dev/null
+  omarchy-font-set "$font_name"
+  [[ ! -e $XDG_CONFIG_HOME/kitty/kitty.conf ]] &&
+    grep -Fxq 'include colors.conf' "$HOME/.config/kitty/kitty.conf" &&
+    grep -Fxq "font_family $font_name" "$HOME/.config/kitty/kitty.conf" &&
+    [[ $(omarchy-display-text-size) == *"terminal font: 12.0 pt"* ]] ||
+    fail "font controls keep using Kitty's fallback config without hiding it"
+)
+pass "terminal font controls follow XDG_CONFIG_HOME"
 
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do

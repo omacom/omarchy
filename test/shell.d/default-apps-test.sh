@@ -77,6 +77,7 @@ omarchy-pkg-add|omarchy-pkg-add-curated|omarchy-pkg-aur-add)
   package=$1
   printf 'pkg:%s\n' "$package" >>"$OMARCHY_TEST_INSTALL_LOG"
   case $package in
+  kitty) command=kitty ;;
   chromium) command=chromium ;;
   firefox) command=firefox ;;
   zen-browser-bin) command=zen-browser ;;
@@ -551,6 +552,19 @@ printf 'custom.desktop\n' >"$test_home/.config/hyprland-xdg-terminals.list"
   fail "default terminal invokes xdg-terminal-exec when a desktop-specific list exists"
 rm -f "$test_home/.config/hyprland-xdg-terminals.list"
 pass "default terminal fast path answers standard configs and falls back cleanly"
+
+(
+  mkdir -p "$HOME/.config/kitty"
+  printf 'include colors.conf\n' >"$HOME/.config/kitty/kitty.conf"
+  export XDG_CONFIG_HOME="$test_tmp/custom config"
+  omarchy-default-terminal kitty
+  [[ $(omarchy-default-terminal) == "kitty" ]] || fail "setting the default terminal uses XDG_CONFIG_HOME"
+  printf 'foot.desktop\n' >"$XDG_CONFIG_HOME/xdg-terminals.list"
+  OMARCHY_TEST_REAL_TERMINAL_INSTALL=true omarchy-install-terminal kitty >/dev/null
+  [[ $(omarchy-default-terminal) == "kitty" ]] || fail "installing a terminal uses XDG_CONFIG_HOME"
+  [[ ! -e $XDG_CONFIG_HOME/kitty/kitty.conf ]] || fail "installing Kitty leaves its existing fallback active"
+)
+pass "terminal selection and installation write the list the launcher reads"
 
 # Snapdragon video-decode setup configures ANGLE GLES-EGL plus AcceleratedVideoDecoder
 # and PreferV4L2VideoAcceleration, preserves user --use-angle choices, is idempotent,

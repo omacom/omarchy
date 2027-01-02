@@ -23,6 +23,13 @@ GKEY_NAME="text-scaling-factor"
 TERM_DEFAULT_PT=9
 SHELL_DEFAULT_PX=12
 
+terminal_config="${XDG_CONFIG_HOME:-$HOME/.config}"
+kitty_config="$terminal_config/kitty/kitty.conf"
+# A new override would hide Kitty's existing fallback settings.
+if [[ ! -f $kitty_config && -f ~/.config/kitty/kitty.conf ]]; then
+  kitty_config="$HOME/.config/kitty/kitty.conf"
+fi
+
 shell_config="$HOME/.config/omarchy/shell.toml"
 
 usage() {
@@ -140,27 +147,27 @@ term_pt_for() {
 set_terminal_size() {
   local pt="$1"
 
-  if [[ -f ~/.config/alacritty/alacritty.toml ]]; then
-    sed --follow-symlinks -i -E "s/^size[[:space:]]*=.*/size = $pt/" ~/.config/alacritty/alacritty.toml
+  if [[ -f "$terminal_config/alacritty/alacritty.toml" ]]; then
+    sed --follow-symlinks -i -E "s/^size[[:space:]]*=.*/size = $pt/" "$terminal_config/alacritty/alacritty.toml"
   fi
 
-  if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
-    mkdir -p ~/.config/kitty
-    if grep -qE '^[[:space:]]*font_size[[:space:]]+' ~/.config/kitty/kitty.conf 2>/dev/null; then
-      sed --follow-symlinks -i -E "s/^[[:space:]]*font_size[[:space:]]+.*/font_size $pt.0/" ~/.config/kitty/kitty.conf
+  if [[ -f $kitty_config ]] || omarchy-cmd-present kitty; then
+    mkdir -p "${kitty_config%/*}"
+    if grep -qE '^[[:space:]]*font_size[[:space:]]+' "$kitty_config" 2>/dev/null; then
+      sed --follow-symlinks -i -E "s/^[[:space:]]*font_size[[:space:]]+.*/font_size $pt.0/" "$kitty_config"
     else
-      printf '\nfont_size %s.0\n' "$pt" >>~/.config/kitty/kitty.conf
+      printf '\nfont_size %s.0\n' "$pt" >>"$kitty_config"
     fi
     pkill -USR1 kitty 2>/dev/null || true
   fi
 
-  if [[ -f ~/.config/ghostty/config ]]; then
-    sed --follow-symlinks -i -E "s/^font-size = .*/font-size = $pt/" ~/.config/ghostty/config
+  if [[ -f "$terminal_config/ghostty/config" ]]; then
+    sed --follow-symlinks -i -E "s/^font-size = .*/font-size = $pt/" "$terminal_config/ghostty/config"
     pkill -SIGUSR2 ghostty 2>/dev/null || true
   fi
 
-  if [[ -f ~/.config/foot/foot.ini ]]; then
-    sed --follow-symlinks -i -E "s/(:size=)[0-9.]+/\1$pt/" ~/.config/foot/foot.ini
+  if [[ -f "$terminal_config/foot/foot.ini" ]]; then
+    sed --follow-symlinks -i -E "s/(:size=)[0-9.]+/\1$pt/" "$terminal_config/foot/foot.ini"
     # Foot has no config-reload signal, so a running instance keeps its startup
     # size until relaunched (new windows pick up the change). Nudge the user —
     # but reuse the same notification id (freedesktop replaces_id) so dragging
@@ -182,16 +189,16 @@ set_terminal_size() {
 
 # Report the current terminal point size from whichever config we find first.
 term_current_pt() {
-  if [[ -f ~/.config/ghostty/config ]]; then
-    grep -oP '^font-size = \K[0-9.]+' ~/.config/ghostty/config | head -1
-  elif [[ -f ~/.config/alacritty/alacritty.toml ]]; then
-    grep -oP '^size[[:space:]]*=[[:space:]]*\K[0-9.]+' ~/.config/alacritty/alacritty.toml | head -1
-  elif [[ -f ~/.config/kitty/kitty.conf ]]; then
+  if [[ -f "$terminal_config/ghostty/config" ]]; then
+    grep -oP '^font-size = \K[0-9.]+' "$terminal_config/ghostty/config" | head -1
+  elif [[ -f "$terminal_config/alacritty/alacritty.toml" ]]; then
+    grep -oP '^size[[:space:]]*=[[:space:]]*\K[0-9.]+' "$terminal_config/alacritty/alacritty.toml" | head -1
+  elif [[ -f $kitty_config ]]; then
     local pt
-    pt=$(grep -oP '^[[:space:]]*font_size[[:space:]]+\K[0-9.]+' ~/.config/kitty/kitty.conf | tail -1)
+    pt=$(grep -oP '^[[:space:]]*font_size[[:space:]]+\K[0-9.]+' "$kitty_config" | tail -1)
     echo "${pt:-$TERM_DEFAULT_PT}"
-  elif [[ -f ~/.config/foot/foot.ini ]]; then
-    grep -oP ':size=\K[0-9.]+' ~/.config/foot/foot.ini | head -1
+  elif [[ -f "$terminal_config/foot/foot.ini" ]]; then
+    grep -oP ':size=\K[0-9.]+' "$terminal_config/foot/foot.ini" | head -1
   elif omarchy-cmd-present kitty; then
     echo "$TERM_DEFAULT_PT"
   fi
