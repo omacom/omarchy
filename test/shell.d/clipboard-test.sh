@@ -123,6 +123,38 @@ assertDeepEqual(
 
 assertDeepEqual(clipboard.displayRows(history, '', 0), [], 'clipboard display rows supports zero result limit')
 assertDeepEqual(clipboard.addEntry(history, 'next', 0), [], 'clipboard addEntry supports zero history limit')
+assertDeepEqual(clipboard.defaultSettings(), { retentionDays: 0, maxEntries: 500 }, 'clipboard settings default to 500 entries with no expiry')
+assertDeepEqual(clipboard.parseSettings('{}'), { retentionDays: 0, maxEntries: 500 }, 'clipboard settings parse empty object as defaults')
+assertDeepEqual(clipboard.parseSettings('{"maxEntries": 1000, "retentionDays": 30}'), { retentionDays: 30, maxEntries: 1000 }, 'clipboard settings parse configured limits')
+assertEqual(clipboard.parseSettings('{"maxEntries":'), null, 'clipboard settings reject malformed JSON')
+assertEqual(clipboard.parseSettings('[]'), null, 'clipboard settings reject non-object JSON')
+assertDeepEqual(clipboard.parseSettings('{"maxEntries": -1, "retentionDays": "soon"}'), { retentionDays: 0, maxEntries: 500 }, 'clipboard settings ignore invalid values')
+assertDeepEqual(
+  clipboard.normalizeEntry({ type: 'text', text: 'timed', capturedAtMs: 1234 }),
+  { type: 'text', text: 'timed', capturedAtMs: 1234 },
+  'clipboard normalizes capture timestamps'
+)
+const dayMs = 86400000
+const settingsNow = 100 * dayMs
+assertDeepEqual(
+  clipboard.pruneHistory([
+    { type: 'text', text: 'fresh', capturedAtMs: settingsNow - dayMs },
+    { type: 'text', text: 'stale', capturedAtMs: settingsNow - 31 * dayMs },
+    { type: 'text', text: 'undated' }
+  ], { retentionDays: 30, maxEntries: 500 }, settingsNow).map(e => e.text),
+  ['fresh', 'undated'],
+  'clipboard retention removes only entries older than retentionDays'
+)
+assertEqual(
+  clipboard.pruneHistory(history, { retentionDays: 0, maxEntries: 0 }, settingsNow).length,
+  3,
+  'clipboard settings maxEntries 0 means unlimited'
+)
+assertDeepEqual(
+  clipboard.addEntry(history, { type: 'text', text: 'next', capturedAtMs: settingsNow }, { retentionDays: 0, maxEntries: 2 }, settingsNow).map(e => e.text),
+  ['next', 'old'],
+  'clipboard addEntry applies settings maxEntries'
+)
 
 assertDeepEqual(
   clipboard.displayRows([{ type: 'text', text: 'a'.repeat(8192) + 'needle' }], 'needle', 50),
@@ -185,6 +217,7 @@ const os = require('os')
 const clipboardQml = fs.readFileSync(path.join(root, 'shell/plugins/clipboard/Clipboard.qml'), 'utf8')
 const qmlFns = [
   clipboardQml.match(/function pruneRemovedImages\(previousHistory, nextHistory\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function applySettings\(raw\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function saveHistory\(\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function addClipboardEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
@@ -206,7 +239,9 @@ const ctx = {
   expectingPersistedKey: '',
   textWatcherEmpty: false,
   imageWatcherEmpty: false,
-  historyLimit: 2,
+  settings: { retentionDays: 0, maxEntries: 2 },
+  settingsReady: true,
+  historyReady: true,
   opened: false,
   selectedIndex: 0,
   cursorActive: true,
@@ -251,7 +286,7 @@ assertEqual(savedWrites.length, 1, 'clipboard persists merged pre-load captures 
 assertDeepEqual(
   removedCalls[0].slice(-2),
   [`${imageDir}/evicted.png`, '101'],
-  'clipboard schedules removal of cached image files evicted by historyLimit'
+  'clipboard schedules removal of cached image files evicted by maxEntries'
 )
 
 // Run the real prune command against a real directory to prove inode matching
@@ -295,7 +330,7 @@ savedWrites.length = 0
 removedCalls.length = 0
 persistRuns.length = 0
 ctx.history = []
-ctx.historyLimit = 10
+ctx.settings = { retentionDays: 0, maxEntries: 10 }
 
 // 1. Copy text, close source app (image watcher sees empty before text watcher
 // finishes capturing): waits for both watchers, then restores the new text.
@@ -406,6 +441,19 @@ ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'solo-watcher' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 assertEqual(persistRuns.length, runsBeforeSolo + 1, 'clipboard persists when all currently running watchers report empty')
 ctx.imageWatchProc.running = true
+
+ctx.history = [
+  { type: 'text', text: 'kept', capturedAtMs: Date.now() },
+  { type: 'text', text: 'stale', capturedAtMs: 1 }
+]
+ctx.settings = { retentionDays: 0, maxEntries: 500 }
+const writesBeforeSettings = savedWrites.length
+ctx.applySettings('{"maxEntries":')
+assertDeepEqual(ctx.settings, { retentionDays: 0, maxEntries: 500 }, 'clipboard keeps last valid settings on malformed edit')
+assertEqual(ctx.history.length, 2, 'clipboard does not prune history on malformed settings')
+ctx.applySettings(JSON.stringify({ retentionDays: 30, maxEntries: 500 }))
+assertDeepEqual(ctx.history.map(e => e.text), ['kept'], 'clipboard re-prunes history by age on settings change')
+assertEqual(savedWrites.length, writesBeforeSettings + 1, 'clipboard saves history after settings prune')
 
 const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
 const utilCtx = { Style: { touchpadScrollFactor: 2.5 } }
