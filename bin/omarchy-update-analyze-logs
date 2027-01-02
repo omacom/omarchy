@@ -188,14 +188,11 @@ loc_cmd_signal=$(gettext -d libalpm $'command terminated by signal %d: %s\n')
 loc_cmd_signal=${loc_cmd_signal#%d}
 loc_cmd_signal=${loc_cmd_signal%%\%[ds]*}
 
-scan_failed=0
 scan_lines=()
-if [[ -e $update_log || -L $update_log ]]; then
-  if [[ -f $update_log && -r $update_log ]]; then
-    scan_out=""
-    if ! scan_out=$(
-      set -o pipefail
-      tail -c "+$((log_start + 1))" -- "$update_log" | awk \
+if [[ -f $update_log && -r $update_log ]]; then
+  if scan_out=$(
+    set -o pipefail
+    tail -c "+$((log_start + 1))" -- "$update_log" | awk \
     -v hook_str="$initcpio_hook" \
     -v boot_hook_str="$boot_images_hook" \
     -v boot_synced_str="$boot_images_synced" \
@@ -663,17 +660,15 @@ if [[ -e $update_log || -L $update_log ]]; then
       print (boot_rebuild_seen ? 1 : 0)
     }
   '
-    ); then
-      scan_failed=1
-    else
-      mapfile -t scan_lines <<<"$scan_out"
-      if (( ${#scan_lines[@]} < 4 )) || [[ ${scan_lines[0]} != @(none|ok|failed) ]]; then
-        scan_failed=1
-      fi
-    fi
-  else
-    scan_failed=1
+  ); then
+    mapfile -t scan_lines <<<"$scan_out"
   fi
+  if (( ${#scan_lines[@]} != 4 )) || [[ ${scan_lines[0]} != @(none|ok|failed) ]]; then
+    assume_failed=1
+  fi
+elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" || -e $update_log || -L $update_log ]]; then
+  # A terminal update can keep writing to an unlinked log through script(1).
+  assume_failed=1
 fi
 
 initramfs_result="${scan_lines[0]:-none}"
@@ -681,7 +676,7 @@ read -r -a failed_targets <<<"${scan_lines[1]:-}"
 read -r -a succeeded_targets <<<"${scan_lines[2]:-}"
 boot_rebuild_failed="${scan_lines[3]:-0}"
 
-if (( assume_failed || scan_failed )); then
+if (( assume_failed )); then
   initramfs_result="failed"
   failed_targets+=("*")
   (( !trial_active )) || failed_targets+=("staged:*")

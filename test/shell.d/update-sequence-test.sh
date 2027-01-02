@@ -654,6 +654,9 @@ PATH="$scan_fail_bin:$PATH" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/d
 grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
   fail "awk failure during log scan defaulted to none instead of failing closed" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
 rm -rf "$scan_fail_bin" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+OMARCHY_UPDATE_LOGGED=1 OMARCHY_UPDATE_LOG_PATH="$test_tmp/lost.log" analyze >/dev/null
+grep -qxF '*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" || fail "losing the active update log left reboot available"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # If linux generation fails and the Limine hook is killed before publishing linux-lts
 # (even under QUIET_MODE=yes), linux-lts must NOT be cleared.
 printf 'linux\nlinux-lts\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
