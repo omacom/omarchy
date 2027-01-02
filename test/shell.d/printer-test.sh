@@ -175,6 +175,21 @@ with patch.object(status, "resolve_network", return_value={"Office Brother": fre
 network, offline, _ = watch.snapshot()
 check(network["Office Brother"] == fresh and not offline, "a DNS-SD printer that moved recovers at the short discovery interval")
 
+# A queue can be pointed at another printer and keep its name.
+lan, usb = {"office": "ipp://10.0.0.5/ipp/print"}, {"office": "usb://HP/ENVY"}
+watch = status.NetWatch({"device": "unused"}, -1)
+watch.set_printers(lan)
+watch.misses, watch.device = {"office": status.OFFLINE_AFTER}, {"office": {"marker-names": "BK"}}
+watch.set_printers(lan)
+check(watch.snapshot()[1:] == ({"office"}, {"office": {"marker-names": "BK"}}), "a printer that is off keeps its last readings")
+watch.set_printers(usb)
+check(watch.snapshot()[1:] == (set(), {}), "a replaced printer leaves no readings behind")
+watch.set_printers(lan)
+with patch.object(status, "resolve_network", return_value={}), patch.object(status, "knock", return_value=True), \
+     patch.object(status, "run_ipptool", side_effect=lambda *_: watch.set_printers(usb) or [[{"marker-names": "BK"}]]):
+    watch.cycle()
+check(watch.snapshot()[2] == {}, "an answer that arrives after the printer was replaced is dropped")
+
 # The user's own default, from the file lpoptions -d writes, comes before the scheduler's.
 home = tempfile.mkdtemp()
 os.makedirs(os.path.join(home, ".cups"))

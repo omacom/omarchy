@@ -574,6 +574,12 @@ class NetWatch(threading.Thread):
     def set_printers(self, printers: dict) -> None:
         with self.lock:
             changed = printers != self.printers
+            # What was read belongs to the device, not to the queue's name.
+            for name, uri in self.printers.items():
+                if printers.get(name) != uri:
+                    self.misses.pop(name, None)
+                    self.device.pop(name, None)
+                    self.want_device = True
             self.printers = dict(printers)
         if changed:
             self.kick.set()
@@ -642,6 +648,8 @@ class NetWatch(threading.Thread):
             targets = reach_targets(uri, network)
             ok = bool(targets) and knock(targets)
             with self.lock:
+                if self.printers.get(name) != uri:
+                    continue  # replaced during the knock
                 before = self.misses.get(name, 0)
                 self.misses[name] = 0 if ok else before + 1
                 after = self.misses[name]
@@ -671,6 +679,8 @@ class NetWatch(threading.Thread):
             if attrs and attrs.get("marker-names"):
                 attrs["_at"] = str(int(time.time()))
                 with self.lock:
+                    if self.printers.get(name) != uri:
+                        continue  # replaced during the query
                     self.device[name] = attrs
                 self.wake()
             else:
