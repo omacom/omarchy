@@ -140,6 +140,104 @@ done
 grep -qx 'drop:t3code-bin t3code-nightly-bin' "$TEST_LOG" || fail "T3 Code removal drops either package" "$(cat "$TEST_LOG")"
 pass "T3 Code removal deletes the app, its launchers, icons, update cache and t3 link"
 
+data="$HOME/user data"
+mkdir -p "$data/applications" "$data/icons/hicolor/512x512/apps"
+echo "TryExec=/opt/other/t3code" >"$data/applications/t3code.desktop"
+touch "$data/icons/hicolor/512x512/apps/t3code.png"
+# Stop a regressed installer before it can install a package or download anything.
+cat >"$tmp_dir/bin/omarchy-pkg-add-curated" <<'SCRIPT'
+#!/bin/bash
+echo install >>"$TEST_LOG"
+exit 1
+SCRIPT
+chmod +x "$tmp_dir/bin/omarchy-pkg-add-curated"
+if XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-install-t3code-app" stable 2>"$tmp_dir/error"; then
+  fail "T3 Code install refuses another installation's launcher"
+fi
+grep -Fq "$data/applications/t3code.desktop" "$tmp_dir/error" && ! grep -qx install "$TEST_LOG" ||
+  fail "T3 Code install reports the conflicting launcher before installing anything"
+pass "T3 Code install keeps another installation's launcher and icons"
+
+# Only a conflict found before installation lets the package migration move on.
+: >"$TEST_LOG"
+status=0
+XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-install-t3code-app" --check-launcher 2>/dev/null || status=$?
+((status == 73)) || fail "T3 Code reports a conflicting launcher to the package migration"
+XDG_DATA_HOME="$HOME/empty" "$ROOT/bin/omarchy-install-t3code-app" --check-launcher ||
+  fail "T3 Code accepts a free launcher path"
+[[ ! -s $TEST_LOG ]] || fail "Checking the launcher leaves packages alone"
+status=0
+PATH="$tmp_dir/bin:$ROOT/bin:$PATH" XDG_DATA_HOME="$HOME/empty" "$ROOT/bin/omarchy-install-ai-t3-code" stable --no-launch >/dev/null || status=$?
+((status == 1)) && [[ $(cat "$TEST_LOG") == install ]] || fail "T3 Code propagates a package failure without dropping the old package"
+pass "T3 Code distinguishes a launcher conflict from an installation failure"
+
+XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+[[ -f $data/applications/t3code.desktop && -f $data/icons/hicolor/512x512/apps/t3code.png ]] ||
+  fail "T3 Code removal keeps another installation's launcher and icon"
+echo "TryExec=$HOME/.local/share/t3code/T3-Code.AppImage" >"$data/applications/t3code.desktop"
+XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+[[ ! -e $data/applications/t3code.desktop && ! -e $data/icons/hicolor/512x512/apps/t3code.png ]] ||
+  fail "T3 Code removal deletes its launcher and icon from a custom data directory"
+pass "T3 Code removal deletes only its own launcher and icon from a custom data directory"
+
+# A failed launcher write must leave the next install free to retry.
+test_t3_install() (
+  export XDG_DATA_HOME="$1"
+  mkdir -p "$XDG_DATA_HOME"
+  touch "$XDG_DATA_HOME/applications"
+  cat >"$HOME/fixture.AppImage" <<'SCRIPT'
+#!/bin/bash
+mkdir -p squashfs-root/usr/share/icons/hicolor/512x512/apps
+touch squashfs-root/usr/share/icons/hicolor/512x512/apps/t3code.png
+printf '[Desktop Entry]\nType=Application\nName=T3 Code\nExec=AppRun\n' >squashfs-root/t3code.desktop
+SCRIPT
+  omarchy-pkg-add-curated() { :; }
+  curl() {
+    if [[ ${!#} == */feed.yml ]]; then
+      printf 'version: 1\npath: T3-Code-1.AppImage\nsha512: %s\n' "$(openssl dgst -sha512 -binary "$HOME/fixture.AppImage" | base64 -w0)" >"${!#}"
+    else
+      cp "$HOME/fixture.AppImage" "${!#}"
+    fi
+  }
+  export -f curl omarchy-pkg-add-curated
+  if "$ROOT/bin/omarchy-install-t3code-app" stable &>/dev/null; then
+    fail "T3 Code install stops when it cannot write the launcher"
+  fi
+  unlink "$XDG_DATA_HOME/applications"
+  "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null || fail "T3 Code install retries after a failed launcher write"
+  icon="$XDG_DATA_HOME/icons/hicolor/512x512/apps/t3code.png"
+  [[ -f $XDG_DATA_HOME/applications/t3code.desktop && -f $icon ]] || fail "T3 Code installs both files on retry"
+  ln -sf "$HOME/custom.png" "$icon"
+  "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null
+  [[ -L $icon ]] || fail "T3 Code reinstall keeps a custom icon link"
+  handler="$XDG_DATA_HOME/applications/com.t3tools.T3Code.desktop"
+  opener="$XDG_DATA_HOME/com.t3tools.T3Code/open-url"
+  handler_icon="$XDG_DATA_HOME/icons/com.t3tools.T3Code.desktop.png"
+  mkdir -p "$(dirname "$opener")"
+  echo "app='$HOME/.local/share/t3code/T3-Code.AppImage'" >"$opener"
+  exec_path=${opener//%/%%}
+  [[ $exec_path == *" "* ]] && exec_path="\"$exec_path\""
+  printf 'Exec=%s %%U\nIcon=%s\n' "$exec_path" "$handler_icon" >"$handler"
+  touch "$handler_icon"
+  if [[ ${2:-} == "replace" ]]; then
+    echo "TryExec=/opt/other/t3code" >"$XDG_DATA_HOME/applications/t3code.desktop"
+  fi
+  "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+  [[ ! -e $handler && ! -e $opener && ! -e $handler_icon ]] || fail "T3 Code removal clears the AppImage link handler"
+  [[ -L $icon ]] || fail "T3 Code removal keeps a custom icon link"
+  if [[ ${2:-} == "replace" ]]; then
+    grep -Fxq "TryExec=/opt/other/t3code" "$XDG_DATA_HOME/applications/t3code.desktop" || fail "T3 Code removal keeps the replacement launcher"
+    return
+  fi
+  "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null || fail "A preserved icon link must not block installation"
+  [[ -L $icon ]] || fail "T3 Code keeps a linked icon on a fresh install"
+)
+test_t3_install "$HOME/retry data"
+test_t3_install "$HOME/.data"
+test_t3_install "$HOME/.data%local"
+test_t3_install "$HOME/replaced" replace
+pass "T3 Code can retry a failed install and leaves linked icons alone"
+
 fresh_home
 mkdir -p "$HOME/.local/bin"
 echo "#!/bin/sh" >"$HOME/.local/bin/t3"

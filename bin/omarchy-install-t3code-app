@@ -1,14 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Install the T3 Code desktop app from its AppImage release
-# omarchy:args=<stable|nightly>
+# omarchy:args=<stable|nightly|--check-launcher>
 # omarchy:hidden=true
 
 set -euo pipefail
 
 channel=${1:-}
-if [[ $channel != "stable" && $channel != "nightly" ]]; then
-  echo "Usage: omarchy-install-t3code-app <stable|nightly>" >&2
+if [[ $channel != "stable" && $channel != "nightly" && $channel != "--check-launcher" ]]; then
+  echo "Usage: omarchy-install-t3code-app <stable|nightly|--check-launcher>" >&2
   exit 1
 fi
 
@@ -20,8 +20,28 @@ APP_DIR="$HOME/.local/share/t3code"
 # It is moved in last: once it exists, the launcher and `t3` link do too, which
 # the Install menu relies on.
 APPIMAGE="$APP_DIR/T3-Code.AppImage"
-DESKTOP_FILE="$HOME/.local/share/applications/t3code.desktop"
-ICON_DIR="$HOME/.local/share/icons/hicolor"
+# gtk-launch reads the desktop entry and its icons from the user's data directory.
+DATA_HOME="$HOME/.local/share"
+if [[ ${XDG_DATA_HOME:-} == /* ]]; then
+  DATA_HOME=$XDG_DATA_HOME
+fi
+DESKTOP_FILE="$DATA_HOME/applications/t3code.desktop"
+ICON_DIR="$DATA_HOME/icons/hicolor"
+
+# Only update an existing launcher and its icons in a custom directory if
+# the launcher points at our AppImage. Check before installing anything.
+if [[ $DATA_HOME != "$HOME/.local/share" ]] &&
+  ! { [[ -f $DESKTOP_FILE && ! -L $DESKTOP_FILE ]] && grep -Fxq "TryExec=$APPIMAGE" "$DESKTOP_FILE"; }; then
+  for path in "$DESKTOP_FILE" "$ICON_DIR"/*/apps/t3code.png; do
+    [[ $path != "$DESKTOP_FILE" && -L $path ]] && continue
+    if [[ -e $path || -L $path ]]; then
+      echo "Cannot install T3 Code without replacing $path." >&2
+      [[ $channel == "--check-launcher" ]] && exit 73
+      exit 1
+    fi
+  done
+fi
+[[ $channel == "--check-launcher" ]] && exit 0
 
 # The path goes into the launcher's Exec line and a sed replacement unescaped.
 exec_unsafe='["`$\\|&]'
@@ -82,11 +102,6 @@ chmod 755 "$download"
   "$download" --appimage-extract t3code.desktop >/dev/null
   "$download" --appimage-extract 'usr/share/icons/hicolor/*/apps/t3code.png' >/dev/null
 )
-for icon in "$work"/squashfs-root/usr/share/icons/hicolor/*/apps/t3code.png; do
-  size=${icon#"$work/squashfs-root/usr/share/icons/hicolor/"}
-  install -Dm644 "$icon" "$ICON_DIR/${size%%/*}/apps/t3code.png"
-done
-gtk-update-icon-cache "$ICON_DIR" &>/dev/null || true
 
 if [[ $channel == "nightly" ]]; then
   name="T3 Code (Nightly)"
@@ -99,7 +114,16 @@ mkdir -p "$(dirname "$DESKTOP_FILE")"
 sed -e "s|^Exec=.*|Exec=\"$exec_path\" %U\nTryExec=$APPIMAGE|" -e "s|^Name=.*|Name=$name|" \
   -e '/^X-AppImage-Version=/d' "$work/squashfs-root/t3code.desktop" >"$work/t3code.desktop"
 install -Dm755 "$work/t3code.desktop" "$DESKTOP_FILE"
-update-desktop-database "$HOME/.local/share/applications"
+update-desktop-database "$DATA_HOME/applications"
+
+# Write the launcher first so a retry can recognize our icons after a partial install.
+for icon in "$work"/squashfs-root/usr/share/icons/hicolor/*/apps/t3code.png; do
+  size=${icon#"$work/squashfs-root/usr/share/icons/hicolor/"}
+  target="$ICON_DIR/${size%%/*}/apps/t3code.png"
+  [[ $DATA_HOME != "$HOME/.local/share" && -L $target ]] && continue
+  install -Dm644 "$icon" "$target"
+done
+gtk-update-icon-cache "$ICON_DIR" &>/dev/null || true
 
 # The app writes its `t3` launcher on launch. Link it where the packages put
 # `t3` on PATH, unless the user has a `t3` of their own there.
