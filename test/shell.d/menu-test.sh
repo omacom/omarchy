@@ -46,6 +46,18 @@ assertEqual(menu.summonAction("omarchy-shell shell summon omarchy.speedtest && e
 assertEqual(menu.summonAction(`omarchy-shell shell summon omarchy.x "$(id)"`), null, 'menu leaves shell-expanded payloads to bash')
 assertEqual(menu.summonAction("omarchy-theme-set nord"), null, 'menu leaves ordinary actions to bash')
 
+const dmenuOptions = ['a\tItem\tone', 'b\tItem\ttwo', 'c\tItem\tone', '__proto__', 'constructor', '3']
+const dmenuSelected = ['__proto__', 'missing', 'Item\tone', 'Item\tone', 3]
+assertDeepEqual(menu.dmenuSelections(dmenuOptions, dmenuSelected), ['Item\tone', '__proto__'], 'Apply returns each matching value once in option order')
+assertDeepEqual(menu.dmenuSelections(dmenuOptions, dmenuSelected, true), ['__proto__', 'Item\tone'], 'live changes keep selection order')
+
+// Count reads instead of timing the machine running the test.
+const choices = Array.from({ length: 128 }, (_, i) => String(i))
+let reads = 0
+const checked = new Proxy(choices, { get(target, key) { reads++; return target[key] } })
+assertDeepEqual(menu.dmenuSelections(choices, checked), choices, 'all checked options survive')
+assert(reads < 10 * choices.length, 'multi-select does not rescan the selection for every option', reads + ' reads')
+
 const parsed = menu.parseMenuJsonc(`
 {
   // comment

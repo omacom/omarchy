@@ -829,17 +829,30 @@ function summonAction(action) {
 }
 
 
-// Multi-select requests return stable values, without icons, in option order.
+// Only the first tab separates the icon. Any remaining tabs belong to the value.
 function dmenuValue(option) {
-  var parts = String(option || "").split("\t")
-  if (parts.length > 1) parts.shift()
-  return parts.join("\t")
+  var text = String(option || "")
+  return text.slice(text.indexOf("\t") + 1)
+}
+
+function dmenuLookup(values) {
+  var lookup = Object.create(null)
+  for (var i = 0; i < values.length; i++) {
+    var value = values[i]
+    if (typeof value === "string") lookup[value] = true
+  }
+  return lookup
 }
 
 function dmenuSelections(options, selected, preserveOrder) {
+  if (!selected.length) return []
   var available = options.map(dmenuValue)
-  return (preserveOrder ? selected : available).filter(function(value, index, values) {
-    return available.indexOf(value) !== -1 && selected.indexOf(value) !== -1 && values.indexOf(value) === index
+  // Walk one list in the requested order, consuming each match in the other once.
+  var matches = dmenuLookup(preserveOrder ? available : selected)
+  return (preserveOrder ? selected : available).filter(function(value) {
+    if (typeof value !== "string" || !matches[value]) return false
+    matches[value] = false
+    return true
   })
 }
 
