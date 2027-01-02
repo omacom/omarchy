@@ -314,13 +314,20 @@ cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
 printf '%s\n' '[
   {"name":"DP-1","focused":true,"make":"HPN","model":"OMEN X 25f"},
-  {"name":"DP-2","focused":false,"make":"Apple Computer Inc","model":"StudioDisplay"}
+  {"name":"DP-2","focused":false,"make":"Apple Computer Inc","model":"StudioDisplay"},
+  {"name":"DP-3","focused":false,"make":"Apple Inc","model":"Studio XDR"},
+  {"name":"DP-4","focused":false,"make":"Apple Inc","model":"Color LCD"}
 ]'
 SH
 chmod +x "$mock_bin/hyprctl"
 
 PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hyprland-monitor-focused-apple" DP-2 || \
   fail "named Apple display is detected independently of focus"
+PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hyprland-monitor-focused-apple" DP-3 || \
+  fail "Studio XDR is detected with the Apple Inc make"
+if PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hyprland-monitor-focused-apple" DP-4; then
+  fail "the Apple Inc make alone does not select the external display helper"
+fi
 if PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hyprland-monitor-focused-apple"; then
   fail "focused non-Apple display is not detected as Apple"
 fi
