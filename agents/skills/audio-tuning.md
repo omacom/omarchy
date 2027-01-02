@@ -6,7 +6,7 @@ Read this before authoring or modifying laptop speaker tunings under `default/au
 
 Always build and test tunings directly through `omarchy-audio-tuning` rather than dropping a standalone config into `~/.config/pipewire/filter-chain.conf.d/` or registering a WirePlumber smart filter.
 
-- Standalone `filter-chain.conf.d/` fragments and WirePlumber smart filters appear as a second output in Quickshell's audio panel alongside the raw hardware sink, and bypass `omarchy-audio-sink-availability` and `omarchy-audio-output-sink`.
+- A standalone filter chain or a targetable WirePlumber smart filter can appear alongside the raw speakers. For smart filters without `filter.smart.targetable` enabled, `omarchy-audio-sink-availability` reports `0` and `omarchy-audio-output-switch` skips them. Neither approach hides the raw speakers as an Omarchy tuning does.
 - Each laptop tuning lives in `default/audio/tunings/<vendor>-<model>/` with two files: `tuning.conf` (metadata, hardware match, provenance, and electrical metrics) and `filter-chain.conf` (the PipeWire graph with `@SPEAKER_SINK@` as its target placeholder).
 - Install `lsp-plugins-lv2` and `omarchy-audio-tuner` with `omarchy-pkg-add lsp-plugins-lv2 omarchy-audio-tuner` before testing or verifying.
 - Apply and iterate locally with `omarchy-audio-tuning on --force`, then verify `omarchy-audio-tuning status` and confirm `omarchy-audio-sink-availability` reports the physical speaker sink as `0` (hidden) and `omarchy_speaker_tuning` as `1`.

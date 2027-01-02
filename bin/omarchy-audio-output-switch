@@ -21,8 +21,10 @@ next_sink_json_volume=""
     IFS= read -r -d '' next_sink_json_volume
 } < <(LC_ALL=C timeout 2 pactl -f json list sinks |
   jq -j --arg fronted "$fronted" --arg current "$current_sink_name" '
+    def enabled: (. // "" | ascii_downcase) | . == "true" or . == "1";
     [.[]
       | select((.ports | length == 0) or ([.ports[]? | .availability != "not available"] | any))
+      | select(.properties | (."filter.smart" | enabled | not) or (."filter.smart.targetable" | enabled))
       | select($fronted == "" or .name != $fronted)] as $sinks
     | if ($sinks | length) == 0 then empty else
         (($sinks | map(.name) | index($current)) as $idx
