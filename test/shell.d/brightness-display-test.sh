@@ -101,9 +101,26 @@ platform_root_copy "$ROOT/bin/omarchy-brightness-display" "$brightness_display" 
 sed -i "s|/sys/class/drm|$drm_dir|g" "$brightness_display"
 grep -qF "$drm_dir/card" "$brightness_display" || fail "omarchy-brightness-display reads DRM connectors from the fixture"
 
+# The DDC command reads its I2C devices from a fixture directory too, so the
+# suite never depends on whatever /dev/i2c-* the machine running it exposes.
+i2c_dev_dir="$test_tmp/i2c"
+mkdir -p "$i2c_dev_dir"
+ddc_display="$mock_bin/omarchy-brightness-display-ddc"
+sed "s|^i2c_dev_dir=.*|i2c_dev_dir=\"$i2c_dev_dir\"|" "$ROOT/bin/omarchy-brightness-display-ddc" >"$ddc_display"
+chmod +x "$ddc_display"
+grep -qF "$i2c_dev_dir" "$ddc_display" || fail "omarchy-brightness-display-ddc reads I2C devices from the fixture"
+# The detection cases need a bus the suite can open, like an accessible
+# /dev/i2c-* would be on a desktop with a PCI display controller.
+: >"$i2c_dev_dir/i2c-7"
+
 run_brightness() {
   CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
+}
+
+run_ddc() {
+  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+    PATH="$mock_bin:$ROOT/bin:$PATH" "$ddc_display" "$@"
 }
 
 brightness=$(run_brightness --monitor DP-1)
@@ -138,19 +155,19 @@ brightness=$(FOCUSED_MONITOR=DP-1 run_brightness)
 [[ $brightness == "50" ]] || fail "brightness follows the focused external monitor" "actual: $brightness"
 pass "brightness follows the focused external monitor"
 
-detect_count=$(grep -c ' detect --brief' "$call_log")
+detect_count=$(grep -c ' detect --brief' "$call_log" || true)
 if DDC_CONNECTOR=DP-1 run_brightness --monitor DP-2 >/dev/null 2>&1; then
   fail "unsupported external monitor has no brightness backend"
 fi
 if DDC_CONNECTOR=DP-1 run_brightness --monitor DP-2 >/dev/null 2>&1; then
   fail "cached unsupported external monitor has no brightness backend"
 fi
-(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
+(( $(grep -c ' detect --brief' "$call_log" || true) == detect_count + 1 )) || \
   fail "unsupported external monitor detection is temporarily cached"
 pass "unsupported external monitor has no brightness backend"
 
 rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
-detect_count=$(grep -c ' detect --brief' "$call_log")
+detect_count=$(grep -c ' detect --brief' "$call_log" || true)
 get_count=$(grep -c ' getvcp 10 ' "$call_log")
 if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
   fail "unreadable DDC brightness is reported"
@@ -158,7 +175,7 @@ fi
 if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
   fail "cached unreadable DDC brightness is reported"
 fi
-(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
+(( $(grep -c ' detect --brief' "$call_log" || true) == detect_count + 1 )) || \
   fail "unreadable DDC brightness is temporarily cached"
 (( $(grep -c ' getvcp 10 ' "$call_log") == get_count + 1 )) || \
   fail "cached unreadable DDC brightness is not read again"
@@ -173,13 +190,13 @@ printf 'unavailable %s\n' "$(( $(date +%s) + 3600 ))" >"$runtime_dir/omarchy-bri
 [[ $(run_brightness --monitor DP-1) == "50" ]] || fail "DDC retries after the clock moves backwards"
 pass "DDC retries after the clock moves backwards"
 
-detect_count=$(grep -c ' detect --brief' "$call_log")
+detect_count=$(grep -c ' detect --brief' "$call_log" || true)
 if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
   fail "transient DDC read failure is reported"
 fi
 brightness=$(run_brightness --monitor DP-1)
 [[ $brightness == "50" ]] || fail "transient DDC read failure on a known bus is retried on the next invocation" "actual: $brightness"
-(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
+(( $(grep -c ' detect --brief' "$call_log" || true) == detect_count + 1 )) || \
   fail "transient DDC read failure on a known bus detects the bus again"
 pass "transient DDC read failure on a known bus is retried on the next invocation"
 
@@ -309,6 +326,74 @@ if [[ ! -r "$drm_dir/card1-DP-5/status" ]]; then
 else
   chmod 644 "$drm_dir/card1-DP-5/status"
 fi
+# With no I2C device node at all, as on platform-bus SoCs whose buses stay
+# root-only, detection is short-circuited before ddcutil can stall and trace
+# EACCES retries into the journal.
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus" "$i2c_dev_dir/i2c-7"
+detect_count=$(grep -c ' detect --brief' "$call_log" || true)
+if run_ddc DP-1 >/dev/null 2>&1; then
+  fail "DDC brightness is refused without any I2C device"
+fi
+(( $(grep -c ' detect --brief' "$call_log" || true) == detect_count )) || \
+  fail "missing I2C devices never reach ddcutil"
+read -r cached_entry _ <"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+[[ $cached_entry == "unavailable" ]] || fail "a machine without I2C devices caches DDC as unavailable" "actual: $cached_entry"
+pass "missing I2C devices never reach ddcutil"
+
+# A bus cached while access existed must not let reads or writes reach ddcutil
+# after the device becomes unreadable. Once access returns, discard the
+# no-access marker and restore brightness control on the very next call.
+printf '7 80 %s\n' "$(date +%s)" >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+calls_before=$(wc -l <"$call_log")
+if run_ddc DP-1 >/dev/null 2>&1; then
+  fail "cached DDC read is refused without I2C access"
+fi
+(( $(wc -l <"$call_log") == calls_before )) || fail "cached DDC read never reaches ddcutil" "$(( $(wc -l <"$call_log") - calls_before )) calls were made"
+# Restore a fresh cached range so the write takes the fast path directly to
+# setvcp rather than the cache-miss path after the failed read above.
+printf '7 80 %s\n' "$(date +%s)" >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+if run_ddc DP-1 25% >/dev/null 2>&1; then
+  fail "cached DDC write is refused without I2C access"
+fi
+(( $(wc -l <"$call_log") == calls_before )) || fail "cached DDC write never reaches ddcutil" "$(( $(wc -l <"$call_log") - calls_before )) calls were made"
+read -r cached_entry _ cached_reason <"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+[[ $cached_entry == "unavailable" && $cached_reason == "no-access" ]] || \
+  fail "cached DDC bus is replaced by a no-access marker"
+pass "cached DDC reads and writes are refused without I2C access"
+
+# Access must recover immediately; a cached no-access result cannot delay the
+# next bus detection for the normal unavailable-cache interval.
+: >"$i2c_dev_dir/i2c-7"
+detect_count=$(grep -c ' detect --brief' "$call_log" || true)
+brightness=$(DDC_CONNECTOR=DP-1 run_ddc DP-1)
+[[ $brightness == "50" ]] || fail "DDC brightness recovers when I2C access returns" "actual: $brightness"
+(( $(grep -c ' detect --brief' "$call_log" || true) == detect_count + 1 )) || \
+  fail "I2C recovery immediately re-detects the bus"
+pass "DDC brightness recovers immediately when I2C access returns"
+
+# A device node that exists but is not writable by the desktop user (EACCES,
+# the upstream udev gap) is refused the same way. Root can still write to a
+# 0444 node, so this case only applies to non-root users.
+if (( EUID != 0 )); then
+  rm -f "$i2c_dev_dir/i2c-7"
+  : >"$i2c_dev_dir/i2c-9"
+  chmod 444 "$i2c_dev_dir/i2c-9"
+  detect_count=$(grep -c ' detect --brief' "$call_log" || true)
+  if run_ddc DP-3 >/dev/null 2>&1; then
+    fail "DDC brightness is refused an unwritable I2C device"
+  fi
+  (( $(grep -c ' detect --brief' "$call_log" || true) == detect_count )) || \
+    { tail -n 3 "$call_log" >&2; ls -la "$i2c_dev_dir" >&2; fail "unwritable I2C devices never reach ddcutil"; }
+  pass "unwritable I2C devices never reach ddcutil"
+else
+  skip "an unwritable I2C node cannot be tested as root"
+fi
+
+rm -f "$i2c_dev_dir/i2c-9"
+: >"$i2c_dev_dir/i2c-7"
+brightness=$(DDC_CONNECTOR=DP-4 run_ddc DP-4)
+[[ $brightness == "50" ]] || fail "an accessible I2C device restores DDC brightness" "actual: $brightness"
+pass "an accessible I2C device restores DDC brightness"
 
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
