@@ -291,6 +291,10 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   same(Icons.candidates({}), { themed: [], entries: [] })
   // An anonymous sender names no app, so its glyph is not covered by the logo.
   same(Icons.candidates(snap({ appName: 'omarchy-action', summary: 'Reminder', hints: { 'omarchy-glyph': '\u{f088c}' } })), { themed: [], entries: [] })
+  // herdr names itself but sends no icon: the card finds the shipped one by
+  // the app name alone, so the name and the file must keep agreeing.
+  same(Icons.candidates(snap({ appName: 'Herdr', summary: 'Agent finished' })).themed, ['Herdr', 'herdr'])
+  assert.ok(fs.existsSync(load.dir + '/../../../applications/icons/herdr.png'), 'the herdr icon ships')
   same(Icons.candidates(snap({ appName: 'notify-send', appIcon: 'dialog-information', summary: 'Hi' })).themed, ['dialog-information'])
   assert.equal(Icons.slug('  Google Chrome!! '), 'google-chrome')
   assert.equal(Icons.slug('../../etc/passwd'), 'etc-passwd')
