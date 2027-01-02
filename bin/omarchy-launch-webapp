@@ -40,6 +40,27 @@ if [[ -z $browser_exec ]]; then
   exit 1
 fi
 
-if ! omarchy-cmd-browser-handoff "$browser_exec" --app="$1" "${@:2}"; then
-  exec setsid omarchy-launch-app -- "$browser_exec" --app="$1" "${@:2}"
+# Chromium opens an empty tab for an --app address with letters outside ASCII,
+# such as an umlaut, but takes them percent-encoded, in the host name too.
+percent_encode_non_ascii() {
+  local LC_ALL=C
+  local i char encoded=""
+
+  for (( i = 0; i < ${#1}; i++ )); do
+    char=${1:i:1}
+    if [[ $char == [![:ascii:]] ]]; then
+      printf -v char '%%%02X' "'$char"
+    fi
+    encoded+=$char
+  done
+  printf '%s' "$encoded"
+}
+
+url=$1
+if [[ $url == *[![:ascii:]]* ]]; then
+  url=$(percent_encode_non_ascii "$url")
+fi
+
+if ! omarchy-cmd-browser-handoff "$browser_exec" --app="$url" "${@:2}"; then
+  exec setsid omarchy-launch-app -- "$browser_exec" --app="$url" "${@:2}"
 fi
