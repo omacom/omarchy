@@ -195,6 +195,33 @@ while IFS= read -r member; do
   done < <(lsblk -rno PATH,UUID 2>/dev/null | awk -v uuid="$member_uuid" '$2 == uuid { print $1 }')
 done < <(lsblk -rno PATH "$device" 2>/dev/null)
 
+# Refuse a device that is still held open anywhere, including a mount that
+# lives only in another process's mount namespace (a container), which lsblk
+# cannot see: a mount holds the block device across every namespace, and an
+# exclusive open fails with EBUSY while any mount or opener holds it. Retry
+# briefly to ride out a transient probe (udisks2, blkid) that opens the disk
+# for a moment; a real mount does not clear.
+device_held=1
+for _ in 1 2 3 4 5; do
+  if python3 - "$device" <<'PYEOF'
+import errno, os, sys
+try:
+    fd = os.open(sys.argv[1], os.O_RDWR | os.O_EXCL)
+except OSError as e:
+    sys.exit(1 if e.errno == errno.EBUSY else 0)
+os.close(fd)
+PYEOF
+  then
+    device_held=0
+    break
+  fi
+  sleep 0.2
+done
+if (( device_held )); then
+  echo "FAIL busy-device"
+  exit 1
+fi
+
 dd if=/proc/self/fd/3 of="$device" bs=4M conv=fsync status=none
 sync
 
