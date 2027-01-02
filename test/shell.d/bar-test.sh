@@ -600,6 +600,47 @@ assertEqual(
   '/home/dhh/.config/omarchy/bar/modules/local.weather.qml',
   'bar builds default custom module paths'
 )
+
+// bar.monitors limits which outputs get a bar, falling back to all screens
+// when unset, empty, or disconnected; excluded screens publish a 0 bar size.
+const allScreens = [{ name: 'HDMI-A-1' }, { name: 'DP-3' }, { name: 'DP-2' }]
+assertDeepEqual(bar.screensForMonitors(allScreens, null), allScreens, 'unset bar.monitors keeps every screen')
+assertDeepEqual(bar.screensForMonitors(allScreens, []), allScreens, 'empty bar.monitors keeps every screen')
+assertDeepEqual(bar.screensForMonitors(allScreens, ['DP-3']).map(s => s.name), ['DP-3'], 'bar.monitors filters to named outputs')
+assertDeepEqual(bar.screensForMonitors(allScreens, ['DP-2', 'HDMI-A-1']).map(s => s.name), ['HDMI-A-1', 'DP-2'], 'bar.monitors preserves screen order for multiple outputs')
+assertDeepEqual(bar.screensForMonitors(allScreens, ['NOPE-9']), allScreens, 'bar.monitors falls back to every screen when no listed output is connected')
+
+const barSizes = { 'eDP-1': 40, 'DP-3': 26, 'DP-2': 0 }
+assertEqual(bar.barSizeFor(barSizes, 'eDP-1', 26), 40, 'barSizeFor returns a screen\'s published thickness')
+assertEqual(bar.barSizeFor(barSizes, 'DP-2', 26), 0, 'barSizeFor keeps 0 for a screen bar.monitors leaves out')
+assertEqual(bar.barSizeFor(barSizes, 'HDMI-A-1', 26), 26, 'barSizeFor falls back to configured barSize for an unlisted screen')
+assertEqual(bar.barSizeFor(barSizes, 'constructor', 26), 26, 'barSizeFor ignores inherited object keys')
+assertEqual(bar.mistDepthFor(barSizes, 'eDP-1', 26), 60, 'mistDepthFor scales a screen\'s published bar thickness')
+assertEqual(bar.mistDepthFor(barSizes, 'DP-3', 26), 39, 'mistDepthFor scales a normal bar screen\'s thickness')
+assertEqual(bar.mistDepthFor(barSizes, 'DP-2', 26), 0, 'mistDepthFor reports no mist depth on a screen bar.monitors leaves out')
+assertEqual(bar.mistDepthFor(barSizes, 'HDMI-A-1', 26), 39, 'mistDepthFor falls back to configured barSize for an unlisted screen')
+const perScreenMemo = {}
+const perScreen = bar.layoutWidgets({
+  left: ['t.menu'],
+  centerBegin: ['t.begin'],
+  center: ['t.clock'],
+  centerEnd: ['t.end'],
+  right: ['t.audio'],
+  tray: ['t.tray']
+}, perScreenMemo)
+const shifted = bar.setAsideSections(perScreen.sections)
+assertDeepEqual(perScreen.sections.center, [perScreen.sections.center[0]], 'layoutWidgets keeps center keys in center')
+assertDeepEqual(shifted.centerBegin, [], 'setAsideSections empties centerBegin')
+assertDeepEqual(shifted.center, [], 'setAsideSections empties center')
+assertDeepEqual(shifted.centerEnd, [], 'setAsideSections empties centerEnd')
+assertDeepEqual(shifted.left, perScreen.sections.left, 'setAsideSections leaves left untouched')
+assertDeepEqual(shifted.tray, perScreen.sections.tray, 'setAsideSections leaves tray untouched')
+assertDeepEqual(shifted.right, [
+  ...perScreen.sections.centerBegin,
+  ...perScreen.sections.centerEnd,
+  ...perScreen.sections.right,
+  ...perScreen.sections.center
+], 'setAsideSections moves center sections into right in ThemeLayout order')
 JS
 
 put_tmp=$(mktemp -d)

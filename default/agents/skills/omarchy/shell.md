@@ -35,7 +35,9 @@ omarchy toggle bar [on|off]                                     # Hide or show i
 ```
 
 For layout edits beyond what the commands cover, edit the bar configuration
-in `~/.config/omarchy/shell.json`; it hot-reloads on save.
+in `~/.config/omarchy/shell.json`; it hot-reloads on save. To limit the
+built-in bar to chosen outputs, list their names in `bar.monitors` (such as
+`["DP-3"]`); if none is connected, it falls back to every screen.
 
 `bar.layout` has five sections, in the order they run along the bar: `left`,
 `centerBegin`, `center`, `centerEnd`, and `right`, plus `tray`, drawn inside
@@ -51,7 +53,7 @@ Built in but off: `omarchy.window-list` (a taskbar), `omarchy.menu-bar` and
 
 ## Dock
 
-The dock shows on every workspace. As it comes (`first-app`), it is out while the workspace is empty and hidden until the pointer reaches its edge once the workspace has a window; `always` keeps it out and `hidden` keeps it hidden. `off` turns it off, except while a window is minimized with no window list or menu bar on the bar to bring it back. Its pinned apps are desktop ids (`dock.pinned` in `shell.json`):
+The dock shows on every workspace. As it comes (`first-app`), it is out while the workspace is empty and hidden until the pointer reaches its edge once the workspace has a window; `always` keeps it out and `hidden` keeps it hidden. `off` turns it off, except while a window is minimized with no window list or menu bar on the bar to bring it back. Its pinned apps are desktop ids (`dock.pinned` in `shell.json`), and `dock.monitors` limits it to chosen output names (falling back to every screen if none is connected):
 
 ```bash
 omarchy dock position [top|bottom|left|right]

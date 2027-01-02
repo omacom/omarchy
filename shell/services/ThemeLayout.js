@@ -40,6 +40,21 @@ function dockInBar(theme, edits) {
   return Object.assign({}, theme.dock, plain(edits).dock).position === "bar" && !plain(theme.bar).layout
 }
 
+function screensForMonitors(screens, monitors) {
+  var list = screens || []
+  if (!Array.isArray(monitors) || monitors.length === 0) return list
+  var matched = list.filter(function(screen) { return screen && monitors.indexOf(String(screen.name)) !== -1 })
+  return matched.length > 0 ? matched : list
+}
+
+function dockInBarMonitors(shown, theme, edits, screens) {
+  if (!dockInBar(theme, edits)) return []
+  var dockNames = screensForMonitors(screens, plain(shown.dock).monitors).map(function(screen) { return String(screen.name) })
+  return screensForMonitors(screens, plain(shown.bar).monitors)
+    .map(function(screen) { return String(screen.name) })
+    .filter(function(name) { return dockNames.indexOf(name) !== -1 })
+}
+
 function setAside(layout) {
   var right = ASIDE.reduce(function(all, section) { return all.concat(layout[section] || []) }, [])
   return Object.assign({}, layout, { centerBegin: [], center: [], centerEnd: [], right: right })
@@ -69,23 +84,24 @@ function putBack(layout, own) {
 
 // The config to show. A widget the theme lists keeps the settings the user gave
 // it, such as Elsewhen's cities, unless it runs a command or file of theirs.
-function lay(own, theme, edits) {
+function lay(own, theme, edits, aside) {
   theme = clone(theme)
   widgets(theme).forEach(function(widget) {
     var mine = widgets(own).filter(function(item) { return item && item.id === widget.id })[0]
     if (mine && !mine.type && !mine.exec && !mine.source) Object.assign(widget, Object.assign({}, mine, widget))
   })
   var shown = over(over(own, theme, theme), theme, plain(edits))
-  if (dockInBar(theme, edits) && plain(shown.bar).layout) shown.bar.layout = setAside(shown.bar.layout)
+  if (aside !== false && dockInBar(theme, edits) && plain(shown.bar).layout) shown.bar.layout = setAside(shown.bar.layout)
   return shown
 }
 
 // The two parts of a changed config. The keys the theme sets are changed for
 // that theme alone, and the rest is the user's own. `edits` are those so far.
-function split(next, own, theme, edits) {
-  var shown = lay(own, theme, edits)
+function split(next, own, theme, edits, aside) {
+  var inBar = aside !== false && dockInBar(theme, edits)
+  var shown = lay(own, theme, edits, inBar)
   var mine = clone(next)
-  if (dockInBar(theme, edits) && plain(mine.bar).layout) {
+  if (inBar && plain(mine.bar).layout) {
     var layout = plain(plain(own.bar).layout)
     mine.bar.layout = JSON.stringify(mine.bar.layout) === JSON.stringify(shown.bar.layout) ? layout : putBack(mine.bar.layout, layout)
   }
@@ -117,4 +133,4 @@ function styled(bar) {
   return bar
 }
 
-if (typeof module !== "undefined") module.exports = { lay: lay, split: split, styled: styled }
+if (typeof module !== "undefined") module.exports = { lay: lay, split: split, styled: styled, dockInBarMonitors: dockInBarMonitors }

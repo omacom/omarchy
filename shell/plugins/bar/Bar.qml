@@ -52,6 +52,9 @@ Item {
     layout: { left: [], centerBegin: [], center: [], centerEnd: [], right: [] }
   })
   property var layoutConfig: fallbackBarConfig.layout
+  property var centeredLayoutConfig: fallbackBarConfig.layout
+  property var rawCenteredLayoutConfig: fallbackBarConfig.layout
+  property var dockInBarMonitors: []
   property bool requestedTransparent: false
   property bool useTransparentForeground: false
   property bool transparent: false
@@ -497,7 +500,7 @@ Item {
   // stands as written. A widget whose settings change keeps its key
   // (BarModel.layoutWidgets), so that alone leaves the drag be. Later, since
   // the change is still reaching the sections' models.
-  onLayoutWidgetsChanged: if (barDragSource && JSON.stringify(layoutWidgets.sections) !== barDragKeys) Qt.callLater(clearBarDrag)
+  onLayoutWidgetsChanged: if (barDragSource && JSON.stringify(sectionsForWindow(barDragWindow)) !== barDragKeys) Qt.callLater(clearBarDrag)
   onWidgetHostsChanged: Qt.callLater(prunePluginBarApis)
 
   Component.onDestruction: {
@@ -854,12 +857,15 @@ Item {
   }
 
   // Each screen's bar thickness, by screen name: barSize, or more where a notch
-  // floor raises a top bar. Toasts and plugins clear the bar by it; barSize
-  // stays the configured size the widgets are drawn at.
+  // floor raises a top bar, and 0 on a screen bar.monitors leaves without a
+  // bar. Toasts and plugins clear the bar by it; barSize stays the configured
+  // size the widgets are drawn at.
   readonly property var screenBarSizes: {
     var sizes = ({})
     var screens = Quickshell.screens
-    for (var i = 0; i < screens.length; i++) sizes[screens[i].name] = root.thicknessFor(screens[i])
+    var shown = Array.prototype.map.call(root.barScreens, function(screen) { return String(screen.name) })
+    for (var i = 0; i < screens.length; i++)
+      sizes[screens[i].name] = shown.indexOf(String(screens[i].name)) !== -1 ? root.thicknessFor(screens[i]) : 0
     return sizes
   }
 
@@ -898,6 +904,9 @@ Item {
     // moves and whatever its settings, so a config write builds just the
     // widgets it adds (layoutWidgets).
     layoutConfig = normalizeLayout(config.layout)
+    centeredLayoutConfig = normalizeLayout(Util.isPlainObject(config.centeredLayout) ? config.centeredLayout : config.layout)
+    rawCenteredLayoutConfig = normalizeLayout(Util.isPlainObject(config.rawCenteredLayout) ? config.rawCenteredLayout : (Util.isPlainObject(config.centeredLayout) ? config.centeredLayout : config.layout))
+    dockInBarMonitors = Array.isArray(config.dockInBarMonitors) ? config.dockInBarMonitors.map(function(name) { return String(name) }) : []
     barConfigSerial++
   }
 
@@ -906,9 +915,28 @@ Item {
   // key's entry. Every bar surface keeps one widget per key in its pool and
   // hands it to the slot of whichever section shows it (WidgetPool).
   property var widgetMemo: ({})
-  readonly property var layoutWidgets: BarModel.layoutWidgets(layoutConfig, widgetMemo)
+  readonly property var layoutWidgets: BarModel.layoutWidgets(centeredLayoutConfig, widgetMemo)
+  readonly property var asideSections: BarModel.setAsideSections(layoutWidgets.sections)
+
+  function windowHasDockInBar(window) {
+    return !!window && !!window.screen && dockInBarMonitors.indexOf(String(window.screen.name)) !== -1
+  }
+
+  function sectionsForWindow(window) {
+    return windowHasDockInBar(window) ? asideSections : layoutWidgets.sections
+  }
 
   onBarConfigChanged: applyBarConfig()
+
+  // The screens that get a bar: the outputs named in `bar.monitors`, or every
+  // screen when it's unset. A bar is only built where it shows, so its widgets
+  // and their processes don't run on screens without one. When none of the
+  // named outputs is connected (a laptop off its dock), every screen gets the
+  // bar rather than none.
+  readonly property var barScreens: BarModel.screensForMonitors(
+    Quickshell.screens,
+    Util.isPlainObject(barConfig) ? barConfig.monitors : null
+  )
 
   function layoutEntries(region) {
     var serial = barConfigSerial
@@ -921,16 +949,17 @@ Item {
   // bar the open panel belongs to instead of hopping the panel to another
   // monitor's copy of the same widget.
   function panelNavigationSlots(region, window) {
+    var targetWindow = window || (panels.instances.length > 0 ? panels.instances[0] : null)
+    var sections = sectionsForWindow(targetWindow)
     var regions = BarModel.navigationRegions(region)
     var slots = []
     for (var r = 0; r < regions.length; r++) {
-      var entries = layoutEntries(regions[r])
-      for (var i = 0; i < entries.length; i++) {
-        var id = entryId(entries[i])
+      var keys = sections[regions[r]] || []
+      for (var i = 0; i < keys.length; i++) {
         for (var j = 0; j < moduleSlots.length; j++) {
           var slot = moduleSlots[j]
-          if (!slot || slot.region !== regions[r] || slot.moduleName !== id) continue
-          if (window && !sameWindow(slotWindow(slot), window)) continue
+          if (!slot || slot.region !== regions[r] || slot.widgetKey !== keys[i]) continue
+          if (targetWindow && !sameWindow(slotWindow(slot), targetWindow)) continue
           var item = slot.activeItem
           if (!item || item.visible !== true || !BarModel.isDrawnSlot(slot)) continue
           if (typeof item.open !== "function" || typeof item.close !== "function" || item.opened === undefined) continue
@@ -1246,8 +1275,9 @@ Item {
   // The room opens where the dragged widget is, which keeps all of it until
   // the room moves away.
   function startDragRoom(sourceSlot) {
-    barDragKeys = JSON.stringify(layoutWidgets.sections)
-    barDragRoom = BarModel.dropRoom(null, { key: sourceSlot.widgetKey, region: sourceSlot.region }, layoutWidgets.sections, drawnKeys(barDragWindow))
+    var sections = sectionsForWindow(barDragWindow)
+    barDragKeys = JSON.stringify(sections)
+    barDragRoom = BarModel.dropRoom(null, { key: sourceSlot.widgetKey, region: sourceSlot.region }, sections, drawnKeys(barDragWindow))
     barDragHome = dragShareKey(barDragRoom)
     var shares = {}
     shares[barDragHome] = 1
@@ -1259,7 +1289,7 @@ Item {
   function moveDragRoom(drop) {
     var source = barDragSource
     if (!source) return
-    var next = BarModel.dropRoom(drop, { key: source.widgetKey, region: source.region }, layoutWidgets.sections, drawnKeys(barDragWindow))
+    var next = BarModel.dropRoom(drop, { key: source.widgetKey, region: source.region }, sectionsForWindow(barDragWindow), drawnKeys(barDragWindow))
     var last = barDragRoom
     barDragRoom = next
     // A widget showing itself just before the dragged one moves where home is.
@@ -1341,13 +1371,15 @@ Item {
     var room = barDragRoom
     var source = barDragSource
     if (!room || room.home || !source) return null
-    var sections = layoutWidgets.sections
+    var aside = windowHasDockInBar(barDragWindow)
+    var sections = aside ? asideSections : layoutWidgets.sections
     var count = (sections[room.region] || []).length
     return {
       key: source.widgetKey,
       from: { region: source.region, index: (sections[source.region] || []).indexOf(source.widgetKey), id: entryId(source.entry) },
       to: { region: room.region, index: room.index < count ? room.index : -1 },
-      keys: barDragKeys
+      keys: barDragKeys,
+      aside: aside
     }
   }
 
@@ -1413,24 +1445,35 @@ Item {
   // whatever else shares its id (BarModel.layoutWidgets).
   function landBarDrag(move) {
     clearBarDrag()
-    if (!move || JSON.stringify(layoutWidgets.sections) !== move.keys) return
+    if (!move) return
+    var sections = move.aside ? asideSections : layoutWidgets.sections
+    if (JSON.stringify(sections) !== move.keys) return
     var expected = JSON.parse(move.keys)
     var into = expected[move.to.region]
     var before = move.to.index >= 0 ? into[move.to.index] : null
     expected[move.from.region].splice(move.from.index, 1)
     into.splice(before ? into.indexOf(before) : into.length, 0, move.key)
-    writeLayout(expected, function(config) {
+    writeLayout(move.aside ? null : expected, function(config) {
       BarModel.moveEntry(config, move, function(entry) { return Util.normalizeLayoutEntry(entry) })
-    })
+    }, move.aside)
   }
 
   // Writes a layout edit to shell.json. Widgets keep their instances through
   // the write as long as the sections come out as `expected`.
-  function writeLayout(expected, edit) {
+  function writeLayout(expected, edit, aside) {
     if (!root.shell || typeof root.shell.mutateShellConfig !== "function") return
     widgetMemo.expected = expected
     try {
-      root.shell.mutateShellConfig(edit)
+      root.shell.mutateShellConfig(function(config) {
+        if (root.dockInBarMonitors.length > 0 && !aside) {
+          if (!Util.isPlainObject(config.bar)) config.bar = {}
+          config.bar.layout = JSON.parse(JSON.stringify(root.rawCenteredLayoutConfig))
+          edit(config)
+          config.bar.centered = true
+        } else {
+          edit(config)
+        }
+      })
     } finally {
       widgetMemo.expected = null
     }
@@ -1465,7 +1508,7 @@ Item {
   // was let go, its slot closing at once (ModuleSlot.removalPending), and
   // its entry leaves the layout once the poof has played.
   function removeBarDrag(sourceSlot) {
-    barRemoval = { key: sourceSlot.widgetKey, region: sourceSlot.region, id: entryId(sourceSlot.entry) }
+    barRemoval = { key: sourceSlot.widgetKey, region: sourceSlot.region, id: entryId(sourceSlot.entry), aside: windowHasDockInBar(barDragWindow) }
     // Up before the drag clears, so the ghost's surface never unmaps
     // between the ghost and the poof.
     playPoof()
@@ -1479,14 +1522,15 @@ Item {
     var removal = barRemoval
     barRemoval = null
     if (!removal) return
-    var expected = JSON.parse(JSON.stringify(layoutWidgets.sections))
+    var sections = removal.aside ? asideSections : layoutWidgets.sections
+    var expected = JSON.parse(JSON.stringify(sections))
     var list = expected[removal.region] || []
     var index = list.indexOf(removal.key)
     if (index < 0) return
     list.splice(index, 1)
-    writeLayout(expected, function(config) {
+    writeLayout(removal.aside ? null : expected, function(config) {
       BarModel.removeEntry(config, { region: removal.region, index: index, id: removal.id }, function(entry) { return Util.normalizeLayoutEntry(entry) })
-    })
+    }, removal.aside)
   }
 
   // Bursts out of the ghost where it was let go, so it runs before
@@ -1905,7 +1949,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: root.barScreens
 
     delegate: Component {
       BarMistPanel {
@@ -1927,7 +1971,7 @@ Item {
 
   Variants {
     id: panels
-    model: Quickshell.screens
+    model: root.barScreens
 
     delegate: Component {
       BarPanel {
@@ -1976,7 +2020,7 @@ Item {
   property real mistLevel: barMist && !barHidden ? 1 : 0
   Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   function mistDepthFor(screen) {
-    return Math.round(thicknessFor(screen) * 1.5)
+    return BarModel.mistDepthFor(root.screenBarSizes, screen ? screen.name : "", root.barSize)
   }
 
   component BarMistPanel: PanelWindow {
@@ -2086,6 +2130,7 @@ Item {
 
     readonly property var panelMode: root.panelModeFor(screen)
 
+    readonly property bool dockInBar: root.windowHasDockInBar(barWindow)
     readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode, Style.bar.notchWidth)
     // The width of a display notch of known width in the middle of the bar, or
     // 0. The center sections split around it.
@@ -2428,7 +2473,7 @@ Item {
           anchors.fill: parent
           window: barWindow
           pool: horizontalPool
-          drawn: !barWindow.centerBesideRight
+          drawn: !barWindow.centerBesideRight && !barWindow.dockInBar
           notchSpan: barWindow.notchSpan
           leftEnd: leftModules.x + leftModules.width + Style.space(4)
           rightStart: rightModules.x - Style.space(4)
@@ -2460,7 +2505,7 @@ Item {
         CenterSections {
           window: barWindow
           pool: horizontalPool
-          active: barWindow.centerBesideRight
+          active: barWindow.centerBesideRight && !barWindow.dockInBar
           besideRight: true
           anchors.right: rightModules.left
           anchors.rightMargin: Style.space(4)
@@ -2482,6 +2527,7 @@ Item {
           anchors.fill: parent
           window: barWindow
           pool: verticalPool
+          drawn: !barWindow.dockInBar
         }
 
         LeftModules {
@@ -2755,13 +2801,15 @@ Item {
   }
 
   component LeftModules: ModuleList {
-    keys: root.layoutWidgets.sections.left
+    id: leftList
+    keys: root.sectionsForWindow(leftList.window).left
     region: "left"
     fixedEdge: "start"
   }
 
   component RightModules: ModuleList {
-    keys: root.layoutWidgets.sections.right
+    id: rightList
+    keys: root.sectionsForWindow(rightList.window).right
     region: "right"
     fixedEdge: "end"
   }
@@ -2862,7 +2910,7 @@ Item {
       id: beginList
       enabled: !sections.fit || sections.fit.begin
       opacity: enabled ? 1 : 0
-      keys: sections.active ? root.layoutWidgets.sections.centerBegin : []
+      keys: sections.active ? root.sectionsForWindow(sections.window).centerBegin : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerBegin"
@@ -2875,7 +2923,7 @@ Item {
       id: endList
       enabled: !sections.fit || sections.fit.end
       opacity: enabled ? 1 : 0
-      keys: sections.active ? root.layoutWidgets.sections.centerEnd : []
+      keys: sections.active ? root.sectionsForWindow(sections.window).centerEnd : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerEnd"
@@ -2935,7 +2983,7 @@ Item {
 
     ModuleList {
       id: boxList
-      keys: box.active ? root.layoutWidgets.sections.center : []
+      keys: box.active ? root.sectionsForWindow(box.window).center : []
       window: box.active ? box.window : null
       pool: box.pool
       region: "center"

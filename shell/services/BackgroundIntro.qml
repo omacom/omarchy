@@ -651,7 +651,7 @@ Item {
           readonly property var bar: root.host && root.host.bar && typeof root.host.bar.mistDepthFor === "function" ? root.host.bar : null
           readonly property int depth: bar ? bar.mistDepthFor(panel.screen) : 0
           // Not over the startup cover, which the bar's own mist maps above.
-          visible: !!bar && !root.cover && bar.requestedTransparent && !bar.barHidden && bar.mistLevel > 0 && outgoingFrame.status === Image.Ready
+          visible: depth > 0 && !!bar && !root.cover && bar.requestedTransparent && !bar.barHidden && bar.mistLevel > 0 && outgoingFrame.status === Image.Ready
           opacity: bar ? bar.mistLevel : 0
           tint: bar ? bar.background : "black"
           edge: bar ? bar.position : "top"
