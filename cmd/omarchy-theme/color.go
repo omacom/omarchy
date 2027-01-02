@@ -508,10 +508,11 @@ func cmdColor(args []string, cio cmdIO) error {
 			}
 			colorsFile = args[i+1]
 			i++
-		case "--all":
-			output = "all"
-		case "--raw":
-			output = "raw"
+		case "--all", "--raw":
+			if output != "" && output != args[i] {
+				return usageError(usage)
+			}
+			output = args[i]
 		case "-h", "--help":
 			fmt.Fprintln(cio.stdout, usage)
 			return nil
@@ -534,7 +535,7 @@ func cmdColor(args []string, cio cmdIO) error {
 	if err != nil {
 		return err
 	}
-	if output == "raw" {
+	if output == "--raw" {
 		for _, pair := range raw {
 			fmt.Fprintf(cio.stdout, "%s\t%s\n", pair.key, pair.value)
 		}
@@ -543,7 +544,7 @@ func cmdColor(args []string, cio cmdIO) error {
 
 	resolveColors(colors, filepath.Dir(colorsFile))
 
-	if output == "all" {
+	if output == "--all" {
 		keys := make([]string, 0, len(colors))
 		for k := range colors {
 			keys = append(keys, k)

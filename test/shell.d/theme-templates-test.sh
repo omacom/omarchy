@@ -421,3 +421,8 @@ else
   (( status != 124 )) || fail "omarchy-theme-color hangs when --file has no value"
 fi
 pass "omarchy-theme-color fails cleanly when --file lacks a value"
+
+if "$ROOT/bin/omarchy-theme-color" --file "$empty_next/colors.toml" --all --raw >/dev/null 2>&1; then
+  fail "omarchy-theme-color rejects conflicting output modes"
+fi
+pass "omarchy-theme-color rejects conflicting output modes"
