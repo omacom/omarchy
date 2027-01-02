@@ -532,3 +532,6 @@ require('vm').runInNewContext(cardAtFn, negSkewCtx)
 assertEqual(negSkewCtx.imageCardAt(120, 90), null, 'negative skew excludes empty bottom-left corner')
 assertEqual(negSkewCtx.imageCardAt(290, 90), negSkewCard, 'negative skew includes filled bottom-right corner')
 JS
+
+require_quickshell "image picker touch test"
+run_qml_fixture image-picker-touch "a finger drags the image picker's carousel and a tap still selects" Ui Commons
