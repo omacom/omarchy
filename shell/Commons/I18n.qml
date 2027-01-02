@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import "Plural.js" as Plural
 import "Numbers.js" as Numbers
+import "Direction.js" as Direction
 
 // Display-language strings for the shell. The selected code lives in
 // ~/.config/omarchy/language (omarchy-language owns it); a missing file
@@ -33,7 +34,10 @@ QtObject {
   // Reading text loads the catalog on the first lookup. These bindings
   // also rebuild the maps when a watched catalog changes.
   readonly property var englishStrings: parseCatalog(englishCatalogFile.text)
-  readonly property var languageStrings: parseCatalog(languageCatalogFile.text)
+  readonly property var languageStrings: {
+    var catalog = parseCatalog(languageCatalogFile.text)
+    return root.rightToLeft ? Direction.markedCatalog(catalog) : catalog
+  }
   readonly property var strings: {
     var merged = ({})
     for (var k in root.englishStrings) merged[k] = root.englishStrings[k]

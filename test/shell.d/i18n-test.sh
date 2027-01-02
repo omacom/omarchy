@@ -303,6 +303,11 @@ assertDeepEqual(shellNumbers, JSON.parse(process.env.JQ_NUMBERS), 'shell and CLI
 assertEqual(Numbers.format(13.14, 1, ',', '0'), '13,1', 'formatNumber rounds and uses the decimal separator')
 assertEqual(Numbers.format(13.5, 1, '٫', '۰'), '۱۳٫۵', 'formatNumber writes native digits')
 assertEqual(Object.values(registry).filter((r) => typeof r.decimal !== 'string' || typeof r.zeroDigit !== 'string').length, 0, 'every registry entry says how it writes numbers')
+
+const { markedCatalog } = requireFromRoot('shell/Commons/Direction.js')
+assertDeepEqual(markedCatalog({ hole: '%1 קיים.', tag: '<b>pi</b> קיים', count: { one: '· %1 קובץ' }, hebrew: 'קיים %1', plus: 'MV7+ · כבוי', accent: 'Éloïse קיים', latin: '%1 GB' }),
+  { hole: '\u200f%1 קיים.', tag: '<b>\u200fpi</b> קיים', count: { one: '· \u200f%1 קובץ' }, hebrew: 'קיים %1', plus: '\u200fMV7+\u200e · כבוי', accent: '\u200fÉloïse קיים', latin: '%1 GB' },
+  'a right-to-left text that starts with a hole or a Latin name is marked as one')
 JS
 
 # --- omarchy-language and omarchy-i18n behavior ---
