@@ -105,8 +105,42 @@ func mcodeTokens(usage map[string]any) (int64, int64, int64, int64) {
 	return in, out, cr, cw
 }
 
-func mcodeDay(msg, entry map[string]any) (string, bool) {
-	for _, v := range []any{msg["timestamp"], entry["timestamp"]} {
+const mcodeIndexVersion = 1
+
+type mcodeIndexRow struct {
+	Day        string `json:"d"`
+	Provider   string `json:"p,omitempty"`
+	RouteModel string `json:"rm,omitempty"`
+	Model      string `json:"m,omitempty"`
+	Input      int64  `json:"i,omitempty"`
+	Output     int64  `json:"o,omitempty"`
+	CacheRead  int64  `json:"r,omitempty"`
+	CacheWrite int64  `json:"w,omitempty"`
+	Prompts    int64  `json:"pr,omitempty"`
+}
+
+type mcodeIndexEntry struct {
+	Size    int64           `json:"s"`
+	MtimeNs int64           `json:"mt"`
+	Dev     uint64          `json:"d,omitempty"`
+	Ino     uint64          `json:"i,omitempty"`
+	Rows    []mcodeIndexRow `json:"rows,omitempty"`
+}
+
+type mcodeLine struct {
+	Timestamp any `json:"timestamp"`
+	Model     any `json:"model"`
+	Message   *struct {
+		Role      string          `json:"role"`
+		Timestamp any             `json:"timestamp"`
+		Model     any             `json:"model"`
+		Provider  any             `json:"provider"`
+		Usage     json.RawMessage `json:"usage"`
+	} `json:"message"`
+}
+
+func mcodeLineDay(msgTS, entryTS any) (string, bool) {
+	for _, v := range []any{msgTS, entryTS} {
 		if v != nil {
 			if day, ok := LocalDay(v); ok {
 				return day, true
@@ -119,6 +153,127 @@ func mcodeDay(msg, entry map[string]any) (string, bool) {
 type mcodeSnapshot struct {
 	byOwner  map[string][]UsageRow
 	complete bool
+}
+
+func appendMcodeRows(snap *mcodeSnapshot, session string, routes map[string]string, rows []mcodeIndexRow) {
+	for _, r := range rows {
+		routeModel := r.Model
+		if r.RouteModel != "" {
+			routeModel = r.RouteModel
+		}
+		route := McodeRouteOwner(r.Provider, routes, routeModel)
+		if route == "" {
+			continue
+		}
+		snap.byOwner[route] = append(snap.byOwner[route], UsageRow{
+			Day:          r.Day,
+			Session:      session,
+			HasSession:   true,
+			Provider:     route,
+			Model:        r.Model,
+			InputTokens:  r.Input,
+			OutputTokens: r.Output,
+			CacheRead:    r.CacheRead,
+			CacheWrite:   r.CacheWrite,
+			Prompts:      r.Prompts,
+		})
+	}
+}
+
+func parseMcodeSessionFile(path string) ([]mcodeIndexRow, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+
+	type rowKey struct {
+		day        string
+		provider   string
+		routeModel string
+		model      string
+	}
+	var rows []mcodeIndexRow
+	pos := map[rowKey]int{}
+	addRow := func(day, provider, routeModel, model string, in, out, cr, cw, prompts int64) {
+		k := rowKey{day: day, provider: provider, routeModel: routeModel, model: model}
+		if idx, ok := pos[k]; ok {
+			rows[idx].Input += in
+			rows[idx].Output += out
+			rows[idx].CacheRead += cr
+			rows[idx].CacheWrite += cw
+			rows[idx].Prompts += prompts
+			return
+		}
+		pos[k] = len(rows)
+		rows = append(rows, mcodeIndexRow{
+			Day:        day,
+			Provider:   provider,
+			RouteModel: routeModel,
+			Model:      model,
+			Input:      in,
+			Output:     out,
+			CacheRead:  cr,
+			CacheWrite: cw,
+			Prompts:    prompts,
+		})
+	}
+
+	var pending []string
+	rawProvider := ""
+	lastRouteModel := ""
+	complete := true
+	reader := bufio.NewReaderSize(f, 64*1024)
+	for {
+		raw, err := reader.ReadBytes('\n')
+		if len(raw) == 0 && err == io.EOF {
+			break
+		}
+		var entry mcodeLine
+		if json.Unmarshal(raw, &entry) == nil && entry.Message != nil {
+			msg := entry.Message
+			if day, ok := mcodeLineDay(msg.Timestamp, entry.Timestamp); ok {
+				switch msg.Role {
+				case "user":
+					pending = append(pending, day)
+				case "assistant":
+					model := strings.TrimSpace(Str(msg.Model))
+					if model == "" {
+						model = strings.TrimSpace(Str(entry.Model))
+					}
+					if model == "" {
+						model = "minimax"
+					}
+					rawProvider = Str(msg.Provider)
+					lastRouteModel = model
+					for _, pd := range pending {
+						addRow(pd, rawProvider, "", model, 0, 0, 0, 0, 1)
+					}
+					pending = nil
+					if u := bytes.TrimSpace(msg.Usage); len(u) > 0 && u[0] == '{' {
+						var usage map[string]any
+						if json.Unmarshal(u, &usage) == nil && usage != nil {
+							in, out, cr, cw := mcodeTokens(usage)
+							if in > 0 || out > 0 || cr > 0 || cw > 0 {
+								addRow(day, rawProvider, "", model, in, out, cr, cw, 0)
+							}
+						}
+					}
+				}
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			complete = false
+			break
+		}
+	}
+	for _, pd := range pending {
+		addRow(pd, rawProvider, lastRouteModel, "", 0, 0, 0, 0, 1)
+	}
+	return rows, complete
 }
 
 func loadMcodeSnapshot() *mcodeSnapshot {
@@ -140,80 +295,44 @@ func loadMcodeSnapshot() *mcodeSnapshot {
 		return nil
 	})
 	sort.Strings(found)
+
+	idxPath := diskIndexPath("mcode-index", resolvePath(root))
+	zone := currentZoneKey()
+	prevIdx := loadDiskIndex[mcodeIndexEntry](idxPath, mcodeIndexVersion, zone)
+	currIdx := make(map[string]mcodeIndexEntry, len(found))
+	idxDirty := false
+
 	for _, path := range found {
-		session := "mcode:" + filepath.Dir(path)
-		var pending []string
-		route := "minimax"
-		f, err := os.Open(path)
-		if err != nil {
+		info, statErr := os.Stat(path)
+		if statErr != nil {
 			snap.complete = false
 			continue
 		}
-		reader := bufio.NewReaderSize(f, 64*1024)
-		for {
-			raw, err := reader.ReadBytes('\n')
-			if len(raw) == 0 && err == io.EOF {
-				break
-			}
-			var entry map[string]any
-			if json.Unmarshal(raw, &entry) == nil && entry != nil {
-				if msg, ok := entry["message"].(map[string]any); ok {
-					if day, ok := mcodeDay(msg, entry); ok {
-						switch msg["role"] {
-						case "user":
-							pending = append(pending, day)
-						case "assistant":
-							model := strings.TrimSpace(Str(msg["model"]))
-							if model == "" {
-								model = strings.TrimSpace(Str(entry["model"]))
-							}
-							if model == "" {
-								model = "minimax"
-							}
-							route = McodeRouteOwner(msg["provider"], routes, model)
-							if route != "" {
-								for _, pd := range pending {
-									snap.byOwner[route] = append(snap.byOwner[route], UsageRow{
-										Day: pd, Session: session, HasSession: true,
-										Provider: route, Model: model, Prompts: 1,
-									})
-								}
-							}
-							pending = nil
-							if route != "" {
-								if usage, ok := msg["usage"].(map[string]any); ok {
-									in, out, cr, cw := mcodeTokens(usage)
-									if in > 0 || out > 0 || cr > 0 || cw > 0 {
-										snap.byOwner[route] = append(snap.byOwner[route], UsageRow{
-											Day: day, Session: session, HasSession: true,
-											Provider: route, Model: model,
-											InputTokens: in, OutputTokens: out, CacheRead: cr, CacheWrite: cw,
-											Prompts: 0,
-										})
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				snap.complete = false
-				break
-			}
+		size, mtimeNs := info.Size(), info.ModTime().UnixNano()
+		var dev, ino uint64
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			dev, ino = uint64(st.Dev), uint64(st.Ino)
 		}
-		f.Close()
-		if route != "" {
-			for _, pd := range pending {
-				snap.byOwner[route] = append(snap.byOwner[route], UsageRow{
-					Day: pd, Session: session, HasSession: true,
-					Provider: route, Model: "", Prompts: 1,
-				})
-			}
+		session := "mcode:" + filepath.Dir(path)
+		if held, ok := prevIdx[path]; ok && held.Size == size && held.MtimeNs == mtimeNs && held.Dev == dev && held.Ino == ino {
+			currIdx[path] = held
+			appendMcodeRows(snap, session, routes, held.Rows)
+			continue
 		}
+		rows, fileOK := parseMcodeSessionFile(path)
+		if !fileOK {
+			snap.complete = false
+		}
+		appendMcodeRows(snap, session, routes, rows)
+		if fileOK {
+			currIdx[path] = mcodeIndexEntry{
+				Size: size, MtimeNs: mtimeNs, Dev: dev, Ino: ino, Rows: rows,
+			}
+			idxDirty = true
+		}
+	}
+	if snap.complete && (idxDirty || len(currIdx) != len(prevIdx)) {
+		saveDiskIndex(idxPath, mcodeIndexVersion, zone, currIdx)
 	}
 	return snap
 }
@@ -417,6 +536,349 @@ type dshSnapshot struct {
 	complete bool
 }
 
+var dshEventMarkers = [][]byte{
+	[]byte(`"user/message"`),
+	[]byte(`"request/header"`),
+	[]byte(`"llm/retry-started"`),
+	[]byte(`"assistant/message"`),
+	[]byte(`"assistant/attempt"`),
+	[]byte(`"session/end-seed"`),
+	[]byte(`\/`),
+}
+
+type dshHeaderLine struct {
+	Type     string `json:"type"`
+	ID       any    `json:"id"`
+	IsSeeded any    `json:"isSeeded"`
+}
+
+type dshUsageTokens struct {
+	InputTokens      any `json:"inputTokens"`
+	OutputTokens     any `json:"outputTokens"`
+	CacheReadTokens  any `json:"cacheReadTokens"`
+	CacheWriteTokens any `json:"cacheWriteTokens"`
+}
+
+type dshStreamChunk struct {
+	Type  any             `json:"type"`
+	Usage *dshUsageTokens `json:"usage"`
+}
+
+type dshStreamRec struct {
+	Type  any             `json:"type"`
+	Chunk *dshStreamChunk `json:"chunk"`
+}
+
+type dshEventData struct {
+	Inherited any `json:"inherited"`
+	Source    *struct {
+		Kind any `json:"kind"`
+	} `json:"source"`
+	Header *struct {
+		Config map[string]any `json:"config"`
+	} `json:"header"`
+	Turn   any             `json:"turn"`
+	Step   any             `json:"step"`
+	Usage  *dshUsageTokens `json:"usage"`
+	Stream []dshStreamRec  `json:"stream"`
+}
+
+type dshParsedEvent struct {
+	Type string        `json:"type"`
+	Time any           `json:"time"`
+	Data *dshEventData `json:"data"`
+}
+
+func dshLineHasEventMarker(line []byte) bool {
+	for _, m := range dshEventMarkers {
+		if bytes.Contains(line, m) {
+			return true
+		}
+	}
+	return false
+}
+
+func dshTypedUsageSample(kind string, data *dshEventData) ([4]int64, bool) {
+	if data == nil {
+		return [4]int64{}, false
+	}
+	if kind == "assistant/message" && data.Usage != nil {
+		return [4]int64{
+			Number(data.Usage.InputTokens),
+			Number(data.Usage.OutputTokens),
+			Number(data.Usage.CacheReadTokens),
+			Number(data.Usage.CacheWriteTokens),
+		}, true
+	}
+	for i := len(data.Stream) - 1; i >= 0; i-- {
+		rec := data.Stream[i]
+		if rec.Type == "chunk" && rec.Chunk != nil && rec.Chunk.Type == "usage" {
+			if rec.Chunk.Usage == nil {
+				return [4]int64{}, true
+			}
+			return [4]int64{
+				Number(rec.Chunk.Usage.InputTokens),
+				Number(rec.Chunk.Usage.OutputTokens),
+				Number(rec.Chunk.Usage.CacheReadTokens),
+				Number(rec.Chunk.Usage.CacheWriteTokens),
+			}, true
+		}
+	}
+	return [4]int64{}, false
+}
+
+func dshReadLine(r *bufio.Reader, scratch *[]byte) (line []byte, complete bool, n int64, err error) {
+	frag, rerr := r.ReadSlice('\n')
+	n = int64(len(frag))
+	if rerr == nil {
+		return frag[:len(frag)-1], true, n, nil
+	}
+	if rerr != bufio.ErrBufferFull {
+		return nil, false, n, rerr
+	}
+	buf := (*scratch)[:0]
+	buf = append(buf, frag...)
+	for rerr == bufio.ErrBufferFull {
+		frag, rerr = r.ReadSlice('\n')
+		n += int64(len(frag))
+		buf = append(buf, frag...)
+	}
+	*scratch = buf
+	if rerr == nil {
+		return buf[:len(buf)-1], true, n, nil
+	}
+	return nil, false, n, rerr
+}
+
+func dshStreamLog(path string, fn func(line []byte) bool) bool {
+	var scratch []byte
+	if strings.HasSuffix(path, ".zstd") {
+		f, openErr := os.Open(path)
+		if openErr != nil {
+			return false
+		}
+		f.Close()
+		stream, finish, err := openZstdStream(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				Warn("zstd is unavailable; DeepSeek Harness sessions were not scanned")
+			}
+			return false
+		}
+		killEarly := false
+		defer func() {
+			_ = finish(killEarly)
+		}()
+		var totalBytes int64
+		reader := bufio.NewReaderSize(io.LimitReader(stream, dshMaxLogBytes+1), 64*1024)
+		for {
+			line, complete, n, rerr := dshReadLine(reader, &scratch)
+			totalBytes += n
+			if totalBytes > dshMaxLogBytes {
+				killEarly = true
+				Warn("a DeepSeek Harness session log inflates past 64 MiB and was not scanned")
+				return false
+			}
+			if complete {
+				if !fn(line) {
+					killEarly = true
+					return true
+				}
+				continue
+			}
+			if rerr == io.EOF {
+				break
+			}
+			if rerr != nil {
+				killEarly = true
+				return false
+			}
+		}
+		waitErr := finish(false)
+		if waitErr != nil && totalBytes == 0 {
+			return false
+		}
+		// A torn final frame still leaves the complete frames before it.
+		return true
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	reader := bufio.NewReaderSize(f, 64*1024)
+	for {
+		line, complete, _, rerr := dshReadLine(reader, &scratch)
+		if complete {
+			if !fn(line) {
+				return true
+			}
+			continue
+		}
+		if rerr == io.EOF {
+			return true
+		}
+		if rerr != nil {
+			return false
+		}
+	}
+}
+
+func parseDSHSessionLog(path string) (slots []dshSlot, sawLines bool, validHeader bool, readOK bool) {
+	isSeeded := false
+	session := ""
+	provider, model := "", ""
+	request := map[string]any{}
+	hasLast := false
+	var lastTurn, lastStep string
+	var typed int64
+
+	applySlot := func(turnStr, stepStr string, evTime any, sample [4]int64) {
+		var day string
+		var dayOK, undated bool
+		if evTime == nil {
+			dayOK = true
+			undated = true
+		} else {
+			day, dayOK = LocalDay(evTime)
+		}
+		sl := dshSlot{
+			day:      day,
+			hasDay:   dayOK,
+			undated:  undated,
+			session:  session,
+			provider: provider,
+			model:    model,
+			request:  request,
+			sample:   sample,
+			seeded:   true,
+		}
+		if hasLast && lastTurn == turnStr && lastStep == stepStr && len(slots) > 0 {
+			sl.prompts = slots[len(slots)-1].prompts
+			slots[len(slots)-1] = sl
+		} else {
+			sl.prompts = typed
+			typed = 0
+			slots = append(slots, sl)
+		}
+		hasLast = true
+		lastTurn, lastStep = turnStr, stepStr
+	}
+
+	applyFallbackMap := func(ev map[string]any) {
+		kind := Str(ev["type"])
+		data := Obj(ev["data"])
+		switch kind {
+		case "session/end-seed":
+			if isSeeded && data["inherited"] == true {
+				for i := range slots {
+					slots[i].seeded = false
+					slots[i].prompts = 0
+				}
+				typed = 0
+			}
+		case "user/message":
+			if Obj(data["source"])["kind"] == "user" {
+				typed++
+			}
+		case "request/header":
+			request = Obj(Obj(data["header"])["config"])
+			provider = Str(request["provider"])
+			model = Str(request["model"])
+		case "llm/retry-started":
+			if hasLast && lastTurn == Str(data["turn"]) && lastStep == Str(data["step"]) {
+				hasLast = false
+			}
+		case "assistant/message", "assistant/attempt":
+			usage := dshUsageSample(ev)
+			if usage == nil {
+				return
+			}
+			applySlot(Str(data["turn"]), Str(data["step"]), ev["time"], [4]int64{
+				Number(usage["inputTokens"]),
+				Number(usage["outputTokens"]),
+				Number(usage["cacheReadTokens"]),
+				Number(usage["cacheWriteTokens"]),
+			})
+		}
+	}
+
+	readOK = dshStreamLog(path, func(line []byte) bool {
+		if !sawLines {
+			sawLines = true
+			var header dshHeaderLine
+			if json.Unmarshal(line, &header) != nil || header.Type != "session" {
+				return false
+			}
+			validHeader = true
+			isSeeded = header.IsSeeded == true
+			sessID := Str(header.ID)
+			if sessID == "" {
+				sessID = filepath.Base(filepath.Dir(path))
+			}
+			session = "dsh:" + sessID
+			return true
+		}
+		if !dshLineHasEventMarker(line) {
+			return true
+		}
+		var ev dshParsedEvent
+		if err := json.Unmarshal(line, &ev); err != nil {
+			// Fall back to generic map decoding on unexpected field shapes
+			// (e.g. non-object data or non-array stream) for exact equivalence.
+			if _, isTypeErr := err.(*json.UnmarshalTypeError); isTypeErr {
+				var rawEv map[string]any
+				if json.Unmarshal(line, &rawEv) == nil && rawEv != nil {
+					applyFallbackMap(rawEv)
+				}
+			}
+			return true
+		}
+		switch ev.Type {
+		case "session/end-seed":
+			if isSeeded && ev.Data != nil && ev.Data.Inherited == true {
+				// Everything prior to this seed boundary is inherited history.
+				for i := range slots {
+					slots[i].seeded = false
+					slots[i].prompts = 0
+				}
+				typed = 0
+			}
+		case "user/message":
+			if ev.Data != nil && ev.Data.Source != nil && ev.Data.Source.Kind == "user" {
+				typed++
+			}
+		case "request/header":
+			request = map[string]any{}
+			if ev.Data != nil && ev.Data.Header != nil && ev.Data.Header.Config != nil {
+				request = ev.Data.Header.Config
+			}
+			provider = Str(request["provider"])
+			model = Str(request["model"])
+		case "llm/retry-started":
+			turnStr, stepStr := "", ""
+			if ev.Data != nil {
+				turnStr, stepStr = Str(ev.Data.Turn), Str(ev.Data.Step)
+			}
+			if hasLast && lastTurn == turnStr && lastStep == stepStr {
+				hasLast = false
+			}
+		case "assistant/message", "assistant/attempt":
+			sample, ok := dshTypedUsageSample(ev.Type, ev.Data)
+			if !ok {
+				return true
+			}
+			applySlot(Str(ev.Data.Turn), Str(ev.Data.Step), ev.Time, sample)
+		}
+		return true
+	})
+	if !readOK {
+		return nil, false, false, false
+	}
+	return slots, sawLines, validHeader, true
+}
+
 func loadDSHSnapshot() *dshSnapshot {
 	snap := &dshSnapshot{complete: true}
 	root := filepath.Join(DSHHome(), "sessions")
@@ -453,124 +915,29 @@ func loadDSHSnapshot() *dshSnapshot {
 			}
 			continue
 		}
-		lines, readOK := dshLogLines(path)
+		slots, sawLines, validHeader, readOK := parseDSHSessionLog(path)
 		if !readOK {
 			snap.complete = false
-		}
-		if len(lines) == 0 {
-			if readOK {
-				currIdx[path] = dshIndexEntry{Size: size, MtimeNs: mtimeNs, Dev: dev, Ino: ino}
-				idxDirty = true
-			}
 			continue
 		}
-		var header map[string]any
-		if json.Unmarshal(lines[0], &header) != nil || header["type"] != "session" {
+		if !sawLines {
+			currIdx[path] = dshIndexEntry{Size: size, MtimeNs: mtimeNs, Dev: dev, Ino: ino}
+			idxDirty = true
 			continue
 		}
-		events := make([]map[string]any, 0, len(lines)-1)
-		for _, line := range lines[1:] {
-			var ev map[string]any
-			if json.Unmarshal(line, &ev) == nil && ev != nil {
-				events = append(events, ev)
-			}
-		}
-		start := 0
-		if header["isSeeded"] == true {
-			for idx, ev := range events {
-				if ev["type"] == "session/end-seed" && Obj(ev["data"])["inherited"] == true {
-					start = idx + 1
-				}
-			}
-		}
-		sessID := Str(header["id"])
-		if sessID == "" {
-			sessID = filepath.Base(filepath.Dir(path))
-		}
-		session := "dsh:" + sessID
-		provider, model := "", ""
-		request := map[string]any{}
-		var slots []dshSlot
-		hasLast := false
-		var lastTurn, lastStep string
-		var typed int64
-
-		for idx, ev := range events {
-			kind := Str(ev["type"])
-			data := Obj(ev["data"])
-			if kind == "user/message" {
-				if idx >= start && Obj(data["source"])["kind"] == "user" {
-					typed++
-				}
-				continue
-			}
-			if kind == "request/header" {
-				request = Obj(Obj(data["header"])["config"])
-				provider = Str(request["provider"])
-				model = Str(request["model"])
-				continue
-			}
-			if kind == "llm/retry-started" {
-				if hasLast && lastTurn == Str(data["turn"]) && lastStep == Str(data["step"]) {
-					hasLast = false
-				}
-				continue
-			}
-			if kind != "assistant/message" && kind != "assistant/attempt" {
-				continue
-			}
-			usage := dshUsageSample(ev)
-			if usage == nil {
-				continue
-			}
-			turnStr, stepStr := Str(data["turn"]), Str(data["step"])
-			var day string
-			var dayOK, undated bool
-			if ev["time"] == nil {
-				dayOK = true
-				undated = true
-			} else {
-				day, dayOK = LocalDay(ev["time"])
-			}
-			sl := dshSlot{
-				day:      day,
-				hasDay:   dayOK,
-				undated:  undated,
-				session:  session,
-				provider: provider,
-				model:    model,
-				request:  request,
-				sample: [4]int64{
-					Number(usage["inputTokens"]),
-					Number(usage["outputTokens"]),
-					Number(usage["cacheReadTokens"]),
-					Number(usage["cacheWriteTokens"]),
-				},
-				seeded: idx >= start,
-			}
-			if hasLast && lastTurn == turnStr && lastStep == stepStr && len(slots) > 0 {
-				sl.prompts = slots[len(slots)-1].prompts
-				slots[len(slots)-1] = sl
-			} else {
-				sl.prompts = typed
-				typed = 0
-				slots = append(slots, sl)
-			}
-			hasLast = true
-			lastTurn, lastStep = turnStr, stepStr
+		if !validHeader {
+			continue
 		}
 		snap.slots = append(snap.slots, slots...)
-		if readOK {
-			idxSlots := make([]dshIndexSlot, len(slots))
-			for i, s := range slots {
-				idxSlots[i] = dshIndexSlot{
-					Day: s.day, HasDay: s.hasDay, Undated: s.undated, Session: s.session, Provider: s.provider,
-					Model: s.model, Request: s.request, Sample: s.sample, Prompts: s.prompts, Seeded: s.seeded,
-				}
+		idxSlots := make([]dshIndexSlot, len(slots))
+		for i, s := range slots {
+			idxSlots[i] = dshIndexSlot{
+				Day: s.day, HasDay: s.hasDay, Undated: s.undated, Session: s.session, Provider: s.provider,
+				Model: s.model, Request: s.request, Sample: s.sample, Prompts: s.prompts, Seeded: s.seeded,
 			}
-			currIdx[path] = dshIndexEntry{Size: size, MtimeNs: mtimeNs, Dev: dev, Ino: ino, Slots: idxSlots}
-			idxDirty = true
 		}
+		currIdx[path] = dshIndexEntry{Size: size, MtimeNs: mtimeNs, Dev: dev, Ino: ino, Slots: idxSlots}
+		idxDirty = true
 	}
 	if snap.complete && (idxDirty || len(currIdx) != len(prevIdx)) {
 		saveDiskIndex(idxPath, dshIndexVersion, zone, currIdx)
