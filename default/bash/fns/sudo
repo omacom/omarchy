@@ -1,0 +1,72 @@
+# Read interactive sudo passwords with the Omarchy askpass helper, which shows
+# one bullet per character like pkexec instead of silent input or asterisks.
+sudo() {
+  local askpass arg
+  if [[ -z ${SUDO_ASKPASS:-} && -t 0 && -t 1 && -r /dev/tty ]]; then
+    askpass=$(command -v omarchy-sudo-askpass 2>/dev/null || true)
+    if [[ -z $askpass && -n ${OMARCHY_PATH:-} ]]; then
+      askpass="$OMARCHY_PATH/bin/omarchy-sudo-askpass"
+      [[ -x $askpass ]] || askpass=""
+    fi
+    if [[ -n $askpass ]]; then
+      # Only sudo's own options disable bullet feedback: -S/--stdin reads the
+      # password from stdin, -A/--askpass already selects an askpass helper, and
+      # -v validates credentials. Options belonging to the command (for example
+      # pacman -Syu) must not be mistaken for sudo options.
+      local has_s=0 i=0 arg opt next
+      while (( i < $# )); do
+        arg=${@:$((i+1)):1}
+        [[ $arg == "--" ]] && break
+        [[ $arg == -* ]] || break
+        if [[ $arg == --* ]]; then
+          case $arg in
+            --stdin) has_s=1 ;;
+            --askpass) command sudo "$@"; return $? ;;
+            --user|--group|--host|--prompt|--chdir|--close-from|--command-timeout)
+              i=$((i+2)); continue ;;
+            --D*|--R*|--chroot|--role|--type|--other-user)
+              i=$((i+2)); continue ;;
+            --preserve-env)
+              # --preserve-env without = should not consume following args; keep it for sudo.
+              i=$((i+1)); continue ;;
+            --user=*|--group=*|--host=*|--prompt=*|--chdir=*|--close-from=*|--command-timeout=*|--preserve-env=*)
+              i=$((i+1)); continue ;;
+          esac
+          i=$((i+1))
+          continue
+        fi
+        opt=${arg#-}
+        # Options that take an argument: skip the following token (or the
+        # attached value) instead of scanning it for S/v/A.
+        if [[ $opt == [ugrChtTUDR]* ]]; then
+          # attached value, e.g. -u root is separate, but -uroot is allowed
+          if (( ${#opt} == 1 )); then
+            i=$((i+2))
+          else
+            i=$((i+1))
+          fi
+          continue
+        fi
+        if [[ $opt == p* ]]; then
+          # -p prompt (often quoted/attached); never treat its text as options
+          if (( ${#opt} == 1 )); then
+            i=$((i+2))
+          else
+            i=$((i+1))
+          fi
+          continue
+        fi
+        [[ $opt == *S* ]] && has_s=1
+        [[ $opt == *A* ]] && { command sudo "$@"; return $?; }
+        i=$((i+1))
+      done
+      if (( has_s )); then
+        command sudo "$@"
+        return $?
+      fi
+      SUDO_ASKPASS=$askpass command sudo -A "$@"
+      return $?
+    fi
+  fi
+  command sudo "$@"
+}
