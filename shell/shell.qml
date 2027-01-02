@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "Commons/ShellConfigModel.js" as ShellConfigModel
 import "services/ThemeLayout.js" as ThemeLayout
 
 ShellRoot {
@@ -107,6 +108,7 @@ ShellRoot {
   property bool themeAside: false
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
+  property bool userConfigLoaded: false
   property bool pluginReloading: false
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
@@ -138,19 +140,18 @@ ShellRoot {
     // defaults entirely; otherwise fall back to defaults. We do not deep-merge.
     // What the theme sets then goes over it.
     var defaults = Util.isPlainObject(defaultsConfig) ? defaultsConfig : builtinShellConfig
-    var user = null
-    var userText = userConfigFile.text() || ""
-    if (userText.trim()) {
-      try {
-        var parsed = JSON.parse(userText)
-        if (Util.isPlainObject(parsed) && parsed.version === 1) user = parsed
-        else if (Util.isPlainObject(parsed)) console.warn("shell.json missing version: 1, using defaults")
-      } catch (e) {
-        console.warn("shell.json parse failed, using defaults:", e)
-      }
-    }
-    userConfigUnreadable = !!userText.trim() && !user
-    ownShellConfig = user || defaults
+    // userConfigFile.loaded tracks file existence (see ShortcutList): false
+    // means shell.json is gone, so ignore any stale text() and resolve to
+    // defaults instead of preserving the last in-memory config.
+    var userText = userConfigFile.loaded ? (userConfigFile.text() || "") : ""
+    var result = ShellConfigModel.resolveShellConfig(userText, defaults, ownShellConfig, userConfigLoaded, userConfigFile.loaded)
+    if (result.unreadable && userText.trim())
+      console.warn("shell.json unreadable or missing version: 1, using defaults")
+    else if (result.unreadable)
+      console.warn("shell.json read empty after a valid load, preserving active config")
+    userConfigLoaded = result.hadValidUserConfig
+    userConfigUnreadable = result.unreadable
+    ownShellConfig = result.config
     themeLayout = themeAside ? {} : parsedObject(themeLayoutFile.text())
     themeEdits = parsedObject(themeEditsFile.text())
     // A user's file without a bar shows the bundled one.
@@ -240,7 +241,22 @@ ShellRoot {
     atomicWrites: true
     printErrors: false
     onLoaded: shell.applyShellConfig()
-    onLoadFailed: function(error) { shell.applyShellConfig() }
+    onLoadFailed: function(error) {
+      if (!userConfigFile.loaded) {
+        // The file is gone (deleted), not merely unreadable: restore the
+        // defaults and clear the unreadable guard so writes create a fresh
+        // shell.json instead of being blocked.
+        console.warn("shell.json is missing, falling back to defaults: " + error)
+        shell.applyShellConfig()
+        return
+      }
+      if (shell.userConfigLoaded) {
+        shell.userConfigUnreadable = true
+        console.warn("shell.json load failed after a valid load: " + error + ", preserving active config")
+        return
+      }
+      shell.applyShellConfig()
+    }
     onFileChanged: reload()
   }
 
