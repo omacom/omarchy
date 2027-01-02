@@ -1,0 +1,439 @@
+#!/bin/bash
+
+# omarchy:summary=Manage offline TinyASR language packs for Omarchy Dictation
+# omarchy:args=[status|supported [<code>]|installed [<code>]|ready [<code>]|needs-pack [<code>]|install [<code>]|remove [<code>|--all]|list]
+# omarchy:examples=omarchy dictation language status | omarchy dictation language install ru | omarchy dictation language remove ru
+
+set -euo pipefail
+
+manifest_url=${OMARCHY_TINYASR_MANIFEST_URL:-https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models.json}
+lib_version=${OMARCHY_TINYASR_VERSION:-10}
+system_dir=${OMARCHY_DICTATION_SYSTEM_DIR:-/usr/share/omarchy-dictation}
+speech_dir=${OMARCHY_DICTATION_SPEECH_DIR:-/usr/share/omarchy-speech}
+user_root=${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-dictation
+tinyasr_dir=${OMARCHY_DICTATION_TINYASR_DIR:-$user_root/tinyasr}
+cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-dictation
+cache_manifest=$cache_dir/tinyasr-models.json
+
+if ! [[ $lib_version =~ ^[0-9]+$ ]] || (( lib_version <= 0 )); then
+  echo "omarchy-dictation-language: invalid OMARCHY_TINYASR_VERSION: $lib_version" >&2
+  exit 1
+fi
+
+tmp_files=()
+cleanup_tmp() {
+  local f
+  for f in "${tmp_files[@]+"${tmp_files[@]}"}"; do
+    rm -f -- "$f" 2>/dev/null || true
+  done
+}
+trap cleanup_tmp EXIT
+
+active_language() {
+  omarchy-language
+}
+
+# Validates a language or POSIX locale tag and maps aliases to TinyASR codes.
+canonical_code() {
+  local raw=${1:-}
+  [[ -n $raw ]] || return 1
+  if ! [[ $raw =~ ^[A-Za-z0-9._@-]+$ ]] || [[ $raw == *..* ]]; then
+    return 1
+  fi
+  local mod="" base_part=$raw
+  if [[ $base_part == *@* ]]; then
+    mod=${base_part#*@}
+    base_part=${base_part%%@*}
+    mod=${mod,,}
+  fi
+  base_part=${base_part%%.*}
+  base_part=${base_part//_/-}
+  base_part=${base_part,,}
+  [[ -n $base_part && $base_part != "c" && $base_part != "posix" ]] || return 1
+
+  if [[ -n $mod ]]; then
+    case "$base_part:$mod" in
+      sr:latin | sr-*:latin) printf 'sr-Latn\n'; return 0 ;;
+      uz:cyrillic | uz-*:cyrillic) printf 'uz-Cyrl\n'; return 0 ;;
+      uz:latin | uz-*:latin) printf 'uz-Latn\n'; return 0 ;;
+    esac
+  fi
+
+  case "$base_part" in
+    nb | nb-* | no | no-bokmal | no-bokmål) printf 'no-Bokmål\n' ;;
+    nn | nn-* | no-nynorsk) printf 'no-Nynorsk\n' ;;
+    zh-tw | zh-hk | zh-mo | zh-hant | zh-hant-*) printf 'zh-Hant\n' ;;
+    zh-cn | zh-sg | zh-hans | zh-hans-* | zh) printf 'zh-Hans\n' ;;
+    iw | iw-*) printf 'he\n' ;;
+    in | in-*) printf 'id\n' ;;
+    sr-latn) printf 'sr-Latn\n' ;;
+    uz-cyrl) printf 'uz-Cyrl\n' ;;
+    uz-latn) printf 'uz-Latn\n' ;;
+    uz-latin-russian) printf 'uz-Latin-Russian\n' ;;
+    ku-kurmanji) printf 'ku-Kurmanji\n' ;;
+    ku-sorani) printf 'ku-Sorani\n' ;;
+    ja-hira) printf 'ja-Hira\n' ;;
+    ja-kana) printf 'ja-Kana\n' ;;
+    hi-deva) printf 'hi-Deva\n' ;;
+    mr-deva) printf 'mr-Deva\n' ;;
+    ar-eg) printf 'ar-EG\n' ;;
+    ar-levantine) printf 'ar-Levantine\n' ;;
+    ar-gulf) printf 'ar-Gulf\n' ;;
+    ar-iq) printf 'ar-IQ\n' ;;
+    ar-ma) printf 'ar-MA\n' ;;
+    ar-dz) printf 'ar-DZ\n' ;;
+    ar-tn) printf 'ar-TN\n' ;;
+    ar-ly) printf 'ar-LY\n' ;;
+    ar-sd) printf 'ar-SD\n' ;;
+    ar-ye) printf 'ar-YE\n' ;;
+    ar-mr) printf 'ar-MR\n' ;;
+    *) printf '%s\n' "${base_part%%-*}" ;;
+  esac
+}
+
+is_cohere_lang() {
+  local base=${1,,}
+  base=${base%%-*}
+  case "$base" in
+    ar | de | el | en | es | fr | it | ja | ko | nl | pl | pt | vi | zh) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Maps a canonical TinyASR code to its default v10 .tzf pack filename (used for
+# fast offline checks; live installs resolve dynamically via models.json).
+default_pack_for_code() {
+  case "${1,,}" in
+    en | ru | uk) echo "en-ru-uk.tzf" ;;
+    es | it | pt) echo "en-es-it-pt.tzf" ;;
+    fr | de) echo "fr-de.tzf" ;;
+    pl | cs | sk) echo "pl-cs-sk.tzf" ;;
+    nl | sv | no-bokmål | no-nynorsk | da | is | af) echo "nl-sv-no-da-is-af.tzf" ;;
+    ro | sq) echo "ro-sq.tzf" ;;
+    hu | fi | et) echo "hu-fi-et.tzf" ;;
+    el) echo "el.tzf" ;;
+    bg | sr | sr-latn | hr | bs | sl | mk) echo "bg-sr-hr-bs-sl-mk.tzf" ;;
+    be) echo "be.tzf" ;;
+    lt | lv) echo "lt-lv.tzf" ;;
+    hi | hi-deva | mr | mr-deva | ur) echo "hi-mr-ur.tzf" ;;
+    bn) echo "bn.tzf" ;;
+    gu | pa | si | or | as) echo "gu-bn-pa-si-or-as.tzf" ;;
+    ta | te | kn | ml) echo "ta-te-kn-ml.tzf" ;;
+    zh-hans | zh-hant) echo "zh.tzf" ;;
+    ja | ja-hira | ja-kana) echo "ja.tzf" ;;
+    yue) echo "yue.tzf" ;;
+    ko) echo "ko.tzf" ;;
+    ar | ar-*) echo "ar.tzf" ;;
+    fa) echo "fa.tzf" ;;
+    am) echo "am.tzf" ;;
+    ku-kurmanji | ku-sorani | ku) echo "ku.tzf" ;;
+    he) echo "he.tzf" ;;
+    id | ms) echo "id-ms.tzf" ;;
+    vi) echo "vi.tzf" ;;
+    th | lo) echo "th-lo.tzf" ;;
+    my) echo "my.tzf" ;;
+    km) echo "en-km.tzf" ;;
+    tr | az) echo "tr-az.tzf" ;;
+    uz | uz-latn | uz-latin-russian | uz-cyrl) echo "uz.tzf" ;;
+    kk | ky) echo "kk-ky.tzf" ;;
+    tg) echo "tg.tzf" ;;
+    tk) echo "tk.tzf" ;;
+    mn) echo "mn.tzf" ;;
+    tt | ba) echo "tt-ba.tzf" ;;
+    ka | hy) echo "ka-hy.tzf" ;;
+    *) return 1 ;;
+  esac
+}
+
+supported_engine() {
+  local code
+  code=$(canonical_code "${1:-$(active_language)}") || return 1
+  if is_cohere_lang "$code"; then
+    echo "cohere"
+    return 0
+  fi
+  if default_pack_for_code "$code" >/dev/null 2>&1; then
+    echo "tinyasr"
+    return 0
+  fi
+  return 1
+}
+
+validate_url() {
+  local url=$1
+  if [[ -n ${OMARCHY_TINYASR_MANIFEST_URL:-} ]]; then
+    local base_prefix=${manifest_url%/*}/
+    if [[ $url == https://* || $url == file://* ]]; then
+      [[ $url == "$base_prefix"* || $url == https://huggingface.co/TelegramMessenger/TinyASR/* ]] && return 0
+    fi
+    return 1
+  fi
+  [[ $url == https://huggingface.co/TelegramMessenger/TinyASR/* ]]
+}
+
+fetch_to_file() {
+  local url=$1 dest=$2
+  if ! validate_url "$url"; then
+    echo "omarchy-dictation-language: refusing untrusted URL: $url" >&2
+    return 1
+  fi
+  if [[ $url == file://* ]]; then
+    cp -- "${url#file://}" "$dest"
+  else
+    curl -fsSL --retry 3 --proto '=https' --tlsv1.2 -o "$dest" "$url"
+  fi
+}
+
+ensure_manifest() {
+  local refresh=${1:-0}
+  if (( ! refresh )) && [[ -s $cache_manifest ]]; then
+    local now mtime
+    now=$(date +%s)
+    mtime=$(stat -c %Y "$cache_manifest" 2>/dev/null || stat -f %m "$cache_manifest" 2>/dev/null || echo 0)
+    if (( now - mtime < 86400 )); then
+      return 0
+    fi
+  fi
+  mkdir -p "$cache_dir"
+  local part=$cache_dir/.tinyasr-models.json.part.$$
+  tmp_files+=("$part")
+  fetch_to_file "$manifest_url" "$part"
+  jq -e 'type == "array"' "$part" >/dev/null
+  mv -f "$part" "$cache_manifest"
+}
+
+# Resolves a single code from cached models.json using TinyASR's version rule:
+# highest entry.version <= lib_version; ties keep first entry.
+resolve_entry() {
+  local code=$1
+  jq -r --arg code "$code" --argjson maxv "$lib_version" '
+    def norm: ascii_downcase | gsub("_"; "-");
+    ($code | norm) as $want
+    | ($want | split("-")[0]) as $want_base
+    | [ .[] | select((.version | type == "number") and .version <= $maxv) ] as $valid
+    | (
+        [ $valid[] | select(any(.languages[]?; norm == $want)) ]
+        | if length == 0 then
+            [ $valid[] | select(any(.languages[]?; (norm | split("-")[0]) == $want_base)) ]
+          else . end
+      )
+    | reduce .[] as $e (null; if . == null or $e.version > .version then $e else . end)
+    | select(. != null)
+    | [(.model // ""), (.version | tostring)] | @tsv
+  ' "$cache_manifest"
+}
+
+pack_name_from_url() {
+  local url=$1 name
+  name=${url%%\?*}
+  name=${name##*/}
+  name=${name%.gz}
+  if ! [[ $name =~ ^[A-Za-z0-9._-]+\.(tzf|onnx|bin|tpar)$ ]]; then
+    echo "omarchy-dictation-language: unsafe artifact name '$name'" >&2
+    return 1
+  fi
+  printf '%s\n' "$name"
+}
+
+install_artifact() {
+  local code=$1 entry url ver name meta existing_url existing_ver gz_part raw_part
+  entry=$(resolve_entry "$code") || return 1
+  [[ -n $entry ]] || { echo "omarchy-dictation-language: no model for '$code' (version <= $lib_version)" >&2; return 1; }
+  IFS=$'\t' read -r url ver <<< "$entry"
+  name=$(pack_name_from_url "$url") || return 1
+  mkdir -p "$tinyasr_dir"
+  meta=$tinyasr_dir/.$name.meta
+
+  if [[ -s $tinyasr_dir/$name && -f $meta ]]; then
+    IFS=$'\t' read -r existing_url existing_ver < "$meta" || true
+    if [[ $existing_url == "$url" && $existing_ver == "$ver" ]]; then
+      return 0
+    fi
+  fi
+
+  echo "Downloading TinyASR model $name..."
+  gz_part=$tinyasr_dir/.$name.gz.part.$$
+  raw_part=$tinyasr_dir/.$name.part.$$
+  tmp_files+=("$gz_part" "$raw_part")
+
+  fetch_to_file "$url" "$gz_part"
+  if [[ $url == *.gz ]]; then
+    gzip -dc "$gz_part" > "$raw_part"
+    rm -f "$gz_part"
+  else
+    mv -f "$gz_part" "$raw_part"
+  fi
+  [[ -s $raw_part ]] || { echo "omarchy-dictation-language: empty model file for $name" >&2; return 1; }
+  mv -f "$raw_part" "$tinyasr_dir/$name"
+  printf '%s\t%s\n' "$url" "$ver" > "$meta"
+}
+
+pack_installed_for_code() {
+  local code=$1 pack="" entry url
+  if [[ -s $cache_manifest ]]; then
+    entry=$(resolve_entry "$code" 2>/dev/null || true)
+    if [[ -n $entry ]]; then
+      IFS=$'\t' read -r url _ <<< "$entry"
+      pack=$(pack_name_from_url "$url" 2>/dev/null || true)
+    fi
+  fi
+  if [[ -z $pack ]]; then
+    pack=$(default_pack_for_code "$code" 2>/dev/null || true)
+  fi
+  [[ -n $pack ]] || return 1
+
+  # Match dictate-tinyasr.so's per-tree discovery: user tinyasr dir, or speech/system dirs.
+  if [[ -r $tinyasr_dir/$pack && -r $tinyasr_dir/silero_vad.onnx ]]; then
+    return 0
+  fi
+  local dir
+  for dir in "$speech_dir" "$system_dir"; do
+    if { [[ -r $dir/$pack ]] || [[ -r $dir/tinyasr/$pack ]]; } &&
+       { [[ -r $dir/silero_vad.onnx ]] || [[ -r $dir/tinyasr/silero_vad.onnx ]]; }; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+plugin_present() {
+  if [[ -n ${OMARCHY_DICTATION_TINYASR_PLUGIN+x} ]]; then
+    [[ -n $OMARCHY_DICTATION_TINYASR_PLUGIN && -r $OMARCHY_DICTATION_TINYASR_PLUGIN ]] ||
+      omarchy-pkg-present omarchy-dictation-tinyasr
+    return
+  fi
+  [[ -r /usr/lib/omarchy-speech/dictate-tinyasr.so || -r /usr/lib/omarchy-dictation/dictate-tinyasr.so || -r /usr/lib/dictate-tinyasr.so ]] ||
+    omarchy-pkg-present omarchy-dictation-tinyasr
+}
+
+ensure_plugin_pkg() {
+  plugin_present && return 0
+  if pacman -Si -- omarchy-dictation-tinyasr &>/dev/null; then
+    omarchy-pkg-add-curated omarchy-dictation-tinyasr
+  else
+    echo "omarchy-dictation-language: omarchy-dictation-tinyasr is not yet available in configured repositories" >&2
+    return 1
+  fi
+}
+
+cmd_install() {
+  local refresh=0 no_pkg=0 raw_lang=""
+  while (( $# > 0 )); do
+    case "$1" in
+      --refresh) refresh=1; shift ;;
+      --no-pkg) no_pkg=1; shift ;;
+      -*) echo "Usage: omarchy-dictation-language install [--refresh] [--no-pkg] [<code>]" >&2; exit 2 ;;
+      *) raw_lang=$1; shift ;;
+    esac
+  done
+  local code
+  code=$(canonical_code "${raw_lang:-$(active_language)}") || {
+    echo "omarchy-dictation-language: invalid language code '${raw_lang:-}'" >&2
+    exit 1
+  }
+  (( no_pkg )) || ensure_plugin_pkg
+  ensure_manifest "$refresh"
+  # Download shared helpers before the language pack so pack_installed_for_code
+  # only turns true once tinylid.bin, silero_vad.onnx, and the pack are all in place.
+  install_artifact "tinylid"
+  install_artifact "silero-vad"
+  install_artifact "$code"
+  echo "TinyASR language pack ready for $code ($tinyasr_dir)."
+}
+
+cleanup_user_root_links() {
+  local model_file target
+  for model_file in cleanup.bin speech-npu.xml speech-npu.bin speech.gguf silero-vad.gguf; do
+    if [[ -L $user_root/$model_file ]]; then
+      target=$(readlink "$user_root/$model_file" 2>/dev/null || true)
+      if [[ $target == "$system_dir/$model_file" || $target == "$speech_dir/$model_file" ]]; then
+        rm -f "$user_root/$model_file"
+      fi
+    fi
+  done
+  rmdir "$user_root" 2>/dev/null || true
+}
+
+cmd_remove() {
+  if [[ ${1:-} == "--all" ]]; then
+    if [[ -d $tinyasr_dir ]]; then
+      rm -f "$tinyasr_dir"/*.tzf "$tinyasr_dir"/silero_vad.onnx "$tinyasr_dir"/tinylid.bin "$tinyasr_dir"/tinypar.tpar "$tinyasr_dir"/.*.meta
+      rmdir "$tinyasr_dir" 2>/dev/null || true
+    fi
+    cleanup_user_root_links
+    return 0
+  fi
+  local raw_lang=${1:-$(active_language)} code pack="" entry url
+  code=$(canonical_code "$raw_lang") || {
+    echo "omarchy-dictation-language: invalid language code '$raw_lang'" >&2
+    exit 1
+  }
+  if [[ -s $cache_manifest ]]; then
+    entry=$(resolve_entry "$code" 2>/dev/null || true)
+    if [[ -n $entry ]]; then
+      IFS=$'\t' read -r url _ <<< "$entry"
+      pack=$(pack_name_from_url "$url" 2>/dev/null || true)
+    fi
+  fi
+  [[ -n $pack ]] || pack=$(default_pack_for_code "$code" 2>/dev/null || true)
+  if [[ -n $pack ]]; then
+    rm -f "$tinyasr_dir/$pack" "$tinyasr_dir/.$pack.meta"
+  fi
+  # Clean up helper files if no user .tzf packs remain.
+  if [[ -d $tinyasr_dir ]] && ! compgen -G "$tinyasr_dir/*.tzf" >/dev/null 2>&1; then
+    rm -f "$tinyasr_dir"/silero_vad.onnx "$tinyasr_dir"/tinylid.bin "$tinyasr_dir"/tinypar.tpar "$tinyasr_dir"/.*.meta
+    rmdir "$tinyasr_dir" 2>/dev/null || true
+    cleanup_user_root_links
+  fi
+}
+
+cmd_status() {
+  local lang engine code state="not installed"
+  lang=$(active_language)
+  code=$(canonical_code "$lang" 2>/dev/null || echo "$lang")
+  engine=$(supported_engine "$lang" 2>/dev/null || echo "unsupported")
+  if [[ $engine == "cohere" ]]; then
+    state="built-in"
+  elif [[ $engine == "tinyasr" ]] && pack_installed_for_code "$code"; then
+    state="installed"
+  fi
+  printf 'language: %s\nengine:   %s\npack:     %s\n' "$lang" "$engine" "$state"
+}
+
+cmd_list() {
+  ensure_manifest 0
+  jq -r --argjson maxv "$lib_version" '
+    [ .[] | select((.version | type == "number") and .version <= $maxv)
+      | .languages[]?
+      | select(. != "tinylid" and . != "tinypar" and . != "silero-vad") ]
+    | unique | .[]
+  ' "$cache_manifest"
+}
+
+case "${1:-status}" in
+  status) cmd_status ;;
+  supported) supported_engine "${2:-$(active_language)}" ;;
+  installed)
+    code=$(canonical_code "${2:-$(active_language)}") || exit 1
+    pack_installed_for_code "$code"
+    ;;
+  ready)
+    lang=${2:-$(active_language)}
+    [[ $(supported_engine "$lang" 2>/dev/null || true) == "tinyasr" ]] || exit 1
+    code=$(canonical_code "$lang") || exit 1
+    plugin_present && pack_installed_for_code "$code"
+    ;;
+  needs-pack)
+    lang=${2:-$(active_language)}
+    [[ $(supported_engine "$lang" 2>/dev/null || true) == "tinyasr" ]] || exit 1
+    code=$(canonical_code "$lang") || exit 1
+    ! pack_installed_for_code "$code"
+    ;;
+  install) shift; cmd_install "$@" ;;
+  remove) shift; cmd_remove "$@" ;;
+  list) cmd_list ;;
+  *)
+    echo "Usage: omarchy-dictation-language [status|supported [<code>]|installed [<code>]|ready [<code>]|needs-pack [<code>]|install [<code>]|remove [<code>|--all]|list]" >&2
+    exit 2
+    ;;
+esac

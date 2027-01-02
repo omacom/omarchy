@@ -69,6 +69,7 @@ ollama-rocm
 ollama-vulkan
 omarchy-dictation
 omarchy-dictation-npu
+omarchy-dictation-tinyasr
 omarchy-emacs
 once-bin
 openai-codex

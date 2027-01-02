@@ -9,7 +9,29 @@ if omarchy-toggle-enabled dictation-live; then live=1; fi
 # Only the last piece ends with punctuation, so give that one a space, which keeps
 # the next dictation from running into it.
 case "${1:-}" in
-  start | toggle) DICTATE_LIVE=$live DICTATE_WINDOW=omarchy-dictation-window dictate "$1" bash -c '[[ $1 != *[.,:\;?!。，、？！؟،] ]] || set -- "$1 "; omarchy-clipboard-paste-text --universal "$1"' paste ;;
+  start | toggle)
+    engine=${DICTATE_ENGINE:-}
+    if [[ -z $engine ]] && omarchy-dictation-language ready; then
+      engine=tinyasr
+    fi
+    models=${DICTATE_MODELS:-}
+    if [[ $engine == "tinyasr" && -z $models ]]; then
+      user_root="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-dictation"
+      if [[ -r $user_root/tinyasr/silero_vad.onnx ]] && compgen -G "$user_root/tinyasr/*.tzf" >/dev/null 2>&1; then
+        models=$user_root
+      fi
+    fi
+    paste_cmd='[[ $1 != *[.,:\;?!。，、？！؟،] ]] || set -- "$1 "; omarchy-clipboard-paste-text --universal "$1"'
+    if [[ -n $engine && -n $models ]]; then
+      DICTATE_ENGINE=$engine DICTATE_MODELS=$models DICTATE_LIVE=$live DICTATE_WINDOW=omarchy-dictation-window dictate "$1" bash -c "$paste_cmd" paste
+    elif [[ -n $engine ]]; then
+      DICTATE_ENGINE=$engine DICTATE_LIVE=$live DICTATE_WINDOW=omarchy-dictation-window dictate "$1" bash -c "$paste_cmd" paste
+    elif [[ -n $models ]]; then
+      DICTATE_MODELS=$models DICTATE_LIVE=$live DICTATE_WINDOW=omarchy-dictation-window dictate "$1" bash -c "$paste_cmd" paste
+    else
+      DICTATE_LIVE=$live DICTATE_WINDOW=omarchy-dictation-window dictate "$1" bash -c "$paste_cmd" paste
+    fi
+    ;;
   stop) omarchy-cmd-missing dictate || dictate stop ;;
   *) echo "Usage: omarchy dictation dictate <start|stop|toggle>" >&2; exit 1 ;;
 esac

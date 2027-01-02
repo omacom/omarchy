@@ -269,6 +269,7 @@
   "setup.default.editor.emacs": {"icon":" ","label":"Emacs","checked":"[[ \"$(omarchy-default-editor)\" == \"emacs\" ]]","action":"omarchy-default-editor emacs"},
   "setup.dictation": {"icon":"","label":"Dictation"},
   "setup.dictation.words": {"icon":"","label":"Words","searchTerms":["vocabulary","names","spelling"],"when":"[[ \"$(omarchy-default-dictation)\" == \"dictate\" ]]","action":"omarchy-dictation-words"},
+  "setup.dictation.language": {"icon":"","label":"Language Pack","searchTerms":["tinyasr","offline","language"],"when":"[[ \"$(omarchy-default-dictation)\" == \"dictate\" ]] && omarchy-dictation-language needs-pack","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-dictation-language install'"},
   "setup.dictation.engine": {"icon":"","label":"Engine","title":"Dictation Engine"},
   "setup.dictation.engine.dictate": {"icon":"","label":"Omarchy","checked":"[[ \"$(omarchy-default-dictation)\" == \"dictate\" ]]","action":"omarchy-default-dictation dictate"},
   "setup.dictation.engine.superwhisper": {"icon":"","label":"Superwhisper","checked":"[[ \"$(omarchy-default-dictation)\" == \"superwhisper\" ]]","action":"omarchy-default-dictation superwhisper"},
