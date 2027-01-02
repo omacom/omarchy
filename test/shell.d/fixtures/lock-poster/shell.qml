@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons as Commons
+import qs.Ui as Ui
 
 ShellRoot {
   id: root
@@ -11,6 +12,8 @@ ShellRoot {
   property int step: 0
 
   Item { id: host; width: 1000; height: 700 }
+
+  Ui.PlacedWidgets { id: widgets }
 
   function findItem(item, name) {
     if (item.objectName === name) return item
@@ -41,6 +44,11 @@ ShellRoot {
           check(component.status === Component.Ready, component.errorString())
           root.view = component.createObject(host, {width: 1000, height: 700, backgroundPath: "/still.png", loadBackground: false})
           check(root.view !== null, component.errorString())
+          var pattern = Quickshell.env("OMARCHY_TEST_DATE_PATTERN")
+          var date = root.view.now.toLocaleDateString(Qt.locale("es-MX"), pattern)
+          check(findItem(root.view, "lockClock").children[0].text === date, "lock date follows Region Formats")
+          widgets.now = root.view.now
+          check(widgets.words({id: "date"}) === date, "themed date follows Region Formats")
           root.wallpaper = findItem(root.view, "lockWallpaper")
           check(root.wallpaper.path === "", "hidden still must not decode")
           root.view.loadBackground = true

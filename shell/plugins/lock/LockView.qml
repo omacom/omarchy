@@ -215,7 +215,7 @@ Item {
       Text {
         x: !root.cornerClock ? (parent.width - width) / 2 : Commons.I18n.rightToLeft ? parent.width - width : 0
         textFormat: Text.PlainText
-        text: root.now.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), Commons.I18n.t("clock.dayMonthFormat"))
+        text: root.now.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), Commons.I18n.formatDatePattern("clock.dayMonthFormat"))
         color: Commons.Color.foreground
         font.family: Style.font.family
         font.pixelSize: Math.round(parent.screenSize * (root.cornerClock ? 0.02 : 0.027))

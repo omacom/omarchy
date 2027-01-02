@@ -15,6 +15,7 @@ ShellRoot {
 
   property string language: remember("language", Commons.I18n.language)
   property string locale: remember("locale", Commons.I18n.formatLocale)
+  property string datePattern: remember("datePattern", Commons.I18n.formatDatePattern("test.date"))
   property string number: remember("number", Commons.I18n.formatNumber(13.5, 1))
   property bool rtl: remember("rtl", Commons.I18n.rightToLeft)
   property string shellText: remember("shellText", Commons.I18n.t("test.hello").arg("Ada"))
@@ -30,7 +31,7 @@ ShellRoot {
 
   function snapshot() {
     return {
-      language: language, locale: locale, number: number, rtl: rtl,
+      language: language, locale: locale, datePattern: datePattern, number: number, rtl: rtl,
       shellText: shellText, shellPlural: shellPlural, shellFallback: shellFallback,
       unknown: unknown, unknownPlural: unknownPlural,
       pluginText: pluginText, pluginPlural: pluginPlural, pluginBase: pluginBase,
@@ -44,6 +45,7 @@ ShellRoot {
 
   onLanguageChanged: Qt.callLater(report)
   onLocaleChanged: Qt.callLater(report)
+  onDatePatternChanged: Qt.callLater(report)
   onNumberChanged: Qt.callLater(report)
   onRtlChanged: Qt.callLater(report)
   onShellTextChanged: Qt.callLater(report)

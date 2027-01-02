@@ -21,7 +21,7 @@ Repeater {
   function words(widget) {
     var format = widget.format || timeFormat
     if (widget.id === "clock") return format ? now.toLocaleTimeString(region, format) : now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-    if (widget.id === "date") return now.toLocaleDateString(region, widget.format || Commons.I18n.t("clock.dayMonthFormat"))
+    if (widget.id === "date") return now.toLocaleDateString(region, widget.format || Commons.I18n.formatDatePattern("clock.dayMonthFormat"))
     return widget.id === "playing" ? playing : ""
   }
 

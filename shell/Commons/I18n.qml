@@ -20,8 +20,42 @@ QtObject {
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
 
   readonly property string language: languageCode(languageFile.text)
-  readonly property var localeSettings: parseCatalog(registryFile.text)[root.language] || ({})
-  readonly property string formatLocale: localeSettings.formatLocale || "en-US"
+  readonly property var registry: parseCatalog(registryFile.text)
+  readonly property var localeSettings: registry[root.language] || ({})
+  readonly property string languageFormatLocale: localeSettings.formatLocale || "en-US"
+  readonly property string formatLocale: regionFormatLocale() || languageFormatLocale
+  readonly property string formatLanguage: languageForFormatLocale(formatLocale)
+  readonly property string formatZeroDigit: (registry[formatLanguage] || {}).zeroDigit || "0"
+
+  // Setup > Region > Formats sets LC_TIME independently of the interface language.
+  function regionFormatLocale() {
+    var lc = String(Quickshell.env("LC_TIME") || "")
+    lc = lc.replace(/\..*$/, "").replace("_", "-")
+    if (!lc || lc === "C" || lc === "POSIX") return ""
+    return lc
+  }
+
+  function languageForFormatLocale(locale) {
+    for (var code in registry) {
+      if (registry[code] && registry[code].formatLocale === locale) return code
+    }
+    var language = String(locale || "").split("-")[0]
+    return registry[language] ? language : root.language
+  }
+
+  function formatDatePattern(key) {
+    var value = root.formatStrings[key]
+    if (typeof value !== "string" || !value) value = root.englishStrings[key] || key
+    // English regions share a month-first catalog. Match the day number,
+    // skipping the weekday (dddd) in the locale's long date.
+    if (root.formatLocale.startsWith("en-") && /\bd{1,2}\b.*M/.test(Qt.locale(root.formatLocale).dateFormat(Locale.LongFormat)))
+      return value.replace(/(M{3,4}) d\b/, "d $1")
+    return value
+  }
+
+  function formatDateNumber(value) {
+    return Numbers.format(value, undefined, ".", root.formatZeroDigit)
+  }
   // From the registry: how numbers are written and which way text runs.
   readonly property string decimal: localeSettings.decimal || "."
   readonly property string zeroDigit: localeSettings.zeroDigit || "0"
@@ -34,6 +68,7 @@ QtObject {
   // also rebuild the maps when a watched catalog changes.
   readonly property var englishStrings: parseCatalog(englishCatalogFile.text)
   readonly property var languageStrings: parseCatalog(languageCatalogFile.text)
+  readonly property var formatStrings: parseCatalog(formatCatalogFile.text)
   readonly property var strings: {
     var merged = ({})
     for (var k in root.englishStrings) merged[k] = root.englishStrings[k]
@@ -101,6 +136,10 @@ QtObject {
 
   property WatchedFile languageCatalogFile: WatchedFile {
     path: root.omarchyPath + "/default/i18n/" + root.language + "/shell.json"
+  }
+
+  property WatchedFile formatCatalogFile: WatchedFile {
+    path: root.omarchyPath + "/default/i18n/" + root.formatLanguage + "/shell.json"
   }
 
   property WatchedFile registryFile: WatchedFile {
