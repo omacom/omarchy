@@ -141,7 +141,12 @@ rm -f "$test_tmp/pacman.lck"
 
 # Pacman can finish and release db.lck within the same second as the last database change.
 touch -d @1700000000.1 "$test_tmp/pacman-local"
-PACMAN_DB_TIME=@1700000000.2 rebuild --prebuilt || fail "--prebuilt defers after a quick transaction" "$(<"$test_tmp/out")"
+(
+  # touch sets mtime but leaves ctime on the wall clock. Use the controlled mtime for both fields.
+  stat() { command stat "$1" "${2//Z/Y}" "$3"; }
+  export -f stat
+  PACMAN_DB_TIME=@1700000000.2 rebuild --prebuilt
+) || fail "--prebuilt defers after a quick transaction" "$(<"$test_tmp/out")"
 [[ $(<"$test_tmp/calls") == "mkinitcpio 6.12.9" && -e $test_tmp/store/prebuilt-initramfs ]] ||
   fail "--prebuilt must discard the image and keep the marker after a quick transaction" "$(<"$test_tmp/calls")"
 pass "--prebuilt notices a database change within the same second"
