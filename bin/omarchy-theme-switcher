@@ -80,7 +80,17 @@ for theme_dir in "$USER_THEMES_PATH" "$OMARCHY_THEMES_PATH"; do
   fi
 done
 
-fast_signature="v4"$'\n'
+# Hiding or restoring a theme changes the visible list without touching any
+# theme directory, so the hidden-themes markers join the cache signature.
+HIDDEN_THEMES_PATH="$HOME/.config/omarchy/hidden-themes"
+if [[ -d $HIDDEN_THEMES_PATH ]]; then
+  sig_dirs+=("$HIDDEN_THEMES_PATH")
+  for marker in "$HIDDEN_THEMES_PATH"/*; do
+    sig_dirs+=("$marker")
+  done
+fi
+
+fast_signature="v5"$'\n'
 if (( ${#sig_dirs[@]} > 0 )); then
   fast_signature+="$(stat -Lc '%n:%.9Y' "${sig_dirs[@]}" 2>/dev/null)"$'\n'
 fi
