@@ -13,7 +13,7 @@ direction="${1:-up}"
 
 # Find keyboard backlight device (look for *kbd_backlight* pattern in leds class).
 device=""
-for candidate in /sys/class/leds/*kbd_backlight*; do
+for candidate in "${OMARCHY_LEDS_DIR:-/sys/class/leds}"/*kbd_backlight*; do
   if [[ -e $candidate ]]; then
     device="$(basename "$candidate")"
     break
@@ -26,11 +26,14 @@ if [[ -z $device ]]; then
 fi
 
 # The level from before the first "off" since the last "restore", so the lock
-# blanking again after a resume cannot save its own 0 over it.
-saved="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-keyboard-$device"
+# blanking again after a resume cannot save its own 0 over it. Stored in
+# XDG_STATE_HOME so it survives a reboot taken while the lock has the keys dark.
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+saved="$state_dir/brightness-keyboard-$device"
 
 if [[ $direction == "off" || $direction == "restore" ]]; then
   # The lock runs blank and wake as separate processes that can overlap.
+  mkdir -p "$state_dir" || exit 1
   exec {lock_fd}>"$saved.lock" || exit 1
   flock "$lock_fd" || exit 1
 fi
@@ -48,8 +51,18 @@ if [[ $direction == "off" ]]; then
 elif [[ $direction == "restore" ]]; then
   if [[ -f $saved ]]; then
     level="$(<"$saved")"
-    if [[ ! $level =~ ^[0-9]+$ ]] || brightnessctl -d "$device" set "$level" >/dev/null; then
+    current_brightness="$(brightnessctl -d "$device" get)"
+    if [[ ! $level =~ ^[0-9]+$ ]]; then
+      # Unreadable saved level; drop it instead of restoring garbage.
       rm -f "$saved"
+    elif [[ $current_brightness =~ ^[0-9]+$ ]] && (( current_brightness > 0 )); then
+      # Keys are already lit; keep the newer level over the saved one.
+      rm -f "$saved"
+    elif brightnessctl -d "$device" set "$level" >/dev/null; then
+      rm -f "$saved"
+    else
+      echo "Failed to restore keyboard backlight brightness on $device" >&2
+      exit 1
     fi
   fi
   exit 0
