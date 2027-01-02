@@ -1,6 +1,24 @@
 # Toggle Wi-Fi power save on verified low-latency radios when switching between
 # AC and battery power. Invokes auto so multi-port USB-C supplies and desktops
 # evaluate all power supplies together rather than trusting a single event.
-ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB*", \
-  TEST=="/usr/bin/omarchy-network-wifi-powersave", \
+ACTION!="change", GOTO="omarchy_wifi_powersave_end"
+SUBSYSTEM!="power_supply", GOTO="omarchy_wifi_powersave_end"
+TEST!="/usr/bin/omarchy-network-wifi-powersave", GOTO="omarchy_wifi_powersave_end"
+ATTR{type}=="Mains|USB*", GOTO="omarchy_wifi_powersave_apply"
+
+# On machines without an adapter device, the battery can signal plug/unplug.
+# Ignore capacity-only events that leave the battery in the same state.
+ATTR{type}!="Battery", GOTO="omarchy_wifi_powersave_end"
+ENV{POWER_SUPPLY_SCOPE}=="Device", GOTO="omarchy_wifi_powersave_end"
+IMPORT{db}="OMARCHY_WIFI_BATTERY_STATE"
+ENV{POWER_SUPPLY_STATUS}=="Charging", ENV{OMARCHY_WIFI_BATTERY_STATE}!="charging", \
+  ENV{OMARCHY_WIFI_BATTERY_STATE}="charging", GOTO="omarchy_wifi_powersave_apply"
+ENV{POWER_SUPPLY_STATUS}=="Discharging", ENV{OMARCHY_WIFI_BATTERY_STATE}!="discharging", \
+  ENV{OMARCHY_WIFI_BATTERY_STATE}="discharging", GOTO="omarchy_wifi_powersave_apply"
+ENV{POWER_SUPPLY_STATUS}!="Charging|Discharging", ENV{OMARCHY_WIFI_BATTERY_STATE}!="idle", \
+  ENV{OMARCHY_WIFI_BATTERY_STATE}="idle", GOTO="omarchy_wifi_powersave_apply"
+GOTO="omarchy_wifi_powersave_end"
+
+LABEL="omarchy_wifi_powersave_apply", \
   RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-network-wifi-powersave auto"
+LABEL="omarchy_wifi_powersave_end"
