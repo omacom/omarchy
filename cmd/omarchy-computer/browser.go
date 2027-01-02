@@ -25,7 +25,8 @@ var (
 	goal     = []flag{
 		{name: "url", value: "address", help: "an OpenAI-compatible address ending in /v1 (default: the running local model)"},
 		{name: "model", value: "name", help: "the model to ask for there"},
-		{name: "max-steps", value: "n", help: "stop after this many actions (default 60)", low: 1, high: 200}}
+		{name: "max-steps", value: "n", help: "stop after this many actions (default 60)", low: 1, high: 200},
+		{name: "talk", help: "take what the person says meanwhile and after as lines on stdin, and tell each step as a line of JSON"}}
 	sides = []string{"to", "before", "after", "above", "below", "left", "right"}
 )
 
@@ -63,7 +64,7 @@ var browserVerbs = map[string]*verb{
 	"type":       {args: "text|-", flags: []flag{quietly}},
 	"key":        {args: "combo...", flags: []flag{approval, quietly}},
 	"scroll":     {args: "notches"},
-	"read":       {flags: []flag{{name: "limit", value: "chars", help: "this many characters at most (default 20000)", low: 1, high: 1000000}}},
+	"read":       {args: "[url...]", flags: []flag{{name: "limit", value: "chars", help: "this many characters at most (default 20000)", low: 1, high: 1000000}}},
 	"screenshot": {flags: []flag{{name: "full", help: "the whole page, not only what is in view"}, {name: "jpeg", help: "a JPEG instead of a PNG"}, {name: "out", value: "file", help: "where to write it"}}},
 	"tab":        {args: "number"},
 	"close":      {args: "[number]"},
@@ -215,6 +216,15 @@ func (by *caller) browser(name string, args []string) (r *result, err error) {
 		if open, err = webAddress(open); err != nil {
 			return nil, err
 		}
+	case "read":
+		if len(a.words) > mostBeside {
+			return nil, usage("Give %d addresses at most", mostBeside)
+		}
+		for i, said := range a.words {
+			if a.words[i], err = webAddress(said); err != nil {
+				return nil, err
+			}
+		}
 	case "do": // each of its steps takes its own turn
 		start := a.text("start")
 		if start != "" {
@@ -222,7 +232,7 @@ func (by *caller) browser(name string, args []string) (r *result, err error) {
 				return nil, err
 			}
 		}
-		done, err := workWeb(open, start, a.text("url"), a.text("model"), a.number("max-steps", 60))
+		done, err := workWeb(open, start, a.text("url"), a.text("model"), a.number("max-steps", 60), a.person())
 		return &result{Outcome: done}, err
 	case "wallet":
 		if kind := a.text("use"); kind != "" {
@@ -297,6 +307,10 @@ func (by *caller) browser(name string, args []string) (r *result, err error) {
 			if err := noDialog(t.asking()); err != nil {
 				return err
 			}
+			if name == "read" && len(a.words) > 0 {
+				r, err = t.beside(a.words, a.number("limit", 20000))
+				return err
+			}
 			r, err = t.command(name, open, a, asking)
 		}
 		return err
@@ -339,11 +353,8 @@ func (c *link) open(address string, apart bool) (*result, error) {
 	var t *tab
 	var err error
 	if apart {
-		var made target
-		if made, err = c.newTab(); err == nil {
-			if t, err = c.attach(made); err == nil {
-				err = t.choose()
-			}
+		if t, err = c.newTab(false); err == nil {
+			err = t.choose()
 		}
 	} else if t, err = c.current(true); err == nil {
 		if t.target.URL == "" || t.target.URL == "about:blank" {

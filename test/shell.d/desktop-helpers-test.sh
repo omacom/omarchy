@@ -67,21 +67,43 @@ grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
 pass "omarchy-font-set headless writes the font and touches no session"
 
+# A font Omarchy offers but that isn't installed is downloaded first. One whose
+# package is there but whose family isn't fails, rather than installing forever.
+printf '#!/bin/bash\necho "$*" >>"%s"\n' "$tmp/font-install.log" >"$tmp/bin/omarchy-install-font"
+printf '#!/bin/bash\n[[ ! -e "%s" ]]\n' "$tmp/font-package" >"$tmp/bin/omarchy-pkg-missing"
+chmod +x "$tmp/bin/omarchy-install-font" "$tmp/bin/omarchy-pkg-missing"
+font_set() { HOME="$tmp/home" OMARCHY_PATH="$ROOT" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$1" >/dev/null; }
+font_set "FiraCode Nerd Font" || fail "a font that isn't installed is downloaded"
+[[ $(<"$tmp/font-install.log") == "FiraCode Nerd Font ttf-firacode-nerd FiraCode Nerd Font" ]] ||
+  fail "a font that isn't installed is downloaded from its package" "$(<"$tmp/font-install.log")"
+rm "$tmp/font-install.log"
+! font_set "No Such Font" || fail "a font Omarchy doesn't offer fails"
+touch "$tmp/font-package"
+! font_set "FiraCode Nerd Font" || fail "a font its package doesn't bring fails"
+[[ ! -e $tmp/font-install.log ]] || fail "only a missing font Omarchy offers is downloaded" "$(<"$tmp/font-install.log")"
+pass "omarchy-font-set downloads a font that isn't installed yet"
+
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
-# beside single-width ones, each once.
+# beside single-width ones and the ones to download, each once.
 mkdir -p "$tmp/list-bin"
 cat >"$tmp/list-bin/fc-list" <<'SH'
 #!/bin/bash
 [[ $2 == "-f" && $3 == '%{family[0]}\n' ]] || exit 1
 case $1 in
-:spacing=100) printf '%s\n' "JetBrainsMono Nerd Font" "Noto Color Emoji" "Omarchy" ;;
-:spacing=90) printf '%s\n' "Maple Mono NF CN" "Maple Mono NF CN" ;;
+:spacing=100) printf '%s\n' "JetBrainsMono Nerd Font" "FiraCode Nerd Font" "Noto Color Emoji" "Omarchy" ;;
+:spacing=90) printf '%s\n' "Dual Mono" "Dual Mono" ;;
 esac
 SH
 chmod +x "$tmp/list-bin/fc-list"
-[[ $(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list") == $'JetBrainsMono Nerd Font\nMaple Mono NF CN' ]] ||
-  fail "the font list offers single and dual width monospace fonts once each" "$(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list")"
-pass "the font list offers single and dual width monospace fonts once each"
+font_list=$(OMARCHY_PATH="$ROOT" PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list")
+expected=$({ printf '%s\n' "Dual Mono" "JetBrainsMono Nerd Font"; cut -f1 "$ROOT/default/omarchy/fonts.tsv"; } | sort)
+[[ $font_list == "$expected" ]] || fail "the font list mixes installed monospace fonts with the ones to download, once each" "$font_list"
+pass "the font list mixes installed monospace fonts with the ones to download, once each"
+
+while IFS=$'\t' read -r _ package; do
+  grep -qxF "$package" "$ROOT/default/omarchy/curated.packages" || fail "every font to download installs without a password" "$package"
+done <"$ROOT/default/omarchy/fonts.tsv"
+pass "every font to download installs without a password"
 
 # Stub gsettings and treat foot as not running for omarchy-display-text-size
 # (after omarchy-font-set has run with the original pgrep=0 stub above).
@@ -138,6 +160,7 @@ mkdir "$tmp/clip-bin"
 cat >"$tmp/clip-bin/wl-copy" <<SH
 #!/bin/bash
 type=text/plain
+echo "\$*" >>"$tmp/clip-copies"
 if [[ \$1 == "--type" && -e $tmp/failed-restore ]]; then exit 1; fi
 while (( \$# > 0 )); do [[ \$1 == "--type" ]] && type=\$2; shift; done
 cat >"$tmp/clip"; echo "\$type" >"$tmp/clip-types"
@@ -163,6 +186,8 @@ printf 'image bytes' >"$tmp/clip"; echo image/png >"$tmp/clip-types"
 paste_dictation
 [[ $(<"$tmp/pasted") == "Dictated. " && $(<"$tmp/clip") == "image bytes" && $(<"$tmp/clip-types") == "image/png" ]] ||
   fail "pasted dictation gives back what was copied before" "$(<"$tmp/clip")"
+[[ $(<"$tmp/clip-copies") == $'--sensitive\n--type image/png' ]] ||
+  fail "pasted dictation stays out of the clipboard history" "$(<"$tmp/clip-copies")"
 touch "$tmp/failed-restore"
 paste_dictation || fail "a failed restore does not report a failed paste"
 rm "$tmp/failed-restore"

@@ -10,9 +10,12 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -55,6 +58,7 @@ func TestConfirming(t *testing.T) {
 		{"boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\nOpen https://boardly.com/x1", "", "https://boardly.com/x1"},
 		{"boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\n  Open https://boardly.com/x1", "", "https://boardly.com/x1"},
 		{"boardly.com", "team@boardly.com", "Confirm your email", "<a data-href='https://boardly.com/c/2' href='https://boardly.com/c/1'>Confirm my email</a>", "", "https://boardly.com/c/1"},
+		{"boardly.com", "team@boardly.com", "Confirm your email", "<a href='\r\n https://boardly.com/c?a=1&amp;b=2&region=eu&copy=3 '>Confirm my email</a>", "", "https://boardly.com/c?a=1&b=2&region=eu&copy=3"},
 		{"boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", "", ""},
 		{"boardly.com", "team@boardly.com", "Your code", "Your login code is 482913, do not share it.", "", ""},
 		{"boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", "", ""},
@@ -95,6 +99,23 @@ Content-Type: text/html
 `, "\n", "\r\n")))
 	if !ok || !strings.Contains(l.text, "482913") {
 		t.Errorf("got %q", l.text)
+	}
+}
+
+func TestSenderOf(t *testing.T) {
+	for said, want := range map[string]string{
+		"Boardly <team@boardly.com>":                   "team@boardly.com",
+		"Boardly, Inc. <team@boardly.com>":             "team@boardly.com",
+		"Boardly: Accounts <team@boardly.com>":         "team@boardly.com",
+		"Boardly, Inc. <team..ops@boardly.com>":        "",
+		"x@other.com, Boardly <team@boardly.com>":      "",
+		"Other <x@other.com>, Bo <team@boardly.com>":   "",
+		"Boardly, Inc. <team@boardly.com>, <x@y.com>":  "",
+		"Boardly, team@boardly.com <team@boardly.com>": "",
+	} {
+		if got := senderOf(said); got != want {
+			t.Errorf("%q: got %q, want %q", said, got, want)
+		}
 	}
 }
 
@@ -191,11 +212,13 @@ func TestWaitMail(t *testing.T) {
 	refused("Nothing is expected")
 	filled("Ida@example.com")
 	coded("app.notely.so", second) // not the one from before it was asked for
+	server.Lock()
 	for _, what := range server.asked {
 		if strings.HasPrefix(what, "SELECT") || strings.Contains(what, "FETCH") && !strings.Contains(what, "BODY.PEEK") {
 			t.Errorf("the person's mail must be left unread: %s", what)
 		}
 	}
+	server.Unlock()
 	mailUsed("notely.so")
 	refused("Nothing is expected")
 
@@ -231,4 +254,33 @@ func TestWaitMail(t *testing.T) {
 	account.Port = sealed.Addr().(*net.TCPAddr).Port
 	keep(mailFile, []byte(plain(account)))
 	coded("notely.so", second)
+}
+
+var siteTestSeq atomic.Int64
+
+func TestSiteConcurrent(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/bash\nhost=\"\"\nfor a in \"$@\"; do host=\"$a\"; done\nprintf \"%s\\n\" \"${host#*.}\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "psl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	run := siteTestSeq.Add(1)
+	sharedHost := fmt.Sprintf("shared.race-%d.test", run)
+	sharedWant := fmt.Sprintf("race-%d.test", run)
+	var wg sync.WaitGroup
+	for id := range 16 {
+		wg.Go(func() {
+			if got := site(sharedHost); got != sharedWant {
+				t.Errorf("shared: got %q, want %q", got, sharedWant)
+			}
+			host := fmt.Sprintf("sub.race-%d-%d.test", run, id)
+			want := fmt.Sprintf("race-%d-%d.test", run, id)
+			if got := site(host); got != want {
+				t.Errorf("%s: got %q, want %q", host, got, want)
+			}
+		})
+	}
+	wg.Wait()
 }

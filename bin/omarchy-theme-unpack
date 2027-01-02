@@ -538,21 +538,30 @@ def layout_json(document, directory):
     })
     bar = checked(document.get("bar", {}), {
         "position": SIDE, "background": text("opaque|glassy|none", '"opaque", "glassy" or "none"'),
-        **dict.fromkeys(BAR_SECTIONS, widgets),
+        **dict.fromkeys((*BAR_SECTIONS, "widgets"), widgets),
     }, "bar")
     dock = checked(document.get("dock", {}), {
-        "position": SIDE, "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
+        "position": text("top|bottom|left|right|bar", '"top", "bottom", "left", "right" or "bar"'), "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
         "visibility": text("always|first-app|hidden|off", '"always", "first-app", "hidden" or "off"'),
     }, "dock")
     place = {
         "position": text("(top|bottom)-(left|right)|top|bottom|left|right|center", "a corner, a side or center"),
         "offset": integers(2, -4000, 4000),
     }
+    # The shell reads #aarrggbb.
+    def ink(value):
+        channels = re.search(r"\((\w+)\)", color(value))[1]
+        return "#" + (channels[6:] + channels[:6] if len(channels) == 8 else channels)
+
+    def inks(value):
+        check(not isinstance(value, list) or 1 <= len(value) <= 8, "must be a color or up to 8 of them")
+        return [ink(entry) for entry in value] if isinstance(value, list) else ink(value)
+
     widget = {
         **place,
         "format": WORDS,
         "font": text(r"[\w-][\w .-]*\.(?:ttf|otf|ttc)", "a file in the theme's fonts folder"),
-        "color": lambda value: "#" + (lambda c: c[6:] + c[:6] if len(c) == 8 else c)(re.search(r"\((\w+)\)", color(value))[1]),
+        "color": inks,
         "size": integer(8, 800),
         "image": drawn(directory, 1024),
     }
@@ -576,6 +585,8 @@ def layout_json(document, directory):
         lock.setdefault("layout", "theme")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
+        if bar.pop("widgets", None):
+            warn("bar.widgets is for the user's own bar, and this theme lists its own")
     # null takes away what the user's shell.json has for the same thing.
     for section, key, other in ((bar, "layout", "id"), (bar, "background", "transparent"), (dock, "background", "backdrop"),
                                 (dock, "visibility", "autohide"), (desktop, "icons", "list")):
@@ -600,6 +611,8 @@ WORDS = text(r"[^<>&\x00-\x09\x0b-\x1f]{1,100}", "up to 100 letters, without <, 
 BAR_SECTIONS = {"left": "left", "center_begin": "centerBegin", "center": "center", "center_end": "centerEnd",
                 "right": "right", "tray": "tray"}
 ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browser", "settings", "trash")
+# The roles omarchy-theme-icon-palette works out, for a theme to set itself.
+ICON_COLORS = ("main", "main_end", "mark", "paper", "body", "edge", "ink", "shadow", "contrast", "red", "orange")
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
@@ -643,19 +656,30 @@ def mode_of(colors):
     return "light" if value and sum(bytes.fromhex(value[0])) > 382 else "dark"
 
 
+# Leaves the palette with the names it gives, which the other settings may use.
 def colors_toml(document, mode):
-    lines = [f'mode = "{mode}"'] if mode else []
+    global palette
+    colors = {"mode": mode} if mode else {}
     for key, value in table(document.get("colors", {}), "colors").items():
         if key == "mode" or not re.fullmatch(KEY, key):
             warn(f"unknown setting colors.{key}")
         elif key.startswith("hyprland_") and isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%-]*", value, re.ASCII):
-            lines.append(f'{key} = "{value}"')
+            colors[key] = value
         elif isinstance(value, str) and re.fullmatch(COLOR, value):
             # Some apps take nothing but #rrggbb.
-            lines.append(f'{key} = "#{re.search("[0-9A-Fa-f]{6}", value)[0]}"')
+            colors[key] = f'#{re.search("[0-9A-Fa-f]{6}", value)[0]}'
         else:
             warn(f"colors.{key} must be a color")
-    return "\n".join(lines) + "\n"
+
+    def written():
+        return "".join(f'{key} = "{value}"\n' for key, value in colors.items())
+    with tempfile.TemporaryDirectory() as scratch:
+        write(f"{scratch}/colors.toml", written())
+        palette = read_colors(f"{scratch}/colors.toml", "--all")
+    icons = table(document.get("icons", {}), "icons")
+    for role, value in checked({key: icons[key] for key in icons if key != "name"}, dict.fromkeys(ICON_COLORS, color), "icons").items():
+        colors[f"icon_{role}"] = f'#{re.search("[0-9A-Fa-f]{6}", value)[0]}'
+    return written()
 
 
 # A theme may be kept elsewhere and linked in, and a link is replaced, never
@@ -728,13 +752,11 @@ def neovim(section):
 
 
 def unpack(directory, untrusted, chosen=None):
-    global palette
     document, mode, _ = load(f"{directory}/theme.toml", chosen)
     remove_older_files(directory)
 
     colors = f"{directory}/colors.toml"
     write(colors, colors_toml(document, mode))
-    palette = read_colors(colors, "--all")
     missing = [name for name in HUES if not palette.get(name)]
     if "background" in missing or "foreground" in missing:
         sys.exit("theme.toml: has no [colors] with a background and a foreground")
@@ -787,7 +809,10 @@ def unpack(directory, untrusted, chosen=None):
 
     # What stands in for the user's own pick while the theme is on.
     cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
-    for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout")),
+    # The colors in [icons] are in colors.toml.
+    icons = checked({key: value for key, value in table(document.get("icons", {}), "icons").items() if key == "name"},
+                    {"name": text(r"[\w][\w .+-]{0,99}", "an icon set's name")}, "icons")
+    for file, value in (("cursors", cursors.get("name")), ("icons", icons.get("name")), ("layout", layout.get("layout")),
                         ("fontconfig.conf", theme_fonts(font, titlebar_font))):
         if value:
             write(f"{directory}/unpacked/{file}", value + "\n")
@@ -798,7 +823,7 @@ def unpack(directory, untrusted, chosen=None):
         "screensaver": branding(directory, "screensaver", ()),
     }, "branding")
 
-    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
+    known = {"branding", "cursors", "icons", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
              "bar", "dock", "desktop", "lock", "notifications", "osd"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")

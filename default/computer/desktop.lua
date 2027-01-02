@@ -5,6 +5,7 @@ local env = os.getenv
 hl.config({
   animations = { enabled = false },
   misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
+  ecosystem = { no_update_news = true, no_donation_nag = true },
   -- As in the person's Hyprland. Synced, the cursor would be saved in the desktop's settings at every start,
   -- over the person's own.
   cursor = { sync_gsettings_theme = false },

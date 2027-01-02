@@ -1,6 +1,6 @@
 # Snapdragon Power and Sleep Tuning
 
-Read this before tuning active/idle wattage or deep sleep (`s2idle` / `deep`) on any Qualcomm Snapdragon laptop (`aarch64-qualcomm`: X1 Hamoa/Purwa and X2 Glymur/Mahua/Kalambo). Follow [`install-scripts.md`](install-scripts.md) and [`migrations.md`](migrations.md) alongside this guide when wiring hardware setup leaves and migrations.
+Read this before tuning active/idle wattage or deep sleep (`s2idle` / `deep`) on any Qualcomm Snapdragon laptop (`aarch64-qualcomm`: X1 Hamoa/Purwa and X2 Glymur/Mahua/Kalambo). Follow [`snapdragon-compatibility.md`](snapdragon-compatibility.md) for full board bring-up (firmware extraction, CHIDs, display/GPU, audio, cameras, packaging, and merge order), and [`install-scripts.md`](install-scripts.md) and [`migrations.md`](migrations.md) alongside this guide when wiring hardware setup leaves and migrations.
 
 ## Where Changes Live
 
