@@ -55,7 +55,7 @@ else
 fi
 
 # Run LocalSend in its own systemd service (detached from terminal)
-systemd-run --user --quiet --collect localsend --headless send "${FILE_ARRAY[@]}" || {
+systemd-run --user --quiet --collect --expand-environment=no localsend --headless send "${FILE_ARRAY[@]}" || {
   omarchy-notification-send -g "" -u critical "$(omarchy-i18n share.couldNot)" "LocalSend"
   exit 1
 }
