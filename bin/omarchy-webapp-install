@@ -11,9 +11,15 @@ ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 DESKTOP_DIR="$HOME/.local/share/applications"
 
 safe_icon_name() {
-  printf '%s\n' "$1" \
+  local name
+  name=$(printf '%s\n' "$1" \
     | tr '[:upper:]' '[:lower:]' \
-    | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
+    | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
+  if [[ -n $name ]]; then
+    printf '%s\n' "$name"
+  else
+    printf 'webapp-%s\n' "$(printf '%s' "$1" | sha256sum | cut -c1-12)"
+  fi
 }
 
 prepare_launcher_path() {

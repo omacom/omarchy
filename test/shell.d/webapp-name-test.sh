@@ -100,6 +100,21 @@ run_remove "Example App" >/dev/null
   fail "webapp remove deletes the launcher it installed"
 pass "webapp install and remove round-trip an ordinary name"
 
+run_install "☀" "https://example.com" "$ROOT/icon.png"
+run_install "☂" "https://example.org" "$ROOT/applications/icons/HEY.png"
+sun=$(sed -n 's/^Icon=//p' "$apps_dir/☀.desktop")
+rain=$(sed -n 's/^Icon=//p' "$apps_dir/☂.desktop")
+[[ -n $sun && -n $rain && $sun != "$rain" ]] || fail "symbol-only names get distinct web app icons"
+run_remove "☀"
+[[ ! -e $icons_dir/$sun.png && -f $icons_dir/$rain.png ]] || fail "webapp remove deletes only the chosen icon"
+# Before the fallback name, a local PNG with a symbol-only name had an empty Icon key.
+printf '[Desktop Entry]\nExec=omarchy-launch-webapp https://example.com\nIcon=\n' >"$apps_dir/☀.desktop"
+touch "$icons_dir/.png"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-webapp-remove-all" >/dev/null
+[[ ! -e $icons_dir/$rain.png ]] || fail "webapp remove all cleans up the remaining icon"
+[[ ! -e $icons_dir/.png ]] || fail "webapp remove all cleans up the legacy icon"
+pass "symbol-only web app names keep separate icons through install and removal"
+
 # Anything installed by an older version can still be nested. Removal has to
 # reach it, which a path rebuilt from the displayed name never could.
 mkdir -p "$apps_dir/http:/127.0.0.1:4000"

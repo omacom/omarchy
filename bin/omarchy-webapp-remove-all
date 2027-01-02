@@ -36,6 +36,10 @@ fi
 for file in "${webapp_desktop_files[@]}"; do
   app_name=$(basename "$file" .desktop)
   icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
+  # Older symbol-only launchers stored the icon as .png with an empty Icon key.
+  if [[ -z $icon_name ]] && ! grep -Fxq 'Icon=' "$file"; then
+    icon_name="webapp-$(printf '%s' "$app_name" | sha256sum | cut -c1-12)"
+  fi
   echo "Removing web app: $app_name"
   rm -f "$file"
   rm -f "$ICON_DIR/$icon_name.png" "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
