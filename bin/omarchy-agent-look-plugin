@@ -163,7 +163,7 @@ if [[ ! -s $work/shot.png ]]; then
   [[ -n $problems ]] && echo "$problems" >&2
   exit 1
 fi
-magick "$work/shot.png" -resize '200%' "$out"
+magick "$work/shot.png" -resize '200%' "$out" || exit 1
 read -r size implicit < <(grep -oE 'PREVIEW_SAVED [0-9]+x[0-9]+ [0-9]+x[0-9]+' "$work/log" | cut -d' ' -f2-)
 echo "screenshot: $out"
 echo "widget: $size, shown at 2x on a strip of bar"
