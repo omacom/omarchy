@@ -232,6 +232,11 @@ held || fail "an empty compositor answer keeps the inhibitor"
 write_monitors 'HYPRLAND_INSTANCE_SIGNATURE not set!'
 sync_inhibit || fail "a compositor answer that is not JSON is not an error"
 held || fail "a compositor answer that is not JSON keeps the inhibitor"
+for invalid in '{}' '[{"name":"USB-2"}]' '[{"disabled":false}]'; do
+  write_monitors "$invalid"
+  sync_inhibit || fail "an incomplete monitor reply is not an error"
+  held || fail "an incomplete monitor reply keeps the inhibitor" "$invalid"
+done
 write_monitors "$clamshell"
 pass "a compositor that does not answer changes nothing"
 
