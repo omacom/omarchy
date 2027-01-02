@@ -75,7 +75,8 @@ chmod +x "$fake_bin/snapper"
 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
   bash "$snapshot" create >/dev/null
 
-grep -qFx 'snapper -c root create -c number -d 4.0.0 -p' "$test_tmp/calls.log" ||
+expected_desc="4.0.0 · $(uname -r)"
+grep -qFx "snapper -c root create -c number -d $expected_desc -p" "$test_tmp/calls.log" ||
   fail "snapshot create snapshots each configured subvolume" "$(cat "$test_tmp/calls.log")"
 grep -qFx 'snapper -c root cleanup number' "$test_tmp/calls.log" ||
   fail "snapshot create prunes older snapshots"

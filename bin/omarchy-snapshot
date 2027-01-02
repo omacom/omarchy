@@ -45,6 +45,10 @@ case "$COMMAND" in
 create)
   # The description is just a label, so never let it abort the snapshot.
   DESC="$(omarchy-version 2>/dev/null || echo unknown)"
+  KERNEL="$(uname -r 2>/dev/null || true)"
+  if [[ -n $KERNEL ]]; then
+    DESC="$DESC · $KERNEL"
+  fi
 
   # Get existing snapper config names from CSV output
   mapfile -t CONFIGS < <(sudo snapper --csvout list-configs | awk -F, 'NR>1 {print $1}')
