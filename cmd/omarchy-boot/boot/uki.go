@@ -604,7 +604,7 @@ func (s *Syncer) removeUnusedSplashInitrd() {
 	confs, _ := filepath.Glob(filepath.Join(s.Boot, "loader/entries/*.conf"))
 	for _, conf := range confs {
 		raw, err := os.ReadFile(conf)
-		if err != nil || slices.Contains(strings.Split(string(raw), "\n"), splashInitrdLine) {
+		if err != nil || strings.Contains(string(raw), splashInitrd) {
 			return
 		}
 	}
