@@ -198,6 +198,12 @@ function sectionDevices(lists, section) {
   return []
 }
 
+function adapterIcon(adapter, connectedCount) {
+  if (!adapter || !adapter.enabled) return "󰂲"
+  if (connectedCount > 0) return "󰂱"
+  return "󰂯"
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     deviceLabel: deviceLabel,
@@ -218,6 +224,7 @@ if (typeof module !== "undefined") {
     pendingAction: pendingAction,
     withPendingAction: withPendingAction,
     visibleSections: visibleSections,
-    sectionDevices: sectionDevices
+    sectionDevices: sectionDevices,
+    adapterIcon: adapterIcon
   }
 }

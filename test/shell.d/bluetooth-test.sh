@@ -121,6 +121,11 @@ assert(
   !bluetooth.bluetoothSinkMatchesDevice({ isSink: false, isStream: false, ready: true, name: 'bluez_output.AA_BB_CC_DD_EE_FF.1', properties: {} }, { address: 'AA:BB:CC:DD:EE:FF', name: 'JBL Go 3' }),
   'bluetooth ignores non-sink nodes when matching audio outputs'
 )
+
+assertEqual(bluetooth.adapterIcon(null, 0), '󰂲', 'bluetooth shows disabled icon when adapter is unavailable')
+assertEqual(bluetooth.adapterIcon({ enabled: false }, 0), '󰂲', 'bluetooth shows disabled icon when adapter is off')
+assertEqual(bluetooth.adapterIcon({ enabled: true }, 0), '󰂯', 'bluetooth shows idle icon when adapter is on')
+assertEqual(bluetooth.adapterIcon({ enabled: true }, 1), '󰂱', 'bluetooth shows connected icon when a device is connected')
 JS
 
 # Turning Bluetooth off is an rfkill soft block, not a bluetoothctl power off,
