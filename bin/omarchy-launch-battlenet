@@ -92,4 +92,99 @@ env_args=(
 )
 (( with_mangohud )) && env_args+=(MANGOHUD=1)
 
-env "${env_args[@]}" umu-run "$LAUNCHER"
+# Redraw notification $1 with a progress bar while umu-run downloads GE-Proton.
+# umu logs no progress, so read the size of the partial file it holds open.
+show_download_progress() {
+  local id=$1 title=$2 interval=3 signal monitor pid part archive total="" size percent shown="" bar body="" sent
+  exec {signals}< <(exec gdbus monitor --session --dest org.freedesktop.Notifications)
+  monitor=$!
+  trap 'kill "$monitor" 2>/dev/null; exit' TERM
+
+  while true; do
+    # Stop for good once the notification is closed: another update would bring
+    # it back. The shell also revives one still fading out, so update sparingly.
+    if IFS= read -r -t "$interval" -u "$signals" signal; then
+      if [[ $signal == *"NotificationClosed (uint32 $id,"* ]]; then
+        break
+      fi
+      continue
+    elif (( $? <= 128 )); then
+      break
+    fi
+
+    if [[ -n $body ]]; then
+      sent=$(omarchy-notification-send -p --transient --sticky -r "$id" -g "󰇚" "$title" "$body") || break
+      body="" interval=3
+      # A new id means it was closed as this was sent.
+      if [[ $sent != "$id" ]]; then
+        omarchy-notification-dismiss "$title" || true
+        break
+      fi
+    fi
+
+    part=""
+    for pid in $(pgrep -P $$); do
+      part=$(find "/proc/$pid/fd" -lname '*/GE-Proton*.parts' -print -quit 2>/dev/null) || true
+      [[ -z $part ]] || break
+    done
+    [[ -n $part ]] || continue
+
+    if [[ -z $total ]]; then
+      archive=$(basename "$(readlink "$part")" .parts)
+      [[ $archive =~ ^GE-Proton[0-9]+-[0-9]+ ]] || break
+      total=$(curl -fsIL --max-time 10 "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/${BASH_REMATCH[0]}/$archive" |
+        awk 'tolower($1) == "content-length:" { size = $2 + 0 } END { print size + 0 }') || break
+      (( total > 0 )) || break
+    fi
+
+    size=$(stat -Lc %s "$part" 2>/dev/null) || continue
+    percent=$(( size * 100 / total ))
+    if (( percent > 100 )) || [[ $percent == "$shown" ]]; then
+      continue
+    fi
+    shown=$percent
+    printf -v bar '%*s' $(( percent / 5 )) ""
+    bar=${bar// /█}
+    while (( ${#bar} < 20 )); do bar+="░"; done
+    body=$(omarchy-i18n battlenet.downloadingRuntimeProgress "$bar" "$percent" $(( size / 1000000 )) $(( total / 1000000 )))
+    # Send it on the next pass, right after checking for a close once more.
+    interval=0.1
+  done
+  kill "$monitor" 2>/dev/null || true
+}
+
+# umu-run downloads new GE-Proton and Steam runtime releases before it opens
+# anything, which can take minutes. Follow its log to say so, until it starts
+# the client; the rest of the log passes straight through.
+relay_umu_log() {
+  local line title="" id progress=""
+  while IFS= read -r line; do
+    printf '%s\n' "$line"
+    if [[ $line == "INFO: Downloading "* && -z $title ]]; then
+      title=$(omarchy-i18n battlenet.downloadingRuntime)
+      id=$(omarchy-notification-send -p --transient --sticky -g "󰇚" \
+        "$title" "$(omarchy-i18n battlenet.downloadingRuntimeBody)" </dev/null 2>/dev/null) || true
+      if [[ -n $id ]]; then
+        show_download_progress "$id" "$title" </dev/null >/dev/null 2>&1 &
+        progress=$!
+      fi
+    elif [[ $line == "INFO: Running "* ]]; then
+      break
+    fi
+  done
+  # Let an update in flight finish, so none lands after the dismissal.
+  if [[ -n $progress ]]; then
+    kill "$progress" 2>/dev/null || true
+    wait "$progress" || true
+  fi
+  if [[ -n $title ]]; then
+    omarchy-notification-dismiss "$title" </dev/null >/dev/null 2>&1 || true
+  fi
+  exec cat
+}
+
+if [[ -t 2 ]]; then
+  env "${env_args[@]}" umu-run "$LAUNCHER"
+else
+  env "${env_args[@]}" umu-run "$LAUNCHER" 2> >(relay_umu_log >&2)
+fi
