@@ -1,0 +1,52 @@
+[Unit]
+Description=Omarchy Passkeys Physical Presence Helper
+Requires=omarchy-passkeys-presence.socket
+After=omarchy-passkeys-presence.socket
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/omarchy-passkeys-presence-core --daemon-user omarchy-passkeys
+User=omarchy-passkeys-presence
+Group=omarchy-passkeys-presence
+SupplementaryGroups=input
+UMask=0077
+Restart=on-failure
+RestartSec=2
+LimitCORE=0
+
+# Hardware isolation: only evdev char-input reads and AF_UNIX IPC; zero access
+# to TPM, uhid, vault state, or network.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+DevicePolicy=closed
+DeviceAllow=char-input r
+InaccessiblePaths=-/var/lib/omarchy-passkeys -/run/omarchy-passkeys
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+PrivateIPC=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @swap @reboot @raw-io @module @debug @cpu-emulation @obsolete
+SystemCallErrorNumber=EPERM
