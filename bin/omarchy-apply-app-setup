@@ -111,6 +111,10 @@ setup_xbox_controllers() {
 
   if pacman -Q linux-omarchy-xpadneo xpadneo &>/dev/null; then
     : # Already set up prebuilt, which a pin added since then does not undo.
+  elif pacman -Q linux-omarchy-xpadneo &>/dev/null; then
+    # The signed module is already installed; only the udev rules are missing.
+    # Omarchy's guarded 60-xpadneo.rules stay inert on kernels without hid_xpadneo.
+    pacman -S --noconfirm --needed xpadneo
   elif [[ $kernels == "linux-omarchy" && -n $kernel && $offered == "linux-omarchy=$kernel" ]] && ! $pinned && pacman -Si xpadneo &>/dev/null; then
     # Both packages conflict with xpadneo-dkms, so --ask 4 swaps out a DKMS install in one transaction.
     pacman -S --noconfirm --needed --ask 4 linux-omarchy-xpadneo xpadneo

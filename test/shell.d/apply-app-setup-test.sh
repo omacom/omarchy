@@ -88,6 +88,28 @@ grep -A1 'xpadneo.conf' "$tmp/calls" | grep -Fxq hid_xpadneo && grep -Fxq 'modpr
 grep -q usermod "$tmp/calls" && fail "Xbox setup adds nobody to a group" "$(<"$tmp/calls")"
 pass "Xbox setup loads its module and adds nobody to a group"
 
+# A second kernel must not force a switch to DKMS when the signed module is installed.
+cat >"$tmp/bin/pacman" <<'EOF'
+#!/bin/bash
+case "$*" in
+  -Qqo\ *) printf '%s\n' linux linux-omarchy ;;
+  "-Q linux-omarchy") echo 'linux-omarchy 1:7.3.11-1' ;;
+  "-Si linux-omarchy-xpadneo") echo 'Depends On      : linux-omarchy=1:7.3.11-1' ;;
+  "-Q linux-omarchy-xpadneo xpadneo") exit 1 ;;
+  "-Q linux-omarchy-xpadneo") [[ $XPADNEO_TEST_STATE != "none" ]] ;;
+  -S\ *) echo "pacman $*" >>"${0%/*}/../calls" ;;
+esac
+EOF
+
+XPADNEO_TEST_STATE=module run_function setup_xbox_controllers >/dev/null
+grep -Fxq 'pacman -S --noconfirm --needed xpadneo' "$tmp/calls" && ! grep -q xpadneo-dkms "$tmp/calls" ||
+  fail "prebuilt xpadneo installs only the missing guarded rules" "$(<"$tmp/calls")"
+
+XPADNEO_TEST_STATE=none run_function setup_xbox_controllers >/dev/null
+grep -Fxq 'pacman -S --noconfirm --needed xpadneo-dkms' "$tmp/calls" ||
+  fail "installs without the prebuilt module still use DKMS" "$(<"$tmp/calls")"
+pass "Xbox setup keeps the signed module and installs guarded rules on multi-kernel systems"
+
 echo "sam wheel" >"$tmp/groups"
 run_function add_caller_to_group nordvpn
 [[ $(<"$tmp/calls") == "usermod -aG nordvpn sam" ]] || fail "an administrator joins the VPN's group" "$(<"$tmp/calls")"
