@@ -214,7 +214,7 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
   "$ROOT/bin/omarchy-tui-install" "ExampleTui" "btop" tile icon >/dev/null
 HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
   "$ROOT/bin/omarchy-tui-install" "ExampleTui" "htop" float icon >/dev/null
-grep -Fxq 'Exec=xdg-terminal-exec --app-id=TUI.float -e htop' "$tui_desktop" &&
+grep -Fxq 'Exec=xdg-terminal-exec --app-id=TUI.float -e "htop"' "$tui_desktop" &&
   [[ -x $tui_desktop ]] ||
   fail "tui reinstall replaces the launcher with a complete executable entry" "$(cat "$tui_desktop")"
 rm -f "$tui_desktop"

@@ -58,6 +58,29 @@ desktop_string_escape() {
   printf '%s' "$value"
 }
 
+desktop_exec_command() {
+  # Parse shell-style quoting without executing substitutions or operators.
+  # Each resulting argument gets its own Desktop Entry quoting layer.
+  python3 - "$1" <<'PYTHON'
+import shlex
+import sys
+
+try:
+    arguments = shlex.split(sys.argv[1])
+except ValueError as error:
+    sys.exit(f"Invalid launch command: {error}")
+if not arguments:
+    sys.exit("Launch command must name an executable.")
+
+def quote(argument):
+    for character in ("\\", '"', "`", "$"):
+        argument = argument.replace(character, "\\" + character)
+    return '"' + argument.replace("%", "%%") + '"'
+
+print(" ".join(quote(argument) for argument in arguments), end="")
+PYTHON
+}
+
 icon_name_from_ref() {
   local ref="$1"
   local name
@@ -117,6 +140,9 @@ fi
 
 prepare_launcher_path "$APP_NAME"
 
+# Reject an unmatched quote or empty command before any icon is written.
+command_arguments=$(desktop_exec_command "$APP_EXEC")
+
 if [[ $ICON_REF =~ ^https?:// ]]; then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
   mkdir -p "$ICON_DIR"
@@ -147,7 +173,7 @@ staged_file="$staging_dir/launcher"
 trap 'rm -rf -- "$staging_dir"' EXIT
 
 name_field=$(desktop_string_escape "$APP_NAME")
-exec_field=$(desktop_string_escape "xdg-terminal-exec --app-id=$APP_CLASS -e $APP_EXEC")
+exec_field=$(desktop_string_escape "xdg-terminal-exec --app-id=$APP_CLASS -e $command_arguments")
 icon_field=$(desktop_string_escape "$ICON_VALUE")
 
 cat >"$staged_file" <<EOF
