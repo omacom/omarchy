@@ -151,9 +151,12 @@ grep -q -- "--selected $msg_floating" "$tmpdir/menu.log" || fail "the picker res
 [[ $(cat "$tmpdir/menu-result.json") == "$selection_json" ]] ||
   fail "the picker returns the applied selection to its checkmarks"
 pass "the layout picker saves and restores its selection"
-cycle dwindle scrolling floating
 
-# Nothing saved yet, so the cycle starts from the layout Hyprland reports.
+# Nothing saved yet: the cycle falls back to the long-standing shortcut order,
+# not the picker's listing order, and starts from the layout Hyprland reports.
+rm -f "$home_dir/.local/state/omarchy/workspace-layout-cycle"
+[[ $(cycle) == $'dwindle\nfloating\nscrolling' ]] ||
+  fail "with nothing saved the cycle keeps the shortcut order" "got: $(cycle)"
 : >"$notification_log"
 toggle
 [[ -f $layout_file ]] || fail "workspace layout toggle saves the selected mode"

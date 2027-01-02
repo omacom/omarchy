@@ -35,8 +35,11 @@ contains_mode() {
   esac
 }
 
-cycle=$(read_cycle)
-enabled=${cycle:-$(printf '%s\n' "${layouts[@]}")}
+# The read result gets its own name: assigning to $cycle would replace only
+# element 0 of the cycle array and leave the rest stale. With nothing saved,
+# the shortcut keeps its long-standing order rather than the picker's.
+saved=$(read_cycle)
+enabled=${saved:-$(printf '%s\n' "${cycle[@]}")}
 
 case ${1-} in
   "")
@@ -48,10 +51,10 @@ case ${1-} in
     exit
     ;;
   --resolve)
-    if [[ -z $cycle ]] || contains_mode "$cycle" "${2-}"; then
+    if [[ -z $saved ]] || contains_mode "$saved" "${2-}"; then
       printf '%s\n' "${2-}"
     else
-      printf '%s\n' "${cycle%%$'\n'*}"
+      printf '%s\n' "${saved%%$'\n'*}"
     fi
     exit 0
     ;;
