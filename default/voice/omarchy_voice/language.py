@@ -9,6 +9,7 @@ import unicodedata
 
 
 I18N = Path(__file__).resolve().parents[2] / "i18n"
+UNSPACED_LANGUAGES = frozenset({"ja", "th", "zh"})
 _CODE = re.compile(r"([a-z]{2,3})(?:[-_]([a-z]{2}))?", re.IGNORECASE | re.ASCII)
 _NAME = re.compile("omarchy", re.IGNORECASE)
 # "Omarchy" the way each language writes oh-mah-chee, as the sample on omachee.org says it.
@@ -64,8 +65,25 @@ def is_phrase(text: str, phrases: str) -> bool:
   return normalize_spoken_command(text) in map(normalize_spoken_command, phrases.split("|"))
 
 
+def is_spoken_command(language: str, text: str, phrases: str) -> bool:
+  """Match a complete command, optionally preceded by a greeting or Omi's name."""
+  if is_question(text, language):
+    return False
+  if is_phrase(text, phrases):
+    return True
+
+  prefixes = voice_phrase(language, "voice.commandPrefixes") + "|" + voice_phrase("en", "voice.commandPrefixes")
+  names = set(map(normalize_spoken_command, prefixes.split("|"))) - {""}
+  if not names:
+    return False
+  choices = "|".join(map(re.escape, sorted(names, key=len, reverse=True)))
+  separator = r"\W*" if language.split("-")[0] in UNSPACED_LANGUAGES else r"\W+"
+  words = re.sub(rf"^(?:(?:{choices}){separator})+", "", normalize_spoken_command(text))
+  return is_phrase(words, phrases)
+
+
 def is_local_stop_phrase(language: str, text: str) -> bool:
-  return not is_question(text, language) and is_phrase(text, voice_phrase(language, "voice.stopPhrases"))
+  return is_spoken_command(language, text, voice_phrase(language, "voice.stopPhrases"))
 
 
 @lru_cache

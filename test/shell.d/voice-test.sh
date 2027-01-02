@@ -166,7 +166,7 @@ from omarchy_voice.engine import (
   voice_plugins_dir,
 )
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
-from omarchy_voice.language import voice_phrase
+from omarchy_voice.language import I18N, _catalog, is_local_stop_phrase, voice_phrase
 from omarchy_voice import computer
 from omarchy_voice import hearing, speech
 speech.SPEECH_DIR = hearing.LIBRARY = Path("/nonexistent")  # what is installed here must not decide what is tested
@@ -270,19 +270,25 @@ with patch.dict(os.environ, {"PATH": f"{fake_omarchy}:{os.environ['PATH']}", "FA
 # What a task reads on the screen stays on this machine.
 assert LocalModelBrain("https://example.com/v1", "fixture", "", allow_preview=True, worker=worker).worker is None
 
-from omarchy_voice.language import I18N, _catalog, voice_phrase
-
 # German nouns keep their capitals in the catalog, and Greek has a final sigma.
 for locale in ("de", "el"):
   for phrase in voice_phrase(locale, "voice.newConversationPhrases").split("|"):
     assert _wants_new_conversation(locale, f"Omi, {phrase}."), phrase
     assert not _wants_new_conversation(locale, f"{phrase} tomorrow"), phrase
 
-for locale, name, greeting in (("ru", "Оми", "Эй"), ("ja", "オミ", "ねえ"), ("es-MX", "Omi", "por favor")):
+for locale, name, greeting, joined in (
+  ("en", "Omi", "hey", False), ("ru", "Оми", "Эй", False), ("es-MX", "Omi", "por favor", False),
+  ("ja", "オミ", "ねえ", True), ("zh-CN", "奥米", "请", True), ("th", "โอมิ", "ช่วย", True),
+):
   phrase = voice_phrase(locale, "voice.newConversationPhrases").split("|")[0]
+  stop = voice_phrase(locale, "voice.stopPhrases").split("|")[0]
   with patch.dict(_catalog(I18N / locale / "cli.json"), {"voice.commandPrefixes": f"{name}|{greeting}"}):
     assert _wants_new_conversation(locale, f"{greeting}, {name}, {phrase}.")
     assert _wants_new_conversation(locale, f"Hey Omi, {phrase}.")
+    assert _wants_new_conversation(locale, name + phrase) is joined
+    assert _wants_new_conversation(locale, greeting + name + phrase) is joined
+    assert is_local_stop_phrase(locale, name + stop) is joined
+    assert not is_local_stop_phrase(locale, name + stop + "?")
     assert not _wants_new_conversation(locale, f"{name}x, {phrase}.")
     assert not _wants_new_conversation(locale, f"{name}, {phrase}?")
 
@@ -1647,6 +1653,7 @@ assert _is_session_stop_phrase("Stop.") is True
 assert _is_session_stop_phrase("Okay, stop listening!") is True
 assert _is_session_stop_phrase("Please goodbye") is True
 assert _is_session_stop_phrase("Omi, stop.") is True
+assert not _is_session_stop_phrase("Omi, stop?")
 from omarchy_voice.engine import _VOICE_SWITCH_RE
 assert _VOICE_SWITCH_RE.match("Omi, use a man voice.")
 assert _is_session_stop_phrase("Stop the music") is False
@@ -1682,6 +1689,14 @@ for words, closes in (("Omi, stop.", False), ("Stop listening.", True)):
   stop_eng._run_turn(b"\x00\x04" * 1600, 1, threading.Event())
   assert stop_eng._stop_event.is_set() is closes and stop_eng.worker.busy is closes, words
 assert not stop_called, stop_called
+
+# English fallback must not discard a stop in the requested language as noise.
+with patch.dict(_catalog(I18N / "ja" / "cli.json"), {"voice.commandPrefixes": "オミ"}):
+  cli = StopClient()
+  cli.transcribe = lambda *a, **kw: "オミ" + voice_phrase("ja", "voice.stopPhrases").split("|")[0]
+  eng = VoiceEngine(cli, StopBrain(), FakePlayer(), stop_eng.overlay, requested_language="ja")
+  eng._run_turn(loud, 0, threading.Event())
+  assert eng._stop_event.is_set()
 
 # --- Regression: TTS exception must NOT add unsaid reply to conversation history ---
 err_cli = FakeClient(fail_tts=True)
@@ -2277,7 +2292,6 @@ for language, yes, no in (("de", "Ja", "Nein"), ("es-MX", "Sí", "No"), ("ja", "
   assert accepts_answer(yes, language)
   assert accepts_answer("confirm", language)
   assert not accepts_answer(no, language)
-from omarchy_voice.language import is_local_stop_phrase
 import unicodedata
 
 def stop_word(code):
