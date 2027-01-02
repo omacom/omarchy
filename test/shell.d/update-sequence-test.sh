@@ -66,6 +66,9 @@ fi
 if [[ ${0##*/} == "omarchy-update-analyze-logs" ]]; then
   printf '%s\n' "$*" >"$STEP_LOG.analyze-args"
 fi
+if [[ ${0##*/} == "omarchy-snapshot" && -n ${SNAPSHOT_EXIT:-} ]]; then
+  exit "$SNAPSHOT_EXIT"
+fi
 [[ ${FAILING_STEP:-} != "$step" ]] || exit 1
 STUB
   chmod +x "$stub_bin/$step"
@@ -235,6 +238,164 @@ diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
   fail "a failed AUR update skips later update steps" "$(cat "$test_tmp/order")"
 grep -q "omarchy update aur pkgs" "$test_tmp/err" || fail "the AUR update failure has no retry guidance"
 pass "an AUR failure still finishes the update, offers a reboot and explains how to retry"
+
+# Pre-update Snapper snapshot guard: exit 0 continues normally, exit 127
+# (Snapper absent) skips silently, and any other non-zero exit fails closed
+# unless bypassed with OMARCHY_UPDATE_FORCE=1 or confirmed on an interactive TTY.
+gum_log="$test_tmp/snapshot-gum.log"
+cat >"$stub_bin/gum" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$GUM_LOG"
+if [[ ${1:-} == "confirm" ]]; then
+  exit "${GUM_STATUS:-1}"
+fi
+exit 0
+SH
+chmod +x "$stub_bin/gum"
+
+run_snapshot_case() {
+  : >"$test_tmp/steps"
+  : >"$gum_log"
+  GUM_LOG="$gum_log" \
+    GUM_STATUS="${GUM_STATUS:-1}" \
+    SNAPSHOT_EXIT="${SNAPSHOT_EXIT:-0}" \
+    OMARCHY_UPDATE_FORCE="${OMARCHY_UPDATE_FORCE:-0}" \
+    STEP_LOG="$test_tmp/steps" \
+    OMARCHY_UPDATE_LOGGED=1 \
+    PATH="$stub_bin:$PATH" \
+    "$SUDO_TEST_ROOT/bin/omarchy-update" "$@" >"$test_tmp/out" 2>"$test_tmp/err"
+}
+
+run_snapshot_tty_case() {
+  : >"$test_tmp/steps"
+  : >"$gum_log"
+  : >"$test_tmp/tty.out"
+  GUM_LOG="$gum_log" \
+    GUM_STATUS="${GUM_STATUS:-1}" \
+    SNAPSHOT_EXIT="${SNAPSHOT_EXIT:-1}" \
+    OMARCHY_UPDATE_FORCE="${OMARCHY_UPDATE_FORCE:-0}" \
+    STEP_LOG="$test_tmp/steps" \
+    OMARCHY_UPDATE_LOGGED=1 \
+    PATH="$stub_bin:$PATH" \
+    script -qefc "$(printf '%q ' "$SUDO_TEST_ROOT/bin/omarchy-update" "$@")" "$test_tmp/tty.out" >/dev/null 2>&1
+}
+
+expected_snapshot_failed=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.snapshotFailed 1)
+expected_snapshot_aborted=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.snapshotAborted "OMARCHY_UPDATE_FORCE=1")
+expected_snapshot_forced=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.noSnapshotForced "OMARCHY_UPDATE_FORCE=1")
+expected_snapshot_confirm=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.noSnapshotConfirm)
+expected_no_snapshot=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.noSnapshot)
+
+SNAPSHOT_EXIT=127 run_snapshot_case -y || fail "absent Snapper (exit 127) blocks the update"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "absent Snapper (exit 127) skips update steps" "$(cat "$test_tmp/order")"
+[[ ! -s $test_tmp/err ]] || fail "absent Snapper (exit 127) emits unexpected stderr" "$(cat "$test_tmp/err")"
+pass "absent Snapper (exit 127) skips silently and continues the update"
+
+SNAPSHOT_EXIT=0 run_snapshot_case -y || fail "successful snapshot (exit 0) fails the update"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "successful snapshot (exit 0) skips update steps" "$(cat "$test_tmp/order")"
+[[ ! -s $test_tmp/err ]] || fail "successful snapshot (exit 0) emits unexpected stderr" "$(cat "$test_tmp/err")"
+pass "successful snapshot (exit 0) continues the update normally"
+
+if SNAPSHOT_EXIT=1 run_snapshot_case -y; then
+  fail "failed snapshot in unattended mode (-y) must abort non-zero"
+fi
+! grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
+  fail "failed snapshot in unattended mode (-y) still upgraded packages"
+grep -qF "$expected_snapshot_failed" "$test_tmp/err" ||
+  fail "failed snapshot in unattended mode (-y) does not explain rollback risk" "$(cat "$test_tmp/err")"
+grep -qF "install/config/snapper.sh" "$test_tmp/err" ||
+  fail "failed snapshot in unattended mode (-y) does not point at install/config/snapper.sh" "$(cat "$test_tmp/err")"
+grep -qF "OMARCHY_UPDATE_FORCE=1" "$test_tmp/err" ||
+  fail "failed snapshot in unattended mode (-y) does not mention OMARCHY_UPDATE_FORCE=1" "$(cat "$test_tmp/err")"
+[[ ! -s $gum_log ]] || fail "failed snapshot in unattended mode (-y) must not prompt interactively" "$(cat "$gum_log")"
+pass "failed snapshot in unattended mode (-y) aborts before modifying packages"
+
+if SNAPSHOT_EXIT=1 run_snapshot_case </dev/null; then
+  fail "failed snapshot without a TTY must abort non-zero"
+fi
+! grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
+  fail "failed snapshot without a TTY still upgraded packages"
+[[ ! -s $gum_log ]] || fail "failed snapshot without a TTY must not prompt interactively" "$(cat "$gum_log")"
+pass "failed snapshot without a TTY aborts before modifying packages"
+
+# Verify non-interactive abort still triggers when omarchy-update re-execs itself
+# through script(1), which allocates a fresh PTY for the inner process.
+: >"$test_tmp/steps"
+: >"$gum_log"
+if env -u OMARCHY_UPDATE_LOGGED -u OMARCHY_UPDATE_HAS_TTY \
+  GUM_LOG="$gum_log" \
+  GUM_STATUS=0 \
+  SNAPSHOT_EXIT=1 \
+  OMARCHY_UPDATE_FORCE=0 \
+  STEP_LOG="$test_tmp/steps" \
+  PATH="$stub_bin:$PATH" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update" </dev/null >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "failed snapshot without a TTY through script(1) must abort non-zero"
+fi
+grep -q '^omarchy-snapshot ' "$test_tmp/steps" ||
+  fail "failed snapshot without a TTY through script(1) never reached omarchy-snapshot" "$(cat "$test_tmp/steps")"
+grep -qF "$expected_snapshot_aborted" "$test_tmp/out" ||
+  fail "failed snapshot without a TTY through script(1) did not report snapshot abort" "$(cat "$test_tmp/out")"
+! grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
+  fail "failed snapshot without a TTY through script(1) still upgraded packages"
+[[ ! -s $gum_log ]] || fail "failed snapshot without a TTY through script(1) must not prompt interactively" "$(cat "$gum_log")"
+pass "failed snapshot without a TTY aborts even when re-execed through script(1)"
+
+# Verify redirecting stderr in a real terminal still preserves interactive TTY
+# detection across script(1), since script forwards PTY output to stdout.
+: >"$test_tmp/steps"
+: >"$gum_log"
+: >"$test_tmp/tty.out"
+if env -u OMARCHY_UPDATE_LOGGED -u OMARCHY_UPDATE_HAS_TTY \
+  GUM_LOG="$gum_log" \
+  GUM_STATUS=1 \
+  SNAPSHOT_EXIT=1 \
+  OMARCHY_UPDATE_FORCE=0 \
+  STEP_LOG="$test_tmp/steps" \
+  PATH="$stub_bin:$PATH" \
+  script -qefc "$(printf '%q ' "$SUDO_TEST_ROOT/bin/omarchy-update") 2>$(printf '%q' "$test_tmp/outer-stderr.log")" "$test_tmp/tty.out" >/dev/null 2>&1; then
+  fail "declining the interactive snapshot prompt with redirected stderr must abort non-zero"
+fi
+grep -q '^omarchy-snapshot ' "$test_tmp/steps" ||
+  fail "interactive snapshot check with redirected stderr never reached omarchy-snapshot" "$(cat "$test_tmp/steps")"
+grep -qF "confirm --default=false" "$gum_log" && grep -qF "$expected_snapshot_confirm" "$gum_log" ||
+  fail "redirecting stderr in a terminal suppressed the interactive snapshot prompt" "$(cat "$gum_log")"
+! grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
+  fail "declining the interactive snapshot prompt with redirected stderr still upgraded packages"
+pass "failed snapshot still prompts interactively when stderr is redirected in a terminal"
+
+SNAPSHOT_EXIT=1 OMARCHY_UPDATE_FORCE=1 run_snapshot_case -y ||
+  fail "OMARCHY_UPDATE_FORCE=1 does not bypass a snapshot failure"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "OMARCHY_UPDATE_FORCE=1 skips update steps after snapshot failure" "$(cat "$test_tmp/order")"
+grep -qF "install/config/snapper.sh" "$test_tmp/err" ||
+  fail "forced snapshot bypass does not point at install/config/snapper.sh" "$(cat "$test_tmp/err")"
+grep -qF "$expected_snapshot_forced" "$test_tmp/err" ||
+  fail "forced snapshot bypass does not warn that OMARCHY_UPDATE_FORCE=1 bypassed the failure" "$(cat "$test_tmp/err")"
+pass "failed snapshot with OMARCHY_UPDATE_FORCE=1 warns and continues the update"
+
+if SNAPSHOT_EXIT=1 GUM_STATUS=1 run_snapshot_tty_case; then
+  fail "declining the interactive snapshot prompt must abort non-zero"
+fi
+! grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
+  fail "declining the interactive snapshot prompt still upgraded packages"
+grep -qF "confirm --default=false" "$gum_log" && grep -qF "$expected_snapshot_confirm" "$gum_log" ||
+  fail "interactive snapshot failure does not prompt with gum confirm" "$(cat "$gum_log")"
+pass "failed snapshot on an interactive TTY aborts when the user declines"
+
+SNAPSHOT_EXIT=1 GUM_STATUS=0 run_snapshot_tty_case ||
+  fail "accepting the interactive snapshot prompt should allow the update to continue"
+diff <(expected_steps confirmed) <(steps_run) >"$test_tmp/order" ||
+  fail "accepting the interactive snapshot prompt skips update steps" "$(cat "$test_tmp/order")"
+grep -qF "confirm --default=false" "$gum_log" && grep -qF "$expected_snapshot_confirm" "$gum_log" ||
+  fail "interactive snapshot acceptance did not use the expected gum confirm prompt" "$(cat "$gum_log")"
+grep -qF "$expected_no_snapshot" "$test_tmp/tty.out" ||
+  fail "accepting the interactive snapshot prompt does not log continuing without a snapshot" "$(cat "$test_tmp/tty.out")"
+pass "failed snapshot on an interactive TTY continues when the user confirms"
+
+rm -f "$stub_bin/gum"
 
 # Multiple Hyprland PIDs must not break the deleted-executable reboot check.
 restart_bin="$test_tmp/restart-bin"
