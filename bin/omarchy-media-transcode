@@ -52,6 +52,7 @@ output_path() {
   dir=$(dirname -- "$input")
   base=$(basename -- "$input")
   stem="${base%.*}"
+  [[ -n $stem ]] || stem=$base
 
   printf '%s/%s-%s.%s' "$dir" "$stem" "$resolution" "$format"
 }
