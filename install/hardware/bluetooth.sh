@@ -1,5 +1,11 @@
 systemctl enable bluetooth.service
 
+# A Bluetooth LE scan left running (a passkey page waiting for a phone) would
+# otherwise take the whole radio and break up Bluetooth audio. Before the start
+# below, so an image's first boot already scans at the lower duty; elsewhere it
+# waits for bluetoothd's next start rather than drop a live connection.
+omarchy-apply-bluetooth-scan-duty --no-restart
+
 # An image's first boot runs this after the adapter has brought up (or queued)
 # bluetooth.target, and a target never starts a unit enabled after its start
 # job was made, so Bluetooth would stay off until the next boot. Only there
