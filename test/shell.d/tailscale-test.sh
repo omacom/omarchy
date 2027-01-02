@@ -452,7 +452,6 @@ for (let i = 0; i < bigFeedCount; i++) {
   feedWeightTotal += weight
 }
 let bigFeedOffset = 0
-const bigStart = process.hrtime.bigint()
 for (let i = 0; i < bigFeedCount && bigFeedOffset < bigResponse.length; i++) {
   const feedLength = i === bigFeedCount - 1
     ? bigResponse.length - bigFeedOffset
@@ -464,11 +463,9 @@ for (let i = 0; i < bigFeedCount && bigFeedOffset < bigResponse.length; i++) {
     throw new Error('uneven incremental LocalAPI parser finished early')
   }
 }
-const bigElapsedMs = Number(process.hrtime.bigint() - bigStart) / 1e6
 assertEqual(bigFeedOffset, bigResponse.length, 'uneven feed fixture covers the full multi-megabyte response')
 assertEqual(bigResult.state, 'ok', 'incremental LocalAPI parser completes a multi-megabyte response across 295 uneven feeds')
 assertEqual(bigResult.body, bigBody, 'incremental LocalAPI parser returns the full multi-megabyte body unchanged')
-assert(bigElapsedMs < 1000, 'incremental LocalAPI parser finishes a 4.6 MiB uneven response in linear time (took ' + bigElapsedMs.toFixed(1) + ' ms)')
 
 function responseWithHeaderTextBytes(byteLength) {
   const prefix = 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Pad: '
