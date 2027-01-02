@@ -4,6 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$SHELL_TEST_DIR/agents-core.sh"
+unset OMO_CODING_AGENT_DIR SENPI_CODING_AGENT_DIR OMO_HOME
 unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
 
 test_tmp=$(mktemp -d)
@@ -120,6 +121,8 @@ done
 chmod +x "$mock_bin"/*
 
 export HOME="$test_home"
+printf '#!/bin/bash\n' >"$mock_bin/omo"
+chmod +x "$mock_bin/omo"
 export PATH="$mock_bin:$ROOT/bin:$PATH"
 export OMARCHY_TEST_NOTIFICATION_HISTORY="$notification_history"
 export OMARCHY_TEST_AGENT_OPEN_LOG="$agent_open_log"
@@ -289,6 +292,7 @@ declare -A expected_agents=(
   [muse]="muse"
   [muse-code]="muse"
   [musecode]="muse"
+  [omo]="omo"
 )
 
 # The desktop apps installed on this machine don't decide who gets a launcher.
@@ -547,6 +551,7 @@ assert_launch ori ori code --interactive --prompt "Review this project"
 assert_launch claude env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= claude --permission-mode auto -- "Review this project"
 assert_launch codex env -u CODEX_HOME OMARCHY_AGENT_CODEX_HOME= codex --approve-for-me -- "Review this project"
 assert_launch muse muse --approval-mode never -- "Review this project"
+assert_launch omo omo "Review this project"
 assert_launch crush crush run "Review this project"
 assert_launch grok env -u GROK_HOME OMARCHY_AGENT_GROK_HOME= grok --permission-mode bypassPermissions -- "Review this project"
 assert_launch cursor-agent cursor-agent --yolo --trust agent -- "Review this project"
@@ -1721,6 +1726,23 @@ for noop in omp kimi dsh devin muse openclaw hermes cursor-agent ori local; do
   [[ ! -s $test_tmp/instructions.err ]] ||
     fail "omarchy-agent-instructions is silent on stderr for no-link harness $noop" "$(<"$test_tmp/instructions.err")"
 done
+
+(
+  export HOME="$instructions_home"
+  omarchy-install-omo-cli --now >/dev/null
+  [[ $HOME/.omo/agent/AGENTS.md -ef $HOME/.agents/AGENTS.md ]] ||
+    fail "installing OmO links the shared instructions into its agent directory"
+)
+
+(
+  export HOME="$instructions_home"
+  omarchy-agent-instructions omo >/dev/null
+  [[ $HOME/.omo/agent/AGENTS.md -ef $HOME/.agents/AGENTS.md ]] ||
+    fail "OmO reads the shared instructions from its agent directory"
+  OMO_CODING_AGENT_DIR="$HOME/custom" omarchy-agent-instructions omo >/dev/null
+  [[ $HOME/custom/AGENTS.md -ef $HOME/.agents/AGENTS.md ]] ||
+    fail "OmO reads the shared instructions from a custom agent directory"
+)
 
 HOME="$instructions_home" omarchy-agent-instructions codex crush >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
   fail "omarchy-agent-instructions links valid harnesses" "$(<"$test_tmp/instructions.err")"
