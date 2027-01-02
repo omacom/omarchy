@@ -126,8 +126,8 @@ export default function (pi: ExtensionAPI) {
     label: "Web Fetch",
     description: [
       "Fetch a URL and return its content. HTML pages are converted to Markdown (main content only;",
-      "pass raw: true for the HTML). Text, JSON and other text formats come back as-is, images as images,",
-      "PDFs as their text, and other files are saved to a temp file whose path is returned.",
+      "pass raw: true for the HTML). Text, JSON and other text formats come back as-is, images as images",
+      "and saved to a temp file whose path is returned, PDFs as their text, and other files are saved to a temp file too.",
       "It fetches a URL you already have; use web_search to search the web.",
       `Output is truncated to ${DEFAULT_MAX_LINES} lines or ${formatSize(DEFAULT_MAX_BYTES)};`,
       "the full text is then saved to a temp file whose path is given.",
@@ -202,9 +202,12 @@ export default function (pi: ExtensionAPI) {
       const header = [`URL: ${finalUrl}`, `Status: ${response.status} ${response.statusText}`.trim()];
 
       if (IMAGE_TYPES.has(mimeType) && body.complete && body.bytes.length <= MAX_IMAGE_BYTES && response.ok) {
+        // Saved as well, so an image fetched to keep (a theme's wallpaper) can be copied into place.
+        const savedTo = saveToTemp(fileNameFor(new URL(finalUrl), mimeType), body.bytes);
+        details.savedTo = savedTo;
         return {
           content: [
-            { type: "text" as const, text: header.join("\n") },
+            { type: "text" as const, text: [...header, `Saved to: ${savedTo}`].join("\n") },
             { type: "image" as const, data: body.bytes.toString("base64"), mimeType },
           ],
           details,
