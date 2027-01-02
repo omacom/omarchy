@@ -6,6 +6,7 @@
 # LICENSE the templates ask for, and git init. Then it builds and runs the
 # tests, so the app starts from a project that is known to pass. templates.md
 # stays the one source: this reads it, it carries no copy of its own.
+import argparse
 import datetime
 import os
 import re
@@ -13,11 +14,30 @@ import subprocess
 import sys
 
 here = os.path.dirname(os.path.realpath(__file__))
-args = [a for a in sys.argv[1:] if not a.startswith("--")]
-if not args or not re.fullmatch(r"[a-z][a-z0-9-]*", args[0]):
-    sys.exit("usage: scaffold <name> [<Display Name>] [--no-build]  (name: lowercase letters, digits, dashes)")
-name = args[0]
-display = args[1] if len(args) > 1 else name.replace("-", " ").title()
+parser = argparse.ArgumentParser(description="Write an Omarchy starter app in the current directory.", allow_abbrev=False)
+parser.add_argument("name")
+parser.add_argument("display", nargs="?", metavar="Display Name")
+parser.add_argument("--no-build", action="store_true")
+# A single dash can start a display name, including "-h" or "-40°C".
+argv = sys.argv[1:]
+# argparse treats an option containing a space as a positional display name.
+for arg in argv:
+    if arg == "--":
+        break
+    if arg.startswith("--") and " " in arg:
+        parser.error(f"unrecognized argument: {arg!r}")
+words = [arg for arg in argv if arg != "--no-build"]
+if len(words) == 2 and re.match(r"^-[^-]", words[1]) and not words[0].startswith("-"):
+    argv = (["--no-build"] if "--no-build" in argv else []) + ["--", *words]
+args = parser.parse_intermixed_args(argv)
+name = args.name
+if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
+    parser.error("use a lowercase letter followed by lowercase letters, digits or dashes")
+if name in {"all", "clean", "help", "install", "preinstall", "test"}:
+    parser.error(f"{name} is a reserved CMake target")
+display = args.display if args.display is not None else name.replace("-", " ").title()
+if not display.strip():
+    parser.error("the display name can't be blank")
 # The display name is written into a QML string and a .desktop line as it is.
 if re.search(r'["\\\x00-\x1f]', display):
     sys.exit("scaffold: the display name can't contain quotes, backslashes or line breaks")
@@ -111,7 +131,7 @@ print(f"Wrote {len(written)} files for {name} ({display}):")
 for path in sorted(written):
     print("  " + path)
 
-if "--no-build" not in sys.argv:
+if not args.no_build:
     result = subprocess.run(["bin/test"], capture_output=True, text=True)
     lines = (result.stdout + result.stderr).strip().splitlines()
     # The errors first: a build's last lines are often warnings that came after.
