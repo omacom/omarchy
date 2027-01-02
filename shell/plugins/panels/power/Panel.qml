@@ -14,6 +14,13 @@ Panel {
   // permits — needed for the togglePercentage method below.
   manageIpc: false
   property var batteryInfo: ({})
+  // The power direction the last script snapshot was measured in. The 5s poll
+  // pauses when the panel loses focus, so a snapshot can outlive the direction
+  // it was taken in; the stats rows show its time/rate readings only while the
+  // live direction still matches, and the snapshot is refreshed on the
+  // direction-change event itself.
+  property bool batteryInfoDischarging: false
+  readonly property bool batteryInfoDirectionCurrent: batteryInfoDischarging === discharging
   property var profiles: []
   property string activeProfile: ""
   property int profileIndex: 0
@@ -109,6 +116,11 @@ Panel {
     chargeRateFresh = discharging
     if (discharging) chargeRateSettle.stop()
     else chargeRateSettle.restart()
+    // A plug/unplug changes what the snapshot's time and rate readings mean.
+    // Realign the snapshot on the event even while the focus-gated poll is
+    // paused, so the stats rows realign instead of relabeling the previous
+    // direction's readings. One subprocess per transition, not a poll.
+    if (opened) refreshBatteryInfo()
   }
   Timer {
     id: chargeRateSettle
@@ -252,6 +264,10 @@ Panel {
     // around AC plug/unplug events. Avoids the section collapsing mid-transition.
     if (Object.keys(next).length === 0) return
     batteryInfo = next
+    // Remember the direction the script measured (its own state field, or the
+    // live one when the field is absent) so readings from the other direction
+    // are never shown under this direction's labels.
+    batteryInfoDischarging = next.state !== undefined ? next.state === "discharging" : discharging
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
     }
@@ -565,8 +581,13 @@ Panel {
           Text {
             id: heroPercent
             textFormat: Text.PlainText
-            text: root.reading(root.batteryInfo.percentage)
-              || (root.batteryPresent ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : "—")
+            // The same live UPower reading as the bar fill and the bar button,
+            // so the headline cannot disagree with them while the focus-gated
+            // poll leaves the script snapshot stale. The snapshot stays as the
+            // fallback for when UPower has no reading.
+            text: (root.batteryPresent ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : "")
+              || root.reading(root.batteryInfo.percentage)
+              || "—"
             color: root.bar.foreground
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.displayLarge
@@ -657,11 +678,15 @@ Panel {
             spacing: Style.spacing.labelGap
             InfoPair {
               label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.discharging ? Commons.I18n.t("power.timeLeft") : Commons.I18n.t("power.timeToFull"))
-              value: root.chargeThresholdActive ? (root.reading(root.batteryInfo.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.batteryInfo.time || "—"))
+              // The label follows the live direction; the script's time reading
+              // is only shown while the snapshot was taken in that same
+              // direction, otherwise a cached time-to-full could be relabeled
+              // as time-left (and vice versa) across a plug/unplug.
+              value: root.chargeThresholdActive ? (root.reading(root.batteryInfo.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.batteryInfoDirectionCurrent ? (root.batteryInfo.time || "—") : "—"))
             }
             InfoPair {
               label: root.chargeThresholdActive ? Commons.I18n.t("power.batteryState") : (root.discharging ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
-              value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : root.reading(root.batteryInfo.rate))
+              value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : (root.batteryInfoDirectionCurrent ? root.reading(root.batteryInfo.rate) : "—"))
             }
           }
         }
