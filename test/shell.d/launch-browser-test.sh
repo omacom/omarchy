@@ -255,12 +255,14 @@ rm -f "$notify_log" "$launch_log"
 status=0
 HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
   OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_NOTIFY="$notify_log" \
-  bash "$ROOT/bin/omarchy-launch-webapp" "https://example.test/app" 2>/dev/null || status=$?
+  bash "$ROOT/bin/omarchy-launch-webapp" "https://example.test/app" 2>"$test_tmp/webapp.err" || status=$?
 
 (( status == 1 )) || fail "web app launcher exits 1 when no browser is found" "status: $status"
 [[ ! -e $launch_log ]] || fail "web app launcher starts nothing when no browser is found" "$(cat "$launch_log")"
 grep -F "Web apps need a Chromium-based browser" "$notify_log" >/dev/null ||
   fail "web app launcher asks for a Chromium-based browser" "$(cat "$notify_log" 2>/dev/null)"
+grep -Fq 'need a Chromium-based browser' "$test_tmp/webapp.err" ||
+  fail "web app launcher keeps its missing-browser message"
 pass "web app launcher fails visibly instead of handing uwsm-app an empty command"
 
 # Installs from before Chrome became the default may only have Chromium, and
@@ -269,8 +271,16 @@ launch_webapp() {
   rm -f "$launch_log"
   HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
     OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_NOTIFY="$notify_log" \
-    bash "$ROOT/bin/omarchy-launch-webapp" "https://example.test/app" 2>/dev/null || true
+    bash "$ROOT/bin/omarchy-launch-webapp" "https://example.test/app" "$@" 2>"$test_tmp/webapp.err"
 }
+
+if launch_webapp --ignore-certificate-errors; then
+  fail "launcher refuses a session-wide switch with no browser installed"
+fi
+grep -Fq "refusing" "$test_tmp/webapp.err" ||
+  fail "launcher refuses the switch before looking for a browser"
+pass "launcher checks switches before resolving a browser"
+
 cat >"$XDG_DATA_DIRS/applications/chromium.desktop" <<'EOF'
 [Desktop Entry]
 Exec=chromium %U
@@ -278,6 +288,48 @@ EOF
 launch_webapp
 grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
   fail "a web app falls back to Chromium without Chrome" "$(cat "$launch_log" 2>/dev/null)"
+
+for spelling in --disable-web-security --allow-running-insecure-content \
+  --remote-debugging-port --remote-debugging-address --remote-debugging-pipe \
+  --remote-allow-origins --load-extension --disable-extensions-except \
+  --no-sandbox --disable-site-isolation-trials --disable-gpu-sandbox \
+  "--ignore-certificate-errors" \
+  "-ignore-certificate-errors" \
+  "--no-sandbox=1" \
+  " --ignore-certificate-errors" \
+  "--ignore-certificate-errors " \
+  "  -no-sandbox  "; do
+  if launch_webapp "$spelling"; then
+    fail "launcher refuses $(printf '%q' "$spelling")" "$(cat "$launch_log")"
+  fi
+  [[ ! -e $launch_log ]] || fail "launcher dispatched $spelling"
+  grep -q "refusing" "$test_tmp/webapp.err" ||
+    fail "launcher explains why it refused $(printf '%q' "$spelling")" "$(cat "$test_tmp/webapp.err")"
+done
+pass "launcher refuses session-wide switches, including padded names and alternate spellings"
+
+# Quote each argument so the log distinguishes padding from argument separators.
+cat >"$mock_bin/omarchy-launch-app" <<'SH'
+#!/bin/bash
+printf '%q\n' "$@" >"$OMARCHY_TEST_BROWSER_LAUNCH"
+SH
+
+check_webapp_args() {
+  launch_webapp "$@"
+  diff -u <(printf '%q\n' -- chromium --app=https://example.test/app "$@") "$launch_log" ||
+    fail "web app launcher changed the arguments for $1"
+}
+
+check_webapp_args "--ignore-certificate-errors-spki-list=abc"
+check_webapp_args " --window-size=800,600"
+check_webapp_args "--user-data-dir=$test_tmp/work-profile"
+pass "web app launcher preserves unrelated switches and separate profiles"
+
+check_webapp_args "--user-data-dir=$test_tmp/portal-profile" \
+  --no-proxy-server --disable-extensions --no-first-run --no-default-browser-check \
+  --password-store=basic --disable-features=HttpsUpgrades
+pass "web app launcher preserves the captive portal's isolated launch"
+cp "$mock_bin/systemd-run" "$mock_bin/omarchy-launch-app"
 
 cat >"$XDG_DATA_DIRS/applications/google-chrome.desktop" <<'EOF'
 [Desktop Entry]
