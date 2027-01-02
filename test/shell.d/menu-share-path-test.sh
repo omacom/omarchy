@@ -26,6 +26,14 @@ grep -Fq "${message//%1/"$missing"}" "$tmp/log" || fail "a missing path is named
 pass "a missing path is refused before LocalSend launches"
 
 touch "$tmp/work/note.txt"
+: >"$tmp/log"
+if PATH="$tmp/bin:$ROOT/bin:$PATH" HOME="$tmp/home" LOG="$tmp/log" \
+  "$ROOT/bin/omarchy-menu-share" typo "$tmp/work/note.txt" 2>/dev/null; then
+  fail "an unknown share mode is refused"
+fi
+[[ ! -s $tmp/log ]] || fail "an unknown mode must not launch LocalSend" "$(cat "$tmp/log")"
+pass "an unknown mode does not share the remaining arguments"
+
 share note.txt || fail "a relative path is shared"
 grep -Fqx -- "--user --quiet --collect --expand-environment=no localsend --headless send $tmp/work/note.txt" "$tmp/log" ||
   fail "a relative path reaches LocalSend as an absolute path" "$(cat "$tmp/log")"
