@@ -81,12 +81,12 @@ Panel {
 
   function batteryIcon() {
     var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.batteryIcon(device, UPower.onBattery, upowerStates(), chargeRate.rateFresh, chargeRate.effectiveLimit, chargeRate.atHeldCharge)
   }
 
   function modeLabel() {
     var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    return Model.modeLabel(device, UPower.onBattery, upowerStates(), Commons.I18n.t, chargeRate.rateFresh, chargeRate.effectiveLimit, chargeRate.atHeldCharge)
   }
 
   function profileIcon(name) {
@@ -99,26 +99,19 @@ Panel {
   }
   readonly property bool discharging: {
     var device = UPower.displayDevice
-    return !!(device && device.isPresent && UPower.onBattery)
+    return Model.drawingFromBattery(device, UPower.onBattery, upowerStates())
   }
-  // False from the moment external power arrives until the battery has had
-  // time to report a charge rate measured with it. Some batteries refresh
-  // the rate only every half minute, and until then it reads 0 W.
-  property bool chargeRateFresh: true
-  onDischargingChanged: {
-    chargeRateFresh = discharging
-    if (discharging) chargeRateSettle.stop()
-    else chargeRateSettle.restart()
+  ChargeRate {
+    id: chargeRate
+    device: UPower.displayDevice
+    onBattery: UPower.onBattery
+    states: root.upowerStates()
+    limitState: root.activeChargeLimit
+    limitStart: Number(root.batteryInfo.limit_start || 0) / 100
+    limitEnd: root.chargeLimitFraction
   }
-  Timer {
-    id: chargeRateSettle
-    interval: 90000
-    onTriggered: root.chargeRateFresh = true
-  }
-  readonly property bool chargeThresholdActive: {
-    var device = UPower.displayDevice
-    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
-  }
+
+  readonly property bool chargeThresholdActive: chargeRate.holding
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
 
@@ -130,7 +123,7 @@ Panel {
 
   readonly property bool charging: {
     var d = UPower.displayDevice
-    return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
+    return !!(d && d.isPresent && d.state === UPowerDeviceState.Charging && !root.batteryFlowIdle)
   }
 
   readonly property color batteryFillColor: {
@@ -252,9 +245,7 @@ Panel {
     // around AC plug/unplug events. Avoids the section collapsing mid-transition.
     if (Object.keys(next).length === 0) return
     batteryInfo = next
-    if (!limitProc.running && next.limit_state) {
-      activeChargeLimit = next.limit_state
-    }
+    if (!limitProc.running) activeChargeLimit = next.limit_state || ""
     if (next.limit_supported !== "1" && focusRow !== "profile") {
       focusRow = "profile"
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
@@ -284,7 +275,7 @@ Panel {
     activeProfile = profile
     var idx = profiles.indexOf(profile)
     if (idx >= 0) profileIndex = idx
-    actionProc.command = ["omarchy-powerprofiles-set", root.discharging ? "battery" : "ac", profile]
+    actionProc.command = ["omarchy-powerprofiles-set", UPower.onBattery ? "battery" : "ac", profile]
     actionProc.running = true
   }
 
@@ -342,7 +333,15 @@ Panel {
     }
   }
 
-  onBatteryPresentChanged: if (!batteryPresent) close()
+  onBatteryPresentChanged: {
+    if (batteryPresent) {
+      Qt.callLater(root.refreshBatteryInfo)
+    } else {
+      activeChargeLimit = ""
+      batteryInfo = ({})
+      close()
+    }
+  }
 
   readonly property bool panelAvailable: batteryPresent
   visible: panelAvailable

@@ -65,6 +65,7 @@ grep -Fx $'size\t56Wh' <<<"$shell_output" >/dev/null || fail "battery status rep
 grep -Fx $'time\t2h 37m' <<<"$shell_output" >/dev/null || fail "battery status works the time left out from the draw it shows"
 grep -Fx $'cycles\t212' <<<"$shell_output" >/dev/null || fail "battery status reports native-path cycle count"
 grep -Fx $'threshold\t75-80%' <<<"$shell_output" >/dev/null || fail "battery status reports native-path charge thresholds"
+grep -Fx $'limit_start\t75' <<<"$shell_output" >/dev/null || fail "panel receives the active start threshold from sysfs"
 line_output=$(OMARCHY_TEST_NATIVE_PATH=macsmc-battery OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
 [[ $line_output == *$' '"10.8W"$' / '"56Wh" ]] || fail "a draw signed negative still shows in the status line" "$line_output"
 
@@ -286,6 +287,26 @@ printf '1795760000\n' >"$hwdb_dir/bat-state/top-up-once"
 once_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'limit_state\tonce' <<<"$once_out" >/dev/null || fail "top-up-once marker sets limit_state=once" "$once_out"
 pass "battery status reports health, accurate limit state, and top-up-once"
+
+# The configured range, not the UPower defaults, determines whether a
+# transient pending state after reconnect can be a charge hold.
+pending_dir="$hwdb_dir/pending"
+mkdir "$pending_dir"
+cp -a "$hwdb_dir/bin" "$hwdb_dir/power" "$pending_dir/"
+printf '1\n' >"$pending_dir/power/ACAD/online"
+printf '65\n' >"$pending_dir/power/BAT1/charge_control_start_threshold"
+printf '70\n' >"$pending_dir/power/BAT1/charge_control_end_threshold"
+sed -i 's/discharging/pending-charge/; s/87%/28%/' "$pending_dir/bin/upower"
+pending=$(OMARCHY_POWER_SUPPLY_PATH="$pending_dir/power" OMARCHY_BATTERY_STATE_DIR="$pending_dir/bat-state" PATH="$pending_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tpending-charge' <<<"$pending" >/dev/null || fail "pending far below the limit is not a hold" "$pending"
+grep -Fx $'limit_start\t65' <<<"$pending" >/dev/null && grep -Fx $'limit_end\t70' <<<"$pending" >/dev/null ||
+  fail "active thresholds must not mix with UPower defaults" "$pending"
+pass "a pending charge below the actual range is not a hold"
+printf '80\n' >"$pending_dir/power/BAT1/charge_control_end_threshold"
+sed -i 's/28%/90%/' "$pending_dir/bin/upower"
+paused=$(OMARCHY_POWER_SUPPLY_PATH="$pending_dir/power" OMARCHY_BATTERY_STATE_DIR="$pending_dir/bat-state" PATH="$pending_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tholding' <<<"$paused" >/dev/null || fail "pending above a newly enabled cap is a hold" "$paused"
+pass "a controller can pause above the newly enabled charge limit"
 
 # Sleep drain hook: charge-based battery (voltage_min_design), S0ix wrap guard,
 # and battery-status --shell exposure.
