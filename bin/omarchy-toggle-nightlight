@@ -4,9 +4,35 @@
 # omarchy:args=[--status]
 # omarchy:examples=omarchy toggle nightlight
 
-ON_TEMP=4000
+DEFAULT_ON_TEMP=4000
+MIN_ON_TEMP=1000
 OFF_TEMP=6500
 IDENTITY_TEMP=6000
+SHELL_CONFIG="${HOME}/.config/omarchy/shell.json"
+
+configured_on_temp() {
+  local temp
+
+  [[ -r $SHELL_CONFIG ]] || { printf '%s\n' "$DEFAULT_ON_TEMP"; return; }
+  temp=$(jq -r --argjson min "$MIN_ON_TEMP" --argjson identity "$IDENTITY_TEMP" '
+    if type == "object"
+       and .version == 1
+       and (.nightlight | type) == "object"
+       and (.nightlight.temperature | type) == "number"
+       and (.nightlight.temperature == (.nightlight.temperature | floor))
+       and (.nightlight.temperature >= $min)
+       and (.nightlight.temperature < $identity)
+    then (.nightlight.temperature | floor)
+    else empty
+    end
+  ' "$SHELL_CONFIG" 2>/dev/null) || true
+
+  if [[ -n $temp ]]; then
+    printf '%s\n' "$temp"
+  else
+    printf '%s\n' "$DEFAULT_ON_TEMP"
+  fi
+}
 
 current_temp() {
   local output
@@ -62,7 +88,7 @@ CURRENT_TEMP=$(current_temp)
 if [[ -n $CURRENT_TEMP ]] && (( CURRENT_TEMP < IDENTITY_TEMP )); then
   TARGET_TEMP=$OFF_TEMP
 else
-  TARGET_TEMP=$ON_TEMP
+  TARGET_TEMP=$(configured_on_temp)
 fi
 
 # A freshly-started hyprsunset applies its default temperature at the end of

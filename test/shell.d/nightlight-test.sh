@@ -13,14 +13,25 @@ assertEqual(nightlight.isNightlight(4000), true, 'nightlight reports warm temper
 assertEqual(nightlight.isNightlight(5999), true, 'nightlight reports warmer-than-identity values as enabled')
 assertEqual(nightlight.isNightlight(6000), false, 'nightlight reports identity temperature as disabled')
 assertEqual(nightlight.isNightlight(null), false, 'nightlight reports unknown temperature as disabled')
+assertEqual(nightlight.temperatureFromConfig(5500), 5500, 'nightlight accepts configured temperature in range')
+assertEqual(nightlight.temperatureFromConfig(1000), 1000, 'nightlight accepts minimum configured temperature')
+assertEqual(nightlight.temperatureFromConfig(5999), 5999, 'nightlight accepts maximum configured temperature')
+assertEqual(nightlight.temperatureFromConfig(999), 4000, 'nightlight falls back for temperature below 1000K')
+assertEqual(nightlight.temperatureFromConfig(6000), 4000, 'nightlight falls back for identity temperature')
+assertEqual(nightlight.temperatureFromConfig(6500), 4000, 'nightlight falls back for daylight temperature')
+assertEqual(nightlight.temperatureFromConfig(5500.5), 4000, 'nightlight falls back for fractional temperature')
+assertEqual(nightlight.temperatureFromConfig('5500'), 4000, 'nightlight falls back for string temperature')
+assertEqual(nightlight.temperatureFromConfig(null), 4000, 'nightlight falls back for null temperature')
+assertEqual(nightlight.temperatureFromConfig(undefined), 4000, 'nightlight falls back for missing temperature')
 JS
 
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
-mkdir -p "$TMPDIR/bin"
+mkdir -p "$TMPDIR/bin" "$TMPDIR/home/.config/omarchy"
 STATE="$TMPDIR/hyprsunset-temp"
 SHELL_LOG="$TMPDIR/omarchy-shell-log"
+SHELL_CONFIG="$TMPDIR/home/.config/omarchy/shell.json"
 
 cat >"$TMPDIR/bin/hyprctl" <<'SH'
 #!/bin/bash
@@ -56,6 +67,7 @@ SH
 chmod +x "$TMPDIR/bin/hyprctl" "$TMPDIR/bin/pgrep" "$TMPDIR/bin/omarchy-shell"
 
 nightlight_cli() {
+  HOME="$TMPDIR/home" \
   PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
   HYPRSUNSET_STATE="$STATE" \
   OMARCHY_SHELL_LOG="$SHELL_LOG" \
@@ -107,6 +119,44 @@ pass "nightlight toggle warms the screen from hyprsunset's default"
 rg -F '(temp === dayTemperature ? " && hyprctl hyprsunset identity" : "")' "$ROOT/shell/plugins/services/nightlight/Service.qml" >/dev/null ||
   fail "nightlight service resets to the identity matrix when turning off"
 pass "nightlight service resets to the identity matrix when turning off"
+
+printf '{"version":1,"nightlight":{"temperature":5500}}\n' >"$SHELL_CONFIG"
+printf '6500\n' >"$STATE"
+nightlight_cli >/dev/null
+[[ $(<"$STATE") == 5500 ]] || fail "nightlight toggle uses nightlight.temperature from shell.json" "$(<"$STATE")"
+pass "nightlight toggle uses nightlight.temperature from shell.json"
+
+nightlight_cli >/dev/null
+[[ $(<"$STATE") == 6500 && $(<"$STATE.identity") == "true" ]] ||
+  fail "nightlight toggle still restores 6500K and identity with custom temperature" "$(<"$STATE")"
+pass "nightlight toggle still restores 6500K and identity with custom temperature"
+
+for valid_temp in 1000 5999; do
+  printf '{"version":1,"nightlight":{"temperature":%s}}\n' "$valid_temp" >"$SHELL_CONFIG"
+  printf '6500\n' >"$STATE"
+  nightlight_cli >/dev/null
+  [[ $(<"$STATE") == "$valid_temp" ]] || fail "nightlight toggle accepts boundary temperature $valid_temp" "$(<"$STATE")"
+done
+pass "nightlight toggle accepts 1000K and 5999K boundary temperatures"
+
+for invalid_json in \
+  '{"nightlight":{"temperature":5500}}' \
+  '{"version":2,"nightlight":{"temperature":5500}}' \
+  '{"version":"1","nightlight":{"temperature":5500}}' \
+  '{"version":1,"nightlight":{"temperature":999}}' \
+  '{"version":1,"nightlight":{"temperature":6000}}' \
+  '{"version":1,"nightlight":{"temperature":5500.5}}' \
+  '{"version":1,"nightlight":{"temperature":"5500"}}' \
+  '{"version":1,"nightlight":5500}' \
+  '{invalid'
+do
+  printf '%s\n' "$invalid_json" >"$SHELL_CONFIG"
+  printf '6500\n' >"$STATE"
+  nightlight_cli >/dev/null
+  [[ $(<"$STATE") == 4000 ]] || fail "nightlight toggle falls back to 4000K for $invalid_json" "$(<"$STATE")"
+done
+rm -f "$SHELL_CONFIG"
+pass "nightlight toggle falls back to 4000K for invalid shell.json values"
 
 # hyprsunset reports its age through ps. A boot still in progress applies its
 # default temperature on the first wait, overriding whatever was set before.

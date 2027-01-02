@@ -57,7 +57,20 @@ profile {
 }
 ```
 
-Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~/.config/hypr/autostart.lua`. The 4000K/6500K pair used by the toggle is fixed, so _Setup > Config > Hyprsunset_ is also where you go if you want a different temperature.
+Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~/.config/hypr/autostart.lua`.
+
+To change the temperature the toggle warms the screen to, add a top-level `nightlight` block to `~/.config/omarchy/shell.json`:
+
+```json
+{
+  "version": 1,
+  "nightlight": {
+    "temperature": 5500
+  }
+}
+```
+
+Valid values are whole numbers from 1000 to 5999; anything else falls back to 4000K. Toggling night light off always returns to 6500K.
 
 ### Do not disturb
 
