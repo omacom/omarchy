@@ -841,15 +841,18 @@ grep -qx 'set org.gnome.desktop.interface icon-theme Adwaita' "$PI_TMPDIR/gsetti
 pass "gnome sync gives every theme the Adwaita icons"
 
 qt_home="$PI_TMPDIR/qt-home"
-mkdir -p "$qt_home/.local/state/omarchy/current/theme" "$qt_home/dotfiles" "$qt_home/.config/qtengine"
-jq '.theme.font.family = "Inter"' "$ROOT/config/qtengine/config.json" >"$qt_home/dotfiles/qtengine.json"
-ln -s "$qt_home/dotfiles/qtengine.json" "$qt_home/.config/qtengine/config.json"
+mkdir -p "$qt_home/.local/state/omarchy/current/theme" "$qt_home/dotfiles" "$qt_home/.config/qt6ct"
+# A dotfiles-managed qt6ct config with a non-Omarchy icon theme: the sync must
+# write through the symlink and change only the icon theme.
+sed 's/^icon_theme=.*/icon_theme=Yaru-blue/' "$ROOT/config/qt6ct/qt6ct.conf" >"$qt_home/dotfiles/qt6ct.conf"
+ln -s "$qt_home/dotfiles/qt6ct.conf" "$qt_home/.config/qt6ct/qt6ct.conf"
 
-jq '.theme.iconTheme = "Yaru-blue"' "$qt_home/dotfiles/qtengine.json" >"$qt_home/dotfiles/qtengine.tmp" && mv "$qt_home/dotfiles/qtengine.tmp" "$qt_home/dotfiles/qtengine.json"
-HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" "$ROOT/bin/omarchy-theme-set-qt"
-[[ -L $qt_home/.config/qtengine/config.json ]] || fail "qt sync writes through a symlinked config"
-jq -e '.theme.iconTheme == "Adwaita" and .theme.font.family == "Inter"' "$qt_home/dotfiles/qtengine.json" >/dev/null ||
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-qt"
+[[ -L $qt_home/.config/qt6ct/qt6ct.conf ]] || fail "qt sync writes through a symlinked config"
+grep -qx 'icon_theme=Adwaita' "$qt_home/dotfiles/qt6ct.conf" ||
   fail "qt sync changes only the icon theme in the user's config, to Adwaita"
+grep -qx 'style=Fusion' "$qt_home/dotfiles/qt6ct.conf" ||
+  fail "qt sync leaves the rest of the qt6ct config alone"
 pass "qt sync changes only the icon theme in the user's config, to Adwaita"
 
 cat >"$FAKE_BIN/omarchy-cmd-present" <<'EOF'
