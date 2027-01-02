@@ -13,6 +13,10 @@ hl.config({
       border_active = active_border_color,
       border_inactive = inactive_border_color,
     },
+    groupbar = {
+      gradient_rounding = 6,
+      gradient_rounding_power = 3,
+    },
   },
   decoration = {
     rounding = 6,
