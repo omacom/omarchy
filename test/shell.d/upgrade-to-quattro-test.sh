@@ -335,3 +335,15 @@ keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM when greetd's co
 login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
+
+# Apply the upgrade's system-auth edits both before and after the lockout repair.
+pam_edits=$(awk -F"'" '/as_root sed -i .*\/etc\/pam.d\/system-auth$/ { print $2 }' "$upgrade_to_quattro")
+original_pam='auth required pam_faillock.so preauth silent deny=10 unlock_time=120
+auth [default=die] pam_faillock.so authfail deny=10 unlock_time=120
+auth sufficient pam_faillock.so authsucc'
+repaired_pam=${original_pam/preauth silent/preauth}
+for pam in "$original_pam" "$repaired_pam"; do
+  result=$(sed "$pam_edits" <<<"$pam")
+  [[ $result == "$repaired_pam" ]] || fail "upgrade makes and keeps the lockout visible" "$result"
+done
+pass "upgrade makes and keeps the lockout visible"
