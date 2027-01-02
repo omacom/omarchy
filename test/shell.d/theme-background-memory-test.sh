@@ -14,6 +14,16 @@ current_state="$test_home/.local/state/omarchy/current"
 background_state="$test_home/.local/state/omarchy/theme-backgrounds"
 mkdir -p "$test_home" "$runtime_dir"
 
+printf '#!/bin/bash\necho "$1" >"$HOME/opened"\n' >"$test_tmp/folio"
+chmod +x "$test_tmp/folio"
+open_backgrounds() {
+  HOME="$test_home" PATH="$test_tmp:$PATH" "$ROOT/bin/omarchy-theme-bg-install"
+}
+
+if open_backgrounds 2>/dev/null || [[ -e $test_home/opened ]]; then
+  fail "background install waits for a current theme before opening Files"
+fi
+
 # The stills ship from omarchy-themes-backgrounds, so the themes take theirs
 # from a packaged tree here, sharing one filename between them.
 packaged="$test_tmp/packaged"
@@ -80,7 +90,10 @@ pass "reapplying a theme with an external background falls back to the first ima
 set_theme "$theme_a"
 user_background_dir="$test_home/.config/omarchy/backgrounds/$theme_a"
 user_background="$user_background_dir/$theme_a_first"
-mkdir -p "$user_background_dir"
+open_backgrounds
+[[ -d $user_background_dir && $(<"$test_home/opened") == "$user_background_dir" ]] ||
+  fail "background install creates and opens the current theme's folder"
+pass "background install opens only the current theme's folder"
 cp "${theme_a_backgrounds[0]}" "$user_background"
 ln -nsf "$user_background" "$current_state/background"
 set_theme "$theme_b"
