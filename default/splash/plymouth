@@ -62,6 +62,119 @@ unlocked_elsewhere() {
   printf '%s\n' "$1" >"$run/unlocked.new" && mv "$run/unlocked.new" "$run/unlocked"
 }
 
+# Whether this machine is a laptop (ACPI lid, SW_LID input switch, or laptop
+# DMI / device-tree chassis type), so unattended auto-poweroff never triggers
+# on desktops or servers.
+is_laptop() {
+  local acpi_lid=${OMARCHY_SPLASH_ACPI_LID:-/proc/acpi/button/lid}
+  local input_class=${OMARCHY_SPLASH_INPUT_CLASS:-/sys/class/input}
+  local dmi_chassis=${OMARCHY_SPLASH_DMI_CHASSIS:-/sys/class/dmi/id/chassis_type}
+  local dt_chassis=${OMARCHY_SPLASH_DT_CHASSIS:-/sys/firmware/devicetree/base/chassis-type}
+  local state switches line word part chassis
+
+  for state in "$acpi_lid"/*/state; do
+    [ -e "$state" ] && return 0
+  done
+
+  for switches in "$input_class"/*/capabilities/sw; do
+    [ -r "$switches" ] || continue
+    IFS= read -r line <"$switches" 2>/dev/null || continue
+    word=""
+    for part in $line; do
+      word=$part
+    done
+    case $word in
+      "" | *[!0-9a-fA-F]*) continue ;;
+      *[13579bdfBDF]) return 0 ;;
+    esac
+  done
+
+  chassis=""
+  if [ -r "$dmi_chassis" ]; then
+    IFS= read -r chassis <"$dmi_chassis" 2>/dev/null || true
+  fi
+  case $chassis in
+    8 | 9 | 10 | 11 | 14 | 30 | 31 | 32) return 0 ;;
+  esac
+
+  chassis=""
+  if [ -r "$dt_chassis" ]; then
+    chassis=$(tr -d '\0\r\n' <"$dt_chassis" 2>/dev/null) || true
+  fi
+  case $chassis in
+    laptop | tablet | convertible | handset) return 0 ;;
+  esac
+
+  return 1
+}
+
+# Whether an ACPI lid switch currently reports closed.
+lid_closed() {
+  local acpi_lid=${OMARCHY_SPLASH_ACPI_LID:-/proc/acpi/button/lid}
+  local state line
+
+  for state in "$acpi_lid"/*/state; do
+    [ -r "$state" ] || continue
+    IFS= read -r line <"$state" 2>/dev/null || continue
+    case $line in
+      *closed*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# Whether an external display connector is connected, so clamshell boots stay
+# awake while docked.
+external_monitor_connected() {
+  local drm=${OMARCHY_SPLASH_DRM:-/sys/class/drm}
+  local status_file status
+
+  for status_file in "$drm"/card*-*/status; do
+    [ -r "$status_file" ] || continue
+    case $status_file in
+      *-eDP-* | *-LVDS-* | *-DSI-* | *-Unknown-* | *-Writeback-*) continue ;;
+    esac
+    IFS= read -r status <"$status_file" 2>/dev/null || continue
+    [ "$status" = connected ] && return 0
+  done
+  return 1
+}
+
+# Whether any external power source reports online. When no power_supply driver
+# is loaded in the initramfs (for instance on Qualcomm laptops whose battmgr
+# loads after root unlock), this returns false so the laptop safety net still
+# applies.
+on_external_power() {
+  local power_supply=${OMARCHY_SPLASH_POWER_SUPPLY:-/sys/class/power_supply}
+  local supply type online
+
+  for supply in "$power_supply"/*; do
+    [ -r "$supply/type" ] && [ -r "$supply/online" ] || continue
+    IFS= read -r type <"$supply/type" 2>/dev/null || continue
+    case $type in
+      Mains | USB | Wireless)
+        IFS= read -r online <"$supply/online" 2>/dev/null || continue
+        [ "$online" = 1 ] && return 0
+        ;;
+    esac
+  done
+  return 1
+}
+
+# Powers off the initramfs safely (nothing is mounted read-write yet) when a
+# laptop sits unattended at the unlock prompt.
+unattended_poweroff() {
+  local init_comm=${OMARCHY_SPLASH_INIT_COMM:-/proc/1/comm}
+  local power_button=${OMARCHY_SPLASH_POWER_BUTTON:-/usr/lib/omarchy-splash/power-button}
+  local comm=""
+
+  [ -r "$init_comm" ] && IFS= read -r comm <"$init_comm" 2>/dev/null || true
+  [ "$comm" = init ] || return 1
+  [ -x "$power_button" ] || return 1
+  "$power_button"
+  return 0
+}
+
 # Waits for the splash to show a window. It may first wait up to 8 seconds
 # for a display, then needs a moment to start sway and Quickshell. There is no
 # file watcher in the initramfs, so it looks every tenth of a second.
@@ -106,6 +219,16 @@ console() {
 
 ask_for_password() {
   local command="" tries=0 id="" status reply answer
+  local laptop=0 idle=0 closed=0
+  local lid_timeout=${OMARCHY_SPLASH_LID_TIMEOUT:-15}
+  local idle_timeout=${OMARCHY_SPLASH_IDLE_TIMEOUT:-300}
+
+  case $lid_timeout in
+    "" | *[!0-9]*) lid_timeout=15 ;;
+  esac
+  case $idle_timeout in
+    "" | *[!0-9]*) idle_timeout=300 ;;
+  esac
 
   while [ $# -gt 0 ]; do
     case $1 in
@@ -127,6 +250,8 @@ ask_for_password() {
     console "$command" "$tries"
     return
   fi
+
+  is_laptop && laptop=1
 
   rm -f "$run/result"
   mkfifo -m 0600 "$run/result"
@@ -155,6 +280,8 @@ ask_for_password() {
     # read drops what it has read when its time runs out, and an answer cut
     # short would leave the boot waiting forever.
     status=""
+    idle=0
+    closed=0
     while [ -z "$status" ]; do
       if read -r -t 1 -n 1 -u 3 _; then
         read -r -u 3 reply answer
@@ -167,6 +294,26 @@ ask_for_password() {
         rm -f "$run/request" "$run/result" "$run/answering"
         console "$command" "$tries"
         return
+      elif [ "$laptop" = 1 ] && ! answering "$id"; then
+        if external_monitor_connected || on_external_power; then
+          idle=0
+          closed=0
+        else
+          idle=$((idle + 1))
+          if lid_closed; then
+            closed=$((closed + 1))
+          else
+            closed=0
+          fi
+          if { [ "$lid_timeout" -gt 0 ] && [ "$closed" -ge "$lid_timeout" ]; } ||
+             { [ "$idle_timeout" -gt 0 ] && [ "$idle" -ge "$idle_timeout" ]; }; then
+            if unattended_poweroff; then
+              exec 3>&-
+              rm -f "$run/request" "$run/result" "$run/answering"
+              return 1
+            fi
+          fi
+        fi
       fi
     done
 
