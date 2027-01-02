@@ -42,6 +42,12 @@ cat >"$tmp_dir/timedatectl" <<'EOF'
 printf '%s\n' UTC Europe/Copenhagen America/Chicago Asia/Shanghai Europe/Warsaw
 EOF
 
+# The form as a machine with no platform package has it, whatever this one has.
+setup_form=${SETUP_FORM_SOURCE:-$ROOT/install/provisioning/setup-form.sh}
+cp "$(dirname -- "$setup_form")/language-defaults.json" "$tmp_dir"
+export SETUP_FORM_SOURCE="$tmp_dir/setup-form.sh"
+platform_root_copy "$setup_form" "$SETUP_FORM_SOURCE" "$tmp_dir/platform"
+
 # Calls one prompt bare under `set -euo pipefail` — the shape that makes the
 # status capture load-bearing. A cancelled prompt is a failing assignment, so a
 # regression to a plain `status=$?` kills the shell before the function can
@@ -53,7 +59,7 @@ cat >"$tmp_dir/driver" <<'EOF'
 set -euo pipefail
 set -T
 
-source "${SETUP_FORM_SOURCE:-$ROOT/install/provisioning/setup-form.sh}"
+source "$SETUP_FORM_SOURCE"
 
 notice() { printf '%s\n' "$1" >>"$NOTICES"; }
 
@@ -135,7 +141,7 @@ actual notices:   $actual"
 }
 
 # The contract both callers read, and the ordering the shared list exists to keep
-source "${SETUP_FORM_SOURCE:-$ROOT/install/provisioning/setup-form.sh}"
+source "$SETUP_FORM_SOURCE"
 
 ((OMARCHY_FORM_BACK == 1)) || fail "Esc reports status 1"
 ((OMARCHY_FORM_SIGNAL == 130)) || fail "Ctrl+C reports status 130"
@@ -160,6 +166,19 @@ for selection in 'French|fr-latin1' 'French (Switzerland)|fr_CH-latin1'; do
   [[ $(field keyboard) == "$keymap" ]] || fail "$label loads the console map that types its accented letters"
 done
 pass "French takes the latin1 console maps that type its accented letters"
+
+mkdir "$tmp_dir/platform"
+printf '%s\n' '# UK' '' 'uk apple-uk gb mac' >"$tmp_dir/platform/keymaps"
+run_prompt omarchy_prompt_keyboard "0:English (UK)"
+assert_status 0 "a layout the platform has a keymap for can be selected"
+[[ $(field keyboard) == "apple-uk" && $(field keyboard_label) == "English (UK)" ]] ||
+  fail "the platform's keymap stands in under the same label" "$(<"$tmp_dir/out")"
+run_prompt omarchy_prompt_keyboard "0:German"
+[[ $(field keyboard) == "de-latin1" ]] || fail "a layout the platform does not list keeps its keymap" "$(<"$tmp_dir/out")"
+rm -r "$tmp_dir/platform"
+run_prompt omarchy_prompt_keyboard "0:English (UK)"
+[[ $(field keyboard) == "uk" ]] || fail "a machine without platform keymaps keeps the form's" "$(<"$tmp_dir/out")"
+pass "the platform's keymap replaces the form's only for the layouts it lists"
 
 OMARCHY_FORM_KEYBOARD_DEFAULT="Chinese (Simplified, Pinyin)" run_prompt omarchy_prompt_keyboard "0:Chinese (Simplified, Pinyin)"
 assert_status 0 "a preset keyboard prompt succeeds"
@@ -405,11 +424,11 @@ pass "language Esc and Ctrl+C preserve the previous selection"
   # A layout named before the form is loaded is a preset, the caller's ahead of the media's.
   printf 'KEYBOARD=English (US, Dvorak)\n' >"$tmp_dir/language-presets"
   unset OMARCHY_FORM_KEYBOARD_DEFAULT
-  OMARCHY_FORM_DEFAULTS="$tmp_dir/language-presets" source "${SETUP_FORM_SOURCE:-$ROOT/install/provisioning/setup-form.sh}"
+  OMARCHY_FORM_DEFAULTS="$tmp_dir/language-presets" source "$SETUP_FORM_SOURCE"
   omarchy_form_use_language de
   [[ $OMARCHY_FORM_KEYBOARD_DEFAULT == "English (US, Dvorak)" ]] || fail "the media keyboard preset beats the language default"
   OMARCHY_FORM_KEYBOARD_DEFAULT=Japanese
-  OMARCHY_FORM_DEFAULTS="$tmp_dir/language-presets" source "${SETUP_FORM_SOURCE:-$ROOT/install/provisioning/setup-form.sh}"
+  OMARCHY_FORM_DEFAULTS="$tmp_dir/language-presets" source "$SETUP_FORM_SOURCE"
   omarchy_form_use_language de
   [[ $OMARCHY_FORM_KEYBOARD_DEFAULT == "Japanese" ]] || fail "the caller's keyboard preset beats the media's and the language's" "$OMARCHY_FORM_KEYBOARD_DEFAULT"
 )

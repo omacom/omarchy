@@ -114,11 +114,22 @@ Tajik|tj_alt-UTF8
 Turkish|trq
 Ukrainian|ua'
 
+# A platform package can name keymaps for its own keyboards, one line per layout:
+# "<keymap in the list above> <its keymap> <XKB layout> <XKB variant>", such as
+# "uk apple-uk gb mac". Both tables are empty without such a package.
+declare -gA OMARCHY_PLATFORM_KEYMAPS=() OMARCHY_PLATFORM_XKB=()
+while read -r omarchy_form_keymap omarchy_form_platform omarchy_form_xkb; do
+  OMARCHY_PLATFORM_KEYMAPS[$omarchy_form_keymap]=$omarchy_form_platform
+  OMARCHY_PLATFORM_XKB[$omarchy_form_platform]=$omarchy_form_xkb
+done < <(awk '{ sub(/\r$/, "") } NF == 4 && $1 !~ /^#/' /usr/share/omarchy-platform/keymaps 2>/dev/null)
+unset omarchy_form_keymap omarchy_form_platform omarchy_form_xkb
+
 # The XKB layout for each keymap in the list above that systemd's kbd-model-map
 # lacks. The values come from the kbd-model-map rows of the nearest keymaps.
 # kbd's cz is QWERTY, and bg-cp1251 is phonetic. A non-Latin layout keeps US as
-# its second layout, so the shared password stays typeable. Prints "layout
-# variant options" with "-" for an empty field, or returns 1 for other keymaps.
+# its second layout, so the shared password stays typeable. The platform names
+# the layout of its own keymaps. Prints "layout variant options" with "-" for an
+# empty field, or returns 1 for other keymaps.
 omarchy_keymap_xkb_extra() {
   local layout variant=- options=- switch=grp:shifts_toggle,grp_led:scroll
   case $1 in
@@ -130,7 +141,10 @@ omarchy_keymap_xkb_extra() {
     no-latin1) layout=no ;;
     pl) layout=pl ;;
     ua) layout=ua,us options=$switch ;;
-    *) return 1 ;;
+    *)
+      [[ -n $1 && -n ${OMARCHY_PLATFORM_XKB[$1]:-} ]] || return 1
+      read -r layout variant <<<"${OMARCHY_PLATFORM_XKB[$1]}"
+      ;;
   esac
   printf '%s %s %s\n' "$layout" "$variant" "$options"
 }
@@ -272,6 +286,7 @@ omarchy_prompt_keyboard() {
   done <<<"$OMARCHY_KEYBOARD_LAYOUTS"
   [[ -n $selection ]] || return 1
   IFS='|' read -r keyboard_label keyboard keyboard_input_method keyboard_xkb_layout <<< "$selection"
+  keyboard=${OMARCHY_PLATFORM_KEYMAPS[$keyboard]:-$keyboard}
   keyboard_input_method=${keyboard_input_method:-none}
   keyboard_xkb_layout=${keyboard_xkb_layout:-}
 }

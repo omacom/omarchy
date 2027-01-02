@@ -45,7 +45,7 @@ args=("\$@")
 case \${args[0]} in
   list-keymaps)
     [[ \$("$stub_bin/next-mode" "$tmp/list-modes") == normal ]] || { echo "Failed to connect to bus" >&2; exit 1; }
-    printf '%s\n' bg-cp1251 colemak cz de-latin1 dk fr pl ua us
+    printf '%s\n' apple-uk bg-cp1251 colemak cz de-latin1 dk fr pl ua us
     ;;
   set-keymap)
     echo "localectl set-keymap \${args[1]}" >>"$tmp/calls"
@@ -193,6 +193,23 @@ form || fail "Bulgarian is set" "$(cat "$tmp/screen" "$tmp/log")"
 grep -qx 'XKBLAYOUT=bg,us' "$conf" && grep -qx 'XKBVARIANT=phonetic,' "$conf" ||
   fail "Bulgarian is phonetic on the desktop as on the console" "$(cat "$conf")"
 pass "a keymap systemd-firstboot has no XKB layout for gets one from setup"
+
+# A platform's own keymap is one systemd knows no XKB layout for either. The disk
+# prompt and desktop read it from vconsole.conf; the password is typed in kmscon.
+# CRLF line endings are accepted, as in the other platform files.
+mkdir "$tmp/platform"
+printf 'uk apple-uk gb mac\r\n' >"$tmp/platform/keymaps"
+platform_root_copy "$ROOT/install/provisioning/setup-form.sh" "$tmp/setup-form.sh" "$tmp/platform"
+sed "s|$ROOT/install/provisioning/setup-form.sh|$tmp/setup-form.sh|" "$tmp/form.sh" >"$tmp/platform-form.sh"
+fresh_root
+answers 'English (UK)|apple-uk'
+echo no-xkb >"$tmp/firstboot-modes"
+bash "$tmp/platform-form.sh" || fail "a platform's keymap is set" "$(cat "$tmp/screen" "$tmp/log")"
+grep -qx 'KEYMAP=apple-uk' "$conf" && grep -qx 'XKBLAYOUT=gb' "$conf" && grep -qx 'XKBVARIANT=mac' "$conf" ||
+  fail "a platform's keymap comes with its XKB layout and variant" "$(cat "$conf")"
+[[ $(source "$tmp/setup-form.sh" && source "$ROOT/install/provisioning/kmscon.sh" && omarchy_keymap_xkb apple-uk) == "gb - mac -" ]] ||
+  fail "kmscon types the platform's layout"
+pass "a platform's keymap types the same in setup, at the disk prompt and on the desktop"
 
 # Every layout the form offers must end with an XKB layout: kbd-model-map's, or
 # the form's own. The ISO reads the form's own from setup-form.sh alone, so look
