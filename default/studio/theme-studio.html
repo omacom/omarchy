@@ -558,6 +558,26 @@
     `/wallpaper?${new URLSearchParams({ theme: activeItem, name: image.name, v: image.v, ...(picked && { picked: 1 }), ...(thumb && { thumb: 1 }) })}`;
   const baseName = name => name.replace(/^.*\//, '').replace(/^\d+-/, '');
 
+  // Keep the current picture until the next one can be drawn. Returning to
+  // the picture on screen also cancels a pending replacement.
+  let loadingWallpaper;
+  async function paintWallpaper(src) {
+    if (loadingWallpaper?.getAttribute('src') === src) return;
+    loadingWallpaper = null;
+    const desk = $('desk');
+    let url = src ? `url("${src}")` : '';
+    if (url === desk.style.backgroundImage) return;
+    if (url && desk.style.backgroundImage) {
+      const image = new Image();
+      loadingWallpaper = image;
+      image.src = src;
+      try { await image.decode(); } catch { url = ''; }
+      if (loadingWallpaper !== image) return;
+      loadingWallpaper = null;
+    }
+    desk.style.backgroundImage = url;
+  }
+
   function renderSwatches({ settings: { colors = {} } }) {
     const keys = Object.keys(colors).filter(key => /^[a-z0-9_]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key]));
     const box = $('swatches');
@@ -581,8 +601,7 @@
     const images = shownWallpaper?.picked ? view.wallpapers : view.candidates;
     const shown = images.find(i => i.name === shownWallpaper?.name) || view.wallpapers[0];
     const picked = view.wallpapers.includes(shown);
-    const url = shown ? `url("${wallpaperUrl(shown, picked)}")` : '';
-    if ($('desk').style.backgroundImage !== url) $('desk').style.backgroundImage = url;
+    paintWallpaper(shown ? wallpaperUrl(shown, picked) : '');
     paintBar(view, shown, picked);
     const draw = (images, picked) => images.map((image, i) => `
       <div class="wall${image === shown ? ' on' : ''}" data-name="${esc(image.name)}">
@@ -701,6 +720,7 @@
   }
 
   function openTheme(key) {
+    paintWallpaper('');
     activeItem = findTheme(key) ? key : '__new__';
     shownMode = '';
     shownWallpaper = null;

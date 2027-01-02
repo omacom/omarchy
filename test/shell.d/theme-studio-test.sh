@@ -73,6 +73,7 @@ HOME="$test_tmp/home" XDG_CONFIG_HOME="" XDG_CACHE_HOME="" XDG_STATE_HOME="$test
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { spawn, execFileSync } from 'node:child_process';
 
 const [, , root, themes, candidates] = process.argv;
@@ -112,6 +113,24 @@ try {
   const page = await request('GET', ready.bootUrl.slice(ready.shellOrigin.length));
   assert.equal(page.status, 200);
   assert.ok(!page.text.includes('/*STUDIO_'), 'the shared style and script are filled in');
+  // Hold two image decodes and finish them in the opposite order.
+  const style = { backgroundImage: 'url("old")' }, pending = [];
+  const script = page.text.slice(page.text.indexOf('const wallpaperUrl ='), page.text.indexOf('function renderLooks'));
+  const render = vm.runInNewContext(script + '\nrenderWallpapers', {
+    activeItem: 'tea-house', shownWallpaper: null, URLSearchParams, $: () => ({ style }), esc: s => s, paintBar() {},
+    Image: class {
+      getAttribute() { return this.src; }
+      decode() { return new Promise(resolve => pending.push(resolve)); }
+    },
+  });
+  render({ wallpapers: [{ name: 'lantern.jpg' }], candidates: [] });
+  assert.equal(style.backgroundImage, 'url("old")', 'the previous wallpaper stays until the next one decodes');
+  render({ wallpapers: [{ name: 'garden.jpg' }], candidates: [] });
+  pending[1]();
+  pending[0]();
+  await new Promise(setImmediate);
+  assert.match(style.backgroundImage, /garden\.jpg/, 'a late decode cannot replace a newer selection');
+
   headers.Cookie = page.cookie.split(';')[0];
   headers['X-Vibes-Token'] = page.text.match(/"token":"([0-9a-f]{64})"/)[1];
 
