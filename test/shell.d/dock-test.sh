@@ -473,6 +473,22 @@ jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults
 compgen -G "$home/.config/omarchy/shell.json.bak.*" >/dev/null || fail "dock refresh backs up the previous shell.json"
 pass "dock settings and pins are restored through omarchy-refresh-dock"
 
+config="$home/.config/omarchy/shell.json"
+cp "$config" "$config.bak.1234567890"
+omarchy_dock position left >/dev/null
+cp "$config" "$TMPDIR/edited"
+(
+  date() { echo 1234567890; }
+  export -f date
+  HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-refresh-dock >/dev/null
+)
+cmp "$config.bak.1234567890" "$config" || fail "refresh leaves an existing same-second backup alone"
+found=false
+for backup in "$config".bak.*; do
+  if cmp -s "$backup" "$TMPDIR/edited"; then found=true; fi
+done
+$found || fail "a second refresh saves the intervening edit"
+
 # Minimizing moves a window to the dock's hidden workspace without following
 # it, then focuses the workspace it left, so the next window opens there and
 # not beside the minimized one.
