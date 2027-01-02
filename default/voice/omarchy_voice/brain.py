@@ -257,25 +257,6 @@ def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProc
     return subprocess.CompletedProcess(cmd, 127, stdout="", stderr=str(exc))
 
 
-def _media_status(proc: subprocess.CompletedProcess[str]) -> str:
-  unavailable = "I couldn't check playback right now."
-  if proc.returncode:
-    return unavailable
-  try:
-    status = json.loads(proc.stdout or "")
-  except ValueError:
-    return unavailable
-  if not isinstance(status, dict) or not isinstance(status.get("hasPlayer"), bool):
-    return unavailable
-  if not status["hasPlayer"] or status.get("playing") is False:
-    return "Nothing is playing right now."
-  parts = (status.get("title", ""), status.get("artist", ""))
-  if status.get("playing") is not True or not all(isinstance(part, str) for part in parts):
-    return unavailable
-  track = " by ".join(part.strip() for part in parts if part.strip())
-  return f"Now playing {track}." if track else "Media is playing."
-
-
 def _hypr_ok(proc: subprocess.CompletedProcess[str]) -> bool:
   return proc.returncode == 0 and not (proc.stdout or "").lstrip().startswith("error:")
 
@@ -2589,10 +2570,14 @@ def execute_desktop_tool(
     if act in _MEDIA_ACTIONS:
       call, msg = _MEDIA_ACTIONS[act]
       # Without a player, the shell answers "unhandled".
-      proc = run(["omarchy-shell", "media", call])
-      return msg if proc.returncode == 0 and proc.stdout.strip() == "ok" else "I couldn't control playback right now."
+      return msg if run(["omarchy-shell", "media", call]).stdout.strip() == "ok" else "I couldn't control playback right now."
     if act == "status":
-      return _media_status(run(["omarchy-shell", "media", "status"]))
+      try:
+        status = json.loads(run(["omarchy-shell", "media", "status"]).stdout)
+      except ValueError:
+        status = {}
+      track = " by ".join(filter(None, (status.get("title"), status.get("artist"))))
+      return f"Now playing {track}." if status.get("playing") and track else "Nothing is playing right now."
     return None
 
   if tool_name == "window_action":

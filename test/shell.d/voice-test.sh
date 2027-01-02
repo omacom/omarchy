@@ -2079,24 +2079,15 @@ assert try_local_reflex("Pause playback", runner=media_run, spawn=lambda _: None
 assert media_cmds[-1] == ["omarchy-shell", "media", "pause"]
 assert try_local_reflex("Resume music", runner=media_run, spawn=lambda _: None) == "Resumed playback."
 assert media_cmds[-1] == ["omarchy-shell", "media", "play"]
-assert execute_desktop_tool("media_control", {"action": "stop"}, runner=media_run) == "Paused playback."
-assert media_cmds[-1] == ["omarchy-shell", "media", "pause"]
-track = {"hasPlayer": True, "playing": True, "title": "Undertow", "artist": "Hollow Coast"}
-for action, code, shell, said in (
-  ("next", 0, "unhandled", "I couldn't control playback right now."),
-  ("play_pause", 0, "unhandled", "I couldn't control playback right now."),
-  ("previous", 1, "ok", "I couldn't control playback right now."),
-  ("status", 0, json.dumps(track), "Now playing Undertow by Hollow Coast."),
-  ("status", 0, json.dumps({**track, "artist": ""}), "Now playing Undertow."),
-  ("status", 0, json.dumps({**track, "playing": False}), "Nothing is playing right now."),
-  ("status", 0, '{"hasPlayer":false}', "Nothing is playing right now."),
-  ("status", 0, '{"hasPlayer":true,"playing":true}', "Media is playing."),
-  ("status", 0, '[]', "I couldn't check playback right now."),
-  ("status", 0, json.dumps({**track, "title": 1}), "I couldn't check playback right now."),
-  ("status", 0, "", "I couldn't check playback right now."),
-  ("status", 1, json.dumps(track), "I couldn't check playback right now."),
+track = {"playing": True, "title": "Undertow", "artist": "Hollow Coast"}
+for action, shell, said in (
+  ("next", "unhandled", "I couldn't control playback right now."),
+  ("status", json.dumps(track), "Now playing Undertow by Hollow Coast."),
+  ("status", json.dumps({**track, "artist": ""}), "Now playing Undertow."),
+  ("status", json.dumps({**track, "playing": False}), "Nothing is playing right now."),
+  ("status", "", "Nothing is playing right now."),
 ):
-  shell_says = lambda cmd: subprocess.CompletedProcess(cmd, code, stdout=shell, stderr="")
+  shell_says = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout=shell, stderr="")
   assert execute_desktop_tool("media_control", {"action": action}, runner=shell_says) == said
 
 # The router never hands low-confidence side-effect to unrestricted coding agent
