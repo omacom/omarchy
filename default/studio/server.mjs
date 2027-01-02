@@ -444,8 +444,11 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
       },
     };
 
+    // Decoded by the streams, since a chunk can end in the middle of a character.
+    proc.stdout.setEncoding('utf8');
+    proc.stderr.setEncoding('utf8');
     proc.stdout.on('data', chunk => {
-      buf += chunk.toString('utf8');
+      buf += chunk;
       let nl;
       while ((nl = buf.indexOf('\n')) !== -1) {
         const line = buf.slice(0, nl).trim();
@@ -455,7 +458,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
     });
 
     proc.stderr.on('data', chunk => {
-      errBuf += chunk.toString('utf8');
+      errBuf += chunk;
       if (errBuf.length > 8192) errBuf = errBuf.slice(-8192);
     });
 
@@ -504,8 +507,9 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
     turn.proc = warmup;
     let warmErr = '';
     let warmErrored = false;
+    warmup.stderr.setEncoding('utf8');
     warmup.stderr.on('data', chunk => {
-      warmErr += chunk.toString('utf8');
+      warmErr += chunk;
       if (warmErr.length > 4096) warmErr = warmErr.slice(-4096);
     });
     warmup.on('error', err => {
