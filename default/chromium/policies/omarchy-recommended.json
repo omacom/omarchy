@@ -1,3 +1,4 @@
 {
-  "RestoreOnStartup": 5
+  "RestoreOnStartup": 5,
+  "BackgroundModeEnabled": true
 }
