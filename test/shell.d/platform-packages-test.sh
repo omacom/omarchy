@@ -159,6 +159,20 @@ chmod +x "$failing_bin/omarchy-hw-platform"
 ! PATH="$failing_bin:$ROOT/bin:$PATH" omarchy-pkg-defaults >/dev/null 2>&1 || fail "a platform the detector cannot tell is refused"
 pass "an unknown or undetectable platform is refused"
 
+# No real commands on PATH, even if a regression tries to copy /etc/skel or switch channels.
+for cmd in omarchy-reinstall omarchy-reinstall-configs omarchy-reinstall-pkgs; do
+  for arg in -h --help --dry-run; do
+    status=0
+    HOME="$work" PATH="$work" "$ROOT/bin/$cmd" "$arg" >"$work/out" 2>"$work/err" || status=$?
+    if [[ $arg == "--dry-run" ]]; then
+      (( status == 2 )) && [[ ! -s $work/out && $(<"$work/err") == "Usage: $cmd" ]] || fail "$cmd rejects $arg before reinstalling"
+    else
+      (( status == 0 )) && [[ ! -s $work/err && $(<"$work/out") == "Usage: $cmd" ]] || fail "$cmd handles $arg before reinstalling"
+    fi
+  done
+done
+pass "reinstall commands handle help and reject unexpected arguments before making changes"
+
 # omarchy-reinstall-pkgs installs the detected platform's set.
 mkdir -p "$work/stubs"
 cat >"$work/stubs/omarchy-update-pacman" <<'SH'

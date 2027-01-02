@@ -4,6 +4,12 @@
 
 set -euo pipefail
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-reinstall-configs"; exit 0 ;;
+  *) echo "Usage: omarchy-reinstall-configs" >&2; exit 2 ;;
+esac
+
 if (( EUID == 0 )); then
   echo "Error: This script should not be run as root"
   exit 1
