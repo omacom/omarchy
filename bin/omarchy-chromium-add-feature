@@ -18,7 +18,7 @@ add_feature() {
 
   # Chromium's launcher splits each line into arguments, so a switch can share a
   # line with others or end in a comment. Look for switches with comments removed.
-  args=$(sed -E 's/(^|[[:space:]])#.*$//' "$conf")
+  args=$(sed -E 's/(^|[[:space:]])#.*$//' "$conf") || return 0
 
   if grep -E -- "(^|[[:space:]])--enable-features=([^[:space:]]*,)?$feature([,:<[:space:]]|\$)" <<<"$args" >/dev/null; then
     return 0

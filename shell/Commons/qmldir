@@ -1,6 +1,7 @@
 module qs.Commons
 singleton AudioNodes 1.0 AudioNodes.qml
 singleton Border 1.0 Border.qml
+singleton ClockSync 1.0 ClockSync.qml
 singleton Shadow 1.0 Shadow.qml
 singleton Color 1.0 Color.qml
 singleton I18n 1.0 I18n.qml
@@ -12,6 +13,7 @@ singleton Style 1.0 Style.qml
 singleton UntypedInput 1.0 UntypedInput.qml
 singleton Util 1.0 Util.qml
 ShellIpc 1.0 ShellIpc.qml
+WallClock 1.0 WallClock.qml
 Translations 1.0 Translations.qml
 WatchedFile 1.0 WatchedFile.qml
 singleton MinimizedWindows 1.0 MinimizedWindows.qml

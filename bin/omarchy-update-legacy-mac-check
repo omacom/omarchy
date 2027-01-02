@@ -21,7 +21,7 @@ fi
 if grep -Fxq 'aur' <<<"$repos"; then
   # Only flag Arch Linux ARM's retired [aur] mirror, never user-hosted repos.
   aur_servers=$(pacman-conf --config "$pacman_conf" --repo aur Server 2>/dev/null || true)
-  if grep -Eiq 'archlinuxarm\.org' <<<"$aur_servers"; then
+  if grep -Eiq '^[a-z][a-z0-9+.-]*://([^/@]+@)?([a-z0-9-]+\.)*archlinuxarm\.org\.?(:[0-9]+)?(/|$)' <<<"$aur_servers"; then
     warnings+=("$(omarchy-i18n update.legacyMacAurRepo "$pacman_conf")")
   fi
 fi

@@ -1,6 +1,6 @@
 # Sorun Giderme
 
-Bu bölüm bir şey bozulduğunda içindir. Aşağıda belirtinizi bulun. "Nasıl ... yaparım?" soruları için bkz. [SSS](51-faq.md).
+Bu bölüm bir şeyler bozulduğunda devreye girer. Belirtinizi aşağıda bulun. "Nasıl yapılır..." soruları için bkz. [SSS](51-faq.md).
 
 Sorununuz burada yoksa, bir terminalde `omarchy debug` çalıştırın. _Upload log_ seçeneğini seçin ve bağlantıyı [Discord](https://omarchy.org/discord) üzerindeki #omarchy-help kanalında paylaşın. Çevrimdışıysanız, _Save in current directory_ seçeneğini seçin ve tekrar çevrimiçi olduğunuzda günlüğü paylaşın.
 
@@ -8,17 +8,17 @@ Sorununuz burada yoksa, bir terminalde `omarchy debug` çalıştırın. _Upload 
 
 ### USB bellek önyükleme yapmıyor
 
-Belleği başlatmadan önce UEFI ayarlarınızda (BIOS olarak da adlandırılan donanım yazılımı kurulum ekranı) **Secure Boot** seçeneğini kapatın, ancak **TPM 2.0** seçeneğini açık bırakın. Yükleyici Secure Boot açıkken başlayamaz. Omarchy kurulduktan sonra [Secure Boot'u tekrar kurarsınız](49-security.md#secure-boot). Bkz. [Omarchy Kurulumu](02-getting-started.md).
+Belleği başlatmadan önce UEFI ayarlarınızda (BIOS olarak da adlandırılan üretici yazılımı kurulum ekranı) **Secure Boot** seçeneğini kapatın, ancak **TPM 2.0** seçeneğini açık bırakın. Secure Boot açıkken yükleyici başlayamaz. Omarchy kurulduktan sonra [Secure Boot'u tekrar kurarsınız](49-security.md#secure-boot). Bkz. [Omarchy Kurulumu](02-getting-started.md).
 
 ### Başlangıçta disk parolasını yazamıyorum
 
-Muhtemelen Bluetooth klavye kullanıyorsunuz. Disk parolası başlangıçta Bluetooth klavyeden girilemez, tıpkı bir PC'de BIOS'a Bluetooth klavyeyle giremeyeceğiniz gibi. Kablolu veya 2.4GHz dongle'lı bir klavye kullanın. Bkz. [Omarchy Kurulumu](02-getting-started.md).
+Muhtemelen Bluetooth klavye kullanıyorsunuz. Bir PC'de Bluetooth klavyeyle BIOS'a girememeniz gibi, başlangıçta da disk parolası bir Bluetooth klavyeden girilemez. Kablolu bir klavye veya 2.4GHz dongle kullanan bir klavye kullanın. Bkz. [Omarchy Kurulumu](02-getting-started.md).
 
 ### Windows önyükleme menüsünden kayboldu
 
 Hangi önyükleyiciye sahip olduğunuzu görmek için `omarchy boot backend` çalıştırın. `systemd-boot` ile, menüyü göstermek için bilgisayar başlarken `Space` tuşunu basılı tutun ve Windows listelenmiyorsa, bunun yerine bilgisayarınızın kendi önyükleme menüsünden Windows Boot Manager'ı seçin. `limine` ile, Windows'u eklemek için `limine-scan` çalıştırın. Bkz. [çift önyükleme](04-dual-boot-install.md#choosing-your-os-at-boot).
 
-### Windows BitLocker kurtarma anahtarı istiyor
+### Windows bir BitLocker kurtarma anahtarı istiyor
 
 Bu, BitLocker'lı Windows Omarchy'nin önyükleme menüsünden başlatıldığında olur. Bunun yerine bilgisayarınızın kendi önyükleme menüsünden başlatın. Bkz. [çift önyükleme](04-dual-boot-install.md#turning-bitlocker-back-on).
 
@@ -38,11 +38,11 @@ Güncellemeden hemen önce alınan anlık görüntüye geri dönün: bkz. [siste
 
 Muhtemelen on kez yanlış yazdınız ve kilitlendiniz. Kilitlenme iki dakika sonra kendiliğinden kalkar.
 
-Başka bir yönetici hesabınız varsa, bir metin konsolunda oturum açmak için `Ctrl + Alt + F2` tuşlarına basın ve `sudo faillock --reset --user <your-username>` çalıştırın. Aksi takdirde, tekrar denemeden önce kilitlenmenin kalkmasını bekleyin.
+Başka bir yönetici hesabınız varsa, bir metin konsolunda o hesapta oturum açmak için `Ctrl + Alt + F2` tuşlarına basın ve `sudo faillock --reset --user <your-username>` çalıştırın. Aksi takdirde, tekrar denemeden önce kilitlenmenin kalkmasını bekleyin.
 
 ### Parolam kabul ediliyor, ancak oturum açma ekranına geri dönüyorum
 
-Bozuk bir oturum ortam dosyası, parolanız doğru olsa bile masaüstünün başlamasını engelleyebilir. Bu, özellikle `~/.config/uwsm/env.d/` dizinini düzenledikten sonra kontrol etmeye değer.
+Bozuk bir oturum ortam dosyası, parolanız doğru olsa bile masaüstünün başlamasını engelleyebilir. Bu, özellikle `~/.config/uwsm/env.d/` düzenledikten sonra kontrol etmeye değer.
 
 `Ctrl + Alt + F2` tuşlarına basın, normal kullanıcı adınız ve parolanızla oturum açın ve geçerli önyüklemenin kullanıcı günlüğünü inceleyin:
 
@@ -58,48 +58,48 @@ mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-Bir geçersiz kılma çalışırken oluşan ölümcül bir hata, masaüstünün başlamasını engelleyebilir. Sistem anlık görüntüsüne geri dönmek, bu dosyaları `/home` içinde olduğu gibi bırakır.
+Bir geçersiz kılma çalışırken oluşan ölümcül bir hata masaüstünün başlamasını engelleyebilir. Bir sistem anlık görüntüsüne geri dönme, bu dosyaları `/home` içinde olduğu gibi bırakır.
 
-Oturum açabildiğinizde, kayıtlı kopyayı geri taşımadan önce düzeltin. `bash -n` dosyayı çalıştırmadan sözdizimi hatalarını yakalar. Değişiklikleri test ederken çalışan bir terminali açık tutun.
+Oturum açabildiğinizde, kaydedilen kopyayı geri taşımadan önce düzeltin. `bash -n`, dosyayı çalıştırmadan sözdizimi hatalarını yakalar. Değişiklikleri test ederken çalışan bir terminali açık tutun.
 
-### Masaüstü başlamıyor veya makinede bunun için çok az bellek var
+### Masaüstü başlamıyor veya makinenin onun için çok az belleği var
 
-Tiny, pencere yöneticisi dışında her şeyin çıkarıldığı Omarchy'dir. Kısayollarınız ve gerçek pencerelerinizle Hyprland, çalışma alanları, saat ve pilin olduğu küçük bir durum çubuğu ve uygulamaları açan ve yeniden başlatan veya kapatan, `Super + Space` üzerinde küçük bir başlatıcı elde edersiniz. Üst çubuk, paneller, bildirimler ve animasyonlar kapalı kalır.
+Tiny, pencere yöneticisi dışında her şeyi çıkarılmış Omarchy'dir. Kısayol tuşlarınız ve gerçek pencerelerinizle birlikte Hyprland, çalışma alanları, saat ve pilin bulunduğu küçük bir durum çubuğu ve uygulamaları açan ve yeniden başlatan veya kapatan, `Super + Space` üzerinde küçük bir başlatıcı alırsınız. Üst çubuk, paneller, bildirimler ve animasyonlar kapalı kalır.
 
-İki durumda istersiniz: tam masaüstü açılmadığında geri dönüş yolu olarak veya çok az belleğe sahip bir makineyi (2 GB dizüstü bilgisayar, bir Raspberry Pi) veya tüm belleğini tek bir işe, örneğin yerel bir modele, vermesi gereken bir makineyi çalıştırmak için.
+Onu iki durumda istersiniz: tam masaüstü gelmediğinde geri girmenin bir yolu olarak, veya çok az belleğe sahip bir makineyi (2 GB'lık bir dizüstü bilgisayar, bir Raspberry Pi) ya da tüm belleğini yerel bir model gibi tek bir işe vermesi gereken bir makineyi çalıştırmak için.
 
 Masaüstü bozukken tek bir önyükleme için girmek için:
 
-1. Bilgisayar başlarken önyükleme menüsünü açın. systemd-boot'ta `Space` tuşunu basılı tutun. Limine'de, görünür görünmez herhangi bir tuşa basın. (`omarchy boot backend` işler yolundayken hangisine sahip olduğunuzu söylemişti; bilmiyorsanız ikisini de deneyin.)
-2. systemd-boot'ta _Tiny Omarchy_ seçeneğini seçin. Limine'de Omarchy girdisinde `e` tuşuna basın ve çekirdek komut satırının sonuna `omarchy.tiny` ekleyin.
-3. Oturum açın, bir terminal açın ve bozuk olanı düzeltin. Sonraki önyükleme tekrar tam masaüstüdür.
+1. Bilgisayar başlarken önyükleme menüsünü getirin. systemd-boot'ta `Space` tuşunu basılı tutun. Limine'de, görünür görünmez herhangi bir tuşa basın. (`omarchy boot backend`, işler çalışırken hangisine sahip olduğunuzu söylemişti; bilmiyorsanız ikisini de deneyin.)
+2. systemd-boot'ta _Tiny Omarchy_ seçeneğini seçin. Limine'de, Omarchy girdisi üzerinde `e` tuşuna basın ve çekirdek komut satırının sonuna `omarchy.tiny` ekleyin.
+3. Oturum açın, bir terminal açın ve bozuk olanı düzeltin. Bir sonraki önyükleme yine tam masaüstü olur.
 
 Siz aksini söyleyene kadar Tiny'de kalmak için:
 
-1. System menüsünü (`Super + Escape`) açın, `Ctrl` tuşunu basılı tutun ve _Reboot_, _Reboot into Tiny_ olur. Veya `omarchy system tiny on` çalıştırın.
-2. Geri dönmek için, tam masaüstüne yeniden başlatan `omarchy system tiny off` çalıştırın.
+1. System menüsünü (`Super + Escape`) açın, `Ctrl` tuşunu basılı tutun ve _Reboot_, _Reboot into Tiny_ haline gelir. Veya `omarchy system tiny on` çalıştırın.
+2. Geri gelmek için, tam masaüstüne yeniden başlatan `omarchy system tiny off` çalıştırın.
 
-`omarchy system tiny status` size hangisinde olduğunuzu ve sonraki önyüklemenin hangisi olacağını söyler.
+`omarchy system tiny status`, hangisinde olduğunuzu ve bir sonraki önyüklemenin hangisi olacağını söyler.
 
-Bazı şeyler Tiny'de farklı çalışır, çünkü bunları normalde yapan parçalar çalışmıyordur:
+Tiny'de birkaç şey farklı çalışır, çünkü onları normalde yapan parçalar çalışmıyordur:
 
-- `Super + Ctrl + L` ile kilitlemek, kapağı kapatmak veya askıya almak sizi oturum açma ekranına çıkararak oturumunuzu kapatır. Makine boşta oturduğunda hiçbir şey kilitlenmez, ancak bir dizüstü bilgisayarda ekran, yazmadan veya işaretçiyi hareket ettirmeden on dakika sonra kapanır (yalnızca kaydırmak, tıklamak veya dokunmak sayılmaz) ve herhangi bir tuş onu tekrar açar. Videolar ve oyunlar onu açık tutar.
+- `Super + Ctrl + L` ile kilitlemek, kapağı kapatmak veya askıya almak sizi oturum açma ekranına çıkarır. Makine boşta otururken hiçbir şey kilitlenmez, ancak bir dizüstü bilgisayarda ekran, yazmadan veya işaretçiyi hareket ettirmeden on dakika sonra kapanır (yalnızca kaydırma, tıklama veya dokunma sayılmaz) ve herhangi bir tuş onu tekrar açar. Videolar ve oyunlar onu açık tutar.
 - Bildirim yoktur.
 - Wi-Fi ve Bluetooth terminalden kurulur: Wi-Fi için `nmtui` ve `omarchy bluetooth` kullanmadan önce Bluetooth'u açmak için `omarchy bluetooth start`.
-- Parola istemi açacak herhangi bir şey, bunun yerine bir terminalde `sudo` gerektirir.
+- Bir parola istemi çıkaracak herhangi bir şey bunun yerine bir terminalde `sudo` gerektirir.
 - Temalar `omarchy theme set` ile değiştirilir.
 
 ## Klavye ve ekran
 
-### Tüm Super kısayollarım çalışmayı durdurdu
+### Tüm Super kısayol tuşlarım çalışmayı durdurdu
 
-Bazı ASUS ROG ve TUF dizüstü bilgisayarlarda, `Fn + Super`, donanım yazılımı Windows tuşu kilidini (oyundayken kazara oyundan çıkmamanız için tasarlanmıştır) açıp kapatan, gözden kaçması kolay bir akordur. Ekranda size bunun olduğunu söyleyen hiçbir şey yoktur. Kilit açıkken Super hiçbir şey yaymaz, bu yüzden Super kullanan her Omarchy kısayolu durur ve Hyprland bozulmuş gibi görünür.
+Bazı ASUS ROG ve TUF dizüstü bilgisayarlarda, `Fn + Super`, bir üretici yazılımı Windows tuşu kilidini açıp kapatan, gözden kaçması kolay bir tuş kombinasyonudur (oyun sırasında yanlışlıkla oyundan çıkmamanız için oyun amaçlıdır). Ekranda hiçbir şey size bunun olduğunu söylemez. Kilit açıkken, Super hiçbir şey yaymaz, bu yüzden Super kullanan her Omarchy kısayol tuşu durur ve Hyprland bozulmuş gibi görünür.
 
-`~/.config/hypr/` içine dalmadan önce bir kez `Fn + Super` tuşlarına basın ve bu Super'i geri getirmezse, kilidi açık bırakmamak için tekrar basın. Bu, yalnızca F tuşu sırasının ne yaptığını değiştiren Fn-lock değildir.
+`~/.config/hypr/` içine dalmadan önce bir kez `Fn + Super` tuşlarına basın ve bu Super'i geri getirmezse, kilidi açık bırakmamak için tekrar basın. Bu, yalnızca F tuşu satırının ne yaptığını değiştiren Fn-lock değildir.
 
-### Bazı uygulamalar ekranımda çok büyük
+### Bazı uygulamalar ekranımda çok büyük veya çok küçük
 
-GTK ve X11 uygulamaları başlangıçta 2x ekran için çizilir. 1x ekrandaysanız, ekran panelinde (`Super + Ctrl + D`) bunun için 1x seçin, ardından büyük boyutlu olan herhangi bir uygulamayı yeniden başlatın. Bkz. [monitörler](34-monitors.md#when-some-apps-come-out-oversized).
+GTK ve X11 uygulamaları tüm ekranlarda tek bir ölçeği paylaşır. Birkaç ekran bağlıyken, uygulamalar daha yoğun olanda küçük görünebilir. Uygulamalar aşırı büyükse, `~/.config/hypr/monitors.lua` içinde bir `GDK_SCALE` geçersiz kılma olup olmadığını kontrol edin. Ekran panelinde (`Super + Ctrl + D`) ekranınız için bir ölçek seçin ve etkilenen uygulamaları yeniden başlatın. Bkz. [monitörler](34-monitors.md#when-some-apps-come-out-oversized).
 
 Spotify için, kullanıcı arayüzünü küçültmek için `Ctrl + Minus` (ve büyütmek için `Ctrl + Plus`) kullanabilirsiniz.
 
@@ -111,34 +111,34 @@ Bir terminalde `omarchy rollcall` çalıştırın. Yeni veya olağandışı dona
 
 | Kontrol | Ne zaman geçer |
 | --- | --- |
-| `wifi` | Wi-Fi bağdaştırıcısının bir sürücüsü var ve NetworkManager onu kullanabiliyor |
-| `bluetooth` | Bluetooth denetleyicisinin bir sürücüsü var ve gücü açık |
-| `audio-output` | Hoparlörler veya kulaklıklar ses sistemine ulaşıyor |
-| `audio-input` | Dahili mikrofon da öyle (dizüstü bilgisayarlar) |
-| `panel` | Dahili ekran bağlı (dizüstü bilgisayarlar) |
-| `backlight` | Dahili ekranın parlaklığı ayarlanabiliyor (dizüstü bilgisayarlar) |
-| `touchpad` | Dahili dokunmatik yüzey algılandı (dizüstü bilgisayarlar) |
-| `graphics` | Masaüstü CPU değil GPU tarafından çiziliyor |
-| `battery` | Pil şarjı ve sağlığı okunabiliyor |
-| `services` | Hiçbir sistem hizmeti başarısız olmadı |
+| `wifi` | Wi-Fi bağdaştırıcısının bir sürücüsü vardır ve NetworkManager onu kullanabilir |
+| `bluetooth` | Bluetooth denetleyicisinin bir sürücüsü vardır ve açıktır |
+| `audio-output` | Hoparlörler veya kulaklıklar ses sistemine ulaşır |
+| `audio-input` | Dahili mikrofon da ulaşır (dizüstü bilgisayarlar) |
+| `panel` | Dahili ekran bağlıdır (dizüstü bilgisayarlar) |
+| `backlight` | Dahili ekranın parlaklığı ayarlanabilir (dizüstü bilgisayarlar) |
+| `touchpad` | Dahili dokunmatik yüzey algılanır (dizüstü bilgisayarlar) |
+| `graphics` | Masaüstü CPU yerine GPU tarafından çizilir |
+| `battery` | Pil şarjı ve sağlığı okunabilir |
+| `services` | Hiçbir sistem hizmeti başarısız olmamıştır |
 
-Makinenizde olmayan donanım atlanır ve kendiniz kapattığınız bir radyo da öyle. Çalışan bir sürücüsü olmadan orada olan donanım bir başarısızlıktır.
+Makinenizde olmayan donanım atlanır ve kendiniz kapattığınız bir radyo da atlanır. Çalışan bir sürücüsü olmadan orada olan donanım bir başarısızlıktır.
 
 Yalnızca bazılarını çalıştırmak için kontrolleri adlandırın, örneğin `omarchy rollcall wifi bluetooth`. Hiçbir şeyi değiştirmez ve parola gerektirmez.
 
-Rapor, ağ adları, seri numaraları ve kullanıcı adınız gibi kişisel hiçbir şeyi içermez, böylece doğrudan bir [GitHub sorunu](https://github.com/omacom/omarchy/issues) içine veya Discord üzerindeki #omarchy-help kanalına yapıştırabilirsiniz.
+Rapor, ağ adları, seri numaraları ve kullanıcı adınız gibi kişisel olan her şeyi dışarıda bırakır, böylece onu doğrudan bir [GitHub issue](https://github.com/omacom/omarchy/issues) içine veya Discord'daki #omarchy-help kanalına yapıştırabilirsiniz.
 
-### Wi-Fi, Bluetooth, ses veya dokunmatik yüzey aniden çalışmayı durdurdu
+### Wi-Fi, Bluetooth, ses veya dokunmatik yüzey az önce çalışmayı durdurdu
 
-Yeniden başlatmadan önce, sorun çıkaran parçayı kendi başına yeniden başlatmayı deneyin. Omarchy menüsündeki (`Super + Space`) _Update > Hardware_ içinde Wi-Fi, Bluetooth, Audio ve Trackpad vardır ve bunlardan birini yeniden yüklemek "beş dakika önce çalışıyordu" durumlarının çoğunu düzeltir: yeniden bağlanmayan bir Bluetooth kulaklık, askıya alma sonrası ölen bir dokunmatik yüzey, bir monitörün fişini çektiğinizde kaybolan ses.
+Yeniden başlatmadan önce, sorun çıkaran parçayı kendi başına yeniden başlatmayı deneyin. Omarchy menüsündeki (`Super + Space`) _Update > Hardware_, Wi-Fi, Bluetooth, Audio ve Trackpad içerir ve bunlardan birini yeniden yüklemek, "beş dakika önce çalışıyordu" durumlarının çoğunu düzeltir: yeniden bağlanmayan bir Bluetooth kulaklık, askıya alma sonrası ölen bir dokunmatik yüzey, bir monitörün fişini çektiğinizde kaybolan ses.
 
 ### Harici hoparlörlerim çalmıyor
 
-Muhtemelen birincil çıkış olarak ayarlanmadıkları için. Üst çubuğun sağ tarafındaki hoparlör simgesine tıklayın; çıkış cihazını seçebileceğiniz (ve uygulama başına sesleri de karıştırabileceğiniz) ses panelini açar.
+Muhtemelen birincil çıkış olarak ayarlanmadıkları için. Üst çubuğun sağ tarafındaki hoparlör simgesine tıklayın ve çıkış cihazını seçebileceğiniz (ve uygulama başına ses düzeylerini de karıştırabileceğiniz) ses panelini açar.
 
-### Dizüstü bilgisayar hoparlörlerimin sesi tuhaf geliyor
+### Dizüstü bilgisayarımın hoparlörleri kulağa bozuk geliyor
 
-Bazı dizüstü bilgisayarlarda Omarchy, dahili hoparlörlerin frekans yanıtını düzelten bir hoparlör ayarı otomatik olarak uygular. `omarchy audio tuning status` size makinenizde bir ayarın etkin olup olmadığını söyler ve hoparlörleri ham haliyle duymayı tercih ederseniz `omarchy audio tuning off` onu kapatır.
+Bazı dizüstü bilgisayarlarda, Omarchy otomatik olarak dahili hoparlörlerin frekans yanıtını düzelten bir hoparlör ayarı uygular. `omarchy audio tuning status`, makinenizde birinin etkin olup olmadığını söyler ve hoparlörleri ham haliyle duymayı tercih ederseniz `omarchy audio tuning off` onu kapatır.
 
 ### Askıya alma veya hazırda bekletme güvenilir şekilde çalışmıyor
 
@@ -146,15 +146,15 @@ Tüm donanımlar iyi uyumaz. Askıya almayı `omarchy toggle suspend` ile gizley
 
 ### Intel Mac'imdeki kamera görünmüyor
 
-Donanım yazılımı, Mac çevrimiçi olduktan sonra bir kez indirilir. Bkz. [FaceTime HD kamera](05-mac-support.md#the-facetime-hd-camera).
+Üretici yazılımı, Mac çevrimiçi olduktan sonra indirilir. Bkz. [FaceTime HD kamera](05-mac-support.md#the-facetime-hd-camera).
 
 ## Uygulamalar
 
-### 1Password'ün SSH agent veya CLI için yetkilendirme istemleri görünmüyor
+### 1Password'ün SSH aracısı veya CLI için yetkilendirme istemleri görünmüyor
 
 İki olası neden vardır:
 
-1. Donanım hızlandırma kapalıdır. Zengin onay isteminin görünmesi için 1Password'de _Settings > Advanced > Use Hardware Acceleration_ açık olmalıdır. Bunun çalışmaya başlaması için yeniden başlatma gerekir.
-2. Önyüklemeden beri 1Password'ü başlatmadınız. Başlatın, istemler görünür.
+1. Donanım hızlandırma kapalıdır. Zengin onay isteminin görünmesi için, 1Password'de _Settings > Advanced > Use Hardware Acceleration_ açık olmalıdır. Bunun çalışmaya başlaması için yeniden başlatma gerekir.
+2. Önyükleme yaptığınızdan beri 1Password'ü başlatmadınız. Onu başlatın ve istemler görünür.
 
-![1Password'de Use Hardware Acceleration işaretli Advanced ayarları](images/troubleshooting-1password.webp)
+![Use Hardware Acceleration işaretli 1Password'ün Advanced ayarları](images/troubleshooting-1password.webp)

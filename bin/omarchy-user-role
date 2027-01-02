@@ -1,0 +1,74 @@
+#!/bin/bash
+
+# omarchy:summary=Make a person an administrator or a standard user
+# omarchy:args=NAME [--admin|--standard]
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+
+if (( $# < 1 || $# > 2 )); then
+  echo "Usage: omarchy-user-role NAME [--admin|--standard]" >&2
+  exit 2
+fi
+
+name=$1
+mode=${2:-}
+me=$(id -un)
+
+user_require_admin
+user_require_exists "$name" "$(omarchy-i18n users.roleFailed "$name")"
+
+interactive=false
+if [[ -z $mode ]]; then
+  interactive=true
+  if user_is_admin "$name"; then
+    mode="--standard"
+  else
+    mode="--admin"
+  fi
+fi
+
+case "$mode" in
+  --admin)
+    label=$(omarchy-i18n users.administrator)
+    reason=$(omarchy-i18n users.makeAdminReason "$name")
+    done_title=$(omarchy-i18n users.madeAdmin "$name")
+    ;;
+  --standard)
+    if [[ $name == "$me" ]]; then
+      user_problem "$(omarchy-i18n users.demoteSelf)" "$(omarchy-i18n users.demoteSelfBody)"
+      exit 1
+    fi
+    label=$(omarchy-i18n users.standard)
+    reason=$(omarchy-i18n users.makeStandardReason "$name")
+    done_title=$(omarchy-i18n users.madeStandard "$name")
+    ;;
+  *)
+    echo "Usage: omarchy-user-role NAME [--admin|--standard]" >&2
+    exit 2
+    ;;
+esac
+
+if $interactive; then
+  choice=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.cancel)" "$label")
+  [[ $choice == "$label" ]] || exit 1
+fi
+
+# Away from a terminal on a Wayland desktop, use the native Polkit dialog when
+# the packaged helper supports PKEXEC_UID. Visible terminals, SSH, Tiny, and
+# dev-linked checkouts ahead of the package use the password-verified sudo path.
+if [[ ! -t 0 && -n ${WAYLAND_DISPLAY:-} && ! -e ${XDG_RUNTIME_DIR:-}/omarchy-tiny && -x /usr/bin/omarchy-user-helper ]] &&
+  grep -q 'PKEXEC_UID' /usr/bin/omarchy-user-helper 2>/dev/null; then
+  rc=0
+  output=$(OMARCHY_SUDO_REASON="$reason" omarchy-sudo-prompt /usr/bin/omarchy-user-helper role "$name" "$mode" 2>&1 </dev/null) || rc=$?
+  if (( rc == 0 )); then
+    user_say -g 󰀔 "$done_title" "$(omarchy-i18n users.roleChangedBody)"
+  elif (( rc != 126 )); then # 126 is a dismissed password dialog
+    user_problem "$(omarchy-i18n users.roleFailed "$name")" "$(tail -n 1 <<<"$output")"
+  fi
+  exit "$rc"
+fi
+
+user_helper "" 󰀔 "$reason" "$(omarchy-i18n users.roleFailed "$name")" \
+  "$done_title" "$(omarchy-i18n users.roleChangedBody)" role "$name" "$mode"

@@ -1,118 +1,118 @@
-# Īsinājumtaustiņi
+# Karstie taustiņi
 
-Šis ir visu Omarchy iestatīto īsinājumtaustiņu uzskaitījums. Nav jāiemācās no galvas: `Super + K` parāda visus galvenos īsinājumtaustiņus ekrānā (`Super + Alt + K` Tmux īsinājumtaustiņus un `Super + Ctrl + K` Herdr īsinājumtaustiņus). Ja tikai sāc, vispirms izlasi [logi un darbvietas](08-navigation.md).
+Šī ir atsauce uz visiem karstajiem taustiņiem, ko iestata Omarchy. Tie nav jāzina no galvas: `Super + K` parāda visus galvenos karstos taustiņus uz ekrāna (`Super + Alt + K` Tmux taustiņiem un `Super + Ctrl + K` Herdr taustiņiem). Ja tu tikai sāc, vispirms izlasi [logi un darbvietas](08-navigation.md).
 
-Super ir Windows taustiņš PC tastatūrā un Command taustiņš Mac tastatūrā.
+Super ir Windows taustiņš uz PC tastatūras un Command uz Mac tastatūras.
 
-## Kā īsinājumtaustiņi ir sakārtoti
+## Kā karstie taustiņi ir izkārtoti
 
-Katrs īsinājumtaustiņš atrodas plaknē, ko nosaka tā modifikatori, un katrai plaknei ir viens uzdevums. Tāpēc īsinājumtaustiņi nesajaucas, un parasti var uzminēt, kur kas atrodas.
+Katrs karstais taustiņš atrodas uz plaknes, ko nosaka tā modifikatori, un katrai plaknei ir viens uzdevums. Tas neļauj karstajiem taustiņiem saplūst kopā, un tas nozīmē, ka tu parasti vari uzminēt, kur kas atrodas.
 
 | Plakne | Kas tur atrodas | Piemēri |
 | --- | --- | --- |
 | `Super + key` | Sistēma: logi, darbvietas, izkārtojumi un galvenās izvēlnes | `Super + Space` Omarchy izvēlne, `Super + W` aizvērt logu, `Super + F` pilnekrāns |
 | `Super + Shift + key` | Lietotnes | `Super + Shift + B` pārlūks, `Super + Shift + E` e-pasts, `Super + Shift + N` redaktors |
-| `Super + Ctrl + key` | Paneļi un sistēmas izvēlnes | `Super + Ctrl + A` audio, `Super + Ctrl + N` tīkls, `Super + Ctrl + C` tveršanas izvēlne |
+| `Super + Ctrl + key` | Paneļi un sistēmas izvēlnes | `Super + Ctrl + A` audio, `Super + Ctrl + N` tīkls, `Super + Ctrl + C` uzņemšanas izvēlne |
 | `Super + Ctrl + Alt + key` | Ātrās darbības un paziņojumi | `Super + Ctrl + Alt + T` rādīt laiku, `Super + Ctrl + Alt + B` akumulators, `Super + Ctrl + Alt + C` ekrānuzņēmums |
 
-Pievienojot īsinājumtaustiņam `Alt`, iegūsti tā paša īsinājumtaustiņa variantu, nekad kaut ko nesaistītu:
+Pievienojot karstajam taustiņam `Alt`, tu iegūsti tās pašas lietas variantu, nekad neko nesaistītu:
 
 - `Super + Shift + B` atver pārlūku; `Super + Shift + Alt + B` atver privātu logu
 - `Super + Shift + E` atver e-pastu; `Super + Shift + Alt + E` sāk jaunu e-pastu
 - `Super + F` pāriet pilnekrānā; `Super + Alt + F` pāriet pilnā platumā
-- `Super + Ctrl + C` atver tveršanas izvēlni; `Super + Ctrl + Alt + C` izlaiž izvēlni un uzņem ekrānuzņēmumu
+- `Super + Ctrl + C` atver uzņemšanas izvēlni; `Super + Ctrl + Alt + C` izlaiž izvēlni un uzņem ekrānuzņēmumu
 
-Pievienojot īsinājumtaustiņu:
+Pievienojot karsto taustiņu:
 
 1. Izvēlies plakni pēc tā, ko tas dara, pēc tam izvēlies taustiņu.
-2. Nepārvieto esošu īsinājumtaustiņu, lai atbrīvotu vietu. Atrodi brīvu taustiņu pareizajā plaknē.
-3. Izmanto `Alt` tikai tā īsinājumtaustiņa variantam, kuram tā nav.
+2. Nepārvieto esošu karsto taustiņu, lai atbrīvotu vietu. Atrodi brīvu taustiņu uz pareizās plaknes.
+3. Izmanto `Alt` tikai tā karstā taustiņa variantam, kuram tā nav.
 
-Daži īsinājumtaustiņi pārkāpj šos noteikumus, jo tā ir ērti. `Shift` ar bultiņu vai `Tab` pārvieto vai apgriež virzienu, nevis atver lietotni, un `Print`, multivides taustiņi, `Alt + Tab` un `Ctrl + Alt + Del` darbojas tāpat kā visur citur. Tie ir izņēmumi, nevis paraugi, ko kopēt.
+Daži karstie taustiņi pārkāpj šos noteikumus, jo tie ir ērti. `Shift` ar bultiņu vai `Tab` pārvieto vai apvērš, nevis atver lietotni, un `Print`, multivides taustiņi, `Alt + Tab` un `Ctrl + Alt + Del` darbojas tāpat kā visur citur. Tie ir izņēmumi, nevis modeļi, ko kopēt.
 
-Ja noklusējums tev neder (piemēram, vēlies `Super + Shift + S` ekrānuzņēmumiem kā Windows), piesaisti to no jauna sadaļā _Setup > Keyboard > Keybindings_ Omarchy izvēlnē.
+Ja noklusējums tev neder (teiksim, tu gribi `Super + Shift + S` ekrānuzņēmumiem kā Windows), pārsaisti to zem _Iestatīšana > Tastatūra > Taustiņu kombinācijas_ Omarchy izvēlnē.
 
-## Navigēšana
+## Navigācija
 
-Skat. [logi un darbvietas](08-navigation.md), kur tie ir izskaidroti soli pa solim.
+Skatīt [logi un darbvietas](08-navigation.md), lai izietu cauri šiem.
 
 ### Izvēlnes un palīdzība
 
-| Īsinājumtaustiņš | Funkcija |
+| Karstais taustiņš | Funkcija |
 | --- | --- |
 | `Super + Space` | Omarchy izvēlne (lietotnes un viss pārējais) |
 | `Super + Alt + Space` | Lietotņu režģis |
-| `Super + D` | Sākt vai pārtraukt sarunu ar Omavoice (pasaki "stop", lai beigtu) |
-| `Super + Escape` | Sistēmas izvēlne (miegs, restartēšana u. c.) |
+| `Super + D` | Sākt vai pārtraukt sarunu ar Omi (pasaki "stop", lai beigtu) |
+| `Super + Escape` | Sistēmas izvēlne (apturēt, restartēt utt.) |
 | `Super + Ctrl + L` | Bloķēt datoru |
-| `Super + K` | Rādīt visus īsinājumtaustiņus |
-| `Super + Alt + K` | Rādīt tmux īsinājumtaustiņus |
-| `Super + Ctrl + K` | Rādīt herdr īsinājumtaustiņus |
+| `Super + K` | Rādīt visus karstos taustiņus |
+| `Super + Alt + K` | Rādīt tmux karstos taustiņus |
+| `Super + Ctrl + K` | Rādīt herdr karstos taustiņus |
 | `Super + I` | Pārslēgt ievades valodu (ja ir vairāk nekā viens izkārtojums vai ievades metode) |
 | `Super + Shift + I` | Pārslēgt ievades valodu atpakaļ |
 
 ### Logi un fokuss
 
-| Īsinājumtaustiņš | Funkcija |
+| Karstais taustiņš | Funkcija |
 | --- | --- |
 | `Super + W` or `Super + Q` | Aizvērt logu |
 | `Ctrl + Alt + Del` | Aizvērt visus logus |
 | `Super + M` | Minimizēt logu uz doku |
 | `Super + T` | Pārslēgt logu starp mozaīkas/peldošo režīmu |
 | `Super + J` | Pārslēgt loga pozīciju (horizontāli/vertikāli) |
-| `Super + O` | Pārslēgt loga pārveidošanu par lipīgu un peldošu |
-| `Super + F` | Pāriet pilnekrānā |
-| `Super + Alt + F` | Pāriet pilnā platumā |
-| `Super + Ctrl + F` | Pāriet pilnekrānā loga iekšpusē |
+| `Super + O` | Pārslēgt loga izlēkšanu sticky'n'floating režīmā |
+| `Super + F` | Iet pilnekrānā |
+| `Super + Alt + F` | Iet pilnā platumā |
+| `Super + Ctrl + F` | Iet pilnekrānā loga iekšpusē |
 | `Super + Arrow` | Pārvietot fokusu uz logu bultiņas virzienā, ekrāna malā pārejot uz monitoru tajā pusē |
-| `Super + Shift + Arrow` | Apmainīt logu ar citu bultiņas virzienā, tostarp ar logu uz monitora tajā pusē |
+| `Super + Shift + Arrow` | Apmainīt logu ar citu bultiņas virzienā, ieskaitot logu uz monitora tajā pusē |
 | `Super + Left Mouse` | Vilkt logu apkārt |
 | `Super + Right Mouse` | Mainīt loga izmēru |
-| `Alt + Tab` | Cikliski virzīties uz priekšu pa logiem aktīvajā darbvietā |
-| `Alt + Shift + Tab` | Cikliski virzīties atpakaļ pa logiem aktīvajā darbvietā |
+| `Alt + Tab` | Ciklēt uz priekšu cauri logiem aktīvajā darbvietā |
+| `Alt + Shift + Tab` | Ciklēt atpakaļ cauri logiem aktīvajā darbvietā |
 
 ### Izkārtojumi
 
-| Īsinājumtaustiņš | Funkcija |
+| Karstais taustiņš | Funkcija |
 | --- | --- |
-| `Super + L` | Cikliski pārslēgties starp dwindle, peldošo un ritināšanas izkārtojumu |
-| `Super + Alt + L` | Cikliski pārslēgties starp izkārtojumiem pretējā virzienā |
+| `Super + L` | Ciklēt cauri dwindle, floating un scrolling izkārtojumiem |
+| `Super + Alt + L` | Ciklēt cauri izkārtojumiem apgrieztā secībā |
 
 ### Darbvietas
 
-| Īsinājumtaustiņš | Funkcija |
+| Karstais taustiņš | Funkcija |
 | --- | --- |
-| `Super + 1…9/0` | Pārlēkt uz konkrētu darbvietu (0 ir 10) fokusētajā monitorā |
-| `Super + Tab` | Pārlēkt uz nākamo darbvietu fokusētajā monitorā |
-| `Super + Shift + Tab` | Pārlēkt uz iepriekšējo darbvietu fokusētajā monitorā |
-| `Super + Ctrl + Tab` | Pārlēkt uz iepriekš izmantoto darbvietu fokusētajā monitorā |
+| `Super + 1…9/0` | Pāriet uz konkrētu darbvietu (0 ir 10) fokusētajā monitorā |
+| `Super + Tab` | Pāriet uz nākamo darbvietu fokusētajā monitorā |
+| `Super + Shift + Tab` | Pāriet uz iepriekšējo darbvietu fokusētajā monitorā |
+| `Super + Ctrl + Tab` | Pāriet uz agrāko darbvietu fokusētajā monitorā |
 | `Super + Shift + 1…9/0` | Pārvietot logu uz darbvietu fokusētajā monitorā |
-| `Super + Shift + Alt + 1…9/0` | Pārvietot logu uz darbvietu fokusētajā monitorā, nesekojot līdzi |
+| `Super + Shift + Alt + 1…9/0` | Pārvietot logu uz darbvietu fokusētajā monitorā bez sekošanas |
 | `Super + Scroll Wheel` | Ritināt cauri darbvietām fokusētajā monitorā |
 | `Super + S` | Pārslēgt pilno scratchpad |
 | `Super + Alt + S` | Pārvietot logu uz pilno scratchpad |
-| `Super + U` | Rādīt vai paslēpt aģentu darbvietu, kurā aģenti strādā, netraucējot tev |
+| `Super + U` | Rādīt vai slēpt aģentu darbvietu, kur aģenti strādā, tev netraucējot |
 | `Super + the key above Tab` (grave on US layouts) | Pārslēgt Quake konsoli |
 | `Super + Shift + the key above Tab` (grave on US layouts) | Pārvietot logu uz Quake konsoli |
 
-Skārienpaliktnī vilcieni ar trim un četriem pirkstiem pārslēdz darbvietas, pārvieto logus un atver izvēlni un Quake konsoli; skat. [tastatūra, pele un skārienpaliktnis](35-keyboard-mouse-trackpad.md), lai uzzinātu žestus.
+Uz skārienpaliktņa trīs un četru pirkstu vilcieni pārslēdz darbvietas, pārvieto logus un atver izvēlni un Quake konsoli; skatīt [tastatūra, pele un skārienpaliktnis](35-keyboard-mouse-trackpad.md), lai uzzinātu žestus.
 
 ### Monitori un tālummaiņa
 
-| Īsinājumtaustiņš | Funkcija |
+| Karstais taustiņš | Funkcija |
 | --- | --- |
 | `Super + Shift + Ctrl + Arrows` | Pārvietot logu uz monitoru tajā virzienā |
 | `Super + Shift + Alt + Arrows` | Pārvietot darbvietu uz monitoru tajā virzienā |
-| `Ctrl + Alt + Tab`| Cikliski virzīt fokusu uz priekšu pa monitoriem |
-| `Ctrl + Alt + Shift + Tab`| Cikliski virzīt fokusu atpakaļ pa monitoriem |
-| `Super + /` | Virzīties uz priekšu pa monitora mērogošanas iespējām |
-| `Super + Alt + /` | Virzīties atpakaļ pa monitora mērogošanas iespējām |
-| `Super + Ctrl + Z` | Pietuvināt ekrānu (atkārto, lai pietuvinātu vēl vairāk) |
-| `Super + Ctrl + Alt + Z` | Pilnībā attālināt ekrānu |
+| `Ctrl + Alt + Tab`| Ciklēt fokusu uz priekšu cauri monitoriem |
+| `Ctrl + Alt + Shift + Tab`| Ciklēt fokusu atpakaļ cauri monitoriem |
+| `Super + /` | Pāriet uz nākamo monitora mērogošanas iespēju |
+| `Super + Alt + /` | Pāriet uz iepriekšējo monitora mērogošanas iespēju |
+| `Super + Ctrl + Z` | Pietuvināt ekrānu (atkārtot, lai pietuvinātu vairāk) |
+| `Super + Ctrl + Alt + Z` | Pilnībā attālināt no ekrāna |
 
 ### Logu izmēra maiņa
 
-| Īsinājumtaustiņš | Funkcija |
+| Karstais taustiņš | Funkcija |
 | --- | --- |
 | `Super + Minus` | Paplašināt logu pa kreisi |
 | `Super + Equal` | Samazināt logu pa kreisi |
@@ -123,24 +123,24 @@ Skārienpaliktnī vilcieni ar trim un četriem pirkstiem pārslēdz darbvietas, 
 | `Super + Alt + Home` | Saglabāt loga platumu |
 | `Super + Home` | Atjaunot saglabāto loga platumu |
 
-Izmēra maiņai izmanto divus taustiņus pa labi no 0, lai ko tava tastatūra uz tiem drukā: `-` un `=` uz ASV tastatūrām, `+` un `´` uz dāņu un zviedru, `+` un `\` uz norvēģu, `ß` un `´` uz vācu, `'` un `¡` uz spāņu un `-` un `^` uz japāņu (JIS). `Super + K` tos uzskaita tā, kā tava tastatūra tos drukā. Uz JIS `Super + ^` ir `Super + Equal`, savukārt `Super + Shift + -` (kas raksta `=`) ir `Super + Shift + Minus`. Monitora mērogošanai un paroļu pārvaldniekam izmanto `/`; izkārtojumos, kuros `/` raksta tikai ar Shift, kā vairumā Eiropas izkārtojumu, tie tā vietā izmanto taustiņu pa kreisi no labā Shift (`-` dāņu un vācu izkārtojumos).
+Izmēra maiņa izmanto divus taustiņus pa labi no 0, lai ko tava tastatūra uz tiem drukātu: `-` un `=` uz ASV tastatūrām, `+` un `´` uz dāņu un zviedru, `+` un `\` uz norvēģu, `ß` un `´` uz vācu, `'` un `¡` uz spāņu un `-` un `^` uz japāņu (JIS). `Super + K` tos uzskaita tā, kā tava tastatūra tos drukā. Uz JIS `Super + ^` ir `Super + Equal`, bet `Super + Shift + -` (kas raksta `=`) ir `Super + Shift + Minus`. Monitora mērogošana un paroļu pārvaldnieks izmanto `/`; uz izkārtojumiem, kas `/` raksta tikai ar Shift, kā vairums Eiropas izkārtojumu, tie tā vietā izmanto taustiņu pa kreisi no labā Shift (`-` uz dāņu un vācu).
 
 ### Logu grupas
 
-| Īsinājumtaustiņš | Funkcija |
+| Karstais taustiņš | Funkcija |
 | --- | --- |
 | `Super + G` | Pārslēgt logu grupēšanu |
-| `Super + Alt + G` | Izņemt logu no grupas |
-| `Super + Alt + Tab` | Cikliski pārslēgties starp logiem grupā |
-| `Super + Alt + Shift + Tab` | Cikliski pārslēgties atpakaļ starp logiem grupā |
-| `Super + Alt + Scroll Wheel` | Cikliski pārslēgties starp logiem grupā |
-| `Super + Alt + 1/2/3/4/5` | Pārlēkt uz konkrētu logu grupā |
-| `Super + Alt + Arrow` | Pārvietot logu grupā bultiņas virzienā, tostarp logu uz monitora tajā pusē |
+| `Super + Alt + G` | Pārvietot logu ārā no grupas |
+| `Super + Alt + Tab` | Ciklēt starp logiem grupā |
+| `Super + Alt + Shift + Tab` | Ciklēt atpakaļ starp logiem grupā |
+| `Super + Alt + Scroll Wheel` | Ciklēt starp logiem grupā |
+| `Super + Alt + 1/2/3/4/5` | Pāriet uz konkrētu logu grupā |
+| `Super + Alt + Arrow` | Pārvietot logu grupā bultiņas virzienā, ieskaitot logu uz monitora tajā pusē |
 | `Super + Ctrl + Left/Right` | Pārvietoties starp logiem mozaīkas grupas iekšpusē |
 
-## Sistēmas vadīklas
+## Sistēmas vadība
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Audio panelis    |
 | `Super + Ctrl + B`           | Bluetooth panelis    |
@@ -151,37 +151,37 @@ Izmēra maiņai izmanto divus taustiņus pa labi no 0, lai ko tava tastatūra uz
 | `Super + Ctrl + Alt + D`           | Kalendāra panelis    |
 | `Super + Ctrl + Alt + E`           | Pasaules pulksteņa panelis    |
 | `Super + Ctrl + 1-9`           | Pārslēgt joslas paneli pēc pozīcijas    |
-| `Super + Ctrl + S` | Koplietošanas izvēlne (ar LocalSend) |
-| `Super + Ctrl + C` | Tveršanas izvēlne (ekrānuzņēmums, ieraksts, krāsu izvēle) |
+| `Super + Ctrl + S` | Kopīgošanas izvēlne (caur LocalSend) |
+| `Super + Ctrl + C` | Uzņemšanas izvēlne (ekrānuzņēmums, ieraksts, krāsu izvēle) |
 | `Super + Ctrl + O` | Pārslēgšanas izvēlne |
 | `Super + Ctrl + H` | Aparatūras izvēlne |
 | `Super + Ctrl + E` | Emocijzīmju izvēle |
 | `Super + Ctrl + .` | Pārkodēt multividi |
-| `Super + Shift + Ctrl + A` | Startēt noklusējuma aģentu |
+| `Super + Shift + Ctrl + A` | Startēt savu noklusējuma aģentu |
 | `Power` key | Sistēmas izvēlne |
-| `Super + Shift + Copilot` key | Omarchy izvēlne |
+| `Copilot` key | Sākt vai pārtraukt sarunu ar Omi |
 
-## Regulēšana
+## Pielāgojumi
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | Maksimāls ekrāna spilgtums |
 | `Shift + Brightness Down` | Minimāls ekrāna spilgtums |
-| `Alt + Brightness Up/Down` | Precīzas spilgtuma izmaiņas par 1% |
-| `Alt + Volume Up/Down` | Precīzas skaļuma izmaiņas par 1% |
-| `Keyboard Brightness Up/Down` | Tastatūras apgaismojums spilgtāks/blāvāks |
-| `Keyboard Backlight` | Cikliski pārslēgt tastatūras apgaismojuma līmeņus |
-| `Ctrl + Brightness Up/Down` | Tastatūras apgaismojums spilgtāks/blāvāks tastatūrās bez saviem taustiņiem |
-| `Mic Mute` | Izslēgt mikrofona skaņu |
+| `Alt + Brightness Up/Down` | Precīzas 1% spilgtuma izmaiņas |
+| `Alt + Volume Up/Down` | Precīzas 1% skaļuma izmaiņas |
+| `Keyboard Brightness Up/Down` | Tastatūras aizmugurapgaismojums spilgtāks/blāvāks |
+| `Keyboard Backlight` | Ciklēt tastatūras aizmugurapgaismojuma līmeņus |
+| `Ctrl + Brightness Up/Down` | Tastatūras aizmugurapgaismojums spilgtāks/blāvāks tastatūrām bez saviem taustiņiem |
+| `Mic Mute` | Apklusināt mikrofonu |
 | `Shift + Mute` | Pārslēgt audio izvadi |
 | `Touchpad Toggle` | Ieslēgt vai izslēgt skārienpaliktni |
-| `Display` key | Cikliski pārslēgt darbvietas izkārtojumu |
+| `Display` key | Ciklēt darbvietas izkārtojumu |
 | `Alt + Play` | Nākamais skaņdarbs |
 | `Alt + Shift + Play` | Iepriekšējais skaņdarbs |
 
 ## Lietotņu palaišana
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Super + Return`           | Terminālis    |
 | `Super + Alt + Return` | Tmux terminālis |
@@ -189,37 +189,37 @@ Izmēra maiņai izmanto divus taustiņus pa labi no 0, lai ko tava tastatūra uz
 | `Super + Shift + Return` or `Super + Shift + B`  | Pārlūks    |
 | `Super + Shift + Alt + B`           | Pārlūks (privāts/inkognito)    |
 | `Super + Shift + F`           | Failu pārvaldnieks    |
-| `Super + Shift + Alt + F`           | Failu pārvaldnieks termināļa cwd mapē    |
+| `Super + Shift + Alt + F`           | Failu pārvaldnieks termināļa cwd    |
 | `Super + Shift + M`           | Mūzika (Spotify)    |
 | `Super + Shift + Alt + M`           | Mūzika (cliamp)    |
 | `Super + Shift + /`           | Paroļu pārvaldnieks (1password)    |
 | `Super + Shift + Q` or `Calculator` key  | Kalkulators (Omacalc)    |
-| `Super + Shift + D`           | Docker (lazydocker, kad tas ir instalēts)    |
+| `Super + Shift + D`           | Docker (lazydocker, kad instalēts)    |
 | `Super + Shift + T`           | Aktivitāte (btop)    |
 | `Super + Shift + N`           | Redaktors (Plain vai tavs izvēlētais noklusējums)  |
 | `Super + Shift + C`           | Kalendārs ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | E-pasts ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Jauns e-pasts ([HEY](https://hey.com/))  |
-| `Super + Shift + A`           | MI (ChatGPT)  |
-| `Super + Shift + Alt + A`           | MI (Grok)  |
-| `Super + Shift + G`           | Ziņojumapmaiņa (Signal)  |
+| `Super + Shift + A`           | AI (ChatGPT)  |
+| `Super + Shift + Alt + A`           | AI (Grok)  |
+| `Super + Shift + G`           | Saziņa (Signal)  |
 | `Super + Shift + P`           | Google Photos  |
 | `Super + Shift + S`           | Google Maps  |
-| `Super + Shift + Alt + G`           | Ziņojumapmaiņa (WhatsApp)  |
-| `Super + Shift + Ctrl + G`           | Ziņojumapmaiņa (Google)  |
+| `Super + Shift + Alt + G`           | Saziņa (WhatsApp)  |
+| `Super + Shift + Ctrl + G`           | Saziņa (Google)  |
 | `Super + Shift + O`           | Obsidian  |
 | `Super + Shift + W`           | Rakstīšana (Omawrite)  |
 | `Super + Shift + X`           | X |
 | `Super + Shift + Alt + X`           | X (jauns ieraksts) |
 | `Super + Shift + Y`           | YouTube |
 
-Maini vai pievieno īsinājumtaustiņus sadaļā _Setup > Keyboard > Keybindings_.
+Maini vai pievieno karstos taustiņus zem _Iestatīšana > Tastatūra > Taustiņu kombinācijas_.
 
-Ķīnas izdevumā īsinājumtaustiņi pakalpojumiem, kas kontinentālajā Ķīnā nedarbojas, ved uz to vietējām alternatīvām: `Super + Shift + A` atver DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap un `Super + Shift + X` Weibo. Spotify, Signal, HEY, WhatsApp, Google Messages un Google Photos īsinājumtaustiņi tur ir atstāti nepiesaistīti.
+Ķīnas izdevumā karstie taustiņi pakalpojumiem, kas nedarbojas kontinentālajā Ķīnā, ved uz to vietējiem aizstājējiem: `Super + Shift + A` atver DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap un `Super + Shift + X` Weibo. Spotify, Signal, HEY, WhatsApp, Google Messages un Google Photos karstie taustiņi tur ir atstāti nesaistīti.
 
 ## Universālā starpliktuve
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Super + A`           | Atlasīt visu lietotnēs, kas atbalsta `Ctrl + A`    |
 | `Super + C`           | Kopēt    |
@@ -227,60 +227,60 @@ Maini vai pievieno īsinājumtaustiņus sadaļā _Setup > Keyboard > Keybindings
 | `Super + V`           | Ielīmēt    |
 | `Super + Ctrl + V`           | Starpliktuves pārvaldnieks    |
 
-Tie darbojas visur, tostarp terminālī. Skat. [starpliktuve](11-unified-clipboard-history.md).
+Tie darbojas visur, ieskaitot termināli. Skatīt [starpliktuve](11-unified-clipboard-history.md).
 
-## Tveršana
+## Uzņemšana
 
-| Īsinājumtaustiņš              | Funkcija                       |
+| Karstais taustiņš              | Funkcija                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Ekrānuzņēmums                      |
 | `Super + Ctrl + Alt + C`            | Ekrānuzņēmums (tas pats uzņēmums tastatūrām bez Print Screen taustiņa) |
-| `Super + Ctrl + C` | Tveršanas izvēlne |
+| `Super + Ctrl + C` | Uzņemšanas izvēlne |
 | `Alt + Print Screen`            | Ekrāna ieraksts                     |
 | `Super + Shift + Ctrl + Alt + C` | Ekrāna ieraksts bez audio, izlaižot izvēlni (nospied vēlreiz, lai apturētu) |
 | `Super + Print Screen` | Krāsu izvēle |
-| `Super + Ctrl + Print Screen` | Teksta izgūšana uz starpliktuvi |
-| `Super + Alt + [` | Ieraksta laikā padarīt tīmekļa kameras pārklājumu mazāku |
-| `Super + Alt + ]` | Ieraksta laikā padarīt tīmekļa kameras pārklājumu lielāku |
+| `Super + Ctrl + Print Screen` | Teksta izvilkšana uz starpliktuvi |
+| `Super + Alt + [` | Ieraksta laikā samazināt tīmekļa kameras pārklājumu |
+| `Super + Alt + ]` | Ieraksta laikā palielināt tīmekļa kameras pārklājumu |
 | `Alt + Shift + L` | Kopēt pašreizējo URL no tīmekļa lietotnes vai pārlūka |
 | `Alt + Shift + D` | Lejupielādēt pašreizējās lapas video uz `~/Videos` |
-| `Alt + Space` | Sākt/apturēt diktēšanu (nepieciešams _Setup > Defaults > Dictation_) |
-| `Right Alt` | Turi, lai diktētu (nepieciešams _Setup > Defaults > Dictation_) |
+| `Alt + Space` | Sākt/apturēt diktēšanu (nepieciešams _Iestatīšana > Diktēšana > Dzinējs_) |
+| `Right Alt` | Turēt, lai diktētu (nepieciešams _Iestatīšana > Diktēšana > Dzinējs_) |
 
-Ar ekrāna ierakstiem īsinājumtaustiņš vispirms jautā, kādu audio vēlies, pēc tam sāk ierakstu. Nospied to vēlreiz, lai apturētu. Skat. [ekrānuzņēmumi un ierakstīšana](14-screenshots-recording.md), lai uzzinātu detaļas.
+Ar ekrāna ierakstiem karstais taustiņš vispirms jautā, kādu audio tu gribi, pēc tam sāk ierakstu. Nospied to vēlreiz, lai apturētu. Skatīt [ekrānuzņēmumi un ieraksts](14-screenshots-recording.md), lai uzzinātu detaļas.
 
-Visas tveršanas iespējas ir pieejamas arī sadaļā _Trigger > Capture_ Omarchy izvēlnē (`Super + Space`).
+Visas uzņemšanas iespējas ir pieejamas arī zem _Aktivizācija > Uzņemšana_ Omarchy izvēlnē (`Super + Space`).
 
 ## Paziņojumi
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Darboties ar jaunāko paziņojumu: atvērt to vai nospiest tā vienīgo pogu, izvēlēties no tā izvēlēm vai noraidīt to, ja izvēļu nav  |
+| `Super + ,` | Rīkoties ar jaunāko paziņojumu: atvērt to vai nospiest tā vienīgo pogu, izvēlēties no tā iespējām vai noraidīt to, ja iespēju nav  |
 | `Super + Shift + ,` | Noraidīt visus paziņojumus |
 | `Super + Ctrl + ,` | Vadīt paziņojumus ar tastatūru  |
 | `Super + Alt + ,` | Noraidīt jaunāko paziņojumu  |
 | `Super + Shift + Alt + ,` | Atvērt paziņojumu vēsturi  |
-| `Super + Ctrl + Alt + ,` | Ieslēgt/izslēgt paziņojumu apklusināšanu  |
+| `Super + Ctrl + Alt + ,` | Pārslēgt paziņojumu apklusināšanu  |
 
 ## Stils
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + T` | Izvēlēties jaunu tēmu (arī `Super + Ctrl + Shift + Space`) |
 | `Super + Ctrl + W` | Izvēlēties tēmas fonu (arī `Super + Ctrl + Space`) |
 | `Super + Backspace` | Pārslēgt loga caurspīdīgumu |
-| `Super + Ctrl + Backspace` | Pārslēgt viena loga kvadrātisko malu attiecību |
+| `Super + Ctrl + Backspace` | Pārslēgt viena loga kvadrātisku malu attiecību |
 
-Pievieno savus fona attēlus ar _Appearance > Background > Install_ Omarchy izvēlnē.
+Pievieno savus fona attēlus ar _Izskats > Fons > Instalēt_ Omarchy izvēlnē.
 
-Visas stila iespējas ir pieejamas arī sadaļā _Appearance_ Omarchy izvēlnē (`Super + Space`).
+Visas stila iespējas ir pieejamas arī zem _Izskats_ Omarchy izvēlnē (`Super + Space`).
 
 ## Pārslēgi
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + I` | Pārslēgt bloķēšanu dīkstāvē |
-| `Super + Ctrl + Delete` | Ieslēgt/izslēgt klēpjdatora displeju |
+| `Super + Ctrl + Delete` | Pārslēgt klēpjdatora displeju ieslēgtu/izslēgtu |
 | `Super + Ctrl + Alt + Delete` | Pārslēgt klēpjdatora displeja spoguļošanu |
 | `Super + Shift + Space` | Pārslēgt augšējo joslu  |
 | `Shift + Play` | Pārslēgties uz nākamo multivides avotu |
@@ -289,7 +289,7 @@ Visas stila iespējas ir pieejamas arī sadaļā _Appearance_ Omarchy izvēlnē 
 
 ## Atgādinājumi
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + R` | Iestatīt atgādinājumu  |
 | `Super + Ctrl + Alt + R` | Skatīt visus atgādinājumus  |
@@ -297,7 +297,7 @@ Visas stila iespējas ir pieejamas arī sadaļā _Appearance_ Omarchy izvēlnē 
 
 ## Īsie paziņojumi
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + Alt + T` | Rādīt laiku kā paziņojumu  |
 | `Super + Ctrl + Alt + B` | Rādīt akumulatoru kā paziņojumu  |
@@ -305,28 +305,28 @@ Visas stila iespējas ir pieejamas arī sadaļā _Appearance_ Omarchy izvēlnē 
 
 ## Tmux
 
-Lielākā daļa Tmux īsinājumtaustiņu sākas ar prefiksa taustiņu: nospied to, atlaid, pēc tam nospied nākamo taustiņu. Prefikss ir `Ctrl + Space` (`Ctrl + B` arī darbojas). Šos īsinājumtaustiņus vari mainīt failā `~/.config/tmux/tmux.conf`. Skat. [terminālis](25-terminal.md#tmux), lai uzzinātu, kas ir Tmux.
+Vairums Tmux karsto taustiņu sākas ar prefiksa taustiņu: nospied to, atlaid, pēc tam nospied nākamo taustiņu. Prefikss ir `Ctrl + Space` (`Ctrl + B` arī darbojas). Tu vari mainīt šos karstos taustiņus `~/.config/tmux/tmux.conf`. Skatīt [terminālis](25-terminal.md#tmux), lai uzzinātu, kas ir Tmux.
 
 ### Rūtis
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Prefix + v` | Sadalīt rūti blakus (vertikāli) |
 | `Prefix + h` | Sadalīt rūti zemāk (horizontāli) |
-| `Prefix + x` | Izbeigt rūti |
-| `Prefix + z` | Pārslēgt rūts tālummaiņu (pilnekrāns) |
+| `Prefix + x` | Nogalināt rūti |
+| `Prefix + z` | Pārslēgt rūts tālummaiņu (pilnekrānu) |
 | `Alt + Return` | Sadalīt rūti zemāk (bez prefiksa) |
 | `Alt + Shift + Return` | Sadalīt rūti blakus (bez prefiksa) |
-| `Alt + Escape` | Izbeigt rūti (bez prefiksa) |
+| `Alt + Escape` | Nogalināt rūti (bez prefiksa) |
 | `Ctrl + Alt + Arrows` | Pārvietoties starp rūtīm |
 | `Ctrl + Alt + Shift + Arrows` | Mainīt rūšu izmēru |
 
 ### Logi
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Jauns logs |
-| `Prefix + k` | Izbeigt logu |
+| `Prefix + k` | Nogalināt logu |
 | `Prefix + r` | Pārdēvēt logu |
 | `Alt + 1-9` | Doties uz konkrētu logu |
 | `Alt + Arrow Left/Right` | Pārvietoties starp logiem |
@@ -334,10 +334,10 @@ Lielākā daļa Tmux īsinājumtaustiņu sākas ar prefiksa taustiņu: nospied t
 
 ### Sesijas
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Jauna sesija |
-| `Prefix + K` | Izbeigt sesiju |
+| `Prefix + K` | Nogalināt sesiju |
 | `Prefix + R` | Pārdēvēt sesiju |
 | `Prefix + N` | Nākamā sesija |
 | `Prefix + P` | Iepriekšējā sesija |
@@ -347,42 +347,42 @@ Lielākā daļa Tmux īsinājumtaustiņu sākas ar prefiksa taustiņu: nospied t
 
 ### Kopēšanas režīms (vi stilā)
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
-| `Prefix + [` | Ieej kopēšanas režīmā |
+| `Prefix + [` | Ieeja kopēšanas režīmā |
 | `v` | Sākt atlasi (kopēšanas režīmā) |
 | `y` | Kopēt atlasi (kopēšanas režīmā) |
 
 ### Vispārīgi
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
 | `Prefix + q` | Pārlādēt konfigurāciju |
-| `Prefix + ?` | Rādīt Tmux īsinājumtaustiņus |
+| `Prefix + ?` | Rādīt Tmux karstos taustiņus |
 | `Prefix + :` | Komandu uzvedne |
 
 ### Tmux izkārtojuma funkcijas
 
-Šīs funkcijas jāpalaiž Tmux sesijas iekšpusē. Skat. [Tmux izkārtojuma funkcijas](25-terminal.md#tmux-layout-functions), lai uzzinātu, kā katra no tām izskatās.
+Šīs funkcijas jāpalaiž Tmux sesijas iekšpusē. Skatīt [Tmux izkārtojuma funkcijas](25-terminal.md#tmux-layout-functions), lai uzzinātu, kā katra no tām izskatās.
 
 | Komanda | Funkcija |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Izveidot izstrādes izkārtojumu ar redaktoru, MI un termināli |
-| `tdlm <ai> [<second_ai>]` | Izveidot izstrādes izkārtojumu katrai apakšmapei |
+| `tdl <ai> [<second_ai>]` | Izveidot izstrādes izkārtojumu ar redaktoru, AI un termināli |
+| `tdlm <ai> [<second_ai>]` | Izveidot izstrādes izkārtojumu katrai apakšdirektorijai |
 | `tds` | Izveidot izstrādes kvadrātu ar redaktoru, diff vērotāju, termināli un opencode |
 | `tsl <count> <command>` | Izveidot vairāku rūšu spieta izkārtojumu |
 
 ## Ghostty terminālis
 
-Ghostty ir viens no [termināļiem](25-terminal.md), ko vari instalēt, izmantojot _Install > Terminal_ Omarchy izvēlnē.
+Ghostty ir viens no [termināļiem](25-terminal.md), ko tu vari instalēt, izmantojot _Instalēt > Terminālis_ Omarchy izvēlnē.
 
-| Īsinājumtaustiņš                  | Funkcija              |
+| Karstais taustiņš                  | Funkcija              |
 | ----------------------- | --------------------- |
-| `Ctrl + Shift + E` | Jauna sadale zemāk |
-| `Ctrl + Shift + O` | Jauna sadale blakus |
-| `Ctrl + Alt + Arrows` | Pārvietoties starp sadalēm |
-| `Super + Ctrl + Shift + Arrows` | Mainīt sadales izmēru par 10 rindām |
-| `Super + Ctrl + Shift + Alt + Arrows` | Mainīt sadales izmēru par 100 rindām |
+| `Ctrl + Shift + E` | Jauns sadalījums zemāk |
+| `Ctrl + Shift + O` | Jauns sadalījums blakus |
+| `Ctrl + Alt + Arrows` | Pārvietoties starp sadalījumiem |
+| `Super + Ctrl + Shift + Arrows` | Mainīt sadalījuma izmēru par 10 rindām |
+| `Super + Ctrl + Shift + Alt + Arrows` | Mainīt sadalījuma izmēru par 100 rindām |
 | `Ctrl + Shift + T` | Jauna cilne  |
 | `Ctrl + Shift + Arrows` | Pārvietoties starp cilnēm |
 | `Alt + Numbers` | Doties uz konkrētu cilni |
@@ -391,22 +391,22 @@ Ghostty ir viens no [termināļiem](25-terminal.md), ko vari instalēt, izmantoj
 
 ## Failu pārvaldnieks
 
-| Īsinājumtaustiņš              | Funkcija                       |
+| Karstais taustiņš              | Funkcija                       |
 | ------------------- | ------------------------------ |
 | `Ctrl + L`            | Doties uz ceļu                     |
 | `Space`               | Priekšskatīt failu (bultiņas navigē) |
-| `Alt + Up`       | Doties uz augšu uz vecākmapi        |
+| `Alt + Up`       | Doties uz vecākmapi        |
 
 ## Neovim (ar lazyvim)
 
 ### Navigācija
 
-| Īsinājumtaustiņš                   | Funkcija                        |
+| Karstais taustiņš                   | Funkcija                        |
 | ------------------------ | ------------------------------- |
 | `Space`                    | Rādīt komandu iespējas            |
-| `Space Space`              | Atvērt failu, izmantojot izplūdušo meklēšanu      |
+| `Space Space`              | Atvērt failu ar izplūdušo meklēšanu      |
 | `Space E`                  | Pārslēgt sānjoslu                  |
-| `Space G G`                | Rādīt git vadīklas               |
+| `Space G G`                | Rādīt git vadību               |
 | `Space S G`                | Meklēt faila saturu             |
 | `Ctrl + W W`               | Pārlēkt starp sānjoslu un redaktoru |
 | `Ctrl + Left/right arrow`  | Mainīt sānjoslas izmēru          |
@@ -414,24 +414,24 @@ Ghostty ir viens no [termināļiem](25-terminal.md), ko vari instalēt, izmantoj
 | `Shift + L`                      | Doties uz labo faila cilni            |
 | `Space B D`                | Aizvērt faila cilni                  |
 
-### Kamēr esi sānjoslā
+### Esot sānjoslā
 
-| Īsinājumtaustiņš                   | Funkcija                        |
+| Karstais taustiņš                   | Funkcija                        |
 | ------------------------ | ------------------------------- |
-| `A`                        | Pievienot jaunu failu vecākmapē      |
-| `Shift + A`                | Pievienot jaunu apakšmapi vecākmapē    |
-| `D`                        | Dzēst iezīmēto failu/mapi     |
-| `M`                        | Pārvietot iezīmēto failu/mapi       |
-| `R`                        | Pārdēvēt iezīmēto failu/mapi     |
+| `A`                        | Pievienot jaunu failu vecākdirektorijā      |
+| `Shift + A`                | Pievienot jaunu apakšdirektoriju vecākdirektorijā    |
+| `D`                        | Dzēst iezīmēto failu/direktoriju     |
+| `M`                        | Pārvietot iezīmēto failu/direktoriju       |
+| `R`                        | Pārdēvēt iezīmēto failu/direktoriju     |
 | `?`                        | Rādīt palīdzību visām komandām      |
 
-[Skatīt visus Neovim īsinājumtaustiņus, ko konfigurē LazyVim](https://www.lazyvim.org/keymaps).
+[Skatīt visus Neovim karstos taustiņus, ko konfigurē LazyVim](https://www.lazyvim.org/keymaps).
 
 ## Ātrās emocijzīmes
 
-Vari izmantot `Super + Ctrl + E`, lai parādītu pilnu emocijzīmju izvēli, kas tavu izvēli ieraksta tieši lietotnē, kurā atrodies, vai vari izmantot šīs ātrās piekļuves iespējas. Nospied `Shift + CapsLock`, atlaid, pēc tam ieraksti divus nākamos taustiņus.
+Tu vari izmantot `Super + Ctrl + E`, lai parādītu pilnīgu emocijzīmju izvēli, kas ieraksta tavu izvēli tieši lietotnē, kurā tu esi, vai tu vari izmantot šīs ātrās piekļuves iespējas. Nospied `Shift + CapsLock`, atlaid, pēc tam ieraksti divus taustiņus, kas seko.
 
-| Īsinājumtaustiņš       | EM | Norāde       |
+| Karstais taustiņš       | EM | Norāde       |
 | ------------ | -- | ---------- |
 | `Shift + CapsLock M S` | 😄 | smaids      |
 | `Shift + CapsLock M C` | 😂 | raudāšana        |
@@ -444,8 +444,8 @@ Vari izmantot `Super + Ctrl + E`, lai parādītu pilnu emocijzīmju izvēli, kas
 | `Shift + CapsLock M W` | 🤞 | vēlēšanās       |
 | `Shift + CapsLock M R` | 🤘 | roks       |
 | `Shift + CapsLock M K` | 😘 | skūpsts       |
-| `Shift + CapsLock M E` | 🙄 | acu griešana    |
-| `Shift + CapsLock M I` | 😉 | mirkšķināšana       |
+| `Shift + CapsLock M E` | 🙄 | acu bolīšana    |
+| `Shift + CapsLock M I` | 😉 | acs piemiegšana       |
 | `Shift + CapsLock M P` | 🙏 | lūgšana |
 | `Shift + CapsLock M D` | 🤤 | siekalošanās      |
 | `Shift + CapsLock M M` | 💰 | nauda      |
@@ -455,14 +455,14 @@ Vari izmantot `Super + Ctrl + E`, lai parādītu pilnu emocijzīmju izvēli, kas
 | `Shift + CapsLock M O` |👌 | labi |
 | `Shift + CapsLock M G` |👋 | sveiciens |
 | `Shift + CapsLock M A` |💪 | roka |
-| `Shift + CapsLock M B` |🤯 | sprādziens |
+| `Shift + CapsLock M B` |🤯 | sprāgstoša galva |
 
-## Ātrā pabeigšana
+## Ātrās pabeigšanas
 
-| Īsinājumtaustiņš       | Pabeigšana       |
+| Karstais taustiņš       | Pabeigšana       |
 | ------------ |  ---------- |
 | `Shift + CapsLock Space Space` | — (garā domuzīme)   |
 | `Shift + CapsLock Space N` | Tavs vārds (kā ievadīts iestatīšanas laikā)  |
 | `Shift + CapsLock Space E` | Tavs e-pasts (kā ievadīts iestatīšanas laikā)  |
 
-Vari pievienot vēl savus, rediģējot `~/.XCompose`, pēc tam terminālī palaižot `omarchy restart xcompose`, lai izmaiņas tiktu uztvertas.
+Tu vari pievienot vēl savas, rediģējot `~/.XCompose`, pēc tam palaižot `omarchy restart xcompose` terminālī, lai izmaiņas tiktu uztvertas.

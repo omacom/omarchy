@@ -17,6 +17,12 @@ CollectMode=inactive-or-failed
 Type=notify
 NotifyAccess=all
 ExecStart=/usr/bin/start-hyprland
+# Hyprland reports ready as a child of start-hyprland, which takes
+# NotifyAccess=all. Every program left in this cgroup inherits NOTIFY_SOCKET,
+# though, and a STOPPING=1 from one, as dbus-run-session's bus sends, would
+# stop the session. From here on only start-hyprland and the commands of this
+# unit are heard.
+ExecStartPost=-/usr/bin/systemd-notify NOTIFYACCESS=exec
 # Wait until WAYLAND_DISPLAY is published in systemd --user (via autostart.lua
 # or socket fallback for custom configs / safe mode) before releasing
 # graphical-session.target and units ordered After=omarchy-hyprland.service.

@@ -5,10 +5,10 @@
 # omarchy:requires-sudo=true
 
 # Proves that the boot files the package steps left boot the updated system;
-# omarchy update neither finishes nor offers a reboot until this passes. It is
-# the update-verify lifecycle dispatch operation: a no-op where the platform
-# registers no boot package, x86 included, and the platform's own entrypoint
-# says what failed.
+# omarchy update neither finishes nor offers a reboot until this passes.
+# Platforms with a boot package run their update-verify lifecycle operation;
+# systemd-boot machines run omarchy-boot-sync verify; other machines are a
+# no-op.
 
 set -e
 
@@ -36,4 +36,27 @@ elif (( status != 0 )); then
   exit "$status"
 elif [[ -n $resolved ]]; then
   sudo omarchy-lifecycle-dispatch "$operation"
+else
+  backends=$(omarchy-boot-backend --managed) || exit "$?"
+  seen=0
+  verify_systemd_boot=0
+  while IFS= read -r backend; do
+    [[ -n $backend ]] || continue
+    seen=1
+    case $backend in
+    systemd-boot) verify_systemd_boot=1 ;;
+    limine | none) ;;
+    *)
+      echo "Error: unexpected boot backend '$backend'" >&2
+      exit 1
+      ;;
+    esac
+  done <<<"$backends"
+  if ((!seen)); then
+    echo "Error: unexpected boot backend ''" >&2
+    exit 1
+  fi
+  if ((verify_systemd_boot)); then
+    sudo omarchy-boot-sync verify
+  fi
 fi

@@ -247,7 +247,7 @@ Item {
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
-              font.letterSpacing: 2.2
+              font.letterSpacing: Commons.I18n.letterSpacing(2.2)
               Layout.alignment: Qt.AlignHCenter
               horizontalAlignment: Text.AlignHCenter
             }

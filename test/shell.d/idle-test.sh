@@ -20,6 +20,71 @@ assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immedia
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
 JS
 
+# Drive the real service handlers without a compositor.
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const { spawnSync } = require('child_process')
+const qml = fs.readFileSync(path.join(root, 'shell/plugins/services/idle/Service.qml'), 'utf8')
+function timer() {
+  return { running: false, restarts: 0, restart() { this.running = true; this.restarts++ }, stop() { this.running = false } }
+}
+const state = {
+  idleEnabled: true, idledThisCycle: true, screensaverStartedThisCycle: true, blanked: false, blankedExitCode: 75,
+  screensaverTimer: timer(), lockTimer: timer(), screensaverLaunchGraceTimer: timer(), idleMonitorRearmTimer: timer(),
+  idleMonitor: { isIdle: true }, screensaverStopProcess: { running: false },
+  lockProcess: { running: false }, wakeProcess: { running: false }, logEvent() {}
+}
+state.root = state
+const context = vm.createContext(state)
+for (const name of ['runProcess', 'lockSystem', 'handleBlanked', 'cancelIdleCycle', 'wakeBlanked', 'handleActiveSignal', 'userReturned']) {
+  const start = qml.indexOf('  function ' + name + '(')
+  vm.runInContext(qml.slice(start, qml.indexOf('\n  }\n', start) + 4), context)
+}
+function blank() {
+  Object.assign(state, { idledThisCycle: true, screensaverStartedThisCycle: true, blanked: false })
+  state.idleMonitor.isIdle = true
+  state.wakeProcess.running = state.screensaverStopProcess.running = false
+  state.lockSystem('test')
+  state.lockProcess.running = false
+  state.handleBlanked()
+}
+
+function lockStep(active) {
+  const mocks = ['omarchy-brightness-keyboard', 'omarchy-brightness-display', 'omarchy-system-lock']
+    .map(name => name + '() { echo ' + name + ' $*; }').join('\n')
+  return spawnSync('bash', ['-c', mocks + '\nomarchy-security-passwordless-login() { ' + active + '; }\n' + state.lockProcess.command[2]], { encoding: 'utf8' })
+}
+blank()
+const passwordless = lockStep('true')
+assertEqual(passwordless.stdout, 'omarchy-brightness-keyboard off\nomarchy-brightness-display off\n', 'idle only blanks with passwordless login')
+assertEqual(passwordless.status, state.blankedExitCode, 'idle reports that it blanked instead of locking')
+const locked = lockStep('false')
+assertEqual(locked.stdout, 'omarchy-system-lock\n', 'idle locks without passwordless login')
+assertEqual(locked.status, 0, 'a real lock is not taken for a blank')
+
+state.idleMonitor.isIdle = false
+state.handleActiveSignal()
+assert(state.wakeProcess.running && state.screensaverStopProcess.running && !state.blanked, 'input wakes a blanked desktop and stops its screensaver')
+
+blank()
+assertEqual(state.wakeBlanked(), 'ok', 'opening the lid wakes a blanked desktop')
+assert(state.wakeProcess.running && !state.idledThisCycle && !state.blanked, 'opening the lid ends the blanked cycle')
+assertEqual(state.idleMonitorRearmTimer.restarts, 1, 'opening the lid restarts the idle timeout')
+
+assertEqual(state.wakeBlanked(), 'active', 'opening the lid leaves a lit desktop to the plain wake')
+assertEqual(state.idleMonitorRearmTimer.restarts, 1, 'opening the lid leaves the timeout of a lit desktop alone')
+
+state.lockProcess.running = true
+state.wakeProcess.running = false
+assertEqual(state.wakeBlanked(), 'active', 'opening the lid during a blank still runs the plain wake')
+assertEqual(state.idleMonitorRearmTimer.restarts, 2, 'opening the lid during a blank restarts the idle timeout')
+state.lockProcess.running = false
+state.idleMonitor.isIdle = false
+state.handleBlanked()
+assert(state.wakeProcess.running && !state.blanked, 'a blank that lands after the lid opened wakes again')
+JS
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
@@ -33,6 +98,29 @@ HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" allow-idle >/dev/null
 [[ ! -f $test_home/.local/state/omarchy/indicators/stay-awake ]] || fail "Stay Awake toggle persists disabled state"
 
 pass "Stay Awake toggle persists state"
+
+for help_arg in -h --help; do
+  status=0
+  HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" "$help_arg" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 0 )) || fail "Stay Awake $help_arg exits 0" "exit $status"
+  [[ $(<"$test_tmp/out") == "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" ]] ||
+    fail "Stay Awake $help_arg prints usage to stdout" "$(<"$test_tmp/out")"
+  [[ ! -s $test_tmp/err ]] || fail "Stay Awake $help_arg writes nothing to stderr" "$(<"$test_tmp/err")"
+  [[ ! -e $test_home/.local/state/omarchy/indicators/stay-awake ]] ||
+    fail "Stay Awake $help_arg leaves state unchanged"
+done
+for bad_args in "bogus" "--help bogus"; do
+  read -r -a args <<<"$bad_args"
+  status=0
+  HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" "${args[@]}" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 1 )) || fail "Stay Awake $bad_args exits 1" "exit $status"
+  [[ ! -s $test_tmp/out ]] || fail "Stay Awake $bad_args writes nothing to stdout" "$(<"$test_tmp/out")"
+  [[ $(<"$test_tmp/err") == "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" ]] ||
+    fail "Stay Awake $bad_args prints usage to stderr" "$(<"$test_tmp/err")"
+  [[ ! -e $test_home/.local/state/omarchy/indicators/stay-awake ]] ||
+    fail "Stay Awake $bad_args leaves state unchanged"
+done
+pass "Stay Awake handles help and rejects invalid arguments without changing state"
 
 if ! command -v dbus-run-session >/dev/null; then
   skip "screensaver helper honors inhibits on a private bus"

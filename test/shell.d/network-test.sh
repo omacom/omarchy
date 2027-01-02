@@ -246,8 +246,8 @@ assertDeepEqual(
     { ssid: 'Gone', connected: false, known: false, signal: 70 },
     { ssid: 'Weak', connected: false, known: false, signal: 30 }
   ]).map(row => row.ssid + ':' + row.signal),
-  ['Known:5', 'Strong:80', 'Weak:30', 'Fresh:99'],
-  'network holds the wifi rows on screen in place, with their signal, while a passphrase prompt is open'
+  ['Known:5', 'Strong:10', 'Weak:90', 'Fresh:99'],
+  'network holds the wifi rows on screen in place while their signal keeps updating'
 )
 assertDeepEqual(
   network.sortWifiRows([
@@ -261,6 +261,37 @@ assertDeepEqual(
 )
 assertEqual(network.wifiSectionTitle(rows, 0), 'KNOWN NETWORKS', 'network labels known wifi section')
 assertEqual(network.wifiSectionTitle(rows, 2), 'OTHER NETWORKS', 'network labels other wifi section')
+
+const heldRows = [
+  { ssid: 'Home', connected: true, known: true, signal: 90 },
+  { ssid: 'Guest', connected: false, known: false, signal: 80 },
+  { ssid: 'Cafe', connected: false, known: false, signal: 20 },
+  { ssid: 'Passing', connected: false, known: false, signal: 95 }
+]
+const missed = network.sortWifiRows([], heldRows, 'Cafe')
+assertEqual(missed[0].connected, true, 'a missed scan alone does not disconnect a pinned network')
+const pinnedRows = network.sortWifiRows([
+  { ssid: 'Office', connected: false, known: true, signal: 99 },
+  { ssid: 'Beacon', connected: false, known: false, signal: 98 },
+  { ssid: 'Home', connected: false, known: true, signal: 25 },
+  { ssid: 'Cafe', connected: false, known: false, signal: 85 }
+], heldRows, 'Cafe')
+assertDeepEqual(
+  pinnedRows.map(row => row.ssid + ':' + row.signal),
+  ['Home:25', 'Guest:80', 'Cafe:85', 'Office:99', 'Beacon:98'],
+  'network defers removing or inserting rows above an open prompt while updating live signals'
+)
+assertEqual(network.canForgetNetwork(pinnedRows[0]), true, 'a disconnected pinned network offers Forget again')
+const forgotten = network.sortWifiRows([
+  { ssid: 'Home', connected: false, known: false, signal: 25 }
+], pinnedRows, 'Cafe')
+assertEqual(network.canForgetNetwork(forgotten[0]), false, 'forgetting a pinned network removes its Forget action')
+assertEqual(network.wifiSectionTitle(forgotten, 0), 'KNOWN NETWORKS', 'the section stays in place until the prompt closes')
+assertEqual(
+  network.wifiSectionTitle(pinnedRows, 4),
+  '',
+  'network does not repeat Other Networks after a deferred known row below an open prompt'
+)
 
 const wifiRow = network.wifiRow({ connected: true, known: true, name: 'Home', signalStrength: 0.8, security: 1 })
 assertDeepEqual(
@@ -301,6 +332,10 @@ assertEqual(network.networkFailureReason(reasons.NoSecrets, false, reasons), 'Fa
 assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, false, reasons), 'Failed to connect', 'network gives passwordless auth timeouts generic copy')
 assertEqual(network.networkFailureReason(99, true, reasons), 'Failed to connect', 'network maps unknown failures')
 
+assertEqual(network.wifiCredentialValidationError('omarchy-network-wifi: Wi-Fi passphrase must be 8-63 characters (or 64 hex characters)'), 'Use 8–63 characters or 64 hex digits', 'network shows the allowed passphrase length')
+assertEqual(network.wifiCredentialValidationError('omarchy-network-wifi: passphrase cannot contain newlines'), 'Password cannot contain line breaks', 'network explains why a multiline credential is invalid')
+assertEqual(network.wifiCredentialValidationError('omarchy-network-wifi: unexpected diagnostic'), '', 'network leaves unknown CLI diagnostics to the generic failure path')
+
 assertEqual(network.canForgetNetwork({ known: true, connected: false, security: security.Owe }), true, 'network can forget known disconnected OWE networks')
 assertEqual(network.canForgetNetwork({ known: true, connected: false, security: security.Open }), true, 'network can forget known disconnected open networks')
 assertEqual(network.canForgetNetwork({ known: false, connected: false, security: security.Owe }), false, 'network cannot forget unknown networks')
@@ -311,6 +346,9 @@ assertEqual(network.shouldRepromptPassphrase(reasons.NoSecrets, false, reasons),
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiAuthTimeout, true, reasons), true, 'network reprompts a credentialed network after a wrong password')
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiAuthTimeout, false, reasons), false, 'network does not reprompt an open network on auth timeout')
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiClientFailed, true, reasons), false, 'network does not reprompt on generic connection failures')
+assertEqual(network.shouldRepromptPassphrase(reasons.WifiNetworkLost, true, reasons), true, 'network reprompts a credentialed network after WifiNetworkLost')
+assertEqual(network.shouldRepromptPassphrase(reasons.WifiNetworkLost, false, reasons), false, 'network does not reprompt an open network after WifiNetworkLost')
+assertEqual(network.shouldRepromptPassphrase(reasons.WifiNetworkLost, true, reasons, true), false, 'network does not reprompt an enterprise network after WifiNetworkLost')
 
 assertEqual(network.bandLabel('2.4'), '2.4ghz', 'network labels the 2.4GHz band')
 assertEqual(network.bandLabel('6'), '6ghz', 'network labels the 6GHz band')
@@ -334,27 +372,113 @@ assertDeepEqual(
 
 assertEqual(network.headerDetail({ type: 'wifi', freq: '5745' }), '', 'network keeps wifi band state out of the hero')
 assertEqual(network.headerDetail({ type: 'ethernet', speed: '100' }), '100mbit', 'network keeps ethernet speed in the hero')
+
+const missingCard = JSON.stringify({ checks: [{ id: 'wifi', result: 'fail', reason: 'no-interface' }] })
+assertEqual(network.parseWifiRollcallMissing(missingCard), true, 'network recognizes a missing Wi-Fi interface')
+for (const [result, detail] of [
+  ['fail', 'NetworkManager did not answer (iwlwifi)'],
+  ['fail', 'NetworkManager does not see the Wi-Fi adapter (iwlwifi)'],
+  ['skip', 'no Wi-Fi hardware found'],
+  ['skip', 'turned off'],
+  ['pass', 'on, not connected (iwlwifi)']
+]) {
+  const report = JSON.stringify({ checks: [{ id: 'wifi', result, detail }] })
+  assertEqual(network.parseWifiRollcallMissing(report), false, 'network keeps disconnected state for ' + detail)
+}
+assertEqual(network.parseWifiRollcallMissing(''), false, 'network treats empty rollcall output as not missing')
+assertEqual(network.parseWifiRollcallMissing('{not json'), false, 'network tolerates malformed rollcall JSON')
+
+const checkHardwareHelper = panelSource.match(/function checkWifiHardware\(\) \{[\s\S]*?\n {2}\}/)
+const finishHardwareHelper = panelSource.match(/function finishWifiHardwareCheck\(raw\) \{[\s\S]*?\n {2}\}/)
+assert(checkHardwareHelper && finishHardwareHelper, 'network has Wi-Fi hardware check helpers')
+const Model = network
+let needsWifiHardwareCheck = false
+let wifiHardwareMissing = false
+let wifiHardwareGeneration = 0
+let wifiHardwareRequest = -1
+const wifiHardwareProc = { running: false }
+eval(checkHardwareHelper[0] + '\n' + finishHardwareHelper[0])
+
+checkWifiHardware()
+assert(!wifiHardwareProc.running, 'network skips rollcall when a Wi-Fi device or wired link is present')
+needsWifiHardwareCheck = true
+checkWifiHardware()
+assert(wifiHardwareProc.running && wifiHardwareRequest === 0, 'network starts rollcall when disconnected without a Wi-Fi device')
+
+// A link came up and went down again while the first check was in flight.
+wifiHardwareGeneration++
+finishWifiHardwareCheck(missingCard)
+assert(!wifiHardwareMissing, 'network discards stale rollcall responses after state changes')
+wifiHardwareProc.running = false
+checkWifiHardware()
+finishWifiHardwareCheck(missingCard)
+assert(wifiHardwareMissing, 'network marks a missing card after a fresh check')
+finishWifiHardwareCheck(JSON.stringify({ checks: [{ id: 'wifi', result: 'skip' }] }))
+assert(!wifiHardwareMissing, 'network clears a missing card when rollcall skips')
 JS
 
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 mkdir -p "$tmpdir/bin"
-printf '#!/bin/bash\nexit 0\n' >"$tmpdir/bin/nmcli"
+cat >"$tmpdir/bin/nmcli" <<'SH'
+#!/bin/bash
+[[ -n ${CALLS:-} ]] && printf 'nmcli %s\n' "$*" >>"$CALLS"
+if [[ ${NMCLI_FAIL:-} == "$*" ]]; then
+  echo "Error: failed to set Wi-Fi radio: Not authorized to perform this operation" >&2
+  exit 1
+fi
+exit 0
+SH
 cat >"$tmpdir/bin/rfkill" <<'SH'
 #!/bin/bash
+[[ -n ${CALLS:-} ]] && printf 'rfkill %s\n' "$*" >>"$CALLS"
+if [[ ${RFKILL_FAIL:-} == "$*" ]]; then
+  echo "rfkill: cannot open /dev/rfkill: Permission denied" >&2
+  exit 1
+fi
 if [[ $* == *"--output HARD"* ]]; then
   [[ $LC_ALL == "C" ]] || exit 2
   printf '%s\n' "$HARD_BLOCKS"
 fi
+exit 0
 SH
 chmod +x "$tmpdir/bin/"*
-PATH="$tmpdir/bin:$PATH" HARD_BLOCKS=unblocked "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>&1 ||
-  fail "Wi-Fi restart accepts radios without a hard block" "$(cat "$tmpdir/output")"
+: >"$tmpdir/calls"
+PATH="$tmpdir/bin:$PATH" CALLS="$tmpdir/calls" HARD_BLOCKS=unblocked NMCLI_FAIL='device wifi rescan' \
+  "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>&1 ||
+  fail "Wi-Fi restart accepts radios without a hard block and tolerates a busy rescan" "$(cat "$tmpdir/output")"
+grep -Fx 'nmcli radio wifi on' "$tmpdir/calls" >/dev/null ||
+  fail "Wi-Fi restart turns the radio on" "$(cat "$tmpdir/calls")"
+grep -Fx 'nmcli device wifi rescan' "$tmpdir/calls" >/dev/null ||
+  fail "Wi-Fi restart requests a rescan" "$(cat "$tmpdir/calls")"
+grep -Fx 'rfkill list wifi' "$tmpdir/calls" >/dev/null ||
+  fail "Wi-Fi restart lists wifi after enabling the radio" "$(cat "$tmpdir/calls")"
 status=0
 PATH="$tmpdir/bin:$PATH" HARD_BLOCKS=$'unblocked\nblocked' "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>&1 || status=$?
 (( status == 1 )) && grep -q "still hardware-blocked" "$tmpdir/output" ||
   fail "Wi-Fi restart reports a remaining hardware block" "status=$status: $(cat "$tmpdir/output")"
 pass "Wi-Fi restart distinguishes unblocked and hardware-blocked radios"
+
+: >"$tmpdir/calls"
+status=0
+PATH="$tmpdir/bin:$PATH" CALLS="$tmpdir/calls" HARD_BLOCKS=unblocked NMCLI_FAIL='radio wifi on' \
+  "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>"$tmpdir/err" || status=$?
+(( status != 0 )) || fail "Wi-Fi restart fails when nmcli rejects the radio change"
+grep -qF "Not authorized" "$tmpdir/err" ||
+  fail "Wi-Fi restart keeps the nmcli error on stderr" "$(cat "$tmpdir/err")"
+if grep -Fx 'rfkill list wifi' "$tmpdir/calls" >/dev/null; then
+  fail "Wi-Fi restart stops before rfkill list when nmcli fails" "$(cat "$tmpdir/calls")"
+fi
+
+: >"$tmpdir/calls"
+status=0
+PATH="$tmpdir/bin:$PATH" CALLS="$tmpdir/calls" HARD_BLOCKS=unblocked RFKILL_FAIL='unblock wifi' \
+  "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>"$tmpdir/err" || status=$?
+(( status != 0 )) || fail "Wi-Fi restart fails when rfkill unblock fails"
+if grep -q '^nmcli ' "$tmpdir/calls"; then
+  fail "Wi-Fi restart stops before nmcli when rfkill unblock fails" "$(cat "$tmpdir/calls")"
+fi
+pass "Wi-Fi restart exits non-zero when rfkill or nmcli rejects the change"
 
 # CLI tests for `omarchy-network-wifi` and `omarchy-network-ethernet`.
 cli_tmp=$(mktemp -d)
@@ -532,6 +656,7 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
         print(" :OpenNet:80:--:2412 MHz")
         print(" :SixOnly:55:WPA3:6455 MHz")
         print(" :-dash-net:40:WPA2:5180 MHz")
+        print(" :OweTM:50:OWE-TM:5180 MHz")
     raise SystemExit(0)
 
 if stripped[:2] == ["device", "disconnect"] and len(stripped) >= 3:
@@ -800,14 +925,30 @@ assert {p["ssid"] for p in json.loads(sys.argv[1])} == {"Quattro", "Cafe:2\\4"}
 PY
 pass "wifi CLI list/scan deduplicates bands, unescapes SSIDs, and lists known profiles"
 
+: >"$NET_STATE_DIR/nmcli.log"
+wifi_cli connect OpenNet
+[[ $(grep -c 'connection show$' "$NET_STATE_DIR/nmcli.log") == 1 ]] ||
+  fail "connecting to an open network should list saved profiles once" "$(<"$NET_STATE_DIR/nmcli.log")"
+pass "wifi CLI checks saved profiles once when joining an open network"
+
 # 5. Wi-Fi PSK connect: secret stays off argv, WPA3 selects sae, upgrades saved wpa-psk -> sae
+for psk in ' leadingpass' 'trailingpass ' '        '; do
+  : >"$NET_STATE_DIR/nmcli.log"
+  : >"$NET_STATE_DIR/nmcli_stdin.log"
+  printf '%s\n' "$psk" | wifi_cli connect SixOnly --password-stdin >/dev/null
+  expected=$(printf 'set wifi-sec.psk\n%s\nsave\nquit\n' "$psk")
+  [[ $(<"$NET_STATE_DIR/nmcli_stdin.log") == "$expected" ]] || fail "PSK whitespace must reach nmcli's value prompt unchanged"
+  grep -Fq -- "$psk" "$NET_STATE_DIR/nmcli.log" && fail "whitespace PSK leaked into nmcli argv"
+done
+pass "wifi CLI accepts leading, trailing, and all-space PSKs"
+
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/nmcli_stdin.log"
 printf 'top-secret-psk\n' | wifi_cli connect SixOnly --password-stdin --json >/dev/null
 grep -q "top-secret-psk" "$NET_STATE_DIR/nmcli.log" && fail "wifi PSK secret leaked into nmcli argv"
 grep -q "connection.autoconnect no" "$NET_STATE_DIR/nmcli.log" || fail "new PSK profile must disable autoconnect until secret is saved"
 grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" || fail "WPA3-only SSID should use sae"
-grep -q "set wifi-sec.psk top-secret-psk" "$NET_STATE_DIR/nmcli_stdin.log" || fail "PSK written via stdin"
+grep -Fqx "top-secret-psk" "$NET_STATE_DIR/nmcli_stdin.log" || fail "PSK written via stdin"
 grep -q "set connection.autoconnect yes" "$NET_STATE_DIR/nmcli_stdin.log" && fail "autoconnect must not be set inside nmcli connection edit (triggers interactive save prompt)"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "autoconnect must be enabled via connection modify after connection up"
 
@@ -845,6 +986,15 @@ grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.ke
 grep -q "connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed saved-profile activation must keep autoconnect disabled"
 pass "wifi CLI connect keeps PSK off argv, respects pinned band security, and rolls back failed upgrades"
 
+# An OWE transition-mode network scans as OWE-TM and joins with OWE, without a passphrase.
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+wifi_cli connect OweTM </dev/null >/dev/null 2>&1 || status=$?
+(( status == 0 )) || fail "non-interactive connect to OWE-TM network should succeed" "got $status"
+grep -q "wifi-sec.key-mgmt owe" "$NET_STATE_DIR/nmcli.log" ||
+  fail "OWE-TM network should get a key-mgmt owe profile" "$(cat "$NET_STATE_DIR/nmcli.log")"
+pass "wifi CLI connect treats OWE-TM as passwordless OWE"
+
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'dash-secret\n' | wifi_cli connect --password-stdin -- -dash-net >/dev/null
 grep -q "ssid -dash-net" "$NET_STATE_DIR/nmcli.log" || fail "wifi connect handles leading-dash SSID after --"
@@ -855,7 +1005,7 @@ pass "wifi CLI connect supports SSIDs starting with a dash after --"
 : >"$NET_STATE_DIR/nmcli_stdin.log"
 printf 'corp-secret\n' | wifi_cli connect CorpWiFi --identity alice --password-stdin --json >/dev/null
 grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leaked into nmcli argv"
-grep -q "set 802-1x.password corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
+grep -Fqx "corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
 grep -q "set connection.autoconnect yes" "$NET_STATE_DIR/nmcli_stdin.log" && fail "enterprise autoconnect must not be set inside nmcli connection edit"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "enterprise autoconnect must be enabled via connection modify after connection up"
 
@@ -865,7 +1015,7 @@ status=0
 printf 'corp-secret\n' | TEST_FAIL_UP=1 wifi_cli connect CorpWiFi --identity alice --password-stdin >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "enterprise connect failure should exit 1" "got $status"
 grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leaked into nmcli argv"
-grep -q "set 802-1x.password corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
+grep -Fqx "corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed enterprise profile must not enable autoconnect"
 grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "failed enterprise profile should be rolled back"
 
@@ -1052,3 +1202,56 @@ assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-
 PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
+
+# 10. omarchy-network-status keeps colons and iw field names inside the SSID
+status_tmp="$cli_tmp/network-status"
+mkdir -p "$status_tmp/bin" "$status_tmp/net/wlan0/wireless"
+cat >"$status_tmp/bin/ip" <<'SH'
+#!/bin/bash
+if [[ $1 == "-j" && $2 == "route" ]]; then
+  printf '[{"dst":"1.1.1.1","gateway":"10.0.0.1","dev":"wlan0","prefsrc":"10.0.0.2"}]\n'
+elif [[ $1 == "-6" ]]; then
+  printf '[]\n'
+elif [[ $1 == "-j" && $2 == "addr" ]]; then
+  printf '[{"addr_info":[{"family":"inet","prefixlen":24}]}]\n'
+else
+  printf '1.1.1.1 via 10.0.0.1 dev wlan0 src 10.0.0.2\n'
+fi
+SH
+cat >"$status_tmp/bin/nmcli" <<'SH'
+#!/bin/bash
+if [[ $* == *"GENERAL.STATE,GENERAL.CONNECTION"* ]]; then
+  printf 'GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:SSID: freq: signal: tx bitrate:\n'
+elif [[ $* == *"IN-USE,SIGNAL"* ]]; then
+  printf '*:82\n'
+fi
+SH
+cat >"$status_tmp/bin/iw" <<'SH'
+#!/bin/bash
+cat <<'EOF'
+Connected to aa:bb:cc:dd:ee:ff (on wlan0)
+	SSID: SSID: freq: signal: tx bitrate:
+	freq: 5180.0
+	signal: -55 dBm
+	tx bitrate: 866.7 MBit/s VHT-MCS 9
+EOF
+SH
+cat >"$status_tmp/bin/ping" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$status_tmp/bin"/*
+
+tricky_ssid='SSID: freq: signal: tx bitrate:'
+out=$(OMARCHY_NET_CLASS_PATH="$status_tmp/net" PATH="$status_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status")
+[[ $out == $'wifi\t'"$tricky_ssid"$'\t82\t5180.0' ]] ||
+  fail "omarchy-network-status keeps colons and iw labels inside the SSID" "$out"
+pass "omarchy-network-status keeps colons and iw labels inside the SSID"
+
+out=$(OMARCHY_NET_CLASS_PATH="$status_tmp/net" PATH="$status_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'ssid\t'"$tricky_ssid" <<<"$out" &&
+  grep -qx $'signal_dbm\t-55' <<<"$out" &&
+  grep -qx $'freq\t5180.0' <<<"$out" &&
+  grep -qx $'bitrate\t866.7 MBit/s' <<<"$out" ||
+  fail "omarchy-network-status --verbose keeps iw field labels inside the SSID" "$out"
+pass "omarchy-network-status --verbose keeps iw field labels inside the SSID"

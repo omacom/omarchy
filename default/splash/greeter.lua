@@ -20,9 +20,17 @@ hl.config({
     force_default_wallpaper = 0,
     -- default/splash/greeter runs Hyprland without start-hyprland on purpose.
     disable_watchdog_warning = true,
+    -- ui/greeter.qml turns the displays off when nobody is typing.
+    key_press_enables_dpms = true,
+    mouse_move_enables_dpms = true,
   },
 
   animations = {
+    enabled = false,
+  },
+
+  -- The login screen only runs native Wayland Quickshell.
+  xwayland = {
     enabled = false,
   },
 

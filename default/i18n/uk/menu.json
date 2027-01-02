@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Шрифт"
   },
-  "appearance.font.install": {
-    "label": "Встановити",
-    "title": "Встановити шрифт"
-  },
   "appearance.top-bar": {
     "label": "Панель меню"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Диктування",
-    "title": "Типове диктування"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Термінал",
     "title": "Типовий термінал"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Редактор"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Ігри"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "Ядро"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Клавіатура"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Китайське"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Вимкнути агент gcr"
   },
   "appearance.voice-effect": {
-    "label": "Ефект Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонійні стрічки"
@@ -1443,7 +1399,7 @@
     "label": "Ореол затемнення"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Типовий голос"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "Блокування диска",
     "description": "Диск відкриватиметься лише на цьому комп'ютері завдяки чипу безпеки TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Мозок Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Встановити"
@@ -1721,5 +1674,88 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Вимкнено"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Ще"
+  },
+  "install.ai.service": {
+    "label": "Сервіс"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Сервіс",
+    "title": "Видалити"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Сфера"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Блоки"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Стовпчики"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Тема"
+  },
+  "setup.dictation": {
+    "label": "Диктування"
+  },
+  "setup.dictation.words": {
+    "label": "Слова"
+  },
+  "setup.dictation.engine": {
+    "label": "Рушій",
+    "title": "Рушій диктування"
+  },
+  "setup.dictation.live": {
+    "label": "Наживо"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Тур з Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Увімкнути видимі гарячі клавіші"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Вимкнути видимі гарячі клавіші"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Користувачі"
+  },
+  "setup.users.add": {
+    "label": "Додати"
   }
 }

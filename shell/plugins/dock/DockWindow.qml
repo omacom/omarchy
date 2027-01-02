@@ -65,7 +65,7 @@ PanelWindow {
   }
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
-  readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
+  readonly property bool glassy: !!dock && !inBar && (dock.background === "glassy" || (dock.background === "auto" && occupied))
   // Off, it still comes out for minimized windows nothing else brings back.
   readonly property bool present: !!dock && (dock.visibility !== "off" || MinimizedWindows.needDock) && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
@@ -75,29 +75,35 @@ PanelWindow {
   // something, and hides once the workspace has a window. It can also be set to
   // stay out always or to hide always. A maximized window hides it either way,
   // so it can still be called up.
-  readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
+  readonly property bool autohide: !!dock && !inBar && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
   property bool revealed: false
   readonly property bool menuOpen: menuItem !== null || settingsMenu
   readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
   readonly property bool contentShown: shown && !tucked
 
-  readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  readonly property int gap: inBar ? 0 : Style.spacing.xs
+  readonly property int fullIconInset: inBar ? Style.spacing.xs : Style.spacing.md
+  // A theme's icons go no larger than lets the default apps fit a small screen.
+  readonly property int fullIconSize: Math.round(Math.max(16, Math.min(64, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
+  readonly property int fullSlotSize: inBar ? dock.shell.bar.barSizeFor(screen.name) : fullIconSize + fullIconInset * 2
+  // Shrinks when more apps than fit are on the dock. The window's length is the
+  // room the bar leaves, and its thickness stays that of full slots.
+  readonly property int slotSize: DockModel.slotSize(fullSlotSize, (vertical ? window.height : window.width) - gap * 2, (dock ? dock.itemModel.count : 0) + (externalDragging ? 2 : 1))
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
-  readonly property int iconInset: Style.spacing.md
-  readonly property int slotSize: iconSize + iconInset * 2
+  readonly property int iconInset: Math.round(fullIconInset * slotSize / fullSlotSize)
+  readonly property int iconSize: slotSize - iconInset * 2
   readonly property int leftInset: position === "left" ? gap : 0
   readonly property int topInset: position === "top" ? gap : 0
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
   // Room inward of the dock for its menus: the tallest, the apps button's,
   // has five rows.
-  readonly property int popupRoom: Style.spacing.popupRowHeight * 5 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
+  readonly property int popupRoom: Style.spacing.popupRowHeight * 5 + menu.contentTopInset + menu.contentBottomInset + gap * 2
   // A submenu opens beside the menu, which a vertical dock needs the width for.
   // It is as wide as the widest choice any of the submenus holds, so none is
   // clipped by the window, and the window does not resize as one opens.
-  readonly property int submenuRoom: Math.max(Style.space(140), Math.ceil(submenu.widestOf(false))) + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap
+  readonly property int submenuRoom: Math.max(Style.space(140), Math.ceil(submenu.widestOf(false))) + submenu.contentLeftInset + submenu.contentRightInset + gap
   // Icons pop away from the screen edge.
   readonly property int popOrigin: position === "top" ? Item.Top
     : position === "left" ? Item.Left
@@ -118,7 +124,9 @@ PanelWindow {
   // they think is hovered is stale until it moves again.
   property bool hoverStale: false
   property point dropPoint
-  // Where an app dragged in from the app grid would land, or -1.
+  // An app dragged in from the app grid: a slot is kept for it throughout, so
+  // the dock holds still, and this is where it would land, or -1.
+  property bool externalDragging: false
   property int insertIndex: -1
   // The apps button dragged toward another screen edge moves the dock there,
   // to any edge but the bar's.
@@ -183,8 +191,7 @@ PanelWindow {
   function trackMove(point) {
     if (!window.dock) return
     window.dock.moveScreen = window.screen
-    window.dock.moveLength = window.vertical ? body.height : body.width
-    window.dock.moveThickness = window.slotSize
+    window.dock.moveSlotSize = window.fullSlotSize
     window.dock.moveEdge = DockModel.nearestEdge(point.x, point.y, window.screen.width, window.screen.height, window.barEdge)
   }
 
@@ -195,6 +202,7 @@ PanelWindow {
     window.dock.moveScreen = null
   }
   // The bar's edge, which the dock keeps off. A hidden bar holds none.
+  readonly property bool inBar: !!dock && dock.inBar && barEdge !== ""
   readonly property string barEdge: dock && dock.shell && dock.shell.bar && !dock.shell.bar.barHidden ? String(dock.shell.bar.position || "top") : ""
 
   // Where this window sits on its screen, which a point from the app grid's
@@ -202,7 +210,7 @@ PanelWindow {
   // other surfaces such as the bar reserve. Hyprland lists that space as
   // left, top, right, bottom.
   function origin() {
-    var reserved = monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+    var reserved = !inBar && monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
     var left = reserved[0] || 0, top = reserved[1] || 0, right = reserved[2] || 0, bottom = reserved[3] || 0
     var x = window.position === "right" ? screen.width - right - window.width : left
     var y = window.position === "bottom" ? screen.height - bottom - window.height : top
@@ -212,6 +220,7 @@ PanelWindow {
   // An app from the app grid lands where the pointer is, once it is over the
   // dock or close to it on the inward side.
   function moveExternalDrag(screenX, screenY) {
+    window.externalDragging = true
     var at = window.origin()
     var point = Qt.point(screenX - at.x - body.x, screenY - at.y - body.y)
     var reach = window.slotSize
@@ -233,6 +242,7 @@ PanelWindow {
 
   function endExternalDrag() {
     window.insertIndex = -1
+    window.externalDragging = false
     if (window.autohide) hideTimer.restart()
   }
 
@@ -359,9 +369,9 @@ PanelWindow {
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
   // Kept clear of the bar's reserved edge, without reserving one of its own:
-  // floating windows go where they are put.
-  exclusionMode: ExclusionMode.Normal
+  // floating windows go where they are put. In the bar it is on that edge.
   exclusiveZone: 0
+  exclusionMode: window.inBar ? ExclusionMode.Ignore : ExclusionMode.Normal
 
   anchors {
     top: window.surfaceEdge !== "bottom"
@@ -370,8 +380,8 @@ PanelWindow {
     right: window.surfaceEdge !== "left"
   }
 
-  implicitWidth: window.surfaceVertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.slotSize + window.popupRoom
+  implicitWidth: window.surfaceVertical ? window.gap + window.fullSlotSize + window.popupRoom + window.submenuRoom : 0
+  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.fullSlotSize + window.popupRoom
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -435,10 +445,12 @@ PanelWindow {
   // of the screen edge, with more room past the ends than across: equal
   // room looks tighter at the ends, where the icons' own shapes fall away.
   // Along a side it is as wide as the slots: icons are as wide as they get
-  // more often than as tall, and a slim shelf pinches them.
-  Rectangle {
-    readonly property int inset: window.iconInset - Style.spacing.sm
+  // more often than as tall, and a slim shelf pinches them. A theme's [dock]
+  // can draw it as a plate of its own.
+  BorderSurface {
+    readonly property int inset: Math.max(0, window.iconInset - Style.spacing.sm)
     readonly property int past: Style.spacing.xxs
+    readonly property bool flush: Border.value("dock", "flush") === "true"
 
     id: shelf
 
@@ -463,13 +475,25 @@ PanelWindow {
     }
 
     visible: on && window.present && body.tuck < window.slotSize + window.gap
-    opacity: body.opacity
-    color: Util.alpha(Commons.Color.background, 0.35)
-    radius: Math.round(window.slotSize * 0.2)
-    x: window.vertical ? body.x + window.leftInset : body.x - past
-    y: window.vertical ? body.y - past : body.y + window.topInset + inset
-    width: window.vertical ? window.slotSize : body.width + past * 2
-    height: window.vertical ? body.height + past * 2 : window.slotSize - inset * 2
+    opacity: body.opacity * Border.alpha("dock", "background-alpha", 0.35)
+    color: Commons.Color.background
+    texture: Border.texture("dock")
+    // Fades the lines, the border and what's under them as one.
+    layer.enabled: !!texture || usesOverlayBorder
+    borderSpec: Border.surfaceSpec("dock", "border", "transparent", 0)
+    radius: texture || flush ? 0 : Math.round(window.slotSize * 0.2)
+    x: window.vertical
+      ? (flush ? (window.position === "left" ? body.x - 1 : body.x + inset) : body.x + window.leftInset)
+      : body.x - past
+    y: window.vertical
+      ? body.y - past
+      : (flush ? (window.position === "top" ? body.y - 1 : body.y + inset) : body.y + window.topInset + inset)
+    width: window.vertical
+      ? (flush ? body.width - inset + 1 : window.slotSize)
+      : body.width + past * 2
+    height: window.vertical
+      ? body.height + past * 2
+      : (flush ? body.height - inset + 1 : window.slotSize - inset * 2)
   }
 
   Item {
@@ -680,7 +704,8 @@ PanelWindow {
 
     // A grid of app squares reads as "all apps" in any icon theme. Drawn
     // rather than taken from a font, so its edges stay crisp on the
-    // transparent dock and it fills its slot like the app icons beside it.
+    // transparent dock and it fills its slot like the app icons beside it. A
+    // theme's [dock] apps-icon names an icon to stand there instead.
     Item {
       x: window.leftInset + window.iconInset
       y: window.topInset + window.iconInset
@@ -691,7 +716,19 @@ PanelWindow {
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
 
+      AppIcon {
+        id: appsIcon
+        // Only an icon's name: a theme doesn't get to point at a file.
+        readonly property string name: (String(Border.value("dock", "apps-icon")).match(/^[\w.+-]+$/) || [""])[0]
+        anchors.fill: parent
+        // Without the icon, the library's stand-in for any app is no use here.
+        readonly property var library: window.dock ? window.dock.appLibrary : null
+        readonly property string found: name && library ? library.iconSource(name) : ""
+        source: found && found !== library.iconSource("") ? found : ""
+      }
+
       Grid {
+        visible: !appsIcon.ready
         // Snapped to device pixels, so a scaled display can use its half steps.
         readonly property real square: Math.round(window.iconSize * 0.185 * Screen.devicePixelRatio) / Screen.devicePixelRatio
         // A theme change fades it with the bar's palette.
@@ -844,6 +881,7 @@ PanelWindow {
     id: appIcon
 
     property url source
+    readonly property bool ready: current.status === Image.Ready || previous.source.toString() !== ""
 
     function reveal() {
       if (current.status !== Image.Loading && previous.source.toString() !== "") fadeIn.restart()
@@ -873,7 +911,7 @@ PanelWindow {
     Image {
       id: current
       anchors.fill: parent
-      sourceSize: Qt.size(window.iconSize * 2, window.iconSize * 2)
+      sourceSize: Qt.size(window.fullIconSize * 2, window.fullIconSize * 2)
       fillMode: Image.PreserveAspectFit
       asynchronous: true
       smooth: true
@@ -900,13 +938,14 @@ PanelWindow {
     readonly property bool running: !!item && item.windows.length > 0
 
     visible: window.contentShown && (!!item || window.settingsMenu)
-    width: Math.max(Style.space(140), menuColumn.implicitWidth) + padding * 2
-    height: menuColumn.implicitHeight + padding * 2
+    width: Math.max(Style.space(140), menuColumn.implicitWidth) + contentLeftInset + contentRightInset
+    height: menuColumn.implicitHeight + contentTopInset + contentBottomInset
     x: window.popupX(window.menuSlot, menu)
     y: window.popupY(window.menuSlot, menu)
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
     fillGradient: Commons.Color.popups.backgroundGradient
+    texture: Border.texture("popups")
     shadowSection: "popups"
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
@@ -941,7 +980,7 @@ PanelWindow {
 
       PopupMenuRow {
         id: visibilityRow
-        visible: window.settingsMenu
+        visible: window.settingsMenu && !window.inBar
         text: Commons.I18n.t("dock.visibility")
         submenu: true
         submenuBefore: window.submenuBefore
@@ -952,7 +991,7 @@ PanelWindow {
 
       PopupMenuRow {
         id: backgroundRow
-        visible: window.settingsMenu
+        visible: window.settingsMenu && !window.inBar
         text: Commons.I18n.t("dock.background")
         submenu: true
         submenuBefore: window.submenuBefore
@@ -1011,13 +1050,14 @@ PanelWindow {
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
-    width: Math.max(Style.space(140), Math.ceil(widestOf(true))) + padding * 2
-    height: submenuColumn.implicitHeight + padding * 2
+    width: Math.max(Style.space(140), Math.ceil(widestOf(true))) + contentLeftInset + contentRightInset
+    height: submenuColumn.implicitHeight + contentTopInset + contentBottomInset
     x: window.submenuX(submenu)
     y: window.submenuY(row, submenu)
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
     fillGradient: Commons.Color.popups.backgroundGradient
+    texture: Border.texture("popups")
     shadowSection: "popups"
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
