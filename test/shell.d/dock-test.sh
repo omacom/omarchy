@@ -118,6 +118,14 @@ assertEqual(dock.standInKey('foot', ['TerminalEmulator'], ['foot', 'omarchy-term
 assertEqual(dock.standInKey('foot', ['TerminalEmulator'], []), 'foot', 'an unpinned Terminal claims nothing')
 assertEqual(dock.standInKey('YouTube', ['Network'], standIns), 'YouTube', 'a web app keeps its own windows')
 assertEqual(dock.claimingEntryId('org.omarchy.hey', terminalEntries), 'HEY TUI', 'dock matches an entry that hands the terminal its app id')
+const quotedEntry = {
+  id: 'HEY TUI',
+  execString: 'xdg-terminal-exec "--app-id=org.omarchy.hey" -e hey tui',
+  command: ['xdg-terminal-exec', '--app-id=org.omarchy.hey', '-e', 'hey', 'tui'],
+  runInTerminal: false
+}
+assertEqual(dock.claimingEntryId('org.omarchy.hey', [quotedEntry]), 'HEY TUI', 'dock matches a quoted app id in the parsed command')
+assertEqual(dock.claimingEntryId('org.omarchy.he', [quotedEntry]), '', 'dock still requires the entire app id')
 assertEqual(dock.claimingEntryId('org.omarchy.agent', terminalEntries), '', 'dock leaves an app id no entry claims unclaimed')
 assertEqual(dock.claimingEntryId('Alacritty', terminalEntries), '', 'dock leaves a terminal of its own to its own entry')
 
