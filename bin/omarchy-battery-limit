@@ -115,6 +115,48 @@ notify_shell() {
   omarchy-shell -q battery refreshChargeLimit >/dev/null 2>&1 || true
 }
 
+# A saved percentage in Standard mode is a preset, not an active cap.
+# Keep the CLI and the panel on the same backend for this one pack.
+if (( ${#supported_batteries[@]} == 1 )) && [[ ! -f $once_file ]] &&
+  read -r pack low high step saved mode < <(omarchy-battery-threshold range 2>/dev/null) &&
+  [[ $pack == "$(upower_prop "${supported_batteries[0]}" NativePath || true)" ]]; then
+  case $action in
+    status)
+      if [[ $shell_output == "true" ]]; then
+        printf 'state\t%s\nsupported\t1\nmode\tthreshold\nend\t%s\n' "$mode" "$saved"
+        printf 'start\t%s\n' "$(<"$power_supply_path/$pack/charge_control_start_threshold")"
+      else
+        echo "$mode"
+      fi
+      exit 0
+      ;;
+    toggle)
+      if [[ $mode == "off" ]]; then action=on; else action=off; fi
+      ;;
+  esac
+  case $action in
+    on)
+      if [[ $mode == "once" ]]; then
+        omarchy-battery-threshold cancel
+      elif [[ $mode == "off" && $saved != "$high" ]]; then
+        omarchy-battery-threshold resume
+      elif [[ $mode == "off" ]]; then
+        apply_threshold true
+      fi
+      ;;
+    off)
+      if [[ $mode == "once" ]]; then omarchy-battery-threshold cancel; fi
+      if [[ $mode != "off" ]]; then omarchy-battery-threshold "$high"; fi
+      ;;
+    once)
+      if [[ $mode == "on" ]]; then omarchy-battery-threshold once; fi
+      ;;
+    *) usage ;;
+  esac
+  notify_shell
+  exit 0
+fi
+
 case "$action" in
   status)
     cur=$(effective_state)

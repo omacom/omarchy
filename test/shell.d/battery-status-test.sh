@@ -134,6 +134,7 @@ if [[ $1 == "-i" ]]; then
   time to full:         0.2 hours
   percentage:           79.5%
   charge-end-threshold: 80%
+  charge-threshold-supported: yes
 INFO
   exit 0
 fi
@@ -146,6 +147,194 @@ hold_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$P
 
 grep -Fx $'state\tcharging' <<<"$hold_output" >/dev/null || fail "a hold below its threshold is still charging"
 pass "battery status doesn't trip a hold early"
+
+# Keep writes in a disposable copy with literal fixture paths. The privileged
+# command itself must never take a path or a sysfs override from the caller.
+pack=$hold_dir/power/BAT0
+attrs=$hold_dir/fw/vendor/attributes
+mkdir -p "$attrs"/{CustomChargeStart,CustomChargeStop}
+printf 'Battery\n' >"$pack/type"
+printf 'Standard [Custom]\n' >"$pack/charge_types"
+printf '90\n' >"$pack/charge_control_end_threshold"
+printf '85\n' >"$pack/charge_control_start_threshold"
+sed -e "s|/sys/class/power_supply|$hold_dir/power|g" \
+  -e "s|/sys/class/firmware-attributes|$hold_dir/fw|g" \
+  -e '/^if (( EUID != 0 )); then/,/^fi$/d' \
+  -e 's/systemctl is-active --quiet "$unit"/false/g' \
+  -e 's|^    systemd-run |    ../run |' \
+  -e 's|^  systemd-notify |  ../notify |' \
+  -e 's/^    systemctl stop .*/    exit 2/' \
+  "$ROOT/bin/omarchy-battery-threshold" >"$hold_dir/bin/omarchy-battery-threshold"
+! grep -qE '/sys/class/|exec (sudo|pkexec) |systemd-run .*[^#]$|systemd-notify ' "$hold_dir/bin/omarchy-battery-threshold" || fail "threshold fixture stays isolated"
+chmod +x "$hold_dir/bin/omarchy-battery-threshold"
+slider=$hold_dir/bin/omarchy-battery-threshold
+
+charge_range() {
+  local name min max
+  for name in Start Stop; do
+    if [[ $name == "Start" ]]; then
+      min=$(($1 - $3))
+      max=$((100 - $3))
+    else
+      min=$1
+      max=100
+    fi
+    echo "$min" >"$attrs/CustomCharge$name/min_value"
+    echo "$max" >"$attrs/CustomCharge$name/max_value"
+    echo "$2" >"$attrs/CustomCharge$name/scalar_increment"
+  done
+}
+
+# The copy simulates the driver's bracketed charge type on readback.
+sed -i -e 's/echo Standard >charge_types/echo "[Standard] Custom" >charge_types/g' \
+  -e 's/echo Custom >charge_types/echo "Standard [Custom]" >charge_types/g' \
+  -e 's/^    \[\[ .*SYSTEMD_EXEC_PID.*$/    true/' \
+  -e 's/^    sleep 2$/    exit 1/' \
+  -e 's/^      sleep 2$/      exit 1/' "$slider"
+
+! "$slider" range || fail "missing firmware limits keep the original switch"
+charge_range 55 1 5
+[[ $("$slider" range) == "BAT0 55 100 1 90 on" ]] || fail "the range comes from firmware"
+custom=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'limit_end\t90' <<<"$custom" >/dev/null || fail "the panel shows the actual cap instead of UPower's preset"
+grep -Fx $'limit_start\t85' <<<"$custom" >/dev/null || fail "the panel reads the matching restart point"
+grep -Fx $'limit_battery\tBAT0' <<<"$custom" >/dev/null || fail "the slider targets the system battery"
+# Standard leaves the custom pair readable. It must not make a 92% battery
+# look held at 90%, or count to the saved limit instead of a full charge.
+printf '[Standard] Custom\n' >"$pack/charge_types"
+sed -e 's/79.5%/92.0%/; s/69.6 Wh/100 Wh/; /energy-full:/a\  energy:               92 Wh' "$hold_dir/bin/upower" >"$hold_dir/bin/upower-full"
+chmod +x "$hold_dir/bin/upower-full"
+mkdir -p "$hold_dir/full"
+ln -s "$hold_dir/bin/upower-full" "$hold_dir/full/upower"
+printf '8000000\n' >"$pack/power_now"
+full_status() {
+  OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/full:$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" "$@"
+}
+standard=$(full_status --shell)
+grep -Fx $'limit_state\toff' <<<"$standard" >/dev/null || fail "Standard ignores the saved pair"
+grep -Fx $'limit_end\t100' <<<"$standard" >/dev/null || fail "the slider shows 100% in Standard"
+grep -Fx $'time\t1h' <<<"$standard" >/dev/null || fail "charging from 92% counts to full in Standard" "$standard"
+! grep -q '^threshold' <<<"$standard" || fail "no inactive threshold while charging to full"
+printf '100000\n' >"$pack/power_now"
+grep -Fx $'state\tcharging' <<<"$(full_status --shell)" >/dev/null || fail "a quiet charger above the saved cap isn't holding"
+rm "$pack/power_now"
+
+# A toggle from Standard must restore the saved pair, not disable it again.
+cat >"$hold_dir/bin/busctl" <<'BUS'
+#!/bin/bash
+if [[ $1 == --no-pager ]]; then
+  echo /org/freedesktop/UPower/devices/battery_BAT0
+elif [[ $1 == get-property ]]; then
+  case $5 in
+    PowerSupply|ChargeThresholdSupported) echo 'b true' ;;
+    NativePath) echo 's "BAT0"' ;;
+    *) exit 1 ;;
+  esac
+else
+  exit 1
+fi
+BUS
+chmod +x "$hold_dir/bin/busctl"
+printf '#!/bin/bash\nexit 0\n' >"$hold_dir/bin/omarchy-shell"
+chmod +x "$hold_dir/bin/omarchy-shell"
+limit_cli() {
+  OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" OMARCHY_BATTERY_STATE_DIR="$hold_dir/state" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-limit" "$@"
+}
+[[ $(limit_cli status) == off ]] || fail "CLI status sees Standard as uncapped"
+grep -Fx $'state\toff' <<<"$(limit_cli status --shell)" >/dev/null || fail "shell status agrees with the CLI"
+# A saved cap in Standard mode is inactive. There is nothing to suspend,
+# and no automatic restoration to schedule for a permanently uncapped pack.
+limit_cli once || fail "once succeeds when already charging to full"
+[[ $(limit_cli status) == off && ! -f $hold_dir/power/top-up-requests &&
+   $(<"$pack/charge_types") == *"[Standard]"* && $(<"$pack/charge_control_start_threshold") == 85 &&
+   $(<"$pack/charge_control_end_threshold") == 90 ]] || fail "once leaves Standard and its preset alone"
+limit_cli toggle
+[[ $(limit_cli status) == on && $(<"$pack/charge_control_start_threshold") == 85 && $(<"$pack/charge_control_end_threshold") == 90 ]] ||
+  fail "toggle restores the saved pair from Standard"
+cat >"$hold_dir/power/run" <<'RUN'
+#!/bin/bash
+[[ " $* " == *" --property=Type=notify "* ]] || exit 1
+echo requested >>../top-up-requests
+RUN
+chmod +x "$hold_dir/power/run"
+limit_cli once || fail "an active custom cap can still request a top-up"
+[[ $(<"$hold_dir/power/top-up-requests") == requested ]] || fail "an active cap starts one top-up"
+pass "Standard mode agrees across the time estimate, hold detection, panel and CLI"
+
+# Exercise the actual top-up loop without starting a service. Full on PPS
+# must exit immediately. A 1 -> 2 transition must not take the unplug branch.
+printf 'USB_PD_PPS\n' >"$hold_dir/power/ac/type"
+printf '2\n' >"$hold_dir/power/ac/online"
+printf '100\n' >"$pack/capacity"
+printf 'Full\n' >"$pack/status"
+# Keep the service unready while the driver is still applying Standard.
+cat >"$hold_dir/power/notify" <<'NOTIFY'
+#!/bin/bash
+[[ $1 == --ready && $(<charge_types) == *"[Standard]"* ]] || exit 1
+echo ready >../ready
+if [[ -f ../fail-notify ]]; then
+  echo 95 >charge_control_end_threshold
+  echo 90 >charge_control_start_threshold
+  exit 1
+fi
+NOTIFY
+chmod +x "$hold_dir/power/notify"
+# Pause the simulated driver before the write and inspect the notification order.
+mkfifo "$hold_dir/power/"{waiting,release}
+sed '/^  echo .*Standard.* >charge_types$/i\  echo waiting >&8; read -r -t 5 -u 7' "$slider" >"$hold_dir/bin/delayed"
+chmod +x "$hold_dir/bin/delayed"
+exec 8<>"$hold_dir/power/waiting" 7<>"$hold_dir/power/release"
+"$hold_dir/bin/delayed" top-up &
+worker=$!
+read -r -t 5 -u 8 && [[ ! -e $hold_dir/power/ready ]] || fail "top-up waits for Standard"
+echo proceed >&7
+wait "$worker" && [[ -f $hold_dir/power/ready ]] || fail "signal readiness after switching to Standard"
+exec 8>&- 7>&-
+rm "$hold_dir/power/ready"
+# Simulate firmware resetting the pair before notification fails.
+touch "$hold_dir/power/fail-notify"
+! "$slider" top-up || fail "failed readiness must fail startup"
+[[ -f $hold_dir/power/ready && $(<"$pack/charge_types") == *"[Custom]"* &&
+   $(<"$pack/charge_control_start_threshold") == 85 && $(<"$pack/charge_control_end_threshold") == 90 ]] ||
+  fail "failed startup restores the saved cap"
+rm "$hold_dir/power/fail-notify"
+pass "top-up waits for Standard and restores the cap if notification fails"
+
+"$slider" top-up || fail "an online PPS source checks for a full battery"
+[[ $(<"$pack/charge_types") == *"[Custom]"* ]] || fail "full on PPS restores Custom"
+sed -i '/^  connected=$(external_power)/a\  echo 2 >../ac/online' "$slider"
+echo 1 >"$hold_dir/power/ac/online"
+"$slider" top-up || fail "a switch to PPS stays connected"
+# Once mode should count to 100% but retain the custom label for restoration.
+sed -i 's/if false; then state=once/if true; then state=once/' "$slider"
+printf '[Standard] Custom\n' >"$pack/charge_types"
+once_status=$(full_status --shell)
+limit_cli once || fail "an existing top-up can be requested again"
+[[ $(<"$hold_dir/power/top-up-requests") == requested ]] || fail "once cannot start a duplicate top-up"
+grep -Fx $'limit_state\tonce' <<<"$once_status" >/dev/null || fail "top-up keeps its temporary state"
+grep -Fx $'limit_end\t90' <<<"$once_status" >/dev/null || fail "top-up remembers the cap to restore"
+! grep -q '^threshold' <<<"$once_status" || fail "top-up must not report a hold"
+printf 'Standard [Custom]\n' >"$pack/charge_types"
+sed -i 's/if true; then state=once/if false; then state=once/' "$slider"
+echo 1 >"$hold_dir/power/ac/online"
+echo Mains >"$hold_dir/power/ac/type"
+rm "$pack"/{capacity,status}
+pass "the one-time top-up recognises USB-PD PPS as connected"
+
+"$slider" 55
+[[ $(<"$pack/charge_control_start_threshold") == 50 && $(<"$pack/charge_control_end_threshold") == 55 ]] || fail "lowering the cap moves restart first"
+"$slider" 90
+charge_range 60 5 10
+for invalid in 55 61 101 '90+1'; do
+  ! "$slider" "$invalid" || fail "invalid cap accepted: $invalid"
+done
+[[ $("$slider" range) == "BAT0 60 100 5 90 on" ]] || fail "rejected caps leave the pair alone"
+"$slider" 80
+[[ $(<"$pack/charge_control_start_threshold") == 70 ]] || fail "the second range uses its own offset"
+echo 0 >"$attrs/CustomChargeStop/scalar_increment"
+! "$slider" range || fail "an invalid step must hide the slider"
+rm "$pack"/{charge_control_start_threshold,charge_types}
+pass "the slider respects the firmware range, increment and restart offset"
 
 # Once the battery reaches the threshold, idle charging is holding.
 sed -i 's/percentage:           79.5%/percentage:           80.0%/' "$hold_dir/bin/upower"
