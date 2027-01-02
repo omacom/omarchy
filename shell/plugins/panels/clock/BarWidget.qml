@@ -32,8 +32,33 @@ BarWidget {
   // A seconds label needs the clock to tick sixty times as often, and a
   // repaint a second is a price only the formats that print seconds pay.
   readonly property bool showsSeconds: Model.clockNeedsSeconds(activeFormat)
-  readonly property string displayText: formatted(displayDate)
+  readonly property string displayText: formatted(displayDate) + extraTimes
   readonly property var verticalLines: displayText.split("\n")
+
+  // Other timezones after the local time, in its 12- or 24-hour style. They
+  // stay off a side bar, which has no room, and off a label with only a date.
+  readonly property var extraTimezones: Model.extraTimezones(setting("extraTimezones", []))
+  property var timezones: Model.parseTimezones("")
+  readonly property string extraTimes: {
+    var format = vertical ? "" : Model.timezoneFormat(activeFormat)
+    if (format === "") return ""
+    return extraTimezones.map(function(entry) {
+      var time = Model.timezoneTime(timezones[entry.zone], displayDate)
+      return time ? " · " + entry.name + " " + time.toLocaleString(formatLocale, format) : ""
+    }).join("")
+  }
+
+  // Compared as text, so cycling the format, which rewrites every setting,
+  // reads nothing again.
+  readonly property string extraZoneIds: extraTimezones.map(entry => entry.zone).join("\n")
+  onExtraZoneIdsChanged: if (extraZoneIds !== "") timezoneData.exec(Model.timezoneCommand(extraZoneIds.split("\n")))
+
+  Process {
+    id: timezoneData
+    stdout: StdioCollector {
+      onStreamFinished: root.timezones = Model.parseTimezones(text)
+    }
+  }
 
   function refresh() {
     displayDate = new Date()
