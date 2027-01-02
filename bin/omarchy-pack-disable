@@ -1,0 +1,170 @@
+#!/bin/bash
+
+# omarchy:summary=Disable an enabled community pack and remove everything it added
+# omarchy:group=pack
+# omarchy:args=<pack-id> [--keep-theme]
+# omarchy:examples=omarchy pack disable acme.retro-desk
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/default/pack/lib.sh"
+
+KEEP_THEME=0
+
+fail() {
+  echo "omarchy-pack-disable: $*" >&2
+  exit 1
+}
+
+id=""
+
+while (( $# > 0 )); do
+  case "$1" in
+  --keep-theme)
+    KEEP_THEME=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy pack disable <pack-id> [--keep-theme]"
+    exit 0
+    ;;
+  -*)
+    fail "unknown option: $1"
+    ;;
+  *)
+    [[ -z $id ]] || fail "unexpected argument: $1"
+    id="$1"
+    shift
+    ;;
+  esac
+done
+
+[[ -n $id ]] || fail "a pack id is required"
+pack_valid_id "$id" || fail "invalid pack id '$id'"
+
+pack_acquire_lock
+
+state=$(pack_read_state) || exit 1
+if ! jq -e --arg id "$id" '.packs[$id] != null' <<<"$state" >/dev/null; then
+  fail "pack '$id' is not currently enabled"
+fi
+
+pack_dir="$PACKS_DIR/$id"
+had_plugins=0
+had_templates=0
+removed_icons=0
+removed_cursors=0
+
+shell_up=0
+if pack_shell_running; then
+  shell_up=1
+fi
+
+while IFS= read -r pid; do
+  [[ -n $pid ]] || continue
+  had_plugins=1
+  if (( shell_up )); then
+    res=$(pack_run_external omarchy-shell shell setPluginEnabled "$pid" false 2>/dev/null || true)
+    if [[ $res != "ok" && $res != "unknown" ]]; then
+      echo "Warning: failed to disable plugin '$pid': $res" >&2
+    fi
+  fi
+done < <(jq -r --arg id "$id" '.packs[$id].enabledPlugins[]?' <<<"$state")
+
+removed_count=0
+while IFS=$'\t' read -r kind mode target digest; do
+  [[ -n $target ]] || continue
+  case "$kind" in
+  plugin) had_plugins=1 ;;
+  template) had_templates=1 ;;
+  esac
+
+  if [[ $mode == "copy" ]]; then
+    if [[ ! -L $target && -d $target ]]; then
+      current_digest=$(pack_dir_digest "$target" 2>/dev/null || true)
+      if [[ -n $digest && $current_digest == "$digest" ]]; then
+        rm -rf "$target"
+        removed_count=$((removed_count + 1))
+        [[ $kind == "cursors" ]] && removed_cursors=1
+      else
+        echo "Skipping '$target': copied directory was modified after enable" >&2
+      fi
+    elif [[ -e $target || -L $target ]]; then
+      echo "Skipping '$target': replaced by a non-pack entry" >&2
+    fi
+  elif [[ -L $target ]]; then
+    if pack_symlink_belongs_to_dir "$target" "$pack_dir"; then
+      if [[ $kind == "icons" ]]; then
+        current_dir="$HOME/.local/state/omarchy/current"
+        mkdir -p "$current_dir"
+        exec 7>"$current_dir/.icons.lock"
+        flock 7
+        rm -f "$target"
+        if [[ $(pack_run_external omarchy-icons-current --id 2>/dev/null || true) == "$id" ]]; then
+          rm -f "$current_dir/icons.name"
+          removed_icons=1
+        fi
+        exec 7>&-
+      else
+        rm -f "$target"
+      fi
+      removed_count=$((removed_count + 1))
+    else
+      echo "Skipping '$target': symlink resolves outside $pack_dir" >&2
+    fi
+  elif [[ -e $target ]]; then
+    echo "Skipping '$target': replaced by a non-pack file" >&2
+  fi
+done < <(jq -r --arg id "$id" '
+  .packs[$id].links[]? | "\(.kind)\t\(.mode // "symlink")\t\(.target)\t\(.digest // "")"
+' <<<"$state")
+
+if (( had_plugins && shell_up )); then
+  pack_run_external omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
+fi
+
+if (( removed_icons )); then
+  pack_run_external omarchy-theme-set-icons || echo "Warning: failed to redraw default icons" >&2
+fi
+
+if (( removed_cursors )); then
+  if [[ $(pack_run_external omarchy-cursors current --id 2>/dev/null || true) == "$id" ]]; then
+    if ! pack_run_external omarchy-cursors set kite >/dev/null 2>&1; then
+      pack_run_external omarchy-cursors set adwaita >/dev/null 2>&1 || true
+    fi
+  fi
+fi
+
+activated_theme=$(jq -r --arg id "$id" '(.packs[$id].activatedTheme // false)' <<<"$state")
+previous_theme=$(jq -r '.previousTheme // empty' <<<"$state")
+restored_theme=0
+
+if (( ! KEEP_THEME )) && [[ $activated_theme == "true" && -n $previous_theme && $previous_theme != "$id" ]]; then
+  if pack_run_external omarchy-theme-set "$previous_theme"; then
+    restored_theme=1
+  else
+    echo "Warning: failed to restore theme '$previous_theme'" >&2
+  fi
+fi
+
+if (( ! KEEP_THEME && ! restored_theme && had_templates )); then
+  current_theme=$(pack_current_theme_folder)
+  if [[ -n $current_theme && $current_theme != "$id" ]]; then
+    pack_run_external env OMARCHY_THEME_SKIP_BACKGROUND=1 omarchy-theme-set "$current_theme" >/dev/null 2>&1 || true
+  fi
+fi
+
+next_state=$(jq \
+  --arg id "$id" \
+  --argjson keep_theme "$KEEP_THEME" \
+  --argjson restored_theme "$restored_theme" \
+  '
+  del(.packs[$id])
+  | if .activePack == $id then .activePack = null else . end
+  | if ($keep_theme == 0) and ($restored_theme == 1 or ([.packs[]? | select(.activatedTheme == true)] | length) == 0) then
+      .previousTheme = null
+    else . end
+  ' <<<"$state")
+
+pack_write_state "$next_state"
+echo "Disabled pack '$id' ($removed_count managed entry/entries removed)."

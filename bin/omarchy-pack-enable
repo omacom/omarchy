@@ -1,0 +1,528 @@
+#!/bin/bash
+
+# omarchy:summary=Enable an installed community pack and link its components
+# omarchy:group=pack
+# omarchy:args=<pack-id> [--active] [--apply] [--allow-hooks] [--check] [--yes]
+# omarchy:examples=omarchy pack enable acme.retro-desk | omarchy pack enable acme.retro-desk --apply --yes
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/default/pack/lib.sh"
+
+ASSUME_YES=0
+ALLOW_HOOKS=0
+SET_ACTIVE=0
+APPLY_PRESET=0
+CHECK_ONLY=0
+
+fail() {
+  echo "omarchy-pack-enable: $*" >&2
+  exit 1
+}
+
+interactive() {
+  [[ -t 0 && -t 1 ]]
+}
+
+confirm() {
+  local prompt="$1"
+  if (( ASSUME_YES )); then
+    return 0
+  fi
+  if interactive; then
+    gum confirm "$prompt"
+  else
+    fail "refusing to enable code-bearing pack without confirmation; pass --yes"
+  fi
+}
+
+id=""
+
+while (( $# > 0 )); do
+  case "$1" in
+  --active)
+    SET_ACTIVE=1
+    shift
+    ;;
+  --apply)
+    APPLY_PRESET=1
+    shift
+    ;;
+  --allow-hooks)
+    ALLOW_HOOKS=1
+    shift
+    ;;
+  --check)
+    CHECK_ONLY=1
+    shift
+    ;;
+  --yes | -y)
+    ASSUME_YES=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy pack enable <pack-id> [--active] [--apply] [--allow-hooks] [--check] [--yes]"
+    exit 0
+    ;;
+  -*)
+    fail "unknown option: $1"
+    ;;
+  *)
+    [[ -z $id ]] || fail "unexpected argument: $1"
+    id="$1"
+    shift
+    ;;
+  esac
+done
+
+[[ -n $id ]] || fail "a pack id is required"
+pack_valid_id "$id" || fail "invalid pack id '$id'"
+
+pack_acquire_lock
+
+pack_dir="$PACKS_DIR/$id"
+[[ -d $pack_dir ]] || fail "pack '$id' is not installed in $PACKS_DIR"
+resolved_pack_dir=$(readlink -f "$pack_dir")
+
+if ! metadata=$(pack_run_external omarchy-pack-validate --json "$pack_dir"); then
+  fail "pack '$id' failed validation"
+fi
+
+manifest_id=$(jq -r '.id' <<<"$metadata")
+if [[ $manifest_id != "$id" ]]; then
+  fail "pack folder '$id' does not match manifest id '$manifest_id'"
+fi
+
+state=$(pack_read_state) || exit 1
+
+if (( ! CHECK_ONLY )); then
+  effective_unsafe=$(jq -c --argjson allow_hooks "$ALLOW_HOOKS" '
+    [.unsafeComponents[] | select($allow_hooks == 1 or .kind != "hook")]
+  ' <<<"$metadata")
+  unsafe_count=$(jq 'length' <<<"$effective_unsafe")
+  if (( unsafe_count > 0 && ! ASSUME_YES )); then
+    {
+      echo ""
+      echo "Warning: Enabling pack '$id' activates executable or override components:"
+      jq -r '.[] | "  - [\(.kind)] \(.path): \(.reason)"' <<<"$effective_unsafe"
+      echo ""
+    } >&2
+    confirm "Enable code-bearing pack '$id'?" || fail "aborted"
+  fi
+fi
+
+# Build planned managed entries before touching the filesystem so collisions fail atomically.
+plan_kinds=()
+plan_modes=()
+plan_sources=()
+plan_targets=()
+
+add_plan() {
+  plan_kinds+=("$1")
+  plan_modes+=("$2")
+  plan_sources+=("$3")
+  plan_targets+=("$4")
+}
+
+theme_rel=$(jq -r '.provides.theme.path // empty' <<<"$metadata")
+if [[ -n $theme_rel ]]; then
+  add_plan "theme" "symlink" "$resolved_pack_dir/$theme_rel" "$HOME/.config/omarchy/themes/$id"
+fi
+
+icons_rel=$(jq -r '.provides.icons.path // empty' <<<"$metadata")
+if [[ -n $icons_rel ]]; then
+  add_plan "icons" "symlink" "$resolved_pack_dir/$icons_rel" "$HOME/.config/omarchy/icons/$id"
+fi
+
+cursors_rel=$(jq -r '.provides.cursors.path // empty' <<<"$metadata")
+if [[ -n $cursors_rel ]]; then
+  add_plan "cursors" "copy" "$resolved_pack_dir/$cursors_rel" "$HOME/.config/omarchy/cursors/$id"
+fi
+
+plugin_ids=()
+while IFS=$'\t' read -r pid prel; do
+  [[ -n $pid ]] || continue
+  plugin_ids+=("$pid")
+  add_plan "plugin" "symlink" "$resolved_pack_dir/$prel" "$HOME/.config/omarchy/plugins/$pid"
+done < <(jq -r '.provides.plugins[]? | "\(.id)\t\(.path)"' <<<"$metadata")
+
+while IFS=$'\t' read -r sslug srel; do
+  [[ -n $sslug ]] || continue
+  add_plan "screensaver" "symlink" "$resolved_pack_dir/$srel" "$HOME/.config/omarchy/screensavers/$sslug"
+done < <(jq -r '.provides.screensavers[]? | "\(.slug)\t\(.path)"' <<<"$metadata")
+
+templates_rel=$(jq -r '.provides.templates.path // empty' <<<"$metadata")
+if [[ -n $templates_rel ]]; then
+  while IFS= read -r tpl; do
+    [[ -n $tpl ]] || continue
+    add_plan "template" "symlink" "$resolved_pack_dir/$templates_rel/$tpl" "$HOME/.config/omarchy/themed/$tpl"
+  done < <(jq -r '.provides.templates.files[]?' <<<"$metadata")
+fi
+
+hooks_rel=$(jq -r '.provides.hooks.path // empty' <<<"$metadata")
+if [[ -n $hooks_rel ]]; then
+  if (( ALLOW_HOOKS )); then
+    while IFS=$'\t' read -r hdir hscript; do
+      [[ -n $hdir && -n $hscript ]] || continue
+      add_plan "hook" "symlink" "$resolved_pack_dir/$hooks_rel/$hdir/$hscript" "$HOME/.config/omarchy/hooks/$hdir/50-pack-${id}-${hscript}"
+    done < <(jq -r '.provides.hooks.entries[]? | .dir as $d | .scripts[] | "\($d)\t\(.)"' <<<"$metadata")
+  elif (( ! CHECK_ONLY )); then
+    echo "Skipping hooks in pack '$id'. Pass --allow-hooks to link them." >&2
+  fi
+fi
+
+kaiju_rel=$(jq -r '.provides.apps.kaiju.path // empty' <<<"$metadata")
+if [[ -n $kaiju_rel ]]; then
+  add_plan "app-kaiju" "symlink" "$resolved_pack_dir/$kaiju_rel" "$HOME/.config/kaiju/plugins/$id"
+fi
+
+replacing_pack="${OMARCHY_PACK_REPLACING:-}"
+replacing_resolved=""
+if [[ -n $replacing_pack && -d $PACKS_DIR/$replacing_pack ]]; then
+  replacing_resolved=$(readlink -f "$PACKS_DIR/$replacing_pack")
+fi
+
+target_owned_by_pack() {
+  local owner_id="$1"
+  local owner_dir="$2"
+  local target="$3"
+  local mode="$4"
+
+  if [[ $mode == "symlink" ]]; then
+    pack_symlink_belongs_to_dir "$target" "$owner_dir"
+    return $?
+  fi
+
+  if [[ ! -L $target && -d $target ]]; then
+    local recorded_digest=""
+    recorded_digest=$(jq -r --arg id "$owner_id" --arg target "$target" '
+      .packs[$id].links[]? | select(.target == $target and .mode == "copy") | .digest // empty
+    ' <<<"$state")
+    if [[ -n $recorded_digest ]]; then
+      local current_digest=""
+      current_digest=$(pack_dir_digest "$target" 2>/dev/null || true)
+      if [[ $current_digest == "$recorded_digest" ]]; then
+        return 0
+      fi
+    fi
+  fi
+  return 1
+}
+
+# Check shell plugin ID collisions outside this pack (and outside the pack being replaced).
+if (( ${#plugin_ids[@]} > 0 )); then
+  if ! catalog=$(pack_run_external omarchy-plugin-catalog); then
+    fail "could not inspect installed shell plugins via omarchy-plugin-catalog"
+  fi
+  for pid in "${plugin_ids[@]}"; do
+    existing_source=$(jq -r --arg id "$pid" 'map(select(.id == $id))[0].sourceDir // empty' <<<"$catalog")
+    if [[ -n $existing_source ]]; then
+      resolved_existing=$(readlink -f "$existing_source" 2>/dev/null || echo "$existing_source")
+      if [[ $resolved_existing == "$resolved_pack_dir"/* ]]; then
+        continue
+      fi
+      if [[ -n $replacing_resolved && $resolved_existing == "$replacing_resolved"/* ]]; then
+        continue
+      fi
+      fail "plugin id '$pid' is already provided by $existing_source"
+    fi
+  done
+fi
+
+# Check target path collisions before mutating anything.
+for (( i = 0; i < ${#plan_targets[@]}; i++ )); do
+  target="${plan_targets[$i]}"
+  mode="${plan_modes[$i]}"
+  if [[ -e $target || -L $target ]]; then
+    if target_owned_by_pack "$id" "$resolved_pack_dir" "$target" "$mode"; then
+      continue
+    fi
+    if [[ -n $replacing_pack && -n $replacing_resolved ]] &&
+      target_owned_by_pack "$replacing_pack" "$replacing_resolved" "$target" "$mode"; then
+      continue
+    fi
+    fail "target '$target' already exists and is not owned by pack '$id'"
+  fi
+done
+
+if (( CHECK_ONLY )); then
+  exit 0
+fi
+
+# Capture prior pack state for reconciliation and rollback.
+had_prior_entry=$(jq -r --arg id "$id" '(.packs[$id] != null)' <<<"$state")
+old_mode=$(jq -r --arg id "$id" '.packs[$id].mode // "enabled"' <<<"$state")
+old_activated_theme=$(jq -r --arg id "$id" '(.packs[$id].activatedTheme // false)' <<<"$state")
+old_enabled_plugins_json=$(jq -c --arg id "$id" '.packs[$id].enabledPlugins // []' <<<"$state")
+
+newly_created_targets=()
+newly_created_modes=()
+backup_targets=()
+backup_paths=()
+backup_modes=()
+newly_enabled_plugins=()
+disabled_old_plugins=()
+active_tmp_copy=""
+rollback_stash_dir=$(mktemp -d "$PACK_STATE_DIR/.pack-txn.XXXXXX")
+rollback_needed=1
+
+cleanup_or_rollback() {
+  if [[ -n $active_tmp_copy ]]; then
+    rm -rf "$active_tmp_copy"
+  fi
+
+  if (( rollback_needed )); then
+    rollback_needed=0
+
+    if pack_shell_running; then
+      for pid in "${newly_enabled_plugins[@]}"; do
+        pack_run_external omarchy-shell -q shell setPluginEnabled "$pid" false >/dev/null 2>&1 || true
+      done
+      for pid in "${disabled_old_plugins[@]}"; do
+        pack_run_external omarchy-shell -q shell setPluginEnabled "$pid" true >/dev/null 2>&1 || true
+      done
+    fi
+
+    local i=0
+    for (( i = ${#newly_created_targets[@]} - 1; i >= 0; i-- )); do
+      local t="${newly_created_targets[$i]}"
+      local m="${newly_created_modes[$i]}"
+      if [[ $m == "copy" ]]; then
+        rm -rf "$t"
+      else
+        rm -f "$t"
+      fi
+    done
+
+    for (( i = ${#backup_targets[@]} - 1; i >= 0; i-- )); do
+      local bt="${backup_targets[$i]}"
+      local bp="${backup_paths[$i]}"
+      local bm="${backup_modes[$i]}"
+      if [[ $bm == "copy" ]]; then
+        rm -rf "$bt"
+      else
+        rm -f "$bt"
+      fi
+      if [[ -e $bp || -L $bp ]]; then
+        mkdir -p "$(dirname "$bt")"
+        mv -T "$bp" "$bt"
+      fi
+    done
+
+    if (( ${#plugin_ids[@]} > 0 )) && pack_shell_running; then
+      pack_run_external omarchy-shell -q shell rescanPlugins >/dev/null 2>&1 || true
+    fi
+
+    pack_write_state "$state" >/dev/null 2>&1 || true
+  fi
+
+  rm -rf "$rollback_stash_dir"
+}
+trap cleanup_or_rollback EXIT
+
+links_json="[]"
+for (( i = 0; i < ${#plan_targets[@]}; i++ )); do
+  kind="${plan_kinds[$i]}"
+  mode="${plan_modes[$i]}"
+  source_path="${plan_sources[$i]}"
+  target="${plan_targets[$i]}"
+  preexisting=0
+  if [[ -e $target || -L $target ]]; then
+    preexisting=1
+  fi
+
+  mkdir -p "$(dirname "$target")"
+  if [[ $mode == "copy" ]]; then
+    active_tmp_copy=$(mktemp -d "$(dirname "$target")/.pack-copy.XXXXXX")
+    cp -a "$source_path/." "$active_tmp_copy/"
+    digest=$(pack_dir_digest "$active_tmp_copy")
+    if (( preexisting )); then
+      backup_path="$rollback_stash_dir/copy-$i"
+      mv -T "$target" "$backup_path"
+      backup_targets+=("$target")
+      backup_paths+=("$backup_path")
+      backup_modes+=("copy")
+    fi
+    mv -T "$active_tmp_copy" "$target"
+    active_tmp_copy=""
+    if (( ! preexisting )); then
+      newly_created_targets+=("$target")
+      newly_created_modes+=("copy")
+    fi
+    links_json=$(jq -c \
+      --arg kind "$kind" \
+      --arg mode "copy" \
+      --arg source "$source_path" \
+      --arg target "$target" \
+      --arg digest "$digest" \
+      '. + [{kind: $kind, mode: $mode, source: $source, target: $target, digest: $digest}]' <<<"$links_json")
+  else
+    if (( preexisting )); then
+      backup_path="$rollback_stash_dir/link-$i"
+      mv -T "$target" "$backup_path"
+      backup_targets+=("$target")
+      backup_paths+=("$backup_path")
+      backup_modes+=("symlink")
+    fi
+    ln -sfn "$source_path" "$target"
+    if (( ! preexisting )); then
+      newly_created_targets+=("$target")
+      newly_created_modes+=("symlink")
+    fi
+    links_json=$(jq -c \
+      --arg kind "$kind" \
+      --arg mode "symlink" \
+      --arg source "$source_path" \
+      --arg target "$target" \
+      '. + [{kind: $kind, mode: $mode, source: $source, target: $target}]' <<<"$links_json")
+  fi
+done
+
+# Stash stale managed entries removed since the previous enable so rollback can restore them cleanly.
+if [[ $had_prior_entry == "true" ]]; then
+  stale_idx=0
+  while IFS=$'\t' read -r old_kind old_mode_entry old_target old_digest; do
+    [[ -n $old_target ]] || continue
+    if jq -e --arg target "$old_target" 'any(.[]; .target == $target)' <<<"$links_json" >/dev/null; then
+      continue
+    fi
+    stale_idx=$((stale_idx + 1))
+    if [[ $old_mode_entry == "copy" ]]; then
+      if [[ ! -L $old_target && -d $old_target ]]; then
+        current_digest=$(pack_dir_digest "$old_target" 2>/dev/null || true)
+        if [[ -n $old_digest && $current_digest == "$old_digest" ]]; then
+          stash_path="$rollback_stash_dir/stale-copy-$stale_idx"
+          mv -T "$old_target" "$stash_path"
+          backup_targets+=("$old_target")
+          backup_paths+=("$stash_path")
+          backup_modes+=("copy")
+        fi
+      fi
+    elif pack_symlink_belongs_to_dir "$old_target" "$resolved_pack_dir"; then
+      stash_path="$rollback_stash_dir/stale-link-$stale_idx"
+      mv -T "$old_target" "$stash_path"
+      backup_targets+=("$old_target")
+      backup_paths+=("$stash_path")
+      backup_modes+=("symlink")
+    fi
+  done < <(jq -r --arg id "$id" '
+    .packs[$id].links[]? | "\(.kind)\t\(.mode // "symlink")\t\(.target)\t\(.digest // "")"
+  ' <<<"$state")
+fi
+
+shell_up=0
+if pack_shell_running; then
+  shell_up=1
+fi
+
+if (( ${#plugin_ids[@]} > 0 && shell_up )); then
+  pack_run_external omarchy-shell shell rescanPlugins >/dev/null
+fi
+
+previous_theme=$(jq -r '.previousTheme // empty' <<<"$state")
+if [[ -n ${OMARCHY_PACK_PREVIOUS_THEME:-} ]]; then
+  previous_theme="$OMARCHY_PACK_PREVIOUS_THEME"
+fi
+
+final_enabled_plugins_json="$old_enabled_plugins_json"
+final_activated_theme="$old_activated_theme"
+should_run_theme_set=0
+
+if (( APPLY_PRESET )); then
+  final_enabled_plugins_json="[]"
+  preset_plugins=()
+  while IFS= read -r pid; do
+    [[ -n $pid ]] || continue
+    preset_plugins+=("$pid")
+  done < <(jq -r '.preset.enablePlugins[]?' <<<"$metadata")
+
+  if (( ${#preset_plugins[@]} > 0 && shell_up )); then
+    # Wait for PluginRegistry.qml's async scan-plugins process to finish discovering linked plugins.
+    for pid in "${preset_plugins[@]}"; do
+      discovered=0
+      for (( attempt = 0; attempt < 40; attempt++ )); do
+        if pack_run_external omarchy-shell shell listPlugins 2>/dev/null | jq -e --arg id "$pid" 'any(.[]; .id == $id)' >/dev/null 2>&1; then
+          discovered=1
+          break
+        fi
+        sleep 0.05
+      done
+      (( discovered )) || fail "plugin '$pid' was not discovered by omarchy-shell after rescan"
+
+      was_already_enabled=0
+      if jq -e --arg pid "$pid" 'index($pid) != null' <<<"$old_enabled_plugins_json" >/dev/null; then
+        was_already_enabled=1
+      fi
+
+      result=$(pack_run_external omarchy-shell shell setPluginEnabled "$pid" true)
+      if [[ $result != "ok" ]]; then
+        fail "failed to enable plugin '$pid': $result"
+      fi
+      if (( ! was_already_enabled )); then
+        newly_enabled_plugins+=("$pid")
+      fi
+      final_enabled_plugins_json=$(jq -c --arg pid "$pid" '. + [$pid]' <<<"$final_enabled_plugins_json")
+    done
+  fi
+
+  # Disable any previously enabled plugin no longer in the preset list.
+  if (( shell_up )); then
+    while IFS= read -r old_pid; do
+      [[ -n $old_pid ]] || continue
+      if ! jq -e --arg pid "$old_pid" 'index($pid) != null' <<<"$final_enabled_plugins_json" >/dev/null; then
+        pack_run_external omarchy-shell -q shell setPluginEnabled "$old_pid" false >/dev/null 2>&1 || true
+        disabled_old_plugins+=("$old_pid")
+      fi
+    done < <(jq -r '.[]?' <<<"$old_enabled_plugins_json")
+  fi
+
+  should_activate_theme=$(jq -r '.preset.activateTheme' <<<"$metadata")
+  if [[ $should_activate_theme == "true" && -n $theme_rel ]]; then
+    if [[ -z $previous_theme ]]; then
+      current_theme=$(pack_current_theme_folder)
+      if [[ -n $current_theme && $current_theme != "$id" ]]; then
+        previous_theme="$current_theme"
+      fi
+    fi
+    final_activated_theme="true"
+    should_run_theme_set=1
+  fi
+fi
+
+final_mode="$old_mode"
+if (( SET_ACTIVE )); then
+  final_mode="active"
+elif [[ $had_prior_entry != "true" ]]; then
+  final_mode="enabled"
+fi
+
+next_state=$(jq \
+  --arg id "$id" \
+  --arg mode "$final_mode" \
+  --arg prev "$previous_theme" \
+  --argjson set_active "$SET_ACTIVE" \
+  --argjson allow_hooks "$ALLOW_HOOKS" \
+  --argjson activated_theme "$final_activated_theme" \
+  --argjson links "$links_json" \
+  --argjson enabled_plugins "$final_enabled_plugins_json" \
+  '
+  .packs[$id] = {
+    mode: $mode,
+    allowHooks: ($allow_hooks == 1),
+    activatedTheme: $activated_theme,
+    enabledPlugins: $enabled_plugins,
+    links: $links
+  }
+  | if $set_active == 1 then .activePack = $id else . end
+  | if ($prev != "") then .previousTheme = $prev else . end
+  ' <<<"$state")
+
+# Persist state before omarchy-theme-set so theme-set hooks observe consistent pack ownership.
+pack_write_state "$next_state"
+
+if (( should_run_theme_set )); then
+  pack_run_external omarchy-theme-set "$id"
+fi
+
+rollback_needed=0
+echo "Enabled pack '$id' (${#plan_targets[@]} managed entry/entries)."

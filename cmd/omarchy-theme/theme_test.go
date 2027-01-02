@@ -2495,3 +2495,70 @@ func TestRunParallelCommandsConcurrentNonFileStdin(t *testing.T) {
 		t.Fatal("runParallelCommands passed shared non-*os.File stdin to parallel commands")
 	}
 }
+
+func TestPackCameFromARepo(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	// Cloned pack under ~/.config/omarchy/packs/<id>/.git is untrusted even via symlink.
+	clonedPackTheme := filepath.Join(home, ".config/omarchy/packs/acme.cloned/theme")
+	if err := os.MkdirAll(clonedPackTheme, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".config/omarchy/packs/acme.cloned/.git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	themesDir := filepath.Join(home, ".config/omarchy/themes")
+	if err := os.MkdirAll(themesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	clonedLink := filepath.Join(themesDir, "acme.cloned")
+	if err := os.Symlink(clonedPackTheme, clonedLink); err != nil {
+		t.Fatal(err)
+	}
+	if !themeCameFromARepo(clonedLink) {
+		t.Fatalf("themeCameFromARepo(%q) = false, want true for cloned community pack", clonedLink)
+	}
+
+	// Worktree pack (.git file) under ~/.config/omarchy/packs/<id>/ is also untrusted.
+	wtPackTheme := filepath.Join(home, ".config/omarchy/packs/acme.wt/theme")
+	if err := os.MkdirAll(wtPackTheme, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".config/omarchy/packs/acme.wt/.git"), []byte("gitdir: /tmp/x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wtLink := filepath.Join(themesDir, "acme.wt")
+	if err := os.Symlink(wtPackTheme, wtLink); err != nil {
+		t.Fatal(err)
+	}
+	if !themeCameFromARepo(wtLink) {
+		t.Fatalf("themeCameFromARepo(%q) = false, want true for worktree community pack", wtLink)
+	}
+
+	// Local non-git pack under ~/.config/omarchy/packs/<id>/ stays user-owned.
+	localPackTheme := filepath.Join(home, ".config/omarchy/packs/acme.local/theme")
+	if err := os.MkdirAll(localPackTheme, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	localLink := filepath.Join(themesDir, "acme.local")
+	if err := os.Symlink(localPackTheme, localLink); err != nil {
+		t.Fatal(err)
+	}
+	if themeCameFromARepo(localLink) {
+		t.Fatalf("themeCameFromARepo(%q) = true, want false for non-git pack", localLink)
+	}
+
+	// Developer symlink outside ~/.config/omarchy/packs/ stays trusted.
+	devTheme := filepath.Join(home, "Code/my-theme")
+	if err := os.MkdirAll(filepath.Join(devTheme, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	devLink := filepath.Join(themesDir, "my-theme")
+	if err := os.Symlink(devTheme, devLink); err != nil {
+		t.Fatal(err)
+	}
+	if themeCameFromARepo(devLink) {
+		t.Fatalf("themeCameFromARepo(%q) = true, want false for developer symlink outside packs/", devLink)
+	}
+}
