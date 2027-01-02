@@ -1,45 +1,43 @@
-# Textaútdráttur og raddinnsláttur
+# Útdráttur texta og diktering
 
-Tvær leiðir til að fá texta án þess að slá hann inn: dragðu hann út úr hverju sem er á skjánum eða talaðu hann fram.
+Tvær leiðir til að fá texta án þess að slá hann inn: draga hann út úr hverju sem er á skjánum, eða tala hann.
 
-### Textaútdráttur
+### Útdráttur texta
 
-Ýttu á `Super + Ctrl + Print Screen` til að velja svæði á skjánum fyrir textaútdrátt. Tesseract, opin OCR-vél (textagreiningarvél), breytir því næst valinu fljótt í texta og setur hann á klippiborðið. Síðan ýtirðu bara á `Super + V` til að líma hann inn. Þetta er líka undir _Trigger > Capture_ í Omarchy-valmyndinni, með hinum [tökutólunum](14-screenshots-recording.md).
+Ýttu á `Super + Ctrl + Print Screen` til að velja svæði á skjánum fyrir útdrátt texta. Tesseract, opinn OCR (textagreiningar) hugbúnaður, breytir því vali síðan fljótt í texta og setur hann á klippiborðið. Síðan ýtirðu bara á `Super + V` til að líma. Það er líka undir _Trigger > Capture_ í Omarchy-valmyndinni, með restinni af [tökutólunum](14-screenshots-recording.md).
 
-Þetta er mjög gagnlegt til að grípa heimilisföng úr myndfótum eða símanúmer sem eru felld inn í fyrirsagnir á vefsíðum.
+Þetta er mjög hjálplegt til að grípa heimilisföng úr fótum á myndum eða símanúmer sem eru felld inn í fyrirsagnir á vefsíðum.
 
 ![Tilkynning sem staðfestir að texti úr valinu var afritaður á klippiborðið](images/text-extraction.webp)
 
-### Raddinnsláttur
+### Diktering
 
-Haltu `Right Alt` inni og talaðu, og raddaði textinn birtist í virka innsláttarsvæðinu. Eða ýttu á `Alt + Space` til að byrja að diktera og aftur til að stoppa.
+Haltu `Right Alt` inni og talaðu, og dikteraði textinn birtist í virka innsláttarsvæðinu. Eða ýttu á `Alt + Space` til að byrja að diktera og aftur til að stoppa.
 
-Fjórir raddinnsláttarbakendar (forritin sem sjá um umritunina) eru studdir, og sömu flýtilyklarnir virka með þeim öllum. Veldu einn í gegnum _Setup > Defaults > Dictation_ í Omarchy-valmyndinni. Þegar þú velur bakenda setur það hann upp ef þörf krefur og gerir hann að sjálfgefnum bakenda fyrir raddinnslátt.
+Tveir dikteringsbakendar (forritin sem umrita) eru studdir, og sömu flýtilyklar virka með báðum. Veldu einn í gegnum _Setup > Dictation > Engine_ í Omarchy-valmyndinni. Að velja bakenda setur hann upp ef þörf krefur og gerir hann sjálfgefinn fyrir dikteringu.
 
-| Bakendi | Hvernig það virkar | Stillingar |
+| Bakendi | Hvernig hann virkar | Stillingar |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Sjálfgefinn á nýjum uppsetningum á öllum öðrum tungumálum, notar skýjavinnslu án niðurhals á líkönum til notkunar án nettengingar | Sinn eigin stillingaglugga, þar sem þú velur skýjavinnslu eða staðbundna vinnslu. Honum er haldið uppfærðum með `omarchy update` |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | Sjálfgefinn á nýjum uppsetningum á arabísku, kínversku, hollensku, ensku, frönsku, þýsku, grísku, ítölsku, japönsku, kóresku, pólsku, portúgölsku, spænsku og víetnömsku, og hann heyrir sjálfur á hvaða tungumáli þeirra þú talar. Keyrir alfarið á vélinni þinni, án reiknings eða bakgrunnsþjónustu. 430MB niðurhal, auk um 440MB á Intel Panther Lake, þar sem hann keyrir á NPU. Tekur líka burt „um“ og falskar byrjanir | Ekkert að setja upp. Hann skrifar um leið og þú talar, eða allt í einu þegar þú stoppar með `omarchy dictation live off`. Á meðan hann hlustar fer tónlist og myndbönd á hlé, hljóðnematákn birtist í efstu stikunni og ljómi fylgir rödd þinni eftir neðri brún gluggans |
-| [Voxtype](https://voxtype.io/) | Keyrir á vélinni þinni. Hleður inn grunnlíkani fyrir ensku sem tekur 150MB | Skiptu um líkan með `voxtype setup model`, og aðrar stillingar í `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Keyrir á vélinni þinni. Sækir tallíkanið sitt við uppsetningu og keyrir sem `hex.service` notandaþjónustan | Opnaðu gluggann hans úr bakkatákninu í efstu stikunni eða með því að keyra `hex` til að skipta um líkan og aðrar stillingar |
+| [Superwhisper](https://superwhisper.com/) | Sjálfgefinn í nýjum uppsetningum á öllum öðrum tungumálum, þar sem það að ýta á `Alt + Space` í fyrsta skipti setur hann upp (65MB niðurhal). Notar skýjavinnslu án niðurhals á líkönum fyrir notkun án nettengingar | Eiginn stillingagluggi þar sem þú velur skýja- eða staðbundna vinnslu. `omarchy update` heldur honum uppfærðum |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Sjálfgefinn í nýjum uppsetningum á arabísku, kínversku, hollensku, ensku, frönsku, þýsku, grísku, ítölsku, japönsku, kóresku, pólsku, portúgölsku, spænsku og víetnömsku, og hann heyrir sjálfur hvert þeirra þú talar. Keyrir alfarið á vélinni þinni, án reiknings eða bakgrunnsþjónustu. 430MB niðurhal, auk um 440MB á Intel Panther Lake, þar sem hann keyrir á NPU. Fjarlægir líka „um“ og falskar byrjanir | Ekkert þarf að setja upp. Hann skrifar allt í einu þegar þú stoppar, eða um leið og þú talar með _Setup > Dictation > Live_. Nöfn í glugganum sem þú dikterar í koma rétt út, því hann les gluggann á meðan þú talar, án þess að geyma eða senda neitt. Skráðu önnur nöfn og hugtök sem hann fær rangt undir _Setup > Dictation > Words_, eitt í hverri línu. Á meðan hann hlustar fer tónlist og myndbönd í hlé, hljóðnematákn birtist í efstu stikunni og ljómi fylgir rödd þinni eftir neðri brún gluggans |
 
-Keyrðu `omarchy default dictation` til að sjá hvaða bakendi er valinn.
+Keyrðu `omarchy default dictation` til að sjá hvor er valinn.
 
-Nokkur atriði sem gott er að vita um lyklana:
+Nokkur atriði um lyklana:
 
-- `Right Alt` byrjar líka raddinnslátt þegar það er notað ásamt öðrum breytilykli, svo notaðu `Left Alt` fyrir flýtilykla sem þurfa Alt.
-- Á lyklaborðsuppsetningum þar sem `Right Alt` er AltGr, þar með talið þegar slík uppsetning er ein sem þú skiptir yfir í, skaltu halda því inni einu sér í smástund til að diktera. AltGr ýtt ásamt öðrum lykli slær samt inn stafinn sinn.
-- Þegar Superwhisper er valið gerir það sinn eigin halda-flýtilykil óvirkan og setur sinn eigin kveikja/slökkva-lykil á `Ctrl + Alt + Space`, svo hann helst aðskilinn frá upptökulyklum Omarchy. Superwhisper krefst að minnsta kosti eins upptökuflýtilykils fyrir sig, og flýtilykillinn til að hætta við er áfram tiltækur. Engin stilling á Superwhisper er nauðsynleg í `~/.config/hypr/`.
-- Ef þú settir upp raddinnslátt áður en `Alt + Space` varð sjálfgefið gætir þú enn haft `F9` fyrir ýta-til-að-tala eða `Super + Ctrl + X` til að kveikja og slökkva á raddinnslætti. Umboðsspjaldið notar líka `Super + Ctrl + X`. Til að losa þessa lykla fyrir forrit og spjaldið skaltu fjarlægja allar eldri raddinnsláttarbindingar undir _Setup > Keyboard > Keybindings_.
+- `Right Alt` byrjar líka dikteringu þegar það er notað með öðrum breytilykli, svo notaðu `Left Alt` fyrir flýtilykla sem þurfa Alt.
+- Á lyklaborðsuppsetningum þar sem `Right Alt` er AltGr, þar á meðal þegar slík uppsetning er ein sem þú skiptir yfir í, haltu því inni einu og sér í smástund til að diktera. AltGr ýtt með öðrum lykli skrifar enn stafinn sinn.
+- Að velja Superwhisper gerir eigin halda-flýtilykil þess óvirkan og setur eigin kveikja/slökkva-lykil þess á `Ctrl + Alt + Space`, sem heldur honum aðskildum frá upptökulyklum Omarchy. Superwhisper krefst að minnsta kosti eins eigin upptökuflýtilykils, og flýtilykill þess til að hætta við er áfram tiltækur. Engin stilling Superwhisper er nauðsynleg í `~/.config/hypr/`.
+- Ef þú settir dikteringu upp áður en `Alt + Space` varð sjálfgefið gætirðu enn haft `F9` fyrir þrýsta-og-tala eða `Super + Ctrl + X` til að kveikja og slökkva á dikteringu. Umboðaspjaldið notar líka `Super + Ctrl + X`. Til að losa þessa lykla fyrir forrit og spjaldið skaltu fjarlægja allar eldri dikteringsbindingar undir _Setup > Keyboard > Keybindings_.
 
-Fyrir eigin flýtilykla og forskriftir skaltu nota `omarchy dictation start`, `omarchy dictation stop` og `omarchy dictation toggle`. Valdi bakendinn sér um upptökuna og umritunina.
+Fyrir eigin flýtilykla og skriptur skaltu nota `omarchy dictation start`, `omarchy dictation stop` og `omarchy dictation toggle`. Valdi bakendinn sér um upptökuna og umritunina.
 
 ### Að bæta við öðrum bakenda
 
 Aðrir bakendar geta samþæst án þess að breyta Omarchy:
 
-- Útvegaðu keyrsluskrá með nafninu `omarchy-dictation-<backend>` á `PATH` sem tekur við `start`, `stop` og `toggle` og skilar strax, með stöðu sem er ekki núll ef það mistekst. `stop` verður að heppnast þegar veitandinn er aðgerðarlaus eða ekki tiltækur.
-- Útvegaðu `omarchy-install-dictation-<backend>` fyrir uppsetningu; `omarchy default dictation <backend>` ræsir hana. Hún stillir veitandann og kallar á `omarchy-dictation-use <backend>` eftir að uppsetningu lýkur með góðum árangri, sem stoppar fyrri bakendann og vistar valið.
+- Útvegaðu keyranlega skrá sem heitir `omarchy-dictation-<backend>` á `PATH` sem tekur við `start`, `stop` og `toggle` og svarar strax, með stöðukóða sem er ekki núll við bilun. `stop` verður að heppnast þegar veitandinn er aðgerðarlaus eða ótiltækur.
+- Útvegaðu `omarchy-install-dictation-<backend>` fyrir uppsetningu; `omarchy default dictation <backend>` ræsir hana. Hún stillir veitandann og kallar á `omarchy-dictation-use <backend>` eftir tekna uppsetningu, sem stoppar fyrri bakendann og vistar valið.
 - Nöfn bakenda nota lágstafi, tölustafi og bandstrik.
-- Bættu við færslu í Defaults-valmyndina í gegnum Omarchy-valmyndarviðbót til að kalla á þann veljara.
+- Bættu við valmyndarfærslu undir `setup.dictation.engine` í gegnum viðbót við Omarchy-valmyndina til að kalla á þann veljara.
 - Valfrjáls samþætting við skjáborð getur verið í `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.

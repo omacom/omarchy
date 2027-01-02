@@ -1,0 +1,270 @@
+#!/bin/bash
+
+# omarchy:summary=Sync an opt-out-aware msm.psr_enabled=1 boot drop-in group
+# omarchy:args=[--allow-early-install] [--pending-marker FILE] [--synced-marker FILE] GROUP
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+allow_early_install=0
+pending_marker=""
+synced_marker=""
+
+usage() {
+  echo "Usage: omarchy-hw-msm-psr-sync [--allow-early-install] [--pending-marker FILE] [--synced-marker FILE] GROUP" >&2
+  exit 2
+}
+
+while (($#)); do
+  case "$1" in
+  --allow-early-install)
+    allow_early_install=1
+    shift
+    ;;
+  --pending-marker)
+    (($# >= 2)) || usage
+    pending_marker=$2
+    shift 2
+    ;;
+  --synced-marker)
+    (($# >= 2)) || usage
+    synced_marker=$2
+    shift 2
+    ;;
+  -h | --help)
+    usage
+    ;;
+  --)
+    shift
+    break
+    ;;
+  -*)
+    usage
+    ;;
+  *)
+    break
+    ;;
+  esac
+done
+
+(($# == 1)) || usage
+group=$1
+(LC_ALL=C; [[ $group =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]) || {
+  echo "Invalid group name: $group" >&2
+  exit 2
+}
+
+limine_config_dir=/etc/limine-entry-tool.d
+cmdline_dir=/etc/cmdline.d
+proc_cmdline=/proc/cmdline
+limine_functions=/usr/lib/limine/limine-common-functions
+modules_dir=/usr/lib/modules
+
+# Unprivileged tests inject fixture paths; root inspects only live system paths.
+if ((EUID != 0)); then
+  limine_config_dir=${OMARCHY_BOOT_LIMINE_DROPINS:-$limine_config_dir}
+  cmdline_dir=${OMARCHY_BOOT_CMDLINE_DIR:-$cmdline_dir}
+  proc_cmdline=${OMARCHY_PSR_PROC_CMDLINE:-$proc_cmdline}
+  limine_functions=${OMARCHY_PSR_LIMINE_FUNCTIONS:-$limine_functions}
+  modules_dir=${OMARCHY_PSR_MODULES_DIR:-$modules_dir}
+fi
+
+extract_psr_values() {
+  awk '{
+    out=$0
+    while (match(out, /(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*/)) {
+      tok = substr(out, RSTART, RLENGTH)
+      out = substr(out, RSTART + RLENGTH)
+      sub(/^.*msm\.psr[_-]enabled=["'\'']?/, "", tok)
+      print tok
+    }
+  }'
+}
+
+limine_entries() {
+  local fallback="" kernel_dir k entries=()
+  if [[ -r $limine_functions ]]; then
+    fallback=$(bash -c 'source "$1" && load_config >/dev/null && printf "%s\n" "${MKINITCPIO_FALLBACK:-}"' _ "$limine_functions") || return 1
+  fi
+  shopt -s nullglob
+  for kernel_dir in "$modules_dir"/*/; do
+    [[ -f ${kernel_dir}modules.builtin ]] || continue
+    k=$(pacman -Qqo "${kernel_dir}modules.builtin" 2>/dev/null) || continue
+    entries+=("$k")
+    if [[ $fallback == "yes" || $fallback == "$k" ]]; then
+      entries+=("$k-fallback")
+    fi
+  done
+  shopt -u nullglob
+  if ((${#entries[@]} == 0)); then
+    entries=(default)
+  fi
+  printf '%s\n' "${entries[@]}"
+}
+
+inspect_dropin() {
+  local dropin=$1 content
+  if [[ -L $dropin || -e $dropin ]]; then
+    if [[ -f $dropin && ! -L $dropin && -r $dropin ]]; then
+      content=$(<"$dropin")
+      if [[ $content == 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"' || $content == "msm.psr_enabled=1" ]]; then
+        managed_enablements+=("$dropin")
+      else
+        customized=1
+      fi
+    else
+      customized=1
+    fi
+  fi
+}
+
+backend_output=$(omarchy-boot-backend --managed)
+mapfile -t backends <<<"$backend_output"
+if ((${#backends[@]} == 0)) || [[ -z ${backends[0]} ]]; then
+  exit 1
+fi
+
+customized=0
+optout=0
+running_enabled=0
+managed_enablements=()
+
+cmdline_vals=$(extract_psr_values <"$proc_cmdline")
+if [[ -n $cmdline_vals ]]; then
+  while IFS= read -r v; do
+    if [[ -n $v && $v != "1" ]]; then
+      optout=1
+    elif [[ $v == "1" ]]; then
+      running_enabled=1
+    fi
+  done <<<"$cmdline_vals"
+fi
+
+if [[ ${backends[*]} == "none" ]]; then
+  if ((!allow_early_install)); then
+    echo unmanaged
+    exit 0
+  fi
+
+  inspect_dropin "$limine_config_dir/$group.conf"
+  if ((optout)); then
+    if ((${#managed_enablements[@]} > 0)); then
+      OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
+        omarchy-boot-cmdline unset "$group" --if-exact msm.psr_enabled=1
+    fi
+    echo unchanged
+    exit 0
+  fi
+  if ((customized)); then
+    echo unchanged
+    exit 0
+  fi
+
+  OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
+    omarchy-boot-cmdline set "$group" msm.psr_enabled=1
+  echo early
+  exit 0
+fi
+
+missing=0
+
+for backend in "${backends[@]}"; do
+  case $backend in
+  limine)
+    dropin=$limine_config_dir/$group.conf
+    limine_entry_list=$(limine_entries)
+    cmdlines=()
+    while IFS= read -r entry; do
+      [[ -n $entry ]] || continue
+      line=$(limine-entry-tool --get-cmdline "$entry")
+      cmdlines+=("${line##*$'\n'}")
+    done <<<"$limine_entry_list"
+    ;;
+  systemd-boot)
+    dropin=$cmdline_dir/$group.conf
+    cmdlines=("$(omarchy-boot-sync cmdline)")
+    ;;
+  *)
+    continue
+    ;;
+  esac
+
+  for effective in "${cmdlines[@]}"; do
+    entry_enabled=0
+    vals=$(printf '%s\n' "$effective" | extract_psr_values)
+    if [[ -n $vals ]]; then
+      while IFS= read -r v; do
+        if [[ -n $v && $v != "1" ]]; then
+          optout=1
+        elif [[ $v == "1" ]]; then
+          entry_enabled=1
+        fi
+      done <<<"$vals"
+    fi
+    if ((!entry_enabled)); then
+      missing=1
+    fi
+  done
+
+  inspect_dropin "$dropin"
+done
+
+has_pending=0
+if [[ -n $pending_marker && -e $pending_marker ]]; then
+  has_pending=1
+fi
+has_synced=0
+if [[ -n $synced_marker && -e $synced_marker ]]; then
+  has_synced=1
+fi
+
+if ((optout)); then
+  if ((${#managed_enablements[@]} > 0)) || ((has_pending)); then
+    if [[ -n $pending_marker ]]; then
+      install -Dm644 /dev/null "$pending_marker"
+    fi
+    if [[ -n $synced_marker ]]; then
+      rm -f "$synced_marker"
+    fi
+    if ((${#managed_enablements[@]} > 0)); then
+      OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
+        omarchy-boot-cmdline unset "$group" --if-exact msm.psr_enabled=1
+    fi
+    echo rebuild-rollback
+    exit 0
+  fi
+  echo unchanged
+  exit 0
+fi
+
+if ((!missing)); then
+  if ((has_pending)) || ((!running_enabled && !has_synced)); then
+    if [[ -n $pending_marker ]]; then
+      install -Dm644 /dev/null "$pending_marker"
+    fi
+    echo rebuild
+    exit 0
+  fi
+  echo unchanged
+  exit 0
+fi
+
+if ((customized || ${#managed_enablements[@]} == ${#backends[@]})); then
+  if ((has_pending)); then
+    echo rebuild
+    exit 0
+  fi
+  echo unchanged
+  exit 0
+fi
+
+if [[ -n $pending_marker ]]; then
+  install -Dm644 /dev/null "$pending_marker"
+fi
+if [[ -n $synced_marker ]]; then
+  rm -f "$synced_marker"
+fi
+OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
+  omarchy-boot-cmdline set "$group" msm.psr_enabled=1
+echo rebuild

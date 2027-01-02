@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import random
 import re
 import secrets
 import shutil
@@ -27,6 +28,7 @@ import wave
 from .audio import (
   AudioCapture,
   AudioDucker,
+  DUCK_PCT,
   AudioPlayer,
   PipeWireAEC,
   has_webrtc_aec,
@@ -36,6 +38,7 @@ from .audio import (
   soft_preamp_pcm,
 )
 from .brain import (
+  COMMAND_MODEL,
   DefaultAgentBrain,
   LocalModelBrain,
   PreferredVoiceBrain,
@@ -44,7 +47,6 @@ from .brain import (
   active_local_models,
   agent_ready,
   default_agent,
-  discover_router_model,
   has_dictate_intent,
   resolve_brain,
   try_local_reflex,
@@ -61,8 +63,8 @@ from .client import (
 )
 from .confirmation import Confirmation, accepts_answer, display_command
 from .language import (
-  desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
-  locale_settings, normalize_spoken_command, voice_phrase,
+  desktop_language, is_local_stop_phrase, is_phrase, is_question, known_language, language_code, language_matches,
+  locale_settings, name_as_said, normalize_spoken_command, voice_phrase,
 )
 from . import conversation, hearing, speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
@@ -99,10 +101,11 @@ VOICE_ALIASES = {
 DEFAULT_VOICE = "woman"
 DEFAULT_SPEED = 1.08
 DEFAULT_EFFECT = "auto"  # the theme's, or else the halo
-BUILTIN_EFFECTS = ("auto", "halo", "ribbons", "bars", "blocks", "orb")
+BUILTIN_EFFECTS = ("auto", "halo", "ribbons", "bars", "blocks", "orb", "clippy", "omi")
 _PLUGIN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 MAX_UTTERANCE_SECS = 15.0
 IDLE_TIMEOUT_SECS = 45
+GREET_AFTER_SECS = 2.0
 MAX_HISTORY_TURNS = 8
 FILLER_DELAY_SECS = 2.0  # a quick answer comes sooner, and would have to wait for the filler to be said
 
@@ -195,11 +198,11 @@ _STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omi", "omarchy", "please"}
 def _says(phrases: str, text: str) -> bool:
   """Whether this is one of these phrases and nothing more, but for calling Omi."""
   words = re.sub(r"^(?:(?:ok|okay|hey|omi|please)\b\W*)+", "", normalize_spoken_command(text))
-  return words in phrases.split("|")
+  return is_phrase(words, phrases)
 
 
 def _wants_new_conversation(language: str, text: str) -> bool:
-  return _says(voice_phrase(language, "voice.newConversationPhrases"), text)
+  return not is_question(text, language) and _says(voice_phrase(language, "voice.newConversationPhrases"), text)
 
 
 def _is_session_stop_phrase(text: str) -> bool:
@@ -745,7 +748,7 @@ def synthesize_speech(
       pass
 
   try:
-    out, _ = proc.communicate(input=cleaned.encode("utf-8"), timeout=30.0)
+    out, _ = proc.communicate(input=name_as_said(cleaned, language).encode("utf-8"), timeout=30.0)
   except subprocess.TimeoutExpired:
     _terminate_and_reap()
     raise RuntimeError(f"voice plugin {plugin.name} timed out")
@@ -983,6 +986,7 @@ class VoiceEngine:
     mic_preamp_gain: float = 1.0,
     language: str = "en",
     requested_language: str | None = None,
+    greet_after_secs: float | None = None,
   ) -> None:
     self.client = client
     self.brain = brain
@@ -1000,6 +1004,7 @@ class VoiceEngine:
     self.barge_in_rms_threshold = barge_in_rms_threshold
     self.post_speech_guard_secs = post_speech_guard_secs
     self.idle_timeout_secs = idle_timeout_secs
+    self.greet_after_secs = greet_after_secs
     self.filler_delay_secs = filler_delay_secs
     self.enable_filler = enable_filler
     self.mic_preamp_gain = max(1.0, float(mic_preamp_gain))
@@ -1059,7 +1064,7 @@ class VoiceEngine:
 
   def _remember(self, user_text: str, reply: str) -> None:
     self._saying = None
-    history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]
+    history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply, "at": time.time()}]
     self.history = history[-MAX_HISTORY_TURNS * 2:]
     if not getattr(self.brain, "saw_screen", False):
       self._before_screen = len(self.history)
@@ -1331,7 +1336,9 @@ class VoiceEngine:
 
     self._preview_worker = VoiceTurnPreview(
       brain, endpoint, prepare_pcm, SAMPLE_RATE, history,
-      voice, DEFAULT_SPEED, accept_text, language=self.language if self.language != "en" else "",
+      voice, DEFAULT_SPEED, accept_text,
+      language=self.language if self.language != "en" else "",
+      stt_language=self.client.stt_language(self.language) if isinstance(self.client, VoiceAPIClient) else self.language,
     )
     return self._preview_worker
 
@@ -1459,7 +1466,7 @@ class VoiceEngine:
         )
         return
 
-      reflex_reply = self.reflex_fn(user_text, history=list(self.history)) if english and self.reflex_fn else None
+      reflex_reply = self.reflex_fn(user_text, history=list(self.history), language=language) if self.reflex_fn else None
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if reflex_reply is not None:
@@ -1552,6 +1559,12 @@ class VoiceEngine:
       if prepared is not None:
         prepared.cancel()
       self._finish_turn(turn_id, turn_cancel)
+
+  def _greeting(self) -> str:
+    """Something to open with, where it can be talked over and is in the language she speaks."""
+    greetings = voice_phrase(self.language, "voice.greetings")
+    translated = language_matches(("en",), self.language) or greetings != voice_phrase("en", "voice.greetings")
+    return random.choice(greetings.split("|")) if translated and self.allow_barge_in and self._can_speak(self.language) else ""
 
   def _next_filler(self, language: str) -> str:
     fillers = (
@@ -1925,7 +1938,8 @@ class VoiceEngine:
     barge_in_frames = 0
     was_gated = False
     was_active_turn = False
-    last_activity = time.monotonic()
+    last_activity = opened_at = time.monotonic()
+    greeted = self.greet_after_secs is None
     frames = iter(frame_iter)
 
     self.overlay.update(
@@ -2101,6 +2115,10 @@ class VoiceEngine:
             pre_roll.pop(0)
           if self._bg_task_count() > 0:
             last_activity = now
+          if not greeted and now - opened_at >= self.greet_after_secs:
+            greeted = True
+            if self._active_turn_id == 0 and (greeting := self._greeting()):  # nobody has said anything yet
+              self._bg_completed.put(("", greeting, self.language))
           # Speak background replies and confirmation questions only when the session is idle.
           if (
             not self._bg_completed.empty()
@@ -2161,11 +2179,11 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         if is_session_locked():
           return 0
         brain = resolve_brain(allow_desktop_actions=allow_desktop_actions)
-        brain.open()
+        brain.open(quick_commands=language.split("-")[0] == "en")
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
-        ducker = AudioDucker(state_dir=rdir, duck_pct=25 if headphones else 12, enabled=True)
+        ducker = AudioDucker(DUCK_PCT["headphones" if headphones else "speakers"])
         stop_requested = False
         active_engine: VoiceEngine | None = None
         active_capture: AudioCapture | None = None
@@ -2209,6 +2227,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             mic_preamp_gain=MIC_PREAMP_GAIN,
             language=language,
             requested_language=requested_language,
+            greet_after_secs=None if once else GREET_AFTER_SECS,
             allow_local_reflex=allow_desktop_actions,
           )
           active_engine = engine
@@ -2223,7 +2242,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             engine.run_frames(capture.frames())
           finally:
             capture.stop()
-            conversation.keep(rdir, heard_by, {"history": []} if brain.switched else engine.said())
+            conversation.keep(rdir, heard_by, {"history": []} if brain.switched else {**engine.said(), "session": brain.session})
       finally:
         if brain is not None:
           brain.close()
@@ -2282,7 +2301,7 @@ def collect_doctor_report(voice: str = "") -> dict:
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(discover_router_model() or agent_ready(agent))
+  brain_ready = (language.split("-")[0] == "en" and COMMAND_MODEL.exists()) or agent_ready(agent)
 
   # An installed model can still have to wait for memory or a reboot before it starts.
   fit_reason = ""
