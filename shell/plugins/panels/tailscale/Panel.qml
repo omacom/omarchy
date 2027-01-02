@@ -70,6 +70,7 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool showConnections: tailscale.installed
   readonly property bool showAccounts: tailscale.connections.length > 0
+  readonly property bool showExitNodeNotice: tailscale.exitNodeOffline
   readonly property bool showPeers: tailscale.machinesShown && !mullvadPickerOpen && filteredPeers.length > 0
   readonly property var recentMullvadRegions: settings.recentMullvadRegions instanceof Array ? settings.recentMullvadRegions : (settings.recentMullvadCountries instanceof Array ? settings.recentMullvadCountries : [])
   readonly property var recentMullvadExitNodes: recentMullvadNodes()
@@ -314,6 +315,7 @@ Panel {
   function navSections() {
     var sections = []
     if (tailscale.installed) sections.push("header")
+    if (showExitNodeNotice) sections.push("exitNodeNotice")
     if (showConnections) sections.push("addAccount")
     if (tailscale.accountsAccessDenied) sections.push("auth")
     if (showAccounts) sections.push("accounts")
@@ -427,6 +429,8 @@ Panel {
     ensureCursor()
     if (focusSection === "header") {
       tailscale.toggleTailscale()
+    } else if (focusSection === "exitNodeNotice") {
+      tailscale.clearExitNode()
     } else if (focusSection === "addAccount") {
       if (keyStop === "addBridge") tailscale.addBridge()
       else tailscale.addAccount()
@@ -479,6 +483,11 @@ Panel {
     if (mullvadRegionList && filteredMullvadRegions.length > 0) {
       mullvadRegionList.positionViewAtIndex(Math.max(0, Math.min(mullvadRegionIndex, filteredMullvadRegions.length - 1)), ListView.Contain)
     }
+  }
+
+  function setExitNodeNoticeCursor() {
+    cursorActive = true
+    focusSection = "exitNodeNotice"
   }
 
   function setPeerCursor(index, stop) {
@@ -584,6 +593,7 @@ Panel {
   onMullvadRegionIndexChanged: if (mullvadPickerOpen) scrollMullvadRegionCursorIntoView()
   onShowConnectionsChanged: ensureCursor()
   onShowPeersChanged: ensureCursor()
+  onShowExitNodeNoticeChanged: ensureCursor()
   onFilteredPeersChanged: ensureCursor()
   onShowExitNodesChanged: ensureCursor()
   onFilteredMullvadRegionsChanged: ensureCursor()
@@ -653,7 +663,7 @@ Panel {
           color: root.barIconColor
           badgeColor: root.urgent
           crossed: !tailscale.active && !tailscale.needsLogin
-          warning: tailscale.needsLogin
+          warning: tailscale.needsLogin || tailscale.exitNodeOffline
         }
       }
     }
@@ -740,7 +750,7 @@ Panel {
                 color: root.iconColor
                 badgeColor: root.urgent
                 crossed: !tailscale.active && !tailscale.needsLogin
-                warning: tailscale.needsLogin
+                warning: tailscale.needsLogin || tailscale.exitNodeOffline
               }
             }
 
@@ -765,6 +775,40 @@ Panel {
                 }
               }
             }
+          }
+        }
+
+        // The selected exit node is offline, so Tailscale is dropping all
+        // internet traffic; clicking or Enter stops using it.
+        CursorSurface {
+          visible: root.showExitNodeNotice
+          hasCursor: root.cursorActive && root.focusSection === "exitNodeNotice"
+          Layout.fillWidth: true
+          implicitHeight: exitNodeOfflineText.implicitHeight + Style.spacing.rowPaddingX
+          foreground: root.foreground
+          fill: root.hoverFill
+
+          Text {
+            id: exitNodeOfflineText
+            textFormat: Text.PlainText
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: Style.space(8)
+            anchors.rightMargin: Style.space(8)
+            text: Commons.I18n.t("tailscale.exitNodeOffline").arg(tailscale.exitNodeName || Commons.I18n.t("tailscale.unknown"))
+            color: root.urgent
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            wrapMode: Text.WordWrap
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onEntered: root.setExitNodeNoticeCursor()
+            onClicked: tailscale.clearExitNode()
           }
         }
 
@@ -1725,6 +1769,7 @@ Panel {
     property int rowIndex: 0
     readonly property bool addMullvad: peer && peer.AddMullvad === true
     readonly property bool activeExitNode: peer && peer.ExitNode === true
+    readonly property bool offlineExitNode: activeExitNode && !addMullvad && peer.Mullvad !== true && peer.Online === false
     readonly property bool settingExitNode: peer && tailscale.settingExitNodeId === String(peer.id || "")
     readonly property string peerName: peer ? String(peer.DisplayName || peer.HostName || Commons.I18n.t("tailscale.unknown")) : Commons.I18n.t("tailscale.unknown")
     readonly property string actionTooltip: addMullvad ? "" : (activeExitNode ? Commons.I18n.t("tailscale.disconnect") : Commons.I18n.t("tailscale.connect"))
@@ -1770,8 +1815,8 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
-        text: exitNodeRow.peerName
-        color: root.foreground
+        text: exitNodeRow.offlineExitNode ? Commons.I18n.t("tailscale.exitNodeOfflineRow").arg(exitNodeRow.peerName) : exitNodeRow.peerName
+        color: exitNodeRow.offlineExitNode ? root.urgent : root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
         font.bold: exitNodeRow.activeExitNode
