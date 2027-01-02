@@ -31,7 +31,7 @@ omarchy bar put omarchy.keyboard-layout --after omarchy.clock   # Add a widget
 omarchy bar set omarchy.clock format "dddd h:mm AP"             # A widget's own option (here a 12-hour clock)
 omarchy bar get omarchy.clock format
 omarchy bar reset                                               # Back to the built-in bar
-omarchy toggle bar [on|off]                                     # Hide or show it (on hides)
+omarchy toggle bar [on|off]                                     # Show the bar with on, hide it with off
 ```
 
 For layout edits beyond what the commands cover, edit the bar configuration

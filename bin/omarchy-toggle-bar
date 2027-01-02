@@ -1,10 +1,18 @@
 #!/bin/bash
 
-# omarchy:summary=Toggle bar visibility without killing the Omarchy shell (on hides the bar, off shows it)
+# omarchy:summary=Toggle bar visibility without killing the Omarchy shell (on shows the bar, off hides it)
 # omarchy:args=[toggle|on|off]
 # omarchy:examples=omarchy toggle bar | omarchy toggle bar off | omarchy toggle bar on
 
-omarchy-toggle bar-off "${1:-toggle}"
+# The on-disk flag is `bar-off`: present means hidden. User-facing on/off is the
+# opposite polarity of that flag (#13440).
+case "${1:-toggle}" in
+  on) action=off ;;
+  off) action=on ;;
+  *) action=${1:-toggle} ;;
+esac
+
+omarchy-toggle bar-off "$action"
 
 # The shell's watch on the toggles directory can miss flag changes that land in
 # quick succession, stranding the bar off screen until the shell restarts.
