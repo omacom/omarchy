@@ -20,6 +20,7 @@ systemd-boot starts from an ESP and reads `loader/loader.conf` there. It lists t
 
 `omarchy-boot-partitions` decides, printing the ESP and `$BOOT`, from `/etc/fstab` and the live mounts together, which must agree on each of `/efi` and `/boot`:
 
+- If fstab lists `/efi` more than once or `/boot` more than once, the command exits with status 1 and names the duplicate mountpoint on stderr. This applies even when both entries name the same device.
 - vfat at `/boot` alone, or at `/efi` alone, is one ESP; `/boot` mounted from the ESP at `/efi` is that ESP too. Not where that would hide a split layout: a lone `/boot` that is an XBOOTLDR partition, or an `/efi` whose disk has an XBOOTLDR partition that nothing mounts at `/boot` (a snapshot's fstab without that row), is refused;
 - vfat at both is the split layout only where `/efi` reads as an ESP and `/boot` as the one XBOOTLDR partition on the same disk, which is where systemd-boot looks for it;
 - anything else is refused, with the reason on stderr: an XBOOTLDR partition on another disk, or two on the ESP's, a second ESP at `/boot`, a partition type or device that can't be read, an fstab source that names no partition or, as a FAT serial number, more than one, a volume mounted from another partition or as another filesystem than fstab says, and either volume not mounted (an automount that hasn't mounted counts as not mounted). A layout that can't be told never collapses into one ESP, which would put the images on Windows' ESP.

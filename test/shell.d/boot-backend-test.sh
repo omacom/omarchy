@@ -168,7 +168,7 @@ SH
 cat >"$tmp/bin/lsblk" <<'SH'
 #!/bin/bash
 case "$*" in
-"-nro UUID") awk '{ print $4 }' "$PARTS" ;;
+"-nro UUID") [[ -z ${UUID_ERROR:-} ]] || exit 1; awk '{ print $4 }' "$PARTS" ;;
 "-nro PARTTYPE /dev/sdf") exit 1 ;;
 "-nro PARTTYPE "*) awk -v d="${@: -1}" '"/dev/" $3 == d { print $2 }' "$PARTS" ;;
 *) awk -v d="${@: -1}" -v want="${*: -2:1}" '$1 == d { print (want != "PKNAME" ? $2 : $3 == "none" ? "" : $3) }' "$PARTS" ;;
@@ -206,9 +206,15 @@ split_mounts=$'/efi vfat @esp\n/boot vfat @xbootldr'
   fail "another root's fstab alone names both partitions and their devices" "$(partitions '' "$split_fstab" --fstab "$tmp/fstab" --devices)"
 pass "omarchy-boot-partitions finds an XBOOTLDR partition beside the ESP on its disk"
 
+[[ $(UUID_ERROR=1 partitions '/boot vfat @esp' 'UUID=E /boot vfat defaults 0 2') == refused ]] ||
+  fail "a failed UUID listing cannot establish a unique FAT serial"
+
 # Cases are "mounts|fstab|what", with \n between lines.
 split_fstab_line='UUID=E /efi vfat umask=0077 0 0\nUUID=X /boot vfat umask=0077 0 2'
 for case in \
+  "/boot vfat @esp|UUID=E /boot vfat defaults 0 2\nUUID=X /boot vfat defaults 0 2|conflicting fstab rows for /boot" \
+  "/boot vfat @unknown||a lone /boot whose partition type cannot be read" \
+  "/boot vfat||a vfat mount with no source device" \
   "/efi vfat @esp|$split_fstab_line|an XBOOTLDR partition in fstab that isn't mounted" \
   "/efi vfat @esp\n/boot autofs systemd-1|$split_fstab_line|an automount at /boot that hasn't mounted" \
   "/boot vfat @xbootldr|$split_fstab_line|an unmounted /efi, which would make the XBOOTLDR partition the ESP" \
