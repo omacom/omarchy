@@ -56,6 +56,7 @@
 #   local seat; inert on machines whose firmware exposes no TPM 2.0.
 # etc/udev/rules.d/99-omarchy-wifi-powersave.rules,
 # etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave
-#   Run /usr/bin/omarchy-network-wifi-powersave auto on power-supply change and
-#   Wi-Fi connect; decides at runtime from /sys/class/power_supply and the
-#   verified low-latency radio allowlist (inert on desktops and AC).
+#   Run /usr/bin/omarchy-network-wifi-powersave trigger on power-supply change
+#   (coalescing bursts into one auto run) and auto on Wi-Fi connect; decides at
+#   runtime from /sys/class/power_supply and the verified low-latency radio
+#   allowlist (inert on desktops and AC).
