@@ -24,7 +24,7 @@ On a machine with very little memory, or one that should give everything it has 
 
 ### Toggle suspend
 
-Suspend is in the system menu, under _System_ in the Omarchy menu or on `Super + Esc`. Closing a laptop's lid on battery suspends too (see [monitors](34-monitors.md#extending-and-mirroring-laptop-displays) for what the lid does when you're plugged in).
+Suspend is in the system menu, under _System_ in the Omarchy menu or on `Super + Esc`. Closing a laptop's lid on battery suspends too (see [monitors](34-monitors.md#extending-and-mirroring-laptop-displays) for what the lid does when you're plugged in, and how to make it suspend then too).
 
 If suspend doesn't work consistently on your machine, run `omarchy toggle suspend` in the terminal to hide the option from the system menu. The same command brings it back.
 
