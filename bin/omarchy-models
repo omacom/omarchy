@@ -77,7 +77,7 @@ if [[ ${1:-} == "--missing-packages" ]] || { [[ ${1:-} == "use" ]] && ! asking_f
         exit 1
       fi
     fi
-  else
+  elif (( ${#packages[@]} )); then
     omarchy-pkg-add "${packages[@]}" || exit 1
   fi
 fi

@@ -111,6 +111,8 @@ calls=$(run_wrapper 1 use --detach nemotron-3.5-bolt-tensorfold)
 pass "a detached setup with its packages starts without a terminal"
 calls=$(run_wrapper 1 use nemotron-3.5-bolt-tensorfold)
 [[ $calls == $'omarchy-pkg-add podman crun\nomarchy-local-ai use nemotron-3.5-bolt-tensorfold\nomarchy-models-launchers ' ]] || fail "a setup in a terminal installs its packages there" "$calls"
+calls=$(OMARCHY_MODEL_APPROVED_PACKAGES="" run_wrapper 1 use nemotron-3.5-bolt-tensorfold)
+[[ $calls == $'omarchy-local-ai use nemotron-3.5-bolt-tensorfold\nomarchy-models-launchers ' ]] || fail "an approved terminal setup skips omarchy-pkg-add when all packages are installed" "$calls"
 pass "a setup in a terminal installs its packages there"
 calls=$(run_wrapper 0 use --help)
 [[ $calls == "omarchy-local-ai use --help" ]] || fail "asking for use --help skips package installation and launcher sync" "$calls"

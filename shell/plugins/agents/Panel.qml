@@ -1025,10 +1025,10 @@ Panel {
   // it too, so reopening can never resume a pending installation.
   property var installRequest: null
 
-  function askInstall(items, accept, decline, alternative) {
+  function askInstall(items, accept, decline, alternative, title) {
     if (installRequest) return
     if (!root.opened) root.open()
-    installRequest = { items: items, accept: accept, decline: decline, alternative: alternative }
+    installRequest = { items: items, accept: accept, decline: decline, alternative: alternative, title: title || "" }
   }
 
   function answerInstall(accepted, alternative) {
@@ -1067,10 +1067,10 @@ Panel {
     id: cliInstall
     property var afterInstall: null
     environment: ({ OMARCHY_INSTALL_AI_CLI_WITH: "" })
-    onExited: function(code) {
+    onExited: function(code, status) {
       var action = afterInstall
       afterInstall = null
-      if (code === 0 && action) action()
+      if (code === 0 && status === 0 && action) action()
     }
   }
 
@@ -1261,7 +1261,8 @@ Panel {
           text: tagged[1] === "bundle" ? Commons.I18n.t("agents.installCliOnly") : Commons.I18n.t("agents.signInOnly"),
           accept: function() { addProcess.write("cli-only\n") }
         }
-        askInstall(tagged[2].split("|"), function() { addProcess.write("install\n") }, cancelAdd, alternative)
+        askInstall(tagged[2].split("|"), function() { addProcess.write("install\n") }, cancelAdd, alternative,
+          addProviderEntry ? Commons.I18n.t("agents.installFor").arg(addProviderEntry.providerName) : "")
       } else if (tagged[1] === "paste" || tagged[1] === "key") {
         addPasteHint = tagged[2]
         addNeedsPaste = true
@@ -2409,7 +2410,7 @@ Panel {
 
         Text {
           width: parent.width
-          text: root.addProviderEntry ? Commons.I18n.t("agents.installFor").arg(root.addProviderEntry.providerName)
+          text: root.installRequest && root.installRequest.title ? root.installRequest.title
             : Commons.I18n.t("agents.confirmInstall")
           textFormat: Text.PlainText
           color: root.foreground

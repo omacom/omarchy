@@ -626,6 +626,38 @@ assertEqual(heroTitle(setup, pasteState.Commons), 'Codex', 'the sign-in error na
 setup.addProviderEntry = null
 assertEqual(heroTitle(setup, pasteState.Commons), 'agents.title', 'the title falls back as soon as the provider clears')
 
+// The install dialog title belongs to the active request, not a stale provider from naming.
+const installTitle = new Function('root', 'Commons', 'return ' + source.match(/id: installPrompt\b[^]*?Text \{\n\s*width: parent\.width\n\s*text: (.*(?:\n\s+: .*)*)/)[1])
+const titleI18n = { I18n: { t: key => ({ arg: value => key + ' ' + value, toString: () => key }) } }
+const promptState = {
+  Commons: titleI18n,
+  addProcess: { running: true, write() {} },
+  addProvider: 'claude',
+  addProviderEntry: { providerName: 'Claude' },
+  installRequest: null,
+  cancelAdd() {},
+  root: { opened: true, open() { this.opened = true } }
+}
+const promptFns = new Function('with (this) { ' +
+  ['askInstall', 'answerInstall', 'handleAddLine'].map(fn).join('\n') +
+  '\nreturn { askInstall, answerInstall, handleAddLine } }').call(promptState)
+promptFns.handleAddLine('@@omarchy confirm Claude Code CLI (claude-code)')
+assertEqual(String(installTitle(promptState, titleI18n)), 'agents.installFor Claude', 'an add-account prompt names the provider being signed in')
+promptFns.answerInstall(false)
+promptFns.askInstall(['openai-codex'], () => {})
+assertEqual(String(installTitle(promptState, titleI18n)), 'agents.confirmInstall', 'an unrelated install prompt ignores a stale addProviderEntry')
+
+// CLI installation continues only after a normal zero exit.
+let cliRuns = 0
+const cliState = { afterInstall: null }
+const finishCliInstall = new Function('with (this) { return ' + source.match(/id: cliInstall[^]*?onExited: (function[^]*?\n    \})/)[1] + ' }').call(cliState)
+for (const [code, status, expected] of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+  cliState.afterInstall = () => { cliRuns++ }
+  finishCliInstall(code, status)
+  assertEqual(cliState.afterInstall, null, 'cliInstall clears its callback after exit')
+  assertEqual(cliRuns, expected, 'cliInstall proceeds only on normal exit 0 (' + code + ', ' + status + ')')
+}
+
 // Backing out right after a pick, before anything shows, still cancels it.
 for (const [stage, running, after] of [['more', true, ''], ['', true, ''], ['more', false, 'pick']]) {
   const signals = []
