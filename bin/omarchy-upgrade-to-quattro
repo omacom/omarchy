@@ -947,7 +947,6 @@ remove_retired_default_packages() {
     waybar
     wayfreeze
     wayfreeze-git
-    wf-recorder
     wiremix
     wl-screenrec
     yay-bin-debug

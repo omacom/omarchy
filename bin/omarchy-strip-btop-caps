@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Strip file capabilities from btop
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Runs as root (pacman hook, provisioning) where OMARCHY_PATH/bin is not on
+# PATH, so no omarchy-cmd-present here.
+#
+# setcap -r fails when the binary has no capabilities. Skip that case so an
+# omarchy-only upgrade stays quiet, and let a real removal failure surface to
+# the caller.
+if [[ -x /usr/bin/btop ]] && command -v setcap >/dev/null 2>&1 && command -v getcap >/dev/null 2>&1; then
+  if getcap /usr/bin/btop 2>/dev/null | grep -q .; then
+    setcap -r /usr/bin/btop
+  fi
+fi

@@ -1268,6 +1268,14 @@ run_provisioning() {
     touch "$FINALIZE_WARNING_FLAG"
   fi
 
+  # A fresh install lays its packages down before their pacman hooks exist, so
+  # the caps-stripping hooks never fire for it. Strip here, as root, what the
+  # hooks keep stripped on every later gpu-screen-recorder/btop/omarchy
+  # transaction.
+  log_step "stripping file capabilities from privileged helpers"
+  /usr/bin/omarchy-strip-gsr-kms-caps || log_step "gsr-kms-server caps strip failed (continuing)"
+  /usr/bin/omarchy-strip-btop-caps || log_step "btop caps strip failed (continuing)"
+
   if luks_rekey_pending; then
     log_step "re-keying LUKS to the user's password"
     echo rekey >"$STATE_FILE"

@@ -1,0 +1,13 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = gpu-screen-recorder
+Target = omarchy
+Target = omarchy-dev
+
+[Action]
+Description = Stripping file capabilities from gsr-kms-server...
+When = PostTransaction
+Depends = omarchy
+Exec = /usr/bin/omarchy-strip-gsr-kms-caps

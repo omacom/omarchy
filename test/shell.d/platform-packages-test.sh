@@ -56,15 +56,15 @@ for platform in aarch64-apple aarch64 x86; do
       ;;
   esac
 
-  # The Mac's packages, and wf-recorder, which records its screen: nothing else
-  # captures on Apple Silicon.
-  for package in omarchy-mac omarchy-mac-boot wf-recorder; do
+  # The Mac's packages: nothing else uses Apple Silicon boot tooling.
+  for package in omarchy-mac omarchy-mac-boot; do
     if [[ $platform == "aarch64-apple" ]]; then
       grep -Fxq "$package" "$work/$platform.packages" || fail "Apple Silicon adds $package"
     else
       ! grep -Fxq "$package" "$work/$platform.packages" || fail "$platform: no $package"
     fi
   done
+  grep -Fxq wf-recorder "$work/$platform.packages" || fail "$platform: wf-recorder is a default package"
 done
 pass "each platform composes the base, architecture and platform lists"
 
