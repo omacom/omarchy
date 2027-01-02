@@ -11,8 +11,9 @@ import (
 )
 
 var (
-	reMixToken      = regexp.MustCompile(`^\{\{[ \t]*mix(_strip|_rgb)?[ \t]+([A-Za-z0-9_]+)[ \t]+([A-Za-z0-9_]+)[ \t]+([0-9]+(?:\.[0-9]+)?%?)[ \t]*\}\}$`)
+	reMixToken      = regexp.MustCompile(`^\{\{[ \t]*mix(_strip|_rgb)?[ \t]+([A-Za-z0-9_-]+)[ \t]+([A-Za-z0-9_-]+)[ \t]+([0-9]+(?:\.[0-9]+)?%?)[ \t]*\}\}$`)
 	reGradientToken = regexp.MustCompile(`^\{\{[ \t]*(hypr_gradient|gradient_start|shell_gradient)[ \t]+([^}]+)\}\}$`)
+	reGradientRGB   = regexp.MustCompile(`(?i)rgba?\([0-9.,[:space:]]+\)`)
 	reGradientAngle = regexp.MustCompile(`^-?[0-9]+(?:\.[0-9]+)?deg$`)
 	reShellSection  = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	reTomlHeader    = regexp.MustCompile(`^[ \t]*\[[^]]+\][ \t]*(?:$|#)`)
@@ -243,15 +244,22 @@ func resolveThemeRef(colors map[string]string, ref, fallback string) string {
 func resolveGradientColor(colors map[string]string, part string) string {
 	part = strings.TrimSpace(part)
 	if part != "" && colors[part] != "" {
-		return colors[part]
+		return compactGradientRGB(colors[part])
 	}
 	return part
+}
+
+// Spaces between channels belong to one color, not separate gradient stops.
+func compactGradientRGB(spec string) string {
+	return reGradientRGB.ReplaceAllStringFunc(spec, func(rgb string) string {
+		return strings.Join(strings.Fields(rgb), "")
+	})
 }
 
 func parseGradient(colors map[string]string, spec string) ([]string, string) {
 	var gradColors []string
 	angle := ""
-	for _, part := range strings.Fields(spec) {
+	for _, part := range strings.Fields(compactGradientRGB(spec)) {
 		if reGradientAngle.MatchString(part) {
 			angle = strings.TrimSuffix(part, "deg")
 		} else {
