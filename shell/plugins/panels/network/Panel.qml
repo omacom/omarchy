@@ -1828,6 +1828,9 @@ Panel {
         root.lastKeyboardNavMs = Date.now()
         if (!root.cursorActive) {
           root.cursorActive = true
+          // The activating press changes no section or index, so no
+          // reveal handler runs for it; reveal the current section here.
+          if (dy > 0) revealSection(root.focusSection)
           if (dy >= 0) return
         }
         if (dy !== 0) {
@@ -1962,6 +1965,24 @@ Panel {
         })
       }
 
+      // Align the selected row itself (not just the list) into the card
+      // viewport: the inner ListView scrolls within its own taller
+      // viewport, which can leave the row below the card's edge.
+      function revealSelectedRow() {
+        if (Date.now() - root.lastKeyboardNavMs > 1000) return
+        Qt.callLater(function() {
+          if (panelFlick.contentHeight <= panelFlick.height) return
+          var item = networkList.itemAtIndex(root.selectedIndex)
+          if (!item) { revealListTop(); return }
+          var mapped = item.mapToItem(column, 0, 0)
+          var top = mapped.y - Style.space(8)
+          var bottom = mapped.y + item.height + Style.space(8)
+          if (top < panelFlick.contentY) panelFlick.contentY = Math.max(0, top)
+          else if (bottom > panelFlick.contentY + panelFlick.height)
+            panelFlick.contentY = Math.min(panelFlick.contentHeight - panelFlick.height, bottom - panelFlick.height)
+        })
+      }
+
       function revealSection(section) {
         if (Date.now() - root.lastKeyboardNavMs > 1000) return
         if (section === "wifi") revealListTop()
@@ -1974,9 +1995,9 @@ Panel {
       Connections {
         target: root
         function onFocusSectionChanged() { keyCatcher.revealSection(root.focusSection) }
-        function onSelectedIndexChanged() { if (root.focusSection === "wifi") keyCatcher.revealListTop() }
-        function onOptionsSsidChanged() { if (root.optionsSsid !== "") keyCatcher.revealItem(networkList) }
-        function onPasswordSsidChanged() { if (root.passwordSsid !== "") keyCatcher.revealItem(networkList) }
+        function onSelectedIndexChanged() { if (root.focusSection === "wifi") keyCatcher.revealSelectedRow() }
+        function onOptionsSsidChanged() { if (root.optionsSsid !== "") keyCatcher.revealSelectedRow() }
+        function onPasswordSsidChanged() { if (root.passwordSsid !== "") keyCatcher.revealSelectedRow() }
       }
 
       // Expanding a row grows the column after those signals fired; reveal
@@ -1984,7 +2005,7 @@ Panel {
       Connections {
         target: column
         function onImplicitHeightChanged() {
-          if (root.optionsSsid !== "" || root.passwordSsid !== "") keyCatcher.revealItem(networkList)
+          if (root.optionsSsid !== "" || root.passwordSsid !== "") keyCatcher.revealSelectedRow()
         }
       }
 
