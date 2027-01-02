@@ -61,7 +61,6 @@ var otherThemeCommands = []string{
 	"omarchy-theme-set-t3code",
 	"omarchy-theme-set-herdr-app",
 	"omarchy-theme-set-browser",
-	"omarchy-theme-set-splash",
 	"omarchy-theme-set-vscode",
 	"omarchy-theme-set-obsidian",
 	"omarchy-theme-set-retroarch",
@@ -256,6 +255,16 @@ func cmdSet(args []string, cio cmdIO) error {
 		waitForThemeIntro("loading", "themeIntroCoverStatus", devInode(nextTheme))
 	}
 
+	waitAll := isTerminal(cio.stdinFile()) || os.Getenv("OMARCHY_THEME_WAIT") == "1"
+	var splash *os.File
+	var splashErr error
+	if !headless {
+		splash, splashErr = publishStagedSplash(waitAll, cio)
+		if splash != nil {
+			defer splash.Close()
+		}
+	}
+
 	// Publish the new generation BEFORE swapping the theme directory so any
 	// stale detached retint worker sees the new generation immediately.
 	// A token that could not be written proves nothing either way, so leave
@@ -313,13 +322,14 @@ func cmdSet(args []string, cio cmdIO) error {
 	}
 	failedVisible := runParallelCommands(visible, cio)
 
-	waitAll := isTerminal(cio.stdinFile()) || os.Getenv("OMARCHY_THEME_WAIT") == "1"
+	if splashErr != nil {
+		fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash: %v\n", splashErr)
+		failedVisible = append(failedVisible, "omarchy-theme-set-splash")
+	}
 	if waitAll {
-		applyOtherThemeCommands(false, themeName, appliedGen, themeIntroToken, failedVisible, cio)
+		applyOtherThemeCommands(false, themeName, appliedGen, themeIntroToken, failedVisible, splash, cio)
 	} else {
-		logDir := filepath.Join(homeDir(), ".local/state/omarchy")
-		_ = os.MkdirAll(logDir, 0o755)
-		if err := spawnDetachedRetint(themeName, appliedGen, themeIntroToken, failedVisible); err != nil {
+		if err := spawnDetachedRetint(themeName, appliedGen, themeIntroToken, failedVisible, splash); err != nil {
 			fmt.Fprintf(cio.stderr, "omarchy-theme-set: failed to launch detached retint worker: %v\n", err)
 		}
 	}
@@ -1061,7 +1071,7 @@ func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 	}
 
 	if len(cleanupPaths) > 0 {
-		if err := spawnSelfDetached(append([]string{"_cleanup-snapshots"}, cleanupPaths...)...); err != nil {
+		if err := spawnSelfDetached(nil, append([]string{"_cleanup-snapshots"}, cleanupPaths...)...); err != nil {
 			fmt.Fprintf(cio.stderr, "omarchy-theme-set: failed to launch snapshot cleanup: %v\n", err)
 		}
 	}
@@ -1071,7 +1081,7 @@ func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 	return ""
 }
 
-func spawnSelfDetached(args ...string) error {
+func spawnSelfDetached(stdin *os.File, args ...string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -1083,7 +1093,10 @@ func spawnSelfDetached(args ...string) error {
 	defer devNull.Close()
 
 	cmd := exec.Command(exe, args...)
-	cmd.Stdin = devNull
+	cmd.Stdin = stdin
+	if stdin == nil {
+		cmd.Stdin = devNull
+	}
 	cmd.Stdout = devNull
 	cmd.Stderr = devNull
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -1170,7 +1183,50 @@ func themeStillCurrent(appliedGen string) bool {
 	return readTrimmed(filepath.Join(currentStateDir(), "theme.generation")) == appliedGen
 }
 
-func applyOtherThemeCommands(detached bool, themeName, appliedGen, introToken string, failed []string, cio cmdIO) {
+// Read exactly the local publication signal, leaving the final EFI result
+// in the pipe for the retint worker even if both arrive in the same write.
+func publishStagedSplash(waitAll bool, cio cmdIO) (*os.File, error) {
+	path, self := resolveSelfOrExternal("omarchy-theme-set-splash", os.Getenv("PATH"))
+	var cmd *exec.Cmd
+	if self {
+		cmd = exec.Command("/proc/self/exe", "set-splash", "--staged")
+	} else {
+		cmd = exec.Command(path, "--staged")
+	}
+	cmd.Stderr = cio.stderr
+	if waitAll {
+		cmd.Stdin = cio.stdin
+	} else {
+		// Reset once, before the writer starts. Detached retints append.
+		logPath := filepath.Join(homeDir(), ".local/state/omarchy/theme-set.log")
+		if log, err := os.OpenFile(logPath, os.O_CREATE|os.O_TRUNC|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+			defer log.Close()
+			cmd.Stderr = log
+		}
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	cmd.Stdout = w
+	err = cmd.Start()
+	w.Close()
+	if err != nil {
+		r.Close()
+		return nil, err
+	}
+	var signal [len("ready\n")]byte
+	if _, err := io.ReadFull(r, signal[:]); err != nil || string(signal[:]) != "ready\n" {
+		// No privileged write needed, or the helper exited before publishing.
+		r.Close()
+		return nil, cmd.Wait()
+	}
+	go cmd.Wait()
+	return r, nil
+}
+
+func applyOtherThemeCommands(detached bool, themeName, appliedGen, introToken string, failed []string, splash *os.File, cio cmdIO) {
 	cio = cio.withDefaults()
 	if introToken != "" {
 		waitForThemeIntro("pending", "themeIntroStatus", introToken)
@@ -1234,9 +1290,6 @@ func applyOtherThemeCommands(detached bool, themeName, appliedGen, introToken st
 
 	if detached {
 		_ = os.MkdirAll(filepath.Dir(logPath), 0o755)
-		if current {
-			_ = os.WriteFile(logPath, nil, 0o644)
-		}
 		if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
 			logFile = f
 			batchIO.stderr = f
@@ -1256,6 +1309,12 @@ func applyOtherThemeCommands(detached bool, themeName, appliedGen, introToken st
 		failed = append(failed, moreFailed...)
 	}
 	releaseFlock(retintLock)
+	if splash != nil {
+		var status [len("done\n")]byte
+		if _, err := io.ReadFull(splash, status[:]); err != nil || string(status[:]) != "done\n" {
+			failed = append(failed, "omarchy-theme-set-splash")
+		}
+	}
 	runThemeHooks(themeName, batchIO.stderr)
 
 	if themeStillCurrent(appliedGen) && len(failed) > 0 {
@@ -1278,15 +1337,25 @@ func runThemeHooks(themeName string, stderr io.Writer) {
 	_ = hook.Run()
 }
 
-func spawnDetachedRetint(themeName, appliedGen, introToken string, failedVisible []string) error {
-	return spawnSelfDetached(append([]string{"_detached-retint", themeName, appliedGen, introToken}, failedVisible...)...)
+func spawnDetachedRetint(themeName, appliedGen, introToken string, failedVisible []string, splash *os.File) error {
+	args := []string{"_detached-retint", themeName, appliedGen, introToken}
+	if splash != nil {
+		args = append(args, "--splash")
+	}
+	return spawnSelfDetached(splash, append(args, failedVisible...)...)
 }
 
 func cmdDetachedRetint(args []string, cio cmdIO) error {
 	if len(args) < 3 {
 		return nil
 	}
-	applyOtherThemeCommands(true, args[0], args[1], args[2], args[3:], cio)
+	var splash *os.File
+	failed := args[3:]
+	if len(failed) > 0 && failed[0] == "--splash" {
+		splash = cio.stdinFile()
+		failed = failed[1:]
+	}
+	applyOtherThemeCommands(true, args[0], args[1], args[2], failed, splash, cio)
 	return nil
 }
 

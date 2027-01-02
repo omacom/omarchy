@@ -896,7 +896,7 @@ func cmdSetGnome(_ []string, cio cmdIO) error {
 
 var reLowerHex6 = regexp.MustCompile(`^[0-9a-f]{6}$`)
 
-func cmdSetSplash(_ []string, cio cmdIO) error {
+func cmdSetSplash(args []string, cio cmdIO) error {
 	systemCopy := cmp.Or(os.Getenv("OMARCHY_SPLASH_COLORS_PATH"), "/var/lib/omarchy/login/colors")
 	shutdownIcon := filepath.Join(filepath.Dir(systemCopy), "shutdown.png")
 
@@ -904,7 +904,13 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 		return nil
 	}
 
-	_, palette, _ := resolveColorsOrExternal(filepath.Join(currentThemeDir(), "colors.toml"), false, cio)
+	theme := currentThemeDir()
+	if len(args) > 0 && args[0] == "--staged" {
+		theme = nextThemeDir()
+	} else {
+		cio.stdout = io.Discard
+	}
+	_, palette, _ := resolveColorsOrExternal(filepath.Join(theme, "colors.toml"), false, cio)
 	pickHex := func(fallback string, keys ...string) string {
 		for _, k := range keys {
 			v := strings.ToLower(strings.TrimPrefix(palette[k], "#"))
@@ -932,7 +938,7 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 		if screen == "unlock" {
 			shownOn = "#" + bg
 		}
-		image := filepath.Join(currentThemeDir(), "splash", screen+".png")
+		image := filepath.Join(theme, "splash", screen+".png")
 		// Root decodes no theme's image, so its own themes show none.
 		if os.Geteuid() != 0 && isRegularFile(image) {
 			err := setPicture(image, shownOn)
@@ -958,7 +964,12 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 		}
 	}
 
-	return cmp.Or(runOrSelf("omarchy-theme-set-splash-colors", []string{bg, fg, accent, errCol}, cmdSetSplashColors, cio), pictureErr)
+	colorErr := runOrSelf("omarchy-theme-set-splash-colors", []string{bg, fg, accent, errCol}, cmdSetSplashColors, cio)
+	if err := cmp.Or(colorErr, pictureErr); err != nil {
+		return err
+	}
+	fmt.Fprintln(cio.stdout, "done")
+	return nil
 }
 
 // A splash picture is either:
@@ -1036,6 +1047,13 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 	}
 	dest := filepath.Join(systemDir, args[0]+"-picture")
 	if !shutdown {
+		// A finishing boot write must not clear this picture's pending marker.
+		local, err := acquireFlock(filepath.Join(systemDir, ".publish.lock"))
+		if err != nil {
+			return err
+		}
+		defer releaseFlock(local)
+
 		// omarchy-theme-set-splash-colors copies the payload to the ESP. Until it has,
 		// the colors say so, and the next theme change tries again.
 		const pending = "# The boot splash may not have the unlock picture yet.\n"
@@ -1542,6 +1560,59 @@ func cmdSetSplashColors(args []string, cio cmdIO) error {
 	colorsText := fmt.Sprintf("background=#%s\nforeground=#%s\naccent=#%s\nerror=#%s\n", args[0], args[1], args[2], args[3])
 	failed := false
 
+	// Enforce root:root 0755 ownership before publishing login files.
+	if err := ensureDirOwnership(systemDir, 0, 0, 0o755); err != nil {
+		fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash-colors: cannot prepare %s: %v\n", systemDir, err)
+		return exitError(1)
+	}
+
+	// Keep the pending palette open so even an A -> B -> A switch cannot
+	// reuse its inode while this writer is queued for the boot partition.
+	local, err := acquireFlock(filepath.Join(systemDir, ".publish.lock"))
+	if err != nil {
+		return err
+	}
+	defer local.Close()
+	dest := filepath.Join(systemDir, "colors")
+	if err := atomicWriteFile(dest, []byte(colorsText+"# Boot splash or shutdown icon update pending.\n"), 0o644, true); err != nil {
+		return err
+	}
+	version, err := os.Open(dest)
+	if err != nil {
+		return err
+	}
+	defer version.Close()
+	published, err := version.Stat()
+	if err != nil {
+		return err
+	}
+	current := func() bool {
+		info, err := os.Stat(dest)
+		return err == nil && os.SameFile(published, info)
+	}
+	shutdownDest := filepath.Join(systemDir, "shutdown.png")
+	if err := publishShutdownIcon(args[2], shutdownDest, trustedRootPath, rootEnv, cio); err != nil {
+		fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash-colors: cannot write %s\n", shutdownDest)
+		failed = true
+	}
+	if err := syscall.Flock(int(local.Fd()), syscall.LOCK_UN); err != nil {
+		return err
+	}
+	fmt.Fprintln(cio.stdout, "ready")
+
+	// Never hold the local lock over boot discovery or EFI writes.
+	boot, err := acquireFlock(filepath.Join(systemDir, ".boot.lock"))
+	if err != nil {
+		return err
+	}
+	defer releaseFlock(boot)
+	if !current() {
+		if failed {
+			return exitError(1)
+		}
+		return nil
+	}
+
 	// Write ESP credentials for managed boot backends.
 	var backends []string
 	if out, err := rootCmd("omarchy-boot-backend", "--managed").Output(); err == nil {
@@ -1566,27 +1637,14 @@ func cmdSetSplashColors(args []string, cio cmdIO) error {
 		failed = true
 	}
 
-	// Enforce root:root 0755 ownership before publishing login files.
-	if err := ensureDirOwnership(systemDir, 0, 0, 0o755); err != nil {
-		fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash-colors: cannot prepare %s: %v\n", systemDir, err)
-		return exitError(1)
-	}
-
-	// Publish shutdown icon atomically beside login colors.
-	shutdownDest := filepath.Join(systemDir, "shutdown.png")
-	if err := publishShutdownIcon(args[2], shutdownDest, trustedRootPath, rootEnv, cio); err != nil {
-		fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash-colors: cannot write %s\n", shutdownDest)
-		failed = true
-	}
-
-	if failed {
-		colorsText += "# The boot splash or shutdown copy did not take these colors.\n"
-	}
-	if err := atomicWriteFile(filepath.Join(systemDir, "colors"), []byte(colorsText), 0o644, true); err != nil {
-		failed = true
-	}
 	if failed {
 		return exitError(1)
+	}
+	if err := syscall.Flock(int(local.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	if current() {
+		return atomicWriteFile(dest, []byte(colorsText), 0o644, true)
 	}
 	return nil
 }

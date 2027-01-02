@@ -352,6 +352,85 @@ EOF
     cmp -s "$icon_amber" "$ns_dir/shutdown.png" || fail "omarchy-theme-set-splash-colors writes the icon from omarchy-theme-set-splash-icon"
     pass "omarchy-theme-set-splash-colors atomically publishes mode 0644 shutdown.png without following symlinks"
 
+    # Block Catppuccin in ESP discovery. Revisit it to exercise palette
+    # reuse, then finish on a different icon from the blocked writer.
+    mkdir -p "$test_tmp/switch-bin" "$test_tmp/run"
+    for cmd in "$ROOT"/bin/omarchy-{theme-set-*,restart-*} omarchy-{hook,theme-bg-cache,notification-send}; do
+      case ${cmd##*/} in
+        omarchy-theme-set-splash|omarchy-theme-set-splash-colors) continue ;;
+      esac
+      ln -s /usr/bin/true "$test_tmp/switch-bin/${cmd##*/}"
+    done
+    cat >"$test_tmp/switch-bin/omarchy-shell" <<'SH'
+#!/bin/bash
+if [[ $2 == "applyTheme" ]]; then
+  cp /var/lib/omarchy/login/shutdown.png "$TEST_TMP/at-activation.png"
+fi
+SH
+    chmod +x "$test_tmp/switch-bin/omarchy-shell"
+    cat >"$ns_bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+echo limine
+if mkdir "$TEST_TMP/blocked" 2>/dev/null; then
+  flock "$TEST_TMP/gate" true
+fi
+SH
+    "$ROOT/bin/omarchy-theme-set-splash-icon" 89b4fa "$test_tmp/catppuccin.png"
+    "$ROOT/bin/omarchy-theme-set-splash-icon" a8cd76 "$test_tmp/tokyo-night.png"
+    unshare_flags=(--mount)
+    if (( EUID != 0 )); then
+      unshare_flags+=(--user --map-root-user)
+    fi
+    TEST_TMP="$test_tmp" OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_RUNTIME_DIR="$test_tmp/run" \
+      OMARCHY_THEME_SKIP_BACKGROUND=1 OMARCHY_THEME_WAIT=0 \
+      timeout 60 unshare "${unshare_flags[@]}" bash -euo pipefail -c '
+        mount --bind "$1" /var/lib/omarchy/login
+        mount --bind "$2" "$3"
+        mount --bind "$4" /usr/local/bin
+        export PATH="$TEST_TMP/switch-bin:$OMARCHY_PATH/bin:$PATH"
+        # Keep both renames on one stream. Older inotifywait drops directory events with --include.
+        exec 8< <(LC_ALL=C inotifywait -m -e moved_to,create --format "%f" \
+          "$1" "$HOME/.local/state/omarchy/current" "$TEST_TMP" 2>&1)
+        trap "kill $!" EXIT
+        while read -r event <&8; do
+          [[ $event != "Watches established." ]] || break
+        done
+        exec 6>"$TEST_TMP/gate"
+        flock 6
+        for theme in catppuccin tokyo-night catppuccin tokyo-night; do
+          omarchy-theme-set "$theme" </dev/null 6>&-
+          for expected in shutdown.png theme; do
+            while read -r event <&8; do
+              [[ $event != "shutdown.png" && $event != "theme" ]] || break
+            done
+            if [[ $event != "$expected" ]]; then
+              echo "$theme published $event, expected $expected" >&2
+              exit 1
+            fi
+          done
+          cmp "$TEST_TMP/$theme.png" "$TEST_TMP/at-activation.png"
+          rm "$TEST_TMP/at-activation.png"
+          cmp "$TEST_TMP/$theme.png" "$1/shutdown.png"
+          grep -q "^# " "$1/colors"
+          while [[ ! -d $TEST_TMP/blocked ]]; do
+            read -r event <&8
+          done
+        done
+        # Pin the last icon so even a stale replacement followed by a repair is visible.
+        exec 7<"$1/shutdown.png"
+        flock -u 6
+        while grep -q "^# " "$1/colors"; do
+          read -r event <&8
+        done
+        [[ /proc/self/fd/7 -ef $1/shutdown.png ]]
+        cmp "$TEST_TMP/tokyo-night.png" "$1/shutdown.png"
+        grep -qx "accent=#a8cd76" "$1/colors"
+        cmp "$1/colors" "$2/loader/credentials/omarchy-splash.cred"
+      ' _ "$ns_dir" "$ns_boot" "$ns_esp" "$ns_bin" ||
+      fail "picker switches publish immediately and converge after a blocked ESP write"
+    pass "picker switches publish immediately and converge after a blocked ESP write"
+    printf '#!/bin/bash\necho limine\n' >"$ns_bin/omarchy-boot-backend"
+
     # A failing icon render must return non-zero, remove its temp file, and mark
     # colors for retry so the next theme switch tries again.
     rm -f "$ns_bin/omarchy-theme-set-splash-icon"

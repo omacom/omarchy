@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Apply the current theme colors to the boot splash, login screen, and shutdown icon
+# omarchy:args=[--staged]
 # omarchy:hidden=true
 
 exec omarchy-theme-core set-splash "$@"

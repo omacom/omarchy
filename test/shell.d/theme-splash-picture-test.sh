@@ -117,8 +117,29 @@ as_root </dev/null
 [[ ! -e $picture ]] || fail "an empty payload takes the picture away"
 pass "an empty payload takes the picture away"
 
-printf 'background=#112233\n' >"$test_tmp/login/colors"
-as_root unlock <"$test_tmp/grid"
+# Finish an older boot write while a new picture with the same colors arrives.
+printf 'background=#112233\n' >"$test_tmp/clean"
+cp "$test_tmp/clean" "$test_tmp/login/colors"
+exec 8>"$test_tmp/login/.publish.lock"
+flock 8
+# Wait for the writer to open the lock before reading colors. Watching both
+# files also catches a writer that skips the lock, without polling /proc/locks.
+exec 7< <(LC_ALL=C inotifywait -t 60 -e open --format "%w" \
+  "$test_tmp/login/.publish.lock" "$test_tmp/login/colors" 8>&- 2>&1)
+while read -r event <&7; do
+  [[ $event != "Watches established." ]] || break
+done
+[[ $event == "Watches established." ]] || fail "watch the picture writer's lock and colors"
+as_root unlock <"$test_tmp/grid" 7<&- 8>&- &
+writer=$!
+read -r event <&7 || fail "waiting for the picture writer to open the lock"
+exec 7<&-
+[[ $event == "$test_tmp/login/.publish.lock" ]] ||
+  fail "the picture writer opens the publication lock before reading colors" "$event"
+mv "$test_tmp/clean" "$test_tmp/login/colors"
+flock -u 8
+wait "$writer"
+grep -q '^#' "$test_tmp/login/colors" || fail "finishing a boot write cannot clear a newer picture's retry marker"
 as_root unlock <"$test_tmp/grid"
 [[ $(grep -c '^#' "$test_tmp/login/colors") == 1 && $(head -n1 "$test_tmp/login/colors") == "background=#112233" ]] || fail "the colors say once that the ESP is behind"
 [[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 320x160 ]] || fail "the pixel-art unlock picture keeps its size"

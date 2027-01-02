@@ -640,7 +640,7 @@ func TestRetintLockFailureSkipsBatch(t *testing.T) {
 	t.Setenv("PATH", stubDir)
 
 	var stderr bytes.Buffer
-	applyOtherThemeCommands(false, "alpha", "gen-1", "", nil, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &stderr})
+	applyOtherThemeCommands(false, "alpha", "gen-1", "", nil, nil, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &stderr})
 
 	if fileExists(marker) {
 		t.Fatal("otherThemeCommands ran despite retint lock acquisition failure")
@@ -689,7 +689,7 @@ func TestDetachedRetintCapturesFoldedStderr(t *testing.T) {
 	t.Setenv("PATH", stubDir)
 	os.WriteFile(filepath.Join(home, ".local/state/omarchy/current/theme.generation"), []byte("gen-1\n"), 0o644)
 
-	applyOtherThemeCommands(true, "alpha", "gen-1", "", nil, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard})
+	applyOtherThemeCommands(true, "alpha", "gen-1", "", nil, nil, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard})
 
 	logBytes, err := os.ReadFile(filepath.Join(home, ".local/state/omarchy/theme-set.log"))
 	if err != nil {
