@@ -1213,9 +1213,10 @@ func (s *Syncer) entryID(pid string) string {
 	return ""
 }
 
-// reconcileRestoreOneshot updates the restore journal's ONESHOT target and
-// re-arms the maintenance boot entry if the entry ID changed across a sync.
-func (s *Syncer) reconcileRestoreOneshot(journal, oneshot string, isRestoreOneshot func(string) bool) error {
+// reconcileRestoreOneshot keeps the restore journal's ONESHOT, PREVIOUS_IMAGE,
+// and SAME_IMAGE fields aligned with the published entries and re-arms the
+// maintenance boot entry if its entry ID changed across a sync.
+func (s *Syncer) reconcileRestoreOneshot(journal, live, oneshot string, isRestoreOneshot func(string) bool) error {
 	if id := s.entryID("omarchy-restored"); id != "" {
 		cur, err := KVGet(journal, "ONESHOT")
 		if err != nil {
@@ -1231,10 +1232,58 @@ func (s *Syncer) reconcileRestoreOneshot(journal, oneshot string, isRestoreOnesh
 	if err != nil {
 		return err
 	}
-	if id := s.entryID("omarchy-restore"); jState == "pending" && id != "" &&
-		isRestoreOneshot(oneshot) && oneshot != id {
-		if s.Runner.Run("bootctl", "set-oneshot", id).ExitCode != 0 {
+	if jState != "pending" {
+		return nil
+	}
+
+	restored, err := KVGet(journal, "IMAGE")
+	if err != nil {
+		return err
+	}
+	if live != "" {
+		curPrev, err := KVGet(journal, "PREVIOUS_IMAGE")
+		if err != nil {
+			return err
+		}
+		if curPrev != live {
+			if err := KVSet(journal, "PREVIOUS_IMAGE", live); err != nil {
+				return err
+			}
+		}
+	}
+
+	id := s.entryID("omarchy-restore")
+	rearm := id != "" && isRestoreOneshot(oneshot) && oneshot != id
+
+	curSame, err := KVGet(journal, "SAME_IMAGE")
+	if err != nil {
+		return err
+	}
+	wantSame := ""
+	if live != "" && live == restored {
+		wantSame = "1"
+	}
+	// Clear SAME_IMAGE before re-arming LoaderEntryOneShot so a power loss or
+	// bootctl failure never boots a different kernel with a stale SAME_IMAGE=1.
+	if curSame != "" && (wantSame == "" || rearm) {
+		if err := KVSet(journal, "SAME_IMAGE", ""); err != nil {
+			return err
+		}
+		curSame = ""
+	}
+
+	oneshotArmed := id != "" && oneshot == id
+	if rearm {
+		if res := s.Runner.Run("bootctl", "set-oneshot", id); res.Err != nil || res.ExitCode != 0 {
 			fmt.Fprintf(s.Stderr, "omarchy-boot-sync: could not arm the restore's maintenance boot (%s)\n", id)
+			return nil
+		}
+		oneshotArmed = true
+	}
+
+	if wantSame == "1" && curSame != "1" && oneshotArmed {
+		if err := KVSet(journal, "SAME_IMAGE", "1"); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -1550,7 +1599,7 @@ func (s *Syncer) CmdSync() error {
 	}
 
 	if restoring {
-		if err := s.reconcileRestoreOneshot(journal, oneshot, func(v string) bool {
+		if err := s.reconcileRestoreOneshot(journal, live, oneshot, func(v string) bool {
 			return strings.HasSuffix(v, "@omarchy-restore")
 		}); err != nil {
 			return err

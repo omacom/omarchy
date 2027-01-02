@@ -105,6 +105,7 @@ What works depends mostly on which Apple security chip the Mac has.
 
 | Mac | Model | Chip | What to expect |
 | --- | --- | --- | --- |
+| MacBook Pro 13-inch (2011) | A1278 (MacBookPro8,1) | None | Set up automatically |
 | MacBook Pro 13-inch (2016, two Thunderbolt 3 ports) | A1706 | T1 | Touch Bar and sound don't work |
 | MacBook Pro 13-inch (2016, four Thunderbolt 3 ports) | A1708 | T1 | Touch Bar and sound don't work |
 | MacBook Pro 15-inch (2016) | A1707 | T1 | Touch Bar and sound don't work |

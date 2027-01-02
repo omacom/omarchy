@@ -222,6 +222,19 @@ ShellRoot {
     root.assertTrue(Math.abs(labelClock.date.getTime() - Date.now()) < 2000, "omarchy.clock catches its label up when the system clock jumps")
     root.assertTrue(Math.abs(calendarClock.date.getTime() - Date.now()) < 2000, "omarchy.clock catches its calendar up when the system clock jumps")
     root.assertEqual(calendar.viewMonth, browsed, "omarchy.clock leaves a browsed month alone when the system clock jumps")
+
+    // Independent WallClocks (such as the desktop widgets clock) must also
+    // catch up when the clock-resync IPC runs, without wiring their own IPC.
+    var desktopClock = Qt.createQmlObject("import qs.Commons; WallClock {}", host, "desktopClock")
+    labelClock.date = stale
+    calendarClock.date = stale
+    desktopClock.date = stale
+    var ipcResult = IpcRegistry.call("omarchy.clock", "resync", [])
+    root.assertEqual(ipcResult.ran, true, "omarchy.clock IPC handles resync")
+    root.assertTrue(Math.abs(labelClock.date.getTime() - Date.now()) < 2000, "omarchy.clock IPC resync catches up the bar clock")
+    root.assertTrue(Math.abs(calendarClock.date.getTime() - Date.now()) < 2000, "omarchy.clock IPC resync catches up the calendar clock")
+    root.assertTrue(Math.abs(desktopClock.date.getTime() - Date.now()) < 2000, "omarchy.clock IPC resync catches up independent WallClocks")
+    desktopClock.destroy()
   }
 
   function loadWidget(entry) {

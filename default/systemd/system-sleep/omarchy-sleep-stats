@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Record battery energy and S0ix hardware sleep residency across suspend and
+# Record battery energy and hardware sleep residency across suspend and
 # hibernate so the power panel and omarchy-debug can show actual sleep drain.
 
 set -u
@@ -17,6 +17,7 @@ mem_sleep_path="${OMARCHY_MEM_SLEEP_PATH:-/sys/power/mem_sleep}"
 uptime_path="${OMARCHY_UPTIME_PATH:-/proc/uptime}"
 pmc_debug_path="${OMARCHY_PMC_DEBUG_PATH:-/sys/kernel/debug/pmc_core}"
 amd_pmc_debug_path="${OMARCHY_AMD_PMC_DEBUG_PATH:-/sys/kernel/debug/amd_pmc}"
+qcom_stats_debug_path="${OMARCHY_QCOM_STATS_DEBUG_PATH:-/sys/kernel/debug/qcom_stats}"
 
 pre_file="$run_dir/sleep-pre"
 last_file="$run_dir/last-sleep"
@@ -155,6 +156,12 @@ read_pmc_slp_s0_us() {
   fi
 }
 
+read_qcom_cxsd_ticks() {
+  if [[ -r $qcom_stats_debug_path/cxsd ]]; then
+    awk '/^Accumulated Duration:/ && $3 ~ /^[0-9]+$/ { print $3; exit }' "$qcom_stats_debug_path/cxsd" 2>/dev/null
+  fi
+}
+
 atomic_write() {
   local target=$1
   local dir tmp
@@ -174,6 +181,7 @@ if [[ $action == "pre" ]]; then
   mode=$(read_sleep_mode)
   lpi_us=$(read_lpi_us)
   pmc_us=$(read_pmc_slp_s0_us)
+  qcom_ticks=$(read_qcom_cxsd_ticks)
 
   atomic_write "$pre_file" <<EOF
 uptime_us	$uptime_us
@@ -183,6 +191,7 @@ ac_online	$ac_online
 mode	$mode
 lpi_us	$lpi_us
 pmc_us	$pmc_us
+qcom_ticks	$qcom_ticks
 EOF
   exit 0
 fi
@@ -190,7 +199,7 @@ fi
 if [[ $action == "post" ]]; then
   [[ -r $pre_file ]] || exit 0
 
-  pre_uptime_us="" pre_now_uwh="" pre_full_uwh="" pre_ac="0" pre_mode="" pre_lpi_us="" pre_pmc_us=""
+  pre_uptime_us="" pre_now_uwh="" pre_full_uwh="" pre_ac="0" pre_mode="" pre_lpi_us="" pre_pmc_us="" pre_qcom_ticks=""
   while IFS=$'\t' read -r key val; do
     case "$key" in
       uptime_us) pre_uptime_us=$val ;;
@@ -200,6 +209,7 @@ if [[ $action == "post" ]]; then
       mode) pre_mode=$val ;;
       lpi_us) pre_lpi_us=$val ;;
       pmc_us) pre_pmc_us=$val ;;
+      qcom_ticks) pre_qcom_ticks=$val ;;
     esac
   done <"$pre_file"
   rm -f "$pre_file"
@@ -211,6 +221,7 @@ if [[ $action == "post" ]]; then
   post_ac=$(read_ac_online)
   post_lpi_us=$(read_lpi_us)
   post_pmc_us=$(read_pmc_slp_s0_us)
+  post_qcom_ticks=$(read_qcom_cxsd_ticks)
   last_hw_sleep_us=$(read_int "$suspend_stats_path/last_hw_sleep" 2>/dev/null || true)
 
   wall_us=$(( post_uptime_us - pre_uptime_us ))
@@ -271,6 +282,18 @@ if [[ $action == "post" ]]; then
     fi
   fi
 
+  # Some kernels expose last_hw_sleep as zero without measuring it. CXSD is
+  # a separate counter in 19.2 MHz ticks, so never report it as S0ix.
+  cxsd_pct=""
+  if [[ $pre_mode == "deep" || ($pre_mode == "s2idle" && (-z $hw_us || $hw_us == "0")) ]] &&
+    [[ $pre_qcom_ticks =~ ^[0-9]+$ && $post_qcom_ticks =~ ^[0-9]+$ ]]; then
+    s0ix_pct=""
+    cxsd_pct=$(awk -v pre="$pre_qcom_ticks" -v post="$post_qcom_ticks" -v wall="$wall_us" 'BEGIN {
+      pct = (post - pre) / 19.2 / wall * 100
+      if (pct >= 0 && pct <= 105) printf "%.0f", (pct > 100 ? 100 : pct)
+    }')
+  fi
+
   read -r delta_pct delta_wh drain_pct_hr drain_w < <(awk \
     -v delta_uwh="$delta_uwh" -v full_uwh="$pre_full_uwh" \
     -v dur_s="$duration_s" -v ac="$ac_plugged" 'BEGIN {
@@ -303,13 +326,14 @@ delta_wh	$delta_wh
 drain_pct_hr	$drain_pct_hr
 drain_w	$drain_w
 s0ix_pct	$s0ix_pct
+cxsd_pct	$cxsd_pct
 EOF
 
   mkdir -p "$state_dir"
   {
     [[ -r $history_file ]] && tail -n 49 "$history_file"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$timestamp" "$pre_mode" "$duration_s" "$ac_plugged" \
-      "$delta_pct" "$delta_wh" "$drain_pct_hr" "$drain_w" "$s0ix_pct"
+      "$delta_pct" "$delta_wh" "$drain_pct_hr" "$drain_w" "$s0ix_pct" "$cxsd_pct"
   } | atomic_write "$history_file"
 fi

@@ -85,7 +85,7 @@ per local coding model added.
   terminal `omarchy agent prompt` launches stay in a terminal. The monitor
   button opens each subscription's desktop app through
   `omarchy agent desktop` (Claude, ChatGPT for Codex,
-  Antigravity, Grok Bot, Cursor, Hermes, OpenCode), passing Make prompts via
+  Antigravity, Grok Build's agents window for Grok, Cursor, Grok Bot, Hermes, OpenCode), passing Make prompts via
   deep link (`claude://code/new`, `codex://threads/new`, `antigravity://open`,
   `opencode://new-session`)
   pre-filled in the composer. The terminal button opens the harness made for

@@ -1144,7 +1144,7 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 
 	if restoring {
 		journal := filepath.Join(s.Store, "restore/journal")
-		if err := s.reconcileRestoreOneshot(journal, oneshot, func(v string) bool {
+		if err := s.reconcileRestoreOneshot(journal, live, oneshot, func(v string) bool {
 			return strings.Contains(v, "omarchy-restore")
 		}); err != nil {
 			return err

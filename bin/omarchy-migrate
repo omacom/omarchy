@@ -89,13 +89,27 @@ if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && 
   sudo true || exit 1
 fi
 
+# The machine-wide steps of a migration are an administrator's, done by their own
+# run of it. For anyone else sudo would refuse them, and the migration would ask
+# again at every login, so leave them out and run the account's own part. A
+# migration that then fails, for want of a package or of what sudo would have
+# printed or changed, counts as run: this account can't take it any further, and
+# an administrator who doesn't have the package may never install it.
+left_out=""
+if (( EUID != 0 )) && [[ " $(id -nG) " != *" wheel "* && -n $(getent group wheel | cut -d: -f4) ]]; then
+  left_out=$(mktemp)
+  trap 'rm -f "$left_out"' EXIT
+  export OMARCHY_SUDO_LEFT_OUT=$left_out
+  export PATH="$OMARCHY_PATH/default/migrate:$PATH"
+fi
+
 mkdir -p "$STATE_DIR"
 [[ -d $MIGRATIONS_DIR ]] || exit 0
 
 # They change the user's own bar and dock, not those of the theme in use.
 if [[ -n $(pending_migrations) ]]; then
   omarchy-shell -q shell setThemeAside true >/dev/null 2>&1 || true
-  trap 'omarchy-shell -q shell setThemeAside false >/dev/null 2>&1 || true' EXIT
+  trap 'omarchy-shell -q shell setThemeAside false >/dev/null 2>&1 || true; [[ -z $left_out ]] || rm -f "$left_out"' EXIT
 fi
 
 deferred=0
@@ -105,16 +119,17 @@ while IFS=$'\t' read -r name file marker <&3; do
   if [[ ! -f $marker ]]; then
     echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
     status=0
+    [[ -z $left_out ]] || : >"$left_out"
     OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
 
     # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
     # landed yet, such as a dev checkout ahead of its settings package. It stays
     # pending and holds back the rest of the queue, but the update goes on.
-    if (( status == 75 )); then
+    if (( status == 75 )) && [[ ! -s $left_out ]]; then
       echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
       deferred=1
       break
-    elif (( status != 0 )); then
+    elif (( status != 0 )) && [[ ! -s $left_out ]]; then
       exit $status
     fi
 

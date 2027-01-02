@@ -608,7 +608,7 @@ assert(
     .itemOrder.join(',') === 'root,apps,style.font.mono,style.font.serif',
   'repeating a provider merge does not duplicate rows'
 )
-// Font opens on the fonts, and Snapshots on the row that restores the booted one.
+// Screensaver opens on the screensavers, and Snapshots on the row that restores the booted one.
 const listMenu = menu.mergeMenuSources(menu.parseMenuJsonc(fs.readFileSync(`${root}/default/omarchy/omarchy-menu.jsonc`, 'utf8')), [])
 const listRows = (parent, value) => {
   const row = { id: `${parent}.${value}`, kind: 'action', parent, label: value }
@@ -616,7 +616,7 @@ const listRows = (parent, value) => {
   merged = menu.swapProviderRows(merged.items, merged.itemOrder, parent, [{ ...row }])
   return merged.itemOrder.filter(id => merged.items[id].parent === parent)
 }
-assertDeepEqual(listRows('appearance.font', 'mono'), ['appearance.font.mono', 'appearance.font.install'], 'a belowList row follows its provider rows')
+assertDeepEqual(listRows('appearance.screensaver', 'stars').slice(0, 2), ['appearance.screensaver.stars', 'appearance.screensaver.install'], 'a belowList row follows its provider rows')
 assertDeepEqual(listRows('system.snapshots', '42'), ['system.snapshots.restore', 'system.snapshots.42'], 'other static rows stay above their provider rows')
 // A plugin drops out of the Enable list the moment it is enabled, so a
 // provider that runs again has to lose the rows it contributed last time.

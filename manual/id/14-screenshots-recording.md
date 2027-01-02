@@ -1,13 +1,13 @@
 # Tangkapan Layar & Perekaman
 
-Semua yang bisa Anda ambil dari layar bergantung pada tombol `Print Screen`. Tombol itu sendiri mengambil gambar, dan tombol pengubahnya mengambil rekaman, warna, atau teks di dalam suatu wilayah. Jika keyboard Anda sama sekali tidak memiliki tombol `Print Screen`, `Super + Ctrl + Alt + C` mengambil tangkapan layar yang sama, dan `Super + Ctrl + C` membuka seluruh rangkaian itu sebagai menu.
+Semua yang bisa kamu ambil dari layar bergantung pada tombol `Print Screen`. Satu tombol itu saja mengambil gambar, dan tombol pengubahnya mengambil rekaman, warna, atau teks di dalam suatu wilayah. Jika keyboard-mu sama sekali tidak punya tombol `Print Screen`, `Super + Ctrl + Alt + C` mengambil tangkapan layar yang sama, dan `Super + Ctrl + C` membuka seluruh rangkaiannya sebagai menu.
 
-| Tombol Pintas | Fungsi |
+| Hotkey | Fungsi |
 | ------ | -------- |
 | `Print Screen` | Tangkapan layar |
 | `Super + Ctrl + Alt + C` | Tangkapan layar |
-| `Alt + Print Screen` | Rekaman layar (atau hentikan yang sedang berjalan) |
-| `Super + Shift + Ctrl + Alt + C` | Rekaman layar tanpa audio, melewati menu (tekan lagi untuk berhenti) |
+| `Alt + Print Screen` | Rekam layar (atau hentikan yang sedang berjalan) |
+| `Super + Shift + Ctrl + Alt + C` | Rekam layar tanpa audio, melewatkan menu (tekan lagi untuk berhenti) |
 | `Super + Print Screen` | Pemilih warna |
 | `Super + Ctrl + Print Screen` | Ekstrak teks dari suatu wilayah |
 | `Super + Ctrl + C` | Menu tangkapan |
@@ -15,90 +15,97 @@ Semua yang bisa Anda ambil dari layar bergantung pada tombol `Print Screen`. Tom
 
 ## Tangkapan Layar
 
-Tekan `Print Screen` (atau `Super + Ctrl + Alt + C`) dan Omasnap, alat tangkapan layar Omarchy, menangkap monitor yang sedang fokus sebelum overlay-nya muncul, jadi tidak ada yang bergeser di bawah Anda saat Anda membidik. Seret wilayah bebas, klik jendela untuk menangkapnya, atau klik ruang terbuka untuk menangkap seluruh monitor. Tekan `S` sebelum menggambar untuk menangkap wilayah yang bergulir. Berubah pikiran? Tekan tombol yang sama lagi untuk menutup Omasnap.
+Tekan `Print Screen` (atau `Super + Ctrl + Alt + C`) dan Omasnap, alat tangkapan layar Omarchy, menangkap monitor yang sedang fokus sebelum overlay-nya muncul, jadi tidak ada yang bergeser di bawahmu saat kamu membidik. Seret wilayah bebas, klik jendela untuk menangkapnya, atau klik ruang kosong untuk menangkap seluruh monitor. Tekan `S` sebelum menggambar untuk menangkap wilayah yang dapat digulir. Berubah pikiran? Tekan tombol yang sama lagi untuk menutup Omasnap.
 
-Setelah Anda memilih suatu area, Omasnap menyimpan tangkapan, menyalinnya ke clipboard, dan menampilkan notifikasi dengan thumbnail-nya, seperti yang dilakukan rekaman layar yang disimpan. Pilih Open untuk melihat tangkapan yang disimpan di penampil gambar Anda, atau Edit untuk menganotasinya.
+Setelah kamu memilih area, Omasnap menyimpan tangkapan, menyalinnya ke clipboard, dan menampilkan notifikasi dengan thumbnail-nya, seperti yang dilakukan rekaman layar yang disimpan. Pilih Open untuk melihat hasil tangkapan yang disimpan di penampil gambarmu, atau Edit untuk menganotasinya.
 
-Editor anotasi dapat menggambar panah, garis, bentuk, sorotan, penanda bernomor, teks, dan redaksi aman. Editor itu juga dapat memangkas atau memotong sebagian gambar, mengekstrak teksnya, dan menambahkan latar belakang. Di editor, tekan `Return` untuk menyalin dan menyimpan PNG yang sudah selesai, `Ctrl + C` untuk menyalinnya tanpa menyimpan, atau `Ctrl + S` untuk menyimpannya tanpa menyalin.
+Editor anotasi dapat menggambar panah, garis, bentuk, sorotan, penanda bernomor, teks, dan redaksi aman. Editor ini juga dapat memangkas atau memotong bagian gambar, mengekstrak teksnya, dan menambahkan latar. Di editor, tekan `Return` untuk menyalin dan menyimpan PNG yang sudah selesai, `Ctrl + C` untuk menyalinnya tanpa menyimpan, atau `Ctrl + S` untuk menyimpannya tanpa menyalin.
 
-Tangkapan layar yang disimpan masuk ke `~/Pictures/Screenshots` secara default, dengan nama seperti `screenshot-2026-08-13_14-22-05-firefox.png`. Atur variabel lingkungan `OMASNAP_SCREENSHOT_DIR` untuk menggunakan direktori lain. Lihat [FAQ](51-faq.md) untuk tempat menaruh variabel lingkungan. Omasnap membuat direktori itu saat menyimpan tangkapan pertama. Atur `[output] autosave = false` di `~/.config/omasnap/omasnap.conf` untuk menonaktifkan penyimpanan otomatis; tangkapan kemudian hanya disalin, dan ditampilkan dalam pratinjau selama 7 detik yang dapat Anda pertahankan di layar dengan tombol pin-nya atau `Ctrl + P`.
+Tangkapan layar yang disimpan secara default masuk ke `~/Pictures/Screenshots`, dengan nama seperti `screenshot-2026-08-13_14-22-05-firefox.png`. Atur variabel lingkungan `OMASNAP_SCREENSHOT_DIR` untuk menggunakan direktori lain. Lihat [FAQ](51-faq.md) untuk mengetahui tempat menaruh variabel lingkungan. Omasnap membuat direktori itu saat menyimpan tangkapan pertama. Atur `[output] autosave = false` di `~/.config/omasnap/omasnap.conf` untuk menonaktifkan penyimpanan otomatis; tangkapan kemudian hanya disalin, dan ditampilkan dalam pratinjau selama 7 detik yang dapat kamu pertahankan di layar dengan tombol pin-nya atau `Ctrl + P`.
 
-Dari terminal, `omarchy screenshot` membuka overlay yang sama, dan Anda dapat memilih mode awalnya: `omarchy capture screenshot region`, `windows`, `fullscreen`, atau `scroll`. Argumen kedua berupa `copy` atau `save` mengirim tangkapan langsung ke tujuan itu. Untuk mengedit sebelum keluaran, gunakan `omarchy screenshot --editor=overlay` untuk editor layar penuh atau `omarchy screenshot --editor=window` untuk jendela terpisah.
+Dari terminal, `omarchy screenshot` membuka overlay yang sama, dan kamu dapat memilih mode awalnya: `omarchy capture screenshot region`, `windows`, `fullscreen`, atau `scroll`. Argumen kedua berupa `copy` atau `save` mengirim hasil tangkapan langsung ke tujuan itu. Untuk mengedit sebelum keluaran, gunakan `omarchy screenshot --editor=overlay` untuk editor layar penuh atau `omarchy screenshot --editor=window` untuk jendela terpisah.
 
 ### Mengendalikan pemilih dari keyboard
 
-Saat pilihan sedang tampil, Anda tidak perlu menggunakan mouse sama sekali:
+Saat pilihan sedang tampil, kamu tidak perlu menggunakan mouse sama sekali:
 
-| Tombol | Fungsi |
+| Key | Fungsi |
 | --- | -------- |
 | `S` | Alihkan mode wilayah bergulir |
-| `Super + Arrow keys` | Bergerak di antara jendela dalam mode Window |
+| `Super + Arrow keys` | Berpindah antarjendela dalam mode Window |
 | `Return` | Tangkap jendela yang disorot |
 | `Ctrl + A` | Tangkap monitor yang sedang fokus secara penuh |
 | `R` | Pulihkan wilayah terakhir yang digambar dalam sesi ini |
 | `Esc` | Tutup Omasnap |
 
-Ikatan ini hanya ada saat Omasnap terbuka, jadi ikatan itu tidak dapat bertabrakan dengan apa pun di konfigurasi Anda sendiri.
+Binding ini hanya ada saat Omasnap terbuka, jadi tidak akan bertabrakan dengan apa pun di config-mu sendiri.
 
 ## Perekaman layar
 
-`Alt + Print Screen` membuka _Trigger > Capture > Screenrecord_, yang menanyakan apa yang Anda inginkan pada jalur suaranya: tanpa audio, audio desktop, desktop plus mikrofon, atau desktop plus mikrofon plus webcam. Pilihan terakhir itu hanya muncul jika Anda benar-benar memiliki kamera yang terhubung. Pilih salah satu dan pemilih perekaman Omarchy memungkinkan Anda menyeret suatu wilayah atau mengklik jendela atau monitor. Untuk melewati menu dan langsung merekam tanpa audio, tekan `Super + Shift + Ctrl + Alt + C`.
+`Alt + Print Screen` membuka _Trigger > Capture > Screenrecord_, yang menanyakan apa yang kamu inginkan pada soundtrack: tanpa audio, audio desktop, desktop plus mikrofon, atau desktop plus mikrofon plus webcam. Pilihan terakhir itu hanya muncul jika kamu benar-benar punya kamera yang tercolok. Pilih salah satu dan pemilih perekaman Omarchy memungkinkanmu menyeret wilayah atau mengklik jendela atau monitor. Untuk melewatkan menu dan langsung merekam tanpa audio, tekan `Super + Shift + Ctrl + Alt + C`.
 
-Hasilnya adalah MP4 di `~/Videos`, bernama `screenrecording-2026-08-13_14-22-05.mp4`. Atur `OMARCHY_SCREENRECORD_DIR` untuk mengubahnya, tetapi perhatikan bahwa tidak seperti direktori tangkapan layar, direktori ini harus sudah ada, atau perekaman menolak untuk dimulai.
+Hasilnya adalah MP4 di `~/Videos`, bernama `screenrecording-2026-08-13_14-22-05.mp4`. Atur `OMARCHY_SCREENRECORD_DIR` untuk mengubahnya, tetapi perhatikan bahwa tidak seperti direktori tangkapan layar, direktori ini harus sudah ada, atau perekaman akan menolak untuk dimulai.
 
-Perekaman berjalan pada gpu-screen-recorder, yang mengenkode pada GPU pada 60fps dan beralih ke CPU jika harus. Apa pun yang lebih besar dari 4K direkam pada 4K, jadi berkasnya dapat diputar di mana saja. Pada GPU yang tidak didukungnya, seperti Apple Silicon, Omarchy merekam dengan wf-recorder sebagai gantinya.
+Perekaman berjalan di gpu-screen-recorder, yang mengenkode pada GPU pada 60fps dan beralih ke CPU jika terpaksa. Apa pun yang lebih besar dari 4K direkam pada 4K, jadi file-nya dapat diputar di mana saja. Pada GPU yang tidak didukungnya, seperti Apple Silicon, Omarchy merekam dengan wf-recorder sebagai gantinya.
 
-Saat Anda merekam, indikator kecil muncul di bilah atas. Klik indikator itu untuk berhenti. Anda juga dapat berhenti dengan `Alt + Print Screen` lagi, atau dengan entri _Stop Screenrecording_ di bawah _Trigger > Capture > Screenrecord_, yang hanya muncul saat sesuatu benar-benar sedang direkam.
+Saat kamu merekam, indikator kecil muncul di bilah atas. Klik indikator itu untuk berhenti. Kamu juga dapat berhenti dengan `Alt + Print Screen` lagi, atau dengan entri _Stop Screenrecording_ di bawah _Trigger > Capture > Screenrecord_, yang hanya muncul saat sesuatu benar-benar sedang direkam.
 
-Berhenti melakukan sedikit perapian sebelum menyerahkan berkasnya kepada Anda: bingkai pertama dipangkas, dan jika ada audio, kenyaringannya diratakan (ke -14 LUFS) dan letupan di awal sekali dibisukan. Kemudian notifikasi muncul dengan thumbnail dari rekaman. Pilih _Open_ untuk memutar berkas di Omaview, atau _Cut_ untuk memangkasnya di Omacut.
+Berhenti melakukan sedikit perapian sebelum memberikan file kepadamu: frame pertama dipangkas, dan jika ada audio, kenyaringannya diratakan (ke -14 LUFS) dan bunyi pop di awal sekali dibisukan. Kemudian notifikasi muncul dengan thumbnail dari rekaman. Pilih _Open_ untuk memutar file di Omaview, atau _Cut_ untuk memangkasnya di Omacut.
 
-### Tombol pintas yang terlihat
+### Hotkey yang terlihat
 
-Membuat screencast? Nyalakan _Trigger > Toggle > Visible Hotkeys On_ (atau jalankan `omarchy toggle visible-hotkeys`), dan setiap tombol pintas yang Anda tekan muncul di layar sebagai sederet tombol. Hanya kombinasi dengan `Super`, `Ctrl` atau `Alt` yang ditampilkan, tidak pernah apa yang Anda ketik, jadi kata sandi tidak akan berakhir di rekaman. _Visible Hotkeys Off_ di tempat yang sama mematikannya lagi.
+Membuat screencast? Aktifkan _Trigger > Toggle > Visible Hotkeys On_ (atau jalankan `omarchy toggle visible-hotkeys`), dan setiap hotkey yang kamu tekan muncul di layar sebagai barisan tombol. Hanya kombinasi dengan `Super`, `Ctrl`, atau `Alt` yang ditampilkan, tidak pernah apa yang kamu ketik, jadi kata sandi tidak akan masuk ke rekaman. _Visible Hotkeys Off_ di tempat yang sama mematikannya lagi.
 
 ### Overlay webcam
 
-Saat Anda merekam dengan webcam, kamera muncul sebagai jendela potret yang disematkan dan dipangkas di sudut kanan bawah apa pun yang Anda rekam. Jika kamera itu berada di atas sesuatu yang Anda butuhkan, ubah ukurannya dengan cepat:
+Saat kamu merekam dengan webcam, kamera muncul sebagai jendela potret yang disematkan dan dipangkas di sudut kanan bawah dari apa pun yang kamu rekam. Jika posisinya menutupi sesuatu yang kamu butuhkan, ubah ukurannya secara langsung:
 
-| Tombol Pintas | Fungsi |
+| Hotkey | Fungsi |
 | ------ | -------- |
-| `Super + Alt + [` | Perkecil overlay webcam |
-| `Super + Alt + ]` | Perbesar overlay webcam |
+| `Super + Alt + [` | Buat overlay webcam lebih kecil |
+| `Super + Alt + ]` | Buat overlay webcam lebih besar |
 
-Ada tiga ukuran (kecil, sedang, dan besar) dan tombol pintas bergerak di antara ukuran-ukuran itu. Sedang adalah default-nya. Ukuran-ukuran itu proporsional terhadap rekaman, jadi kamera menempati bagian bingkai yang sama entah Anda merekam monitor 1080p atau 6K. Dan jika Anda merekam suatu wilayah bukan seluruh tampilan, overlay berlabuh ke sudut wilayah itu bukan ke sudut monitor, jadi tetap berada di dalam tangkapan.
+Ada tiga ukuran (kecil, sedang, dan besar) dan hotkey melangkah di antaranya. Sedang adalah default-nya. Ukurannya proporsional terhadap rekaman, jadi kamera menempati bagian frame yang sama baik kamu merekam monitor 1080p maupun 6K. Dan jika kamu merekam suatu wilayah bukan seluruh layar, overlay berlabuh ke sudut wilayah itu bukan sudut monitor, jadi tetap berada di dalam tangkapan.
 
-Anda juga dapat memanggilnya langsung dengan `omarchy capture webcam resize small`, atau `reset` untuk kembali ke sedang.
+Kamu juga dapat memanggilnya langsung dengan `omarchy capture webcam resize small`, atau `reset` untuk kembali ke sedang.
 
 ## Berbagi layar dalam panggilan
 
-Saat Anda menekan tombol berbagi dalam panggilan video, entah itu di Google Meet, Zoom, Teams, atau Slack di browser atau sebagai aplikasi web, Omarchy membuka pemilihnya sendiri dan menanyakan apa yang harus dilihat pihak lain. Pemilih itu mengikuti tema Anda, dan menampilkan pratinjau setiap pilihan.
+Saat kamu menekan tombol berbagi dalam panggilan video, baik itu di Google Meet, Zoom, Teams, atau Slack di browser atau sebagai aplikasi web, Omarchy membuka pemilihnya sendiri dan menanyakan apa yang harus dilihat pihak lain. Pemilih ini mengikuti temamu, dan menampilkan pratinjau untuk setiap pilihan.
 
-1. Mulai berbagi dari panggilan, dengan cara yang sama seperti yang Anda lakukan pada sistem lain mana pun.
-2. Pilih apa yang akan dibagikan: salah satu layar Anda (itu tab tempat pemilih terbuka), satu jendela, atau wilayah yang Anda seret.
-3. Klik pratinjau. Satu klik saja cukup.
+1. Mulai berbagi dari panggilan, dengan cara yang sama seperti yang kamu lakukan di sistem lain mana pun.
+2. Pilih apa yang akan dibagikan: salah satu layarmu (itulah tab tempat pemilih terbuka), satu jendela, atau wilayah yang kamu seret.
+3. Klik pratinjau. Satu klik saja sudah cukup.
 
-Hentikan berbagi dari panggilan itu sendiri.
+Hentikan berbagi dari panggilannya sendiri.
 
-Pemilih yang sama muncul untuk aplikasi lain mana pun yang meminta untuk menangkap layar Anda.
+Pemilih yang sama muncul untuk aplikasi lain mana pun yang meminta untuk menangkap layarmu.
 
 ## Teks, kode QR, dan warna
 
-`Super + Ctrl + Print Screen` memilih suatu wilayah dan menaruh teks di dalamnya ke clipboard. Itu dibahas di [ekstraksi teks](15-text-extraction-dictation.md#text-extraction).
+`Super + Ctrl + Print Screen` memilih wilayah dan menaruh teks di dalamnya ke clipboard. Itu dibahas di [ekstraksi teks](15-text-extraction-dictation.md#text-extraction).
 
-_Trigger > Capture > QR Code_ melakukan trik yang sama untuk kode QR. Pilih wilayah yang berisi kode itu, dan nilai yang didekode masuk ke clipboard. Itu hanya mencari kode QR, bukan barcode lain.
+_Trigger > Capture > QR Code_ melakukan trik yang sama untuk kode QR. Pilih wilayah yang berisi kode itu, dan nilai yang terdekode masuk ke clipboard. Ini hanya mencari kode QR, bukan barcode lain.
 
-Nilai yang didekode masuk ke clipboard dan tidak ke tempat lain. Nilai itu tidak dicetak, tidak ada di notifikasi, dan tidak tertinggal di [riwayat clipboard](11-unified-clipboard-history.md#clipboard-history). Kode QR secara rutin membawa rahasia, seperti kode penyiapan untuk autentikasi dua faktor, dan Anda tidak ingin itu ada di log. Menempel tetap berfungsi dengan baik.
+Nilai yang terdekode masuk ke clipboard dan tidak ke tempat lain. Nilai itu tidak dicetak, tidak ada di notifikasi, dan tidak tertinggal di [riwayat clipboard](11-unified-clipboard-history.md#clipboard-history). Kode QR secara rutin membawa rahasia, seperti kode penyiapan untuk autentikasi dua faktor, dan kamu tidak ingin itu ada di log. Menempel tetap berfungsi dengan baik.
 
-`Super + Print Screen` (atau _Trigger > Capture > Color_) mengubah kursor menjadi pipet. Klik apa pun di layar dan warnanya masuk ke clipboard. Tekan tombol pintas lagi untuk keluar tanpa memilih.
+`Super + Print Screen` (atau _Trigger > Capture > Color_) mengubah kursor menjadi pipet. Klik apa saja di layar dan warnanya masuk ke clipboard. Tekan hotkey itu lagi untuk mundur tanpa memilih.
 
-## Transkode sebelum Anda berbagi
+## Transkode sebelum kamu berbagi
 
-Rekaman layar 4K atau HEIC mentah dari ponsel Anda sering terlalu besar untuk langsung dikirim. `Super + Ctrl + .` (atau _Trigger > Transcode_) memperbaiki itu. Itu menawarkan Anda pemilih berkas fuzzy atas `~/Pictures` dan `~/Videos`, lalu menanyakan format dan ukuran.
+Rekaman layar 4K atau HEIC mentah dari ponselmu sering kali terlalu besar untuk langsung dikirim. `Super + Ctrl + .` (atau _Trigger > Transcode_) memperbaikinya. Ini menawarkan pemilih file fuzzy atas `~/Pictures` dan `~/Videos`, kemudian menanyakan format dan ukuran.
 
-Gambar menjadi jpg atau png pada tinggi, sedang, atau rendah, yang membatasi lebar pada 3160, 2160, dan 1080 piksel. Video menjadi mp4 atau gif animasi pada 4k, 1080p, atau 720p. Berkas yang dikonversi ditulis di sebelah aslinya dengan resolusi pada namanya (`demo-1080p.mp4`), dan jalurnya disalin ke clipboard sebagai URI berkas, jadi Anda dapat menempelnya langsung ke aplikasi yang menerima jatuhan berkas.
+Gambar diubah ke jpg atau png pada tinggi, sedang, atau rendah, yang membatasi lebar pada 3160, 2160, dan 1080 piksel. Video diubah ke mp4 atau gif animasi pada 4k, 1080p, atau 720p. File yang dikonversi ditulis di samping file asli dengan resolusi dalam namanya (`demo-1080p.mp4`), dan path-nya disalin ke clipboard sebagai URI file, jadi kamu dapat menempelkannya langsung ke aplikasi yang menerima file yang dijatuhkan.
 
-Itu juga berfungsi dari terminal, jika Anda sudah tahu apa yang Anda inginkan: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. Ada juga `omarchy transcode ascii`, yang mengubah gambar menjadi seni ASCII. Yang itu sebagian besar untuk [branding](42-branding.md).
+Ini juga berfungsi dari terminal, jika kamu sudah tahu apa yang kamu inginkan: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. Ada juga `omarchy transcode ascii`, yang mengubah gambar menjadi seni ASCII. Yang satu itu kebanyakan untuk [branding](42-branding.md).
+
+### Peningkatan skala dan transkripsi
+
+Dua perintah lagi menggunakan [model lokal](32-ai.md#local-models), jadi tidak ada yang meninggalkan mesinmu:
+
+- `omarchy media upscale photo.png --5k` membuat gambar lebih besar, dan menyimpannya di samping file asli. Siapkan model terlebih dahulu dengan `omarchy models use best upscale`.
+- `omarchy media transcribe meeting.m4a` mencetak apa yang dikatakan dalam rekaman atau video, dan `omarchy media transcribe talk.mp4 -o talk.srt` membuat subtitle. Siapkan model terlebih dahulu dengan `omarchy models use best voice`.
 
 ## Mengirimnya ke suatu tempat
 
-Setelah Anda mendapatkan berkasnya, `Super + Ctrl + S` membuka menu Share dan mengirimnya ke perangkat lain di jaringan Anda melalui LocalSend. Lihat [LocalSend](20-guis.md#localsend) untuk itu.
+Setelah kamu punya file-nya, `Super + Ctrl + S` membuka menu Share dan mengirimnya ke perangkat lain di jaringanmu via LocalSend. Lihat [LocalSend](20-guis.md#localsend) untuk itu.

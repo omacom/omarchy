@@ -6,7 +6,7 @@ Each theme styles the desktop, terminal, Neovim, Activity Monitor (btop), your b
 
 Themes have a set of background images that you can pick between using `Super + Ctrl + W`. See [backgrounds](40-backgrounds.md) for adding your own.
 
-_Vintage Machines_ is a card of its own near the end. Press `Enter` to open it and pick from _Omarchy 95_, _Omadore 64_, _Omiga Workbench_, _Omac OS 9_ and _Omac OS X_, which turn the whole desktop into another computer, with their own icons, pointers, titlebars, bar, screensaver and lock screen. `Escape` goes back.
+_Vintage Machines_ is a card of its own near the end. Press `Enter` to open it and pick from _Omarchy 95_, _Omadore 64_, _Omiga Workbench_, _Omac OS 9_, _Omac OS X_ and _Omarchy XP_, which turn the whole desktop into another computer, with their own icons, pointers, titlebars, bar, screensaver and lock screen. `Escape` goes back.
 
 The last card, _More themes_, opens the themes made by the community on [themes.omarchy.org](https://themes.omarchy.org). Type to search, and press `Enter` to install the one you've picked and switch to it. _Appearance > Theme > Update_ gets their newest versions. You can also [make your own theme](43-making-your-own-theme.md).
 

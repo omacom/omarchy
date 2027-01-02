@@ -208,8 +208,8 @@ func desktopCommand(dir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	// It runs in the person's compositor unit, which takes notifications from any process in it: the STOPPING=1 Hyprland sends
-	// on exit would otherwise stop the person's session.
+	// It runs in the person's compositor unit, which takes notifications from any process in it until it has started, and
+	// throughout if it could not narrow that: the STOPPING=1 Hyprland sends on exit would stop the person's session.
 	command := []string{"env", "-u", "NOTIFY_SOCKET", "OMARCHY_AGENT_HOST=" + os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"),
 		"OMARCHY_AGENT_HOST_BUS=" + dbus.Session(), "OMARCHY_AGENT_COMPUTER=" + program}
 	for _, name := range []string{"kb_layout", "kb_variant", "kb_model", "kb_options"} {
@@ -217,11 +217,12 @@ func desktopCommand(dir string) ([]string, error) {
 		hyprland("getoption input:"+name, &option) // without one it has the usual layout
 		command = append(command, "OMARCHY_AGENT_"+strings.ToUpper(name)+"="+strings.TrimSpace(option.Str))
 	}
-	return append(command, "dbus-run-session", "--", "sh", "-c", `exec Hyprland -c "$0" >"$1" 2>&1`, desktopConfig(), filepath.Join(dir, "log")), nil
+	return append(command, "dbus-run-session", "--config-file="+filepath.Join(os.Getenv("OMARCHY_PATH"), "default/computer/dbus/session.conf"), "--", "sh", "-c", `exec Hyprland -c "$0" >"$1" 2>&1`, desktopConfig(), filepath.Join(dir, "log")), nil
 }
 
 // runDesktop is started by desktop.lua inside the desktop once it is up. It hands the desktop's environment to its own bus,
-// brings accessibility up there before any app starts, relays notifications to the person, and says the desktop is ready.
+// brings accessibility up there before any app starts, relays notifications and the keyring to the person's session, and says
+// the desktop is ready.
 func runDesktop() error {
 	output(10*time.Second, "", "dbus-update-activation-environment", "WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "XDG_CURRENT_DESKTOP")
 	// The session's accessibility bus and registry start through systemd when an app asks for them, and this bus has none:
@@ -240,13 +241,8 @@ func runDesktop() error {
 		return err
 	}
 	defer bus.Close()
-	begin("/usr/lib/at-spi-bus-launcher", "--launch-immediately")
-	for late := time.Now().Add(5 * time.Second); time.Now().Before(late); time.Sleep(100 * time.Millisecond) {
-		m, err := bus.Call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", new(dbus.Body).String("org.a11y.Bus"))
-		if err == nil && m.Body.Bool() {
-			break
-		}
-	}
+	bus.Send("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "StartServiceByName",
+		new(dbus.Body).String("org.a11y.Bus").Uint32(0)).Wait(5 * time.Second)
 	registry := begin("/usr/lib/at-spi2-registryd")
 	// Chromium and Qt publish their controls only if this is on when they start, as dialling turns it.
 	if tree, _, err := atspi.Dial(); err == nil {
@@ -256,6 +252,7 @@ func runDesktop() error {
 		defer registry.Kill() // which would outlive the desktop's bus
 	}
 	relayNotifications(bus)
+	relaySecrets()
 	dir, err := desktopDir()
 	if err != nil {
 		return err

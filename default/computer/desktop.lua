@@ -5,6 +5,7 @@ local env = os.getenv
 hl.config({
   animations = { enabled = false },
   misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
+  ecosystem = { no_update_news = true, no_donation_nag = true },
   input = {
     kb_layout = env("OMARCHY_AGENT_KB_LAYOUT") ~= "" and env("OMARCHY_AGENT_KB_LAYOUT") or "us",
     kb_variant = env("OMARCHY_AGENT_KB_VARIANT") or "",

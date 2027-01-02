@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Event
 
-from .language import normalize_spoken_command, voice_phrase
+from .language import is_question, normalize_spoken_command, voice_phrase
 
 
 _CREDENTIAL_NAME = r"\b(?:[\w-]*[-_])?(?:password|passwd|token|api[-_]?key|secret)(?:[-_][\w-]+)?\b"
@@ -15,7 +15,7 @@ _CREDENTIAL_WORD_PART = rf"""(?:'[^']*'|"{_DOUBLE_QUOTED_VALUE}"|\\.|[^\s'";&|()
 _SECRET = re.compile(
   rf"""
   (?P<label>
-    (?:(?P<quote>(?P<double>")|')(?:\\.|[^\s'";&|()<>])*?)?
+    (?:(?P<quote>(?P<double>")|')(?:\\[\s'";&|()<>]|[^\s'";&|()<>])*?)?
     (?:\b(?:authorization|x-api-key):[ \t]*(?:(?:bearer|basic)[ \t]+)?
         |\bbearer[ \t]+
         |{_CREDENTIAL_NAME}(?:=|[ \t]*:[ \t]*)
@@ -55,6 +55,8 @@ def display_command(command: str) -> str:
 
 
 def accepts_answer(transcript: str, language: str = "") -> bool:
+  if is_question(transcript):
+    return False
   answers = "|".join(voice_phrase(code, "voice.confirmAnswers") for code in ("en", language))
   answer = normalize_spoken_command(transcript)
   return bool(answer) and answer in answers.casefold().split("|")
