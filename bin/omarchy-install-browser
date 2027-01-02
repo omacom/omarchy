@@ -24,7 +24,9 @@ copy_chromium_flags() {
   omarchy-install-chromium-copy-url
   omarchy-install-chromium-ytdlp
   omarchy-install-video-decode
-  omarchy-install-camera
+  # This also updates the other browser's flags, which can be read-only when
+  # dotfiles are managed elsewhere. That mustn't stop this browser's setup.
+  omarchy-install-camera || echo "Couldn't update the camera setting in every browser's flags." >&2
 }
 
 # A Chromium browser starts on the system title bar, which gives it Omarchy's

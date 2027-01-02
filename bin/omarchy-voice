@@ -61,6 +61,14 @@ acquire_cli_lock() {
   flock -w 5 9 || exit 1
 }
 
+close_session() {
+  rm -f -- "$VOICE_PID_FILE"
+  if [[ -d $VOICE_RUNTIME_DIR ]]; then
+    printf '{"active":false,"phase":"idle"}\n' >"$VOICE_STATE_FILE" 2>/dev/null || true
+  fi
+  omarchy-shell -q voice close >/dev/null 2>&1 || true
+}
+
 stop_session() {
   local pid=""
   if pid=$(running_pid); then
@@ -74,11 +82,7 @@ stop_session() {
       kill -KILL "$pid" 2>/dev/null || true
     fi
   fi
-  rm -f -- "$VOICE_PID_FILE"
-  if [[ -d $VOICE_RUNTIME_DIR ]]; then
-    printf '{"active":false,"phase":"idle"}\n' >"$VOICE_STATE_FILE" 2>/dev/null || true
-  fi
-  omarchy-shell -q voice close >/dev/null 2>&1 || true
+  close_session
 }
 
 # As omarchy-agent does: agents refuse to remember trust for $HOME.
@@ -146,12 +150,22 @@ start_session() {
   if (( foreground )); then
     exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" 9>&-
   else
-    nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" \
-      </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
-    local child=$!
-    printf '%s\n' "$child" >"$VOICE_PID_FILE"
-    chmod 0600 "$VOICE_PID_FILE" 2>/dev/null || true
-    disown "$child" 2>/dev/null || true
+    # As an app, so that it is not kept in memory with the desktop, or the desktop stopped with it.
+    read -r < <(
+      exec 9>&-
+      trap '' HUP
+      omarchy-launch-app --id Omi -p OOMPolicy=continue -- env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" \
+        python3 -m omarchy_voice run "${run_args[@]}" </dev/null >"$VOICE_LOG_FILE" 2>&1 &
+      printf '%s\n' "$!" >"$VOICE_PID_FILE"
+      echo started
+      exec >&-
+      wait $! || true
+      # Killed, say to free memory, it leaves this file, its helpers running and its effect on the screen.
+      if [[ -f $VOICE_PID_FILE && $(<"$VOICE_PID_FILE") == "$!" ]]; then
+        systemctl --user stop "app-*-Omi-$!.scope" || true
+        close_session
+      fi
+    )
   fi
 }
 
@@ -169,12 +183,13 @@ show_status() {
     active="true"
   fi
 
-  if [[ -f $VOICE_STATE_FILE ]]; then
-    local state_json
-    state_json=$(jq --argjson active "$active" --arg pid "$pid" \
-      '.active = $active | .phase = (if $active then .phase else "idle" end) | .pid = (if $pid != "" then ($pid | tonumber) else null end)' \
-      "$VOICE_STATE_FILE" 2>/dev/null || printf '{"active":%s,"phase":"idle","pid":null}\n' "$active")
-  else
+  local state_json
+  if [[ ! -f $VOICE_STATE_FILE ]] || ! state_json=$(jq -se --argjson active "$active" --arg pid "$pid" '
+    select(length == 1 and (.[0] | type == "object")) | .[0]
+    | .active = $active
+    | .phase = (if $active then .phase else "idle" end)
+    | .pid = (if $pid != "" then ($pid | tonumber) else null end)
+  ' "$VOICE_STATE_FILE" 2>/dev/null); then
     state_json=$(printf '{"active":%s,"phase":"idle","mode":"live","user_text":"","assistant_text":"","brain":"","aec":false,"pid":%s}\n' \
       "$active" "${pid:-null}")
   fi
@@ -182,9 +197,10 @@ show_status() {
   if (( as_json )); then
     printf '%s\n' "$state_json"
   else
-    local phase mode brain aec
-    IFS=$'\t' read -r phase mode brain aec < <(
-      jq -r '[.phase // "idle", .mode // "live", .brain // "", (.aec // false | tostring)] | @tsv' <<<"$state_json"
+    # read collapses adjacent tabs, so keep the optional brain last.
+    local phase mode aec brain
+    IFS=$'\t' read -r phase mode aec brain < <(
+      jq -r '[.phase // "idle", .mode // "live", (.aec // false | tostring), .brain // ""] | @tsv' <<<"$state_json"
     )
     if [[ $active == "true" ]]; then
       echo "Omi: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"

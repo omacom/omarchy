@@ -231,10 +231,14 @@ setup_fingerprint() {
 }
 
 remove_pam_config() {
-  # Remove from sudo (both the fingerprint module and its clamshell gate)
-  if grep -Eq 'pam_fprintd\.so|omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
+  # Remove from sudo (the fingerprint module, its clamshell gate, and its non-TTY gate)
+  if grep -Eq 'pam_fprintd\.so|omarchy-hw-laptop-closed|pam_succeed_if\.so quiet tty in :unknown' /etc/pam.d/sudo; then
     echo "Removing fingerprint authentication from sudo..."
-    sudo sed -i -e '/pam_fprintd\.so/d' -e '/omarchy-hw-laptop-closed/d' /etc/pam.d/sudo
+    sudo sed -i \
+      -e '/pam_fprintd\.so/d' \
+      -e '/omarchy-hw-laptop-closed/d' \
+      -e '/^[[:space:]]*auth[[:space:]]\+\[success=[12] default=ignore\][[:space:]]\+pam_succeed_if\.so quiet tty in :unknown[[:space:]]*$/d' \
+      /etc/pam.d/sudo
   fi
 
   # Remove from polkit (both the fingerprint module and its clamshell gate)
