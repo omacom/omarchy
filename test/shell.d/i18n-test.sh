@@ -556,6 +556,17 @@ fi
 
 require_command python3
 
+python3 - "$ROOT/scripts/i18n-sync.py" <<'PY'
+import runpy, sys, unittest
+sync = runpy.run_path(sys.argv[1])
+validate = sync["validate_catalog_value"]
+source = {"one": "%1 item", "other": "%1 items"}
+validate(source, {**source, "one": "one item"}, source.keys())
+with unittest.TestCase().assertRaises(sync["SyncError"]):
+    validate(source, {**source, "one": "%1 %1 item"}, source.keys())
+PY
+pass "a translated plural form can omit the count but cannot repeat it"
+
 if [[ ${I18N_STRICT:-} == "1" ]]; then
   pending_locales=$(python3 "$ROOT/scripts/i18n-sync.py" pending | jq -c '.locales')
   assert_bash_equal "$pending_locales" "[]" "no translations are pending"

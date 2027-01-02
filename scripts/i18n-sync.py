@@ -481,17 +481,18 @@ BRIEF = """Keep brand and product names (Omarchy, Hyprland, Neovim, Chromium, ap
 
 def validate_catalog_value(source, value, categories=None):
     if isinstance(source, dict):
+        from collections import Counter
         # A plural entry: exactly the language's categories, each a string.
         # A form may leave out a placeholder ("two files" needs no number in
         # some languages), but "other" keeps every one and none are invented.
         if not isinstance(value, dict) or set(value) != set(categories or ()):
             raise SyncError("plural categories do not match the language")
-        expected = sorted(PLACEHOLDERS.findall(source.get("other", "")))
+        expected = Counter(PLACEHOLDERS.findall(source.get("other", "")))
         for form, text in value.items():
             if not isinstance(text, str) or not text.strip():
                 raise SyncError("empty plural form")
-            found = sorted(PLACEHOLDERS.findall(text))
-            if form == "other" and found != expected or not set(found) <= set(expected):
+            found = Counter(PLACEHOLDERS.findall(text))
+            if not found <= expected or (form == "other" and found != expected):
                 raise SyncError("placeholders changed")
         return value
     if not isinstance(value, str) or not value.strip():
