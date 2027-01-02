@@ -76,11 +76,16 @@ def key_list(entries):
   return {frozenset(value.split("+")) for value in entries.values()}
 
 
+def section_pattern(name):
+  # Match indented section headers just as sections() does, including the next one.
+  return rf"(?ms)^[ \t]*\[{re.escape(name)}\][ \t]*\n(.*?)(?=^[ \t]*\[|\Z)"
+
+
 def without_ctrl_space(text):
   # Ctrl+Space belongs to tmux and Herdr, and the terminal binding returns to
   # direct input on it; a Fcitx toggle on the same key would undo that. Without
   # a TriggerKeys list Fcitx falls back to its default, which has Ctrl+Space.
-  section = re.search(r"(?ms)^\[Hotkey/TriggerKeys\][ \t]*\n(.*?)(?=^\[|\Z)", text)
+  section = re.search(section_pattern("Hotkey/TriggerKeys"), text)
   if not section:
     return text.rstrip() + ("\n\n" if text.strip() else "") + "[Hotkey/TriggerKeys]\n0=Zenkaku_Hankaku\n1=Hangul\n"
   keys = values(section[1])
@@ -117,7 +122,7 @@ def defaults(config_home, fresh=False):
           "TriggerKey": {"0": "Super+grave", "1": "Super+semicolon"},
         }
         if fresh and section in existing and section in stock_lists and (key_list(existing[section]) == key_list(stock_lists[section]) or (not existing[section] and section in {"Hotkey/ActivateKeys", "Hotkey/DeactivateKeys"})):
-          original = re.sub(r"(?ms)^\[" + re.escape(section) + r"\]\s*\n.*?(?=^\[|\Z)", "", original)
+          original = re.sub(section_pattern(section), "", original)
           existing.pop(section)
         if section not in existing:
           additions.append(f"[{section}]\n" + "".join(f"{key}={value}\n" for key, value in entries.items()))
