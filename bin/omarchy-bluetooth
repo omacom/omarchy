@@ -184,8 +184,8 @@ def read_controllers() -> list[dict]:
     return controllers
 
 
-def read_controller_show(address: str) -> dict:
-    proc = bt_cmd(["show", address], timeout=5)
+def read_controller_show(address: str = "") -> dict:
+    proc = bt_cmd(["show", address] if address else ["show"], timeout=5)
     info = {
         "address": address,
         "name": "",
@@ -586,10 +586,14 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     if action == "pair":
         ensure_powered()
         if not dev["paired"]:
+            if not read_controller_show()["pairable"]:
+                raise RuntimeError("Bluetooth adapter is not pairable; enable pairability before pairing")
             bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
-            after_pair = read_device_info(addr)
-            if not after_pair or not after_pair["paired"]:
+            dev = read_device_info(addr)
+            if not dev or not dev["paired"]:
                 raise RuntimeError(f"timed out pairing with {label} ({addr})")
+        if not dev["bonded"]:
+            raise RuntimeError(f"pairing did not save a bond for {label} ({addr})")
         bt_cmd(["trust", addr], timeout=10, check=True)
         bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
         updated = read_device_info(addr)
