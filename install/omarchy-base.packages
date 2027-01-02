@@ -80,7 +80,6 @@ kmscon
 lazygit
 less
 libsecret
-libvips
 libyaml
 libreoffice-fresh
 localsend
@@ -120,6 +119,7 @@ omarchy-screensaver
 omarchy-splashd
 omarchy-themes-intros
 omarchy-themes-loops
+omarchy-thumbnail
 omarchy-tiny-background
 omarchy-tiny-launcher
 omarchy-tiny-status
