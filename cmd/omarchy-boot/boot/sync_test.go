@@ -3385,3 +3385,205 @@ func TestSyncReconcilesRestoreJournal(t *testing.T) {
 		}
 	})
 }
+
+func TestRestoreStageRollbackOnFailure(t *testing.T) {
+	type fixture struct {
+		*Syncer
+		freeBytes       int64
+		failOneshot     bool
+		failCleanup     bool
+		deleted         bool
+		ukifyBuilds     int
+		buildsAtBootctl int
+		published       bool
+	}
+	setup := func(t *testing.T) *fixture {
+		t.Helper()
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		efivars := filepath.Join(tmp, "efivars")
+		os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+		os.MkdirAll(filepath.Join(store, "images/snap"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.3"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot/usr/lib/modules/7.2"), 0o755)
+		os.MkdirAll(esp, 0o755)
+		os.MkdirAll(efivars, 0o755)
+
+		mid := filepath.Join(tmp, "machine-id")
+		os.WriteFile(mid, []byte("0123456789abcdef0123456789abcdef\n"), 0o644)
+		signedLoader := filepath.Join(tmp, "systemd-bootx64.efi.signed")
+		os.WriteFile(signedLoader, []byte("SIGNED-LOADER"), 0o644)
+		caPEM := filepath.Join("..", "..", "..", "default", "boot", "omarchy-secure-boot-ca.pem")
+
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.3/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/.snapshots/5/omarchy-boot-image"), []byte("snap\n"), 0o644)
+
+		os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("live-kernel"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("live-initrd"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.3\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+
+		os.WriteFile(filepath.Join(store, "images/snap/vmlinuz"), []byte("snap-kernel"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/snap/initramfs.img"), []byte("snap-initrd"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/snap/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+
+		os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+		KVSet(filepath.Join(store, "state"), "phase", "active")
+		KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+
+		s := &Syncer{
+			Store:         store,
+			ESP:           esp,
+			Boot:          esp,
+			Top:           top,
+			EFIVarsDir:    efivars,
+			MachineIDFile: mid,
+			SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
+			CommitRoot:    filepath.Join(tmp, "commit-root"),
+			CAPEM:         caPEM,
+			CASHA256:      DefaultCASHA256,
+			SignedLoader:  signedLoader,
+			LoaderName:    "systemd-bootx64.efi",
+			FallbackName:  "BOOTX64.EFI",
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        &bytes.Buffer{},
+			Stderr:        &bytes.Buffer{},
+		}
+		f := &fixture{Syncer: s, freeBytes: 512 * 1024 * 1024}
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "lsinitcpio":
+					return CmdResult{Stdout: "usr/lib/initcpio/hooks/omarchy-restore\n"}
+				case "btrfs":
+					if slices.Contains(args, "show") {
+						return CmdResult{Stdout: "\tSubvolume ID: 256\n\tUUID: uuid-1\n"}
+					}
+					if slices.Contains(args, "list") {
+						return CmdResult{}
+					}
+					if slices.Contains(args, "snapshot") {
+						os.MkdirAll(args[len(args)-1], 0o755)
+						return CmdResult{}
+					}
+					if slices.Contains(args, "delete") {
+						if f.failCleanup {
+							return CmdResult{ExitCode: 1, Err: errors.New("subvolume busy")}
+						}
+						f.deleted = true
+						return CmdResult{Err: os.RemoveAll(args[len(args)-1])}
+					}
+				case "ukify":
+					f.ukifyBuilds++
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("fake-uki"), 0o644)
+						}
+					}
+					return CmdResult{}
+				case "df":
+					return CmdResult{Stdout: fmt.Sprintf("Avail\n%d\n", f.freeBytes)}
+				case "bootctl":
+					if f.failOneshot && len(args) >= 1 && args[0] == "set-oneshot" {
+						f.published = s.entryID("omarchy-restore") != "" && s.entryID("omarchy-restored") != ""
+						f.buildsAtBootctl = f.ukifyBuilds
+						if f.failCleanup {
+							f.freeBytes = 0
+						}
+						return CmdResult{
+							ExitCode: 1,
+							Err:      errors.New("exit status 1"),
+							Stderr:   "Failed to set LoaderEntryOneShot: Read-only file system",
+						}
+					}
+					return CmdResult{}
+				case "sbverify", "sync", "pacman":
+					return CmdResult{}
+				}
+				return CmdResult{}
+			},
+		}
+
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("initial CmdSync failed: %v", err)
+		}
+		return f
+	}
+
+	assertRolledBack := func(t *testing.T, s *fixture) {
+		t.Helper()
+		if FileExists(filepath.Join(s.Store, "restore/journal")) {
+			t.Fatal("restore/journal was left behind")
+		}
+		if FileExists(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf")) {
+			t.Fatal("90-omarchy-restore-pending.conf was left behind")
+		}
+		if leftover, _ := filepath.Glob(filepath.Join(s.Top, "@restore-*")); len(leftover) > 0 {
+			t.Fatalf("@restore-* subvolumes left behind: %v", leftover)
+		}
+		if !s.deleted {
+			t.Fatal("expected btrfs subvolume delete to be called during rollback")
+		}
+		if s.entryID("omarchy-restore") != "" || s.entryID("omarchy-restored") != "" {
+			t.Fatal("restore entries remained in Store/entries")
+		}
+	}
+
+	t.Run("rolls back all state when CmdSync fails on tight ESP", func(t *testing.T) {
+		s := setup(t)
+		s.freeBytes = 1 * 1024 * 1024 // 1 MB free: below UKI size + 8 MB headroom
+
+		err := s.CmdRestoreStage([]string{"5"})
+		if err == nil || !strings.Contains(err.Error(), "MB free") {
+			t.Fatalf("expected ESP space error from CmdRestoreStage, got: %v", err)
+		}
+		assertRolledBack(t, s)
+
+		// Freeing ESP must allow immediate secure-check and restore-stage retry.
+		s.freeBytes = 512 * 1024 * 1024
+		if err := s.CmdSecureCheck(); err != nil {
+			t.Fatalf("CmdSecureCheck failed after rolled-back restore-stage: %v", err)
+		}
+		if err := s.CmdRestoreStage([]string{"5"}); err != nil {
+			t.Fatalf("retry of CmdRestoreStage failed after freeing ESP: %v", err)
+		}
+		if st, err := KVGet(filepath.Join(s.Store, "restore/journal"), "STATE"); err != nil || st != "pending" {
+			t.Fatalf("expected pending journal after successful retry, got state=%q err=%v", st, err)
+		}
+	})
+
+	t.Run("rolls back state and unpublishes restore entries when bootctl set-oneshot fails", func(t *testing.T) {
+		s := setup(t)
+		s.failOneshot = true
+		err := s.CmdRestoreStage([]string{"5"})
+		if err == nil || !strings.Contains(err.Error(), "bootctl set-oneshot") {
+			t.Fatalf("expected bootctl set-oneshot error, got: %v", err)
+		}
+		if !s.published {
+			t.Fatal("expected restore entries to be published before bootctl set-oneshot failed")
+		}
+		assertRolledBack(t, s)
+		if s.ukifyBuilds <= s.buildsAtBootctl {
+			t.Fatalf("expected rollback CmdSync to rebuild UKIs after bootctl failure (at bootctl=%d, after=%d)", s.buildsAtBootctl, s.ukifyBuilds)
+		}
+		if err := s.CmdSecureCheck(); err != nil {
+			t.Fatalf("CmdSecureCheck failed after rolled-back bootctl failure: %v", err)
+		}
+	})
+
+	t.Run("reports incomplete cleanup without masking the staging failure", func(t *testing.T) {
+		s := setup(t)
+		s.failOneshot, s.failCleanup = true, true
+		if err := s.CmdRestoreStage([]string{"5"}); err == nil || !strings.Contains(err.Error(), "bootctl set-oneshot") {
+			t.Fatalf("lost the staging error: %v", err)
+		}
+		warnings := s.Stderr.(*bytes.Buffer).String()
+		if !strings.Contains(warnings, "@restore-") || !strings.Contains(warnings, "MB free") {
+			t.Fatalf("missing failed subvolume deletion or boot sync warning: %q", warnings)
+		}
+	})
+}
