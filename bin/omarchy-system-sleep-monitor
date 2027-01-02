@@ -4,58 +4,194 @@
 # omarchy:group=system
 # omarchy:hidden=true
 
-consume_sleep_events() {
-  local line sleep_lock
-  sleep_lock="$OMARCHY_PATH/bin/omarchy-system-sleep-lock"
+# Hold logind's delay inhibitor directly over D-Bus in one persistent process:
+# closing the returned pipe FD releases the inhibitor on PrepareForSleep(true),
+# and PrepareForSleep(false) re-acquires it for the next suspend cycle without
+# restarting the service or calling dbus-monitor's BecomeMonitor.
+exec /usr/bin/python3 -I - "$0" "$OMARCHY_PATH/bin/omarchy-system-sleep-lock" <<'PY'
+import os
+import signal
+import subprocess
+import sys
 
-  while IFS= read -r line; do
-    if [[ $line == *"boolean true"* ]]; then
-      "$sleep_lock"
-      return 0
-    fi
-  done
-}
+import gi
 
-monitor_sleep_events() {
-  local monitor_fd monitor_pid status
+gi.require_version("Gio", "2.0")
+gi.require_version("GLib", "2.0")
+gi.require_version("GLibUnix", "2.0")
+from gi.repository import Gio, GLib, GLibUnix
 
-  coproc SLEEP_EVENTS {
-    exec dbus-monitor --system \
-      "type='signal',sender='org.freedesktop.login1',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'"
-  }
-  monitor_fd=${SLEEP_EVENTS[0]}
-  monitor_pid=$SLEEP_EVENTS_PID
+LOGIN_BUS = "org.freedesktop.login1"
+LOGIN_PATH = "/org/freedesktop/login1"
+LOGIN_IFACE = "org.freedesktop.login1.Manager"
+RETRY_DELAYS_MS = (100, 250, 500, 1000, 2000, 2000, 2000, 2000, 2000, 2000)
 
-  cleanup_monitor() {
-    kill "$monitor_pid" 2>/dev/null || true
-    wait "$monitor_pid" 2>/dev/null || true
-  }
-  trap cleanup_monitor EXIT
 
-  consume_sleep_events <&"$monitor_fd"
-  status=$?
-  cleanup_monitor
-  trap - EXIT
+class SleepMonitor:
+  def __init__(self, bus, sleep_lock):
+    self.bus = bus
+    self.sleep_lock = sleep_lock
+    self.loop = GLib.MainLoop()
+    self.inhibit_fd = None
+    self.retry_source_id = None
+    self.retry_attempt = 0
+    self.sleeping = False
+    self.exit_code = 0
 
-  return "$status"
-}
+  def cancel_retry(self):
+    if self.retry_source_id is not None:
+      GLib.source_remove(self.retry_source_id)
+      self.retry_source_id = None
 
-case ${1:-} in
-  --consume)
-    consume_sleep_events
-    exit 0
-    ;;
-  --inhibited)
-    monitor_sleep_events
-    exit 0
-    ;;
-esac
+  def release_inhibitor(self):
+    if self.inhibit_fd is not None:
+      fd = self.inhibit_fd
+      self.inhibit_fd = None
+      try:
+        os.close(fd)
+      except OSError:
+        pass
 
-sleep_monitor="$OMARCHY_PATH/bin/omarchy-system-sleep-monitor"
+  def acquire_inhibitor(self):
+    self.cancel_retry()
+    if self.inhibit_fd is not None:
+      return
 
-exec systemd-inhibit \
-  --what=sleep \
-  --mode=delay \
-  --who=Omarchy \
-  --why="Lock screen before suspend" \
-  "$sleep_monitor" --inhibited
+    try:
+      result, out_fd_list = self.bus.call_with_unix_fd_list_sync(
+        LOGIN_BUS,
+        LOGIN_PATH,
+        LOGIN_IFACE,
+        "Inhibit",
+        GLib.Variant(
+          "(ssss)",
+          ("sleep", "Omarchy", "Lock screen before suspend", "delay"),
+        ),
+        GLib.VariantType("(h)"),
+        Gio.DBusCallFlags.NONE,
+        -1,
+        None,
+        None,
+      )
+      fd_index = result.unpack()[0]
+      if out_fd_list is None or not 0 <= fd_index < out_fd_list.get_length():
+        raise RuntimeError("logind returned an invalid inhibitor fd index")
+      self.inhibit_fd = out_fd_list.get(fd_index)
+    except (GLib.Error, RuntimeError) as error:
+      if self.retry_attempt < len(RETRY_DELAYS_MS):
+        delay_ms = RETRY_DELAYS_MS[self.retry_attempt]
+        self.retry_attempt += 1
+        self.retry_source_id = GLib.timeout_add(delay_ms, self.on_retry_acquire)
+        return
+
+      print(
+        f"omarchy-system-sleep-monitor: failed to inhibit sleep: {error}",
+        file=sys.stderr,
+      )
+      self.exit_code = 1
+      self.loop.quit()
+
+  def on_retry_acquire(self):
+    self.retry_source_id = None
+    self.acquire_inhibitor()
+    return GLib.SOURCE_REMOVE
+
+  def on_prepare_for_sleep(self, _conn, _sender, _path, _iface, _signal, params):
+    going_to_sleep = bool(params.unpack()[0])
+    if going_to_sleep:
+      if self.sleeping:
+        return
+      self.sleeping = True
+      self.cancel_retry()
+      try:
+        subprocess.run([self.sleep_lock], stdin=subprocess.DEVNULL)
+      except OSError as error:
+        print(
+          f"omarchy-system-sleep-monitor: failed to run {self.sleep_lock}: {error}",
+          file=sys.stderr,
+        )
+      finally:
+        self.release_inhibitor()
+    else:
+      self.sleeping = False
+      self.retry_attempt = 0
+      self.acquire_inhibitor()
+
+  def on_logind_appeared(self, _conn, _name, _owner):
+    self.retry_attempt = 0
+    if not self.sleeping:
+      self.acquire_inhibitor()
+
+  def on_logind_vanished(self, _conn, _name):
+    # A replacement logind can lose an in-flight sleep job and its wake signal.
+    self.sleeping = False
+    self.cancel_retry()
+    self.release_inhibitor()
+
+  def on_signal(self):
+    self.loop.quit()
+    return GLib.SOURCE_CONTINUE
+
+  def on_bus_closed(self, _conn, _remote_peer_vanished, error):
+    if error is not None:
+      print(
+        f"omarchy-system-sleep-monitor: D-Bus connection closed: {error}",
+        file=sys.stderr,
+      )
+    self.exit_code = 1
+    self.loop.quit()
+
+  def run(self):
+    self.bus.set_exit_on_close(False)
+    self.bus.connect("closed", self.on_bus_closed)
+    sub_id = self.bus.signal_subscribe(
+      LOGIN_BUS,
+      LOGIN_IFACE,
+      "PrepareForSleep",
+      LOGIN_PATH,
+      None,
+      Gio.DBusSignalFlags.NONE,
+      self.on_prepare_for_sleep,
+    )
+    watch_id = Gio.bus_watch_name_on_connection(
+      self.bus,
+      LOGIN_BUS,
+      Gio.BusNameWatcherFlags.AUTO_START,
+      self.on_logind_appeared,
+      self.on_logind_vanished,
+    )
+    sig_ids = [
+      GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, sig, self.on_signal)
+      for sig in (signal.SIGTERM, signal.SIGINT)
+    ]
+
+    try:
+      self.loop.run()
+    finally:
+      self.cancel_retry()
+      self.release_inhibitor()
+      for sig_id in sig_ids:
+        GLib.source_remove(sig_id)
+      Gio.bus_unwatch_name(watch_id)
+      self.bus.signal_unsubscribe(sub_id)
+
+    return self.exit_code
+
+
+def main():
+  sleep_lock = sys.argv[2]
+  try:
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+  except GLib.Error as error:
+    print(
+      f"omarchy-system-sleep-monitor: failed to connect to D-Bus: {error}",
+      file=sys.stderr,
+    )
+    return 1
+
+  return SleepMonitor(bus, sleep_lock).run()
+
+
+if __name__ == "__main__":
+  sys.exit(main())
+PY
