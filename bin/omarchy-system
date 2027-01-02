@@ -113,6 +113,14 @@ exit_session() {
     return 1
   fi
 
+  # Run user pre-exit hooks while windows are still open and before the
+  # shutdown cover hides the desktop, bounded so a hung hook cannot block exit.
+  # Tiny mode signs out on sleep under a tight logind inhibitor budget, so skip
+  # user hooks on Tiny logout to keep sleep sign-out within its deadline.
+  if [[ $action != "logout" || ${OMARCHY_TINY:-} != "1" ]]; then
+    timeout 10s omarchy-hook pre-exit "$action" 2>/dev/null || true
+  fi
+
   local cover_shown=0 cover_pid="" cover_ms="" osd_pid=""
   if [[ $action != "logout" ]]; then
     cover_ms=$(omarchy-shell shell showShutdownCover 2>/dev/null || true)
@@ -201,6 +209,9 @@ elif [[ -z ${2:-} ]]; then
     run_command || exit $?
     omarchy-state clear "re*-required"
   else
+    if [[ ${OMARCHY_TINY:-} == "1" ]]; then
+      service_args+=(--setenv=OMARCHY_TINY)
+    fi
     # Survive closing the terminal that requested the session exit.
     systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s "${service_args[@]}" \
       --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE --setenv=OMARCHY_PATH \

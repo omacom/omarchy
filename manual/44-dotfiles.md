@@ -83,6 +83,7 @@ Omarchy fires hooks at a handful of moments, and you can hang your own scripts o
 | Event | When it runs |
 | ----- | ------------ |
 | `post-boot` | Right after the desktop has started |
+| `pre-exit` | Before windows are closed on logout, reboot, firmware reboot, or shutdown (action in `$1`; bounded to 10 seconds so a slow hook cannot block exit, and skipped on Tiny-mode logout to stay within the sleep-lock deadline) |
 | `post-update` | Near the end of `omarchy update`, after packages, migrations, and service restarts, before mise tools are updated |
 | `pre-refresh-pacman` | After `omarchy refresh pacman` re-syncs the package config, before it updates packages; a channel switch runs it during that same refresh step |
 | `theme-set` | After a theme change (theme name in `$1`) |

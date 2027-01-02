@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# This hook runs before Omarchy closes windows on logout, reboot, firmware, or shutdown.
+# The exit action is passed in $1 (logout, reboot, firmware, or shutdown).
+# To put it into use, remove .sample from this file name.
+
+# Example: Record the exit action or flush app/session state before windows close.
+# printf '%s exiting: %s\n' "$(date -Is)" "$1" >>"$HOME/.local/state/omarchy-exit.log"
