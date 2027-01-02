@@ -65,6 +65,25 @@ primary_turned() {
 
 hyprctl output create headless >/dev/null
 wait_until "temporary second monitor appears" 15 find_virtual_monitor
+
+# Mirror the panel's output while both surfaces are mapped. A relaunch would hide the crash.
+hyprctl dispatch "hl.dsp.focus({ monitor = \"$primary\" })" >/dev/null
+omarchy-shell shell summon omarchy.monitor >/dev/null
+wait_until "the other display catches outside clicks" 15 layer_present "omarchy-keyboard-panel-dismiss"
+sleep 1
+panel_pid=$(hyprctl -j layers | jq -er --arg p "$primary" '.[$p].levels["3"][] | select(.namespace == "omarchy-keyboard-panel") | .pid')
+trap 'hyprctl reload >/dev/null || true; cleanup' EXIT
+hyprctl eval "hl.monitor({ output = \"$primary\", mirror = \"$virtual_monitor\" })" >/dev/null
+wait_until "mirroring unmaps the panel" 15 layer_absent "omarchy-keyboard-panel"
+sleep 1
+omarchy-shell shell ping >/dev/null
+hyprctl -j layers | jq -e --argjson pid "$panel_pid" --arg v "$virtual_monitor" \
+  'any(.[$v].levels[][]; .namespace == "omarchy-bar" and .pid == $pid)' >/dev/null ||
+  fail "mirroring the display panel's monitor keeps the shell running"
+pass "mirroring the display panel's monitor keeps the shell running"
+hyprctl reload >/dev/null
+trap cleanup EXIT
+
 hyprctl eval "hl.monitor({ output = \"$virtual_monitor\", mode = \"1920x1080@60\", position = \"auto\", scale = 1 })" >/dev/null
 hyprctl dispatch "hl.dsp.focus({ monitor = \"$primary\" })" >/dev/null
 
