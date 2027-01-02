@@ -27,6 +27,7 @@ cat >"$TMPDIR/bin/hyprctl" <<'SH'
 
 if [[ ${1:-} == "hyprsunset" && ${2:-} == "temperature" ]]; then
   if [[ -n ${3:-} ]]; then
+    [[ ${FAIL_NIGHTLIGHT:-} != "temperature" ]] || exit 1
     printf '%s\n' "$3" >"$HYPRSUNSET_STATE"
     printf 'false\n' >"$HYPRSUNSET_STATE.identity"
   else
@@ -36,6 +37,7 @@ if [[ ${1:-} == "hyprsunset" && ${2:-} == "temperature" ]]; then
 fi
 
 if [[ ${1:-} == "hyprsunset" && ${2:-} == "identity" ]]; then
+  [[ ${FAIL_NIGHTLIGHT:-} != "identity" ]] || exit 1
   printf 'true\n' >"$HYPRSUNSET_STATE.identity"
   exit 0
 fi
@@ -131,6 +133,14 @@ toggle_from_daylight() {
 toggle_from_daylight 100
 [[ $(<"$STATE") == 4000 ]] && ! grep -q '^sleep' "$SHELL_LOG" || fail "a hyprsunset that has finished starting applies the toggle without waiting"
 pass "a hyprsunset that has finished starting applies the toggle without waiting"
+
+if FAIL_NIGHTLIGHT=temperature toggle_from_daylight 100; then
+  fail "nightlight reports failure when the temperature never changes"
+fi
+printf '4000\n' >"$STATE"
+if FAIL_NIGHTLIGHT=identity nightlight_cli; then
+  fail "nightlight reports failure when the identity reset fails"
+fi
 
 : >"$BOOT_PENDING"
 toggle_from_daylight 1
