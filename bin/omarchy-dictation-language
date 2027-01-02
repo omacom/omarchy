@@ -326,9 +326,11 @@ cmd_install() {
   }
   (( no_pkg )) || ensure_plugin_pkg
   ensure_manifest "$refresh"
-  install_artifact "$code"
-  install_artifact "silero-vad"
+  # Download shared helpers before the language pack so pack_installed_for_code
+  # only turns true once tinylid.bin, silero_vad.onnx, and the pack are all in place.
   install_artifact "tinylid"
+  install_artifact "silero-vad"
+  install_artifact "$code"
   echo "TinyASR language pack ready for $code ($tinyasr_dir)."
 }
 
