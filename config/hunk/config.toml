@@ -1,0 +1,3 @@
+# Follow the Omarchy theme: this theme repaints from the terminal's palette when
+# omarchy-theme-set-hunk nudges a running session. Hunk's own default stays GitHub Dark.
+theme = "terminal"
