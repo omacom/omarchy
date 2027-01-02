@@ -520,19 +520,15 @@ if [[ \$1 == "get-property" ]]; then
 fi
 if [[ \$1 == "call" && \$5 == "EnableChargeThreshold" ]]; then
   printf '%s\n' "\$7" >"$hwdb_dir/upower-enabled"
-  [[ -f "$hwdb_dir/power/BAT1/charge_control_end_threshold" ]] || exit 0
+  target="$hwdb_dir/power/BAT1/charge_control_end_threshold"
+  [[ -f "\$target" ]] || exit 0
   if [[ -f "$hwdb_dir/delay-polls" ]]; then
-    if [[ \$7 == "true" ]]; then
-      printf '80\n' >"$hwdb_dir/pending-threshold"
-    else
-      printf '100\n' >"$hwdb_dir/pending-threshold"
-    fi
-    exit 0
+    target="$hwdb_dir/pending-threshold"
   fi
   if [[ \$7 == "true" && ! -f "$hwdb_dir/driver-rejects" ]]; then
-    printf '80\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+    printf '80\n' >"\$target"
   else
-    printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+    printf '100\n' >"\$target"
   fi
   exit 0
 fi
@@ -547,8 +543,7 @@ printf '|%s' "\$@" >>"$hwdb_dir/sleep.log"
 printf '\n' >>"$hwdb_dir/sleep.log"
 if [[ -f "$hwdb_dir/delay-polls" ]]; then
   rem=\$(<"$hwdb_dir/delay-polls")
-  (( rem-- )) || true
-  if (( rem <= 0 )); then
+  if (( --rem <= 0 )); then
     rm -f "$hwdb_dir/delay-polls"
     if [[ -f "$hwdb_dir/pending-threshold" ]]; then
       mv "$hwdb_dir/pending-threshold" "$hwdb_dir/power/BAT1/charge_control_end_threshold"
@@ -567,6 +562,11 @@ printf '|%s' "\$@" >>"$hwdb_dir/shell.log"
 printf '\n' >>"$hwdb_dir/shell.log"
 STUB
 chmod +x "$hwdb_dir/bin/omarchy-shell"
+
+check_polls() {
+  local count=$1 log="$hwdb_dir/sleep.log"
+  (( $(grep -cFx "1|0.1" "$log") == count && $(wc -l <"$log") == count )) || fail "$2" "$(cat "$log")"
+}
 
 limit_env=(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/limit-state" PATH="$hwdb_dir/bin:$PATH")
 : >"$hwdb_dir/sleep.log"
@@ -594,13 +594,13 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "battery-limit on succeeds when sysfs threshold applies after polling"
 [[ ! -f "$hwdb_dir/limit-state/top-up-once" ]] || fail "battery-limit on clears top-up-once after delayed apply"
 grep -Fx -- "3|-q|battery|refreshChargeLimit" "$hwdb_dir/shell.log" >/dev/null || fail "battery-limit on notifies shell after delayed apply" "$(cat "$hwdb_dir/shell.log")"
-(( $(grep -cFx -- "1|0.1" "$hwdb_dir/sleep.log" || true) == 5 && $(wc -l <"$hwdb_dir/sleep.log") == 5 )) || fail "battery-limit on stops polling once threshold applies" "$(cat "$hwdb_dir/sleep.log")"
+check_polls 5 "battery-limit on stops polling once threshold applies"
 
 : >"$hwdb_dir/sleep.log"
 printf '3\n' >"$hwdb_dir/delay-polls"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit off succeeds when sysfs threshold applies after polling"
-(( $(grep -cFx -- "1|0.1" "$hwdb_dir/sleep.log" || true) == 3 && $(wc -l <"$hwdb_dir/sleep.log") == 3 )) || fail "battery-limit off stops polling once threshold applies" "$(cat "$hwdb_dir/sleep.log")"
+check_polls 3 "battery-limit off stops polling once threshold applies"
 
 # Transient unreadable/empty sysfs value during off retries instead of falsely matching false.
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
@@ -609,7 +609,7 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 printf '2\n' >"$hwdb_dir/delay-polls"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit off succeeds after transient empty sysfs read"
-(( $(grep -cFx -- "1|0.1" "$hwdb_dir/sleep.log" || true) == 2 && $(wc -l <"$hwdb_dir/sleep.log") == 2 )) || fail "battery-limit off retries on transient empty sysfs read instead of treating it as false" "$(cat "$hwdb_dir/sleep.log")"
+check_polls 2 "battery-limit off retries on transient empty sysfs read instead of treating it as false"
 pass "omarchy-battery-limit polls delayed and transient sysfs threshold transitions"
 
 # UPower reports the threshold enabled even when the driver refused its values.
@@ -617,7 +617,7 @@ touch "$hwdb_dir/driver-rejects"
 : >"$hwdb_dir/sleep.log"
 : >"$hwdb_dir/shell.log"
 ! env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on 2>/dev/null || fail "battery-limit on succeeds though the kernel kept charging to 100%"
-(( $(grep -cFx -- "1|0.1" "$hwdb_dir/sleep.log" || true) == 20 && $(wc -l <"$hwdb_dir/sleep.log") == 20 )) || fail "battery-limit on exhausts poll budget before failing" "$(cat "$hwdb_dir/sleep.log")"
+check_polls 20 "battery-limit on exhausts poll budget before failing"
 [[ ! -s "$hwdb_dir/shell.log" ]] || fail "battery-limit on does not notify shell on failure" "$(cat "$hwdb_dir/shell.log")"
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit reports on though the kernel kept charging to 100%"
 rm "$hwdb_dir/driver-rejects"
