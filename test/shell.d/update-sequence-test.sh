@@ -154,7 +154,7 @@ grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && 
 printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
 chmod +x "$analyzer_bin/"*
 ln -s "$ROOT/bin/omarchy-i18n" "$analyzer_bin/omarchy-i18n"
-analyze() { XDG_STATE_HOME="$test_tmp/state" PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
+analyze() { XDG_STATE_HOME="$test_tmp/state" OMARCHY_HOOK_BIN_DIR="${OMARCHY_HOOK_BIN_DIR:-$ROOT/bin}" PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
 build="(4/9) Updating linux initcpios..."
 printf '%s\n' "$build" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
 switch_end=$(stat -c %s "$test_tmp/analyze.log")
@@ -398,6 +398,46 @@ HOOK_ORDER=icon-failed-first PATH="$pkgs_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_P
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "omarchy-update-system-pkgs let an icon-cache error block reboot after a clean settings hook"
+# Limine x86 separate kernel/initramfs (and UKI) hooks must warn if killed after
+# mkinitcpio succeeds and before limine-entry-tool prints Updated: /boot/limine.conf.
+printf '%s\n' \
+  "(1/2) Updating linux initcpios..." \
+  "Building initramfs for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Initcpio image generation successful" \
+  "(2/2) Updating icon theme caches..." \
+  $'\033]1337;omarchy-hook-end\007' \
+  "error: command terminated by signal 9: Killed" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
+  fail "Limine hook killed between generation and publication left reboot unblocked" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+printf '%s\n' \
+  "(1/2) Updating linux initcpios..." \
+  "Building initramfs for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Initcpio image generation successful" \
+  "Updated: /boot/limine.conf" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "clean Limine publication did not clear earlier unpublished Limine warning"
+# Under omarchy dev link, pacman hooks still run the released /usr/bin/* helpers
+# that predate stdout completion lines; successful rebuilds and silent no-ops
+# must not false-block reboot when the installed /usr/bin helper lacks those lines.
+legacy_hook_bin="$test_tmp/legacy-usr-bin"
+mkdir -p "$legacy_hook_bin"
+printf '#!/bin/bash\nexit 0\n' >"$legacy_hook_bin/omarchy-boot-rebuild"
+printf '#!/bin/bash\nexit 0\n' >"$legacy_hook_bin/omarchy-boot-sync-initcpio"
+printf '#!/bin/bash\nexit 0\n' >"$legacy_hook_bin/omarchy-update-boot-splash"
+chmod +x "$legacy_hook_bin/"*
+printf '%s\n' \
+  "(4/9) Updating Omarchy boot images..." \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Image generation successful" \
+  "(5/9) Checking Omarchy initramfs inputs..." \
+  "(6/9) Rebuilding the boot images for the updated boot splash..." >"$test_tmp/analyze.log"
+OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "legacy released /usr/bin hooks under omarchy dev link blocked reboot after clean update"
 # Rebuilding both loaders via hook 90 + real omarchy-update-boot-splash must also clear staged:linux.
 splash_test_dir="$test_tmp/splash-test"
 mkdir -p "$splash_test_dir/bin" "$splash_test_dir/mkinitcpio.conf.d"

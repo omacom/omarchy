@@ -33,6 +33,7 @@ trap cleanup EXIT
 # Nothing here may reach the real system: no user units, no root, no reboot.
 export OMARCHY_UPDATE_NO_SYSTEMD=1
 export OMARCHY_SYSTEM_STATE_DIR="$test_tmp/system"
+export OMARCHY_HOOK_BIN_DIR="$ROOT/bin"
 export XDG_RUNTIME_DIR="$test_tmp/run" XDG_CACHE_HOME="$test_tmp/cache" XDG_STATE_HOME="$test_tmp/state"
 export STUB_LOG="$test_tmp/stub-calls"
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
@@ -1003,6 +1004,7 @@ class Live:
             "XDG_RUNTIME_DIR": str(self.dir / "run"),
             "XDG_STATE_HOME": str(self.dir / "state"),
             "OMARCHY_PATH": str(self.dir / "omarchy"),
+            "OMARCHY_HOOK_BIN_DIR": f"{ROOT}/bin",
             "OMARCHY_PACMAN_DB_LOCK": str(self.dir / "pacman-db.lck"),
             "OMARCHY_PROC_ROOT": str(self.dir / "proc"),
             "OMARCHY_PEOPLE_FILE": str(self.dir / "people"),

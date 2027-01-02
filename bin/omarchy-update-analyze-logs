@@ -128,6 +128,22 @@ trial_hook="${OMARCHY_BOOT_TRIAL_HOOK:-${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/
 trial_active=0
 [[ ! -e $trial_hook ]] || trial_active=1
 
+# Pacman hooks invoke the packaged /usr/bin/* helpers directly, which may
+# predate these completion lines while running from an omarchy dev link
+# checkout. Require a hook's completion/no-op marker only when that installed
+# helper emits it (or when no packaged helper exists in hook_bin_dir).
+hook_bin_dir="${OMARCHY_HOOK_BIN_DIR:-/usr/bin}"
+hook_emits() {
+  local bin="$hook_bin_dir/$1" marker=$2
+  [[ ! -r $bin ]] || grep -Fq -- "$marker" "$bin"
+}
+boot_images_requires_done=0
+hook_emits "omarchy-boot-rebuild" "$boot_images_done" && boot_images_requires_done=1
+sync_requires_done=0
+hook_emits "omarchy-boot-sync-initcpio" "$initcpio_noop_done" && sync_requires_done=1
+splash_requires_done=0
+hook_emits "omarchy-update-boot-splash" "$splash_noop_done" && splash_requires_done=1
+
 mapfile -t scan_lines < <(
   update_output | awk \
     -v hook_str="$initcpio_hook" \
@@ -142,6 +158,9 @@ mapfile -t scan_lines < <(
     -v splash_hook_str="$splash_boot_hook" \
     -v splash_noop_str="$splash_noop_done" \
     -v splash_done_str="$splash_boot_done" \
+    -v boot_images_requires_done="$boot_images_requires_done" \
+    -v sync_requires_done="$sync_requires_done" \
+    -v splash_requires_done="$splash_requires_done" \
     -v limine_skipped="$limine_skipped" \
     -v trial_active="$trial_active" \
     -v modules_dir="$modules_dir" '
@@ -155,10 +174,10 @@ mapfile -t scan_lines < <(
       close(path)
       return kver
     }
-    function close_hook(    t, any_named_fail) {
+    function close_hook(    t, any_named_fail, any_limine_fail) {
       if (!in_hook) return
       in_hook = 0
-      if ((skipped || noop_confirmed) && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) return
+      if ((skipped || optional_noop || noop_confirmed) && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) return
       hooks++
       if (successes == 0 || successes < builds) {
         hook_failed = 1
@@ -167,9 +186,20 @@ mapfile -t scan_lines < <(
         }
         if (builds == 0) hook_unscoped_fail = 1
       }
+      if (limine_builds > 0 && limine_published < limine_builds) {
+        hook_failed = 1
+        any_limine_fail = 0
+        for (t in limine_req) {
+          if (limine_pub[t] < limine_req[t]) {
+            h_fail[t] = 1
+            any_limine_fail = 1
+          }
+        }
+        if (!any_limine_fail) hook_unscoped_fail = 1
+      }
       any_named_fail = 0
       for (t in h_fail) any_named_fail = 1
-      if (complete_str != "" && !complete_confirmed) {
+      if (require_complete && !complete_confirmed) {
         hook_failed = 1
         if (builds == 0 || (successes > 0 && !(sync_confirmed && any_named_fail))) hook_unscoped_fail = 1
       }
@@ -210,6 +240,7 @@ mapfile -t scan_lines < <(
         # the splash helper repeats its heading right after pacman prints the hook
         # description; keep the outer fail-closed section open in both cases.
         if (in_hook && noop_str == sync_noop_str && index($0, sync_hook_str) > 0 && !hook_failed && !boot_hook_failed) {
+          optional_noop = 0
           next
         }
         if (in_hook && is_splash && index($0, splash_hook_str) > 0 && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) {
@@ -223,12 +254,18 @@ mapfile -t scan_lines < <(
         target_prefix = (index($0, staged_hook_str) > 0 ? "staged:" : "")
         noop_str = (index($0, check_hook_str) > 0 ? sync_noop_str : (is_splash ? splash_noop_str : ""))
         complete_str = (is_sync ? sync_done_str : (is_splash ? splash_done_str : (is_boot_images ? boot_done_str : "")))
+        require_complete = (is_sync ? sync_requires_done : (is_splash ? splash_requires_done : (is_boot_images ? boot_images_requires_done : 0)))
+        optional_noop = ((index($0, check_hook_str) > 0 && !sync_requires_done) || (is_splash && !splash_requires_done))
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
         in_hook = 1
         preset_pending = 0
         builds = 0
         successes = 0
+        limine_builds = 0
+        limine_published = 0
+        limine_pending = 0
+        limine_target = ""
         hook_failed = 0
         boot_hook_failed = 0
         hook_unscoped_fail = 0
@@ -239,6 +276,8 @@ mapfile -t scan_lines < <(
         delete h_builds
         delete h_ok
         delete h_fail
+        delete limine_req
+        delete limine_pub
         next
       }
       if ($0 ~ /^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed/) {
@@ -271,6 +310,26 @@ mapfile -t scan_lines < <(
       if (complete_str != "" && index($0, complete_str) > 0) {
         complete_confirmed = 1
         close_hook()
+        next
+      }
+      if ($0 ~ /^Building (UKI( fallback)?|(fallback )?initramfs) for /) {
+        limine_builds++
+        limine_pending = 1
+        line = $0
+        sub(/^Building (UKI( fallback)?|(fallback )?initramfs) for[[:space:]]+/, "", line)
+        sub(/[[:space:]]*\(.*$/, "", line)
+        gsub(/[[:space:]]+$/, "", line)
+        limine_target = line
+        if (limine_target != "") limine_req[limine_target]++
+        next
+      }
+      if ($0 ~ /^Updated:[[:space:]]+/ && limine_pending) {
+        limine_pending = 0
+        limine_published++
+        if (limine_target != "") {
+          limine_pub[limine_target]++
+          limine_target = ""
+        }
         next
       }
       if ($0 ~ /Building image from preset:/) {
@@ -325,7 +384,7 @@ mapfile -t scan_lines < <(
         sub(/[,[:space:]].*$/, "", line)
         if (line != "") h_fail[kver_to_target(line)] = 1
         else hook_unscoped_fail = 1
-      } else if ($0 ~ /(error: command (failed to execute correctly|terminated by signal [0-9]+)|Boot hook .* failed|One or more kernel installations failed\.|Boot entries may be unusable\.)/) {
+      } else if ($0 ~ /(error: command (failed to execute correctly|terminated by signal [0-9]+)|Boot hook .* failed|ERROR: (pre|post) hook failed|One or more kernel installations failed\.|Boot entries may be unusable\.)/) {
         hook_failed = 1
         hook_unscoped_fail = 1
       } else if ($0 ~ /(Image generation FAILED|ERROR:.*mkinitcpio|==> ERROR:)/) {
