@@ -1005,7 +1005,7 @@ class Live:
             "OMARCHY_PATH": str(self.dir / "omarchy"),
             "OMARCHY_PACMAN_DB_LOCK": str(self.dir / "pacman-db.lck"),
             "OMARCHY_PROC_ROOT": str(self.dir / "proc"),
-            "OMARCHY_PEOPLE_FILE": str(self.dir / "people-absent"),
+            "OMARCHY_PEOPLE_FILE": str(self.dir / "people"),
         }
         self.start(updater)
 
@@ -1255,9 +1255,8 @@ def initramfs_warning():
 
     # On a People-enabled machine, reboot runs --confirm outside the update lock
     # and aborts without calling --execute when the user declines.
-    people_file = live.dir / "people"
-    people_file.write_text("", encoding="utf-8")
-    live.env["OMARCHY_PEOPLE_FILE"] = str(people_file)
+    people_file = Path(live.env["OMARCHY_PEOPLE_FILE"])
+    people_file.touch()
     stub_calls = live.dir / "stub-calls"
     stub_calls.unlink(missing_ok=True)
     declined = live.session("reboot", live.id)
@@ -1266,7 +1265,7 @@ def initramfs_warning():
     assert "omarchy-system reboot --confirm" in lines, lines
     assert "reboot lock status 0" in lines, f"--confirm held omarchy-update.lock while prompting: {lines}"
     assert "omarchy-system reboot --execute" not in lines, f"declined --confirm still ran --execute: {lines}"
-    live.env["OMARCHY_PEOPLE_FILE"] = str(live.dir / "people-absent")
+    people_file.unlink()
 
     shared = live.dir / "system"
     shared.mkdir()
@@ -1286,9 +1285,8 @@ def initramfs_warning():
     assert not json.loads((live.root / "current.json").read_text())["initramfsWarning"], "current.json stayed blocked after repair"
 
     # While another admin's pacman transaction holds db.lck, Reboot Now must refuse.
-    pacman_lock = live.dir / "pacman-db.lck"
-    pacman_lock.write_text("")
-    live.env["OMARCHY_PACMAN_DB_LOCK"] = str(pacman_lock)
+    pacman_lock = Path(live.env["OMARCHY_PACMAN_DB_LOCK"])
+    pacman_lock.touch()
     assert not reboots(), "reboot proceeded while pacman db.lck was held"
     pacman_lock.unlink()
     assert reboots(), "reboot stayed blocked after external repair and db.lck release"
