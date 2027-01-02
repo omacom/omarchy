@@ -63,6 +63,20 @@ ShellRoot {
         }
       }
 
+      // A translucent border drawn as a path, which the fill must meet.
+      CornerRectangle {
+        id: rounded
+        x: 15.3
+        y: 195.3
+        width: 350
+        height: 31
+        radius: 8
+        roundingPower: 4
+        color: "#00ff00"
+        border.width: 1
+        border.color: "#80ff0000"
+      }
+
       Repeater {
         id: lines
         model: [10.1, 20.35, 30.6, 40.85]
@@ -83,14 +97,17 @@ ShellRoot {
       running: window.backingWindowVisible
       onTriggered: {
         for (var i = 0; i < rows.count; i++) {
+          // Scrolling moves a row's edge past the clip, which cuts it rightly.
           rows.itemAt(i).clip = rows.model[i].scroll === 0
           rows.itemAt(i).contentY = rows.model[i].scroll
         }
         canvas.grabToImage(function(grab) {
           var scale = window.devicePixelRatio
+          var expected = Number(Quickshell.env("BORDER_GRID_SCALE"))
           result.setText(JSON.stringify({
-            ok: grab.saveToFile(Quickshell.env("GRAB")) && !Number.isInteger(scale),
+            ok: grab.saveToFile(Quickshell.env("GRAB")) && Math.abs(scale - expected) < 0.01,
             scale: scale,
+            rounded: [rounded.x, rounded.y, rounded.width, rounded.height].map(function(at) { return at * scale }),
             lines: lines.model.map(function(at) { return [385 * scale, at * scale] }),
             rows: rows.model.map(function(row, i) {
               var item = rows.itemAt(i)

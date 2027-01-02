@@ -29,8 +29,9 @@ Item {
   readonly property bool drawsShape: customCorners || !!fillGradient
   // Like a native Rectangle, a translucent border doesn't show the fill. An
   // opaque one covers it, which leaves no seam between the two, and an
-  // invisible one isn't there.
-  readonly property real fillInset: border.color.a > 0 && border.color.a < 1 ? border.width : 0
+  // invisible one isn't there. The fill starts where the drawn border ends.
+  readonly property real drawnBorderWidth: Geometry.gridWidth(border.width, gridScale)
+  readonly property real fillInset: border.color.a > 0 && border.color.a < 1 ? drawnBorderWidth : 0
 
   // Where the surface is drawn, in its own coordinates. At a fractional scale
   // most items start or end partway into a physical pixel, which would split a
@@ -104,7 +105,7 @@ Item {
         sourceComponent: BorderOverlay {
           radius: root.effectiveRadius
           roundingPower: root.roundingPower
-          borderSpec: ({ color: root.border.color, widths: Geometry.gridWidths(Geometry.parseWidthSpec(root.border.width, 0), root.gridScale) })
+          borderSpec: ({ color: root.border.color, widths: Geometry.parseWidthSpec(root.drawnBorderWidth, 0) })
         }
       }
     }

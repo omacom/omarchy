@@ -67,7 +67,7 @@ CornerRectangle {
           GradientStop { position: 0.501; color: root.texture.colors[1] }
           GradientStop { position: 1; color: root.texture.colors[1] }
         }
-        PathSvg { path: Geometry.surfacePath(root.drawn.width, root.drawn.height, root.effectiveRadius, root.roundingPower, root.border.width) }
+        PathSvg { path: Geometry.surfacePath(root.drawn.width, root.drawn.height, root.effectiveRadius, root.roundingPower, root.drawnBorderWidth) }
       }
     }
   }
