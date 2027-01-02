@@ -54,6 +54,9 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("omarchy-toggle-enabled startup-sound-on && omarchy-theme-startup-sound play")
   end
 
+  -- Keyboards that forget their color at boot take the theme's again.
+  hl.exec_cmd("sleep 2 && omarchy-hw-asus-lamparray-keyboard && omarchy-theme-set-keyboard-asus-lamparray")
+
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))
 end)
