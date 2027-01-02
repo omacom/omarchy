@@ -32,6 +32,33 @@ function keyboard.selected()
   return keyboard.installed()
 end
 
+local valid_switch_shortcuts = {
+  ["alt-shift"] = true,
+  ["ctrl-shift"] = true,
+  ["both-alts"] = true,
+  ["both-alts-altgr"] = true,
+  caps = true,
+  none = true,
+}
+
+function keyboard.switch_shortcut()
+  local paths = require("default.hypr.paths")
+  local file = io.open(paths.config_home .. "/omarchy/keyboard-switch", "r")
+  if not file then
+    return "default"
+  end
+
+  local value = file:read("*l")
+  file:close()
+
+  value = value and value:match("^%s*(.-)%s*$") or ""
+  if valid_switch_shortcuts[value] then
+    return value
+  end
+
+  return "default"
+end
+
 function keyboard.vconsole()
   return read_values("/etc/vconsole.conf")
 end
