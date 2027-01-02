@@ -48,6 +48,8 @@ unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
 # into tests of agent accounts the same way.
 unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME OMARCHY_AGENT_CLAUDE_HOME OMARCHY_AGENT_CODEX_HOME OMARCHY_AGENT_GROK_HOME
 
+unset XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE SWAYSOCK I3SOCK
+
 pass() {
   printf 'ok - %s\n' "$1"
 }
@@ -141,12 +143,16 @@ require_quickshell() {
   require_command jq
 }
 
-# A compositor test run directly from a desktop session starts over inside
-# test/headless's hidden nested Hyprland, as ./test/shell runs it, so it never
-# opens windows on the desktop someone is using.
-if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" && $0 == *-test.sh ]] &&
-   grep -qE '^(require_compositor|require_quickshell)([[:space:]]|$)' "$0" && compositor_reachable; then
-  exec "$ROOT/test/headless" bash "$0" "$@"
+# Direct runs and the suite must agree on which tests need a display.
+# Disposable VMs can opt into the live session even for optional checks.
+if [[ $0 == *-test.sh && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" ]]; then
+  _omarchy_comp_test=$(awk -f "$ROOT/test/compositor-tests.awk" <"$0") || fail "classify $0"
+  if [[ -z $_omarchy_comp_test ]]; then
+    unset DBUS_SESSION_BUS_ADDRESS HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY
+  elif [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" ]] && compositor_reachable; then
+    exec "$ROOT/test/headless" bash "$0" "$@"
+  fi
+  unset _omarchy_comp_test
 fi
 
 QML_FIXTURE_TMP=""

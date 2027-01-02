@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 mkdir -p "$test_dir/test/shell.d"
-cp "$ROOT/test/"{shell,all,headless} "$test_dir/test/"
+cp "$ROOT/test/"{shell,all,headless,compositor-tests.awk} "$test_dir/test/"
 cp "$SHELL_TEST_DIR/base-test.sh" "$test_dir/test/shell.d/"
 
 # Run the real runners in a tiny fixture tree, without recursing into this test.
@@ -189,7 +189,7 @@ pass "a compositor test run directly goes to the nested compositor, not the acti
 shard_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir" "$shard_dir"' EXIT
 mkdir -p "$shard_dir/test/shell.d"
-cp "$ROOT/test/"{shell,all,headless} "$shard_dir/test/"
+cp "$ROOT/test/"{shell,all,headless,compositor-tests.awk} "$shard_dir/test/"
 cp "$SHELL_TEST_DIR/base-test.sh" "$shard_dir/test/shell.d/"
 printf '#!/bin/bash\necho "CLI ran"\n' >"$shard_dir/test/cli"
 chmod +x "$shard_dir/test/cli"

@@ -75,6 +75,10 @@ Two harnesses cover tests that start Quickshell. Both sit behind `require_quicks
 
 `base-test.sh` unsets `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME`, so a test that points `HOME` at a scratch directory cannot reach the real home through them; a desktop session exports all four. A test that needs one sets it itself.
 
+It also clears `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`, `XDG_SESSION_TYPE`, `SWAYSOCK` and `I3SOCK`. Tests keep `WAYLAND_DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE` and `DBUS_SESSION_BUS_ADDRESS` only if they call `require_compositor` or `require_quickshell` at the start of a line outside a here-document, or if a disposable VM sets `OMARCHY_TEST_USE_LIVE_COMPOSITOR=1` for optional checks such as the ShellIpc takeover.
+
+Set fixture values after sourcing `base-test.sh`. Clearing the variables still leaves the user bus reachable through the runtime directory. Stub commands that can contact the desktop, as `test/shell.d/notification-send-test.sh` does with `busctl`.
+
 The runner also lists files with skipped checks, including files that ran some checks or later failed. Skips do not fail a run. When no files fail, a run with skips is reported as completed without failures rather than having passed every check.
 
 ## Compositor-dependent tests

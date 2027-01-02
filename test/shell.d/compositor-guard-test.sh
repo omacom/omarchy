@@ -74,6 +74,54 @@ output=$(run_guard WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$test_dir/blocked"
 [[ $output == "$skipped" ]] || fail "guard skips when the socket is unreachable" "$output"
 pass "guard skips when the socket is unreachable"
 
+# Run the same file directly as it gains first a fixture and then a real marker.
+session_test="$test_dir/session-test.sh"
+cat >"$session_test" <<'SH'
+set -euo pipefail
+source "$1/base-test.sh"
+printf '%s\n' "${HYPRLAND_INSTANCE_SIGNATURE-unset}" "${WAYLAND_DISPLAY-unset}" "${DBUS_SESSION_BUS_ADDRESS-unset}" \
+  "${XDG_CURRENT_DESKTOP-unset}" "${XDG_SESSION_DESKTOP-unset}" "${XDG_SESSION_TYPE-unset}" "${SWAYSOCK-unset}" "${I3SOCK-unset}"
+SH
+
+run_session_test() {
+  env -u OMARCHY_TEST_USE_LIVE_COMPOSITOR "$@" OMARCHY_TEST_HEADLESS_ACTIVE=1 HYPRLAND_INSTANCE_SIGNATURE=headless-sig WAYLAND_DISPLAY=wayland-7 DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/headless-bus \
+    XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland SWAYSOCK=/nonexistent/sway.sock I3SOCK=/nonexistent/i3.sock \
+    "$BASH" "$session_test" "$SHELL_TEST_DIR"
+}
+
+expected=$(printf '%s\n' headless-sig wayland-7 unix:path=/tmp/headless-bus unset unset unset unset unset)
+scrubbed=$(printf 'unset\n%.0s' {1..8})
+output=$(run_session_test)
+[[ $output == "$scrubbed" ]] || fail "non-compositor tests clear the host session" "$output"
+pass "non-compositor tests clear the host session"
+
+output=$(run_session_test OMARCHY_TEST_USE_LIVE_COMPOSITOR=0)
+[[ $output == "$scrubbed" ]] || fail "disabling live tests clears the host session" "$output"
+pass "disabling live tests clears the host session"
+
+output=$(run_session_test OMARCHY_TEST_USE_LIVE_COMPOSITOR=1)
+[[ $output == "$expected" ]] || fail "opting into live tests keeps only the display and bus" "$output"
+pass "opting into live tests keeps only the display and bus"
+
+cat >>"$session_test" <<'SH'
+cat >/dev/null <<\EOF
+require_compositor "inside backslash-quoted heredoc"
+EOF
+SH
+output=$(run_session_test)
+[[ $output == "$scrubbed" ]] || fail "a compositor call inside a heredoc keeps the session isolated" "$output"
+pass "a compositor call inside a heredoc keeps the session isolated"
+
+cat >>"$session_test" <<'SH'
+cat >/dev/null <<<"literal"
+shift_val=$(( 1 << 4 ))
+(( shift_val == 16 )) || exit 1
+require_compositor "after here-string and arithmetic shift" >/dev/null
+SH
+output=$(run_session_test)
+[[ $output == "$expected" ]] || fail "a compositor test keeps only the display and bus after a here-string and shift" "$output"
+pass "a compositor test keeps only the display and bus after a here-string and shift"
+
 # Everything below needs a socket to stand in for a live or abandoned compositor.
 if (( ! socket_bound )); then
   skip "cannot bind a Unix socket here; skipping the cases that need one"
