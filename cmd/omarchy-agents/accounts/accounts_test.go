@@ -482,6 +482,9 @@ func TestFlockSerialization(t *testing.T) {
 func ptrFloat(v float64) *float64 { return &v }
 
 func TestAlertPolicyDecide(t *testing.T) {
+	// The duration assertions expect the English fallback.
+	t.Setenv("OMARCHY_LANGUAGE_FILE", filepath.Join(t.TempDir(), "language"))
+
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	reg := &Registry{
 		Active:    "main",
