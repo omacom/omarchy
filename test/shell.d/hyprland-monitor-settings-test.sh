@@ -92,6 +92,25 @@ load_module()
 applied = {}
 handlers["monitor.added"]({ name = "DP-2" })
 check(#applied == 0, "leaves a monitor already running as saved alone")
+monitors[1].refresh_rate = 59.997
+handlers["monitor.added"](monitors[1])
+check(#applied == 0, "accepts a refresh rate rounded to 60 Hz by hyprctl")
+monitors[1].refresh_rate = 59.94
+handlers["monitor.added"](monitors[1])
+check(#applied == 0, "keeps the existing tolerance until advertised modes are known")
+monitors[1].available_modes = {
+  { width = 5120, height = 2880, refresh_rate = 59.94 },
+  { width = 3840, height = 2160, refresh_rate = 60 },
+}
+handlers["monitor.added"](monitors[1])
+check(#applied == 0, "does not request a nearby rate offered only at another resolution")
+monitors[1].available_modes[3] = { width = 5120, height = 2880, refresh_rate = 60 }
+handlers["monitor.added"](monitors[1])
+check(#applied == 1 and applied[1].mode == "5120x2880@60", "restores 60 Hz when a monitor returns at 59.94 Hz")
+applied = {}
+monitors[1].refresh_rate = 59.997
+handlers["monitor.added"](monitors[1])
+check(#applied == 0, "does not reapply the rounded rate even when both rates are advertised")
 handlers["monitor.added"]({ name = "eDP-1" })
 check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.6, "applies a returning monitor'"'"'s settings")
 ' || fail "monitor settings reapply only what differs when a monitor arrives"
@@ -164,6 +183,17 @@ handlers["monitor.added"]({ name = "DP-3" })
 check(#applied == 0, "leaves a monitor already turned as saved alone")
 ' || fail "monitor settings apply a saved rotation"
 pass "monitor settings apply a saved rotation"
+
+printf '%s\t\t\t\t%s\n' "1360x768@60.02" "Virtual display" >"$settings"
+run_lua '
+plug("Virtual-1", "Virtual display", { width = 1360, height = 768, refresh_rate = 60.01499939,
+  available_modes = { { width = 1360, height = 768, refresh_rate = 60.015 } } })
+load_module()
+applied = {}
+handlers["monitor.added"](monitors[1])
+check(#applied == 0, "leaves the active 60.015 Hz mode alone")
+' || fail "monitor settings account for float precision at a rounding boundary"
+pass "monitor settings account for float precision at a rounding boundary"
 
 # Switched off in monitors.lua, the saved settings are left alone entirely.
 printf '%s\t%s\t%s\t%s\n' "1920x1200@60" "0x0" "1" "LG Display 0x0804" >"$settings"
