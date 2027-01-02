@@ -114,6 +114,9 @@ libappindicator
 python-gpgme
 omazed
 
+# Blender: Cycles rendering on AMD GPUs
+hip-runtime-amd
+
 # Games: controllers and 32-bit graphics drivers
 steam-devices
 lib32-vulkan-intel

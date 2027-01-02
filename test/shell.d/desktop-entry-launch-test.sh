@@ -114,6 +114,26 @@ grep -Fxq 'pkg:alpha; echo PWNED' "$OMARCHY_TEST_LOG" && grep -Fxq "font:$hostil
 ! grep -Fxq PWNED "$test_tmp/hostile.out" || fail "the generic installers run nothing from a name or package"
 pass "the generic installers pass names and packages on as arguments"
 
+(
+  export OMARCHY_SYS_ROOT="$test_tmp/sys" PATH="$mock_bin:$ROOT/bin:$PATH"
+  nodes="$OMARCHY_SYS_ROOT/class/kfd/kfd/topology/nodes"
+  mkdir -p "$nodes"/{0,1}
+  omarchy-hw-x86() { return 0; }
+  omarchy-pkg-missing() { return 0; }
+  export -f omarchy-hw-x86 omarchy-pkg-missing
+
+  printf 'gfx_target_version 90002\n' >"$nodes/0/properties"
+  : >"$OMARCHY_TEST_LOG"
+  omarchy-install-blender
+  grep -Fxq 'pkg:blender' "$OMARCHY_TEST_LOG" || fail "Blender skips HIP on legacy AMD GPUs"
+
+  printf 'gfx_target_version 110501\n' >"$nodes/1/properties"
+  : >"$OMARCHY_TEST_LOG"
+  omarchy-install-blender
+  grep -Fxq 'pkg:blender hip-runtime-amd' "$OMARCHY_TEST_LOG" || fail "Blender includes HIP on gfx1151"
+  pass "Blender adds HIP when any GPU supports Cycles"
+)
+
 : >"$OMARCHY_TEST_LOG"
 if OMARCHY_TEST_PKG_STATUS=1 bash "$ROOT/bin/omarchy-install-font" "Example Font" "alpha" "Example Family"; then
   fail "install-font fails with its package"

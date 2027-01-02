@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Install Blender with HIP for Cycles on supported AMD GPUs.
+
+# Match the Cycles kernels in Arch's Blender package. KFD reports gfx1151
+# as 110501 (major, minor, stepping), even before ROCm is installed.
+nodes="${OMARCHY_SYS_ROOT:-/sys}/class/kfd/kfd/topology/nodes"
+packages=blender
+if omarchy-hw-x86 &&
+  grep -qsEx 'gfx_target_version (10010[0-2]|10030[012456]|110[05]0[0-3]|12000[01])' "$nodes"/*/properties &&
+  omarchy-pkg-missing hip-runtime-amd; then
+  packages+=" hip-runtime-amd"
+fi
+
+exec omarchy-install-and-launch Blender "$packages" blender

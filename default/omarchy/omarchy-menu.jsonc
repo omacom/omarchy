@@ -381,7 +381,7 @@
   "install.editor.vim": {"icon":"","label":"Vim","disabled":"omarchy-pkg-present vim","action":"omarchy-install-app Vim vim"},
   "install.editor.emacs": {"icon":" ","label":"Emacs","disabled":"omarchy-pkg-present omarchy-emacs","action":"omarchy-install-progress --open emacsclient Emacs omarchy-install-editor-emacs"},
   "install.media.audacity": {"icon":"󰋋","label":"Audacity","disabled":"omarchy-pkg-present audacity","action":"omarchy-install-and-launch Audacity audacity audacity"},
-  "install.media.blender": {"icon":"󰂫","label":"Blender","disabled":"omarchy-pkg-present blender","action":"omarchy-install-and-launch Blender blender blender"},
+  "install.media.blender": {"icon":"󰂫","label":"Blender","disabled":"omarchy-pkg-present blender","action":"omarchy-install-blender"},
   "install.media.kdenlive": {"icon":"","label":"Kdenlive","disabled":"omarchy-pkg-present kdenlive","action":"omarchy-install-and-launch Kdenlive kdenlive org.kde.kdenlive"},
   "install.media.obs": {"icon":"󰕧","label":"OBS Studio","disabled":"omarchy-pkg-present obs-studio","action":"omarchy-install-and-launch 'OBS Studio' obs-studio com.obsproject.Studio"},
   "install.media.pinta": {"icon":"󰃣","label":"Pinta","disabled":"omarchy-pkg-present pinta","action":"omarchy-install-and-launch Pinta pinta com.github.PintaProject.Pinta"},
