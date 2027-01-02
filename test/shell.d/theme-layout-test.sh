@@ -100,6 +100,7 @@ strict.deepEqual([relocked.own.lock, relocked.edits.lock], [{ layout: 'clock', b
 const { timeFormat } = requireFromRoot('shell/plugins/lock/ClockFormat.js')
 const clock = (settings, position) => timeFormat({ position, layout: { left: ['omarchy.menu', null], center: [{ id: 'omarchy.clock', ...settings }] } })
 strict.equal(clock({ format: 'dddd h:mm AP' }), 'h:mm AP')
+strict.equal(clock({ format: 'HH:mm AP' }), 'HH:mm', 'uppercase H keeps the 24-hour clock even with a day period')
 strict.equal(clock({ format: "HH:mm 'at sea'" }), 'HH:mm')
 strict.equal(clock({}), 'HH:mm')
 strict.equal(clock({ format: 'h:mm AP', verticalFormat: 'HH\nmm' }, 'left'), 'HH:mm')
