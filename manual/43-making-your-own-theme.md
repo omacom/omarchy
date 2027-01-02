@@ -15,6 +15,7 @@ The main file you have to tweak is `colors.toml`. It defines the color set that'
 - The entire Omarchy shell (top bar, menu, notifications, OSD, and lock screen) and Hyprland
 - The terminal (Foot/Alacritty/Ghostty/Kitty) and btop
 - Chrome and other Chromium browsers
+- Signal
 - Neovim, Helix, VSCode, and Obsidian
 - Qt apps, the app icons, the input method, and the screen-share picker
 - The keyboard backlight
@@ -67,7 +68,7 @@ You can have your theme added to [the extra themes page](https://omarchy.org/the
 Installing someone's theme should change what your desktop looks like, never what it runs. So Omarchy treats the two kinds of theme differently:
 
 - **A theme you write yourself** in `~/.config/omarchy/themes` can contain whatever you like. It's your machine and your file, and Omarchy applies all of it.
-- **A theme installed from someone else's repo** with `omarchy theme install` keeps everything that's color, and loses the handful of files that would run code on your machine.
+- **A theme installed from someone else's repo** with `omarchy theme install` keeps everything that's color, and loses the handful of files that could do more than that.
 
 What gets dropped from an installed theme, and why:
 
@@ -76,6 +77,7 @@ What gets dropped from an installed theme, and why:
 | Any `.lua` file | A theme's `hyprland.lua` is Lua your compositor runs at login |
 | The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | A terminal config names the program your terminal starts |
 | `vscode.json` | It names a VSCode extension to install |
+| `signal.css` | It could hide or cover parts of the Signal window |
 
 Unless the theme has a `theme.toml`, everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds, the previews, and any icons, cursors, screensaver and fonts are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
 
