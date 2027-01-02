@@ -45,6 +45,9 @@ done
 for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
   printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
 done
+for command in omarchy-pkg-present pacman; do
+  printf '#!/bin/bash\nexit 1\n' >"$stub_bin/$command"
+done
 printf '#!/bin/bash\n[[ -n ${STEAM_RUNNING:-} ]]\n' >"$stub_bin/pgrep"
 cat >"$stub_bin/pkill" <<SH
 #!/bin/bash
@@ -91,11 +94,18 @@ for browser in chromium chrome brave brave-origin firefox zen ladybird; do
     fail "apple: the $browser hook runs once its flags file is written" "$(cat "$tmp/flags-at-hook")"
   [[ $(grep -n . "$tmp/calls" | grep -m1 'post-install' | cut -d: -f1) -gt 1 ]] ||
     fail "apple: the $browser hook runs after its package step" "$(cat "$tmp/calls")"
+  if ! grep -q '^omarchy-pkg-add-curated ' "$tmp/calls" || grep -q '^omarchy-pkg-aur-add ' "$tmp/calls"; then
+    fail "apple: $browser installs through omarchy-pkg-add-curated, not AUR" "$(cat "$tmp/calls")"
+  fi
 done
 pass "apple: every browser install runs post-install <browser> after its package and flags"
 
 # Both write a fresh flags file, which starts without the Snapdragon settings.
 for browser in chromium chrome; do
+  run apple "$ROOT/bin/omarchy-install-browser" "$browser" ||
+    fail "apple: $browser installs" "$(cat "$tmp/output")"
+  grep -Eq '^--enable-features=([^[:space:]]*,)?WebRtcPipeWireCamera(,|$)' "$tmp/home/.config/${flags[$browser]}" ||
+    fail "apple: $browser uses the filtered PipeWire camera" "$(cat "$tmp/home/.config/${flags[$browser]}")"
   run qualcomm "$ROOT/bin/omarchy-install-browser" "$browser" ||
     fail "qualcomm: $browser installs" "$(cat "$tmp/output")"
   grep -Eq '^--enable-features=([^[:space:]]*,)?WebRtcPipeWireCamera(,|$)' "$tmp/home/.config/${flags[$browser]}" ||
@@ -105,7 +115,21 @@ for browser in chromium chrome; do
   cmp -s "$ROOT/config/chromium-flags.conf" "$tmp/home/.config/${flags[$browser]}" ||
     fail "x86: $browser keeps the shipped flags" "$(cat "$tmp/home/.config/${flags[$browser]}")"
 done
-pass "qualcomm: Chromium and Chrome install with PipeWire camera support, and x86 keeps the shipped flags"
+pass "apple and qualcomm: Chromium and Chrome install with PipeWire camera support, and x86 keeps the shipped flags"
+
+# The helper fails when either flags file can't be written.
+printf '#!/bin/bash\nexit 4\n' >"$stub_bin/omarchy-chromium-add-feature"
+chmod +x "$stub_bin/omarchy-chromium-add-feature"
+for browser in chrome brave; do
+  run apple "$ROOT/bin/omarchy-install-browser" "$browser" ||
+    fail "apple: $browser installs when another browser's flags are read-only" "$(cat "$tmp/output")"
+  grep -qx "post-install $browser" "$tmp/calls" ||
+    fail "apple: $browser setup finishes when another browser's flags are read-only" "$(cat "$tmp/calls")"
+done
+run apple -eE -c 'source "$1"' bash "$ROOT/install/user/hardware/qualcomm/camera.sh" ||
+  fail "apple: user setup carries on when browser flags are read-only" "$(cat "$tmp/output")"
+rm "$stub_bin/omarchy-chromium-add-feature"
+pass "apple: read-only flags don't stop a browser install or user setup"
 
 touch "$tmp/fail"
 for browser in chromium brave; do
@@ -116,9 +140,12 @@ for browser in chromium brave; do
 done
 pass "apple: a failed browser hook fails the install"
 
-for browser in chromium edge brave-origin zen; do
+for browser in chromium edge brave brave-origin zen; do
   run x86 "$ROOT/bin/omarchy-install-browser" "$browser" || fail "x86: $browser installs" "$(cat "$tmp/output")"
   ! grep -q '^post-install' "$tmp/calls" || fail "x86: a $browser install runs no hook" "$(cat "$tmp/calls")"
+  if ! grep -q '^omarchy-pkg-add-curated ' "$tmp/calls" || grep -q '^omarchy-pkg-aur-add ' "$tmp/calls"; then
+    fail "x86: $browser installs through omarchy-pkg-add-curated, not AUR" "$(cat "$tmp/calls")"
+  fi
 done
 rm -f "$tmp/fail"
 pass "x86: browser installs run no hook, even with Mac entrypoints on disk"

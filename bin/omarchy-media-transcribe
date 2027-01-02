@@ -8,6 +8,7 @@
 # omarchy:examples=omarchy media transcribe meeting.m4a | omarchy transcribe talk.mp4 -o talk.srt
 
 import argparse
+import html
 import json
 import os
 import re
@@ -121,7 +122,12 @@ def render(spoken: list[tuple[float, float, str]], pauses: list[tuple[float, flo
   if fmt == "txt":
     return textwrap.fill(" ".join(text for _, _, text in spoken), 100) + "\n"
   mark = "," if fmt == "srt" else "."
-  blocks = [f"{timestamp(start, mark)} --> {timestamp(end, mark)}\n{text}" for chunk in spoken for start, end, text in cues(*chunk, pauses)]
+  blocks = []
+  for chunk in spoken:
+    for start, end, text in cues(*chunk, pauses):
+      if fmt == "vtt":
+        text = html.escape(text, quote=False)
+      blocks.append(f"{timestamp(start, mark)} --> {timestamp(end, mark)}\n{text}")
   if fmt == "srt":
     blocks = [f"{number}\n{block}" for number, block in enumerate(blocks, 1)]
   else:

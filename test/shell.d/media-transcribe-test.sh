@@ -108,6 +108,8 @@ result = run(media, "-o", srt)
 assert result.returncode == 0 and result.stdout == "", result
 assert srt.read_text() == "1\n00:00:01,000 --> 00:00:03,000\nPart 1 & more.\n\n2\n00:00:05,000 --> 00:00:07,000\nPart 2 & more.\n", srt.read_text()
 assert run(media, "--format", "vtt").stdout.startswith("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nPart 1")
+answer["reply"] = (200, {"text": "Use <name> & compare 2 < 3 --> done"})
+assert "Use &lt;name&gt; &amp; compare 2 &lt; 3 --&gt; done" in run(media, "--format", "vtt").stdout
 answer["reply"] = (200, {"text": " ".join(["word"] * 40)})
 long = run(media, "--format", "srt").stdout
 assert max(map(len, long.splitlines())) <= 42 and long.count("-->") == 6, long

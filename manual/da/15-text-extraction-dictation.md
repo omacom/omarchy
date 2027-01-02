@@ -1,36 +1,34 @@
 # Tekstudtrækning og diktering
 
-To måder at få tekst uden at skrive den: træk den ud af hvad som helst på skærmen, eller sig den højt.
+To måder at få tekst uden at skrive den på: træk den ud af hvad som helst på skærmen, eller tal den.
 
 ### Tekstudtrækning
 
-Tryk på `Super + Ctrl + Print Screen` for at vælge et område på skærmen til tekstudtrækning. Tesseract, en open source OCR-motor (til tekstgenkendelse), vil derefter hurtigt konvertere den markering til tekst og lægge den på udklipsholderen. Derefter trykker du bare på `Super + V` for at indsætte. Den findes også under _Trigger > Capture_ i Omarchy-menuen sammen med resten af [indfangningsværktøjerne](14-screenshots-recording.md).
+Tryk på `Super + Ctrl + Print Screen` for at vælge et område på skærmen til tekstudtrækning. Tesseract, en open source OCR-motor (til tekstgenkendelse), konverterer derefter hurtigt det valgte område til tekst og lægger det i udklipsholderen. Derefter trykker du bare på `Super + V` for at indsætte. Det findes også under _Trigger > Capture_ i Omarchy-menuen sammen med resten af [optagelsesværktøjerne](14-screenshots-recording.md).
 
-Det er meget nyttigt til at hente adresser ud af billedsidefødder eller telefonnumre, der er indlejret i overskrifter på websites.
+Det er meget nyttigt til at hente adresser ud af billedsidefødder eller telefonnumre, der er indlejret i overskrifter på websteder.
 
-![En notifikation, der bekræfter, at tekst fra markeringen blev kopieret til udklipsholderen](images/text-extraction.webp)
+![En meddelelse, der bekræfter, at tekst fra det valgte område blev kopieret til udklipsholderen](images/text-extraction.webp)
 
 ### Diktering
 
-Hold `Right Alt` nede og tal, så vises den dikterede tekst i det fokuserede indtastningsområde, når du slipper. Eller tryk på `Alt + Space` for at starte diktering og igen for at stoppe.
+Hold `Right Alt` nede, og tal, så vises den dikterede tekst i det fokuserede indtastningsområde. Eller tryk på `Alt + Space` for at starte dikteringen og igen for at stoppe.
 
-Der understøttes fire dikteringsbackends (de programmer, der laver transskriptionen), og de samme genvejstaster fungerer med dem alle. Vælg én via _Setup > Defaults > Dictation_ i Omarchy-menuen. Når du vælger en backend, installeres den, hvis det er nødvendigt, og gøres til standard for diktering.
+To dikteringsbackends (programmerne, der transskriberer) understøttes, og de samme genvejstaster fungerer med begge. Vælg en via _Setup > Dictation > Engine_ i Omarchy-menuen. Når du vælger en backend, installeres den om nødvendigt og gøres til standard for diktering.
 
 | Backend | Sådan fungerer det | Indstillinger |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Standarden på nye installationer, der bruger cloudbehandling uden download af offlinemodeller | Dens eget indstillingsvindue, hvor du vælger cloud- eller lokal behandling. Den holdes opdateret af `omarchy update` |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | Kører udelukkende på din maskine, uden konto eller baggrundstjeneste. En download på 420MB. Fjerner også "um"er og falske starter, kun på engelsk | Intet at sætte op. Mens den lytter, vises et mikrofonikon i den øverste bjælke, og en glød følger din stemme langs bunden af vinduet |
-| [Voxtype](https://voxtype.io/) | Kører på din maskine. Indlæser en grundlæggende engelsk model, der fylder 150MB | Skift modellen med `voxtype setup model`, og andre indstillinger i `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Kører på din maskine. Downloader sin talemodel under opsætningen og kører som brugertjenesten `hex.service` | Åbn dens vindue fra bakkeikonet i den øverste bjælke eller ved at køre `hex` for at ændre modellen og andre indstillinger |
+| [Superwhisper](https://superwhisper.com/) | Standarden på nye installationer på alle andre sprog, hvor det at trykke på `Alt + Space` første gang installerer den (en download på 65MB). Bruger behandling i skyen uden download af offline-modeller | Sit eget indstillingsvindue, hvor du vælger behandling i skyen eller lokalt. Den holdes opdateret af `omarchy update` |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Standarden på nye installationer på arabisk, kinesisk, nederlandsk, engelsk, fransk, tysk, græsk, italiensk, japansk, koreansk, polsk, portugisisk, spansk og vietnamesisk, og den kan selv høre, hvilket af dem du taler. Kører udelukkende på din maskine, uden konto eller baggrundstjeneste. En download på 430MB plus ca. 440MB på Intel Panther Lake, hvor den kører på NPU'en. Fjerner også »øh«-er og falske starter | Intet at sætte op. Den skriver alt på én gang, når du stopper, eller mens du taler med _Setup > Dictation > Live_. Navne i det vindue, du dikterer i, bliver rigtige, da den læser vinduet, mens du taler, uden at gemme eller sende noget. Angiv andre navne og begreber, den tager fejl af, under _Setup > Dictation > Words_, ét pr. linje. Mens den lytter, sættes musik og videoer på pause, et mikrofonikon vises i den øverste bjælke, og et skær følger din stemme langs bunden af vinduet |
 
 Kør `omarchy default dictation` for at se, hvilken der er valgt.
 
-Et par ting, du skal vide om tasterne:
+Et par ting, du bør vide om tasterne:
 
-- `Right Alt` starter også diktering, når den bruges sammen med en anden modifier, så brug `Left Alt` til genvejstaster, der kræver Alt.
-- På tastaturlayout, hvor `Right Alt` er AltGr, også når et sådant layout er et, du skifter til, skal du holde den nede alene et øjeblik for at diktere. AltGr trykket sammen med en anden tast skriver stadig dens tegn.
-- Når du vælger Superwhisper, deaktiveres dens egen hold-nede-genvejstast, og dens egen til/fra-genvejstast sættes til `Ctrl + Alt + Space`, så den holdes adskilt fra Omarchys optagelsestaster. Superwhisper kræver mindst én egen optagelsesgenvejstast, og dens annulleringsgenvejstast forbliver tilgængelig. Der er ikke brug for nogen Superwhisper-konfiguration i `~/.config/hypr/`.
-- Hvis du satte diktering op, før `Alt + Space` blev standarden, har du muligvis stadig `F9` til tryk-for-at-tale eller `Super + Ctrl + X` til at slå diktering til/fra. Agentpanelet bruger også `Super + Ctrl + X`. For at frigøre de taster til apps og panelet skal du fjerne eventuelle ældre dikteringsbindinger under _Setup > Keyboard > Keybindings_.
+- `Right Alt` starter også diktering, når den bruges sammen med en anden modificeringstast, så brug `Left Alt` til genvejstaster, der kræver Alt.
+- På tastaturlayout, hvor `Right Alt` er AltGr, herunder når et sådant layout er et, du skifter til, skal du holde den nede alene et øjeblik for at diktere. AltGr trykket sammen med en anden tast skriver stadig dets tegn.
+- Når du vælger Superwhisper, deaktiveres dens egen hold-nede-genvejstast, og dens egen skiftetast sættes til `Ctrl + Alt + Space`, så den holdes adskilt fra Omarchys optagetaster. Superwhisper kræver mindst én egen optagegenvejstast, og dens annulleringstast forbliver tilgængelig. Der er ikke brug for nogen Superwhisper-konfiguration i `~/.config/hypr/`.
+- Hvis du satte diktering op, før `Alt + Space` blev standarden, har du muligvis stadig `F9` til tryk-og-tal eller `Super + Ctrl + X` til at slå diktering til og fra. Agentpanelet bruger også `Super + Ctrl + X`. For at frigøre disse taster til apps og panelet skal du fjerne eventuelle ældre dikteringsbindinger under _Setup > Keyboard > Keybindings_.
 
 Til dine egne genvejstaster og scripts skal du bruge `omarchy dictation start`, `omarchy dictation stop` og `omarchy dictation toggle`. Den valgte backend håndterer optagelsen og transskriptionen.
 
@@ -38,8 +36,8 @@ Til dine egne genvejstaster og scripts skal du bruge `omarchy dictation start`, 
 
 Yderligere backends kan integreres uden at ændre Omarchy:
 
-- Lever en eksekverbar fil ved navn `omarchy-dictation-<backend>` på `PATH`, som accepterer `start`, `stop` og `toggle` og returnerer med det samme, med en status forskellig fra nul ved fejl. `stop` skal lykkes, når udbyderen er inaktiv eller utilgængelig.
-- Lever `omarchy-install-dictation-<backend>` til opsætning; `omarchy default dictation <backend>` starter den. Den konfigurerer udbyderen og kalder `omarchy-dictation-use <backend>` efter vellykket opsætning, hvilket stopper den forrige backend og gemmer valget.
-- Backendnavne bruger små bogstaver, cifre og bindestreger.
-- Tilføj et menupunkt under Defaults via en Omarchy-menuudvidelse til at kalde den vælger.
+- Angiv en eksekverbar fil ved navn `omarchy-dictation-<backend>` i `PATH`, som accepterer `start`, `stop` og `toggle` og vender tilbage med det samme, med en status, der ikke er nul, ved fejl. `stop` skal lykkes, når udbyderen er inaktiv eller utilgængelig.
+- Angiv `omarchy-install-dictation-<backend>` til opsætning; `omarchy default dictation <backend>` starter den. Den konfigurerer udbyderen og kalder `omarchy-dictation-use <backend>` efter vellykket opsætning, hvilket stopper den forrige backend og gemmer valget.
+- Backendnavne bruger små bogstaver, tal og bindestreger.
+- Tilføj et menupunkt under `setup.dictation.engine` via en Omarchy-menuudvidelse for at kalde den vælger.
 - Valgfri skrivebordsintegration kan ligge i `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.

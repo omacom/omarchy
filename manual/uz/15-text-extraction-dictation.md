@@ -1,45 +1,43 @@
-# Matnni ajratib olish va diktatsiya
+# Matnni ajratib olish va diktant
 
-Matnni yozmasdan olishning ikki yoʻli bor: uni ekrandagi istalgan narsadan chiqarib olish yoki aytib berish.
+Matnni yozmasdan olishning ikki usuli bor: ekrandagi istalgan narsadan uni tortib olish yoki gapirish.
 
 ### Matnni ajratib olish
 
-Ekranda matnni ajratib olinadigan hududni tanlash uchun `Super + Ctrl + Print Screen` tugmalarini bosing. Keyin ochiq kodli OCR (matnni tanib olish) mexanizmi Tesseract oʻsha tanlangan hududni tezda matnga aylantiradi va uni almashish buferiga joylashtiradi. Shundan soʻng siz shunchaki `Super + V` tugmalarini bosib joylashtirasiz. U [suratga olish vositalarining](14-screenshots-recording.md) qolgan qismi bilan birga Omarchy menyusida _Trigger > Capture_ ostida ham bor.
+Matnni ajratib olish uchun ekranda hudud tanlash maqsadida `Super + Ctrl + Print Screen` ni bosing. Ochiq kodli OCR (matnni aniqlash) mexanizmi Tesseract keyin o'sha tanlovni tezda matnga aylantirib, almashuv buferiga joylashtiradi. Keyin qo'yish uchun shunchaki `Super + V` ni bosing. U shuningdek Omarchy menyusidagi _Ishga tushirish > Suratga olish_ ostida, qolgan [suratga olish vositalari](14-screenshots-recording.md) bilan birga joylashgan.
 
-Bu rasmlarning pastki maʼlumotlaridagi manzillarni yoki veb-sayt sarlavhalariga joylashtirilgan telefon raqamlarini olish uchun juda foydali.
+Bu rasm izohlaridagi manzillarni yoki veb-sayt sarlavhalariga joylashtirilgan telefon raqamlarini olish uchun juda qo'l keladi.
 
-![Tanlangan hududdagi matn almashish buferiga nusxalangani tasdiqlovchi bildirishnoma](images/text-extraction.webp)
+![Tanlovdagi matn almashuv buferiga nusxalangani haqidagi bildirishnoma](images/text-extraction.webp)
 
-### Diktatsiya
+### Diktant
 
-`Right Alt` tugmasini bosib turib gapiring, qoʻyib yuborganingizda diktatsiya qilingan matn fokuslangan kiritish maydonida paydo boʻladi. Yoki diktatsiyani boshlash uchun `Alt + Space` tugmalarini bosing va toʻxtatish uchun yana bosing.
+`Right Alt` ni bosib turing va gapiring, aytgan matningiz fokuslangan kiritish maydonida paydo bo'ladi. Yoki diktantni boshlash uchun `Alt + Space` ni bosing va to'xtatish uchun yana bosing.
 
-Toʻrtta diktatsiya backendi (transkripsiyani bajaradigan dasturlar) qoʻllab-quvvatlanadi va bir xil tezkor tugmalar ularning har biri bilan ishlaydi. Omarchy menyusida _Setup > Defaults > Dictation_ orqali bittasini tanlang. Backendni tanlash, agar kerak boʻlsa, uni oʻrnatadi va uni diktatsiya uchun standartga aylantiradi.
+Ikki diktant backendi (transkripsiya qiladigan dasturlar) qo'llab-quvvatlanadi va ikkalasida ham bir xil tezkor tugmalar ishlaydi. Omarchy menyusidagi _Sozlash > Diktant > Mexanizm_ orqali ulardan birini tanlang. Backend tanlanganda, kerak bo'lsa, u o'rnatiladi va diktant uchun standart qilib belgilanadi.
 
 | Backend | Qanday ishlaydi | Sozlamalar |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Yangi oʻrnatishlarda standart boʻlib, oflayn modellarni yuklab olmasdan bulutli qayta ishlashdan foydalanadi | Uning oʻz sozlamalar oynasi bor, unda bulutli yoki mahalliy qayta ishlashni tanlaysiz. U `omarchy update` orqali yangilab turiladi |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | Butunlay sizning mashinangizda ishlaydi, hisob ham, fon xizmati ham kerak emas. 420MB yuklab olinadi. Shuningdek, faqat ingliz tilida \"um\"larni va notoʻgʻri boshlashlarni olib tashlaydi | Sozlaydigan hech narsa yoʻq. U tinglayotgan paytda yuqori panelda mikrofon belgisi koʻrinadi va oyna pastki qismi boʻylab ovozingizga ergashadigan nur koʻrinadi |
-| [Voxtype](https://voxtype.io/) | Sizning mashinangizda ishlaydi. 150MB joy egallaydigan asosiy ingliz modelini yuklaydi | Modelni `voxtype setup model` bilan oʻzgartiring, boshqa sozlamalar esa `~/.config/voxtype/config.toml` da joylashgan |
-| [Hex](https://anoma.ly/hex/) | Sizning mashinangizda ishlaydi. Sozlash paytida nutq modelini yuklab oladi va `hex.service` foydalanuvchi xizmati sifatida ishlaydi | Model va boshqa sozlamalarni oʻzgartirish uchun uning oynasini yuqori paneldagi tray belgisidan oching yoki `hex` ni ishga tushiring |
+| [Superwhisper](https://superwhisper.com/) | Boshqa barcha tillardagi yangi o'rnatishlarda standart variant bo'lib, `Alt + Space` birinchi marta bosilganda o'rnatiladi (65MB yuklab olish). Oflayn model yuklab olishlarisiz bulutli qayta ishlashdan foydalanadi | Bulutli yoki mahalliy qayta ishlashni tanlaydigan o'z sozlamalar oynasi. U `omarchy update` orqali yangilab turiladi |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Arab, xitoy, niderland, ingliz, fransuz, nemis, yunon, italyan, yapon, koreys, polyak, portugal, ispan va vyetnam tillaridagi yangi o'rnatishlarda standart variant bo'lib, ulardan qaysi birida gapirayotganingizni o'zi aniqlaydi. To'liq sizning mashinangizda ishlaydi, hech qanday akkaunt yoki fon xizmati yo'q. 430MB yuklab olish, Intel Panther Lake da esa NPU da ishlagani uchun yana taxminan 440MB. Shuningdek, "um"larni va noto'g'ri boshlangan gaplarni olib tashlaydi | Sozlaydigan hech narsa yo'q. To'xtaganingizda hammasini birdaniga yozadi yoki _Sozlash > Diktant > Jonli_ bilan gapirayotganingizdayoq yozadi. Siz diktant qilayotgan oynadagi nomlar to'g'ri chiqadi, chunki u gapirayotganingizda oynani o'qiydi, hech narsani saqlamaydi va yubormaydi. U xato yozadigan boshqa nomlar va atamalarni _Sozlash > Diktant > So'zlar_ ostida, har birini bitta qatorga yozib, ro'yxat qiling. U tinglayotganida musiqa va videolar to'xtab turadi, yuqori panelda mikrofon belgisi ko'rinadi va oyna pastki qismi bo'ylab tovushingizga ergashib nur taraladi |
 
-Qaysi biri tanlanganini koʻrish uchun `omarchy default dictation` ni ishga tushiring.
+Qaysi biri tanlanganini ko'rish uchun `omarchy default dictation` ni ishga tushiring.
 
-Tugmalar haqida bilish kerak boʻlgan bir nechta narsa:
+Tugmalar haqida bilish kerak bo'lgan bir necha narsa:
 
-- `Right Alt`, boshqa modifikator bilan birga ishlatilganda ham diktatsiyani boshlaydi, shuning uchun Alt kerak boʻlgan tezkor tugmalar uchun `Left Alt` dan foydalaning.
-- `Right Alt` AltGr boʻlgan klaviatura tartiblarida, jumladan siz almashib oʻtadigan tartib shunday boʻlganda ham, diktatsiya qilish uchun uni bir muddat yolgʻiz holda bosib turing. AltGr boshqa tugma bilan birga bosilsa, u hali ham oʻz belgisini yozadi.
-- Superwhisper ni tanlash uning bosib turiladigan tezkor tugmasini oʻchiradi va uning almashtirish tugmasini `Ctrl + Alt + Space` qilib belgilaydi, uni Omarchy ning yozib olish tugmalaridan alohida tutadi. Superwhisper oʻzining kamida bitta yozib olish tezkor tugmasini talab qiladi va uning bekor qilish tezkor tugmasi mavjud boʻlib qoladi. `~/.config/hypr/` da hech qanday Superwhisper konfiguratsiyasi kerak emas.
-- Diktatsiyani `Alt + Space` standart boʻlishidan oldin sozlagan boʻlsangiz, sizda hali ham bosib gapirish uchun `F9` yoki diktatsiyani almashtirish uchun `Super + Ctrl + X` boʻlishi mumkin. Agentlar paneli ham `Super + Ctrl + X` dan foydalanadi. Shu tugmalarni ilovalar va panel uchun boʻshatish maqsadida, _Setup > Keyboard > Keybindings_ ostidagi barcha eski diktatsiya bogʻlanishlarini olib tashlang.
+- `Right Alt` boshqa modifikator bilan birga ishlatilganda ham diktantni boshlaydi, shuning uchun Alt kerak bo'lgan tezkor tugmalar uchun `Left Alt` dan foydalaning.
+- `Right Alt` AltGr bo'lgan klaviatura tartiblarida, shu jumladan siz o'tadigan tartib shunday bo'lganda ham, diktant qilish uchun uni bir lahza o'zi ushlab turing. AltGr boshqa tugma bilan birga bosilsa, u o'z belgisini yozadi.
+- Superwhisper tanlanganda uning o'zining ushlab turish tezkor tugmasi o'chiriladi va o'z almashtirish tugmasi `Ctrl + Alt + Space` qilib belgilanadi, shunday qilib u Omarchy yozuv tugmalaridan alohida saqlanadi. Superwhisper o'zining kamida bitta yozuv tezkor tugmasini talab qiladi va uning bekor qilish tezkor tugmasi mavjud bo'lib qoladi. `~/.config/hypr/` da hech qanday Superwhisper sozlamasi kerak emas.
+- Agar siz diktantni `Alt + Space` standart bo'lishidan oldin sozlagan bo'lsangiz, sizda hali ham bosib gapirish uchun `F9` yoki diktantni yoqish va o'chirish uchun `Super + Ctrl + X` bo'lishi mumkin. Agentlar paneli ham `Super + Ctrl + X` dan foydalanadi. Bu tugmalarni ilovalar va panel uchun bo'shatish uchun _Sozlash > Klaviatura > Tugmalar birikmalari_ ostidagi eski diktant biriktirmalarini olib tashlang.
 
-Oʻzingizning tezkor tugmalaringiz va skriptlaringiz uchun `omarchy dictation start`, `omarchy dictation stop` va `omarchy dictation toggle` dan foydalaning. Tanlangan backend yozib olish va transkripsiyani bajaradi.
+O'z tezkor tugmalaringiz va skriptlaringiz uchun `omarchy dictation start`, `omarchy dictation stop` va `omarchy dictation toggle` dan foydalaning. Tanlangan backend yozib olish va transkripsiyani bajaradi.
 
-### Yana bir backend qoʻshish
+### Yana bir backend qo'shish
 
-Qoʻshimcha backendlar Omarchy ni oʻzgartirmasdan integratsiya qilinishi mumkin:
+Qo'shimcha backendlar Omarchy ni o'zgartirmasdan integratsiya qilinishi mumkin:
 
-- `PATH` da `omarchy-dictation-<backend>` nomli, `start`, `stop` va `toggle` ni qabul qiladigan, tezda qaytadigan va xatolik yuz berganda noldan farqli status qaytaradigan bajariladigan faylni taqdim eting. Provayder boʻsh turgan yoki mavjud boʻlmagan paytda `stop` muvaffaqiyatli tugashi kerak.
-- Sozlash uchun `omarchy-install-dictation-<backend>` ni taqdim eting; `omarchy default dictation <backend>` uni ishga tushiradi. U provayderni sozlaydi va muvaffaqiyatli sozlashdan soʻng `omarchy-dictation-use <backend>` ni chaqiradi, bu avvalgi backendni toʻxtatadi va tanlovni saqlaydi.
+- `PATH` da joylashgan, `start`, `stop` va `toggle` ni qabul qiladigan, tezgina javob qaytaradigan va xatolik yuz berganda nolga teng bo'lmagan holat qaytaradigan `omarchy-dictation-<backend>` nomli bajariladigan faylni taqdim qiling. Provayder bo'sh turgan yoki mavjud bo'lmaganda `stop` muvaffaqiyatli bajarilishi shart.
+- Sozlash uchun `omarchy-install-dictation-<backend>` ni taqdim qiling; `omarchy default dictation <backend>` uni ishga tushiradi. U provayderni sozlaydi va muvaffaqiyatli sozlashdan so'ng `omarchy-dictation-use <backend>` ni chaqiradi, bu avvalgi backendni to'xtatadi va tanlovni saqlaydi.
 - Backend nomlarida kichik harflar, raqamlar va defislardan foydalaniladi.
-- Oʻsha tanlovchini chaqirish uchun Omarchy menyu kengaytmasi orqali Defaults menyusiga yozuv qoʻshing.
+- O'sha tanlovchini chaqirish uchun Omarchy menyu kengaytmasi orqali `setup.dictation.engine` ostiga menyu bandini qo'shing.
 - Ixtiyoriy ish stoli integratsiyasi `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua` da joylashishi mumkin.

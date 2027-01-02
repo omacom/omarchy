@@ -111,6 +111,7 @@ ShellRoot {
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
+  onSessionLockedChanged: if (!sessionLocked) ClockSync.resync()
   property string _sessionLockPublisherId: ""
 
   Timer {
@@ -135,7 +136,7 @@ ShellRoot {
   function applyShellConfig() {
     // Decide which source is canonical: a valid user shell.json overrides
     // defaults entirely; otherwise fall back to defaults. We do not deep-merge.
-    // What the theme sets of the bar, dock and desktop then goes over it.
+    // What the theme sets then goes over it.
     var defaults = Util.isPlainObject(defaultsConfig) ? defaultsConfig : builtinShellConfig
     var user = null
     var userText = userConfigFile.text() || ""
@@ -209,7 +210,7 @@ ShellRoot {
 
   function effectiveBarConfig() {
     var config = shellConfig
-    return config && Util.isPlainObject(config.bar) ? config.bar : builtinShellConfig.bar
+    return config && Util.isPlainObject(config.bar) ? ThemeLayout.styled(config.bar) : builtinShellConfig.bar
   }
 
   readonly property var barConfig: effectiveBarConfig()
@@ -486,12 +487,13 @@ ShellRoot {
     return shell.manifestHasKind(manifest, "bar")
   }
 
-  function publicIdleConfigFor(manifest) {
+  // A clone of the idle or lock plugin sees that plugin's own settings.
+  function publicConfigFor(manifest, name) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
-    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.idle") return ({})
-    var idle = shell.shellConfig && Util.isPlainObject(shell.shellConfig.idle)
-      ? shell.shellConfig.idle : ({})
-    return JSON.parse(JSON.stringify(idle))
+    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy." + name) return ({})
+    var config = shell.shellConfig && Util.isPlainObject(shell.shellConfig[name])
+      ? shell.shellConfig[name] : ({})
+    return JSON.parse(JSON.stringify(config))
   }
 
   function pluginCloneMaySummon(manifest, requestedId) {
@@ -757,7 +759,8 @@ ShellRoot {
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
-      idleConfig: shell.publicIdleConfigFor(manifest),
+      idleConfig: shell.publicConfigFor(manifest, "idle"),
+      lockConfig: shell.publicConfigFor(manifest, "lock"),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -803,7 +806,7 @@ ShellRoot {
       }
     })
     if (!api) return null
-    if (barCapabilities)
+    if (barCapabilities || shell.manifestHasKind(manifest, "service"))
       api.sessionLocked = Qt.binding(function() { return shell.sessionLocked })
 
     var next = ({})
@@ -1026,7 +1029,8 @@ ShellRoot {
       var descriptor = _pluginShellApiDescriptors[shellKey]
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
-      shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
+      shellApi.idleConfig = shell.publicConfigFor(shellManifest, "idle")
+      shellApi.lockConfig = shell.publicConfigFor(shellManifest, "lock")
     }
     for (var entryKey in _pluginBarEntryShellApis)
       _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()
@@ -1333,6 +1337,8 @@ ShellRoot {
     if (!Util.isPlainObject(copy.bar.layout)) copy.bar.layout = {}
     if (!Array.isArray(copy.plugins)) copy.plugins = []
 
+    // A widget saves all its settings, the theme's styles too. Only what differs from those is the user's.
+    var style = (copy.bar.widgets || []).find(widget => widget.id === stripped) || {}
     var sections = Util.barSections
     var foundInLayout = false
     var dirty = false
@@ -1341,7 +1347,7 @@ ShellRoot {
       for (var i = 0; i < arr.length; i++) {
         if (arr[i] && Util.canonicalWidgetId(arr[i].id) === stripped) {
           var next = { id: stripped }
-          for (var k in settings) if (k !== "id") next[k] = settings[k]
+          for (var k in settings) if (k !== "id") next[k] = k in style && settings[k] === style[k] ? arr[i][k] : settings[k]
           if (JSON.stringify(arr[i]) !== JSON.stringify(next)) {
             arr[i] = next
             dirty = true

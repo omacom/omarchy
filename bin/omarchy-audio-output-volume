@@ -72,7 +72,7 @@ if [[ $action == "mute-toggle" ]]; then
   fi
 elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
   direction="${BASH_REMATCH[1]}"
-  step="${BASH_REMATCH[2]}"
+  step=$((10#${BASH_REMATCH[2]}))
 
   if ! read_volume; then
     echo "Could not read volume for $sink." >&2

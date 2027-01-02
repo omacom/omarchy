@@ -10,7 +10,7 @@ The top bar has three sections:
 
 - **Left:** the Omarchy logo (which opens the Omarchy menu) and the workspace indicators.
 - **Center:** the status [indicators](#indicators), the clock, Elsewhen (a world clock), the weather, and an Omarchy update badge.
-- **Right:** the system tray (icons from running apps), the keyboard layout, agents, bluetooth, audio, network, display, and power.
+- **Right:** the system tray (icons from running apps), the keyboard layout, agents, bluetooth, audio, network, display, and power. When several people [share the computer](49-security.md#sharing-a-computer), there is an icon for switching between them at the end.
 
 ![The left of the top bar: the Omarchy logo and the workspace numbers](images/top-bar-left.webp)
 ![The center of the top bar: status indicators, the clock, the world clock, and the weather](images/top-bar-center.webp)
@@ -187,6 +187,12 @@ The Omarchy menu can carry a word beside its logo, such as Start:
 
 ```bash
 omarchy bar set omarchy.menu label Start
+```
+
+The menu opens in the middle of the screen. To have it open against its button instead, as a start menu does:
+
+```bash
+omarchy bar set omarchy.menu attached true --json
 ```
 
 ## Hiding the bar
