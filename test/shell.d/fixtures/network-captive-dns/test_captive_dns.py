@@ -128,6 +128,28 @@ class CaptiveDnsTests(unittest.TestCase):
     self.assertTrue((self.state / "wlan0").is_file())
     self.assertEqual(detached, [["nmcli", "networking", "connectivity", "check"]])
 
+  def test_up_checks_only_the_joined_link_before_networkmanager_has_an_answer(self):
+    def fake_run(argv, check=False):
+      if "DEVICE,TYPE,STATE,IP4-CONNECTIVITY,IP6-CONNECTIVITY" in argv:
+        return mock.Mock(returncode=0, stdout=status)
+      return mock.Mock(returncode=0, stdout="IP4.GATEWAY:192.168.77.1\nDHCP4.OPTION[1]:domain_name_servers = 192.168.77.1\n")
+
+    for status, pinned_answers, expected in (
+      ("wlan0:wifi:connected:none:none\neth0:ethernet:connected:limited:none\n", False, ["wlan0"]),
+      ("wlan0:wifi:connected:none:none\n", True, []),
+      ("wlan0:wifi:connected:full:full\n", False, []),
+    ):
+      with (
+        self.subTest(status=status, pinned_answers=pinned_answers),
+        mock.patch.object(mod, "resolved_active", return_value=True),
+        mock.patch.object(mod, "probe_pinned_servers", return_value=pinned_answers),
+        mock.patch.object(mod, "run_cmd", side_effect=fake_run),
+        mock.patch.object(mod, "apply_dhcp_dns", return_value=True) as apply_mock,
+        mock.patch.object(mod, "spawn_detached"),
+      ):
+        mod.main(["helper", "wlan0", "up"])
+      self.assertEqual([call.args[0] for call in apply_mock.call_args_list], expected)
+
   def test_limited_with_working_pinned_dns_does_nothing(self):
     with (
       mock.patch.object(mod, "resolved_active", return_value=True),
@@ -224,6 +246,35 @@ class CaptiveDnsTests(unittest.TestCase):
     self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
     self.assertFalse((self.state / "wlan0").exists())
     self.assertEqual(mod.active_markers(), [])
+
+  def test_link_that_signs_in_beside_a_full_one_gets_pinned_dns_back(self):
+    wlan0 = "none"
+    detached = []
+
+    def fake_run(argv, check=False):
+      if "DEVICE,TYPE,STATE,IP4-CONNECTIVITY,IP6-CONNECTIVITY" in argv:
+        return mock.Mock(returncode=0, stdout=f"eth0:ethernet:connected:full:none\nwlan0:wifi:connected:{wlan0}:none\n")
+      if argv[-1] == "connectivity":
+        return mock.Mock(returncode=0, stdout="full\n")
+      return mock.Mock(returncode=0, stdout="IP4.GATEWAY:192.168.77.1\nDHCP4.OPTION[1]:domain_name_servers = 192.168.77.1\n")
+
+    def sign_in_later(delay):
+      nonlocal wlan0
+      wlan0 = "full" if delay == 60 else "portal"
+
+    with (
+      mock.patch.object(mod, "resolved_active", return_value=True),
+      mock.patch.object(mod, "probe_pinned_servers", side_effect=lambda servers, dev: wlan0 == "full"),
+      mock.patch.object(mod.time, "sleep", side_effect=sign_in_later),
+      mock.patch.object(mod, "run_cmd", side_effect=fake_run),
+      mock.patch.object(mod, "spawn_detached", side_effect=detached.append),
+    ):
+      mod.main(["helper", "wlan0", "up"])
+      self.assertTrue((self.state / "wlan0").is_file())
+      self.assertEqual(detached[-1][-1], "recover")
+      mod.recover_pinned_dns(backoff=(5,), poll_interval=60)
+
+    self.assertFalse((self.state / "wlan0").exists())
 
   def test_recover_exits_when_link_marker_disappears(self):
     self.state.mkdir(parents=True)
