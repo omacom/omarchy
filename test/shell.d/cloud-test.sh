@@ -15,12 +15,7 @@ trap 'rm -rf "$test_tmp"' EXIT
 #   launches omarchy-launch-shell (Quickshell), skips desktop power/drive/prewarm hooks.
 # - Desktop: ignores Cloud overrides.
 run_cloud_lua() {
-  # Each simulated login gets its own Hyprland instance signature.
-  local instance="cloud-$1-tiny-$2"
-  mkdir -p "$test_tmp/runtime/hypr/$instance"
-  XDG_RUNTIME_DIR="$test_tmp/runtime" HYPRLAND_INSTANCE_SIGNATURE="$instance" \
-    WAYLAND_DISPLAY=wayland-1 PATH="$ROOT/bin:$PATH" \
-    OMARCHY_CLOUD=$1 OMARCHY_TINY=$2 OMARCHY_CLOUD_OUTPUT=$3 \
+  WAYLAND_DISPLAY=wayland-1 OMARCHY_CLOUD=$1 OMARCHY_TINY=$2 OMARCHY_CLOUD_OUTPUT=$3 \
     OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local monitors, envs, ran, start_fns, configs, bindings = {}, {}, {}, {}, {}, {}
