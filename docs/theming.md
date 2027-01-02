@@ -226,6 +226,8 @@ The `frame_` keys work in every [surface section](#surface-sections) with a bord
 | `corner` | A small clock and the date in the bottom left corner, or the right one in a right-to-left language |
 | `splash` | The drive unlock screen: the theme's `splash/unlock.png`, or the Omarchy logo, on its splash background, with no wallpaper |
 
+Omarchy XP also sets `welcome = true` in `[lock]`. Together with `layout = "splash"` and a `splash/unlock.png`, this puts the picture beside the account and password field on a blue Welcome screen. It also selects that layout for the [login screen](boot-splash.md) when the administrator applies the theme. The drive unlock screen keeps its usual layout.
+
 ```toml
 [lock]
 layout = "clock"

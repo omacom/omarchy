@@ -578,6 +578,7 @@ def layout_json(document, directory):
     }, "osd")
     lock = checked(document.get("lock", {}), {
         "layout": text("field|clock|corner|splash", '"field", "clock", "corner" or "splash"'), "blur": boolean,
+        "welcome": boolean,
         # A stranger can read the lock screen, so it doesn't say what is playing.
         **place, "widgets": listed("lock.widgets", ("clock", "date", "picture"), widget),
     }, "lock")

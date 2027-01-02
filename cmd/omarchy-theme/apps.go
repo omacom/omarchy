@@ -6,6 +6,7 @@ import (
 	"compress/zlib"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -943,7 +944,7 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 			pictureErr = err
 		}
 		last := filepath.Join(filepath.Dir(systemCopy), screen+"-picture")
-		if isRegularFile(last) || isRegularFile(last+".png") {
+		if isRegularFile(last) || isRegularFile(last+".png") || (screen == "unlock" && isRegularFile(filepath.Join(filepath.Dir(systemCopy), "unlock-layout"))) {
 			if err := setPicture(); err != nil {
 				fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash: cannot take the last %s picture away: %v\n", screen, err)
 				pictureErr = err
@@ -986,6 +987,42 @@ const (
 
 var qoiEndMarker = [8]byte{0, 0, 0, 0, 0, 0, 0, 1}
 
+// Only the login screen needs a layout. Its optional tag travels with the
+// unlock picture and is stripped before the validated payload reaches boot.
+const welcomeTag = "welcome\n"
+
+func tagUnlockPicture(payload []byte, config []byte) []byte {
+	var settings struct {
+		Lock struct {
+			Layout  string
+			Welcome bool
+		}
+	}
+	if json.Unmarshal(config, &settings) == nil && settings.Lock.Layout == "splash" && settings.Lock.Welcome {
+		return append([]byte(welcomeTag), payload...)
+	}
+	return payload
+}
+
+func readSplashPicture(r io.Reader, shutdown bool) ([]byte, []byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, splashMaxBytes+int64(len(welcomeTag))+1))
+	if err != nil {
+		return nil, nil, err
+	}
+	var layout []byte
+	if !shutdown && bytes.HasPrefix(data, []byte(welcomeTag)) {
+		layout = []byte(welcomeTag)
+		data = data[len(welcomeTag):]
+		if len(data) == 0 {
+			return nil, nil, errors.New("missing welcome picture")
+		}
+	}
+	if len(data) > splashMaxBytes {
+		return nil, nil, errors.New("not a picture")
+	}
+	return data, layout, nil
+}
+
 // cmdSetSplashPicture decodes a theme's image as the user, and hands root only
 // a validated pixel-art grid or RGB QOI payload on stdin, to check and write as
 // a PNG of its own making. No PNG is decoded as root, and no path crosses over.
@@ -1008,6 +1045,10 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 			if payload, err = splashPictureEncode(args[1], args[2], shutdown); err != nil {
 				return err
 			}
+			if !shutdown {
+				config, _ := os.ReadFile(filepath.Join(currentThemeDir(), "unpacked", "shell.json"))
+				payload = tagUnlockPicture(payload, config)
+			}
 		}
 		cmd := exec.Command("sudo", packagedPath, args[0])
 		cmd.Stdin = bytes.NewReader(payload)
@@ -1015,12 +1056,9 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 		return cmd.Run()
 	}
 
-	payload, err := io.ReadAll(io.LimitReader(cio.stdin, splashMaxBytes+1))
+	payload, layout, err := readSplashPicture(cio.stdin, shutdown)
 	if err != nil {
 		return err
-	}
-	if len(payload) > splashMaxBytes {
-		return errors.New("not a picture")
 	}
 	// The picture, and for the shutdown screen its next frames.
 	pictures := make([][]byte, splashMaxFrames)
@@ -1057,6 +1095,9 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 		if err := writeOrRemove(splashFramePath(dest+".png", i), picture); err != nil {
 			return err
 		}
+	}
+	if !shutdown {
+		return writeOrRemove(filepath.Join(systemDir, "unlock-layout"), layout)
 	}
 	return nil
 }

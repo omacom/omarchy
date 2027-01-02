@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.xp-start",
+  "name": "XP Start",
+  "author": "Omarchy",
+  "version": "1.0.0",
+  "description": "Two-column Start menu and Quick Launch for Omarchy XP",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "XpStart.qml"
+  },
+  "barWidget": {
+    "displayName": "XP Start",
+    "description": "Two-column Start menu and Quick Launch for Omarchy XP",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  },
+  "omarchy": {
+    "clonePaths": [
+      {
+        "source": "OpenWindows.qml",
+        "target": "OpenWindows.qml"
+      },
+      {
+        "source": "xpstart",
+        "target": "xpstart"
+      }
+    ]
+  }
+}

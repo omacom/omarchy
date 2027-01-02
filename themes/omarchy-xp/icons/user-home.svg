@@ -1,5 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
-  <title>Documents</title>
-  <defs><radialGradient id="sh" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="pap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe5ee"/></linearGradient><linearGradient id="fb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7d978"/><stop offset="1" stop-color="#dda433"/></linearGradient><linearGradient id="ff" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7c4"/><stop offset="0.5" stop-color="#ffe28a"/><stop offset="1" stop-color="#f3bd45"/></linearGradient></defs>
-  <ellipse cx="64" cy="117" rx="50" ry="7" fill="url(#sh)"/><path d="M12 30q0-8 8-8h28q5 0 8 5l3 5h49q8 0 8 8v62q0 8-8 8H20q-8 0-8-8z" fill="url(#fb)" stroke="#a87718"/><g transform="rotate(-4 64 40)"><rect x="28" y="12" width="66" height="50" rx="2" fill="url(#pap)" stroke="#9aa3b0"/><rect x="36" y="21" width="44" height="3" rx="1.5" fill="#8b97a8" /><rect x="36" y="29" width="50" height="3" rx="1.5" fill="#b4bdc9" /><rect x="36" y="37" width="38" height="3" rx="1.5" fill="#b4bdc9" /></g><path d="M10 52q0-7 7-7h94q7 0 7 7l-2 51q0 7-7 7H19q-7 0-7-7z" fill="url(#ff)" stroke="#b9861f"/><path d="M12.500 53q0-5.500 5.500-5.500h92q5.500 0 5.500 5.500l-.5 18Q64 84 13 71z" fill="#fff" fill-opacity=".38"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+<radialGradient id="shade" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#0b133f" stop-opacity=".48"/><stop offset="50%" stop-color="#111a45" stop-opacity=".28"/><stop offset="100%" stop-color="#0c103a" stop-opacity="0"/></radialGradient>
+<linearGradient id="folderBack" x2="0%" y2="100%"><stop offset="0%" stop-color="#fff9c6" stop-opacity="1"/><stop offset="25%" stop-color="#ffeb96" stop-opacity="1"/><stop offset="50%" stop-color="#f4c258" stop-opacity="1"/><stop offset="75%" stop-color="#da971e" stop-opacity="1"/><stop offset="100%" stop-color="#b27614" stop-opacity="1"/></linearGradient>
+<linearGradient id="folderFace" x2="78%" y2="100%"><stop offset="0%" stop-color="#fffffa" stop-opacity="1"/><stop offset="20%" stop-color="#fffed4" stop-opacity="1"/><stop offset="40%" stop-color="#fff6a8" stop-opacity="1"/><stop offset="60%" stop-color="#ffe57b" stop-opacity="1"/><stop offset="80%" stop-color="#fbc448" stop-opacity="1"/><stop offset="100%" stop-color="#f2ad24" stop-opacity="1"/></linearGradient>
+<linearGradient id="folderLip" x2="78%" y2="100%"><stop offset="0%" stop-color="#ffed99" stop-opacity="1"/><stop offset="33.3333%" stop-color="#fadc76" stop-opacity="1"/><stop offset="66.6667%" stop-color="#e0a130" stop-opacity="1"/><stop offset="100%" stop-color="#aa7013" stop-opacity="1"/></linearGradient>
+<linearGradient id="folderSpine" x2="100%" y2="0%"><stop offset="0%" stop-color="#bb7d1d" stop-opacity="1"/><stop offset="33.3333%" stop-color="#e5a82f" stop-opacity="1"/><stop offset="66.6667%" stop-color="#f8c551" stop-opacity="1"/><stop offset="100%" stop-color="#c58414" stop-opacity="1"/></linearGradient>
+</defs>
+<ellipse cx="33" cy="53" rx="30" ry="7" fill="url(#shade)"/>
+<path d="M7 56L5 16Q5 11 9 10L21 8Q25 7 27 10L30 13L51 10Q54 10 54 14L52 46L9 58Z" fill="url(#folderBack)" stroke="#bc8b2c" stroke-width="1"/>
+<path d="M6.5 31L6.5 16Q6.5 12 10 11L22 9.5Q24 9 26 11L29 14L51 11.5" fill="none" stroke="#fffde1" stroke-width="1.45"/>
+<path d="M6 21L54 13L52 46L8 57Z" fill="url(#folderLip)"/>
+<path d="M6 27Q6 22 12 20L48 13L13 24L7 56Z" fill="#bd7615" opacity="0.6"/>
+<path d="M7 56L57 13Q62 13 60 20L56 46Q56 49 51 50L11 60Q6 61 7 56Z" fill="url(#folderSpine)" stroke="#9e6616" stroke-width="1"/>
+<path d="M6.5 56L8 27Q9 23 13 22L24 20Q27 20 29 17L31 16L55 12Q60 11 59 16L55 46Q55 48 52 49L10 59Q7 60 7 56Z" fill="url(#folderFace)" stroke="#c08826" stroke-width="1"/>
+<path d="M8.2 55L9.5 27Q10.5 24 14 23L24 21Q28 21 31 17.5L55 13.5Q58 13 57.5 16" fill="none" stroke="#ffffff" stroke-width="1.3"/>
+<path d="M10 57.5L52 47.5Q54 47 54 44" fill="none" stroke="#ffe192" stroke-width="1.25"/>
+<path d="M8.2 56L8.7 48" fill="none" stroke="#fff7b2" stroke-width="1.1"/>
 </svg>

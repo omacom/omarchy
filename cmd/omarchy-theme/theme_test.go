@@ -1963,6 +1963,38 @@ func TestResolveESPAndWriteCredentials(t *testing.T) {
 	}
 }
 
+func TestSplashWelcomeLayout(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "unlock-layout")
+	picture := encodeQOI(1, 1, []byte{10, 20, 30})
+	for _, tc := range []struct {
+		config  string
+		welcome bool
+	}{
+		{`{"lock":{"layout":"splash","welcome":true}}`, true},
+		{`{"lock":{"layout":"splash"}}`, false},
+		{`{"lock":{"layout":"field","welcome":true}}`, false},
+		{`{"lock":{"layout":"splash","welcome":"anything"}}`, false},
+	} {
+		request := tagUnlockPicture(picture, []byte(tc.config))
+		payload, layout, err := readSplashPicture(bytes.NewReader(request), false)
+		if err != nil || !bytes.Equal(payload, picture) {
+			t.Fatalf("boot picture changed: %v", err)
+		}
+		if err := writeOrRemove(path, layout); err != nil {
+			t.Fatal(err)
+		}
+		if fileExists(path) != tc.welcome || tc.welcome && readTrimmed(path) != "welcome" {
+			t.Fatalf("wrong login layout for %s", tc.config)
+		}
+	}
+	for _, request := range [][]byte{[]byte(welcomeTag), append([]byte(welcomeTag), make([]byte, splashMaxBytes+1)...)} {
+		if _, _, err := readSplashPicture(bytes.NewReader(request), false); err == nil {
+			t.Fatal("accepted a missing or oversized picture")
+		}
+	}
+}
+
 func TestSplashPictureQOIRoundTripAndValidation(t *testing.T) {
 	// Exercise every QOI opcode: RUN, INDEX, DIFF, LUMA, and literal RGB.
 	w, h := 40, 20
