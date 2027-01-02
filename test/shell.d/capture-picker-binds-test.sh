@@ -20,8 +20,8 @@ local function unbind(keys)
   end
 end
 
-local function bind(keys)
-  local keybind = { keys = keys, enabled = true }
+local function bind(keys, action)
+  local keybind = { keys = keys, action = action, enabled = true }
 
   -- Hyprland's methods crash on an expired handle; only tostring() reports it.
   local function live(self)
@@ -58,29 +58,36 @@ dofile(os.getenv("ROOT") .. "/default/hypr/bindings/utilities.lua")
 
 local user = bind("CTRL + TAB")
 
-local function enabled_picker_binds()
-  local count = 0
+local function check_picker_binds(enabled)
+  local actions = {}
   for _, keybind in ipairs(binds) do
-    if keybind ~= user and keybind.enabled then
-      count = count + 1
+    if keybind ~= user then
+      assert(keybind.enabled == enabled, "wrong picker state for " .. keybind.keys)
+      assert(not actions[keybind.keys], "duplicate picker bind for " .. keybind.keys)
+      actions[keybind.keys] = keybind.action
     end
   end
-  return count
+  if enabled then
+    assert(actions.TAB and actions["CTRL + TAB"], "the picker binds both directions")
+    assert(actions.RETURN and actions.KP_Enter == actions.RETURN, "keypad Enter captures the window like Enter")
+    assert(actions["CTRL + RETURN"] and actions["CTRL + KP_Enter"] == actions["CTRL + RETURN"], "Ctrl with either Enter captures the screen")
+  end
 end
 
 local function use_picker()
   handlers["layer.opened"]({ namespace = "selection" })
   handlers["layer.opened"]({ namespace = "selection" })
-  assert(enabled_picker_binds() == 8, "the picker enables its eight binds while open")
+  check_picker_binds(true)
 
   handlers["layer.closed"]({ namespace = "selection" })
-  assert(enabled_picker_binds() == 8, "the picker keeps its binds while a layer is still open")
+  check_picker_binds(true)
 
   handlers["layer.closed"]({ namespace = "selection" })
-  assert(enabled_picker_binds() == 0, "the picker disables its binds once every layer closes")
+  check_picker_binds(false)
 end
 
 use_picker()
+local total = #binds
 use_picker()
 
 local kept = false
@@ -88,16 +95,16 @@ for _, keybind in ipairs(binds) do
   kept = kept or keybind == user
 end
 assert(kept and user.enabled, "the user's own CTRL + TAB survives the picker")
-assert(#binds == 9, "the picker reuses its binds rather than adding more each time")
+assert(#binds == total, "the picker reuses its binds rather than adding more each time")
 
 hl.unbind("TAB")
 use_picker()
-assert(#binds == 9, "the picker binds a chord again after something else unbinds it")
+assert(#binds == total, "the picker binds a chord again after something else unbinds it")
 
 handlers["layer.opened"]({ namespace = "selection" })
 hl.unbind("RETURN")
 handlers["layer.closed"]({ namespace = "selection" })
-assert(enabled_picker_binds() == 0, "the picker closes cleanly after a chord is unbound while open")
+check_picker_binds(false)
 LUA
 
 pass "screenshot picker leaves the user's binds on its keys alone"
