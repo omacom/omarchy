@@ -1,0 +1,10 @@
+[Unit]
+Description=Apply AC/battery power tuning for HP EliteBook 840 14 inch G10
+After=systemd-tmpfiles-setup.service systemd-udev-settle.service thermald.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-apply-hp-elitebook-840-g10-power auto
+
+[Install]
+WantedBy=multi-user.target

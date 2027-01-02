@@ -1,0 +1,98 @@
+#!/bin/bash
+
+# omarchy:summary=Apply AC/battery power tuning for HP EliteBook 840 14 inch G10
+# omarchy:args=[auto|ac|battery]
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+usage() {
+  echo "Usage: $(basename "$0") [auto|ac|battery]" >&2
+  exit 2
+}
+
+(( $# <= 1 )) || usage
+
+mode="${1:-auto}"
+case "$mode" in
+  auto | ac | battery) ;;
+  *) usage ;;
+esac
+
+if (( EUID == 0 )); then
+  sysfs=/sys
+  procfs=/proc
+  lock_file=/run/omarchy-hp-elitebook-840-g10-power.lock
+else
+  sysfs=${OMARCHY_HP_ELITEBOOK_840_G10_SYSFS:-/sys}
+  procfs=${OMARCHY_HP_ELITEBOOK_840_G10_PROCFS:-/proc}
+  lock_file=${OMARCHY_HP_ELITEBOOK_840_G10_LOCK:-}
+fi
+
+dmi_dir="$sysfs/class/dmi/id"
+if [[ ! -r $dmi_dir/sys_vendor || $(<"$dmi_dir/sys_vendor") != "HP" ]] ||
+  [[ ! -r $dmi_dir/board_name || $(<"$dmi_dir/board_name") != "8B41" ]] ||
+  [[ ! -r $dmi_dir/product_name || $(<"$dmi_dir/product_name") != *"EliteBook 840 14 inch G10"* ]]; then
+  exit 0
+fi
+
+if [[ -n $lock_file ]]; then
+  exec 9>"$lock_file"
+  flock 9
+fi
+
+write_if_writable() {
+  local path=$1 value=$2
+  if [[ $mode == "battery" ]]; then
+    value=$3
+  fi
+  if [[ -w $path ]]; then
+    printf '%s\n' "$value" >"$path" 2>/dev/null || true
+  fi
+}
+
+is_on_ac() {
+  local ps type scope
+
+  for ps in "$sysfs/class/power_supply"/*; do
+    [[ -r $ps/type ]] || continue
+    type=$(<"$ps/type")
+    scope=""
+    [[ -r $ps/scope ]] && scope=$(<"$ps/scope")
+    [[ $scope != "Device" ]] || continue
+
+    if [[ $type == "Mains" || $type == USB* ]]; then
+      if [[ -r $ps/online && $(<"$ps/online") == "1" ]]; then
+        return 0
+      fi
+    fi
+  done
+  return 1
+}
+
+shopt -s nullglob
+if [[ $mode == "auto" ]]; then
+  if is_on_ac; then
+    mode="ac"
+  else
+    mode="battery"
+  fi
+fi
+
+# Each setting lists the AC value first, then the battery value.
+write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" 30000000 15000000
+write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_1_power_limit_uw" 64000000 28000000
+write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_0_power_limit_uw" 25000000 15000000
+write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_1_power_limit_uw" 60000000 28000000
+
+write_if_writable "$sysfs/devices/system/cpu/intel_pstate/hwp_dynamic_boost" 1 0
+
+for nvme in "$sysfs/class/nvme"/nvme*/power/pm_qos_latency_tolerance_us; do
+  write_if_writable "$nvme" 15000 100000
+done
+
+write_if_writable "$sysfs/module/pcie_aspm/parameters/policy" default powersupersave
+write_if_writable "$sysfs/bus/pci/devices/0000:00:1f.3/power/autosuspend_delay_ms" 2000 1000
+write_if_writable "$sysfs/module/snd_hda_intel/parameters/power_save" 10 1
+write_if_writable "$procfs/sys/vm/dirty_writeback_centisecs" 1500 3000
