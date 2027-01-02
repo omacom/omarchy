@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -182,6 +183,15 @@ func currentThemeDir() string {
 
 func nextThemeDir() string {
 	return filepath.Join(currentStateDir(), "next-theme")
+}
+
+// Match filenames without treating brackets or wildcards in the directory as a pattern.
+func globIn(dir, pattern string) []string {
+	names, _ := fs.Glob(os.DirFS(dir), pattern)
+	for i, name := range names {
+		names[i] = filepath.Join(dir, name)
+	}
+	return names
 }
 
 func isRegularFile(path string) bool {

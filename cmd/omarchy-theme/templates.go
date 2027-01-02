@@ -56,11 +56,11 @@ func cmdTemplates(args []string, cio cmdIO) error {
 				for k, v := range roles {
 					colors[k] = v
 				}
-				templateFiles, _ = filepath.Glob(filepath.Join(iconSetDir, "*.svg.tpl"))
+				templateFiles = globIn(iconSetDir, "*.svg.tpl")
 			}
 		} else {
-			userTpls, _ := filepath.Glob(filepath.Join(homeDir(), ".config/omarchy/themed", "*.tpl"))
-			builtinTpls, _ := filepath.Glob(filepath.Join(omarchyPath(), "default/themed", "*.tpl"))
+			userTpls := globIn(filepath.Join(homeDir(), ".config/omarchy/themed"), "*.tpl")
+			builtinTpls := globIn(filepath.Join(omarchyPath(), "default/themed"), "*.tpl")
 			templateFiles = append(userTpls, builtinTpls...)
 		}
 
@@ -320,7 +320,7 @@ func shellGradientValue(colors map[string]string, key, fallback string) string {
 // templates set. TOML takes no section twice, so there it goes into the section
 // it belongs in.
 func applyThemeToml(dir string) error {
-	settings, _ := filepath.Glob(filepath.Join(dir, "unpacked/settings/*"))
+	settings := globIn(filepath.Join(dir, "unpacked/settings"), "*")
 	for _, path := range settings {
 		add, err := os.ReadFile(path)
 		if err != nil {
@@ -390,7 +390,7 @@ func mergeToml(base, add string) string {
 // --- Shell section overrides (shell.<section>.toml -> shell.toml) ---
 
 func applyShellSectionOverrides(dir string) error {
-	overrides, _ := filepath.Glob(filepath.Join(dir, "shell.*.toml"))
+	overrides := globIn(dir, "shell.*.toml")
 	for _, override := range overrides {
 		if err := applyShellSectionOverride(dir, override); err != nil {
 			return err

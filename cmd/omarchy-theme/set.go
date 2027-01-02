@@ -336,7 +336,7 @@ func cmdSet(args []string, cio cmdIO) error {
 // when the theme goes. A theme's own shell.toml may be a link, which is replaced
 // rather than written through.
 func keepThemeFonts(dir string) error {
-	files, _ := filepath.Glob(filepath.Join(dir, "fonts", "*"))
+	files := globIn(filepath.Join(dir, "fonts"), "*")
 	if len(files) == 0 {
 		return nil
 	}

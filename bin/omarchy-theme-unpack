@@ -521,8 +521,8 @@ def listed(section, ids, settings):
 
 
 def layout_json(document, directory):
-    manifests = [json.load(open(path, encoding="utf-8"))
-                 for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True)]
+    manifests = [json.load(open(os.path.join(OMARCHY_PATH, path), encoding="utf-8"))
+                 for path in glob.glob("shell/plugins/**/*manifest.json", root_dir=OMARCHY_PATH, recursive=True)]
     widgets = listed("bar", [manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]], {
         "app": text("start|end", '"start" or "end"'),
         "mark": text("text|accent|theme", '"text", "accent" or "theme"'),
@@ -699,8 +699,8 @@ def read_colors(path, which):
 
 # Everything Omarchy generates, it generates from theme.toml alone.
 def remove_older_files(directory):
-    generated = {os.path.basename(path)[:-4] for path in glob.glob(f"{OMARCHY_PATH}/default/themed/*.tpl")}
-    generated |= {os.path.basename(path) for path in glob.glob(f"{directory}/shell.*.toml")}
+    generated = {name[:-4] for name in glob.glob("*.tpl", root_dir=f"{OMARCHY_PATH}/default/themed")}
+    generated.update(glob.glob("shell.*.toml", root_dir=directory))
     generated |= {"vscode.json", "light.mode", "colors.toml"}
     for name in generated:
         if os.path.lexists(f"{directory}/{name}"):

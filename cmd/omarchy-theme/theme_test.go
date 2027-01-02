@@ -1340,7 +1340,7 @@ func TestSplashIconAndRetroarchAndTinyHelpers(t *testing.T) {
 // symlink replacement/fallback restoration, and icons.revision updates.
 func TestSetIconsAtomicPublishAndLinks(t *testing.T) {
 	tmp := t.TempDir()
-	home := filepath.Join(tmp, "home")
+	home := filepath.Join(tmp, "home [1]")
 	omarchy := filepath.Join(tmp, "omarchy")
 	stubDir := filepath.Join(tmp, "bin")
 
@@ -1348,9 +1348,12 @@ func TestSetIconsAtomicPublishAndLinks(t *testing.T) {
 	iconSet := filepath.Join(omarchy, "icons/demo")
 	fallbacks := filepath.Join(home, ".local/state/omarchy/agent-local/icons")
 	linksDir := filepath.Join(home, ".local/share/icons/hicolor/scalable/apps")
-	for _, d := range []string{themeDir, iconSet, fallbacks, linksDir, stubDir} {
+	// Glob syntax in HOME must not let stale icon removal reach another profile.
+	neighbor := filepath.Join(tmp, "home 1/.local/state/omarchy/current/icons/keep.svg")
+	for _, d := range []string{themeDir, iconSet, fallbacks, linksDir, stubDir, filepath.Dir(neighbor)} {
 		os.MkdirAll(d, 0o755)
 	}
+	os.WriteFile(neighbor, []byte("<svg/>"), 0o644)
 	os.WriteFile(filepath.Join(themeDir, "colors.toml"), []byte("background = \"#1a1b26\"\nforeground = \"#a9b1d6\"\naccent = \"#7aa2f7\"\n"), 0o644)
 	os.WriteFile(filepath.Join(iconSet, "app.svg.tpl"), []byte(`<svg fill="{{ icon_main }}"/>`), 0o644)
 	fallbackIcon := filepath.Join(fallbacks, "app.svg")
@@ -1370,6 +1373,9 @@ func TestSetIconsAtomicPublishAndLinks(t *testing.T) {
 	// 1. Render "demo" set: replaces fallback link with themed icon link and writes icons.revision.
 	if err := cmdSetIcons(nil, cmdIO{stdout: io.Discard, stderr: io.Discard}); err != nil {
 		t.Fatalf("cmdSetIcons(demo): %v", err)
+	}
+	if !isRegularFile(neighbor) {
+		t.Fatal("removed an icon from another profile")
 	}
 	published := filepath.Join(home, ".local/state/omarchy/current/icons/app.svg")
 	if target, err := os.Readlink(filepath.Join(linksDir, "app.svg")); err != nil || target != published {
