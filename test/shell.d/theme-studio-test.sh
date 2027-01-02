@@ -220,6 +220,43 @@ try {
   assert.deepEqual(Object.keys((await state()).find(t => t.name === 'plain').modes), ['dark']);
   fs.rmSync(plain, { recursive: true });
 
+  // A titlebar uses a different face of the same collection from the terminal.
+  const decorated = path.join(themes, 'decorated');
+  fs.mkdirSync(path.join(decorated, 'fonts'), { recursive: true });
+  fs.cpSync(path.join(root, 'themes/omadore-64/fonts/omadore.ttc'), path.join(decorated, 'fonts/faces.ttc'));
+  fs.mkdirSync(path.join(decorated, 'art'));
+  const frame = path.join(decorated, 'art/frame.svg');
+  fs.writeFileSync(frame, '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>');
+  fs.writeFileSync(path.join(decorated, 'theme.toml'), `[colors]
+background = "#101010"
+foreground = "#eeeeee"
+[terminal]
+font = "Omadore 80"
+[windows.titlebar]
+font = "Omadore 64"
+[windows.frame]
+image = "art/frame.svg"
+`);
+  const parts = async () => (await state()).find(t => t.name === 'decorated')?.windowAssets.dark;
+  await until(parts);
+  const assets = await parts();
+  const face = async url => {
+    const response = await fetch(ready.shellOrigin + url, { headers });
+    assert.equal(response.status, 200);
+    return Buffer.from(await response.arrayBuffer()).readUInt32BE(12);
+  };
+  assert.notEqual(await face(assets.titleFont), await face(assets.terminalFont));
+  assert.equal((await fetch(ready.shellOrigin + assets.frame)).status, 403);
+  assert.equal((await request('GET', assets.frame)).status, 200);
+  assert.equal((await request('GET', assets.frame.replace('mode=dark', 'mode=light'))).status, 404);
+  fs.appendFileSync(frame, '\n');
+  assert.equal((await request('GET', assets.frame)).status, 404, 'old artwork expires');
+  const fresh = await parts();
+  fs.renameSync(path.dirname(frame), path.join(decorated, 'old'));
+  fs.symlinkSync('old', path.dirname(frame));
+  assert.equal((await request('GET', fresh.frame)).status, 404, 'a parent folder cannot be a link');
+  fs.rmSync(decorated, { recursive: true });
+
   // A full theme: both modes, each with its wallpapers, and settings that change
   // where the file has them, comments and all.
   const full = path.join(themes, 'full');

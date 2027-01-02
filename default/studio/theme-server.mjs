@@ -159,6 +159,87 @@ function listWallpapers(slug, mode) {
   return [...shown.keys()].sort().map(name => shown.get(name));
 }
 
+// Titles and terminals name a family. A theme can put both families in
+// one collection, as Omadore 64 does. Scan once per revision of its fonts.
+const windowFonts = new Map();
+function fontFamilies(dir) {
+  const folder = isContainedDir(dir, 'fonts');
+  if (!folder) return;
+  try {
+    const files = new Map();
+    for (const name of fs.readdirSync(folder)) {
+      if (!/\.(ttf|otf|ttc)$/i.test(name) || /[\t\r\n]/.test(name)) continue;
+      const file = path.join(folder, name);
+      const stat = fs.lstatSync(file);
+      if (stat.isFile() && stat.size && stat.size <= 16 * 1024 * 1024) files.set(file, stat.ctimeMs);
+    }
+    if (!files.size) return;
+    const key = JSON.stringify([...files]);
+    if (windowFonts.get(dir)?.key !== key) {
+      const faces = new Map();
+      windowFonts.set(dir, { key, faces });
+      const scan = execFileSync('fc-scan', ['--format', '%{file}\\t%{index}\\t%{family[0]}\\t%{style[0]}\\n', ...files.keys()],
+        { encoding: 'utf8', timeout: 1000, stdio: ['ignore', 'pipe', 'ignore'] });
+      for (const line of scan.split('\n')) {
+        const [file, index, name, style] = line.split('\t');
+        if (!name || !files.has(file) || !/^\d+$/.test(index)) continue;
+        if (!faces.has(name) || style === 'Regular') faces.set(name, { file, index: Number(index) });
+      }
+    }
+    return windowFonts.get(dir).faces;
+  } catch {}
+}
+
+// Only the artwork referenced by this mode, never a path from the request.
+function windowFiles(dir, { windows, shell, terminal }) {
+  const files = new Map();
+  const picture = (part, name) => {
+    if (typeof name === 'string' && /^(?:[\w-][\w .-]*\/)*[\w-][\w .-]*\.(png|svg)$/.test(name)) files.set(part, { file: path.join(dir, name) });
+  };
+  const font = (part, name) => {
+    if (typeof name === 'string' && /^[\p{L}\p{N}_-][\p{L}\p{N}_ .+-]*\.(ttf|otf|ttc)$/iu.test(name)) files.set(part, { file: path.join(dir, 'fonts', name) });
+  };
+  const paired = (part, entry) => {
+    picture(part, entry?.image);
+    picture(part + 'Inactive', entry?.image_inactive);
+  };
+  const bar = windows?.titlebar;
+  paired('title', bar);
+  if (windows?.frame?.image) paired('frame', windows.frame);
+  if (Array.isArray(bar?.buttons)) bar.buttons.slice(0, 8).forEach((button, i) => paired('button' + i, button));
+  for (const name of ['menu', 'popups', 'notifications']) picture(name, shell?.[name]?.frame_image);
+  picture('art', shell?.menu?.art);
+  font('shellFont', shell?.font?.file);
+  font('barIcons', shell?.bar?.icon_file);
+  if (bar?.font || terminal?.font) {
+    const faces = fontFamilies(dir);
+    if (faces?.has(bar?.font)) files.set('titleFont', faces.get(bar.font));
+    if (faces?.has(terminal?.font)) files.set('terminalFont', faces.get(terminal.font));
+  }
+  return files;
+}
+
+const windowRevision = (stat, index) => `${stat.ino}-${stat.ctimeMs}-${index || 0}`;
+
+function windowAssets(slug, mode, settings) {
+  const dir = isContainedDir(THEMES_DIR, slug);
+  if (!dir) return;
+  const files = windowFiles(dir, settings);
+  if (!files.size) return;
+  const parts = {}, urls = new Map();
+  for (const [part, { file, index }] of files) {
+    try {
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || !stat.size || stat.size > (/\.(svg|png)$/.test(file) ? 1 : 16) * 1024 * 1024 || fs.realpathSync.native(file) !== file) continue;
+      const v = windowRevision(stat, index);
+      const key = file + ':' + v;
+      if (!urls.has(key)) urls.set(key, `/window-asset?${new URLSearchParams({ theme: slug, mode, part, v })}`);
+      parts[part] = urls.get(key);
+    } catch {}
+  }
+  return parts;
+}
+
 const newest = dir => Math.max(fs.statSync(dir).mtimeMs, ...visible(dir).map(name => {
   const st = fs.lstatSync(path.join(dir, name));
   return st.isDirectory() ? newest(path.join(dir, name)) : st.mtimeMs;
@@ -194,6 +275,7 @@ function listThemes() {
         full: path.basename(file) === 'theme.toml',
         cursors: Boolean(isContainedDir(path.join(THEMES_DIR, slug), 'cursors')),
         mode,
+        windowAssets: Object.fromEntries(Object.entries(modes).map(([name, { settings }]) => [name, windowAssets(slug, name, settings)])),
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
           const wallpapers = listWallpapers(slug, name);
           const available = candidates.filter(candidate => !wallpapers.some(image => samePicture(slug, candidate, image)));
@@ -505,6 +587,50 @@ function still(file, v, size) {
   });
 }
 
+async function sendWindowAsset(req, res, url) {
+  const err = verifyShellSecurity(req, { requireToken: false });
+  if (err) return sendJson(res, 403, { error: err });
+  const missing = () => sendJson(res, 404, { error: 'No such window asset' });
+  const { theme, mode, part, v } = Object.fromEntries(url.searchParams);
+  const dir = isKnownItem(theme) && isContainedDir(THEMES_DIR, theme);
+  const view = dir && ['dark', 'light'].includes(mode) && readTheme(theme).modes[mode];
+  const asset = view && windowFiles(dir, view.settings).get(part);
+  if (!asset) return missing();
+  const { file, index } = asset;
+  const font = { '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection' }[path.extname(file).toLowerCase()];
+  let fd, data;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || !stat.size || stat.size > (font ? 16 : 1) * 1024 * 1024 ||
+        windowRevision(stat, index) !== v || fs.readlinkSync(`/proc/self/fd/${fd}`) !== file) return missing();
+    data = Buffer.alloc(stat.size);
+    if (fs.readSync(fd, data) !== stat.size) return missing();
+  } catch {
+    return missing();
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  if (font === 'font/collection' && index) {
+    // Chromium uses the first face. Swap offsets only in this response.
+    const offset = 12 + index * 4;
+    if (offset + 4 > data.length || data.toString('ascii', 0, 4) !== 'ttcf' || index >= data.readUInt32BE(8)) return missing();
+    const first = data.readUInt32BE(12);
+    data.writeUInt32BE(data.readUInt32BE(offset), 12);
+    data.writeUInt32BE(first, offset);
+  } else if (file.endsWith('.svg')) {
+    data = await new Promise(resolve => {
+      const draw = execFile('rsvg-convert', ['-a', '-w', '1024', '-h', '1024'], { encoding: 'buffer', timeout: 1000, maxBuffer: 5 * 1024 * 1024 },
+        (err, png) => resolve(err ? null : png));
+      draw.stdin.on('error', () => {}).end(data);
+    });
+    if (!data) return missing();
+  } else if (!font && (data.length < 24 || data.readUInt32BE() !== 0x89504e47 || data.readUInt32BE(4) !== 0x0d0a1a0a ||
+      data.readUInt32BE(12) !== 0x49484452 || [16, 20].some(i => !data.readUInt32BE(i) || data.readUInt32BE(i) > 1024))) return missing();
+  res.writeHead(200, { 'Content-Type': font || 'image/png', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+  res.end(data);
+}
+
 async function sendWallpaper(req, res, url) {
   const err = verifyShellSecurity(req, { requireToken: false });
   if (err) return sendJson(res, 403, { error: err });
@@ -525,6 +651,7 @@ async function sendWallpaper(req, res, url) {
 
 async function themeRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
+  if (req.method === 'GET' && url.pathname === '/window-asset') return sendWindowAsset(req, res, url);
   const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
   if (req.method !== 'POST' || !action) return;
 
