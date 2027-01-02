@@ -168,8 +168,8 @@ assertDeepEqual(monitor.parseDisplays('{'), { displays: [], enabledDisplayCount:
 const fs = require('fs')
 const vm = require('vm')
 const panelSource = fs.readFileSync(path.join(root, 'shell/plugins/panels/monitor/Panel.qml'), 'utf8')
-const extractFn = (name, required = true) => {
-  const m = panelSource.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
+const extractFn = (name, required = true, source = panelSource) => {
+  const m = source.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
   if (!m) {
     if (required) throw new Error('missing function ' + name)
     return ''
@@ -244,4 +244,15 @@ proc.running = false
 scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
+
+const keyboardPanel = fs.readFileSync(path.join(root, 'shell/Ui/KeyboardPanel.qml'), 'utf8')
+const panel = { devicePixelRatio: 1.25 }
+const row = { panel, root: panel, width: 396.8, columns: 6, Style: { spacing: { xs: 4 } }, Commons: { I18n: { rightToLeft: false } } }
+vm.runInNewContext(extractFn('devicePixel', true, keyboardPanel) + '\n' + extractFn('pillEdge'), row)
+panel.devicePixel = row.devicePixel
+const edges = i => [row.pillEdge(i, false), row.pillEdge(i, true)].map(x => x * panel.devicePixelRatio)
+assertDeepEqual(edges(1), [84, 162], 'the second pill starts and ends on physical pixels')
+row.Commons.I18n.rightToLeft = true
+assertDeepEqual(edges(5), [0, 79], 'the last mirrored pill starts at the clip')
+assertDeepEqual(edges(0), [418, 496], 'the first mirrored pill ends at the opposite edge')
 JS

@@ -902,9 +902,7 @@ Panel {
 
         Column {
           id: panelColumn
-          // A mirrored Grid starts from a whole logical width. A fractional remainder
-          // pushes its last pill past the left clip.
-          width: Math.floor(scrollArea.availableWidth)
+          width: scrollArea.availableWidth
           spacing: Style.space(14)
 
           // A slider's row is as tall as its knob plus a control gap, with the
@@ -1171,13 +1169,9 @@ Panel {
               fontFamily: root.bar.fontFamily
             }
 
-            Grid {
-              id: scaleGrid
-              width: parent.width
+            PillRow {
+              id: scaleRow
               columns: Math.max(1, root.current ? root.current.scales.length : 1)
-              spacing: Style.spacing.xs
-
-              readonly property real cellWidth: (width - spacing * (columns - 1)) / columns
 
               Repeater {
                 model: root.current ? root.current.scales : []
@@ -1188,7 +1182,8 @@ Panel {
 
                   scaleValue: modelData
                   scaleIndex: index
-                  width: scaleGrid.cellWidth
+                  x: scaleRow.pillEdge(index, false)
+                  width: scaleRow.pillEdge(index, true) - x
                 }
               }
             }
@@ -1234,13 +1229,9 @@ Panel {
               }
             }
 
-            Grid {
-              id: resolutionGrid
-              width: parent.width
+            PillRow {
+              id: resolutionRow
               columns: Math.max(1, root.current ? root.current.resolutions.length : 1)
-              spacing: Style.spacing.xs
-
-              readonly property real cellWidth: (width - spacing * (columns - 1)) / columns
 
               Repeater {
                 model: root.current ? root.current.resolutions : []
@@ -1251,7 +1242,8 @@ Panel {
 
                   resolution: modelData
                   resolutionIndex: index
-                  width: resolutionGrid.cellWidth
+                  x: resolutionRow.pillEdge(index, false)
+                  width: resolutionRow.pillEdge(index, true) - x
                 }
               }
             }
@@ -1296,13 +1288,9 @@ Panel {
               }
             }
 
-            Grid {
-              id: refreshGrid
-              width: parent.width
+            PillRow {
+              id: refreshRow
               columns: Math.max(1, root.current ? root.current.refreshes.length : 1)
-              spacing: Style.spacing.xs
-
-              readonly property real cellWidth: (width - spacing * (columns - 1)) / columns
 
               Repeater {
                 model: root.current ? root.current.refreshes : []
@@ -1313,7 +1301,8 @@ Panel {
 
                   option: modelData
                   refreshIndex: index
-                  width: refreshGrid.cellWidth
+                  x: refreshRow.pillEdge(index, false)
+                  width: refreshRow.pillEdge(index, true) - x
                 }
               }
             }
@@ -1460,6 +1449,22 @@ Panel {
           }
         }
       }
+    }
+  }
+
+  component PillRow: Item {
+    width: parent.width
+    implicitHeight: childrenRect.height
+    required property int columns
+
+    // Round each edge from the clip origin. Rounding just the cell width
+    // leaves the gaps fractional and accumulates the error across the row.
+    function pillEdge(index, right) {
+      var column = Commons.I18n.rightToLeft ? columns - 1 - index : index
+      var gap = Style.spacing.xs
+      var step = (width + gap) / columns
+      var edge = right ? (column + 1) * step - gap : column * step
+      return Number.isInteger(panel.devicePixelRatio) ? edge : panel.devicePixel(edge)
     }
   }
 
