@@ -19,7 +19,7 @@ if (($# == 0)); then
   brave-origin.desktop) echo "brave-origin" ;;
   microsoft-edge.desktop) echo "edge" ;;
   firefox.desktop) echo "firefox" ;;
-  zen.desktop) echo "zen" ;;
+  zen.desktop | zen-browser-twilight.desktop) echo "zen" ;;
   org.ladybird.Ladybird.desktop) echo "ladybird" ;;
   *) echo "$current_browser" ;;
   esac
@@ -42,7 +42,10 @@ ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladyb
 esac
 
 if omarchy-cmd-missing "$command"; then
-  if [[ $installing == "false" ]]; then
+  if [[ $browser == "zen" ]] && ! omarchy-cmd-missing zen-browser-twilight; then
+    desktop_id="zen-browser-twilight.desktop"
+    name="Zen Twilight"
+  elif [[ $installing == "false" ]]; then
     exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser --install "$browser"
   else
     omarchy-install-browser "$browser" || exit 1
