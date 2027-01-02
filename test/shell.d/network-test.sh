@@ -765,7 +765,10 @@ if stripped[:2] == ["connection", "show"]:
             print("wpa-psk")
             raise SystemExit(0)
         if field == "connection.timestamp":
-            print("0" if os.environ.get("TEST_NEVER_CONNECTED") == "1" else "1700000000")
+            if os.environ.get("TEST_NEVER_CONNECTED") == "1" and read_s("ever_activated", "") != "1":
+                print("0")
+            else:
+                print("1700000000")
             raise SystemExit(0)
         if field == "802-11-wireless.band":
             if uid == "55555555-5555-5555-5555-555555555555":
@@ -843,6 +846,9 @@ if stripped[:2] == ["connection", "up"]:
     if os.environ.get("TEST_FAIL_UP") == "1":
         sys.stderr.write("Error: Connection activation failed: Secrets were required\n")
         raise SystemExit(4)
+    # Like NetworkManager, a successful activation stamps the profile:
+    # later timestamp reads see a previously-connected profile.
+    write_s("ever_activated", "1")
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "down"]:
@@ -1042,6 +1048,7 @@ grep -Fxq "connection modify uuid 66666666-6666-6666-6666-666666666666 connectio
 
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/nmcli.log"
+rm -f "$NET_STATE_DIR/ever_activated"
 printf 'upgraded-psk\n' | TEST_SAVED_SIXONLY=1 TEST_NEVER_CONNECTED=1 wifi_cli connect SixOnly --password-stdin --json >/dev/null
 grep -Fxq "connection modify uuid 66666666-6666-6666-6666-666666666666 connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" ||
   fail "first successful connect of a never-activated profile must enable autoconnect"
