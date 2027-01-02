@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -239,18 +239,19 @@ type opencodeV1Msg struct {
 	Bytes          int64             `json:"b,omitempty"`
 }
 
+// Share immutable messages as the slices grow and incremental scans reuse cached rows.
 type opencodeDBSnapshot struct {
 	complete  bool
 	children  map[string]bool
 	v2Asked   map[string]bool
 	v2Replies map[string]string // reply_id -> typed day ("" if untrusted)
 	v2HasDay  map[string]bool
-	v2Msgs    []opencodeV2Msg
+	v2Msgs    []*opencodeV2Msg
 	v1Firsts  map[[2]string]string // (session, parentID) -> first valid step id
-	v1Steps   map[[2]string]string // (session, parentID) -> first any step id
+	v1Steps   map[[2]string]string // (session, parentID) -> first step for an unanswered prompt
 	v1Compact map[[2]string]bool   // (session, parentID) -> compacted
-	v1Assist  []opencodeV1Msg
-	v1Users   []opencodeV1Msg
+	v1Assist  []*opencodeV1Msg
+	v1Users   []*opencodeV1Msg
 }
 
 const (
@@ -341,12 +342,12 @@ type opencodeDiskCache struct {
 	V2Asked   []string                   `json:"v2Asked,omitempty"`
 	V2Replies map[string]string          `json:"v2Replies,omitempty"`
 	V2HasDay  map[string]bool            `json:"v2HasDay,omitempty"`
-	V2Msgs    []opencodeV2Msg            `json:"v2Msgs,omitempty"`
+	V2Msgs    []*opencodeV2Msg           `json:"v2Msgs,omitempty"`
 	V1Firsts  []opencodePairVal          `json:"v1Firsts,omitempty"`
 	V1Steps   []opencodePairVal          `json:"v1Steps,omitempty"`
 	V1Compact []opencodePairVal          `json:"v1Compact,omitempty"`
-	V1Assist  []opencodeV1Msg            `json:"v1Assist,omitempty"`
-	V1Users   []opencodeV1Msg            `json:"v1Users,omitempty"`
+	V1Assist  []*opencodeV1Msg           `json:"v1Assist,omitempty"`
+	V1Users   []*opencodeV1Msg           `json:"v1Users,omitempty"`
 	V1Ignored map[string]opencodeRowMeta `json:"v1Ign,omitempty"`
 }
 
@@ -368,6 +369,9 @@ func readOpenCodeDiskCacheRaw(cachePath string) *opencodeDiskCache {
 	}
 	var c opencodeDiskCache
 	if err := json.Unmarshal(raw, &c); err != nil || c.Version != opencodeCacheVersion {
+		return nil
+	}
+	if slices.Contains(c.V1Assist, nil) || slices.Contains(c.V1Users, nil) || slices.Contains(c.V2Msgs, nil) {
 		return nil
 	}
 	return &c
@@ -463,7 +467,6 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 		v2Asked:   map[string]bool{},
 		v2Replies: map[string]string{},
 		v2HasDay:  map[string]bool{},
-		v1Firsts:  map[[2]string]string{},
 		v1Steps:   map[[2]string]string{},
 		v1Compact: map[[2]string]bool{},
 	}
@@ -476,9 +479,9 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 	dbSig, dbSigOK := statOpenCodeFile(resolved)
 	walSig, walSigOK := statOpenCodeWAL(resolved + "-wal")
 	var prevCache *opencodeDiskCache
-	if dbSigOK && walSigOK && dbSig.Exists {
+	if !reread && dbSigOK && walSigOK && dbSig.Exists {
 		prevCache = readOpenCodeDiskCacheRaw(cachePath)
-		if !reread && prevCache != nil && prevCache.DB == dbSig && prevCache.WAL == walSig && matchEqual(prevCache.Zone, zone) {
+		if prevCache != nil && prevCache.DB == dbSig && prevCache.WAL == walSig && matchEqual(prevCache.Zone, zone) {
 			return openCodeSnapFromDiskCache(prevCache)
 		}
 	}
@@ -535,12 +538,7 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 						" %s AS typed_at FROM session_message u WHERE u.type = 'user' ORDER BY u.%s, u.id;",
 					order, order, order, order, order, uTimeCol, order,
 				)
-				rows, err := sqliteQueryJSON(dbPath, q, sqliteDefaultTimeout)
-				if err != nil {
-					snap.complete = false
-					return snap
-				}
-				for _, r := range rows {
+				err := sqliteQueryEach(dbPath, q, sqliteDefaultTimeout, func(r map[string]any) error {
 					sid := Str(r["session_id"])
 					snap.v2Asked[sid] = true
 					if r["reply_id"] != nil {
@@ -555,6 +553,11 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 							snap.v2HasDay[rid] = ok
 						}
 					}
+					return nil
+				})
+				if err != nil {
+					snap.complete = false
+					return snap
 				}
 			}
 
@@ -581,7 +584,7 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 				if !ok {
 					return nil
 				}
-				snap.v2Msgs = append(snap.v2Msgs, opencodeV2Msg{
+				snap.v2Msgs = append(snap.v2Msgs, &opencodeV2Msg{
 					ID:          Str(r["id"]),
 					SessionID:   Str(r["session_id"]),
 					RowType:     Str(r["type"]),
@@ -635,7 +638,7 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 					}
 					return
 				}
-				msg := opencodeV1Msg{
+				msg := &opencodeV1Msg{
 					ID:             id,
 					SessionID:      Str(r["session_id"]),
 					Entry:          entry,
@@ -654,16 +657,15 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 			}
 
 			incOK := false
-			// Only use incremental sync when not forced (reread == false) and the DB
-			// inode matches prevCache. Re-stat DB+WAL afterwards so a concurrent write
+			// Only reuse rows from the same DB inode. Re-stat DB+WAL so a concurrent write
 			// between the metadata query and delta query falls back to a single-query
 			// atomic snapshot rather than mixing two transactions.
-			if !reread && hasIncCols && dbSigOK && walSigOK && prevCache != nil && prevCache.DB.Exists && prevCache.DB.Dev == dbSig.Dev && prevCache.DB.Ino == dbSig.Ino {
-				prevAssist := make(map[string]opencodeV1Msg, len(prevCache.V1Assist))
+			if hasIncCols && prevCache != nil && prevCache.DB.Exists && prevCache.DB.Dev == dbSig.Dev && prevCache.DB.Ino == dbSig.Ino {
+				prevAssist := make(map[string]*opencodeV1Msg, len(prevCache.V1Assist))
 				for _, m := range prevCache.V1Assist {
 					prevAssist[m.ID] = m
 				}
-				prevUsers := make(map[string]opencodeV1Msg, len(prevCache.V1Users))
+				prevUsers := make(map[string]*opencodeV1Msg, len(prevCache.V1Users))
 				for _, m := range prevCache.V1Users {
 					prevUsers[m.ID] = m
 				}
@@ -753,85 +755,39 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 				}
 			}
 
-			type firstCand struct {
-				sessionID string
-				parent    string
-				id        string
-				created   int64
+			// Pick each prompt's first valid reply without sorting copies of every step.
+			prompts := min(len(snap.v1Users), len(snap.v1Assist))
+			snap.v1Firsts = make(map[[2]string]string, prompts)
+			times := make(map[[2]string]int64, prompts)
+			recordFirst := func(steps map[[2]string]string, key [2]string, id string, at int64) {
+				if prev, ok := times[key]; !ok || at < prev || (at == prev && id < steps[key]) {
+					times[key] = at
+					steps[key] = id
+				}
 			}
-			var validCands []firstCand
-			type stepCand struct {
-				sessionID string
-				parent    string
-				id        string
-				timeCrea  int64
-				compacted bool
-			}
-			var allStepCands []stepCand
 			for _, msg := range snap.v1Assist {
-				entry := msg.Entry
-				if entry.ParentID != "" {
-					compacted := entry.Summary || entry.Mode == "compaction"
-					allStepCands = append(allStepCands, stepCand{
-						sessionID: msg.SessionID,
-						parent:    entry.ParentID,
-						id:        msg.ID,
-						timeCrea:  Number(msg.OrderCreated),
-						compacted: compacted,
-					})
-					if !compacted && entry.HasTokens {
-						if entry.Input > 0 || entry.Output > 0 || entry.CacheRead > 0 || entry.CacheWrite > 0 {
-							spentAt := Number(entry.Created)
-							if _, ok := LocalDay(entry.Created); ok {
-								if !(spentAt > 0 && spentAt < Number(msg.SessionCreated)) {
-									validCands = append(validCands, firstCand{
-										sessionID: msg.SessionID,
-										parent:    entry.ParentID,
-										id:        msg.ID,
-										created:   spentAt,
-									})
-								}
-							}
-						}
-					}
+				e := msg.Entry
+				if e.ParentID == "" || e.Summary || e.Mode == "compaction" || !e.HasTokens ||
+					(e.Input <= 0 && e.Output <= 0 && e.CacheRead <= 0 && e.CacheWrite <= 0) {
+					continue
 				}
+				at := Number(e.Created)
+				if _, ok := LocalDay(e.Created); !ok || (at > 0 && at < Number(msg.SessionCreated)) {
+					continue
+				}
+				recordFirst(snap.v1Firsts, [2]string{msg.SessionID, e.ParentID}, msg.ID, at)
 			}
-
-			sort.Slice(validCands, func(i, j int) bool {
-				a, b := validCands[i], validCands[j]
-				if a.sessionID != b.sessionID {
-					return a.sessionID < b.sessionID
+			// Only unanswered prompts need a fallback step, ordered by the database time.
+			clear(times)
+			for _, msg := range snap.v1Assist {
+				key := [2]string{msg.SessionID, msg.Entry.ParentID}
+				if _, answered := snap.v1Firsts[key]; answered || msg.Entry.ParentID == "" {
+					continue
 				}
-				if a.parent != b.parent {
-					return a.parent < b.parent
+				if msg.Entry.Summary || msg.Entry.Mode == "compaction" {
+					snap.v1Compact[key] = true
 				}
-				if a.created != b.created {
-					return a.created < b.created
-				}
-				return a.id < b.id
-			})
-			for _, c := range validCands {
-				k := [2]string{c.sessionID, c.parent}
-				if _, exists := snap.v1Firsts[k]; !exists {
-					snap.v1Firsts[k] = c.id
-				}
-			}
-
-			sort.Slice(allStepCands, func(i, j int) bool {
-				a, b := allStepCands[i], allStepCands[j]
-				if a.timeCrea != b.timeCrea {
-					return a.timeCrea < b.timeCrea
-				}
-				return a.id < b.id
-			})
-			for _, c := range allStepCands {
-				k := [2]string{c.sessionID, c.parent}
-				if c.compacted {
-					snap.v1Compact[k] = true
-				}
-				if _, exists := snap.v1Steps[k]; !exists {
-					snap.v1Steps[k] = c.id
-				}
+				recordFirst(snap.v1Steps, key, msg.ID, Number(msg.OrderCreated))
 			}
 		}
 	}

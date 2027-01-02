@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,6 +50,29 @@ func countLines(path string) int {
 		}
 	}
 	return n
+}
+
+func TestOpenCodeCacheReadMemory(t *testing.T) {
+	const count = 8192
+	path := filepath.Join(t.TempDir(), "cache.json")
+	messages := make([]opencodeV1Msg, count)
+	for i := range messages {
+		messages[i] = opencodeV1Msg{ID: strconv.Itoa(i), SessionID: "s", Entry: opencodeSlimEntry{Role: "assistant", Provider: "google", Model: "gemini"}}
+	}
+	if err := WritePrivateJSON(path, map[string]any{"version": opencodeCacheVersion, "v1Assist": messages}); err != nil {
+		t.Fatal(err)
+	}
+	// Allow space for the encoded and decoded messages, but not repeated copies of the entire history.
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	cache := readOpenCodeDiskCacheRaw(path)
+	runtime.ReadMemStats(&after)
+	if cache == nil || len(cache.V1Assist) != count {
+		t.Fatal("incomplete OpenCode cache read")
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 6<<20 {
+		t.Fatalf("reading %d OpenCode replies allocated %d bytes", count, allocated)
+	}
 }
 
 func TestOpenCodePersistentSlimCache(t *testing.T) {
@@ -120,6 +144,19 @@ INSERT INTO message VALUES ('m1', 's1', ` + Str(nowMs) + `, ` + sqlQuote(string(
 	}
 	if got := countLines(countFile); got != firstCalls {
 		t.Fatalf("expected 0 sqlite3 calls on warm disk cache hit, got %d new calls", got-firstCalls)
+	}
+
+	// A missing message in an otherwise current cache must not erase usage.
+	var broken map[string]json.RawMessage
+	if err := json.Unmarshal(rawCache, &broken); err != nil {
+		t.Fatal(err)
+	}
+	broken["v1Assist"] = json.RawMessage(`[null]`)
+	if err := WritePrivateJSON(cachePath, broken); err != nil {
+		t.Fatal(err)
+	}
+	if rows, ok := ScanOpenCode(NewSharedSnapshot(false), accept); !ok || len(rows) != 1 || rows[0].InputTokens != 100 {
+		t.Fatalf("null cached message lost usage: ok=%v rows=%+v", ok, rows)
 	}
 
 	// Mutating DB invalidates persistent cache and picks up the new row.
