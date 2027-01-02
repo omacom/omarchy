@@ -299,6 +299,58 @@ sandbox.finishExec(JSON.stringify({ connected: true, state: { reverb_output: 1 }
 assertDeepEqual(execLog[3].args, ['reverb', 'type', 'hall'], 'reverb type does not collide with reverb output')
 sandbox.finishExec(JSON.stringify({ connected: true, state: { reverb_type: 1 } }))
 
+// A failed write must not leave the mic looking muted while it may be live: show
+// it live, then read the mic once in case the write still landed.
+const statusArgs = ['status']
+for (const [failure, output] of [
+  ['HID error', JSON.stringify({ connected: true, error: 'MV7+ did not confirm mute' })],
+  ['crashed CLI', ''],
+  ['empty mute reply', JSON.stringify({ connected: true, state: { mute: null } })]
+]) {
+  sandbox.setOptimistic('micMuted', true)
+  sandbox.enqueue(['mute', 'on'], monA)
+  sandbox.finishExec(output)
+  assertEqual(monB.synced.micMuted, false, `${failure} does not leave the mic looking muted`)
+  assertDeepEqual(execLog[execLog.length - 1].args, statusArgs, `${failure} reads the mic back`)
+
+  const beforeFailedStatus = execLog.length
+  sandbox.finishExec(output)
+  assertEqual(execLog.length, beforeFailedStatus, `${failure} on the readback does not retry forever`)
+}
+
+sandbox.setOptimistic('micMuted', true)
+sandbox.enqueue(['mute', 'on'], monA)
+sandbox.setOptimistic('gainDb', 12.0)
+sandbox.enqueue(['gain', '12'], monA)
+sandbox.finishExec('')
+assertEqual(monA.synced.gainDb, 12.0, 'failed mute keeps the newer queued gain')
+assertDeepEqual(execLog[execLog.length - 1].args, ['gain', '12'], 'queued gain runs before the readback')
+sandbox.finishExec(JSON.stringify({ connected: true, state: { gain_db: 12.0 } }))
+assertDeepEqual(execLog[execLog.length - 1].args, statusArgs, 'readback runs after the queued gain')
+sandbox.finishExec(JSON.stringify({ connected: true, state: { mute: 1 } }))
+assertEqual(monB.synced.micMuted, true, 'readback shows a mute that landed despite the error')
+
+sandbox.enqueue(['mute', 'off'], monA)
+sandbox.finishExec(JSON.stringify({ connected: true, state: { mute: 0 } }))
+sandbox.setOptimistic('micMuted', true)
+sandbox.enqueue(['mute', 'on'], monA)
+sandbox.enqueue(['preset', 'neutral'], monA)
+sandbox.finishExec('')
+assertEqual(monB.synced.micMuted, false, 'queued preset does not keep a failed mute on display')
+sandbox.finishExec(JSON.stringify({ connected: true, state: { mute: 1 } }))
+
+// The mic is confirmed muted here. An unmute or preset that fails may still have
+// made it live, even when the readback cannot tell.
+for (const args of [['mute', 'off'], ['preset', 'neutral']]) {
+  sandbox.enqueue(args, monA)
+  sandbox.finishExec('')
+  sandbox.finishExec(JSON.stringify({ connected: true, state: { mute: null, gain_db: 12.0 } }))
+  assertEqual(monB.synced.micMuted, false, `unconfirmed ${args.join(' ')} shows the mic live`)
+  sandbox.enqueue(['status'], monA)
+  sandbox.finishExec(JSON.stringify({ connected: true, state: { mute: 1 } }))
+  assertEqual(monB.synced.micMuted, true, 'mic reports muted again')
+}
+
 // Unregistering leader hands off cleanly to remaining monitor and restarts
 // detection if the MV7+ is present on PipeWire while not yet confirmed.
 const makeHotplugPanel = (id, hasMv7) => ({
