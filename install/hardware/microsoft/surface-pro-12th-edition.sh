@@ -56,29 +56,40 @@ PY
 
       if [[ -f $uki_config ]]; then
         cp -p "$uki_config" "$uki_tmp"
-        awk '
-          $0 == "# BEGIN OMARCHY SURFACE PRO 12TH EDITION DEVICE TREE" || $0 == "# BEGIN OMARCHY QUALCOMM DEVICE TREES" { managed = 1; next }
-          managed && ($0 == "# END OMARCHY SURFACE PRO 12TH EDITION DEVICE TREE" || $0 == "# END OMARCHY QUALCOMM DEVICE TREES") { managed = 0; next }
-          !managed { print }
-        ' "$uki_config" >"$uki_tmp"
       else
         chmod 0644 "$uki_tmp"
       fi
 
-      {
-        echo "# BEGIN OMARCHY SURFACE PRO 12TH EDITION DEVICE TREE"
-        echo "[UKI]"
-        echo "DeviceTree=$surface_pro12e_dtb"
-        echo "# END OMARCHY SURFACE PRO 12TH EDITION DEVICE TREE"
-      } >>"$uki_tmp"
+      # A missing end marker leaves no way to distinguish later user settings.
+      if [[ ! -f $uki_config ]] || awk '
+        $0 == "# BEGIN OMARCHY SURFACE PRO 12TH EDITION DEVICE TREE" || $0 == "# BEGIN OMARCHY QUALCOMM DEVICE TREES" {
+          if (closing) exit 1
+          closing = $0
+          sub(/^# BEGIN /, "# END ", closing)
+          next
+        }
+        closing && $0 == closing { closing = ""; next }
+        !closing { print }
+        END { if (closing) exit 1 }
+      ' "$uki_config" >"$uki_tmp"; then
+        {
+          echo "# BEGIN OMARCHY SURFACE PRO 12TH EDITION DEVICE TREE"
+          echo "[UKI]"
+          echo "DeviceTree=$surface_pro12e_dtb"
+          echo "# END OMARCHY SURFACE PRO 12TH EDITION DEVICE TREE"
+        } >>"$uki_tmp"
 
-      if [[ -f $uki_config ]] && cmp -s "$uki_tmp" "$uki_config"; then
-        rm -f "$uki_tmp"
-      else
-        mv -f "$uki_tmp" "$uki_config"
-        if [[ -n ${OMARCHY_IMAGE_BOOT_REBUILD:-} ]]; then
-          : >"$OMARCHY_IMAGE_BOOT_REBUILD"
+        if [[ -f $uki_config ]] && cmp -s "$uki_tmp" "$uki_config"; then
+          rm -f "$uki_tmp"
+        else
+          mv -f "$uki_tmp" "$uki_config"
+          if [[ -n ${OMARCHY_IMAGE_BOOT_REBUILD:-} ]]; then
+            : >"$OMARCHY_IMAGE_BOOT_REBUILD"
+          fi
         fi
+      else
+        rm -f "$uki_tmp"
+        echo "Could not safely replace the device tree blocks in $uki_config" >&2
       fi
     fi
   fi
