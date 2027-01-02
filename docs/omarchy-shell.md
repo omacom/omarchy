@@ -71,6 +71,7 @@ fast-forward pull:
 ```bash
 omarchy plugin add https://github.com/acme/omarchy-weather.git
 omarchy plugin update                # fetches, shows a diff, fast-forwards
+omarchy plugin update --check        # fetches, lists the plugins behind, applies none
 omarchy plugin remove acme.weather
 ```
 
