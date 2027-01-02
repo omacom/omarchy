@@ -7,18 +7,35 @@ live=0
 if omarchy-toggle-enabled dictation-live; then live=1; fi
 
 # When user-downloaded TinyASR packs exist and DICTATE_MODELS wasn't explicitly set,
-# expose both the user packs and system models (cleanup.bin / speech.gguf) to dictate.
+# expose both the user packs and system models (cleanup.bin / speech.gguf / NPU) to dictate.
 user_models=""
 if [[ -z ${DICTATE_MODELS:-} ]]; then
   user_root="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-dictation"
   system_dir="${OMARCHY_DICTATION_SYSTEM_DIR:-/usr/share/omarchy-dictation}"
+  speech_dir="${OMARCHY_DICTATION_SPEECH_DIR:-/usr/share/omarchy-speech}"
   if [[ -r $user_root/tinyasr/silero_vad.onnx ]] && compgen -G "$user_root/tinyasr/*.tzf" >/dev/null 2>&1; then
-    for model_file in cleanup.bin speech.gguf; do
-      if [[ -r $system_dir/$model_file && ! -e $user_root/$model_file ]]; then
-        ln -sfn "$system_dir/$model_file" "$user_root/$model_file"
-      elif [[ -L $user_root/$model_file && ! -e $user_root/$model_file ]]; then
-        rm -f "$user_root/$model_file"
+    link_system_model() {
+      local name=$1 src="" dir
+      shift
+      for dir in "$@"; do
+        if [[ -r $dir/$name ]]; then
+          src=$dir/$name
+          break
+        fi
+      done
+      if [[ -n $src ]]; then
+        if [[ ! -e $user_root/$name ]]; then
+          ln -sfn "$src" "$user_root/$name"
+        fi
+      elif [[ -L $user_root/$name && ! -e $user_root/$name ]]; then
+        rm -f "$user_root/$name"
       fi
+    }
+    for model_file in cleanup.bin speech-npu.xml speech-npu.bin; do
+      link_system_model "$model_file" "$system_dir"
+    done
+    for model_file in speech.gguf silero-vad.gguf; do
+      link_system_model "$model_file" "$speech_dir" "$system_dir"
     done
     user_models=$user_root
   fi

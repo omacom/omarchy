@@ -506,7 +506,8 @@ tiny_fixtures="$test_tmp/tinyasr-fixtures"
 tiny_data="$test_tmp/tinyasr-data"
 tiny_cache="$test_tmp/tinyasr-cache"
 tiny_sys="$test_tmp/tinyasr-sys"
-mkdir -p "$tiny_fixtures" "$tiny_sys"
+tiny_speech="$test_tmp/tinyasr-speech"
+mkdir -p "$tiny_fixtures" "$tiny_sys" "$tiny_speech"
 printf 'fake-tzf-v10' | gzip -c > "$tiny_fixtures/en-ru-uk.tzf.gz"
 printf 'fake-tzf-v11-future' | gzip -c > "$tiny_fixtures/uk-v11.tzf.gz"
 printf 'fake-nordic' | gzip -c > "$tiny_fixtures/nl-sv-no-da-is-af.tzf.gz"
@@ -522,11 +523,15 @@ cat > "$tiny_fixtures/models.json" <<JSON
 ]
 JSON
 printf 'cleanup' > "$tiny_sys/cleanup.bin"
-printf 'cohere' > "$tiny_sys/speech.gguf"
+printf 'npu-xml' > "$tiny_sys/speech-npu.xml"
+printf 'npu-bin' > "$tiny_sys/speech-npu.bin"
+printf 'cohere' > "$tiny_speech/speech.gguf"
+printf 'vad-gguf' > "$tiny_speech/silero-vad.gguf"
 
 export OMARCHY_TINYASR_MANIFEST_URL="file://$tiny_fixtures/models.json"
 export OMARCHY_TINYASR_VERSION=10
 export OMARCHY_DICTATION_SYSTEM_DIR="$tiny_sys"
+export OMARCHY_DICTATION_SPEECH_DIR="$tiny_speech"
 export XDG_DATA_HOME="$tiny_data"
 export XDG_CACHE_HOME="$tiny_cache"
 
@@ -551,16 +556,20 @@ omarchy-dictation-language install --no-pkg nb >/dev/null
 [[ $(cat "$tiny_data/omarchy-dictation/tinyasr/nl-sv-no-da-is-af.tzf") == "fake-nordic" ]] || fail "nb alias installs Nordic pack"
 omarchy-dictation-language installed no || fail "no reports installed after nb install"
 
-# omarchy-dictation-dictate exposes user TinyASR overlay with system cleanup.bin & speech.gguf symlinks
+# omarchy-dictation-dictate exposes user TinyASR overlay with system cleanup/NPU and omarchy-speech symlinks
 dictate() { printf '%s\n' "${DICTATE_MODELS:-}" > "$DICTATION_LOG"; }
 export -f dictate
 omarchy-dictation-dictate start
 [[ $(cat "$DICTATION_LOG") == "$tiny_data/omarchy-dictation" ]] || fail "dictate adapter passes user TinyASR overlay as DICTATE_MODELS"
 [[ $(readlink "$tiny_data/omarchy-dictation/cleanup.bin") == "$tiny_sys/cleanup.bin" ]] || fail "overlay links system cleanup.bin"
-[[ $(readlink "$tiny_data/omarchy-dictation/speech.gguf") == "$tiny_sys/speech.gguf" ]] || fail "overlay links system speech.gguf"
+[[ $(readlink "$tiny_data/omarchy-dictation/speech-npu.xml") == "$tiny_sys/speech-npu.xml" ]] || fail "overlay links system speech-npu.xml"
+[[ $(readlink "$tiny_data/omarchy-dictation/speech-npu.bin") == "$tiny_sys/speech-npu.bin" ]] || fail "overlay links system speech-npu.bin"
+[[ $(readlink "$tiny_data/omarchy-dictation/speech.gguf") == "$tiny_speech/speech.gguf" ]] || fail "overlay links omarchy-speech speech.gguf"
+[[ $(readlink "$tiny_data/omarchy-dictation/silero-vad.gguf") == "$tiny_speech/silero-vad.gguf" ]] || fail "overlay links omarchy-speech silero-vad.gguf"
 unset -f dictate
 
 # First run with omarchy-dictation-tinyasr + preinstalled system pack selects Omarchy Dictation for Russian
+rm -rf "$test_tmp/first-run-data/superwhisper"
 mkdir -p "$tiny_sys/tinyasr"
 cp "$tiny_data/omarchy-dictation/tinyasr/en-ru-uk.tzf" "$tiny_sys/tinyasr/"
 cp "$tiny_data/omarchy-dictation/tinyasr/silero_vad.onnx" "$tiny_sys/tinyasr/"
@@ -573,17 +582,44 @@ rm -rf "$tiny_sys/tinyasr"
 ! omarchy-dictation-language needs-pack ru || fail "installed Russian pack does not need install"
 omarchy-dictation-language needs-pack tr || fail "uninstalled Turkish pack needs install"
 
-# Installer for a non-Cohere language installs omarchy-dictation-tinyasr and the matching pack
+# Installer for a non-Cohere language: skips unavailable plugin gracefully, installs when available, and works offline when already installed
 omarchy-dictation-language remove --all
 [[ ! -d $tiny_data/omarchy-dictation ]] || fail "remove --all cleans packs, helpers, and overlay symlinks"
-: > "$DICTATION_LOG"
 cat > "$test_tmp/bin/omarchy-language" <<'SH'
 #!/bin/bash
 echo "ru"
 SH
-chmod +x "$test_tmp/bin/omarchy-language"
-omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
-grep -qxF "omarchy-pkg-add-curated omarchy-dictation omarchy-dictation-tinyasr" "$DICTATION_LOG" || fail "non-Cohere installer adds omarchy-dictation-tinyasr"
+cat > "$test_tmp/bin/omarchy-pkg-present" <<'SH'
+#!/bin/bash
+[[ " ${TINYASR_INSTALLED_PKGS:-} " == *" $1 "* ]]
+SH
+cat > "$test_tmp/bin/pacman" <<'SH'
+#!/bin/bash
+if [[ $1 == "-Si" ]]; then
+  [[ ${TINYASR_IN_REPO:-0} == 1 ]]
+  exit $?
+fi
+exit 1
+SH
+chmod +x "$test_tmp/bin/omarchy-language" "$test_tmp/bin/omarchy-pkg-present" "$test_tmp/bin/pacman"
+
+: > "$DICTATION_LOG"
+TINYASR_IN_REPO=0 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation" "$DICTATION_LOG" || fail "installer succeeds without omarchy-dictation-tinyasr when not yet in repos"
+[[ $(cat "$config") == "dictate" ]] || fail "installer selects dictate even when TinyASR package is not yet in repos"
+
+: > "$DICTATION_LOG"
+TINYASR_IN_REPO=1 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation omarchy-dictation-tinyasr" "$DICTATION_LOG" || fail "non-Cohere installer adds omarchy-dictation-tinyasr when available"
 omarchy-dictation-language installed ru || fail "non-Cohere installer fetches matching TinyASR pack"
-rm -f "$test_tmp/bin/omarchy-language"
-pass "TinyASR language packs resolve version rules, aliases, overlay links, first-run, and installer wiring"
+
+# Switching back from Superwhisper while offline succeeds when plugin and pack are already installed
+printf '%s\n' superwhisper > "$config"
+rm -f "$tiny_cache/tinyasr-models.json"
+: > "$DICTATION_LOG"
+TINYASR_INSTALLED_PKGS="omarchy-dictation omarchy-dictation-tinyasr" OMARCHY_TINYASR_MANIFEST_URL="file://$tiny_fixtures/missing-offline.json" \
+  omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+[[ $(cat "$config") == "dictate" ]] || fail "switching back to dictate works offline when TinyASR plugin and pack are already installed"
+
+rm -f "$test_tmp/bin/omarchy-language" "$test_tmp/bin/omarchy-pkg-present" "$test_tmp/bin/pacman"
+pass "TinyASR language packs resolve version rules, aliases, overlay links, first-run, offline reuse, and installer wiring"

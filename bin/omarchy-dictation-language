@@ -9,6 +9,7 @@ set -euo pipefail
 manifest_url=${OMARCHY_TINYASR_MANIFEST_URL:-https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models.json}
 lib_version=${OMARCHY_TINYASR_VERSION:-10}
 system_dir=${OMARCHY_DICTATION_SYSTEM_DIR:-/usr/share/omarchy-dictation}
+speech_dir=${OMARCHY_DICTATION_SPEECH_DIR:-/usr/share/omarchy-speech}
 user_root=${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-dictation
 tinyasr_dir=${OMARCHY_DICTATION_TINYASR_DIR:-$user_root/tinyasr}
 cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-dictation
@@ -29,11 +30,7 @@ cleanup_tmp() {
 trap cleanup_tmp EXIT
 
 active_language() {
-  if command -v omarchy-language >/dev/null 2>&1; then
-    omarchy-language 2>/dev/null || echo "en"
-  else
-    echo "en"
-  fi
+  omarchy-language
 }
 
 # Validates a language or POSIX locale tag and maps aliases to TinyASR codes.
@@ -285,23 +282,30 @@ pack_installed_for_code() {
   fi
   [[ -n $pack ]] || return 1
 
-  # Match dictate-tinyasr.so's per-tree discovery: user tinyasr dir, or system dir + system/tinyasr.
+  # Match dictate-tinyasr.so's per-tree discovery: user tinyasr dir, or speech/system dirs.
   if [[ -r $tinyasr_dir/$pack && -r $tinyasr_dir/silero_vad.onnx ]]; then
     return 0
   fi
-  if { [[ -r $system_dir/$pack ]] || [[ -r $system_dir/tinyasr/$pack ]]; } &&
-     { [[ -r $system_dir/silero_vad.onnx ]] || [[ -r $system_dir/tinyasr/silero_vad.onnx ]]; }; then
-    return 0
-  fi
+  local dir
+  for dir in "$speech_dir" "$system_dir"; do
+    if { [[ -r $dir/$pack ]] || [[ -r $dir/tinyasr/$pack ]]; } &&
+       { [[ -r $dir/silero_vad.onnx ]] || [[ -r $dir/tinyasr/silero_vad.onnx ]]; }; then
+      return 0
+    fi
+  done
   return 1
 }
 
 ensure_plugin_pkg() {
-  [[ -r /usr/lib/dictate-tinyasr.so ]] && return 0
-  command -v omarchy-pkg-present >/dev/null 2>&1 || return 0
-  command -v omarchy-pkg-add-curated >/dev/null 2>&1 || return 0
-  if ! omarchy-pkg-present omarchy-dictation-tinyasr; then
+  if [[ -r /usr/lib/omarchy-speech/dictate-tinyasr.so || -r /usr/lib/omarchy-dictation/dictate-tinyasr.so || -r /usr/lib/dictate-tinyasr.so ]] ||
+     omarchy-pkg-present omarchy-dictation-tinyasr; then
+    return 0
+  fi
+  if pacman -Si -- omarchy-dictation-tinyasr &>/dev/null; then
     omarchy-pkg-add-curated omarchy-dictation-tinyasr
+  else
+    echo "omarchy-dictation-language: omarchy-dictation-tinyasr is not yet available in configured repositories" >&2
+    return 1
   fi
 }
 
@@ -330,10 +334,10 @@ cmd_install() {
 
 cleanup_user_root_links() {
   local model_file target
-  for model_file in cleanup.bin speech.gguf; do
+  for model_file in cleanup.bin speech-npu.xml speech-npu.bin speech.gguf silero-vad.gguf; do
     if [[ -L $user_root/$model_file ]]; then
       target=$(readlink "$user_root/$model_file" 2>/dev/null || true)
-      if [[ $target == "$system_dir/$model_file" ]]; then
+      if [[ $target == "$system_dir/$model_file" || $target == "$speech_dir/$model_file" ]]; then
         rm -f "$user_root/$model_file"
       fi
     fi
