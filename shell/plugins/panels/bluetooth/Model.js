@@ -67,16 +67,19 @@ function bluetoothSinkMatchesDevice(node, device, addressOnly) {
   if (!node || !node.isSink || node.isStream || !device) return false
 
   var address = normalizedAddress(device.address)
-  var text = nodeText(node)
-  var props = nodeProps(node)
-  var explicit = props["api.bluez5.address"] || props["bluez5.address"]
-  if (address && explicit) return normalizedAddress(explicit) === address
-  var embedded = text.match(/(?:[0-9a-f]{2}[:_-]){5}[0-9a-f]{2}/)
-  if (address && embedded) return normalizedAddress(embedded[0]) === address
+  if (address) {
+    var props = nodeProps(node)
+    var reported = [props["api.bluez5.address"], props["bluez5.address"]].find(isAddressLike)
+    if (reported) return normalizedAddress(reported) === address
+
+    // PipeWire exposes the sink name before its properties are ready.
+    var match = /^bluez_output\.((?:[0-9a-f]{2}[:_-]){5}[0-9a-f]{2})(?:\.|$)/i.exec(node.name || props["node.name"] || "")
+    if (match) return normalizedAddress(match[1]) === address
+  }
   if (addressOnly) return false
 
   var label = deviceLabel(device).toLowerCase()
-  return label !== "" && text.indexOf(label) !== -1
+  return label !== "" && nodeText(node).indexOf(label) !== -1
 }
 
 // An exact address wins even if a name-only match appears earlier.

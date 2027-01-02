@@ -110,6 +110,14 @@ const other = { ...named, properties: { 'api.bluez5.address': '11:22:33:44:55:66
 assertEqual(bluetooth.bluetoothAudioSink([other], buds), null, 'a conflicting address rules out a matching name')
 assert(bluetooth.bluetoothAudioSink([named, other, bluetoothSink], buds) === bluetoothSink,
   'an exact address wins over an earlier name match')
+assertEqual(bluetooth.bluetoothAudioSink([bluetoothSink], { name: 'JBL Go 3', address: '11:22:33:44:55:66' }), null,
+  'a conflicting address in the sink name rules out the same product name')
+const unrelated = { ...named, description: 'Desk ' + buds.address }
+assert(bluetooth.bluetoothAudioSink([unrelated, bluetoothSink], buds) === bluetoothSink,
+  'an address in a description cannot identify a Bluetooth sink')
+const incomplete = { ...bluetoothSink, properties: { 'api.bluez5.address': 'unknown' } }
+assert(bluetooth.bluetoothAudioSink([named, incomplete], buds) === incomplete,
+  'an invalid BlueZ address leaves the sink name usable')
 assert(
   bluetooth.bluetoothSinkMatchesDevice(
     {
