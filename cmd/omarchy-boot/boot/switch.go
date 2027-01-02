@@ -394,7 +394,7 @@ func FilterBootOrder(table, want, required string, requireFallback bool) (string
 	return filterBootOrder(table, want, required, requireFallback, nil)
 }
 
-func filterBootOrder(table, want, required string, requireFallback bool, partAttached func(string) bool) (string, error) {
+func parseBootEntries(table string) map[string]bootEntryInfo {
 	entries := map[string]bootEntryInfo{}
 	for line := range strings.Lines(table) {
 		trimmed := strings.TrimRight(line, "\r\n")
@@ -410,6 +410,11 @@ func filterBootOrder(table, want, required string, requireFallback bool, partAtt
 			}
 		}
 	}
+	return entries
+}
+
+func filterBootOrder(table, want, required string, requireFallback bool, partAttached func(string) bool) (string, error) {
+	entries := parseBootEntries(table)
 	seen := map[string]bool{}
 	var out []string
 	for _, item := range strings.Split(want, ",") {
@@ -455,6 +460,26 @@ func BootOrderWithout(order, remove string) string {
 		}
 	}
 	return strings.Join(out, ",")
+}
+
+// Recovery needs a persistent reorder with Limine still available as a fallback.
+func FirmwareOrderPrefersLoader(table, loader, limine string) bool {
+	loader = strings.ToUpper(strings.TrimSpace(loader))
+	limine = strings.ToUpper(strings.TrimSpace(limine))
+	entries := parseBootEntries(table)
+	if !entries[loader].active || !entries[limine].active {
+		return false
+	}
+	seenLoader := false
+	for _, item := range strings.Split(ParseBootOrder(table), ",") {
+		switch strings.ToUpper(strings.TrimSpace(item)) {
+		case limine:
+			return seenLoader
+		case loader:
+			seenLoader = true
+		}
+	}
+	return false
 }
 
 // FindBootEntry scans `efibootmgr -v` output for the first BootXXXX entry matching
@@ -1438,6 +1463,33 @@ func (w *Switcher) schedulePrebuiltRebuild() {
 		"/usr/bin/omarchy-boot-rebuild", "--prebuilt")
 }
 
+func (w *Switcher) trialBootVerified(loaderEntry, current string) bool {
+	if loaderEntry == "" || current == "" {
+		return false
+	}
+	if (current != loaderEntry && !w.startedOurLoader()) || !w.liveRoot() {
+		return false
+	}
+	verifyRes := w.Runner.Run("omarchy-boot-sync", "verify")
+	if verifyRes.Err != nil || verifyRes.ExitCode != 0 {
+		w.forwardStderr(verifyRes)
+		return false
+	}
+	return true
+}
+
+func (w *Switcher) firmwareOrderPrefersLoader(loader string) bool {
+	limine, err := w.stateGet("limine_entry")
+	if err != nil || limine == "" {
+		return false
+	}
+	res := w.Runner.Run("efibootmgr")
+	if res.Err != nil {
+		return false
+	}
+	return FirmwareOrderPrefersLoader(res.Stdout, loader, limine)
+}
+
 // Confirm advances the switch state machine at boot (trial -> promoted -> active)
 // or commits pending snapshot restores once active.
 func (w *Switcher) Confirm() error {
@@ -1469,17 +1521,7 @@ func (w *Switcher) Confirm() error {
 		if err != nil {
 			return err
 		}
-		verifyOK := false
-		if loaderEntry != "" && current != "" &&
-			(current == loaderEntry || w.startedOurLoader()) &&
-			w.liveRoot() {
-			verifyRes := w.Runner.Run("omarchy-boot-sync", "verify")
-			verifyOK = verifyRes.Err == nil && verifyRes.ExitCode == 0
-			if !verifyOK {
-				w.forwardStderr(verifyRes)
-			}
-		}
-		if verifyOK {
+		if w.trialBootVerified(loaderEntry, current) {
 			bid, err := w.bootID()
 			if err != nil {
 				return err
@@ -1494,6 +1536,31 @@ func (w *Switcher) Confirm() error {
 				return err
 			}
 			w.notice("trialUp", "")
+		}
+	case "trial-failed":
+		noticeKey, err := w.stateGet("notice_key")
+		if err != nil {
+			return err
+		}
+		if noticeKey == "firmwareKeptLimine" && w.startedBySystemdBoot() {
+			current, err := w.bootCurrent()
+			if err != nil {
+				return nil
+			}
+			bid, err := w.bootID()
+			if err != nil {
+				return nil
+			}
+			if w.firmwareOrderPrefersLoader(loaderEntry) &&
+				w.trialBootVerified(loaderEntry, current) {
+				if err := w.stateSet("trial_boot_id", bid); err != nil {
+					return err
+				}
+				if err := w.stateSet("phase", "promoted"); err != nil {
+					return err
+				}
+				w.notice("trialUp", "")
+			}
 		}
 	case "promoted":
 		trialBootID, err := w.stateGet("trial_boot_id")
@@ -1528,8 +1595,16 @@ func (w *Switcher) Confirm() error {
 				if err != nil {
 					return err
 				}
-				if err := w.setBootOrder(savedOrder, "", false); err != nil {
-					return err
+				order := BootOrderWithout(savedOrder, loaderEntry)
+				want := loaderEntry
+				if order != "" {
+					want = order + "," + loaderEntry
+				}
+				// Keep Omarchy Boot listed so firmware can offer it in UEFI setup.
+				if loaderEntry == "" || w.setBootOrder(want, loaderEntry, true) != nil {
+					if err := w.setBootOrder(order, "", false); err != nil {
+						return err
+					}
 				}
 				if err := w.stateSet("phase", "trial-failed"); err != nil {
 					return err

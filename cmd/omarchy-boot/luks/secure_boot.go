@@ -1020,7 +1020,16 @@ func (a *secureBootApp) runOnce() (restart bool, err error) {
 		fmt.Fprint(a.stdout, "\033[1mThe switch to systemd-boot did not take\033[0m\n\n")
 		if a.stateGet("notice_key") == "firmwareKeptLimine" {
 			fmt.Fprintln(a.stdout, "This machine's firmware ignored the new boot order, so Omarchy stays on Limine.")
-			fmt.Fprintln(a.stdout, "Run omarchy-boot-switch revert to clean up.")
+			fmt.Fprintln(a.stdout, `In UEFI settings, keep both entries active and move "Omarchy Boot" above Limine.`)
+			fmt.Fprintln(a.stdout, "The one-time boot menu won't save the order. To stay on Limine, run omarchy-boot-switch revert.")
+			fmt.Fprintln(a.stdout, "If Omarchy Boot is missing, revert and retry. When the trial asks for a second reboot,")
+			fmt.Fprintln(a.stdout, "enter UEFI setup on that reboot and change the order there.")
+			fmt.Fprintln(a.stdout)
+			if ok, err := a.confirm("Reboot into UEFI settings now?"); err != nil {
+				return false, err
+			} else if ok {
+				return false, a.restartAndResume("firmware")
+			}
 			return false, exitError{1}
 		}
 		fmt.Fprintln(a.stdout, "The systemd-boot trial didn't come up. This boot came from Limine, which keeps working.")

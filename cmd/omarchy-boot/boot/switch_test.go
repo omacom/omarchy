@@ -443,7 +443,7 @@ func TestConfirmStaleBootCurrentAndTrialBootID(t *testing.T) {
 	if err := w.Confirm(); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := w.phase(); p != "trial-failed" || !slices.Equal(efiOrders, []string{"0003,0001,0002", "0002,0001"}) {
+	if p, _ := w.phase(); p != "trial-failed" || !slices.Equal(efiOrders, []string{"0003,0001,0002", "0002,0001,0003"}) {
 		t.Fatalf("Limine recovery with empty boot ID: phase=%s orders=%v", p, efiOrders)
 	}
 
@@ -2273,4 +2273,179 @@ func TestConvertCmdlineAndRevertRejectInvalidBackupState(t *testing.T) {
 			t.Fatalf("backup symlink target = %q, err=%v; want /nonexistent/custom-cmdline", target, err)
 		}
 	})
+}
+
+func TestConfirmFirmwareKeptLimineRecovery(t *testing.T) {
+	var efiOrders []string
+	verifyOK := true
+	efiTable := strings.Join([]string{
+		"BootCurrent: 0002",
+		"BootOrder: 0002,0001,0003,0000,3001,2001,2002,2004",
+		"Boot0000* EFI Hard Drive",
+		"Boot0001* Limine",
+		"Boot0002* Omarchy Boot",
+		"Boot0003* Windows Boot Manager",
+		"Boot3001* Internal Hard Disk",
+	}, "\n") + "\n"
+
+	makeRunner := func() *fakeRunner {
+		return &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "efibootmgr":
+					if len(args) >= 3 && args[1] == "--bootorder" {
+						efiOrders = append(efiOrders, args[2])
+						return CmdResult{}
+					}
+					return CmdResult{Stdout: efiTable}
+				case "findmnt":
+					if slices.Contains(args, "FSROOT") {
+						return CmdResult{Stdout: "/@\n"}
+					}
+					return CmdResult{Stdout: "/dev/nvme0n1p2\n"}
+				case "lsblk":
+					return CmdResult{Stdout: "afb14d5f-1582-4ec5-8a76-a32bc3d163d5\n"}
+				case "omarchy-boot-sync":
+					if !verifyOK {
+						return CmdResult{ExitCode: 1, Err: errors.New("verify failed")}
+					}
+					return CmdResult{}
+				}
+				return CmdResult{}
+			},
+		}
+	}
+
+	setupSDVars := func(w *Switcher) {
+		writeEFIVar(t, w.EFIVarsDir, "LoaderInfo", "systemd-boot 262.2-1-arch")
+		writeEFIVar(t, w.EFIVarsDir, "LoaderDevicePartUUID", "afb14d5f-1582-4ec5-8a76-a32bc3d163d5")
+		writeEFIVar(t, w.EFIVarsDir, "LoaderImageIdentifier", `\EFI\systemd\systemd-bootx64.efi`)
+	}
+
+	w, tmp := newTestSwitcher(t, makeRunner())
+	setupSDVars(w)
+	boot2 := filepath.Join(tmp, "boot-id-2")
+	os.WriteFile(boot2, []byte("22222222-2222-2222-2222-222222222222\n"), 0o644)
+	w.BootIDFile = boot2
+	w.stateSet("phase", "trial-failed")
+	w.stateSet("notice_key", "firmwareKeptLimine")
+	w.stateSet("loader_entry", "0002")
+	w.stateSet("limine_entry", "0001")
+	w.stateSet("boot_order", "0001,0003,0000,3001")
+	w.stateSet("trial_boot_id", "11111111-1111-1111-1111-111111111111")
+
+	if err := w.Confirm(); err != nil {
+		t.Fatalf("recovery confirm failed: %v", err)
+	}
+	if p, _ := w.phase(); p != "promoted" {
+		t.Fatalf("expected promoted after UEFI order recovery, got %s", p)
+	}
+	if nk, _ := w.stateGet("notice_key"); nk != "trialUp" {
+		t.Fatalf("expected trialUp notice, got %s", nk)
+	}
+	if tid, _ := w.stateGet("trial_boot_id"); tid != "22222222-2222-2222-2222-222222222222" {
+		t.Fatalf("expected trial_boot_id updated to boot-2, got %q", tid)
+	}
+	if len(efiOrders) != 0 {
+		t.Fatalf("recovery must not rewrite BootOrder, got %v", efiOrders)
+	}
+	// Repeat confirm on the same boot stays promoted.
+	if err := w.Confirm(); err != nil {
+		t.Fatalf("repeat confirm failed: %v", err)
+	}
+	if p, _ := w.phase(); p != "promoted" {
+		t.Fatalf("repeat confirm on same boot changed phase to %s", p)
+	}
+
+	// A different boot can now start finalization. This fixture has no cached package.
+	if err := os.WriteFile(boot2, []byte("33333333-3333-3333-3333-333333333333\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Confirm(); err == nil {
+		t.Fatal("expected finalization to stop at the missing package")
+	}
+	if key, _ := w.stateGet("notice_key"); key != "finishNoPackage" {
+		t.Fatalf("expected finalization on the next boot, got %q", key)
+	}
+
+	for _, table := range []string{
+		"BootOrder: 0001,0003,0000,3001,0002\nBoot0001* Limine\n",
+		"BootOrder: 0002,0003\nBoot0001* Limine\n",
+		"BootOrder: 0002,0001\nBoot0001 Limine\n",
+	} {
+		efiTable = "BootCurrent: 0002\nBoot0002* Omarchy Boot\n" + table
+		wPicker, _ := newTestSwitcher(t, makeRunner())
+		setupSDVars(wPicker)
+		wPicker.stateSet("phase", "trial-failed")
+		wPicker.stateSet("notice_key", "firmwareKeptLimine")
+		wPicker.stateSet("loader_entry", "0002")
+		wPicker.stateSet("limine_entry", "0001")
+		if err := wPicker.Confirm(); err != nil {
+			t.Fatal(err)
+		}
+		if p, _ := wPicker.phase(); p != "trial-failed" || len(efiOrders) != 0 {
+			t.Fatalf("unexpected recovery with %q: phase=%s orders=%v", table, p, efiOrders)
+		}
+	}
+
+	// Inactive or missing Omarchy Boot entry in BootOrder does not promote.
+	for _, extra := range []string{"", "Boot0002 Omarchy Boot\n"} {
+		efiTable = "BootCurrent: 0005\nBootOrder: 0002,0001\nBoot0001* Limine\nBoot0005* Boot from file\n" + extra
+		wStale, _ := newTestSwitcher(t, makeRunner())
+		setupSDVars(wStale)
+		wStale.stateSet("phase", "trial-failed")
+		wStale.stateSet("notice_key", "firmwareKeptLimine")
+		wStale.stateSet("loader_entry", "0002")
+		wStale.stateSet("limine_entry", "0001")
+		if err := wStale.Confirm(); err != nil {
+			t.Fatal(err)
+		}
+		if p, _ := wStale.phase(); p != "trial-failed" {
+			t.Fatalf("stale/inactive entry must stay trial-failed, got %s", p)
+		}
+	}
+
+	// Non-firmwareKeptLimine (trialFailed), failed verify, and unreadable boot_id stay trial-failed.
+	efiTable = "BootCurrent: 0002\nBootOrder: 0002,0001\nBoot0001* Limine\nBoot0002* Omarchy Boot\n"
+	wOther, _ := newTestSwitcher(t, makeRunner())
+	setupSDVars(wOther)
+	wOther.stateSet("phase", "trial-failed")
+	wOther.stateSet("notice_key", "trialFailed")
+	wOther.stateSet("loader_entry", "0002")
+	wOther.stateSet("limine_entry", "0001")
+	if err := wOther.Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := wOther.phase(); p != "trial-failed" {
+		t.Fatalf("trialFailed must stay trial-failed, got %s", p)
+	}
+
+	verifyOK = false
+	wBadVerify, _ := newTestSwitcher(t, makeRunner())
+	setupSDVars(wBadVerify)
+	wBadVerify.stateSet("phase", "trial-failed")
+	wBadVerify.stateSet("notice_key", "firmwareKeptLimine")
+	wBadVerify.stateSet("loader_entry", "0002")
+	wBadVerify.stateSet("limine_entry", "0001")
+	if err := wBadVerify.Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := wBadVerify.phase(); p != "trial-failed" {
+		t.Fatalf("failed verify must stay trial-failed, got %s", p)
+	}
+	verifyOK = true
+
+	wNoBootID, tmpNoID := newTestSwitcher(t, makeRunner())
+	setupSDVars(wNoBootID)
+	wNoBootID.BootIDFile = filepath.Join(tmpNoID, "no-such-boot-id")
+	wNoBootID.stateSet("phase", "trial-failed")
+	wNoBootID.stateSet("notice_key", "firmwareKeptLimine")
+	wNoBootID.stateSet("loader_entry", "0002")
+	wNoBootID.stateSet("limine_entry", "0001")
+	if err := wNoBootID.Confirm(); err != nil {
+		t.Fatalf("unreadable boot_id should be tolerated in recovery, got %v", err)
+	}
+	if p, _ := wNoBootID.phase(); p != "trial-failed" {
+		t.Fatalf("unreadable boot_id must stay trial-failed, got %s", p)
+	}
 }
