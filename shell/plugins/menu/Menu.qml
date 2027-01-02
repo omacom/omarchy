@@ -126,7 +126,11 @@ Item {
   property var deleteTarget: null
   onOpenedChanged: {
     heldModifiers = 0
-    if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+    if (!opened) {
+      refreshAfterFrame = false
+      deleteConfirmOpen = false
+      deleteTarget = null
+    }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
@@ -349,6 +353,7 @@ Item {
     root.providerRevision += 1
     root.providersLoaded = ({})
     root.providerQueue = []
+    if (!skipGuards) root.guardScript = null
     root.items = mergedMenu.items
     root.itemOrder = mergedMenu.itemOrder
     root.rowsLoaded = true
@@ -786,7 +791,16 @@ Item {
     }
   }
 
+  // A closed menu keeps its ListModel. Reuse an unfiltered root list only
+  // until a source, provider or guard changes, or another view replaces it.
+  property bool rootRowsCurrent: false
+  onItemsChanged: rootRowsCurrent = false
+  onWhenResultsChanged: rootRowsCurrent = false
+  onCheckedResultsChanged: rootRowsCurrent = false
+  onDisabledResultsChanged: rootRowsCurrent = false
+
   function rebuildDisplay() {
+    rootRowsCurrent = false
     if (root.dmenuActive) {
       root.rebuildDmenuDisplay()
       return
@@ -861,6 +875,7 @@ Item {
     root.displayRows = rows
     if (rows.length > 0) displayModel.append(rows)
     layoutSerial += 1
+    rootRowsCurrent = active === "root" && !query
 
     root.settleCursor()
 
@@ -1079,16 +1094,35 @@ Item {
     selectedIndex = 0
     cursorActive = true
     root.disarmPointer()
-    root.evaluateGuards()
+    root.refreshAfterFrame = activeMenu === "root" && !opened
     opened = true
-    rebuildDisplay()
+    if (activeMenu === "root" && rootRowsCurrent) {
+      root.settleCursor()
+      Qt.callLater(root.revealCursor)
+    } else {
+      rebuildDisplay()
+    }
     invalidateVolatileProvider(activeMenu)
     loadProviderForMenu(activeMenu)
+    if (!root.refreshAfterFrame) root.refreshMenuState()
+    Qt.callLater(function() { filterInput.forceActiveFocus() })
+  }
+
+  // The root menu opens on the previous answers. Let Qt submit its first
+  // frame before starting the guard processes and scanning for icons.
+  property bool refreshAfterFrame: false
+
+  Connections {
+    target: root.refreshAfterFrame && panel.contentRevealed ? card.Window.window : null
+    function onFrameSwapped() { if (root.refreshAfterFrame) root.refreshMenuState() }
+  }
+
+  function refreshMenuState() {
+    root.refreshAfterFrame = false
+    root.evaluateGuards()
     // The shell may start before first-install packages have finished placing
     // their icons. Refresh here even when the desktop entry list did not change.
     if (root.appLibrary) root.appLibrary.refreshIcons()
-
-    Qt.callLater(function() { filterInput.forceActiveFocus() })
   }
 
   function openDmenu(payload) {
@@ -1444,6 +1478,10 @@ Item {
   property var disabledResults: ({})   // id → true|false (dim, skip cursor)
   property bool guardsPending: false
 
+  // Only the menu definitions supply guards. Reuse the script across opens
+  // and provider updates, but run it each time for fresh answers.
+  property var guardScript: null
+
   function evaluateGuards() {
     // Process ignores a command change while it is running, and `collected`
     // belongs to the run in flight, so a second evaluation cannot overwrite
@@ -1457,15 +1495,15 @@ Item {
     }
     root.guardsPending = false
 
-    var script = MenuModel.guardScript(root.items)
-    if (!script) {
+    if (root.guardScript === null) root.guardScript = MenuModel.guardScript(root.items)
+    if (!root.guardScript) {
       root.whenResults = ({})
       root.checkedResults = ({})
       root.disabledResults = ({})
       return
     }
     guardProc.collected = ""
-    guardProc.command = ["bash", "-lc", script]
+    guardProc.command = ["bash", "-lc", root.guardScript]
     guardProc.running = true
   }
 
@@ -1504,10 +1542,15 @@ Item {
         else if (tag === "c") nextChecked[id] = value
         else if (tag === "d") nextDisabled[id] = value
       }
-      root.whenResults = nextWhen
-      root.checkedResults = nextChecked
-      root.disabledResults = nextDisabled
-      if (root.opened) root.rebuildDisplay()
+      // Keep the visible delegates and scroll position when nothing changed.
+      if (!MenuModel.sameAnswers(root.whenResults, nextWhen)
+        || !MenuModel.sameAnswers(root.checkedResults, nextChecked)
+        || !MenuModel.sameAnswers(root.disabledResults, nextDisabled)) {
+        root.whenResults = nextWhen
+        root.checkedResults = nextChecked
+        root.disabledResults = nextDisabled
+        if (root.opened) root.rebuildDisplay()
+      }
       // Run the evaluation that had to stand aside. Deferred by a turn so the
       // process is settled before its command is set again.
       if (root.guardsPending) Qt.callLater(function() { root.evaluateGuards() })
@@ -1515,6 +1558,9 @@ Item {
   }
   OverlayWindow {
     id: panel
+    // With one output, Qt can prepare the menu at the right scale before
+    // Wayland reports placement. Let the compositor choose when several are connected.
+    screen: Quickshell.screens.length === 1 && hasLiveScreen ? Quickshell.screens[0] : null
     shown: root.opened && root.rowsLoaded
     WlrLayershell.namespace: "omarchy-menu"
 
