@@ -426,7 +426,7 @@
         <div id="pin">
           <div id="desk" data-shows="windows"></div>
           <div>
-            <div class="seg" id="shows"><button class="active" data-shows="windows">Windows</button><button data-shows="menu">Menu</button><button data-shows="wallpaper">Wallpaper</button><button id="show-saver" class="hidden" data-shows="screensaver">Screensaver</button></div>
+            <div class="seg" id="shows"><button class="active" aria-pressed="true" data-shows="windows">Windows</button><button aria-pressed="false" data-shows="menu">Menu</button><button aria-pressed="false" data-shows="wallpaper">Wallpaper</button><button id="show-saver" class="hidden" aria-pressed="false" data-shows="screensaver">Screensaver</button></div>
             <div class="seg" id="modes"><button data-view="light">Light</button><button data-view="dark">Dark</button></div>
             <button class="key hidden" id="replay-windows">▶ Replay</button>
           </div>
@@ -1820,9 +1820,18 @@
   }
   document.addEventListener('visibilitychange', renderSaver);
 
+  function setPressed(button, pressed) {
+    button.classList.toggle('active', pressed);
+    button.setAttribute('aria-pressed', pressed);
+  }
+
+  function renderPreviewSelection() {
+    for (const button of $('shows').children) setPressed(button, button.dataset.shows === $('desk').dataset.shows);
+  }
+
   function renderModes(theme) {
     $('modes').classList.toggle('hidden', Object.keys(theme.modes).length < 2);
-    for (const button of $('modes').children) button.classList.toggle('active', button.dataset.view === shownMode);
+    for (const button of $('modes').children) setPressed(button, button.dataset.view === shownMode);
 
     const { hyprland } = theme.modes[shownMode].settings;
     effects = windowEffects(hyprland?.animations);
@@ -2004,6 +2013,7 @@
       stopPlayback();
     }
     renderSplashes(theme);
+    renderPreviewSelection();
     updateDeck();
   }
 
@@ -2096,9 +2106,9 @@
     if (playing && !replaying) stopReplay(false);
     $('desk').dataset.shows = what;
     renderLock();
-    paintSplash();
     renderIcons();
-    for (const button of $('shows').children) button.classList.toggle('active', button.dataset.shows === what);
+    paintSplash();
+    renderPreviewSelection();
     renderSaver();
   }
   $('shows').addEventListener('click', e => { if (e.target.dataset.shows) show(e.target.dataset.shows); });
@@ -2139,10 +2149,7 @@
   $('btn-fix').addEventListener('click', () => sendPrompt(`Fix these problems with the theme:\n${problems.map(p => `- ${p}`).join('\n')}`));
   $('scope').addEventListener('click', ({ target }) => {
     if (!target.dataset.hint) return;
-    for (const button of $('scope').children) {
-      button.classList.toggle('active', button === target);
-      button.setAttribute('aria-pressed', button === target);
-    }
+    for (const button of $('scope').children) setPressed(button, button === target);
     $('scope-hint').textContent = target.dataset.hint;
   });
   $('new-card').addEventListener('click', e => { if (e.target.dataset.idea) sendPrompt(e.target.dataset.idea); });
