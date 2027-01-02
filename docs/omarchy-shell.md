@@ -218,6 +218,9 @@ per theme in `~/.local/state/omarchy/theme-layout-edits.json`. See
 machine-level `~/.config/omarchy/shell.toml` is watched live by the
 shell and its keys win over the active theme's `shell.toml`, so
 overrides like `omarchy display text size` survive theme switches.
+The monitor panel's text-size slider invokes `omarchy-display-text-size --no-gtk`
+so it scales shell and terminal fonts without changing GTK
+`text-scaling-factor` (pass `--gtk` from the CLI to scale GTK as well).
 
 ## Theme tokens
 

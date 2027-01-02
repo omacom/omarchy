@@ -643,7 +643,7 @@ Panel {
       return
     }
     pendingTextSize = -1
-    textScaleProc.command = ["omarchy-display-text-size", String(px)]
+    textScaleProc.command = ["omarchy-display-text-size", "--no-gtk", String(px)]
     textScaleProc.running = true
   }
 
