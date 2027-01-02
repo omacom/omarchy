@@ -24,7 +24,8 @@ _herdr_tab_rename() {
 # A tab the user named is left alone: only herdr's default number, or the name
 # recorded by the last automatic rename, is replaced.
 if [[ -n $HERDR_TAB_ID ]]; then
-  _herdr_tab_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/herdr/tabs/$HERDR_TAB_ID"
+  # Tab ids repeat across sessions. Keep the default session's existing files.
+  _herdr_tab_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/herdr/tabs/${HERDR_SESSION:+$HERDR_SESSION/}$HERDR_TAB_ID"
 
   _herdr_tab_name() {
     local rc=$?

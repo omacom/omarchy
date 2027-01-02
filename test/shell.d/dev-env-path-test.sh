@@ -456,6 +456,7 @@ pass "zoxide add runs asynchronously without blocking the prompt"
 
 # _herdr_tab_name runs asynchronously when inside herdr, preserves $?, leaves no shell jobs,
 # and prevents an older slow rename from overwriting a newer directory change
+unset HERDR_SESSION
 herdr_async_bin="$tmpdir/herdr-async-bin"
 herdr_state_home="$tmpdir/herdr-state"
 herdr_label_file="$tmpdir/herdr-label"
@@ -518,3 +519,11 @@ HOME="$home" XDG_STATE_HOME="$herdr_state_home" HERDR_TAB_ID="w1:t1" \
 [[ $(<"$herdr_label_file") == "project-alpha" && $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-alpha" ]] ||
   fail "_herdr_tab_rename updates the label and existing state with noclobber enabled"
 pass "_herdr_tab_rename updates the label and existing state with noclobber enabled"
+
+# The first tab in a named session can have the same id as the default session's.
+XDG_STATE_HOME="$herdr_state_home" HERDR_SESSION=work HERDR_TAB_ID="w1:t1" \
+  OMARCHY_TEST_HERDR_LABEL_FILE="$tmpdir/work-label" PATH="$herdr_async_bin:/usr/bin" \
+  bash --norc -c 'source "$1/default/bash/fns/herdr"; _herdr_tab_rename project-beta' bash "$ROOT"
+[[ $(<"$tmpdir/work-label") == "project-beta" && $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-alpha" ]] ||
+  fail "renaming a tab in a named session leaves the default session's automatic name intact"
+pass "Herdr sessions track automatic tab names independently"
