@@ -174,13 +174,17 @@ if (( EUID != 0 )) && ! unshare --user --map-root-user true 2>/dev/null; then
 fi
 
 reset_fixture
+mv "$OMARCHY_KERNEL_LIMINE_CONF" "$scratch/linked-limine"
+ln -s linked-limine "$OMARCHY_KERNEL_LIMINE_CONF"
 as_root "$command" set linux
+[[ -L $OMARCHY_KERNEL_LIMINE_CONF ]] || fail "switching kernels keeps a linked Limine config"
 [[ $(grep -c '^BOOT_ORDER=' "$OMARCHY_KERNEL_LIMINE_CONF") == "1" ]] || fail "one boot order remains"
 grep -Fxq 'BOOT_ORDER="linux, linux-omarchy-bore-o3-exp, linux-omarchy, linux-omarchy-*, *, *fallback, Snapshots"' "$OMARCHY_KERNEL_LIMINE_CONF" ||
   fail "the kernel goes first and the rest of the order follows" "$(<"$OMARCHY_KERNEL_LIMINE_CONF")"
 grep -Fxq 'KERNEL_CMDLINE[default]+="root=/dev/mapper/root rw"' "$OMARCHY_KERNEL_LIMINE_CONF" || fail "the kernel cmdline is preserved"
 [[ $(<"$CALL_LOG") == "limine-mkinitcpio linux" ]] || fail "only the chosen kernel is rebuilt" "$(<"$CALL_LOG")"
 [[ $("$command" get) == "linux" ]] || fail "get reports the new default"
+rm "$OMARCHY_KERNEL_LIMINE_CONF"
 pass "the root half puts the kernel first, keeps other settings, and rebuilds one kernel"
 
 reset_fixture
