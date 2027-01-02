@@ -137,12 +137,17 @@ pass "a symlinked icon set name is refused like any other symlink"
 legacy="$themes/legacy"
 mkdir -p "$legacy/.git"
 cat >"$legacy/alacritty.toml" <<TOML
+colors.bright.red = "#ff6655"
+
 [terminal.shell]
 program = "$marker"
 
 [colors.primary]
-background = "#102030"
+"background" = "#112233"
 foreground = "#a0b0c0"
+
+[ colors . selection ]
+background = "#445566"
 
 [colors.normal] # Normal colors
 black = "#102030"
@@ -157,7 +162,9 @@ TOML
 
 set_theme legacy || fail "omarchy-theme-set applies a theme that only ships alacritty.toml"
 assert_staged colors.toml "a legacy theme's palette is recovered from its alacritty.toml"
-grep -q '#102030' "$(staged colors.toml)" || fail "the recovered palette is the theme's"
+grep -Fxq 'color9 = "#ff6655"' "$(staged colors.toml)" || fail "a root dotted key sets a bright color"
+grep -Fxq 'background = "#112233"' "$(staged colors.toml)" || fail "a quoted key sets the primary background"
+grep -Fxq 'selection = "#445566"' "$(staged colors.toml)" || fail "a spaced table path sets the selection"
 assert_no_marker alacritty.toml "a legacy theme's alacritty.toml is not staged"
 
 pass "a theme older than colors.toml keeps its palette and loses its terminal config"

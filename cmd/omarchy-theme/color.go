@@ -761,10 +761,24 @@ func cmdLogoColors(args []string, cio cmdIO) error {
 // --- omarchy-theme-colors-from-alacritty ---
 
 var (
+	rePaletteKey       = regexp.MustCompile(`^([a-z]+|"[a-z]+"|'[a-z]+')$`)
 	reAlacrittySection = regexp.MustCompile(`^\[([^]]*)\][ \t]*(?:#.*)?$`)
 	reAlacrittyQuoted  = regexp.MustCompile(`^["'](0[xX]|#)?([0-9a-fA-F]{6})(?:["'](?:[ \t]*#.*)?)?$`)
 	reAlacrittyBare    = regexp.MustCompile(`^(?:0[xX])?([0-9a-fA-F]{6})(?:[ \t]*#.*)?$`)
 )
+
+// A dot inside a quoted key is literal and cannot separate palette fields.
+func paletteKeyPath(raw string) string {
+	parts := strings.Split(raw, ".")
+	for i, part := range parts {
+		part = strings.TrimSpace(part)
+		if !rePaletteKey.MatchString(part) {
+			return ""
+		}
+		parts[i] = strings.Trim(part, "\"'")
+	}
+	return strings.Join(parts, ".")
+}
 
 // errIncompletePalette is an alacritty.toml without all eight normal colors. The
 // theme still applies, only without a colors.toml.
@@ -785,27 +799,29 @@ func colorsFromAlacritty(themeDir string) error {
 	direct := map[string]string{}
 	dotted := map[string]string{}
 	section := ""
+	inTable := false
 
 	for rawLine := range strings.Lines(string(data)) {
 		line := strings.TrimRight(rawLine, "\r\n")
 		trimmed := strings.TrimLeft(line, " \t")
 		if strings.HasPrefix(trimmed, "[") {
+			inTable = true
 			if m := reAlacrittySection.FindStringSubmatch(trimmed); m != nil {
-				section = m[1]
+				section = paletteKeyPath(m[1])
 			} else {
 				section = ""
 			}
 			continue
 		}
-		if section == "" {
+		if inTable && section == "" {
 			continue
 		}
 		key, val, ok := strings.Cut(line, "=")
 		if !ok {
 			continue
 		}
-		key = strings.Trim(key, " \t")
-		if key == "" || strings.HasPrefix(key, "#") {
+		key = paletteKeyPath(key)
+		if key == "" {
 			continue
 		}
 		val = strings.Trim(val, " \t")
@@ -817,8 +833,11 @@ func colorsFromAlacritty(themeDir string) error {
 		} else {
 			continue
 		}
-		path := section + "." + key
-		if section == "colors" && strings.Contains(key, ".") {
+		path := key
+		if inTable {
+			path = section + "." + key
+		}
+		if strings.Contains(key, ".") {
 			if _, exists := dotted[path]; !exists {
 				dotted[path] = "#" + hex
 			}
