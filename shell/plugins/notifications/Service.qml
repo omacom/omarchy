@@ -661,6 +661,21 @@ Item {
     return ""
   }
 
+  // Legacy mako/dunst replacement hints (`x-canonical-private-synchronous`,
+  // `x-dunst-stack-tag`), scoped to the same sender. Leaving cards finish
+  // departing rather than being resurrected, and normal `replaces_id` wins
+  // ahead of this lookup.
+  function keyForReplaceTag(row) {
+    if (!row || !row.replaceTag || !row.replaceScope) return ""
+    for (var key in liveKeys) {
+      if (leaving[key]) continue
+      var at = rowIndexFor(key)
+      var shown = liveKeys[key].row || (at >= 0 ? toasts.get(at) : null)
+      if (Store.sameReplaceSlot(row, shown)) return key
+    }
+    return ""
+  }
+
   // The card a new notification repeats word for word (Store.isDuplicate),
   // shown or still waiting to be, offering the same buttons: Reply and Join
   // under the same words are two cards. One on its way out is left to go.
@@ -684,9 +699,10 @@ Item {
       return
     }
     var row = Store.snapshot(notification, known, NotificationUrgency)
-    // So does an identical copy under a new id: it takes over the card it
-    // repeats, and the copy it supersedes is closed at its sender.
-    var key = known || keyForDuplicate(row, notification) || nextKey()
+    // So do legacy replacement hints from the same sender, and identical
+    // copies under a new id: each takes over the card it supersedes, and the
+    // copy it supersedes is closed at its sender.
+    var key = known || keyForReplaceTag(row) || keyForDuplicate(row, notification) || nextKey()
     row.key = key
     // An unnamed sender's toast is grouped by its own key, known only now.
     row.groupKey = Markup.regroup(row)
@@ -702,11 +718,16 @@ Item {
     row.duration = durationFor(row)
 
     var previous = refs[key]
+    var previousParked = parked[key]
+    if (previousParked) delete parked[key]
     refs[key] = notification
     refsRevision += 1
-    if (previous !== notification) watchNotification(notification, key)
+    if (previous !== notification && previousParked !== notification) watchNotification(notification, key)
     if (previous && previous !== notification) {
       try { previous.tracked = false } catch (e) {}
+    }
+    if (previousParked && previousParked !== notification && previousParked !== previous) {
+      try { previousParked.expire() } catch (e) {}
     }
 
     deliver(key, row)
@@ -766,8 +787,7 @@ Item {
   }
 
   function watchNotification(notification, key) {
-    var reservation = liveKeys[key]
-    notification.closed.connect(function() {
+    function closed() {
       if (service.parked[key] === notification) delete service.parked[key]
       if (service.refs[key] !== notification) return
       delete service.refs[key]
@@ -777,17 +797,31 @@ Item {
       // One that stays for an answer goes with it: nobody hears its buttons now.
       if (service.rowIndexFor(key) < 0) service.finishClose(key, "closed")
       else if (notification.hints && notification.hints.resident === true) service.closeToast(key, "closed")
-    })
+    }
+    notification.closed.connect(closed)
     // NotificationServer emits onNotification only for new objects. A
     // replaces_id update mutates this QObject and emits its property signals,
     // so snapshot once after the whole update rather than once per field.
+    var signals = [notification.summaryChanged, notification.bodyChanged,
+                   notification.appNameChanged, notification.appIconChanged,
+                   notification.imageChanged, notification.urgencyChanged,
+                   notification.expireTimeoutChanged, notification.hintsChanged,
+                   notification.actionsChanged]
+    // Replay keeps this watcher but gives the card a new reservation. Bind
+    // each queued update to the reservation that received its signals.
+    var queuedReservation = null
     var queued = false
-    var refresh = function() {
+    function refresh() {
       if (!queued) return
       queued = false
-      if (reservation.refresh === refresh) reservation.refresh = null
+      var reservation = queuedReservation
+      queuedReservation = null
+      if (reservation && reservation.refresh === refresh) reservation.refresh = null
       // An update to a parked notification is news: it arrives as a new card.
       if (service.parked[key] === notification) {
+        // Admission reconnects this object, even when its tag reuses the same slot.
+        notification.closed.disconnect(closed)
+        for (var i = 0; i < signals.length; i++) signals[i].disconnect(schedule)
         delete service.parked[key]
         service.handleNotification(notification)
         return
@@ -795,19 +829,14 @@ Item {
       if (service.liveKeys[key] !== reservation || service.refs[key] !== notification) return
       service.handleNotification(notification)
     }
-    var schedule = function() {
+    function schedule() {
+      if (service.parked[key] !== notification && service.refs[key] !== notification) return
+      queuedReservation = service.liveKeys[key]
+      if (queuedReservation) queuedReservation.refresh = refresh
       if (queued) return
-      if (service.parked[key] !== notification
-          && (service.liveKeys[key] !== reservation || service.refs[key] !== notification)) return
       queued = true
-      reservation.refresh = refresh
       Qt.callLater(refresh)
     }
-    var signals = [notification.summaryChanged, notification.bodyChanged,
-                   notification.appNameChanged, notification.appIconChanged,
-                   notification.imageChanged, notification.urgencyChanged,
-                   notification.expireTimeoutChanged, notification.hintsChanged,
-                   notification.actionsChanged]
     for (var i = 0; i < signals.length; i++) signals[i].connect(schedule)
   }
 
@@ -912,7 +941,6 @@ Item {
     delete parked[key]
     refs[key] = ref
     refsRevision += 1
-    watchNotification(ref, key)
   }
 
   // ------------------------------------------------------------- departure

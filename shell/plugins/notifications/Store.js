@@ -51,6 +51,9 @@ function snapshot(n, key, urgencyEnum) {
     sticky: hints["omarchy-sticky"] === true || hints["omarchy-sticky"] === 1,
     // omarchy-notification-send --progress: 0 to 100, -1 for a card without a bar.
     progress: progressOf(hints),
+    replaceTag: replaceTagOf(hints),
+    replaceScope: replaceScopeOf({ app: raw.app, source: id.source, senderPid: Number(hints["sender-pid"] || 0) || 0 },
+                                 n.desktopEntry || hints["desktop-entry"]),
     app: raw.app,
     // Else the desktop-entry hint, which names the app's .desktop file and so,
     // usually, its icon. normalise() drops it when it is a path (Chrome's).
@@ -82,8 +85,43 @@ function isOrphanedProgress(hints, knownKey) {
   return !knownKey && progressOf(hints) >= 0 && hints["omarchy-progress-update"] === true
 }
 
+// Legacy mako/dunst replacement hints: senders that don't track replaces_id
+// reuse a string tag so progress or status updates overwrite one card.
+var MAX_REPLACE_TAG = 256
+var REPLACE_HINTS = ["x-canonical-private-synchronous", "x-dunst-stack-tag"]
+
+function replaceTagOf(hints) {
+  if (!hints) return ""
+  for (var i = 0; i < REPLACE_HINTS.length; i++) {
+    var value = hints[REPLACE_HINTS[i]]
+    if (typeof value !== "string") continue
+    var trimmed = value.trim()
+    if (trimmed) return Security.bounded(trimmed, MAX_REPLACE_TAG)
+  }
+  return ""
+}
+
+// Scope legacy replacement hints to the same sender so unrelated apps or sites
+// sharing a generic tag ("volume", "progress") never overwrite one another.
+function replaceScopeOf(row, desktopEntry) {
+  if (!row) return ""
+  var app = String(row.app || "").trim()
+  var source = String(row.source || "").trim()
+  if (app || source) return JSON.stringify(["app", app, source])
+  var entry = Security.bounded(desktopEntry, 256).trim()
+  if (entry) return JSON.stringify(["desktop", entry])
+  var pid = Number(row.senderPid || 0) || 0
+  return pid > 0 ? JSON.stringify(["pid", pid]) : ""
+}
+
+function sameReplaceSlot(row, shown) {
+  if (!row || !shown) return false
+  if (!row.replaceTag || row.replaceTag !== shown.replaceTag) return false
+  return !!row.replaceScope && row.replaceScope === shown.replaceScope
+}
+
 // The fields an in-place update (replaces_id) must write through to the row.
-var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "progress", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
+var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "progress", "replaceTag", "replaceScope", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
              "code", "codes", "link"]
@@ -108,6 +146,8 @@ var DUPLICATE_WINDOW = 2
 
 function isDuplicate(row, shown) {
   if (!row || !shown || Math.abs(row.ts - shown.ts) > DUPLICATE_WINDOW) return false
+  // Tagged cards already have a slot lookup. Matching text must not bypass it.
+  if (row.replaceTag || shown.replaceTag) return false
   for (var i = 0; i < DUPLICATE_ROLES.length; i++)
     if (row[DUPLICATE_ROLES[i]] !== shown[DUPLICATE_ROLES[i]]) return false
   return true
@@ -121,7 +161,7 @@ var RESTORE_GRACE = 20000
 // from the first row it sees and silently drops keys that row lacked, so every
 // row goes through normalise() and carries every field.
 var SHAPE = {
-  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, progress: -1, app: "", appIcon: "", summary: "", body: "", plainBody: false,
+  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, progress: -1, replaceTag: "", replaceScope: "", app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
   code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
@@ -139,6 +179,8 @@ function normalise(row) {
   out.app = out.app.slice(0, Security.MAX_APP_NAME)
   out.summary = out.summary.slice(0, Security.MAX_SUMMARY)
   out.source = out.source.slice(0, Security.MAX_SOURCE)
+  out.replaceTag = out.replaceTag.trim().slice(0, MAX_REPLACE_TAG)
+  out.replaceScope = out.replaceTag ? out.replaceScope.slice(0, 2048) : ""
   out.appIcon = /^[a-zA-Z0-9_.-]{1,256}$/.test(out.appIcon) ? out.appIcon : ""
   out.link = Security.safeHttpUrl(out.link)
   out.glyph = Security.safeGlyph(out.glyph)
