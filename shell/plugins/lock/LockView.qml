@@ -27,6 +27,14 @@ Item {
   // Goes up by one with each rejected finger.
   property int fingerprintRejectCount: 0
   property bool authenticatingPassword: false
+  // PAM asked something after the password (Service.qml): the field takes
+  // the answer, in the clear when PAM says so, with the prompt as placeholder.
+  property bool awaitingResponse: false
+  property string promptMessage: ""
+  property bool responseVisible: false
+  // What PAM said without asking, under the field.
+  property string conversationMessage: ""
+  property bool conversationError: false
   property string failureMessage: ""
   property int failedAttempts: 0
   property bool inputEnabled: true
@@ -63,10 +71,15 @@ Item {
   readonly property real passwordDotScale: dotMetrics.advanceWidth > 0
     ? Math.min(1, (passwordInput.width - 4) / dotMetrics.advanceWidth)
     : 1
-  readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
+  readonly property bool answering: !authenticatingPassword || awaitingResponse
+  readonly property bool masked: !(awaitingResponse && responseVisible)
+  // A prompt the field can't fit shows whole under it.
+  readonly property bool promptCut: awaitingResponse && (promptMetrics.advanceWidth > passwordInput.width || promptLine !== promptMessage)
+  readonly property string promptLine: promptMessage.split("\n").pop()
+  readonly property bool showPasswordCursor: inputEnabled && answering && failureMessage.length === 0
   // Either way of unlocking is being checked: the field says so in place of
   // its prompt, so a touch of the reader reads as taken, like a typed password.
-  readonly property bool checking: authenticatingPassword || fingerprintScanning
+  readonly property bool checking: !answering || fingerprintScanning
   readonly property bool errorState: failureMessage.length > 0
   readonly property var inputBorderSpec: errorState
     ? Border.surfaceSpec("lock", "border-error", Commons.Color.lock.borderError, root.outlineThickness, "border-alpha")
@@ -76,6 +89,7 @@ Item {
   readonly property bool video: Util.isVideoPath(root.backgroundPath)
 
   signal submitPassword(string password)
+  signal cancelRequested()
   signal passwordTextEdited(string password)
   signal clearFailureRequested()
   signal wakeRequested()
@@ -96,6 +110,31 @@ Item {
     return key !== Qt.Key_Backspace && key !== Qt.Key_Delete
   }
 
+  // The prompt and as many of the message's last lines as fit in `rows`, with
+  // about `columns` characters to a row before a line wraps.
+  function latestLines(prompt, message, rows, columns) {
+    var taken = line => Math.max(1, Math.ceil(line.length / columns))
+    var asked = prompt === "" ? [] : prompt.split("\n")
+    var lines = message === "" ? [] : message.split("\n")
+    var left = asked.reduce((sum, line) => sum - taken(line), rows)
+    var first = lines.length
+    while (first > 0 && (left -= taken(lines[first - 1])) >= 0) first--
+    return asked.concat(lines.slice(Math.min(first, lines.length - 1))).join("\n")
+  }
+
+  // Qt sends a text field its key repeats as fresh presses, each right after a
+  // release of its own. Enter is told apart by that, so holding it answers one
+  // prompt and not the next one too.
+  property double enterReleasedAtMs: 0
+
+  function isEnter(key) {
+    return key === Qt.Key_Return || key === Qt.Key_Enter
+  }
+
+  function enterHeld(key, atMs) {
+    return isEnter(key) && atMs - enterReleasedAtMs < 10
+  }
+
   function syncPasswordText() {
     if (passwordInput.text === passwordText) return
     syncingPasswordText = true
@@ -103,8 +142,8 @@ Item {
     syncingPasswordText = false
   }
 
-  // The field loses focus while a password is checked (it is disabled then),
-  // and forcing focus onto it would not stick until the check ends.
+  // The field stays enabled but read-only while PAM works on an answer, so
+  // Escape still reaches it to cancel.
   function restorePasswordFocus() {
     if (inputEnabled && passwordInput.enabled && !passwordInput.activeFocus) forcePasswordFocus()
   }
@@ -122,6 +161,9 @@ Item {
   }
   onInputEnabledChanged: {
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
+  }
+  onAwaitingResponseChanged: {
+    if (awaitingResponse) Qt.callLater(restorePasswordFocus)
   }
 
   // A VT switch, which the NVIDIA driver forces around every suspend, takes the
@@ -142,6 +184,13 @@ Item {
     font.pixelSize: root.passwordDotFontSize
     font.letterSpacing: root.passwordDotLetterSpacing
     text: "●".repeat(passwordInput.text.length)
+  }
+
+  TextMetrics {
+    id: promptMetrics
+    font.family: Style.font.family
+    font.pixelSize: root.fieldFontSize
+    text: root.promptLine
   }
 
   Rectangle {
@@ -308,17 +357,17 @@ Item {
         horizontalAlignment: TextInput.AlignHCenter
         activeFocusOnPress: true
         clip: true
-        enabled: root.inputEnabled && !root.authenticatingPassword
-        readOnly: root.authenticatingPassword
-        echoMode: TextInput.Password
+        enabled: root.inputEnabled
+        readOnly: !root.answering
+        echoMode: root.masked ? TextInput.Password : TextInput.Normal
         passwordCharacter: "\u25CF"
         passwordMaskDelay: 0
         color: Commons.Color.lock.text
         selectionColor: Commons.Color.lock.selection
         selectedTextColor: Commons.Color.lock.text
         font.family: Style.font.family
-        font.pixelSize: text.length > 0 ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
-        font.letterSpacing: text.length > 0 ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
+        font.pixelSize: text.length > 0 && root.masked ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
+        font.letterSpacing: text.length > 0 && root.masked ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
         cursorVisible: activeFocus && root.showPasswordCursor && text.length > 0
         cursorDelegate: Rectangle {
           width: 2
@@ -335,18 +384,32 @@ Item {
         }
 
         onAccepted: {
+          if (!root.answering) return
           var submitted = root.passwordText
           root.passwordTextEdited("")
-          if (submitted.length > 0) root.submitPassword(submitted)
+          // PAM may ask for Enter alone (touch your key, then press Enter).
+          if (submitted.length > 0 || root.awaitingResponse) root.submitPassword(submitted)
         }
 
+        Keys.onReleased: function(event) {
+          if (root.isEnter(event.key)) root.enterReleasedAtMs = Date.now()
+        }
         Keys.onPressed: function(event) {
           root.wakeRequested()
-          if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
+          if (root.enterHeld(event.key, Date.now()) || (event.isAutoRepeat && root.dropsAutoRepeat(event.key))) {
             event.accepted = true
             return
           }
-          if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
+          // Undo could bring back a secret erased at one prompt in the clear
+          // at the next.
+          if (event.matches(StandardKey.Undo) || event.matches(StandardKey.Redo)) {
+            event.accepted = true
+            return
+          }
+          if (event.key === Qt.Key_Escape && root.authenticatingPassword && passwordInput.text.length === 0) {
+            root.cancelRequested()
+            event.accepted = true
+          } else if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
             root.passwordTextEdited("")
             event.accepted = true
           }
@@ -357,7 +420,7 @@ Item {
         objectName: "passwordPlaceholder"
         textFormat: Text.PlainText
         anchors.fill: passwordInput
-        text: root.checking ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)
+        text: root.checking ? Commons.I18n.t("lock.checking") : (root.awaitingResponse ? root.promptLine : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText))
         visible: passwordInput.text.length === 0
         color: root.checking ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder)
         font.family: Style.font.family
@@ -439,6 +502,7 @@ Item {
     // is not intuitive that it signals a broken reader — so the words carry the
     // explanation and the icon only reinforces it.
     Text {
+      id: fingerprintUnavailableNotice
       objectName: "fingerprintUnavailableNotice"
       textFormat: Text.PlainText
       anchors.top: inputField.bottom
@@ -452,6 +516,32 @@ Item {
       font.family: Style.font.family
       font.pixelSize: Style.font.heading
       font.italic: true
+      horizontalAlignment: Text.AlignHCenter
+    }
+
+    // What PAM said without asking: touch your key, the number to match on
+    // your phone, why it refused.
+    Text {
+      objectName: "conversationMessage"
+      textFormat: Text.PlainText
+      readonly property Item notice: fingerprintUnavailableNotice.visible ? fingerprintUnavailableNotice : inputField
+      readonly property real under: notice.y + notice.height + 18
+      readonly property real lineHeight: font.pixelSize * 1.4
+      // Over a field that a theme put at the bottom of the screen.
+      readonly property bool over: root.height - under < lineHeight * 5
+      x: Util.clamp(Math.round(inputField.x + (inputField.width - width) / 2), Style.gapsOut, root.width - width - Style.gapsOut)
+      y: over ? inputField.y - height - 18 : under
+      width: Math.min(root.width - 80, root.fieldWidth * 2)
+      visible: text.length > 0
+      // The prompt, then as many of the latest lines as fit.
+      readonly property int room: Math.max(1, Math.floor((over ? inputField.y - 38 : root.height - under - 20) / lineHeight))
+      text: root.latestLines(root.promptCut ? root.promptMessage : "", root.conversationMessage, room, width / (font.pixelSize * 0.62))
+      color: root.conversationError ? Commons.Color.lock.textError : Commons.Color.lock.text
+      font.family: Style.font.family
+      font.pixelSize: Style.font.heading
+      wrapMode: Text.Wrap
+      maximumLineCount: room
+      elide: Text.ElideRight
       horizontalAlignment: Text.AlignHCenter
     }
   }

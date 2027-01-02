@@ -65,11 +65,18 @@ function runPasswordPam(events, lockRequested = true) {
     failedAttempts: 0,
     failureMessage: '',
     unlocked: false,
+    awaitingResponse: false,
+    promptMessage: '',
+    responseVisible: false,
+    conversationMessage: '',
+    conversationError: false,
+    conversationErrors: '',
     woke: 0,
     PamResult: { Success: 0, Failed: 1 },
     I18n: { t: () => ({ arg: v => `Failed (${v})` }), formatNumber: n => String(n) },
     runWake() { this.woke += 1 },
-    finishUnlock() { this.unlocked = true }
+    finishUnlock() { this.unlocked = true },
+    heldMessage: { running: true, stop() { this.running = false } }
   }
   ctx.root = ctx
   require('vm').runInNewContext(
@@ -94,6 +101,220 @@ attempt = runPasswordPam([['error', 1]], false)
 assertEqual(attempt.failedAttempts, 0, 'password error after unlock does not increment failedAttempts')
 assertEqual(attempt.pendingPassword, '', 'password error after unlock still scrubs pendingPassword')
 assertEqual(attempt.authenticatingPassword, false, 'password error after unlock clears authenticatingPassword')
+assertEqual(runPasswordPam([['error', 1]]).heldMessage.running, false, 'password failure drops a held message')
+
+// PAM's conversation after the password (a second factor, a Hello PIN): the
+// real message handlers against a stand-in PamContext and Timer.
+const conversationFns = ['submitPassword', 'respondToPasswordPrompt', 'handlePasswordMessage', 'showConversationMessage', 'joinMessages', 'answerPrompt', 'clearConversation', 'cancelPasswordAttempt', 'dropPasswordAttempt']
+  .map(name => serviceQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0])
+const heldTriggeredBody = serviceQml.match(/id: heldMessage[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
+
+function conversation() {
+  const ctx = {
+    lockRequested: true,
+    authenticatingPassword: true,
+    enteredPassword: 'secret',
+    pendingPassword: 'secret',
+    failedAttempts: 0,
+    failureMessage: '',
+    awaitingResponse: false,
+    promptMessage: '',
+    responseVisible: false,
+    conversationMessage: '',
+    conversationError: false,
+    conversationErrors: '',
+    woke: 0,
+    inputWakes: 0,
+    responses: [],
+    aborted: false,
+    PamResult: { Success: 0, Failed: 1 },
+    I18n: { t: () => ({ arg: v => `Failed (${v})` }), formatNumber: n => String(n) },
+    runWake() { ctx.woke += 1 },
+    wakeForInput() { ctx.inputWakes += 1 },
+    passwordPam: {
+      active: true, message: '', messageIsError: false, responseRequired: false, responseVisible: false,
+      respond(r) { ctx.responses.push(r); this.responseRequired = false },
+      abort() { ctx.aborted = true; this.active = false }
+    },
+    heldMessage: {
+      running: false, message: '',
+      restart() { this.running = true },
+      stop() { this.running = false },
+      triggered() { this.running = false; ctx.heldTriggered(this.message) }
+    }
+  }
+  ctx.root = ctx
+  require('vm').runInNewContext(
+    `${conversationFns.join('\n')}\n${handleFailureFn}\nfunction heldTriggered(message) {${heldTriggeredBody}}`,
+    ctx
+  )
+  ctx.say = (message, error = false) => {
+    Object.assign(ctx.passwordPam, { message, messageIsError: error, responseRequired: false })
+    ctx.handlePasswordMessage()
+  }
+  ctx.ask = (message, visible = false) => {
+    Object.assign(ctx.passwordPam, { message, messageIsError: false, responseRequired: true, responseVisible: visible })
+    ctx.handlePasswordMessage()
+  }
+  return ctx
+}
+
+let c = conversation()
+c.say('Use the Linux Hello PIN for this device.')
+c.ask('PIN: ')
+assertEqual(c.responses.join(), 'secret', 'the typed password answers the first secret prompt')
+assertEqual(c.heldMessage.running, false, 'a message just before that prompt is dropped')
+assertEqual(c.conversationMessage, '', 'a message about the answer already typed never shows')
+
+c = conversation()
+c.say('Open your Authenticator app, and enter the number 76.')
+assertEqual(c.conversationMessage, '', 'a message while the typed password waits is held at first')
+c.heldMessage.triggered()
+assertEqual(c.conversationMessage, 'Open your Authenticator app, and enter the number 76.', 'a held message shows when no prompt follows at once')
+assertEqual(c.pendingPassword, '', 'once a message has shown, the typed password answers nothing after it')
+c.say('Set up a PIN')
+c.ask('New PIN: ')
+assertEqual(c.responses.length, 0, 'a new PIN after a second factor is never the typed password')
+assertEqual(c.awaitingResponse && c.promptMessage, 'New PIN:', 'the new PIN is asked in the field')
+assertEqual(c.conversationMessage, 'Open your Authenticator app, and enter the number 76.\nSet up a PIN', 'messages in a row all show')
+
+c = conversation()
+c.say('Number: 76')
+c.ask('Lab visible word: ', true)
+assertEqual(c.conversationMessage, 'Number: 76', 'a held message shows before a prompt the password does not answer')
+assertEqual(c.awaitingResponse && c.responseVisible && c.promptMessage, 'Lab visible word:', 'a visible prompt waits for an answer in the clear')
+
+c = conversation()
+c.ask('Password: ')
+c.ask('One-time code: ')
+assertEqual(c.awaitingResponse && !c.responseVisible && c.promptMessage, 'One-time code:', 'a second secret prompt waits for an answer, masked')
+c.woke = 0
+c.submitPassword('424242')
+assertEqual(c.responses.join(), 'secret,424242', 'the answer typed for a later prompt goes to PAM')
+assertEqual(c.awaitingResponse, false, 'answering a prompt stops waiting')
+assertEqual(c.inputWakes === 1 && c.woke, 0, 'an answer wakes the lock as other input does')
+c.submitPassword('must-not-send')
+assertEqual(c.responses.join(), 'secret,424242', 'nothing goes to PAM while it works on an answer')
+c.ask('Press Enter to continue: ', true)
+c.submitPassword('')
+assertEqual(c.responses.length === 3 && c.responses[2], '', 'an empty answer to a prompt goes to PAM')
+
+c = conversation()
+c.say('Your account is locked.', true)
+assertEqual(c.conversationMessage, 'Your account is locked.', 'an error message shows at once, even while the password waits')
+
+// An error that shows expires the typed password, as a held message does: the
+// next secret prompt (a new PIN, say) is asked in the field.
+c = conversation()
+c.say('Use the Linux Hello PIN for this device.')
+c.say('The PIN is no longer valid.', true)
+assertEqual(c.heldMessage.running, false, 'an error drops a held message')
+assertEqual(c.pendingPassword, '', 'an error expires the typed password')
+c.ask('New PIN: ')
+assertEqual(c.responses.length, 0, 'a prompt after an error is never the typed password')
+assertEqual(c.awaitingResponse && c.promptMessage, 'New PIN:', 'a prompt after an error is asked in the field')
+
+// pam_himmelblau after a wrong Hello PIN asks again within the same attempt.
+// The typed PIN goes out once; the repeated prompt waits in the field, so one
+// typo never spends the module's retries.
+c = conversation()
+c.say('Use the Linux Hello PIN for this device.')
+c.ask('PIN: ')
+c.say('Failed to authenticate with Hello PIN.')
+assertEqual(c.conversationMessage, 'Failed to authenticate with Hello PIN.', "the module's refusal shows")
+c.say('Use the Linux Hello PIN for this device.')
+c.ask('PIN: ')
+assertEqual(c.responses.join(), 'secret', 'a repeated prompt is not answered with the typed PIN')
+assertEqual(c.awaitingResponse && c.promptMessage, 'PIN:', 'a repeated prompt is asked in the field')
+assertEqual(c.failedAttempts, 0, 'a prompt asked again is not counted as a failure yet')
+assertEqual(c.conversationMessage, 'Failed to authenticate with Hello PIN.\nUse the Linux Hello PIN for this device.', 'why PAM refused stays up while it asks again')
+c.submitPassword('654321')
+assertEqual(c.responses.join(), 'secret,654321', 'the PIN typed for the repeated prompt goes to PAM')
+assertEqual(c.conversationMessage, '', 'an answer clears what PAM said before it')
+
+c = conversation()
+c.say('Challenge: 1234')
+c.say('Pass it to your token.')
+c.ask('Response: ', true)
+assertEqual(c.conversationMessage, 'Challenge: 1234\nPass it to your token.', 'messages held together all show')
+
+c = conversation()
+c.say('Number: 76')
+let restarts = 0
+c.heldMessage.restart = () => { restarts++ }
+for (let i = 0; i < 9; i++) c.say('Waiting for your phone.')
+assertEqual(restarts, 0, 'later messages hold the typed password no longer')
+c.heldMessage.triggered()
+assertEqual(c.conversationMessage, 'Number: 76\nWaiting for your phone.', 'a repeated message pushes nothing out, held ones too')
+c.say('That took too long.', true)
+c.say('Approve on your phone: 81')
+assertEqual(c.conversationMessage, 'That took too long.\nApprove on your phone: 81', 'what PAM says after an error shows under it')
+assertEqual(c.conversationError, false, 'and not as an error')
+c.handlePasswordFailure()
+assertEqual(c.conversationMessage === 'That took too long.' && c.conversationError, true, 'a failure keeps only what PAM said was wrong')
+
+c = conversation()
+c.ask('Password: ')
+for (let i = 0; i < 3; i++) {
+  c.say('Place your finger on the reader.')
+  c.say('Failed to match.', true)
+}
+assertEqual(c.conversationMessage, 'Failed to match.', 'a repeated error shows once')
+// Himmelblau's authenticator setup: a QR code, whose rows can repeat, then
+// the key to type instead.
+c = conversation()
+c.ask('Password: ')
+const enrolment = 'Scan this code.\n█▀█ ▄\n█ █ ▀\n█▀█ ▄\nOr enter the key ABCD'
+c.say('Set up your authenticator.')
+c.say(enrolment)
+assertEqual(c.conversationMessage, `Set up your authenticator.\n${enrolment}`, 'a message of several lines shows as PAM sent it')
+
+// The PamContext's own signal handlers: Quickshell emits responseRequiredChanged
+// and then pamMessage for one prompt, and leaves responseRequired set after
+// respond(). Each prompt still gets one answer.
+const pamSignalHandlers = Array.from(
+  passwordPamBlock.matchAll(/^    (onResponseRequiredChanged|onPamMessage): ([^\n]+)/gm),
+  ([, name, body]) => `function ${name}() { ${body} }`
+).join('\n')
+c = conversation()
+c.passwordPam.respond = function(r) { c.responses.push(r) }
+require('vm').runInNewContext(pamSignalHandlers, c)
+c.emit = (message, responseRequired) => {
+  const changed = c.passwordPam.responseRequired !== responseRequired
+  Object.assign(c.passwordPam, { message, messageIsError: false, responseRequired })
+  if (changed && c.onResponseRequiredChanged) c.onResponseRequiredChanged()
+  if (c.onPamMessage) c.onPamMessage()
+}
+c.emit('Use the Linux Hello PIN for this device.', false)
+c.emit('PIN: ', true)
+assertEqual(c.responses.join(), 'secret', 'a prompt is answered once through the PAM signals')
+assertEqual(c.awaitingResponse, false, 'the answered prompt is not asked again in the field')
+c.emit('Failed to authenticate with Hello PIN.', false)
+c.emit('PIN: ', true)
+assertEqual(c.responses.join(), 'secret', 'a repeated prompt through the PAM signals gets no second answer')
+assertEqual(c.awaitingResponse, true, 'a repeated prompt through the PAM signals waits in the field')
+
+c = conversation()
+c.ask('Password: ')
+c.say('Lab: that code is wrong.', true)
+c.handlePasswordFailure()
+assertEqual(c.conversationMessage, 'Lab: that code is wrong.', 'a failure keeps what PAM said was wrong')
+assertEqual(c.failedAttempts, 1, 'a refused answer counts as a failure')
+
+c = conversation()
+c.ask('Password: ')
+c.say('Approve the sign-in on your phone.')
+c.handlePasswordFailure()
+assertEqual(c.conversationMessage, '', 'a failure drops what PAM said along the way')
+
+c = conversation()
+c.ask('Password: ')
+c.say('Approve the sign-in on your phone.')
+c.woke = 0
+c.cancelPasswordAttempt()
+assertEqual(c.inputWakes === 1 && c.woke, 0, 'Escape wakes the lock as other input does')
+assertEqual(c.aborted && !c.authenticatingPassword, true, 'Escape while PAM works aborts the attempt')
+assertEqual(c.failedAttempts + c.conversationMessage.length, 0, 'an aborted attempt is not a failure and leaves no message')
 // Exercise the real readlinkProc handler, Background.stillCacheEntry/stillPending,
 // and lockWallpaperRequest without stubbing the desktop helpers.
 const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
@@ -403,5 +624,69 @@ lockCtx.backgroundPath = '/wall/b.webp'
 lockCtx.readlinkProc.running = true
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'readlinkProc refresh after desktop switch defers outgoing still preload')
 lockCtx.readlinkProc.running = false
+
+// A bound key like volume lights the panel without waking the lock, and the
+// idle monitor blanks it again: at a prompt waiting for the user too, as the
+// countdown does, but not while a check waits on PAM.
+const idleMonitorBody = serviceQml.match(/id: lockIdleMonitor[\s\S]*?onIsIdleChanged: \{([\s\S]*?)\n    \}/)[1]
+function idleBlanks(authenticatingPassword, awaitingResponse) {
+  const ctx = { isIdle: true, idleBlankTimer: { running: false }, blanked: false }
+  ctx.root = { lockRequested: true, authenticatingPassword, awaitingResponse, runBlank() { ctx.blanked = true } }
+  require('vm').runInNewContext(`(function() {${idleMonitorBody}})()`, ctx)
+  return ctx.blanked
+}
+assertEqual(idleBlanks(true, true), true, 'quiet input at a waiting prompt blanks the lock')
+assertEqual(idleBlanks(true, false), false, 'quiet input while PAM checks keeps the lock lit')
+assertEqual(idleBlanks(false, false), true, 'quiet input with no check blanks the lock')
+
+const noteSleepFn = serviceQml.match(/function noteSleepRequested\(\) \{[\s\S]*?\n  \}/)[0]
+function suspendAt(prompt) {
+  const s = conversation()
+  Object.assign(s, { fingerprintResumeTimer: { restart() {} } })
+  require('vm').runInNewContext(noteSleepFn, s)
+  s.ask('Password: ')
+  s.say('Scan this code.')
+  if (prompt) s.ask('Code: ', true)
+  s.woke = 0
+  s.noteSleepRequested()
+  return s
+}
+const left = suspendAt(true)
+assertEqual(left.aborted && !left.authenticatingPassword && left.conversationMessage, '', 'a suspend drops a sign-in left at a prompt')
+assertEqual(left.woke + left.inputWakes, 0, 'and leaves the display alone')
+assertEqual(suspendAt(false).aborted, false, 'a suspend leaves PAM to finish what it is checking')
+
+const runBlankFn = serviceQml.match(/function runBlank\(\) \{[\s\S]*?\n  \}/)[0]
+const blanking = { responseVisible: true, awaitingResponse: true, pauseFingerprint() {}, blankProcess: { running: false } }
+require('vm').runInNewContext(`${runBlankFn}\nrunBlank()`, blanking)
+assertEqual(blanking.awaitingResponse && !blanking.responseVisible, true, 'a visible prompt is typed masked once the lock has blanked')
+
+const countdownBody = serviceQml.match(/id: idleBlankTimer[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
+function countdownBlanks(authenticatingPassword, awaitingResponse) {
+  const ctx = { armedAt: Date.now(), interval: 5000, lockIdleMonitor: { isIdle: true }, blanked: false }
+  ctx.root = { lockRequested: true, authenticatingPassword, awaitingResponse, runBlank() { ctx.blanked = true } }
+  require('vm').runInNewContext(`(function() {${countdownBody}})()`, ctx)
+  return ctx.blanked
+}
+assertEqual(countdownBlanks(true, true), true, 'the countdown blanks the lock at a waiting prompt')
+assertEqual(countdownBlanks(true, false), false, 'the countdown keeps the lock lit while PAM checks')
+assertEqual(countdownBlanks(false, false), true, 'the countdown blanks the lock with no check')
+
+// A finger on the reader holds the display, and the hold's end arms the
+// countdown again: at a waiting prompt too, since the input was idle already
+// and the monitor won't fire a second time.
+const holdBody = serviceQml.match(/onFingerprintHoldsDisplayChanged: \{([\s\S]*?)\n  \}/)[1]
+function holdEndArms(authenticatingPassword, awaitingResponse) {
+  const ctx = {
+    lockRequested: true, fingerprintHoldsDisplay: false, fingerprintPaused: false,
+    authenticatingPassword, awaitingResponse, armed: false,
+    armBlankTimer() { ctx.armed = true }, idleBlankTimer: { stop() {} }
+  }
+  require('vm').runInNewContext(`(function() {${holdBody}})()`, ctx)
+  return ctx.armed
+}
+assertEqual(holdEndArms(true, true), true, 'a finger leaving the reader at a waiting prompt arms the blank')
+assertEqual(holdEndArms(true, false), false, 'a finger leaving the reader while PAM checks arms no blank')
+assertEqual(holdEndArms(false, false), true, 'a finger leaving the reader with no check arms the blank')
 
 JS

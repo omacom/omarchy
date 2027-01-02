@@ -62,6 +62,14 @@ ShellRoot {
           root.assertTrue(!view.dropsAutoRepeat(kept[j]), "auto-repeat of key " + kept[j] + " still edits the field")
         }
 
+        root.assertTrue(view.latestLines("", "Number: 76\nWaiting", 2, 20) === "Number: 76\nWaiting", "messages that fit all show")
+        root.assertTrue(view.latestLines("Code:", "a\nthis one takes two rows\nkey", 4, 20) === "Code:\nthis one takes two rows\nkey", "the latest lines that fit show under the prompt")
+
+        view.enterReleasedAtMs = 1000
+        root.assertTrue(view.enterHeld(Qt.Key_Return, 1001) && view.enterHeld(Qt.Key_Enter, 1001), "an Enter right after its own release is a held one")
+        root.assertTrue(!view.enterHeld(Qt.Key_Return, 1060), "a second Enter is not a held one")
+        root.assertTrue(!view.enterHeld(Qt.Key_A, 1001), "only Enter is told apart by its release")
+
         view.destroy()
       } catch (error) {
         root.fail("lock autorepeat fixture threw: " + error)
