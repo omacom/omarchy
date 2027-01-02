@@ -33,7 +33,10 @@ CONFIG_DIR="$session_omarchy_path/shell"
 # Hyprland instance signature from the newest instance runtime dir.
 if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hypr_dir=$(find "$runtime_dir/hypr" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
-  [[ -n $hypr_dir ]] && export HYPRLAND_INSTANCE_SIGNATURE=${hypr_dir##*/}
+  # Without a running Hyprland instance (e.g. headless SSH or TTY before login),
+  # there is no desktop session or shell to restart.
+  [[ -n $hypr_dir ]] || exit 0
+  export HYPRLAND_INSTANCE_SIGNATURE=${hypr_dir##*/}
 fi
 
 # An SSH caller needs the display that belongs to the Hyprland instance it restarts.
@@ -41,8 +44,8 @@ display_socket=${WAYLAND_DISPLAY:-}
 [[ $display_socket == /* ]] || display_socket="$runtime_dir/$display_socket"
 if [[ ! -S $display_socket ]]; then
   unset WAYLAND_DISPLAY
-  display=$(hyprctl instances -j 2>/dev/null | jq -r --arg instance "${HYPRLAND_INSTANCE_SIGNATURE:-}" \
-    '.[] | select(.instance == $instance) | .wl_socket // empty')
+  display=$(hyprctl instances -j 2>/dev/null | jq -r --arg instance "$HYPRLAND_INSTANCE_SIGNATURE" \
+    '.[] | select(.instance == $instance) | .wl_socket // empty' 2>/dev/null)
   [[ -n $display && -S $runtime_dir/$display ]] && export WAYLAND_DISPLAY=$display
 fi
 
