@@ -165,7 +165,9 @@ const newest = dir => Math.max(fs.statSync(dir).mtimeMs, ...visible(dir).map(nam
 }));
 
 // The mode the desktop shows this theme in, as it is now, edits included.
+let failedBackground = null;
 function appliedMode(slug) {
+  if (failedBackground === slug) return '';
   try {
     const set = path.join(CURRENT_DIR, 'theme.name');
     if (fs.readFileSync(set, 'utf8').trim() !== slug || newest(path.join(THEMES_DIR, slug)) > fs.statSync(set).mtimeMs) return '';
@@ -386,7 +388,7 @@ function copyPicture(source, target, videos, finish) {
 }
 
 // Pick a candidate, put a wallpaper back among them, or show one first.
-function changeWallpaper(slug, mode, action, name) {
+function changeWallpaper(slug, mode, action, name, preview) {
   const picked = listWallpapers(slug, mode).map(i => i.name);
   const from = action === 'pick' ? listImages(wallpaperDir(slug, false)).map(i => i.name) : picked;
   if (!from.includes(name)) throw new Error(`No wallpaper ${name}`);
@@ -423,15 +425,21 @@ function changeWallpaper(slug, mode, action, name) {
     for (const video of videos.values()) {
       if (video.dir === root ? !others.length : !others.includes(dir)) removed.push(video.file);
     }
-    const remove = () => stageFiles(dir, removed, () => {
-      orderWallpapers(slug, listWallpapers(slug, mode).map(i => i.name));
-    });
+    const remove = () => {
+      let renamed;
+      stageFiles(dir, removed, () => {
+        renamed = orderWallpapers(slug, listWallpapers(slug, mode).map(i => i.name));
+      });
+      if (preview !== name && picked.includes(preview)) {
+        return path.join(path.dirname(preview), renamed.get(path.basename(preview)));
+      }
+    };
     if (candidates.some(candidate => samePicture(slug, candidate, image))) return remove();
     const used = new Set(candidates.map(item => stem(item.name)));
     const base = baseName(name);
     let next = base;
     for (let i = 2; used.has(stem(next)) || companions(path.join(cache, next)).size; i++) next = `${stem(base)}-${i}${path.extname(base)}`;
-    copyPicture(file, path.join(cache, next), videos, remove);
+    return copyPicture(file, path.join(cache, next), videos, remove);
   } else {
     orderWallpapers(slug, [name, ...picked.filter(other => other !== name)]);
   }
@@ -484,10 +492,19 @@ async function applyTheme(slug, mode) {
     throw err;
   });
   // It moves on to the next wallpaper, or back to the last one shown; the page promises the first.
-  const first = path.join(CURRENT_DIR, 'theme', 'backgrounds', path.basename(listWallpapers(slug, mode)[0]?.name || ''));
-  if (fs.existsSync(first) && fs.realpathSync(path.join(CURRENT_DIR, 'background')) !== fs.realpathSync(first)) {
-    await new Promise(resolve => execFile(path.join(OMARCHY_BIN, 'omarchy-theme-bg-set'), [first], { timeout: 10000 }, resolve));
+  const image = listWallpapers(slug, mode)[0];
+  if (image) {
+    const first = path.join(CURRENT_DIR, 'theme', 'backgrounds', path.basename(image.name));
+    const background = path.join(CURRENT_DIR, 'background');
+    failedBackground = slug;
+    if (!fs.existsSync(background) || fs.realpathSync(background) !== fs.realpathSync(first)) {
+      await new Promise((resolve, reject) => {
+        execFile(path.join(OMARCHY_BIN, 'omarchy-theme-bg-set'), [first], { timeout: 10000 },
+          err => err ? reject(new Error('Theme set, but the first wallpaper could not be shown')) : resolve());
+      });
+    }
   }
+  failedBackground = null;
 }
 
 // ---- Routes ----------------------------------------------------------------
@@ -546,7 +563,7 @@ async function themeRoute(req, res, url) {
       setValue(slug, mode, body.key, body.value);
     } else {
       if (!['pick', 'drop', 'first'].includes(body.action)) throw new Error('Invalid action');
-      name = snapshot(slug, () => changeWallpaper(slug, mode, body.action, body.name));
+      name = snapshot(slug, () => changeWallpaper(slug, mode, body.action, body.name, body.preview));
     }
     broadcastList();
     sendJson(res, 200, { ok: true, name });

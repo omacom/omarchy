@@ -62,7 +62,7 @@ printf '%s\n' "$1" >"$current/theme.name"
 # As the real one does for the theme already on: on to the next wallpaper.
 ln -sfn "$(ls "$current/theme/backgrounds/"*.* | tail -1)" "$current/background"
 SET
-printf '#!/bin/bash\nln -sfn "$1" "$HOME/.local/state/omarchy/current/background"\n' >"$test_tmp/omarchy/bin/omarchy-theme-bg-set"
+printf '#!/bin/bash\n[[ ! -e $HOME/fail-bg ]] || exit 1\nln -sfn "$1" "$HOME/.local/state/omarchy/current/background"\n' >"$test_tmp/omarchy/bin/omarchy-theme-bg-set"
 chmod +x "$test_tmp"/omarchy/bin/omarchy-{theme-set,theme-bg-set,shell}
 
 # Only the user's own themes are offered, changes by hand and by the agent land
@@ -181,6 +181,11 @@ try {
   assert.equal((await change('apply')).status, 400, 'a desktop that cannot be reached is not called applied');
   assert.equal((await state())[0].applied, '');
   fs.writeFileSync(path.join(process.env.HOME, 'shell-runs'), '');
+  const failedSwitch = path.join(process.env.HOME, 'fail-bg');
+  fs.writeFileSync(failedSwitch, '');
+  assert.equal((await change('apply')).status, 400, 'report a failed wallpaper switch');
+  assert.equal((await state())[0].applied, '', 'allow another attempt');
+  fs.unlinkSync(failedSwitch);
   assert.equal((await change('apply')).status, 200);
   assert.equal((await state())[0].applied, 'dark');
   assert.match(fs.readlinkSync(path.join(process.env.HOME, '.local/state/omarchy/current/background')), /1-lantern\.jpg$/, 'the first wallpaper is shown');
@@ -317,6 +322,10 @@ blur = true
   assert.deepEqual(light.wallpapers.map(i => parseInt(path.basename(i.name), 10)), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   assert.deepEqual(light.candidates.filter(i => i.name.endsWith('sea.jpg')).map(i => i.name), ['2-sea.jpg']);
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/.moving-0'), 'utf8'), 'keep');
+  const renumbered = await request('POST', '/api/theme/wallpaper', {
+    theme: 'full', mode: 'light', action: 'drop', name: 'light/01-hill.jpg', preview: 'light/10-sea.jpg',
+  });
+  assert.equal(renumbered.json().name, 'light/9-sea.jpg', 'the preview follows a renumbered wallpaper in its mode');
   restart(['1-coast.jpg', '2-coast.jpg', 'light/1-coast.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));
   fs.writeFileSync(intro('1-coast'), 'dawn');
