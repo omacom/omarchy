@@ -146,6 +146,7 @@ function formatSleepTooltip(batteryInfo, fmt) {
   if (info.sleep_drain_pct_hr) parts.push(localizeReading(info.sleep_drain_pct_hr, fmt))
   if (info.sleep_drain_w) parts.push(localizeReading(info.sleep_drain_w, fmt))
   if (info.sleep_mode === "s2idle" && info.sleep_s0ix) parts.push("S0ix " + localizeReading(info.sleep_s0ix, fmt))
+  if (info.sleep_cxsd) parts.push("CXSD " + localizeReading(info.sleep_cxsd, fmt))
   return parts.join(" · ")
 }
 

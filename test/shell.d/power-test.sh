@@ -92,6 +92,11 @@ assertEqual(
   '3h · 0.2%/h',
   'power omits S0ix for non-s2idle sleeps'
 )
+for (const mode of ['deep', 's2idle']) {
+  const cxsd = { sleep_duration: '10m', sleep_mode: mode, sleep_cxsd: '65%' }
+  assertEqual(power.formatSleepTooltip(cxsd), '10m · CXSD 65%', 'power identifies CXSD in ' + mode)
+  assert(!power.isLowS0ix(cxsd), 'CXSD does not trigger an S0ix warning')
+}
 assertEqual(power.formatSleepShort({}), '', 'power hides sleep reading when empty')
 assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '148.3' }), '6d 4h', 'power formats remaining standby in days and hours')
 assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '48.0' }), '2d', 'power drops zero hours on exact standby days')

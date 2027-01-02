@@ -298,9 +298,9 @@ if [[ $shell_output == "true" ]]; then
   # in persistent history (e.g. after a reboot, a brief < 5m lid close, or an AC sleep).
   last_sleep_file="$sleep_run_dir/last-sleep"
   sleep_history_file="$sleep_state_dir/sleep-history.tsv"
-  s_mode="" s_dur="" s_ac="0" s_dpct="" s_pct_hr="" s_w="" s_s0ix=""
+  s_mode="" s_dur="" s_ac="0" s_dpct="" s_pct_hr="" s_w="" s_s0ix="" s_cxsd=""
   read_sleep_fields() {
-    s_mode="" s_dur="" s_ac="0" s_dpct="" s_pct_hr="" s_w="" s_s0ix=""
+    s_mode="" s_dur="" s_ac="0" s_dpct="" s_pct_hr="" s_w="" s_s0ix="" s_cxsd=""
     while IFS=$'\t' read -r key val; do
       case "$key" in
         mode) s_mode=$val ;;
@@ -310,6 +310,7 @@ if [[ $shell_output == "true" ]]; then
         drain_pct_hr) s_pct_hr=$val ;;
         drain_w) s_w=$val ;;
         s0ix_pct) s_s0ix=$val ;;
+        cxsd_pct) s_cxsd=$val ;;
       esac
     done
   }
@@ -321,7 +322,7 @@ if [[ $shell_output == "true" ]]; then
   fi
   if ! is_qualifying_sleep && [[ -r $sleep_history_file ]]; then
     # Column order from default/systemd/system-sleep/omarchy-sleep-stats:
-    # 1:timestamp 2:mode 3:duration_s 4:ac_plugged 5:delta_pct 6:delta_wh 7:drain_pct_hr 8:drain_w 9:s0ix_pct
+    # 1:timestamp 2:mode 3:duration_s 4:ac_plugged 5:delta_pct 6:delta_wh 7:drain_pct_hr 8:drain_w 9:s0ix_pct 10:cxsd_pct
     history_cutoff=$(( $(date +%s) - 7 * 86400 ))
     read_sleep_fields < <(awk -F'\t' -v cutoff="$history_cutoff" '
       NF >= 4 && $1 ~ /^[0-9]+$/ && $1 + 0 >= cutoff && $4 == "0" && $3 ~ /^[0-9]+$/ && $3 + 0 >= 300 {
@@ -330,8 +331,8 @@ if [[ $shell_output == "true" ]]; then
       END {
         if (line == "") exit
         split(line, f, "\t")
-        printf "mode\t%s\nduration_s\t%s\nac_plugged\t%s\ndelta_pct\t%s\ndrain_pct_hr\t%s\ndrain_w\t%s\ns0ix_pct\t%s\n",
-          f[2], f[3], f[4], f[5], f[7], f[8], f[9]
+        printf "mode\t%s\nduration_s\t%s\nac_plugged\t%s\ndelta_pct\t%s\ndrain_pct_hr\t%s\ndrain_w\t%s\ns0ix_pct\t%s\ncxsd_pct\t%s\n",
+          f[2], f[3], f[4], f[5], f[7], f[8], f[9], f[10]
       }' "$sleep_history_file")
   fi
 
@@ -344,6 +345,7 @@ if [[ $shell_output == "true" ]]; then
       [[ -n $s_pct_hr ]] && printf 'sleep_drain_pct_hr\t%s%%/h\n' "$s_pct_hr"
       [[ -n $s_w ]] && printf 'sleep_drain_w\t%sW\n' "$s_w"
       [[ -n $s_s0ix ]] && printf 'sleep_s0ix\t%s%%\n' "$s_s0ix"
+      [[ -n $s_cxsd ]] && printf 'sleep_cxsd\t%s%%\n' "$s_cxsd"
       [[ -n $s_mode ]] && printf 'sleep_mode\t%s\n' "$s_mode"
 
       # Sum remaining energy across all present system batteries (matching
