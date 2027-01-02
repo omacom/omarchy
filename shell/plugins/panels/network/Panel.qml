@@ -117,6 +117,10 @@ Panel {
   property var meteredBySsid: ({})
   // SSID whose password was just copied, for the transient "Copied" label.
   property string copiedSsid: ""
+  // Keyboard focus inside the open options sub-row: 0 autoconnect,
+  // 1 metered, 2 copy password; -1 = none (row activation owns Enter).
+  property int optionsFocusIndex: -1
+  onOptionsSsidChanged: optionsFocusIndex = -1
   property bool scanning: false
   // Off while the scan started by opening the panel lands, so the list opens
   // sorted by signal, then on until it closes, so later scans don't move rows.
@@ -539,6 +543,16 @@ Panel {
 
   function selectWifiActionByDelta(delta) {
     if (selectedIndex < 0 || selectedIndex >= wifiNetworks.length) return
+    // With options open on the selected row, Left/Right walks the options
+    // instead of the Forget affordance.
+    var selectedNet = wifiNetworks[selectedIndex]
+    if (optionsSsid !== "" && selectedNet && selectedNet.ssid === optionsSsid) {
+      var optionCount = 3
+      optionsFocusIndex = optionsFocusIndex < 0
+        ? (delta > 0 ? 0 : optionCount - 1)
+        : (optionsFocusIndex + delta + optionCount) % optionCount
+      return
+    }
     if (!canForgetNetwork(wifiNetworks[selectedIndex])) {
       wifiActionFocused = false
       return
@@ -554,6 +568,16 @@ Panel {
     if (busy || selectedIndex < 0 || selectedIndex >= wifiNetworks.length) return
     var net = wifiNetworks[selectedIndex]
     if (!net) return
+    // Enter/Space on a focused option operates it instead of the row.
+    if (optionsSsid === net.ssid && optionsFocusIndex >= 0) {
+      var optionProfile = profileForSsid(net.ssid)
+      if (optionsFocusIndex === 0 && optionProfile) setAutoconnect(net.ssid, !optionProfile.autoconnect)
+      else if (optionsFocusIndex === 1 && optionProfile) {
+        if (net.ssid in meteredBySsid) setMetered(net.ssid, !(meteredBySsid[net.ssid] === true))
+        else queryMetered(net.ssid)
+      } else if (optionsFocusIndex === 2) copyProfilePassword(net.ssid)
+      return
+    }
     if (wifiActionFocused && canForgetNetwork(net)) { forget(net); return }
     // Only act on a row that still resolves. disconnect() falls back to
     // connectedWifiNetwork when handed null, so a row left stale by scan churn
@@ -689,14 +713,21 @@ Panel {
   // The PSK goes nmcli -> wl-copy inside one shell pipeline and never
   // enters QML, logs, or the panel. The UUID is regex-checked by
   // Model.parseKnownProfiles before it can reach the shellQuote.
+  // The PSK goes nmcli -> wl-copy inside one shell pipeline and never
+  // enters QML, logs, or the panel. --escape no keeps nmcli from
+  // backslash-escaping ':' and '\' in the value, --sensitive marks the
+  // copy so the clipboard manager never saves it to history, and the
+  // pipeline fails without touching the clipboard when the profile has
+  // no PSK (enterprise/WEP). "Copied" is only claimed on success.
   function copyProfilePassword(ssid) {
     var profile = profileForSsid(ssid)
-    if (!profile) return
-    Quickshell.execDetached(["bash", "-c",
-      "nmcli -s -g 802-11-wireless-security.psk connection show uuid "
-      + Util.shellQuote(profile.uuid) + " | tr -d '\\n' | wl-copy"])
-    copiedSsid = ssid
-    copiedTimer.restart()
+    if (!profile || copyProc.running) return
+    copyProc.pendingSsid = ssid
+    copyProc.command = ["bash", "-c",
+      "psk=$(nmcli --escape no -s -g 802-11-wireless-security.psk connection show uuid \"$1\")"
+      + " && [ -n \"$psk\" ] && printf %s \"$psk\" | wl-copy --sensitive",
+      "bash", profile.uuid]
+    copyProc.running = true
   }
 
   // NetworkManager performs the HTTP probe (including unexpected page bodies,
@@ -1414,7 +1445,12 @@ Panel {
     command: ["omarchy-network-wifi", "list", "--known", "--json"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.knownProfiles = Model.parseKnownProfiles(text)
+      onStreamFinished: {
+        root.knownProfiles = Model.parseKnownProfiles(text)
+        // Options may have been opened before the profiles landed; the
+        // metered query needs the profile, so retry it now it exists.
+        if (root.optionsSsid !== "" && !(root.optionsSsid in root.meteredBySsid)) root.queryMetered(root.optionsSsid)
+      }
     }
   }
 
@@ -1438,6 +1474,20 @@ Panel {
     id: optionProc
     stdout: StdioCollector { waitForEnd: true }
     onExited: root.refreshKnownProfiles()
+  }
+
+  Process {
+    id: copyProc
+    property string pendingSsid: ""
+    stdout: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode === 0 && copyProc.pendingSsid !== "") {
+        root.copiedSsid = copyProc.pendingSsid
+        copiedTimer.restart()
+      }
+      copyProc.pendingSsid = ""
+    }
   }
 
   Timer {
@@ -2785,6 +2835,7 @@ Panel {
             checked: row.profile ? row.profile.autoconnect : false
             busy: root.busy || optionProc.running
             enabled: !!row.profile
+            hasCursor: row.optionsOpen && root.optionsFocusIndex === 0
             foreground: root.bar.foreground
             onToggled: if (row.net) root.setAutoconnect(row.net.ssid, !checked)
           }
@@ -2808,19 +2859,24 @@ Panel {
             checked: root.meteredBySsid[row.net ? row.net.ssid : ""] === true
             busy: root.busy || optionProc.running
             enabled: !!row.profile && row.net && (row.net.ssid in root.meteredBySsid)
+            hasCursor: row.optionsOpen && root.optionsFocusIndex === 1
             foreground: root.bar.foreground
             onToggled: if (row.net) root.setMetered(row.net.ssid, !checked)
           }
         }
 
         Button {
-          visible: row.requiresCredentials
+          // No PSK exists to copy on enterprise profiles (incl. Suite-B);
+          // the pipeline also refuses empty values, so this stays honest.
+          visible: row.requiresCredentials && !row.isEnterprise
+            && row.net && row.net.security !== WifiSecurityType.Wpa3SuiteB192
           text: root.copiedSsid !== "" && root.copiedSsid === (row.net ? row.net.ssid : "")
             ? Commons.I18n.t("network.copied")
             : Commons.I18n.t("network.copyPassword")
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
           bordered: true
+          hasCursor: row.optionsOpen && root.optionsFocusIndex === 2
           horizontalPadding: Style.spacing.controlPaddingX
           verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
           enabled: !!row.profile && !root.busy
