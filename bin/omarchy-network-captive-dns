@@ -10,6 +10,7 @@ import ipaddress
 import os
 import re
 import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -17,6 +18,8 @@ import time
 from pathlib import Path
 
 NM_DNS_CONF = Path(os.environ.get("OMARCHY_NM_DNS_CONF", "/etc/NetworkManager/conf.d/20-omarchy-dns.conf"))
+RESOLVED_CONF = Path(os.environ.get("OMARCHY_RESOLVED_CONF", "/etc/systemd/resolved.conf"))
+RESOLVED_CONF_DIR = Path(os.environ.get("OMARCHY_RESOLVED_CONF_DIR", "/etc/systemd/resolved.conf.d"))
 STATE_DIR = Path(os.environ.get("OMARCHY_CAPTIVE_DNS_STATE", "/run/omarchy-captive-dns"))
 PROBE_HOST = "ping.omacom.io"
 VALID_IFACE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -29,21 +32,48 @@ def valid_iface(name: str) -> bool:
   return bool(name and VALID_IFACE.match(name))
 
 
+def parse_server_token(raw: str) -> tuple[str, int | None, str | None, bool] | None:
+  token = raw.strip()
+  if not token or token.startswith("-"):
+    return None
+  explicit_dot = False
+  if token.startswith("dns+tls://"):
+    explicit_dot = True
+    token = token[len("dns+tls://"):]
+  elif token.startswith("dns+udp://"):
+    token = token[len("dns+udp://"):]
+  host_part, sep, sni_part = token.partition("#")
+  sni = sni_part.strip().rstrip(".") if sep else ""
+  if not sni or not VALID_DOMAIN.match(sni) or sni.startswith("~"):
+    sni = None
+  host = host_part.strip()
+  port = None
+  try:
+    # A bare IPv6 address has multiple colons. Its port follows a closing bracket.
+    if host.count(":") == 1 or "]:" in host:
+      host, port_str = host.rsplit(":", 1)
+      if not (port_str.isascii() and port_str.isdigit()):
+        return None
+      port = int(port_str)
+      if not (1 <= port <= 65535):
+        return None
+    if host.startswith("[") and host.endswith("]"):
+      ip = ipaddress.IPv6Address(host[1:-1])
+    else:
+      ip = ipaddress.ip_address(host)
+  except ValueError:
+    return None
+  return (str(ip), port, sni, explicit_dot)
+
+
 def parse_valid_ips(tokens) -> list[str]:
   result: list[str] = []
   seen: set[str] = set()
   for raw in tokens:
-    token = raw.strip()
-    if not token or token.startswith("-"):
+    parsed = parse_server_token(raw)
+    if parsed is None:
       continue
-    for prefix in ("dns+tls://", "dns+udp://"):
-      if token.startswith(prefix):
-        token = token[len(prefix):]
-    token = token.split("#", 1)[0].strip("[]")
-    try:
-      addr = str(ipaddress.ip_address(token))
-    except ValueError:
-      continue
+    addr = parsed[0]
     if addr not in seen:
       seen.add(addr)
       result.append(addr)
@@ -80,8 +110,59 @@ def read_pinned_servers(conf: Path | None = None) -> list[str]:
       continue
     if in_default and line.startswith("servers") and "=" in line:
       value = line.split("=", 1)[1]
-      return parse_valid_ips(re.split(r"[\s,]+", value))
+      tokens = re.split(r"[\s,]+", value)
+      return [tok for tok in dict.fromkeys(tokens) if parse_server_token(tok)]
   return []
+
+
+def read_resolved_dot_config(
+  conf: Path | None = None,
+  conf_dir: Path | None = None,
+) -> tuple[str, dict[str, list[tuple[int | None, str | None]]]]:
+  """Return the TLS mode and each address's configured (port, server name) pairs."""
+  main_conf = conf if conf is not None else RESOLVED_CONF
+  dropin_dir = conf_dir if conf_dir is not None else RESOLVED_CONF_DIR
+  files: list[Path] = []
+  if main_conf.is_file():
+    files.append(main_conf)
+  if dropin_dir.is_dir():
+    files.extend(sorted(p for p in dropin_dir.iterdir() if p.is_file() and p.suffix == ".conf"))
+
+  dot_mode = "no"
+  endpoints: dict[str, list[tuple[int | None, str | None]]] = {}
+  for path in files:
+    in_resolve = False
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+      line = raw.strip()
+      if not line or line.startswith(("#", ";")):
+        continue
+      if line.startswith("["):
+        in_resolve = line == "[Resolve]"
+        continue
+      if not in_resolve or "=" not in line:
+        continue
+      key, value = (part.strip() for part in line.split("=", 1))
+      if key == "DNSOverTLS":
+        val = value.lower()
+        if val in ("yes", "true", "1"):
+          dot_mode = "yes"
+        elif val == "opportunistic":
+          dot_mode = "opportunistic"
+        elif val in ("no", "false", "0"):
+          dot_mode = "no"
+      elif key == "DNS":
+        if not value:
+          endpoints.clear()
+          continue
+        for tok in value.split():
+          parsed = parse_server_token(tok)
+          if parsed is None:
+            continue
+          addr, port, sni, _ = parsed
+          pairs = endpoints.setdefault(addr, [])
+          if (port, sni) not in pairs:
+            pairs.append((port, sni))
+  return dot_mode, endpoints
 
 
 def build_dns_query(host: str, txid: int = 0x51A7) -> bytes:
@@ -99,30 +180,119 @@ def dns_response_ok(query: bytes, resp: bytes) -> bool:
   return bool(qr and rcode == 0 and ancount > 0)
 
 
+def _bind_to_device(sock: socket.socket, dev: str | None) -> None:
+  if dev and valid_iface(dev) and hasattr(socket, "SO_BINDTODEVICE"):
+    try:
+      sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, (dev + "\0").encode("ascii"))
+    except PermissionError:
+      pass
+
+
+def _remaining(deadline: float) -> float:
+  remaining = deadline - time.monotonic()
+  if remaining <= 0:
+    raise TimeoutError
+  return remaining
+
+
+def _recv_exact(sock: socket.socket, size: int, deadline: float) -> bytes:
+  buf = bytearray()
+  while len(buf) < size:
+    sock.settimeout(_remaining(deadline))
+    chunk = sock.recv(size - len(buf))
+    if not chunk:
+      return b""
+    buf.extend(chunk)
+  return bytes(buf)
+
+
+def probe_udp(
+  server: str,
+  query: bytes,
+  dev: str | None = None,
+  timeout: float = 2.0,
+  port: int = 53,
+) -> bool:
+  if not (1 <= port <= 65535):
+    return False
+  try:
+    ip = ipaddress.ip_address(server)
+  except ValueError:
+    return False
+  family = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
+  try:
+    with socket.socket(family, socket.SOCK_DGRAM) as sock:
+      sock.settimeout(timeout)
+      _bind_to_device(sock, dev)
+      sock.connect((server, port))
+      sock.send(query)
+      resp = sock.recv(512)
+      return dns_response_ok(query, resp)
+  except OSError:
+    return False
+
+
+def probe_dot(
+  server: str,
+  query: bytes,
+  sni: str | None = None,
+  dev: str | None = None,
+  timeout: float = 2.0,
+  port: int = 853,
+) -> bool:
+  if not (1 <= port <= 65535):
+    return False
+  try:
+    ip = ipaddress.ip_address(server)
+  except ValueError:
+    return False
+  family = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
+  ctx = ssl.create_default_context()
+  deadline = time.monotonic() + timeout
+  try:
+    with socket.socket(family, socket.SOCK_STREAM) as raw_sock:
+      raw_sock.settimeout(timeout)
+      _bind_to_device(raw_sock, dev)
+      raw_sock.connect((server, port))
+      raw_sock.settimeout(_remaining(deadline))
+      with ctx.wrap_socket(raw_sock, server_hostname=sni or server) as tls_sock:
+        tls_sock.settimeout(_remaining(deadline))
+        tls_sock.sendall(struct.pack("!H", len(query)) + query)
+        prefix = _recv_exact(tls_sock, 2, deadline)
+        if len(prefix) != 2:
+          return False
+        length = struct.unpack("!H", prefix)[0]
+        if length < 12:
+          return False
+        resp = _recv_exact(tls_sock, length, deadline)
+        return len(resp) == length and dns_response_ok(query, resp)
+  except OSError:
+    return False
+
+
 def probe_pinned_servers(servers: list[str], dev: str | None = None, timeout: float = 2.0) -> bool:
-  """Send a direct UDP DNS query to configured pinned servers (bound to dev when root)."""
+  """Probe configured pinned servers over DoT and/or UDP per resolved.conf policy."""
   query = build_dns_query(PROBE_HOST)
+  dot_mode, endpoints = read_resolved_dot_config()
   for server in servers:
-    try:
-      ip = ipaddress.ip_address(server)
-    except ValueError:
+    parsed = parse_server_token(server)
+    if parsed is None:
       continue
-    family = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
-    try:
-      with socket.socket(family, socket.SOCK_DGRAM) as sock:
-        sock.settimeout(timeout)
-        if dev and valid_iface(dev) and hasattr(socket, "SO_BINDTODEVICE"):
-          try:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, (dev + "\0").encode("ascii"))
-          except PermissionError:
-            pass
-        sock.connect((server, 53))
-        sock.send(query)
-        resp = sock.recv(512)
-        if dns_response_ok(query, resp):
-          return True
-    except OSError:
-      continue
+    addr, port, sni, explicit_dot = parsed
+    mode = "yes" if explicit_dot else dot_mode
+    # Provider pins are bare IPs. A custom pin can select a specific endpoint.
+    matches = [
+      (p, name) for p, name in endpoints.get(addr, [])
+      if (port is None or p == port) and (sni is None or name == sni)
+    ]
+    for target_port, name in matches or [(port, sni)]:
+      # resolved treats either standard DNS port as the default for the active transport.
+      if matches and target_port in (53, 853):
+        target_port = None
+      if mode != "no" and probe_dot(addr, query, sni=name, dev=dev, timeout=timeout, port=target_port or 853):
+        return True
+      if mode != "yes" and probe_udp(addr, query, dev=dev, timeout=timeout, port=target_port or 53):
+        return True
   return False
 
 
