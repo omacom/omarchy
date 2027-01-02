@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Greetd
 import Quickshell.Wayland
@@ -181,6 +182,11 @@ ShellRoot {
       console.warn("greetd:", error)
       root.refuse()
     }
+  }
+
+  IdleMonitor {
+    timeout: 150
+    onIsIdleChanged: if (isIdle) Hyprland.dispatch('hl.dsp.dpms({ action = "disable" })')
   }
 
   SplashColors {
