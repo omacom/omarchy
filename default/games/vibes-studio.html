@@ -212,7 +212,7 @@
         <div class="new-card blank-card hidden" id="no-models-card">
           <h2>NO MODELS</h2>
           <div class="insert warn">Install a model first</div>
-          <p>Vibe Studio needs a local or network model, or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can still play any existing game without one.</p>
+          <p>Vibe Studio needs a local or network model, or a cloud coding agent (Antigravity, Claude Code, Codex, Hermes, OpenCode, or Pi) to build and live-edit games. You can still play any existing game without one.</p>
           <div class="blank-actions">
             <button class="key candy" data-open-agents="1">Open Agents Panel</button>
             <button class="key" data-recheck-agents="1">↻ Check again</button>
@@ -299,7 +299,7 @@
     progress: n => making.bump(n),
     focusStage() { try { $('game-frame').contentWindow?.focus(); } catch {} },
     reloadedButton: '<button data-focus-stage="1">Play now</button>',
-    needsModel: 'Vibe Studio needs a local or network model, or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can keep playing any game without one.',
+    needsModel: 'Vibe Studio needs a local or network model, or a cloud coding agent (Antigravity, Claude Code, Codex, Hermes, OpenCode, or Pi) to build and live-edit games. You can keep playing any game without one.',
     newHint: 'Describe the game you want to build…',
     editHint: 'Change rules, speed, visuals, sound…',
     sendLabel: 'Vibe ↵',

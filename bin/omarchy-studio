@@ -52,7 +52,7 @@ esac
 # as a prompt. Game Vibes opens whatever the default agent is.
 runner=$agent
 [[ -n $runner || $new == "false" || $kind == "game" ]] || runner=$(omarchy-default-agent)
-if [[ -n $provider || ! $runner =~ ^(agy|claude|codex|opencode|pi|local|)$ ]]; then
+if [[ -n $provider || ! $runner =~ ^(agy|claude|codex|hermes|opencode|pi|local|)$ ]]; then
   if [[ $new == "false" ]]; then
     echo "The $kind studio can't run ${provider:-$runner}" >&2
     exit 1

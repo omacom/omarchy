@@ -321,7 +321,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
           : 'Failed to configure local model. Check that a local or network model is available in the Agents panel.',
       };
     }
-    return { error: `Agent "${agent}" does not support streaming mode yet. Pick Antigravity, Claude Code, Codex, OpenCode, or Pi.` };
+    return { error: `Agent "${agent}" does not support streaming mode yet. Pick Antigravity, Claude Code, Codex, Hermes, OpenCode, or Pi.` };
   }
 
   const startedAt = Date.now();
