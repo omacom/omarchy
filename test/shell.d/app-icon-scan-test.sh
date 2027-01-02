@@ -81,3 +81,106 @@ const roots = fs.readFileSync(calls, 'utf8').trim().split('\n')
 assertEqual(new Set(roots).size, 5, 'scan visits all icon roots and pixmaps')
 assertEqual(roots.length, 5, 'scan visits each root only once')
 JS
+
+qml_fixture_scratch
+config="$QML_FIXTURE_TMP/config"
+mkdir -p "$config" "$QML_FIXTURE_TMP/pixmaps"
+install -dm 700 "$QML_FIXTURE_TMP/runtime"
+ln -s "$ROOT/shell/services" "$config/services"
+ln -s "$ROOT/shell/Commons" "$ROOT/shell/Ui" "$config/"
+
+cat > "$QML_FIXTURE_TMP/bin/find" <<'SH'
+#!/bin/bash
+if [[ $1 == "/usr/share/pixmaps" ]]; then
+  shift
+  set -- "$HOME/../pixmaps" "$@"
+fi
+exec /usr/bin/find "$@"
+SH
+
+# Inject failures at the final stage of the real scan pipeline.
+cat > "$QML_FIXTURE_TMP/bin/awk" <<'SH'
+#!/bin/bash
+if [[ $1 != *'best_png'* ]]; then
+  exec /usr/bin/awk "$@"
+fi
+
+cat >/dev/null
+count=0
+if [[ -f $HOME/scans ]]; then
+  read -r count < "$HOME/scans"
+fi
+echo "$((count + 1))" > "$HOME/scans"
+case $count in
+  0) echo "$HOME/known-good.svg" ;;
+  1) echo "$HOME/partial.svg"; exit 42 ;;
+  2) echo "$HOME/partial.svg"; kill -TERM "$PPID" ;;
+  3) exit 0 ;;
+  *) exit 99 ;;
+esac
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/"{find,awk}
+
+cat > "$config/shell.qml" <<'QML'
+import QtQuick
+import Quickshell
+import "services"
+
+ShellRoot {
+  AppLibrary {
+    id: library
+
+    property int refreshes: 0
+    readonly property string knownGood: iconSource(home + "/known-good.svg")
+
+    function check(condition, description) {
+      if (!condition) {
+        console.error(description)
+        Qt.exit(1)
+      } else {
+        console.log(description)
+      }
+      return condition
+    }
+
+    onPendingIconIndexChanged: {
+      if (iconSource("known-good") !== knownGood)
+        return
+      refreshes++
+      if (refreshes === 1 || refreshes === 2)
+        refreshIcons()
+    }
+
+    onIconIndexChanged: {
+      if (refreshes === 0 && Object.keys(iconIndex).length > 0 &&
+          check(iconSource("known-good") === knownGood,
+                              "successful scan publishes known-good icon"))
+        Qt.callLater(refreshIcons)
+      if (refreshes === 3 && check(iconSource("known-good") !== knownGood,
+                              "successful empty scan replaces icon index"))
+        Qt.exit(0)
+    }
+
+    onIconRescanQueuedChanged: {
+      if (iconRescanQueued)
+        return
+      const failure = refreshes === 1 ? "nonzero exit" : "signal termination"
+      check(pendingIconIndex.partial === home + "/partial.svg",
+            failure + " delivers partial output")
+      check(iconSource("known-good") === knownGood,
+            failure + " preserves known-good icon")
+    }
+  }
+}
+QML
+
+output=$(env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY \
+  HOME="$QML_FIXTURE_TMP/home" XDG_DATA_HOME="$QML_FIXTURE_TMP/home/share" \
+  XDG_RUNTIME_DIR="$QML_FIXTURE_TMP/runtime" XDG_CACHE_HOME="$QML_FIXTURE_TMP/home/cache" \
+  XDG_STATE_HOME="$QML_FIXTURE_TMP/home/state" XDG_DATA_DIRS="$QML_FIXTURE_TMP/share" OMARCHY_PATH="$ROOT" QML_IMPORT_PATH="$ROOT/shell" \
+  QT_QPA_PLATFORM=offscreen PATH="$QML_FIXTURE_TMP/bin:$PATH" \
+  timeout 15 quickshell -p "$config" --no-color 2>&1) || {
+  printf '%s\n' "$output" >&2
+  exit 1
+}
+printf '%s\n' "$output"
