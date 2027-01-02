@@ -171,6 +171,14 @@ if ! getent passwd "$target_user" >/dev/null; then
   fail "User '$target_user' does not exist."
 fi
 
+# Without root we cannot switch users. Refuse up front, before any package or
+# boot changes, when the target user differs from the caller: running as the
+# caller with the target's $HOME would replace the caller's config and remove
+# the caller's units while the system transition configures the target's login.
+if (( EUID != 0 )) && [[ $target_user != "$(id -un)" ]]; then
+  fail "Running as '$(id -un)' but --user '$target_user' was given. Re-run as root or as '$target_user' so the user transition touches the right account."
+fi
+
 target_home=$(getent passwd "$target_user" | cut -d: -f6)
 [[ -n $target_home && -d $target_home ]] || fail "Home directory for '$target_user' was not found."
 target_uid=$(id -u "$target_user")
@@ -541,13 +549,21 @@ preserve_kernel_cmdline_root() {
   # return that skips the rebuild on every retry.
   boot_artifacts_have_root() {
     local artifact_missing=()
+    local uki tmp
     as_root grep -qE '(^|[[:space:]])root=' /boot/limine.conf || artifact_missing+=(/boot/limine.conf)
     if command -v objcopy >/dev/null 2>&1; then
-      local uki
       while read -r uki; do
         [[ -n $uki ]] || continue
-        as_root objcopy -O binary --only-section=.cmdline "$uki" /dev/stdout 2>/dev/null |
-          tr -d '\0' | grep -E '(^|[[:space:]])root=' >/dev/null || artifact_missing+=("$uki")
+        # GNU BFD seeks on the output even at the current offset, which fails
+        # on a pipe under pipefail. Write to a temporary file instead of
+        # /dev/stdout so a valid UKI is not reported as missing root=.
+        tmp=$(mktemp)
+        if as_root objcopy -O binary --only-section=.cmdline "$uki" "$tmp" 2>/dev/null; then
+          tr -d '\0' <"$tmp" | grep -E '(^|[[:space:]])root=' >/dev/null || artifact_missing+=("$uki")
+        else
+          artifact_missing+=("$uki")
+        fi
+        rm -f "$tmp"
       done < <(as_root find /boot/EFI/Linux -maxdepth 1 -name 'omarchy_linux*.efi' 2>/dev/null)
     fi
     ((${#artifact_missing[@]} == 0))
@@ -629,14 +645,20 @@ preserve_kernel_cmdline_root() {
       fi
     fi
 
-    log "Preserving the kernel cmdline root parameters in $default_conf"
-    as_root tee -a "$default_conf" >/dev/null <<EOF
+    # Skip the append when a previous run already wrote its marker block;
+    # appending again would duplicate root= and cryptdevice in the config.
+    if ! as_root grep -qF '# Written by omarchy-upgrade-to-quattro.' "$default_conf" 2>/dev/null; then
+      log "Preserving the kernel cmdline root parameters in $default_conf"
+      as_root tee -a "$default_conf" >/dev/null <<EOF
 # Written by omarchy-upgrade-to-quattro. The += drop-ins in
 # /etc/limine-entry-tool.d/ stop limine-entry-tool from reading
 # /etc/kernel/cmdline and /proc/cmdline, so the parameters identifying the
 # root filesystem have to be stated explicitly.
 KERNEL_CMDLINE[default]+=" ${boot_params[*]}"
 EOF
+    else
+      log "root= pin already present in $default_conf; rebuilding"
+    fi
   else
     log "root= is pinned in $default_conf but missing from the boot artifacts; rebuilding"
   fi
@@ -652,10 +674,18 @@ EOF
 
   # The cmdline that boots is the one embedded in the UKIs, so check those too.
   if command -v objcopy >/dev/null 2>&1; then
+    local uki tmp
     while read -r uki; do
       [[ -n $uki ]] || continue
-      as_root objcopy -O binary --only-section=.cmdline "$uki" /dev/stdout 2>/dev/null |
-        tr -d '\0' | grep -E '(^|[[:space:]])root=' >/dev/null || missing+=("$uki")
+      # Write to a temporary file: GNU BFD seeks on the output even at the
+      # current offset, which fails on a /dev/stdout pipe under pipefail.
+      tmp=$(mktemp)
+      if as_root objcopy -O binary --only-section=.cmdline "$uki" "$tmp" 2>/dev/null; then
+        tr -d '\0' <"$tmp" | grep -E '(^|[[:space:]])root=' >/dev/null || missing+=("$uki")
+      else
+        missing+=("$uki")
+      fi
+      rm -f "$tmp"
     done < <(as_root find /boot/EFI/Linux -maxdepth 1 -name 'omarchy_linux*.efi' 2>/dev/null)
   fi
 
