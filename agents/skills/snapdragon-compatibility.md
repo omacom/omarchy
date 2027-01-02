@@ -80,7 +80,7 @@ Before promoting a new `linux-omarchy-aarch64` kernel or signing off on a Snapdr
 - **Run the read-only hardware audit first (`sudo -v && omarchy debug hw`):**
   - Check `Boot Kernel Warnings (latest 50)` for known-bad patterns (`GICv3: SPI .* out of range`, `Unknown panel`, `debugfs: .* already exists`, `simulate_fw_crash`, `reserved memory is beyond device`, `regcache_sync_region`, `clk_core_disable`, `already disabled`, `CMD timeout for`, `PCIe Bus Error`, AER errors).
   - If `Unknown panel` appears, capture the automatically printed `Unknown Panel Raw EDID` hex block as starting evidence (alongside datasheet or sibling-panel timing validation) for a `drivers/gpu/drm/panel/panel-edp.c` entry.
-  - Check `NVMe & PCIe Power`: verify `max_hw_sectors_kb >= 512` (not clamped at `128`), and inspect `L1SubCtl1:` (`ASPM_L1.2+`) plus `Max snoop latency: 0ns` vs `LTR1.2_Threshold`.
+  - Check `Storage & PCIe Power`: verify `max_hw_sectors_kb >= 512` (not clamped at `128`) on NVMe or UFS storage, and inspect `L1SubCtl1:` (`ASPM_L1.2+`) plus `Max snoop latency: 0ns` vs `LTR1.2_Threshold`.
   - Check `CPUIDLE & Deferred Probe`: verify `DT cluster_cl5 system-state: yes` and `Deferred devices: none`.
 - **Run the active stress & soak battery (`sudo -v && omarchy debug hw --stress`):**
   - Runs CPU fork churn, all-core compute with peak temperature / frequency telemetry, incompressible filesystem write+fsync plus raw NVMe `O_DIRECT` read (verify `iommu.passthrough=0` in `Cmdline`), and quiet PipeWire playback (ensure internal speakers are the default sink if testing LPASS/SoundWire speakers; the command prints the active `sink=`). Fails if any stage fails or new matching kernel warnings/errors appear after the pre-stress journal cursor.
