@@ -17,6 +17,12 @@ mkdir -p "$mock_bin" "$mock_omarchy/bin"
 cat >"$mock_bin/systemd-inhibit" <<'SH'
 #!/bin/bash
 
+# Stop the service when it comes back for a second inhibitor.
+if [[ -s $LOCK_LOG ]]; then
+  kill -TERM "$PPID"
+  exit 0
+fi
+
 while [[ $1 == --* ]]; do
   shift
 done
@@ -32,6 +38,12 @@ printf '   boolean true\n'
 exec sleep 30
 SH
 
+cat >"$mock_bin/busctl" <<'SH'
+#!/bin/bash
+
+echo "b false"
+SH
+
 cat >"$mock_omarchy/bin/omarchy-system-sleep-lock" <<'SH'
 #!/bin/bash
 
@@ -41,6 +53,7 @@ SH
 chmod +x \
   "$mock_bin/systemd-inhibit" \
   "$mock_bin/dbus-monitor" \
+  "$mock_bin/busctl" \
   "$mock_omarchy/bin/omarchy-system-sleep-lock"
 ln -s "$sleep_monitor" "$mock_omarchy/bin/omarchy-system-sleep-monitor"
 
@@ -78,7 +91,7 @@ echo "$$" >"$PRODUCER_PID_FILE"
 exec sleep 30
 SH
 chmod +x "$mock_bin/dbus-monitor"
-rm -f "$producer_pid_file"
+rm -f "$producer_pid_file" "$lock_log"
 
 OMARCHY_PATH="$mock_omarchy" \
   PATH="$mock_bin:$PATH" \
@@ -106,3 +119,64 @@ if kill -0 "$producer_pid" 2>/dev/null; then
   fail "sleep monitor cleans up its producer when terminated" "producer still running: $producer_pid"
 fi
 pass "sleep monitor cleans up its producer when terminated"
+
+# The first inhibitor should be released after locking. Refuse the next one
+# so the test also checks that genuine failures go back to systemd.
+cat >"$mock_bin/systemd-inhibit" <<'SH'
+#!/bin/bash
+
+if [[ -s $LOCK_LOG ]]; then
+  echo inhibit >>"$LOCK_LOG"
+  exit 23
+fi
+while [[ $1 == --* ]]; do
+  shift
+done
+exec "$@"
+SH
+
+cat >"$mock_bin/dbus-monitor" <<'SH'
+#!/bin/bash
+
+printf '   boolean true\n'
+exec sleep 30
+SH
+
+cat >"$mock_bin/busctl" <<'SH'
+#!/bin/bash
+
+case $(<"$LOCK_LOG") in
+  "") echo "b false" ;;
+  locked|$'locked\nbusy')
+    echo busy >>"$LOCK_LOG"
+    echo "b true"
+    ;;
+  *)
+    echo ready >>"$LOCK_LOG"
+    echo "b false"
+    ;;
+esac
+SH
+
+: >"$lock_log"
+status=0
+OMARCHY_PATH="$mock_omarchy" PATH="$mock_bin:$PATH" LOCK_LOG="$lock_log" \
+  timeout 5s "$sleep_monitor" || status=$?
+(( status == 23 )) && [[ $(<"$lock_log") == $'locked\nbusy\nbusy\nready\ninhibit' ]] ||
+  fail "sleep monitor waits for resume and rearms without a service restart" "$(cat "$lock_log")"
+pass "sleep monitor waits for resume and rearms without a service restart"
+
+cat >"$mock_bin/busctl" <<'SH'
+#!/bin/bash
+
+echo stalled >>"$LOCK_LOG"
+exec sleep 10
+SH
+
+: >"$lock_log"
+status=0
+OMARCHY_PATH="$mock_omarchy" PATH="$mock_bin:$PATH" LOCK_LOG="$lock_log" \
+  timeout 4s "$sleep_monitor" || status=$?
+(( status == 23 )) && [[ $(<"$lock_log") == $'stalled\ninhibit' ]] ||
+  fail "a stalled logind read cannot strand the monitor before inhibition" "exit: $status"
+pass "a stalled logind read cannot strand the monitor before inhibition"
