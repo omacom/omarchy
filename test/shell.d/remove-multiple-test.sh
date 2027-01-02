@@ -124,4 +124,43 @@ else
   fail "remove-multiple removes services, Laravel, and Phoenix before the rows that need them" "$(cat "$order/action" 2>/dev/null || echo nothing)"
 fi
 
+# --- The Phoenix row tracks its Mix archive, not the Elixir install --------
+
+# Phoenix used to be gated on the Elixir mise install, so a removed Phoenix
+# stayed listed while Elixir remained, and a phx_new archive orphaned by an
+# Elixir-first removal lost its only menu entry. The row must follow the
+# archive that omarchy-remove-dev-env phoenix actually deletes.
+phoenix_when=$(jq -r '.[] | select(.key == "remove.development.elixir.phoenix") | .when' \
+  "$ROOT/default/omarchy/remove-catalog.json")
+
+phx_home="$tmp/phx-home"
+mkdir -p "$phx_home/.mix/archives/phx_new-1.7.10" "$phx_home/.local/share/mise/installs/elixir"
+
+if HOME="$phx_home" bash -c "$phoenix_when" >/dev/null 2>&1; then
+  pass "remove-multiple lists Phoenix while its Mix archive exists"
+else
+  fail "remove-multiple lists Phoenix while its Mix archive exists"
+fi
+
+rm -rf "$phx_home/.mix/archives/phx_new-1.7.10"
+if HOME="$phx_home" bash -c "$phoenix_when" >/dev/null 2>&1; then
+  fail "remove-multiple hides Phoenix once its Mix archive is removed" "row still listed with Elixir installed"
+else
+  pass "remove-multiple hides Phoenix once its Mix archive is removed"
+fi
+
+mkdir -p "$phx_home/.mix/archives/phx_new-1.7.10"
+rm -rf "$phx_home/.local/share/mise/installs/elixir"
+if HOME="$phx_home" bash -c "$phoenix_when" >/dev/null 2>&1; then
+  pass "remove-multiple keeps Phoenix listed after Elixir was removed first"
+else
+  fail "remove-multiple keeps Phoenix listed after Elixir was removed first" "orphaned archive has no menu entry"
+fi
+
+if grep -q '"remove.development.elixir.phoenix".*phx_new' "$ROOT/default/omarchy/omarchy-menu.jsonc"; then
+  pass "the Remove menu gates Phoenix on the Mix archive too"
+else
+  fail "the Remove menu gates Phoenix on the Mix archive too"
+fi
+
 pass "omarchy-remove-multiple"
