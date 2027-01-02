@@ -1,12 +1,19 @@
+var entryTextLimit = 256 * 1024
+var historyTextLimit = 1024 * 1024
+var historyFileTextLimit = 12 * 1024 * 1024
+
 function normalizeEntry(value) {
-  if (typeof value === "string")
+  if (typeof value === "string") {
+    if (value.length > entryTextLimit) return null
     return value.trim().length > 0 ? { type: "text", text: value } : null
+  }
 
   if (!value || typeof value !== "object") return null
 
   var type = String(value.type || value.kind || "")
   if (type === "text") {
     var text = String(value.text || "")
+    if (text.length > entryTextLimit) return null
     return text.trim().length > 0 ? { type: "text", text: text } : null
   }
 
@@ -36,15 +43,29 @@ function entryKey(entry) {
   return "text:" + String(entry.text || "")
 }
 
-function parseHistory(raw) {
+function entryTextLength(entry) {
+  return entry && entry.type === "text" ? entry.text.length : 0
+}
+
+function parseHistory(raw, limit) {
   try {
-    var parsed = JSON.parse(String(raw || "[]"))
+    var rawText = String(raw || "[]")
+    if (rawText.length > historyFileTextLimit) return []
+    var parsed = JSON.parse(rawText)
     var next = []
     if (!Array.isArray(parsed)) return next
 
-    for (var i = 0; i < parsed.length; i++) {
+    var max = limit === undefined || limit === null ? 500 : Number(limit)
+    if (isNaN(max)) max = 500
+    max = Math.max(0, max)
+    var used = 0
+    for (var i = 0; i < parsed.length && next.length < max; i++) {
       var entry = normalizeEntry(parsed[i])
-      if (entry) next.push(entry)
+      if (!entry) continue
+      var size = entryTextLength(entry)
+      if (used + size > historyTextLimit) break
+      used += size
+      next.push(entry)
     }
     return next
   } catch (e) {
@@ -62,6 +83,7 @@ function addEntry(history, entry, limit) {
 
   var key = entryKey(normalized)
   var next = [normalized]
+  var used = entryTextLength(normalized)
   var values = Array.isArray(history) ? history : []
 
   for (var i = 0; i < values.length && next.length < max; i++) {
@@ -74,6 +96,9 @@ function addEntry(history, entry, limit) {
       }
       continue
     }
+    var size = entryTextLength(existing)
+    if (used + size > historyTextLimit) break
+    used += size
     next.push(existing)
   }
 
@@ -216,7 +241,10 @@ function cappedEntry(entry) {
 
   // Cut on a line break so a file:// URI never truncates into a bogus path.
   var cut = entry.text.lastIndexOf("\n", displayTextLimit)
-  return { type: "text", text: entry.text.slice(0, cut > 0 ? cut : displayTextLimit) }
+  var end = cut > 0 ? cut : displayTextLimit
+  var boundary = entry.text.charCodeAt(end - 1)
+  if (boundary >= 0xD800 && boundary <= 0xDBFF) end--
+  return { type: "text", text: entry.text.slice(0, end) }
 }
 
 function displayRows(history, query, limit, tr, trn, fmt) {
