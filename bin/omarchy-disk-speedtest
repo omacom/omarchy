@@ -78,14 +78,12 @@ format_rate() {
 # Resolve the block device backing the target directory, so throughput can be
 # sampled from its kernel I/O counters the same way the network speed test
 # samples the interface counters.
-source_dev=$(findmnt -no SOURCE --target "$target_dir" 2>/dev/null)
-source_dev=${source_dev%%\[*} # Strip btrfs subvolume suffix: /dev/sda2[/@home]
-
-if [[ $source_dev != /dev/* ]]; then
+if ! source_dev=$(findmnt -no SOURCE --target "$target_dir" 2>/dev/null) || [[ $source_dev != /dev/* ]]; then
   echo "Cannot find a disk behind $target_dir" >&2
   exit 1
 fi
 
+source_dev=${source_dev%%\[*} # Strip btrfs subvolume suffix: /dev/sda2[/@home]
 dev=$(readlink -f "$source_dev")
 dev=${dev##*/}
 
@@ -94,7 +92,13 @@ if [[ ! -r /sys/class/block/$dev/stat ]]; then
   exit 1
 fi
 
-available_mb=$(df --output=avail -m "$target_dir" | tail -1 | tr -d ' ')
+if ! space=$(df --output=avail -m -- "$target_dir" 2>/dev/null) ||
+  [[ ! ${space##*$'\n'} =~ ^[[:space:]]*(-?[0-9]+)$ ]]; then
+  echo "Cannot determine free space on $target_dir" >&2
+  exit 1
+fi
+
+available_mb=${BASH_REMATCH[1]}
 if (( available_mb < parallel * file_mb * 2 )); then
   echo "Need at least $((parallel * file_mb * 2))MB free on $target_dir" >&2
   exit 1

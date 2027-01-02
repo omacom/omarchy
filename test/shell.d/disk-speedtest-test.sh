@@ -60,6 +60,7 @@ mkdir -p "$tmp/bin"
 
 cat > "$tmp/bin/findmnt" <<STUB
 #!/bin/bash
+[[ -z \${FAIL_FINDMNT:-} ]] || exit 1
 echo "/dev/$block_dev"
 STUB
 
@@ -67,6 +68,7 @@ cat > "$tmp/bin/df" <<'STUB'
 #!/bin/bash
 echo "Avail"
 echo "${OMARCHY_TEST_AVAIL_MB:-10000}"
+exit "${DF_STATUS:-0}"
 STUB
 
 cat > "$tmp/bin/lsblk" <<'STUB'
@@ -103,6 +105,15 @@ fi
 STUB
 
 chmod +x "$tmp/bin/findmnt" "$tmp/bin/df" "$tmp/bin/lsblk" "$tmp/bin/dd"
+
+status=0
+out=$(FAIL_FINDMNT=1 PATH="$tmp/bin:$PATH" "$script" "$tmp" 2>&1) || status=$?
+(( status == 1 )) && [[ $out == *"Cannot find a disk behind"* ]] || fail "reports a failed mount lookup" "$out"
+
+status=0
+out=$(DF_STATUS=1 OMARCHY_TEST_AVAIL_MB=100 PATH="$tmp/bin:$PATH" "$script" "$tmp" 2>&1) || status=$?
+(( status == 1 )) && [[ $out == *"Cannot determine free space"* ]] || fail "ignores partial output from a failed df" "$out"
+pass "distinguishes failed disk lookups from low space"
 
 list_shm_files() {
   find /dev/shm -maxdepth 1 -type f -name 'omarchy-disk-speedtest-*.src' 2>/dev/null | sort
