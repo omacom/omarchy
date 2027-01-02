@@ -12,6 +12,7 @@ usage() {
 
 declare -a properties=()
 app_id=""
+has_oom_policy=0
 
 while (( $# > 0 )); do
   case "$1" in
@@ -23,6 +24,7 @@ while (( $# > 0 )); do
     -p)
       (( $# >= 2 )) || usage
       properties+=("--property=$2")
+      [[ $2 == OOMPolicy=* ]] && has_oom_policy=1
       shift 2
       ;;
     -h | --help)
@@ -62,14 +64,52 @@ escape_unit() {
   printf '%s' "$out"
 }
 
-app_id=${app_id:-${1##*/}}
-if [[ $app_id == "gtk-launch" ]]; then
+# The first matching desktop file wins, even if it removes a system entry's terminal category.
+desktop_entry_is_terminal() {
+  local id=$1 dir file line in_entry=0 categories="" terminal="" command=""
+  local -a dirs
+  [[ -n $id && $id != */* && $id != "." && $id != ".." ]] || return 1
+
+  IFS=: read -ra dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" "${dirs[@]}"; do
+    [[ -n $dir ]] || continue
+    file="${dir%/}/applications/$id.desktop"
+    [[ -f $file && -r $file ]] || continue
+
+    while IFS=$' \t\r' read -r line || [[ -n $line ]]; do
+      if [[ $line == "[Desktop Entry]" ]]; then
+        in_entry=1
+      elif (( in_entry )); then
+        [[ $line == "["*"]" ]] && break
+        if [[ $line =~ ^Categories[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+          categories=${BASH_REMATCH[1]}
+        elif [[ $line =~ ^Terminal[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+          terminal=${BASH_REMATCH[1]}
+        elif [[ $line =~ ^Exec[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+          command=${BASH_REMATCH[1]}
+        fi
+      fi
+    done <"$file"
+
+    [[ ";$categories;" == *";TerminalEmulator;"* || $terminal == "true" ||
+      $command =~ ^xdg-terminal-exec([[:space:]]|$) ]]
+    return
+  done
+  return 1
+}
+
+if [[ ${1##*/} == "gtk-launch" ]]; then
   for arg in "${@:2}"; do
-    [[ $arg == "--" || $arg == -* ]] && continue
-    [[ -n $arg ]] && app_id=$arg
+    [[ $arg == -* ]] && continue
+    [[ -n $arg ]] || break
+    app_id=${app_id:-$arg}
+    if (( ! has_oom_policy )) && desktop_entry_is_terminal "${arg%.desktop}"; then
+      properties+=("--property=OOMPolicy=continue")
+    fi
     break
   done
 fi
+app_id=${app_id:-${1##*/}}
 raw_app_id=${app_id%.desktop}
 app_id=$(escape_unit "$raw_app_id")
 desktop=${XDG_CURRENT_DESKTOP:-Hyprland}
