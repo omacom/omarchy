@@ -290,6 +290,13 @@ dpms_internal() {
 enable_internal() {
   local changed=0
 
+  # HDMI can briefly disconnect on wake. A connected but disabled output
+  # cannot take over for the laptop panel, even after the link settles.
+  if [[ -f $CLAMSHELL_FLAG ]] && omarchy-hw-laptop-closed; then
+    sleep 3
+    omarchy-hw-clamshell && omarchy-hyprland-monitor-external-active && return 0
+  fi
+
   if [[ -f $CLAMSHELL_FLAG ]]; then
     rm -f "$CLAMSHELL_FLAG"
     changed=1
