@@ -21,6 +21,7 @@ Panel {
   function close() {
     root.controller.hide()
     cancelPasswordPrompt()
+    optionsSsid = ""
   }
 
   function cancelPasswordPrompt() {
@@ -107,6 +108,29 @@ Panel {
   readonly property string wifiSignalKey: opened ? Model.wifiSignalKey(wifiNetworkObjects, wifiOrderHeld) : ""
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
+  // Saved-profile details for per-network options, from
+  // `omarchy-network-wifi list --known --json` (ssid/uuid/autoconnect).
+  property var knownProfiles: []
+  // SSID whose options sub-row is expanded ("" = none; one at a time).
+  property string optionsSsid: ""
+  // Lazily queried per-profile metered flags, keyed by SSID.
+  property var meteredByUuid: ({})
+  // Write generations per SSID: a metered read that started before a
+  // write lands must not overwrite the post-write re-read.
+  property var meteredWriteGen: ({})
+  // Metered reads queued while another read was in flight, by UUID.
+  property var meteredQueuedUuids: ({})
+  // Which option write optionProc is running, for its exit handler.
+  property string optionTargetUuid: ""
+  property bool optionTargetMetered: false
+  // A known-profiles refresh asked for while one was already running.
+  property bool knownRefreshPending: false
+  // SSID whose password was just copied, for the transient "Copied" label.
+  property string copiedSsid: ""
+  // Keyboard focus inside the open options sub-row: 0 autoconnect,
+  // 1 metered, 2 copy password; -1 = none (row activation owns Enter).
+  property int optionsFocusIndex: -1
+  onOptionsSsidChanged: optionsFocusIndex = -1
   property bool scanning: false
   // Off while the scan started by opening the panel lands, so the list opens
   // sorted by signal, then on until it closes, so later scans don't move rows.
@@ -490,6 +514,12 @@ Panel {
     setScannerEnabled(true)
     syncWifiNetworks()
     resetActiveApSignal()
+    // An adapter switch rebinds open options to another adapter's profile
+    // for the same SSID; its metered flag needs a fresh read.
+    if (optionsSsid !== "") {
+      var adapterProfile = profileForSsid(optionsSsid)
+      if (adapterProfile && !(adapterProfile.uuid in meteredByUuid)) queryMetered(optionsSsid)
+    }
   }
 
   // A scan reports its networks one at a time, dozens in a burst, so gather
@@ -529,6 +559,17 @@ Panel {
 
   function selectWifiActionByDelta(delta) {
     if (selectedIndex < 0 || selectedIndex >= wifiNetworks.length) return
+    // With options open on the selected row, Left/Right walks the options
+    // instead of the Forget affordance.
+    var selectedNet = wifiNetworks[selectedIndex]
+    if (optionsSsid !== "" && selectedNet && selectedNet.ssid === optionsSsid) {
+      // The copy slot only exists when there is a PSK to copy.
+      var optionCount = canCopyPasswordFor(selectedNet) ? 3 : 2
+      optionsFocusIndex = optionsFocusIndex < 0
+        ? (delta > 0 ? 0 : optionCount - 1)
+        : (optionsFocusIndex + delta + optionCount) % optionCount
+      return
+    }
     if (!canForgetNetwork(wifiNetworks[selectedIndex])) {
       wifiActionFocused = false
       return
@@ -544,6 +585,22 @@ Panel {
     if (busy || selectedIndex < 0 || selectedIndex >= wifiNetworks.length) return
     var net = wifiNetworks[selectedIndex]
     if (!net) return
+    // Enter/Space with options open on this row operates the focused
+    // option (or nothing, before one is focused) — never the row itself,
+    // so a stale Forget focus can't delete the profile from under options.
+    // A write already in flight owns the switches (their `busy` swallows
+    // mouse clicks); keyboard activation respects the same guard.
+    if (optionsSsid === net.ssid) {
+      if (optionsFocusIndex >= 0 && !optionProc.running) {
+        var optionProfile = profileForSsid(net.ssid)
+        if (optionsFocusIndex === 0 && optionProfile) setAutoconnect(net.ssid, !optionProfile.autoconnect)
+        else if (optionsFocusIndex === 1 && optionProfile) {
+          if (optionProfile.uuid in meteredByUuid) setMetered(net.ssid, !(meteredByUuid[optionProfile.uuid] === true))
+          else queryMetered(net.ssid)
+        } else if (optionsFocusIndex === 2 && canCopyPasswordFor(net)) copyProfilePassword(net.ssid)
+      }
+      return
+    }
     if (wifiActionFocused && canForgetNetwork(net)) { forget(net); return }
     // Only act on a row that still resolves. disconnect() falls back to
     // connectedWifiNetwork when handed null, so a row left stale by scan churn
@@ -578,7 +635,13 @@ Panel {
   // Filled by activeApSignalPoll from nmcli while the connected network has no
   // strength of its own to report.
   property int activeApSignal: -1
-  readonly property bool needsActiveApSignal: kind === "wifi"
+  // Also under a wired-preferred kind: an OWE transition-mode link can be
+  // connected on the device while Quickshell has no connected network row
+  // for it, and the hero Wi-Fi line still needs a signal reading there.
+  // The wired branch only feeds the open panel's hero line (the bar pill
+  // shows Ethernet), so it must not keep polling while the panel is closed.
+  readonly property bool needsActiveApSignal: (kind === "wifi"
+      || (kind === "ethernet" && opened && wifiDevice && wifiDevice.connected))
     && !(connectedWifiNetwork && connectedWifiNetwork.signalStrength > 0)
   // Bumped whenever the cached reading stops describing the current link, so
   // an nmcli read still in flight from before cannot write a stale strength.
@@ -613,6 +676,145 @@ Panel {
   function copyToClipboard(value) {
     if (!value || !root.bar) return
     Quickshell.execDetached(["bash", "-c", "printf %s " + Util.shellQuote(value) + " | wl-copy"])
+  }
+
+  // --- Per-network options (saved profiles) -------------------------------
+  // The list rows own connect/disconnect/forget; these helpers back the
+  // options sub-row: autoconnect + metered toggles and password copy,
+  // keyed by the profile UUID from `list --known`.
+
+  function profileForSsid(ssid) {
+    return Model.profileForSsid(knownProfiles, ssid, wifiDevice ? wifiDevice.name : "")
+  }
+
+  // Copyable only when a saved PSK actually exists to copy: credentialed
+  // profiles that are not enterprise (incl. Suite-B, which has no PSK).
+  function canCopyPasswordFor(net) {
+    if (!net) return false
+    var security = net.security
+    return requiresCredentials(security)
+      && security !== WifiSecurityType.Wpa2Eap && security !== WifiSecurityType.WpaEap
+      && security !== WifiSecurityType.Wpa3SuiteB192
+  }
+
+  function refreshKnownProfiles() {
+    if (knownProc.running) {
+      knownRefreshPending = true
+      return
+    }
+    knownProc.running = true
+  }
+
+  // The header refresh button: rescan nearby networks and re-read every
+  // polled source, instead of waiting on the scan timers.
+  function refreshWifiNetworks() {
+    refreshKnownProfiles()
+    // Metered changes made outside the panel are not in the known-profiles
+    // JSON; force a re-read for the row whose options are open.
+    if (optionsSsid !== "") {
+      var openProfile = profileForSsid(optionsSsid)
+      if (openProfile && (openProfile.uuid in meteredByUuid)) {
+        var cached = {}
+        for (var key in meteredByUuid) if (key !== openProfile.uuid) cached[key] = meteredByUuid[key]
+        meteredByUuid = cached
+      }
+      queryMetered(optionsSsid)
+    }
+    startDetailsRead()
+    if (wifiDevice && !scanProc.running) {
+      // A forced rescan: toggling scannerEnabled only restarts the
+      // backend's normal scan timer, which can skip a fresh scan when
+      // one just finished.
+      scanning = true
+      scanProc.command = ["nmcli", "device", "wifi", "rescan", "ifname", wifiDevice.name]
+      scanProc.running = true
+    }
+    syncWifiNetworks()
+  }
+
+  function toggleNetworkOptions(ssid) {
+    optionsSsid = optionsSsid === ssid ? "" : ssid
+    if (optionsSsid !== "") {
+      // Opening options owns Enter for this row; a stale Forget focus
+      // from earlier Right presses must not survive into it.
+      wifiActionFocused = false
+      queryMetered(ssid)
+    }
+  }
+
+  function profileByUuid(uuid) {
+    for (var i = 0; i < knownProfiles.length; i++)
+      if (knownProfiles[i] && knownProfiles[i].uuid === uuid) return knownProfiles[i]
+    return null
+  }
+
+  function queryMetered(ssid) {
+    var profile = profileForSsid(ssid)
+    if (profile) startMeteredQuery(profile)
+  }
+
+  function startMeteredQuery(profile) {
+    var uuid = profile.uuid
+    if (meteredProc.running) {
+      var queued = {}
+      for (var key in meteredQueuedUuids) queued[key] = true
+      queued[uuid] = true
+      meteredQueuedUuids = queued
+      return
+    }
+    meteredProc.pendingUuid = uuid
+    meteredProc.pendingGen = meteredWriteGen[uuid] || 0
+    meteredProc.command = ["nmcli", "-t", "-f", "connection.metered", "connection", "show", "uuid", uuid]
+    meteredProc.running = true
+  }
+
+  function runOptionCommand(command) {
+    if (optionProc.running) return
+    optionProc.command = command
+    optionProc.running = true
+  }
+
+  function setAutoconnect(ssid, on) {
+    var profile = profileForSsid(ssid)
+    if (!profile) return
+    optionTargetUuid = profile.uuid
+    optionTargetMetered = false
+    runOptionCommand(["nmcli", "connection", "modify", "uuid", profile.uuid,
+      "connection.autoconnect", on ? "yes" : "no"])
+  }
+
+  function setMetered(ssid, on) {
+    var profile = profileForSsid(ssid)
+    if (!profile) return
+    // No optimistic cache write: the switch settles from the re-read after
+    // the write lands (see optionProc.onExited), so a dropped or rejected
+    // write can never leave the switch showing the requested value. The
+    // generation bump invalidates any read started before this write.
+    var gens = {}
+    for (var genKey in meteredWriteGen) gens[genKey] = meteredWriteGen[genKey]
+    gens[profile.uuid] = (gens[profile.uuid] || 0) + 1
+    meteredWriteGen = gens
+    optionTargetUuid = profile.uuid
+    optionTargetMetered = true
+    runOptionCommand(["nmcli", "connection", "modify", "uuid", profile.uuid,
+      "connection.metered", on ? "yes" : "no"])
+  }
+
+  // The PSK goes nmcli -> wl-copy inside one shell pipeline and never
+  // enters QML, logs, or the panel. --escape no keeps nmcli from
+  // backslash-escaping ':' and '\' in the value, --sensitive marks the
+  // copy so the clipboard manager never saves it to history, and the
+  // pipeline fails without touching the clipboard when the profile has
+  // no PSK (enterprise/WEP). "Copied" is only claimed on success.
+  function copyProfilePassword(ssid) {
+    var profile = profileForSsid(ssid)
+    if (!profile || copyProc.running) return
+    copyProc.pendingSsid = ssid
+    copyProc.command = ["bash", "-c",
+      "psk=$(nmcli --escape no -s -g 802-11-wireless-security.psk connection show uuid \"$1\")"
+      + " && [ -n \"$psk\" ] && printf %s \"$psk\" | wl-copy --sensitive",
+      "bash", profile.uuid]
+    copyProc.running = true
   }
 
   // NetworkManager performs the HTTP probe (including unexpected page bodies,
@@ -741,6 +943,7 @@ Panel {
     checkConnectivity()
     checkWifiHardware()
     if (scanWifi === undefined) scanWifi = false
+    refreshKnownProfiles()
     startDetailsRead()
     if (!dnsProc.running) {
       dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
@@ -1042,6 +1245,9 @@ Panel {
     failureValidationStderr = ""
     actionSsid = ""
     actionKind = ""
+    // A completed connect/disconnect/forget changes which profile the
+    // options sub-row describes; close it rather than leave it stale.
+    optionsSsid = ""
     refresh()
   }
 
@@ -1322,6 +1528,114 @@ Panel {
   }
 
   Process {
+    id: scanProc
+    stdout: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: {
+      root.scanning = false
+      root.syncWifiNetworks()
+    }
+  }
+
+  Process {
+    id: knownProc
+    command: ["omarchy-network-wifi", "list", "--known", "--json"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        root.knownProfiles = Model.parseKnownProfiles(text)
+        // Options may have been opened before the profiles landed; the
+        // metered query needs the profile, so retry it now it exists.
+        if (root.optionsSsid !== "") {
+          var openProfile = root.profileForSsid(root.optionsSsid)
+          if (openProfile && !(openProfile.uuid in root.meteredByUuid)) root.queryMetered(root.optionsSsid)
+        }
+      }
+    }
+    onExited: {
+      if (root.knownRefreshPending) {
+        root.knownRefreshPending = false
+        root.refreshKnownProfiles()
+      }
+    }
+  }
+
+  Process {
+    id: meteredProc
+    property string pendingUuid: ""
+    property int pendingGen: 0
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var uuid = meteredProc.pendingUuid
+        var stale = (root.meteredWriteGen[uuid] || 0) !== meteredProc.pendingGen
+        if (!stale) {
+          var next = {}
+          for (var key in root.meteredByUuid) next[key] = root.meteredByUuid[key]
+          next[uuid] = Model.parseMetered(text)
+          root.meteredByUuid = next
+        }
+        // A queued or invalidated read re-runs now, so the switch always
+        // settles on the value read after the last write.
+        var queuedUuid = ""
+        for (var queuedKey in root.meteredQueuedUuids) { queuedUuid = queuedKey; break }
+        if (queuedUuid !== "") {
+          var drained = {}
+          for (var drainKey in root.meteredQueuedUuids) if (drainKey !== queuedUuid) drained[drainKey] = true
+          root.meteredQueuedUuids = drained
+          var queuedProfile = root.profileByUuid(queuedUuid)
+          if (queuedProfile) root.startMeteredQuery(queuedProfile)
+        } else if (stale) {
+          var staleProfile = root.profileByUuid(uuid)
+          if (staleProfile) root.startMeteredQuery(staleProfile)
+        }
+      }
+    }
+  }
+
+  // nmcli modify for the per-network options; re-reads the saved profiles
+  // when it lands so the toggles settle on the values actually in force.
+  // A metered write also re-reads the metered flag, success or failure,
+  // so a rejected change settles back to the value NetworkManager holds.
+  Process {
+    id: optionProc
+    stdout: StdioCollector { waitForEnd: true }
+    onExited: {
+      root.refreshKnownProfiles()
+      if (root.optionTargetMetered && root.optionTargetUuid !== "") {
+        var uuid = root.optionTargetUuid
+        root.optionTargetUuid = ""
+        root.optionTargetMetered = false
+        var cached = {}
+        for (var key in root.meteredByUuid) if (key !== uuid) cached[key] = root.meteredByUuid[key]
+        root.meteredByUuid = cached
+        var profile = root.profileByUuid(uuid)
+        if (profile) root.startMeteredQuery(profile)
+      }
+    }
+  }
+
+  Process {
+    id: copyProc
+    property string pendingSsid: ""
+    stdout: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode === 0 && copyProc.pendingSsid !== "") {
+        root.copiedSsid = copyProc.pendingSsid
+        copiedTimer.restart()
+      }
+      copyProc.pendingSsid = ""
+    }
+  }
+
+  Timer {
+    id: copiedTimer
+    interval: 1600
+    onTriggered: root.copiedSsid = ""
+  }
+
+  Process {
     id: dnsProc
     stdout: StdioCollector {
       waitForEnd: true
@@ -1599,6 +1913,14 @@ Panel {
       onTextKey: function(t) {
         if (t === "r" || t === "R") root.refresh()
         else if (t === "w" || t === "W") root.toggleNetwork()
+        else if (t === "o" || t === "O") {
+          var selected = root.wifiNetworks[root.selectedIndex]
+          if (selected && selected.known) {
+            root.cursorActive = true
+            root.focusSection = "wifi"
+            root.toggleNetworkOptions(selected.ssid)
+          }
+        }
       }
 
     Column {
@@ -1745,6 +2067,30 @@ Panel {
             font.pixelSize: Style.font.caption
             font.bold: true
             font.letterSpacing: Commons.I18n.letterSpacing(1.2)
+            elide: Text.ElideRight
+          }
+
+          // While wired is the preferred kind, a connected Wi-Fi link is
+          // otherwise invisible in the hero. Keep its essentials here.
+          Text {
+            visible: root.kind === "ethernet"
+              && (!!root.connectedWifiNetwork || (root.wifiDevice && root.wifiDevice.connected))
+            width: parent.width
+            textFormat: Text.PlainText
+            readonly property string wifiLine: {
+              if (!root.connectedWifiNetwork && !(root.wifiDevice && root.wifiDevice.connected)) return ""
+              var ssid = root.connectedWifiNetwork && root.connectedWifiNetwork.name
+                ? root.connectedWifiNetwork.name : Commons.I18n.t("network.hidden")
+              var parts = [Commons.I18n.t("network.wifi"), ssid]
+              var strength = Model.connectedSignalStrength(
+                root.connectedWifiNetwork ? root.connectedWifiNetwork.signalStrength : 0, root.activeApSignal)
+              if (strength > 0) parts.push(Commons.I18n.formatNumber(strength) + "%")
+              return parts.filter(function(part) { return part !== "" }).join(" · ")
+            }
+            text: wifiLine
+            color: Qt.darker(root.bar.foreground, 1.4)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
             elide: Text.ElideRight
           }
 
@@ -2018,11 +2364,28 @@ Panel {
         foreground: root.bar.foreground
       }
 
-      PanelSectionHeader {
-        visible: root.wifiStationAvailable && root.scanning
-        text: Commons.I18n.t("network.scanningWifi")
-        foreground: root.bar.foreground
-        fontFamily: root.bar.fontFamily
+      RowLayout {
+        visible: root.wifiStationAvailable
+        width: parent.width
+
+        PanelSectionHeader {
+          visible: root.scanning
+          text: Commons.I18n.t("network.scanningWifi")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          Layout.alignment: Qt.AlignVCenter
+        }
+
+        Item { Layout.fillWidth: true }
+
+        PanelActionButton {
+          iconText: "󰑐"
+          tooltipText: Commons.I18n.t("network.refreshNetworks")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          Layout.alignment: Qt.AlignVCenter
+          onClicked: root.refreshWifiNetworks()
+        }
       }
 
       // Scrollable network list — cap the height so a busy neighbourhood
@@ -2078,9 +2441,9 @@ Panel {
           // Opening the passphrase prompt grows the row, which can push the
           // field below the list's clip on the bottom rows; scroll it in.
           function revealPrompt() {
-            if (row.isPasswordOpen) networkList.positionViewAtIndex(index, ListView.Contain)
+            if (row.isPasswordOpen || row.optionsOpen) networkList.positionViewAtIndex(index, ListView.Contain)
           }
-          onHeightChanged: if (row.isPasswordOpen) Qt.callLater(revealPrompt)
+          onHeightChanged: if (row.isPasswordOpen || row.optionsOpen) Qt.callLater(revealPrompt)
 
           Column {
             id: delegateColumn
@@ -2204,6 +2567,10 @@ Panel {
     readonly property bool isBusy: root.actionKind !== "" && root.actionSsid === (net ? net.ssid : "")
     readonly property bool isFailed: root.failureReason !== "" && root.failureSsid === (net ? net.ssid : "")
     readonly property bool isPasswordOpen: root.passwordSsid !== "" && root.passwordSsid === (net ? net.ssid : "")
+    // Per-network options sub-row: open for this row only, and never while
+    // the passphrase prompt owns the space below the row.
+    readonly property bool optionsOpen: !isPasswordOpen && root.optionsSsid !== "" && !!net && root.optionsSsid === net.ssid
+    readonly property var profile: net ? root.profileForSsid(net.ssid) : null
 
     function submitCredentials() {
       if (!net || root.busy || root.passwordText.length === 0) return
@@ -2244,6 +2611,7 @@ Panel {
     }
 
     implicitHeight: rowBody.implicitHeight + (isPasswordOpen ? passwordPanel.implicitHeight + Style.spacing.md : 0)
+      + (optionsOpen ? optionsPanel.implicitHeight + Style.spacing.md : 0)
     // The prompt slides open and shut instead of jumping, cropped meanwhile.
     // Both ways take the same time: moving the prompt to another row shrinks
     // one while the other grows, so the list's total height holds still.
@@ -2310,15 +2678,34 @@ Panel {
       // The right edge shows a lock for networks that require credentials and
       // reveals Forget on hover. Known passwordless networks show Forget
       // directly rather than reserving an invisible or misleading target.
-      Item {
+      Row {
         id: rightAction
-        visible: row.requiresCredentials || row.canForget
-        width: Style.space(22)
-        implicitHeight: lockIndicator.implicitHeight
+        visible: row.isKnown || row.requiresCredentials || row.canForget
+        spacing: Style.space(2)
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
 
-        Text {
+        PanelActionButton {
+          id: optionsButton
+          visible: row.isKnown
+          iconText: "󰒓"
+          tooltipText: Commons.I18n.t("network.options")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          enabled: !root.busy
+          onHovered: function(isHovered) {
+            if (!isHovered) return
+            root.hoverWifiRow(row.index, false)
+          }
+          onClicked: if (row.net) root.toggleNetworkOptions(row.net.ssid)
+        }
+
+        Item {
+          visible: row.requiresCredentials || row.canForget
+          width: Style.space(22)
+          implicitHeight: lockIndicator.implicitHeight
+
+          Text {
           id: lockIndicator
           textFormat: Text.PlainText
           visible: row.requiresCredentials || row.forgetVisible
@@ -2351,10 +2738,11 @@ Panel {
           onClicked: if (row.net) root.forget(row.net)
         }
 
-        PanelToolTip {
-          visible: rightMouse.containsMouse || row.forgetFocused
-          text: Commons.I18n.t("network.forgetNetwork")
-          fontFamily: root.bar.fontFamily
+          PanelToolTip {
+            visible: rightMouse.containsMouse || row.forgetFocused
+            text: Commons.I18n.t("network.forgetNetwork")
+            fontFamily: root.bar.fontFamily
+          }
         }
       }
 
@@ -2541,6 +2929,98 @@ Panel {
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
           onClicked: root.cancelPasswordPrompt()
+        }
+      }
+    }
+
+    // Per-network options for saved profiles: autoconnect and metered
+    // toggles plus password copy. Same slide treatment as the passphrase
+    // prompt above; the two never open together (see optionsOpen).
+    Item {
+      id: optionsPanel
+      visible: opacity > 0
+      opacity: row.optionsOpen ? 1 : 0
+      Behavior on opacity {
+        NumberAnimation { duration: Style.duration(row.optionsOpen ? 180 : 90); easing.type: Easing.OutCubic }
+      }
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: rowMouse.bottom
+      anchors.leftMargin: Style.space(10)
+      anchors.rightMargin: Style.space(10)
+      anchors.topMargin: Style.space(4)
+      implicitHeight: optionsColumn.implicitHeight
+      height: implicitHeight
+      clip: true
+
+      Column {
+        id: optionsColumn
+        width: parent.width
+        spacing: Style.space(4)
+
+        Row {
+          width: parent.width
+          spacing: Style.space(8)
+
+          Text {
+            textFormat: Text.PlainText
+            text: Commons.I18n.t("network.connectAutomatically")
+            color: root.bar.foreground
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            anchors.verticalCenter: parent.verticalCenter
+          }
+
+          ToggleSwitch {
+            anchors.verticalCenter: parent.verticalCenter
+            checked: row.profile ? row.profile.autoconnect : false
+            busy: root.busy || optionProc.running
+            enabled: !!row.profile
+            hasCursor: row.optionsOpen && row.isSelected && root.optionsFocusIndex === 0
+            foreground: root.bar.foreground
+            onToggled: if (row.net) root.setAutoconnect(row.net.ssid, !checked)
+          }
+        }
+
+        Row {
+          width: parent.width
+          spacing: Style.space(8)
+
+          Text {
+            textFormat: Text.PlainText
+            text: Commons.I18n.t("network.meteredConnection")
+            color: root.bar.foreground
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            anchors.verticalCenter: parent.verticalCenter
+          }
+
+          ToggleSwitch {
+            anchors.verticalCenter: parent.verticalCenter
+            checked: row.profile ? root.meteredByUuid[row.profile.uuid] === true : false
+            busy: root.busy || optionProc.running
+            enabled: !!row.profile && (row.profile.uuid in root.meteredByUuid)
+            hasCursor: row.optionsOpen && row.isSelected && root.optionsFocusIndex === 1
+            foreground: root.bar.foreground
+            onToggled: if (row.net) root.setMetered(row.net.ssid, !checked)
+          }
+        }
+
+        Button {
+          // No PSK exists to copy on enterprise profiles (incl. Suite-B);
+          // the pipeline also refuses empty values, so this stays honest.
+          visible: root.canCopyPasswordFor(row.net)
+          text: root.copiedSsid !== "" && root.copiedSsid === (row.net ? row.net.ssid : "")
+            ? Commons.I18n.t("network.copied")
+            : Commons.I18n.t("network.copyPassword")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          bordered: true
+          hasCursor: row.optionsOpen && row.isSelected && root.optionsFocusIndex === 2
+          horizontalPadding: Style.spacing.controlPaddingX
+          verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
+          enabled: !!row.profile && !root.busy
+          onClicked: if (row.net) root.copyProfilePassword(row.net.ssid)
         }
       }
     }
