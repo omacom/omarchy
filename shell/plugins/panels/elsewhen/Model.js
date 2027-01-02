@@ -135,6 +135,45 @@ function probeCommand(ids, withLocal) {
   return ["bash", "-c", script, "bash"].concat(ids || [])
 }
 
+// Scrubbing can cross a DST transition. Bash's built-in time formatter
+// reads all zones at one instant without spawning a date process per row.
+function scrubCommand(ids, ms, zone, presentOffset) {
+  // For a drag, check the offset again at the corrected instant. If the
+  // correction crosses back, the requested minute is in a spring gap.
+  // Find the first real minute after it, including for half-hour jumps.
+  var script = `
+at=$1; zone=$2; present=$3; shift 3
+offset() {
+  TZ="$zone" printf -v z '%(%z)T' "$1"
+  minutes=$((10#\${z:1:2} * 60 + 10#\${z:3:2}))
+  if [[ $z == -* ]]; then minutes=$((-minutes)); fi
+}
+delta=0
+if [[ -n $zone ]]; then
+  offset "$at"
+  sampled=$minutes
+  delta=$((present - sampled))
+  if ((delta)); then
+    offset "$((at + delta * 60))"
+    if ((minutes != sampled)); then
+      lo=$((delta < 0 ? delta : 0))
+      hi=$((delta > 0 ? delta : 0))
+      while ((hi - lo > 1)); do
+        mid=$((lo + (hi - lo) / 2))
+        offset "$((at + mid * 60))"
+        if ((minutes == (sampled < present ? sampled : present))); then lo=$mid; else hi=$mid; fi
+      done
+      delta=$hi
+    fi
+    at=$((at + delta * 60))
+  fi
+fi
+echo "$delta"
+for z; do TZ="$z" printf "%s|%(%Z|%z)T\\n" "$z" "$at"; done`
+  return ["bash", "-c", script, "bash", String(Math.floor(ms / 1000)),
+    presentOffset == null ? "" : zone, String(presentOffset || 0)].concat(ids)
+}
+
 // "-0700" -> -420, or null.
 function parseOffset(text) {
   var m = /^([+-])(\d{2})(\d{2})$/.exec(String(text || "").trim())
@@ -1344,6 +1383,7 @@ if (typeof module !== "undefined") {
     nearPlace: nearPlace,
     regionalName: regionalName,
     probeCommand: probeCommand,
+    scrubCommand: scrubCommand,
     parseOffset: parseOffset,
     parseProbe: parseProbe,
     localZoneFromProbe: localZoneFromProbe,
