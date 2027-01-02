@@ -389,6 +389,7 @@ rounding_power = 1
 active_border = "accent magenta 45deg"
 
 [hyprland.shadow]
+enabled = false
 offset = [0, 3]
 color = "accent"
 
@@ -463,6 +464,7 @@ grep -qx 'background-opacity = 0.9' "$(staged ghostty.conf)" && grep -q '^gtk-cu
 python3 -c 'import sys, tomllib; assert tomllib.load(open(sys.argv[1], "rb"))["window"] == {"opacity": 0.9, "blur": True}' "$(staged alacritty.toml)" || fail "Alacritty's config stays valid"
 lua - "$(staged hyprland.lua)" <<'LUA' || fail "theme.toml's window settings load as Lua" "$(cat "$(staged hyprland.lua)")"
 local config, animations = {}, {}
+o = {}
 hl = {
   config = function(c) for k, v in pairs(c) do config[k] = v end end,
   curve = function(name, c) animations[name] = c end,
@@ -471,6 +473,7 @@ hl = {
 dofile(arg[1])
 assert(config.general.gaps_out.top == 56 and config.general.gaps_out.bottom == 8)
 assert(config.decoration.rounding == 12 and config.decoration.rounding_power == 1)
+assert(config.decoration.shadow.enabled == false and o.floating_shadows == false, "floating workspaces are told to stay flat")
 assert(config.decoration.shadow.offset[2] == 3 and config.decoration.shadow.color == "rgb(7aa2f7)")
 assert(config.group.groupbar.col.active == "rgba(11223344)")
 assert(animations.windows.bezier == "theme_windows" and animations.theme_windows.points[1][2] == 0.46)

@@ -468,6 +468,21 @@ assert(#s.rules >= 3, "the floating window rules were not added")
 fi
 pass "a floating default floats every regular workspace without a layout of its own"
 
+# Off is also the default, so a theme that turns shadows off says so itself.
+if ! run_lua '
+window("0x1", 1)
+o.floating_shadows = false
+require("default.hypr.workspace-layouts")
+local s = state()
+assert(s.config["decoration.shadow.enabled"] == false, "floating windows got shadows the theme turned off")
+for _, rule in ipairs(s.rules) do
+  assert(rule.no_shadow == nil, "shadow rules were added for a theme without shadows")
+end
+'; then
+  fail "a theme can keep floating windows without shadows"
+fi
+pass "a theme can keep floating windows without shadows"
+
 # A tiled default is Hyprland's own layout for workspaces without a rule.
 rm -f "$modes_dir"/*.lua
 printf 'o.workspace_mode({ default = "scrolling" })\n' >"$modes_dir/default.lua"

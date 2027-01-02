@@ -260,6 +260,8 @@ def hyprland(section):
         columns = {name: groupbar.pop(f"{name}_color") for name in ("active", "inactive") if f"{name}_color" in groupbar}
         config["group"] = {"groupbar": groupbar | ({"col": columns} if columns else {})}
     lines = [f"hl.config({lua(config)})"] if config else []
+    if shadow.get("enabled") is False:
+        lines.append("o.floating_shadows = false")
     for leaf, value in animations.items():
         if leaf not in ANIMATIONS:
             warn(f"unknown setting hyprland.animations.{leaf}")

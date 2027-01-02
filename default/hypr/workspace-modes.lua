@@ -621,9 +621,9 @@ set_up_floating = function()
   end
   floating_ready = true
 
-  -- Overlapping windows need depth to tell apart, and a translucent window over
-  -- another is hard to read.
-  if not hl.get_config("decoration.shadow.enabled") then
+  -- Overlapping windows need depth to tell apart, unless the theme wants them
+  -- flat, and a translucent window over another is hard to read.
+  if o.floating_shadows and not hl.get_config("decoration.shadow.enabled") then
     hl.config({ decoration = { shadow = { enabled = true, range = 16, render_power = 3, color = "rgba(00000035)" } } })
     o.window(".*", { no_shadow = true })
     o.window({ tag = WORKSPACE_TAG }, { no_shadow = false })
