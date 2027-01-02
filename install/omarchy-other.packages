@@ -70,3 +70,6 @@ xpadneo
 
 # Microsoft Surface
 linux-firmware-marvell
+
+# Convertibles and detachables (touch keyboard in tablet mode)
+wvkbd
