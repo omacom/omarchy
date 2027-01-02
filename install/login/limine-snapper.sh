@@ -1,7 +1,23 @@
 if command -v limine &>/dev/null; then
-  sudo tee /etc/mkinitcpio.conf.d/omarchy_hooks.conf <<EOF >/dev/null
+  sudo tee /etc/mkinitcpio.conf.d/omarchy_hooks.conf <<'EOF' >/dev/null
 HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck btrfs-overlayfs)
-FILES+=(/etc/vconsole.conf)
+
+# Bundle vconsole.conf so Plymouth uses the configured keyboard layout at the
+# LUKS prompt, but only when that layout types Latin letters. Passphrases are
+# Latin characters, so bundling a Hebrew/Greek/Cyrillic/Arabic layout would
+# make the correct passphrase untypeable and lock the user out.
+if [[ -f /etc/vconsole.conf ]]; then
+  _omarchy_vc=$(unset XKBLAYOUT XKBVARIANT; . /etc/vconsole.conf 2>/dev/null && printf '%s:%s' "${XKBLAYOUT%%,*}" "${XKBVARIANT%%,*}")
+  if [[ $_omarchy_vc == rs:latin* && $_omarchy_vc != rs:latinunicode* ]]; then
+    FILES+=(/etc/vconsole.conf)
+  else
+    case $(. /etc/vconsole.conf && echo "${XKBLAYOUT%%,*}") in
+      af | am | ara | bd | bg | by | et | ge | gr | il | in | iq | ir | kg | kh | kz | la | lk | mk | mm | mn | mv | np | rs | ru | sy | th | tj | ua) ;;
+      *) FILES+=(/etc/vconsole.conf) ;;
+    esac
+  fi
+  unset _omarchy_vc
+fi
 EOF
   sudo tee /etc/mkinitcpio.conf.d/thunderbolt_module.conf <<EOF >/dev/null
 MODULES+=(thunderbolt)
