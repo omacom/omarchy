@@ -108,6 +108,13 @@ apply_threshold() {
       echo "Charge threshold ($want) did not take effect on $path." >&2
       exit 1
     fi
+    # Some firmware accepts the threshold, then writes 100 back a moment later.
+    sleep 1
+    actual=$(threshold_enabled "$path") || actual=""
+    if [[ $actual != "$want" ]]; then
+      echo "Charge threshold ($want) did not stay in effect on $path." >&2
+      exit 1
+    fi
   done
 }
 
