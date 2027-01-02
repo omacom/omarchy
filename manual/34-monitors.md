@@ -11,9 +11,9 @@ Scale is how big everything is drawn. Omarchy lets Hyprland pick a scale for eac
 - Pick a scale in the display panel (`Super + Ctrl + D`), or
 - Step through the major ones (1x, 1.25x, 1.5x, 2x, 3x, 4x) with `Super + /` to go higher and `Super + Alt + /` to go lower.
 
-Either way, the change applies only to the monitor you're focused on, so a laptop screen and an external display can each have their own scale.
+The panel changes the scale of the display you select. The shortcuts change the scale of the display you're focused on.
 
-Your choices in the panel are saved per physical monitor in `~/.local/state/omarchy/monitors/settings`, so they persist past a reboot and follow the monitor to whichever port or dock it's plugged into next.
+Unless the display is mirroring another, your choices are saved per physical monitor in `~/.local/state/omarchy/monitors/settings`, so they persist past a reboot and follow the monitor to whichever port or dock it's plugged into next.
 
 #### When some apps come out oversized
 
@@ -38,6 +38,8 @@ Monitor brightness is controlled by the dedicated function keys for brightness u
 ### Extending and mirroring laptop displays
 
 When you connect an external screen to your laptop, the display is automatically extended. You can change that to mirroring instead with _Extend_ | _Mirror_ in the display panel, _Trigger > Hardware_ in the Omarchy menu, or `Super + Ctrl + Alt + Delete`. This is especially helpful if that external screen is a projector, and you want to show something while working.
+
+While mirroring, select the external display in the panel to adjust its resolution, refresh rate or scale. Press `r` to open its rotation menu. These adjustments last until Hyprland reloads. Switching back to _Extend_ restores the saved layout.
 
 When you're extending, closing the lid on the laptop automatically turns off the internal screen, and opening the lid turns it back on. You can also control this manually using _Trigger > Hardware_ in the Omarchy menu or `Super + Ctrl + Delete`.
 

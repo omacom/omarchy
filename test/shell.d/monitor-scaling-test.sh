@@ -20,9 +20,11 @@ mkdir -p "$stub_bin" "$home_dir/.config/hypr"
 cat >"$stub_bin/hyprctl" <<'SH'
 #!/bin/bash
 
-if [[ $1 == "monitors" && $2 == "-j" && -n $OMARCHY_TEST_MONITORS_JSON ]]; then
+if [[ $* == "monitors all -j" && -n $OMARCHY_TEST_ALL_MONITORS_JSON ]]; then
+  printf '%s' "$OMARCHY_TEST_ALL_MONITORS_JSON"
+elif [[ $1 == "monitors" && $2 == "-j" && -n $OMARCHY_TEST_MONITORS_JSON ]]; then
   printf '%s' "$OMARCHY_TEST_MONITORS_JSON"
-elif [[ $1 == "monitors" && $2 == "-j" ]]; then
+elif [[ $* == "monitors -j" || $* == "monitors all -j" ]]; then
   printf '[{"name":"eDP-1","focused":true,"x":0,"y":0,"scale":%s,"width":%s,"height":%s,"refreshRate":120.0,"availableModes":["2880x1800@120.00Hz","2880x1800@60.00Hz","1920x1200@60.00Hz"]}' \
     "${OMARCHY_TEST_MONITOR_SCALE:-2}" "${OMARCHY_TEST_MONITOR_WIDTH:-2880}" "${OMARCHY_TEST_MONITOR_HEIGHT:-1800}"
   if [[ -n $OMARCHY_TEST_OTHER_MONITOR_SCALE ]]; then
@@ -280,6 +282,25 @@ run_rotate() {
     OMARCHY_TEST_HYPRCTL_EVAL_OUT="$eval_out" \
     "$ROOT/bin/omarchy-hyprland-monitor-rotate" "$@"
 }
+
+# Only monitors all lists the mirror, and its extended settings are for when
+# Extend puts it back alongside the laptop. A rule for its port replaces one in
+# monitors.lua that mirrors it by description or with every other monitor, so
+# each change names all the mirror runs with.
+fresh
+all='[{"id":0,"name":"eDP-1"},{"id":1,"name":"DP-1","mirrorOf":"0","scale":1,"width":1920,"height":1080,"refreshRate":60.0,"transform":2,"availableModes":["1920x1080@60.00Hz","1280x720@60.00Hz"]},{"id":2,"name":"DP-2","disabled":true}]'
+OMARCHY_TEST_ALL_MONITORS_JSON="$all" run_rotate --monitor DP-1 90
+OMARCHY_TEST_ALL_MONITORS_JSON="$all" run_resolution --monitor DP-1 1280x720@60
+OMARCHY_TEST_ALL_MONITORS_JSON="$all" run_scaling --monitor DP-1 1.25
+if OMARCHY_TEST_ALL_MONITORS_JSON="$all" run_rotate --monitor DP-2 90 2>/dev/null; then
+  fail "a disabled monitor stays unavailable"
+fi
+expected='hl.monitor({ output = "DP-1", mode = "1920x1080@60.0", scale = 1, transform = 1, mirror = "eDP-1" })
+hl.monitor({ output = "DP-1", mode = "1280x720@60", scale = 1, transform = 2, mirror = "eDP-1" })
+hl.monitor({ output = "DP-1", mode = "1920x1080@60.0", scale = 1.25, transform = 2, mirror = "eDP-1" })'
+[[ $(<"$eval_out") == "$expected" ]] || fail "a mirror keeps mirroring through a change" "actual: $(<"$eval_out")"
+[[ ! -e $settings_file ]] || fail "a mirror changes without saving over the extended layout" "$(<"$settings_file")"
+pass "a mirror takes a change, keeps mirroring and leaves the extended layout saved"
 
 # A quarter turn stands the monitor on its side, and its neighbour closes in on
 # the narrower monitor in the same eval: 2880x1800 at 2x spans 1440 across,

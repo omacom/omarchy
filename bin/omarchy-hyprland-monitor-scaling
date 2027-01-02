@@ -15,7 +15,7 @@ usage() {
 # The monitor named with --monitor, else the focused one.
 target_monitor_info() {
   if [[ -n $MONITOR_NAME ]]; then
-    hyprctl monitors -j | jq -e -c --arg name "$MONITOR_NAME" '.[] | select(.name == $name)'
+    hyprctl monitors all -j | jq -e -c --arg name "$MONITOR_NAME" '.[] | select(.name == $name and .disabled != true)'
   else
     hyprctl monitors -j | jq -e -c '.[] | select(.focused == true)'
   fi
@@ -81,14 +81,15 @@ set_scale() {
   local requested="${2:-$requested_scale}"
   local monitor_info="$(target_monitor_info)"
   local active_monitor="$(echo "$monitor_info" | jq -r '.name')"
+  local mirrored_monitor="$(omarchy-hyprland-monitor-mirrored "$active_monitor")"
   local current_scale="$(echo "$monitor_info" | jq -r '.scale')"
   local width="$(echo "$monitor_info" | jq -r '.width')"
   local height="$(echo "$monitor_info" | jq -r '.height')"
   local refresh_rate="$(echo "$monitor_info" | jq -r '.refreshRate')"
 
-  # active_monitor is written into the Lua string eval'd below, so only a plain
-  # connector name may pass; a hostile output name could execute otherwise.
-  if [[ ! $active_monitor =~ ^[A-Za-z0-9._-]+$ ]]; then
+  # The names are written into the Lua string eval'd below, so only plain
+  # connector names may pass; a hostile output name could execute otherwise.
+  if [[ ! $active_monitor$mirrored_monitor =~ ^[A-Za-z0-9._-]+$ ]]; then
     echo "Refusing unsafe monitor name" >&2
     exit 1
   fi
@@ -96,6 +97,16 @@ set_scale() {
   local new_scale="$(clean_scale "$requested_scale" "$width" "$height")"
 
   local mode="${width}x${height}@${refresh_rate}"
+
+  # A mirror has no layout position. Leave its saved settings for Extend. This
+  # rule replaces one that mirrors it by description or with every monitor, so
+  # it names all of the mirror's settings.
+  if [[ -n $mirrored_monitor ]]; then
+    local transform="$(echo "$monitor_info" | jq -r '.transform // 0')"
+    hyprctl eval "hl.monitor({ output = \"$active_monitor\", mode = \"$mode\", scale = $new_scale, transform = $transform, mirror = \"$mirrored_monitor\" })" >/dev/null || return 1
+    audit_scale_change "$requested" "$active_monitor" "$current_scale" "$new_scale"
+    return
+  fi
 
   omarchy-hyprland-monitor-persist "$active_monitor" "$new_scale"
 

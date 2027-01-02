@@ -18,7 +18,7 @@ if [[ ${1:-} == "--monitor" ]]; then
 fi
 
 if [[ -n ${monitor_name:-} ]]; then
-  monitor_info=$(hyprctl monitors -j | jq -e -c --arg name "$monitor_name" '.[] | select(.name == $name)')
+  monitor_info=$(hyprctl monitors all -j | jq -e -c --arg name "$monitor_name" '.[] | select(.name == $name and .disabled != true)')
 else
   monitor_info=$(hyprctl monitors -j | jq -e -c '.[] | select(.focused == true)')
 fi
@@ -58,10 +58,11 @@ case "$1" in
 esac
 
 active_monitor=$(jq -r '.name' <<<"$monitor_info")
+mirrored_monitor=$(omarchy-hyprland-monitor-mirrored "$active_monitor")
 
-# active_monitor is written into the Lua string eval'd below, so only a plain
-# connector name may pass; a hostile output name could execute otherwise.
-if [[ ! $active_monitor =~ ^[A-Za-z0-9._-]+$ ]]; then
+# The names are written into the Lua string eval'd below, so only plain
+# connector names may pass; a hostile output name could execute otherwise.
+if [[ ! $active_monitor$mirrored_monitor =~ ^[A-Za-z0-9._-]+$ ]]; then
   echo "Refusing unsafe monitor name" >&2
   exit 1
 fi
@@ -70,6 +71,14 @@ scale=$(jq -r '.scale' <<<"$monitor_info")
 width=$(jq -r '.width' <<<"$monitor_info")
 height=$(jq -r '.height' <<<"$monitor_info")
 mode=$(jq -r '"\(.width)x\(.height)@\(.refreshRate)"' <<<"$monitor_info")
+
+# A mirror has no layout position. Leave its saved settings for Extend. This
+# rule replaces one that mirrors it by description or with every monitor, so it
+# names all of the mirror's settings.
+if [[ -n $mirrored_monitor ]]; then
+  hyprctl eval "hl.monitor({ output = \"$active_monitor\", mode = \"$mode\", scale = $scale, transform = $transform, mirror = \"$mirrored_monitor\" })" >/dev/null
+  exit
+fi
 
 omarchy-hyprland-monitor-persist "$active_monitor" "$scale" "" "" "$transform"
 
