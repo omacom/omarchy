@@ -1374,3 +1374,39 @@ for cmd in omarchy-version omarchy-version-branch omarchy-version-channel omarch
   done
 done
 pass "version commands print help on stdout and reject unexpected arguments on stderr"
+
+make_tmpdir AUDIO_GUARD_TMP
+for stub in wpctl pactl omarchy-osd omarchy-audio-tuning omarchy-audio-output-set-default omarchy-brightness-keyboard-mute; do
+  cat >"$AUDIO_GUARD_TMP/$stub" <<'STUB'
+#!/bin/bash
+printf '%s %s\n' "$(basename -- "$0")" "$*" >> "$AUDIO_GUARD_LOG"
+STUB
+  chmod +x "$AUDIO_GUARD_TMP/$stub"
+done
+
+: >"$AUDIO_GUARD_TMP/calls.log"
+for cmd in omarchy-audio-input-mute omarchy-audio-output-switch; do
+  for flag in -h --help; do
+    status=0
+    AUDIO_GUARD_LOG="$AUDIO_GUARD_TMP/calls.log" PATH="$AUDIO_GUARD_TMP:$PATH" \
+      "$ROOT/bin/$cmd" "$flag" >"$PI_TMPDIR/audio-guard.out" 2>"$PI_TMPDIR/audio-guard.err" || status=$?
+    (( status == 0 )) && [[ $(<"$PI_TMPDIR/audio-guard.out") == "Usage: $cmd" && ! -s $PI_TMPDIR/audio-guard.err ]] ||
+      fail "$cmd $flag prints usage on stdout and exits 0"
+  done
+  for bad in "--bogus" "extra" "--help extra"; do
+    read -r -a args <<<"$bad"
+    status=0
+    AUDIO_GUARD_LOG="$AUDIO_GUARD_TMP/calls.log" PATH="$AUDIO_GUARD_TMP:$PATH" \
+      "$ROOT/bin/$cmd" "${args[@]}" >"$PI_TMPDIR/audio-guard.out" 2>"$PI_TMPDIR/audio-guard.err" || status=$?
+    (( status == 2 )) && [[ ! -s $PI_TMPDIR/audio-guard.out && $(<"$PI_TMPDIR/audio-guard.err") == "Usage: $cmd" ]] ||
+      fail "$cmd $bad prints usage on stderr and exits 2"
+  done
+  status=0
+  AUDIO_GUARD_LOG="$AUDIO_GUARD_TMP/calls.log" PATH="$AUDIO_GUARD_TMP:$PATH" \
+    "$ROOT/bin/$cmd" "" >"$PI_TMPDIR/audio-guard.out" 2>"$PI_TMPDIR/audio-guard.err" || status=$?
+  (( status == 2 )) && [[ ! -s $PI_TMPDIR/audio-guard.out && $(<"$PI_TMPDIR/audio-guard.err") == "Usage: $cmd" ]] ||
+    fail "$cmd empty argument prints usage on stderr and exits 2"
+done
+[[ ! -s $AUDIO_GUARD_TMP/calls.log ]] ||
+  fail "audio mute/switch commands do not touch PipeWire or OSD on help or invalid arguments"
+pass "audio mute and output switch commands print help on stdout and reject unexpected arguments on stderr"

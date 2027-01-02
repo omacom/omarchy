@@ -2,6 +2,12 @@
 
 # omarchy:summary=Switch between audio outputs while preserving the mute status
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-audio-output-switch"; exit 0 ;;
+  *) echo "Usage: omarchy-audio-output-switch" >&2; exit 2 ;;
+esac
+
 # Skip the physical sink an active speaker tuning fronts: rotating onto it would
 # silently bypass the tuning rather than pick a different output.
 fronted=$(omarchy-audio-tuning fronted-sink 2>/dev/null || true)

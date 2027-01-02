@@ -2,6 +2,12 @@
 
 # omarchy:summary=Toggle microphone mute. Drives the hardware mic-mute LED on laptops that expose one.
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-audio-input-mute"; exit 0 ;;
+  *) echo "Usage: omarchy-audio-input-mute" >&2; exit 2 ;;
+esac
+
 # With no default source wpctl prints an error, nothing on stdout, and exits 0,
 # so only a Volume: answer says there is a microphone to toggle.
 if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | grep -q '^Volume:'; then
