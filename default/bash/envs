@@ -8,9 +8,8 @@ export SUDO_EDITOR="$EDITOR"
 export BROWSER="${BROWSER:-omarchy-launch-browser}"
 export BAT_THEME=ansi
 
-# Color man pages with bat
-export MANROFFOPT="-c"
-export MANPAGER="sh -c 'col -bx | bat -l man -p'"
+# Let groff emit hyperlinks and bat color the text.
+export MANPAGER=omarchy-man-pager
 
 # Idempotent — already sourced by /etc/skel/.bashrc; re-source here only when
 # this shell hasn't run it yet (e.g. SSH or non-interactive non-login bash).

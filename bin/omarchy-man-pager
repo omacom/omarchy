@@ -1,0 +1,130 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Color man pages with bat while keeping groff hyperlinks
+# omarchy:hidden=true
+
+import errno
+import os
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import tty
+from concurrent.futures import ThreadPoolExecutor
+from heapq import merge
+
+SGR = re.compile(rb"\x1b\[[0-9;:]*m")
+LINK = re.compile(rb"\x1b]8;[^\x00-\x1f\x7f;]*;([^\x00-\x1f\x7f]*)(?:\x1b\\|\x07)")
+PAGING = sys.stdout.isatty() and os.getenv("BAT_PAGING") != "never"
+
+
+def markers(pattern, data):
+  removed = 0
+  for match in pattern.finditer(data):
+    yield match.start() - removed, match[0]
+    removed += len(match[0])
+
+
+def restore_links(line, colored):
+  # bat parses the man syntax before ANSI escapes and can split an OSC 8
+  # terminator after --option=VALUE. Merge by byte offset in the plain text.
+  text = LINK.sub(b"", line)
+  if text == line or SGR.sub(b"", colored) != text:
+    return colored
+
+  result = bytearray()
+  start = 0
+  for offset, code in merge(markers(LINK, line), markers(SGR, colored)):
+    result.extend(text[start:offset])
+    result.extend(code)
+    start = offset
+  result.extend(text[start:])
+  return result
+
+
+def highlight(command, text):
+  if not sys.stdout.isatty():
+    return subprocess.check_output(command, input=text)
+
+  # Let bat resolve its own color settings. A pipe disables automatic color,
+  # while --color=always overrides an explicit --color=never.
+  master, slave = os.openpty()
+
+  def render():
+    with os.fdopen(slave, "wb") as terminal:
+      tty.setraw(slave)
+      subprocess.run(command, input=text, stdout=terminal, check=True)
+
+  # Drain the PTY while bat reads stdin so large pages cannot block.
+  with ThreadPoolExecutor(1) as pool, os.fdopen(master, "rb", buffering=0) as output:
+    job = pool.submit(render)
+    data = bytearray()
+    try:
+      while chunk := output.read(65536):
+        data.extend(chunk)
+    except OSError as error:
+      if error.errno != errno.EIO:  # Linux signals PTY EOF with EIO.
+        raise
+    job.result()
+    return bytes(data)
+
+
+def run_pager(command, data):
+  interrupted = False
+
+  def on_interrupt(*_):
+    nonlocal interrupted
+    interrupted = True
+
+  if PAGING:
+    # Let the pager restore the terminal. A handler resets on exec, SIG_IGN does not.
+    signal.signal(signal.SIGINT, on_interrupt)
+  status = subprocess.run(command, input=data).returncode
+
+  # less -K exits with 2 on Ctrl+C. man reports a command failure if we
+  # return that code or 130 instead of terminating by signal.
+  if interrupted and (status == -signal.SIGINT or (status == 2 and os.path.basename(command[0]) == "less")):
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    signal.raise_signal(signal.SIGINT)
+  sys.exit(status)
+
+
+def display(data, pager):
+  # Passing the result through bat again splits one link into several
+  # clickable regions at color changes. Send it straight to the pager.
+  if pager and PAGING:
+    if pager == ["less"]:
+      pager.append("-RK" if os.getenv("BAT_PAGING") == "always" else "-RFK")
+    try:
+      run_pager(pager, data)
+    except OSError:
+      # Match bat's direct output when the configured pager cannot start.
+      pass
+  sys.stdout.buffer.write(data)
+
+
+page = SGR.sub(b"", sys.stdin.buffer.read())
+plain = subprocess.check_output(["col", "-bx"], input=LINK.sub(b"", page))
+bat = ["bat", "-l", "man", "-p"]
+pager_var = "BAT_PAGER" if "BAT_PAGER" in os.environ else "PAGER"
+try:
+  pager = shlex.split(os.getenv(pager_var, "less"))
+except ValueError:
+  pager = None
+
+targets = LINK.findall(page)
+if not targets or targets[-1]:
+  # An empty OSC 8 target closes the link. Never emit an unclosed span.
+  if pager is None:
+    # Ignore only the malformed value. A configured bat pager outranks PAGER.
+    os.environ[pager_var] = ""
+  run_pager(bat, plain)
+else:
+  colored = highlight(bat + ["--paging=never", "--wrap=never"], plain)
+  lines = colored.split(b"\n")
+  for i, (source, line) in enumerate(zip(page.split(b"\n"), lines)):
+    lines[i] = restore_links(source, line)
+  # If col changed just one end of a multiline link, discard both ends.
+  restored = b"\n".join(lines)
+  display(restored if LINK.findall(restored) == targets else colored, pager)
