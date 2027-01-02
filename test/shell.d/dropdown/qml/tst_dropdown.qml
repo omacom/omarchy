@@ -30,8 +30,18 @@ Item {
   }
 
   Component {
-    id: panelSliderComponent
-    PanelSlider { x: 60; y: 40; width: 200; minimum: 0; maximum: 10; step: 1; integer: true; value: 5 }
+    id: panelSliderHostComponent
+    Flickable {
+      x: 60; y: 40; width: 200; height: 120
+      contentWidth: width; contentHeight: 400; contentY: 50
+      flickableDirection: Flickable.VerticalFlick
+      clip: true
+      property alias slider: panelSlider
+      PanelSlider {
+        id: panelSlider
+        y: 80; width: 200; minimum: 0; maximum: 10; step: 1; integer: true; value: 5
+      }
+    }
   }
 
   Component {
@@ -315,24 +325,28 @@ Item {
       tryCompare(list, "currentIndex", targetIndex)
     }
 
-    function test_panel_slider_wheel() {
-      var slider = createTemporaryObject(panelSliderComponent, scene)
-      verify(slider !== null)
+    function test_panel_slider_wheel_data() {
+      return [
+        {tag: "left", dx: -120, dy: 0},
+        {tag: "right", dx: 120, dy: 0},
+        {tag: "up", dx: 0, dy: 120},
+        {tag: "down", dx: 0, dy: -120}
+      ]
+    }
+
+    function test_panel_slider_wheel(data) {
+      var host = createTemporaryObject(panelSliderHostComponent, scene)
+      verify(host !== null)
+      var slider = host.slider
       var moved = []
       slider.moved.connect(function(v) { moved.push(v) })
 
-      // Horizontal wheel must be ignored rather than decrementing the slider.
-      mouseWheel(slider, slider.width / 2, slider.height / 2, 120, 0)
-      mouseWheel(slider, slider.width / 2, slider.height / 2, -120, 0)
+      var beforeY = host.contentY
+      mouseWheel(slider, slider.width / 2, slider.height / 2, data.dx, data.dy)
       compare(slider.liveValue, 5)
       compare(moved, [])
-
-      // Vertical wheel still increments and decrements by step.
-      mouseWheel(slider, slider.width / 2, slider.height / 2, 0, 120)
-      compare(slider.liveValue, 6)
-      mouseWheel(slider, slider.width / 2, slider.height / 2, 0, -120)
-      compare(slider.liveValue, 5)
-      compare(moved, [6, 5])
+      if (data.dy !== 0)
+        tryVerify(function() { return (host.contentY - beforeY) * data.dy < 0 })
     }
 
     function test_wheel_scroll_horizontal_passthrough() {
