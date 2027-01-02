@@ -1213,6 +1213,9 @@
   "install.ai.desktop.t3-code": {
     "label": "T3 Code"
   },
+  "install.ai.desktop.vibe": {
+    "label": "Mistral Vibe"
+  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -1553,6 +1556,9 @@
   },
   "remove.ai.desktop.t3-code": {
     "label": "T3 Code"
+  },
+  "remove.ai.desktop.vibe": {
+    "label": "Mistral Vibe"
   },
   "remove.gaming.steam": {
     "label": "Steam"

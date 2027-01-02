@@ -1,0 +1,42 @@
+#!/bin/bash
+
+# omarchy:summary=Remove Mistral's Vibe desktop app, asking before deleting its data
+
+# -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
+set -euo pipefail
+
+echo "Removing Vibe..."
+
+# A running Vibe rewrites its config and entry, so they would come straight back.
+# It saves on its way out, so give it a moment to finish.
+if pkill -x le-chat-desktop; then
+  timeout 5 pidwait -x le-chat-desktop || true
+fi
+
+# The app registers a hidden entry and icons of its own next to Omarchy's launcher.
+rm -f \
+  "$HOME/.local/share/applications/ai.mistral.lechat.desktop.desktop" \
+  "$HOME/.local/share/applications/ai.mistral.lechat.desktop" \
+  "$HOME/.local/share/icons/ai.mistral.lechat.desktop.png" \
+  "$HOME"/.local/share/icons/hicolor/*/apps/le-chat-desktop.png \
+  "$HOME"/.local/share/icons/hicolor/*/apps/ai.mistral.lechat.desktop.png
+update-desktop-database "$HOME/.local/share/applications" &>/dev/null || true
+
+rm -rf \
+  "$HOME/.local/share/vibe-desktop" \
+  "$HOME/.cache/le-chat-desktop-updater"
+
+# The sign-in, settings and local sessions are the user's, so they only go on an
+# explicit yes. gum draws on stderr, so without a terminal there they stay.
+# ~/.vibe is never touched: it belongs to the Vibe CLI.
+data="$HOME/.config/le-chat-desktop"
+if [[ -d $data && -t 0 && -t 2 ]] &&
+  gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n vibe.deleteData)"; then
+  rm -rf "$data"
+fi
+
+echo ""
+echo "Vibe has been removed."
+if [[ -d $data ]]; then
+  echo "Note: Your Vibe sign-in and settings are still in ~/.config/le-chat-desktop."
+fi

@@ -23,6 +23,10 @@ printf 'pkill:%s\n' "$*" >>"$TEST_LOG"
 SCRIPT
 chmod +x "$tmp_dir/bin/pkill"
 
+# omarchy-remove-ai-vibe waits for the app it quit; not for the developer's own.
+printf '#!/bin/bash\nexit 0\n' >"$tmp_dir/bin/pidwait"
+chmod +x "$tmp_dir/bin/pidwait"
+
 # omarchy-remove-ai-perplexity asks through gum whether the user's data goes
 # too. The stub answers "no" unless a test says otherwise and logs the call: a
 # real gum would hang the run, and one that answered "yes" on its own would be
@@ -473,3 +477,33 @@ pass "Antigravity removal quits the running app before deleting its state"
 
 grep -qx 'drop:antigravity' "$TEST_LOG" || fail "Antigravity removal drops the antigravity package"
 pass "Antigravity removal drops the antigravity package"
+
+# Vibe's desktop sign-in is the user's, and ~/.vibe belongs to the Vibe CLI.
+seed_vibe() {
+  fresh_home
+  : >"$TEST_LOG"
+  local icons="$HOME/.local/share/icons/hicolor/512x512/apps"
+  mkdir -p "$icons" "$HOME/.local/share/vibe-desktop" "$HOME/.local/share/applications" \
+    "$HOME/.cache/le-chat-desktop-updater" "$HOME/.config/le-chat-desktop" "$HOME/.vibe"
+  touch "$HOME/.local/share/applications/ai.mistral.lechat.desktop.desktop" \
+    "$HOME/.local/share/applications/ai.mistral.lechat.desktop" "$icons/le-chat-desktop.png" "$icons/ai.mistral.lechat.desktop.png"
+}
+
+seed_vibe
+"$ROOT/bin/omarchy-remove-ai-vibe" </dev/null >/dev/null
+for gone in .local/share/vibe-desktop .cache/le-chat-desktop-updater \
+  .local/share/applications/ai.mistral.lechat.desktop.desktop .local/share/applications/ai.mistral.lechat.desktop \
+  .local/share/icons/hicolor/512x512/apps/le-chat-desktop.png .local/share/icons/hicolor/512x512/apps/ai.mistral.lechat.desktop.png; do
+  [[ ! -e $HOME/$gone ]] || fail "Vibe removal deletes the app, its launchers, icons and update cache" "$gone"
+done
+pass "Vibe removal deletes the app, its launchers, icons and update cache"
+grep -qx 'pkill:-x le-chat-desktop' "$TEST_LOG" || fail "Vibe removal quits the running app"
+pass "Vibe removal quits the running app"
+[[ -d $HOME/.config/le-chat-desktop ]] || fail "Vibe removal keeps the user's data unasked when there is no terminal"
+pass "Vibe removal keeps the user's data unasked when there is no terminal"
+
+seed_vibe
+TEST_GUM_STATUS=0 script -qec "'$ROOT/bin/omarchy-remove-ai-vibe'" /dev/null >/dev/null 2>&1
+[[ ! -e $HOME/.config/le-chat-desktop ]] || fail "Vibe removal deletes the user's data on an explicit yes"
+[[ -d $HOME/.vibe ]] || fail "Vibe removal never deletes the Vibe CLI's data"
+pass "Vibe removal deletes the user's data on an explicit yes, and never the Vibe CLI's"
