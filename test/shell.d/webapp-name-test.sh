@@ -91,6 +91,16 @@ if compgen -G "$icons_dir/*.png" >/dev/null; then
 fi
 pass "webapp install refuses a slashed name before fetching its icon"
 
+(
+  export HOME="$tmp_dir/native-home" OMARCHY_REMOVE_NOTIFY=false
+  dir="$HOME/.local/share/applications"
+  mkdir -p "$dir"
+  printf '[Desktop Entry]\nExec=calendar\n' >"$dir/Calendar.desktop"
+  bash "$ROOT/bin/omarchy-webapp-remove" Calendar || exit 1
+  [[ -f $dir/Calendar.desktop ]]
+) || fail "removing an absent web app leaves a native launcher alone"
+pass "removing an absent web app leaves a native launcher alone"
+
 # A normal name still installs and removes.
 run_install "Example App" "https://example.com" hey >/dev/null
 [[ -f "$apps_dir/Example App.desktop" ]] ||
