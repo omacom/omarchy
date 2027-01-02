@@ -143,14 +143,18 @@ def save_inputs(selected, overrides=None):
   if missing:
     load_engines(missing, catalog)
     group, layout, items = setup.live_group()
+  config_home = setup.user_config()
+  fcitx = setup.fcitx_home()
+  was_jis = setup.jis_mozc(fcitx)
   set_inputs(group, layout, items, input_items(items, selected, overrides, layout))
   # Only a saved engine claims the CJK font fallback, and a failed font write
   # returns the group so the menu's restored checks stay true.
-  config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
   try:
     for name in selected:
       if name in setup.PRESETS:
         setup.font_default(config_home, name)
+    if setup.mode_keys(fcitx, was_jis):
+      setup.reload_config()
   except BaseException:
     setup.live_set(group, layout, items)
     raise
@@ -172,8 +176,7 @@ def seed_language(method):
       save_inputs([method])
   except (OSError, ValueError, KeyError, IndexError, RuntimeError, subprocess.CalledProcessError) as error:
     print(f"Add {setup.PRESETS[method]['label']} under Setup > Keyboard > Input Methods: {error}", file=sys.stderr)
-  config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
-  setup.font_default(config_home, method)
+  setup.font_default(setup.user_config(), method)
 
 
 def keyboard_values(selected):
@@ -190,10 +193,11 @@ def keyboard_values(selected):
 
 def save_keyboard(selected):
   layouts, variants = keyboard_values(selected)
-  config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
-  path = config_home / "omarchy/keyboard-layouts"
+  path = setup.user_config() / "omarchy/keyboard-layouts"
   original = setup.read(path) if path.exists() else None
   group, old_layout, before = setup.live_group()
+  fcitx = setup.fcitx_home()
+  was_jis = setup.jis_mozc(fcitx)
   group_changed = False
   previous_errors = setup.run(["hyprctl", "configerrors"])
   try:
@@ -222,6 +226,8 @@ def save_keyboard(selected):
     setup.live_set(group, group_layout, after)
     if setup.live_group() != (group, group_layout, after):
       raise RuntimeError("Fcitx did not retain the keyboard selection")
+    if setup.mode_keys(fcitx, was_jis):
+      setup.reload_config()
   except BaseException:
     if original is None:
       path.resolve().unlink(missing_ok=True)

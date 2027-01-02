@@ -1,5 +1,4 @@
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -11,14 +10,13 @@ from unittest.mock import patch
 
 
 ROOT = Path(os.environ["OMARCHY_PATH"])
-spec = importlib.util.spec_from_file_location("input_setup", ROOT / "default/input-methods/configure.py")
-setup = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(setup)
+sys.path.insert(0, str(ROOT / "default/input-methods"))
+import configure as setup
 
 
 class InputMethodTest(unittest.TestCase):
   def test_pinyin_defaults_suppress_cloud_prompt(self):
-    setup.defaults(self.config, fresh=True)
+    setup.defaults(self.config / "fcitx5", fresh=True)
     pinyin = setup.values((self.config / "fcitx5/conf/pinyin.conf").read_text())
     self.assertEqual(pinyin["FirstRun"], "False")
     self.assertEqual(pinyin["CloudPinyinEnabled"], "False")
@@ -27,7 +25,7 @@ class InputMethodTest(unittest.TestCase):
     pinyin = self.config / "fcitx5/conf/pinyin.conf"
     pinyin.parent.mkdir(parents=True)
     pinyin.write_text("FirstRun=True\nCloudPinyinEnabled=True\nPageSize=7\n")
-    setup.defaults(self.config)
+    setup.defaults(self.config / "fcitx5")
     self.assertEqual(pinyin.read_text(), "FirstRun=False\nCloudPinyinEnabled=True\nPageSize=7\n")
 
   def setUp(self):
@@ -42,6 +40,9 @@ class InputMethodTest(unittest.TestCase):
     env = {"XDG_CONFIG_HOME": str(self.config), "XDG_DATA_HOME": str(self.home / "data"), "OMARCHY_VCONSOLE": str(self.vconsole), "OMARCHY_INPUT_SELECTION": str(self.preference)}
     self.environment = patch.dict(os.environ, env)
     self.environment.start()
+    os.environ.pop("FCITX_CONFIG_HOME", None)
+    self.enterContext(patch.object(setup.indicator.Gio, "bus_get_sync"))
+    self.owner = self.enterContext(patch.object(setup.indicator, "owner_environment", return_value=None))
     self.addCleanup(self.environment.stop)
     self.process = patch.object(setup.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, stdout="", stderr=""))
     self.process.start()
@@ -68,6 +69,100 @@ class InputMethodTest(unittest.TestCase):
         self.assertNotIn("Control+space", keys["Hotkey/TriggerKeys"].values())
         self.assertEqual(set(keys["Hotkey/TriggerKeys"].values()), {"Zenkaku_Hankaku", "Hangul"})
         self.assertEqual(keys["Hotkey/AltTriggerKeys"], {"0": "Shift_L"})
+
+  def assert_japanese_keys(self):
+    keys = setup.sections((self.config / "fcitx5/config").read_text())
+    self.assertEqual(keys["Hotkey/TriggerKeys"], {"0": "Zenkaku_Hankaku"})
+    self.assertEqual(keys["Hotkey/ActivateKeys"], {"0": "Henkan", "1": "Hangul"})
+    self.assertEqual(keys["Hotkey/DeactivateKeys"], {"0": "Muhenkan", "1": "Hangul_Hanja"})
+
+  def test_jis_mozc_seed_and_updates_use_explicit_mode_keys(self):
+    self.vconsole.write_text("XKBLAYOUT=jp\n")
+    self.seed("mozc")
+    self.assert_japanese_keys()
+    path = self.config / "fcitx5/config"
+    shipped = (ROOT / "config/fcitx5/config").read_text()
+    stock = "[Hotkey/TriggerKeys]\n0=Control+space\n1=Zenkaku_Hankaku\n2=Hangul\n\n[Hotkey/ActivateKeys]\n0=Hangul_Hanja\n\n[Hotkey/DeactivateKeys]\n0=Hangul_Romaja\n"
+    for original in (stock, shipped, ""):
+      with self.subTest(original=original):
+        path.write_text(original + "\n[Behavior]\nActiveByDefault=True\n")
+        setup.configure(argparse.Namespace(seed=False, defaults=True))
+        self.assert_japanese_keys()
+        updated = path.read_text()
+        self.assertIn("ActiveByDefault=True", updated)
+        setup.configure(argparse.Namespace(seed=False, defaults=True))
+        self.assertEqual(path.read_text(), updated)
+
+  def test_mode_key_migration_keeps_ctrl_space_and_unrelated_settings(self):
+    self.vconsole.write_text("XKBLAYOUT=jp\n")
+    self.seed("mozc")
+    path = self.config / "fcitx5/config"
+    path.write_text("[Behavior]\nActiveByDefault=True\n")
+    with patch.object(sys, "argv", ["configure.py", "mode-keys"]), patch.object(setup, "fcitx_running", return_value=True), patch.object(setup, "reload_config") as reload:
+      setup.main()
+      setup.main()
+      reload.assert_called_once()
+    keys = setup.sections(path.read_text())
+    self.assertEqual(keys["Hotkey/TriggerKeys"], {"0": "Control+space", "1": "Zenkaku_Hankaku"})
+    self.assertEqual(keys["Hotkey/DeactivateKeys"], {"0": "Muhenkan", "1": "Hangul_Hanja"})
+    self.assertEqual(keys["Behavior"], {"ActiveByDefault": "True"})
+
+  def test_mode_keys_follow_fcitx_config_home(self):
+    self.seed("none")
+    inactive = self.config / "fcitx5/config"
+    original = inactive.read_bytes()
+    for running in (False, True):
+      alternate = self.home / ("daemon" if running else "offline")
+      setup.atomic_write(alternate / "profile", setup.profile_text("jp", "mozc"))
+      override = {"FCITX_CONFIG_HOME": str(alternate)}
+      if running:
+        self.owner.return_value = (override, str(self.home))
+      with patch.dict(os.environ, {} if running else override), patch.object(sys, "argv", ["configure.py", "mode-keys"]), patch.object(setup, "fcitx_running", return_value=running):
+        setup.main()
+      self.assertEqual(inactive.read_bytes(), original)
+      keys = setup.sections(setup.read(alternate / "config"))
+      self.assertEqual(keys.get("Hotkey/DeactivateKeys"), {"0": "Muhenkan", "1": "Hangul_Hanja"})
+
+  def test_jis_migration_respects_installed_korean_layouts_and_empty_lists(self):
+    path = self.config / "fcitx5/config"
+    self.vconsole.write_text("XKBLAYOUT=jp,kr\n")
+    self.seed("mozc")
+    original = path.read_text()
+    self.assertEqual(setup.sections(original)["Hotkey/TriggerKeys"], {"0": "Zenkaku_Hankaku", "1": "Hangul"})
+    self.vconsole.write_text("XKBLAYOUT=us\n")
+    self.preference.write_text("INPUT_METHOD=hangul\nXKB_LAYOUT=kr:kr104\n")
+    with patch.object(sys, "argv", ["configure.py", "mode-keys"]):
+      setup.main()
+    self.assertEqual(path.read_text(), original)
+    self.vconsole.write_text("XKBLAYOUT=jp\n")
+    (self.config / "fcitx5/profile").unlink()
+    path.write_text(original.replace("0=Henkan", ""))
+    self.seed("mozc")
+    self.assertEqual(path.read_text(), original.replace("0=Henkan", ""))
+
+  def test_jis_mozc_preserves_custom_or_empty_mode_keys_as_a_set(self):
+    self.vconsole.write_text("XKBLAYOUT=jp\n")
+    self.seed("mozc")
+    path = self.config / "fcitx5/config"
+    shipped = (ROOT / "config/fcitx5/config").read_text()
+    for key in ("0=Henkan", "0=Muhenkan", "1=Hangul"):
+      for replacement in ("", "0=Alt+space" if key.startswith("0") else "1=Alt+space"):
+        original = shipped.replace(key, replacement)
+        path.write_text(original)
+        setup.configure(argparse.Namespace(seed=False, defaults=True))
+        self.assertEqual(path.read_text(), original)
+
+  def test_jis_mozc_leaves_korean_and_mixed_profiles_alone(self):
+    self.seed("mozc")
+    profile = self.config / "fcitx5/profile"
+    path = self.config / "fcitx5/config"
+    original = path.read_text()
+    jp = setup.profile_text("jp", "mozc")
+    for text in (setup.profile_text("kr-kr104", "hangul"), setup.profile_text("jp", "hangul"),
+                 jp + "\n[Groups/0/Items/2]\nName=hangul\n", jp + "\n[Groups/1]\nDefault Layout=kr\n"):
+      profile.write_text(text)
+      setup.configure(argparse.Namespace(seed=False, defaults=True))
+      self.assertEqual(path.read_text(), original)
 
   def test_positional_engines_stay_on_qwerty_under_other_latin_layouts(self):
     self.assertEqual(setup.engine_layout("hangul", "us-dvorak"), "us")
@@ -120,7 +215,7 @@ class InputMethodTest(unittest.TestCase):
     setup.atomic_write(path, "# user's keys\n[Hotkey/TriggerKeys]\n0=Alt+space\n\n[Behavior]\nActiveByDefault=True\n")
     quickphrase = self.config / "fcitx5/conf/quickphrase.conf"
     setup.atomic_write(quickphrase, "[TriggerKey]\n\n")
-    setup.defaults(self.config, fresh=True)
+    setup.defaults(self.config / "fcitx5", fresh=True)
     config = setup.sections(path.read_text())
     self.assertEqual(config["Hotkey/TriggerKeys"], {"0": "Alt+space"})
     self.assertEqual(config["Behavior"], {"ActiveByDefault": "True"})
@@ -129,7 +224,7 @@ class InputMethodTest(unittest.TestCase):
   def test_ctrl_space_is_removed_from_every_trigger_list(self):
     path = self.config / "fcitx5/config"
     setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Alt+space\n1=Control+space\n2=Hangul\n\n[Behavior]\nActiveByDefault=True\n")
-    setup.defaults(self.config)
+    setup.defaults(self.config / "fcitx5")
     config = setup.sections(path.read_text())
     self.assertEqual(config["Hotkey/TriggerKeys"], {"0": "Alt+space", "1": "Hangul"})
     self.assertEqual(config["Behavior"], {"ActiveByDefault": "True"})
@@ -137,7 +232,7 @@ class InputMethodTest(unittest.TestCase):
   def test_generated_stock_shortcuts_are_repaired(self):
     path = self.config / "fcitx5/config"
     setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Control+space\n1=Zenkaku_Hankaku\n2=Hangul\n\n[Hotkey/EnumerateGroupForwardKeys]\n0=Super+space\n")
-    setup.defaults(self.config, fresh=True)
+    setup.defaults(self.config / "fcitx5", fresh=True)
     config = setup.sections(path.read_text())
     self.assertEqual(config["Hotkey/EnumerateGroupForwardKeys"], {})
     self.assertNotIn("Control+space", config["Hotkey/TriggerKeys"].values())
@@ -145,9 +240,9 @@ class InputMethodTest(unittest.TestCase):
   def test_inherited_hotkeys_keep_fcitx_defaults_except_the_ctrl_space_toggle(self):
     path = self.config / "fcitx5/config"
     setup.atomic_write(path, "[Behavior]\nActiveByDefault=True\n")
-    setup.defaults(self.config, fresh=False)
+    setup.defaults(self.config / "fcitx5", fresh=False)
     self.assertEqual(path.read_text(), "[Behavior]\nActiveByDefault=True\n\n[Hotkey/TriggerKeys]\n0=Zenkaku_Hankaku\n1=Hangul\n")
-    self.assertFalse(setup.defaults(self.config, fresh=False))
+    self.assertFalse(setup.defaults(self.config / "fcitx5", fresh=False))
 
   def test_korean_right_alt_preference_reaches_fcitx_with_its_variant(self):
     self.preference.write_text("INPUT_METHOD=hangul\nXKB_LAYOUT=kr:kr104\n")
