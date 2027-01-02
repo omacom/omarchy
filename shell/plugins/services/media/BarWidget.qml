@@ -117,6 +117,7 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.popupOpen
+    dismissOnOutsideClick: true
     contentWidth: popup.fittedContentWidth(Style.space(320))
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
 

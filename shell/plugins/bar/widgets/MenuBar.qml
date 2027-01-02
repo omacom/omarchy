@@ -241,6 +241,7 @@ BarWidget {
           owner: root
           bar: root.bar
           open: heading.down
+          dismissOnOutsideClick: true
           margin: 0
           alignStart: true
           padding: Style.space(6)
