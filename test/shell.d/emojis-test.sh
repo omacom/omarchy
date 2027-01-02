@@ -127,7 +127,7 @@ EOF
   fi
   pass "omarchy-menu-emoji-insert checks focus again after clipboard setup"
 
-  for scenario in omarchy-menu omarchy-theme-browser omarchy-disk-lock; do
+  for scenario in omarchy-menu omarchy-theme-browser omarchy-disk-lock omarchy-add-user; do
     : >"$log"
     : >"$clipboard_log"
     env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" TEST_ALREADY_OPEN=1 TEST_PANEL="$scenario" \
@@ -188,20 +188,22 @@ const active = { activated: true, address: 'abc', workspace }
 const picker = {
   Hyprland: { activeToplevel: active, focusedWorkspace: { name: '2' } },
   Quickshell: { execDetached(args) { picker.command = args } },
+  Qt: { callLater() {} },
+  rebuildDisplay() {},
   omarchyPath: root,
   dismiss() {}
 }
 picker.root = picker
-for (const name of ['currentTargetWindowAddress', 'applySelected']) {
+for (const name of ['currentTargetWindowAddress', 'open', 'applySelected']) {
   const fn = qml.match(new RegExp('  function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))
   require('vm').runInNewContext(fn[0], picker)
 }
-picker.targetWindowAddress = picker.currentTargetWindowAddress()
+picker.open('{}')
+workspace.monitor.activeWorkspace = { name: '3' }
 picker.applySelected('😀')
 assertDeepEqual(picker.command, [root + '/bin/omarchy-menu-emoji-insert', '😀', '0xabc'], 'the picker keeps the keyboard window on another visible monitor')
-workspace.monitor.activeWorkspace = { name: '3' }
 picker.command = null
-picker.targetWindowAddress = picker.currentTargetWindowAddress()
+picker.open('{}')
 picker.applySelected('😀')
 assertEqual(picker.command, null, 'a hidden workspace never triggers an untargeted paste')
 workspace.name = 'special:scratchpad'

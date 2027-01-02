@@ -23,7 +23,7 @@ no_keyboard_overlay() {
   hyprctl -j layers 2>/dev/null | jq -e 'all(.. | objects; .namespace? | IN(
     "omarchy-menu", "omarchy-theme-browser", "omarchy-emojis", "omarchy-clipboard", "omarchy-dock-apps",
     "omarchy-image-selector", "omarchy-keyboard-panel", "omarchy-reminders",
-    "omarchy-polkit", "omarchy-fingerprint", "omarchy-disk-lock", "omarchy-recovery-key", "omarchy-network-qr",
+    "omarchy-polkit", "omarchy-fingerprint", "omarchy-add-user", "omarchy-disk-lock", "omarchy-recovery-key", "omarchy-network-qr",
     "omarchy-network-speedtest", "omarchy-disk-speedtest", "omarchy-lock-preview", "omarchy-shutdown"
   ) | not)' >/dev/null 2>&1
 }
