@@ -373,6 +373,23 @@ local function arrange(windows, workspace)
   float_for_mode(floating)
 end
 
+-- Loading the config arranges windows that are already in place. One the mode
+-- has arranged before that is tiled now was tiled by the user, and stays so.
+local function arrange_loaded(windows)
+  local waiting = {}
+
+  for _, window in ipairs(windows) do
+    local tiled_by_hand = not window.floating and o.has_tag(window, WORKSPACE_TAG)
+      and floating_workspace(window.workspace and window.workspace.id)
+
+    if not tiled_by_hand then
+      table.insert(waiting, window)
+    end
+  end
+
+  arrange(waiting)
+end
+
 -- Windows arrive by opening and by being carried in, and a window rule only ever
 -- fires for the first. One carried back out gives up the floating the mode gave
 -- it rather than staying floating somewhere that tiles.
@@ -438,7 +455,7 @@ function o.workspace_mode(spec)
     set_up_floating()
   end
 
-  arrange(hl.get_workspace_windows(workspace))
+  arrange_loaded(hl.get_workspace_windows(workspace))
   sync_open_rules()
 end
 
@@ -603,7 +620,7 @@ function M.apply()
   end
 
   if watching then
-    arrange(hl.get_windows())
+    arrange_loaded(hl.get_windows())
   end
 
   if anything_floats() then

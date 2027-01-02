@@ -514,6 +514,20 @@ assert(video.floating and has_tag(video, "omarchy-mode-floated"), "a window leav
 fi
 pass "a window leaving fullscreen on a floating workspace floats"
 
+# A theme switch or a new monitor reloads the config under windows the mode has
+# already arranged. One tiled there with Super + T stays tiled.
+if ! run_lua '
+local arranged = { "omarchy-mode-floated", "omarchy-floating-workspace" }
+local tiled = window("0x1", 1, { tags = arranged })
+local new = window("0x2", 1)
+require("default.hypr.workspace-layouts")
+assert(not tiled.floating, "a window tiled by hand was floated again")
+assert(new.floating, "a window the mode had not arranged yet stayed tiled")
+'; then
+  fail "a window tiled by hand on a floating workspace stays tiled through a reload"
+fi
+pass "a window tiled by hand on a floating workspace stays tiled through a reload"
+
 # A window opening on a floating workspace floats from its first frame through
 # a window rule, which tags it the way rules do, with a trailing "*". The mode
 # claims it as it opens, so it tiles again when the workspace stops floating,
