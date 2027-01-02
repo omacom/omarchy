@@ -1905,6 +1905,9 @@ assert _wait_for_app_focus("browser window", "0x111", timeout=0.1, runner=ff_run
 x_runner = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x333","class":"chrome-x.com__-Default","title":"Home / X"}', stderr="")
 assert _wait_for_app_focus("X", "0x111", timeout=0.1, runner=x_runner) is True
 assert _wait_for_app_focus("X", "0x111", timeout=0.06, runner=ff_runner) is False
+clock_runner = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x444","class":"org.example.Clock","title":"時計"}', stderr="")
+assert _wait_for_app_focus("時計", "0x111", timeout=0.1, runner=clock_runner) is True
+assert _wait_for_app_focus("時", "0x111", timeout=0.06, runner=clock_runner) is False
 # Previous window whose title mentions the app (e.g. a browser tab) must NOT satisfy focus wait
 tab_runner = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x111","class":"firefox","title":"Omawrite — GitHub"}', stderr="")
 assert _wait_for_app_focus("Omawrite", "0x111", timeout=0.06, runner=tab_runner) is False
