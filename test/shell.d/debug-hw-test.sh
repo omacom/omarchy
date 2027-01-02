@@ -257,25 +257,49 @@ grep -Fq 'mock hw audit args:--audit --redact --no-sudo' <<<"$dbg_out" ||
 pass "omarchy-debug --print --no-sudo includes redacted hardware audit"
 
 # 9. UFS storage is reported in audit and selected for raw O_DIRECT reads while
-#    non-UFS sd* devices (e.g. USB sticks) are ignored.
-ufs_sys="$test_tmp/ufs-sys"
+#    non-UFS sd* devices (e.g. USB sticks) and undersized/RO UFS LUNs are ignored.
+#    The non-UFS USB disk (sda) and read-only UFS LUN (sdd) are both larger than
+#    the valid UFS target (sdc), so removing the UFS or ro filter breaks selection.
+ufs_sys="$test_tmp/ufshc-parent/sys"
 ufs_dev="$test_tmp/ufs-dev"
 mkdir -p \
-  "$ufs_sys/devices/platform/soc@0/1d84000.ufshc/host0/target0:0:0/0:0:0:0" \
-  "$ufs_sys/devices/platform/soc@0/a600000.usb/usb1/host1/target1:0:0/1:0:0:0" \
+  "$ufs_sys/bus/platform/drivers/ufshcd-pci" \
+  "$ufs_sys/devices/platform/soc@0/a600000.usb/usb1/host0/target0:0:0/0:0:0:0" \
+  "$ufs_sys/devices/platform/soc@0/1d84000.ufshc/host1/target1:0:0/1:0:0:0" \
+  "$ufs_sys/devices/pci0000:00/0000:00:12.0/host2/target2:0:0/2:0:0:0" \
+  "$ufs_sys/devices/pci0000:00/0000:00:12.0/host2/target2:0:0/2:0:0:1" \
   "$ufs_sys/block/sda/queue" \
   "$ufs_sys/block/sdb/queue" \
+  "$ufs_sys/block/sdc/queue" \
+  "$ufs_sys/block/sdd/queue" \
   "$ufs_sys/class/devlink" \
   "$ufs_sys/power" \
   "$ufs_dev"
-ln -s "$ufs_sys/devices/platform/soc@0/1d84000.ufshc/host0/target0:0:0/0:0:0:0" "$ufs_sys/block/sda/device"
-ln -s "$ufs_sys/devices/platform/soc@0/a600000.usb/usb1/host1/target1:0:0/1:0:0:0" "$ufs_sys/block/sdb/device"
-printf '1024\n' >"$ufs_sys/block/sda/queue/max_hw_sectors_kb"
-printf '1024\n' >"$ufs_sys/block/sda/queue/max_sectors_kb"
-printf '120\n' >"$ufs_sys/block/sdb/queue/max_hw_sectors_kb"
-printf '120\n' >"$ufs_sys/block/sdb/queue/max_sectors_kb"
+ln -s "$ufs_sys/bus/platform/drivers/ufshcd-pci" "$ufs_sys/devices/pci0000:00/0000:00:12.0/driver"
+ln -s "$ufs_sys/devices/platform/soc@0/a600000.usb/usb1/host0/target0:0:0/0:0:0:0" "$ufs_sys/block/sda/device"
+ln -s "$ufs_sys/devices/platform/soc@0/1d84000.ufshc/host1/target1:0:0/1:0:0:0" "$ufs_sys/block/sdb/device"
+ln -s "$ufs_sys/devices/pci0000:00/0000:00:12.0/host2/target2:0:0/2:0:0:0" "$ufs_sys/block/sdc/device"
+ln -s "$ufs_sys/devices/pci0000:00/0000:00:12.0/host2/target2:0:0/2:0:0:1" "$ufs_sys/block/sdd/device"
+printf '120\n' >"$ufs_sys/block/sda/queue/max_hw_sectors_kb"
+printf '120\n' >"$ufs_sys/block/sda/queue/max_sectors_kb"
+printf '4194304\n' >"$ufs_sys/block/sda/size"
+printf '0\n' >"$ufs_sys/block/sda/ro"
+printf '1024\n' >"$ufs_sys/block/sdb/queue/max_hw_sectors_kb"
+printf '1024\n' >"$ufs_sys/block/sdb/queue/max_sectors_kb"
+printf '16384\n' >"$ufs_sys/block/sdb/size"
+printf '0\n' >"$ufs_sys/block/sdb/ro"
+printf '1024\n' >"$ufs_sys/block/sdc/queue/max_hw_sectors_kb"
+printf '1024\n' >"$ufs_sys/block/sdc/queue/max_sectors_kb"
+printf '2097152\n' >"$ufs_sys/block/sdc/size"
+printf '0\n' >"$ufs_sys/block/sdc/ro"
+printf '1024\n' >"$ufs_sys/block/sdd/queue/max_hw_sectors_kb"
+printf '1024\n' >"$ufs_sys/block/sdd/queue/max_sectors_kb"
+printf '4194304\n' >"$ufs_sys/block/sdd/size"
+printf '1\n' >"$ufs_sys/block/sdd/ro"
 : >"$ufs_dev/sda"
 : >"$ufs_dev/sdb"
+: >"$ufs_dev/sdc"
+: >"$ufs_dev/sdd"
 
 ufs_audit=$(
   PATH="$mock_hw:$PATH" \
@@ -284,13 +308,16 @@ ufs_audit=$(
   OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
   "$ROOT/bin/omarchy-debug-hw" --audit --no-sudo
 )
-grep -Fq 'sda: max_hw_sectors_kb=1024 max_sectors_kb=1024' <<<"$ufs_audit" ||
-  fail "audit reports UFS block device limits" "$ufs_audit"
-! grep -Fq 'sdb:' <<<"$ufs_audit" ||
-  fail "audit skips non-UFS sd* block devices" "$ufs_audit"
-pass "omarchy-debug-hw --audit reports UFS storage and skips non-UFS sd*"
+! grep -Fq 'sda:' <<<"$ufs_audit" ||
+  fail "audit skips non-UFS sd* even when parent sysfs path contains ufshc" "$ufs_audit"
+grep -Fq 'sdb: max_hw_sectors_kb=1024 max_sectors_kb=1024' <<<"$ufs_audit" ||
+  fail "audit reports platform UFS block device limits" "$ufs_audit"
+grep -Fq 'sdc: max_hw_sectors_kb=1024 max_sectors_kb=1024' <<<"$ufs_audit" ||
+  fail "audit reports PCIe ufshcd* block device limits" "$ufs_audit"
+pass "omarchy-debug-hw --audit reports UFS storage (ufshc and ufshcd*) and skips non-UFS sd*"
 
 ufs_mock_bin="$test_tmp/ufs-mock-bin"
+dd_log="$test_tmp/dd-args.log"
 mkdir -p "$ufs_mock_bin"
 cat >"$ufs_mock_bin/pw-play" <<'SH'
 #!/bin/bash
@@ -302,7 +329,7 @@ cat >"$ufs_mock_bin/sudo" <<'SH'
 case "${1:-}" in
   true) exit 0 ;;
   dd)
-    printf 'mock-dd:%s\n' "$*" >&2
+    printf '%s\n' "$*" >"${DD_LOG:?}"
     printf '268435456 bytes (268 MB, 256 MiB) copied, 0.25 s, 1.0 GB/s\n' >&2
     exit 0
     ;;
@@ -318,6 +345,7 @@ SH
 chmod +x "$ufs_mock_bin"/*
 
 ufs_stress=$(
+  DD_LOG="$dd_log" \
   PATH="$ufs_mock_bin:$mock_hw:$PATH" \
   OMARCHY_DEBUG_HW_SYSFS="$ufs_sys" \
   OMARCHY_DEBUG_HW_DEV="$ufs_dev" \
@@ -326,12 +354,32 @@ ufs_stress=$(
   OMARCHY_DEBUG_HW_IO_DIR="$io_dir" \
   "$ROOT/bin/omarchy-debug-hw" --stress --duration 1
 )
-grep -Fq "[INFO] Raw UFS O_DIRECT read ($ufs_dev/sda) (256 MiB): 268435456 bytes" <<<"$ufs_stress" ||
-  fail "stress reads raw UFS block device when no NVMe is present" "$ufs_stress"
-pass "omarchy-debug-hw --stress runs raw O_DIRECT read on UFS storage"
+grep -Fq "[INFO] Raw UFS O_DIRECT read ($ufs_dev/sdc) (256 MiB): 268435456 bytes" <<<"$ufs_stress" ||
+  fail "stress reads largest writable >=256 MiB UFS block device when no NVMe is present" "$ufs_stress"
+[[ -f $dd_log ]] && grep -Fq "if=$ufs_dev/sdc" "$dd_log" ||
+  fail "stress passed selected UFS device path to dd" "$(cat "$dd_log" 2>/dev/null || true)"
 
-# 10. --sleep honors configured MemorySleepMode=s2idle (writes freeze instead of mem)
-#     and defaults to mem when deep is configured.
+# Standalone undersized UFS LUN (<256 MiB) alone must be skipped instead of
+# running a short EOF read.
+rm -f "$dd_log" "$ufs_dev/sdc"
+ufs_small_stress=$(
+  DD_LOG="$dd_log" \
+  PATH="$ufs_mock_bin:$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$ufs_sys" \
+  OMARCHY_DEBUG_HW_DEV="$ufs_dev" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  OMARCHY_DEBUG_HW_IO_DIR="$io_dir" \
+  "$ROOT/bin/omarchy-debug-hw" --stress --duration 1
+)
+grep -Fq '[SKIP] Raw NVMe/UFS O_DIRECT read' <<<"$ufs_small_stress" ||
+  fail "stress skips raw read when only undersized/RO UFS LUNs or USB disks exist" "$ufs_small_stress"
+[[ ! -f $dd_log ]] || fail "stress did not invoke dd when no eligible UFS LUN exists" "$(cat "$dd_log")"
+pass "omarchy-debug-hw --stress runs raw O_DIRECT read on largest writable UFS LUN and skips ineligible disks"
+
+# 10. --sleep honors configured MemorySleepMode=s2idle (writes freeze instead of mem),
+#     respects [s2idle]-only mem_sleep when sleep.conf has no override, and uses mem
+#     for deep.
 printf 's2idle [deep]\n' >"$ufs_sys/power/mem_sleep"
 printf '[none] core processors platform devices freezer\n' >"$ufs_sys/power/pm_test"
 : >"$ufs_sys/power/state"
@@ -357,10 +405,30 @@ grep -Fq 'configured: s2idle, target: freeze' <<<"$sleep_s2idle" ||
 [[ $(<"$ufs_sys/power/pm_test") == "none" ]] ||
   fail "--sleep restored pm_test to none" "$(<"$ufs_sys/power/pm_test")"
 
+printf '[s2idle]\n' >"$ufs_sys/power/mem_sleep"
+printf '[none] core processors platform devices freezer\n' >"$ufs_sys/power/pm_test"
+: >"$sleep_conf"
+
+sleep_s2idle_only=$(
+  PATH="$ufs_mock_bin:$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$ufs_sys" \
+  OMARCHY_DEBUG_HW_SLEEP_CONF="$sleep_conf" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  "$ROOT/bin/omarchy-debug-hw" --sleep
+)
+grep -Fq 'configured: default, target: freeze' <<<"$sleep_s2idle_only" ||
+  fail "--sleep targets freeze when mem_sleep only exposes [s2idle]" "$sleep_s2idle_only"
+[[ $(<"$ufs_sys/power/state") == "freeze" ]] ||
+  fail "--sleep wrote freeze for [s2idle]-only platform" "$(<"$ufs_sys/power/state")"
+
+printf 's2idle [deep]\n' >"$ufs_sys/power/mem_sleep"
 printf '[none] core processors platform devices freezer\n' >"$ufs_sys/power/pm_test"
 cat >"$sleep_conf" <<'CONF'
 [Sleep]
 MemorySleepMode=deep
+[Other]
+MemorySleepMode=s2idle
 CONF
 
 sleep_deep=$(
@@ -372,9 +440,9 @@ sleep_deep=$(
   "$ROOT/bin/omarchy-debug-hw" --sleep
 )
 grep -Fq 'configured: deep, target: mem' <<<"$sleep_deep" ||
-  fail "--sleep targets mem when MemorySleepMode=deep" "$sleep_deep"
+  fail "--sleep targets mem when [Sleep] MemorySleepMode=deep" "$sleep_deep"
 [[ $(<"$ufs_sys/power/state") == "mem" ]] ||
   fail "--sleep wrote mem to /sys/power/state" "$(<"$ufs_sys/power/state")"
 [[ $(<"$ufs_sys/power/pm_test") == "none" ]] ||
   fail "--sleep restored pm_test to none after deep dry-run" "$(<"$ufs_sys/power/pm_test")"
-pass "omarchy-debug-hw --sleep respects configured MemorySleepMode (s2idle -> freeze, deep -> mem)"
+pass "omarchy-debug-hw --sleep respects [Sleep] MemorySleepMode and [s2idle]-only platforms"
