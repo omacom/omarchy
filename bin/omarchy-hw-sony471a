@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# omarchy:summary=Detect a fitted Sony IMX471 camera on Lunar Lake
+# omarchy:hidden=true
+
+# Firmware can list sensors the board doesn't carry. Bit 0 of ACPI _STA means present.
+for sensor in "${OMARCHY_SYS_ROOT:-/sys}"/bus/acpi/devices/SONY471A:*; do
+  [[ -r $sensor/status ]] || continue
+  status=$(<"$sensor/status")
+  [[ $status =~ ^[0-9]+$ ]] && (( status & 1 )) && exit 0
+done
+
+exit 1
