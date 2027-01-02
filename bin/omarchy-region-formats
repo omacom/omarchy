@@ -20,20 +20,6 @@ categories=(LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER)
 # LANG it sets for the categories they name.
 session_env=${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d/51-omarchy-region
 
-# Every code a format choice can name: the regions, then the languages, whose
-# locales are their own regions'.
-registry() {
-  jq -n --slurpfile languages "$locales_json" --slurpfile regions "$regions_json" '$regions[0] + $languages[0]'
-}
-
-locale_for() {
-  registry | jq -r --arg code "$1" '.[$code].locale // empty'
-}
-
-name_for() {
-  registry | jq -r --arg code "$1" '.[$code].name // empty'
-}
-
 # The code whose locale the session's formats name, regions first, or
 # "default" when they follow the language.
 current_region() {
@@ -42,7 +28,9 @@ current_region() {
 
   local code=""
   if [[ -n $locale ]]; then
-    code=$(registry | jq -r --arg locale "$locale" '[to_entries[] | select(.value.locale == $locale) | .key][0] // empty')
+    code=$(jq -rs --arg locale "$locale" '
+      add | [to_entries[] | select(.value.locale == $locale) | .key][0] // empty
+    ' "$regions_json" "$locales_json")
   fi
   echo "${code:-default}"
 }
@@ -61,15 +49,17 @@ list_regions() {
 }
 
 set_region() {
-  local code=$1 locale name
-  locale=$(locale_for "$code")
+  local code=$1 region locale name
+  region=$(jq -rs --arg code "$code" '
+    add | .[$code] | select(.locale) | [.locale, .name] | @tsv
+  ' "$regions_json" "$locales_json")
+  IFS=$'\t' read -r locale name <<<"$region"
   if [[ -z $locale ]]; then
     echo "Usage: omarchy-region-formats [<code>|list|default]" >&2
     echo "Unknown region code: $code" >&2
     echo "Run 'omarchy-region-formats list' to see the available codes." >&2
     exit 1
   fi
-  name=$(name_for "$code")
 
   # Written only once the locale exists, so a cancelled password prompt
   # cannot point the formats at a locale the system doesn't have.

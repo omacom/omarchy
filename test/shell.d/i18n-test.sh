@@ -518,6 +518,9 @@ region_env=$XDG_CONFIG_HOME/uwsm/env.d/51-omarchy-region
 formats="LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER"
 : >"$LOCALE_GEN_LOG"; : >"$ELEVATE_LOG"; : >"$SESSION_ENV_LOG"
 TEST_SUDO_GRANT=1 omarchy-region-formats en-DK </dev/null
+grep -Fq "English (Denmark)" "$NOTIFY_LOG" &&
+  pass "the formats notification uses the full region name" ||
+  fail "the formats notification uses the full region name" "$(tail -n 1 "$NOTIFY_LOG")"
 assert_bash_equal "$(cat "$ELEVATE_LOG") $(cat "$LOCALE_GEN_LOG")" "sudo -n omarchy-locale-generate en-DK en_DK.UTF-8" "a region generates its locale through the passwordless helper"
 assert_bash_equal "$(grep '^export' "$region_env" | tr '\n' ' ')" "$(printf 'export %s=en_DK.UTF-8 ' $formats)" "a region sets only the format categories for the next login"
 assert_bash_equal "$(grep -c 'hl.env("LC_[A-Z]*", "en_DK.UTF-8", true)' "$SESSION_ENV_LOG") $(tail -n 1 "$SESSION_ENV_LOG")" "5 restart" "a region hands the format categories to the running session"
