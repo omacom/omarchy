@@ -84,11 +84,12 @@ ShellRoot {
           view.fingerprintConfigured = false
           root.assertTrue(!indicator.visible, "fingerprint indicator is hidden when no sensor is configured")
 
+          view.fingerprintReady = false
           view.fingerprintConfigured = true
-          root.assertTrue(!indicator.visible, "enrollment alone does not invite a touch before the lock owns the reader")
+          root.assertTrue(indicator.visible && Math.abs(indicator.opacity - 0.15) < 0.01, "enrollment alone shows the fingerprint indicator dimmed before the lock owns the reader")
           var reservedBeforeClaim = view.fingerprintReserve
           view.fingerprintReady = true
-          root.assertTrue(indicator.visible, "fingerprint indicator is shown once lock PAM reaches the reader")
+          root.assertTrue(indicator.visible && Math.abs(indicator.opacity - 1.0) < 0.01, "fingerprint indicator is shown at full opacity once lock PAM reaches the reader")
           root.assertTrue(view.fingerprintReserve === reservedBeforeClaim, "claim readiness does not shift the password field")
 
           // The field reserves space for the icon so a long password can never
@@ -228,7 +229,7 @@ ShellRoot {
       root.assertTrue(!dip.running, "the dip stays off with animations off")
       root.assertTrue(placeholder.text === prompt, "a rejection leaves the field's prompt alone")
       view.fingerprintRejected = false
-      root.assertTrue(!indicator.visible, "the lock waits for the next claim before inviting another touch")
+      root.assertTrue(indicator.visible && Math.abs(indicator.opacity - 0.15) < 0.01, "the indicator dims while the lock waits for the next claim")
       view.fingerprintReady = true
       if (coloredPalette) root.assertTrue(Qt.colorEqual(indicator.color, restingColor), "the icon rests again once the rejection passes")
       view.fingerprintScanning = true
@@ -377,6 +378,11 @@ ShellRoot {
     root.scanView.fingerprintScanning = false
     root.scanView.fingerprintRejected = false
     root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once it all ends, at opacity " + root.scanIndicator.opacity)
+
+    root.scanView.fingerprintReady = false
+    root.assertTrue(Math.abs(root.scanIndicator.opacity - 0.15) < 0.01, "an unarmed reader dims the fingerprint icon, at opacity " + root.scanIndicator.opacity)
+    root.scanView.fingerprintReady = true
+    root.assertTrue(root.scanIndicator.opacity === 1, "an armed reader restores full opacity, at opacity " + root.scanIndicator.opacity)
     root.finishScan()
   }
 

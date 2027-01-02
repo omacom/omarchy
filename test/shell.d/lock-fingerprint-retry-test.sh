@@ -217,4 +217,142 @@ assertEqual(model.monitorRestartDelayMs(4), 1000, 'quick exits within the grace 
 assertEqual(model.monitorRestartDelayMs(5), 2000, 'quick exits past the grace double')
 assertEqual(model.monitorRestartDelayMs(6), 4000, 'consecutive quick exits keep doubling')
 assertEqual(model.monitorRestartDelayMs(20), model.MONITOR_RESTART_CAP_MS, 'quick exit backoff is capped')
+
+// Additional fprintd D-Bus monitor parsers shared across lock, polkit, and bar.
+assertEqual(
+  model.parseFingerNeeded("/net/reactivated/Fprint/Device/0: org.freedesktop.DBus.Properties.PropertiesChanged ('net.reactivated.Fprint.Device', {'finger-needed': <true>}, @as [])"),
+  true,
+  'parseFingerNeeded reads true'
+)
+assertEqual(
+  model.parseFingerNeeded("/net/reactivated/Fprint/Device/0: org.freedesktop.DBus.Properties.PropertiesChanged ('net.reactivated.Fprint.Device', {'finger-needed': <false>}, @as [])"),
+  false,
+  'parseFingerNeeded reads false'
+)
+assertEqual(model.parseFingerNeeded("unrelated line"), null, 'parseFingerNeeded ignores unrelated lines')
+assertEqual(
+  model.parseVerifyStatus("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-match', true)"),
+  'match',
+  'parseVerifyStatus classifies verify-match'
+)
+assertEqual(
+  model.parseVerifyStatus("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-no-match', false)"),
+  'reject',
+  'parseVerifyStatus classifies verify-no-match as reject'
+)
+assertEqual(
+  model.parseVerifyStatus("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-disconnected', true)"),
+  'error',
+  'parseVerifyStatus classifies verify-disconnected as error'
+)
+assertEqual(model.parseVerifyStatus("unrelated line"), null, 'parseVerifyStatus ignores unrelated lines')
+assertEqual(
+  model.parseNameOwnerLost("The name net.reactivated.Fprint does not have an owner"),
+  true,
+  'parseNameOwnerLost catches gdbus no-owner notice'
+)
+assertEqual(
+  model.parseNameOwnerLost("/org/freedesktop/DBus: org.freedesktop.DBus.NameOwnerChanged ('net.reactivated.Fprint', ':1.42', '')"),
+  true,
+  'parseNameOwnerLost catches NameOwnerChanged with empty new owner'
+)
+assertEqual(
+  model.parseNameOwnerLost("/org/freedesktop/DBus: org.freedesktop.DBus.NameOwnerChanged ('net.reactivated.Fprint', '', ':1.42')"),
+  false,
+  'parseNameOwnerLost ignores NameOwnerChanged when fprintd starts'
+)
+
+// Shell-wide FingerprintMonitor singleton + bar Fingerprint indicator wiring:
+// exercise the real registration/destruction and ref-counting code paths across
+// multiple screens so regressions in wantsMonitor, syncMonitorRegistration, or
+// FingerprintMonitor's acquire/release/monitoring logic fail the test.
+const fs = require('fs')
+const vm = require('vm')
+const barIndicatorSrc = fs.readFileSync(path.join(root, 'shell/plugins/bar/indicators/Fingerprint.qml'), 'utf8')
+const wantsMonitorExpr = barIndicatorSrc.match(/readonly property bool wantsMonitor:\s*([^\n]+)/)[1]
+const syncRegistrationFn = barIndicatorSrc.match(/^( *)function syncMonitorRegistration\([^)]*\)\s*\{([\s\S]*?)\n\1\}/m)[0]
+const destructionBody = barIndicatorSrc.match(/Component\.onDestruction:\s*\{([\s\S]*?)\n  \}/)[1]
+
+const monitorSrc = fs.readFileSync(path.join(root, 'shell/Commons/FingerprintMonitor.qml'), 'utf8')
+const monitoringExpr = monitorSrc.match(/readonly property bool monitoring:\s*([^\n]+)/)[1]
+const activeExpr = monitorSrc.match(/readonly property bool active:\s*([^\n]+)/)[1]
+const extractMonitorFn = name => {
+  const m = monitorSrc.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
+  if (!m) throw new Error('missing FingerprintMonitor function ' + name)
+  return m[0]
+}
+const mkTimer = () => ({ running: false, stop() { this.running = false }, restart() { this.running = true } })
+const mon = {
+  consumers: 0,
+  fingerprintConfigured: true,
+  readerNeeded: false,
+  readerScanning: false,
+  readerRejected: false,
+  readerMatched: false,
+  scanTimer: mkTimer(),
+  rejectTimer: mkTimer(),
+  matchTimer: mkTimer(),
+}
+vm.createContext(mon)
+vm.runInContext([
+  extractMonitorFn('acquire'),
+  extractMonitorFn('release'),
+  extractMonitorFn('parseBoolProp'),
+  extractMonitorFn('parseVerifyStatus'),
+  extractMonitorFn('parseNameOwnerLost'),
+  extractMonitorFn('clearAll'),
+  extractMonitorFn('applyMonitorLine')
+].join('\n'), mon)
+const isMonitoring = () => vm.runInContext(`(${monitoringExpr})`, mon)
+const isActive = () => vm.runInContext(`(${activeExpr})`, mon)
+
+const makeIndicator = (indicatorBlock, bar) => {
+  const ind = {
+    indicatorBlock,
+    bar,
+    monitorAcquired: false,
+    Commons: { FingerprintMonitor: mon },
+  }
+  ind.root = ind
+  Object.defineProperty(ind, 'wantsMonitor', {
+    get() { return vm.runInContext(`(${wantsMonitorExpr})`, ind) }
+  })
+  vm.createContext(ind)
+  vm.runInContext(`${syncRegistrationFn}\nfunction destroyIndicator() {${destructionBody}}`, ind)
+  return ind
+}
+
+assertEqual(isMonitoring(), false, 'FingerprintMonitor does not run with zero consumers')
+const screen1Inactive = makeIndicator('inactive', {})
+const screen1Active = makeIndicator('active', {})
+const screen2Inactive = makeIndicator('inactive', {})
+screen1Inactive.syncMonitorRegistration()
+assertEqual(mon.consumers, 1, 'screen 1 inactive indicator acquires the shared monitor once')
+assertEqual(isMonitoring(), true, 'FingerprintMonitor runs once a bar indicator registers')
+screen1Inactive.syncMonitorRegistration()
+assertEqual(mon.consumers, 1, 're-running syncMonitorRegistration is idempotent')
+screen1Active.syncMonitorRegistration()
+assertEqual(mon.consumers, 1, 'active-block copy does not acquire a second monitor consumer')
+screen2Inactive.syncMonitorRegistration()
+assertEqual(mon.consumers, 2, 'screen 2 inactive indicator increments the shared refcount')
+screen1Inactive.bar = null
+screen1Inactive.syncMonitorRegistration()
+assertEqual(mon.consumers, 1, 'detaching screen 1 releases its consumer while screen 2 stays active')
+assertEqual(isMonitoring(), true, 'shared monitor stays active while screen 2 remains mounted')
+screen2Inactive.destroyIndicator()
+assertEqual(mon.consumers, 0, 'destroying the last screen releases the shared monitor')
+assertEqual(isMonitoring(), false, 'shared monitor stops once all consumers are gone')
+
+screen1Inactive.bar = {}
+screen1Inactive.syncMonitorRegistration()
+mon.applyMonitorLine("/net/reactivated/Fprint/Device/0: org.freedesktop.DBus.Properties.PropertiesChanged ('net.reactivated.Fprint.Device', {'finger-needed': <true>}, @as [])")
+assertEqual(mon.readerNeeded, true, 'FingerprintMonitor marks readerNeeded on finger-needed=true')
+mon.applyMonitorLine("/net/reactivated/Fprint/Device/0: org.freedesktop.DBus.Properties.PropertiesChanged ('net.reactivated.Fprint.Device', {'finger-needed': <false>, 'finger-present': <true>}, @as [])")
+assertEqual(mon.readerNeeded, false, 'FingerprintMonitor keeps readerNeeded false when combined with finger-present=true')
+assertEqual(mon.readerScanning, true, 'FingerprintMonitor marks readerScanning on finger-present=true')
+mon.applyMonitorLine("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-match', true)")
+assertEqual(mon.readerMatched, true, 'FingerprintMonitor marks readerMatched on verify-match')
+assertEqual(mon.readerScanning, false, 'FingerprintMonitor clears readerScanning on verify-match')
+mon.applyMonitorLine("The name net.reactivated.Fprint does not have an owner")
+assertEqual(isActive(), false, 'FingerprintMonitor clears all state when fprintd loses its D-Bus name')
 JS

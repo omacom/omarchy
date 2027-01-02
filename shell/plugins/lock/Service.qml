@@ -114,8 +114,8 @@ Item {
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
   // A prompt clears the unavailable notice before the attempt finishes.
   readonly property bool fingerprintUnavailable: FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak))
-  // Enrollment alone does not mean this PAM conversation owns the reader.
-  readonly property bool fingerprintReady: fingerprintConfigured && fingerprintAuthenticating && fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
+  // True once pam_fprintd confirms the reader is armed and listening.
+  readonly property bool fingerprintReady: fingerprintConfigured && !fingerprintUnavailable && fingerprintAuthenticating && fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
 
   function realScreenCount() {
     var screens = Quickshell.screens || []
@@ -251,6 +251,7 @@ Item {
     fingerprintResumeTimer.stop()
     fingerprintScanTimer.stop()
     fingerprintRejectTimer.stop()
+    fingerprintPostResumeAbortTimer.stop()
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
   }
@@ -432,16 +433,24 @@ Item {
     fingerprintUnreachedStreak = 0
   }
 
-  // A suspended PAM conversation may be orphaned by the daemon restart.
-  function restartFingerprintAfterSleep() {
+  // Wait briefly for logind's PrepareForSleep(false) to reach fprintd before
+  // aborting a pre-sleep PAM conversation; disconnecting while fprintd still
+  // considers the device suspended triggers fprintd#173 and wedges the reader.
+  // When called from PrepareForSleep(false) itself, fprintd is already waking,
+  // so a 20 ms yield suffices instead of the 150 ms wall-clock fallback.
+  function restartFingerprintAfterSleep(fromLogind) {
+    // Deduplicate wall-clock fallback ticks when PrepareForSleep(false)
+    // already restarted verification for this wake.
+    if (!fromLogind && fingerprintResumedAtMs > 0 && Date.now() - fingerprintResumedAtMs < 3000) return
     noteFingerprintResumed()
     if (fingerprintAuthenticating || fingerprintPam.active) {
-      if (fingerprintPam.active) fingerprintPam.abort()
-      settleFingerprintAttempt()
+      fingerprintPostResumeAbortTimer.fromLogind = !!fromLogind
+      fingerprintPostResumeAbortTimer.interval = fromLogind ? 20 : 150
+      fingerprintPostResumeAbortTimer.restart()
       return
     }
     if (!fingerprintRetryTimer.running) return
-    armFingerprintRetry(FingerprintModel.MATCH_RETRY_MS)
+    armFingerprintRetry(fromLogind ? 20 : FingerprintModel.MATCH_RETRY_MS)
   }
 
   function runBlank() {
@@ -523,6 +532,13 @@ Item {
   // stopped the watch would otherwise start one after unlock. A touch while
   // the displays are blanked wakes the panel and holds it lit for the match.
   function applyFingerprintMonitorLine(line) {
+    // Another claimant (e.g., an open terminal sudo prompt) just finished
+    // using fprintd: re-arm promptly instead of waiting out retry backoff.
+    var needed = FingerprintModel.parseFingerNeeded(line)
+    if (needed === false && fingerprintMonitoring && !fingerprintAuthenticating && !fingerprintPam.active && fingerprintRetryTimer.running && !fingerprintPaused && fingerprintRetryBackoffMs > FingerprintModel.MATCH_RETRY_MS) {
+      armFingerprintRetry(FingerprintModel.MATCH_RETRY_MS)
+    }
+
     var present = FingerprintModel.parseFingerPresent(line)
     if (present === null) return
     if (present && fingerprintAuthenticating && fingerprintMonitoring) {
@@ -997,6 +1013,23 @@ Item {
     onTriggered: root.startFingerprint()
   }
 
+  Timer {
+    id: fingerprintPostResumeAbortTimer
+    property bool fromLogind: false
+    interval: 150
+    repeat: false
+    onTriggered: {
+      var immediate = fingerprintPostResumeAbortTimer.fromLogind
+      fingerprintPostResumeAbortTimer.fromLogind = false
+      if (!root.lockRequested) return
+      if (root.fingerprintAuthenticating || fingerprintPam.active) {
+        if (fingerprintPam.active) fingerprintPam.abort()
+        root.settleFingerprintAttempt()
+        if (immediate && fingerprintRetryTimer.running) root.armFingerprintRetry(20)
+      }
+    }
+  }
+
   // Detect resume both during an active attempt and during backoff.
   Timer {
     id: fingerprintSleepWatch
@@ -1222,6 +1255,22 @@ Item {
       quickExits = elapsed >= 0 && elapsed < FingerprintModel.MONITOR_QUICK_EXIT_MS ? quickExits + 1 : 0
       fingerprintMonitorRestartTimer.interval = FingerprintModel.monitorRestartDelayMs(quickExits)
       fingerprintMonitorRestartTimer.restart()
+    }
+  }
+
+  // Watch logind PrepareForSleep(false) while locked so short sleeps (<3s)
+  // that fall under fingerprintSleepWatch's wall-clock gap still restart PAM,
+  // and long sleeps re-arm as soon as logind wakes fprintd.
+  Process {
+    id: sleepMonitorProc
+    running: root.lockRequested && root.fingerprintConfigured
+    command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1", "--object-path", "/org/freedesktop/login1"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (String(line || "").indexOf("PrepareForSleep (false,)") !== -1) {
+          root.restartFingerprintAfterSleep(true)
+        }
+      }
     }
   }
 
