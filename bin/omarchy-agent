@@ -377,7 +377,14 @@ pi)
   elif [[ $continue_last == "true" ]]; then
     command+=(--continue)
   fi
-  [[ -n ${prompt:-} ]] && command+=("$prompt")
+  # Pi has no tool-approval step to leave on, so approval mode withholds the
+  # prompt and puts it on the clipboard to paste, like the other agents that
+  # cannot ask before running tools.
+  if [[ -n ${prompt:-} && $ask_for_approval == "true" ]]; then
+    prompt_via_clipboard="Pi"
+  else
+    [[ -n ${prompt:-} ]] && command+=("$prompt")
+  fi
   ;;
 kimi)
   # --prompt is non-interactive print mode only; it cannot combine with --yolo.
