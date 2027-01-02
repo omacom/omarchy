@@ -442,10 +442,11 @@ def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, st
   return apps
 
 
-def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, str] | None:
+def _match_desktop_app(spoken: str, apps: list[tuple[str, str]], *, exact: bool = False) -> tuple[str, str] | None:
   candidates = [spoken.strip()]
   trimmed = re.sub(r"\s+(?:app|application|mail|email|client|music|chat)$", "", spoken.strip(), flags=re.IGNORECASE).strip()
-  if trimmed and trimmed != candidates[0]:
+  # HEY mail names HEY, but YouTube Music and YouTube are different apps.
+  if trimmed and trimmed != candidates[0] and (not exact or candidates[0].casefold() in ("hey mail", "hey email")):
     candidates.append(trimmed)
 
   for cand in candidates:
@@ -464,6 +465,8 @@ def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, s
     for name, desktop_id in apps:
       if _norm_key(desktop_id.removesuffix(".desktop")) == wanted:
         return name, desktop_id
+    if exact:
+      continue
     # Prefix match for >=3 chars (e.g. "libre" -> "LibreOffice").
     if len(wanted) >= 3:
       for name, desktop_id in apps:
@@ -756,6 +759,14 @@ def try_local_reflex(
   if m := re.fullmatch(r"(?:switch|change|set)(?: the)? theme to ([a-z0-9 _-]+)", lower):
     return _dispatch("set_theme", {"theme": m.group(1).strip()})
 
+  # Even a missing app must stay out of the model's "switch to" theme route.
+  if m := re.fullmatch(r"switch to (?:the )?+(\S.*) app(?:lication)?(?:,? please)?", cleaned, re.IGNORECASE):
+    if match_only:
+      return ""
+    return execute_desktop_tool(
+      "open_app", {"name": m.group(1)}, app_opener=lambda name: _open_app_tool(name, launch, app_dirs, switching=True),
+    )
+
   # Instant browser / terminal / editor / files / URL / installed desktop app launch.
   if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", cleaned, re.IGNORECASE):
     url_target = m.group(1).strip()
@@ -894,6 +905,8 @@ def _open_app_tool(
   name: str,
   spawn: Callable[[list[str]], None] | None = None,
   app_dirs: list[Path] | None = None,
+  *,
+  switching: bool = False,
 ) -> str:
   """Safely launch an installed app or Omarchy launcher; never spawns missing binaries."""
   launch = spawn or _launch_detached
@@ -909,7 +922,7 @@ def _open_app_tool(
     return "exit=0"
 
   apps = _list_desktop_apps(app_dirs=app_dirs)
-  match = _match_desktop_app(target, apps)
+  match = _match_desktop_app(target, apps, exact=switching and len(target.split()) > 1)
   if match:
     _app_name, desktop_id = match
     launch(["omarchy-launch-app", "--", "gtk-launch", "--", desktop_id])
