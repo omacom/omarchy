@@ -362,6 +362,17 @@ run_sb_sync() {
     bash "$ROOT/bin/omarchy-boot-sync" "$subcmd" "$@"
 }
 
+# The Type 1 entries' titles in systemd-boot's menu order: entries with a
+# sort-key first, lowest key first; the rest after them by file name, highest
+# first. Equal keys, which the loader orders by version, are not modeled.
+type1_menu() {
+  local conf key
+  for conf in "$test_tmp"/esp/loader/entries/*.conf; do
+    key=$(sed -n 's/^sort-key[[:space:]]\+//p' "$conf")
+    printf '%s\t%s\t%s\t%s\n' "${key:+0}" "$key" "${conf##*/}" "$(sed -n 's/^title[[:space:]]\+//p' "$conf")"
+  done | LC_ALL=C sort -t$'\t' -k1,1r -k2,2 -k3,3r | cut -f4 | sed 's/^\(Snapshot [0-9]*\) (.*/\1/' | tr '\n' '|'
+}
+
 # Opt-out invariance: secure_boot unset keeps UKI output untouched.
 new_sb_machine
 OP_LOG="$test_tmp/op.log" run_sb_sync sync >/dev/null
@@ -403,6 +414,8 @@ run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "new kernel Type 1 entry written"
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous kernel Type 1 entry kept"
 [[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] || fail "previous signed kernel kept on ESP"
+[[ $(type1_menu) == "Omarchy|Omarchy (previous)|Tiny Omarchy|" ]] ||
+  fail "the previous kernel follows the live system in the menu" "$(type1_menu)"
 mkdir -p "$test_tmp/top/@/usr/lib/modules/7.2/build"
 printf 'hdr\n' >"$test_tmp/top/@/usr/lib/modules/7.2/build/Makefile"
 # Exercise the actual linux-modules-cleanup and systemd-remount-fs drop-in
@@ -500,11 +513,18 @@ printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
 add_image snap_signed linux-omarchy 7.1
 mark_signed snap_signed
 add_image snap_unsigned linux-omarchy 7.0
+add_snapshot "$test_tmp/top/@" 9 live
 add_snapshot "$test_tmp/top/@" 12 snap_signed
 add_snapshot "$test_tmp/top/@" 13 snap_unsigned
+add_snapshot "$test_tmp/top/@" 14 live
 run_sb_sync sync >/dev/null
 [[ -s $test_tmp/esp/loader/entries/omarchy-$ns-snap_signed-snapshot-12.conf ]] || fail "signed snapshot Type 1 entry published"
 [[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-snap_unsigned-snapshot-13.conf ]] || fail "unsigned snapshot omitted"
+# By name snapshot 12's image sorts ahead of the live one, which snapshots 9
+# and 14 share, and those two sort ahead of Tiny Omarchy; the menu must follow
+# neither.
+[[ $(type1_menu) == "Omarchy|Tiny Omarchy|Snapshot 14|Snapshot 12|Snapshot 9|" ]] ||
+  fail "Type 1 entries keep the menu order: live system, Tiny Omarchy, snapshots" "$(type1_menu)"
 pass "signed snapshots publish as Type 1 entries and unsigned snapshots are omitted"
 
 # omarchy snapshot boot arms Type 1 snapshot entries from loader/entries/*.conf.

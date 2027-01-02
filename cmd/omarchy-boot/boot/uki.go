@@ -604,11 +604,24 @@ func (s *Syncer) publishType1Image(ns, image string) error {
 	return s.installESPFile(filepath.Join(srcDir, "initramfs.img"), filepath.Join(dstDir, "initramfs.img"))
 }
 
-func (s *Syncer) publishType1Conf(ns, image, pid, title, kver, cmdline string) error {
+// maxMenuOrder is the largest order a seven-digit sort-key can hold; a larger
+// one gets the same key. The keys compare as text, so they need equal lengths.
+const maxMenuOrder = 9999999
+
+// type1SortKey places an entry in the menu by its profile's order, as a UKI's
+// IMAGE_VERSION does. systemd-boot lists entries by sort-key, lowest first, so
+// the order is counted down. Without a sort-key it lists them by file name,
+// highest first, and an image's name ends in a hash, so each new image would
+// land anywhere among the others.
+func type1SortKey(order int) string {
+	return fmt.Sprintf("omarchy-%07d", max(maxMenuOrder-order, 0))
+}
+
+func (s *Syncer) publishType1Conf(ns, image, pid, title, kver string, order int, cmdline string) error {
 	name := type1ConfName(ns, image, pid)
 	conf := filepath.Join(s.Boot, "loader/entries", name)
-	content := fmt.Sprintf("title   %s\nversion %s\nlinux   /omarchy-%s/%s/vmlinuz\ninitrd  /omarchy-%s/%s/initramfs.img\noptions %s\n",
-		title, kver, ns, image, ns, image, cmdline)
+	content := fmt.Sprintf("title   %s\nsort-key %s\nversion %s\nlinux   /omarchy-%s/%s/vmlinuz\ninitrd  /omarchy-%s/%s/initramfs.img\noptions %s\n",
+		title, type1SortKey(order), kver, ns, image, ns, image, cmdline)
 	changed, err := WriteFileAtomicIfChanged(conf, []byte(content), 0o644)
 	if err != nil {
 		return err
@@ -757,7 +770,7 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 				displayTitle += " (" + p.Title + ")"
 			}
 			sbCmd := CmdlineWithSecureBoot(p.Cmdline, s.SecureBootSwitches)
-			if err := s.publishType1Conf(ns, image, p.ID, displayTitle, kver, sbCmd); err != nil {
+			if err := s.publishType1Conf(ns, image, p.ID, displayTitle, kver, p.Order, sbCmd); err != nil {
 				return err
 			}
 			wantedConf[confName] = true
@@ -843,7 +856,8 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 		}
 		confName := type1ConfName(ns, nextPrev, "previous")
 		sbCmd := CmdlineWithSecureBoot(prevCmd, s.SecureBootSwitches)
-		if err := s.publishType1Conf(ns, nextPrev, "previous", "Omarchy (previous)", nextPrevKver, sbCmd); err != nil {
+		// After the installed kernels, before Tiny Omarchy and the snapshots.
+		if err := s.publishType1Conf(ns, nextPrev, "previous", "Omarchy (previous)", nextPrevKver, 900000, sbCmd); err != nil {
 			return err
 		}
 		wantedConf[confName] = true
