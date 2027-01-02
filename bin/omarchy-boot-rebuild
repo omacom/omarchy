@@ -47,7 +47,7 @@ with_rebuild_lock() {
 
 # Catches a fast pacman transaction that starts and finishes while mkinitcpio runs.
 pacman_db_stamp() {
-  [[ -d $PACMAN_LOCAL_DB ]] && stat -c '%Y:%Z' "$PACMAN_LOCAL_DB" 2>/dev/null || true
+  [[ -d $PACMAN_LOCAL_DB ]] && stat -c '%.9Y:%.9Z' "$PACMAN_LOCAL_DB" 2>/dev/null || true
 }
 
 # Only the kernel package owns modules.builtin (pkgbase may be the aarch64 shim's, the directory

@@ -28,6 +28,7 @@ while (($#)); do
 done
 echo "mkinitcpio $kver" >>"$CALLS"
 [[ ${FAIL_KERNEL:-} != "$kver" ]] || exit 1
+[[ -z ${PACMAN_DB_TIME:-} ]] || touch -d "$PACMAN_DB_TIME" "$OMARCHY_PACMAN_LOCAL_DB"
 printf 'built for %s\n' "$kver" >"$out"
 SH
 cat >"$test_tmp/bin/omarchy-boot-sync" <<'SH'
@@ -137,6 +138,26 @@ rebuild --prebuilt || fail "--prebuilt defers cleanly while pacman holds db.lck"
 [[ ! -s $test_tmp/calls && -e $test_tmp/store/prebuilt-initramfs ]] ||
   fail "--prebuilt skips rebuild and preserves marker while pacman runs" "$(cat "$test_tmp/calls")"
 rm -f "$test_tmp/pacman.lck"
+
+# Pacman can finish and release db.lck within the same second as the last database change.
+touch -d @1700000000.1 "$test_tmp/pacman-local"
+(
+  # touch sets mtime but leaves ctime on the wall clock. Use the controlled mtime for both fields.
+  stat() {
+    if [[ $# == 3 && $1 == -c && $3 == "$OMARCHY_PACMAN_LOCAL_DB" ]]; then
+      case $2 in
+      '%Y:%Z' | '%.9Y:%.9Z') set -- "$1" "${2//Z/Y}" "$3" ;;
+      esac
+    fi
+    command stat "$@"
+  }
+  export -f stat
+  PACMAN_DB_TIME=@1700000000.2 rebuild --prebuilt
+) || fail "--prebuilt defers after a quick transaction" "$(<"$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == "mkinitcpio 6.12.9" && -e $test_tmp/store/prebuilt-initramfs ]] ||
+  fail "--prebuilt must discard the image and keep the marker after a quick transaction" "$(<"$test_tmp/calls")"
+pass "--prebuilt notices a database change within the same second"
+
 rebuild --prebuilt || fail "--prebuilt rebuilds when marker is present" "$(cat "$test_tmp/out")"
 [[ ! -e $test_tmp/store/prebuilt-initramfs ]] || fail "--prebuilt clears marker after rebuilding"
 rebuild --prebuilt || fail "--prebuilt is a no-op once marker is cleared" "$(cat "$test_tmp/out")"
