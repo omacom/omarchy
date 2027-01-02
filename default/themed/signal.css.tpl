@@ -236,6 +236,25 @@
   background-color: var(--axo-color-surface-primary);
 }
 
+/* Linking and import screens: fixed light/dark pairs that follow Signal's own mode, not color-scheme */
+:root body .module-InstallScreenQrCodeNotScannedStep,
+:root body .module-InstallScreenLinkInProgressStep,
+:root body .module-InstallScreenErrorStep {
+  background: var(--axo-color-surface-primary);
+  color: var(--axo-color-label-primary);
+}
+
+:root body .module-InstallScreenLinkInProgressStep h2,
+:root body .InstallScreenBackupImportStep__progressbar-hint,
+:root body .InstallScreenBackupImportStep__description,
+:root body .InstallScreenBackupImportStep__security--description {
+  color: var(--axo-color-label-secondary);
+}
+
+:root body .InstallScreenBackupImportStep__security--icon::after {
+  background-color: var(--axo-color-label-secondary);
+}
+
 :root body .ContextMenu__popper {
   background-color: var(--axo-color-material-dialog);
   color: var(--axo-color-label-primary);
