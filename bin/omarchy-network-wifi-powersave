@@ -153,9 +153,18 @@ radio_is_verified() {
     # Apple Silicon Broadcom BCM4388 (14e4:4434) verified with
     # aurora-silicon/linux's 20 ms pm2_sleep_ret nap for ~0.26 W whole-system
     # idle savings (0.36 W on the Wi-Fi rail) and ~10-16 ms gateway RTT (0%
-    # packet loss). Unverified Broadcom parts (BCM4378 14e4:4425, BCM4387
-    # 14e4:4433) remain excluded.
+    # packet loss).
     brcmfmac:0x14e4:0x4434)
+      return 0
+      ;;
+
+    # Apple Silicon Broadcom BCM4378 (14e4:4425, rev 03) verified on J313
+    # with aurora-silicon/linux's 20 ms pm2_sleep_ret nap for ~0.31 W
+    # whole-system idle savings and ~8.9 ms median gateway RTT. Restrict to
+    # Apple Silicon so Intel T2 Macs sharing 14e4:4425 (BCM4378B3) and
+    # unverified BCM4387 (14e4:4433) remain excluded.
+    brcmfmac:0x14e4:0x4425)
+      omarchy-hw-aarch64-apple || return 1
       return 0
       ;;
   esac

@@ -52,6 +52,11 @@ fi
 exit 0
 SH
 
+cat >"$mock_bin/omarchy-hw-aarch64-apple" <<'SH'
+#!/bin/bash
+[[ -f ${TEST_APPLE_SILICON:-} ]]
+SH
+
 chmod +x "$mock_bin"/*
 
 add_wifi_iface() {
@@ -83,6 +88,7 @@ run_wifi_ps() {
     TEST_IW_LOG="$iw_log" \
     TEST_PHY_INFO_DIR="$root/phy" \
     TEST_NM_DIR="$root/nm" \
+    TEST_APPLE_SILICON="$root/apple-silicon" \
     OMARCHY_NET_PATH="$root/net" \
     OMARCHY_POWER_SUPPLY_PATH="$root/ps" \
     OMARCHY_SYS_MODULE_PATH="$root/modules" \
@@ -154,6 +160,37 @@ for blocked_iface in wlp_arl_be201 wlp_be200 wlp_be211 wlp_qcc2072 wlp_wcn7850 w
     fail "unverified/Wi-Fi 7 radio $blocked_iface must be forced off in auto mode" "$(<"$iw_log")"
 done
 pass "battery mode enables power save only on verified low-latency radios and forces others off"
+
+# 3b. Apple Silicon BCM4378 (14e4:4425) enables power save on battery only on
+# Apple Silicon (excluding Intel T2 Macs that share 14e4:4425), stays off on AC
+# and desktop Macs, and keeps unverified BCM4387 (14e4:4433) off.
+case_dir="$test_tmp/apple-silicon-bcm4378"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+: >"$case_dir/apple-silicon"
+add_power_supply "$case_dir" macsmc-battery Battery "" System
+add_power_supply "$case_dir" macsmc-ac Mains 0
+add_wifi_iface "$case_dir" wlan_bcm4378 brcmfmac 0x14e4 0x4425 phy0
+add_wifi_iface "$case_dir" wlan_bcm4388 brcmfmac 0x14e4 0x4434 phy1
+add_wifi_iface "$case_dir" wlan_bcm4387 brcmfmac 0x14e4 0x4433 phy2
+
+run_wifi_ps "$case_dir" auto
+for expected_iface in wlan_bcm4378 wlan_bcm4388; do
+  grep -qxF "dev $expected_iface set power_save on" "$iw_log" ||
+    fail "Apple Silicon $expected_iface enables power save on battery" "$(<"$iw_log")"
+done
+grep -qxF "dev wlan_bcm4387 set power_save off" "$iw_log" ||
+  fail "unverified Apple Silicon BCM4387 must stay off on battery" "$(<"$iw_log")"
+
+printf '1\n' >"$case_dir/ps/macsmc-ac/online"
+run_wifi_ps "$case_dir" auto wlan_bcm4378
+[[ $(<"$iw_log") == "dev wlan_bcm4378 set power_save off" ]] ||
+  fail "Apple Silicon BCM4378 keeps power save off on AC" "$(<"$iw_log")"
+
+rm -rf "$case_dir/ps/macsmc-battery" "$case_dir/ps/macsmc-ac"
+run_wifi_ps "$case_dir" auto wlan_bcm4378
+[[ $(<"$iw_log") == "dev wlan_bcm4378 set power_save off" ]] ||
+  fail "Apple Silicon desktop with BCM4378 keeps power save off" "$(<"$iw_log")"
+pass "Apple Silicon BCM4378 enables power save on battery only and stays off on Intel T2, AC, and desktops"
 
 # 5. Arrow Lake CNVi (8086:7740) with iwlmld loaded stays off even when
 # EHT is hidden (e.g. disable_11be=Y on BE201).
