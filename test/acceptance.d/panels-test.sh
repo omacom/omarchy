@@ -24,6 +24,7 @@ hide_panels() {
 restore_weather() {
   hide_panels
   close_windows "omarchy-panel-outside-click-test"
+  [[ -z ${click_dir:-} ]] || rm -rf "$click_dir"
 
   if ((weather_existed)); then
     mkdir -p "$(dirname "$WEATHER_FILE")"
@@ -33,10 +34,6 @@ restore_weather() {
   fi
 
   rm -f "$weather_backup"
-}
-
-active_window_is() {
-  hyprctl -j activewindow | jq -e --arg class "$1" '.class == $class' >/dev/null
 }
 
 trap restore_weather EXIT
@@ -93,30 +90,44 @@ else
 fi
 
 # Outside clicks on a panel should reach another application without closing
-# the panel. ydotool is optional in the acceptance image; when present, click
-# the center of a terminal window that was opened before the panel.
-if command -v ydotool >/dev/null 2>&1 && command -v foot >/dev/null 2>&1; then
-  launch_app 'foot --app-id omarchy-panel-outside-click-test'
-  wait_until "outside-click test terminal opens" 15 window_present "omarchy-panel-outside-click-test"
-  omarchy-shell shell summon omarchy.bluetooth >/dev/null
-  wait_until "Bluetooth panel opens for outside-click test" 15 layer_present "omarchy-keyboard-panel"
-
-  read -r click_x click_y < <(hyprctl -j clients | jq -r '
-    [.[] | select(.class == "omarchy-panel-outside-click-test")][0]
-    | [(.at[0] + (.size[0] / 2) | floor), (.at[1] + (.size[1] / 2) | floor)]
-    | @tsv')
-  ydotool mousemove --absolute -x "$click_x" -y "$click_y"
-  ydotool click 0xC0
-  wait_until "outside click reaches the terminal" 10 active_window_is "omarchy-panel-outside-click-test"
-  sleep 1
-  wait_until "Bluetooth panel stays open after outside click" 10 layer_present "omarchy-keyboard-panel"
-  screenshot "success-panel-stays-open-outside-click"
-  omarchy-shell shell hide omarchy.bluetooth >/dev/null
-  wait_until "Bluetooth panel closes after outside-click test" 10 layer_absent "omarchy-keyboard-panel"
-  close_windows "omarchy-panel-outside-click-test"
-else
-  pass "outside-click panel behavior is not exercised (ydotool or foot unavailable)"
+# the panel. The probe terminal enables SGR mouse reporting and logs every
+# event it receives, so the check proves the click was delivered rather than
+# inferring it from focus: follow_mouse focuses the terminal on hover alone,
+# and a layer-shell panel never becomes hyprctl's activewindow. ydotool and
+# foot must exist in the acceptance image; without them the test fails
+# instead of passing without exercising the click.
+if ! command -v ydotool >/dev/null 2>&1 || ! command -v foot >/dev/null 2>&1; then
+  fail "outside-click test tools are available" "install ydotool and foot in the acceptance image"
 fi
+
+click_dir=$(mktemp -d)
+click_log="$click_dir/clicks.log"
+cat > "$click_dir/probe.sh" <<EOF
+#!/bin/bash
+printf '\033[?1000h\033[?1006h'
+cat > "$click_log"
+EOF
+chmod +x "$click_dir/probe.sh"
+
+launch_app "foot --app-id omarchy-panel-outside-click-test $click_dir/probe.sh"
+wait_until "outside-click test terminal opens" 15 window_present "omarchy-panel-outside-click-test"
+omarchy-shell shell summon omarchy.bluetooth >/dev/null
+wait_until "Bluetooth panel opens for outside-click test" 15 layer_present "omarchy-keyboard-panel"
+
+read -r click_x click_y < <(hyprctl -j clients | jq -r '
+  [.[] | select(.class == "omarchy-panel-outside-click-test")][0]
+  | [(.at[0] + (.size[0] / 2) | floor), (.at[1] + (.size[1] / 2) | floor)]
+  | @tsv')
+ydotool mousemove --absolute -x "$click_x" -y "$click_y"
+ydotool click 0xC0
+wait_until "outside click reaches the terminal" 10 grep -q $'\033[<0;' "$click_log"
+sleep 1
+wait_until "Bluetooth panel stays open after outside click" 10 layer_present "omarchy-keyboard-panel"
+screenshot "success-panel-stays-open-outside-click"
+omarchy-shell shell hide omarchy.bluetooth >/dev/null
+wait_until "Bluetooth panel closes after outside-click test" 10 layer_absent "omarchy-keyboard-panel"
+close_windows "omarchy-panel-outside-click-test"
+rm -rf "$click_dir"
 
 # The common panel keyboard contract uses Tab to move to the next bar panel.
 omarchy-shell shell summon omarchy.bluetooth >/dev/null
