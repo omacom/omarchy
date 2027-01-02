@@ -395,6 +395,36 @@ assert(
   'menu hides Remove rows rather than dimming them'
 )
 
+// A Remove row can be the first search result for a word the user meant to
+// open, so the menu asks before it runs one. Rows whose own picker, or whose
+// prompt, already is the confirmation step stay immediate.
+const removeIds = defaultItems.filter(item => item.id.startsWith('remove.')).map(item => item.id)
+const removeExempt = [
+  'remove.package',
+  'remove.webapp',
+  'remove.tui',
+  'remove.gaming.vibes',
+  'remove.preinstalls',
+  'remove.factory-reset'
+]
+assert(removeIds.length > 50, 'menu-test sees the Remove rows')
+assertDeepEqual(
+  removeExempt.filter(id => !removeIds.includes(id)),
+  [],
+  'every exempt Remove row is still a real row'
+)
+assertDeepEqual(
+  removeIds.filter(id => !menu.needsRemoveConfirm(id)).sort(),
+  [...removeExempt].sort(),
+  'menu asks before running every Remove row except the ones with their own confirmation step'
+)
+assert(
+  ['install.browser.chrome', 'setup.default.browser.chrome', 'remove', ''].every(id => !menu.needsRemoveConfirm(id)),
+  'menu asks nothing outside a Remove row'
+)
+// What the menu does with that predicate, and the dialog's border, is covered
+// by the menu-remove-confirm QML fixture, which drives applySelected.
+
 // Exactly the bar's current background is checked. Ask bash, against a
 // shell.json in each state, which rows it checks.
 {

@@ -124,9 +124,11 @@ Item {
   readonly property var appLibrary: root.shell ? root.shell.appLibrary : null
   property bool deleteConfirmOpen: false
   property var deleteTarget: null
+  // A Remove row waiting on the same dialog the app-list uninstall uses.
+  property var removeTarget: null
   onOpenedChanged: {
     heldModifiers = 0
-    if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+    if (!opened) { deleteConfirmOpen = false; deleteTarget = null; removeTarget = null }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
@@ -1027,6 +1029,7 @@ Item {
   function cancelDelete() {
     root.deleteConfirmOpen = false
     root.deleteTarget = null
+    root.removeTarget = null
     deleteConfirm.selectedIndex = 1
     root.disarmPointer()
     Qt.callLater(function() { filterInput.forceActiveFocus() })
@@ -1034,15 +1037,26 @@ Item {
 
   function confirmDelete() {
     var target = root.deleteTarget
+    var removal = root.removeTarget
     root.deleteConfirmOpen = false
     root.deleteTarget = null
-    if (!target) return
-    // The menu stays open: the app drops out of the list once it is gone, and
-    // only an uninstall that asks for a password closes it.
+    root.removeTarget = null
+    if (target) {
+      // The menu stays open: the app drops out of the list once it is gone, and
+      // only an uninstall that asks for a password closes it.
+      deleteConfirm.selectedIndex = 1
+      root.disarmPointer()
+      Qt.callLater(function() { filterInput.forceActiveFocus() })
+      if (root.appLibrary) root.appLibrary.remove(target.appId, target.label)
+      return
+    }
+    if (!removal) return
     deleteConfirm.selectedIndex = 1
     root.disarmPointer()
-    Qt.callLater(function() { filterInput.forceActiveFocus() })
-    if (root.appLibrary) root.appLibrary.remove(target.appId, target.label)
+    applySerial = requestSerial
+    opened = false
+    filterText = ""
+    root.runAction(removal.action)
   }
 
   function applyDmenuSelection(value) {
@@ -1054,6 +1068,15 @@ Item {
 
   function applySelected(id, action) {
     if (!id) { cancel(); return }
+
+    if (MenuModel.needsRemoveConfirm(id)) {
+      var entry = root.item(id)
+      root.removeTarget = { id: id, action: action, label: entry ? root.labelFor(entry) : "" }
+      // Cancel is the default, so a stray Enter keeps what the row would remove.
+      deleteConfirm.selectedIndex = 0
+      root.deleteConfirmOpen = true
+      return
+    }
 
     applySerial = requestSerial
     opened = false
@@ -1661,25 +1684,6 @@ Item {
             event.accepted = true
           }
         }
-
-        ConfirmDialog {
-          id: deleteConfirm
-
-          anchors.fill: parent
-          opened: root.deleteConfirmOpen
-          z: 10
-          message: Commons.I18n.t("common.uninstallConfirm").arg((root.deleteTarget && root.deleteTarget.label) || "")
-          confirmText: Commons.I18n.t("common.uninstall")
-          background: root.background
-          foreground: root.foreground
-          scrim: root.scrim
-          selectedBackground: root.selectedBackground
-          selectedText: root.selectedText
-          fontFamily: root.fontFamily
-          cornerRadius: root.cornerRadius
-          onCanceled: root.cancelDelete()
-          onConfirmed: root.confirmDelete()
-        }
       }
 
       Column {
@@ -2096,6 +2100,32 @@ Item {
           height: 0
         }
       }
+    }
+
+    // A dialog on the menu overlay rather than inside the menu card: the
+    // card hugs its rows, so a scrim and a boxed message there would be
+    // clipped by the card and dim only the card itself.
+    ConfirmDialog {
+      id: deleteConfirm
+      objectName: "deleteConfirm"
+
+      anchors.fill: parent
+      opened: root.deleteConfirmOpen
+      z: 10
+      message: Commons.I18n.t("common.uninstallConfirm").arg(root.removeTarget
+        ? root.removeTarget.label
+        : ((root.deleteTarget && root.deleteTarget.label) || ""))
+      confirmText: Commons.I18n.t("common.uninstall")
+      background: root.background
+      foreground: root.foreground
+      scrim: root.scrim
+      selectedBackground: root.selectedBackground
+      selectedText: root.selectedText
+      fontFamily: root.fontFamily
+      cornerRadius: root.cornerRadius
+      borderSpec: root.borderSpec
+      onCanceled: root.cancelDelete()
+      onConfirmed: root.confirmDelete()
     }
   }
 }
