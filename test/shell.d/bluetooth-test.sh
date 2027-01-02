@@ -662,3 +662,425 @@ grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fai
 [[ -z $(bt_cli start) ]] || fail "bluetooth start is quiet without --json"
 [[ -z $(bt_cli off) ]] || fail "bluetooth off is quiet without --json"
 pass "bluetooth CLI start/stop manages bluetooth.service, stays quiet without --json, and status does not wake a stopped daemon"
+
+# Behavioral QML tests for Bluetooth audio discovery protection in Panel.qml.
+# Runs the real Panel.qml and Model.js offscreen under Qt 6 qmltestrunner with
+# minimal mocks for Quickshell, BlueZ, PipeWire, and qs.{Commons,Ui}.
+qml_test_runner=""
+for candidate in /usr/lib/qt6/bin/qmltestrunner /usr/lib/qt6/qmltestrunner; do
+  if [[ -x $candidate ]]; then
+    qml_test_runner=$candidate
+    break
+  fi
+done
+
+if [[ -z $qml_test_runner ]]; then
+  skip "Qt6 qmltestrunner not found; skipping Bluetooth Panel.qml discovery behavior tests"
+  exit 0
+fi
+
+qml_tmp=$(mktemp -d)
+trap 'rm -rf "$device_tmp" "$cli_tmp" "$qml_tmp"' EXIT
+mkdir -p "$qml_tmp/Quickshell/Bluetooth" "$qml_tmp/Quickshell/Services/Pipewire" "$qml_tmp/qs/Commons" "$qml_tmp/qs/Ui" "$qml_tmp/panel" "$qml_tmp/home"
+
+cp "$ROOT/shell/plugins/panels/bluetooth/Panel.qml" "$ROOT/shell/plugins/panels/bluetooth/Model.js" "$qml_tmp/panel/"
+
+cat >"$qml_tmp/Quickshell/qmldir" <<'EOF'
+module Quickshell
+singleton Quickshell 1.0 Quickshell.qml
+EOF
+cat >"$qml_tmp/Quickshell/Quickshell.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  function execDetached(args) {}
+}
+EOF
+
+cat >"$qml_tmp/Quickshell/Bluetooth/qmldir" <<'EOF'
+module Quickshell.Bluetooth
+singleton Bluetooth 1.0 Bluetooth.qml
+EOF
+cat >"$qml_tmp/Quickshell/Bluetooth/Bluetooth.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  property var defaultAdapter: null
+  property var devices: null
+}
+EOF
+
+cat >"$qml_tmp/Quickshell/Services/Pipewire/qmldir" <<'EOF'
+module Quickshell.Services.Pipewire
+singleton Pipewire 1.0 Pipewire.qml
+PwObjectTracker 1.0 PwObjectTracker.qml
+EOF
+cat >"$qml_tmp/Quickshell/Services/Pipewire/Pipewire.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  property var nodes: null
+  property var defaultAudioSink: null
+  property var preferredDefaultAudioSink: null
+}
+EOF
+cat >"$qml_tmp/Quickshell/Services/Pipewire/PwObjectTracker.qml" <<'EOF'
+import QtQuick
+QtObject {
+  property var objects: []
+}
+EOF
+
+cat >"$qml_tmp/qs/Commons/qmldir" <<'EOF'
+module qs.Commons
+singleton Color 1.0 Color.qml
+singleton I18n 1.0 I18n.qml
+singleton Style 1.0 Style.qml
+EOF
+cat >"$qml_tmp/qs/Commons/Color.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  property color foreground: "#ffffff"
+  property color background: "#000000"
+  property color accent: "#3399ff"
+  property color urgent: "#ff5555"
+  property color warning: "#ffaa00"
+  property color muted: "#888888"
+}
+EOF
+cat >"$qml_tmp/qs/Commons/I18n.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  function t(key) { return key }
+  function formatNumber(n) { return String(n) }
+}
+EOF
+cat >"$qml_tmp/qs/Commons/Style.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  property var font: ({ family: "sans", body: 12, bodySmall: 10, caption: 9, title: 16, heading: 14, display: 24, icon: 14, iconLarge: 20 })
+  property var spacing: ({ xs: 2, sm: 4, md: 8, lg: 12, xl: 16, rowPaddingX: 8 })
+  function heroTitleInset(w) { return w }
+  function space(n) { return n }
+  function duration(n) { return 0 }
+  function hoverFillFor(fg, ac) { return "transparent" }
+  function selectedFillFor(fg, ac) { return "transparent" }
+}
+EOF
+
+cat >"$qml_tmp/qs/Ui/qmldir" <<'EOF'
+module qs.Ui
+Panel 1.0 Panel.qml
+BarIconButton 1.0 StubItem.qml
+CursorSurface 1.0 StubItem.qml
+KeyboardPanel 1.0 KeyboardPanel.qml
+PanelActionButton 1.0 StubItem.qml
+PanelKeyCatcher 1.0 StubItem.qml
+PanelSectionHeader 1.0 StubItem.qml
+PanelSeparator 1.0 StubItem.qml
+PanelToolTip 1.0 StubItem.qml
+ShellIpc 1.0 ShellIpc.qml
+ToggleSwitch 1.0 StubItem.qml
+EOF
+cat >"$qml_tmp/qs/Ui/Panel.qml" <<'EOF'
+import QtQuick
+Item {
+  property string moduleName: ""
+  property string ipcTarget: ""
+  property bool manageIpc: true
+  property var bar: null
+  property bool opened: false
+  property color barForeground: "#ffffff"
+}
+EOF
+cat >"$qml_tmp/qs/Ui/KeyboardPanel.qml" <<'EOF'
+import QtQuick
+Item {
+  property var anchorItem: null
+  property var owner: null
+  property var bar: null
+  property bool open: false
+  property var content: null
+  property var contentComponent: null
+  property var focusTarget: null
+  property real contentWidth: 0
+  property real contentHeight: 0
+  property var loadedContent: null
+  property real loadedContentHeight: 0
+  function fittedContentWidth(w) { return w }
+  function fittedContentHeight(h) { return h }
+}
+EOF
+cat >"$qml_tmp/qs/Ui/ShellIpc.qml" <<'EOF'
+import QtQuick
+QtObject {
+  property string target: ""
+  property bool enabled: true
+}
+EOF
+cat >"$qml_tmp/qs/Ui/StubItem.qml" <<'EOF'
+import QtQuick
+Item {
+  property var bar: null
+  property bool current: false
+  property bool hasCursor: false
+  property bool bordered: false
+  property bool checked: false
+  property bool active: false
+  property bool clickable: false
+  property bool danger: false
+  property bool containsMouse: false
+  property bool acceptedButtons: false
+  property string text: ""
+  property string icon: ""
+  property string iconText: ""
+  property string tooltip: ""
+  property string tooltipText: ""
+  property string label: ""
+  property string description: ""
+  property string fontFamily: "sans"
+  property color color: "#ffffff"
+  property color foreground: "#ffffff"
+  property color hoverColor: "#ffffff"
+  property color fill: "transparent"
+  property color currentFill: "transparent"
+  property color hoverFill: "transparent"
+  property color selectedFill: "transparent"
+  property real bottomPadding: 0
+  property int selectedIndex: 0
+  property var onToggle: null
+  property bool isHovered: false
+  property real fontSize: 12
+  property int cursorShape: 0
+  property real spacing: 0
+  property var content: null
+  property var keyHandler: null
+  property var keys: null
+  signal hovered(bool on)
+  signal pressed(int button)
+  signal clicked()
+  signal triggered()
+  signal toggled()
+  signal entered()
+  signal exited()
+  signal moveRequested(int dx, int dy)
+  signal activateRequested()
+  signal closeRequested()
+  signal tabRequested(int direction)
+  signal deleteRequested()
+  signal textKey(string t)
+  function revealDeviceCursor() {}
+}
+EOF
+
+cat >"$qml_tmp/tst_bluetooth_discovery.qml" <<'EOF'
+import QtQuick
+import QtTest
+import Quickshell.Bluetooth
+import Quickshell.Services.Pipewire
+import "panel" as BtPanel
+
+TestCase {
+  name: "BluetoothDiscoveryProtection"
+
+  property var widgets: []
+
+  QtObject {
+    id: mockBar
+    property color foreground: "#ffffff"
+    property string fontFamily: "sans"
+    function moduleWidgets(name) { return widgets }
+  }
+
+  QtObject {
+    id: mockAdapter
+    property bool enabled: true
+    property bool discovering: false
+    property bool deferDiscoveryConfirmation: false
+    property int startCalls: 0
+    property int stopCalls: 0
+    onDiscoveringChanged: {
+      if (discovering) startCalls += 1
+      else stopCalls += 1
+    }
+  }
+
+  // BlueZ stub adapter used across discovery behavior tests.
+
+  Component {
+    id: panelComponent
+    BtPanel.Panel {
+      bar: mockBar
+    }
+  }
+
+  function init() {
+    mockAdapter.enabled = true
+    mockAdapter.discovering = false
+    mockAdapter.startCalls = 0
+    mockAdapter.stopCalls = 0
+    Bluetooth.defaultAdapter = mockAdapter
+    Bluetooth.devices = { values: [] }
+    Pipewire.nodes = { values: [] }
+    Pipewire.defaultAudioSink = null
+    widgets = []
+  }
+
+  function makePanel() {
+    var p = createTemporaryObject(panelComponent, this)
+    verify(p !== null)
+    widgets = widgets.concat([p])
+    return p
+  }
+
+  function btDefaultSink() {
+    return { isSink: true, isStream: false, ready: true, name: "bluez_output.AA_BB_CC_DD_EE_FF.1", properties: {} }
+  }
+
+  function alsaDefaultSink() {
+    return { isSink: true, isStream: false, ready: true, name: "alsa_output.pci-0000_00_1f.3.analog-stereo", properties: {} }
+  }
+
+  function test_audio_detection_and_tracker() {
+    var p = makePanel()
+    compare(p.connectedBluetoothAudio, false)
+
+    var sink = btDefaultSink()
+    Pipewire.defaultAudioSink = sink
+    compare(p.connectedBluetoothAudio, true)
+
+    var trackers = []
+    for (var i = 0; i < p.data.length; i++) {
+      if (p.data[i] && p.data[i].objects !== undefined) trackers.push(p.data[i])
+    }
+    verify(trackers.length >= 1, "Panel tracks defaultAudioSink with PwObjectTracker")
+    compare(trackers[0].objects.length, 1)
+    compare(trackers[0].objects[0].name, sink.name)
+
+    Pipewire.defaultAudioSink = alsaDefaultSink()
+    compare(p.connectedBluetoothAudio, false)
+
+    Bluetooth.devices = { values: [{ name: "AirPods Pro", address: "AA:BB:CC:DD:EE:FF", connected: true, paired: true }] }
+    Pipewire.nodes = { values: [btDefaultSink()] }
+    compare(p.connectedBluetoothAudio, true)
+  }
+
+  function test_audio_protection_blocks_auto_scan_and_allows_override() {
+    var p = makePanel()
+    Pipewire.defaultAudioSink = btDefaultSink()
+
+    p.opened = true
+    wait(50)
+    compare(mockAdapter.discovering, false, "opening with BT audio connected keeps discovery off")
+    compare(p.scanActionVisible, true, "scan action is visible while audio is protected")
+    compare(p.heroStatusText, "bluetooth.audioProtected")
+
+    p.startForcedDiscovery()
+    compare(p.forcedDiscovery, true)
+    compare(p.owesDiscoveryStop, true)
+    compare(mockAdapter.discovering, true, "Scan anyway starts discovery")
+    compare(p.heroStatusText, "bluetooth.scanning")
+  }
+
+  function test_audio_connecting_mid_scan_stops_discovery() {
+    var p = makePanel()
+    Pipewire.defaultAudioSink = alsaDefaultSink()
+
+    p.opened = true
+    tryCompare(mockAdapter, "discovering", true, 500)
+    compare(p.owesDiscoveryStop, true)
+
+    Pipewire.defaultAudioSink = btDefaultSink()
+    compare(mockAdapter.discovering, false, "new BT audio sink stops automatic discovery")
+  }
+
+  function test_manual_stop_suppresses_retry_until_close() {
+    var p = makePanel()
+    Pipewire.defaultAudioSink = btDefaultSink()
+
+    p.opened = true
+    p.startForcedDiscovery()
+    compare(mockAdapter.discovering, true)
+
+    p.stopForcedDiscovery()
+    compare(p.forcedDiscovery, false)
+    compare(p.discoveryStoppedForSession, true)
+    compare(mockAdapter.discovering, false)
+
+    // Even if the BT sink disappears in the same panel session, retry stays off.
+    Pipewire.defaultAudioSink = alsaDefaultSink()
+    wait(50)
+    compare(mockAdapter.discovering, false, "manual stop stays suppressed even after sink disappears")
+
+    // A late StartDiscovery confirmation while manually stopped is immediately cancelled.
+    p.owesDiscoveryStop = true
+    mockAdapter.discovering = true
+    compare(mockAdapter.discovering, false, "late confirmation is stopped after manual stop")
+
+    // Closing resets session state; reopening without audio restarts auto discovery.
+    p.opened = false
+    compare(p.forcedDiscovery, false)
+    compare(p.discoveryStoppedForSession, false)
+
+    p.opened = true
+    tryCompare(mockAdapter, "discovering", true, 500)
+  }
+
+  function test_sibling_override_survives_late_confirmation() {
+    // Model BlueZ delaying confirmation: setting discovering = true doesn't
+    // happen synchronously until we flip mockAdapter.discovering = true below.
+    var panelA = makePanel()
+    var panelB = makePanel()
+    Pipewire.defaultAudioSink = btDefaultSink()
+
+    // Panel A starts a forced scan and owns the pending stop debt, then closes
+    // before BlueZ confirms StartDiscovery.
+    panelA.opened = true
+    panelA.forcedDiscovery = true
+    panelA.owesDiscoveryStop = true
+    panelA.opened = false
+    compare(panelA.forcedDiscovery, false)
+    compare(panelA.owesDiscoveryStop, true)
+
+    // Panel B opens and explicitly chooses Scan anyway before BlueZ confirms.
+    panelB.opened = true
+    panelB.forcedDiscovery = true
+    panelB.owesDiscoveryStop = true
+
+    // BlueZ now confirms the pending StartDiscovery.
+    mockAdapter.discovering = true
+    compare(mockAdapter.discovering, true, "closed panel A must not cancel panel B's Scan anyway override")
+    compare(panelA.owesDiscoveryStop, false, "panel A transfers stop ownership to panel B")
+    compare(panelB.owesDiscoveryStop, true, "panel B retains stop ownership")
+  }
+
+  function test_sibling_without_override_stops_late_confirmation() {
+    var panelA = makePanel()
+    var panelB = makePanel()
+    Pipewire.defaultAudioSink = btDefaultSink()
+
+    panelA.opened = true
+    panelA.forcedDiscovery = true
+    panelA.owesDiscoveryStop = true
+    panelA.opened = false
+
+    // Panel B opens while audio is protected and does NOT override.
+    panelB.opened = true
+    compare(panelB.forcedDiscovery, false)
+
+    // BlueZ confirms the pending StartDiscovery; audio must still be protected.
+    mockAdapter.discovering = true
+    compare(mockAdapter.discovering, false, "late confirmation is stopped when open sibling has no override")
+    compare(panelA.owesDiscoveryStop, false, "panel A handed off stop ownership")
+  }
+}
+EOF
+
+output=$(HOME="$qml_tmp/home" QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software \
+  "$qml_test_runner" -import "$qml_tmp" -input "$qml_tmp/tst_bluetooth_discovery.qml" -o -,txt 2>&1) ||
+  fail "Bluetooth Panel.qml discovery behavior tests pass" "$output"
+printf '%s\n' "$output" | sed -n '/^Totals:/p'
+pass "Bluetooth Panel.qml protects active audio, handles forced scan/manual stop/close reset, and preserves sibling override on late confirmation"
