@@ -2,6 +2,18 @@
 
 set -o pipefail
 
+# SSH commands and cron can reach the packaged CLI without a login shell.
+# Keep root's PATH free of user shims and leave an existing session alone.
+if (( EUID != 0 )) && [[ -z ${OMARCHY_PATH:-} && ${BASH_SOURCE[0]} -ef /usr/bin/omarchy ]]; then
+  source /usr/share/omarchy/default/bash/env-bootstrap || exit 1
+
+  # The router looks for commands beside itself, even after PATH changes.
+  # Keep the packaged `omarchy dev unlink` reachable if the checkout moved.
+  if [[ $OMARCHY_PATH != "/usr/share/omarchy" && -f $OMARCHY_PATH/bin/omarchy && -x $OMARCHY_PATH/bin/omarchy ]]; then
+    exec "$OMARCHY_PATH/bin/omarchy" "$@"
+  fi
+fi
+
 OMARCHY_BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 OMARCHY_SYSTEM_BIN_DIR="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
 OMARCHY_PACKAGED_BIN_DIR="${OMARCHY_PACKAGED_BIN_DIR:-/usr/share/omarchy/bin}"
