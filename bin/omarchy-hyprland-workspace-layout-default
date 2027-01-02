@@ -37,7 +37,7 @@ case $1 in
     ;;
 esac
 
-mkdir -p "$MODES_DIR"
+mkdir -p "$MODES_DIR" || exit 1
 
 # A workspace with windows on it keeps the layout it has, so changing the
 # default never rearranges work in progress: it is saved as that workspace's
@@ -75,21 +75,21 @@ fi
 
 while read -r workspace; do
   [[ -n $workspace && ! -f $MODES_DIR/$workspace.lua ]] || continue
-  current=$(omarchy-hyprland-workspace-layout-current "$workspace")
+  current=$(omarchy-hyprland-workspace-layout-current "$workspace") || exit 1
   if [[ $current != "$1" ]]; then
-    printf 'o.workspace_mode({ workspace = "%s", mode = "%s" })\n' "$workspace" "$current" >"$MODES_DIR/$workspace.lua"
+    printf 'o.workspace_mode({ workspace = "%s", mode = "%s" })\n' "$workspace" "$current" >"$MODES_DIR/$workspace.lua" || exit 1
   fi
 done <<<"$busy"
+
+# Saved even for dwindle, so the choice also wins over a layout set in the
+# user's own looknfeel. Only drop empty workspace overrides once the new default is saved.
+printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$DEFAULT_FILE" || exit 1
 
 for mode_file in "$MODES_DIR"/[0-9]*.lua; do
   [[ -f $mode_file ]] || continue
   workspace=$(basename "$mode_file" .lua)
-  grep -qx -- "$workspace" <<<"$busy" || rm -f "$mode_file"
+  grep -qx -- "$workspace" <<<"$busy" || rm -f "$mode_file" || exit 1
 done
-
-# Saved even for dwindle, so the choice also wins over a layout set in the
-# user's own looknfeel. Workspaces given a layout with Super + L keep theirs.
-printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$DEFAULT_FILE"
 
 omarchy-restart-hyprctl
 omarchy-shell -q omarchy.workspaces refresh

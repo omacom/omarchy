@@ -211,6 +211,20 @@ cmp -s "$modes_dir/default.lua" "$tmpdir/default.before" || fail "an unreadable 
 pass "an unreadable client list leaves the saved layouts alone"
 printf '[]\n' >"$fake/clients.json"
 
+# A failed default write must leave the empty workspace's override in place.
+mv "$modes_dir/default.lua" "$tmpdir/previous.lua"
+mkdir "$modes_dir/default.lua"
+reset_logs
+if run omarchy-hyprland-workspace-layout-default scrolling 2>/dev/null; then
+  fail "a default that could not be written is not reported as saved"
+fi
+if [[ ! -f $modes_dir/2.lua || -s $fake/commands.log ]] || grep -qvxF 'workspaces -j' "$fake/hyprctl.log"; then
+  fail "a failed default write keeps the override without reloading or notifying"
+fi
+rmdir "$modes_dir/default.lua"
+mv "$tmpdir/previous.lua" "$modes_dir/default.lua"
+pass "a failed default write keeps existing workspace layouts"
+
 # A failed workspace query changes nothing, rather than taking every saved
 # layout for an empty workspace's.
 printf 'o.workspace_mode({ workspace = "2", mode = "dwindle" })\n' >"$modes_dir/2.lua"
