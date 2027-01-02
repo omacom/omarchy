@@ -13,7 +13,7 @@ Built-in collectors live in the compiled Go core in [`cmd/omarchy-agents/`](../c
     - `--limits-only` (the panel's near-limit refresh) reuses a local scan for `LimitsOnlyReuseSeconds = 900`, but asks for limits like a normal run.
     - `--force` (a person pressing refresh) reuses nothing.
 - The single JSON record (matching [The record](#the-record)) is printed on stdout. Diagnostics go to stderr and never carry a credential.
-- A collector never writes to an agent's own files. Credentials are only read, and a token is refreshed only where the agent's own CLI does the same under its lock, never by rewriting another harness's store.
+- A collector never writes to an agent's own files. Credentials are only read, and any token or status-cache refresh (such as Devin's `user_status.*.bin`) is performed only by invoking the agent's own CLI (or under its lock), never by rewriting another harness's store.
 
 ## The Go core (`cmd/omarchy-agents/usage`)
 

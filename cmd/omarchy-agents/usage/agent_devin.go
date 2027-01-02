@@ -1,10 +1,13 @@
 package usage
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -12,13 +15,16 @@ import (
 )
 
 const (
-	devinAuthHelp          = "Run `devin auth login` so Devin can record its quota."
-	devinRefreshHelp       = "Devin hasn't recorded its quota since it was signed in. Start Devin to refresh it."
-	devinLimitsCurrentSecs = 900.0
-	devinEarliestEpoch     = 946_684_800.0
-	devinLatestEpoch       = 4_102_444_800.0
-	devinSignInAllowance   = 30.0
+	devinAuthHelp            = "Run `devin auth login` so Devin can record its quota."
+	devinRefreshHelp         = "Devin hasn't recorded its quota since it was signed in. Start Devin to refresh it."
+	devinLimitsCurrentSecs   = 900.0
+	devinRefreshCooldownSecs = devinLimitsCurrentSecs
+	devinEarliestEpoch       = 946_684_800.0
+	devinLatestEpoch         = 4_102_444_800.0
+	devinSignInAllowance     = 30.0
 )
+
+var devinRefreshTimeout = 10 * time.Second
 
 var devinTeamsTier = map[int64]string{
 	1: "Teams", 2: "Pro", 3: "Enterprise Saas", 4: "Hybrid", 5: "Enterprise Self Hosted",
@@ -282,13 +288,99 @@ func devinParseUserStatus(payload []byte) (string, []map[string]any) {
 	return tier, limits
 }
 
-func devinReadQuota() map[string]any {
-	var signedInAt float64
-	hasSignedIn := false
-	if info, err := os.Stat(devinCredentialsPath()); err == nil {
-		signedInAt = float64(info.ModTime().UnixNano()) / 1e9
-		hasSignedIn = true
+func devinSignInTime() (float64, bool) {
+	info, err := os.Stat(devinCredentialsPath())
+	if err != nil || info.IsDir() {
+		return 0, false
 	}
+	return float64(info.ModTime().UnixNano()) / 1e9, true
+}
+
+func devinRefreshStatePath() string {
+	root, err := CacheRoot()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(root, "devin-refresh.json")
+}
+
+func devinRefreshInCooldown(signedInAt float64) bool {
+	p := devinRefreshStatePath()
+	if p == "" {
+		return false
+	}
+	state := ReadJSON(p)
+	rawAt, ok := state["signedInAt"].(float64)
+	if !ok || math.Abs(rawAt-signedInAt) >= 1e-6 {
+		return false
+	}
+	attemptedAt, aOK := devinEpochSeconds(state["attemptedAt"])
+	if !aOK {
+		return false
+	}
+	age := float64(time.Now().UnixNano())/1e9 - attemptedAt
+	return age >= 0 && age < devinRefreshCooldownSecs
+}
+
+func devinRecordRefreshAttempt(signedInAt float64) {
+	p := devinRefreshStatePath()
+	if p == "" {
+		return
+	}
+	if err := WriteJSON(p, map[string]any{
+		"signedInAt":  signedInAt,
+		"attemptedAt": float64(time.Now().UnixNano()) / 1e9,
+	}); err != nil {
+		Warn("could not write the refresh state (" + err.Error() + ")")
+	}
+}
+
+func devinShouldRefreshQuota(force, limitsOnly bool) bool {
+	if force {
+		return true
+	}
+	return limitsOnly && os.Getenv("OMARCHY_AGENT_PANEL_OPEN") != "0"
+}
+
+// devinRefreshUserStatusCache triggers a one-shot CLI startup so Devin refreshes
+// user_status.*.bin. Returns true whenever the subprocess ran to completion
+// (regardless of exit code, since devin ls with closed stdin may exit non-zero
+// after fetching startup status), and false when skipped, failed to start, or
+// timed out.
+func devinRefreshUserStatusCache(force bool) bool {
+	if os.Getenv("DEVIN_CACHE_DIR") != "" {
+		return false
+	}
+	signedInAt, ok := devinSignInTime()
+	if !ok {
+		return false
+	}
+	devin, err := exec.LookPath("devin")
+	if err != nil {
+		return false
+	}
+	if !force && devinRefreshInCooldown(signedInAt) {
+		return false
+	}
+	devinRecordRefreshAttempt(signedInAt)
+	ctx, cancel := context.WithTimeout(context.Background(), devinRefreshTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, devin, "--process-model=in-process", "ls")
+	err = cmd.Run()
+	if ctx.Err() != nil {
+		return false
+	}
+	if err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			return false
+		}
+	}
+	return true
+}
+
+func devinReadQuota() map[string]any {
+	signedInAt, hasSignedIn := devinSignInTime()
 	var statePath string
 	var stateCurrent, statePrevious []string
 	if hasSignedIn {
@@ -414,6 +506,14 @@ func collectDevin(opts CollectOptions) map[string]any {
 
 	quota := devinReadQuota()
 	signedIn := fileExists(devinCredentialsPath())
+	quotaStale := quota != nil && quota["limitsStale"] == true
+	if signedIn && (opts.Force || quota == nil || quotaStale) && devinShouldRefreshQuota(opts.Force, opts.LimitsOnly) {
+		if devinRefreshUserStatusCache(opts.Force) {
+			if refreshed := devinReadQuota(); refreshed != nil {
+				quota = refreshed
+			}
+		}
+	}
 	inUse := Number(stats["totalPrompts"]) > 0 || hasModelUsage(stats)
 	local := inUse || Number(stats["totalSessions"]) > 0
 	hasQuotaLimits := quota != nil && len(sliceOfMaps(quota["limits"])) > 0
