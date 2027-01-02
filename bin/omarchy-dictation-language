@@ -297,6 +297,11 @@ pack_installed_for_code() {
 }
 
 plugin_present() {
+  if [[ -n ${OMARCHY_DICTATION_TINYASR_PLUGIN+x} ]]; then
+    [[ -n $OMARCHY_DICTATION_TINYASR_PLUGIN && -r $OMARCHY_DICTATION_TINYASR_PLUGIN ]] ||
+      omarchy-pkg-present omarchy-dictation-tinyasr
+    return
+  fi
   [[ -r /usr/lib/omarchy-speech/dictate-tinyasr.so || -r /usr/lib/omarchy-dictation/dictate-tinyasr.so || -r /usr/lib/dictate-tinyasr.so ]] ||
     omarchy-pkg-present omarchy-dictation-tinyasr
 }

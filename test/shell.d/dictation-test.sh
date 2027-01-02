@@ -532,6 +532,7 @@ export OMARCHY_TINYASR_MANIFEST_URL="file://$tiny_fixtures/models.json"
 export OMARCHY_TINYASR_VERSION=10
 export OMARCHY_DICTATION_SYSTEM_DIR="$tiny_sys"
 export OMARCHY_DICTATION_SPEECH_DIR="$tiny_speech"
+export OMARCHY_DICTATION_TINYASR_PLUGIN=""
 export XDG_DATA_HOME="$tiny_data"
 export XDG_CACHE_HOME="$tiny_cache"
 
