@@ -1,13 +1,13 @@
 # Capturi de ecran și înregistrare
 
-Tot ce poți captura de pe ecran depinde de tasta `Print Screen`. O singură tastă face o fotografie, iar modificatorii fac o înregistrare, aleg o culoare sau extrag textul dintr-o regiune. Dacă tastatura ta nu are deloc o tastă `Print Screen`, `Super + Ctrl + Alt + C` face aceeași captură de ecran, iar `Super + Ctrl + C` deschide tot setul sub formă de meniu.
+Tot ce poți captura de pe ecran depinde de tasta `Print Screen`. Tasta singură face o fotografie, iar combinațiile cu modificatori fac o înregistrare, aleg o culoare sau extrag textul dintr-o regiune. Dacă tastatura ta nu are deloc o tastă `Print Screen`, `Super + Ctrl + Alt + C` face aceeași captură de ecran, iar `Super + Ctrl + C` deschide tot setul ca meniu.
 
 | Tastă rapidă | Funcție |
 | ------ | -------- |
 | `Print Screen` | Captură de ecran |
 | `Super + Ctrl + Alt + C` | Captură de ecran |
 | `Alt + Print Screen` | Înregistrare ecran (sau oprește înregistrarea în curs) |
-| `Super + Shift + Ctrl + Alt + C` | Înregistrare ecran fără sunet, fără meniu (apasă din nou pentru a opri) |
+| `Super + Shift + Ctrl + Alt + C` | Înregistrare ecran fără audio, sărind peste meniu (apasă din nou ca să oprești) |
 | `Super + Print Screen` | Selector de culoare |
 | `Super + Ctrl + Print Screen` | Extrage textul dintr-o regiune |
 | `Super + Ctrl + C` | Meniu de captură |
@@ -15,24 +15,24 @@ Tot ce poți captura de pe ecran depinde de tasta `Print Screen`. O singură tas
 
 ## Capturi de ecran
 
-Apasă `Print Screen` (sau `Super + Ctrl + Alt + C`), iar Omasnap, instrumentul de capturi de ecran al Omarchy, capturează monitorul focalizat înainte să apară suprapunerea sa, astfel încât nimic nu se mișcă sub tine în timp ce țintești. Trage o regiune cu formă liberă, dă clic pe o fereastră pentru a o captura sau dă clic pe spațiul liber pentru a captura întregul monitor. Apasă `S` înainte de a desena pentru a captura o regiune cu derulare. Te-ai răzgândit? Apasă din nou aceeași tastă pentru a închide Omasnap.
+Apasă `Print Screen` (sau `Super + Ctrl + Alt + C`), iar Omasnap, instrumentul de capturi de ecran din Omarchy, capturează monitorul focalizat înainte să apară suprapunerea lui, așa că nimic nu se mișcă sub tine cât timp țintești. Trage o regiune cu formă liberă, dă clic pe o fereastră ca s-o capturezi sau dă clic pe spațiul liber ca să capturezi întregul monitor. Apasă `S` înainte să desenezi ca să capturezi o regiune cu derulare. Te-ai răzgândit? Apasă aceeași tastă din nou ca să închizi Omasnap.
 
-După ce selectezi o zonă, Omasnap salvează captura, o copiază în clipboard și afișează o notificare cu miniatura sa, la fel ca o înregistrare de ecran salvată. Alege Open pentru a vedea captura salvată în vizualizatorul de imagini sau Edit pentru a o adnota.
+După ce selectezi o zonă, Omasnap salvează captura, o copiază în clipboard și afișează o notificare cu miniatura ei, la fel cum face o înregistrare de ecran salvată. Alege Deschide ca să vezi captura salvată în vizualizatorul de imagini sau Editează ca s-o adnotezi.
 
-Editorul de adnotări poate desena săgeți, linii, forme, evidențieri, marcaje numerotate, text și mascări sigure. De asemenea, poate decupa sau tăia o parte a imaginii, îi poate extrage textul și poate adăuga un fundal. În editor, apasă `Return` pentru a copia și salva PNG-ul finalizat, `Ctrl + C` pentru a-l copia fără a-l salva sau `Ctrl + S` pentru a-l salva fără a-l copia.
+Editorul de adnotări poate desena săgeți, linii, forme, evidențieri, marcaje numerotate, text și redactări sigure. Poate, de asemenea, să decupeze sau să taie o parte din imagine, să-i extragă textul și să adauge un fundal. În editor, apasă `Return` pentru a copia și salva PNG-ul finalizat, `Ctrl + C` pentru a-l copia fără salvare sau `Ctrl + S` pentru a-l salva fără copiere.
 
-Capturile de ecran salvate ajung implicit în `~/Pictures/Screenshots`, cu un nume precum `screenshot-2026-08-13_14-22-05-firefox.png`. Setează variabila de mediu `OMASNAP_SCREENSHOT_DIR` pentru a folosi un alt director. Vezi [întrebările frecvente](51-faq.md) pentru informații despre unde se pun variabilele de mediu. Omasnap creează directorul atunci când salvează prima captură. Setează `[output] autosave = false` în `~/.config/omasnap/omasnap.conf` pentru a dezactiva salvarea automată; capturile sunt atunci doar copiate și afișate într-o previzualizare timp de 7 secunde, pe care o poți menține pe ecran cu butonul său de fixare sau cu `Ctrl + P`.
+Capturile de ecran salvate ajung implicit în `~/Pictures/Screenshots`, cu un nume precum `screenshot-2026-08-13_14-22-05-firefox.png`. Setează variabila de mediu `OMASNAP_SCREENSHOT_DIR` ca să folosești alt director. Vezi [întrebările frecvente](51-faq.md) pentru unde se pun variabilele de mediu. Omasnap creează directorul când salvează prima captură. Setează `[output] autosave = false` în `~/.config/omasnap/omasnap.conf` ca să dezactivezi salvarea automată; capturile sunt atunci doar copiate și afișate într-o previzualizare timp de 7 secunde, pe care o poți păstra pe ecran cu butonul ei de fixare sau cu `Ctrl + P`.
 
-Din terminal, `omarchy screenshot` deschide aceeași suprapunere și îi poți alege modul de pornire: `omarchy capture screenshot region`, `windows`, `fullscreen` sau `scroll`. Un al doilea argument, `copy` sau `save`, trimite captura direct către destinația respectivă. Pentru a edita înainte de generare, folosește `omarchy screenshot --editor=overlay` pentru un editor pe tot ecranul sau `omarchy screenshot --editor=window` pentru o fereastră separată.
+Din terminal, `omarchy screenshot` deschide aceeași suprapunere și îi poți alege modul de pornire: `omarchy capture screenshot region`, `windows`, `fullscreen` sau `scroll`. Un al doilea argument, `copy` sau `save`, trimite captura direct la destinația respectivă. Ca să editezi înainte de ieșire, folosește `omarchy screenshot --editor=overlay` pentru un editor pe tot ecranul sau `omarchy screenshot --editor=window` pentru o fereastră separată.
 
-### Controlarea selectorului de la tastatură
+### Conducerea selectorului de la tastatură
 
 Cât timp selecția este afișată, nu trebuie să folosești deloc mouse-ul:
 
 | Tastă | Funcție |
 | --- | -------- |
-| `S` | Comută modul de regiune cu derulare |
-| `Super + Arrow keys` | Deplasare între ferestre în modul Fereastră |
+| `S` | Comută modul regiune cu derulare |
+| `Super + Arrow keys` | Deplasează-te printre ferestre în modul Fereastră |
 | `Return` | Capturează fereastra evidențiată |
 | `Ctrl + A` | Capturează întregul monitor focalizat |
 | `R` | Restaurează ultima regiune desenată în această sesiune |
@@ -42,59 +42,70 @@ Aceste combinații există doar cât timp Omasnap este deschis, așa că nu pot 
 
 ## Înregistrarea ecranului
 
-`Alt + Print Screen` deschide _Trigger > Capture > Screenrecord_, care te întreabă ce vrei pe coloana sonoră: fără sunet, sunet de pe desktop, desktop plus microfon sau desktop plus microfon plus cameră web. Ultima opțiune apare doar dacă ai într-adevăr o cameră conectată. Alege una, iar selectorul de înregistrare al Omarchy te lasă să tragi o regiune sau să dai clic pe o fereastră ori pe un monitor. Pentru a sări peste meniu și a înregistra imediat fără sunet, apasă `Super + Shift + Ctrl + Alt + C`.
+`Alt + Print Screen` deschide _Trigger > Captură > Înregistrare ecran_, care te întreabă ce vrei pe coloana sonoră: fără audio, audio de pe desktop, desktop plus microfon sau desktop plus microfon plus webcam. Ultima opțiune apare doar dacă ai, într-adevăr, o cameră conectată. Alege una, iar selectorul de înregistrare din Omarchy te lasă să tragi o regiune sau să dai clic pe o fereastră sau pe un monitor. Ca să sari peste meniu și să înregistrezi imediat fără audio, apasă `Super + Shift + Ctrl + Alt + C`.
 
-Rezultatul este un MP4 în `~/Videos`, numit `screenrecording-2026-08-13_14-22-05.mp4`. Setează `OMARCHY_SCREENRECORD_DIR` pentru a schimba acest lucru, dar reține că, spre deosebire de directorul pentru capturi de ecran, acesta trebuie să existe deja, altfel înregistrarea refuză să pornească.
+Rezultatul este un MP4 în `~/Videos`, numit `screenrecording-2026-08-13_14-22-05.mp4`. Setează `OMARCHY_SCREENRECORD_DIR` ca să schimbi asta, dar reține că, spre deosebire de directorul pentru capturi de ecran, acesta trebuie să existe deja, altfel înregistrarea refuză să pornească.
 
-Înregistrarea rulează pe gpu-screen-recorder, care codifică pe GPU la 60fps și trece la CPU dacă trebuie. Tot ce este mai mare decât 4K este înregistrat la 4K, astfel încât fișierul să poată fi redat oriunde. Pe GPU-urile pe care nu le acceptă, cum ar fi cele Apple Silicon, Omarchy înregistrează în schimb cu wf-recorder.
+Înregistrarea rulează pe gpu-screen-recorder, care codifică pe GPU la 60fps și trece pe CPU dacă trebuie. Orice este mai mare de 4K este înregistrat la 4K, așa că fișierul se redă peste tot. Pe GPU-urile pe care nu le acceptă, cum sunt cele Apple Silicon, Omarchy înregistrează în schimb cu wf-recorder.
 
-În timp ce înregistrezi, în bara de sus apare un indicator mic. Dă clic pe el pentru a opri. Poți opri și apăsând din nou `Alt + Print Screen` sau folosind intrarea _Stop Screenrecording_ din _Trigger > Capture > Screenrecord_, care apare doar în timp ce ceva se înregistrează efectiv.
+Cât timp înregistrezi, în bara de sus apare un mic indicator. Dă clic pe el ca să oprești. Poți opri și cu `Alt + Print Screen` din nou sau cu intrarea _Oprește înregistrarea ecranului_ din _Trigger > Captură > Înregistrare ecran_, care apare doar cât timp ceva se înregistrează efectiv.
 
-La oprire, se face puțină ordine înainte de a ți se livra fișierul: primul cadru este eliminat, iar dacă există sunet, intensitatea sa este uniformizată (la -14 LUFS), iar pocnetul chiar de la început este dezactivat. Apoi apare o notificare cu o miniatură din înregistrare. Alege _Open_ pentru a reda fișierul în Omaview sau _Cut_ pentru a-l tăia în Omacut.
+Oprirea face puțină curățenie înainte să-ți dea fișierul: primul cadru este tăiat, iar dacă există audio, volumul lui este uniformizat (la -14 LUFS) și pocnetul de la chiar început este eliminat. Apoi apare o notificare cu o miniatură din înregistrare. Alege _Deschide_ ca să redai fișierul în Omaview sau _Taie_ ca să-l scurtezi în Omacut.
 
-### Suprapunerea camerei web
+### Taste rapide vizibile
 
-Când înregistrezi cu o cameră web, camera apare ca o fereastră portret fixată și decupată, în colțul din dreapta jos al scenei înregistrate. Dacă se află deasupra unui lucru de care ai nevoie, redimensioneaz-o din mers:
+Faci un screencast? Activează _Trigger > Comutare > Taste rapide vizibile activate_ (sau rulează `omarchy toggle visible-hotkeys`), iar fiecare tastă rapidă pe care o apeși apare pe ecran ca un rând de taste. Sunt afișate doar combinațiile cu `Super`, `Ctrl` sau `Alt`, niciodată ce tastezi, așa că o parolă nu va ajunge în înregistrare. _Taste rapide vizibile dezactivate_ din același loc o oprește din nou.
+
+### Suprapunerea webcam
+
+Când înregistrezi cu un webcam, camera apare ca o fereastră portret fixată și decupată, în colțul din dreapta jos al a ceea ce înregistrezi. Dacă stă peste ceva de care ai nevoie, redimensioneaz-o din mers:
 
 | Tastă rapidă | Funcție |
 | ------ | -------- |
-| `Super + Alt + [` | Micșorează suprapunerea camerei web |
-| `Super + Alt + ]` | Mărește suprapunerea camerei web |
+| `Super + Alt + [` | Micșorează suprapunerea webcam |
+| `Super + Alt + ]` | Mărește suprapunerea webcam |
 
-Există trei dimensiuni (mică, medie și mare), iar tastele rapide trec de la una la alta. Cea medie este implicită. Dimensiunile sunt proporționale cu înregistrarea, astfel încât camera ocupă aceeași porțiune din cadru indiferent dacă înregistrezi un monitor 1080p sau unul 6K. Iar dacă ai înregistrat o regiune, și nu un întreg ecran, suprapunerea se ancorează în colțul regiunii respective, nu în cel al monitorului, astfel încât rămâne în interiorul cadrului.
+Există trei dimensiuni (mică, medie și mare), iar tastele rapide trec de la una la alta. Medie este implicită. Sunt proporționale cu înregistrarea, așa că camera ocupă aceeași parte din cadru fie că înregistrezi un monitor 1080p, fie unul 6K. Iar dacă ai înregistrat o regiune, nu un întreg afișaj, suprapunerea se ancorează în colțul regiunii respective, nu al monitorului, așa că rămâne în interiorul capturii.
 
-O poți apela și direct cu `omarchy capture webcam resize small` sau `reset` pentru a reveni la dimensiunea medie.
+O poți apela și direct cu `omarchy capture webcam resize small` sau cu `reset` ca să revii la medie.
 
 ## Partajarea ecranului într-un apel
 
-Când apeși butonul de partajare dintr-un apel video, fie că este vorba despre Google Meet, Zoom, Teams sau Slack în browser ori ca aplicație web, Omarchy deschide propriul selector și te întreabă ce ar trebui să vadă cealaltă parte. Acesta urmează tema ta și arată o previzualizare a fiecărei opțiuni.
+Când apeși butonul de partajare într-un apel video, fie că e în Google Meet, Zoom, Teams sau Slack în browser sau ca aplicație web, Omarchy își deschide propriul selector și te întreabă ce ar trebui să vadă cealaltă parte. Îți urmează tema și afișează o previzualizare a fiecărei alegeri.
 
 1. Începe partajarea din apel, la fel cum ai face pe orice alt sistem.
-2. Alege ce să partajezi: unul dintre ecranele tale (aceasta este fila în care se deschide selectorul), o singură fereastră sau o regiune pe care o tragi.
+2. Alege ce să partajezi: unul dintre ecranele tale (aceasta este fila pe care se deschide selectorul), o singură fereastră sau o regiune pe care o tragi.
 3. Dă clic pe previzualizare. Un singur clic este suficient.
 
 Oprește partajarea din apelul în sine.
 
-Același selector apare și pentru orice altă aplicație care solicită să îți captureze ecranul.
+Același selector apare pentru orice altă aplicație care cere să-ți captureze ecranul.
 
 ## Text, coduri QR și culori
 
-`Super + Ctrl + Print Screen` selectează o regiune și pune textul din ea în clipboard. Acest lucru este prezentat în [extragerea de text](15-text-extraction-dictation.md#text-extraction).
+`Super + Ctrl + Print Screen` selectează o regiune și pune textul din ea în clipboard. Asta este acoperit în [extragerea textului](15-text-extraction-dictation.md#text-extraction).
 
-_Trigger > Capture > QR Code_ face același truc pentru codurile QR. Selectează regiunea în care se află codul, iar valoarea decodată ajunge în clipboard. Caută doar coduri QR, nu și alte coduri de bare.
+_Trigger > Captură > Cod QR_ face același truc pentru codurile QR. Selectează regiunea cu codul în ea, iar valoarea decodificată ajunge în clipboard. Caută doar coduri QR, nu alte coduri de bare.
 
-Valoarea decodată ajunge în clipboard și nicăieri altundeva. Nu este tipărită, nu apare în notificare și nu rămâne în [istoricul clipboardului](11-unified-clipboard-history.md#clipboard-history). Codurile QR conțin, în mod obișnuit, secrete, cum ar fi codul de configurare pentru autentificarea cu doi factori, iar nu vrei așa ceva într-un jurnal. Lipirea continuă să funcționeze foarte bine.
+Valoarea decodificată ajunge în clipboard și nicăieri altundeva. Nu este tipărită, nu este în notificare și nu rămâne în [istoricul clipboardului](11-unified-clipboard-history.md#clipboard-history). Codurile QR poartă în mod obișnuit secrete, cum este codul de configurare pentru autentificarea cu doi factori, și nu vrei asta într-un jurnal. Lipirea funcționează în continuare fără probleme.
 
-`Super + Print Screen` (sau _Trigger > Capture > Color_) transformă cursorul într-o pipetă. Dă clic pe orice de pe ecran, iar culoarea ajunge în clipboard. Apasă din nou tasta rapidă pentru a renunța fără a alege.
+`Super + Print Screen` (sau _Trigger > Captură > Culoare_) transformă cursorul într-o pipetă. Dă clic pe orice de pe ecran, iar culoarea ajunge în clipboard. Apasă tasta rapidă din nou ca să ieși fără să alegi.
 
 ## Transcodarea înainte de partajare
 
-O înregistrare de ecran 4K sau un HEIC brut de pe telefonul tău este adesea prea mare pentru a fi trimisă pur și simplu. `Super + Ctrl + .` (sau _Trigger > Transcode_) rezolvă acest lucru. Îți oferă un selector de fișiere cu căutare aproximativă în `~/Pictures` și `~/Videos`, apoi te întreabă ce format și ce dimensiune dorești.
+O înregistrare de ecran 4K sau un HEIC brut de pe telefon este adesea prea mare ca să-l trimiți pur și simplu. `Super + Ctrl + .` (sau _Trigger > Transcodare_) rezolvă asta. Îți oferă un selector de fișiere cu potrivire aproximativă peste `~/Pictures` și `~/Videos`, apoi îți cere un format și o dimensiune.
 
-Imaginile devin jpg sau png la calitate ridicată, medie sau scăzută, ceea ce limitează lățimea la 3160, 2160 și 1080 pixeli. Videoclipurile devin mp4 sau un gif animat la 4k, 1080p sau 720p. Fișierul convertit este scris lângă original, cu rezoluția în nume (`demo-1080p.mp4`), iar calea este copiată în clipboard ca URI de fișier, astfel încât să o poți lipi direct într-o aplicație care acceptă fișiere depuse prin tragere.
+Imaginile ajung la jpg sau png la mare, mediu sau mic, care limitează lățimea la 3160, 2160 și 1080 pixeli. Videoclipurile ajung la mp4 sau la un gif animat la 4k, 1080p sau 720p. Fișierul convertit este scris lângă original, cu rezoluția în nume (`demo-1080p.mp4`), iar calea este copiată în clipboard ca URI de fișier, așa că îl poți lipi direct într-o aplicație care acceptă fișiere trase peste ea.
 
-Funcționează și din terminal, dacă știi deja ce vrei: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. Există și `omarchy transcode ascii`, care transformă o imagine în artă ASCII. Acesta este, în mare, pentru [branding](42-branding.md).
+Funcționează și din terminal, dacă știi deja ce vrei: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. Există și `omarchy transcode ascii`, care transformă o imagine în ASCII art. Acesta este mai ales pentru [branding](42-branding.md).
 
-## Trimiterea către altă destinație
+### Mărirea și transcrierea
 
-După ce ai fișierul, `Super + Ctrl + S` deschide meniul Share și îl trimite către un alt dispozitiv din rețeaua ta prin LocalSend. Vezi [LocalSend](20-guis.md#localsend) pentru acest lucru.
+Alte două comenzi folosesc [modele locale](32-ai.md#local-models), așa că nimic nu părăsește mașina ta:
+
+- `omarchy media upscale photo.png --5k` mărește o imagine și o salvează lângă original. Configurează mai întâi modelul cu `omarchy models use best upscale`.
+- `omarchy media transcribe meeting.m4a` tipărește ce se spune într-o înregistrare sau într-un videoclip, iar `omarchy media transcribe talk.mp4 -o talk.srt` creează subtitrări. Configurează mai întâi modelul cu `omarchy models use best voice`.
+
+## Trimiterea undeva
+
+Odată ce ai fișierul, `Super + Ctrl + S` deschide meniul Partajare și îl trimite către alt dispozitiv din rețeaua ta prin LocalSend. Vezi [LocalSend](20-guis.md#localsend) pentru asta.

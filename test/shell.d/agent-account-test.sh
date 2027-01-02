@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 
 require_command jq
 require_command python3
@@ -191,7 +192,7 @@ export XDG_STATE_HOME="$test_tmp/state"
 # No test reaches the running shell, whatever PATH it runs with.
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 mkdir -p "$XDG_RUNTIME_DIR"
-export PATH="$pkg_bin:$mock_bin:$ROOT/bin:$PATH"
+export PATH="$pkg_bin:$mock_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$PATH"
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_NOTIFICATIONS="$notifications"
 export OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser"
@@ -387,7 +388,7 @@ system_bin="$test_tmp/system-bin"
 mkdir -p "$system_bin"
 ln -s /usr/bin/* "$system_bin/"
 rm -f "$system_bin/claude" "$system_bin/codex" "$system_bin/grok"
-cli_only_path="$mock_bin:$ROOT/bin:$system_bin"
+cli_only_path="$mock_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mv "$mock_bin/grok" "$test_tmp/grok-aside"
 PATH=$cli_only_path omarchy-agent-account-dispatch
 [[ -x $dispatchers/claude && -x $dispatchers/codex && ! -e $dispatchers/grok ]] ||
@@ -434,6 +435,14 @@ cp "$dispatchers"/{claude,grok} "$foreign/"
 mv "$mock_bin/grok" "$test_tmp/grok-aside"
 if PATH="$foreign/:$foreign:$cli_only_path" omarchy-install-ai-cli --check grok; then
   fail "another home's dispatcher doesn't make its CLI installed"
+fi
+# Nor is a shim mise has no active version for.
+mkdir -p "$test_tmp/mise/shims"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/mise/shims/mise"
+chmod +x "$test_tmp/mise/shims/mise"
+ln -s mise "$test_tmp/mise/shims/grok"
+if PATH="$test_tmp/mise/shims:$cli_only_path" omarchy-install-ai-cli --check grok; then
+  fail "a dead mise shim doesn't make its CLI installed"
 fi
 PATH="$foreign/:$foreign:$cli_only_path" omarchy-agent-account-dispatch grok
 [[ ! -e $dispatchers/grok ]] || fail "another home's dispatcher doesn't get a CLI a dispatcher"
@@ -575,6 +584,23 @@ OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-threshold 90 >/dev/null
 if omarchy-agent-account-threshold claude soon >/dev/null 2>&1; then
   fail "threshold refuses anything but a percentage"
 fi
+check_threshold_help() {
+  local default_agent=$1
+  shift
+  OMARCHY_TEST_DEFAULT_AGENT=$default_agent omarchy-agent-account-threshold "$@" >"$test_tmp/threshold.out" 2>"$test_tmp/threshold.err" ||
+    fail "threshold $* exits 0 (default=${default_agent:-none})" "exit $? stderr=$(cat "$test_tmp/threshold.err")"
+  [[ $(<"$test_tmp/threshold.out") == "Usage: omarchy-agent-account-threshold [claude|codex|grok|agy] [percent]" && ! -s $test_tmp/threshold.err ]] ||
+    fail "threshold $* prints usage to stdout (default=${default_agent:-none})" "out=$(cat "$test_tmp/threshold.out") err=$(cat "$test_tmp/threshold.err")"
+}
+check_threshold_help "" --help
+check_threshold_help "" -h
+check_threshold_help claude --help
+check_threshold_help claude claude --help
+check_threshold_help claude claude 80 --help
+[[ $(jq -r .threshold "$accounts/claude.json") == 90 ]] || fail "threshold help leaves the configured threshold unchanged"
+if omarchy-agent-account-threshold claude -- --help >/dev/null 2>&1; then
+  fail "threshold stops looking for help at --"
+fi
 pass "threshold sets when an account is announced"
 
 omarchy-agent-account-use claude main >/dev/null
@@ -593,50 +619,19 @@ pass "remove forgets an added account without touching shared files"
 
 # A registry that can't be saved leaves the new login pending for recovery,
 # rather than in a home nothing can manage.
-STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a failed registration rolls the new home back to pending"
-import importlib.machinery, importlib.util, json, os, sys
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
-
-pending = state.begin("claude")
-(pending / ".claude.json").write_text(json.dumps({"oauthAccount": {"accountUuid": "u-stranded", "emailAddress": "stranded@example.com"}}))
-(pending / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "test-token"}}))
-
-def broken_save(provider, registry):
-  raise OSError("disk full")
-state.save = broken_save
-
-try:
-  state.register("claude", "Stranded", pending)
-except OSError:
-  pass
-else:
-  sys.exit("register should fail when the registry can't be saved")
-assert pending.is_dir(), "the login goes back to pending"
-assert not (state.accounts_root() / "claude" / "stranded").exists(), "no home is left outside the registry"
-# Remove the recoverable fixture before later tests.
-import shutil
-shutil.rmtree(pending)
-PY
-pass "a failed registration rolls the new home back to pending"
+run_agents_go_test ./accounts '^TestRegisterRollbackAndRecovery$' "a failed registration rolls the new home back to pending"
 
 # A settings cache whose settings aren't an object costs only the plan.
-STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a Grok settings cache of the wrong shape reads as no plan"
-import importlib.machinery, importlib.util, json, os, tempfile
-from pathlib import Path
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
-
-home = Path(tempfile.mkdtemp(dir=os.environ["HOME"]))
-(home / "auth.json").write_text(json.dumps({"https://auth.x.ai::client": {"user_id": "u-odd", "email": "odd@example.com"}}))
-(home / "settings_cache.json").write_text(json.dumps({"payload": json.dumps({"settings": "x"})}))
-found = state.grok_identity(home)
-assert found["plan"] == "" and found["email"] == "odd@example.com", found
-PY
+(
+  odd_home="$test_tmp/grok-odd-home"
+  odd_state="$test_tmp/grok-odd-state"
+  mkdir -p "$odd_home/.grok" "$odd_state"
+  printf '{"https://auth.x.ai::client":{"user_id":"u-odd","email":"odd@example.com"}}\n' >"$odd_home/.grok/auth.json"
+  printf '{"payload":"{\\"settings\\":\\"x\\"}"}\n' >"$odd_home/.grok/settings_cache.json"
+  found=$(HOME="$odd_home" XDG_STATE_HOME="$odd_state" omarchy-agent-account-state list grok)
+  [[ $(jq -r '.[0].accounts[0] | "\(.plan)|\(.email)"' <<<"$found") == "|odd@example.com" ]] ||
+    fail "a Grok settings cache of the wrong shape reads as no plan" "$found"
+)
 pass "a Grok settings cache of the wrong shape reads as no plan"
 
 # ------------------------------------------------------------ panel add flow
@@ -807,7 +802,7 @@ pass "an added account that can't be selected says so"
 lazy_data="$test_tmp/lazy-mise"
 lazy_bin="$test_tmp/lazy-bin"
 lazy_pkexec="$test_tmp/lazy-pkexec"
-lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/bin:$system_bin"
+lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mkdir -p "$lazy_bin" "$lazy_pkexec"
 for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser; do
   ln -s "$mock_bin/$helper" "$lazy_bin/$helper"
@@ -815,6 +810,7 @@ done
 ln -s /usr/bin/true "$lazy_bin/herdr"
 cat >"$lazy_bin/mise" <<SH
 #!/bin/bash
+[[ \${0##*/} == "mise" && \$1 == "which" ]] && exit 0
 echo "run codex \$1" >>"$test_tmp/lazy-log"
 exec "$mock_bin/codex" "\$@"
 SH
@@ -982,6 +978,85 @@ fi
 [[ -z $(ls -A "$accounts/claude/.pending") ]] || fail "cancelling leaves no half-made account"
 pass "cancelling a sign-in stops the login and cleans up"
 
+# ------------------------------------------------------- Claude's two sign-ins
+
+# The desktop app needs a sign-in of its own, so a first one says so up front
+# and its card becomes the way on to the app. An app that's already signed in
+# is only offered, and a sign-in that fails takes its own down.
+two="$test_tmp/two"
+mkdir -p "$two/bin"
+printf '#!/bin/bash\nexit 0\n' >"$two/bin/omarchy-pkg-present"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n[[ $1 != -p ]] || echo 7\n' >"$two/bin/omarchy-notification-send"
+printf '#!/bin/bash\nprintf "shell %%s\\n" "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n' >"$two/bin/omarchy-shell"
+chmod +x "$two/bin/"*
+first_sign_in() {
+  : >"$notifications"
+  mkdir -p "$two/$1/.claude" "$two/$1/.config/Claude"
+  [[ -z ${3:-} ]] || sqlite3 "$two/$1/.config/Claude/Cookies" "CREATE TABLE cookies (name TEXT); INSERT INTO cookies VALUES ('$3')"
+  env -u XDG_CONFIG_HOME HOME="$two/$1" XDG_STATE_HOME="$two/$1/state" PATH="$two/bin:$PATH" OMARCHY_TEST_LOGIN_UUID="$2" \
+    OMARCHY_TEST_LOGIN_EMAIL=two@example.com omarchy-agent-account-add --events claude </dev/null >/dev/null 2>&1
+}
+first_sign_in out u-two ajs_anonymous_id || fail "a first Claude sign-in with the app signed out finishes"
+[[ $(head -1 "$notifications") == "-p "* ]] && grep -q -- "^-r 7 .*--action .* omarchy-agent-desktop claude --action .* --cli$" "$notifications" ||
+  fail "the first sign-in's card becomes the way on to the desktop app" "$(cat "$notifications")"
+first_sign_in in u-two sessionKey || fail "a first Claude sign-in with the app signed in finishes"
+if grep -qE -- "^-p |^-r 7 " "$notifications"; then
+  fail "a desktop app that's signed in needs no second step" "$(cat "$notifications")"
+fi
+grep -q -- "^--sticky .*--action .* omarchy-agent-desktop claude --action .* --cli$" "$notifications" ||
+  fail "a signed-in desktop app is still offered beside the CLI" "$(cat "$notifications")"
+if first_sign_in failed ""; then fail "a sign-in that doesn't finish fails"; fi
+grep -q "^shell -q notifications dismissId 7$" "$notifications" || fail "a failed sign-in takes its card down" "$(cat "$notifications")"
+pass "a first Claude sign-in leads on to the desktop app's"
+
+# Grok has two apps, each with a sign-in of its own. The card offers the
+# ones still signed out, and opening one leaves a card for the other.
+grok_sign_in() {
+  : >"$notifications"
+  env -u XDG_CONFIG_HOME HOME="$two/$1" XDG_STATE_HOME="$two/$1/state" PATH="$two/bin:$PATH" \
+    omarchy-agent-account-add --events grok </dev/null >/dev/null 2>&1
+}
+build_signed_in() {
+  mkdir -p "$two/$1/.config/Cursor/User/globalStorage"
+  sqlite3 "$two/$1/.config/Cursor/User/globalStorage/state.vscdb" \
+    "CREATE TABLE ItemTable (key TEXT, value BLOB); INSERT INTO ItemTable VALUES ('cursorAuth/accessToken', 'token')"
+}
+bot_account() {
+  mkdir -p "$two/$1/.config/Grok Bot"
+  jq -n --argjson active "$2" '{"cursor-accounts": ({active: $active, accounts: {}} | tojson)}' >"$two/$1/.config/Grok Bot/sand-secrets.json"
+}
+mkdir -p "$two"/grok-{out,build,in}
+bot_account grok-out null
+grok_sign_in grok-out || fail "a first Grok sign-in with both apps signed out finishes"
+grep -q -- "^-r 7 .* omarchy-agent-grok-step cursor grok-bot --action .* omarchy-agent-grok-step grok-bot cursor --action .* --cli$" "$notifications" ||
+  fail "a first Grok sign-in leads on to both apps" "$(cat "$notifications")"
+build_signed_in grok-build
+grok_sign_in grok-build || fail "a first Grok sign-in with Grok Build signed in finishes"
+! grep -q "grok-step cursor" "$notifications" &&
+  grep -q -- "^-r 7 .* omarchy-agent-grok-step grok-bot --action .* --cli$" "$notifications" ||
+  fail "a Grok app that's signed in isn't offered" "$(cat "$notifications")"
+build_signed_in grok-in
+bot_account grok-in '"me"'
+grok_sign_in grok-in || fail "a first Grok sign-in with both apps signed in finishes"
+if grep -qE -- "^-p |^-r 7 " "$notifications"; then
+  fail "Grok apps that are signed in need no more steps" "$(cat "$notifications")"
+fi
+pass "a first Grok sign-in leads on to the apps still signed out"
+
+printf '#!/bin/bash\n[[ $1 != -p ]] || exit 1\necho "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n' >"$two/bin/omarchy-notification-send"
+grok_sign_in grok-retry && grep -q -- "^--sticky .*grok-step cursor grok-bot --action .*grok-step grok-bot cursor" "$notifications" ||
+  fail "a missed first notification still offers both Grok apps" "$(cat "$notifications")"
+first_sign_in claude-retry u-two && grep -qF "$(omarchy-i18n agents.appNeedsLogin "Claude Desktop")" "$notifications" ||
+  fail "a missed first notification still explains the Claude Desktop login" "$(cat "$notifications")"
+pass "desktop sign-in guidance survives a failed first notification"
+
+printf '#!/bin/bash\nexit 1\n' >"$two/bin/omarchy-notification-send"
+printf '#!/bin/bash\necho "$*"\n' >"$two/bin/omarchy-launch-app"
+chmod +x "$two/bin/omarchy-launch-app"
+[[ $(PATH="$two/bin:$PATH" omarchy-agent-grok-step cursor grok-bot) == "-- gtk-launch cursor.desktop" ]] ||
+  fail "Grok Build opens even when the Grok Bot notification fails"
+pass "a failed follow-up notification still opens the chosen Grok app"
+
 # ------------------------------------------------------------------ one account
 
 # With one account, the usage record keeps its limits at the top level, and
@@ -1125,26 +1200,7 @@ pass "a first sign-in installs the CLI and desktop app together, in the install 
 
   # A registry that can't be saved leaves the next primary's login in its own
   # home as well, so trying again still finds it.
-  STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a failed save while promoting keeps the next primary's login"
-import importlib.machinery, importlib.util, json, os
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
-
-def broken_save(provider, registry):
-  raise OSError("disk full")
-state.save = broken_save
-try:
-  state.remove("codex", "main")
-except OSError:
-  pass
-else:
-  raise SystemExit("remove should fail when the registry can't be saved")
-side = state.accounts_root() / "codex" / "side" / "auth.json"
-assert side.is_file(), "the next primary's own home keeps its login"
-assert json.loads(side.read_text())["tokens"]["account_id"] == "c-side"
-PY
+  run_agents_go_test ./accounts '^TestCodexPromoteSaveFailurePreservesLogin$' "a failed save while promoting keeps the next primary's login"
   omarchy-agent-account-remove codex main </dev/null >/dev/null
   [[ $(jq -r .tokens.account_id "$HOME/.codex/auth.json") == c-side && ! -e $accounts/codex/side ]] ||
     fail "removing the Codex primary moves the next account's login into ~/.codex"

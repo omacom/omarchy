@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=List available monospace fonts
+# omarchy:summary=List monospace fonts, installed or ready to download
 # omarchy:examples=omarchy font list | omarchy font set "CaskaydiaMono Nerd Font"
 
 # Dual-width fonts (spacing 90) are monospace too: their Latin glyphs are one
@@ -8,4 +8,5 @@
 {
   fc-list :spacing=100 -f "%{family[0]}\n"
   fc-list :spacing=90 -f "%{family[0]}\n"
+  cut -f1 "$OMARCHY_PATH/default/omarchy/fonts.tsv"
 } | grep -v -i -E 'emoji|signwriting|omarchy' | sort -u

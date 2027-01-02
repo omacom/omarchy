@@ -1,10 +1,10 @@
-# Pridobivanje besedila in narekovanje
+# Izvlečenje besedila in narekovanje
 
-Dva načina, kako dobiti besedilo brez tipkanja: izluščite ga iz česar koli na zaslonu ali ga izgovorite.
+Dva načina, kako do besedila brez tipkanja: izvlečeš ga iz česarkoli na zaslonu ali pa ga izgovoriš.
 
-### Pridobivanje besedila
+### Izvlečenje besedila
 
-Pritisnite `Super + Ctrl + Print Screen`, da izberete območje na zaslonu za pridobivanje besedila. Tesseract, odprtokodni pogon OCR (za prepoznavanje besedila), bo ta izbor nato hitro pretvoril v besedilo in ga odložil v odložišče. Nato samo pritisnite `Super + V`, da ga prilepite. Na voljo je tudi pod _Sprožilec > Zajem_ v meniju Omarchy, skupaj z ostalimi [orodji za zajem](14-screenshots-recording.md).
+Pritisni `Super + Ctrl + Print Screen`, da izbereš območje na zaslonu za izvlečenje besedila. Tesseract, odprtokodni pogon OCR (prepoznavanje besedila), bo nato izbor hitro pretvoril v besedilo in ga odložil v odložišče. Nato samo pritisneš `Super + V` za lepljenje. Na voljo je tudi pod _Sproži > Zajem_ v meniju Omarchy, skupaj s preostalimi [orodji za zajemanje](14-screenshots-recording.md).
 
 To je zelo uporabno za pobiranje naslovov iz nog slik ali telefonskih številk, vdelanih v naslove spletnih strani.
 
@@ -12,33 +12,32 @@ To je zelo uporabno za pobiranje naslovov iz nog slik ali telefonskih številk, 
 
 ### Narekovanje
 
-Držite `Right Alt` in govorite, in ko spustite, se narekovano besedilo prikaže v osredotočenem vnosnem polju. Ali pa pritisnite `Alt + Space`, da začnete narekovati, in znova, da prenehate.
+Drži `Right Alt` in govori, in narekovano besedilo se prikaže v osredotočenem vnosnem polju. Ali pa pritisni `Alt + Space`, da začneš narekovati, in znova, da končaš.
 
-Podprti so trije zaledni programi za narekovanje (programi, ki opravijo prepisovanje) in iste bližnjice delujejo z vsakim od njih. Enega izberete prek _Nastavitev > Privzete nastavitve > Narekovanje_ v meniju Omarchy. Izbira zalednega programa ga po potrebi namesti in nastavi kot privzetega za narekovanje.
+Podprta sta dva zaledna sistema za narekovanje (programa, ki izvajata prepisovanje), in z obema delujejo iste bližnjice. Enega izbereš prek _Nastavitev > Narekovanje > Pogon_ v meniju Omarchy. Izbira zalednega sistema ga po potrebi namesti in nastavi kot privzetega za narekovanje.
 
-| Zaledni program | Kako deluje | Nastavitve |
+| Zaledni sistem | Kako deluje | Nastavitve |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Privzet pri novih namestitvah, uporablja obdelavo v oblaku brez prenosov modelov za uporabo brez povezave | Lastno okno z nastavitvami, v katerem izberete obdelavo v oblaku ali lokalno obdelavo. Posodobljen ostaja z `omarchy update` |
-| [Voxtype](https://voxtype.io/) | Deluje na vašem računalniku. Naloži osnovni angleški model, ki zasede 150MB | Model spremenite z `voxtype setup model`, druge nastavitve pa v `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Deluje na vašem računalniku. Svoj govorni model prenese med nastavitvijo in deluje kot uporabniška storitev `hex.service` | Njegovo okno odprete z ikone v sistemski vrstici v zgornji vrstici ali tako, da zaženete `hex`, in v njem spremenite model in druge nastavitve |
+| [Superwhisper](https://superwhisper.com/) | Privzeti na svežih namestitvah v vseh drugih jezikih, kjer ga prvi pritisk na `Alt + Space` namesti (prenos velikosti 65MB). Uporablja obdelavo v oblaku brez prenosov modelov za delo brez povezave | Lastno okno z nastavitvami, v katerem izbereš obdelavo v oblaku ali lokalno obdelavo. Posodobljen ostaja z `omarchy update` |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Privzeti na svežih namestitvah v arabščini, kitajščini, nizozemščini, angleščini, francoščini, nemščini, grščini, italijanščini, japonščini, korejščini, poljščini, portugalščini, španščini in vietnamščini, in sam prepozna, katerega od njih govoriš. Deluje v celoti na tvojem računalniku, brez računa ali storitve v ozadju. Prenos velikosti 430MB, ter približno 440MB na Intel Panther Lake, kjer deluje na NPU. Odstrani tudi mašila, kot je »hm«, in napačne začetke | Nič ni treba nastaviti. Napiše vse naenkrat, ko končaš, ali sproti, medtem ko govoriš, z _Nastavitev > Narekovanje > V živo_. Imena v oknu, v katerega narekuješ, so zapisana pravilno, saj okno bere, medtem ko govoriš, ne da bi karkoli shranil ali poslal. Druga imena in izraze, ki jih zapiše napačno, navedi pod _Nastavitev > Narekovanje > Besede_, enega v vsako vrstico. Medtem ko posluša, se glasba in videoposnetki ustavijo, v zgornji vrstici se prikaže ikona mikrofona in sijaj sledi tvojemu glasu vzdolž spodnjega roba okna |
 
-Zaženite `omarchy default dictation`, da vidite, kateri je izbran.
+Zaženi `omarchy default dictation`, da vidiš, kateri je izbran.
 
-Nekaj stvari, ki jih morate vedeti o tipkah:
+Nekaj stvari, ki jih moraš vedeti o tipkah:
 
-- `Right Alt` zažene narekovanje tudi, ko ga uporabite skupaj z drugo modifikacijsko tipko, zato za bližnjice, ki potrebujejo Alt, uporabite `Left Alt`.
-- Pri razporeditvah tipkovnice, kjer je `Right Alt` AltGr, tudi kadar je takšna razporeditev ena od tistih, med katerimi preklapljate, ga za trenutek držite samega, da narekujete. AltGr, pritisnjen skupaj z drugo tipko, še vedno vtipka svoj znak.
-- Izbira Superwhisper onemogoči njegovo lastno bližnjico za držanje in njegov lastni preklop nastavi na `Ctrl + Alt + Space`, tako da ostane ločen od snemalnih tipk Omarchy. Superwhisper zahteva vsaj eno lastno snemalno bližnjico, njegova bližnjica za preklic pa ostane na voljo. V `~/.config/hypr/` ni potrebna nobena konfiguracija Superwhisper.
-- Če ste narekovanje nastavili, preden je `Alt + Space` postal privzet, imate morda še vedno `F9` za pritisni-in-govori ali `Super + Ctrl + X` za preklop narekovanja. Plošča agentov uporablja tudi `Super + Ctrl + X`. Če želite ti tipki sprostiti za aplikacije in ploščo, odstranite vse podedovane vezave za narekovanje pod _Nastavitev > Tipkovnica > Bližnjice na tipkovnici_.
+- `Right Alt` zažene narekovanje tudi, ko ga uporabiš skupaj z drugim modifikatorjem, zato za bližnjice, ki potrebujejo Alt, uporabi `Left Alt`.
+- Pri razporeditvah tipkovnice, kjer je `Right Alt` AltGr, tudi kadar je takšna razporeditev ena od tistih, med katerimi preklapljaš, ga za trenutek drži samega, da narekuješ. AltGr, pritisnjen skupaj z drugo tipko, še vedno vpiše njen znak.
+- Izbira Superwhisper onemogoči njegovo lastno bližnjico za držanje in njegov lastni preklop nastavi na `Ctrl + Alt + Space`, tako da ostane ločen od tipk za snemanje v Omarchyju. Superwhisper zahteva vsaj eno lastno bližnjico za snemanje, njegova bližnjica za preklic pa ostane na voljo. Konfiguracija za Superwhisper v `~/.config/hypr/` ni potrebna.
+- Če si narekovanje nastavil, preden je `Alt + Space` postal privzeti, imaš morda še vedno `F9` za govor ob pritisku ali `Super + Ctrl + X` za preklop narekovanja. Plošča z agenti prav tako uporablja `Super + Ctrl + X`. Da te tipke sprostiš za aplikacije in ploščo, odstrani vse podedovane vezave za narekovanje pod _Nastavitev > Tipkovnica > Bližnjice na tipkovnici_.
 
-Za lastne bližnjice in skripte uporabite `omarchy dictation start`, `omarchy dictation stop` in `omarchy dictation toggle`. Izbrani zaledni program poskrbi za snemanje in prepis.
+Za lastne bližnjice in skripte uporabi `omarchy dictation start`, `omarchy dictation stop` in `omarchy dictation toggle`. Izbrani zaledni sistem poskrbi za snemanje in prepisovanje.
 
-### Dodajanje drugega zalednega programa
+### Dodajanje drugega zalednega sistema
 
-Dodatni zaledni programi se lahko vključijo brez spreminjanja Omarchy:
+Dodatni zaledni sistemi se lahko vključijo brez spreminjanja Omarchyja:
 
-- Zagotovite izvedljivo datoteko z imenom `omarchy-dictation-<backend>` na `PATH`, ki sprejme `start`, `stop` in `toggle` ter se takoj vrne, ob neuspehu pa z neničelnim statusom. `stop` mora uspeti, kadar je ponudnik nedejaven ali ni na voljo.
-- Zagotovite `omarchy-install-dictation-<backend>` za nastavitev; zažene ga `omarchy default dictation <backend>`. Ponudnika konfigurira in po uspešni nastavitvi pokliče `omarchy-dictation-use <backend>`, kar ustavi prejšnji zaledni program in shrani izbiro.
-- Imena zalednih programov uporabljajo male črke, številke in vezaje.
-- Prek razširitve menija Omarchy dodajte vnos v meni Privzete nastavitve, ki pokliče ta izbirnik.
-- Neobvezna namizna integracija lahko živi v `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.
+- Zagotovi izvršljivo datoteko z imenom `omarchy-dictation-<backend>` na `PATH`, ki sprejme `start`, `stop` in `toggle`, se takoj vrne ter ob neuspehu vrne status, različen od nič. `stop` mora uspeti, ko je ponudnik nedejaven ali nedosegljiv.
+- Zagotovi `omarchy-install-dictation-<backend>` za nastavitev; `omarchy default dictation <backend>` ga zažene. Konfigurira ponudnika in po uspešni nastavitvi pokliče `omarchy-dictation-use <backend>`, ki ustavi prejšnji zaledni sistem in shrani izbiro.
+- Imena zalednih sistemov uporabljajo male črke, številke in vezaje.
+- Dodaj vnos v meni pod `setup.dictation.engine` prek razširitve menija Omarchy, da pokličeš ta izbirnik.
+- Izbirna namizna integracija lahko živi v `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.

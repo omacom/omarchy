@@ -65,6 +65,13 @@ wifi_attempts="$test_tmp/wifi-attempts"
 mkdir -p "$wifi_bin" "$wifi_root/install/user/first-run"
 echo 0 >"$wifi_attempts"
 
+cat >"$wifi_bin/systemctl" <<'SH'
+#!/bin/bash
+case "$*" in
+  "is-active --quiet NetworkManager.service") exit 0 ;;
+  *) exit 3 ;;
+esac
+SH
 cat >"$wifi_bin/nm-online" <<'SH'
 #!/bin/bash
 case "$*" in
@@ -92,7 +99,12 @@ cat >"$wifi_bin/omarchy-i18n" <<'SH'
 #!/bin/bash
 printf '%s\n' "$1"
 SH
+cat >"$wifi_bin/omarchy-notification-dismiss" <<'SH'
+#!/bin/bash
+printf 'dismiss %s\n' "$1" >>"$WIFI_LOG"
+SH
 chmod +x "$wifi_bin"/*
+printf 'printf "recovery-key\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user/first-run/disk-recovery-key.sh"
 printf 'printf "setup-agent\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user/first-run/setup-agent.hook"
 printf 'printf "setup-fingerprint\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user/first-run/setup-fingerprint.hook"
 
@@ -102,6 +114,50 @@ printf 'printf "setup-fingerprint\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user
   wait
 )
 
-[[ $(<"$wifi_log") == $'notify\nsleep 5\nsetup-agent\nsetup-fingerprint' ]] ||
-  fail "first-run wifi.sh backs off on immediate nm-online failure and runs hooks once online" "$(cat "$wifi_log")"
-pass "first-run wifi.sh backs off on immediate nm-online failure and runs hooks once online"
+[[ $(<"$wifi_log") == $'notify\nrecovery-key\nsleep 5\ndismiss firstRun.wifiTitle\nsetup-agent\nsetup-fingerprint\nrecovery-key' ]] ||
+  fail "first-run wifi.sh backs off on immediate nm-online failure, runs hooks once online, and keeps the recovery key on top" "$(cat "$wifi_log")"
+pass "first-run wifi.sh backs off on immediate nm-online failure, runs hooks once online, and keeps the recovery key on top"
+
+# On systemd-networkd hosts (such as Omarchy Cloud VMs without NetworkManager),
+# first-run waits for a default route even if DHCP arrives late and skips Wi-Fi setup.
+networkd_bin="$test_tmp/networkd-bin"
+networkd_log="$test_tmp/networkd.log"
+networkd_attempts="$test_tmp/networkd-attempts"
+mkdir -p "$networkd_bin"
+echo 0 >"$networkd_attempts"
+cat >"$networkd_bin/systemctl" <<'SH'
+#!/bin/bash
+case "$*" in
+  "is-active --quiet systemd-networkd.service") exit 0 ;;
+  *) exit 3 ;;
+esac
+SH
+cat >"$networkd_bin/ip" <<'SH'
+#!/bin/bash
+[[ $* == "route get 1.1.1.1" ]] || exit 2
+count=$(<"$WIFI_ATTEMPTS")
+count=$((count + 1))
+echo "$count" >"$WIFI_ATTEMPTS"
+(( count == 1 )) && exit 2
+printf '1.1.1.1 via 10.0.2.2 dev enp0s7 src 10.0.2.15\n'
+SH
+cat >"$networkd_bin/nm-online" <<'SH'
+#!/bin/bash
+printf 'unexpected-nm-online %s\n' "$*" >>"$WIFI_LOG"
+[[ $* == *"-t 86400"* ]] && exit 0
+exit 4
+SH
+for cmd in sleep omarchy-notification-send omarchy-i18n omarchy-notification-dismiss; do
+  cp "$wifi_bin/$cmd" "$networkd_bin/$cmd"
+done
+chmod +x "$networkd_bin"/*
+
+(
+  export PATH="$networkd_bin:$PATH" OMARCHY_PATH="$wifi_root" WIFI_LOG="$networkd_log" WIFI_ATTEMPTS="$networkd_attempts"
+  source "$ROOT/install/user/first-run/wifi.sh"
+  wait
+)
+
+[[ $(<"$networkd_log") == $'sleep 5\nsetup-agent\nsetup-fingerprint\nrecovery-key' ]] ||
+  fail "first-run wifi.sh waits for a networkd route and skips Wi-Fi prompt" "$(cat "$networkd_log")"
+pass "first-run wifi.sh waits for a networkd route and skips Wi-Fi prompt"

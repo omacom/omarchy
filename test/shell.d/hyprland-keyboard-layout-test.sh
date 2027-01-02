@@ -215,3 +215,38 @@ LUA
 )
 [[ $altgr_calls == "1" ]] || fail "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx" "got $altgr_calls calls"
 pass "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx"
+
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Only hotkeys are shown on screen, never typing"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local on_key, shown, down = nil, nil, {}
+hl = {
+  on = function(_, handler) on_key = handler end,
+  is_key_down = function(key) return down[key] == true end,
+  timer = function(run) hl.later = run end,
+  dispatch = function(event) shown = event end,
+  dsp = { event = function(data) return data end },
+}
+require("default.hypr.visible-hotkeys")
+
+local CODES = { Super_L = 133, Shift_L = 50, Control_R = 105, Alt_R = 108, Left = 113, a = 38, c = 54, p = 33, ampersand = 10 }
+local function key(name, state)
+  hl.later = nil
+  on_key(CODES[name], 0, state)
+  down[name], down[CODES[name]] = state == 1, state == 1
+  if hl.later then hl.later() end
+end
+local function press(...)
+  shown, down = nil, {}
+  for _, name in ipairs({ ... }) do key(name, 1) end
+  return shown
+end
+assert(press("Shift_L", "Super_L", "Left") == "omarchy-visible-hotkey Super Shift Left")
+key("Super_L", 0)
+assert(shown == "omarchy-visible-hotkey", "letting go of any of its keys is told")
+assert(press("a", "Control_R", "c") == "omarchy-visible-hotkey Ctrl c")
+key("a", 0)
+assert(shown == "omarchy-visible-hotkey Ctrl c", "letting go of another key is not")
+assert(press("Super_L", "ampersand") == "omarchy-visible-hotkey Super 1", "the number row goes by its digits")
+assert(not press("p") and not press("Shift_L", "p") and not press("Alt_R", "ampersand") and not press("Super_L"))
+LUA
+pass "Only hotkeys are shown on screen, never typing"

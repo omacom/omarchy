@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=Show the hotkeys you press on screen, for screencasts
+# omarchy:args=[toggle|on|off]
+# omarchy:examples=omarchy toggle visible-hotkeys | omarchy toggle visible-hotkeys off
+
+case ${1:-toggle} in
+toggle | on | off) omarchy-hyprland-toggle visible-hotkeys "${1:-toggle}" >/dev/null ;;
+*)
+  echo "Usage: omarchy-toggle-visible-hotkeys [toggle|on|off]" >&2
+  exit 1
+  ;;
+esac
+
+if omarchy-hyprland-toggle-enabled visible-hotkeys; then
+  omarchy-notification-send -u low -g 󰌌 "$(omarchy-i18n visibleHotkeys.on)"
+else
+  omarchy-notification-send -u low -g 󰌌 "$(omarchy-i18n visibleHotkeys.off)"
+fi

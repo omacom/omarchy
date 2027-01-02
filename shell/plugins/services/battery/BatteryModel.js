@@ -60,28 +60,46 @@ function parseUsage(text) {
   }
 }
 
+// Seconds since boot (CLOCK_BOOTTIME): advances through suspend, ignores clock steps.
+function parseUptime(text) {
+  var seconds = parseFloat(text)
+  return isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : -1
+}
+
 // `held` is what has been true since the last record and `now` what is true at
-// this one: { at, plugged, screenOn, level }, at in epoch seconds.
+// this one: { at, boot, plugged, screenOn, level }, with `at` in epoch seconds
+// and optional `boot` in CLOCK_BOOTTIME seconds from /proc/uptime.
 // Records further apart than maxGap span a suspend: the screen was off for
-// it, and it was on external power only if it was at both ends.
-function recordUsage(hours, held, now, maxGap) {
+// it, and it was on external power only if it was at both ends. When wall time
+// diverges from CLOCK_BOOTTIME by more than maxGap, the system clock jumped
+// (e.g. NTP sync after a stale RTC on first boot), so drop pre-jump buckets
+// and credit only the real elapsed boot time.
+function recordUsage(hours, held, now, maxGap, saved, force) {
   var current = now.at - now.at % 3600
   var oldest = current - 23 * 3600
-  var next = {}
-  for (var key in hours) if (Number(key) >= oldest && Number(key) <= current) next[key] = hours[key]
+  var hasBoot = !!(held && typeof held.boot === "number" && held.boot >= 0 && typeof now.boot === "number" && now.boot >= 0)
+  var wallDelta = held ? now.at - held.at : 0
+  var elapsed = hasBoot ? Math.max(0, now.boot - held.boot) : wallDelta
+  var jumped = hasBoot && Math.abs(wallDelta - elapsed) > maxGap
 
-  var slept = held && now.at - held.at > maxGap
+  var next = {}
+  if (!jumped) {
+    for (var key in hours) if (Number(key) >= oldest && Number(key) <= current) next[key] = hours[key]
+  }
+
+  var slept = held && elapsed > maxGap
   var plugged = held && held.plugged && (!slept || now.plugged)
   var screenOn = held && held.screenOn && !slept
-  if (plugged || screenOn) {
+  var since = now.at - elapsed
+  if (held && elapsed > 0 && (plugged || screenOn)) {
     var end
-    for (var t = Math.max(held.at, oldest); t < now.at; t = end) {
+    for (var t = Math.max(since, oldest); t < now.at; t = end) {
       var start = t - t % 3600
       end = Math.min(start + 3600, now.at)
       var hour = next[start] || { screen: 0, plugged: 0 }
       next[start] = {
-        screen: hour.screen + (screenOn ? end - t : 0),
-        plugged: hour.plugged + (plugged ? end - t : 0),
+        screen: Math.min(3600, hour.screen + (screenOn ? end - t : 0)),
+        plugged: Math.min(3600, hour.plugged + (plugged ? end - t : 0)),
         used: hour.used,
         level: hour.level
       }
@@ -93,21 +111,22 @@ function recordUsage(hours, held, now, maxGap) {
     screen: last.screen,
     plugged: last.plugged,
     // A drop since a record older than the window is mostly older drain.
-    used: (last.used || 0) + (held && held.at >= oldest ? Math.max(0, held.level - now.level) : 0),
+    used: (last.used || 0) + (held && since >= oldest ? Math.max(0, held.level - now.level) : 0),
     level: now.level
   }
-  return next
+  return { history: next, persist: shouldSaveUsage(saved, now, force || jumped) }
 }
 
 // Persist whenever the battery level moves by at least 1 percentage point,
-// the hour rolls over, or 5 minutes pass so a Wayland disconnect on shutdown
-// cannot drop up to an hour of charging or usage (without jitter-writing at
-// x.5% rounding boundaries).
-function shouldSaveUsage(savedAt, savedLevel, now, force) {
-  if (force || !savedAt) return true
-  if (Math.floor(now.at / 3600) !== Math.floor(savedAt / 3600)) return true
-  if (Math.abs(now.level - savedLevel) >= 1) return true
-  return now.at - savedAt >= 300
+// the hour rolls over, the clock steps backward, or 5 minutes pass so a Wayland
+// disconnect on shutdown cannot drop up to an hour of charging or usage
+// (without jitter-writing at x.5% rounding boundaries).
+function shouldSaveUsage(saved, now, force) {
+  if (force || !saved) return true
+  if (now.at < saved.at) return true
+  if (Math.floor(now.at / 3600) !== Math.floor(saved.at / 3600)) return true
+  if (Math.abs(now.level - saved.level) >= 1) return true
+  return now.at - saved.at >= 300
 }
 
 if (typeof module !== "undefined") {
@@ -119,6 +138,7 @@ if (typeof module !== "undefined") {
     profileAfterRead: profileAfterRead,
     shouldRearmChargeLimit: shouldRearmChargeLimit,
     parseUsage: parseUsage,
+    parseUptime: parseUptime,
     recordUsage: recordUsage,
     shouldSaveUsage: shouldSaveUsage
   }

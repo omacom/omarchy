@@ -387,7 +387,7 @@ Panel {
                   color: Qt.darker(root.contentForeground, 1.5)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.bodySmall
-                  font.letterSpacing: 1
+                  font.letterSpacing: Commons.I18n.letterSpacing(1)
                 }
 
                 TextField {
@@ -411,7 +411,7 @@ Panel {
                   color: Qt.darker(root.contentForeground, 1.5)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.bodySmall
-                  font.letterSpacing: 1
+                  font.letterSpacing: Commons.I18n.letterSpacing(1)
                 }
 
                 TextField {
@@ -437,7 +437,7 @@ Panel {
                 color: Qt.darker(root.contentForeground, 1.5)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.bodySmall
-                font.letterSpacing: 1
+                font.letterSpacing: Commons.I18n.letterSpacing(1)
               }
 
               Text {
@@ -499,7 +499,7 @@ Panel {
                 color: Qt.darker(root.contentForeground, 1.5)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.bodySmall
-                font.letterSpacing: 1
+                font.letterSpacing: Commons.I18n.letterSpacing(1)
               }
 
               Text {
@@ -600,7 +600,7 @@ Panel {
                       : Qt.darker(root.contentForeground, 1.9)
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.caption
-                    font.letterSpacing: 1
+                    font.letterSpacing: Commons.I18n.letterSpacing(1)
                     font.bold: true
                   }
 
@@ -638,7 +638,7 @@ Panel {
                     color: Qt.darker(root.contentForeground, 1.5)
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.caption
-                    font.letterSpacing: 1
+                    font.letterSpacing: Commons.I18n.letterSpacing(1)
                     font.bold: true
                   }
                 }
@@ -745,7 +745,7 @@ Panel {
                 color: Qt.darker(root.contentForeground, 1.4)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.body
-                font.letterSpacing: 1
+                font.letterSpacing: Commons.I18n.letterSpacing(1)
               }
 
               PanelActionButton {

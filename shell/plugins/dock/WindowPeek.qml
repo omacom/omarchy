@@ -25,6 +25,9 @@ Item {
   property real edge: 0
   // The width of a slot, which the pointer crosses on its way to the strip.
   property real slotSize: 0
+  // A slot before a crowded dock shrinks it. The surface keeps room for this, so
+  // the strip is sized by it too.
+  property real fullSlotSize: slotSize
   property real screenWidth: width
   property real screenHeight: height
 
@@ -56,8 +59,8 @@ Item {
   readonly property int margin: Style.spacing.lg
   readonly property int fringe: 3
   readonly property real maximumScale: Math.max(0.2, Math.min(1.75,
-    (screenWidth - margin * 2 - (vertical ? slotSize + dockGap : controlRoom)) / Style.space(320),
-    (screenHeight - margin * 2 - slotSize - dockGap - labelGap - labelHeight - (vertical ? controlRoom : 0)) / Style.space(200)))
+    (screenWidth - margin * 2 - (vertical ? fullSlotSize + dockGap : controlRoom)) / Style.space(320),
+    (screenHeight - margin * 2 - fullSlotSize - dockGap - labelGap - labelHeight - (vertical ? controlRoom : 0)) / Style.space(200)))
   readonly property real minimumScale: Math.min(0.45, maximumScale)
   readonly property real previewScale: Math.min(maximumScale, dock ? dock.previewScale : 1)
   readonly property int expandedWidth: Math.round(Style.space(320) * previewScale)
@@ -69,9 +72,9 @@ Item {
   readonly property int minStep: Math.max(3, Math.round(Style.space(10) * previewScale))
   readonly property int blockHeight: expandedHeight + labelGap + labelHeight
   readonly property int sideWidth: Math.min(expandedWidth + 8 * (sliceWidth - sliceOverlap),
-    Math.max(expandedWidth, screenWidth - slotSize - dockGap - margin * 2))
+    Math.max(expandedWidth, screenWidth - fullSlotSize - dockGap - margin * 2))
   readonly property int reach: dockGap + (vertical
-    ? Math.min(Style.space(584) * maximumScale, screenWidth - slotSize - dockGap - margin * 2)
+    ? Math.min(Style.space(584) * maximumScale, screenWidth - fullSlotSize - dockGap - margin * 2)
     : Style.space(200) * maximumScale + labelGap + labelHeight) + margin + fringe
 
   property bool controlsReady: false
