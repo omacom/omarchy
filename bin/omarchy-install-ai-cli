@@ -10,13 +10,19 @@
 # in the agents panel. --check answers whether the agent is installed, and
 # --package names its package.
 
+usage() {
+  echo "Usage: omarchy-install-ai-cli [--check|--package] <agent>" >&2
+  exit 1
+}
+
 mode=install
 if [[ ${1:-} == "--check" || ${1:-} == "--package" ]]; then
   mode=${1#--}
   shift
 fi
 
-agent=${1:-}
+(( $# == 1 )) || usage
+agent=$1
 case "$agent" in
 claude) package=claude-code ;;
 codex) package=openai-codex ;;
@@ -37,10 +43,7 @@ freebuff) package=freebuff ;;
 kilo) package=kilocode-cli ;;
 devin) package=devin-cli ;;
 amp) package=amp-cli ;;
-*)
-  echo "Usage: omarchy-install-ai-cli [--check|--package] <agent>" >&2
-  exit 1
-  ;;
+*) usage ;;
 esac
 
 if [[ $mode == "package" ]]; then

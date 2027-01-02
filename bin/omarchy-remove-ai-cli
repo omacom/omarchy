@@ -10,7 +10,12 @@
 
 set -euo pipefail
 
-agent=${1:-}
+if (( $# != 1 )); then
+  echo "Usage: omarchy-remove-ai-cli <agent>" >&2
+  exit 1
+fi
+
+agent=$1
 package=$(omarchy-install-ai-cli --package "$agent") || exit 1
 
 case "$agent" in

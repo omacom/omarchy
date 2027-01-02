@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-OMARCHY_INSTALL_AI_CLI_BASE=1 omarchy-install-ai-cli agy
+OMARCHY_INSTALL_AI_CLI_BASE=1 omarchy-install-ai-cli agy "$@"
 
 # Antigravity CLI's default inline rendering clears and replays scrollback on
 # resize, flashing blank when tiled windows open or close beside it. Alternate
