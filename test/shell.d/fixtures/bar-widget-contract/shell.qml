@@ -103,6 +103,26 @@ ShellRoot {
       chevron.triggerPress(buttons[i])
       root.assertEqual(item.managePopupOpen, false, label + " button " + buttons[i] + " closes manage popup")
     }
+
+    var modes = [{ collapseDelay: -1 }, { revealMode: "click" }]
+    for (var j = 0; j < modes.length; j++) {
+      var mode = label + " " + JSON.stringify(modes[j])
+      item.settings = modes[j]
+      chevron.triggerPress(Qt.RightButton)
+      root.assertTrue(item.managePopupOpen, mode + " right click opens management")
+      chevron.triggerPress(Qt.LeftButton)
+      root.assertTrue(!item.drawerOpen, mode + " left click dismisses the drawer and its popup")
+      chevron.triggerPress(Qt.LeftButton)
+      root.assertTrue(item.drawerOpen && !item.managePopupOpen, mode + " left click opens the drawer alone")
+      chevron.triggerPress(Qt.LeftButton)
+    }
+
+    item.settings = { revealMode: "click", collapseDelay: 2000 }
+    mockShell.savedEntry = null
+    item.togglePin("mock")
+    root.assertEqual(mockShell.savedEntry && mockShell.savedEntry.revealMode, "click", label + " pinning keeps reveal mode")
+    root.assertEqual(mockShell.savedEntry && mockShell.savedEntry.collapseDelay, 2000, label + " pinning keeps collapse delay")
+    item.settings = {}
   }
 
   // A wake leaves WallClock counting down an interval it started before the
@@ -369,7 +389,8 @@ ShellRoot {
     function summon(id, payloadJson) { return true }
     function hide(id) { return true }
     function toggle(id, payloadJson) { return true }
-    function updateEntryInline(moduleName, settings) { return true }
+    property var savedEntry: null
+    function updateEntryInline(moduleName, settings) { savedEntry = settings; return true }
   }
 
   QtObject {
