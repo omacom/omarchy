@@ -15,7 +15,31 @@ cache_file="$cache_dir/$cache_name.bus"
 unavailable_cache_seconds=60
 range_cache_seconds=10
 
+monitor_asleep() {
+  local status connector=""
+
+  for status in /sys/class/drm/card*-"$monitor"/status; do
+    [[ -e $status ]] || continue
+    [[ -r $status ]] || return 1
+    [[ $(<"$status") == "connected" ]] || continue
+    [[ -z $connector ]] || return 1
+    connector="${status%/status}"
+  done
+
+  [[ -n $connector && -r $connector/dpms ]] || return 1
+  case $(<"$connector/dpms") in
+    Off|Standby|Suspend) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 cache_unavailable() {
+  # A brightness key can wake the display before its DDC read times out.
+  if (( started_asleep )) || monitor_asleep; then
+    rm -f "$cache_file"
+    return
+  fi
+
   mkdir -p "$cache_dir" 2>/dev/null || true
   printf 'unavailable %s\n' "$(date +%s)" >"$cache_file" 2>/dev/null || true
 }
@@ -117,6 +141,12 @@ current=""
 maximum=""
 percent=""
 range_cached_at=""
+
+started_asleep=0
+if monitor_asleep; then
+  [[ -n $step ]] || exit 1
+  started_asleep=1
+fi
 
 if [[ -z $step ]]; then
   read -r bus current maximum < <(read_brightness) || exit 1
