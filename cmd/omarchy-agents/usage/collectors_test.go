@@ -199,6 +199,35 @@ func TestClaudeMultiAccountLimitsAndLock(t *testing.T) {
 	}
 }
 
+func TestOllamaDepletedPurchasedCredits(t *testing.T) {
+	setupIsolatedHome(t)
+	t.Setenv("OLLAMA_API_KEY", "test-key")
+	body := `{"purchased":{"balance_usd":5}}`
+	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == ollamaMeEndpoint {
+			return jsonResponse(200, `{"plan":"free"}`), nil
+		}
+		return jsonResponse(200, body), nil
+	})
+
+	if rec := collectOllama(CollectOptions{Force: true}); Obj(rec["balance"])["remaining"] != 5.0 {
+		t.Fatal("missing initial purchased credits")
+	}
+	body = `{"purchased":{"balance_usd":0}}`
+	for _, force := range []bool{true, false} {
+		rec := collectOllama(CollectOptions{Force: force})
+		if Obj(rec["balance"])["remaining"] != 0.0 || rec["limitsStale"] != false {
+			t.Fatalf("force=%v: balance=%v stale=%v", force, rec["balance"], rec["limitsStale"])
+		}
+		body = `{}`
+	}
+
+	body = `{"included":{"weekly":{"remaining_percent":75}},"purchased":{"balance_usd":0}}`
+	if rec := collectOllama(CollectOptions{Force: true}); rec["balance"] != nil || rec["limitsStale"] != false {
+		t.Fatal("empty purchased credits should stay hidden alongside plan limits")
+	}
+}
+
 func TestOpenRouterDeepSeekMiniMaxZaiHTTP(t *testing.T) {
 	home := setupIsolatedHome(t)
 	t.Setenv("OPENROUTER_API_KEY", "sk-or-test")
