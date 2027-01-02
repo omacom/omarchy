@@ -842,7 +842,7 @@ if [[ \$1 == "clients" ]]; then
     echo \$((++polls)) >"$agy_polls"
   fi
   if (( polls < 3 )); then
-    echo '[]'
+    printf '%s\n' "\${OMARCHY_TEST_HYPR_CLIENTS:-[]}"
   else
     (( polls == 3 )) && echo mapped >>"$agy_prompt_log"
     printf '[{"class":"Antigravity","address":"0xagy1","pid":%s}]\n' "$agy_prompt_pid"
@@ -852,11 +852,21 @@ else
 fi
 SH
 chmod +x "$agy_prompt_bin"/*
-: >"$agy_prompt_log"
-PATH="$agy_prompt_bin:$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent --pick --prompt "Build app"
-[[ $(<"$agy_prompt_log") == $'-- gtk-launch antigravity.desktop\nmapped\n-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app' ]] ||
-  fail "Antigravity cold-start --pick --prompt warms the window before sending antigravity://open" "$(cat "$agy_prompt_log")"
+for start in cold switch; do
+  clients='[]'
+  if [[ $start == "switch" ]]; then
+    # Hyprland can reuse the previous account's window address for the new process.
+    env -u OMARCHY_AGENT_ACCOUNT_EMAIL OMARCHY_AGENT_ACCOUNT=other sleep 30 &
+    clients="[{\"class\":\"Antigravity\",\"address\":\"0xagy1\",\"pid\":$!}]"
+  fi
+  rm -f "$agy_polls"
+  : >"$agy_prompt_log"
+  PATH="$agy_prompt_bin:$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+    OMARCHY_TEST_HYPR_CLIENTS="$clients" omarchy-agent --pick --prompt "Build app"
+  [[ $(<"$agy_prompt_log") == $'-- gtk-launch antigravity.desktop\nmapped\n-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app' ]] ||
+    fail "Antigravity $start waits for the new window before sending the prompt" "$(<"$agy_prompt_log")"
+  (( $(<"$agy_polls") < 10 )) || fail "Antigravity $start kept polling after the new window appeared"
+done
 
 # When Antigravity is already running, --pick --prompt sends antigravity://open immediately.
 : >"$agy_prompt_log"

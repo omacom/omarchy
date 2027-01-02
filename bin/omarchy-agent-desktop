@@ -316,7 +316,7 @@ if [[ $agent == "claude" || $agent == "codex" ]]; then
   exec "${env_cmd[@]}" omarchy-launch-app -- "${app_cmd[@]}" "${url_args[@]}"
 elif [[ $agent == "agy" ]]; then
   agy_running=false
-  address=""
+  win_pid=""
   if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
     address=${matches[0]%%$'\t'*}
     win_pid=${matches[0]#*$'\t'}
@@ -364,8 +364,9 @@ elif [[ $agent == "agy" ]]; then
     "${app_cmd[@]}" || exit $?
     if hyprctl clients -j >/dev/null 2>&1; then
       for _ in {1..150}; do
-        while IFS=$'\t' read -r win_addr _; do
-          if [[ -n $win_addr && $win_addr != "$address" ]]; then
+        while IFS=$'\t' read -r win_addr pid; do
+          # Hyprland can reuse the old window's address after an account switch.
+          if [[ -n $win_addr && ( -z $win_pid || $pid != "$win_pid" ) ]]; then
             sleep 0.5
             break 2
           fi
