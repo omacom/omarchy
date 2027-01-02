@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	DefaultSocketPath = "/run/omarchy-passkeys/presence.sock"
+	DefaultSocketPath = "/run/omarchy-passkeys-presence/presence.sock"
 	dialTimeout       = 2 * time.Second
 )
 

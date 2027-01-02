@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	DefaultSocketPath  = "/run/omarchy-passkeys/presence.sock"
+	DefaultSocketPath  = "/run/omarchy-passkeys-presence/presence.sock"
 	DefaultWaitTimeout = 30 * time.Second
 	maxWaitTimeout     = 10 * time.Minute
 	maxRequestBytes    = 4096

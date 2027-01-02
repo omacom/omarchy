@@ -18,7 +18,7 @@ const (
 	// ManageSocketPath is the desktop passkey manager socket.
 	ManageSocketPath = "/run/omarchy-passkeys/manage.sock"
 	// PresenceSocketPath is the isolated presence helper socket.
-	PresenceSocketPath = "/run/omarchy-passkeys/presence.sock"
+	PresenceSocketPath = "/run/omarchy-passkeys-presence/presence.sock"
 )
 
 // Request is one admin or manage command.

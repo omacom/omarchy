@@ -73,7 +73,7 @@ func runDaemon(args []string) error {
 	tpmPath := fs.String("tpm", defaultTPMPath, "TPM resource manager device")
 	uhidPath := fs.String("uhid", defaultUHIDPath, "uhid device, unless passed in by systemd")
 	runDir := fs.String("run", envOr("OMARCHY_PASSKEYS_RUN_DIR", defaultRunDir), "runtime directory for sockets")
-	presSock := fs.String("presence-socket", envOr("OMARCHY_PASSKEYS_PRESENCE_SOCKET", ""), "presence helper AF_UNIX socket")
+	presSock := fs.String("presence-socket", envOr("OMARCHY_PASSKEYS_PRESENCE_SOCKET", presenceclient.DefaultSocketPath), "presence helper AF_UNIX socket")
 	showVer := fs.Bool("version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -83,9 +83,6 @@ func runDaemon(args []string) error {
 		return nil
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})))
-	if *presSock == "" {
-		*presSock = filepath.Join(*runDir, "presence.sock")
-	}
 	return serveDaemon(*configPath, *statePath, *tpmPath, *uhidPath, *runDir, *presSock)
 }
 
