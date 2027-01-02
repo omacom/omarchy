@@ -382,7 +382,7 @@ ensure_signed_in
 
 claude_work_dir=""
 if [[ $agent == "claude" ]]; then
-  claude_work_dir=${dir:-$HOME/Work}
+  claude_work_dir=${dir:-$(omarchy-default-agent-directory)}
   mkdir -p "$claude_work_dir"
   claude_work_dir=$(CDPATH="" cd -- "$claude_work_dir" >/dev/null && pwd -P)
   if [[ $claude_work_dir == *$'\n'* || $claude_work_dir == *$'\r'* ]]; then

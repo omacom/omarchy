@@ -224,6 +224,15 @@ ln -s "$dotfiles_claude" "$test_home/.claude.json"
   fail "non-interactive install must not grant trust"
 pass "non-interactive Claude install requires prior workspace trust"
 
+# Without --dir the service runs in the configured agent directory.
+mkdir -p "$test_home/Projects" "$test_home/.config/omarchy/defaults"
+printf '%s\n' "$test_home/Projects" >"$test_home/.config/omarchy/defaults/agent-directory"
+trust_err=$(run_cmd omarchy-install-ai-service claude 2>&1 || true)
+[[ $trust_err == *"has not trusted $test_home/Projects yet"* ]] ||
+  fail "Claude service defaults to the configured agent directory" "$trust_err"
+rm -f "$test_home/.config/omarchy/defaults/agent-directory"
+pass "Claude service defaults to the configured agent directory"
+
 # Interactive Claude install asks for explicit consent; declining exits 130
 # without modifying ~/.claude.json or enabling linger.
 decline_status=0

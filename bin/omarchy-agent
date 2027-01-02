@@ -104,7 +104,7 @@ if [[ -n $session && $continue_last == "true" ]]; then
 fi
 
 # Agents refuse to remember trust for $HOME, so launches from the keybinding or
-# menu start in the work directory instead of re-asking on every session. An
+# menu start in the agent directory instead of re-asking on every session. An
 # explicit --dir resolves to an absolute path before changing directories so
 # both GUI deep links and any relaunches keep the intended folder.
 if [[ -n $launch_dir ]]; then
@@ -117,8 +117,9 @@ if [[ -n $launch_dir ]]; then
     launch_args[$idx]=$launch_dir
   done
   CDPATH="" cd -- "$launch_dir" || exit 1
-elif [[ $PWD == "$HOME" && -d $HOME/Work ]]; then
-  CDPATH="" cd -- "$HOME/Work"
+elif [[ $PWD == "$HOME" ]]; then
+  agent_directory=$(omarchy-default-agent-directory)
+  [[ -d $agent_directory ]] && CDPATH="" cd -- "$agent_directory"
 fi
 
 # --agent launches a given agent instead of the default: the panel's terminal

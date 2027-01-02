@@ -323,8 +323,9 @@ cmd_set() {
     dir=$(cd -- "$dir" && pwd)
   else
     dir=$PWD
-    if [[ $dir == "$HOME" && -d $HOME/Work ]]; then
-      dir="$HOME/Work"
+    if [[ $dir == "$HOME" ]]; then
+      dir=$(omarchy-default-agent-directory)
+      [[ -d $dir ]] || dir=$HOME
     fi
   fi
 
@@ -499,10 +500,10 @@ cmd_run() {
       return 1
     fi
     cd -- "$dir"
-  elif [[ -d $HOME/Work ]]; then
-    cd -- "$HOME/Work"
   else
-    cd -- "$HOME"
+    dir=$(omarchy-default-agent-directory)
+    [[ -d $dir ]] || dir=$HOME
+    cd -- "$dir"
   fi
 
   if [[ -n ${INVOCATION_ID:-} ]]; then

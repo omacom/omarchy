@@ -165,6 +165,15 @@ tui_out=$(cat "$tui_log")
   fail "codex Main account stays pinned even after switching active account" "$tui_out"
 pass "Main account is preserved across account switches before login"
 
+# Arming from home without --dir saves the configured agent directory
+mkdir -p "$test_home/Projects" "$test_home/.config/omarchy/defaults"
+printf '%s\n' "$test_home/Projects" >"$test_home/.config/omarchy/defaults/agent-directory"
+(cd "$test_home" && run_resume set --agent agy --continue >/dev/null)
+[[ $(jq -r '.dir' "$state_file") == "$test_home/Projects" ]] ||
+  fail "arming from home saves the configured agent directory" "$(<"$state_file")"
+rm -f "$test_home/.config/omarchy/defaults/agent-directory"
+pass "arming from home uses the configured agent directory"
+
 # Missing saved directory aborts with error and notification instead of falling back to another dir
 rm -f "$tui_log" "$notify_log"
 missing_dir="$test_home/Work/ephemeral"

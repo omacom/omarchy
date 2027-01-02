@@ -1,0 +1,52 @@
+#!/bin/bash
+
+# omarchy:summary=Set the directory coding agents start in when launched from home
+# omarchy:args=[path]
+# omarchy:examples=omarchy default agent-directory | omarchy default agent-directory ~/Projects
+
+directory_file="$HOME/.config/omarchy/defaults/agent-directory"
+
+expand_home() {
+  if [[ $1 == "~" || $1 == "~/"* ]]; then
+    printf '%s\n' "$HOME${1#\~}"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+if (($# == 0)); then
+  if [[ -f $directory_file ]]; then
+    IFS= read -r directory <"$directory_file"
+    directory=$(expand_home "$directory")
+  fi
+
+  # A directory that has since been removed, or a hand-edited file naming home,
+  # falls back to the stock one rather than starting agents in $HOME, which
+  # they refuse to remember trust for.
+  if [[ ${directory:-} == /* && -d $directory && ! $directory -ef $HOME ]]; then
+    echo "$directory"
+  else
+    echo "$HOME/Work"
+  fi
+else
+  if (($# != 1)) || [[ -z $1 || $1 == -* ]]; then
+    echo "Usage: omarchy-default-agent-directory [path]" >&2
+    exit 1
+  fi
+
+  if [[ $1 == *$'\n'* ]]; then
+    echo "The agent directory cannot contain newlines." >&2
+    exit 1
+  fi
+
+  directory=$(realpath -m -- "$(expand_home "$1")") || exit 1
+
+  if [[ $directory -ef $HOME ]]; then
+    echo "Agents don't remember trust for your home directory. Choose another directory." >&2
+    exit 1
+  fi
+
+  mkdir -p -- "$directory" "$(dirname "$directory_file")" || exit 1
+  printf '%s\n' "$directory" >"$directory_file" || exit 1
+  echo "$directory"
+fi
