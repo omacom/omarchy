@@ -910,9 +910,35 @@ assert_mounts_safe() {
   }
 }
 
-__priv_up() { assert_mounts_safe && dc up -d; }
+# dockur records that Windows is installed (windows.boot) the first time it
+# shuts down. Without that record it takes the disk for a failed install,
+# deletes it and starts over, which is what happens to a VM killed before then,
+# by a crash, a power cut or a reboot that didn't wait. The log shows how far
+# such a VM got: setup boots from the installer, then once from the disk, where
+# Windows can't recover from being cut off, and any boot after that is the
+# installed Windows.
+killed_after_install() {
+  local disk_boots
+  [[ $(__priv_status) == "exited" && ! -e $EXPECTED_STORAGE/windows.boot ]] || return 1
+  disk_boots=$(docker logs "$CONTAINER" 2>&1 | grep -a "BdsDxe: starting Boot" | tail -n 2 |
+    grep -c '"Windows Boot Manager" from .*HD(')
+  ((disk_boots == 2))
+}
 
-__priv_down() { dc down; }
+# Leave the record a killed VM is missing. noclobber, so root never writes
+# through a link in the caller's folder.
+keep_installed_disk() {
+  ! killed_after_install || (set -o noclobber && : >"$EXPECTED_STORAGE/windows.boot")
+}
+
+__priv_up() { assert_mounts_safe && keep_installed_disk && dc up -d; }
+
+# Removing a killed VM's container would remove its log too, so leave that one
+# for the next start.
+__priv_down() {
+  resolve_caller && killed_after_install && return 0
+  dc down
+}
 
 # Bring the VM up and wait until the guest reports it is ready, all under a
 # single elevation so the readiness poll does not prompt on every iteration.
@@ -921,6 +947,7 @@ __priv_up_wait() {
   local status
   status=$(docker inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null)
   if [[ $status != "running" ]]; then
+    keep_installed_disk || return 1
     dc up -d || return 1
   fi
 

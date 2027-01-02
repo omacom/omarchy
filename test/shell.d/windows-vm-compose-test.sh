@@ -511,6 +511,46 @@ resolve_caller
 [[ $(mount_layer_count "$EXPECTED_STORAGE") == 0 && $(mount_layer_count "$EXPECTED_SHARED") == 0 ]] || fail "removal left binds"
 pass "removal rejects stacks, deletes disk, and preserves shared files"
 
+# dockur deletes the disk of a VM that was killed before it could record that
+# Windows is installed, unless that record is there when it starts again.
+reset_case
+prepare_user_mount_sources
+write 4G 2 64G killed pw UTC
+resolve_caller
+record="$HOME/.windows/windows.boot"
+setup_boot='BdsDxe: starting Boot0002 "UEFI QEMU DVD-ROM QM00013 " from PciRoot(0x0)/Pci(0x5,0x0)/Sata(0x0,0xFFFF,0x0)'
+disk_boot='BdsDxe: starting Boot0005 "Windows Boot Manager" from HD(1,GPT,...)/\EFI\Microsoft\Boot\bootmgfw.efi'
+docker() {
+  case "$1" in
+  inspect) printf '%s\n' "$vm_state" ;;
+  logs) printf '%s\n' "${vm_log[@]}" "Windows started successfully" ;;
+  esac
+}
+dc() {
+  dc_call=$1
+  recorded=false
+  if [[ -f $record ]]; then recorded=true; fi
+}
+for up in __priv_up __priv_up_wait; do
+  vm_state=exited vm_log=("$setup_boot" "$disk_boot")
+  "$up"
+  [[ $dc_call == up && $recorded == false ]] || fail "$up recorded an install that was killed during setup"
+  vm_log+=("$disk_boot") dc_call=""
+  __priv_down
+  [[ -z $dc_call ]] || fail "stop removed a killed VM's container and the log $up needs"
+  "$up"
+  [[ $dc_call == up && $recorded == true ]] || fail "$up let dockur reinstall over a killed VM"
+  rm "$record"
+done
+vm_state=running
+__priv_down
+[[ $dc_call == down && $recorded == false ]] || fail "stop did not leave a running VM's record to dockur"
+vm_state=exited
+ln -s "$TMPDIR/planted" "$record"
+__priv_up 2>/dev/null && fail "a VM started without its record"
+[[ ! -e $TMPDIR/planted ]] || fail "the record was written through a planted link"
+pass "a VM killed after Windows was installed keeps its disk at the next start"
+
 # Credentials replace a planted link rather than following it, and a failed
 # atomic rename preserves the last complete private file.
 credentials_dir="$TMPDIR/credentials"
