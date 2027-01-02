@@ -218,6 +218,11 @@ Item {
       LayoutMirroring.enabled: I18n.rightToLeft
       LayoutMirroring.childrenInherit: true
 
+      // Too narrow for the details beside the wall: they go under it.
+      readonly property bool stacked: width < Style.space(560)
+      readonly property real room: height - header.height - contentTopInset - contentBottomInset - Style.spacing.huge
+      readonly property real detailHeight: stacked ? Math.round(room * 0.5) : room - grid.gap / 2
+
       MouseArea { anchors.fill: parent }
 
       Item {
@@ -253,13 +258,16 @@ Item {
         anchors.topMargin: card.contentTopInset
         anchors.leftMargin: card.contentLeftInset
         anchors.rightMargin: card.contentRightInset
-        height: Math.max(searchInput.height, filters.height)
+        height: filtersBelow ? searchInput.height + Style.spacing.xl + filters.height : Math.max(searchInput.height, filters.height)
+
+        readonly property real filtersWidth: modeFilter.implicitWidth + sortFilter.implicitWidth + Style.spacing.huge
+        readonly property bool filtersBelow: filtersWidth + Style.space(140) > width
 
         Text {
           id: searchGlyph
           textFormat: Text.PlainText
           anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
+          anchors.verticalCenter: searchInput.verticalCenter
           text: "\uf002"
           color: root.foreground
           opacity: 0.6
@@ -272,9 +280,9 @@ Item {
           keyHandler: keyCatcher
           anchors.left: searchGlyph.right
           anchors.leftMargin: Style.spacing.xl
-          anchors.right: filters.left
-          anchors.rightMargin: Style.spacing.xl
-          anchors.verticalCenter: parent.verticalCenter
+          anchors.right: parent.right
+          anchors.rightMargin: header.filtersBelow ? 0 : filters.width + Style.spacing.xl
+          y: header.filtersBelow ? 0 : (header.height - height) / 2
           color: root.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.title
@@ -294,29 +302,23 @@ Item {
           elide: Text.ElideRight
         }
 
-        Row {
+        Flow {
           id: filters
           anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.spacing.huge
+          anchors.bottom: parent.bottom
+          anchors.bottomMargin: header.filtersBelow ? 0 : (header.height - height) / 2
+          width: header.filtersBelow ? header.width : header.filtersWidth
+          spacing: header.filtersBelow ? Style.spacing.md : Style.spacing.huge
 
-          ButtonGroup {
-            focusable: false
-            foreground: root.foreground
-            accent: root.accent
-            background: root.background
-            fontFamily: root.fontFamily
+          Filter {
+            id: modeFilter
             value: root.mode
             options: root.modes
             onChanged: function(value) { root.mode = value }
           }
 
-          ButtonGroup {
-            focusable: false
-            foreground: root.foreground
-            accent: root.accent
-            background: root.background
-            fontFamily: root.fontFamily
+          Filter {
+            id: sortFilter
             value: root.sort
             options: root.sorts
             onChanged: function(value) { root.sort = value }
@@ -335,10 +337,10 @@ Item {
         anchors.top: header.bottom
         anchors.topMargin: Style.spacing.huge
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: card.contentBottomInset
+        anchors.bottomMargin: card.contentBottomInset + (card.stacked ? card.detailHeight + Style.spacing.huge : 0)
         anchors.left: header.left
-        anchors.right: detail.left
-        anchors.rightMargin: Style.spacing.huge
+        anchors.right: header.right
+        anchors.rightMargin: card.stacked ? 0 : detail.width + Style.spacing.huge
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         cellWidth: Math.floor(width / columns)
@@ -422,11 +424,11 @@ Item {
       // Scrolls where a small screen has no room for all of it.
       Flickable {
         id: detail
-        anchors.top: grid.top
-        anchors.topMargin: grid.gap / 2
-        anchors.bottom: grid.bottom
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: card.contentBottomInset
         anchors.right: header.right
-        width: Math.round(card.width * 0.3)
+        width: card.stacked ? header.width : Math.round(card.width * 0.3)
+        height: card.detailHeight
         contentHeight: details.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -437,7 +439,9 @@ Item {
           width: parent.width
           spacing: Style.spacing.xl
 
+          // Stacked, its tile is right above.
           Preview {
+            visible: !card.stacked
             theme: root.current
             size: 1200
             width: parent.width
@@ -564,6 +568,31 @@ Item {
           }
         }
       }
+    }
+  }
+
+  // Shrinks where even a row of its own is too narrow for its labels.
+  component Filter: Item {
+    id: filter
+
+    property alias value: group.value
+    property alias options: group.options
+    signal changed(string value)
+
+    implicitWidth: group.implicitWidth
+    width: Math.min(implicitWidth, parent.width)
+    height: group.height * group.scale
+
+    ButtonGroup {
+      id: group
+      scale: Math.min(1, filter.width / Math.max(1, implicitWidth))
+      transformOrigin: Item.TopLeft
+      focusable: false
+      foreground: root.foreground
+      accent: root.accent
+      background: root.background
+      fontFamily: root.fontFamily
+      onChanged: function(value) { filter.changed(value) }
     }
   }
 
