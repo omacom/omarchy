@@ -4,6 +4,8 @@
 # parses, one line per finding:
 #   hidden<TAB><id>
 #     the entry stays out of the launcher
+#   search<TAB><terms><TAB><id>
+#     base keywords and generic name that a translation may replace
 #   dock-click<TAB><mode><TAB><id>
 #     its X-Omarchy-Dock-Click: how a dock click on the running app answers,
 #     with a new window (new) or one on this workspace if any (workspace)
@@ -28,10 +30,10 @@ collect_dir() {
     seen_ids[$id]=1
     files+=("$file")
     ids+=("$id")
-  done < <(find "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
+  done < <(find "$dir" -name '*.desktop' -xtype f -print0 2>/dev/null | sort -z)
 }
 
-collect_dir "$HOME/.local/share/applications"
+collect_dir "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
 IFS=":" read -ra data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for data_dir in "${data_dirs[@]}"; do
@@ -65,6 +67,8 @@ awk -v desktop_names="$desktop_names" '
     only_show_in = ""
     not_show_in = ""
     dock_click = ""
+    generic = keywords = ""
+    translated_generic = translated_keywords = 0
     if (ERRNO != "") nextfile
   }
 
@@ -89,6 +93,14 @@ awk -v desktop_names="$desktop_names" '
       not_show_in = value
     } else if (key == "X-Omarchy-Dock-Click") {
       dock_click = value
+    } else if (key == "GenericName") {
+      generic = value
+    } else if (key == "Keywords") {
+      keywords = value
+    } else if (key ~ /^GenericName\[/) {
+      translated_generic = 1
+    } else if (key ~ /^Keywords\[/) {
+      translated_keywords = 1
     }
   }
 
@@ -98,6 +110,12 @@ awk -v desktop_names="$desktop_names" '
       if (not_show_in != "" && desktop_matches(not_show_in)) hidden = 1
       if (hidden) printf "hidden\t%s\n", id
       if (dock_click != "") printf "dock-click\t%s\t%s\n", dock_click, id
+      if (!hidden && (translated_generic || translated_keywords)) {
+        terms = (translated_generic ? generic : "") " " (translated_keywords ? keywords : "")
+        gsub(/[;[:space:]]+/, " ", terms)
+        gsub(/^ | $/, "", terms)
+        if (terms != "") printf "search\t%s\t%s\n", terms, id
+      }
     }
   }
 ' "${files[@]}" 3< <(printf '%s\n' "${ids[@]}")

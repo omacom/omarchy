@@ -468,7 +468,7 @@ Item {
         action: "",
         provider: "",
         aliases: aliases,
-        searchTerms: [],
+        searchTerms: rows[j].baseTerms ? [rows[j].baseTerms] : [],
         when: "",
         checked: "",
         disabled: "",
