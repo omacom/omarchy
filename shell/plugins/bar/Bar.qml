@@ -1568,6 +1568,7 @@ Item {
     var nextTransparent = value === true
     requestedTransparent = nextTransparent
     if (!nextTransparent) {
+      mistWait.stop()
       foregroundAnimationWanted = false
       useTransparentForeground = false
       barMist = false
@@ -1624,10 +1625,30 @@ Item {
   // theme, so the answer worked out under the cover is ready the moment the
   // reveal starts. A theme change brings new colors at the reveal, and asks
   // then.
-  function settleTransparentForeground() {
+  function settleTransparentForeground(timedOut) {
     if (backgroundCovered || !requestedTransparent) return
     if (sampledKey !== sampleKey()) refreshTransparentForeground()
-    else if (sampledAnswer) applyTransparentForeground(sampledAnswer)
+    else if (sampledAnswer) {
+      // A clear bar has no mist surface. Give it a transparent frame before
+      // starting the mist and text fades together, even on a widget resample.
+      if (sampledAnswer === "mist" && !barHidden && !barMist && !mistReady && !timedOut) {
+        mistWait.start()
+        return
+      }
+      mistWait.stop()
+      applyTransparentForeground(sampledAnswer)
+    }
+  }
+
+  readonly property bool mistReady: mistPanels.instances.every(panel => panel.presented)
+  onMistReadyChanged: if (mistReady && mistWait.running) settleTransparentForeground()
+
+  // A sleeping output may never present a frame.
+  property int mistFrameTimeout: 500
+  Timer {
+    id: mistWait
+    interval: root.mistFrameTimeout
+    onTriggered: root.settleTransparentForeground(true)
   }
 
   // The stretches of the bar that hold widgets, as "start-end" fractions of
@@ -1702,6 +1723,7 @@ Item {
     transparentForegroundRefreshPending = false
     transparentForegroundTimer.stop()
 
+    mistWait.stop()
     sampledKey = sampleKey()
     sampledSpans = widgetSpans()
     sampledAnswer = ""
@@ -1905,6 +1927,7 @@ Item {
   }
 
   Variants {
+    id: mistPanels
     model: Quickshell.screens
 
     delegate: Component {
@@ -1967,8 +1990,6 @@ Item {
   // Soft background-tinted mist behind a clear bar when the wallpaper strip
   // cannot hold readable contrast on its own. Lives on the bottom layer so it
   // softens only the wallpaper and never clouds tiled or floating windows.
-  // Stays mapped (empty) while in clear mode so fading in never loses its
-  // opening frames to a ~150ms Wayland layer-surface remap.
   // How much of the mist is up, 0 to 1, moving with the text it sits behind
   // on the bar's one color fade. It is tinted with the bar's fill color. A
   // background switch's cover sits above the mist windows and draws the mist
@@ -1987,7 +2008,12 @@ Item {
     readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
     property bool reanchoring: false
 
+    // Map below the outgoing wallpaper before the cover appears. Keep the
+    // surface through the reveal and fade-out, then free its render thread.
+    property bool presented: false
     visible: !reanchoring && root.requestedTransparent && !root.barHidden
+      && (root.backgroundCovered || !!root.shell?.bootIntro?.themeBackground
+          || root.sampledAnswer === "mist" || root.barMist || root.mistLevel > 0)
     color: "transparent"
     surfaceFormat.opaque: false
     exclusionMode: ExclusionMode.Ignore
@@ -2015,6 +2041,7 @@ Item {
     }
 
     onVisibleChanged: {
+      if (!visible) presented = false
       if (reanchoring) return
       if (visible) syncSurfaceEdge()
       else surfaceEdge = Qt.binding(function() { return root.position })
@@ -2027,7 +2054,13 @@ Item {
       function onPositionChanged() { if (mistWindow.visible) mistWindow.syncSurfaceEdge() }
     }
 
+    Connections {
+      target: mistWindow.visible && !mistWindow.presented ? mist.Window.window : null
+      function onFrameSwapped() { mistWindow.presented = true }
+    }
+
     EdgeMist {
+      id: mist
       visible: root.mistLevel > 0
       anchors.fill: parent
       opacity: root.mistLevel

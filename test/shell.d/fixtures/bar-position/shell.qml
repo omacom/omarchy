@@ -14,6 +14,7 @@ ShellRoot {
   property var failures: []
   property var bar: null
   property var surface: null
+  property int normalMistTimeout: 0
   property bool stressActive: false
   property int flipCount: 0
   property double stressStart: 0
@@ -106,6 +107,30 @@ ShellRoot {
         root.surface = a ? root.bar.slotWindow(a) : null
         root.check(root.surface !== null && root.surface.visible, "bar surface maps on the primary screen")
         if (!root.surface) return
+        // Keep the sleeping-output fallback outside this check. Even a late
+        // first frame must start the fade on its own.
+        root.normalMistTimeout = root.bar.mistFrameTimeout
+        root.bar.mistFrameTimeout = 10000
+        function checkFadeStart() {
+          if (!root.bar.barMist) return
+          root.bar.barMistChanged.disconnect(checkFadeStart)
+          root.check(root.bar.mistReady, "the first frame is ready when the fade starts")
+        }
+        root.bar.barMistChanged.connect(checkFadeStart)
+        root.bar.sampledKey = root.bar.sampleKey()
+        root.bar.sampledAnswer = "mist"
+        root.bar.settleTransparentForeground()
+        root.check(!root.bar.barMist, "the mist waits for its first frame")
+      }, 800],
+      [function() {
+        root.check(root.bar.mistReady && root.bar.mistLevel > 0, "the mist fades in after presenting a frame")
+        root.bar.mistFrameTimeout = root.normalMistTimeout
+        root.bar.sampledAnswer = "#ffffff"
+        root.bar.settleTransparentForeground()
+        root.check(root.bar.mistReady && root.bar.mistLevel > 0, "the mist stays mapped for the fade-out")
+      }, 500],
+      [function() {
+        root.check(!root.bar.mistReady && root.bar.mistLevel === 0, "the clear bar releases the mist surface")
         root.bar.barMist = true
         root.stressActive = true
         root.flipCount = 0
