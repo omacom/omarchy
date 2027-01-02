@@ -1,0 +1,71 @@
+#!/bin/bash
+
+# omarchy:summary=Print the hwdata names of matching PCI devices from cached sysfs.
+# omarchy:args=<vendor> <class-prefix>
+# omarchy:hidden=true
+
+# Read cached sysfs IDs and hwdata pci.ids rather than lspci, which reads PCI
+# config space and resumes runtime-suspended GPUs. Matching devices print one
+# device name per line in bus order; used by the ported chwd NVIDIA profiles to
+# keep chwd's `lspci ... | grep '^Device:.*TU'` Turing check.
+
+(( $# == 2 )) || exit 2
+
+vendor_wanted=${1,,}
+class_prefix=${2,,}
+vendor_wanted=${vendor_wanted#0x}
+class_prefix=${class_prefix#0x}
+
+pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
+pci_ids_path="${OMARCHY_PCI_IDS_PATH:-/usr/share/hwdata/pci.ids}"
+
+[[ -r $pci_ids_path ]] || exit 1
+
+shopt -s nullglob
+
+found=1
+for device in "$pci_devices_path"/*; do
+  [[ -r $device/vendor && -r $device/device && -r $device/class ]] || continue
+
+  vendor=$(<"$device/vendor")
+  dev_id=$(<"$device/device")
+  class=$(<"$device/class")
+
+  vendor=${vendor,,}
+  vendor=${vendor#0x}
+  dev_id=${dev_id,,}
+  dev_id=${dev_id#0x}
+  class=${class,,}
+  class=${class#0x}
+
+  [[ $vendor == "$vendor_wanted" ]] || continue
+  [[ $class == "${class_prefix}"* ]] || continue
+  [[ $dev_id =~ ^[0-9a-f]{1,4}$ ]] || continue
+
+  dev_id=$(printf '%04x' "$((16#$dev_id))")
+  name=$(
+    awk -v wanted_vendor="$vendor_wanted" -v wanted_device="$dev_id" '
+      function first4(text) { return tolower(substr(text, 1, 4)) }
+      /^[[:space:]]*$/ || /^#/ { next }
+      /^C / { in_vendor = 0; next }
+      /^[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][[:space:]]/ {
+        in_vendor = (first4($0) == wanted_vendor)
+        next
+      }
+      in_vendor && /^\t[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][[:space:]]/ {
+        line = substr($0, 2)
+        if (first4(line) == wanted_device) {
+          name = substr(line, 5)
+          sub(/^[ \t]+/, "", name)
+          print name
+          exit
+        }
+      }
+    ' "$pci_ids_path"
+  )
+  ((${#name} > 0)) || continue
+  printf '%s\n' "$name"
+  found=0
+done
+
+exit $found

@@ -4,22 +4,52 @@
 # live in omarchy-other-aarch64.packages.
 
 # GPU drivers and hardware video acceleration
+# (covers the cross-architecture and aarch64-filtered packages installed by
+# hardware setup through the ported chwd graphic_drivers profiles; non-ISO
+# kernel variants, CLI-only profiles, and x86-only packages not filtered by
+# omarchy-iso's aarch64-package-filter.sh stay out so aarch64 ISO builds resolve)
+amdsmi
+egl-wayland
+gst-plugin-va
+gtkmm3
 intel-media-driver
+lib32-mesa
+lib32-opencl-mesa
+lib32-vulkan-icd-loader
+lib32-vulkan-intel
+lib32-vulkan-radeon
+lib32-vulkan-swrast
+lib32-vulkan-virtio
 libva-intel-driver
 libva-nvidia-driver
 libvpl
-vpl-gpu-rt
-vulkan-intel
-vulkan-radeon
-amdsmi
-rocminfo
-rocm-smi-lib
-linux-omarchy-nvidia-open
-nvidia-utils
+linux-firmware-amdgpu
+linux-firmware-broadcom
+linux-firmware-intel
+linux-firmware-nvidia
 linux-omarchy-nvidia-580xx
+linux-omarchy-nvidia-open
+mesa
 nvidia-580xx-dkms
 nvidia-580xx-utils
 nvidia-container-toolkit
+nvidia-open-dkms
+nvidia-utils
+opencl-mesa
+opencl-nvidia
+qemu-guest-agent
+rocminfo
+rocm-smi-lib
+spice-vdagent
+switcheroo-control
+vpl-gpu-rt
+vulkan-icd-loader
+vulkan-intel
+vulkan-nouveau
+vulkan-radeon
+vulkan-swrast
+vulkan-virtio
+xf86-video-amdgpu
 
 # Intel power, thermal, audio DSP, and MIPI camera
 intel-lpmd

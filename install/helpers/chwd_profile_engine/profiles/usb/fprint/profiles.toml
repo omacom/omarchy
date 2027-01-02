@@ -1,0 +1,57 @@
+# Ported from CachyOS chwd profiles/usb/fprint/profiles.toml at revision
+# 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
+#
+# Copyright (C) CachyOS contributors
+# Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Distributed under GPL-3.0-only; see LICENSE-GPL-3.0, NOTICE.md,
+# DESIGN-PORT.md.
+#
+# Omarchy adaptations:
+# - the /etc/pam.d/sudo writes carry the ${OMARCHY_PROFILE_ROOT:-} test seam;
+# - the `>...fprint.ids` path keeps chwd's /var/lib/chwd/ids text and the
+#   engine remaps it to the ported ids/fprint.ids; fprintd is a valid Arch
+#   package, while Omarchy's own fingerprint setup remains in place.
+# - vendor_device_pairs points at the ported fprint-pairs.ids so vendor and
+#   product IDs must be a real libfprint sensor pair: chwd's separate vendor
+#   and product lists would otherwise match cross-vendor combinations such as
+#   a Realtek 0bda:0129 card reader against Synaptics' 0129 product ID.
+
+[fprint]
+desc = "Fingerprint reader support (fprintd)"
+# Vendor IDs of known fingerprint sensor manufacturers supported by libfprint.
+# Source: https://fprint.freedesktop.org/supported-devices.html
+#   045e  Microsoft (fingerprint sensors in Surface devices)
+#   0483  STMicroelectronics / UPEK
+#   04f3  Elan Microelectronics
+#   05ba  Digital Persona
+#   06cb  Synaptics
+#   08ff  AuthenTec
+#   0bda  Realtek
+#   10a5  FPC (Fingerprint Cards)
+#   138a  Validity Sensors (Synaptics)
+#   147e  UPEK
+#   1c7a  LighTuning / Egis Technology
+#   2541  Realtek
+#   27c6  Goodix Technology
+#   2808  FocalTech
+#   298d  Next Biometrics
+vendor_ids = "045e 0483 04f3 05ba 06cb 08ff 0bda 10a5 138a 147e 1c7a 2541 27c6 2808 298d"
+device_ids = '>/var/lib/chwd/ids/fprint.ids'
+vendor_device_pairs = '>/var/lib/chwd/ids/fprint-pairs.ids'
+class_ids = "*"
+priority = 5
+packages = "fprintd"
+post_install = """
+    pam_sudo="${OMARCHY_PROFILE_ROOT:-}/etc/pam.d/sudo"
+    if [ -f "$pam_sudo" ] && ! grep -q 'chwd-fprintd' "$pam_sudo"; then
+        sed -i '0,/^auth/{s//auth sufficient pam_fprintd.so # chwd-fprintd\\n&/}' "$pam_sudo"
+    fi
+"""
+post_remove = """
+    pam_sudo="${OMARCHY_PROFILE_ROOT:-}/etc/pam.d/sudo"
+    if [ -f "$pam_sudo" ]; then
+        sed -i '/# chwd-fprintd/d' "$pam_sudo"
+    fi
+"""

@@ -3,8 +3,16 @@
 # omarchy:summary=Returns true if all of the named packages are installed on the system (or false if any of them are missing).
 # omarchy:args=<packages...>
 
+pacman_args=(pacman)
+if [[ -n ${OMARCHY_PROFILE_PACMAN_ROOT:-} && ${OMARCHY_PROFILE_PACMAN_ROOT} != "/" ]]; then
+  pacman_args+=(-r "$OMARCHY_PROFILE_PACMAN_ROOT")
+  if [[ -n ${OMARCHY_PROFILE_PACMAN_CONF:-} ]]; then
+    pacman_args+=(--config "$OMARCHY_PROFILE_PACMAN_CONF")
+  fi
+fi
+
 for pkg in "$@"; do
-  pacman -Q -- "$pkg" &>/dev/null || exit 1
+  "${pacman_args[@]}" -Q -- "$pkg" &>/dev/null || exit 1
 done
 
 exit 0
