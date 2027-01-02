@@ -192,6 +192,22 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
+// A pointer can cross a shared edge, but not a gap or a single corner.
+function reachableDisplays(start, others) {
+  var reached = [start]
+  for (var i = 0; i < reached.length; i++) {
+    var a = reached[i]
+    for (var j = 0; j < others.length; j++) {
+      var b = others[j]
+      if (reached.indexOf(b) !== -1) continue
+      var x = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
+      var y = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
+      if ((x === 0 && y > 0) || (y === 0 && x > 0)) reached.push(b)
+    }
+  }
+  return reached.slice(1)
+}
+
 function layoutBounds(rects) {
   var bounds = { x: Infinity, y: Infinity, right: -Infinity, bottom: -Infinity }
   for (var i = 0; i < rects.length; i++) {
@@ -267,6 +283,13 @@ function dropDisplay(rects, name, x, y, snap) {
   }
   if (!best) return null
 
+  // Only connections through the moved display can change. Existing gaps
+  // can remain as long as every previously reachable screen stays reachable.
+  var after = reachableDisplays(best, others)
+  if (after.length < others.length) {
+    var before = reachableDisplays(moving, others)
+    if (before.some(function(rect) { return after.indexOf(rect) === -1 })) return null
+  }
   return normalizeLayout(all.map(function(rect) { return rect.name === name ? best : rect }))
 }
 
