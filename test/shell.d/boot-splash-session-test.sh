@@ -69,6 +69,20 @@ found=$(cards)
 [[ $found == "$dri/card1||$dri/card0" ]] || fail "unknown native connector status is not marked connected" "found: $found"
 pass "disconnected and unknown native connectors do not end the native wait"
 
+# sway's software renderer can't draw on NVIDIA's proprietary driver, so on a
+# hybrid laptop the splash draws on the other GPU alone; with NVIDIA the only
+# GPU it still tries it.
+rm -rf "$drm" "$dri"
+card card0 nvidia connected
+card card1 amdgpu connected
+found=$(cards)
+[[ $found == "$dri/card1|1|" ]] || fail "a hybrid laptop's splash skips the NVIDIA card" "found: $found"
+rm -rf "$drm" "$dri"
+card card0 nvidia connected
+found=$(cards)
+[[ $found == "$dri/card0|1|" ]] || fail "the NVIDIA card is still used when it is the only GPU" "found: $found"
+pass "the splash skips the NVIDIA card unless it is the only GPU"
+
 # The late hook takes the splash down for a volume in the real root's crypttab
 # that asks for its passphrase on the console, and only for one.
 asks_passphrase() {
@@ -198,7 +212,7 @@ pass "no-kms marker draws on the firmware framebuffer immediately without sleepi
 rm -f "$nokms_marker"
 rm -rf "$drm" "$dri"
 card card0 simple-framebuffer connected
-card card1 nvidia disconnected
+card card1 nouveau disconnected
 picked=$(sh -c '
   run="$1"; sleeps=0
   sleep() { sleeps=$((sleeps + 1)); }
@@ -208,7 +222,7 @@ picked=$(sh -c '
 [[ $picked == "$dri/card0|80" ]] || fail "disconnected native card falls back to firmware after wait" "got: $picked"
 
 rm -rf "$drm" "$dri"
-card card1 nvidia disconnected
+card card1 nouveau disconnected
 picked=$(sh -c '
   run="$1"; drm="$3"; dri="$4"; drivers="$5"; sleeps=0
   sleep() {
