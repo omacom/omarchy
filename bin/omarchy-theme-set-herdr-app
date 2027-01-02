@@ -53,13 +53,14 @@ if [[ ! -f $source_path ]]; then
 fi
 palette=$(cat "$source_path")
 
-if ! jq -e '
-  def rgb: type == "string" and test("^#[0-9a-fA-F]{6}$");
-  def color: type == "string" and test("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$");
+if ! jq -es '
+  def rgb: type == "string" and test("^#[0-9a-fA-F]{6}\\z");
+  def color: type == "string" and test("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?\\z");
+  select(length == 1) | .[0] |
   type == "object" and
   ((keys - ["background", "foreground", "selection", "cursor", "ansi", "colors"]) | length == 0) and
   (.background | rgb) and (.foreground | rgb) and (.selection | rgb) and
-  ((.cursor // .foreground) | rgb) and
+  (if has("cursor") then (.cursor | rgb) else true end) and
   (.ansi | type == "array" and length == 16 and all(.[]; rgb)) and
   (if has("colors") then (.colors | type == "object" and all(.[]; color)) else true end)
 ' <<<"$palette" >/dev/null 2>&1; then
@@ -73,7 +74,7 @@ theme_tmp=$(mktemp "$theme_path.XXXXXX")
 trap 'rm -f "$theme_tmp"' EXIT
 printf '%s\n' "$palette" >"$theme_tmp"
 if ! cmp -s "$theme_tmp" "$theme_path"; then
-  mv "$theme_tmp" "$theme_path"
+  mv -T "$theme_tmp" "$theme_path"
 fi
 
 # The app command can wait for a busy window. Do not hold up desktop theme
