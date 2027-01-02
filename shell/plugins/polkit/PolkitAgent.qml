@@ -18,7 +18,7 @@ Item {
   property color foreground: Commons.Color.polkit.text
   property color border: Commons.Color.polkit.border
   property color borderError: Commons.Color.polkit.borderError
-  property var borderSpec: Border.surfaceSpec("polkit", errorFlash ? "border-error" : "border", errorFlash ? borderError : border, Math.max(1, Style.space(2)), "border-alpha")
+  property var borderSpec: Border.surfaceSpec("polkit", (errorFlash || fingerprintMismatch) ? "border-error" : "border", (errorFlash || fingerprintMismatch) ? borderError : border, Math.max(1, Style.space(2)), "border-alpha")
   property color scrim: Commons.Color.polkit.scrim
   readonly property int cornerRadius: Style.cornerRadius
   property int contentMargin: Style.spacing.panelPadding
@@ -49,10 +49,18 @@ Item {
   }
   property string currentPrompt: ""
   property string currentSupplementary: ""
+  property bool supplementaryIsError: false
   property bool responseRequired: false
   property bool responseVisible: false
   property bool failed: false
   property bool errorFlash: false
+  // Stays true while a fingerprint mismatch shakes the card without dropping
+  // out of fingerprintMode into the password field.
+  property bool fingerprintMismatch: false
+  property bool fingerprintFeedbackVisible: false
+  // pam_fprintd starts the next try right after a mismatch and replaces the
+  // supplementary message, so the reason is kept here for the whole flash.
+  property string fingerprintErrorText: ""
   // The private authentication store opens this only after lock discovery.
   // Keep the agent registered so locked-session requests are rejected here.
   property alias authenticationBlocked: authenticationGate.blocked
@@ -104,6 +112,30 @@ Item {
   // The command a pkexec prompt runs, shown on the second line under the heading.
   readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
 
+  function fingerprintPromptText() {
+    if (fingerprintMismatch) return PolkitModel.singleLine(fingerprintErrorText)
+    if (fingerprintFeedbackVisible && currentSupplementary !== "")
+      return PolkitModel.singleLine(currentSupplementary)
+    return ""
+  }
+
+  // A non-pkexec prompt, such as udisks formatting a drive, names the action
+  // only on the first line. Keep that identity there and put the fingerprint
+  // prompt underneath. A pkexec prompt still names the command on the second
+  // line, so fingerprint feedback can take the heading.
+  function justificationLine() {
+    var prompt = fingerprintPromptText()
+    if (prompt !== "" && labelProgram === "") return authorizationLabel(currentMessage)
+    if (prompt !== "") return prompt
+    return authorizationLabel(currentMessage)
+  }
+
+  function programLine() {
+    var prompt = fingerprintPromptText()
+    if (prompt !== "" && labelProgram === "") return prompt
+    return labelProgram
+  }
+
   ShellIpc {
     target: "omarchy.polkit"
     function expect(program: string, label: string): string {
@@ -139,10 +171,15 @@ Item {
     clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
+    supplementaryIsError = false
     responseRequired = false
     responseVisible = false
     failed = false
     errorFlash = false
+    fingerprintMismatch = false
+    fingerprintFeedbackVisible = false
+    fingerprintErrorText = ""
+    fingerprintFeedbackTimer.stop()
     submitted = false
     hideCancel()
     passwordInput.text = ""
@@ -155,6 +192,7 @@ Item {
     currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
     currentSupplementary = String(flow.supplementaryMessage || "")
+    supplementaryIsError = !!flow.supplementaryIsError
     responseRequired = !!flow.isResponseRequired
     responseVisible = !!flow.responseVisible
     failed = !!flow.failed
@@ -314,11 +352,39 @@ Item {
     Qt.callLater(refocus)
   }
 
+  function triggerFingerprintMismatch() {
+    fingerprintMismatch = true
+    fingerprintFeedbackVisible = true
+    fingerprintErrorText = currentSupplementary
+    fingerprintFeedbackTimer.restart()
+    shakeAnimation.restart()
+  }
+
+  function handleSupplementaryMessage() {
+    if (!fingerprintMode || currentSupplementary === "") return
+    if (supplementaryIsError) {
+      triggerFingerprintMismatch()
+    } else if (!fingerprintMismatch) {
+      fingerprintFeedbackVisible = true
+      fingerprintFeedbackTimer.restart()
+    }
+  }
+
   Timer {
     id: errorTimer
     interval: 1200
     repeat: false
     onTriggered: root.errorFlash = false
+  }
+
+  Timer {
+    id: fingerprintFeedbackTimer
+    interval: 1200
+    repeat: false
+    onTriggered: {
+      root.fingerprintMismatch = false
+      root.fingerprintFeedbackVisible = false
+    }
   }
 
   SequentialAnimation {
@@ -415,7 +481,10 @@ Item {
 
     function onInputPromptChanged() { root.syncFromFlow() }
     function onResponseVisibleChanged() { root.syncFromFlow() }
-    function onSupplementaryMessageChanged() { root.syncFromFlow() }
+    function onSupplementaryMessageChanged() {
+      root.syncFromFlow()
+      root.handleSupplementaryMessage()
+    }
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
@@ -509,7 +578,7 @@ Item {
         text: "\udb80\ude37"
         fontFamily: root.fontFamily
         fontSize: Math.round(root.fieldHeight * 0.7)
-        color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+        color: (root.errorFlash || root.fingerprintMismatch) ? Commons.Color.polkit.textError : root.accent
       }
 
       Row {
@@ -619,11 +688,11 @@ Item {
       // Measured apart from the lines, whose width follows this one.
       width: {
         var labelWidth = Math.max(labelMetrics.advanceWidth, labelMetrics.boundingRect.width)
-        var programWidth = root.labelProgram !== "" ? Math.max(programMetrics.advanceWidth, programMetrics.boundingRect.width) : 0
+        var programWidth = programText.text !== "" ? Math.max(programMetrics.advanceWidth, programMetrics.boundingRect.width) : 0
         var naturalWidth = Math.ceil(Math.max(labelWidth, programWidth)) + Style.space(24)
         return panel.width > 0 ? Math.min(naturalWidth, Math.max(0, panel.width - Style.gapsOut * 2)) : naturalWidth
       }
-      height: Math.max(Style.space(28), justificationLines.implicitHeight + Style.space(root.labelProgram !== "" ? 16 : 10))
+      height: Math.max(Style.space(28), justificationLines.implicitHeight + Style.space(programText.text !== "" ? 16 : 10))
       anchors.horizontalCenter: card.horizontalCenter
       anchors.bottom: card.top
       anchors.bottomMargin: Style.space(10)
@@ -648,12 +717,12 @@ Item {
           textFormat: Text.PlainText
           width: parent.width
           maximumLineCount: 1
-          text: root.authorizationLabel(root.currentMessage)
-          color: root.foreground
+          text: root.justificationLine()
+          color: (root.fingerprintMismatch && root.labelProgram !== "") ? Commons.Color.polkit.textError : root.foreground
           font.family: root.fontFamily
-          font.pixelSize: root.labelProgram !== "" ? Style.font.body : Style.font.bodySmall
+          font.pixelSize: programText.text !== "" ? Style.font.body : Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
-          elide: root.labelProgram !== "" ? Text.ElideRight : Text.ElideMiddle
+          elide: programText.text !== "" ? Text.ElideRight : Text.ElideMiddle
         }
 
         Text {
@@ -662,9 +731,9 @@ Item {
           width: parent.width
           maximumLineCount: 1
           visible: text !== ""
-          text: root.labelProgram
-          color: root.foreground
-          opacity: 0.6
+          text: root.programLine()
+          color: (root.fingerprintMismatch && root.labelProgram === "") ? Commons.Color.polkit.textError : root.foreground
+          opacity: (root.fingerprintMismatch && root.labelProgram === "") ? 1 : 0.6
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
