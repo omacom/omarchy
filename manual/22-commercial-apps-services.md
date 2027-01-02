@@ -32,6 +32,15 @@ You start 1Password with `Super + Shift + /`. If it isn't installed yet, that ho
 
 [Dropbox](https://www.dropbox.com/) is a great way to sync files between machines while keeping a backup in the cloud. To set it up, select _Install > Service > Dropbox_ from the Omarchy menu. It adds a Dropbox icon to the top bar: click it to log in, then use the same panel to check your storage and open recently synced files.
 
+In a terminal, use `dropbox-cli` where [Dropbox's Linux command reference](https://help.dropbox.com/installs/linux-commands) says `dropbox`. On Omarchy, `dropbox` runs the sync daemon directly and isn't the command-line interface.
+
+```bash
+dropbox-cli status
+dropbox-cli start
+dropbox-cli stop
+dropbox-cli exclude list
+```
+
 ## Tailscale
 
 [Tailscale](https://tailscale.com/) is a mesh VPN: it joins all your computers and servers into one private network, your tailnet, so they can reach each other securely over the internet. To set it up, select _Install > Service > Tailscale_ from the Omarchy menu.
