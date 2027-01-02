@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Apply speaker tuning queued for the next graphical login
+# omarchy:hidden=true
+
+pactl info >/dev/null 2>&1 || exit 1
+
+if pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -qx easyeffects_sink ||
+  pgrep -u "$(id -u)" -x easyeffects >/dev/null 2>&1 ||
+  systemctl --user is-active --quiet easyeffects.service 2>/dev/null; then
+  exit 0
+fi
+
+omarchy-audio-tuning on
