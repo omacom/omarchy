@@ -651,7 +651,10 @@ Item {
       if (!rows) {
         themeMode = false
         themeDeleteMode = false
-        opened = false
+        // Close through cancel() so a generic-picker caller waiting on its
+        // done file (omarchy-menu-images under omarchy theme switcher) is
+        // released instead of hanging once the last theme is hidden.
+        cancel()
         return
       }
       imageRows = rows

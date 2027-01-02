@@ -339,15 +339,21 @@ refreshCtx.themeRowsProc.queued = false
 refreshCtx.refreshThemeRows()
 assert(refreshCtx.themeRowsProc.running, 'a refresh asked while idle starts at once')
 
-const updateFn = imagePickerQml.match(/function updateThemeRows\(rows\) \{[\s\S]*?\n  \}/)[0]
+const updateFn = [
+  imagePickerQml.match(/function cancel\(\) \{[\s\S]*?\n  \}/)[0],
+  imagePickerQml.match(/function updateThemeRows\(rows\) \{[\s\S]*?\n  \}/)[0]
+].join('\n')
 const updateCtx = {
-  themeRows: 'old', themeOpenPending: false, themeMode: true, opened: true,
+  themeRows: 'old', themeOpenPending: false, backgroundOpenPending: false, themeMode: true, opened: true,
   deleteSelectionPath: '/p/alpha.png', selectedImage: '', imageRows: '', loaded: null,
+  requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done', releasedDoneFiles: [],
+  finishDoneFile(path) { updateCtx.releasedDoneFiles.push(path) },
   currentPath() { return '/p/bravo.png' },
   currentThemePreview() { return '' },
   openThemeRows() {},
   loadRows(rows, reveal) { updateCtx.loaded = [rows, reveal] }
 }
+updateCtx.root = updateCtx
 require('vm').runInNewContext(updateFn, updateCtx)
 updateCtx.updateThemeRows('new-rows')
 assertEqual(updateCtx.selectedImage, '/p/alpha.png', 'a row refresh after deletion selects the remembered previous theme')
@@ -361,6 +367,10 @@ updateCtx.awaitingDeleteRefresh = true
 updateCtx.updateThemeRows('')
 assert(!updateCtx.opened && !updateCtx.themeMode && !updateCtx.awaitingDeleteRefresh,
   'hiding the last theme closes the picker and releases keyboard focus')
+assertDeepEqual(updateCtx.releasedDoneFiles, ['/tmp/done'],
+  'hiding the last theme releases the caller done file so omarchy theme switcher does not hang')
+assert(!updateCtx.requestActive && updateCtx.doneFile === '' && updateCtx.selectionFile === '',
+  'hiding the last theme clears the pending generic picker request')
 
 
 deletion = deleteContext('/cache/previews/nord.png', ['nord', 'fjord'], true)
