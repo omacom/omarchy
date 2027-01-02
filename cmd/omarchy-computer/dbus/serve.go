@@ -26,13 +26,12 @@ func (c *Conn) Refuse(to *Message, name, reason string) error {
 	return c.answer(errorKind, name, to, new(Body).String(reason))
 }
 
-// Tell sends one program a signal.
-func (c *Conn) Tell(program, path, face, member string, body *Body) error {
+// Tell sends a signal to all who listen for it.
+func (c *Conn) Tell(path, face, member string, body *Body) error {
 	fields := newFields()
 	fields.add(1, "o", path)
 	fields.add(2, "s", face)
 	fields.add(3, "s", member)
-	fields.add(6, "s", program)
 	c.lock.Lock()
 	defer c.lock.Unlock()
 	return c.write(signalKind, fields, body)

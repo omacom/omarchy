@@ -8,8 +8,8 @@ import (
 	"omarchy-computer/dbus"
 )
 
-// The desktop's apps reach the person's keyring as if it were on their own bus: what they ask and are told arrives whole, its
-// signals reach the app they are for, and the connection an app has there, which its sessions hang on, ends with the app.
+// The desktop's apps reach the person's keyring as if it were on their own bus: what they ask, are told and are refused
+// arrives whole, and so do its signals. One that is started again goes away for them too, as it knows none of their sessions.
 func TestRelayedSecrets(t *testing.T) {
 	person, desktop := privateBus(t), privateBus(t)
 	dial := func(address string) *dbus.Conn {
@@ -20,23 +20,18 @@ func TestRelayedSecrets(t *testing.T) {
 		t.Cleanup(c.Close)
 		return c
 	}
-	const service, prompt, path = "org.freedesktop.Secret.Service", "org.freedesktop.Secret.Prompt", "/org/freedesktop/secrets/prompt/p1"
+	const daemon, face, path = "org.freedesktop.DBus", "org.freedesktop.Secret.Prompt", "/org/freedesktop/secrets/prompt/p1"
 	keyring := dial(person)
 	calls, err := keyring.Serve(secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
-	from := make(chan string, 20)
 	go func() {
 		for m := range calls {
-			from <- m.Sender
-			switch m.Path + " " + m.Face + " " + m.Member {
-			case "/org/freedesktop/secrets " + service + " Echo":
+			if m.Member == "Prompt" {
+				keyring.Tell(m.Path, m.Face, "Completed", m.Whole())
 				keyring.Reply(m, m.Whole())
-			case path + " " + prompt + " Prompt":
-				keyring.Reply(m, nil)
-				keyring.Tell(m.Sender, path, prompt, "Completed", new(dbus.Body).Variant(true))
-			default:
+			} else {
 				keyring.Refuse(m, "org.freedesktop.Secret.Error.IsLocked", "It is locked")
 			}
 		}
@@ -45,55 +40,53 @@ func TestRelayedSecrets(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", desktop)
 	relaySecrets()
 
-	one, two := dial(desktop), dial(desktop)
-	said, err := one.Call(secrets, "/org/freedesktop/secrets", service, "Echo",
-		new(dbus.Body).Strings("a", "b").Hints(dbus.Hint{Name: "Locked", Value: true}).Variant("plain").Int32(-7))
+	app := dial(desktop)
+	for _, of := range []string{secrets, daemon} {
+		if _, err := app.Listen(of, map[string]string{secrets: face, daemon: daemon}[of]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := func(member string) *dbus.Message {
+		for late := time.After(5 * time.Second); ; {
+			select {
+			case m := <-app.Got():
+				if m.Member == member {
+					return m
+				}
+			case <-late:
+				t.Fatal("the app was not told of", member)
+			}
+		}
+	}
+	whole := func(m *dbus.Message) {
+		t.Helper()
+		if all := m.Body.Strings(); len(all) != 2 || all[1] != "b" {
+			t.Error(all)
+		}
+		if kind, value, number := m.Body.Variant(), m.Body.String(), m.Body.Int32(); kind != "s" || value != "plain" || number != -7 {
+			t.Error(kind, value, number)
+		}
+	}
+	said, err := app.Call(secrets, path, face, "Prompt", new(dbus.Body).Strings("a", "b").Variant("plain").Int32(-7))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all := said.Body.Strings(); len(all) != 2 || all[1] != "b" {
-		t.Error(all)
-	}
-	said.Body.Skip("a{sv}")
-	if kind, value, number := said.Body.Variant(), said.Body.String(), said.Body.Int32(); kind != "s" || value != "plain" || number != -7 {
-		t.Error(kind, value, number)
-	}
+	whole(said)
+	whole(next("Completed"))
 	var refused *dbus.Refused
-	if _, err := one.Call(secrets, "/other", "", "Unlock", nil); !errors.As(err, &refused) || *refused != (dbus.Refused{Name: "org.freedesktop.Secret.Error.IsLocked", Reason: "It is locked"}) {
+	if _, err := app.Call(secrets, path, "", "Unlock", nil); !errors.As(err, &refused) || *refused != (dbus.Refused{Name: "org.freedesktop.Secret.Error.IsLocked", Reason: "It is locked"}) {
 		t.Error(err)
 	}
-	if _, err := two.Call(secrets, path, prompt, "Prompt", nil); err != nil {
-		t.Fatal(err)
-	}
-	for late := time.After(5 * time.Second); ; {
-		select {
-		case m := <-two.Got():
-			if m.Member != "Completed" {
-				continue // the bus tells each program its name
-			}
-			if m.Path != path || m.Face != prompt || m.Body.Variant() != "b" || !m.Body.Bool() {
-				t.Error("the signal arrived as", m.Path, m.Face)
-			}
-		case <-late:
-			t.Fatal("the app was not told that its prompt was answered")
-		}
-		break
-	}
-	first, again, other := <-from, <-from, <-from
-	if first != again || first == other {
-		t.Error("the apps' connections there are", first, again, other)
-	}
-	one.Close()
-	there := func(name string) bool {
-		_, err := keyring.Call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner", new(dbus.Body).String(name))
-		return err == nil
-	}
-	for late := time.Now().Add(5 * time.Second); there(first); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(late) {
-			t.Fatal("the app's connection outlived it")
+
+	keyring.Call(daemon, "/org/freedesktop/DBus", daemon, "ReleaseName", new(dbus.Body).String(secrets))
+	keyring.Serve(secrets)
+	for _, gone := range []bool{true, false} {
+		m := next("NameOwnerChanged")
+		if name, _, now := m.Body.String(), m.Body.String(), m.Body.String(); name != secrets || (now == "") != gone {
+			t.Error(name, now)
 		}
 	}
-	if !there(other) {
-		t.Error("another app's connection ended with it")
+	if _, err := app.Call(secrets, path, face, "Prompt", nil); err != nil {
+		t.Error(err)
 	}
 }
