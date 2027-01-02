@@ -14,6 +14,8 @@ Item {
   width: 84 * unit
 
   Shape {
+    preferredRendererType: Shape.CurveRenderer
+    antialiasing: true
     anchors.fill: parent
 
     ShapePath {
