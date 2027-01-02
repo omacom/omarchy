@@ -67,6 +67,7 @@ from .language import (
   locale_settings, name_as_said, normalize_spoken_command, voice_phrase,
 )
 from . import conversation, hearing, speech
+from .preferences import load_voice_config, voice_config_path, voice_language
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
   VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
@@ -323,12 +324,6 @@ def _is_ack_loop(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
   return False
 
 
-def voice_config_path() -> Path:
-  xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
-  base = Path(xdg) if (xdg and os.path.isabs(xdg)) else (Path.home() / ".config")
-  return base / "omarchy" / "voice.json"
-
-
 def normalize_voice_name(raw: str) -> str:
   cleaned = (raw or "").strip()
   if not cleaned:
@@ -338,25 +333,13 @@ def normalize_voice_name(raw: str) -> str:
   return VOICE_ALIASES.get(cleaned.lower(), cleaned)
 
 
-def _load_voice_config() -> dict:
-  path = voice_config_path()
-  try:
-    if path.is_file():
-      data = json.loads(path.read_text(encoding="utf-8"))
-      if isinstance(data, dict):
-        return data
-  except Exception:
-    pass
-  return {}
-
-
 @contextmanager
 def _voice_preferences():
   path = voice_config_path()
   path.parent.mkdir(parents=True, exist_ok=True)
   with path.with_suffix(".lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
-    data = _load_voice_config()
+    data = load_voice_config()
     previous = data.copy()
     yield data
     if data != previous:
@@ -368,10 +351,6 @@ def _save_voice_pref(key: str, value) -> None:
     data[key] = value
 
 
-def voice_language() -> str:
-  return language_code(_load_voice_config().get("language")) or desktop_language(voice_config_path().parent)
-
-
 def _needs_no_server(language: str, voice: str = "") -> bool:
   """What comes with Omarchy hears this language, and speaks it in this voice."""
   voice = voice or load_voice_preference()
@@ -381,7 +360,7 @@ def _needs_no_server(language: str, voice: str = "") -> bool:
 
 
 def _session_voice(voice: str = "") -> tuple[str, VoiceEndpoint | None]:
-  configured = language_code(_load_voice_config().get("language"))
+  configured = language_code(load_voice_config().get("language"))
   language = configured or desktop_language(voice_config_path().parent)
   if _needs_no_server(language, voice):
     return language, hearing.ENDPOINT
@@ -420,7 +399,7 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
     # Before anything is downloaded, only starting Omi with what comes with Omarchy leads to an offer.
     if not installed and (check_best or _session_voice()[1] is not hearing.ENDPOINT):
       return
-    if language in _load_voice_config().get("voice_offers", {}):
+    if language in load_voice_config().get("voice_offers", {}):
       return
     recommendation = recommended_voice(language)
     if recommendation is None or (hearing.hears(language) and not recommendation[1]):
@@ -443,7 +422,7 @@ def set_up_first_voice() -> None:
   language = voice_language()
   candidates = [language]
   # An explicit language never falls back, so an English model wouldn't start Voice there.
-  if not language_code(_load_voice_config().get("language")) and language.split("-")[0] != "en":
+  if not language_code(load_voice_config().get("language")) and language.split("-")[0] != "en":
     candidates.append("en")
   reason = ""
   for candidate in candidates:
@@ -577,7 +556,7 @@ def clean_up_voices() -> None:
 
 
 def load_voice_preference() -> str:
-  raw = _load_voice_config().get("voice")
+  raw = load_voice_config().get("voice")
   return normalize_voice_name(str(raw)) if raw else DEFAULT_VOICE
 
 
@@ -787,7 +766,7 @@ def list_available_effects() -> list[str]:
 
 
 def load_effect_preference() -> str:
-  raw = _load_voice_config().get("effect")
+  raw = load_voice_config().get("effect")
   return normalize_effect_name(str(raw)) if raw else DEFAULT_EFFECT
 
 
