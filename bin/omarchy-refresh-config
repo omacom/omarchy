@@ -41,6 +41,8 @@ if [[ ! -e $default_config_file ]]; then
   exit 1
 fi
 
+# Stop on a failed backup or copy before reporting success to callers that restart services.
+set -e
 mkdir -p "$(dirname "$user_config_file")"
 
 if [[ -f $user_config_file ]]; then

@@ -10,6 +10,39 @@ omarchy_path="$tmpdir/omarchy"
 
 mkdir -p "$home/.config/hypr" "$omarchy_path/config/hypr"
 
+printf '#!/bin/bash\ntouch "$HOME/restarted"\n' >"$tmpdir/omarchy-restart-hyprsunset"
+chmod +x "$tmpdir/omarchy-restart-hyprsunset"
+refresh_hyprsunset() {
+  HOME="$home" OMARCHY_PATH="$omarchy_path" PATH="$tmpdir:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-refresh-hyprsunset" >"$tmpdir/out" 2>"$tmpdir/err"
+}
+if refresh_hyprsunset; then
+  fail "refresh-hyprsunset reports a missing default"
+fi
+[[ ! -e $home/restarted ]] || fail "refresh-hyprsunset leaves the running instance alone on failure"
+pass "refresh-hyprsunset stops when its config cannot be refreshed"
+
+current="$home/.config/hypr/hyprsunset.conf"
+default="$omarchy_path/config/hypr/hyprsunset.conf"
+echo "custom" >"$current"
+echo "shipped" >"$default"
+cat >"$tmpdir/cp" <<'EOF'
+#!/bin/bash
+[[ ${@: -2:1} == "$FAIL_SOURCE" ]] && exit 1
+exec /usr/bin/cp "$@"
+EOF
+chmod +x "$tmpdir/cp"
+for source in "$current" "$default"; do
+  if FAIL_SOURCE="$source" refresh_hyprsunset; then
+    fail "refresh-hyprsunset reports a failed copy of $source"
+  fi
+  [[ ! -e $home/restarted && $(cat "$current") == "custom" ]] ||
+    fail "a failed copy leaves the config and running Hyprsunset alone"
+done
+refresh_hyprsunset && [[ -e $home/restarted ]] && cmp -s "$default" "$current" ||
+  fail "refresh-hyprsunset restarts after a successful copy"
+pass "refresh-hyprsunset requires both the backup and replacement to succeed"
+
 cat >"$omarchy_path/config/hypr/bindings.lua" <<'EOF'
 -- refreshed from OMARCHY_PATH
 EOF
