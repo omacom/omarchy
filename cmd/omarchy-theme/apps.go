@@ -888,7 +888,7 @@ func cmdSetGnome(_ []string, cio cmdIO) error {
 		setIfChanged("color-scheme", "prefer-dark")
 		setIfChanged("gtk-theme", "Adwaita-dark")
 	}
-	setIfChanged("icon-theme", "Adwaita")
+	setIfChanged("icon-theme", "Omarchy")
 	return lastErr
 }
 
