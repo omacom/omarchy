@@ -131,4 +131,112 @@ watch_status=$(cat "$watch_dir/watch-status")
 [[ $watch_status == "redraw-ok" ]] ||
   fail "expected SIGWINCH in --watch mode to redraw the logo at the new size (status: $watch_status)"
 
-pass "omarchy-show-logo renders responsive Braille tiers and handles SIGWINCH"
+# Verify that leaving --watch restores the terminal's exact prior settings
+# rather than resetting them to `stty sane` defaults. Run the watcher on a pty
+# customized like a user's terminal (XON/XOFF flow control off, non-default
+# erase character), exit it once with a keypress and once with SIGTERM, and
+# require the custom settings to survive with echo back on.
+cat >"$watch_dir/watch-tty-state.py" <<'PY'
+import fcntl
+import os
+import pty
+import select
+import signal
+import struct
+import sys
+import termios
+import time
+
+cmd = sys.argv[1:]
+status_file = os.environ["TEST_WATCH_STATUS"]
+CUSTOM_ERASE = b"\x1c"
+
+
+def run_session(mode):
+    master_fd, slave_fd = pty.openpty()
+    fcntl.ioctl(master_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+
+    attrs = termios.tcgetattr(slave_fd)
+    attrs[0] &= ~termios.IXON
+    attrs[6][termios.VERASE] = CUSTOM_ERASE
+    termios.tcsetattr(slave_fd, termios.TCSANOW, attrs)
+
+    pid = os.fork()
+    if pid == 0:
+        os.close(master_fd)
+        os.setsid()
+        fcntl.ioctl(slave_fd, termios.TIOCSCTTY, 0)
+        os.dup2(slave_fd, 0)
+        os.dup2(slave_fd, 1)
+        os.dup2(slave_fd, 2)
+        if slave_fd > 2:
+            os.close(slave_fd)
+        os.execvp(cmd[0], cmd)
+        os._exit(127)
+
+    captured = bytearray()
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline and captured.count(b"\x1b[0m") < 1:
+        if select.select([master_fd], [], [], 0.05)[0]:
+            try:
+                chunk = os.read(master_fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            captured.extend(chunk)
+
+    if captured.count(b"\x1b[0m") < 1:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+        os.close(master_fd)
+        os.close(slave_fd)
+        return mode + "-no-first-render"
+
+    if mode == "keypress":
+        os.write(master_fd, b"x")
+    else:
+        os.kill(pid, signal.SIGTERM)
+
+    exited = False
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline:
+        done, _ = os.waitpid(pid, os.WNOHANG)
+        if done == pid:
+            exited = True
+            break
+        time.sleep(0.05)
+
+    if not exited:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+        os.close(master_fd)
+        os.close(slave_fd)
+        return mode + "-watcher-did-not-exit"
+
+    after = termios.tcgetattr(slave_fd)
+    os.close(master_fd)
+    os.close(slave_fd)
+
+    if not after[3] & termios.ECHO:
+        return mode + "-echo-left-off"
+    if after[0] & termios.IXON:
+        return mode + "-ixon-reset-to-default"
+    if after[6][termios.VERASE] != CUSTOM_ERASE:
+        return mode + "-erase-char-reset"
+    return mode + "-ok"
+
+
+statuses = [run_session("keypress"), run_session("sigterm")]
+with open(status_file, "w", encoding="utf-8") as fh:
+    fh.write("\n".join(statuses) + "\n")
+PY
+
+TEST_WATCH_STATUS="$watch_dir/tty-state-status" \
+  python3 "$watch_dir/watch-tty-state.py" bash "$SHOW_LOGO" --no-clear --watch
+
+tty_state_statuses=$(cat "$watch_dir/tty-state-status")
+[[ $tty_state_statuses == $'keypress-ok\nsigterm-ok' ]] ||
+  fail "expected --watch exit to restore the terminal's exact prior settings (statuses: ${tty_state_statuses//$'\n'/ })"
+
+pass "omarchy-show-logo renders responsive Braille tiers, handles SIGWINCH, and restores terminal settings on exit"

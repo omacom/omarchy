@@ -165,7 +165,15 @@ on_winch() {
 
 cleanup() {
   if [[ -n ${tty_fd:-} ]]; then
-    stty sane <&"$tty_fd" 2>/dev/null || true
+    # Restore the exact settings saved before the key reader started rather
+    # than resetting to `stty sane` defaults, which would wipe custom
+    # settings such as the erase character. Fall back to sane only when no
+    # state was saved, so a killed reader still cannot leave echo off.
+    if [[ -n ${tty_state:-} ]]; then
+      stty "$tty_state" <&"$tty_fd" 2>/dev/null || true
+    else
+      stty sane <&"$tty_fd" 2>/dev/null || true
+    fi
   fi
   if [[ -n $reader_pid ]]; then
     kill "$reader_pid" 2>/dev/null || true
@@ -196,8 +204,14 @@ if (( WATCH )); then
   # still fail to open, which would make every read inside the loop return
   # immediately and spin a core.
   tty_fd=''
+  tty_state=''
   if ! exec {tty_fd}</dev/tty 2>/dev/null; then
     tty_fd=''
+  else
+    # Save the exact settings before the key reader silences echo, so cleanup
+    # restores them instead of resetting to `stty sane` defaults, which would
+    # wipe custom settings such as -ixon or the erase character.
+    tty_state=$(stty -g <&"$tty_fd" 2>/dev/null || true)
   fi
 
   # Self-pipe for resizes: the WINCH trap writes a byte here, and a reader
