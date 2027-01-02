@@ -231,5 +231,5 @@ ckrc 1 "S18 exit 1"
 reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4" MOCK_DISK_BYTES="4000000000" MOCK_ISO_BYTES="7340032000"
 run --yes
 ck "too small for the ISO" "S19 undersized stick: abort"
-ck_not "dd-mock:" "S19 undersized stick: no dd attempted"
+ck_not "Writing ISO to" "S19 undersized stick: no dd attempted"
 ckrc 1 "S19 exit 1"
