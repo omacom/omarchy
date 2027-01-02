@@ -1187,7 +1187,7 @@ limine_entries_stale() {
 # directory stays: on a shared ESP they belong to other systems (Windows,
 # other Linux installs), and nothing here can tell them from our own leftovers.
 reset_limine_config() {
-  local esp template="" candidate machine_id entries=""
+  local esp template="" candidate machine_id entries="" rotation=""
   esp=$(esp_path)
 
   for candidate in "$OMARCHY_PATH/install/assets/limine/limine.conf" \
@@ -1204,6 +1204,9 @@ reset_limine_config() {
 
   machine_id=$(cat /etc/machine-id 2>/dev/null || true)
   if [[ -f $esp/limine.conf ]]; then
+    # Limine's interface_rotation is a hardware setting, not a menu entry;
+    # keep it when the rest of the menu starts over from the template.
+    rotation=$(sed -n 's/^\(interface_rotation:.*\)$/\1/p' "$esp/limine.conf" | head -n 1)
     # Same rewrite as omarchy-system-factory-reset, keyed to this identity:
     # this machine's entry keeps only its header, and any copy after the first
     # is dropped. A fresh image's Omarchy entry has no machine-id yet; it is
@@ -1231,7 +1234,7 @@ reset_limine_config() {
     ' "$esp/limine.conf")
   fi
 
-  { cat "$template"; [[ -z $entries ]] || printf '%s\n' "$entries"; } >"$esp/limine.conf.new"
+  { [[ -z $rotation ]] || printf '%s\n' "$rotation"; cat "$template"; [[ -z $entries ]] || printf '%s\n' "$entries"; } >"$esp/limine.conf.new"
   mv "$esp/limine.conf.new" "$esp/limine.conf"
 }
 
