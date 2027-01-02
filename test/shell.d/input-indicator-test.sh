@@ -451,3 +451,128 @@ assert(
   'an empty or unreadable profile falls back to the Python watcher'
 )
 JS
+
+if ! quickshell_bin=$(type -P quickshell); then
+  skip "quickshell unavailable, skipping input method profile refresh"
+  exit 0
+fi
+
+old_pid=""
+new_pid=""
+refresh_cleanup() {
+  for pid in "$old_pid" "$new_pid"; do
+    [[ -n $pid ]] || continue
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+  rm -rf "$stubs"
+}
+trap refresh_cleanup EXIT
+
+mkdir -p "$stubs/config" "$stubs/old" "$stubs/new/fcitx5"
+mkdir -m 700 "$stubs/runtime"
+ln -s "$ROOT/shell/Commons" "$stubs/config/Commons"
+printf '[Groups/0]\nName=Default\n[Groups/0/Items/0]\nName=keyboard-us\n' >"$stubs/old/profile"
+printf '[Groups/0]\nName=Default\n[Groups/0/Items/0]\nName=keyboard-fr\n' >"$stubs/new/fcitx5/profile"
+
+# Wait until both synthetic owners have finished exec before reading their environments.
+env -i HOME="$stubs" FCITX_CONFIG_HOME="$stubs/old" /usr/bin/sleep 30 &
+old_pid=$!
+env -i HOME="$stubs" XDG_CONFIG_HOME="$stubs/new" /usr/bin/sleep 30 &
+new_pid=$!
+wait_for_owners() {
+  for _ in {1..500}; do
+    if grep -zFxq "FCITX_CONFIG_HOME=$stubs/old" "/proc/$old_pid/environ" 2>/dev/null &&
+       grep -zFxq "XDG_CONFIG_HOME=$stubs/new" "/proc/$new_pid/environ" 2>/dev/null; then
+      return
+    fi
+    sleep 0.01
+  done
+  fail "synthetic Fcitx owners did not start"
+}
+wait_for_owners
+printf '%s\n' "$old_pid" >"$stubs/owner-pid"
+
+cat >"$stubs/busctl" <<'SH'
+#!/bin/bash
+printf 'u %s\n' "$(<"$CONTROL/owner-pid")"
+SH
+
+# Block the old lookup until the singleton has received both refreshes.
+cat >"$stubs/readlink" <<'SH'
+#!/bin/bash
+profile=${@: -1}
+printf '%s\n' "$profile" >>"$CONTROL/profiles"
+if [[ $profile == "$CONTROL/old/profile" ]]; then
+  printf '%s\n' "$NEW_PID" >"$CONTROL/owner-pid"
+  printf 'go\n' >"$CONTROL/a-captured"
+  for _ in {1..500}; do
+    [[ -e $CONTROL/release-a ]] && break
+    sleep 0.01
+  done
+fi
+printf '%s\n' "$profile"
+SH
+
+printf '#!/bin/bash\nexit 0\n' >"$stubs/dbus-monitor"
+chmod +x "$stubs/busctl" "$stubs/readlink" "$stubs/dbus-monitor"
+
+cat >"$stubs/config/shell.qml" <<'QML'
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "Commons"
+
+ShellRoot {
+  id: root
+  readonly property string control: Quickshell.env("CONTROL")
+  property bool refreshSent: false
+
+  FileView {
+    path: root.control + "/a-captured"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      if (root.refreshSent) return
+      root.refreshSent = true
+      InputMethodState.refreshProfilePath()
+      InputMethodState.refreshProfilePath()
+      release.setText("go\n")
+    }
+  }
+
+  FileView {
+    id: release
+    path: root.control + "/release-a"
+    printErrors: false
+  }
+
+  Connections {
+    target: InputMethodState
+    function onStateChanged() {
+      if (InputMethodState.resolvedProfilePath === root.control + "/new/fcitx5/profile" &&
+          InputMethodState.state.current === "keyboard-fr") Qt.exit(0)
+    }
+  }
+
+  Timer {
+    interval: 5000
+    running: true
+    onTriggered: {
+      console.error("refreshSent=" + root.refreshSent + " path=" + InputMethodState.resolvedProfilePath +
+                    " method=" + InputMethodState.state.current)
+      Qt.exit(1)
+    }
+  }
+}
+QML
+
+env -i PATH="$stubs:/usr/bin:/bin" HOME="$stubs/home" XDG_RUNTIME_DIR="$stubs/runtime" \
+  OMARCHY_PATH="$ROOT" QML_IMPORT_PATH="$ROOT/shell" QT_QPA_PLATFORM=offscreen LANG=C.UTF-8 \
+  CONTROL="$stubs" NEW_PID="$new_pid" timeout 10 "$quickshell_bin" -p "$stubs/config" --no-color ||
+  fail "owner change during resolution refreshes to the new profile and method"
+
+expected=$(printf '%s\n' "$stubs/old/profile" "$stubs/new/fcitx5/profile")
+[[ $(<"$stubs/profiles") == "$expected" ]] || fail "expected one lookup per owner" "$(<"$stubs/profiles")"
+pass "two owner notifications during resolution trigger one lookup of the new profile and method"
