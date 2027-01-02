@@ -98,6 +98,8 @@ function authorizationLabel(message, tr, agentName) {
     return t("fingerprint.authorize", "Set up fingerprint authentication")
   if (clean === "Change how your disk is locked")
     return t("disklock.authorize", "Change how your disk is locked")
+  if (clean === "Manage passkeys and security PIN")
+    return t("passkeys.authorize", "Manage passkeys and security PIN")
   return clean
 }
 

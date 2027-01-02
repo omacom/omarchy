@@ -43,6 +43,16 @@ On a computer with a TPM 2.0 security chip, _Setup > Security > Disk Lock_ ties 
 
 Turning it on gives you a recovery key, unless the disk already has one. Save it in your password manager: it opens the disk if the chip is ever reset or replaced. Pick Disk Lock again to turn it off, which you should do before moving the disk to another computer or replacing the motherboard. In a terminal, `omarchy security tpm` does the same.
 
+## Passkeys
+
+On a computer with a TPM 2.0 security chip, _Setup > Security > Passkeys_ turns your laptop's security chip into a built-in FIDO2 passkey authenticator for your browser. Every passkey you create stays locked inside this computer's TPM chip and requires both a passkey PIN (entered in your browser and kept separate from your login password) and a physical key combination on your computer's own keyboard (`Left Ctrl + Right Ctrl` by default, or `Esc` to cancel; remote typing and synthetic keyboard tools cannot confirm requests). In a terminal, `omarchy security passkeys` opens the same controls.
+
+- **Set up and manage passkeys:** Pick _Setup > Security > Passkeys_ to enable the authenticator, set or change your PIN, view or delete stored passkeys, change the confirmation key combination, or optionally enable TPM lockout protection (which displays a one-time recovery code to save offline before locking the chip's wrong-PIN counter).
+- **Turn off or wipe:** Pick _Remove > Security > Passkeys_ (or run `omarchy security passkeys --disable`). Turning it off keeps your stored passkeys in place unless you explicitly choose to wipe them; resetting all passkeys from the Passkeys panel permanently deletes the stored keys and PIN.
+- **Keep backup sign-ins and your Disk Lock recovery key:** Treat on-device passkeys like a hardware key tied to this one chip. Always keep backup codes or another sign-in method for every account, and keep your Disk Lock recovery key in your password manager: **clearing the TPM in your UEFI settings wipes both your saved passkeys and TPM disk unlock**.
+- **Disk unlock protection during wrong PIN attempts:** Repeated wrong passkey PINs temporarily pause passkey PIN checks before your chip reaches its hardware lockout limit, so typing a wrong browser PIN never locks out Disk Lock on your next boot.
+- **Google and platform-only prompts:** Omarchy presents passkeys to browsers as a standard security key rather than a browser-specific built-in passkey. On sites whose main button asks for a built-in device passkey (such as Google's primary *Create a passkey* button), choose **Use another device** (or **USB / Security key**) instead.
+
 ## Passwordless login
 
 Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop. Waking from sleep or from an idle screen stops asking for your password too, so you're only asked when you locked the screen yourself. It stays on, with a warning icon in the top bar, until you click that icon or run it again to turn it off, which removes the key from the disk.
