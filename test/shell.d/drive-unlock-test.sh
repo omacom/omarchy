@@ -407,6 +407,18 @@ grep -q '^/dev/sda1 .*/backup$' "$mount_state/gum_choices" || fail "unmount pick
 ! grep -qE '^/dev/(zram0|nvme0n1p1|mapper/root) ' "$mount_state/gum_choices" || fail "unmount picker omits system mounts" "$(cat "$mount_state/gum_choices")"
 pass "unmount picker shows external drives at custom mountpoints and excludes system mounts"
 
+# The EFI system partition can be mounted at /efi even on removable storage.
+reset_mount_state
+echo /efi >"$mount_state/usb_mounted"
+if run_mount_cli "$unmount_cmd" /dev/sda1 >/dev/null 2>&1; then
+  fail "unmount must refuse the EFI system partition"
+fi
+if run_mount_cli "$unmount_cmd" >/dev/null 2>&1 || [[ -e $mount_state/gum_choices ]]; then
+  fail "the picker must not offer the EFI system partition"
+fi
+! grep -q '^udisksctl' "$test_tmp/mount-calls.log" || fail "the EFI system partition stays mounted"
+pass "unmount protects /efi by device and in the picker"
+
 # Unmount refuses system mounts, multi-mount devices, and non-block mounts.
 reset_mount_state
 if run_mount_cli "$unmount_cmd" "$boot_dir" >/dev/null 2>&1; then
