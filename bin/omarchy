@@ -790,6 +790,52 @@ command_takes_only_flags() {
   done
 }
 
+# A command documenting no operand at all (only flags, or nothing) cannot
+# interpret a bare word left over after it. Under a group parent such a word is
+# a mistyped subcommand, not an argument: `omarchy update firmwre` must not run
+# a full update with the typo silently ignored.
+command_takes_no_operand() {
+  local key="$1"
+  local token=""
+  local tokens=()
+
+  read -r -a tokens <<<"${COMMAND_ARGS[$key]}"
+  for token in "${tokens[@]}"; do
+    [[ $token == -* || $token == "[-"* ]] || return 1
+  done
+}
+
+# Sets UNKNOWN_SUBCOMMAND and succeeds when a group parent has no operand for
+# these leftovers and the first word among them is not a flag. A `--` closes the
+# option list, so the words after it belong to the command by the caller's own
+# declaration and are never treated as a mistyped subcommand.
+find_unknown_subcommand() {
+  local key="$1"
+  shift
+  local args=("$@")
+  local index=0
+
+  group_has_child_commands "${COMMAND_BINARY[$key]#omarchy-}" || return 1
+  command_takes_no_operand "$key" || return 1
+
+  for (( index = 0; index < ${#args[@]}; index++ )); do
+    [[ ${args[index]} == "--" ]] && return 1
+    [[ ${args[index]} == -* ]] && continue
+    UNKNOWN_SUBCOMMAND=$(join_words " " "${args[@]:index}")
+    return 0
+  done
+
+  return 1
+}
+
+report_unknown_subcommand() {
+  local route="$1"
+
+  echo "Unknown Omarchy command: $route $UNKNOWN_SUBCOMMAND" >&2
+  echo "Run '$route --help' for usage." >&2
+  return 127
+}
+
 load_group_commands() {
   local group="$1"
   local files=()
@@ -1388,28 +1434,31 @@ dispatch_fast_or_help() {
     remaining=("${args[@]:DIRECT_RESOLVED_COUNT}")
     binary_path="$DIRECT_RESOLVED_PATH"
 
-    if (( ${#remaining[@]} == 1 || ${#remaining[@]} == 2 )) && [[ ${remaining[0]} != -* ]] &&
-      { (( ${#remaining[@]} == 1 )) || remaining_has_help_flag "${remaining[1]}"; } &&
-      group_has_child_commands "${DIRECT_RESOLVED_BINARY#omarchy-}-${remaining[0]}"; then
-      load_command_by_binary "$DIRECT_RESOLVED_BINARY"
-      key="${BINARY_TO_KEY[$DIRECT_RESOLVED_BINARY]}"
-      if [[ -n $key ]] && command_takes_only_flags "$key"; then
-        load_commands
-        show_prefix_help "$DIRECT_RESOLVED_ROUTE ${remaining[0]}" && return 0
+    if ! load_command_by_binary "$DIRECT_RESOLVED_BINARY"; then
+      echo "Binary is missing or not executable: $DIRECT_RESOLVED_BINARY" >&2
+      return 127
+    fi
+    key="${BINARY_TO_KEY[$DIRECT_RESOLVED_BINARY]}"
+
+    if (( ${#remaining[@]} )) && [[ ${remaining[0]} != -* ]] &&
+      group_has_child_commands "${DIRECT_RESOLVED_BINARY#omarchy-}-${remaining[0]}" &&
+      command_takes_only_flags "$key"; then
+      local family="${COMMAND_FALLBACK_ROUTE[$key]} ${remaining[0]//-/ }"
+      load_child_commands_by_binary "$DIRECT_RESOLVED_BINARY-${remaining[0]}"
+      if (( ${#remaining[@]} > 1 )) && ! remaining_has_help_flag "${remaining[@]}"; then
+        echo "Unknown Omarchy command: omarchy $*" >&2
+        show_prefix_help "$family" >&2
+        return 127
+      elif ! remaining_has_json_flag "${remaining[@]}"; then
+        show_prefix_help "$family" && return 0
       fi
     fi
 
     if remaining_has_help_flag "${remaining[@]}"; then
-      if ! load_command_by_binary "$DIRECT_RESOLVED_BINARY"; then
-        echo "Binary is missing or not executable: $DIRECT_RESOLVED_BINARY" >&2
-        return 127
-      fi
-
       if (( DIRECT_RESOLVED_COUNT == 1 )); then
         load_child_commands_by_binary "$DIRECT_RESOLVED_BINARY"
       fi
 
-      key="${BINARY_TO_KEY[$DIRECT_RESOLVED_BINARY]}"
       if remaining_has_json_flag "${remaining[@]}"; then
         show_command_json "$key"
       else
@@ -1418,20 +1467,20 @@ dispatch_fast_or_help() {
       return 0
     fi
 
-    if (( ${#remaining[@]} == 0 )); then
-      load_command_by_binary "$DIRECT_RESOLVED_BINARY"
-      key="${BINARY_TO_KEY[$DIRECT_RESOLVED_BINARY]}"
-
-      if [[ -n $key ]] && command_requires_args "$key"; then
-        if (( DIRECT_RESOLVED_COUNT == 1 )) && group_has_child_commands "$1"; then
-          load_group_commands "$1"
-          show_group_help "$1"
-          return 0
-        else
-          show_command_help "$key"
-          return 1
-        fi
+    if (( ${#remaining[@]} == 0 )) && command_requires_args "$key"; then
+      if (( DIRECT_RESOLVED_COUNT == 1 )) && group_has_child_commands "$1"; then
+        load_group_commands "$1"
+        show_group_help "$1"
+        return 0
+      else
+        show_command_help "$key"
+        return 1
       fi
+    fi
+
+    if find_unknown_subcommand "$key" "${remaining[@]}"; then
+      report_unknown_subcommand "$DIRECT_RESOLVED_ROUTE"
+      return 127
     fi
 
     exec "$binary_path" "${remaining[@]}"
@@ -1497,6 +1546,11 @@ dispatch_or_help() {
         show_command_help "$key"
         return 1
       fi
+    fi
+
+    if find_unknown_subcommand "$key" "${remaining[@]}"; then
+      report_unknown_subcommand "$RESOLVED_ROUTE"
+      return 127
     fi
 
     exec "$binary_path" "${remaining[@]}"
