@@ -248,6 +248,23 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
 }
 JS
 
+(
+  # A failed audio restart must not cancel unrelated user jobs.
+  audio_bin=$(mktemp -d)
+  trap 'rm -rf "$audio_bin"' EXIT
+  ln -s /usr/bin/true "$audio_bin/wpctl"
+  ln -s /usr/bin/true "$audio_bin/sleep"
+  cat >"$audio_bin/systemctl" <<'SH'
+#!/bin/bash
+echo "$*" >>"$AUDIO_LOG"
+[[ $2 != restart ]]
+SH
+  chmod +x "$audio_bin/systemctl"
+  AUDIO_LOG="$audio_bin/log" PATH="$audio_bin:$PATH" "$ROOT/bin/omarchy-restart-audio" >/dev/null
+  grep -q '^--user start ' "$audio_bin/log" || fail "restart failure triggers audio recovery"
+  ! grep -qx -- '--user cancel' "$audio_bin/log" || fail "audio recovery cancelled all user jobs"
+)
+
 require_quickshell "live audio port test"
 qml_fixture_scratch
 mkfifo "$QML_FIXTURE_TMP/home/events"

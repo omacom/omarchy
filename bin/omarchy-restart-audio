@@ -13,7 +13,6 @@ restart_audio_services() {
   fi
 
   echo -e "\nAudio services did not restart cleanly. Forcing stuck services down...\n"
-  systemctl --user cancel >/dev/null 2>&1 || true
   systemctl --user kill --kill-whom=all --signal=KILL "${services[@]}" >/dev/null 2>&1 || true
   systemctl --user reset-failed "${services[@]}" >/dev/null 2>&1 || true
 
