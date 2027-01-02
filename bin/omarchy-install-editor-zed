@@ -5,7 +5,7 @@
 set -e
 
 echo "Installing Zed Editor..."
-omarchy-pkg-add zed omazed
+omarchy-pkg-add-curated zed omazed
 
 # Apply Omarchy theme to Zed
 omazed setup

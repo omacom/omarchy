@@ -25,10 +25,7 @@ Two things to know:
 | [ChatGPT](https://chatgpt.com) | `Super + Shift + A` | The most popular AI chat bot in the world |
 | [Grok](https://grok.com) | `Super + Shift + Alt + A` | xAI's chat bot |
 | [WhatsApp](https://www.whatsapp.com/) | `Super + Shift + Alt + G` | One of the most popular messaging services in the world. It opens with Omarchy's WhatsApp Slim extension, which makes it follow your theme and collapses the chat list when the window is narrow |
-| Google Messages | `Super + Shift + Ctrl + G` | |
-| Google Photos | `Super + Shift + P` | |
 | Google Maps | `Super + Shift + S` | |
-| Google Contacts | Omarchy menu | |
 | X | `Super + Shift + X` (`Super + Shift + Alt + X` for a new post) | Where news breaks |
 | [YouTube](https://youtube.com/) | `Super + Shift + Y` | The most popular video platform in the world |
 | [Netflix](https://www.netflix.com/) | Omarchy menu | Included on new installs |
@@ -37,11 +34,19 @@ Two things to know:
 
 [Spotify](22-commercial-apps-services.md#spotify) is a web app too, on `Super + Shift + M`. The China edition swaps the services that don't work in mainland China for local ones; see [launching apps](10-hotkeys.md#launching-apps).
 
+## Google apps
+
+New installs come with a _Google Services_ launcher in the Omarchy menu. Open it and it's replaced by the web apps below.
+
+Select _Install > Service > Google_ to add Gmail, Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides as web apps. Remove the bundle with _Remove > Service > Google_, or remove individual apps with _Remove > Web App_. _Remove > Preinstalls_ leaves the bundle in place.
+
+Two of them have hotkeys, which open the site whether or not you've installed the bundle: `Super + Shift + Ctrl + G` for Messages and `Super + Shift + P` for Photos.
+
 ## Microsoft apps
 
 Select _Install > Service > Microsoft_ to add Outlook, Word, Excel, PowerPoint, Teams, and OneDrive as web apps. Each app has its own launcher and opens directly, using the commercial Microsoft 365 URLs and your existing browser profile. They open in the same frameless windows as Omarchy's other web apps; they do not install the separate Teams for Linux client.
 
-Remove the bundle with _Remove > Services > Microsoft_, or remove individual apps with _Remove > Web App_. You can also install just the apps you want through _Install > Web App_.
+Remove the bundle with _Remove > Service > Microsoft_, or remove individual apps with _Remove > Web App_. You can also install just the apps you want through _Install > Web App_.
 
 ### Other Microsoft clouds and work profiles
 

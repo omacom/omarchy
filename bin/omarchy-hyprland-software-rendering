@@ -70,7 +70,7 @@ if (( status == 0 )); then
       noticed="$HOME/.local/state/omarchy/software-rendering-noticed"
       if [[ ! -e $noticed ]] && ! omarchy-hyprland-toggle-enabled no-animations; then
         if omarchy-notification-wait 15; then
-          omarchy-notification-send --app-name "Software Rendering" -g 󰘚 -u normal -t 30000 "$(omarchy-i18n animations.softwareRendering)" "$(omarchy-i18n animations.softwareRenderingBody)"
+          omarchy-notification-send --app-name "Software Rendering" -g 󰘚 "$(omarchy-i18n animations.softwareRendering)" "$(omarchy-i18n animations.softwareRenderingBody)"
           mkdir -p "${noticed%/*}"
           touch "$noticed"
         else

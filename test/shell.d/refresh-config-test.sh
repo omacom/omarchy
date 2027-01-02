@@ -67,3 +67,47 @@ refuses hypr/..
 refuses /etc/passwd
 
 pass "refresh-config rejects paths escaping .config"
+
+printf '%s\n' '-- keep me' >"$home/.config/hypr/bindings.lua"
+rm -f "$home/.config/hypr"/bindings.lua.bak.*
+
+PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy" refresh config --help >"$tmpdir/expected-help" ||
+  fail "omarchy refresh config --help exits 0"
+
+check_invocation() {
+  local expected=$1 status=0
+  shift
+  HOME="$home" OMARCHY_PATH="$omarchy_path" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-refresh-config" "$@" >"$tmpdir/out" 2>"$tmpdir/err" || status=$?
+  (( status == expected )) || fail "refresh-config exits $expected for $*" "status $status: $(cat "$tmpdir/err")"
+  [[ $(cat "$home/.config/hypr/bindings.lua") == "-- keep me" ]] ||
+    fail "refresh-config leaves user config untouched for $*"
+  [[ -z $(find "$home/.config/hypr" -name 'bindings.lua.bak.*' -print -quit) ]] ||
+    fail "refresh-config creates no backup for $*"
+
+  if (( expected == 0 )); then
+    cmp -s "$tmpdir/expected-help" "$tmpdir/out" ||
+      fail "refresh-config prints router help for $*" "$(cat "$tmpdir/out")"
+    [[ ! -s $tmpdir/err ]] || fail "refresh-config writes no stderr for $*" "$(cat "$tmpdir/err")"
+  elif (( expected == 1 )); then
+    [[ ! -s $tmpdir/out ]] || fail "refresh-config writes no stdout for $*" "$(cat "$tmpdir/out")"
+    grep -Fq "Usage:" "$tmpdir/err" ||
+      fail "refresh-config prints usage to stderr for $*" "$(cat "$tmpdir/err")"
+  else
+    [[ ! -s $tmpdir/out ]] || fail "refresh-config writes no stdout for $*" "$(cat "$tmpdir/out")"
+    grep -Fqx "Usage: omarchy refresh config <config-path>" "$tmpdir/err" ||
+      fail "refresh-config prints usage to stderr for $*" "$(cat "$tmpdir/err")"
+  fi
+}
+
+check_invocation 0 --help
+check_invocation 0 -h
+check_invocation 0 hypr/bindings.lua --help
+check_invocation 0 hypr/bindings.lua -h
+pass "refresh-config prints help for -h and --help without modifying configs"
+
+check_invocation 1
+check_invocation 1 ""
+check_invocation 2 hypr/bindings.lua extra-arg
+check_invocation 2 hypr/bindings.lua -- --help
+pass "refresh-config rejects missing and extra arguments without touching the target"
