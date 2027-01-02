@@ -77,6 +77,27 @@ assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), 
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('imperial', 'nl_NL', 'NL'), true, 'explicit imperial unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('', 'es_US.UTF-8', ''), true, 'non-English US territory locale reads imperial when no country is known')
+
+// 6. Optional windUnit override: defaults stay unchanged, explicit unit wins for both Open-Meteo and wttr.in shapes.
+const openMeteoCurrent = weather.openMeteoCurrentCondition({
+  current: { temperature_2m: 12.4, apparent_temperature: 10.2, wind_speed_10m: 14.3, relative_humidity_2m: 63, weather_code: 3, is_day: 1 }
+})
+assertEqual(openMeteoCurrent.windspeedMs, '4', 'open-meteo current conditions convert wind_speed_10m to rounded m/s')
+assertEqual(
+  weather.openMeteoCurrentCondition({ current: { temperature_2m: 12.4, wind_speed_10m: null } }).windspeedMs,
+  '',
+  'open-meteo leaves windspeedMs empty when wind_speed_10m is null'
+)
+assertEqual(weather.formatWind(openMeteoCurrent, '', false), '14 km/h', 'unset windUnit keeps default km/h for metric')
+assertEqual(weather.formatWind(openMeteoCurrent, '', true), '9 mph', 'unset windUnit keeps default mph for imperial')
+assertEqual(weather.formatWind(openMeteoCurrent, 'auto', false), '14 km/h', 'auto windUnit keeps default km/h for metric')
+assertEqual(weather.formatWind(openMeteoCurrent, 'm/s', false), '4 m/s', 'explicit m/s windUnit formats open-meteo wind in m/s')
+assertEqual(weather.formatWind(openMeteoCurrent, 'ms', true), '4 m/s', 'explicit ms alias overrides imperial wind unit')
+assertEqual(weather.formatWind(openMeteoCurrent, 'km/h', true), '14 km/h', 'explicit km/h windUnit overrides imperial wind unit')
+assertEqual(weather.formatWind(openMeteoCurrent, 'mph', false), '9 mph', 'explicit mph windUnit overrides metric wind unit')
+assertEqual(weather.formatWind({ windspeedKmph: '18', windspeedMiles: '11' }, 'm/s', false), '5 m/s', 'wttr.in current conditions convert km/h to m/s when windspeedMs is absent')
+assertEqual(weather.formatWind({ windspeedKmph: '0', windspeedMiles: '0' }, 'm/s', false), '0 m/s', 'zero wind speed formats as 0 m/s')
+assertEqual(weather.formatWind({ windspeedKmph: '' }, 'm/s', false), '', 'missing wind speed stays empty')
 JS
 
 # 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).

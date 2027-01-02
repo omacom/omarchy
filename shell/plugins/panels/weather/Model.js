@@ -126,6 +126,45 @@ function normalizedUnit(value) {
   return String(value || "").replace(/^\s+|\s+$/g, "").toLowerCase()
 }
 
+function normalizedWindUnit(value) {
+  var unit = normalizedUnit(value)
+  if (unit === "m/s" || unit === "ms" || unit === "mps") return "m/s"
+  if (unit === "km/h" || unit === "kmh" || unit === "kmph") return "km/h"
+  if (unit === "mph") return "mph"
+  return ""
+}
+
+function windSpeedUnit(windUnitOverride, useImperial) {
+  var unit = normalizedWindUnit(windUnitOverride)
+  if (unit !== "") return unit
+  return useImperial ? "mph" : "km/h"
+}
+
+function formatWind(current, windUnitOverride, useImperial, fmt) {
+  if (!current) return ""
+  var unit = windSpeedUnit(windUnitOverride, useImperial)
+  var value = ""
+  if (unit === "mph") {
+    if (current.windspeedMiles !== undefined && current.windspeedMiles !== null && current.windspeedMiles !== "")
+      value = current.windspeedMiles
+    else {
+      var kmphForMiles = parseFloat(String(current.windspeedKmph))
+      if (!isNaN(kmphForMiles)) value = roundedTemp(kmphForMiles * 0.621371)
+    }
+  } else if (unit === "m/s") {
+    if (current.windspeedMs !== undefined && current.windspeedMs !== null && current.windspeedMs !== "")
+      value = current.windspeedMs
+    else {
+      var kmphForMs = parseFloat(String(current.windspeedKmph))
+      if (!isNaN(kmphForMs)) value = roundedTemp(kmphForMs / 3.6)
+    }
+  } else {
+    value = current.windspeedKmph !== undefined && current.windspeedKmph !== null ? current.windspeedKmph : ""
+  }
+  if (value === undefined || value === null || value === "") return ""
+  return displayNumber(fmt)(value) + " " + unit
+}
+
 function localeUsesImperial(localeName) {
   var name = String(localeName || "").replace(".", "_")
   return /^[a-z]{2,3}[_-](US|LR|MM)($|[_.-])/i.test(name) || /^my($|[_.-])/i.test(name)
@@ -195,13 +234,15 @@ function openMeteoForecastDays(dailyForecastReport, todayString) {
 function openMeteoCurrentCondition(dailyForecastReport) {
   var current = dailyForecastReport && dailyForecastReport.current ? dailyForecastReport.current : null
   if (!current || current.temperature_2m === undefined || current.temperature_2m === null) return null
+  var hasWind = current.wind_speed_10m !== undefined && current.wind_speed_10m !== null && current.wind_speed_10m !== ""
   return {
     temp_C: roundedTemp(current.temperature_2m),
     temp_F: roundedTemp(celsiusToFahrenheit(current.temperature_2m)),
     FeelsLikeC: roundedTemp(current.apparent_temperature),
     FeelsLikeF: roundedTemp(celsiusToFahrenheit(current.apparent_temperature)),
-    windspeedKmph: roundedTemp(current.wind_speed_10m),
-    windspeedMiles: roundedTemp(current.wind_speed_10m * 0.621371),
+    windspeedKmph: hasWind ? roundedTemp(current.wind_speed_10m) : "",
+    windspeedMiles: hasWind ? roundedTemp(current.wind_speed_10m * 0.621371) : "",
+    windspeedMs: hasWind ? roundedTemp(current.wind_speed_10m / 3.6) : "",
     humidity: roundedTemp(current.relative_humidity_2m),
     openMeteoWeatherCode: current.weather_code,
     isDay: current.is_day
@@ -313,6 +354,9 @@ if (typeof module !== "undefined") {
     celsiusToFahrenheit: celsiusToFahrenheit,
     formatTemp: formatTemp,
     normalizedUnit: normalizedUnit,
+    normalizedWindUnit: normalizedWindUnit,
+    windSpeedUnit: windSpeedUnit,
+    formatWind: formatWind,
     localeUsesImperial: localeUsesImperial,
     countryUsesImperial: countryUsesImperial,
     measurementLocale: measurementLocale,
