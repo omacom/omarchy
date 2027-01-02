@@ -338,21 +338,6 @@ local function claim_opened(window)
   end
 end
 
--- A maximized window has a floating workspace to itself until another one
--- opens there, which brings it back to its own size so the two can share it.
-local function unmaximize_others(window)
-  local id = window.workspace and window.workspace.id
-  if not floating_workspace(id) then
-    return
-  end
-
-  for _, other in ipairs(hl.get_workspace_windows(tostring(id))) do
-    if other.address ~= window.address and (other.fullscreen or 0) == 1 then
-      hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = other }))
-    end
-  end
-end
-
 -- The workspace is passed in when a window is still on its way to it.
 local function arrange(windows, workspace)
   local floating = {}
@@ -385,7 +370,6 @@ local function watch()
 
   hl.on("window.open", function(window)
     claim_opened(window)
-    unmaximize_others(window)
     arrange({ window })
   end)
 
