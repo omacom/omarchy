@@ -92,6 +92,13 @@
       ]
     },
     {
+      "path": "docs/proposals/stable-system-config-root.md",
+      "description": "Proposal for separating the packaged runtime, persistent system configuration, and development checkouts",
+      "scope": [
+        "docs/proposals/**"
+      ]
+    },
+    {
       "path": "agents/skills/shell-dev.md",
       "description": "Quickshell plugin contract, IPC, event sources instead of polling, palette imports",
       "scope": [
