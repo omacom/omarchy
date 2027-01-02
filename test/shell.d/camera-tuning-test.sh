@@ -327,6 +327,49 @@ grep -qx "warmth=0.45" "$live_rx2" || fail "omarchy-camera --live sent expected 
 [[ $(run_camera warmth) == "0.00" ]] || fail "omarchy-camera --live does not overwrite saved config"
 rm -f "$live_sock2"
 
+# A relay that has stopped reading must not stall live controls or the watcher.
+OMARCHY_CAMERA_RELAY_SOCKET="$work/stalled.sock" timeout 5 python3 - "$ROOT/bin/omarchy-camera" <<'PY' || fail "live camera controls return when the relay queue fills"
+import fcntl, os, runpy, select, socket, sys
+from unittest.mock import Mock
+
+camera = runpy.run_path(sys.argv[1])
+send = camera["send_live_datagram"]
+with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as relay:
+    relay.bind(os.environ["OMARCHY_CAMERA_RELAY_SOCKET"])
+    assert send({"warmth": 0.1})
+    while send({"warmth": 0.2}):
+        pass
+
+    # Feed the watcher a drag and release while the queue is full. No further
+    # input wakes it once the relay drains.
+    watch = camera["cmd_watch"]
+    os.environ["OMARCHY_CAMERA_RELAY_ENV"] = os.devnull
+    watch.__globals__["find_loopback_device"] = lambda label: "/dev/null"
+    fcntl.ioctl = lambda *args: None
+    sys.stdin, panel = socket.socketpair()
+    poller = select.poll()
+    def events():
+        panel.sendall(b"warmth 0.5\ntint -0.1\n")
+        yield poller.poll(1000)
+        assert not poller.poll(0), "watcher spins while the relay is full"
+        panel.sendall(b"warmth 0\n")
+        yield poller.poll(1000)
+        assert relay.recv(128) == b"warmth=0.1"
+        while select.select([relay], [], [], 0)[0]:
+            relay.recv(128)
+        ready = poller.poll(1000)
+        assert ready, "watcher forgot the release when the relay stalled"
+        yield ready
+        assert set(relay.recv(128).split()) == {b"warmth=0", b"tint=-0.1"}
+        assert not poller.poll(0), "watcher spins after delivery"
+        raise SystemExit(0)
+    watcher_poll = Mock(wraps=poller)
+    watcher_poll.poll.side_effect = events()
+    select.poll = lambda: watcher_poll
+    watch()
+    raise AssertionError("watcher exited before delivery")
+PY
+
 # Fine decimal adjustments (>2 decimal places) are preserved end-to-end
 run_camera brightness 0.004 >/dev/null
 [[ $(run_camera brightness) == "0.004" ]] || fail "omarchy-camera preserves fine decimal adjustments"

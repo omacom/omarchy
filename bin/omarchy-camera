@@ -222,22 +222,19 @@ def parse_control_value(key: str, raw: str) -> float:
     return 0.0 if abs(val) < 1e-6 else val
 
 
-def send_live_datagram(updates: dict[str, float], sock: socket.socket | None = None) -> bool:
+def live_payload(updates: dict[str, float]) -> bytes:
+    return " ".join(f"{k}={format_wire_value(v)}" for k, v in updates.items()).encode("utf-8")
+
+
+def send_live_datagram(updates: dict[str, float]) -> bool:
     if not updates:
         return True
-    payload = " ".join(f"{k}={format_wire_value(v)}" for k, v in updates.items()).encode("utf-8")
-    sock_path = relay_socket_path()
-    owned = sock is None
-    if owned:
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     try:
-        sock.sendto(payload, sock_path)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.sendto(live_payload(updates), socket.MSG_DONTWAIT, relay_socket_path())
         return True
     except OSError:
         return False
-    finally:
-        if owned and sock is not None:
-            sock.close()
 
 
 def persist_raw_updates(pairs: list[str]) -> None:
@@ -404,6 +401,9 @@ def cmd_watch() -> int:
         pass
 
     ctrl_sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    ctrl_sock.setblocking(False)
+    pending: dict[str, float] = {}
+    waiting_for_relay = False
     defaults = state["defaults"]
     last_state: str | None = None
     event_buf = bytearray(136)
@@ -434,6 +434,9 @@ def cmd_watch() -> int:
                             if next_state != last_state:
                                 emit_watch(next_state)
                                 last_state = next_state
+                elif ev_fd == ctrl_sock.fileno():
+                    poller.unregister(ctrl_sock)
+                    waiting_for_relay = False
                 elif watch_stdin and ev_fd == stdin_fd:
                     if mask & select.POLLIN:
                         try:
@@ -448,14 +451,27 @@ def cmd_watch() -> int:
                                     raw_line.decode("utf-8", errors="ignore"),
                                     defaults,
                                 )
-                                if updates:
-                                    send_live_datagram(updates, ctrl_sock)
+                                pending.update(updates)
                         elif mask & select.POLLHUP:
                             poller.unregister(stdin_fd)
                             watch_stdin = False
                     elif mask & (select.POLLHUP | select.POLLERR):
                         poller.unregister(stdin_fd)
                         watch_stdin = False
+
+            # Keep only the latest value per control while the queue is full.
+            # POLLOUT tracks the receiver's queue on a connected Unix socket.
+            if pending and not waiting_for_relay:
+                try:
+                    ctrl_sock.connect(relay_socket_path())
+                    ctrl_sock.send(live_payload(pending))
+                except BlockingIOError:
+                    poller.register(ctrl_sock, select.POLLOUT)
+                    waiting_for_relay = True
+                    continue
+                except OSError:
+                    pass  # The relay may be stopped. Try its path again on the next update.
+                pending.clear()
     finally:
         ctrl_sock.close()
         os.close(fd)
