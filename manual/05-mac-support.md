@@ -139,6 +139,17 @@ The 2017 27-inch iMac has no T2 chip, so the installer sets it up like the other
 
 A community patcher for this model fixes the display, sound and brightness: [omarchy-imac18-3](https://github.com/ahmadtv/omarchy-imac18-3).
 
+### Two swapped keys on ISO keyboards
+
+On MacBooks with the SPI keyboard (MacBook 2015-2017, MacBook Pro 2016-2017) and an ISO layout, the key left of `1` and the key right of the left `Shift` can be swapped. An ISO keyboard has that extra key between the left `Shift` and the first letter. To put them right:
+
+```bash
+echo 'options applespi iso_layout=1' | sudo tee /etc/modprobe.d/applespi-iso.conf
+sudo omarchy-boot-rebuild
+```
+
+Then reboot. This also applies at the disk password prompt, so if your disk password uses one of these two keys, it moves to the other one. To go back, delete the file and rebuild again.
+
 ### The FaceTime HD camera
 
 Two things to know about the built-in camera on Intel Macs:
