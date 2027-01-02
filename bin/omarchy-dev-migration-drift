@@ -1,0 +1,205 @@
+#!/bin/bash
+
+# omarchy:summary=Report migrations whose shipped content no longer matches this checkout.
+# omarchy:args=[--baseline <tag>]
+# omarchy:hidden=true
+
+# Migration completion is recorded per user by filename alone, so a machine that ran a
+# migration keeps its marker when the script is later edited or deleted. Nothing re-runs it
+# and nothing reports it. This command makes that drift visible without changing how
+# migrations run: it compares the migration tree at a release tag against HEAD, then crosses
+# the result against the current user's markers.
+#
+# Detection compares blob IDs, which never misses a change. Each hit is then classified by
+# reading the diff, because a changed comment is not a changed behaviour and reporting it as
+# drift would train people to ignore the report. That classification needs blob contents, so
+# unlike detection it cannot run in a partial clone without fetching them.
+#
+# Read-only. Exits 0 unless the arguments or the checkout are unusable; read the output
+# rather than the status.
+
+set -euo pipefail
+
+baseline=""
+
+usage() {
+  echo "Usage: omarchy-dev-migration-drift [--baseline <tag>]"
+}
+
+while (($#)); do
+  case "$1" in
+    --baseline)
+      (( $# >= 2 )) || { echo "omarchy-dev-migration-drift: --baseline needs a tag" >&2; exit 1; }
+      baseline=$2
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+
+if ! git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then
+  echo "omarchy-dev-migration-drift: $root is not a git checkout, so there is no release history to compare against." >&2
+  exit 1
+fi
+
+if [[ -z $baseline ]]; then
+  baseline=$(git -C "$root" for-each-ref --sort=-creatordate --format='%(refname:short)' --count=1 refs/tags)
+fi
+
+if [[ -z $baseline ]]; then
+  echo "omarchy-dev-migration-drift: no tags found, so there is no release to compare against." >&2
+  exit 1
+fi
+
+if ! git -C "$root" rev-parse --verify -q "$baseline^{commit}" >/dev/null; then
+  echo "omarchy-dev-migration-drift: unknown baseline '$baseline'." >&2
+  exit 1
+fi
+
+baseline_date=$(git -C "$root" for-each-ref --format='%(creatordate:short)' "refs/tags/$baseline")
+
+declare -A shipped_oid=()
+declare -A head_oid=()
+
+# Read each tree into a variable first. A process substitution would hide the git exit
+# status from `set -e`, so a failed read would leave the array empty and the report would
+# go on to call every migration added while still exiting 0. That is worse than no report.
+read_tree() {
+  local rev=$1
+  local listing
+
+  if ! listing=$(git -C "$root" ls-tree --format='%(objectname) %(path)' "$rev" migrations/); then
+    echo "omarchy-dev-migration-drift: cannot read the migration tree at $rev; refusing to report on an unread baseline." >&2
+    return 1
+  fi
+  if [[ -z $listing ]]; then
+    echo "omarchy-dev-migration-drift: no migrations/ tree at $rev; refusing to report on an empty baseline." >&2
+    return 1
+  fi
+  printf '%s\n' "$listing"
+}
+
+# Capture in a checked assignment, not a process substitution: the status of a command
+# substitution in an assignment is the command's status, so `if !` sees a failed read.
+if ! shipped_listing=$(read_tree "$baseline"); then
+  exit 1
+fi
+if ! head_listing=$(read_tree HEAD); then
+  exit 1
+fi
+
+while read -r oid path; do
+  [[ -n $oid && -n $path ]] || continue
+  shipped_oid[$path]=$oid
+done <<< "$shipped_listing"
+
+while read -r oid path; do
+  [[ -n $oid && -n $path ]] || continue
+  head_oid[$path]=$oid
+done <<< "$head_listing"
+
+markers_dir="${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}"
+
+changed=()
+removed=()
+added=0
+
+for path in "${!shipped_oid[@]}"; do
+  if [[ -z ${head_oid[$path]+set} ]]; then
+    removed+=("$path")
+  elif [[ ${head_oid[$path]} != "${shipped_oid[$path]}" ]]; then
+    changed+=("$path")
+  fi
+done
+
+for path in "${!head_oid[@]}"; do
+  [[ -n ${shipped_oid[$path]+set} ]] || added=$((added + 1))
+done
+
+# Prints behavioural, comment-only or unclassified for one path between two revisions.
+# Only added and removed lines count, and blank or comment lines among them do not, so a
+# renamed command in a comment is not reported as a behaviour change. A deletion counts as
+# behavioural when the deleted script held anything but comments.
+classify() {
+  local from=$1 to=$2 path=$3
+  local diff_text meaningful
+
+  if ! diff_text=$(git -C "$root" diff --unified=0 "$from" "$to" -- "$path" 2>/dev/null); then
+    printf 'unclassified'
+    return 0
+  fi
+
+  meaningful=$(printf '%s\n' "$diff_text" |
+    grep -E '^[+-]' |
+    grep -vE '^(\+\+\+|---)' |
+    grep -vE '^[+-][[:space:]]*(#|$)' || true)
+
+  if [[ -n $meaningful ]]; then
+    printf 'behavioural'
+  else
+    printf 'comment-only'
+  fi
+}
+
+# Markers are named after the migration filename, so only the basename can be crossed
+# against them. A marker means omarchy-migrate treats the migration as complete for this
+# user. Fresh installs and new users are seeded with markers without running the scripts,
+# so a marker is not proof that the migration ran on this machine.
+had_marker() {
+  [[ -f $markers_dir/${1##*/} ]]
+}
+
+report() {
+  local title=$1
+  shift
+
+  local paths=("$@")
+  local path kind ran=0 behavioural=0
+
+  printf '\n%s (%d):\n' "$title" "${#paths[@]}"
+
+  if (( ${#paths[@]} == 0 )); then
+    printf '  none\n'
+    return 0
+  fi
+
+  while read -r path; do
+    kind=$(classify "$baseline" HEAD "$path")
+    [[ $kind == "behavioural" ]] && behavioural=$((behavioural + 1))
+
+    if had_marker "$path"; then
+      printf '  marker present  %-13s %s\n' "$kind" "${path##*/}"
+      ran=$((ran + 1))
+    else
+      printf '  no marker       %-13s %s\n' "$kind" "${path##*/}"
+    fi
+  done < <(printf '%s\n' "${paths[@]}" | sort)
+
+  printf '  -> %d behavioural, %d with a marker on this machine.\n' "$behavioural" "$ran"
+}
+
+printf 'Baseline %s (%s): %d migrations shipped, %d at HEAD, %d added since.\n' \
+  "$baseline" "$baseline_date" "${#shipped_oid[@]}" "${#head_oid[@]}" "$added"
+printf 'Markers read from %s\n' "$markers_dir"
+
+report 'Changed since the baseline shipped' "${changed[@]}"
+report 'Removed since the baseline shipped' "${removed[@]}"
+
+cat <<'NOTE'
+
+A marker records a filename and nothing else. It means omarchy-migrate treats that migration
+as complete for this user, and fresh installs and new users are seeded with markers without
+running the scripts, so "marker present" is not proof the migration ran on this machine. A
+marker also cannot say which version ran. Either way omarchy-migrate will not run these again:
+a changed migration keeps its old marker, and a removed one is no longer listed.
+NOTE
