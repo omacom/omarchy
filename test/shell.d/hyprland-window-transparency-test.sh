@@ -282,11 +282,16 @@ printf '%s\n' "$*" >>"$SIG_LOG"
 exit 1
 FAKE
 chmod +x "$sig_bin/pgrep" "$sig_bin/killall" "$sig_bin/pkill"
-for cmd in omarchy-restart-helix omarchy-restart-opencode omarchy-restart-terminal; do
+# An inherited errexit must not stop a reload at the first absent application.
+export SHELLOPTS
+for cmd in omarchy-restart-btop omarchy-restart-helix omarchy-restart-opencode omarchy-restart-terminal; do
   : >"$sig_log"
   HOME="$home_dir" SIG_LOG="$sig_log" PATH="$sig_bin:$PATH" "$ROOT/bin/$cmd" ||
     fail "$cmd succeeds when no matching process is running or exits mid-signal"
   [[ -s $sig_log ]] || fail "$cmd invokes pkill directly"
+  if [[ $cmd == "omarchy-restart-terminal" ]]; then
+    grep -q ' -x ghostty$' "$sig_log" || fail "Ghostty still reloads when Kitty is absent"
+  fi
   while IFS= read -r args; do
     [[ " $args " == *" -x "* ]] || fail "$cmd passes -x to pkill (got: $args)"
   done <"$sig_log"
