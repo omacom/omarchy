@@ -87,7 +87,7 @@ headless_start() {
   (( host_ready )) || headless_fail "host Hyprland compositor did not answer hyprctl"
 
   # Short path so $XDG_RUNTIME_DIR/hypr/<sig>/.socket2.sock stays under the 108-byte Unix sun_path limit.
-  HEADLESS_DIR=$(mktemp -d /tmp/oh.XXXXXX)
+  HEADLESS_DIR=$(mktemp -d /tmp/oh.XXXXXX 2>/dev/null || mktemp -d /var/tmp/oh.XXXXXX)
   mkdir -p "$HEADLESS_DIR/rt" "$HEADLESS_DIR/cfg"
   local sock
   # libpulse refuses a pulse/ directory that is itself a symlink.
