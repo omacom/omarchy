@@ -10,6 +10,10 @@ run_node_test <<'JS'
 const fs = require('fs')
 const vm = require('vm')
 const qml = fs.readFileSync(path.join(root, 'shell/plugins/lock/Service.qml'), 'utf8')
+// An unconfigured lock must learn of the fingerprint PAM file appearing from
+// the file watch, not from a poll that runs while the displays are dark.
+assert(/FileView \{\s*id: fingerprintPamFile\s*\n\s*path: "\/etc\/pam\.d\/omarchy-lock-fingerprint"\s*\n\s*watchChanges: true/.test(qml),
+  'the lock watches the fingerprint PAM file for changes')
 function bodyAfter(source, marker) {
   const start = source.indexOf(marker)
   if (start < 0) throw new Error('Missing ' + marker)
@@ -37,7 +41,8 @@ const state = {
   fingerprintScanning: false, fingerprintRejected: false, fingerprintHoldsDisplay: false,
   fingerprintRetryDueMs: Date.now() - 1000, fingerprintRetryBackoffMs: 250,
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0, wokeAtMs: 0,
-  fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
+  fingerprintRecheckDueMs: 0,
+  fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(), fingerprintRecheckTimer: timer(),
   fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
   wakeProcess: { running: false }, loginScreen: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
   isIdle: true
@@ -51,7 +56,7 @@ state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
 state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
 state.resumeMs = state.idleBlankTimer.resumeMs
 const context = vm.createContext(state)
-for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'wakeForInput', 'runBlank']) {
+for (const name of ['armBlankTimer', 'armFingerprintRetry', 'armFingerprintRecheck', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'wakeForInput', 'runBlank']) {
   const marker = 'function ' + name + '('
   const start = qml.indexOf(marker)
   const signature = qml.slice(start, qml.indexOf('{', start))

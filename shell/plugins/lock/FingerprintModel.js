@@ -8,6 +8,9 @@ var ERROR_RETRY_BASE_MS = 1000
 // Leave enough idle time for fprintd to exit and clear a wedged claim.
 var FPRINTD_IDLE_EXIT_MS = 30000
 var ERROR_RETRY_CAP_MS = 40000
+// Re-probe gently after a definitive "no" while locked so a fail-closed
+// gate (for example, a closed lid) clears once it lifts.
+var NEGATIVE_PROBE_RECHECK_MS = 10000
 var UNAVAILABLE_AFTER = 3
 // Abort before the D-Bus claim timeout, while allowing slow device opens.
 var REACH_TIMEOUT_MS = 20000
@@ -108,6 +111,7 @@ if (typeof module !== "undefined") {
     shouldNudge: shouldNudge,
     ERROR_RETRY_BASE_MS: ERROR_RETRY_BASE_MS,
     ERROR_RETRY_CAP_MS: ERROR_RETRY_CAP_MS,
+    NEGATIVE_PROBE_RECHECK_MS: NEGATIVE_PROBE_RECHECK_MS,
     FPRINTD_IDLE_EXIT_MS: FPRINTD_IDLE_EXIT_MS,
     UNAVAILABLE_AFTER: UNAVAILABLE_AFTER,
     REACH_TIMEOUT_MS: REACH_TIMEOUT_MS,

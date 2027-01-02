@@ -67,6 +67,9 @@ Item {
   property bool fingerprintSleptWhilePaused: false
   // When the armed retry is due, so time spent blank counts toward it.
   property double fingerprintRetryDueMs: 0
+  // When the armed probe recheck is due, so a blank stops the probe loop and
+  // a wake re-arms the wait that is left instead of restarting it.
+  property double fingerprintRecheckDueMs: 0
   // The backoff the armed retry was set to; a wake shortens the timer to the
   // remaining wait, so the input guard reads the tier from here instead.
   property int fingerprintRetryBackoffMs: 0
@@ -200,13 +203,13 @@ Item {
       if (fingerprintConfigured) return
       fingerprintProbeStreak += 1
       if (lockRequested) {
-        fingerprintRecheckTimer.interval = FingerprintModel.retryDelayMs(fingerprintProbeStreak)
-        fingerprintRecheckTimer.restart()
+        armFingerprintRecheck(FingerprintModel.retryDelayMs(fingerprintProbeStreak))
       }
       return
     }
     fingerprintProbeStreak = 0
     fingerprintRecheckTimer.stop()
+    fingerprintRecheckDueMs = 0
     fingerprintConfigured = status === "yes"
     if (lockRequested && fingerprintConfigured) {
       // A pending retry already owns the next attempt.
@@ -217,6 +220,9 @@ Item {
       if (fingerprintPam.active) fingerprintPam.abort()
       settleFingerprintAttempt()
       fingerprintRetryTimer.stop()
+      if (lockRequested) {
+        armFingerprintRecheck(FingerprintModel.NEGATIVE_PROBE_RECHECK_MS)
+      }
     }
   }
 
@@ -245,6 +251,7 @@ Item {
     fingerprintProbeStreak = 0
     fingerprintPaused = false
     fingerprintSleptWhilePaused = false
+    fingerprintRecheckDueMs = 0
     fingerprintRecheckTimer.stop()
     fingerprintRetryTimer.stop()
     fingerprintReachTimer.stop()
@@ -361,6 +368,7 @@ Item {
     if (fingerprintPaused) return
     fingerprintPaused = true
     fingerprintRetryTimer.stop()
+    fingerprintRecheckTimer.stop()
     clearFingerprintScan()
     clearFingerprintReject()
   }
@@ -380,6 +388,12 @@ Item {
       fingerprintRetryTimer.interval = Math.max(FingerprintModel.MATCH_RETRY_MS, fingerprintRetryDueMs - Date.now())
     }
     if (lockRequested && fingerprintConfigured && !fingerprintAuthenticating) fingerprintRetryTimer.restart()
+    // A probe recheck deferred by the blank keeps its remaining wait, so an
+    // unconfigured lock re-asks once on the wake instead of through the night.
+    if (lockRequested && !fingerprintConfigured && !fingerprintRecheckTimer.running && fingerprintRecheckDueMs > 0) {
+      fingerprintRecheckTimer.interval = Math.max(FingerprintModel.MATCH_RETRY_MS, fingerprintRecheckDueMs - Date.now())
+      fingerprintRecheckTimer.restart()
+    }
   }
 
   // A resume brings no input to wake the lock, so after a lock request the
@@ -401,8 +415,7 @@ Item {
       var now = Date.now()
       if (FingerprintModel.shouldNudge(now, fingerprintLastNudgeMs, now - FingerprintModel.IDLE_CLEAR_MS, fingerprintRecheckTimer.interval)) {
         fingerprintLastNudgeMs = now
-        fingerprintRecheckTimer.interval = FingerprintModel.MATCH_RETRY_MS
-        fingerprintRecheckTimer.restart()
+        armFingerprintRecheck(FingerprintModel.MATCH_RETRY_MS)
       }
       return
     }
@@ -421,6 +434,15 @@ Item {
     fingerprintRetryBackoffMs = delayMs
     fingerprintRetryDueMs = Date.now() + delayMs
     if (!fingerprintPaused) fingerprintRetryTimer.restart()
+  }
+
+  // The probe recheck is armed like an attempt retry: a blank stops the
+  // timer, and a wake re-arms the wait that is left, so a lock without
+  // fingerprint PAM runs no probe subprocess while the displays are dark.
+  function armFingerprintRecheck(delayMs) {
+    fingerprintRecheckTimer.interval = delayMs
+    fingerprintRecheckDueMs = Date.now() + delayMs
+    if (!fingerprintPaused) fingerprintRecheckTimer.restart()
   }
 
   // Reset pre-sleep failures while the resume hook restarts fprintd.
@@ -1307,6 +1329,29 @@ Item {
     onLoaded: root.passwordPamConfigured = true
     onLoadFailed: root.passwordPamConfigured = false
     onFileChanged: reload()
+  }
+
+  // A definitive "no" is re-asked the moment the fingerprint PAM file
+  // changes, so an unconfigured lock learns of a configuration appearing
+  // without polling for it; the gentle recheck covers only what no file
+  // can announce, and only while the displays are lit.
+  FileView {
+    id: fingerprintPamFile
+    path: "/etc/pam.d/omarchy-lock-fingerprint"
+    watchChanges: true
+    printErrors: false
+    // The first answer is the startup probe's own; only later changes count.
+    property bool settled: false
+    onLoaded: noteChange()
+    onLoadFailed: noteChange()
+    onFileChanged: reload()
+    function noteChange() {
+      if (!settled) {
+        settled = true
+        return
+      }
+      if (!root.fingerprintConfigured) root.refreshFingerprintStatus()
+    }
   }
 
   // No lock before PAM is known good. An answer from before then may be stale --
