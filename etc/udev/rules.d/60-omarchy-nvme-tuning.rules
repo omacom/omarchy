@@ -1,11 +1,36 @@
-# Cap NVMe APST autonomous exit latency at 15ms (matching Linux's own primary
-# idle tier boundary, apst_primary_latency_tol_us) instead of the 100ms kernel
-# default. Allows PS3 (~25-50mW, ~1.5-15ms exit) so laptops stay cool and
-# efficient at idle, while blocking PS4's 50-100ms wake stalls after 2s of disk
-# idle (~20-45mW tradeoff while awake). Does not affect s2idle/S0ix sleep power:
-# nvme_suspend() explicitly enters the deepest power state or PCI D3 regardless
-# of the APST latency tolerance. Only lowers the 100000us kernel default so a
-# user-set nvme_core.default_ps_max_latency_us (including 0 to disable APST) is
-# left alone. Applied at runtime via PM QoS so it takes effect without a reboot
-# and stays open to per-profile AC/battery tuning later.
-ACTION=="add|change", SUBSYSTEM=="nvme", KERNEL=="nvme[0-9]*", TEST=="power/pm_qos_latency_tolerance_us", ATTR{power/pm_qos_latency_tolerance_us}=="100000", ATTR{power/pm_qos_latency_tolerance_us}="15000"
+# Adjust NVMe APST autonomous exit latency tolerance based on AC/battery power
+# via /usr/bin/omarchy-disk-nvme-apst:
+# - AC and desktops: cap at 15000us (Linux's apst_primary_latency_tol_us) to
+#   keep PS3 enabled while avoiding PS4 wake stalls.
+# - Battery: restore Linux's 100000us default so laptops enter deep PS4 idle.
+#   On DRAM-less HMB drives such as the Samsung PM9B1 (MZ9L4256HCJQ), PS3 wakes
+#   the PCIe link ~336 times/s (~550 mW awake idle overhead on Surface Pro 11),
+#   whereas PS4 (19 ms exit, 23 ms total) drops wakeups >470x.
+# Leaves any custom nvme_core.default_ps_max_latency_us (including 0) or manual
+# runtime pm_qos_latency_tolerance_us override untouched.
+ACTION=="add|change", SUBSYSTEM=="nvme", KERNEL=="nvme[0-9]*", \
+  TEST=="power/pm_qos_latency_tolerance_us", \
+  TEST=="/usr/bin/omarchy-disk-nvme-apst", \
+  RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-disk-nvme-apst auto %k"
+
+# Also react to system Battery events alongside Mains/USB* because some
+# laptops (e.g. Surface Go 3) update adapter online state silently and only
+# emit a BAT* change event on unplug. Skip peripheral Device batteries and
+# stay inert when no APST-capable NVMe controller exists.
+ACTION=="add|change", SUBSYSTEM=="power_supply", \
+  ATTR{type}=="Mains|USB*|Battery", \
+  GOTO="omarchy_nvme_apst_ps"
+GOTO="omarchy_nvme_apst_end"
+
+LABEL="omarchy_nvme_apst_ps"
+ATTR{scope}=="Device", GOTO="omarchy_nvme_apst_end"
+TEST!="/usr/bin/omarchy-disk-nvme-apst", GOTO="omarchy_nvme_apst_end"
+TEST!="/sys/class/nvme", GOTO="omarchy_nvme_apst_end"
+TEST=="/sys/class/nvme/nvme0/power/pm_qos_latency_tolerance_us", GOTO="omarchy_nvme_apst_run"
+PROGRAM=="/bin/sh -c '/usr/bin/stat -t /sys/class/nvme/nvme[0-9]*/power/pm_qos_latency_tolerance_us >/dev/null 2>&1'", GOTO="omarchy_nvme_apst_run"
+GOTO="omarchy_nvme_apst_end"
+
+LABEL="omarchy_nvme_apst_run"
+RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-disk-nvme-apst auto"
+
+LABEL="omarchy_nvme_apst_end"

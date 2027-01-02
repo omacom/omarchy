@@ -1,0 +1,131 @@
+#!/bin/bash
+
+# omarchy:summary=Manage NVMe APST wake latency tolerance based on AC/battery power
+# omarchy:group=disk
+# omarchy:hidden=true
+# omarchy:args=[auto|ac|battery] [nvme-dev]
+
+set -euo pipefail
+
+# Pin PATH and ignore caller overrides when running as root (udev) so a
+# dev-linked checkout cannot hijack helpers or redirect sysfs writes.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+  nvme_path=/sys/class/nvme
+  power_supply_path=/sys/class/power_supply
+  sys_module_path=/sys/module
+  lock_file=/run/omarchy-nvme-apst.lock
+else
+  nvme_path=${OMARCHY_NVME_PATH:-/sys/class/nvme}
+  power_supply_path=${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}
+  sys_module_path=${OMARCHY_SYS_MODULE_PATH:-/sys/module}
+  lock_file=${OMARCHY_NVME_APST_LOCK:-}
+fi
+
+mode="${1:-auto}"
+target_dev="${2:-}"
+
+usage() {
+  echo "Usage: omarchy-disk-nvme-apst [auto|ac|battery] [nvme-dev]" >&2
+  exit 1
+}
+
+(( $# <= 2 )) || usage
+
+case "$mode" in
+  auto | ac | battery) ;;
+  *) usage ;;
+esac
+
+if [[ -n $target_dev && ! $target_dev =~ ^nvme[0-9]+$ ]]; then
+  usage
+fi
+
+# Serialize concurrent udev triggers so an earlier event cannot overwrite a
+# newer AC/battery state transition.
+if [[ -n $lock_file ]]; then
+  exec 9>"$lock_file"
+  flock 9
+fi
+
+AC_LATENCY_US=15000
+BATTERY_LATENCY_US=100000
+
+desired_latency() {
+  local has_battery=0 ac_online=0 ps type scope online
+
+  shopt -s nullglob
+  for ps in "$power_supply_path"/*; do
+    [[ -r $ps/type ]] || continue
+    type=$(<"$ps/type")
+    scope=""
+    [[ -r $ps/scope ]] && scope=$(<"$ps/scope")
+    [[ $scope != "Device" ]] || continue
+
+    if [[ $type == "Battery" ]]; then
+      has_battery=1
+    elif [[ $type == "Mains" || $type == USB* ]]; then
+      if [[ -r $ps/online ]]; then
+        online=$(<"$ps/online")
+        if [[ $online =~ ^[0-9]+$ ]] && (( 10#$online > 0 )); then
+          ac_online=1
+        fi
+      fi
+    fi
+  done
+  shopt -u nullglob
+
+  if (( ! has_battery || ac_online )); then
+    echo "$AC_LATENCY_US"
+  else
+    echo "$BATTERY_LATENCY_US"
+  fi
+}
+
+# Leave any user-configured nvme_core.default_ps_max_latency_us (including 0 to
+# disable APST on buggy controllers) untouched in auto mode.
+kernel_default_unmodified() {
+  local param="$sys_module_path/nvme_core/parameters/default_ps_max_latency_us"
+  [[ -r $param ]] || return 0
+
+  local val
+  val=$(<"$param")
+  [[ $val == "$BATTERY_LATENCY_US" ]]
+}
+
+apply_nvme() {
+  local dev=$1 target=$2
+  local qos="$nvme_path/$dev/power/pm_qos_latency_tolerance_us"
+  local cur
+
+  [[ -r $qos && -w $qos ]] || return 0
+
+  cur=$(<"$qos")
+  if [[ $mode == "auto" && $cur != "$AC_LATENCY_US" && $cur != "$BATTERY_LATENCY_US" ]]; then
+    return 0
+  fi
+
+  if [[ $cur != "$target" ]]; then
+    printf '%s\n' "$target" >"$qos" 2>/dev/null || true
+  fi
+}
+
+if [[ $mode == "auto" ]]; then
+  kernel_default_unmodified || exit 0
+  target=$(desired_latency)
+elif [[ $mode == "ac" ]]; then
+  target=$AC_LATENCY_US
+else
+  target=$BATTERY_LATENCY_US
+fi
+
+if [[ -n $target_dev ]]; then
+  apply_nvme "$target_dev" "$target"
+else
+  shopt -s nullglob
+  for dev_dir in "$nvme_path"/nvme[0-9]*; do
+    [[ -d $dev_dir ]] || continue
+    apply_nvme "$(basename "$dev_dir")" "$target"
+  done
+  shopt -u nullglob
+fi
