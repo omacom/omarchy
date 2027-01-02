@@ -230,16 +230,30 @@ printf '%s\n' "$*" >>"$NOTIFY_ARGV_LOG"
 echo 7
 EOF
 
-printf '#!/bin/bash\nexit 0\n' >"$fake_root/bin/ffmpeg"
+printf '#!/bin/bash\necho 12.500000\n' >"$fake_root/bin/ffprobe"
+printf '#!/bin/bash\necho "$*" >"$OMARCHY_PATH/seek"\n' >"$fake_root/bin/ffmpeg"
 printf '#!/bin/bash\necho server\n' >"$fake_root/bin/busctl"
 chmod +x "$fake_root/bin/"*
 
+# POSIX awk honors the locale, but ffmpeg expects seconds with a decimal point.
+for numeric_locale in de_DE.UTF-8 fr_FR.UTF-8 tr_TR.UTF-8 C; do
+  [[ $(LC_ALL="$numeric_locale" locale decimal_point 2>/dev/null) == "," ]] && break
+done
+POSIXLY_CORRECT=1 LC_ALL="$numeric_locale" \
 YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
   OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
   bash -c '
     source "$1"
     download_url "$2"
   ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "https://example.test/watch" >/dev/null 2>&1
+
+if [[ $numeric_locale == "C" ]]; then
+  skip "yt-dlp thumbnail offset needs a locale with a decimal comma"
+else
+  grep -qF -- "-ss 1.250 " "$fake_root/seek" ||
+    fail "yt-dlp passes a tenth of the duration to ffmpeg in seconds" "$(<"$fake_root/seek")"
+  pass "yt-dlp formats the thumbnail offset independently of the locale"
+fi
 
 (($(grep -c -- '--no-exec-before-download' "$ytdlp_argv") == 2)) ||
   fail "yt-dlp native host disarms configured exec hooks on both yt-dlp runs" "$(cat "$ytdlp_argv")"
