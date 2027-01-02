@@ -756,6 +756,12 @@ def try_local_reflex(
   if m := re.fullmatch(r"(?:switch|change|set)(?: the)? theme to ([a-z0-9 _-]+)", lower):
     return _dispatch("set_theme", {"theme": m.group(1).strip()})
 
+  # Even a missing app must stay out of the model's "switch to" theme route.
+  if m := re.fullmatch(r"switch to (?:the )?+(\S+(?:\s+\S+){0,2}) app(?:lication)?(?:,? please)?", cleaned, re.IGNORECASE):
+    if match_only:
+      return ""
+    return execute_desktop_tool("open_app", {"name": m.group(1)}, app_opener=lambda name: _open_app_tool(name, launch, app_dirs))
+
   # Instant browser / terminal / editor / files / URL / installed desktop app launch.
   if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", cleaned, re.IGNORECASE):
     url_target = m.group(1).strip()
