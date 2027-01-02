@@ -328,6 +328,33 @@ function isActiveSink(activeSink, node, selectedSinkName) {
   return target !== "" && String(node.name || "") === target
 }
 
+function sameNode(a, b) {
+  if (!a || !b) return false
+  if (a === b) return true
+  return a.id !== undefined && a.id !== null && a.id === b.id
+}
+
+// Links carrying audio out of the selected input to another client, leaving out
+// the shell's own peak monitor and any platform-hidden processing nodes so the
+// meter neither wakes an idle microphone nor keeps itself eligible after the
+// recording client disconnects.
+function inputCaptureLinks(source, links, ignoreTarget) {
+  if (!source || !links || !links.length) return []
+  var out = []
+  for (var i = 0; i < links.length; i++) {
+    var link = links[i]
+    if (!link || !link.source || !link.target) continue
+    if (!sameNode(link.source, source) || sameNode(link.target, source)) continue
+    if (typeof ignoreTarget === "function" && ignoreTarget(link.target)) continue
+    out.push(link)
+  }
+  return out
+}
+
+function hasActiveLink(links, activeState) {
+  return (links || []).some(link => link && link.state === activeState)
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isPlaybackStream: isPlaybackStream,
@@ -361,6 +388,8 @@ if (typeof module !== "undefined") {
     hardwareSink: hardwareSink,
     findSinkByName: findSinkByName,
     resolveVolumeSink: resolveVolumeSink,
-    isActiveSink: isActiveSink
+    isActiveSink: isActiveSink,
+    inputCaptureLinks: inputCaptureLinks,
+    hasActiveLink: hasActiveLink
   }
 }

@@ -187,7 +187,17 @@ Panel {
   readonly property real inputVolume: inputViaWpctl ? UntypedInput.volume : (source && source.audio ? source.audio.volume : 0)
   readonly property bool inputMuted: inputViaWpctl ? UntypedInput.muted : (source && source.audio ? source.audio.muted : false)
   readonly property var inputPeakNode: inputViaWpctl ? null : source
-  readonly property bool inputLevelShown: !!inputPeakNode
+  // Only meter the selected input while another client is actively capturing
+  // from it: opening PwNodePeakMonitor on an idle microphone forces single-device
+  // USB/Bluetooth headsets into call mode and disturbs playback.
+  readonly property var inputCaptureLinks: root.opened && !!inputPeakNode
+    ? Model.inputCaptureLinks(
+        inputPeakNode,
+        Pipewire.links?.values,
+        function(node) { return AudioNodes.isShellLevelMeter(node.name) || root.platformHides(node) }
+      )
+    : []
+  readonly property bool inputLevelShown: Model.hasActiveLink(inputCaptureLinks, PwLinkState.Active)
 
   onRawAudioSinksChanged: if (rawAudioSinks.length > 0) cachedAudioSinks = rawAudioSinks
   onRawAudioSourcesChanged: if (rawAudioSources.length > 0) cachedAudioSources = rawAudioSources
@@ -696,11 +706,12 @@ Panel {
   PwObjectTracker { objects: root.candidateSinks }
   PwObjectTracker { objects: root.candidateSources }
   PwObjectTracker { objects: root.audioStreams }
+  PwObjectTracker { objects: root.inputCaptureLinks }
 
   PwNodePeakMonitor {
     id: inputPeakMonitor
-    node: root.inputPeakNode
-    enabled: root.opened && !!root.inputPeakNode
+    node: root.inputLevelShown ? root.inputPeakNode : null
+    enabled: root.inputLevelShown
   }
 
   Process {

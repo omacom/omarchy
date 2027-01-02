@@ -246,6 +246,44 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   assertEqual(state.selectedSinkName, 'alsa_output.usb-headset', 'an old script read cannot overwrite the selected sink')
   assertEqual(state.volumeSinkName, 'alsa_output.usb-headset', 'an old script read cannot overwrite the volume target')
 }
+{
+  const ACTIVE = 4
+  const PAUSED = 3
+  const UNLINKED = -1
+  const headsetMic = { id: 41, name: 'alsa_input.usb-headset.mono-fallback' }
+  const webcamMic = { id: 42, name: 'alsa_input.usb-webcam.mono' }
+  const firefox = { id: 100, name: 'Firefox' }
+  const meter = { id: 101, name: 'quickshell' }
+  const meterAlt = { id: 102, name: 'quickshell-peak-monitor' }
+  const platformDsp = { id: 103, name: 'dsp_capture.mic' }
+  const ignore = (node) => nodes.isShellLevelMeter(node.name) || nodes.platformHidesNode(node.name, hints, names)
+
+  const idleLinks = [
+    { source: headsetMic, target: meter, state: ACTIVE },
+    { source: headsetMic, target: meterAlt, state: ACTIVE },
+    { source: headsetMic, target: platformDsp, state: ACTIVE },
+    { source: webcamMic, target: firefox, state: ACTIVE },
+    { source: firefox, target: headsetMic, state: ACTIVE },
+    { source: headsetMic, target: headsetMic, state: ACTIVE }
+  ]
+  assertDeepEqual(
+    audio.inputCaptureLinks(headsetMic, idleLinks, ignore),
+    [],
+    'inputCaptureLinks ignores shell meters, platform DSP, other sources, playback into duplex nodes, and self links'
+  )
+  assertEqual(audio.hasActiveLink([], ACTIVE), false, 'an idle microphone has no active capture link')
+
+  const pausedLink = { source: headsetMic, target: firefox, state: PAUSED }
+  const unlinkedLink = { source: headsetMic, target: firefox, state: UNLINKED }
+  const activeLink = { source: headsetMic, target: firefox, state: ACTIVE }
+  assertEqual(audio.hasActiveLink(audio.inputCaptureLinks(headsetMic, [pausedLink, unlinkedLink], ignore), ACTIVE), false, 'paused or unlinked capture links do not wake the input meter')
+  assertDeepEqual(
+    audio.inputCaptureLinks(headsetMic, [activeLink, { source: headsetMic, target: meter, state: ACTIVE }], ignore),
+    [activeLink],
+    'inputCaptureLinks keeps the recording client link while excluding the meter link'
+  )
+  assertEqual(audio.hasActiveLink([pausedLink, activeLink], ACTIVE), true, 'an active recording client enables the input meter')
+}
 JS
 
 require_quickshell "live audio port test"
@@ -275,6 +313,70 @@ esac
 PACTLSCRIPT
 chmod +x "$QML_FIXTURE_TMP/bin/pactl"
 run_qml_fixture audio-ports "sink events refresh the active port on the same audio output" Commons
+
+if command -v pipewire >/dev/null 2>&1 && command -v pw-link >/dev/null 2>&1; then
+  pw_tmp=$(mktemp -d)
+  pw_pid=""
+  audio_meter_cleanup() {
+    [[ -n $pw_pid ]] && kill "$pw_pid" 2>/dev/null || true
+    [[ -n $pw_pid ]] && wait "$pw_pid" 2>/dev/null || true
+    rm -rf "$pw_tmp"
+    qml_fixture_cleanup
+  }
+  trap audio_meter_cleanup EXIT
+
+  mkdir -p "$pw_tmp/home" "$pw_tmp/rt" "$pw_tmp/cfg/pipewire/pipewire.conf.d"
+  cat >"$pw_tmp/cfg/pipewire/pipewire.conf.d/99-test-mic.conf" <<'PWCONF'
+context.objects = [
+  { factory = metadata args = { metadata.name = default } }
+  { factory = adapter
+    args = {
+      factory.name     = support.null-audio-sink
+      node.name        = "test_mic"
+      node.description = "Test Mic"
+      media.class      = Audio/Source
+      audio.position   = [ MONO ]
+      adapter.auto-port-config = { mode = dsp, monitor = true, position = preserve }
+    }
+  }
+  { factory = adapter
+    args = {
+      factory.name     = support.null-audio-sink
+      node.name        = "fake_app"
+      media.class      = Stream/Input/Audio
+      audio.position   = [ MONO ]
+      adapter.auto-port-config = { mode = dsp, monitor = false, position = preserve }
+    }
+  }
+  { factory = adapter
+    args = {
+      factory.name     = support.null-audio-sink
+      node.name        = "quickshell-peak-monitor"
+      media.class      = Stream/Input/Audio
+      audio.position   = [ MONO ]
+      adapter.auto-port-config = { mode = dsp, monitor = false, position = preserve }
+    }
+  }
+]
+PWCONF
+  HOME="$pw_tmp/home" XDG_CONFIG_HOME="$pw_tmp/cfg" XDG_STATE_HOME="$pw_tmp/home/.local/state" \
+    XDG_CACHE_HOME="$pw_tmp/home/.cache" PIPEWIRE_RUNTIME_DIR="$pw_tmp/rt" \
+    pipewire >"$pw_tmp/pw.log" 2>&1 &
+  pw_pid=$!
+  for _ in {1..50}; do
+    PIPEWIRE_RUNTIME_DIR="$pw_tmp/rt" pw-link -o 2>/dev/null | grep -qx 'test_mic:monitor_MONO' && break
+    sleep 0.1
+  done
+  PIPEWIRE_RUNTIME_DIR="$pw_tmp/rt" pw-metadata 0 default.audio.source '{"name":"test_mic"}' Spa:String:JSON
+  PIPEWIRE_RUNTIME_DIR="$pw_tmp/rt" run_qml_fixture audio-input-meter \
+    "input peak monitor skips idle mic, tracks active recordings, and ignores its own link" \
+    Commons Ui plugins
+  kill "$pw_pid" 2>/dev/null || true
+  wait "$pw_pid" 2>/dev/null || true
+  pw_pid=""
+else
+  skip "pipewire/pw-link not installed; skipping live input meter test"
+fi
 
 # Stands in for the AirPods on one end of a socket pair and drives the helper on the other.
 output=$(timeout 60 python3 - "$ROOT/bin/omarchy-audio-airpods" <<'PY'
