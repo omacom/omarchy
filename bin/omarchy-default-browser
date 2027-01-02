@@ -41,6 +41,12 @@ ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladyb
   ;;
 esac
 
+# A previous install may have left Edge's x86-only launcher on ARM.
+if [[ $browser == "edge" ]] && ! omarchy-hw-x86; then
+  echo "Edge is only available on x86_64." >&2
+  exit 1
+fi
+
 if omarchy-cmd-missing "$command"; then
   if [[ $installing == "false" ]]; then
     exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser --install "$browser"
