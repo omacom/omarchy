@@ -1,0 +1,87 @@
+#!/bin/bash
+
+# omarchy:summary=Point the Falkon launcher at the Fusion style wrapper
+# omarchy:hidden=true
+
+set -euo pipefail
+
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+dest="$data_home/applications/org.kde.falkon.desktop"
+mkdir -p "$data_home/applications"
+
+system_dirs=()
+if [[ -n ${XDG_DATA_DIRS-} ]]; then
+  IFS=: read -ra data_dirs <<<"$XDG_DATA_DIRS"
+  for data_dir in "${data_dirs[@]}"; do
+    [[ -n $data_dir ]] && system_dirs+=("$data_dir/applications")
+  done
+else
+  system_dirs=(/usr/local/share/applications /usr/share/applications)
+fi
+
+src=""
+if [[ -f $dest ]]; then
+  src="$dest"
+else
+  for dir in "${system_dirs[@]}"; do
+    for name in org.kde.falkon.desktop falkon.desktop; do
+      if [[ -f $dir/$name ]]; then
+        src="$dir/$name"
+        break 2
+      fi
+    done
+  done
+fi
+
+if [[ -n $src ]]; then
+  dest="$data_home/applications/${src##*/}"
+  tmp=$(mktemp "$data_home/applications/.falkon.XXXXXX")
+  awk '
+    function rewrite(exec_line,   line, rest) {
+      line = exec_line
+      sub(/^Exec=[[:space:]]*/, "", line)
+      if (line ~ /^omarchy-launch-falkon([[:space:]]|$)/) {
+        return exec_line
+      }
+      if (match(line, /^(\/[^ ]*\/)?falkon([[:space:]]|$)/)) {
+        rest = substr(line, RLENGTH + 1)
+        return "Exec=omarchy-launch-falkon" (rest == "" ? "" : " " rest)
+      }
+      return "Exec=omarchy-launch-falkon " line
+    }
+    function is_falkon_command(exec_line,   line) {
+      line = exec_line
+      sub(/^Exec=[[:space:]]*/, "", line)
+      return line ~ /^(\/[^ ]*\/)?falkon([[:space:]]|$)/
+    }
+    /^Exec=/ {
+      if (!replaced) {
+        # The main command always runs through the wrapper.
+        print rewrite($0)
+        replaced = 1
+      } else if (is_falkon_command($0)) {
+        # Desktop Action sections (NewTab, NewWindow, PrivateBrowsing) must
+        # not start a bare falkon either.
+        print rewrite($0)
+      } else {
+        print
+      }
+      next
+    }
+    { print }
+  ' "$src" >"$tmp"
+  mv "$tmp" "$dest"
+elif omarchy-cmd-present falkon; then
+  # Falkon is installed but ships no desktop entry; write a minimal one so it
+  # is still launchable through the wrapper.
+  cat >"$dest" <<'EOF'
+[Desktop Entry]
+Name=Falkon
+Comment=Qt web browser
+Exec=omarchy-launch-falkon %U
+Icon=falkon
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;
+EOF
+fi
