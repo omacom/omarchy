@@ -33,6 +33,12 @@ active           = "{{ red }}"
 scale-with-font  = true
 size-horizontal  = 26
 size-vertical    = 28
+# Widget sizes at base-size 12, scaled the same way. Uncomment to change.
+#   icon-slot   = 27   # length of one icon slot along the bar
+#   icon-canvas = 16   # the square an icon is drawn in
+#   icon-size   = 12   # the icon itself, at most icon-canvas
+#   icon-font   = 13   # font size of an icon button's glyph and label; the glyph still fits icon-size
+#   status-slot = 21   # length of a status indicator slot along the bar
 # A font in the theme's fonts folder that draws the bar's icons.
 # icon-file        = "icons.ttf"
 
