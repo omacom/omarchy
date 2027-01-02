@@ -78,6 +78,9 @@ import vm from 'node:vm';
 
 const [, , root, themes, candidates] = process.argv;
 const theme = path.join(themes, 'tea-house');
+// Creating hypr also signals an animation change, so do it before Studio starts watching.
+const off = path.join(process.env.HOME, '.local/state/omarchy/toggles/hypr/no-animations.lua');
+fs.mkdirSync(path.dirname(off), { recursive: true });
 const server = spawn(process.execPath, [path.join(root, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'], {
   stdio: ['ignore', 'pipe', 'inherit'],
 });
@@ -112,6 +115,7 @@ try {
   assert.equal((await request('GET', '/theme-saver?theme=tea-house')).status, 403);
 
   assert.equal((await request('GET', '/widget-font')).status, 403);
+  assert.equal((await request('GET', '/splash-preview?theme=tea-house&name=unlock.png')).status, 403);
   const page = await request('GET', ready.bootUrl.slice(ready.shellOrigin.length));
   assert.equal(page.status, 200);
   assert.ok(!page.text.includes('/*STUDIO_'), 'the shared style and script are filled in');
@@ -275,12 +279,18 @@ try {
   assert.equal(closedWindow({ offsetTop: 80, offsetHeight: 250, offsetParent: { clientHeight: 600 } }, effects.windowsIn), 'translateY(-330px)');
   assert.equal(windowEffects({ windows: opening }), undefined, 'only an explicit opening or closing overrides the defaults');
 
-  const off = path.join(process.env.HOME, '.local/state/omarchy/toggles/hypr/no-animations.lua');
   assert.equal((await request('GET', '/api/animations')).json().enabled, true);
-  fs.mkdirSync(path.dirname(off), { recursive: true });
-  fs.writeFileSync(off, '');
-  assert.equal((await request('GET', '/api/animations')).json().enabled, false, 'the preview respects animation changes while Studio is open');
-  fs.unlinkSync(off);
+  // An open splash preview needs to hear about animation changes in both directions.
+  const animationEvents = await fetch(ready.shellOrigin + '/api/events', { headers, signal: AbortSignal.timeout(5000) });
+  const reader = animationEvents.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (const enabled of [false, true]) {
+    if (enabled) fs.unlinkSync(off);
+    else fs.writeFileSync(off, '');
+    let data = '';
+    await until(async () => (data += (await reader.read()).value).includes('"type":"animations"'));
+    assert.equal((await request('GET', '/api/animations')).json().enabled, enabled);
+  }
+  await reader.cancel();
 
   // Themes are named as installed ones can be, and drawn in the colors the desktop
   // gives them; videos and animations show as their first frame.
@@ -298,6 +308,21 @@ try {
   const { problems } = (await request('POST', '/api/theme/check', { theme: 'my_theme.v2' })).json();
   assert.ok(!problems.some(p => p.includes('1-waves.webp is bright')), 'only the first frame of an animation is measured');
   fs.rmSync(legacy, { recursive: true });
+
+  // Studio follows consecutive splash frames only, and rechecks a picture
+  // even if its folder was replaced after it was listed.
+  const splashDir = path.join(theme, 'splash');
+  fs.mkdirSync(splashDir);
+  for (const n of ['', '-2', '-4']) fs.copyFileSync(path.join(root, 'themes/omarchy-95/splash/unlock.png'), path.join(splashDir, `unlock${n}.png`));
+  const frames = (await state()).find(t => t.name === 'tea-house').splash.unlock;
+  assert.deepEqual(frames.map(f => f.name), ['unlock.png', 'unlock-2.png']);
+  const splashFrame = () => request('GET', `/splash-preview?${new URLSearchParams({ theme: 'tea-house', ...frames[1] })}`);
+  assert.equal((await splashFrame()).status, 200);
+  fs.renameSync(splashDir, splashDir + '-old');
+  fs.symlinkSync(splashDir + '-old', splashDir);
+  assert.equal((await splashFrame()).status, 404);
+  fs.unlinkSync(splashDir);
+  fs.rmSync(splashDir + '-old', { recursive: true });
 
   // A colors.toml can turn light, and can't name another folder as its mode.
   const plain = path.join(themes, 'plain');

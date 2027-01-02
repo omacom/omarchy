@@ -36,7 +36,7 @@
 
 /* Leave room below the pinned controls for a focused wallpaper, even when they wrap. */
 #pin { container-type: inline-size; max-height: calc(100cqh - 90px); }
-@container (height < 240px) { #pin { position: static; max-height: none; } }
+@container (height < 240px) or ((width < 520px) and (height < 320px)) { #pin { position: static; max-height: none; } }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
    Folio, tiled with Hyprland's gaps and borders beside the theme's bar. Sizes
@@ -104,8 +104,6 @@
 .d-dock i:nth-child(3n + 1) { color: var(--t-orange); }
 
 #desk:not([data-shows="windows"], [data-shows="menu"], [data-shows="desktop"]) :is(.d-icons, .d-dock) { display: none; }
-#shows { flex-wrap: wrap; }
-@container (width < 390px) { #shows:has([data-shows="desktop"]) button { padding-inline: 5px; font-size: 11px; } }
 
 #desk b { font-weight: 700; }
 #desk { cursor: pointer; user-select: none; isolation: isolate; }
@@ -230,8 +228,6 @@
 #desk:not([data-shows="windows"], [data-shows="menu"], [data-shows="desktop"]) .d-desktop { visibility: hidden; }
 #desk:is([data-shows="windows"], [data-shows="menu"], [data-shows="desktop"]) .d-bar.obscured { visibility: hidden; }
 .d-desktop span { position: absolute; white-space: pre; }
-#shows { flex-wrap: wrap; }
-@container (width < 390px) { #shows:has([data-shows="desktop"]) button { padding-inline: 5px; font-size: 11px; } }
 
 .d-menu, .d-panel, .d-note { background: var(--fill); box-shadow: var(--lift); padding: 1cqw; }
 #desk :is(.d-menu, .d-panel, .d-note) { color: var(--text); }
@@ -245,8 +241,6 @@
 .d-note { right: calc(0.6cqw + var(--bar-right)); top: max(18cqw, 12cqw + var(--bar-top)); width: 21cqw; line-height: 1.6cqw; }
 
 /* The lock screen is a picture, including the password prompt. */
-#shows { flex-wrap: wrap; }
-@container (width < 340px) { #shows button { padding-inline: 5px; font-size: 11px; } }
 #desk[data-shows="lock"] .d-bar { display: none; }
 #desk:not([data-shows="lock"]) .d-lock { visibility: hidden; }
 #desk .d-lock { inset: 0; pointer-events: none; font-family: var(--lock-font); line-height: normal; }
@@ -302,6 +296,10 @@
 .d-folio div div { padding: 0 0.7cqw; }
 .d-folio .soft { color: var(--soft); }
 .d-folio .on { background: color-mix(in srgb, var(--t-accent) 18%, transparent); }
+
+#desk #splash-picture { inset: 0; display: grid; place-items: center; background: var(--t-splash_background, var(--t-background)); font-size: 1.8cqw; }
+#desk[data-shows="shutdown"] #splash-picture { background: black; color: white; }
+#desk:is([data-shows="unlock"], [data-shows="shutdown"]) .d-bar { display: none; }
 
 .strip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; color: var(--dim); font-size: 11.5px; }
 .strip-head strong { color: var(--ink); font-size: 12px; }
@@ -1796,6 +1794,82 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopReplay(); });
   window.addEventListener('pagehide', stopReplay);
 
+  let splashKey, splashTimer;
+
+  function renderSplashes(theme) {
+    for (const [kind, label] of [['unlock', 'Boot'], ['shutdown', 'Shutdown']]) {
+      const button = $('shows').querySelector(`[data-shows="${kind}"]`);
+      if (!theme?.splash?.[kind].length) {
+        if ($('desk').dataset.shows === kind) show('wallpaper');
+        button?.remove();
+      } else if (!button) {
+        const next = kind === 'unlock' && $('shows').querySelector('[data-shows="shutdown"]');
+        const entry = document.createElement('button');
+        entry.dataset.shows = kind;
+        entry.textContent = label;
+        $('shows').insertBefore(entry, next || $('show-saver'));
+      }
+    }
+    paintSplash();
+  }
+
+  // Only the selected screen loads pictures. Keep the still until the whole
+  // animation is ready, including while an agent replaces individual frames.
+  async function paintSplash(recheck = false) {
+    const kind = $('desk').dataset.shows;
+    const frames = findTheme(activeItem)?.splash?.[kind];
+    const key = frames?.length && !document.hidden ? JSON.stringify([activeItem, frames]) : '';
+    if (key === splashKey && (!recheck || !key || frames.length === 1)) return;
+    const previous = key === splashKey && $('splash-picture')?.firstElementChild;
+    splashKey = key;
+    clearInterval(splashTimer);
+    $('splash-picture')?.remove();
+    if (!key) return;
+
+    const screen = document.createElement('div');
+    screen.id = 'splash-picture';
+    if (previous) screen.append(previous);
+    $('desk').append(screen);
+    const images = [];
+    let width, height;
+    try {
+      for (const frame of frames) {
+        if (!screen.isConnected) return;
+        const image = new Image();
+        image.alt = kind === 'unlock' ? 'Drive unlock artwork' : 'Shutdown artwork';
+        image.src = `/splash-preview?${new URLSearchParams({ theme: activeItem, ...frame })}`;
+        await image.decode();
+        if (!screen.isConnected) return;
+        if (!images.length) {
+          width = image.naturalWidth;
+          height = image.naturalHeight;
+        }
+        if (image.naturalWidth !== width || image.naturalHeight !== height) return;
+        // Mark.qml enlarges small pixel art in whole steps.
+        const fit = Math.min(960 / width, (kind === 'unlock' ? 600 : 540) / height);
+        const pixel = width <= 320 && height <= 200;
+        image.style.width = `${width * (pixel ? Math.floor(fit) : Math.min(1, fit)) * 0.06}cqw`;
+        if (pixel) image.style.imageRendering = 'pixelated';
+        images.push(image);
+        if (images.length === 1) {
+          screen.replaceChildren(image);
+          if (frames.length === 1 || reducedMotion.matches || width * height * frames.length > 8 * 1024 * 1024) return;
+          if (!(await api('GET', '/api/animations')).enabled) return;
+        }
+      }
+    } catch {
+      if (!images.length) screen.textContent = 'Could not load the splash picture';
+      return;
+    }
+    let index = 0;
+    splashTimer = setInterval(() => {
+      index = (index + 1) % images.length;
+      screen.replaceChildren(images[index]);
+    }, 140);
+  }
+  reducedMotion.addEventListener('change', () => paintSplash(true));
+  document.addEventListener('visibilitychange', () => paintSplash());
+
   function renderProblems() {
     const running = chatOf(activeItem).running;
     $('problems').classList.toggle('hidden', !problems.length || running);
@@ -1851,6 +1925,7 @@
     } else {
       stopPlayback();
     }
+    renderSplashes(theme);
     updateDeck();
   }
 
@@ -1874,6 +1949,8 @@
       if (made && activeItem === '__new__') return openTheme(made);
       if (activeItem !== '__new__' && !findTheme(activeItem)) return openTheme('__new__');
       update();
+    } else if (ev.type === 'animations') {
+      paintSplash(true);
     } else if (ev.type === 'reload') {
       if (ev.theme === activeItem) checkSoon();
     } else if (ev.type === 'open') {
@@ -1937,6 +2014,7 @@
     if (playing && !replaying) stopReplay(false);
     $('desk').dataset.shows = what;
     renderLock();
+    paintSplash();
     for (const button of $('shows').children) button.classList.toggle('active', button.dataset.shows === what);
     renderSaver();
   }
@@ -1962,7 +2040,7 @@
     const action = e.target.dataset.do;
     const name = wall.dataset.name;
     if (!action) {
-      if ($('desk').dataset.shows === 'screensaver') show('wallpaper');
+      if (['screensaver', 'unlock', 'shutdown'].includes($('desk').dataset.shows)) show('wallpaper');
       shownWallpaper = { name, picked: wall.parentElement === $('wallpapers') };
       if ($('desk').matches('[data-shows="lock"]:has(.d-lock[data-layout="splash"])')) show('wallpaper');
       update();
