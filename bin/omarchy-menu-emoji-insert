@@ -2,19 +2,72 @@
 
 # omarchy:summary=Insert an emoji into the focused application
 # omarchy:group=menu
-# omarchy:args=<emoji>
+# omarchy:args=<emoji> [window-address]
 # omarchy:hidden=true
 
+set -o pipefail
+
 emoji="${1:-}"
-copy_pid=""
+window="${2:-}"
 
 [[ -n $emoji ]] || exit
+
+origin_is_focused() {
+  target_class=$(hyprctl -j activewindow 2>/dev/null | jq -er --arg window "$window" '
+    select((.address // "" | ascii_downcase) == $window) | .class // ""
+  ' 2>/dev/null) && no_keyboard_overlay
+}
+
+no_keyboard_overlay() {
+  # A keyboard overlay can receive the shortcut while activewindow still names the app.
+  hyprctl -j layers 2>/dev/null | jq -e 'all(.. | objects; .namespace? | IN(
+    "omarchy-menu", "omarchy-theme-browser", "omarchy-emojis", "omarchy-clipboard", "omarchy-dock-apps",
+    "omarchy-image-selector", "omarchy-keyboard-panel", "omarchy-reminders",
+    "omarchy-polkit", "omarchy-fingerprint", "omarchy-add-user", "omarchy-disk-lock", "omarchy-recovery-key", "omarchy-network-qr",
+    "omarchy-network-speedtest", "omarchy-disk-speedtest", "omarchy-lock-preview", "omarchy-shutdown"
+  ) | not)' >/dev/null 2>&1
+}
+
+paste_emoji() {
+  if [[ -n $window ]]; then
+    origin_is_focused || return
+    # Ctrl+V scrolls in graphical Emacs. Keep Shift+Insert there and for direct callers.
+    if [[ ${target_class,,} != "emacs" ]]; then
+      hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 && return
+      origin_is_focused || return
+    fi
+  fi
+  wtype -M shift -k Insert -m shift 2>/dev/null
+}
+
+if [[ $window =~ ^0x[0-9a-fA-F]+$ ]]; then
+  window="${window,,}"
+  sleep 0.15
+  no_keyboard_overlay || exit 0
+
+  # Even when activewindow names the origin, another monitor can have keyboard focus.
+  hyprctl eval "
+    local prev = hl.get_config('cursor.no_warps')
+    hl.config({ cursor = { no_warps = true } })
+    pcall(hl.dispatch, hl.dsp.focus({ window = 'address:$window' }))
+    hl.config({ cursor = { no_warps = prev } })
+  " >/dev/null 2>&1 || true
+
+  origin_is_focused || exit 0
+else
+  window=""
+fi
 
 printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
 copy_pid=$!
 
-sleep 0.15
-wtype -M shift -k Insert -m shift 2>/dev/null || true
-sleep 0.2
+# A slow or failed copy must never paste the previous clipboard contents.
+for attempt in {1..10}; do
+  sleep 0.03
+  kill -0 "$copy_pid" 2>/dev/null || exit 1
+  timeout 0.2 wl-paste --type text/plain --no-newline 2>/dev/null | cmp -s - <(printf '%s' "$emoji") || continue
+  paste_emoji && sleep 0.2
+  break
+done
 
 kill "$copy_pid" 2>/dev/null || true
