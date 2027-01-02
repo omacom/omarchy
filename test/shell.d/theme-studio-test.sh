@@ -74,6 +74,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
+import vm from 'node:vm';
 
 const [, , root, themes, candidates] = process.argv;
 const theme = path.join(themes, 'tea-house');
@@ -121,6 +122,21 @@ try {
   assert.equal(listed.modes.dark.settings.colors.accent, '#7aa2f7');
   assert.deepEqual(listed.modes.dark.candidates.map(i => i.name), ['temple.jpg']);
   assert.equal(listed.applied, '');
+
+  // A style follows the clock when the dock takes the middle. Supplying a
+  // complete bar instead has to drop the sample widgets and their styles.
+  const bar = page.text.slice(page.text.indexOf('function barLayout('), page.text.indexOf('let barHtml ='));
+  const { barLayout, barTime, barContent } = vm.runInNewContext(bar + '\n({ barLayout, barTime, barContent })', { esc: String });
+  const widgets = [{ id: 'omarchy.clock', format: 'ddd h:mm AP' }, { id: 'omarchy.screen-title' }];
+  const styled = barLayout({ bar: { widgets }, dock: { position: 'bar' } });
+  assert.equal(barTime(styled.right.at(-1).format), 'Sun 9:14 PM');
+  assert.ok(!styled.right.some(item => item.id === 'omarchy.screen-title'));
+  const custom = barLayout({ bar: { widgets, left: ['omarchy.clock'] } });
+  assert.deepEqual([...custom.left, ...custom.center, ...custom.right], ['omarchy.clock']);
+
+  // The flex gap needs separate items even when both widgets only show text.
+  const adjacent = barContent({ bar: { left: [{ id: 'omarchy.screen-title', text: 'Demo' }, { id: 'omarchy.clock', format: 'HH:mm' }] } });
+  assert.deepEqual([...adjacent.matchAll(/>([^<>]+)</g)].map(match => match[1]), ['Demo', '21:14']);
 
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).text, 'lantern');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=../colors.toml&picked=1')).status, 404);
