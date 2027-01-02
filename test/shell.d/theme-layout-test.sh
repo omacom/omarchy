@@ -138,12 +138,32 @@ pass("a theme's layout goes over the user's and comes off again")
 JS
 
 export HOME="$(mktemp -d)"
+export XDG_RUNTIME_DIR="$HOME" PATH="$ROOT/bin:$PATH"
+unset WAYLAND_DISPLAY
 trap 'rm -rf "$HOME"' EXIT
 state="$HOME/.local/state/omarchy"
 mkdir -p "$state/current"
 echo mine >"$state/current/theme.name"
 echo '{"mine":{"dock":{"visibility":"always"},"bar":{"position":"left"}},"other":{"dock":{"visibility":"always"}}}' >"$state/theme-layout-edits.json"
-env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-dock defaults >/dev/null 2>&1 || fail "dock defaults works without a shell"
+mkdir -p "$HOME/.config/omarchy"
+echo '{' >"$HOME/.config/omarchy/shell.json"
+before=$(<"$state/theme-layout-edits.json")
+if omarchy-dock defaults >/dev/null 2>&1; then
+  fail "dock defaults accepted a broken shell.json"
+fi
+[[ $(<"$state/theme-layout-edits.json") == "$before" ]] || fail "a failed reset dropped the changes to this theme's dock"
+pass "a failed reset keeps the changes to this theme's dock"
+
+echo '{"version":1}' >"$HOME/.config/omarchy/shell.json"
+echo '{' >"$state/theme-layout-edits.json"
+if omarchy-dock defaults >/dev/null 2>&1; then
+  fail "dock defaults accepted broken theme edits"
+fi
+[[ $(<"$HOME/.config/omarchy/shell.json") == '{"version":1}' ]] || fail "a failed reset changed shell.json"
+pass "broken theme edits leave shell.json alone"
+
+echo "$before" >"$state/theme-layout-edits.json"
+omarchy-dock defaults >/dev/null 2>&1 || fail "dock defaults works without a shell"
 [[ $(<"$state/theme-layout-edits.json") == '{"mine":{"bar":{"position":"left"}},"other":{"dock":{"visibility":"always"}}}' ]] || fail "dock defaults drops the changes to this theme's dock" "$(<"$state/theme-layout-edits.json")"
 pass "dock defaults drops the changes to this theme's dock, with no shell running"
 

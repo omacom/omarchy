@@ -63,13 +63,16 @@ NORMALIZE='
 # user config, then refresh the running shell. Extra args after the program are
 # forwarded to jq (e.g. --arg/--argjson).
 _SHELL_CONFIG_TMP=""
+_THEME_EDITS_TMP=""
+_THEME_EDITS_TARGET=""
 cleanup_shell_config_tmp() {
   if [[ -n $_SHELL_CONFIG_TMP ]]; then rm -f "$_SHELL_CONFIG_TMP"; fi
+  if [[ -n $_THEME_EDITS_TMP ]]; then rm -f "$_THEME_EDITS_TMP"; fi
 }
 trap cleanup_shell_config_tmp EXIT
 
 commit() {
-  local program="$1" target
+  local program="$1"
   shift
   local shown config result="changed"
   while [[ $result == "changed" ]] && shown=$(themed_config); do
@@ -78,6 +81,13 @@ commit() {
   done
   [[ $result != "ok" ]] || return 0
   [[ $result == "changed" ]] || fail "$result"
+  write_shell_config "$program" "$@"
+  refresh_shell_config
+}
+
+write_shell_config() {
+  local program="$1" target
+  shift
   mkdir -p "$(dirname "$CONFIG_FILE")"
   # A shell.json linked from dotfiles is written where it points, so it stays a link,
   # unless the link is dangling or read-only, when it is replaced as before.
@@ -87,21 +97,46 @@ commit() {
   jq -S -e "$@" "$program" "$(source_file)" >"$_SHELL_CONFIG_TMP" || fail "could not update shell config"
   mv "$_SHELL_CONFIG_TMP" "$target"
   _SHELL_CONFIG_TMP=""
-  refresh_shell_config
+}
+
+stage_theme_edits() {
+  local state="$HOME/.local/state/omarchy"
+  local name="$state/current/theme.name" edits="$state/theme-layout-edits.json"
+  _THEME_EDITS_TARGET=""
+
+  if [[ -s $name && -s $edits ]]; then
+    edits=$(realpath "$edits")
+    [[ -w $edits ]] || fail "could not update theme layout edits"
+    _THEME_EDITS_TMP=$(mktemp "$edits.XXXXXX")
+    jq -ce --rawfile theme "$name" \
+      'delpaths([[$theme | rtrimstr("\n")] + $ARGS.positional])' "$edits" --args "$@" >"$_THEME_EDITS_TMP" || fail "could not update theme layout edits"
+    chmod --reference="$edits" "$_THEME_EDITS_TMP"
+    _THEME_EDITS_TARGET="$edits"
+  fi
+}
+
+commit_theme_edits() {
+  if [[ -n $_THEME_EDITS_TMP ]]; then
+    mv "$_THEME_EDITS_TMP" "$_THEME_EDITS_TARGET"
+    _THEME_EDITS_TMP=""
+    _THEME_EDITS_TARGET=""
+  fi
 }
 
 # Drops the changes made over the theme's: a whole section, or one key of it.
 drop_theme_edits() {
-  local state="$HOME/.local/state/omarchy" edits
-  if edits=$(jq -c --rawfile theme "$state/current/theme.name" \
-    'delpaths([[$theme | rtrimstr("\n")] + $ARGS.positional])' "$state/theme-layout-edits.json" --args "$@" 2>/dev/null); then
-    printf '%s\n' "$edits" >"$state/theme-layout-edits.json"
-  fi
+  stage_theme_edits "$@"
+  commit_theme_edits
 }
 
-# Resets the bar or dock: the user's own, and the changes they made to the theme's.
+# Resets the bar, dock, or lock screen: the user's own, and the changes they made to the theme's.
 commit_defaults() {
-  drop_theme_edits "$1"
+  local section="$1"
   shift
-  THEME_LAYOUT="" commit "$@"
+
+  # Stage the theme's reset first. Keep the old edits until shell.json is saved.
+  stage_theme_edits "$section"
+  write_shell_config "$@"
+  commit_theme_edits
+  refresh_shell_config
 }
