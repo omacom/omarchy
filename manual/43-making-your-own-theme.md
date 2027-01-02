@@ -8,6 +8,12 @@ There are three ways to make one:
 - **By hand.** Copy one of the existing themes as a base (look in `/usr/share/omarchy/themes`), then tweak to your delight.
 - **With Aether.** The included Aether application lets you create a new theme using a lovely GUI to play with colors and search for backgrounds. Start it from the apps grid on `Super + Alt + Space`.
 
+### Backgrounds
+
+Omarchy copies a theme's backgrounds when you apply it. For example, if you add a wallpaper to `~/.config/omarchy/themes/tea-house/backgrounds/`, run `omarchy theme set tea-house` again. Then press `Super + Ctrl + W` to pick it.
+
+For a wallpaper you want to keep separate from the theme, use `~/.config/omarchy/backgrounds/tea-house/`. It appears the next time you open the [background picker](40-backgrounds.md).
+
 ### What colors.toml themes
 
 The main file you have to tweak is `colors.toml`. It defines the color set that's used to generate configurations for:
