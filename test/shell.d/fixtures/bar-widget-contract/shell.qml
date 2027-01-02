@@ -374,7 +374,8 @@ ShellRoot {
 
   QtObject {
     id: fakeBar
-    property bool vertical: false
+    property string position: "top"
+    readonly property bool vertical: position === "left" || position === "right"
     property bool barHidden: false
     property bool sessionLocked: false
     property int barSize: 26
@@ -423,7 +424,7 @@ ShellRoot {
         }
 
         function runVerticalChecks() {
-          fakeBar.vertical = true
+          fakeBar.position = "left"
           fakeBar.barSize = Style.bar.sizeVertical
 
           Qt.callLater(function() {
@@ -436,6 +437,12 @@ ShellRoot {
                 root.assertEqual(verticalItem.implicitHeight, Style.bar.statusSlot, verticalId + " uses one compact status slot")
               else if (verticalId === "omarchy.tray")
                 root.assertTrayChevronTogglesManage(verticalItem, verticalId + " vertical")
+              else if (verticalId === "omarchy.menu-bar") {
+                root.assertTrue(verticalItem.visible, "the side bar keeps the system menu")
+                verticalItem.openMenu = 0
+                fakeBar.position = "right"
+                root.assertEqual(verticalItem.openMenu, -1, "moving the bar dismisses the open menu")
+              }
               if (verticalItem && typeof verticalItem.destroy === "function") verticalItem.destroy()
             }
             root.assertTrue(root.createdIds.length === entries.length, "all bar widgets instantiate")
