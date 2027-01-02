@@ -7,6 +7,10 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const media = requireFromRoot('shell/plugins/services/media/MediaModel.js')
 
+const paused = { isPlaying: false, canPause: true, canPlay: false }
+assert(!media.canHandleAction(paused, 'playPause'), 'media skips a paused player that cannot resume')
+assert(media.canHandleAction({ ...paused, canPlay: true }, 'playPause'), 'media can resume a playable paused player')
+
 const track = { trackTitle: 'Song', trackArtist: 'Artist', trackArtUrl: 'file:///cover.jpg', isPlaying: true }
 const skip = { message: media.osdMessage(track, ''), wasPlaying: true }
 assert(media.skipLanded(skip, { ...track, trackTitle: 'Next song' }), 'media shows the track a skip lands on')
