@@ -7,7 +7,20 @@
 set -euo pipefail
 source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
 
-name=${1:?Usage: omarchy-user-delete NAME}
+if (( $# != 1 )); then
+  echo "Usage: omarchy-user-delete NAME" >&2
+  exit 2
+fi
+name=$1
+
+user_require_admin
+user_require_exists "$name" "$(omarchy-i18n users.deleteFailed "$name")"
+
+if [[ $name == "$(id -un)" ]]; then
+  user_problem "$(omarchy-i18n users.deleteSelf)" "$(omarchy-i18n users.deleteSelfBody)"
+  exit 1
+fi
+
 keep=$(omarchy-i18n users.keepFiles)
 delete=$(omarchy-i18n users.deleteFiles)
 flags=()
