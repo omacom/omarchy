@@ -25,7 +25,7 @@ o.window({
 -- rule before every later launch.
 o.window("org.omarchy.about", { float = true })
 o.window("org.omarchy.about", { center = true })
-o.window("org.omarchy.about", { size = { 920, 480 } })
+o.window("org.omarchy.about", { size = { "min(920,monitor_w*0.9)", "min(480,monitor_h*0.9)" } })
 
 -- Files' Space preview floats over the file manager, at the size it picks
 -- to fit the screen.
