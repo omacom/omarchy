@@ -79,6 +79,9 @@ run_layout() {
     "$ROOT/bin/omarchy-hyprland-monitor-layout" "$@"
 }
 
+help=$(OMARCHY_TEST_MONITORS_JSON='[]' run_resolution --help) || fail "resolution help works without a focused monitor"
+[[ $help == "Usage: "* ]] || fail "resolution help prints usage"
+
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 run_scaling up
 grep -F 'scale = 3' "$eval_out" >/dev/null || fail "monitor scaling up reaches 3x"
