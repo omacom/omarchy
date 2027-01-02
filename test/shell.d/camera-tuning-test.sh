@@ -113,6 +113,17 @@ bash -n "$ROOT/migrations/1795705800.sh" || fail "camera-tuning migration has va
 python3 -m py_compile "$ROOT/bin/omarchy-camera" || fail "omarchy-camera has valid syntax"
 python3 -m py_compile "$ROOT/bin/omarchy-camera-relay-daemon" || fail "omarchy-camera-relay-daemon has valid syntax"
 
+# A startup failure before journalctl runs leaves no child to signal.
+if (
+  mkfifo() { return 1; }
+  kill() { echo "$*" >>"$work/signals"; }
+  source "$ROOT/bin/omarchy-camera-guard"
+) >"$work/guard-log" 2>&1; then
+  fail "the camera guard reports a FIFO failure"
+fi
+grep -Fq "can't make a FIFO for the log reader" "$work/guard-log" || fail "the camera guard reached FIFO setup" "$(cat "$work/guard-log")"
+[[ ! -s $work/signals ]] || fail "the camera guard signalled its caller on startup failure" "$(cat "$work/signals")"
+
 # 2. Non-matching laptop is a clean no-op
 ! MOCK_DT_MATCH="other,board" run_tuning match >/dev/null || fail "match fails on unrelated boards"
 out="$(MOCK_DT_MATCH="other,board" run_tuning on)"

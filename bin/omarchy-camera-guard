@@ -74,7 +74,14 @@ restart() {
 }
 
 dir=$(mktemp -d) || { log "can't make a folder for the log reader's FIFO"; exit 1; }
-trap 'rm -rf "$dir"; kill 0' EXIT
+jpid=""
+cleanup() {
+  if [[ -n $jpid ]]; then
+    kill "$jpid" 2>/dev/null || true
+  fi
+  rm -rf "$dir"
+}
+trap cleanup EXIT
 mkfifo "$dir/log" || { log "can't make a FIFO for the log reader"; exit 1; }
 journalctl --user -f -n0 -o short -u "$unit" >"$dir/log" 2>/dev/null &
 jpid=$!
