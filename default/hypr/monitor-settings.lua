@@ -8,6 +8,9 @@
 -- mode to whatever turns up on that port next. omarchy-hyprland-monitor-persist
 -- writes the file; nothing here writes it.
 --
+-- A position is the monitor's last one, next to whichever monitors it had. With
+-- others connected, monitor-arrangements says where it goes among them.
+--
 -- Applied while the config loads, after hypr/monitors.lua, so a choice made in
 -- the panel wins over a rule written there and a reload settles on it in one
 -- go. Recheck after a reload or a monitor arrival, skipping monitors already
@@ -16,6 +19,7 @@
 -- Setting omarchy_monitor_panel_settings = false in hypr/monitors.lua leaves
 -- that file alone in charge, GDK_SCALE included.
 
+local arrangements = require("default.hypr.monitor-arrangements")
 local paths = require("default.hypr.paths")
 
 local STATE_FILE = paths.state_home .. "/omarchy/monitors/settings"
@@ -56,17 +60,31 @@ local function load()
   return settings
 end
 
+-- Port -> the position its monitor was given. One that Hyprland placed there by
+-- itself still moves when another arrives.
+local positioned = {}
+
+local function is_at(monitor, position)
+  local x, y = position:match("^(-?%d+)x(-?%d+)$")
+  return tonumber(x) == monitor.x and tonumber(y) == monitor.y
+end
+
+local function in_position(monitor, position)
+  return positioned[monitor.name] == position and is_at(monitor, position)
+end
+
+-- Whether monitors are on their way to a new position, next to one that was
+-- never arranged.
+local moving = false
+
 -- Whether a monitor already runs at its saved mode, position and scale.
 local function matches(monitor, saved)
   if saved.scale and math.abs((monitor.scale or 0) - saved.scale) > 0.001 then
     return false
   end
 
-  if saved.position then
-    local x, y = saved.position:match("^(-?%d+)x(-?%d+)$")
-    if tonumber(x) ~= monitor.x or tonumber(y) ~= monitor.y then
-      return false
-    end
+  if saved.position and not in_position(monitor, saved.position) then
+    return false
   end
 
   if saved.mode then
@@ -90,6 +108,31 @@ end
 -- anything never set in the panel keeps what hypr/monitors.lua gives it.
 local function rule(name, saved)
   return { output = name, mode = saved.mode, position = saved.position, scale = saved.scale, transform = saved.transform }
+end
+
+-- Port -> the monitor last seen on it, since the config loaded.
+local on_port = {}
+local reloading = false
+
+-- Hyprland keeps a port's rule until a reload. One reload clears every
+-- replaced monitor's rule and starts this file over.
+local function reload_if_replaced(settings, identities)
+  if reloading then return end
+
+  for name, identity in pairs(identities) do
+    local previous = on_port[name]
+    if identity ~= name and previous ~= identity and settings[previous] then
+      reloading = true
+      hl.exec_cmd("omarchy-hyprland-reload-guard paused || omarchy-restart-hyprctl")
+      return
+    end
+
+    -- A missing description can be temporary. Keep the saved owner unless
+    -- the anonymous monitor has a rule of its own under the port name.
+    if identity ~= name or not settings[previous] or settings[name] then
+      on_port[name] = identity
+    end
+  end
 end
 
 -- GDK_SCALE is one value for the whole session, so it follows the lowest
@@ -118,10 +161,10 @@ local function set_gdk_scale(settings, identities)
   end
 end
 
--- Apply the saved settings of the connected monitors, or just of `only`. While
--- the config loads every one is applied, since the rules just read from
--- hypr/monitors.lua would otherwise win; afterwards one already running as
--- saved is left alone.
+-- Apply the saved settings of the connected monitors, or just of `only` and
+-- move the others to make room. While the config loads every one is applied,
+-- since the rules just read from hypr/monitors.lua would otherwise win;
+-- afterwards one already running as saved is left alone.
 function M.apply(loading, only)
   if _G.omarchy_monitor_panel_settings == false then
     return
@@ -129,15 +172,34 @@ function M.apply(loading, only)
   local settings = load()
 
   local identities = o.workspaces.identities()
+  -- Only monitors with a saved position get a place, so all of these have settings.
+  local places, arranged, connected = arrangements.places(settings, identities)
+  for identity, position in pairs(places) do
+    settings[identity].position = position
+  end
+
+  moving = false
   for _, monitor in ipairs(hl.get_monitors()) do
     local saved = settings[identities[monitor.name]]
-    if not monitor.is_mirror and saved and (not only or monitor.name == only)
-        and (loading or not matches(monitor, saved)) then
-      hl.monitor(rule(monitor.name, saved))
+    if not monitor.is_mirror and saved then
+      local check = not only or monitor.name == only
+      local misplaced = connected > 1 and saved.position and not in_position(monitor, saved.position)
+      if misplaced or (check and (loading or not matches(monitor, saved))) then
+        hl.monitor(rule(monitor.name, saved))
+        positioned[monitor.name] = saved.position
+        moving = moving or (misplaced and arranged < connected and not is_at(monitor, saved.position))
+      end
     end
   end
 
   set_gdk_scale(settings, identities)
+  reload_if_replaced(settings, identities)
+end
+
+-- Remember how the connected monitors are arranged, after the display panel
+-- `moved` them: the position given to each, by port.
+function M.remember(moved)
+  arrangements.save(load(), o.workspaces.identities(), moved)
 end
 
 -- Bring GDK_SCALE up to date after a save, without touching any monitor: the
@@ -163,10 +225,23 @@ hl.on("monitor.added", function(monitor)
   M.apply(false, monitor and monitor.name)
 end)
 
--- The removed monitor is still listed during teardown; read the remaining
--- monitors once teardown has returned, without applying any monitor rules.
+-- Only move monitors to their places, without checking their other settings.
+local function move()
+  M.apply(false, "")
+end
+
+-- Hyprland moves monitors with its next frame, and then places the ones never
+-- arranged beside them. Where those end up can take another move.
+hl.on("monitor.layout_changed", function()
+  if moving then
+    move()
+  end
+end)
+
+-- The removed monitor is still listed during teardown; move the remaining
+-- monitors once teardown has returned.
 hl.on("monitor.removed", function()
-  hl.timer(M.update_gdk_scale, { type = "oneshot", timeout = 1 })
+  hl.timer(move, { type = "oneshot", timeout = 1 })
 end)
 
 o.monitor_settings = M

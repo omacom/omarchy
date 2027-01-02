@@ -51,7 +51,7 @@ What closing the lid does depends on power and screens:
 
 ### Arranging multiple screens
 
-The display panel draws your screens where they sit: drag one against the side of another to move it there, and the arrangement is saved with each monitor's other settings.
+The display panel draws your screens where they sit: drag one against the side of another to move it there. The arrangement is saved for the screens connected at the time, so a laptop used at two desks goes back to the right one at each. Screens you haven't arranged together yet are placed next to each other.
 
 For anything the panel doesn't cover, add `hl.monitor` entries to `~/.config/hypr/monitors.lua`. The file ships with commented examples for keeping a monitor off, modes the panel doesn't offer, 10-bit color, and variable refresh rate, and [the Hyprland monitor documentation](https://wiki.hypr.land/Configuring/Basics/Monitors/) has the rest. You can also check out [Hyprmon](https://github.com/erans/hyprmon/), if you'd like a TUI to help you with the positioning of multiple screens.
 

@@ -226,6 +226,8 @@ grep -Fx 'hl.monitor({ output = "eDP-1", position = "0x0" }) hl.monitor({ output
   fail "monitor layout moves every monitor in one eval" "actual: $(<"$eval_out")"
 [[ $(setting eDP-1) == "1920x1200@60|0x0|2" ]] || fail "monitor layout saves a position and keeps the mode" "actual: $(setting eDP-1)"
 [[ $(setting DP-1) == "|960x-200|1" ]] || fail "monitor layout saves a monitor's position" "actual: $(setting DP-1)"
+[[ $(tail -n 1 "$eval_out") == *'o.monitor_settings.remember({ ["eDP-1"] = "0x0", ["DP-1"] = "960x-200", })'* ]] ||
+  fail "monitor layout remembers the arrangement once each monitor is saved" "actual: $(<"$eval_out")"
 rm -f "$eval_out"
 if OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_layout 'DP-1=0x0"' 2>/dev/null; then fail "monitor layout rejects a malformed position"; fi
 if run_layout HDMI-A-1=0x0 2>/dev/null; then fail "monitor layout rejects an unknown monitor"; fi
@@ -293,12 +295,22 @@ pass "monitor rotate turns a monitor beside another"
 
 fresh
 run_rotate 270
-grep -F 'output = "eDP-1", mode = "2880x1800@120.0", position = "auto", scale = 2, transform = 3' "$eval_out" >/dev/null ||
+grep -F 'output = "eDP-1", mode = "2880x1800@120.0", scale = 2, transform = 3' "$eval_out" >/dev/null ||
   fail "monitor rotate turns a monitor on its own" "actual: $(<"$eval_out")"
 rm -f "$eval_out"
 if run_rotate 45 2>/dev/null; then fail "monitor rotate refuses an angle that isn't a quarter turn"; fi
 [[ ! -e $eval_out ]] || fail "monitor rotate applies nothing it refuses"
 pass "monitor rotate turns a lone monitor and refuses other angles"
+
+# A lone monitor stays where it is. With its position back on "auto", it would
+# end up on the other side of the next monitor to arrive.
+for change in "run_scaling 1.25" "run_resolution 1920x1200" "run_rotate 90"; do
+  fresh
+  $change
+  [[ $(<"$eval_out") == *'hl.monitor({ output = "eDP-1", mode = '* && $(<"$eval_out") != *position* ]] ||
+    fail "a lone monitor stays where it is: $change" "actual: $(<"$eval_out")"
+done
+pass "a lone monitor stays where it is when it changes size"
 
 # A line saved before rotation was saved still reads, and keeps what it had
 # when a rotation is added to it.

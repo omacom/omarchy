@@ -100,12 +100,12 @@ hl.config({
 
 ## Display/Monitors
 
-Set a monitor's scale, resolution and position with the commands the monitor panel uses. They apply at once and save the choice for that physical monitor in `~/.local/state/omarchy/monitors/settings`, which wins over `monitors.lua`:
+Set a monitor's scale, resolution and position with the commands the monitor panel uses. They apply at once and save the choice for that physical monitor in `~/.local/state/omarchy/monitors/settings`, which wins over `monitors.lua`. The layout is also saved for the set of monitors connected, in `arrangements` beside it, and comes back with them:
 ```bash
 omarchy hyprland monitor scaling --monitor DP-1 1.6
 omarchy hyprland monitor resolution --monitor DP-1 3840x2160@60
 omarchy hyprland monitor rotate --monitor DP-1 90
-omarchy-hyprland-monitor-layout eDP-1=0x0 DP-1=1280x0   # logical pixels, after scale
+omarchy-hyprland-monitor-layout eDP-1=0x0 DP-1=1280x0   # every connected monitor, in logical pixels after scale
 omarchy hyprland monitor internal [on|off|toggle]      # The laptop's own display
 omarchy hyprland monitor internal mirror [on|off|toggle]  # Mirror it to every external monitor
 omarchy display text size [9-20|reset]                 # Scale text in the shell, GTK apps and terminals together
