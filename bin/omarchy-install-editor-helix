@@ -26,5 +26,8 @@ fi
 
 # Arch-based distros ship Helix as 'helix' rather than the upstream 'hx'.
 if ! grep -q '^alias hx="helix"' ~/.bashrc 2>/dev/null; then
+  if [[ -s ~/.bashrc && -n $(tail -c 1 ~/.bashrc) ]]; then
+    echo >>~/.bashrc
+  fi
   echo 'alias hx="helix"' >>~/.bashrc
 fi
