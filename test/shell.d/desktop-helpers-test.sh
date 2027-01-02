@@ -67,6 +67,14 @@ grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
 pass "omarchy-font-set headless writes the font and touches no session"
 
+if HOME="$tmp/headless-home" OMARCHY_PATH="$ROOT" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-font-set" "Maple Mon" >/dev/null; then
+  fail "a partial family name must not select a font"
+fi
+grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
+  fail "a partial match changed the current font"
+pass "font selection rejects partial family names before writing configs"
+
 # A font Omarchy offers but that isn't installed is downloaded first. One whose
 # package is there but whose family isn't fails, rather than installing forever.
 printf '#!/bin/bash\necho "$*" >>"%s"\n' "$tmp/font-install.log" >"$tmp/bin/omarchy-install-font"
