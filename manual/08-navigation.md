@@ -133,6 +133,8 @@ omarchy desktop icons left home documents trash
 omarchy desktop icons off
 ```
 
+Dock hover magnification extends to nearby icons, with the strongest growth under the pointer and a smooth falloff to either side. The maximum growth remains 15%.
+
 ### Grouping windows
 
 A group is several windows sharing one tile, like tabs. You group windows using `Super + G`. Once you're in a group, every window you start while that's active will belong to the group. You can move between these grouped windows using `Super + Ctrl + Arrow Left/Right` or `Super + Alt + 1/2/3/4` to go directly to grouped windows in order.
