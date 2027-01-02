@@ -263,6 +263,19 @@ END {
     if (output_mode == "records" && (action ~ /^navigate_/ || action == "remote_image_paste")) continue
 
     if (output_mode == "records") {
+      binding = bindings[action]
+      # An indexed binding like "prefix+1..9" names a range of keys rather
+      # than one key, so dispatching it verbatim rejects the chord after the
+      # prefix has been sent. Expand it into one actionable row per index,
+      # keeping the full chord (prefix included) in each generated binding.
+      if (match(binding, /[0-9]+\.\.[0-9]+$/)) {
+        head = substr(binding, 1, RSTART - 1)
+        split(substr(binding, RSTART), bounds, /\.\./)
+        for (idx = bounds[1]; idx <= bounds[2]; idx++) {
+          printf "%-32s → %s %d\t%s%d\t%s\n", key_text(head idx), describe(action), idx, head, idx, bindings["prefix"]
+        }
+        continue
+      }
       printf "%-32s → %s\t%s\t%s\n", combos[action], describe(action), bindings[action], bindings["prefix"]
     } else {
       printf "%-32s → %s\n", combos[action], describe(action)

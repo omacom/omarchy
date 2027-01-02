@@ -744,3 +744,48 @@ PATH="$herdr_idx_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --dispatc
 grep -q 'key = "SEMICOLON", state = "down"' "$HYPRCTL_LOG" ||
   fail "a literal ; dispatches SEMICOLON" "$(cat "$HYPRCTL_LOG")"
 pass "Herdr dispatch sends literal punctuation chords"
+
+# An indexed binding such as switch_tab = ["prefix+1..9", "alt+1..9"] names a
+# range of keys rather than one key, so it expands into one actionable row per
+# index, and each generated row keeps the full chord (prefix included) instead
+# of dispatching a bare digit into the focused pane.
+herdr_range_bin="$tmpdir/herdr-range-bin"
+mkdir -p "$herdr_range_bin"
+cat >"$herdr_range_bin/herdr" <<'HERDR'
+#!/bin/bash
+if [[ $1 == "status" && $2 == "server" ]]; then printf '{"running":false}\n'; exit 0; fi
+if [[ $1 == "server" && $2 == "reload-config" ]]; then printf '{"result":{"status":"ok"}}\n'; exit 0; fi
+cat <<'CONFIG'
+# [keys]
+# prefix = "ctrl+b"
+# switch_tab = ["prefix+1..9", "alt+1..9"]
+CONFIG
+HERDR
+cat >"$herdr_range_bin/hyprctl" <<'HYPRCTL'
+#!/bin/bash
+case "$1 $2" in
+  "dispatch "*) printf '%s\n' "$*" >>"$HYPRCTL_LOG"; echo ok ;;
+esac
+HYPRCTL
+chmod +x "$herdr_range_bin/herdr" "$herdr_range_bin/hyprctl"
+
+range_records=$(PATH="$herdr_range_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --records --config /dev/null)
+(( $(grep -cP '\tprefix\+[0-9]\tctrl\+b$' <<<"$range_records") == 9 )) ||
+  fail "switch_tab expands into nine prefix+N rows" "$range_records"
+grep -qP 'Switch tab 3\tprefix\+3\tctrl\+b$' <<<"$range_records" ||
+  fail "each tab row keeps prefix+ in its generated binding" "$range_records"
+! grep -qP '\t[0-9]\t' <<<"$range_records" ||
+  fail "no tab row dispatches a bare digit without the prefix" "$range_records"
+! grep -qP '\tprefix\+1\.\.9\t' <<<"$range_records" ||
+  fail "the raw 1..9 range is not dispatched verbatim" "$range_records"
+pass "Herdr records expand indexed ranges into per-key rows"
+
+export HYPRCTL_LOG="$tmpdir/herdr-range-hyprctl.log"
+: >"$HYPRCTL_LOG"
+PATH="$herdr_range_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --dispatch 'prefix+3' --prefix 'ctrl+b' --window 0x123 >/dev/null ||
+  fail "dispatching an expanded tab binding succeeds"
+grep -q 'key = "B", state = "down"' "$HYPRCTL_LOG" ||
+  fail "an expanded tab row sends the prefix first" "$(cat "$HYPRCTL_LOG")"
+grep -q 'key = "3", state = "down"' "$HYPRCTL_LOG" ||
+  fail "an expanded tab row dispatches its digit after the prefix" "$(cat "$HYPRCTL_LOG")"
+pass "Herdr dispatch sends an expanded tab chord after the prefix"
