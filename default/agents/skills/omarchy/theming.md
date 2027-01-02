@@ -58,6 +58,7 @@ omarchy font list               # Available fonts
 omarchy font current            # Current font
 omarchy font set <name>         # Change the monospace font used everywhere
 omarchy font cjk [jp|kr|sc|tc|hk|default]  # Glyph forms for Chinese, Japanese, and Korean text
+omarchy font persian [on|default]          # Vazirmatn for Arabic-script text, for Persian readers
 ```
 
 `omarchy font list` shows the monospace fonts, installed or ready to download, and `omarchy font set` downloads one that isn't installed yet; any other font package installs with `omarchy install font <display-name> <package> <family>`.
