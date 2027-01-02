@@ -2,7 +2,7 @@
 
 # omarchy:summary=Enable a shell plugin
 # omarchy:group=plugin
-# omarchy:args=<id> [placement]
+# omarchy:args=<id> [placement] [--install-packages] [--yes]
 # omarchy:examples=omarchy plugin enable acme.weather --section right
 
 set -euo pipefail
@@ -13,7 +13,7 @@ fail() {
 }
 
 if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
-  echo "Usage: omarchy plugin enable <id> [placement]"
+  echo "Usage: omarchy plugin enable <id> [placement] [--install-packages] [--yes]"
   exit 0
 fi
 
@@ -21,18 +21,16 @@ id="${1:-}"
 [[ -n $id ]] || fail "plugin id is required"
 shift
 
-if (( $# > 0 )) && omarchy-plugin-catalog | jq -e --arg id "$id" '
-  any(.[]; .id == $id and (.kinds | index("bar")))
-' >/dev/null; then
-  fail "'$id' is a bar; it replaces the bar in use rather than taking a place in one"
-fi
-
 section=""
 index=""
 before=""
 after=""
-if (( $# > 0 )) && [[ $1 != --* ]]; then
+install_packages=0
+assume_yes=0
+has_placement=0
+if (( $# > 0 )) && [[ $1 != -* ]]; then
   section="$1"
+  has_placement=1
   shift
 fi
 while (( $# > 0 )); do
@@ -41,28 +39,46 @@ while (( $# > 0 )); do
       [[ -z $section ]] || fail "specify a section positionally or with --section, not both"
       section="${2:-}"
       [[ -n $section ]] || fail "--section requires a section"
+      has_placement=1
       shift 2
       ;;
     --index)
       index="${2:-}"
       [[ -n $index ]] || fail "--index requires an index"
+      has_placement=1
       shift 2
       ;;
     --before)
       before="${2:-}"
       [[ -n $before ]] || fail "--before requires a widget id"
+      has_placement=1
       shift 2
       ;;
     --after)
       after="${2:-}"
       [[ -n $after ]] || fail "--after requires a widget id"
+      has_placement=1
       shift 2
+      ;;
+    --install-packages)
+      install_packages=1
+      shift
+      ;;
+    --yes | -y)
+      assume_yes=1
+      shift
       ;;
     *)
       fail "unknown placement option: $1"
       ;;
   esac
 done
+
+if (( has_placement )) && omarchy-plugin-catalog | jq -e --arg id "$id" '
+  any(.[]; .id == $id and (.kinds | index("bar")))
+' >/dev/null; then
+  fail "'$id' is a bar; it replaces the bar in use rather than taking a place in one"
+fi
 
 [[ -z $section || $section =~ ^(left|centerBegin|center|centerEnd|tray|right)$ ]] ||
   fail "section must be left, centerBegin, center, centerEnd, tray, or right"
@@ -81,6 +97,28 @@ placement=$(jq -cn \
     + (if $before == "" then {} else {before: $before} end)
     + (if $after == "" then {} else {after: $after} end)
   ')
+
+manifest_path=""
+if [[ ${OMARCHY_PLUGIN_PACKAGES_CHECKED:-0} != "1" ]]; then
+  manifest_path=$(omarchy-plugin-catalog 2>/dev/null | jq -r --arg id "$id" 'map(select(.id == $id))[0].manifestPath // empty' 2>/dev/null || true)
+  if [[ -z $manifest_path && -f "$HOME/.config/omarchy/plugins/$id/manifest.json" ]]; then
+    manifest_path="$HOME/.config/omarchy/plugins/$id/manifest.json"
+  fi
+fi
+
+# Check/install declared system packages before enabling the plugin so a
+# service or widget loads with its dependencies already installed, and so
+# declining or failing --install-packages never enables a broken plugin.
+if [[ -n $manifest_path && -f $manifest_path ]]; then
+  if (( install_packages )) || [[ -t 0 && -t 1 ]]; then
+    pkg_flags=()
+    (( install_packages )) && pkg_flags+=(--explicit)
+    (( assume_yes )) && pkg_flags+=(--yes)
+    omarchy-plugin-packages install "$id" "$manifest_path" "${pkg_flags[@]}"
+  else
+    omarchy-plugin-packages check "$id" "$manifest_path" --warn
+  fi
+fi
 
 result=$(omarchy-shell shell enablePlugin "$id" "$placement")
 if [[ $result == "unknown" ]]; then

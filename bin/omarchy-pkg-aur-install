@@ -21,8 +21,13 @@ pkg_names=$(yay -Slqa | fzf "${fzf_args[@]}")
 
 if [[ -n $pkg_names ]]; then
   # Any package can take over the machine, so this always asks for the password.
-  # Add aur/ prefix to each package name and convert to space-separated for yay
-  echo "$pkg_names" | sed 's/^/aur\//' | tr '\n' ' ' | xargs yay --sudo omarchy-sudo-prompt --sudoflags "" -S --noconfirm
+  # Add aur/ prefix to each package name for yay
+  mapfile -t selected_pkgs <<<"$pkg_names"
+  aur_pkgs=("${selected_pkgs[@]/#/aur/}")
+  yay --sudo omarchy-sudo-prompt --sudoflags "" -S --noconfirm -- "${aur_pkgs[@]}"
   code=$?
+  if (( code == 0 )); then
+    omarchy-plugin-packages unclaim -- "${selected_pkgs[@]}" 2>/dev/null || true
+  fi
   omarchy-show-done $code
 fi

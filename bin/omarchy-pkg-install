@@ -19,6 +19,11 @@ pkg_names=$(pacman -Slq | fzf "${fzf_args[@]}")
 
 if [[ -n $pkg_names ]]; then
   # Any package can take over the machine, so this always asks for the password.
-  echo "$pkg_names" | tr '\n' ' ' | xargs omarchy-sudo-prompt /usr/bin/pacman -S --noconfirm
-  omarchy-show-done $?
+  mapfile -t selected_pkgs <<<"$pkg_names"
+  omarchy-sudo-prompt /usr/bin/pacman -S --noconfirm -- "${selected_pkgs[@]}"
+  code=$?
+  if (( code == 0 )); then
+    omarchy-plugin-packages unclaim -- "${selected_pkgs[@]}" 2>/dev/null || true
+  fi
+  omarchy-show-done $code
 fi

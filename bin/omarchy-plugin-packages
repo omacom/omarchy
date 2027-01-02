@@ -1,0 +1,358 @@
+#!/bin/bash
+
+# omarchy:summary=Manage system packages declared by third-party plugin manifests
+# omarchy:group=plugin
+# omarchy:hidden=true
+
+# Tracks packages Omarchy installed on behalf of third-party plugins in a single
+# flat ledger ($XDG_STATE_HOME/omarchy/plugin-packages) so:
+# - pre-existing user packages are never recorded or demoted;
+# - shared packages stay explicit until the last plugin declaring them is removed;
+# - Omarchy default system packages are never demoted;
+# - removed plugins' plugin-only packages are marked --asdeps so omarchy update
+#   cleans them up instead of rebuilding them.
+
+set -euo pipefail
+
+PLUGINS_DIR="$HOME/.config/omarchy/plugins"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+LEDGER="$STATE_DIR/plugin-packages"
+PKG_REGEX='^[a-z0-9@_+][a-z0-9@._+-]*$'
+
+fail() {
+  echo "omarchy-plugin-packages: $*" >&2
+  exit 1
+}
+
+interactive() {
+  [[ -t 0 && -t 1 ]]
+}
+
+valid_pkg_name() {
+  local LC_ALL=C
+  [[ $1 =~ $PKG_REGEX ]]
+}
+
+collect_missing() {
+  local manifest=$1 pkg
+  local -A seen=()
+  MISSING_PACMAN=()
+  MISSING_AUR=()
+
+  [[ -f $manifest ]] || return 0
+
+  while IFS= read -r pkg; do
+    [[ -n $pkg && -z ${seen[$pkg]+x} ]] || continue
+    valid_pkg_name "$pkg" || continue
+    seen[$pkg]=1
+    if omarchy-pkg-missing "$pkg"; then
+      MISSING_PACMAN+=("$pkg")
+    fi
+  done < <(jq -r '(.packages.pacman // [])[] | strings' "$manifest" 2>/dev/null || true)
+
+  while IFS= read -r pkg; do
+    [[ -n $pkg && -z ${seen[$pkg]+x} ]] || continue
+    valid_pkg_name "$pkg" || continue
+    seen[$pkg]=1
+    if omarchy-pkg-missing "$pkg"; then
+      MISSING_AUR+=("$pkg")
+    fi
+  done < <(jq -r '(.packages.aur // [])[] | strings' "$manifest" 2>/dev/null || true)
+}
+
+print_missing() {
+  local id=$1
+  echo "Plugin '$id' declares missing system packages:"
+  if (( ${#MISSING_PACMAN[@]} > 0 )); then
+    echo "  pacman: ${MISSING_PACMAN[*]}"
+  fi
+  if (( ${#MISSING_AUR[@]} > 0 )); then
+    echo "  AUR:    ${MISSING_AUR[*]}"
+  fi
+}
+
+print_manual_commands() {
+  if (( ${#MISSING_PACMAN[@]} > 0 )); then
+    echo "  Install repo packages: omarchy pkg add ${MISSING_PACMAN[*]}"
+  fi
+  if (( ${#MISSING_AUR[@]} > 0 )); then
+    echo "  Install AUR packages:  omarchy pkg aur add ${MISSING_AUR[*]}"
+  fi
+}
+
+record_ledger() {
+  (( $# > 0 )) || return 0
+  mkdir -p "$STATE_DIR"
+  local tmp_file
+  tmp_file=$(mktemp "$STATE_DIR/.plugin-packages.tmp.XXXXXXXX")
+  {
+    if [[ -f $LEDGER && ! -L $LEDGER ]]; then
+      cat "$LEDGER"
+    fi
+    printf '%s\n' "$@"
+  } | awk 'NF && !seen[$0]++' >"$tmp_file"
+  mv -f "$tmp_file" "$LEDGER"
+}
+
+write_ledger() {
+  if (( $# == 0 )); then
+    rm -f "$LEDGER"
+    return 0
+  fi
+  mkdir -p "$STATE_DIR"
+  local tmp_file
+  tmp_file=$(mktemp "$STATE_DIR/.plugin-packages.tmp.XXXXXXXX")
+  printf '%s\n' "$@" | awk 'NF && !seen[$0]++' >"$tmp_file"
+  mv -f "$tmp_file" "$LEDGER"
+}
+
+cmd_unclaim() {
+  if [[ ${1:-} == "--" ]]; then
+    shift
+  fi
+  (( $# > 0 )) || return 0
+  [[ ! -L $STATE_DIR && -f $LEDGER && ! -L $LEDGER ]] || return 0
+  # Never rewrite or unlink a non-root user's ledger when invoked as root
+  # with preserved HOME/XDG_STATE_HOME (e.g. sudo -E omarchy-pkg-add).
+  (( EUID != 0 )) || [[ -O $STATE_DIR && -O $LEDGER ]] || return 0
+
+  local -A remove=()
+  local pkg changed=0
+  for pkg in "$@"; do
+    [[ $pkg == "--" ]] && continue
+    pkg=${pkg#aur/}
+    valid_pkg_name "$pkg" || continue
+    remove[$pkg]=1
+  done
+  (( ${#remove[@]} > 0 )) || return 0
+
+  local -a remaining=()
+  while IFS= read -r pkg; do
+    [[ -n $pkg ]] || continue
+    if [[ -n ${remove[$pkg]+x} ]]; then
+      changed=1
+      continue
+    fi
+    remaining+=("$pkg")
+  done <"$LEDGER"
+
+  if (( changed )); then
+    write_ledger "${remaining[@]}"
+  fi
+}
+
+cmd_check() {
+  local id=$1 manifest=$2 warn_only=0
+  shift 2
+  while (( $# > 0 )); do
+    case "$1" in
+      --warn) warn_only=1; shift ;;
+      *) fail "unknown check option: $1" ;;
+    esac
+  done
+
+  collect_missing "$manifest"
+  if (( ${#MISSING_PACMAN[@]} == 0 && ${#MISSING_AUR[@]} == 0 )); then
+    return 0
+  fi
+
+  if (( warn_only )); then
+    if (( ${#MISSING_PACMAN[@]} > 0 )); then
+      echo "Plugin '$id' declares missing repo package(s): ${MISSING_PACMAN[*]} (run: omarchy pkg add ${MISSING_PACMAN[*]})" >&2
+    fi
+    if (( ${#MISSING_AUR[@]} > 0 )); then
+      echo "Plugin '$id' declares missing AUR package(s): ${MISSING_AUR[*]} (run: omarchy pkg aur add ${MISSING_AUR[*]})" >&2
+    fi
+    if [[ ! -t 2 ]]; then
+      local all_missing=("${MISSING_PACMAN[@]}" "${MISSING_AUR[@]}")
+      omarchy-notification-send \
+        "$(omarchy-i18n plugin.missingPackagesTitle "$id")" \
+        "$(omarchy-i18n plugin.missingPackagesBody "${all_missing[*]}")" >/dev/null 2>&1 || true
+    fi
+  else
+    print_missing "$id"
+    print_manual_commands
+  fi
+}
+
+cmd_install() {
+  local id=$1 manifest=$2
+  shift 2
+  local explicit_install=0 assume_yes=0
+
+  while (( $# > 0 )); do
+    case "$1" in
+      --explicit) explicit_install=1; shift ;;
+      --yes | -y) assume_yes=1; shift ;;
+      *) fail "unknown install option: $1" ;;
+    esac
+  done
+
+  collect_missing "$manifest"
+  if (( ${#MISSING_PACMAN[@]} == 0 && ${#MISSING_AUR[@]} == 0 )); then
+    return 0
+  fi
+
+  print_missing "$id"
+
+  # Never silently install OS or untrusted AUR packages under a generic --yes
+  # flag; require either an interactive confirmation (defaulting to No) or an
+  # explicit --install-packages opt-in.
+  if (( ! explicit_install )); then
+    if (( assume_yes )) || ! interactive; then
+      print_manual_commands
+      echo "Re-run with --install-packages to install and track declared packages automatically." >&2
+      return 0
+    fi
+    if (( ${#MISSING_AUR[@]} > 0 )); then
+      echo "Note: AUR packages build community PKGBUILDs and install as root." >&2
+    fi
+    if ! gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" \
+      "$(omarchy-i18n plugin.confirmInstallPackages "$id")"; then
+      echo "Skipping package installation; '$id' may not work until they are installed." >&2
+      return 0
+    fi
+  elif (( ! assume_yes )); then
+    if interactive; then
+      if (( ${#MISSING_AUR[@]} > 0 )); then
+        echo "Note: AUR packages build community PKGBUILDs and install as root." >&2
+      fi
+      if ! gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" \
+        "$(omarchy-i18n plugin.confirmInstallPackages "$id")"; then
+        fail "package installation declined for '$id'"
+      fi
+    else
+      fail "refusing to install declared packages without confirmation; pass --yes with --install-packages"
+    fi
+  fi
+
+  local install_status=0 pkg
+  local -a installed_now=()
+
+  if (( ${#MISSING_PACMAN[@]} > 0 )); then
+    omarchy-pkg-add "${MISSING_PACMAN[@]}" || install_status=1
+  fi
+  if (( install_status == 0 && ${#MISSING_AUR[@]} > 0 )); then
+    omarchy-pkg-aur-add "${MISSING_AUR[@]}" || install_status=1
+  fi
+
+  for pkg in "${MISSING_PACMAN[@]}" "${MISSING_AUR[@]}"; do
+    if omarchy-pkg-present "$pkg"; then
+      installed_now+=("$pkg")
+    fi
+  done
+  if (( ${#installed_now[@]} > 0 )); then
+    record_ledger "${installed_now[@]}"
+  fi
+
+  if (( install_status != 0 )); then
+    fail "failed to install declared packages for '$id'"
+  fi
+}
+
+cmd_release() {
+  [[ ! -L $STATE_DIR && -f $LEDGER && ! -L $LEDGER ]] || return 0
+
+  local -A plugin_kept=() default_kept=() explicit_pkgs=()
+  local manifest pkg
+
+  # Protect packages still declared by any remaining installed user plugin.
+  shopt -s nullglob
+  for manifest in "$PLUGINS_DIR"/*/manifest.json; do
+    while IFS= read -r pkg; do
+      [[ -n $pkg ]] && plugin_kept[$pkg]=1
+    done < <(jq -r '((.packages.pacman // [])[], (.packages.aur // [])[]) | strings' "$manifest" 2>/dev/null || true)
+  done
+  shopt -u nullglob
+
+  # Protect Omarchy's default system packages so a later base-package addition
+  # is never demoted into an orphan when a plugin is removed. Abort release if
+  # default packages cannot be queried rather than silently dropping protection.
+  local default_pkgs
+  if ! default_pkgs=$(omarchy-pkg-defaults); then
+    echo "omarchy-plugin-packages: could not query default packages; leaving plugin packages unchanged" >&2
+    return 1
+  fi
+  while IFS= read -r pkg; do
+    [[ -n $pkg ]] && default_kept[$pkg]=1
+  done <<<"$default_pkgs"
+
+  # Only demote packages currently installed explicitly. Abort without
+  # rewriting the ledger if pacman fails to query the database.
+  local explicit_out explicit_err explicit_status=0
+  explicit_err=$(mktemp)
+  explicit_out=$(pacman -Qeq 2>"$explicit_err") || explicit_status=$?
+  if (( explicit_status > 1 )) || [[ -s $explicit_err ]]; then
+    rm -f "$explicit_err"
+    echo "omarchy-plugin-packages: could not query installed packages; leaving plugin packages unchanged" >&2
+    return 1
+  fi
+  rm -f "$explicit_err"
+  while IFS= read -r pkg; do
+    [[ -n $pkg ]] && explicit_pkgs[$pkg]=1
+  done <<<"$explicit_out"
+
+  local -a demote=() still_tracked=()
+  local -A seen=()
+  while IFS= read -r pkg; do
+    valid_pkg_name "$pkg" || continue
+    [[ -z ${seen[$pkg]+x} ]] || continue
+    seen[$pkg]=1
+    if [[ -n ${plugin_kept[$pkg]+x} ]]; then
+      if omarchy-pkg-present "$pkg"; then
+        still_tracked+=("$pkg")
+      fi
+    elif [[ -n ${default_kept[$pkg]+x} ]]; then
+      # Default Omarchy packages are protected without remaining claimed by plugins.
+      continue
+    elif [[ -n ${explicit_pkgs[$pkg]+x} ]]; then
+      demote+=("$pkg")
+    fi
+  done <"$LEDGER"
+
+  if (( ${#demote[@]} == 0 )); then
+    write_ledger "${still_tracked[@]}"
+    return 0
+  fi
+
+  local status=0
+  if (( EUID == 0 )); then
+    pacman -D --asdeps -- "${demote[@]}" >/dev/null || status=$?
+  elif [[ -t 0 ]]; then
+    sudo /usr/bin/pacman -D --asdeps -- "${demote[@]}" >/dev/null || status=$?
+  else
+    OMARCHY_SUDO_REASON="$(omarchy-i18n plugin.releasePackagesReason)" \
+      omarchy-sudo-prompt pacman -D --asdeps -- "${demote[@]}" >/dev/null || status=$?
+  fi
+
+  if (( status == 0 )); then
+    write_ledger "${still_tracked[@]}"
+    echo "Marked plugin-only package(s) as dependencies: ${demote[*]}"
+    echo "Run 'omarchy update orphan pkgs' to remove unused ones now (the next 'omarchy update' cleans them up automatically)."
+  else
+    echo "omarchy-plugin-packages: could not mark plugin packages as dependencies; run: sudo pacman -D --asdeps -- ${demote[*]}" >&2
+  fi
+}
+
+action=${1:-}
+shift || true
+
+case "$action" in
+  check)
+    (( $# >= 2 )) || fail "Usage: omarchy-plugin-packages check <id> <manifest> [--warn]"
+    cmd_check "$@"
+    ;;
+  install)
+    (( $# >= 2 )) || fail "Usage: omarchy-plugin-packages install <id> <manifest> [--explicit] [--yes]"
+    cmd_install "$@"
+    ;;
+  release)
+    cmd_release "$@"
+    ;;
+  unclaim)
+    cmd_unclaim "$@"
+    ;;
+  *)
+    fail "Usage: omarchy-plugin-packages <check|install|release|unclaim> ..."
+    ;;
+esac

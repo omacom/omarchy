@@ -2,7 +2,7 @@
 
 # omarchy:summary=Add a shell plugin from git
 # omarchy:group=plugin
-# omarchy:args=[git-url] [--enable] [placement] [--yes]
+# omarchy:args=[git-url] [--enable] [placement] [--install-packages] [--yes]
 # omarchy:examples=omarchy plugin add https://github.com/acme/omarchy-weather.git --enable | omarchy plugin add https://github.com/acme/omarchy-weather.git --section tray --yes
 # omarchy:alias=omarchy plugin install
 
@@ -13,6 +13,7 @@ export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
 PLUGINS_DIR="$HOME/.config/omarchy/plugins"
 ASSUME_YES=0
+INSTALL_PACKAGES=0
 
 fail() {
   echo "omarchy-plugin-add: $*" >&2
@@ -86,12 +87,16 @@ while (( $# > 0 )); do
     enable_after=true
     shift 2
     ;;
+  --install-packages)
+    INSTALL_PACKAGES=1
+    shift
+    ;;
   --yes | -y)
     ASSUME_YES=1
     shift
     ;;
   -h | --help)
-    echo "Usage: omarchy plugin add [git-url] [--enable] [--section <section>] [--index <n>] [--before|--after <widget-id>] [--yes]"
+    echo "Usage: omarchy plugin add [git-url] [--enable] [--section <section>] [--index <n>] [--before|--after <widget-id>] [--install-packages] [--yes]"
     exit 0
     ;;
   -*)
@@ -170,17 +175,30 @@ echo "Added $id into $target"
 
 omarchy-shell shell rescanPlugins >/dev/null
 
+# Show any missing declared packages before asking whether to enable, so users
+# following the inspect-first flow see package requirements up front.
 if [[ -z $enable_after ]]; then
   if (( ASSUME_YES )) || ! interactive; then
     enable_after=false
-  elif confirm "$(omarchy-i18n plugin.confirmEnable "$id")"; then
-    enable_after=true
   else
-    enable_after=false
+    omarchy-plugin-packages check "$id" "$target/manifest.json"
+    if confirm "$(omarchy-i18n plugin.confirmEnable "$id")"; then
+      enable_after=true
+    else
+      enable_after=false
+    fi
   fi
 fi
 
+pkg_flags=()
+(( INSTALL_PACKAGES )) && pkg_flags+=(--explicit)
+(( ASSUME_YES )) && pkg_flags+=(--yes)
+
 if [[ $enable_after == true ]]; then
+  if ! omarchy-plugin-packages install "$id" "$target/manifest.json" "${pkg_flags[@]}"; then
+    echo "omarchy-plugin-add: plugin '$id' was added at $target; retry with: omarchy plugin enable $id --install-packages" >&2
+    exit 1
+  fi
   select_bar_widget_placement "$id"
   discovered=0
   for (( attempt = 0; attempt < 40; attempt++ )); do
@@ -191,7 +209,12 @@ if [[ $enable_after == true ]]; then
     sleep 0.05
   done
   (( discovered )) || fail "plugin '$id' is not known"
-  omarchy-plugin-enable "$id" "${ENABLE_PLACEMENT[@]}"
+  OMARCHY_PLUGIN_PACKAGES_CHECKED=1 omarchy-plugin-enable "$id" "${ENABLE_PLACEMENT[@]}"
 else
+  if (( INSTALL_PACKAGES )); then
+    omarchy-plugin-packages install "$id" "$target/manifest.json" "${pkg_flags[@]}"
+  elif (( ASSUME_YES )) || ! interactive; then
+    omarchy-plugin-packages check "$id" "$target/manifest.json"
+  fi
   echo "Enable it later with: omarchy plugin enable $id"
 fi

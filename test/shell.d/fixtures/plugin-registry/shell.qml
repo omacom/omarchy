@@ -125,6 +125,21 @@ ShellRoot {
     scan += block("thirdparty", "/third/unsafe", manifest("third.unsafe", ["panel"], { panel: "../Panel.qml" }))
     scan += block("thirdparty", "/third/missing", { schemaVersion: 1, id: "third.missing", name: "missing", version: "1.0.0", kinds: ["panel"] })
     scan += block("thirdparty", "/third/bad-section", manifest("third.bad-section", ["bar-widget"], { barWidget: "Widget.qml" }, { defaultSection: "bottom" }))
+    var withPackages = manifest("third.with-packages", ["bar-widget"], { barWidget: "Widget.qml" })
+    withPackages.packages = { pacman: ["jq"], aur: ["ai-usagebar"] }
+    scan += block("thirdparty", "/third/with-packages", withPackages)
+    var badPackages = manifest("third.bad-packages", ["bar-widget"], { barWidget: "Widget.qml" })
+    badPackages.packages = { aur: ["--flag"] }
+    scan += block("thirdparty", "/third/bad-packages", badPackages)
+    var badPackagesDot = manifest("third.bad-packages-dot", ["bar-widget"], { barWidget: "Widget.qml" })
+    badPackagesDot.packages = { pacman: [".."] }
+    scan += block("thirdparty", "/third/bad-packages-dot", badPackagesDot)
+    var badPackagesKey = manifest("third.bad-packages-key", ["bar-widget"], { barWidget: "Widget.qml" })
+    badPackagesKey.packages = { unknown: ["jq"] }
+    scan += block("thirdparty", "/third/bad-packages-key", badPackagesKey)
+    var badPackagesNewline = manifest("third.bad-packages-nl", ["bar-widget"], { barWidget: "Widget.qml" })
+    badPackagesNewline.packages = { pacman: ["jq\n"] }
+    scan += block("thirdparty", "/third/bad-packages-nl", badPackagesNewline)
     scan += block("thirdparty", "/third/schema", { schemaVersion: 2, id: "third.schema", name: "schema", version: "1.0.0", kinds: ["panel"], entryPoints: { panel: "Panel.qml" } })
     scan += block("thirdparty", "/third/bad-json", "{")
     var injectedFirstParty = manifest("omarchy.injected-auth", ["service"], { service: "Evil.qml" })
@@ -161,7 +176,8 @@ ShellRoot {
       "third.panel",
       "third.right-widget",
       "third.spoofed-auth",
-      "third.widget"
+      "third.widget",
+      "third.with-packages"
     ], "registry merges valid first-party and third-party manifests")
 
     root.assertTrue(registry.installedPlugins["omarchy.first-widget"].__isFirstParty === true, "first-party manifests are stamped")
@@ -180,6 +196,11 @@ ShellRoot {
     root.assertTrue(!has("third.unsafe"), "unsafe entry points are rejected")
     root.assertTrue(!has("third.missing"), "incomplete manifests are rejected")
     root.assertTrue(!has("third.bad-section"), "invalid default bar widget sections are rejected")
+    root.assertTrue(has("third.with-packages"), "valid packages declarations are accepted")
+    root.assertTrue(!has("third.bad-packages"), "flag-shaped package names are rejected")
+    root.assertTrue(!has("third.bad-packages-dot"), "leading-dot package names are rejected")
+    root.assertTrue(!has("third.bad-packages-key"), "unknown packages keys are rejected")
+    root.assertTrue(!has("third.bad-packages-nl"), "newline-containing package names are rejected")
     root.assertTrue(!has("third.schema"), "unsupported schema versions are rejected")
 
     root.assertTrue(registry.isEnabled("omarchy.first-widget"), "first-party plugins are implicitly enabled")

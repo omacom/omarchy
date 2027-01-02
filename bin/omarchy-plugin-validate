@@ -73,6 +73,33 @@ jq -e '
 ' "$MANIFEST" >/dev/null 2>&1 \
   || fail "'barWidget.defaultSection' must be left, centerBegin, center, centerEnd, tray, or right"
 
+# Optional packages object declares Arch repo and AUR packages the plugin needs.
+jq -e '
+  if has("packages") then
+    (.packages | type) == "object"
+    and ((.packages | keys) - ["pacman", "aur"] | length) == 0
+    and (
+      if (.packages | has("pacman")) then
+        (.packages.pacman | type) == "array"
+        and all(.packages.pacman[]; (type == "string") and test("\\A[a-z0-9@_+][a-z0-9@._+-]*\\z"))
+      else
+        true
+      end
+    )
+    and (
+      if (.packages | has("aur")) then
+        (.packages.aur | type) == "array"
+        and all(.packages.aur[]; (type == "string") and test("\\A[a-z0-9@_+][a-z0-9@._+-]*\\z"))
+      else
+        true
+      end
+    )
+  else
+    true
+  end
+' "$MANIFEST" >/dev/null 2>&1 \
+  || fail "'packages' must be an object with optional 'pacman' and 'aur' arrays of valid Arch package names"
+
 # Read each entry point as a JSON-encoded string (one per line), then decode it,
 # so a value that itself contains a newline stays one literal path instead of
 # being split into fragments that each pass the checks.

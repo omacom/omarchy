@@ -86,6 +86,31 @@ QtObject {
         return null
       }
     }
+    if (manifest.packages !== undefined) {
+      if (!Util.isPlainObject(manifest.packages)) {
+        console.warn("PluginRegistry: packages must be an object at " + sourcePath)
+        return null
+      }
+      var pkgNamePattern = /^[a-z0-9@_+][a-z0-9@._+-]*$/
+      for (var pkgKey in manifest.packages) {
+        if (!Object.prototype.hasOwnProperty.call(manifest.packages, pkgKey)) continue
+        if (pkgKey !== "pacman" && pkgKey !== "aur") {
+          console.warn("PluginRegistry: unknown packages key '" + pkgKey + "' at " + sourcePath)
+          return null
+        }
+        var pkgList = manifest.packages[pkgKey]
+        if (!Array.isArray(pkgList)) {
+          console.warn("PluginRegistry: packages." + pkgKey + " must be an array at " + sourcePath)
+          return null
+        }
+        for (var p = 0; p < pkgList.length; p++) {
+          if (typeof pkgList[p] !== "string" || !pkgNamePattern.test(pkgList[p])) {
+            console.warn("PluginRegistry: invalid package name in packages." + pkgKey + " at " + sourcePath)
+            return null
+          }
+        }
+      }
+    }
     // Every entry point must be a relative path inside the plugin's source
     // directory. Reject the whole manifest if an entry point escapes it.
     for (var key in manifest.entryPoints) {
