@@ -83,7 +83,7 @@ SH
 cat >"$stub_bin/omarchy-notification-send" <<'SH'
 #!/bin/bash
 
-printf '%s\n' "$@" >"$OMARCHY_TEST_NOTIFICATION_ARGS"
+printf '%s\n' "$@" >>"$OMARCHY_TEST_NOTIFICATION_ARGS"
 SH
 
 chmod +x "$stub_bin"/*
@@ -603,6 +603,54 @@ unfocused_monitor_args=$(recorder_args_for_target monitor-6k "monitor:DP-2")
 [[ $unfocused_monitor_args == *$'\n-s\n3840x2160\n'* ]] ||
   fail "selecting an unfocused 6K monitor caps to 3840x2160" "$unfocused_monitor_args"
 pass "regions and monitors above 4K are capped to stay on hardware H.264"
+
+# gpu-screen-recorder goes on running once the disk is full: it logs every write
+# that fails and nothing else changes, so the user is told, once.
+cat >"$stub_bin/gpu-screen-recorder" <<'SH'
+#!/bin/bash
+echo "$$" >"$OMARCHY_TEST_DISK_FULL.pid"
+for i in "$@"; do
+  [[ -n ${take_next:-} ]] && { : >"$i"; break; }
+  [[ $i == "-o" ]] && take_next=1
+done
+echo "update fps: 60, damage fps: 60" >&2
+until [[ -e $OMARCHY_TEST_DISK_FULL || ! -d ${OMARCHY_TEST_DISK_FULL%/*} ]]; do sleep 0.1; done
+for ((i = 0; i < 3000; i++)); do
+  echo "gsr error: gsr_encoder_receive_packets: failed to write frame index 0 to muxer, reason: No space left on device (-28)" >&2
+done
+: >"$OMARCHY_TEST_DISK_FULL.logged"
+exec sleep 5
+SH
+chmod +x "$stub_bin/gpu-screen-recorder"
+
+full_run="$tmp_dir/full-disk"
+full_notifications="$full_run/notifications"
+mkdir -p "$full_run/recordings"
+: >"$full_notifications"
+# The recorder, the reader of its log and every alert hold this pipe open, so it
+# ends when the last of them has, and no alert can come after the count.
+mkfifo "$full_run/open"
+timeout 20 cat "$full_run/open" &
+full_run_ended=$!
+XDG_RUNTIME_DIR="$full_run" OMARCHY_SCREENRECORD_DIR="$full_run/recordings" OMARCHY_TEST_DISK_FULL="$full_run/full" \
+  OMARCHY_TEST_NOTIFICATION_ARGS="$full_notifications" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 8>"$full_run/open"
+sleep 0.3
+[[ $(<"$full_run/omarchy-screenrecord-pid") == "$(<"$full_run/full.pid")" ]] || fail "the saved pid is the recorder's"
+[[ ! -s $full_notifications ]] || fail "a recording with space left is not reported" "$(<"$full_notifications")"
+flock -n "$full_run/omarchy-screenrecord.lock" true || fail "a running recording leaves the lock to a stop"
+: >"$full_run/full"
+for ((i = 0; i < 40; i++)); do
+  [[ -s $full_notifications && -e $full_run/full.logged ]] && break
+  sleep 0.1
+done
+[[ -s $full_notifications ]] || fail "a full disk is reported while the recorder runs"
+kill "$(<"$full_run/full.pid")" 2>/dev/null || true
+wait "$full_run_ended" || fail "the log reader and its alerts end with the recorder"
+[[ $(grep -Fxc "$(OMARCHY_PATH="$ROOT" omarchy-i18n capture.recordingDiskFull)" "$full_notifications") == "1" ]] ||
+  fail "a recording the disk has no room for is reported once" "$(<"$full_notifications")"
+[[ -e $full_run/full.logged ]] || fail "the recorder can go on logging after the report"
+pass "a recording the disk has no room for is reported"
 
 # gpu-screen-recorder aborts before recording on a GPU it does not know, such
 # as Apple Silicon's. wf-recorder takes over when it is installed, on the same
