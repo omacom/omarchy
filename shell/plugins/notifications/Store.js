@@ -116,6 +116,10 @@ function isDuplicate(row, shown) {
 // A restored row has no live sender, and its original timeout has long run
 // out. It gets a short grace instead; critical still waits for you.
 var RESTORE_GRACE = 20000
+// Startup restore bounds: after a crash or power loss, put back only recent,
+// distinct cards and move the rest to history instead of flooding the desktop.
+var RESTORE_LIMIT = 10
+var RESTORE_MAX_AGE = 30 * 60
 
 // Every field a row can have, with its default. A ListModel fixes its roles
 // from the first row it sees and silently drops keys that row lacked, so every
@@ -175,6 +179,65 @@ function restored(entry) {
   row.duration = row.urgency === 2 || row.sticky ? 0 : RESTORE_GRACE
   row.restored = true
   return row
+}
+
+function duplicateSignature(entry) {
+  var parts = []
+  for (var i = 0; i < DUPLICATE_ROLES.length; i++) {
+    var role = DUPLICATE_ROLES[i]
+    parts.push(entry[role] !== undefined ? entry[role] : SHAPE[role])
+  }
+  return JSON.stringify(parts)
+}
+
+// Bound startup restore: coalesce identical persisted rows (keeping the newest
+// copy), move stale or overflow rows to history, and return the recent subset
+// to put back on screen, both oldest first. When capping, critical rows take
+// priority over sticky rows, and both over normal/low rows (newest first
+// within each tier).
+function planRestore(entries, now, limit, maxAge) {
+  if (!Array.isArray(entries) || !entries.length) return { restore: [], archived: [] }
+  var cap = typeof limit === "number" && isFinite(limit) && limit >= 0 ? Math.floor(limit) : RESTORE_LIMIT
+  var ageCap = typeof maxAge === "number" && isFinite(maxAge) && maxAge >= 0 ? maxAge : RESTORE_MAX_AGE
+  var clock = typeof now === "number" && isFinite(now) ? now : Date.now() / 1000
+
+  var uniqueReversed = [], seen = Object.create(null)
+  for (var i = entries.length - 1; i >= 0; i--) {
+    var entry = entries[i]
+    if (!entry || typeof entry !== "object") continue
+    var sig = duplicateSignature(entry)
+    if (seen[sig]) continue
+    seen[sig] = true
+    uniqueReversed.push(entry)
+  }
+  var unique = uniqueReversed.reverse()
+
+  var archived = [], fresh = []
+  for (var j = 0; j < unique.length; j++) {
+    var item = unique[j]
+    var ts = typeof item.ts === "number" && isFinite(item.ts) ? item.ts : 0
+    if (ts > 0 && clock - ts > ageCap) archived.push(item)
+    else fresh.push(item)
+  }
+
+  if (fresh.length <= cap) return { restore: fresh, archived: archived }
+
+  var keep = Object.create(null), remaining = cap
+  for (var tier = 0; tier < 3 && remaining > 0; tier++) {
+    for (var k = fresh.length - 1; k >= 0 && remaining > 0; k--) {
+      if (keep[k]) continue
+      var cand = fresh[k]
+      var match = tier === 0 ? cand.urgency === 2 : tier === 1 ? !!cand.sticky : true
+      if (match) { keep[k] = true; remaining-- }
+    }
+  }
+
+  var restore = []
+  for (var m = 0; m < fresh.length; m++) {
+    if (keep[m]) restore.push(fresh[m])
+    else archived.push(fresh[m])
+  }
+  return { restore: restore, archived: archived }
 }
 
 // ------------------------------------------------------------ persistence

@@ -1578,17 +1578,163 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
 { // Startup restore: stored rows come back under any newer arrival, and a row
   // with no room is not kept to haunt the next restart.
   const s = newCapacityScope()
-  s.admit(s.fakeNotification(1, 'Arrived first'))
-  const text = Store.serialise([...Array.from({ length: 100 }, (_, i) => Store.persistable({ key: 'old' + i, summary: 'Old ' + i }))])
+  for (let i = 1; i <= 95; i++) s.admit(s.fakeNotification(i, 'Arrived ' + i))
+  const now = Date.now() / 1000
+  const text = Store.serialise(Array.from({ length: Store.RESTORE_LIMIT }, (_, i) =>
+    Store.persistable({ key: 'old' + i, summary: 'Old ' + i, ts: now - 60 + i })))
   s.loadLive(text)
   s.drainCallLater()
   assert.equal(s.toasts.count, 100)
   assert.equal(s.liveEntries.length, 100)
   assert.ok(s.liveEntries.every(e => s.liveKeys[e.key]))
-  assert.equal(s.liveEntries[99].summary, 'Arrived first')
+  assert.equal(s.liveEntries[99].summary, 'Arrived 95')
   assert.ok(s.toasts.rows.filter(r => r.restored).every(r => r.duration === Store.RESTORE_GRACE))
   s.loadLive('[]')
   assert.equal(s.liveEntries.length, 100, 'a second load event is ignored')
+}
+
+{ // Startup restore planning: bound count, expire stale rows, and coalesce
+  // duplicates without mutating the input array.
+  const now = 10000
+  const freshEntries = Array.from({ length: 15 }, (_, i) =>
+    Store.persistable({ key: 'f' + i, summary: 'Fresh ' + i, urgency: 2, ts: now - 15 + i }))
+  const snapshotBefore = JSON.stringify(freshEntries)
+  const capped = Store.planRestore(freshEntries, now)
+  assert.equal(JSON.stringify(freshEntries), snapshotBefore, 'planRestore does not mutate input')
+  eq(capped.restore.map(e => e.key), ['f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'f11', 'f12', 'f13', 'f14'])
+  eq(capped.archived.map(e => e.key), ['f0', 'f1', 'f2', 'f3', 'f4'])
+
+  // Age cap archives stale critical and normal rows while keeping fresh,
+  // zero-timestamp, and clock-skewed future rows.
+  const mixedAge = [
+    Store.persistable({ key: 'staleCrit', summary: 'Old critical', urgency: 2, ts: now - Store.RESTORE_MAX_AGE - 1 }),
+    Store.persistable({ key: 'staleNorm', summary: 'Old normal', urgency: 1, ts: now - Store.RESTORE_MAX_AGE - 600 }),
+    Store.persistable({ key: 'boundary', summary: 'At boundary', urgency: 2, ts: now - Store.RESTORE_MAX_AGE }),
+    Store.persistable({ key: 'zeroTs', summary: 'No timestamp', urgency: 1, ts: 0 }),
+    Store.persistable({ key: 'futureTs', summary: 'Future skew', urgency: 1, ts: now + 300 }),
+  ]
+  const aged = Store.planRestore(mixedAge, now)
+  eq(aged.restore.map(e => e.key), ['boundary', 'zeroTs', 'futureTs'])
+  eq(aged.archived.map(e => e.key), ['staleCrit', 'staleNorm'])
+
+  // Defensive parameter handling: fractional limits floor, zero restores none,
+  // negative or non-finite values fall back to defaults.
+  eq(Store.planRestore(freshEntries, now, 2.9).restore.map(e => e.key), ['f13', 'f14'])
+  eq(Store.planRestore(freshEntries, now, 0).restore, [])
+  assert.equal(Store.planRestore(freshEntries, now, 0).archived.length, 15)
+  assert.equal(Store.planRestore(freshEntries, now, -5, -10).restore.length, Store.RESTORE_LIMIT)
+  assert.equal(Store.planRestore(freshEntries, now, NaN, Infinity).restore.length, Store.RESTORE_LIMIT)
+
+  // Duplicate coalescing keeps the newest copy in oldest-first order and drops
+  // older exact copies without flooding archived history; distinct roles stay.
+  const dupes = [
+    Store.persistable({ key: 'd1', app: 'Mail', summary: 'Power alert', body: 'Low', ts: now - 120 }),
+    Store.persistable({ key: 'otherBody', app: 'Mail', summary: 'Power alert', body: 'Different', ts: now - 110 }),
+    Store.persistable({ key: 'otherApp', app: 'System', summary: 'Power alert', body: 'Low', ts: now - 100 }),
+    Store.persistable({ key: 'otherExec', app: 'Mail', summary: 'Power alert', body: 'Low',
+      execArgv: JSON.stringify(['omarchy-update']), ts: now - 90 }),
+    Store.persistable({ key: 'd2', app: 'Mail', summary: 'Power alert', body: 'Low', ts: now - 60 }),
+    Store.persistable({ key: 'd3', app: 'Mail', summary: 'Power alert', body: 'Low', ts: now - 10 }),
+  ]
+  const coalesced = Store.planRestore(dupes, now)
+  eq(coalesced.restore.map(e => e.key), ['otherBody', 'otherApp', 'otherExec', 'd3'])
+  eq(coalesced.archived, [])
+
+  // Priority capping: older fresh critical and sticky rows survive a burst of
+  // newer normal/low rows while preserving oldest-first order in both outputs.
+  const prioritised = [
+    Store.persistable({ key: 'staleCrit', summary: 'Stale crit', urgency: 2, ts: now - Store.RESTORE_MAX_AGE - 10 }),
+    Store.persistable({ key: 'crit0', summary: 'Crit 0', urgency: 2, ts: now - 300 }),
+    Store.persistable({ key: 'sticky0', summary: 'Sticky 0', urgency: 1, sticky: true, ts: now - 280 }),
+    Store.persistable({ key: 'critSticky', summary: 'Crit sticky', urgency: 2, sticky: true, ts: now - 260 }),
+    Store.persistable({ key: 'sticky1', summary: 'Sticky 1', urgency: 0, sticky: true, ts: now - 240 }),
+    ...Array.from({ length: 10 }, (_, i) =>
+      Store.persistable({ key: 'norm' + i, summary: 'Normal ' + i, urgency: i % 2, ts: now - 100 + i })),
+  ]
+  const planned = Store.planRestore(prioritised, now)
+  eq(planned.restore.map(e => e.key), ['crit0', 'sticky0', 'critSticky', 'sticky1', 'norm4', 'norm5', 'norm6', 'norm7', 'norm8', 'norm9'])
+  eq(planned.archived.map(e => e.key), ['staleCrit', 'norm0', 'norm1', 'norm2', 'norm3'])
+
+  // Criticals outrank stickies when both compete for limited slots.
+  const tierSplit = Store.planRestore([
+    Store.persistable({ key: 's0', summary: 'Sticky 0', sticky: true, ts: now - 50 }),
+    Store.persistable({ key: 'c0', summary: 'Crit 0', urgency: 2, ts: now - 40 }),
+    Store.persistable({ key: 's1', summary: 'Sticky 1', sticky: true, ts: now - 30 }),
+    Store.persistable({ key: 'c1', summary: 'Crit 1', urgency: 2, ts: now - 20 }),
+    Store.persistable({ key: 's2', summary: 'Sticky 2', sticky: true, ts: now - 10 }),
+  ], now, 3)
+  eq(tierSplit.restore.map(e => e.key), ['c0', 'c1', 's2'])
+  eq(tierSplit.archived.map(e => e.key), ['s0', 's1'])
+}
+
+{ // Service.loadLive integration: a backlog of stale, duplicate, and >10 fresh
+  // critical rows restores at most 10 unique fresh cards, archives stale and
+  // overflow rows newest-first, preserves live arrivals, and rewrites live.json.
+  const s = newCapacityScope()
+  s.admit(s.fakeNotification(1, 'Live arrival'))
+  const now = Date.now() / 1000
+  const backlog = [
+    Store.persistable({ key: 'stale1', app: 'Sys', summary: 'Stale crash 1', urgency: 2, ts: now - Store.RESTORE_MAX_AGE - 3600 }),
+    Store.persistable({ key: 'stale2', app: 'Sys', summary: 'Stale crash 2', urgency: 2, ts: now - Store.RESTORE_MAX_AGE - 120 }),
+    Store.persistable({ key: 'dupOld', app: 'Sys', summary: 'Repeated alert', body: 'Same', urgency: 2, ts: now - 400 }),
+    Store.persistable({ key: 'dupMid', app: 'Sys', summary: 'Repeated alert', body: 'Same', urgency: 2, ts: now - 200 }),
+    ...Array.from({ length: 12 }, (_, i) =>
+      Store.persistable({ key: 'crit' + i, app: 'Sys', summary: 'Critical ' + i, urgency: 2, ts: now - 120 + i })),
+    Store.persistable({ key: 'dupNew', app: 'Sys', summary: 'Repeated alert', body: 'Same', urgency: 2, ts: now - 5 }),
+  ]
+  s.unsaved = {}
+  s.loadLive(Store.serialise(backlog))
+  s.drainCallLater()
+
+  const restored = s.toasts.rows.filter(r => r.restored)
+  assert.equal(restored.length, Store.RESTORE_LIMIT)
+  assert.equal(s.toasts.count, Store.RESTORE_LIMIT + 1)
+  assert.equal(restored[0].key, 'dupNew', 'newest restored card lands at top of deck')
+  assert.equal(restored[restored.length - 1].key, 'crit3')
+  assert.ok(restored.every(r => r.duration === 0), 'critical restored cards still wait')
+  assert.equal(s.liveEntries[s.liveEntries.length - 1].summary, 'Live arrival')
+  // Archived: crit2 (newest overflow), crit1, crit0, stale2, stale1 (oldest stale).
+  // dupOld and dupMid were dropped as exact duplicates and must not flood history.
+  eq(s.historyEntries.map(e => e.key), ['crit2', 'crit1', 'crit0', 'stale2', 'stale1'])
+  assert.ok(s.historyEntries.every(e => e.closed_reason === 'expired'))
+  assert.ok(s.unsaved.live && s.unsaved.history)
+
+  // Mixed-tier backlog: older fresh critical and sticky cards survive a burst
+  // of newer normal/low rows, while stale critical rows are still archived.
+  const mixed = newCapacityScope()
+  const mixedBacklog = [
+    Store.persistable({ key: 'staleCrit', app: 'Sys', summary: 'Stale crit', urgency: 2, ts: now - Store.RESTORE_MAX_AGE - 60 }),
+    Store.persistable({ key: 'freshCrit', app: 'Sys', summary: 'Fresh crit', urgency: 2, ts: now - 200 }),
+    Store.persistable({ key: 'freshSticky', app: 'Agent', summary: 'Agent ready', urgency: 1, sticky: true, ts: now - 180 }),
+    ...Array.from({ length: 10 }, (_, i) =>
+      Store.persistable({ key: 'chat' + i, app: 'Chat', summary: 'Ping ' + i, urgency: i % 2, ts: now - 60 + i })),
+  ]
+  mixed.loadLive(Store.serialise(mixedBacklog))
+  mixed.drainCallLater()
+  eq(mixed.liveEntries.map(e => e.key), ['freshCrit', 'freshSticky', 'chat2', 'chat3', 'chat4', 'chat5', 'chat6', 'chat7', 'chat8', 'chat9'])
+  eq(mixed.historyEntries.map(e => e.key), ['chat1', 'chat0', 'staleCrit'])
+  assert.equal(mixed.toasts.rows.find(r => r.key === 'freshCrit').duration, 0)
+  assert.equal(mixed.toasts.rows.find(r => r.key === 'freshSticky').duration, 0)
+  assert.equal(mixed.toasts.rows.find(r => r.key === 'chat9').duration, Store.RESTORE_GRACE)
+
+  // Stale critical rows are archived even when restore slots are available.
+  const sparse = newCapacityScope()
+  sparse.loadLive(Store.serialise([
+    Store.persistable({ key: 'oldCrit', app: 'Sys', summary: 'Old crit', urgency: 2, ts: now - Store.RESTORE_MAX_AGE - 30 }),
+    Store.persistable({ key: 'newNorm', app: 'Chat', summary: 'New ping', urgency: 1, ts: now - 10 }),
+  ]))
+  sparse.drainCallLater()
+  eq(sparse.liveEntries.map(e => e.key), ['newNorm'])
+  eq(sparse.historyEntries.map(e => e.key), ['oldCrit'])
+
+  // Empty, 0-byte, and corrupt live.json still parse as empty and trigger rewrite.
+  for (const broken of ['', '   ', '{corrupt']) {
+    const empty = newCapacityScope()
+    empty.loadLive(broken)
+    empty.drainCallLater()
+    eq([empty.toasts.count, empty.liveEntries.length, empty.historyEntries.length], [0, 0, 0])
+    assert.equal(empty.unsaved.live, true, 'broken live.json is scheduled for clean rewrite')
+  }
 }
 
 { // Dynamic card widths: a collapsed deck shares its front card's width, an

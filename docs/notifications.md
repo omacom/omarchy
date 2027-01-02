@@ -46,7 +46,7 @@ A click tries, in order: the card's `omarchy-exec-argv` command; the sender's `d
 
 The shell keeps its state in `~/.local/state/omarchy/notifications/` (0700), three JSON files it reads with `FileView` once at startup and rewrites whole:
 
-- `live.json`: the rows on screen, oldest first, put back after a shell restart with a 20s grace (critical ones still wait). At most 100.
+- `live.json`: the rows on screen, oldest first (at most 100). On shell startup, at most 10 unique rows from the last 30 minutes are put back on screen with a 20s grace (prioritising critical, then sticky, then normal/low when capping; critical and sticky ones still wait); older duplicates are coalesced and stale or overflow rows move to `history.json`.
 - `history.json`: closed rows, newest first, each with `closed_ts` and `closed_reason`. Capped at 100 entries and 24 hours. Rows whose reason is `silenced` were held back by Do Not Disturb; `fullscreen` marks rows held back while the target display had a fullscreen window.
 - `quiet.json`: `{ dnd }`.
 

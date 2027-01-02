@@ -1550,12 +1550,13 @@ Item {
 
   function loadLive(text) {
     if (liveLoaded) return
-    var stored = Store.parseLive(text)
+    var plan = Store.planRestore(Store.parseLive(text), Date.now() / 1000)
     liveLoaded = true
-    restoreRows(stored, false)
+    for (var i = 0; i < plan.archived.length; i++) storeRecord(plan.archived[i], "expired")
+    restoreRows(plan.restore, false)
     // A row with no room to come back is not on screen to close later, and
     // anything that arrived while the file was being read is newer.
-    liveEntries = Store.mergeLive(stored.filter(function(entry) { return !!service.liveKeys[entry.key] }), liveEntries)
+    liveEntries = Store.mergeLive(plan.restore.filter(function(entry) { return !!service.liveKeys[entry.key] }), liveEntries)
     if (unsaved.live || Store.serialise(liveEntries) !== String(text)) saveSoon("live")
   }
 
