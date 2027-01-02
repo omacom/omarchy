@@ -199,6 +199,16 @@ remove_theme() {
     bash "$ROOT/bin/omarchy-theme-remove" "$1" >"$test_tmp/out" 2>&1 || return $?
 }
 
+if [[ $(LC_ALL=tr_TR.UTF-8 locale charmap 2>/dev/null) == "UTF-8" ]]; then
+  LC_ALL=tr_TR.UTF-8 install_theme "https://github.com/example/omarchy-INDIGO-theme.git" || fail "install an ASCII name in Turkish"
+  directory=$(LC_ALL=tr_TR.UTF-8 HOME="$test_tmp/home" "$ROOT/bin/omarchy-theme-dir" "Indigo") || fail "find Indigo in Turkish"
+  [[ $directory == "$test_tmp/home/.config/omarchy/themes/indigo" ]] || fail "Indigo uses its ASCII folder name" "$directory"
+  LC_ALL=tr_TR.UTF-8 remove_theme "Indigo" || fail "remove Indigo in Turkish"
+  pass "theme installation, lookup and removal agree on ASCII names in Turkish"
+else
+  skip "no tr_TR.UTF-8 locale for theme names"
+fi
+
 canary="$test_tmp/home/.config/omarchy/canary"
 printf 'still here\n' >"$canary"
 
