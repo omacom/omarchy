@@ -22,8 +22,9 @@ function put(id, service) {
 }
 
 function isLock(service) {
-  return service && typeof service.currentlyLocked === "function"
-    && "strandedLockResolved" in service
+  // Older lock clones publish locked without a currentlyLocked() method.
+  return service && "strandedLockResolved" in service
+    && (typeof service.currentlyLocked === "function" || "locked" in service)
 }
 
 function watchLock(service, watching) {
@@ -31,8 +32,10 @@ function watchLock(service, watching) {
   // Use the existing lock contract so already-created lock clones work too.
   var signals = ["lockRequestedChanged", "lockedChanged", "strandedLockChanged", "strandedLockResolvedChanged"]
   for (var i = 0; i < signals.length; i++) {
-    if (watching) service[signals[i]].connect(syncPolkitLock)
-    else service[signals[i]].disconnect(syncPolkitLock)
+    var signal = service[signals[i]]
+    if (!signal || typeof signal.connect !== "function") continue
+    if (watching) signal.connect(syncPolkitLock)
+    else signal.disconnect(syncPolkitLock)
   }
 }
 
@@ -46,7 +49,8 @@ function syncPolkitLock() {
     var service = services[keys[i]]
     if (!isLock(service)) continue
     hasLock = true
-    blocked = blocked || !service.strandedLockResolved || service.strandedLock || service.currentlyLocked()
+    blocked = blocked || !service.strandedLockResolved || service.strandedLock
+      || (typeof service.currentlyLocked === "function" ? service.currentlyLocked() : !!service.locked)
   }
   for (var j = 0; j < keys.length; j++) {
     var agent = services[keys[j]]

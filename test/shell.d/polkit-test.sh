@@ -198,6 +198,34 @@ store.put('custom.lock', lockSource(false))
 replacement.setBlocked(true)
 assert(!agent.authenticationBlocked, 'replacing a lock disconnects the old state producer')
 
+// Replace the last modern lock so it cannot mask an unrecognized clone.
+function legacySignal() {
+  return {
+    emit() {},
+    connect(fn) { this.emit = fn },
+    disconnect() { delete this.emit }
+  }
+}
+const legacyLock = {
+  locked: false,
+  strandedLockResolved: false,
+  lockedChanged: legacySignal(),
+  strandedLockResolvedChanged: legacySignal()
+}
+store.put('custom.lock', legacyLock)
+assert(agent.authenticationBlocked, 'a legacy lock blocks Polkit until discovery finishes')
+legacyLock.strandedLockResolved = true
+legacyLock.strandedLockResolvedChanged.emit()
+assert(!agent.authenticationBlocked, 'an unlocked legacy clone opens Polkit after discovery')
+legacyLock.locked = true
+legacyLock.lockedChanged.emit()
+assert(agent.authenticationBlocked, 'a legacy lock blocks Polkit when locking')
+legacyLock.locked = false
+legacyLock.lockedChanged.emit()
+assert(!agent.authenticationBlocked, 'unlocking a legacy clone reopens Polkit')
+store.destroy('custom.lock')
+assert(agent.authenticationBlocked, 'losing a legacy lock clone fails closed')
+
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
 const gateSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/AuthenticationGate.qml'), 'utf8')
