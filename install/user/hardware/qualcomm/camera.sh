@@ -1,3 +1,2 @@
-# Let Chromium use Snapdragon and Intel IPU7 cameras. The helper leaves other
-# machines alone.
+# Apply platform-specific PipeWire capture settings to the initial browser flags.
 omarchy-install-camera
