@@ -790,7 +790,7 @@ for tiny in "" 1; do
 require("default.hypr.workspace-layouts")
 local shapes = {}
 for _, button in ipairs(state().buttons) do shapes[button.shape] = true end
-assert(shapes.close and shapes.tile and shapes.maximize, "other titlebar buttons are missing")
+assert(shapes.close and shapes.maximize and not shapes.tile, "titlebar buttons do not match the default set")
 assert((shapes.minimize == true) == not o.tiny(), "the minimize button is wrong for this session")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 OMARCHY_TINY="$tiny"; then
     fail "titlebars minimize, except in Tiny"

@@ -18,7 +18,7 @@ You can then hit `Super + J` to stack them on top of each other instead of side 
 
 Hit `Super + J` again to return them to their side-by-side positions. Then try `Super + Shift + Arrow Right` while in the browser to swap the windows.
 
-Now try `Super + Shift + T` to start the Activity Monitor. That will appear as a floating window, with a titlebar to drag it by and buttons to minimize, maximize, tile, and close it. Every floating window gets one, wherever it is. You can tile it using its tile button or `Super + T` (and hit that again to make it floating again, since a tiled window has no titlebar). Now press `Super + Shift + F` to open the file manager. You'll have a neat four-way setup:
+Now try `Super + Shift + T` to start the Activity Monitor. That will appear as a floating window, with a titlebar to drag it by and buttons to minimize, maximize, and close it. Every floating window gets one, wherever it is. You can tile it using `Super + T` (and hit that again to make it floating again, since a tiled window has no titlebar). Now press `Super + Shift + F` to open the file manager. You'll have a neat four-way setup:
 
 ![Four tiled windows: browser, terminal, activity monitor, and file manager](images/navigation-fourway-tiling.webp)
 
@@ -78,9 +78,9 @@ Changing the default resets every workspace without windows to it, while one wit
 
 ### Floating workspaces
 
-A floating workspace works like a traditional desktop: windows overlap, and you move and size them yourself. Each window gets a titlebar in your theme's colors, with buttons to minimize, maximize, tile, and close.
+A floating workspace works like a traditional desktop: windows overlap, and you move and size them yourself. Each window gets a titlebar in your theme's colors, with buttons to minimize, maximize, and close.
 
-![A floating workspace with overlapping windows, each with a titlebar and minimize, maximize, tile, and close buttons](images/navigation-floating-workspace.webp)
+![A floating workspace with overlapping windows, each with a titlebar and minimize, maximize, and close buttons](images/navigation-floating-workspace.webp)
 
 - Click a window to bring it forward.
 - Resize it from any edge or corner.
