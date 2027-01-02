@@ -212,6 +212,16 @@ local omarchy_monitor_scale = 1.25 -- HiDPI panel
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = omarchy_monitor_scale })
 LUA
 
+expect_sync "clamshell recovery ignores locals inside a block comment" off - 'position = "0x0", scale = 1.25' <<'LUA'
+--[[
+local panel_scale = 2
+local panel_position = "1920x0"
+]]
+local panel_scale = 1.25
+local panel_position = "0x0"
+hl.monitor({ output = "eDP-1", position = panel_position, scale = panel_scale })
+LUA
+
 expect_sync "clamshell recovery resolves a position variable reference" off - 'position = "0x0"' <<'LUA'
 local omarchy_monitor_position = "0x0"
 hl.monitor({ output = "eDP-1", mode = "preferred", position = omarchy_monitor_position, scale = 1.25 })
