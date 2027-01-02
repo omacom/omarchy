@@ -24,6 +24,22 @@ ShellRoot {
     return "'" + String(value).replace(/'/g, "'\\''") + "'"
   }
 
+  // The expected drive label for a model/size/device triple: the live catalog
+  // template with its holes filled in one pass. Derived from the template
+  // itself, so an English wording edit — reordered holes, different
+  // punctuation — cannot break the assertions below. Written independently
+  // of WriteStateModel.fillPlaces (which usb-panel-test.sh pins against fixed
+  // templates with literal output) so this stays an oracle for the widget's
+  // wiring; chained .arg() calls cannot compute it, since each one rescans a
+  // value that itself contains %N.
+  function expectedDriveLabel(model, size, device) {
+    var values = [model, size, device]
+    return Commons.I18n.t("usb.driveLabel").replace(/%([1-9])/g, function(match, digit) {
+      var value = values[Number(digit) - 1]
+      return value === undefined || value === null ? match : String(value)
+    })
+  }
+
   // Write the result and stay alive: run_qml_fixture reads the result file
   // while this process is still running, then reaps it on exit. Quitting here
   // right after execDetached would race the detached writer — on a loaded
@@ -119,10 +135,11 @@ ShellRoot {
     // The drive label fills the template's holes in one pass: a model that
     // itself contains %1 keeps it literally instead of having the next
     // substitution eat it, and an empty model falls back to the translated
-    // unknown-drive name.
-    root.assertEqual(item.driveLabelText({ model: "Reader %1", size: "32G", device: "/dev/sdb" }), "Reader %1 — 32G (/dev/sdb)", "omarchy.usb keeps a model's own %1 in the drive label")
-    root.assertEqual(item.driveLabelText({ model: "Samsung", size: "32G", device: "/dev/sdb" }), "Samsung — 32G (/dev/sdb)", "omarchy.usb fills the drive label holes")
-    root.assertEqual(item.driveLabelText({ model: "", size: "32G", device: "/dev/sdb" }), Commons.I18n.t("usb.unknownDrive") + " — 32G (/dev/sdb)", "omarchy.usb falls back to the unknown-drive name")
+    // unknown-drive name. Expectations come from the live template (see
+    // expectedDriveLabel), not from hardcoded order and punctuation.
+    root.assertEqual(item.driveLabelText({ model: "Reader %1", size: "32G", device: "/dev/sdb" }), root.expectedDriveLabel("Reader %1", "32G", "/dev/sdb"), "omarchy.usb keeps a model's own %1 in the drive label")
+    root.assertEqual(item.driveLabelText({ model: "Samsung", size: "32G", device: "/dev/sdb" }), root.expectedDriveLabel("Samsung", "32G", "/dev/sdb"), "omarchy.usb fills the drive label holes")
+    root.assertEqual(item.driveLabelText({ model: "", size: "32G", device: "/dev/sdb" }), root.expectedDriveLabel(Commons.I18n.t("usb.unknownDrive"), "32G", "/dev/sdb"), "omarchy.usb falls back to the unknown-drive name")
 
     // The write-completion guard, through the real finishWrite: a completion
     // for a different drive must not clear this widget's form.
