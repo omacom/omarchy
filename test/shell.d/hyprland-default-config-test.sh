@@ -369,3 +369,97 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+envs_open_x11_cmd=$(HOME="$fresh_home" OMARCHY_PATH="$ROOT" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local function run_envs(lazy_supported)
+  local handlers, spawned, lazy = {}, {}, nil
+  hl = {
+    env = function() end,
+    config = function(c)
+      if c.xwayland and c.xwayland.lazy ~= nil then lazy = c.xwayland.lazy end
+    end,
+    get_config = function(key)
+      if key == "xwayland.lazy" and lazy_supported then return false end
+      return nil
+    end,
+    on = function(event, fn) handlers[event] = fn end,
+    exec_cmd = function(cmd) table.insert(spawned, cmd) end,
+  }
+  package.loaded["default.hypr.gum"] = true
+  package.loaded["default.hypr.nvidia"] = true
+  dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/envs.lua")
+  return handlers, spawned, lazy
+end
+
+local old_handlers, _, old_lazy = run_envs(false)
+assert(old_lazy == nil and old_handlers["xwayland.ready"] == nil, "pre-lazy Hyprland must skip xwayland.ready")
+
+local handlers, spawned, lazy = run_envs(true)
+assert(lazy == true, "envs.lua must enable lazy XWayland when supported")
+local on_ready = assert(handlers["xwayland.ready"], "envs.lua did not subscribe to xwayland.ready")
+on_ready(nil)
+on_ready("")
+on_ready("wayland-1")
+on_ready(":0;bad")
+assert(#spawned == 0, "xwayland.ready must ignore invalid DISPLAY values")
+on_ready(":0")
+assert(#spawned == 1, "xwayland.ready must attach fcitx5 once for a valid DISPLAY")
+io.write(spawned[1])
+LUA
+) || fail "envs.lua registers lazy XWayland attachment cleanly"
+[[ -n $envs_open_x11_cmd ]] || fail "envs.lua produced an empty xwayland.ready command"
+
+fcitx_runtime="$tmpdir/fcitx-runtime"
+fcitx_sig="fcitx-sig"
+mkdir -p "$fcitx_runtime/hypr/$fcitx_sig" "$tmpdir/fcitx-bin"
+echo 1234 >"$fcitx_runtime/hypr/$fcitx_sig/hyprland.lock"
+
+service_open_x11_cmd=$(sed -n "s|^ExecStartPost=-/bin/sh -c '\(.*\)'$|\1|p" "$ROOT/default/systemd/user/omarchy-fcitx5.service")
+[[ -n $service_open_x11_cmd ]] || fail "omarchy-fcitx5.service defines ExecStartPost"
+service_open_x11_cmd=${service_open_x11_cmd//\\\\n/\\n}
+service_open_x11_cmd=${service_open_x11_cmd//%t/$fcitx_runtime}
+service_open_x11_cmd=${service_open_x11_cmd//%%/%}
+service_open_x11_cmd=${service_open_x11_cmd//\$\$/\$}
+
+# Model the child lookup without racing a background process through exec.
+cat >"$tmpdir/fcitx-bin/pgrep" <<'SH'
+#!/bin/bash
+[[ $* == "-P 1234 -x Xwayland" && $TEST_BUSCTL_MODE != "asleep" ]]
+SH
+cat >"$tmpdir/fcitx-bin/busctl" <<'SH'
+#!/bin/bash
+echo "$*" >>"$TEST_BUSCTL_CALLS"
+case "$TEST_BUSCTL_MODE" in
+  ok) exit 0 ;;
+  exists) echo "Call failed: X11 connection already exists." >&2 ;;
+  *) echo "Call failed: Failed to create X11 connection." >&2 ;;
+esac
+exit 1
+SH
+chmod +x "$tmpdir/fcitx-bin/"{busctl,pgrep}
+
+check_fcitx_hook() {
+  local cmd=$1 mode=$2 expected_status=$3 expected_error=$4 status=0
+  local args="--user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s :0"
+  [[ $mode == "asleep" ]] && args=""
+  : >"$tmpdir/busctl-calls"
+  PATH="$tmpdir/fcitx-bin:$PATH" DISPLAY=:0 HYPRLAND_INSTANCE_SIGNATURE="$fcitx_sig" \
+    TEST_BUSCTL_CALLS="$tmpdir/busctl-calls" TEST_BUSCTL_MODE="$mode" \
+    /bin/sh -c "$cmd" 2>"$tmpdir/fcitx-hook.err" || status=$?
+  [[ $(<"$tmpdir/busctl-calls") == "$args" ]] ||
+    fail "unexpected OpenX11Connection call ($mode)" "$(<"$tmpdir/busctl-calls")"
+  (( status == expected_status )) && [[ $(<"$tmpdir/fcitx-hook.err") == "$expected_error" ]] ||
+    fail "unexpected OpenX11Connection result ($mode)" "status $status $(<"$tmpdir/fcitx-hook.err")"
+}
+
+check_fcitx_hook "$service_open_x11_cmd" asleep 0 ""
+for hook in "$envs_open_x11_cmd" "$service_open_x11_cmd"; do
+  check_fcitx_hook "$hook" ok 0 ""
+  check_fcitx_hook "$hook" exists 0 ""
+done
+error="Call failed: Failed to create X11 connection."
+check_fcitx_hook "$envs_open_x11_cmd" fail 1 "$error"
+check_fcitx_hook "$service_open_x11_cmd" fail 1 "<3>$error"
+pass "both fcitx5 hooks ignore duplicate X11 connections and report real failures"
