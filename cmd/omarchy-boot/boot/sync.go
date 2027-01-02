@@ -2057,6 +2057,12 @@ func (s *Syncer) CmdVerify() error {
 }
 
 func (s *Syncer) checkRebuildFailed(kernels []KernelInfo, failMsg func(string, ...any)) error {
+	if _, err := os.Stat(filepath.Join(s.Store, "rebuild-missed")); err == nil {
+		failMsg("The boot image rebuild could not acquire the lock. Run sudo omarchy-boot-rebuild")
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	marker := filepath.Join(s.Store, "rebuild-failed")
 	raw, err := os.ReadFile(marker)
 	if errors.Is(err, os.ErrNotExist) {

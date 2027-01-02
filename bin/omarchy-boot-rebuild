@@ -38,12 +38,17 @@ declare -A PREBUILT=()
 with_rebuild_lock() {
   if ! mkdir -p "$(dirname "$REBUILD_LOCK")" || ! exec 8>"$REBUILD_LOCK"; then
     echo "cannot open boot rebuild lock $REBUILD_LOCK" >&2
-    return 1
-  fi
-  flock -w "${OMARCHY_BOOT_REBUILD_LOCK_WAIT:-300}" 8 || {
+  elif flock -w "${OMARCHY_BOOT_REBUILD_LOCK_WAIT:-300}" 8; then
+    return 0
+  else
     echo "another boot image rebuild is still running" >&2
-    return 1
-  }
+  fi
+
+  # The lock holder can still clear rebuild-failed when it finishes.
+  if ((!DEFER_ON_PACMAN)); then
+    touch "$STORE/rebuild-missed"
+  fi
+  return 1
 }
 
 # Catches a fast pacman transaction that starts and finishes while mkinitcpio runs.
@@ -148,6 +153,9 @@ rebuild_systemd_boot() {
   if ((DEFER_ON_PACMAN)); then
     [[ -e $PREBUILT_MARKER && ! -e $PACMAN_LOCK ]] || return 0
     db_before=$(pacman_db_stamp)
+  elif [[ -e $STORE/rebuild-missed ]]; then
+    # An empty marker requires a full rebuild. Later timeouts get a new file.
+    mv -fT "$STORE/rebuild-missed" "$REBUILD_FAILED_MARKER" || return 1
   fi
   if [[ -f $REBUILD_FAILED_MARKER ]]; then
     mapfile -t previous_failures <"$REBUILD_FAILED_MARKER" || return 1

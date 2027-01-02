@@ -62,7 +62,7 @@ else
   fi
   if ((verify_systemd_boot)); then
     store=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
-    if ((retry_rebuild)) && [[ -e $store/rebuild-failed ]]; then
+    if ((retry_rebuild)) && [[ -e $store/rebuild-missed || -e $store/rebuild-failed ]]; then
       sudo omarchy-boot-rebuild
     fi
     sudo omarchy-boot-sync verify

@@ -194,6 +194,20 @@ pass "omarchy-boot-rebuild passes vmlinuz.efi.signed to import and handles its p
 failed_marker="$test_tmp/store/rebuild-failed"
 rm -f "$failed_marker"
 
+for hook in --pacman-install --pacman-remove; do
+  (
+    flock 9
+    if OMARCHY_BOOT_REBUILD_LOCK_WAIT=0 rebuild "$hook" </dev/null; then
+      fail "$hook must fail when another rebuild holds the lock"
+    fi
+  ) 9>"$test_tmp/rebuild.lock"
+  rebuild linux-lts || fail "a targeted rebuild after lock contention succeeds"
+  [[ -f $failed_marker && $(<"$failed_marker") == "*" ]] || fail "a targeted rebuild lost the missed $hook"
+  rebuild || fail "a full rebuild recovers after lock contention"
+  [[ ! -e $failed_marker && ! -e $test_tmp/store/rebuild-missed ]] || fail "full rebuild left $hook pending"
+done
+pass "a missed pacman hook requires a full rebuild after the lock is released"
+
 if INTERRUPT_BUILD=1 rebuild --pacman-install </dev/null; then
   fail "an interrupted install hook must fail"
 fi

@@ -3452,6 +3452,14 @@ func TestCmdVerifyChecksRebuildFailedMarker(t *testing.T) {
 
 	marker := filepath.Join(store, "rebuild-failed")
 
+	missed := filepath.Join(store, "rebuild-missed")
+	os.WriteFile(missed, nil, 0o644)
+	s, errBuf = newSyncer()
+	if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "sudo omarchy-boot-rebuild") {
+		t.Fatalf("verify accepted a missed rebuild: err=%v stderr=%q", err, errBuf.String())
+	}
+	os.Remove(missed)
+
 	// Wildcard and empty markers fail UKI verify.
 	for _, content := range []string{"*\n", "", "  \n"} {
 		os.WriteFile(marker, []byte(content), 0o644)

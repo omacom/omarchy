@@ -264,6 +264,12 @@ rebuild_at=$(at 'sudo omarchy-boot-rebuild') verify_at=$(at 'sudo omarchy-boot-s
 [[ ! -e $tmp/store/rebuild-failed ]] ||
   fail "successful recovery retry must clear rebuild-failed marker"
 
+touch "$tmp/store/rebuild-missed"
+SUDO_TEST_BOOT_REBUILD_FAIL=1 run_update x86 "$tmp/failing" systemd-boot 0
+(( status == 1 )) && ! reboot_offered && grep -qx 'sudo omarchy-boot-rebuild' "$SUDO_TEST_LOG" ||
+  fail "a missed rebuild must retry and block reboot on failure" "$(cat "$SUDO_TEST_LOG")"
+rm "$tmp/store/rebuild-missed"
+
 # Clean run without rebuild-failed does not invoke omarchy-boot-rebuild, and Limine ignores it.
 : >"$boundary_tmp/update.log"
 run_update x86 "$tmp/failing" systemd-boot 0
