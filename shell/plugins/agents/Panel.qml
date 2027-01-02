@@ -1549,11 +1549,14 @@ Panel {
 
   function windowTitle(label) {
     var text = String(label || "").toLowerCase()
-    if (text.indexOf("month") >= 0) return "Monthly"
-    if (windowIsLong(text)) return "Weekly"
-    if (text.indexOf("session") >= 0 || windowSpanMs(label) > 0) return "Session"
+    var marker = /(?:^|[\s(,])est\.(?=$|[\s),])/i
+    var suffix = marker.test(text) ? " (est.)" : ""
+    if (text.indexOf("month") >= 0) return "Monthly" + suffix
+    if (windowIsLong(text)) return "Weekly" + suffix
+    if (text.indexOf("session") >= 0 || windowSpanMs(label) > 0) return "Session" + suffix
     var plain = String(label || "").replace(/\s*\(.*\)\s*/, "").trim()
-    return plain === "" ? "Limit" : plain
+    if (marker.test(plain)) return plain
+    return (plain === "" ? "Limit" : plain) + suffix
   }
 
   // A collector that already knows which window a limit belongs to says so,
@@ -1599,7 +1602,9 @@ Panel {
       if (scopedPart(windows[i].title)) continue
       windows[i].scoped = []
       out.push(windows[i])
-      byTitle[windows[i].title] = windows[i]
+      var title = windows[i].title
+      var key = title.replace(/ \(est\.\)$/, "")
+      if (title === key || !byTitle[key]) byTitle[key] = windows[i]
     }
     for (var j = 0; j < windows.length; j++) {
       var part = scopedPart(windows[j].title)
@@ -1647,6 +1652,12 @@ Panel {
   // collectors match on them; only what reaches the screen is translated.
   function windowDisplayTitle(title) {
     var value = String(title || "")
+    var base = value.replace(/ \(est\.\)$/, "")
+    if (base !== value) return Commons.I18n.t("agents.windowEstimated").arg(translatedWindowTitle(base))
+    return translatedWindowTitle(value)
+  }
+
+  function translatedWindowTitle(value) {
     if (value === "Session") return Commons.I18n.t("agents.windowSession")
     if (value === "Weekly") return Commons.I18n.t("agents.windowWeekly")
     if (value === "Monthly") return Commons.I18n.t("agents.windowMonthly")
@@ -3925,6 +3936,8 @@ Panel {
       color: root.foreground
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
+      fontSizeMode: compact.window && compact.window.title.endsWith(" (est.)") ? Text.HorizontalFit : Text.FixedSize
+      minimumPixelSize: Style.font.caption
       elide: Text.ElideRight
     }
 

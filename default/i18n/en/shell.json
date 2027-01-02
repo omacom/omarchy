@@ -197,6 +197,7 @@
   },
   "agents.unknownModel": "Unknown",
   "agents.waitingForAuth": "Waiting for auth",
+  "agents.windowEstimated": "%1 (est.)",
   "agents.windowLimit": "Limit",
   "agents.windowMonthly": "Monthly",
   "agents.windowSession": "Session",
