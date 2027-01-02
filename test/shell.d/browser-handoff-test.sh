@@ -103,3 +103,40 @@ wait "$server" 2>/dev/null || true
 ! "$ROOT/bin/omarchy-cmd-browser-handoff" firefox https://example.test ||
   fail "a browser without a singleton socket fails the handoff"
 pass "the handoff fails when no Chromium-based browser answers, so the caller launches one"
+
+# A hidden browser that lost its socket still holds the profile, so it is
+# stopped before another starts, unless it has a window or another profile.
+mkdir -p "$test_tmp/stubs"
+cat >"$test_tmp/stubs/systemctl" <<'SH'
+#!/bin/bash
+if [[ $* == *MainPID* ]]; then
+  echo "$HIDDEN_PID"
+else
+  echo "$*" >>"$SYSTEMCTL_LOG"
+fi
+SH
+printf '#!/bin/bash\necho "[{\\"pid\\": $WINDOW_PID}]"\n' >"$test_tmp/stubs/hyprctl"
+chmod +x "$test_tmp/stubs/"*
+export SYSTEMCTL_LOG="$test_tmp/systemctl.log"
+
+sleep 60 9>"$XDG_CONFIG_HOME/$profile/Local State" &
+hidden=$!
+sleep 60 9>"$XDG_CONFIG_HOME/Local State" &
+other=$!
+trap 'kill "$hidden" "$other" 2>/dev/null || true; rm -rf "$test_tmp"' EXIT
+
+unreachable_handoff() {
+  : >"$SYSTEMCTL_LOG"
+  ! HIDDEN_PID=$1 WINDOW_PID=$2 PATH="$test_tmp/stubs:$PATH" "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" https://example.test ||
+    fail "a missing socket fails the handoff"
+}
+
+rm "$socket"
+unreachable_handoff "$hidden" 1
+[[ $(<"$SYSTEMCTL_LOG") == *"stop omarchy-browser-prewarm.service" ]] ||
+  fail "a hidden browser that can't be reached is stopped" "$(<"$SYSTEMCTL_LOG")"
+unreachable_handoff "$hidden" "$hidden"
+[[ ! -s $SYSTEMCTL_LOG ]] || fail "a browser with a window is left running"
+unreachable_handoff "$other" 1
+[[ ! -s $SYSTEMCTL_LOG ]] || fail "a hidden browser on another profile is left running"
+pass "a hidden browser that lost its socket makes way for the next one"

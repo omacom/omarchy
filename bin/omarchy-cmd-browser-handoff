@@ -30,10 +30,40 @@ for arg in "$@"; do
   [[ $arg == --user-data-dir* ]] && exit 1
 done
 
+# A hidden browser whose socket is gone can't be reached, but it still holds the
+# profile: the next one waits 20 seconds and kills it, or runs beside it on the
+# same databases. Stop it first, unless it has windows of its own.
+clear_unreachable_prewarm() {
+  local unit=omarchy-browser-prewarm.service main pid held=false data
+  local -a pids
+
+  main=$(systemctl --user show --property=MainPID --value "$unit" 2>/dev/null)
+  [[ $main =~ ^[1-9][0-9]*$ ]] || return
+  # A vendor wrapper runs the browser as its child.
+  mapfile -t pids < <(printf '%s\n' "$main"; pgrep -P "$main")
+
+  data=$(realpath -m "$config/$profile")
+  for pid in "${pids[@]}"; do
+    if [[ -n $(find "/proc/$pid/fd" -lname "$data/*" -print -quit 2>/dev/null) ]]; then
+      held=true
+    fi
+  done
+  [[ $held == "true" ]] || return
+
+  hyprctl clients -j 2>/dev/null |
+    jq -e --args 'all(.[]; (.pid | tostring) as $pid | $ARGS.positional | index($pid) | not)' "${pids[@]}" >/dev/null || return
+
+  systemctl --user stop "$unit"
+}
+
 # The socket lives in a /tmp dir, which another user could recreate once a
 # crashed browser's is cleaned away, so only a socket of our own gets the URL.
 socket="$config/$profile/SingletonSocket"
-[[ -S $socket && -O $socket ]] || exit 1
+if [[ ! -S $socket ]]; then
+  clear_unreachable_prewarm
+  exit 1
+fi
+[[ -O $socket ]] || exit 1
 
 # The running browser already has the process-wide startup flags from the flags
 # file. Any other flag there may be meant for each launch, so leave those to
