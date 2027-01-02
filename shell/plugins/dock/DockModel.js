@@ -43,7 +43,9 @@ function isVertical(position) {
 function normalizeId(value, isInstalled) {
   var id = String(value || "").trim()
   var bare = id.replace(/\.desktop$/, "")
-  return bare !== id && isInstalled(bare) ? bare : id
+  if (bare === id) return id
+  if (typeof isInstalled !== "function") return id
+  return isInstalled(bare) ? bare : id
 }
 
 function pinnedIds(dockConfig, defaultsConfig, isInstalled) {

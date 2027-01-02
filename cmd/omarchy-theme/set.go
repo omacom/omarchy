@@ -54,6 +54,7 @@ var otherThemeCommands = []string{
 	"omarchy-theme-set-cursors",
 	"omarchy-theme-set-layout",
 	"omarchy-theme-set-gnome",
+	"omarchy-theme-set-gtk",
 	"omarchy-theme-set-qt",
 	"omarchy-theme-set-pi",
 	"omarchy-theme-set-claude",

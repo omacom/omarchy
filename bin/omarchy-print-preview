@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# omarchy:summary=Preview a print job PDF in Omadoc, then remove the temp file.
+# omarchy:hidden=true
+
+# GTK's print preview passes the job as a temp file substituted for %f and
+# leaves cleanup to the previewer. Omadoc opens the path as an ordinary
+# document and does not delete it, so wrap the call and unlink on exit.
+# Deleting after Omadoc exits is safe even when it is single-instance: the
+# running process already holds the file open, and POSIX unlink keeps the
+# descriptor valid until the last close.
+
+set -u
+
+file="${1:-}"
+if [[ -z $file || ! -f $file ]]; then
+  exit 1
+fi
+
+omadoc "$file"
+status=$?
+rm -f -- "$file"
+exit "$status"

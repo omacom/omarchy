@@ -1,0 +1,19 @@
+[Unit]
+Description=Omarchy OpenSSH agent
+Documentation=man:ssh-agent(1)
+
+[Service]
+Type=simple
+# The agent gets its own runtime directory: stopping it must not remove the
+# shared $XDG_RUNTIME_DIR/omarchy, where omarchy-launch-about keeps its
+# translated about-fastfetch.jsonc.
+RuntimeDirectory=omarchy-ssh-agent
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/ssh-agent -D -a %t/omarchy-ssh-agent/ssh-agent
+Restart=on-failure
+RestartSec=2
+
+[Install]
+# Start with the user manager, not just the graphical session, so the agent
+# is also available to SSH-only logins before a desktop session opens.
+WantedBy=default.target

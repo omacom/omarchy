@@ -5,24 +5,86 @@
 
 set -euo pipefail
 
-# qtengine follows the theme's qtengine.colors on its own, but takes the icon
-# theme from its config. Only that key is written, so the rest of the file stays
-# the user's, and the write is what makes running Qt apps reload their icons.
-CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/qtengine/config.json"
+# qt6ct reads the palette generated into the active Omarchy theme and takes the
+# icon theme from its config. Change only that key and write through dotfiles
+# symlinks so a theme switch keeps user configuration intact.
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/qt6ct/qt6ct.conf"
 
+if [[ ! -e $CONFIG && ! -L $CONFIG ]]; then
+  install -Dm644 "$OMARCHY_PATH/config/qt6ct/qt6ct.conf" "$CONFIG"
+fi
 [[ -f $CONFIG ]] || exit 0
 
-# The same icons omarchy-theme-set-gnome gives GTK: Adwaita, for every theme.
+# The seeded color_scheme_path names a *.conf inside qt6ct's own color-scheme
+# directory, so the qt6ct dialog lists the Omarchy palette and keeps it
+# selected: clicking Apply in the dialog no longer repoints the config at
+# another preset. The link points at a persistent copy of the staged palette
+# rather than into the staged theme itself: qt6ct edits the selected palette
+# in place, and Qt's QSaveFile resolves symlinks when saving, so a link into
+# the staged theme would let the atomic swap delete those edits on the next
+# switch. The copy is refreshed from the staged palette on every switch only
+# while it still matches what Omarchy last installed; once the user edits the
+# palette through qt6ct, their version wins and survives theme switches like
+# any palette they saved at the link path. A link still pointing into the
+# staged theme is repointed, and one is created only where nothing exists: a
+# palette the user saved at that path is theirs, and a theme without
+# colors.toml has nothing to point at. Best-effort: a read-only state or
+# config dir must not fail the theme switch, so a step that cannot write says
+# so on stderr and lets the switch go on.
+palette="$HOME/.local/state/omarchy/current/theme/qt6ct.colors"
+palette_store="$HOME/.local/state/omarchy/qt6ct.colors"
+palette_installed="$HOME/.local/state/omarchy/qt6ct.colors.installed"
+palette_link="${XDG_CONFIG_HOME:-$HOME/.config}/qt6ct/colors/omarchy.conf"
+
+refresh_palette_store() {
+  mkdir -p "${palette_store%/*}" 2>/dev/null || return 1
+  cp "$palette" "$palette_store" 2>/dev/null || return 1
+  cp "$palette" "$palette_installed" 2>/dev/null || return 1
+}
+
+link_palette_store() {
+  mkdir -p "${palette_link%/*}" 2>/dev/null || return 1
+  ln -sfn "$palette_store" "$palette_link" 2>/dev/null || return 1
+}
+
+if [[ -f $palette ]] && { [[ ! -e $palette_store ]] || cmp -s "$palette_store" "$palette_installed" 2>/dev/null; }; then
+  refresh_palette_store || echo "omarchy-theme-set-qt: could not refresh $palette_store" >&2
+fi
+
+if [[ -f $palette_store ]] && { [[ ! -e $palette_link && ! -L $palette_link ]] || [[ -L $palette_link && $(readlink "$palette_link") == $palette ]]; }; then
+  link_palette_store || echo "omarchy-theme-set-qt: could not link $palette_link" >&2
+fi
+
+# GTK and Qt apps use the same icon theme: Adwaita, for every Omarchy theme.
 icon_theme="Adwaita"
 
-if [[ $(jq -r '.theme.iconTheme // empty' "$CONFIG") == "$icon_theme" ]]; then
-  exit 0
-fi
-
-# Write through a dotfiles symlink rather than replacing it.
 config=$(realpath "$CONFIG")
-if ! jq --arg icon_theme "$icon_theme" '.theme.iconTheme = $icon_theme' "$config" >"$config.omarchy-tmp"; then
-  rm -f "$config.omarchy-tmp"
-  exit 1
-fi
-mv "$config.omarchy-tmp" "$config"
+tmp=$(mktemp --tmpdir="$(dirname "$config")" .qt6ct.conf.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+
+awk -v icon_theme="$icon_theme" '
+  BEGIN { in_appearance = 0; saw_appearance = 0; wrote_icon = 0 }
+  /^\[[^]]+\]$/ {
+    if (in_appearance && !wrote_icon) {
+      print "icon_theme=" icon_theme
+      wrote_icon = 1
+    }
+    in_appearance = ($0 == "[Appearance]")
+    if (in_appearance) saw_appearance = 1
+    print
+    next
+  }
+  in_appearance && /^icon_theme=/ {
+    print "icon_theme=" icon_theme
+    wrote_icon = 1
+    next
+  }
+  { print }
+  END {
+    if (!saw_appearance) print "[Appearance]"
+    if (!wrote_icon) print "icon_theme=" icon_theme
+  }
+' "$config" >"$tmp"
+
+chmod --reference="$config" "$tmp"
+mv "$tmp" "$config"

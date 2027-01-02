@@ -128,6 +128,32 @@ rocm_path=$(HOME="$home" PATH=/usr/bin bash -c '. "$1"; printf "%s" "$ROCM_PATH"
 pass "env-bootstrap sets ROCM_PATH when ROCm is installed"
 rm -rf "$tmpdir/rocm"
 
+# SSH logins read none of the user manager's environment.d, so the bootstrap
+# points SSH_AUTH_SOCK at the user's own agent socket when the session
+# forwarded none of its own.
+require_command python3
+printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/active" >"$tmpdir/omarchy.conf"
+run_ssh_bootstrap() {
+  HOME="$home" PATH="/usr/bin" XDG_RUNTIME_DIR="$tmpdir/run" SSH_AUTH_SOCK="${1:-}" \
+    bash -c '. "$1"; printf "%s" "${SSH_AUTH_SOCK:-}"' sh "$bootstrap"
+}
+mkdir -p "$tmpdir/run/omarchy-ssh-agent"
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$tmpdir/run/omarchy-ssh-agent/ssh-agent"
+
+[[ $(run_ssh_bootstrap) == "$tmpdir/run/omarchy-ssh-agent/ssh-agent" ]] ||
+  fail "env-bootstrap points SSH logins at the Omarchy agent socket" "actual: $(run_ssh_bootstrap)"
+pass "env-bootstrap points SSH logins at the Omarchy agent socket"
+
+[[ $(run_ssh_bootstrap /forwarded/agent.sock) == /forwarded/agent.sock ]] ||
+  fail "env-bootstrap keeps a forwarded SSH_AUTH_SOCK" "actual: $(run_ssh_bootstrap /forwarded/agent.sock)"
+pass "env-bootstrap keeps a forwarded SSH_AUTH_SOCK"
+
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$tmpdir/run/ssh-tpm-agent.sock"
+[[ $(run_ssh_bootstrap) == "$tmpdir/run/ssh-tpm-agent.sock" ]] ||
+  fail "env-bootstrap prefers the TPM agent socket when both exist" "actual: $(run_ssh_bootstrap)"
+pass "env-bootstrap prefers the TPM agent socket when both exist"
+rm -rf "$tmpdir/run"
+
 # A dev-linked checkout that is missing, incomplete, or inside another user's
 # 0700 home directory must fall back to /usr/share/omarchy rather than breaking
 # login, and must drop any inherited stale checkout bin from PATH.
