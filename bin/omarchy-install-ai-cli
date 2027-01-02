@@ -105,3 +105,6 @@ omarchy-agent-account-dispatch "$agent"
 omarchy-agent-integrate-herdr "$agent"
 omarchy-agent-launcher "$agent" || true
 omarchy-agent-instructions "$agent" >/dev/null || true
+if [[ -z ${OMARCHY_INSTALL_AI_CLI_BASE:-} ]]; then
+  omarchy-hook agent-install "$agent" >/dev/null || true
+fi

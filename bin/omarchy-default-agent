@@ -145,6 +145,7 @@ omarchy-agent-account-dispatch "$agent"
 
 # The harness reads the shared ~/.agents/AGENTS.md from its first session.
 omarchy-agent-instructions "$agent" >/dev/null || true
+omarchy-hook default-agent-set "$agent" >/dev/null || true
 
 [[ $selecting == "true" ]] && exit 0
 
