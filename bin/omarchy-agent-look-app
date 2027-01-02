@@ -69,13 +69,27 @@ if [[ -n $language && ! $language =~ ^[a-z]{2,3}(-[A-Za-z0-9]+)?$ ]]; then
   echo "--language takes a language code, like da or pt-BR" >&2
   exit 2
 fi
-[[ -n $out ]] || out=$(mktemp --suffix=.png -p "${TMPDIR:-/tmp}" look-XXXXXX)
-rm -f "$out"
-log=$(mktemp)
+# Capture beside the destination so a failed preview leaves the previous one intact.
+destination=$out
+directory=${TMPDIR:-/tmp}
+[[ -z $destination ]] || directory=$(dirname -- "$destination")
+suffix=.png
+[[ ${destination##*/} =~ \.([[:alnum:]]+)$ ]] && suffix=.${BASH_REMATCH[1]}
+out=$(mktemp --suffix="$suffix" -p "$directory" look-XXXXXX) || exit 1
+trap 'rm -f -- "$out"' EXIT
+log=$(mktemp) || exit 1
 
 finish() {
-  magick "$out" -resize '1280x>' "$out"
-  echo "screenshot: $out"
+  if ! magick "$out" -resize '1280x>' "$out" || [[ ! -s $out ]]; then
+    rm -f "$log"
+    exit 1
+  fi
+  if [[ -n $destination ]] && ! mv -fT -- "$out" "$destination"; then
+    rm -f "$log"
+    exit 1
+  fi
+  trap - EXIT
+  echo "screenshot: ${destination:-$out}"
   if [[ -s $log ]]; then
     echo "program output:"
     head -40 "$log"
