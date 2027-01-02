@@ -286,6 +286,7 @@ crush)
   elif [[ -n ${prompt:-} ]]; then
     command=(crush)
     prompt_via_clipboard="Crush"
+    prompt_held_for_approval=true
   else
     command=(crush)
     [[ $ask_for_approval == "true" ]] || command+=(--yolo)
@@ -316,6 +317,7 @@ openclaw)
   command=(omarchy-launch-openclaw --tui)
   if [[ -n ${prompt:-} && $ask_for_approval == "true" ]]; then
     prompt_via_clipboard="OpenClaw"
+    prompt_held_for_approval=true
   else
     [[ -n ${prompt:-} ]] && command+=(--message "$prompt")
   fi
@@ -382,6 +384,7 @@ pi)
   # cannot ask before running tools.
   if [[ -n ${prompt:-} && $ask_for_approval == "true" ]]; then
     prompt_via_clipboard="Pi"
+    prompt_held_for_approval=true
   else
     [[ -n ${prompt:-} ]] && command+=("$prompt")
   fi
@@ -391,6 +394,7 @@ kimi)
   if [[ -n ${prompt:-} && $ask_for_approval == "true" ]]; then
     command=(kimi)
     prompt_via_clipboard="Kimi Code"
+    prompt_held_for_approval=true
   elif [[ -n ${prompt:-} ]]; then
     command=(kimi --prompt "$prompt")
   else
@@ -545,13 +549,19 @@ if [[ -n $provider ]]; then
   fi
 fi
 
-# An agent with no way to take a starting prompt still opens, with the prompt
-# on the clipboard to paste as its first message, so a prompted launch from the
-# agents panel or a crash report is not lost.
+# An agent that starts without the prompt still opens, with the prompt on the
+# clipboard to paste as its first message, so a prompted launch from the agents
+# panel or a crash report is not lost. The notice says why the prompt was not
+# handed over: the agent takes no starting prompt at all, or approval mode
+# withheld it because the agent cannot ask before running tools.
 if [[ -n ${prompt:-} && -n ${prompt_via_clipboard:-} ]]; then
   printf '%s' "$prompt" | wl-copy
-  omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.promptOnClipboard "$prompt_via_clipboard")" \
-    "$(omarchy-i18n agents.promptOnClipboardBody)"
+  if [[ ${prompt_held_for_approval:-} == "true" ]]; then
+    notice=$(omarchy-i18n agents.promptOnClipboardApproval "$prompt_via_clipboard")
+  else
+    notice=$(omarchy-i18n agents.promptOnClipboard "$prompt_via_clipboard")
+  fi
+  omarchy-notification-send -g 󰅇 "$notice" "$(omarchy-i18n agents.promptOnClipboardBody)"
 fi
 
 # A new session uses the current selection rather than its parent's account

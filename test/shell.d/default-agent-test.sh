@@ -677,6 +677,12 @@ assert_approval_prompt_with_task openclaw omarchy-launch-openclaw --tui
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "OpenClaw receives the task through the clipboard in approval mode"
 assert_approval_prompt_with_task pi pi
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "Pi receives the task through the clipboard in approval mode"
+mapfile -d '' -t notification_args <"$notification_history"
+[[ ${notification_args[*]} == *"Crush opens without the task in approval mode"* ]] || fail "Crush approval-mode notice says the task was withheld for approval"
+[[ ${notification_args[*]} == *"Kimi Code opens without the task in approval mode"* ]] || fail "Kimi approval-mode notice says the task was withheld for approval"
+[[ ${notification_args[*]} == *"OpenClaw opens without the task in approval mode"* ]] || fail "OpenClaw approval-mode notice says the task was withheld for approval"
+[[ ${notification_args[*]} == *"Pi opens without the task in approval mode"* ]] || fail "Pi approval-mode notice says the task was withheld for approval"
+[[ ${notification_args[*]} == *"DeepSeek Harness takes no starting prompt"* ]] || fail "DSH notice still says it takes no starting prompt"
 pass "crash diagnosis can launch every supported agent with its automatic approval bypass disabled"
 
 crash_agent_bin="$test_tmp/crash-agent-bin"
