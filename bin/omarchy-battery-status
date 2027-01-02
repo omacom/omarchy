@@ -56,15 +56,21 @@ while read -r candidate; do
 done < <(upower -e 2>/dev/null | grep '/battery_')
 [[ -z $battery ]] && exit 0
 
-percentage=$(awk '/percentage/ { print int($2); exit }' <<<"$battery_info")
-capacity=$(awk '/energy-full:/ { printf "%d", $2; exit }' <<<"$battery_info")
-energy=$(awk '/^ *energy:/ { print $2; exit }' <<<"$battery_info")
-energy_full=$(awk '/energy-full:/ { print $2; exit }' <<<"$battery_info")
-energy_full_design=$(awk '/energy-full-design:/ { print $2; exit }' <<<"$battery_info")
-upower_capacity=$(awk '/^ *capacity:/ { gsub(/%/, "", $2); print $2; exit }' <<<"$battery_info")
+# The report is "name: value unit" lines. A name's first line wins.
+declare -A report=()
+while read -r name value _; do
+  [[ $name == *: ]] && report[${name%:}]=${report[${name%:}]:-$value}
+done <<<"$battery_info"
+
+percentage=${report[percentage]%%[.%]*}
+capacity=${report[energy-full]%%[.,]*}
+energy=${report[energy]}
+energy_full=${report[energy-full]}
+energy_full_design=${report[energy-full-design]}
+upower_capacity=${report[capacity]%\%}
 upower_hours=$(awk '/time to (empty|full)/ { print ($5 ~ /^minute/ ? $4 / 60 : $4); exit }' <<<"$battery_info")
-power_rate_raw=$(awk '/energy-rate/ { print $2; exit }' <<<"$battery_info")
-native_path=$(awk '/native-path/ { print $2; exit }' <<<"$battery_info")
+power_rate_raw=${report[energy-rate]}
+native_path=${report[native-path]}
 battery_path="$power_supply_path/$native_path"
 
 # A sysfs reading as a number, or nothing. Firmware that doesn't know the
@@ -94,11 +100,11 @@ power_rate=$(awk -v rate="${power_rate_raw:-0}" 'BEGIN {
   sub(/\.0$/, "", rounded)
   print rounded
 }')
-state=$(awk '/state/ { print $2; exit }' <<<"$battery_info")
-upower_threshold_start=$(awk '/charge-start-threshold:/ { gsub(/%/, "", $2); print int($2); exit }' <<<"$battery_info")
-upower_threshold_end=$(awk '/charge-end-threshold:/ { gsub(/%/, "", $2); print int($2); exit }' <<<"$battery_info")
-upower_threshold_enabled=$(awk '/charge-threshold-enabled:/ { print tolower($2); exit }' <<<"$battery_info")
-upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower($2); exit }' <<<"$battery_info")
+state=${report[state]}
+upower_threshold_start=${report[charge-start-threshold]%%[.%]*}
+upower_threshold_end=${report[charge-end-threshold]%%[.%]*}
+upower_threshold_enabled=${report[charge-threshold-enabled],,}
+upower_threshold_supported=${report[charge-threshold-supported],,}
 
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
