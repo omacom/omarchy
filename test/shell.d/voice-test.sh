@@ -10,9 +10,11 @@ export PATH="$ROOT/bin:$PATH"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf -- "$TMP_ROOT"' EXIT
 
-# Notifications would pop up on the desktop of whoever runs this.
+# Neither notifications nor a new conversation should touch the running shell.
 mkdir "$TMP_ROOT/quiet-bin"
 printf '#!/bin/bash\n' >"$TMP_ROOT/quiet-bin/omarchy-notification-send"
+printf '#!/bin/bash\nexit 1\n' >"$TMP_ROOT/quiet-bin/omarchy-shell"
+chmod +x "$TMP_ROOT/quiet-bin/omarchy-shell"
 chmod +x "$TMP_ROOT/quiet-bin/omarchy-notification-send"
 export PATH="$TMP_ROOT/quiet-bin:$PATH"
 
@@ -91,6 +93,81 @@ assert.strictEqual(m.effectSource("aurora", "/tmp/cfg#work/effects"), "file:///t
 assert.strictEqual(m.effectSource("../escape", "/tmp/effects"), "effects/HaloEffect.qml");
 ' "$ROOT/shell/plugins/voice/VoiceModel.js"
 pass "VoiceModel.js parses payloads and handles invalid input safely"
+
+node - "$ROOT/shell/plugins/voice/Scratchpad.js" <<'JS'
+const assert = require("node:assert/strict")
+const { edit, list, highlight } = require(process.argv[2])
+const code = 'if x < 42:\n  return "<img>" # a & b'
+const colors = {magenta: "#112233", warning: "#445566", cyan: "#778899", accent: "#aabbcc"}
+const styled = highlight(code, colors)
+for (const color of Object.values(colors)) assert.ok(styled.includes(color))
+assert.ok(styled.includes("<br>&nbsp;&nbsp;"))
+assert.ok(styled.includes("&lt;img&gt;") && styled.includes("&amp;") && !styled.includes("<img>"))
+const zig = highlight('pub fn size(comptime T: type, n: u32) usize { return @sizeOf(T) * n; }', colors)
+for (const token of ["pub", "comptime", "u32", "usize", "@sizeOf"]) assert.ok(zig.includes(">" + token + "</font>"))
+const screens = [{name: "left", workspace: 1, width: 800, height: 600}, {name: "right", workspace: 11, width: 800, height: 600}]
+let items = []
+function apply(request, focused = "left") {
+  items = edit(items, request, screens, focused, note => ({width: 320, height: note.text.split("\n").length * 120}))
+}
+// A second spoken snippet must leave the first one readable, even across several lines.
+apply({action: "create", type: "code", text: "one\ntwo"})
+apply({action: "create", type: "code", text: "three"})
+assert.ok(items[1].y * 600 >= items[0].y * 600 + 240)
+apply({action: "create", type: "text", text: "aside\nnext"})
+assert.ok(items[2].x * 800 >= items[0].x * 800 + 320)
+apply({action: "create", type: "text", text: "placed", x: 0.1, y: 0.1})
+assert.equal(items[3].y, 0.1)
+assert.equal(items[3].x, 0.1)
+assert.throws(() => apply({action: "create", type: "code", text: "one\ntwo\nthree\nfour\nfive"}))
+assert.equal(items.length, 4)
+apply({action: "clear"})
+// Edge-anchored cards slide inward. A single requested axis still leaves the other free.
+apply({action: "create", type: "code", text: "edge", x: 1, y: 0.1})
+apply({action: "create", type: "text", text: "below", x: 0.45})
+assert.equal(items[1].x, 0.45)
+assert.ok(items[1].y * 600 >= 180)
+apply({action: "clear"})
+apply({action: "create", id: "fix", type: "code", text: "a < b"})
+apply({action: "create", id: "tip", type: "arrow", x: 0.25, y: 0.25, x2: 0.5, y2: 0.5})
+apply({action: "style", id: "fix", color: "red", size: 32}, "right")
+apply({action: "update", id: "fix", text: "a <= b"})
+assert.deepEqual(items[0], {id: "fix", type: "code", x: 0.1, y: 0.1, workspace: 1, color: "red", size: 32, text: "a <= b"})
+apply({action: "update", id: "fix", text: "if ok:\n  run()\ndone()"})
+apply({action: "update", id: "fix", line: 2, text: "  wait()"})
+for (const change of [{line: 0}, {line: 4}, {line: 1.5}, {line: 1, text: "a\nb"}])
+  assert.throws(() => apply({action: "update", id: "fix", text: "bad", ...change}))
+assert.equal(items[0].text, "if ok:\n  wait()\ndone()")
+assert.equal(list(items, screens)[0].lines, 3)
+assert.equal(list(items, screens)[0].text, undefined)
+apply({action: "move", id: "tip", screen: "right", x: 0.5})
+assert.equal(items[1].x2, 0.75)
+assert.equal(list(items, screens)[1].screen, "right")
+screens[0].workspace = 2
+assert.deepEqual(list(items, screens).map(item => item.id), ["tip"])
+assert.throws(() => apply({action: "delete", id: "fix"}))
+apply({action: "create", type: "text", text: "Only here"})
+apply({action: "clear"})
+assert.deepEqual(items.map(item => item.id), ["fix", "tip"])
+screens[0].workspace = 1
+assert.throws(() => apply({action: "create", id: "fix", type: "text", text: "duplicate"}))
+assert.throws(() => apply({action: "style", id: "fix", size: 0}))
+assert.throws(() => apply({action: "move", id: "tip", y: 0.9}))
+assert.throws(() => apply({action: "clear", id: "fix"}))
+assert.equal(items[1].y, 0.25)
+apply({action: "delete", id: "fix"})
+assert.deepEqual(items.map(item => item.id), ["tip"])
+apply({action: "create", type: "text", text: "One"})
+const first = items[1].id
+apply({action: "delete", id: first})
+apply({action: "create", type: "text", text: "Two"})
+assert.ok(items[1].id && items[1].id !== first)
+apply({action: "clear"})
+assert.deepEqual(items.map(item => item.id), ["tip"])
+apply({action: "clear"}, "right")
+assert.deepEqual(items, [])
+JS
+pass "Omi edits just the requested line, moves arrows and clears only the focused workspace"
 
 # 2. Zero-config Python client, discovery security, barge-in, and engine tests
 PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
@@ -584,6 +661,58 @@ try:
   )
   _ = "".join(rbrain.stream_reply("Open the browser", []))
   assert remote_ran == [], f"remote speech triggered desktop action: {remote_ran!r}"
+
+  # Notes and copies carry private text over stdin. A later reflex can edit by id.
+  note = {"action": "create", "type": "code", "id": "fix", "text": "echo '$x'\na < b"}
+  scratch_cmd = ["omarchy-shell", "--stdin", "voice", "scratchpad"]
+  with patch("omarchy_voice.brain._run_quiet", return_value=subprocess.CompletedProcess([], 0, '{"ok":true}')) as run:
+    for model in (brain, rbrain):
+      with patch.object(model, "_open_stream", side_effect=[asked("scratchpad", **note), stream({"content": "OK."})]):
+        list(model.stream_reply("Put the corrected code on screen", []))
+    run.assert_called_once_with(scratch_cmd, stdin=json.dumps(note))
+    run.reset_mock()
+    copy = {"action": "copy", "text": "echo '$x'\na < b"}
+    for model, prompt in ((brain, "Explain that code"), (rbrain, "Copy that code"), (brain, "Put a snippet on my clipboard")):
+      with patch.object(model, "_open_stream", side_effect=[asked("scratchpad", **copy), stream({"content": "OK."})]):
+        list(model.stream_reply(prompt, []))
+    run.assert_called_once_with(scratch_cmd, stdin=json.dumps(copy))
+    run.reset_mock()
+    assert try_local_reflex("Copy that code", match_only=True) == ""
+    edit = "Make that text red and bigger."
+    assert try_local_reflex(edit, match_only=True) == ""
+    run.assert_not_called()
+    # A missing or ambiguous target must not fall through to an unrelated desktop command.
+    left = {"id": "fix", "screen": "left", "type": "code", "size": 20}
+    right = {"id": "old", "screen": "right", "type": "code"}
+    for items in ([], [right], [left, {"type": "text", "screen": "left"}]):
+      run.return_value = subprocess.CompletedProcess([], 0, json.dumps({"focused": "left", "items": items}))
+      assert try_local_reflex(edit)
+      run.assert_called_once()
+      assert json.loads(run.call_args.args[0][-1]) == {"action": "list"}
+      run.reset_mock()
+    run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps({"focused": "left", "items": [left, right]})),
+                       subprocess.CompletedProcess([], 0, '{"ok":true}')]
+    assert try_local_reflex(edit) == "Done."
+    assert json.loads(run.call_args.args[0][-1]) == {"action": "style", "id": "fix", "size": 25, "color": "red"}
+    run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps({"focused": "left", "items": [left, right]})),
+                       subprocess.CompletedProcess([], 0, '{"ok":true}')]
+    assert try_local_reflex("Copy that code to my clipboard.") == "Copied."
+    assert json.loads(run.call_args.args[0][-1]) == {"action": "copy", "id": "fix"}
+    history = [{"role": "assistant", "content": "Try this.\n```py\nprint('Hi')\n```"}]
+    run.side_effect = [subprocess.CompletedProcess([], 0, '{"ok":true}')]
+    assert try_local_reflex("Copy your last answer", history=history) == "Copied."
+    run.assert_called_with(scratch_cmd, stdin=json.dumps({"action": "copy", "text": history[0]["content"]}))
+    run.reset_mock()
+    run.side_effect = [subprocess.CompletedProcess([], 0, '{"ok":true}')]
+    assert try_local_reflex("Put the corrected code on screen", history=history)
+    run.assert_called_once_with(scratch_cmd, stdin=json.dumps({"action": "create", "type": "code", "text": "print('Hi')"}))
+    history[0]["content"] += "\n```py\nprint(2)\n```"
+    assert try_local_reflex("Put the corrected code on screen", history=history) is None
+    scene = {"screens": [{"name": "left", "x": -1280, "y": 0, "width": 1280, "height": 720}]}
+    run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(reply)) for reply in ({"x": -320, "y": 180}, scene, {"ok": True})]
+    assert try_local_reflex("Draw an arrow pointing at this button.")
+    arrow = json.loads(run.call_args.args[0][-1])
+    assert (arrow["screen"], arrow["x2"], arrow["y2"]) == ("left", 0.75, 0.25)
 
   # A narrated tool call still returns its result to the model before the turn ends.
   narrated_calls = []
@@ -3015,6 +3144,120 @@ panel_spawns = []
 lm_reply = execute_desktop_tool("open_panel", {"panel": "local-models"}, spawn=panel_spawns.append)
 assert panel_spawns == [["omarchy-shell", "shell", "summon", "omarchy.agents"]], panel_spawns
 assert lm_reply == "Opening local models.", lm_reply
+
+# Clipboard input goes to the chosen agent on its own, without desktop actions or earlier conversation.
+from omarchy_voice import scratchpad
+transform = "Write a test for the function from my clipboard then put the test in my clipboard"
+clip_brain = PreferredVoiceBrain("pi", router=("http://127.0.0.1:1/v1", "router", ""))
+assert try_local_reflex(transform, match_only=True) is None
+assert clip_brain.for_turn(transform) is clip_brain
+for prompt in ("Put the code on my clipboard", "Write the answer in my clipboard", "Open clipboard history",
+               "How do I paste from my clipboard?", "Rewrite your answer and put the result in my clipboard",
+               "Don't use the text from my clipboard", "Can you read my clipboard?", "Okay, can you read my clipboard?",
+               "Could you use my clipboard without permission?", "Explain my clipboard settings", "No, read my clipboard",
+               "Can you read my clipboard and is that safe?", "Explain my clipboard privacy settings",
+               "Explain what happens when you use my clipboard", "Would you ever send the text from my clipboard?",
+               "Explain the clipboard icon", "Can you explain the clipboard menu?", "Summarize the clipboard icon",
+               "Explain the JSON in my clipboard settings", "Explain copying from my clipboard", "Use my clipboard settings as an example",
+               "Write a script that reads from my clipboard", "Show me how to translate the text from my clipboard"):
+  assert not scratchpad.clipboard_request(prompt), prompt
+
+question = "What happens when you read my clipboard?"
+assert clip_brain.for_turn(question) is not clip_brain
+def answer_question(prompt, history, on_answer, **kwargs):
+  assert prompt == question
+  on_answer()
+  yield "An explanation."
+with patch("omarchy_voice.brain._run_quiet") as run, patch.object(clip_brain.agent_brain, "stream_reply", answer_question):
+  assert "".join(clip_brain.stream_reply(question, [])) == "An explanation."
+  run.assert_not_called()
+
+for task in ("Refactor the code in my clipboard", "Make a shopping list from my clipboard", "Use my clipboard to draft a speech"):
+  assert scratchpad.clipboard_request(task + ", then put it back") == (task, True)
+for task, product in (("Make a shopping list from my clipboard", "shopping list"), ("Use my clipboard to write a poem", "poem"),
+                      ("Format the JSON in my clipboard", "JSON"), ("Use my clipboard to rewrite the email", "email")):
+  assert scratchpad.clipboard_request(task + " and copy the " + product) == (task, True)
+summary = "Summarize the email from my clipboard"
+assert scratchpad.clipboard_request(summary + " and copy the result.") == (summary, True)
+for prompt in ("Okay, read my clipboard", "Read my clipboard and summarize it", "Can you summarize the email from my clipboard?",
+               "Can you read my clipboard and summarize it?", "Could you use my clipboard to write a test?",
+               "Read my clipboard aloud", "Translate my clipboard from French to Spanish",
+               "Could you rewrite the text from my clipboard more concisely?", "Would you just translate my clipboard into French?"):
+  assert scratchpad.clipboard_request(prompt) == (prompt, False), prompt
+  assert clip_brain.for_turn(prompt) is clip_brain
+summarize = "Summarize what's in my clipboard"
+assert scratchpad.clipboard_request(summarize + " and copy the summary") == (summarize, True)
+source_text = "def double(x):\n  return x * 2"
+generated = "def test_double():\n  assert double(3) == 6\n"
+def reply_to_clipboard(reader, prompt, history, **kwargs):
+  assert reader.agent_id == "pi" and not reader.allow_desktop_actions and not history
+  assert json.dumps(source_text) in prompt
+  yield "Here's the result.\n\n```py\n"
+  yield generated + "\n```"
+def clip_reply(text):
+  return subprocess.CompletedProcess([], 0, text)
+types = clip_reply("text/plain;charset=utf-8\n")
+read_copy = [types, clip_reply(source_text)]
+def approved_clipboard_reply(request, history=None):
+  reply = clip_brain.stream_reply(request, history or [])
+  consent = next(reply)
+  assert isinstance(consent, Confirmation) and "pi" in consent.question and source_text not in consent.question
+  assert ("copy the result back" in consent.question) == scratchpad.clipboard_request(request)[1]
+  consent.approved = True
+  return "".join(reply)
+
+conditional = "Read my clipboard only after I confirm"
+with patch("omarchy_voice.brain._run_quiet", side_effect=read_copy) as run, \
+     patch.object(DefaultAgentBrain, "stream_reply", return_value=["The function doubles its argument."]) as agent:
+  for approved in (False, True):
+    interrupted = threading.Event()
+    reply = clip_brain.stream_reply(conditional, [], cancel_check=interrupted.is_set)
+    consent = next(reply)
+    assert isinstance(consent, Confirmation) and not consent.approved
+    if approved:
+      consent.approved = True
+      interrupted.set()
+    list(reply)
+  run.assert_not_called()
+  agent.assert_not_called()
+  assert approved_clipboard_reply(conditional) == "The function doubles its argument."
+  assert json.dumps(source_text) in agent.call_args.args[0]
+
+for request in (summary + " and copy the result to a file", summary + " and copy the summary to a file",
+                summary + " and copy it into my editor", summary + " and put it back in the document",
+                "Fix the code from my clipboard and copy the code to a file",
+                "Fix the code from my clipboard and copy the original",
+                "Proofread the original in my clipboard and copy the original",
+                "Explain the code from my clipboard and copy the code",
+                "Translate the text from my clipboard into French and copy the original",
+                "Translate the text from my clipboard into French and put the original in my clipboard",
+                "Explain the JSON in my clipboard and tell me how to change my clipboard settings"):
+  assert scratchpad.clipboard_request(request) == (request, False)
+  with patch("omarchy_voice.brain._run_quiet", side_effect=read_copy), \
+       patch.object(DefaultAgentBrain, "stream_reply", return_value=["```\nsummary\n```"]) as agent:
+    approved_clipboard_reply(request)
+    assert request in agent.call_args.args[0] and json.dumps(source_text) in agent.call_args.args[0]
+with patch.object(DefaultAgentBrain, "stream_reply", reply_to_clipboard), patch("omarchy_voice.brain._run_quiet") as run:
+  for request in (transform, "Fix the code from my clipboard and copy the code"):
+    run.side_effect = [*read_copy, *read_copy, clip_reply('{"ok":true}')]
+    assert approved_clipboard_reply(request, [{"role": "assistant", "content": "other"}]) == "Copied."
+    run.assert_called_with(["omarchy-shell", "--stdin", "voice", "scratchpad"], stdin=json.dumps({"action": "copy", "text": generated}))
+  run.side_effect = [*read_copy, types, clip_reply("copied while waiting")]
+  assert "changed" in approved_clipboard_reply("Translate the text from my clipboard and copy the result")
+  for mime in ("text/plain\nx-kde-passwordManagerHint\n", "image/png\n", ""):
+    run.side_effect = [clip_reply(mime)]
+    assert "couldn't read" in approved_clipboard_reply(transform)
+  run.reset_mock()
+  list(clip_brain.stream_reply(transform, [], cancel_check=lambda: True))
+  list(PreferredVoiceBrain("pi", allow_desktop_actions=False).stream_reply(transform, []))
+  run.assert_not_called()
+with patch.object(DefaultAgentBrain, "stream_reply", return_value=iter(["It doubles a number."])), \
+     patch("omarchy_voice.brain._run_quiet", side_effect=read_copy):
+  assert approved_clipboard_reply("Explain the function from my clipboard") == "It doubles a number."
+for invalid in ("", "```py\nincomplete", "```\none\n```\n```\ntwo\n```", "```\n```\nintro\n```py\ncode\n```"):
+  with patch.object(DefaultAgentBrain, "stream_reply", return_value=iter([invalid])), \
+       patch("omarchy_voice.brain._run_quiet", side_effect=read_copy):
+    assert "unchanged" in approved_clipboard_reply(transform)
 
 # Computer requests go to a running local model first, and what it reads off the screen stays with it.
 computer_status = {"models": {"glimmer": {"unit": "active", "endpoint": "http://127.0.0.1:11435/v1"}}}

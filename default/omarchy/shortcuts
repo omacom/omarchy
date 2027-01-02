@@ -44,6 +44,7 @@ ipc notifications.keyboard
 ipc notifications.showHistory
 ipc notifications.toggleDnd
 ipc omarchy.dock.apps
+ipc voice.clearScratchpad
 panelAt right:1
 panelAt right:2
 panelAt right:3

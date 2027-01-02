@@ -94,6 +94,7 @@ expect_binding $'global\tomarchy:panelAt.right:1\tlisted panel_at' "a listed pos
 expect_binding $'exec\tomarchy-shell -q shell togglePanelAt \'left\' \'9\'\tunlisted panel_at' "an unlisted positional bar panel falls back to omarchy-shell"
 expect_binding $'global\tomarchy:ipc.notifications.keyboard\tControl notifications with the keyboard' "Super+Ctrl+comma reaches notifications.keyboard as a global shortcut"
 expect_binding $'global\tomarchy:ipc.notifications.toggleDnd\tToggle silencing notifications' "Super+Ctrl+Alt+comma reaches notifications.toggleDnd as a global shortcut"
+expect_binding $'global\tomarchy:ipc.voice.clearScratchpad\tClear Omi drawings' "Super+Alt+D clears the scratchpad without starting Omi"
 pass "shell bindings use global shortcuts only for what the shell registers"
 
 # Every default binding that toggles a listed route or panel goes through its
@@ -110,7 +111,7 @@ while IFS= read -r line; do
   [[ -z $line || $line == \#* ]] && continue
   [[ $line =~ ^(menu|panel|panelAt|audio|brightness|ipc)\ [^[:space:]]+$ ]] || fail "shortcuts lines are a kind and a target: $line"
   if [[ $line == ipc\ * ]]; then
-    [[ $line =~ ^ipc\ (media|notifications|omarchy\.dock)\.[A-Za-z]+$ ]] || fail "ipc shortcuts name a mapped target and method: $line"
+    [[ $line =~ ^ipc\ (media|notifications|omarchy\.dock|voice)\.[A-Za-z]+$ ]] || fail "ipc shortcuts name a mapped target and method: $line"
   elif [[ $line == panelAt\ * ]]; then
     [[ $line =~ ^panelAt\ (left|center|right):[1-9][0-9]*$ ]] || fail "panelAt shortcuts name a bar section and 1-based position: $line"
   fi

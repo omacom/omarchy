@@ -220,7 +220,10 @@ Item {
   onSpeakingChanged: root.repaintRequested()
   onPhaseColorChanged: root.repaintRequested()
   onGlowCoreChanged: root.repaintRequested()
-  onOpenedChanged: if (root.opened) root.repaintRequested()
+  onOpenedChanged: {
+    if (root.opened) root.repaintRequested()
+    else pad.items = []
+  }
   onMistChanged: root.repaintRequested()
 
   function applyState(payloadJson) {
@@ -302,8 +305,24 @@ Item {
     printErrors: false
   }
 
+  Scratchpad {
+    id: pad
+    shown: root.opened && !root.confirmation && !root.shell?.sessionLocked
+  }
+
   ShellIpc {
     target: "voice"
+    function scratchpad(payloadJson: string): string {
+      if (!root.opened || root.shell?.sessionLocked) return JSON.stringify({error: "Omi is closed"})
+      return pad.apply(payloadJson)
+    }
+    function clearScratchpad(): string {
+      return pad.apply('{"action":"clear"}')
+    }
+    function resetScratchpad(): string {
+      pad.items = []
+      return "ok"
+    }
     function refresh(): string {
       root.refreshFromFile()
       return "ok"
