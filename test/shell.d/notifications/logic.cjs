@@ -310,6 +310,11 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.equal(Icons.entryByName(entries, 'Missing'), null)
   assert.equal(Icons.entryByName(entries, ''), null)
   assert.equal(Icons.entryByName(null, 'Claude'), null)
+  for (const photo of ['file:///home/me/.cache/camera/door.jpg', 'image://qsimage/3/1'])
+    assert.ok(Icons.mayBePhoto(photo), photo)
+  for (const icon of ['', 'file:///usr/share/icons/hicolor/512x512/apps/app.png', 'file:///usr/share/pixmaps/app.png',
+                      'file:///opt/app/logo.svg'])
+    assert.ok(!Icons.mayBePhoto(icon), icon)
   // One-colour icons go by their freedesktop name, as a theme name or a file.
   for (const mono of ['image://icon/audio-volume-high-symbolic', 'file:///usr/share/icons/Adwaita/symbolic/apps/x.svg',
                       'file:///icons/signal-symbolic.svg', 'image://icon/x-symbolic?fallback=y'])
@@ -528,7 +533,7 @@ function newCapacityScope() {
   const later = []
   const s = {
     toasts, refs: {}, parked: {}, replayCount: 6, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
-    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, pendingSizes: {}, layoutRevision: 0,
+    maxLiveNotifications: 100, heights: {}, widths: {}, pictures: {}, fresh: {}, leaving: {}, departures: {}, pendingSizes: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
@@ -681,6 +686,17 @@ for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from
   desktop.expectNoFocusChange()
   desktop.markUrgent(work)
   desktop.expectFocusOn(work)
+}
+
+{ // A closing card keeps every value the scene draws, or its last frames read undefined.
+  const s = newCapacityScope()
+  s.admit(s.fakeNotification(1))
+  const key = s.toasts.get(0).key
+  const drawn = { y: 0, scale: 1, opacity: 1, height: 300, picture: 200, width: 380 }
+  s.snapshot = () => ({ [key]: drawn })
+  s.closeToast(key, 'dismissed')
+  for (const what of Object.keys(drawn)) assert.equal(typeof s.departures[key][what], 'number', what)
+  assert.equal(s.departures[key].picture, 200)
 }
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
@@ -1017,7 +1033,7 @@ for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from
   s.admit(other, ...[1, 2, 3, 4, 5].map(id => s.fakeNotification(id, 'Card ' + id)))
   Object.assign(s, { Layout, gap: 6, atBottom: false, marginsFor: () => ({ top: 10, right: 10 }),
     Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, keyboardMode: true, keyboardRejected: {} })
-  runIn(s, 'layoutWith', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
+  runIn(s, 'layoutWith', 'deckRoom', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
   for (const row of s.toasts.rows) s.heights[row.key] = 100
   Object.defineProperty(s, 'layout', { get: () => s.layoutWith(true, s.openDeck) })
   s.selectCard = key => { s.keyboardKey = key; s.openDeck = Layout.groupKeyFor(s.toasts.get(s.rowIndexFor(key))) }
@@ -1624,7 +1640,7 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
     settled() {},
     keepSelectionInReach() {},
   })
-  runIn(s, 'at', 'layoutWith', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes')
+  runIn(s, 'at', 'layoutWith', 'deckRoom', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes')
   let notifyingPlacements = false, reentrantReads = 0, rev = 0, retargetCalls = 0
   const baseRetarget = s.retarget
   s.retarget = function(...args) { retargetCalls++; return baseRetarget.apply(this, args) }
@@ -1728,6 +1744,41 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(retargetCalls, beforeLeavingFlush, 'a queued size does not move the deck during departure')
 }
 
+{ // A photo read late moves an open deck in one deferred step, and a collapsed one not at all.
+  const s = newCapacityScope()
+  let moves = 0
+  Object.assign(s, { expanded: false, jumpedSinceMove: false, keyboardKey: '', sceneRun: { running: false },
+                     commit(change) { moves++; change() }, land() { moves++ } })
+  runIn(s, 'queueSize', 'flushSizes', 'applySizes')
+  s.admit(s.fakeNotification(1, 'Photo'))
+  const key = s.keyForOriginal(1)
+  s.widths[key] = 380
+  s.heights[key] = 58
+  const photo = height => ({ width: 380, height, rest: 58, bar: 0 })
+  moves = 0
+
+  s.queueSize(key, 380, 58, photo(200))
+  s.drainCallLater()
+  assert.equal(s.pictures[key].height, 200, 'a collapsed deck still learns the size')
+  assert.equal(moves, 0, 'a collapsed deck shows no photo, so nothing moves')
+
+  s.expanded = true
+  s.queueSize(key, 380, 58, photo(285))
+  assert.equal(moves, 0, 'the deck never moves inside the update that measured the photo')
+  s.queueSize(key, 380, 90, photo(285))
+  s.drainCallLater()
+  assert.equal(s.pictures[key].height, 285)
+  assert.equal(s.heights[key], 90)
+  assert.equal(moves, 1, 'photo and card size land in one move')
+  s.queueSize(key, 380, 90, photo(285))
+  s.drainCallLater()
+  assert.equal(moves, 1, 'an unchanged photo moves nothing')
+  s.queueSize(key, 380, 90, photo(200))
+  s.drainCallLater()
+  assert.equal(s.pictures[key].height, 200)
+  assert.equal(moves, 2, 'a photo alone moves an open deck')
+}
+
 { // Ending a hover during dismissal still supplies the size if the card comes back.
   const s = newCapacityScope()
   Object.assign(s, { expanded: false, jumpedSinceMove: false, sceneRun: { running: false } })
@@ -1749,6 +1800,32 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   s.drainCallLater()
   assert.ok(!s.leaving[key], 'the replacement revives the card at the same key')
   assert.equal(s.widths[key], 232, 'the revived card uses its unhovered width')
+}
+
+{ // Pictures in an open deck: the newest cards show theirs while the whole deck
+  // still fits, and pointing at a card (its buttons appear) changes nothing.
+  const rows = ['a1', 'a2', 'a3', 'a4'].map(key => ({ key, groupKey: 'camera' })).concat({ key: 'b1', groupKey: 'chat' })
+  const sizes = { a1: 200, a2: 0, a3: 200, a4: 100, b1: 200 }
+  const heights = { a1: 60, a2: 60, a3: 60, a4: 60, b1: 60 }
+  const compute = (room, opts) => Layout.compute(rows, { expanded: true, openDeck: 'camera', gap: 10, deckGap: 10, room,
+    heightOf: k => heights[k], widthOf: k => k === 'a1' ? 200 : 380, pictureOf: k => ({ width: 380, height: sizes[k], rest: 60, bar: k === 'a1' ? 40 : 0 }), ...opts })
+  const shown = laid => rows.map(row => laid.placements[row.key].picture)
+  // The cards alone take 340, and one bar of buttons is always allowed for.
+  assert.deepEqual(shown(compute(880)), [200, 0, 200, 100, 0])
+  assert.deepEqual(shown(compute(879)), [200, 0, 200, 0, 0])
+  assert.deepEqual(shown(compute(779)), [200, 0, 0, 0, 0], 'an older picture never takes the place of a newer one')
+  assert.deepEqual(shown(compute(579)), [0, 0, 0, 0, 0])
+  assert.deepEqual(shown(compute(Infinity, { expanded: false })), [0, 0, 0, 0, 0], 'a collapsed deck shows none')
+
+  const open = compute(880)
+  assert.equal(open.placements.a1.height, 260)
+  assert.equal(open.placements.a2.y, 270)
+  assert.equal(open.height, 840)
+  assert.equal(open.placements.a1.width, 380, 'a card hugging its text widens for its picture')
+  assert.equal(compute(579).placements.a1.width, 200)
+  heights.a1 = 100
+  assert.deepEqual(shown(compute(880)), [200, 0, 200, 100, 0], 'buttons on a card take no picture away')
+  assert.equal(compute(880).height, 880)
 }
 
 { // Dismissing by summary cancels held and queued cards as well as visible ones,

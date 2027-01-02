@@ -240,6 +240,7 @@ Item {
 
   property var heights: ({})       // key -> measured card height
   property var widths: ({})        // key -> measured card width
+  property var pictures: ({})      // key -> what Layout.pictures() asks of a card
   property int layoutRevision: 0
   // Cards that arrived since the deck last opened or closed. Once still, they
   // settle into their measured height at once (a late icon, a re-wrap) instead
@@ -374,12 +375,15 @@ Item {
     if (at < 0) return false
     var place = layoutWith(true, Layout.groupKeyFor(toasts.get(at))).placements[key]
     if (!place || place.hidden) return false
-    var screen = null
+    return place.y + (place.height || Style.space(58)) <= deckRoom()
+  }
+
+  // How far down the deck can reach on its screen.
+  function deckRoom() {
     for (var s = 0; s < Quickshell.screens.length; s++)
-      if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
-    if (!screen) return true
-    var room = screen.height - (atBottom ? marginsFor(targetDisplayName).bottom : marginsFor(targetDisplayName).top) - gap
-    return place.y + (place.height || Style.space(58)) <= room
+      if (String(Quickshell.screens[s].name) === targetDisplayName)
+        return Quickshell.screens[s].height - (atBottom ? marginsFor(targetDisplayName).bottom : marginsFor(targetDisplayName).top) - gap
+    return Infinity
   }
 
   // Past cards that do not fit: the rest of a long deck can be out of reach
@@ -457,13 +461,14 @@ Item {
   property var pendingSizes: ({})
   property bool jumpedSinceMove: false
 
-  function queueSize(key, w, h) {
+  function queueSize(key, w, h, picture) {
     if (key === arriving) {
       if (Math.abs((widths[key] || 0) - w) >= 0.5) widths[key] = w
       if (Math.abs((heights[key] || 0) - h) >= 0.5) heights[key] = h
+      pictures[key] = picture
       return
     }
-    pendingSizes[key] = { width: w, height: h }
+    pendingSizes[key] = { width: w, height: h, picture: picture }
     Qt.callLater(flushSizes)
   }
 
@@ -475,7 +480,7 @@ Item {
       if (!liveKeys[key]) continue
       // A sender can revive a leaving card without changing its size again.
       if (leaving[key]) pendingSizes[key] = queued[key]
-      else entries.push({ key: key, w: queued[key].width, h: queued[key].height })
+      else entries.push({ key: key, w: queued[key].width, h: queued[key].height, picture: queued[key].picture })
     }
     applySizes(entries, instant)
     jumpedSinceMove = false
@@ -487,8 +492,14 @@ Item {
       var e = entries[i], key = e.key
       var dw = Math.abs((widths[key] || 0) - e.w) >= 0.5
       var dh = Math.abs((heights[key] || 0) - e.h) >= 0.5
-      if (!dw && !dh) continue
-      updates.push({ key: key, w: e.w, h: e.h, dw: dw, dh: dh })
+      var dp = JSON.stringify(pictures[key]) !== JSON.stringify(e.picture)
+      // Only an open deck shows pictures, so only that one moves for a new one.
+      if (dp && !expanded) {
+        pictures[key] = e.picture
+        dp = false
+      }
+      if (!dw && !dh && !dp) continue
+      updates.push({ key: key, w: e.w, h: e.h, picture: e.picture, dw: dw, dh: dh, dp: dp })
       if (!fresh[key]) allFresh = false
       if (dh && key === keyboardKey) checkKeyboard = true
     }
@@ -497,6 +508,7 @@ Item {
       for (var j = 0; j < updates.length; j++) {
         if (updates[j].dw) widths[updates[j].key] = updates[j].w
         if (updates[j].dh) heights[updates[j].key] = updates[j].h
+        if (updates[j].dp) pictures[updates[j].key] = updates[j].picture
       }
       land()
     } else {
@@ -504,6 +516,7 @@ Item {
         for (var k = 0; k < updates.length; k++) {
           if (updates[k].dw) service.widths[updates[k].key] = updates[k].w
           if (updates[k].dh) service.heights[updates[k].key] = updates[k].h
+          if (updates[k].dp) service.pictures[updates[k].key] = updates[k].picture
         }
       })
     }
@@ -562,6 +575,7 @@ Item {
     for (var key in placements)
       snap[key] = { y: at(key, "y"), scale: at(key, "scale"),
                     opacity: at(key, "opacity"), height: at(key, "height"),
+                    picture: at(key, "picture"),
                     width: at(key, "width") }
     return snap
   }
@@ -619,7 +633,9 @@ Item {
       openDeck: deckKey,
       gap: gap,
       deckGap: Style.space(11),
+      room: deckRoom(),
       heightOf: function(key) { return service.heights[key] || Style.space(58) },
+      pictureOf: function(key) { return service.pictures[key] },
       widthOf: function(key) { return (service.widths && service.widths[key]) || service.notificationWidth }
     })
   }
@@ -966,7 +982,7 @@ Item {
       // the way up. Its text goes first, or it would read through them; the
       // last card keeps its words, with nothing to cover it.
       gone[keys[j]] = { y: from.y - travel, scale: from.scale, opacity: 0,
-                        height: from.height, width: from.width,
+                        height: from.height, picture: from.picture, width: from.width,
                         z: 0, front: staying === 0, hidden: place ? place.hidden === true : true,
                         leaving: true, until: Date.now() + Style.duration(leaveDuration) }
     }
@@ -1019,6 +1035,7 @@ Item {
     release(key, reason)
     delete heights[key]
     delete widths[key]
+    delete pictures[key]
     delete fresh[key]
     // A placeholder (the empty-history notice) was never recorded.
     if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
@@ -1988,11 +2005,13 @@ Item {
 
               drawnWidth: service.at(model.key, "width") || targetWidth
               drawnHeight: service.at(model.key, "height")
+              drawnPicture: service.at(model.key, "picture")
               // A hidden output collapses child visibility; its measurements
               // must not overwrite the visible deck's sizes.
-              onTargetWidthChanged: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight)
-              onTargetHeightChanged: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight)
-              Component.onCompleted: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight)
+              onTargetWidthChanged: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight, pictureSize)
+              onTargetHeightChanged: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight, pictureSize)
+              onPictureSizeChanged: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight, pictureSize)
+              Component.onCompleted: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight, pictureSize)
 
               // Re-report this display's clamped size when the deck moves here
               // (e.g. after unplugging a wider display).
@@ -2000,7 +2019,7 @@ Item {
                 target: surface
                 function onShowingNotificationsChanged() {
                   if (surface.showingNotifications)
-                    service.queueSize(toastCard.model.key, toastCard.targetWidth, toastCard.targetHeight)
+                    service.queueSize(toastCard.model.key, toastCard.targetWidth, toastCard.targetHeight, toastCard.pictureSize)
                 }
               }
 
