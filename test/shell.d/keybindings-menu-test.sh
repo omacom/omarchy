@@ -628,3 +628,23 @@ output=$(lua_scan) || fail "Lua bind scan ends an indexed walk over a stub colle
 [[ $output != *"lua bind scan failed"* ]] || fail "Lua bind scan does not abort on an indexed walk over a stub collection ($output)"
 grep -qF $'64\tKeybindings menu\tK\texec\tomarchy-menu keybindings' <<<"$output" || fail "Lua bind scan reports binds declared after an indexed walk (got: $output)"
 pass "Lua bind scan ends an indexed walk over a stub collection and keeps the binds after it"
+
+# Listing a held key must not consume the marker used by push-to-talk.
+echo 'o.bind_hold("F9", "Start hold", "start-cmd", "Stop hold", "stop-cmd")' >>"$home/.config/hypr/bindings.lua"
+stub_hyprctl <<BINDS
+$(lua_bind 0 "F9" "Start hold")
+BINDS
+mkdir -p "$tmpdir/runtime/hypr/test-instance"
+marker="$tmpdir/runtime/hypr/test-instance/omarchy-held-F9"
+touch "$marker"
+printed=$(env -i PATH="$stub_bin:$ROOT/bin:$PATH" HOME="$home" OMARCHY_PATH="$ROOT" \
+  XDG_RUNTIME_DIR="$tmpdir/runtime" HYPRLAND_INSTANCE_SIGNATURE=test-instance \
+  bash "$menu" --print) || fail "printing bindings succeeds"
+[[ $printed == *F9* ]] || fail "printing bindings lists the held key"
+[[ -f $marker ]] || fail "printing bindings leaves the active hold marker in place"
+pass "printing bindings lists a held key without clearing its marker"
+
+help=$(env -i PATH="$ROOT/bin:$PATH" HOME="$home" OMARCHY_PATH="$ROOT" \
+  OMARCHY_SYSTEM_BIN_DIR="" "$ROOT/bin/omarchy" menu keybindings --help) || fail "showing keybindings help succeeds"
+[[ $help == *"[--print|-p]"* ]] || fail "keybindings help lists both print flags"
+pass "keybindings help lists both print flags"

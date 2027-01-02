@@ -1,6 +1,7 @@
 #!/bin/bash
 
-# omarchy:summary=Display Hyprland keybindings defined in your configuration using an interactive search menu.
+# omarchy:summary=Search Hyprland keybindings or print them as text
+# omarchy:args=[--print|-p]
 
 # `hyprctl binds` cannot say what a Lua bind runs: Hyprland 0.56 reports it as
 # dispatcher __lua, 0.57 as HL.Dispatcher(<name>) or function: 0x... with a
@@ -150,7 +151,9 @@ build_lua_bind_cache() {
     # A config the stub cannot satisfy must not leave a runaway lua behind after
     # the menu closes, so the scan is time-boxed. -E keeps LUA_INIT and LUA_PATH
     # from the environment out of the scan, which loads the user's config.
-    timeout 10 lua -E - <<'LUA'
+    # bind_hold treats the live instance ID as a compositor reload and
+    # clears the marker of a key that is still held during the scan.
+    HYPRLAND_INSTANCE_SIGNATURE= timeout 10 lua -E - <<'LUA'
 local modifiers = { SHIFT = 1, CTRL = 4, CONTROL = 4, ALT = 8, SUPER = 64 }
 
 local function split_keys(keys)
