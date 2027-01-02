@@ -26,9 +26,11 @@ source_file() {
   fi
 }
 
-# What the shell shows when the theme in use sets some of it.
+# A widget preset can overlay the bar even when the theme sets no shell keys.
+# An empty THEME_LAYOUT deliberately bypasses both for a reset.
 themed_config() {
-  [[ -f $THEME_LAYOUT ]] && omarchy-shell shell listShellConfig 2>/dev/null
+  [[ -f $THEME_LAYOUT || ( -n $THEME_LAYOUT && -s $CONFIG_FILE && $(<"$CONFIG_FILE") == *'"barLayout"'* ) ]] &&
+    omarchy-shell shell listShellConfig 2>/dev/null
 }
 
 # With no shell running it is the file alone, for reading and for changing.

@@ -3354,6 +3354,13 @@ Item {
       width: host.widgetWidth
       height: host.widgetHeight
       opacity: host.dragSource ? 0.22 : 1.0
+      // A compiled component can still fail at creation. Let the loader
+      // finish before falling back, since that can remove this very slot.
+      onStatusChanged: if (status === Loader.Error) Qt.callLater(reportFailure)
+      function reportFailure() {
+        if (active && status === Loader.Error && root.pluginRegistry?.pluginLoadFailed)
+          root.pluginRegistry.pluginLoadFailed(host.pluginApiId, "could not create bar widget")
+      }
       onLoaded: {
         host.injectProps()
         Qt.callLater(host.injectProps)

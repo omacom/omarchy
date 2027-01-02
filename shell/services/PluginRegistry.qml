@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import "BarPreset.js" as BarPreset
 
 // Instance, not a singleton — see BarWidgetRegistry for rationale.
 QtObject {
@@ -22,6 +23,7 @@ QtObject {
   // without owning file IO itself. shellConfigProvider returns the current
   // effective shell config; shellConfigMutator takes a function that receives
   // a deep-cloned config it can mutate in place and persists the result.
+  // Pass "own" to change the saved config underneath a theme or preset.
   property var shellConfigProvider: null
   property var shellConfigMutator: null
 
@@ -86,6 +88,10 @@ QtObject {
         return null
       }
     }
+    if (manifest.barLayout !== undefined && !BarPreset.valid(manifest)) {
+      console.warn("PluginRegistry: invalid barLayout at " + sourcePath)
+      return null
+    }
     // Every entry point must be a relative path inside the plugin's source
     // directory. Reject the whole manifest if an entry point escapes it.
     for (var key in manifest.entryPoints) {
@@ -144,7 +150,7 @@ QtObject {
   // Enabled = the plugin id is referenced somewhere in shell.json. That can
   // be either the active bar option in `bar.id`, a layout entry inside
   // `bar.layout.*` (bar widgets), or a top-level entry in `plugins[]` (panels,
-  // overlays, services).
+  // overlays, services and widgets with a theme preset).
   //
   // Special cases (implicitly always enabled, no shell.json entry needed):
   //   - the built-in bar option (`omarchy.bar`) is active when `bar.id` is
@@ -167,6 +173,8 @@ QtObject {
         return selectedBar === key
       }
       if (isDisabled(config, key)) return false
+      // A slot from before a widget offered a preset must not start its service.
+      if (manifest.barLayout) return presetEnabled(key)
       if (manifest.__isFirstParty) return true
     }
     return findEntryLocation(config, key).found
@@ -198,6 +206,46 @@ QtObject {
   function inBar(id) {
     var config = shellConfigProvider ? shellConfigProvider() : null
     return findEntryLocation(config, id).kind === "bar"
+  }
+
+  // The slot comes and goes with the theme. Pin the theme at enable time so
+  // updating an installed widget cannot silently opt another theme in.
+  function presetEnabled(id) {
+    var config = shellConfigProvider ? shellConfigProvider() : null
+    return Array.isArray(config?.plugins) && config.plugins.some(function(entry) {
+      return entry?.id === id && !!entry.barLayout
+    })
+  }
+
+  function setPreset(id, theme, placement) {
+    if (theme && placement && Object.keys(placement).length) {
+      lastEnableError = "a widget with a bar layout specifies its own placement"
+      return false
+    }
+    var current = shellConfigProvider ? shellConfigProvider() : null
+    var entries = Array.isArray(current?.plugins) ? current.plugins : []
+    for (var entry of entries) {
+      if (theme && entry?.barLayout === theme && entry.id !== id && installedPlugins[entry.id]?.barLayout?.theme === theme) {
+        lastEnableError = entry.id + " already arranges " + theme + ", disable it first"
+        return false
+      }
+    }
+    // The bar being shown can hide the widget's old slots, including when
+    // another preset is active. Enable and disable on the user's own bar.
+    shellConfigMutator(function(config) {
+      if (!Array.isArray(config.plugins)) config.plugins = []
+      var existing = config.plugins.find(function(entry) { return entry?.id === id })
+      if (theme) {
+        removeDisabled(config, id)
+        if (existing) existing.barLayout = theme
+        else config.plugins.push({ id: id, barLayout: theme })
+      } else {
+        BarPreset.disable(config, id)
+      }
+    }, "own")
+    registryRevision++
+    pluginsChanged()
+    return true
   }
 
   // A manifest's "center" means beside the clock, so it lands in centerEnd, as
@@ -515,6 +563,8 @@ QtObject {
       console.warn("PluginRegistry.setEnabled: unknown plugin " + key)
       return false
     }
+    if (manifest?.barLayout || (!value && presetEnabled(key)))
+      return setPreset(key, value ? manifest.barLayout.theme : "", placement)
     var isBarOption = manifest && Array.isArray(manifest.kinds) && manifest.kinds.indexOf("bar") !== -1
     var isBarWidget = manifest && Array.isArray(manifest.kinds) && manifest.kinds.indexOf("bar-widget") !== -1
     var hasNonWidgetKind = manifest && Array.isArray(manifest.kinds)

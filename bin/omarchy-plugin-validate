@@ -108,6 +108,25 @@ for kind_entry_point in \
     || fail "kind '$kind' requires an 'entryPoints.$entry_point' to load"
 done
 
+# A preset can only arrange existing widgets and its own frame. Every other
+# widget goes at the single wildcard, including those added after installation.
+jq -e '
+  def identifier: type == "string" and test("^[A-Za-z0-9_][A-Za-z0-9._+-]*\\z");
+  if has("barLayout") then
+    (.kinds | index("bar-widget") != null and index("bar") == null) and
+    (.barLayout |
+      (.theme | identifier and . == ascii_downcase) and
+      ((has("background") | not) or (.background | IN("none", "glassy", "opaque"))) and
+      ((has("requires") | not) or (.requires | type == "array" and all(.[]; identifier))) and
+      ((has("groups") | not) or (.groups | type == "object" and all(to_entries[]; (.key | identifier) and (.value | identifier)))) and
+      (.layout | type == "object" and
+        all(keys[]; IN("left", "centerBegin", "center", "centerEnd", "right")) and
+        all(.[]; type == "array") and
+        ([.[][]] | all(.[]; . == "*" or . == "@self" or identifier) and
+          (unique | length) == length and index("*") != null and index("@self") != null)))
+  else true end
+' "$MANIFEST" >/dev/null 2>&1 || fail "invalid barLayout: expected a bar widget, theme and sections with unique ids, one @self and one *"
+
 # Refuse any symlink anywhere inside the plugin folder. Symlinks could point a
 # copied plugin back at arbitrary files on disk after it lands in the trusted
 # plugins directory. The .git dir is skipped: installed plugins are git

@@ -91,6 +91,16 @@ grep -qF "'barWidget.defaultSection' must be left, centerBegin, center, centerEn
   || fail "validate explains the default bar widget section contract" "$output"
 pass "validate refuses an invalid default bar widget section"
 
+dir=$(write_plugin frame '["bar-widget"]' '{"barWidget":"Frame.qml"}')
+jq '.barLayout = {theme:"paper",layout:{left:["omarchy.menu","@self"],right:["*"]}}' "$dir/manifest.json" >"$dir/valid"
+cp "$dir/valid" "$dir/manifest.json"
+validate "$dir" >/dev/null || fail "validate accepts a widget with a theme preset"
+for bad in '["*"]' '["@self"]' '["@self","*","*"]' '["@self","*",{"id":"run","exec":"date"}]'; do
+  jq --argjson bad "$bad" '.barLayout.layout = {center:$bad}' "$dir/valid" >"$dir/manifest.json"
+  if validate "$dir" >/dev/null; then fail "validate accepted an invalid preset" "$bad"; fi
+done
+pass "a widget preset needs one frame, one remainder and only id selectors"
+
 # A kind the table does not cover is left alone rather than guessed at, so an
 # unknown kind is not turned into a demand for an entry point nobody reads.
 dir=$(write_plugin "unknown" '["future-thing"]' '{"service": "Entry.qml"}')

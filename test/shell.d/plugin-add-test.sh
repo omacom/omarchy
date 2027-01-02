@@ -115,6 +115,16 @@ for bad in "--section nowhere" "--index first" "--before a --after b" "--section
 done
 pass "plugin add refuses a bad placement before cloning"
 
+jq '.barLayout = {theme:"paper", layout:{center:["@self","*"]}}' "$placed/manifest.json" >"$TMPDIR/frame"
+mv "$TMPDIR/frame" "$placed/manifest.json"
+git -C "$placed" -c user.name=Test -c user.email=test@example.com commit -qam "Offer a theme preset"
+output=$(add_placed --section left --yes) && fail "plugin add accepted a second placement for a preset"
+[[ ! -e $placement_home/.config/omarchy/plugins/acme.placed ]] ||
+  fail "plugin add left a preset installed after rejecting its placement"
+output=$(add_placed --enable --yes) || fail "plugin add enables a preset without a placement" "$output"
+[[ $(<"$enable_log") == "acme.placed" ]] || fail "plugin add supplied a placement for a preset"
+pass "plugin add lets a preset place itself"
+
 # --- URL transport-helper guard -------------------------------------------
 #
 # The guard refuses git transport helpers (`<name>::…`) and option-shaped URLs

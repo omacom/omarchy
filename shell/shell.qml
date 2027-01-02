@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "services/BarPreset.js" as BarPreset
 import "services/ThemeLayout.js" as ThemeLayout
 
 ShellRoot {
@@ -103,6 +104,9 @@ ShellRoot {
   property var ownShellConfig: builtinShellConfig
   property var themeLayout: ({})
   property var themeEdits: ({})
+  property string shownTheme: ""
+  property var barPreset: null
+  property string failedPresetId: ""
   // A migration changes the user's own.
   property bool themeAside: false
   // shell.json has text the shell could not use; persisting would replace it with defaults.
@@ -159,7 +163,16 @@ ShellRoot {
   }
 
   function showShellConfig() {
-    shellConfig = ThemeLayout.lay(ownShellConfig, themeLayout, themeEdits[themeNameFile.text().trim()])
+    shownTheme = themeNameFile.text().trim()
+    var edits = themeEdits[shownTheme]
+    var base = ThemeLayout.lay(ownShellConfig, themeLayout, edits)
+    // Migrations edit the user's own bar. An explicit theme layout and a
+    // replacement bar each take precedence over a widget's suggested order.
+    var withBar = base.bar ? base : Object.assign({ bar: builtinShellConfig.bar }, base)
+    var selected = themeAside || themeLayout.bar?.layout ? null
+      : BarPreset.select(withBar, pluginRegistry.installedPlugins, shownTheme)
+    barPreset = selected && selected.id !== failedPresetId ? selected : null
+    shellConfig = barPreset ? BarPreset.show(barPreset, edits) : base
   }
 
   function parsedObject(text) {
@@ -192,15 +205,30 @@ ShellRoot {
   function persistShellConfig(nextConfig) {
     var payload = JSON.parse(JSON.stringify(nextConfig))
     payload.version = 1
-    if (Object.keys(themeLayout).length > 0) {
-      var name = themeNameFile.text().trim()
-      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout, themeEdits[name])
+    if (barPreset || Object.keys(themeLayout).length > 0) {
+      var name = shownTheme
+      var edits = themeEdits[name] || {}
+      if (barPreset) {
+        var changes = BarPreset.split(payload, barPreset, edits)
+        payload = changes.own
+        edits = changes.edits
+        if (!ownShellConfig.bar && JSON.stringify(payload.bar) === JSON.stringify(builtinShellConfig.bar)) delete payload.bar
+      }
+      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout, edits)
       payload = parts.own
-      themeEdits[name] = parts.edits
-      themeEditsFile.setText(JSON.stringify(themeEdits) + "\n")
+      if (JSON.stringify(parts.edits) !== JSON.stringify(themeEdits[name] || {})) {
+        themeEdits[name] = parts.edits
+        themeEditsFile.setText(JSON.stringify(themeEdits) + "\n")
+      }
     }
+    saveOwnShellConfig(payload)
+  }
+
+  function saveOwnShellConfig(payload) {
+    var onlyPresetEdit = barPreset && JSON.stringify(payload) === JSON.stringify(ownShellConfig)
     ownShellConfig = payload
     showShellConfig()
+    if (onlyPresetEdit) return
     if (userConfigUnreadable) {
       console.warn("shell.json is unreadable, not overwriting it; fix it to save bar changes")
       return
@@ -282,7 +310,12 @@ ShellRoot {
     shell.loadDefaults(defaultsFile.text())
     pluginRegistry.firstPartyDir = shell.firstPartyPluginsDir
     pluginRegistry.shellConfigProvider = function() { return shell.shellConfig }
-    pluginRegistry.shellConfigMutator = function(mutate) { shell.mutateShellConfig(mutate) }
+    pluginRegistry.shellConfigMutator = function(mutate, layer) {
+      if (layer !== "own") return shell.mutateShellConfig(mutate)
+      var copy = Util.cloneJson(shell.ownShellConfig)
+      mutate(copy)
+      shell.saveOwnShellConfig(copy)
+    }
     if (!pluginRegistry.scanning && Object.keys(pluginRegistry.installedPlugins).length === 0) {
       pluginRegistry.rescan()
     }
@@ -1361,6 +1394,9 @@ ShellRoot {
         if (copy.plugins[j] && copy.plugins[j].id === stripped) {
           var pnext = { id: stripped }
           for (var pk in settings) if (pk !== "id") pnext[pk] = settings[pk]
+          // A service in a widget plugin can save settings off its theme.
+          // Its choice of theme belongs to the user who enabled the widget.
+          if (pluginRegistry.installedPlugins[stripped]?.barLayout) pnext.barLayout = copy.plugins[j].barLayout
           if (JSON.stringify(copy.plugins[j]) !== JSON.stringify(pnext)) {
             copy.plugins[j] = pnext
             dirty = true
@@ -1754,6 +1790,7 @@ ShellRoot {
     for (var pluginId in plugins) {
       var manifest = plugins[pluginId]
       if (!manifest || !manifest.kinds || manifest.kinds.indexOf("bar-widget") === -1) continue
+      if (manifest.barLayout && shell.barPreset?.id !== pluginId) continue
       if (!shell.pluginRegistry.isEnabled(pluginId)) continue
 
       var registryKey = String(manifest.id)
@@ -1913,7 +1950,15 @@ ShellRoot {
       console.log("Local plugin changed:", pluginId)
       localPluginReloadTimer.restart()
     }
+    function onPluginLoadFailed(id, error) {
+      if (id !== shell.barPreset?.id) return
+      shell.failedPresetId = id
+      shell.showShellConfig()
+    }
     function onScanFinished() {
+      shell.failedPresetId = ""
+      if (shell.barPreset || (Array.isArray(shell.ownShellConfig.plugins)
+          && shell.ownShellConfig.plugins.some(function(entry) { return entry?.barLayout }))) shell.showShellConfig()
       if (shell.pluginReloadPending) {
         shell.pluginReloadPending = false
         shell.pluginReloading = false
@@ -1957,6 +2002,7 @@ ShellRoot {
       var stillWidget = currentManifest
         && Array.isArray(currentManifest.kinds)
         && currentManifest.kinds.indexOf("bar-widget") !== -1
+        && (!currentManifest.barLayout || shell.barPreset?.id === registryKey)
         && shell.pluginRegistry.isEnabled(registryKey)
         && shell.pluginRegistry.entryPointUrl(currentManifest, "barWidget") === url
       if (pluginWidgetComponents[registryKey] !== token || !stillWidget || shell.pluginReloading) {
@@ -2334,17 +2380,16 @@ ShellRoot {
         var kinds = plugins[id].kinds || []
         var isBarOption = Array.isArray(kinds) && kinds.indexOf("bar") !== -1
         var isBarWidget = Array.isArray(kinds) && kinds.indexOf("bar-widget") !== -1
-        var active = isBarOption && shell.isActiveBarOption(id)
+        var active = (isBarOption && shell.isActiveBarOption(id)) || shell.barPreset?.id === id
         var metadata = plugins[id].omarchy
         var clonedFrom = Util.isPlainObject(metadata) ? String(metadata.clonedFrom || "") : ""
         out.push({
           id: id,
           name: plugins[id].name,
           kinds: kinds,
-          // What `omarchy plugin enable/disable` toggles: for a widget that is
-          // its place in the bar, not whether its component is loadable.
+          // A preset remains enabled even when a different theme is showing.
           enabled: isBarOption ? active
-            : (isBarWidget ? shell.pluginRegistry.inBar(id) : shell.pluginRegistry.isEnabled(id)),
+            : (isBarWidget && !plugins[id].barLayout ? shell.pluginRegistry.inBar(id) : shell.pluginRegistry.isEnabled(id)),
           active: active,
           // A bar has no off, only a successor: you leave one by enabling
           // another, so there is nothing for disable to do to it. Said here so

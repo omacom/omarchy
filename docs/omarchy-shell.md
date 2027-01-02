@@ -87,7 +87,7 @@ working. The username prefix keeps a shared clone from colliding with anyone
 else's. Saving files in any installed plugin reloads its code automatically,
 and removing an active clone switches back to its built-in source.
 
-For a bar widget, on and off means its place in the bar. Everything else is
+For an ordinary bar widget, on and off means its place in the bar. Everything else is
 loaded by default when it is built in, so `shell.json` records only the
 deviation: a third-party plugin you added under `plugins[]`, a built-in you
 switched off under `disabledPlugins[]`. A full bar has no off state: enabling
@@ -103,6 +103,33 @@ section; enabling a full bar replaces the one in use. `omarchy bar` drives the
 bar from the CLI — `use | reset | defaults | position | background | put |
 move | set | get`, with placement flags such as `--section` and `--index`.
 The lower-level IPC methods remain available through `omarchy-shell shell ...`.
+
+### A bar widget with a theme preset
+
+A widget can offer a different arrangement of the built-in bar for one theme. For example, a frame that draws behind the clock could add this top-level field to its `bar-widget` manifest.
+
+```json
+{
+  "barLayout": {
+    "theme": "paper",
+    "background": "none",
+    "requires": ["omarchy.clock"],
+    "layout": {
+      "left": ["omarchy.menu", "omarchy.workspaces"],
+      "center": ["omarchy.clock"],
+      "centerEnd": ["@self"],
+      "right": ["*"]
+    }
+  }
+}
+```
+
+Run `omarchy plugin enable acme.frame` once, on any theme. This records `{ "id": "acme.frame", "barLayout": "paper" }` in `plugins[]`. The shell places the widget only while the theme folder is `paper`. Switching away or disabling the plugin reveals the user's ordinary bar. Changing the theme in a plugin update requires enabling it again. The theme itself cannot enable a plugin or name a QML file.
+
+- Put `@self` where the widget goes and `*` where all remaining widgets go, each exactly once. Other entries are unique widget ids. They move existing widgets with their settings and never add missing ones. A clone follows its source id. The widget can look up the original ids in `settings.layoutSources`. The tray keeps its contents.
+- `background` and `requires` are optional. A missing required widget or a frame the shell cannot compile or create leaves the regular bar in place. A replacement bar or an explicit widget layout in the theme takes precedence. Disable the first preset before enabling a second for the same theme.
+- To keep a drawer together, `"groups": { "acme.drawer": "members" }` reads its member ids from the drawer's `members` setting, an array or a comma-separated string. The drawer determines where the group goes.
+- Placement flags do not apply when enabling a preset. Move widgets on the active bar as usual. The shell remembers the arrangement and changes to settings for this theme and preset, while widgets added to or removed from the ordinary bar still carry through. Dragging the preset widget off the bar disables it.
 
 ## Keeping the clock current
 
@@ -188,7 +215,7 @@ Rules:
    the built-in bar; set it to a plugin whose manifest declares `kind: "bar"`
    to replace the full bar.
 2. Every plugin instance is one entry — `bar.layout.<section>` for
-   bar widgets, `plugins[]` for everything else.
+   ordinary bar widgets, `plugins[]` for theme presets and everything else.
    The sections are `left`, `centerBegin`, `center`, `centerEnd`, `tray`
    and `right`. `tray` is
    drawn inside the tray's drawer, after the app icons, and shows only while

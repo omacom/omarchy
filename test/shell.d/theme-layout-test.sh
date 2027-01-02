@@ -135,6 +135,64 @@ for (let run = 0; run < 2000; run++) {
 }
 strict.deepEqual([own, theme], before, 'nothing is changed in place')
 pass("a theme's layout goes over the user's and comes off again")
+
+// A widget preset arranges a live bar. Switching away must not write that
+// arrangement back, or bring back things removed while another theme was on.
+const preset = requireFromRoot('shell/services/BarPreset.js')
+const frame = {
+  id: 'acme.frame', kinds: ['bar-widget'], entryPoints: { barWidget: 'Frame.qml' },
+  barLayout: {
+    theme: 'paper', background: 'none', requires: ['omarchy.workspaces'],
+    groups: { 'acme.drawer': 'members' },
+    layout: { center: ['omarchy.workspaces', '@self', '*'], right: ['acme.drawer'] }
+  }
+}
+const installed = { 'acme.frame': frame, 'acme.spaces': { omarchy: { clonedFrom: 'omarchy.workspaces' } } }
+const original = {
+  plugins: [{ id: frame.id, barLayout: 'paper' }],
+  bar: { background: 'opaque', layout: {
+    left: [{ id: 'acme.spaces' }, 'acme.audio'], center: [{ id: 'omarchy.clock', format: 'H:mm' }],
+    right: [{ id: 'acme.drawer', members: 'acme.audio' }, { id: 'local.status', exec: 'date' }],
+    tray: ['acme.private']
+  } }
+}
+const baseline = copy(original)
+const choose = config => preset.select(config, installed, 'paper')
+strict.equal(preset.select(original, installed, 'other'), null)
+strict.equal(choose({ ...original, plugins: [] }), null)
+strict.equal(choose({ ...original, bar: { ...original.bar, id: 'acme.replacement' } }), null)
+strict.equal(choose({ ...original, bar: { layout: {} } }), null)
+const selected = choose(original)
+const arranged = copy(preset.show(selected))
+const ids = entries => entries.map(entry => entry.id || entry)
+strict.deepEqual(ids(arranged.bar.layout.center), ['acme.spaces', frame.id, 'omarchy.clock', 'local.status'])
+strict.deepEqual(ids(arranged.bar.layout.right), ['acme.audio', 'acme.drawer'])
+strict.deepEqual(arranged.bar.layout.tray, original.bar.layout.tray)
+strict.equal(arranged.bar.background, 'none')
+arranged.bar.layout.center.unshift(arranged.bar.layout.center.splice(2, 1)[0])
+arranged.bar.layout.center[0].format = 'HH:mm'
+arranged.bar.layout.center.push({ id: 'omarchy.weather' })
+const saved = preset.split(arranged, selected, {})
+strict.deepEqual(saved.own, baseline)
+strict.deepEqual(original, baseline)
+strict.ok(!JSON.stringify(saved.edits).includes('date'))
+const later = copy(original)
+later.bar.layout.right.pop()
+later.bar.layout.left.push('acme.new')
+later.bar.layout.right.push({ id: 'omarchy.weather', location: 'Oslo' })
+const again = preset.show(choose(later), saved.edits)
+strict.deepEqual(ids(again.bar.layout.center), ['omarchy.clock', 'acme.spaces', frame.id, 'omarchy.weather', 'acme.new'])
+strict.equal(again.bar.layout.center[3].location, 'Oslo')
+strict.equal(again.bar.layout.center[0].format, 'HH:mm')
+// Dragging the frame away also retires its old position on the saved bar.
+const upgraded = copy(original)
+upgraded.bar.layout.right.push({ id: frame.id })
+arranged.bar.layout.center = arranged.bar.layout.center.filter(entry => entry.id !== frame.id)
+const removed = preset.split(arranged, choose(upgraded), saved.edits)
+strict.equal(choose(removed.own), null)
+strict.deepEqual(removed.own.bar, baseline.bar)
+strict.equal(upgraded.bar.layout.right.at(-1).id, frame.id)
+pass("a widget's bar preset follows its theme and preserves changes to the user's bar")
 JS
 
 export HOME="$(mktemp -d)"
