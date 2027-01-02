@@ -1,0 +1,818 @@
+#!/bin/bash
+
+# omarchy:summary=Enable or manage TPM-backed on-device passkeys
+# omarchy:args=[--interactive|--active|--disable|status|panel]
+# omarchy:requires-sudo=true
+
+# Secrets live in variables and unnamed pipes; never trace them.
+set +x
+set -euo pipefail
+
+SCRIPT_SELF=$(readlink -e -- "${BASH_SOURCE[0]}")
+SCRIPT_DIR=${SCRIPT_SELF%/*}
+
+# Allow redirecting system paths in non-root unit tests only. When running as
+# real root, all paths stay anchored at the real filesystem root.
+TEST_ROOT=""
+if (( EUID != 0 )) && [[ -n ${OMARCHY_SECURITY_PASSKEYS_TEST_ROOT:-} ]]; then
+  TEST_ROOT=${OMARCHY_SECURITY_PASSKEYS_TEST_ROOT%/}
+fi
+
+OMARCHY_ROOT=${OMARCHY_PATH:-/usr/share/omarchy}
+if (( EUID == 0 )) && [[ -z $TEST_ROOT ]]; then
+  OMARCHY_ROOT=/usr/share/omarchy
+fi
+
+sys_path() {
+  local rel=$1
+  if [[ -n $TEST_ROOT ]]; then
+    printf '%s%s\n' "$TEST_ROOT" "$rel"
+  else
+    printf '%s\n' "$rel"
+  fi
+}
+
+SYSTEMD_DIR=$(sys_path "/etc/systemd/system")
+SYSUSERS_DIR=$(sys_path "/etc/sysusers.d")
+MODULES_DIR=$(sys_path "/etc/modules-load.d")
+CONF_DIR=$(sys_path "/etc/omarchy")
+CONF_FILE="$CONF_DIR/passkeys.conf"
+STATE_DIR=$(sys_path "/var/lib/omarchy-passkeys")
+RUN_DIR=$(sys_path "/run/omarchy-passkeys")
+PRESENCE_SOCK=$(sys_path "/run/omarchy-passkeys-presence/presence.sock")
+
+usage() {
+  echo "Usage: omarchy-security-passkeys [--interactive|--active|--disable [--wipe]|status|panel]" >&2
+  exit 2
+}
+
+find_core_bin() {
+  if [[ -n $TEST_ROOT ]]; then
+    if [[ -n ${OMARCHY_PASSKEYS_CORE_BIN:-} && -x $OMARCHY_PASSKEYS_CORE_BIN ]]; then
+      printf '%s\n' "$OMARCHY_PASSKEYS_CORE_BIN"
+      return 0
+    fi
+    if command -v omarchy-passkeys-core >/dev/null 2>&1; then
+      command -v omarchy-passkeys-core
+      return 0
+    fi
+  fi
+  if (( EUID == 0 )) && [[ -x /usr/bin/omarchy-passkeys-core ]]; then
+    printf '%s\n' "/usr/bin/omarchy-passkeys-core"
+    return 0
+  fi
+  if [[ -x $SCRIPT_DIR/omarchy-passkeys-core ]]; then
+    printf '%s\n' "$SCRIPT_DIR/omarchy-passkeys-core"
+    return 0
+  fi
+  if command -v omarchy-passkeys-core >/dev/null 2>&1; then
+    command -v omarchy-passkeys-core
+    return 0
+  fi
+  echo "omarchy-passkeys-core binary not found." >&2
+  return 1
+}
+
+run_core() {
+  local core_bin
+  core_bin=$(find_core_bin) || return 1
+  if [[ -n $TEST_ROOT ]]; then
+    OMARCHY_PASSKEYS_CONFIG="$CONF_FILE" \
+      OMARCHY_PASSKEYS_RUN_DIR="$RUN_DIR" \
+      OMARCHY_PASSKEYS_PRESENCE_SOCKET="$PRESENCE_SOCK" \
+      "$core_bin" "$@"
+  else
+    "$core_bin" "$@"
+  fi
+}
+
+has_tpm2_hardware() {
+  if [[ -n $TEST_ROOT ]]; then
+    OMARCHY_TPMRM_CLASS_PATH="${TEST_ROOT}/sys/class/tpmrm" \
+      OMARCHY_DEV_PATH="${TEST_ROOT}/dev" \
+      "$SCRIPT_DIR/omarchy-hw-tpm2" 2>/dev/null
+  else
+    "$SCRIPT_DIR/omarchy-hw-tpm2" 2>/dev/null
+  fi
+}
+
+is_active() {
+  [[ -f $SYSTEMD_DIR/omarchy-passkeysd.service ]] || return 1
+  systemctl -q is-enabled omarchy-passkeysd.service 2>/dev/null ||
+    systemctl -q is-active omarchy-passkeysd.service 2>/dev/null
+}
+
+target_user() {
+  if (( EUID == 0 )) && [[ -n ${PKEXEC_UID:-} ]]; then
+    id -nu "$PKEXEC_UID"
+  elif (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    printf '%s\n' "$SUDO_USER"
+  else
+    printf '%s\n' "${USER:-$(id -un)}"
+  fi
+}
+
+target_uid() {
+  local user uid
+  if (( EUID == 0 )) && [[ -n ${PKEXEC_UID:-} ]]; then
+    uid=$PKEXEC_UID
+  elif (( EUID == 0 )) && [[ -n ${SUDO_UID:-} && ${SUDO_USER:-root} != "root" ]]; then
+    uid=$SUDO_UID
+  else
+    user=$(target_user)
+    uid=$(id -u "$user")
+  fi
+  if [[ ! $uid =~ ^[0-9]+$ ]]; then
+    echo "Could not resolve numeric user ID." >&2
+    return 1
+  fi
+  printf '%s\n' "$uid"
+}
+
+ensure_sudo() {
+  if [[ -z $TEST_ROOT ]] && (( EUID != 0 )); then
+    sudo -v
+  fi
+}
+
+assert_safe_dir() {
+  local dir=$1 cur="" part
+  local -a parts
+  IFS=/ read -ra parts <<<"${dir#/}"
+  for part in "${parts[@]}"; do
+    [[ -n $part ]] || continue
+    cur+="/$part"
+    if [[ -L $cur ]]; then
+      echo "Refusing symlinked path component: $cur" >&2
+      return 1
+    fi
+  done
+  mkdir -p -- "$dir" || return 1
+  [[ -d $dir && ! -L $dir ]]
+}
+
+atomic_write_text() {
+  local dest=$1 content=$2 mode=$3 dir tmp
+  dir=${dest%/*}
+  assert_safe_dir "$dir" || return 1
+  if [[ -L $dest ]]; then
+    echo "Refusing symlink destination: $dest" >&2
+    return 1
+  fi
+  tmp=$(mktemp "${dir}/.${dest##*/}.XXXXXX") || return 1
+  if ! printf '%s' "$content" >"$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  if ! chmod "$mode" -- "$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  if (( EUID == 0 )) && [[ -z $TEST_ROOT ]]; then
+    if ! chown 0:0 -- "$tmp"; then
+      rm -f -- "$tmp"
+      return 1
+    fi
+  fi
+  if ! mv -Tf -- "$tmp" "$dest"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+}
+
+atomic_install_template() {
+  local rel=$1 dest=$2 mode=$3 src
+  src="${OMARCHY_ROOT}/${rel}"
+  if [[ ! -f $src || -L $src ]]; then
+    echo "Missing or symlinked template: $src" >&2
+    return 1
+  fi
+  local dir tmp
+  dir=${dest%/*}
+  assert_safe_dir "$dir" || return 1
+  if [[ -L $dest ]]; then
+    echo "Refusing symlink destination: $dest" >&2
+    return 1
+  fi
+  tmp=$(mktemp "${dir}/.${dest##*/}.XXXXXX") || return 1
+  if ! cat -- "$src" >"$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  if ! chmod "$mode" -- "$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  if (( EUID == 0 )) && [[ -z $TEST_ROOT ]]; then
+    if ! chown 0:0 -- "$tmp"; then
+      rm -f -- "$tmp"
+      return 1
+    fi
+  fi
+  if ! mv -Tf -- "$tmp" "$dest"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+}
+
+remove_installed_file() {
+  local path=$1 dir
+  dir=${path%/*}
+  if [[ -L $dir ]]; then
+    echo "Refusing symlinked parent directory: $dir" >&2
+    return 1
+  fi
+  if [[ -L $path ]]; then
+    echo "Refusing to follow symlink at: $path" >&2
+    return 1
+  fi
+  if [[ -e $path ]]; then
+    rm -f -- "$path" || return 1
+  fi
+}
+
+seed_config_user() {
+  local uid=$1 existing="" body key val found_users=0
+  local -a lines=()
+  assert_safe_dir "$CONF_DIR" || return 1
+  if [[ -L $CONF_FILE ]]; then
+    echo "Refusing symlink config file: $CONF_FILE" >&2
+    return 1
+  fi
+
+  if [[ ! -e $CONF_FILE ]]; then
+    local initial
+    printf -v initial '# Omarchy Passkeys configuration\nusers = %s\n# Physical keyboard combo to confirm (2-4 keys)\n# confirm_keys = leftctrl+rightctrl\n# TPM wrong-PIN attempts reserved for LUKS boot unlock (auto = min(2, maxAuthFail-1))\n# da_reserve = auto\n' "$uid"
+    atomic_write_text "$CONF_FILE" "$initial" 0644
+    return $?
+  fi
+
+  if [[ ! -f $CONF_FILE ]]; then
+    echo "Refusing non-regular config path: $CONF_FILE" >&2
+    return 1
+  fi
+
+  existing=$(<"$CONF_FILE")
+  local line token have_uid=0 new_val
+  local -a tokens=()
+  while IFS= read -r line || [[ -n $line ]]; do
+    body=${line%%#*}
+    if [[ $body == *=* ]]; then
+      key=${body%%=*}
+      key=${key#"${key%%[![:space:]]*}"}
+      key=${key%"${key##*[![:space:]]}"}
+      if [[ $key == "users" ]]; then
+        if (( ! found_users )); then
+          val=${body#*=}
+          IFS=', ' read -ra tokens <<<"$val"
+          new_val=""
+          have_uid=0
+          for token in "${tokens[@]}"; do
+            [[ -n $token ]] || continue
+            if [[ $token == "$uid" ]]; then
+              have_uid=1
+            fi
+            new_val+="${new_val:+, }${token}"
+          done
+          if (( ! have_uid )); then
+            new_val+="${new_val:+, }${uid}"
+          fi
+          lines+=("users = ${new_val}")
+          found_users=1
+        fi
+        continue
+      fi
+    fi
+    lines+=("$line")
+  done <<<"$existing"
+
+  if (( ! found_users )); then
+    lines=("users = ${uid}" "${lines[@]}")
+  fi
+
+  local out=""
+  for line in "${lines[@]}"; do
+    out+="${line}"$'\n'
+  done
+  atomic_write_text "$CONF_FILE" "$out" 0644
+}
+
+enable_passkeys() {
+  if ! has_tpm2_hardware; then
+    echo "No TPM 2.0 device found (/dev/tpmrm0). Enable TPM 2.0 in firmware setup." >&2
+    return 1
+  fi
+
+  local uid
+  uid=$(target_uid) || return 1
+
+  atomic_install_template "default/modules-load.d/omarchy-passkeys.conf" "$MODULES_DIR/omarchy-passkeys.conf" 0644 || return 1
+  local uhid_dev
+  uhid_dev=$(sys_path "/dev/uhid")
+  if [[ ! -e $uhid_dev ]]; then
+    if ! modprobe uhid; then
+      echo "Could not load uhid kernel module." >&2
+      return 1
+    fi
+  fi
+
+  atomic_install_template "default/sysusers.d/omarchy-passkeys.conf" "$SYSUSERS_DIR/omarchy-passkeys.conf" 0644 || return 1
+  if [[ -n $TEST_ROOT ]]; then
+    systemd-sysusers --root="$TEST_ROOT" "$SYSUSERS_DIR/omarchy-passkeys.conf" || return 1
+  else
+    systemd-sysusers "$SYSUSERS_DIR/omarchy-passkeys.conf" || return 1
+  fi
+
+  atomic_install_template "default/systemd/system/omarchy-passkeys-presence.socket" "$SYSTEMD_DIR/omarchy-passkeys-presence.socket" 0644 || return 1
+  atomic_install_template "default/systemd/system/omarchy-passkeys-presence.service" "$SYSTEMD_DIR/omarchy-passkeys-presence.service" 0644 || return 1
+  atomic_install_template "default/systemd/system/omarchy-passkeysd.service" "$SYSTEMD_DIR/omarchy-passkeysd.service" 0644 || return 1
+
+  seed_config_user "$uid" || return 1
+
+  systemctl daemon-reload || return 1
+  systemctl enable --now omarchy-passkeys-presence.socket || return 1
+  systemctl enable --now omarchy-passkeysd.service || return 1
+  return 0
+}
+
+stop_disable_unit() {
+  local unit=$1
+  if [[ -f $SYSTEMD_DIR/$unit ]] || systemctl -q is-active "$unit" 2>/dev/null || systemctl -q is-enabled "$unit" 2>/dev/null; then
+    systemctl disable --now "$unit" || return 1
+  fi
+  return 0
+}
+
+wipe_vault_if_requested() {
+  local wipe=$1 interactive=$2
+  [[ -e $STATE_DIR ]] || return 0
+  if [[ -L $STATE_DIR ]]; then
+    echo "Refusing symlinked vault directory: $STATE_DIR" >&2
+    return 1
+  fi
+  if [[ -L $STATE_DIR/state.json ]]; then
+    echo "Refusing symlinked vault state file: $STATE_DIR/state.json" >&2
+    return 1
+  fi
+  if [[ ! -f $STATE_DIR/state.json ]]; then
+    return 0
+  fi
+
+  local do_wipe=0
+  if (( wipe )); then
+    do_wipe=1
+  elif (( interactive )) && [[ -t 0 && -t 1 ]]; then
+    if gum confirm "Also delete stored passkeys and PIN in $STATE_DIR? (Cannot be undone)"; then
+      do_wipe=1
+    fi
+  fi
+
+  if (( do_wipe )); then
+    rm -f -- "$STATE_DIR/state.json" || return 1
+    rmdir --ignore-fail-on-non-empty -- "$STATE_DIR" 2>/dev/null || true
+  else
+    echo "Stored passkeys preserved in $STATE_DIR (use --disable --wipe to remove them)."
+  fi
+  return 0
+}
+
+disable_passkeys() {
+  local wipe=$1 interactive=${2:-0}
+
+  stop_disable_unit omarchy-passkeysd.service || return 1
+  stop_disable_unit omarchy-passkeys-presence.service || return 1
+  stop_disable_unit omarchy-passkeys-presence.socket || return 1
+
+  remove_installed_file "$SYSTEMD_DIR/omarchy-passkeysd.service" || return 1
+  remove_installed_file "$SYSTEMD_DIR/omarchy-passkeys-presence.service" || return 1
+  remove_installed_file "$SYSTEMD_DIR/omarchy-passkeys-presence.socket" || return 1
+  remove_installed_file "$SYSUSERS_DIR/omarchy-passkeys.conf" || return 1
+  remove_installed_file "$MODULES_DIR/omarchy-passkeys.conf" || return 1
+
+  systemctl daemon-reload || return 1
+
+  wipe_vault_if_requested "$wipe" "$interactive" || return 1
+  return 0
+}
+
+print_guidance() {
+  echo ""
+  echo "Omarchy Passkeys notes:"
+  echo "  - Sites that require authenticatorAttachment: 'platform' (such as Google's"
+  echo "    primary 'Create a passkey' button) refuse virtual security keys by design."
+  echo "    On Google, choose 'Use another device' instead."
+  echo "  - Passkey PIN attempts share the TPM's hardware lockout counter with LUKS"
+  echo "    Disk Lock unlock. Keep your disk recovery key saved offline, and protect"
+  echo "    the TPM lockout hierarchy against root reset when prompted."
+}
+
+run_terminal() {
+  if is_active; then
+    run_core status || true
+    echo ""
+    if gum confirm "Disable Omarchy Passkeys?"; then
+      ensure_sudo
+      if [[ -z $TEST_ROOT ]] && (( EUID != 0 )); then
+        sudo "$SCRIPT_SELF" --disable
+      else
+        disable_passkeys 0 1
+      fi
+      omarchy-shell -q omarchy.passkeys refresh >/dev/null 2>&1 || true
+    fi
+    return 0
+  fi
+
+  if ! has_tpm2_hardware; then
+    echo "No TPM 2.0 device found (/dev/tpmrm0). Enable TPM 2.0 in firmware setup." >&2
+    return 1
+  fi
+
+  echo "Enable TPM-backed virtual FIDO2 passkeys."
+  echo "Browsers see a USB security key whose private keys stay sealed in your TPM."
+  echo ""
+  if ! gum confirm "Enable Omarchy Passkeys?"; then
+    return 0
+  fi
+
+  ensure_sudo
+  if [[ -z $TEST_ROOT ]] && (( EUID != 0 )); then
+    sudo "$SCRIPT_SELF" --enable-only
+  else
+    enable_passkeys
+  fi
+
+  local status_json="" pin_set="false" pin="" again=""
+  if status_json=$(run_core status --json 2>/dev/null); then
+    pin_set=$(jq -r '.authenticator.pinSet // false' <<<"$status_json" 2>/dev/null || printf 'false')
+  fi
+  if [[ $pin_set != "true" ]]; then
+    echo ""
+    echo "Set a PIN for your virtual passkeys (at least 6 characters):"
+    while true; do
+      pin=$(gum input --password --header "New passkey PIN (6+ characters)") || return $?
+      [[ -n $pin ]] || {
+        echo "PIN cannot be empty." >&2
+        continue
+      }
+      again=$(gum input --password --header "Repeat new passkey PIN") || return $?
+      if [[ $pin != "$again" ]]; then
+        pin=""
+        again=""
+        echo "PINs do not match; try again." >&2
+        continue
+      fi
+      again=""
+      if [[ -z $TEST_ROOT ]] && (( EUID != 0 )); then
+        if sudo "$(find_core_bin)" pin set --pin-fd 3 3< <(printf '%s\n' "$pin"); then
+          pin=""
+          break
+        fi
+      else
+        if run_core pin set --pin-fd 3 3< <(printf '%s\n' "$pin"); then
+          pin=""
+          break
+        fi
+      fi
+      pin=""
+    done
+  fi
+
+  run_core status || true
+  omarchy-shell -q omarchy.passkeys refresh >/dev/null 2>&1 || true
+  print_guidance
+}
+
+open_panel() {
+  if [[ -n ${WAYLAND_DISPLAY:-} ]] && [[ $(omarchy-shell omarchy.passkeys open 2>/dev/null || true) == "ok" ]]; then
+    return 0
+  elif [[ -n ${WAYLAND_DISPLAY:-} ]] && [[ ! -t 0 || ! -t 1 ]]; then
+    exec omarchy-launch-floating-terminal-with-presentation omarchy-security-passkeys
+  else
+    run_terminal
+  fi
+}
+
+emit_panel_state() {
+  local has_tpm=false active=false status_json="null"
+  if has_tpm2_hardware; then
+    has_tpm=true
+  fi
+  if is_active; then
+    active=true
+    status_json=$(run_core status --json 2>/dev/null || printf 'null')
+    if ! jq -e . >/dev/null 2>&1 <<<"$status_json"; then
+      status_json="null"
+    fi
+  fi
+  jq -cn \
+    --arg event "${1:-state}" \
+    --argjson hasTpm "$has_tpm" \
+    --argjson active "$active" \
+    --argjson status "$status_json" \
+    '{event: $event, hasTpm: $hasTpm, active: $active, status: $status}'
+}
+
+emit_panel_done() {
+  local cmd=$1 ok=$2 err_msg=${3:-}
+  jq -cn --arg cmd "$cmd" --argjson ok "$ok" --arg error "$err_msg" \
+    '{event: "done", cmd: $cmd, ok: $ok} + (if $error != "" then {error: $error} else {} end)'
+}
+
+PROTECT_PID=""
+PROTECT_ERR=""
+
+cleanup_protect() {
+  local fd
+  if [[ -n ${PROTECT_PROC[1]:-} ]]; then
+    fd=${PROTECT_PROC[1]}
+    exec {fd}>&- 2>/dev/null || true
+  fi
+  if [[ -n ${PROTECT_PROC[0]:-} ]]; then
+    fd=${PROTECT_PROC[0]}
+    exec {fd}<&- 2>/dev/null || true
+  fi
+  if [[ -n $PROTECT_PID ]]; then
+    kill "$PROTECT_PID" 2>/dev/null || true
+    wait "$PROTECT_PID" 2>/dev/null || true
+    PROTECT_PID=""
+  fi
+  if [[ -n $PROTECT_ERR ]]; then
+    rm -f -- "$PROTECT_ERR" 2>/dev/null || true
+    PROTECT_ERR=""
+  fi
+}
+
+validate_pkexec_uid() {
+  if [[ ! ${PKEXEC_UID:-} =~ ^[0-9]+$ ]] || (( PKEXEC_UID == 0 )); then
+    usage
+  fi
+  id -nu "$PKEXEC_UID" >/dev/null 2>&1 || usage
+  SUDO_USER=$(id -nu "$PKEXEC_UID")
+  export SUDO_USER
+}
+
+run_panel() {
+  if (( EUID == 0 )); then
+    # pkexec clears environment; root runs packaged binaries only unless running under non-root test root.
+    if [[ -z $TEST_ROOT ]]; then
+      export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+      export OMARCHY_PATH=/usr/share/omarchy
+      OMARCHY_ROOT=/usr/share/omarchy
+    fi
+    validate_pkexec_uid
+  elif [[ -z $TEST_ROOT ]]; then
+    usage
+  elif [[ -n ${PKEXEC_UID+x} ]]; then
+    validate_pkexec_uid
+  fi
+
+  trap cleanup_protect EXIT
+
+  emit_panel_state "ready"
+
+  local line cmd out err_msg err_msg_text rc core_bin pin new_pin id wipe suffix combo confirm_json done_json fd
+  while IFS= read -r line; do
+    [[ -n $line ]] || continue
+    cmd=$(jq -r '.cmd // ""' <<<"$line" 2>/dev/null) || {
+      emit_panel_done "parse" false "invalid request JSON"
+      continue
+    }
+    case "$cmd" in
+      state)
+        emit_panel_state "state"
+        ;;
+      enable)
+        err_msg=""
+        if ! err_msg=$(enable_passkeys 2>&1 >/dev/null); then
+          emit_panel_done "enable" false "${err_msg:-Failed to enable passkeys.}"
+        else
+          emit_panel_done "enable" true
+          emit_panel_state "state"
+        fi
+        ;;
+      disable)
+        wipe=$(jq -r 'if .wipe == true then 1 else 0 end' <<<"$line")
+        err_msg=""
+        if ! err_msg=$(disable_passkeys "$wipe" 0 2>&1 >/dev/null); then
+          emit_panel_done "disable" false "${err_msg:-Failed to disable passkeys.}"
+        else
+          emit_panel_done "disable" true
+          emit_panel_state "state"
+        fi
+        ;;
+      set-pin)
+        pin=$(jq -r '.pin // ""' <<<"$line")
+        err_msg=""
+        rc=0
+        err_msg=$(run_core pin set --pin-fd 3 3< <(printf '%s\n' "$pin") 2>&1 >/dev/null) || rc=$?
+        pin=""
+        if (( rc == 0 )); then
+          emit_panel_done "set-pin" true
+          emit_panel_state "state"
+        else
+          emit_panel_done "set-pin" false "${err_msg:-Could not set PIN.}"
+        fi
+        ;;
+      change-pin)
+        pin=$(jq -r '.pin // ""' <<<"$line")
+        new_pin=$(jq -r '.newPin // ""' <<<"$line")
+        err_msg=""
+        rc=0
+        err_msg=$(run_core pin change --pin-fd 3 --new-pin-fd 4 3< <(printf '%s\n' "$pin") 4< <(printf '%s\n' "$new_pin") 2>&1 >/dev/null) || rc=$?
+        pin=""
+        new_pin=""
+        if (( rc == 0 )); then
+          emit_panel_done "change-pin" true
+          emit_panel_state "state"
+        else
+          emit_panel_done "change-pin" false "${err_msg:-Could not change PIN.}"
+        fi
+        ;;
+      list)
+        pin=$(jq -r '.pin // ""' <<<"$line")
+        err_msg=$(mktemp)
+        out=""
+        rc=0
+        out=$(run_core list --json --pin-fd 3 3< <(printf '%s\n' "$pin") 2>"$err_msg") || rc=$?
+        pin=""
+        if (( rc == 0 )); then
+          rm -f -- "$err_msg"
+          if ! jq -cn --argjson accounts "${out:-[]}" '{event: "list", ok: true, accounts: $accounts}' 2>/dev/null; then
+            emit_panel_done "list" false "invalid passkey list output"
+          fi
+        else
+          err_msg_text=$(<"$err_msg")
+          rm -f -- "$err_msg"
+          jq -cn --arg error "${err_msg_text:-Could not list passkeys.}" '{event: "list", ok: false, error: $error}'
+        fi
+        ;;
+      delete)
+        pin=$(jq -r '.pin // ""' <<<"$line")
+        id=$(jq -r '.id // ""' <<<"$line")
+        err_msg=""
+        rc=0
+        err_msg=$(run_core delete --pin-fd 3 "$id" 3< <(printf '%s\n' "$pin") 2>&1 >/dev/null) || rc=$?
+        pin=""
+        if (( rc == 0 )); then
+          emit_panel_done "delete" true
+          emit_panel_state "state"
+        else
+          emit_panel_done "delete" false "${err_msg:-Could not delete passkey.}"
+        fi
+        ;;
+      reset)
+        err_msg=""
+        rc=0
+        err_msg=$(run_core reset --yes 2>&1 >/dev/null) || rc=$?
+        if (( rc == 0 )); then
+          emit_panel_done "reset" true
+          emit_panel_state "state"
+        else
+          emit_panel_done "reset" false "${err_msg:-Could not reset passkeys.}"
+        fi
+        ;;
+      set-keys)
+        combo=$(jq -r '.combo // ""' <<<"$line")
+        err_msg=""
+        rc=0
+        err_msg=$(run_core keys set "$combo" 2>&1 >/dev/null) || rc=$?
+        if (( rc == 0 )); then
+          emit_panel_done "set-keys" true
+          emit_panel_state "state"
+        else
+          emit_panel_done "set-keys" false "${err_msg:-Could not update confirmation keys.}"
+        fi
+        ;;
+      tpm-protect-begin)
+        cleanup_protect
+        core_bin=$(find_core_bin) || {
+          emit_panel_done "tpm-protect" false "omarchy-passkeys-core binary not found"
+          continue
+        }
+        PROTECT_ERR=$(mktemp)
+        if [[ -n $TEST_ROOT ]]; then
+          coproc PROTECT_PROC {
+            OMARCHY_PASSKEYS_CONFIG="$CONF_FILE" \
+              OMARCHY_PASSKEYS_RUN_DIR="$RUN_DIR" \
+              OMARCHY_PASSKEYS_PRESENCE_SOCKET="$PRESENCE_SOCK" \
+              exec "$core_bin" tpm protect --json --confirm-fd 0 2>"$PROTECT_ERR"
+          }
+        else
+          coproc PROTECT_PROC {
+            exec "$core_bin" tpm protect --json --confirm-fd 0 2>"$PROTECT_ERR"
+          }
+        fi
+        PROTECT_PID=$PROTECT_PROC_PID
+        if IFS= read -r confirm_json <&"${PROTECT_PROC[0]}" &&
+           jq -e '.stage == "confirm" and (.recoveryCode | length) > 0' >/dev/null 2>&1 <<<"$confirm_json"; then
+          jq -c '{event: "tpm-protect-confirm-needed", recoveryCode: .recoveryCode, confirmSuffix: .confirmSuffix}' <<<"$confirm_json"
+          confirm_json=""
+        else
+          err_msg=""
+          [[ -f $PROTECT_ERR ]] && err_msg=$(<"$PROTECT_ERR")
+          cleanup_protect
+          emit_panel_done "tpm-protect" false "${err_msg:-Could not initiate TPM lockout protection.}"
+        fi
+        ;;
+      tpm-protect-confirm)
+        if [[ -z $PROTECT_PID || -z ${PROTECT_PROC[1]:-} ]]; then
+          emit_panel_done "tpm-protect" false "no pending TPM lockout protection request"
+          continue
+        fi
+        suffix=$(jq -r '.suffix // ""' <<<"$line")
+        printf '%s\n' "$suffix" >&"${PROTECT_PROC[1]}" 2>/dev/null || true
+        suffix=""
+        fd=${PROTECT_PROC[1]}
+        exec {fd}>&- 2>/dev/null || true
+        done_json=""
+        IFS= read -r done_json <&"${PROTECT_PROC[0]}" || true
+        rc=0
+        wait "$PROTECT_PID" 2>/dev/null || rc=$?
+        err_msg=""
+        [[ -f $PROTECT_ERR ]] && err_msg=$(<"$PROTECT_ERR")
+        PROTECT_PID=""
+        cleanup_protect
+        if (( rc == 0 )) && jq -e '.stage == "done" and .ok == true' >/dev/null 2>&1 <<<"$done_json"; then
+          emit_panel_done "tpm-protect" true
+          emit_panel_state "state"
+        else
+          emit_panel_done "tpm-protect" false "${err_msg:-Could not lock TPM hierarchy.}"
+        fi
+        ;;
+      tpm-protect-cancel)
+        cleanup_protect
+        emit_panel_done "tpm-protect-cancel" true
+        ;;
+      quit)
+        cleanup_protect
+        return 0
+        ;;
+      *)
+        emit_panel_done "$cmd" false "unknown command"
+        ;;
+    esac
+  done
+}
+
+case "${1:-}" in
+  -h | --help)
+    echo "Usage: omarchy-security-passkeys [--interactive|--active|--disable [--wipe]|status|panel]"
+    echo ""
+    echo "Enable or manage TPM-backed on-device passkeys (FIDO2 CTAP 2.1)."
+    exit 0
+    ;;
+  --active)
+    (( $# == 1 )) || usage
+    is_active
+    ;;
+  status)
+    shift
+    run_core status "$@"
+    ;;
+  panel)
+    (( $# == 1 )) || usage
+    run_panel
+    ;;
+  --enable-only)
+    (( $# == 1 )) || usage
+    if (( EUID != 0 )) && [[ -z $TEST_ROOT ]]; then
+      ensure_sudo
+      exec sudo "$SCRIPT_SELF" --enable-only
+    else
+      enable_passkeys
+    fi
+    ;;
+  --disable)
+    shift
+    wipe=0
+    if (( $# == 1 )) && [[ $1 == "--wipe" ]]; then
+      wipe=1
+    elif (( $# > 0 )); then
+      usage
+    fi
+    if (( EUID != 0 )) && [[ -z $TEST_ROOT ]]; then
+      ensure_sudo
+      if (( wipe )); then
+        exec sudo "$SCRIPT_SELF" --disable --wipe
+      else
+        exec sudo "$SCRIPT_SELF" --disable
+      fi
+    else
+      disable_passkeys "$wipe" 1
+    fi
+    ;;
+  --interactive)
+    (( $# == 1 )) || usage
+    open_panel
+    ;;
+  "")
+    if [[ -n ${WAYLAND_DISPLAY:-} && ( ! -t 0 || ! -t 1 ) ]]; then
+      open_panel
+    else
+      run_terminal
+    fi
+    ;;
+  *)
+    usage
+    ;;
+esac
