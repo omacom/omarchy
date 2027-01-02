@@ -215,6 +215,8 @@ for cmd in \
   omarchy-toggle-crash-capture \
   omarchy-toggle-notification-silencing \
   omarchy-toggle-screensaver \
+  omarchy-hyprland-window-gaps-toggle \
+  omarchy-hyprland-window-single-square-aspect-toggle \
   omarchy-toggle-suspend \
   omarchy-toggle-theme-sync; do
   assert_toggle_help "$cmd" "Usage: $cmd"
