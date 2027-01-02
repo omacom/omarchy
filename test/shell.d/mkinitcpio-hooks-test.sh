@@ -20,7 +20,7 @@ printf '%s\0' apple,j416c qcom,x1e80100 >"$test_tmp/platforms/contradiction/proc
 
 etc="$test_tmp/etc"
 
-omarchy_hooks="base udev omarchy-slim-hwdb keyboard autodetect microcode modconf kms keymap consolefont omarchy-splash block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
+omarchy_hooks="base udev omarchy-slim-hwdb keyboard autodetect omarchy-numlock microcode modconf kms keymap consolefont omarchy-splash block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
 omarchy_hooks_nvidia=${omarchy_hooks/ kms / omarchy-kms }
 apple_hooks="base systemd omarchy-slim-hwdb plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck"
 nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
@@ -185,14 +185,14 @@ CONF
 assert_hooks "a platform fragment's hooks survive on Apple Silicon" aarch64-apple \
   "base systemd omarchy-slim-hwdb plymouth autodetect microcode modconf kms keyboard sd-vconsole block platform-firmware filesystems fsck platform-late"
 assert_hooks "a platform fragment's hooks survive on plain aarch64" aarch64 \
-  "base udev omarchy-slim-hwdb keyboard autodetect microcode modconf kms keymap consolefont omarchy-splash block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev omarchy-slim-hwdb keyboard autodetect omarchy-numlock microcode modconf kms keymap consolefont omarchy-splash block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 assert_hooks "a platform fragment's hooks survive on x86" x86 \
-  "base udev omarchy-slim-hwdb keyboard autodetect microcode modconf kms keymap consolefont omarchy-splash block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev omarchy-slim-hwdb keyboard autodetect omarchy-numlock microcode modconf kms keymap consolefont omarchy-splash block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 
 # The NVIDIA filter still runs after the fragment and swaps only kms for omarchy-kms.
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
 assert_hooks "the NVIDIA filter keeps a platform fragment's hooks" x86 \
-  "base udev omarchy-slim-hwdb keyboard autodetect microcode modconf omarchy-kms keymap consolefont omarchy-splash block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev omarchy-slim-hwdb keyboard autodetect omarchy-numlock microcode modconf omarchy-kms keymap consolefont omarchy-splash block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 
 # Hardware drop-ins preserve the baseline except for their intended changes.
 new_etc

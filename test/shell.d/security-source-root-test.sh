@@ -34,6 +34,7 @@ from pathlib import Path
 source, output, root, binaries = sys.argv[1:]
 text = Path(source).read_text()
 text = text.replace('"/usr/share/omarchy"', f'"{root}"')
+text = text.replace('/usr/bin/*)', binaries + '/*)')
 text = text.replace('"/usr/bin/$command_name"', f'"{binaries}/$command_name"')
 Path(output).write_text(text)
 PY
@@ -59,3 +60,7 @@ for root in "$boundary_tmp/other-root" .; do
   [[ ! -s $SUDO_TEST_LOG ]] || fail "omarchy-update-stay-awake ran work before rejecting its root"
 done
 pass "omarchy-update-stay-awake rejects mismatched and relative roots before work"
+
+root=$(unset OMARCHY_PATH; omarchy_security_adopt_root "$package_bin/omarchy-update-stay-awake"; printf '%s' "$OMARCHY_PATH")
+[[ $root == "$package_root" ]] || fail "a packaged sudo entrypoint adopts the installed source tree" "$root"
+pass "a packaged sudo entrypoint adopts /usr/share/omarchy"
