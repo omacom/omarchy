@@ -836,6 +836,50 @@ if command -v magick >/dev/null 2>&1; then
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/block.png" --screen 1920x1080 --spans 0.450-0.550)
   [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
   pass "bar-text-color keeps a flat block behind widgets clear"
+
+  # On super-ultrawide (32:9), a fitted 16:9 still leaves the theme backdrop
+  # behind left/right side bars, while a native 32:9 still still covers them.
+  magick -size 512x144 xc:'#e8e2d5' "$color_tmp/light-32x9.png"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" left 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 5120x1440)
+  [[ $got == "#cacccc" ]] || fail "left bar on 32:9 fitted bright 16:9 still reads dark backdrop" "$got"
+  pass "bar-text-color samples backdrop for left bar when 16:9 still fits 32:9"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" right 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 5120x1440)
+  [[ $got == "#cacccc" ]] || fail "right bar on 32:9 fitted bright 16:9 still reads dark backdrop" "$got"
+  pass "bar-text-color samples backdrop for right bar when 16:9 still fits 32:9"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" left 26 '#cacccc' '#101315' --background "$color_tmp/light-32x9.png" --screen 5120x1440)
+  [[ $got == "#101315" ]] || fail "left bar on 32:9 native bright still reads wallpaper" "$got"
+  pass "bar-text-color still covers 32:9 when image is already ultrawide"
+
+  # The bar's text is one color on every screen. Beside the fitted picture the
+  # 32:9 screen's side bar is dark, and the picture fills the other one's.
+  for order in "5120x1440 1920x1080" "1920x1080 5120x1440"; do
+    read -r first second <<<"$order"
+    got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" left 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen "$first" --screen "$second")
+    [[ $got == "mist" ]] || fail "screens that need different colors get the mist ($order)" "$got"
+  done
+  pass "bar-text-color falls back to mist when no color reads on every screen"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 1920x1080 --screen 1440x2560)
+  [[ $got == "#101315" ]] || fail "screens that agree keep their color" "$got"
+  pass "bar-text-color keeps the color screens agree on"
+
+  # White has the better worst case, on the grey the 16:10 screen shows, but
+  # fails on the 16:9 one's. Black passes on both.
+  magick -size 1920x1200 xc:'#959595' -fill '#7c7c7c' -draw 'rectangle 0,0 1919,40' \
+    -fill '#4d4d4d' -draw 'rectangle 0,0 287,40' "$color_tmp/greys.png"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#ffffff' '#000000' --background "$color_tmp/greys.png" --screen 1920x1200 --screen 1920x1080)
+  [[ $got == "#000000" ]] || fail "the color that passes on every screen wins over the mist" "$got"
+  pass "bar-text-color picks the one color that passes on every screen"
+
+  for spans in "0.450-0.550 0.000-0.100" "0.000-0.100 0.450-0.550"; do
+    read -r first second <<<"$spans"
+    got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/specks.png" --screen 1920x1080 --spans "$first" --screen 1920x1080 --spans "$second")
+    [[ $got == "mist" ]] || fail "each screen's widgets are checked ($spans)" "$got"
+  done
+  pass "bar-text-color checks each screen's own widget spans"
 fi
 
 require_quickshell "fallback bar widgets"

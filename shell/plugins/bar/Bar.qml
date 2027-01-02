@@ -1614,9 +1614,9 @@ Item {
   function sampleKey() {
     return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial].join(" ")
   }
-  // The key and widget stretches last asked with, and the answer once in.
+  // The key, screens and widget stretches last asked with, and the answer once in.
   property string sampledKey: ""
-  property string sampledSpans: ""
+  property string sampledScreens: ""
   property string sampledAnswer: ""
 
   // Uses the answer in hand once the wallpaper it is for is on screen, or
@@ -1634,11 +1634,8 @@ Item {
   // its length, neighbours joined. omarchy-bar-text-color checks the wallpaper
   // behind each on its own, so a busy patch under the clock gets the mist
   // though the strip as a whole reads fine.
-  function widgetSpans() {
+  function widgetSpans(screen) {
     var spans = []
-    // The wallpaper is sampled as one screen shows it, so the widgets are
-    // read from one screen's bar: another's may be laid out differently.
-    var screen = null
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
       if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
@@ -1648,9 +1645,7 @@ Item {
       var win = slotWindow(slot)
       // A bar turning between horizontal and vertical keeps its old surface
       // for a moment, and its length then is not the bar's.
-      if (!win || win.surfaceVertical !== vertical) continue
-      if (!screen) screen = win.screen
-      else if (!sameScreen(win.screen, screen)) continue
+      if (!win || win.surfaceVertical !== vertical || !sameScreen(win.screen, screen)) continue
       var length = vertical ? win.height : win.width
       if (length <= 0) continue
       var point = slot.mapToItem(null, 0, 0)
@@ -1672,9 +1667,21 @@ Item {
     return joined.map(span => (Math.floor(span[0] * 100) / 100).toFixed(2) + "-" + (Math.ceil(span[1] * 100) / 100).toFixed(2)).join(",")
   }
 
+  // Every screen's size and widgets, as omarchy-bar-text-color's arguments. The
+  // text color is one for the whole bar, and the wallpaper is cropped or fitted
+  // to each screen, so the color has to read on all of them.
+  function screenArguments() {
+    var args = []
+    for (var i = 0; i < Quickshell.screens.length; i++) {
+      var screen = Quickshell.screens[i]
+      args.push("--screen", Math.round(screen.width) + "x" + Math.round(screen.height), "--spans", widgetSpans(screen))
+    }
+    return args
+  }
+
   // Widgets load and settle after the color is first asked for, and come,
   // go and change size afterwards. Each such change (noteWidgetsMoved) waits
-  // for the layout to come to rest, then asks anew if the stretches moved.
+  // for the layout to come to rest, then asks anew if the stretches or the screens did.
   function noteWidgetsMoved() {
     if (requestedTransparent) widgetSpansTimer.restart()
   }
@@ -1689,7 +1696,7 @@ Item {
     id: widgetSpansTimer
     interval: 300
     onTriggered: {
-      if (root.requestedTransparent && !root.trayDrawerOut() && root.widgetSpans() !== root.sampledSpans) root.scheduleTransparentForegroundRefresh()
+      if (root.requestedTransparent && !root.trayDrawerOut() && root.screenArguments().join(" ") !== root.sampledScreens) root.scheduleTransparentForegroundRefresh()
     }
   }
 
@@ -1703,17 +1710,16 @@ Item {
     transparentForegroundTimer.stop()
 
     sampledKey = sampleKey()
-    sampledSpans = widgetSpans()
+    var screens = screenArguments()
+    sampledScreens = screens.join(" ")
     sampledAnswer = ""
     transparentForegroundProc.command = [
       "omarchy-bar-text-color",
       root.position,
       String(root.barSize),
       colorHex(root.themeForeground),
-      colorHex(root.themeContrastForeground),
-      "--spans",
-      sampledSpans
-    ]
+      colorHex(root.themeContrastForeground)
+    ].concat(screens)
     transparentForegroundProc.running = true
   }
 

@@ -2385,7 +2385,7 @@ ShellRoot {
     // The stretches of the bar that hold widgets, as the clear bar's text
     // color check is handed them (Bar.widgetSpans).
     function debugBarWidgetSpans(): string {
-      return shell.bar && shell.bar.widgetSpans ? shell.bar.widgetSpans() : ""
+      return shell.bar && shell.bar.widgetSpans ? shell.bar.widgetSpans(Quickshell.screens[0]) : ""
     }
 
     function summon(id: string, payloadJson: string): string {

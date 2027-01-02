@@ -97,6 +97,8 @@ Item {
       version: reloadVersion,
       width: size.width,
       height: size.height,
+      nativeWidth: meta.width,
+      nativeHeight: meta.height,
       ready: true
     }
   }
@@ -364,7 +366,9 @@ Item {
     stdout: StdioCollector { id: shadesOut }
     onExited: function(exitCode) {
       var values = String(shadesOut.text || "").trim().split(/\s+/)
+      var native = root.nativeSizes[key.split("\n")[0]]
       root.shades = exitCode !== 0 || values[0] !== "P2" ? null : {
+        width: native?.width ?? 0, height: native?.height ?? 0,
         columns: Number(values[1]), rows: Number(values[2]),
         light: values.slice(4).map(function(value) { return value / 65535 })
       }
@@ -587,6 +591,15 @@ Item {
         return Qt.size(decodeWidth, decodeHeight)
       }
 
+      function fillModeFor(path) {
+        if (!sized || !path) return Image.PreserveAspectCrop
+        var native = root.nativeSizes[path]
+        if (!native || !(native.width > 0 && native.height > 0)) return Image.PreserveAspectCrop
+        return Util.shouldFitWallpaper(effectiveWidth, effectiveHeight, native.width, native.height)
+          ? Image.PreserveAspectFit
+          : Image.PreserveAspectCrop
+      }
+
       function maybeStartReveal() {
         if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
         Qt.callLater(function() {
@@ -610,8 +623,15 @@ Item {
         cached: true
         constrainDecode: true
         decodeSize: panel.decodeSize(root.displayedBackground)
+        fillMode: panel.fillModeFor(root.displayedBackground)
         onFailedChanged: if (failed) root.recoverBackground(path)
         onReadyChanged: panel.readyFrames = 0
+      }
+
+      Rectangle {
+        anchors.fill: parent
+        color: Commons.Color.background
+        visible: oldFrame.visible && oldFrame.fillMode === Image.PreserveAspectFit
       }
 
       Image {
@@ -621,7 +641,7 @@ Item {
         source: decode.width > 0 ? root.imageUrl(root.oldBackground) : ""
         sourceSize.width: decode.width
         sourceSize.height: decode.height
-        fillMode: Image.PreserveAspectCrop
+        fillMode: panel.fillModeFor(root.oldBackground)
         asynchronous: true
         cache: false
         smooth: true
@@ -645,6 +665,12 @@ Item {
           maskSpreadAtMin: 0.02
         }
 
+        Rectangle {
+          anchors.fill: parent
+          color: Commons.Color.background
+          visible: incomingFrame.fillMode === Image.PreserveAspectFit
+        }
+
         Image {
           id: incomingFrame
           anchors.fill: parent
@@ -655,7 +681,7 @@ Item {
           source: decode.width > 0 ? root.imageUrl(framePath) : ""
           sourceSize.width: decode.width
           sourceSize.height: decode.height
-          fillMode: Image.PreserveAspectCrop
+          fillMode: panel.fillModeFor(framePath)
           asynchronous: true
           cache: false
           smooth: true

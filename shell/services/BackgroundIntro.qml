@@ -28,6 +28,11 @@ Item {
   readonly property string startupSetupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
   property string themeBackground: sessionConsumed && !Util.isVideoPath(startupBackgroundPath) ? startupBackgroundPath : ""
   property var themeNativeSize: null
+  // The shell drew the outgoing wallpaper, so its cover is framed the same way.
+  // A frame captured from OWE covers the screen, as the video did.
+  property bool themeFramed: true
+  // Beside a fitted wallpaper, in the outgoing theme's color until it is gone.
+  property color themeBackdrop: Commons.Color.background
   property string themeColors: ""
   property string themeShell: ""
   property real themeOpacity: 1
@@ -345,6 +350,8 @@ Item {
     transitionToken = token
     if (themeBackground !== fromPath) {
       themeNativeSize = backgroundService && backgroundService.nativeSizes ? backgroundService.nativeSizes[backgroundService.displayedBackground] : null
+      themeFramed = backgroundActive
+      themeBackdrop = Qt.color(String(Commons.Color.background))
     }
     themeBackground = fromPath
     themeColors = colors
@@ -613,7 +620,7 @@ Item {
         // Fading, the still and its mist go as one picture: faded each on
         // its own, the mist over them would thin halfway through and thicken
         // again.
-        layer.enabled: (root.themeCut && root.themeCutProgress > 0) || (coverMist.visible && root.themeOpacity < 1)
+        layer.enabled: (root.themeCut && root.themeCutProgress > 0) || ((coverMist.visible || outgoingFrame.fitted) && root.themeOpacity < 1)
         layer.smooth: true
         layer.effect: root.themeCut ? cutEffect : null
 
@@ -628,9 +635,19 @@ Item {
           }
         }
 
+        Rectangle {
+          anchors.fill: parent
+          visible: outgoingFrame.fitted && outgoingFrame.status === Image.Ready
+          color: root.themeBackdrop
+        }
+
         Image {
           id: outgoingFrame
           anchors.fill: parent
+          readonly property bool fitted: {
+            var native = root.themeNativeSize || root.backgroundService?.nativeSizes?.[root.themeBackground]
+            return root.themeFramed && !!native && Util.shouldFitWallpaper(parent.width || modelData.width, parent.height || modelData.height, native.width, native.height)
+          }
           source: root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
           sourceSize: {
             var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
@@ -638,7 +655,7 @@ Item {
             var native = root.themeNativeSize
             return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
           }
-          fillMode: Image.PreserveAspectCrop
+          fillMode: fitted ? Image.PreserveAspectFit : Image.PreserveAspectCrop
           // Start decoding while the remaining theme configs render.
           asynchronous: true
           // One-shot cover snapshots are unlinked once settled; keep them out of QQuickPixmapCache.
