@@ -167,6 +167,24 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-update-repo-priority
   omarchy-update-keyring
 
+  # The kernel hook runs after the upgrade, so a pending, unheld upgrade
+  # replaces even a tool that cannot run on this CPU (#11526).
+  limine_entry_tool=${OMARCHY_LIMINE_ENTRY_TOOL:-/usr/lib/limine/limine-entry-tool}
+  if omarchy-hw-x86 && [[ -x $limine_entry_tool ]] && ! "$limine_entry_tool" --version >/dev/null 2>&1; then
+    limine_owner=$(pacman -Qqo "$limine_entry_tool" 2>/dev/null | head -n 1 || true)
+    limine_owner=${limine_owner:-limine-mkinitcpio-hook}
+    # pacman -Qu lists held upgrades too, marked [ignored] in the C locale.
+    limine_pending=$(LC_ALL=C pacman -Qu "$limine_owner" 2>/dev/null || true)
+    if [[ -z $limine_pending || $limine_pending == *" [ignored]" ]]; then
+      echo "$(omarchy-i18n update.limineIsa)" >&2
+      echo "$(omarchy-i18n update.limineIsaRetry "$limine_owner")" >&2
+      if [[ -n $limine_pending ]]; then
+        echo "  sudo pacman -S $limine_owner" >&2
+      fi
+      exit 1
+    fi
+  fi
+
   # Migrations ship with the packages installed here and are written against
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
