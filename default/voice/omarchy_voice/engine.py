@@ -2039,6 +2039,7 @@ class VoiceEngine:
 
         if was_active_turn:
           was_active_turn = False
+          last_activity = now  # the wait for the next question starts when an answer ends
           self.client.reset_vad()
 
         if is_speech:

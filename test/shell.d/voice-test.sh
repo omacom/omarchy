@@ -1210,6 +1210,37 @@ assert fill_cli.synthesized[0] == "Give me a second."
 assert fill_cli.synthesized[-1] == "The tests are all passing."
 assert len(fill_eng.history) == 2 and fill_eng.history[1]["content"] == "The tests are all passing."
 
+# --- Regression: an answer that takes longer than Omi waits for the next question can still be answered ---
+long_answer = threading.Event()
+class LongBrain:
+  name = "agent:codex"
+  def stream_reply(self, user_text, history, cancel_check=None, on_filler=None):
+    assert long_answer.wait(timeout=5.0)
+    yield "Shall I go on?"
+
+long_cli = RecordingClient()
+long_eng = VoiceEngine(
+  client=long_cli, brain=LongBrain(), player=FastPlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-long", enable_ipc=False), allow_barge_in=True,
+  allow_local_reflex=False, enable_filler=False, min_silence_secs=0.06, max_silence_secs=0.16,
+  post_speech_guard_secs=0.0,
+)
+passed = 0
+long_clock = MagicMock(wraps=time, monotonic=lambda: time.monotonic() + passed)
+def long_answer_frames():
+  global passed
+  yield from [loud] * 4 + [quiet] * 8
+  assert long_eng._thinking_event.wait(timeout=5.0)
+  yield quiet
+  passed = long_eng.idle_timeout_secs + 1
+  long_answer.set()
+  long_eng._wait_active_turn(timeout=5.0)
+  yield from [quiet] * 2 + [loud] * 4 + [quiet] * 8
+  long_eng._wait_active_turn(timeout=5.0)
+with patch("omarchy_voice.engine.time", long_clock):
+  long_eng.run_frames(long_answer_frames())
+assert len(long_cli.stt_payloads) == 2, "closed as the answer ended"
+
 # A text-only turn preserves the original stream and never sends it to synthesis.
 full_reply = "다음 예제를 보세요. https://example.org/voice\n\n```python\nprint('안녕')\n```"
 for reply in (full_reply, "https://example.org/voice"):
