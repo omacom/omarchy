@@ -15,11 +15,12 @@ if omarchy-boot-backend --managed 2>/dev/null | grep -qx 'systemd-boot' &&
     exit 75
   fi
 
-  # Without authorization, as from the login reminder, skip: colors the next
-  # snapshot or kernel update brings anyway are worth neither a password prompt
-  # nor holding back later migrations.
+  # Without authorization, as from the login reminder, or when the sync fails, go
+  # on: colors the next snapshot or kernel update brings anyway are worth neither
+  # a password prompt nor holding back the update and later migrations.
   if sudo -n true 2>/dev/null; then
-    sudo -n omarchy-boot-sync sync
+    sudo -n omarchy-boot-sync sync ||
+      echo "Could not publish the splash colors. The next snapshot or kernel update tries again." >&2
   else
     echo "Skipping without sudo authorization. The next snapshot or kernel update brings the splash colors."
   fi
