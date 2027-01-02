@@ -48,15 +48,6 @@ run_as_root() {
   fi
 }
 
-overrides_active_zram() {
-  local LC_ALL=C base=$1 cutoff=$2 strict=$3
-  if (( strict == 1 )); then
-    [[ $base > "$cutoff" ]]
-  else
-    [[ ! $base < "$cutoff" ]]
-  fi
-}
-
 effective_sysctl() {
   local key=$1
   "$systemd_sysctl_bin" --cat-config --no-pager 2>/dev/null |
@@ -128,33 +119,50 @@ if [[ -r $vendor_zram_dropin ]] && grep -Fqx 'zram-size = min(ram / 2, 8192)' "$
 fi
 vendor_zram_cap_bytes=$(( vendor_zram_cap_gib * 1024 * 1024 * 1024 ))
 
-# Check whether live zram0 still needs a reboot to match the configured profile
-# (unless a local admin drop-in sorting after the active Omarchy drop-in overrides [zram0]).
-if (( total_kib <= zram_profile_kib )); then
-  zram_cutoff="95-omarchy-low-memory.conf"
-  zram_cutoff_strict=1
-else
-  zram_cutoff="90-omarchy.conf"
-  zram_cutoff_strict=0
-fi
+# Legacy sizing wins even in files read before Omarchy sets zram-size.
+legacy_zram_size() {
+  local -x LC_ALL=C
+  local cutoff low=$(( total_kib <= zram_profile_kib ))
+  local -a configs=()
+  if (( low )); then
+    cutoff="$zram_dir/95-omarchy-low-memory.conf"
+  else
+    cutoff="$zram_dir/90-omarchy.conf"
+  fi
+
+  [[ -f ${zram_dir%.d} ]] && configs+=("${zram_dir%.d}")
+  shopt -s nullglob
+  configs+=("$zram_dir"/*.conf)
+  (( ${#configs[@]} > 0 )) || return 0
+
+  awk -F '[[:space:]]*=[[:space:]]*' -v ram="$(( total_kib / 1024 ))" -v cutoff="$cutoff" -v low="$low" '
+    BEGIN { fraction = 0.5; limit = "none" }
+    FNR == 1 { in_zram0 = 0 }
+    /^[[:space:]]*\[/ { in_zram0 = ($0 ~ /^[[:space:]]*\[zram0\][[:space:]]*$/) }
+    !in_zram0 { next }
+    /^[[:space:]]*zram-fraction[[:space:]]*=/ { fraction = $2; legacy = 1 }
+    /^[[:space:]]*max-zram-size[[:space:]]*=/ { limit = $2; legacy = 1 }
+    FILENAME < cutoff || (low && FILENAME == cutoff) { next }
+    /^[[:space:]]*(compression-algorithm|host-memory-limit|mount-point)[[:space:]]*=/ { exit 1 }
+    /^[[:space:]]*zram-size[[:space:]]*=/ { custom_size = 1 }
+    END {
+      if (custom_size && !legacy) exit 1
+      if (legacy) {
+        sub(/[[:space:]]+$/, "", fraction)
+        sub(/[[:space:]]+$/, "", limit)
+        if (fraction !~ /^[+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?$/) exit 1
+        if (limit != "none" && limit !~ /^[+]?[0-9]+$/) exit 1
+        size = int(ram * fraction)
+        if (limit != "none" && size > limit + 0) size = limit
+        if (size * 1048576 >= 2^63) exit 1
+        printf "%.0f", size * 1048576
+      }
+    }
+  ' "${configs[@]}" 2>/dev/null
+}
 
 local_zram_override=0
-override_dropins=()
-shopt -s nullglob
-for dropin in "$zram_dir"/*.conf; do
-  if overrides_active_zram "${dropin##*/}" "$zram_cutoff" "$zram_cutoff_strict"; then
-    override_dropins+=("$dropin")
-  fi
-done
-shopt -u nullglob
-if (( ${#override_dropins[@]} > 0 )) &&
-  awk '
-    /^[[:space:]]*\[/ { in_zram0 = ($0 ~ /^[[:space:]]*\[zram0\][[:space:]]*$/) }
-    in_zram0 && /^[[:space:]]*(zram-size|compression-algorithm|host-memory-limit|mount-point)[[:space:]]*=/ { found = 1; exit }
-    END { exit !found }
-  ' "${override_dropins[@]}" 2>/dev/null; then
-  local_zram_override=1
-fi
+legacy_zram_bytes=$(legacy_zram_size) || local_zram_override=1
 
 if (( local_zram_override == 0 )) && [[ -r $zram_disksize ]]; then
   live_zram_size=$(<"$zram_disksize")
@@ -167,6 +175,7 @@ if (( local_zram_override == 0 )) && [[ -r $zram_disksize ]]; then
     target_zram_bytes=$(( half_ram_bytes < vendor_zram_cap_bytes ? half_ram_bytes : vendor_zram_cap_bytes ))
     target_zram_algo="[lzo-rle]"
   fi
+  target_zram_bytes=${legacy_zram_bytes:-$target_zram_bytes}
   if { [[ $live_zram_size =~ ^[0-9]+$ ]] &&
     (( live_zram_size + 16777216 < target_zram_bytes || live_zram_size > target_zram_bytes + 16777216 )); } ||
     [[ -n $live_zram_algo && $live_zram_algo != *"$target_zram_algo"* ]]; then
@@ -237,6 +246,10 @@ else
   fi
   zram_desc="min(RAM/2, ${vendor_zram_cap_gib} GiB) (lzo-rle)"
   swappiness_desc="60"
+fi
+
+if (( ! local_zram_override )) && [[ -n $legacy_zram_bytes ]]; then
+  zram_desc="$(( legacy_zram_bytes / 1048576 )) MiB (override)"
 fi
 
 eff_swappiness=$(effective_sysctl vm.swappiness)
