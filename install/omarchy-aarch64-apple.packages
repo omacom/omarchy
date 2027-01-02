@@ -23,6 +23,9 @@ aurora-camera-denoise
 # Widevine for DRM streaming.
 widevine
 
+# Firmware for Apple Thunderbolt-to-Gigabit Ethernet (BCM57762/BCM57766, tg3).
+linux-firmware-broadcom
+
 # Screen recording: gpu-screen-recorder finds no display device to capture on
 # Apple Silicon, whose display and GPU are separate DRM devices, so recording
 # falls back to wf-recorder (omarchy-capture-screenrecording).
