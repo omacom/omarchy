@@ -66,7 +66,7 @@ printf 'from the image\n' >"$test_tmp/prebuilt.img"
 rebuild() {
   : >"$test_tmp/calls"
   env PATH="$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
-    OMARCHY_BOOT_DKMS_HOOK="$test_tmp/dkms" OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
+    OMARCHY_BOOT_ARM_SHIM="$test_tmp/arm-shim" OMARCHY_BOOT_DKMS_HOOK="$test_tmp/dkms" OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/${TEST_BUILDER:-mkinitcpio}" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
     OMARCHY_LIMINE_CONFIG="$test_tmp/limine.conf" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
     OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
@@ -205,6 +205,7 @@ SH
 cat >"$test_tmp/bin/findmnt" <<'SH'
 #!/bin/bash
 if [[ $2 == "PARTUUID" ]]; then
+  [[ ${TEST_BOOT_UNMOUNTED:-0} == 0 ]] || exit 1
   echo abcd-1234
 else
   echo btrfs
@@ -379,3 +380,49 @@ rebuild --recover-limine && grep -qx sync "$test_tmp/calls" && ! grep -q limine-
 echo KVER=6.12.9 >"$test_tmp/store/current/different-pkgbase/manifest"
 rebuild --recover-limine && [[ ! -s $test_tmp/calls ]] || fail "healthy dual loaders skip both rebuilds"
 pass "trial recovery catches an interruption between boot hooks"
+
+if (export TEST_BOOT_UNMOUNTED=1; rebuild --recover-limine) ||
+  ! grep -Fq "$test_tmp/boot" "$test_tmp/out" || [[ -s $test_tmp/calls ]]; then
+  fail "a missing boot partition is identified before attempting repairs" "$(cat "$test_tmp/out")"
+fi
+pass "recovery names an unavailable split boot partition"
+
+echo KVER=6.12.8 >"$test_tmp/store/current/different-pkgbase/manifest"
+if (export TEST_BUILDER=mkinitcpio-overlap; rebuild --recover-limine) || grep -Eq '^(import |sync$)' "$test_tmp/calls"; then
+  fail "a concurrent package change must stop trial recovery before import or publication" "$(cat "$test_tmp/calls")"
+fi
+rm "$test_tmp/pacman.lck"
+pass "trial recovery discards a build that overlaps pacman"
+
+export TEST_BACKENDS=limine
+echo linux-aarch64 >"$test_tmp/modules/6.12.9/.owned"
+rm "$test_tmp/modules/6.12.9"/{pkgbase,vmlinuz}
+sed -i 's/linux-lts/linux-aarch64/g' "$test_tmp/limine.conf.rebuilt"
+cat >"$test_tmp/arm-shim" <<'SH'
+#!/bin/bash
+read -r target
+echo "shim $target" >>"$CALLS"
+[[ ${TEST_SHIM_SKIP:-0} == 0 ]] || exit 0
+echo linux-aarch64 >"$OMARCHY_BOOT_MODULES/6.12.9/pkgbase"
+echo image >"$OMARCHY_BOOT_MODULES/6.12.9/vmlinuz"
+exit "${TEST_SHIM_EXIT:-0}"
+SH
+chmod +x "$test_tmp/arm-shim"
+if (export TEST_SHIM_SKIP=1; rebuild --recover-limine) || grep -q limine-mkinitcpio "$test_tmp/calls"; then
+  fail "an ARM kernel without a usable image must stop before rebuilding"
+fi
+rebuild --recover-limine && [[ $(head -1 "$test_tmp/calls") == "shim usr/lib/modules/6.12.9/" ]] ||
+  fail "an interrupted ARM install must finish the shim before the image build" "$(cat "$test_tmp/calls")"
+pass "ARM recovery replays the kernel metadata hook and checks its output"
+
+rm "$test_tmp/modules/6.12.9"/{pkgbase,vmlinuz,modules.dep.bin}
+(export TEST_SHIM_EXIT=1; rebuild --recover-limine) && grep -qx 'depmod 6.12.9' "$test_tmp/calls" &&
+  grep -q '^limine-mkinitcpio ' "$test_tmp/calls" || fail "retry the shim's early rebuild after repairing indexes" "$(cat "$test_tmp/calls")"
+pass "ARM recovery finishes the rebuild after the hook writes metadata but fails to build"
+
+# load_config falls back to ESP_PATH when the boot UUID lookup fails.
+if (unset OMARCHY_LIMINE_BOOT_PATH; rebuild --recover-limine) ||
+  ! grep -Fq 'partition UUID' "$test_tmp/out" || [[ -s $test_tmp/calls ]]; then
+  fail "a split boot menu must not be rebuilt on the ESP after the partition lookup failed" "$(cat "$test_tmp/out")"
+fi
+pass "recovery rejects an unresolved boot partition in the live menu"

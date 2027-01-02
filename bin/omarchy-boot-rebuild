@@ -135,6 +135,12 @@ limine_live_kernels() (
       printf "%s", entries[identified ? "local" : "clone"]
     }
   ' "$config" | while read -r name version protocol image modules; do
+    # load_config silently falls back to the ESP on a failed PARTUUID lookup.
+    # Never redirect a split boot installation there during recovery.
+    if [[ -z $boot_guid && " $image $modules" =~ [[:space:]]\$?(uuid|guid)\( ]]; then
+      echo "Cannot resolve the boot partition UUID in the Limine menu. Check the boot mount." >&2
+      return 1
+    fi
     limine_image_exists "$image" || continue
     case $protocol in
       efi | efi_chainload) ;;
@@ -185,7 +191,8 @@ recover_dkms() {
 # hooks. Keep the marker until modules, indexes and images are all ready.
 recover_limine() (
   local modules package kver fstype db_before entries kernel stale=0
-  local -a packages=() unindexed=() expected=() required=()
+  local -a packages=() unindexed=() expected=() required=() missing_images=()
+  local arm_shim=${OMARCHY_BOOT_ARM_SHIM:-/usr/share/libalpm/scripts/linux-aarch64-pkgbase-shim}
   local boot_guid="" backends pkgbase trial_only=0
   with_rebuild_lock
   db_before=$(pacman_db_stamp)
@@ -200,7 +207,10 @@ recover_limine() (
     check_boot_partition "$ESP_PATH" || return 1
   fi
   if [[ ${BOOT_PATH%/} != "${ESP_PATH%/}" ]]; then
-    boot_guid=$(findmnt -no PARTUUID -M "$BOOT_PATH")
+    if ! boot_guid=$(findmnt -no PARTUUID -M "$BOOT_PATH") || [[ -z $boot_guid ]]; then
+      echo "Cannot read the partition UUID for $BOOT_PATH. Check that the boot partition is mounted." >&2
+      return 1
+    fi
   fi
 
   if ! entries=$(limine_live_kernels); then
@@ -219,6 +229,10 @@ recover_limine() (
     required+=("$package $kver")
     if [[ ${MKINITCPIO_FALLBACK:-} == "yes" || ${MKINITCPIO_FALLBACK:-} == "$package" ]]; then
       required+=("$package-fallback $kver")
+    fi
+    if [[ -x $arm_shim && (! -s $modules/vmlinuz || ! -s $modules/pkgbase) ]]; then
+      missing_images+=("$kver")
+      stale=1
     fi
     if [[ ! -s $modules/modules.dep.bin || ! -s $modules/modules.alias.bin ]]; then
       unindexed+=("$kver")
@@ -256,7 +270,7 @@ recover_limine() (
 
   limine_package_state_matches "$db_before"
   if ((trial_only)); then
-    rebuild_systemd_boot_locked
+    rebuild_systemd_boot_locked "$db_before"
     limine_package_state_matches "$db_before"
     return 0
   fi
@@ -264,6 +278,20 @@ recover_limine() (
   mkdir -p "$STORE"
   touch "$LIMINE_RECOVERY_MARKER"
   echo "Recovering Limine boot images after an incomplete kernel update."
+  # Older Arch Linux ARM kernels put Image on /boot. Replay their package
+  # hook before DKMS and Limine need the per-release kernel metadata.
+  if ((${#missing_images[@]})); then
+    printf 'usr/lib/modules/%s/\n' "${missing_images[@]}" | "$arm_shim" ||
+      echo "ARM kernel hook failed. Checking its files before retrying the image build." >&2
+    limine_package_state_matches "$db_before"
+    for kver in "${missing_images[@]}"; do
+      if [[ ! -s $MODULES/$kver/pkgbase || ! -s $MODULES/$kver/vmlinuz ]]; then
+        echo "Missing kernel metadata or image for $kver after the ARM kernel hook." >&2
+        return 1
+      fi
+    done
+  fi
+
   local dkms_status=0 dkms_hook=${OMARCHY_BOOT_DKMS_HOOK:-/usr/share/libalpm/scripts/dkms}
   if [[ -x $dkms_hook ]]; then
     # A partial build can change even indexed kernels. Finish repairing
@@ -293,7 +321,7 @@ recover_limine() (
   # The same interruption can skip the systemd-boot trial hook. Keep the
   # marker until both loaders have the new kernel, even on a promoted trial.
   if grep -qx systemd-boot <<<"$backends"; then
-    rebuild_systemd_boot_locked
+    rebuild_systemd_boot_locked "$db_before"
     limine_package_state_matches "$db_before"
   fi
   ((dkms_status == 0)) || return 1
@@ -320,10 +348,14 @@ run_pre_hooks() {
 
 rebuild_systemd_boot() {
   with_rebuild_lock || return 1
-  rebuild_systemd_boot_locked "$@"
+  rebuild_systemd_boot_locked unchecked "$@"
 }
 
 rebuild_systemd_boot_locked() {
+  # Recovery runs outside pacman. Check its original package state before
+  # advancing any current image and again before publishing the boot menu.
+  local recovery_stamp=$1
+  shift
   local -a only=("$@")
   local pkgbase kver initramfs db_before failed=0 built=0 used_prebuilt=0 deferred=0
   if ((DEFER_ON_PACMAN)); then
@@ -361,6 +393,10 @@ rebuild_systemd_boot_locked() {
           rm -f "$initramfs"
           break
         fi
+        if [[ $recovery_stamp != "unchecked" ]] && ! limine_package_state_matches "$recovery_stamp"; then
+          rm -f "$initramfs"
+          return 1
+        fi
         omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}" || failed=1
         built=1
       else
@@ -374,6 +410,10 @@ rebuild_systemd_boot_locked() {
     echo "Kernel $pkgbase isn't installed or isn't being rebuilt; ignoring its pre-built initramfs" >&2
   done
   if ((built)); then
+    if [[ $recovery_stamp != "unchecked" ]]; then
+      ((failed == 0)) || return 1
+      limine_package_state_matches "$recovery_stamp" || return 1
+    fi
     omarchy-boot-sync sync || failed=1
   fi
   if ((failed == 0 && built && !deferred)); then
