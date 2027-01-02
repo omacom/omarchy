@@ -55,23 +55,25 @@ fi
 
 # Fill the Compose shortcuts (Compose, Space, n/e) the install used to seed,
 # leaving the rest of a hand-edited ~/.XCompose alone.
-set_compose_identity() {
+set_compose_identity() (
   local key=$1 value=$2
   value=${value//\\/\\\\}
   value=${value//\"/\\\"}
 
-  local file
+  local file tmp
   [[ -f ~/.XCompose ]] || return 0
   # Write through a symlink, so a dotfiles-managed ~/.XCompose stays managed.
   file=$(readlink -f ~/.XCompose)
+  tmp=$(mktemp "$file.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
 
   KEY="<Multi_key> <space> <$key> :" LINE="<Multi_key> <space> <$key> : \"$value\"" \
     awk 'index($0, ENVIRON["KEY"]) == 1 { print ENVIRON["LINE"]; found = 1; next } { print } END { if (!found) print ENVIRON["LINE"] }' \
-    "$file" >"$file.new"
+    "$file" >"$tmp"
   # Rename into place so an interrupted write never leaves it partial, keeping its mode.
-  chmod --reference="$file" "$file.new"
-  mv "$file.new" "$file"
-}
+  chmod --reference="$file" "$tmp"
+  mv -T "$tmp" "$file"
+)
 
 if (( set_name )) && [[ -n ${name//[[:space:]]/} ]]; then
   git config --global user.name "$name"
