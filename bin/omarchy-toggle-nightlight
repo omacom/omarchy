@@ -5,7 +5,6 @@
 # omarchy:examples=omarchy toggle nightlight
 
 ON_TEMP=4000
-OFF_TEMP=6500
 IDENTITY_TEMP=6000
 
 current_temp() {
@@ -15,18 +14,21 @@ current_temp() {
   [[ $output =~ [0-9]+ ]] && printf '%s\n' "${BASH_REMATCH[0]}"
 }
 
+# Off is the identity matrix, which leaves the temperature where it was, so
+# night light is a warm temperature with identity off.
+nightlight_on() {
+  local temp=${1-$(current_temp)}
+
+  [[ -n $temp ]] && (( 10#$temp < IDENTITY_TEMP )) &&
+    [[ $(hyprctl hyprsunset identity get 2>/dev/null) != "true" ]]
+}
+
 status_json() {
-  local temp enabled temp_json=null
+  local temp enabled=false temp_json=null
 
   temp=$(current_temp)
-  if [[ -n $temp ]]; then
-    temp_json=$((10#$temp))
-  fi
-  if [[ -n $temp ]] && (( temp_json < IDENTITY_TEMP )); then
-    enabled=true
-  else
-    enabled=false
-  fi
+  [[ -n $temp ]] && temp_json=$((10#$temp))
+  nightlight_on "$temp" && enabled=true
 
   printf '{"enabled":%s,"temperature":%s}\n' "$enabled" "$temp_json"
 }
@@ -56,31 +58,25 @@ elif (( $(ps -o etimes= -p "$(pgrep -nx hyprsunset)" 2>/dev/null || echo 0) < 3 
   STARTING=true
 fi
 
-# Query the current temperature
-CURRENT_TEMP=$(current_temp)
-
-if [[ -n $CURRENT_TEMP ]] && (( CURRENT_TEMP < IDENTITY_TEMP )); then
-  TARGET_TEMP=$OFF_TEMP
-else
-  TARGET_TEMP=$ON_TEMP
-fi
-
-# A freshly-started hyprsunset applies its default temperature at the end of
-# its boot, overriding anything set before then — so resend until it sticks. One
-# that has finished starting applies it at once, so it needs no wait.
-for _ in {1..10}; do
-  hyprctl hyprsunset temperature $TARGET_TEMP >/dev/null 2>&1
-  if [[ $STARTING == "false" && $(current_temp) == "$TARGET_TEMP" ]]; then
-    break
+if nightlight_on; then
+  # Fade straight to identity unless automatic white point needs the 6500K
+  # readback to know it can take over again.
+  if omarchy-toggle-enabled white-point-auto-on; then
+    hyprctl hyprsunset temperature 6500 >/dev/null 2>&1
   fi
-  sleep 0.2
-  [[ $(current_temp) == "$TARGET_TEMP" ]] && break
-done
-
-# Even 6500K tints the screen, so off also resets to the identity matrix;
-# hyprsunset keeps reporting 6500K, which --status reads as off
-if (( TARGET_TEMP == OFF_TEMP )); then
   hyprctl hyprsunset identity >/dev/null 2>&1
+else
+  # A freshly-started hyprsunset applies its default (identity) at the end of
+  # its boot, overriding anything set before then — so resend until it sticks.
+  # One that has finished starting applies it at once, so it needs no wait.
+  for _ in {1..10}; do
+    hyprctl hyprsunset temperature $ON_TEMP >/dev/null 2>&1
+    if [[ $STARTING == "false" ]] && nightlight_on; then
+      break
+    fi
+    sleep 0.2
+    nightlight_on && break
+  done
 fi
 
 omarchy-shell -q nightlight refresh
