@@ -59,12 +59,12 @@ o.bind("SUPER + PRINT", "Color picker", "omarchy-capture-color")
 o.bind("SUPER + CTRL + PRINT", "Extract text (OCR) from screenshot", "omarchy-capture-text")
 
 -- Keyboard control for the slurp region picker (see omarchy-capture-region).
--- The binds are enabled exactly as long as a selection layer is on screen
--- (slurp opens one per monitor), so they cannot leak or get stuck.
+-- The binds are enabled exactly as long as this command's selection layer is
+-- on screen (slurp opens one per monitor, tracked by layer address), so they
+-- cannot leak or hijack other clients using the "selection" namespace.
 -- They are disabled rather than unbound, since Hyprland's unbind() removes every
 -- bind on the chord, the user's own included. Without descriptions, the
 -- keybindings menu leaves them out.
-local selection_layers = 0
 local selection_keys = {
   ["RETURN"] = "--take-window",
   ["CTRL + RETURN"] = "--take-fullscreen",
@@ -83,28 +83,63 @@ local function selection_bind_alive(keybind)
   return keybind ~= nil and tostring(keybind) ~= "HL.Keybind(expired)"
 end
 
+local function is_capture_region_selection(layer)
+  if layer.namespace ~= "selection" or not layer.address or not layer.pid or layer.pid <= 0 then
+    return false
+  end
+
+  local process_root = "/proc/" .. tostring(layer.pid)
+  local comm = io.open(process_root .. "/comm", "r")
+  if not comm then
+    return false
+  end
+
+  local name = comm:read("*l")
+  comm:close()
+  if name ~= "slurp" then
+    return false
+  end
+
+  local environ = io.open(process_root .. "/environ", "rb")
+  if not environ then
+    return false
+  end
+
+  local values = "\0" .. (environ:read("*a") or "")
+  environ:close()
+  return values:find("\0OMARCHY_CAPTURE_REGION_PICKER=1\0", 1, true) ~= nil
+end
+
+-- Slurp opens one layer per monitor and can already be gone when the layers close.
+local selection_layers = {}
+
 hl.on("layer.opened", function(layer)
-  if layer.namespace == "selection" then
-    selection_layers = selection_layers + 1
-    if selection_layers == 1 then
-      for keys, mode in pairs(selection_keys) do
-        if not selection_bind_alive(selection_binds[keys]) then
-          selection_binds[keys] = hl.bind(keys, hl.dsp.exec_cmd("omarchy-capture-region " .. mode))
-        end
-        selection_binds[keys]:set_enabled(true)
+  if not is_capture_region_selection(layer) then
+    return
+  end
+
+  local first = next(selection_layers) == nil
+  selection_layers[layer.address] = true
+  if first then
+    for keys, mode in pairs(selection_keys) do
+      if not selection_bind_alive(selection_binds[keys]) then
+        selection_binds[keys] = hl.bind(keys, hl.dsp.exec_cmd("omarchy-capture-region " .. mode))
       end
+      selection_binds[keys]:set_enabled(true)
     end
   end
 end)
 
 hl.on("layer.closed", function(layer)
-  if layer.namespace == "selection" and selection_layers > 0 then
-    selection_layers = selection_layers - 1
-    if selection_layers == 0 then
-      for _, keybind in pairs(selection_binds) do
-        if selection_bind_alive(keybind) then
-          keybind:set_enabled(false)
-        end
+  if not selection_layers[layer.address] then
+    return
+  end
+
+  selection_layers[layer.address] = nil
+  if not next(selection_layers) then
+    for _, keybind in pairs(selection_binds) do
+      if selection_bind_alive(keybind) then
+        keybind:set_enabled(false)
       end
     end
   end

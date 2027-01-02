@@ -28,6 +28,7 @@
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy}"
 FULLSCREEN_MARKER="$RUNTIME_DIR/omarchy-capture-region-fullscreen"
 WINDOW_MARKER="$RUNTIME_DIR/omarchy-capture-region-window"
+PICKER_ENV="OMARCHY_CAPTURE_REGION_PICKER=1"
 
 # XDG_STATE_HOME may be outside a private home; protect the fallback too. Only
 # the marker users pay for this: a read-only or full state filesystem must not
@@ -157,30 +158,28 @@ geo_at_cursor() {
   fi
 }
 
-# Keyboard control while slurp is open: binds scoped to slurp's layer
-# surface (default/hypr/bindings/utilities.lua) invoke these modes. The
-# --take-* modes flag the intent with a marker file and dismiss slurp.
-if [[ ${1:-} == "--take-fullscreen" ]]; then
-  pgrep -x slurp >/dev/null || exit 0
-  ensure_marker_dir
-  touch "$FULLSCREEN_MARKER"
-  pkill -x slurp
-  exit 0
-fi
+# Other clients use the same selection layer and may run slurp at the same time.
+case ${1:-} in
+--take-fullscreen | --take-window | --select-window)
+  mapfile -t picker_pids < <(pgrep -x --env "$PICKER_ENV" slurp)
+  (( ${#picker_pids[@]} )) || exit 0
+  ;;
+esac
 
-if [[ ${1:-} == "--take-window" ]]; then
-  pgrep -x slurp >/dev/null || exit 0
+if [[ ${1:-} == "--take-fullscreen" || ${1:-} == "--take-window" ]]; then
   ensure_marker_dir
-  touch "$WINDOW_MARKER"
-  pkill -x slurp
+  if [[ $1 == "--take-fullscreen" ]]; then
+    touch "$FULLSCREEN_MARKER"
+  else
+    touch "$WINDOW_MARKER"
+  fi
+  kill "${picker_pids[@]}" 2>/dev/null
   exit 0
 fi
 
 # Warps the cursor to another window's center, so slurp's own hover
 # highlight tracks the selection.
 if [[ ${1:-} == "--select-window" ]]; then
-  pgrep -x slurp >/dev/null || exit 0
-
   direction=${2:-}
   pos=$(hyprctl cursorpos)
   origin_x=${pos%,*}
@@ -318,7 +317,7 @@ pick() {
   local selection
   ensure_marker_dir
   rm -f "$FULLSCREEN_MARKER" "$WINDOW_MARKER"
-  selection=$(slurp "$@" 2>/dev/null)
+  selection=$(env "$PICKER_ENV" slurp "$@" 2>/dev/null)
 
   if [[ -z $selection && -e $FULLSCREEN_MARKER ]]; then
     rm -f "$FULLSCREEN_MARKER"

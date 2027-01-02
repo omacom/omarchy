@@ -5,18 +5,33 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+picker_pid=""
+cleanup() {
+  [[ -n $picker_pid ]] && kill -KILL "$picker_pid" 2>/dev/null || true
+  [[ -n $picker_pid ]] && wait "$picker_pid" 2>/dev/null || true
+  rm -rf "$test_tmp"
+}
+trap cleanup EXIT
 
 mock_bin="$test_tmp/bin"
 state_home="$test_tmp/state"
 runtime_dir="$test_tmp/runtime"
 mkdir -p "$mock_bin" "$state_home" "$runtime_dir"
 
-# The take binds only fire while slurp is up, so pgrep answers yes and pkill is
-# a no-op. slurp exits empty, optionally leaving the marker a bind would.
-cat >"$mock_bin/pgrep" <<'SH'
+# Reuse one picker for all marker checks. Ignore TERM before publishing the marker.
+env --ignore-signal=TERM OMARCHY_CAPTURE_REGION_PICKER=1 sleep 30 &
+picker_pid=$!
+for _ in {1..100}; do
+  grep -zFxq OMARCHY_CAPTURE_REGION_PICKER=1 "/proc/$picker_pid/environ" && break
+  sleep 0.05
+done
+grep -zFxq OMARCHY_CAPTURE_REGION_PICKER=1 "/proc/$picker_pid/environ" || fail "fake capture-region picker exposed its environment"
+
+# The take binds only fire while an owned slurp is up, so pgrep returns the
+# tagged background picker PID. slurp exits empty, optionally leaving the marker.
+cat >"$mock_bin/pgrep" <<SH
 #!/bin/bash
-exit 0
+printf '%s\n' "$picker_pid"
 SH
 
 cat >"$mock_bin/pkill" <<'SH'

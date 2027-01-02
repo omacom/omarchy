@@ -54,6 +54,29 @@ hl = {
 }
 o = setmetatable({}, { __index = function() return function() end end })
 
+-- Only omarchy-capture-region's slurp carries the picker marker.
+local processes = {
+  ["101"] = { comm = "slurp\n", environ = "PATH=/usr/bin\0OMARCHY_CAPTURE_REGION_PICKER=1\0" },
+  ["202"] = { comm = "wl-kbptr\n", environ = "OMARCHY_CAPTURE_REGION_PICKER=1\0" },
+  ["303"] = { comm = "slurp\n", environ = "PATH=/usr/bin\0" },
+}
+local real_open = io.open
+io.open = function(path, mode)
+  local pid, file = path:match("^/proc/(%d+)/(%a+)$")
+  if not pid then
+    return real_open(path, mode)
+  end
+  local process = processes[pid]
+  local contents = process and process[file]
+  if not contents then
+    return nil
+  end
+  return {
+    read = function(_, format) return format == "*l" and contents:match("[^\n]*") or contents end,
+    close = function() end,
+  }
+end
+
 dofile(os.getenv("ROOT") .. "/default/hypr/bindings/utilities.lua")
 
 local user = bind("CTRL + TAB")
@@ -68,15 +91,35 @@ local function enabled_picker_binds()
   return count
 end
 
+local function layer(address, pid)
+  return { address = address, namespace = "selection", pid = pid }
+end
+
+for _, other in ipairs({
+  layer("wl-kbptr", 202),
+  layer("plain-slurp", 303),
+  layer("gone", 404),
+  layer("no-pid", nil),
+  { namespace = "selection", pid = 101 },
+}) do
+  handlers["layer.opened"](other)
+end
+assert(enabled_picker_binds() == 0, "another client's selection layer gets none of the picker's binds")
+for _, other in ipairs({ layer("wl-kbptr"), layer("plain-slurp"), layer("gone"), layer("no-pid"), { namespace = "selection" } }) do
+  handlers["layer.closed"](other)
+end
+
 local function use_picker()
-  handlers["layer.opened"]({ namespace = "selection" })
-  handlers["layer.opened"]({ namespace = "selection" })
+  handlers["layer.opened"](layer("monitor-1", 101))
+  handlers["layer.opened"](layer("monitor-1", 101))
+  handlers["layer.opened"](layer("monitor-2", 101))
   assert(enabled_picker_binds() == 8, "the picker enables its eight binds while open")
 
-  handlers["layer.closed"]({ namespace = "selection" })
+  handlers["layer.closed"](layer("monitor-1"))
+  handlers["layer.closed"](layer("unknown"))
   assert(enabled_picker_binds() == 8, "the picker keeps its binds while a layer is still open")
 
-  handlers["layer.closed"]({ namespace = "selection" })
+  handlers["layer.closed"](layer("monitor-2"))
   assert(enabled_picker_binds() == 0, "the picker disables its binds once every layer closes")
 end
 
@@ -94,9 +137,9 @@ hl.unbind("TAB")
 use_picker()
 assert(#binds == 9, "the picker binds a chord again after something else unbinds it")
 
-handlers["layer.opened"]({ namespace = "selection" })
+handlers["layer.opened"](layer("monitor-1", 101))
 hl.unbind("RETURN")
-handlers["layer.closed"]({ namespace = "selection" })
+handlers["layer.closed"](layer("monitor-1"))
 assert(enabled_picker_binds() == 0, "the picker closes cleanly after a chord is unbound while open")
 LUA
 
@@ -104,7 +147,16 @@ pass "screenshot picker leaves the user's binds on its keys alone"
 
 # A bare click on a monitor other than the focused one snaps to that monitor.
 stub_bin=$(mktemp -d)
-trap 'rm -rf "$stub_bin"' EXIT
+owned_pid=""
+plain_pid=""
+cleanup() {
+  [[ -n $owned_pid ]] && kill -KILL "$owned_pid" 2>/dev/null || true
+  [[ -n $plain_pid ]] && kill -KILL "$plain_pid" 2>/dev/null || true
+  [[ -n $owned_pid ]] && wait "$owned_pid" 2>/dev/null || true
+  [[ -n $plain_pid ]] && wait "$plain_pid" 2>/dev/null || true
+  rm -rf "$stub_bin"
+}
+trap cleanup EXIT
 
 cat >"$stub_bin/hyprctl" <<'STUB'
 #!/bin/bash
@@ -145,3 +197,87 @@ for mode in windows smart; do
   [[ $rects == *"10,40 1900x1150"* && $rects != *"10,40 940x1030"* ]] || fail "$mode picker keeps the maximized window and excludes its covered sibling" "$rects"
 done
 pass "window and screen-recording pickers keep the maximized window and exclude its covered sibling"
+
+mkdir -p "$stub_bin/tag-bin" "$stub_bin/ctrl-bin" "$stub_bin/runtime"
+cat >"$stub_bin/tag-bin/hyprpicker" <<'SH'
+#!/bin/bash
+exec sleep 30
+SH
+cat >"$stub_bin/tag-bin/slurp" <<'SH'
+#!/bin/bash
+[[ ${OMARCHY_CAPTURE_REGION_PICKER:-} == "1" ]] || exit 42
+echo "10,20 30x40"
+SH
+chmod +x "$stub_bin/tag-bin/hyprpicker" "$stub_bin/tag-bin/slurp"
+
+tagged_selection=$(PATH="$stub_bin/tag-bin:$PATH" XDG_RUNTIME_DIR="$stub_bin/runtime" "$ROOT/bin/omarchy-capture-region" region) ||
+  fail "capture-region tags the slurp process it launches"
+[[ $tagged_selection == "10,20 30x40" ]] || fail "capture-region tags the slurp process it launches" "$tagged_selection"
+pass "capture-region tags the slurp process it launches"
+
+cp "$(command -v sleep)" "$stub_bin/ctrl-bin/slurp"
+# Exercise real process matching, scoped to this test's children.
+export PICKER_TEST_PID=$$
+for cmd in pgrep pkill; do
+  cat >"$stub_bin/ctrl-bin/$cmd" <<'SH'
+#!/bin/bash
+exec "/usr/bin/${0##*/}" -P "$PICKER_TEST_PID" "$@"
+SH
+done
+cat >"$stub_bin/ctrl-bin/hyprctl" <<'SH'
+#!/bin/bash
+case ${1:-} in
+cursorpos) echo "10, 10" ;;
+monitors) echo '[{"focused":true,"name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"scale":1,"transform":0,"mirrorOf":"none","activeWorkspace":{"id":1}}]' ;;
+clients) echo '[{"workspace":{"id":1},"visible":true,"at":[0,0],"size":[100,100]}]' ;;
+eval) printf '%s\n' "$*" >>"$HYPRCTL_LOG" ;;
+*) exit 1 ;;
+esac
+SH
+chmod +x "$stub_bin/ctrl-bin/pgrep" "$stub_bin/ctrl-bin/pkill" "$stub_bin/ctrl-bin/hyprctl"
+
+wait_for_slurp() {
+  local pid=$1
+  shift
+  for _ in {1..100}; do
+    pgrep -x "$@" slurp | grep -Fxq "$pid" && return
+    sleep 0.05
+  done
+  fail "fake slurp did not start"
+}
+
+export HYPRCTL_LOG="$stub_bin/hyprctl.log" XDG_RUNTIME_DIR="$stub_bin/runtime" PATH="$stub_bin/ctrl-bin:$PATH"
+: >"$HYPRCTL_LOG"
+slurp 30 &
+plain_pid=$!
+wait_for_slurp "$plain_pid"
+
+"$ROOT/bin/omarchy-capture-region" --select-window next
+[[ ! -s $HYPRCTL_LOG ]] || fail "select-window ignores an untagged slurp process" "$(<"$HYPRCTL_LOG")"
+
+for take_flag in --take-window --take-fullscreen; do
+  "$ROOT/bin/omarchy-capture-region" "$take_flag"
+  kill -0 "$plain_pid" 2>/dev/null || fail "$take_flag leaves an untagged slurp process running"
+done
+[[ ! -e $XDG_RUNTIME_DIR/omarchy-capture-region-window && ! -e $XDG_RUNTIME_DIR/omarchy-capture-region-fullscreen ]] ||
+  fail "take actions write no markers when only an untagged slurp is running"
+pass "picker keyboard controls ignore an untagged slurp process"
+
+for mode in window fullscreen; do
+  OMARCHY_CAPTURE_REGION_PICKER=1 slurp 30 &
+  owned_pid=$!
+  wait_for_slurp "$owned_pid" --env OMARCHY_CAPTURE_REGION_PICKER=1
+
+  : >"$HYPRCTL_LOG"
+  "$ROOT/bin/omarchy-capture-region" --select-window next
+  [[ -s $HYPRCTL_LOG ]] || fail "select-window runs when an owned slurp picker is running"
+
+  "$ROOT/bin/omarchy-capture-region" "--take-$mode"
+  status=0
+  wait "$owned_pid" 2>/dev/null || status=$?
+  owned_pid=""
+  (( status == 143 )) || fail "take-$mode sends SIGTERM to the owned slurp picker" "status $status"
+  [[ -e $XDG_RUNTIME_DIR/omarchy-capture-region-$mode ]] || fail "take-$mode writes the $mode marker"
+  kill -0 "$plain_pid" 2>/dev/null || fail "take-$mode leaves an untagged slurp process alive"
+done
+pass "picker keyboard controls target only the owned slurp picker"
