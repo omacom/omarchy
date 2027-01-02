@@ -995,6 +995,7 @@ class Live:
         self.updater = self.dir / "omarchy/bin/omarchy-update"
         self.updater.parent.mkdir(parents=True)
         (self.dir / "run").mkdir(mode=0o700)
+        (self.dir / "proc").mkdir()
         self.env = {
             **os.environ,
             "SCENARIO": str(self.dir),
@@ -1002,6 +1003,9 @@ class Live:
             "XDG_RUNTIME_DIR": str(self.dir / "run"),
             "XDG_STATE_HOME": str(self.dir / "state"),
             "OMARCHY_PATH": str(self.dir / "omarchy"),
+            "OMARCHY_PACMAN_DB_LOCK": str(self.dir / "pacman-db.lck"),
+            "OMARCHY_PROC_ROOT": str(self.dir / "proc"),
+            "OMARCHY_PEOPLE_FILE": str(self.dir / "people-absent"),
         }
         self.start(updater)
 
@@ -1262,7 +1266,7 @@ def initramfs_warning():
     assert "omarchy-system reboot --confirm" in lines, lines
     assert "reboot lock status 0" in lines, f"--confirm held omarchy-update.lock while prompting: {lines}"
     assert "omarchy-system reboot --execute" not in lines, f"declined --confirm still ran --execute: {lines}"
-    live.env.pop("OMARCHY_PEOPLE_FILE", None)
+    live.env["OMARCHY_PEOPLE_FILE"] = str(live.dir / "people-absent")
 
     shared = live.dir / "system"
     shared.mkdir()
