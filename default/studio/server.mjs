@@ -63,6 +63,8 @@ let idleTimer = null;
 let shuttingDown = false;
 let rootWatcher = null;
 let knownItems = new Set();
+// A game can be adopted and finish between page load and the event stream reconnecting.
+let lastCreation;
 
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -476,6 +478,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
       const finalKey = turn.key;
       const renamedFrom = adoptedFromNew && prevKey === '__new__' && finalKey !== '__new__' ? '__new__' : '';
       activeTurns.delete(finalKey);
+      if (isNew && finalKey !== '__new__') lastCreation = { key: finalKey, startedAt };
       if (sess.sessionId) sessions.set(finalKey, sess);
 
       broadcast({ ...listEvent(), added, ...(renamedFrom ? { from: renamedFrom } : {}) });
@@ -542,7 +545,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
     launchAgentProc(initialSpec);
   }
 
-  return { ok: true, agent, copied };
+  return { ok: true, agent, copied, startedAt };
 }
 
 function signalProcessGroup(proc, signal) {
@@ -820,8 +823,8 @@ const shellServer = http.createServer(async (req, res) => {
     // authenticated stream receives the prompt and reply in progress.
     const live = [...activeTurns.values()];
     const turns = live.map(({ key, startedAt, prompt, text }) => ({ key, startedAt, prompt, text }));
-    const list = live.some(turn => turn.isNew && turn.key !== '__new__') ? listEvent() : undefined;
-    res.write(`data: ${JSON.stringify({ type: 'agent:state', turns, list })}\n\n`);
+    const list = lastCreation || live.some(turn => turn.isNew && turn.key !== '__new__') ? listEvent() : undefined;
+    res.write(`data: ${JSON.stringify({ type: 'agent:state', turns, list, lastCreation })}\n\n`);
     sseClients.add(res);
     clearTimeout(idleTimer);
     req.on('close', () => {

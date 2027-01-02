@@ -357,18 +357,24 @@ blur = true
   assert.match(colors(), /^accent = "#445566"$/m);
 
   // A new theme shows up, and is the turn's, while the agent is still working on it.
-  await request('POST', '/api/vibe', { newTheme: true, prompt: 'fog', agent: 'claude' });
+  const creation = (await request('POST', '/api/vibe', { newTheme: true, prompt: 'fog', agent: 'claude' })).json();
   await until(async () => (await state()).some(t => t.name === 'made'));
   assert.equal((await request('POST', '/api/theme/set', { theme: 'made', key: 'colors.accent', value: '#abcdef' })).status, 400);
-  // A reloaded page has missed agent:start and must still be able to Stop the adopted turn.
-  const reconnected = await fetch(ready.shellOrigin + '/api/events', { headers, signal: AbortSignal.timeout(5000) });
-  const reconnectReader = reconnected.body.pipeThrough(new TextDecoderStream()).getReader();
-  let data = '';
-  while (!data.includes('\n\n')) data += (await reconnectReader.read()).value;
-  await reconnectReader.cancel();
-  const liveTurns = JSON.parse(data.match(/^data: (.+)$/m)?.[1] || '{}').turns;
-  assert.equal(liveTurns?.[0]?.key, 'made', 'reconnecting reports the live turn under its new name');
-  assert.equal((await request('POST', '/api/vibe/stop', { theme: liveTurns[0].key })).json().stopped, true);
+  // A reloaded page can miss both the start and the final name of a creation.
+  async function reconnect() {
+    const stream = await fetch(ready.shellOrigin + '/api/events', { headers, signal: AbortSignal.timeout(5000) });
+    const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+    let data = '';
+    while (!data.includes('\n\n')) data += (await reader.read()).value;
+    await reader.cancel();
+    return JSON.parse(data.match(/^data: (.+)$/m)?.[1] || '{}');
+  }
+  const live = (await reconnect()).turns?.[0];
+  assert.equal(live?.key, 'made', 'reconnecting reports the live turn under its new name');
+  assert.equal(live.startedAt, creation.startedAt, 'the page can recognize a request sent before the stream connected');
+  assert.equal((await request('POST', '/api/vibe/stop', { theme: live.key })).json().stopped, true);
+  await until(async () => !(await reconnect()).turns.length);
+  assert.deepEqual((await reconnect()).lastCreation, { key: 'made', startedAt: creation.startedAt }, 'a queued edit can still find the completed theme');
 } finally {
   server.kill('SIGTERM');
 }

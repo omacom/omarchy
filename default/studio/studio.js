@@ -526,7 +526,12 @@
     chat.running = true;
     if (targetKey === activeItem) studio.update();
     try {
-      await api('POST', '/api/vibe', { ...target(targetKey), prompt: text, agent, model });
+      const count = chat.messages.length;
+      const { startedAt } = await api('POST', '/api/vibe', { ...target(targetKey), prompt: text, agent, model });
+      // The request can start before the event stream has reconnected.
+      if (chat.running && chat.messages.length === count) {
+        handleStudioEvent({ type: 'agent:start', [studio.kind]: targetKey, prompt: text, startedAt });
+      }
     } catch (err) {
       chat.running = false;
       chat.messages.push({ role: 'user', text });
@@ -611,6 +616,7 @@
     }
     if (ev.type === 'agent:start') {
       const chat = chatOf(ev[studio.kind]);
+      if (chat.currentTurn?.startedAt === ev.startedAt) return;
       chat.running = true;
       chat.startedAt = ev.startedAt;
       chat.status = 'Thinking…';
@@ -708,8 +714,8 @@
       if (!ev.turns.length && ![...chats.values()].some(chat => chat.currentTurn)) return;
       if (ev.list) handleEvent(ev.list);
       const creating = chats.get('__new__')?.currentTurn;
-      const made = creating && ev.turns.find(t => t.key !== '__new__' && t.startedAt === creating.startedAt);
-      if (made) {
+      const made = creating && [...ev.turns, ev.lastCreation].find(t => t && t.key !== '__new__' && t.startedAt === creating.startedAt);
+      if (made && studio.find(made.key)) {
         adoptNewChat(made.key);
         if (activeItem === '__new__') studio.open(made.key);
       }
