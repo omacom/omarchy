@@ -83,13 +83,14 @@ add_1password_extension() {
 
 # The account that asked, from whoever elevated it and never from an argument.
 # The group outlasts the session, so without a password it is for administrators.
+# polkit 127+ exports SUDO_UID alongside PKEXEC_UID, while sudo strips PKEXEC_UID.
 add_caller_to_group() {
   local uid=${PKEXEC_UID:-${SUDO_UID:-}}
   local user
 
   [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )) || return 0
   user=$(id -nu "$uid")
-  if [[ -z ${SUDO_UID:-} && " $(id -nG "$user") " != *" wheel "* ]]; then
+  if [[ -n ${PKEXEC_UID:-} && " $(id -nG "$user") " != *" wheel "* ]]; then
     echo "error: an administrator has to run: sudo usermod -aG $1 $user" >&2
     return 1
   fi

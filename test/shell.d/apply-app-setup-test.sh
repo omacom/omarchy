@@ -95,4 +95,19 @@ echo "sam users" >"$tmp/groups"
 if run_function add_caller_to_group nordvpn >/dev/null || [[ -s $tmp/calls ]]; then
   fail "another account can't join the VPN's group by itself" "$(<"$tmp/calls")"
 fi
+# polkit 127+ exports SUDO_UID alongside PKEXEC_UID; non-administrators must still be refused.
+: >"$tmp/calls"
+if env SUDO_UID=1000 PKEXEC_UID=1000 OMARCHY_PATH="$tmp" PATH="$tmp/bin:$PATH" bash -euo pipefail -c '
+  source <(sed -n "/^add_caller_to_group()/,/^}/p" "$1/bin/omarchy-apply-app-setup")
+  add_caller_to_group nordvpn
+' _ "$ROOT" >/dev/null 2>&1 || [[ -s $tmp/calls ]]; then
+  fail "a non-admin pkexec call with SUDO_UID set can't join the VPN's group" "$(<"$tmp/calls")"
+fi
+# sudo strips PKEXEC_UID via env_reset, so an explicit sudo run still works.
+: >"$tmp/calls"
+env -u PKEXEC_UID SUDO_UID=1000 OMARCHY_PATH="$tmp" PATH="$tmp/bin:$PATH" bash -euo pipefail -c '
+  source <(sed -n "/^add_caller_to_group()/,/^}/p" "$1/bin/omarchy-apply-app-setup")
+  add_caller_to_group nordvpn
+' _ "$ROOT" >/dev/null 2>&1 || fail "sudo still adds the invoking account to the VPN's group"
+[[ $(<"$tmp/calls") == "usermod -aG nordvpn sam" ]] || fail "sudo invokes usermod for the invoking account" "$(<"$tmp/calls")"
 pass "only an administrator joins the VPN's group without a password"
