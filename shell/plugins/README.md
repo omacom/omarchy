@@ -34,6 +34,7 @@ User-installed plugins live alongside these conceptually but on disk under
 | Weather       | `omarchy.weather`         | `bar-widget`            | `panels/weather/BarWidget.qml`        |
 | Media         | `omarchy.media`           | `service`, `bar-widget` | `services/media/Service.qml`, `services/media/BarWidget.qml` |
 | Battery       | `omarchy.battery`         | `service`               | `services/battery/Service.qml`        |
+| Battery alert | `omarchy.battery-alert`   | `overlay`               | `battery-alert/Overlay.qml`           |
 | Idle          | `omarchy.idle`            | `service`               | `services/idle/Service.qml`           |
 | Night light   | `omarchy.nightlight`      | `service`               | `services/nightlight/Service.qml`     |
 | System update | `omarchy.system-update`   | `service`, `bar-widget` | `services/system-update/Service.qml`, `services/system-update/BarWidget.qml` |
@@ -47,6 +48,12 @@ User-installed plugins live alongside these conceptually but on disk under
 First-party bar-only widgets also carry manifests next to their QML files,
 e.g. `bar/widgets/Workspaces.manifest.json`. Rich popup widgets live in their
 own plugin directories, each with its own `manifest.json`.
+
+## Battery alert
+
+The battery alert appears on every screen when a present battery drops below 5% while discharging. It shows battery health, can be dismissed with Esc or Close, clears when charging starts, and announces when charging starts. The existing battery service continues to handle its low-battery notification at 10%.
+
+Preview it without draining the battery: `omarchy-shell shell summon omarchy.battery-alert '{"demo":true}'`. Hide the preview with `omarchy-shell shell hide omarchy.battery-alert`.
 
 ## Bar
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.battery-alert",
+  "name": "Battery alert",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Fullscreen low-battery alert",
+  "kinds": ["overlay"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "Overlay.qml"
+  }
+}

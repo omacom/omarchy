@@ -6,8 +6,30 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const battery = requireFromRoot('shell/plugins/services/battery/BatteryModel.js')
+const batteryAlert = requireFromRoot('shell/plugins/battery-alert/Model.js')
 const discharging = 1
 const charging = 2
+
+assert(batteryAlert.isCritical({ isPresent: true, percentage: 0.049, state: discharging }, discharging, 5), 'battery alert activates below five percent')
+assert(!batteryAlert.isCritical({ isPresent: true, percentage: 0.05, state: discharging }, discharging, 5), 'battery alert stays hidden at five percent')
+assert(!batteryAlert.isCritical({ isPresent: true, percentage: 0.049, state: charging }, discharging, 5), 'battery alert stays hidden while charging')
+assert(batteryAlert.startedCharging(false, { isPresent: true, state: charging }, charging), 'battery alert detects charging start')
+assert(!batteryAlert.startedCharging(true, { isPresent: true, state: charging }, charging), 'battery alert does not repeat charging notification')
+assertEqual(batteryAlert.batteryHealthPercent('percentage\t4%\nhealth\t79%\n'), 79, 'battery alert reads health from battery status')
+assertEqual(batteryAlert.batteryHealthPercent('percentage\t4%\n'), -1, 'battery alert handles missing health data')
+assertEqual(batteryAlert.batteryHealthPercent('health\t101%\n'), -1, 'battery alert rejects invalid health data')
+assertEqual(batteryAlert.healthAdviceKey(79), 'degraded', 'battery alert recommends service below 80 percent health')
+assertEqual(batteryAlert.healthAdviceKey(80), 'good', 'battery alert treats 80 percent health as good')
+assertEqual(batteryAlert.healthAdviceKey(-1), 'unavailable', 'battery alert gives no health advice without a reading')
+assert(batteryAlert.shouldShow(true, false, false), 'battery alert shows while critical')
+assert(!batteryAlert.shouldShow(true, false, true), 'battery alert stays dismissed while critical')
+assert(batteryAlert.shouldShow(false, true, false), 'battery alert can be previewed')
+assert(batteryAlert.shouldShow(true, true, true), 'preview remains visible without clearing a real-alert dismissal')
+assert(batteryAlert.shouldLatchDismissal(false, false), 'dismissing the real alert latches dismissal')
+assert(!batteryAlert.shouldLatchDismissal(true, false), 'dismissing a preview does not suppress a future real alert')
+assert(batteryAlert.shouldLatchDismissal(true, true), 'dismissing a preview during a critical battery latches dismissal')
+assert(!batteryAlert.shouldShow(true, false, batteryAlert.shouldLatchDismissal(true, true)), 'dismissing preview hides a real alert that became critical')
+assert(!batteryAlert.shouldShow(false, false, true), 'battery alert stays hidden after dismissal')
 
 assertEqual(battery.batteryPercentage({ isPresent: true, percentage: 0.126 }), 13, 'battery rounds display percentage')
 assertEqual(battery.batteryPercentage({ isPresent: false, percentage: 0.5 }), -1, 'battery reports missing battery')
