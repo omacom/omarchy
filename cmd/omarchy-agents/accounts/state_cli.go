@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -114,6 +115,8 @@ func dispatchState(command string, args []string) error {
 		return printJSON(info)
 
 	case "refresh":
+		cached := slices.Contains(args, "--cached")
+		args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--cached" })
 		list := providerOrder
 		if len(args) > 0 {
 			provider, err := providerArg(args)
@@ -124,7 +127,7 @@ func dispatchState(command string, args []string) error {
 		}
 		for _, p := range list {
 			if pathExists(registryPath(p)) || isDir(filepath.Join(accountsRoot(), p)) {
-				if err := refreshProvider(p); err != nil {
+				if err := refreshProvider(p, cached); err != nil {
 					return err
 				}
 			}
@@ -159,7 +162,11 @@ func dispatchState(command string, args []string) error {
 		if err != nil {
 			return err
 		}
-		return printJSON(recoverProvider(provider))
+		recovered, err := recoverLogins(provider, true)
+		if err != nil {
+			return err
+		}
+		return printJSON(recovered)
 
 	case "register":
 		provider, err := providerArg(args)

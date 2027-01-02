@@ -402,7 +402,12 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 	accountsDir := filepath.Join(StateHome(), "omarchy", "agents", "accounts")
 	if !idleWorker {
 		if info, err := os.Stat(accountsDir); err == nil && info.IsDir() {
-			invokeAccountState([]string{"refresh"}, runAccountState)
+			refresh := []string{"refresh"}
+			if !wanted("claude") {
+				// Nothing here reads Claude's logins, so don't wait for word on them.
+				refresh = append(refresh, "--cached")
+			}
+			invokeAccountState(refresh, runAccountState)
 		}
 	}
 

@@ -20,10 +20,16 @@ agent_sandbox
 
 python3 - <<'PY'
 import fcntl
+from hashlib import sha256
 from agent_usage_fixtures import *
 
 sandbox()
 accounts = state_home() / "omarchy" / "agents" / "accounts"
+
+
+# Who Anthropic said a token's login belongs to, saved as the collector does.
+def profile(token, account_id, email):
+  write_json(cache_root() / "claude-profiles" / f"{sha256(token.encode()).hexdigest()}.json", {"accountId": account_id, "email": email})
 
 
 def credentials(directory, token, expires, tier):
@@ -33,13 +39,16 @@ def credentials(directory, token, expires, tier):
 credentials(home() / ".claude", "token-main", ms_in(3600), "default_claude_max_20x")
 credentials(accounts / "claude" / "work", "token-work", ms_in(3600), "default_claude_max_5x")
 credentials(accounts / "claude" / "old", "token-old", 1000, "default_claude_max_5x")
+profile("token-main", "u-main", "me@example.com")
+profile("token-work", "u-work", "work@example.com")
+profile("token-old", "u-old", "old@example.com")
 (home() / ".claude" / "projects").mkdir()
 
 # Fresh cached limits for main & work, plus a parked lapsed account with old limits.
 now_ms = ms_in(0)
-write_json(cache_root() / "claude-limits.json", {"fetchedAtMs": now_ms, "limits": [{"label": "Session (5-hour)", "percent": 0.97, "resetsAt": iso_in(3 * 3600)}]})
-write_json(cache_root() / "claude-limits-u-work.json", {"fetchedAtMs": now_ms, "limits": [{"label": "Session (5-hour)", "percent": 0.12, "resetsAt": iso_in(3 * 3600)}]})
-write_json(cache_root() / "claude-limits-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Weekly (7-day)", "percent": 0.4, "resetsAt": iso_in(3 * 3600)}]})
+write_json(cache_root() / "claude-limits-oauth-u-main.json", {"fetchedAtMs": now_ms, "limits": [{"label": "Session (5-hour)", "percent": 0.97, "resetsAt": iso_in(3 * 3600)}]})
+write_json(cache_root() / "claude-limits-oauth-u-work.json", {"fetchedAtMs": now_ms, "limits": [{"label": "Session (5-hour)", "percent": 0.12, "resetsAt": iso_in(3 * 3600)}]})
+write_json(cache_root() / "claude-limits-oauth-u-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Weekly (7-day)", "percent": 0.4, "resetsAt": iso_in(3 * 3600)}]})
 
 registry("claude", [
   {"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"},
@@ -77,7 +86,7 @@ check("a collection waits for a switch in progress", blocked and collector.retur
 
 # Once every window a lapsed account last saw has reset, it has its whole
 # allowance back: that reads as 0%, not as nothing known.
-old_cache = write_json(cache_root() / "claude-limits-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Session (5-hour)", "percent": 0.99, "resetsAt": iso_in(-300)}]})
+old_cache = write_json(cache_root() / "claude-limits-oauth-u-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Session (5-hour)", "percent": 0.99, "resetsAt": iso_in(-300)}]})
 
 
 def rested(record):
@@ -97,23 +106,24 @@ expect("a future-dated cache of reset windows still reads as untouched", rested(
 
 # Signing the primary home in to another subscription must not inherit the
 # last one's numbers when the first probe for the new one fails.
-write_json(home() / ".claude.json", {"oauthAccount": {"accountUuid": "u-new"}})
-write_json(cache_root() / "claude-limits.json", {"fetchedAtMs": ms_in(0), "limits": [{"label": "Session (5-hour)", "percent": 0.55, "resetsAt": iso_in(3 * 3600)}]})
+credentials(home() / ".claude", "token-new", ms_in(3600), "default_claude_max_20x")
+profile("token-new", "u-new", "me@example.com")
+write_json(cache_root() / "claude-limits-oauth-u-main.json", {"fetchedAtMs": ms_in(0), "limits": [{"label": "Session (5-hour)", "percent": 0.55, "resetsAt": iso_in(3 * 3600)}]})
 record = collect("claude", "--force")
 check("a primary home signed in to another subscription doesn't inherit its limits",
       0.55 not in [entry["percent"] for entry in record["accounts"][0]["limits"]], record)
-(home() / ".claude.json").unlink()
+credentials(home() / ".claude", "token-main", ms_in(3600), "default_claude_max_20x")
 
 # A registry with one account changes nothing about the record.
 registry("claude", [{"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"}], active="main", threshold=95)
-write_json(cache_root() / "claude-limits.json", {"fetchedAtMs": ms_in(0), "limits": [{"label": "Session (5-hour)", "percent": 0.3, "resetsAt": iso_in(3 * 3600)}]})
+write_json(cache_root() / "claude-limits-oauth-u-main.json", {"fetchedAtMs": ms_in(0), "limits": [{"label": "Session (5-hour)", "percent": 0.3, "resetsAt": iso_in(3 * 3600)}]})
 record = collect("claude")
 expect("a single account record is unchanged, and limits checked just now aren't stale",
        ["accounts" in record, record["limits"][0]["percent"], record["limitsStale"], record["limitsFetchedAt"] > 0], [False, 0.3, False, True], record)
 
 # A failed probe falls back on hour-old numbers, and the record says so.
 hour_ago = ms_in(-3600)
-write_json(cache_root() / "claude-limits.json", {"fetchedAtMs": hour_ago, "limits": [{"label": "Session (5-hour)", "percent": 0.42, "resetsAt": iso_in(3 * 3600)}]})
+write_json(cache_root() / "claude-limits-oauth-u-main.json", {"fetchedAtMs": hour_ago, "limits": [{"label": "Session (5-hour)", "percent": 0.42, "resetsAt": iso_in(3 * 3600)}]})
 record = collect("claude", "--force")
 expect("the record says when its limits are kept from an earlier check",
        [record["limitsStale"], record["limitsFetchedAt"], record["limits"][0]["percent"]], [True, hour_ago, 0.42], record)

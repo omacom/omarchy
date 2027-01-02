@@ -18,11 +18,13 @@ chmod +x "$test_tmp/bin"/*
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_ROOT="$test_tmp"
 export OMARCHY_TEST_REFRESH="$test_tmp/refresh"
+# Nothing here asks Anthropic: a login without a saved profile can't be verified.
+export HTTPS_PROXY="http://127.0.0.1:9" https_proxy="http://127.0.0.1:9"
 export PATH="$test_tmp/bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$PATH"
-unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME
+unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME XDG_CACHE_HOME
 
 python3 - <<'PY'
-import base64, copy, json, os, shlex, subprocess, sys
+import base64, copy, hashlib, json, os, shlex, subprocess, sys
 from pathlib import Path
 
 root = Path(os.environ["OMARCHY_TEST_ROOT"])
@@ -75,6 +77,12 @@ def load_registry(provider):
   return json.loads(run_cli(state_cmd, "registry", provider).stdout)
 
 
+# Who Anthropic said a token's login belongs to, saved on this machine only.
+def claude_profile(uuid, token):
+  profiles = Path.home() / ".cache/omarchy/agent-usage/claude-profiles"
+  write_json(profiles / (hashlib.sha256(token.encode()).hexdigest() + ".json"), {"accountId": uuid, "email": uuid + "@example.com"})
+
+
 def claude(home, uuid, token):
   home = Path(home)
   home.mkdir(parents=True, exist_ok=True)
@@ -83,6 +91,7 @@ def claude(home, uuid, token):
   existing["oauthAccount"] = {"accountUuid": uuid, "emailAddress": uuid + "@example.com"}
   write_json(account_file, existing)
   write_json(home / ".credentials.json", {"claudeAiOauth": {"accessToken": token, "refreshToken": "fake-refresh", "subscriptionType": "max"}})
+  claude_profile(uuid, token)
 
 
 # Invalid and oversized streams fail before writing logins without echoing tokens.
@@ -159,6 +168,7 @@ def main_login():
 
 # Default copy is idempotent and never replaces an existing token.
 write_json(main_login(), {"claudeAiOauth": {"accessToken": "destination-token", "refreshToken": "fake-refresh", "subscriptionType": "max"}})
+claude_profile("personal", "destination-token")
 import_stream(claude_stream(payload["providers"]["claude"]))
 assert read_json(main_login())["claudeAiOauth"]["accessToken"] == "destination-token"
 assert len(load_registry("claude")["accounts"]) == 3

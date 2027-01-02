@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,6 +34,8 @@ func setupTestEnv(t *testing.T) (home, state string) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", state)
 	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
+	answerProfiles(t, func(string) *ClaudeProfile { return nil })
 	for _, k := range []string{
 		"CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME",
 		"OMARCHY_AGENT_CLAUDE_HOME", "OMARCHY_AGENT_CODEX_HOME", "OMARCHY_AGENT_GROK_HOME",
@@ -40,6 +43,32 @@ func setupTestEnv(t *testing.T) (home, state string) {
 		t.Setenv(k, "")
 	}
 	return home, state
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// answerProfiles stands in for Anthropic: who a token's login belongs to, or nil
+// when it can't be reached.
+func answerProfiles(t *testing.T, who func(token string) *ClaudeProfile) {
+	t.Helper()
+	previous := ProfileClient.Transport
+	t.Cleanup(func() { ProfileClient.Transport = previous })
+	ProfileClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != claudeProfileEndpoint {
+			t.Errorf("unexpected request to %s", r.URL)
+		}
+		profile := who(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		if profile == nil {
+			return nil, errors.New("unreachable")
+		}
+		body, _ := json.Marshal(map[string]any{
+			"account":      map[string]any{"uuid": profile.AccountID, "email": profile.Email},
+			"organization": map[string]any{"name": profile.Org, "rate_limit_tier": profile.Tier},
+		})
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body))}, nil
+	})
 }
 
 func writeJSONTest(t *testing.T, path string, v any) {
@@ -80,6 +109,7 @@ func seedClaude(t *testing.T, home, uuid, email, token, tier string) {
 			"subscriptionType": "max",
 		},
 	})
+	saveClaudeProfile(claudeOAuth(home), ClaudeProfile{AccountID: uuid, Email: email, Org: "Org"})
 }
 
 func seedCodex(t *testing.T, home, accountID, email, plan string) {
@@ -383,7 +413,7 @@ func TestSeatingSettleLocksAndRelogin(t *testing.T) {
 	mainCred, _ := os.ReadFile(filepath.Join(primaryHome("claude"), ".credentials.json"))
 	_ = os.WriteFile(filepath.Join(parked, ".credentials.json"), mainCred, 0o600)
 	_ = os.WriteFile(filepath.Join(primaryHome("claude"), ".credentials.json"), workCred, 0o600)
-	if err := refreshProvider("claude"); err != nil {
+	if err := refreshProvider("claude", false); err != nil {
 		t.Fatal(err)
 	}
 	reg := loadRegistry("claude")
@@ -707,6 +737,8 @@ func TestTransferValidationRejectsMalformedStreams(t *testing.T) {
 		{"reserved id", strings.Replace(valid, `"id":"main"`, `"id":"next"`, 1)},
 		{"bad active", strings.Replace(valid, `"active":"main"`, `"active":"missing"`, 1)},
 		{"path traversal file", strings.Replace(valid, `".credentials.json"`, `"../../bad"`, 1)},
+		{"another account's claude profile", strings.Replace(valid, `"accountId":"u1"`, `"accountId":"u1","claudeProfile":{"accountId":"u2"}`, 1)},
+		{"extra claude profile fields", strings.Replace(valid, `"accountId":"u1"`, `"accountId":"u1","claudeProfile":{"accountId":"u1","token":"t"}`, 1)},
 		{"extra claude settings", strings.Replace(valid, `"oauthAccount":{"accountUuid":"u1"}`, `"oauthAccount":{"accountUuid":"u1"},"mcpServers":{}`, 1)},
 		{"trailing garbage", valid + "garbage"},
 		{"trailing garbage empty providers", `{"version":1,"providers":{}}garbage`},

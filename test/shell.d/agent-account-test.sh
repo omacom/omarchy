@@ -15,6 +15,21 @@ mock_bin="$test_tmp/bin"
 notifications="$test_tmp/notifications"
 mkdir -p "$mock_bin" "$test_tmp/home/.claude" "$test_tmp/home/.codex"
 
+# Stands in for Anthropic, which only the Go tests reach: saves who each
+# token's login belongs to, as the core does once told. A token here is its
+# account's UUID and email, and one that's down can't be asked about.
+cat >"$mock_bin/omarchy-test-claude-profiles" <<'SH'
+#!/bin/bash
+profiles="$XDG_CACHE_HOME/omarchy/agent-usage/claude-profiles"
+mkdir -p "$profiles"
+for token in "$@"; do
+  IFS='|' read -r uuid email _ <<<"$token"
+  [[ $uuid == "${OMARCHY_TEST_PROFILE_DOWN:-}" ]] && continue
+  key=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
+  jq -nc --arg uuid "$uuid" --arg email "$email" '{accountId: $uuid, email: $email}' >"$profiles/$key.json"
+done
+SH
+
 cat >"$mock_bin/omarchy-notification-send" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"
@@ -47,7 +62,10 @@ if [[ ${1:-} == "auth" && ${2:-} == "login" ]]; then
   [[ -z ${CLAUDE_CONFIG_DIR:-} ]] && account_file="$HOME/.claude.json"
   printf '{"oauthAccount":{"accountUuid":"%s","emailAddress":"%s","organizationName":"Work"}}\n' \
     "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_EMAIL" >"$account_file"
-  printf '{"claudeAiOauth":{"refreshToken":"%s","rateLimitTier":"default_claude_max_5x","subscriptionType":"max"}}\n' "$OMARCHY_TEST_LOGIN_UUID-$$-$RANDOM" >"$home/.credentials.json"
+  token="$OMARCHY_TEST_LOGIN_UUID|$OMARCHY_TEST_LOGIN_EMAIL|$$-$RANDOM"
+  printf '{"claudeAiOauth":{"accessToken":"%s","refreshToken":"%s","rateLimitTier":"default_claude_max_5x","subscriptionType":"max"}}\n' \
+    "$token" "$OMARCHY_TEST_LOGIN_UUID-$$-$RANDOM" >"$home/.credentials.json"
+  omarchy-test-claude-profiles "$token"
   exit 0
 fi
 if [[ -n ${OMARCHY_TEST_SHOW_PATH:-} ]]; then
@@ -189,6 +207,9 @@ chmod +x "$mock_bin"/*
 
 export HOME="$test_tmp/home"
 export XDG_STATE_HOME="$test_tmp/state"
+export XDG_CACHE_HOME="$test_tmp/cache"
+# Nothing here asks Anthropic: a login without a saved profile can't be verified.
+export HTTPS_PROXY="http://127.0.0.1:9" https_proxy="http://127.0.0.1:9"
 # No test reaches the running shell, whatever PATH it runs with.
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 mkdir -p "$XDG_RUNTIME_DIR"
@@ -206,7 +227,8 @@ unset OMARCHY_AGENT_CLAUDE_HOME OMARCHY_AGENT_CODEX_HOME OMARCHY_AGENT_GROK_HOME
 accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
 
 echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"me@example.com","organizationName":"Me"},"mcpServers":{"docs":{"command":"docs-mcp"}}}' >"$HOME/.claude.json"
-echo '{"claudeAiOauth":{"rateLimitTier":"default_claude_max_20x","subscriptionType":"max"}}' >"$HOME/.claude/.credentials.json"
+echo '{"claudeAiOauth":{"accessToken":"u-main|me@example.com","rateLimitTier":"default_claude_max_20x","subscriptionType":"max"}}' >"$HOME/.claude/.credentials.json"
+omarchy-test-claude-profiles "u-main|me@example.com"
 echo '{"theme":"custom:omarchy"}' >"$HOME/.claude/settings.json"
 
 # ---------------------------------------------------------------- single account
@@ -293,12 +315,16 @@ pass "adding an account that's already there is refused"
 jq '.oauthAccount.accountUuid = "u-relogged"' "$HOME/.claude.json" >"$test_tmp/relogged.json"
 cp "$HOME/.claude.json" "$test_tmp/original.json"
 mv "$test_tmp/relogged.json" "$HOME/.claude.json"
+cp "$HOME/.claude/.credentials.json" "$test_tmp/original-credentials.json"
+jq '.claudeAiOauth.accessToken = "u-relogged|me@example.com"' "$test_tmp/original-credentials.json" >"$HOME/.claude/.credentials.json"
+omarchy-test-claude-profiles "u-relogged|me@example.com"
 if OMARCHY_TEST_LOGIN_UUID=u-relogged OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
   omarchy-agent-account-add claude Twin </dev/null >"$test_tmp/twin-output" 2>&1; then
   fail "a login matching ~/.claude's current sign-in is refused"
 fi
 grep -q "That's Work" "$test_tmp/twin-output" || fail "a login matching ~/.claude's current sign-in names the account seated there" "$(cat "$test_tmp/twin-output")"
 mv "$test_tmp/original.json" "$HOME/.claude.json"
+mv "$test_tmp/original-credentials.json" "$HOME/.claude/.credentials.json"
 pass "duplicates are judged by who each home is signed in as now"
 
 if OMARCHY_TEST_LOGIN_UUID="" omarchy-agent-account-add claude Nope </dev/null >/dev/null 2>&1; then
@@ -554,8 +580,9 @@ pass "an interrupted move is put right"
 # move leaves Main's profile beside Work's token. Only the token says who it
 # is, so Main's parked login is kept and ~/.claude takes Work's profile.
 omarchy-agent-account-use claude main >/dev/null
-echo '{"claudeAiOauth":{"refreshToken":"main-token"}}' >"$HOME/.claude/.credentials.json"
-echo '{"claudeAiOauth":{"refreshToken":"work-token"}}' >"$work/.credentials.json"
+echo '{"claudeAiOauth":{"accessToken":"u-main|me@example.com","refreshToken":"main-token"}}' >"$HOME/.claude/.credentials.json"
+echo '{"claudeAiOauth":{"accessToken":"u-work|work@example.com","refreshToken":"work-token"}}' >"$work/.credentials.json"
+omarchy-test-claude-profiles "u-work|work@example.com"
 cp "$HOME/.claude/.credentials.json" "$parked/.credentials.json"
 cp "$work/.credentials.json" "$HOME/.claude/.credentials.json"
 omarchy-agent-account-state refresh claude
@@ -952,6 +979,37 @@ if omarchy-agent-account-add --reauth nobody claude </dev/null >/dev/null 2>&1; 
 fi
 pass "--reauth signs an existing account in again where it lives"
 
+if OMARCHY_TEST_PROFILE_DOWN=u-events OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >"$test_tmp/reauth-outage" 2>&1; then
+  fail "--reauth needs a verified new login"
+fi
+grep -qF -- "$(omarchy-i18n agents.reauthUnverified)" "$test_tmp/reauth-outage" ||
+  fail "--reauth preserves the completed login when the provider is unreachable"
+OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >/dev/null
+latest_login=$(jq -r .claudeAiOauth.accessToken "$HOME/.claude/.credentials.json")
+omarchy-agent-account-state recover claude >/dev/null
+[[ $(jq -r .claudeAiOauth.accessToken "$HOME/.claude/.credentials.json") == "$latest_login" ]] ||
+  fail "recovering a prior re-auth doesn't replace a newer successful login"
+pass "recovering a prior re-auth keeps the newest login"
+
+if OMARCHY_TEST_PROFILE_DOWN=u-events OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >/dev/null 2>&1; then
+  fail "an unreachable profile service leaves the re-auth pending"
+fi
+pending=$(find "$accounts/claude/.pending" -mindepth 1 -maxdepth 1 -type d)
+pending_login=$(jq -r .claudeAiOauth.accessToken "$pending/.credentials.json")
+omarchy-agent-account-use claude main >/dev/null
+cp "$HOME/.claude/.credentials.json" "$parked/.credentials.json"
+jq '.seated = "events"' "$accounts/claude.json" >"$test_tmp/registry"
+mv "$test_tmp/registry" "$accounts/claude.json"
+omarchy-test-claude-profiles "$pending_login"
+omarchy-agent-account-state recover claude >/dev/null
+[[ $(jq -r .claudeAiOauth.accessToken "$accounts/claude/events/.credentials.json") == "$pending_login" && $(claude_account) == u-main ]] ||
+  fail "re-auth recovers to the parked home after an interrupted seat move"
+omarchy-agent-account-use claude events >/dev/null
+pass "re-auth recovers to the parked home after an interrupted seat move"
+
 # ------------------------------------------------------------------- cancel
 
 # Cancelling from the panel stops a login that's waiting on the browser, right
@@ -1083,10 +1141,50 @@ pass "a signed-out account no longer counts as signed in"
 omarchy-agent-account-use claude main >/dev/null
 jq '.oauthAccount.emailAddress = "switched@example.com"' "$accounts/claude/events/.claude.json" >"$test_tmp/switched.json"
 mv "$test_tmp/switched.json" "$accounts/claude/events/.claude.json"
+jq '.claudeAiOauth.accessToken = "u-events|switched@example.com"' "$accounts/claude/events/.credentials.json" >"$test_tmp/switched-credentials.json"
+mv "$test_tmp/switched-credentials.json" "$accounts/claude/events/.credentials.json"
+omarchy-test-claude-profiles "u-events|switched@example.com"
 omarchy-agent-account-state refresh claude
 [[ $(jq -r '.accounts[] | select(.id == "events") | .email' "$accounts/claude.json") == "switched@example.com" ]] ||
   fail "refresh saves who each home is signed in as now"
 pass "refresh saves who each home is signed in as now"
+
+# Claude Desktop writes the account it's signed in as into the CLI's profile and
+# leaves the CLI's login alone, so only the login says whose a home is.
+(
+  export HOME="$test_tmp/desktop-home" XDG_STATE_HOME="$test_tmp/desktop-state" XDG_CACHE_HOME="$test_tmp/desktop-cache"
+  extra="$HOME/work"
+  registry="$XDG_STATE_HOME/omarchy/agents/accounts/claude.json"
+  mkdir -p "$HOME/.claude" "$extra" "${registry%/*}"
+  echo '{"oauthAccount":{"accountUuid":"work","emailAddress":"work@example.com"}}' >"$HOME/.claude.json"
+  cp "$HOME/.claude.json" "$extra/.claude.json"
+  echo '{"claudeAiOauth":{"accessToken":"main|main@example.com","subscriptionType":"pro"}}' >"$HOME/.claude/.credentials.json"
+  echo '{"claudeAiOauth":{"accessToken":"work|work@example.com","subscriptionType":"team"}}' >"$extra/.credentials.json"
+  omarchy-test-claude-profiles "main|main@example.com" "work|work@example.com" "interrupted|interrupted@example.com"
+  jq -n --arg extra "$extra" '{seated:"main", active:"main", accounts:[
+    {id:"main", label:"Main", primary:true, accountId:"work"},
+    {id:"work", label:"Work", home:$extra, accountId:"work"}
+  ]}' >"$registry"
+  omarchy-agent-account-state refresh claude
+  [[ $(jq -c '[.accounts[] | [.accountId,.email,.plan]]' "$registry") == '[["main","main@example.com","Pro"],["work","work@example.com","Team"]]' ]] ||
+    fail "refresh identifies each Claude login even if Desktop overwrote Main's profile" "$(jq -c .accounts "$registry")"
+
+  pending=$(omarchy-agent-account-state begin claude "Interrupted")
+  echo '{"claudeAiOauth":{"accessToken":"interrupted|interrupted@example.com"}}' >"$pending/.credentials.json"
+  "$ROOT/bin/omarchy-agent-usage-update" claude
+  jq -e 'any(.accounts[]; .email == "interrupted@example.com")' "$XDG_STATE_HOME/omarchy/agents/usage/claude.json" >/dev/null ||
+    fail "the refresh that recovers a Claude sign-in includes it in the panel"
+
+  expired=$(omarchy-agent-account-state begin claude "Expired")
+  echo '{"claudeAiOauth":{"accessToken":"expired|expired@example.com","expiresAt":1}}' >"$expired/.credentials.json"
+  OMARCHY_TEST_LOGIN_UUID=fresh OMARCHY_TEST_LOGIN_EMAIL=fresh@example.com \
+    omarchy-agent-account-add claude Fresh </dev/null >"$test_tmp/fresh-output" 2>&1 ||
+    fail "a sign-in that expired before it was verified doesn't block a new one" "$(cat "$test_tmp/fresh-output")"
+  [[ -s $expired/.credentials.json && $(jq -r '.accounts[] | select(.id == "fresh") | .accountId' "$registry") == fresh ]] ||
+    fail "a sign-in that expired before it was verified is kept"
+)
+pass "refresh identifies each Claude login even if Desktop overwrote Main's profile"
+pass "a sign-in that expired before it was verified is kept, without blocking a new one"
 
 # A first sign-in for Claude, Codex, and Gemini installs the desktop app along
 # with the CLI, in one transaction followed in the install notification, before
@@ -1144,7 +1242,8 @@ pass "a first sign-in installs the CLI and desktop app together, in the install 
   : >"$OMARCHY_TEST_BAR_LOG"
   mkdir -p "$HOME/.claude" "$HOME/.codex"
   echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"me@example.com"},"theme":"dark"}' >"$HOME/.claude.json"
-  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  echo '{"claudeAiOauth":{"accessToken":"u-main|me@example.com","refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  omarchy-test-claude-profiles "u-main|me@example.com"
   echo '{}' >"$HOME/.claude/settings.json"
   OMARCHY_TEST_LOGIN_UUID=u-side OMARCHY_TEST_LOGIN_EMAIL=side@example.com omarchy-agent-account-add claude Side </dev/null >/dev/null
   # Signing in from a terminal shows an agent a removal hid, as the panel does.
@@ -1338,9 +1437,10 @@ pass "any account can be removed, the primary handing its role on"
   export XDG_CONFIG_HOME="$HOME/.config"
   mkdir -p "$HOME/.claude" "$XDG_CONFIG_HOME/Claude" "$accounts/claude/work" "$accounts/claude/.desktop/work"
   echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
-  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  echo '{"claudeAiOauth":{"accessToken":"u-main|main@example.com","refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
   echo '{"oauthAccount":{"accountUuid":"u-work","emailAddress":"work@example.com"}}' >"$accounts/claude/work/.claude.json"
-  echo '{"claudeAiOauth":{"refreshToken":"work"}}' >"$accounts/claude/work/.credentials.json"
+  echo '{"claudeAiOauth":{"accessToken":"u-work|work@example.com","refreshToken":"work"}}' >"$accounts/claude/work/.credentials.json"
+  omarchy-test-claude-profiles "u-main|main@example.com" "u-work|work@example.com"
   echo "main-profile" >"$XDG_CONFIG_HOME/Claude/marker"
   echo "work-profile" >"$accounts/claude/.desktop/work/marker"
   jq -n --arg home "$accounts/claude/work" \
@@ -1413,7 +1513,7 @@ pass "any account can be removed, the primary handing its role on"
     fail "removing the last renamed account clears the single-account launch mode"
   jq -n '{active:"main", seated:"main", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"}]}' >"$accounts/claude.json"
   echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
-  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  echo '{"claudeAiOauth":{"accessToken":"u-main|main@example.com","refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
   omarchy-agent-account-remove claude main </dev/null >/dev/null
   [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "main-profile" && -n $(omarchy-agent-account-state desktop claude main | jq -r '.desktopDir') ]] ||
     fail "forgetting the last default-profile account preserves ~/.config/Claude and detaches future sign-ins to a fresh isolated profile"

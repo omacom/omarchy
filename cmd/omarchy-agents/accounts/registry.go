@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,18 +75,6 @@ func (r *Registry) setSeated(id string) {
 
 // --------------------------------------------------------------- identity
 
-var maxTierRe = regexp.MustCompile(`(?i)max_(\d+x)`)
-
-func planLabel(tier, subscription string) string {
-	if m := maxTierRe.FindStringSubmatch(tier); len(m) == 2 {
-		return "Max " + m[1]
-	}
-	if subscription != "" {
-		return strings.ToUpper(subscription[:1]) + subscription[1:]
-	}
-	return ""
-}
-
 // JWTClaims decodes the payload of a 3-part JWT without verifying the signature.
 func JWTClaims(token string) map[string]any {
 	parts := strings.Split(token, ".")
@@ -128,18 +116,24 @@ func mapField(m map[string]any, key string) map[string]any {
 	return sub
 }
 
-// identity extracts display-safe identity from the CLI's login files in home.
+// identity is who home is signed in as. Only display-safe fields come out, and
+// an empty AccountID means no identity was found. Claude's comes from Anthropic,
+// so nothing calls this while holding the registry.
 func identity(provider, home string) Identity {
+	if provider == "claude" {
+		login := claudeOAuth(home)
+		return claudeIdentity(login, ClaudeOAuthProfile(login, false))
+	}
+	return savedIdentity(provider, home)
+}
+
+// savedIdentity is identity from what's on disk: the CLI's login files, or for
+// Claude the last answer for the login's token.
+func savedIdentity(provider, home string) Identity {
 	switch provider {
 	case "claude":
-		acc := mapField(readJSONMap(claudeAccountFile(home)), "oauthAccount")
-		login := mapField(readJSONMap(filepath.Join(home, ".credentials.json")), "claudeAiOauth")
-		return Identity{
-			AccountID: strField(acc, "accountUuid"),
-			Email:     strField(acc, "emailAddress"),
-			Org:       strField(acc, "organizationName"),
-			Plan:      planLabel(strField(login, "rateLimitTier"), strField(login, "subscriptionType")),
-		}
+		login := claudeOAuth(home)
+		return claudeIdentity(login, savedClaudeProfile(login))
 	case "grok":
 		return grokIdentity(home)
 	case "agy":
@@ -240,7 +234,7 @@ func emptyRegistry(provider string) *Registry {
 
 func primaryEntry(provider string) *Account {
 	a := &Account{ID: "main", Label: "Main", Home: "", Primary: true}
-	a.applyIdentity(identity(provider, primaryHome(provider)))
+	a.applyIdentity(savedIdentity(provider, primaryHome(provider)))
 	return a
 }
 
@@ -507,6 +501,9 @@ type loginReceiptData struct {
 	Owner   int      `json:"owner"`
 	Started string   `json:"started"`
 	Entry   *Account `json:"entry,omitempty"`
+	// The account this sign-in renews, and the login it had when it was started.
+	Reauth      string `json:"reauth,omitempty"`
+	ReauthLogin string `json:"reauthLogin,omitempty"`
 }
 
 func writeReceipt(home string, receipt *loginReceiptData) error {
@@ -597,33 +594,36 @@ func registerAccount(provider, label, pendingPath string) (*Account, error) {
 			return nil, err
 		}
 	}
+	if provider == "claude" && hasCred && found.AccountID == "" {
+		return nil, accountErr("%s", tr("omarchy-i18n agents.loginUnverified", "Couldn't verify the Claude login. The sign-in was kept; try adding it again later."))
+	}
 	if found.AccountID == "" || !hasCred {
 		os.RemoveAll(pending)
 		return nil, accountErr("%s", tr("omarchy-i18n agents.loginUnfinished", "The login didn't finish, so no account was added."))
 	}
 
+	prefetchClaudeProfiles(provider, loadRegistry(provider))
 	var created *Account
 	err := withLock(provider, false, func(reg *Registry) error {
 		if err := settle(provider, reg); err != nil {
 			return err
 		}
-		for _, a := range reg.Accounts {
-			a.applyIdentity(identity(provider, loginHome(provider, reg, a)))
+		a, err := duplicateLogin(provider, reg, found.AccountID)
+		if err != nil {
+			return err
 		}
-		for _, a := range reg.Accounts {
-			if a.AccountID == found.AccountID {
-				os.RemoveAll(pending)
-				if found.Email != "" {
-					if provider == "agy" {
-						return accountErr("%s", tr("omarchy-i18n agents.sameAccountEmailBrowser", "That's %1 (%2). Try again, and sign in as the other account in the browser window.", a.Label, found.Email))
-					}
-					return accountErr("%s", tr("omarchy-i18n agents.sameAccountEmail", "That's %1 (%2). Try again, and sign in as the other account in the private window.", a.Label, found.Email))
-				}
+		if a != nil {
+			os.RemoveAll(pending)
+			if found.Email != "" {
 				if provider == "agy" {
-					return accountErr("%s", tr("omarchy-i18n agents.sameAccountBrowser", "That's %1 (already added). Try again, and sign in as the other account in the browser window.", a.Label))
+					return accountErr("%s", tr("omarchy-i18n agents.sameAccountEmailBrowser", "That's %1 (%2). Try again, and sign in as the other account in the browser window.", a.Label, found.Email))
 				}
-				return accountErr("%s", tr("omarchy-i18n agents.sameAccount", "That's %1 (already added). Try again, and sign in as the other account in the private window.", a.Label))
+				return accountErr("%s", tr("omarchy-i18n agents.sameAccountEmail", "That's %1 (%2). Try again, and sign in as the other account in the private window.", a.Label, found.Email))
 			}
+			if provider == "agy" {
+				return accountErr("%s", tr("omarchy-i18n agents.sameAccountBrowser", "That's %1 (already added). Try again, and sign in as the other account in the browser window.", a.Label))
+			}
+			return accountErr("%s", tr("omarchy-i18n agents.sameAccount", "That's %1 (already added). Try again, and sign in as the other account in the private window.", a.Label))
 		}
 
 		lbl := strings.TrimSpace(label)
@@ -685,16 +685,28 @@ func recoverHome(provider, home string) (*Account, error) {
 	if homeInUse(provider, home) {
 		return nil, nil
 	}
-	if identity(provider, home).AccountID == "" {
-		return nil, nil
-	}
 	if providers[provider].Seated {
 		ok, err := hasLogin(provider, home)
 		if err != nil || !ok {
 			return nil, err
 		}
 	}
-	if filepath.Dir(home) == filepath.Join(root, ".pending") {
+	pending := filepath.Dir(home) == filepath.Join(root, ".pending")
+	if pending && provider == "claude" {
+		// An expired login nobody ever named can't be verified any more, and
+		// must not stand in the way of a new sign-in.
+		login := claudeOAuth(home)
+		if claudeTokenExpired(login) && savedClaudeProfile(login).AccountID == "" {
+			return nil, nil
+		}
+		if receipt.Reauth != "" {
+			_, err := installLogin(provider, receipt.Reauth, home, true)
+			return nil, err
+		}
+	} else if identity(provider, home).AccountID == "" {
+		return nil, nil
+	}
+	if pending {
 		entry, err := registerAccount(provider, receipt.Label, home)
 		if err != nil {
 			var accErr *AccountError
@@ -706,10 +718,11 @@ func recoverHome(provider, home string) (*Account, error) {
 		return entry, nil
 	}
 
+	prefetchClaudeProfiles(provider, loadRegistry(provider))
 	var recovered *Account
 	err := withLock(provider, false, func(reg *Registry) error {
 		receipt := readReceipt(home)
-		found := identity(provider, home)
+		found := savedIdentity(provider, home)
 		if !isDir(home) || receipt == nil || found.AccountID == "" {
 			return nil
 		}
@@ -726,11 +739,11 @@ func recoverHome(provider, home string) (*Account, error) {
 		if entry == nil || entry.Home != home || entry.ID != filepath.Base(home) {
 			return nil
 		}
-		for _, a := range reg.Accounts {
-			if identity(provider, loginHome(provider, reg, a)).AccountID == found.AccountID {
-				_ = os.RemoveAll(home)
-				return nil
-			}
+		if a, err := duplicateLogin(provider, reg, found.AccountID); err != nil {
+			return err
+		} else if a != nil {
+			_ = os.RemoveAll(home)
+			return nil
 		}
 		if findAccount(reg, entry.ID) != nil {
 			entry.ID = uniqueID(provider, reg, entry.Label, nil)
@@ -751,6 +764,14 @@ func recoverHome(provider, home string) (*Account, error) {
 }
 
 func recoverProvider(provider string) []*Account {
+	recovered, _ := recoverLogins(provider, false)
+	return recovered
+}
+
+// recoverLogins finishes every interrupted sign-in it can. Strict stops at the
+// first it can't; otherwise that one is kept for another attempt, and must not
+// prevent other accounts and providers from refreshing.
+func recoverLogins(provider string, strict bool) ([]*Account, error) {
 	recovered := []*Account{}
 	root := filepath.Join(accountsRoot(), provider)
 	var candidates []string
@@ -771,6 +792,9 @@ func recoverProvider(provider string) []*Account {
 	for _, home := range candidates {
 		entry, err := recoverHome(provider, home)
 		if err != nil {
+			if strict {
+				return nil, err
+			}
 			fmt.Fprintf(os.Stderr, "Could not recover %s account %s: %v\n", provider, filepath.Base(home), err)
 			continue
 		}
@@ -778,7 +802,7 @@ func recoverProvider(provider string) []*Account {
 			recovered = append(recovered, entry)
 		}
 	}
-	return recovered
+	return recovered, nil
 }
 
 func renameAccount(provider, target, label string) (*Account, error) {
@@ -829,17 +853,54 @@ func renameAccount(provider, target, label string) (*Account, error) {
 	return renamed, nil
 }
 
-func refreshProvider(provider string) error {
-	recoverProvider(provider)
+// refreshProvider saves who each home is signed in as now. Cached asks nobody
+// about Claude's logins, and so leaves its interrupted sign-ins for later too.
+func refreshProvider(provider string, cached bool) error {
+	if provider != "claude" || !cached {
+		recoverProvider(provider)
+		prefetchClaudeProfiles(provider, loadRegistry(provider))
+	}
 	return withLock(provider, true, func(reg *Registry) error {
 		if err := settle(provider, reg); err != nil {
 			return err
 		}
 		for _, a := range reg.Accounts {
-			a.applyIdentity(identity(provider, loginHome(provider, reg, a)))
+			refreshIdentity(provider, reg, a)
 		}
 		return nil
 	})
+}
+
+// refreshIdentity saves who a's home is signed in as now. A Claude login that
+// couldn't be verified yet keeps the identity it had.
+func refreshIdentity(provider string, reg *Registry, a *Account) Identity {
+	home := loginHome(provider, reg, a)
+	found := savedIdentity(provider, home)
+	if provider != "claude" || found.AccountID != "" || len(claudeOAuth(home)) == 0 {
+		a.applyIdentity(found)
+	}
+	return found
+}
+
+// duplicateLogin is the account already signed in as accountID. Each home is
+// asked who it is now, not trusted from when it was added: a `claude auth login`
+// run by hand in ~/.claude changes the primary. While one can't say, there's no
+// telling whether it's the same account.
+func duplicateLogin(provider string, reg *Registry, accountID string) (*Account, error) {
+	unknown := ""
+	for _, a := range reg.Accounts {
+		found := refreshIdentity(provider, reg, a)
+		if found.AccountID == accountID {
+			return a, nil
+		}
+		if provider == "claude" && found.AccountID == "" && len(claudeOAuth(loginHome(provider, reg, a))) > 0 {
+			unknown = labelOf(a)
+		}
+	}
+	if unknown != "" {
+		return nil, accountErr("%s", tr("omarchy-i18n agents.existingLoginUnverified", "Couldn't verify the existing Claude login for %1. Refresh that login before adding another account; the new sign-in was kept.", unknown))
+	}
+	return nil, nil
 }
 
 func useAccount(provider, target string) (*Account, *Account, followResult, error) {
@@ -896,22 +957,81 @@ func useAccount(provider, target string) (*Account, *Account, followResult, erro
 }
 
 func reloginAccount(provider, target, pendingPath string) (*Account, error) {
+	return installLogin(provider, target, pendingPath, false)
+}
+
+// installLogin puts a sign-in from a scratch home where target's login lives. One
+// that couldn't be verified is kept, and recovering it later never replaces a
+// login that has changed since.
+func installLogin(provider, target, pendingPath string, recovering bool) (*Account, error) {
 	pending := resolvePath(pendingPath)
 	expectedParent := resolvePath(filepath.Join(accountsRoot(), provider, ".pending"))
 	if !providers[provider].Seated || filepath.Dir(pending) != expectedParent {
 		return nil, accountErr("%s is not a pending %s login", pending, providers[provider].Name)
 	}
-	defer os.RemoveAll(pending)
+	keepPending := false
+	defer func() {
+		if !keepPending {
+			os.RemoveAll(pending)
+		}
+	}()
+
+	receipt := readReceipt(pending)
+	if receipt == nil {
+		receipt = &loginReceiptData{}
+	}
+	var current *Account
+	var login map[string]any
+	original := ""
+	if provider == "claude" {
+		err := withLock(provider, false, func(reg *Registry) error {
+			if err := settle(provider, reg); err != nil {
+				return err
+			}
+			a := findAccount(reg, target)
+			if a == nil {
+				return accountErr("No %s account named %s", providers[provider].Name, target)
+			}
+			current = a.clone()
+			login = claudeOAuth(loginHome(provider, reg, a))
+			original = ClaudeTokenKey(login)
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		if recovering && receipt.ReauthLogin != original {
+			return current, nil
+		}
+	}
 
 	found := identity(provider, pending)
 	hasCred, err := hasLogin(provider, pending)
 	if err != nil {
 		return nil, err
 	}
+	if provider == "claude" && found.AccountID == "" && hasCred {
+		if !recovering {
+			receipt.Reauth, receipt.ReauthLogin = target, original
+			if err := writeReceipt(pending, receipt); err != nil {
+				return nil, err
+			}
+		}
+		keepPending = true
+		return nil, accountErr("%s", tr("omarchy-i18n agents.reauthUnverified", "Couldn't verify the Claude login. The sign-in was kept for recovery."))
+	}
 	if found.AccountID == "" || !hasCred {
+		if recovering && !pathExists(pending) {
+			return current, nil
+		}
 		return nil, accountErr("%s", tr("omarchy-i18n agents.signInFailed", "The %1 sign-in didn't finish.", providers[provider].Name))
 	}
 
+	// Before the first refresh the registry may still name Desktop's account.
+	var verifiedID string
+	if provider == "claude" {
+		verifiedID = ClaudeOAuthProfile(login, false).AccountID
+	}
 	var updated *Account
 	err = withLock(provider, true, func(reg *Registry) error {
 		if err := settle(provider, reg); err != nil {
@@ -921,7 +1041,7 @@ func reloginAccount(provider, target, pendingPath string) (*Account, error) {
 		if a == nil {
 			return accountErr("No %s account named %s", providers[provider].Name, target)
 		}
-		if a.AccountID != "" && a.AccountID != found.AccountID {
+		if expected := cmp.Or(verifiedID, a.AccountID); expected != "" && expected != found.AccountID {
 			who := found.Email
 			if who == "" {
 				who = found.AccountID
@@ -934,7 +1054,12 @@ func reloginAccount(provider, target, pendingPath string) (*Account, error) {
 				return err
 			}
 		}
+		changed := false
 		err := withSeatLocks(provider, []string{home}, func() error {
+			if provider == "claude" && ClaudeTokenKey(claudeOAuth(home)) != original {
+				changed = true
+				return nil
+			}
 			login, err := takeLogin(provider, pending)
 			if err != nil {
 				return err
@@ -947,7 +1072,12 @@ func reloginAccount(provider, target, pendingPath string) (*Account, error) {
 		if err != nil {
 			return err
 		}
-		a.applyIdentity(identity(provider, home))
+		if changed && !recovering {
+			return accountErr("%s", tr("omarchy-i18n agents.loginChanged", "The Claude login changed while signing in, so the current login was kept."))
+		}
+		if !changed {
+			a.applyIdentity(found)
+		}
 		updated = a.clone()
 		return nil
 	})
@@ -1113,7 +1243,7 @@ func removeAccount(provider, target string) (*removedAccount, error) {
 			if err := forgetLogin(provider, home); err != nil {
 				return err
 			}
-			a.applyIdentity(identity(provider, home))
+			a.applyIdentity(savedIdentity(provider, home))
 			if providers[provider].DesktopApp != "" && oldDesktop == "" {
 				if defDir := desktopDefaultDir(provider); defDir != "" && pathExists(defDir) {
 					a.Desktop = newDesktopDir(provider, a.ID, reg)
@@ -1247,10 +1377,15 @@ type providerSummary struct {
 }
 
 func buildSummary(provider string, reg *Registry) providerSummary {
+	prefetchClaudeProfiles(provider, reg)
 	out := make([]summaryAccount, 0, len(reg.Accounts))
 	for _, a := range reg.Accounts {
 		lh := loginHome(provider, reg, a)
-		a.applyIdentity(identity(provider, lh))
+		refreshIdentity(provider, reg, a)
+		signedIn := a.AccountID != ""
+		if provider == "claude" {
+			signedIn = len(claudeOAuth(lh)) > 0
+		}
 		out = append(out, summaryAccount{
 			ID:       a.ID,
 			Label:    a.Label,
@@ -1260,7 +1395,7 @@ func buildSummary(provider string, reg *Registry) providerSummary {
 			Primary:  a.Primary,
 			Home:     lh,
 			Active:   a.ID == reg.Active,
-			SignedIn: a.AccountID != "",
+			SignedIn: signedIn,
 		})
 	}
 	return providerSummary{
@@ -1294,7 +1429,7 @@ func desktopInfo(provider, target string) (desktopInfoResult, error) {
 		return desktopInfoResult{}, accountErr("No %s account named %s", providers[provider].Name, target)
 	}
 	if a.Email == "" {
-		a.applyIdentity(identity(provider, loginHome(provider, reg, a)))
+		a.applyIdentity(savedIdentity(provider, loginHome(provider, reg, a)))
 	}
 	home := ""
 	if !a.Primary {

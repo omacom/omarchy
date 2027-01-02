@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"omarchy-agents/accounts"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -50,6 +52,84 @@ func withMockHTTP(t *testing.T, fn roundTripFunc) {
 	t.Cleanup(func() { testRoundTripper = prev })
 }
 
+// claudeProfiles answers for Anthropic: each token's account, whose email and
+// organization's plan follow from its name.
+func claudeProfiles(accountOf map[string]string) roundTripFunc {
+	return func(r *http.Request) (*http.Response, error) {
+		name, ok := accountOf[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+		if !ok {
+			return jsonResponse(503, "down"), nil
+		}
+		return jsonResponse(200, map[string]any{
+			"account":      map[string]any{"uuid": name, "email": name + "@example.com"},
+			"organization": map[string]any{"rate_limit_tier": map[bool]string{true: "default_claude_max_20x"}[name == "upgraded"]},
+		}), nil
+	}
+}
+
+// Claude Desktop writes its own account over the CLI's in .claude.json, which
+// must not lend Main another account's name, plan, or cached limits.
+func TestClaudeRecordFollowsTheLogin(t *testing.T) {
+	home := setupIsolatedHome(t)
+	accountsDir := filepath.Join(StateHome(), "omarchy", "agents", "accounts")
+	main, work := filepath.Join(home, ".claude"), filepath.Join(accountsDir, "claude", "work")
+	login := func(dir, token, subscription, tier string) {
+		_ = WriteJSON(filepath.Join(dir, ".credentials.json"), map[string]any{"claudeAiOauth": map[string]any{
+			"accessToken": token, "expiresAt": NowMs() + 3_600_000, "subscriptionType": subscription, "rateLimitTier": tier,
+		}})
+	}
+	login(main, "token-main", "pro", "default_claude_pro")
+	login(work, "token-work", "team", "default_claude_max_5x")
+	desktop := map[string]any{"oauthAccount": map[string]any{"accountUuid": "work", "emailAddress": "work@example.com", "organizationRateLimitTier": "default_claude_max_5x"}}
+	_ = WriteJSON(filepath.Join(home, ".claude.json"), desktop)
+	_ = WriteJSON(filepath.Join(work, ".claude.json"), desktop)
+	_ = WriteJSON(filepath.Join(accountsDir, "claude.json"), map[string]any{"active": "main", "accounts": []any{
+		map[string]any{"id": "main", "label": "Main", "primary": true, "accountId": "work", "email": "work@example.com"},
+		map[string]any{"id": "work", "label": "Work", "home": work, "accountId": "work", "email": "work@example.com"},
+	}})
+	usage := map[string]float64{"token-main": 42, "token-work": 12}
+	status := 200
+	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+		return jsonResponse(status, map[string]any{"five_hour": map[string]any{"utilization": usage[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]}}), nil
+	})
+	expect := func(what string, want ...[3]any) {
+		t.Helper()
+		record, err := collectClaude(CollectOptions{Force: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries, _ := record["accounts"].([]map[string]any)
+		if entries == nil {
+			entries = []map[string]any{{"email": Str(record["accountName"]), "plan": record["tierLabel"], "limits": record["limits"]}}
+		}
+		if len(entries) != len(want) {
+			t.Fatalf("%s: %d accounts, want %d", what, len(entries), len(want))
+		}
+		for i, entry := range entries {
+			limits := sliceOfMaps(entry["limits"])
+			if len(limits) != 1 || entry["email"] != want[i][0] || entry["plan"] != want[i][1] || limits[0]["percent"] != want[i][2] {
+				t.Errorf("%s: account %d is %v on %v with %v, want %v", what, i, entry["email"], entry["plan"], limits, want[i])
+			}
+		}
+	}
+
+	profiles := map[string]string{"token-main": "main", "token-work": "work"}
+	withClaudeProfiles(t, claudeProfiles(profiles))
+	both := [][3]any{{"main@example.com", "Pro", 0.42}, {"work@example.com", "Team 5x", 0.12}}
+	expect("Desktop's account in both homes", both...)
+	status = 503
+	clear(profiles)
+	expect("nobody to ask", both...)
+
+	// Limits checked before anyone could say whose a login is stay with it after.
+	_ = os.Remove(filepath.Join(accountsDir, "claude.json"))
+	login(main, "token-upgraded", "max", "default_claude_max_5x")
+	usage["token-upgraded"], status = 25, 200
+	expect("an unverified login", [3]any{"", "Max 5x", 0.25})
+	profiles["token-upgraded"], status = "upgraded", 429
+	expect("the same login once verified", [3]any{"upgraded@example.com", "Max 20x", 0.25})
+}
+
 func TestClaudeMultiAccountLimitsAndLock(t *testing.T) {
 	home := setupIsolatedHome(t)
 	accountsDir := filepath.Join(home, ".local", "state", "omarchy", "agents", "accounts")
@@ -68,13 +148,16 @@ func TestClaudeMultiAccountLimitsAndLock(t *testing.T) {
 	writeCreds(filepath.Join(accountsDir, "claude", "work"), "token-work", futureMs, "default_claude_max_5x")
 	writeCreds(filepath.Join(accountsDir, "claude", "old"), "token-old", 1000, "default_claude_max_5x")
 	_ = os.MkdirAll(filepath.Join(home, ".claude", "projects"), 0o755)
+	withClaudeProfiles(t, claudeProfiles(map[string]string{"token-main": "main", "token-work": "work", "token-new": "new"}))
 
 	cacheDir, err := CacheRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Parked lapsed account still has last-known numbers on disk.
-	_ = WriteJSON(filepath.Join(cacheDir, "claude-limits-old.json"), map[string]any{
+	// Parked lapsed account still has last-known numbers on disk, and nobody can
+	// be asked whose it is any more.
+	oldCache := filepath.Join(cacheDir, "claude-limits-token-"+accounts.ClaudeTokenKey(map[string]any{"accessToken": "token-old"})+".json")
+	_ = WriteJSON(oldCache, map[string]any{
 		"fetchedAtMs": 1,
 		"limits": []any{
 			map[string]any{"label": "Weekly (7-day)", "percent": 0.4, "resetsAt": time.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)},
@@ -159,7 +242,6 @@ func TestClaudeMultiAccountLimitsAndLock(t *testing.T) {
 	}
 
 	// Reset windows on a lapsed account (even with future-dated cache mtime) read as 0%.
-	oldCache := filepath.Join(cacheDir, "claude-limits-old.json")
 	_ = WriteJSON(oldCache, map[string]any{
 		"fetchedAtMs": 1,
 		"limits": []any{
@@ -178,15 +260,12 @@ func TestClaudeMultiAccountLimitsAndLock(t *testing.T) {
 		t.Fatalf("reset lapsed account = %#v, want 0%% & stale", oldAcc)
 	}
 
-	// Primary home switched to new accountUuid must not inherit old subscription's limits.
-	_ = WriteJSON(filepath.Join(home, ".claude.json"), map[string]any{"oauthAccount": map[string]any{"accountUuid": "u-new"}})
-	_ = WriteJSON(filepath.Join(cacheDir, "claude-limits.json"), map[string]any{
+	// Primary home signed in to another account must not inherit old subscription's limits.
+	writeCreds(filepath.Join(home, ".claude"), "token-new", futureMs, "default_claude_max_20x")
+	_ = WriteJSON(filepath.Join(cacheDir, "claude-limits-oauth-main.json"), map[string]any{
 		"fetchedAtMs": NowMs(),
 		"limits":      []any{map[string]any{"label": "Session (5-hour)", "percent": 0.55, "resetsAt": time.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)}},
 	})
-	mu.Lock()
-	delete(usageByToken, "token-main")
-	mu.Unlock()
 	rec3, err := collectClaude(CollectOptions{Force: true})
 	if err != nil {
 		t.Fatalf("collectClaude rec3: %v", err)

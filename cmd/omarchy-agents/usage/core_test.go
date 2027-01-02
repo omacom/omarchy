@@ -3,6 +3,7 @@ package usage
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"omarchy-agents/accounts"
 )
 
 func setupIsolatedHome(t *testing.T) string {
@@ -35,7 +38,16 @@ func setupIsolatedHome(t *testing.T) string {
 	} {
 		t.Setenv(k, "")
 	}
+	// Anthropic is only asked who a Claude login belongs to where a test answers.
+	withClaudeProfiles(t, func(*http.Request) (*http.Response, error) { return nil, errors.New("unreachable") })
 	return home
+}
+
+func withClaudeProfiles(t *testing.T, fn roundTripFunc) {
+	t.Helper()
+	prev := accounts.ProfileClient.Transport
+	accounts.ProfileClient.Transport = fn
+	t.Cleanup(func() { accounts.ProfileClient.Transport = prev })
 }
 
 func TestNumberTokenCountDollars(t *testing.T) {

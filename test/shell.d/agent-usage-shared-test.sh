@@ -12,6 +12,7 @@ source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
 agent_sandbox
 
 python3 - <<'PY'
+from hashlib import sha256
 from agent_usage_fixtures import *
 
 # ------------------------------------------------------ untrusted values & pi
@@ -111,7 +112,8 @@ write_json(home() / ".claude" / ".credentials.json", {
   }
 })
 fresh_ms = ms_in(0)
-write_json(cache_root() / "claude-limits.json", {
+# Nobody has said whose login this is, so its limits are kept by its token.
+write_json(cache_root() / f"claude-limits-token-{sha256(b'tok').hexdigest()}.json", {
   "fetchedAtMs": fresh_ms,
   "limits": [{"label": "Session (5-hour)", "percent": 0.65, "resetsAt": iso_in(3600)}],
 })

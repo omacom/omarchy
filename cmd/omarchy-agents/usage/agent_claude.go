@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"omarchy-agents/accounts"
 )
 
 const (
@@ -47,10 +49,7 @@ var claudeLocalCommands = map[string]bool{
 	"wellbeing": true, "workflow-launch-exec": true, "workflows": true,
 }
 
-var (
-	claudeMaxMultRe = regexp.MustCompile(`(?i)max_(\d+x)`)
-	claudeKeyClean  = regexp.MustCompile(`[^A-Za-z0-9_-]`)
-)
+var claudeKeyClean = regexp.MustCompile(`[^A-Za-z0-9_-]`)
 
 func claudeHistoryPrompt(display any) bool {
 	text := strings.TrimSpace(Str(display))
@@ -216,50 +215,8 @@ func claudeProfilePath(home string) string {
 	return filepath.Join(home, ".claude.json")
 }
 
-func claudeProfileTier(claudeDir string) string {
-	account := Obj(ReadJSON(claudeProfilePath(claudeDir))["oauthAccount"])
-	for _, k := range []string{"userRateLimitTier", "organizationRateLimitTier"} {
-		if tier := Str(account[k]); tier != "" {
-			return tier
-		}
-	}
-	return ""
-}
-
-func claudePlanLabel(tier, subscription string) string {
-	plan := ""
-	if subscription != "" {
-		plan = strings.ToUpper(subscription[:1]) + subscription[1:]
-	}
-	m := claudeMaxMultRe.FindStringSubmatch(tier)
-	if len(m) < 2 {
-		return plan
-	}
-	if plan == "" {
-		plan = "Max"
-	}
-	return plan + " " + m[1]
-}
-
-func claudeOAuthLogin(claudeDir string) (accessToken string, expiresAtMs, refreshExpiresAtMs int64, plan string) {
-	login, ok := ReadJSON(filepath.Join(claudeDir, ".credentials.json"))["claudeAiOauth"].(map[string]any)
-	if !ok {
-		return "", 0, 0, ""
-	}
-	tier := claudeProfileTier(claudeDir)
-	if !claudeMaxMultRe.MatchString(tier) {
-		tier = Str(login["rateLimitTier"])
-	}
-	plan = claudePlanLabel(tier, Str(login["subscriptionType"]))
-	return Str(login["accessToken"]), Number(login["expiresAt"]), Number(login["refreshTokenExpiresAt"]), plan
-}
-
-func claudeCurrentAccountID(home string) string {
-	return Str(Obj(ReadJSON(claudeProfilePath(home))["oauthAccount"])["accountUuid"])
-}
-
-func claudeCurrentAccountEmail(home string) string {
-	return Str(Obj(ReadJSON(claudeProfilePath(home))["oauthAccount"])["emailAddress"])
+func claudeOAuthLogin(claudeDir string) map[string]any {
+	return Obj(ReadJSON(filepath.Join(claudeDir, ".credentials.json"))["claudeAiOauth"])
 }
 
 func claudeNormalizeUtil(v any) float64 {
@@ -407,7 +364,23 @@ func claudeProbeLimits(accessToken string) (limits []map[string]any, ok bool, ra
 	return limits, true, false, false, false, ""
 }
 
-func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int64, force bool, cacheName string) map[string]any {
+// claudeLoginLimits keeps a cache for each subscription, so one never stands in
+// for another's allowance. Until Anthropic has said whose a login is, its token
+// keeps its own, which the subscription's takes over from while it's newer.
+func claudeLoginLimits(login map[string]any, profile accounts.ClaudeProfile, force bool) map[string]any {
+	cacheName, previousName := "claude-limits-signed-out.json", ""
+	if key := accounts.ClaudeTokenKey(login); key != "" {
+		cacheName = "claude-limits-token-" + key + ".json"
+	}
+	if id := claudeKeyClean.ReplaceAllString(profile.AccountID, ""); id != "" {
+		cacheName, previousName = "claude-limits-oauth-"+id+".json", cacheName
+	}
+	return claudeCollectLimits(login, force, cacheName, previousName)
+}
+
+func claudeCollectLimits(login map[string]any, force bool, cacheName, previousName string) map[string]any {
+	accessToken := Str(login["accessToken"])
+	expiresAtMs, refreshExpiresAtMs := Number(login["expiresAt"]), Number(login["refreshTokenExpiresAt"])
 	res := map[string]any{
 		"limits":          []map[string]any{},
 		"usageStatusText": "",
@@ -416,11 +389,18 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 		"fetchedAtMs":     int64(0),
 	}
 	root, err := CacheRoot()
-	var cache *LimitsCache
+	var cache, kept *LimitsCache
 	var fallback []map[string]any
 	if err == nil {
 		cache = LimitsCacheAt(filepath.Join(root, cacheName))
-		fb, fa := cache.Kept()
+		kept = cache
+		if previousName != "" {
+			previous := LimitsCacheAt(filepath.Join(root, previousName))
+			if len(previous.Limits) > 0 && (len(cache.Limits) == 0 || previous.FetchedAt > cache.FetchedAt) {
+				kept = previous
+			}
+		}
+		fb, fa := kept.Kept()
 		fallback = fb
 		res["fetchedAtMs"] = fa
 	} else {
@@ -448,7 +428,7 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 		res["authHelpText"] = "Claude Code's saved sign-in expired" + extra + " Start Claude Code, or run `claude auth login`, to refresh it."
 		return res
 	}
-	if cache != nil && cache.Fresh(force, ProbeMinIntervalSeconds, false) {
+	if kept != nil && kept.Fresh(force, ProbeMinIntervalSeconds, false) {
 		res["limits"] = fallback
 		res["live"] = true
 		res["authHelpText"] = ""
@@ -472,7 +452,7 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 	if len(fallback) > 0 {
 		res["limits"] = fallback
 		res["authHelpText"] = helpText
-		res["live"] = rateLimited && cache != nil && cache.YoungerThan(claudeCurrentEnoughSeconds)
+		res["live"] = rateLimited && kept != nil && kept.YoungerThan(claudeCurrentEnoughSeconds)
 	} else {
 		res["usageStatusText"] = "Claude limits unavailable"
 		res["authHelpText"] = helpText
@@ -548,48 +528,21 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		return local, complete
 	}, ClaudeCodeScanMatch(claudeDir))
 
-	type claudeAccLogin struct {
-		token, plan, identity, email string
-		expMs, refreshExpMs          int64
-	}
-	var registered []map[string]any
-	var logins []claudeAccLogin
+	var registered, logins []map[string]any
 	if err := WithAccountsLock("claude", func() {
 		registered = RegisteredAccounts("claude")
 		for _, acc := range registered {
-			where := Str(acc["login"])
-			if where == "" {
-				where = Str(acc["home"])
-			}
-			h := ExpandAbs("~/.claude")
-			if where != "" {
-				h = ExpandAbs(where)
-			}
-			tok, exp, rexp, pl := claudeOAuthLogin(h)
-			logins = append(logins, claudeAccLogin{
-				token: tok, expMs: exp, refreshExpMs: rexp, plan: pl,
-				identity: claudeCurrentAccountID(h),
-				email:    claudeCurrentAccountEmail(h),
-			})
+			h := ExpandAbs(cmp.Or(Str(acc["login"]), Str(acc["home"]), "~/.claude"))
+			logins = append(logins, claudeOAuthLogin(h))
 		}
 	}); err != nil {
 		return nil, fmt.Errorf("failed to lock claude accounts: %w", err)
 	}
 
-	accounts, current := collectAccounts(registered, func(i int, acc map[string]any) map[string]any {
-		lg := logins[i]
-		rawKey := cmp.Or(lg.identity, Str(acc["accountId"]))
-		key := cmp.Or(claudeKeyClean.ReplaceAllString(rawKey, ""), Str(acc["id"]))
-		cacheName := "claude-limits-" + key + ".json"
-		if acc["primary"] == true && lg.identity == "" {
-			cacheName = "claude-limits.json"
-		}
-		lim := claudeCollectLimits(lg.token, lg.expMs, lg.refreshExpMs, opts.Force, cacheName)
-		var extra map[string]any
-		if lg.email != "" {
-			extra = map[string]any{"email": lg.email}
-		}
-		return AccountEntry(acc, lim, lg.plan, extra)
+	entries, current := collectAccounts(registered, func(i int, acc map[string]any) map[string]any {
+		profile := accounts.ClaudeOAuthProfile(logins[i], opts.Force)
+		limits := claudeLoginLimits(logins[i], profile, opts.Force)
+		return AccountEntry(acc, limits, accounts.ClaudePlan(logins[i], profile), map[string]any{"email": profile.Email})
 	})
 
 	var plan, accountName string
@@ -609,14 +562,10 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		stale, _ = current["stale"].(bool)
 		fetchedAt = Stamp(current["fetchedAt"])
 	} else {
-		tok, exp, rexp, pl := claudeOAuthLogin(claudeDir)
-		plan = pl
-		id := claudeKeyClean.ReplaceAllString(claudeCurrentAccountID(claudeDir), "")
-		cacheName := "claude-limits.json"
-		if id != "" {
-			cacheName = "claude-limits-" + id + ".json"
-		}
-		limits = claudeCollectLimits(tok, exp, rexp, opts.Force, cacheName)
+		login := claudeOAuthLogin(claudeDir)
+		profile := accounts.ClaudeOAuthProfile(login, opts.Force)
+		plan = accounts.ClaudePlan(login, profile)
+		limits = claudeLoginLimits(login, profile, opts.Force)
 		live, _ := limits["live"].(bool)
 		limList := sliceOfMaps(limits["limits"])
 		stale = !live && len(limList) > 0
@@ -629,7 +578,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 			Number(stats["todayPrompts"]) > 0 ||
 			len(limList) > 0
 		if inUse {
-			accountName = claudeCurrentAccountEmail(claudeDir)
+			accountName = profile.Email
 		} else {
 			limits = map[string]any{"limits": []map[string]any{}, "usageStatusText": "", "authHelpText": ""}
 			stale, fetchedAt = false, 0
@@ -656,9 +605,9 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 	if limits["retryAdvised"] == true {
 		rec["retryAdvised"] = true
 	}
-	if len(accounts) > 0 {
+	if len(entries) > 0 {
 		rec["accountSwitch"] = registered[0]["switch"]
-		rec["accounts"] = accounts
+		rec["accounts"] = entries
 	}
 	mergeInto(rec, stats)
 	return rec, nil

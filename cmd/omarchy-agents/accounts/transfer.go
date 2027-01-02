@@ -73,8 +73,7 @@ func readCompactJSONObject(path string) (json.RawMessage, int) {
 func transferLoginFiles(provider, home string) map[string]json.RawMessage {
 	if provider == "claude" {
 		ident := mapField(readJSONMap(claudeAccountFile(home)), "oauthAccount")
-		cred := mapField(readJSONMap(filepath.Join(home, ".credentials.json")), "claudeAiOauth")
-		if len(ident) > 0 && len(cred) > 0 {
+		if cred := claudeOAuth(home); len(cred) > 0 {
 			identBytes, err1 := marshalCompact(map[string]any{"oauthAccount": ident})
 			credBytes, err2 := marshalCompact(map[string]any{"claudeAiOauth": cred})
 			if err1 == nil && err2 == nil {
@@ -116,6 +115,8 @@ type transferAccountEntry struct {
 	Primary   bool                       `json:"primary"`
 	AccountID string                     `json:"accountId"`
 	Files     map[string]json.RawMessage `json:"files"`
+	// Who Anthropic says a Claude login is, for a machine that can't ask.
+	ClaudeProfile *ClaudeProfile `json:"claudeProfile,omitempty"`
 }
 
 type transferProviderPayload struct {
@@ -129,6 +130,37 @@ type transferPayload struct {
 	Version    int                                `json:"version"`
 	NamePolicy string                             `json:"namePolicy"`
 	Providers  map[string]transferProviderPayload `json:"providers"`
+}
+
+// claudeLogin is the login an entry's files carry.
+func (e *transferAccountEntry) claudeLogin() map[string]any {
+	return claudeOAuthFromBytes(e.Files[".credentials.json"])
+}
+
+// verifyClaude fills in who an entry's login belongs to. An Omarchy from before
+// the profile was carried compares the exported .claude.json to the account ID,
+// so that names the same account even when the local one is out of date.
+func (e *transferAccountEntry) verifyClaude() error {
+	profile := ClaudeOAuthProfile(e.claudeLogin(), false)
+	if profile.AccountID == "" {
+		return accountErr("Couldn't verify the Claude login for %s. Refresh it on the source machine before copying.", e.Label)
+	}
+	e.AccountID = profile.AccountID
+	e.ClaudeProfile = &profile
+	var config map[string]any
+	if decodeJSONStrict(e.Files[".claude.json"], &config) == nil && strField(mapField(config, "oauthAccount"), "accountUuid") == profile.AccountID {
+		return nil
+	}
+	encoded, err := marshalCompact(map[string]any{"oauthAccount": map[string]any{
+		"accountUuid":      profile.AccountID,
+		"emailAddress":     profile.Email,
+		"organizationName": profile.Org,
+	}})
+	if err != nil {
+		return err
+	}
+	e.Files[".claude.json"] = encoded
+	return nil
 }
 
 func exportAccounts(provs []string) (*transferPayload, error) {
@@ -145,16 +177,24 @@ func exportAccounts(provs []string) (*transferPayload, error) {
 		var entries []transferAccountEntry
 		for _, a := range reg.Accounts {
 			home := loginHome(provider, reg, a)
-			found := identity(provider, home)
-			files := transferLoginFiles(provider, home)
-			if found.AccountID != "" && len(files) > 0 {
-				entries = append(entries, transferAccountEntry{
-					ID:        a.ID,
-					Label:     a.Label,
-					Primary:   a.Primary,
-					AccountID: found.AccountID,
-					Files:     files,
-				})
+			entry := transferAccountEntry{
+				ID:      a.ID,
+				Label:   a.Label,
+				Primary: a.Primary,
+				Files:   transferLoginFiles(provider, home),
+			}
+			if len(entry.Files) == 0 {
+				continue
+			}
+			if provider == "claude" {
+				if err := entry.verifyClaude(); err != nil {
+					return nil, err
+				}
+			} else {
+				entry.AccountID = savedIdentity(provider, home).AccountID
+			}
+			if entry.AccountID != "" {
+				entries = append(entries, entry)
 			}
 		}
 		if len(entries) > 0 {
@@ -335,12 +375,21 @@ func parseAndValidateTransfer(raw []byte) (map[string]transferProviderPayload, e
 					return nil, accountErr("Invalid Claude account transfer fields")
 				}
 			}
+			var profile *ClaudeProfile
+			if rawProfile, carried := em["claudeProfile"]; carried {
+				strict := json.NewDecoder(bytes.NewReader(rawProfile))
+				strict.DisallowUnknownFields()
+				if provider != "claude" || strict.Decode(&profile) != nil || profile == nil || profile.AccountID != accountID {
+					return nil, accountErr("Invalid Claude transfer identity")
+				}
+			}
 			entries = append(entries, transferAccountEntry{
-				ID:        id,
-				Label:     label,
-				Primary:   primary,
-				AccountID: accountID,
-				Files:     files,
+				ID:            id,
+				Label:         label,
+				Primary:       primary,
+				AccountID:     accountID,
+				Files:         files,
+				ClaudeProfile: profile,
 			})
 		}
 		if !ids[act] {
@@ -581,8 +630,47 @@ type backupEntry struct {
 	dir      string // backup directory containing original ("" when original == "")
 }
 
+// incomingProfiles is who each incoming Claude login belongs to, by token.
+// Anthropic's answer wins over the one the source machine sent along.
+func incomingProfiles(incoming transferProviderPayload) (map[string]ClaudeProfile, error) {
+	profiles := map[string]ClaudeProfile{}
+	for _, entry := range incoming.Accounts {
+		login := entry.claudeLogin()
+		key, profile := ClaudeTokenKey(login), ClaudeOAuthProfile(login, false)
+		if profile.AccountID == "" && entry.ClaudeProfile != nil {
+			profile = *entry.ClaudeProfile
+		}
+		if key == "" || profile.AccountID == "" {
+			return nil, accountErr("Couldn't verify the Claude login for %s. Refresh it on the source machine before copying.", entry.Label)
+		}
+		if _, twice := profiles[key]; twice || profile.AccountID != entry.AccountID {
+			return nil, accountErr("Transferred credentials do not match their account identity")
+		}
+		profiles[key] = profile
+	}
+	return profiles, nil
+}
+
 func importProvider(provider string, incoming transferProviderPayload, replace bool) ([]string, error) {
 	recoverProvider(provider)
+
+	var profiles map[string]ClaudeProfile
+	if provider == "claude" {
+		var err error
+		if profiles, err = incomingProfiles(incoming); err != nil {
+			return nil, err
+		}
+		prefetchClaudeProfiles(provider, loadRegistry(provider))
+	}
+	// An expired login nobody can verify here is still the incoming account's
+	// when it holds the very token that came with it.
+	signedInAs := func(home string) string {
+		found := savedIdentity(provider, home).AccountID
+		if found == "" && provider == "claude" {
+			found = profiles[ClaudeTokenKey(claudeOAuth(home))].AccountID
+		}
+		return found
+	}
 
 	var backups []backupEntry
 	backedUp := map[string]bool{}
@@ -666,7 +754,14 @@ func importProvider(provider string, incoming transferProviderPayload, replace b
 		wasEmpty := true
 		for _, a := range reg.Accounts {
 			lh := loginHome(provider, reg, a)
-			if identity(provider, lh).AccountID != "" && len(transferLoginFiles(provider, lh)) > 0 {
+			if provider == "claude" {
+				if len(claudeOAuth(lh)) > 0 && signedInAs(lh) == "" {
+					return accountErr("Couldn't verify the Claude login for %s. Refresh it on the destination machine before copying.", labelOf(a))
+				}
+				if savedCredentials(provider, lh) {
+					wasEmpty = false
+				}
+			} else if signedInAs(lh) != "" && len(transferLoginFiles(provider, lh)) > 0 {
 				wasEmpty = false
 				break
 			}
@@ -675,12 +770,18 @@ func importProvider(provider string, incoming transferProviderPayload, replace b
 		for _, entry := range incoming.Accounts {
 			var existing *Account
 			for _, a := range reg.Accounts {
-				if identity(provider, loginHome(provider, reg, a)).AccountID == entry.AccountID {
+				if signedInAs(loginHome(provider, reg, a)) == entry.AccountID {
 					existing = a
 					break
 				}
 			}
 			if existing != nil && len(transferLoginFiles(provider, loginHome(provider, reg, existing))) > 0 && !replace {
+				if provider == "claude" {
+					login := claudeOAuth(loginHome(provider, reg, existing))
+					if profile, carried := profiles[ClaudeTokenKey(login)]; carried && savedClaudeProfile(login).AccountID == "" {
+						saveClaudeProfile(login, profile)
+					}
+				}
 				copied = append(copied, copiedPair{entry, existing})
 				results = append(results, importResult{"kept", existing})
 				continue
@@ -791,7 +892,14 @@ func importProvider(provider string, incoming transferProviderPayload, replace b
 				}
 			}
 
-			found := identity(provider, home)
+			found := savedIdentity(provider, home)
+			if provider == "claude" && found.AccountID == "" {
+				login := claudeOAuth(home)
+				if profile, carried := profiles[ClaudeTokenKey(login)]; carried {
+					saveClaudeProfile(login, profile)
+					found = claudeIdentity(login, profile)
+				}
+			}
 			if found.AccountID != entry.AccountID || len(transferLoginFiles(provider, home)) == 0 {
 				return accountErr("Transferred credentials do not match their account identity")
 			}
