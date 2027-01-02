@@ -232,6 +232,7 @@ Item {
   //
   // Expansion follows the pointer, with a grace period for crossing gaps.
   property bool pointerIn: false
+  property bool pointerParked: false
   property bool expanded: false
   property string openDeck: ""
   property string hoverKey: ""     // the card under the pointer, when open
@@ -283,6 +284,21 @@ Item {
     interval: 30000
     running: service.held.length > 0
     onTriggered: service.releaseHeld()
+  }
+
+  // A pointer left on the deck must not hold it open for good.
+  Timer {
+    id: pointerIdle
+    interval: 30000
+    running: service.expanded && service.pointerIn && !service.keyboardMode
+    onTriggered: service.pointerWentIdle()
+  }
+
+  function pointerWentIdle() {
+    pointerParked = true
+    pointerIn = false
+    hoverKey = ""
+    collapseGrace.triggered()
   }
 
   function pointerEntered(deckKey) {
@@ -1889,9 +1905,20 @@ Item {
             acceptedButtons: Qt.NoButton
             propagateComposedEvents: true
             cursorShape: containsMouse && !service.keyboardMode && service.hoverKey !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
+            property point lastPointerPosition: Qt.point(-1, -1)
+
+            function pointerMoved(x, y) {
+              var point = mapToItem(null, x, y)
+              if (point.x === lastPointerPosition.x && point.y === lastPointerPosition.y) return !service.pointerParked
+              lastPointerPosition = point
+              service.pointerParked = false
+              if (pointerIdle.running) pointerIdle.restart()
+              return true
+            }
 
             // The cards cannot see hover under this region, so they are told.
             function hoverAt(x, y) {
+              if (service.pointerParked) return
               service.hoverX = x
               service.hoverY = y
               var places = service.placements
@@ -1920,6 +1947,7 @@ Item {
             }
 
             onContainsMouseChanged: {
+              if (containsMouse && !pointerMoved(mouseX, mouseY)) return
               service.pointerIn = containsMouse
               if (containsMouse) {
                 service.pointerEntered(undefined)
@@ -1930,6 +1958,8 @@ Item {
               }
             }
             onPositionChanged: function(mouse) {
+              if (!pointerMoved(mouse.x, mouse.y)) return
+              service.pointerIn = containsMouse
               hoverAt(mouse.x, mouse.y)
 
               // Which deck you are over decides which opens.

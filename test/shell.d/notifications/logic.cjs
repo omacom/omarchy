@@ -443,6 +443,76 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.equal(s.showActions(false, true, true), true)
 }
 
+{ // Card movement under a parked pointer must not keep the deck open.
+  const idle = source.match(/^  Timer {\n    id: pointerIdle\n[^]*?^  }/m)?.[0] || ''
+  const running = idle.match(/^    running: (.*)$/m)?.[1] || 'false'
+  const collapse = source.match(/^    id: collapseGrace\n[^]*?    onTriggered: ({[^]*?^    })/m)[1]
+  const enter = source.match(/^ {12}onContainsMouseChanged: ({[^]*?^ {12}})/m)[1]
+  const move = source.match(/^ {12}onPositionChanged: (function\(mouse\) {[^]*?^ {12}})/m)[1]
+  const placements = { card: { y: 0, width: 180, height: 58 } }
+  let offset = 0, restarts = 0, releases = 0, collapsing = false
+  const s = runIn({
+    expanded: false, pointerIn: false, pointerParked: false, keyboardMode: false, openDeck: '', hoverKey: '',
+    lastPointerPosition: { x: -1, y: -1 }, containsMouse: true, mouseX: 30, mouseY: 30,
+    mapToItem: (_, x, y) => ({ x: x + offset, y }), Style: { space: n => n },
+    onLeft: false, deck: { width: 180 }, heights: { card: 58 }, placements,
+    layout: { placements, decks: [{ key: 'app:example', rows: [{ key: 'card' }] }] },
+    commit: change => change(), releaseHeld: () => { releases++ }
+  }, 'pointerEntered', 'pointerLeft', 'hoverAt', ...(idle ? ['pointerMoved', 'pointerWentIdle'] : []))
+  s.service = s
+  s.pointerIdle = { get running() { return vm.runInContext(running, s) }, restart() { restarts++ } }
+  s.collapseGrace = { restart() { collapsing = true }, stop() { collapsing = false }, triggered() { collapsing = false; vm.runInContext(`(function() ${collapse})()`, s) } }
+  const containsMouseChanged = vm.runInContext(`(function() ${enter})`, s)
+  const positionChanged = vm.runInContext(`(${move})`, s)
+
+  containsMouseChanged()
+  positionChanged({ x: 30, y: 30 })
+  assert.equal(s.openDeck, 'app:example')
+
+  s.containsMouse = false
+  containsMouseChanged()
+  assert.equal(collapsing, true)
+  s.containsMouse = true
+  containsMouseChanged()
+  assert.equal(collapsing, false, 'a region that grows back under the pointer cancels the collapse')
+  assert.equal(s.pointerIn, true)
+
+  s.containsMouse = false
+  containsMouseChanged()
+  s.collapseGrace.triggered()
+  assert.equal(s.expanded, false)
+  releases = 0
+  s.containsMouse = true
+  containsMouseChanged()
+  positionChanged({ x: 30, y: 30 })
+  assert.equal(s.openDeck, 'app:example', 'returning to the point the pointer left from opens the deck')
+
+  offset = 10
+  positionChanged({ x: 20, y: 30 })
+  assert.equal(restarts, 0, 'a new local position under a still pointer leaves the timer alone')
+  positionChanged({ x: 21, y: 30 })
+  s.keyboardMode = true
+  assert.equal(s.pointerIdle.running, false, 'keyboard mode suspends the pointer timer')
+  s.keyboardMode = false
+  if (s.pointerIdle.running) s.pointerWentIdle()
+  assert.equal(s.expanded, false, 'a parked pointer lets the open deck collapse')
+  assert.equal(s.openDeck, '')
+  assert.equal(releases, 1, 'collapsing releases held cards')
+  assert.equal(restarts, 1, 'real pointer movement restarts the timer')
+
+  s.containsMouse = false
+  containsMouseChanged()
+  offset = 20
+  s.containsMouse = true
+  s.mouseX = 11
+  containsMouseChanged()
+  positionChanged({ x: 11, y: 30 })
+  assert.equal(s.expanded, false, 're-entry as the deck moves under the parked pointer keeps it closed')
+  assert.equal(s.hoverKey, '')
+  positionChanged({ x: 12, y: 30 })
+  assert.equal(s.openDeck, 'app:example', 'moving the pointer opens the deck again')
+}
+
 { // A cached themed miss must not hide an installed icon, or invent a generic one.
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }
