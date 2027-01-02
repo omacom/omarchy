@@ -215,12 +215,16 @@ func SelfHosted(raw any) bool {
 		return true
 	}
 	if ip := net.ParseIP(host); ip != nil {
+		// Include RFC 6598 shared address space (100.64.0.0/10, used by Tailscale).
+		if ip4 := ip.To4(); ip4 != nil && ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
+			return true
+		}
 		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()
 	}
 	if !strings.Contains(host, ".") {
 		return true
 	}
-	for _, suf := range []string{".home", ".lan", ".local", ".internal", ".localdomain", ".home.arpa"} {
+	for _, suf := range []string{".home", ".lan", ".local", ".internal", ".localdomain", ".home.arpa", ".ts.net"} {
 		if strings.HasSuffix(host, suf) {
 			return true
 		}
