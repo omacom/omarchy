@@ -20,7 +20,13 @@ A still can also have a loop under the same name in `backgrounds/loops/`, such a
 
 A theme can ship a sound of about two seconds as `startup.mp3`, `startup.ogg` or `startup.wav`. It plays at login once the user turns on _Appearance > Sounds > Startup_, which is off by default. `omarchy-theme-startup-sound` waits for an audio output, plays it at a quarter of full volume and cuts it off after two and a half seconds. The Tiny desktop and cloud sessions stay silent.
 
-A built-in theme can be limited to the machines it was made for with a `hardware` file listing their top-level device-tree compatible strings, one per line (`omarchy-hw-match-device-tree`); `themes/anduril-bluechip/hardware` holds `anduril,bluechip`. `omarchy-theme-available <name>` answers for one theme; `omarchy-theme-list` and the theme picker (`omarchy-theme-switcher`) leave out a theme made for other hardware, and a theme without the file is offered everywhere. On a machine it does match, that theme is also the one a new user starts on, ahead of the region's (`omarchy-theme-default`, read by `install/user/theme.sh`). The file hides a theme and does not lock it: `omarchy theme set <name>` still applies it anywhere, and a copy in `~/.config/omarchy/themes/` is always listed.
+A built-in theme can limit where it appears with a `hardware` file listing top-level device-tree compatible strings, one per line. For example, `themes/anduril-bluechip/hardware` contains `anduril,bluechip`. The command `omarchy-theme-available <name>` checks the machine against that file with `omarchy-hw-match-device-tree`. Without a `hardware` file, the theme matches every machine.
+
+The built-in theme list and picker require either `theme.toml` or `colors.toml` and hide themes made for other hardware. The hardware restriction only controls discovery and setup. You can still run `omarchy theme set <name>` on any machine, and a copy in `~/.config/omarchy/themes/` is always listed.
+
+For a new user, `install/user/theme.sh` asks `omarchy-theme-default` for the first built-in theme that matches the machine through its `hardware` file and provides either `theme.toml` or `colors.toml`. If none qualifies, setup uses the region's theme. The default selector does not convert legacy palettes.
+
+To preview a legacy theme with only an Alacritty palette, run `omarchy dev theme-preview <theme-dir> --no-osc`. The converter must be able to read all eight normal colors from `alacritty.toml` (black, red, green, yellow, blue, magenta, cyan and white). A `[colors.primary]` section alone is insufficient. The preview uses a temporary `colors.toml` and leaves the theme directory and active theme unchanged.
 
 A theme installed from a git repo is held to a much shorter list; see [What an installed theme may not ship](#what-an-installed-theme-may-not-ship).
 

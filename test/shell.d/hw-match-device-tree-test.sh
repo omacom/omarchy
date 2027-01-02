@@ -95,3 +95,28 @@ printf '%s\0' anduril,bluechip qcom,glymur >"$bluechip/proc/device-tree/compatib
 [[ $(theme_command "$surface" list) == *"Omac OS 9"* ]] || fail "omarchy-theme-list writes OS in capitals"
 [[ $(theme_command "$surface" default) != anduril-bluechip ]] || fail "omarchy-theme-default falls back to the region's theme on other hardware"
 pass "a theme made for one machine is offered and seeded only there"
+
+mkdir -p "$test_tmp/themes/partial"
+cp "$ROOT/themes/anduril-bluechip/hardware" "$test_tmp/themes/partial/"
+ln -s "$ROOT/default" "$test_tmp/default"
+starting_theme() {
+  OMARCHY_REGION_FILE="$test_tmp/region" OMARCHY_PATH="$test_tmp" PATH="$ROOT/bin:$PATH" \
+    OMARCHY_PROC_ROOT="$bluechip/proc" "$ROOT/bin/omarchy-theme-default"
+}
+theme=$(starting_theme)
+[[ $theme == "$(<"$ROOT/default/regions/global/theme")" ]] || fail "a hardware theme without colors falls back to the region"
+pass "a hardware theme without colors falls back to the region"
+
+{
+  echo '[colors.normal]'
+  printf '%s = "#101010"\n' black red green yellow blue magenta cyan white
+} >"$test_tmp/themes/partial/alacritty.toml"
+ln -s "$ROOT/themes/anduril-bluechip" "$test_tmp/themes/ready"
+[[ $(starting_theme) == ready ]] || fail "a legacy palette must not displace a later hardware theme with colors.toml"
+pass "setup skips an Alacritty-only match and selects the next complete hardware theme"
+
+mkdir "$test_tmp/themes/modern"
+cp "$test_tmp/themes/partial/hardware" "$test_tmp/themes/modern/"
+{ echo '[colors]'; cat "$ROOT/themes/anduril-bluechip/colors.toml"; } >"$test_tmp/themes/modern/theme.toml"
+[[ $(starting_theme) == modern ]] || fail "a matching theme.toml must qualify without colors.toml"
+pass "setup accepts a hardware theme with only theme.toml"
