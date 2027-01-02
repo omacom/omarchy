@@ -63,10 +63,11 @@ assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), t
 
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
+const modelSource = fs.readFileSync(root + '/shell/plugins/agents/AgentsModel.js', 'utf8')
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
   const collector = fs.readFileSync(root + '/cmd/omarchy-agents/usage/agent_' + name + '.go', 'utf8')
   const help = collector.match(new RegExp('^\\s*' + name + 'AuthHelp\\s*=\\s*"([^"]+)"$', 'm'))
-  assert(help && panelSource.includes('case ' + JSON.stringify(help[1]) + ':'), name + ' auth help is translated in the panel')
+  assert(help && modelSource.includes('case ' + JSON.stringify(help[1]) + ':'), name + ' auth help is translated in the panel')
 }
 JS
 
@@ -75,12 +76,14 @@ JS
 # that states the title outright is taken at its word.
 run_node_test <<'JS'
 const fs = require('fs')
-const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const vm = require('vm')
+const Model = {}
+vm.runInNewContext(fs.readFileSync(root + '/shell/plugins/agents/AgentsModel.js', 'utf8').replace(/^\.pragma.*$/mg, ''), Model)
 const panelRoot = { nowMs: Date.now() }
-const start = source.indexOf('function windowIsLong')
-const end = source.indexOf('function resetMsFor')
-assert(start > 0 && end > start, 'agents panel exposes its limit-window helpers')
-eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs'))
+const limitWindows = p => Model.limitWindows(p, panelRoot.nowMs)
+const displayWindows = p => Model.displayWindows(p, panelRoot.nowMs)
+const bindingWindow = p => Model.bindingWindow(p, panelRoot.nowMs)
+assert(typeof Model.windowIsLong === 'function' && typeof Model.limitWindows === 'function', 'agents panel exposes its limit-window helpers')
 
 assertDeepEqual(
   limitWindows({ limits: [
@@ -218,9 +221,13 @@ JS
 # from the panel, and each a paired, online machine runs; never a media model.
 run_node_test <<'JS'
 const fs = require('fs')
+const vm = require('vm')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const sectionSource = fs.readFileSync(root + '/shell/plugins/agents/ProviderSection.qml', 'utf8')
+const AgentsModel = {}
+vm.runInNewContext(fs.readFileSync(root + '/shell/plugins/agents/AgentsModel.js', 'utf8').replace(/^\.pragma.*$/mg, ''), AgentsModel)
 const fn = name => source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
-const build = new Function(fn('buildLocalModelLines') + '\nreturn buildLocalModelLines')()
+const build = AgentsModel.buildLocalModelLines
 const targets = (models, setups, network) => build(models, setups, network, []).map(line => line.localModel.target)
 assertDeepEqual(targets({
   q: { recipe: 'q', kind: 'text', unit: 'inactive' },
@@ -243,14 +250,14 @@ assertDeepEqual(builtWithBest.map(line => [line.localModel.target, line.localMod
   [['n', true], ['q', false], ['box/n', false]],
   'local model lines carry best from this machine\'s catalog and never for a network model')
 
-const offerRecommended = new Function(fn('offerRecommended') + '\nreturn offerRecommended')()
+const offerRecommended = AgentsModel.offerRecommended
 assertEqual(offerRecommended({ host: '', best: true }, 2), true, 'the best model gets the recommended pill when multiple local models are offered')
 assertEqual(offerRecommended({ host: '', best: true }, 1), false, 'a single offered local model gets no recommended pill')
 assertEqual(offerRecommended({ host: '', best: false }, 2), false, 'a non-best model gets no recommended pill')
 assertEqual(offerRecommended({ host: 'spark', best: true }, 2), false, 'a network model never gets the recommended pill')
 assertEqual(offerRecommended({ host: '', best: true, link: { state: 'available' } }, 2), false, 'a cabled Spark link offer never gets the recommended pill')
 
-const sortLocalOffers = new Function(fn('sortLocalOffers') + '\nreturn sortLocalOffers')()
+const sortLocalOffers = AgentsModel.sortLocalOffers
 assertDeepEqual(
   sortLocalOffers([
     { target: 'qwen', best: false },
@@ -261,11 +268,14 @@ assertDeepEqual(
   'the recommended model sorts at the top even when another model is already installed'
 )
 
-const localMeter = new Function('Commons', 'nowMs', 'downloadRate', fn('phaseProgress') + fn('expectedLoadSeconds') + fn('expectedStopSeconds') + fn('localMeter') + '\nreturn localMeter')(
-  { I18n: { t: key => key } },
-  10000,
-  rate => rate > 0 ? Math.round(rate / 1e6) + ' MB/s' : ''
-)
+const stubI18n = {
+  t: key => ({ arg: value => key + ' ' + value, toString: () => key }),
+  formatNumber: (value, decimals) => Number(value).toFixed(decimals)
+}
+const localMeter = (model, starting) => AgentsModel.localMeter(model, starting, 10000, {
+  t: key => key === 'agents.downloadRate' ? ({ arg: v => v + ' MB/s' }) : key,
+  formatNumber: (value, decimals) => Number(value).toFixed(decimals)
+})
 assertDeepEqual(
   localMeter({ unit: 'installing', install: { phase: 'downloading', done_bytes: 20e9, total_bytes: 40e9, rate_bytes_s: 84e6 } }, false),
   { title: '', value: 0.5, rate: '84 MB/s', downloading: true },
@@ -283,7 +293,7 @@ assertEqual(
   'a stopped model that does not fit says how much memory it is short'
 )
 
-const localActions = new Function(fn('localActions') + '\nreturn localActions')()
+const localActions = AgentsModel.localActions
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, true), ['share', 'toggle'], 'a running model can be shared and stopped')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, false), ['toggle'], 'without Tailscale set up, sharing is not offered')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active', shared: true }, false), ['share', 'toggle'], 'a running shared model can always stop sharing')
@@ -294,7 +304,7 @@ assertDeepEqual(localActions({ recipe: 'm', unit: 'active', update: stale }, tru
 assertDeepEqual(localActions({ recipe: 'm', unit: 'activating', update: stale }, true), ['toggle'], 'a model that is loading does not offer its update')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', update: stale, updating: true }, true), ['toggle'], 'a model being updated does not offer its update again')
 
-const updateTip = new Function('Commons', fn('updateTip') + '\nreturn updateTip')({ I18n: { t: (key) => ({ arg: (value) => key + ' ' + value, toString: () => key }), formatNumber: (value, decimals) => value.toFixed(decimals) } })
+const updateTip = model => AgentsModel.updateTip(model, stubI18n)
 assertEqual(String(updateTip({ update: Object.assign({ download_bytes: 601000000 }, stale) })), 'localModels.updateDownloadGb 0.6', 'an update says how much it downloads')
 assertEqual(String(updateTip({ update: Object.assign({ download_bytes: 42000000 }, stale) })), 'localModels.updateDownloadMb 42', 'a small update is sized in megabytes')
 assertEqual(String(updateTip({ update: Object.assign({ download_bytes: null }, stale) })), 'localModels.update', 'an update not sized yet names no size')
@@ -311,7 +321,7 @@ assertDeepEqual(runs, ["omarchy-models logs 'm'; logs=$?; omarchy-models dismiss
 
 // A start that runs long keeps creeping, and an update's bar runs one way:
 // its turn, its download, then the old model stopping and the new one loading.
-const progress = new Function(['phaseProgress', 'expectedLoadSeconds', 'expectedStopSeconds', 'updateProgress'].map(fn).join('\n') + '\nreturn { phaseProgress, updateProgress }')()
+const progress = AgentsModel
 assertEqual(progress.phaseProgress(10, 10), 0.9, 'a start reaches 90% at the time the last one took')
 assert(progress.phaseProgress(20, 10) > progress.phaseProgress(15, 10) && progress.phaseProgress(1000, 10) < 0.99, 'a start that runs long keeps creeping, never filling')
 const now = 100000
@@ -325,7 +335,7 @@ assert(waiting > 0 && waiting < half && half < fetched && fetched <= stopping &&
 
 // A model the memory free can't start is held back: one set up when the
 // engine says so, a recipe when it needs more than is free.
-const short = new Function('settingUpLocal', 'localModelsService', fn('localSettingUp') + fn('memoryShort') + '\nreturn memoryShort')('', { memoryFreeGib: 18 })
+const short = (target, needsGib, model) => AgentsModel.memoryShort(target, needsGib, model, '', 18)
 assertDeepEqual(short('q', 42, { unit: 'inactive', fits: false }), { needs: 42, free: 18 }, 'a stopped model the engine says won\'t fit is short')
 assertEqual(short('q', 42, { unit: 'inactive', fits: true }), null, 'a stopped model the engine says fits can start')
 assertEqual(short('q', 42, { unit: 'active', fits: false }), null, 'a running model is never short')
@@ -334,14 +344,18 @@ assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
 const ownOffersBody = source.match(/readonly property var ownModelOffers: \{([\s\S]*?)\n  \}/)[1]
 const evalOffers = (localRecipes, memoryFreeGib) => new Function(
-  'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons',
-  fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('sortLocalOffers') + '\n' + ownOffersBody
+  'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons', 'AgentsModel',
+  'function localSettingUp(m) { return AgentsModel.localSettingUp(m) }\n' +
+  'function sortLocalOffers(o) { return AgentsModel.sortLocalOffers(o) }\n' +
+  'function memoryShort(t, n, m) { return AgentsModel.memoryShort(t, n, m, settingUpLocal, localModelsService ? localModelsService.memoryFreeGib : -1) }\n' +
+  fn('localModelState') + '\n' + ownOffersBody
 )(
   [],
   { localModelAdded: () => true },
   '',
   { memoryFreeGib, localRecipes, networkModels: {}, localModel: {} },
-  { I18n: { t: k => k } }
+  { I18n: { t: k => k } },
+  AgentsModel
 )
 const discreteOffers = evalOffers([
   { id: 'inkling-cuda', name: 'Inkling 2 Mini', kind: 'text', available: true, memory_gib: 23.3, ram_gib: 4, best: true },
@@ -350,7 +364,7 @@ const discreteOffers = evalOffers([
 assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
 assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
 assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')
-const unavailable = new Function(fn('showLocalModelUnavailable') + '\nreturn showLocalModelUnavailable')()
+const unavailable = AgentsModel.showLocalModelUnavailable
 const tooBig = { kind: 'text', available: false }
 assertEqual(unavailable(0, [tooBig, { kind: 'image', available: true }], {}), true, 'an image recipe does not satisfy the local agent picker')
 assertEqual(unavailable(0, [{ kind: 'image', available: true }], {}), true, 'an image-only catalog has no local text models')
@@ -381,12 +395,12 @@ assertEqual(lineStop(false, [], false), 'provider', 'a line with nothing to pres
 
 // At rest each launchable line shows its preferred button (desktop app or
 // terminal) and reveals the other mode on hover/focus.
-const sectionLaunchVisibleExpr = source.match(/id: sectionLaunch\b[\s\S]*?visible: ([^\n]+)/)[1]
+const sectionLaunchVisibleExpr = sectionSource.match(/id: sectionLaunch\b[\s\S]*?visible: ([^\n]+)/)[1]
 const sectionLaunchVisible = (canLaunch, engaged, prefersGui) =>
-  new Function('root', 'section', 'return (' + sectionLaunchVisibleExpr + ')')(
-    { launches: () => canLaunch }, { provider: {}, engaged, prefersGui }
+  new Function('section', 'return (' + sectionLaunchVisibleExpr + ')')(
+    { panel: { launches: () => canLaunch }, provider: {}, engaged, prefersGui }
   )
-const sectionDesktopVisibleExpr = source.match(/id: sectionDesktop\b[\s\S]*?visible: ([^\n]+)/)[1]
+const sectionDesktopVisibleExpr = sectionSource.match(/id: sectionDesktop\b[\s\S]*?visible: ([^\n]+)/)[1]
 const sectionDesktopVisible = (entry, engaged, prefersGui) =>
   new Function('entry', 'section', 'return (' + sectionDesktopVisibleExpr + ')')(
     entry, { provider: {}, engaged, prefersGui }
@@ -420,7 +434,7 @@ assertEqual(isAdded([], 'local', 'spark/deepseek')({ localModel: { target: 'spar
 
 // A model being set up or handing off to status.json isn't dropped from the
 // panel's added list even before status.json reloads with it.
-const findRemoved = new Function(fn('findRemovedLocalModels') + '\nreturn findRemovedLocalModels')()
+const findRemoved = AgentsModel.findRemovedLocalModels
 const uninst = [{ id: 'm', installed: false }, { id: 'n', installed: false }, { id: 'gone', installed: false }]
 assertDeepEqual(
   findRemoved(['m', 'n', 'gone', 'spark/d'], {}, [], uninst, 'm', ['n']),
@@ -524,8 +538,8 @@ const propExpr = name => {
 const addViewVisibleExpr = source.match(/AddView \{[\s\S]*?visible: ([^\n]+)/)[1]
 const sectionsModelExpr = source.match(/id: providerSections[\s\S]*?model: ([^\n]+)/)[1]
 const evalPanelState = new Function(
-  'addStage', 'usage', 'anySignedIn', 'localModels', 'localModelLines', 'localModelState', 'settingUpLocal', 'providers',
-  fn('localSettingUp') + '\n' +
+  'addStage', 'usage', 'anySignedIn', 'localModels', 'localModelLines', 'localModelState', 'settingUpLocal', 'providers', 'AgentsModel',
+  'function localSettingUp(m) { return AgentsModel.localSettingUp(m) }\n' +
   'const hasIndexLocalModel = ' + propExpr('hasIndexLocalModel') + '\n' +
   'const blankSlate = ' + propExpr('blankSlate') + '\n' +
   'const indexShown = ' + propExpr('indexShown') + '\n' +
@@ -538,7 +552,7 @@ const evalPanelView = ({ addStage = '', enabledProviders = [], anySignedIn = fal
     localModelAdded: line => line.localModel.host === '' || added.includes(line.localModel.target)
   }
   const localModelState = local => local && local.host === '' ? (localModels[local.target] || null) : null
-  return evalPanelState(addStage, usage, anySignedIn, localModels, localModelLines, localModelState, settingUpLocal, providers)
+  return evalPanelState(addStage, usage, anySignedIn, localModels, localModelLines, localModelState, settingUpLocal, providers, AgentsModel)
 }
 const inklingLine = { providerId: 'local', localModel: { target: 'inkling', host: '' } }
 const downloadingView = evalPanelView({
@@ -701,7 +715,7 @@ assertDeepEqual(cnPicker.addGroup('moreProviders'), [], 'cn installs have no ext
 
 // Inline account rename returns focus only when still focused, closes any other
 // open rename before starting a new one, and saves only trimmed non-empty changes.
-const renameSrc = ['startRename', 'finishRename'].map(n => source.match(new RegExp('    function ' + n + '\\([^]*?\\n    \\}'))[0]).join('\n') + '\nreturn { startRename, finishRename }'
+const renameSrc = ['startRename', 'finishRename'].map(n => sectionSource.match(new RegExp('  function ' + n + '\\([^]*?\\n  \\}'))[0]).join('\n') + '\nreturn { startRename, finishRename }'
 let renameFocus = null, renameEvents = []
 const setRenameFocus = next => { const prev = renameFocus; renameFocus = next; if (prev && prev !== next) prev.onBlur() }
 const renameRoot = {
@@ -712,7 +726,7 @@ const renameRoot = {
 const renameSection = (id, label) => {
   let editing = false
   const s = {
-    provider: { id }, account: { id }, accountLabel: label, renamedTo: '', root: renameRoot,
+    provider: { id }, account: { id }, accountLabel: label, renamedTo: '', panel: renameRoot,
     get editingName() { return editing }, set editingName(v) { editing = v; renameRoot.renaming = v },
     nameField: { text: '', get activeFocus() { return renameFocus === this }, forceActiveFocus() { setRenameFocus(this) }, selectAll() {}, onBlur() { if (s.editingName) s.finishRename(false) } }
   }
@@ -818,9 +832,9 @@ assert(!makesNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'provi
 const lockedNav = evalKeyNav({ providers: [localStopped], removable: () => false })
 assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is omitted for non-removable rows')
 
-const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
-assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
-assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+const sectionRemoveBlock = sectionSource.match(/id: sectionRemove[\s\S]*?\n      \}/)[0]
+assert(sectionRemoveBlock.includes('hasCursor: section.panel.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
+assert(sectionRemoveBlock.includes('section.panel.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
 
 // GUI vs CLI launch preference: Claude, Codex, and Antigravity default to GUI
 // on new setups (outside China), and whichever mode was last launched on a
