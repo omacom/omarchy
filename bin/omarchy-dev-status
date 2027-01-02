@@ -5,6 +5,12 @@
 
 set -euo pipefail
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-dev-status"; exit 0 ;;
+  *) echo "Usage: omarchy-dev-status" >&2; exit 2 ;;
+esac
+
 default_target="/usr/share/omarchy"
 sudoers_file="/etc/sudoers.d/omarchy-dev-path"
 configured="$default_target"

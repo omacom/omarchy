@@ -1374,3 +1374,25 @@ for cmd in omarchy-version omarchy-version-branch omarchy-version-channel omarch
   done
 done
 pass "version commands print help on stdout and reject unexpected arguments on stderr"
+
+for flag in -h --help; do
+  status=0
+  "$ROOT/bin/omarchy-dev-status" "$flag" >"$PI_TMPDIR/dev-status.out" 2>"$PI_TMPDIR/dev-status.err" || status=$?
+  (( status == 0 )) && [[ $(<"$PI_TMPDIR/dev-status.out") == "Usage: omarchy-dev-status" && ! -s $PI_TMPDIR/dev-status.err ]] ||
+    fail "omarchy-dev-status $flag prints usage on stdout and exits 0"
+done
+
+for bad in "--bogus" "extra" "--help extra"; do
+  read -r -a args <<<"$bad"
+  status=0
+  "$ROOT/bin/omarchy-dev-status" "${args[@]}" >"$PI_TMPDIR/dev-status.out" 2>"$PI_TMPDIR/dev-status.err" || status=$?
+  (( status == 2 )) && [[ ! -s $PI_TMPDIR/dev-status.out && $(<"$PI_TMPDIR/dev-status.err") == "Usage: omarchy-dev-status" ]] ||
+    fail "omarchy-dev-status $bad prints usage on stderr and exits 2"
+done
+
+status=0
+"$ROOT/bin/omarchy-dev-status" "" >"$PI_TMPDIR/dev-status.out" 2>"$PI_TMPDIR/dev-status.err" || status=$?
+(( status == 2 )) && [[ ! -s $PI_TMPDIR/dev-status.out && $(<"$PI_TMPDIR/dev-status.err") == "Usage: omarchy-dev-status" ]] ||
+  fail "omarchy-dev-status empty argument prints usage on stderr and exits 2"
+
+pass "omarchy-dev-status prints help on stdout and rejects unexpected arguments on stderr"
