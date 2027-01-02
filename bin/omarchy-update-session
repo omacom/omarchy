@@ -306,12 +306,45 @@ def update_lock_path() -> Path:
     return Path(base) / "omarchy-update.lock"
 
 
+def flock_inode_key(fd: int) -> str | None:
+    """Return the `MAJ:MIN:INO` key `/proc/locks` uses for `fd`.
+
+    `/proc/locks` prints the superblock `s_dev` rather than `stat()`'s `st_dev`.
+    On Btrfs subvolumes (such as `/tmp` on disk) those differ, so resolve `s_dev`
+    via `/proc/self/fdinfo/<fd>` -> `mnt_id` -> `/proc/self/mountinfo`.
+    """
+    try:
+        st = os.fstat(fd)
+        mnt_id = ""
+        with open(f"/proc/self/fdinfo/{fd}", "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if line.startswith("mnt_id:"):
+                    parts = line.split()
+                    if len(parts) >= 2:
+                        mnt_id = parts[1]
+                    break
+        if not mnt_id:
+            return None
+        with open("/proc/self/mountinfo", "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 3 and parts[0] == mnt_id:
+                    maj_str, _, min_str = parts[2].partition(":")
+                    if maj_str.isdigit() and min_str.isdigit():
+                        return f"{int(maj_str):02x}:{int(min_str):02x}:{st.st_ino}"
+                    return None
+        return None
+    except OSError:
+        return None
+
+
 def flock_held_proc(fd: int) -> bool | None:
     """Check whether any process holds an exclusive FLOCK on fd via /proc/locks,
     without acquiring any lock that could race a concurrent omarchy-update-lock."""
     try:
-        st = os.fstat(fd)
-        inode_key = f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}"
+        inode_key = flock_inode_key(fd)
+        if not inode_key:
+            return None
         with open("/proc/locks", "r", encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 parts = line.split()
