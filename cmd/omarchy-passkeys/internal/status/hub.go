@@ -55,8 +55,10 @@ type Hub struct {
 }
 
 type client struct {
-	conn net.Conn
-	out  chan []byte
+	conn    net.Conn
+	out     chan []byte
+	ready   bool
+	pending [][]byte
 }
 
 // NewHub returns a hub; snapshot builds the hello message.
@@ -102,7 +104,7 @@ func (h *Hub) serve(l net.Listener) {
 		h.mu.Unlock()
 		go h.write(c)
 		go h.discard(c)
-		go h.sendTo(c, map[string]any{"type": "hello", "state": h.snapshot()})
+		go h.sendHello(c)
 	}
 }
 
@@ -147,15 +149,54 @@ func (h *Hub) discard(c *client) {
 	}
 }
 
-func (h *Hub) drop(c *client) {
+func (h *Hub) sendHello(c *client) {
+	line, err := json.Marshal(map[string]any{"type": "hello", "state": h.snapshot()})
+	if err != nil {
+		h.drop(c)
+		return
+	}
+	line = append(line, '\n')
+
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if _, ok := h.clients[c]; !ok {
+		return
+	}
+	if !h.enqueueLocked(c, line) {
+		return
+	}
+	for _, queued := range c.pending {
+		if !h.enqueueLocked(c, queued) {
+			return
+		}
+	}
+	c.pending = nil
+	c.ready = true
+}
+
+func (h *Hub) dropLocked(c *client) {
 	if _, ok := h.clients[c]; !ok {
 		return
 	}
 	delete(h.clients, c)
 	close(c.out)
 	_ = c.conn.Close()
+}
+
+func (h *Hub) drop(c *client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.dropLocked(c)
+}
+
+func (h *Hub) enqueueLocked(c *client, line []byte) bool {
+	select {
+	case c.out <- line:
+		return true
+	default:
+		h.dropLocked(c)
+		return false
+	}
 }
 
 func (h *Hub) sendTo(c *client, v any) {
@@ -169,13 +210,15 @@ func (h *Hub) sendTo(c *client, v any) {
 	if _, ok := h.clients[c]; !ok {
 		return
 	}
-	select {
-	case c.out <- line:
-	default:
-		delete(h.clients, c)
-		close(c.out)
-		_ = c.conn.Close()
+	if !c.ready {
+		if len(c.pending) >= cap(c.out) {
+			h.dropLocked(c)
+			return
+		}
+		c.pending = append(c.pending, line)
+		return
 	}
+	h.enqueueLocked(c, line)
 }
 
 // Publish sends an event to every client.

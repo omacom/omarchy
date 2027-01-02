@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 
 	"github.com/google/go-tpm/tpm2"
@@ -64,6 +65,24 @@ func Open(path string) (*TPM, error) {
 		return nil, err
 	}
 	return New(t)
+}
+
+// OpenFD connects to an already-opened TPM resource manager file descriptor
+// (for example, passed by systemd OpenFile=). On error, f is closed.
+func OpenFD(f *os.File) (*TPM, error) {
+	if f == nil {
+		return nil, errors.New("tpm: nil file")
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if fi.Mode()&os.ModeDevice == 0 {
+		_ = f.Close()
+		return nil, fmt.Errorf("%w: %s (%s)", linuxtpm.ErrFileIsNotDevice, fi.Mode().String(), f.Name())
+	}
+	return New(transport.FromReadWriteCloser(f))
 }
 
 // New uses an established transport (the simulator in tests).

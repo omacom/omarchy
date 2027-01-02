@@ -28,23 +28,23 @@ import (
 	"omarchy-passkeys/internal/tpm"
 )
 
-const usage = `omarchy-passkeys — TPM-backed passkeys for Omarchy
+const usage = `omarchy-passkeys-core — TPM-backed passkeys for Omarchy
 
 Usage:
-  omarchy-passkeys serve                              run the CTAP2 system daemon
-  omarchy-passkeys status [--json]                    show the service state
-  omarchy-passkeys watch                              follow prompts and sign-ins as they happen
-  omarchy-passkeys doctor                             check every link of the chain
-  sudo omarchy-passkeys pin set [--pin-fd N]          set the PIN (first time)
-  sudo omarchy-passkeys pin change [--pin-fd N --new-pin-fd M]  change the PIN
-  sudo omarchy-passkeys list [--json] [--pin-fd N]    list stored passkeys
-  sudo omarchy-passkeys delete [--pin-fd N] ID        delete one passkey (ID prefix from list)
-  sudo omarchy-passkeys reset [--yes]                 delete the PIN and ALL passkeys
-  sudo omarchy-passkeys tpm protect [--json] [--confirm-fd N] [--yes]
-                                                      lock the TPM's guess counter with a recovery code
-  omarchy-passkeys keys                               show the key combination that confirms
-  sudo omarchy-passkeys keys set COMBO                change it, e.g. leftctrl+rightctrl (2-4 keys)
-  omarchy-passkeys version
+  omarchy-passkeys-core serve                              run the CTAP2 system daemon
+  omarchy-passkeys-core status [--json]                    show the service state
+  omarchy-passkeys-core watch                              follow prompts and sign-ins as they happen
+  omarchy-passkeys-core doctor                             check every link of the chain
+  sudo omarchy-passkeys-core pin set [--pin-fd N]          set the PIN (first time)
+  sudo omarchy-passkeys-core pin change [--pin-fd N --new-pin-fd M]  change the PIN
+  sudo omarchy-passkeys-core list [--json] [--pin-fd N]    list stored passkeys
+  sudo omarchy-passkeys-core delete [--pin-fd N] ID        delete one passkey (ID prefix from list)
+  sudo omarchy-passkeys-core reset [--yes]                 delete the PIN and ALL passkeys
+  sudo omarchy-passkeys-core tpm protect [--json] [--confirm-fd N] [--yes]
+                                                           lock the TPM's guess counter with a recovery code
+  omarchy-passkeys-core keys                               show the key combination that confirms
+  sudo omarchy-passkeys-core keys set COMBO                change it, e.g. leftctrl+rightctrl (2-4 keys)
+  omarchy-passkeys-core version
 `
 
 type cliEnv struct {
@@ -131,7 +131,7 @@ func runCLI(args []string, env *cliEnv) int {
 		return 2
 	}
 	if err != nil {
-		fmt.Fprintln(env.stderr, "omarchy-passkeys:", err)
+		fmt.Fprintln(env.stderr, "omarchy-passkeys-core:", err)
 		return 1
 	}
 	return 0
@@ -145,7 +145,7 @@ func (e *cliEnv) needRoot() error {
 }
 
 func (e *cliEnv) call(req admin.Request) (*admin.Response, error) {
-	resp, err := admin.Call(e.adminSocket, req, 60*time.Second)
+	resp, err := admin.Call(e.adminSocket, req, adminDeadline)
 	var opErr *net.OpError
 	if errors.As(err, &opErr) {
 		return nil, errors.New("the service is not running (systemctl status omarchy-passkeysd)")
@@ -154,14 +154,20 @@ func (e *cliEnv) call(req admin.Request) (*admin.Response, error) {
 }
 
 func (e *cliEnv) readSecretFD(fd int) (string, error) {
-	f, err := e.openFD(fd)
-	if err != nil {
-		return "", err
+	var r io.Reader
+	if fd == 0 {
+		r = e.stdin
+	} else {
+		f, err := e.openFD(fd)
+		if err != nil {
+			return "", err
+		}
+		if fd > 2 {
+			defer f.Close()
+		}
+		r = f
 	}
-	if fd > 2 {
-		defer f.Close()
-	}
-	line, err := bufio.NewReader(io.LimitReader(f, 4096)).ReadString('\n')
+	line, err := bufio.NewReader(io.LimitReader(r, 4096)).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", fmt.Errorf("reading fd %d: %w", fd, err)
 	}
@@ -234,7 +240,7 @@ func (e *cliEnv) readNewPINTTY() (string, error) {
 
 func (e *cliEnv) cmdPIN(args []string) error {
 	if len(args) < 1 {
-		return errors.New("usage: omarchy-passkeys pin set|change [--pin-fd N] [--new-pin-fd M]")
+		return errors.New("usage: omarchy-passkeys-core pin set|change [--pin-fd N] [--new-pin-fd M]")
 	}
 	switch args[0] {
 	case "set":
@@ -245,7 +251,7 @@ func (e *cliEnv) cmdPIN(args []string) error {
 			return err
 		}
 		if fs.NArg() != 0 {
-			return errors.New("usage: omarchy-passkeys pin set [--pin-fd N]")
+			return errors.New("usage: omarchy-passkeys-core pin set [--pin-fd N]")
 		}
 		if err := e.needRoot(); err != nil {
 			return err
@@ -275,7 +281,7 @@ func (e *cliEnv) cmdPIN(args []string) error {
 			return err
 		}
 		if fs.NArg() != 0 {
-			return errors.New("usage: omarchy-passkeys pin change [--pin-fd N --new-pin-fd M]")
+			return errors.New("usage: omarchy-passkeys-core pin change [--pin-fd N --new-pin-fd M]")
 		}
 		if (*pinFD >= 0) != (*newPinFD >= 0) {
 			return errors.New("pass both --pin-fd and --new-pin-fd for non-interactive PIN change")
@@ -313,7 +319,7 @@ func (e *cliEnv) cmdPIN(args []string) error {
 		fmt.Fprintln(e.stdout, "PIN changed.")
 		return nil
 	default:
-		return errors.New("usage: omarchy-passkeys pin set|change [--pin-fd N] [--new-pin-fd M]")
+		return errors.New("usage: omarchy-passkeys-core pin set|change [--pin-fd N] [--new-pin-fd M]")
 	}
 }
 
@@ -326,7 +332,7 @@ func (e *cliEnv) cmdList(args []string) error {
 		return err
 	}
 	if fs.NArg() != 0 {
-		return errors.New("usage: omarchy-passkeys list [--json] [--pin-fd N]")
+		return errors.New("usage: omarchy-passkeys-core list [--json] [--pin-fd N]")
 	}
 	if err := e.needRoot(); err != nil {
 		return err
@@ -396,14 +402,14 @@ func (e *cliEnv) cmdDelete(args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("usage: omarchy-passkeys delete [--pin-fd N] ID")
+		return errors.New("usage: omarchy-passkeys-core delete [--pin-fd N] ID")
 	}
 	if err := e.needRoot(); err != nil {
 		return err
 	}
 	prefix, err := hex.DecodeString(fs.Arg(0))
 	if err != nil || len(prefix) < 3 {
-		return errors.New("give at least the first 6 hex digits of the ID from 'omarchy-passkeys list'")
+		return errors.New("give at least the first 6 hex digits of the ID from 'omarchy-passkeys-core list'")
 	}
 	var pin string
 	if *pinFD >= 0 {
@@ -429,7 +435,7 @@ func (e *cliEnv) cmdReset(args []string) error {
 		return err
 	}
 	if fs.NArg() != 0 {
-		return errors.New("usage: omarchy-passkeys reset [--yes]")
+		return errors.New("usage: omarchy-passkeys-core reset [--yes]")
 	}
 	if err := e.needRoot(); err != nil {
 		return err
@@ -446,7 +452,7 @@ func (e *cliEnv) cmdReset(args []string) error {
 	if _, err := e.call(admin.Request{Cmd: "reset"}); err != nil {
 		return err
 	}
-	fmt.Fprintln(e.stdout, "Reset. Set a new PIN with: sudo omarchy-passkeys pin set")
+	fmt.Fprintln(e.stdout, "Reset. Set a new PIN with: sudo omarchy-passkeys-core pin set")
 	return nil
 }
 
@@ -458,7 +464,7 @@ func (e *cliEnv) cmdStatus(args []string) error {
 		return err
 	}
 	if fs.NArg() != 0 {
-		return errors.New("usage: omarchy-passkeys status [--json]")
+		return errors.New("usage: omarchy-passkeys-core status [--json]")
 	}
 	if e.euid() == 0 {
 		resp, err := e.call(admin.Request{Cmd: "status"})
@@ -489,7 +495,7 @@ func (e *cliEnv) cmdStatus(args []string) error {
 		if st.TPM != nil {
 			fmt.Fprintf(e.stdout, "  TPM         %s, lockout after %d wrong PINs (now %d)%s\n", strings.TrimSpace(st.TPM.Manufacturer),
 				st.TPM.MaxAuthFail, st.TPM.LockoutCounter, yesNo(st.TPM.InLockout, ", LOCKED OUT", ""))
-			fmt.Fprintf(e.stdout, "  root-proof  %s\n", yesNo(st.TPM.LockoutAuthSet, "yes, the TPM lockout has a password", "NO — root could reset the PIN guess limit: sudo omarchy-passkeys tpm protect"))
+			fmt.Fprintf(e.stdout, "  root-proof  %s\n", yesNo(st.TPM.LockoutAuthSet, "yes, the TPM lockout has a password", "NO — root could reset the PIN guess limit: sudo omarchy-passkeys-core tpm protect"))
 		}
 		if st.DA != nil && st.DA.MaxAuthFail > 0 {
 			switch {
@@ -543,7 +549,7 @@ func (e *cliEnv) cmdStatus(args []string) error {
 	}
 	s := hello.State
 	fmt.Fprintf(e.stdout, "Omarchy Passkeys %s on /dev/%s\n", s.Version, orDash(s.Device))
-	fmt.Fprintf(e.stdout, "  PIN         %s (%d of 8 tries left)\n", yesNo(s.PINSet, "set", "NOT SET — run: sudo omarchy-passkeys pin set"), s.PINRetries)
+	fmt.Fprintf(e.stdout, "  PIN         %s (%d of 8 tries left)\n", yesNo(s.PINSet, "set", "NOT SET — run: sudo omarchy-passkeys-core pin set"), s.PINRetries)
 	if s.TPMInLockout {
 		fmt.Fprintln(e.stdout, "  tpm-guard   LOCKED OUT — wait for TPM cooldown or reboot")
 	} else if s.DACooldown {
@@ -551,7 +557,7 @@ func (e *cliEnv) cmdStatus(args []string) error {
 			s.TPMLockoutCounter, s.TPMMaxAuthFail, s.DAReserve)
 	}
 	fmt.Fprintf(e.stdout, "  keyboards   %d physical keyboard(s) can confirm\n", s.Keyboards)
-	fmt.Fprintln(e.stdout, "  details     sudo omarchy-passkeys status")
+	fmt.Fprintln(e.stdout, "  details     sudo omarchy-passkeys-core status")
 	return nil
 }
 
@@ -606,8 +612,8 @@ func (e *cliEnv) cmdDoctor() error {
 		}
 		if rerr == nil && json.Unmarshal(line, &hello) == nil {
 			s := hello.State
-			check(s.PINSet, "PIN set", "sudo omarchy-passkeys pin set")
-			check(s.LockoutProtected, "PIN guess limit holds against root (TPM lockout password set)", "sudo omarchy-passkeys tpm protect")
+			check(s.PINSet, "PIN set", "sudo omarchy-passkeys-core pin set")
+			check(s.LockoutProtected, "PIN guess limit holds against root (TPM lockout password set)", "sudo omarchy-passkeys-core tpm protect")
 			switch {
 			case s.TPMInLockout:
 				check(false, "TPM dictionary-attack lockout clear", "TPM is locked out; wait for recovery or reboot before passkey PIN checks")
@@ -672,7 +678,7 @@ func (e *cliEnv) cmdKeys(args []string) error {
 		return nil
 	}
 	if len(args) != 2 || args[0] != "set" {
-		return errors.New("usage: omarchy-passkeys keys [set COMBO]")
+		return errors.New("usage: omarchy-passkeys-core keys [set COMBO]")
 	}
 	if err := e.needRoot(); err != nil {
 		return err
@@ -694,6 +700,7 @@ func (e *cliEnv) cmdKeys(args []string) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	existed := err == nil
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(e.configPath); err == nil {
 		mode = fi.Mode().Perm()
@@ -727,8 +734,10 @@ func (e *cliEnv) cmdKeys(args []string) error {
 		return err
 	}
 	if err := e.restartDaemon(); err != nil {
-		if data != nil {
+		if existed {
 			_ = writeFileAtomic(e.configPath, data, mode)
+		} else {
+			_ = os.Remove(e.configPath)
 		}
 		return fmt.Errorf("restarting the service failed, old setting kept: %w", err)
 	}
@@ -738,7 +747,7 @@ func (e *cliEnv) cmdKeys(args []string) error {
 
 func (e *cliEnv) cmdTPM(args []string) error {
 	if len(args) < 1 || args[0] != "protect" {
-		return errors.New("usage: omarchy-passkeys tpm protect [--json] [--confirm-fd N] [--yes]")
+		return errors.New("usage: omarchy-passkeys-core tpm protect [--json] [--confirm-fd N] [--yes]")
 	}
 	fs := flag.NewFlagSet("tpm protect", flag.ContinueOnError)
 	fs.SetOutput(e.stderr)
@@ -749,7 +758,7 @@ func (e *cliEnv) cmdTPM(args []string) error {
 		return err
 	}
 	if fs.NArg() != 0 {
-		return errors.New("usage: omarchy-passkeys tpm protect [--json] [--confirm-fd N] [--yes]")
+		return errors.New("usage: omarchy-passkeys-core tpm protect [--json] [--confirm-fd N] [--yes]")
 	}
 	if err := e.needRoot(); err != nil {
 		return err

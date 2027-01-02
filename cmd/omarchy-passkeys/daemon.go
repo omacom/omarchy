@@ -95,7 +95,7 @@ func serveDaemon(configPath, statePath, tpmPath, uhidPath, runDir, presSock stri
 		return err
 	}
 
-	t, err := tpm.Open(tpmPath)
+	t, err := openTPM(tpmPath)
 	if err != nil {
 		return fmt.Errorf("opening the TPM: %w", err)
 	}
@@ -211,7 +211,7 @@ func serveDaemon(configPath, statePath, tpmPath, uhidPath, runDir, presSock stri
 	}()
 	sdNotify("READY=1\nSTATUS=Omarchy Passkeys ready")
 	if !lockoutProtected(t) {
-		slog.Warn("the TPM lockout authorization is empty: root could reset the PIN guess limit; run 'sudo omarchy-passkeys tpm protect'")
+		slog.Warn("the TPM lockout authorization is empty: root could reset the PIN guess limit; run 'sudo omarchy-passkeys-core tpm protect'")
 	}
 	if da, derr := auth.RefreshDA(); derr == nil && da.Blocked() {
 		slog.Warn("TPM dictionary-attack headroom active: passkey PIN checks paused to preserve LUKS unlock",
@@ -262,15 +262,30 @@ func pump(dev *uhid.Device, server *ctaphid.Server) error {
 	}
 }
 
-func openUHID(path string) (*uhid.Device, error) {
-	if os.Getenv("LISTEN_PID") == strconv.Itoa(os.Getpid()) {
-		n, _ := strconv.Atoi(os.Getenv("LISTEN_FDS"))
-		names := strings.Split(os.Getenv("LISTEN_FDNAMES"), ":")
-		for i := 0; i < n; i++ {
-			if i < len(names) && names[i] == "uhid" {
-				return uhid.FromFD(3+i, "uhid")
-			}
+func openNamedFD(name string) (int, bool) {
+	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) {
+		return -1, false
+	}
+	n, _ := strconv.Atoi(os.Getenv("LISTEN_FDS"))
+	names := strings.Split(os.Getenv("LISTEN_FDNAMES"), ":")
+	for i := 0; i < n; i++ {
+		if i < len(names) && names[i] == name {
+			return 3 + i, true
 		}
+	}
+	return -1, false
+}
+
+func openTPM(path string) (*tpm.TPM, error) {
+	if fd, ok := openNamedFD("tpmrm"); ok {
+		return tpm.OpenFD(os.NewFile(uintptr(fd), "tpmrm"))
+	}
+	return tpm.Open(path)
+}
+
+func openUHID(path string) (*uhid.Device, error) {
+	if fd, ok := openNamedFD("uhid"); ok {
+		return uhid.FromFD(fd, "uhid")
 	}
 	return uhid.Open(path)
 }
@@ -500,11 +515,12 @@ func serveAdmin(conn net.Conn, auth *ctap2.Authenticator, t *tpm.TPM, cfg *daemo
 	if uid, ok := status.PeerUID(conn); !ok || uid != 0 {
 		return
 	}
-	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	line, err := bufio.NewReader(io.LimitReader(conn, 4096)).ReadBytes('\n')
 	if err != nil {
 		return
 	}
+	_ = conn.SetDeadline(time.Now().Add(adminDeadline))
 	var req admin.Request
 	reply := func(data any, err error) {
 		resp := admin.Response{OK: err == nil}
@@ -644,7 +660,10 @@ func lockoutProtected(t *tpm.TPM) bool {
 	return ok
 }
 
-const manageDeadline = 150 * time.Second
+const (
+	adminDeadline  = 150 * time.Second
+	manageDeadline = 150 * time.Second
+)
 
 func envOr(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {

@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -853,3 +854,135 @@ func TestDAHeadroomZeroReserveAllowsUntilLockout(t *testing.T) {
 			retriesBefore, h.v.PINRetries(), presBefore, h.pres.n)
 	}
 }
+
+type failSignBackend struct {
+	vault.Backend
+	failSign bool
+}
+
+func (b *failSignBackend) Sign(blob tpm.Blob, auth, digest []byte) ([]byte, []byte, error) {
+	if b.failSign {
+		return nil, nil, errors.New("injected TPM signing error")
+	}
+	return b.Backend.Sign(blob, auth, digest)
+}
+
+func TestReplaceCredentialSignFailurePreservesOld(t *testing.T) {
+	sim, err := simulator.OpenSimulator()
+	if err != nil {
+		t.Skipf("TPM simulator unavailable: %v", err)
+	}
+	k, err := tpm.New(sim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Close()
+
+	fb := &failSignBackend{Backend: k}
+	v, err := vault.Open(filepath.Join(t.TempDir(), "state.json"), fb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &fakePresence{}
+	a, err := New(Config{AAGUID: [16]byte{1, 2, 3}, MinPINLength: 6, Firmware: 1}, v, p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &harness{t: t, a: a, k: k, pres: p, v: v}
+	h.setPIN("hunter22")
+
+	oldCred := h.makeCred("hunter22", "example.com", []byte("user-1"), "alice", true, nil)
+	if h.v.FindByID(oldCred.id) == nil {
+		t.Fatal("initial credential missing")
+	}
+
+	fb.failSign = true
+	_, tok, plat := h.token("hunter22", permMC, "example.com")
+	hash := sha256.Sum256([]byte("client-data-2"))
+	st, _ := h.do(cmdMakeCredential, map[int]any{
+		1: hash[:],
+		2: map[string]any{"id": "example.com", "name": "Example"},
+		3: map[string]any{"id": []byte("user-1"), "name": "alice", "displayName": "Alice"},
+		4: []map[string]any{{"type": "public-key", "alg": -7}},
+		7: map[string]any{"rk": true},
+		8: plat.proto.Authenticate(tok, hash[:]),
+		9: 2,
+	})
+	if st != ErrOther {
+		t.Fatalf("MakeCredential on Sign error: got 0x%02x, want ErrOther", st)
+	}
+	if h.v.FindByID(oldCred.id) == nil {
+		t.Fatal("old discoverable credential was deleted despite failed replacement signing")
+	}
+
+	fb.failSign = false
+	_, gaTok, gaPlat := h.token("hunter22", permGA, "example.com")
+	gaHash := sha256.Sum256([]byte("assertion-challenge"))
+	st, resp := h.do(cmdGetAssertion, map[int]any{
+		1: "example.com",
+		2: gaHash[:],
+		6: gaPlat.proto.Authenticate(gaTok, gaHash[:]),
+		7: 2,
+	})
+	if st != StatusOK || len(resp) == 0 {
+		t.Fatalf("old credential no longer authenticates: st=0x%02x", st)
+	}
+}
+
+func TestBrowserManagePreemptsDesktopManage(t *testing.T) {
+	h := newHarness(t)
+	h.setPIN("hunter22")
+	var call atomic.Int32
+	started := make(chan string, 8)
+	h.a.presence = presenceFunc(func(ctx context.Context, p Prompt) error {
+		n := call.Add(1)
+		started <- p.Op
+		if n == 1 {
+			<-ctx.Done()
+			return ErrPresenceDenied
+		}
+		return nil
+	})
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.a.UserList(context.Background(), "hunter22")
+		done <- err
+	}()
+	if op := <-started; op != "manage" {
+		t.Fatalf("first prompt %q", op)
+	}
+
+	// Browser ClientPIN with permCM also uses Prompt{Op: "manage"} but is NOT the desktop
+	// manage socket; it must preempt UserList cleanly instead of failing with CTAP2_ERR_OTHER.
+	p := h.agree(2)
+	params := map[int]any{1: 2, 2: pinGetTokenWithPerms, 3: p.cose(), 6: pinHashEnc(p, "hunter22"), 9: permCM}
+	stCh := make(chan byte, 1)
+	go func() {
+		resp := h.a.CBOR(context.Background(), append([]byte{cmdClientPIN}, encode(params)...), func(byte) {})
+		stCh <- resp[0]
+	}()
+	if op := <-started; op != "manage" {
+		t.Fatalf("second prompt %q", op)
+	}
+	select {
+	case st := <-stCh:
+		if st != StatusOK {
+			t.Fatalf("browser permCM failed with 0x%02x instead of preempting desktop manage", st)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("browser permCM hung waiting for desktop manage")
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotConfirmed) {
+			t.Fatalf("preempted desktop UserList returned %v, want ErrNotConfirmed", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("preempted desktop UserList did not exit")
+	}
+}
+
+type presenceFunc func(context.Context, Prompt) error
+
+func (f presenceFunc) Confirm(ctx context.Context, p Prompt) error { return f(ctx, p) }

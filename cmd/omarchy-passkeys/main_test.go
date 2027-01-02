@@ -252,6 +252,19 @@ func TestBrokerCLIAndNonTTYFlows(t *testing.T) {
 		t.Fatalf("delete rc=%d stderr=%s", rc, errBuf.String())
 	}
 
+	// pin set --pin-fd 0 reads cleanly from stdin (safe across sudo closefrom)
+	env, _, errBuf = newEnv(0)
+	env.stdin = strings.NewReader("stdinpass1\n")
+	if rc := runCLI([]string{"pin", "set", "--pin-fd", "0"}, env); rc != 0 {
+		t.Fatalf("pin set --pin-fd 0 rc=%d stderr=%s", rc, errBuf.String())
+	}
+	mu.Lock()
+	lastPin := calls[len(calls)-1].PIN
+	mu.Unlock()
+	if lastPin != "stdinpass1" {
+		t.Fatalf("--pin-fd 0 PIN = %q, want stdinpass1", lastPin)
+	}
+
 	// reset requires --yes when non-interactive, succeeds with --yes
 	env, _, _ = newEnv(0)
 	if rc := runCLI([]string{"reset"}, env); rc == 0 {
@@ -361,6 +374,78 @@ func TestDefaultCLIEnvPresenceSocket(t *testing.T) {
 	t.Setenv("OMARCHY_PASSKEYS_PRESENCE_SOCKET", custom)
 	if got := defaultCLIEnv().presenceSocket; got != custom {
 		t.Fatalf("overridden presenceSocket = %q, want %q", got, custom)
+	}
+}
+
+func TestKeysSetRollback(t *testing.T) {
+	presSock := filepath.Join(t.TempDir(), "presence.sock")
+	l, err := net.Listen("unix", presSock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				_, _ = bufio.NewReader(conn).ReadBytes('\n')
+				_, _ = conn.Write([]byte(`{"ok":true,"keyboards":[{"node":"event0","name":"Test Keyboard"}]}` + "\n"))
+			}(c)
+		}
+	}()
+
+	// Case 1: config did not exist beforehand -> failed restart removes newly created config.
+	cfgPath := filepath.Join(t.TempDir(), "passkeys.conf")
+	var out, errBuf bytes.Buffer
+	env := defaultCLIEnv()
+	env.euid = func() int { return 0 }
+	env.stdout = &out
+	env.stderr = &errBuf
+	env.presenceSocket = presSock
+	env.configPath = cfgPath
+	env.restartDaemon = func() error { return errors.New("restart failed") }
+
+	if rc := runCLI([]string{"keys", "set", "leftalt+rightalt"}, env); rc == 0 {
+		t.Fatal("expected keys set to fail when restart fails")
+	}
+	if _, err := os.Stat(cfgPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected newly created config to be removed on rollback, stat err=%v", err)
+	}
+
+	// Case 2: config existed beforehand -> failed restart restores prior content.
+	orig := "users = 1000\nconfirm_keys = leftctrl+rightctrl\n"
+	if err := os.WriteFile(cfgPath, []byte(orig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if rc := runCLI([]string{"keys", "set", "leftalt+rightalt"}, env); rc == 0 {
+		t.Fatal("expected keys set to fail when restart fails")
+	}
+	got, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != orig {
+		t.Fatalf("config after rollback = %q, want %q", string(got), orig)
+	}
+}
+
+func TestOpenNamedFD(t *testing.T) {
+	t.Setenv("LISTEN_PID", itoa(os.Getpid()))
+	t.Setenv("LISTEN_FDS", "2")
+	t.Setenv("LISTEN_FDNAMES", "uhid:tpmrm")
+
+	if fd, ok := openNamedFD("uhid"); !ok || fd != 3 {
+		t.Fatalf("openNamedFD(uhid) = (%d, %v), want (3, true)", fd, ok)
+	}
+	if fd, ok := openNamedFD("tpmrm"); !ok || fd != 4 {
+		t.Fatalf("openNamedFD(tpmrm) = (%d, %v), want (4, true)", fd, ok)
+	}
+	if fd, ok := openNamedFD("missing"); ok || fd != -1 {
+		t.Fatalf("openNamedFD(missing) = (%d, %v), want (-1, false)", fd, ok)
 	}
 }
 

@@ -148,6 +148,7 @@ func (a *Authenticator) RefreshDA() (tpm.DAStatus, error) {
 type request struct {
 	ctx    context.Context
 	status func(byte)
+	manage bool
 }
 
 // CBOR implements ctaphid.Handler.
@@ -254,7 +255,7 @@ func (a *Authenticator) getInfo() map[int]any {
 func (a *Authenticator) confirm(r *request, p Prompt, selection bool) error {
 	r.status(ctaphid.StatusUPNeeded)
 	defer r.status(ctaphid.StatusProcessing)
-	if p.Op != "manage" {
+	if !r.manage {
 		a.pmu.Lock()
 		if a.cancelManage != nil {
 			a.cancelManage()
@@ -262,7 +263,7 @@ func (a *Authenticator) confirm(r *request, p Prompt, selection bool) error {
 		a.pmu.Unlock()
 		a.presenceMu.Lock()
 	} else if !a.presenceMu.TryLock() {
-		return ErrPresenceDenied
+		return Error(ErrOperationDenied)
 	}
 	err := a.presence.Confirm(r.ctx, p)
 	a.presenceMu.Unlock()

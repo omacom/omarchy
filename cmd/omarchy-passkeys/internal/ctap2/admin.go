@@ -316,7 +316,7 @@ func (a *Authenticator) manageGate(ctx context.Context) error {
 		cancel()
 	}()
 
-	if err := a.confirm(&request{ctx: mctx, status: func(byte) {}}, Prompt{Op: "manage"}, false); err != nil {
+	if err := a.confirm(&request{ctx: mctx, status: func(byte) {}, manage: true}, Prompt{Op: "manage"}, false); err != nil {
 		a.pmu.Lock()
 		a.manageQuiet = time.Now().Add(manageQuietTime)
 		a.pmu.Unlock()

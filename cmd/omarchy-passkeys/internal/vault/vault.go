@@ -488,6 +488,19 @@ func (v *Vault) Account(u *Unlocked, c *Credential) (*Account, error) {
 
 // NewCredential creates a TPM-backed credential and stores it atomically.
 func (v *Vault) NewCredential(u *Unlocked, a *Account, discoverable bool, credProtect int, withHMAC bool) (*Credential, error) {
+	c, err := v.PrepareCredential(u, a, discoverable, credProtect, withHMAC)
+	if err != nil {
+		return nil, err
+	}
+	if err := v.SaveCredential(u, c, a.UserID); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// PrepareCredential creates TPM-backed keys and seals account metadata without
+// modifying vault state or replacing existing discoverable credentials yet.
+func (v *Vault) PrepareCredential(u *Unlocked, a *Account, discoverable bool, credProtect int, withHMAC bool) (*Credential, error) {
 	if u == nil {
 		return nil, errNilUnlock
 	}
@@ -530,33 +543,40 @@ func (v *Vault) NewCredential(u *Unlocked, a *Account, discoverable bool, credPr
 		return nil, err
 	}
 	rpHash := sha256.Sum256([]byte(a.RPID))
-	c := &Credential{
+	return &Credential{
 		ID: id, RPIDHash: rpHash[:], Discoverable: discoverable, CredProtect: credProtect,
 		Created: time.Now().UnixNano(), Key: keyBlob, HMACKey: hmacBlob,
 		PublicX: x, PublicY: y, Sealed: sealed,
-	}
+	}, nil
+}
 
+// SaveCredential persists a prepared credential, replacing any matching
+// discoverable credential for the same RP and user handle only upon commit.
+func (v *Vault) SaveCredential(u *Unlocked, c *Credential, userID []byte) error {
+	if u == nil {
+		return errNilUnlock
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	next := v.st
 	next.Credentials = make([]*Credential, 0, len(v.st.Credentials)+1)
-	if !discoverable {
-		next.Credentials = append(next.Credentials, v.st.Credentials...)
-	} else {
-		for _, old := range v.st.Credentials {
-			if old.Discoverable && bytes.Equal(old.RPIDHash, c.RPIDHash) {
-				if oa, err := v.accountLocked(u, old); err == nil && bytes.Equal(oa.UserID, a.UserID) {
-					continue
-				}
+	disc := 0
+	for _, old := range v.st.Credentials {
+		if c.Discoverable && old.Discoverable && bytes.Equal(old.RPIDHash, c.RPIDHash) {
+			if oa, err := v.accountLocked(u, old); err == nil && bytes.Equal(oa.UserID, userID) {
+				continue
 			}
-			next.Credentials = append(next.Credentials, old)
 		}
+		if old.Discoverable {
+			disc++
+		}
+		next.Credentials = append(next.Credentials, old)
+	}
+	if len(next.Credentials) >= maxCredentials || (c.Discoverable && disc >= MaxDiscoverable) {
+		return ErrFull
 	}
 	next.Credentials = append(next.Credentials, c)
-	if err := v.commit(next); err != nil {
-		return nil, err
-	}
-	return c, nil
+	return v.commit(next)
 }
 
 func (v *Vault) accountLocked(u *Unlocked, c *Credential) (*Account, error) {

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/asn1"
 	"encoding/binary"
+	"errors"
 	"math/big"
 
 	"github.com/fxamacker/cbor/v2"
@@ -241,7 +242,7 @@ func (a *Authenticator) makeCredential(r *request, params []byte) (any, error) {
 	}
 
 	r.status(0x01)
-	cred, err := a.vault.NewCredential(unlocked, &vault.Account{
+	cred, err := a.vault.PrepareCredential(unlocked, &vault.Account{
 		RPID: rpID, RPName: rpName,
 		UserID: user.ID, UserName: user.Name, DisplayName: user.DisplayName,
 	}, rk, credProtect, wantHMAC)
@@ -274,7 +275,12 @@ func (a *Authenticator) makeCredential(r *request, params []byte) (any, error) {
 	digest := sha256.Sum256(append(append([]byte(nil), authData...), clientDataHash...))
 	sig, err := a.sign(unlocked, cred, digest[:])
 	if err != nil {
-		_ = a.vault.Delete(cred.ID)
+		return nil, Error(ErrOther)
+	}
+	if err := a.vault.SaveCredential(unlocked, cred, user.ID); err != nil {
+		if errors.Is(err, vault.ErrFull) {
+			return nil, Error(ErrKeyStoreFull)
+		}
 		return nil, Error(ErrOther)
 	}
 	if a.events != nil {
