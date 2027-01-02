@@ -286,7 +286,7 @@ OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" a
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:linux" ]] ||
   fail "while trial hook exists, Limine rebuild cleared staged:linux"
 # Rebuilding both loaders via hook 91 (omarchy-boot-sync-initcpio) while trial hook exists must clear staged:linux.
-printf '%s\n' "Omarchy initramfs inputs changed; rebuilding boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+printf '%s\n' "Omarchy initramfs inputs changed; rebuilding boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" "Omarchy initramfs inputs up to date." >"$test_tmp/analyze.log"
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "rebuilding both loaders via omarchy-boot-sync-initcpio did not clear staged:linux during trial"
@@ -304,6 +304,12 @@ printf '%s\n' "(4/9) Updating staged systemd-boot images..." "==> Starting build
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "rebuilding the staged image did not clear staged:linux after hook 91 failure"
+# No exit trap runs if a standalone rebuild dies after generating the image.
+printf '%s\n' "Omarchy initramfs inputs changed; rebuilding boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'*\nstaged:*' ]] ||
+  fail "an interrupted settings rebuild left reboot available"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # An unscoped post-build sync failure inside hook 91 during a trial must record staged:* too.
 printf '%s\n' "Omarchy initramfs inputs changed; rebuilding boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" "omarchy-boot-rebuild: pacman install hook failed" "omarchy-boot-sync-initcpio: pacman hook failed" >"$test_tmp/analyze.log"
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
@@ -449,7 +455,6 @@ printf '\r\033[0Komarchy-boot-rebuild: pacman install hook failed\n' >"$test_tmp
   fail "CR/ANSI-prefixed omarchy-boot-rebuild failure went unreported"
 rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # A failing or killed 90-omarchy-boot-splash.hook must warn, while a confirmed no-op splash hook must not.
-rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." "Omarchy boot splash hook not enabled; skipping rebuild." >"$test_tmp/analyze.log"
 [[ -z $(analyze) ]] || fail "a confirmed no-op splash hook warned"
 printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." "(5/9) Refreshing icon cache..." >"$test_tmp/analyze.log"

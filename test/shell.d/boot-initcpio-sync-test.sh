@@ -62,14 +62,16 @@ FAKE_BACKEND=none run_sync --pacman-hook
 pass "unmanaged backend skips without rebuilding or writing state"
 
 # 2. Missing state rebuilds once and writes the state file rather than skipping unknown inputs.
-run_sync --pacman-hook >/dev/null
+output=$(run_sync --pacman-hook)
+[[ $output == *"Omarchy initramfs inputs up to date." ]] || fail "the settings hook did not confirm its rebuild" "$output"
 [[ -s $state ]] || fail "missing state must write state file after rebuild"
 (( $(rebuild_count) == 1 )) || fail "missing state must rebuild once"
 seed_hash=$(<"$state")
 pass "missing state rebuilds once and records hash"
 
 # 3. Unchanged inputs skip rebuild.
-run_sync --pacman-hook
+output=$(run_sync --pacman-hook)
+[[ $output == "Omarchy initramfs inputs unchanged." ]] || fail "the settings hook did not confirm unchanged inputs" "$output"
 (( $(rebuild_count) == 1 )) || fail "unchanged inputs must not trigger rebuild"
 pass "unchanged inputs skip rebuild"
 

@@ -155,7 +155,6 @@ rebuild_systemd_boot() {
       fi
     else
       failed=1
-      sync_failed=1
     fi
   fi
   if ((failed == 0 && built && !deferred)); then

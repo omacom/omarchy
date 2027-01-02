@@ -169,7 +169,7 @@ mapfile -t scan_lines < <(
       }
       any_named_fail = 0
       for (t in h_fail) any_named_fail = 1
-      if (require_complete && !complete_confirmed) {
+      if (complete_str != "" && !complete_confirmed) {
         hook_failed = 1
         if (builds == 0 || (successes > 0 && !(sync_confirmed && any_named_fail))) hook_unscoped_fail = 1
       }
@@ -209,10 +209,10 @@ mapfile -t scan_lines < <(
         # The settings hook announces a rebuild inside its Checking... hook, and
         # the splash helper repeats its heading right after pacman prints the hook
         # description; keep the outer fail-closed section open in both cases.
-        if (in_hook && is_sync && require_complete && index($0, sync_hook_str) > 0 && !hook_failed && !boot_hook_failed && !noop_confirmed && !complete_confirmed) {
+        if (in_hook && noop_str == sync_noop_str && index($0, sync_hook_str) > 0 && !hook_failed && !boot_hook_failed) {
           next
         }
-        if (in_hook && is_splash && index($0, splash_hook_str) > 0 && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed && !noop_confirmed && !complete_confirmed) {
+        if (in_hook && is_splash && index($0, splash_hook_str) > 0 && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) {
           next
         }
         close_hook()
@@ -221,9 +221,8 @@ mapfile -t scan_lines < <(
         is_splash = (index($0, splash_hook_str) > 0)
         is_both_loaders = (is_sync || is_splash)
         target_prefix = (index($0, staged_hook_str) > 0 ? "staged:" : "")
-        require_complete = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, check_hook_str) > 0 || is_splash)
         noop_str = (index($0, check_hook_str) > 0 ? sync_noop_str : (is_splash ? splash_noop_str : ""))
-        complete_str = (index($0, check_hook_str) > 0 ? sync_done_str : (is_splash ? splash_done_str : ((index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0) ? boot_done_str : "")))
+        complete_str = (is_sync ? sync_done_str : (is_splash ? splash_done_str : (is_boot_images ? boot_done_str : "")))
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
         in_hook = 1

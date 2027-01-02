@@ -109,6 +109,8 @@ rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
   fail "the pacman rebuild runs after a kernel downgrade" "$(cat "$test_tmp/out")"
 [[ $(<"$test_tmp/calls") == $(printf '%s\n' "mkinitcpio 7.2.1" "import linux-omarchy 7.2.1 built for 7.2.1" sync) ]] ||
   fail "the pacman rebuild imports only the installed version, not the restored running kernel" "$(cat "$test_tmp/calls")"
+grep -Fxq 'Omarchy boot images synced.' "$test_tmp/out" || fail "the pacman hook did not confirm publication"
+grep -Fxq 'Omarchy boot images updated.' "$test_tmp/out" || fail "the pacman hook did not confirm completion"
 pass "the pacman rebuild imports only the installed kernel after a downgrade"
 
 for failure in FAIL_KERNEL=6.12.9 FAIL_SYNC_STEP=import FAIL_SYNC_STEP=sync; do
