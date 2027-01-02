@@ -427,19 +427,26 @@ nounset_arr_out=$(HOME="$home" XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT"
   fail "init succeeds under set -eu with uninitialized declare -a PROMPT_COMMAND" "$nounset_arr_out"
 
 # Interactive shell with set -e + inherit_errexit survives when PROMPT_COMMAND is unset and optional tools are absent
-inherit_errexit_out=$(HOME="$home" XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT" \
-  "$BASH" --norc -ic 'set -e; shopt -s inherit_errexit; unset PROMPT_COMMAND; PATH=/usr/bin:/bin; source "$OMARCHY_PATH/default/bash/init"; echo OK' 2>/dev/null)
-[[ $inherit_errexit_out == "OK" ]] ||
+absent_bin="$tmpdir/absent-bin"
+absent_cache="$tmpdir/absent-cache"
+mkdir -p "$absent_bin"
+inherit_errexit_out=$(HOME="$home" XDG_CACHE_HOME="$absent_cache" OMARCHY_PATH="$ROOT" \
+  PATH="$absent_bin" \
+  "$BASH" --norc -ic 'set -e; shopt -s inherit_errexit; unset PROMPT_COMMAND; source "$OMARCHY_PATH/default/bash/init"; echo OK' 2>/dev/null)
+[[ $inherit_errexit_out == "OK" && ! -e $absent_cache ]] ||
   fail "init succeeds under set -e and inherit_errexit with unset PROMPT_COMMAND and absent tools" "$inherit_errexit_out"
 pass "init succeeds under set -e and inherit_errexit with unset PROMPT_COMMAND and absent tools"
 
 # Interactive shell with set -e + inherit_errexit also survives cached mise PROMPT_COMMAND check when PROMPT_COMMAND is unset
+: >"$init_calls"
 inherit_errexit_mise_out=$(HOME="$home" XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT" \
   OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" OMARCHY_TEST_INIT_CALLS="$init_calls" \
   PATH="$home/.local/state/omarchy/agent-accounts/bin:$init_bin:/usr/bin" \
   "$BASH" --norc -ic 'set -e; shopt -s inherit_errexit; unset PROMPT_COMMAND; source "$OMARCHY_PATH/default/bash/init"; echo OK' 2>/dev/null)
 [[ $inherit_errexit_mise_out == "OK" ]] ||
   fail "init succeeds under set -e and inherit_errexit with mise active and unset PROMPT_COMMAND" "$inherit_errexit_mise_out"
+! grep -q '^mise activate' "$init_calls" ||
+  fail "inherit_errexit mise subtest reuses warm mise init cache" "$(<"$init_calls")"
 pass "init succeeds under set -e and inherit_errexit with mise active and unset PROMPT_COMMAND"
 
 cat >"$init_bin/starship" <<'SH'
