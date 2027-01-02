@@ -416,7 +416,12 @@ Panel {
     }
   }
 
-  Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refresh() }
+  // The panel stays open when the user clicks into another app, so `opened`
+  // alone no longer means anyone is looking. Poll only while the panel holds
+  // keyboard focus; an outside click moves focus away and stops the checks.
+  readonly property bool panelFocused: panel.focusTarget ? panel.focusTarget.activeFocus : false
+
+  Timer { interval: 5000; running: root.opened && root.panelFocused; repeat: true; onTriggered: root.refresh() }
 
   // Rotate the status phrase while the panel is open and we're in a
   // rotating state (charging or on battery). The text swap is wrapped in a

@@ -2007,12 +2007,17 @@ Panel {
     }
   }
 
-  // The tailnet has no change signal, so while the panel is open the paired
-  // machines' models are surveyed again every 2 seconds, as the local models
-  // panel does; never while it's closed. A survey never overlaps the last.
+  // The panel stays open when the user clicks into another app, so `opened`
+  // alone no longer means anyone is looking.
+  readonly property bool panelFocused: panel.focusTarget ? panel.focusTarget.activeFocus : false
+
+  // The tailnet has no change signal, so while the panel is focused the
+  // paired machines' models are surveyed again every 2 seconds, as the local
+  // models panel does; never while it's closed or unfocused. A survey never
+  // overlaps the last.
   Timer {
     interval: 2000
-    running: root.opened && !!root.localModelsService
+    running: root.opened && root.panelFocused && !!root.localModelsService
     repeat: true
     onTriggered: root.localModelsService.refreshNetwork()
   }
