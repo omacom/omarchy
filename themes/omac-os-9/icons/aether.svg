@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Aether</title>
+  <path fill="#142851" stroke="#142851" stroke-width=".06" d="M4 5h24v1h-24zM3 6h1v12h-1zM28 6h1v12h-1zM4 18h24v1h-24zM24 19h3v1h-3zM5 20h4v1h-4zM11 20h4v1h-4zM17 20h4v1h-4zM23 20h1v1h-1zM27 20h1v1h-1zM4 21h1v2h-1zM9 21h2v2h-2zM15 21h2v1h-2zM21 21h2v1h-2zM28 21h1v4h-1zM16 22h1v1h-1zM3 23h1v1h-1zM4 24h1v1h-1zM9 24h2v1h-2zM15 24h2v1h-2zM21 24h2v1h-2zM5 25h1v1h-1zM8 25h1v1h-1zM11 25h1v1h-1zM14 25h1v1h-1zM17 25h1v1h-1zM20 25h1v1h-1zM23 25h1v1h-1zM27 25h1v1h-1zM6 26h2v1h-2zM12 26h2v1h-2zM18 26h2v1h-2zM24 26h3v1h-3z"/>
+  <path fill="#8eaae2" stroke="#8eaae2" stroke-width=".06" d="M4 6h23v1h-23zM4 7h1v10h-1z"/>
+  <path fill="#264c99" stroke="#264c99" stroke-width=".06" d="M27 6h1v12h-1zM4 17h23v1h-23z"/>
+  <path fill="#3366cc" stroke="#3366cc" stroke-width=".06" d="M5 7h22v1h-22zM5 8h16v1h-16zM23 8h4v2h-4zM5 9h15v8h-15zM24 10h3v7h-3zM23 11h1v6h-1zM20 12h3v5h-3z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M29 7h1v12h-1zM28 18h1v2h-1zM5 19h19v1h-19zM27 19h1v1h-1zM29 22h1v4h-1zM9 25h2v1h-2zM15 25h2v1h-2zM21 25h2v1h-2zM28 25h1v2h-1zM8 26h2v1h-2zM14 26h2v1h-2zM20 26h2v1h-2zM27 26h1v2h-1zM7 27h2v1h-2zM13 27h2v1h-2zM19 27h2v1h-2zM25 27h2v1h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M21 8h2v4h-2zM20 9h1v3h-1zM23 10h1v1h-1zM5 21h4v4h-4zM4 23h1v1h-1zM9 23h1v1h-1zM6 25h2v1h-2z"/>
+  <path fill="#eebb22" stroke="#eebb22" stroke-width=".06" d="M24 20h3v6h-3zM23 21h1v4h-1zM27 21h1v4h-1zM22 22h1v2h-1z"/>
+  <path fill="#dd3333" stroke="#dd3333" stroke-width=".06" d="M11 21h4v4h-4zM15 22h1v2h-1zM10 23h1v1h-1zM12 25h2v1h-2z"/>
+  <path fill="#cc7722" stroke="#cc7722" stroke-width=".06" d="M17 21h4v4h-4zM21 22h1v2h-1zM16 23h1v1h-1zM18 25h2v1h-2z"/>
+</svg>

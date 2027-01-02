@@ -1,6 +1,6 @@
 # Подржани хардвер и виртуелне машине
 
-На PC рачунару са Intel или AMD процесором, Omarchy инсталирате помоћу x86 ISO-а као што је описано у [Инсталирање Omarchy-ја](02-getting-started.md). Ово поглавље покрива све остало: ARM машине и Mac рачунаре које Omarchy подржава, како да га испробате у виртуелној машини и пројекте заједнице који га воде даље.
+На рачунару са Intel или AMD процесором, Omarchy инсталирате помоћу x86 ISO датотеке како је описано у [Инсталирање Omarchy-ја](02-getting-started.md). Ово поглавље покрива све остало: ARM машине и Mac рачунаре које Omarchy подржава, као и како да га испробате у виртуелној машини.
 
 ## Подржане машине
 
@@ -15,29 +15,31 @@
 
 ### NVIDIA RTX Spark лаптопови
 
-ASUS ProArt P14 и Dell XPS 16 Creator Edition су у потпуности подржани. Инсталирајте помоћу ARM ISO-а, као у [Инсталирање Omarchy-ја](02-getting-started.md).
+ASUS ProArt P14 и Dell XPS 16 Creator Edition су у потпуности подржани. Инсталирајте помоћу ARM ISO датотеке, као у [Инсталирање Omarchy-ја](02-getting-started.md). Радимо на томе да ускоро сертификујемо и RTX Spark машине компанија MSI, Lenovo и HP.
 
-Прво ажурирајте фирмвер лаптопа: на претпродукцијском фирмверу NVIDIA GPU не може да се покрене, па радну површину уместо тога исцртава процесор.
+Прво ажурирајте фирмвер лаптопа: на фирмверу пре званичног издања NVIDIA GPU не може да се покрене, па радну површину уместо њега исцртава процесор.
 
 ### NVIDIA DGX Spark
 
-DGX Spark покреће комплетну Omarchy радну површину, тако да вам може бити свакодневни рачунар, као и машина за [локалне моделе](32-ai.md#local-models). Инсталирајте помоћу ARM ISO-а. Суспендовање и хибернација су искључени на овој машини, погледајте [напајање, спавање и хибернација](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+DGX Spark покреће комплетну Omarchy радну површину, па може да вам буде свакодневни рачунар, као и машина за [локалне моделе](32-ai.md#local-models). Инсталирајте помоћу ARM ISO датотеке. Суспендовање и хибернација су на овој машини искључени, погледајте [напајање, спавање и хибернација](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
 
 ### Snapdragon лаптопови
 
-Инсталирајте помоћу Snapdragon ISO-а. Omarchy инсталира фирмвер за звук, батерију и графику за ваш модел, тако да ради чак и на машини на којој никада није био Windows.
+Инсталирајте помоћу Snapdragon ISO датотеке. Omarchy инсталира фирмвер за звук, батерију и графику за ваш модел, па ради чак и на машини на којој никада није био Windows.
 
-| Колико добро | Модели |
+Најбољи избори су **ASUS Zenbook A14** и **Zenbook A16**, као и **Lenovo Yoga Slim 7x**. Сви проверени модели:
+
+| Генерација | Модели |
 | --- | --- |
-| Најбоље подржани | ASUS Zenbook A14 и Zenbook A16 |
-| Одмах иза њих | Lenovo Yoga Slim 7x |
-| Такође раде | ASUS Zenbook 14, Vivobook S 15 и S 16 и ProArt PZ13; Lenovo IdeaPad Slim 5x и IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8 и Surface Pro 11; HP OmniBook X 14 и OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
+| Snapdragon X2 | Acer Swift Spin 14 AI; Anduril BlueChip; ASUS Zenbook A14 (UX3407NA) и Zenbook A16; HP OmniBook Ultra 14 и OmniBook X 14 (14-kr1); Lenovo ThinkPad T14s Gen 7, Yoga Slim 7x Gen 11 (14Q8Y11) и IdeaPad Slim 5 (15Q8Y11); Microsoft Surface Laptop 8 (13.8" и 15") и Surface Pro 12th Edition |
+| Snapdragon X | Acer Aspire 16 AI; ASUS Zenbook A14 (UX3407QA/RA), Zenbook 14 (UX3480QA), Vivobook S 14, S 15 и S 16, и ProArt PZ13; Dell XPS 13 9345 (укључујући Googlebook) и Inspiron 14 5441; HP OmniBook X 14 (14-fe0), OmniBook 5 и OmniBook 3 (14-hz0 и 16-bz0); Lenovo Yoga Slim 7x (Gen 9, 14Q8X9), ThinkPad T14s Gen 6, IdeaPad Slim 5x и IdeaCentre Mini; Microsoft Surface Laptop 7 (13.8" и 15"), Surface Pro 11 и Surface Pro 12-inch; Samsung Galaxy Book4 Edge 14" и 16" |
+| Snapdragon 7c+ | HP OmniBook 3 (16-ct0) |
 
 За више информација погледајте [Are We ARM Yet?](https://arewearmyet.com/).
 
 ### Raspberry Pi 4
 
-Raspberry Pi 4 Model B покреће Omarchy са ARM ISO-а, уз Bluetooth и екране до 1440p.
+Raspberry Pi 4 Model B покреће Omarchy са ARM ISO датотеке, уз Bluetooth и екране до 1440p.
 
 ## Виртуелне машине
 
@@ -46,23 +48,13 @@ Raspberry Pi 4 Model B покреће Omarchy са ARM ISO-а, уз Bluetooth и
 | Где | Како |
 | --- | --- |
 | Apple Silicon Mac | [Испробајте Omarchy](https://github.com/omacom/try-omarchy) покреће Omarchy у виртуелној машини на било ком Apple Silicon Mac рачунару са macOS 15 или новијим, без икаквог партиционисања или инсталирања поред macOS-а |
-| VirtualBox | [Omarchy можете покренути и унутар њега](https://github.com/omacom/omarchy/discussions/176), али перформансе вероватно неће бити сјајне |
-| VMware Workstation на Windows 11 | [Omarchy је подешен и унутар њега](https://github.com/omacom/omarchy/discussions/572) |
+| VirtualBox | [Omarchy можете да покренете и у њему](https://github.com/omacom/omarchy/discussions/176), али перформансе вероватно неће бити сјајне |
+| VMware Workstation на Windows 11 | [Omarchy је подешен и у њему](https://github.com/omacom/omarchy/discussions/572) |
 
-Omarchy можете испробати и на правом PC рачунару без инсталирања: притисните `Space` на почетном екрану инсталатера, као што је описано у [Инсталирање Omarchy-ја](02-getting-started.md).
+Већ користите Omarchy? Omamox у њему покреће још Omarchy машина, што је згодно када желите нешто да испробате или да агенту дате рачунар само за њега. Инсталирајте га помоћу `omarchy pkg add omamox`, па покрените `omarchy vm open`.
 
-## Пројекти заједнице
-
-Ове су направили чланови заједнице, а не сам Omarchy.
-
-### Steam Deck
-
-Steam Deck ради на Arch-у, што значи да Omarchy можете покренути на свом Steam Deck-у. Altynbek Orumbayev има [комплетну скрипту за подешавање и објашњење како се то ради](https://github.com/aorumbayev/deckarchy). Колико је то кул!
-
-### NixOS
-
-Omarchy је заправо Arch + Hyprland, али је Henry Sipp [пренео суштину овог подешавања на NixOS](https://github.com/henrysipp/omarchy-nix). Дакле, ако сте се навукли на Nix, ово је добра полазна тачка. Можда ће, а можда и неће, остати у току са најновијим променама у Omarchy-ју, али је свеједно прилично кул!
+Omarchy можете да испробате и на правом PC рачунару без инсталирања: притисните `Space` на почетном екрану програма за инсталацију, како је описано у [Инсталирање Omarchy-ја](02-getting-started.md).
 
 ## Нешто друго!
 
-Ако покушавате да покренете Omarchy на конфигурацији која овде није обрађена, придружите се каналу #omarchy-on-other на [Discord-у заједнице](https://discord.gg/tXFUdasqhY).
+Ако покушавате да покренете Omarchy на конфигурацији која овде није обрађена, придружите се каналу #omarchy-on-other на [Discord серверу заједнице](https://discord.gg/tXFUdasqhY).

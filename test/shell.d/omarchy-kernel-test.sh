@@ -44,6 +44,7 @@ done
 for dir in bin root-bin; do
   cat > "$scratch/$dir/omarchy-boot-backend" <<'SH'
 #!/bin/bash
+[[ ${FAIL_BACKEND:-0} == "0" ]] || exit 1
 if [[ ${1:-} == --managed ]]; then
   printf '%s\n' ${BOOT_MANAGED-${BOOT_BACKEND-limine}}
 else
@@ -136,6 +137,11 @@ reset_fixture
 [[ $(BOOT_BACKEND=systemd-boot "$command" get) == "linux-omarchy" ]] || fail "on systemd-boot, get reports the kernel omarchy-boot-sync prefers"
 pass "on systemd-boot, get asks omarchy-boot-sync"
 
+if current=$(FAIL_BACKEND=1 "$command" get) || [[ -n $current ]]; then
+  fail "get must not report a Limine kernel when boot detection fails" "$current"
+fi
+pass "get leaves the kernel unknown when boot detection fails"
+
 reset_fixture
 for backend in "" unknown $'limine\nsystemd-boot'; do
   if BOOT_BACKEND="$backend" "$command" get > "$scratch/default" 2> "$scratch/error"; then
@@ -166,7 +172,7 @@ grep -Fxq "pkexec $root_half set linux-omarchy" "$CALL_LOG" || fail "pkexec runs
 ! grep -q '^sudo ' "$CALL_LOG" || fail "the menu path has no terminal for sudo"
 grep -Fxq 'omarchy-state set reboot-required' "$CALL_LOG" || fail "a switch asks for a reboot"
 [[ $(grep -c '^omarchy-notification-send ' "$CALL_LOG") == "1" ]] || fail "only the finished switch is announced" "$(<"$CALL_LOG")"
-grep -Fxq 'omarchy-notification-send -g  -t 30000 Now using linux-omarchy Reboot to use new default kernel --exec omarchy-system reboot' "$CALL_LOG" || fail "the notification names the kernel and reboots when clicked" "$(<"$CALL_LOG")"
+grep -Fxq 'omarchy-notification-send -g  Now using linux-omarchy Reboot to use new default kernel --exec omarchy-system reboot' "$CALL_LOG" || fail "the notification names the kernel and reboots when clicked" "$(<"$CALL_LOG")"
 pass "picked from the menu, set authenticates once with pkexec and asks for a reboot"
 
 reset_fixture
@@ -174,7 +180,7 @@ if ESCALATION_FAIL=1 "$command" set linux-omarchy < /dev/null; then
   fail "a cancelled prompt fails the switch"
 fi
 ! grep -q '^omarchy-state ' "$CALL_LOG" || fail "a cancelled switch does not ask for a reboot"
-grep -Fxq "omarchy-notification-send -g  -u critical -t 30000 Couldn't switch to linux-omarchy Retry in a terminal --exec omarchy-launch-floating-terminal-with-presentation omarchy-kernel set linux-omarchy" "$CALL_LOG" ||
+grep -Fxq "omarchy-notification-send -g  -u critical Couldn't switch to linux-omarchy Retry in a terminal --exec omarchy-launch-floating-terminal-with-presentation omarchy-kernel set linux-omarchy" "$CALL_LOG" ||
   fail "a failed switch says so like a success does, and retries in a terminal when clicked" "$(<"$CALL_LOG")"
 pass "a cancelled or failed pkexec leaves no reboot request"
 
