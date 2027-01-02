@@ -257,9 +257,12 @@ if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar use local.nonexistent-ba
 fi
 pass "bar use rejects an unknown bar option"
 
-HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar use local.demo-bar
+bar_dir="$TMPDIR/home/.config/omarchy/plugins/local.demo-bar"
+mkdir -p "$bar_dir.bak"
+jq '.kinds = ["bar-widget"] | .entryPoints = {barWidget: "Widget.qml"}' "$bar_dir/manifest.json" >"$bar_dir.bak/manifest.json"
+LC_ALL=C HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar use local.demo-bar
 jq -e '.bar.id == "local.demo-bar"' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
-pass "shell config selects a bar option"
+pass "bar use selects the installed bar even when its backup is a widget"
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar reset
 jq -e '.bar.id == null' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null

@@ -35,7 +35,7 @@ jq -n '
   [ inputs
     | . as $manifest
     | input_filename as $manifestPath
-    | ($manifestPath | sub("/manifest.json$"; "") | sub("/[^/]+\\.manifest\\.json$"; "")) as $sourceDir
+    | ($manifestPath | sub("/[^/]+$"; "")) as $sourceDir
     | {
         id: ($manifest.id // ""),
         name: ($manifest.name // $manifest.id // ""),
@@ -58,5 +58,8 @@ jq -n '
         else null end)
     | select(.id != "")
   ]
-  | unique_by(.id)
+  | group_by(.id)
+  | map(if .[0].firstParty then .[0]
+        else max_by((.sourceDir | split("/") | last) == .id, .sourceDir)
+        end)
 ' "${paths[@]}"
