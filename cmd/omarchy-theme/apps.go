@@ -197,6 +197,69 @@ func cmdSetBrowser(_ []string, cio cmdIO) error {
 	return nil
 }
 
+const ttyWritePartialTimeout = 50 * time.Millisecond
+
+// writeTTYOSC writes an OSC payload to an existing TTY device without blocking
+// on flow-stopped (Ctrl-S) or full terminal buffers and without acquiring the
+// device as a controlling terminal.
+func writeTTYOSC(path string, data []byte) error {
+	return writeTTYOSCWithTimeout(path, data, ttyWritePartialTimeout)
+}
+
+func writeTTYOSCWithTimeout(path string, data []byte, partialTimeout time.Duration) error {
+	if len(data) == 0 {
+		return nil
+	}
+
+	flags := syscall.O_WRONLY | syscall.O_NOCTTY | syscall.O_NONBLOCK | syscall.O_CLOEXEC | syscall.O_NOFOLLOW
+	var fd int
+	var err error
+	for {
+		fd, err = syscall.Open(path, flags, 0)
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+
+	written := 0
+	var deadline time.Time
+	for written < len(data) {
+		n, err := syscall.Write(fd, data[written:])
+		if n > 0 {
+			written += n
+		}
+		if err == nil {
+			if n == 0 {
+				return io.ErrShortWrite
+			}
+			continue
+		}
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EWOULDBLOCK) {
+			if written == 0 {
+				return err
+			}
+			if deadline.IsZero() {
+				deadline = time.Now().Add(partialTimeout)
+			}
+			rem := time.Until(deadline)
+			if rem <= 0 {
+				return err
+			}
+			time.Sleep(min(2*time.Millisecond, rem))
+			continue
+		}
+		return err
+	}
+	return nil
+}
+
 // --- omarchy-theme-set-tmux ---
 
 func tmuxQuote(arg string) string {
@@ -269,7 +332,7 @@ func cmdSetTmux(_ []string, cio cmdIO) error {
 		if osc, err := oscOrExternal(colorsToml, colors, cio); err == nil && osc != "" {
 			oscBytes := []byte(osc)
 			for _, tty := range paneTTYs {
-				_ = os.WriteFile(tty, oscBytes, 0)
+				_ = writeTTYOSC(tty, oscBytes)
 			}
 		}
 	}
@@ -809,7 +872,7 @@ func cmdSetFoot(_ []string, cio cmdIO) error {
 			return
 		}
 		seenTTYs[tty] = true
-		_ = os.WriteFile(tty, oscBytes, 0)
+		_ = writeTTYOSC(tty, oscBytes)
 	}
 
 	for _, pid := range footPIDs {

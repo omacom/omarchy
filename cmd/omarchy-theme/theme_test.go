@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // findOmarchyRefRoot locates the Omarchy checkout root containing themes/ and
@@ -815,7 +816,7 @@ func TestPathOverridesHonoredConsistently(t *testing.T) {
 	// Override omarchy-theme-color to return a custom accent.
 	writeStub(t, stubDir, "omarchy-theme-color", `printf 'background\t#223344\nforeground\t#ddeeff\naccent\t#abcdef\nmode\tlight\n'`)
 	t.Setenv("HOME", home)
-	t.Setenv("PATH", stubDir)
+	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+"/usr/bin:/bin")
 
 	var oscOut bytes.Buffer
 	if err := cmdOSC([]string{colorsPath}, cmdIO{stdout: &oscOut, stderr: io.Discard}); err != nil {
@@ -2493,5 +2494,442 @@ func TestRunParallelCommandsConcurrentNonFileStdin(t *testing.T) {
 	}
 	if r.read.Load() {
 		t.Fatal("runParallelCommands passed shared non-*os.File stdin to parallel commands")
+	}
+}
+
+const (
+	testIoctlTCXONC  = 0x540a
+	testTCXONCTCOOFF = 0
+	testTCXONCTCOON  = 1
+	testFSetPipeSz   = 1031
+)
+
+func openTestPTY(t *testing.T) (master, slave *os.File, slavePath string) {
+	t.Helper()
+
+	mfd, err := syscall.Open("/dev/ptmx", syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		t.Skipf("cannot open /dev/ptmx in this environment: %v", err)
+	}
+	master = os.NewFile(uintptr(mfd), "/dev/ptmx")
+	t.Cleanup(func() { _ = master.Close() })
+
+	var unlock int32
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, master.Fd(), syscall.TIOCSPTLCK, uintptr(unsafe.Pointer(&unlock))); errno != 0 {
+		t.Fatalf("TIOCSPTLCK failed: %v", errno)
+	}
+	var ptn uint32
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, master.Fd(), syscall.TIOCGPTN, uintptr(unsafe.Pointer(&ptn))); errno != 0 {
+		t.Fatalf("TIOCGPTN failed: %v", errno)
+	}
+	slavePath = fmt.Sprintf("/dev/pts/%d", ptn)
+
+	sfd, err := syscall.Open(slavePath, syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		t.Skipf("cannot open %s in this environment: %v", slavePath, err)
+	}
+	slave = os.NewFile(uintptr(sfd), slavePath)
+	t.Cleanup(func() { _ = slave.Close() })
+	return master, slave, slavePath
+}
+
+func setPTYFlow(t *testing.T, slave *os.File, action uintptr) {
+	t.Helper()
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, slave.Fd(), testIoctlTCXONC, action); errno != 0 {
+		t.Fatalf("TCXONC(%d) failed: %v", action, errno)
+	}
+}
+
+func TestWriteTTYOSCNoCTTYHelper(t *testing.T) {
+	ptyPath := os.Getenv("OMARCHY_TEST_NOCTTY_PTY")
+	if ptyPath == "" {
+		return
+	}
+	if err := writeTTYOSC(ptyPath, []byte("\x1b]11;#123456\x07")); err != nil {
+		t.Fatalf("writeTTYOSC(%s): %v", ptyPath, err)
+	}
+	fd, err := syscall.Open("/dev/tty", syscall.O_RDWR|syscall.O_CLOEXEC, 0)
+	if err == nil {
+		_ = syscall.Close(fd)
+		t.Fatal("writeTTYOSC acquired controlling terminal (/dev/tty opened in setsid child)")
+	}
+	if !errors.Is(err, syscall.ENXIO) {
+		t.Fatalf("open(/dev/tty) = %v, want ENXIO", err)
+	}
+}
+
+func TestWriteTTYOSC(t *testing.T) {
+	t.Run("missing_and_symlink", func(t *testing.T) {
+		tmp := t.TempDir()
+		missing := filepath.Join(tmp, "missing-tty")
+		if err := writeTTYOSC(missing, []byte("osc")); !errors.Is(err, syscall.ENOENT) {
+			t.Fatalf("writeTTYOSC(missing) = %v, want ENOENT", err)
+		}
+		if _, err := os.Lstat(missing); !os.IsNotExist(err) {
+			t.Fatalf("writeTTYOSC(missing) created file: lstat err=%v", err)
+		}
+
+		target := filepath.Join(tmp, "target")
+		if err := os.WriteFile(target, []byte("orig"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(tmp, "link")
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeTTYOSC(link, []byte("overwrite")); !errors.Is(err, syscall.ELOOP) {
+			t.Fatalf("writeTTYOSC(symlink) = %v, want ELOOP", err)
+		}
+		got, err := os.ReadFile(target)
+		if err != nil || string(got) != "orig" {
+			t.Fatalf("symlink target mutated: %q (err=%v)", got, err)
+		}
+	})
+
+	t.Run("fifo_nonblocking_and_partial_write", func(t *testing.T) {
+		tmp := t.TempDir()
+		fifo := filepath.Join(tmp, "tty.fifo")
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatalf("mkfifo: %v", err)
+		}
+
+		// Opening a FIFO for write with O_NONBLOCK and no reader fails immediately with ENXIO.
+		if err := writeTTYOSC(fifo, []byte("osc")); !errors.Is(err, syscall.ENXIO) {
+			t.Fatalf("writeTTYOSC(unread fifo) = %v, want ENXIO", err)
+		}
+
+		rfd, err := syscall.Open(fifo, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+		if err != nil {
+			t.Fatalf("open fifo reader: %v", err)
+		}
+		defer syscall.Close(rfd)
+
+		// Shrink pipe capacity to one page so fill/partial tests stay small across 4 KiB and 16 KiB page kernels.
+		pageSize := max(os.Getpagesize(), 4096)
+		_, _, _ = syscall.Syscall(syscall.SYS_FCNTL, uintptr(rfd), testFSetPipeSz, uintptr(pageSize))
+
+		wfd, err := syscall.Open(fifo, syscall.O_WRONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+		if err != nil {
+			t.Fatalf("open fifo filler: %v", err)
+		}
+		defer syscall.Close(wfd)
+
+		fillPipe := func() int {
+			chunk := bytes.Repeat([]byte("A"), pageSize)
+			total := 0
+			for {
+				n, err := syscall.Write(wfd, chunk)
+				if n > 0 {
+					total += n
+				}
+				if errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EWOULDBLOCK) {
+					break
+				}
+				if err != nil {
+					t.Fatalf("fill fifo: %v", err)
+				}
+			}
+			// Fill any remaining sub-page space down to the byte.
+			one := []byte("B")
+			for {
+				n, err := syscall.Write(wfd, one)
+				if n > 0 {
+					total += n
+				}
+				if errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EWOULDBLOCK) {
+					break
+				}
+				if err != nil {
+					t.Fatalf("top off fifo: %v", err)
+				}
+			}
+			return total
+		}
+
+		drainAll := func() []byte {
+			var out []byte
+			buf := make([]byte, pageSize)
+			for {
+				n, err := syscall.Read(rfd, buf)
+				if n > 0 {
+					out = append(out, buf[:n]...)
+				}
+				if errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EWOULDBLOCK) || n == 0 {
+					break
+				}
+				if err != nil {
+					t.Fatalf("drain fifo: %v", err)
+				}
+			}
+			return out
+		}
+
+		// 1. Completely full pipe: written==0 hits EAGAIN immediately without waiting for partial timeout.
+		fillPipe()
+		start := time.Now()
+		err = writeTTYOSCWithTimeout(fifo, []byte("\x1b]11;#1a1b26\x07"), 500*time.Millisecond)
+		elapsed := time.Since(start)
+		if !errors.Is(err, syscall.EAGAIN) && !errors.Is(err, syscall.EWOULDBLOCK) {
+			t.Fatalf("writeTTYOSC(full fifo) = %v, want EAGAIN", err)
+		}
+		if elapsed >= 250*time.Millisecond {
+			t.Fatalf("writeTTYOSC(full fifo) waited %v, want immediate return (< 250ms)", elapsed)
+		}
+		drainAll()
+
+		// 2. Partial write that stalls permanently: returns EAGAIN once bounded partial timeout expires.
+		// Free one full page slot and write >2 pages so the first syscall commits a partial prefix
+		// and the next hits EAGAIN regardless of 4 KiB vs 16 KiB kernel page size.
+		fillPipe()
+		preDrain := make([]byte, pageSize)
+		if _, err := syscall.Read(rfd, preDrain); err != nil {
+			t.Fatalf("pre-drain fifo: %v", err)
+		}
+		largePayload := append([]byte("\x1b]4;0;"), bytes.Repeat([]byte("z"), 2*pageSize)...)
+		largePayload = append(largePayload, '\x07')
+		start = time.Now()
+		err = writeTTYOSCWithTimeout(fifo, largePayload, 40*time.Millisecond)
+		elapsed = time.Since(start)
+		if !errors.Is(err, syscall.EAGAIN) && !errors.Is(err, syscall.EWOULDBLOCK) {
+			t.Fatalf("writeTTYOSC(stalled partial fifo) = %v, want EAGAIN", err)
+		}
+		if elapsed < 20*time.Millisecond || elapsed > 2*time.Second {
+			t.Fatalf("writeTTYOSC(stalled partial fifo) elapsed %v, want ~40ms", elapsed)
+		}
+		drainAll()
+
+		// 3. Partial write with an actively draining reader completes cleanly with full payload intact.
+		fillPipe()
+		if _, err := syscall.Read(rfd, preDrain); err != nil {
+			t.Fatalf("pre-drain fifo for active reader: %v", err)
+		}
+		drainedCh := make(chan []byte, 1)
+		go func() {
+			time.Sleep(5 * time.Millisecond)
+			var collected []byte
+			buf := make([]byte, pageSize)
+			deadline := time.Now().Add(2 * time.Second)
+			for time.Now().Before(deadline) {
+				n, rerr := syscall.Read(rfd, buf)
+				if n > 0 {
+					collected = append(collected, buf[:n]...)
+					if bytes.HasSuffix(collected, largePayload) {
+						break
+					}
+					continue
+				}
+				if errors.Is(rerr, syscall.EAGAIN) || errors.Is(rerr, syscall.EWOULDBLOCK) {
+					time.Sleep(2 * time.Millisecond)
+					continue
+				}
+				break
+			}
+			drainedCh <- collected
+		}()
+
+		if err := writeTTYOSCWithTimeout(fifo, largePayload, 500*time.Millisecond); err != nil {
+			t.Fatalf("writeTTYOSC(draining partial fifo) = %v, want nil", err)
+		}
+		got := <-drainedCh
+		if !bytes.HasSuffix(got, largePayload) {
+			t.Fatalf("draining partial fifo did not receive intact payload (drained %d bytes)", len(got))
+		}
+	})
+
+	t.Run("pty_normal_tcooff_and_full", func(t *testing.T) {
+		master, slave, slavePath := openTestPTY(t)
+		mfd := int(master.Fd())
+		if err := syscall.SetNonblock(mfd, true); err != nil {
+			t.Fatalf("set master nonblock: %v", err)
+		}
+
+		// 1. Normal write delivers exact OSC sequence to PTY master.
+		payload := []byte("\x1b]11;#1a1b26\x07")
+		if err := writeTTYOSC(slavePath, payload); err != nil {
+			t.Fatalf("writeTTYOSC(normal pty) = %v", err)
+		}
+		buf := make([]byte, 256)
+		n, err := syscall.Read(mfd, buf)
+		if err != nil {
+			t.Fatalf("read pty master: %v", err)
+		}
+		if !bytes.Equal(buf[:n], payload) {
+			t.Fatalf("pty master got %q, want %q", buf[:n], payload)
+		}
+
+		// 2. Flow-stopped PTY (Ctrl-S / TCOOFF) returns EAGAIN immediately without queuing bytes.
+		setPTYFlow(t, slave, testTCXONCTCOOFF)
+		start := time.Now()
+		err = writeTTYOSCWithTimeout(slavePath, []byte("\x1b]11;#ffffff\x07"), 500*time.Millisecond)
+		elapsed := time.Since(start)
+		setPTYFlow(t, slave, testTCXONCTCOON)
+		if !errors.Is(err, syscall.EAGAIN) && !errors.Is(err, syscall.EWOULDBLOCK) {
+			t.Fatalf("writeTTYOSC(TCOOFF pty) = %v, want EAGAIN", err)
+		}
+		if elapsed >= 250*time.Millisecond {
+			t.Fatalf("writeTTYOSC(TCOOFF pty) waited %v, want immediate return (< 250ms)", elapsed)
+		}
+		if n, rerr := syscall.Read(mfd, buf); rerr == nil && n > 0 {
+			t.Fatalf("TCOOFF pty unexpectedly queued %q", buf[:n])
+		}
+
+		// 3. Saturated PTY output buffer returns EAGAIN immediately without hanging.
+		// Fill until the kernel's async flush_to_ldisc worker has also filled the
+		// master's read_buf and consecutive 1-byte writes stay at EAGAIN.
+		fillFd, err := syscall.Open(slavePath, syscall.O_WRONLY|syscall.O_NOCTTY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+		if err != nil {
+			t.Fatalf("open pty filler: %v", err)
+		}
+		defer syscall.Close(fillFd)
+		filler := bytes.Repeat([]byte("X"), 4096)
+		one := []byte("X")
+		for steady := 0; steady < 3; {
+			wrote := false
+			for {
+				n, werr := syscall.Write(fillFd, filler)
+				if n > 0 {
+					wrote = true
+				}
+				if errors.Is(werr, syscall.EAGAIN) || errors.Is(werr, syscall.EWOULDBLOCK) {
+					break
+				}
+				if werr != nil {
+					t.Fatalf("fill pty: %v", werr)
+				}
+			}
+			for {
+				n, werr := syscall.Write(fillFd, one)
+				if n > 0 {
+					wrote = true
+				}
+				if errors.Is(werr, syscall.EAGAIN) || errors.Is(werr, syscall.EWOULDBLOCK) {
+					break
+				}
+				if werr != nil {
+					t.Fatalf("top off pty: %v", werr)
+				}
+			}
+			if wrote {
+				steady = 0
+			} else {
+				steady++
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		start = time.Now()
+		err = writeTTYOSCWithTimeout(slavePath, payload, 500*time.Millisecond)
+		elapsed = time.Since(start)
+		if !errors.Is(err, syscall.EAGAIN) && !errors.Is(err, syscall.EWOULDBLOCK) {
+			t.Fatalf("writeTTYOSC(full pty) = %v, want EAGAIN", err)
+		}
+		if elapsed >= 250*time.Millisecond {
+			t.Fatalf("writeTTYOSC(full pty) waited %v, want immediate return (< 250ms)", elapsed)
+		}
+	})
+
+	t.Run("pty_no_ctty", func(t *testing.T) {
+		master, _, slavePath := openTestPTY(t)
+		mfd := int(master.Fd())
+		if err := syscall.SetNonblock(mfd, true); err != nil {
+			t.Fatalf("set master nonblock: %v", err)
+		}
+
+		cmd := exec.Command(os.Args[0], "-test.run=^TestWriteTTYOSCNoCTTYHelper$")
+		cmd.Env = append(os.Environ(), "OMARCHY_TEST_NOCTTY_PTY="+slavePath)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("setsid helper failed: %v\n%s", err, out)
+		}
+
+		buf := make([]byte, 256)
+		n, err := syscall.Read(mfd, buf)
+		if err != nil {
+			t.Fatalf("read pty master after setsid helper: %v", err)
+		}
+		if string(buf[:n]) != "\x1b]11;#123456\x07" {
+			t.Fatalf("pty master got %q, want %q", buf[:n], "\x1b]11;#123456\x07")
+		}
+	})
+}
+
+func TestCmdSetTmuxSkipsFlowStoppedPane(t *testing.T) {
+	pausedMaster, pausedSlave, pausedPath := openTestPTY(t)
+	activeMaster, _, activePath := openTestPTY(t)
+	pausedMFD := int(pausedMaster.Fd())
+	activeMFD := int(activeMaster.Fd())
+	if err := syscall.SetNonblock(pausedMFD, true); err != nil {
+		t.Fatalf("set paused master nonblock: %v", err)
+	}
+	if err := syscall.SetNonblock(activeMFD, true); err != nil {
+		t.Fatalf("set active master nonblock: %v", err)
+	}
+
+	home := t.TempDir()
+	themeDir := filepath.Join(home, ".local/state/omarchy/current/theme")
+	if err := os.MkdirAll(themeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(themeDir, "colors.toml"),
+		[]byte("background = \"#1a1b26\"\nforeground = \"#a9b1d6\"\ncursor = \"#c0caf5\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	stubDir := t.TempDir()
+	tmuxLog := filepath.Join(home, "tmux.log")
+	writeStub(t, stubDir, "tmux", fmt.Sprintf(`case "$1" in
+  list-sessions) echo '$0' ;;
+  list-panes) printf '%%s\n%%s\n' %q %q ;;
+  list-clients) ;;
+  source-file) cat >%q ;;
+esac`, pausedPath, activePath, tmuxLog))
+	writeStub(t, stubDir, "ps", "exit 0")
+
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+"/usr/bin:/bin")
+
+	setPTYFlow(t, pausedSlave, testTCXONCTCOOFF)
+	defer setPTYFlow(t, pausedSlave, testTCXONCTCOON)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- cmdSetTmux(nil, cmdIO{
+			stdin:  strings.NewReader(""),
+			stdout: io.Discard,
+			stderr: io.Discard,
+		})
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("cmdSetTmux returned error: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cmdSetTmux hung on flow-stopped pane TTY")
+	}
+
+	// Active pane must still receive the OSC theme update.
+	buf := make([]byte, 4096)
+	n, err := syscall.Read(activeMFD, buf)
+	if err != nil {
+		t.Fatalf("read active pty master: %v", err)
+	}
+	if !bytes.Contains(buf[:n], []byte("\x1b]11;#1a1b26\x07")) {
+		t.Fatalf("active pane missing OSC background sequence: %q", buf[:n])
+	}
+
+	// Paused pane must not have any partial OSC bytes queued once resumed.
+	setPTYFlow(t, pausedSlave, testTCXONCTCOON)
+	if n, rerr := syscall.Read(pausedMFD, buf); rerr == nil && n > 0 {
+		t.Fatalf("paused pane unexpectedly received %q", buf[:n])
+	}
+
+	// tmux server commands still ran after the TTY pass.
+	logBytes, err := os.ReadFile(tmuxLog)
+	if err != nil {
+		t.Fatalf("read tmux log: %v", err)
+	}
+	if !bytes.Contains(logBytes, []byte("COLORFGBG")) || !bytes.Contains(logBytes, []byte("window-style")) {
+		t.Fatalf("tmux source-file output incomplete:\n%s", logBytes)
 	}
 }
