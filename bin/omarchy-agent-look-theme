@@ -89,10 +89,12 @@ if mode == "dark" and luminance(bg) > 0.2:
     problems.append(f"mode is dark but background {bg} is light")
 
 bgdir = os.path.join(theme, "backgrounds")
+# Match the files the theme core considers in listBackgrounds.
+media = (".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi")
 # One for the mode takes the place of a shared one of the same name.
 images = {f: os.path.join(folder, f) for folder in ("", mode) if os.path.isdir(os.path.join(bgdir, folder))
           for f in os.listdir(os.path.join(bgdir, folder))
-          if not f.startswith("omarchy.") and os.path.isfile(os.path.join(bgdir, folder, f))}
+          if f.lower().endswith(media) and not f.startswith("omarchy.") and os.path.isfile(os.path.join(bgdir, folder, f))}
 images = [images[f] for f in sorted(images)]
 if not images:
     problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
