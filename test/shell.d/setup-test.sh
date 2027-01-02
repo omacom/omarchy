@@ -23,7 +23,7 @@ cat > "$MOCKS/diskutil" <<'SH'
 #!/bin/bash
 case "${1:-}" in
   list) printf '%s\n' "${MOCK_DISKUTIL:-}" ;;
-  info) printf 'Device / Media Name: %s\nDisk Size: %s (bytes)\n' "${MOCK_NAME:-USB}" "${MOCK_SIZE:-31.0 GB}" ;;
+  info) printf 'Device / Media Name: %s\nDisk Size: %s (%s Bytes)\n' "${MOCK_NAME:-USB}" "${MOCK_SIZE:-31.0 GB}" "${MOCK_DISK_BYTES:-31029460992}" ;;
   *) exit 0 ;;
 esac
 SH
@@ -33,6 +33,8 @@ if [[ "${1:-}" == "-dn" && "${2:-}" == "-o" && "${3:-}" == "NAME,TYPE,TRAN" ]]; 
   printf '%s\n' "${MOCK_LSBLOCKS:-}"
 elif [[ "${1:-}" == "-dn" && "${2:-}" == "-o" && "${3:-}" == "SIZE" ]]; then
   printf '%s\n' "${MOCK_SIZE_RAW:-31G}"
+elif [[ "${1:-}" == "-b" && "${2:-}" == "-dn" && "${3:-}" == "-o" && "${4:-}" == "SIZE" ]]; then
+  printf '%s\n' "${MOCK_DISK_BYTES:-31029460992}"
 fi
 SH
 cat > "$MOCKS/curl" <<'SH'
@@ -75,6 +77,19 @@ cat > "$MOCKS/df" <<'SH'
 echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
 echo "/dev/fake 999999999 1 999999998 1% /"
 SH
+cat > "$MOCKS/grep" <<'SH'
+#!/bin/bash
+# Force the WSL probe (grep -qi microsoft /proc/version) to report "no match" so the
+# Linux scenarios run the native Linux path even on a WSL host; delegate everything
+# else to the real grep.
+if [[ "$*" == *microsoft* && "$*" == */proc/version* ]]; then exit 1; fi
+exec /usr/bin/grep "$@"
+SH
+cat > "$MOCKS/stat" <<'SH'
+#!/bin/bash
+# Report the (mocked) ISO size so the undersized-stick check can be exercised.
+echo "${MOCK_ISO_BYTES:-0}"
+SH
 chmod +x "$MOCKS"/*
 export PATH="$MOCKS:$PATH"
 export TMPDIR="$TMP"
@@ -90,7 +105,7 @@ run_in() { local in="$1"; shift; set +e; out="$(printf '%s' "$in" | bash "$ROOT/
 ck()  { if [[ "$out" == *"$1"* ]]; then pass "$2"; else fail "$2" "expected: $1"; fi; }
 ckrc(){ if [[ "$rc" == "$1" ]]; then pass "$2"; else fail "$2" "exit $rc != $1"; fi; }
 # reset clears all MOCK vars (exported so the child bash inherits them).
-reset() { export MOCK_OS="" MOCK_ARCH="" MOCK_ROSETTA="" MOCK_DISKUTIL="" MOCK_LSBLOCKS="" MOCK_ACTUAL_SHA="" MOCK_RELEASE_JSON="" MOCK_SHA_SIDECAR="" MOCK_NAME="" MOCK_SIZE="" MOCK_SIZE_RAW=""; }
+reset() { export MOCK_OS="" MOCK_ARCH="" MOCK_ROSETTA="" MOCK_DISKUTIL="" MOCK_LSBLOCKS="" MOCK_ACTUAL_SHA="" MOCK_RELEASE_JSON="" MOCK_SHA_SIDECAR="" MOCK_NAME="" MOCK_SIZE="" MOCK_SIZE_RAW="" MOCK_DISK_BYTES="" MOCK_ISO_BYTES=""; }
 
 SHA_X86="c96912857727a267c074d984a5a6c86a3aa0665dd790a410ac64c2bc88472272"
 SHA_ARM="78031c1ac84db0f68f0b5b9b35c465dba4b65ff9f189263d48ef309edd2f1e2b"
@@ -210,3 +225,9 @@ reset; export MOCK_OS=Darwin MOCK_ARCH=arm64
 run_in $'9\n' --choose
 ck "error: invalid choice" "S18 --choose invalid: abort"
 ckrc 1 "S18 exit 1"
+
+# S19 undersized stick (4 GB) vs a ~7 GiB ISO -> abort before writing
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4" MOCK_DISK_BYTES="4000000000" MOCK_ISO_BYTES="7340032000"
+run --yes
+ck "too small for the ISO" "S19 undersized stick: abort"
+ckrc 1 "S19 exit 1"
