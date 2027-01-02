@@ -126,8 +126,10 @@ for browser in chrome brave; do
   grep -qx "post-install $browser" "$tmp/calls" ||
     fail "apple: $browser setup finishes when another browser's flags are read-only" "$(cat "$tmp/calls")"
 done
+run apple -eE -c 'source "$1"' bash "$ROOT/install/user/hardware/qualcomm/camera.sh" ||
+  fail "apple: user setup carries on when browser flags are read-only" "$(cat "$tmp/output")"
 rm "$stub_bin/omarchy-chromium-add-feature"
-pass "apple: read-only flags for one browser don't stop another's install"
+pass "apple: read-only flags don't stop a browser install or user setup"
 
 touch "$tmp/fail"
 for browser in chromium brave; do
