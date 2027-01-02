@@ -16,6 +16,8 @@ pipewire_dir=${OMARCHY_MBA9_1_PIPEWIRE_DIR:-/etc/pipewire/pipewire.conf.d}
 if omarchy-hw-pci 106b:1801 106b:1802 && omarchy-hw-match "^MacBookAir9,1$"; then
   echo "Detected MacBookAir9,1; configuring PipeWire microphone gain filter..."
 
+  OMARCHY_PKG_DEFER=1 omarchy-pkg-add lsp-plugins-lv2
+
   mkdir -p "$pipewire_dir"
   tmp_conf=$(mktemp "$pipewire_dir/.90-apple-t2-mic-boost.conf.XXXXXX")
   cat >"$tmp_conf" <<'CONF'
@@ -91,10 +93,4 @@ context.modules = [
 CONF
   chmod 0644 "$tmp_conf"
   mv -f "$tmp_conf" "$pipewire_dir/90-apple-t2-mic-boost.conf"
-
-  if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
-    omarchy-pkg-add lsp-plugins-lv2
-  else
-    OMARCHY_PKG_DEFER=1 omarchy-pkg-add lsp-plugins-lv2
-  fi
 fi

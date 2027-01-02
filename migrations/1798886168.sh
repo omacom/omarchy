@@ -10,13 +10,7 @@ if [[ ! -r $fix_script ]]; then
   exit 75
 fi
 
-omarchy-pkg-add lsp-plugins-lv2
-
-sudo env \
-  OMARCHY_IMAGE_DEFERRED_HARDWARE=1 \
-  OMARCHY_PATH="$OMARCHY_PATH" \
-  PATH="$OMARCHY_PATH/bin:$PATH" \
-  bash -euo pipefail -c 'source "$1"' _ "$fix_script"
+sudo bash -euo pipefail "$fix_script"
 
 if systemctl --user is-active --quiet pipewire.service 2>/dev/null; then
   systemctl --user try-restart wireplumber.service pipewire.service pipewire-pulse.service || true
