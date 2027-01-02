@@ -9,10 +9,19 @@ if (($# == 0)); then
 fi
 
 WINDOW_PATTERN="$1"
-WINDOW_ADDRESS=$(hyprctl clients -j | jq -r --arg p "$WINDOW_PATTERN" '.[]|select((.class|test("\\b" + $p + "\\b";"i")) or (.title|test("\\b" + $p + "\\b";"i")))|.address' | head -n1)
+WINDOW=$(hyprctl clients -j | jq -r --arg p "$WINDOW_PATTERN" '.[]|select((.class|test("\\b" + $p + "\\b";"i")) or (.title|test("\\b" + $p + "\\b";"i")))|"\(.address) \(.floating // false)"' | head -n1)
+read -r WINDOW_ADDRESS WINDOW_FLOATING <<<"$WINDOW"
 
 if [[ -n $WINDOW_ADDRESS ]]; then
-  hyprctl dispatch "hl.dsp.focus({ window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 || hyprctl dispatch focuswindow "address:$WINDOW_ADDRESS"
+  # Focusing doesn't raise; bring a floating window to the top so it isn't left behind on a floating
+  # workspace. Raising a tiled window would also change the order Alt + Tab walks.
+  if hyprctl dispatch "hl.dsp.focus({ window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 || hyprctl dispatch focuswindow "address:$WINDOW_ADDRESS"; then
+    if [[ $WINDOW_FLOATING == "true" ]]; then
+      hyprctl dispatch "hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 || hyprctl dispatch alterzorder "top,address:$WINDOW_ADDRESS"
+    fi
+  else
+    exit 1
+  fi
 elif [[ ${2:-} == "--" ]]; then
   shift 2
   if (($# == 0)); then
