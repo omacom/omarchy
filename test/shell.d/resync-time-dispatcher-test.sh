@@ -116,9 +116,9 @@ nmcli() { printf '%s\n%s\n' wifi "$profile"; }
 curl() { echo lookup >"$XDG_RUNTIME_DIR/lookup"; printf '{"timezone":"%s"}' "$guess"; }
 timedatectl() {
   if [[ $1 == "show" ]]; then
-    echo America/New_York
+    echo "${current_zone:-America/New_York}"
   else
-    printf '%s\n' America/Toronto Europe/Copenhagen
+    printf '%s\n' America/Toronto Europe/Copenhagen Pacific/Kiritimati
   fi
 }
 omarchy-notification-send() { echo "$*" >>"$XDG_RUNTIME_DIR/events"; }
@@ -143,3 +143,6 @@ profile=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa "$suggest" switch "$profile" Americ
 [[ $(<"$tmpdir/changes") == "-n /usr/bin/omarchy-apply-timezone Europe/Copenhagen" ]] ||
   fail "accepting the current suggestion sets the offered zone"
 pass "timezone suggestions respect VPN routes, dismissals and network changes"
+
+current_zone=Pacific/Honolulu guess=Pacific/Kiritimati "$suggest"
+grep -q Kiritimati "$tmpdir/events" || fail "a different date warrants a suggestion even with identical clock times"
