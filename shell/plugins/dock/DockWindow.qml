@@ -66,8 +66,7 @@ PanelWindow {
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
   readonly property bool glassy: !!dock && !inBar && (dock.background === "glassy" || (dock.background === "auto" && occupied))
-  // Off, it still comes out for minimized windows nothing else brings back.
-  readonly property bool present: !!dock && (dock.visibility !== "off" || MinimizedWindows.needDock) && (floating || !!workspace)
+  readonly property bool present: !!dock && dock.inUse && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the

@@ -19,6 +19,9 @@ Item {
   readonly property var appLibrary: shell ? shell.appLibrary : null
   readonly property string side: String(config.side || "off")
   readonly property bool onRight: side === "right"
+  // The dock reserves no room at its edge, so icons on the same side leave it.
+  readonly property var dock: shell ? shell.firstPartyServiceFor("omarchy.dock") : null
+  readonly property int sideMargin: Math.max(Style.bar.frame, dock && dock.position === side ? dock.standingDepth : 0)
   readonly property var list: Util.isPlainObject(config.list) ? config.list : null
 
   // Each is drawn by the icon set, or by the system's own icons where it has none.
@@ -145,7 +148,7 @@ Item {
       // desktop keeps its own double-clicks. The last column can be a short one.
       anchors { top: true; bottom: true; left: !root.onRight; right: root.onRight }
       // qmllint disable unresolved-type
-      margins { top: Style.bar.frame; bottom: Style.bar.frame; left: Style.bar.frame; right: Style.bar.frame }
+      margins { top: Style.bar.frame; bottom: Style.bar.frame; left: root.sideMargin; right: root.sideMargin }
       // qmllint enable unresolved-type
       implicitWidth: (root.list ? listing.width : Math.max(grid.width, panel.pinTrash ? Style.space(100) : 0)) + Style.space(24)
       WlrLayershell.namespace: "omarchy-desktop-icons"
