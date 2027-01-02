@@ -40,21 +40,108 @@ _omarchy_starship_ps2_is_static() {
   return 0
 }
 
+_omarchy_mise_has_local_config() {
+  local dir="${PWD:-}"
+  dir="${dir%/}"
+  local cfg_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
+  cfg_dir="${cfg_dir/#\~\//$HOME/}"
+  cfg_dir="${cfg_dir%/}"
+  while true; do
+    if [[ ${dir:-/} != "${cfg_dir:-/}" ]]; then
+      if [[ -e "$dir/mise.toml" || -e "$dir/.mise.toml" || -e "$dir/.mise/config.toml" || -e "$dir/mise.local.toml" || -e "$dir/.mise.local.toml" ]]; then
+        return 0
+      fi
+    fi
+    [[ -z $dir ]] && break
+    dir="${dir%/*}"
+  done
+  return 1
+}
+
 _omarchy_transform_mise_init() {
-  local output="$1"
-  local line
+  local output="$2" sentinel="${3:-}"
+  local line raw val check prefix prefix_q cacheable=1
+  local sq="'" esc_sq="'\\''"
   local -a lines=()
 
   while IFS= read -r line; do
     case "$line" in
+      "export __MISE_ORIG_PATH="*)
+        if [[ -n $sentinel ]]; then
+          if [[ $line == "export __MISE_ORIG_PATH='$sentinel'" || $line == "export __MISE_ORIG_PATH=\"$sentinel\"" || $line == "export __MISE_ORIG_PATH=$sentinel" ]]; then
+            lines+=('if [[ -z ${__MISE_ORIG_PATH:-} ]]; then export __MISE_ORIG_PATH="${PATH:-}"; fi')
+          else
+            cacheable=0
+            lines+=("$line")
+          fi
+        else
+          lines+=("$line")
+        fi
+        ;;
+      "export PATH="*)
+        if [[ -n $sentinel ]]; then
+          if [[ $line != *"$sentinel"* && ( $line == *':$PATH"' || $line == *':${PATH}"' ) ]]; then
+            lines+=("$line")
+            continue
+          fi
+          raw="${line#export PATH=}"
+          if [[ $raw == \'*\' ]]; then
+            val="${raw#\'}"
+            val="${val%\'}"
+            check="${val//"$esc_sq"/}"
+            if [[ $check == *"$sq"* || $val == *$'\n'* ]]; then
+              cacheable=0
+              lines+=("$line")
+              continue
+            fi
+            val="${val//"$esc_sq"/$sq}"
+          elif [[ $raw != *[\'\"\\$\`\;\|\&\<\>\(\)\{\}$'\n']* ]]; then
+            val="$raw"
+          else
+            cacheable=0
+            lines+=("$line")
+            continue
+          fi
+
+          if [[ $val == "$sentinel" ]]; then
+            continue
+          elif [[ $val == *":$sentinel" ]]; then
+            prefix="${val%:"$sentinel"}"
+            if [[ -n $prefix && $prefix != *:* && $prefix != *$'\n'* ]]; then
+              printf -v prefix_q '%q' "$prefix"
+              lines+=("_omarchy_mise_dir=${prefix_q}; _omarchy_mise_p=\":\${PATH:-}:\"; while [[ \$_omarchy_mise_p == *\":\$_omarchy_mise_dir:\"* ]]; do _omarchy_mise_p=\"\${_omarchy_mise_p//\":\$_omarchy_mise_dir:\"/:}\"; done; _omarchy_mise_p=\"\${_omarchy_mise_p#:}\"; _omarchy_mise_p=\"\${_omarchy_mise_p%:}\"; export PATH=\"\$_omarchy_mise_dir\${_omarchy_mise_p:+:\$_omarchy_mise_p}\"; unset _omarchy_mise_dir _omarchy_mise_p")
+            else
+              cacheable=0
+              lines+=("$line")
+            fi
+          else
+            cacheable=0
+            lines+=("$line")
+          fi
+        else
+          lines+=("$line")
+        fi
+        ;;
+      *'if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then'*)
+        lines+=("${line//'if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then'/'if [[ ${ declare -p PROMPT_COMMAND 2>/dev/null || true; } == "declare -a"* ]]; then'}")
+        ;;
+      *'if [ -n "$(declare -f command_not_found_handle)" ]; then'*)
+        lines+=("${line//'if [ -n "$(declare -f command_not_found_handle)" ]; then'/'if declare -F command_not_found_handle >/dev/null; then'}")
+        ;;
       *'eval "$(mise hook-env '* | *'eval "$(command '*' "$command" "$@")"'*)
         lines+=("$line; _omarchy_prioritize_agent_accounts_path")
         ;;
-      *) lines+=("$line") ;;
+      *)
+        if [[ -n $sentinel && $line == *"$sentinel"* ]]; then
+          cacheable=0
+        fi
+        lines+=("$line")
+        ;;
     esac
   done <<<"$output"
 
   printf '%s\n' "${lines[@]}"
+  (( cacheable ))
 }
 
 _omarchy_transform_starship_init() {
@@ -99,6 +186,10 @@ _omarchy_source_cached_init() {
   local header="# omarchy-init:$bin:$stamp"
   local first=""
 
+  if [[ $header == *$'\n'* ]]; then
+    stamp=""
+  fi
+
   if [[ -n $stamp && -s $cache ]]; then
     IFS= read -r first <"$cache" 2>/dev/null || true
     if [[ $first == "$header" ]]; then
@@ -107,15 +198,30 @@ _omarchy_source_cached_init() {
     fi
   fi
 
-  local output
-  output=$("$bin" "$@" 2>/dev/null) || return
-  [[ -n $output ]] || return
-
-  if [[ -n $transform ]]; then
-    output=$("$transform" "$bin" "$output")
+  local output cacheable=1
+  if [[ $name == mise && -n $stamp ]]; then
+    local bin_dir="${bin%/*}"
+    local sentinel="/__omarchy_mise_orig_path__:/usr/bin:/bin"
+    if [[ -n $bin_dir && :$sentinel: != *":$bin_dir:"* ]]; then
+      sentinel="/__omarchy_mise_orig_path__:$bin_dir:/usr/bin:/bin"
+    fi
+    output=$(PATH="$sentinel" "$bin" "$@" 2>/dev/null) || return
+    [[ -n $output ]] || return
+    output=$("$transform" "$bin" "$output" "$sentinel") || cacheable=0
+    if (( ! cacheable )); then
+      output=$("$bin" "$@" 2>/dev/null) || return
+      [[ -n $output ]] || return
+      output=$("$transform" "$bin" "$output" "") || true
+    fi
+  else
+    output=$("$bin" "$@" 2>/dev/null) || return
+    [[ -n $output ]] || return
+    if [[ -n $transform ]]; then
+      output=$("$transform" "$bin" "$output" "") || cacheable=0
+    fi
   fi
 
-  if [[ -n $stamp ]] && mkdir -p "$cache_dir" 2>/dev/null; then
+  if (( cacheable )) && [[ -n $stamp ]] && mkdir -p "$cache_dir" 2>/dev/null; then
     local tmp="$cache.$$"
     if printf '%s\n%s\n' "$header" "$output" >"$tmp" 2>/dev/null && mv -f "$tmp" "$cache" 2>/dev/null; then
       source "$cache"
@@ -127,54 +233,191 @@ _omarchy_source_cached_init() {
   eval "$output"
 }
 
-if command -v mise &> /dev/null; then
-  if _omarchy_mise_init=$(mise activate bash 2>/dev/null); then
-    eval "$(_omarchy_transform_mise_init "$_omarchy_mise_init")"
-    _omarchy_prioritize_agent_accounts_path
-  fi
-  unset _omarchy_mise_init
-fi
-
 _omarchy_init_paths=()
+_omarchy_mise=""
+_omarchy_mise_cfg_dir=""
+_omarchy_mise_sys_dir=""
+_omarchy_mise_global_cfg=""
+_omarchy_mise_cfgs=()
+_omarchy_mise_bypass=0
 _omarchy_starship=""
 _omarchy_starship_cfg=""
+_omarchy_starship_cfg_raw=""
 _omarchy_zoxide=""
-if [[ $- == *i* ]] && [[ ${TERM:-} != "dumb" ]]; then
-  if _omarchy_starship=$(type -P starship); then
-    _omarchy_init_paths+=("$_omarchy_starship")
-    _omarchy_starship_cfg="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
-    if [[ -e $_omarchy_starship_cfg ]]; then
-      _omarchy_init_paths+=("$_omarchy_starship_cfg")
-    else
-      _omarchy_starship_cfg=""
+_omarchy_mise=${ type -P mise || true; }
+if [[ -n $_omarchy_mise ]]; then
+  if [[ -n ${__MISE_DIFF:-} || -n ${__MISE_ORIG_PATH:-} || -n ${MISE_ENV:-} || -n ${MISE_CONFIG_FILE:-} || ${PATH:-} == *$'\n'* ]] || _omarchy_mise_has_local_config; then
+    _omarchy_mise_bypass=1
+  else
+    _omarchy_init_paths+=("$_omarchy_mise")
+    _omarchy_mise_cfg_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
+    _omarchy_mise_cfg_dir="${_omarchy_mise_cfg_dir/#\~\//$HOME/}"
+    _omarchy_mise_sys_dir="${MISE_SYSTEM_CONFIG_DIR:-/etc/mise}"
+    _omarchy_mise_sys_dir="${_omarchy_mise_sys_dir/#\~\//$HOME/}"
+    _omarchy_mise_global_cfg="${MISE_GLOBAL_CONFIG_FILE:-}"
+    _omarchy_mise_global_cfg="${_omarchy_mise_global_cfg/#\~\//$HOME/}"
+    if [[ -n $_omarchy_mise_global_cfg ]]; then
+      if [[ -e $_omarchy_mise_global_cfg ]]; then
+        _omarchy_mise_cfgs+=("$_omarchy_mise_global_cfg")
+      fi
+    fi
+    if [[ ( -z $_omarchy_mise_global_cfg && -d $_omarchy_mise_cfg_dir ) || -d $_omarchy_mise_sys_dir ]]; then
+      if shopt -q nullglob; then
+        _omarchy_nullglob=1
+      else
+        _omarchy_nullglob=0
+        shopt -s nullglob
+      fi
+      if shopt -q failglob; then
+        _omarchy_failglob=1
+        shopt -u failglob
+      else
+        _omarchy_failglob=0
+      fi
+      if [[ -z $_omarchy_mise_global_cfg && -d $_omarchy_mise_cfg_dir ]]; then
+        for _omarchy_mise_f in "$_omarchy_mise_cfg_dir"/*.toml; do
+          if [[ -e $_omarchy_mise_f ]]; then
+            _omarchy_mise_cfgs+=("$_omarchy_mise_f")
+          fi
+        done
+        if [[ -d $_omarchy_mise_cfg_dir/conf.d ]]; then
+          for _omarchy_mise_f in "$_omarchy_mise_cfg_dir/conf.d"/*.toml; do
+            if [[ -e $_omarchy_mise_f ]]; then
+              _omarchy_mise_cfgs+=("$_omarchy_mise_f")
+            fi
+          done
+        fi
+      fi
+      if [[ -d $_omarchy_mise_sys_dir ]]; then
+        for _omarchy_mise_f in "$_omarchy_mise_sys_dir"/*.toml; do
+          if [[ -e $_omarchy_mise_f ]]; then
+            _omarchy_mise_cfgs+=("$_omarchy_mise_f")
+          fi
+        done
+        if [[ -d $_omarchy_mise_sys_dir/conf.d ]]; then
+          for _omarchy_mise_f in "$_omarchy_mise_sys_dir/conf.d"/*.toml; do
+            if [[ -e $_omarchy_mise_f ]]; then
+              _omarchy_mise_cfgs+=("$_omarchy_mise_f")
+            fi
+          done
+        fi
+      fi
+      if (( ! _omarchy_nullglob )); then
+        shopt -u nullglob
+      fi
+      if (( _omarchy_failglob )); then
+        shopt -s failglob
+      fi
+    fi
+    if (( ${#_omarchy_mise_cfgs[@]} > 0 )); then
+      _omarchy_init_paths+=("${_omarchy_mise_cfgs[@]}")
     fi
   fi
 fi
-if _omarchy_zoxide=$(type -P zoxide); then
+if [[ $- == *i* && ${TERM:-} != "dumb" ]]; then
+  _omarchy_starship=${ type -P starship || true; }
+  if [[ -n $_omarchy_starship ]]; then
+    _omarchy_init_paths+=("$_omarchy_starship")
+    _omarchy_starship_cfg_raw="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
+    if [[ -e $_omarchy_starship_cfg_raw ]]; then
+      _omarchy_starship_cfg="$_omarchy_starship_cfg_raw"
+      _omarchy_init_paths+=("$_omarchy_starship_cfg")
+    fi
+  fi
+fi
+_omarchy_zoxide=${ type -P zoxide || true; }
+if [[ -n $_omarchy_zoxide ]]; then
   _omarchy_init_paths+=("$_omarchy_zoxide")
 fi
 
+_omarchy_mise_bin_stamp=""
+_omarchy_mise_cfg_stamp="none"
+_omarchy_starship_bin_stamp=""
+_omarchy_starship_cfg_stamp="none"
+_omarchy_zoxide_stamp=""
 if (( ${#_omarchy_init_paths[@]} > 0 )); then
-  mapfile -t _omarchy_init_stamps < <(stat -Lc '%d:%i:%s:%y' "${_omarchy_init_paths[@]}" 2>/dev/null)
-  _omarchy_stamp_idx=0
-  if [[ -n $_omarchy_starship ]]; then
-    _omarchy_starship_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
-    (( ++_omarchy_stamp_idx ))
-    if [[ -n $_omarchy_starship_cfg ]]; then
-      _omarchy_starship_stamp+=":${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+  mapfile -t _omarchy_init_stamps <<< "${ stat -Lc '%d:%i:%s:%y' "${_omarchy_init_paths[@]}" 2>/dev/null || true; }"
+  if (( ${#_omarchy_init_stamps[@]} == ${#_omarchy_init_paths[@]} )) && [[ -n ${_omarchy_init_stamps[0]:-} ]]; then
+    _omarchy_stamp_idx=0
+    if [[ -n $_omarchy_mise ]] && (( ! _omarchy_mise_bypass )); then
+      _omarchy_mise_bin_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
       (( ++_omarchy_stamp_idx ))
-    else
-      _omarchy_starship_stamp+=":none"
+      if (( ${#_omarchy_mise_cfgs[@]} > 0 )); then
+        _omarchy_mise_cfg_stamp=""
+        for _omarchy_mise_f in "${_omarchy_mise_cfgs[@]}"; do
+          _omarchy_mise_cfg_stamp+="${_omarchy_mise_cfg_stamp:+|}${_omarchy_mise_f}=${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+          (( ++_omarchy_stamp_idx ))
+        done
+      fi
     fi
-    _omarchy_starship_stamp+=":${NO_COLOR:+1}:${NO_COLOR+set}:v1"
-    _omarchy_source_cached_init starship "$_omarchy_starship" "$_omarchy_starship_stamp" _omarchy_transform_starship_init init bash --print-full-init
-  fi
-  if [[ -n $_omarchy_zoxide ]]; then
-    _omarchy_source_cached_init zoxide "$_omarchy_zoxide" "${_omarchy_init_stamps[$_omarchy_stamp_idx]:+${_omarchy_init_stamps[$_omarchy_stamp_idx]}:v1}" _omarchy_transform_zoxide_init init bash
+    if [[ -n $_omarchy_starship ]]; then
+      _omarchy_starship_bin_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+      (( ++_omarchy_stamp_idx ))
+      if [[ -n $_omarchy_starship_cfg ]]; then
+        _omarchy_starship_cfg_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+        (( ++_omarchy_stamp_idx ))
+      fi
+    fi
+    if [[ -n $_omarchy_zoxide ]]; then
+      _omarchy_zoxide_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+      (( ++_omarchy_stamp_idx ))
+    fi
   fi
 fi
-unset _omarchy_init_paths _omarchy_init_stamps _omarchy_stamp_idx _omarchy_starship _omarchy_starship_cfg _omarchy_starship_stamp _omarchy_zoxide
-unset -f _omarchy_source_cached_init _omarchy_transform_mise_init _omarchy_transform_starship_init _omarchy_transform_zoxide_init _omarchy_starship_ps2_is_static
+
+if [[ -n $_omarchy_mise ]]; then
+  if (( _omarchy_mise_bypass )); then
+    if _omarchy_mise_init=$("$_omarchy_mise" activate bash 2>/dev/null); then
+      eval "$(_omarchy_transform_mise_init "$_omarchy_mise" "$_omarchy_mise_init" "" || true)"
+      _omarchy_prioritize_agent_accounts_path
+    fi
+    unset _omarchy_mise_init
+  else
+    _omarchy_mise_stamp="${_omarchy_mise_bin_stamp:+${_omarchy_mise_bin_stamp}:${_omarchy_mise_cfg_stamp}:${_omarchy_mise_cfg_dir}:${_omarchy_mise_sys_dir}:${_omarchy_mise_global_cfg}:${MISE_DATA_DIR:-}:${XDG_DATA_HOME:-}:${MISE_SHIMS_DIR:-}:${MISE_ACTIVATE_SHIMS:-}:${MISE_NOT_FOUND_AUTO_INSTALL:-}:v3}"
+    _omarchy_source_cached_init mise "$_omarchy_mise" "$_omarchy_mise_stamp" _omarchy_transform_mise_init activate bash
+    _omarchy_prioritize_agent_accounts_path
+  fi
+fi
+
+if [[ $- == *i* && ${TERM:-} != "dumb" ]]; then
+  _omarchy_starship_after=${ type -P starship || true; }
+  if [[ -n $_omarchy_starship_after ]]; then
+    if [[ $_omarchy_starship_after != "$_omarchy_starship" ]]; then
+      _omarchy_starship="$_omarchy_starship_after"
+      _omarchy_starship_bin_stamp=${ stat -Lc '%d:%i:%s:%y' "$_omarchy_starship" 2>/dev/null || true; }
+    fi
+    _omarchy_starship_cfg_after="${STARSHIP_CONFIG:-$HOME/.config/starship.toml}"
+    if [[ $_omarchy_starship_cfg_after != "$_omarchy_starship_cfg_raw" ]]; then
+      _omarchy_starship_cfg="$_omarchy_starship_cfg_after"
+      if [[ -e $_omarchy_starship_cfg ]]; then
+        _omarchy_starship_cfg_stamp=${ stat -Lc '%d:%i:%s:%y' "$_omarchy_starship_cfg" 2>/dev/null || true; }
+      else
+        _omarchy_starship_cfg=""
+        _omarchy_starship_cfg_stamp="none"
+      fi
+    fi
+    _omarchy_starship_stamp="${_omarchy_starship_bin_stamp:+${_omarchy_starship_bin_stamp}:${_omarchy_starship_cfg_stamp}:${NO_COLOR:+1}:${NO_COLOR+set}:v1}"
+    _omarchy_source_cached_init starship "$_omarchy_starship" "$_omarchy_starship_stamp" _omarchy_transform_starship_init init bash --print-full-init
+  fi
+fi
+
+_omarchy_zoxide_after=${ type -P zoxide || true; }
+if [[ -n $_omarchy_zoxide_after ]]; then
+  if [[ $_omarchy_zoxide_after != "$_omarchy_zoxide" ]]; then
+    _omarchy_zoxide="$_omarchy_zoxide_after"
+    _omarchy_zoxide_stamp=${ stat -Lc '%d:%i:%s:%y' "$_omarchy_zoxide" 2>/dev/null || true; }
+  fi
+  _omarchy_source_cached_init zoxide "$_omarchy_zoxide" "${_omarchy_zoxide_stamp:+${_omarchy_zoxide_stamp}:v1}" _omarchy_transform_zoxide_init init bash
+fi
+
+unset _omarchy_init_paths _omarchy_init_stamps _omarchy_stamp_idx \
+  _omarchy_mise _omarchy_mise_cfg_dir _omarchy_mise_sys_dir _omarchy_mise_global_cfg _omarchy_mise_cfgs _omarchy_mise_f _omarchy_mise_bypass \
+  _omarchy_mise_bin_stamp _omarchy_mise_cfg_stamp _omarchy_mise_stamp \
+  _omarchy_nullglob _omarchy_failglob \
+  _omarchy_starship _omarchy_starship_after _omarchy_starship_cfg _omarchy_starship_cfg_raw _omarchy_starship_cfg_after \
+  _omarchy_starship_bin_stamp _omarchy_starship_cfg_stamp _omarchy_starship_stamp \
+  _omarchy_zoxide _omarchy_zoxide_after _omarchy_zoxide_stamp
+unset -f _omarchy_mise_has_local_config _omarchy_source_cached_init _omarchy_transform_mise_init _omarchy_transform_starship_init _omarchy_transform_zoxide_init _omarchy_starship_ps2_is_static
 
 if command -v try &> /dev/null; then
   try() {
