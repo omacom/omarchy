@@ -292,6 +292,18 @@
   "appearance.windows.gaps-off": {
     "label": "Gaps Off"
   },
+  "appearance.windows.titlebars": {
+    "label": "Titlebars"
+  },
+  "appearance.windows.titlebars.on": {
+    "label": "On"
+  },
+  "appearance.windows.titlebars.floating": {
+    "label": "Floating Only"
+  },
+  "appearance.windows.titlebars.off": {
+    "label": "Off"
+  },
   "appearance.windows.corners": {
     "label": "Corners",
     "title": "Window Corners"
@@ -300,10 +312,10 @@
     "label": "Theme"
   },
   "appearance.windows.corners.sharp": {
-    "label": "Sharp"
+    "label": "Sharp Corners"
   },
   "appearance.windows.corners.rounded": {
-    "label": "Rounded"
+    "label": "Rounded Corners"
   },
   "appearance.windows.transparency": {
     "label": "Opacity",

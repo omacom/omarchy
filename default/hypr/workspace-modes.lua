@@ -16,7 +16,8 @@
 --
 -- Titlebars are not tied to the mode: every floating window gets one, on any
 -- workspace, so a dialog or a window floated with Super + T can be dragged by
--- it too.
+-- it too. The window titlebars mode can put them on tiled windows as well, or
+-- turn them off entirely.
 
 require("default.hypr.helpers")
 local paths = require("default.hypr.paths")
@@ -28,12 +29,37 @@ local OPEN_RULE = "omarchy-floating-open-"
 local LAST_WORKSPACE = 2147483647
 local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
+local TITLEBARS_ON_FLAG = "/omarchy/toggles/hypr/window-titlebars-on.lua"
+local TITLEBARS_OFF_FLAG = "/omarchy/toggles/hypr/window-titlebars-off.lua"
 local CASCADE_STEP = 36
 local CASCADE_SLOTS = 4
 local IN_PLACE_INSET = 10
 local LONE_SHARE = 0.8
 
 local M = {}
+
+local function file_exists(path)
+  local file = io.open(path, "r")
+  if not file then
+    return false
+  end
+  file:close()
+  return true
+end
+
+-- Which windows carry a titlebar: every one ("on"), only the floating ones
+-- ("floating", the default), or none ("off"). The flag files are read rather
+-- than kept in a global, because a flag left behind in `o` would outlive the
+-- mode being changed until the session restarted.
+local function titlebars_mode()
+  if file_exists(paths.state_home .. TITLEBARS_ON_FLAG) then
+    return "on"
+  elseif file_exists(paths.state_home .. TITLEBARS_OFF_FLAG) then
+    return "off"
+  else
+    return "floating"
+  end
+end
 
 local modes = {}
 local default_mode = nil
@@ -146,7 +172,10 @@ local function place(window, spot)
   local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
 
   if in_view and not fills then
-    local titlebar = hl.get_config("plugin.hyprbars.bar_height") or 0
+    -- Only a floating window that gains a titlebar by coming loose needs room
+    -- made for it: in the "on" mode it already had one while tiled, and in the
+    -- "off" mode there is none to make room for.
+    local titlebar = titlebars_mode() == "floating" and (hl.get_config("plugin.hyprbars.bar_height") or 0) or 0
     hl.dispatch(hl.dsp.window.resize({
       x = spot.width - IN_PLACE_INSET * 2,
       y = spot.height - IN_PLACE_INSET * 2 - titlebar,
@@ -479,16 +508,12 @@ end
 -- The plugin reloads the config once it is in, which is the pass that finds its
 -- options here. Its options reset on every load, so it draws nothing until enabled.
 --
--- The plugin draws a bar only on a floating window with its tag, and every
--- window carries the tag, so tiling a window takes its titlebar away and
--- floating it brings it back.
+-- The plugin draws a bar on a floating window with its tag, and every window
+-- carries the tag, so tiling a window takes its titlebar away and floating it
+-- brings it back. Leaving the tag unset draws a bar on every window instead,
+-- which is what the titlebars "on" mode asks for; "off" disables them.
 local function titlebars_installed()
-  local file = io.open(TITLEBARS, "r")
-  if not file then
-    return false
-  end
-  file:close()
-  return true
+  return file_exists(TITLEBARS)
 end
 
 function M.titlebars()
@@ -504,12 +529,15 @@ function M.titlebars()
 
   local colors = theme_colors()
   local window = [[window = "address:%WINDOW%"]]
+  local mode = titlebars_mode()
 
   hl.config({
     plugin = {
       hyprbars = {
-        enabled = true,
-        workspace_tag = TITLEBAR_TAG,
+        enabled = mode ~= "off",
+        -- The plugin scopes its bars to floating windows only while this tag is
+        -- set, so leaving it unset is what puts them on tiled windows too.
+        workspace_tag = mode == "on" and "" or TITLEBAR_TAG,
         bar_height = 30,
         bar_color = colors.titlebar,
         col = { text = colors.foreground },
@@ -534,6 +562,9 @@ function M.titlebars()
   hl.config({ plugin = { hyprbars = o.titlebar } })
   hl.config({ plugin = { hyprbars = o.frame } })
 
+  -- Every window carries the tag, so tiling one takes its titlebar away and
+  -- floating it brings it back; in the "on" mode the tag is simply not the
+  -- scope and every window keeps its bar.
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })
 
   -- A titlebar over an app's own frame would be a second header, and overlays
@@ -557,8 +588,10 @@ function M.titlebars()
   -- shows as a box wherever the window isn't fully opaque.
   local actions = {
     close = { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
-    -- Tiling takes the titlebar away, so Super + T is the way back.
-    tile = { icon = "◫", action = "omarchy-hyprland-window-tile %WINDOW%" },
+    -- In floating-only mode, tiling takes the button away; Super + T is the
+    -- way back. In the "on" mode the button stays visible, so toggle keeps it
+    -- useful on both floating and tiled windows.
+    tile = { icon = "◫", action = "omarchy-hyprland-window-float-toggle %WINDOW%" },
     maximize = { icon = "□", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
     front = { icon = "▲", action = "hyprctl dispatch 'hl.dsp.window.alter_zorder({ mode = \"top\", " .. window .. " })'" },
     back = { icon = "▼", action = "hyprctl dispatch 'hl.dsp.window.alter_zorder({ mode = \"bottom\", " .. window .. " })'" },
