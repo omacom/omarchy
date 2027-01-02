@@ -2033,8 +2033,19 @@ func (s *Syncer) CmdVerify() error {
 				failMsg("The boot image for %s is %s, but %s is installed", k.Pkgbase, imgKver, k.Kver)
 			} else {
 				file := filepath.Join(s.Boot, "EFI/Linux", fmt.Sprintf("omarchy-%s-%s.efi", ns, img))
-				if !FileNonEmpty(file) {
-					failMsg("%s is missing", file)
+				srcDir := s.imageDir(img)
+				for _, f := range []string{filepath.Join(srcDir, "vmlinuz"), filepath.Join(srcDir, "initramfs.img"), file} {
+					info, err := os.Stat(f)
+					if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+						failMsg("%s is missing or not a non-empty regular file", f)
+					}
+				}
+				cmdline, err := s.imageGet(img, "CMDLINE")
+				if err != nil {
+					return err
+				}
+				if !strings.Contains(cmdline, "root=") {
+					failMsg("Stored image %s has no root= in its command line", img)
 				}
 			}
 		}

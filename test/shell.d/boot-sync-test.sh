@@ -370,6 +370,24 @@ OP_LOG="$test_tmp/op.log" run_sb_sync sync >/dev/null
 ! grep -q "lockdown=integrity" "$test_tmp/ukify.log" || fail "opt-out did not inject Secure Boot cmdline switches"
 pass "opt-out omarchy-boot-sync keeps existing UKI output untouched"
 
+# A published UKI can outlive the inputs needed to add a snapshot profile.
+run_sb_sync verify || fail "verify accepts the published UKI and its stored inputs"
+live_dir=$test_tmp/store/images/live
+for input in vmlinuz initramfs.img manifest; do
+  mv "$live_dir/$input" "$live_dir/$input.saved"
+  if [[ $input == "manifest" ]]; then
+    grep -v '^CMDLINE=' "$live_dir/$input.saved" >"$live_dir/$input"
+  fi
+  ! run_sb_sync verify >/dev/null 2>&1 || fail "verify accepted incomplete $input behind an intact UKI"
+  if [[ $input != "manifest" ]]; then
+    mkdir -p "$live_dir/$input/child"
+    ! run_sb_sync verify >/dev/null 2>&1 || fail "verify accepted a directory as $input"
+    rmdir "$live_dir/$input/child" "$live_dir/$input"
+  fi
+  mv "$live_dir/$input.saved" "$live_dir/$input"
+done
+pass "verify requires the stored kernel, initramfs and command line behind a published UKI"
+
 # Opt-in Type 1 publishing with signed kernel, hardening switches, and signed loader.
 printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
 : >"$test_tmp/op.log"
