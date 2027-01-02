@@ -357,6 +357,22 @@ done
 
 pass "every file Omarchy generates is classified as code or colour"
 
+list_home="$test_tmp/list-home"
+list_root="$test_tmp/list-root"
+dir="$list_home/.config/omarchy/themes"
+mkdir -p "$dir" "$list_home/real" "$list_root/themes/bundled"
+# Quattro lists a packaged theme only when it has theme.toml or colors.toml.
+printf 'background = "#101010"\n' >"$list_root/themes/bundled/colors.toml"
+ln -s "$list_home/real" "$dir/linked"
+ln -s "$list_home/missing" "$dir/broken"
+ln -s /dev/null "$dir/device"
+[[ -L $dir/linked && -d $dir/linked ]] || fail "the linked theme fixture is a directory"
+[[ -L $dir/broken && ! -e $dir/broken ]] || fail "the broken theme fixture is a dangling link"
+[[ -L $dir/device && ! -d $dir/device ]] || fail "the device theme fixture is not a directory"
+listed=$(HOME="$list_home" OMARCHY_PATH="$list_root" bash "$ROOT/bin/omarchy-theme-list" --folders)
+[[ $listed == $'bundled\nlinked' ]] || fail "theme list only offers links to directories" "$listed"
+pass "theme list only offers links to directories"
+
 # --- theme.toml, the whole theme in one file ---
 
 whole="$themes/whole"
