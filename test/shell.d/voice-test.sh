@@ -4320,6 +4320,11 @@ assert sorted(stopped_recipes) == ["loading-voice", "new-voice"], stopped_recipe
 # 9b. setup reads /props to populate voice-voices.json before stopping a newly installed model.
 class SetupPropsHandler(http.server.BaseHTTPRequestHandler):
   def do_GET(self):
+    if self.headers.get("Authorization") != "Bearer local-setup-secret":
+      self.send_response(401)
+      self.send_header("Content-Length", "0")
+      self.end_headers()
+      return
     body = json.dumps({"voices": ["ef_dora", "em_alex"], "tts_languages": ["es-MX"]}).encode()
     self.send_response(200)
     self.send_header("Content-Length", str(len(body)))
@@ -4333,6 +4338,9 @@ threading.Thread(target=s_setup.serve_forever, daemon=True).start()
 try:
   with tempfile.TemporaryDirectory() as td:
     tmp = Path(td)
+    key_dir = tmp / ".config" / "omarchy" / "agent-local"
+    key_dir.mkdir(parents=True)
+    (key_dir / "key").write_text("local-setup-secret\n")
     setup_status = {
       "models": {
         "fresh-es-voice": {

@@ -57,7 +57,7 @@ from .client import (
   VoiceAPIClient,
   VoiceEndpoint,
   _is_safe_local_endpoint,
-  local_ai_state_dir,
+  local_ai_config_dir,
   VoiceServerBusy,
   cached_voice_names,
   discover_voice_model,
@@ -513,7 +513,7 @@ def _cache_voices_before_stop(recipe: str, entry: dict) -> None:
     return
   api_key = str(entry.get("api_key") or "")
   if not api_key:
-    key_file = local_ai_state_dir() / "keys" / f"{recipe}.key"
+    key_file = local_ai_config_dir() / "key"
     try:
       api_key = key_file.read_text(encoding="utf-8").strip()
     except OSError:
