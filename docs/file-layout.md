@@ -299,7 +299,10 @@ It only does the things `/etc/skel` can't:
 - `xdg-settings set default-web-browser chromium.desktop` (XDG-aware paths).
   Mail links go to HEY because its launcher declares the `mailto` handler, so
   a region without HEY has none.
-- `omarchy-refresh-applications` (composes generated `.desktop` launchers).
+- `omarchy-refresh-applications` (composes generated `.desktop` launchers, and
+  shadows the packaged `localsend.desktop` with a managed user copy carrying
+  `StartupWMClass` so the dock matches its window; `omarchy-remove-launcher-entry`
+  hands a managed copy back to the packaged launcher on uninstall).
 - Sources `install/user/all.sh` — theme, chromium, git, xcompose, mise,
   keyring, per-user hardware quirks (asus mic/mixer, framework f13 audio, …).
 - On `--first-install`, marks every shipped user migration as already applied

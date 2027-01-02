@@ -157,8 +157,21 @@ region_home="$test_tmp/region-home"
 launchers="$region_home/.local/share/applications"
 mkdir -p "$launchers"
 cp "$ROOT/applications/YouTube.desktop" "$launchers/" # as /etc/skel seeds it
+# A system applications directory of the packaged launchers, so the refresh
+# can shadow LocalSend's without touching the machine running the test.
+system_apps="$test_tmp/system-apps/applications"
+mkdir -p "$system_apps"
+cat >"$system_apps/localsend.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=LocalSend
+Exec=localsend
+Icon=localsend
+Terminal=false
+Categories=Utility;Network;
+DESKTOP
 refresh_region() {
-  HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_REGION_FILE="$test_tmp/region" "$ROOT/bin/omarchy-refresh-applications" "$@"
+  HOME="$region_home" XDG_DATA_DIRS="$test_tmp/system-apps" PATH="$refresh_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_REGION_FILE="$test_tmp/region" "$ROOT/bin/omarchy-refresh-applications" "$@"
 }
 refresh_region
 [[ -f "$launchers/Bilibili.desktop" && -f "$launchers/Zoom.desktop" ]] || fail "a region installs the launchers on its list"
@@ -167,6 +180,64 @@ for missing in X "Google Maps" Spotify HEY; do
 done
 [[ -f "$launchers/YouTube.desktop" ]] || fail "a region refresh keeps launchers an existing home already has"
 pass "a region installs exactly the launchers on its list"
+
+# The packaged LocalSend launcher ships no StartupWMClass, so every setup
+# shadows it with a managed user copy the dock can match and Uninstall can
+# still remove the package behind.
+localsend_shadow="$launchers/localsend.desktop"
+[[ -f $localsend_shadow ]] || fail "the refresh shadows the packaged LocalSend launcher"
+grep -q '^StartupWMClass=org.localsend.localsend_app$' "$localsend_shadow" ||
+  fail "the LocalSend shadow carries the window class" "$(<"$localsend_shadow")"
+grep -q '^X-Omarchy-Managed=true$' "$localsend_shadow" ||
+  fail "the LocalSend shadow is marked managed" "$(<"$localsend_shadow")"
+diff <(grep -v -e '^StartupWMClass=' -e '^X-Omarchy-Managed=' "$system_apps/localsend.desktop") \
+  <(grep -v -e '^StartupWMClass=' -e '^X-Omarchy-Managed=' "$localsend_shadow") >/dev/null ||
+  fail "the LocalSend shadow keeps the packaged launcher's contents"
+pass "the refresh shadows the packaged LocalSend launcher"
+
+# Package updates flow through the shadow: a changed packaged launcher
+# replaces a managed copy, but never a launcher the user wrote themselves.
+printf 'Comment=New upstream comment\n' >>"$system_apps/localsend.desktop"
+refresh_region
+grep -q '^Comment=New upstream comment$' "$localsend_shadow" ||
+  fail "the LocalSend shadow follows package updates" "$(<"$localsend_shadow")"
+rm -f "$localsend_shadow"
+cat >"$localsend_shadow" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=My LocalSend
+Exec=localsend
+DESKTOP
+refresh_region
+grep -q '^Name=My LocalSend$' "$localsend_shadow" || fail "the refresh keeps a user-written LocalSend launcher"
+grep -q '^StartupWMClass=org.localsend.localsend_app$' "$localsend_shadow" ||
+  fail "the refresh adds the window class to a user-written LocalSend launcher"
+pass "the refresh follows package updates but keeps a user-written launcher"
+
+# A managed shadow leaves again once the package ships the class itself, and
+# nothing is seeded where the package is not installed.
+printf 'StartupWMClass=org.localsend.localsend_app\n' >>"$system_apps/localsend.desktop"
+rm -f "$localsend_shadow"
+cat >"$localsend_shadow" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=LocalSend
+Exec=localsend
+X-Omarchy-Managed=true
+DESKTOP
+refresh_region
+[[ ! -e $localsend_shadow ]] || fail "a managed shadow leaves when the package ships the class"
+rm -f "$system_apps/localsend.desktop"
+cat >"$localsend_shadow" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=LocalSend
+Exec=localsend
+X-Omarchy-Managed=true
+DESKTOP
+refresh_region
+[[ ! -e $localsend_shadow ]] || fail "a managed shadow leaves with the package"
+pass "a managed shadow leaves with the package or its own fix"
 
 # Every shipped launcher is on some region's list, and every list names only
 # shipped launchers, so a new launcher can't silently never install.

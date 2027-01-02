@@ -41,9 +41,10 @@ cat >"$tmp_dir/bin/pacman" <<'SCRIPT'
 if [[ $1 == "-Qqo" ]]; then
   shift
   [[ ${1:-} == "--" ]] && shift
-  if [[ ${1:-} == */native.desktop ]]; then
-    printf 'native-pkg\n'
-  fi
+  case "${1:-}" in
+    */native.desktop) printf 'native-pkg\n' ;;
+    */localsend.desktop) printf 'localsend-pkg\n' ;;
+  esac
 fi
 SCRIPT
 chmod +x "$tmp_dir/bin/pacman"
@@ -127,3 +128,57 @@ done
 [[ -f $tmp_dir/data/escaped.desktop ]] || fail "launcher remove leaves files outside applications/ untouched"
 (( ${#lines[@]} == $(wc -l <"$TEST_LOG") )) || fail "rejected desktop IDs do not dispatch removal commands"
 pass "launcher remove rejects traversal and option-shaped desktop IDs"
+
+# A managed user copy shadows the packaged LocalSend launcher so the dock can
+# match its window (omarchy-refresh-applications). Uninstall must remove the
+# package behind it, not just the shadow.
+cat >"$tmp_dir/system/applications/localsend.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=LocalSend
+Exec=localsend
+Icon=localsend
+Terminal=false
+DESKTOP
+
+cat >"$tmp_dir/data/applications/localsend.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=LocalSend
+Exec=localsend
+Icon=localsend
+Terminal=false
+StartupWMClass=org.localsend.localsend_app
+X-Omarchy-Managed=true
+DESKTOP
+
+localsend_output="$("$ROOT/bin/omarchy-remove-launcher-entry" localsend.desktop LocalSend)"
+for _ in {1..50}; do
+  grep -q 'localsend-pkg' "$TEST_LOG" && break
+  sleep 0.1
+done
+
+[[ $localsend_output == "terminal" ]] || fail "launcher remove uninstalls the package behind a managed shadow" "$localsend_output"
+pass "launcher remove uninstalls the package behind a managed shadow"
+
+[[ ! -e $tmp_dir/data/applications/localsend.desktop ]] || fail "launcher remove deletes a managed shadow with its package"
+pass "launcher remove deletes a managed shadow with its package"
+
+grep -q '^remove::LocalSend omarchy-pkg-drop localsend-pkg$' "$TEST_LOG" ||
+  fail "launcher remove uninstalls the package a managed shadow hides" "$(<"$TEST_LOG")"
+pass "launcher remove uninstalls the package a managed shadow hides"
+
+# A managed copy with no packaged launcher underneath is a plain user file.
+cat >"$tmp_dir/data/applications/managed-orphan.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Managed Orphan
+Exec=orphan
+X-Omarchy-Managed=true
+DESKTOP
+
+orphan_output="$("$ROOT/bin/omarchy-remove-launcher-entry" managed-orphan.desktop "Managed Orphan")"
+[[ -z $orphan_output ]] || fail "launcher remove deletes a managed copy without a package directly" "$orphan_output"
+pass "launcher remove deletes a managed copy without a package directly"
+
+[[ ! -e $tmp_dir/data/applications/managed-orphan.desktop ]] || fail "launcher remove deletes a managed copy without a package"
+pass "launcher remove deletes a managed copy without a package"

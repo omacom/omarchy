@@ -17,4 +17,67 @@ if (( ${#launchers[@]} > 0 )); then
   cp -t ~/.local/share/applications -- "${launchers[@]}"
 fi
 
-update-desktop-database ~/.local/share/applications
+# The packaged localsend.desktop ships no StartupWMClass, so the dock cannot
+# match the window's app id org.localsend.localsend_app. Shadow it with a user
+# copy carrying the class, marked X-Omarchy-Managed so the app grid's
+# Uninstall still removes the package: omarchy-remove-launcher-entry hands a
+# managed copy back to the packaged launcher underneath it. A managed copy is
+# rebuilt from the package file so package updates flow through, and leaves
+# again once the package is gone or ships the class itself.
+user_applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$user_applications"
+system_dirs=()
+if [[ -n ${XDG_DATA_DIRS-} ]]; then
+  IFS=: read -ra system_dirs <<<"$XDG_DATA_DIRS"
+else
+  system_dirs=(/usr/local/share /usr/share)
+fi
+
+system_localsend=""
+for dir in "${system_dirs[@]}"; do
+  [[ $dir/applications == "$user_applications" ]] && continue
+  if [[ -f $dir/applications/localsend.desktop ]]; then
+    system_localsend="$dir/applications/localsend.desktop"
+    break
+  fi
+done
+user_localsend="$user_applications/localsend.desktop"
+
+# Adds each missing key to the [Desktop Entry] group, ahead of any later group
+# header, so desktop actions keep their own keys.
+add_desktop_entry_keys() {
+  awk -v key1=StartupWMClass -v value1=org.localsend.localsend_app \
+      -v key2=X-Omarchy-Managed -v value2=true '
+    {
+      if (in_entry && /^\[/) {
+        if (!done1) print key1 "=" value1
+        if (!done2) print key2 "=" value2
+        in_entry = 0
+      }
+      if ($0 == "[Desktop Entry]") in_entry = 1
+      if (in_entry) {
+        if (index($0, key1 "=") == 1) done1 = 1
+        if (index($0, key2 "=") == 1) done2 = 1
+      }
+      print
+    }
+    END {
+      if (in_entry) {
+        if (!done1) print key1 "=" value1
+        if (!done2) print key2 "=" value2
+      }
+    }
+  ' "$1"
+}
+
+if [[ -n $system_localsend ]] && ! grep -q '^StartupWMClass=' "$system_localsend"; then
+  if [[ ! -f $user_localsend ]] || grep -q '^X-Omarchy-Managed=' "$user_localsend"; then
+    add_desktop_entry_keys "$system_localsend" >"$user_localsend"
+  elif ! grep -q '^StartupWMClass=' "$user_localsend"; then
+    printf 'StartupWMClass=org.localsend.localsend_app\n' >>"$user_localsend"
+  fi
+elif [[ -f $user_localsend ]] && grep -q '^X-Omarchy-Managed=' "$user_localsend"; then
+  rm -f -- "$user_localsend"
+fi
+
+update-desktop-database "$user_applications"

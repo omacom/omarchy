@@ -65,15 +65,51 @@ if [[ -z $desktop_file ]]; then
   exit 1
 fi
 
-is_user_desktop_file() {
-  local dir desktop_dir
+is_user_desktop_dir() {
+  local dir
 
-  desktop_dir="${desktop_file%/*}"
   for dir in "${user_desktop_dirs[@]}"; do
-    [[ $desktop_dir == $dir ]] && return 0
+    [[ $1 == "$dir" ]] && return 0
   done
 
   return 1
+}
+
+is_user_desktop_file() {
+  is_user_desktop_dir "${desktop_file%/*}"
+}
+
+# A managed user copy shadows a packaged launcher (LocalSend's StartupWMClass
+# fix from omarchy-refresh-applications). Uninstalling the app must remove the
+# package, not just the shadow, so resolve to the packaged launcher underneath
+# it and only remove the shadow once uninstall succeeds. Returns 1 for a copy
+# to treat as the user's own.
+managed_shadow=""
+resolve_managed_shadow() {
+  grep -q '^X-Omarchy-Managed=' -- "$desktop_file" || return 1
+
+  local dir candidate system_file=""
+  for dir in "${desktop_dirs[@]}"; do
+    is_user_desktop_dir "$dir" && continue
+    candidate="$dir/$desktop_file_name"
+    if [[ -f $candidate ]]; then
+      system_file="$candidate"
+      break
+    fi
+  done
+  [[ -n $system_file ]] || return 1
+
+  managed_shadow="$desktop_file"
+  desktop_file="$system_file"
+  return 0
+}
+
+shadow_cleanup_cmd() {
+  [[ -n $managed_shadow ]] || return 0
+  local quoted_shadow quoted_shadow_dir
+  quoted_shadow="$(printf '%q' "$managed_shadow")"
+  quoted_shadow_dir="$(printf '%q' "${managed_shadow%/*}")"
+  printf ' && { rm -f -- %s && update-desktop-database -- %s &>/dev/null || true; }' "$quoted_shadow" "$quoted_shadow_dir"
 }
 
 desktop_name="${desktop_file##*/}"
@@ -91,14 +127,24 @@ if [[ $exec_line =~ (^|[[:space:]])(\$TERMINAL|xdg-terminal-exec)[[:space:]].*-e
 fi
 
 if is_user_desktop_file; then
-  display_name="${entry_name:-$desktop_name}"
-  rm -f -- "$desktop_file"
-  update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
-  exit 0
+  if ! resolve_managed_shadow; then
+    display_name="${entry_name:-$desktop_name}"
+    rm -f -- "$desktop_file"
+    update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
+    exit 0
+  fi
 fi
 
 if package_name="$(pacman -Qqo -- "$desktop_file" 2>/dev/null | head -1)" && [[ -n $package_name ]]; then
-  uninstall omarchy-pkg-drop "$package_name"
+  if [[ -n $managed_shadow ]]; then
+    echo "terminal"
+    if omarchy-remove-app "${entry_name:-$desktop_name}" omarchy-pkg-drop "$package_name"; then
+      rm -f -- "$managed_shadow"
+      update-desktop-database -- "${managed_shadow%/*}" &>/dev/null || true
+    fi
+  else
+    uninstall omarchy-pkg-drop "$package_name"
+  fi
   exit 0
 fi
 
@@ -106,9 +152,18 @@ if omarchy-cmd-present flatpak && flatpak info -- "${desktop_file_name%.desktop}
   # The copy this entry belongs to, as there can be one for you and one for
   # everybody. The latter asks for the password like a package does.
   if [[ $desktop_file != /var/lib/flatpak/* ]] && flatpak info --user "${desktop_file_name%.desktop}" >/dev/null 2>&1; then
-    uninstall flatpak uninstall --user -y "${desktop_file_name%.desktop}"
+    flatpak_cmd=(flatpak uninstall --user -y "${desktop_file_name%.desktop}")
   else
-    uninstall omarchy-sudo-prompt flatpak uninstall --system -y "${desktop_file_name%.desktop}"
+    flatpak_cmd=(omarchy-sudo-prompt flatpak uninstall --system -y "${desktop_file_name%.desktop}")
+  fi
+  if [[ -n $managed_shadow ]]; then
+    echo "terminal"
+    if omarchy-remove-app "${entry_name:-$desktop_name}" "${flatpak_cmd[@]}"; then
+      rm -f -- "$managed_shadow"
+      update-desktop-database -- "${managed_shadow%/*}" &>/dev/null || true
+    fi
+  else
+    uninstall "${flatpak_cmd[@]}"
   fi
   exit 0
 fi
