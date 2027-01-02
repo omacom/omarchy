@@ -146,7 +146,7 @@ local function place(window, spot)
   local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
 
   if in_view and not fills then
-    local titlebar = hl.get_config("plugin.hyprbars.bar_height") or 0
+    local titlebar = hl.plugin and hl.plugin.hyprbars and hl.get_config("plugin.hyprbars.enabled") ~= false and (hl.get_config("plugin.hyprbars.bar_height") or 0) or 0
     hl.dispatch(hl.dsp.window.resize({
       x = spot.width - IN_PLACE_INSET * 2,
       y = spot.height - IN_PLACE_INSET * 2 - titlebar,

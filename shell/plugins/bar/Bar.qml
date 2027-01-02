@@ -1554,6 +1554,37 @@ Item {
     return true
   }
 
+  // Screen-edge clicks, and clicks in the padding a notched bar leaves above
+  // and below a vertically centered control, still reach an edge-clickable
+  // target such as Close. The bar grows to the notch floor while widgets stay
+  // barSize tall, so a corner click's y sits outside the control unless it is
+  // clamped the same way x is clamped out of the 8px edge margin.
+  function pressEdgeClickTarget(surface, button, localX, localY) {
+    if (!surface || root.vertical) return false
+    var edgeMargin = Style.space(8)
+    var inEdgeMargin = localX < edgeMargin || localX >= surface.width - edgeMargin
+    var clampedX = localX
+    if (localX < edgeMargin) clampedX = edgeMargin
+    else if (localX >= surface.width - edgeMargin) clampedX = surface.width - edgeMargin - 1
+
+    for (var i = clickTargets.length - 1; i >= 0; i--) {
+      var target = clickTargets[i]
+      if (!moduleTargetClickable(target) || target.edgeClickable !== true) continue
+      var origin = target.mapToItem(surface, 0, 0)
+      if (!inEdgeMargin && (localX < origin.x || localX >= origin.x + target.width)) continue
+      var clampedY = localY
+      if (target.height > 0) {
+        if (clampedY < origin.y) clampedY = origin.y
+        else if (clampedY >= origin.y + target.height) clampedY = origin.y + target.height - 1
+      }
+      if (Util.itemContainsPoint(target, surface, inEdgeMargin ? clampedX : localX, clampedY)) {
+        target.triggerPress(button)
+        return true
+      }
+    }
+    return false
+  }
+
   function colorHex(colorValue) {
     var c = colorValue
     if (typeof c === "string") c = Qt.color(c)
@@ -3085,6 +3116,10 @@ Item {
     onClicked: function(mouse) {
       if (suppressClick) {
         suppressClick = false
+        mouse.accepted = true
+        return
+      }
+      if (root.pressEdgeClickTarget(gestureArea, mouse.button, mouse.x, mouse.y)) {
         mouse.accepted = true
       }
     }
