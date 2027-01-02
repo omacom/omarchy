@@ -101,7 +101,7 @@ func collectOllama(opts CollectOptions) map[string]any {
 	match := RoutedMatch()
 	match["modelPrefix"] = modelPrefix
 
-	stats, _ := CachedScan("ollama", sharedStoreSources(), maxAge, func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("ollama", opts.Snapshot.sharedStoreSources(), maxAge, func() (map[string]any, bool) {
 		st := NewStats()
 		accept := func(provider, model string, entry map[string]any) bool {
 			return provider == "ollama-cloud" || (provider == "ollama" && CloudModel(model))

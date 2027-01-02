@@ -598,6 +598,14 @@ func WritePrivateJSON(path string, payload any) error {
 // WithExclusiveLock runs fn while holding an exclusive flock on path (or
 // unlocked if the lock file cannot be opened safely).
 func WithExclusiveLock(path string, fn func()) {
+	if fd := openExclusiveLock(path); fd >= 0 {
+		defer syscall.Close(fd)
+	}
+	fn()
+}
+
+// Return -1 instead of running unlocked when a caller requires serialization.
+func openExclusiveLock(path string) int {
 	fd := -1
 	flags := syscall.O_WRONLY | syscall.O_CREAT | syscall.O_NOFOLLOW | syscall.O_NONBLOCK | syscall.O_CLOEXEC
 	var err error
@@ -626,12 +634,7 @@ func WithExclusiveLock(path string, fn func()) {
 			fd = -1
 		}
 	}
-	defer func() {
-		if fd >= 0 {
-			syscall.Close(fd)
-		}
-	}()
-	fn()
+	return fd
 }
 
 // walkDirFollowRoot resolves a symlinked root directory before calling

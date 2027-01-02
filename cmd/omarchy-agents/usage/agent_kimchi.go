@@ -74,7 +74,7 @@ func kimchiUSD(v any) (float64, bool) {
 }
 
 func kimchiRoute(provider, model string, entry map[string]any) bool {
-	name := strings.ToLower(provider)
+	name := foldProvider(provider)
 	return name == "kimchi" || name == "kimchi-dev" || name == "kimchi-experimental" || strings.HasPrefix(name, "kimchi-dev/")
 }
 
@@ -280,14 +280,14 @@ func kimchiBudgetPart(data map[string]any) (map[string]any, error) {
 
 func collectKimchi(opts CollectOptions) map[string]any {
 	sessRoot := KimchiSessionsRoot()
-	sources := append([]string{sessRoot}, PiSessionRoots()...)
+	sources := append([]string{sessRoot}, opts.Snapshot.piSessionRoots()...)
 	sources = append(sources, OpenCodeDB())
 	sources = append(sources, RoutedSources()...)
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
 
-	stats, _ := CachedScan("kimchi", sources, maxAge, func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("kimchi", sources, maxAge, func() (map[string]any, bool) {
 		st := NewStats()
-		piRoots := append(PiSessionRoots(), sessRoot)
+		piRoots := append(opts.Snapshot.piSessionRoots(), sessRoot)
 		piRows, piOK := ScanPiSessions(opts.Snapshot, kimchiRoute, piRoots)
 		unnamed := func(provider, model string, entry map[string]any) bool { return provider == "" }
 		harnessRows, harnessOK := ScanPiSessions(opts.Snapshot, unnamed, []string{sessRoot})

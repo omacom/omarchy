@@ -21,6 +21,20 @@ Item {
   property var agentIds: []
   property var agents: []
   property int dataRevision: 0
+  property string usageDay: dateString(new Date())
+
+  // A retained publication may not change at midnight. Invalidate just the
+  // calendar view without starting a collector or waiting for a file event.
+  WallClock {
+    onDateChanged: root.refreshUsageDay(date)
+  }
+
+  function refreshUsageDay(date) {
+    var day = dateString(date || new Date())
+    if (day === usageDay) return
+    usageDay = day
+    scheduleSync()
+  }
 
   Process {
     id: listProcess
@@ -224,15 +238,16 @@ Item {
   property var enabledProviders: {
     var rev = dataRevision
     var syncRev = syncRevision
+    var day = usageDay
     var result = []
-    var localIds = {}
+    var localIds = Object.create(null)
     for (var i = 0; i < agents.length; i++) {
       var record = agents[i] ? agents[i].record : null
       if (!record || !record.id) continue
       var id = String(record.id)
       localIds[id] = true
       if (!providerEnabled(id)) continue
-      var display = displayProvider(record)
+      var display = displayProvider(record, day)
       if (providerHasData(display)) result.push(display)
     }
     // An agent that only ever ran on another machine has no local record, but
@@ -242,7 +257,7 @@ Item {
     for (var syncedId in syncedProviders) {
       if (localIds[syncedId] || !providerEnabled(syncedId)) continue
       var stats = syncedProviders[syncedId] || {}
-      var syncedDisplay = displayProvider({ id: syncedId, name: stats.providerName || syncedId })
+      var syncedDisplay = displayProvider({ id: syncedId, name: stats.providerName || syncedId }, day)
       if (providerHasData(syncedDisplay)) result.push(syncedDisplay)
     }
     return orderedProviders(result)
@@ -374,14 +389,28 @@ Item {
   // order they arrive.
   function orderedProviders(list) {
     var order = providerOrder
-    var rank = function(p) {
-      var i = order.indexOf(lineId(p))
-      if (i < 0) i = order.indexOf(p.providerId)
-      return i < 0 ? order.length : i
+    if (!order.length || list.length < 2) return list.slice()
+    // Index the first saved position once. Buckets keep ties and new lines
+    // in arrival order without searching the order for each comparison.
+    var ranks = Object.create(null)
+    for (var i = 0; i < order.length; i++) {
+      var id = order[i]
+      if (ranks[id] === undefined) ranks[id] = i
     }
-    var lines = list.map(function(p, at) { return { p: p, at: at } })
-    lines.sort(function(a, b) { return rank(a.p) - rank(b.p) || a.at - b.at })
-    return lines.map(function(line) { return line.p })
+    var buckets = []
+    for (var j = 0; j < list.length; j++) {
+      var p = list[j]
+      var rank = ranks[lineId(p)]
+      if (rank === undefined) rank = ranks[p.providerId]
+      if (rank === undefined) rank = order.length
+      if (!buckets[rank]) buckets[rank] = []
+      buckets[rank].push(p)
+    }
+    var lines = []
+    buckets.forEach(function(bucket) {
+      for (var k = 0; k < bucket.length; k++) lines.push(bucket[k])
+    })
+    return lines
   }
 
   // Moves one agent to a position among the ones shown, and saves the result.
@@ -392,8 +421,14 @@ Item {
     to = Math.max(0, Math.min(ids.length - 1, to))
     if (from === to) return
     ids.splice(to, 0, ids.splice(from, 1)[0])
-    for (var i = 0; i < providerOrder.length; i++)
-      if (ids.indexOf(providerOrder[i]) < 0) ids.push(providerOrder[i])
+    var seen = new Set(ids)
+    for (var i = 0; i < providerOrder.length; i++) {
+      var hidden = providerOrder[i]
+      if (!seen.has(hidden)) {
+        seen.add(hidden)
+        ids.push(hidden)
+      }
+    }
     providerOrder = ids
     orderFile.setText(JSON.stringify(ids) + "\n")
   }
@@ -535,10 +570,11 @@ Item {
     }
   }
 
-  function displayProvider(record) {
+  function displayProvider(record, day) {
     var stats = syncedStatsFor(String(record.id))
     var synced = !!stats
     var deviceCount = synced ? Number(stats.deviceCount || aggregateData.deviceCount || 0) : 0
+    var daily = dailyStats(stats || record, day || dateString(new Date()))
 
     return {
       providerId: String(record.id),
@@ -562,10 +598,10 @@ Item {
       balance: balanceValue(record.balance),
       spend: spendValue(record.spend),
 
-      todayPrompts: synced ? numberValue(stats.todayPrompts) : numberValue(record.todayPrompts),
-      todaySessions: synced ? numberValue(stats.todaySessions) : numberValue(record.todaySessions),
-      todayTotalTokens: synced ? numberValue(stats.todayTotalTokens) : numberValue(record.todayTotalTokens),
-      todayTokensByModel: synced ? (stats.todayTokensByModel || ({})) : (record.todayTokensByModel || ({})),
+      todayPrompts: numberValue(daily.todayPrompts),
+      todaySessions: numberValue(daily.todaySessions),
+      todayTotalTokens: tokenCount(daily.todayTotalTokens) ? daily.todayTotalTokens : 0,
+      todayTokensByModel: daily.todayTokensByModel || ({}),
       recentDays: synced ? (stats.recentDays || []) : (record.recentDays || []),
       totalPrompts: synced ? numberValue(stats.totalPrompts) : numberValue(record.totalPrompts),
       totalSessions: synced ? numberValue(stats.totalSessions) : numberValue(record.totalSessions),
@@ -831,14 +867,37 @@ Item {
     return y + "-" + m + "-" + d
   }
 
+  function dailyStats(stats, today) {
+    // Collectors end recentDays on their accounting day, even on a zero
+    // day. Neither the file's updatedAt nor a device's sync time dates usage.
+    var days = stats.recentDays
+    var last = Array.isArray(days) ? days[days.length - 1] : null
+    if (!last || !last.date) return stats
+    if (last.date === today) return last.counters || stats
+
+    // A sender in a later time zone may already have collected a new day.
+    // Earlier buckets only record tokens, not prompts, sessions or models.
+    for (var i = days.length - 2; i >= 0; i--) {
+      var day = days[i]
+      if (day && day.date === today && tokenCount(day.messageCount))
+        return { todayTotalTokens: day.messageCount }
+    }
+    return ({})
+  }
+
   function recentDateStrings() {
     var result = []
+    var now = new Date()
     for (var offset = 6; offset >= 0; offset--) {
-      var date = new Date()
+      var date = new Date(now)
       date.setDate(date.getDate() - offset)
       result.push(dateString(date))
     }
     return result
+  }
+
+  function tokenCount(value) {
+    return typeof value === "number" && value >= 0 && value <= 9007199254740991 && Math.floor(value) === value
   }
 
   function emptyTokenBucket() {
@@ -853,19 +912,24 @@ Item {
     return additive ? numberValue(current) + numberValue(value) : Math.max(numberValue(current), numberValue(value))
   }
 
-  function combineObjectNumbers(additive, target, source) {
-    if (!source) return
-    for (var key in source) target[key] = combineNumber(additive, target[key], source[key])
+  function combineModelTokens(additive, target, source) {
+    if (!source || typeof source !== "object" || Array.isArray(source)) return
+    for (var key in source) {
+      if (tokenCount(source[key])) target[key] = combineNumber(additive, target[key], source[key])
+    }
   }
 
   function aggregateSnapshots(snapshots) {
     var dates = recentDateStrings()
-    var devices = {}
-    var providers = {}
+    var today = dates[dates.length - 1]
+    // Snapshot ids and model names are data, including names such as "constructor".
+    var devices = Object.create(null)
+    var providers = Object.create(null)
+    var fields = Object.keys(emptyTokenBucket())
 
     function providerAcc(id) {
       if (providers[id]) return providers[id]
-      var recentByDay = {}
+      var recentByDay = Object.create(null)
       for (var d = 0; d < dates.length; d++) recentByDay[dates[d]] = 0
       providers[id] = {
         providerId: id,
@@ -876,14 +940,14 @@ Item {
         todayPrompts: 0,
         todaySessions: 0,
         todayTotalTokens: 0,
-        todayTokensByModel: ({}),
+        todayTokensByModel: Object.create(null),
         recentByDay: recentByDay,
         totalPrompts: 0,
         totalSessions: 0,
         activeDays: 0,
-        activeDates: ({}),
-        modelUsage: ({}),
-        devices: ({})
+        activeDates: Object.create(null),
+        modelUsage: Object.create(null),
+        devices: Object.create(null)
       }
       return providers[id]
     }
@@ -904,9 +968,12 @@ Item {
         // count prompts, so a missing value reads as true.
         acc.hasPromptStats = acc.hasPromptStats || stats.hasPromptStats !== false
         var additive = String(stats.scope || "device") !== "account"
-        acc.todayPrompts = combineNumber(additive, acc.todayPrompts, stats.todayPrompts)
-        acc.todaySessions = combineNumber(additive, acc.todaySessions, stats.todaySessions)
-        acc.todayTotalTokens = combineNumber(additive, acc.todayTotalTokens, stats.todayTotalTokens)
+        var daily = dailyStats(stats, today)
+        acc.todayPrompts = combineNumber(additive, acc.todayPrompts, daily.todayPrompts)
+        acc.todaySessions = combineNumber(additive, acc.todaySessions, daily.todaySessions)
+        if (tokenCount(daily.todayTotalTokens))
+          acc.todayTotalTokens = combineNumber(additive, acc.todayTotalTokens, daily.todayTotalTokens)
+        combineModelTokens(additive, acc.todayTokensByModel, daily.todayTokensByModel)
         acc.totalPrompts = combineNumber(additive, acc.totalPrompts, stats.totalPrompts)
         acc.totalSessions = combineNumber(additive, acc.totalSessions, stats.totalSessions)
         // Active days overlap between machines, so union the dates rather than
@@ -915,26 +982,33 @@ Item {
         var activeDates = Array.isArray(stats.activeDates) ? stats.activeDates : []
         for (var ad = 0; ad < activeDates.length; ad++) acc.activeDates[String(activeDates[ad])] = true
         acc.activeDays = Math.max(acc.activeDays, numberValue(stats.activeDays))
-        combineObjectNumbers(additive, acc.todayTokensByModel, stats.todayTokensByModel || {})
-
         var recent = Array.isArray(stats.recentDays) ? stats.recentDays : []
         for (var r = 0; r < recent.length; r++) {
           var day = recent[r] || {}
           var date = String(day.date || "")
-          if (acc.recentByDay[date] !== undefined)
+          if (acc.recentByDay[date] !== undefined && tokenCount(day.messageCount))
             acc.recentByDay[date] = combineNumber(additive, acc.recentByDay[date], day.messageCount)
         }
 
-        var usage = stats.modelUsage || {}
+        // Validate before combining: coercion or rounding would turn bad
+        // counters into real usage. An absent bucket is not an observed zero.
+        var usage = stats.modelUsage
+        if (!usage || typeof usage !== "object" || Array.isArray(usage)) continue
         for (var modelId in usage) {
+          var source = usage[modelId]
+          if (!source || typeof source !== "object" || Array.isArray(source)) continue
           var bucket = acc.modelUsage[modelId]
-          if (!bucket) bucket = acc.modelUsage[modelId] = emptyTokenBucket()
-          combineObjectNumbers(additive, bucket, usage[modelId] || {})
+          for (var k = 0; k < fields.length; k++) {
+            var field = fields[k]
+            if (!tokenCount(source[field])) continue
+            if (!bucket) bucket = acc.modelUsage[modelId] = emptyTokenBucket()
+            bucket[field] = combineNumber(additive, bucket[field], source[field])
+          }
         }
       }
     }
 
-    var outProviders = {}
+    var outProviders = Object.create(null)
     for (var id in providers) {
       var acc = providers[id]
       var recentDays = []
@@ -970,31 +1044,43 @@ Item {
     }
   }
 
-  // Snapshots keep the field names older Omarchy versions wrote, so a fleet
-  // of machines on mixed versions still merges cleanly in both directions.
-  function providerSnapshot(record) {
+  function snapshotCounters(stats) {
     return {
+      todayPrompts: numberValue(stats.todayPrompts),
+      todaySessions: numberValue(stats.todaySessions),
+      todayTotalTokens: tokenCount(stats.todayTotalTokens) ? stats.todayTotalTokens : 0,
+      todayTokensByModel: cloneValue(stats.todayTokensByModel, ({}))
+    }
+  }
+
+  function providerSnapshot(record) {
+    var days = cloneValue(record.recentDays, [])
+    var last = Array.isArray(days) ? days[days.length - 1] : null
+    var counters = snapshotCounters(record)
+    // A receiver may still be on this publication's day. Keep its counters
+    // on that date, leaving the legacy fields zero for older readers.
+    if (last && last.date && last.date !== dateString(new Date())) {
+      last.counters = counters
+      counters = snapshotCounters({})
+    }
+    return Object.assign(counters, {
       providerId: String(record.id),
       providerName: String(record.name || record.id),
       ready: record.ready === true,
       hasLocalStats: record.hasLocalStats !== false,
       hasPromptStats: record.hasPromptStats !== false,
       scope: String(record.scope || "device"),
-      todayPrompts: numberValue(record.todayPrompts),
-      todaySessions: numberValue(record.todaySessions),
-      todayTotalTokens: numberValue(record.todayTotalTokens),
-      todayTokensByModel: cloneValue(record.todayTokensByModel, ({})),
-      recentDays: cloneValue(record.recentDays, []),
+      recentDays: days,
       totalPrompts: numberValue(record.totalPrompts),
       totalSessions: numberValue(record.totalSessions),
       activeDays: numberValue(record.activeDays),
       activeDates: cloneValue(record.activeDates, []),
       modelUsage: cloneValue(record.modelUsage, ({}))
-    }
+    })
   }
 
   function localSnapshot() {
-    var providerMap = {}
+    var providerMap = Object.create(null)
     for (var i = 0; i < agents.length; i++) {
       var record = agents[i] ? agents[i].record : null
       if (!record || !record.id) continue

@@ -1,10 +1,13 @@
 package usage
 
 import (
-	"encoding/json"
+	"errors"
+	"maps"
+	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 const localPairedPrefix = "omarchy-local-"
@@ -16,72 +19,87 @@ var knownLocalProviders = map[string]bool{
 	"sglang": true, "tabby": true, "text-generation-webui": true, "vllm": true,
 }
 
-// ClaimedProviders lists provider ids owned by dedicated provider collectors so
-// local never double-counts them, even if named in local.json.
-var ClaimedProviders = map[string]bool{
-	"anthropic":                  true,
-	"deepseek":                   true,
-	"devin":                      true,
-	"fireworks":                  true,
-	"fireworks-ai":               true,
-	"kimi-coding":                true,
-	"kimi-code":                  true,
-	"kimi-code-plan-global":      true,
-	"kimi-code-plan-cn":          true,
-	"moonshotai":                 true,
-	"moonshotai-cn":              true,
-	"moonshot":                   true,
-	"google-antigravity":         true,
-	"kimchi":                     true,
-	"kimchi-dev":                 true,
-	"kimchi-experimental":        true,
-	"meta":                       true,
-	"muse-code":                  true,
-	"minimax":                    true,
-	"minimax-cn":                 true,
-	"minimax-coding-plan":        true,
-	"minimax-cn-coding-plan":     true,
-	"mistral":                    true,
-	"ollama-cloud":               true,
-	"openai":                     true,
-	"openai-codex":               true,
-	"opencode":                   true,
-	"opencode-go":                true,
-	"openrouter":                 true,
-	"alibaba-coding-plan":        true,
-	"alibaba-coding-plan-cn":     true,
-	"alibaba-token-plan":         true,
-	"alibaba-token-plan-cn":      true,
-	"qwen-token-plan":            true,
-	"qwen-token-plan-cn":         true,
-	"qwen-token-plan-individual": true,
-	"qwen-portal":                true,
-	"synthetic":                  true,
-	"zai":                        true,
-	"zhipu":                      true,
-	"zai-coding-cn":              true,
-	"zai-coding-plan":            true,
-	"zhipu-coding-plan":          true,
-	"zhipuai":                    true,
-	"zhipuai-coding-plan":        true,
+// Dedicated collectors match exact provider IDs, except for Kimchi, Z.ai
+// and Qwen plans which also accept ASCII case variants. Use their own sets
+// here so a new plan can't be booked by its collector and a fallback.
+var ClaimedProviders = func() map[string]bool {
+	ids := map[string]bool{
+		"anthropic": true, "deepseek": true, "devin": true, "fireworks": true, "fireworks-ai": true,
+		"google-antigravity": true, "kimchi": true, "kimchi-dev": true, "kimchi-experimental": true,
+		"meta": true, "muse-code": true, "mistral": true, "ollama-cloud": true, "openai": true,
+		"openai-codex": true, "openrouter": true, "synthetic": true,
+	}
+	for _, set := range []map[string]bool{kimiProviders, minimaxProviderSet, opencodeProviderSet, qwenProviders, zaiProviders} {
+		maps.Copy(ids, set)
+	}
+	return ids
+}()
+
+func foldProvider(id string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, id)
 }
 
-var claimedPrefixes = []string{"kimchi-dev/"}
+func piOnly(id string) bool { return id == "openai-codex" || id == "google-antigravity" }
+
+func claimedProvider(id string) bool {
+	key := foldProvider(id)
+	return (ClaimedProviders[id] && !piOnly(id)) || qwenProviders[key] || zaiProviders[key] || kimchiRoute(id, "", nil)
+}
+
+func claimedTranscript(provider, model string) bool {
+	return claimedProvider(provider) || (provider == "ollama" && CloudModel(model))
+}
 
 type localClassifier struct {
-	endpoints map[string]string
-	localIDs  map[string]bool
+	ids map[string]bool
 }
 
-func newLocalClassifier(endpoints map[string]string) *localClassifier {
-	ids := map[string]bool{}
-	for k := range knownLocalProviders {
-		ids[k] = true
+// Missing settings use defaults. Never silently reassign usage when the
+// settings exist but are unreadable, malformed or a dangling link.
+func optionalSettings(path string) (map[string]any, error) {
+	info, err := os.Stat(path)
+	if missingPath(path, err) {
+		return nil, nil
 	}
-	cfg := ReadJSON(filepath.Join(ConfigHome(), "omarchy", "agents", "local.json"))
-	for _, name := range stringSlice(cfg["providers"]) {
-		if clean := strings.ToLower(strings.TrimSpace(name)); clean != "" {
-			ids[clean] = true
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, os.ErrInvalid
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || !utf8.Valid(raw) {
+		return nil, os.ErrInvalid
+	}
+	cfg := parseJSONMap(raw)
+	if cfg == nil {
+		return nil, os.ErrInvalid
+	}
+	return cfg, nil
+}
+
+func newLocalClassifier(endpoints map[string]string) (*localClassifier, error) {
+	invalid := errors.New("cannot read Local provider settings (local.json)")
+	ids := maps.Clone(knownLocalProviders)
+	cfg, err := optionalSettings(filepath.Join(ConfigHome(), "omarchy", "agents", "local.json"))
+	if err != nil {
+		return nil, invalid
+	}
+	if v, ok := cfg["providers"]; ok {
+		names, ok := v.([]any)
+		if !ok {
+			return nil, invalid
+		}
+		for _, name := range names {
+			id, ok := name.(string)
+			if !ok {
+				return nil, invalid
+			}
+			if id = strings.ToLower(strings.TrimSpace(id)); id != "" {
+				ids[id] = true
+			}
 		}
 	}
 	for pid, u := range endpoints {
@@ -89,42 +107,54 @@ func newLocalClassifier(endpoints map[string]string) *localClassifier {
 			ids[pid] = true
 		}
 	}
-	localIDs := map[string]bool{}
 	for pid := range ids {
-		if ClaimedProviders[pid] {
-			continue
-		}
-		claimed := false
-		for _, pfx := range claimedPrefixes {
-			if strings.HasPrefix(pid, pfx) {
-				claimed = true
-				break
-			}
-		}
-		if !claimed {
-			localIDs[pid] = true
+		if claimedProvider(pid) {
+			delete(ids, pid)
 		}
 	}
-	return &localClassifier{endpoints: endpoints, localIDs: localIDs}
+	return &localClassifier{ids: ids}, nil
+}
+
+func (s *SharedSnapshot) localRoutes() (*localClassifier, error) {
+	if s == nil {
+		return newLocalClassifier(s.getCodexURLs())
+	}
+	s.routesOnce.Do(func() { s.routes, s.routesErr = newLocalClassifier(s.getCodexURLs()) })
+	return s.routes, s.routesErr
 }
 
 func (c *localClassifier) providerIsLocal(provider string) bool {
 	pid := strings.ToLower(strings.TrimSpace(provider))
-	return c.localIDs[pid] || strings.HasPrefix(pid, localPairedPrefix)
+	return (c.ids[pid] && !piOnly(pid)) || strings.HasPrefix(pid, localPairedPrefix)
 }
 
-func (c *localClassifier) accepts(provider, model string) bool {
+func (c *localClassifier) acceptsPi(provider, model string, entry map[string]any) bool {
 	return c.providerIsLocal(provider) && !CloudModel(model)
 }
 
-func (c *localClassifier) fingerprint() string {
-	list := make([]string, 0, len(c.localIDs))
-	for pid := range c.localIDs {
-		list = append(list, pid)
-	}
-	sort.Strings(list)
-	b, _ := json.Marshal(list)
-	return string(b)
+func antigravityRow(provider, model string) bool {
+	return strings.HasPrefix(provider, "google") && strings.HasPrefix(model, "antigravity-")
+}
+
+func (c *localClassifier) acceptsOpenCode(provider, model string, entry map[string]any) bool {
+	pid := strings.ToLower(strings.TrimSpace(provider))
+	return (c.ids[pid] || strings.HasPrefix(pid, localPairedPrefix)) && !CloudModel(model) && !antigravityRow(provider, model)
+}
+
+func (c *localClassifier) acceptsOtherPi(provider, model string, entry map[string]any) bool {
+	_, named := entry["provider"].(string)
+	// Direct OpenAI isn't a Codex subscription in Pi. Sign-in replies were
+	// reserved by the shared scanner even when they named another provider.
+	return named && strings.TrimSpace(provider) != "" && !piOnly(provider) &&
+		(provider == "openai" || !claimedTranscript(provider, model)) && !c.acceptsPi(provider, model, entry)
+}
+
+func (c *localClassifier) acceptsOtherOpenCode(provider, model string, entry map[string]any) bool {
+	return !claimedTranscript(provider, model) && !antigravityRow(provider, model) && !c.acceptsOpenCode(provider, model, entry)
+}
+
+func (c *localClassifier) cacheMatch() map[string]any {
+	return map[string]any{"localProviders": slices.Sorted(maps.Keys(c.ids))}
 }
 
 func localModelName(raw string) string {
@@ -135,30 +165,33 @@ func localModelName(raw string) string {
 	return s
 }
 
-func localAntigravityRow(provider, model string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(provider)), "google") && strings.HasPrefix(model, "antigravity-")
+func localRouteMatch() map[string]any {
+	match := RoutedMatch()
+	maps.Copy(match, KimiHarnessMatch())
+	maps.Copy(match, QwenHarnessMatch())
+	maps.Copy(match, VibeHarnessMatch())
+	return match
 }
 
-func collectLocal(opts CollectOptions) map[string]any {
+func collectLocal(opts CollectOptions) (map[string]any, error) {
+	cls, err := opts.Snapshot.localRoutes()
+	if err != nil {
+		return nil, err
+	}
 	endpoints := opts.Snapshot.getCodexURLs()
-	cls := newLocalClassifier(endpoints)
 
 	sources := []string{homeDir(), CodexHome(), OpenCodeDB()}
-	sources = append(sources, PiSessionRoots()...)
+	sources = append(sources, opts.Snapshot.piSessionRoots()...)
 	sources = append(sources, RoutedSources()...)
 	sources = append(sources, HermesHarnessSources()...)
 	sources = append(sources, KimiHarnessSources()...)
 	sources = append(sources, QwenHarnessSources()...)
-	sources = append(sources, VibeScanSources()...)
-	sources = append(sources, cls.fingerprint())
-
-	match := RoutedMatch()
-	mergeInto(match, KimiHarnessMatch())
-	mergeInto(match, QwenHarnessMatch())
-	mergeInto(match, VibeHarnessMatch())
+	sources = append(sources, vibeScanSources(opts.Snapshot)...)
+	match := localRouteMatch()
+	maps.Copy(match, cls.cacheMatch())
 
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	stats, _ := CachedScan("local", sources, maxAge, func() (map[string]any, bool) {
+	stats, complete := opts.cachedScan("local", sources, maxAge, func() (map[string]any, bool) {
 		st := NewStats()
 		urls, records, codexOK := opts.Snapshot.getCodexData(maxAge > 0, CodexNativeRouted(endpoints))
 		for _, rec := range records {
@@ -172,17 +205,8 @@ func collectLocal(opts CollectOptions) map[string]any {
 			}
 		}
 
-		acceptPi := func(provider, model string, msg map[string]any) bool {
-			if strings.HasPrefix(Str(msg["api"]), "openai-codex") {
-				return false
-			}
-			return cls.accepts(provider, model)
-		}
-		piRows, piOK := ScanPiSessions(opts.Snapshot, acceptPi, nil)
-		acceptOC := func(provider, model string, entry map[string]any) bool {
-			return cls.accepts(provider, model) && !localAntigravityRow(provider, model)
-		}
-		dbRows, dbOK := ScanOpenCode(opts.Snapshot, acceptOC)
+		piRows, piOK := ScanPiSessions(opts.Snapshot, cls.acceptsPi, nil)
+		dbRows, dbOK := ScanOpenCode(opts.Snapshot, cls.acceptsOpenCode)
 		routedRows, routedOK := ScanRouted(opts.Snapshot, "local", maxAge > 0)
 		hRows, hUnreadable := HermesHarnessRows(opts.Snapshot, "local")
 		kRows, kOK := KimiHarnessRows(opts.Snapshot, "local")
@@ -192,6 +216,9 @@ func collectLocal(opts CollectOptions) map[string]any {
 
 		return st.Snapshot(), codexOK && piOK && dbOK && routedOK && len(hUnreadable) == 0 && kOK && qOK && vOK
 	}, match)
+	if !complete {
+		return nil, errors.New("Local usage scan did not complete")
+	}
 
 	inUse := Number(stats["totalSessions"]) > 0
 	rec := BaseRecord("local", "Local models", map[string]any{
@@ -199,5 +226,5 @@ func collectLocal(opts CollectOptions) map[string]any {
 		"hasLocalStats": inUse,
 	})
 	mergeInto(rec, stats)
-	return rec
+	return rec, nil
 }

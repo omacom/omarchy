@@ -498,9 +498,9 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		scanAge = cacheSecs
 	}
 
-	sources := append([]string{filepath.Join(claudeDir, "projects"), claudeDir}, PiSessionRoots()...)
+	sources := append([]string{filepath.Join(claudeDir, "projects"), claudeDir}, opts.Snapshot.piSessionRoots()...)
 	sources = append(sources, OpenCodeDB())
-	stats, _ := CachedScan("claude", sources, scanAge, func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("claude", sources, scanAge, func() (map[string]any, bool) {
 		baseURL := ClaudeCodeBaseURL(claudeDir)
 		projects := filepath.Join(claudeDir, "projects")
 		st := NewStats()
@@ -542,7 +542,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		}
 		extra := NewStats()
 		addShared(extra)
-		if extra.TotalPrompts > 0 {
+		if extra.TotalPrompts > 0 || len(extra.ModelUsage) > 0 {
 			local = MergeStats(local, extra.Snapshot())
 		}
 		return local, complete

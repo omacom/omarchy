@@ -186,7 +186,7 @@ func deepseekBalanceRecord(rem float64, currency string) map[string]any {
 func collectDeepSeek(opts CollectOptions) map[string]any {
 	baseURL := cmp.Or(opts.APIBaseURL, os.Getenv("DEEPSEEK_API_BASE_URL"), deepseekDefaultBase)
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	stats, _ := CachedScan("deepseek", sharedStoreSources(DSHHome()), maxAge, func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("deepseek", opts.Snapshot.sharedStoreSources(DSHHome()), maxAge, func() (map[string]any, bool) {
 		st := NewStats()
 		accept := func(provider, model string, entry map[string]any) bool { return provider == "deepseek" }
 		def := func(m string) string { return cmp.Or(m, "deepseek") }

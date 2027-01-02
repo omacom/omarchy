@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -22,7 +23,7 @@ func OpenCodeDB() string {
 	}
 	normal := filepath.Join(root, "opencode.db")
 	legacy := filepath.Join(root, "opencode-v2.db")
-	if !fileExists(normal) && fileExists(legacy) {
+	if _, err := os.Stat(normal); missingPath(normal, err) && fileExists(legacy) {
 		return legacy
 	}
 	return normal
@@ -177,7 +178,7 @@ func parseOpenCodeSlimJSON(raw string) (opencodeSlimEntry, bool) {
 	return e, true
 }
 
-func opencodeRow(sessionID any, entry opencodeSlimEntry, rowType string, created any, accept AcceptFunc, allowEmpty bool) (UsageRow, bool) {
+func opencodeRow(sessionID any, entry opencodeSlimEntry, rowType string, created any, allowEmpty bool) (UsageRow, bool) {
 	role := entry.Role
 	if role == "" {
 		role = rowType
@@ -191,7 +192,7 @@ func opencodeRow(sessionID any, entry opencodeSlimEntry, rowType string, created
 			return UsageRow{}, false
 		}
 	}
-	if !accept(entry.Provider, entry.Model, nil) {
+	if strings.TrimSpace(entry.Provider) == "" {
 		return UsageRow{}, false
 	}
 	var in, out, cr, cw int64
@@ -240,6 +241,8 @@ type opencodeV1Msg struct {
 }
 
 type opencodeDBSnapshot struct {
+	rowsOnce  sync.Once
+	rows      []UsageRow
 	complete  bool
 	children  map[string]bool
 	v2Asked   map[string]bool
@@ -254,7 +257,7 @@ type opencodeDBSnapshot struct {
 }
 
 const (
-	opencodeCacheVersion = 3
+	opencodeCacheVersion = 4
 	// opencodeSlimDataExpr projects only the usage/billing metadata fields from
 	// message JSON inside SQLite with strict json_type guards (preventing SQLite
 	// from coercing JSON booleans like true into integer 1) so bulky assistant
@@ -275,7 +278,9 @@ const (
 		"'read', CASE WHEN json_type(m.data, '$.tokens.cache.read') IN ('integer', 'real') THEN json_extract(m.data, '$.tokens.cache.read') END, " +
 		"'write', CASE WHEN json_type(m.data, '$.tokens.cache.write') IN ('integer', 'real') THEN json_extract(m.data, '$.tokens.cache.write') END) END) END, " +
 		"'time', CASE WHEN json_type(m.data, '$.time') = 'object' THEN json_object(" +
-		"'created', CASE WHEN json_type(m.data, '$.time.created') IN ('integer', 'real', 'text') THEN json_extract(m.data, '$.time.created') END) END, " +
+		// A missing/null date means today, not a malformed date. Keep
+		// the latter distinguishable without projecting arbitrary JSON.
+		"'created', CASE WHEN json_type(m.data, '$.time.created') NOT IN ('integer','real','text','null') THEN 0 ELSE json_extract(m.data, '$.time.created') END) END, " +
 		"'cost', CASE WHEN json_type(m.data, '$.cost') IN ('integer', 'real') THEN json_extract(m.data, '$.cost') END, " +
 		"'parentID', CASE WHEN json_type(m.data, '$.parentID') = 'text' THEN json_extract(m.data, '$.parentID') END, " +
 		"'summary', CASE WHEN json_type(m.data, '$.summary') = 'true' THEN json('true') END, " +
@@ -289,6 +294,7 @@ type opencodeFileSig struct {
 	Ino     uint64 `json:"ino,omitempty"`
 	Size    int64  `json:"size,omitempty"`
 	MtimeNs int64  `json:"mtimeNs,omitempty"`
+	CtimeNs int64  `json:"ctimeNs,omitempty"`
 }
 
 // statOpenCodeWAL treats a 0-byte -wal (which sqlite3 -readonly creates when
@@ -304,11 +310,18 @@ func statOpenCodeWAL(path string) (opencodeFileSig, bool) {
 func statOpenCodeFile(path string) (opencodeFileSig, bool) {
 	info, err := os.Stat(path)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if missingPath(path, err) {
 			return opencodeFileSig{Exists: false}, true
 		}
 		return opencodeFileSig{}, false
 	}
+	if !info.Mode().IsRegular() {
+		return opencodeFileSig{}, false
+	}
+	return fileSignature(info), true
+}
+
+func fileSignature(info os.FileInfo) opencodeFileSig {
 	sig := opencodeFileSig{
 		Exists:  true,
 		Size:    info.Size(),
@@ -317,8 +330,9 @@ func statOpenCodeFile(path string) (opencodeFileSig, bool) {
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
 		sig.Dev = uint64(st.Dev)
 		sig.Ino = uint64(st.Ino)
+		sig.CtimeNs = st.Ctim.Nano()
 	}
-	return sig, true
+	return sig
 }
 
 type opencodeRowMeta struct {
@@ -467,14 +481,20 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 		v1Steps:   map[[2]string]string{},
 		v1Compact: map[[2]string]bool{},
 	}
-	if !fileExists(dbPath) {
-		return snap
-	}
+
 	resolved := resolvePath(dbPath)
 	cachePath := opencodeCachePath(resolved)
-	zone := currentZoneKey()
+	zone := append(currentZoneKey(), Today())
 	dbSig, dbSigOK := statOpenCodeFile(resolved)
+	if !dbSigOK || !dbSig.Exists {
+		snap.complete = dbSigOK
+		return snap
+	}
 	walSig, walSigOK := statOpenCodeWAL(resolved + "-wal")
+	if !walSigOK {
+		snap.complete = false
+		return snap
+	}
 	var prevCache *opencodeDiskCache
 	if dbSigOK && walSigOK && dbSig.Exists {
 		prevCache = readOpenCodeDiskCacheRaw(cachePath)
@@ -531,7 +551,7 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 				q := fmt.Sprintf(
 					"SELECT u.session_id, (SELECT a.id FROM session_message a WHERE a.session_id = u.session_id AND a.type = 'assistant'"+
 						" AND (a.%s > u.%s OR (a.%s = u.%s AND a.id > u.id)) ORDER BY a.%s, a.id LIMIT 1) AS reply_id,"+
-						" CASE WHEN json_valid(u.data) AND json_type(u.data, '$.time.created') IN ('integer', 'real', 'text') THEN json_extract(u.data, '$.time.created') END AS created_at,"+
+						" CASE WHEN json_valid(u.data) THEN CASE WHEN json_type(u.data, '$.time.created') NOT IN ('integer','real','text','null') THEN 0 ELSE json_extract(u.data, '$.time.created') END END AS created_at,"+
 						" %s AS typed_at FROM session_message u WHERE u.type = 'user' ORDER BY u.%s, u.id;",
 					order, order, order, order, order, uTimeCol, order,
 				)
@@ -842,6 +862,8 @@ func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 		walSig2, ok2 := statOpenCodeWAL(resolved + "-wal")
 		if ok1 && ok2 && dbSig2 == dbSig && walSig2 == walSig {
 			saveOpenCodeDiskCache(cachePath, snap, v1Ignored, dbSig, walSig, zone)
+		} else {
+			snap.complete = false
 		}
 	}
 	return snap
@@ -862,10 +884,36 @@ func (s *SharedSnapshot) getOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 // ScanOpenCode returns all opencode replies accepted by accept and whether the scan was complete.
 func ScanOpenCode(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool) {
 	dbPath := OpenCodeDB()
-	if !fileExists(dbPath) {
-		return nil, true
-	}
 	db := snap.getOpenCodeDB(dbPath)
+	// A migration can change the owner. Resolve both stores together before
+	// filtering, so a valid V2 row also supersedes V1 for every other reader.
+	db.rowsOnce.Do(func() { db.rows = db.usageRows() })
+	var rows []UsageRow
+	for _, row := range db.rows {
+		if accept(row.Provider, row.Model, nil) {
+			rows = append(rows, row)
+		}
+	}
+	return rows, db.complete
+}
+
+func (db *opencodeDBSnapshot) usageRows() []UsageRow {
+	// An empty V2 answer only books a prompt. It must not supersede spend
+	// still recorded by the old store, even under a different provider.
+	legacySpent := map[string]bool{}
+	if len(db.v2Replies) > 0 {
+		for _, m := range db.v1Assist {
+			if _, asked := db.v2Replies[m.ID]; !asked {
+				continue
+			}
+			if spent := Number(m.Entry.Created); spent > 0 && spent < Number(m.SessionCreated) {
+				continue
+			}
+			if _, ok := opencodeRow(m.SessionID, m.Entry, "", nil, false); ok {
+				legacySpent[m.ID] = true
+			}
+		}
+	}
 
 	type turnKey struct {
 		kind string // "", "message", "parent", "asked"
@@ -890,17 +938,17 @@ func ScanOpenCode(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool) {
 		if spentAt > 0 && spentAt < Number(since) {
 			return
 		}
-		row, ok := opencodeRow(sid, entry, rowType, created, accept, allowEmpty)
+		row, ok := opencodeRow(sid, entry, rowType, created, allowEmpty)
 		if !ok || seen[msgID] {
 			return
 		}
-		seen[msgID] = true
 		if allowEmpty && row.InputTokens == 0 && row.OutputTokens == 0 && row.CacheRead == 0 && row.CacheWrite == 0 {
-			if !hasTyped {
+			if !hasTyped || legacySpent[msgID] {
 				return
 			}
 			row.Day = typedDay
 		}
+		seen[msgID] = true
 		if !hasTurn && !explicitNone {
 			if entry.Summary || entry.Mode == "compaction" {
 				explicitNone = true
@@ -918,6 +966,15 @@ func ScanOpenCode(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool) {
 			}
 		}
 		if db.children[sid] {
+			hasTurn = false
+		}
+		// Tokens stay on the reply day. A typed prompt belongs to its own
+		// day, or nowhere if that timestamp was untrustworthy.
+		if allowEmpty && hasTurn && typedDay != row.Day {
+			if hasTyped {
+				prompt := UsageRow{Day: typedDay, Session: row.Session, HasSession: true, Provider: row.Provider, Model: row.Model}
+				items = append(items, rowTurn{row: prompt, turn: turn, has: true, order: turnOrder{spentAt: spentAt, msgID: msgID}})
+			}
 			hasTurn = false
 		}
 		items = append(items, rowTurn{
@@ -966,7 +1023,7 @@ func ScanOpenCode(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool) {
 		if !hasStep || db.v1Compact[k] || seen[stepID] {
 			continue
 		}
-		row, ok := opencodeRow(m.SessionID, m.Entry, "user", nil, accept, true)
+		row, ok := opencodeRow(m.SessionID, m.Entry, "user", nil, true)
 		if !ok {
 			continue
 		}
@@ -999,5 +1056,5 @@ func ScanOpenCode(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool) {
 		}
 		rows[idx] = r
 	}
-	return rows, db.complete
+	return rows
 }

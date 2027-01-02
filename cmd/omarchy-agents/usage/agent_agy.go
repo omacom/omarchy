@@ -616,8 +616,8 @@ func agyStepTokens(step map[string]any) ([4]int64, bool) {
 	return [4]int64{}, false
 }
 
-func agySessionRoots() []string {
-	roots := PiSessionRoots()
+func agySessionRoots(snap *SharedSnapshot) []string {
+	roots := snap.piSessionRoots()
 	openclaw := os.Getenv("OPENCLAW_STATE_DIR")
 	if openclaw == "" {
 		openclaw = filepath.Join(homeDir(), ".openclaw")
@@ -640,9 +640,9 @@ func agySessionRoots() []string {
 
 func collectAgy(opts CollectOptions) (map[string]any, error) {
 	root := agyAppRoot()
-	sessRoots := agySessionRoots()
+	sessRoots := agySessionRoots(opts.Snapshot)
 	sources := append([]string{root, OpenCodeDB()}, sessRoots...)
-	stats, _ := CachedScan("agy", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("agy", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
 		complete := true
 		st := NewStats()
 		parents := map[string]string{}
@@ -776,7 +776,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 		piAccept := func(provider, model string, entry map[string]any) bool { return provider == "google-antigravity" }
 		piRows, piOK := ScanPiSessions(opts.Snapshot, piAccept, sessRoots)
 		dbAccept := func(provider, model string, entry map[string]any) bool {
-			return strings.HasPrefix(provider, "google") && strings.HasPrefix(model, "antigravity-")
+			return antigravityRow(provider, model)
 		}
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, dbAccept)
 		if !piOK || !dbOK {

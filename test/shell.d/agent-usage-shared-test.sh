@@ -14,6 +14,8 @@ agent_sandbox
 python3 - <<'PY'
 from agent_usage_fixtures import *
 
+freeze_today()
+
 # ------------------------------------------------------ untrusted values & pi
 
 sandbox()
@@ -69,6 +71,80 @@ expect("opencode V1 and V2 stores are both counted",
        [record["ready"], record["totalSessions"], record["todayTotalTokens"]],
        [True, 2, 1000], record)
 
+# A fork may sort before its parent, even across routes. Assign the copied
+# reply once, before filtering by the collector's provider.
+sandbox()
+sessions = home() / ".pi/agent/sessions/project"
+parent = write_pi_session(sessions / "z-parent.jsonl", [
+  pi_reply("ollama", 71, "shared", timestamp=now_iso),
+])
+write_pi_session(sessions / "a-fork.jsonl", [
+  pi_reply("unclaimed", 71, "shared", timestamp=now_iso),
+  pi_reply("unclaimed", 13, "new", timestamp=now_iso),
+], parent=parent)
+question = {"type": "message", "id": "ask", "timestamp": now_iso, "message": {"role": "user"}}
+write_pi_session(sessions / "z-signed.jsonl", [question, pi_reply("openai-codex", 23, "signed", timestamp=now_iso)])
+write_pi_session(sessions / "a-copy.jsonl", [question, pi_reply("unclaimed", 23, "signed", timestamp=now_iso)])
+
+
+def totals(*agents):
+  records = [collect(agent, "--force") for agent in agents]
+  return [(r["todayTotalTokens"], r["totalPrompts"]) for r in records]
+
+
+expect("a renamed copy steals neither tokens nor prompts from the original",
+       totals("local", "pi-other", "codex"), [(71, 1), (13, 1), (23, 1)])
+
+# A harness can resume a sign-in response under another entry id. Only
+# replies also present in Pi belong to Codex, not the entire harness.
+sandbox()
+bridge = "KIMCHI-DEV/bridge"
+reply = pi_reply(bridge, 91, "original", timestamp=now_iso, api="openai-codex-responses")
+reply["message"].update(responseId="resumed", timestamp=ms_in(-1))
+write_pi_session(home() / ".pi/agent/sessions/original.jsonl", [question, reply])
+write_pi_session(config_home() / "kimchi/harness/sessions/copy.jsonl", [
+  question, {**reply, "id": "copy"}, {**question, "id": "new-ask"},
+  pi_reply(bridge, 17, "new", timestamp=now_iso, api="openai-codex-responses"),
+])
+expect("a resumed sign-in response keeps one owner, independent harness work stays put",
+       totals("codex", "kimchi", "pi-other"), [(91, 1), (17, 1), (0, 0)])
+
+# Choose between stores before assigning a reply to a provider. A prompt
+# without valid spend must not mask V1 spend or be booked a second time.
+sandbox()
+now_ms = ms_in(0)
+opencode_db(
+  message=[
+    ("model", "move", oc_v1("google", 43, "gemini-pro")),
+    ("provider", "move", oc_v1("openai", 47)),
+    ("damaged", "move", oc_v1("openai", 53)),
+    ("typed", "typed", oc_v1("openai", 59)),
+  ],
+  session_message=[
+    ("model", "move", "assistant", oc_v2("google", 43, "antigravity-gemini-pro")),
+    ("provider", "move", "assistant", oc_v2("google", 47)),
+    ("damaged", "move", "assistant", oc_v2("google", {"input": False})),
+    ("ask_typed", "typed", "user", "{}", now_ms - 1),
+    ("typed", "typed", "assistant", oc_v2("google", {"input": False}), now_ms),
+    ("ask_failed", "failed", "user", "{}", now_ms - 1),
+    ("failed", "failed", "assistant", oc_v2("google", {}), now_ms),
+  ],
+)
+expect("valid OpenCode migrations change owners; broken copies preserve spending and prompts",
+       totals("agy", "opencode-other", "codex"), [(43, 1), (47, 2), (53 + 59, 2)])
+
+sandbox()
+yesterday_ms = ms_in(-86400)
+opencode_db(session_message=[
+  ("paid_u", "paid", "user", json.dumps({"time": {"created": yesterday_ms}}), yesterday_ms),
+  ("paid_a", "paid", "assistant", oc_v2("demo", 31), now_ms),
+  ("bad_u", "bad", "user", json.dumps({"time": {"created": 0}}), now_ms - 1),
+  ("bad_a", "bad", "assistant", oc_v2("demo", 41), now_ms),
+])
+record = collect("opencode-other", "--force")
+expect("OpenCode dates paid replies separately from trusted typed prompts",
+       [record["todayTotalTokens"], record["totalPrompts"], record["todayPrompts"]], [31 + 41, 1, 0], record)
+
 # ----------------------------------------------------------- Claude routing
 
 sandbox()
@@ -87,9 +163,8 @@ counter = [0]
 
 def grow_deepseek():
   counter[0] += 1
-  write_pi_session(home() / ".pi" / "agent" / "sessions" / f"g{counter[0]}.jsonl", [
-    pi_reply("deepseek", tokens=50, model="deepseek-chat"),
-  ])
+  # Exercise the age policy without changing a shared Pi or OpenCode store.
+  claude_code_session(f"g{counter[0]}", [("deepseek-chat", 50)])
 
 
 adapter = Adapter(
@@ -98,6 +173,12 @@ adapter = Adapter(
   grow=grow_deepseek,
 )
 check_scan_cache(adapter)
+
+# A new shared reply can change owners even while the scan is fresh.
+base = collect("deepseek")["todayTotalTokens"]
+write_pi_session(home() / ".pi/agent/sessions/new.jsonl", [pi_reply("deepseek", 50, model="deepseek-chat")])
+expect("a changed Pi store invalidates a fresh scan even for --limits-only",
+       collect("deepseek", "--limits-only")["todayTotalTokens"], base + 50)
 
 # -------------------------------------------------------------- limits cache
 

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -65,8 +66,9 @@ func TestMultiCallDispatch(t *testing.T) {
 	rc, out = captureStdout(t, func() int {
 		return run([]string{"omarchy-agents", "usage", "list"})
 	})
-	if rc != 0 || len(strings.Fields(out)) != 23 {
-		t.Fatalf("usage list rc=%d count=%d", rc, len(strings.Fields(out)))
+	names := strings.Fields(out)
+	if rc != 0 || len(names) != 25 || !slices.Contains(names, "opencode-other") || !slices.Contains(names, "pi-other") {
+		t.Fatalf("usage list rc=%d names=%v", rc, names)
 	}
 
 	// Symlink dispatch: omarchy-agent-usage-update claude

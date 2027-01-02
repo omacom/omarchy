@@ -17,6 +17,9 @@ per local coding model added.
   token counts add up to across every agent: tokens this week and today, the
   most used model, the busiest day, and today's prompts and sessions. Its
   corner has + to add a subscription and >_ to start the default agent.
+  A retained record contributes to this week's summary only for dates in the
+  last seven local days. Its daily counters count as today only on their
+  recorded local date, including across sync.
 - **One line per subscription** — an agent with limits, a balance, a plan,
   or accounts to show gets one; local history alone only feeds the hero's
   line. Its mark, name, and plan (the account name or email on hover when known), then a compact line
@@ -180,7 +183,7 @@ written by `omarchy-agent-usage-update`. That command runs one
 on its refresh timer and whenever you ask for a refresh, and picks up any
 record that lands in the directory regardless of who wrote it.
 
-Adding an agent needs no QML changes: add a built-in collector to the Go core in [`cmd/omarchy-agents/usage/`](../../../cmd/omarchy-agents/usage/) (with `agent_claude.go` as the reference) plus a thin `bin/omarchy-agent-usage-<id>` wrapper, or ship any standalone executable `bin/omarchy-agent-usage-<id>` following the contract in [`docs/agent-usage-collectors.md`](../../../docs/agent-usage-collectors.md), and the panel gains a section. An `assets/<id>.svg` mark is optional, with an `assets/<id>-light.svg` twin if the mark needs a dark variant for light surfaces; the bar glyph stands in when there is none.
+Adding an agent needs no QML changes: add a built-in collector to the Go core in [`cmd/omarchy-agents/usage/`](../../../cmd/omarchy-agents/usage/) (with `agent_claude.go` as the reference) plus a thin `bin/omarchy-agent-usage-<id>` wrapper, or ship any standalone executable `bin/omarchy-agent-usage-<id>` following the contract in [`docs/agent-usage-collectors.md`](../../../docs/agent-usage-collectors.md). Register its ID under `barWidget.defaults.providers` in `manifest.json`. Local history counts toward the summary, but a provider gets its own section only when it has a plan, limits, a balance, spend or accounts to show. An `assets/<id>.svg` mark is optional, with an `assets/<id>-light.svg` twin if the mark needs a dark variant for light surfaces; the bar glyph stands in when there is none.
 
 | Collector | Limits | Local stats |
 |---|---|---|
@@ -199,6 +202,8 @@ Adding an agent needs no QML changes: add a built-in collector to the Go core in
 | `vibe` | None (Mistral publishes no usage limits) | Vibe's Unified Harness store under `~/.vibe/logs/session/unified` and older releases' per-session `meta.json` under `~/.vibe/logs/session` (`VIBE_HOME`), only sessions on a Mistral-served model, plus pi/omp and opencode sessions on the `mistral` provider |
 | `qwen` | None (neither Qwen Code nor Alibaba publishes a way to read a Coding Plan or Token Plan quota) | Session transcripts under `~/.qwen/projects/*/chats` (`QWEN_HOME`, `QWEN_RUNTIME_DIR`, `advanced.runtimeOutputDir`): billed API responses on Alibaba's routes and typed prompts, plus pi, omp, and opencode sessions on Alibaba's Coding Plan, Token Plan, and Qwen OAuth providers |
 | `opencode` | OpenCode Go's usage endpoint (rolling + weekly + monthly), with an API key or the Console session; a key without a Go plan shows local usage alone | pi and omp sessions (profiles included) on the Zen and Go providers, plus opencode's own `message` and `session_message` stores |
+| `opencode-other` | None (no provider account is queried) | Dated tokens OpenCode saved for providers not reserved by another collector, such as Amazon Bedrock or the Gemini API. Local and paired models stay with the Local collector. |
+| `pi-other` | None (no provider account is queried) | Dated tokens pi and omp saved for providers without a dedicated owner. Codex sign-ins, account-wide sources, and self-hosted or paired models keep their existing collectors. |
 | `zai` | Z.ai's coding-plan monitor endpoint (5-hour session + 7-day weekly), for keys that carry a GLM Coding Plan | pi, omp, and opencode sessions on Z.ai's and Zhipu's providers (`zai`, `zhipu`, pi's `zai-coding-cn`, omp's `zhipu-coding-plan`, opencode's `zhipuai`, `zai-coding-plan` and `zhipuai-coding-plan`; `glm-*` models), plus Claude Code turns sent to Z.ai or answered by a `glm-*` model |
 | `ollama` | Ollama Cloud's balance endpoint (5-hour session + 7-day weekly on a legacy plan, or the monthly included credits), plus any purchased credits left as a balance | pi, omp, and opencode sessions on the `ollama-cloud` provider, plus cloud-tagged models reached through the local daemon's `ollama` provider (Codex `--oss` rollouts included), Codex rollouts on a `model_providers` entry at ollama.com, and Claude Code turns sent to ollama.com or answered by a cloud-tagged model |
 | `minimax` | MiniMax Token Plan API (5-hour session + 7-day weekly) | MiniMax Code's session files under `~/.minimax/v2/sessions`, plus pi, omp, and opencode sessions on a MiniMax provider, and Claude Code turns sent to MiniMax or answered by a `MiniMax-*` model |
@@ -209,6 +214,8 @@ Adding an agent needs no QML changes: add a built-in collector to the Go core in
 | `local` | None (self-hosted work has no meter) | Codex rollouts, pi/omp sessions and opencode messages on a local runtime, a provider named in `local.json`, or a Codex provider whose `base_url` is on the LAN, never a provider id another collector counts, plus Claude Code turns while `ANTHROPIC_BASE_URL` is self-hosted (not Claude models or cloud-tagged ones), and Kimi Code, Qwen Code, Hermes and Mistral Vibe requests sent to a self-hosted base URL |
 
 Every collector follows the same rules, so the same situation reads the same for every agent: a recent answer is reused for 15 seconds unless refresh is pressed, each credential or account keeps its own last good answer, a failed check keeps it with its age on hover and windows that have since reset back at zero, an endpoint that can't be reached is retried soon, and an agent the machine doesn't use stays out of the panel. Tokens are counted once, under the provider that bills them: pi, omp, and opencode sessions are split by provider into the matching collector. A pi compaction's usage counts, but omp records only the context's size before and after one, not what its summary request used, so omp's compactions are missing from the tokens. pi and omp sessions are read from every profile, and from `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, and a `settings.json` `sessionDir` as well as the defaults when set, a forked session's copied messages once; opencode is read from both its `message` and V2 `session_message` stores in the database `OPENCODE_DB` names, a message migrated into both once and a fork's copied history not at all. A machine with none of an agent's home, CLI, or usage prints an empty record the panel skips; one that has them but no sign-in says it is waiting for one. The sections below cover where each agent's sign-in and data come from.
+
+The [OpenCode](#opencode-other-providers) and [pi/omp](#pi-and-omp-other-providers) fallback collectors keep the provider ID alongside the model, so two providers can use the same model name without sharing a total. They preserve the original spelling: a custom `Anthropic` ID, for example, is distinct from `anthropic`. If the updater can't read Local settings or discover all pi/omp profiles, it keeps the previous records for Local and both fallbacks.
 
 When `~/.local/state/omarchy/agents/accounts/<claude|codex|grok>.json` registers more than one account, the `claude`, `codex`, and `grok` records also carry `accounts: [{ id, label, email, plan, active, primary, limits, stale, fetchedAt, retryAdvised, usageStatusText, authHelpText }]`, each account probed with its own sign-in (each account caches its own last limits; Codex runs one app-server per account home), and `accountSwitch: { threshold }`. The record's top-level `limits` and `tierLabel` keep describing the active account, and local stats stay one set, since every account shares the primary home's history. After each run, `omarchy-agent-usage-update` hands the fresh limits to `omarchy-agent-account-state alert`, which notifies when the active account crosses its threshold and offers the switch as the notification's click.
 
@@ -323,6 +330,18 @@ One record covers the OpenCode subscription, Zen and Go together: usage on the `
 
 The Go meters read `OPENCODE_API_KEY` or `OPENCODE_GO_API_KEY` first, then the keys opencode keeps in its database and `auth.json`, then pi's (under `PI_CODING_AGENT_DIR` when set), then omp's, and last the OpenCode Console session, which asks Console's own endpoint with its workspace id. A refused credential hands over to the next one, and when every one is refused the record asks for a new sign-in. A rate-limited window reads as full. A key without a Go plan (Zen pay-as-you-go) is no trouble: the panel shows local token usage alone, and that key isn't asked again for an hour. Without any key, local usage shows the same way.
 
+### OpenCode (other providers)
+
+`opencode-other` reads the same `message` and `session_message` stores as [OpenCode](#opencode), normally in `$XDG_DATA_HOME/opencode/opencode.db` or the database named by `OPENCODE_DB`. It adds saved usage from routes such as Amazon Bedrock to the summary without reading credentials or asking a provider for limits. Routes reserved for another collector stay there even when its billing data is unavailable, as with Fireworks. **Another provider in OpenCode…** opens OpenCode's own sign-in, not a separate account for this collector.
+
+### Pi and omp (other providers)
+
+`pi-other` reads JSONL sessions in `~/.pi/agent/sessions`, `~/.omp/agent/sessions` and `profiles/<name>/agent/sessions` under `~/.pi` and `~/.omp`. It also checks `PI_CODING_AGENT_DIR`'s sessions, `PI_CODING_AGENT_SESSION_DIR` and an absolute `sessionDir` in an agent's `settings.json`. These locations supplement the defaults. The scan includes hidden files but doesn't follow links inside a session tree.
+
+A fork's copy of a reply counts once, even if it names a different provider. The readers compare entry IDs and timestamps before choosing a provider. They prefer the least deeply forked copy, then the first by path and line. Repeated responses with different entry IDs also count once when provider, response ID and timestamp match.
+
+It adds unclaimed usage to the summary without reading credentials or contacting a provider. A reply marked `openai` / `openai-responses` doesn't identify the billing account on its own. It counts here, while a reply with provider `openai-codex` or an API starting with `openai-codex` stays with [Codex](#codex).
+
 ### Z.ai
 
 Z.ai limits need a key that carries a GLM Coding Plan. A pay-as-you-go key reports "no coding plan", which is no trouble: the panel shows local stats alone, and that key is asked again only hourly, a failed recheck staying quiet. The key comes from `~/.config/omarchy/agents/zai.json`, then `ZAI_API_KEY` / `ZHIPU_API_KEY` in the environment, then pi/omp's `.env`, then the key pi or omp saved in `auth.json`. Set `platform` to `"zhipu"` in the config for the China (`open.bigmodel.cn`) host. Local stats count pi, omp, and opencode sessions on Z.ai's and Zhipu's providers (`zai`, `zhipu`, `zai-coding-cn`, `zhipu-coding-plan`, `zhipuai`, `zai-coding-plan`, `zhipuai-coding-plan`), and Claude Code turns sent to `api.z.ai` or `open.bigmodel.cn`, or answered by a `glm-*` model with no `ANTHROPIC_BASE_URL`, by the [Claude Code](#claude-code) rule, and MiniMax Code replies on a custom provider (its Z.AI preset) at those hosts.
@@ -387,6 +406,8 @@ The `local` record counts work that ran on hardware you own: Codex rollouts, pi 
 { "providers": ["homelab", "my-gateway"] }
 ```
 
+Reservations follow the client that recorded the usage. For example, `openai-codex` and `google-antigravity` are sign-in IDs in pi/omp, but ordinary OpenCode models using those IDs can count as Local when explicitly configured. OpenCode's `openai` rows and the Antigravity plugin's `google` rows with `antigravity-` models still go to their dedicated collectors.
+
 A Codex rollout records its provider's id but not the URL it reached, so the collector remembers each `model_providers` endpoint it has seen in `/etc/codex/config.toml`, `config.toml` or a profile's `<name>.config.toml` (in `~/.local/state/omarchy/agents/local-codex-providers.json`), and a provider's history stays local after it leaves the config. Every provider collector reads the same map, so an entry at a provider's API counts there instead, after it leaves the config too. A provider only ever given with `codex -c model_providers...` or in a project's `.codex/config.toml` is never seen there, so name it in `local.json`.
 
 It is the exact complement of the provider collectors: a provider id another collector counts is never counted here, whatever `local.json` says (that collector counts it, once), but for a Codex `model_providers` entry, whose `base_url` decides whatever its id, so one under a claimed id on your own hardware (a self-hosted Kimchi gateway's `kimchi codex` setup) counts here; and the Codex collector keeps every rollout on the built-in `openai` provider, but for the models of one that a self-hosted `openai_base_url` served (see [Codex](#codex)). Two providers are claimed only for some models, and only those rows are left out: Ollama's cloud models (a `:cloud` or `-cloud` tag) run on Ollama's servers even through the local daemon, so they count under Ollama Cloud instead, and opencode's Antigravity plugin records a `google` provider with `antigravity-` models, which the Antigravity collector counts. A Codex rollout's prompts are the ones typed, and a subagent's or guardian's thread starts no session, read as the Codex collector reads them. Claude Code counts here while `ANTHROPIC_BASE_URL` is self-hosted (Ollama's `http://localhost:11434`, a LAN box), for every model but a Claude one, which a local gateway forwards on to Anthropic, and a cloud-tagged one, by the [Claude Code](#claude-code) rule; so do MiniMax Code replies on a custom provider whose `baseURL` is self-hosted, and, by the same rule, Kimi Code, Qwen Code, Hermes and Mistral Vibe requests whose recorded base URL is self-hosted, read by each one's own collector. There are no limits or balance.
@@ -442,15 +463,15 @@ edit `shell.json` directly):
 ```bash
 omarchy bar set omarchy.agents providers '{
   "claude": { "enabled": true },
-  "codex": { "enabled": false },
+  "codex": { "enabled": true },
   "fireworks": { "enabled": true },
-  "kimchi": { "enabled": true }
+  "kimchi": { "enabled": true },
+  "opencode-other": { "enabled": false },
+  "pi-other": { "enabled": true }
 }' --json
 ```
 
-`enabled` defaults to `true` for every discovered agent; set it to `false` to
-hide a subscription that is installed. Disabled agents are also skipped when
-the records regenerate.
+`enabled` defaults to `true` for every discovered agent. Set it to `false` to exclude a collector from the panel and skip it on refresh. The example omits only `opencode-other` history. You can disable `pi-other` independently. Neither setting disables OpenCode, Codex or Local.
 
 With `syncMode` on, every `*.json` snapshot in `syncDir` is merged, so today,
 the last 7 days, and the all-time totals cover every machine you code on —
@@ -459,6 +480,11 @@ per-account and are never merged. A record may declare `"scope": "account"`
 when its stats are account-global rather than machine-local (Fireworks'
 billing API); those merge by taking the widest value instead of summing, so
 the same account synced from two machines is not counted twice.
+
+Each machine uses its own date for Today. If a sender crosses midnight
+before its next collection, its previous counters stay with their date.
+Once the sender collects a new day, only the token total is available
+for the previous day, not its prompt, session or model breakdown.
 
 One caveat on "all-time": the Codex collector only reads native session files
 touched in the last 30 days, and Fireworks requests the last 30 days from its

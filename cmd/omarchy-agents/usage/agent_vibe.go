@@ -448,10 +448,12 @@ type vibeHarnessSnapshot struct {
 	complete bool
 }
 
-func VibeScanSources() []string {
+func VibeScanSources() []string { return vibeScanSources(nil) }
+
+func vibeScanSources(snap *SharedSnapshot) []string {
 	saveDir, prefix := vibeSessionLogging()
 	out := []string{homeDir(), saveDir, prefix, OpenCodeDB()}
-	return append(out, PiSessionRoots()...)
+	return append(out, snap.piSessionRoots()...)
 }
 
 func VibeHarnessMatch() map[string]any {
@@ -876,7 +878,7 @@ func vibeTierLabel() string {
 }
 
 func collectVibe(opts CollectOptions) map[string]any {
-	stats, _ := CachedScan("vibe", VibeScanSources(), ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("vibe", vibeScanSources(opts.Snapshot), ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
 		st := NewStats()
 		rows, complete := VibeHarnessRows(opts.Snapshot, "vibe")
 		for _, r := range rows {

@@ -61,6 +61,112 @@ assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a pl
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
 
+// A failed transcript refresh leaves an older, still useful record on disk.
+// Use the same record across midnight: its dated history stays, but the
+// display, sync snapshot and sync merge must not carry yesterday into today.
+let wallTime = new Date(2026, 0, 7, 23, 59)
+class FixtureDate extends Date {
+  constructor(...args) { super(...(args.length ? args : [wallTime])) }
+  static now() { return wallTime.getTime() }
+}
+const usageFunctions = mainSource.match(/^  function [^\n]*\{(?:[^\n]*\}$|\n[^]*?^  \})/gm).join('\n')
+const usageCalendar = new Function('Date', 'root', 'syncRevision', 'aggregateData', usageFunctions +
+  '\nreturn {displayProvider, providerSnapshot, aggregateSnapshots}')(FixtureDate, { syncEnabled: false }, 0, null)
+// Sync must not turn malformed local counters into valid usage.
+const mergedUsage = (...values) => usageCalendar.aggregateSnapshots(values.map((value, i) => ({
+  deviceId: 'fixture' + i,
+  providers: { demo: { todayTotalTokens: value, todayTokensByModel: { m: value }, modelUsage: { m: { inputTokens: value } } } }
+}))).providers.demo
+for (const invalid of [-2, '8', true, null, 4.5, Number.MAX_SAFE_INTEGER + 1]) {
+  const raw = {id: 'demo', todayTotalTokens: invalid}
+  assertDeepEqual([usageCalendar.providerSnapshot(raw).todayTotalTokens, usageCalendar.displayProvider(raw).todayTotalTokens],
+    [0, 0], 'the snapshot writer and the unsynced panel reject malformed totals before coercion')
+  const merged = mergedUsage(10, invalid)
+  assertDeepEqual([merged.todayTotalTokens, merged.todayTokensByModel.m, merged.modelUsage.m.inputTokens],
+    [10, 10, 10], 'bad synced counts cannot change a valid device total')
+  assertDeepEqual(mergedUsage(invalid).modelUsage, {}, 'invalid-only usage stays unknown rather than becoming zero')
+}
+assertEqual(mergedUsage(0).modelUsage.m.inputTokens, 0, 'a real zero survives sync')
+const unknownUsage = usageCalendar.aggregateSnapshots([{deviceId: 'fixture', providers: {
+  demo: {modelUsage: {empty: {}, corrupt: {outputTokens: '8'}}}
+}}]).providers.demo
+assertDeepEqual(unknownUsage.modelUsage, {}, 'sync cannot create recorded usage from empty or invalid model fields')
+const named = usageCalendar.aggregateSnapshots([{deviceId: 'test', providers: {
+  constructor: {modelUsage: {toString: {inputTokens: 3}}}
+}}]).providers
+assertEqual(named.constructor.modelUsage.toString.inputTokens, 3, 'provider and model ids are data, not object properties')
+
+// Local transcripts belong to one device. Use a distinct provider for
+// account usage replicated by two devices, including its exported scope.
+for (const id of ['opencode-other', 'pi-other', 'local', 'shared']) {
+  const recorded = {
+    id, ready: true, todayTotalTokens: 114, todayPrompts: 2, todaySessions: 1,
+    scope: id === 'shared' ? 'account' : 'device',
+    updatedAt: new Date(2026, 0, 8, 0, 1).toISOString(),
+    todayTokensByModel: { fixture: 114 }, totalPrompts: 2, totalSessions: 1, activeDays: 1,
+    recentDays: Array.from({ length: 7 }, (_, i) => ({date: '2026-01-0' + (i + 1), messageCount: i === 6 ? 114 : 0})),
+    modelUsage: { fixture: { inputTokens: 114 } }
+  }
+  wallTime = new Date(2026, 0, 7, 23, 59)
+  const sameDay = usageCalendar.displayProvider(recorded)
+  assertEqual(sameDay.todayTotalTokens, 114, id + ' shows the publication on its accounting day')
+  const exported = usageCalendar.providerSnapshot(recorded)
+  const snapshot = {deviceId: 'fixture', updatedAt: recorded.updatedAt, providers: { [id]: exported }}
+  assertEqual(exported.todayTotalTokens, 114, id + ' exports current-day usage')
+  assertEqual(usageCalendar.aggregateSnapshots([snapshot]).providers[id].todayTotalTokens, 114,
+    id + ' merges current-day usage')
+  wallTime = new Date(2026, 0, 8, 0, 1)
+  for (const [surface, data] of [
+    ['display', usageCalendar.displayProvider(recorded)],
+    ['outgoing snapshot', usageCalendar.providerSnapshot(recorded)],
+    ['synced view', usageCalendar.aggregateSnapshots([snapshot]).providers[id]]
+  ]) {
+    assertDeepEqual([data.todayTotalTokens, data.todayPrompts, data.todaySessions, data.todayTokensByModel],
+      [0, 0, 0, {}], id + ' ' + surface + ' does not relabel retained usage after midnight')
+    assert(data.recentDays.some(day => day.date === '2026-01-07' && day.messageCount === 114),
+      id + ' ' + surface + ' keeps the dated usage')
+    assertEqual(data.modelUsage.fixture.inputTokens, 114, id + ' ' + surface + ' keeps cumulative usage')
+  }
+
+  // A retained publication can cross midnight on the sender before it
+  // does on the receiver. Exercise the wire format, not a shared object.
+  const overnight = JSON.parse(JSON.stringify(usageCalendar.providerSnapshot(recorded)))
+  assert(!recorded.recentDays.at(-1).counters, id + ' leaves the collector record unchanged')
+  const sentAfterMidnight = {deviceId: 'east', providers: { [id]: overnight }}
+  const readCounters = sources => {
+    const stats = usageCalendar.aggregateSnapshots(sources).providers[id]
+    return [stats.todayTotalTokens, stats.todayPrompts, stats.todaySessions, stats.todayTokensByModel,
+      stats.recentDays.find(day => day.date === '2026-01-07').messageCount, stats.modelUsage.fixture.inputTokens]
+  }
+  assertDeepEqual(readCounters([sentAfterMidnight]), [0, 0, 0, {}, 114, 114],
+    id + ' keeps yesterday out of today past midnight')
+  wallTime = new Date(2026, 0, 7, 23, 59)
+  assertDeepEqual(readCounters([sentAfterMidnight]), [114, 2, 1, { fixture: 114 }, 114, 114],
+    id + ' keeps current counters in an earlier time zone')
+  const combined = readCounters([sentAfterMidnight, snapshot])
+  if (recorded.scope === 'account')
+    assertDeepEqual(combined, [114, 2, 1, { fixture: 114 }, 114, 114], 'replicated account snapshots never add a second copy')
+  else
+    assertDeepEqual(combined, [228, 4, 2, { fixture: 228 }, 228, 228], id + ' mixed device snapshots contribute exactly once')
+  // After the next successful collection, the older day only has tokens.
+  // Don't borrow the newer day's prompt, session or model breakdown.
+  wallTime = new Date(2026, 0, 8, 0, 1)
+  const refreshed = usageCalendar.providerSnapshot({
+    ...recorded, todayTotalTokens: 7, todayPrompts: 1, todayTokensByModel: { fixture: 7 },
+    recentDays: recorded.recentDays.slice(1).concat({date: '2026-01-08', messageCount: 7}),
+    modelUsage: {fixture: {inputTokens: 121}}
+  })
+  const nextDay = {deviceId: 'east', providers: { [id]: JSON.parse(JSON.stringify(refreshed)) }}
+  assertDeepEqual(readCounters([nextDay]), [7, 1, 1, { fixture: 7 }, 114, 121],
+    id + ' shows the new counters on their own day')
+  wallTime = new Date(2026, 0, 7, 23, 59)
+  assertDeepEqual(readCounters([nextDay]), [114, 0, 0, {}, 114, 121],
+    id + ' keeps only dated tokens from a newer publication')
+  wallTime = new Date(2026, 0, 8, 0, 1)
+  assertDeepEqual(readCounters([sentAfterMidnight]), [0, 0, 0, {}, 114, 114],
+    id + ' rolls over on the receiving device date')
+}
+
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
@@ -173,6 +279,19 @@ panelProviders = orderedProviders([{providerId: 'claude', lineId: 'claude/main'}
 assertDeepEqual(panelProviders.map(lineId), ['codex', 'claude/main', 'claude/work'], 'account lines keep the place saved for their agent')
 moveProvider('claude/work', 0)
 assertDeepEqual(JSON.parse(saved).slice(0, 3), ['claude/work', 'codex', 'claude/main'], 'an account line moves on its own')
+
+// The first saved position wins; ids not in the order retain arrival order.
+const savedIds = ['constructor', 'a', 'b', 'constructor', 'a/work', '__proto__']
+let reads = 0
+providerOrder = new Proxy(savedIds, {get(values, key) {
+  if (/^[0-9]+$/.test(key)) reads++
+  return values[key]
+}})
+const incoming = ['other', 'b', 'a/work', '__proto__', 'a/main', 'constructor', 'new']
+const ordered = orderedProviders(incoming.map(id => ({providerId: id.split('/')[0], lineId: id})))
+assertDeepEqual(ordered.map(lineId), ['constructor', 'a/main', 'b', 'a/work', '__proto__', 'other', 'new'],
+  'rank by line, fall back to provider, and handle object property names and repeated saved ids')
+assert(reads <= savedIds.length, 'read the saved order at most once, not on each comparison')
 JS
 
 # Exercise the panel's drag lifecycle with Elsewhen's real variable-height math.

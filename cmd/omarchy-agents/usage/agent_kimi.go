@@ -864,7 +864,7 @@ func KimiHarnessRows(snap *SharedSnapshot, owner string) ([]UsageRow, bool) {
 func collectKimi(opts CollectOptions) map[string]any {
 	credDir := kimiCredentialsDir()
 	credPath := filepath.Join(credDir, "kimi-code.json")
-	sources := append([]string{kimiCodeHome()}, PiSessionRoots()...)
+	sources := append([]string{kimiCodeHome()}, opts.Snapshot.piSessionRoots()...)
 	sources = append(sources, OpenCodeDB())
 	sources = append(sources, RoutedSources()...)
 	match := RoutedMatch()
@@ -872,7 +872,7 @@ func collectKimi(opts CollectOptions) map[string]any {
 		match[k] = v
 	}
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	stats, _ := CachedScan("kimi", sources, maxAge, func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("kimi", sources, maxAge, func() (map[string]any, bool) {
 		st := NewStats()
 		codeRows, codeOK := KimiHarnessRows(opts.Snapshot, "kimi")
 		for _, r := range codeRows {

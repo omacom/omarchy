@@ -266,7 +266,7 @@ func minimaxFetchQuota(apiKey, baseURL string) (map[string]any, *minimaxErr) {
 
 func collectMiniMax(opts CollectOptions) map[string]any {
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	stats, _ := CachedScan("minimax", sharedStoreSources(), maxAge, func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("minimax", opts.Snapshot.sharedStoreSources(), maxAge, func() (map[string]any, bool) {
 		st := NewStats()
 		def := func(m string) string { return cmp.Or(m, "minimax") }
 		routedRows, routedOK := ScanRouted(opts.Snapshot, "minimax", maxAge > 0)

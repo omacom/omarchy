@@ -211,8 +211,8 @@ func opencodeProbeLimits(cred opencodeCredential) map[string]any {
 }
 
 func collectOpenCode(opts CollectOptions) map[string]any {
-	sources := append([]string{OpenCodeDB()}, PiSessionRoots()...)
-	stats, _ := CachedScan("opencode", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
+	sources := append([]string{OpenCodeDB()}, opts.Snapshot.piSessionRoots()...)
+	stats, _ := opts.cachedScan("opencode", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
 		st := NewStats()
 		accept := func(provider, model string, entry map[string]any) bool { return opencodeProviderSet[provider] }
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)

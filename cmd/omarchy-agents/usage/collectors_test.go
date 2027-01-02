@@ -509,7 +509,7 @@ func TestRunUpdateConcurrentAllBuiltins(t *testing.T) {
 		}},
 	})
 
-	// Run all 23 built-in collectors concurrently under -race with empty OMARCHY_PATH.
+	// Run all built-in collectors concurrently under -race with empty OMARCHY_PATH.
 	t.Setenv("OMARCHY_PATH", "")
 	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
 		return nil, errors.New("offline")
@@ -759,11 +759,11 @@ func TestRunUpdateRecoversPanickingCollector(t *testing.T) {
 
 	origOpenRouter := Agents["openrouter"]
 	origLocal := Agents["local"]
-	origClaude := Agents["claude"]
+	origGrok := Agents["grok"]
 	t.Cleanup(func() {
 		Agents["openrouter"] = origOpenRouter
 		Agents["local"] = origLocal
-		Agents["claude"] = origClaude
+		Agents["grok"] = origGrok
 	})
 
 	Agents["openrouter"] = func(opts CollectOptions) (map[string]any, error) {
@@ -775,17 +775,20 @@ func TestRunUpdateRecoversPanickingCollector(t *testing.T) {
 		})
 		return nil, nil
 	}
-	Agents["claude"] = func(opts CollectOptions) (map[string]any, error) {
-		return BaseRecord("claude", "Claude", map[string]any{"ready": true}), nil
+	Agents["grok"] = func(opts CollectOptions) (map[string]any, error) {
+		return BaseRecord("grok", "Grok", map[string]any{"ready": true}), nil
 	}
 
-	rc := RunUpdate([]string{"--force", "openrouter", "local", "claude"}, nil)
+	rc := RunUpdate([]string{"--force", "openrouter", "local", "claude", "grok"}, nil)
 	if rc == 0 {
 		t.Fatalf("expected non-zero exit when a collector panics, got %d", rc)
 	}
 	usageDir := filepath.Join(home, ".local", "state", "omarchy", "agents", "usage")
-	if cl := ReadJSON(filepath.Join(usageDir, "claude.json")); Str(cl["id"]) != "claude" || cl["ready"] != true {
-		t.Fatalf("healthy collector claude.json was not written after sibling panic: %#v", cl)
+	if cl := ReadJSON(filepath.Join(usageDir, "grok.json")); Str(cl["id"]) != "grok" || cl["ready"] != true {
+		t.Fatalf("healthy collector grok.json was not written after sibling panic: %#v", cl)
+	}
+	if _, err := os.Stat(filepath.Join(usageDir, "claude.json")); !os.IsNotExist(err) {
+		t.Fatal("selected transcript peer advanced despite sibling panic")
 	}
 	if _, err := os.Stat(filepath.Join(usageDir, "openrouter.json")); err == nil {
 		t.Fatal("panicking collector openrouter.json should not have been written")

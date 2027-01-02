@@ -6,7 +6,7 @@
 # collector's own test checks its own filter; this one runs every collector
 # against one machine holding usage on every provider any of them claims, and
 # checks the filters add up to a partition: each provider counted by exactly
-# one collector, an unclaimed provider by none, and no copy counted twice.
+# one collector on the supported routes, and no copy counted twice.
 # Every collector reads those shared sources the same way, so the fixture
 # also holds each case where the copies once drifted: forks, compactions, a
 # relocated opencode database, a moved pi tree, and a root nested in another.
@@ -79,6 +79,36 @@ run_collector() {
   echo "$status" >"$out.status"
 }
 
+# A migrated compaction has spend but no prompt or native Claude transcript.
+compact_home="$WORK/compact-only"
+mkdir -p "$compact_home"/{.cache,.run,.local/share/opencode}
+python3 - "$compact_home/.local/share/opencode/opencode.db" <<'PY'
+import json, sqlite3, sys, time
+now = int(time.time() * 1000)
+with sqlite3.connect(sys.argv[1]) as db:
+  db.execute("CREATE TABLE message (id text PRIMARY KEY, session_id text, data text)")
+  db.execute("CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, time_created integer, data text)")
+  data = {"time": {"created": now}, "tokens": {"input": 37}}
+  legacy = dict(data, role="assistant", providerID="ollama", modelID="old")
+  migrated = dict(data, model={"providerID": "anthropic", "id": "claude-sonnet-4-5"})
+  db.execute("INSERT INTO message VALUES ('copy', 'session', ?)", (json.dumps(legacy),))
+  db.execute("INSERT INTO session_message VALUES ('copy', 'session', 'compaction', ?, ?)", (now, json.dumps(migrated)))
+PY
+for id in claude local; do
+  run_collector "$compact_home" "$id" "$WORK/compact-$id"
+  [[ $(<"$WORK/compact-$id.status") == 0 ]] || fail "read compaction with $id" "$(<"$WORK/compact-$id.err")"
+done
+compact_counts=$(python3 - "$WORK/compact-claude.json" "$WORK/compact-local.json" <<'PY'
+import json, sys
+for path in sys.argv[1:]:
+  with open(path) as f:
+    row = json.load(f)
+  print(row["todayTotalTokens"], row["totalPrompts"], sum(m["inputTokens"] for m in row["modelUsage"].values()))
+PY
+)
+[[ $compact_counts == $'37 0 37\n0 0 0' ]] || fail "only Claude owns the migrated compaction, without a prompt" "$compact_counts"
+pass "only Claude owns the migrated compaction, without a prompt"
+
 # Runs every collector against one home, in parallel, into a results dir.
 run_all() {
   local home="$1" results="$2" id
@@ -142,15 +172,18 @@ cells_path = Path(sys.argv[2])
 # (provider, model stem, api, owner on pi/omp, owner on opencode). An owner of
 # None means nobody may count it; "-" means the harness never records it.
 #
-# - pi's `openai` is an OpenAI API key, which no collector bills; opencode's
-#   `openai` is the ChatGPT sign-in the Codex collector reads.
+# - pi's regular `openai` API counts in the pi/omp fallback, not under
+#   Codex's subscription. OpenCode's `openai` keeps its existing owner.
 # - pi records an Antigravity sign-in as `google-antigravity`; opencode's
 #   Antigravity plugin records a `google` provider (`google`, `google-vertex`)
 #   with an `antigravity-` model.
 PROVIDERS = [
   ("anthropic", "claude-pt", "", "claude", "claude"),
+  ("anthropic", "claude-pt", "openai-codex-responses", "codex", "-"),
+  ("zai", "glm-pt", "openai-codex-responses", "codex", "-"),
   ("openai-codex", "gpt-pt", "openai-codex-responses", "codex", "-"),
   ("openai", "gpt-pt", "openai-codex-responses", "codex", "-"),
+  ("openai", "gpt-api-pt", "openai-responses", "pi-other", "-"),
   ("openai", "gpt-pt", "", "-", "codex"),
   ("opencode", "zen-pt", "", "opencode", "opencode"),
   ("opencode-go", "go-pt", "", "opencode", "opencode"),
@@ -170,6 +203,10 @@ PROVIDERS = [
   ("google-antigravity", "antigravity-pt", "", "agy", "-"),
   ("google", "antigravity-pt", "", "-", "agy"),
   ("google-vertex", "antigravity-pt", "", "-", "agy"),
+  ("google", "gemini-api-pt", "", "-", "opencode-other"),
+  ("amazon-bedrock", "bedrock-pt", "", "-", "opencode-other"),
+  ("fireworks-ai", "fireworks-pt", "", "-", None),
+  ("omarchy-local-peer", "peer-pt", "", "-", "local"),
   ("devin", "devin-pt", "", "devin", "devin"),
   ("synthetic", "synthetic-pt", "", "synthetic", "synthetic"),
   ("mistral", "devstral-pt", "", "vibe", "vibe"),
@@ -185,12 +222,18 @@ PROVIDERS = [
   ("kimi-coding", "kimi-pt", "", "kimi", "kimi"),
   ("kimi-code-plan-global", "kimi-pt", "", "kimi", "kimi"),
   ("kimi-code-plan-cn", "kimi-pt", "", "kimi", "kimi"),
-  # Moonshot's pay-as-you-go API counts under Kimi, as Claude Code's turns
-  # to it do; Alibaba's pay-as-you-go keys carry no plan.
-  ("alibaba", "qwen-pt", "", None, None),
+  # Moonshot keeps its dedicated collector; Alibaba's pay-as-you-go API
+  # carries no plan, so its transcript tokens count in the fallbacks.
+  ("alibaba", "qwen-pt", "", "pi-other", "opencode-other"),
   ("moonshotai", "kimi-pt", "", "kimi", "kimi"),
   ("moonshotai-cn", "kimi-pt", "", "kimi", "kimi"),
-  ("acme-unclaimed", "acme-pt", "", None, None),
+  ("acme-unclaimed", "acme-pt", "", "pi-other", "opencode-other"),
+  ("Anthropic", "case-pt", "", "pi-other", "opencode-other"),
+  # These three collectors already accept differently cased provider IDs.
+  # They must not also be counted by either fallback.
+  ("ZAI", "glm-pt", "", "zai", "zai"),
+  ("ALIBABA-TOKEN-PLAN", "qwen-pt", "", "qwen", "qwen"),
+  ("KIMCHI-DEV/bridge", "kimchi-pt", "", "kimchi", "kimchi"),
 ]
 
 PI_SOURCES = [
@@ -290,6 +333,32 @@ for source, directory in PI_SOURCES:
     for line in lines[source]:
       handle.write(json.dumps(line) + "\n")
 
+# File discovery must also reach these replies without a lower-case row or
+# model switch in the same file. Otherwise a reservation drops them entirely.
+for s, (source, directory) in enumerate(PI_SOURCES[:2], 1):
+  for p, (provider, stem, owner) in enumerate((
+    ("ZAI", "glm-pt", "zai"),
+    ("ALIBABA-TOKEN-PLAN", "qwen-pt", "qwen"),
+    ("KIMCHI-DEV/bridge", "kimchi-pt", "kimchi"),
+  ), 1):
+    # A Codex API reply names the sign-in route even with a plan provider.
+    for api in ("", "openai-codex-responses"):
+      tag = f"zq{len(cells):03d}"
+      tokens = 100 * p + s
+      reply = {"type": "message", "id": f"{source}-{tag}", "timestamp": stamp, "message": {
+        "role": "assistant", "provider": provider, "model": model_for(stem, tag), "usage": {"input": tokens},
+      }}
+      if api:
+        reply["message"]["api"] = api
+      (directory / f"case-{tag}.jsonl").write_text(json.dumps(reply) + "\n")
+      # A resumed copy is still the original Codex reply. Keep it isolated
+      # from lowercase providers, and don't create a second expected cell.
+      if api and owner == "kimchi":
+        copy_dir = home / ".config/kimchi/harness/sessions/resumed"
+        copy_dir.mkdir(parents=True, exist_ok=True)
+        (copy_dir / f"case-{tag}.jsonl").write_text(json.dumps(reply) + "\n")
+      cells.append({"tag": tag, "provider": provider, "api": api, "source": source, "tokens": tokens, "owner": "codex" if api else owner})
+
 # A fork of the default pi session, in another project: its parent's lines
 # again, under the same ids and timestamps.
 fork = home / ".pi/agent/sessions/forked"
@@ -386,6 +455,17 @@ for n, (provider, stem, owner) in enumerate([
 kimchi_sessions = home / ".config/kimchi/harness/sessions/--home-me--"
 kimchi_sessions.mkdir(parents=True)
 (kimchi_sessions / "session.jsonl").write_text("".join(json.dumps(line) + "\n" for line in kimchi_lines))
+
+# Codex does not read the harness itself. A reply found only there must not
+# disappear merely because it uses the same API and provider as the copies.
+tag = f"zq{len(cells):03d}"
+single = {"type": "message", "id": "harness-only", "timestamp": stamp, "message": {
+  "role": "assistant", "provider": "KIMCHI-DEV/bridge", "model": model_for("kimchi-pt", tag),
+  "api": "openai-codex-responses", "usage": {"input": 307},
+}}
+(kimchi_sessions / "only.jsonl").write_text(json.dumps(single) + "\n")
+cells.append({"tag": tag, "provider": "KIMCHI-DEV/bridge", "api": "openai-codex-responses",
+              "source": "kimchi-harness", "tokens": 307, "owner": "kimchi"})
 
 # MiniMax Code sessions, one per route, and the custom providers its
 # config.yaml declares: its own routes are MiniMax's, a custom provider
@@ -514,7 +594,7 @@ import sys
 from datetime import datetime, timezone
 
 cells = json.load(open(sys.argv[1]))
-providers = sorted({cell["provider"] for cell in cells if cell["owner"] and cell["owner"] != "local"} | {"fireworks", "fireworks-ai"})
+providers = sorted({cell["provider"] for cell in cells if cell["owner"] not in (None, "local", "opencode-other", "pi-other")} | {"fireworks", "fireworks-ai"})
 json.dump({"providers": providers}, open(sys.argv[2], "w"))
 stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 with open(sys.argv[3], "w") as handle:
@@ -776,15 +856,18 @@ for cid in collectors:
       changed.append(f"{cell['provider']} via {cell['source']} ({tag}) {before.get(tag, 0)} -> {per_tag.get(tag, 0)}")
   report("opencode-db-env", not changed, f"{cid}: {'; '.join(changed)}" if changed else cid)
 
-# 4. A local.json naming every claimed provider.
+# 4. A local.json naming every claimed provider. Only ordinary Gemini API
+# replies may move to local when google is configured; Antigravity's stay out.
 record, error = load("configured-local")
 if record is None:
   report("local-config", False, f"local: {error}")
 else:
   per_tag, strays = counted(record)
-  leaked = sorted({f"{cells[tag]['provider']}" for tag in per_tag if cells[tag]["owner"] != "local"} |
+  expected = {tag: cell["tokens"] for tag, cell in cells.items()
+              if cell["owner"] == "local" or (cell["provider"] == "google" and cell["owner"] == "opencode-other")}
+  leaked = sorted({cells[tag]["provider"] for tag in per_tag if tag not in expected} |
                   {stray.partition("-account-pt=")[0] for stray in strays if "-account-pt=" in stray})
-  missed = sorted({cells[tag]["provider"] + " via " + cells[tag]["source"] for tag in cells if cells[tag]["owner"] == "local" and tag not in per_tag})
+  missed = sorted({cells[tag]["provider"] + " via " + cells[tag]["source"] for tag, tokens in expected.items() if per_tag.get(tag) != tokens})
   problems = ([f"counts claimed providers it was configured with: {', '.join(leaked)}"] if leaked else []) + \
              ([f"missed {', '.join(missed)}"] if missed else [])
   report("local-config", not problems, f"local: {'; '.join(problems)}" if problems else "local")
@@ -1178,11 +1261,9 @@ fi
 
 # ------------------------------------------------- local.json and claimed ids
 
-# The local collector drops every id another collector claims from what
-# local.json names (CLAIMED_PROVIDERS), so the claimer counts its rows and
-# local never does. That list is kept by hand: each collector's own provider
-# ids (its PROVIDERS, PROVIDER or NATIVE_PROVIDER, the exact id in its pi/omp
-# pattern and its opencode prefilter) must all be in it.
+# Every dedicated provider id must appear in the shared reservations. The
+# fixture above and the updater test check which store each reservation
+# applies to; this inventory also catches new IDs not yet in a fixture.
 claimed_report=$(python3 - "$ROOT" <<'PY'
 import re
 import sys
@@ -1190,19 +1271,26 @@ from pathlib import Path
 
 usage_dir = Path(sys.argv[1]) / "cmd" / "omarchy-agents" / "usage"
 local_src = (usage_dir / "agent_local.go").read_text()
-block = re.search(r"var ClaimedProviders = map\[string\]bool\{(.*?)\}", local_src, re.S)
-claimed = set(re.findall(r'"([a-z0-9-]+)"\s*:\s*true', block.group(1))) if block else set()
-missing = [] if claimed else ["ClaimedProviders is not found in agent_local.go"]
+block = re.search(r"var ClaimedProviders = func\(\).*?\n\}\(\)", local_src, re.S)
+assert block, "ClaimedProviders is not found in agent_local.go"
+claimed = set(re.findall(r'"([a-z0-9-]+)"\s*:\s*true', block.group()))
+# The Go initializer copies shared provider sets rather than repeating their ids.
+copied = re.search(r'range \[\]map\[string\]bool\{([^}]+)\}', block.group())
+shared = {name.strip() for name in copied.group(1).split(",")} if copied else set()
+missing = []
 for path in sorted(usage_dir.glob("agent_*.go")):
   cid = path.stem.removeprefix("agent_")
   if cid == "local":
     continue
   src = path.read_text()
   ids = set()
-  for m in re.finditer(r'var (\w*Providers?)\s*=\s*map\[string\]bool\{(.*?)\}', src, re.S):
+  for m in re.finditer(r'\b(\w*Provider(?:s|Set)?)\s*=\s*map\[string\]bool\{(.*?)\}', src, re.S):
     if "DSH" in m.group(1):
       continue
-    ids.update(re.findall(r'"([a-z0-9-]+)"\s*:\s*true', m.group(2)))
+    members = set(re.findall(r'"([a-z0-9-]+)"\s*:\s*true', m.group(2)))
+    if m.group(1) in shared:
+      claimed.update(members)
+    ids.update(members)
   for m in re.finditer(r'ScanOpenCode\([^,]+,\s*func\([^)]*\)\s*bool\s*\{(.*?)\}', src, re.S):
     if cid == "ollama":
       continue
@@ -2004,8 +2092,8 @@ import sys
 from pathlib import Path
 
 results = Path(sys.argv[1])
-# Every zqkNN row once, under kimchi, and zqk00 under nobody: seven pi-format
-# sessions, opencode's, Claude Code's and Codex's, one prompt per reply.
+# Every gateway row once under kimchi. The similarly named pi provider is
+# not the Kimchi gateway, so only the transcript fallback counts it.
 expected = {f"zqk{n:02d}": 100 + n for n in range(1, 14)}
 seen = {}
 for cid in sys.argv[2:]:
@@ -2018,12 +2106,12 @@ for cid in sys.argv[2:]:
     tag = re.search(r"zqk\d\d", model)
     if tag:
       seen.setdefault(tag.group(0), []).append((cid, tokens))
-  if cid != "kimchi" and record.get("todayPrompts"):
-    print(f"{cid} counted {record['todayPrompts']} of Kimchi's prompts")
-  if cid == "kimchi" and (record.get("todayPrompts"), record.get("todaySessions")) != (13, 9):
-    print(f"kimchi: prompts and sessions {(record.get('todayPrompts'), record.get('todaySessions'))}, expected (13, 9)")
-for tag in sorted(set(expected) | set(seen)):
-  want = [("kimchi", expected[tag])] if tag in expected else []
+  want_counts = {"kimchi": (13, 9), "pi-other": (1, 1)}.get(cid, (0, 0))
+  counts = (record.get("todayPrompts"), record.get("todaySessions"))
+  if counts != want_counts and (cid in ("kimchi", "pi-other") or counts[0]):
+    print(f"{cid}: prompts and sessions {counts}, expected {want_counts}")
+for tag in sorted(set(expected) | set(seen) | {"zqk00"}):
+  want = [("pi-other", 999)] if tag == "zqk00" else [("kimchi", expected[tag])] if tag in expected else []
   if seen.get(tag, []) != want:
     print(f"{tag}: counted {seen.get(tag, [])}, expected {want}")
 PY

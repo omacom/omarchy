@@ -838,13 +838,10 @@ func codexCollectLimits(home string, force, primary bool) map[string]any {
 
 func collectCodex(opts CollectOptions) map[string]any {
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	sources := append([]string{homeDir(), CodexHome(), OpenCodeDB()}, PiSessionRoots()...)
-	stats, _ := CachedScan("codex", sources, maxAge, func() (map[string]any, bool) {
+	sources := append([]string{homeDir(), CodexHome(), OpenCodeDB()}, opts.Snapshot.piSessionRoots()...)
+	stats, _ := opts.cachedScan("codex", sources, maxAge, func() (map[string]any, bool) {
 		st := NewStats()
-		piAccept := func(provider, model string, entry map[string]any) bool {
-			return provider == "openai-codex" || strings.HasPrefix(Str(entry["api"]), "openai-codex")
-		}
-		piRows, piOK := ScanPiSessions(opts.Snapshot, piAccept, nil)
+		piRows, piOK := scanPiSessions(opts.Snapshot, piCodexReply, nil, true)
 		for _, r := range piRows {
 			m := r.Model
 			if m == "" {

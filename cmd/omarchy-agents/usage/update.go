@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +28,7 @@ type CollectOptions struct {
 	APIBaseURL   string
 	CopilotHome  string
 	Snapshot     *SharedSnapshot
+	scanErr      *error
 }
 
 // CollectorFunc collects usage and limits for one agent.
@@ -42,32 +42,34 @@ func wrapCollector(fn func(CollectOptions) map[string]any) CollectorFunc {
 
 // Agents maps every built-in agent name to its collector function.
 var Agents = map[string]CollectorFunc{
-	"agy":        collectAgy,
-	"claude":     collectClaude,
-	"codex":      wrapCollector(collectCodex),
-	"copilot":    wrapCollector(collectCopilot),
-	"cursor":     wrapCollector(collectCursor),
-	"deepseek":   wrapCollector(collectDeepSeek),
-	"devin":      wrapCollector(collectDevin),
-	"fireworks":  wrapCollector(collectFireworks),
-	"grok":       wrapCollector(collectGrok),
-	"grokbot":    wrapCollector(collectGrokBot),
-	"hermes":     wrapCollector(collectHermes),
-	"kimchi":     wrapCollector(collectKimchi),
-	"kimi":       wrapCollector(collectKimi),
-	"local":      wrapCollector(collectLocal),
-	"minimax":    wrapCollector(collectMiniMax),
-	"muse":       wrapCollector(collectMuse),
-	"ollama":     wrapCollector(collectOllama),
-	"opencode":   wrapCollector(collectOpenCode),
-	"openrouter": wrapCollector(collectOpenRouter),
-	"qwen":       wrapCollector(collectQwen),
-	"synthetic":  wrapCollector(collectSynthetic),
-	"vibe":       wrapCollector(collectVibe),
-	"zai":        wrapCollector(collectZai),
+	"agy":            collectAgy,
+	"claude":         collectClaude,
+	"codex":          wrapCollector(collectCodex),
+	"copilot":        wrapCollector(collectCopilot),
+	"cursor":         wrapCollector(collectCursor),
+	"deepseek":       wrapCollector(collectDeepSeek),
+	"devin":          wrapCollector(collectDevin),
+	"fireworks":      wrapCollector(collectFireworks),
+	"grok":           wrapCollector(collectGrok),
+	"grokbot":        wrapCollector(collectGrokBot),
+	"hermes":         wrapCollector(collectHermes),
+	"kimchi":         wrapCollector(collectKimchi),
+	"kimi":           wrapCollector(collectKimi),
+	"local":          collectLocal,
+	"minimax":        wrapCollector(collectMiniMax),
+	"muse":           wrapCollector(collectMuse),
+	"ollama":         wrapCollector(collectOllama),
+	"opencode":       wrapCollector(collectOpenCode),
+	"opencode-other": collectOther("opencode-other", "OpenCode (other providers)"),
+	"pi-other":       collectOther("pi-other", "Pi and omp (other providers)"),
+	"openrouter":     wrapCollector(collectOpenRouter),
+	"qwen":           wrapCollector(collectQwen),
+	"synthetic":      wrapCollector(collectSynthetic),
+	"vibe":           wrapCollector(collectVibe),
+	"zai":            wrapCollector(collectZai),
 }
 
-// AgentNames lists all 23 built-in agents in alphabetical order (derived from Agents).
+// AgentNames lists all built-in agents in alphabetical order (derived from Agents).
 var AgentNames = func() []string {
 	names := make([]string, 0, len(Agents))
 	for name := range Agents {
@@ -89,7 +91,18 @@ func Collect(agent string, opts CollectOptions) (map[string]any, error) {
 	if !ok {
 		return nil, fmt.Errorf("unknown agent: %s", agent)
 	}
-	return fn(opts)
+	if opts.Snapshot == nil {
+		opts.Snapshot = NewSharedSnapshot(opts.Force)
+	}
+	var scanErr error
+	if opts.Snapshot.expectedRoutes != nil {
+		opts.scanErr = &scanErr
+	}
+	record, err := fn(opts)
+	if err == nil && scanErr != nil {
+		return nil, scanErr
+	}
+	return record, err
 }
 
 // ParseCollectArgs parses CLI flags for omarchy-agent-usage-<agent>.
@@ -198,7 +211,7 @@ func RunCollect(agent string, args []string) int {
 		fmt.Fprintf(os.Stderr, "omarchy-agent-usage-%s: %v\n", agent, err)
 		return 2
 	}
-	rec, err := Agents[agent](opts)
+	rec, err := Collect(agent, opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "omarchy-agent-usage-%s: %v\n", agent, err)
 		return 1
@@ -344,9 +357,9 @@ func invokeAccountState(args []string, inProcess func([]string) int) {
 }
 
 // RunUpdate implements omarchy-agent-usage-update.
-// Built-in collectors share a single in-memory SharedSnapshot and run concurrently
-// in goroutines; external executable scripts in $OMARCHY_PATH/bin run as idle-priority
-// subprocesses capped at 2 concurrent jobs.
+// Independent collectors and the coordinated transcript readers run concurrently,
+// each batch with its own SharedSnapshot. External scripts in $OMARCHY_PATH/bin
+// run as idle-priority subprocesses, at most two at a time.
 func RunUpdate(args []string, runAccountState func([]string) int) int {
 	usageDir := filepath.Join(StateHome(), "omarchy", "agents", "usage")
 	if err := os.MkdirAll(usageDir, 0o755); err != nil {
@@ -411,147 +424,23 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 		_ = os.Setenv("OMARCHY_AGENT_USAGE_REFRESH_AT", refreshAt)
 	}
 
-	type externalTarget struct {
-		agent string
-		path  string
-	}
-	var builtinTargets []string
-	var externalTargets []externalTarget
-
-	if idleWorker {
-		for _, agent := range only {
-			if Agents[agent] != nil && !excluded[agent] {
-				builtinTargets = append(builtinTargets, agent)
+	// Keep the whole publication group in one process, even if an installed
+	// wrapper has been replaced by a custom collector. The parent alone runs
+	// account refresh and alerts at normal priority.
+	var failed bool
+	exe, err := os.Executable()
+	if !idleWorker && !updateRunInProcess && err == nil && !strings.HasSuffix(filepath.Base(exe), ".test") {
+		if err := runIdleBuiltinWorker(exe, args); err != nil {
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) {
+				fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %v\n", err)
 			}
-		}
-	} else if omarchyPath := os.Getenv("OMARCHY_PATH"); omarchyPath != "" {
-		binDir := filepath.Join(omarchyPath, "bin")
-		if entries, err := os.ReadDir(binDir); err == nil {
-			for _, e := range entries {
-				name := e.Name()
-				if !strings.HasPrefix(name, "omarchy-agent-usage-") || name == "omarchy-agent-usage-update" {
-					continue
-				}
-				fullPath := filepath.Join(binDir, name)
-				info, err := os.Stat(fullPath)
-				if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
-					continue
-				}
-				agent := strings.TrimPrefix(name, "omarchy-agent-usage-")
-				if !wanted(agent) {
-					continue
-				}
-				if Agents[agent] != nil && (isSelfExecutable(fullPath) || isCoreWrapper(fullPath, "usage collect "+agent)) {
-					builtinTargets = append(builtinTargets, agent)
-				} else {
-					externalTargets = append(externalTargets, externalTarget{agent: agent, path: fullPath})
-				}
-			}
+			failed = true
 		}
 	} else {
-		for _, agent := range AgentNames {
-			if wanted(agent) {
-				builtinTargets = append(builtinTargets, agent)
-			}
-		}
+		targets := usageTargets(wanted, excluded)
+		failed = !runUsageTargets(usageDir, targets, flags, CollectOptions{Force: force, LimitsOnly: limitsOnly}, idleWorker)
 	}
-
-	var failed atomic.Bool
-	var wg sync.WaitGroup
-
-	// Built-in Go collectors: when invoked outside go test, run all built-ins
-	// in a single SCHED_IDLE + IOPRIO_CLASS_IDLE child process with GOMAXPROCS=2
-	// so Go GC workers and every child subprocess (sqlite3, agy, codex, gh, zstd)
-	// inherit idle priority while keeping the parent and post-update alerts at
-	// normal SCHED_OTHER priority.
-	if len(builtinTargets) > 0 {
-		runInProcess := idleWorker || updateRunInProcess
-		if !runInProcess {
-			if exe, err := os.Executable(); err == nil && !strings.HasSuffix(filepath.Base(exe), ".test") {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					if err := runIdleBuiltinWorker(exe, flags, builtinTargets); err != nil {
-						var exitErr *exec.ExitError
-						if !errors.As(err, &exitErr) {
-							fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %v\n", err)
-						}
-						failed.Store(true)
-					}
-				}()
-			} else {
-				runInProcess = true
-			}
-		}
-		if runInProcess {
-			snap := newUpdateSnapshot(force)
-			snap.idleProcess = idleWorker
-			snap.preferCodexNative = slices.Contains(builtinTargets, "codex")
-			builtinSem := make(chan struct{}, 6)
-			for _, agent := range builtinTargets {
-				wg.Add(1)
-				go func(agent string) {
-					defer wg.Done()
-					builtinSem <- struct{}{}
-					defer func() { <-builtinSem }()
-					defer func() {
-						if r := recover(); r != nil {
-							fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector panicked: %v\n", agent, r)
-							failed.Store(true)
-						}
-					}()
-					opts := CollectOptions{
-						Force:      force,
-						LimitsOnly: limitsOnly,
-						Snapshot:   snap,
-					}
-					rec, err := Agents[agent](opts)
-					if err != nil {
-						fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", agent)
-						failed.Store(true)
-						return
-					}
-					raw, err := MarshalRecord(rec)
-					if err != nil || !isValidRecordJSON(raw) {
-						fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", agent)
-						failed.Store(true)
-						return
-					}
-					if err := writeAtomicUsageFile(usageDir, agent, raw); err != nil {
-						fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", agent)
-						failed.Store(true)
-						return
-					}
-				}(agent)
-			}
-		}
-	}
-
-	// External collectors in $OMARCHY_PATH/bin: preserve 2-job pool & idle priority.
-	if len(externalTargets) > 0 {
-		sem := make(chan struct{}, 2)
-		for _, target := range externalTargets {
-			wg.Add(1)
-			go func(t externalTarget) {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-				out, err := runExternalCollector(t.path, flags)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", t.agent)
-					failed.Store(true)
-					return
-				}
-				if err := writeAtomicUsageFile(usageDir, t.agent, out); err != nil {
-					fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", t.agent)
-					failed.Store(true)
-					return
-				}
-			}(target)
-		}
-	}
-
-	wg.Wait()
 
 	if !idleWorker {
 		// Fresh limits are when an account near a limit gets announced (normal priority).
@@ -564,17 +453,139 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 		}
 	}
 
-	if failed.Load() {
+	if failed {
 		return 1
 	}
 	return 0
 }
 
-func runIdleBuiltinWorker(exe string, flags, targets []string) error {
-	args := make([]string, 0, 3+len(flags)+len(targets))
-	args = append(args, "omarchy-agents-core", "usage", "update")
-	args = append(args, flags...)
-	args = append(args, targets...)
+// A non-empty path means an external collector. Expand only enabled Local
+// and fallback owners, never an unrequested account probe.
+func usageTargets(wanted func(string) bool, excluded map[string]bool) map[string]string {
+	available := map[string]string{}
+	if omarchyPath := os.Getenv("OMARCHY_PATH"); omarchyPath != "" {
+		bin := filepath.Join(omarchyPath, "bin")
+		entries, _ := os.ReadDir(bin)
+		for _, e := range entries {
+			agent, ok := strings.CutPrefix(e.Name(), "omarchy-agent-usage-")
+			if !ok || agent == "update" || agent == "" || excluded[agent] || (!wanted(agent) && !transcriptOwner(agent)) {
+				continue
+			}
+			path := filepath.Join(bin, e.Name())
+			info, err := os.Stat(path)
+			if err != nil || info.IsDir() || info.Mode()&0111 == 0 {
+				continue
+			}
+			if Agents[agent] != nil && (isSelfExecutable(path) || isCoreWrapper(path, "usage collect "+agent)) {
+				path = ""
+			}
+			available[agent] = path
+		}
+	} else {
+		for _, agent := range AgentNames {
+			if !excluded[agent] {
+				available[agent] = ""
+			}
+		}
+	}
+	expand := false
+	for agent := range available {
+		if transcriptOwner(agent) && wanted(agent) {
+			expand = true
+			break
+		}
+	}
+	for agent := range available {
+		if !wanted(agent) && !(expand && transcriptOwner(agent)) {
+			delete(available, agent)
+		}
+	}
+	return available
+}
+
+func runUsageTargets(dir string, targets map[string]string, flags []string, opts CollectOptions, idle bool) bool {
+	builtinSem := make(chan struct{}, 6)
+	externalSem := make(chan struct{}, 2)
+	run := func(dir string, batch map[string]string, snap *SharedSnapshot) bool {
+		var failed atomic.Bool
+		var wg sync.WaitGroup
+		for agent, path := range batch {
+			wg.Go(func() {
+				defer func() {
+					if r := recover(); r != nil {
+						fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector panicked: %v\n", agent, r)
+						failed.Store(true)
+					}
+				}()
+				sem := builtinSem
+				if path != "" {
+					sem = externalSem
+				}
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				var raw []byte
+				var err error
+				if path != "" {
+					raw, err = runExternalCollector(path, flags)
+				} else {
+					options := opts
+					options.Snapshot = snap
+					var record map[string]any
+					record, err = Collect(agent, options)
+					if err == nil {
+						raw, err = MarshalRecord(record)
+					}
+					if err == nil && !isValidRecordJSON(raw) {
+						err = errors.New("invalid JSON output")
+					}
+				}
+				if err == nil {
+					err = writeAtomicUsageFile(dir, agent, raw)
+				}
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed: %v\n", agent, err)
+					failed.Store(true)
+				}
+			})
+		}
+		wg.Wait()
+		return !failed.Load()
+	}
+
+	// A broken shared source holds back the selected readers but never, for
+	// example, Grok or a custom standalone collector. Keep the two pools bounded
+	// across both batches and don't wait for unrelated probes before publishing.
+	group := map[string]string{}
+	_, local := targets["local"]
+	for agent, path := range targets {
+		if transcriptStores(agent) != 0 || (local && agent == "hermes") {
+			group[agent] = path
+			delete(targets, agent)
+		}
+	}
+	snap := newUpdateSnapshot(opts.Force)
+	snap.idleProcess = idle
+	var wg sync.WaitGroup
+	independentOK := true
+	if len(targets) > 0 {
+		wg.Go(func() { independentOK = run(dir, targets, snap) })
+	}
+	var groupErr error
+	if len(group) > 0 {
+		shared := newUpdateSnapshot(opts.Force)
+		shared.idleProcess = idle
+		_, shared.preferCodexNative = group["codex"]
+		groupErr = refreshTranscripts(dir, group, shared, run)
+		if groupErr != nil {
+			fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %v\n", groupErr)
+		}
+	}
+	wg.Wait()
+	return independentOK && groupErr == nil
+}
+
+func runIdleBuiltinWorker(exe string, updateArgs []string) error {
+	args := append([]string{"omarchy-agents-core", "usage", "update"}, updateArgs...)
 
 	env := make([]string, 0, len(os.Environ())+2)
 	for _, kv := range os.Environ() {

@@ -336,11 +336,11 @@ func collectOpenRouter(opts CollectOptions) map[string]any {
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
 
 	cachedLocal := func() (map[string]any, bool) {
-		piRoots := append(PiSessionRoots(), KimchiSessionsRoot())
+		piRoots := append(opts.Snapshot.piSessionRoots(), KimchiSessionsRoot())
 		sources := append([]string{OpenCodeDB()}, piRoots...)
 		sources = append(sources, DSHHome())
 		sources = append(sources, RoutedSources()...)
-		return CachedScan("openrouter", sources, maxAge, func() (map[string]any, bool) {
+		return opts.cachedScan("openrouter", sources, maxAge, func() (map[string]any, bool) {
 			st := NewStats()
 			accept := func(provider, model string, entry map[string]any) bool { return provider == "openrouter" }
 			dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)

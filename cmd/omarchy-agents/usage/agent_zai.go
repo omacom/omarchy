@@ -171,9 +171,9 @@ func zaiFetchLimits(apiKey, platform string) map[string]any {
 
 func collectZai(opts CollectOptions) map[string]any {
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	stats, _ := CachedScan("zai", sharedStoreSources(), maxAge, func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("zai", opts.Snapshot.sharedStoreSources(), maxAge, func() (map[string]any, bool) {
 		accept := func(provider, model string, entry map[string]any) bool {
-			return zaiProviders[strings.ToLower(provider)]
+			return zaiProviders[foldProvider(provider)]
 		}
 		st, ok := scanSharedStores(opts.Snapshot, "zai", accept, maxAge, func(m string) string { return cmp.Or(m, "glm") })
 		snap := st.Snapshot()

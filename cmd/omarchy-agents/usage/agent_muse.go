@@ -499,8 +499,8 @@ func museProbeKey(token string) map[string]any {
 }
 
 func collectMuse(opts CollectOptions) map[string]any {
-	sources := append([]string{homeDir(), filepath.Join(museDataDir(), "sessions"), OpenCodeDB()}, PiSessionRoots()...)
-	stats, _ := CachedScan("muse", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
+	sources := append([]string{homeDir(), filepath.Join(museDataDir(), "sessions"), OpenCodeDB()}, opts.Snapshot.piSessionRoots()...)
+	stats, _ := opts.cachedScan("muse", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
 		st := NewStats()
 		var idxOK, nativeOK bool
 		opts.Snapshot.withScanSlot(func() {

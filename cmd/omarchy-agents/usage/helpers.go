@@ -89,8 +89,8 @@ func readAuthJSONKey(path string, providers, fields []string, stripPiRef bool) (
 	return "", ""
 }
 
-func sharedStoreSources(extra ...string) []string {
-	sources := append(PiSessionRoots(), OpenCodeDB())
+func (s *SharedSnapshot) sharedStoreSources(extra ...string) []string {
+	sources := append(s.piSessionRoots(), OpenCodeDB())
 	sources = append(sources, RoutedSources()...)
 	return append(sources, extra...)
 }

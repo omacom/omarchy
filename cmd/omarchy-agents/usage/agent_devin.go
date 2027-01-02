@@ -387,10 +387,10 @@ func devinReadQuota() map[string]any {
 }
 
 func collectDevin(opts CollectOptions) map[string]any {
-	sources := append([]string{homeDir(), devinDataDir(), DataHome()}, PiSessionRoots()...)
+	sources := append([]string{homeDir(), devinDataDir(), DataHome()}, opts.Snapshot.piSessionRoots()...)
 	sources = append(sources, OpenCodeDB())
 	var unreadable []string
-	stats, _ := CachedScan("devin", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("devin", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
 		st := NewStats()
 		accept := func(provider, model string, entry map[string]any) bool { return provider == "devin" }
 		piRows, complete := ScanPiSessions(opts.Snapshot, accept, nil)

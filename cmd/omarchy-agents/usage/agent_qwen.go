@@ -629,7 +629,7 @@ func QwenHarnessRows(snap *SharedSnapshot, owner string) ([]UsageRow, bool) {
 
 func collectQwen(opts CollectOptions) map[string]any {
 	sources := append([]string{}, qwenRuntimeDirs()...)
-	sources = append(sources, PiSessionRoots()...)
+	sources = append(sources, opts.Snapshot.piSessionRoots()...)
 	sources = append(sources, OpenCodeDB())
 	sources = append(sources, RoutedSources()...)
 	match := QwenHarnessMatch()
@@ -637,14 +637,14 @@ func collectQwen(opts CollectOptions) map[string]any {
 		match[k] = v
 	}
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	stats, _ := CachedScan("qwen", sources, maxAge, func() (map[string]any, bool) {
+	stats, _ := opts.cachedScan("qwen", sources, maxAge, func() (map[string]any, bool) {
 		st := NewStats()
 		tRows, tOK := QwenHarnessRows(opts.Snapshot, "qwen")
 		for _, r := range tRows {
 			st.AddRow(r, r.Model)
 		}
 		accept := func(provider, model string, entry map[string]any) bool {
-			return qwenProviders[strings.ToLower(provider)]
+			return qwenProviders[foldProvider(provider)]
 		}
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)

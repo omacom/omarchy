@@ -8,29 +8,59 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"syscall"
 )
 
 // PiSessionRoots returns canonicalized pi and omp session directories.
 func PiSessionRoots() []string {
+	roots, _ := discoverPiRoots()
+	return roots
+}
+
+// Freeze profile discovery for all readers. Clip capacity so appending a
+// harness directory never changes another reader's slice.
+func (s *SharedSnapshot) piSessionRoots() []string {
+	if s == nil {
+		return PiSessionRoots()
+	}
+	s.piRootsOnce.Do(func() { s.piDirs, s.piErr = discoverPiRoots() })
+	return s.piDirs[:len(s.piDirs):len(s.piDirs)]
+}
+
+func missingPath(path string, err error) bool {
+	if !os.IsNotExist(err) {
+		return false
+	}
+	_, err = os.Lstat(path)
+	return os.IsNotExist(err)
+}
+
+func discoverPiRoots() ([]string, error) {
 	h := homeDir()
 	var agentDirs []string
+	var problem error
 	for _, base := range []string{filepath.Join(h, ".pi"), filepath.Join(h, ".omp")} {
 		agentDirs = append(agentDirs, filepath.Join(base, "agent"))
-		profilesDir := filepath.Join(base, "profiles")
-		if entries, err := os.ReadDir(profilesDir); err == nil {
-			names := make([]string, 0, len(entries))
-			for _, e := range entries {
-				if dirExists(filepath.Join(profilesDir, e.Name())) {
-					names = append(names, e.Name())
+		profiles := filepath.Join(base, "profiles")
+		entries, err := os.ReadDir(profiles)
+		if err != nil && !missingPath(profiles, err) {
+			problem = err
+		}
+		for _, e := range entries {
+			path := filepath.Join(profiles, e.Name())
+			info, err := os.Stat(path)
+			if err != nil {
+				// A stale link is harmless; a vanished directory, cycle or denied
+				// profile would make the resulting usage incomplete.
+				if os.IsNotExist(err) && e.Type()&fs.ModeSymlink != 0 {
+					continue
 				}
-			}
-			sort.Strings(names)
-			for _, name := range names {
-				agentDirs = append(agentDirs, filepath.Join(profilesDir, name, "agent"))
+				problem = err
+			} else if info.IsDir() {
+				agentDirs = append(agentDirs, filepath.Join(path, "agent"))
 			}
 		}
 	}
@@ -42,9 +72,14 @@ func PiSessionRoots() []string {
 		roots = append(roots, filepath.Join(d, "sessions"))
 	}
 	for _, d := range agentDirs {
-		if cfg, ok := ReadJSON(filepath.Join(d, "settings.json"))["sessionDir"].(string); ok && strings.TrimSpace(cfg) != "" {
-			p := ExpandPath(cfg)
-			if filepath.IsAbs(p) {
+		settings, err := optionalSettings(filepath.Join(d, "settings.json"))
+		cfg, ok := settings["sessionDir"].(string)
+		if err != nil || (!ok && settings["sessionDir"] != nil) {
+			problem = os.ErrInvalid
+			continue
+		}
+		if cfg = strings.TrimSpace(cfg); cfg != "" {
+			if p := ExpandPath(cfg); filepath.IsAbs(p) {
 				roots = append(roots, p)
 			}
 		}
@@ -52,7 +87,16 @@ func PiSessionRoots() []string {
 	if dir := strings.TrimSpace(os.Getenv("PI_CODING_AGENT_SESSION_DIR")); dir != "" {
 		roots = append(roots, ExpandPath(dir))
 	}
-	return CanonicalRoots(roots)
+	for _, root := range roots {
+		info, err := os.Stat(root)
+		if missingPath(root, err) {
+			continue
+		}
+		if err != nil || !info.IsDir() {
+			problem = os.ErrInvalid
+		}
+	}
+	return CanonicalRoots(roots), problem
 }
 
 func resolvePath(p string) string {
@@ -112,33 +156,6 @@ func KimchiSessionsRoot() string {
 	return filepath.Join(homeDir(), ".config", "kimchi", "harness", "sessions")
 }
 
-// piParentSession reads the parentSession from the first line of a regular file.
-func piParentSession(path string) string {
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return ""
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	r := bufio.NewReader(f)
-	line, err := r.ReadBytes('\n')
-	if err != nil && err != io.EOF {
-		return ""
-	}
-	var header map[string]any
-	if err := json.Unmarshal(line, &header); err != nil {
-		return ""
-	}
-	parent, ok := header["parentSession"].(string)
-	if !ok || parent == "" {
-		return ""
-	}
-	return resolvePath(ExpandPath(parent))
-}
-
 type piParsedLine struct {
 	lineNum   int
 	kind      string // "model", "reply", "spent", "summary", "prompt"
@@ -149,7 +166,7 @@ type piParsedLine struct {
 	entry     map[string]any
 }
 
-const piIndexVersion = 1
+const piIndexVersion = 2
 
 type piIndexLine struct {
 	LineNum   int            `json:"ln"`
@@ -164,6 +181,7 @@ type piIndexLine struct {
 type piIndexEntry struct {
 	Size          int64         `json:"s"`
 	MtimeNs       int64         `json:"mt"`
+	CtimeNs       int64         `json:"ct"`
 	Dev           uint64        `json:"d"`
 	Ino           uint64        `json:"i"`
 	ParentSession string        `json:"ps,omitempty"`
@@ -428,12 +446,14 @@ func scanPiRoot(root string) *piRootScan {
 			continue
 		}
 		var dev, ino uint64
+		var ctimeNs int64
 		if st, ok := info.Sys().(*syscall.Stat_t); ok {
 			dev, ino = uint64(st.Dev), uint64(st.Ino)
+			ctimeNs = st.Ctim.Nano()
 		}
 		size := info.Size()
 		mtimeNs := info.ModTime().UnixNano()
-		if held, ok := prevIndex[realPath]; ok && held.Size == size && held.MtimeNs == mtimeNs && held.Dev == dev && held.Ino == ino {
+		if held, ok := prevIndex[realPath]; ok && held.Size == size && held.MtimeNs == mtimeNs && held.CtimeNs == ctimeNs && held.Dev == dev && held.Ino == ino {
 			currIndex[realPath] = held
 			lines := make([]piParsedLine, len(held.Lines))
 			for i, l := range held.Lines {
@@ -464,7 +484,7 @@ func scanPiRoot(root string) *piRootScan {
 			}
 		}
 		currIndex[realPath] = piIndexEntry{
-			Size: size, MtimeNs: mtimeNs, Dev: dev, Ino: ino,
+			Size: size, MtimeNs: mtimeNs, CtimeNs: ctimeNs, Dev: dev, Ino: ino,
 			ParentSession: fd.parentSession, HasPrompt: fd.hasPrompt, Lines: idxLines,
 		}
 		indexDirty = true
@@ -489,12 +509,13 @@ func (s *SharedSnapshot) getPiRoot(root string) *piRootScan {
 }
 
 type piKey struct {
-	kind string // "response", "entry", "path", "line", "asked", "prompt"
-	a    string
-	b    string
-	c    string
-	d    string
-	seq  int // unique for "line" keys
+	kind      string // "response", "entry", "path", "line", "asked", "prompt"
+	a         string
+	b         string
+	c         string
+	d         string
+	promptDay string
+	seq       int // unique for "line" keys
 }
 
 func piUnsent(msg map[string]any) bool {
@@ -555,11 +576,13 @@ func piRowFromLine(entry map[string]any, ts any, path, provider, model string, u
 }
 
 type piFoldedRow struct {
-	lineNum int
-	key     piKey
-	row     UsageRow
-	asks    []piKey
-	taken   bool
+	lineNum   int
+	key       piKey
+	row       UsageRow
+	asks      []piKey
+	entryKey  piKey
+	signedIn  bool
+	reference map[string]any
 }
 
 type piModelCtx struct {
@@ -568,7 +591,7 @@ type piModelCtx struct {
 	reference map[string]any
 }
 
-func foldPiFile(fd *piFileData, accept AcceptFunc, seq *int) []piFoldedRow {
+func foldPiFile(fd *piFileData, seq *int) []piFoldedRow {
 	var out []piFoldedRow
 	typed := fd.hasPrompt
 	var ctx *piModelCtx
@@ -584,13 +607,6 @@ func foldPiFile(fd *piFileData, accept AcceptFunc, seq *int) []piFoldedRow {
 	failedSet := false
 	var failed *piModelCtx // nil with failedSet=true means omp unsent ()
 
-	takes := func(provider, model string, ref map[string]any) bool {
-		if accept == nil {
-			return false
-		}
-		return accept(provider, model, ref)
-	}
-
 	emitUnanswered := func() {
 		for _, a := range asked {
 			var target *piModelCtx
@@ -602,15 +618,16 @@ func foldPiFile(fd *piFileData, accept AcceptFunc, seq *int) []piFoldedRow {
 			if !a.hasDay || target == nil {
 				continue
 			}
+			key := piKey{kind: "asked", a: a.key.kind, b: a.key.a, c: a.key.b, d: a.key.c, seq: a.key.seq}
 			out = append(out, piFoldedRow{
 				lineNum: a.lineNum,
-				key:     piKey{kind: "asked", a: a.key.kind, b: a.key.a, c: a.key.b, d: a.key.c, seq: a.key.seq},
+				key:     key, entryKey: key,
 				row: UsageRow{
 					Day: a.day, Session: fd.realPath, HasSession: true,
 					Provider: target.provider, Model: target.model, Prompts: 1,
 				},
-				asks:  []piKey{a.key},
-				taken: takes(target.provider, target.model, target.reference),
+				asks:      []piKey{a.key},
+				reference: target.reference,
 			})
 		}
 	}
@@ -687,7 +704,10 @@ func foldPiFile(fd *piFileData, accept AcceptFunc, seq *int) []piFoldedRow {
 		if !counted {
 			continue
 		}
-		taken := takes(provider, model, ref)
+		entryKey := key
+		if id := Str(pl.entry["id"]); key.kind == "response" && id != "" && ts != nil {
+			entryKey = piKey{kind: "entry", a: id, b: Str(ts)}
+		}
 		byDay := map[string][]piKey{}
 		for _, a := range answered {
 			if a.hasDay {
@@ -698,11 +718,11 @@ func foldPiFile(fd *piFileData, accept AcceptFunc, seq *int) []piFoldedRow {
 		delete(byDay, row.Day)
 		row.Prompts += int64(len(sameDayAsks))
 		out = append(out, piFoldedRow{
-			lineNum: pl.lineNum,
-			key:     key,
-			row:     row,
-			asks:    sameDayAsks,
-			taken:   taken,
+			lineNum:   pl.lineNum,
+			key:       key,
+			row:       row,
+			asks:      sameDayAsks,
+			reference: ref, entryKey: entryKey,
 		})
 		if len(byDay) > 0 {
 			days := make([]string, 0, len(byDay))
@@ -712,15 +732,16 @@ func foldPiFile(fd *piFileData, accept AcceptFunc, seq *int) []piFoldedRow {
 			sort.Strings(days)
 			for _, d := range days {
 				asks := byDay[d]
+				key.promptDay, entryKey.promptDay = d, d
 				out = append(out, piFoldedRow{
 					lineNum: pl.lineNum,
-					key:     piKey{kind: "prompt", a: d, b: key.kind + ":" + key.a + ":" + key.b + ":" + key.c + ":" + strconv.Itoa(key.seq)},
+					key:     key, entryKey: entryKey,
 					row: UsageRow{
 						Day: d, Session: fd.realPath, HasSession: true,
 						Provider: provider, Model: model, Prompts: int64(len(asks)),
 					},
-					asks:  asks,
-					taken: taken,
+					asks:      asks,
+					reference: ref,
 				})
 			}
 		}
@@ -729,289 +750,185 @@ func foldPiFile(fd *piFileData, accept AcceptFunc, seq *int) []piFoldedRow {
 	return out
 }
 
-// ScanPiSessions scans pi/omp (or custom) JSONL session trees using an optional
-// SharedSnapshot for zero redundant disk reads across collectors.
+// ScanPiSessions selects replies after allocating copied usage and prompts.
+// Only the Codex collector takes sign-in replies from Pi/omp themselves.
 func ScanPiSessions(snap *SharedSnapshot, accept AcceptFunc, roots []string) ([]UsageRow, bool) {
+	return scanPiSessions(snap, accept, roots, false)
+}
+
+func piCodexReply(provider, model string, entry map[string]any) bool {
+	return provider == "openai-codex" || strings.HasPrefix(Str(entry["api"]), "openai-codex")
+}
+
+type piPartition struct {
+	rows     []piFoldedRow
+	complete bool
+}
+
+func scanPiSessions(snap *SharedSnapshot, accept AcceptFunc, roots []string, codex bool) ([]UsageRow, bool) {
+	if snap == nil {
+		snap = NewSharedSnapshot(false)
+	}
+	piRoots := snap.piSessionRoots()
 	if roots == nil {
-		roots = PiSessionRoots()
+		roots = piRoots
+	} else {
+		roots = CanonicalRoots(roots)
 	}
-	canon := CanonicalRoots(roots)
-	var existingRoots []string
-	for _, r := range canon {
-		if info, err := os.Stat(r); err == nil && info.IsDir() {
-			existingRoots = append(existingRoots, r)
-		}
-	}
-	if len(existingRoots) == 0 {
-		return nil, true
-	}
-
-	complete := true
-	parents := map[string]string{}
-	fileByPath := map[string]*piFileData{}
-	type rootFile struct {
-		rootIdx int
-		fd      *piFileData
-	}
-	var allFiles []rootFile
-	for idx, r := range existingRoots {
-		rs := snap.getPiRoot(r)
-		if !rs.complete {
-			complete = false
-		}
-		for _, fd := range rs.files {
-			allFiles = append(allFiles, rootFile{rootIdx: idx, fd: fd})
-			fileByPath[fd.realPath] = fd
-			parents[fd.realPath] = fd.parentSession
-		}
-	}
-
-	getParent := func(path string) string {
-		if p, ok := parents[path]; ok {
-			return p
-		}
-		p := piParentSession(path)
-		parents[path] = p
-		return p
-	}
-	ancestors := func(path string) map[string]bool {
-		found := map[string]bool{}
-		p := getParent(path)
-		for p != "" && !found[p] && p != path {
-			found[p] = true
-			p = getParent(p)
-		}
-		return found
-	}
-
-	bookings := map[piKey][]piBookingCandidate{}
-
-	type foundItem struct {
-		rootIdx int
-		path    string
-		lineNum int
-		key     piKey
-		row     UsageRow
-		asks    []piKey
-	}
-	var found []foundItem
-	readPaths := map[string]bool{}
-	seq := 0
-
-	// First determine which files belong to this collector (matching Python's
-	// owned set: files with at least one line matching accept).
-	fileMatchesCollector := func(fd *piFileData) bool {
-		for _, pl := range fd.lines {
-			switch pl.kind {
-			case "reply", "spent", "model":
-				if accept(pl.provider, pl.model, pl.reference) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-
-	fold := func(rootIdx int, fd *piFileData, collect bool) {
-		readPaths[fd.realPath] = true
-		depth := len(ancestors(fd.realPath))
-		for _, fr := range foldPiFile(fd, accept, &seq) {
-			for _, ask := range fr.asks {
-				bookings[ask] = append(bookings[ask], piBookingCandidate{
-					isAsked: fr.key.kind == "asked",
-					depth:   depth,
-					path:    fd.realPath,
-					lineNum: fr.lineNum,
-					owner:   piBookingOwner{key: fr.key, provider: fr.row.Provider, model: fr.row.Model},
-				})
-			}
-			if fr.taken && collect {
-				found = append(found, foundItem{
-					rootIdx: rootIdx,
-					path:    fd.realPath,
-					lineNum: fr.lineNum,
-					key:     fr.key,
-					row:     fr.row,
-					asks:    fr.asks,
-				})
-			}
-		}
-	}
-
-	for _, rf := range allFiles {
-		if fileMatchesCollector(rf.fd) {
-			fold(rf.rootIdx, rf.fd, true)
-		}
-	}
-
-	// Cross-fork prompt ownership resolution: fold unread files in the same fork family.
-	hasEntryAsk := false
-	for _, f := range found {
-		for _, ask := range f.asks {
-			if ask.kind == "entry" {
-				hasEntryAsk = true
-				break
-			}
-		}
-		if hasEntryAsk {
-			break
-		}
-	}
-	if hasEntryAsk {
-		children := map[string][]string{}
-		for _, rf := range allFiles {
-			if p := rf.fd.parentSession; p != "" {
-				children[p] = append(children[p], rf.fd.realPath)
-			}
-		}
-		family := map[string]bool{}
-		queue := make([]string, 0, len(readPaths))
-		for p := range readPaths {
-			queue = append(queue, p)
-		}
-		for len(queue) > 0 {
-			p := queue[len(queue)-1]
-			queue = queue[:len(queue)-1]
-			if family[p] {
-				continue
-			}
-			family[p] = true
-			for anc := range ancestors(p) {
-				if !family[anc] {
-					queue = append(queue, anc)
-				}
-			}
-			for _, ch := range children[p] {
-				if !family[ch] {
-					queue = append(queue, ch)
-				}
-			}
-		}
-		var otherPaths []string
-		for p := range family {
-			if !readPaths[p] {
-				if fd, ok := fileByPath[p]; ok && fd != nil {
-					otherPaths = append(otherPaths, p)
-				}
-			}
-		}
-		sort.Strings(otherPaths)
-		for _, p := range otherPaths {
-			fold(-1, fileByPath[p], false)
-		}
-	}
-
-	// Compute winning owner for each typed prompt.
-	ownerOf := make(map[piKey]piBookingOwner, len(bookings))
-	for ask, cands := range bookings {
-		best := cands[0]
-		for _, c := range cands[1:] {
-			if bookingLess(c, best) {
-				best = c
-			}
-		}
-		ownerOf[ask] = best.owner
-	}
-
-	sort.Slice(found, func(i, j int) bool {
-		if found[i].rootIdx != found[j].rootIdx {
-			return found[i].rootIdx < found[j].rootIdx
-		}
-		if found[i].path != found[j].path {
-			return found[i].path < found[j].path
-		}
-		return found[i].lineNum < found[j].lineNum
+	partition := snap.piPartitions.get(strings.Join(roots, "\x00"), func() *piPartition {
+		return snap.partitionPi(roots, piRoots)
 	})
-
-	first := map[piKey]UsageRow{}
-	orderKeys := make([]piKey, 0, len(found))
-	holders := map[piKey][]string{}
-	for _, item := range found {
-		if _, exists := first[item.key]; !exists {
-			var repeated int64
-			for _, ask := range item.asks {
-				if ownerOf[ask] != (piBookingOwner{key: item.key, provider: item.row.Provider, model: item.row.Model}) {
-					repeated++
-				}
-			}
-			r := item.row
-			r.Prompts -= repeated
-			first[item.key] = r
-			orderKeys = append(orderKeys, item.key)
-		}
-		h := holders[item.key]
-		has := false
-		for _, p := range h {
-			if p == item.path {
-				has = true
-				break
-			}
-		}
-		if !has {
-			holders[item.key] = append(h, item.path)
+	var rows []UsageRow
+	for _, item := range partition.rows {
+		r := item.row
+		if item.signedIn == codex && accept(r.Provider, r.Model, item.reference) {
+			rows = append(rows, r)
 		}
 	}
+	return rows, partition.complete && snap.piErr == nil
+}
 
-	rows := make([]UsageRow, 0, len(orderKeys))
-	for _, key := range orderKeys {
-		row := first[key]
-		if row.Prompts == 0 && row.InputTokens == 0 && row.OutputTokens == 0 && row.CacheRead == 0 && row.CacheWrite == 0 {
+// Count distinct ancestors once per path, without recursively following a
+// header into arbitrary files. Members of a cycle have the same depth.
+func piDepths(parents map[string]string) map[string]int {
+	depths := make(map[string]int, len(parents))
+	for start := range parents {
+		var trail []string
+		visited := map[string]int{}
+		for p := start; p != ""; p = parents[p] {
+			if _, ok := depths[p]; ok {
+				break
+			}
+			if i, cycle := visited[p]; cycle {
+				for _, node := range trail[i:] {
+					depths[node] = len(trail) - i - 1
+				}
+				trail = trail[:i]
+				break
+			}
+			visited[p] = len(trail)
+			trail = append(trail, p)
+		}
+		for i := len(trail) - 1; i >= 0; i-- {
+			p := trail[i]
+			depths[p] = 0
+			if parent := parents[p]; parent != "" {
+				depths[p] = 1 + depths[parent]
+			}
+		}
+	}
+	return depths
+}
+
+func (s *SharedSnapshot) partitionPi(roots, piRoots []string) *piPartition {
+	result := &piPartition{complete: true}
+	// Membership comes from the directory that discovered a transcript, not
+	// its symlink target. Fold each real file once, even across two roots.
+	var files []*piFileData
+	piFiles := map[string]bool{}
+	selected := map[string]bool{}
+	seen := map[string]bool{}
+	for _, root := range slices.Concat(piRoots, roots) {
+		if seen[root] {
 			continue
 		}
-		paths := holders[key]
-		if len(paths) > 1 {
-			pathSet := make(map[string]bool, len(paths))
-			for _, p := range paths {
-				pathSet[p] = true
-			}
-			var rootCopies []string
-			for _, p := range paths {
-				hasAnc := false
-				for anc := range ancestors(p) {
-					if pathSet[anc] {
-						hasAnc = true
-						break
-					}
-				}
-				if !hasAnc {
-					rootCopies = append(rootCopies, p)
-				}
-			}
-			pick := rootCopies
-			if len(pick) == 0 {
-				pick = paths
-			}
-			sort.Strings(pick)
-			row.Session = pick[0]
+		seen[root] = true
+		info, err := os.Stat(root)
+		if missingPath(root, err) {
+			continue
 		}
-		rows = append(rows, row)
+		if err != nil || !info.IsDir() {
+			result.complete = false
+			continue
+		}
+		scan := s.getPiRoot(root)
+		if !scan.complete {
+			result.complete = false
+		}
+		inPi, wanted := slices.Contains(piRoots, root), slices.Contains(roots, root)
+		for _, fd := range scan.files {
+			path := fd.realPath
+			if !piFiles[path] && !selected[path] {
+				files = append(files, fd)
+			}
+			piFiles[path] = piFiles[path] || inPi
+			selected[path] = selected[path] || wanted
+		}
 	}
-	return rows, complete
-}
-
-type piBookingOwner struct {
-	key      piKey
-	provider string
-	model    string
-}
-
-type piBookingCandidate struct {
-	isAsked bool
-	depth   int
-	path    string
-	lineNum int
-	owner   piBookingOwner
-}
-
-func bookingLess(a, b piBookingCandidate) bool {
-	if a.isAsked != b.isAsked {
-		return !a.isAsked && b.isAsked
+	parents := map[string]string{}
+	var items []piFoldedRow
+	reserved := map[piKey]bool{}
+	seq := 0
+	for _, fd := range files {
+		parents[fd.realPath] = fd.parentSession
+		for _, item := range foldPiFile(fd, &seq) {
+			item.signedIn = piFiles[fd.realPath] && piCodexReply(item.row.Provider, item.row.Model, item.reference)
+			if item.signedIn {
+				reserved[item.key] = true
+				reserved[item.entryKey] = true
+			}
+			items = append(items, item)
+		}
 	}
-	if a.depth != b.depth {
-		return a.depth < b.depth
+	depths := piDepths(parents)
+	older := func(i, j int) bool {
+		a, b := items[i], items[j]
+		p, q := a.row.Session, b.row.Session
+		// Pi-only readers cannot see a harness copy. Give them the same
+		// winner even when that copy has no parent and sorts first.
+		if piFiles[p] != piFiles[q] {
+			return piFiles[p]
+		}
+		if depths[p] != depths[q] {
+			return depths[p] < depths[q]
+		}
+		if p != q {
+			return p < q
+		}
+		return a.lineNum < b.lineNum
 	}
-	if a.path != b.path {
-		return a.path < b.path
+	// Resolve aliases by outer entry first. A renamed response can have a
+	// different provider-scoped response id but still be the same entry.
+	origins := map[piKey]int{}
+	bookings := map[piKey]int{}
+	for i, item := range items {
+		if !item.signedIn && (reserved[item.key] || reserved[item.entryKey]) {
+			continue
+		}
+		if j, ok := origins[item.entryKey]; !ok || older(i, j) {
+			origins[item.entryKey] = i
+		}
+		for _, ask := range item.asks {
+			j, ok := bookings[ask]
+			// Prefer an answer over the parent's unanswered prompt.
+			unanswered, previous := item.key.kind == "asked", items[j].key.kind == "asked"
+			if !ok || (!unanswered && previous) || (unanswered == previous && older(i, j)) {
+				bookings[ask] = i
+			}
+		}
 	}
-	return a.lineNum < b.lineNum
+	first := map[piKey]int{}
+	for i, item := range items {
+		if j, ok := origins[item.entryKey]; !ok || j != i {
+			continue
+		}
+		for _, ask := range item.asks {
+			if bookings[ask] != i {
+				items[i].row.Prompts--
+			}
+		}
+		r := items[i].row
+		if r.Prompts == 0 && r.InputTokens == 0 && r.OutputTokens == 0 && r.CacheRead == 0 && r.CacheWrite == 0 {
+			continue
+		}
+		if j, ok := first[item.key]; !ok || older(i, j) {
+			first[item.key] = i
+		}
+	}
+	for i, item := range items {
+		if j, ok := first[item.key]; ok && i == j && selected[item.row.Session] {
+			result.rows = append(result.rows, item)
+		}
+	}
+	return result
 }
