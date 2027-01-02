@@ -832,3 +832,23 @@ out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --provider fir
 [[ $out == *"agent:--provider fireworks"* ]] || fail "omarchy studio --provider fireworks game: got '$out'"
 pass "unsupported provider still falls back to omarchy-agent"
 
+
+# A model from a server Omarchy doesn't run is only used when it's picked: Studio starts on one of
+# Omarchy's own, even one that isn't running.
+served_home=$(mktemp -d)
+mkdir -p "$served_home/.local/state/omarchy/agent-local"
+echo '{"last": "", "models": {"ext-vllm-chat": {"unit": "active", "sub_state": "running", "external": true}, "glimmer": {"unit": "inactive", "sub_state": "dead"}}}' \
+  >"$served_home/.local/state/omarchy/agent-local/status.json"
+out=$(HOME="$served_home" XDG_STATE_HOME="$served_home/.local/state" node --input-type=module - "$ROOT" <<'NODE'
+const { readDefaultModelForAgent } = await import(`${process.argv[2]}/default/studio/agents.mjs`);
+const models = ['ext-vllm-chat', 'spark/ext-vllm-chat', 'glimmer'].map(id => ({ id, running: id !== 'glimmer' }));
+const named = (...ids) => ids.map(id => ({ id, running: true }));
+console.log(readDefaultModelForAgent('local', models),
+  readDefaultModelForAgent('local', named('ext-vllm-chat', 'ext-spark/glimmer')),
+  readDefaultModelForAgent('pi', named('omarchy-local/ext-vllm-chat', 'omarchy-local/glimmer')),
+  readDefaultModelForAgent('local', named('ext-vllm-chat')) || 'none');
+NODE
+)
+rm -rf "$served_home"
+[[ $out == "glimmer ext-spark/glimmer omarchy-local/glimmer none" ]] || fail "Studio picks one of Omarchy's own models by itself: got '$out'"
+pass "Studio picks one of Omarchy's own models by itself"

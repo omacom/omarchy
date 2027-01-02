@@ -220,7 +220,7 @@ run_node_test <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 const fn = name => source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
-const build = new Function(fn('buildLocalModelLines') + '\nreturn buildLocalModelLines')()
+const build = new Function(fn('serverName') + fn('serverAddress') + fn('buildLocalModelLines') + '\nreturn buildLocalModelLines')()
 const targets = (models, setups, network) => build(models, setups, network, []).map(line => line.localModel.target)
 assertDeepEqual(targets({
   q: { recipe: 'q', kind: 'text', unit: 'inactive' },
@@ -242,6 +242,50 @@ const builtWithBest = build(
 assertDeepEqual(builtWithBest.map(line => [line.localModel.target, line.localModel.best]),
   [['n', true], ['q', false], ['box/n', false]],
   'local model lines carry best from this machine\'s catalog and never for a network model')
+
+const twin = (recipe, port, more) => ({ recipe, name: 'Qwen', kind: 'text', external: true, runtime_name: 'vLLM', server: 'http://127.0.0.1:' + port, ...more })
+assertDeepEqual(build({ a: twin('a', 8000), b: twin('b', 8001), c: twin('c', 8002, { container: 'box' }), d: twin('d', 8003, { name: 'Other' }) }, [], {}, []).map(line => line.localModel.server),
+  ['127.0.0.1:8000 · vLLM', '127.0.0.1:8001 · vLLM', 'vLLM · box', 'vLLM'],
+  'the address precedes the runtime only for identical models so the picker keeps their ports visible')
+
+const caption = new Function('Commons', fn('ownModelFacts') + fn('modelCaption') + '\nreturn modelCaption')(
+  { I18n: { t: key => ({ toString: () => key.split('.')[1], arg: value => key.split('.')[1] + ' ' + value }), formatNumber: String } })
+assertDeepEqual([caption('', 'vLLM · box', { context: 32768 }), caption('', 'vLLM · box', { context: 8192 }), caption('', 'vLLM · box', {}), caption('', '', { context: 8192 }), caption('', '', {}), caption('spark', '', { context: 8192 })],
+  ['vLLM · box · contextFact 32', 'contextSmall 8 · vLLM · box', 'contextUnknown · vLLM · box', 'contextFact 8', '', 'spark · contextFact 8'],
+  'a small or unknown context comes before the server so a long container name cannot hide the warning')
+
+const findAddedLine = new Function(fn('findAddedLine') + '\nreturn findAddedLine')()
+const servedLines = ['recipe', 'ext-vllm-old', 'ext-vllm-new'].map(target => ({ localModel: { target } }))
+const servedAt = { external: true, server: 'http://127.0.0.1:8000' }
+const servedModels = { recipe: {}, 'ext-vllm-old': servedAt, 'ext-vllm-new': servedAt }
+const addedTarget = (...args) => (findAddedLine(servedLines, servedModels, ...args) || { localModel: { target: null } }).localModel.target
+assertEqual(addedTarget('', { address: servedAt.server, known: ['recipe', 'ext-vllm-old'] }), 'ext-vllm-new', 'a model added with its key in a terminal is the one its server did not have here before')
+assertEqual(addedTarget('', { address: servedAt.server, known: Object.keys(servedModels) }), null, 'a terminal closed before adding anything picks no model already there')
+assertEqual(addedTarget('ext-vllm-old', null), 'ext-vllm-old', 'one added from the panel is known by its id')
+assertEqual(addedTarget('', null), null, 'nothing being added matches no line')
+
+// A server that wants a key is always asked about, even with another's prompt still open.
+const later = []
+const settle = { on: false, stop() { this.on = false }, restart() { this.on = true } }
+const keyPanel = { keyTerminal: { running: false }, keyTerminalSettle: settle, localModels: {}, Util: { childEnvPrefix: () => [] }, addingServer: null, nextKeyOffer: null,
+  Qt: { callLater: (call, ...args) => later.push(() => call(...args)) } }
+const { addWithKey, keyTerminalDone } = new Function('panel', 'with (panel) {' + fn('addWithKey') + fn('keyTerminalDone') + '\nreturn { addWithKey, keyTerminalDone } }')(keyPanel)
+const keyOffer = name => ({ target: name, found: { address: 'http://' + name } })
+addWithKey(keyOffer('one'))
+assertDeepEqual([keyPanel.keyTerminal.running, keyPanel.keyTerminal.command], [true, ['omarchy-models-add-terminal', 'one']], 'a server that wants a key is asked about in a terminal')
+addWithKey(keyOffer('two'))
+assertDeepEqual([keyPanel.keyTerminal.running, keyPanel.addingServer], [false, null], 'choosing another stops waiting on the first, whose model is no longer the one expected')
+keyTerminalDone(0)
+assertEqual(settle.on, false, 'the first ending well just then changes nothing')
+later.shift()()
+assertDeepEqual([keyPanel.keyTerminal.running, keyPanel.addingServer.address, keyPanel.nextKeyOffer], [true, 'http://two', null], 'the other is asked about next')
+keyPanel.keyTerminal.running = false
+keyTerminalDone(0)
+assertDeepEqual([settle.on, keyPanel.addingServer.address, later.length], [true, 'http://two', 0], 'a model added in the terminal has a moment for its line to show')
+keyTerminalDone(1)
+assertEqual(keyPanel.addingServer, null, 'a terminal that added nothing leaves nothing expected')
+addWithKey({ target: 'ext-vllm-new', found: { address: servedAt.server, model: 'new' } })
+assertEqual(addedTarget('', keyPanel.addingServer), 'ext-vllm-new', 'an earlier prompt on the same server cannot make a different model the default')
 
 const offerRecommended = new Function(fn('offerRecommended') + '\nreturn offerRecommended')()
 assertEqual(offerRecommended({ host: '', best: true }, 2), true, 'the best model gets the recommended pill when multiple local models are offered')
@@ -289,6 +333,9 @@ assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, false), ['toggle']
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active', shared: true }, false), ['share', 'toggle'], 'a running shared model can always stop sharing')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', shared: true }, true), ['toggle'], 'a stopped model is not offered for sharing')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'installing' }, true), [], 'a model being set up offers nothing yet')
+assertDeepEqual(localActions({ recipe: 'm', unit: 'active', external: true }, true), ['share'], 'a model Omarchy does not run can be shared but never stopped')
+assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', external: true, shared: true }, true), ['share'], 'one that is gone can still stop being shared')
+assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', external: true }, true), [], 'one that is gone offers no start')
 const stale = { image: true, weights: false, settings: false }
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active', update: stale }, true), ['update', 'share', 'toggle'], 'a model the catalog has moved on from offers its update')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'activating', update: stale }, true), ['toggle'], 'a model that is loading does not offer its update')
@@ -774,7 +821,10 @@ const evalKeyNav = (opts) => {
     fn('lineOf'),
     fn('deleteSelected'),
     fn('activateSelection'),
-    'return { computeKeyRows, moveKey, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
+    fn('offerAt'),
+    fn('followOffer'),
+    fn('pointerMoved'),
+    'return { computeKeyRows, moveKey, providerIndexOfKey, lineOf, deleteSelected, activateSelection, offerAt, followOffer, pointerMoved }'
   ].join('\n')
   Object.defineProperty(ctx, 'keyRows', { get() { return fns.computeKeyRows() } })
   Object.defineProperty(ctx, 'keyTarget', {
@@ -817,6 +867,63 @@ const makesNav = evalKeyNav({ providers: [localStopped], makesOpenIndex: 0 })
 assert(!makesNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is hidden while makes are open')
 const lockedNav = evalKeyNav({ providers: [localStopped], removable: () => false })
 assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is omitted for non-removable rows')
+
+// Offers come and go while the add screen is open: Enter adds the model the
+// cursor was put on, wherever its row went, and nothing once it's gone.
+const offered = (...targets) => targets.map(target => ({ target }))
+const offerNav = evalKeyNav({
+  picking: true, addStage: 'pick', addColumns: 3, addGroup: () => [], cursorActive: true, keyRow: 2, chosen: '', refreshed: 0,
+  ownModelOffers: offered('recipe-a', 'recipe-b'),
+  chooseOwnModel(index) { offerNav.chosen = offerNav.ownModelOffers[index].target },
+  refreshNow() { offerNav.refreshed++ }
+})
+offerNav.keyOffer = offerNav.offerAt(offerNav.keyRow)
+const offersBecome = (...targets) => {
+  offerNav.chosen = ''
+  offerNav.ownModelOffers = offered(...targets)
+  offerNav.followOffer()
+}
+offersBecome('ext-found', 'recipe-a', 'recipe-b')
+offerNav.activateSelection()
+assertEqual(offerNav.chosen, 'recipe-b', 'Enter adds the highlighted model after another is found above it')
+offersBecome('recipe-b')
+offerNav.activateSelection()
+assertEqual(offerNav.chosen, 'recipe-b', 'the cursor follows its model up when those above it go')
+offersBecome('recipe-a')
+offerNav.pointerActive = true // the mouse moves, over none of them
+offerNav.activateSelection()
+assertEqual(offerNav.chosen, '', 'Enter adds nothing once the highlighted model is gone')
+
+// Models found later take the cursor, unless the mouse has moved since; the
+// panel opening under a still mouse isn't that.
+const awaitNav = evalKeyNav({ opened: true, awaitingFound: true, pointerSeen: false, pointerSpot: { x: 1, y: 1 } })
+awaitNav.pointerMoved({ x: 5, y: 5 })
+assert(awaitNav.awaitingFound, 'opening under a still mouse keeps the cursor for the models found')
+awaitNav.pointerMoved({ x: 6, y: 5 })
+assert(!awaitNav.awaitingFound, 'moving the mouse keeps the cursor from the models found later')
+const stageNav = { awaitingFound: true, phraseSwap: { stop() {} }, hero: null, resetKeys() {} }
+new Function('with (this) {' + source.match(/onAddStageChanged: \{([\s\S]*?)\n  \}/)[1] + '}').call(stageNav)
+assert(!stageNav.awaitingFound, 'Escape keeps the cursor from the models found later')
+// Choosing can leave the add screen up, as while a sign-in starts.
+for (const [choose, state] of [
+  ['chooseAddProvider', { addProcess: { running: true } }],
+  ['chooseOwnModel', { ownModelOffers: [{ target: 'recipe-a', shortfall: {} }] }]
+]) {
+  const choiceNav = Object.assign({ awaitingFound: true }, state)
+  new Function('with (this) {' + fn(choose) + '\n' + choose + '(0) }').call(choiceNav)
+  assert(!choiceNav.awaitingFound, choose + ' keeps the cursor from the models found later')
+}
+
+// Deleting the default's line never hands the default to a model from a server
+// Omarchy doesn't run, even when that's the only line left.
+const ownLine = { id: 'own', localModel: { target: 'glimmer', host: '' } }
+const servedLine = { id: 'served', localModel: { target: 'ext-vllm-chat', host: '' } }
+const servedElsewhere = { id: 'elsewhere', localModel: { target: 'spark/ext-vllm-chat', host: 'spark' } }
+const successorAmong = (...lines) => new Function('with (this) {' + fn('defaultSuccessor') + 'return defaultSuccessor }')
+  .call({ usage: { panelProviders: lines, lineId: line => line.id }, defaultIdFor: () => 'local' })(ownLine)
+assertEqual(successorAmong(servedLine, servedElsewhere, ownLine, { id: 'claude' }).id, 'claude', 'the default passes over a served model when its own is deleted')
+assertEqual(successorAmong(servedLine, ownLine, { id: 'paired', localModel: { target: 'ext-spark/glimmer', host: 'ext-spark' } }).id, 'paired', "a paired machine's own model takes over, whatever the machine is called")
+assertEqual(successorAmong(servedLine, ownLine, servedElsewhere), null, 'a served model never takes over as the default')
 
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')

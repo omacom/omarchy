@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# omarchy:summary=Add a model whose server wants a key in a floating terminal, and wait until that's over
+# omarchy:args=<id>
+# omarchy:hidden=true
+
+# The agents panel makes the first model added the default, and has to know
+# whether this one was. The launcher returns before its terminal has even
+# opened, so the terminal tells through a pipe: that it's open, then that the
+# model is added. The pipe closes however that ends, refused, cancelled or with
+# its window, and only an added model succeeds here. A terminal that doesn't
+# open is given up on soon, and one left at its prompt after a while: adding
+# still works from there, and still says so, with nobody left to tell.
+
+id=${1:?Usage: omarchy-models-add-terminal <id>}
+
+dir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/omarchy-models-add.XXXXXX") || exit 1
+mkfifo -m 600 "$dir/adding" || exit 1
+
+exec 3< <(exec cat "$dir/adding")
+reader=$!
+trap 'kill "$reader" 2>/dev/null; rm -rf "$dir"' EXIT
+
+# A pipe nobody reads any more ends whatever writes to it, so each word is
+# written from a shell of its own and the terminal carries on. That it opened is
+# marked first of all, for a launcher that fails after opening it. One that opens
+# when the wait is already over just adds the model.
+printf -v command 'if (: >%q) 2>/dev/null; then { (echo open >&9) || :; omarchy-models add %q && { (echo added >&9) || :; }; } 9>%q; else omarchy-models add %q; fi' "$dir/opened" "$id" "$dir/adding" "$id"
+{
+  omarchy-launch-floating-terminal-with-presentation "$command" 3<&- >/dev/null 2>&1 ||
+    { [[ -p $dir/adding && ! -e $dir/opened ]] && kill "$reader" 2>/dev/null; }
+} &
+
+said=""
+read -r -t 30 said <&3 && read -r -t 900 said <&3
+[[ $said == "added" ]]

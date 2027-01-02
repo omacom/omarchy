@@ -263,12 +263,16 @@ func findModel(address, name string) (*model, error) {
 	kept, _ := os.ReadFile(filepath.Join(home, ".local/state/omarchy/agent-local/status.json"))
 	var status struct {
 		Last   string
-		Models map[string]struct{ Unit, Kind, Endpoint string }
+		Models map[string]struct {
+			Unit, Kind, Endpoint string
+			External             bool
+		}
 	}
 	json.Unmarshal(kept, &status)
 	var running []string
 	for n, m := range status.Models {
-		if m.Unit == "active" && (m.Kind == "" || m.Kind == "text") && m.Endpoint != "" && (name == "" || n == name) {
+		// One added from a server Omarchy doesn't run sees the screen only when it's asked for by name.
+		if m.Unit == "active" && (m.Kind == "" || m.Kind == "text") && m.Endpoint != "" && (n == name || name == "" && !m.External) {
 			running = append(running, n)
 		}
 	}

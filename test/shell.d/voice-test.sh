@@ -132,7 +132,9 @@ from omarchy_voice.brain import (
   iter_sse_chunks,
   lowest_reasoning_effort,
   resolve_brain,
+  agent_ready,
   start_local_model,
+  who_hears,
   sanitize_spoken_text,
   try_local_reflex,
 )
@@ -2918,6 +2920,23 @@ echo '{"type":"agent_settled"}'""")
     start.reset_mock()
     assert list(answering.stream_reply("Hello.", [])) == [english("brainWarming")]
     assert start.call_args.args[0][-1] == "glimmer" and start.call_count == 1
+  # One from a server Omarchy doesn't run answers as the default agent, and is never started or said to be on its way.
+  served_status = {"models": {"ext-vllm-chat": {"unit": "inactive", "external": True}, "glimmer": {"unit": "inactive"}}}
+  with patch("omarchy_voice.brain.voice_model_status", return_value=served_status), \
+       patch("omarchy_voice.brain._launch_detached") as start:
+    pin.write_text("ext-vllm-chat")
+    agent_command("omarchy-models", """[[ $3 == ext-vllm-chat ]] && printf '%s\\n' overlay.ts omarchy-local ext-vllm-chat""")
+    assert DefaultAgentBrain("local")._build_command() is not None and agent_ready("local")
+    assert not resolve_brain().answers_here, "nor is what's read off the screen passed on to it"
+    agent_command("omarchy-models", "exit 1")
+    assert not agent_ready("local"), "nor does another model that is set up stand in for it"
+    pin.write_text("spark/glimmer")
+    assert not agent_ready("local"), "or for a paired machine's"
+    pin.write_text("ext-vllm-chat")
+    assert english("brainWarming") not in list(resolve_brain().stream_reply("Hello.", []))
+    assert not any("omarchy-models" in call.args[0] for call in start.call_args_list), start.call_args_list
+    pin.write_text("glimmer")
+    assert agent_ready("local"), "Omarchy can start an installed model"
   pin.unlink()
 
   # A local model that is set up is started, and one that isn't is never downloaded.
@@ -3016,6 +3035,9 @@ lm_reply = execute_desktop_tool("open_panel", {"panel": "local-models"}, spawn=p
 assert panel_spawns == [["omarchy-shell", "shell", "summon", "omarchy.agents"]], panel_spawns
 assert lm_reply == "Opening local models.", lm_reply
 
+from omarchy_voice.brain import active_local_models
+served = {"ext-vllm-chat": {"kind": "text", "unit": "active", "external": True, "endpoint": "http://127.0.0.1:11429/ext-vllm-chat/v1"}}
+assert not list(active_local_models({"models": served})), "a model added for agents from another server never hears the user"
 # Computer requests go to a running local model first, and what it reads off the screen stays with it.
 computer_status = {"models": {"glimmer": {"unit": "active", "endpoint": "http://127.0.0.1:11435/v1"}}}
 histories = {}
@@ -3145,6 +3167,41 @@ with patch.object(DefaultAgentBrain, "stream_reply", lambda *_, on_answer, **__:
   assert not looking.saw_screen
   with patch("omarchy_voice.brain._read_text", return_value="spark/deepseek"):
     assert not looking.answers_here
+
+# One of Omarchy's own models is told apart from one that isn't, though both are the local agent: neither hears what the
+# other was told, in the same conversation or in one gone on with later.
+heard = []
+def hears(agent, user_text, history, on_answer=None, **_):
+  heard.append([message["content"] for message in history])
+  on_answer()
+  yield "Noted."
+two_models = {"last": "glimmer", "models": {"glimmer": {"unit": "active"}, "ext-vllm-chat": {"unit": "active", "external": True}}}
+with patch.object(DefaultAgentBrain, "stream_reply", hears), patch("omarchy_voice.brain.start_local_model"), \
+     patch("omarchy_voice.brain.voice_model_status", return_value=two_models):
+  moving = PreferredVoiceBrain("local")
+  letter = [{"role": "assistant", "content": "The screen shows a letter."}]
+  list(moving.stream_reply("What is on my screen?", letter, image_jpeg=b"JPEG"))
+  own = moving.listener
+  with patch("omarchy_voice.brain._read_text", return_value="ext-vllm-chat"):
+    list(moving.stream_reply("What time is it?", letter))
+    assert moving.switched and moving.listener != own and PreferredVoiceBrain("local").listener == moving.listener
+  assert heard == [["The screen shows a letter."], []], heard
+  # Nor does a terminal opened on the conversation hand it to the other, only to the one that heard it.
+  with tempfile.TemporaryDirectory() as talk, patch("omarchy_voice.__main__.runtime_dir", return_value=Path(talk)), \
+       patch("omarchy_voice.__main__.default_agent", return_value="local"):
+    def in_terminal(picked):
+      with patch("omarchy_voice.brain._read_text", return_value=picked), patch("sys.stdout", new_callable=io.StringIO) as printed:
+        sys.modules["omarchy_voice.__main__"].main(["agent-arguments"])
+      arguments = printed.getvalue().split("\0")
+      assert "Noted down." not in printed.getvalue() or arguments[:3] == ["--local-model", picked, "--prompt"], arguments
+      return "Noted down." in printed.getvalue()
+    talk_said = {"history": [{"role": "assistant", "content": "Noted down."}], "before_screen": 1, "screen_at": 0}
+    for hearer, other in (("glimmer", "ext-vllm-chat"), ("ext-vllm-chat", "glimmer")):
+      with patch("omarchy_voice.brain._read_text", return_value=hearer):
+        conversation.keep(Path(talk), PreferredVoiceBrain("local").listener, talk_said)
+      assert in_terminal(hearer) and not in_terminal(other), (hearer, other)
+    with patch.dict(two_models, {"last": ""}), patch("omarchy_voice.brain._read_text", return_value=""):
+      assert who_hears("local") == ("local", "glimmer"), "with none picked, one of Omarchy's own that runs"
 
 # Starting over also forgets where "there" was and what a short phrase would have finished.
 fresh = PreferredVoiceBrain("claude")

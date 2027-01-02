@@ -72,10 +72,13 @@ Panel {
     return !!line && !!line.localModel && usage.defaultAgent === "local" && line.localModel.target === localDefaultTarget
   }
 
-  // The highest line but this one that can be the default.
+  // The highest line but this one that can be the default. A model from a
+  // server Omarchy doesn't run, here or on a paired machine, is only ever the
+  // default by being chosen: Omi talks to the default, and would send that
+  // server what it hears.
   function defaultSuccessor(line) {
     return usage.panelProviders.find(function(other) {
-      return usage.lineId(other) !== usage.lineId(line) && defaultIdFor(other) !== ""
+      return usage.lineId(other) !== usage.lineId(line) && defaultIdFor(other) !== "" && !(other.localModel && /(^|\/)ext-[^\/]*$/.test(other.localModel.target))
     }) || null
   }
 
@@ -163,7 +166,7 @@ Panel {
       for (var b = 0; b < blocks.length; b++)
         for (var c = 0; c < blocks[b].length; c += addColumns)
           rows.push(blocks[b].slice(c, c + addColumns).map(function(choice) { return { kind: "choice", index: choice.providerId } }))
-      for (var o = 0; o < ownModelOffers.length; o++) rows.push([{ kind: "ownModel", index: o }])
+      for (var o = 0; o < ownModelOffers.length; o++) rows.push([{ kind: "ownModel", index: o, offer: ownModelOffers[o].target }])
     } else if (addStage === "more") {
       var more = moreChoices
       for (var r = 0; r < more.length; r++) rows.push([{ kind: "choice", index: more[r].providerId }])
@@ -211,6 +214,31 @@ Panel {
   }
   property int keyRow: 0
   property int keyColumn: 0
+  onKeyRowChanged: keyOffer = offerAt(keyRow)
+  onKeyRowsChanged: followOffer()
+
+  // The offered model the cursor is on, null off them. Offers come and go
+  // while the add screen is open, so the cursor goes where its model does,
+  // and lets go when that's gone: Enter never adds one that took its place.
+  property var keyOffer: null
+
+  function offerAt(r) {
+    var row = keyRows[r]
+    return row && row[0].kind === "ownModel" ? row[0].offer : null
+  }
+
+  function followOffer() {
+    if (picking && keyOffer !== null && offerAt(keyRow) !== keyOffer) {
+      for (var r = 0; r < keyRows.length; r++) {
+        if (offerAt(r) !== keyOffer) continue
+        keyRow = r
+        return
+      }
+      keyRow = -1
+    }
+    keyOffer = offerAt(keyRow)
+  }
+
   // What the keys act on: the cursor, shown or, while the mouse leads,
   // following it unseen, so Enter and Delete still work on what it's over.
   readonly property var keyTarget: {
@@ -538,6 +566,8 @@ Panel {
         localModel: {
           target: target,
           host: host || "",
+          // Who runs one Omarchy doesn't: vLLM, or Ollama in a container.
+          server: host ? "" : serverName(model, models),
           decode_tok_s: model.decode_tok_s != null ? model.decode_tok_s : recipe.decode_tok_s,
           context: model.ctx != null ? model.ctx : recipe.context,
           memory_gib: recipe.memory_gib,
@@ -556,6 +586,19 @@ Panel {
       if (shared.kind === "text" && shared.unit === "active" && shared.paired === true && String(shared.offline || "") === "") add(shared, shared.host)
     }
     return out
+  }
+
+  // Who runs a model Omarchy doesn't, and where when another of `models` would
+  // read the same: one runtime serving one model twice.
+  function serverName(model, models) {
+    if (!model.runtime_name) return ""
+    var name = [model.runtime_name, String(model.container || "") || ({ docker: "Docker", podman: "Podman" })[model.source] || ""].filter(function(part) { return part !== "" }).join(" · ")
+    var twin = Object.keys(models || {}).some(function(id) { return models[id] !== model && models[id].name === model.name && serverName(models[id]) === name })
+    return twin ? serverAddress(model) + " · " + name : name
+  }
+
+  function serverAddress(model) {
+    return String(model.address || model.server || "").replace("http://", "")
   }
 
   // A line's model on this machine as it is now: as status.json has it, or,
@@ -601,6 +644,13 @@ Panel {
       offers.push({ target: nid, name: shared.name || shared.recipe, vendor: shared.vendor || "local", host: shared.host,
                     facts: { decode_tok_s: shared.decode_tok_s, context: shared.ctx }, pair: shared })
     }
+    // Then what this machine already serves without Omarchy, to be added.
+    var found = localModelsService ? localModelsService.discoveredModels || {} : {}
+    for (var fid in found)
+      offers.push({ target: fid, name: found[fid].name, vendor: found[fid].vendor || "local", host: "",
+                    // Until its key is given, one is told from another by where it is.
+                    server: found[fid].needs_key ? [String(found[fid].container || ""), serverAddress(found[fid])].filter(function(part) { return part !== "" }).join(" · ") : serverName(found[fid], found),
+                    facts: { context: found[fid].ctx }, found: found[fid] })
     var localOffers = []
     lines.filter(function(line) { return line.localModel.host === "" }).forEach(function(line) { offerLine(localOffers, line) })
     var recipes = (localModelsService ? localModelsService.localRecipes || [] : []).filter(function(recipe) {
@@ -645,8 +695,10 @@ Panel {
 
   // The network block's share of the offers, which come first.
   readonly property int networkOfferCount: ownModelOffers.filter(function(offer) { return offer.host !== "" }).length
+  // Then the models found running here.
+  readonly property int foundOfferCount: ownModelOffers.filter(function(offer) { return !!offer.found }).length
   // Local models offered for this machine, excluding a cabled-Spark link offer.
-  readonly property int localModelOfferCount: ownModelOffers.filter(function(offer) { return offer.host === "" && !offer.link }).length
+  readonly property int localModelOfferCount: ownModelOffers.filter(function(offer) { return offer.host === "" && !offer.link && !offer.found }).length
   readonly property bool localModelUnavailable: showLocalModelUnavailable(localModelOfferCount,
     localModelsService ? localModelsService.localRecipes : null, localModels)
 
@@ -658,7 +710,7 @@ Panel {
   }
 
   function offerRecommended(offer, localCount) {
-    return !!offer && offer.host === "" && !offer.link && offer.best === true && localCount > 1
+    return !!offer && offer.host === "" && !offer.link && !offer.found && offer.best === true && localCount > 1
   }
 
   // A model removed from this machine is no longer added, so set up again
@@ -697,7 +749,69 @@ Panel {
   // saying how the pairing goes; once paired, it has its line in the panel and
   // becomes the default if nothing else was finished first.
   property string pairingLocal: ""
+  // So does one found running here while it's added.
+  property string addingLocal: ""
+  // Some servers list models before asking for a key. Others reveal only
+  // their address until the terminal adds a model.
+  property var addingServer: null
+
+  Process {
+    id: keyTerminal
+    onExited: function(exitCode) { root.keyTerminalDone(exitCode) }
+  }
+
+  // What the terminal added reaches the lines through a file, a moment later.
+  Timer {
+    id: keyTerminalSettle
+    interval: 3000
+    onTriggered: root.addingServer = null
+  }
+
+  // A server that wants its key is asked for it in a terminal. Choosing another
+  // while one is open stops waiting on that one, which can still be answered,
+  // and asks for the other's.
+  property var nextKeyOffer: null
+
+  // It succeeds only when it added the model.
+  function keyTerminalDone(exitCode) {
+    var next = nextKeyOffer
+    nextKeyOffer = null
+    if (next) Qt.callLater(addWithKey, next)
+    else if (exitCode === 0) keyTerminalSettle.restart()
+    else addingServer = null
+  }
+
+  function addWithKey(offer) {
+    if (keyTerminal.running) {
+      nextKeyOffer = offer
+      addingServer = null
+      keyTerminal.running = false
+      return
+    }
+    keyTerminalSettle.stop()
+    addingServer = { address: String(offer.found.address), target: offer.found.model ? offer.target : "", known: Object.keys(localModels) }
+    keyTerminal.command = Util.childEnvPrefix().concat(["omarchy-models-add-terminal", String(offer.target)])
+    keyTerminal.running = true
+  }
+
+  function findAddedLine(lines, models, target, server) {
+    return lines.find(function(line) {
+      var id = line.localModel.target
+      return (target !== "" && id === target)
+        || (!!server && (!server.target || id === server.target) && !!models[id] && models[id].external === true
+            && models[id].server === server.address && server.known.indexOf(id) < 0)
+    }) || null
+  }
+  readonly property var addFailure: localModelsService ? localModelsService.addFailure : null
+  onAddFailureChanged: if (addFailure) addingLocal = ""
   onLocalModelLinesChanged: {
+    var added = findAddedLine(localModelLines, localModels, addingLocal, addingServer)
+    if (added) {
+      if (usage.defaultAgent === "") selectLocalDefault(added.localModel.target)
+      addingLocal = ""
+      addingServer = null
+      if (settingUpLocal === "" && pairingLocal === "" && addStage === "pick" && !addProcess.running) cancelAdd()
+    }
     if (pairingLocal === "" || !localModelLines.some(function(line) { return line.localModel.target === pairingLocal })) return
     if (usage.defaultAgent === "") selectLocalDefault(pairingLocal)
     pairingLocal = ""
@@ -720,9 +834,18 @@ Panel {
     return !!model && (model.panelSetup === true || model.unit === "installing")
   }
 
+  // A model found running here being added, or why it couldn't be.
+  function addingStatus(offer) {
+    if (!offer.found || !localModelsService) return null
+    if (localModelsService.addingId === offer.target) return { text: Commons.I18n.t("localModels.adding"), failed: false }
+    var failure = localModelsService.addFailure
+    if (failure && failure.id === offer.target) return { text: failure.message || Commons.I18n.t("localModels.addFailed"), failed: true }
+    return null
+  }
+
   // An offer's setup, or its start from here, as its row shows it.
   function offerMeter(offer) {
-    if (!offer || offer.host !== "" || offer.target === "") return null
+    if (!offer || offer.found || offer.host !== "" || offer.target === "") return null
     var model = localModelState(offer)
     var starting = offer.target === settingUpLocal
     return starting || localSettingUp(model) ? localMeter(model, starting) : null
@@ -822,6 +945,8 @@ Panel {
   // it starts.
   function localActions(model, canShare) {
     if (!model || model.unit === "removing" || model.unit === "installing") return []
+    // One Omarchy doesn't run is started and stopped where it is run.
+    if (model.external === true) return model.shared === true || (model.unit === "active" && canShare) ? ["share"] : []
     var actions = []
     if (model.update && model.updating !== true && ["active", "inactive", "failed"].indexOf(model.unit) >= 0) actions.push("update")
     if (model.unit === "active" && (canShare || model.shared === true)) actions.push("share")
@@ -908,6 +1033,17 @@ Panel {
     return facts.join(" · ")
   }
 
+  // Put context warnings first so a long container name can't push them off the row.
+  function modelCaption(host, server, facts) {
+    var context = Number(facts.context) || 0
+    if (server !== "" && context < 32768) {
+      var warning = context > 0 ? Commons.I18n.t("localModels.contextSmall").arg(Commons.I18n.formatNumber(Math.floor(context / 1024), 0))
+        : Commons.I18n.t("localModels.contextUnknown")
+      return warning + " · " + server
+    }
+    return [host, server, ownModelFacts(facts)].filter(function(part) { return part !== "" }).join(" · ")
+  }
+
   // The local model the default opens: the pinned one, else the one started
   // last.
   readonly property string localDefaultTarget: {
@@ -922,9 +1058,16 @@ Panel {
   // not set up is set up, its row following that until it runs. A cabled Spark
   // is set up in a terminal, which asks for the other machine's password once.
   function chooseOwnModel(index) {
+    awaitingFound = false
     var offer = ownModelOffers[index]
     // One the memory free can't start is neither started nor set up.
     if (!offer || offer.shortfall) return
+    if (offer.found && offer.found.needs_key) {
+      root.close()
+      addWithKey(offer)
+      return
+    }
+    addingServer = null
     if (offer.link) {
       root.close()
       Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy-models link setup"])
@@ -937,6 +1080,14 @@ Panel {
       usage.addLocalModel(offer.target)
       pairingLocal = offer.target
       localModelsService.pair(offer.pair)
+      return
+    }
+    // One already running here only has to be added.
+    if (offer.found) {
+      if (localModelsService.addingId === "") {
+        addingLocal = offer.target
+        localModelsService.addDiscovered(offer.target)
+      }
       return
     }
     // A setup or start underway from here goes on; one that failed, or
@@ -1018,7 +1169,27 @@ Panel {
     if (localModelsService) localModelsService.refreshLocal()
   }
 
+  // The add screen at the models found running here, once it has their rows,
+  // unless the cursor has been moved, the page scrolled or something chosen
+  // meanwhile.
+  property bool awaitingFound: false
+  onFoundOfferCountChanged: Qt.callLater(root.pointAtFound)
+
+  function showOwnModels() {
+    addAccount()
+    awaitingFound = true
+    // After the add screen has put its own cursor on the first agent.
+    Qt.callLater(function() { Qt.callLater(root.pointAtFound) })
+  }
+
+  function pointAtFound() {
+    if (!awaitingFound || !picking || foundOfferCount === 0) return
+    awaitingFound = false
+    pointAt("ownModel", networkOfferCount)
+  }
+
   function chooseAddProvider(id) {
+    awaitingFound = false
     if (addProcess.running) return
     var tile = signInProviders.find(function(p) { return p.providerId === id })
     if (tile && tile.more) {
@@ -1348,9 +1519,15 @@ Panel {
   // under a parked one, which reads as hovering whatever lands beneath it.
   property bool pointerActive: false
   property point pointerSpot: Qt.point(-1, -1)
+  // Whether the open panel has had the mouse on it: where it's first seen is
+  // where it already was, not a move.
+  property bool pointerSeen: false
   function pointerMoved(spot) {
+    var seen = pointerSeen
+    pointerSeen = opened // not as it fades out
     if (spot.x === pointerSpot.x && spot.y === pointerSpot.y) return
     pointerSpot = spot
+    if (seen) awaitingFound = false
     if (pointerActive) return
     pointerActive = true
     cursorActive = false
@@ -1892,6 +2069,8 @@ Panel {
     if (Util.luminance(surfaceColor || Commons.Color.background) >= 0.5)
       candidates.push(Qt.resolvedUrl("assets/" + id + "-light.svg"))
     candidates.push(Qt.resolvedUrl("assets/" + id + ".svg"))
+    // A model's maker, or what serves it, may have no mark here.
+    if (p.providerId === "local" && id !== "local") candidates = candidates.concat(iconCandidatesForProvider({ providerId: "local" }, surfaceColor))
     return candidates
   }
 
@@ -1934,6 +2113,7 @@ Panel {
     ? (addReauth ? Commons.I18n.t("agents.signingInAgain") : Commons.I18n.t("agents.settingUp"))
     : (blankSlate ? Commons.I18n.t("agents.firstBecomesDefault") : Commons.I18n.t("agents.addKinds"))
   onAddStageChanged: {
+    awaitingFound = false // a first setup goes on picking after Escape
     phraseSwap.stop()
     if (hero) hero.metaOpacity = 1.0
     resetKeys()
@@ -1970,6 +2150,8 @@ Panel {
   property Item pasteFieldItem: null
   readonly property Item openFocusItem: addStage === "running" && addNeedsPaste && pasteFieldItem ? pasteFieldItem : panel.loadedContent
   onOpenedChanged: if (!opened) {
+    awaitingFound = false
+    pointerSeen = false
     openRefresh.stop()
     resetProviderDrag()
     makesOpenIndex = -1
@@ -2003,8 +2185,20 @@ Panel {
     onTriggered: {
       if (!root.opened) return
       usage.refreshLimits()
-      if (localModelsService) localModelsService.refreshNetwork()
+      if (localModelsService) {
+        localModelsService.refreshNetwork()
+        localModelsService.discover()
+      }
     }
+  }
+
+  // What a server here serves can change while it keeps its port, so it's asked
+  // again now and then while the panel shows it.
+  Timer {
+    interval: 15000
+    running: root.opened && !!root.localModelsService
+    repeat: true
+    onTriggered: root.localModelsService.discover()
   }
 
   // The tailnet has no change signal, so while the panel is open the paired
@@ -2106,6 +2300,11 @@ Panel {
     function hide(): void { root.close() }
     function toggle(): void { root.toggle() }
     function refresh(): string { root.refreshNow(); return "ok" }
+    // The add screen, for the notification that a model was found running here.
+    function add(): void {
+      root.open()
+      root.showOwnModels()
+    }
     // Shown as "true" or "false": omarchy-shell hands every argument over as
     // text, and a bool parameter takes the text "false" as true.
     function showAgent(id: string, shown: string): string { root.setProviderShown(id, shown === "true"); return "ok" }
@@ -2159,11 +2358,14 @@ Panel {
         }
         // A paired machine's model is unlinked, and this machine's removed.
         readonly property bool unlinks: !!root.deleteTarget && !!root.deleteTarget.localModel && root.deleteTarget.localModel.host !== ""
-        confirmText: unlinks ? Commons.I18n.t("agents.unlink")
+        // One something else serves here only leaves Omarchy.
+        readonly property bool external: !!root.deleteTarget && !!root.deleteTarget.localModel && !!root.deleteTarget.localModel.server
+        confirmText: unlinks || external ? Commons.I18n.t("agents.unlink")
           : !!root.deleteTarget && !!root.deleteTarget.localModel ? Commons.I18n.t("common.delete")
           : Commons.I18n.t("common.confirm")
         message: !root.deleteTarget ? ""
           : unlinks ? Commons.I18n.t("agents.unlinkModelConfirm").arg(root.deleteTarget.providerName)
+          : external ? Commons.I18n.t("agents.unlinkServedModelConfirm").arg(root.deleteTarget.providerName)
           : root.opensByDefault(root.deleteTarget) ? Commons.I18n.t("agents.removeDefaultLocalModelConfirm").arg(root.deleteTarget.providerName)
           : root.deleteTarget.localModel ? Commons.I18n.t("agents.removeLocalModelConfirm").arg(root.deleteTarget.providerName)
           : root.forgets(root.deleteTarget) ? Commons.I18n.t("agents.forgetAccountConfirm").arg(root.lineName(root.deleteTarget))
@@ -2180,6 +2382,7 @@ Panel {
       onReorderRequested: function(dy) { root.reorderProvider(dy) }
 
       onMoveRequested: function(dx, dy) {
+        root.awaitingFound = false
         // Naming has its own field; there the arrows scroll. Signing in walks
         // its links, and a code field takes its own keys once it's open.
         if (root.addStage === "" || root.addStage === "running" || root.addStage === "more" || root.picking) root.moveKey(dx, dy)
@@ -2222,6 +2425,7 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
+        onMovementStarted: root.awaitingFound = false
         interactive: contentHeight > height
         ScrollBar.vertical: ScrollBar {
           id: panelScroll
@@ -2530,8 +2734,28 @@ Panel {
         }
       }
 
+      // What this machine already serves without Omarchy: choosing one adds it.
       Column {
-        visible: root.ownModelOffers.length > root.networkOfferCount || root.localModelUnavailable
+        visible: root.foundOfferCount > 0
+        width: parent.width
+        spacing: Style.space(10)
+
+        PanelSeparator { foreground: root.foreground }
+
+        PanelSectionHeader {
+          text: Commons.I18n.t("agents.blockFoundModel")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+        }
+
+        Repeater {
+          model: root.ownModelOffers.slice(root.networkOfferCount, root.networkOfferCount + root.foundOfferCount)
+          delegate: ownModelRow
+        }
+      }
+
+      Column {
+        visible: root.ownModelOffers.length > root.networkOfferCount + root.foundOfferCount || root.localModelUnavailable
         width: parent.width
         spacing: Style.space(10)
 
@@ -2555,13 +2779,13 @@ Panel {
         }
 
         Repeater {
-          model: root.ownModelOffers.slice(root.networkOfferCount)
+          model: root.ownModelOffers.slice(root.networkOfferCount + root.foundOfferCount)
           delegate: ownModelRow
         }
       }
 
       // One offered model; its place among all the offers, network ones
-      // first, is what the keys and choosing go by.
+      // first and those found here next, is what the keys and choosing go by.
       Component {
         id: ownModelRow
 
@@ -2569,17 +2793,22 @@ Panel {
           id: ownModel
           required property var modelData
           required property int index
-          readonly property int offerIndex: index + (modelData.host !== "" ? 0 : root.networkOfferCount)
+          readonly property int offerIndex: index + (modelData.host !== "" ? 0 : root.networkOfferCount + (modelData.found ? 0 : root.foundOfferCount))
           readonly property bool hasCursor: root.hasKey("ownModel", offerIndex)
           // Too big for the memory free now: dimmed, saying so, and not chosen.
           readonly property var shortfall: modelData.shortfall || null
           readonly property bool recommended: root.offerRecommended(modelData, root.localModelOfferCount)
-          readonly property var pairingState: modelData.pair && modelData.target === root.pairingLocal ? root.pairingStatus : null
+          readonly property var pairingState: modelData.pair && modelData.target === root.pairingLocal ? root.pairingStatus : root.addingStatus(modelData)
           readonly property var offerMeterState: modelData.pair ? null : root.offerMeter(modelData)
           readonly property bool downloading: !!offerMeterState && offerMeterState.downloading === true
           width: parent.width
           implicitHeight: ownModelText.implicitHeight + Style.space(16)
           onHasCursorChanged: if (hasCursor) root.revealItem(ownModel)
+          // Offers landing above it push it down, maybe out of sight.
+          Connections {
+            target: ownModel.hasCursor ? panelFlick : null
+            function onContentHeightChanged() { root.revealItem(ownModel) }
+          }
 
           CursorSurface {
             anchors.fill: parent
@@ -2594,7 +2823,7 @@ Panel {
             anchors.left: parent.left
             anchors.leftMargin: Style.space(8)
             anchors.verticalCenter: parent.verticalCenter
-            provider: ({ providerId: String(ownModel.modelData.vendor || "local") })
+            provider: ({ providerId: "local", iconId: String(ownModel.modelData.vendor || "local") })
             size: Style.font.display
           }
 
@@ -2665,7 +2894,8 @@ Panel {
               text: ownModel.pairingState ? ownModel.pairingState.text
                 : ownModel.shortfall ? root.memoryShortText(ownModel.shortfall)
                 : ownModel.modelData.link ? Commons.I18n.t("localModels.linkSetUp")
-                : [ownModel.modelData.host, root.ownModelFacts(ownModel.modelData.facts)].filter(function(part) { return part !== "" }).join(" · ")
+                : ownModel.modelData.found && ownModel.modelData.found.needs_key ? [ownModel.modelData.server, Commons.I18n.t("localModels.needsKey")].filter(function(part) { return part !== "" }).join(" · ")
+                : root.modelCaption(ownModel.modelData.host, ownModel.modelData.server || "", ownModel.modelData.facts)
               textFormat: Text.PlainText
               color: ownModel.pairingState ? (ownModel.pairingState.failed ? root.urgent : root.foreground)
                 : ownModel.shortfall ? root.urgent : root.dim
@@ -3419,7 +3649,7 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           visible: section.engaged && !section.makesOpen && root.removable(section.provider)
           iconText: "󰅚"
-          tooltipText: section.local && section.local.host !== ""
+          tooltipText: section.local && (section.local.host !== "" || section.local.server)
             ? Commons.I18n.t("agents.unlink")
             : Commons.I18n.t("common.delete")
           foreground: root.foreground
@@ -3438,7 +3668,9 @@ Panel {
       visible: !!section.local && text !== "" && !(section.localMeter && section.localMeter.downloading === true)
       width: parent.width
       textFormat: Text.PlainText
-      text: section.local ? [section.local.host, root.ownModelFacts(section.local)].filter(function(part) { return part !== "" }).join(" · ") : ""
+      text: !section.local ? ""
+        : section.localState && section.localState.external === true && section.localState.unit !== "active" ? [section.local.server || "", Commons.I18n.t("localModels.notRunning")].filter(function(part) { return part !== "" }).join(" · ")
+        : root.modelCaption(section.local.host, section.local.server || "", section.local)
       color: root.dim
       opacity: section.resting ? 0.6 : 1
       font.family: root.fontFamily

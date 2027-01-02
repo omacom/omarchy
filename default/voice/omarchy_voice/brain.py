@@ -828,6 +828,8 @@ def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
       not isinstance(entry, dict)
       or entry.get("kind", "text") != "text"
       or entry.get("unit") != "active"
+      # Added for agents, from a server Omarchy doesn't run: nobody chose it to hear them.
+      or entry.get("external") is True
     ):
       continue
     endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
@@ -1613,7 +1615,10 @@ def start_local_model() -> bool:
   """Start the local model if it is set up, and say whether it is on its way. Nothing is ever downloaded."""
   status = voice_model_status()
   recipe = _local_model(status)
-  unit = ((status.get("models") or {}).get(recipe) or {}).get("unit")
+  row = (status.get("models") or {}).get(recipe) or {}
+  if row.get("external"):  # its own server starts it, not Omarchy
+    return False
+  unit = row.get("unit")
   if unit in ("inactive", "failed"):
     _launch_detached(["omarchy-models", "use", "--for-voice", recipe])
   return unit in ("inactive", "activating")
@@ -1650,8 +1655,14 @@ def _end_process_group(proc: subprocess.Popen) -> None:
 
 def agent_ready(agent_id: str) -> bool:
   if agent_id == "local":
-    models = voice_model_status().get("models") or {}
-    return bool(_local_overlay() or any(row.get("kind", "text") == "text" for row in models.values()))
+    status = voice_model_status()
+    models = status.get("models") or {}
+    if _local_overlay():
+      return True
+    # Only a model Omarchy can start counts without a working overlay.
+    recipe = _local_model(status)
+    rows = [models.get(recipe)] if recipe else models.values()
+    return any(row and row.get("kind", "text") == "text" and not row.get("external") for row in rows)
   return agent_id in VOICE_AGENTS and shutil.which(agent_id) is not None
 
 
@@ -1669,7 +1680,7 @@ def _claude_has(session_id: str) -> bool:
   return any((Path(home) if home else Path.home() / ".claude").glob(f"projects/*/{session_id}.jsonl"))
 
 
-def agent_arguments(agent_id: str, said: dict) -> list[str]:
+def agent_arguments(agent_id: str, said: dict, recipe: str = "") -> list[str]:
   """What omarchy-agent goes on with the kept conversation with, in a terminal: Claude's own session, or for the others, what was said."""
   history = said.get("history", [])
   session = said.get("session")
@@ -1679,10 +1690,11 @@ def agent_arguments(agent_id: str, said: dict) -> list[str]:
     session = saved and {"id": saved["id"], "dir": work_dir}
   if session and _claude_has(session["id"]):
     return ["--agent", "claude", "--session", session["id"], "--dir", session["dir"]]
-  if not history:
+  if not history or (agent_id == "local" and not recipe):
     return ["--pick", "--cli"]
   said = "\n".join(f"{'User' if turn['role'] == 'user' else 'Assistant'}: {turn['content']}" for turn in history)
-  return ["--agent", agent_id, "--prompt",
+  # By name, as another local model may be picked before it opens.
+  return [*(["--local-model", recipe] if agent_id == "local" else ["--agent", agent_id]), "--prompt",
           f"This is what we have said out loud so far. Don't act on it, just say that you're ready to go on.\n\n{said}"]
 
 
@@ -2940,6 +2952,21 @@ def voice_model_status() -> dict:
   return status if isinstance(status, dict) else {}
 
 
+def who_hears(agent: str) -> tuple[str, str]:
+  """Who a conversation with this agent is said to, and the local model it is with. That's the agent, and which model when
+  it isn't one of Omarchy's own here: host/recipe is a paired machine's, and where one from a server Omarchy doesn't run
+  sends what it hears is that server's to say."""
+  if agent != "local":
+    return agent, ""
+  status = voice_model_status()
+  models = status.get("models") or {}
+  # With none picked, the engine answers with any of its own that runs.
+  recipe = _local_model(status) or next((name for name, row in models.items()
+                                         if row.get("unit") == "active" and row.get("kind", "text") == "text" and not row.get("external")), "")
+  elsewhere = "/" in recipe or (models.get(recipe) or {}).get("external")
+  return f"{agent} {recipe}" if elsewhere else agent, recipe
+
+
 class PreferredVoiceBrain:
   """The default agent, or the one given, with the router in front of it for quick desktop tasks."""
 
@@ -2950,6 +2977,7 @@ class PreferredVoiceBrain:
     self._screen_shown = False  # whether the agent was given a picture of it
     self.switched = False  # whether another agent was picked meanwhile
     self.agent = ""
+    self.listener = ""  # who_hears the conversation
     self.agent_brain = None
     self._stays_open = False
     self._following = threading.RLock()
@@ -2965,7 +2993,7 @@ class PreferredVoiceBrain:
   @property
   def answers_here(self) -> bool:
     """Whether the agent runs on a model on this machine, which may hear what came from the screen."""
-    return self.agent == "local" and "/" not in _local_model(voice_model_status())  # host/recipe is elsewhere
+    return who_hears(self.agent)[0] == "local"
 
   @property
   def session(self) -> dict | None:
@@ -3016,14 +3044,15 @@ class PreferredVoiceBrain:
     """A default agent picked while Omi is open answers the next turn."""
     with self._following:
       agent = self._chosen or default_agent()
-      if agent == self.agent:
+      listener, _ = who_hears(agent)
+      if listener == self.listener:
         return
       if self.agent_brain is not None:
         self.agent_brain.retire()
       self.agent_brain = DefaultAgentBrain(agent, allow_desktop_actions=self.allow_desktop_actions)
       if self._stays_open:
         self.agent_brain.open()
-      self.agent = agent
+      self.agent, self.listener = agent, listener
     if agent == "local":
       start_local_model()
 
@@ -3052,9 +3081,9 @@ class PreferredVoiceBrain:
                    language="", text_reply=False, image_jpeg=None):
     cancelled = cancel_check or (lambda: False)
     with self._following:
-      previous = self.agent
+      previous = self.listener
       self._follow_default()
-      if self.agent != previous:
+      if self.listener != previous:
         self.switched = True
         if history:
           self._last_of_other = history[-1]
