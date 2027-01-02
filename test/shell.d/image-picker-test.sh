@@ -250,6 +250,8 @@ deletion = deleteContext('/cache/previews/nord.png', ['fjord'], true)
 deletion.stockThemeNames = ['nord']
 deletion.requestDeleteSelectedTheme()
 assert(deletion.deleteConfirmOpen, 'Delete asks whether to hide a bundled theme')
+deletion.confirmDeleteTheme()
+assertDeepEqual(deletion.deleteThemeProc.command, ['bash', '-c', 'mkdir -p "$1" && touch "$1/$2"', 'omarchy-theme-hide', '/home/test/.config/omarchy/hidden-themes', 'nord'], 'confirming a bundled theme hides it with a marker instead of removing files')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false)
 deletion.requestDeleteSelectedTheme()
 assert(!deletion.deleteConfirmOpen, 'Delete does nothing in the background picker')
@@ -319,6 +321,8 @@ deletion = deleteContext('/cache/previews/nord.png', ['nord', 'fjord'], true)
 deletion.stockThemeNames = ['nord']
 deletion.requestDeleteSelectedTheme()
 assert(deletion.deleteConfirmOpen, 'Delete can hide a bundled theme with a custom overlay')
+deletion.confirmDeleteTheme()
+assertDeepEqual(deletion.deleteThemeProc.command, ['bash', '-c', 'mkdir -p "$1" && touch "$1/$2"', 'omarchy-theme-hide', '/home/test/.config/omarchy/hidden-themes', 'nord'], 'hiding a bundled theme with an overlay keeps the overlay files intact')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
 deletion.stockThemeNames = ['nord']
 deletion.deleteThemeProc.running = true
