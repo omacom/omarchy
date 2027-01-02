@@ -1,0 +1,18 @@
+[Unit]
+Description=NVIDIA N1x asymmetric DSU IRQ affinity and AC LPI tuning
+After=power-profiles-daemon.service upower.service
+
+[Service]
+ExecStart=/usr/bin/omarchy-n1x-hw-tune monitor
+ExecStopPost=/usr/bin/omarchy-n1x-hw-tune release
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+# power-profiles-daemon orders itself after multi-user.target, so wanting this
+# there makes a cycle that systemd breaks by dropping this start job at boot.
+WantedBy=graphical.target
