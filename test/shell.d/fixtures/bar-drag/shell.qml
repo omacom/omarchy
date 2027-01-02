@@ -67,10 +67,10 @@ ShellRoot {
   }
 
   // Presses a widget and pulls it past the drag threshold.
-  function lift(slot) {
+  function lift(slot, distance) {
     held = slot
     tc.mousePress(slot, slot.width / 2, slot.height / 2)
-    tc.mouseMove(slot, slot.width / 2 + 24, slot.height / 2, -1, Qt.LeftButton)
+    tc.mouseMove(slot, slot.width / 2 + (distance || 24), slot.height / 2, -1, Qt.LeftButton)
   }
 
   // Moves the held pointer to `fraction` of the way along `over`.
@@ -114,9 +114,10 @@ ShellRoot {
       property var settings: ({})
       property string fixedEdge: "center"
       property Item sectionHost: section
+      readonly property var sectionShown: null
       readonly property string sectionEdge: fixedEdge === "start" ? "start" : "end"
 
-      implicitWidth: 30 + section.implicitWidth
+      implicitWidth: Style.bar.iconSlot
       implicitHeight: 20
 
       Item {
@@ -247,10 +248,41 @@ ShellRoot {
         // The tray section's widgets grow from the edge the tray anchors the
         // section by, wherever the tray goes.
         host.mutateShellConfig(function(config) {
-          config.bar.layout.right.push({ id: "test.tray" })
+          config.bar.layout.right.unshift({ id: "test.tray" })
           config.bar.layout.tray = [{ id: "test.inner" }]
         })
+        // A cutout of unknown width puts the center widgets beside the tray.
+        var screen = root.surface.screen
+        var mode = root.surface.panelMode || {}
+        var scale = screen.devicePixelRatio || 1
+        var width = mode.width || screen.width * scale
+        var top = Math.floor(root.surface.thickness * width / screen.width)
+        root.bar.displayCutouts = [{ connector: screen.name, width: width, height: mode.height || screen.height * scale, top: top }]
       }, 250],
+      [function() { root.lift(root.slotOf("test.clock", "center"), -6) }, 180],
+      [function() {
+        root.check(root.surface.centerBesideRight && !root.bar.traySectionDragActive, "lifting a center widget keeps the drawer out of its way")
+        root.pointAt(root.slotOf("test.tray", "right"), 0.5)
+      }, 180],
+      [function() {
+        root.check(root.bar.traySectionDragActive, "reaching the tray opens its drawer")
+        root.check(root.bar.barDragRegion === "tray", "the chevron still takes the drop while the drawer opens")
+        root.bar.clearBarDrag()
+        tc.mouseRelease(root.held, 0, 0)
+        // An empty tray only shows its chevron during a drag.
+        root.slotOf("test.tray", "right").activeItem.visible = Qt.binding(function() { return root.bar.traySectionDragActive })
+      }, 180],
+      [function() { root.lift(root.slotOf(root.ids("center").slice(-1)[0], "center"), -6) }, 180],
+      [function() {
+        root.check(!root.bar.traySectionDragActive && root.bar.barDragRoom.home, "the chevron stays out from under a widget lifted beside an empty tray")
+        root.pointAt(root.slotOf("test.twin", "right"), 0.5)
+      }, 180],
+      [function() {
+        root.check(root.bar.traySectionDragActive, "the empty tray appears once the pointer is clear")
+        root.bar.clearBarDrag()
+        tc.mouseRelease(root.held, 0, 0)
+        root.slotOf("test.tray", "right").activeItem.visible = true
+      }, 180],
       [function() {
         var inner = root.slotsOf("test.inner")[0]
         root.check(inner && inner.activeItem.fixedEdge === "end", "a tray in the right section has the widgets in its section grow from its end: " + (inner ? inner.activeItem.fixedEdge : "none shown"))

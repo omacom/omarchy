@@ -242,6 +242,11 @@ function centerDropTarget(candidates, box, point, vertical, source, beginEdge, a
   }), axis, vertical)
   if (!canEnd) return rightOutside ? rightOutside.target : null
   var endDistance = Math.abs(axis - end)
+  // Beside a notch, room opening after the last center widget moves it
+  // away from the gap before the tray. The section's outer edge stays put.
+  var outerDistance = typeof box.endEdge === "number" ? Math.abs(axis - box.endEdge) : Infinity
+  if (outerDistance < endDistance && (!rightOutside || outerDistance <= rightOutside.distance))
+    return { region: "centerEnd", after: true }
   return rightOutside && rightOutside.distance <= endDistance ? rightOutside.target : { region: "centerEnd", after: false }
 }
 
@@ -264,19 +269,22 @@ function centerDropZone(box, reach, vertical) {
 // bar's thickness, past either end of it, so an empty section, which takes no
 // room, is hit across the bar's thickness, as the empty center box is. The
 // section grows from one end as room opens in it, and the stretch with it,
-// so it always covers where it reached before. It stops that same half short
-// of the tray's own ends (`tray`, where given), so a drop there lands beside
-// the tray even where the section reaches them, with no pinned icons between;
-// the stretch then runs on inward for the bar's thickness, as far as the
-// tray allows.
+// so it always covers where it reached before. Reserve up to that same half
+// at the tray's own ends for drops beside it. When only the chevron shows,
+// leave the middle third for the drawer even on a taller bar.
 function sectionDropZone(section, reach, vertical, tray) {
   if (!section) return null
   var pad = (Number(reach) || 0) / 2
   var start = (vertical ? section.y : section.x) - pad
   var end = (vertical ? section.y + section.height : section.x + section.width) + pad
   if (tray) {
-    var low = (vertical ? tray.y : tray.x) + pad
-    var high = Math.max(low, (vertical ? tray.y + tray.height : tray.x + tray.width) - pad)
+    // The section grows to take the dragged widget. Measure the ends by
+    // what's outside it so the inset doesn't grow under the pointer.
+    var length = vertical ? tray.height : tray.width
+    var outside = length - (vertical ? section.height : section.width)
+    var inset = Math.min(pad, (outside > 0 ? outside : length) / 3)
+    var low = (vertical ? tray.y : tray.x) + inset
+    var high = Math.max(low, (vertical ? tray.y + tray.height : tray.x + tray.width) - inset)
     if (start < low) {
       start = low
       end = Math.max(end, Math.min(low + pad * 2, high))

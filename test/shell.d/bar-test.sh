@@ -267,6 +267,12 @@ assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 330 }, false), { r
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 150 }, false, null, 150), { region: 'centerBegin', after: true }, 'across a notch, a drop at its left edge starts an empty centerBegin')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 326 }, false, null, 150), { slot: boxClock, after: false }, 'a notch drop near the start of the box lands before its clock')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 410 }, false), { region: 'centerEnd', after: false }, 'beside the box with centerEnd empty, a drop starts centerEnd')
+// A widget moving after weather opens 60px of room before the four-pixel
+// gap between the center sections and the tray beside a notch.
+const packed = { ...box, endEdge: 500 }
+const beside = dropRow({ id: 'tray' }, 'right', 504, 27)
+assertDeepEqual(bar.centerDropTarget([clock, weather, beside], packed, { x: 501 }, false), { region: 'centerEnd', after: true }, 'the near side of the gap still lands after the center widgets')
+assertDeepEqual(bar.centerDropTarget([clock, weather, beside], packed, { x: 503 }, false), { slot: beside.slot, after: false }, 'the far side of the gap lands before the tray')
 // Crowded center neighbours stay out of reach so drops cannot land in hidden sections.
 const trayRight = dropRow({ id: 'tray' }, 'right', 430, 40)
 const notchBegin = dropRow(indicatorsSlot, 'centerBegin', 110, 40)
@@ -475,6 +481,16 @@ assertDeepEqual(bar.sectionDropZone({ x: 480, y: 0, width: 40, height: 26 }, 26,
 assertDeepEqual(bar.sectionDropZone({ x: 400, y: 0, width: 0, height: 26 }, 26, false, { x: 400, y: 0, width: 120, height: 26 }), { x: 413, y: 0, width: 26, height: 26 }, 'an empty section at the tray\'s start is hit across the bar\'s thickness, inward')
 assertDeepEqual(bar.sectionDropZone({ x: 400, y: 0, width: 0, height: 26 }, 26, false, { x: 400, y: 0, width: 40, height: 26 }), { x: 413, y: 0, width: 14, height: 26 }, 'in a tray too short for both, the tray\'s ends still come first')
 assertDeepEqual(bar.sectionDropZone({ x: 4, y: 300, width: 20, height: 30 }, 28, true, { x: 0, y: 260, width: 28, height: 120 }), { x: 4, y: 286, width: 20, height: 58 }, 'a section well inside the tray reaches past it by half the bar\'s thickness as before')
+
+// On a notched screen the whole tray can be narrower than the bar is tall.
+const chevron = { x: 400, y: 0, width: 27, height: 32 }
+const narrow = bar.sectionDropZone({ x: 427, y: 0, width: 0, height: 32 }, 32, false, chevron)
+assertDeepEqual(bar.traySectionDropTarget([], narrow, { x: 413 }, false), { region: 'tray', after: true }, 'the middle of an empty tray accepts a widget on a notched screen')
+const openedTray = bar.sectionDropZone({ x: 308, y: 0, width: 119, height: 32 }, 32, false, { x: 281, y: 0, width: 146, height: 32 })
+assertDeepEqual(bar.traySectionDropTarget([], openedTray, { x: 413 }, false), { region: 'tray', after: true }, 'opening room for a clock keeps the original drop reachable')
+assertEqual(bar.traySectionDropTarget([], narrow, { x: 401 }, false), null, 'the start of a narrow tray still drops beside it')
+assertEqual(bar.traySectionDropTarget([], narrow, { x: 426 }, false), null, 'the end of a narrow tray still drops beside it')
+assertDeepEqual(bar.sectionDropZone({ x: 0, y: 400, width: 28, height: 0 }, 28, true, { x: 0, y: 400, width: 28, height: 27 }), { x: 0, y: 409, width: 28, height: 9 }, 'a vertical tray keeps room for all three drops too')
 
 // Two entries with one id keep their own widgets: by their settings first,
 // then in order.
