@@ -638,7 +638,9 @@ var GUARD_READERS = [
   "omarchy-theme-bg-loops",
   "omarchy-toggle-nightlight --status",
   "omarchy-voice voice --current",
-  "omarchy-voice effect --current"
+  "omarchy-voice effect --current",
+  "omarchy-widgets current",
+  "omarchy-widgets position"
 ]
 
 // Package and command presence account for most of what the guards ask, and

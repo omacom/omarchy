@@ -35,6 +35,8 @@ Repeater {
     required property var modelData
     readonly property string at: String(modelData.position || "center")
     readonly property real size: Style.space(modelData.size || (modelData.id === "clock" ? 96 : modelData.id === "picture" ? 200 : 24))
+    readonly property real room: modelData.maxWidth
+      ? Math.min(Style.space(modelData.maxWidth), Math.max(1, parent.width - 2 * Style.space(modelData.offset?.[0] || 0))) : Infinity
     readonly property point place: Util.placed(modelData, width, height, parent)
 
     x: place.x
@@ -43,12 +45,21 @@ Repeater {
     height: modelData.id === "picture" ? picture.height : label.height
 
     FontLoader { id: face; source: Style.themeFontUrl(Commons.Color.shellValues["fonts.folder"], piece.modelData.font || "") }
+    FontMetrics {
+      id: metrics
+      font.family: Style.font.family
+      font.pixelSize: piece.size
+    }
 
     Text {
       id: label
       visible: piece.modelData.id !== "picture"
       textFormat: Text.PlainText
-      text: root.words(piece.modelData)
+      text: {
+        var words = root.words(piece.modelData)
+        // Elide each line of the track and artist separately.
+        return piece.modelData.maxWidth ? words.split("\n").map(line => metrics.elidedText(line, Qt.ElideRight, piece.room)).join("\n") : words
+      }
       horizontalAlignment: piece.at.endsWith("left") ? Text.AlignLeft : piece.at.endsWith("right") ? Text.AlignRight : Text.AlignHCenter
       color: Util.standout([].concat(piece.modelData.color || Commons.Color.foreground), root.shades, piece, piece.parent)
       font.family: face.status === FontLoader.Ready ? face.font.family : Style.font.family
@@ -59,9 +70,12 @@ Repeater {
     Image {
       id: picture
       visible: piece.modelData.id === "picture"
-      source: visible && piece.modelData.image ? "file://" + Commons.Color.currentThemePath + "/" + piece.modelData.image : ""
-      height: piece.size
-      width: implicitHeight > 0 ? piece.size * implicitWidth / implicitHeight : 0
+      source: !visible ? "" : piece.modelData.file ? Util.fileUrl(piece.modelData.file)
+        : piece.modelData.image ? "file://" + Commons.Color.currentThemePath + "/" + piece.modelData.image : ""
+      sourceSize.width: piece.modelData.file ? Math.ceil(piece.room * Screen.devicePixelRatio) : -1
+      sourceSize.height: piece.modelData.file ? Math.ceil(piece.size * Screen.devicePixelRatio) : -1
+      height: implicitWidth > 0 ? Math.min(piece.size, piece.room * implicitHeight / implicitWidth) : piece.size
+      width: implicitHeight > 0 ? height * implicitWidth / implicitHeight : 0
       mipmap: true
     }
   }

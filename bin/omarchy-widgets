@@ -1,0 +1,61 @@
+#!/bin/bash
+
+# omarchy:summary=Choose widgets to show over the wallpaper
+# omarchy:group=widgets
+# omarchy:subcommand=choose — Preview and choose desktop widgets
+# omarchy:subcommand=list — List the built-in choices
+# omarchy:subcommand=current — Show the current choice, theme or off
+# omarchy:subcommand=set <clock-date|clock|date|playing|picture|theme|off> [file] — Show a widget, follow the theme or hide all widgets
+# omarchy:subcommand=position [top-left|top|top-right|left|center|right|bottom-left|bottom|bottom-right] — Place your widgets or print their position
+# omarchy:examples=omarchy widgets set clock-date | omarchy widgets position bottom-left | omarchy widgets set theme
+
+set -euo pipefail
+
+source omarchy-shell-config
+
+# The user's choice sits beside the theme's desktop.widgets, so switching
+# back to the theme also brings back any hand-placed widgets in shell.json.
+command=${1:-}
+value=${2:-}
+case "$command" in
+  choose | list | current)
+    (( $# == 1 )) || fail "$command takes no arguments"
+    case "$command" in
+      choose) omarchy-shell shell summon omarchy.image-picker '{"source":"widgets"}' ;;
+      list) printf '%s\n' clock-date clock date playing picture ;;
+      current) jq -r '.desktop.widgetSet // "theme"' "$(source_file)" ;;
+    esac
+    ;;
+  set)
+    if [[ $value == "picture" ]]; then
+      (( $# <= 3 )) || fail "picture takes one file"
+      if (( $# == 3 )); then
+        file=$3
+      else
+        file=$(omarchy-file-select --extensions "png jpg jpeg webp svg")
+      fi
+      [[ -f $file && -r $file && ${file,,} =~ \.(png|jpe?g|webp|svg)$ ]] || fail "expected a readable picture"
+      file=$(realpath -e -- "$file")
+      commit "$NORMALIZE | .desktop.widgetSet = \"picture\" | .desktop.widgetPicture = \$file" --arg file "$file"
+    else
+      (( $# == 2 )) || fail "set takes one choice"
+      case "$value" in
+        clock-date | clock | date | playing | off)
+          commit "$NORMALIZE | .desktop.widgetSet = \$choice | del(.desktop.widgetPicture)" --arg choice "$value"
+          ;;
+        theme) commit "$NORMALIZE | del(.desktop.widgetSet, .desktop.widgetPicture)" ;;
+        *) fail "unknown widget choice: $value" ;;
+      esac
+    fi
+    ;;
+  position)
+    if (( $# == 1 )); then
+      jq -r '.desktop.widgetPosition // "top-right"' "$(source_file)"
+    else
+      (( $# == 2 )) || fail "position takes one place"
+      [[ $value =~ ^((top|bottom)(-(left|right))?|left|center|right)$ ]] || fail "expected a corner, side or center"
+      commit "$NORMALIZE | .desktop.widgetPosition = \$position" --arg position "$value"
+    fi
+    ;;
+  *) fail "usage: omarchy widgets <choose|list|current|set|position>" ;;
+esac

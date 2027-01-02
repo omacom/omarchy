@@ -378,6 +378,49 @@
   "appearance.branding.screensaver.default": {
     "label": "Restore Default"
   },
+  "appearance.widgets": {
+    "label": "Widgets"
+  },
+  "appearance.widgets.choose": {
+    "label": "Choose"
+  },
+  "appearance.widgets.position": {
+    "label": "Position",
+    "title": "Widget Position"
+  },
+  "appearance.widgets.position.top-left": {
+    "label": "Top Left"
+  },
+  "appearance.widgets.position.top": {
+    "label": "Top"
+  },
+  "appearance.widgets.position.top-right": {
+    "label": "Top Right"
+  },
+  "appearance.widgets.position.left": {
+    "label": "Left"
+  },
+  "appearance.widgets.position.center": {
+    "label": "Center"
+  },
+  "appearance.widgets.position.right": {
+    "label": "Right"
+  },
+  "appearance.widgets.position.bottom-left": {
+    "label": "Bottom Left"
+  },
+  "appearance.widgets.position.bottom": {
+    "label": "Bottom"
+  },
+  "appearance.widgets.position.bottom-right": {
+    "label": "Bottom Right"
+  },
+  "appearance.widgets.theme": {
+    "label": "Theme Default"
+  },
+  "appearance.widgets.off": {
+    "label": "Hide"
+  },
   "appearance.desktop-icons": {
     "label": "Desktop Icons"
   },

@@ -338,20 +338,21 @@ Item {
 
   // A small picture of how light the wallpaper is, for a theme's widgets that
   // come in several colors. Kept here so the lock screen has it at once.
-  property var shades: null
+  // The picker and the chosen widgets share a sample, but a new wallpaper
+  // must not inherit the contrast chosen for the old one.
+  readonly property var shades: shadesKey === shadesProc.key ? shadesProc.sample : null
   readonly property string shadesKey: {
-    var sections = [shell?.shellConfig?.desktop, shell?.shellConfig?.lock]
-    var wanted = sections.some(function(section) {
-      return Util.widgetList(section?.widgets).some(function(widget) { return Array.isArray(widget.color) })
-    })
+    var desktop = Util.desktopWidgets(shell?.shellConfig?.desktop, Commons.Color)
+    var lock = Util.widgetList(shell?.shellConfig?.lock?.widgets)
+    var wanted = shell?.imagePickerItem?.()?.previewingWidgets || desktop.concat(lock).some(widget => Array.isArray(widget.color))
     var signature = nativeSizes[currentBackground]?.signature
     return wanted && signature ? currentBackground + "\n" + signature : ""
   }
   onShadesKeyChanged: readShades()
 
   function readShades() {
-    if (isVideo(currentBackground)) shades = null
-    if (!shadesKey || shadesProc.running) return
+    if (!shadesKey || shadesProc.running || shades) return
+    shadesProc.sample = null
     shadesProc.key = shadesKey
     shadesProc.command = ["timeout", "5s", "magick", "-define", "jpeg:size=64x64", currentBackground + "[0]",
       "-auto-orient", "-strip", "-colorspace", "LinearGray", "-resize", "32x32", "-depth", "16", "-compress", "none", "pgm:-"]
@@ -361,10 +362,11 @@ Item {
   Process {
     id: shadesProc
     property string key: ""
+    property var sample: null
     stdout: StdioCollector { id: shadesOut }
     onExited: function(exitCode) {
       var values = String(shadesOut.text || "").trim().split(/\s+/)
-      root.shades = exitCode !== 0 || values[0] !== "P2" ? null : {
+      sample = exitCode !== 0 || values[0] !== "P2" ? null : {
         columns: Number(values[1]), rows: Number(values[2]),
         light: values.slice(4).map(function(value) { return value / 65535 })
       }

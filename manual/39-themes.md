@@ -10,6 +10,21 @@ _Vintage Machines_ is a card of its own near the end. Press `Enter` to open it a
 
 The last card, _More themes_, opens the themes made by the community on [themes.omarchy.org](https://themes.omarchy.org). Type to search, and press `Enter` to install the one you've picked and switch to it. _Appearance > Theme > Update_ gets their newest versions. You can also [make your own theme](43-making-your-own-theme.md).
 
+### Desktop widgets
+
+Open _Appearance > Widgets > Choose_ to see a clock, the date, both together, what's playing, or a picture over your wallpaper. Use the arrow keys to browse, `Enter` to choose, or `Escape` to leave things as they are. _Now Playing_ shows the title and artist only during playback. _Choose Picture_ asks for a file, so keep it where you picked it.
+
+_Appearance > Widgets > Position_ sets where your choice appears on every screen. Pick a corner, an edge, or the center, even before choosing a widget. Your choice and position stay with you across themes. _Hide_ clears the desktop of widgets, and _Theme Default_ brings back the theme's own layout.
+
+You can also use the terminal.
+
+```bash
+omarchy widgets set clock-date
+omarchy widgets position bottom-left
+omarchy widgets set picture ~/Pictures/badge.png
+omarchy widgets set theme
+```
+
 ### Mouse cursors
 
 Open _Appearance > Cursors > Choose_ to preview the sets in your current colors. **Kite**, the default, has a folded pointer and a spinning ring. **Arcade** pairs stepped edges and a pixel hourglass with the Arcade icons. **Monolith** is the sober one: a tailless wedge, straight edges and hard corners throughout, and a ring of blocks for waiting. All three follow your colors when you change themes. Pick **Adwaita** to return to the standard cursor.

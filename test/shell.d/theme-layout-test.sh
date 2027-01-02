@@ -151,3 +151,24 @@ echo '{"mine":{"lock":{"layout":"corner","blur":false}},"other":{"lock":{"layout
 env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-lock-screen layout theme >/dev/null 2>&1 || fail "the theme's lock screen comes back without a shell"
 [[ $(<"$state/theme-layout-edits.json") == '{"mine":{"lock":{"blur":false}},"other":{"lock":{"layout":"corner"}}}' ]] || fail "only the layout picked over this theme's lock screen is dropped" "$(<"$state/theme-layout-edits.json")"
 pass "only the layout picked over this theme's lock screen is dropped"
+
+# A pick must never replace a user's hand-placed widgets, even with no
+# theme loaded and no shell to separate the two.
+run_desktop_widgets() {
+  env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" PATH="$ROOT/bin:$PATH" omarchy-widgets "$@"
+}
+config="$HOME/.config/omarchy/shell.json"
+own='[{"id":"clock","size":123,"position":"left"}]'
+printf '{"desktop":{"widgets":%s}}\n' "$own" >"$config"
+run_desktop_widgets position bottom-right
+run_desktop_widgets set clock-date
+run_desktop_widgets set off
+[[ $(run_desktop_widgets current) == "off" ]] || fail "hide takes precedence over hand-placed widgets"
+run_desktop_widgets set theme
+[[ $(run_desktop_widgets current) == "theme" ]] || fail "the theme takes over again"
+jq -e --argjson own "$own" '.desktop.widgets == $own' "$config" >/dev/null || fail "theme restores the original widget list"
+run_desktop_widgets set date
+[[ $(run_desktop_widgets position) == "bottom-right" ]] || fail "a new choice remembers the position"
+if run_desktop_widgets set picture "$HOME/missing.png" 2>/dev/null; then fail "an unreadable picture is refused"; fi
+[[ $(run_desktop_widgets current) == "date" ]] || fail "a failed picture choice leaves the desktop alone"
+pass "choosing, hiding and restoring desktop widgets preserves existing placements"

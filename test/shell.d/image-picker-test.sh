@@ -355,7 +355,7 @@ assert(!deletion.deleteConfirmOpen, 'Delete does not ask while the post-delete r
 const applyFn = imagePickerQml.match(/function applySelected\(\) \{[\s\S]*?\n  \}/)[0]
 function applyContext(awaiting, path = '/p/fjord.jpg') {
   const ctx = {
-    themeMode: true, opened: true, awaitingDeleteRefresh: awaiting,
+    themeMode: true, themeDeleteMode: false, widgetMode: false, opened: true, awaitingDeleteRefresh: awaiting,
     deleteThemeProc: { running: false },
     currentPath() { return path },
     nameForPath: picker.nameForPath,
@@ -374,6 +374,11 @@ assert(application.applied === undefined && application.opened, 'Enter cannot ap
 application = applyContext(false)
 application.applySelected()
 assertDeepEqual(application.applied, ['omarchy-theme-set', 'fjord'], 'Enter applies the selected theme once no deletion is pending')
+application = applyContext(false, 'clock-date')
+application.themeMode = false
+application.widgetMode = true
+application.applySelected()
+assertDeepEqual([application.opened, application.applied], [false, ['omarchy-widgets', 'set', 'clock-date']], 'Enter applies a widget choice and closes the picker')
 application = applyContext(false, 'more:')
 application.applySelected()
 assertDeepEqual([application.opened, application.applied, application.summoned],

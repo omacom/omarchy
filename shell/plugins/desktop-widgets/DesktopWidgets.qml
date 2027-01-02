@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Pieces standing on the desktop, under every window, as shell.json's
@@ -13,7 +14,8 @@ Item {
   property var shell: null
   property var manifest: null
 
-  readonly property var widgets: Util.widgetList(shell?.shellConfig?.desktop?.widgets)
+  readonly property var widgets: Util.desktopWidgets(shell?.shellConfig?.desktop, Commons.Color)
+  readonly property alias now: clock.date
   readonly property var media: widgets.some(function(widget) { return widget.id === "playing" }) ? shell.firstPartyServiceFor("omarchy.media") : null
 
   WallClock { id: clock }
@@ -25,6 +27,7 @@ Item {
       required property var modelData
 
       screen: modelData
+      visible: !root.shell?.imagePickerItem?.()?.previewingWidgets
       color: "transparent"
       exclusionMode: ExclusionMode.Normal
       exclusiveZone: 0

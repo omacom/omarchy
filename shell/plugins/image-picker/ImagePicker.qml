@@ -43,6 +43,15 @@ Item {
   // behind it.
   property string themeRows: ""
   property bool themeMode: false
+  property bool widgetMode: false
+  readonly property bool previewingWidgets: opened && widgetMode
+  readonly property var widgetLabels: ({
+    "clock-date": Commons.I18n.t("imagePicker.widgetClockDate"),
+    clock: Commons.I18n.t("imagePicker.widgetClock"),
+    date: Commons.I18n.t("imagePicker.widgetDate"),
+    playing: Commons.I18n.t("imagePicker.widgetPlaying"),
+    picture: Commons.I18n.t("imagePicker.widgetPicture")
+  })
   // A caller's generic picker over theme previews, opened with --theme-delete.
   property bool themeDeleteMode: false
   property bool themeOpenPending: false
@@ -161,6 +170,7 @@ Item {
     var path = currentPath()
     if (!path) return filterText ? Commons.I18n.t("common.noMatches") : ""
 
+    if (widgetMode) return widgetLabels[path] || ""
     return ImagePickerModel.isMore(path) ? Commons.I18n.t("imagePicker.moreThemes") : labelForPath(path)
   }
 
@@ -265,6 +275,12 @@ Item {
       return
     }
 
+    if (widgetMode) {
+      root.opened = false
+      if (path) Util.execArgv(["omarchy-widgets", "set", path])
+      return
+    }
+
     if (themeMode) {
       themeMode = false
       root.opened = false
@@ -350,7 +366,7 @@ Item {
     }
   }
 
-  function openSelector(nextImageDirs, nextImageRows, nextSelectedImage, nextSelectionFile, nextDoneFile, nextShowLabels, nextFilterable) {
+  function openSelector(nextImageDirs, nextImageRows, nextSelectedImage, nextSelectionFile, nextDoneFile, nextShowLabels, nextFilterable, nextWidgetMode) {
     deleteConfirmOpen = false
     pendingDeleteTheme = ""
     deleteSelectionPath = ""
@@ -360,6 +376,7 @@ Item {
 
     requestSerial += 1
     themeMode = false
+    widgetMode = nextWidgetMode === true
     themeDeleteMode = false
     themeOpenPending = false
     backgroundMode = false
@@ -807,6 +824,10 @@ Item {
       openBackgrounds()
       return
     }
+    if (args.source === "widgets") {
+      openSelector("", Object.keys(widgetLabels).join("\n"), shell?.shellConfig?.desktop?.widgetSet || "", "", "", true, false, true)
+      return
+    }
     var dirs = String(args.imageDirs || imageDirs)
     var rows = String(args.imageRows || "")
     var sel = String(args.selectedImage || selectedImage)
@@ -835,6 +856,7 @@ Item {
     if (opened || requestActive) return
 
     requestSerial += 1
+    widgetMode = false
     imageRows = nextImageRows
     selectedImage = nextSelectedImage
     showLabels = nextShowLabels === true || nextShowLabels === "true"
@@ -981,7 +1003,11 @@ Item {
               readonly property var imageData: root.imageArray[imageIndex]
               readonly property string filePath: imageData ? imageData.filePath : ""
               readonly property string fileName: imageData ? imageData.fileName : ""
-              readonly property string thumbnailPath: imageData ? imageData.thumbnailPath : ""
+              readonly property string thumbnailPath: {
+                if (!root.widgetMode) return imageData ? imageData.thumbnailPath : ""
+                var path = root.shell?.firstPartyServiceFor("omarchy.background")?.currentBackground || ""
+                return Util.isVideoPath(path) ? "" : path
+              }
 
               // The themes in a group, side by side on its card.
               readonly property var strips: imageData && imageData.previews || []
@@ -1057,7 +1083,7 @@ Item {
                   sourceSize.height: Math.ceil(root.expandedHeight * Screen.devicePixelRatio)
                   fillMode: Image.PreserveAspectCrop
                   asynchronous: true
-                  cache: false
+                  cache: root.widgetMode
                   smooth: true
                   opacity: status === Image.Ready ? 1 : 0
                   onStatusChanged: if (item.selected && (status === Image.Ready || status === Image.Error)) root.neighborImagesEnabled = true
@@ -1128,6 +1154,18 @@ Item {
                 Rectangle {
                   anchors.fill: parent
                   color: Util.alpha(root.dimColor, item.selected ? 0 : 0.42)
+                }
+
+                Loader {
+                  id: widgetPreview
+                  property alias card: item
+                  anchors.fill: parent
+                  active: root.widgetMode
+                  sourceComponent: WidgetPreview {
+                    shell: root.shell
+                    choice: widgetPreview.card.filePath
+                    selected: widgetPreview.card.selected
+                  }
                 }
               }
 

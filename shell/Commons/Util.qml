@@ -28,6 +28,31 @@ QtObject {
     return Array.isArray(value) ? value.filter(isPlainObject) : []
   }
 
+  // The picker and the desktop draw the same pieces. The user's choice
+  // moves as a group. A theme places each widget itself.
+  function desktopWidgets(desktop, palette) {
+    var id = desktop?.widgetSet
+    if (!id || id === "theme") return widgetList(desktop?.widgets)
+    var at = String(desktop.widgetPosition || "top-right")
+    var x = at.endsWith("left") || at.endsWith("right") ? 52 : 0
+    var top = at.startsWith("top")
+    var bottom = at.startsWith("bottom")
+    var y = top || bottom ? 44 : 0
+    function piece(kind, size, shift) {
+      return { id: kind, size: size, position: at, offset: [x, y + shift], maxWidth: 560, color: [palette.foreground, palette.background] }
+    }
+    if (id === "clock-date") return [
+      piece("clock", 96, top ? 0 : bottom ? 34 : -17),
+      piece("date", 26, top ? 116 : bottom ? 0 : 58)
+    ]
+    if (id === "clock") return [piece(id, 96, 0)]
+    if (id === "date") return [piece(id, 40, 0)]
+    if (id === "playing") return [piece(id, 26, 0)]
+    if (id === "picture" && desktop.widgetPicture)
+      return [{ id: id, size: 200, position: at, offset: [x, y], maxWidth: 360, file: desktop.widgetPicture }]
+    return []
+  }
+
   // Where something goes in an area by its { position, offset }: a corner, a side
   // or the center, the offset counted inward from the edges it hangs from.
   function placed(spec, width, height, area) {
