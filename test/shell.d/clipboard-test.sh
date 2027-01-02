@@ -156,6 +156,36 @@ assert(
   'clipboard display rows cap a huge file list without truncating a path'
 )
 
+// Long clips that differ only past the display cap must still get distinct
+// keys, or dedup drops the earlier copy and group deletion removes both.
+const sharedPrefix = 'a'.repeat(8192)
+const longClipA = { type: 'text', text: sharedPrefix + 'TAIL-A' }
+const longClipB = { type: 'text', text: sharedPrefix + 'TAIL-B' }
+const longKeyA = clipboard.entryKey(longClipA)
+const longKeyB = clipboard.entryKey(longClipB)
+assert(longKeyA !== longKeyB, 'clipboard entry keys distinguish long clips differing past the cap')
+assert(longKeyA.length < 64 && longKeyB.length < 64, 'clipboard entry keys stay short for long clips')
+assertEqual(clipboard.entryKey({ type: 'text', text: sharedPrefix + 'TAIL-A' }), longKeyA, 'clipboard entry keys are stable across equal entries')
+assertEqual(clipboard.entryKey(longClipA), longKeyA, 'clipboard entry keys are memoized per entry')
+assertEqual(clipboard.entryKey({ type: 'text', text: 'alpha' }), 'text:alpha', 'clipboard entry keys keep short text readable')
+assert(
+  clipboard.entryKey({ type: 'text', text: longKeyA.replace(/^text-long:/, 'long:') }) !== longKeyA,
+  'clipboard short text cannot collide with a long entry key'
+)
+
+const longHistory = clipboard.addEntry(clipboard.addEntry([], longClipA, 500), longClipB, 500)
+assertEqual(longHistory.length, 2, 'clipboard addEntry keeps long clips that share a prefix past the cap')
+const recopyHistory = clipboard.addEntry(longHistory, { type: 'text', text: sharedPrefix + 'TAIL-A' }, 500)
+assert(
+  recopyHistory.length === 2 && recopyHistory[0].text === sharedPrefix + 'TAIL-A',
+  'clipboard addEntry still dedups an identical long re-copy to the front'
+)
+assertDeepEqual(
+  clipboard.removeEntries([longClipA, longClipB, { type: 'text', text: 'other' }], [longKeyA]).map(entry => entry.text),
+  [sharedPrefix + 'TAIL-B', 'other'],
+  'clipboard removeEntries removes only the targeted long clip'
+)
+
 const imageDir = '/state/omarchy/clipboard-images'
 assertDeepEqual(
   clipboard.removedImageEntries(

@@ -30,12 +30,40 @@ function normalizeEntry(value) {
   return null
 }
 
+// FNV-1a over UTF-16 code units; Math.imul keeps the multiply in 32 bits.
+function hashText(text) {
+  var h = 0x811c9dc5
+  for (var i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return ("0000000" + h.toString(16)).slice(-8)
+}
+
+// Keys stay short: they are stored per display row and compared on every
+// keystroke and mark scan, so a multi-megabyte clip must not put its full
+// text (or even an 8 KiB prefix) into a key. Text up to displayTextLimit
+// keys by content; longer text keys by length plus a hash of the FULL text,
+// so two clips that differ only past the display cap still get distinct keys
+// and dedup, marks and group deletion cannot confuse them. The "text-long:"
+// prefix cannot collide with a short "text:" key (the fifth character
+// differs). The key is computed once per entry object and memoized, keeping
+// those hot paths O(1) per entry instead of rehashing a huge text per call.
+var entryKeyCache = typeof WeakMap === "function" ? new WeakMap() : null
+
 function entryKey(entry) {
   if (!entry) return ""
   if (entry.type === "image") return "image:" + String(entry.path || "")
+  if (entryKeyCache && typeof entry === "object") {
+    var cached = entryKeyCache.get(entry)
+    if (cached !== undefined) return cached
+  }
   var text = String(entry.text || "")
-  if (text.length > displayTextLimit) text = text.slice(0, displayTextLimit)
-  return "text:" + text
+  var key = text.length > displayTextLimit
+    ? "text-long:" + text.length + ":" + hashText(text)
+    : "text:" + text
+  if (entryKeyCache && typeof entry === "object") entryKeyCache.set(entry, key)
+  return key
 }
 
 function parseHistory(raw) {
@@ -69,7 +97,12 @@ function addEntry(history, entry, limit) {
   for (var i = 0; i < values.length && next.length < max; i++) {
     var existing = normalizeEntry(values[i])
     if (!existing) continue
-    if (entryKey(existing) === key) {
+    // Key the stored value when it is an object: history entries keep their
+    // memoized key, so a copy never rehashes every long entry in history.
+    // Keying the stored object gives the same key as keying its normalized
+    // copy, since both read the same type/text/path fields.
+    var stored = values[i]
+    if (entryKey(stored && typeof stored === "object" ? stored : existing) === key) {
       if (normalized.type === "image" && existing.gen && (!normalized.gen || existing.gen > normalized.gen)) {
         normalized.gen = existing.gen
         if (existing.inode) normalized.inode = existing.inode
