@@ -59,6 +59,11 @@ if run_interactive -p 2222; then
 fi
 pass "missing destination is not interactive"
 
+if run_interactive -F /dev/null -N host; then
+  fail "forward-only SSH has no interactive session"
+fi
+pass "forward-only SSH has no interactive session"
+
 # --- reconnect behavior, run on a pty with a fake ssh ---
 
 fake_dir=$(mktemp -d)
