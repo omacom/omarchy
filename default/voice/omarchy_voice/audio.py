@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 import json
 import math
 import os
@@ -82,7 +83,9 @@ def is_headphone_output() -> bool:
     return True
   # For bluez sinks whose name doesn't state device type, inspect pactl sink properties for headphone/headset icon.
   if "bluez" in sink:
-    info = subprocess.run(["pactl", "list", "sinks"], capture_output=True, text=True, check=False)
+    info = subprocess.run(
+      ["pactl", "list", "sinks"], capture_output=True, text=True, check=False, env={**os.environ, "LC_ALL": "C"},
+    )
     if info.returncode == 0:
       for block in info.stdout.split("Sink #"):
         if sink in block.lower():
@@ -265,42 +268,12 @@ context.modules = [
     self.stop()
 
 
-_SINK_INPUT_HDR_RE = re.compile(r"^Sink Input #(\d+)\s*$")
-_SINK_INPUT_VOL_RE = re.compile(r"(\d+)%")
-_SINK_INPUT_PROP_RE = re.compile(r'^\s*([a-zA-Z0-9_.-]+)\s*=\s*"([^"]*)"\s*$')
 _PACTL_NEW_SI_RE = re.compile(r"Event 'new' on sink-input #(\d+)")
+_VOLUME_CAP = "channelmix.max-volume"
+_NO_CAP = 10.0  # what every stream starts with
 
 
-def parse_sink_inputs(text: str) -> list[dict]:
-  """Parse `pactl list sink-inputs` text into lightweight stream descriptors."""
-  streams: list[dict] = []
-  cur: dict | None = None
-  for raw in text.splitlines():
-    m = _SINK_INPUT_HDR_RE.match(raw)
-    if m:
-      if cur is not None:
-        streams.append(cur)
-      cur = {"id": m.group(1), "volume_pct": None, "volumes": [], "props": {}}
-      continue
-    if cur is None:
-      continue
-    stripped = raw.strip()
-    if stripped.startswith("Volume:") and cur["volume_pct"] is None:
-      vols = [int(x) for x in _SINK_INPUT_VOL_RE.findall(stripped)]
-      if vols:
-        cur["volumes"] = vols
-        cur["volume_pct"] = max(vols)
-    else:
-      pm = _SINK_INPUT_PROP_RE.match(raw)
-      if pm:
-        cur["props"][pm.group(1)] = pm.group(2)
-  if cur is not None:
-    streams.append(cur)
-  return streams
-
-
-def _is_duckable_stream(stream: dict) -> bool:
-  props = stream.get("props") or {}
+def _is_duckable_stream(props: dict) -> bool:
   app = str(props.get("application.name") or "").strip()
   node = str(props.get("node.name") or "").strip().lower()
   media = str(props.get("media.name") or "").strip().lower()
@@ -318,161 +291,88 @@ def _is_duckable_stream(stream: dict) -> bool:
   return True
 
 
+DUCK_PCT = {"speakers": 12, "headphones": 25}
+
+
 class AudioDucker:
-  """Temporarily ducks background music/media streams while Voice is active so speech is clear over music."""
+  """Holds down what other apps play while Omi is open, with a cap on each stream that goes when the stream does.
+
+  Their own volume stays as it is: WirePlumber would keep a changed one for the next time the app plays.
+  """
 
   def __init__(
     self,
-    state_dir: Path | None = None,
-    duck_pct: int = 12,
-    enabled: bool = True,
+    duck_pct: int = DUCK_PCT["speakers"],
     runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
     watch_new: bool = True,
   ) -> None:
-    self.state_dir = state_dir
-    self.duck_pct = max(5, min(50, int(duck_pct)))
-    self.enabled = enabled
+    self._ducked = self._cap(duck_pct)
+    self._ours = {self._ducked, *map(self._cap, DUCK_PCT.values())}  # with what an Omi that was killed left behind
     self._run = runner or (
       lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False)
     )
     self._watch_new = watch_new
     self._lock = threading.Lock()
-    self._saved: dict[str, list[int]] = {}
     self._sub_proc: subprocess.Popen[str] | None = None
     self._sub_thread: threading.Thread | None = None
     self._stop_ev = threading.Event()
 
-  def _state_file(self) -> Path | None:
-    return (self.state_dir / "ducked.json") if self.state_dir else None
+  @staticmethod
+  def _cap(pct: int) -> float:
+    # PipeWire applies the cap twice, and a volume in percent is cubic.
+    return round((pct / 100) ** 1.5, 4)
 
-  def _persist(self) -> None:
-    sf = self._state_file()
-    if sf is None:
-      return
+  def _cap_streams(self, old: set[float], new: float) -> int:
+    """Move every stream that has one of the old caps to the new one. Any other cap is someone else's."""
     try:
-      sf.parent.mkdir(parents=True, exist_ok=True)
-      if self._saved:
-        sf.write_text(json.dumps(self._saved) + "\n", encoding="utf-8")
-        os.chmod(sf, 0o600)
-      elif sf.exists():
-        sf.unlink()
-    except OSError:
-      pass
-
-  def _restore_entry(self, sid: str, saved_vol) -> None:
-    if not str(sid).isdigit():
-      return
-    if isinstance(saved_vol, int) and 0 <= saved_vol <= 150:
-      args = [f"{saved_vol}%"]
-    elif isinstance(saved_vol, list) and saved_vol and all(isinstance(v, int) and 0 <= v <= 150 for v in saved_vol):
-      args = [f"{v}%" for v in saved_vol]
-    else:
-      return
-    self._run(["pactl", "set-sink-input-volume", str(sid), *args])
-
-  def restore_stale(self) -> None:
-    sf = self._state_file()
-    if sf is None or not sf.is_file():
-      return
-    try:
-      data = json.loads(sf.read_text(encoding="utf-8"))
-      if isinstance(data, dict):
-        for sid, pct in data.items():
-          self._restore_entry(str(sid), pct)
-    except Exception:
-      pass
-    try:
-      sf.unlink(missing_ok=True)
-    except OSError:
-      pass
+      nodes = json.loads(self._run(["pw-dump"]).stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+      return 0
+    changed = 0
+    for node in nodes:
+      info = node.get("info") or {}
+      props = info.get("props") or {}
+      if props.get("media.class") != "Stream/Output/Audio" or not _is_duckable_stream(props):
+        continue
+      for params in (entry.get("params") or [] for entry in (info.get("params") or {}).get("Props") or []):
+        if _VOLUME_CAP in params and round(params[params.index(_VOLUME_CAP) + 1], 4) in old:
+          value = json.dumps({"params": [_VOLUME_CAP, new]})
+          with suppress(OSError, subprocess.SubprocessError):
+            changed += self._run(["pw-cli", "set-param", str(node["id"]), "Props", value]).returncode == 0
+    return changed
 
   def duck_all(self) -> int:
-    if not self.enabled or self._stop_ev.is_set() or not shutil.which("pactl"):
-      return 0
-    proc = self._run(["pactl", "list", "sink-inputs"])
-    if proc.returncode != 0:
-      return 0
-    ducked = 0
     with self._lock:
-      if self._stop_ev.is_set():
-        return 0
-      for stream in parse_sink_inputs(proc.stdout):
-        sid = str(stream.get("id") or "")
-        vol = stream.get("volume_pct")
-        vols = stream.get("volumes") or ([vol] if vol is not None else [])
-        if not sid or vol is None or not vols or not _is_duckable_stream(stream):
-          continue
-        if sid in self._saved or vol <= self.duck_pct:
-          continue
-        res = self._run(["pactl", "set-sink-input-volume", sid, f"{self.duck_pct}%"])
-        if res.returncode == 0:
-          self._saved[sid] = list(vols)
-          ducked += 1
-      if ducked:
-        self._persist()
-    return ducked
+      return 0 if self._stop_ev.is_set() else self._cap_streams({_NO_CAP, *self._ours} - {self._ducked}, self._ducked)
 
-  def _watch_loop(self) -> None:
-    try:
-      proc = subprocess.Popen(
-        ["pactl", "subscribe"],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-        bufsize=1,
-      )
-      self._sub_proc = proc
-      assert proc.stdout is not None
-      for line in proc.stdout:
-        if self._stop_ev.is_set():
-          break
-        if _PACTL_NEW_SI_RE.search(line):
-          self.duck_all()
-    except OSError:
-      pass
+  def release_all(self) -> int:
+    with self._lock:
+      return self._cap_streams(self._ours, _NO_CAP)
+
+  def _watch(self, events: Iterable[str]) -> None:
+    for line in events:
+      if _PACTL_NEW_SI_RE.search(line):
+        self.duck_all()
 
   def start(self) -> int:
     self._stop_ev.clear()
-    self.restore_stale()
-    count = self.duck_all()
-    if self.enabled and self._watch_new and shutil.which("pactl"):
-      t = threading.Thread(target=self._watch_loop, daemon=True)
-      self._sub_thread = t
-      t.start()
-    return count
+    if self._watch_new and shutil.which("pactl"):  # before the first look, so that nothing starts in between
+      self._sub_proc = subprocess.Popen(
+        ["pactl", "subscribe"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, bufsize=1, env={**os.environ, "LC_ALL": "C"},  # it translates its events
+      )
+      self._sub_thread = threading.Thread(target=self._watch, args=(self._sub_proc.stdout,), daemon=True)
+      self._sub_thread.start()
+    return self.duck_all()
 
   def stop(self) -> None:
     self._stop_ev.set()
-    proc = self._sub_proc
-    self._sub_proc = None
-    if proc is not None and proc.poll() is None:
-      try:
-        proc.terminate()
-        proc.wait(timeout=0.3)
-      except Exception:
-        try:
-          proc.kill()
-        except Exception:
-          pass
-    sub_t = self._sub_thread
-    self._sub_thread = None
-    if sub_t is not None and sub_t.is_alive():
-      sub_t.join(timeout=0.5)
-    with self._lock:
-      saved = dict(self._saved)
-      self._saved.clear()
-    for sid, orig_vols in saved.items():
-      try:
-        self._restore_entry(sid, orig_vols)
-      except Exception:
-        pass
-    sf = self._state_file()
-    if sf is not None:
-      try:
-        sf.unlink(missing_ok=True)
-      except OSError:
-        pass
+    if self._sub_proc is not None:
+      self._sub_proc.kill()
+      self._sub_proc.wait()
+      self._sub_thread.join(timeout=0.5)
+      self._sub_proc = None
+    self.release_all()
 
   def __enter__(self) -> "AudioDucker":
     self.start()

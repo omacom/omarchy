@@ -4,7 +4,9 @@ import Quickshell
 import Quickshell.Networking
 
 QtObject {
-  property int backend: NetworkBackendType.NetworkManager
+  property int backend: Quickshell.env("NETWORK_TEST_BACKEND_NONE") === "1"
+    ? NetworkBackendType.None
+    : NetworkBackendType.NetworkManager
   property bool wifiEnabled: true
   property bool canCheckConnectivity: true
   property bool connectivityCheckEnabled: true

@@ -48,6 +48,21 @@ function number(value, fallback, least, most) {
   return isFinite(n) ? Math.max(least, Math.min(most, n)) : fallback
 }
 
+// The index of the hue nearest to the given one, or -1 when there is none. Hues go from 0 to 1 around the color wheel, and a gray's is below 0.
+function nearestHue(hue, hues) {
+  var nearest = -1
+  var least = 1
+  for (var i = 0; hue >= 0 && i < hues.length; i++) {
+    var apart = Math.abs(hue - hues[i])
+    apart = Math.min(apart, 1 - apart)
+    if (hues[i] >= 0 && apart < least) {
+      nearest = i
+      least = apart
+    }
+  }
+  return nearest
+}
+
 // `auto` is the theme's shape, from its [omi] section, which can only name a built-in one.
 function effectSource(name, userEffectsDir, themeShape) {
   var clean = normalizeEffectName(name)
@@ -115,6 +130,7 @@ if (typeof module !== "undefined") {
     effectFromConfig: effectFromConfig,
     effectSource: effectSource,
     number: number,
+    nearestHue: nearestHue,
     stateFromPayload: stateFromPayload
   }
 }

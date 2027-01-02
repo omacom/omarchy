@@ -45,15 +45,27 @@ def language_matches(languages: tuple[str, ...], language: str) -> bool:
   return language in languages or any(code.startswith(f"{base}-") for code in languages)
 
 
+def is_question(text: str, language: str | None = None) -> bool:
+  # Greek uses a semicolon for questions. For approval, treat it as a question in any language.
+  if ";" in text and (language is None or language_matches(("el",), language_code(language))):
+    return True
+  return any("QUESTION" in unicodedata.name(char, "") for char in text)
+
+
 def normalize_spoken_command(text: str) -> str:
-  command = " ".join(text.casefold().split())
+  """The same for every way a transcript can write it, as with ¡para! or the apostrophe in toʻxta."""
+  command = re.sub("[ʻ‘’ʼ]", "'", unicodedata.normalize("NFC", " ".join(text.casefold().split()))).lstrip("¡")
   while command and unicodedata.category(command[-1]).startswith("P"):
     command = command[:-1].rstrip()
   return command
 
 
+def is_phrase(text: str, phrases: str) -> bool:
+  return normalize_spoken_command(text) in map(normalize_spoken_command, phrases.split("|"))
+
+
 def is_local_stop_phrase(language: str, text: str) -> bool:
-  return normalize_spoken_command(text) in voice_phrase(language, "voice.stopPhrases").split("|")
+  return not is_question(text, language) and is_phrase(text, voice_phrase(language, "voice.stopPhrases"))
 
 
 @lru_cache

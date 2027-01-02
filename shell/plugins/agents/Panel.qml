@@ -1235,7 +1235,7 @@ Panel {
   }
 
   // The desktop app a subscription has: the terminal button starts the coding
-  // agent, this opens the app. Claude, Codex, and Antigravity (outside China) and
+  // agent, this opens the app. Claude, Codex, Antigravity, and Grok (outside China) and
   // OpenCode (everywhere) are offered even before their package is installed and
   // install passwordlessly on first launch; the rest show once installed.
   readonly property var desktopApps: ({
@@ -1243,7 +1243,7 @@ Panel {
     claude: { id: "com.anthropic.Claude", name: "Claude", installable: true },
     codex: { id: "chatgpt", name: "ChatGPT", installable: true },
     cursor: { id: "cursor" },
-    grok: { id: "grok-bot" },
+    grok: { id: "cursor", name: "Grok Build", installable: true },
     grokbot: { id: "grok-bot" },
     hermes: { id: "hermes-desktop" },
     opencode: { id: "ai.opencode.desktop", name: "OpenCode", installable: true, everywhere: true }
@@ -1886,7 +1886,7 @@ Panel {
   // if it doesn't. Agents that ship a white mark carry an `assets/<id>-light.svg`
   // twin for light surfaces.
   function iconCandidatesForProvider(p, surfaceColor) {
-    if (!p) return []
+    if (!p || p.more || p.opencode) return []
     var id = p.iconId || p.providerId
     var candidates = []
     if (Util.luminance(surfaceColor || Commons.Color.background) >= 0.5)
