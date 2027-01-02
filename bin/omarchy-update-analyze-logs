@@ -169,12 +169,11 @@ done
 
 # Interactive conflict retries in a terminal keep the user's locale, so match
 # libalpm's localized hook failure diagnostics alongside the C-locale text.
-loc_cmd_failed=$(gettext -e -d libalpm 'command failed to execute correctly\n' 2>/dev/null | tr -d '\r\n' || true)
-loc_cmd_signal=$(gettext -e -d libalpm 'command terminated by signal %d: %s\n' 2>/dev/null | tr -d '\r\n' || true)
-loc_cmd_signal_pre=""
-if [[ $loc_cmd_signal == *"%d"* ]]; then
-  loc_cmd_signal_pre=${loc_cmd_signal%%%d*}
-fi
+loc_cmd_failed=$(gettext -d libalpm $'command failed to execute correctly\n')
+loc_cmd_signal=$(gettext -d libalpm $'command terminated by signal %d: %s\n')
+# Some translations start with the signal number, leaving no prefix to match.
+loc_cmd_signal=${loc_cmd_signal#%d}
+loc_cmd_signal=${loc_cmd_signal%%\%[ds]*}
 
 mapfile -t scan_lines < <(
   update_output | awk \
@@ -195,7 +194,7 @@ mapfile -t scan_lines < <(
     -v splash_requires_done="$splash_requires_done" \
     -v limine_quiet="$limine_quiet" \
     -v loc_cmd_failed="$loc_cmd_failed" \
-    -v loc_cmd_signal_pre="$loc_cmd_signal_pre" \
+    -v loc_cmd_signal="$loc_cmd_signal" \
     -v limine_skipped="$limine_skipped" \
     -v trial_active="$trial_active" \
     -v modules_dir="$modules_dir" '
@@ -212,7 +211,7 @@ mapfile -t scan_lines < <(
     function is_pacman_hook_error(line) {
       if (line ~ /error: command (failed to execute correctly|terminated by signal [0-9]+)/) return 1
       if (loc_cmd_failed != "" && index(line, loc_cmd_failed) > 0) return 1
-      if (loc_cmd_signal_pre != "" && index(line, loc_cmd_signal_pre) > 0) return 1
+      if (loc_cmd_signal != "" && index(line, loc_cmd_signal) > 0) return 1
       return 0
     }
     function mark_unconfirmed_scope() {

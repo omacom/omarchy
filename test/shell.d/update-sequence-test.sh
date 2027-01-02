@@ -483,6 +483,11 @@ printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 LC_ALL=en_US.UTF-8 LANGUAGE=fr OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
   fail "French terminal conflict retry cleared linux after killed quiet Limine hook" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+# Basque puts the signal number first.
+sed -i '/^erreur /d' "$test_tmp/analyze.log"
+printf '9 seinaleak eten du komandoa: Killed\n' >>"$test_tmp/analyze.log"
+LC_ALL=en_US.UTF-8 LANGUAGE=eu OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx linux "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" || fail "signal-first diagnostic cleared linux"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' \
@@ -581,7 +586,12 @@ echo "Updating system packages..."
 STUB
 cat >"$swap_hook_dir/bin/omarchy-update-pacman" <<'STUB'
 #!/bin/bash
-if [[ $1 == -Syu ]]; then
+if [[ $1 == -Syu && $QUIET_BUILD == 1 ]]; then
+  echo "(1/1) Updating linux initcpios..."
+  echo "Building UKI for linux (6.17.1-arch1-1)"
+  echo "==> Starting build: '6.17.1-arch1-1'"
+  echo "==> Initcpio image generation successful"
+elif [[ $1 == -Syu ]]; then
   echo "(1/1) Updating icon theme caches..."
   echo "error: command failed to execute correctly" >&2
 else
@@ -594,6 +604,10 @@ PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook_dir" \
 OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "-Syu icon-cache error leaked into swap_dev_pkgs silent settings hook"
+QUIET_BUILD=1 PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook_dir" \
+  script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
+OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] || fail "a dev swap made a completed quiet rebuild look interrupted"
 # If pacman itself exits non-zero (e.g. killed) after an unconfirmed Limine build,
 # omarchy-update-system-pkgs omits omarchy-stderr-end so the analyzer fails closed.
 cat >"$swap_hook_dir/bin/omarchy-update-pacman" <<'STUB'
