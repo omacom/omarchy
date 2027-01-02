@@ -1285,6 +1285,9 @@
   "install.development.dotnet": {
     "label": ".NET"
   },
+  "install.development.powershell": {
+    "label": "PowerShell"
+  },
   "install.development.ocaml": {
     "label": "OCaml"
   },
@@ -1640,6 +1643,9 @@
   },
   "remove.development.dotnet": {
     "label": ".NET"
+  },
+  "remove.development.powershell": {
+    "label": "PowerShell"
   },
   "remove.development.ocaml": {
     "label": "OCaml"
