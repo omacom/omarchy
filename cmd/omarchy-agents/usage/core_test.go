@@ -145,6 +145,24 @@ func TestJWTClaimsAndAccountKey(t *testing.T) {
 	if got := AccountKey("plain-token"); got != "plain-token" {
 		t.Fatalf("AccountKey(plain) = %q, want plain-token", got)
 	}
+
+	deep := []byte(`{"nested":` + strings.Repeat("[", 10000) + "0" + strings.Repeat("]", 10000) + "}")
+	deepTok := "h." + base64.RawURLEncoding.EncodeToString(deep) + ".s"
+	if JWTClaims(deepTok) == nil {
+		t.Fatalf("deeply nested JWT claims returned nil")
+	}
+
+	oversizedPayload, _ := json.Marshal(map[string]any{"sub": strings.Repeat("x", 65536)})
+	oversized := "hdr." + base64.RawURLEncoding.EncodeToString(oversizedPayload) + ".sig"
+	if len(JWTClaims(oversized)) != 0 {
+		t.Fatalf("oversized JWT was decoded")
+	}
+
+	valid := "hdr." + base64.RawURLEncoding.EncodeToString(payload) + ".sig"
+	tampered := strings.Replace(valid, "hdr.", "hdr.!!!!", 1)
+	if len(JWTClaims(tampered)) != 0 {
+		t.Fatalf("invalid base64 characters were accepted in JWT claims")
+	}
 }
 
 func TestCachedScanAndLimitsCache(t *testing.T) {

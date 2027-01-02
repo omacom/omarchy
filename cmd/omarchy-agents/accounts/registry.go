@@ -87,8 +87,15 @@ func planLabel(tier, subscription string) string {
 	return ""
 }
 
+const jwtMaxTokenBytes = 65536
+
 // JWTClaims decodes the payload of a 3-part JWT without verifying the signature.
+// Tokens longer than 64 KiB are ignored so a hostile login file cannot force a
+// huge decode. Invalid base64 is rejected rather than silently stripped.
 func JWTClaims(token string) map[string]any {
+	if len(token) > jwtMaxTokenBytes {
+		return map[string]any{}
+	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return map[string]any{}

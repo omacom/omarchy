@@ -1661,3 +1661,28 @@ func TestSettleNonComparableAccountUUIDDoesNotPanic(t *testing.T) {
 		t.Fatalf("settle with equal non-comparable accountUuid failed: %v", err)
 	}
 }
+
+func TestJWTClaimsBounds(t *testing.T) {
+	payload, _ := json.Marshal(map[string]any{"sub": "u-123"})
+	tok := "hdr." + base64.RawURLEncoding.EncodeToString(payload) + ".sig"
+	if got := JWTClaims(tok)["sub"]; got != "u-123" {
+		t.Fatalf("JWTClaims sub = %v", got)
+	}
+
+	deep := []byte(`{"nested":` + strings.Repeat("[", 10000) + "0" + strings.Repeat("]", 10000) + "}")
+	deepTok := "h." + base64.RawURLEncoding.EncodeToString(deep) + ".s"
+	if JWTClaims(deepTok) == nil {
+		t.Fatalf("deeply nested JWT claims returned nil")
+	}
+
+	oversizedPayload, _ := json.Marshal(map[string]any{"sub": strings.Repeat("x", 65536)})
+	oversized := "hdr." + base64.RawURLEncoding.EncodeToString(oversizedPayload) + ".sig"
+	if len(JWTClaims(oversized)) != 0 {
+		t.Fatalf("oversized JWT was decoded")
+	}
+
+	tampered := strings.Replace(tok, "hdr.", "hdr.!!!!", 1)
+	if len(JWTClaims(tampered)) != 0 {
+		t.Fatalf("invalid base64 characters were accepted in JWT claims")
+	}
+}
