@@ -284,6 +284,10 @@ Item {
             root.select(-root.columns)
           } else if (event.key === Qt.Key_Down) {
             root.select(root.columns)
+          } else if (event.key === Qt.Key_Home) {
+            root.select(-root.apps.length)
+          } else if (event.key === Qt.Key_End) {
+            root.select(root.apps.length)
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             root.launch(root.selectedIndex)
           } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {

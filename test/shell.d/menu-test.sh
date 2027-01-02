@@ -145,6 +145,25 @@ assert(menu.isDisabled({ 'install.browser.zen': true }, installed), 'menu disabl
 assert(!menu.isDisabled({ 'install.browser.zen': false }, installed), 'menu leaves a row selectable when its disabled: failed')
 assert(!menu.isDisabled({ 'install.browser.zen': true }, visibilityItems.laptop), 'menu never disables a row that declares no disabled:')
 
+// Home and End pass over disabled rows at either end of the list.
+{
+  const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+  const rows = [true, false, false, true].map(disabled => ({ disabled }))
+  const ctx = {
+    displayModel: { count: rows.length, get: index => rows[index] },
+    selectedIndex: 0, cursorActive: false, disarmPointer() {}, revealCursor() {}
+  }
+  ctx.root = ctx
+  require('vm').runInNewContext(
+    ['rowSelectable', 'nextSelectable', 'selectEdge']
+      .map(name => menuQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0])
+      .join('\n'),
+    ctx
+  )
+  const edge = last => (ctx.selectEdge(last), ctx.selectedIndex)
+  assertDeepEqual([edge(true), edge(false)], [2, 1], 'menu Home and End land on the first and last selectable rows')
+}
+
 // `alt:` and `ctrl:` swap a row for another entry while Alt or Ctrl is held,
 // unless that entry's own guards rule it out on this machine.
 const altItems = {

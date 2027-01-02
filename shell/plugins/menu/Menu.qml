@@ -904,6 +904,17 @@ Item {
     revealCursor()
   }
 
+  // The first or last row the cursor can rest on.
+  function selectEdge(last) {
+    var target = last ? root.nextSelectable(displayModel.count - 1, -1) : root.nextSelectable(0, 1)
+    if (target < 0) return
+
+    root.disarmPointer()
+    cursorActive = true
+    selectedIndex = target
+    revealCursor()
+  }
+
   function setFilter(nextFilter) {
     panel.freezeCardTop()
     root.filterText = nextFilter
@@ -1651,6 +1662,12 @@ Item {
             event.accepted = true
           } else if (event.key === Qt.Key_PageDown) {
             root.select(6)
+            event.accepted = true
+          } else if (event.key === Qt.Key_Home) {
+            root.selectEdge(false)
+            event.accepted = true
+          } else if (event.key === Qt.Key_End) {
+            root.selectEdge(true)
             event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || Util.readingKey(event) === Qt.Key_Right) {
             if (root.dmenuActive) {
