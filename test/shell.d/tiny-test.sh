@@ -114,6 +114,7 @@ rawset(dsp, "exec_cmd", function(c) return { exec = c } end)
 hl = setmetatable({
   dsp = dsp,
   plugin = { load = function() end },
+  timer = function(callback, opts) return { run = callback, opts = opts, set_enabled = function() end } end,
   config = function(t) table.insert(configs, t) end,
   on = function(ev, fn) if ev == "hyprland.start" then table.insert(start_fns, fn) end end,
   exec_cmd = function(c) ran[c] = true end,

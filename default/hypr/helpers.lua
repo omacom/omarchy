@@ -26,6 +26,18 @@ o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]
 -- return to "maximized" after leaving fullscreen would maximize a normal window.
 o.self_framed_apps = o.chromium_browsers
 
+-- Whether the value matches any of the Lua patterns. string.match() takes Lua
+-- patterns, not the rule regexes above: there | is a literal and an unescaped
+-- - is a quantifier, so a rule regex cannot be reused for matching directly.
+function o.matches_any(value, patterns)
+  for _, pattern in ipairs(patterns) do
+    if value:match(pattern) then
+      return true
+    end
+  end
+  return false
+end
+
 local function file_exists(path)
   local file = io.open(path, "r")
   if file then
