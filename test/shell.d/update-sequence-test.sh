@@ -359,6 +359,10 @@ cat >"$pkgs_hook_dir/bin/pacman" <<'STUB'
 #!/bin/bash
 exit 1
 STUB
+cat >"$pkgs_hook_dir/bin/pacman-conf" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
 cat >"$pkgs_hook_dir/bin/omarchy-i18n" <<'STUB'
 #!/bin/bash
 echo "Updating system packages..."
@@ -377,13 +381,13 @@ else
 fi
 STUB
 chmod +x "$pkgs_hook_dir/bin/"*
-HOOK_ORDER=boot-killed-first PATH="$pkgs_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+HOOK_ORDER=boot-killed-first PATH="$pkgs_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$pkgs_hook_dir" \
   script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "omarchy-update-system-pkgs missed a killed initramfs settings hook followed by icon-cache"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
-HOOK_ORDER=icon-failed-first PATH="$pkgs_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+HOOK_ORDER=icon-failed-first PATH="$pkgs_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$pkgs_hook_dir" \
   script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
