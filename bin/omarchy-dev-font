@@ -22,14 +22,23 @@ import argparse
 import math
 import os
 import re
+import shutil
 import struct
 import sys
+import tempfile
 import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 UPEM = 1024
 ART_BOX = (64, 64, 960, 960)  # the box every existing mark is drawn in
 TOL = 0.6  # cubic -> quadratic error tolerance, in font units
-PUA_FIRST = 0xE900
+AUTO_FIRST = 0xE900
+
+
+def private_use(cp):
+    return (0xE000 <= cp <= 0xF8FF or 0xF0000 <= cp <= 0xFFFFD
+            or 0x100000 <= cp <= 0x10FFFD)
 
 
 # --- SVG path parsing ------------------------------------------------------
@@ -154,6 +163,10 @@ def parse_path(d):
         def abspt(x, y):
             return (pos[0] + x, pos[1] + y) if rel else (x, y)
 
+        if cur is None and c not in 'MZ':
+            # A drawing command after closepath starts at the closed subpath's origin.
+            cur = [('M', pos)]
+
         if c == 'M':
             x, y = take(2)
             pos = start = abspt(x, y)
@@ -264,8 +277,9 @@ def contours_from_svg(path_d, view):
                     pts.append((q[0], q[1], False))
                     pts.append((end[0], end[1], True))
                 cursor = p
+        pts = clean(pts)
         if len(pts) > 2:
-            contours.append(clean(pts))
+            contours.append(pts)
     return orient(contours)
 
 
@@ -481,7 +495,7 @@ def glyph_list(path):
     gs = t['glyf'][0]
     rows = []
     for cp, gid in sorted(read_cmap(d, t['cmap'][0]).items()):
-        if cp < PUA_FIRST:
+        if not private_use(cp):
             continue
         a, b = loca[gid], loca[gid + 1]
         box = ''
@@ -493,8 +507,7 @@ def glyph_list(path):
     return rows
 
 
-def add_glyph(font_path, codepoint, name, contours):
-    d, t, ng = load_font(font_path)
+def add_glyph(d, t, ng, cmap, codepoint, name, contours):
     loca = read_loca(d, t, ng)
     gs = t['glyf'][0]
     glyphs = [d[gs + loca[i]:gs + loca[i + 1]] for i in range(ng)]
@@ -512,7 +525,6 @@ def add_glyph(font_path, codepoint, name, contours):
         lsb.append(b)
 
     names = read_names(d, t['post'][0], ng)
-    cmap = read_cmap(d, t['cmap'][0])
 
     gid = len(glyphs)
     glyphs.append(encode_glyph(contours))
@@ -558,7 +570,7 @@ def add_glyph(font_path, codepoint, name, contours):
     tables['post'] = build_post(d, t['post'][0], names)
     tables['head'] = bytes(head)
 
-    open(font_path, 'wb').write(assemble(tables))
+    return assemble(tables)
 
 
 def read_svg(location):
@@ -574,15 +586,33 @@ def read_svg(location):
 
 
 def svg_contours(svg, location):
-    vb = re.search(r'viewBox="([^"]+)"', svg)
+    try:
+        root = ET.fromstring(svg)
+    except ET.ParseError as e:
+        sys.exit('%s: %s' % (location, e))
+    ns = '{http://www.w3.org/2000/svg}'
+    if root.tag not in ('svg', ns + 'svg'):
+        sys.exit('%s: expected an <svg> root element' % location)
+    vb = root.get('viewBox')
     if not vb:
         sys.exit('%s: no viewBox; need an SVG with a viewBox' % location)
-    view = tuple(float(x) for x in vb.group(1).replace(',', ' ').split())
-    paths = re.findall(r'<path[^>]*\bd="([^"]+)"', svg)
+    try:
+        view = tuple(float(x) for x in vb.replace(',', ' ').split())
+    except ValueError:
+        sys.exit('%s: invalid viewBox' % location)
+    if len(view) != 4 or not all(map(math.isfinite, view)) or min(view[2:]) <= 0:
+        sys.exit('%s: invalid viewBox' % location)
+    paths = [p for p in root.iter() if p.tag in ('path', ns + 'path')]
     if len(paths) != 1:
         sys.exit('%s: expected a single <path>, found %d — flatten the mark to '
                  'one monochrome path first' % (location, len(paths)))
-    return contours_from_svg(paths[0], view)
+    path = paths[0].get('d', '').lstrip()
+    if not path.startswith(('M', 'm')):
+        sys.exit('%s: expected a path starting with moveto' % location)
+    contours = contours_from_svg(path, view)
+    if not contours:
+        sys.exit('%s: path has no usable contours' % location)
+    return contours
 
 
 def default_font():
@@ -592,28 +622,56 @@ def default_font():
     return os.path.join(root, 'default/fonts/omarchy/omarchy.ttf')
 
 
-def readme_for(font_path):
-    return os.path.join(os.path.dirname(font_path), 'README.md')
-
-
-def record_source(font_path, codepoint, label, location):
+def record_source(readme, codepoint, label, location):
     """Append the new mark to the font's README so sources stay tracked."""
-    readme = readme_for(font_path)
-    if not os.path.exists(readme):
-        return None
-    lines = open(readme, encoding='utf-8').read().split('\n')
-    last = max(i for i, l in enumerate(lines) if l.startswith('- `U+'))
+    lines = readme.read_text(encoding='utf-8').splitlines()
+    last = max((i for i, line in enumerate(lines) if line.startswith('- `U+')), default=None)
     entry = '- `U+%04X` — %s' % (codepoint, label)
     if location.startswith(('http://', 'https://')):
         entry += ', from <%s>' % location
-    lines.insert(last + 1, entry)
-    open(readme, 'w', encoding='utf-8').write('\n'.join(lines))
+    if last is None:
+        if lines and lines[-1]:
+            lines.append('')
+        lines.append(entry)
+    else:
+        lines.insert(last + 1, entry)
+    return '\n'.join(lines) + '\n'
+
+
+def save_glyph(font, data, codepoint, label, location):
+    readme = font.with_name('README.md').resolve()
+    font = font.resolve()
+    # Rename only checks the directory, and root can write even with no write bits.
+    for path in (font, readme):
+        if path.exists() and (not path.stat().st_mode & 0o222 or not os.access(path, os.W_OK)):
+            raise PermissionError('cannot write %s' % path)
+
+    # Finish both writes before publishing either file.
+    with tempfile.TemporaryDirectory(dir=font.parent) as tmp:
+        staged = Path(tmp) / 'font'
+        staged.write_bytes(data)
+        shutil.copymode(font, staged)
+        if not readme.exists():
+            staged.replace(font)
+            return None
+
+        updated = Path(tmp) / 'sources'
+        updated.write_text(record_source(readme, codepoint, label, location), encoding='utf-8')
+        shutil.copymode(readme, updated)
+        backup = Path(tmp) / 'original'
+        shutil.copy2(font, backup)
+        staged.replace(font)
+        try:
+            updated.replace(readme)
+        except OSError:
+            backup.replace(font)
+            raise
     return readme
 
 
 def main():
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument('--font', help='font to edit '
+    common.add_argument('--font', default=argparse.SUPPRESS, help='font to edit '
                         '(default: $OMARCHY_PATH/default/fonts/omarchy/omarchy.ttf)')
 
     p = argparse.ArgumentParser(prog='omarchy dev font', parents=[common],
@@ -628,8 +686,8 @@ def main():
     add.add_argument('--label', help='README label (default: the glyph name)')
     args = p.parse_args()
 
-    font = args.font or default_font()
-    if not os.path.exists(font):
+    font = Path(args.font if hasattr(args, 'font') else default_font())
+    if not font.is_file():
         sys.exit('no font at %s' % font)
 
     if args.command in (None, 'list'):
@@ -637,17 +695,28 @@ def main():
             print('U+%04X  %s  %-12s %s' % (cp, chr(cp), name, box))
         return
 
-    taken = {cp for cp, _, _ in glyph_list(font)}
-    if args.codepoint:
-        cp = int(args.codepoint.upper().replace('U+', ''), 16)
-        if cp in taken:
+    d, t, ng = load_font(font)
+    cmap = read_cmap(d, t['cmap'][0])
+    if args.codepoint is not None:
+        try:
+            cp = int(args.codepoint.upper().removeprefix('U+'), 16)
+        except ValueError:
+            p.error('expected a hexadecimal codepoint')
+        if not private_use(cp):
+            p.error('expected a private-use codepoint')
+        if cp in cmap:
             sys.exit('U+%04X is already used' % cp)
     else:
-        cp = max(taken) + 1 if taken else PUA_FIRST
+        cp = next((c for c in range(AUTO_FIRST, 0xF900) if c not in cmap), None)
+        if cp is None:
+            sys.exit('no free codepoint in U+E900..U+F8FF')
 
     contours = svg_contours(read_svg(args.svg), args.svg)
-    add_glyph(font, cp, args.name, contours)
-    readme = record_source(font, cp, args.label or args.name, args.svg)
+    data = add_glyph(d, t, ng, cmap, cp, args.name, contours)
+    try:
+        readme = save_glyph(font, data, cp, args.label or args.name, args.svg)
+    except (OSError, UnicodeError) as e:
+        sys.exit('could not save glyph: %s' % e)
 
     print('Added %s as U+%04X (%s)' % (args.name, cp, chr(cp)))
     print()
