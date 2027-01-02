@@ -202,6 +202,16 @@ paste_dictation
 cmp -s "$tmp/clip" <(printf 'Dictated. \n') || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
 pass "pasted dictation gives back what was copied before, unless something newer was"
 
+# A small queue exposes a filter that buffers the entire clip without a large video.
+ffmpeg -v error -f lavfi -i color=s=16x160:r=10:d=2 -c:v libx264 "$tmp/clip.mp4"
+printf '#!/bin/bash\nexec "%s" -v error -filter_buffered_frames 8 "$@"\n' "$(command -v ffmpeg)" >"$tmp/bin/ffmpeg"
+chmod +x "$tmp/bin/ffmpeg"
+HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-media-transcode" "$tmp/clip.mp4" gif 720p || fail "GIF export with an eight-frame queue"
+[[ $(ffprobe -v error -count_frames -show_entries stream=nb_read_frames -of csv=p=0 "$tmp/clip-720p.gif") == "20" ]] ||
+  fail "GIF export keeps every frame"
+pass "GIF export keeps all 20 frames with an eight-frame queue"
+
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
 #!/bin/bash

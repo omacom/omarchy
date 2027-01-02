@@ -111,7 +111,11 @@ transcode_video() {
     fi
     ;;
   gif)
-    ffmpeg -i "$input" -vf "fps=10,$scale:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" "$output"
+    # palettegen needs the last frame before paletteuse can encode the first.
+    # Read the video twice so we keep only the 16x16 palette between passes.
+    local frames="fps=10,$scale:flags=lanczos" palette
+    palette=$(ffmpeg -nostdin -v error -i "$input" -vf "$frames,palettegen" -frames:v 1 -c:v png -f image2pipe - | base64 -w0)
+    ffmpeg -i "$input" -vf "$frames[v];movie='data\:image/png;base64,$palette'[p];[v][p]paletteuse" "$output"
     ;;
   *)
     echo "Invalid video format: $format" >&2
