@@ -75,6 +75,21 @@ function isMinimizedWorkspace(name) {
   return String(name || "") === MINIMIZED_WORKSPACE
 }
 
+// T3 Code names a hidden link-handler entry after its window's app id, so a
+// lookup by app id finds it instead of the launcher the user pins, which names
+// that id as its StartupWMClass. That launcher claims the window; with none, or
+// more than one, the lookup stands.
+function launcherIdForHiddenEntry(appId, entry, launchers) {
+  if (!entry || !entry.noDisplay) return ""
+  var found = ""
+  for (var i = 0; i < (launchers || []).length; i++) {
+    if (launchers[i].startupClass !== appId) continue
+    if (found) return ""
+    found = launchers[i].id
+  }
+  return found
+}
+
 // A terminal app's window carries the app id its launcher gave the terminal,
 // which no desktop entry names as its class. The entry that passes that app id
 // claims it, and so does a terminal entry for the command Omarchy's TUI
@@ -299,6 +314,7 @@ if (typeof module !== "undefined") {
     pinnedIds: pinnedIds,
     isDockWindow: isDockWindow,
     isMinimizedWorkspace: isMinimizedWorkspace,
+    launcherIdForHiddenEntry: launcherIdForHiddenEntry,
     claimingEntryId: claimingEntryId,
     webAppEntryId: webAppEntryId,
     iconCandidates: iconCandidates,

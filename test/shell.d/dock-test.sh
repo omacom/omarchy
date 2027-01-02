@@ -111,6 +111,35 @@ const terminalEntries = [
 assertEqual(dock.claimingEntryId('org.omarchy.nvim', terminalEntries), 'nvim', 'dock gives Neovim launched by the TUI launcher its own entry')
 assertEqual(dock.claimingEntryId('org.omarchy.btop', terminalEntries), 'btop', 'dock matches a terminal entry by its program name')
 
+const hiddenEntry = { id: 'com.example.App', noDisplay: true }
+const launcher = { id: 'example', startupClass: 'com.example.App' }
+const other = { id: 'other', startupClass: 'org.example.Other' }
+assertEqual(dock.launcherIdForHiddenEntry('com.example.App', hiddenEntry, [other, launcher]), 'example', 'dock gives a window to its launcher over a hidden entry named after it')
+assertEqual(dock.launcherIdForHiddenEntry('com.example.App', { id: 'com.example.App' }, [launcher]), '', 'dock keeps a visible entry the lookup found')
+assertEqual(dock.launcherIdForHiddenEntry('com.example.App', hiddenEntry, [launcher, { id: 'example-beta', startupClass: 'com.example.App' }]), '', 'dock keeps the lookup when two launchers name the app id')
+
+const dockSource = require('fs').readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
+const lookupFn = dockSource.match(/function entryForAppId\(appId\) \{[\s\S]*?\n  \}/)[0]
+const itemsBody = dockSource.match(/readonly property var items: \{([\s\S]*?)\n  \}/)[1]
+const lookup = {
+  DockModel: dock,
+  DesktopEntries: {
+    applications: { values: [launcher] },
+    heuristicLookup: id => ({ id, noDisplay: true }),
+    byId: id => id === launcher.id ? launcher : null
+  },
+  Hyprland: { toplevels: { values: [hiddenEntry.id, 'org.example.Helper'].map(appId => ({
+    wayland: { appId }, workspace: { id: 1 }
+  })) } },
+  root: { pendingPins: [launcher.id] }
+}
+const evaluate = require('vm').runInNewContext
+lookup.root.entryForAppId = evaluate(`(${lookupFn})`, lookup)
+assertEqual(lookup.root.entryForAppId('org.example.Helper').id, 'org.example.Helper', 'dock keeps the hidden entry when no launcher claims it')
+const matched = evaluate(`(function() { ${itemsBody} })()`, lookup)
+assertDeepEqual(matched[0].windows.map(w => w.toplevel.appId), [hiddenEntry.id], 'dock groups the running window under its visible pin')
+assertEqual(matched.length, 1, 'dock leaves a hidden helper without a visible launcher out')
+
 const standIns = ['omarchy-terminal', 'omarchy-browser']
 assertEqual(dock.standInKey('foot', ['System', 'TerminalEmulator'], standIns), 'omarchy-terminal', 'a pinned Terminal claims the terminal it opened')
 assertEqual(dock.standInKey('google-chrome', ['Network', 'WebBrowser'], standIns), 'omarchy-browser', 'a pinned Browser claims the browser it opened')
