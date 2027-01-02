@@ -224,6 +224,19 @@ func decoded(charset string, from io.Reader) (io.Reader, error) {
 	return set.NewDecoder().Reader(from), nil
 }
 
+var noQuotes = regexp.MustCompile(`^[^<>@]*(<[^<>]+>)$`) // a name that lacks the quotes it needs, and an address
+
+// senderOf is the address a mail is from, or "" where that is not one alone. Many leave out the quotes that a name such as
+// Boardly, Inc. needs. Such a name is passed over, unless it holds an address too, which the server may have gone by instead.
+func senderOf(said string) string {
+	said = noQuotes.ReplaceAllString(strings.TrimSpace(said), "$1")
+	from, err := (&mail.AddressParser{WordDecoder: headerWords}).Parse(said)
+	if err != nil {
+		return ""
+	}
+	return from.Address
+}
+
 // readLetter is a mail as it was sent, unless the person's own server says that who sent it is not who it says.
 func readLetter(raw []byte) (l letter, ok bool) {
 	m, err := mail.ReadMessage(bytes.NewReader(raw))
@@ -234,11 +247,9 @@ func readLetter(raw []byte) (l letter, ok bool) {
 	if err != nil {
 		l.subject = m.Header.Get("Subject")
 	}
-	from, err := (&mail.AddressParser{WordDecoder: headerWords}).Parse(m.Header.Get("From"))
-	if err != nil {
+	if l.from = senderOf(m.Header.Get("From")); l.from == "" {
 		return l, false
 	}
-	l.from = from.Address
 	texts := map[string]string{}
 	gatherText(m.Header.Get("Content-Type"), m.Header.Get("Content-Transfer-Encoding"), m.Header.Get("Content-Disposition"), m.Body, texts)
 	if l.text = texts["text/html"]; l.text == "" {

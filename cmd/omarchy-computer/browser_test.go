@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -103,8 +104,15 @@ func TestDisabledFeatures(t *testing.T) {
 func TestOrphans(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	start := func(more ...string) *exec.Cmd {
-		cmd := exec.Command("bash", append([]string{"-c", "read -t 60 <> <(:)", "--user-data-dir=" + profile("chromium"), "--remote-debugging-pipe"}, more...)...)
-		if err := cmd.Start(); err != nil {
+		cmd := exec.Command("bash", append([]string{"-c", "echo; read -t 60", "--user-data-dir=" + profile("chromium"), "--remote-debugging-pipe"}, more...)...)
+		// Waiting on a pipe takes no fork, which would look like one more browser.
+		_, errIn := cmd.StdinPipe()
+		out, errOut := cmd.StdoutPipe()
+		if err := errors.Join(errIn, errOut, cmd.Start()); err != nil {
+			t.Fatal(err)
+		}
+		// Its command line can still be empty when Start returns.
+		if _, err := out.Read(make([]byte, 1)); err != nil {
 			t.Fatal(err)
 		}
 		return cmd

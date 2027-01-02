@@ -7,13 +7,19 @@
 background       = "{{ background }}"
 background-alpha = 1.0
 text             = "{{ foreground }}"
-# Modules calling attention to themselves (recording, voxtype, alerts, updates)
+# Modules calling attention to themselves (recording, dictation, alerts, updates)
 active           = "{{ red }}"
 # An edge around a solid bar, and lines over its background. Both are off
 # unless set, and are written as under [controls] and [popups].
 # border             = "bevel(#ffffff #808080)"
 # border-width       = "1 0 0"
 # background-texture = "stripes(#ffffff #eeeeee 2)"
+# background also takes a gradient, "#3c8cf0 #1941a5 90deg", turned with the bar
+# when that is at a side. So do the fills of the items with a label, the one in
+# use and the menu button.
+# item-background          = "#3c81f3 #2b64d8 90deg"
+# active-item-background   = "#1e52b7"
+# menu-background          = "#3c9a3c #2a7a2a 90deg"
 # An edge around the items with a label, and the one in use.
 # item-border              = "bevel(#ffffff #808080)"
 # item-border-width        = 1

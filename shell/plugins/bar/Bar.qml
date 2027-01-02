@@ -124,6 +124,11 @@ Item {
   property bool foregroundAnimationWanted: true
   readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
+  // Across the bar on every edge: a theme writes it for one at the top or bottom.
+  readonly property var backgroundGradient: {
+    var gradient = Commons.Color.bar.backgroundGradient
+    return gradient && vertical ? { colors: gradient.colors, angle: gradient.angle - 90 } : gradient
+  }
   readonly property color glassBackground: Qt.rgba(background.r, background.g, background.b, Math.min(background.a, 0.35))
   property color urgent: Commons.Color.bar.active
 
@@ -2307,6 +2312,8 @@ Item {
 
         anchors.fill: parent
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+        // The color fades between themes and a gradient can't, so it waits for the end.
+        fillGradient: solid && Qt.colorEqual(root.background, Commons.Color.bar.background) ? root.backgroundGradient : null
         borderSpec: solid ? Border.surfaceSpec("bar", "border", root.background, 0) : Border.none()
         texture: solid ? Border.texture("bar") : null
       }

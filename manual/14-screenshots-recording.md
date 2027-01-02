@@ -99,6 +99,13 @@ Pictures go to jpg or png at high, medium, or low, which cap the width at 3160, 
 
 It works from the terminal too, if you already know what you want: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. There's also `omarchy transcode ascii`, which turns an image into ASCII art. That one's mostly for [branding](42-branding.md).
 
+### Upscaling and transcribing
+
+Two more commands use [local models](32-ai.md#local-models), so nothing leaves your machine:
+
+- `omarchy media upscale photo.png --5k` makes a picture larger, and saves it next to the original. Set up the model first with `omarchy models use best upscale`.
+- `omarchy media transcribe meeting.m4a` prints what's said in a recording or video, and `omarchy media transcribe talk.mp4 -o talk.srt` makes subtitles. Set up the model first with `omarchy models use best voice`.
+
 ## Sending it somewhere
 
 Once you've got the file, `Super + Ctrl + S` opens the Share menu and sends it to another device on your network via LocalSend. See [LocalSend](20-guis.md#localsend) for that.

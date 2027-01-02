@@ -1,47 +1,47 @@
-# Energie, Ruhezustand & Tiefschlaf
+# Energie, Standby & Ruhezustand
 
-In diesem Kapitel geht es darum, wie deine Maschine Strom spart: das Energieprofil, in dem sie läuft, Suspend (Schlafmodus, bei dem deine Sitzung im Speicher bleibt) und Tiefschlaf (deine Sitzung wird auf die Festplatte gespeichert und die Maschine ausgeschaltet). Suspend ist standardmäßig aktiviert. Tiefschlaf ist mit einem einzigen Befehl eingerichtet. Wenn sich eines davon auf deiner Hardware nicht richtig verhält, kannst du es abschalten.
+Dieses Kapitel behandelt, wie dein Rechner Energie spart: das Energieprofil, in dem er läuft, Standby (Schlafmodus, bei dem deine Sitzung im Arbeitsspeicher bleibt) und Ruhezustand (deine Sitzung wird auf die Festplatte gespeichert und der Rechner wird ausgeschaltet). Standby ist standardmäßig aktiviert. Der Ruhezustand ist mit einem Befehl eingerichtet. Wenn sich eines von beiden auf deiner Hardware fehlerhaft verhält, kannst du es ausschalten.
 
 ### Energieprofile
 
-Ein Energieprofil wägt Leistung gegen Akkulaufzeit ab. Auf einem Laptop merkt sich Omarchy dein Profil getrennt für Netzbetrieb und Akkubetrieb und wechselt zwischen den beiden, wenn du das Netzteil ein- oder aussteckst. Ab Werk bedeutet das Performance am Netzstrom und Balanced im Akkubetrieb.
+Ein Energieprofil wägt Leistung gegen Akkulaufzeit ab. Auf einem Laptop merkt sich Omarchy dein Profil getrennt dafür, ob er am Netz hängt oder im Akkubetrieb läuft, und wechselt zwischen den beiden, wenn du ihn ein- und aussteckst. Standardmäßig heißt das Performance bei Netzstrom und Balanced im Akkubetrieb.
 
-Am schnellsten änderst du es über das Energie-Panel in der oberen Leiste (`Super + Ctrl + P`), das die Profile auflistet, die deine Maschine anbietet. Auf unterstützten Laptops legt es auch ein Ladelimit fest, mit einer Auffüllung auf 100%, wenn du unterwegs bist.
+Am schnellsten änderst du es über das Energie-Panel in der oberen Leiste (`Super + Ctrl + P`), das die Profile auflistet, die dein Rechner anbietet. Wenn dein Laptop eine Performance-Taste hat, schaltet sie nacheinander durch sie durch. Auf unterstützten Laptops legt es außerdem eine Ladegrenze fest, mit Aufladung auf 100% für unterwegs.
 
-![Das Energie-Panel mit Akkuladung, Gesundheitszustand, einem Tag Akkuverlauf und den drei Energieprofilen](images/power-panel.webp)
+![Das Energie-Panel mit Akkuladung, Zustand, einem Tag Akkuverlauf und den drei Energieprofilen](images/power-panel.webp)
 
-Vom Terminal aus:
+Aus dem Terminal:
 
-| Command | What it does |
+| Befehl | Was er tut |
 | --- | --- |
-| `omarchy powerprofiles list` | Shows the profiles your machine offers |
-| `omarchy powerprofiles set autodetect power-saver` | Sets the profile for the state you're currently in |
-| `omarchy powerprofiles set battery power-saver` | Sets the profile for a state by name, without unplugging anything |
+| `omarchy powerprofiles list` | Zeigt die Profile, die dein Rechner anbietet |
+| `omarchy powerprofiles set autodetect power-saver` | Legt das Profil für den Zustand fest, in dem du dich gerade befindest |
+| `omarchy powerprofiles set battery power-saver` | Legt das Profil für einen Zustand namentlich fest, ohne irgendetwas auszustecken |
 
-Was auch immer du auswählst, ist das, was du beim nächsten Mal in diesem Zustand zurückbekommst.
+Was auch immer du wählst, bekommst du beim nächsten Mal, wenn du in diesem Zustand bist, wieder.
 
-Auf einer Maschine mit sehr wenig Speicher, oder einer, die alles, was sie hat, für eine einzige Aufgabe geben soll, kannst du Omarchy ganz ohne obere Leiste, Panels und Animationen betreiben. Siehe [Winzig](50-troubleshooting.md#the-desktop-wont-start-or-the-machine-has-too-little-memory-for-it).
+Auf einem Rechner mit sehr wenig Arbeitsspeicher oder einem, der alles, was er hat, einer einzigen Aufgabe geben soll, kannst du Omarchy komplett ohne obere Leiste, Panels und Animationen laufen lassen. Siehe [Tiny](50-troubleshooting.md#the-desktop-wont-start-or-the-machine-has-too-little-memory-for-it).
 
-### Suspend umschalten
+### Standby ein- und ausschalten
 
-Suspend findest du im Systemmenü, unter _System_ im Omarchy-Menü oder über `Super + Esc`. Wenn du den Deckel eines Laptops im Akkubetrieb schließt, wird ebenfalls suspendiert (siehe [Monitore](34-monitors.md#extending-and-mirroring-laptop-displays) dazu, was der Deckel macht, wenn du am Netzstrom bist).
+Standby befindet sich im Systemmenü, unter _System_ im Omarchy-Menü oder auf `Super + Esc`. Den Deckel eines Laptops im Akkubetrieb zu schließen, versetzt ihn ebenfalls in den Standby (siehe [Monitore](34-monitors.md#extending-and-mirroring-laptop-displays) dazu, was der Deckel tut, wenn du am Netz hängst).
 
-Wenn Suspend auf deiner Maschine nicht zuverlässig funktioniert, führe `omarchy toggle suspend` im Terminal aus, um die Option aus dem Systemmenü auszublenden. Derselbe Befehl bringt sie zurück.
+Wenn Standby auf deinem Rechner nicht zuverlässig funktioniert, führe `omarchy toggle suspend` im Terminal aus, um die Option aus dem Systemmenü auszublenden. Derselbe Befehl bringt sie zurück.
 
-### Tiefschlaf umschalten
+### Ruhezustand ein- und ausschalten
 
-Tiefschlaf ist nicht eingerichtet, bis du danach fragst:
+Der Ruhezustand ist nicht eingerichtet, bis du danach fragst:
 
-1. Stelle sicher, dass du genug Speicherplatz hast. Der Tiefschlaf erstellt ein `/swap`-Volume auf deinem Boot-Laufwerk in der Größe deines RAM, also brauchst du auf einer 32GB-Maschine dafür immer 32GB+ frei.
+1. Stelle sicher, dass du genug Festplattenplatz hast. Der Ruhezustand erstellt ein `/swap`-Volume auf deinem Boot-Laufwerk in der Größe deines RAM, auf einem Rechner mit 32GB brauchst du dafür also immer 32GB+ frei.
 2. Führe `omarchy hibernation setup` im Terminal aus.
-3. Suche nach der Tiefschlaf-Option im Systemmenü (_System_ oder `Super + Esc`) und prüfe, ob sie auf deinem System zuverlässig funktioniert.
+3. Suche nach der Ruhezustand-Option im Systemmenü (_System_ oder `Super + Esc`) und prüfe, ob sie auf deinem System zuverlässig funktioniert.
 
 Wenn nicht, entferne sie wieder mit `omarchy hibernation remove`.
 
-Der Tiefschlaf funktioniert mit beiden Bootloadern (systemd-boot oder Limine), aber nicht, solange [Secure Boot](49-security.md#secure-boot) aktiviert ist, und er ist auf Apple Silicon Macs nicht verfügbar.
+Der Ruhezustand funktioniert mit beiden Bootloadern (systemd-boot oder Limine), aber nicht, solange [Secure Boot](49-security.md#secure-boot) aktiviert ist, und er ist auf Apple Silicon Macs nicht verfügbar.
 
-### NVIDIA DGX Spark und andere GB10-Maschinen
+### NVIDIA DGX Spark und andere GB10-Rechner
 
-Auf NVIDIA GB10-Maschinen, wie der DGX Spark und der ASUS Ascent GX10, sind Suspend und Tiefschlaf abgeschaltet, so wie in NVIDIAs DGX OS, weil Schlafmodus auf dieser Hardware bisher nicht als funktionierend nachgewiesen wurde. Der Suspend-Schalter und die Tiefschlaf-Einrichtung gelten dort nicht.
+Auf NVIDIA GB10-Rechnern wie dem DGX Spark und dem ASUS Ascent GX10 sind Standby und Ruhezustand ausgeschaltet, so wie in NVIDIAs DGX OS, weil noch nicht nachgewiesen wurde, dass Schlaf auf dieser Hardware funktioniert. Der Standby-Schalter und die Einrichtung des Ruhezustands gelten dort nicht.
 
-Um den Schlafmodus trotzdem wieder einzuschalten, entferne `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` mit `sudo rm`. Suspend kehrt dann ins Menü zurück, und der Tiefschlaf kann wie auf anderen Maschinen eingerichtet werden. `sudo omarchy apply hardware --install-user "$USER"` stellt die Datei wieder her.
+Um den Schlafmodus trotzdem wieder einzuschalten, entferne `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` mit `sudo rm`. Standby kehrt dann ins Menü zurück, und der Ruhezustand kann wie auf anderen Rechnern eingerichtet werden. `sudo omarchy apply hardware --install-user "$USER"` auszuführen, legt die Datei wieder an.
