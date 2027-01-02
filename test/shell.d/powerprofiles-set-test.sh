@@ -214,11 +214,30 @@ pass "power profile cycle serializes with automatic restore"
 cat >"$tmp_dir/bin/loginctl" <<'EOF'
 #!/bin/bash
 
+# LOGINCTL_FAIL_ONCE holds how many calls succeed before the next one fails
+if [[ -n ${LOGINCTL_FAIL_ONCE:-} && -r $LOGINCTL_FAIL_ONCE ]]; then
+  remaining=$(<"$LOGINCTL_FAIL_ONCE")
+  if (( remaining > 0 )); then
+    printf '%s\n' "$(( remaining - 1 ))" >"$LOGINCTL_FAIL_ONCE"
+  else
+    rm -f "$LOGINCTL_FAIL_ONCE"
+    exit 1
+  fi
+fi
 echo "1000 dhh no active"
 EOF
 cat >"$tmp_dir/bin/pgrep" <<'EOF'
 #!/bin/bash
 
+if [[ -n ${PGREP_FAIL_ONCE:-} && -f $PGREP_FAIL_ONCE ]]; then
+  remaining=$(<"$PGREP_FAIL_ONCE")
+  if (( remaining > 0 )); then
+    printf '%s\n' "$(( remaining - 1 ))" >"$PGREP_FAIL_ONCE"
+  else
+    rm -f "$PGREP_FAIL_ONCE"
+    exit 3
+  fi
+fi
 [[ $* == "-U 1000" ]] && echo 4242
 EOF
 cat >"$tmp_dir/bin/uclampset" <<'EOF'
@@ -293,6 +312,206 @@ echo 1024 >"$tmp_dir/cpu/cpu4/cpu_capacity"
   ! "$ROOT/bin/omarchy-powerprofiles-floor" supports ||
   fail "supports exits non-zero for unknown or missing capabilities"
 pass "the balanced floor can follow the smallest core's capacity"
+
+# The floor prefers busctl's ActiveProfile and deduplicates repeated signals
+mkdir -p "$tmp_dir/floor-bin"
+cat >"$tmp_dir/bin/busctl" <<'EOF'
+#!/bin/bash
+
+[[ -n ${BUSCTL_LOG:-} ]] && printf '%s\n' "$*" >>"$BUSCTL_LOG"
+if [[ -z ${BUSCTL_FLOOR_MODE:-} ]]; then
+  if [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
+    echo "b true"
+  else
+    echo "b false"
+  fi
+  exit 0
+fi
+
+svc=$3
+if [[ $svc == org.freedesktop.UPower.PowerProfiles ]]; then
+  if [[ -n ${BUSCTL_QUEUE:-} ]]; then
+    head -n 1 "$BUSCTL_QUEUE"
+    sed -i 1d "$BUSCTL_QUEUE"
+    exit 0
+  fi
+  if [[ -n ${BUSCTL_UPOWER_REPLY:-} ]]; then
+    printf '%s\n' "$BUSCTL_UPOWER_REPLY"
+    exit 0
+  fi
+fi
+if [[ $svc == net.hadess.PowerProfiles && -n ${BUSCTL_HADESS_REPLY:-} ]]; then
+  printf '%s\n' "$BUSCTL_HADESS_REPLY"
+  exit 0
+fi
+exit 1
+EOF
+chmod +x "$tmp_dir/bin/busctl"
+
+cat >"$tmp_dir/floor-bin/powerprofilesctl" <<EOF
+#!/bin/bash
+
+if [[ \$1 == "get" && -n \${POWERPROFILES_GET_LOG:-} ]]; then
+  printf '%s\n' get >>"\$POWERPROFILES_GET_LOG"
+fi
+exec "$tmp_dir/bin/powerprofilesctl" "\$@"
+EOF
+chmod +x "$tmp_dir/floor-bin/powerprofilesctl"
+floor_path="$tmp_dir/floor-bin:$PATH"
+busctl_queue="$tmp_dir/busctl-queue"
+
+# busctl fast path avoids powerprofilesctl entirely
+printf '%s\n' power-saver >"$POWERPROFILES_QUEUE"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/busctl-calls"
+: >"$tmp_dir/profiles-get"
+PATH="$floor_path" BUSCTL_LOG="$tmp_dir/busctl-calls" POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" \
+  BUSCTL_FLOOR_MODE=1 BUSCTL_UPOWER_REPLY='v s "performance"' \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 1024 -a -p 4242" ]] ||
+  fail "floor uses busctl ActiveProfile when available" "$(<"$UCLAMP_LOG")"
+[[ ! -s $tmp_dir/profiles-get ]] ||
+  fail "floor does not call powerprofilesctl when busctl succeeds" "$(<"$tmp_dir/profiles-get")"
+[[ $(<"$tmp_dir/busctl-calls") == "--timeout=1 call org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.DBus.Properties Get ss org.freedesktop.UPower.PowerProfiles ActiveProfile" ]] ||
+  fail "floor asks UPower for ActiveProfile with its matching path" "$(<"$tmp_dir/busctl-calls")"
+pass "floor reads ActiveProfile from busctl without calling powerprofilesctl"
+
+# busctl failure falls back to powerprofilesctl get
+printf '%s\n' balanced >"$POWERPROFILES_QUEUE"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/profiles-get"
+PATH="$floor_path" POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" BUSCTL_FLOOR_MODE=1 \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 768 -a -p 4242" ]] ||
+  fail "floor falls back to powerprofilesctl when busctl fails" "$(<"$UCLAMP_LOG")"
+[[ $(<"$tmp_dir/profiles-get") == "get" ]] ||
+  fail "floor calls powerprofilesctl get when busctl fails" "$(<"$tmp_dir/profiles-get")"
+pass "floor falls back to powerprofilesctl get when busctl fails"
+
+# busctl malformed output falls back to powerprofilesctl get
+printf '%s\n' performance >"$POWERPROFILES_QUEUE"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/profiles-get"
+PATH="$floor_path" POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" BUSCTL_FLOOR_MODE=1 \
+  BUSCTL_UPOWER_REPLY='b false' BUSCTL_HADESS_REPLY='b true' \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 1024 -a -p 4242" ]] ||
+  fail "floor falls back to powerprofilesctl when busctl output is malformed" "$(<"$UCLAMP_LOG")"
+[[ $(<"$tmp_dir/profiles-get") == "get" ]] ||
+  fail "floor calls powerprofilesctl get after malformed busctl output" "$(<"$tmp_dir/profiles-get")"
+pass "floor falls back to powerprofilesctl get for malformed busctl output"
+
+# UPower property lookup falls back to net.hadess.PowerProfiles
+printf '%s\n' power-saver >"$POWERPROFILES_QUEUE"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/busctl-calls"
+: >"$tmp_dir/profiles-get"
+PATH="$floor_path" BUSCTL_LOG="$tmp_dir/busctl-calls" POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" \
+  BUSCTL_FLOOR_MODE=1 BUSCTL_HADESS_REPLY='v s "performance"' \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 1024 -a -p 4242" ]] ||
+  fail "floor falls back to net.hadess.PowerProfiles ActiveProfile" "$(<"$UCLAMP_LOG")"
+[[ ! -s $tmp_dir/profiles-get ]] ||
+  fail "floor does not call powerprofilesctl after hadess busctl response" "$(<"$tmp_dir/profiles-get")"
+expected=$'--timeout=1 call org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.DBus.Properties Get ss org.freedesktop.UPower.PowerProfiles ActiveProfile\n--timeout=1 call net.hadess.PowerProfiles /net/hadess/PowerProfiles org.freedesktop.DBus.Properties Get ss net.hadess.PowerProfiles ActiveProfile'
+[[ $(<"$tmp_dir/busctl-calls") == "$expected" ]] ||
+  fail "floor tries UPower then hadess with matching paths" "$(<"$tmp_dir/busctl-calls")"
+pass "floor falls back from UPower to net.hadess.PowerProfiles ActiveProfile"
+
+cat >"$tmp_dir/bin/dbus-monitor" <<'EOF'
+#!/bin/bash
+
+cat "$DBUS_MONITOR_LINES"
+EOF
+chmod +x "$tmp_dir/bin/dbus-monitor"
+monitor_lines="$tmp_dir/monitor-lines"
+floor_first='signal time=1 sender=org.freedesktop.DBus -> destination=:1.9 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired'
+floor_property='signal time=2 sender=:1.5 -> destination=(null destination) path=/org/freedesktop/UPower/PowerProfiles; interface=org.freedesktop.DBus.Properties; member=PropertiesChanged'
+floor_argument='      string "ActiveProfile"'
+floor_session='signal time=3 sender=:1.6 -> destination=(null destination) path=/org/freedesktop/login1; interface=org.freedesktop.login1.Manager; member=SessionNew'
+
+run_floor_monitor() {
+  local label=$1 expected=$2
+  shift 2
+  : >"$UCLAMP_LOG"
+  : >"$tmp_dir/profiles-get"
+  : >"$tmp_dir/busctl-calls"
+  if env PATH="$floor_path" DBUS_MONITOR_LINES="$monitor_lines" BUSCTL_LOG="$tmp_dir/busctl-calls" \
+     POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" BUSCTL_FLOOR_MODE=1 BUSCTL_QUEUE="$busctl_queue" "$@" \
+     "$ROOT/bin/omarchy-powerprofiles-floor" monitor 2>/dev/null; then
+    fail "$label: monitor should fail when its stream ends"
+  fi
+  [[ ! -s $tmp_dir/profiles-get ]] ||
+    fail "$label: monitor should not call powerprofilesctl" "$(<"$tmp_dir/profiles-get")"
+  [[ ! -s $busctl_queue ]] ||
+    fail "$label: monitor should consume every queued profile lookup" "$(<"$busctl_queue")"
+  [[ $(<"$UCLAMP_LOG") == "$expected" ]] ||
+    fail "$label" "$(<"$UCLAMP_LOG")"
+  pass "$label"
+}
+
+printf '%s\n' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" >"$monitor_lines"
+run_floor_monitor "floor monitor applies the startup floor in power-saver" "-m 0 -a -p 4242"
+
+printf '%s\n' 'v s "balanced"' 'v s "balanced"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_property" "$floor_argument" >"$monitor_lines"
+run_floor_monitor "floor monitor skips unchanged balanced PropertiesChanged" "-m 768 -a -p 4242"
+
+printf '%s\n' 'v s "power-saver"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_property" >"$monitor_lines"
+run_floor_monitor "floor monitor skips unchanged power-saver PropertiesChanged" "-m 0 -a -p 4242"
+
+printf '%s\n' 'v s "power-saver"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+run_floor_monitor "floor monitor skips SessionNew while already at floor zero" "-m 0 -a -p 4242"
+
+printf '%s\n' 'v s "balanced"' 'v s "balanced"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+expected=$'-m 768 -a -p 4242\n-m 768 -a -p 4242'
+run_floor_monitor "floor monitor applies SessionNew while balanced" "$expected"
+
+printf '%s\n' 'v s "performance"' 'v s "performance"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+expected=$'-m 1024 -a -p 4242\n-m 1024 -a -p 4242'
+run_floor_monitor "floor monitor applies SessionNew while performance" "$expected"
+
+printf '%s\n' 'v s "performance"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+expected=$'-m 1024 -a -p 4242\n-m 0 -a -p 4242'
+run_floor_monitor "floor monitor applies SessionNew when the profile drops to power-saver" "$expected"
+
+printf '%s\n' 'v s "balanced"' 'v s "balanced"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+run_floor_monitor "floor monitor applies balanced floor zero and skips SessionNew" "-m 0 -a -p 4242" \
+  OMARCHY_POWERPROFILES_FLOOR_BALANCED=0
+
+printf '%s\n' 'v s "performance"' 'v s "power-saver"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_property" "$floor_property" >"$monitor_lines"
+printf '1\n' >"$tmp_dir/loginctl-fail"
+expected=$'-m 1024 -a -p 4242\n-m 0 -a -p 4242'
+run_floor_monitor "floor monitor retries a floor sweep after a transient loginctl failure" "$expected" \
+  LOGINCTL_FAIL_ONCE="$tmp_dir/loginctl-fail"
+[[ ! -e $tmp_dir/loginctl-fail ]] ||
+  fail "floor monitor transient loginctl failure should be consumed"
+
+printf '%s\n' 'v s "balanced"' 'v s "balanced"' 'v s "balanced"' 'v s "balanced"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" "$floor_property" "$floor_property" >"$monitor_lines"
+printf '1\n' >"$tmp_dir/loginctl-fail"
+expected=$'-m 768 -a -p 4242\n-m 768 -a -p 4242'
+run_floor_monitor "floor monitor retries after a failed same-floor SessionNew sweep" "$expected" \
+  LOGINCTL_FAIL_ONCE="$tmp_dir/loginctl-fail"
+[[ ! -e $tmp_dir/loginctl-fail ]] ||
+  fail "floor monitor same-floor SessionNew loginctl failure should be consumed"
+
+printf '%s\n' 'v s "performance"' 'v s "power-saver"' 'v s "power-saver"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_property" "$floor_property" "$floor_session" >"$monitor_lines"
+printf '1\n' >"$tmp_dir/pgrep-fail"
+expected=$'-m 1024 -a -p 4242\n-m 0 -a -p 4242'
+run_floor_monitor "floor monitor retries after a fatal pgrep failure" "$expected" \
+  PGREP_FAIL_ONCE="$tmp_dir/pgrep-fail"
+[[ ! -e $tmp_dir/pgrep-fail ]] ||
+  fail "floor monitor fatal pgrep failure should be consumed"
 
 # A machine without a battery gets the AC profile once and no watcher.
 mkdir -p "$tmp_dir/power_supply/AC"

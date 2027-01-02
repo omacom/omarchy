@@ -67,18 +67,61 @@ floor_for_profile() {
 }
 
 apply_floor() {
-  local floor=$1 uid pid
+  local floor=$1 users uid pids pid rc status=0
 
-  for uid in $(loginctl list-users --no-legend | awk '{ print $1 }'); do
-    for pid in $(pgrep -U "$uid"); do
-      # A process can exit between the listing and the write
-      uclampset -m "$floor" -a -p "$pid" >/dev/null 2>&1 || true
-    done
-  done
+  users=$(loginctl list-users --no-legend) || return 1
+  while read -r uid _; do
+    [[ -n $uid ]] || continue
+    rc=0
+    pids=$(pgrep -U "$uid") || rc=$?
+    if (( rc == 0 )); then
+      while read -r pid; do
+        [[ -n $pid ]] || continue
+        # A process can exit between the listing and the write
+        uclampset -m "$floor" -a -p "$pid" >/dev/null 2>&1 || true
+      done <<<"$pids"
+    elif (( rc != 1 )); then
+      status=1
+    fi
+  done <<<"$users"
+  return "$status"
 }
 
+active_profile() {
+  local svc reply re='^v[[:space:]]+s[[:space:]]+"([^"]+)"$'
+
+  if command -v busctl >/dev/null 2>&1; then
+    for svc in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
+      reply=$(busctl --timeout=1 call "$svc" "/${svc//.//}" org.freedesktop.DBus.Properties Get ss "$svc" ActiveProfile 2>/dev/null) || continue
+      if [[ $reply =~ $re ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
+        return
+      fi
+    done
+  fi
+  powerprofilesctl get 2>/dev/null || true
+}
+
+last_floor=""
+
 apply_profile_floor() {
-  apply_floor "$(floor_for_profile "$(powerprofilesctl get)")"
+  local mode=${1:-apply} floor
+
+  floor=$(floor_for_profile "$(active_profile)")
+  case $mode in
+    property)
+      [[ $floor == "$last_floor" ]] && return 0
+      ;;
+    session)
+      [[ $floor == 0 && $last_floor == 0 ]] && return 0
+      ;;
+  esac
+  if apply_floor "$floor"; then
+    last_floor=$floor
+    return 0
+  fi
+  last_floor=""
+  return 1
 }
 
 monitor() {
@@ -90,9 +133,17 @@ monitor() {
     if [[ $line == signal* && $line == *member=NameOwnerChanged* ]]; then
       # The daemon exited without a last profile change. Reading the
       # profile here would start it again through D-Bus activation.
-      apply_floor 0
-    elif (( !listening )) || [[ $line == signal* && ($line == *member=PropertiesChanged* || $line == *member=SessionNew*) ]]; then
-      apply_profile_floor
+      if apply_floor 0; then
+        last_floor=0
+      else
+        last_floor=""
+      fi
+    elif (( !listening )); then
+      apply_profile_floor init || true
+    elif [[ $line == signal* && $line == *member=PropertiesChanged* ]]; then
+      apply_profile_floor property || true
+    elif [[ $line == signal* && $line == *member=SessionNew* ]]; then
+      apply_profile_floor session || true
     fi
     listening=1
   done < <(dbus-monitor --system \
