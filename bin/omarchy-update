@@ -99,7 +99,7 @@ end_update_authorization() {
 cleanup_update() {
   local status=$?
   trap - EXIT HUP INT TERM
-  [[ -z $aur_foreign_cache ]] || rm -f "$aur_foreign_cache"
+  [[ -z ${aur_foreign_cache:-} ]] || rm -f "$aur_foreign_cache" 2>/dev/null || true
   resume_keyring_wkd_sync
   end_update_authorization
   if (( update_stay_awake_stopped == 0 )); then
@@ -208,15 +208,23 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # share the update's one authorization like every step before them. One
   # failure to authorize or update them must not skip boot verification.
   aur_updated=1
-  aur_foreign_cache=$(mktemp)
-  if OMARCHY_AUR_FOREIGN_CACHE="$aur_foreign_cache" omarchy-update-aur-pkgs --pending >/dev/null; then
+  aur_foreign_cache=$(mktemp 2>/dev/null || true)
+  if [[ -n $aur_foreign_cache ]]; then
+    if OMARCHY_AUR_FOREIGN_CACHE="$aur_foreign_cache" omarchy-update-aur-pkgs --pending >/dev/null; then
+      if ensure_update_authorization; then
+        OMARCHY_AUR_FOREIGN_CACHE="$aur_foreign_cache" omarchy-update-aur-pkgs || aur_updated=0
+      else
+        aur_updated=0
+      fi
+    fi
+  elif omarchy-update-aur-pkgs --pending >/dev/null; then
     if ensure_update_authorization; then
-      OMARCHY_AUR_FOREIGN_CACHE="$aur_foreign_cache" omarchy-update-aur-pkgs || aur_updated=0
+      omarchy-update-aur-pkgs || aur_updated=0
     else
       aur_updated=0
     fi
   fi
-  rm -f "$aur_foreign_cache"
+  [[ -z ${aur_foreign_cache:-} ]] || rm -f "$aur_foreign_cache" 2>/dev/null || true
   aur_foreign_cache=""
 
   # A hidden browser would otherwise run the version it started with until logout.

@@ -29,35 +29,49 @@ unset GOROOT GOBIN
 eligible_explicit=()
 skipped_repo=()
 
-if [[ -n ${OMARCHY_AUR_FOREIGN_CACHE:-} && -s $OMARCHY_AUR_FOREIGN_CACHE ]]; then
+cache_loaded=0
+if [[ -n ${OMARCHY_AUR_FOREIGN_CACHE:-} && -s $OMARCHY_AUR_FOREIGN_CACHE && -r $OMARCHY_AUR_FOREIGN_CACHE ]]; then
+  cached_skipped=()
+  cached_eligible=()
+  cache_complete=0
   while IFS=$'\t' read -r kind pkg; do
-    if [[ $kind == "S" ]]; then
-      skipped_repo+=("$pkg")
-    elif [[ $kind == "E" ]]; then
-      eligible_explicit+=("$pkg")
+    if (( cache_complete == 1 )); then
+      cache_complete=0
+      break
+    elif [[ $kind == "#complete" && -z ${pkg:-} ]]; then
+      cache_complete=1
+    elif [[ $kind == "S" && -n ${pkg:-} ]]; then
+      cached_skipped+=("$pkg")
+    elif [[ $kind == "E" && -n ${pkg:-} ]]; then
+      cached_eligible+=("$pkg")
+    else
+      cache_complete=0
+      break
     fi
   done <"$OMARCHY_AUR_FOREIGN_CACHE"
-else
-  err_file=$(mktemp)
-  qmi_file=$(mktemp)
-  trap 'rm -f "$err_file" "$qmi_file"' EXIT
-
-  pacman_rc=0
-  COLUMNS=0 LC_ALL=C pacman -Qmi >"$qmi_file" 2>"$err_file" || pacman_rc=$?
-  [[ ! -s $err_file ]] || cat "$err_file" >&2
-  if (( pacman_rc != 0 )); then
-    if (( pacman_rc == 1 )) && [[ ! -s $qmi_file ]] && ! grep -qv '^warning:' "$err_file"; then
-      if [[ $mode == "pending" ]]; then
-        exit 1
-      else
-        exit 0
-      fi
+  if (( cache_complete == 1 )); then
+    if (( ${#cached_skipped[@]} > 0 )); then
+      skipped_repo=("${cached_skipped[@]}")
     fi
-    exit "$pacman_rc"
+    if (( ${#cached_eligible[@]} > 0 )); then
+      eligible_explicit=("${cached_eligible[@]}")
+    fi
+    cache_loaded=1
   fi
+fi
+
+if (( cache_loaded == 0 )); then
+  exec {err_fd}> >(
+    LC_ALL=C awk '
+      { print; if ($0 !~ /^warning:/) bad = 1 }
+      END { exit bad }
+    ' >&2
+  )
+  err_pid=$!
 
   parsed=$(
-    LC_ALL=C awk '
+    set +e
+    COLUMNS=0 LC_ALL=C pacman -Qmi 2>&"$err_fd" | LC_ALL=C awk '
       # Locally built AUR packages install via pacman -U with no repo validation.
       # Synced repository packages record Signature, SHA-256 Sum, or MD5 Sum.
       # Also exclude distro-built packages installed locally without a signature.
@@ -108,21 +122,62 @@ else
       }
       END {
         record()
+        if (NR > 0) {
+          print "H"
+        }
       }
-    ' "$qmi_file"
+    '
+    ps=("${PIPESTATUS[@]}")
+    printf 'R\t%d\t%d\n' "${ps[0]}" "${ps[1]}"
   )
 
-  if [[ -n ${OMARCHY_AUR_FOREIGN_CACHE:-} && -n $parsed ]]; then
-    printf '%s\n' "$parsed" >"$OMARCHY_AUR_FOREIGN_CACHE"
+  exec {err_fd}>&-
+  err_has_non_warning=0
+  wait "$err_pid" || err_has_non_warning=1
+
+  has_stdout=0
+  pacman_rc=1
+  awk_rc=1
+  cache_lines=()
+  while IFS=$'\t' read -r kind a b; do
+    case "$kind" in
+      S)
+        skipped_repo+=("$a")
+        cache_lines+=("S	$a")
+        ;;
+      E)
+        eligible_explicit+=("$a")
+        cache_lines+=("E	$a")
+        ;;
+      H)
+        has_stdout=1
+        ;;
+      R)
+        pacman_rc=$a
+        awk_rc=$b
+        ;;
+    esac
+  done < <(printf '%s\n' "$parsed")
+
+  if (( pacman_rc != 0 )); then
+    if (( pacman_rc == 1 && has_stdout == 0 && err_has_non_warning == 0 )); then
+      if [[ $mode == "pending" ]]; then
+        exit 1
+      else
+        exit 0
+      fi
+    fi
+    exit "$pacman_rc"
+  fi
+  if (( awk_rc != 0 )); then
+    exit "$awk_rc"
   fi
 
-  while IFS=$'\t' read -r kind pkg; do
-    if [[ $kind == "S" ]]; then
-      skipped_repo+=("$pkg")
-    elif [[ $kind == "E" ]]; then
-      eligible_explicit+=("$pkg")
+  if [[ -n ${OMARCHY_AUR_FOREIGN_CACHE:-} ]] && (( ${#cache_lines[@]} > 0 )); then
+    if ! { printf '%s\n' "${cache_lines[@]}" "#complete" >"$OMARCHY_AUR_FOREIGN_CACHE"; } 2>/dev/null; then
+      rm -f "$OMARCHY_AUR_FOREIGN_CACHE" 2>/dev/null || true
     fi
-  done <<<"$parsed"
+  fi
 fi
 
 if [[ $mode == "pending" ]]; then
