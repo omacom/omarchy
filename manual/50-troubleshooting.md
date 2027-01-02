@@ -132,6 +132,10 @@ The report leaves out anything personal, like network names, serial numbers, and
 
 Before you reboot, try restarting the offending piece on its own. _Update > Hardware_ in the Omarchy menu (`Super + Space`) has Wi-Fi, Bluetooth, Audio, and Trackpad, and reloading one of those clears up the majority of "it worked five minutes ago" situations: a Bluetooth headset that won't reconnect, a trackpad that went dead after a suspend, sound that vanished when you unplugged a monitor.
 
+### The desktop stutters when the disk is busy
+
+If your disk is encrypted and you've had Omarchy for a while, your SSD may never have been told which space is free, which makes it slower over time. Choose _Update > Hardware > SSD TRIM_ in the Omarchy menu (`Super + Space`) to fix that. You need the passphrase that unlocks your disk, and it usually takes a few minutes, longer on a big or slow SSD. If SSD TRIM isn't in the menu, your disk already has it or can't use it.
+
 ### My external speakers aren't playing
 
 Probably because they're not set as the primary output. Click the speaker icon on the right side of the top bar, and it opens the volume panel where you can pick the output device (and mix per-app volumes too).

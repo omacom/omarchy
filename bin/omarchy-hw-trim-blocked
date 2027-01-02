@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# omarchy:summary=Detect an encrypted root that keeps TRIM from an SSD that supports it
+# omarchy:hidden=true
+
+# Installs from before October 2026 opened the disk without letting discards through.
+# Only LUKS2 can save the permission, so LUKS1 is left alone.
+block_path="${OMARCHY_BLOCK_PATH:-/sys/class/block}"
+
+read -r fstype source < <(findmnt -fnvo FSTYPE,SOURCE /)
+[[ $fstype == "btrfs" && $source == /dev/mapper/* ]] || exit 1
+
+mapping=$block_path/$(basename "$(readlink -m "$source")")
+[[ -r $mapping/dm/uuid && $(<"$mapping/dm/uuid") == CRYPT-LUKS2-* ]] || exit 1
+(( $(<"$mapping/queue/discard_max_bytes") == 0 )) || exit 1
+
+for backing in "$mapping"/slaves/*; do
+  # A partition has no queue of its own, only its disk does.
+  disk=$(readlink -f "$backing")
+  [[ -d $disk/queue ]] || disk=${disk%/*}
+  if [[ -r $disk/queue/discard_max_bytes ]] && (( $(<"$disk/queue/discard_max_bytes") > 0 )); then
+    exit 0
+  fi
+done
+
+exit 1
