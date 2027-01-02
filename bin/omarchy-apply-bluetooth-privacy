@@ -1,15 +1,15 @@
 #!/bin/bash
 
-# omarchy:summary=Turn on BlueZ device privacy so Bluetooth LE controllers keep their pairing
+# omarchy:summary=Turn on BlueZ device privacy for controllers that need the host's identity key
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
 
 set -e
 
 # Without host privacy, the kernel leaves the identity key (IRK and identity
-# address) out of the keys it distributes when pairing over Bluetooth LE. Xbox
-# Wireless Controllers on BLE firmware 5.x complete such a pairing but discard
-# it: the light keeps flashing, and every reconnect fails with "PIN or Key
+# address) out of the keys it distributes when pairing over Bluetooth LE. Some
+# Xbox Wireless Controllers with older firmware complete such a pairing but
+# discard it: the light keeps flashing, and every reconnect fails with "PIN or Key
 # Missing" until the controller is paired again. Windows, Android and SteamOS
 # distribute the identity key, which is why the same controller works there.
 # `Privacy = device` makes the kernel distribute it.
@@ -69,7 +69,9 @@ if [[ ${1:-} == --check ]]; then
 fi
 
 if [[ $current == "off" ]]; then
-  echo "Bluetooth privacy is turned off in $conf; leaving it. Bluetooth LE Xbox controllers won't keep their pairing until it is set to device."
+  echo "Leaving Privacy = off in $conf."
+  echo "If your Xbox controller won't reconnect, check for a firmware update first. After updating, forget the controller and pair it again."
+  echo "If you can't update or it still won't reconnect, Privacy = device may help with older firmware. You may need to pair other Bluetooth LE devices again."
 elif [[ -n $current ]]; then
   echo "Bluetooth privacy is already set ($current); leaving it."
   if $restart && [[ $current == "device" ]] && daemon_predates_conf; then
