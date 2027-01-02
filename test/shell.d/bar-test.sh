@@ -858,3 +858,8 @@ require_quickshell "fallback bar widgets"
     fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
   pass "the fallback bar draws its clock when shell.json has no bar section"
 )
+
+# The fixture owns its HOME and process. Keep the earlier shell-test cleanup in the parent.
+(
+  run_qml_fixture bar-icon-geometry "bar icons preserve narrow-glyph bearings, explicit equal slots and battery label width" Ui Commons
+)
