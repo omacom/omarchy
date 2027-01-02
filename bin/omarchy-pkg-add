@@ -81,6 +81,18 @@ for pkg in "${packages[@]}"; do
   fi
 done
 
+# A Nextcloud installed now gets the GTK platform theme in its launcher too.
+# The migration that introduced the helper only reached installs that already
+# existed when it ran. As root there is no user session to fix the launcher
+# for; omarchy-refresh-applications covers that user's next provisioning.
+if (( EUID != 0 )); then
+  for pkg in "${packages[@]}"; do
+    if [[ $pkg == nextcloud-client ]]; then
+      omarchy-nextcloud-desktop || exit 1
+    fi
+  done
+fi
+
 if (( flushed_queue )); then
   : >"$OMARCHY_PKG_QUEUE_FILE" || exit 1
 fi

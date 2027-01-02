@@ -92,10 +92,42 @@ fi
 
 if is_user_desktop_file; then
   display_name="${entry_name:-$desktop_name}"
+  managed_overlay=0
+  if grep -qxF "X-Omarchy-Managed=nextcloud-gtk3" -- "$desktop_file"; then
+    managed_overlay=1
+  fi
   rm -f -- "$desktop_file"
   update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
-  exit 0
+  if (( ! managed_overlay )); then
+    exit 0
+  fi
+
+  # The overlay hid the packaged launcher. Continue with that entry so Remove
+  # still uninstalls Nextcloud.
+  desktop_file=""
+  for dir in "${desktop_dirs[@]}"; do
+    skip=0
+    for user_dir in "${user_desktop_dirs[@]}"; do
+      if [[ $dir == $user_dir ]]; then
+        skip=1
+        break
+      fi
+    done
+    if (( skip )); then
+      continue
+    fi
+    candidate="$dir/$desktop_file_name"
+    if [[ -f $candidate ]]; then
+      desktop_file="$candidate"
+      break
+    fi
+  done
+
+  if [[ -z $desktop_file ]]; then
+    exit 0
+  fi
 fi
+
 
 if package_name="$(pacman -Qqo -- "$desktop_file" 2>/dev/null | head -1)" && [[ -n $package_name ]]; then
   uninstall omarchy-pkg-drop "$package_name"

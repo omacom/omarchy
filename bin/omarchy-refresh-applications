@@ -17,4 +17,9 @@ if (( ${#launchers[@]} > 0 )); then
   cp -t ~/.local/share/applications -- "${launchers[@]}"
 fi
 
+# Nextcloud's launcher needs the GTK platform theme whenever the client
+# turns up, including installs made after the migration that added the
+# helper ran. The helper is a no-op without a Nextcloud launcher.
+omarchy-nextcloud-desktop
+
 update-desktop-database ~/.local/share/applications

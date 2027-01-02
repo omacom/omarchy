@@ -1,0 +1,92 @@
+#!/bin/bash
+
+# omarchy:summary=Launch Nextcloud with a platform theme that reports a dark colour scheme
+# omarchy:hidden=true
+
+# Nextcloud picks its tray icon from QStyleHints::colorScheme(). Under
+# QT_QPA_PLATFORMTHEME=qtengine that hint stays Unknown, so a dark bar gets
+# the light-panel cloud. GTK3 reports Dark on the same theme.
+
+set -euo pipefail
+
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+marker="X-Omarchy-Managed=nextcloud-gtk3"
+unit_name="com.nextcloud.desktopclient.nextcloud.service"
+
+src=""
+for name in com.nextcloud.desktopclient.nextcloud.desktop Nextcloud.desktop nextcloud.desktop; do
+  for dir in /usr/local/share/applications /usr/share/applications; do
+    if [[ -f $dir/$name ]]; then
+      src="$dir/$name"
+      break 2
+    fi
+  done
+done
+
+[[ -n $src ]] || exit 0
+
+mkdir -p "$apps"
+[[ -w $apps ]] || exit 0
+
+dest="$apps/${src##*/}"
+managed=0
+
+# A custom user launcher stays as the user wrote it. Only an overlay this
+# helper created is rewritten, and that overlay is marked so Remove can
+# hand off to the packaged entry.
+if [[ -e $dest || -L $dest ]]; then
+  if [[ -f $dest && ! -L $dest && -r $dest ]] && grep -qxF "$marker" "$dest"; then
+    managed=1
+  fi
+else
+  managed=1
+fi
+
+if (( managed )); then
+  rewritten=$(mktemp "$apps/.nextcloud.XXXXXX")
+  trap 'rm -f "$rewritten"' EXIT
+  awk -v marker="$marker" '
+    /^Exec=/ {
+      if ($0 !~ /QT_QPA_PLATFORMTHEME=/) {
+        sub(/^Exec=/, "Exec=env QT_QPA_PLATFORMTHEME=gtk3 ")
+      }
+      seen = 1
+    }
+    $0 == marker { marked = 1 }
+    { print }
+    END {
+      if (!seen) print "Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud"
+      if (!marked) print marker
+    }
+  ' "$src" >"$rewritten"
+  chmod --reference="$src" "$rewritten"
+  mv -T "$rewritten" "$dest"
+  trap - EXIT
+fi
+
+# The packaged login service starts Nextcloud itself, so the desktop entry
+# never runs. A user drop-in sets the same platform theme for that path.
+unit=""
+for dir in /usr/lib/systemd/user /etc/systemd/user; do
+  if [[ -f $dir/$unit_name ]]; then
+    unit="$dir/$unit_name"
+    break
+  fi
+done
+
+if [[ -n $unit ]]; then
+  drop_dir="$config_home/systemd/user/$unit_name.d"
+  drop="$drop_dir/omarchy-gtk3.conf"
+  contents=$'[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=gtk3\n'
+  previous=""
+  [[ -f $drop ]] && previous=$(cat "$drop")
+  if [[ $previous != "$contents" ]]; then
+    mkdir -p "$drop_dir"
+    printf '%s' "$contents" >"$drop"
+    if type omarchy-cmd-present >/dev/null 2>&1 && omarchy-cmd-present systemctl; then
+      systemctl --user daemon-reload >/dev/null 2>&1 || true
+      systemctl --user try-restart "$unit_name" >/dev/null 2>&1 || true
+    fi
+  fi
+fi

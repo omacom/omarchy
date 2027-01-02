@@ -20,5 +20,9 @@ pkg_names=$(pacman -Slq | fzf "${fzf_args[@]}")
 if [[ -n $pkg_names ]]; then
   # Any package can take over the machine, so this always asks for the password.
   echo "$pkg_names" | tr '\n' ' ' | xargs omarchy-sudo-prompt /usr/bin/pacman -S --noconfirm
-  omarchy-show-done $?
+  status=$?
+  if (( status == 0 )) && printf '%s\n' "$pkg_names" | grep -qxF nextcloud-client; then
+    omarchy-nextcloud-desktop || status=$?
+  fi
+  omarchy-show-done $status
 fi

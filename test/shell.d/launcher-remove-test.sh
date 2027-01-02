@@ -43,6 +43,8 @@ if [[ $1 == "-Qqo" ]]; then
   [[ ${1:-} == "--" ]] && shift
   if [[ ${1:-} == */native.desktop ]]; then
     printf 'native-pkg\n'
+  elif [[ ${1:-} == */com.nextcloud.desktopclient.nextcloud.desktop ]]; then
+    printf 'nextcloud-client\n'
   fi
 fi
 SCRIPT
@@ -127,3 +129,41 @@ done
 [[ -f $tmp_dir/data/escaped.desktop ]] || fail "launcher remove leaves files outside applications/ untouched"
 (( ${#lines[@]} == $(wc -l <"$TEST_LOG") )) || fail "rejected desktop IDs do not dispatch removal commands"
 pass "launcher remove rejects traversal and option-shaped desktop IDs"
+
+cat >"$tmp_dir/system/applications/com.nextcloud.desktopclient.nextcloud.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Nextcloud
+Exec=nextcloud
+DESKTOP
+
+cat >"$tmp_dir/data/applications/com.nextcloud.desktopclient.nextcloud.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Nextcloud
+Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud
+X-Omarchy-Managed=nextcloud-gtk3
+DESKTOP
+
+nextcloud_output="$("$ROOT/bin/omarchy-remove-launcher-entry" com.nextcloud.desktopclient.nextcloud.desktop Nextcloud)"
+for _ in {1..50}; do
+  grep -q 'nextcloud-client' "$TEST_LOG" && break
+  sleep 0.1
+done
+[[ ! -e $tmp_dir/data/applications/com.nextcloud.desktopclient.nextcloud.desktop ]] ||
+  fail "launcher remove deletes the managed Nextcloud overlay"
+[[ $nextcloud_output == "terminal" ]] ||
+  fail "launcher remove uninstalls Nextcloud after deleting the managed overlay" "$nextcloud_output"
+grep -q 'remove::Nextcloud omarchy-pkg-drop nextcloud-client' "$TEST_LOG" ||
+  fail "launcher remove looks up the Nextcloud package after the managed overlay" "$(cat "$TEST_LOG")"
+pass "launcher remove uninstalls Nextcloud after deleting the managed overlay"
+
+cat >"$tmp_dir/data/applications/com.nextcloud.desktopclient.nextcloud.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Nextcloud
+Exec=nextcloud --background
+DESKTOP
+custom_output="$("$ROOT/bin/omarchy-remove-launcher-entry" com.nextcloud.desktopclient.nextcloud.desktop Nextcloud)"
+[[ ! -e $tmp_dir/data/applications/com.nextcloud.desktopclient.nextcloud.desktop ]] ||
+  fail "launcher remove deletes a custom Nextcloud launcher"
+[[ -z $custom_output ]] ||
+  fail "launcher remove leaves a custom Nextcloud launcher as delete-only" "$custom_output"
+pass "launcher remove leaves a custom Nextcloud launcher as delete-only"
