@@ -594,6 +594,15 @@ stub_hyprctl <<<"unknown request"
 if json=$(menu_cli --json) || [[ -n $json ]]; then
   fail "an unrecognized reply is not an empty bindings list" "$json"
 fi
+complete=$(exec_bind 64 "A" "First action" "first-cmd")
+partial=$'bind\n\tmodmask: 64'
+for reply in "$partial" "$complete"$'\n'"$partial" "${complete%$'\n'*}"; do
+  stub_hyprctl <<<"$reply"
+  if json=$(menu_cli --json) || [[ -n $json ]]; then
+    fail "a truncated binding invalidates the entire JSON lookup" "$json"
+  fi
+done
+pass "keybindings JSON rejects truncated replies even after a complete binding"
 stub_hyprctl </dev/null
 json=$(menu_cli --json) && [[ $json == "[]" ]] || fail "an empty bindings lookup returns an empty array" "$json"
 [[ ! -e $home/picker && ! -e $home/dispatched ]] || fail "--json never opens the picker or dispatches a binding"
