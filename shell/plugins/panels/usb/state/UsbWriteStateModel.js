@@ -60,3 +60,20 @@ function failureDetail(output) {
   var parts = line.split(" ")
   return parts.length > 2 ? parts.slice(2).join(" ") : ""
 }
+
+// Fill a catalog template's %1..%9 holes from values in one pass over the
+// template. Chained .arg() calls cannot do this: each call rescans the whole
+// string, so a value that itself contains "%1" (a drive model can) gets its
+// own text replaced by the next call instead of the template's hole. A
+// multi-argument .arg(a, b, c) is not available either — QML's arg() takes
+// exactly one argument on the Qt the ISO ships (qtdeclarative 6.11 throws
+// "String.arg(): Invalid arguments" otherwise). Substituting directly keeps
+// replacement text unscanned, the way bin/omarchy-i18n substitutes through
+// sentinels, and a translation may reorder the placeholders freely. A hole
+// with no value is left as it is.
+function fillPlaces(template, values) {
+  return String(template).replace(/%([1-9])/g, function(match, digit) {
+    var value = values[Number(digit) - 1]
+    return value === undefined || value === null ? match : String(value)
+  })
+}

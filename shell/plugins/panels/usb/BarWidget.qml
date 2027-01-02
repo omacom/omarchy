@@ -105,6 +105,19 @@ BarWidget {
     root.statusArg = arg || ""
   }
 
+  // The drive row's label: the catalog template with its holes filled in one
+  // pass over the template (WriteStateModel.fillPlaces). Chained .arg()
+  // calls would rescan a model name that itself contains "%1", and QML's
+  // arg() takes a single argument on the Qt the ISO ships, so the holes are
+  // substituted directly; a translation may still reorder them.
+  function driveLabelText(drive) {
+    return WriteStateModel.fillPlaces(Commons.I18n.t("usb.driveLabel"), [
+      drive.model !== "" ? drive.model : Commons.I18n.t("usb.unknownDrive"),
+      drive.size,
+      drive.device
+    ])
+  }
+
   function refresh() { StateDir.UsbWriteState.refresh() }
 
   Component.onCompleted: root.refresh()
@@ -300,10 +313,7 @@ BarWidget {
               Text {
                 width: parent.width
                 textFormat: Text.PlainText
-                text: Commons.I18n.t("usb.driveLabel")
-                  .arg(drive.model !== "" ? drive.model : Commons.I18n.t("usb.unknownDrive"))
-                  .arg(drive.size)
-                  .arg(drive.device)
+                text: root.driveLabelText(drive)
                 color: Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body

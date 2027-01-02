@@ -43,6 +43,17 @@ assert.equal(context.failureStatus('garbage', 1), 'writeFailed')
 assert.equal(context.failureDetail('FAIL busy-mount /run/media/u/My USB'), '/run/media/u/My USB')
 assert.equal(context.failureDetail('FAIL system-mount /boot'), '/boot')
 assert.equal(context.failureDetail('OK abc123'), '')
+
+// Placeholder fill is one pass over the template: a value that itself
+// contains %N keeps it literally (a drive model can), a reordered
+// translation still gets each value in its own hole, and a hole with no
+// value is left alone.
+assert.equal(context.fillPlaces('%1 — %2 (%3)', ['Reader %1', '32G', '/dev/sdb']), 'Reader %1 — 32G (/dev/sdb)')
+assert.equal(context.fillPlaces('%1 — %2 (%3)', ['MODEL', '32G', '/dev/sdb']), 'MODEL — 32G (/dev/sdb)')
+assert.equal(context.fillPlaces('%2 — %1 (%3)', ['MODEL', '32G', '/dev/sdb']), '32G — MODEL (/dev/sdb)')
+assert.equal(context.fillPlaces('%3 %1 %2', ['MODEL', '32G', '/dev/sdb']), '/dev/sdb MODEL 32G')
+assert.equal(context.fillPlaces('%1 — %2 (%3)', ['MODEL', '32G']), 'MODEL — 32G (%3)')
+assert.equal(context.fillPlaces('no holes', ['MODEL']), 'no holes')
 JS
 
 pass "USB write results map to stable status ids and only the armed widget updates"
