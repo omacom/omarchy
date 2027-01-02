@@ -21,7 +21,14 @@ Panel {
   // this map only keeps the panel responsive while BlueZ catches up.
   property var pendingActions: ({})
 
-  readonly property var adapter: Bluetooth.defaultAdapter
+  property var adapterSource: Bluetooth
+  readonly property var adapter: adapterSource ? adapterSource.defaultAdapter : null
+  readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
+  readonly property bool scanActive: root.opened && !root.sessionLocked
+  readonly property bool phraseActive: root.scanActive && panel.visible && root.rotatingPhrases
+  readonly property bool discoveryRetryRunning: discoveryRetry.running
+  readonly property bool discoveryStopRunning: discoveryStop.running
+  readonly property bool phraseTimerRunning: phraseTimer.running
 
   // True while this instance owes BlueZ a StopDiscovery: set when it starts
   // discovery (or opens onto a session already running) and cleared once
@@ -427,15 +434,17 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
-      // Adopt a discovery session that is already running — a popout handoff
-      // from another monitor, or one leaked by an instance that could not
-      // finish its own stop — so this close settles it either way.
-      if (adapter !== null && adapter.discovering) owesDiscoveryStop = true
       expandedDiscoveryGroups = ({})
       lastPointerPosition = Qt.point(-1, -1)
       selectCursor(visibleSections[0] || "header", 0, false)
       cursorActive = false
     }
+  }
+
+  // Adopt an existing scan on open or unlock so this panel can stop it later.
+  onScanActiveChanged: {
+    if (scanActive && adapter !== null && adapter.discovering)
+      owesDiscoveryStop = true
   }
 
   // Another per-monitor instance of this widget whose panel is open, if any.
@@ -446,7 +455,7 @@ Panel {
     if (!bar || typeof bar.moduleWidgets !== "function") return null
     var items = bar.moduleWidgets(moduleName)
     for (var i = 0; i < items.length; i++) {
-      if (items[i] && items[i] !== root && items[i].opened === true) return items[i]
+      if (items[i] && items[i] !== root && items[i].scanActive === true) return items[i]
     }
     return null
   }
@@ -497,7 +506,7 @@ Panel {
     interval: 1000
     repeat: true
     triggeredOnStart: true
-    running: root.opened && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
+    running: root.scanActive && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
     onTriggered: {
       root.owesDiscoveryStop = true
       root.adapter.discovering = true
@@ -523,7 +532,7 @@ Panel {
     interval: 1000
     repeat: true
     property int attempts: 0
-    running: !root.opened && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
+    running: !root.scanActive && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
     onRunningChanged: if (running) attempts = 0
     onTriggered: {
       // The scan now serves the open panel, so the debt moves with it — B may
@@ -582,7 +591,7 @@ Panel {
   Timer {
     id: phraseTimer
     interval: 2800
-    running: root.opened && root.rotatingPhrases
+    running: root.phraseActive
     repeat: true
     onTriggered: phraseSwap.restart()
   }
@@ -604,8 +613,8 @@ Panel {
 
   Connections {
     target: root
-    function onRotatingPhrasesChanged() {
-      if (!root.rotatingPhrases) {
+    function onPhraseActiveChanged() {
+      if (!root.phraseActive) {
         phraseSwap.stop()
         if (panel.loadedContent) panel.loadedContent.heroStatus.opacity = 1.0
       }

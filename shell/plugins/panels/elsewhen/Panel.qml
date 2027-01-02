@@ -733,15 +733,38 @@ Panel {
     onTriggered: if (root.spinPending) { root.spinPending = false; if (root.hero) root.hero.spinOpening(null) }
   }
 
+  readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
+  readonly property bool panelVisibleActive: root.opened && panel.visible && !root.sessionLocked
+  readonly property bool clockTimerRunning: clockTimer.running
+  readonly property bool refreshTimerRunning: refreshTimer.running
+  readonly property bool factsTimerRunning: factsTimer.running
+
+  function refreshPanel() {
+    tick(); refresh(); refreshFacts(); loadCatalog(); fetchProfiles()
+  }
+
+  onSessionLockedChanged: {
+    if (sessionLocked) {
+      stopMoonShow()
+      spinPending = false
+      spinFallback.stop()
+    } else if (opened) {
+      refreshPanel()
+    }
+  }
+
   onOpenedChanged: {
     if (opened) {
       // The opening spin below drives the hero, so build the content first.
       panel.ensureContent()
       focusKey = ""
       addSelected = false
-      tick(); refresh(); refreshFacts(); loadCatalog(); fetchProfiles()
-      startOpeningSpin()
+      if (!sessionLocked) {
+        refreshPanel()
+        startOpeningSpin()
+      }
     } else {
+      stopMoonShow()
       if (citySearch) citySearch.stop()
       if (hereSearch) hereSearch.stop()
       peopleEditIndex = -1
@@ -904,8 +927,9 @@ Panel {
   }
 
   Timer {
+    id: factsTimer
     interval: 900000
-    running: root.opened
+    running: root.panelVisibleActive
     repeat: true
     onTriggered: root.refreshFacts()
   }
@@ -950,15 +974,17 @@ Panel {
   }
 
   Timer {
+    id: clockTimer
     interval: 1000
-    running: root.opened
+    running: root.panelVisibleActive
     repeat: true
     onTriggered: root.tick()
   }
 
   Timer {
+    id: refreshTimer
     interval: 300000
-    running: root.opened
+    running: root.panelVisibleActive
     repeat: true
     onTriggered: root.refresh()
   }
@@ -1266,7 +1292,7 @@ Panel {
             Loader {
               id: globeLoader
               active: root.globeEnabled && (root.globeMode || root.zoom > 0 || (root.opened && hero.iconHovered))
-              visible: root.zoom > 0 && panel.visible
+              visible: root.zoom > 0 && panel.visible && !root.sessionLocked
               opacity: root.bigGlobeOpacity
               width: parent.width
               height: root.globeStageHeight

@@ -661,7 +661,12 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
+  readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
+  readonly property bool panelVisibleActive: root.opened && panel.visible && !root.sessionLocked
+  readonly property bool pollTimerRunning: pollTimer.running
+
   Component.onCompleted: refresh()
+  onSessionLockedChanged: if (!sessionLocked && opened) refresh()
 
   // KeyboardPanel primes focus at open-time, so SUPER-bound IPC summons land
   // with j/k ready to navigate. Keep a default landing point, but don't paint
@@ -669,7 +674,7 @@ Panel {
   onOpenedChanged: {
     closeRotateMenu()
     if (opened) {
-      refresh()
+      if (!sessionLocked) refresh()
       selectedName = ""
       focusSection = landingSection()
       selectedIndex = sectionFirstIndex(focusSection)
@@ -682,12 +687,13 @@ Panel {
   onDisplaysChanged: clampCursor()
   onVisibleSectionsChanged: clampCursor()
 
-  // Only poll while the panel is open; the bar glyph tracks monitor count via
-  // Quickshell.screens, and open-time refresh + Component.onCompleted cover the
-  // rest. External brightness changes are reflected whenever the panel is open.
+  // Only poll while the panel is open and unlocked; the bar glyph tracks
+  // monitor count via Quickshell.screens, and open/unlock refreshes cover the
+  // rest. External brightness changes are reflected while the panel is shown.
   Timer {
+    id: pollTimer
     interval: 5000
-    running: root.opened
+    running: root.panelVisibleActive
     repeat: true
     onTriggered: root.refresh()
   }

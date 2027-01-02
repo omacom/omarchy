@@ -6,7 +6,7 @@ Everything it needs is already on an Omarchy install: `date` and `timedatectl` f
 
 ## Why it shells out to `date`
 
-Qt's QML engine has no `Intl`, so JavaScript cannot be asked for the time in an arbitrary IANA zone. Instead a single `date` probe reports each zone's current UTC offset and abbreviation, and the rows tick locally against those offsets. Offsets only move at a DST boundary, so the probe re-runs whenever the panel opens and every five minutes while it stays open.
+Qt's QML engine has no `Intl`, so JavaScript cannot be asked for the time in an arbitrary IANA zone. Instead a single `date` probe reports each zone's current UTC offset and abbreviation, and the rows tick locally against those offsets. Offsets only move at a DST boundary, so the probe re-runs whenever the panel opens (or unlocks while open) and every five minutes while it stays open and unlocked; locking pauses the clock, refresh, weather, and globe timers until unlock.
 
 ## Reordering
 

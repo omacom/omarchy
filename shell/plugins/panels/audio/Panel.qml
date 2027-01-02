@@ -639,8 +639,11 @@ Panel {
 
   // ---- AirPods: listening modes and battery on the selected output's row ----
 
+  property string airpodsAddressOverride: ""
   readonly property var airpods: PulseAudio.defaultPort?.airpods ?? null
-  readonly property string airpodsAddress: airpods ? String(nodeProps(sink)["api.bluez5.address"] || "") : ""
+  readonly property string airpodsAddress: airpodsAddressOverride !== ""
+    ? airpodsAddressOverride
+    : (airpods ? String(nodeProps(sink)["api.bluez5.address"] || "") : "")
   // What the AirPods last reported; empty while the panel is closed.
   property var airpodsState: ({})
   // Only models with listening modes report one. These two are plain booleans so
@@ -672,10 +675,10 @@ Panel {
     if (next >= 0 && next < listeningModes.length) setListeningMode(listeningModes[next].id)
   }
 
-  // One connection to the selected AirPods, only while the panel is open.
+  // One connection to the selected AirPods, only while the panel is open and unlocked.
   Instantiator {
     id: airpodsLink
-    model: root.opened && root.airpodsAddress !== "" ? [root.airpodsAddress] : []
+    model: root.panelVisibleActive && root.airpodsAddress !== "" ? [root.airpodsAddress] : []
     onObjectRemoved: root.airpodsState = {}
 
     delegate: Process {
@@ -693,6 +696,11 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
+  readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
+  readonly property bool panelVisibleActive: root.opened && panel.visible && !root.sessionLocked
+  readonly property bool inputPeakEnabled: inputPeakMonitor.enabled
+  readonly property bool availabilityPollRunning: availabilityPoll.running
+
   PwObjectTracker { objects: root.candidateSinks }
   PwObjectTracker { objects: root.candidateSources }
   PwObjectTracker { objects: root.audioStreams }
@@ -700,7 +708,7 @@ Panel {
   PwNodePeakMonitor {
     id: inputPeakMonitor
     node: root.inputPeakNode
-    enabled: root.opened && !!root.inputPeakNode
+    enabled: root.panelVisibleActive && !!root.inputPeakNode
   }
 
   Process {
@@ -743,8 +751,9 @@ Panel {
   }
 
   Timer {
+    id: availabilityPoll
     interval: 5000
-    running: root.opened
+    running: root.panelVisibleActive
     repeat: true
     triggeredOnStart: true
     onTriggered: {
