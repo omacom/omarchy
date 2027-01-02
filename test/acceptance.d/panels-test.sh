@@ -90,7 +90,8 @@ else
 fi
 
 # Outside clicks on a panel should reach another application without closing
-# the panel. The probe terminal enables SGR mouse reporting and logs every
+# the panel. The probe terminal uses noncanonical input mode so mouse reports
+# reach it without a newline, enables SGR mouse reporting, and logs every
 # event it receives, so the check proves the click was delivered rather than
 # inferring it from focus: follow_mouse focuses the terminal on hover alone,
 # and a layer-shell panel never becomes hyprctl's activewindow. ydotool is a
@@ -102,6 +103,7 @@ if command -v ydotool >/dev/null 2>&1 && command -v foot >/dev/null 2>&1; then
   click_log="$click_dir/clicks.log"
   cat > "$click_dir/probe.sh" <<EOF
 #!/bin/bash
+stty -icanon -echo min 1 time 0
 printf '\033[?1000h\033[?1006h'
 cat > "$click_log"
 EOF
