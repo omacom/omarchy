@@ -1,0 +1,216 @@
+#!/bin/bash
+
+# omarchy:summary=Let a paired Bluetooth keyboard type the disk password at boot
+# omarchy:args=[--active|--disable]
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+DROPIN=/etc/mkinitcpio.conf.d/99-omarchy-bluetooth-keyboard.conf
+INSTALL_HOOK=/etc/initcpio/install/omarchy-bluetooth-keyboard
+# The keyboards that were agreed to; the install hook carries no others.
+APPROVED=/var/lib/omarchy/bluetooth-keyboards
+PACMAN_HOOK=/etc/pacman.d/hooks/91-omarchy-bluetooth-keyboard.hook
+
+# $DROPIN.disabled, which mkinitcpio doesn't read, marks a rebuild that didn't
+# finish: the hook is out of the next image, but one on the boot partition can
+# still carry the pairing key. It counts as active, so that Remove stays there
+# to finish the job.
+is_active() {
+  [[ -f $DROPIN || -f $DROPIN.disabled ]]
+}
+
+# The trusted keyboards by the install hook's own rule, one "adapter/address
+# name" per line.
+paired_keyboards() {
+  sudo bash -c 'source "$1"; omarchy_bluetooth_keyboards "$2" | while read -r info; do id=${info#"$2/"}; echo "${id%/info} $(sed -n "s/^Name=//p" "$info" | head -n1)"; done' _ "$INSTALL_HOOK" /var/lib/bluetooth
+}
+
+# HOOKS as mkinitcpio ends up with it, from every drop-in.
+effective_hooks() {
+  bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "'
+}
+
+# omarchy-boot-rebuild succeeds without building anything where Omarchy manages
+# no boot loader.
+has_managed_backend() {
+  local backends
+  backends=$(sudo omarchy-boot-backend --managed) && [[ -n $backends && $backends != "none" ]]
+}
+
+# Two runs at once would write the same files and undo each other's steps. The
+# lock is on this script, which any user can open, and goes when the run ends.
+lock() {
+  exec 9<"$0"
+  if ! flock -n 9; then
+    echo "Bluetooth Keyboard is already being set up or removed in another terminal. No changes made." >&2
+    exit 1
+  fi
+}
+
+# Writes stdin to $1 with mode $2. pacman and mkinitcpio go by the file
+# extension, so an interrupted write never leaves them half a file to read.
+write_file() {
+  sudo install -Dm"$2" /dev/stdin "$1.new"
+  sudo sync "$1.new"
+  sudo mv -f "$1.new" "$1"
+}
+
+write_dropin() {
+  write_file "$DROPIN" 644 <<'CONF'
+# Managed by omarchy-security-bluetooth-keyboard: runs its hook right before
+# encrypt, so a paired Bluetooth keyboard can type the disk password.
+if [[ " ${HOOKS[*]} " == *" encrypt "* && " ${HOOKS[*]} " != *" omarchy-bluetooth-keyboard "* ]]; then
+  _omarchy_hooks=()
+  for _omarchy_hook in "${HOOKS[@]}"; do
+    [[ $_omarchy_hook != "encrypt" ]] || _omarchy_hooks+=(omarchy-bluetooth-keyboard)
+    _omarchy_hooks+=("$_omarchy_hook")
+  done
+  HOOKS=("${_omarchy_hooks[@]}")
+  unset _omarchy_hooks _omarchy_hook
+fi
+CONF
+}
+
+# The image carries copies of these programs, and no other pacman hook rebuilds
+# it when they are updated.
+write_pacman_hook() {
+  write_file "$PACMAN_HOOK" 644 <<'HOOK'
+# Managed by omarchy-security-bluetooth-keyboard.
+[Trigger]
+Operation = Upgrade
+Type = Path
+Target = usr/lib/bluetooth/bluetoothd
+Target = usr/bin/dbus-daemon
+
+[Action]
+Description = Rebuilding the boot images for the updated Bluetooth service...
+When = PostTransaction
+Exec = /usr/bin/omarchy-boot-rebuild
+HOOK
+}
+
+enable_bluetooth_keyboard() {
+  local keyboards was_enabled=0
+
+  # The hook works in a busybox initramfs, whose encrypt hook unlocks the disk
+  # named by cryptdevice=. The command line alone doesn't tell: Omarchy's also
+  # carries rd.luks.name= for sd-encrypt.
+  if [[ " $(</proc/cmdline) " != *" cryptdevice="* || $(effective_hooks) != *" encrypt "* ]]; then
+    echo "This needs an encrypted disk that is unlocked by the encrypt hook. No changes made." >&2
+    exit 1
+  fi
+
+  if ! has_managed_backend; then
+    echo "This needs a boot loader whose boot images Omarchy manages. No changes made." >&2
+    exit 1
+  fi
+
+  keyboards=$(paired_keyboards)
+  if [[ -z $keyboards ]] && is_active; then
+    echo "No paired and trusted Bluetooth keyboard was found, but the boot image can"
+    echo "still carry the pairing key of one that you forgot. Turning this off rebuilds"
+    echo "the boot image without it."
+    echo ""
+    if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n bluetoothKeyboard.disable)"; then
+      disable_bluetooth_keyboard
+    else
+      echo "Aborted. No changes made."
+    fi
+    return
+  elif [[ -z $keyboards ]]; then
+    echo "No paired and trusted Bluetooth keyboard was found. Pair it in the Bluetooth panel (Super + Ctrl + B) first." >&2
+    exit 1
+  fi
+
+  echo ""
+  echo "These keyboards will be able to type your disk password at boot:"
+  echo ""
+  sed 's/^[^ ]* /    /' <<<"$keyboards"
+  echo ""
+  echo "⚠️  WARNING: This copies each keyboard's Bluetooth pairing key to the boot"
+  echo "partition, which is not encrypted, along with this computer's own Bluetooth"
+  echo "identity key if it has one. Someone who can read your drive could take those"
+  echo "keys and then listen, from nearby, to what you type on the keyboard, or"
+  echo "recognize this computer's Bluetooth. Your disk password itself is not stored."
+  echo ""
+  echo "Forgetting a keyboard on the desktop doesn't take it out of the boot image. Run"
+  echo "this again after you forget one or pair one again."
+  echo ""
+  echo "Keep a USB keyboard at hand for the first reboot."
+  echo ""
+
+  if ! gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n bluetoothKeyboard.enable)"; then
+    echo "Aborted. No changes made."
+    return
+  fi
+
+  [[ ! -f $DROPIN ]] || was_enabled=1
+  write_dropin
+
+  # A drop-in that sorts later can set HOOKS again and drop the hook. Other hooks
+  # between this one and encrypt are fine.
+  if [[ $(effective_hooks) != *" omarchy-bluetooth-keyboard"*" encrypt "* ]]; then
+    (( was_enabled )) || sudo rm -f "$DROPIN"
+    echo "Another file in /etc/mkinitcpio.conf.d replaces the HOOKS this needs. The boot image was not changed." >&2
+    exit 1
+  fi
+
+  cut -d ' ' -f 1 <<<"$keyboards" | write_file "$APPROVED" 600
+  write_pacman_hook
+
+  if ! sudo omarchy-boot-rebuild; then
+    # One kernel's image may have been built with the key before another failed.
+    # Out of the next build, but still there for Remove to clean up.
+    (( was_enabled )) || sudo mv "$DROPIN" "$DROPIN.disabled"
+    echo "The boot images could not all be rebuilt, and some may already carry the pairing key. Fix the error above and run this again before you reboot, or undo it with Remove > Security > Bluetooth Keyboard." >&2
+    exit 1
+  fi
+  sudo rm -f "$DROPIN.disabled"
+
+  echo ""
+  echo "Bluetooth Keyboard ENABLED. At the disk password prompt, tap a key, wait about"
+  echo "5 seconds for the keyboard to connect, then type your password."
+  echo "To disable it: Remove > Security > Bluetooth Keyboard."
+}
+
+disable_bluetooth_keyboard() {
+  if ! is_active; then
+    echo "Bluetooth Keyboard is not enabled."
+    return
+  fi
+
+  [[ ! -f $DROPIN ]] || sudo mv "$DROPIN" "$DROPIN.disabled"
+  # Before the rebuild: another file can name the hook in HOOKS too, and with no
+  # keyboard agreed to it adds nothing to the image.
+  sudo rm -f "$APPROVED"
+  if ! has_managed_backend || ! sudo omarchy-boot-rebuild; then
+    echo "The boot images could not all be rebuilt, so they may still carry the pairing key. Fix the error above and run this again." >&2
+    exit 1
+  fi
+  sudo rm -f "$PACMAN_HOOK" "$DROPIN.disabled"
+
+  echo ""
+  echo "Bluetooth Keyboard DISABLED. The disk password needs a wired or 2.4ghz keyboard"
+  echo "again."
+  echo ""
+  echo "Snapshots taken while it was on keep their own boot image, with the pairing key"
+  echo "in it, until they are deleted. To make the old key useless, forget the keyboard"
+  echo "and pair it again."
+}
+
+case "${1:-}" in
+--active) is_active ;;
+--disable)
+  lock
+  disable_bluetooth_keyboard
+  ;;
+"")
+  lock
+  enable_bluetooth_keyboard
+  ;;
+*)
+  echo "Usage: omarchy-security-bluetooth-keyboard [--active|--disable]" >&2
+  exit 2
+  ;;
+esac

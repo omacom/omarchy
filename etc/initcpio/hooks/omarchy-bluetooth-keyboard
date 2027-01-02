@@ -1,0 +1,64 @@
+#!/usr/bin/ash
+# Runs bluetoothd while the disk unlock prompt is up (see the install hook), in
+# the background so that it can never hold up the boot. Its log stays readable
+# after boot in /run/omarchy-bluetooth-keyboard/.
+
+# True once the boot moves on. The folder is gone from here after switch_root,
+# which moves /run to the real root.
+omarchy_bluetooth_stopping() {
+  [ ! -d /run/omarchy-bluetooth-keyboard ] || [ -e /run/omarchy-bluetooth-keyboard/stopping ]
+}
+
+run_hook() {
+  [ -x /usr/lib/bluetooth/bluetoothd ] || return 0
+  mkdir -m 0700 -p /run/omarchy-bluetooth-keyboard
+
+  # The cleanup can come at any point in here, as when the disk unlocks without a
+  # password. It kills what has a pid file by then; what starts later is killed
+  # here.
+  (
+    modprobe -qa bluetooth btusb uhid hidp cmac algif_hash algif_skcipher
+    ! omarchy_bluetooth_stopping || exit 0
+
+    /usr/bin/dbus-daemon --config-file=/usr/lib/omarchy-bluetooth-keyboard/bus.conf --nofork --nopidfile &
+    dbus=$!
+    echo "$dbus" >/run/omarchy-bluetooth-keyboard/dbus.pid
+
+    i=0
+    while [ ! -S /run/omarchy-bluetooth-keyboard/bus ] && [ "$i" -lt 50 ] && ! omarchy_bluetooth_stopping; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+
+    if omarchy_bluetooth_stopping; then
+      kill "$dbus"
+      exit 0
+    fi
+    export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/omarchy-bluetooth-keyboard/bus
+    /usr/lib/bluetooth/bluetoothd --nodetach &
+    bluetoothd=$!
+    echo "$bluetoothd" >/run/omarchy-bluetooth-keyboard/bluetoothd.pid
+    ! omarchy_bluetooth_stopping || kill "$bluetoothd" "$dbus"
+  ) </dev/null >/run/omarchy-bluetooth-keyboard/log 2>&1 &
+}
+
+# Hands the adapter over to the real system's bluetoothd.
+run_cleanuphook() {
+  local name pid i
+
+  [ -d /run/omarchy-bluetooth-keyboard ] || return 0
+  touch /run/omarchy-bluetooth-keyboard/stopping
+  for name in bluetoothd dbus; do
+    pid=$(cat "/run/omarchy-bluetooth-keyboard/$name.pid" 2>/dev/null)
+    [ -n "$pid" ] || continue
+    kill "$pid" 2>/dev/null
+    i=0
+    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 30 ]; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    kill -9 "$pid" 2>/dev/null
+    rm -f "/run/omarchy-bluetooth-keyboard/$name.pid"
+  done
+  rm -f /run/omarchy-bluetooth-keyboard/bus
+}
