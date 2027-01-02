@@ -65,10 +65,11 @@ trap 'rm -f "$errors"' EXIT
 # otherwise abort the upgrade. Packaged content wins there.
 #
 # Progress bars stay on stdout. Errors are on stderr, kept for the conflict
-# handler below; LC_ALL=C is what keeps them parseable in any locale. Emit a
-# hook-end boundary before replaying buffered stderr so an earlier unrelated
-# hook's error never lands inside the final boot hook in the transcript;
-# Omarchy's boot hooks confirm completion on stdout and fail closed without it.
+# handler below; LC_ALL=C is what keeps them parseable in any locale. Bracket
+# replayed stderr with OSC markers so an unrelated hook's error never lands
+# inside an open boot hook, while still letting the analyzer fail closed if an
+# unconfirmed boot hook (quiet Limine or legacy dev-linked helper) ran in a
+# transaction that reported a failed or killed hook.
 status=0
 {
   LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
@@ -76,9 +77,12 @@ status=0
   swap_dev_pkgs
 } 2>"$errors" || status=$?
 if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-  printf '\033]1337;omarchy-hook-end\007'
+  printf '\033]1337;omarchy-stderr-start\007'
 fi
 cat "$errors" >&2
+if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+  printf '\033]1337;omarchy-stderr-end\007'
+fi
 (( status == 0 )) && exit 0
 
 # The handler takes it from here: it clears files pacman doesn't own yet and

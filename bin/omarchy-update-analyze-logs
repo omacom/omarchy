@@ -174,10 +174,33 @@ mapfile -t scan_lines < <(
       close(path)
       return kver
     }
-    function close_hook(    t, any_named_fail, any_limine_fail) {
+    function record_deferred_error(line,    t) {
+      if (!in_deferred_stderr || !unconfirmed_boot_hook) return
+      if (line ~ /error: command (failed to execute correctly|terminated by signal [0-9]+)/) {
+        if (hooks == 0) hooks = 1
+        failed = 1
+        failed_targets["*"] = 1
+        if (unconfirmed_staged || unconfirmed_both) failed_targets["staged:*"] = 1
+        for (t in unconfirmed_targets) delete succeeded_targets[t]
+      }
+    }
+    function clear_deferred_state() {
+      in_deferred_stderr = 0
+      unconfirmed_boot_hook = 0
+      unconfirmed_staged = 0
+      unconfirmed_both = 0
+      delete unconfirmed_targets
+    }
+    function close_hook(    t, any_named_fail, any_limine_fail, hook_confirmed) {
       if (!in_hook) return
       in_hook = 0
-      if ((skipped || optional_noop || noop_confirmed) && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) return
+      if ((skipped || noop_confirmed) && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) return
+      if (optional_noop && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) {
+        unconfirmed_boot_hook = 1
+        if (target_prefix == "staged:") unconfirmed_staged = 1
+        if (is_both_loaders && trial_active) unconfirmed_both = 1
+        return
+      }
       hooks++
       if (successes == 0 || successes < builds) {
         hook_failed = 1
@@ -186,7 +209,9 @@ mapfile -t scan_lines < <(
         }
         if (builds == 0) hook_unscoped_fail = 1
       }
-      if (limine_builds > 0 && limine_published < limine_builds) {
+      # If Limine printed Updated: for at least one kernel in this hook, QUIET_MODE
+      # is off and any remaining unpublished kernel in the same hook failed.
+      if (limine_builds > 0 && limine_published > 0 && limine_published < limine_builds) {
         hook_failed = 1
         any_limine_fail = 0
         for (t in limine_req) {
@@ -202,6 +227,16 @@ mapfile -t scan_lines < <(
       if (require_complete && !complete_confirmed) {
         hook_failed = 1
         if (builds == 0 || (successes > 0 && !(sync_confirmed && any_named_fail))) hook_unscoped_fail = 1
+      }
+      hook_confirmed = (complete_confirmed || (limine_builds > 0 && limine_published == limine_builds))
+      if (!hook_failed && !boot_hook_failed && !hook_confirmed) {
+        unconfirmed_boot_hook = 1
+        if (target_prefix == "staged:") unconfirmed_staged = 1
+        if (is_both_loaders && trial_active) unconfirmed_both = 1
+        for (t in h_builds) {
+          unconfirmed_targets[target_prefix t] = 1
+          if (is_both_loaders) unconfirmed_targets["staged:" t] = 1
+        }
       }
       if (hook_failed || boot_hook_failed) {
         if (hook_failed) failed = 1
@@ -229,12 +264,33 @@ mapfile -t scan_lines < <(
     {
       if (index($0, "\033]1337;omarchy-hook-end\007") > 0) {
         close_hook()
+        clear_deferred_state()
         gsub(/\033\]1337;omarchy-hook-end\007/, "")
+        if ($0 == "") next
+      }
+      if (index($0, "\033]1337;omarchy-stderr-start\007") > 0) {
+        close_hook()
+        in_deferred_stderr = 1
+        sub(/^.*\033\]1337;omarchy-stderr-start\007/, "")
+        if ($0 == "") next
+      }
+      if (index($0, "\033]1337;omarchy-stderr-end\007") > 0) {
+        marker_pos = index($0, "\033]1337;omarchy-stderr-end\007")
+        before_end = substr($0, 1, marker_pos - 1)
+        gsub(/\r/, "", before_end)
+        gsub(/\033\][^\007\033]*(\007|\033\\)/, "", before_end)
+        gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "", before_end)
+        record_deferred_error(before_end)
+        clear_deferred_state()
+        $0 = substr($0, marker_pos + length("\033]1337;omarchy-stderr-end\007"))
         if ($0 == "") next
       }
       gsub(/\r/, "")
       gsub(/\033\][^\007\033]*(\007|\033\\)/, "")
       gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "")
+      if (in_deferred_stderr) {
+        record_deferred_error($0)
+      }
       if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, check_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0) {
         # The settings hook announces a rebuild inside its Checking... hook, and
         # the splash helper repeats its heading right after pacman prints the hook
