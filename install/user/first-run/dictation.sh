@@ -21,6 +21,4 @@ if omarchy-pkg-present omarchy-dictation && [[ ! -e ${XDG_DATA_HOME:-$HOME/.loca
   esac
 fi
 
-if omarchy-pkg-present superwhisper-bin; then
-  omarchy-install-dictation-superwhisper --background
-fi
+omarchy-install-dictation-superwhisper-default
