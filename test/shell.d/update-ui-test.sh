@@ -801,6 +801,7 @@ stub "$pkgs_dir/bin/systemd-run" <<'STUB'
 while [[ $1 == -* ]]; do shift; done
 exec "$@"
 STUB
+stub "$pkgs_dir/bin/pacman-conf" <<<'exit 1'
 stub "$pkgs_dir/bin/pacman" <<'STUB'
 [[ $1 != "-Q" ]] || exit 1
 if [[ " $* " == *" --noconfirm "* ]]; then
@@ -812,7 +813,7 @@ STUB
 resolve_conflict() {
   : >"$events"
   env -u OMARCHY_UPDATE_GUI -u OMARCHY_UPDATE_UNATTENDED -u LC_ALL "$@" \
-    PATH="$pkgs_dir/bin:$PATH" OMARCHY_UPDATE_EVENTS_FILE="$events" \
+    OMARCHY_PATH="$pkgs_dir" PATH="$pkgs_dir/bin:$PATH" OMARCHY_UPDATE_EVENTS_FILE="$events" \
     script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" /dev/null >"$pkgs_dir/out" 2>&1 ||
     fail "a conflict is put to the person updating" "$(cat "$pkgs_dir/out")"
 }
