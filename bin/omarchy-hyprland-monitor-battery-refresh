@@ -1,0 +1,417 @@
+#!/bin/bash
+
+# omarchy:summary=Step down internal laptop display refresh rate on battery and restore on AC
+# omarchy:subcommand=auto [battery|ac] [--blur] — Apply battery or AC display state when enabled
+# omarchy:subcommand=battery [--blur] — Step down internal high-refresh display to ~60Hz for battery use
+# omarchy:subcommand=ac — Restore saved internal display refresh rate and blur on AC power
+# omarchy:subcommand=status — Show whether battery display refresh saver is enabled and active
+# omarchy:subcommand=enable [--blur] — Enable automatic refresh-rate step-down on battery
+# omarchy:subcommand=disable — Disable automatic refresh-rate step-down and restore any stepped-down display
+# omarchy:examples=omarchy hyprland monitor battery-refresh status | omarchy hyprland monitor battery-refresh enable | omarchy hyprland monitor battery-refresh battery
+
+set -euo pipefail
+export LC_ALL=C
+
+TOGGLE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles"
+TOGGLE_FLAG="$TOGGLE_DIR/battery-display-refresh"
+BLUR_TOGGLE_FLAG="$TOGGLE_DIR/battery-display-blur"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/omarchy-runtime-$EUID}"
+STATE_FILE="${OMARCHY_BATTERY_DISPLAY_STATE_FILE:-$RUNTIME_DIR/omarchy-battery-display-state.json}"
+LOCK_FILE="${STATE_FILE}.lock"
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy-hyprland-monitor-battery-refresh <command> [options]
+
+Commands:
+  auto [battery|ac] [--blur]  Apply battery or AC state (only when enabled)
+  battery [--blur]            Step down internal high-refresh display to ~60Hz
+  ac                          Restore saved display refresh rate (and blur)
+  status                      Show enabled and active state
+  enable [--blur]             Enable automatic battery display refresh saver
+  disable                     Disable and restore any stepped-down display
+EOF
+}
+
+acquire_lock() {
+  mkdir -p -m 700 -- "${LOCK_FILE%/*}"
+  exec {lock_fd}>"$LOCK_FILE"
+  flock "$lock_fd"
+}
+
+valid_monitor_fields() {
+  local monitor="$1" mode="$2" position="$3" scale="$4" transform="$5"
+  [[ $monitor =~ ^[A-Za-z0-9._-]+$ ]] &&
+    [[ $mode =~ ^[0-9]+x[0-9]+@[0-9]+([.][0-9]+)?$ ]] &&
+    [[ $position =~ ^-?[0-9]+x-?[0-9]+$ ]] &&
+    [[ $scale =~ ^[0-9]+([.][0-9]+)?$ ]] &&
+    [[ $transform =~ ^[0-7]$ ]]
+}
+
+state_file_active() {
+  [[ -f $STATE_FILE ]] &&
+    jq -e '.monitor | type == "string" and length > 0' "$STATE_FILE" >/dev/null 2>&1
+}
+
+monitor_matches_mode() {
+  local monitors_json="$1" monitor="$2" mode="$3"
+  local dims="${mode%@*}"
+  local expected_width="${dims%x*}"
+  local expected_height="${dims#*x}"
+  local expected_rate="${mode#*@}"
+
+  jq -e \
+    --arg name "$monitor" \
+    --argjson w "$expected_width" \
+    --argjson h "$expected_height" \
+    --argjson r "$expected_rate" \
+    'any(.[]; .name == $name
+      and (.disabled // false) == false
+      and (.width // 0) == $w
+      and (.height // 0) == $h
+      and ((((.refreshRate // 0) | tonumber) - $r) | fabs) <= 0.5)' \
+    <<<"$monitors_json" >/dev/null 2>&1
+}
+
+read_blur_enabled() {
+  local opt=""
+  opt=$(hyprctl -j getoption decoration:blur:enabled 2>/dev/null) || return 1
+  jq -r 'if has("bool") then (.bool | tostring) elif has("int") then ((.int != 0) | tostring) else empty end' <<<"$opt" 2>/dev/null
+}
+
+apply_battery() {
+  local use_blur="${1:-0}"
+
+  if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    return 0
+  fi
+
+  if ! omarchy-battery-present; then
+    return 0
+  fi
+
+  local monitors_json=""
+  monitors_json=$(hyprctl monitors -j 2>/dev/null) || return 0
+  [[ -n $monitors_json ]] || return 0
+
+  local prior_blur_modified="false"
+
+  # Idempotency: if we already stepped down and the panel is still running at
+  # the stepped-down target mode, preserve the saved original mode. If a
+  # Hyprland reload returned the panel to its saved high-Hz rate, fall through
+  # and re-apply the step-down.
+  if state_file_active; then
+    local saved=""
+    if saved=$(jq -r '[
+        .monitor // "",
+        .target_mode // "",
+        (.blur_modified // false | tostring)
+      ] | @tsv' "$STATE_FILE" 2>/dev/null); then
+      local saved_monitor saved_target_mode
+      IFS=$'\t' read -r saved_monitor saved_target_mode prior_blur_modified <<<"$saved"
+      if [[ $saved_monitor =~ ^[A-Za-z0-9._-]+$ && $saved_target_mode =~ ^[0-9]+x[0-9]+@[0-9]+([.][0-9]+)?$ ]] &&
+        monitor_matches_mode "$monitors_json" "$saved_monitor" "$saved_target_mode"; then
+        if (( use_blur )) || [[ $prior_blur_modified == "true" ]]; then
+          local blur_now=""
+          blur_now=$(read_blur_enabled || true)
+          if [[ $blur_now == "true" ]]; then
+            if hyprctl eval 'hl.config({ decoration = { blur = { enabled = false } } })' >/dev/null 2>&1 &&
+              [[ $prior_blur_modified != "true" ]]; then
+              local tmp=""
+              tmp=$(mktemp "${STATE_FILE}.XXXXXX")
+              chmod 600 "$tmp"
+              if jq '.blur_modified = true | .blur_prior = true' "$STATE_FILE" >"$tmp"; then
+                mv -f "$tmp" "$STATE_FILE"
+              else
+                rm -f -- "$tmp"
+              fi
+            fi
+          fi
+        fi
+        return 0
+      fi
+    fi
+  fi
+
+  local plan=""
+  plan=$(jq -r '
+    first(.[] | select((.disabled // false) == false and (.name | test("^(eDP|LVDS|DSI)-")))) as $m
+    | if $m == null then empty
+      elif (($m.refreshRate // 0) | tonumber) <= 65 then empty
+      else
+        ($m.width | tostring) as $w
+        | ($m.height | tostring) as $h
+        | ($m.refreshRate | tonumber) as $cur
+        | [ ($m.availableModes // [])[]
+            | capture("^(?<w>[0-9]+)x(?<h>[0-9]+)@(?<rate>[0-9.]+)Hz$")
+            | select(.w == $w and .h == $h)
+            | (.rate | tonumber)
+          ] as $rates
+        | ([ $rates[] | select(. >= 55 and . <= 65) ] | min_by((. - 60) | fabs)) as $target
+        | if $target == null then empty
+          else
+            (([ $rates[] | select(((. - $cur) | fabs) <= 0.5) ] | min_by((. - $cur) | fabs)) // $cur) as $orig
+            | ($orig * 100 | round / 100) as $orig_fmt
+            | ($target * 100 | round / 100) as $target_fmt
+            | [
+                $m.name,
+                $w,
+                $h,
+                "\($w)x\($h)@\($orig_fmt)",
+                "\($w)x\($h)@\($target_fmt)",
+                "\($m.x // 0)x\($m.y // 0)",
+                ($m.scale // 1 | tostring),
+                ($m.transform // 0 | tostring),
+                ($m.vrr // false | tostring)
+              ]
+            | @tsv
+          end
+      end
+  ' <<<"$monitors_json" 2>/dev/null) || return 0
+
+  [[ -n $plan ]] || return 0
+
+  local monitor width height orig_mode target_mode position scale transform vrr
+  IFS=$'\t' read -r monitor width height orig_mode target_mode position scale transform vrr <<<"$plan"
+
+  if ! valid_monitor_fields "$monitor" "$orig_mode" "$position" "$scale" "$transform" ||
+    ! valid_monitor_fields "$monitor" "$target_mode" "$position" "$scale" "$transform" ||
+    [[ ! $width =~ ^[0-9]+$ || ! $height =~ ^[0-9]+$ ]]; then
+    echo "Refusing unsafe monitor attributes for battery display saver" >&2
+    return 1
+  fi
+
+  hyprctl eval "hl.monitor({ output = \"$monitor\", mode = \"$target_mode\", position = \"$position\", scale = $scale, transform = $transform })" >/dev/null
+
+  local blur_modified="false"
+  local blur_prior="false"
+  if (( use_blur )) || [[ $prior_blur_modified == "true" ]]; then
+    local blur_now=""
+    blur_now=$(read_blur_enabled || true)
+    if [[ $blur_now == "true" ]]; then
+      if hyprctl eval 'hl.config({ decoration = { blur = { enabled = false } } })' >/dev/null 2>&1; then
+        blur_modified="true"
+        blur_prior="true"
+      fi
+    fi
+  fi
+
+  mkdir -p -- "${STATE_FILE%/*}"
+  local tmp=""
+  tmp=$(mktemp "${STATE_FILE}.XXXXXX")
+  chmod 600 "$tmp"
+  if jq -n \
+    --arg monitor "$monitor" \
+    --argjson width "$width" \
+    --argjson height "$height" \
+    --arg mode "$orig_mode" \
+    --arg target_mode "$target_mode" \
+    --arg position "$position" \
+    --argjson scale "$scale" \
+    --argjson transform "$transform" \
+    --argjson vrr "$vrr" \
+    --argjson blur_modified "$blur_modified" \
+    --argjson blur_prior "$blur_prior" \
+    '{
+      monitor: $monitor,
+      width: $width,
+      height: $height,
+      mode: $mode,
+      target_mode: $target_mode,
+      position: $position,
+      scale: $scale,
+      transform: $transform,
+      vrr: $vrr,
+      blur_modified: $blur_modified,
+      blur_prior: $blur_prior
+    }' >"$tmp"; then
+    mv -f "$tmp" "$STATE_FILE"
+  else
+    rm -f -- "$tmp"
+    return 1
+  fi
+}
+
+apply_ac() {
+  if [[ ! -f $STATE_FILE ]]; then
+    return 0
+  fi
+
+  if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    return 0
+  fi
+
+  local saved=""
+  if ! saved=$(jq -r '[
+      .monitor // "",
+      (.width // 0 | tostring),
+      (.height // 0 | tostring),
+      .mode // "",
+      .target_mode // "",
+      .position // "",
+      (.scale // 1 | tostring),
+      (.transform // 0 | tostring),
+      (.blur_modified // false | tostring),
+      (.blur_prior // false | tostring)
+    ] | @tsv' "$STATE_FILE" 2>/dev/null); then
+    rm -f -- "$STATE_FILE"
+    return 0
+  fi
+
+  local monitor width height mode target_mode position scale transform blur_modified blur_prior
+  IFS=$'\t' read -r monitor width height mode target_mode position scale transform blur_modified blur_prior <<<"$saved"
+
+  if ! valid_monitor_fields "$monitor" "$mode" "$position" "$scale" "$transform" ||
+    ! valid_monitor_fields "$monitor" "$target_mode" "$position" "$scale" "$transform" ||
+    [[ ! $width =~ ^[0-9]+$ || ! $height =~ ^[0-9]+$ ]]; then
+    rm -f -- "$STATE_FILE"
+    return 0
+  fi
+
+  local monitors_json=""
+  if monitors_json=$(hyprctl monitors -j 2>/dev/null) && [[ -n $monitors_json ]]; then
+    # Only restore the prior refresh rate if the panel is still running at the
+    # stepped-down resolution and refresh rate we applied (do not clobber a
+    # manual resolution or refresh-rate choice made while on battery).
+    if monitor_matches_mode "$monitors_json" "$monitor" "$target_mode"; then
+      local current=""
+      current=$(jq -r --arg name "$monitor" '
+        first(.[] | select(.name == $name and (.disabled // false) == false))
+        | if . == null then empty
+          else [
+            "\(.x // 0)x\(.y // 0)",
+            (.scale // 1 | tostring),
+            (.transform // 0 | tostring)
+          ] | @tsv
+          end
+      ' <<<"$monitors_json" 2>/dev/null || true)
+
+      if [[ -n $current ]]; then
+        local cur_position cur_scale cur_transform
+        IFS=$'\t' read -r cur_position cur_scale cur_transform <<<"$current"
+
+        local restore_position="$position"
+        local restore_scale="$scale"
+        local restore_transform="$transform"
+        [[ $cur_position =~ ^-?[0-9]+x-?[0-9]+$ ]] && restore_position="$cur_position"
+        [[ $cur_scale =~ ^[0-9]+([.][0-9]+)?$ ]] && restore_scale="$cur_scale"
+        [[ $cur_transform =~ ^[0-7]$ ]] && restore_transform="$cur_transform"
+
+        hyprctl eval "hl.monitor({ output = \"$monitor\", mode = \"$mode\", position = \"$restore_position\", scale = $restore_scale, transform = $restore_transform })" >/dev/null
+      fi
+    fi
+  fi
+
+  if [[ $blur_modified == "true" && $blur_prior == "true" ]]; then
+    hyprctl eval 'hl.config({ decoration = { blur = { enabled = true } } })' >/dev/null 2>&1 || true
+  fi
+
+  rm -f -- "$STATE_FILE"
+}
+
+show_status() {
+  local enabled="disabled"
+  local blur="off"
+  [[ -f $TOGGLE_FLAG ]] && enabled="enabled"
+  [[ -f $BLUR_TOGGLE_FLAG ]] && blur="on"
+
+  if state_file_active; then
+    local detail=""
+    detail=$(jq -r '"\(.monitor): \(.target_mode) (saved \(.mode), blur_modified=\(.blur_modified))"' "$STATE_FILE" 2>/dev/null || true)
+    printf 'state=%s blur=%s active=yes (%s)\n' "$enabled" "$blur" "$detail"
+  else
+    printf 'state=%s blur=%s active=no\n' "$enabled" "$blur"
+  fi
+}
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  -h|--help)
+    usage
+    exit 0
+    ;;
+  status)
+    (( $# == 0 )) || { usage >&2; exit 1; }
+    show_status
+    ;;
+  auto)
+    source_override=""
+    use_blur=0
+    while (( $# > 0 )); do
+      case "$1" in
+        battery|ac)
+          [[ -z $source_override ]] || { usage >&2; exit 1; }
+          source_override="$1"
+          ;;
+        --blur) use_blur=1 ;;
+        *) usage >&2; exit 1 ;;
+      esac
+      shift
+    done
+
+    # Fast-path exit when not opted in (zero locks, zero subprocesses).
+    [[ -f $TOGGLE_FLAG ]] || exit 0
+    [[ -f $BLUR_TOGGLE_FLAG ]] && use_blur=1
+
+    acquire_lock
+    if [[ $source_override == "battery" ]]; then
+      apply_battery "$use_blur"
+    elif [[ $source_override == "ac" ]]; then
+      apply_ac
+    elif omarchy-power-present; then
+      apply_ac
+    else
+      apply_battery "$use_blur"
+    fi
+    ;;
+  battery)
+    use_blur=0
+    while (( $# > 0 )); do
+      case "$1" in
+        --blur) use_blur=1 ;;
+        *) usage >&2; exit 1 ;;
+      esac
+      shift
+    done
+    acquire_lock
+    apply_battery "$use_blur"
+    ;;
+  ac)
+    (( $# == 0 )) || { usage >&2; exit 1; }
+    acquire_lock
+    apply_ac
+    ;;
+  enable)
+    use_blur=0
+    while (( $# > 0 )); do
+      case "$1" in
+        --blur) use_blur=1 ;;
+        *) usage >&2; exit 1 ;;
+      esac
+      shift
+    done
+    acquire_lock
+    mkdir -p -- "$TOGGLE_DIR"
+    touch "$TOGGLE_FLAG"
+    if (( use_blur )); then
+      touch "$BLUR_TOGGLE_FLAG"
+    else
+      rm -f -- "$BLUR_TOGGLE_FLAG"
+    fi
+    if omarchy-battery-present && ! omarchy-power-present; then
+      apply_battery "$use_blur"
+    fi
+    ;;
+  disable)
+    (( $# == 0 )) || { usage >&2; exit 1; }
+    acquire_lock
+    rm -f -- "$TOGGLE_FLAG" "$BLUR_TOGGLE_FLAG"
+    apply_ac
+    ;;
+  *)
+    usage >&2
+    exit 1
+    ;;
+esac

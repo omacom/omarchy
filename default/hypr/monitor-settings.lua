@@ -19,6 +19,7 @@
 local paths = require("default.hypr.paths")
 
 local STATE_FILE = paths.state_home .. "/omarchy/monitors/settings"
+local BATTERY_DISPLAY_TOGGLE = paths.state_home .. "/omarchy/toggles/battery-display-refresh"
 
 local M = {}
 
@@ -150,13 +151,26 @@ end
 
 M.apply(true)
 
+local function sync_battery_display_saver()
+  if not hl.exec_cmd then
+    return
+  end
+  local flag = io.open(BATTERY_DISPLAY_TOGGLE, "r")
+  if flag then
+    flag:close()
+    hl.exec_cmd("omarchy-hyprland-monitor-battery-refresh auto")
+  end
+end
+
 -- During config load an output leaving Mirror still reports itself as mirrored.
 hl.on("config.reloaded", function()
   M.apply(false)
+  sync_battery_display_saver()
 end)
 
 hl.on("hyprland.start", function()
   M.apply(false)
+  sync_battery_display_saver()
 end)
 
 hl.on("monitor.added", function(monitor)

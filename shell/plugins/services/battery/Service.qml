@@ -13,6 +13,7 @@ Item {
 
   readonly property int batteryThreshold: 10
   property string pendingPowerSource: ""
+  property string pendingDisplayRefreshSource: ""
   // Follows power-profiles-daemon's change signals, so nothing polls it.
   // Quickshell never attaches that listener if the daemon failed when the
   // shell started, so a one-off read on startup, on a power source change and
@@ -127,6 +128,17 @@ Item {
     powerProfileProcess.running = true
   }
 
+  function applyDisplayRefresh() {
+    pendingDisplayRefreshSource = UPower.onBattery ? "battery" : "ac"
+    if (!displayRefreshProcess.running) runPendingDisplayRefresh()
+  }
+
+  function runPendingDisplayRefresh() {
+    displayRefreshProcess.command = ["omarchy-hyprland-monitor-battery-refresh", "auto", pendingDisplayRefreshSource]
+    pendingDisplayRefreshSource = ""
+    displayRefreshProcess.running = true
+  }
+
   function refreshPowerProfile() {
     // A read already running may have sampled the profile before the change
     // this refresh is for, so run another once it finishes.
@@ -190,6 +202,13 @@ Item {
   }
 
   Process {
+    id: displayRefreshProcess
+    onExited: {
+      if (root.pendingDisplayRefreshSource !== "") root.runPendingDisplayRefresh()
+    }
+  }
+
+  Process {
     id: powerProfileReadProcess
     // Read the property straight from the daemon rather than via
     // `powerprofilesctl get`. That is a PyGObject script, and spawning a Python
@@ -242,6 +261,7 @@ Item {
       root.recordUsage(true)
       root.checkBattery()
       root.applyPowerProfile()
+      root.applyDisplayRefresh()
       root.refreshPowerProfile()
       if (root.topUpOnce) {
         if (!wasOnBattery && UPower.onBattery) topUpRearmDebounce.restart()
@@ -265,6 +285,7 @@ Item {
   Component.onCompleted: {
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
+    root.applyDisplayRefresh()
   }
 
   Component.onDestruction: root.recordUsage(true)
