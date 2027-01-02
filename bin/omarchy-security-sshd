@@ -132,7 +132,11 @@ authorize_key() {
   if grep -qxF -- "$key" "$AUTHORIZED_KEYS"; then
     echo "Key already authorized: $(ssh-keygen -lf /dev/stdin <<<"$key")"
   else
-    printf '%s\n' "$key" >>"$AUTHORIZED_KEYS"
+    local last_byte separator=""
+    last_byte=$(tail -c 1 -- "$AUTHORIZED_KEYS") || return 1
+    # Command substitution strips a trailing newline and leaves an empty file empty.
+    [[ -z $last_byte ]] || separator=$'\n'
+    printf '%s%s\n' "$separator" "$key" >>"$AUTHORIZED_KEYS" || return 1
     echo "Authorized key: $(ssh-keygen -lf /dev/stdin <<<"$key")"
   fi
 }
