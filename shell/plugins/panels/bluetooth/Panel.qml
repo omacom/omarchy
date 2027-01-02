@@ -82,8 +82,8 @@ Panel {
 
   // Single cursor model shared by keyboard and mouse. Sections:
   //   "connected"  — currently connected devices; Enter disconnects.
-  //   "known"      — remembered devices; Enter connects.
-  //   "discovered" — unremembered devices visible while scanning; Enter connects.
+  //   "known"      — remembered devices; Enter reconnects or retries pairing.
+  //   "discovered" — unremembered devices visible while scanning; Enter pairs.
   // Visuals always come from CursorSurface (hasCursor / current),
   // never from containsMouse. Mouse hover updates root cursor state too,
   // guaranteeing one highlight on screen.
@@ -185,12 +185,13 @@ Panel {
     return -1
   }
 
-  // A row opens a section when it is the first of its kind in the flat list.
+  // Trusted-only devices share the Available heading with scan results.
   function scrollSectionTitle(index) {
     var rows = scrollRows
     if (index < 0 || index >= rows.length) return ""
-    if (index > 0 && rows[index - 1].section === rows[index].section) return ""
-    return rows[index].section === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
+    var action = rows[index].dev.connectAction || "pair"
+    if (index > 0 && (rows[index - 1].dev.connectAction || "pair") === action) return ""
+    return action === "connect" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
   }
 
   function audioSinks() {
@@ -282,8 +283,7 @@ Panel {
 
   function connectDevice(device) {
     if (!device || device.connected) return
-    if (device.paired || device.bonded || device.trusted) runDeviceAction(device, "connect", "connecting")
-    else runDeviceAction(device, "pair", "connecting")
+    runDeviceAction(device, Model.connectAction(device), "connecting")
   }
 
   function disconnectDevice(device) {
@@ -910,7 +910,7 @@ Panel {
     readonly property string actionTooltip: {
       if (!dev || dev.groupKey) return ""
       if (isConnected) return Commons.I18n.t("bluetooth.disconnect")
-      if (isDiscovered) return Commons.I18n.t("bluetooth.pair")
+      if (dev.connectAction === "pair") return Commons.I18n.t("bluetooth.pair")
       return Commons.I18n.t("bluetooth.connect")
     }
 

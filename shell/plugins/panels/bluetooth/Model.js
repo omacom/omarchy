@@ -80,6 +80,11 @@ function sortedByLabel(devices) {
   return list
 }
 
+// BlueZ can retain trust after the pairing has been lost.
+function connectAction(device) {
+  return device.paired || device.bonded ? "connect" : "pair"
+}
+
 // Primitives-only projection of a BlueZ device for list-model rows. Holding
 // the Device QObject in model data puts a live wrapper into every delegate's
 // var property, and BlueZ churn (discovery timeouts, unpair) can destroy the
@@ -92,6 +97,7 @@ function deviceRow(d) {
     name: d.name || "",
     deviceName: d.deviceName || "",
     connected: !!d.connected,
+    connectAction: connectAction(d),
     state: d.state !== undefined ? d.state : -1,
     batteryAvailable: !!d.batteryAvailable,
     battery: d.battery !== undefined ? d.battery : 0,
@@ -102,7 +108,8 @@ function deviceRow(d) {
 function deviceLists(devices) {
   var values = toArray(devices)
   var connected = []
-  var known = []
+  var paired = []
+  var trustedOnly = []
   var discovered = []
 
   var unique = new Map()
@@ -110,20 +117,25 @@ function deviceLists(devices) {
     var d = values[i]
     if (!d || !hasHumanName(d)) continue
     var key = rowKey(d) || d
-    var priority = d.connected ? 2 : d.paired || d.bonded || d.trusted ? 1 : 0
+    var priority = 0
+    if (d.connected) priority = 3
+    else if (connectAction(d) === "connect") priority = 2
+    else if (d.trusted) priority = 1
     var previous = unique.get(key)
     if (!previous || priority > previous.priority) unique.set(key, { device: d, priority: priority })
   }
 
   unique.forEach(function (entry) {
-    if (entry.priority === 2) connected.push(entry.device)
-    else if (entry.priority === 1) known.push(entry.device)
+    if (entry.priority === 3) connected.push(entry.device)
+    else if (entry.priority === 2) paired.push(entry.device)
+    else if (entry.priority === 1) trustedOnly.push(entry.device)
     else discovered.push(entry.device)
   })
 
   return {
     connected: sortedByLabel(connected),
-    known: sortedByLabel(known),
+    // Keep Forget and keyboard navigation available even when scanning stops.
+    known: sortedByLabel(paired).concat(sortedByLabel(trustedOnly)),
     discovered: sortedByLabel(discovered)
   }
 }
@@ -210,6 +222,7 @@ if (typeof module !== "undefined") {
     nodeText: nodeText,
     bluetoothSinkMatchesDevice: bluetoothSinkMatchesDevice,
     sortedByLabel: sortedByLabel,
+    connectAction: connectAction,
     deviceRow: deviceRow,
     deviceLists: deviceLists,
     discoveryRows: discoveryRows,
