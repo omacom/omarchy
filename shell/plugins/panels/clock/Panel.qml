@@ -319,7 +319,7 @@ Panel {
                 // Decorative, and deliberately outside the Style.font.*
                 // scale. Sized so the glyph reads at the cap height of the
                 // date beside it rather than towering over it.
-                font.pixelSize: 48
+                font.pixelSize: 34
               }
 
               Text {
@@ -331,7 +331,7 @@ Panel {
                   ? Style.hoverStateColor(root.contentForeground, Commons.Color.accent)
                   : root.contentForeground
                 font.family: root.contentFontFamily
-                font.pixelSize: 52
+                font.pixelSize: 40
                 font.bold: true
               }
             }
