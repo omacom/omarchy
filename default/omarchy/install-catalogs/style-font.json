@@ -1,0 +1,86 @@
+[
+  {
+    "id": "bitstream",
+    "label": "Bitstream Vera Mono",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-font 'Bitstream Vera Code' ttf-bitstream-vera-mono-nerd 'BitstromWera Nerd Font'",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install style font bitstream"
+    ]
+  },
+  {
+    "id": "cascadia",
+    "label": "Cascadia Mono",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-font 'Cascadia Mono' ttf-cascadia-mono-nerd 'CaskaydiaMono Nerd Font'",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install style font cascadia"
+    ]
+  },
+  {
+    "id": "fira",
+    "label": "Fira Code",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-font 'Fira Code' ttf-firacode-nerd 'FiraCode Nerd Font'",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install style font fira"
+    ]
+  },
+  {
+    "id": "iosevka",
+    "label": "Iosevka",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-font Iosevka ttf-iosevka-nerd 'Iosevka Nerd Font Mono'",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install style font iosevka"
+    ]
+  },
+  {
+    "id": "maple",
+    "label": "Maple Mono CN",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-font 'Maple Mono CN' maplemono-nf-cn-basic 'Maple Mono NF CN'",
+    "when": "",
+    "disabled": "omarchy-pkg-present maplemono-nf-cn-basic || omarchy-pkg-present maplemono-nf-cn",
+    "searchTerms": [
+      "install style font maple"
+    ]
+  },
+  {
+    "id": "meslo",
+    "label": "Meslo LG Mono",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-font 'Meslo LG Mono' ttf-meslo-nerd 'MesloLGL Nerd Font'",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install style font meslo"
+    ]
+  },
+  {
+    "id": "victor",
+    "label": "Victor Code",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-font 'Victor Code' ttf-victor-mono-nerd 'VictorMono Nerd Font'",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install style font victor"
+    ]
+  }
+]

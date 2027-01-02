@@ -1,0 +1,98 @@
+[
+  {
+    "id": "brave",
+    "label": "Brave",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser brave'",
+    "when": "",
+    "disabled": "omarchy-pkg-present brave-bin",
+    "searchTerms": [
+      "install browser brave"
+    ]
+  },
+  {
+    "id": "brave-origin",
+    "label": "Brave Origin",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser brave-origin'",
+    "when": "",
+    "disabled": "omarchy-pkg-present brave-origin-bin",
+    "searchTerms": [
+      "install browser brave-origin"
+    ]
+  },
+  {
+    "id": "chrome",
+    "label": "Chrome",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser chrome'",
+    "when": "",
+    "disabled": "omarchy-pkg-present google-chrome",
+    "searchTerms": [
+      "install browser chrome"
+    ]
+  },
+  {
+    "id": "chromium",
+    "label": "Chromium",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser chromium'",
+    "when": "",
+    "disabled": "omarchy-pkg-present chromium",
+    "searchTerms": [
+      "install browser chromium"
+    ]
+  },
+  {
+    "id": "edge",
+    "label": "Edge",
+    "icon": "󰇩",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser edge'",
+    "when": "omarchy-hw-x86",
+    "disabled": "omarchy-pkg-present microsoft-edge-stable-bin",
+    "searchTerms": [
+      "install browser edge"
+    ]
+  },
+  {
+    "id": "firefox",
+    "label": "Firefox",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser firefox'",
+    "when": "",
+    "disabled": "omarchy-pkg-present firefox",
+    "searchTerms": [
+      "install browser firefox"
+    ]
+  },
+  {
+    "id": "ladybird",
+    "label": "Ladybird",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser ladybird'",
+    "when": "",
+    "disabled": "omarchy-pkg-present ladybird-bin",
+    "searchTerms": [
+      "install browser ladybird"
+    ]
+  },
+  {
+    "id": "zen",
+    "label": "Zen",
+    "icon": "󰖟",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser zen'",
+    "when": "",
+    "disabled": "omarchy-pkg-present zen-browser-bin",
+    "searchTerms": [
+      "install browser zen"
+    ]
+  }
+]

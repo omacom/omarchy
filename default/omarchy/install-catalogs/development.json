@@ -1,0 +1,134 @@
+[
+  {
+    "id": "dotnet",
+    "label": ".NET",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env dotnet'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/dotnet ]]",
+    "searchTerms": [
+      "install development dotnet"
+    ]
+  },
+  {
+    "id": "clojure",
+    "label": "Clojure",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env clojure'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/clojure ]]",
+    "searchTerms": [
+      "install development clojure"
+    ]
+  },
+  {
+    "id": "docker-dbs",
+    "label": "Docker DB",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-docker-dbs",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install development docker-dbs"
+    ]
+  },
+  {
+    "id": "go",
+    "label": "Go",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env go'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/go ]]",
+    "searchTerms": [
+      "install development go"
+    ]
+  },
+  {
+    "id": "java",
+    "label": "Java",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env java'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/java ]]",
+    "searchTerms": [
+      "install development java"
+    ]
+  },
+  {
+    "id": "ocaml",
+    "label": "OCaml",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env ocaml'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.opam ]]",
+    "searchTerms": [
+      "install development ocaml"
+    ]
+  },
+  {
+    "id": "python",
+    "label": "Python",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env python'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/python ]]",
+    "searchTerms": [
+      "install development python"
+    ]
+  },
+  {
+    "id": "rails",
+    "label": "Ruby on Rails",
+    "icon": "󰫏",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env ruby'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/ruby ]]",
+    "searchTerms": [
+      "install development rails"
+    ]
+  },
+  {
+    "id": "rust",
+    "label": "Rust",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env rust'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.rustup ]]",
+    "searchTerms": [
+      "install development rust"
+    ]
+  },
+  {
+    "id": "scala",
+    "label": "Scala",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env scala'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/scala ]]",
+    "searchTerms": [
+      "install development scala"
+    ]
+  },
+  {
+    "id": "zig",
+    "label": "Zig",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env zig'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/zig ]]",
+    "searchTerms": [
+      "install development zig"
+    ]
+  }
+]

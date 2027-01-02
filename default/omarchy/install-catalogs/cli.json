@@ -1,0 +1,62 @@
+[
+  {
+    "id": "basecamp",
+    "label": "Basecamp",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-cli-basecamp",
+    "when": "",
+    "disabled": "omarchy-pkg-present basecamp-cli",
+    "searchTerms": [
+      "install cli basecamp"
+    ]
+  },
+  {
+    "id": "cloudflare",
+    "label": "Cloudflare",
+    "icon": "󰅟",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-pkg-add-curated cloudflare-cli",
+    "when": "",
+    "disabled": "omarchy-pkg-present cloudflare-cli",
+    "searchTerms": [
+      "install cli cloudflare"
+    ]
+  },
+  {
+    "id": "github",
+    "label": "GitHub",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-pkg-add-curated github-cli",
+    "when": "",
+    "disabled": "omarchy-pkg-present github-cli",
+    "searchTerms": [
+      "install cli github"
+    ]
+  },
+  {
+    "id": "hey",
+    "label": "HEY",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-cli-hey",
+    "when": "",
+    "disabled": "omarchy-pkg-present hey-cli",
+    "searchTerms": [
+      "install cli hey"
+    ]
+  },
+  {
+    "id": "hunk",
+    "label": "Hunk",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-pkg-add-curated hunk",
+    "when": "",
+    "disabled": "omarchy-pkg-present hunk",
+    "searchTerms": [
+      "install cli hunk"
+    ]
+  }
+]
