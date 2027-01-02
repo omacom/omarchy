@@ -527,6 +527,7 @@ function parseKnownProfiles(raw) {
     profiles.push({
       ssid: String(row.ssid || row.name || ""),
       uuid: uuid,
+      interface: String(row.interface || row.device || ""),
       autoconnect: row.autoconnect === true,
       active: row.active === true
     })
@@ -534,11 +535,18 @@ function parseKnownProfiles(raw) {
   return profiles
 }
 
-function profileForSsid(profiles, ssid) {
+// Two adapters can each hold a profile for the same SSID; the options
+// must edit the one bound to the adapter the panel is showing. Prefer an
+// exact interface match, fall back to the first profile with the SSID.
+function profileForSsid(profiles, ssid, iface) {
   var list = Array.isArray(profiles) ? profiles : []
-  for (var i = 0; i < list.length; i++)
-    if (list[i] && list[i].ssid === ssid) return list[i]
-  return null
+  var fallback = null
+  for (var i = 0; i < list.length; i++) {
+    if (!list[i] || list[i].ssid !== ssid) continue
+    if (iface && list[i].interface === iface) return list[i]
+    if (!fallback) fallback = list[i]
+  }
+  return fallback
 }
 
 // `nmcli -t -f connection.metered connection show` answers

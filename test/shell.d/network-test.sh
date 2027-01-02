@@ -179,12 +179,23 @@ assertDeepEqual(
 )
 
 assertDeepEqual(
-  network.parseKnownProfiles('[{"ssid":"Home","uuid":"7c7bba01-9784-43b2-a67f-319e77e8d395","autoconnect":true,"active":true},{"ssid":"Bad","uuid":"nope","autoconnect":true},{"name":"ByName","uuid":"93f8b096-e98d-4bd2-9fa4-a7f54a6445aa"}]'),
+  network.parseKnownProfiles('[{"ssid":"Home","uuid":"7c7bba01-9784-43b2-a67f-319e77e8d395","interface":"wlan0","autoconnect":true,"active":true},{"ssid":"Bad","uuid":"nope","autoconnect":true},{"name":"ByName","uuid":"93f8b096-e98d-4bd2-9fa4-a7f54a6445aa"}]'),
   [
-    { ssid: 'Home', uuid: '7c7bba01-9784-43b2-a67f-319e77e8d395', autoconnect: true, active: true },
-    { ssid: 'ByName', uuid: '93f8b096-e98d-4bd2-9fa4-a7f54a6445aa', autoconnect: false, active: false }
+    { ssid: 'Home', uuid: '7c7bba01-9784-43b2-a67f-319e77e8d395', interface: 'wlan0', autoconnect: true, active: true },
+    { ssid: 'ByName', uuid: '93f8b096-e98d-4bd2-9fa4-a7f54a6445aa', interface: '', autoconnect: false, active: false }
   ],
   'network parses known profiles and drops malformed UUIDs'
+)
+assertEqual(
+  network.profileForSsid(
+    [
+      { ssid: 'Quattro', uuid: 'a', interface: 'wlan0' },
+      { ssid: 'Quattro', uuid: 'b', interface: 'wlan1' }
+    ],
+    'Quattro', 'wlan1'
+  ).uuid,
+  'b',
+  'network picks the saved profile bound to the shown adapter'
 )
 assertDeepEqual(network.parseKnownProfiles('not json'), [], 'network known profiles tolerate bad json')
 assertEqual(
@@ -801,6 +812,9 @@ if stripped[:2] == ["connection", "down"]:
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "delete"]:
+    if os.environ.get("TEST_FAIL_DELETE") == "1":
+        sys.stderr.write("Error: delete failed\n")
+        raise SystemExit(4)
     raise SystemExit(0)
 
 raise SystemExit(0)
@@ -1035,6 +1049,13 @@ grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leak
 grep -Fqx "corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed enterprise profile must not enable autoconnect"
 grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "failed enterprise profile should be rolled back"
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+printf 'corp-secret\n' | TEST_FAIL_UP=1 TEST_FAIL_DELETE=1 wifi_cli connect CorpWiFi --identity alice --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "enterprise connect with failing delete should exit 1" "got $status"
+grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "failed enterprise profile delete should be attempted"
+grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "leftover profile from failed delete must keep autoconnect enabled"
 
 : >"$NET_STATE_DIR/nmcli.log"
 PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" TEST_SLEEP_UP=10 \

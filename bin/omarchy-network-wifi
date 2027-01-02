@@ -98,7 +98,16 @@ def cleanup_cancelled_connection(
     try:
         run_cmd(["nmcli", "connection", "down", "uuid", con_uuid], timeout=3)
         if delete_profile:
-            run_cmd(["nmcli", "connection", "delete", "uuid", con_uuid], timeout=3)
+            try:
+                deleted = run_cmd(["nmcli", "connection", "delete", "uuid", con_uuid], timeout=3)
+                if deleted.returncode != 0:
+                    raise RuntimeError("connection delete failed")
+            except Exception:
+                # A profile that survives its own rollback (delete timed
+                # out) must not strand the user with autoconnect off —
+                # enabling it matches what a successful connect would do,
+                # and later manual connects preserve the choice from here.
+                run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], timeout=3)
         elif restore_key_mgmt:
             run_cmd(
                 ["nmcli", "connection", "modify", "uuid", con_uuid, "wifi-sec.key-mgmt", restore_key_mgmt],
