@@ -368,6 +368,357 @@ function mullvadCountryOptions(nodes) {
   return mullvadRegionOptions(nodes)
 }
 
+// The status poll runs every 30 seconds, so querying tailscaled over its
+// LocalAPI Unix socket avoids spawning the Go CLI on every tick. The request
+// stays an ordinary HTTP/1.1 request and the socket closes as soon as the
+// framed body is complete.
+function statusLocalApiPath(fullPeers) {
+  return fullPeers ? "/localapi/v0/status" : "/localapi/v0/status?peers=false"
+}
+
+function statusLocalApiRequest(fullPeers) {
+  return "GET " + statusLocalApiPath(fullPeers) + " HTTP/1.1\r\nHost: local-tailscaled.sock\r\n\r\n"
+}
+
+var LOCAL_API_MAX_HEADER_BYTES = 65536
+var LOCAL_API_MAX_BODY_BYTES = 32 * 1024 * 1024
+
+// HTTP framing counts UTF-8 bytes while JavaScript strings count UTF-16 code
+// units. Consume characters only until maxBytes is reached or the input ends,
+// stopping immediately so a partially arrived body never rescans its tail.
+// ASCII is one byte, BMP characters are two or three, and a surrogate pair is
+// four. A character that would cross maxBytes is reported as a split boundary.
+function consumeUtf8Bytes(text, start, maxBytes) {
+  var bytes = 0
+  var i = start
+  var length = text.length
+  while (i < length && bytes < maxBytes) {
+    var code = text.charCodeAt(i)
+    var size = 1
+    var units = 1
+    if (code < 0x80) {
+      size = 1
+    } else if (code < 0x800) {
+      size = 2
+    } else if (code >= 0xD800 && code <= 0xDBFF) {
+      if (i + 1 < length) {
+        var low = text.charCodeAt(i + 1)
+        if (low >= 0xDC00 && low <= 0xDFFF) {
+          size = 4
+          units = 2
+        } else {
+          size = 3
+        }
+      } else {
+        size = 3
+      }
+    } else {
+      size = 3
+    }
+    if (bytes + size > maxBytes) return { next: i, bytes: bytes, split: true }
+    bytes += size
+    i += units
+  }
+  return { next: i, bytes: bytes, split: false }
+}
+
+function utf8ByteLength(text, start) {
+  var bytes = 0
+  var i = start
+  var length = text.length
+  while (i < length) {
+    var code = text.charCodeAt(i)
+    if (code < 0x80) {
+      bytes += 1
+      i += 1
+    } else if (code < 0x800) {
+      bytes += 2
+      i += 1
+    } else if (code >= 0xD800 && code <= 0xDBFF) {
+      if (i + 1 < length) {
+        var low = text.charCodeAt(i + 1)
+        if (low >= 0xDC00 && low <= 0xDFFF) {
+          bytes += 4
+          i += 2
+          continue
+        }
+      }
+      bytes += 3
+      i += 1
+    } else {
+      bytes += 3
+      i += 1
+    }
+  }
+  return bytes
+}
+
+// Incremental HTTP/1.1 response parser for tailscaled's LocalAPI. Each feed()
+// consumes only the newly arrived text, so a status response split over many
+// socket reads costs O(total bytes) instead of reparsing the whole buffer on
+// every read. Body bytes are collected as slices in outParts and joined once.
+function createLocalApiHttpParser() {
+  var state = "headers"
+  var final = null
+  var headerParts = []
+  var headerChars = 0
+  var headerBytes = 0
+  var headerTail = ""
+  var pendingHigh = ""
+  var remaining = 0
+  var chunkRemaining = 0
+  var totalChunkBytes = 0
+  var outParts = []
+  var lineBuf = ""
+  var lineCR = false
+  var crlfState = 0
+  var trailerBytes = 0
+  var totalInput = 0
+
+  function fail() {
+    state = "error"
+    final = { state: "error" }
+    return final
+  }
+
+  function complete() {
+    state = "done"
+    final = { state: "ok", body: outParts.join("") }
+    return final
+  }
+
+  function parseHeaders(headerText) {
+    var lines = headerText.split("\r\n")
+    for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      var rawLine = lines[lineIndex]
+      if (rawLine.indexOf("\n") !== -1 || rawLine.indexOf("\r") !== -1) return false
+    }
+    if (!/^HTTP\/1\.[01]\s+200(?:\s|$)/.test(lines[0] || "")) return false
+
+    var tePresent = false
+    var teValues = []
+    var clPresent = false
+    var clValue = -1
+    for (var i = 1; i < lines.length; i++) {
+      var line = lines[i]
+      if (line === "") continue
+      var colon = line.indexOf(":")
+      if (colon <= 0) return false
+      var name = line.slice(0, colon).trim().toLowerCase()
+      var value = line.slice(colon + 1).trim()
+      if (name === "transfer-encoding") {
+        tePresent = true
+        teValues.push(value)
+      } else if (name === "content-length") {
+        if (clPresent) return false
+        clPresent = true
+        if (value.indexOf(",") !== -1) return false
+        if (!/^\d+$/.test(value)) return false
+        var parsed = parseInt(value, 10)
+        if (!isFinite(parsed) || parsed < 0) return false
+        clValue = parsed
+      }
+    }
+
+    if (tePresent) {
+      if (clPresent) return false
+      var codings = []
+      for (var j = 0; j < teValues.length; j++) {
+        var tokens = teValues[j].split(",")
+        for (var k = 0; k < tokens.length; k++) {
+          var coding = tokens[k].trim().toLowerCase()
+          if (coding === "") return false
+          codings.push(coding)
+        }
+      }
+      if (codings.length !== 1 || codings[0] !== "chunked") return false
+      state = "chunk-size"
+      return true
+    }
+
+    if (!clPresent) return false
+    if (clValue > LOCAL_API_MAX_BODY_BYTES) return false
+    remaining = clValue
+    state = "content-length"
+    return true
+  }
+
+  function readLine(text, start) {
+    if (lineCR) {
+      if (start >= text.length) return { ok: false, incomplete: true }
+      if (text.charAt(start) !== "\n") return { ok: false, incomplete: false }
+      var completed = lineBuf
+      lineBuf = ""
+      lineCR = false
+      return { ok: true, line: completed, next: start + 1 }
+    }
+    var lineEnd = text.indexOf("\r\n", start)
+    if (lineEnd !== -1) {
+      var lineLength = lineEnd - start
+      if (lineBuf.length + lineLength > 4096) return { ok: false, incomplete: false }
+      var segment = text.slice(start, lineEnd)
+      if (segment.indexOf("\n") !== -1 || segment.indexOf("\r") !== -1) return { ok: false, incomplete: false }
+      var line = lineBuf + segment
+      lineBuf = ""
+      return { ok: true, line: line, next: lineEnd + 2 }
+    }
+    var available = text.length - start
+    var pendingCR = available > 0 && text.charCodeAt(text.length - 1) === 13
+    var contentLength = available - (pendingCR ? 1 : 0)
+    if (lineBuf.length + contentLength > 4096) return { ok: false, incomplete: false }
+    var content = text.slice(start, start + contentLength)
+    if (content.indexOf("\n") !== -1 || content.indexOf("\r") !== -1) return { ok: false, incomplete: false }
+    lineBuf += content
+    lineCR = pendingCR
+    return { ok: false, incomplete: true }
+  }
+
+  function feed(chunk) {
+    if (final !== null) return final
+    var text = chunk === undefined || chunk === null ? "" : String(chunk)
+    if (pendingHigh !== "") {
+      text = pendingHigh + text
+      pendingHigh = ""
+    }
+    if (text.length > 0) {
+      var lastCode = text.charCodeAt(text.length - 1)
+      if (lastCode >= 0xD800 && lastCode <= 0xDBFF) {
+        pendingHigh = text.charAt(text.length - 1)
+        text = text.slice(0, text.length - 1)
+      }
+    }
+    if (text.indexOf("\uFFFD") !== -1) return fail()
+    totalInput += text.length
+    if (totalInput > LOCAL_API_MAX_HEADER_BYTES + LOCAL_API_MAX_BODY_BYTES) return fail()
+
+    var pos = 0
+    while (true) {
+      if (state === "headers") {
+        if (text.length === 0) return { state: "incomplete" }
+        var scan = headerTail.length > 0 ? headerTail + text : text
+        var delimiter = scan.indexOf("\r\n\r\n")
+        if (delimiter === -1) {
+          headerBytes += utf8ByteLength(text, 0)
+          var tail = headerTail + text
+          var nextHeaderTail = tail.length > 3 ? tail.slice(tail.length - 3) : tail
+          var pendingDelimiterBytes = 0
+          if (nextHeaderTail.length >= 3 && nextHeaderTail.slice(nextHeaderTail.length - 3) === "\r\n\r") pendingDelimiterBytes = 3
+          else if (nextHeaderTail.length >= 2 && nextHeaderTail.slice(nextHeaderTail.length - 2) === "\r\n") pendingDelimiterBytes = 2
+          else if (nextHeaderTail.length >= 1 && nextHeaderTail.charAt(nextHeaderTail.length - 1) === "\r") pendingDelimiterBytes = 1
+          if (headerBytes - pendingDelimiterBytes > LOCAL_API_MAX_HEADER_BYTES) return fail()
+          headerParts.push(text)
+          headerChars += text.length
+          headerTail = nextHeaderTail
+          return { state: "incomplete" }
+        }
+
+        var offset = (headerChars - headerTail.length) + delimiter
+        var headerText
+        if (offset <= headerChars) {
+          headerText = headerParts.join("").slice(0, offset)
+        } else {
+          headerText = headerParts.join("") + text.slice(0, offset - headerChars)
+        }
+        if (utf8ByteLength(headerText, 0) > LOCAL_API_MAX_HEADER_BYTES) return fail()
+        headerParts = []
+        headerChars = 0
+        headerBytes = 0
+        headerTail = ""
+        if (!parseHeaders(headerText)) return fail()
+
+        var bodyText = scan.slice(delimiter + 4)
+        pos = text.length - bodyText.length
+        if (state === "content-length" && remaining === 0) return complete()
+      } else if (state === "content-length") {
+        if (remaining === 0) return complete()
+        if (pos >= text.length) return { state: "incomplete" }
+        var consumed = consumeUtf8Bytes(text, pos, remaining)
+        if (consumed.split) return fail()
+        if (consumed.next > pos) outParts.push(text.slice(pos, consumed.next))
+        remaining -= consumed.bytes
+        pos = consumed.next
+        if (remaining === 0) return complete()
+        return { state: "incomplete" }
+      } else if (state === "chunk-size") {
+        var sizeLineResult = readLine(text, pos)
+        if (!sizeLineResult.ok) {
+          if (sizeLineResult.incomplete) return { state: "incomplete" }
+          return fail()
+        }
+        pos = sizeLineResult.next
+        var semi = sizeLineResult.line.indexOf(";")
+        var hex = (semi === -1 ? sizeLineResult.line : sizeLineResult.line.slice(0, semi)).trim()
+        if (!/^[0-9a-fA-F]+$/.test(hex)) return fail()
+        var size = parseInt(hex, 16)
+        if (!isFinite(size) || size < 0) return fail()
+        if (size === 0) {
+          trailerBytes = 0
+          state = "trailers"
+        } else {
+          totalChunkBytes += size
+          if (totalChunkBytes > LOCAL_API_MAX_BODY_BYTES) return fail()
+          chunkRemaining = size
+          crlfState = 0
+          state = "chunk-data"
+        }
+      } else if (state === "chunk-data") {
+        if (chunkRemaining === 0) {
+          crlfState = 0
+          state = "chunk-crlf"
+          continue
+        }
+        if (pos >= text.length) return { state: "incomplete" }
+        var chunkConsumed = consumeUtf8Bytes(text, pos, chunkRemaining)
+        if (chunkConsumed.split) return fail()
+        if (chunkConsumed.next > pos) outParts.push(text.slice(pos, chunkConsumed.next))
+        pos = chunkConsumed.next
+        chunkRemaining -= chunkConsumed.bytes
+        if (chunkRemaining > 0) return { state: "incomplete" }
+        crlfState = 0
+        state = "chunk-crlf"
+        continue
+      } else if (state === "chunk-crlf") {
+        if (pos >= text.length) return { state: "incomplete" }
+        if (crlfState === 0) {
+          if (text.charAt(pos) !== "\r") return fail()
+          crlfState = 1
+          pos += 1
+        } else {
+          if (text.charAt(pos) !== "\n") return fail()
+          crlfState = 0
+          pos += 1
+          lineBuf = ""
+          lineCR = false
+          state = "chunk-size"
+        }
+      } else if (state === "trailers") {
+        var trailerResult = readLine(text, pos)
+        if (!trailerResult.ok) {
+          if (trailerResult.incomplete) return { state: "incomplete" }
+          return fail()
+        }
+        pos = trailerResult.next
+        if (trailerResult.line === "") return complete()
+        var trailerColon = trailerResult.line.indexOf(":")
+        if (trailerColon <= 0) return fail()
+        var trailerName = trailerResult.line.slice(0, trailerColon)
+        if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(trailerName)) return fail()
+        trailerBytes += utf8ByteLength(trailerResult.line, 0) + 2
+        if (trailerBytes > LOCAL_API_MAX_HEADER_BYTES) return fail()
+      } else {
+        return final || fail()
+      }
+    }
+  }
+
+  return { feed: feed }
+}
+
+function parseLocalApiHttpResponse(raw) {
+  var parser = createLocalApiHttpParser()
+  return parser.feed(String(raw || ""))
+}
+
 // message is the IPC status() text, so it stays English.
 function parseStatus(raw, tr) {
   var text = String(raw || "").trim()
@@ -473,6 +824,10 @@ if (typeof module !== "undefined") {
     mullvadCountryOptions: mullvadCountryOptions,
     parseStatus: parseStatus,
     parseAccounts: parseAccounts,
-    bridgePeers: bridgePeers
+    bridgePeers: bridgePeers,
+    statusLocalApiPath: statusLocalApiPath,
+    statusLocalApiRequest: statusLocalApiRequest,
+    createLocalApiHttpParser: createLocalApiHttpParser,
+    parseLocalApiHttpResponse: parseLocalApiHttpResponse
   }
 }
