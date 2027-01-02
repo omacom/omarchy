@@ -281,17 +281,19 @@ Item {
             horizontalAlignment: Text.AlignHCenter
           }
 
-          // Render every QR module as an integer-sized native rectangle. This
-          // stays crisp and avoids temporary images and file-cache races. Only
-          // the dark modules paint, so the white canvas can keep its rounded
-          // corners; the spec quiet zone baked into the matrix keeps the code
-          // itself clear of them.
+          // Render every QR module as a native rectangle a whole number of
+          // physical pixels wide, starting on one. This stays crisp and avoids
+          // temporary images and file-cache races. Only the dark modules paint,
+          // so the white canvas can keep its rounded corners; the spec quiet
+          // zone baked into the matrix keeps the code itself clear of them.
           BorderSurface {
             id: qrCanvas
             shadowSection: "popups"
-            readonly property int moduleSize: root.qrSize > 0
-              ? Math.max(4, Math.floor(Style.space(240) / root.qrSize))
+            readonly property real pixelScale: PixelGrid.scaleFor(qrCanvas)
+            readonly property real moduleSize: root.qrSize > 0
+              ? Math.floor(Math.max(4, Math.floor(Style.space(240) / root.qrSize)) * pixelScale) / pixelScale
               : 0
+            readonly property point position: PixelGrid.positionOf(qrCanvas)
 
             visible: root.showingQr
             Layout.preferredWidth: root.qrSize * moduleSize
@@ -301,7 +303,8 @@ Item {
             Layout.alignment: Qt.AlignHCenter
 
             Grid {
-              anchors.fill: parent
+              x: PixelGrid.start(qrCanvas.position.x, qrCanvas.pixelScale) - qrCanvas.position.x
+              y: PixelGrid.start(qrCanvas.position.y, qrCanvas.pixelScale) - qrCanvas.position.y
               columns: root.qrSize
               // A mirrored QR code does not scan: modules stay left to right
               // in right-to-left languages too.

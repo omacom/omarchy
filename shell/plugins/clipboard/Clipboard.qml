@@ -798,7 +798,7 @@ Item {
               property var activeRow: displayModel.count > 0 && root.selectedIndex >= 0 && root.selectedIndex < displayModel.count ? displayModel.get(root.selectedIndex) : null
               readonly property bool hasPreviewImage: activeRow !== null && activeRow.previewImage.length > 0
 
-              Rectangle {
+              HairLine {
                 visible: displayModel.count > 0
                 anchors.left: parent.left
                 anchors.top: parent.top

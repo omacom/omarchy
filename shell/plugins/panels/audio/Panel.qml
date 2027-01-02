@@ -1076,7 +1076,8 @@ Panel {
 
                 // Level meter: a hairline under the track, behind the knob, so
                 // it reads as part of the slider rather than a second one.
-                Rectangle {
+                HairLine {
+                  id: levelTrack
                   visible: root.inputLevelShown
                   z: -1
                   x: inputSlider.knobSize / 2
@@ -1086,8 +1087,10 @@ Panel {
                   color: Util.alpha(root.bar.foreground, 0.18)
 
                   Rectangle {
-                    height: parent.height
-                    width: parent.width * Math.max(0, Math.min(1, inputPeakMonitor.peak))
+                    x: levelTrack.drawn.x
+                    y: levelTrack.drawn.y
+                    height: levelTrack.drawn.height
+                    width: levelTrack.drawn.width * Math.max(0, Math.min(1, inputPeakMonitor.peak))
                     color: root.bar.foreground
                     Behavior on width { NumberAnimation { duration: Style.duration(70) } }
                   }

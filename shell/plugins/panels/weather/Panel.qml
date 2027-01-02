@@ -895,7 +895,7 @@ Panel {
       }
 
       // ---- Divider between current conditions and forecast.
-      Rectangle {
+      HairLine {
         visible: root.forecastDays.length > 0
         width: parent.width
         height: Style.spacing.hairline

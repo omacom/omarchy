@@ -8,6 +8,8 @@ import "../Commons/BorderGeometry.js" as Geometry
 Item {
   id: root
 
+  antialiasing: true
+
   // Own these properties rather than aliasing the backing Rectangle: bindings
   // such as radius: parent.radius must resolve in the caller's item context.
   property color color: "white"
@@ -27,21 +29,43 @@ Item {
   readonly property bool drawsShape: customCorners || !!fillGradient
   // Like a native Rectangle, a translucent border doesn't show the fill. An
   // opaque one covers it, which leaves no seam between the two, and an
-  // invisible one isn't there.
-  readonly property real fillInset: border.color.a > 0 && border.color.a < 1 ? border.width : 0
+  // invisible one isn't there. The fill starts where the drawn border ends.
+  readonly property real drawnBorderWidth: Geometry.gridWidth(border.width, gridScale)
+  readonly property real fillInset: border.color.a > 0 && border.color.a < 1 ? drawnBorderWidth : 0
+
+  // Where the surface is drawn, in its own coordinates. At a fractional scale
+  // most items start or end partway into a physical pixel, which would split a
+  // border's line over two on some sides, and a clip around the item would cut
+  // one of them off. A bordered surface is drawn out to whole pixels instead,
+  // while its layout stays put.
+  property bool drawsBorder: border.width > 0
+  readonly property real gridScale: drawsBorder ? PixelGrid.scaleFor(root) : 1
+  readonly property rect drawn: {
+    if (gridScale === 1) return Qt.rect(0, 0, width, height)
+    var at = PixelGrid.positionOf(root)
+    var x = PixelGrid.start(at.x, gridScale), y = PixelGrid.start(at.y, gridScale)
+    return Qt.rect(x - at.x, y - at.y,
+      PixelGrid.end(at.x + width, x, gridScale) - x, PixelGrid.end(at.y + height, y, gridScale) - y)
+  }
 
   Rectangle {
-    anchors.fill: parent
+    x: root.drawn.x
+    y: root.drawn.y
+    width: root.drawn.width
+    height: root.drawn.height
     visible: !root.drawsShape
     color: root.color
     radius: root.radius
     border.color: root.border.color
     border.width: root.border.width
-    antialiasing: true
+    antialiasing: root.antialiasing
   }
 
   Loader {
-    anchors.fill: parent
+    x: root.drawn.x
+    y: root.drawn.y
+    width: root.drawn.width
+    height: root.drawn.height
     active: root.drawsShape
     sourceComponent: Item {
       Shape {
@@ -49,7 +73,7 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         LinearGradient {
           id: gradient
-          readonly property var ends: Geometry.gradientEndpoints(root.width, root.height, root.fillGradient?.angle ?? 0)
+          readonly property var ends: Geometry.gradientEndpoints(root.drawn.width, root.drawn.height, root.fillGradient?.angle ?? 0)
           x1: ends.x1
           y1: ends.y1
           x2: ends.x2
@@ -71,7 +95,7 @@ Item {
           strokeWidth: 0
           fillColor: root.color
           fillGradient: root.fillGradient ? gradient : null
-          PathSvg { path: Geometry.surfacePath(root.width, root.height, root.effectiveRadius, root.roundingPower, root.fillInset) }
+          PathSvg { path: Geometry.surfacePath(root.drawn.width, root.drawn.height, root.effectiveRadius, root.roundingPower, root.fillInset) }
         }
       }
 
@@ -81,7 +105,7 @@ Item {
         sourceComponent: BorderOverlay {
           radius: root.effectiveRadius
           roundingPower: root.roundingPower
-          borderSpec: ({ color: root.border.color, widths: Geometry.parseWidthSpec(root.border.width, 0) })
+          borderSpec: ({ color: root.border.color, widths: Geometry.parseWidthSpec(root.drawnBorderWidth, 0) })
         }
       }
     }

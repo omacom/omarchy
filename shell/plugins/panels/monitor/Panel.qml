@@ -1561,6 +1561,12 @@ Panel {
     }
   }
 
+  // Looks as a plain Rectangle does, with its border on whole pixels.
+  component MapCard: CornerRectangle {
+    roundingPower: 2
+    antialiasing: radius > 0
+  }
+
   // The displays drawn where they sit, at their relative sizes. Drag one
   // against another's side to move it there; it lines up with that display's
   // start, center or end when dropped near one. Clicking one shows it above.
@@ -1606,7 +1612,7 @@ Panel {
     Repeater {
       model: root.shownRects
 
-      Rectangle {
+      MapCard {
         id: screenRect
         required property var modelData
 
@@ -1631,9 +1637,10 @@ Panel {
 
         // The fill is translucent, so back it with the panel's own surface
         // to keep the cards behind from showing through.
-        Rectangle {
+        MapCard {
           anchors.fill: parent
           z: -1
+          drawsBorder: true
           radius: parent.radius
           color: Commons.Color.popups.background
         }
@@ -1642,7 +1649,7 @@ Panel {
         Repeater {
           model: root.mirroredBy[screenRect.modelData.name] || []
 
-          Rectangle {
+          MapCard {
             required property int index
             x: (index + 1) * map.stackStep
             y: -(index + 1) * map.stackStep
@@ -1654,8 +1661,9 @@ Panel {
             border.width: 1
             border.color: Qt.darker(root.bar.foreground, 1.6)
 
-            Rectangle {
+            MapCard {
               anchors.fill: parent
+              drawsBorder: true
               radius: parent.radius
               color: Style.hoverFillFor(root.bar.foreground, Commons.Color.accent)
             }

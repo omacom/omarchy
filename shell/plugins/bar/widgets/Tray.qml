@@ -734,7 +734,7 @@ BarWidget {
           width: menuHeader.width
           implicitHeight: Style.space(11)
 
-          Rectangle {
+          HairLine {
             anchors.left: parent.left
             anchors.leftMargin: Style.space(10)
             anchors.right: parent.right
@@ -792,7 +792,7 @@ BarWidget {
               implicitHeight: hiddenRow ? 0 : (modelData.isSeparator ? Style.space(11) : Style.space(30))
               opacity: modelData.enabled ? 1.0 : 0.45
 
-              Rectangle {
+              HairLine {
                 visible: menuRow.modelData.isSeparator
                 anchors.left: parent.left
                 anchors.leftMargin: Style.space(10)

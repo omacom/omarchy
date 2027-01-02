@@ -13,6 +13,7 @@ SurfaceShadow 1.0 SurfaceShadow.qml
 Button 1.0 Button.qml
 ButtonGroup 1.0 ButtonGroup.qml
 ConfirmDialog 1.0 ConfirmDialog.qml
+HairLine 1.0 HairLine.qml
 HeroButton 1.0 HeroButton.qml
 CursorSurface 1.0 CursorSurface.qml
 Dropdown 1.0 Dropdown.qml
