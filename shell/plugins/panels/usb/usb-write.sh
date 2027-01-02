@@ -63,6 +63,13 @@ if (( image_size > drive_size )); then
   exit 1
 fi
 
+# A zero-byte image (a failed download, say) would write nothing and then
+# "verify" against an empty readback, reporting success over the old contents.
+if (( image_size == 0 )); then
+  echo "FAIL empty-image"
+  exit 1
+fi
+
 # One writer across the desktop: the bar has one widget per monitor, so
 # lock the target drive and the single-write flag in the helper.
 # One writer per drive: a second invocation on the same device is refused
