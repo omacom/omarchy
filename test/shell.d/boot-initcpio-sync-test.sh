@@ -138,6 +138,39 @@ run_sync --pacman-hook >/dev/null
 (( $(rebuild_count) == 8 )) || fail "editing a boot splash file must trigger rebuild"
 pass "boot splash files trigger rebuild"
 
+# An incomplete digest must never replace a known good record.
+saved=$(<"$state")
+for tool in sort readlink sha256sum; do
+  ln -s /usr/bin/false "$bin_dir/$tool"
+  if PATH="$bin_dir:$PATH" run_sync --record; then
+    fail "recording must fail when $tool fails"
+  fi
+  rm "$bin_dir/$tool"
+  [[ $(<"$state") == "$saved" ]] || fail "$tool failure must preserve the previous record"
+done
+# Fail only one input at a time, leaving the final pipeline checksum intact.
+cat >"$bin_dir/sha256sum" <<'SH'
+#!/bin/bash
+[[ /dev/stdin -ef $FAIL_INPUT ]] && exit 1
+exec /usr/bin/sha256sum "$@"
+SH
+chmod +x "$bin_dir/sha256sum"
+for input in "$root/etc/initcpio/hooks/omarchy-restore" "$linked_target"; do
+  for action in --record --pacman-hook; do
+    if FAIL_INPUT="$input" PATH="$bin_dir:$PATH" run_sync "$action"; then
+      fail "$action must fail when hashing $input fails"
+    fi
+    [[ $(<"$state") == "$saved" ]] || fail "$action must preserve the previous record on input failure"
+    (( $(rebuild_count) == 8 )) || fail "$action must not rebuild on input failure"
+  done
+done
+rm "$bin_dir/sha256sum"
+mkdir "$root/var/lib/omarchy/dir"
+if OMARCHY_INITCPIO_STATE="$root/var/lib/omarchy/dir" run_sync --record 2>/dev/null; then
+  fail "a directory cannot hold the state in place of a file"
+fi
+pass "record refuses incomplete hashes and invalid destinations"
+
 # 11. No installed kernels skips cleanly even if inputs differ.
 rm -rf "$root/usr/lib/modules/7.3.6-1-omarchy"
 printf 'COMPRESSION="gzip"\n' >"$linked_target"

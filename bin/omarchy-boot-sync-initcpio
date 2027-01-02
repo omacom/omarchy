@@ -30,7 +30,7 @@ REBUILD_CMD=${OMARCHY_INITCPIO_REBUILD_CMD:-omarchy-boot-rebuild}
 # resulting digest.
 compute_hash() {
   local -a paths=()
-  local pattern path rel digest content_digest
+  local pattern path rel digest content_digest target
   local shopt_nullglob
   shopt_nullglob=$(shopt -p nullglob || true)
   shopt -s nullglob
@@ -54,21 +54,23 @@ compute_hash() {
 
   {
     if ((${#paths[@]})); then
-      while IFS= read -r -d '' path; do
-        rel=${path#"$ROOT/"}
-        if [[ -L $path ]]; then
-          if [[ -f $path ]]; then
-            content_digest=$(sha256sum <"$path")
-            content_digest=${content_digest%% *}
+      printf '%s\0' "${paths[@]}" | LC_ALL=C sort -z |
+        while IFS= read -r -d '' path; do
+          rel=${path#"$ROOT/"}
+          if [[ -L $path ]]; then
+            if [[ -f $path ]]; then
+              content_digest=$(sha256sum <"$path") || return 1
+              content_digest=${content_digest%% *}
+            else
+              content_digest="dangling"
+            fi
+            target=$(readlink "$path") || return 1
+            digest=$(printf 'link\0%s\0%s' "$target" "$content_digest" | sha256sum) || return 1
           else
-            content_digest="dangling"
+            digest=$(sha256sum <"$path") || return 1
           fi
-          digest=$(printf 'link\0%s\0%s' "$(readlink "$path")" "$content_digest" | sha256sum)
-        else
-          digest=$(sha256sum <"$path")
-        fi
-        printf '%s  %s\n' "${digest%% *}" "$rel"
-      done < <(printf '%s\0' "${paths[@]}" | LC_ALL=C sort -z)
+          printf '%s  %s\n' "${digest%% *}" "$rel"
+        done
     fi
   } | sha256sum | awk '{print $1}'
 }
@@ -88,7 +90,10 @@ write_state() {
   tmp=$(mktemp "$dir/.initcpio.sha256.XXXXXX")
   printf '%s\n' "$hash" >"$tmp"
   chmod 0644 "$tmp"
-  mv -f "$tmp" "$STATE"
+  if ! mv -fT "$tmp" "$STATE"; then
+    rm -f "$tmp"
+    return 1
+  fi
 }
 
 case ${1:-} in
