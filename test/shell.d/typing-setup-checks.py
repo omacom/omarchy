@@ -45,6 +45,14 @@ class TypingSetupTest(unittest.TestCase):
     self.assertNotIn("us:intl", catalog)
     self.assertLess(len(catalog), 60)
 
+  def test_installed_engines_remain_selectable_after_deselection(self):
+    methods = [["keyboard-us", "English"], ["custom", "Custom IM"], ["mozc", "Mozc"]]
+    with patch.object(typing.setup, "available_methods", return_value=methods):
+      catalog, _ = typing.input_catalog([["keyboard-us", ""]])
+    self.assertEqual(catalog["custom"], "Custom IM")
+    self.assertNotIn("keyboard-us", catalog)
+    self.assertEqual(catalog["mozc"], typing.setup.PRESETS["mozc"]["label"])
+
   def test_readding_input_keeps_its_original_override(self):
     self.assertEqual(typing.input_items([["keyboard-us", ""]], ["mozc"], {"mozc": "jp"}),
                      [["keyboard-us", ""], ["mozc", "jp"]])

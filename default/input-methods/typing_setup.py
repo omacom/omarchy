@@ -84,7 +84,7 @@ def choose(title, catalog, selected, kind, overrides=None):
 def input_catalog(items):
   available = {item[0]: item[1] for item in setup.available_methods()}
   catalog = {key: preset["label"] for key, preset in setup.PRESETS.items() if key != "none"}
-  for name, layout in items:
+  for name in dict(items) | available:
     if not name.startswith("keyboard-"):
       catalog.setdefault(name, available.get(name, name))
   return catalog, available
