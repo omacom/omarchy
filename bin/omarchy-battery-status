@@ -86,15 +86,21 @@ elif microamps=$(read_sysfs_number "$battery_path/current_now") && microvolts=$(
   power_rate_raw=$(awk -v microamps="$microamps" -v microvolts="$microvolts" 'BEGIN { print microamps * microvolts / 1000000000000 }')
 fi
 
+state=$(awk '/state/ { print $2; exit }' <<<"$battery_info")
+# A negative live sysfs reading means net power is leaving the battery even if
+# UPower's state has not caught up or firmware left the charging flag set.
+if [[ $state == "charging" ]] && awk -v rate="${power_rate_raw:-0}" 'BEGIN { exit !(rate < -0.2) }'; then
+  state="discharging"
+fi
+
 # Some kernels sign power_now by direction (negative while discharging on
-# Apple Silicon); the state field already says which way it flows.
+# Apple Silicon and Qualcomm); the state field already says which way it flows.
 power_rate=$(awk -v rate="${power_rate_raw:-0}" 'BEGIN {
   if (rate < 0) rate = -rate
   rounded = sprintf("%.1f", rate)
   sub(/\.0$/, "", rounded)
   print rounded
 }')
-state=$(awk '/state/ { print $2; exit }' <<<"$battery_info")
 upower_threshold_start=$(awk '/charge-start-threshold:/ { gsub(/%/, "", $2); print int($2); exit }' <<<"$battery_info")
 upower_threshold_end=$(awk '/charge-end-threshold:/ { gsub(/%/, "", $2); print int($2); exit }' <<<"$battery_info")
 upower_threshold_enabled=$(awk '/charge-threshold-enabled:/ { print tolower($2); exit }' <<<"$battery_info")
