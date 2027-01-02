@@ -816,7 +816,7 @@ func TestPathOverridesHonoredConsistently(t *testing.T) {
 	// Override omarchy-theme-color to return a custom accent.
 	writeStub(t, stubDir, "omarchy-theme-color", `printf 'background\t#223344\nforeground\t#ddeeff\naccent\t#abcdef\nmode\tlight\n'`)
 	t.Setenv("HOME", home)
-	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+"/usr/bin:/bin")
+	t.Setenv("PATH", stubDir)
 
 	var oscOut bytes.Buffer
 	if err := cmdOSC([]string{colorsPath}, cmdIO{stdout: &oscOut, stderr: io.Discard}); err != nil {
