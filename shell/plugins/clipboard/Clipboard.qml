@@ -155,12 +155,14 @@ Item {
   }
 
   // Text goes over stdin as JSON so it stays out of argv and keeps its NUL bytes.
+  // A rich text entry goes back with its HTML, so its echo keeps the links.
   function persistEntry(entry) {
     var isText = entry.type === "text"
+    var isRich = isText && typeof entry.html === "string"
     root.expectingPersistedKey = ClipboardHistory.entryKey(entry)
-    persistProc.payload = isText ? JSON.stringify(entry.text) : ""
+    persistProc.payload = isText ? JSON.stringify(isRich ? { text: entry.text, html: entry.html } : entry.text) : ""
     persistProc.stdinEnabled = isText
-    persistProc.command = isText ? [root.persistScript, "text"] : [root.persistScript, "image", entry.mime, entry.path]
+    persistProc.command = isText ? [root.persistScript, isRich ? "rich" : "text"] : [root.persistScript, "image", entry.mime, entry.path]
     persistProc.running = true
   }
 

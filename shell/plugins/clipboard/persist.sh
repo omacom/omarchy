@@ -16,6 +16,10 @@ text)
   clipboard_empty || exit 2
   jq -rj '.' | wl-copy --type text/plain >/dev/null 2>&1
   ;;
+rich)
+  clipboard_empty || exit 2
+  omarchy-clipboard-copy-rich >/dev/null 2>&1
+  ;;
 image)
   mime=${2:-}
   path=${3:-}
