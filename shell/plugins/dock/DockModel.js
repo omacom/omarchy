@@ -154,6 +154,14 @@ function standInKey(key, categories, pinned) {
   return key
 }
 
+// Whether a divider goes before the slot at index: where pinned apps meet those
+// only in the dock because they run. That can be in more than one place, as an
+// app pinned from its menu goes to the end, after the others running.
+function dividedAt(items, index) {
+  var list = items || []
+  return index > 0 && index < list.length && list[index].pinned !== list[index - 1].pinned
+}
+
 // Pinned apps come first, in pin order, whether or not they run. Running apps
 // that are not pinned follow in the order their first window appeared. Each
 // window is { key, hasEntry, workspaceId, ... } where key is the desktop id of
@@ -303,6 +311,7 @@ if (typeof module !== "undefined") {
     webAppEntryId: webAppEntryId,
     iconCandidates: iconCandidates,
     standInKey: standInKey,
+    dividedAt: dividedAt,
     buildItems: buildItems,
     orderItems: orderItems,
     orderKeepsPins: orderKeepsPins,

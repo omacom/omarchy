@@ -61,6 +61,14 @@ assertDeepEqual(
   'dock lists pinned apps first, then running apps grouped by app, leaving out helpers and special workspaces'
 )
 
+const divided = pins => {
+  const slots = [...pins].map(pin => ({ pinned: pin === 'p' }))
+  return slots.map((_, index) => index).filter(index => dock.dividedAt(slots, index))
+}
+assertDeepEqual(divided('pprr'), [2], 'dock divides pinned apps from those only running')
+assertDeepEqual(divided('pp').concat(divided('rr')), [], 'dock has no divider without both kinds')
+assertDeepEqual(divided('prp'), [1, 2], 'dock keeps its dividers when a running app is pinned at the end')
+
 assert(!dock.isDockWindow(app('foot', 6, { workspaceId: 0 })), 'dock leaves out windows without a regular workspace')
 assert(
   dock.isDockWindow(app('xeyes', 7, { hasEntry: false, workspaceId: -99, minimized: true })),

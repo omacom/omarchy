@@ -862,6 +862,20 @@ PanelWindow {
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
     }
 
+    // Sets the pinned apps apart from those that are only running. Out of the
+    // way while a drag moves the slots around it.
+    Rectangle {
+      visible: !!window.dock && !window.dragging && window.insertIndex < 0 && DockModel.dividedAt(window.dock.items, appSlot.index)
+      x: window.leftInset + (window.vertical ? (window.slotSize - width) / 2 : 0)
+      y: window.topInset + (window.vertical ? 0 : (window.slotSize - height) / 2)
+      width: window.vertical ? Math.round(window.iconSize * 0.7) : 1
+      height: window.vertical ? 1 : Math.round(window.iconSize * 0.7)
+      color: Commons.Color.bar.text
+      opacity: 0.35
+
+      Behavior on color { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+    }
+
     // With animations off it holds still rather than spinning through
     // zero-length steps.
     SequentialAnimation {
