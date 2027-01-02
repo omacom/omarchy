@@ -429,8 +429,14 @@ printf '5000000\n' >"$fake/sys/class/power_supply/CMB0/charge_full_design"
 expect "a charge-based battery gets its health" "pass: 80%, discharging, health 90%" "$(outcome battery)"
 rm "$fake/sys/class/power_supply/CMB0/status"
 expect "an unreadable battery status reads as unknown" "pass: 80%, unknown, health 90%" "$(outcome battery)"
-rm -r "$fake/sys/class/power_supply/CMB0"
 make_laptop
+printf '0\n' >"$fake/sys/class/power_supply/CMB0/present"
+expect "an explicitly absent battery does not count" "fail: the laptop reports no battery" "$(outcome battery)"
+rm "$fake/sys/class/power_supply/CMB0/present"
+expect "a battery without a present attribute reports its charge" "pass: 80%, unknown, health 90%" "$(outcome battery)"
+printf 'Device\n' >"$fake/sys/class/power_supply/CMB0/scope"
+expect "a peripheral without a present attribute does not count" "fail: the laptop reports no battery" "$(outcome battery)"
+rm -r "$fake/sys/class/power_supply/CMB0"
 expect "a laptop that reports no battery fails" "fail: the laptop reports no battery" "$(outcome battery)"
 
 # Panel and touchpad, on a laptop.

@@ -9,6 +9,10 @@ trap 'rm -rf "$test_tmp"' EXIT
 mkdir -p "$test_tmp/macsmc-ac" "$test_tmp/CMB0"
 printf 'Mains\n' >"$test_tmp/macsmc-ac/type"
 printf 'Battery\n' >"$test_tmp/CMB0/type"
+
+OMARCHY_POWER_SUPPLY_PATH="$test_tmp" "$ROOT/bin/omarchy-battery-present" || fail "a battery without a present attribute still counts"
+pass "battery presence accepts a missing present attribute"
+
 printf '1\n' >"$test_tmp/CMB0/present"
 
 OMARCHY_POWER_SUPPLY_PATH="$test_tmp" "$ROOT/bin/omarchy-battery-present" || fail "battery presence accepts non-BAT native paths"

@@ -707,7 +707,8 @@ check_graphics() {
 system_battery() {
   local battery
   for battery in "$sys"/class/power_supply/*; do
-    [[ $(read_file "$battery/present") == "1" && $(read_file "$battery/type") == "Battery" ]] || continue
+    [[ $(read_file "$battery/type") == "Battery" ]] || continue
+    [[ -e $battery/present && $(read_file "$battery/present") != "1" ]] && continue
     [[ $(read_file "$battery/scope") == "Device" ]] && continue
     echo "$battery"
     return 0
