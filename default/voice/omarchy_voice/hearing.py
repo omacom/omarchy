@@ -10,6 +10,7 @@ import re
 import threading
 
 from .client import VoiceEndpoint
+from .language import is_local_stop_phrase
 
 LIBRARY = Path("/usr/lib/omarchy-speech/libomarchy-speech.so")
 MODELS = Path("/usr/share/omarchy-speech")
@@ -21,8 +22,26 @@ _UNFINISHED_RE = re.compile(
   r"(?:[,…-]|\b(?:an?|the|and|or|but|so|because|if|when|while|than|that|which|who|of|to|in|on|at|for|from|with|by|as|into|about"
   r"|i|we|they|he|she|my|your|our|their|his|its|is|are|was|were|um|uh)[.…]*)\s*$", re.IGNORECASE,
 )
-# In the other languages, one that is cut off often has no mark at its end.
-_FINISHED_RE = re.compile(r"""[.!?。！？؟;]["'”»」』)]*$""")
+# Spanish connectors and open leads that mean the speaker paused mid-thought even with a period.
+_UNFINISHED_ES_RE = re.compile(
+  r"\b(?:que|y|e|o|u|de|del|al|a|en|con|por|para|sin|pero|porque|si|como|cuando|donde|mientras"
+  r"|el|la|los|las|un|unos|unas|mi|mis|tu|tus|su|sus|diciendo)\.$", re.IGNORECASE,
+)
+
+
+def looks_complete(words: str, language: str = "en") -> bool:
+  text = words.strip()
+  if not text:
+    return True
+  sentence = text.rstrip("\"'”»」』)")
+  if sentence.endswith(("..", "…")):
+    return False
+  base = language.split("-")[0].lower()
+  if base == "en":
+    return not _UNFINISHED_RE.search(text)
+  if base == "es" and _UNFINISHED_ES_RE.search(sentence):
+    return is_local_stop_phrase(base, text)
+  return bool(sentence) and sentence[-1] in ".!?。！？؟;"
 
 
 def available() -> bool:
@@ -72,7 +91,7 @@ class Hearing:
     if self._complete is None:
       try:
         words = self.transcribe(pcm_s16)
-        self._complete = bool(not _UNFINISHED_RE.search(words) if self.language == "en" else _FINISHED_RE.search(words))
+        self._complete = looks_complete(words, self.language)
       except RuntimeError:  # the turn itself will tell
         self._complete = True
     return self._complete

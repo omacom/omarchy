@@ -1306,6 +1306,22 @@ with patch.object(ear, "transcribe", side_effect=("Öffne den", "Mach das Licht 
   ear._complete = None
   assert ear.turn_complete(b"")
 
+for language, complete, phrases in (
+  ("es", False, ("Necesito que...", "Necesito que.", "Manda un mensaje a mi hermano diciendo que.", "«Dile que.»",
+                 "Quiero abrir el.", "Pon la música para.", "Hola...", "Hola…", "Abre el navegador y", "Abre el navegador y.")),
+  ("es", True, tuple(word.capitalize() + "." for word in voice_phrase("es", "voice.stopPhrases").split("|"))),
+  ("es", True, ("Sube el volumen al 50%.", "¿Qué hora es?", "Silencio por favor.", "¡Perfecto!", "¿Vas a EE.UU.?",
+                "No quiero.", "Eso creo.", "Solo una.", "")),
+  ("en", False, ("Wait...", "Wait…")),
+  ("en", True, ("Turn off the lights.", "")),
+  ("de", False, ("«Hallo...»",)),
+):
+  for phrase in phrases:
+    ear = hearing.Hearing()
+    ear.language = language
+    with patch.object(ear, "transcribe", return_value=phrase):
+      assert ear.turn_complete(b"") is complete, (language, phrase)
+
 # --- Concurrent background LLM task while user keeps issuing local commands ---
 class ConcurrentBrain:
   name = "router:test->local:qwen4+agent:codex"
@@ -3668,4 +3684,3 @@ if "$ROOT/bin/omarchy-voice" language xx; then
 fi
 "$ROOT/bin/omarchy-voice" language auto
 pass "Omi follows the desktop language with an English fallback and saves an explicit override"
-
