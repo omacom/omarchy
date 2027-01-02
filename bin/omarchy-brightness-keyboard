@@ -35,6 +35,14 @@ if [[ $direction == "off" || $direction == "restore" ]]; then
   flock "$lock_fd" || exit 1
 fi
 
+# Follow the keyboard blanking cycle on J293. Test for the device first
+# so other laptops never invoke PolicyKit on lock or wake.
+touchbar_power() {
+  [[ -e /sys/class/backlight/228600000.dsi.0/bl_power ]] || return 0
+  [[ -f /usr/share/polkit-1/actions/org.omarchy.brightness-touchbar.policy ]] || return 0
+  pkexec --disable-internal-agent /usr/bin/omarchy-brightness-touchbar "$1" || true
+}
+
 if [[ $direction == "off" ]]; then
   if [[ ! -s $saved ]]; then
     level="$(brightnessctl -d "$device" get)"
@@ -43,7 +51,9 @@ if [[ $direction == "off" ]]; then
     fi
   fi
   # Never blank a level there is no record of to restore.
-  [[ -s $saved ]] && brightnessctl -d "$device" set 0 >/dev/null
+  if [[ -s $saved ]] && brightnessctl -d "$device" set 0 >/dev/null; then
+    touchbar_power off
+  fi
   exit 0
 elif [[ $direction == "restore" ]]; then
   if [[ -f $saved ]]; then
@@ -52,6 +62,7 @@ elif [[ $direction == "restore" ]]; then
       rm -f "$saved"
     fi
   fi
+  touchbar_power restore
   exit 0
 fi
 
