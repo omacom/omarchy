@@ -41,6 +41,38 @@ if [[ ! -e $default_config_file ]]; then
   exit 1
 fi
 
+# Whether dots saves this config. mise answers that only for a file that exists,
+# so look for a deleted one in the dots list. A failed lookup must not look like
+# an untracked file: it counts as saved.
+dots_saves_config() {
+  local path="${user_config_file/#$HOME/\~}" tracked entries entry include
+
+  if [[ -f $user_config_file ]]; then
+    tracked=$(mise --cd "$HOME" dot files "$user_config_file" --tracked --json 2>/dev/null) || return 0
+    [[ $tracked != "[]" ]]
+  else
+    entries=$(set -o pipefail
+      { mise --cd "$HOME" dot paths --json && mise --cd "$HOME" dot --local paths --json; } 2>/dev/null |
+        jq -r '.entries[] | [.path] + (.include // ["*"] | .[] | [.]) | @tsv') || return 0
+    while IFS=$'\t' read -r entry include; do
+      # shellcheck disable=SC2053 # include is a pattern
+      if [[ $path == "$entry" || ( $path == "$entry"/* && ${path##*/} == $include ) ]]; then
+        return 0
+      fi
+    done <<<"$entries"
+    return 1
+  fi
+}
+
+# Snapshot the config this replaces or brings back, so `omarchy dots diff` shows
+# it and `omarchy dots restore` can take it back. Only a config dots saves: one
+# it does not, like tmux, has nothing to snapshot.
+if [[ -z ${OMARCHY_DOTS_CAPTURED:-} ]] && omarchy-dots-enabled 2>/dev/null; then
+  if dots_saves_config; then
+    exec omarchy-dots-capture "omarchy refresh config $config_file" -- "$0" "$@"
+  fi
+fi
+
 mkdir -p "$(dirname "$user_config_file")"
 
 if [[ -f $user_config_file ]]; then

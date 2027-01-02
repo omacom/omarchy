@@ -19,9 +19,10 @@ Don't split a kind of tool between mise and packages, and don't add a mise decla
 
 - `etc/mise/conf.d/omarchy.toml` holds settings, such as keeping the version a running process uses when `mise up` upgrades it.
 - `omarchy update` runs `omarchy-update-mise` for the runtimes the user set up.
+- Omarchy dots keeps the history of the user's configs in mise's dotfile history, and shares it on request. `omarchy dots enable` links `default/mise/dots.toml` into `~/.config/mise/conf.d/`, and the scripts call `mise dot` and `mise bootstrap`; see [`docs/dots.md`](../../docs/dots.md). It needs mise 2026.12.10 or newer, and declares no tools.
 
 Account switching for `claude`, `codex` and `grok` is Omarchy's own, not mise's: `omarchy-agent-account-dispatch` writes a dispatcher into `~/.local/state/omarchy/agent-accounts/bin` for each of them that is installed, running `omarchy-agent-account-exec`, and `default/bash/env-bootstrap` puts that directory first on PATH, so every session, script and editor runs as the selected subscription account. There is no dispatcher for a CLI that isn't installed: installing or removing an agent through Omarchy rewrites them, and one whose CLI was removed some other way takes itself away the next time it runs.
 
 ## Leave the user's config alone
 
-`~/.config/mise/config.toml` is the user's. Omarchy writes to it only when the user asks for a runtime from _Install > Development_, and a migration may hand a tool Omarchy no longer ships to it, so the tool keeps working as the user's own.
+`~/.config/mise/config.toml` is the user's. Omarchy writes to it only when the user asks for a runtime from _Install > Development_, and a migration may hand a tool Omarchy no longer ships to it, so the tool keeps working as the user's own. Omarchy dots adds only its link, `~/.config/mise/conf.d/omarchy-dots.toml`, and never writes `config.toml`; connecting a repository has mise record it in `config.local.toml`.

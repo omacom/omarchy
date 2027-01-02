@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# omarchy:summary=Start the watcher that saves dots edits as they happen
+# omarchy:hidden=true
+
+# Applies only Omarchy's own service, so other services the user's mise
+# configuration declares stay as they are. Never fails: without the watcher,
+# changes are still saved around Omarchy updates.
+
+if ! omarchy-dots-enabled || ! session=$(systemctl --user show-environment 2>/dev/null); then
+  exit 0
+fi
+
+# mise's config and state directories as an environment, NAME=value lines on
+# stdin, sets them.
+mise_dirs() {
+  local line config="" state="" xdg_config="$HOME/.config" xdg_state="$HOME/.local/state"
+
+  while IFS= read -r line; do
+    # systemd writes a value with a space or a special character as $'...', with
+    # backslash escapes. printf %b reads them all but \'.
+    if [[ $line == *"=$'"*"'" ]]; then
+      line=${line/"=$'"/=}
+      line=${line%"'"}
+      line=$(printf '%b' "${line//"\\'"/"'"}")
+    fi
+    case "$line" in
+      MISE_CONFIG_DIR=?*) config=${line#*=} ;;
+      MISE_STATE_DIR=?*) state=${line#*=} ;;
+      XDG_CONFIG_HOME=?*) xdg_config=${line#*=} ;;
+      XDG_STATE_HOME=?*) xdg_state=${line#*=} ;;
+    esac
+  done
+  printf '%s\n' "${config:-$xdg_config/mise}" "${state:-$xdg_state/mise}"
+}
+
+# The watcher runs with the session's environment, not this shell's. Where only
+# a shell's startup file moves mise's directories, it would watch the default
+# ones and save to a history the user never sees.
+if [[ $(mise_dirs <<<"$session") != "$(env | mise_dirs)" ]]; then
+  echo "Did not start the dots watcher: this shell moves mise's directories, but your session does not. Changes are still saved around Omarchy updates."
+  echo "To save edits as they happen, set MISE_CONFIG_DIR and MISE_STATE_DIR in ~/.config/environment.d/mise.conf, log in again, then run: omarchy dots enable"
+  exit 0
+fi
+
+if ! mise --cd "$HOME" bootstrap services apply mise-history --yes; then
+  echo "Could not start the dots watcher; changes are still saved around Omarchy updates. Retry with: omarchy dots enable"
+fi
+
+exit 0

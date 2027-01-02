@@ -23,6 +23,24 @@ The easiest way in is the Omarchy menu (`Super + Space`): _Setup > Keyboard > Ke
 
 If you end up making a lot of changes to tweak your own setup, it's a good idea to back up all these dotfiles. [Stow is a great way to do that](https://www.youtube.com/watch?v=NoFiYOqnC4o).
 
+### Going back to an earlier version
+
+Omarchy saves the history of these files, along with `~/.bashrc`, your terminal configs, `~/.config/omarchy/hooks`, and a few more, every time you change them. You keep editing them where they are; [mise](https://mise.jdx.dev/dotfiles.html) saves each version in the background.
+
+If an edit, an agent, or an update made a mess, go to _Setup > Dots > Restore File_, pick the file, and pick the version to go back to. Restoring saves the current version first, so you can change your mind again. _Setup > Dots > Last Change_ shows exactly what the last update or config reset changed in your files.
+
+From the terminal, that's `omarchy dots restore`, `omarchy dots diff`, and `omarchy dots log` to list the saved versions.
+
+### Using the same setup on several machines
+
+Your tweaks can follow you to another machine through a private Git repository. On the machine you've set up the way you like, go to _Setup > Dots > Push_ (or run `omarchy dots push`). The first time, it creates a private GitHub repository for you if you're signed in with `gh auth login`, or takes the URL of any private Git repository.
+
+On the other machine, go to _Setup > Dots > Pull_ (or run `omarchy dots pull <url>`) and give it the same repository. It lists the files it will write before changing anything. For each file that's different on this machine, you choose: use the repository's version, or keep this machine's. A kept version goes to your other machines the next time you push. A replaced version is saved first, so _Restore File_ brings it back if you change your mind. Pulling later works the same way: you see what's coming in, and choose for each file you changed on both machines. After that, push and pull whenever you want to bring the machines in line. Nothing is shared until you push.
+
+Each machine keeps its own `~/.config/hypr/monitors.lua`, since your laptop's screen layout has no business on your desktop. Keeping this machine's version of another file during a pull doesn't make it per-machine like that: your next push shares it.
+
+Every saved version is pushed, so keep secrets like API keys out of these files (`~/.bashrc` and your hooks are the usual culprits). Dots refuses to push a version that looks like it holds a token or key, and tells you which file and line. Removing a secret from a file doesn't remove it from earlier versions, so rotate it and clear that history first. When Omarchy creates the repository for you, it also runs `gh auth setup-git`, which makes `gh` your git credential helper for github.com. If you already manage your dotfiles with Stow, chezmoi, or yadm, Omarchy leaves dots off; turn them on anyway with `omarchy dots enable --force`, or off with `omarchy dots disable`.
+
 ### Resetting to the defaults
 
 If you make a mess of your configuration, there are three levels of undo, from mild to drastic:
@@ -33,7 +51,7 @@ If you make a mess of your configuration, there are three levels of undo, from m
 | All configs | `omarchy reinstall configs` | Resets every config to the default |
 | Configs and packages | `omarchy reinstall` | Reinstalls all the default Omarchy packages, puts you on the stable channel (edge on Apple Silicon), downgrades any packages that are too new, and resets all the configuration files |
 
-All three overwrite your own changes to the configs they reset, so copy anything you want to keep first.
+All three overwrite your own changes to the configs they reset. With dots on, Omarchy saves your version of the files dots tracks first (`omarchy dots status --verbose` lists them), and _Update > Config > Restore Previous_ takes one of those back. Other configs, like `~/.config/tmux/tmux.conf`, aren't saved, so copy any you changed before resetting. Without dots, copy anything you want to keep first.
 
 If the problem came from an update rather than your own edits, [roll back to a snapshot](48-system-snapshots.md) instead.
 
