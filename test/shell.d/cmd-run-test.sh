@@ -148,6 +148,18 @@ run_cmd() {
   return "$rc"
 }
 
+check_missing_title() {
+  local status=0
+  reset_logs
+  run_cmd --title "$@" 2>"$tmp/title.err" || status=$?
+  (( status == 2 )) && [[ ! -s $tmp/term.log ]] || fail "a missing title is a usage error" "$(<"$tmp/title.err")"
+  grep -q '^Usage: omarchy-cmd-run ' "$tmp/title.err" || fail "a missing title prints usage"
+}
+
+check_missing_title
+check_missing_title -- true
+pass "a missing title never opens a terminal"
+
 # 1. Silent command exiting 0 never opens a terminal, even if it spawns a detached background process.
 reset_logs
 run_cmd bash -c '(sleep 5 </dev/null >/dev/null 2>&1 &) ; exit 0'

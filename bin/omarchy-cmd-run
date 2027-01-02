@@ -670,6 +670,7 @@ def main(argv: list[str]) -> int:
             title = argv[3]
         return run_attach(sock_path, title)
 
+    usage = "Usage: omarchy-cmd-run [--title=<title>] [--] <command> [args...]"
     title = ""
     i = 0
     while i < len(argv):
@@ -680,18 +681,21 @@ def main(argv: list[str]) -> int:
         if arg.startswith("--title="):
             title = arg[len("--title=") :]
             i += 1
-        elif arg == "--title" and i + 1 < len(argv):
+        elif arg == "--title":
+            if i + 1 == len(argv) or argv[i + 1] == "--":
+                print(f"omarchy-cmd-run: --title requires a value\n{usage}", file=sys.stderr)
+                return 2
             title = argv[i + 1]
             i += 2
         elif arg in ("-h", "--help"):
-            print("Usage: omarchy-cmd-run [--title=<title>] [--] <command> [args...]")
+            print(usage)
             return 0
         else:
             break
 
     cmd = argv[i:]
     if not cmd:
-        sys.stderr.write("Usage: omarchy-cmd-run [--title=<title>] [--] <command> [args...]\n")
+        print(usage, file=sys.stderr)
         return 2
 
     if not title:
