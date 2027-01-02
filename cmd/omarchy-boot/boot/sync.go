@@ -1314,6 +1314,7 @@ func (s *Syncer) CmdSync() error {
 		}
 	}
 	_ = os.Remove(filepath.Join(s.Store, "splash.bmp"))
+	s.dropDeletedPins()
 
 	ns, err := s.namespace()
 	if err != nil {
@@ -1670,6 +1671,36 @@ func (s *Syncer) syncBootFilesystems() {
 	flush(s.Boot)
 	if s.ESP != s.Boot {
 		flush(s.ESP)
+	}
+}
+
+// dropDeletedPins drops the pins of snapshots snapper deleted. Snapper removes
+// only the files it wrote, so a pin stays behind, and with it the snapshot's
+// directory and the image it names. The highest-numbered directory stays, as
+// snapper keeps it to never use a number twice.
+func (s *Syncer) dropDeletedPins() {
+	entries, err := os.ReadDir(s.snapshotsDir())
+	if err != nil {
+		return
+	}
+	highest := 0
+	var deleted []int
+	for _, e := range entries {
+		num, err := strconv.Atoi(e.Name())
+		if err != nil || !e.IsDir() || e.Name() != strconv.Itoa(num) {
+			continue
+		}
+		highest = max(highest, num)
+		// Any other error says nothing about the snapshot, so its pin stays.
+		if _, err := os.Lstat(filepath.Join(s.snapshotsDir(), e.Name(), "snapshot")); errors.Is(err, os.ErrNotExist) {
+			deleted = append(deleted, num)
+		}
+	}
+	for _, num := range deleted {
+		dir := filepath.Join(s.snapshotsDir(), strconv.Itoa(num))
+		if os.Remove(filepath.Join(dir, "omarchy-boot-image")) == nil && num != highest {
+			_ = os.Remove(dir)
+		}
 	}
 }
 
