@@ -452,8 +452,9 @@ PanelWindow {
     readonly property int past: Style.spacing.xxs
     readonly property bool flush: Border.value("dock", "flush") === "true"
     // The chosen border style: none keeps the shelf plain, sharp squares its
-    // corners, and surface follows the theme's own dock border tokens.
-    readonly property string border: window.dock ? window.dock.border : "surface"
+    // corners, and surface follows the theme's own dock border tokens. Named
+    // borderStyle so it does not shadow CornerRectangle's own border object.
+    readonly property string borderStyle: window.dock ? window.dock.border : "surface"
 
     id: shelf
 
@@ -483,8 +484,8 @@ PanelWindow {
     texture: Border.texture("dock")
     // Fades the lines, the border and what's under them as one.
     layer.enabled: !!texture || usesOverlayBorder
-    borderSpec: border === "none" ? Border.none() : Border.surfaceSpec("dock", "border", "transparent", 0)
-    radius: texture || flush || border === "sharp" ? 0 : Math.round(window.slotSize * 0.2)
+    borderSpec: borderStyle === "none" ? Border.none() : Border.surfaceSpec("dock", "border", "transparent", 0)
+    radius: texture || flush || borderStyle === "sharp" ? 0 : Math.round(window.slotSize * 0.2)
     x: window.vertical
       ? (flush ? (window.position === "left" ? body.x - 1 : body.x + inset) : body.x + window.leftInset)
       : body.x - past
