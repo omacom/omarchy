@@ -7,6 +7,7 @@ source "$(dirname "$0")/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+export OMARCHY_PATH=/usr/share/omarchy
 stub_bin="$test_tmp/bin"
 mkdir -p "$stub_bin"
 
@@ -27,6 +28,7 @@ STUB
 # asked for the retry to fail too.
 cat >"$stub_bin/pacman" <<'STUB'
 #!/bin/bash
+[[ $1 == -Q ]] && exit 1 # Pinta is not installed.
 if [[ $1 == -Qo ]]; then
   # Anything in OWNED_PATHS has a package behind it; everything else is unowned.
   [[ " $OWNED_PATHS " == *" $2 "* ]]

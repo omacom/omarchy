@@ -1,49 +1,64 @@
-# Darba sākšana
+# Omarchy instalēšana
 
-Omarchy tiek instalēts, izmantojot ISO. Varat izvēlēties starp pilna diska instalēšanu, kas pārņem visu disku, vai brīvās vietas instalēšanu, kas ievieto Omarchy diska nepiešķirtajā vietā — tā jūs veicat duālo sāknēšanu līdzās Windows vai citai OS (skatiet [duālās sāknēšanas instalēšana](50-dual-boot-install.md) — ņemiet vērā, ka vispirms Windows būs jāizslēdz BitLocker). Jebkurā gadījumā instalēšana pēc noklusējuma izmanto pilnu šifrēšanu, un pilna diska opcija dzēsīs izvēlēto disku, tāpēc pirms esoša diska izmantošanas noteikti izveidojiet dublējumu!
+Apple Silicon Mac datorā instalēšana notiek no macOS, bez ISO vai USB atmiņas. Skatiet [Omarchy Apple Silicon ierīcēm](05-mac-support.md#omarchy-for-apple-silicon).
 
-Apple Silicon Mac datorā jūs tā vietā instalējat no macOS, bez ISO vai USB atmiņas. Skatiet [Omarchy Apple Silicon ierīcēm](44-mac-support.md#omarchy-for-apple-silicon).
+Citos atbalstītos datoros Omarchy instalējas no USB atmiņas vien pāris sekundēs ātrākajos mūsdienu datoros un ne ilgāk kā 30 sekundēs pat vecākā datorā. Instalēšana vienmēr ir pilnībā šifrēta, un pilna diska instalēšana izdzēš izvēlēto disku, tāpēc pirms esoša diska izmantošanas noteikti izveidojiet rezerves kopiju!
 
-Vispirms [lejupielādējiet Omarchy ISO](https://omarchy.org/), ierakstiet to USB atmiņā (izmantojiet [Rufus](https://rufus.ie/) operētājsistēmā Windows, [balenaEtcher](https://etcher.balena.io/) Mac datorā vai [caligula](https://github.com/ifd3f/caligula) operētājsistēmā Linux) un sāknējiet no atmiņas.
+1. [Lejupielādējiet Omarchy ISO](https://omarchy.org/) savam datoram (skatiet [kurš ISO](#which-iso) zemāk).
+2. Ierakstiet to USB atmiņā. Windows izmantojiet [Rufus](https://rufus.ie/), Mac — [balenaEtcher](https://etcher.balena.io/), bet Linux — [caligula](https://github.com/ifd3f/caligula).
+3. UEFI iestatījumos (programmaparatūras ekrānā, ko vecākos PC sauc par BIOS) izslēdziet **Secure Boot**, bet **TPM 2.0** atstājiet ieslēgtu. Omarchy atbalsta Secure Boot, bet pati USB atmiņa ar to pagaidām nevar startēt, tāpēc to [iestatīsiet](49-security.md#secure-boot), kad Omarchy būs instalēta.
+4. Startējiet no atmiņas.
+5. Atbildiet uz konfigurācijas jautājumiem un apstipriniet tos šādi:
 
-_Jums BIOS ir jāizslēdz Secure Boot un/vai TPM. Jums tie ir jāizslēdz, lai varētu instalēt Omarchy. Tās ir Microsoft drošības shēmas, kas paredzētas Windows un ar Microsoft saistītām Linux distribūcijām._
+   ![Instalētāja pārskata tabula ar jūsu atbildēm, ar Yes un "No, change it" zem tās](images/install-config.webp)
 
-Pēc tam atbildiet uz konfigurācijas jautājumiem un apstipriniet tos šādi:
+6. Izvēlieties disku instalēšanai, atsēdieties un vērojiet instalēšanas izrādi.
 
- ![install-config](images/install-config.webp)
-
-Pēc tam izvēlieties disku instalēšanai, ērti iekārtojieties un vērojiet instalēšanas izrādi. Ātrākajās mūsdienu iekārtās to var paveikt mazāk nekā minūtē, taču pat vecākā datorā tam nevajadzētu aizņemt vairāk par 5 minūtēm.
-
- ![install-done](images/install-done.webp)
+   ![Instalētājs ziņo, ka Omarchy tika instalēta 2.51 sekundēs, ar Reboot Now pogu](images/install-done.webp)
 
 Tagad esat gatavs Omarchy!
 
-### Izmantojiet vadu vai 2.4ghz klaviatūru!
+Neesat gatavs instalēt? Instalētāja sveiciena ekrānā nospiediet `Space`, lai izmēģinātu pilno Omarchy darbvirsmu, neaizskarot savus diskus. Jūsu datora aparatūra un draiveri sesijai ir iestatīti, tāpēc varat pa īstam testēt Wi-Fi, skaņu, tēmas un lietotnes.
 
-Pilna diska šifrēšana neļaus jums startēšanas laikā ievadīt paroli no Bluetooth klaviatūras. Tieši tāpat kā jūs nevarat izmantot Bluetooth klaviatūru, lai iekļūtu BIOS personālajā datorā. Jums būs nepieciešama klaviatūra, kas izmanto vai nu 2.4ghz sargspraudni, vai kabeli (kas tik un tā ir daudz patīkamāk latentuma ziņā!). Man pašam ļoti patīk [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+### Kurš ISO
+
+Ir trīs ISO, tāpēc izvēlieties savam datoram piemēroto:
+
+- **x86** PC ar Intel vai AMD procesoru.
+- **ARM** NVIDIA DGX Spark, ASUS un Dell RTX Spark klēpjdatoriem un Raspberry Pi 4.
+- **Snapdragon** klēpjdatoriem ar Qualcomm Snapdragon procesoru.
+
+Kontinentālajā Ķīnā tā vietā lejupielādējiet Ķīnas izdevuma ISO no [omarchy.cn](https://omarchy.cn/).
+
+### Pilns disks vai divkāršā sāknēšana
+
+Instalētājs piedāvā divu veidu instalēšanu:
+
+- **Pilna diska instalēšana** pārņem visu disku un izdzēš to.
+- **Brīvās vietas instalēšana** ievieto Omarchy neiedalītajā vietā diskā. Tā varat veikt divkāršo sāknēšanu līdzās Windows vai citai OS. Vispirms Windows jums būs jāizslēdz BitLocker. Skatiet [divkāršās sāknēšanas instalēšana](04-dual-boot-install.md).
+
+### Izmantojiet vadu vai 2.4ghz tastatūru!
+
+Pilna diska šifrēšana neļaus jums startēšanas laikā ievadīt paroli no Bluetooth tastatūras, tāpat kā jūs nevarat izmantot Bluetooth tastatūru, lai PC atvērtu BIOS. Jums vajadzēs tastatūru, kas izmanto vai nu 2.4ghz dongle, vai kabeli (kas jebkurā gadījumā ir daudz patīkamāk latentuma dēļ!). Man personīgi ļoti patīk [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Instalēšana citam īpašniekam
 
-Ja jūs iestatāt iekārtu kādam citam — ģimenes loceklim, jaunam darbiniekam, pircējam — jums nevajadzētu viņu vietā atbildēt uz personīgajiem jautājumiem. Nospiediet `Ctrl + C` pašā pirmajā instalētāja ekrānā (klaviatūras izvēlē), un Omarchy tā vietā piedāvās sagatavot iekārtu citam īpašniekam. Sistēma tiek instalēta uzreiz, taču visa personīgā iestatīšana — klaviatūras izkārtojums, lietotājvārds, parole — tiek atlikta līdz iekārtas pirmajai sāknēšanai. Disks joprojām ir šifrēts, un parole, ko jaunais īpašnieks izvēlas šajā pirmajā sāknēšanā, kļūst arī par šifrēšanas paroli. (Iekārtu, kuru jau esat lietojis, arī var nodot bez pārinstalēšanas — skatiet [datora atiestatīšana](48-security.md).)
+Ja iestatāt datoru kādam citam (ģimenes loceklim, jaunam darbiniekam, pircējam), jums nevajadzētu atbildēt uz personīgajiem jautājumiem viņu vārdā. Instalētāja pašā pirmajā ekrānā (tastatūras izvēlē) nospiediet `Ctrl + C`, un Omarchy tā vietā piedāvās sagatavot datoru citam īpašniekam.
 
-### Neuzraudzītas instalēšanas
+Sistēma instalējas uzreiz, bet visa personīgā iestatīšana (tastatūras izkārtojums, lietotājvārds, parole) tiek atlikta līdz datora pirmajai startēšanai. Disks joprojām ir šifrēts, un parole, ko jaunais īpašnieks izvēlas tajā pirmajā startēšanā, kļūst arī par šifrēšanas paroli.
 
-ISO var instalēt arī pilnībā pats — bez klaviatūras, bez vedņa —, kad tam otrajā diskā tiek nodota tā konfigurācija. Tas ir veids, kā izmantot Omarchy kā bāzes attēlu VM un iekārtu parkam. Skatiet [neuzraudzītas instalēšanas](51-unattended-installs.md).
+Datoru, ko jau esat lietojis, var nodot citam arī bez pārinstalēšanas. Skatiet [datora atiestatīšana](49-security.md).
+
+### Instalēšana bez uzraudzības
+
+ISO var arī instalēties pilnīgi pats, bez tastatūras un bez vedņa, kad tam konfigurācija tiek nodota otrajā diskā. Tas ir veids, kā izmantot Omarchy kā bāzes attēlu VM un datoru parkam. Skatiet [instalēšana bez uzraudzības](06-unattended-installs.md).
 
 ### Šifrēšana
 
-Omarchy vienmēr tiek instalēts ar šifrēšanu. Tā ir droša, atbildīga izvēle jebkuram datoram, kuru iespējams pazaudēt vai kurš var tikt nozagts. Jūs nevēlaties, lai kāds, kam ir piekļuve jūsu aparatūrai, varētu tikt pie jūsu datiem!
+Nav iespējas instalēt bez šifrēšanas. Tā ir droša, atbildīga izvēle jebkuram datoram, ko, iespējams, var pazaudēt vai nozagt. Jūs nevēlaties, lai kāds, kam ir piekļuve jūsu aparatūrai, varētu tikt pie jūsu datiem!
 
-Iekārtai, kurai jāsāknējas, nevienam neesot klāt, lai ievadītu diska paroli, piemēram, attālai iekārtai vai tādai, kuru esat nodevis aģentam, tā vietā ieslēdziet [pieteikšanos bez paroles](48-security.md#passwordless-login).
+Datoram, kam jāstartējas, nevienam neesot klāt, lai ievadītu diska paroli, piemēram, attālam datoram vai tādam, ko esat nodevis agent, tā vietā ieslēdziet [Passwordless login](49-security.md#passwordless-login).
 
-### Valoda
+### Palīdzība, ja iestrēgstat
 
-Omarchy runā 50 valodās — tajā pašā komplektā kā omarchy.org —, un angļu valoda ir noklusējuma valoda. Lai pārslēgtu, atveriet Omarchy izvēlni un dodieties uz _Setup > Region > Language_ vai terminālī palaidiet `omarchy language <code>` (`omarchy language list` parāda kodus). Izvēlne, darbvirsma un paša Omarchy paziņojumi nekavējoties maina valodu, un arī katra lietotne, kuru pēc tam atverat, tiem seko. Lietotnes, kas jau bija atvērtas, pārslēdzas, tiklīdz tās restartējat.
-
-Lai saglabātu valodu, bet datumus, laikus, skaitļus, naudu, mērvienības un papīra izmērus rakstītu tā, kā to dara cits reģions (piemēram, angļu valoda ar Eiropas datumiem un 24 stundu pulksteni), izvēlieties reģionu sadaļā _Setup > Region > Formats_, kur katra izvēle parāda paraugu, vai palaidiet `omarchy region formats <code>` (`omarchy region formats list` parāda kodus). _Same as language_ atgriež valodas pašas formātus. Tāpat kā valodas maiņa, tā sasniedz lietotnes, kuras atverat pēc tam.
-
-Omarchy ir pieejams divos izdevumos. Ķīnas izdevumā ir Omarchy Ķīnas spoguļi un lietotnes, kas darbojas kontinentālajā Ķīnā bloķēto vietā, ar to karstajiem taustiņiem; globālais izdevums ir viss pārējais. Instalētājs izvēlas Ķīnas izdevumu pēc kontinentālās Ķīnas laika joslas. Lai pārslēgtu, izvēlieties _China_ vai _Global_ sadaļā _Setup > Region > Edition_ vai palaidiet `omarchy region set cn` vai `omarchy region set global`. Tas nekavējoties pievieno izdevuma lietotnes un karstos taustiņus un atjaunina sistēmu no tā spoguļiem; izstrādātāja rīki, piemēram, npm, pip un Go, seko pēc nākamās restartēšanas.
-
-### Palīdzība, ja esat iestrēdzis
-
-Ja esat iestrēdzis, parasti varat atrast kādu, kas vēlas palīdzēt, _#omarchy-help_ kanālā [kopienas Discord](https://omarchy.org/discord).
+Ja iestrēgstat, parasti varat atrast kādu, kurš vēlas palīdzēt, kanālā _#omarchy-help_ [kopienas Discord](https://omarchy.org/discord).

@@ -27,7 +27,7 @@ SH
 #!/bin/bash
 exit $docked
 SH
-  cat >"$mock_bin/omarchy-setup-security-passwordless-login" <<SH
+  cat >"$mock_bin/omarchy-security-passwordless-login" <<SH
 #!/bin/bash
 exit $passwordless
 SH
@@ -109,7 +109,8 @@ pass "undocked lid close does not lock when passwordless login is active"
   fail "undocked lid close with passwordless login still reconciles displays" "calls: ${calls[*]}"
 pass "undocked lid close with passwordless login still reconciles displays"
 
-# Lid open: wakes via the lock service when locked, falls back to
+# Lid open: wakes via the lock service when locked, via the idle service when
+# idle blanked the displays without locking, falls back to
 # omarchy-system-wake when unlocked or unreachable, retries a briefly stale
 # closed reading (logind lag on non-ACPI laptops), and never wakes while closed.
 lid_open="$ROOT/bin/omarchy-system-lid-open"
@@ -144,13 +145,24 @@ pass "locked lid open wakes through the lock service"
 
 setup_lid_open unlocked 1 unlocked 0
 run_lid_open
-[[ ${calls[1]:-} == "omarchy-system-wake" ]] ||
+[[ ${calls[1]:-} == "omarchy-shell idle wake" && ${calls[2]:-} == "omarchy-system-wake" ]] ||
   fail "unlocked lid open falls back to omarchy-system-wake" "calls: ${calls[*]}"
 pass "unlocked lid open falls back to omarchy-system-wake"
 
+setup_lid_open blanked 1 unlocked 0
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+echo "omarchy-shell $*" >>"$CALL_LOG"
+if [[ $1 == "idle" ]]; then echo ok; else echo unlocked; fi
+SH
+run_lid_open
+[[ ${calls[1]:-} == "omarchy-shell idle wake" && ${calls[*]} != *omarchy-system-wake* ]] ||
+  fail "lid open wakes an unlocked idle blank through the idle service" "calls: ${calls[*]}"
+pass "lid open wakes an unlocked idle blank through the idle service"
+
 setup_lid_open unreachable 1 "" 1
 run_lid_open
-[[ ${calls[1]:-} == "omarchy-system-wake" ]] ||
+[[ ${calls[2]:-} == "omarchy-system-wake" ]] ||
   fail "lid open falls back to omarchy-system-wake when omarchy-shell fails" "calls: ${calls[*]}"
 pass "lid open falls back to omarchy-system-wake when omarchy-shell fails"
 

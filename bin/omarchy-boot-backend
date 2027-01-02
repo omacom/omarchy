@@ -10,8 +10,42 @@
 # the firmware still starts Limine but systemd-boot is staged next to it.
 
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
-phase=$(sed -n 's/^phase=//p' "$state" 2>/dev/null | tail -1)
-has_limine() { omarchy-cmd-present limine-entry-tool; }
+phase=""
+if [[ -L $state ]]; then
+  if ! state_content=$(cat -- "$state"); then
+    exit 1
+  fi
+  phase=$(sed -n 's/^phase=//p' <<<"$state_content" | tail -1)
+elif state_content=$(LC_ALL=C cat -- "$state" 2>&1); then
+  phase=$(sed -n 's/^phase=//p' <<<"$state_content" | tail -1)
+elif [[ $state_content != *": No such file or directory" ]]; then
+  printf '%s\n' "$state_content" >&2
+  exit 1
+fi
+trial_hook=${OMARCHY_BOOT_PACMAN_HOOKS:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook
+if [[ -e $trial_hook || -L $trial_hook ]]; then
+  case $phase in
+  active | promoted | staged | trial | trial-failed) ;;
+  *)
+    echo "omarchy-boot-backend: switch trial hook is present, but $state has invalid phase '$phase'" >&2
+    exit 1
+    ;;
+  esac
+fi
+limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}
+
+# An Apple Silicon Mac carries Limine's tools from its boot package but boots
+# Limine only once it opted in with the gate marker; before that its own boot
+# package builds its boot images, and the gate refuses a Limine build (status
+# 100). So the marker, as the gate reads it, decides there.
+has_limine() {
+  omarchy-cmd-present limine-entry-tool || return 1
+  if omarchy-hw-aarch64-apple; then
+    [[ -e $limine_gate || -L $limine_gate ]]
+  else
+    return 0
+  fi
+}
 
 case $phase in
 active)

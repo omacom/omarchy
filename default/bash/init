@@ -85,6 +85,12 @@ _omarchy_transform_starship_init() {
   printf '%s\n' "$output"
 }
 
+_omarchy_transform_zoxide_init() {
+  local output="$2"
+  output="${output//'\command zoxide add -- "${__zoxide_oldpwd}"'/'(\command zoxide add -- "${__zoxide_oldpwd}" </dev/null >/dev/null 2>&1 &)'}"
+  printf '%s\n' "$output"
+}
+
 _omarchy_source_cached_init() {
   local name="$1" bin="$2" stamp="$3" transform="$4"
   shift 4
@@ -164,11 +170,11 @@ if (( ${#_omarchy_init_paths[@]} > 0 )); then
     _omarchy_source_cached_init starship "$_omarchy_starship" "$_omarchy_starship_stamp" _omarchy_transform_starship_init init bash --print-full-init
   fi
   if [[ -n $_omarchy_zoxide ]]; then
-    _omarchy_source_cached_init zoxide "$_omarchy_zoxide" "${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}" "" init bash
+    _omarchy_source_cached_init zoxide "$_omarchy_zoxide" "${_omarchy_init_stamps[$_omarchy_stamp_idx]:+${_omarchy_init_stamps[$_omarchy_stamp_idx]}:v1}" _omarchy_transform_zoxide_init init bash
   fi
 fi
 unset _omarchy_init_paths _omarchy_init_stamps _omarchy_stamp_idx _omarchy_starship _omarchy_starship_cfg _omarchy_starship_stamp _omarchy_zoxide
-unset -f _omarchy_source_cached_init _omarchy_transform_mise_init _omarchy_transform_starship_init _omarchy_starship_ps2_is_static
+unset -f _omarchy_source_cached_init _omarchy_transform_mise_init _omarchy_transform_starship_init _omarchy_transform_zoxide_init _omarchy_starship_ps2_is_static
 
 if command -v try &> /dev/null; then
   try() {

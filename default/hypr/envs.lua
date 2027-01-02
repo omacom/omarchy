@@ -1,12 +1,22 @@
 local paths = require("default.hypr.paths")
-local require_optional = require("default.hypr.require_optional")
 
--- GUM environment variables for styling purposes.
-require_optional.module("omarchy.current.theme.gum_env")
+-- Gum styling in ANSI palette colors, so it follows the terminal's theme.
+require("default.hypr.gum")
 
 -- Cursor size.
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
+
+-- Restore the chosen cursor theme before clients inherit the session environment.
+local cursor_file = io.open(paths.home .. "/.local/state/omarchy/current/cursors.theme", "r")
+if cursor_file then
+  local theme = cursor_file:read("*l") or ""
+  cursor_file:close()
+  if #theme <= 100 and theme:match("^%w[%w%._%+%-]*$") then
+    hl.env("XCURSOR_THEME", theme)
+    hl.env("HYPRCURSOR_THEME", theme)
+  end
+end
 
 -- Force all apps to use Wayland.
 hl.env("GDK_BACKEND", "wayland,x11,*")
@@ -48,3 +58,18 @@ hl.config({
     no_donation_nag = true,
   },
 })
+
+-- Start XWayland on demand when the first X11 client connects, and attach a
+-- running fcitx5 once it comes up. Guarded because a running Hyprland reloaded
+-- during an update can predate xwayland:lazy.
+if hl.get_config("xwayland.lazy") ~= nil then
+  hl.config({ xwayland = { lazy = true } })
+  hl.on("xwayland.ready", function(display)
+    if type(display) == "string" and display:match("^:%d+$") then
+      hl.exec_cmd(
+        "busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s "
+          .. display
+      )
+    end
+  end)
+end

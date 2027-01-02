@@ -71,6 +71,18 @@
   "appearance.theme": {
     "label": "主题"
   },
+  "appearance.theme.choose": {
+    "label": "选择"
+  },
+  "appearance.theme.install": {
+    "label": "安装"
+  },
+  "appearance.theme.update": {
+    "label": "更新"
+  },
+  "appearance.theme.remove": {
+    "label": "移除"
+  },
   "appearance.background": {
     "label": "背景"
   },
@@ -80,29 +92,17 @@
   "appearance.top-bar": {
     "label": "菜单栏"
   },
-  "appearance.top-bar.hide": {
-    "label": "隐藏栏"
-  },
-  "appearance.top-bar.show": {
-    "label": "显示栏"
-  },
   "appearance.top-bar.position": {
-    "label": "栏位置"
+    "title": "栏位置",
+    "label": "位置"
   },
   "appearance.top-bar.background": {
-    "label": "栏背景"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "不透明栏"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "玻璃栏"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "透明栏"
+    "title": "栏背景",
+    "label": "背景"
   },
   "appearance.top-bar.indicators": {
-    "label": "栏指示器"
+    "title": "栏指示器",
+    "label": "指示器"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "时钟"
@@ -149,41 +149,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "顶部栏"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "底部栏"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "左侧栏"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "右侧栏"
-  },
   "appearance.windows.corners": {
-    "label": "窗口圆角"
-  },
-  "appearance.windows.corners.theme": {
-    "label": "主题圆角"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "直角"
-  },
-  "appearance.windows.corners.rounded": {
+    "title": "窗口圆角",
     "label": "圆角"
   },
+  "appearance.windows.corners.theme": {
+    "label": "主题"
+  },
   "appearance.windows.transparency": {
-    "label": "窗口不透明度"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "不透明窗口"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "透明窗口"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "玻璃窗口"
+    "title": "窗口不透明度",
+    "label": "不透明度"
   },
   "appearance.branding.screensaver": {
     "label": "屏保"
@@ -213,19 +188,8 @@
     "label": "程序坞"
   },
   "appearance.dock.position": {
-    "label": "程序坞位置"
-  },
-  "appearance.dock.position.top": {
-    "label": "顶部程序坞"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "底部程序坞"
-  },
-  "appearance.dock.position.left": {
-    "label": "左侧程序坞"
-  },
-  "appearance.dock.position.right": {
-    "label": "右侧程序坞"
+    "title": "程序坞位置",
+    "label": "位置"
   },
   "appearance.workspace-layout": {
     "label": "工作区布局",
@@ -331,12 +295,9 @@
     "label": "接收"
   },
   "trigger.tests.network-speedtest": {
-    "label": "网络测速"
+    "label": "网络"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "磁盘测速"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "输入"
   },
   "setup.region.language": {
@@ -394,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "听写",
-    "title": "默认听写"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "终端",
     "title": "默认终端"
@@ -451,20 +402,8 @@
   "setup.plugin": {
     "label": "插件"
   },
-  "setup.plugin.enable": {
-    "label": "启用插件"
-  },
-  "setup.plugin.disable": {
-    "label": "禁用插件"
-  },
-  "setup.plugin.add": {
-    "label": "添加插件"
-  },
-  "setup.plugin.clone": {
-    "label": "克隆插件"
-  },
   "setup.plugin.remove": {
-    "label": "移除插件"
+    "label": "移除"
   },
   "setup.security": {
     "label": "安全"
@@ -476,13 +415,8 @@
     "label": "指纹"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "安全密钥",
+    "description": "使用 YubiKey 或其他 FIDO2 密钥处理 sudo 和管理员提示"
   },
   "setup.security.sudoless-docker": {
     "label": "免 sudo Docker"
@@ -516,36 +450,6 @@
   },
   "install.editor": {
     "label": "编辑器"
-  },
-  "install.style": {
-    "label": "样式"
-  },
-  "install.style.theme": {
-    "label": "主题"
-  },
-  "install.style.background": {
-    "label": "背景"
-  },
-  "install.style.font": {
-    "label": "字体"
-  },
-  "install.style.font.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "install.style.font.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "install.style.font.fira": {
-    "label": "Fira Code"
-  },
-  "install.style.font.victor": {
-    "label": "Victor Code"
-  },
-  "install.style.font.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "install.style.font.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "游戏"
@@ -763,9 +667,6 @@
     "label": "开发",
     "title": "移除"
   },
-  "remove.theme": {
-    "label": "主题"
-  },
   "remove.gaming": {
     "label": "游戏",
     "title": "移除"
@@ -794,10 +695,7 @@
     "label": "指纹"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "安全密钥"
   },
   "remove.security.sudoless-docker": {
     "label": "免 sudo Docker"
@@ -829,14 +727,8 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
-  },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -854,7 +746,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox 控制器 (󰂯)"
+    "label": "Xbox 控制器"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -941,16 +833,12 @@
     "label": "配置",
     "title": "重置为默认"
   },
-  "update.themes": {
-    "label": "额外主题"
-  },
   "update.process": {
     "label": "进程",
     "title": "重启"
   },
   "update.hardware": {
-    "label": "硬件",
-    "title": "重启"
+    "label": "硬件"
   },
   "update.firmware": {
     "label": "固件"
@@ -1002,12 +890,6 @@
   },
   "update.hardware.trackpad": {
     "label": "触控板"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "窗口间距开"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "窗口间距关"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "单窗口比例开"
@@ -1104,20 +986,11 @@
   "update.kernel": {
     "label": "内核"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "setup.keyboard": {
     "label": "键盘"
   },
   "setup.keyboard.keybindings": {
     "label": "快捷键"
-  },
-  "setup.keyboard.inputs": {
-    "label": "键盘输入"
   },
   "setup.keyboard.input-methods": {
     "label": "输入法"
@@ -1143,14 +1016,26 @@
   "appearance.icons": {
     "label": "图标"
   },
-  "install.style.icons": {
-    "label": "图标"
+  "appearance.cursors.choose": {
+    "label": "选择"
   },
-  "remove.icons": {
-    "label": "图标"
+  "appearance.cursors.install": {
+    "label": "安装"
   },
-  "update.icons": {
-    "label": "额外图标"
+  "appearance.cursors.remove": {
+    "label": "移除"
+  },
+  "appearance.icons.choose": {
+    "label": "选择"
+  },
+  "appearance.icons.install": {
+    "label": "安装"
+  },
+  "appearance.icons.update": {
+    "label": "更新"
+  },
+  "appearance.icons.remove": {
+    "label": "移除"
   },
   "system.firmware": {
     "label": "重启到 BIOS",
@@ -1167,7 +1052,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes 游戏"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes 游戏"
@@ -1195,9 +1080,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1236,7 +1118,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1136,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1322,9 +1204,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1362,7 +1241,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1383,19 +1262,19 @@
     "title": "移除"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1443,30 +1322,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock 可见性"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "显示 Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "打开应用时隐藏 Dock"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "隐藏 Dock"
-  },
-  "install.gaming.tools": {
-    "label": "游戏工具",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "游戏工具",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Dock 可见性",
+    "label": "可见性"
   },
   "update.config.dock": {
     "label": "程序坞"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "禁用 Dock"
   },
   "update.process.browser": {
     "label": "浏览器"
@@ -1481,13 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "中国版"
   },
-  "install.style.font.maple": {
-    "label": "Maple Mono CN"
-  },
-  "update.bootloader": {
-    "label": "安全引导加载程序",
-    "description": "切换到 systemd-boot 以支持 Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1495,19 +1348,414 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock 背景"
-  },
-  "appearance.dock.background.clear": {
-    "label": "透明 Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "毛玻璃 Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "自动 Dock"
+    "title": "Dock 背景",
+    "label": "背景"
   },
   "system.tiny": {
     "label": "重启到 Tiny",
-    "description": "仅 Hyprland 和终端，内存占用低，也可作恢复入口。休眠不锁屏。直至 omarchy system reboot tiny off"
+    "description": "仅 Hyprland，内存占用低，也可作为恢复入口。睡眠时不上锁。直到运行 omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "安全启动"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "创建此电脑的 SSH 密钥并将其添加到 GitHub",
+    "label": "发布密钥到 GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "从 GitHub 删除此电脑或丢失电脑的 SSH 密钥",
+    "label": "在 GitHub 撤销密钥"
+  },
+  "setup.security.ssh.sync": {
+    "description": "允许 GitHub 上的 SSH 密钥登录此机，并移除已在那里删除的密钥",
+    "label": "从 GitHub 同步密钥"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "允许其他电脑使用授权密钥通过 SSH 登录此机",
+    "label": "允许登录"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "关闭 SSH 服务器并关闭其端口",
+    "label": "停止登录"
+  },
+  "setup.security.ssh.switch": {
+    "description": "将 gcr 的 SSH 代理替换为保存此电脑密钥的 TPM 代理",
+    "label": "切换到 TPM"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "停止 gcr 的 SSH 代理，让 SSH 使用你自行设置的代理",
+    "label": "关闭 gcr 代理"
+  },
+  "appearance.voice-effect": {
+    "label": "Omi"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "谐波丝带"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "日蚀光环"
+  },
+  "setup.default.voice": {
+    "label": "Omi",
+    "title": "默认语音"
+  },
+  "setup.default.voice.woman": {
+    "label": "女声"
+  },
+  "setup.default.voice.man": {
+    "label": "男声"
+  },
+  "setup.default.voice.install": {
+    "label": "安装"
+  },
+  "setup.security.tpm": {
+    "label": "磁盘锁",
+    "description": "使用 TPM 安全芯片，使磁盘仅能在此电脑上解锁"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM 调优",
+    "description": "根据已安装 RAM 重新调优 zram、内存回收和 GPU 内存"
+  },
+  "appearance.background.choose": {
+    "label": "选择"
+  },
+  "appearance.background.install": {
+    "label": "安装"
+  },
+  "appearance.background.loops": {
+    "label": "循环",
+    "title": "背景循环"
+  },
+  "appearance.background.loops.on": {
+    "label": "开"
+  },
+  "appearance.background.loops.off": {
+    "label": "关"
+  },
+  "appearance.background.loops.auto": {
+    "label": "自动"
+  },
+  "appearance.background.intros": {
+    "label": "开场",
+    "title": "背景开场"
+  },
+  "appearance.background.intros.on": {
+    "label": "开"
+  },
+  "appearance.background.intros.off": {
+    "label": "关"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "媒体"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "媒体",
+    "title": "移除"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "光标"
+  },
+  "appearance.top-bar.hide": {
+    "label": "隐藏"
+  },
+  "appearance.top-bar.show": {
+    "label": "显示"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "不透明"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "毛玻璃"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "透明"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "顶部"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "底部"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "左侧"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "右侧"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "间隙开"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "间隙关"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "直角"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "圆角"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "不透明"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "透明"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "玻璃感"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自动"
+  },
+  "appearance.dock.background.clear": {
+    "label": "透明"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "玻璃感"
+  },
+  "appearance.dock.position.top": {
+    "label": "顶部"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "底部"
+  },
+  "appearance.dock.position.left": {
+    "label": "左侧"
+  },
+  "appearance.dock.position.right": {
+    "label": "右侧"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "显示"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "应用时隐藏"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "隐藏"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "禁用"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "磁盘"
+  },
+  "setup.keyboard.inputs": {
+    "label": "布局"
+  },
+  "setup.plugin.enable": {
+    "label": "启用"
+  },
+  "setup.plugin.disable": {
+    "label": "禁用"
+  },
+  "setup.plugin.add": {
+    "label": "添加"
+  },
+  "setup.plugin.clone": {
+    "label": "克隆"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "硬件"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "蓝牙"
+  },
+  "setup.hardware.audio": {
+    "label": "音频"
+  },
+  "setup.hardware.display": {
+    "label": "显示"
+  },
+  "setup.hardware.power": {
+    "label": "电源"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "屏保"
+  },
+  "appearance.screensaver.install": {
+    "label": "安装"
+  },
+  "appearance.screensaver.update": {
+    "label": "更新"
+  },
+  "appearance.screensaver.remove": {
+    "label": "移除"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "桌面图标"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "左侧"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "右侧"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "隐藏"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "智能体"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "终端"
+  },
+  "appearance.sounds": {
+    "label": "声音"
+  },
+  "appearance.sounds.startup": {
+    "label": "启动",
+    "title": "启动音效"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "开"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "关"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "更多"
+  },
+  "install.ai.service": {
+    "label": "服务"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "服务",
+    "title": "移除"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "圆球"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "方块"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "柱状"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "主题"
+  },
+  "setup.dictation": {
+    "label": "听写"
+  },
+  "setup.dictation.words": {
+    "label": "词汇"
+  },
+  "setup.dictation.engine": {
+    "label": "引擎",
+    "title": "听写引擎"
+  },
+  "setup.dictation.live": {
+    "label": "实时"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Omi 导览"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "开启可见快捷键"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "关闭可见快捷键"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "用户"
+  },
+  "setup.users.add": {
+    "label": "添加"
   }
 }

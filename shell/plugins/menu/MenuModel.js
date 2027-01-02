@@ -41,7 +41,10 @@ function normalizeItem(id, raw) {
     checked: value.checked || "",
     disabled: value.disabled || "",
     alt: value.alt || "",
-    ctrl: value.ctrl || ""
+    ctrl: value.ctrl || "",
+    important: value.important === true,
+    localSearch: value.localSearch === true,
+    belowList: value.belowList === true
   }
 }
 
@@ -112,7 +115,7 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
   }
 
   if (!nextItems.root) {
-    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", ctrl: "" }
+    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", ctrl: "", important: false, localSearch: false, belowList: false }
     nextOrder.unshift("root")
   }
   for (var k3 = 0; k3 < nextOrder.length; k3++) nextItems[nextOrder[k3]].order = k3
@@ -171,13 +174,17 @@ function swapProviderRows(items, itemOrder, menuId, rows) {
   var incoming = Array.isArray(rows) ? rows : []
   var nextItems = ({})
   var nextOrder = []
+  var trailing = []
 
   for (var i = 0; i < order.length; i++) {
     var id = order[i]
     var existing = source[id]
     if (!existing || existing.providerMenu === menuId) continue
     nextItems[id] = existing
-    nextOrder.push(id)
+    // Screensaver > Install follows the screensavers, so the submenu opens on them. A row
+    // such as Snapshots > Restore This Snapshot stays above its list.
+    if (existing.belowList && existing.parent === menuId) trailing.push(id)
+    else nextOrder.push(id)
   }
 
   for (var j = 0; j < incoming.length; j++) {
@@ -189,7 +196,7 @@ function swapProviderRows(items, itemOrder, menuId, rows) {
     nextOrder.push(row.id)
   }
 
-  return { items: nextItems, itemOrder: nextOrder }
+  return { items: nextItems, itemOrder: nextOrder.concat(trailing) }
 }
 
 function item(items, id) {
@@ -382,6 +389,15 @@ function termInSearchWords(term, text) {
   return false
 }
 
+function termPrefixesWord(term, text) {
+  if (!term) return false
+  var words = String(text || "").toLowerCase().split(/\s+/)
+  for (var i = 0; i < words.length; i++) {
+    if (words[i].indexOf(term) === 0) return true
+  }
+  return false
+}
+
 function descriptionTextMatches(query, text) {
   var terms = String(query || "").toLowerCase().trim().split(/\s+/)
   for (var i = 0; i < terms.length; i++) {
@@ -390,43 +406,173 @@ function descriptionTextMatches(query, text) {
   return true
 }
 
-function matchesQuery(entry, query, visible) {
+// "fonts" finds Font. The other way round needs nothing: "icon" starts Icons.
+function singular(term) {
+  return term.length > 3 && /[^s]s$/.test(term) ? term.slice(0, -1) : term
+}
+
+function searchTerms(query) {
+  return String(query || "").toLowerCase().trim().split(/\s+/).filter(function(term) { return term !== "" })
+}
+
+// What the submenus above an entry are called, so "install steam" can name
+// Install > Gaming > Steam by its path.
+function ancestorSearchText(items, entry) {
+  var names = []
+  var current = item(items, entry ? entry.parent : "")
+  var guard = 0
+
+  while (current && current.id !== "root" && guard < 32) {
+    names.push(nameSearchText(current), current.title || "")
+    current = item(items, current.parent)
+    guard += 1
+  }
+
+  return names.join(" ")
+}
+
+// Every term has to be in the entry's own name or description, or start a word
+// in the path above it. At least one has to be the entry's own, or naming a
+// submenu would list everything under it.
+function matchesQuery(items, entry, query, visible, activeMenu) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
 
   var nameText = nameSearchText(entry)
+  var title = String(entry.title || "").toLowerCase()
   var descriptionText = String(entry.description || "").toLowerCase()
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+  var terms = searchTerms(query)
+  var ancestorText = null
+  var ownTerms = 0
+  var pathTerms = 0
 
   for (var i = 0; i < terms.length; i++) {
-    if (!terms[i]) continue
-    if (nameText.indexOf(terms[i]) >= 0) continue
-    if (termInSearchWords(terms[i], descriptionText)) continue
-    return false
+    // A title like Dockplacering names the row, but typing just Dock names
+    // its parent, even when the translation joins the two words.
+    var term = singular(terms[i])
+    if (nameText.indexOf(term) >= 0 || termInSearchWords(term, descriptionText)
+        || (term !== terms[i] && termInSearchWords(terms[i], descriptionText))
+        || (title.indexOf(term) >= 0 && !termPrefixesWord(term, pathFor(items, entry.parent)))) {
+      ownTerms += 1
+      continue
+    }
+    if (terms.length === 1) return false
+    if (ancestorText === null) ancestorText = ancestorSearchText(items, entry)
+    if (!termPrefixesWord(term, ancestorText)) return false
+    pathTerms += 1
   }
 
-  return true
+  // A generic label like On says nothing by itself, so outside its own submenu
+  // it takes a term from the path to tell which On is meant.
+  if (entry.localSearch && entry.parent !== activeMenu && pathTerms === 0) return false
+
+  // Typing an app's name is asking to open it, not to uninstall it, so a row
+  // in one of Remove's submenus waits for a search that names Remove ("remove
+  // steam", "uninstall steam") or one made inside the Remove menu. Rows right
+  // under Remove are its categories and tools like Factory Reset, which have
+  // no app to be mistaken for.
+  // The submenus are titled Remove too, and a translation may word that title
+  // differently from the menu's own label.
+  var removeMenu = item(items, "remove")
+  if (removeMenu && entry.id.indexOf("remove.") === 0 && entry.parent !== "remove" && String(activeMenu || "root").indexOf("remove") !== 0) {
+    var removeText = nameSearchText(removeMenu)
+    var above = item(items, entry.parent)
+    for (var guard = 0; above && above !== removeMenu && guard < 32; guard++) {
+      removeText += " " + (above.title || "")
+      above = item(items, above.parent)
+    }
+    if (!terms.some(function(term) { return termPrefixesWord(singular(term), removeText) })) return false
+  }
+
+  return terms.length === 0 || ownTerms > 0
+}
+
+// How well a query of several terms names an entry by its path: 5 when it
+// spells out the whole label ("install steam"), 20 when it has started to
+// ("install ste"), 30 for a partial path with a full label ("vis hide"),
+// 29 when a search name does it for the label ("install app" for Install >
+// Package), 50 for a loose match and -1 for no path match.
+function pathScore(items, entry, query) {
+  var terms = searchTerms(query)
+  if (terms.length < 2) return -1
+
+  var ancestorText = ancestorSearchText(items, entry)
+  var label = entry.label.toLowerCase()
+  var labelWords = label.split(/\s+/)
+  var pathTerms = 0
+  var wholePath = true
+  var inLabel = true
+  var named = true
+
+  for (var i = 0; i < terms.length; i++) {
+    if (labelWords.indexOf(terms[i]) < 0 && !termInSearchWords(terms[i], ancestorText)) terms[i] = singular(terms[i])
+    if (labelWords.indexOf(terms[i]) >= 0) continue
+    if (termPrefixesWord(terms[i], ancestorText)) {
+      pathTerms += 1
+      // "app" only starts Appearance, so "install app" is not Theme > Install.
+      if (!termInSearchWords(terms[i], ancestorText)) wholePath = false
+    } else if (!termPrefixesWord(terms[i], label)) {
+      inLabel = false
+      if (!hasSearchName(entry, terms[i])) named = false
+    }
+  }
+
+  if (pathTerms === 0) return -1
+  if (!inLabel) return wholePath && named ? 29 : 50
+  if (labelWords.every(function(word) { return terms.indexOf(word) >= 0 })) return wholePath ? 5 : 30
+  if (!wholePath) return 50
+  return terms.some(function(term) { return termPrefixesWord(term, label) || hasSearchName(entry, term) }) ? 20 : 50
+}
+
+function hasSearchName(entry, name) {
+  return (entry.aliases || []).concat(entry.searchTerms || []).some(function(alias) { return searchableToken(alias).toLowerCase() === name })
 }
 
 function searchScore(items, entry, query) {
   var needle = String(query || "").toLowerCase().trim()
   var label = entry.label.toLowerCase()
   var nameText = nameSearchText(entry)
+  var title = String(entry.title || "").toLowerCase()
   var descriptionText = String(entry.description || "").toLowerCase()
+  var byPath = pathScore(items, entry, query)
   var score = 80
 
-  if (label === needle) score = entry.parent === "root" ? 2 : 0
+  // The submenus a person thinks of as places: Appearance, and Appearance > Theme.
+  var isPlace = entry.kind === "menu" && depthFor(items, entry.id) <= 1
+
+  if (label === needle || needle === label + "s" || ((isPlace || entry.kind === "app") && label === needle + "s")) score = 0
+  // "settings" is Setup, by a name as good as its label, not Print Settings.
+  else if (isPlace && entry.parent === "root" && hasSearchName(entry, needle)) score = 0
   // An installed app whose name contains the query as a whole word ("zen"
-  // for Zen Browser) beats exact-labeled menu entries like Install > Zen.
-  else if (entry.kind === "app" && label.split(/\s+/).indexOf(needle) >= 0) score = 0
-  else if (label.indexOf(needle) === 0) score = 10
-  else if (label.indexOf(needle) >= 0) score = 30
-  else if (nameText.indexOf(needle) >= 0) score = 40
+  // for Zen Browser) beats exact-labeled menu entries like Install > Zen, but
+  // not an app called just that, nor a submenu near the top (below): "theme" is
+  // Appearance > Theme before Theme Studio.
+  else if (entry.kind === "app" && label.split(/\s+/).indexOf(needle) >= 0) score = 3
+  else if (byPath === 5) score = byPath
+  // Half-typed, an app with more words to its name gives way the same.
+  else if (label.indexOf(needle) === 0) score = entry.kind === "app" && label.indexOf(" ") >= 0 ? 13 : 10
+  // "chro" in "Google Chrome" is a word prefix, not a label prefix, so it
+  // would otherwise score as a contains-match and lose to Setup > Chrome.
+  // Just under a label prefix, so "vi" still puts Vim above Document Viewer.
+  else if (entry.kind === "app" && termPrefixesWord(needle, label)) score = 12
+  else if (byPath >= 20 && byPath < 50) score = byPath
+  else if (label.indexOf(needle) >= 0 && (needle.indexOf(" ") >= 0 || termPrefixesWord(needle, label))) score = 30
+  // An alias typed in full is a name for the entry, not a passing mention.
+  else if (entry.kind !== "app" && hasSearchName(entry, needle)) score = 30
+  // An app's keywords are a weaker hint than the words the menu gives its rows.
+  else if (termPrefixesWord(needle, nameText) || termPrefixesWord(needle, title)) score = entry.kind === "app" ? 46 : 40
+  else if (byPath === 50) score = byPath
+  // Inside a word: the "date" in Update.
+  else if (nameText.indexOf(needle) >= 0 || title.indexOf(needle) >= 0) score = 55
   else if (descriptionTextMatches(needle, descriptionText)) score = 60
 
   // App rows sort after all menu items, so they lose the tiebreak below to an
   // equal match. Outrank those, but stay inside the tier so better ones win.
   if (entry.kind === "app") score -= 5
+  else if (isPlace && score <= 10) score -= 3
+
+  // An important entry wins ties with equal matches, never a better match.
+  if (entry.important) score -= 1
 
   // Within a tier, a shallower entry wins ("abou" finds System > About before
   // Appearance > Branding > About); at equal depth a submenu beats an action.
@@ -477,6 +623,8 @@ var GUARD_READERS = [
   "omarchy-default-editor",
   "omarchy-default-terminal",
   "omarchy-default-dictation",
+  "omarchy-default-qconsole",
+  "omarchy-desktop-icons",
   "omarchy-dns",
   "omarchy-dock background",
   "omarchy-dock position",
@@ -486,7 +634,11 @@ var GUARD_READERS = [
   "omarchy-hyprland-workspace-layout-default",
   "omarchy-region",
   "omarchy-shell notifications isDnd",
-  "omarchy-toggle-nightlight --status"
+  "omarchy-shell shell listOpenablePanels",
+  "omarchy-theme-bg-loops",
+  "omarchy-toggle-nightlight --status",
+  "omarchy-voice voice --current",
+  "omarchy-voice effect --current"
 ]
 
 // Package and command presence account for most of what the guards ask, and
