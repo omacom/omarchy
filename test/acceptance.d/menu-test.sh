@@ -109,6 +109,7 @@ provider_first_row() {
     snapshots) omarchy-snapshot list | awk -F '\t' 'NF > 1 { sub(/ \(.*/, "", $2); print $2; exit }' ;;
     languages) omarchy-language list | awk -F '\t' 'NF > 2 { print $1; exit }' ;;
     kernels) omarchy-kernel list | awk 'NF { print; exit }' ;;
+    users) omarchy-user-list | awk 'NF { print; exit }' ;;
     screensavers) jq -r '.["menu.screensaverTerminalEffects"]' "$OMARCHY_PATH/default/i18n/en/shell.json" ;;
     install-apps) omarchy-install-app --list | awk -F '\t' 'NF { print $1; exit }' ;;
     install-*) omarchy-install-catalog --list "${provider#install-}" | awk -F '\t' 'NF { print $1; exit }' ;;
