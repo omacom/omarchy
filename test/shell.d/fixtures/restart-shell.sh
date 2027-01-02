@@ -51,7 +51,9 @@ case "$*" in
       printf 'ok\n'
     ;;
   *'lock lock')
-    touch "$OMARCHY_TEST_QS_STATE.locked"
+    if [[ ${OMARCHY_TEST_LOCK_FAIL:-0} != 1 ]]; then
+      touch "$OMARCHY_TEST_QS_STATE.locked"
+    fi
     printf 'ok\n'
     ;;
   *'lock status')
@@ -144,6 +146,18 @@ elif [[ ${1:-} == "-j" && ${2:-} == "monitors" ]]; then
     printf '[{"name":"eDP-1","solitaryBlockedBy":["WINDOWED","LOCK","CANDIDATE"]}]\n'
   else
     printf '[{"name":"eDP-1","solitaryBlockedBy":["WINDOWED","CANDIDATE"]}]\n'
+  fi
+elif [[ ${1:-} == "getoption" && ${2:-} == "misc:lockdead_screen_delay" && ${3:-} == "-j" ]]; then
+  printf '{"int": %s}\n' "${OMARCHY_TEST_LOCKDEAD_DELAY:-1000}"
+elif [[ ${1:-} == "eval" ]]; then
+  if [[ -f ${OMARCHY_TEST_QS_STATE:-}.locked ]]; then
+    printf 'eval locked %s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
+  else
+    printf 'eval unlocked %s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
+  fi
+  printf 'ok\n'
+  if [[ ${OMARCHY_TEST_INTERRUPT_DELAY:-0} == "1" && $2 == *"lockdead_screen_delay = 0 "* ]]; then
+    kill -TERM "$PPID"
   fi
 elif [[ ${1:-} == "dispatch" && ${2:-} == hl.dsp.exec_cmd* ]]; then
   printf '%s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Kitty</title>
+  <path fill="#1b4458" stroke="#1b4458" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v24h-1zM28 4h1v24h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v5h-24zM4 9h6v4h-6zM22 9h6v4h-6zM10 10h1v2h-1zM21 10h1v2h-1zM13 12h2v2h-2zM17 12h2v2h-2zM4 13h5v15h-5zM23 13h5v15h-5zM15 14h2v1h-2zM9 15h1v13h-1zM22 15h1v13h-1zM10 16h2v12h-2zM20 16h2v12h-2zM13 17h1v1h-1zM14 18h1v2h-1zM13 20h1v1h-1zM16 20h3v1h-3zM12 23h8v5h-8z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M29 5h1v24h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#44aadd" stroke="#44aadd" stroke-width=".06" d="M10 9h12v1h-12zM11 10h10v2h-10zM10 12h3v4h-3zM15 12h2v2h-2zM19 12h3v4h-3zM9 13h1v2h-1zM22 13h1v2h-1zM13 14h2v3h-2zM17 14h2v6h-2zM15 15h2v5h-2zM12 16h1v7h-1zM19 16h1v7h-1zM14 17h1v1h-1zM13 18h1v2h-1zM14 20h2v3h-2zM13 21h1v2h-1zM16 21h3v2h-3z"/>
+</svg>

@@ -1,17 +1,20 @@
 #!/bin/bash
 
 # omarchy:summary=Install the Tailscale mesh VPN service and a web app for the Tailscale Admin Console.
-# omarchy:requires-sudo=true
+
+set -e
 
 echo -e "\nInstalling Tailscale..."
-omarchy-pkg-add tailscale
+omarchy-pkg-add-curated tailscale
 
 echo -e "\nStarting Tailscale..."
-sudo systemctl enable --now tailscaled.service
-sudo tailscale up --accept-routes
+omarchy-apply-app-setup tailscale
 
-echo -e "\nAllowing $USER to manage Tailscale..."
-sudo tailscale set --operator="$USER"
+echo -e "\nSigning in, and allowing $USER to manage Tailscale..."
+# A network sets this machine's routes and DNS, and an operator can turn on
+# Tailscale's SSH server and so reach root. Both take the password.
+omarchy-sudo-prompt /usr/bin/tailscale up --accept-routes --operator="$USER" ||
+  echo "Not signed in. You can do that from Tailscale in the bar."
 
 echo -e "\nReceiving Taildrop files in $HOME/Downloads..."
 systemctl --user enable --now omarchy-tailscale-receive.service
