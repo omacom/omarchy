@@ -32,7 +32,7 @@ Panel {
     var device = UPower.displayDevice
     return !!(device && device.isPresent)
   }
-  readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
+  readonly property bool chargeLimitSupported: root.batteryPresent && root.batteryInfo.limit_supported === "1"
   readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
   readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
   readonly property string chargeLimitLabel: Model.chargeLimitLabel(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
@@ -81,6 +81,7 @@ Panel {
 
   function batteryIcon() {
     var device = UPower.displayDevice
+    if (!root.batteryPresent) return Model.profileIcon(root.activeProfile)
     return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
 
@@ -239,10 +240,10 @@ Panel {
   }
 
   function refresh() {
-    if (!batteryPresent) return
-
-    refreshBatteryInfo()
-    usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
+    if (batteryPresent) {
+      refreshBatteryInfo()
+      usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
+    }
     if (profiles.length === 0 && !profilesProc.running) profilesProc.running = true
   }
 
@@ -323,14 +324,6 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
-      if (!batteryPresent) {
-        // Deferred: closing here writes the very property whose change
-        // is being notified, which QML reports as a binding loop for
-        // Panel.opened on every open attempt without a battery.
-        Qt.callLater(function() { root.close() })
-        return
-      }
-
       if (batteryService && batteryService.activePowerProfile)
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
@@ -342,12 +335,9 @@ Panel {
     }
   }
 
-  onBatteryPresentChanged: if (!batteryPresent) close()
-
-  readonly property bool panelAvailable: batteryPresent
-  visible: panelAvailable
-  implicitWidth: batteryPresent ? button.implicitWidth : 0
-  implicitHeight: batteryPresent ? button.implicitHeight : 0
+  visible: true
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
 
   // Quickshell's PowerProfiles singleton constructs a synchronous QDBusInterface
   // that blocks the shell main thread until power-profiles-daemon starts (which
@@ -359,6 +349,13 @@ Panel {
       target: PowerProfiles
       function onProfileChanged() { root.syncActiveProfile(root.profileName(PowerProfiles.profile)) }
     }
+  }
+
+  // The service may already hold the profile when this widget gets it, and the
+  // connections below only hear later changes.
+  onBatteryServiceChanged: {
+    if (batteryService && batteryService.activePowerProfile)
+      syncActiveProfile(batteryService.activePowerProfile)
   }
 
   Connections {
@@ -466,12 +463,14 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.batteryIcon()
-    labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    labelText: root.batteryPresent && root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
     tooltipText: ""
     onPressed: function(b) {
-      if (!root.batteryPresent) return
-      if (b === Qt.RightButton) root.togglePercentage()
-      else root.toggle()
+      if (b === Qt.RightButton) {
+        if (root.batteryPresent) root.togglePercentage()
+      } else {
+        root.toggle()
+      }
     }
   }
 
@@ -480,7 +479,7 @@ Panel {
     anchorItem: button
     owner: root
     bar: root.bar
-    open: root.opened && root.batteryPresent
+    open: root.opened
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
@@ -533,7 +532,7 @@ Panel {
             spacing: Style.space(2)
 
             Text {
-              text: Commons.I18n.t("power.battery")
+              text: root.batteryPresent ? Commons.I18n.t("power.battery") : Commons.I18n.t("power.powerProfile")
               textFormat: Text.PlainText
               color: root.bar.foreground
               font.family: root.bar.fontFamily
@@ -546,7 +545,7 @@ Panel {
             Text {
               id: heroStatus
               textFormat: Text.PlainText
-              text: root.heroStatusText.toUpperCase()
+              text: (root.batteryPresent ? root.heroStatusText : Model.profileLabel(root.activeProfile, Commons.I18n.t)).toUpperCase()
               color: Qt.darker(root.bar.foreground, 1.4)
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.caption
@@ -559,6 +558,7 @@ Panel {
 
           Text {
             id: heroPercent
+            visible: root.batteryPresent
             textFormat: Text.PlainText
             text: root.reading(root.batteryInfo.percentage)
               || (root.batteryPresent ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : "—")
@@ -575,6 +575,7 @@ Panel {
 
         // ---------- Battery progress bar (+ optional charge limit tick) ----------
         Item {
+          visible: root.batteryPresent
           width: parent.width
           implicitHeight: Style.space(12)
 
@@ -632,7 +633,7 @@ Panel {
         // the battery sits above the charge-control start threshold, and we
         // refuse to flicker the whole panel for that ~1s window.
         Row {
-          visible: root.batteryInfo.percentage !== undefined
+          visible: root.batteryPresent && root.batteryInfo.percentage !== undefined
           width: parent.width
           spacing: Style.space(20)
 
@@ -663,11 +664,13 @@ Panel {
 
         // ---------- Last 24 hours: level, external power, screen-on time ----------
         PanelSeparator {
+          visible: root.batteryPresent
           foreground: root.bar.foreground
         }
 
         Column {
           id: usageSection
+          visible: root.batteryPresent
           width: parent.width
           spacing: Style.space(10)
 

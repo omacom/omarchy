@@ -58,7 +58,7 @@ Entry points are QML `Item`s. Panel, overlay, and menu entry points expose `open
 
 A third-party replacement bar can render registered widget components, but widgets it hosts receive a service-less entry facade. Allowing the bar to manufacture an own-service facade for an arbitrary widget would also let it retrieve that plugin's live service object. Service-backed third-party widgets therefore retain their full integration only under the trusted built-in bar; a replacement bar may still provide their target-scoped lifecycle and settings operations.
 
-A bar widget with a panel exposes `open()`, `close()`, and `opened`. One whose hardware can be missing also sets `panelAvailable`, as Bluetooth and Power do, so the menu does not offer a panel with nothing in it.
+A bar widget with a panel exposes `open()`, `close()`, and `opened`. One whose hardware can be missing also sets `panelAvailable`, as Bluetooth does, so the menu does not offer a panel with nothing in it.
 
 Full schema: [`shell/services/PluginRegistry.qml`](../shell/services/PluginRegistry.qml).
 
