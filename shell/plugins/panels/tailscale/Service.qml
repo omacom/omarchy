@@ -56,7 +56,7 @@ Item {
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 30, 5, 3600)
   readonly property bool loginStarting: loginProcess.running && !_loginUrlOpened
   readonly property bool accountActionBusy: loginStarting || switchProcess.running || renameProcess.running || exitNodeProcess.running || operatorProcess.running
-  readonly property bool busy: whichProcess.running || statusProcess.running || mullvadExitNodesProcess.running || accountsProcess.running || actionProcess.running || accountActionBusy
+  readonly property bool busy: whichProcess.running || statusProcess.running || _statusSocketActive || mullvadExitNodesProcess.running || accountsProcess.running || actionProcess.running || accountActionBusy
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
 
   property string _statusOutput: ""
@@ -102,6 +102,12 @@ Item {
   property bool peersWanted: false
   property bool _statusFullPeers: false
   property bool _pendingFullPeers: false
+  property bool _statusSocketActive: false
+  property bool _statusSocketClosing: false
+  property string _statusSocketBuf: ""
+  property var _statusSocketParser: null
+  property double _statusSocketRetryAfterMs: 0
+  property string statusSocketPath: "/run/tailscale/tailscaled.sock"
   // False until a full peer fetch has answered, so the panel can tell
   // "still loading" apart from "this tailnet has no machines".
   property bool peersLoaded: false
@@ -230,20 +236,48 @@ Item {
     }
   }
 
+  function startStatusProcess() {
+    _statusOutput = ""
+    _statusError = ""
+    statusProcess.command = _statusFullPeers
+      ? ["tailscale", "status", "--json"]
+      : ["tailscale", "status", "--json", "--peers=false"]
+    statusProcess.running = true
+  }
+
+  function fallbackStatusFromSocket() {
+    _statusSocketActive = false
+    _statusSocketBuf = ""
+    _statusSocketParser = null
+    _statusSocketRetryAfterMs = Date.now() + 300000
+    if (statusSocket.connected) {
+      _statusSocketClosing = true
+      statusSocket.connected = false
+    }
+    if (!statusProcess.running) startStatusProcess()
+    refreshing = true
+  }
+
   function refreshStatusAndAccounts(forceAccounts, fullPeers) {
     if (!installed) return
     var launched = false
     var wantPanelDetails = fullPeers === true || peersWanted
-    if (!statusProcess.running) {
-      _statusOutput = ""
-      _statusError = ""
-      refreshing = true
+    if (!statusProcess.running && !_statusSocketActive) {
       _statusFullPeers = wantPanelDetails || _pendingFullPeers
       if (_statusFullPeers) _pendingFullPeers = false
-      statusProcess.command = _statusFullPeers
-        ? ["tailscale", "status", "--json"]
-        : ["tailscale", "status", "--json", "--peers=false"]
-      statusProcess.running = true
+      refreshing = true
+      if (statusSocket.connected || _statusSocketClosing) {
+        // The previous socket is still closing; use the CLI without arming
+        // the backoff since the socket itself is not broken.
+        startStatusProcess()
+      } else if (Date.now() >= _statusSocketRetryAfterMs) {
+        _statusSocketActive = true
+        _statusSocketBuf = ""
+        _statusSocketParser = Model.createLocalApiHttpParser()
+        statusSocket.connected = true
+      } else {
+        startStatusProcess()
+      }
       launched = true
     } else if (wantPanelDetails && !_statusFullPeers) {
       // A full-peer request arrived while a light poll is in flight; remember
@@ -312,8 +346,7 @@ Item {
     accountsAccessDenied = false
   }
 
-  function parseStatus(raw) {
-    var parsed = Model.parseStatus(raw, I18n.t)
+  function applyParsedStatus(parsed) {
     if (!parsed.ok) {
       resetUnavailable(parsed.message || "Status error")
       lastError = I18n.t("tailscale.statusParseFailed")
@@ -326,7 +359,9 @@ Item {
     }
 
     backendState = parsed.backendState
+    var wasRunning = running
     running = parsed.running
+    if (!wasRunning && running) _statusSocketRetryAfterMs = 0
     // Reality caught up to the pending toggle — stop overriding.
     if (_desired !== -1 && running === (_desired === 1)) _desired = -1
     needsLogin = parsed.needsLogin
@@ -370,6 +405,10 @@ Item {
       statusText = backendState
     }
     lastError = ""
+  }
+
+  function parseStatus(raw) {
+    applyParsedStatus(Model.parseStatus(raw, I18n.t))
   }
 
   function parseAccounts(raw) {
@@ -642,6 +681,10 @@ Item {
     repeat: false
     onTriggered: {
       if (statusProcess.running) statusProcess.running = false
+      if (root._statusSocketActive) {
+        root.fallbackStatusFromSocket()
+        pollWatchdog.restart()
+      }
       if (mullvadExitNodesProcess.running) mullvadExitNodesProcess.running = false
       if (accountsProcess.running) accountsProcess.running = false
       if (bridgesProcess.running) bridgesProcess.running = false
@@ -678,6 +721,72 @@ Item {
       else {
         root.refreshing = false
         root.resetUnavailable("Not installed")
+      }
+    }
+  }
+
+  Socket {
+    id: statusSocket
+    path: root.statusSocketPath
+    onConnectedChanged: {
+      if (connected) {
+        if (root._statusSocketActive) {
+          root._statusSocketBuf = ""
+          if (!root._statusSocketParser) root._statusSocketParser = Model.createLocalApiHttpParser()
+          write(Model.statusLocalApiRequest(root._statusFullPeers))
+          flush()
+        } else {
+          root._statusSocketClosing = true
+          connected = false
+        }
+      } else {
+        root._statusSocketClosing = false
+        if (root._statusSocketActive) {
+          root.fallbackStatusFromSocket()
+        } else if (root._pendingFullPeers) {
+          root._pendingFullPeers = false
+          root.refreshStatusAndAccounts(false, true)
+        }
+      }
+    }
+    onError: {
+      // Disconnecting synchronously inside onError while connected tears down
+      // Quickshell's native QLocalSocket mid-callback; let onConnectedChanged
+      // fall back after peer disconnect, and handle connect failures directly.
+      if (root._statusSocketActive && !connected) root.fallbackStatusFromSocket()
+    }
+    parser: SplitParser {
+      splitMarker: "\n"
+      onRead: function(data) {
+        if (!root._statusSocketActive) return
+        var parser = root._statusSocketParser
+        if (!parser) {
+          parser = Model.createLocalApiHttpParser()
+          root._statusSocketParser = parser
+        }
+        var result = parser.feed(String(data || "") + "\n")
+        if (result.state === "incomplete") return
+        root._statusSocketParser = null
+        if (result.state === "ok") {
+          var parsed = Model.parseStatus(result.body, I18n.t)
+          if (String(result.body || "").trim() === "" || parsed.error) {
+            root.fallbackStatusFromSocket()
+            return
+          }
+          root._statusSocketActive = false
+          root._statusSocketBuf = ""
+          root.refreshing = false
+          root.applyParsedStatus(parsed)
+          var wasConnected = statusSocket.connected
+          root._statusSocketClosing = wasConnected
+          statusSocket.connected = false
+          if (!wasConnected && root._pendingFullPeers) {
+            root._pendingFullPeers = false
+            root.refreshStatusAndAccounts(false, true)
+          }
+          return
+        }
+        root.fallbackStatusFromSocket()
       }
     }
   }

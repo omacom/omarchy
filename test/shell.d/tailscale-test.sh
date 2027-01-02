@@ -167,6 +167,363 @@ const stopped = tailscale.parseStatus(JSON.stringify({
 
 assert(stopped.ok && !stopped.running, 'tailscale parses stopped status')
 
+// The status poll prefers tailscaled's LocalAPI Unix socket over spawning the
+// Go CLI. The parser must frame both Content-Length and chunked bodies by
+// exact UTF-8 byte counts, since JavaScript strings count UTF-16 code units
+// and multi-byte characters differ.
+assertEqual(tailscale.statusLocalApiPath(false), '/localapi/v0/status?peers=false', 'tailscale builds the light LocalAPI status path')
+assertEqual(tailscale.statusLocalApiPath(true), '/localapi/v0/status', 'tailscale builds the full LocalAPI status path')
+assertEqual(
+  tailscale.statusLocalApiRequest(false),
+  'GET /localapi/v0/status?peers=false HTTP/1.1\r\nHost: local-tailscaled.sock\r\n\r\n',
+  'tailscale builds the light LocalAPI status request'
+)
+assertEqual(
+  tailscale.statusLocalApiRequest(true),
+  'GET /localapi/v0/status HTTP/1.1\r\nHost: local-tailscaled.sock\r\n\r\n',
+  'tailscale builds the full LocalAPI status request'
+)
+
+function localApiResponse(statusLine, headers, body) {
+  return statusLine + '\r\n' + headers.join('\r\n') + '\r\n\r\n' + body
+}
+
+function chunkedLocalApiResponse(chunks, extensions, trailer) {
+  let body = ''
+  chunks.forEach((chunk, index) => {
+    const extension = extensions && extensions[index] ? ';' + extensions[index] : ''
+    body += Buffer.byteLength(chunk).toString(16) + extension + '\r\n' + chunk + '\r\n'
+  })
+  body += '0\r\n' + (trailer || '') + '\r\n'
+  return 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n' + body
+}
+
+const asciiStatusBody = '{"BackendState":"Running","Self":{"HostName":"dhh-fd"}}'
+const asciiStatus = tailscale.parseLocalApiHttpResponse(
+  localApiResponse('HTTP/1.1 200 OK', ['Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(asciiStatusBody)], asciiStatusBody)
+)
+assertEqual(asciiStatus.state, 'ok', 'tailscale LocalAPI parser accepts a Content-Length response')
+assertEqual(asciiStatus.body, asciiStatusBody, 'tailscale LocalAPI parser returns the Content-Length body')
+
+const fourByteStatusChar = '\uD83D\uDE00'
+const utf8StatusBody = 'héllo ' + fourByteStatusChar + ' 世界'
+assertEqual(Buffer.byteLength(utf8StatusBody), 18, 'tailscale UTF-8 fixture spans one, two, three and four byte characters')
+const utf8Status = tailscale.parseLocalApiHttpResponse(
+  'HTTP/1.1 200 OK\r\ncontent-length: 18\r\n\r\n' + utf8StatusBody
+)
+assertEqual(utf8Status.state, 'ok', 'tailscale LocalAPI parser accepts lower-case Content-Length with multi-byte UTF-8')
+assertEqual(utf8Status.body, utf8StatusBody, 'tailscale LocalAPI parser slices multi-byte UTF-8 by exact bytes')
+
+const utf8PaddedStatus = tailscale.parseLocalApiHttpResponse(
+  'HTTP/1.1 200 OK\r\nContent-Length: 18\r\n\r\n' + utf8StatusBody + 'TRAILING'
+)
+assertEqual(utf8PaddedStatus.state, 'ok', 'tailscale LocalAPI parser accepts trailing bytes after Content-Length')
+assertEqual(utf8PaddedStatus.body, utf8StatusBody, 'tailscale LocalAPI parser drops bytes past Content-Length')
+
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Length: 18\r\n\r\n' + utf8StatusBody.slice(0, 6)).state,
+  'incomplete',
+  'tailscale LocalAPI parser waits for the rest of a Content-Length body'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Length: 17\r\n\r\n' + utf8StatusBody).state,
+  'error',
+  'tailscale LocalAPI parser rejects a Content-Length that cuts through a UTF-8 character'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Length: 19\r\n\r\n' + utf8StatusBody).state,
+  'incomplete',
+  'tailscale LocalAPI parser waits when Content-Length is longer than the received body'
+)
+
+const chunkedSingle = tailscale.parseLocalApiHttpResponse(
+  chunkedLocalApiResponse([asciiStatusBody])
+)
+assertEqual(chunkedSingle.state, 'ok', 'tailscale LocalAPI parser accepts a single chunk')
+assertEqual(chunkedSingle.body, asciiStatusBody, 'tailscale LocalAPI parser returns a single chunk body')
+
+const chunkedMulti = tailscale.parseLocalApiHttpResponse(
+  chunkedLocalApiResponse(['{"BackendState":', '"Running","Self":', '{"HostName":"dhh-fd"}}'])
+)
+assertEqual(chunkedMulti.state, 'ok', 'tailscale LocalAPI parser accepts multiple chunks')
+assertEqual(chunkedMulti.body, asciiStatusBody, 'tailscale LocalAPI parser joins multiple chunks')
+
+const chunkedUtf8 = tailscale.parseLocalApiHttpResponse(
+  chunkedLocalApiResponse(['héllo ', fourByteStatusChar + ' 世界'])
+)
+assertEqual(chunkedUtf8.state, 'ok', 'tailscale LocalAPI parser accepts multi-byte UTF-8 chunks')
+assertEqual(chunkedUtf8.body, utf8StatusBody, 'tailscale LocalAPI parser preserves multi-byte UTF-8 chunks')
+
+const chunkedExtensions = tailscale.parseLocalApiHttpResponse(
+  'HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n' +
+  Buffer.byteLength(asciiStatusBody).toString(16) + ';name=value\r\n' + asciiStatusBody + '\r\n0\r\n\r\n'
+)
+assertEqual(chunkedExtensions.state, 'ok', 'tailscale LocalAPI parser accepts lower-case chunked encoding and chunk extensions')
+assertEqual(chunkedExtensions.body, asciiStatusBody, 'tailscale LocalAPI parser ignores chunk extensions')
+
+const chunkedTrailer = tailscale.parseLocalApiHttpResponse(
+  chunkedLocalApiResponse([asciiStatusBody], [], 'X-Foo: bar\r\n')
+)
+assertEqual(chunkedTrailer.state, 'ok', 'tailscale LocalAPI parser accepts a trailing header block')
+assertEqual(chunkedTrailer.body, asciiStatusBody, 'tailscale LocalAPI parser returns the body before trailers')
+
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab').state,
+  'incomplete',
+  'tailscale LocalAPI parser waits for a truncated chunk payload'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello').state,
+  'incomplete',
+  'tailscale LocalAPI parser waits for the CRLF after a chunk payload'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5').state,
+  'incomplete',
+  'tailscale LocalAPI parser waits for a chunk size line'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Foo: bar\r\n').state,
+  'incomplete',
+  'tailscale LocalAPI parser waits for the terminating trailer CRLF'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nhello\r\n0\r\n\r\n').state,
+  'error',
+  'tailscale LocalAPI parser rejects invalid chunk hex'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhelloXX0\r\n\r\n').state,
+  'error',
+  'tailscale LocalAPI parser rejects a chunk without CRLF'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n' + fourByteStatusChar + '\r\n0\r\n\r\n').state,
+  'error',
+  'tailscale LocalAPI parser rejects a chunk size that splits a UTF-8 character'
+)
+
+for (const statusLine of ['HTTP/1.1 403 Forbidden', 'HTTP/1.1 500 Internal Server Error']) {
+  assertEqual(
+    tailscale.parseLocalApiHttpResponse(localApiResponse(statusLine, ['Content-Length: 2'], '{}')).state,
+    'error',
+    'tailscale LocalAPI parser rejects ' + statusLine.slice(9)
+  )
+}
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 2000 OK\r\nContent-Length: 2\r\n\r\n{}').state,
+  'error',
+  'tailscale LocalAPI parser rejects a non-200 status line'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}').state,
+  'error',
+  'tailscale LocalAPI parser rejects a response with neither Content-Length nor chunked encoding'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n{}').state,
+  'error',
+  'tailscale LocalAPI parser rejects an unsupported Transfer-Encoding'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\n{}').state,
+  'error',
+  'tailscale LocalAPI parser rejects conflicting Content-Length headers'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}').state,
+  'error',
+  'tailscale LocalAPI parser rejects duplicate Content-Length headers'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Length: 2, 2\r\n\r\n{}').state,
+  'error',
+  'tailscale LocalAPI parser rejects comma-separated Content-Length values'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n').state,
+  'error',
+  'tailscale LocalAPI parser rejects an invalid Content-Length'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nX-Big: ' + 'a'.repeat(65536)).state,
+  'error',
+  'tailscale LocalAPI parser rejects an oversized header block'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nX-Small: yes').state,
+  'incomplete',
+  'tailscale LocalAPI parser waits for the header terminator'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Length: 33554433\r\n\r\n').state,
+  'error',
+  'tailscale LocalAPI parser rejects content larger than the 32 MiB limit'
+)
+
+for (const [headers, label] of [
+  [['Transfer-Encoding: gzip, chunked'], 'gzip, chunked'],
+  [['Transfer-Encoding: chunked, gzip'], 'chunked, gzip'],
+  [['Transfer-Encoding: chunked', 'Transfer-Encoding: chunked'], 'duplicate chunked'],
+  [['Transfer-Encoding: identity'], 'identity'],
+  [['Transfer-Encoding: '], 'empty Transfer-Encoding'],
+  [['Transfer-Encoding: chunked', 'Content-Length: 2'], 'Transfer-Encoding with Content-Length']
+]) {
+  assertEqual(
+    tailscale.parseLocalApiHttpResponse(localApiResponse('HTTP/1.1 200 OK', headers, '{}')).state,
+    'error',
+    'tailscale LocalAPI parser rejects ' + label
+  )
+}
+
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{"a":"\uFFFD"}').state,
+  'error',
+  'tailscale LocalAPI parser rejects a body containing U+FFFD'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n\uFFFD\r\n0\r\n\r\n').state,
+  'error',
+  'tailscale LocalAPI parser rejects U+FFFD in a chunk stream'
+)
+
+const incrementalResponse = chunkedLocalApiResponse(['{"BackendState":', '"Running","Self":', '{"HostName":"dhh-fd"}}'])
+const lineParser = tailscale.createLocalApiHttpParser()
+let lineResult = { state: 'incomplete' }
+for (const line of incrementalResponse.match(/[^\n]*\n|[^\n]+$/g)) {
+  lineResult = lineParser.feed(line)
+  assert(lineResult.state !== 'error', 'incremental LocalAPI parser accepts line-sized feeds')
+}
+assertEqual(lineResult.state, 'ok', 'incremental LocalAPI parser completes a line-fed response')
+assertEqual(lineResult.body, asciiStatusBody, 'incremental LocalAPI parser returns the line-fed body')
+
+const byteParser = tailscale.createLocalApiHttpParser()
+let byteResult = { state: 'incomplete' }
+for (let i = 0; i < incrementalResponse.length; i++) {
+  byteResult = byteParser.feed(incrementalResponse.charAt(i))
+  if (byteResult.state !== 'incomplete') break
+}
+assertEqual(byteResult.state, 'ok', 'incremental LocalAPI parser completes a single-character-fed response')
+assertEqual(byteResult.body, asciiStatusBody, 'incremental LocalAPI parser returns the single-character-fed body')
+
+const utf8IncrementalResponse = chunkedLocalApiResponse(['héllo ', fourByteStatusChar + ' 世界'])
+const charParser = tailscale.createLocalApiHttpParser()
+let charResult = { state: 'incomplete' }
+for (const ch of utf8IncrementalResponse) {
+  charResult = charParser.feed(ch)
+  if (charResult.state !== 'incomplete') break
+}
+assertEqual(charResult.state, 'ok', 'incremental LocalAPI parser accepts multi-byte UTF-8 one character at a time')
+assertEqual(charResult.body, utf8StatusBody, 'incremental LocalAPI parser preserves multi-byte UTF-8 one character at a time')
+
+const bigBodyPrefix = '{"BackendState":"Running","Padding":"'
+const bigBodySuffix = '"}'
+const bigBodySize = Math.round(4.6 * 1024 * 1024)
+const bigBody = bigBodyPrefix + 'a'.repeat(bigBodySize - bigBodyPrefix.length - bigBodySuffix.length) + bigBodySuffix
+const bigChunkCount = 295
+const chunkWeights = []
+let chunkWeightTotal = 0
+for (let i = 0; i < bigChunkCount; i++) {
+  const weight = ((i * 29) % 17) + 1
+  chunkWeights.push(weight)
+  chunkWeightTotal += weight
+}
+let bigResponse = 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n'
+let bigBodyOffset = 0
+for (let i = 0; i < bigChunkCount; i++) {
+  const chunkLength = i === bigChunkCount - 1
+    ? bigBody.length - bigBodyOffset
+    : Math.max(1, Math.floor(bigBody.length * chunkWeights[i] / chunkWeightTotal))
+  const part = bigBody.slice(bigBodyOffset, bigBodyOffset + chunkLength)
+  bigBodyOffset += part.length
+  bigResponse += part.length.toString(16) + '\r\n' + part + '\r\n'
+}
+bigResponse += '0\r\n\r\n'
+
+const bigParser = tailscale.createLocalApiHttpParser()
+let bigResult = { state: 'incomplete' }
+const bigFeedCount = 295
+const feedWeights = []
+let feedWeightTotal = 0
+for (let i = 0; i < bigFeedCount; i++) {
+  const weight = ((i * 37) % 23) + 1
+  feedWeights.push(weight)
+  feedWeightTotal += weight
+}
+let bigFeedOffset = 0
+for (let i = 0; i < bigFeedCount && bigFeedOffset < bigResponse.length; i++) {
+  const feedLength = i === bigFeedCount - 1
+    ? bigResponse.length - bigFeedOffset
+    : Math.max(1, Math.floor(bigResponse.length * feedWeights[i] / feedWeightTotal))
+  const part = bigResponse.slice(bigFeedOffset, bigFeedOffset + feedLength)
+  bigFeedOffset += part.length
+  bigResult = bigParser.feed(part)
+  if (bigResult.state !== 'incomplete' && bigFeedOffset < bigResponse.length) {
+    throw new Error('uneven incremental LocalAPI parser finished early')
+  }
+}
+assertEqual(bigResult.state, 'ok', 'incremental LocalAPI parser completes a multi-megabyte response across 295 uneven feeds')
+assertEqual(bigResult.body, bigBody, 'incremental LocalAPI parser returns the full multi-megabyte body unchanged')
+
+function responseWithHeaderTextBytes(byteLength) {
+  const prefix = 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Pad: '
+  const headerText = prefix + 'a'.repeat(byteLength - Buffer.byteLength(prefix))
+  return { headerText, response: headerText + '\r\n\r\n{}' }
+}
+const exactHeader = responseWithHeaderTextBytes(65536)
+assertEqual(tailscale.parseLocalApiHttpResponse(exactHeader.response).state, 'ok', 'LocalAPI parser accepts a header block at the 65536 byte limit')
+assertEqual(tailscale.parseLocalApiHttpResponse(responseWithHeaderTextBytes(65537).response).state, 'error', 'LocalAPI parser rejects a header block past the 65536 byte limit')
+const headerSplitPoint = exactHeader.headerText.length + 3
+const exactHeaderSplitParser = tailscale.createLocalApiHttpParser()
+assertEqual(exactHeaderSplitParser.feed(exactHeader.response.slice(0, headerSplitPoint)).state, 'incomplete', 'LocalAPI parser waits when the final CRLF is split at the header limit')
+assertEqual(exactHeaderSplitParser.feed(exactHeader.response.slice(headerSplitPoint)).state, 'ok', 'LocalAPI parser accepts a 65536 byte header block split between CR and LF')
+const oversizedHeaderSplitParser = tailscale.createLocalApiHttpParser()
+oversizedHeaderSplitParser.feed(responseWithHeaderTextBytes(65537).response.slice(0, headerSplitPoint + 1))
+assertEqual(oversizedHeaderSplitParser.feed(responseWithHeaderTextBytes(65537).response.slice(headerSplitPoint + 1)).state, 'error', 'LocalAPI parser rejects a 65537 byte header block split between CR and LF')
+
+function responseWithChunkSizeLine(lineLength) {
+  const line = '1;' + 'a'.repeat(lineLength - 2)
+  return { line, response: 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n' + line + '\r\nz\r\n0\r\n\r\n' }
+}
+const exactChunkLine = responseWithChunkSizeLine(4096)
+assertEqual(tailscale.parseLocalApiHttpResponse(exactChunkLine.response).state, 'ok', 'LocalAPI parser accepts a chunk-size line at the 4096 limit')
+assertEqual(tailscale.parseLocalApiHttpResponse(responseWithChunkSizeLine(4097).response).state, 'error', 'LocalAPI parser rejects a chunk-size line past the 4096 limit')
+const chunkLineEnd = exactChunkLine.response.indexOf(exactChunkLine.line) + exactChunkLine.line.length
+const exactChunkSplitParser = tailscale.createLocalApiHttpParser()
+assertEqual(exactChunkSplitParser.feed(exactChunkLine.response.slice(0, chunkLineEnd + 1)).state, 'incomplete', 'LocalAPI parser waits when the chunk-size line ends with a split CR')
+assertEqual(exactChunkSplitParser.feed(exactChunkLine.response.slice(chunkLineEnd + 1)).state, 'ok', 'LocalAPI parser accepts a 4096 character chunk-size line split between CR and LF')
+const oversizedChunk = responseWithChunkSizeLine(4097)
+const oversizedChunkSplitPoint = oversizedChunk.response.indexOf(oversizedChunk.line) + oversizedChunk.line.length + 1
+const oversizedChunkSplitParser = tailscale.createLocalApiHttpParser()
+oversizedChunkSplitParser.feed(oversizedChunk.response.slice(0, oversizedChunkSplitPoint))
+assertEqual(oversizedChunkSplitParser.feed(oversizedChunk.response.slice(oversizedChunkSplitPoint)).state, 'error', 'LocalAPI parser rejects a 4097 character chunk-size line split between CR and LF')
+
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nX-A: 1\nX-B: 2\r\nContent-Length: 2\r\n\r\n{}').state,
+  'error',
+  'LocalAPI parser rejects bare LF header smuggling'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;ext\nbad\r\nz\r\n0\r\n\r\n').state,
+  'error',
+  'LocalAPI parser rejects bare LF in a chunk-size line'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Foo: bar\nX-Bar: baz\r\n\r\n').state,
+  'error',
+  'LocalAPI parser rejects bare LF in a trailer line'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nGARBAGE\r\n\r\n').state,
+  'error',
+  'LocalAPI parser rejects a colon-less trailer line'
+)
+assertEqual(
+  tailscale.parseLocalApiHttpResponse('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n: value\r\n\r\n').state,
+  'error',
+  'LocalAPI parser rejects a trailer with an empty field name'
+)
+
 const accounts = tailscale.parseAccounts(JSON.stringify([
   {
     id: 'db1b',
@@ -425,44 +782,297 @@ assertEqual(panelSshCtx.closed, 4, 'clicking sshButton closes the panel')
 // and authorizeTailscaleOperator rejects malformed usernames.
 const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Service.qml'), 'utf8')
 const refreshFn = serviceQml.match(/function refreshStatusAndAccounts\(forceAccounts, fullPeers\) \{[\s\S]*?\n  \}/)[0]
+const startStatusFn = serviceQml.match(/function startStatusProcess\(\) \{[\s\S]*?\n  \}/)[0]
+const fallbackStatusFn = serviceQml.match(/function fallbackStatusFromSocket\(\) \{[\s\S]*?\n  \}/)[0]
 const authFn = serviceQml.match(/function authorizeTailscaleOperator\(\) \{[\s\S]*?\n  \}/)[0]
 
 function makeServiceCtx(overrides) {
+  const statusSocket = {
+    connected: false,
+    writes: [],
+    flushes: 0,
+    write(data) { this.writes.push(data) },
+    flush() { this.flushes += 1 }
+  }
   const ctx = Object.assign({
     installed: true,
     peersWanted: false,
     accounts: [],
     _statusOutput: '', _statusError: '', refreshing: false,
     _statusFullPeers: false, _pendingFullPeers: false,
+    _statusSocketActive: false, _statusSocketClosing: false, _statusSocketBuf: '',
+    _statusSocketParser: null, _statusSocketRetryAfterMs: 0,
     _mullvadExitNodesOutput: '', _mullvadExitNodesError: '',
     _accountsOutput: '', _accountsError: '', _lastAccountsRefreshMs: 0,
     _operatorOutput: '', _operatorError: '', actionStatus: '',
     userName: 'dhh',
     I18n: { t: k => k },
+    Model: tailscale,
+    statusSocket,
     statusProcess: { running: false, command: [] },
     mullvadExitNodesProcess: { running: false, command: [] },
     accountsProcess: { running: false, command: [] },
     bridgesProcess: { running: false },
     operatorProcess: { running: false, command: [] },
-    pollWatchdog: { running: false, start() { this.running = true } }
+    pollWatchdog: {
+      running: false,
+      starts: 0,
+      restarts: 0,
+      start() { this.starts += 1; this.running = true },
+      restart() { this.restarts += 1; this.running = true }
+    }
   }, overrides)
-  vm.runInNewContext(`${refreshFn}\n${authFn}`, ctx)
+  vm.runInNewContext(`${startStatusFn}\n${fallbackStatusFn}\n${refreshFn}\n${authFn}`, ctx)
   return ctx
 }
 
 const idleCtx = makeServiceCtx({ peersWanted: false })
 idleCtx.refreshStatusAndAccounts(false, false)
-assert(idleCtx.statusProcess.running && idleCtx.statusProcess.command.includes('--peers=false'), 'idle tailscale poll runs light status')
+assert(idleCtx._statusSocketActive && idleCtx.statusSocket.connected, 'idle tailscale poll queries tailscaled over its LocalAPI socket')
+assertEqual(idleCtx._statusFullPeers, false, 'idle tailscale poll requests light status over the socket')
+assert(!idleCtx.statusProcess.running, 'idle tailscale poll does not spawn the tailscale CLI when the socket is available')
 assert(!idleCtx.mullvadExitNodesProcess.running, 'idle tailscale poll skips exit-node list while panel is closed')
 assert(!idleCtx.accountsProcess.running, 'idle tailscale poll skips account list while panel is closed')
 assert(!idleCtx.bridgesProcess.running, 'idle tailscale poll skips bridge list while panel is closed')
 
 const openCtx = makeServiceCtx({ peersWanted: true })
 openCtx.refreshStatusAndAccounts(false, false)
-assert(openCtx.statusProcess.running && !openCtx.statusProcess.command.includes('--peers=false'), 'open tailscale panel polls full peers')
+assert(openCtx._statusSocketActive && openCtx.statusSocket.connected, 'open tailscale panel queries tailscaled over its LocalAPI socket')
+assertEqual(openCtx._statusFullPeers, true, 'open tailscale panel requests full peers over the socket')
+assert(!openCtx.statusProcess.running, 'open tailscale panel does not spawn the tailscale CLI when the socket is available')
 assert(openCtx.mullvadExitNodesProcess.running, 'open tailscale panel fetches Mullvad exit nodes')
 assert(openCtx.accountsProcess.running, 'open tailscale panel fetches account list')
 assert(openCtx.bridgesProcess.running, 'open tailscale panel fetches bridge list')
+
+const pendingCtx = makeServiceCtx({ peersWanted: false })
+pendingCtx.refreshStatusAndAccounts(false, false)
+pendingCtx.refreshStatusAndAccounts(false, true)
+assertEqual(pendingCtx._pendingFullPeers, true, 'full-peer request during a light socket poll is queued')
+assertEqual(pendingCtx._statusFullPeers, false, 'queued full-peer request does not disturb the in-flight light socket poll')
+assert(pendingCtx._statusSocketActive && !pendingCtx.statusProcess.running, 'queued full-peer request keeps the socket poll in flight')
+
+const connectedCtx = makeServiceCtx({ peersWanted: false })
+connectedCtx.statusSocket.connected = true
+connectedCtx.refreshStatusAndAccounts(false, false)
+assert(!connectedCtx._statusSocketActive, 'poll with an already connected socket does not reuse a stale socket')
+assert(connectedCtx.statusProcess.running && connectedCtx.statusProcess.command.includes('--peers=false'), 'poll with an already connected socket falls back to the CLI')
+assertEqual(connectedCtx._statusSocketRetryAfterMs, 0, 'falling back from a connected socket does not arm the backoff')
+
+const closingCtx = makeServiceCtx({ peersWanted: false, _statusSocketClosing: true })
+closingCtx.statusSocket.connected = true
+closingCtx.refreshStatusAndAccounts(false, false)
+assert(!closingCtx._statusSocketActive, 'refresh during a socket close does not open another socket poll')
+assert(closingCtx.statusProcess.running && closingCtx.statusProcess.command.includes('--peers=false'), 'refresh during a socket close uses the CLI')
+assertEqual(closingCtx._statusSocketRetryAfterMs, 0, 'refresh during a socket close does not arm the five minute backoff')
+
+const fallbackLightCtx = makeServiceCtx({ _statusSocketActive: true, _statusSocketBuf: 'partial', _statusFullPeers: false, _statusSocketParser: tailscale.createLocalApiHttpParser() })
+fallbackLightCtx.statusSocket.connected = true
+const fallbackLightStart = Date.now()
+fallbackLightCtx.fallbackStatusFromSocket()
+assert(!fallbackLightCtx._statusSocketActive && fallbackLightCtx._statusSocketBuf === '' && !fallbackLightCtx.statusSocket.connected, 'socket fallback clears the socket state')
+assertEqual(fallbackLightCtx._statusSocketParser, null, 'socket fallback clears the retained socket parser')
+assert(fallbackLightCtx._statusSocketClosing, 'socket fallback marks the socket as closing before disconnecting')
+assert(fallbackLightCtx._statusSocketRetryAfterMs >= fallbackLightStart + 300000, 'socket fallback arms the five minute socket retry backoff')
+assert(fallbackLightCtx.refreshing, 'socket fallback keeps refreshing true while the CLI status process runs')
+assert(fallbackLightCtx.statusProcess.running && fallbackLightCtx.statusProcess.command.includes('--peers=false'), 'socket fallback polls light status through the CLI')
+
+const fallbackFullCtx = makeServiceCtx({ _statusSocketActive: true, _statusSocketBuf: 'partial', _statusFullPeers: true })
+fallbackFullCtx.statusSocket.connected = true
+fallbackFullCtx.fallbackStatusFromSocket()
+assert(fallbackFullCtx.statusProcess.running && !fallbackFullCtx.statusProcess.command.includes('--peers=false'), 'socket fallback polls full status through the CLI when the panel needs peers')
+
+const backoffCtx = makeServiceCtx({ peersWanted: false })
+backoffCtx.refreshStatusAndAccounts(false, false)
+const backoffStart = Date.now()
+backoffCtx.fallbackStatusFromSocket()
+assert(backoffCtx._statusSocketRetryAfterMs >= backoffStart + 300000, 'socket fallback arms the five minute socket retry backoff')
+const skipSocketCtx = makeServiceCtx({ peersWanted: false, _statusSocketRetryAfterMs: Date.now() + 300000 })
+skipSocketCtx.refreshStatusAndAccounts(false, false)
+assert(!skipSocketCtx._statusSocketActive && !skipSocketCtx.statusSocket.connected, 'poll within socket backoff does not touch the socket')
+assert(skipSocketCtx.statusProcess.running && skipSocketCtx.statusProcess.command.includes('--peers=false'), 'poll within socket backoff goes straight to the CLI')
+
+const applyParsedStatusFn = serviceQml.match(/function applyParsedStatus\(parsed\) \{[\s\S]*?\n  \}/)[0]
+const parseStatusFn = serviceQml.match(/function parseStatus\(raw\) \{[\s\S]*?\n  \}/)[0]
+function makeParseStatusCtx(overrides) {
+  const ctx = Object.assign({
+    running: false,
+    _desired: -1,
+    _loginInProgress: false,
+    _loginUrlOpened: false,
+    _preLoginAuthUrl: '',
+    _statusFullPeers: false,
+    _statusSocketRetryAfterMs: 0,
+    lastError: '',
+    Model: tailscale,
+    I18n: { t: k => k },
+    publishPeers() {},
+    publishTailnetExitNodes() {},
+    syncExitNodes() {},
+    resetUnavailable() {},
+    openAuthUrlFrom() {},
+    loginProcess: { running: false },
+    loginTimeoutTimer: { stop() {} }
+  }, overrides)
+  ctx.root = ctx
+  vm.runInNewContext(`${applyParsedStatusFn}\n${parseStatusFn}`, ctx)
+  return ctx
+}
+
+const recoveryCtx = makeParseStatusCtx({ running: false, _statusSocketRetryAfterMs: Date.now() + 300000 })
+recoveryCtx.parseStatus('{"BackendState":"Running","Self":{}}')
+assertEqual(recoveryCtx.running, true, 'tailscale status transition starts the daemon')
+assertEqual(recoveryCtx._statusSocketRetryAfterMs, 0, 'daemon recovery resets the socket retry backoff')
+const stillStoppedCtx = makeParseStatusCtx({ running: false, _statusSocketRetryAfterMs: Date.now() + 300000 })
+const keptRetry = stillStoppedCtx._statusSocketRetryAfterMs
+stillStoppedCtx.parseStatus('{"BackendState":"Stopped"}')
+assertEqual(stillStoppedCtx._statusSocketRetryAfterMs, keptRetry, 'stopped status keeps the socket retry backoff')
+
+const statusConnectedBody = serviceQml.match(/id: statusSocket[\s\S]*?onConnectedChanged: \{([\s\S]*?)\n    \}/)[1]
+const statusErrorBody = serviceQml.match(/id: statusSocket[\s\S]*?onError: \{([\s\S]*?)\n    \}/)[1]
+const statusReadBody = serviceQml.match(/id: statusSocket[\s\S]*?splitMarker: "\\n"[\s\S]*?onRead: function\(data\) \{([\s\S]*?)\n      \}/)[1]
+const watchdogBody = serviceQml.match(/id: pollWatchdog[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
+function makeSocketHandlerCtx(overrides) {
+  const ctx = makeServiceCtx(overrides)
+  ctx.applied = []
+  ctx.parseStatusCalls = 0
+  const model = tailscale
+  ctx.Model = Object.assign({}, model, {
+    parseStatus: function(raw, tr) {
+      ctx.parseStatusCalls += 1
+      return model.parseStatus(raw, tr)
+    }
+  })
+  ctx.applyParsedStatus = function(parsed) { ctx.applied.push(parsed) }
+  ctx.root = ctx
+  ctx._splitBuf = ''
+  Object.defineProperty(ctx, 'connected', {
+    get() { return ctx.statusSocket.connected },
+    set(value) { ctx.statusSocket.connected = value },
+    enumerable: true,
+    configurable: true
+  })
+  vm.runInNewContext(`
+    function onStatusConnectedChanged(connected) { ${statusConnectedBody} }
+    function onStatusError() { ${statusErrorBody} }
+    function onStatusRead(data) { ${statusReadBody} }
+    function onPollWatchdog() { ${watchdogBody} }
+  `, ctx)
+  const connectedHandler = ctx.onStatusConnectedChanged
+  ctx.onStatusConnectedChanged = function(connected) {
+    if (!connected) ctx._splitBuf = ''
+    return connectedHandler(connected)
+  }
+  return ctx
+}
+function feedStatusResponse(ctx, raw) {
+  ctx._splitBuf = (ctx._splitBuf || '') + raw
+  let newline = ctx._splitBuf.indexOf('\n')
+  while (newline !== -1) {
+    const line = ctx._splitBuf.slice(0, newline)
+    ctx._splitBuf = ctx._splitBuf.slice(newline + 1)
+    ctx.onStatusRead(line)
+    newline = ctx._splitBuf.indexOf('\n')
+  }
+}
+
+const pendingSocketCtx = makeSocketHandlerCtx({ peersWanted: false })
+pendingSocketCtx.refreshStatusAndAccounts(false, false)
+pendingSocketCtx.refreshStatusAndAccounts(false, true)
+feedStatusResponse(pendingSocketCtx, localApiResponse('HTTP/1.1 200 OK', ['Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(asciiStatusBody)], asciiStatusBody) + '\n')
+assertEqual(pendingSocketCtx.applied.length, 1, 'socket response applies the parsed status body')
+assertEqual(pendingSocketCtx.parseStatusCalls, 1, 'socket response calls Model.parseStatus exactly once')
+assertEqual(pendingSocketCtx._pendingFullPeers, true, 'queued full-peer request waits while the socket disconnects')
+assertEqual(pendingSocketCtx._statusSocketActive, false, 'completed light socket poll stops being active before disconnect handoff')
+assertEqual(pendingSocketCtx.statusSocket.connected, false, 'completed light socket poll closes the socket')
+assert(!pendingSocketCtx.statusProcess.running, 'queued full-peer request does not start before the socket finishes disconnecting')
+assertEqual(pendingSocketCtx._statusFullPeers, false, 'queued full-peer request waits for the disconnect handoff')
+pendingSocketCtx.onStatusConnectedChanged(false)
+assertEqual(pendingSocketCtx._pendingFullPeers, false, 'disconnect handoff consumes the queued full-peer request')
+assert(pendingSocketCtx._statusSocketActive && pendingSocketCtx._statusFullPeers, 'disconnect handoff starts the queued full-peer socket poll')
+assert(pendingSocketCtx.statusSocket.connected, 'disconnect handoff reopens the socket for the full-peer poll')
+
+const singleParseCtx = makeSocketHandlerCtx({ peersWanted: false })
+singleParseCtx.refreshStatusAndAccounts(false, false)
+feedStatusResponse(singleParseCtx, localApiResponse('HTTP/1.1 200 OK', ['Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(asciiStatusBody)], asciiStatusBody) + '\n')
+assertEqual(singleParseCtx.parseStatusCalls, 1, 'successful socket response parses the body once instead of twice')
+assertEqual(singleParseCtx.applied.length, 1, 'successful socket response applies the single parsed status')
+assertEqual(singleParseCtx.applied[0].backendState, 'Running', 'single parsed socket status carries the backend state')
+
+const truncatedSocketCtx = makeSocketHandlerCtx({ peersWanted: false })
+truncatedSocketCtx.refreshStatusAndAccounts(false, false)
+const truncatedHeaders = 'HTTP/1.1 200 OK\r\nContent-Length: ' + Buffer.byteLength(asciiStatusBody) + '\r\n\r\n'
+feedStatusResponse(truncatedSocketCtx, truncatedHeaders + '{"BackendState":"Run')
+truncatedSocketCtx.onStatusConnectedChanged(false)
+assertEqual(truncatedSocketCtx.applied.length, 0, 'peer disconnect mid-body does not apply partial status')
+assert(truncatedSocketCtx.statusProcess.running && truncatedSocketCtx.statusProcess.command.includes('--peers=false'), 'peer disconnect mid-body falls back to the CLI')
+
+const alreadyClosedCtx = makeSocketHandlerCtx({ peersWanted: false })
+alreadyClosedCtx.refreshStatusAndAccounts(false, false)
+alreadyClosedCtx.refreshStatusAndAccounts(false, true)
+alreadyClosedCtx.statusSocket.connected = false
+feedStatusResponse(alreadyClosedCtx, localApiResponse('HTTP/1.1 200 OK', ['Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(asciiStatusBody)], asciiStatusBody) + '\n')
+assertEqual(alreadyClosedCtx._pendingFullPeers, false, 'already closed socket consumes the queued full-peer request immediately')
+assert(alreadyClosedCtx._statusSocketActive && alreadyClosedCtx._statusFullPeers, 'already closed socket starts the queued full-peer poll immediately')
+
+const malformedSocketCtx = makeSocketHandlerCtx({ peersWanted: false })
+malformedSocketCtx.refreshStatusAndAccounts(false, false)
+const malformedStart = Date.now()
+feedStatusResponse(malformedSocketCtx, localApiResponse('HTTP/1.1 200 OK', ['Content-Length: 4'], '{bad') + '\n')
+assertEqual(malformedSocketCtx.applied.length, 0, 'malformed socket JSON is not applied as a status error')
+assert(malformedSocketCtx.statusProcess.running && malformedSocketCtx.statusProcess.command.includes('--peers=false'), 'malformed socket JSON falls back to the CLI')
+assert(malformedSocketCtx._statusSocketRetryAfterMs >= malformedStart + 300000, 'malformed socket JSON arms the socket retry backoff')
+
+const emptySocketCtx = makeSocketHandlerCtx({ peersWanted: false })
+emptySocketCtx.refreshStatusAndAccounts(false, false)
+feedStatusResponse(emptySocketCtx, 'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n')
+assertEqual(emptySocketCtx.applied.length, 0, 'empty socket JSON is not applied as a status error')
+assert(emptySocketCtx.statusProcess.running && emptySocketCtx.statusProcess.command.includes('--peers=false'), 'empty socket JSON falls back to the CLI')
+
+const watchCtx = makeSocketHandlerCtx({ peersWanted: false })
+watchCtx.refreshStatusAndAccounts(false, false)
+const unterminatedChunked = 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n' +
+  Buffer.byteLength(asciiStatusBody).toString(16) + '\r\n' + asciiStatusBody + '\r\n'
+feedStatusResponse(watchCtx, unterminatedChunked)
+assert(watchCtx._statusSocketActive && watchCtx._statusSocketParser !== null, 'keep-alive unterminated chunked JSON retains the socket parser')
+assertEqual(watchCtx.applied.length, 0, 'keep-alive unterminated chunked JSON is not applied yet')
+const watchStart = Date.now()
+watchCtx.onPollWatchdog()
+assert(!watchCtx._statusSocketActive, 'watchdog timeout stops the active socket poll')
+assertEqual(watchCtx._statusSocketParser, null, 'watchdog timeout clears the retained socket parser')
+assertEqual(watchCtx._statusSocketBuf, '', 'watchdog timeout clears the socket buffer')
+assert(watchCtx._statusSocketRetryAfterMs >= watchStart + 300000, 'watchdog timeout arms the five minute backoff')
+assertEqual(watchCtx.pollWatchdog.restarts, 1, 'watchdog restarts itself so the fallback CLI process has a fresh timeout')
+assert(watchCtx.statusProcess.running && watchCtx.statusProcess.command.includes('--peers=false'), 'watchdog timeout starts the CLI status fallback')
+assertEqual(watchCtx.refreshing, true, 'watchdog timeout keeps refreshing true while the CLI runs')
+assert(watchCtx._statusSocketClosing, 'watchdog timeout marks the socket closing when disconnecting')
+
+const peerClosedCtx = makeSocketHandlerCtx({ peersWanted: false })
+peerClosedCtx.refreshStatusAndAccounts(false, false)
+feedStatusResponse(peerClosedCtx, 'HTTP/1.1 200 OK\r\nContent-Length: ' + Buffer.byteLength(asciiStatusBody) + '\r\n\r\n{"BackendState":"Run')
+assert(peerClosedCtx._statusSocketActive && peerClosedCtx.statusSocket.connected, 'unterminated socket response keeps the poll active while the peer closes')
+const peerClosedStart = Date.now()
+peerClosedCtx.onStatusError()
+assertEqual(peerClosedCtx.statusSocket.connected, true, 'socket onError while connected does not tear down the connected socket synchronously')
+assert(!peerClosedCtx.statusProcess.running, 'socket onError while connected does not launch the CLI from inside onError')
+assert(peerClosedCtx._statusSocketActive, 'socket onError while connected leaves the poll for the disconnect handoff')
+peerClosedCtx.onStatusConnectedChanged(false)
+assert(!peerClosedCtx._statusSocketActive, 'peer disconnect stops the socket poll')
+assertEqual(peerClosedCtx._statusSocketParser, null, 'peer disconnect clears the retained socket parser')
+assertEqual(peerClosedCtx._statusSocketBuf, '', 'peer disconnect clears the socket buffer')
+assert(peerClosedCtx._statusSocketRetryAfterMs >= peerClosedStart + 300000, 'peer disconnect arms the five minute backoff')
+assert(peerClosedCtx.refreshing, 'peer disconnect keeps refreshing true while the CLI status process runs')
+assert(peerClosedCtx.statusProcess.running && peerClosedCtx.statusProcess.command.includes('--peers=false'), 'peer disconnect falls back to the CLI status process')
+
+const serverNotFoundCtx = makeSocketHandlerCtx({ peersWanted: false })
+serverNotFoundCtx.refreshStatusAndAccounts(false, false)
+serverNotFoundCtx.statusSocket.connected = false
+const serverNotFoundStart = Date.now()
+serverNotFoundCtx.onStatusError()
+assert(!serverNotFoundCtx._statusSocketActive, 'socket onError while disconnected stops the socket poll')
+assertEqual(serverNotFoundCtx._statusSocketParser, null, 'socket connect failure clears the retained socket parser')
+assert(serverNotFoundCtx._statusSocketRetryAfterMs >= serverNotFoundStart + 300000, 'socket connect failure arms the five minute backoff')
+assert(serverNotFoundCtx.refreshing, 'socket connect failure keeps refreshing true while the CLI status process runs')
+assert(serverNotFoundCtx.statusProcess.running && serverNotFoundCtx.statusProcess.command.includes('--peers=false'), 'socket connect failure falls back to the CLI immediately')
 
 const badUserCtx = makeServiceCtx({ userName: '--evil=1' })
 badUserCtx.authorizeTailscaleOperator()
