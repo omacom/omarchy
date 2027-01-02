@@ -14,8 +14,14 @@ path = Path.home() / ".config/hypr/input.lua"
 if not path.is_file():
   raise SystemExit(0)
 
+try:
+  target = path.resolve()
+  original_bytes = target.read_bytes()
+except PermissionError as error:
+  print(f"Skipping {path}: {error}")
+  raise SystemExit(0)
+
 # Lua accepts any bytes in comments, so an odd encoding must not stall the queue.
-original_bytes = path.read_bytes()
 original = original_bytes.decode(errors="surrogateescape")
 
 def migrate(match):
@@ -37,7 +43,6 @@ for pattern in patterns:
 if updated == original:
   raise SystemExit(0)
 
-target = path.resolve()
 if not os.access(path.parent, os.W_OK | os.X_OK) or not os.access(target.parent, os.W_OK | os.X_OK):
   print(f"Skipping {path}: the configuration or its symlink target is in a directory you can't write to")
   raise SystemExit(0)
@@ -46,7 +51,7 @@ if not Path("/etc/xkb/symbols/omarchy").is_file():
   print("Waiting for the omarchy-settings package that provides the Caps Lock XKB option")
   raise SystemExit(75)
 
-backup = None
+backup = replacement = None
 try:
   with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".before-caps-lock-", delete=False) as backup_file:
     backup = Path(backup_file.name)
@@ -54,19 +59,16 @@ try:
 
   with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".omarchy-caps-lock-", delete=False) as updated_file:
     replacement = Path(updated_file.name)
-    try:
-      updated_file.write(updated.encode(errors="surrogateescape"))
-      updated_file.flush()
-      shutil.copymode(target, replacement)
-      os.replace(replacement, target)
-    finally:
-      replacement.unlink(missing_ok=True)
+    updated_file.write(updated.encode(errors="surrogateescape"))
+
+  # Close can report a delayed write error. Only replace the original after it succeeds.
+  shutil.copymode(target, replacement)
+  os.replace(replacement, target)
 except OSError as error:
-  # A config that can't be written must not stall the migration queue, and a
-  # failed run must not leave a backup behind for every retry to pile on.
-  if backup is not None:
-    with contextlib.suppress(OSError):
-      backup.unlink(missing_ok=True)
+  for temporary in (replacement, backup):
+    if temporary is not None:
+      with contextlib.suppress(OSError):
+        temporary.unlink()
   print(f"Skipping {path}: {error}")
   raise SystemExit(0)
 
