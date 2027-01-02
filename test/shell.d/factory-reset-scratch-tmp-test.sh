@@ -4,9 +4,22 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-if (( EUID != 0 )); then
+# Every bind below must stay inside a private mount namespace, root included.
+# Run in the caller's own namespace, the fixture would be mounted over the
+# host's real /dev/disk and hide its UUID and PARTUUID links from every other
+# process, and a run cut short by SIGKILL or power loss would leave it mounted
+# there: the EXIT trap cannot run then. Inside a private namespace the kernel
+# drops every bind when the last process exits, however the run ends.
+if [[ -z ${SCRATCH_TMP_SANDBOX:-} ]]; then
+  if (( EUID == 0 )); then
+    if unshare --mount --propagation private true 2>/dev/null; then
+      SCRATCH_TMP_SANDBOX=1 exec unshare --mount --propagation private bash "$0"
+    fi
+    skip "no mount namespace; skipping factory reset scratch tmp staging"
+    exit 0
+  fi
   if unshare --user --map-root-user --mount true 2>/dev/null; then
-    exec unshare --user --map-root-user --mount bash "$0"
+    SCRATCH_TMP_SANDBOX=1 exec unshare --user --map-root-user --mount bash "$0"
   fi
   skip "no unprivileged user namespace; skipping factory reset scratch tmp staging"
   exit 0
