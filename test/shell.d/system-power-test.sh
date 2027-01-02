@@ -18,7 +18,9 @@ cat >"$mock_bin/systemd-run" <<'SH'
 printf 'systemd-run %s\n' "$*" >>"$CALL_LOG"
 [[ ${FAIL_SYSTEMD_RUN:-false} == "true" ]] && exit 1
 forwarded=()
+wait_for_exit=false
 while [[ $1 == --* ]]; do
+  [[ $1 == "--wait" ]] && wait_for_exit=true
   if [[ $1 == --setenv=* ]]; then
     name=${1#--setenv=}
     forwarded+=("$name=${!name}")
@@ -27,6 +29,9 @@ while [[ $1 == --* ]]; do
 done
 # Capture the service command so its exit status is tested separately.
 printf '%q ' /usr/bin/env "${forwarded[@]}" "$@" >"$CALL_LOG.worker"
+if [[ $wait_for_exit == true ]]; then
+  "$@"
+fi
 SH
 
 cat >"$mock_bin/systemd-inhibit" <<'SH'
@@ -40,7 +45,7 @@ trap 'rm -f "$CALL_LOG.inhibited"' EXIT
 "$@"
 SH
 
-for command in omarchy-system-session omarchy-state omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl; do
+for command in omarchy-system-session omarchy-state omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl sudo; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 
@@ -81,17 +86,29 @@ case $command in
     exit "$status"
     ;;
   omarchy-system-session | systemctl)
-    if [[ $1 != "suspend" && $1 != "hibernate" ]]; then
+    if [[ $* == "--user show-environment" ]]; then
+      echo "HYPRLAND_INSTANCE_SIGNATURE=${MANAGER_SIGNATURE:-}"
+      exit 0
+    fi
+    if [[ $1 != "suspend" && $1 != "hibernate" && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
       [[ -f $CALL_LOG.grace ]] || exit 2
       if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
         [[ -f $CALL_LOG.fade ]] || exit 2
       fi
     fi
-    if [[ $1 == "poweroff" ]]; then
+    if [[ $1 == "poweroff" && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} && ! -f $XDG_RUNTIME_DIR/omarchy-cloud-headless ]]; then
       [[ -f $CALL_LOG.inhibited ]] || exit 2
     fi
     touch "$CALL_LOG.poweroff"
     [[ ${FAIL_POWEROFF:-false} != "true" && ${FAIL_EXIT:-false} != "true" ]]
+    ;;
+  sudo)
+    if [[ ${EXPECT_INTERACTIVE_SUDO:-false} == "true" ]]; then
+      [[ $1 != "-n" ]] || exit 2
+    else
+      [[ $1 == "-n" ]] || exit 2
+    fi
+    [[ ${ALLOW_SUDO_FALLBACK:-false} == "true" ]]
     ;;
 esac
 SH
@@ -145,7 +162,9 @@ done
 
 run_power_command shutdown || fail "shutdown service is scheduled"
 grep -q '^systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s .* shutdown --execute$' "$CALL_LOG" || fail "shutdown uses a bounded service outside the launching terminal"
-PATH=/stale/bin OMARCHY_PATH=/stale/checkout HYPRLAND_INSTANCE_SIGNATURE=stale /bin/bash "$CALL_LOG.worker" || fail "protected shutdown succeeds"
+# The worker must leave wildcard expansion to omarchy-state even in a directory with a matching file.
+touch "$test_tmp/reboot-required"
+(cd "$test_tmp" && PATH=/stale/bin OMARCHY_PATH=/stale/checkout HYPRLAND_INSTANCE_SIGNATURE=stale /bin/bash "$CALL_LOG.worker") || fail "protected shutdown succeeds"
 [[ -f $CALL_LOG.environment ]] || fail "shutdown forwards the caller environment over stale manager values"
 grep -q '^systemd-inhibit --what=sleep:idle:handle-lid-switch .* --mode=block .* --inhibited$' "$CALL_LOG" || fail "shutdown blocks sleep and lid handling"
 inhibit_line=$(grep -n '^systemd-inhibit ' "$CALL_LOG" | cut -d: -f1)
@@ -285,3 +304,74 @@ if FIRMWARE_SETUP=yes SHUTDOWN_COVER_MS=400 FAIL_EXIT=true bash "$CALL_LOG.worke
 fi
 grep -q '^omarchy-shell -q shell hideShutdownCover$' "$CALL_LOG" || fail "rejected exit hides the shutdown cover when shown"
 pass "firmware reboot checks support before closing applications"
+
+require_command script
+for action in reboot shutdown; do
+  run_power_command "$action" || fail "$action schedules worker for sudo fallback"
+  : >"$call_log"
+  rm -f "$CALL_LOG.grace" "$CALL_LOG.poweroff"
+  if ! FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true bash "$CALL_LOG.worker" </dev/null; then
+    fail "$action falls back to sudo -n when systemctl is denied without a local seat"
+  fi
+  expected_cmd="systemctl reboot --no-wall"
+  [[ $action == "shutdown" ]] && expected_cmd="systemctl poweroff --no-wall"
+  grep -qx "sudo -n $expected_cmd" "$CALL_LOG" || fail "$action retries via sudo -n $expected_cmd" "$(<"$CALL_LOG")"
+  ! grep -q '^omarchy-notification-send ' "$CALL_LOG" || fail "$action sudo fallback sends no failure notification"
+  pass "$action falls back to sudo -n when polkit denies unprivileged systemctl"
+
+  # Outside Hyprland (SSH / headless shell), stay attached instead of detaching
+  # via systemd-run so non-interactive sessions use sudo -n and TTY sessions can
+  # prompt for a password via sudo.
+  : >"$call_log"
+  if HYPRLAND_INSTANCE_SIGNATURE="" FAIL_EXIT=true ALLOW_SUDO_FALLBACK=false "$ROOT/bin/omarchy-system" "$action" </dev/null; then
+    fail "headless $action fails when both systemctl and sudo fail"
+  fi
+  ! grep -q '^omarchy-state clear ' "$call_log" || fail "failed headless $action keeps reboot-required state intact"
+
+  : >"$call_log"
+  if ! HYPRLAND_INSTANCE_SIGNATURE="" FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true "$ROOT/bin/omarchy-system" "$action" </dev/null; then
+    fail "headless $action falls back to sudo -n without detaching"
+  fi
+  ! grep -q '^systemd-run ' "$CALL_LOG" || fail "headless $action runs directly without systemd-run"
+  grep -qx "sudo -n $expected_cmd" "$CALL_LOG" || fail "headless non-TTY $action retries via sudo -n" "$(<"$CALL_LOG")"
+  grep -qx 'omarchy-state clear re\*-required' "$CALL_LOG" || fail "successful headless $action clears reboot-required state"
+
+  : >"$call_log"
+  if ! HYPRLAND_INSTANCE_SIGNATURE="" FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true EXPECT_INTERACTIVE_SUDO=true \
+    script -qec "$ROOT/bin/omarchy-system $action" /dev/null >/dev/null; then
+    fail "interactive SSH $action falls back to interactive sudo"
+  fi
+  ! grep -q '^systemd-run ' "$CALL_LOG" || fail "interactive SSH $action runs directly without systemd-run"
+  grep -qx "sudo $expected_cmd" "$CALL_LOG" || fail "interactive SSH $action retries via interactive sudo" "$(<"$CALL_LOG")"
+  pass "outside Hyprland, $action runs directly and uses interactive sudo on a TTY"
+done
+
+HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session run_power_command shutdown </dev/null || fail "SSH finds the active desktop"
+[[ -f $CALL_LOG.environment ]] || fail "SSH shutdown forwards the desktop signature"
+grep -qx 'timeout 2s omarchy-hyprland-window-close-all --wait' "$CALL_LOG" || fail "SSH shutdown waits for desktop applications"
+grep -q '^systemd-inhibit ' "$CALL_LOG" || fail "SSH shutdown protects the desktop against lid closure"
+pass "SSH shutdown prepares an active desktop before poweroff"
+
+if HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session FAIL_EXIT=true run_power_command reboot </dev/null; then
+  fail "SSH reports a rejected desktop reboot"
+fi
+! grep -q '^omarchy-state clear ' "$CALL_LOG" || fail "rejected desktop reboot keeps the reminder"
+: >"$call_log"
+HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true EXPECT_INTERACTIVE_SUDO=true \
+  script -qec "$ROOT/bin/omarchy-system reboot" /dev/null >/dev/null || fail "SSH desktop reboot can prompt for sudo"
+grep -q '^systemd-run .* --pty ' "$CALL_LOG" || fail "SSH forwards the terminal to the desktop worker"
+grep -qx 'sudo systemctl reboot --no-wall' "$CALL_LOG" || fail "SSH desktop reboot uses interactive sudo"
+pass "SSH waits for desktop power actions and can answer sudo"
+
+run_power_command shutdown || fail "Cloud shutdown schedules its worker"
+touch "$test_tmp/omarchy-cloud-headless"
+XDG_RUNTIME_DIR="$test_tmp" FAIL_INHIBIT=true FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true bash "$CALL_LOG.worker" </dev/null ||
+  fail "headless Cloud shutdown reaches poweroff without a local seat"
+grep -qx 'sudo -n systemctl poweroff --no-wall' "$CALL_LOG" || fail "Cloud shutdown retries poweroff through sudo"
+pass "headless Cloud shutdown reaches sudo even when logind denies lid inhibition"
+
+XDG_RUNTIME_DIR="$test_tmp" HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true \
+  run_power_command shutdown </dev/null || fail "SSH into Cloud keeps the caller attached"
+[[ ! -e $CALL_LOG.worker ]] || fail "SSH into Cloud must not detach into the headless compositor"
+grep -qx 'sudo -n systemctl poweroff --no-wall' "$CALL_LOG" || fail "SSH into Cloud retries poweroff directly"
+pass "SSH into Cloud stays attached even with a running headless compositor"

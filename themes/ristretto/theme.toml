@@ -1,0 +1,51 @@
+[theme]
+name = "Ristretto"
+description = "Five stripes, short and strong"
+mode = "dark"
+
+[colors]
+accent = "#de772d"
+selection = "#403e41"
+muted = "#72696a"
+background = "#2c2525"
+dark_background = "#211b1b"
+darker_background = "#181414"
+lighter_background = "#3d2f2a"
+foreground = "#e6d9db"
+dark_foreground = "#72696a"
+light_foreground = "#c3b7b8"
+bright_foreground = "#e6d9db"
+red = "#fd6883"
+yellow = "#f9cc6c"
+orange = "#fb9a77"
+green = "#adda78"
+cyan = "#85dacc"
+blue = "#f38d70"
+magenta = "#a8a9eb"
+brown = "#7d4d3b"
+bright_red = "#ff8297"
+bright_yellow = "#fcd675"
+bright_green = "#c8e292"
+bright_cyan = "#9bf1e1"
+bright_blue = "#f8a788"
+bright_magenta = "#bebffd"
+
+[icons]
+name = "Cutout"
+main = "#bc4a24"
+mark = "#e7aa5a"
+
+[desktop]
+widgets = [
+  { id = "clock", position = "top-left", offset = [90, 90], size = 180, format = "HH:mm", font = "RistrettoStripes.ttf", color = "#e7aa5a" },
+  { id = "date", position = "top-left", offset = [94, 290], size = 26, color = "#f6e3c0" },
+]
+
+[lock]
+blur = false
+position = "top-left"
+offset = [100, 452]
+widgets = [
+  { id = "clock", position = "top-left", offset = [100, 140], size = 200, format = "HH:mm", font = "RistrettoStripes.ttf", color = "#e7aa5a" },
+  { id = "date", position = "top-left", offset = [104, 362], size = 30, color = "#f6e3c0" },
+]

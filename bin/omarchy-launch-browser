@@ -70,7 +70,7 @@ for argument in "$@"; do
 done
 
 if ! omarchy-cmd-browser-handoff "$browser_exec" "${launch_args[@]}"; then
-  systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
+  systemd-run --user --quiet --collect --expand-environment=no --unit="omarchy-browser-$(date +%s%N)" \
     --property=StandardOutput=null --property=StandardError=null \
     omarchy-launch-app -- "$browser_exec" "${launch_args[@]}"
 fi

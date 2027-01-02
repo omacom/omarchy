@@ -44,7 +44,7 @@ submenu. The fields:
 | `description` | Subtitle shown while searching, and extra search text matched by whole word |
 | `important` | `true` ranks the entry above others that match a search equally well, so `omar` finds Update > Omarchy before Learn > Omarchy. A better match still wins |
 | `localSearch` | `true` keeps the entry out of search results unless you are searching inside its own parent submenu — for generic labels like On, Off, and Auto. Naming its path (`loops off`) finds it from anywhere |
-| `belowList` | `true` puts the entry after the rows its submenu's provider lists, so Font opens on your fonts with Install below them. Without it the entry comes first, as Restore This Snapshot does, unless the provider is marked `leading` |
+| `belowList` | `true` puts the entry after the rows its submenu's provider lists, so Screensaver opens on your screensavers with Install below them. Without it the entry comes first, as Restore This Snapshot does, unless the provider is marked `leading` |
 | `when` / `checked` / `disabled` | Shell conditions (see Guards) |
 | `alt` | Id of another action entry that stands in for this row while Alt is held |
 | `ctrl` | Id of another action entry that stands in for this row while Ctrl is held |
@@ -140,7 +140,7 @@ can point a submenu at an existing provider but cannot declare a new one:
   the launcher. App rows are searchable by their desktop Keywords but never
   routable, so an installed app cannot capture a menu route (htop ships
   `Keywords=system;...`, and SUPER+ESCAPE must still open the system menu).
-- `fonts`, `power-profiles`, `kernels`, `languages`, `screensavers`, `devices` (the connected devices that still need software, from `omarchy-device-detect --menu`, under _Setup > Devices_), and `devices-other` (connected devices whose guides are never announced, such as driverless devices, or devices the user dismissed, from `--menu-other`, under _Setup > Devices > Other_) are bash one-liners in the `providers` map in
+- `fonts`, `power-profiles`, `kernels`, `languages`, `screensavers`, `users`, `devices` (the connected devices that still need software, from `omarchy-device-detect --menu`, under _Setup > Devices_), and `devices-other` (connected devices whose guides are never announced, such as driverless devices, or devices the user dismissed, from `--menu-other`, under _Setup > Devices > Other_) are bash one-liners in the `providers` map in
   `Menu.qml`. The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only
   term for the row (the languages provider passes each language's English name, so

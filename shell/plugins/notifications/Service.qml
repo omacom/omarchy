@@ -63,8 +63,11 @@ Item {
 
   // ------------------------------------------------------------- the bar
   //
-  // The deck hangs from the top-right corner, so it clears the bar only when
-  // the bar is on the top or right edge and visible.
+  // The deck hangs in the corner shell.json's notifications.position names, the
+  // top right unless set, and clears the bar when that is on an edge it touches.
+  readonly property string corner: String(shell?.shellConfig?.notifications?.position || "top-right")
+  readonly property bool onLeft: corner.endsWith("-left")
+  readonly property bool atBottom: corner.startsWith("bottom")
   readonly property var barRef: shell && shell.bar ? shell.bar : null
   readonly property string barPosition: barRef ? String(barRef.position || "top") : "top"
   readonly property bool barVertical: barPosition === "left" || barPosition === "right"
@@ -214,14 +217,14 @@ Item {
   }
 
   // One clock the cards' relative times hang off, rather than a timer per card.
-  // It stops with no cards on screen, so it catches up as soon as one shows:
-  // replayed history would otherwise read against the hour it last ticked.
+  // It stops with no cards on screen or while the session is locked, and
+  // catches up as soon as cards are visible again.
   property double nowTick: Date.now()
   Timer {
     interval: 20000
     repeat: true
     triggeredOnStart: true
-    running: toasts.count > 0
+    running: toasts.count > 0 && !(service.shell && service.shell.sessionLocked)
     onTriggered: service.nowTick = Date.now()
   }
 
@@ -375,7 +378,7 @@ Item {
     for (var s = 0; s < Quickshell.screens.length; s++)
       if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
     if (!screen) return true
-    var room = screen.height - marginsFor(targetDisplayName).top - gap
+    var room = screen.height - (atBottom ? marginsFor(targetDisplayName).bottom : marginsFor(targetDisplayName).top) - gap
     return place.y + (place.height || Style.space(58)) <= room
   }
 
@@ -1841,7 +1844,7 @@ Item {
       // Collapse idle layers to 1x1 (fully transparent) so Glassy blur never
       // processes an empty strip; hold constant width and full height while
       // any toast remains in `toasts`, including during dismissal.
-      anchors { top: true; bottom: surface.hasSomethingToShow; right: true }
+      anchors { top: true; bottom: surface.hasSomethingToShow; right: !service.onLeft; left: service.onLeft }
       implicitWidth: surface.hasSomethingToShow ? clipper.width + Style.space(10) : 1
       implicitHeight: surface.hasSomethingToShow ? 0 : 1
 
@@ -1857,22 +1860,20 @@ Item {
       Item {
         id: clipper
         visible: surface.showingNotifications
-        anchors.right: parent.right
-        anchors.top: parent.top
+        x: service.onLeft ? 0 : parent.width - width
+        y: service.atBottom ? parent.height - height - surface.margins.bottom + shadowSpec.bottom : surface.margins.top - shadowSpec.top
         // Reserve blur space without moving the visible cards or their input
         // mask. Shadows still clip at physical screen edges.
         readonly property var shadowSpec: Shadow.surfaceSpec("notifications")
-        anchors.topMargin: surface.margins.top - shadowSpec.top
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
-        width: surface.maxCardWidth + motionInset + surface.margins.right + shadowSpec.left
-        height: deck.y + deck.height + motionInset + shadowSpec.bottom
+        width: surface.maxCardWidth + motionInset + (service.onLeft ? surface.margins.left + shadowSpec.right : surface.margins.right + shadowSpec.left)
+        height: deck.y + deck.height + (service.atBottom ? 0 : motionInset) + shadowSpec.bottom
         clip: true
 
         Item {
           id: deck
-          anchors.right: parent.right
-          anchors.rightMargin: surface.margins.right
+          x: service.onLeft ? surface.margins.left : parent.width - width - surface.margins.right
           y: clipper.shadowSpec.top
           width: service.layout.width
           height: service.deckHeight
@@ -1900,8 +1901,8 @@ Item {
                 if (pl.hidden || pl.leaving) continue
                 var h = pl.height || Style.space(58)
                 var w = pl.width || service.notificationWidth
-                var left = deck.width - w
-                if (x >= left && x <= deck.width && y >= pl.y && y <= pl.y + h) { found = key; break }
+                var left = service.onLeft ? 0 : deck.width - w
+                if (x >= left && x <= left + w && y >= pl.y && y <= pl.y + h) { found = key; break }
               }
               service.hoverKey = found
             }
@@ -1939,8 +1940,9 @@ Item {
                 if (!place) continue
                 var top = place.y
                 var bottom = top + (service.heights[first.key] || Style.space(58))
-                var left = deck.width - (place.width || service.notificationWidth)
-                if (mouse.x >= left - Style.space(6) && mouse.y >= top - Style.space(6) && mouse.y <= bottom + Style.space(6)) {
+                var across = place.width || service.notificationWidth
+                var left = service.onLeft ? 0 : deck.width - across
+                if (mouse.x >= left - Style.space(6) && mouse.x <= left + across + Style.space(6) && mouse.y >= top - Style.space(6) && mouse.y <= bottom + Style.space(6)) {
                   // Opening another deck would hide the keyboard's card.
                   if (service.keyboardMode && decks[i].key !== service.openDeck) service.stopKeyboard()
                   service.pointerEntered(decks[i].key)
@@ -1960,7 +1962,7 @@ Item {
               scene: service
               // Positioned explicitly rather than anchored right: Toast mirrors
               // its own subtree in RTL locales, which would flip anchors.right.
-              x: deck.width - width
+              x: service.onLeft ? 0 : deck.width - width
               baseWidth: service.notificationWidth
               maxWidth: surface.maxCardWidth
               place: service.placements[model.key]

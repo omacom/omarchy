@@ -44,6 +44,7 @@ done
 for dir in bin root-bin; do
   cat > "$scratch/$dir/omarchy-boot-backend" <<'SH'
 #!/bin/bash
+[[ ${FAIL_BACKEND:-0} == "0" ]] || exit 1
 if [[ ${1:-} == --managed ]]; then
   printf '%s\n' ${BOOT_MANAGED:-${BOOT_BACKEND:-limine}}
 else
@@ -134,6 +135,11 @@ pass "get does not guess when a wildcard decides"
 reset_fixture
 [[ $(BOOT_BACKEND=systemd-boot "$command" get) == "linux-omarchy" ]] || fail "on systemd-boot, get reports the kernel omarchy-boot-sync prefers"
 pass "on systemd-boot, get asks omarchy-boot-sync"
+
+if current=$(FAIL_BACKEND=1 "$command" get) || [[ -n $current ]]; then
+  fail "get must not report a Limine kernel when boot detection fails" "$current"
+fi
+pass "get leaves the kernel unknown when boot detection fails"
 
 reset_fixture
 if "$command" set linux-lts 2> "$scratch/output"; then

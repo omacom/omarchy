@@ -15,7 +15,7 @@ import time
 import urllib.parse
 import uuid
 
-from .language import language_code, language_matches, voice_phrase
+from .language import language_code, language_matches, name_as_said, voice_phrase
 
 
 @dataclass(frozen=True)
@@ -120,9 +120,9 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
   status = _load_json(state_dir / "status.json")
   models = status.get("models") if status else None
   if isinstance(models, dict):
-    for recipe, entry in models.items():
-      if not isinstance(entry, dict) or entry.get("kind") != "voice":
-        continue
+    voices = [(recipe, entry) for recipe, entry in models.items() if isinstance(entry, dict) and entry.get("kind") == "voice"]
+    # One for the region, such as es-MX, comes before one for the language.
+    for recipe, entry in sorted(voices, key=lambda voice: language not in _voice_languages(voice[1].get("voice_languages"))):
       if not language_matches(_voice_languages(entry.get("voice_languages")), language):
         continue
       unit = str(entry.get("unit") or "")
@@ -201,7 +201,7 @@ class ModelHold:
     self._proc: subprocess.Popen | None = None
 
   def __enter__(self) -> "ModelHold":
-    if not self._endpoint.remote:
+    if self._endpoint.endpoint and not self._endpoint.remote:
       models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
       if models_bin:
         try:
@@ -481,13 +481,16 @@ class VoiceAPIClient:
   def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
     return self.transcribe_with_language(pcm_s16, sample_rate)[0]
 
+  def stt_language(self, language: str) -> str:
+    return _endpoint_language(language, self._stt_language_aliases)
+
   def transcribe_with_language(self, pcm_s16: bytes, sample_rate: int = 16000,
                                language: str = "") -> tuple[str, str]:
     if not pcm_s16:
       return "", ""
     params = {"sample_rate": int(sample_rate)}
     if language:
-      params["language"] = _endpoint_language(language, self._stt_language_aliases)
+      params["language"] = self.stt_language(language)
     status, _, data = self._stt_chan.request(
       "POST",
       "/v1/audio/transcriptions?" + urllib.parse.urlencode(params),
@@ -512,14 +515,15 @@ class VoiceAPIClient:
     cleaned = text.strip()
     if not cleaned:
       return b"", 24000
-    code = language_code(language)
+    resolved = _endpoint_language(language, self._tts_language_aliases) if language else ""
+    code = language_code(resolved)
     base_code = code.split("-")[0]
     presets = self._speech_presets.get(code) or self._speech_presets.get(base_code, ())
     if base_code not in ("", "en") and language_matches(self.tts_languages, code) and presets:
       voice = next((preset for preset in presets if preset.casefold() == voice.casefold()), presets[0])
-    payload = {"input": cleaned, "voice": voice, "speed": speed, "response_format": "pcm"}
+    payload = {"input": name_as_said(cleaned, language), "voice": voice, "speed": speed, "response_format": "pcm"}
     if language:
-      payload["language"] = _endpoint_language(language, self._tts_language_aliases)
+      payload["language"] = resolved
     status, headers, data = self._tts_chan.request(
       "POST",
       "/v1/audio/speech",

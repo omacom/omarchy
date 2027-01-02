@@ -58,7 +58,7 @@ This will display Sunday 10:55 AM.
 
 ### How do I change my timezone?
 
-Run _Setup > Region > Timezone_ in the Omarchy menu and pick from the list. If the timezone is right but the clock itself has drifted, _Update > Time_ restarts the time synchronization for you.
+Run _Setup > Region > Timezone_ in the Omarchy menu and pick from the list. When you travel, Omarchy notices that the local time is different and offers to switch. If the timezone is right but the clock itself has drifted, _Update > Time_ restarts the time synchronization for you.
 
 ## Network and disks
 

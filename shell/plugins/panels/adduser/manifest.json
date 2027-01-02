@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.adduser",
+  "name": "Add User",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Full-screen setup for adding a person to this computer. Open with: omarchy-shell omarchy.adduser open",
+  "omarchy": {
+    "capabilities": [
+      "authentication"
+    ]
+  },
+  "keepLoaded": true,
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Panel.qml"
+  }
+}
