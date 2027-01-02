@@ -41,7 +41,7 @@ Item {
     y: 1 / 64
     width: root.pixels / root.dpr
     height: width
-    visible: !root.smoothed
+    visible: !root.smoothed || large.status !== Image.Ready
     source: root.source
     sourceSize: Qt.size(root.decodeSize, root.decodeSize)
     fillMode: Image.PreserveAspectFit
@@ -51,10 +51,13 @@ Item {
     smooth: false
   }
 
+  // Decoded only once it is needed: most icons are never magnified. The exact
+  // one stays until it has loaded.
   Image {
+    id: large
     anchors.fill: parent
     visible: root.smoothed
-    source: root.source
+    source: root.smoothed ? root.source : ""
     sourceSize: Qt.size(root.decodeSize * 2, root.decodeSize * 2)
     fillMode: Image.PreserveAspectFit
     asynchronous: root.asynchronous
