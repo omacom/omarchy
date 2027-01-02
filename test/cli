@@ -1345,6 +1345,16 @@ assert_output_contains "media group help includes transcode" "$output" "omarchy 
 assert_output_contains "media group help includes transcribe" "$output" "omarchy media transcribe"
 assert_output_contains "media group help includes ascii" "$output" "omarchy media ascii"
 
+make_tmpdir ASCII_PADDING_DIR
+magick -size 3x6 xc:white -fill black -draw 'rectangle 1,2 1,3' "$ASCII_PADDING_DIR/logo.png"
+"$CLI" media ascii "$ASCII_PADDING_DIR/logo.png" "$ASCII_PADDING_DIR/art" --mode block --width 3 --height 3 --no-trim >/dev/null
+magick -size 3x6 xc:white "$ASCII_PADDING_DIR/blank.png"
+if "$CLI" media ascii "$ASCII_PADDING_DIR/blank.png" "$ASCII_PADDING_DIR/art" --no-trim >/dev/null 2>&1; then
+  fail "media ascii --no-trim rejects a blank image"
+fi
+[[ $(<"$ASCII_PADDING_DIR/art") == $'   \n █ \n   ' ]] || fail "media ascii --no-trim preserves all four margins"
+pass "media ascii --no-trim keeps the padded output when a blank image is rejected"
+
 output=$("$CLI" upscale --help)
 assert_output_contains "upscale alias resolves to omarchy-media-upscale" "$output" "omarchy-media-upscale"
 
