@@ -196,7 +196,7 @@
     "label": "Ollama",
     "icon": "",
     "iconFont": "omarchy",
-    "action": "if omarchy-cmd-present nvidia-smi; then ollama_pkg=ollama-cuda; elif omarchy-cmd-present rocminfo; then ollama_pkg=ollama-rocm; else ollama_pkg=ollama; fi; omarchy-install-app Ollama \"$ollama_pkg\"",
+    "action": "if omarchy-cmd-present nvidia-smi; then ollama_pkg=ollama-cuda; elif omarchy-cmd-present rocminfo; then ollama_pkg=ollama-rocm; elif omarchy-hw-aarch64-apple; then ollama_pkg=ollama-vulkan; else ollama_pkg=ollama; fi; omarchy-install-app Ollama \"$ollama_pkg\"",
     "when": "",
     "disabled": "omarchy-cmd-present ollama",
     "searchTerms": [
