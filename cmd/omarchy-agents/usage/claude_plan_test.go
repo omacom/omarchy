@@ -46,6 +46,9 @@ func TestClaudeCancelledAccountDropsPaidLimits(t *testing.T) {
 	profileCalls := 0
 	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
 		if strings.HasSuffix(r.URL.Path, "/profile") {
+			if r.Header.Get("Authorization") != "Bearer token-personal" {
+				t.Fatal("profile requested for the wrong account")
+			}
 			profileCalls++
 			return jsonResponse(profileStatus, map[string]any{"organization": map[string]any{"organization_type": orgType}}), nil
 		}
@@ -139,5 +142,14 @@ func TestClaudeFreeWithoutHistory(t *testing.T) {
 	}
 	if rec["ready"] != true || rec["tierLabel"] != "Free" {
 		t.Fatalf("free account hidden before first prompt: ready=%v, tier=%v", rec["ready"], rec["tierLabel"])
+	}
+
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	rec, err = collectClaude(CollectOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec["ready"] == true || rec["tierLabel"] != "" {
+		t.Fatal("cached Free plan shown without a login")
 	}
 }

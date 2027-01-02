@@ -440,7 +440,7 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 		fb, fa := cache.Kept()
 		fallback = fb
 		res["fetchedAtMs"] = fa
-		if Str(cache.Data["plan"]) == claudeFreePlan {
+		if accessToken != "" && cache.Data["plan"] == claudeFreePlan {
 			res["plan"] = claudeFreePlan
 		}
 	} else {
