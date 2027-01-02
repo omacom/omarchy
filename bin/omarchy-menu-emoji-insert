@@ -14,6 +14,9 @@ printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
 copy_pid=$!
 
 sleep 0.15
+# A foreground wl-copy exits if it fails or loses the selection. Pasting
+# then would insert whatever is on the clipboard instead of the emoji.
+kill -0 "$copy_pid" 2>/dev/null || exit 1
 wtype -M shift -k Insert -m shift 2>/dev/null || true
 sleep 0.2
 
