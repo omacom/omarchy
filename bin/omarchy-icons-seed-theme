@@ -5,7 +5,16 @@
 
 set -euo pipefail
 
-icon_theme_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Omarchy"
+# The XDG base directory spec requires absolute paths and says to ignore a
+# relative XDG_DATA_HOME, so fall back to the default. The walk below needs an
+# absolute path: dirname on a relative one bottoms out at ".", never reaches
+# $HOME or /, and would spin forever, hanging provisioning and every migration
+# queued behind it.
+data_home="$HOME/.local/share"
+if [[ ${XDG_DATA_HOME:-} == /* ]]; then
+  data_home="$XDG_DATA_HOME"
+fi
+icon_theme_dir="$data_home/icons/Omarchy"
 
 # Dotfile managers may own the theme directory, the index or a parent through a
 # symlink, as Home Manager does with a link into a read-only /nix/store. Seeding
@@ -18,7 +27,13 @@ while [[ $path != "$HOME" && $path != / ]]; do
     managed=1
     break
   fi
-  path=$(dirname "$path")
+  parent=$(dirname "$path")
+  # Stop when dirname can no longer shrink the path, so no path shape can
+  # keep the walk spinning.
+  if [[ $parent == "$path" ]]; then
+    break
+  fi
+  path=$parent
 done
 
 if (( managed )); then

@@ -83,6 +83,27 @@ grep -Fq "Preserving symlink-managed Omarchy icon theme" "$test_tmp/out" ||
 [[ $(<"$store/index.theme") == "managed" ]] || fail "a symlink-managed index is not rewritten"
 pass "a symlinked index.theme is left to its owner"
 
+# A relative XDG_DATA_HOME is invalid per the XDG base directory spec and is
+# ignored in favor of the default. The symlink walk needs an absolute path:
+# dirname on a relative one bottoms out at ".", never reaches $HOME or /, and
+# used to spin forever, hanging provisioning and every migration queued behind
+# it. The timeout turns a regression into a test failure instead of a hang, and
+# running from a different working directory shows the relative value is not
+# used as-is either.
+home="$test_tmp/relative-xdg-home"
+cwd="$test_tmp/relative-xdg-cwd"
+mkdir -p "$home" "$cwd"
+(
+  cd "$cwd"
+  HOME="$home" XDG_DATA_HOME=.local/share timeout 10 "$ROOT/bin/omarchy-icons-seed-theme"
+) >"$test_tmp/out" 2>&1 ||
+  fail "a relative XDG_DATA_HOME does not hang the seed" "$(cat "$test_tmp/out")"
+grep -Fq 'Directories=scalable/apps,scalable/places,scalable/mimetypes' "$home/.local/share/icons/Omarchy/index.theme" ||
+  fail "a relative XDG_DATA_HOME falls back to the default data home" "$(cat "$test_tmp/out")"
+[[ ! -e $cwd/.local/share/icons/Omarchy ]] ||
+  fail "a relative XDG_DATA_HOME is not used relative to the working directory"
+pass "a relative XDG_DATA_HOME is ignored and cannot hang the walk"
+
 # A failure that is not about a managed directory still fails: only the
 # dotfile-manager case is excused, so a real error keeps a migration pending
 # instead of silently skipping the seed.
