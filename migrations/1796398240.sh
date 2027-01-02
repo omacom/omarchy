@@ -4,6 +4,11 @@ echo "Replace GNOME keyring, Disks, and Papers with Omarchy's C++ apps"
 # configured Rosec vaults and reuses their existing primary vault and password.
 omarchy-pkg-add omadoc omadisk omasecrets
 
+# GTK's print preview looked for papers-previewer, which the Papers removal
+# takes away; point it at Omadoc where the user has not chosen a command.
+bash "$OMARCHY_PATH/install/user/first-run/gtk-print-preview.sh" ||
+  echo "Could not set the GTK print preview command" >&2
+
 # Keep an existing Omarchy portal preference on the vault-aware replacement.
 # Leave any other backend choice alone; it may be a deliberate customization.
 portal_config_changed=0

@@ -360,8 +360,10 @@ and/or a working user systemd instance:
   [lifecycle-dispatch.md](lifecycle-dispatch.md)).
 - `install/user/first-run/gtk-window-buttons.sh` — store the GTK decoration
   layout in settings.ini.
-- `omarchy-theme-set-gtk` — writes Omarchy's GTK 3 and GTK 4 settings and
-  enables primary selection paste.
+- `omarchy-theme-set-gnome` — apply the theme's color scheme to `org.gnome.desktop.interface`, which the settings portal serves to GTK 4 apps; provisioning set the theme headlessly, without a session bus to write it.
+- `omarchy-theme-set-gtk` — writes Omarchy's GTK 3 and GTK 4 settings.
+- `install/user/first-run/gtk-primary-paste.sh` — seed the middle-click paste default once, only where the user has not already chosen a value in settings.ini or dconf.
+- `install/user/first-run/gtk-print-preview.sh` — point GTK's print preview at Omadoc, which replaces the papers-previewer GTK looks for.
 - `install/user/first-run/audio-tuning.sh` — apply speaker tuning.
 - `install/user/first-run/welcome.sh` — notifications that greet the user on first login: the themes, the keybindings and the tour with Omi (where Omi can run), from the top. The caller runs `omarchy-notification-wait` once before this and the Wi-Fi step, so they all land on a live notification server.
 - `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click. `wifi.sh` runs it last, so it stays on top.

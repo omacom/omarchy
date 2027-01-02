@@ -17,11 +17,9 @@ fi
 omarchy-gtk-settings gtk-3.0 \
   gtk-theme-name=Adwaita \
   gtk-icon-theme-name=Adwaita \
-  gtk-enable-primary-paste=true \
   "gtk-application-prefer-dark-theme=$dark"
 omarchy-gtk-settings gtk-4.0 \
   gtk-theme-name=Adwaita \
   gtk-icon-theme-name=Adwaita \
-  gtk-enable-primary-paste=true \
   "gtk-application-prefer-dark-theme=$dark" \
   "gtk-interface-color-scheme=$color_scheme"

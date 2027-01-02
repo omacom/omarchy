@@ -110,7 +110,9 @@ case "$1:$2" in
   mark:first-run-user) touch "$FIRST_RUN_MARKER" ;;
 esac
 SH
-for helper in omarchy-provision-user omarchy-hook-install omarchy-theme-set-splash omarchy-notification-wait; do
+# These need a session bus or a built Go core, which the sandbox lacks; the
+# first-run steps below only need them to succeed.
+for helper in omarchy-provision-user omarchy-hook-install omarchy-security-ssh-agent omarchy-theme-set-splash omarchy-theme-set-gnome omarchy-theme-set-gtk omarchy-notification-wait; do
   printf '#!/bin/bash\nexit 0\n' >"$first_bin/$helper"
 done
 chmod +x "$first_bin"/*
