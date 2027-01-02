@@ -136,7 +136,9 @@ DESKTOP_TOOLS = [
   },
 ]
 
-_MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+# Parentheses in a URL like Mercury_(planet) don't end the link.
+_LINK_CHAR = r"(?:[^()]|\([^()]*\))"
+_MARKDOWN_LINK_RE = re.compile(rf"\[([^\]]+)\]\({_LINK_CHAR}+\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
 _MARKDOWN_PREFIX_RE = re.compile(r"^\s*(?:>(?!=)\s*)*(?:(?:[-*+]|\d+\.)\s+)?(?:>(?!=)\s*)*", re.MULTILINE)
@@ -144,7 +146,7 @@ _MARKDOWN_PREFIX_RE = re.compile(r"^\s*(?:>(?!=)\s*)*(?:(?:[-*+]|\d+\.)\s+)?(?:>
 _MARKDOWN_DECOR_RE = re.compile(r"(?<!\S)#+|(?!(?<=[\d)])\*[-\d(]|(?<=[\w)] )\* [\w(-])[*_~]+")
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
-_OPEN_LINK_RE = re.compile(r"\[(?!\s)[^\]]*$|\]\([^)]*$")
+_OPEN_LINK_RE = re.compile(rf"\[(?!\s)[^\]]*$|\]\({_LINK_CHAR}*(?:\([^()]*)?$")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 
