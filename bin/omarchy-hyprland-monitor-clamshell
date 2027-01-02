@@ -249,6 +249,11 @@ enable_internal_output() {
 
 sync_internal_scale() {
   [[ -n $INTERNAL ]] || return 0
+  # A foldable's monitor handoff owns both panels, including the interval when
+  # neither is enabled. Replaying a laptop rule here can undo the fold.
+  if [[ ${OMAMOBILE_MONITOR_HANDOFF:-} == "1" && $INTERNAL == DSI-[12] ]]; then
+    return 0
+  fi
   local configured_scale
   local desired_scale
   local active_scale
