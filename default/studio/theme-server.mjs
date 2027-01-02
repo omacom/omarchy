@@ -210,12 +210,6 @@ function listThemes() {
 // with reflinks makes it free. A .git beside them is left alone both ways.
 const visible = dir => fs.readdirSync(dir).filter(name => !name.startsWith('.'));
 
-// A reinstall can put the very same text under the same name.
-function folderId(dir) {
-  const { dev, ino, birthtimeNs } = fs.statSync(dir, { bigint: true });
-  return `${dev}:${ino}:${birthtimeNs}`;
-}
-
 function copyInto(from, to) {
   for (const name of visible(from)) {
     fs.cpSync(path.join(from, name), path.join(to, name), { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
@@ -620,18 +614,27 @@ await startStudio({
   beginEdit(slug) {
     const dir = isContainedDir(THEMES_DIR, slug);
     if (!dir) throw new Error(`No theme called ${slug}`);
-    const folder = folderId(dir);
-    const before = fileRevisions(dir);
-    const pending = snapshot(slug);
+    // Pin the directory so a reinstall cannot reuse its inode, even without a birth time.
+    const fd = fs.openSync(dir, fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+    let before, pending;
+    try {
+      before = fileRevisions(dir);
+      pending = snapshot(slug);
+    } catch (err) {
+      fs.closeSync(fd);
+      throw err;
+    }
     // A failed turn can still have made an edit. An empty one must not evict a real step.
     return () => {
       let keep = false;
       try {
-        const current = isContainedDir(THEMES_DIR, slug);
+        const original = fs.fstatSync(fd, { bigint: true });
+        const current = fs.lstatSync(path.join(THEMES_DIR, slug), { bigint: true });
         // Keep an unreadable change only if this is still the original installation.
-        keep = current && folderId(current) === folder;
-        if (keep) keep = !isDeepStrictEqual(before, fileRevisions(current));
+        keep = current.dev === original.dev && current.ino === original.ino;
+        if (keep) keep = !isDeepStrictEqual(before, fileRevisions(dir));
       } catch {}
+      fs.closeSync(fd);
       if (keep) pending.keep();
       else pending.discard();
     };

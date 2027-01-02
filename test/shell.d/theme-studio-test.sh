@@ -37,6 +37,7 @@ else
   if [[ $* == *"fail before editing"* ]]; then exit 1; fi
   sed -i 's/^accent = .*/accent = "#445566"/' colors.toml
   if [[ $* == *"fail after editing"* ]]; then exit 1; fi
+  if [[ $* == *"warmer"* ]]; then cd "$HOME" && touch away; fi
   until [[ -e $HOME/finish ]]; do sleep 0.05; done
 fi
 echo '{"type":"result","result":"Done"}'
@@ -368,7 +369,9 @@ blur = true
   // A turn can outlive its theme. Its copy must not join a new installation's history.
   fs.unlinkSync(path.join(process.env.HOME, 'finish'));
   assert.equal((await ask('warmer')).status, 200);
-  fs.renameSync(theme, path.join(process.env.HOME, 'previous'));
+  // Release the agent's working directory so the filesystem can reuse its inode.
+  await until(() => fs.existsSync(path.join(process.env.HOME, 'away')));
+  fs.rmSync(theme, { recursive: true });
   assert.ok(!(await state()).some(t => t.name === 'tea-house'));
   fs.mkdirSync(theme);
   fs.writeFileSync(path.join(theme, 'colors.toml'), before);
