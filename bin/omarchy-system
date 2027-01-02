@@ -190,8 +190,8 @@ elif [[ -z ${2:-} ]]; then
     if [[ $action == "firmware" ]] && ! can_reboot_to_firmware; then
       exit 1
     fi
+    run_command || exit $?
     omarchy-state clear "re*-required"
-    run_command
   else
     # Survive closing the terminal that requested the session exit.
     systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s \

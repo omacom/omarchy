@@ -313,11 +313,18 @@ for action in reboot shutdown; do
   # via systemd-run so non-interactive sessions use sudo -n and TTY sessions can
   # prompt for a password via sudo.
   : >"$call_log"
+  if HYPRLAND_INSTANCE_SIGNATURE="" FAIL_EXIT=true ALLOW_SUDO_FALLBACK=false "$ROOT/bin/omarchy-system" "$action" </dev/null; then
+    fail "headless $action fails when both systemctl and sudo fail"
+  fi
+  ! grep -q '^omarchy-state clear ' "$call_log" || fail "failed headless $action keeps reboot-required state intact"
+
+  : >"$call_log"
   if ! HYPRLAND_INSTANCE_SIGNATURE="" FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true "$ROOT/bin/omarchy-system" "$action" </dev/null; then
     fail "headless $action falls back to sudo -n without detaching"
   fi
   ! grep -q '^systemd-run ' "$CALL_LOG" || fail "headless $action runs directly without systemd-run"
   grep -qx "sudo -n $expected_cmd" "$CALL_LOG" || fail "headless non-TTY $action retries via sudo -n" "$(<"$CALL_LOG")"
+  grep -qx 'omarchy-state clear re\*-required' "$CALL_LOG" || fail "successful headless $action clears reboot-required state"
 
   if command -v script >/dev/null 2>&1; then
     : >"$call_log"
