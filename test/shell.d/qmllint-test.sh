@@ -43,9 +43,10 @@ if [[ ! -s $json_out ]]; then
   fail "qmllint produced JSON report ($(cat "$err_out"))"
 fi
 
-# Filter only the two Qt 6.12 / Quickshell .qmltypes metadata false positives
+# Filter only the Qt 6.12 / Quickshell .qmltypes metadata false positives
 # that cannot be suppressed inline without masking real ImportFailure errors:
-#   - shell/shell.qml: Quickshell's ShellRoot qmltypes references PostReloadHook
+#   - shell/shell.qml and shell/plugins/switcher/Switcher.qml: Quickshell's
+#     qmltypes reference PostReloadHook once a file uses GlobalShortcut
 #   - shell/plugins/bar/widgets/Tray.qml: inline component SectionArea inside Loader
 if violations=$(python3 - "$ROOT" "$json_out" "${qml_files[@]}" <<'PY'
 import json, os, sys
@@ -56,6 +57,7 @@ expected = {os.path.relpath(os.path.realpath(p), root) for p in sys.argv[3:]}
 
 KNOWN_METADATA_BUGS = {
   ("shell/shell.qml", "import", "PostReloadHook was not found. Did you add all imports and dependencies?"),
+  ("shell/plugins/switcher/Switcher.qml", "import", "PostReloadHook was not found. Did you add all imports and dependencies?"),
   ("shell/plugins/bar/widgets/Tray.qml", "import", "SectionArea was not found. Did you add all imports and dependencies?"),
 }
 
