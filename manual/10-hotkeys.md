@@ -381,8 +381,8 @@ Ghostty is one of the [terminals](25-terminal.md) you can install using _Install
 | `Ctrl + Shift + E` | New split below |
 | `Ctrl + Shift + O` | New split beside |
 | `Ctrl + Alt + Arrows` | Move between splits |
-| `Super + Ctrl + Shift + Arrows` | Resize split by 10 lines |
-| `Super + Ctrl + Shift + Alt + Arrows` | Resize split by 100 lines |
+| `Ctrl + Alt + Shift + Arrows` | Resize split in small steps |
+| `Super + Ctrl + Shift + Alt + Arrows` | Resize split in big steps |
 | `Ctrl + Shift + T` | New tab  |
 | `Ctrl + Shift + Arrows` | Move between tabs |
 | `Alt + Numbers` | Go to specific tab |
