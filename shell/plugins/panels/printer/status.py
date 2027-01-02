@@ -85,8 +85,7 @@ MAX_AVAHI_OUTPUT = 256 << 10   # bytes read from one avahi-browse run
 IPPTOOL = "/usr/bin/ipptool"
 AVAHI_BROWSE = "/usr/bin/avahi-browse"
 DBUS_MONITOR = "/usr/bin/dbus-monitor"
-# The Unix socket activates cupsd when it is idle. TCP localhost:631 cannot.
-CUPS_URI = "ipp://%2Frun%2Fcups%2Fcups.sock/"
+CUPS_URI = "ipp://localhost/"
 
 # What a supply is, for the word under its cartridge in the panel: by the
 # letter a printer names it with, by its marker-type where that is not a
@@ -254,8 +253,13 @@ def run_ipptool(uri: str, test_file: str, variables: dict | None = None) -> list
   argv = [IPPTOOL, "-tv"]
   for k, v in (variables or {}).items():
     argv += ["-d", f"{k}={v}"]
-  out = run_capped(argv + [uri, test_file], IPPTOOL_TIMEOUT + 5, MAX_IPPTOOL_OUTPUT,
-                    MAX_IPPTOOL_MEMORY)
+  argv += [uri, test_file]
+  out = run_capped(argv, IPPTOOL_TIMEOUT + 5, MAX_IPPTOOL_OUTPUT, MAX_IPPTOOL_MEMORY)
+  if out == "" and uri == CUPS_URI:
+    # Only the Unix socket activates an idle cupsd. ipptool rejects socket
+    # URIs, so wait for a scheduler reply there before retrying over TCP.
+    run_capped(["/usr/bin/lpstat", "-h", "/run/cups/cups.sock", "-d"], IPPTOOL_TIMEOUT, MAX_IPPTOOL_OUTPUT)
+    out = run_capped(argv, IPPTOOL_TIMEOUT + 5, MAX_IPPTOOL_OUTPUT, MAX_IPPTOOL_MEMORY)
   if out is None:
     return []
   requests: list[list[dict]] = []

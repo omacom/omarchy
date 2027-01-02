@@ -196,6 +196,20 @@ with patch.object(status, "knock", side_effect=lambda *_: watch.set_printers({"o
   watch.cycle()
   check(not query.called and watch.want_device, "a change during a knock leaves the new printer's first reading pending")
 
+
+def idle_scheduler(argv, *args):
+  if argv[0] == "/usr/bin/lpstat" and "/run/cups/cups.sock" in argv:
+    idle_scheduler.awake = True
+  if argv[0] == status.IPPTOOL and "ipp://localhost/" in argv and idle_scheduler.awake:
+    return "    printers [PASS]\n        printer-name (name) = Office\n"
+  return ""
+
+
+idle_scheduler.awake = False
+with patch.object(status, "run_capped", side_effect=idle_scheduler):
+  check(status.run_ipptool(status.CUPS_URI, "cups.test") == [[{"printer-name": "Office"}]],
+        "an idle scheduler wakes over its socket before ipptool retries on localhost")
+
 # The user's own default, from the file lpoptions -d writes, comes before the scheduler's.
 home = tempfile.mkdtemp()
 os.makedirs(os.path.join(home, ".cups"))
