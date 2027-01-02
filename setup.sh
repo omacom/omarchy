@@ -6,7 +6,8 @@
 #   Linux ARM (aarch64/armv7l/arm64) -> aarch64 ISO -> verify -> USB
 #   Linux Snapdragon X (aarch64 + Qualcomm) -> snapdragon ISO -> verify -> USB
 #   Windows (WSL / Git Bash / MSYS / Cygwin) -> Rufus guide
-# Run on the machine you're installing; use --arch to override (prep machine).
+# Run on the machine you're installing (auto-detect), or use --choose/--arch to
+# prep a USB for a DIFFERENT machine.
 set -euo pipefail
 
 VERSION="4.6.3"
@@ -17,6 +18,7 @@ SHA_SNAP="14a44e135b9a3e936d03b789643d2d5cbd18ef0ed2ea19b76505564af62a9a2f"
 ARCH_OVERRIDE=""
 YES=0
 LATEST=0
+CHOOSE=0
 
 usage() {
   cat <<'EOF'
@@ -27,7 +29,9 @@ native installer (Apple Silicon). Run on the machine you're installing.
 Usage:
   setup.sh                  auto-detect; prompt before writing
   setup.sh --yes            skip the prompt (single detected stick)
-  setup.sh --arch x86_64    override arch: x86_64|aarch64|snapdragon
+  setup.sh --arch x86_64    override arch (prep machine): x86_64|aarch64|snapdragon
+  setup.sh --choose         interactively pick the target machine (prep a USB
+                            for a DIFFERENT machine)
   setup.sh --latest         fetch latest release ISO + SHA from GitHub
   setup.sh -h|--help        this help
 EOF
@@ -37,6 +41,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -y|--yes)  YES=1 ;;
     --arch)    ARCH_OVERRIDE="${2:?--arch needs a value (x86_64|aarch64|snapdragon)}"; shift ;;
+    --choose)  CHOOSE=1 ;;
     --latest)  LATEST=1 ;;
     -h|--help) usage; exit 0 ;;
     *)         echo "error: unknown argument '$1'" >&2; usage; exit 1 ;;
@@ -50,6 +55,27 @@ fi
 
 OS="$(uname -s)"; ARCH="$(uname -m)"
 [[ -n "$ARCH_OVERRIDE" ]] && ARCH="$ARCH_OVERRIDE"
+
+# --- Mode 2: prep a USB for a DIFFERENT machine (interactive target selection) ---
+if [[ $CHOOSE -eq 1 ]]; then
+  echo "Preparing a USB for a different machine. Which one will boot it?"
+  echo
+  echo "  1) x86_64     — Intel/AMD PCs and Intel Macs"
+  echo "  2) aarch64    — generic ARM64 (Raspberry Pi 5, Ampere, etc.)"
+  echo "  3) snapdragon — Qualcomm Snapdragon X laptops"
+  echo
+  echo "  (Apple Silicon Macs install natively — no USB needed. Run setup.sh on the Mac.)"
+  echo
+  printf 'Pick 1-3: '
+  read -r choice || true
+  case "$choice" in
+    1) ARCH=x86_64 ;;
+    2) ARCH=aarch64 ;;
+    3) ARCH=snapdragon ;;
+    *) echo "error: invalid choice '$choice'" >&2; exit 1 ;;
+  esac
+  ARCH_OVERRIDE="$ARCH"
+fi
 
 # Windows-like: WSL (Linux + microsoft /proc/version) or Git Bash / MSYS / Cygwin.
 WSL=0

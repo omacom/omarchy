@@ -182,6 +182,26 @@ ck "SHA-256 verified" "S15 snapdragon: verified"
 ck "About to WIPE /dev/zzfakeusb" "S15 snapdragon: USB disk selected"
 ckrc 1 "S15 exit 1 (device-node check)"
 
+# S16 --choose interactive: pick 1 (x86_64) -> writes
+reset; export MOCK_OS=Darwin MOCK_ARCH=arm64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4"
+out="$(printf '1\n' | bash "$ROOT/setup.sh" --choose --yes 2>&1)"; rc=$?
+ck "SHA-256 verified" "S16 --choose 1 (x86_64): verified"
+ck "Writing ISO to /dev/rdisk" "S16 --choose 1: writes"
+ckrc 0 "S16 exit 0"
+
+# S17 --choose interactive: pick 3 (snapdragon) -> writes with SHA_SNAP
+reset; export MOCK_OS=Darwin MOCK_ARCH=arm64 MOCK_ACTUAL_SHA="$SHA_SNAP" MOCK_DISKUTIL="$DEV4"
+out="$(printf '3\n' | bash "$ROOT/setup.sh" --choose --yes 2>&1)"; rc=$?
+ck "SHA-256 verified" "S17 --choose 3 (snapdragon): verified"
+ck "Writing ISO to /dev/rdisk" "S17 --choose 3: writes"
+ckrc 0 "S17 exit 0"
+
+# S18 --choose interactive: invalid choice aborts
+reset; export MOCK_OS=Darwin MOCK_ARCH=arm64
+out="$(printf '9\n' | bash "$ROOT/setup.sh" --choose 2>&1)"; rc=$?
+ck "error: invalid choice" "S18 --choose invalid: abort"
+ckrc 1 "S18 exit 1"
+
 echo
 echo "Result: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]
