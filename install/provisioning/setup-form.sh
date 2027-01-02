@@ -135,6 +135,26 @@ omarchy_keymap_xkb_extra() {
   printf '%s %s %s\n' "$layout" "$variant" "$options"
 }
 
+# The XKB variant that types a keymap's symbols where a Mac keyboard prints them,
+# such as @ on Option+L in German. Returns 1 for a keymap without one, and unless
+# the caller sets OMARCHY_MAC_KEYBOARD=1: a caller that does must also write the
+# variant to vconsole.conf, or the disk password is typed in one layout and asked
+# for in another.
+#
+# The console keymap stays the PC one, as kbd's mac-* keymaps are for the ADB
+# keycodes of old PowerPC Macs. Only variants that differ from it on no more plain
+# and Shift keys than the PC layout does, dead keys aside, are listed, so a text
+# console types nearly alike. Finnish is out: its Shift+§ would type ° for ½.
+omarchy_keymap_mac_variant() {
+  [[ ${OMARCHY_MAC_KEYBOARD:-} == 1 ]] || return 1
+  case $1 in
+    de-latin1 | dk-latin1 | is-latin1 | sv-latin1) echo mac ;;
+    de_CH-latin1) echo de_mac ;;
+    fr_CH-latin1) echo fr_mac ;;
+    *) return 1 ;;
+  esac
+}
+
 # Prints the /etc/vconsole.conf XKB lines for a keymap that
 # omarchy_keymap_xkb_extra knows, or returns 1. systemd-firstboot and localectl
 # write XKB lines only for keymaps in kbd-model-map. Hyprland, the login screen

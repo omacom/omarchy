@@ -48,6 +48,11 @@ source "$OMARCHY_PATH/install/provisioning/luks-rekey.sh"
 # runtime package it bundles, so an install and the first boot that finishes it
 # can never offer different layouts or accept different usernames.
 source "$OMARCHY_PATH/install/provisioning/setup-form.sh"
+# Only a new owner's setup, before any password is typed, moves a Mac to the Mac
+# variant: changing an installed system's layout could lock its owner out.
+if omarchy-hw-aarch64-apple; then
+  OMARCHY_MAC_KEYBOARD=1
+fi
 
 # The installer's console font, from the same file the ISO vendors.
 source "$OMARCHY_PATH/install/provisioning/console-font.sh"
@@ -713,7 +718,7 @@ record_eula() {
 # or a file that does not read back as the chosen keymap with an XKB layout is
 # a failure.
 apply_keyboard() {
-  local keymap=$1 keymaps saved
+  local keymap=$1 keymaps saved mac_variant
 
   if [[ $(tty 2>/dev/null) == /dev/tty* ]] && ! loadkeys "$keymap" >>"$LOG_FILE" 2>&1; then
     log_step "loadkeys could not load keymap $keymap"
@@ -740,6 +745,14 @@ apply_keyboard() {
   if ! grep -q '^XKBLAYOUT=.' /etc/vconsole.conf 2>/dev/null; then
     omarchy_keymap_xkb_settings "$keymap" >>/etc/vconsole.conf 2>>"$LOG_FILE" ||
       log_step "no XKB layout known for keymap $keymap"
+  fi
+
+  if mac_variant=$(omarchy_keymap_mac_variant "$keymap"); then
+    if ! sed -i '/^XKBVARIANT=/d' /etc/vconsole.conf 2>>"$LOG_FILE" ||
+      ! echo "XKBVARIANT=$mac_variant" >>/etc/vconsole.conf; then
+      log_step "could not set the Mac variant of keymap $keymap"
+      return 1
+    fi
   fi
 
   # A clean shell, so nothing this process exported stands in for the file.
