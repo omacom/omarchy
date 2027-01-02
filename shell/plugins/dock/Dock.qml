@@ -27,7 +27,9 @@ Item {
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
-  // Keep Hyprland's blur in sync with shell.json.
+  readonly property string border: dockConfig.border || defaultDockConfig.border || "surface"
+  // Keep Hyprland's blur in sync with shell.json. A glassy dock turned off
+  // keeps its blur, for when a minimized window brings its shelf back out.
   readonly property bool blurred: background !== "none"
   onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
 

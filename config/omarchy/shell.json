@@ -80,6 +80,7 @@
   "dock": {
     "position": "bottom",
     "background": "auto",
+    "border": "surface",
     "pinned": [
       "folio",
       "omarchy-browser",

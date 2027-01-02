@@ -451,6 +451,10 @@ PanelWindow {
     readonly property int inset: Math.max(0, window.iconInset - Style.spacing.sm)
     readonly property int past: Style.spacing.xxs
     readonly property bool flush: Border.value("dock", "flush") === "true"
+    // The chosen border style: none keeps the shelf plain, sharp squares its
+    // corners, and surface follows the theme's own dock border tokens. Named
+    // borderStyle so it does not shadow CornerRectangle's own border object.
+    readonly property string borderStyle: window.dock ? window.dock.border : "surface"
 
     id: shelf
 
@@ -480,8 +484,8 @@ PanelWindow {
     texture: Border.texture("dock")
     // Fades the lines, the border and what's under them as one.
     layer.enabled: !!texture || usesOverlayBorder
-    borderSpec: Border.surfaceSpec("dock", "border", "transparent", 0)
-    radius: texture || flush ? 0 : Math.round(window.slotSize * 0.2)
+    borderSpec: borderStyle === "none" ? Border.none() : Border.surfaceSpec("dock", "border", "transparent", 0)
+    radius: texture || flush || borderStyle === "sharp" ? 0 : Math.round(window.slotSize * 0.2)
     x: window.vertical
       ? (flush ? (window.position === "left" ? body.x - 1 : body.x + inset) : body.x + window.leftInset)
       : body.x - past
@@ -1001,6 +1005,17 @@ PanelWindow {
       }
 
       PopupMenuRow {
+        id: borderRow
+        visible: window.settingsMenu && !window.inBar
+        text: Commons.I18n.t("dock.border")
+        submenu: true
+        submenuBefore: window.submenuBefore
+        highlighted: window.openSubmenu === "border"
+        onHoveredChanged: if (hovered) window.openSubmenu = "border"
+        onTriggered: window.openSubmenu = "border"
+      }
+
+      PopupMenuRow {
         visible: menu.hasEntry && menu.running
         text: Commons.I18n.t("dock.newWindow")
         onTriggered: {
@@ -1047,6 +1062,7 @@ PanelWindow {
       : window.openSubmenu === "layout" ? layoutRow
       : window.openSubmenu === "visibility" ? visibilityRow
       : window.openSubmenu === "background" ? backgroundRow
+      : window.openSubmenu === "border" ? borderRow
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
@@ -1131,6 +1147,22 @@ PanelWindow {
           checked: !!window.dock && window.dock.background === modelData[0]
           onTriggered: {
             Util.execDetached("omarchy-dock background " + modelData[0])
+            window.closeMenu()
+          }
+        }
+      }
+
+      Repeater {
+        model: [["none", Commons.I18n.t("dock.borderNone")], ["sharp", Commons.I18n.t("dock.borderSharp")], ["surface", Commons.I18n.t("dock.borderSurface")]]
+
+        delegate: PopupMenuRow {
+          required property var modelData
+
+          visible: window.openSubmenu === "border"
+          text: modelData[1]
+          checked: !!window.dock && window.dock.border === modelData[0]
+          onTriggered: {
+            Util.execDetached("omarchy-dock border " + modelData[0])
             window.closeMenu()
           }
         }

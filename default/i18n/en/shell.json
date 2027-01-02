@@ -943,5 +943,9 @@
   "dock.backgroundAuto": "Auto",
   "dock.backgroundClear": "Clear",
   "dock.backgroundGlassy": "Glassy",
-  "voice.confirmDirectory": "In %1"
+  "voice.confirmDirectory": "In %1",
+  "dock.border": "Border",
+  "dock.borderNone": "None",
+  "dock.borderSharp": "Sharp",
+  "dock.borderSurface": "App surface"
 }
