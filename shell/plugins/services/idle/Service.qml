@@ -229,17 +229,13 @@ Item {
   }
 
   function persistStayAwake(value) {
-    var command = value
-      ? "mkdir -p \"$HOME/.local/state/omarchy/indicators\" && touch \"$HOME/.local/state/omarchy/indicators/stay-awake\""
-      : "rm -f \"$HOME/.local/state/omarchy/indicators/stay-awake\""
-
     if (stayAwakeStateWriter.running) {
       root.pendingStayAwakePersist = !!value
       root.hasPendingStayAwakePersist = true
       return
     }
 
-    stayAwakeStateWriter.command = ["bash", "-lc", command]
+    stayAwakeStateWriter.command = ["omarchy-toggle-idle", value ? "stay-awake" : "allow-idle"]
     stayAwakeStateWriter.running = true
   }
 

@@ -91,6 +91,16 @@ trap 'rm -rf "$test_tmp"' EXIT
 test_home="$test_tmp/home"
 mkdir -p "$test_home"
 
+mkdir -p "$test_home/.local/state/omarchy/indicators/stay-awake"
+for action in stay-awake allow-idle; do
+  if HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" "$action" >"$test_tmp/out" 2>"$test_tmp/err"; then
+    fail "Stay Awake $action reports a failed state change"
+  fi
+  [[ ! -s $test_tmp/out ]] || fail "Stay Awake $action prints no state on failure"
+done
+rmdir "$test_home/.local/state/omarchy/indicators/stay-awake"
+pass "Stay Awake reports failed state changes"
+
 HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" stay-awake >/dev/null
 [[ -f $test_home/.local/state/omarchy/indicators/stay-awake ]] || fail "Stay Awake toggle persists enabled state"
 

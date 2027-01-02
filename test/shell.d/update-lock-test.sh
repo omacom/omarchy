@@ -306,17 +306,7 @@ fi
 # reboot the machine, rather than relying on an EXIT trap during shutdown.
 write_stub omarchy-snapshot 'exit 0'
 write_stub omarchy-update-keyring 'exit 0'
-write_stub omarchy-toggle-idle '
-state_file="$SUDO_TEST_HOME/.local/state/omarchy/indicators/stay-awake"
-case "$1" in
-  stay-awake)
-    mkdir -p "$(dirname "$state_file")"
-    touch "$state_file"
-    ;;
-  allow-idle)
-    rm -f "$state_file"
-    ;;
-esac'
+copy_boundary_file bin/omarchy-toggle-idle
 write_stub omarchy-update-restart '
 state_file="$SUDO_TEST_HOME/.local/state/omarchy/indicators/stay-awake"
 if [[ ${1:-} == "--services-only" || ${EXPECT_STAY_AWAKE:-0} == "1" ]]; then
@@ -374,10 +364,11 @@ mkdir -m 700 -p "$stay_awake_helper_state"
 mkdir -p "$(dirname "$stay_awake_state")"
 printf '%s\n' "123:456:789" >"$stay_awake_helper_state/idle-owner"
 chmod 600 "$stay_awake_helper_state/idle-owner"
-printf '%s\n' "user-choice" >"$stay_awake_state"
+/usr/bin/cp "$stay_awake_helper_state/idle-owner" "$stay_awake_state"
+run_with_lock_env "$stub_bin/omarchy-toggle-idle" stay-awake >/dev/null
 
 run_with_lock_env "$SUDO_TEST_ROOT/bin/omarchy-update-stay-awake" stop
-[[ $(<"$stay_awake_state") == "user-choice" ]] ||
+[[ -f $stay_awake_state ]] ||
   fail "stale update ownership does not remove a newer Stay Awake choice"
 pass "stale update ownership preserves a newer Stay Awake choice"
 

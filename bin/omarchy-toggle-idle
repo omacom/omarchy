@@ -5,6 +5,8 @@
 # omarchy:args=[toggle|stay-awake|allow-idle|status]
 # omarchy:examples=omarchy toggle idle | omarchy toggle idle stay-awake | omarchy-toggle-idle --status
 
+set -e
+
 STATE_DIR="$HOME/.local/state/omarchy/indicators"
 STATE_FILE="$STATE_DIR/stay-awake"
 
@@ -29,10 +31,17 @@ print_idle_state() {
 }
 
 apply_state() {
+  local marker
+
   case "$1" in
     stay-awake)
       mkdir -p "$STATE_DIR"
-      touch "$STATE_FILE"
+      # Replace any update's ownership token without briefly allowing idle.
+      marker=$(mktemp "$STATE_DIR/.stay-awake.XXXXXXXX")
+      if ! mv -fT -- "$marker" "$STATE_FILE"; then
+        rm -f -- "$marker"
+        return 1
+      fi
       ;;
     allow-idle)
       rm -f "$STATE_FILE"
