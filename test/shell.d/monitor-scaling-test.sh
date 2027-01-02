@@ -79,6 +79,19 @@ run_layout() {
     "$ROOT/bin/omarchy-hyprland-monitor-layout" "$@"
 }
 
+# An enabled output can temporarily have no mode after a hotplug.
+for size in 0x0 0x1080 1920x0; do
+  fresh
+  for change in up down 1.5; do
+    if OMARCHY_TEST_MONITOR_WIDTH=${size%x*} OMARCHY_TEST_MONITOR_HEIGHT=${size#*x} \
+      run_scaling --monitor eDP-1 "$change" 2>"$test_tmp/error"; then
+      fail "monitor scaling rejects a $size output" "$(<"$test_tmp/error")"
+    fi
+    [[ ! -f $eval_out && ! -f $settings_file ]] || fail "monitor scaling leaves a $size output alone"
+  done
+done
+pass "monitor scaling rejects changes without an active mode"
+
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 run_scaling up
 grep -F 'scale = 3' "$eval_out" >/dev/null || fail "monitor scaling up reaches 3x"
