@@ -487,11 +487,7 @@ func codeIn(whole, subject string, lines []string) string {
 }
 
 func allowedMailLink(to *url.URL, own string) bool {
-	if to == nil || to.Hostname() == "" {
-		return false
-	}
-	scheme := strings.ToLower(to.Scheme)
-	return scheme == "https" || (scheme == "http" && isLocalHost(own) && isLocalHost(to.Hostname()))
+	return isSecureWebURL(to) && (strings.EqualFold(to.Scheme, "https") || isLocalHost(own))
 }
 
 // leadsTo is where a link leads on the site itself, by way of a service that counts it, or "". The site's own address is
