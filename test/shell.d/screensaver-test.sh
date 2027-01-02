@@ -172,3 +172,39 @@ if grep -qE -- "$pattern" <<<"nvim /home/user/omarchy/bin/omarchy-screensaver-ru
   fail "a stop leaves an editor with the runner open alone"
 fi
 pass "a stop reaches the screensaver and nothing that only names it"
+
+# The look warns when more frames were presented than the screensaver declares,
+# as happens with a live layer. The host, the display and the GPU are stubbed.
+cat >"$mock_bin/omarchy-screensaver-run" <<'SH'
+#!/bin/bash
+: >"$3/late.png"
+echo 1 >"$3/cpu"
+echo "DEBUG qml: SCREENSAVER_FPS $PRESENTED" >&2
+SH
+printf '#!/bin/bash\necho '\''[{"dpmsStatus":true}]'\''\n' >"$mock_bin/hyprctl"
+printf '#!/bin/bash\n[[ -n ${SOFTWARE:-} ]]\n' >"$mock_bin/omarchy-hw-software-rendering"
+chmod +x "$mock_bin"/{omarchy-screensaver-run,hyprctl,omarchy-hw-software-rendering}
+
+look() {
+  TMPDIR="$test_tmp" PRESENTED="$1" SOFTWARE="${3:-}" run omarchy-agent-look-screensaver "${2:-medusa}" >"$test_tmp/out" ||
+    fail "a look that is within its CPU budget passes" "$(<"$test_tmp/out")"
+}
+
+look "60 40"
+grep -q "Warning: 60 frames" "$test_tmp/out" || fail "a look warns on a 60 Hz display too" "$(<"$test_tmp/out")"
+look "59 30"
+grep -q "Warning: 59 frames a second presented for an fps of 30" "$test_tmp/out" ||
+  fail "a look warns when twice the declared frames are presented" "$(<"$test_tmp/out")"
+grep -qx "59 frames a second, 1% of one CPU core" "$test_tmp/out" ||
+  fail "a look reports the frames presented" "$(<"$test_tmp/out")"
+
+# Within the rounding of its timer, without a time of its own, a theme's, or
+# drawn on the CPU.
+for quiet in "31 30" "3 1" "61 60" "60 0" "59 30|theme" "56 30|medusa|1"; do
+  IFS='|' read -r presented name software <<<"$quiet"
+  look "$presented" "$name" "$software"
+  if grep -q "Warning" "$test_tmp/out"; then
+    fail "a look does not warn about '$quiet'" "$(<"$test_tmp/out")"
+  fi
+done
+pass "a look warns about frames beyond the declared fps, and only those"

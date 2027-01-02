@@ -109,7 +109,7 @@ The GPU's work counts too, and it is what a battery feels, but the check can't s
 omarchy agent look screensaver <name>
 ```
 
-This runs the screensaver for eight seconds in a window that doesn't take the focus, in the current theme, and prints two pictures (one early, one late), the frames it drew a second, which should be its `fps`, the share of one CPU core it used, and what QML logged: every warning, and every `console.log`. `--seconds 20` runs it longer, for something slow. Fix every warning first: a QML warning is nearly always something not showing.
+This runs the screensaver for eight seconds in a window that doesn't take the focus, in the current theme, and prints two pictures (one early, one late), the frames it drew a second, which should be its `fps` (it warns when they are well over it), the share of one CPU core it used, and what QML logged: every warning, and every `console.log`. `--seconds 20` runs it longer, for something slow. Fix every warning first: a QML warning is nearly always something not showing.
 
 Open both pictures with your tool for viewing images; reading the path is not looking. For each, answer these, fix every no, and look again:
 

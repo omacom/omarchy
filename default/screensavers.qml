@@ -23,6 +23,8 @@ ShellRoot {
     id: scene
 
     property bool shown: false
+    // The rate its time is set at, or 0 for a screensaver with neither a time nor a rate.
+    readonly property int fps: Math.min(60, Math.max(clock.running ? 1 : 0, loader.item?.fps ?? (clock.running ? 30 : 0)))
 
     anchors.fill: parent
     onWidthChanged: settle.restart()
@@ -43,7 +45,7 @@ ShellRoot {
 
       property real began: 0
 
-      interval: Math.round(1000 / Math.max(1, Math.min(60, loader.item?.fps ?? 30)))
+      interval: Math.round(1000 / Math.max(1, scene.fps))
       repeat: true
       onRunningChanged: began = Date.now()
       onTriggered: loader.item.time = (Date.now() - began) / 1000
@@ -157,7 +159,7 @@ ShellRoot {
         running: lookScene.shown
         onTriggered: lookScene.grabToImage(function(result) {
           result.saveToFile(root.look + "/late.png")
-          console.log("SCREENSAVER_FPS " + Math.round(lookWindow.frames / (root.lookSeconds - 1)))
+          console.log("SCREENSAVER_FPS " + Math.round(lookWindow.frames / (root.lookSeconds - 1)) + " " + lookScene.fps)
           Qt.quit()
         })
       }

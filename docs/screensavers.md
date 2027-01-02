@@ -26,7 +26,7 @@ A shader can't read files or reach the network, and one that so much as uses the
 
 ## Checking one
 
-`omarchy agent look screensaver <name>` (`theme` for the current theme's own) runs the same host as a floating window (app id `org.omarchy.screensaver-look`, which has a window rule in `default/hypr/apps/system.lua`), saves an early and a late picture, and reports the frame rate and the CPU used between the two, failing above 10% of one core. It is what the `omarchy-make-screensaver` skill has an agent run, and that skill says which ways of moving things are cheap and which are not. The GPU's work is not measured.
+`omarchy agent look screensaver <name>` (`theme` for the current theme's own) runs the same host as a floating window (app id `org.omarchy.screensaver-look`, which has a window rule in `default/hypr/apps/system.lua`), saves an early and a late picture, and reports the frame rate and the CPU used between the two, failing above 10% of one core. It warns, without failing, when a screensaver of its own code presents well over the `fps` it declares. It is what the `omarchy-make-screensaver` skill has an agent run, and that skill says which ways of moving things are cheap and which are not. The GPU's work is not measured.
 
 ## The contract with a screensaver
 
