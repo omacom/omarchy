@@ -1,0 +1,69 @@
+#!/bin/bash
+
+# omarchy:summary=Install asciipaper, a live animated ASCII wallpaper engine
+# omarchy:requires-sudo=true
+
+set -e
+
+if (( EUID == 0 )); then
+  echo "Run this command as your desktop user, without sudo." >&2
+  exit 1
+fi
+
+echo "Installing asciipaper..."
+# asciipaper-engine draws the built-in presets on a Wayland layer surface, so
+# the build tools are part of the install.
+omarchy-pkg-add gcc make pkgconf wayland wayland-protocols libglvnd pango
+
+# asciipaper is not packaged yet, so track its repository directly. The
+# checkout doubles as the data directory: the engine reads its wallpapers from
+# ~/.local/share/asciipaper/wallpapers.
+source_dir="$HOME/.local/share/asciipaper"
+if [[ -d $source_dir/.git ]]; then
+  git -C "$source_dir" pull --ff-only
+else
+  git clone --depth 1 https://github.com/cYoren/asciipaper-engine "$source_dir"
+fi
+
+if ! make -C "$source_dir/native" >/dev/null 2>&1; then
+  echo "note: asciipaper-engine did not build. Run make -C $source_dir/native to see why." >&2
+  exit 1
+fi
+
+install -Dm755 "$source_dir/native/asciipaper-engine" "$HOME/.local/bin/asciipaper-engine"
+
+unit="$HOME/.config/systemd/user/asciipaper.service"
+# Rerunning the installer updates the engine and the unit, so keep the preset
+# the user chose before rather than resetting it to fluid.
+preset="${1:-}"
+if [[ -z $preset && -f $unit ]]; then
+  preset="$(sed -n 's|^ExecStart=.*asciipaper-engine[[:space:]]*||p' "$unit" | head -n 1)"
+fi
+preset="${preset:-fluid}"
+
+mkdir -p "$(dirname "$unit")"
+cat >"$unit" <<UNIT
+[Unit]
+Description=asciipaper live ASCII wallpaper (Wayland background layer)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/asciipaper-engine $preset
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
+UNIT
+
+systemctl --user daemon-reload
+systemctl --user enable asciipaper.service
+# restart, not enable --now: an already running service would keep the old
+# preset when the installer is rerun with a new one.
+systemctl --user restart asciipaper.service
+
+echo ""
+echo "asciipaper is running. Presets: fluid flow matrix yin-yang."
+echo "To pick another one, rerun this installer with its name, for example:"
+echo "  omarchy install wallpaper asciipaper matrix"
