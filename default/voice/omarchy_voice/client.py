@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from dataclasses import dataclass
+import fcntl
 import http.client
 import json
+import os
 from pathlib import Path
 import select
 import shutil
+import signal
 import socket
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -56,6 +62,44 @@ def local_ai_state_dir() -> Path:
 def local_ai_config_dir() -> Path:
   """Matches omarchy-local-ai's config_dir() (~/.config/omarchy/agent-local)."""
   return Path.home() / ".config" / "omarchy" / "agent-local"
+
+
+def _voice_cache_path() -> Path:
+  xdg = os.environ.get("XDG_STATE_HOME", "").strip()
+  base = Path(xdg) if xdg else Path.home() / ".local" / "state"
+  return base / "omarchy" / "voice-voices.json"
+
+
+def cache_voice_names(recipe: str, voices: object) -> None:
+  """Persist advertised server voices so `omarchy voice voice --list` works while the server sleeps."""
+  if not recipe or not isinstance(voices, list):
+    return
+  clean = [v.strip() for v in voices if isinstance(v, str) and v.strip()]
+  if not clean:
+    return
+  path = _voice_cache_path()
+  data = _load_json(path) or {}
+  if data.get(recipe) == clean:
+    return
+  data[recipe] = clean
+  try:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+  except OSError as exc:
+    print(f"omarchy-voice: couldn't cache voice names for {recipe}: {exc}", file=sys.stderr)
+
+
+def cached_voice_names(recipe: str) -> list[str]:
+  if not recipe:
+    return []
+  data = _load_json(_voice_cache_path()) or {}
+  names = data.get(recipe)
+  if not isinstance(names, list):
+    return []
+  return [v.strip() for v in names if isinstance(v, str) and v.strip()]
 
 
 def _read_text(path: Path) -> str:
@@ -106,8 +150,9 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
 
   Priority:
   1. Active local loopback voice model
-  2. Active paired remote HTTPS voice model (DNS verified against remotes/<host>.json)
-  3. Installed-but-stopped local voice model (auto-started on demand)
+  2. Installed-but-stopped local voice model that fits (auto-started on demand)
+  3. Active paired remote HTTPS voice model (DNS verified against remotes/<host>.json)
+  4. Installed local voice model that does not currently fit (so Omi can explain why)
   """
   state_dir = local_ai_state_dir()
   config_dir = local_ai_config_dir()
@@ -138,14 +183,16 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
         local_unfit.append(ve)
       else:
         local_stopped.append(ve)
-  # The last choice, but still found, so that Omi can say what it's missing.
-  local_stopped += local_unfit
-
   if local_active:
     return local_active[0]
 
+  # A local voice model put to sleep on idle must stay preferred over a paired remote
+  # so microphone audio never silently leaves the machine.
+  if local_stopped:
+    return local_stopped[0]
+
   if not allow_remote:
-    return local_stopped[0] if local_stopped else None
+    return local_unfit[0] if local_unfit else None
 
   network = _load_json(state_dir / "network.json")
   net_models = network.get("models") if network else None
@@ -166,64 +213,594 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
         recipe=full_id, endpoint=endpoint, api_key=remote_key, unit="active", remote=True, host=host
       )
 
-  return local_stopped[0] if local_stopped else None
+  return local_unfit[0] if local_unfit else None
 
 
-def ensure_voice_model_running(language: str, found: VoiceEndpoint | None) -> VoiceEndpoint:
-  """Return an active VoiceEndpoint, starting an installed local voice model if stopped."""
-  if found is None:
-    raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
-  if found.unit == "active":
-    return found
-  if found.remote:
-    raise RuntimeError(f"Remote voice model {found.recipe} is not active")
-
-  models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
-  if not models_bin:
-    raise RuntimeError(f"Voice model {found.recipe} is stopped and omarchy-models is not in PATH")
-
-  proc = subprocess.run([models_bin, "start", found.recipe], capture_output=True, text=True, check=False)
-  if proc.returncode != 0:
-    msg = (proc.stderr or proc.stdout).strip().splitlines()
-    raise RuntimeError(f"Couldn't start voice model {found.recipe}: {msg[-1] if msg else 'failed'}")
-
-  refreshed = discover_voice_model(language, allow_remote=False)
-  if refreshed is None or refreshed.unit != "active":
-    raise RuntimeError(f"Voice model {found.recipe} did not become active after start")
-  return refreshed
+def _models_binary() -> str:
+  return shutil.which("omarchy-models") or shutil.which("omarchy-local-ai") or ""
 
 
-class ModelHold:
-  """Holds a local omarchy-models recipe as in-use for the duration of a voice session."""
+def _unit_state(recipe: str) -> tuple[str, str]:
+  """Return (ActiveState, InvocationID) for a local model's systemd user unit."""
+  try:
+    res = subprocess.run(
+      ["systemctl", "--user", "show", f"omarchy-agent-local-model-{recipe}.service", "-p", "ActiveState", "-p", "InvocationID"],
+      stdin=subprocess.DEVNULL,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      text=True,
+      timeout=3.0,
+      check=False,
+    )
+    if res.returncode != 0:
+      return "inactive", ""
+    state, inv = "inactive", ""
+    for line in res.stdout.splitlines():
+      if line.startswith("ActiveState="):
+        state = line.split("=", 1)[1].strip() or "inactive"
+      elif line.startswith("InvocationID="):
+        inv = line.split("=", 1)[1].strip()
+    return state, inv
+  except (OSError, subprocess.TimeoutExpired):
+    return "inactive", ""
 
-  def __init__(self, endpoint: VoiceEndpoint) -> None:
-    self._endpoint = endpoint
-    self._proc: subprocess.Popen | None = None
 
-  def __enter__(self) -> "ModelHold":
-    if self._endpoint.endpoint and not self._endpoint.remote:
-      models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
-      if models_bin:
-        try:
-          self._proc = subprocess.Popen(
-            [models_bin, "hold", self._endpoint.recipe],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-          )
-        except OSError:
-          self._proc = None
+def is_model_shared(recipe: str) -> bool:
+  """Return True when the local model is shared with paired machines over Tailnet."""
+  status = _load_json(local_ai_state_dir() / "status.json") or {}
+  models = status.get("models")
+  if not isinstance(models, dict):
+    return False
+  entry = models.get(recipe)
+  return isinstance(entry, dict) and entry.get("shared") is True
+
+
+def _owner_marker_path(recipe: str, owner_dir: str | None) -> Path | None:
+  if not owner_dir or not recipe:
+    return None
+  safe = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in recipe)
+  return Path(owner_dir) / f"owned-{safe}"
+
+
+def _read_owner_id(path: Path | None) -> str:
+  if path is None:
+    return ""
+  return _read_text(path)
+
+
+def _write_owner_id(path: Path | None, inv_id: str) -> None:
+  if path is None:
+    return
+  try:
+    if not inv_id:
+      path.unlink(missing_ok=True)
+      return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(inv_id + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+  except OSError:
+    pass
+
+
+def _other_holders_exist(hold_file: Path) -> bool:
+  """Non-blocking probe for whether another process currently holds LOCK_SH on hold_file."""
+  try:
+    with open(hold_file, "a", encoding="utf-8") as probe:
+      try:
+        fcntl.flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+      except BlockingIOError:
+        return True
+  except OSError:
+    return True
+
+
+def hold_server_main(recipe: str, sock_path: str | None = None, owner_dir: str | None = None) -> int:
+  """Out-of-scope server keeper: holds flock, starts model, and stops Omi-owned unshared models on EOF.
+
+  Protocol over Unix socket (when launched via systemd-run --no-block) or stdin/stdout:
+    1. Acquire shared flock on ~/.local/state/omarchy/agent-local/holds/<recipe>
+       (waits out any stop --unless-used currently holding LOCK_EX).
+    2. Determine ownership via systemd InvocationID: Omi owns the server if it was
+       inactive or its live InvocationID matches the marker saved by an earlier Omi
+       session (preserving ownership across rapid re-opens while leaving manually
+       started servers running).
+    3. Emit "held\n" so Omi knows it is safe to poll /props.
+    4. Spawn `omarchy-models start <recipe>` without inheriting the lock fd; emit
+       "started\n" on rc=0 or "failed <reason>\n" on failure.
+    5. Block until EOF on the control channel (session end, crash, SIGKILL, or scope stop).
+    6. Release the shared flock. If Omi owns the server and it is not shared over Tailnet,
+       run `omarchy-models stop --unless-used <recipe>` (twice if EOF arrived during start).
+  """
+  for sig in (signal.SIGPIPE, signal.SIGHUP):
+    with suppress(OSError, ValueError):
+      signal.signal(sig, signal.SIG_IGN)
+
+  sock: socket.socket | None = None
+  if sock_path:
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+      sock.connect(sock_path)
+    except OSError:
+      sock.close()
+      return 1
+
+  write_lock = threading.Lock()
+
+  def emit(line: str) -> bool:
+    payload = (line + "\n").encode("utf-8", errors="replace")
+    with write_lock:
+      try:
+        if sock is not None:
+          sock.sendall(payload)
+        else:
+          sys.stdout.buffer.write(payload)
+          sys.stdout.buffer.flush()
+        return True
+      except OSError:
+        return False
+
+  def wait_eof() -> None:
+    try:
+      if sock is not None:
+        while sock.recv(64):
+          pass
+      else:
+        while sys.stdin.buffer.read(64):
+          pass
+    except OSError:
+      pass
+
+  models_bin = _models_binary()
+  holds_dir = local_ai_state_dir() / "holds"
+  holds_dir.mkdir(parents=True, exist_ok=True)
+  hold_file = holds_dir / recipe
+  hold_fp = open(hold_file, "a", encoding="utf-8")
+  hold_closed = False
+  owner_marker = _owner_marker_path(recipe, owner_dir)
+  owned = False
+  owned_inv = ""
+  start_proc: subprocess.Popen[str] | None = None
+
+  def release_hold() -> None:
+    nonlocal hold_closed
+    if not hold_closed:
+      hold_closed = True
+      with suppress(OSError):
+        hold_fp.close()
+
+  def stop_unless_used() -> None:
+    if not models_bin or not owned or is_model_shared(recipe):
+      return
+    for attempt in range(2):
+      try:
+        res = subprocess.run(
+          [models_bin, "stop", "--unless-used", recipe],
+          stdin=subprocess.DEVNULL,
+          stdout=subprocess.PIPE,
+          stderr=subprocess.STDOUT,
+          text=True,
+          close_fds=True,
+          check=False,
+        )
+        if res.returncode == 0:
+          return
+        detail = (res.stdout or "").strip()
+        print(f"omarchy-voice: stop --unless-used {recipe} failed (rc={res.returncode}): {detail}", file=sys.stderr, flush=True)
+      except OSError as exc:
+        print(f"omarchy-voice: stop --unless-used {recipe} error: {exc}", file=sys.stderr, flush=True)
+      if attempt == 0:
+        time.sleep(0.5)
+
+  try:
+    fcntl.flock(hold_fp.fileno(), fcntl.LOCK_SH)
+    unit_state, live_inv = _unit_state(recipe)
+    if unit_state not in ("active", "activating"):
+      owned = True
+    else:
+      saved_inv = _read_owner_id(owner_marker)
+      owned = bool(saved_inv and live_inv and saved_inv == live_inv)
+      if owned:
+        owned_inv = live_inv
+
+    if not emit("held"):
+      release_hold()
+      stop_unless_used()
+      return 0
+
+    if not models_bin:
+      emit(f"failed Voice model {recipe} is stopped and omarchy-models is not in PATH")
+      wait_eof()
+      release_hold()
+      return 0
+
+    start_proc = subprocess.Popen(
+      [models_bin, "start", recipe],
+      stdin=subprocess.DEVNULL,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.STDOUT,
+      text=True,
+      close_fds=True,
+    )
+
+    def _watch_start() -> None:
+      nonlocal owned_inv
+      assert start_proc is not None
+      out, _ = start_proc.communicate()
+      if start_proc.returncode == 0:
+        if owned:
+          _, new_inv = _unit_state(recipe)
+          if new_inv:
+            owned_inv = new_inv
+            _write_owner_id(owner_marker, new_inv)
+        emit("started")
+      else:
+        lines = [ln.strip() for ln in (out or "").splitlines() if ln.strip()]
+        reason = lines[-1] if lines else "failed"
+        emit(f"failed {reason}")
+
+    watcher = threading.Thread(target=_watch_start, daemon=True)
+    watcher.start()
+
+    wait_eof()
+    cut_short = start_proc.poll() is None
+    if owned and owned_inv:
+      _, current_inv = _unit_state(recipe)
+      if current_inv and current_inv != owned_inv:
+        # Another instance replaced the unit mid-session (e.g. manual restart); do not stop it.
+        owned = False
+    release_hold()
+    if cut_short and owned and not is_model_shared(recipe) and not _other_holders_exist(hold_file):
+      with suppress(OSError):
+        start_proc.terminate()
+    stop_unless_used()
+    if cut_short:
+      with suppress(Exception):
+        start_proc.wait(timeout=35.0)
+      stop_unless_used()
+    if owned and not is_model_shared(recipe) and not _other_holders_exist(hold_file):
+      _write_owner_id(owner_marker, "")
+    return 0
+  finally:
+    release_hold()
+    if sock is not None:
+      with suppress(OSError):
+        sock.close()
+
+
+class LocalServer:
+  """Asynchronous lifecycle manager for a local (or remote) voice server.
+
+  Starts the out-of-scope keeper immediately, waits for "held" before polling
+  GET /props every 50 ms, and releases the keeper on close so idle memory returns
+  to 0 MB.
+  """
+
+  def __init__(
+    self,
+    endpoint: VoiceEndpoint,
+    runtime_dir: Path | None = None,
+    poll_interval: float = 0.05,
+    remote_timeout: float = 10.0,
+    post_start_timeout: float = 30.0,
+  ) -> None:
+    self.endpoint = endpoint
+    self._runtime_dir = runtime_dir
+    self._poll_interval = max(0.01, float(poll_interval))
+    self._remote_timeout = max(0.05, float(remote_timeout))
+    self._post_start_timeout = max(0.05, float(post_start_timeout))
+    self._lock = threading.Lock()
+    self._held_event = threading.Event()
+    self._ready_event = threading.Event()
+    self._failed_event = threading.Event()
+    self._released = threading.Event()
+    self._started_at: float | None = None
+    self._client: VoiceAPIClient | None = None
+    self._error = ""
+    self._started = False
+    self._srv_sock: socket.socket | None = None
+    self._conn_sock: socket.socket | None = None
+    self._sock_path: Path | None = None
+    self._tmp_dir: Path | None = None
+    self._proc: subprocess.Popen[bytes] | None = None
+
+  @property
+  def failed(self) -> bool:
+    return self._failed_event.is_set()
+
+  @property
+  def error(self) -> str:
+    return self._error
+
+  def ready_client(self) -> VoiceAPIClient | None:
+    if not self._ready_event.is_set() or self._released.is_set():
+      return None
+    with self._lock:
+      return self._client
+
+  def _set_failed(self, reason: str) -> None:
+    with self._lock:
+      if not self._error:
+        self._error = reason or f"Voice model {self.endpoint.recipe} failed to start"
+    self._failed_event.set()
+
+  def _launch_keeper_systemd(self, sock_path: Path) -> bool:
+    if os.environ.get("OMARCHY_VOICE_NO_SYSTEMD_RUN") == "1":
+      return False
+    pkg_dir = str(Path(__file__).resolve().parent.parent)
+    py_path = os.environ.get("PYTHONPATH", "")
+    full_py_path = f"{pkg_dir}:{py_path}" if py_path else pkg_dir
+    cmd = ["systemd-run", "--user", "--collect", "--quiet", "--no-block", "--expand-environment=no"]
+    for key in ("HOME", "PATH", "OMARCHY_PATH", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR"):
+      val = os.environ.get(key)
+      if val:
+        cmd.append(f"--setenv={key}={val}")
+    cmd.append(f"--setenv=PYTHONPATH={full_py_path}")
+    cmd.extend([
+      sys.executable, "-m", "omarchy_voice", "hold-server", self.endpoint.recipe,
+      "--socket", str(sock_path), "--owner-dir", str(sock_path.parent),
+    ])
+    try:
+      res = subprocess.run(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=5.0,
+        check=False,
+      )
+      return res.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+      return False
+
+  def _launch_keeper_direct(self, owner_dir: Path) -> subprocess.Popen[bytes]:
+    pkg_dir = str(Path(__file__).resolve().parent.parent)
+    env = os.environ.copy()
+    py_path = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{pkg_dir}:{py_path}" if py_path else pkg_dir
+    return subprocess.Popen(
+      [sys.executable, "-m", "omarchy_voice", "hold-server", self.endpoint.recipe, "--owner-dir", str(owner_dir)],
+      stdin=subprocess.PIPE,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      env=env,
+      start_new_session=True,
+    )
+
+  def start(self) -> "LocalServer":
+    with self._lock:
+      if self._started or self._released.is_set():
+        return self
+      self._started = True
+
+    if not self.endpoint.endpoint:
+      self._set_failed(f"Voice model {self.endpoint.recipe} has no endpoint")
+      return self
+
+    if self.endpoint.remote:
+      self._held_event.set()
+      threading.Thread(target=self._poll_ready, daemon=True).start()
+      return self
+
+    threading.Thread(target=self._run_local_keeper, daemon=True).start()
     return self
 
-  def __exit__(self, *_exc) -> None:
-    if self._proc is not None:
+  def _run_local_keeper(self) -> None:
+    if self._runtime_dir is not None:
+      base_dir = self._runtime_dir
+      base_dir.mkdir(parents=True, exist_ok=True)
+      with suppress(OSError):
+        os.chmod(base_dir, 0o700)
+    elif xdg_rt := os.environ.get("XDG_RUNTIME_DIR", "").strip():
+      base_dir = Path(xdg_rt) / "omarchy-voice"
+      base_dir.mkdir(parents=True, exist_ok=True)
+      with suppress(OSError):
+        os.chmod(base_dir, 0o700)
+    else:
+      base_dir = Path(tempfile.mkdtemp(prefix="omarchy-voice-"))
+      os.chmod(base_dir, 0o700)
+      with self._lock:
+        self._tmp_dir = base_dir
+    sock_path = base_dir / f"keeper-{os.getpid()}-{uuid.uuid4().hex[:8]}.sock"
+    conn: socket.socket | None = None
+    proc: subprocess.Popen[bytes] | None = None
+
+    try:
+      srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
       try:
-        if self._proc.stdin:
-          self._proc.stdin.close()
-        self._proc.wait(timeout=2.0)
-      except Exception:
-        self._proc.kill()
+        srv.bind(str(sock_path))
+        os.chmod(sock_path, 0o600)
+        srv.listen(1)
+        srv.settimeout(3.0)
+        with self._lock:
+          if self._released.is_set():
+            srv.close()
+            return
+          self._srv_sock = srv
+          self._sock_path = sock_path
+        if self._launch_keeper_systemd(sock_path):
+          try:
+            conn, _ = srv.accept()
+          except OSError:
+            conn = None
+      except OSError:
+        conn = None
+      finally:
+        with self._lock:
+          self._srv_sock = None
+        with suppress(OSError):
+          srv.close()
+        with suppress(OSError):
+          sock_path.unlink()
+
+      if self._released.is_set():
+        if conn is not None:
+          with suppress(OSError):
+            conn.close()
+        return
+
+      if conn is not None:
+        with self._lock:
+          if self._released.is_set():
+            with suppress(OSError):
+              conn.close()
+            return
+          self._conn_sock = conn
+        rfile = conn.makefile("rb")
+      else:
+        proc = self._launch_keeper_direct(base_dir)
+        with self._lock:
+          if self._released.is_set():
+            if proc.stdin:
+              with suppress(OSError):
+                proc.stdin.close()
+            return
+          self._proc = proc
+        assert proc.stdout is not None
+        rfile = proc.stdout
+
+      poller_started = False
+      while not self._released.is_set():
+        raw = rfile.readline()
+        if not raw:
+          if not self._ready_event.is_set() and not self._failed_event.is_set() and not self._released.is_set():
+            self._set_failed(f"Voice server keeper exited before {self.endpoint.recipe} became ready")
+          break
+        line = raw.decode("utf-8", errors="replace").strip()
+        if line == "held":
+          self._held_event.set()
+          if not poller_started:
+            poller_started = True
+            threading.Thread(target=self._poll_ready, daemon=True).start()
+        elif line == "started":
+          with self._lock:
+            self._started_at = time.monotonic()
+        elif line.startswith("failed "):
+          self._set_failed(line[7:].strip())
+          break
+    except OSError as exc:
+      if not self._released.is_set():
+        self._set_failed(str(exc))
+
+  def _poll_ready(self) -> None:
+    # Never poll /props before the shared flock is held, or we could connect to a stopping server.
+    while not self._held_event.is_set():
+      if self._released.is_set() or self._failed_event.is_set():
+        return
+      self._held_event.wait(timeout=0.05)
+
+    probe = VoiceAPIClient(self.endpoint)
+    remote_deadline = time.monotonic() + self._remote_timeout if self.endpoint.remote else None
+    try:
+      while not self._released.is_set() and not self._failed_event.is_set():
+        try:
+          probe.connect()
+        except VoiceAuthError as exc:
+          probe.close()
+          self._set_failed(str(exc))
+          return
+        except Exception as exc:
+          now = time.monotonic()
+          if remote_deadline is not None and now >= remote_deadline:
+            probe.close()
+            self._set_failed(f"Remote voice server {self.endpoint.recipe} did not respond: {exc}")
+            return
+          with self._lock:
+            started_at = self._started_at
+          if started_at is not None and (now - started_at) >= self._post_start_timeout:
+            probe.close()
+            self._set_failed(f"Voice server {self.endpoint.recipe} did not become ready after start: {exc}")
+            return
+          if self._released.wait(timeout=self._poll_interval):
+            break
+          continue
+        with self._lock:
+          if self._released.is_set():
+            probe.close()
+            return
+          self._client = probe
+        self._ready_event.set()
+        return
+      probe.close()
+    except Exception as exc:
+      probe.close()
+      if not self._released.is_set():
+        self._set_failed(str(exc))
+
+  def wait_ready(
+    self,
+    timeout: float | None = None,
+    cancel: threading.Event | None = None,
+  ) -> VoiceAPIClient | None:
+    self.start()
+    deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
+    while True:
+      if self._ready_event.is_set():
+        return self.ready_client()
+      if self._failed_event.is_set() or self._released.is_set():
+        return None
+      if cancel is not None and cancel.is_set():
+        return None
+      if deadline is not None:
+        rem = deadline - time.monotonic()
+        if rem <= 0:
+          return None
+        step = min(0.05, rem)
+      else:
+        step = 0.05
+      self._ready_event.wait(timeout=step)
+
+  def abort_all(self) -> None:
+    client = self._client
+    if client is not None:
+      with suppress(Exception):
+        client.abort_all()
+
+  def release(self) -> None:
+    if self._released.is_set():
+      return
+    self._released.set()
+    with self._lock:
+      srv = self._srv_sock
+      self._srv_sock = None
+      conn = self._conn_sock
+      self._conn_sock = None
+      proc = self._proc
       self._proc = None
+      sock_path = self._sock_path
+      self._sock_path = None
+      tmp_dir = self._tmp_dir
+      self._tmp_dir = None
+      client = self._client
+      self._client = None
+    if srv is not None:
+      with suppress(OSError):
+        srv.close()
+    if conn is not None:
+      with suppress(OSError):
+        conn.shutdown(socket.SHUT_RDWR)
+      with suppress(OSError):
+        conn.close()
+    if proc is not None and proc.stdin is not None:
+      with suppress(OSError):
+        proc.stdin.close()
+    if sock_path is not None:
+      with suppress(OSError):
+        sock_path.unlink()
+    if tmp_dir is not None:
+      with suppress(OSError):
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    if client is not None:
+      with suppress(Exception):
+        client.close()
+
+  def __enter__(self) -> "LocalServer":
+    return self.start()
+
+  def __exit__(self, *_exc) -> None:
+    self.release()
 
 
 class _KeepAliveChannel:
@@ -351,6 +928,10 @@ class _KeepAliveChannel:
       raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
 
 
+class VoiceAuthError(RuntimeError):
+  """Voice server rejected authentication (401/403)."""
+
+
 class VoiceServerBusy(RuntimeError):
   """Voice Lite had no inference slot for the request."""
 
@@ -368,6 +949,7 @@ class VoiceAPIClient:
     if root.endswith("/v1"):
       root = root[:-3]
     # Keep VAD/turn timeout short (<1.5s) so shutdown cleanup always finishes well before stop_session's SIGKILL deadline.
+    self._props_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=3.0)
     self._vad_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=1.5)
     self._stt_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
     self._tts_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
@@ -389,21 +971,23 @@ class VoiceAPIClient:
     self._tts_chan.abort_inflight()
 
   def abort_all(self) -> None:
-    """Abort all in-flight VAD/turn, STT, and TTS requests without locking."""
+    """Abort all in-flight props, VAD/turn, STT, and TTS requests without locking."""
+    self._props_chan.abort_inflight(permanent=True)
     self._vad_chan.abort_inflight(permanent=True)
     self._stt_chan.abort_inflight(permanent=True)
     self._tts_chan.abort_inflight(permanent=True)
 
   def close(self) -> None:
+    self._props_chan.close()
     self._vad_chan.close()
     self._stt_chan.close()
     self._tts_chan.close()
 
   def connect(self) -> dict:
     """Verify server auth & discover optional VAD/turn capabilities."""
-    status, _, data = self._stt_chan.request("GET", "/props")
+    status, _, data = self._props_chan.request("GET", "/props", retry=False)
     if status in (401, 403):
-      raise RuntimeError(f"Voice server rejected authentication ({status})")
+      raise VoiceAuthError(f"Voice server rejected authentication ({status})")
     if status != 200:
       raise RuntimeError(f"Voice server /props returned {status}")
     props = json.loads(data.decode("utf-8", errors="replace"))
@@ -422,6 +1006,8 @@ class VoiceAPIClient:
           for code, voices in presets.items()
           if language_code(code) and isinstance(voices, list)
         }
+      if props.get("voices") and self.endpoint.recipe:
+        cache_voice_names(self.endpoint.recipe, props.get("voices"))
       return props
     return {}
 

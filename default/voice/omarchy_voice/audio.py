@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from contextlib import suppress
 import json
 import math
@@ -383,16 +384,38 @@ class AudioDucker:
 
 
 class AudioCapture:
-  """Streams fixed-size 16-bit signed mono PCM frames from PipeWire."""
+  """Streams fixed-size 16-bit signed mono PCM frames from PipeWire via a bounded reader buffer."""
 
-  def __init__(self, sample_rate: int = 16000, frame_samples: int = 512, target: str | None = None) -> None:
+  def __init__(
+    self,
+    sample_rate: int = 16000,
+    frame_samples: int = 512,
+    target: str | None = None,
+    max_buffer_secs: float = 30.0,
+    on_overflow: Callable[[int], None] | None = None,
+    on_first_frame: Callable[[], None] | None = None,
+  ) -> None:
     self.sample_rate = sample_rate
     self.frame_samples = frame_samples
     self.target = target
+    self._max_frames = max(16, int(round(max_buffer_secs * sample_rate / max(1, frame_samples))))
+    self._on_overflow = on_overflow
+    self._on_first_frame = on_first_frame
+    self._first_frame_seen = False
     self._proc: subprocess.Popen[bytes] | None = None
-    self._stop = threading.Event()
+    self._reader: threading.Thread | None = None
+    self._stop_flag = False
+    self._cond = threading.Condition()
+    self._buf: deque[bytes] = deque(maxlen=self._max_frames)
+    self._eof = False
+    self._eof_error: RuntimeError | None = None
+    self.dropped_frames = 0
+    self._overflow_reported = False
 
-  def frames(self) -> Iterator[bytes]:
+  def start(self) -> None:
+    """Spawn pw-record and start buffering frames immediately in a daemon reader thread."""
+    if self._proc is not None or self._stop_flag:
+      return
     if not shutil.which("pw-record"):
       raise RuntimeError("pw-record is not installed")
     cmd = [
@@ -412,40 +435,101 @@ class AudioCapture:
     cmd.append("-")
 
     frame_bytes = self.frame_samples * 2
-    self._proc = proc = subprocess.Popen(
+    proc = subprocess.Popen(
       cmd,
       stdout=subprocess.PIPE,
       stderr=subprocess.DEVNULL,
       bufsize=frame_bytes,
     )
-    assert proc.stdout is not None
-    try:
-      while not self._stop.is_set():
-        buf = bytearray()
-        while len(buf) < frame_bytes and not self._stop.is_set():
-          chunk = proc.stdout.read(frame_bytes - len(buf))
-          if not chunk:
-            if self._stop.is_set():
+    self._proc = proc
+
+    def _read_loop() -> None:
+      assert proc.stdout is not None
+      try:
+        while not self._stop_flag:
+          buf = bytearray()
+          while len(buf) < frame_bytes and not self._stop_flag:
+            chunk = proc.stdout.read(frame_bytes - len(buf))
+            if not chunk:
+              with self._cond:
+                if not self._stop_flag:
+                  self._eof_error = RuntimeError("The microphone stopped")
+                self._eof = True
+                self._cond.notify_all()
               return
-            raise RuntimeError("The microphone stopped")
-          buf.extend(chunk)
-        if len(buf) == frame_bytes:
-          yield bytes(buf)
+            buf.extend(chunk)
+          if len(buf) == frame_bytes:
+            frame = bytes(buf)
+            notify_drop: int | None = None
+            with self._cond:
+              if len(self._buf) >= self._max_frames:
+                self.dropped_frames += 1
+                if not self._overflow_reported:
+                  self._overflow_reported = True
+                  notify_drop = self.dropped_frames
+              self._buf.append(frame)
+              self._cond.notify()
+            if not self._first_frame_seen:
+              self._first_frame_seen = True
+              if self._on_first_frame is not None:
+                with suppress(Exception):
+                  self._on_first_frame()
+            if notify_drop is not None and self._on_overflow is not None:
+              with suppress(Exception):
+                self._on_overflow(notify_drop)
+      except OSError:
+        with self._cond:
+          if not self._stop_flag:
+            self._eof_error = RuntimeError("The microphone stopped")
+          self._eof = True
+          self._cond.notify_all()
+      finally:
+        with self._cond:
+          self._eof = True
+          self._cond.notify_all()
+
+    self._reader = threading.Thread(target=_read_loop, daemon=True)
+    self._reader.start()
+
+  def frames(self) -> Iterator[bytes]:
+    self.start()
+    try:
+      while True:
+        with self._cond:
+          while not self._buf and not self._eof and not self._stop_flag:
+            self._cond.wait(timeout=0.05)
+          if self._stop_flag:
+            return
+          if self._buf:
+            frame = self._buf.popleft()
+          elif self._eof:
+            if self._eof_error is not None:
+              raise self._eof_error
+            return
+          else:
+            continue
+        yield frame
     finally:
       self.stop()
 
   def request_stop(self) -> None:
     """Signal-safe non-blocking stop: terminate pw-record without waiting."""
-    self._stop.set()
+    self._stop_flag = True
     proc = self._proc
     if proc is not None and proc.poll() is None:
       try:
         proc.terminate()
       except OSError:
         pass
+    # Wake frames() without deadlocking if called from a signal handler.
+    if self._cond.acquire(blocking=False):
+      try:
+        self._cond.notify_all()
+      finally:
+        self._cond.release()
 
   def stop(self) -> None:
-    self._stop.set()
+    self._stop_flag = True
     proc = self._proc
     self._proc = None
     if proc is not None and proc.poll() is None:
@@ -455,6 +539,13 @@ class AudioCapture:
       except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait(timeout=0.5)
+    with self._cond:
+      self._eof = True
+      self._cond.notify_all()
+    reader = self._reader
+    self._reader = None
+    if reader is not None and reader is not threading.current_thread():
+      reader.join(timeout=0.5)
 
   def __enter__(self) -> "AudioCapture":
     return self

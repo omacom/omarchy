@@ -16,7 +16,7 @@ from typing import Callable
 
 from .audio import AudioPlayer
 from .brain import SpokenProseChunker
-from .client import ModelHold, VoiceAPIClient, discover_voice_model, ensure_voice_model_running
+from .client import LocalServer, VoiceAPIClient, discover_voice_model
 from .engine import (
   ShellOverlayBridge, acquire_session_lock, find_voice_plugin, is_session_locked, load_voice_preference,
   release_session_lock, runtime_dir, synthesize_speech, voice_language, voice_plugin_speaks,
@@ -305,10 +305,10 @@ def _speaking_client(language: str, cleanup: ExitStack) -> VoiceAPIClient | None
     found = discover_voice_model(language)
     if found is None:
       return None
-    endpoint = cleanup.enter_context(ModelHold(ensure_voice_model_running(language, found)))
-    client = VoiceAPIClient(endpoint)
-    cleanup.callback(client.close)
-    client.connect()
+    server = cleanup.enter_context(LocalServer(found, runtime_dir=runtime_dir()))
+    client = server.wait_ready(timeout=30.0)
+    if client is None:
+      return None
     return client if language_matches(client.tts_languages, language) else None
   except (OSError, RuntimeError):
     return None

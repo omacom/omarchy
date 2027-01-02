@@ -901,6 +901,8 @@ srv.handle_error = lambda request, client_address: None
 port = srv.server_address[1]
 t_srv = threading.Thread(target=srv.serve_forever, daemon=True)
 t_srv.start()
+_stub_state = tempfile.TemporaryDirectory()
+os.environ["XDG_STATE_HOME"] = _stub_state.name
 try:
   bad_cli = VoiceAPIClient(VoiceEndpoint("v", f"http://127.0.0.1:{port}/v1", "wrong-key", "active"))
   try:
@@ -956,6 +958,8 @@ try:
 finally:
   srv.shutdown()
   srv.server_close()
+  os.environ.pop("XDG_STATE_HOME", None)
+  _stub_state.cleanup()
 
 # Mid-flight disconnect on a REUSED keep-alive channel with retry=False must NOT replay the request.
 drop_seen = []
@@ -1257,14 +1261,20 @@ for locale in ("de", "ar", "fi"):
   assert state["right_to_left"] == (locale == "ar")
   assert not cli.synthesized
 from omarchy_voice.engine import run_live_session
+_fake_srv = MagicMock()
+_fake_srv.wait_ready.return_value = MagicMock(tts_languages=("en",))
 with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
      patch("omarchy_voice.engine.acquire_session_lock", return_value=object()), \
      patch("omarchy_voice.engine.release_session_lock"), \
      patch("omarchy_voice.engine.offer_voice_install"), \
      patch("omarchy_voice.engine.voice_language", return_value="de"), \
-     patch("omarchy_voice.engine._session_voice", return_value=("en", None)), \
-     patch("omarchy_voice.engine.ensure_voice_model_running", return_value=SimpleNamespace(remote=False)), \
-     patch("omarchy_voice.engine.ModelHold"), patch("omarchy_voice.engine.VoiceAPIClient"), \
+     patch("omarchy_voice.engine._session_voice", return_value=("en", SimpleNamespace(recipe="v", endpoint="http://127.0.0.1:1/v1", api_key="", unit="inactive", remote=False))), \
+     patch("omarchy_voice.engine.hearing.hears", return_value=False), \
+     patch("omarchy_voice.engine.LocalServer", return_value=_fake_srv), \
+     patch("omarchy_voice.engine.AudioCapture"), \
+     patch("omarchy_voice.engine.PipeWireAEC"), \
+     patch("omarchy_voice.engine.AudioDucker"), \
+     patch("omarchy_voice.engine.ShellOverlayBridge"), \
      patch("omarchy_voice.engine.resolve_brain", autospec=True, side_effect=RuntimeError("brain test")) as resolve:
   try:
     run_live_session()
@@ -3669,3 +3679,686 @@ fi
 "$ROOT/bin/omarchy-voice" language auto
 pass "Omi follows the desktop language with an English fallback and saves an explicit override"
 
+
+
+# --- Instant-open and zero-idle-RAM voice server lifecycle ---
+PYTHONPATH="$ROOT/default/voice" OMARCHY_PATH="$ROOT" OMARCHY_VOICE_NO_SYSTEMD_RUN=1 python3 - <<'PY'
+import http.server
+import json
+import os
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from omarchy_voice import client as vclient
+from omarchy_voice import engine as vengine
+from omarchy_voice import hearing
+from omarchy_voice.audio import AudioCapture
+from omarchy_voice.brain import Confirmation
+from omarchy_voice.client import (
+  LocalServer,
+  VoiceAPIClient,
+  VoiceEndpoint,
+  cache_voice_names,
+  cached_voice_names,
+  discover_voice_model,
+  hold_server_main,
+)
+from omarchy_voice.engine import ShellOverlayBridge, VoiceEngine, finish_voice_setup, run_live_session
+
+# 1. Discovery priority: a stopped local model that fits beats an active paired remote;
+#    an unfit local model still falls through to the paired remote.
+with tempfile.TemporaryDirectory() as td:
+  tmp = Path(td)
+  state_dir = tmp / ".local" / "state" / "omarchy" / "agent-local"
+  state_dir.mkdir(parents=True)
+  cfg_dir = tmp / ".config" / "omarchy" / "agent-local" / "remotes"
+  cfg_dir.mkdir(parents=True)
+  (cfg_dir / "peer.json").write_text(json.dumps({"dns": "peer.tailnet.test"}))
+  (state_dir / "network.json").write_text(json.dumps({
+    "models": {
+      "peer/parakeet-es": {
+        "paired": True,
+        "kind": "voice",
+        "unit": "active",
+        "host": "peer",
+        "endpoint": "https://peer.tailnet.test/v1",
+        "voice_languages": ["es-MX"],
+      }
+    }
+  }))
+  (state_dir / "status.json").write_text(json.dumps({
+    "models": {
+      "local-es-voice": {
+        "kind": "voice",
+        "unit": "inactive",
+        "fits": True,
+        "endpoint": "http://127.0.0.1:18080/v1",
+        "voice_languages": ["es-MX"],
+      }
+    }
+  }))
+  with patch.dict(os.environ, {"HOME": str(tmp), "XDG_STATE_HOME": str(tmp / ".local" / "state"), "XDG_CONFIG_HOME": str(tmp / ".config")}):
+    picked = discover_voice_model("es-MX")
+    assert picked is not None and not picked.remote and picked.recipe == "local-es-voice", picked
+
+    (state_dir / "status.json").write_text(json.dumps({
+      "models": {
+        "local-es-voice": {
+          "kind": "voice",
+          "unit": "inactive",
+          "fits": False,
+          "endpoint": "http://127.0.0.1:18080/v1",
+          "voice_languages": ["es-MX"],
+        }
+      }
+    }))
+    picked_remote = discover_voice_model("es-MX")
+    assert picked_remote is not None and picked_remote.remote and picked_remote.host == "peer", picked_remote
+
+    # Voice names cached while connected remain available after the server stops.
+    cache_voice_names("local-es-voice", ["ef_dora", "em_alex"])
+    assert cached_voice_names("local-es-voice") == ["ef_dora", "em_alex"]
+
+# 2. Out-of-scope keeper: lock held before start, no inherited lock fd, EOF after start (1 stop)
+#    and EOF during start (cut_short -> terminate + 2 stops).
+with tempfile.TemporaryDirectory() as td:
+  tmp = Path(td)
+  state_root = tmp / ".local" / "state"
+  holds_dir = state_root / "omarchy" / "agent-local" / "holds"
+  holds_dir.mkdir(parents=True)
+  owner_dir = tmp / "run"
+  owner_dir.mkdir()
+  log_file = tmp / "stub.log"
+  stub_bin = tmp / "bin"
+  stub_bin.mkdir()
+  stub_models = stub_bin / "omarchy-models"
+  stub_models.write_text(f"""#!/usr/bin/env python3
+import fcntl, os, signal, sys, time
+from pathlib import Path
+log = Path({str(log_file)!r})
+cmd = sys.argv[1]
+recipe = sys.argv[-1]
+hold_file = Path({str(holds_dir)!r}) / recipe
+if cmd == "start":
+  fp = open(hold_file, "a")
+  try:
+    fcntl.flock(fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    locked_by_keeper = False
+  except BlockingIOError:
+    locked_by_keeper = True
+  finally:
+    fp.close()
+  with open(log, "a") as f:
+    f.write(f"start {{recipe}} held={{locked_by_keeper}}\\n")
+  if os.environ.get("STUB_SLOW_START"):
+    def _on_term(signum, frame):
+      with open(log, "a") as f:
+        f.write("start_terminated\\n")
+      sys.exit(143)
+    signal.signal(signal.SIGTERM, _on_term)
+    time.sleep(10)
+elif cmd == "stop":
+  fp = open(hold_file, "a")
+  try:
+    fcntl.flock(fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    released = True
+  except BlockingIOError:
+    released = False
+  finally:
+    fp.close()
+  with open(log, "a") as f:
+    f.write(f"stop {{recipe}} released={{released}}\\n")
+""")
+  stub_models.chmod(stub_models.stat().st_mode | stat.S_IXUSR)
+
+  env_base = {
+    **os.environ,
+    "HOME": str(tmp),
+    "XDG_STATE_HOME": str(state_root),
+    "PATH": f"{stub_bin}:{os.environ.get('PATH', '')}",
+  }
+
+  # 2a. Normal EOF after start completes -> 1 stop.
+  proc = subprocess.Popen(
+    [sys.executable, "-m", "omarchy_voice", "hold-server", "demo-voice", "--owner-dir", str(owner_dir)],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+    env=env_base,
+  )
+  assert proc.stdout.readline().strip() == "held"
+  assert proc.stdout.readline().strip() == "started"
+  proc.stdin.close()
+  assert proc.wait(timeout=5) == 0
+  lines = log_file.read_text().splitlines()
+  assert lines == ["start demo-voice held=True", "stop demo-voice released=True"], lines
+
+  # 2b. EOF while start is still running (cut_short) -> terminates start and runs 2 stops.
+  log_file.unlink()
+  proc2 = subprocess.Popen(
+    [sys.executable, "-m", "omarchy_voice", "hold-server", "demo-voice", "--owner-dir", str(owner_dir)],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+    env={**env_base, "STUB_SLOW_START": "1"},
+  )
+  assert proc2.stdout.readline().strip() == "held"
+  deadline = time.monotonic() + 3.0
+  while not log_file.exists() and time.monotonic() < deadline:
+    time.sleep(0.02)
+  proc2.stdin.close()
+  assert proc2.wait(timeout=5) == 0
+  lines2 = log_file.read_text().splitlines()
+  assert lines2[0] == "start demo-voice held=True", lines2
+  assert "start_terminated" in lines2, lines2
+  assert lines2.count("stop demo-voice released=True") == 2, lines2
+
+# 3. Ownership (InvocationID) and shared: true preservation matrix (5 cases).
+def run_keeper_case(unit_sequence, status_sequence, pre_owner_id=""):
+  with tempfile.TemporaryDirectory() as td:
+    tmp = Path(td)
+    state_dir = tmp / ".local" / "state" / "omarchy" / "agent-local"
+    state_dir.mkdir(parents=True)
+    owner_dir = tmp / "run"
+    owner_dir.mkdir()
+    if pre_owner_id:
+      (owner_dir / "owned-es-voice").write_text(pre_owner_id + "\n")
+    status_file = state_dir / "status.json"
+    status_file.write_text(json.dumps(status_sequence[0]))
+    calls = []
+    unit_iter = iter(unit_sequence)
+    last_unit = unit_sequence[-1]
+
+    def fake_unit_state(recipe):
+      nonlocal last_unit
+      try:
+        last_unit = next(unit_iter)
+      except StopIteration:
+        pass
+      return last_unit
+
+    class FakePopen:
+      def __init__(self, cmd, **kw):
+        calls.append(cmd)
+        self.returncode = 0
+      def communicate(self):
+        if len(status_sequence) > 1:
+          status_file.write_text(json.dumps(status_sequence[1]))
+        return ("", "")
+      def poll(self):
+        return 0
+      def wait(self, timeout=None):
+        return 0
+
+    def fake_run(cmd, **kw):
+      calls.append(cmd)
+      return SimpleNamespace(returncode=0, stdout="")
+
+    srv_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock_path = str(tmp / "k.sock")
+    srv_sock.bind(sock_path)
+    srv_sock.listen(1)
+
+    with patch.dict(os.environ, {"HOME": str(tmp), "XDG_STATE_HOME": str(tmp / ".local" / "state")}), \
+         patch.object(vclient, "_models_binary", return_value="/fake/omarchy-models"), \
+         patch.object(vclient, "_unit_state", side_effect=fake_unit_state), \
+         patch.object(vclient.subprocess, "Popen", FakePopen), \
+         patch.object(vclient.subprocess, "run", side_effect=fake_run):
+      t = threading.Thread(target=hold_server_main, args=("es-voice", sock_path, str(owner_dir)))
+      t.start()
+      conn, _ = srv_sock.accept()
+      buf = b""
+      while b"started\n" not in buf:
+        chunk = conn.recv(256)
+        assert chunk
+        buf += chunk
+      conn.close()
+      srv_sock.close()
+      t.join(timeout=5)
+      assert not t.is_alive()
+      marker = owner_dir / "owned-es-voice"
+      saved = marker.read_text().strip() if marker.exists() else ""
+      return calls, saved
+
+# 3a. Server already running manually (no saved owner ID) -> must NOT stop on close.
+calls_3a, _ = run_keeper_case(
+  [("active", "manual-inv-1"), ("active", "manual-inv-1")],
+  [{"models": {"es-voice": {"kind": "voice", "unit": "active", "shared": False}}}],
+)
+assert not any("stop" in c for c in calls_3a), calls_3a
+
+# 3b. Server is shared over Tailnet -> must NOT stop even if Omi started it.
+calls_3b, _ = run_keeper_case(
+  [("inactive", ""), ("active", "omi-inv-2"), ("active", "omi-inv-2")],
+  [{"models": {"es-voice": {"kind": "voice", "unit": "inactive", "shared": True}}}],
+)
+assert not any("stop" in c for c in calls_3b), calls_3b
+
+# 3c. Server becomes shared mid-session -> re-read on close skips stop.
+calls_3c, _ = run_keeper_case(
+  [("inactive", ""), ("active", "omi-inv-3"), ("active", "omi-inv-3")],
+  [
+    {"models": {"es-voice": {"kind": "voice", "unit": "inactive", "shared": False}}},
+    {"models": {"es-voice": {"kind": "voice", "unit": "active", "shared": True}}},
+  ],
+)
+assert not any("stop" in c for c in calls_3c), calls_3c
+
+# 3d. Quick reopen while Omi's own InvocationID is still active -> still owned and stopped on close.
+calls_3d, saved_3d = run_keeper_case(
+  [("active", "omi-inv-4"), ("active", "omi-inv-4"), ("active", "omi-inv-4")],
+  [{"models": {"es-voice": {"kind": "voice", "unit": "active", "shared": False}}}],
+  pre_owner_id="omi-inv-4",
+)
+assert any("stop" in c for c in calls_3d), calls_3d
+assert saved_3d == "", saved_3d
+
+# 3e. Manual stop + manual start produces a new InvocationID -> Omi does NOT own or stop it.
+calls_3e, _ = run_keeper_case(
+  [("active", "manual-inv-5"), ("active", "manual-inv-5")],
+  [{"models": {"es-voice": {"kind": "voice", "unit": "active", "shared": False}}}],
+  pre_owner_id="old-omi-inv-4",
+)
+assert not any("stop" in c for c in calls_3e), calls_3e
+
+# 3f. Mid-session manual restart replaces Omi's InvocationID -> must NOT stop the replacement.
+calls_3f, _ = run_keeper_case(
+  [("inactive", ""), ("active", "omi-inv-6"), ("active", "manual-restarted-inv-7")],
+  [{"models": {"es-voice": {"kind": "voice", "unit": "inactive", "shared": False}}}],
+)
+assert not any("stop" in c for c in calls_3f), calls_3f
+
+# 4. LocalServer readiness & error paths:
+#    - never polls /props before keeper emits "held"
+#    - 401 fails immediately on attempt 1
+#    - silent remote TCP hang fails within remote_timeout + 3.5s
+#    - empty endpoint fails immediately
+#    - release() closes keeper stdin cleanly
+props_calls = []
+
+class Auth401Handler(http.server.BaseHTTPRequestHandler):
+  def do_GET(self):
+    props_calls.append(self.path)
+    self.send_response(401)
+    self.send_header("Content-Length", "0")
+    self.end_headers()
+  def log_message(self, *a):
+    pass
+
+s401 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Auth401Handler)
+threading.Thread(target=s401.serve_forever, daemon=True).start()
+try:
+  ep401 = VoiceEndpoint("r401", f"http://127.0.0.1:{s401.server_address[1]}/v1", "bad", "active", remote=True)
+  with LocalServer(ep401, poll_interval=0.02, remote_timeout=5.0) as ls:
+    t0 = time.monotonic()
+    assert ls.wait_ready(timeout=3.0) is None
+    assert ls.failed and "401" in ls.error
+    assert time.monotonic() - t0 < 1.5
+    assert len(props_calls) == 1, props_calls
+finally:
+  s401.shutdown()
+  s401.server_close()
+
+# Empty endpoint fails immediately.
+with LocalServer(VoiceEndpoint("empty", "", "", "inactive", remote=True)) as ls_empty:
+  assert ls_empty.wait_ready(timeout=1.0) is None
+  assert ls_empty.failed and "no endpoint" in ls_empty.error
+
+# Silent remote peer that accepts TCP and never replies fails within remote_timeout + 3.5s.
+hang_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+hang_sock.bind(("127.0.0.1", 0))
+hang_sock.listen(4)
+hang_port = hang_sock.getsockname()[1]
+accepted_hang = []
+hang_stop = threading.Event()
+
+def _accept_hang():
+  hang_sock.settimeout(0.1)
+  while not hang_stop.is_set():
+    try:
+      c, _ = hang_sock.accept()
+      accepted_hang.append(c)
+    except OSError:
+      pass
+
+threading.Thread(target=_accept_hang, daemon=True).start()
+try:
+  ep_hang = VoiceEndpoint("hang", f"http://127.0.0.1:{hang_port}/v1", "", "active", remote=True)
+  t0 = time.monotonic()
+  with LocalServer(ep_hang, poll_interval=0.05, remote_timeout=1.0) as ls_hang:
+    assert ls_hang.wait_ready(timeout=8.0) is None
+    elapsed = time.monotonic() - t0
+    assert ls_hang.failed, "silent remote must fail"
+    assert elapsed < 6.0, f"silent remote took too long: {elapsed:.2f}s"
+finally:
+  hang_stop.set()
+  for c in accepted_hang:
+    c.close()
+  hang_sock.close()
+
+# Never polls /props before keeper emits "held", and release() closes the keeper channel cleanly.
+props_before_held = []
+with tempfile.TemporaryDirectory() as td:
+  rdir = Path(td)
+  ep_local = VoiceEndpoint("local-v", "http://127.0.0.1:9/v1", "", "inactive", remote=False)
+  ls_hold = LocalServer(ep_local, runtime_dir=rdir, poll_interval=0.02)
+
+  class GateKeeperProc:
+    def __init__(self, *a, **kw):
+      self._r, self._w = os.pipe()
+      self._in_r, self._in_w = os.pipe()
+      self.stdout = os.fdopen(self._r, "r")
+      self.stdin = os.fdopen(self._in_w, "w")
+      self._w_fp = os.fdopen(self._w, "w")
+      self._in_r_fp = os.fdopen(self._in_r, "r")
+    def poll(self):
+      return None
+    def terminate(self):
+      pass
+    def wait(self, timeout=None):
+      return 0
+
+  gate_proc = GateKeeperProc()
+  with patch.object(vclient.subprocess, "Popen", return_value=gate_proc), \
+       patch.object(VoiceAPIClient, "connect", side_effect=lambda *a, **kw: props_before_held.append(time.monotonic())):
+    ls_hold.start()
+    time.sleep(0.15)
+    assert props_before_held == [], f"polled /props before held: {props_before_held}"
+    ls_hold.release()
+    assert gate_proc._in_r_fp.read() == ""
+    gate_proc._w_fp.close()
+    gate_proc._in_r_fp.close()
+
+# 5. Utterance-boundary hot-swap & deferred greeting (fires once after wake).
+class FakeHearingClient:
+  endpoint = hearing.ENDPOINT
+  has_turn = False
+  tts_languages = ()
+  def __init__(self):
+    self.vad_calls = 0
+    self.transcribed = []
+  def is_speech(self, pcm, threshold=0.5):
+    self.vad_calls += 1
+    return self.vad_calls <= 6
+  def reset_vad(self):
+    pass
+  def transcribe(self, pcm, sample_rate=16000):
+    self.transcribed.append(len(pcm))
+    return "hola omi"
+  def close(self):
+    pass
+
+class FakeServerClient:
+  endpoint = VoiceEndpoint("es-srv", "http://127.0.0.1:9/v1", "", "active")
+  has_turn = True
+  tts_languages = ("es-MX",)
+  def __init__(self):
+    self.vad_calls = 0
+    self.reset_calls = 0
+    self.synthesized = []
+  def is_speech(self, pcm, threshold=0.5):
+    self.vad_calls += 1
+    return False
+  def reset_vad(self):
+    self.reset_calls += 1
+  def synthesize(self, text, **kw):
+    self.synthesized.append(text)
+    return (b"\x01\x02" * 64, 24000)
+  def close(self):
+    pass
+
+class FakePendingServer:
+  def __init__(self, srv):
+    self._srv = srv
+    self.ready = False
+    self.failed = False
+    self.error = ""
+  def ready_client(self):
+    return self._srv if self.ready else None
+  def wait_ready(self, timeout=None, cancel=None):
+    return self._srv if self.ready else None
+
+with tempfile.TemporaryDirectory() as td:
+  rdir = Path(td)
+  ov = ShellOverlayBridge(rdir, enable_ipc=False, language="es-MX")
+  player = MagicMock()
+  player.play_pcm_s16.return_value = True
+  class FakeBrain:
+    name = "test"
+    def stream_reply(self, *a, **kw):
+      return iter(["Listo."])
+    def cancel(self):
+      pass
+  brain = FakeBrain()
+  h_cli = FakeHearingClient()
+  s_cli = FakeServerClient()
+  pending = FakePendingServer(s_cli)
+
+  eng = VoiceEngine(
+    h_cli, brain, player, ov,
+    once=True,
+    language="es-MX",
+    min_silence_secs=0.06,
+    greet_after_secs=0.01,
+    pending_server=pending,
+  )
+  assert eng._greeting() == ""
+  frame_loud = (b"\x00\x10") * 512
+  frame_quiet = (b"\x00\x00") * 512
+
+  def frame_stream():
+    for i in range(6):
+      if i == 3:
+        pending.ready = True
+      yield frame_loud
+    for _ in range(10):
+      yield frame_quiet
+    time.sleep(0.15)
+    for _ in range(5):
+      yield frame_quiet
+
+  with patch.object(vengine, "voice_phrase", side_effect=lambda lang, key, *a: "Hola" if lang.startswith("es") else "Hello"):
+    eng.run_frames(frame_stream())
+  assert eng.client is s_cli, "expected promotion to server client after utterance"
+  assert h_cli.vad_calls >= 6, "mid-utterance frames must stay on hearing client until boundary"
+  assert s_cli.reset_calls >= 1
+
+  # Deferred greeting fires once when idle and server becomes ready after greet_after_secs.
+  h_cli2 = FakeHearingClient()
+  h_cli2.is_speech = lambda pcm, threshold=0.5: False
+  s_cli2 = FakeServerClient()
+  pending2 = FakePendingServer(s_cli2)
+  eng2 = VoiceEngine(
+    h_cli2, brain, player, ov,
+    language="es-MX",
+    greet_after_secs=0.02,
+    idle_timeout_secs=0.4,
+    pending_server=pending2,
+  )
+  def idle_frames():
+    for i in range(8):
+      time.sleep(0.01)
+      if i == 4:
+        pending2.ready = True
+      yield frame_quiet
+  with patch.object(vengine, "voice_phrase", side_effect=lambda lang, key, *a: "Hola" if lang.startswith("es") else "Hello"):
+    eng2.run_frames(idle_frames())
+  assert s_cli2.synthesized == ["Hola"], s_cli2.synthesized
+
+# 6. Mid-reply server failure degrades cleanly: text_reply=True, Confirmation preserved,
+#    and a single shared wake deadline across multiple clauses.
+with tempfile.TemporaryDirectory() as td:
+  rdir = Path(td)
+  ov = ShellOverlayBridge(rdir, enable_ipc=False, language="es-MX")
+  player = MagicMock()
+  player.play_pcm_s16.return_value = True
+
+  class StallingPending:
+    failed = False
+    error = ""
+    def ready_client(self):
+      return None
+    def wait_ready(self, timeout=None, cancel=None):
+      time.sleep(min(timeout or 0.05, 0.05))
+      return None
+
+  h_cli3 = FakeHearingClient()
+  brain3 = FakeBrain()
+  eng3 = VoiceEngine(h_cli3, brain3, player, ov, language="es-MX", pending_server=StallingPending())
+  confirm_seen = []
+
+  def fake_confirm(conf, clause, pcm, sr, cancelled, language):
+    confirm_seen.append((conf.question, conf.command, pcm))
+    conf.done.set()
+
+  eng3._confirm = fake_confirm
+  real_resolve = eng3._resolve_tts_client
+  shared_deadlines = []
+
+  def tracked_resolve(language, cancelled, deadline=None):
+    shared_deadlines.append(deadline)
+    short_limit = min(deadline, shared_deadlines[0] - 14.8) if deadline is not None else None
+    return real_resolve(language, cancelled, deadline=short_limit)
+
+  eng3._resolve_tts_client = tracked_resolve
+  items = ["Primera frase.", "Segunda frase.", "Tercera frase.", Confirmation("¿Borro el archivo?", "rm foo", "/tmp")]
+  eng3._active_turn_id = 1
+  t0 = time.monotonic()
+  eng3._speak_stream("borra foo", iter(items), 1, threading.Event(), language="es-MX")
+  elapsed = time.monotonic() - t0
+  assert len(shared_deadlines) == 1, f"expected degraded skip after first deadline, got {len(shared_deadlines)}"
+  assert elapsed < 1.5, f"stalled multi-clause reply waited too long: {elapsed:.2f}s"
+  assert confirm_seen == [("¿Borro el archivo?", "rm foo", b"")], confirm_seen
+  state = json.loads(ov.state_file.read_text())
+  assert state["text_reply"] is True, state
+
+# 7. AudioCapture bounded ring buffer preserves frame order and counts overflow.
+with tempfile.TemporaryDirectory() as td:
+  tmp = Path(td)
+  fake_bin = tmp / "bin"
+  fake_bin.mkdir()
+  pw = fake_bin / "pw-record"
+  pw.write_text("""#!/usr/bin/env python3
+import sys, time
+for i in range(20):
+  sys.stdout.buffer.write(bytes([i + 1]) * 16)
+  sys.stdout.buffer.flush()
+time.sleep(0.1)
+""")
+  pw.chmod(pw.stat().st_mode | stat.S_IXUSR)
+  overflows = []
+  first_seen = threading.Event()
+  with patch.dict(os.environ, {"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"}):
+    cap = AudioCapture(
+      sample_rate=16000,
+      frame_samples=8,
+      max_buffer_secs=0.008,
+      on_overflow=lambda n: overflows.append(n),
+      on_first_frame=first_seen.set,
+    )
+    cap.start()
+    assert first_seen.wait(timeout=2.0)
+    time.sleep(0.2)
+    got = []
+    try:
+      for f in cap.frames():
+        got.append(f[0])
+    except RuntimeError:
+      pass
+  assert overflows == [1], overflows
+  assert cap.dropped_frames == 4, cap.dropped_frames
+  assert got == list(range(5, 21)), got
+
+# 8. Early exit right after overlay opens resets state.json to active=False, phase=idle.
+with tempfile.TemporaryDirectory() as td:
+  rdir = Path(td)
+  lock_checks = iter([False, True])
+  with patch("omarchy_voice.engine.runtime_dir", return_value=rdir), \
+       patch("omarchy_voice.engine.is_session_locked", side_effect=lambda: next(lock_checks)), \
+       patch("omarchy_voice.engine.acquire_session_lock", return_value=object()), \
+       patch("omarchy_voice.engine.release_session_lock"), \
+       patch("omarchy_voice.engine.shutil.which", return_value=None), \
+       patch("omarchy_voice.engine.voice_language", return_value="es-MX"), \
+       patch("omarchy_voice.engine._session_voice", return_value=("es-MX", hearing.ENDPOINT)):
+    assert run_live_session() == 0
+  state = json.loads((rdir / "state.json").read_text())
+  assert state["active"] is False and state["phase"] == "idle", state
+
+# 9. stop_idle_voice_models / finish_voice_setup stops only newly started unshared voice models
+#    and never stops text LLMs, shared voice models, or previously active voice models.
+stopped_recipes = []
+sample_status = {
+  "models": {
+    "new-voice": {"kind": "voice", "unit": "active", "shared": False},
+    "loading-voice": {"kind": "voice", "unit": "activating", "shared": False},
+    "shared-voice": {"kind": "voice", "unit": "active", "shared": True},
+    "manual-voice": {"kind": "voice", "unit": "active", "shared": False},
+    "stopped-voice": {"kind": "voice", "unit": "inactive", "shared": False},
+    "qwen-text": {"kind": "text", "unit": "active", "shared": False},
+  }
+}
+with patch.object(vengine, "voice_model_status", return_value=sample_status), \
+     patch.object(vengine.shutil, "which", return_value="/fake/omarchy-models"), \
+     patch.object(vengine.subprocess, "run", side_effect=lambda cmd, **kw: (stopped_recipes.append(cmd[-1]), SimpleNamespace(returncode=0, stdout=""))[1]), \
+     patch.object(vengine, "clean_up_voices", side_effect=RuntimeError("cleanup failed")), \
+     patch.object(vengine, "_voice_preferences", return_value=MagicMock(__enter__=lambda s: {}, __exit__=lambda *a: False)):
+  try:
+    finish_voice_setup(keep_active=("manual-voice",))
+  except RuntimeError:
+    pass
+assert sorted(stopped_recipes) == ["loading-voice", "new-voice"], stopped_recipes
+
+# 9b. setup reads /props to populate voice-voices.json before stopping a newly installed model.
+class SetupPropsHandler(http.server.BaseHTTPRequestHandler):
+  def do_GET(self):
+    if self.headers.get("Authorization") != "Bearer local-setup-secret":
+      self.send_response(401)
+      self.send_header("Content-Length", "0")
+      self.end_headers()
+      return
+    body = json.dumps({"voices": ["ef_dora", "em_alex"], "tts_languages": ["es-MX"]}).encode()
+    self.send_response(200)
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    self.wfile.write(body)
+  def log_message(self, *a):
+    pass
+
+s_setup = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SetupPropsHandler)
+threading.Thread(target=s_setup.serve_forever, daemon=True).start()
+try:
+  with tempfile.TemporaryDirectory() as td:
+    tmp = Path(td)
+    key_dir = tmp / ".config" / "omarchy" / "agent-local"
+    key_dir.mkdir(parents=True)
+    (key_dir / "key").write_text("local-setup-secret\n")
+    setup_status = {
+      "models": {
+        "fresh-es-voice": {
+          "kind": "voice",
+          "unit": "active",
+          "shared": False,
+          "endpoint": f"http://127.0.0.1:{s_setup.server_address[1]}/v1",
+        }
+      }
+    }
+    stopped_fresh = []
+    with patch.dict(os.environ, {"HOME": str(tmp), "XDG_STATE_HOME": str(tmp / ".local" / "state")}),          patch.object(vengine, "voice_model_status", return_value=setup_status),          patch.object(vengine.shutil, "which", return_value="/fake/omarchy-models"),          patch.object(vengine.subprocess, "run", side_effect=lambda cmd, **kw: (stopped_fresh.append(cmd[-1]), SimpleNamespace(returncode=0, stdout=""))[1]),          patch.object(vengine, "clean_up_voices"),          patch.object(vengine, "_voice_preferences", return_value=MagicMock(__enter__=lambda s: {}, __exit__=lambda *a: False)):
+      finish_voice_setup()
+      assert stopped_fresh == ["fresh-es-voice"], stopped_fresh
+      assert cached_voice_names("fresh-es-voice") == ["ef_dora", "em_alex"], cached_voice_names("fresh-es-voice")
+finally:
+  s_setup.shutdown()
+  s_setup.server_close()
+PY
+pass "Omi opens immediately while its speech model loads and stops owned unshared models on close"
