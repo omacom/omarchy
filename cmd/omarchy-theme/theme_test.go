@@ -2880,12 +2880,12 @@ func TestCmdSetTmuxSkipsFlowStoppedPane(t *testing.T) {
   list-sessions) echo '$0' ;;
   list-panes) printf '%%s\n%%s\n' %q %q ;;
   list-clients) ;;
-  source-file) cat >%q ;;
+  source-file) while IFS= read -r line || [ -n "$line" ]; do printf '%%s\n' "$line"; done >%q ;;
 esac`, pausedPath, activePath, tmuxLog))
 	writeStub(t, stubDir, "ps", "exit 0")
 
 	t.Setenv("HOME", home)
-	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+"/usr/bin:/bin")
+	t.Setenv("PATH", stubDir)
 
 	setPTYFlow(t, pausedSlave, testTCXONCTCOOFF)
 	defer setPTYFlow(t, pausedSlave, testTCXONCTCOON)
