@@ -91,6 +91,15 @@ for script in omarchy-install-editor-emacs omarchy-install-editor-helix omarchy-
 done
 pass "editor installers exit non-zero when their package install fails"
 
+helix_config="$test_tmp/custom config/helix"
+XDG_CONFIG_HOME="${helix_config%/*}" "$ROOT/bin/omarchy-install-editor-helix" >/dev/null
+[[ -f $helix_config/config.toml && -L $helix_config/themes/omarchy.toml && ! -e $HOME/.config/helix ]] ||
+  fail "Helix gets its config and theme under XDG_CONFIG_HOME"
+echo 'theme = "my-theme"' >"$helix_config/config.toml"
+XDG_CONFIG_HOME="${helix_config%/*}" "$ROOT/bin/omarchy-install-editor-helix" >/dev/null
+[[ $(<"$helix_config/config.toml") == 'theme = "my-theme"' ]] || fail "Helix keeps an existing config"
+pass "the Helix installer respects XDG_CONFIG_HOME and keeps an existing config"
+
 # The menu's generic installers hand names and packages on as arguments, so
 # nothing in them is ever run.
 hostile="a'; echo PWNED; echo '"
