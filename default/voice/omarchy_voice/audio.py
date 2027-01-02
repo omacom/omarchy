@@ -140,10 +140,11 @@ def settle_audio_rate(sink: str) -> None:
   ties them to a speaker that plays nothing, changing the rate fails, and no app is heard any more.
   """
   with suppress(OSError, subprocess.TimeoutExpired):
-    allowed = subprocess.run(
+    metadata = subprocess.run(
       ["pw-metadata", "-n", "settings", "0", "clock.allowed-rates"], capture_output=True, text=True, timeout=1.0, check=False,
     ).stdout
-    if set(re.findall(r"\d{4,}", allowed)) <= {str(AEC_RATE)}:
+    rates = re.search(r"value:'([^']*)'", metadata)
+    if not rates or set(re.findall(r"\d{4,}", rates[1])) <= {str(AEC_RATE)}:
       return
     subprocess.run(
       ["pw-play", "--target", sink, "--rate", str(AEC_RATE), "--channels", "1", "--format", "s16", "--raw", "-"],

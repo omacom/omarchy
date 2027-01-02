@@ -1017,7 +1017,7 @@ with (
   commands.attach_mock(popen, "popen")
   for allowed, settles in (("[ 48000 ]", False), ("", False), ("[ 44100, 48000, 88200 ]", True)):
     commands.reset_mock()
-    run.return_value.stdout = f"update: id:0 key:'clock.allowed-rates' value:'{allowed}' type:''\n"
+    run.return_value.stdout = f"Found \"settings\" metadata 1234\nupdate: id:0 key:'clock.allowed-rates' value:'{allowed}' type:''\n"
     assert PipeWireAEC(state_dir=Path(temp)).start()
     started = [call.args[0] for call in commands.mock_calls if call.args]
     assert [command[0] for command in started] == ["pw-metadata"] + ["pw-play"] * settles + ["pipewire"], (allowed, started)
