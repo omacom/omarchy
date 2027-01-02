@@ -438,6 +438,33 @@ omarchy_dock pinned signal chromium.desktop signal >/dev/null
 pass "dock pin order is set through omarchy-dock pinned"
 
 (
+  home="$TMPDIR/themed-home"
+  mock_bin="$home/bin"
+  layout="$home/.local/state/omarchy/current/theme/unpacked"
+  mkdir -p "$mock_bin" "$layout"
+  touch "$layout/shell.json"
+  echo '{"dock":{"pinned":["keep"]}}' >"$home/shown"
+  cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+if [[ $2 == "listShellConfig" ]]; then
+  cat "$HOME/shown"
+elif [[ ! -f $HOME/retried ]]; then
+  echo '{"dock":{"pinned":["keep","org.example.App.desktop"]}}' >"$HOME/shown"
+  touch "$HOME/retried"
+  echo changed
+else
+  echo "$4" >"$HOME/saved"
+  echo ok
+fi
+SH
+  chmod +x "$mock_bin/omarchy-shell"
+  XDG_DATA_DIRS="$home/data" omarchy_dock unpin org.example.App.desktop
+  jq -e '.dock.pinned == ["keep"]' "$home/saved" >/dev/null ||
+    fail "unpin resolves the desktop id against the latest pins on retry" "$(cat "$home/saved")"
+)
+pass "unpin resolves the desktop id against the latest pins on retry"
+
+(
   home="$TMPDIR/sparse-home"
   mkdir -p "$home/.config/omarchy"
   config="$home/.config/omarchy/shell.json"

@@ -83,24 +83,37 @@ cmd_pinned() {
     return
   fi
 
-  local ids=() id
+  edit_pins 'reduce $ids[] as $id ([]; if index([$id]) then . else . + [$id] end)' "$@"
+}
+
+# An id can itself end in .desktop, as OpenCode's ai.opencode.desktop does.
+# Check installed apps once, but resolve old pins inside commit so a retry
+# uses the same pins it edits, without a shell query for each id.
+edit_pins() {
+  local edit=$1 id ids installed='[]' entries=()
+  shift
   for id in "$@"; do
-    ids+=("$(desktop_id "$id")")
+    [[ -n $id ]] || fail "desktop id must not be empty"
+    if [[ $id == *.desktop ]] && desktop_entry_exists "$id"; then
+      entries+=("$id")
+    fi
   done
-  commit "$NORMALIZE | .dock.pinned = (\$ids | reduce .[] as \$id ([]; if index([\$id]) then . else . + [\$id] end))" \
-    --argjson ids "$(printf '%s\n' "${ids[@]}" | jq -R . | jq -s .)"
+
+  ids=$(jq -cn '$ARGS.positional' --args -- "$@")
+  if (( ${#entries[@]} )); then
+    installed=$(jq -cn '$ARGS.positional' --args -- "${entries[@]}")
+  fi
+
+  commit "$NORMALIZE | $PINNED as \$pins | "'
+    ($requested | map(
+      . as $id
+      | if ($installed | index([$id])) or ($pins | index([$id])) then . else rtrimstr(".desktop") end
+      | if . == "" then error("desktop id must not be empty") else . end
+    )) as $ids
+    | .dock.pinned = ('"$edit"')' \
+    --argjson requested "$ids" --argjson installed "$installed" --slurpfile defaults "$DEFAULTS_FILE"
 }
 
-desktop_id() {
-  (( $# == 1 )) || fail "takes a single desktop id"
-  local id="$1"
-  desktop_entry_exists "$id" || grep -qxF -- "$id" <<<"$(cmd_pinned)" || id="${id%.desktop}"
-  [[ -n $id ]] || fail "desktop id must not be empty"
-  printf '%s\n' "$id"
-}
-
-# An id can itself end in .desktop, as OpenCode's ai.opencode.desktop does, so
-# the suffix only comes off when no installed app or pin has the whole id.
 desktop_entry_exists() {
   local dir dirs=()
   IFS=: read -r -a dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
@@ -111,17 +124,13 @@ desktop_entry_exists() {
 }
 
 cmd_pin() {
-  local id
-  id=$(desktop_id "$@")
-  commit "$NORMALIZE | .dock.pinned = ($PINNED | if index([\$id]) then . else . + [\$id] end)" \
-    --arg id "$id" --slurpfile defaults "$DEFAULTS_FILE"
+  (( $# == 1 )) || fail "takes a single desktop id"
+  edit_pins '$pins | if index([$ids[0]]) then . else . + $ids end' "$1"
 }
 
 cmd_unpin() {
-  local id
-  id=$(desktop_id "$@")
-  commit "$NORMALIZE | .dock.pinned = ($PINNED | map(select(. != \$id)))" \
-    --arg id "$id" --slurpfile defaults "$DEFAULTS_FILE"
+  (( $# == 1 )) || fail "takes a single desktop id"
+  edit_pins '$pins | map(select(. != $ids[0]))' "$1"
 }
 
 # Keep the blur toggle current before reloading Hyprland.
