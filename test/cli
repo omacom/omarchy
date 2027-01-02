@@ -1374,3 +1374,42 @@ for cmd in omarchy-version omarchy-version-branch omarchy-version-channel omarch
   done
 done
 pass "version commands print help on stdout and reject unexpected arguments on stderr"
+
+make_tmpdir AUDIO_SOURCE_TMP
+(
+  cd "$AUDIO_SOURCE_TMP"
+  export PATH="$PWD:$PATH"
+  cat >omarchy-shell <<'STUB'
+#!/bin/bash
+echo "$*" >> calls.log
+STUB
+  chmod +x omarchy-shell
+  switch="$ROOT/bin/omarchy-audio-source-switch"
+  usage="Usage: omarchy-audio-source-switch [next|previous]"
+
+  for flag in -h --help; do
+    "$switch" "$flag" >out 2>err && [[ $(<out) == "$usage" && ! -s err ]] ||
+      fail "omarchy-audio-source-switch $flag prints usage on stdout and exits 0"
+  done
+
+  reject_source_args() {
+    local status=0
+    "$switch" "$@" >out 2>err || status=$?
+    (( status == 2 )) && [[ ! -s out && $(<err) == "$usage" ]] ||
+      fail "omarchy-audio-source-switch '$*' prints usage on stderr and exits 2"
+  }
+  reject_source_args ""
+  reject_source_args --bogus
+  reject_source_args extra
+  reject_source_args next extra
+  reject_source_args previous extra
+  reject_source_args --help extra
+  [[ ! -s calls.log ]] || fail "help and invalid arguments must not switch media sources"
+
+  "$switch"
+  "$switch" next
+  "$switch" previous
+  [[ $(<calls.log) == $'media sourceSwitch\nmedia sourceSwitch\nmedia sourceSwitchPrevious' ]] ||
+    fail "omarchy-audio-source-switch dispatches default, next, and previous to omarchy-shell"
+)
+pass "omarchy-audio-source-switch handles help, rejects invalid arguments, and dispatches valid directions"
