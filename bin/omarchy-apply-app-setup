@@ -30,7 +30,7 @@ if (( EUID != 0 )); then
   if [[ -t 0 ]] && ! pkcheck --action-id org.omarchy.apply-app-setup --process $$ &>/dev/null; then
     exec sudo "$packaged" "$@"
   else
-    exec pkexec "$packaged" "$@"
+    exec omarchy-pkexec "$packaged" "$@"
   fi
 fi
 

@@ -14,7 +14,7 @@
 # pkexec sanitizes the environment, so carry TERM through for the TUI to render
 # and run lazydocker from root's PATH.
 if omarchy-sudo-docker; then
-  exec pkexec /usr/bin/env TERM="${TERM:-xterm-256color}" lazydocker
+  exec omarchy-pkexec /usr/bin/env TERM="${TERM:-xterm-256color}" lazydocker
 else
   exec lazydocker
 fi

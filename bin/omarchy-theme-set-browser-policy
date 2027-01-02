@@ -68,7 +68,7 @@ require_root() {
   elif [[ -t 0 ]] || sudo_grants_passwordless "$@"; then
     exec sudo "$PACKAGED_PATH" "$@"
   else
-    exec pkexec "$PACKAGED_PATH" "$@"
+    exec omarchy-pkexec "$PACKAGED_PATH" "$@"
   fi
 }
 
