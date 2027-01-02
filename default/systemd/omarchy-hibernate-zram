@@ -19,7 +19,7 @@ case $1 in
       $1 == "/dev/zram0" { active = 1; used = $4 }
       $1 == "/swap/swapfile" { free = $3 - $4 }
       END {
-        if (!active || !ram || ram > 9437184 || !free) exit 1
+        if (!active || !ram || ram > 17825792 || !free) exit 1
         if (free - used < ram / 4) {
           print "Too little swap for zram and the hibernation image. Remove and re-run hibernation setup to resize it." > "/dev/stderr"
           exit 1

@@ -157,7 +157,8 @@ grep -Fqx "$rtmp/swapfile none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
 pass "setup keeps an always-on swapfile for hibernation alone"
 
 # Existing swapfiles keep their resume offset. Only a new file needs sizing.
-echo 'MemTotal: 7864320 kB' >"$rtmp/meminfo"
+# A 16 GiB laptop with the full-RAM zram profile and an older swapfile.
+echo 'MemTotal: 16046016 kB' >"$rtmp/meminfo"
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "setup on an existing low-memory machine" "$(<"$rtmp/out")"
 helper=$rtmp/lib/hibernate-zram
 [[ -x $helper ]] || fail "setup adds the zram helper to existing hibernation installs"
@@ -188,12 +189,12 @@ echo original >"$rtmp/uuid"
 zram() {
   PATH="$rtmp/bin:$PATH" ROOT_DIR="$rtmp" bash "$rtmp/helper" "$1"
 }
-printf '/dev/zram0 partition 7864316 5138022 100\n' >"$rtmp/swaps"
+printf '/dev/zram0 partition 16046012 7759462 100\n' >"$rtmp/swaps"
 zram drain
-echo '/swap/swapfile file 7864316 2700000 0' >>"$rtmp/swaps"
+echo '/swap/swapfile file 16046012 5000000 0' >>"$rtmp/swaps"
 zram drain
 [[ ! -e $rtmp/marker ]] || fail "missing or insufficient disk swap leaves zram alone"
-sed -i 's/2700000/0/' "$rtmp/swaps"
+sed -i 's/5000000/0/' "$rtmp/swaps"
 zram drain
 [[ -f $rtmp/marker ]] || fail "the drain records that zram needs restoration"
 touch "$rtmp/busy" "$rtmp/open"
@@ -216,13 +217,18 @@ if NO_SPACE=1 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || [[ -e $rtmp/swap
   fail "a failed allocation leaves no empty swapfile or fstab entry"
 fi
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "fresh low-memory setup" "$(<"$rtmp/out")"
-[[ $(<"$rtmp/swapfile.size") == "15728640k" ]] || fail "new swapfile has room for zram plus the image"
+[[ $(<"$rtmp/swapfile.size") == "32092032k" ]] || fail "new swapfile has room for zram plus the image"
 machine
 rm "$rtmp/swapfile"
+echo 'MemTotal: 7864320 kB' >"$rtmp/meminfo"
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || fail "factory reset on a low-memory machine"
 [[ $(<"$rtmp/swapfile.size") == "7864320k" ]] || fail "factory reset keeps its original space requirement"
-printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
+machine
+rm "$rtmp/swapfile" "$helper"
 echo 'MemTotal: 32505856 kB' >"$rtmp/meminfo"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "setup on a larger machine"
+[[ $(<"$rtmp/swapfile.size") == "32505856k" && ! -e $helper ]] || fail "larger machines keep RAM-sized swap without the helper"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
 pass "new low-memory swapfiles reserve room for zram and the image"
 
 machine "$uuid_line"
@@ -324,6 +330,7 @@ mkdir -p "$rtmp/var-lib"
 : >"$rtmp/var-lib/hibernation-resume-rebuild"
 mkdir -p "$rtmp/systemd/systemd-logind.service.d"
 : >"$rtmp/systemd/omarchy-hibernate-swap.service"
+install -Dm755 "$ROOT/default/systemd/omarchy-hibernate-zram" "$helper"
 : >"$rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf"
 env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
   OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
