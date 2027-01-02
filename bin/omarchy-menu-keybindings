@@ -10,9 +10,10 @@ declare -A LUA_BIND_KEY_MAP
 declare -A LUA_BIND_DISPATCHER_MAP
 declare -A LUA_BIND_ARG_MAP
 
-# A platform package can name keys the way its keyboards print them: one
-# "<keysym> <name>" per line (on a MacBook, XF86MonBrightnessUp is F2), in the
-# fixed platform root, which no environment variable moves.
+# A platform package can name keys and modifiers the way its keyboards print
+# them: one "<name> <label>" per line (on a MacBook, XF86MonBrightnessUp is F2
+# and ALT is OPT), in the fixed platform root, which no environment variable
+# moves.
 key_names_file=/usr/share/omarchy-platform/key-names
 
 # The leading layout and variant, which Hyprland resolves bindings against.
@@ -119,12 +120,27 @@ parse_keycodes() {
         if (symbol == "") symbol = "mouse:" code
         sub("mouse:" code, symbol)
       } else if ((first = index($0, "\x1f")) > 0) {
-        # Only the key (the second field) is renamed: the description, the
+        # Only the key (the second field) is renamed here: the description, the
         # dispatcher and its argument are left as they are.
         rest = substr($0, first + 1)
         second = index(rest, "\x1f")
         key = second > 0 ? substr(rest, 1, second - 1) : rest
         if (key in key_name) $0 = substr($0, 1, first) key_name[key] (second > 0 ? substr(rest, second) : "")
+      }
+
+      # Modifier tokens (field 1) are renamed independently of the key branch
+      # above so code:, mouse:, static, and normal bindings all pick up
+      # platform modifier labels (e.g. ALT -> OPT) without touching dispatch.
+      if ((first = index($0, "\x1f")) > 1) {
+        mods = substr($0, 1, first - 1)
+        nmods = split(mods, mod_parts, " ")
+        renamed_mods = ""
+        for (i = 1; i <= nmods; i++) {
+          mod = mod_parts[i]
+          if (mod in key_name) mod = key_name[mod]
+          renamed_mods = (i == 1 ? mod : renamed_mods " " mod)
+        }
+        if (renamed_mods != mods) $0 = renamed_mods substr($0, first)
       }
 
       print
@@ -716,7 +732,7 @@ keybindings_cache_key() {
 
   read -r hash _ < <(
     {
-      printf 'v23\n'
+      printf 'v24\n'
       printf '%s\n' "$lang"
       [[ -n $lang ]] && cat "$OMARCHY_PATH/default/i18n/$lang/keybindings.json" 2>/dev/null
       cat "$key_names_file" 2>/dev/null
