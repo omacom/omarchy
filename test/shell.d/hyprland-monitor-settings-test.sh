@@ -97,6 +97,15 @@ check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.6
 ' || fail "monitor settings reapply only what differs when a monitor arrives"
 pass "monitor settings reapply only what differs when a monitor arrives"
 
+# On cold boot the first monitor can land at its saved position by chance.
+run_lua '
+load_module()
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+handlers["monitor.added"](monitors[1])
+check(#applied == 1 and applied[1].position == "0x0", "pins the position before another output can move it")
+' || fail "monitor settings pin an automatically placed monitor on arrival"
+pass "monitor settings pin an automatically placed monitor on arrival"
+
 run_lua '
 plug("eDP-1", "Laptop", { scale = 1 })
 plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { scale = 2 })
