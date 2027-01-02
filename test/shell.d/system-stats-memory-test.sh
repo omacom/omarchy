@@ -110,6 +110,10 @@ out=$(OMARCHY_MEMINFO=$meminfo OMARCHY_ZONEINFO=$zoneinfo OMARCHY_PROC_ROOT=$pro
 [[ $out == *"Available for models   28.0 GiB   (27.5 GiB free & cache + 0.5 GiB GPU reclaimable)"* ]] || fail "cpu: $out"
 pass "CPU-only fallback and omarchy system stats memory route work"
 
+out=$(HOME="$test_tmp" COLUMNS=32 PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy" system stats)
+[[ ${out%%$'\n'*} =~ ^cpu$'\t'([0-9]{1,2}|100)%$ ]] || fail "CPU percentage in a narrow terminal" "$out"
+pass "system stats reports CPU usage even at 32 columns"
+
 # zram backing RAM surfaces under Kernel and Swap used, and app-graphical services bucket under Apps.
 meminfo_zram=$test_tmp/meminfo-zram
 sed -e 's/MemFree:.*/MemFree:        26546176 kB/' \

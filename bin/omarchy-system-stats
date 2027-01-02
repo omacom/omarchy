@@ -42,9 +42,9 @@ case "${1:-}" in
     ;;
 esac
 
-# The C locale keeps top's labels English and its commas mere separators, never "84,3" decimals.
-# Commas become spaces because at full idle top writes "ni,100.0 id" with none.
-cpu=$(LC_ALL=C top -bn1 | awk '/^%?Cpu/ {
+# A saved top layout can hide the idle field, and a narrow terminal can cut it off.
+# The C locale keeps commas as separators, even at full idle ("ni,100.0 id").
+cpu=$(LC_ALL=C HOME=/dev/null XDG_CONFIG_HOME=/dev/null top -bn1 -w 80 | awk '/^%?Cpu/ {
   gsub(/,/, " ")
   for (i = 1; i <= NF; i++) {
     if ($(i + 1) == "id") {
