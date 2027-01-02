@@ -125,7 +125,7 @@ disarm_without_reload() {
   rm -f "$unit_dir/graphical-session.target.wants/$unit_name" "$state_file"
 }
 
-install_and_enable_unit() {
+write_unit() {
   mkdir -p "$unit_dir"
   cat >"$unit_file" <<'UNIT'
 [Unit]
@@ -142,9 +142,6 @@ ExecStart=/bin/bash -c 'exec "$OMARCHY_PATH/bin/omarchy-agent-resume" run'
 [Install]
 WantedBy=graphical-session.target
 UNIT
-
-  systemctl --user daemon-reload || return 1
-  systemctl --user enable "$unit_name" >/dev/null || return 1
 }
 
 arm_locked() {
@@ -153,7 +150,8 @@ arm_locked() {
 
   # Enable the user unit before replacing the state file so a systemd failure
   # never discards an earlier armed resume.
-  if ! install_and_enable_unit; then
+  write_unit
+  if ! systemctl --user daemon-reload || ! systemctl --user enable "$unit_name" >/dev/null; then
     if [[ $was_armed != "true" ]]; then
       rm -f "$unit_file"
     fi

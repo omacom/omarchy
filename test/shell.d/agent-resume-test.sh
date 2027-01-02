@@ -290,6 +290,11 @@ run_resume set --agent agy --session keep-me --dir "$work_dir" --prompt "Keep th
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=true run_resume set --agent claude --prompt "fail" 2>/dev/null || fail "fails when systemctl enable fails"
 run_resume --active || fail "previous arming survives failed re-arm"
 [[ $(jq -r '.session' "$state_file") == "keep-me" ]] || fail "previous state is untouched on failed re-arm"
+: >"$systemctl_log"
+ln -sf /dev/full "$unit_file"
+! run_resume set --agent agy --session replacement >/dev/null 2>&1 || fail "fails when writing the resume unit fails"
+[[ ! -s $systemctl_log && $(jq -r '.session' "$state_file") == "keep-me" ]] ||
+  fail "a failed unit write must not reload systemd or replace the saved resume"
 run_resume off >/dev/null
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=true run_resume set --agent agy --prompt "fail" 2>/dev/null || fail "fails when initial systemctl enable fails"
 [[ ! -e $state_file && ! -e $unit_file ]] || fail "cleans up unit if initial systemctl enable fails"
