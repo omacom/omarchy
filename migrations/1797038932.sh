@@ -5,6 +5,12 @@ omarchy-pkg-add capitaine-cursors || true
 # GTK apps reading the GNOME preference keep the old theme until it is set, but do
 # not replace a cursor the user chose themselves.
 current=$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null || true)
+# A recorded choice is authoritative, including an explicit Adwaita pick. Only
+# replace the schema default when the user has not chosen a cursor.
+cursor_choice="$HOME/.local/state/omarchy/current/cursors.name"
+if [[ -f $cursor_choice ]]; then
+  current=""
+fi
 case "$current" in
   "''" | "'Adwaita'" | "'capitaine-cursors'" | "'capitaine-cursors-light'") ;;
   *) current="" ;;
