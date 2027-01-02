@@ -1032,6 +1032,15 @@ stage_full_reset() {
 
   install_provisioning_units "$next" "$unit_src"
 
+  # The finish worker in the factory root may predate fixes (e.g. @tmp
+  # recreation on reset); install the current binary so the latest wipe
+  # logic runs on the first boot, same as retire_boot_store handles the
+  # boot store the factory root predates.
+  if [[ -f /usr/bin/omarchy-system-factory-reset-finish ]]; then
+    install -Dm755 /usr/bin/omarchy-system-factory-reset-finish \
+      "$next/usr/bin/omarchy-system-factory-reset-finish"
+  fi
+
   if encrypted_install; then
     stage_luks_rekey "$next"
   fi

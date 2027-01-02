@@ -11,7 +11,7 @@
 #
 # The root is already a fresh clone of @factory (staged by
 # omarchy-system-factory-reset); this deletes the previous root (@omarchy-old-*),
-# recreates @home/@log, and repairs /.snapshots. A reset staged by an older
+# recreates @home/@log/@tmp, and repairs /.snapshots. A reset staged by an older
 # Omarchy on a machine without @factory (wipe-degraded) kept its root instead,
 # and is scrubbed in place here.
 
