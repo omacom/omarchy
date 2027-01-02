@@ -37,6 +37,7 @@ hl = setmetatable({
     opts = opts or {}
     table.insert(bindings, {
       keys = keys,
+      dispatcher = dispatcher,
       description = opts.description or "(no description)",
       release = opts.release == true,
     })
@@ -71,11 +72,12 @@ hl = setmetatable({
   end,
 })
 
+hl.dsp.window.swap = function(options) return { swap = options.direction } end
 require("default.hypr.omarchy")
 
 local epilogue = os.getenv("OMARCHY_BINDING_EPILOGUE") or ""
 if epilogue ~= "" then
-  assert(load(epilogue))()
+  assert(load(epilogue))(bindings)
 end
 
 -- X11 keycodes are evdev codes plus 8. Only the rows Omarchy binds by code
@@ -212,3 +214,62 @@ rebound=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
 [[ $rebound == $'ALT+SPACE (release)\tALT + SPACE\tDictation on release' ]] ||
   fail "rebinding replaces all bindings for a key and preserves binding options" "$rebound"
 pass "rebinding replaces all bindings for a key and preserves binding options"
+
+swap_checks=$(cat <<'LUA'
+local bindings = ...
+local swaps = {}
+for _, binding in ipairs(bindings) do
+  swaps[binding.keys] = binding.dispatcher
+end
+
+local workspace = { id = 3, tiled_layout = "scrolling" }
+local a = { workspace = workspace, layout = { column = { index = 0 } }, fullscreen = 0 }
+local b = { workspace = workspace, layout = { column = { index = 1 } }, fullscreen = 1 }
+hl.get_active_window = function() return a end
+hl.get_active_workspace = function() return workspace end
+hl.get_workspace_windows = function(id)
+  assert(id == "3")
+  return { a, b }
+end
+hl.dsp.layout = function(command) return command end
+local dispatched
+hl.dispatch = function(command)
+  assert(not dispatched, "a single keypress dispatched twice")
+  dispatched = type(command) == "table" and "swap " .. command.swap or command
+end
+
+local left, right = swaps["SUPER + SHIFT + LEFT"], swaps["SUPER + SHIFT + RIGHT"]
+local function check(action, expected)
+  dispatched = nil
+  action()
+  assert(dispatched == expected, "expected " .. expected .. ", got " .. tostring(dispatched))
+end
+
+check(right, "swapcol r")
+check(left, "swap l") -- At the edge, swapcol would wrap instead of reaching another monitor.
+for _, action in ipairs({ left, right }) do
+  local replay = assert(o.bind_expressions[action], "missing keybindings menu action")
+  check(assert(load("return " .. replay))(), action == left and "swap l" or "swapcol r")
+end
+assert(swaps["SUPER + SHIFT + UP"].swap == "u" and swaps["SUPER + SHIFT + DOWN"].swap == "d")
+
+a.layout, b.layout = b.layout, a.layout
+check(left, "swapcol l")
+b.fullscreen = 0
+check(left, "swap l")
+b.fullscreen = 2
+check(left, "swap l")
+b.fullscreen = 1
+workspace.id = nil -- Special workspaces have no numeric id.
+check(left, "swap l")
+workspace.id = 3
+workspace.tiled_layout = "dwindle"
+check(left, "swap l")
+workspace.tiled_layout = "scrolling"
+a.floating = true
+check(left, "swap l")
+LUA
+)
+PATH="$stub_bin:$PATH" list_bindings "$home" "$swap_checks" >/dev/null ||
+  fail "window swap bindings preserve layout-specific behavior"
+pass "scrolling swaps preserve widths without changing other swap behavior"

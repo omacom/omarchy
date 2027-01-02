@@ -95,6 +95,8 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + the key above Tab` (grave on US layouts) | Toggle Quake console |
 | `Super + Shift + the key above Tab` (grave on US layouts) | Move window to Quake console |
 
+When a tiled window is maximized in a scrolling workspace, `Super + Shift + Left/Right` swaps whole columns when a neighboring column can move, preserving window widths. Stacked windows in the moved column move with it.
+
 On a touchpad, three- and four-finger swipes switch workspaces, move windows, and open the menu and the Quake console; see [keyboard, mouse, and trackpad](35-keyboard-mouse-trackpad.md) for the gestures.
 
 ### Monitors and zoom
