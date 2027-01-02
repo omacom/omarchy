@@ -662,3 +662,131 @@ grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fai
 [[ -z $(bt_cli start) ]] || fail "bluetooth start is quiet without --json"
 [[ -z $(bt_cli off) ]] || fail "bluetooth off is quiet without --json"
 pass "bluetooth CLI start/stop manages bluetooth.service, stays quiet without --json, and status does not wake a stopped daemon"
+
+# Direct IPC (`omarchy-shell omarchy.bluetooth open|show|toggle|close|hide`)
+# lands on whichever per-monitor copy claimed the target first; lifecycle
+# methods must route through the shell's monitor-aware router so open/show
+# target the focused monitor and close/hide/toggle reach an open copy on any
+# monitor instead of leaving discovery running on an unseen output.
+run_node_test <<'JS'
+const fs = require('fs')
+const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
+const panelSource = fs.readFileSync(path.join(root, 'shell/plugins/panels/bluetooth/Panel.qml'), 'utf8')
+const ipcStart = panelSource.indexOf('ShellIpc {')
+assert(ipcStart >= 0, 'bluetooth panel defines a ShellIpc block')
+
+let depth = 0
+let ipcEnd = -1
+for (let i = panelSource.indexOf('{', ipcStart); i < panelSource.length; i++) {
+  if (panelSource[i] === '{') depth++
+  else if (panelSource[i] === '}' && --depth === 0) {
+    ipcEnd = i
+    break
+  }
+}
+assert(ipcEnd > ipcStart, 'bluetooth panel ShellIpc block is balanced')
+
+const ipcFunctions = panelSource
+  .slice(panelSource.indexOf('{', ipcStart) + 1, ipcEnd)
+  .replace(/^\s*target:\s*[^\n]*$/m, '')
+const bindIpc = (panelRoot) =>
+  new Function('root', `${ipcFunctions}\nreturn { open, close, show, hide, toggle, toggleBluetooth }`)(panelRoot)
+
+let focusedScreen = 'DP-3'
+const makePanel = (screenName) => {
+  const panel = {
+    screenName,
+    moduleName: 'omarchy.bluetooth',
+    opened: false,
+    bar: null,
+    open() { this.opened = true },
+    close() { this.opened = false },
+    toggle() { this.opened ? this.close() : this.open() },
+    toggleBluetooth() {}
+  }
+  return panel
+}
+
+const headless = makePanel('HEADLESS-1')
+const dp3 = makePanel('DP-3')
+const slots = [headless, dp3].map((panel) => ({
+  slot: { moduleName: panel.moduleName, visible: true, width: 24, height: 26, activeItem: panel },
+  screenName: panel.screenName
+}))
+
+const pickPanel = (id) => {
+  if (id !== 'omarchy.bluetooth') return null
+  const candidates = slots.map((entry) => ({
+    slot: entry.slot,
+    screenName: entry.screenName,
+    opened: entry.slot.activeItem.opened === true
+  }))
+  const chosen = bar.pickPanelSlot(candidates, focusedScreen)
+  return chosen ? chosen.activeItem : null
+}
+
+const fakeBar = {
+  shell: {
+    summon(id) {
+      const item = pickPanel(id)
+      if (!item) return false
+      item.open()
+      return true
+    },
+    hide(id) {
+      const item = pickPanel(id)
+      if (!item) return false
+      item.close()
+      return true
+    },
+    toggle(id, payload) {
+      const item = pickPanel(id)
+      if (!item) return false
+      return item.opened ? this.hide(id) : this.summon(id, payload)
+    }
+  }
+}
+headless.bar = fakeBar
+dp3.bar = fakeBar
+
+// First monitor's copy owns the ShellIpc target, as in multi-monitor bars.
+const ipc = bindIpc(headless)
+
+ipc.open()
+assertEqual(dp3.opened, true, 'bluetooth IPC open targets the focused monitor')
+assertEqual(headless.opened, false, 'bluetooth IPC open does not open the unfocused first monitor')
+
+// Moving focus elsewhere must still let close/hide/toggle dismiss the open copy.
+focusedScreen = 'HEADLESS-1'
+ipc.close()
+assertEqual(dp3.opened, false, 'bluetooth IPC close dismisses the open panel even after focus moves')
+assertEqual(headless.opened, false, 'bluetooth IPC close leaves the unfocused copy closed')
+
+focusedScreen = 'DP-3'
+ipc.show()
+assertEqual(dp3.opened, true, 'bluetooth IPC show targets the focused monitor')
+assertEqual(headless.opened, false, 'bluetooth IPC show leaves the unfocused first monitor closed')
+
+focusedScreen = 'HEADLESS-1'
+ipc.hide()
+assertEqual(dp3.opened, false, 'bluetooth IPC hide dismisses the open panel on another monitor')
+
+focusedScreen = 'DP-3'
+ipc.toggle()
+assertEqual(dp3.opened, true, 'bluetooth IPC toggle opens the focused monitor when closed')
+assertEqual(headless.opened, false, 'bluetooth IPC toggle leaves the unfocused first monitor closed')
+
+focusedScreen = 'HEADLESS-1'
+ipc.toggle()
+assertEqual(dp3.opened, false, 'bluetooth IPC toggle closes the open panel even after focus moves')
+
+// Standalone fallback when bar.shell is unavailable still acts on root directly.
+const standalone = makePanel('eDP-1')
+const standaloneIpc = bindIpc(standalone)
+standaloneIpc.open()
+assertEqual(standalone.opened, true, 'bluetooth IPC open falls back to root without bar.shell')
+standaloneIpc.close()
+assertEqual(standalone.opened, false, 'bluetooth IPC close falls back to root without bar.shell')
+standaloneIpc.toggle()
+assertEqual(standalone.opened, true, 'bluetooth IPC toggle falls back to root without bar.shell')
+JS
