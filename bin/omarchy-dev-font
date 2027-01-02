@@ -2,7 +2,8 @@
 # omarchy:summary=Add branded glyphs to the Omarchy icon font
 # omarchy:subcommand=list [--font <path>] — Show the marks the font carries
 # omarchy:subcommand=add <name> <svg-file-or-url> [--codepoint <codepoint>] [--font <path>] — Append a mark from a monochrome SVG
-# omarchy:examples=omarchy dev font list | omarchy dev font add ollama https://simpleicons.org/icons/ollama.svg
+# omarchy:subcommand=alias <source> <target> [--font <path>] — Map an existing mark to an additional codepoint
+# omarchy:examples=omarchy dev font list | omarchy dev font add ollama https://simpleicons.org/icons/ollama.svg | omarchy dev font alias U+E900 U+10E900
 """Append monochrome SVG marks to default/fonts/omarchy/omarchy.ttf.
 
 The font is a private-use icon font: the menu renders a mark by setting
@@ -30,6 +31,7 @@ UPEM = 1024
 ART_BOX = (64, 64, 960, 960)  # the box every existing mark is drawn in
 TOL = 0.6  # cubic -> quadratic error tolerance, in font units
 PUA_FIRST = 0xE900
+PUA_LAST = 0xF8FF
 
 
 # --- SVG path parsing ------------------------------------------------------
@@ -611,6 +613,29 @@ def record_source(font_path, codepoint, label, location):
     return readme
 
 
+def alias_glyph(font_path, source, target):
+    """Map an additional codepoint to the glyph already mapped to source."""
+    d, t, _ = load_font(font_path)
+    cmap = read_cmap(d, t['cmap'][0])
+    if source not in cmap:
+        sys.exit('U+%04X is not mapped' % source)
+    if target in cmap:
+        sys.exit('U+%04X is already used' % target)
+    cmap[target] = cmap[source]
+
+    head = bytearray(d[t['head'][0]:t['head'][0] + t['head'][1]])
+    struct.pack_into('>I', head, 8, 0)  # checkSumAdjustment, recomputed below
+
+    tables = {tag: d[s:s + l] for tag, (s, l) in t.items()}
+    tables['cmap'] = build_cmap(cmap)
+    tables['head'] = bytes(head)
+    open(font_path, 'wb').write(assemble(tables))
+
+
+def parse_codepoint(value):
+    return int(value.upper().replace('U+', ''), 16)
+
+
 def main():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument('--font', help='font to edit '
@@ -626,6 +651,10 @@ def main():
     add.add_argument('svg', help='SVG file or URL')
     add.add_argument('--codepoint', help='private-use codepoint (default: next free)')
     add.add_argument('--label', help='README label (default: the glyph name)')
+    alias = sub.add_parser('alias', parents=[common],
+                           help='map an existing mark to an additional codepoint')
+    alias.add_argument('source', help='existing codepoint, e.g. U+E900')
+    alias.add_argument('target', help='new codepoint, e.g. U+10E900')
     args = p.parse_args()
 
     font = args.font or default_font()
@@ -637,13 +666,21 @@ def main():
             print('U+%04X  %s  %-12s %s' % (cp, chr(cp), name, box))
         return
 
+    if args.command == 'alias':
+        source = parse_codepoint(args.source)
+        target = parse_codepoint(args.target)
+        alias_glyph(font, source, target)
+        print('Aliased U+%04X to U+%04X (%s)' % (source, target, chr(target)))
+        return
+
     taken = {cp for cp, _, _ in glyph_list(font)}
     if args.codepoint:
-        cp = int(args.codepoint.upper().replace('U+', ''), 16)
+        cp = parse_codepoint(args.codepoint)
         if cp in taken:
             sys.exit('U+%04X is already used' % cp)
     else:
-        cp = max(taken) + 1 if taken else PUA_FIRST
+        bmp_taken = {c for c in taken if PUA_FIRST <= c <= PUA_LAST}
+        cp = max(bmp_taken) + 1 if bmp_taken else PUA_FIRST
 
     contours = svg_contours(read_svg(args.svg), args.svg)
     add_glyph(font, cp, args.name, contours)

@@ -672,6 +672,73 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+
+// Fastfetch draws the Omarchy mark through terminal font fallback, so its OS
+// key must use a codepoint outside the BMP private-use range claimed by Nerd
+// Fonts 3.5+ (U+E700-U+E958) that maps to the exact same glyph as U+E900.
+const fastfetchConfig = JSON.parse(fs.readFileSync(path.join(root, 'etc/fastfetch/config.jsonc'), 'utf8'))
+const fastfetchOsModule = fastfetchConfig.modules.find(mod => mod && typeof mod === 'object' && / OS$/.test(mod.key || ''))
+assert(fastfetchOsModule, 'fastfetch config has an OS module')
+const fastfetchOsCode = fastfetchOsModule.key.codePointAt(0)
+assert(
+  fastfetchOsCode >= 0x100000 && fastfetchOsCode <= 0x10fffd,
+  `fastfetch OS icon U+${fastfetchOsCode.toString(16)} lives in Supplementary Private Use Area-B`
+)
+assert(
+  fastfetchOsCode !== 0x100000,
+  'fastfetch OS icon avoids U+100000 (also mapped by Superwhisper TUI)'
+)
+const fontMapCheck = JSON.parse(require('child_process').execFileSync('python3', ['-I', '-c', `
+import json, runpy, sys
+m = runpy.run_path(sys.argv[1])
+d, t, _ = m['load_font'](sys.argv[2])
+cmap = m['read_cmap'](d, t['cmap'][0])
+target = int(sys.argv[3])
+print(json.dumps({'e900': cmap.get(0xE900), 'target': cmap.get(target)}))
+`, path.join(root, 'bin/omarchy-dev-font'), path.join(root, 'default/fonts/omarchy/omarchy.ttf'), String(fastfetchOsCode)], { encoding: 'utf8' }))
+assert(fontMapCheck.e900 != null, 'omarchy.ttf maps U+E900')
+assertEqual(
+  fontMapCheck.target,
+  fontMapCheck.e900,
+  `fastfetch OS icon U+${fastfetchOsCode.toString(16)} aliases the U+E900 Omarchy glyph`
+)
+
+// omarchy dev font alias maps a target codepoint to the same glyph, rejects
+// invalid aliases, and add keeps numbering new marks in the U+E9xx block.
+const fontTmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'omarchy-font-test-'))
+try {
+  const fontCopy = path.join(fontTmp, 'omarchy.ttf')
+  const svgFile = path.join(fontTmp, 'dot.svg')
+  fs.copyFileSync(path.join(root, 'default/fonts/omarchy/omarchy.ttf'), fontCopy)
+  fs.writeFileSync(svgFile, '<svg viewBox="0 0 10 10"><path d="M1 1H9V9H1Z"/></svg>\n')
+  const devFont = path.join(root, 'bin/omarchy-dev-font')
+  const runDevFont = args => require('child_process').execFileSync('python3', [devFont, ...args], { encoding: 'utf8' })
+  const readCmap = fontPath => JSON.parse(require('child_process').execFileSync('python3', ['-I', '-c', `
+import json, runpy, sys
+m = runpy.run_path(sys.argv[1])
+d, t, _ = m['load_font'](sys.argv[2])
+print(json.dumps(m['read_cmap'](d, t['cmap'][0])))
+`, devFont, fontPath], { encoding: 'utf8' }))
+
+  runDevFont(['alias', 'U+E900', 'U+10E901', '--font', fontCopy])
+  const afterAlias = readCmap(fontCopy)
+  assertEqual(afterAlias[String(0x10E901)], afterAlias[String(0xE900)], 'alias maps target codepoint to source glyph id')
+
+  let failed = false
+  try { runDevFont(['alias', 'U+F123', 'U+10E902', '--font', fontCopy]) } catch { failed = true }
+  assert(failed, 'alias rejects an unmapped source codepoint')
+
+  failed = false
+  try { runDevFont(['alias', 'U+E900', 'U+10E901', '--font', fontCopy]) } catch { failed = true }
+  assert(failed, 'alias rejects an already mapped target codepoint')
+
+  const bmpMaxBefore = Math.max(...Object.keys(afterAlias).map(Number).filter(cp => cp >= 0xE900 && cp <= 0xF8FF))
+  runDevFont(['add', 'dot', svgFile, '--font', fontCopy])
+  const afterAdd = readCmap(fontCopy)
+  assert(afterAdd[String(bmpMaxBefore + 1)] != null, 'add picks the next U+E9xx codepoint even after a plane-16 alias')
+} finally {
+  fs.rmSync(fontTmp, { recursive: true, force: true })
+}
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
