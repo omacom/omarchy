@@ -84,13 +84,23 @@ for argument in "$@"; do
 done
 
 if [[ -n $url && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
-  # The binary name is only a guess at the window class (Zen runs zen-bin as
-  # class zen), so prefer the class the desktop entry declares, then the guess.
+  # Prefer the declared class (Zen runs zen-bin as zen) over the binary name.
+  patterns=()
+  [[ -n $browser_class ]] && patterns+=("^$browser_class$")
   guessed_pattern="^$(basename "$browser_exec" -stable).*$"
-  if [[ -n $browser_class ]]; then
-    omarchy-hyprland-focus-app "^$browser_class$" ||
-      omarchy-hyprland-focus-app "$guessed_pattern" || true
-  else
-    omarchy-hyprland-focus-app "$guessed_pattern" || true
+  patterns+=("$guessed_pattern")
+
+  # Waterfox declares waterfox-default and runs waterfox-g but opens as
+  # waterfox. Try the desktop ID last, escaping dots for the class regex.
+  desktop_id=${default_browser%.desktop}
+  if [[ $desktop_id =~ ^[a-zA-Z0-9_.-]+$ && $desktop_id != "$browser_class" && ! $desktop_id =~ $guessed_pattern ]]; then
+    patterns+=("^${desktop_id//./\\.}$")
   fi
+
+  # Different windows can match each pattern. Focus at most one.
+  for pattern in "${patterns[@]}"; do
+    if omarchy-hyprland-focus-app "$pattern"; then
+      break
+    fi
+  done
 fi
