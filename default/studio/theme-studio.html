@@ -1537,13 +1537,32 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlayback(); });
   window.addEventListener('pagehide', stopPlayback);
 
+  // Keep the current picture until the next one can be drawn. Returning to
+  // the picture on screen also cancels a pending replacement.
+  let loadingWallpaper;
+  async function paintWallpaper(src) {
+    if (loadingWallpaper?.getAttribute('src') === src) return;
+    loadingWallpaper = null;
+    const desk = $('desk');
+    let url = src ? `url("${src}")` : '';
+    if (url === desk.style.backgroundImage) return;
+    if (url && desk.style.backgroundImage) {
+      const image = new Image();
+      loadingWallpaper = image;
+      image.src = src;
+      try { await image.decode(); } catch { url = ''; }
+      if (loadingWallpaper !== image) return;
+      loadingWallpaper = null;
+    }
+    desk.style.backgroundImage = url;
+  }
+
   function renderWallpapers(view) {
     const images = shownWallpaper?.picked ? view.wallpapers : view.candidates;
     const shown = images.find(i => i.name === shownWallpaper?.name) || view.wallpapers[0];
     const picked = view.wallpapers.includes(shown);
     previewWallpaper = shown ? wallpaperUrl(shown, picked) : '';
-    const url = previewWallpaper ? `url("${previewWallpaper}")` : '';
-    if ($('desk').style.backgroundImage !== url) $('desk').style.backgroundImage = url;
+    paintWallpaper(previewWallpaper);
     renderPlayback(shown, picked);
     paintBar(view, shown, picked);
     renderLock();
@@ -1989,6 +2008,7 @@
   }
 
   function openTheme(key) {
+    paintWallpaper('');
     if ($('desk').dataset.shows === 'screensaver') show('windows');
     activeItem = findTheme(key) ? key : '__new__';
     shownMode = '';

@@ -120,6 +120,26 @@ try {
   const page = await request('GET', ready.bootUrl.slice(ready.shellOrigin.length));
   assert.equal(page.status, 200);
   assert.ok(!page.text.includes('/*STUDIO_'), 'the shared style and script are filled in');
+  // Hold two image decodes and finish them in the opposite order.
+  const style = { backgroundImage: 'url("old")' }, pending = [];
+  const script = page.text.slice(page.text.indexOf('const wallpaperUrl ='), page.text.indexOf('function lockLayout('))
+    + page.text.slice(page.text.indexOf('let loadingWallpaper;'), page.text.indexOf('function windowEffects('));
+  const render = vm.runInNewContext(script + '\nrenderWallpapers', {
+    activeItem: 'tea-house', shownWallpaper: null, previewWallpaper: '', URLSearchParams, $: () => ({ style }), esc: s => s,
+    document: { querySelector: () => null }, paintBar() {}, renderPlayback() {}, renderLock() {},
+    Image: class {
+      getAttribute() { return this.src; }
+      decode() { return new Promise(resolve => pending.push(resolve)); }
+    },
+  });
+  render({ wallpapers: [{ name: 'lantern.jpg' }], candidates: [] });
+  assert.equal(style.backgroundImage, 'url("old")', 'the previous wallpaper stays until the next one decodes');
+  render({ wallpapers: [{ name: 'garden.jpg' }], candidates: [] });
+  pending[1]();
+  pending[0]();
+  await new Promise(setImmediate);
+  assert.match(style.backgroundImage, /garden\.jpg/, 'a late decode cannot replace a newer selection');
+
   headers.Cookie = page.cookie.split(';')[0];
   headers['X-Vibes-Token'] = page.text.match(/"token":"([0-9a-f]{64})"/)[1];
 
@@ -142,6 +162,7 @@ try {
   fs.unlinkSync(override);
   assert.deepEqual(await lock(), { placeholder: 'accent' });
   fs.unlinkSync(shell);
+
   // A style follows the clock when the dock takes the middle. Supplying a
   // complete bar instead has to drop the sample widgets and their styles.
   const bar = page.text.slice(page.text.indexOf('function barLayout('), page.text.indexOf('let barHtml ='));
@@ -236,6 +257,7 @@ try {
   assert.equal((await request('GET', movie)).status, 404);
   fs.unlinkSync(saver);
   fs.rmSync(saver + '-old', { recursive: true });
+
   // A theme from a git repo may not lead to pictures elsewhere.
   const elsewhere = path.join(process.env.HOME, 'Pictures');
   fs.mkdirSync(elsewhere);
