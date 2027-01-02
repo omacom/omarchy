@@ -64,7 +64,7 @@ shot_path=$(jq -Rn --arg path "$work/shot.png" '$path')
 cat > "$work/config/shell.qml" <<EOF
 import QtQuick
 import Quickshell
-import qs.Commons
+import qs.Commons as Commons
 
 ShellRoot {
   id: root
@@ -74,8 +74,8 @@ ShellRoot {
   FloatingWindow {
     id: win
     implicitWidth: 640
-    implicitHeight: Style.bar.sizeHorizontal + 16
-    color: Color.background
+    implicitHeight: Commons.Style.bar.sizeHorizontal + 16
+    color: Commons.Color.background
     // Only this strip of bar is captured, whatever size the compositor gives
     // the window: the widget and a little bar beside it, so the widget fills
     // the picture.
@@ -83,9 +83,9 @@ ShellRoot {
       id: frame
       anchors.centerIn: parent
       width: root.widget ? Math.min(600, Math.max(120, root.widget.width + 64)) : 600
-      height: Style.bar.sizeHorizontal + 8
-      color: (Color.bar && Color.bar.background) ? Color.bar.background : "#16161e"
-      Item { id: host; anchors.centerIn: parent; width: frame.width - 16; height: Style.bar.sizeHorizontal }
+      height: Commons.Style.bar.sizeHorizontal + 8
+      color: Commons.Color.bar.background
+      Item { id: host; anchors.centerIn: parent; width: frame.width - 16; height: Commons.Style.bar.sizeHorizontal }
     }
   }
 
@@ -101,7 +101,7 @@ ShellRoot {
           Qt.quit()
           return
         }
-        root.widget = component.createObject(host, { moduleName: "preview", height: Style.bar.sizeHorizontal })
+        root.widget = component.createObject(host, { moduleName: "preview", height: Commons.Style.bar.sizeHorizontal })
         if (!root.widget) {
           console.log("PREVIEW_ERROR could not create the widget: " + component.errorString())
           Qt.quit()
