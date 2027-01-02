@@ -1221,13 +1221,15 @@ SH
 cat >"$status_tmp/bin/nmcli" <<'SH'
 #!/bin/bash
 if [[ $* == *"GENERAL.STATE,GENERAL.CONNECTION"* ]]; then
-  printf 'GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:SSID: freq: signal: tx bitrate:\n'
+  printf 'GENERAL.STATE:%s\nGENERAL.CONNECTION:SSID: freq: signal: tx bitrate:\n' "${STATUS_STATE:-100 (connected)}"
 elif [[ $* == *"IN-USE,SIGNAL"* ]]; then
+  touch "$OMARCHY_NET_CLASS_PATH/queried"
   printf '*:82\n'
 fi
 SH
 cat >"$status_tmp/bin/iw" <<'SH'
 #!/bin/bash
+touch "$OMARCHY_NET_CLASS_PATH/queried"
 cat <<'EOF'
 Connected to aa:bb:cc:dd:ee:ff (on wlan0)
 	SSID: SSID: freq: signal: tx bitrate:
@@ -1247,6 +1249,12 @@ out=$(OMARCHY_NET_CLASS_PATH="$status_tmp/net" PATH="$status_tmp/bin:$ROOT/bin:$
 [[ $out == $'wifi\t'"$tricky_ssid"$'\t82\t5180.0' ]] ||
   fail "omarchy-network-status keeps colons and iw labels inside the SSID" "$out"
 pass "omarchy-network-status keeps colons and iw labels inside the SSID"
+
+rm "$status_tmp/net/queried"
+out=$(STATUS_STATE="30 (disconnected)" OMARCHY_NET_CLASS_PATH="$status_tmp/net" PATH="$status_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status")
+[[ $out == $'disconnected\t\t\t' && ! -e $status_tmp/net/queried ]] ||
+  fail "a stale route to disconnected Wi-Fi should not trigger signal or frequency queries" "$out"
+pass "omarchy-network-status skips link queries for disconnected Wi-Fi"
 
 out=$(OMARCHY_NET_CLASS_PATH="$status_tmp/net" PATH="$status_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status" --verbose)
 grep -qx $'ssid\t'"$tricky_ssid" <<<"$out" &&
