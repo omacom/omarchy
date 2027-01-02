@@ -692,6 +692,26 @@ pass "pi synced theme JSON is valid"
 jq -e '.theme == "omarchy-system"' "$PI_TMPDIR/.pi/agent/settings.json" >/dev/null
 pass "pi generated theme is activated"
 
+(
+  export HOME="$PI_TMPDIR/t3code" XDG_RUNTIME_DIR="$PI_TMPDIR"
+  export T3CODE_HOME="$HOME/.t3"
+  source_dir="$HOME/.local/state/omarchy/current/theme"
+  target="$T3CODE_HOME/userdata/themes/omarchy.json"
+  mkdir -p "$source_dir" "${target%/*}"
+  printf '%s\n' '{"name":"previous"}' >"$target"
+  for palette in '' $' \t\n'; do
+    printf '%s' "$palette" >"$source_dir/t3code.json"
+    "$ROOT/bin/omarchy-theme-set-t3code" || fail "an empty T3 palette is skipped successfully"
+    [[ $(<"$target") == '{"name":"previous"}' ]] || fail "an empty T3 palette leaves the previous theme intact"
+  done
+  pass "an empty T3 palette leaves the previous theme intact"
+
+  printf '%s\n' '{"name":"replacement"}' >"$source_dir/t3code.json"
+  "$ROOT/bin/omarchy-theme-set-t3code" || fail "a valid T3 palette is published"
+  jq -e '.name == "replacement"' "$target" >/dev/null || fail "a valid T3 palette replaces the previous theme"
+  pass "a valid T3 palette replaces the previous theme"
+) || exit 1
+
 jq '.model = "keep-me"' "$PI_TMPDIR/.pi/agent/settings.json" >"$PI_TMPDIR/settings.json.tmp"
 mv "$PI_TMPDIR/settings.json.tmp" "$PI_TMPDIR/.pi/agent/settings.json"
 HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-pi" --activate

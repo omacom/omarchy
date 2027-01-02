@@ -26,6 +26,11 @@ flock "$theme_lock"
 
 [[ -f $T3CODE_SOURCE_PATH ]] || exit 0
 palette=$(<"$T3CODE_SOURCE_PATH")
+if [[ $palette != *[![:space:]]* ]]; then
+  echo "Skipping T3 Code theme: the generated palette is empty." >&2
+  exit 0
+fi
+
 chrome=""
 [[ -f $T3CODE_CSS_SOURCE_PATH ]] && chrome=$(<"$T3CODE_CSS_SOURCE_PATH")
 
