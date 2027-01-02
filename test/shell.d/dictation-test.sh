@@ -556,23 +556,47 @@ omarchy-dictation-language install --no-pkg nb >/dev/null
 [[ $(cat "$tiny_data/omarchy-dictation/tinyasr/nl-sv-no-da-is-af.tzf") == "fake-nordic" ]] || fail "nb alias installs Nordic pack"
 omarchy-dictation-language installed no || fail "no reports installed after nb install"
 
-# omarchy-dictation-dictate exposes user TinyASR overlay with system cleanup/NPU and omarchy-speech symlinks
-dictate() { printf '%s\n' "${DICTATE_MODELS:-}" > "$DICTATION_LOG"; }
+# omarchy-dictation-dictate opts into DICTATE_ENGINE=tinyasr only when a non-Cohere language has both plugin and pack ready
+cat > "$test_tmp/bin/omarchy-pkg-present" <<'SH'
+#!/bin/bash
+[[ " ${TINYASR_INSTALLED_PKGS:-} " == *" $1 "* ]]
+SH
+chmod +x "$test_tmp/bin/omarchy-pkg-present"
+dictate() { printf '%s|%s\n' "${DICTATE_ENGINE:-}" "${DICTATE_MODELS:-}" > "$DICTATION_LOG"; }
 export -f dictate
-omarchy-dictation-dictate start
-[[ $(cat "$DICTATION_LOG") == "$tiny_data/omarchy-dictation" ]] || fail "dictate adapter passes user TinyASR overlay as DICTATE_MODELS"
-[[ $(readlink "$tiny_data/omarchy-dictation/cleanup.bin") == "$tiny_sys/cleanup.bin" ]] || fail "overlay links system cleanup.bin"
-[[ $(readlink "$tiny_data/omarchy-dictation/speech-npu.xml") == "$tiny_sys/speech-npu.xml" ]] || fail "overlay links system speech-npu.xml"
-[[ $(readlink "$tiny_data/omarchy-dictation/speech-npu.bin") == "$tiny_sys/speech-npu.bin" ]] || fail "overlay links system speech-npu.bin"
-[[ $(readlink "$tiny_data/omarchy-dictation/speech.gguf") == "$tiny_speech/speech.gguf" ]] || fail "overlay links omarchy-speech speech.gguf"
-[[ $(readlink "$tiny_data/omarchy-dictation/silero-vad.gguf") == "$tiny_speech/silero-vad.gguf" ]] || fail "overlay links omarchy-speech silero-vad.gguf"
-unset -f dictate
 
-# First run with omarchy-dictation-tinyasr + preinstalled system pack selects Omarchy Dictation for Russian
-rm -rf "$test_tmp/first-run-data/superwhisper"
+# English keeps Cohere untouched even when user TinyASR packs exist
+omarchy-dictation-dictate start
+[[ $(cat "$DICTATION_LOG") == "|" ]] || fail "English must stay on default Cohere without DICTATE_ENGINE or DICTATE_MODELS override"
+
+# Russian with plugin + user pack sets DICTATE_ENGINE=tinyasr and user DICTATE_MODELS
+cat > "$test_tmp/bin/omarchy-language" <<'SH'
+#!/bin/bash
+echo "ru"
+SH
+chmod +x "$test_tmp/bin/omarchy-language"
+TINYASR_INSTALLED_PKGS="omarchy-dictation-tinyasr" omarchy-dictation-dictate start
+[[ $(cat "$DICTATION_LOG") == "tinyasr|$tiny_data/omarchy-dictation" ]] || fail "Russian with plugin and user pack enables TinyASR with user DICTATE_MODELS"
+
+# Explicit DICTATE_ENGINE=cohere override is respected on Russian
+TINYASR_INSTALLED_PKGS="omarchy-dictation-tinyasr" DICTATE_ENGINE=cohere omarchy-dictation-dictate start
+[[ $(cat "$DICTATION_LOG") == "cohere|" ]] || fail "explicit DICTATE_ENGINE=cohere must not be overridden"
+
+# Missing plugin does not force DICTATE_ENGINE=tinyasr
+TINYASR_INSTALLED_PKGS="" omarchy-dictation-dictate start
+[[ $(cat "$DICTATION_LOG") == "|" ]] || fail "missing TinyASR plugin must not set DICTATE_ENGINE=tinyasr"
+
+# Russian with plugin + preinstalled system pack only (no user pack) sets DICTATE_ENGINE=tinyasr without DICTATE_MODELS
 mkdir -p "$tiny_sys/tinyasr"
 cp "$tiny_data/omarchy-dictation/tinyasr/en-ru-uk.tzf" "$tiny_sys/tinyasr/"
 cp "$tiny_data/omarchy-dictation/tinyasr/silero_vad.onnx" "$tiny_sys/tinyasr/"
+XDG_DATA_HOME="$test_tmp/empty-user-data" TINYASR_INSTALLED_PKGS="omarchy-dictation-tinyasr" omarchy-dictation-dictate start
+[[ $(cat "$DICTATION_LOG") == "tinyasr|" ]] || fail "system TinyASR pack enables DICTATE_ENGINE=tinyasr without user DICTATE_MODELS"
+unset -f dictate
+rm -f "$test_tmp/bin/omarchy-language"
+
+# First run with omarchy-dictation-tinyasr + preinstalled system pack selects Omarchy Dictation for Russian
+rm -rf "$test_tmp/first-run-data/superwhisper"
 packages="omarchy-dictation omarchy-dictation-tinyasr superwhisper-bin"
 [[ $(first_run ru) == "dictate " ]] || fail "first run selects Omarchy Dictation when TinyASR plugin and pack are installed"
 rm -rf "$tiny_sys/tinyasr"

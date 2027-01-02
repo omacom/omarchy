@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Manage offline TinyASR language packs for Omarchy Dictation
-# omarchy:args=[status|supported [<code>]|installed [<code>]|needs-pack [<code>]|install [<code>]|remove [<code>|--all]|list]
+# omarchy:args=[status|supported [<code>]|installed [<code>]|ready [<code>]|needs-pack [<code>]|install [<code>]|remove [<code>|--all]|list]
 # omarchy:examples=omarchy dictation language status | omarchy dictation language install ru | omarchy dictation language remove ru
 
 set -euo pipefail
@@ -296,11 +296,13 @@ pack_installed_for_code() {
   return 1
 }
 
+plugin_present() {
+  [[ -r /usr/lib/omarchy-speech/dictate-tinyasr.so || -r /usr/lib/omarchy-dictation/dictate-tinyasr.so || -r /usr/lib/dictate-tinyasr.so ]] ||
+    omarchy-pkg-present omarchy-dictation-tinyasr
+}
+
 ensure_plugin_pkg() {
-  if [[ -r /usr/lib/omarchy-speech/dictate-tinyasr.so || -r /usr/lib/omarchy-dictation/dictate-tinyasr.so || -r /usr/lib/dictate-tinyasr.so ]] ||
-     omarchy-pkg-present omarchy-dictation-tinyasr; then
-    return 0
-  fi
+  plugin_present && return 0
   if pacman -Si -- omarchy-dictation-tinyasr &>/dev/null; then
     omarchy-pkg-add-curated omarchy-dictation-tinyasr
   else
@@ -410,6 +412,12 @@ case "${1:-status}" in
     code=$(canonical_code "${2:-$(active_language)}") || exit 1
     pack_installed_for_code "$code"
     ;;
+  ready)
+    lang=${2:-$(active_language)}
+    [[ $(supported_engine "$lang" 2>/dev/null || true) == "tinyasr" ]] || exit 1
+    code=$(canonical_code "$lang") || exit 1
+    plugin_present && pack_installed_for_code "$code"
+    ;;
   needs-pack)
     lang=${2:-$(active_language)}
     [[ $(supported_engine "$lang" 2>/dev/null || true) == "tinyasr" ]] || exit 1
@@ -420,7 +428,7 @@ case "${1:-status}" in
   remove) shift; cmd_remove "$@" ;;
   list) cmd_list ;;
   *)
-    echo "Usage: omarchy-dictation-language [status|supported [<code>]|installed [<code>]|install [<code>]|remove [<code>|--all]|list]" >&2
+    echo "Usage: omarchy-dictation-language [status|supported [<code>]|installed [<code>]|ready [<code>]|needs-pack [<code>]|install [<code>]|remove [<code>|--all]|list]" >&2
     exit 2
     ;;
 esac
