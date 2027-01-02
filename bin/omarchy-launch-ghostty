@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:summary=Launch Ghostty in its shared process, keeping the requested directory
+# omarchy:args=[ghostty args...]
+# omarchy:hidden=true
+
+# +show-config can't answer alone: it also prints false when the setting is
+# unset. It settles whether a false found in the config is the one that counts.
+single_instance_off() {
+  grep -rqsE '^[[:space:]]*gtk-single-instance[[:space:]]*=[[:space:]]*"?false' "${XDG_CONFIG_HOME:-$HOME/.config}/ghostty" &&
+    [[ $(ghostty +show-config --no-pager 2>/dev/null) == *"gtk-single-instance = false"* ]]
+}
+
+ghostty_running() {
+  [[ $(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s com.mitchellh.ghostty 2>/dev/null) == "b true" ]]
+}
+
+if single_instance_off; then
+  exec ghostty "$@"
+fi
+
+# A running Ghostty drops --working-directory from a plain single-instance
+# launch, but +new-window hands it over. Every other launch already works.
+if (( $# == 1 )) && [[ $1 == --working-directory=* ]] && ghostty_running && ghostty +new-window "$1"; then
+  exit 0
+fi
+
+exec ghostty --gtk-single-instance=true "$@"

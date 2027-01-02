@@ -183,3 +183,69 @@ pass "plain terminal launch resolves xdg-terminals.list directly, falls back for
 [[ $(OMARCHY_TEST_TINY=1 run_launch) == "PWD=$work_dir OPTS=-p OOMPolicy=continue ARGS=foot" ]] ||
   fail "Tiny terminal launch also uses omarchy-launch-app with OOMPolicy=continue" "$(cat "$launch_out")"
 pass "Tiny terminal launch uses omarchy-launch-app with OOMPolicy=continue"
+
+# Ghostty's windows share one process: a plain launch over one leaves the
+# directory to Ghostty, and any other launch into it hands the directory over.
+cp "$(command -v sleep)" "$stub_bin/ghostty"
+"$stub_bin/ghostty" 30 &
+ghostty_pid=$!
+trap 'kill_tree "$ghostty_pid"; kill_tree "$files_pid"; kill_tree "$terminal_pid"; kill_tree "$browser_pid"; kill_tree "$pty_script_pid"; wait 2>/dev/null || true; rm -rf "$test_tmp"' EXIT
+for _ in $(seq 100); do
+  [[ $(readlink /proc/"$ghostty_pid"/exe 2>/dev/null) == */ghostty ]] && break
+  sleep 0.05
+done
+
+printf '#!/bin/bash\necho ghostty\n' >"$launch_bin/omarchy-default-terminal"
+cat >"$launch_bin/busctl" <<'SH'
+#!/bin/bash
+case "$*" in
+*NameHasOwner*) echo "b ${GHOSTTY_RUNNING:-true}" ;;
+*GetConnectionUnixProcessID*) echo "u $GHOSTTY_OWNER" ;;
+esac
+SH
+cat >"$launch_bin/ghostty" <<'SH'
+#!/bin/bash
+if [[ $1 == "+show-config" ]]; then
+  echo "gtk-single-instance = ${GHOSTTY_RESOLVED:-false}"
+  exit
+fi
+echo "$*" >>"$OMARCHY_TEST_LAUNCH_OUT"
+[[ $1 != "+new-window" || ${NEW_WINDOW_FAILS:-0} == 0 ]]
+SH
+chmod +x "$launch_bin"/*
+
+[[ $(GHOSTTY_OWNER=$ghostty_pid run_launch --pid="$ghostty_pid") == *"ARGS=xdg-terminal-exec" ]] ||
+  fail "a plain launch over the shared Ghostty leaves the directory to it" "$(cat "$launch_out")"
+[[ $(GHOSTTY_OWNER=1 run_launch --pid="$ghostty_pid") == "PWD=$work_dir "* ]] ||
+  fail "a launch over a Ghostty with a process of its own keeps its directory" "$(cat "$launch_out")"
+pass "a plain launch over the shared Ghostty leaves the directory to it"
+
+run_ghostty() {
+  rm -f "$launch_out"
+  OMARCHY_TEST_LAUNCH_OUT="$launch_out" PATH="$launch_bin:/usr/bin" XDG_CONFIG_HOME="$launch_cfg" \
+    bash "$ROOT/bin/omarchy-launch-ghostty" "$@"
+  cat "$launch_out"
+}
+
+dir_arg="--working-directory=$work_dir"
+[[ $(run_ghostty "$dir_arg") == "+new-window $dir_arg" ]] ||
+  fail "a running Ghostty is handed the directory" "$(cat "$launch_out")"
+[[ $(GHOSTTY_RUNNING=false run_ghostty "$dir_arg") == "--gtk-single-instance=true $dir_arg" ]] ||
+  fail "Ghostty starts normally when it isn't running" "$(cat "$launch_out")"
+[[ $(NEW_WINDOW_FAILS=1 run_ghostty "$dir_arg") == *$'\n'"--gtk-single-instance=true $dir_arg" ]] ||
+  fail "Ghostty still opens when the running one can't be reached" "$(cat "$launch_out")"
+[[ $(run_ghostty "$dir_arg" --class=org.omarchy.btop -e btop) == "--gtk-single-instance=true $dir_arg --class=org.omarchy.btop -e btop" ]] ||
+  fail "a Ghostty launch with a class or command is unchanged" "$(cat "$launch_out")"
+pass "omarchy-launch-ghostty hands the directory to a running Ghostty and otherwise launches as before"
+
+# Ghostty reports false for an unset gtk-single-instance too, as this stub does.
+mkdir -p "$launch_cfg/ghostty"
+echo "# gtk-single-instance = false" >"$launch_cfg/ghostty/config"
+[[ $(run_ghostty "$dir_arg") == "+new-window $dir_arg" ]] ||
+  fail "Ghostty keeps its shared process when the setting is unset" "$(cat "$launch_out")"
+echo "gtk-single-instance = false" >"$launch_cfg/ghostty/config"
+[[ $(run_ghostty "$dir_arg") == "$dir_arg" ]] ||
+  fail "gtk-single-instance = false gives each launch its own process" "$(cat "$launch_out")"
+[[ $(GHOSTTY_RESOLVED=true run_ghostty "$dir_arg") == "+new-window $dir_arg" ]] ||
+  fail "a false that a later setting overrides doesn't count" "$(cat "$launch_out")"
+pass "omarchy-launch-ghostty follows the user's gtk-single-instance setting"
