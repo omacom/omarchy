@@ -426,3 +426,60 @@ if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && 
 else
   skip "Turkish locale not available for fingerprint detection test"
 fi
+
+# sudo fingerprint PAM config caps waiting at 5s on fresh installs and upgrades
+# of bare pam_fprintd lines while leaving customized or absent setups alone.
+pam_dir="$scratch/pam.d"
+pam_bin="$scratch/pam-bin"
+apply_pam="$scratch/apply-fingerprint-pam"
+mkdir -p "$pam_dir" "$pam_bin"
+cat > "$pam_bin/sudo" <<'STUB'
+#!/bin/bash
+printf 'sudo %s\n' "$*" >> "$CALL_LOG"
+exec "$@"
+STUB
+chmod +x "$pam_bin/sudo"
+sed "s|/etc/pam.d/|$pam_dir/|g" "$ROOT/bin/omarchy-apply-fingerprint-pam" > "$apply_pam"
+chmod +x "$apply_pam"
+
+printf '%s\n' '#%PAM-1.0' $'auth\tinclude\tsystem-auth' > "$pam_dir/sudo"
+printf 'auth\tsufficient\tpam_fprintd.so\n' > "$pam_dir/polkit-1"
+PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" > "$scratch/output" 2>&1 ||
+  fail "fresh sudo PAM fingerprint configuration succeeds" "$(cat "$scratch/output")"
+[[ $(<"$pam_dir/sudo") == $'auth      [success=2 default=ignore] pam_succeed_if.so quiet tty in :unknown\nauth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed\nauth      sufficient pam_fprintd.so timeout=5\n#%PAM-1.0\nauth\tinclude\tsystem-auth' ]] ||
+  fail "fresh sudo PAM configuration adds pam_fprintd timeout=5 behind the non-TTY and lid gates" "$(cat "$pam_dir/sudo")"
+! grep -q 'timeout=' "$pam_dir/polkit-1" ||
+  fail "fresh fingerprint configuration leaves polkit PAM without sudo timeout" "$(cat "$pam_dir/polkit-1")"
+
+printf 'auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed\nauth      sufficient pam_fprintd.so\nauth\tinclude\tsystem-auth\n' > "$pam_dir/sudo"
+: > "$CALL_LOG"
+PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" --sudo-timeout > "$scratch/output" 2>&1 ||
+  fail "sudo timeout upgrade succeeds" "$(cat "$scratch/output")"
+grep -qx 'auth      sufficient pam_fprintd.so timeout=5' "$pam_dir/sudo" ||
+  fail "sudo timeout upgrade adds timeout=5 to a bare pam_fprintd line" "$(cat "$pam_dir/sudo")"
+
+: > "$CALL_LOG"
+PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" --sudo-timeout > "$scratch/output" 2>&1 ||
+  fail "idempotent sudo timeout rerun succeeds" "$(cat "$scratch/output")"
+{ (( EUID == 0 )) || [[ ! -s $CALL_LOG ]]; } ||
+  fail "already-configured sudo PAM skips privilege escalation on rerun" "$(cat "$CALL_LOG")"
+
+printf 'auth      sufficient pam_fprintd.so timeout=12\nauth\tinclude\tsystem-auth\n' > "$pam_dir/sudo"
+: > "$CALL_LOG"
+PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" --sudo-timeout > "$scratch/output" 2>&1 ||
+  fail "custom sudo PAM timeout succeeds" "$(cat "$scratch/output")"
+grep -qx 'auth      sufficient pam_fprintd.so timeout=12' "$pam_dir/sudo" &&
+  { (( EUID == 0 )) || [[ ! -s $CALL_LOG ]]; } ||
+  fail "custom sudo timeout is preserved without elevating" "$(cat "$pam_dir/sudo")"
+
+printf '%s\n' '#%PAM-1.0' $'auth\tinclude\tsystem-auth' > "$pam_dir/sudo"
+: > "$CALL_LOG"
+PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" --sudo-timeout > "$scratch/output" 2>&1 ||
+  fail "sudo without pam_fprintd succeeds" "$(cat "$scratch/output")"
+{ (( EUID == 0 )) || [[ ! -s $CALL_LOG ]]; } ||
+  fail "sudo without pam_fprintd skips privilege escalation" "$(cat "$CALL_LOG")"
+
+if PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" --unknown > "$scratch/output" 2>&1; then
+  fail "unknown omarchy-apply-fingerprint-pam flags fail"
+fi
+pass "sudo fingerprint PAM applies timeout=5 on fresh setups and bare upgrades while preserving custom or absent configs"
