@@ -116,7 +116,14 @@ if [[ $pinned == "true" ]]; then
   untag_lua="hl.dsp.window.tag({ window = \"$window\", tag = \"-pop\" })"
   tile_lua="hl.dsp.window.float({ window = \"$window\", action = \"off\" })"
 
-  if [[ $restored == "true" ]]; then
+  # A workspace that tiles takes the window back into the layout whether or not
+  # it saved pop geometry: restoring a floating spot there would leave it
+  # floating on a workspace that tiles. A Floating workspace puts it back where
+  # it sat when popped. With the mode unknown (a special workspace) saved
+  # geometry still wins, and a window without one is tiled as before.
+  if [[ -n $mode && $mode != "floating" ]]; then
+    lua=("$pin_lua" "$untag_lua" "$tile_lua")
+  elif [[ $restored == "true" ]]; then
     lua=("$pin_lua" "$untag_lua" "$resize_lua" "$move_lua")
   elif [[ $mode != "floating" ]]; then
     lua=("$pin_lua" "$untag_lua" "$tile_lua")
@@ -130,7 +137,9 @@ if [[ $pinned == "true" ]]; then
     hypr_dispatch "$pin_lua" pin "$window"
     hypr_dispatch "$untag_lua" tagwindow -pop "$window"
 
-    if [[ $restored == "true" ]]; then
+    if [[ -n $mode && $mode != "floating" ]]; then
+      hypr_dispatch "$tile_lua" togglefloating "$window"
+    elif [[ $restored == "true" ]]; then
       hypr_dispatch "$resize_lua" resizewindowpixel "exact $target_width $target_height,$window"
       hypr_dispatch "$move_lua" movewindowpixel "exact $target_x $target_y,$window"
     elif [[ $mode != "floating" ]]; then

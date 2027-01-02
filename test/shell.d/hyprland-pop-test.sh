@@ -95,6 +95,14 @@ exit 1
 SH
 chmod +x "$test_tmp/bin/hyprctl"
 
+# The workspace mode the pop script reads back; empty means the query is never
+# made (no workspace on the active window) or answers nothing.
+cat >"$test_tmp/bin/omarchy-hyprland-workspace-layout-current" <<'SH'
+#!/bin/bash
+echo "${FAKE_MODE:-}"
+SH
+chmod +x "$test_tmp/bin/omarchy-hyprland-workspace-layout-current"
+
 cat >"$test_tmp/monitors.json" <<'JSON'
 [
   { "id": 0, "x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "reserved": [0, 30, 0, 0] },
@@ -110,6 +118,7 @@ run_pop() {
     FAKE_ACTIVE_WINDOW="$test_tmp/active.json" \
     FAKE_MONITORS="${FAKE_MONITORS:-$test_tmp/monitors.json}" \
     FAKE_DISPATCH_LOG="$test_tmp/dispatch.log" \
+    FAKE_MODE="${3:-}" \
     PATH="$test_tmp/bin:$PATH" \
     "$ROOT/bin/omarchy-hyprland-window-pop"
 }
@@ -169,3 +178,29 @@ run_pop '{"address":"0x333","pinned":false,"floating":true,"monitor":0,"size":[7
 grep -Fq 'hl.dsp.window.tag({ window = "address:0x333", tag = "+pop" })' "$test_tmp/dispatch.log" ||
   fail "popping still succeeds when XDG_RUNTIME_DIR is unset" "$(<"$test_tmp/dispatch.log")"
 pass "popping a floating window still works without XDG_RUNTIME_DIR"
+
+# 5. A window popped on a Floating workspace and unpopped once the workspace
+# tiles goes back into the layout: the saved geometry must not keep it floating.
+geom_file_444="$test_tmp/run/omarchy/windows/test-sig/pop-0x444-geometry"
+run_pop '{"address":"0x444","pinned":false,"floating":true,"monitor":0,"workspace":{"id":1},"size":[720,540],"at":[140,180]}' "$test_tmp/run" "floating"
+[[ -f $geom_file_444 ]] || fail "popping on a floating workspace saves geometry in the session runtime dir"
+run_pop '{"address":"0x444","pinned":true,"floating":true,"monitor":0,"workspace":{"id":1},"size":[1300,900],"at":[630,270]}' "$test_tmp/run" "dwindle"
+grep -Fq 'hl.dsp.window.float({ window = "address:0x444", action = "off" })' "$test_tmp/dispatch.log" ||
+  fail "unpopping on a tiling workspace tiles a window that saved pop geometry" "$(<"$test_tmp/dispatch.log")"
+if grep -Fq 'hl.dsp.window.resize(' "$test_tmp/dispatch.log"; then
+  fail "unpopping on a tiling workspace restores no floating geometry" "$(<"$test_tmp/dispatch.log")"
+fi
+pass "unpopping on a tiling workspace tiles a window that saved pop geometry"
+
+# 6. The same round trip on a workspace that stays Floating still restores the
+# saved geometry and keeps the window floating.
+run_pop '{"address":"0x555","pinned":false,"floating":true,"monitor":0,"workspace":{"id":1},"size":[720,540],"at":[140,180]}' "$test_tmp/run" "floating"
+run_pop '{"address":"0x555","pinned":true,"floating":true,"monitor":0,"workspace":{"id":1},"size":[1300,900],"at":[630,270]}' "$test_tmp/run" "floating"
+grep -Fq 'hl.dsp.window.resize({ window = "address:0x555", x = 720, y = 540 })' "$test_tmp/dispatch.log" ||
+  fail "unpopping on a floating workspace restores the saved size" "$(<"$test_tmp/dispatch.log")"
+grep -Fq 'hl.dsp.window.move({ window = "address:0x555", x = 140, y = 180 })' "$test_tmp/dispatch.log" ||
+  fail "unpopping on a floating workspace restores the saved position" "$(<"$test_tmp/dispatch.log")"
+if grep -Fq 'action = "off"' "$test_tmp/dispatch.log"; then
+  fail "unpopping on a floating workspace keeps the window floating" "$(<"$test_tmp/dispatch.log")"
+fi
+pass "unpopping on a floating workspace restores saved geometry and keeps the window floating"
