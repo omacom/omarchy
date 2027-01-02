@@ -114,14 +114,14 @@ Panel {
   // SSID whose options sub-row is expanded ("" = none; one at a time).
   property string optionsSsid: ""
   // Lazily queried per-profile metered flags, keyed by SSID.
-  property var meteredBySsid: ({})
+  property var meteredByUuid: ({})
   // Write generations per SSID: a metered read that started before a
   // write lands must not overwrite the post-write re-read.
   property var meteredWriteGen: ({})
-  // Metered read queued while another read was in flight.
-  property string meteredQueuedSsid: ""
+  // Metered reads queued while another read was in flight, by UUID.
+  property var meteredQueuedUuids: ({})
   // Which option write optionProc is running, for its exit handler.
-  property string optionTargetSsid: ""
+  property string optionTargetUuid: ""
   property bool optionTargetMetered: false
   // A known-profiles refresh asked for while one was already running.
   property bool knownRefreshPending: false
@@ -521,6 +521,12 @@ Panel {
     setScannerEnabled(true)
     syncWifiNetworks()
     resetActiveApSignal()
+    // An adapter switch rebinds open options to another adapter's profile
+    // for the same SSID; its metered flag needs a fresh read.
+    if (optionsSsid !== "") {
+      var adapterProfile = profileForSsid(optionsSsid)
+      if (adapterProfile && !(adapterProfile.uuid in meteredByUuid)) queryMetered(optionsSsid)
+    }
   }
 
   // A scan reports its networks one at a time, dozens in a burst, so gather
@@ -586,17 +592,20 @@ Panel {
     if (busy || selectedIndex < 0 || selectedIndex >= wifiNetworks.length) return
     var net = wifiNetworks[selectedIndex]
     if (!net) return
-    // Enter/Space on a focused option operates it instead of the row.
+    // Enter/Space with options open on this row operates the focused
+    // option (or nothing, before one is focused) — never the row itself,
+    // so a stale Forget focus can't delete the profile from under options.
     // A write already in flight owns the switches (their `busy` swallows
     // mouse clicks); keyboard activation respects the same guard.
-    if (optionsSsid === net.ssid && optionsFocusIndex >= 0) {
-      if (optionProc.running) return
-      var optionProfile = profileForSsid(net.ssid)
-      if (optionsFocusIndex === 0 && optionProfile) setAutoconnect(net.ssid, !optionProfile.autoconnect)
-      else if (optionsFocusIndex === 1 && optionProfile) {
-        if (net.ssid in meteredBySsid) setMetered(net.ssid, !(meteredBySsid[net.ssid] === true))
-        else queryMetered(net.ssid)
-      } else if (optionsFocusIndex === 2 && canCopyPasswordFor(net)) copyProfilePassword(net.ssid)
+    if (optionsSsid === net.ssid) {
+      if (optionsFocusIndex >= 0 && !optionProc.running) {
+        var optionProfile = profileForSsid(net.ssid)
+        if (optionsFocusIndex === 0 && optionProfile) setAutoconnect(net.ssid, !optionProfile.autoconnect)
+        else if (optionsFocusIndex === 1 && optionProfile) {
+          if (optionProfile.uuid in meteredByUuid) setMetered(net.ssid, !(meteredByUuid[optionProfile.uuid] === true))
+          else queryMetered(net.ssid)
+        } else if (optionsFocusIndex === 2 && canCopyPasswordFor(net)) copyProfilePassword(net.ssid)
+      }
       return
     }
     if (wifiActionFocused && canForgetNetwork(net)) { forget(net); return }
@@ -633,7 +642,11 @@ Panel {
   // Filled by activeApSignalPoll from nmcli while the connected network has no
   // strength of its own to report.
   property int activeApSignal: -1
-  readonly property bool needsActiveApSignal: kind === "wifi"
+  // Also under a wired-preferred kind: an OWE transition-mode link can be
+  // connected on the device while Quickshell has no connected network row
+  // for it, and the hero Wi-Fi line still needs a signal reading there.
+  readonly property bool needsActiveApSignal: (kind === "wifi"
+      || (kind === "ethernet" && wifiDevice && wifiDevice.connected))
     && !(connectedWifiNetwork && connectedWifiNetwork.signalStrength > 0)
   // Bumped whenever the cached reading stops describing the current link, so
   // an nmcli read still in flight from before cannot write a stale strength.
@@ -701,30 +714,62 @@ Panel {
   // polled source, instead of waiting on the scan timers.
   function refreshWifiNetworks() {
     refreshKnownProfiles()
+    // Metered changes made outside the panel are not in the known-profiles
+    // JSON; force a re-read for the row whose options are open.
+    if (optionsSsid !== "") {
+      var openProfile = profileForSsid(optionsSsid)
+      if (openProfile && (openProfile.uuid in meteredByUuid)) {
+        var cached = {}
+        for (var key in meteredByUuid) if (key !== openProfile.uuid) cached[key] = meteredByUuid[key]
+        meteredByUuid = cached
+      }
+      queryMetered(optionsSsid)
+    }
     startDetailsRead()
-    if (wifiDevice) {
+    if (wifiDevice && !scanProc.running) {
+      // A forced rescan: toggling scannerEnabled only restarts the
+      // backend's normal scan timer, which can skip a fresh scan when
+      // one just finished.
       scanning = true
-      setScannerEnabled(false)
-      scanRestart.start()
+      scanProc.command = ["nmcli", "device", "wifi", "rescan", "ifname", wifiDevice.name]
+      scanProc.running = true
     }
     syncWifiNetworks()
   }
 
   function toggleNetworkOptions(ssid) {
     optionsSsid = optionsSsid === ssid ? "" : ssid
-    if (optionsSsid !== "") queryMetered(ssid)
+    if (optionsSsid !== "") {
+      // Opening options owns Enter for this row; a stale Forget focus
+      // from earlier Right presses must not survive into it.
+      wifiActionFocused = false
+      queryMetered(ssid)
+    }
+  }
+
+  function profileByUuid(uuid) {
+    for (var i = 0; i < knownProfiles.length; i++)
+      if (knownProfiles[i] && knownProfiles[i].uuid === uuid) return knownProfiles[i]
+    return null
   }
 
   function queryMetered(ssid) {
     var profile = profileForSsid(ssid)
-    if (!profile) return
+    if (profile) startMeteredQuery(profile)
+  }
+
+  function startMeteredQuery(profile) {
+    var uuid = profile.uuid
     if (meteredProc.running) {
-      meteredQueuedSsid = ssid
+      var queued = {}
+      for (var key in meteredQueuedUuids) queued[key] = true
+      queued[uuid] = true
+      meteredQueuedUuids = queued
       return
     }
-    meteredProc.pendingSsid = ssid
-    meteredProc.pendingGen = meteredWriteGen[ssid] || 0
-    meteredProc.command = ["nmcli", "-t", "-f", "connection.metered", "connection", "show", "uuid", profile.uuid]
+    meteredProc.pendingUuid = uuid
+    meteredProc.pendingGen = meteredWriteGen[uuid] || 0
+    meteredProc.command = ["nmcli", "-t", "-f", "connection.metered", "connection", "show", "uuid", uuid]
     meteredProc.running = true
   }
 
@@ -737,7 +782,7 @@ Panel {
   function setAutoconnect(ssid, on) {
     var profile = profileForSsid(ssid)
     if (!profile) return
-    optionTargetSsid = ssid
+    optionTargetUuid = profile.uuid
     optionTargetMetered = false
     runOptionCommand(["nmcli", "connection", "modify", "uuid", profile.uuid,
       "connection.autoconnect", on ? "yes" : "no"])
@@ -752,17 +797,14 @@ Panel {
     // generation bump invalidates any read started before this write.
     var gens = {}
     for (var genKey in meteredWriteGen) gens[genKey] = meteredWriteGen[genKey]
-    gens[ssid] = (gens[ssid] || 0) + 1
+    gens[profile.uuid] = (gens[profile.uuid] || 0) + 1
     meteredWriteGen = gens
-    optionTargetSsid = ssid
+    optionTargetUuid = profile.uuid
     optionTargetMetered = true
     runOptionCommand(["nmcli", "connection", "modify", "uuid", profile.uuid,
       "connection.metered", on ? "yes" : "no"])
   }
 
-  // The PSK goes nmcli -> wl-copy inside one shell pipeline and never
-  // enters QML, logs, or the panel. The UUID is regex-checked by
-  // Model.parseKnownProfiles before it can reach the shellQuote.
   // The PSK goes nmcli -> wl-copy inside one shell pipeline and never
   // enters QML, logs, or the panel. --escape no keeps nmcli from
   // backslash-escaping ':' and '\' in the value, --sensitive marks the
@@ -1491,6 +1533,16 @@ Panel {
   }
 
   Process {
+    id: scanProc
+    stdout: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: {
+      root.scanning = false
+      root.syncWifiNetworks()
+    }
+  }
+
+  Process {
     id: knownProc
     command: ["omarchy-network-wifi", "list", "--known", "--json"]
     stdout: StdioCollector {
@@ -1499,7 +1551,10 @@ Panel {
         root.knownProfiles = Model.parseKnownProfiles(text)
         // Options may have been opened before the profiles landed; the
         // metered query needs the profile, so retry it now it exists.
-        if (root.optionsSsid !== "" && !(root.optionsSsid in root.meteredBySsid)) root.queryMetered(root.optionsSsid)
+        if (root.optionsSsid !== "") {
+          var openProfile = root.profileForSsid(root.optionsSsid)
+          if (openProfile && !(openProfile.uuid in root.meteredByUuid)) root.queryMetered(root.optionsSsid)
+        }
       }
     }
     onExited: {
@@ -1512,27 +1567,32 @@ Panel {
 
   Process {
     id: meteredProc
-    property string pendingSsid: ""
+    property string pendingUuid: ""
     property int pendingGen: 0
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var ssid = meteredProc.pendingSsid
-        var stale = (root.meteredWriteGen[ssid] || 0) !== meteredProc.pendingGen
+        var uuid = meteredProc.pendingUuid
+        var stale = (root.meteredWriteGen[uuid] || 0) !== meteredProc.pendingGen
         if (!stale) {
           var next = {}
-          for (var key in root.meteredBySsid) next[key] = root.meteredBySsid[key]
-          next[ssid] = Model.parseMetered(text)
-          root.meteredBySsid = next
+          for (var key in root.meteredByUuid) next[key] = root.meteredByUuid[key]
+          next[uuid] = Model.parseMetered(text)
+          root.meteredByUuid = next
         }
         // A queued or invalidated read re-runs now, so the switch always
         // settles on the value read after the last write.
-        if (root.meteredQueuedSsid !== "") {
-          var queued = root.meteredQueuedSsid
-          root.meteredQueuedSsid = ""
-          root.queryMetered(queued)
+        var queuedUuid = ""
+        for (var queuedKey in root.meteredQueuedUuids) { queuedUuid = queuedKey; break }
+        if (queuedUuid !== "") {
+          var drained = {}
+          for (var drainKey in root.meteredQueuedUuids) if (drainKey !== queuedUuid) drained[drainKey] = true
+          root.meteredQueuedUuids = drained
+          var queuedProfile = root.profileByUuid(queuedUuid)
+          if (queuedProfile) root.startMeteredQuery(queuedProfile)
         } else if (stale) {
-          root.queryMetered(ssid)
+          var staleProfile = root.profileByUuid(uuid)
+          if (staleProfile) root.startMeteredQuery(staleProfile)
         }
       }
     }
@@ -1547,14 +1607,15 @@ Panel {
     stdout: StdioCollector { waitForEnd: true }
     onExited: {
       root.refreshKnownProfiles()
-      if (root.optionTargetMetered && root.optionTargetSsid !== "") {
-        var ssid = root.optionTargetSsid
-        root.optionTargetSsid = ""
+      if (root.optionTargetMetered && root.optionTargetUuid !== "") {
+        var uuid = root.optionTargetUuid
+        root.optionTargetUuid = ""
         root.optionTargetMetered = false
         var cached = {}
-        for (var key in root.meteredBySsid) if (key !== ssid) cached[key] = root.meteredBySsid[key]
-        root.meteredBySsid = cached
-        root.queryMetered(ssid)
+        for (var key in root.meteredByUuid) if (key !== uuid) cached[key] = root.meteredByUuid[key]
+        root.meteredByUuid = cached
+        var profile = root.profileByUuid(uuid)
+        if (profile) root.startMeteredQuery(profile)
       }
     }
   }
@@ -2017,13 +2078,17 @@ Panel {
           // While wired is the preferred kind, a connected Wi-Fi link is
           // otherwise invisible in the hero. Keep its essentials here.
           Text {
-            visible: root.kind === "ethernet" && !!root.connectedWifiNetwork
+            visible: root.kind === "ethernet"
+              && (!!root.connectedWifiNetwork || (root.wifiDevice && root.wifiDevice.connected))
             width: parent.width
             textFormat: Text.PlainText
             readonly property string wifiLine: {
-              if (!root.connectedWifiNetwork) return ""
-              var parts = [Commons.I18n.t("network.wifi"), root.connectedWifiNetwork.name || ""]
-              var strength = Model.connectedSignalStrength(root.connectedWifiNetwork.signalStrength, root.activeApSignal)
+              if (!root.connectedWifiNetwork && !(root.wifiDevice && root.wifiDevice.connected)) return ""
+              var ssid = root.connectedWifiNetwork && root.connectedWifiNetwork.name
+                ? root.connectedWifiNetwork.name : Commons.I18n.t("network.hidden")
+              var parts = [Commons.I18n.t("network.wifi"), ssid]
+              var strength = Model.connectedSignalStrength(
+                root.connectedWifiNetwork ? root.connectedWifiNetwork.signalStrength : 0, root.activeApSignal)
               if (strength > 0) parts.push(Commons.I18n.formatNumber(strength) + "%")
               return parts.filter(function(part) { return part !== "" }).join(" · ")
             }
@@ -2635,9 +2700,7 @@ Panel {
           enabled: !root.busy
           onHovered: function(isHovered) {
             if (!isHovered) return
-            root.cursorActive = true
-            root.focusSection = "wifi"
-            root.selectedIndex = row.index
+            root.hoverWifiRow(row.index, false)
           }
           onClicked: if (row.net) root.toggleNetworkOptions(row.net.ssid)
         }
@@ -2939,9 +3002,9 @@ Panel {
 
           ToggleSwitch {
             anchors.verticalCenter: parent.verticalCenter
-            checked: root.meteredBySsid[row.net ? row.net.ssid : ""] === true
+            checked: row.profile ? root.meteredByUuid[row.profile.uuid] === true : false
             busy: root.busy || optionProc.running
-            enabled: !!row.profile && row.net && (row.net.ssid in root.meteredBySsid)
+            enabled: !!row.profile && (row.profile.uuid in root.meteredByUuid)
             hasCursor: row.optionsOpen && row.isSelected && root.optionsFocusIndex === 1
             foreground: root.bar.foreground
             onToggled: if (row.net) root.setMetered(row.net.ssid, !checked)
