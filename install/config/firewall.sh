@@ -1,5 +1,6 @@
 FIREWALL_RULES_VERSION="1"
 FIREWALL_STAMP="${OMARCHY_FIREWALL_STAMP:-/var/lib/omarchy/firewall-rules-version}"
+UFW_SYSCTL="${OMARCHY_UFW_SYSCTL:-/etc/ufw/sysctl.conf}"
 
 # Turn on Docker protections. ufw-docker refuses to install its after.rules
 # block unless UFW is already active, but during ISO finalization the target
@@ -64,4 +65,13 @@ if [[ ${OMARCHY_FIREWALL_RULES_ONLY:-0} != "1" ]]; then
   # system instead of mutating the live install session's firewall.
   sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
   systemctl enable ufw
+fi
+
+# UFW's stock strict rp_filter=1 overrides systemd-sysctl's loose default
+# (50-default.conf: default=2, *=2, all left at kernel default 0), breaking
+# network namespaces and VPN interfaces that set rp_filter=0. Comment out only
+# the exact stock lines so systemd-sysctl stays authoritative.
+if [[ -f $UFW_SYSCTL && ! -L $UFW_SYSCTL ]] && ! mountpoint -q "$UFW_SYSCTL" &&
+  grep -qxE 'net/ipv4/conf/(default|all)/rp_filter=1' "$UFW_SYSCTL"; then
+  sed -i -E 's@^net/ipv4/conf/(default|all)/rp_filter=1$@#&@' "$UFW_SYSCTL"
 fi
