@@ -6,8 +6,14 @@ The shell is the notification daemon: `shell/plugins/notifications/Service.qml` 
 
 | File | Role |
 |---|---|
-| `Service.qml` | The daemon: admission, quiet rules, the scene clock, click routing, IPC, one layer surface per output |
+| `Service.qml` | The daemon: `NotificationServer`, admission, quiet/dedup rules, departure, actions, click activation, and IPC |
+| `NotificationSurface.qml` | Per-output `WlrLayer.Overlay` surface, pointer hover hit-testing, keyboard focus capture, and `Toast` repeater |
+| `SceneClock.qml` | Shared deck animation clock, layout evaluation, and deferred card-size flushing |
+| `StateStore.qml` | Startup state-directory preparation and debounced `FileView` persistence for `live.json`, `history.json`, and `quiet.json` |
+| `KeyboardController.qml` | On-demand keyboard navigation mode, reachability checks, and idle timeout |
+| `ClipboardHelper.qml` | Sensitive clipboard copy (`wl-copy --sensitive`), 60s auto-clear, and post-copy card dismissal for verification codes |
 | `Toast.qml`, `DeedButton.qml` | One card and its buttons; a card is positioned by the service and animates nothing itself |
+| `Routing.js` | Pure window matching (by PID, source, browser tab title, urgent address), focus dispatch formatting, and fullscreen detection |
 | `Store.js` | Notification snapshots, normalisation, what a stored row keeps, the stored file formats, restore |
 | `Markup.js` | Safe body markup, source lifting (`web:app.slack.com`), one-line previews |
 | `Detect.js` | Verification codes and links |

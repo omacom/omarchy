@@ -4,7 +4,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), vm = requ
 const { URL } = require('node:url')
 const load = require('./loader.cjs')
 const S = load('Security'), M = load('Markup'), D = load('Detect'), Store = load('Store')
-const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons')
+const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons'), Routing = load('Routing')
 const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
 
 function newNotificationDesktop() {
@@ -373,6 +373,9 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
 
 // --------------------------------------------------- Service.qml functions
 const source = fs.readFileSync(load.dir + '/Service.qml', 'utf8')
+const stateStoreSource = fs.readFileSync(load.dir + '/StateStore.qml', 'utf8')
+const keyboardSource = fs.readFileSync(load.dir + '/KeyboardController.qml', 'utf8')
+const sceneClockSource = fs.readFileSync(load.dir + '/SceneClock.qml', 'utf8')
 // One QML function by name: its own line when that balances,
 // else up to the closing brace at its indent. QML return types are dropped.
 function fn(name, code = source) {
@@ -387,10 +390,13 @@ function fn(name, code = source) {
   }
   return text.replace(/^( *function \w+\([^)]*\))\s*:\s*\w+/, '$1')
 }
-function runIn(scope, ...names) {
+function runInFrom(code, scope, ...names) {
   vm.createContext(scope)
-  vm.runInContext(names.map(name => fn(name)).join('\n'), scope)
+  vm.runInContext(names.map(name => fn(name, code)).join('\n'), scope)
   return scope
+}
+function runIn(scope, ...names) {
+  return runInFrom(source, scope, ...names)
 }
 
 for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending through a reload or an overlapping write.
@@ -399,10 +405,10 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   let cached = '[]\n'
   let canWrite = false
   let reloadPending = false
-  const fileView = source.match(/^    id: historyFile\n[^]*?^  }/m)[0]
+  const fileView = stateStoreSource.match(/^    id: historyFile\n[^]*?^  }/m)[0]
   const failed = fileView.match(/^    onSaveFailed: (.*)$/m)
-  const methods = ['flushFile', 'storeSaveFailed', 'storeRead', 'storeResumed'].filter(name => source.includes('function ' + name + '('))
-  const s = runIn({
+  const methods = ['flushFile', 'storeSaveFailed', 'storeRead', 'storeResumed'].filter(name => stateStoreSource.includes('function ' + name + '('))
+  const s = runInFrom(stateStoreSource, {
     Store, historyEntries, historyLoaded: true, unsaved: { history: true }, storeReloads: {},
     console: { warn: message => warnings.push(message) },
     text: () => cached,
@@ -416,7 +422,8 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
       reload() { reloadPending = true }
     }
   }, 'flushStore', 'saveSoon', 'loadHistory', ...methods)
-  s.service = s
+  s.store = s
+  s.host = s
   s.flushStore()
   if (failed) vm.runInContext('(' + failed[1] + ')(1)', s)
 
@@ -470,7 +477,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 }
 
 { // Hostile compositor metadata must not become Lua; only a hex address dispatches.
-  const calls = [], s = runIn({ Hyprland: { dispatch: x => calls.push(x) } }, 'focusWindow')
+  const calls = [], s = runIn({ Routing, Hyprland: { dispatch: x => calls.push(x) } }, 'focusWindow')
   s.focusWindow({ wmClass: 'x\\"}); os.execute("bad") --' })
   s.focusWindow({ address: '0x123);bad()', wmClass: 'x' })
   assert.equal(calls.length, 0)
@@ -482,7 +489,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   // The decoy was focused last, so it would win any match it wrongly made.
   const windows = ['telegram-desktop-notes', 'org.telegram.desktop', 'brave-browser', 'desktop']
     .map((c, i) => ({ lastIpcObject: { class: c, title: '', address: '0x' + (i + 1), pid: 0, focusHistoryID: i } }))
-  const s = runIn({ Hyprland: { toplevels: { values: windows } } }, 'openWindows', 'mostRecent', 'windowsForSource', 'windowForSource')
+  const s = runIn({ Routing, Hyprland: { toplevels: { values: windows } } }, 'openWindows', 'windowsForSource', 'windowForSource')
   const at = name => (s.windowForSource(name) || {}).wmClass
   assert.equal(at('Telegram Desktop'), 'org.telegram.desktop')
   assert.equal(at('Brave Browser'), 'brave-browser')
@@ -495,7 +502,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   const windows = ['google-chrome', 'signal']
     .map((c, i) => ({ lastIpcObject: { class: c, title: '', address: '0x' + (i + 10).toString(16), pid: 0, focusHistoryID: i } }))
   const calls = []
-  const s = runIn({ Hyprland: { toplevels: { values: windows }, dispatch: x => calls.push(x) },
+  const s = runIn({ Routing, Hyprland: { toplevels: { values: windows }, dispatch: x => calls.push(x) },
     raiseUntil: Date.now() + 3000, raiseFor: { pid: 0, source: '', app: 'Google Chrome' } },
     'openWindows', 'windowsForSource', 'focusWindow', 'raiseUrgent')
   s.raiseUrgent('b')
@@ -510,9 +517,9 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
-  'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'actionsOf', 'senderActions', 'dismissOne',
+  'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow']
+const storeFunctions = ['storePut', 'storeClose', 'storeDrop', 'storeRecord', 'currentHistory', 'saveSoon', 'loadLive']
 
 // The service's own display times, so the tests hold what the shell uses.
 const durations = Object.fromEntries(['lowDuration', 'normalDuration', 'maxDuration'].map(name =>
@@ -542,7 +549,7 @@ function newCapacityScope() {
     },
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
     ...durations,
-    Security: S, Delivery, Store, Markup: M,
+    Security: S, Delivery, Store, Markup: M, Routing,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     Qt: { callLater: f => later.push(f),
       md5: value => require('node:crypto').createHash('md5').update(value).digest('hex') },
@@ -551,9 +558,15 @@ function newCapacityScope() {
     holding: () => s.pointerHolding === true,
     snapshot: () => ({}), deckHeight: 0, retarget: () => {}, land: () => {}, layout: { placements: {} }, layoutWith: () => ({ placements: {} }),
   }
-  // Bare QML properties and service-qualified accesses are the same object.
+  // Bare QML properties and service/host-qualified accesses are the same object.
   s.service = s
+  s.host = s
+  s.store = s
+  s.clock = s
+  s.controller = s
+  s.toastsModel = toasts
   runIn(s, ...capacityFunctions)
+  runInFrom(stateStoreSource, s, ...storeFunctions)
   s.drainCallLater = () => { while (later.length) later.shift()() }
   // Each fake says something of its own: word for word the same, two arriving
   // together would be one card.
@@ -1017,7 +1030,8 @@ for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from
   s.admit(other, ...[1, 2, 3, 4, 5].map(id => s.fakeNotification(id, 'Card ' + id)))
   Object.assign(s, { Layout, gap: 6, atBottom: false, marginsFor: () => ({ top: 10, right: 10 }),
     Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, keyboardMode: true, keyboardRejected: {} })
-  runIn(s, 'layoutWith', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
+  runInFrom(sceneClockSource, s, 'layoutWith')
+  runInFrom(keyboardSource, s, 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
   for (const row of s.toasts.rows) s.heights[row.key] = 100
   Object.defineProperty(s, 'layout', { get: () => s.layoutWith(true, s.openDeck) })
   s.selectCard = key => { s.keyboardKey = key; s.openDeck = Layout.groupKeyFor(s.toasts.get(s.rowIndexFor(key))) }
@@ -1624,7 +1638,7 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
     settled() {},
     keepSelectionInReach() {},
   })
-  runIn(s, 'at', 'layoutWith', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes')
+  runInFrom(sceneClockSource, s, 'at', 'layoutWith', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes')
   let notifyingPlacements = false, reentrantReads = 0, rev = 0, retargetCalls = 0
   const baseRetarget = s.retarget
   s.retarget = function(...args) { retargetCalls++; return baseRetarget.apply(this, args) }
@@ -1731,7 +1745,7 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
 { // Ending a hover during dismissal still supplies the size if the card comes back.
   const s = newCapacityScope()
   Object.assign(s, { expanded: false, jumpedSinceMove: false, sceneRun: { running: false } })
-  runIn(s, 'queueSize', 'flushSizes', 'applySizes')
+  runInFrom(sceneClockSource, s, 'queueSize', 'flushSizes', 'applySizes')
   const note = s.fakeNotification(1, 'Compact toast')
   note.body = ''
   note.actions = []

@@ -18,6 +18,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 service="$ROOT/shell/plugins/notifications/Service.qml"
+state_store="$ROOT/shell/plugins/notifications/StateStore.qml"
+surface="$ROOT/shell/plugins/notifications/NotificationSurface.qml"
 
 # The startup step that makes the state directory, run as the service runs
 # it, on a scratch HOME. It must keep the current files, replace a symlinked
@@ -27,7 +29,7 @@ prepare=$(node -e '
   const source = require("node:fs").readFileSync(process.argv[1], "utf8")
   const m = source.match(/id: storePrepare\s+command: \["bash", "-c",([^]*?),\s*"omarchy-notifications-state"/)
   process.stdout.write(require("node:vm").runInNewContext(m[1]))
-' "$service")
+' "$state_store")
 state="$tmp/.local/state/omarchy/notifications"
 mkdir -p "$state" "$tmp/outside"
 touch "$tmp/outside/keep.json"
@@ -64,9 +66,9 @@ pass "every notifications IPC method callers use is declared"
 layers=$(node -e '
   const source = require("node:fs").readFileSync(process.argv[1], "utf8")
   const expr = source.match(/id: surface\n[^]*?WlrLayershell\.layer: (.+(?:\n\s+\?.+)?)/)[1]
-  const layer = shell => require("node:vm").runInNewContext(expr, { service: { shell }, WlrLayer: { Top: "Top", Overlay: "Overlay" } })
+  const layer = shell => require("node:vm").runInNewContext(expr, { host: { shell }, WlrLayer: { Top: "Top", Overlay: "Overlay" } })
   console.log([{ bootIntro: { startupPending: true } }, { bootIntro: { startupPending: false } }, {}, null].map(layer).join(" "))
-' "$service")
+' "$surface")
 [[ $layers == "Top Overlay Overlay Overlay" ]] || fail "notifications sit below the boot startup cover until reveal finishes" "$layers"
 pass "notifications sit below the boot startup cover until reveal finishes"
 
