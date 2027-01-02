@@ -84,8 +84,7 @@ Cloning `omarchy.clock`, for example, creates and switches to
 `~/.config/omarchy/plugins/<username>.clock/` (e.g. `dhh.clock`), names it
 `My Clock`, and preserves the built-in IPC identity so existing shortcuts keep
 working. The username prefix keeps a shared clone from colliding with anyone
-else's. Saving files in any installed plugin reloads its code automatically,
-and removing an active clone switches back to its built-in source.
+else's. Saving files in any installed plugin reloads its code automatically. Removing an active clone normally switches back to its built-in source. Full bars also use the selection history below.
 
 For a bar widget, on and off means its place in the bar. Everything else is
 loaded by default when it is built in, so `shell.json` records only the
@@ -93,6 +92,8 @@ deviation: a third-party plugin you added under `plugins[]`, a built-in you
 switched off under `disabledPlugins[]`. A full bar has no off state: enabling
 one replaces the active bar, and it is therefore never offered under Disable.
 Bar widgets may set `barWidget.defaultSection` to `left`, `centerBegin`, `centerEnd`, `tray`, or `right`; widgets that omit it default to `centerEnd`, beside the center box rather than in it. A manifest's `center` means beside the clock and lands in `centerEnd` too, so a new widget never pushes the clock off center.
+
+Switching full bars remembers the previous selection in `bar.previousId`. Disabling or removing the selected bar restores the previous bar if it is still available and clears the history. With no previous bar available, a clone falls back to its source and other bars fall back to the built-in bar.
 
 Plugins run as **unsandboxed code** inside `omarchy-shell`. Adding warns you before cloning, plugins land disabled so you can review the code before `omarchy plugin enable`, and updates show a diff before touching anything. Commands confirm in a terminal even when given arguments; without one they refuse rather than guess. Add `--yes` to skip every prompt (the path for scripts and agents). `omarchy plugin add` also takes `omarchy plugin enable`'s placement flags (`--section`, `--index`, `--before`, `--after`): one implies `--enable` and is checked before cloning, so a script installs a widget straight into, say, the tray in one call. The scoped interfaces remove direct access to authentication services and avoid handing generic cross-plugin service factories to replacement bars, but visual plugins can still traverse ordinary objects in their shared QML scene. Plugin code also has the same user-level file and process access as the shell.
 
