@@ -22,5 +22,9 @@
   "en-CA": {
     "name": "English (Canada)",
     "locale": "en_CA.UTF-8"
+  },
+  "es-ES": {
+    "name": "Español (España)",
+    "locale": "es_ES.UTF-8"
   }
 }
