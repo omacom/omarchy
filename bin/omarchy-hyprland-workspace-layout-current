@@ -15,19 +15,48 @@ else
   read -r WORKSPACE_ID TILED_LAYOUT < <(hyprctl activeworkspace -j | jq -r '"\(.id) \(.tiledLayout // "")"')
 fi
 
+# Named and special workspaces report a negative id, and the modes leave them
+# alone: floating_workspace() in workspace-modes.lua excludes them, so no saved
+# mode or default reaches their windows, which keep the state they arrived
+# with. Hyprland's own tiled layout is the only truthful answer for one.
+if [[ ! $WORKSPACE_ID =~ ^[1-9][0-9]*$ ]]; then
+  echo "${TILED_LAYOUT:-dwindle}"
+  exit 0
+fi
+
 MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 
 # Hyprland only reports the tiled layout, and floating is not one, so the mode is
 # read back from the file omarchy-hyprland-workspace-layout-toggle wrote. Files
 # saved before floating existed name no mode, and a workspace without a mode of
 # its own follows the default layout.
-if [[ $WORKSPACE_ID =~ ^[0-9]+$ ]] && (( WORKSPACE_ID >= 1 )); then
-  MODE=$(sed -n 's/.*mode = "\([a-z]*\)".*/\1/p' "$MODES_DIR/$WORKSPACE_ID.lua" 2>/dev/null)
+MODE=$(sed -n 's/.*mode = "\([a-z]*\)".*/\1/p' "$MODES_DIR/$WORKSPACE_ID.lua" 2>/dev/null)
 
-  if [[ -z $MODE && -f $MODES_DIR/default.lua ]]; then
-    MODE=$(omarchy-hyprland-workspace-layout-default)
-  fi
+if [[ -n $MODE ]] && omarchy-hyprland-workspace-layout-enabled "$MODE"; then
+  echo "$MODE"
+  exit 0
 fi
 
-MODE=${MODE:-$TILED_LAYOUT}
+if [[ -f $MODES_DIR/default.lua ]]; then
+  echo "$(omarchy-hyprland-workspace-layout-default)"
+  exit 0
+fi
+
+# Floating leaves Hyprland's last tiled layout in place. When floating is the
+# default and the workspace has no saved mode of its own, that is its mode.
+if [[ -z $MODE ]] && [[ $(omarchy-hyprland-workspace-layout-default) == "floating" ]]; then
+  echo "floating"
+  exit 0
+fi
+
+if [[ -n $MODE ]] && omarchy-hyprland-workspace-layout-enabled "$MODE"; then
+  echo "$MODE"
+  exit 0
+fi
+
+if ! omarchy-hyprland-workspace-layout-enabled "$TILED_LAYOUT"; then
+  TILED_LAYOUT=$(omarchy-hyprland-workspace-layout-default)
+fi
+
+MODE=${TILED_LAYOUT:-dwindle}
 echo "${MODE:-dwindle}"
