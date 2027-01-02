@@ -86,11 +86,12 @@ function saveToTemp(name: string, data: Buffer | string): string {
 
 // A name for a saved download, kept well under the 255-byte filename limit
 // however long the URL's last segment is.
-function fileNameFor(url: URL, contentType: string): string {
+export function fileNameFor(url: URL, contentType: string): string {
   const base = path.basename(url.pathname).replace(/[^\w.-]+/g, "_");
-  const known = base.includes(".") ? path.extname(base).slice(1, 17) : "";
-  const extension = known || contentType.split("/")[1]?.split(/[+;]/)[0]?.slice(0, 16) || "bin";
-  const stem = (known ? base.slice(0, -known.length - 1) : base).slice(0, 100) || "download";
+  const { name, ext } = path.parse(base);
+  const stem = name.replace(/^\.+/, "").slice(0, 100) || "download";
+  const subtype = contentType.split("/")[1]?.split(/[+;]/)[0] ?? "";
+  const extension = (ext.slice(1) || subtype).replace(/[^\w-]+/g, "").slice(0, 16) || "bin";
   return `${stem}.${extension}`;
 }
 
