@@ -51,8 +51,16 @@ runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}"
 display_socket=${WAYLAND_DISPLAY:-}
 [[ $display_socket == /* ]] || display_socket="$runtime_dir/$display_socket"
 if [[ -z ${WAYLAND_DISPLAY:-} || ! -e $display_socket ]]; then
-  socket=$(ls -t "$runtime_dir"/wayland-[0-9]* 2>/dev/null | grep -v '\.lock$' | head -n1)
-  [[ -n $socket ]] && export WAYLAND_DISPLAY=${socket##*/}
+  # A streaming or nested compositor may have opened a newer Wayland socket.
+  # Use the caller's Hyprland instance when known, otherwise the newest one.
+  display=$(hyprctl instances -j 2>/dev/null | jq -r --arg instance "${HYPRLAND_INSTANCE_SIGNATURE:-}" '
+    (first(.[] | select(.instance == $instance)) // max_by(.time)) | .wl_socket // empty' 2>/dev/null)
+  if [[ -n $display && -S $runtime_dir/$display ]]; then
+    export WAYLAND_DISPLAY=$display
+  else
+    socket=$(ls -t "$runtime_dir"/wayland-[0-9]* 2>/dev/null | grep -v '\.lock$' | head -n1)
+    [[ -n $socket ]] && export WAYLAND_DISPLAY=${socket##*/}
+  fi
 fi
 
 if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
