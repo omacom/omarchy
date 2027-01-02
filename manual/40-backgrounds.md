@@ -14,6 +14,10 @@ Adding your own to a theme that had none replaces the drawn logo background.
 
 You can find a huge collection of cool curated backgrounds in [dharmx/walls](https://github.com/dharmx/walls).
 
+## Sizes for different monitors
+
+A still background can have alternatives for different monitor shapes and resolutions. Keep the default image in the background folder (for example, `design.webp`) and put alternatives directly in a sibling folder named without the extension (`design/`). Only the default appears in the picker; each monitor automatically chooses its best-fitting image. The lock screen continues to use the default. See [Background sizes](43-making-your-own-theme.md#background-sizes) for an example and supported formats.
+
 ## Video backgrounds
 
 Backgrounds can be videos as well as stills. Drop an `mp4`, `m4v`, `mov`, `webm`, `mkv`, or `avi` file in the same folder and it appears alongside the images.
