@@ -641,7 +641,12 @@ finalize_recording() {
     #
     # loudnorm declares 192 kHz output, so without -ar the AAC encoder writes
     # 96 kHz from a 48 kHz recording.
-    args+=(-ar 48000 -af "volume=enable='lt(t,0.4)':volume=0,afade=t=in:st=0.4:d=0.05,loudnorm=I=-14:TP=-1.5:LRA=11")
+
+    # Let loudnorm flush its three-second lookahead on silence (#15443). The muted
+    # original sets the audio length so neither stream cuts the other short.
+    args+=(-ar 48000 -af "volume=enable='lt(t,0.4)':volume=0,afade=t=in:st=0.4:d=0.05,asplit[clock][audio];
+      [audio]apad=pad_dur=3,loudnorm=I=-14:TP=-1.5:LRA=11[normalized];
+      [clock][normalized]amix=duration=first:weights='0 1'")
   fi
 
   local processed="${latest%.mp4}-processed.mp4"
