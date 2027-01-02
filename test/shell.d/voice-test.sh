@@ -1021,7 +1021,8 @@ with (
     assert PipeWireAEC(state_dir=Path(temp)).start()
     started = [call.args[0] for call in commands.mock_calls if call.args]
     assert [command[0] for command in started] == ["pw-metadata"] + ["pw-play"] * settles + ["pipewire"], (allowed, started)
-  assert started[1][1:5] == ["--target", "speakers", "--rate", "48000"] and not any(run.call_args.kwargs["input"])
+  assert started[1][1:5] == ["--target", "speakers", "--rate", "48000"]
+  assert run.call_args.kwargs["input"] == bytes(48000 * 2 // 20), "0.05 s of silence"
 
 # --- Full-duplex engine: barge-in preserves full spoken utterance + cancels cleanly ---
 loud = struct.pack("<512h", *([8000] * 512))
