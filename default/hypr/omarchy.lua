@@ -13,6 +13,7 @@ end
 require("default.hypr.wide-gamut")
 require("default.hypr.monitors")
 require("default.hypr.monitor-workspaces")
+require("default.hypr.minimized-windows")
 -- Without the default bindings it still has what the menu bar and scripts call.
 require("default.hypr.bindings.clipboard")
 if _G.omarchy_default_bindings ~= false then

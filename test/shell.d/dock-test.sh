@@ -529,6 +529,62 @@ grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "addr
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize remembers only the workspace the window is leaving"
 
+cat >"$mock_bin/hyprctl" <<'STUB'
+#!/bin/bash
+case "$1" in
+  activewindow) printf '{"address":"0xabc","workspace":{"name":"special:minimized"}}\n' ;;
+  clients) printf '[{"address":"0xdef","workspace":{"id":5}}]\n' ;;
+  dispatch) echo "$2" >>"${0%/*}/../hyprctl.log" ;;
+  eval)
+    lua - "$2" >>"${0%/*}/../hyprctl.log" <<'LUA'
+local left = { name = "left" }
+local right = { name = "right", active_special_workspace = { name = "special:minimized" } }
+local initial = os.getenv("STORE_FOCUSED") and right or left
+local focused, no_warps = initial, false
+hl = {
+  get_active_monitor = function() return focused end,
+  get_monitors = function() return { left, right } end,
+  get_config = function() return no_warps end,
+  config = function(options) no_warps = options.cursor.no_warps end,
+  dispatch = function(action) action() end,
+  dsp = {
+    focus = function(target)
+      return function()
+        assert(no_warps, "focus would warp the pointer")
+        if target.workspace then
+          assert(target.workspace == "5")
+          print("focused workspace 5")
+        else
+          focused = target.monitor == left.name and left or right
+        end
+      end
+    end,
+    workspace = { toggle_special = function(name)
+      return function()
+        assert(name == "minimized" and focused == right)
+        right.active_special_workspace = nil
+      end
+    end },
+  },
+}
+assert(load(arg[1]))()
+assert(focused == initial and not no_warps and not right.active_special_workspace)
+print("closed the store")
+LUA
+    ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+STORE_FOCUSED=1 minimize && [[ $(cat "$TMPDIR/hyprctl.log") == "closed the store" ]] ||
+  fail "minimizing from the visible store hides it without moving the window"
+: >"$TMPDIR/hyprctl.log"
+minimize 0xdef &&
+  grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'focused workspace 5' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'closed the store' "$TMPDIR/hyprctl.log" ||
+  fail "minimizing a regular window hides the store on the other monitor" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimize hides a visible store and preserves monitor focus"
+
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
