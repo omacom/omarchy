@@ -655,7 +655,8 @@ QtObject {
         var validated = validateManifest(manifest, source + "/manifest.json")
         if (validated) {
           if (kind === "firstparty") firstParty[validated.id] = validated
-          else thirdParty[validated.id] = validated
+          else Object.defineProperty(thirdParty, validated.id,
+            { value: validated, enumerable: true, configurable: true, writable: true })
         }
       } catch (e) {
         console.warn("PluginRegistry: bad manifest at " + source + ": " + e)
@@ -670,12 +671,14 @@ QtObject {
     // `omarchy.*` namespace is reserved for built-ins, including bar widgets
     // registered outside the manifest-based plugin registry.
     for (var tk in thirdParty) {
-      if (firstParty[tk] || String(tk).indexOf("omarchy.") === 0) {
+      if (Object.prototype.hasOwnProperty.call(firstParty, tk)
+          || String(tk).indexOf("omarchy.") === 0) {
         console.warn("PluginRegistry: plugin " + tk
           + " rejected: id is reserved for first-party Omarchy plugins")
         continue
       }
-      merged[tk] = thirdParty[tk]
+      Object.defineProperty(merged, tk,
+        { value: thirdParty[tk], enumerable: true, configurable: true, writable: true })
     }
 
     installedPlugins = merged
