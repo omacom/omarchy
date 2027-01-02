@@ -30,6 +30,18 @@ class InputMethodTest(unittest.TestCase):
     setup.defaults(self.config)
     self.assertEqual(pinyin.read_text(), "FirstRun=False\nCloudPinyinEnabled=True\nPageSize=7\n")
 
+  def test_waylandim_defaults_keep_one_virtual_keyboard(self):
+    setup.defaults(self.config, fresh=True)
+    waylandim = setup.values((self.config / "fcitx5/conf/waylandim.conf").read_text())
+    self.assertEqual(waylandim["PersistentVirtualKeyboard"], "True")
+
+  def test_existing_waylandim_choice_is_preserved(self):
+    waylandim = self.config / "fcitx5/conf/waylandim.conf"
+    waylandim.parent.mkdir(parents=True)
+    waylandim.write_text("PersistentVirtualKeyboard=False\n")
+    setup.defaults(self.config)
+    self.assertEqual(waylandim.read_text(), "PersistentVirtualKeyboard=False\n")
+
   def setUp(self):
     self.temporary = tempfile.TemporaryDirectory()
     self.addCleanup(self.temporary.cleanup)
