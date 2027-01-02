@@ -125,8 +125,14 @@ radio_is_verified() {
     iwlwifi:0x8086:0x51f1 | \
     iwlwifi:0x8086:0x54f0 | \
     iwlwifi:0x8086:0x7a70 | \
-    iwlwifi:0x8086:0x7af0 | \
     iwlwifi:0x8086:0x7e40)
+      return 0
+      ;;
+
+    # Alder Lake CNVi also pairs with AX203, which can stall downloads on Wi-Fi 6 with power save on.
+    iwlwifi:0x8086:0x7af0)
+      [[ -r $dev_dir/subsystem_vendor && -r $dev_dir/subsystem_device ]] || return 1
+      [[ $(<"$dev_dir/subsystem_vendor"):$(<"$dev_dir/subsystem_device") != "0x8086:0x0274" ]] || return 1
       return 0
       ;;
 

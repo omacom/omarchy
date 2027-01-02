@@ -141,15 +141,21 @@ add_wifi_iface "$case_dir" wlp_mtk mt7925e 0x14c3 0x7925 phy10
 add_wifi_iface "$case_dir" wlan_bcm4388 brcmfmac 0x14e4 0x4434 phy11
 add_wifi_iface "$case_dir" wlan_bcm4387 brcmfmac 0x14e4 0x4433 phy12
 add_wifi_iface "$case_dir" wlan_bcm4378 brcmfmac 0x14e4 0x4425 phy13
+add_wifi_iface "$case_dir" wlp_ax201 iwlwifi 0x8086 0x7af0 phy14
+add_wifi_iface "$case_dir" wlp_ax203 iwlwifi 0x8086 0x7af0 phy15
+printf '0x8086\n' >"$case_dir/pci/wlp_ax201/subsystem_vendor"
+printf '0x0070\n' >"$case_dir/pci/wlp_ax201/subsystem_device"
+printf '0x8086\n' >"$case_dir/pci/wlp_ax203/subsystem_vendor"
+printf '0x0274\n' >"$case_dir/pci/wlp_ax203/subsystem_device"
 printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy1"
 printf 'HE Iftypes: managed\nEHT Iftypes: managed\n' >"$case_dir/phy/phy2"
 
 run_wifi_ps "$case_dir" auto
-for expected_iface in wlp_mtl wlp_arl_ax211 wlp_ax210 wlp_wcn6855 wlan_bcm4388; do
+for expected_iface in wlp_mtl wlp_arl_ax211 wlp_ax201 wlp_ax210 wlp_wcn6855 wlan_bcm4388; do
   grep -qxF "dev $expected_iface set power_save on" "$iw_log" ||
     fail "verified radio $expected_iface enables power save on battery" "$(<"$iw_log")"
 done
-for blocked_iface in wlp_arl_be201 wlp_be200 wlp_be211 wlp_qcc2072 wlp_wcn7850 wlp_rtw wlp_mtk wlan_bcm4387 wlan_bcm4378; do
+for blocked_iface in wlp_arl_be201 wlp_ax203 wlp_be200 wlp_be211 wlp_qcc2072 wlp_wcn7850 wlp_rtw wlp_mtk wlan_bcm4387 wlan_bcm4378; do
   grep -qxF "dev $blocked_iface set power_save off" "$iw_log" ||
     fail "unverified/Wi-Fi 7 radio $blocked_iface must be forced off in auto mode" "$(<"$iw_log")"
 done
