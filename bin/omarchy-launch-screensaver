@@ -3,7 +3,8 @@
 # omarchy:summary=Launch the Omarchy screensaver on every display.
 # omarchy:args=[force] [options]
 
-native=/usr/lib/omarchy-screensaver/omarchy-screensaver
+native="${OMARCHY_SCREENSAVER_BIN:-/usr/lib/omarchy-screensaver/omarchy-screensaver}"
+lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-screensaver.lock"
 screensaver=$(omarchy-screensaver-current)
 
 # A theme with a screensaver of its own shows that, and the pick is back with the next.
@@ -13,15 +14,55 @@ screensaver=$(omarchy-screensaver-current)
 options=("$@")
 [[ ${1:-} == "force" ]] && options=("${@:2}")
 
+restore_cursor() {
+  local owner
+  # The native overlay records its PID in this lock. Hold it through recovery so a new overlay cannot start hiding the cursor.
+  read -r owner <&9 && [[ $owner == "$child_pid" ]] && flock -n 9 || return 0
+  timeout --kill-after=1s 2s hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 ||
+    timeout --kill-after=1s 2s hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
+}
+
+forward_signal() {
+  if [[ -n $child_pid ]]; then
+    kill -s "$1" "$child_pid" 2>/dev/null || true
+  else
+    pending_signal=$1
+  fi
+}
+
 # It reads the user's branding by itself, so the theme's has to be passed along.
 native() {
-  local branding
+  local branding sig completed status child_pid="" pending_signal=""
   branding=$(omarchy-branding-file screensaver)
 
   if [[ $branding == */theme/unpacked/* && " ${options[*]} " != *" -i "* && " ${options[*]} " != *" --input"* ]]; then
     set -- "$@" --input "$branding"
   fi
-  exec "$native" "$@"
+
+  for sig in HUP INT QUIT TERM; do
+    trap "forward_signal $sig" "$sig"
+  done
+
+  env --default-signal=INT,QUIT "$native" "$@" <&0 &
+  child_pid=$!
+  if [[ -n $pending_signal ]]; then
+    forward_signal "$pending_signal"
+  fi
+
+  while :; do
+    wait -p completed "$child_pid" 2>/dev/null
+    status=$?
+    # A forwarded signal interrupts wait before the child is done.
+    if [[ -v completed ]] || (( status <= 128 )); then
+      break
+    fi
+  done
+
+  trap - HUP INT QUIT TERM
+  if [[ -r $lock ]]; then
+    restore_cursor 9<"$lock"
+  fi
+  return "$status"
 }
 
 held_off() {
