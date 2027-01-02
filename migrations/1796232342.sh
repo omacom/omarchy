@@ -6,6 +6,11 @@ omarchy-pkg-present intel-ipu7-drivers-dkms linux-omarchy || exit 0
 pkgbases=$(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u || true)
 [[ $pkgbases == "linux-omarchy" ]] || exit 0
 
+# A kernel pinned with IgnorePkg never moves in step with the module package, which would then block updates; it stays on DKMS.
+while read -r pattern; do
+  case linux-omarchy in $pattern) exit 0 ;; esac
+done < <(LC_ALL=C pacman-conf IgnorePkg 2>/dev/null || true)
+
 hard_dependents=$(expac -Q '%n %D' | awk '
   {
     for (i = 2; i <= NF; i++) {
@@ -48,11 +53,27 @@ omarchy-state set reboot-required
 # Both packages provide IPU7-DRIVERS-MODULE, so the camera keeps its dependency.
 omarchy-pkg-drop intel-ipu7-drivers-dkms
 
+# kernel-modules-hook restores removed DKMS modules for the running kernel during
+# a same-version kernel transaction; DKMS then saves them as original_module and
+# restores them on removal, shadowing extramodules/. Clean unowned leftovers.
 for pkgbase in /usr/lib/modules/*/pkgbase; do
   [[ -f $pkgbase ]] || continue
-  kver=$(basename "$(dirname "$pkgbase")")
-  mod_path=$(modinfo -k "$kver" -n intel_ipu7 2>/dev/null || true)
-  if [[ $mod_path == */updates/* ]]; then
-    sudo depmod "$kver"
+  dir=${pkgbase%/pkgbase}
+  owner_pkg=$(pacman -Qoq -- "$dir/modules.builtin" 2>/dev/null) || continue
+  [[ $owner_pkg == "linux-omarchy" ]] || continue
+  kver=${dir##*/}
+  dkms_out=""
+  if command -v dkms >/dev/null 2>&1; then
+    dkms_out=$(dkms status -m ipu7-drivers -k "$kver" 2>/dev/null) || dkms_out=active
   fi
+  if [[ -z $dkms_out ]] && ! omarchy-pkg-present intel-ipu7-drivers-dkms && omarchy-pkg-present linux-omarchy-ipu7; then
+    for file in "$dir/updates/dkms/"{intel-ipu7,intel-ipu7-isys,intel-ipu7-psys,ipu-acpi,ipu-acpi-pdata,ipu-acpi-common}.ko{,.zst,.xz,.gz}; do
+      if [[ -f $file && ! -L $file ]] &&
+        ! owner=$(LC_ALL=C pacman -Qoq -- "$file" 2>&1) &&
+        [[ $owner == "error: No package owns $file" ]]; then
+        sudo rm -f -- "$file"
+      fi
+    done
+  fi
+  sudo depmod "$kver"
 done
