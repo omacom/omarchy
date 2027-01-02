@@ -306,6 +306,14 @@ func grokCollectLimits(home, key string, force bool) map[string]any {
 		res["usageStatusText"] = "Waiting for auth"
 		return res
 	}
+	// A token from an external auth provider ([auth] auth_provider_command) is
+	// that provider's, not xAI's: xAI's billing refuses it, and `grok login`
+	// only stores it again, so it is no expired sign-in.
+	if strings.EqualFold(Str(entry["auth_mode"]), "external") {
+		res["usageStatusText"] = "Grok limits unavailable"
+		res["authHelpText"] = "Grok signs in through an external auth provider, so xAI has no usage limits to show. Local Grok stats are still shown."
+		return res
+	}
 	cache, _ := NewLimitsCache("grok", "limits", key)
 	fallback := []map[string]any{}
 	if cache != nil {

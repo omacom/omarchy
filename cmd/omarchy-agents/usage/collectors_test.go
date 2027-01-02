@@ -428,6 +428,24 @@ func TestGrokUnifiedLimitsAndMultiAccount(t *testing.T) {
 	}
 }
 
+func TestGrokExternalAuthHasNoLimits(t *testing.T) {
+	home := setupIsolatedHome(t)
+	withMockHTTP(t, func(*http.Request) (*http.Response, error) {
+		t.Error("external Grok sign-in triggered a billing request")
+		return jsonResponse(http.StatusUnauthorized, "{}"), nil
+	})
+	_ = WriteJSON(filepath.Join(home, ".grok", "auth.json"), map[string]any{
+		"https://auth.x.ai::client": map[string]any{
+			"key": "token-external", "auth_mode": "external", "user_id": "",
+		},
+	})
+	rec := collectGrok(CollectOptions{Force: true})
+	lims, _ := rec["limits"].([]map[string]any)
+	if Str(rec["usageStatusText"]) != "Grok limits unavailable" || len(lims) != 0 || !strings.Contains(Str(rec["authHelpText"]), "external auth provider") {
+		t.Fatalf("external auth = %#v", rec)
+	}
+}
+
 func TestAgyCLITimeoutAndNoBrowserOpen(t *testing.T) {
 	home := setupIsolatedHome(t)
 	binDir := filepath.Join(home, "bin")

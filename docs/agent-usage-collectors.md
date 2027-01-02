@@ -69,12 +69,12 @@ The panel acts on a small vocabulary in `usageStatusText`, so the same situation
 | `"Waiting for auth"` | The agent is in use but has no credential for its limits |
 | `"Sign-in expired"` | The credential was refused, or a refresh token lapsed; signing in again is needed |
 | `"Limits paused"` | An access token lapsed that the agent's own CLI renews the next time it runs; signing in again is not needed |
-| `"<Name> limits unavailable"` | A check failed with nothing kept to show |
+| `"<Name> limits unavailable"` | A check failed with nothing kept to show, or the provider cannot check limits with this sign-in |
 | `"<Name> unavailable"` | The agent's stats source failed (an unreadable database, a billing API that answered nothing) with nothing kept to show |
 | `"Balance unavailable"` | A prepaid balance couldn't be read and none was kept |
 | `"Out of credits"` | A prepaid account has no credit left, or its gateway rate limits it for that reason; urgent, since a balance with no funded figure raises no low-balance alarm of its own |
 
-The detail goes in `authHelpText`: what failed and the one thing to do about it. It is `""` when healthy. A plan the service doesn't offer limits for (pay-as-you-go, no Go plan, a free tier) isn't trouble: the status stays `""` and local stats show alone. Any other status shows under the name in the urgent color, so collectors don't invent new ones.
+Use `authHelpText` to explain why limits are missing and what the user can do. Grok skips xAI billing for an external sign-in and reports `"Grok limits unavailable"` so the panel can show the explanation on hover without asking the user to sign in again. A plan that offers no limits (pay-as-you-go, no Go plan, a free tier) is healthy. Both fields stay `""` and local stats show alone. Keep to the statuses above so the panel can distinguish a sign-in prompt from an informational note.
 
 ## Limits
 

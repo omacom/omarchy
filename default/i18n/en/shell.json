@@ -102,6 +102,7 @@
   },
   "agents.game": "Game",
   "agents.helpFireworksSignIn": "Set %1, run %2, or sign in to Fireworks in pi or opencode.",
+  "agents.helpGrokExternalAuth": "Grok signs in through an external auth provider, so xAI has no usage limits to show. Local Grok stats are still shown.",
   "agents.helpNotInPath": "%1 not found in PATH",
   "agents.helpRunToAuthenticate": "Run %1 to authenticate.",
   "agents.helpRunToRestoreUsage": "Run %1 to restore authoritative usage.",

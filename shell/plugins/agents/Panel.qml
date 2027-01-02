@@ -1696,6 +1696,8 @@ Panel {
       return Commons.I18n.t("agents.helpRunToAuthenticate").arg("`codex login`")
     case "Start Grok, or run `grok login`, to sign in.":
       return Commons.I18n.t("agents.helpStartOrRunToSignIn").arg("Grok").arg("`grok login`")
+    case "Grok signs in through an external auth provider, so xAI has no usage limits to show. Local Grok stats are still shown.": // i18n: ignore
+      return Commons.I18n.t("agents.helpGrokExternalAuth")
     case "Start Grok to see its limits; signing in again is not needed.":
       return Commons.I18n.t("agents.helpStartToSeeLimits").arg("Grok")
     case "Grok's saved sign-in expired. Start Grok to refresh it.":
