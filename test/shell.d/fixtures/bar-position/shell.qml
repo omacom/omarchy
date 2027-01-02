@@ -111,6 +111,12 @@ ShellRoot {
         // first frame must start the fade on its own.
         root.normalMistTimeout = root.bar.mistFrameTimeout
         root.bar.mistFrameTimeout = 10000
+        function checkFadeStart() {
+          if (!root.bar.barMist) return
+          root.bar.barMistChanged.disconnect(checkFadeStart)
+          root.check(root.bar.mistReady, "the first frame is ready when the fade starts")
+        }
+        root.bar.barMistChanged.connect(checkFadeStart)
         root.bar.sampledKey = root.bar.sampleKey()
         root.bar.sampledAnswer = "mist"
         root.bar.settleTransparentForeground()
