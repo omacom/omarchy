@@ -7,7 +7,14 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 
-mkdir -p "$tmp_dir/bin" "$tmp_dir/state"
+mkdir -p "$tmp_dir/bin" "$tmp_dir/state" "$tmp_dir/runtime"
+export XDG_RUNTIME_DIR="$tmp_dir/runtime"
+
+cat >"$tmp_dir/bin/systemctl" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+chmod +x "$tmp_dir/bin/systemctl"
 
 cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
 #!/bin/bash
