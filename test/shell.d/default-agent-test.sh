@@ -375,20 +375,35 @@ rm "$mock_bin/hyprctl"
 cat >"$mock_bin/hyprctl" <<SH
 #!/bin/bash
 if [[ \$1 == "clients" ]]; then
-  echo '[{"pid": $$, "address": "0xc0ffee", "workspace": {"name": "special:qconsole"}}]'
+  printf '[{"pid": $$, "address": "0xc0ffee", "workspace": {"name": "%s"}}]\n' "\$OMARCHY_TEST_WORKSPACE"
 else
   printf '%s\n' "\$*" >>"$test_tmp/dispatch"
 fi
 SH
 chmod +x "$mock_bin/hyprctl"
 : >"$agent_open_log"
-omarchy-default-agent --install github-copilot >/dev/null
+OMARCHY_TEST_WORKSPACE=special:qconsole omarchy-default-agent --install github-copilot >/dev/null
 [[ ! -s $agent_open_log ]] || fail "an install from the Quake console leaves its floating terminal"
 grep -qF 'hl.dsp.exec_cmd("omarchy-agent", { workspace = "special:qconsole silent" })' "$test_tmp/dispatch" ||
   fail "an install from the Quake console opens the agent tiled in the console"
 grep -qF 'window = "address:0xc0ffee"' "$test_tmp/dispatch" ||
   fail "an install from the Quake console closes its floating terminal"
 pass "an agent installed from the Quake console opens tiled in the console"
+
+# An install outside the Quake console stays in the same terminal, so tile that
+# floating setup window before launching the agent inline; otherwise a tiled
+# browser login (such as Claude OAuth) opens underneath the floating dialog.
+: >"$test_tmp/dispatch"
+: >"$agent_open_log"
+OMARCHY_TEST_WORKSPACE=1 omarchy-default-agent --install github-copilot >/dev/null
+grep -qF 'hl.dsp.window.float({ action = "off", window = "address:0xc0ffee" })' "$test_tmp/dispatch" ||
+  fail "an install on a normal workspace tiles its floating terminal before starting the agent" "$(<"$test_tmp/dispatch")"
+! grep -qF 'hl.dsp.window.close' "$test_tmp/dispatch" ||
+  fail "an install on a normal workspace keeps its tiled terminal open"
+mapfile -d '' -t agent_open_args <"$agent_open_log"
+[[ ${#agent_open_args[@]} == 2 && ${agent_open_args[0]} == "omarchy-agent" && ${agent_open_args[1]} == "--inline" ]] ||
+  fail "an install on a normal workspace still launches the agent inline after tiling"
+pass "an install on a normal workspace tiles its setup window before starting the agent"
 
 # A terminal serving every window from one process matches them all by PID, so
 # the installer names its own window. The mock applies whatever title the

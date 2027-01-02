@@ -183,6 +183,11 @@ if [[ $installing == "true" && ${installer#* } == "special:qconsole" ]]; then
   hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-agent", { workspace = "special:qconsole silent" })' >/dev/null
   hyprctl dispatch "hl.dsp.window.close({ window = \"address:${installer%% *}\" })" >/dev/null
 elif [[ $installing == "true" ]]; then
+  # Outside the Quake console the agent runs inline, so tile the floating setup
+  # terminal first so a tiled browser sign-in window never opens behind it.
+  if [[ -n $installer ]]; then
+    hyprctl dispatch "hl.dsp.window.float({ action = \"off\", window = \"address:${installer%% *}\" })" >/dev/null
+  fi
   printf '\033[2J\033[3J\033[H'
   exec omarchy-agent --inline
 else
