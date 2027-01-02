@@ -16,6 +16,7 @@ import time
 from typing import Callable, Iterable, Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
+AEC_RATE = 48000
 
 
 def pcm_rms(pcm_bytes: bytes) -> float:
@@ -132,6 +133,24 @@ def resolve_hardware_sink(default_sink: str | None = None, pw_links: str | None 
   return sink
 
 
+def settle_audio_rate(sink: str) -> None:
+  """Play a moment of silence at the echo canceller's rate where PipeWire may be at another one.
+
+  On a Mac PipeWire stays at the rate of what was played last, and the microphones only know 48 kHz. When the canceller
+  ties them to a speaker that plays nothing, changing the rate fails, and no app is heard any more.
+  """
+  with suppress(OSError, subprocess.TimeoutExpired):
+    allowed = subprocess.run(
+      ["pw-metadata", "-n", "settings", "0", "clock.allowed-rates"], capture_output=True, text=True, timeout=1.0, check=False,
+    ).stdout
+    if set(re.findall(r"\d{4,}", allowed)) <= {str(AEC_RATE)}:
+      return
+    subprocess.run(
+      ["pw-play", "--target", sink, "--rate", str(AEC_RATE), "--channels", "1", "--format", "s16", "--raw", "-"],
+      input=bytes(AEC_RATE // 10), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1.0, check=False,
+    )
+
+
 class PipeWireAEC:
   """Manages a session-scoped PipeWire WebRTC echo-canceller in post-DSP monitor mode.
 
@@ -194,7 +213,7 @@ context.modules = [
     args = {{
       library.name = aec/libspa-aec-webrtc
       monitor.mode = true
-      audio.rate = 48000
+      audio.rate = {AEC_RATE}
       audio.channels = 1
       audio.position = [ MONO ]
       aec.args = {{
@@ -223,6 +242,7 @@ context.modules = [
       encoding="utf-8",
     )
     self._conf_file = conf_path
+    settle_audio_rate(hw_sink)
     self._proc = subprocess.Popen(
       ["pipewire", "-c", str(conf_path)],
       stdin=subprocess.DEVNULL,
