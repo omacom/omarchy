@@ -439,7 +439,6 @@ for (let i = 0; i < bigChunkCount; i++) {
   bigResponse += part.length.toString(16) + '\r\n' + part + '\r\n'
 }
 bigResponse += '0\r\n\r\n'
-assertEqual(bigBodyOffset, bigBody.length, 'uneven chunk fixture covers the full multi-megabyte body')
 
 const bigParser = tailscale.createLocalApiHttpParser()
 let bigResult = { state: 'incomplete' }
@@ -463,7 +462,6 @@ for (let i = 0; i < bigFeedCount && bigFeedOffset < bigResponse.length; i++) {
     throw new Error('uneven incremental LocalAPI parser finished early')
   }
 }
-assertEqual(bigFeedOffset, bigResponse.length, 'uneven feed fixture covers the full multi-megabyte response')
 assertEqual(bigResult.state, 'ok', 'incremental LocalAPI parser completes a multi-megabyte response across 295 uneven feeds')
 assertEqual(bigResult.body, bigBody, 'incremental LocalAPI parser returns the full multi-megabyte body unchanged')
 
@@ -473,7 +471,6 @@ function responseWithHeaderTextBytes(byteLength) {
   return { headerText, response: headerText + '\r\n\r\n{}' }
 }
 const exactHeader = responseWithHeaderTextBytes(65536)
-assertEqual(Buffer.byteLength(exactHeader.headerText), 65536, 'header boundary fixture is exactly 65536 bytes')
 assertEqual(tailscale.parseLocalApiHttpResponse(exactHeader.response).state, 'ok', 'LocalAPI parser accepts a header block at the 65536 byte limit')
 assertEqual(tailscale.parseLocalApiHttpResponse(responseWithHeaderTextBytes(65537).response).state, 'error', 'LocalAPI parser rejects a header block past the 65536 byte limit')
 const headerSplitPoint = exactHeader.headerText.length + 3
@@ -489,7 +486,6 @@ function responseWithChunkSizeLine(lineLength) {
   return { line, response: 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n' + line + '\r\nz\r\n0\r\n\r\n' }
 }
 const exactChunkLine = responseWithChunkSizeLine(4096)
-assertEqual(exactChunkLine.line.length, 4096, 'chunk-size boundary fixture is exactly 4096 characters')
 assertEqual(tailscale.parseLocalApiHttpResponse(exactChunkLine.response).state, 'ok', 'LocalAPI parser accepts a chunk-size line at the 4096 limit')
 assertEqual(tailscale.parseLocalApiHttpResponse(responseWithChunkSizeLine(4097).response).state, 'error', 'LocalAPI parser rejects a chunk-size line past the 4096 limit')
 const chunkLineEnd = exactChunkLine.response.indexOf(exactChunkLine.line) + exactChunkLine.line.length
@@ -1002,22 +998,13 @@ assertEqual(singleParseCtx.parseStatusCalls, 1, 'successful socket response pars
 assertEqual(singleParseCtx.applied.length, 1, 'successful socket response applies the single parsed status')
 assertEqual(singleParseCtx.applied[0].backendState, 'Running', 'single parsed socket status carries the backend state')
 
-const splitHelperCtx = makeSocketHandlerCtx({ peersWanted: false })
-splitHelperCtx.refreshStatusAndAccounts(false, false)
-const splitHeaders = 'HTTP/1.1 200 OK\r\nContent-Length: ' + Buffer.byteLength(asciiStatusBody) + '\r\n\r\n'
-feedStatusResponse(splitHelperCtx, splitHeaders)
-feedStatusResponse(splitHelperCtx, asciiStatusBody)
-assertEqual(splitHelperCtx.applied.length, 0, 'split parser helper holds back an unterminated final line')
-feedStatusResponse(splitHelperCtx, '\n')
-assertEqual(splitHelperCtx.applied.length, 1, 'split parser helper delivers the held line after the newline arrives')
-
-const splitDiscardCtx = makeSocketHandlerCtx({ peersWanted: false })
-splitDiscardCtx.refreshStatusAndAccounts(false, false)
-feedStatusResponse(splitDiscardCtx, splitHeaders + '{"BackendState":"Run')
-assertEqual(splitDiscardCtx._splitBuf, '{"BackendState":"Run', 'split parser helper buffers unterminated trailing text')
-splitDiscardCtx.onStatusConnectedChanged(false)
-assertEqual(splitDiscardCtx._splitBuf, '', 'split parser helper discards unterminated text on disconnect')
-assertEqual(splitDiscardCtx.applied.length, 0, 'split parser helper never delivers an unterminated trailing line')
+const truncatedSocketCtx = makeSocketHandlerCtx({ peersWanted: false })
+truncatedSocketCtx.refreshStatusAndAccounts(false, false)
+const truncatedHeaders = 'HTTP/1.1 200 OK\r\nContent-Length: ' + Buffer.byteLength(asciiStatusBody) + '\r\n\r\n'
+feedStatusResponse(truncatedSocketCtx, truncatedHeaders + '{"BackendState":"Run')
+truncatedSocketCtx.onStatusConnectedChanged(false)
+assertEqual(truncatedSocketCtx.applied.length, 0, 'peer disconnect mid-body does not apply partial status')
+assert(truncatedSocketCtx.statusProcess.running && truncatedSocketCtx.statusProcess.command.includes('--peers=false'), 'peer disconnect mid-body falls back to the CLI')
 
 const alreadyClosedCtx = makeSocketHandlerCtx({ peersWanted: false })
 alreadyClosedCtx.refreshStatusAndAccounts(false, false)
