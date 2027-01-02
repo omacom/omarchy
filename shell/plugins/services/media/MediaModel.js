@@ -166,6 +166,11 @@ function volumeKeyStep(action, percent, muted) {
   return null
 }
 
+// A press for another output isn't a bounce, even within the previous output's 250 ms.
+function muteBounced(last, sink, now) {
+  return !!last && last.sink === sink && now >= last.at && now - last.at < 250
+}
+
 function volumeOsdIcon(percent, muted) {
   return muted || percent === 0 ? "volume-muted" : "volume-high"
 }
@@ -191,6 +196,7 @@ if (typeof module !== "undefined") {
     osdMessage: osdMessage,
     skipLanded: skipLanded,
     volumeKeyStep: volumeKeyStep,
+    muteBounced: muteBounced,
     volumeOsdIcon: volumeOsdIcon
   }
 }
