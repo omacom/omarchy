@@ -1,0 +1,8 @@
+# Let the msi-ec group switch the MSI laptop fan mode, Cooler Boost and shift
+# mode without root, through the msi-ec attributes and its hwmon pwm1_enable.
+# The driver creates these attributes before it binds or adds the hwmon
+# device, and leaves out the ones the laptop's EC does not support.
+ACTION=="bind", SUBSYSTEM=="platform", DRIVER=="msi-ec", \
+  RUN+="/bin/sh -c 'cd /sys$devpath && for f in cooler_boost fan_mode shift_mode; do [ -e $$f ] && chgrp msi-ec $$f && chmod 0664 $$f; done; true'"
+ACTION=="add", SUBSYSTEM=="hwmon", ATTR{name}=="msi_ec", \
+  RUN+="/bin/sh -c 'cd /sys$devpath && [ -e pwm1_enable ] && chgrp msi-ec pwm1_enable && chmod 0664 pwm1_enable; true'"
