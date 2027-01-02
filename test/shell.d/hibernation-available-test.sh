@@ -86,7 +86,22 @@ if hibernation_available; then
 fi
 pass "hibernation is unavailable when only zram swap is active"
 
+# Two 4 GiB swap areas cannot hold a single 6.4 GiB image.
+write_swaps '/dev/sda2 partition 4194304 0 0' '/dev/sdb2 partition 4194304 0 0'
+if hibernation_available; then
+  fail "the image cannot span two active swaps"
+fi
+write_swaps '/dev/sda2 partition 4194304 0 0'
+truncate -s 4G "$tmp_dir/swapfile"
+if hibernation_available; then
+  fail "the image cannot span active swap and the inactive swapfile"
+fi
+write_swaps '/dev/sda2 partition 4194304 0 0' '/swap/zram-fallback file 8388608 0 0'
+hibernation_available || fail "a disk swapfile with zram in its name can hold the image on its own"
+pass "the image needs one sufficiently large swap area"
+
 # Setup keeps the swapfile off until the moment it hibernates.
+write_swaps '/dev/zram0 partition 8388604 0 100'
 truncate -s 8G "$tmp_dir/swapfile"
 hibernation_available || fail "hibernation is available while its swapfile is switched off"
 pass "hibernation is available while its swapfile is switched off"
