@@ -631,6 +631,21 @@ assert(
   'provider merge leaves rows belonging to another provider alone'
 )
 
+const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+const rebuild = menuQml.match(/function rebuildDmenuDisplay\(\) \{[\s\S]*?\n  \}/)[0]
+function matches(filterText, mode = 'keybindings') {
+  const dmenuOptions = ['SUPER + O → Pop window out', 'SUPER + K → Open window', 'SUPER + O → Browser', 'SUPER + E → דוא"ל', 'SUPER + F → דואל']
+  const state = { filterText, mode, dmenuOptions }
+  require('vm').runInNewContext(rebuild + '; rebuildDmenuDisplay()', {
+    root: state, displayModel: { clear() {}, append() {} }, Qt: { callLater() {} }, layoutSerial: 0, selectedIndex: 0
+  })
+  return Array.from(state.displayRows, row => row.score)
+}
+assertDeepEqual(matches('WIN  pop'), [0], 'keybinding terms match partial words in any order')
+assertDeepEqual(matches('window "+ O"'), [0], 'keybindings require both the word and the contiguous phrase')
+assertDeepEqual(matches('דוא"ל super'), [3], 'a quote inside a word stays literal')
+assertDeepEqual(matches('win pop', 'select'), [], 'ordinary selections still match a single substring')
+
 assertDeepEqual(
   menu.parseKeybindingsRecords(
     'SUPER + K                           → Keybindings\tlua\thl.dsp.global("omarchy:menu.learn.keybindings")\n'

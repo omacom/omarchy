@@ -730,6 +730,9 @@ Item {
       })
     }
     var query = root.filterText.trim().toLowerCase()
+    var terms = root.mode === "keybindings"
+      ? (query.match(/"[^"]*"?|\S+/g) || []).map(token => token.replace(/^"([^"]*)"?$/, "$1"))
+      : [query]
     for (var i = 0; i < root.dmenuOptions.length; i++) {
       // An option is "<label>", "<glyph>\t<label>", or
       // "<glyph>\t<label>\t<subtext>". The glyph never comes back with the
@@ -739,8 +742,8 @@ Item {
       var icon = parts.length > 1 ? parts.shift() : ""
       var label = parts.shift() || ""
       var detail = parts.join("\t")
-      if (query && label.toLowerCase().indexOf(query) < 0
-          && detail.toLowerCase().indexOf(query) < 0) continue
+      if (query && terms.some(term => !label.toLowerCase().includes(term)
+          && !detail.toLowerCase().includes(term))) continue
       rows.push({
         itemId: "dmenu." + i,
         disabled: false,
