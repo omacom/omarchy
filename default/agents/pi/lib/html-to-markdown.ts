@@ -106,6 +106,20 @@ export function htmlToMarkdown(html: string, baseUrl?: string): string {
   return convert(body, base);
 }
 
+// The output is only ever inspected at its end. An end-anchored regex such as
+// /[ \t]+$/ scans from the start on every call, which is quadratic in the page.
+function trimEndBlanks(text: string): string {
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === " " || text[end - 1] === "\t")) end--;
+  return text.slice(0, end);
+}
+
+function trimEndNewlines(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "\n") end--;
+  return text.slice(0, end);
+}
+
 function convert(source: string, baseUrl: string | undefined): string {
   const tokens = source.match(TAG) ?? [];
 
@@ -126,7 +140,7 @@ function convert(source: string, baseUrl: string | undefined): string {
     if (!rowOpen) return;
     rowOpen = false;
     if (cellsInRow === 0) return;
-    out = out.replace(/[ \t]+$/, "") + " |";
+    out = trimEndBlanks(out) + " |";
     rowsInTable++;
     // Markdown takes a table's first row as its header, whatever its cells are.
     if (rowsInTable === 1) out += `\n|${" --- |".repeat(cellsInRow)}`;
@@ -140,11 +154,12 @@ function convert(source: string, baseUrl: string | undefined): string {
   const ensureBreak = (count: number) => {
     if (out === "") return;
     if (flat()) {
-      if (!/\s$/.test(out)) out += " ";
+      if (!/\s/.test(out.slice(-1))) out += " ";
       return;
     }
-    const trailing = /\n*$/.exec(out)![0].length;
-    if (trailing < count) out = out.replace(/[ \t]+$/, "") + "\n".repeat(count - trailing);
+    let trailing = 0;
+    while (trailing < count && out[out.length - 1 - trailing] === "\n") trailing++;
+    if (trailing < count) out = trimEndBlanks(out) + "\n".repeat(count - trailing);
   };
   // Inline markers wrap their text, and one left with nothing inside (an icon
   // font's <i></i>) is taken back out. Trailing space moves outside the
@@ -162,7 +177,7 @@ function convert(source: string, baseUrl: string | undefined): string {
     if (inner.trim() === "") {
       out = out.slice(0, start) + inner;
     } else {
-      const trailing = /\s*$/.exec(inner)![0];
+      const trailing = inner.slice(inner.trimEnd().length);
       out = out.slice(0, out.length - trailing.length) + marker + trailing;
     }
   };
@@ -176,16 +191,27 @@ function convert(source: string, baseUrl: string | undefined): string {
     if (collapsed.startsWith(" ") && open !== undefined && /^(\*\*|\*|`)$/.test(out.slice(open))) {
       // Leading space goes before an opening marker, not inside it.
       const marker = out.slice(open);
-      out = out.slice(0, open) + (/(^|\s)$/.test(out.slice(0, open)) ? "" : " ") + marker;
+      out = out.slice(0, open) + (open === 0 || /\s/.test(out[open - 1]) ? "" : " ") + marker;
       marks[marks.length - 1] = out.length - marker.length;
       collapsed = collapsed.slice(1);
     }
-    if (/(^|\n|[ (])$/.test(out) || out === "") collapsed = collapsed.replace(/^ /, "");
-    if (/\n$/.test(out) && collapsed.startsWith(" ")) collapsed = collapsed.trimStart();
+    if (["", "\n", " ", "("].includes(out.slice(-1))) collapsed = collapsed.replace(/^ /, "");
     out += collapsed;
   };
 
+  // Reading the end of a string that was just appended to copies all of it, so
+  // text that nothing can change any more is set aside and `out` stays short.
+  const done: string[] = [];
+  const settle = () => {
+    if (out.length < 8192 || links.length > 0 || marks.length > 0 || preDepth > 0) return;
+    let cut = out.length - 1024;
+    while (cut > 0 && (out[cut - 1] === " " || out[cut - 1] === "\t")) cut--;
+    done.push(out.slice(0, cut));
+    out = out.slice(cut);
+  };
+
   for (const token of tokens) {
+    settle();
     if (token[0] !== "<" || token === "<") {
       if (dropDepth > 0) continue;
       appendText(decodeEntities(token));
@@ -226,7 +252,7 @@ function convert(source: string, baseUrl: string | undefined): string {
     switch (name) {
       case "br":
         if (flat()) ensureBreak(1);
-        else out = out.replace(/[ \t]+$/, "") + "\n";
+        else out = trimEndBlanks(out) + "\n";
         continue;
       case "hr":
         ensureBreak(2);
@@ -235,14 +261,14 @@ function convert(source: string, baseUrl: string | undefined): string {
         continue;
       case "pre":
         if (tag.closing) {
-          if (preDepth > 0) preDepth--;
-          if (preDepth === 0) {
+          // A </pre> with no open <pre> has no fence to finish.
+          if (preDepth > 0 && --preDepth === 0) {
             // The fence has to outrun any backticks in the code, such as a
             // Markdown example's own fences.
             const code = out.slice(out.indexOf("\n", fenceAt) + 1);
             const longest = (code.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
             const fence = "`".repeat(Math.max(3, longest + 1));
-            out = out.slice(0, fenceAt) + fence + out.slice(fenceAt + 3).replace(/\n*$/, "") + "\n" + fence;
+            out = out.slice(0, fenceAt) + fence + trimEndNewlines(out.slice(fenceAt + 3)) + "\n" + fence;
             ensureBreak(2);
           }
         } else {
@@ -340,7 +366,7 @@ function convert(source: string, baseUrl: string | undefined): string {
             ensureBreak(1);
             rowOpen = true;
           }
-          out = out.replace(/[ \t]+$/, "") + (cellsInRow === 0 ? "| " : " | ");
+          out = trimEndBlanks(out) + (cellsInRow === 0 ? "| " : " | ");
           cellsInRow++;
           inCell = true;
         }
@@ -352,11 +378,13 @@ function convert(source: string, baseUrl: string | undefined): string {
 
   endRow();
 
+  out = done.join("") + out;
+
   // Tidy the prose, but leave code blocks exactly as they came.
   const tidy = (prose: string) =>
     prose
       .split("\n")
-      .map((line) => line.replace(/[ \t]+$/, ""))
+      .map(trimEndBlanks)
       .join("\n")
       .replace(/\n{3,}/g, "\n\n");
   let markdown = "";
