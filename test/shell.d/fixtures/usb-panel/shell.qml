@@ -1,0 +1,151 @@
+import QtQuick
+import Quickshell
+import qs.Commons as Commons
+import qs.Commons
+import qs.Ui
+
+// Instantiates the real omarchy.usb BarWidget and drives its public slots, so
+// the write-completion guard and the status translation are tested through the
+// code the shell actually runs, not a re-implementation.
+ShellRoot {
+  id: root
+
+  readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
+  readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
+  property var failures: []
+
+  function fail(message) { failures.push(String(message)) }
+  function assertTrue(condition, message) { if (!condition) fail(message) }
+  function assertEqual(actual, expected, message) {
+    if (actual !== expected) fail(message + " expected=" + JSON.stringify(expected) + " actual=" + JSON.stringify(actual))
+  }
+
+  function shellQuote(value) {
+    return "'" + String(value).replace(/'/g, "'\\''") + "'"
+  }
+
+  function writeResult() {
+    var payload = JSON.stringify({ ok: failures.length === 0, failures: failures })
+    if (resultPath) {
+      Quickshell.execDetached(["bash", "-lc", "printf '%s' " + shellQuote(payload) + " > " + shellQuote(resultPath)])
+    }
+    Qt.quit()
+  }
+
+  QtObject {
+    id: mockShell
+    property var bar: fakeBar
+    function firstPartyServiceFor(id) { return null }
+    function serviceFor(id) { return null }
+  }
+
+  QtObject {
+    id: fakeBar
+    property bool vertical: false
+    property bool barHidden: false
+    property bool sessionLocked: false
+    property int barSize: 26
+    property string position: "top"
+    property string omarchyPath: root.rootPath
+    property string fontFamily: "monospace"
+    property color foreground: "white"
+    property color barForeground: "white"
+    property bool foregroundAnimationEnabled: true
+    property color background: "black"
+    property color urgent: "red"
+    property var activePopout: null
+    property var shell: mockShell
+    function run(command) {}
+    function showTooltip(target, text) {}
+    function hideTooltip(target) {}
+    function requestPopout(owner) {}
+    function releasePopout(owner) {}
+    function registerClickTarget(target) {}
+    function unregisterClickTarget(target) {}
+  }
+
+  Timer {
+    interval: 1
+    running: true
+    repeat: false
+    onTriggered: {
+      var url = "file://" + root.rootPath + "/shell/plugins/panels/usb/BarWidget.qml"
+      var component = Qt.createComponent(url, Component.PreferSynchronous)
+      if (component.status !== Component.Ready) {
+        root.fail("omarchy.usb failed to load: " + component.errorString())
+        root.writeResult()
+        return
+      }
+      var item = component.createObject(null, { moduleName: "omarchy.usb", settings: {} })
+      if (!item) {
+        root.fail("omarchy.usb failed to instantiate: " + component.errorString())
+        root.writeResult()
+        return
+      }
+      item.bar = fakeBar
+
+      Qt.callLater(function() { root.runChecks(item) })
+    }
+  }
+
+  function runChecks(item) {
+    // Panel contract: shell.summon/hide/toggle route through these members.
+    root.assertTrue(typeof item.open === "function", "omarchy.usb exposes open()")
+    root.assertTrue(typeof item.close === "function", "omarchy.usb exposes close()")
+    root.assertTrue(item.opened !== undefined, "omarchy.usb exposes opened")
+    root.assertEqual(item.opened, false, "omarchy.usb starts closed")
+    root.assertEqual(item.panelAvailable, item.occupied, "omarchy.usb panelAvailable tracks occupied")
+    item.open()
+    root.assertEqual(item.opened, true, "omarchy.usb open() opens the panel")
+    item.close()
+    root.assertEqual(item.opened, false, "omarchy.usb close() closes the panel")
+
+    // Status is translated at display time from a stable id, so a language
+    // switch re-renders it and the helper's reason reaches the user.
+    item.statusKey = "writeDone"
+    item.statusArg = ""
+    root.assertEqual(item.statusMessage, Commons.I18n.t("usb.writeDone"), "omarchy.usb translates a status id at display")
+    item.statusKey = "busyMount"
+    item.statusArg = "/run/media/u/My USB"
+    root.assertEqual(item.statusMessage, Commons.I18n.t("usb.failBusyMount").arg("/run/media/u/My USB"), "omarchy.usb fills the status detail placeholder")
+    item.statusKey = ""
+    root.assertEqual(item.statusMessage, "", "omarchy.usb shows no status when idle")
+
+    // The write-completion guard, through the real finishWrite: a completion
+    // for a different drive must not clear this widget's form.
+    item.writingTo = "/dev/sdb"
+    item.writeTarget = "/dev/sdb"
+    item.writeTargetSerial = "SERIALB"
+    item.finishWrite("/dev/sdc", true, "OK abc123", 0)
+    root.assertEqual(item.writingTo, "/dev/sdb", "omarchy.usb ignores another drive's completion")
+    root.assertEqual(item.writeTarget, "/dev/sdb", "omarchy.usb keeps the form for another drive's completion")
+
+    // A completion for this widget's drive clears the form and shows the result.
+    item.finishWrite("/dev/sdb", true, "OK abc123", 0)
+    root.assertEqual(item.writingTo, "", "omarchy.usb clears writingTo on its own completion")
+    root.assertEqual(item.writeTarget, "", "omarchy.usb clears writeTarget on its own completion")
+    root.assertEqual(item.statusKey, "writeDone", "omarchy.usb shows success on a verified write")
+
+    // A failed write surfaces the helper's reason, and a dismissed prompt is
+    // reported as cancelled rather than as a failure.
+    item.writingTo = "/dev/sdb"
+    item.writeTarget = "/dev/sdb"
+    item.finishWrite("/dev/sdb", false, "FAIL busy-mount /run/media/u/Stick", 1)
+    root.assertEqual(item.statusKey, "busyMount", "omarchy.usb maps the helper's busy-mount reason")
+    root.assertEqual(item.statusArg, "/run/media/u/Stick", "omarchy.usb keeps the busy mountpoint as the detail")
+
+    item.writingTo = "/dev/sdb"
+    item.writeTarget = "/dev/sdb"
+    item.finishWrite("/dev/sdb", false, "", 126)
+    root.assertEqual(item.statusKey, "cancelled", "omarchy.usb reports a dismissed prompt as cancelled")
+
+    // A verified write is success even when a locked mapping printed first.
+    item.writingTo = "/dev/sdb"
+    item.writeTarget = "/dev/sdb"
+    item.finishWrite("/dev/sdb", true, "Locked /dev/sdb1.\nOK abc123", 0)
+    root.assertEqual(item.statusKey, "writeDone", "omarchy.usb accepts an OK line after mapping chatter")
+
+    item.destroy()
+    root.writeResult()
+  }
+}
