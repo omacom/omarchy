@@ -157,16 +157,24 @@ if [[ -n $still_mounted ]]; then
 fi
 
 # Lock any encrypted mapping left open after unmounting, so the raw disk is
-# not written while a stale mapping still points at it.
-unmount_helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/omarchy-drive-unmount"
-while IFS= read -r crypt; do
-  [[ -n $crypt ]] || continue
-  if [[ -x $unmount_helper ]]; then
-    "$unmount_helper" "$crypt" || { echo "FAIL lock-mapping $crypt"; exit 1; }
-  else
-    udisksctl lock -b "$crypt" || { echo "FAIL lock-mapping $crypt"; exit 1; }
+# not written while a stale mapping still points at it. udisksctl lock takes
+# the encrypted backing partition, not the cleartext /dev/mapper node, so
+# resolve each open mapping to the device it sits on through sysfs. The
+# lock's own chatter goes to stderr: stdout carries only the FAIL/OK result.
+while IFS= read -r crypt_name; do
+  [[ -n $crypt_name ]] || continue
+  backing=""
+  for slave in "/sys/block/$crypt_name/slaves/"*; do
+    [[ -e $slave ]] || continue
+    backing="/dev/${slave##*/}"
+    break
+  done
+  if [[ -z $backing ]]; then
+    echo "FAIL lock-mapping $crypt_name"
+    exit 1
   fi
-done < <(lsblk -nrpo PATH,TYPE "$device" 2>/dev/null | awk '$2 == "crypt" { print $1 }')
+  udisksctl lock -b "$backing" >&2 || { echo "FAIL lock-mapping $crypt_name"; exit 1; }
+done < <(lsblk -rno NAME,TYPE "$device" 2>/dev/null | awk '$2 == "crypt" { print $1 }')
 
 dd if=/proc/self/fd/3 of="$device" bs=4M conv=fsync status=none
 sync
