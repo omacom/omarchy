@@ -3,7 +3,7 @@ import QtTest
 import Quickshell
 import Quickshell.Io
 
-// Exercises the app grid's context menu, dock dragging, and touch scrolling.
+// Exercises the app grid's selection, context menu, dock dragging, and touch scrolling.
 ShellRoot {
   id: root
 
@@ -36,12 +36,16 @@ ShellRoot {
     id: fakeLibrary
     signal appsChanged()
     signal removalNeedsTerminal()
+    property bool expanded: false
     readonly property var entries: ["alpha", "beta", "gamma", "delta"]
       .concat(Array.from({ length: 56 }, function(_, i) { return "app-" + i }))
       .map(function(id) { return { id: id, name: id, icon: "" } })
     function refreshIcons() {}
     function refreshVersions() {}
-    function sortedEntries() { return entries.map(function(e) { return { entry: e } }) }
+    function sortedEntries(filter) {
+      var matches = filter && !expanded ? entries.slice(4, 6) : entries
+      return matches.map(function(e) { return { entry: e } })
+    }
     function iconSource() { return "" }
     function entryName(e) { return e ? e.name : "" }
     function version() { return "" }
@@ -83,6 +87,39 @@ ShellRoot {
       }
       poll.stop()
       try {
+        var x = grid.cellWidth * 1.5
+        var y = grid.cellHeight / 2
+        tc.mouseMove(grid, x, y)
+        root.appGrid.setFilter("app")
+        tc.wait(100)
+        root.check(root.appGrid.selectedIndex === 0, "filtering keeps the first result under a resting pointer")
+        tc.mouseMove(grid, grid.cellWidth / 2, y)
+        tc.mouseMove(grid, x, y)
+        root.check(root.appGrid.selectedIndex === 1, "moving the pointer restores hover selection")
+        tc.mouseMove(grid, grid.cellWidth * 2.5, y)
+        fakeLibrary.expanded = true
+        fakeLibrary.appsChanged()
+        tc.wait(100)
+        root.check(root.appGrid.selectedIndex === 1, "refreshing the apps preserves selection under a resting pointer")
+        fakeLibrary.expanded = false
+        fakeLibrary.appsChanged()
+        tc.wait(100)
+        root.appGrid.setFilter("")
+        tc.wait(100)
+        root.check(root.appGrid.selectedIndex === 0, "clearing the filter preserves the first result under a resting pointer")
+
+        var startY = grid.contentY
+        for (var row = 0; row < root.appGrid.visibleRows; row++) {
+          tc.keyClick(Qt.Key_Down)
+          tc.wait(100)
+        }
+        root.check(grid.contentY > startY && root.appGrid.selectedIndex === root.appGrid.visibleRows * root.appGrid.columns,
+                   "Down keeps the selected column when the grid scrolls under a resting pointer")
+        root.appGrid.setFilter("")
+        tc.wait(100)
+        cell0 = grid.itemAtIndex(0)
+        cell3 = grid.itemAtIndex(3)
+
         tc.mouseClick(cell0, 10, 10, Qt.RightButton)
         root.check(root.appGrid.menuEntry && root.appGrid.menuEntry.id === "alpha" && root.appGrid.selectedIndex === 0 && menu.visible, "right-click opens alpha menu")
         tc.mouseMove(cell3, cell3.width / 2, cell3.height / 2)
