@@ -16,6 +16,10 @@ source "$SHELL_TEST_DIR/boot-core.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+# A simulated rebuild must not mark the host's initramfs inputs as built.
+export OMARCHY_INITCPIO_ROOT="$test_tmp"
+unset OMARCHY_INITCPIO_STATE
+
 mkdir -p "$test_tmp/bin" "$test_tmp/hooks" "$test_tmp/store" "$test_tmp/pacman-local"
 cat >"$test_tmp/bin/mkinitcpio" <<'SH'
 #!/bin/bash
@@ -59,7 +63,7 @@ printf 'from the image\n' >"$test_tmp/prebuilt.img"
 
 rebuild() {
   : >"$test_tmp/calls"
-  env PATH="$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
+  env PATH="$test_tmp/bin:$ROOT/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
     OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
     OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
@@ -67,6 +71,7 @@ rebuild() {
 }
 
 rebuild || fail "a rebuild runs" "$(cat "$test_tmp/out")"
+[[ -s $test_tmp/var/lib/omarchy/initcpio.sha256 ]] || fail "a full rebuild records the fixture's initramfs inputs" "$(cat "$test_tmp/out")"
 [[ $(sort "$test_tmp/calls") == $(printf '%s\n' "import linux-lts 6.12.9 built for 6.12.9" "import linux-omarchy 7.2.1 built for 7.2.1" \
   "mkinitcpio 6.12.9" "mkinitcpio 7.2.1" sync | sort) ]] || fail "every kernel builds and is imported" "$(cat "$test_tmp/calls")"
 pass "without --initramfs every installed kernel builds its initramfs"

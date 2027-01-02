@@ -7,6 +7,10 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+# A simulated rebuild must not mark the host's initramfs inputs as built.
+export OMARCHY_INITCPIO_ROOT="$test_tmp"
+unset OMARCHY_INITCPIO_STATE
+
 stub_bin="$test_tmp/bin"
 calls="$test_tmp/calls.log"
 modprobe_dir="$test_tmp/modprobe.d"

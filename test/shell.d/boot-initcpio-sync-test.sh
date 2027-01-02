@@ -8,6 +8,7 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 root="$test_tmp/root"
+unset OMARCHY_INITCPIO_STATE
 bin_dir="$test_tmp/bin"
 log="$test_tmp/rebuild.log"
 mkdir -p "$root/etc/initcpio/hooks" "$root/etc/initcpio/install" \
