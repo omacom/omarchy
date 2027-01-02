@@ -1,0 +1,107 @@
+#!/bin/bash
+
+# omarchy:summary=Configure when the screen blanks and the session locks
+# omarchy:group=idle
+# omarchy:subcommand=[show] — Print the screensaver and lock timeouts
+# omarchy:subcommand=screensaver [<seconds>|off] — Blank the screen after this many seconds without input, or never; prints the current value when given none
+# omarchy:subcommand=lock [<seconds>|off] — Lock the session after this many seconds without input, or never; prints the current value when given none
+# omarchy:examples=omarchy idle | omarchy idle screensaver 300 | omarchy idle lock off
+
+set -euo pipefail
+
+source omarchy-shell-config
+
+usage() {
+  cat <<USAGE
+Usage: omarchy idle [command] [value]
+
+  show                                 Print the screensaver and lock timeouts
+  screensaver [<seconds>|off]          Blank the screen after this many seconds
+                                       without input, or never; prints the
+                                       current value when given none
+  lock [<seconds>|off]                 Lock the session after this many seconds
+                                       without input, or never; prints the
+                                       current value when given none
+
+A timeout of 0 is off, matching the idle service: it never fires, rather than
+firing immediately.
+USAGE
+}
+
+# The idle service runs the stored value through Number() and falls back only
+# when the result is not a finite non-negative number (IdleModel.secondsFromConfig),
+# and 0 means off rather than firing immediately (firstIdleTimeout). Number(null),
+# Number(false) and Number("") are all 0, so a null or false lock is off, not the
+# default, while a key that is not there at all is the default. Reading has to
+# answer with what the service would actually use rather than with whatever the
+# file happens to say, so a missing key and a null value stay distinct here.
+read_setting() {
+  local key="$1" default="$2"
+  jq -r --arg key "$key" --argjson default "$default" '
+    def coerced:
+      if type == "boolean" then (if . then 1 else 0 end)
+      elif type == "string" then (if . == "" then 0 else (tonumber? // null) end)
+      elif type == "number" then .
+      elif . == null then 0
+      else null end;
+
+    .idle as $idle
+    | (if ($idle | type) == "object" and ($idle | has($key)) then ($idle[$key] | coerced) else $default end)
+    | if . == null then $default elif . < 0 then $default else floor end
+    | if . == 0 then "off" else tostring end
+  ' "$(source_file)"
+}
+
+set_setting() {
+  local key="$1" value="$2" seconds
+
+  if [[ $value == "off" ]]; then
+    seconds=0
+  elif [[ $value =~ ^[0-9]+$ ]]; then
+    seconds=$(( 10#$value ))
+  else
+    fail "$key must be a number of seconds or off"
+  fi
+
+  commit "$NORMALIZE | .idle = ((.idle // {}) + {(\$key): \$seconds})" --arg key "$key" --argjson seconds "$seconds"
+}
+
+cmd_show() {
+  (( $# == 0 )) || fail "show does not take arguments"
+  printf 'screensaver: %s\n' "$(read_setting screensaver 150)"
+  printf 'lock: %s\n' "$(read_setting lock 300)"
+}
+
+cmd_screensaver() {
+  if (( $# == 0 )); then
+    read_setting screensaver 150
+    return 0
+  fi
+
+  (( $# == 1 )) || fail "screensaver takes a single value"
+  set_setting screensaver "$1"
+}
+
+cmd_lock() {
+  if (( $# == 0 )); then
+    read_setting lock 300
+    return 0
+  fi
+
+  (( $# == 1 )) || fail "lock takes a single value"
+  set_setting lock "$1"
+}
+
+command="${1:-show}"
+(( $# > 0 )) && shift
+
+case "$command" in
+  show) cmd_show "$@" ;;
+  screensaver) cmd_screensaver "$@" ;;
+  lock) cmd_lock "$@" ;;
+  -h | --help | help) usage ;;
+  *)
+    usage >&2
+    exit 1
+    ;;
+esac
