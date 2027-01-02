@@ -52,7 +52,7 @@ hl = {
   dsp = { exec_cmd = function(command) return command end },
   on = function(event, handler) handlers[event] = handler end,
 }
-o = setmetatable({}, { __index = function() return function() end end })
+o = setmetatable({ shell_shortcuts = false }, { __index = function() return function() end end })
 
 dofile(os.getenv("ROOT") .. "/default/hypr/bindings/utilities.lua")
 

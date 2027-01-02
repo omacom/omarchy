@@ -693,6 +693,22 @@ for panel_id in omarchy.audio omarchy.bluetooth omarchy.monitor omarchy.network 
 done
 pass "direct panel IPC opens and closes default panels"
 
+# Escape pressed after a panel shortcut, before the panel has the keyboard,
+# reaches the shell as omarchy:escape and cancels the open (#24511). In one
+# batch the shell gets both before its surface can map. In the other order
+# the Escape came first and must not stop the panel.
+sleep 1
+hyprctl --batch 'dispatch hl.dsp.global("omarchy:panel.omarchy.network") ; dispatch hl.dsp.global("omarchy:escape")' >/dev/null
+sleep 1.5
+[[ $(scratch_layer_state omarchy-keyboard-panel) == "absent" ]] ||
+  fail_with_log "Escape right after a panel shortcut cancels the panel"
+hyprctl --batch 'dispatch hl.dsp.global("omarchy:escape") ; dispatch hl.dsp.global("omarchy:panel.omarchy.network")' >/dev/null
+wait_scratch_layer omarchy-keyboard-panel mapped ||
+  fail_with_log "Escape before a panel shortcut leaves the panel opening"
+scratch_ipc_quiet omarchy.network close >/dev/null
+wait_scratch_layer omarchy-keyboard-panel absent || fail_with_log "panel closes after the Escape shortcut checks"
+pass "Escape cancels only a panel that is still opening"
+
 # Each widget registers its IPC handler once per bar, and the bar is
 # instantiated once per screen, so Quickshell reports one collision per screen
 # past the first. Anything beyond that is two instances on the same screen —
