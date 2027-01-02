@@ -4246,6 +4246,7 @@ store.add("Ana", [print_of(1)])
 assert cli("anyone")[0] == 1, "nobody is there to ask"
 with patch("omarchy_voice.speakers.available", return_value=True), patch("omarchy_voice.__main__.send_control_command", return_value=True) as sent:
   assert cli("add", "--", "-Ana  Luz")[0] == 0 and sent.call_args.args == ("enroll start -Ana Luz",)
+  assert cli("add", "--now", "--", "-Ana  Luz")[0] == 0 and sent.call_args.args == ("enroll now -Ana Luz",)
   assert cli("add", " ")[0] == 1
 assert cli("sensitivity", "strict")[0] == 0 and store.load()["sensitivity"] == "strict"
 store.set_sensitivity("normal")
@@ -4533,6 +4534,30 @@ def frames():
   raise AssertionError("still listening behind the lock screen")
 engine.run_frames(frames())
 assert len(store.load()["speakers"]) == 1
+
+# Asked for in the menu, it doesn't wait for an answer that takes long
+engine, client, state = session("learn-now")
+release = threading.Event()
+def endless(text, history, cancel_check=None, on_filler=None):
+  while not cancel_check() and not release.wait(0.01):
+    pass
+  yield from ()
+def frames():
+  for ask, starts in (("enroll start Bea", False), ("enroll now Bea", True)):
+    with patch.object(engine.brain, "stream_reply", endless):
+      engine._start_turn(sound(ANA, 20))
+      until(lambda: engine._thinking_event.is_set())
+      assert engine._handle_control_command(ask)
+      assert not engine._handle_control_command("enroll now Ana"), "one at a time"
+      engine._wait_active_turn(5 if starts else 0.3)
+      assert engine._turn_active.is_set() is not starts, ask
+      engine._speech_cooldown_until = 0
+      yield sound(QUIET)
+      assert (state()["enrolling"] is not None) is starts, ask
+      engine._handle_control_command("enroll cancel")
+      engine._cancel_active_turn()
+      engine._wait_active_turn(5)
+engine.run_frames(frames())
 
 # Without Voice Match, as in the tour, there is nothing to ask for
 engine, client, state = session("none")

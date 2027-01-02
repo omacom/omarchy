@@ -11,7 +11,7 @@ Ui.BorderSurface {
 
   required property var hud
   property bool adding: false
-  property bool starting: false  // asked Omi to learn a voice, which she does once she is done talking
+  property bool starting: false  // asked Omi to learn a voice, which she does once she has stopped talking
   property bool refused: false
   property string removing: ""
   readonly property var enrolling: hud.enrolling
@@ -29,7 +29,7 @@ Ui.BorderSurface {
     starting = true
     refused = false
     adder.dropped = false
-    adder.command = ["omarchy-voice", "speakers", "add", "--", nameField.text]
+    adder.command = ["omarchy-voice", "speakers", "add", "--now", "--", nameField.text]
     adder.running = true
   }
 

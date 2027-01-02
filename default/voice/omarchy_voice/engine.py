@@ -1350,6 +1350,10 @@ class VoiceEngine:
     if data.startswith("enroll start ") and self._enrollment is None and not self._enroll_next:
       self._enroll_next = data.removeprefix("enroll start ")
       return True
+    if data.startswith("enroll now ") and self._enrollment is None and not self._enroll_next:
+      self._enroll_next = data.removeprefix("enroll now ")
+      self._cancel_active_turn()  # an answer may take minutes
+      return True
     if data == "enroll cancel":
       self.cancel_enrollment()
       return True

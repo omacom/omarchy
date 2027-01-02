@@ -59,7 +59,7 @@ def run_speakers(args: argparse.Namespace) -> int:
       problem = "A speaker needs a name."
     elif not speakers.available():
       problem = "Voice Match isn't installed. Run: omarchy voice speakers install"
-    elif not send_control_command(f"enroll start {name}"):
+    elif not send_control_command(f"enroll {'now' if args.now else 'start'} {name}"):
       problem = "Start Omi first, and add one speaker at a time."
   elif action in ("cancel", "anyone"):
     if not send_control_command({"cancel": "enroll cancel", "anyone": "hear anyone"}[action]):
@@ -127,7 +127,9 @@ def main(argv: list[str] | None = None) -> int:
   do.add_parser("on", help="Listen only to the speakers")
   do.add_parser("off", help="Listen to everyone")
   do.add_parser("sensitivity", help="How alike a voice has to be").add_argument("level", choices=tuple(speakers.LIKENESS))
-  do.add_parser("add", help="Learn a voice with the Omi that is running").add_argument("name", nargs="+")
+  p_add = do.add_parser("add", help="Learn a voice with the Omi that is running")
+  p_add.add_argument("--now", action="store_true", help="Don't wait for Omi to finish her answer")
+  p_add.add_argument("name", nargs="+")
   do.add_parser("cancel", help="Stop learning a voice")
   for action, summary in (("enable", "Listen to a speaker"), ("disable", "Don't listen to a speaker"), ("remove", "Forget a speaker")):
     do.add_parser(action, help=summary).add_argument("id")

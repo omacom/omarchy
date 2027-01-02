@@ -13,7 +13,7 @@
 # omarchy:subcommand=subtitles [on|off|--current] — Show or set live subtitles on the Omi HUD
 # omarchy:subcommand=mute [on|off|--current] — Show or set Omi's spoken voice mute while keeping text replies
 # omarchy:subcommand=history [--json|clear] — Show or clear Omi's conversation history
-# omarchy:subcommand=speakers [--json|on|off|install|add <name>|cancel|enable <id>|disable <id>|remove <id>|clear|sensitivity <relaxed|normal|strict>|anyone] — Show or change whose voices Omi listens to
+# omarchy:subcommand=speakers [--json|on|off|install|add [--now] <name>|cancel|enable <id>|disable <id>|remove <id>|clear|sensitivity <relaxed|normal|strict>|anyone] — Show or change whose voices Omi listens to
 # omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=available [--notify] — Whether this machine has the memory for Omi, with its exit status
 # omarchy:subcommand=status [--json] — Show current voice session state
