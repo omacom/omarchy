@@ -84,9 +84,28 @@ Item {
     return out
   }
 
+  // Visible entries that name a window's class, used when heuristicLookup
+  // lands on a hidden helper entry with the same desktop id as the window.
+  readonly property var startupClassEntries: {
+    var values = DesktopEntries.applications.values
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      var entry = values[i]
+      if (!entry.noDisplay && entry.startupClass)
+        out.push({ id: entry.id, startupClass: entry.startupClass })
+    }
+    return out
+  }
+
   function entryForAppId(appId) {
     var entry = DesktopEntries.heuristicLookup(appId)
-    if (entry) return entry
+    if (entry) {
+      if (entry.noDisplay) {
+        var visibleId = DockModel.launcherIdForHiddenEntry(appId, root.startupClassEntries)
+        if (visibleId) return DesktopEntries.byId(visibleId)
+      }
+      return entry
+    }
     var id = DockModel.claimingEntryId(appId, root.terminalEntries) || DockModel.webAppEntryId(appId, root.webAppEntries)
     return id ? DesktopEntries.byId(id) : null
   }

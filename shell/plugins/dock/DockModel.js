@@ -115,6 +115,25 @@ function webAppEntryId(appId, entries) {
   return ""
 }
 
+// When heuristicLookup lands on a hidden helper entry (NoDisplay=true) whose
+// desktop id matches the window's app id, give the window to the visible
+// launcher that claims that app id via StartupWMClass, provided it is unique.
+// Entries are { id, startupClass, noDisplay }.
+function launcherIdForHiddenEntry(appId, entries) {
+  var target = String(appId || "").trim().toLowerCase()
+  if (!target) return ""
+  var list = entries || []
+  var match = ""
+  for (var i = 0; i < list.length; i++) {
+    var entry = list[i]
+    if (!entry || entry.noDisplay) continue
+    if (String(entry.startupClass || "").trim().toLowerCase() !== target) continue
+    if (match) return ""
+    match = String(entry.id || "")
+  }
+  return match
+}
+
 // Icon names to try for a dock slot in order, matching the titlebars plugin:
 // the claiming entry's icon if it has one, else the window's app id, and for
 // unclaimed Omarchy windows (org.omarchy.<name> or Omarchy) the suffix and
@@ -301,6 +320,7 @@ if (typeof module !== "undefined") {
     isMinimizedWorkspace: isMinimizedWorkspace,
     claimingEntryId: claimingEntryId,
     webAppEntryId: webAppEntryId,
+    launcherIdForHiddenEntry: launcherIdForHiddenEntry,
     iconCandidates: iconCandidates,
     standInKey: standInKey,
     buildItems: buildItems,

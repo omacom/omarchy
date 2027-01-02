@@ -130,6 +130,38 @@ assertEqual(dock.webAppEntryId('chrome-app.zoom.us__wc_join_123-Default', webApp
 assertEqual(dock.webAppEntryId('chrome-hey.com__-Default', webAppEntries), '', 'dock leaves a web app on another host unclaimed')
 assertEqual(dock.webAppEntryId('google-chrome', webAppEntries), '', 'dock leaves a browser window to the browser')
 
+const startupClassEntries = [
+  { id: 't3code', startupClass: 'com.t3tools.T3Code', noDisplay: false },
+  { id: 'hidden-helper', startupClass: 'com.example.Helper', noDisplay: true },
+  { id: 'dup-a', startupClass: 'com.example.Dup', noDisplay: false },
+  { id: 'dup-b', startupClass: 'com.example.Dup', noDisplay: false }
+]
+assertEqual(
+  dock.launcherIdForHiddenEntry('com.t3tools.T3Code', startupClassEntries),
+  't3code',
+  'dock gives a window claimed by a hidden entry to its unique visible StartupWMClass launcher'
+)
+assertEqual(
+  dock.launcherIdForHiddenEntry('com.t3tools.t3code', startupClassEntries),
+  't3code',
+  'dock matches StartupWMClass case-insensitively when replacing a hidden entry'
+)
+assertEqual(
+  dock.launcherIdForHiddenEntry('com.example.Helper', startupClassEntries),
+  '',
+  'dock ignores NoDisplay entries when looking for a visible launcher'
+)
+assertEqual(
+  dock.launcherIdForHiddenEntry('com.example.Dup', startupClassEntries),
+  '',
+  'dock does not guess when multiple visible launchers share the same StartupWMClass'
+)
+assertEqual(
+  dock.launcherIdForHiddenEntry('com.example.Unknown', startupClassEntries),
+  '',
+  'dock returns empty when no visible launcher claims the app id'
+)
+
 assertDeepEqual(dock.iconCandidates('omarchy-agent', 'omarchy-agent'), ['omarchy-agent'], 'dock uses the claiming entry icon when it has one')
 assertDeepEqual(dock.iconCandidates('', 'org.omarchy.terminal'), ['org.omarchy.terminal', 'terminal', 'omarchy'], 'dock tries the suffix then Omarchy icon for unclaimed org.omarchy windows')
 assertDeepEqual(dock.iconCandidates('', 'org.omarchy.omarchy'), ['org.omarchy.omarchy', 'omarchy'], 'dock does not repeat omarchy when the suffix is omarchy')
@@ -166,6 +198,36 @@ assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a cli
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
+const entryForAppIdFn = dockQml.match(/function entryForAppId\(appId\) \{[\s\S]*?\n  \}/)[0]
+const desktopEntriesById = {
+  t3code: { id: 't3code', noDisplay: false, startupClass: 'com.t3tools.T3Code' },
+  'com.t3tools.T3Code': { id: 'com.t3tools.T3Code', noDisplay: true, startupClass: '' },
+  'only-hidden': { id: 'only-hidden', noDisplay: true, startupClass: '' }
+}
+const entryCtx = {
+  DockModel: dock,
+  DesktopEntries: {
+    heuristicLookup: id => desktopEntriesById[id] || null,
+    byId: id => desktopEntriesById[id] || null
+  },
+  root: {
+    startupClassEntries: [{ id: 't3code', startupClass: 'com.t3tools.T3Code' }],
+    terminalEntries: [],
+    webAppEntries: []
+  }
+}
+vm.runInNewContext(entryForAppIdFn, entryCtx)
+assertEqual(
+  entryCtx.entryForAppId('com.t3tools.T3Code').id,
+  't3code',
+  'dock entryForAppId prefers the visible StartupWMClass launcher over a hidden exact-id entry'
+)
+assertEqual(
+  entryCtx.entryForAppId('only-hidden').id,
+  'only-hidden',
+  'dock entryForAppId keeps a hidden entry when no visible launcher claims its app id'
+)
+
 const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?\n  \}/)[0]
 const dispatches = []
 const unsets = []
