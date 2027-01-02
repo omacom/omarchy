@@ -51,9 +51,21 @@ fi
 
 uid=$(id -u)
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$uid}
-session_dir="$runtime_dir/omarchy-pkexec-$uid"
-session_socket="$session_dir/broker.sock"
-helper="${OMARCHY_PATH}/default/py/update-privilege.py"
+# Isolate the broker per login session so an SSH session cannot reuse a
+# desktop approval, and a desktop logout kills the broker with the session.
+session_id=${XDG_SESSION_ID:-$(loginctl show-session "$$" -p Id --value 2>/dev/null || echo "$$")}
+session_dir="$runtime_dir/omarchy-pkexec-$uid-$session_id"
+# The socket lives in a root-owned directory so the user cannot swap the
+# socket path between bind and chmod (TOCTOU). The directory is created by
+# the root broker on first use; it is searchable (0755) but not user-writable.
+# Tests override the directory with OMARCHY_PKEXEC_SOCKET_DIR.
+socket_dir=${OMARCHY_PKEXEC_SOCKET_DIR:-/run/omarchy-pkexec}
+session_socket="$socket_dir/$uid-$session_id.sock"
+# The client-side helper may come from a development checkout, but the broker
+# that pkexec starts as root must load only the root-owned packaged copy.
+# Tests override both paths with OMARCHY_PKEXEC_HELPER and OMARCHY_PKEXEC_ROOT_HELPER.
+helper=${OMARCHY_PKEXEC_HELPER:-${OMARCHY_PATH}/default/py/update-privilege.py}
+root_helper=${OMARCHY_PKEXEC_ROOT_HELPER:-/usr/share/omarchy/default/py/update-privilege.py}
 idle_timeout=${OMARCHY_PKEXEC_IDLE_TIMEOUT:-900}
 
 route_to_helper() {
@@ -83,7 +95,7 @@ if helper_ready; then
   route_to_helper "$@"
 fi
 
-if [[ ${OMARCHY_PKEXEC_DIRECT:-0} == 1 ]]; then
+if [[ ${OMARCHY_PKEXEC_DIRECT:-0} == "1" ]]; then
   pkexec_bin=$(resolve_pkexec) || {
     echo "Error: pkexec is not available." >&2
     exit 1
@@ -103,12 +115,15 @@ pkexec_bin=$(resolve_pkexec) || {
   echo "Error: pkexec is not available." >&2
   exit 1
 }
-if [[ $pkexec_bin != /usr/bin/pkexec && ${OMARCHY_PKEXEC_SESSION_BROKER:-0} != 1 ]]; then
+if [[ $pkexec_bin != "/usr/bin/pkexec" && ${OMARCHY_PKEXEC_SESSION_BROKER:-0} != "1" ]]; then
   exec "$pkexec_bin" "$@"
 fi
 
-[[ -f $helper ]] || {
-  echo "Error: the Omarchy privilege helper is not available at $helper." >&2
+# The broker runs as root via pkexec; the Python helper verifies root ownership
+# of itself and the socket directory. Here we only check the file exists and
+# is not a symlink.
+[[ -f $root_helper && ! -L $root_helper ]] || {
+  echo "Error: the Omarchy privilege helper is not available at $root_helper." >&2
   exit 1
 }
 
@@ -125,7 +140,25 @@ fi
 }
 chmod 0700 -- "$session_dir" || exit 1
 
-cmd=(/usr/bin/python3 "$helper" --serve --socket "$session_socket" --uid "$uid" --parent 0 --idle-timeout "$idle_timeout")
+# Serialize broker startup so simultaneous first calls cannot race to create
+# competing brokers on the same socket.
+lock_file="$session_dir/start.lock"
+exec {lock_fd}>"$lock_file"
+flock "$lock_fd"
+
+# Another caller may have started the broker while we waited for the lock.
+if helper_ready; then
+  flock -u "$lock_fd"
+  route_to_helper "$@"
+fi
+
+# Remove a stale socket from a dead broker before starting a fresh one.
+[[ -S $session_socket ]] && rm -f -- "$session_socket"
+
+# pkexec runs the broker as root, so it must load the root-owned packaged
+# helper, never a user-writable checkout path. Session isolation comes from
+# the session_id in the socket path; the broker idle-times out on its own.
+cmd=(/usr/bin/python3 "$root_helper" --serve --socket "$session_socket" --uid "$uid" --parent 0 --idle-timeout "$idle_timeout")
 omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Omarchy needs permission to run privileged commands" >/dev/null || :
 "$pkexec_bin" "${cmd[@]}" &
 broker_pid=$!
@@ -133,10 +166,12 @@ for _ in {1..600}; do
   [[ -S $session_socket ]] && break
   [[ -d /proc/$broker_pid ]] || {
     echo "Error: the Omarchy privilege helper did not start." >&2
+    flock -u "$lock_fd"
     exit 1
   }
   sleep 0.1
 done
+flock -u "$lock_fd"
 [[ -S $session_socket ]] || {
   echo "Error: the Omarchy privilege helper did not become ready." >&2
   exit 1

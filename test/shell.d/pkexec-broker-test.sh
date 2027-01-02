@@ -3,10 +3,13 @@
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 scratch=$(mktemp -d)
+socket_dir="$scratch/sockets"
+mkdir -p "$socket_dir"
 cleanup() {
-  if [[ -S $scratch/runtime/omarchy-pkexec-$(id -u)/broker.sock ]]; then
-    /usr/bin/python3 "$ROOT/default/py/update-privilege.py" --client --socket "$scratch/runtime/omarchy-pkexec-$(id -u)/broker.sock" -- __omarchy_update_privilege_shutdown__ >/dev/null 2>&1 || :
-  fi
+  for sock in "$socket_dir"/*.sock; do
+    [[ -S $sock ]] || continue
+    /usr/bin/python3 "$ROOT/default/py/update-privilege.py" --client --socket "$sock" -- __omarchy_update_privilege_shutdown__ >/dev/null 2>&1 || :
+  done
   rm -rf "$scratch"
 }
 trap cleanup EXIT
@@ -30,10 +33,14 @@ chmod +x "$stub_bin/pkexec" "$stub_bin/omarchy-shell"
 export PKEXEC_LOG="$scratch/pkexec.log"
 : >"$PKEXEC_LOG"
 export XDG_RUNTIME_DIR="$runtime"
+export XDG_SESSION_ID="test-session"
 export OMARCHY_PKEXEC_SESSION_BROKER=1
+export OMARCHY_PKEXEC_SOCKET_DIR="$socket_dir"
+export OMARCHY_PKEXEC_HELPER="$ROOT/default/py/update-privilege.py"
+export OMARCHY_PKEXEC_ROOT_HELPER="$ROOT/default/py/update-privilege.py"
 export PATH="$stub_bin:$PATH"
 
-socket="$runtime/omarchy-pkexec-$(id -u)/broker.sock"
+socket="$socket_dir/$(id -u)-test-session.sock"
 
 out=$("$ROOT/bin/omarchy-pkexec" printf 'first') || fail "the first privileged command succeeds"
 [[ $out == "first" ]] || fail "the first privileged command returns its output" "$out"

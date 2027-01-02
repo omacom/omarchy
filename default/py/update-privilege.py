@@ -3,6 +3,7 @@ import array
 import json
 import os
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -95,8 +96,34 @@ def run_server(sock_path, uid, parent, idle_timeout):
   if not parent_alive(parent):
     raise SystemExit("Error: the Omarchy privilege helper has no live caller.")
 
+  # When running as root, verify this script itself is root-owned and not a
+  # symlink, so a user-writable checkout cannot inject code into the broker.
+  if os.geteuid() == 0:
+    self_path = os.path.realpath(__file__)
+    st = os.lstat(self_path)
+    if st.st_uid != 0 or stat.S_ISLNK(st.st_mode):
+      raise SystemExit("Error: refusing to run as root from a non-root-owned helper.")
+
   sock_dir = os.path.dirname(sock_path)
   temporary = sock_path + ".starting"
+
+  # When running as root, verify the socket directory is root-owned and not a
+  # symlink, so the user cannot swap the socket path between bind and
+  # chmod/chown (TOCTOU). The caller constructs the path under
+  # /run/omarchy-pkexec/ which this helper creates on first use.
+  # Tests override the directory with OMARCHY_PKEXEC_SOCKET_DIR.
+  if os.geteuid() == 0:
+    root_sock_dir = os.environ.get("OMARCHY_PKEXEC_SOCKET_DIR", "/run/omarchy-pkexec")
+    try:
+      os.mkdir(root_sock_dir, 0o755)
+    except FileExistsError:
+      pass
+    st = os.lstat(root_sock_dir)
+    if st.st_uid != 0 or not stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode):
+      raise SystemExit("Error: unsafe root socket directory.")
+    if os.path.dirname(sock_path) != root_sock_dir:
+      raise SystemExit("Error: root broker socket must live in the root socket directory.")
+
   try:
     os.unlink(temporary)
   except FileNotFoundError:
@@ -110,6 +137,10 @@ def run_server(sock_path, uid, parent, idle_timeout):
   server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
   try:
     server.bind(temporary)
+    # Verify the bound path is still the socket we created (not swapped).
+    st = os.lstat(temporary)
+    if not stat.S_ISSOCK(st.st_mode):
+      raise SystemExit("Error: socket path was replaced during setup.")
     os.chmod(temporary, 0o600)
     if os.geteuid() == 0:
       os.chown(temporary, uid, -1)
