@@ -18,8 +18,24 @@
 
 set -euo pipefail
 
+# Root resolves every helper by bare name, so pin PATH to trusted system
+# directories; a dev link must not let root resolve tools from a checkout.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
+
+# Elevate through the root-owned packaged path, never the invoked copy ($0):
+# running $0 as root would execute whatever the caller's PATH resolved. With a
+# terminal, or a passwordless sudo grant for this exact command, sudo can
+# prompt; otherwise pkexec puts an authentication dialog on screen.
+PACKAGED_PATH=/usr/bin/omarchy-disk-tmp
+
 if (( EUID != 0 )); then
-  exec sudo bash "$0" "$@"
+  if [[ -t 0 ]] || sudo -n -l -l "$PACKAGED_PATH" "$@" 2>/dev/null | grep -q '!authenticate'; then
+    exec sudo "$PACKAGED_PATH" "$@"
+  else
+    exec pkexec "$PACKAGED_PATH" "$@"
+  fi
 fi
 
 device="${1:-}"
