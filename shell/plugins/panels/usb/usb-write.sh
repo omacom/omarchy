@@ -110,11 +110,16 @@ collect_mounts() {
     mounts+=("$src"$'\t'"$mp")
   done < <(lsblk -no MOUNTPOINTS "$src" 2>/dev/null | awk 'NF')
 }
+# Walk children by PATH, not NAME: for a device-mapper child (an unlocked
+# LUKS/LVM mapping) lsblk reports the mapper name (luks-<uuid>) in NAME, but
+# the device node lives at /dev/mapper/luks-<uuid> (PATH) and /dev/dm-N
+# (KNAME); "/dev/$(NAME)" names no real node, so lsblk on it finds no
+# mountpoints and a mounted cleartext filesystem would be missed.
 collect_mounts "$device"
-while IFS= read -r name; do
-  [[ -n $name ]] || continue
-  collect_mounts "/dev/$name"
-done < <(lsblk -rno NAME "$device" | tail -n +2)
+while IFS= read -r path; do
+  [[ -n $path ]] || continue
+  collect_mounts "$path"
+done < <(lsblk -rno PATH "$device" | tail -n +2)
 
 for entry in "${mounts[@]}"; do
   mp=${entry#*$'\t'}
@@ -149,30 +154,35 @@ done < <(lsblk -rno PATH "$device" 2>/dev/null)
 # earlier mounts are torn down. The lock itself happens after unmounting:
 # udisksctl lock needs the cleartext filesystem unmounted first. udisksctl
 # lock takes the encrypted backing partition, not the cleartext /dev/mapper
-# node, so resolve each open mapping through sysfs.
+# node, so resolve each open mapping through sysfs. Use KNAME, not NAME: the
+# mapper name (luks-<uuid>) that lsblk prints in NAME has no /sys/block entry
+# (sysfs knows the device as dm-N), so a NAME-based slaves lookup comes up
+# empty and refuses every unlocked drive.
 crypt_backings=()
-while IFS= read -r crypt_name; do
-  [[ -n $crypt_name ]] || continue
+while IFS= read -r crypt_kname; do
+  [[ -n $crypt_kname ]] || continue
   backing=""
-  for slave in "/sys/block/$crypt_name/slaves/"*; do
+  for slave in "/sys/block/$crypt_kname/slaves/"*; do
     [[ -e $slave ]] || continue
     backing="/dev/${slave##*/}"
     break
   done
   if [[ -z $backing ]]; then
-    echo "FAIL lock-mapping $crypt_name"
+    echo "FAIL lock-mapping $crypt_kname"
     exit 1
   fi
   crypt_backings+=("$backing")
-done < <(lsblk -rno NAME,TYPE "$device" 2>/dev/null | awk '$2 == "crypt" { print $1 }')
+done < <(lsblk -rno KNAME,TYPE "$device" 2>/dev/null | awk '$2 == "crypt" { print $1 }')
 
-# Build the set of devices on this drive for the over-mount check below.
+# Build the set of devices on this drive for the over-mount check below. Use
+# PATH so a mapper child appears as /dev/mapper/luks-<uuid>, matching the
+# source findmnt reports for a filesystem mounted through that mapping.
 declare -A drive_devices=()
 drive_devices["$device"]=1
-while IFS= read -r name; do
-  [[ -n $name ]] || continue
-  drive_devices["/dev/$name"]=1
-done < <(lsblk -rno NAME "$device" | tail -n +2)
+while IFS= read -r path; do
+  [[ -n $path ]] || continue
+  drive_devices["$path"]=1
+done < <(lsblk -rno PATH "$device" | tail -n +2)
 
 # Unmount everything on the drive. A busy mount refuses the write rather
 # than letting the write cut the filesystem out from under its users. Check the
@@ -214,10 +224,10 @@ check_mounted() {
   done < <(lsblk -no MOUNTPOINTS "$src" 2>/dev/null | awk 'NF')
 }
 check_mounted "$device"
-while IFS= read -r name; do
-  [[ -n $name ]] || continue
-  check_mounted "/dev/$name"
-done < <(lsblk -rno NAME "$device" | tail -n +2)
+while IFS= read -r path; do
+  [[ -n $path ]] || continue
+  check_mounted "$path"
+done < <(lsblk -rno PATH "$device" | tail -n +2)
 if [[ -n $still_mounted ]]; then
   echo "FAIL busy-mount $still_mounted"
   exit 1
