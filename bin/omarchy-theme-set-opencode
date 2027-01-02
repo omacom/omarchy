@@ -1,0 +1,401 @@
+#!/bin/bash
+
+# omarchy:summary=Sync the Omarchy palette to OpenCode 2
+# omarchy:args=[--activate]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+activate=0
+case ${1:-} in
+  --activate) activate=1 ;;
+  "") ;;
+  -h | --help) echo "Usage: omarchy-theme-set-opencode [--activate]"; exit 0 ;;
+  *) echo "Usage: omarchy-theme-set-opencode [--activate]" >&2; exit 1 ;;
+esac
+(( $# <= 1 )) || exit 1
+
+config_dir="${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
+source_theme="$HOME/.local/state/omarchy/current/theme/opencode.json"
+[[ -d $config_dir || $activate == 1 ]] || exit 0
+
+# Serialize runs and read the current palette once the lock is held, so a slow
+# earlier sync can never publish an older theme after a later switch.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-opencode.lock"
+flock 9
+
+if [[ ! -f $source_theme ]]; then
+  if (( activate )); then
+    echo "OpenCode palette missing; refresh the Omarchy theme first." >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+# A read-only config directory (e.g. the whole opencode dir symlinked into
+# a Home Manager store profile) cannot take the synced files; skip rather
+# than fail the theme switch — and the migration that calls this with
+# --activate, whose retry could never make it writable.
+if [[ -e $config_dir && ! -w $config_dir ]]; then
+  exit 0
+fi
+mkdir -p "$config_dir/themes" "$config_dir/omarchy-theme" || exit 0
+[[ -w $config_dir/themes ]] || exit 0
+tmp=$(mktemp "$config_dir/themes/omarchy.json.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+cp "$source_theme" "$tmp"
+mv "$tmp" "$config_dir/themes/omarchy.json"
+ln -sfn "$OMARCHY_PATH/config/opencode/omarchy-theme/tui.js" "$config_dir/omarchy-theme/tui.js"
+
+cli_config="$config_dir/cli.json"
+if [[ ! -f $cli_config ]]; then
+  # Do not preempt OpenCode's one-time migration of legacy TUI preferences.
+  # The first ordinary theme sync after migration registers this adapter.
+  if [[ -e $config_dir/tui.json || -e $config_dir/tui.jsonc || -e $state_dir/kv.json ]]; then
+    exit 0
+  fi
+fi
+# Write through a symlinked cli.json instead of replacing the link, so a
+# dotfiles checkout keeps receiving later palette updates.
+cli_target="$cli_config"
+if [[ -L $cli_config ]]; then
+  # A link into a missing directory (a dotfiles repo not yet checked out)
+  # cannot be resolved; skip registration rather than fail the switch —
+  # and the migration that calls this, whose retry could never create
+  # that directory either.
+  cli_target=$(readlink -f "$cli_config") || exit 0
+fi
+# A cli.json managed read-only (e.g. symlinked into a Home Manager store
+# profile) cannot be written through; skip registering there rather than
+# failing the theme switch — and the migration that calls this with
+# --activate, whose retry could never make the target writable.
+if [[ -e $cli_target && ! -w $cli_target ]] || [[ ! -w $(dirname "$cli_target") ]]; then
+  exit 0
+fi
+config_source="$cli_target"
+[[ -f $config_source ]] || config_source=/dev/null
+
+# cli.json is JSONC: comments and trailing commas are legal there, so strip
+# them (outside strings) to compare and compute the desired config with jq.
+# Anything still unparseable skips the registration instead of aborting the
+# switch or the calling migration.
+strip_jsonc() {
+  python3 - "$1" <<'PYEOF'
+import sys
+src = open(sys.argv[1]).read()
+out = []
+i, n = 0, len(src)
+in_string = False
+escaped = False
+while i < n:
+    c = src[i]
+    if in_string:
+        out.append(c)
+        if escaped:
+            escaped = False
+        elif c == "\\":
+            escaped = True
+        elif c == '"':
+            in_string = False
+        i += 1
+        continue
+    if c == '"':
+        in_string = True
+        out.append(c)
+        i += 1
+        continue
+    if c == "/" and i + 1 < n and src[i + 1] == "/":
+        while i < n and src[i] != "\n":
+            i += 1
+        continue
+    if c == "/" and i + 1 < n and src[i + 1] == "*":
+        i += 2
+        while i + 1 < n and not (src[i] == "*" and src[i + 1] == "/"):
+            i += 1
+        i += 2
+        continue
+    if c == ",":
+        # A trailing comma may have whitespace or comments before the ] or }.
+        j = i + 1
+        while j < n:
+            if src[j] in " \t\r\n":
+                j += 1
+                continue
+            if src[j] == "/" and j + 1 < n and src[j + 1] == "/":
+                while j < n and src[j] != "\n":
+                    j += 1
+                continue
+            if src[j] == "/" and j + 1 < n and src[j + 1] == "*":
+                j += 2
+                while j + 1 < n and not (src[j] == "*" and src[j + 1] == "/"):
+                    j += 1
+                j += 2
+                continue
+            break
+        if j < n and src[j] in "]}":
+            i += 1
+            continue
+    out.append(c)
+    i += 1
+sys.stdout.write("".join(out))
+PYEOF
+}
+
+stripped=$(strip_jsonc "$config_source") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
+desired=$(jq -S -s --arg plugin "$config_dir/omarchy-theme" --arg legacy "$config_dir/tui-plugins/omarchy-theme.ts" --argjson activate "$activate" '
+  (.[0] // {}) |
+  if $activate == 1 then .theme = (((.theme // {}) | if type == "object" then . else {} end) + {name: "omarchy"}) else . end |
+  .plugins = (((.plugins // []) | map(select(. != $legacy and . != $plugin))) + [$plugin])
+' <<<"$stripped") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
+current=$(jq -S -s '.[0] // {}' <<<"$stripped") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
+
+# Already registered: leave the file byte-for-byte alone, comments and
+# commented-out entries included, instead of round-tripping it away on
+# every switch. The comparison runs on canonicalised text held in shell
+# variables, never on process arguments, so the parsed settings are not
+# visible in /proc while jq runs.
+if [[ $current == "$desired" ]]; then
+  exit 0
+fi
+
+# A fresh cli.json has no comments to preserve; write the desired config.
+if [[ ! -f $cli_target ]]; then
+  tmp=$(mktemp "$cli_target.XXXXXX")
+  printf '%s\n' "$desired" >"$tmp"
+  mv "$tmp" "$cli_target"
+  exit 0
+fi
+
+# Edit in place by token spans, so comments and formatting elsewhere in the
+# file survive. The original is kept beside the target until the result
+# verifies against the desired config; any mismatch restores it and skips
+# registration rather than failing the switch or the calling migration.
+backup=$(mktemp "$cli_target.XXXXXX")
+trap 'rm -f "$tmp" "$backup"' EXIT
+cp "$cli_target" "$backup"
+if ! python3 - "$cli_target" "$config_dir/omarchy-theme" "$config_dir/tui-plugins/omarchy-theme.ts" "$activate" <<'PYEOF'
+import json, sys
+
+path, plugin, legacy = sys.argv[1], sys.argv[2], sys.argv[3]
+activate = sys.argv[4] == "1"
+src = open(path).read()
+
+tokens = []
+i, n = 0, len(src)
+while i < n:
+    c = src[i]
+    if c in " \t\r\n":
+        i += 1
+        continue
+    if c == "/" and i + 1 < n and src[i + 1] == "/":
+        while i < n and src[i] != "\n":
+            i += 1
+        continue
+    if c == "/" and i + 1 < n and src[i + 1] == "*":
+        i += 2
+        while i + 1 < n and not (src[i] == "*" and src[i + 1] == "/"):
+            i += 1
+        i += 2
+        continue
+    if c == '"':
+        j = i + 1
+        while j < n:
+            if src[j] == "\\":
+                j += 2
+                continue
+            if src[j] == '"':
+                break
+            j += 1
+        if j >= n:
+            raise ValueError("unterminated string")
+        tokens.append(("string", i, j + 1))
+        i = j + 1
+        continue
+    if c in "{}[]:,":
+        tokens.append((c, i, i + 1))
+        i += 1
+        continue
+    j = i
+    while j < n and src[j] not in " \t\r\n{}[]:,\"":
+        if src[j] == "/" and j + 1 < n and src[j + 1] in "/*":
+            break
+        j += 1
+    tokens.append(("atom", i, j))
+    i = j
+
+def decoded(tok):
+    return json.loads(src[tok[1]:tok[2]])
+
+pos = 0
+
+def peek():
+    return tokens[pos] if pos < len(tokens) else (None, 0, 0)
+
+def parse_value():
+    global pos
+    kind, s, e = tokens[pos]
+    if kind == "{":
+        pos += 1
+        members = []
+        if peek()[0] == "}":
+            end = peek()[2]
+            pos += 1
+            return ("object", s, end, members)
+        while True:
+            ktok = tokens[pos]
+            if ktok[0] != "string":
+                raise ValueError("object key is not a string")
+            pos += 1
+            if tokens[pos][0] != ":":
+                raise ValueError("expected colon")
+            pos += 1
+            members.append((ktok, parse_value()))
+            if peek()[0] == ",":
+                pos += 1
+                if peek()[0] == "}":
+                    end = peek()[2]
+                    pos += 1
+                    break
+                continue
+            if peek()[0] != "}":
+                raise ValueError("expected }")
+            end = peek()[2]
+            pos += 1
+            break
+        return ("object", s, end, members)
+    if kind == "[":
+        pos += 1
+        elems = []
+        if peek()[0] == "]":
+            end = peek()[2]
+            pos += 1
+            return ("array", s, end, elems)
+        while True:
+            elems.append(parse_value())
+            if peek()[0] == ",":
+                pos += 1
+                if peek()[0] == "]":
+                    end = peek()[2]
+                    pos += 1
+                    break
+                continue
+            if peek()[0] != "]":
+                raise ValueError("expected ]")
+            end = peek()[2]
+            pos += 1
+            break
+        return ("array", s, end, elems)
+    pos += 1
+    return (kind, s, e, None)
+
+top = parse_value()
+if top[0] != "object":
+    raise ValueError("top level is not an object")
+
+def member(obj, key):
+    for ktok, val in obj[3]:
+        if decoded(ktok) == key:
+            return ktok, val
+    return None, None
+
+def next_significant_end(from_pos):
+    # End offset of the next ',' token at or after from_pos, if it comes
+    # before any other significant token; else None.
+    j = from_pos
+    while j < n:
+        if src[j] in " \t\r\n":
+            j += 1
+            continue
+        if src[j] == "/" and j + 1 < n and src[j + 1] == "/":
+            while j < n and src[j] != "\n":
+                j += 1
+            continue
+        if src[j] == "/" and j + 1 < n and src[j + 1] == "*":
+            j += 2
+            while j + 1 < n and not (src[j] == "*" and src[j + 1] == "/"):
+                j += 1
+            j += 2
+            continue
+        return j + 1 if src[j] == "," else None
+    return None
+
+edits = []
+head_inserts = []
+
+if activate:
+    _, theme = member(top, "theme")
+    if theme is None:
+        head_inserts.append('"theme": {"name": "omarchy"}')
+    elif theme[0] == "object":
+        _, name_val = member(theme, "name")
+        if name_val is None:
+            if theme[3]:
+                edits.append((theme[1] + 1, theme[1] + 1, '"name": "omarchy", '))
+            else:
+                edits.append((theme[1] + 1, theme[2] - 1, '"name": "omarchy"'))
+        elif name_val[0] == "string":
+            edits.append((name_val[1] + 1, name_val[2] - 1, "omarchy"))
+        else:
+            raise ValueError("theme.name is not a string")
+    elif theme[0] == "string":
+        edits.append((theme[1], theme[2], '{"name": "omarchy"}'))
+    else:
+        raise ValueError("theme is not an object or string")
+
+_, plugins = member(top, "plugins")
+plugin_str = json.dumps(plugin)
+if plugins is None:
+    head_inserts.append('"plugins": [%s]' % plugin_str)
+else:
+    if plugins[0] != "array":
+        raise ValueError("plugins is not an array")
+    elems = plugins[3]
+    removed = set()
+    for idx, el in enumerate(elems):
+        if el[0] == "string" and decoded(el) in (plugin, legacy):
+            removed.add(idx)
+    for idx in sorted(removed):
+        el = elems[idx]
+        comma_end = next_significant_end(el[2])
+        edits.append((el[1], comma_end if comma_end is not None else el[2], ""))
+    remaining = [el for i, el in enumerate(elems) if i not in removed]
+    close_start = plugins[2] - 1
+    if not remaining:
+        edits.append((close_start, close_start, plugin_str))
+    else:
+        # A comma is already there when the last remaining element is
+        # followed by one in the original (trailing, or the separator
+        # before a removed tail element); otherwise one is owed.
+        last = remaining[-1]
+        last_removed_after = any(i > elems.index(last) for i in removed)
+        has_comma = next_significant_end(last[2]) is not None
+        text = plugin_str if (has_comma or last_removed_after) else ", " + plugin_str
+        edits.append((close_start, close_start, text))
+
+if head_inserts:
+    # Inserted members precede any existing ones, so they carry a trailing
+    # comma — unless the object was empty, where that comma would leave
+    # invalid strict JSON behind.
+    text = "".join(p + ", " for p in head_inserts) if top[3] else ", ".join(head_inserts)
+    edits.append((top[1] + 1, top[1] + 1, text))
+
+for start, end, replacement in sorted(edits, key=lambda e: e[0], reverse=True):
+    src = src[:start] + replacement + src[end:]
+
+open(path, "w").write(src)
+PYEOF
+then
+  cp "$backup" "$cli_target"
+  echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2
+  exit 0
+fi
+
+stripped_after=$(strip_jsonc "$cli_target") || stripped_after=""
+after=$(jq -S -s '.[0] // {}' <<<"$stripped_after" 2>/dev/null) || after=""
+if [[ $after != "$desired" ]]; then
+  cp "$backup" "$cli_target"
+  echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2
+  exit 0
+fi
+rm -f "$backup"

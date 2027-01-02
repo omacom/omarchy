@@ -48,6 +48,7 @@ var visibleThemeCommands = []string{
 	"omarchy-theme-set-hunk",
 	"omarchy-theme-set-tiny",
 	"omarchy-theme-set-cloud",
+	"omarchy-theme-set-opencode",
 }
 
 var otherThemeCommands = []string{
