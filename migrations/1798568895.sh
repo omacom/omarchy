@@ -16,7 +16,11 @@ path = Path(sys.argv[1]).resolve()
 if not (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK)):
   sys.exit(0)
 
-text = path.read_text(encoding="utf-8")
+try:
+  text = path.read_text(encoding="utf-8")
+except (PermissionError, UnicodeDecodeError):
+  sys.exit(0)
+
 lines = text.splitlines(keepends=True)
 section = ""
 has_trigger = False
