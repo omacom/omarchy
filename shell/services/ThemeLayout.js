@@ -87,7 +87,13 @@ function split(next, own, theme, edits) {
   var mine = clone(next)
   if (dockInBar(theme, edits) && plain(mine.bar).layout) {
     var layout = plain(plain(own.bar).layout)
-    mine.bar.layout = JSON.stringify(mine.bar.layout) === JSON.stringify(shown.bar.layout) ? layout : putBack(mine.bar.layout, layout)
+    // Edits on the left or in the tray can leave repeated widgets in their original sections.
+    var visible = plain(shown.bar).layout
+    var unchanged = visible && ASIDE.every(function(section) {
+      return JSON.stringify(mine.bar.layout[section]) === JSON.stringify(visible[section])
+    })
+    if (unchanged) ASIDE.forEach(function(section) { mine.bar.layout[section] = layout[section] })
+    else mine.bar.layout = putBack(mine.bar.layout, layout)
   }
   edits = clone(plain(edits))
   for (var section in theme) {

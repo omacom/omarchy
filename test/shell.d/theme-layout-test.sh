@@ -68,6 +68,11 @@ const taskbar = { dock: { position: 'bar' } }
 const inBar = lay(own, taskbar)
 strict.deepEqual(inBar.bar.layout, { left: own.bar.layout.left, centerBegin: [], center: [], centerEnd: [], right: [...own.bar.layout.right, ...own.bar.layout.center] })
 strict.deepEqual(split(inBar, own, taskbar).own, own)
+const clocks = { bar: { layout: { left: [], center: own.bar.layout.center, right: [{ id: 'omarchy.clock', format: 'HH:mm:ss' }] } } }
+const added = lay(clocks, taskbar)
+added.bar.layout.left.push('omarchy.menu')
+strict.deepEqual(split(added, clocks, taskbar).own.bar.layout, { ...clocks.bar.layout, left: ['omarchy.menu'] },
+  'editing the left keeps each clock in its own section')
 const changed = copy(inBar)
 changed.bar.layout.right = [{ id: 'omarchy.audio' }, changed.bar.layout.right[0], { ...changed.bar.layout.right[2], format: 'h:mm' }]
 strict.deepEqual(split(changed, own, taskbar).own.bar.layout, {
