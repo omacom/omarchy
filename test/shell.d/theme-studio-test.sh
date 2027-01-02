@@ -77,6 +77,9 @@ import { spawn, execFileSync } from 'node:child_process';
 
 const [, , root, themes, candidates] = process.argv;
 const theme = path.join(themes, 'tea-house');
+// Creating hypr also signals an animation change, so do it before Studio starts watching.
+const flag = path.join(process.env.HOME, '.local/state/omarchy/toggles/hypr/no-animations.lua');
+fs.mkdirSync(path.dirname(flag), { recursive: true });
 const server = spawn(process.execPath, [path.join(root, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'], {
   stdio: ['ignore', 'pipe', 'inherit'],
 });
@@ -226,8 +229,6 @@ try {
   fs.rmSync(splash + '-old', { recursive: true });
 
   // An open splash preview needs to hear about animation changes in both directions.
-  const flag = path.join(process.env.HOME, '.local/state/omarchy/toggles/hypr/no-animations.lua');
-  fs.mkdirSync(path.dirname(flag), { recursive: true });
   const events = await fetch(ready.shellOrigin + '/api/events', { headers, signal: AbortSignal.timeout(5000) });
   const reader = events.body.pipeThrough(new TextDecoderStream()).getReader();
   for (const enabled of [false, true]) {
