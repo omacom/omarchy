@@ -67,6 +67,17 @@ function bluetoothSinkMatchesDevice(node, device) {
   if (!node || !node.isSink || node.isStream || !device) return false
 
   var address = normalizedAddress(device.address)
+  if (address !== "") {
+    var props = nodeProps(node)
+    var reported = props["api.bluez5.address"] || props["bluez5.address"]
+    if (isAddressLike(reported)) return normalizedAddress(reported) === address
+
+    // Two speakers can share a product name. PipeWire also puts the address
+    // in the sink name, even before the node properties are ready.
+    var match = /^bluez_output\.((?:[0-9a-f]{2}_){5}[0-9a-f]{2})(?:\.|$)/i.exec(node.name || props["node.name"] || "")
+    if (match) return normalizedAddress(match[1]) === address
+  }
+
   var text = nodeText(node)
   if (address !== "" && normalizedAddress(text).indexOf(address) !== -1) return true
 

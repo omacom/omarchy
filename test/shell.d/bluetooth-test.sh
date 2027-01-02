@@ -104,6 +104,20 @@ assert(
   bluetooth.bluetoothSinkMatchesDevice(bluetoothSink, { address: 'AA:BB:CC:DD:EE:FF', name: 'JBL Go 3' }),
   'bluetooth matches audio sinks by device address'
 )
+const otherSpeaker = { address: '11:22:33:44:55:66', name: 'JBL Go 3' }
+assert(
+  !bluetooth.bluetoothSinkMatchesDevice(bluetoothSink, otherSpeaker),
+  'bluetooth rejects a same-name speaker with a different address in the sink name'
+)
+assert(
+  !bluetooth.bluetoothSinkMatchesDevice({
+    isSink: true,
+    ready: true,
+    description: 'JBL Go 3',
+    properties: { 'api.bluez5.address': 'AA:BB:CC:DD:EE:FF' }
+  }, otherSpeaker),
+  'bluetooth rejects a same-name speaker with a different BlueZ address'
+)
 assert(
   bluetooth.bluetoothSinkMatchesDevice(
     {
