@@ -195,6 +195,13 @@ assertEqual(audio.outputVolumeName(0.5, true, tr), daShell['audio.level.muted'],
 const clipboard = requireFromRoot('shell/plugins/clipboard/ClipboardHistory.js')
 const daRow = clipboard.displayRows([{ type: 'image', path: '/tmp/a.png', mime: 'image/png', capturedAt: 'Friday 14:42' }], '', 50, tr)[0]
 assertEqual(daRow.previewText, daShell['clipboard.screenshotFrom'].replace('%1', 'Friday 14:42'), 'clipboard previews translate through tr')
+const dropbox = requireFromRoot('shell/plugins/panels/dropbox/Model.js')
+const tn = (key, n) => `${key} %1 ${Plural.category('ru', n)}`
+assertEqual(dropbox.syncDetails('Syncing 21 files', String, tr, tn).label, 'dropbox.syncingCount 21 one', 'Dropbox selects the local singular beyond one')
+assertEqual(dropbox.syncDetails('Downloading 22 files', String, tr, tn).label, 'dropbox.downloadingCount 22 few', 'Dropbox downloads use the local few form')
+assertEqual(dropbox.syncDetails('Uploading 25 files', String, tr, tn).label, 'dropbox.uploadingCount 25 many', 'Dropbox uploads use the local many form')
+assertEqual(dropbox.syncDetails('Uploading 1 file').label, enShell['dropbox.uploadingCount'].one.replace('%1', '1'), 'Dropbox keeps English without a translator')
+assertEqual(dropbox.syncDetails('Downloading 2 files', String, tr).label, daShell['dropbox.downloadingFiles'].replace('%1', '2'), 'Dropbox keeps existing translations before plural entries sync')
 
 // The manual ships whole per language: same files as English, none empty,
 // and the machine-significant parts of every chapter preserved — code block

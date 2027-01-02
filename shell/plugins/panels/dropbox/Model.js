@@ -45,8 +45,9 @@ function isSyncing(status) {
   return /\b(syncing|uploading|downloading)\b/i.test(String(status || ""))
 }
 
-function syncDetails(status, fmt, tr) {
+function syncDetails(status, fmt, tr, trn) {
   var t = translator(tr)
+  var tn = typeof trn === "function" ? trn : function(key, count, fallback) { return fallback }
   var f = formatter(fmt)
   var lines = String(status || "").trim().split(/\n/)
   var transfers = lines.filter(function(line) { return /^(Downloading|Uploading)\b/i.test(line) })
@@ -65,9 +66,17 @@ function syncDetails(status, fmt, tr) {
   if (count || overall) {
     var labelCount = transfers.length > 1 ? remaining : count ? Number(count[1].replace(/,/g, "")) : remaining
     var one = labelCount === 1
-    var pattern = action === "downloading" ? (one ? t("dropbox.downloadingOne", "Downloading %1 file") : t("dropbox.downloadingFiles", "Downloading %1 files"))
-      : action === "uploading" ? (one ? t("dropbox.uploadingOne", "Uploading %1 file") : t("dropbox.uploadingFiles", "Uploading %1 files"))
-      : one ? t("dropbox.syncingOne", "Syncing %1 file") : t("dropbox.syncingFiles", "Syncing %1 files")
+    var pattern
+    if (action === "downloading") {
+      pattern = tn("dropbox.downloadingCount", labelCount,
+        one ? t("dropbox.downloadingOne", "Downloading %1 file") : t("dropbox.downloadingFiles", "Downloading %1 files"))
+    } else if (action === "uploading") {
+      pattern = tn("dropbox.uploadingCount", labelCount,
+        one ? t("dropbox.uploadingOne", "Uploading %1 file") : t("dropbox.uploadingFiles", "Uploading %1 files"))
+    } else {
+      pattern = tn("dropbox.syncingCount", labelCount,
+        one ? t("dropbox.syncingOne", "Syncing %1 file") : t("dropbox.syncingFiles", "Syncing %1 files"))
+    }
     label = pattern.replace("%1", f(labelCount))
   }
   var etaMatch = (lines[0].split(/[•·]/)[1] || "").trim().match(/^(\d+)(\+?)\s*(sec(?:ond)?s?|min(?:ute)?s?|hours?|days?)$/i)

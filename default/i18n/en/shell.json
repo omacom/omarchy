@@ -452,6 +452,18 @@
   "dropbox.downloadingOne": "Downloading %1 file",
   "dropbox.uploadingFiles": "Uploading %1 files",
   "dropbox.uploadingOne": "Uploading %1 file",
+  "dropbox.syncingCount": {
+    "one": "Syncing %1 file",
+    "other": "Syncing %1 files"
+  },
+  "dropbox.downloadingCount": {
+    "one": "Downloading %1 file",
+    "other": "Downloading %1 files"
+  },
+  "dropbox.uploadingCount": {
+    "one": "Uploading %1 file",
+    "other": "Uploading %1 files"
+  },
   "dropbox.etaSeconds": "%1 secs",
   "dropbox.etaSecondsOne": "%1 sec",
   "dropbox.etaMinutes": "%1 mins",
