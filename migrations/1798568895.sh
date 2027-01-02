@@ -1,14 +1,7 @@
 echo "Move Fcitx Quick Phrase off the German notification shortcut"
 
-# On German and other layouts where ";" is a shifted key, the stock
-# Super+semicolon Quick Phrase trigger is the same physical chord as
-# Super+Shift+comma, which Hyprland binds to "Dismiss all notifications", so
-# the notification bind wins and Quick Phrase never opens (#20265). Move the
-# two historical stock trigger lists to Super+period; a customized, empty, or
-# mixed list is a user choice and stays. Only quickphrase.conf is touched, so
-# an unrelated read-only Fcitx setting cannot block the migration queue, and a
-# genuine write failure exits non-zero so the migration stays pending and is
-# retried on the next update or login.
+# On German keyboards Super+semicolon is Super+Shift+comma, which dismisses notifications.
+# Leave explicitly disabled and customized lists alone.
 config="${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5/conf/quickphrase.conf"
 [[ -f $config ]] || exit 0
 
@@ -18,59 +11,37 @@ from pathlib import Path
 import sys
 import tempfile
 
-path = Path(sys.argv[1]).resolve()
+config = Path(sys.argv[1])
+path = config.resolve()
+# A read-only dotfiles target is managed outside Omarchy. Retrying it would block later migrations.
+if path != config and not (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK)):
+  sys.exit(0)
+
 text = path.read_text(encoding="utf-8")
 lines = text.splitlines(keepends=True)
-
-
-def is_key_line(stripped):
-  return "=" in stripped and not stripped.startswith("#")
-
-
 in_trigger = False
-trigger_keys = []
-for line in lines:
+has_trigger = False
+keys = {}
+for index, line in enumerate(lines):
   stripped = line.strip()
   if stripped.startswith("[") and stripped.endswith("]"):
     in_trigger = stripped == "[TriggerKey]"
-    continue
-  if in_trigger and is_key_line(stripped):
-    trigger_keys.append(stripped.partition("=")[2].strip())
+    if in_trigger:
+      has_trigger = True
+  elif in_trigger and "=" in stripped and not stripped.startswith("#"):
+    keys[index] = stripped.partition("=")[2].strip()
 
-stock_sets = [
-  {"Super+semicolon"},
-  {"Super+grave", "Super+semicolon"},
-]
-
-if set(trigger_keys) not in stock_sets:
-  print("unchanged")
-  sys.exit(0)
-
-rewritten = []
-in_trigger = False
-written = False
-for line in lines:
-  stripped = line.strip()
-  if stripped.startswith("[") and stripped.endswith("]"):
-    if in_trigger and not written:
-      rewritten.append("0=Super+period\n")
-      written = True
-    in_trigger = stripped == "[TriggerKey]"
-    rewritten.append(line)
-    continue
-  if in_trigger and is_key_line(stripped):
-    if not written:
-      rewritten.append("0=Super+period\n")
-      written = True
-    continue
-  rewritten.append(line)
-if in_trigger and not written:
-  rewritten.append("0=Super+period\n")
-
-updated = "".join(rewritten)
-if updated == text:
-  print("unchanged")
-  sys.exit(0)
+replacement = "0=Super+period\n"
+if has_trigger:
+  if set(keys.values()) not in ({"Super+semicolon"}, {"Super+grave", "Super+semicolon"}):
+    sys.exit(0)
+  for index in keys:
+    lines[index] = ""
+  lines[next(iter(keys))] = replacement
+  updated = "".join(lines)
+else:
+  # Without an active section Fcitx falls back to Super+grave and Super+semicolon.
+  updated = text.rstrip("\n") + "\n\n[TriggerKey]\n" + replacement
 
 # Follow a user's config symlink rather than replacing the link itself, and
 # write atomically so a crash cannot leave a truncated trigger list.
