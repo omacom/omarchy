@@ -3,6 +3,7 @@ echo "Restore Caps Lock in legacy personal keyboard options"
 # #14939 changed the defaults, but a copied personal kb_options still wins.
 # The alpha used both_capslock before both_capslock_cancel. Keep standalone remaps.
 python3 - <<'PYTHON'
+import contextlib
 import os
 import re
 import shutil
@@ -45,19 +46,29 @@ if not Path("/etc/xkb/symbols/omarchy").is_file():
   print("Waiting for the omarchy-settings package that provides the Caps Lock XKB option")
   raise SystemExit(75)
 
-with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".before-caps-lock-", delete=False) as backup_file:
-  backup = Path(backup_file.name)
-  backup_file.write(original_bytes)
+backup = None
+try:
+  with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".before-caps-lock-", delete=False) as backup_file:
+    backup = Path(backup_file.name)
+    backup_file.write(original_bytes)
 
-with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".omarchy-caps-lock-", delete=False) as updated_file:
-  replacement = Path(updated_file.name)
-  try:
-    updated_file.write(updated.encode(errors="surrogateescape"))
-    updated_file.flush()
-    shutil.copymode(target, replacement)
-    os.replace(replacement, target)
-  finally:
-    replacement.unlink(missing_ok=True)
+  with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".omarchy-caps-lock-", delete=False) as updated_file:
+    replacement = Path(updated_file.name)
+    try:
+      updated_file.write(updated.encode(errors="surrogateescape"))
+      updated_file.flush()
+      shutil.copymode(target, replacement)
+      os.replace(replacement, target)
+    finally:
+      replacement.unlink(missing_ok=True)
+except OSError as error:
+  # A config that can't be written must not stall the migration queue, and a
+  # failed run must not leave a backup behind for every retry to pile on.
+  if backup is not None:
+    with contextlib.suppress(OSError):
+      backup.unlink(missing_ok=True)
+  print(f"Skipping {path}: {error}")
+  raise SystemExit(0)
 
 print(f"Updated {path}; previous configuration saved to {backup}")
 PYTHON
