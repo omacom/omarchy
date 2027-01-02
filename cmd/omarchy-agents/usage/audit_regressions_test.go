@@ -566,19 +566,37 @@ func TestPiPersistentDiskIndex(t *testing.T) {
 	}
 	nowISO := time.Now().UTC().Format(time.RFC3339)
 	p := filepath.Join(sessDir, "s1.jsonl")
-	line := `{"type":"message","id":"m1","timestamp":"` + nowISO + `","message":{"role":"assistant","provider":"anthropic","model":"claude-sonnet-4","usage":{"input":42,"output":18}}}` + "\n"
+	payload := strings.Repeat("x", 64*1024)
+	line := `{"type":"message","id":"m1","timestamp":"` + nowISO + `","message":{"role":"assistant","provider":"proxy","api":"openai-codex-responses","model":"gpt-5","providerPayload":{"raw":"` + payload + `"},"usage":{"input":42,"output":18}}}` + "\n"
 	if err := os.WriteFile(p, []byte(line), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	accept := func(provider, model string, entry map[string]any) bool { return provider == "anthropic" }
+	info, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accept := func(provider, model string, entry map[string]any) bool {
+		return entry["api"] == "openai-codex-responses"
+	}
 	rows1, ok1 := ScanPiSessions(NewSharedSnapshot(false), accept, []string{sessDir})
 	if !ok1 || len(rows1) != 1 || rows1[0].InputTokens != 42 {
 		t.Fatalf("first pi scan failed: ok=%v rows=%+v", ok1, rows1)
 	}
-	if !fileExists(diskIndexPath("pi-index", resolvePath(sessDir))) {
+	index, err := os.Stat(diskIndexPath("pi-index", resolvePath(sessDir)))
+	if err != nil {
 		t.Fatal("expected pi persistent disk index to be written")
 	}
-	// Second scan with fresh SharedSnapshot must hit disk index cleanly.
+	if index.Size() >= int64(len(payload)) {
+		t.Fatalf("pi index kept the raw provider payload: %d bytes", index.Size())
+	}
+	// Second scan with fresh SharedSnapshot must be served from the disk index:
+	// the transcript no longer parses, but its size and mtime are unchanged.
+	if err := os.WriteFile(p, []byte(strings.Repeat("x", len(line))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(p, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
 	rows2, ok2 := ScanPiSessions(NewSharedSnapshot(false), accept, []string{sessDir})
 	if !ok2 || len(rows2) != 1 || rows2[0].InputTokens != 42 {
 		t.Fatalf("second pi scan failed: ok=%v rows=%+v", ok2, rows2)

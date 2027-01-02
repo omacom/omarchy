@@ -2,8 +2,10 @@ package usage
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 )
 
 type diskIndexFile[T any] struct {
@@ -22,6 +24,18 @@ func diskIndexPath(prefix, key string) string {
 
 func loadDiskIndex[T any](path string, version int, zone []any) map[string]T {
 	if path == "" {
+		return map[string]T{}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return map[string]T{}
+	}
+	defer f.Close()
+	// saveDiskIndex writes the version first, so an outdated index, which can be
+	// very large, is dropped without decoding it.
+	header := []byte(`{"version":` + strconv.Itoa(version) + `,`)
+	got := make([]byte, len(header))
+	if _, err := io.ReadFull(f, got); err != nil || string(got) != string(header) {
 		return map[string]T{}
 	}
 	raw, err := os.ReadFile(path)
