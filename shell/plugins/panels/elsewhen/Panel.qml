@@ -171,7 +171,7 @@ Panel {
   function showFocusOnGlobe() {
     var g = globeLoader ? globeLoader.item : null
     if (!g) return
-    if (focusIndex >= 0 && focusKnown) g.goTo(focusZone.label, focusZone.id)
+    if (focusIndex >= 0 && focusKnown) g.goTo(focusZone.label, focusZone.id, focusPlace)
     else g.showHome()
   }
 
@@ -356,19 +356,8 @@ Panel {
 
   readonly property var homePlace: homeCity === "" || localZone === "" ? null : placeOf(homeZone)
 
-  // Matched by name: Miami should not light up New York.
-  readonly property var trackedNames: zones.map(function(z) { return String(z.label).toLowerCase() })
-
-  function globeRows(list, rank) {
-    var out = []
-    for (var i = 0; i < list.length; i++) {
-      var f = placeOf(list[i])
-      if (f) out.push([list[i].label, list[i].id, f.lat, f.lon, rank])
-    }
-    return out
-  }
-  readonly property var trackedCities: globeRows(zones, 0)
-  readonly property var sessionPlaces: globeRows(sessionCities, 1)
+  readonly property var trackedCities: Model.globeRows(zones, facts, 0)
+  readonly property var sessionPlaces: Model.globeRows(sessionCities, facts, 1)
 
   // Held as the city's key, not a row index, so a reorder carries the focus
   // with the city and a removal drops it back to home.
@@ -1302,7 +1291,6 @@ Panel {
                 item.fontFamily = Qt.binding(function() { return root.fontFamily })
                 item.hour24 = Qt.binding(function() { return root.hour24 })
                 item.words = Qt.binding(function() { return root.words })
-                item.trackedNames = Qt.binding(function() { return root.trackedNames })
                 item.trackedCities = Qt.binding(function() { return root.trackedCities })
                 item.sessionCities = Qt.binding(function() { return root.sessionPlaces })
                 item.homeRow = Qt.binding(function() {

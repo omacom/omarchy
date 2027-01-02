@@ -58,11 +58,11 @@ The zone matches come first and are there on the first keystroke; the places joi
 
 Keeping the offline matches first means the old keyboard flow is untouched: three letters and Return pick what they always did. A city both lists know is shown once, and the offline entry takes the geocoder's region and coordinates, so "Portland" reads `Portland  Oregon, US` and adding it never geocodes again. A place's row shows its region in place of the zone name - "Florida, US" says where it is better than `America/New_York` does, and the offset beside it still says what time it keeps.
 
-A place added from the search brings its coordinates with it, and a row with coordinates is never geocoded by name. That stops a city's weather depending on the geocoder guessing right a second time, and it is what lets two Springfields be told apart: Springfield, Illinois and Springfield, Missouri both keep Central time, are listed separately, and the second one added is named `Springfield (Missouri)`, since a row is known by its name and zone. A place already on the list is left out of the results, recognised by where it is.
+A place added from the search brings its coordinates with it, and a row with coordinates is never geocoded by name. That stops a city's weather depending on the geocoder guessing right a second time, and it is what lets two Springfields be told apart: Springfield, Illinois and Springfield, Missouri both keep Central time, are listed separately, and the second one added is named `Springfield (Missouri)`, since a row is known by its name and zone. When two results also share a region, the picker adds coordinates to the later name so you can tell them apart. It hides places already on the list by checking their coordinates.
 
 A weather reading remembers the point it was taken for, so a city whose coordinates move - a better pick for here, say - gets fresh weather rather than its old spot's for the rest of twenty minutes.
 
-The geocoder's answer is network input and is read as such: only a real list, and no more entries than were asked for, so a malformed answer cannot hold the shell's UI thread in a loop. The globe's jump box searches places too, and a session city found that way flies to the exact spot. The globe holds one city per name, so a jump is matched by where the town is: Springfield, Missouri after Springfield, Illinois goes to Missouri, joining as `Springfield (Missouri)`, and the globe sets off for the picked coordinates without waiting for it to land.
+The picker accepts at most ten entries from a geocoder result array, so malformed results cannot trap the UI in a loop. The globe's jump box matches places by name, zone and coordinates. If Springfield, Illinois is already on the globe, picking Springfield, Missouri adds `Springfield (Missouri)` for the session and flies straight there.
 
 The globe's own **jump box** works the same way - arrows, Return, Escape, selection on the first match, wrapping over five results. Its results grow upward out of the field rather than down from it, but the first match is still at the top of them, so Down moves down the screen and down the list at once.
 
@@ -242,7 +242,7 @@ City dots on the globe use the same rule as the list: gold in daylight, pale at 
 
 **The city you are in is always on the globe**, always labelled, and drawn the way the panel globe draws it - the dot in the accent color, a dark edge so it does not vanish into the land, and a halo. It is merged in ahead of everything else, so a built-in or a tracked row of the same name cannot shadow it.
 
-**Cities the list is tracking** get an accent ring around the dot, and first claim on a label slot so they are always named. Matching is by city name, not zone - tracking Miami does not light up New York, because they are different cities that happen to share `America/New_York`. A tracked city that is not one of the globe's own built-ins is merged in using the coordinates the weather script already geocoded, so a city in the list can never be missing from the globe.
+**Cities the list is tracking** get an accent ring around the dot, and first claim on a label slot so they are always named. The globe matches the city name and time zone, then checks coordinates when available. Tracking Paris, Texas leaves Paris, France unmarked. Coordinates also distinguish two towns with the same name in one time zone. A saved city can match a built-in dot while its first lookup runs. Other cities appear as soon as their saved or looked-up coordinates are available.
 
 Dots are thinned in screen space before anything is drawn: candidates are offered in priority order and one is kept only if it clears the others by a minimum distance, so a dense region like western Europe shows a few legible cities instead of a smear of overlapping dots. Tracked cities and the current selection are exempt and always survive. The survivors change as the globe turns or the panel resizes, since the test is in pixels rather than degrees.
 
@@ -276,7 +276,7 @@ A globe city the list does not track is the ordinary case - the globe draws ever
 
 The list's own focus is held the same way. `focusKey` is the city's `label|zone` and the row number is derived from it, because `zones` is a binding too - replaced wholesale on a reorder or a removal - so a stored index would silently come to mean a different city. Deriving the index means a reorder carries the focus with the city and removing the focused city drops it back to home.
 
-The crossing is made on `label|zone`, not on an index. The two views index different things - a row is an index into the settings list, the globe's selection is an index into its own catalogue of everything it draws - and that catalogue is a binding, rebuilt whenever the home row, a tracked city's coordinates or a session city lands. A key survives the rebuild. `test/shell.d/elsewhen-model-test.sh` covers the crossing, including the untracked city and the case where both fields have to agree.
+The list sends the name, zone and known coordinates to the globe. The globe keeps all four values in its selection key so rebuilding the catalogue cannot move the selection to a namesake. `test/shell.d/elsewhen-test.sh` checks that two towns can share a name and zone and still have distinct dots.
 
 ### Jumping to a city
 
@@ -366,7 +366,7 @@ The API's answer is not trusted to say where to go next. Its `avatar_url` is ign
 
 The faces overlap, up to four, each edged in the row's own fill so they still read as separate people, and the names follow, elided when they run long. The people belong to the row, so they move with it, survive a rename into here, and come back in the `times` IPC.
 
-The globe still names cities, not people: a tracked city on the globe is matched by name, and a name has to stay a place to be found there.
+Adding people leaves the city's name, zone and coordinates intact on the globe.
 
 ## Two offsets, one line
 

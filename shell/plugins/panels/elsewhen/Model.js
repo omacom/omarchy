@@ -737,8 +737,13 @@ function placeOptions(text) {
     var option = withPlace({ value: zone, label: name }, { lat: r.latitude, lon: r.longitude, region: placeRegion(r) })
     if (option.lat === undefined) continue
     var key = name + "\u0000" + (option.region || "") + "\u0000" + zone
-    if (seen[key]) continue
-    seen[key] = true
+    var matches = seen[key] || []
+    if (matches.some(function(other) { return nearPlace(other, option) })) continue
+    // Keep the first name for offline matching. A region alone cannot
+    // distinguish other towns of the same name within the same state.
+    if (matches.length) option.label += " (" + option.lat.toFixed(2) + " " + option.lon.toFixed(2) + ")"
+    matches.push(option)
+    seen[key] = matches
     out.push(option)
   }
   return out
@@ -787,16 +792,31 @@ function moveSelection(index, delta, count) {
   return ((index + delta) % count + count) % count
 }
 
-// Globe cities as [name, zone, lat, lon, rank]: home first, then the rest,
-// first name wins. Tracked and session cities need coordinates.
+// Keep unlocated rows for matching built-in dots while the first lookup runs.
+function globeRows(rows, facts, rank) {
+  return rows.map(function(row) {
+    var place = row.lat !== undefined ? row : facts[factsKey(row)] || row
+    return [row.label, row.id, place.lat, place.lon, rank]
+  })
+}
+
+// A name and zone can still identify several places on the globe.
+function cityIndex(cities, label, zone, place) {
+  var name = label.toLowerCase()
+  for (var i = 0; i < cities.length; i++) {
+    var c = cities[i]
+    if (c[1] !== zone || c[0].toLowerCase() !== name) continue
+    if (!place || place.lat === undefined || nearPlace({ lat: c[2], lon: c[3] }, place)) return i
+  }
+  return -1
+}
+
+// Globe cities as [name, zone, lat, lon, rank], home first.
 function mergeCities(home, builtIn, tracked, session) {
   var out = []
-  var seen = {}
   function add(city, needsCoords) {
     if (needsCoords && (city[2] === null || city[2] === undefined)) return
-    var key = String(city[0]).toLowerCase()
-    if (seen[key]) return
-    seen[key] = true
+    if (cityIndex(out, city[0], city[1], { lat: city[2], lon: city[3] }) >= 0) return
     out.push(city)
   }
   if (home && home.length > 0 && home[2] !== undefined) add(home, false)
@@ -1369,6 +1389,8 @@ if (typeof module !== "undefined") {
     zoneOptions: zoneOptions,
     searchZones: searchZones,
     moveSelection: moveSelection,
+    globeRows: globeRows,
+    cityIndex: cityIndex,
     mergeCities: mergeCities,
     factsKey: factsKey,
     rowKeys: rowKeys,

@@ -26,8 +26,6 @@ Item {
   // The panel's offset setting, and the offset "home" is measured from.
   property string offsetMode: "home"
   property int homeOffsetMinutes: 0
-  // Cities the list tracks, lower-cased: accent color and first label slots.
-  property var trackedNames: []
   // Faded in near the end of the zoom, where footer and jump bar are legible.
   property real chromeOpacity: 1
 
@@ -48,9 +46,6 @@ Item {
 
   // Always shown, always labelled, drawn in the accent like the hero globe's marker.
   property var homeRow: []
-  readonly property string homeName:
-    homeRow.length > 0 ? String(homeRow[0]).toLowerCase() : ""
-
   property string pendingJump: ""       // waiting on coordinates to arrive
 
   signal jumpRequested(string label, string zone, var place)
@@ -82,7 +77,7 @@ Item {
   readonly property real flyLatLimit: 70
   readonly property real throwDecay: 0.96       // per 16 ms tick
 
-  // A "label|zone" key, not an index: allCities is rebuilt as its inputs land
+  // A place key, not an index: allCities is rebuilt as its inputs land
   // and an index would silently move to another city.
   property string selectedKey: ""
   readonly property int selected: {
@@ -94,7 +89,7 @@ Item {
 
   function keyAt(i) {
     var c = allCities[i]
-    return (c === undefined || c === null) ? "" : Model.factsKey({ label: c[0], id: c[1] })
+    return (c === undefined || c === null) ? "" : c.slice(0, 4).join("|")
   }
 
   function selectAt(i) { selectedKey = i >= 0 ? keyAt(i) : "" }
@@ -153,40 +148,23 @@ Item {
       return
     }
     homePending = false
-    selectAt(indexOfCity(homeRow[0], homeRow[1]))
+    selectAt(0)
     flyTo(homeRow[2], homeRow[3])
   }
 
   onHomeRowChanged: if (homePending) showHome()
 
-  function indexOfCity(label, zone) {
-    for (var i = 0; i < allCities.length; i++)
-      if (allCities[i][0] === label && allCities[i][1] === zone) return i
-    return -1
-  }
-
-  function nameTaken(label) {
-    var name = String(label).toLowerCase()
-    for (var i = 0; i < allCities.length; i++) if (String(allCities[i][0]).toLowerCase() === name) return true
-    return false
-  }
-
-  // A search result may be one of several towns of one name - Springfield,
-  // Illinois and Springfield, Missouri - and the globe holds one city per name,
-  // so the picked place is found by where it is. One whose name the globe
-  // already uses for somewhere else joins under a name of its own, and the
-  // globe sets off for its coordinates straight away.
+  // A new jump sharing a name and zone needs its own key in the panel.
   function goTo(label, zone, place) {
     var pinned = !!place && place.lat !== undefined
-    var i = indexOfCity(label, zone)
-    if (i >= 0 && pinned && !Model.nearPlace({ lat: allCities[i][2], lon: allCities[i][3] }, place)) i = -1
-    if (i < 0 && pinned && nameTaken(label)) {
+    var i = Model.cityIndex(allCities, label, zone, place)
+    if (i < 0 && pinned && Model.cityIndex(allCities, label, zone) >= 0) {
       var named = Model.regionalName(label, place.region)
       // With no region to tell them apart the name still finds the other
       // town, so the globe only flies to the coordinates picked.
       if (named === label) { flyTo(place.lat, place.lon); pendingJump = ""; return }
       label = named
-      i = indexOfCity(label, zone)
+      i = Model.cityIndex(allCities, label, zone, place)
     }
     if (i >= 0) {
       selectedKey = keyAt(i)
@@ -205,7 +183,7 @@ Item {
     canvas.requestPaint()
     if (pendingJump === "") return
     var parts = pendingJump.split("|")
-    if (indexOfCity(parts[0], parts[1]) >= 0) goTo(parts[0], parts[1])
+    if (Model.cityIndex(allCities, parts[0], parts[1]) >= 0) goTo(parts[0], parts[1])
   }
 
   function startJump() {
@@ -234,18 +212,14 @@ Item {
                                 : Model.relativeOffsetLabel(off, homeOffsetMinutes, words)
   }
 
-  function isTracked(i) {
-    var c = allCities[i]
-    return c !== undefined
-           && trackedNames.indexOf(String(c[0]).toLowerCase()) >= 0
-  }
+  readonly property var trackedIndices: trackedCities.map(function(c) {
+    return Model.cityIndex(allCities, c[0], c[1], { lat: c[2], lon: c[3] })
+  })
 
-  // Guarded: read from paints while the city list is still being assembled.
-  function isHome(i) {
-    var c = allCities[i]
-    return c !== undefined && homeName !== ""
-           && String(c[0]).toLowerCase() === homeName
-  }
+  function isTracked(i) { return i >= 0 && trackedIndices.indexOf(i) >= 0 }
+
+  // mergeCities always puts home first when its coordinates are known.
+  function isHome(i) { return i === 0 && homeRow.length >= 4 }
 
   function cityDaylight(i) {
     var c = allCities[i]
@@ -415,13 +389,13 @@ Item {
   }
 
   onPlottedChanged: canvas.requestPaint()
-  onTrackedNamesChanged: canvas.requestPaint()
+  onTrackedIndicesChanged: canvas.requestPaint()
   onSpinChanged: canvas.requestPaint()
   onViewLatChanged: canvas.requestPaint()
   onSelectedChanged: {
     canvas.requestPaint()
     var c = selected >= 0 ? allCities[selected] : null
-    if (c !== null && c !== undefined) citySelected(String(c[0]), String(c[1]))
+    if (c && isTracked(selected)) citySelected(String(c[0]), String(c[1]))
   }
 
   // ---- the globe --------------------------------------------------------
