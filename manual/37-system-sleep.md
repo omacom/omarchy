@@ -38,6 +38,8 @@ Hibernation isn't set up until you ask for it:
 
 If it doesn't, remove it again with `omarchy hibernation remove`.
 
+When an update replaces the running kernel, hibernation pauses until you reboot. You can still use ordinary suspend.
+
 Hibernation works with either bootloader (systemd-boot or Limine), but not while [Secure Boot](49-security.md#secure-boot) is on, and it isn't available on Apple Silicon Macs.
 
 ### NVIDIA DGX Spark and other GB10 machines

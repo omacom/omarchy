@@ -76,6 +76,13 @@ safe_stage_path() {
   [[ $suffix =~ ^[[:alnum:]]{6}$ ]]
 }
 
+install_kernel_guard() {
+  local hook=90-omarchy-hibernation-kernel.hook
+  sudo mkdir -p /etc/pacman.d/hooks &&
+    install_root_file "$OMARCHY_PATH/default/libalpm/hooks/$hook" "/etc/pacman.d/hooks/$hook" 0644 &&
+    sudo /usr/bin/omarchy-hibernation-kernel-guard --check-installed
+}
+
 # The swapfile holds the hibernation image and nothing else. Swapping to it is
 # what freezes the desktop when memory runs out: pressure never holds long
 # enough for systemd-oomd while every app waits on the disk. So it is noauto in
@@ -158,6 +165,8 @@ rebuild_renamed_resume_device() {
 
 # Check if hibernation is already configured
 if [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; then
+  install_kernel_guard || exit 1
+
   # Fix empty resume_offset if btrfs map-swapfile failed during initial setup
   RESUME_PARAMS=$(omarchy-boot-cmdline get resume)
   if [[ $RESUME_PARAMS == *resume_offset= && -f $SWAP_FILE ]]; then
@@ -226,6 +235,8 @@ if ! swapon --show | grep -q "$SWAP_FILE"; then
   echo "Enabling swap on $SWAP_FILE"
   sudo swapon -p 0 "$SWAP_FILE"
 fi
+
+install_kernel_guard || exit 1
 
 if ! use_swapfile_only_for_hibernation; then
   echo "Could not set the swapfile aside for hibernation" >&2
