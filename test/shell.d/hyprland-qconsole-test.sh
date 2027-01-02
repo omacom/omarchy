@@ -19,7 +19,7 @@ done
 chmod +x "$test_tmp"/bin/*
 
 HOME="$test_tmp" PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "the console is a centered panel until a second app joins it"
-local rules, handlers, spawned = {}, {}, {}
+local rules, handlers, spawned, moved = {}, {}, {}, {}
 local monitor = nil
 local workspace = nil
 
@@ -39,10 +39,13 @@ hl = {
     return list
   end,
   exec_scheduled_prop_refresh_immediately = function() end,
+  dispatch = function(move) table.insert(moved, move) end,
+  dsp = { window = { move = function(move) return move end } },
   exec_cmd = function(cmd, rules) table.insert(spawned, { cmd = cmd, rules = rules }) end,
 }
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+require("default.hypr.helpers")
 require("default.hypr.qconsole")
 
 local function current()
@@ -292,6 +295,26 @@ workspace.windows = 1
 handlers["window.move_to_workspace"]()
 top, right, bottom, left = gaps()
 assert(left == 435 and right == 435, "moving it back off recenters the panel")
+
+-- A browser opened while the console has focus goes to the workspace underneath,
+-- but what belongs on the console stays there.
+acer.active_workspace = { addressable_name = "3" }
+local function opens(window, tiled, visible)
+  workspace.windows, workspace.visible = tiled, visible ~= false
+  window.workspace = window.workspace or workspace
+  moved = {}
+  handlers["window.open"](window)
+  return moved[1]
+end
+local chromium, firefox = { "chromium-based-browser*" }, { "firefox-based-browser*" }
+local browser = opens({ tags = chromium }, 2)
+assert(browser and browser.workspace == "3" and browser.follow, "a browser opens beneath the console")
+assert(opens({ tags = firefox }, 2), "so does a Firefox-based one")
+assert(not opens({ tags = { "terminal*" } }, 2), "other apps split the console")
+assert(not opens({ tags = chromium, floating = true }, 2), "a floating browser window stays")
+assert(not opens({ tags = chromium }, 1), "the console keeps the browser it was seeded with")
+assert(not opens({ tags = chromium }, 2, false), "a browser sent to a hidden console stays there")
+assert(not opens({ tags = chromium, workspace = { name = "3", visible = true } }, 2), "browsers elsewhere are left alone")
 
 -- window.close still counts the window on its way out, and window.destroy
 -- follows it with the settled count, so only destroy is hooked.

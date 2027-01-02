@@ -193,7 +193,42 @@ local function recount()
   end
 end
 
-hl.on("window.open", recount)
+-- Hyprland opens a window on whichever workspace has focus, which is the console
+-- for as long as someone is talking to the agent in it, so a page the agent (or
+-- a link) opens would be squeezed into the half-height strip beside it. Send the
+-- browser to the workspace underneath instead, and follow it there: a new window
+-- takes focus anyway, and following puts the console away rather than leaving it
+-- on top.
+--
+-- Other apps still split the console. So does a browser moved in on purpose
+-- (Super+Shift+Grave), since a move does not open it. A floating browser window
+-- is not laid out by the console, and a console's only window is whatever it was
+-- seeded with, so both stay.
+local function open_beneath(window)
+  if not window or not window.workspace or window.workspace.name ~= CONSOLE then
+    return
+  end
+  if not window.workspace.visible or window.floating then
+    return
+  end
+  if not (o.has_tag(window, "chromium-based-browser") or o.has_tag(window, "firefox-based-browser")) then
+    return
+  end
+  if #hl.get_workspace_windows(CONSOLE) <= 1 then
+    return
+  end
+
+  local monitor = window.workspace.monitor
+  local beneath = monitor and monitor.active_workspace
+  if beneath then
+    hl.dispatch(hl.dsp.window.move({ workspace = beneath.addressable_name, follow = true, window = window }))
+  end
+end
+
+hl.on("window.open", function(window)
+  open_beneath(window)
+  recount()
+end)
 hl.on("window.destroy", recount)
 hl.on("window.move_to_workspace", recount)
 hl.on("window.update_rules", recount)
