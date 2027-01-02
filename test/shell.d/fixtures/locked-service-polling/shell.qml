@@ -319,6 +319,32 @@ ShellRoot {
     if (stage === 12) {
       if (lineCount(hyprctlCallsFile) <= hyprctlBefore) return
       assertEqual(lineCount(hyprctlCallsFile), hyprctlBefore + 1, "KeyboardLayout catches up once when shown")
+      assertEqual(kbdWidget.children[0].active, false, "KeyboardLayout leaves a single layout plain")
+      advance(13)
+      return
+    }
+
+    // 4. KeyboardLayout: highlight every layout but the first
+    if (stage === 13) {
+      if (kbdQueryProc.running) return
+      hyprctlModeFile.setText("layout:1\n")
+      kbdWidget.refresh()
+      advance(14)
+      return
+    }
+
+    if (stage === 14) {
+      if (kbdWidget.layoutCount !== 2 || kbdQueryProc.running) return
+      assertEqual(kbdWidget.children[0].active, true, "KeyboardLayout highlights the second layout")
+      hyprctlModeFile.setText("layout:0\n")
+      kbdWidget.refresh()
+      advance(15)
+      return
+    }
+
+    if (stage === 15) {
+      if (kbdWidget.layoutIndex !== 0) return
+      assertEqual(kbdWidget.children[0].active, false, "KeyboardLayout calms down back on the first layout")
       finish()
     }
   }
