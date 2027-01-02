@@ -726,10 +726,12 @@ function barSizeFor(sizes, screenName, fallback) {
   return size > 0 ? size : fallback
 }
 
-// Only a real fullscreen window covering the output takes the bar's clicks.
-// Scrolling keeps fullscreen flags on columns outside the viewport.
-function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceName, screen) {
-  if (!specialWorkspaceName && !hasFullscreen) return false
+// A floating window can take focus without taking the game out of fullscreen.
+// Focus history keeps each output's order when focus moves to another screen.
+function fullscreenState(toplevels, workspaceId, hasFullscreen, specialWorkspaceName, screen) {
+  if (!specialWorkspaceName && !hasFullscreen) return "none"
+  var fullscreen = null
+  var floating = Infinity
   var list = toplevels || []
   for (var i = 0; i < list.length; i++) {
     var toplevel = list[i]
@@ -738,19 +740,27 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
       if (toplevel.workspace.name !== specialWorkspaceName) continue
     } else if (toplevel.workspace.id !== workspaceId) continue
     var ipc = toplevel.lastIpcObject
-    if (!ipc || (Number(ipc.fullscreen) & 2) === 0 || !ipc.at || !ipc.size) continue
-    // IPC geometry rounds logical pixels at fractional scales.
+    if (!ipc || ipc.hidden || ipc.mapped === false) continue
+    var order = toplevel.activated ? -1 : (ipc.focusHistoryID >= 0 ? ipc.focusHistoryID : Infinity)
+    if ((Number(ipc.fullscreen) & 2) === 0) {
+      if (ipc.floating && (toplevel.activated || ipc.visible !== false)) floating = Math.min(floating, order)
+      continue
+    }
+    // Scrolling retains offscreen fullscreen columns. Allow for IPC rounding.
+    if (!ipc.at || !ipc.size) continue
     if (ipc.at[0] <= screen.x + 1 && ipc.at[1] <= screen.y + 1
         && ipc.at[0] + ipc.size[0] >= screen.x + screen.width - 1
-        && ipc.at[1] + ipc.size[1] >= screen.y + screen.height - 1) return true
+        && ipc.at[1] + ipc.size[1] >= screen.y + screen.height - 1)
+      fullscreen = fullscreen === null ? order : Math.min(fullscreen, order)
   }
-  return false
+  if (fullscreen === null) return "none"
+  return floating < fullscreen ? "background" : "covering"
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
     barSizeFor: barSizeFor,
-    fullscreenOn: fullscreenOn,
+    fullscreenState: fullscreenState,
     centerBesideRight: centerBesideRight,
     notchSpan: notchSpan,
     notchFit: notchFit,
