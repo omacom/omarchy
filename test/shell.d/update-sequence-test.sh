@@ -439,6 +439,12 @@ printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 OMARCHY_LIMINE_ETC_DROPIN_DIR="$quiet_limine_dropin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "quiet Limine rebuild via /etc/limine-entry-tool.d drop-in falsely blocked reboot"
+# Limine treats trailing text as part of the value, even after a quiet drop-in.
+printf 'QUIET_MODE=yes # verbose\n' >"$test_tmp/verbose-limine"
+OMARCHY_LIMINE_ETC_DROPIN_DIR="$quiet_limine_dropin" OMARCHY_LIMINE_DEFAULT="$test_tmp/verbose-limine" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
+  fail "missing Limine publication went unnoticed after a verbose override"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # On Limine, when linux-lts publishes cleanly and only linux fails, Limine's
 # generic summary lines must preserve the scoped linux failure without adding *.
 printf '%s\n' \

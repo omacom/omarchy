@@ -145,47 +145,18 @@ splash_requires_done=0
 hook_emits "omarchy-update-boot-splash" "$splash_noop_done" && splash_requires_done=1
 
 # limine-entry-tool suppresses Updated: /boot/limine.conf only when QUIET_MODE=yes.
-# Mirror limine-entry-tool's full config search order (including drop-in dirs).
 limine_quiet=0
-limine_cfg_files=()
 limine_usr_dropin="${OMARCHY_LIMINE_USR_DROPIN_DIR:-/usr/share/limine-entry-tool.d}"
 limine_etc_dropin="${OMARCHY_LIMINE_ETC_DROPIN_DIR:-/etc/limine-entry-tool.d}"
-shopt_nullglob=$(shopt -p nullglob || true)
-shopt -s nullglob
-if [[ -d $limine_usr_dropin ]]; then
-  for limine_cfg in "$limine_usr_dropin"/*.conf; do
-    limine_cfg_files+=("$limine_cfg")
-  done
-fi
-limine_cfg_files+=("${OMARCHY_LIMINE_ENTRY_CONF:-/etc/limine-entry-tool.conf}")
-if [[ -d $limine_etc_dropin ]]; then
-  for limine_cfg in "$limine_etc_dropin"/*.conf; do
-    limine_cfg_files+=("$limine_cfg")
-  done
-fi
-limine_cfg_files+=("${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine}")
-eval "$shopt_nullglob"
-for limine_cfg in "${limine_cfg_files[@]}"; do
+for limine_cfg in "$limine_usr_dropin"/*.conf "${OMARCHY_LIMINE_ENTRY_CONF:-/etc/limine-entry-tool.conf}" "$limine_etc_dropin"/*.conf "${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine}"; do
   [[ -r $limine_cfg ]] || continue
   while IFS= read -r cfg_line || [[ -n $cfg_line ]]; do
-    cfg_line=${cfg_line%%#*}
-    cfg_line=${cfg_line#"${cfg_line%%[![:space:]]*}"}
-    cfg_line=${cfg_line%"${cfg_line##*[![:space:]]}"}
-    if [[ $cfg_line == *=* ]]; then
-      cfg_key=${cfg_line%%=*}
-      cfg_key=${cfg_key%"${cfg_key##*[![:space:]]}"}
-      if [[ $cfg_key == "QUIET_MODE" ]]; then
-        cfg_val=${cfg_line#*=}
-        cfg_val=${cfg_val//\"/}
-        cfg_val=${cfg_val//\'/}
-        cfg_val=${cfg_val#"${cfg_val%%[![:space:]]*}"}
-        cfg_val=${cfg_val%"${cfg_val##*[![:space:]]}"}
-        if [[ ${cfg_val,,} == "yes" ]]; then
-          limine_quiet=1
-        else
-          limine_quiet=0
-        fi
-      fi
+    [[ $cfg_line =~ ^[[:space:]]*QUIET_MODE[[:space:]]*=[[:space:]]*(.*)$ ]] || continue
+    # Limine accepts double quotes and treats trailing comments as part of the value.
+    if [[ ${BASH_REMATCH[1],,} =~ ^(yes|\"yes\")[[:space:]]*$ ]]; then
+      limine_quiet=1
+    else
+      limine_quiet=0
     fi
   done <"$limine_cfg"
 done
