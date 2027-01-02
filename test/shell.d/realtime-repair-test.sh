@@ -125,24 +125,31 @@ LINGER=yes run_repair || fail "a second lingering login succeeds" "$(cat "$test_
 [[ ! -s $calls ]] || fail "an already realtime server is left alone" "$(cat "$calls")"
 pass "a login leaves a server whose audio worker is realtime alone"
 
-# A login never installs rtkit; the next omarchy update does that.
+# A login never installs rtkit; the next omarchy update does that. The server
+# is not realtime, so only the missing rtkit keeps this login from restarting
+# it; without that check the restart would happen and fail this test.
 rm -f "$state/rtkit"
+printf 'TS\n' >"$state/pipewire"
 : >"$calls"
 LINGER=yes run_repair || fail "a login without rtkit succeeds" "$(cat "$test_dir/out")"
 [[ ! -s $calls && ! -e $state/rtkit ]] ||
   fail "a login without rtkit installs nothing and restarts nothing" "$(cat "$calls")"
 pass "a login without rtkit does nothing"
 
-# Nor does it finish a repair the update left pending.
+# Nor does it finish a repair the update left pending; the server is again not
+# realtime, so only the pending marker keeps this login from restarting it.
 touch "$state/rtkit"
 touch "$state/pending"
+printf 'TS\n' >"$state/pipewire"
 : >"$calls"
 LINGER=yes run_repair || fail "a login with a pending repair succeeds" "$(cat "$test_dir/out")"
 [[ ! -s $calls ]] || fail "a login with a pending repair does nothing" "$(cat "$calls")"
 rm -f "$state/pending"
 pass "a login with a pending repair does nothing"
 
-# No session bus means no session to repair.
+# No session bus means no session to repair; the server is not realtime, so
+# only the missing bus keeps this login from restarting it.
+printf 'TS\n' >"$state/pipewire"
 : >"$calls"
 LINGER=yes run_runtime_dir="$test_dir/no-session" run_repair ||
   fail "a login without a session bus succeeds" "$(cat "$test_dir/out")"
