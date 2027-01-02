@@ -44,17 +44,18 @@ const shared = fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf
 const events = shared.slice(shared.indexOf('function recoverQueue('), shared.indexOf('// ---- Deck wiring'));
 const controls = shared.slice(shared.indexOf("$('queue-list').addEventListener"), shared.indexOf("$('studio-view').addEventListener"));
 const chats = new Map([
-  ['first', { running: true, queue: [{ text: 'More stars' }] }],
+  ['first', { running: true, messages: [{}], queue: [{ text: 'More stars' }] }],
   ['second', { messages: [{}], queue: [] }],
 ]);
 const handlers = {}, sent = [];
+const games = new Set(['first', 'second']);
 const deck = {
   activeItem: 'first', chats, chatOf: key => chats.get(key),
-  studio: { kind: 'game', find: key => chats.has(key), open: key => { deck.activeItem = key; }, update() {} },
+  studio: { kind: 'game', find: key => games.has(key), open: key => { deck.activeItem = key; }, update() {} },
   $: () => ({ addEventListener(type, fn) { handlers[type] = fn; } }),
   renderChat() {}, renderQueue() {}, dispatchPrompt: (key, item) => sent.push([key, item.text]),
 };
-const receive = vm.runInNewContext(events + controls + '\nhandleStudioEvent', deck);
+const { receive, recoverQueue } = vm.runInNewContext(events + controls + '\n({ receive: handleStudioEvent, recoverQueue })', deck);
 receive({ type: 'agent:done', game: 'first', choices: ['first', 'second'] });
 assert.deepEqual(sent, [], 'the queue waits for a destination');
 handlers.change({ target: { value: 'second' } });
@@ -62,6 +63,17 @@ receive({ type: 'agent:done', game: 'second' });
 assert.deepEqual(sent, [], 'the queue waits for Send queued prompt');
 handlers.click({ target: { closest: () => ({ dataset: { runQueue: '0' } }) } });
 assert.deepEqual(sent, [['second', 'More stars']]);
+
+chats.get('first').queue.push({ text: 'More moons' });
+receive({ type: 'agent:done', game: 'first', choices: ['first', 'second'] });
+deck.activeItem = 'first';
+handlers.change({ target: { value: 'second' } });
+games.delete('second');
+recoverQueue();
+deck.activeItem = '__new__';
+handlers.change({ target: { value: 'first' } });
+handlers.click({ target: { closest: () => ({ dataset: { runQueue: '0' } }) } });
+assert.deepEqual(sent[1], ['first', 'More moons'], 'choose another destination if the selected game disappears');
 
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-home-'));
 const tmpState = path.join(tmpHome, '.local', 'state');

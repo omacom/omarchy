@@ -541,12 +541,14 @@
     chats.delete('__new__');
   }
 
-  // The provisional preview can disappear before or after the choice appears.
+  // Either the preview or the chosen destination can disappear before ▶.
   function recoverQueue() {
     const pending = chats.get('__new__');
     if (pending?.running || pending?.messages.length || pending?.queue.length) return;
     for (const [key, chat] of chats) {
-      if (key === '__new__' || !chat.choices || studio.find(key)) continue;
+      if (key === '__new__' || chat.running || !(chat.choices || chat.pausedChoices) || studio.find(key)) continue;
+      chat.choices ||= chat.pausedChoices;
+      chat.pausedChoices = null;
       chats.delete(key);
       chats.set('__new__', chat);
       return key;
@@ -682,10 +684,8 @@
     const finishTurn = (chat, stepState, durationMs) => {
       chat.running = false;
       chat.status = '';
-      if (ev.choices && chat.queue.length) {
-        chat.choices = ev.choices;
-        recoverQueue();
-      }
+      if (ev.choices && chat.queue.length) chat.choices = ev.choices;
+      if (chat.choices || chat.pausedChoices) recoverQueue();
       if (chat.currentTurn) {
         chat.currentTurn.running = false;
         chat.currentTurn.durationMs = durationMs || (Date.now() - (chat.currentTurn.startedAt || chat.startedAt || Date.now()));
@@ -708,7 +708,7 @@
       finishTurn(chat, 'done', ev.durationMs);
       if (chat.currentTurn && ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
       chat.currentTurn = null;
-      if (!ev.stopped && !chat.choices && !chat.paused && chat.queue.length) {
+      if (!ev.stopped && !chat.choices && !chat.pausedChoices && chat.queue.length) {
         const next = chat.queue.shift();
         if (ev[studio.kind] === activeItem) { studio.update(); renderChat(); }
         dispatchPrompt(ev[studio.kind], next);
@@ -755,7 +755,6 @@
       showToast('Finish the other queue first');
       return renderQueue();
     }
-    chat.choices = null;
     if (destination !== chat) {
       if (destination.messages.length) {
         destination.queue.push(...chat.queue.splice(0));
@@ -764,7 +763,8 @@
         chats.delete(activeItem);
       }
     }
-    chatOf(slug).paused = true;
+    chatOf(slug).pausedChoices = chat.choices;
+    chat.choices = null;
     studio.open(slug);
   });
   $('queue-list').addEventListener('click', e => {
@@ -773,7 +773,7 @@
     if (run) {
       const chat = chatOf(activeItem);
       if (chat.running || chat.choices) return;
-      chat.paused = false;
+      chat.pausedChoices = null;
       const [entry] = chat.queue.splice(Number(run.dataset.runQueue), 1);
       renderQueue();
       if (entry) dispatchPrompt(activeItem, entry);
@@ -785,7 +785,7 @@
     chat.queue.splice(Number(rm.dataset.unqueue), 1);
     if (!chat.queue.length) {
       chat.choices = null;
-      chat.paused = false;
+      chat.pausedChoices = null;
     }
     updateDeck();
   });
