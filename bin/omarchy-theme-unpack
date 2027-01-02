@@ -325,7 +325,7 @@ def drawn(directory, height, width=None):
         size = f"{width}x{height}!" if width else f"x{height}"
         draw = ["rsvg-convert", *shape, path] if file.endswith(".svg") else ["magick", "-regard-warnings", f"png:{path}", "-resize", size, "png:-"]
         try:
-            image = subprocess.run(draw, check=True, timeout=1, capture_output=True).stdout
+            image = subprocess.run(draw, check=True, timeout=2, capture_output=True).stdout
         except (OSError, subprocess.SubprocessError):
             raise Invalid("names a picture that can't be drawn, or takes too long to")
         check(image.startswith(b"\x89PNG\r\n\x1a\n"), "names a picture that can't be drawn, or takes too long to")
