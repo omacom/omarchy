@@ -301,7 +301,7 @@ Item {
     sizeProbe.path = sizeQueue[0]
     sizeProbe.command = [
       "bash", "-c",
-      "dims=$(magick identify -ping -format '%w %h' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
+      "dims=$(omarchy-decode-sandbox --in \"$1\" --timeout 5 -- magick identify -ping -format '%w %h' '{in}' 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
       "_", sizeProbe.path
     ]
     sizeProbe.running = true
@@ -353,7 +353,8 @@ Item {
     if (isVideo(currentBackground)) shades = null
     if (!shadesKey || shadesProc.running) return
     shadesProc.key = shadesKey
-    shadesProc.command = ["timeout", "5s", "magick", "-define", "jpeg:size=64x64", currentBackground + "[0]",
+    shadesProc.command = ["omarchy-decode-sandbox", "--in", currentBackground, "--timeout", "5", "--",
+      "magick", "-define", "jpeg:size=64x64", "{in}[0]",
       "-auto-orient", "-strip", "-colorspace", "LinearGray", "-resize", "32x32", "-depth", "16", "-compress", "none", "pgm:-"]
     shadesProc.running = true
   }

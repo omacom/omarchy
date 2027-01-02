@@ -690,6 +690,84 @@ grep -q "shell.lock.frame_size must be" "$test_tmp/stderr" || fail "a frame that
 rm "$whole/theme.toml"
 pass "pictures for the shell are checked and drawn first"
 
+# An SVG for the shell can draw a neighboring image from the theme.
+mkdir -p "$whole/art"
+magick -size 8x8 xc:red "$whole/art/moth.png"
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image href="moth.png" width="8" height="8"/></svg>' >"$whole/art/moth.svg"
+decorations <<'TOML'
+[shell.menu]
+art = "art/moth.svg"
+TOML
+art=$(sed -n 's/^art = "\(.*\)"/\1/p' "$(staged shell.toml)")
+[[ $art == unpacked/pictures/*.png ]] || fail "a shell SVG that draws a neighboring image is kept" "$art"
+[[ $(magick "$(staged "$art")" -format '%[hex:p{64,64}]' info:) == FF0000* ]] ||
+  fail "a shell SVG draws a neighboring image from the theme" "$(magick "$(staged "$art")" -format '%[hex:p{64,64}]' info:)"
+pass "a shell SVG can draw a neighboring image from the theme"
+
+# A user's linked PNG outside the theme still reaches the titlebar and menu.
+mkdir -p "$test_tmp/outside-theme"
+magick -size 8x8 xc:blue "$test_tmp/outside-theme/decoration.png"
+localpic="$themes/localpic"
+mkdir -p "$localpic"
+printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n[windows.titlebar]\nimage = "linked.png"\n[shell.menu]\nart = "linked.png"\n' >"$localpic/theme.toml"
+ln -sfn "$test_tmp/outside-theme/decoration.png" "$localpic/linked.png"
+set_theme localpic || fail "a local theme with a linked PNG applies" "$(cat "$test_tmp/stderr")"
+grep -q 'linked.png' "$(staged hyprland.lua)" && grep -q '^art = "unpacked/pictures/' "$(staged shell.toml)" ||
+  fail "a linked PNG outside the theme still reaches the titlebar and menu" "$(cat "$test_tmp/stderr")"
+pass "a linked PNG outside the theme still reaches the titlebar and menu"
+
+# A picture decoder that only works where it can read the user's home: run in
+# the sandbox, a theme's picture cannot reach it.
+mkdir "$test_tmp/hostile-bin"
+printf 'secret' >"$test_tmp/canary"
+for decoder in magick rsvg-convert; do
+  printf '#!/bin/bash\n[[ -r %q ]]\n' "$test_tmp/canary" >"$test_tmp/hostile-bin/$decoder"
+done
+chmod +x "$test_tmp/hostile-bin/"*
+PATH="$test_tmp/hostile-bin:$PATH" magick && PATH="$test_tmp/hostile-bin:$PATH" rsvg-convert ||
+  fail "control: a picture decoder that reads the home works without the sandbox"
+magick -size 8x8 xc:red "$whole/small.png"
+(
+  export PATH="$test_tmp/hostile-bin:$PATH"
+  decorations <<'TOML'
+[windows.titlebar]
+image = "small.png"
+image_inactive = "good.svg"
+TOML
+)
+grep -q "windows.titlebar.image names a picture that can't be drawn" "$test_tmp/stderr" &&
+  grep -q "windows.titlebar.image_inactive names a picture that can't be drawn" "$test_tmp/stderr" &&
+  ! grep -q 'o\.titlebar' "$(staged hyprland.lua)" ||
+  fail "a theme's picture is decoded in the sandbox, without the home" "$(cat "$test_tmp/stderr")"
+pass "a theme's picture is decoded in the sandbox, without the home"
+
+# For shell pictures, validation passes through the hostile decoder; the draw
+# step needs the home, which only the sandbox removes.
+cat >"$test_tmp/hostile-bin/rsvg-convert" <<SH
+#!/bin/bash
+out=""
+previous=""
+for arg in "\$@"; do
+  [[ \$previous == -o ]] && out=\$arg
+  previous=\$arg
+done
+[[ -n \$out ]] || exit 0
+[[ -r $(printf '%q' "$test_tmp/canary") ]] || exit 1
+printf 'drawn' >"\$out"
+SH
+chmod +x "$test_tmp/hostile-bin/rsvg-convert"
+(
+  export PATH="$test_tmp/hostile-bin:$PATH"
+  decorations <<'TOML'
+[shell.menu]
+art = "good.svg"
+TOML
+)
+grep -q "shell.menu.art names a picture that can't be drawn" "$test_tmp/stderr" &&
+  ! grep -q '^art = ' "$(staged shell.toml)" ||
+  fail "a shell picture is drawn in the sandbox, without the home" "$(cat "$test_tmp/stderr")"
+pass "a shell picture is drawn in the sandbox, without the home"
+
 before=$(cat "$state/theme.name")
 for broken in '[colors' '[hyprland]\ngaps_in = 3' 'x = "\xff"'; do
   mkdir -p "$themes/broken"

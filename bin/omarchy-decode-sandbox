@@ -1,0 +1,346 @@
+#!/bin/bash
+
+# omarchy:summary=Run a media decoder on one untrusted file inside a sandbox
+# omarchy:args=--in <file> [--out <file>] --timeout <secs> -- [NAME=VALUE...] <command> [args]
+# omarchy:hidden=true
+
+# {in} and {out} in the arguments become the paths the decoder sees. The
+# decoder gets no network, home, host environment, host processes or kernel
+# keyring, and nothing of the host's to write to: {out} is on a tmpfs of its
+# own, and is copied to --out once the decoder has exited 0. That file, and
+# what the decoder prints to stdout and to stderr, are each cut off at 256 MiB.
+#
+# Exits with the decoder's status. 124 and 137 mean a timeout or kill. 125
+# means the sandbox could not start, so nothing was decoded.
+
+usage() {
+  echo "Usage: omarchy-decode-sandbox --in <file> [--root <dir>] [--out <file>] --timeout <secs> -- [NAME=VALUE...] <command> [args]" >&2
+  exit 125
+}
+
+refuse() {
+  echo "omarchy-decode-sandbox: $1" >&2
+  exit 125
+}
+
+input=""
+root=""
+output=""
+seconds=""
+while (( $# > 0 )); do
+  case "$1" in
+  --in) input=${2:-}; shift 2 || usage ;;
+  --root) root=${2:-}; [[ -n $root ]] || usage; shift 2 ;;
+  --out) output=${2:-}; [[ -n $output ]] || usage; shift 2 ;;
+  --timeout) seconds=${2:-}; shift 2 || usage ;;
+  --) shift; break ;;
+  *) usage ;;
+  esac
+done
+
+settings=()
+while [[ ${1:-} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+  settings+=(--setenv "${1%%=*}" "${1#*=}")
+  shift
+done
+
+[[ -n $input && $seconds =~ ^[1-9][0-9]{0,3}$ ]] && (( $# > 0 )) || usage
+[[ -f $input && -r $input ]] || refuse "not a readable file: $input"
+
+# A signal to this script stops the sandbox too, which would otherwise run on
+# until its timeout.
+runner=""
+stopped=""
+stop() {
+  stopped=$1
+  [[ -z $runner ]] || kill -KILL "$runner" 2>/dev/null
+}
+for signal in TERM INT HUP; do
+  trap "stop $signal" "$signal"
+done
+
+partial=""
+discard() {
+  [[ -z $partial ]] || rm -f -- "$partial"
+  partial=""
+}
+trap discard EXIT
+
+# Ends by the signal that stopped it, which is how a caller tells an
+# interruption from a decoder that failed.
+finish() {
+  discard
+  trap - "$stopped"
+  kill -s "$stopped" $$
+}
+
+command_path=$(type -P -- "$1") || refuse "command not found: $1"
+binds=()
+if [[ $command_path != /usr/* ]]; then
+  # Under its own name: some decoders act on the name they are run as.
+  binds+=(--ro-bind "$(realpath -- "$command_path")" "/decoder/${1##*/}")
+  command_path="/decoder/${1##*/}"
+fi
+shift
+
+# Its lines name the caller's keys, and refusing the keyring calls below does
+# not hide them.
+[[ ! -e /proc/keys ]] || binds+=(--ro-bind /dev/null /proc/keys)
+
+# Decoders read the extension as a format hint. The rest of the name is
+# untrusted and can hold characters they expand, so it stays outside. With
+# --root, the input's theme tree is readable at /in, so an SVG can load the
+# pictures beside it.
+extension='\.[A-Za-z0-9]{1,8}$'
+bound_input=()
+if [[ -n $root ]]; then
+  root=$(realpath -e -- "$root") || refuse "no such directory: $root"
+  input=$(realpath -e -- "$input") || refuse "not a readable file: $input"
+  [[ $input == "${root%/}"/* ]] || refuse "input is outside $root"
+  inside_input="/in/${input#"${root%/}"/}"
+  bound_input=(--ro-bind "$root" /in)
+else
+  inside_input=/in/media
+  [[ ${input##*/} =~ $extension ]] && inside_input+=${BASH_REMATCH[0]}
+  bound_input=(--ro-bind "$input" "$inside_input")
+fi
+
+# The decoder writes on a tmpfs of its own, and what it leaves there is copied
+# out through a pipe. It never holds a file or directory of the host's, so it
+# cannot fill the disk or leave anything but --out behind.
+limit=268435456
+inside_output=""
+if [[ -n $output ]]; then
+  [[ $output == */* ]] || output="./$output"
+  inside_output=/out/media
+  [[ ${output##*/} =~ $extension ]] && inside_output+=${BASH_REMATCH[0]}
+  binds+=(--size "$limit" --tmpfs /out)
+fi
+
+arguments=()
+for argument in "$@"; do
+  argument=${argument//"{in}"/"$inside_input"}
+  [[ -z $output ]] || argument=${argument//"{out}"/"$inside_output"}
+  arguments+=("$argument")
+done
+
+# Whatever the decoder is handed as stdout or stderr it could reopen for
+# reading through /proc/self/fd: a log file, a terminal, or a pipe that other
+# programs write to. So it only gets pipes of its own, and head passes on what
+# it writes, up to the limit.
+helpers=()
+if [[ ! -e /proc/self/fd/1 || /proc/self/fd/1 -ef /dev/null ]]; then
+  exec {out_fd}>/dev/null
+else
+  exec {out_fd}> >(exec head -c "$limit")
+  helpers+=("$!")
+fi
+if [[ ! -e /proc/self/fd/2 || /proc/self/fd/2 -ef /dev/null ]]; then
+  exec {err_fd}>/dev/null
+else
+  exec {err_fd}> >(exec head -c "$limit" >&2 {out_fd}>&-)
+  helpers+=("$!")
+fi
+if [[ -n $output ]]; then
+  # Created exclusively, so whatever is planted under that name is refused
+  # instead of opened, and written through this one descriptor, so the name is
+  # not looked up a second time.
+  partial="$output.$$.partial"
+  caller_umask=$(umask)
+  umask 077
+  set -o noclobber
+  [[ ! -e $partial && ! -L $partial ]] && exec {partial_fd}>"$partial" || refuse "cannot write beside $output"
+  set +o noclobber
+  umask "$caller_umask"
+  # The cap holds even if the decoder writes into the pipe itself.
+  exec {copy_fd}> >(exec head -c "$limit" >&"$partial_fd" {partial_fd}>&- {out_fd}>&- {err_fd}>&-)
+  copier=$!
+  exec {partial_fd}>&-
+else
+  exec {copy_fd}>/dev/null
+fi
+
+# A seccomp filter for what namespaces do not cover. The kernel keyring and
+# the kernel log are shared with the caller, and some socket families (vsock,
+# qrtr) ignore the network namespace, so those calls are refused and sockets
+# are limited to AF_UNIX. io_uring, bpf, perf and userfaultfd are refused as
+# well: no decoder needs them, and they are the usual way from a compromised
+# process into the kernel. So are ptrace and the calls that reach into another
+# process's memory, which would let the decoder take over PID 1 of the sandbox
+# and have it outlive the timeout. The core size limit may not be changed, for
+# what the runner below sets it for. One filter serves both architectures; any
+# other is killed.
+#
+# In order: add_key, request_key, keyctl, syslog, perf_event_open, bpf,
+# userfaultfd, io_uring_setup, io_uring_enter, io_uring_register, ptrace,
+# process_vm_readv, process_vm_writev, and last setrlimit, prlimit64, socket
+# and socketpair.
+x86_64=(248 249 250 103 298 321 323 425 426 427 101 310 311 160 302 41 53)
+aarch64=(217 218 219 116 241 280 282 425 426 427 117 270 271 164 261 198 199)
+
+load=0x20 equal=0x15 at_least=0x35 give=0x06
+allow=0x7fff0000 kill=0x80000000 enosys=0x00050026 eafnosupport=0x00050061 eperm=0x00050001
+filter=""
+
+# One instruction: struct sock_filter { u16 code; u8 jt, jf; u32 k; }.
+instruction() {
+  local bytes
+  printf -v bytes '\\x%02x\\x00\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' \
+    "$1" "$2" "$3" $(( $4 & 255 )) $(( $4 >> 8 & 255 )) $(( $4 >> 16 & 255 )) $(( $4 >> 24 & 255 ))
+  filter+=$bytes
+}
+
+# The checks on one architecture's system call numbers.
+checks() {
+  local number offset
+  instruction $load 0 0 0
+  # An x32 call on x86_64 carries this bit and would slip past the numbers.
+  instruction $at_least 0 1 0x40000000
+  instruction $give 0 0 $enosys
+  for number in "${@:1:$# - 4}"; do
+    instruction $equal 0 1 "$number"
+    instruction $give 0 0 $enosys
+  done
+  # Which limit to set is the first argument of setrlimit, at offset 16, and
+  # the second of prlimit64; 4 is RLIMIT_CORE.
+  offset=16
+  for number in "${@: -4:2}"; do
+    instruction $equal 0 4 "$number"
+    instruction $load 0 0 $offset
+    instruction $equal 0 1 4
+    instruction $give 0 0 $eperm
+    instruction $give 0 0 $allow
+    offset=24
+  done
+  # Offset 16 is the first argument, the family; 1 is AF_UNIX.
+  instruction $equal 1 0 "${@: -2:1}"
+  instruction $equal 0 3 "${@: -1}"
+  instruction $load 0 0 16
+  instruction $equal 1 0 1
+  instruction $give 0 0 $eafnosupport
+  instruction $give 0 0 $allow
+}
+
+# Offset 4 is the architecture. The jump skips the x86_64 checks.
+instruction $load 0 0 4
+instruction $equal 0 $(( 2 * ${#x86_64[@]} + 11 )) 0xc000003e
+checks "${x86_64[@]}"
+instruction $equal 1 0 0xc00000b7
+instruction $give 0 0 $kill
+checks "${aarch64[@]}"
+
+# What runs as PID 1 of the sandbox. When it exits the kernel kills every
+# other process there, so nothing is left writing once bwrap returns.
+sandboxed='cpu=$1 out=$2
+shift 2
+
+# bwrap passes open descriptors through, and one is enough to reach a host
+# file. 4 is the pipe that carries the output.
+[[ -e /proc/self/fd/0 ]] || exit 125
+for fd in /proc/self/fd/*; do
+  fd=${fd##*/}
+  (( fd < 3 || fd == 4 )) || exec {fd}>&-
+done
+
+# Set here, where the process limit counts only the sandbox.
+ulimit -v 4194304 && ulimit -f 262144 && ulimit -n 256 && ulimit -u 256 && ulimit -t "$cpu" || exit 125
+
+"$@" 4>&-
+status=$?
+if (( status == 0 )) && [[ -n $out ]]; then
+  if [[ -f $out && -s $out ]]; then
+    cat -- "$out" >&4 || status=1
+  else
+    echo "omarchy-decode-sandbox: the decoder wrote no output" >&2
+    status=1
+  fi
+fi
+exit "$status"'
+
+[[ -z $stopped ]] || finish
+
+# In the background, read back through a pipe: bash acts on a signal only once
+# what it waits for in the foreground has ended, but at once during a wait.
+exec {report_fd}< <(
+  # The limits above bound one process, not the sandbox as a whole. Should it
+  # exhaust memory anyway, this has the kernel kill it before anything else,
+  # and with /proc read-only the decoder cannot set it back.
+  echo 1000 >/proc/self/oom_score_adj || exit
+
+  # At a limit of one byte, and at no other, the kernel leaves the handler that
+  # core_pattern names alone. A crash in here would otherwise start it on the
+  # host, as root, to read what the decoder left in its name and its memory. A
+  # caller held to 0 cannot raise that to 1, and is no worse off than before.
+  prlimit --pid "$BASHPID" --core=1:1 2>/dev/null || [[ $(ulimit -Hc) == 0 ]] || exit
+
+  # A session of its own leaves the sandbox no terminal to write to or type on,
+  # and no process group in common with timeout and bwrap, which it could
+  # otherwise stop.
+  #
+  # setpriv restores the parent-death signal that --die-with-parent arms, which
+  # AppArmor clears when it switches profile on exec. Without it a hung decoder
+  # outlives a timeout that this script is no longer there to follow up.
+  #
+  # Without the font cache, a decoder that draws text reads every font on the
+  # system first.
+  exec timeout -k 1 "$seconds" bwrap \
+    --unshare-all --unshare-user --disable-userns --uid 65534 --gid 65534 --hostname sandbox \
+    --die-with-parent --new-session --as-pid-1 --cap-drop ALL \
+    --clearenv --setenv PATH /usr/bin --setenv HOME /tmp --setenv LANG C.UTF-8 --setenv MALLOC_ARENA_MAX 4 \
+    "${settings[@]}" \
+    --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
+    --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/ImageMagick-7 /etc/ImageMagick-7 \
+    --ro-bind-try /etc/fonts /etc/fonts --ro-bind-try /var/cache/fontconfig /var/cache/fontconfig \
+    --proc /proc --dev /dev --remount-ro /dev --size "$limit" --tmpfs /tmp \
+    "${bound_input[@]}" "${binds[@]}" --remount-ro /proc --remount-ro / --chdir /tmp \
+    --seccomp 5 --json-status-fd 3 \
+    -- /usr/bin/setpriv --pdeathsig KILL /usr/bin/bash -c "$sandboxed" sandbox "$(( seconds * 4 ))" "$inside_output" "$command_path" "${arguments[@]}" \
+    3>&1 </dev/null >&"$out_fd" 2>&"$err_fd" 4>&"$copy_fd" 5< <(printf '%b' "$filter") {out_fd}>&- {err_fd}>&- {copy_fd}>&-
+)
+runner=$!
+[[ -z $stopped ]] || stop "$stopped"
+wait "$runner"
+status=$?
+# A signal cuts that wait short.
+[[ -z $stopped ]] || wait "$runner" 2>/dev/null
+
+# bwrap takes the sandbox down with it only once that is set up. If bwrap or
+# timeout was killed before, by the signal above or by anyone else, the rest
+# would carry on with nothing to time it. So this ends what is left: first the
+# process group timeout made, which holds bwrap and the sandbox it is still
+# setting up, then PID 1 of a sandbox that bwrap named but never saw exit.
+kill -KILL -- "-$runner" 2>/dev/null
+runner=""
+IFS= read -r -d '' -u "$report_fd" report
+if [[ $report != *'"exit-code"'* && $report =~ \"child-pid\":\ ([0-9]+) ]]; then
+  kill -KILL "${BASH_REMATCH[1]}" 2>/dev/null
+fi
+[[ -z $stopped ]] || finish
+
+exec {out_fd}>&- {err_fd}>&- {copy_fd}>&- {report_fd}<&-
+(( ${#helpers[@]} == 0 )) || wait "${helpers[@]}"
+copied=0
+[[ -z $output ]] || wait "$copier" || copied=$?
+[[ -z $stopped ]] || finish
+
+# bwrap reports an exit code only for a command it managed to start; its own
+# failures exit 1 like a decoder's would.
+if (( status != 124 && status != 137 )) && [[ $report != *'"exit-code"'* ]]; then
+  refuse "the sandbox could not start"
+fi
+
+if (( status == 0 )) && [[ -n $output ]]; then
+  (( copied == 0 )) || refuse "cannot write $output"
+  # A file the caller made beforehand keeps the permissions it was given. A
+  # link there is replaced, and its target is not asked for anything. A new
+  # file gets the mode the caller's umask would have given it.
+  if [[ -f $output && ! -L $output ]]; then
+    chmod --reference="$output" -- "$partial" || refuse "cannot write $output"
+  else
+    chmod -- "0$(printf '%o' $(( 0666 & ~8#$caller_umask )))" "$partial" || refuse "cannot write $output"
+  fi
+  mv -fT -- "$partial" "$output" || refuse "cannot write $output"
+  partial=""
+fi
+
+exit "$status"

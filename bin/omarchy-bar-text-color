@@ -154,12 +154,13 @@ esac
 # glyphs; a flat block of colour or a smooth gradient is not, and text over
 # one stays legible at a low contrast, so those stay clear. Mist once speckle
 # makes up 3% of a window. A patch between the widgets counts for nothing.
-samples=$(MAGICK_MEMORY_LIMIT=512MiB \
+samples=$(omarchy-decode-sandbox --in "$background_path" --timeout 5 -- \
+  MAGICK_MEMORY_LIMIT=512MiB \
   MAGICK_MAP_LIMIT=0 \
   MAGICK_DISK_LIMIT=0 \
   MAGICK_TIME_LIMIT=5 \
   MAGICK_THREAD_LIMIT=2 \
-  timeout --kill-after=1s 5s magick -define jpeg:size="${screen_width}x${screen_height}" "$background_path[0]" -auto-orient \
+  magick -define jpeg:size="${screen_width}x${screen_height}" "{in}[0]" -auto-orient \
   -scale "${screen_width}x${screen_height}^" \
   -gravity center -extent "${screen_width}x${screen_height}" \
   -gravity NorthWest -crop "$crop" +repage \

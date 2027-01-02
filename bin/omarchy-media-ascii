@@ -109,7 +109,8 @@ else
   pixel_height=$((height * 2))
 fi
 
-alpha_range=$(magick -background none "$image_path" -alpha extract -format '%[fx:minima] %[fx:maxima]' info: 2>/dev/null) || {
+# The picture may be one a theme ships, so it is decoded in the sandbox.
+alpha_range=$(omarchy-decode-sandbox --in "$image_path" --timeout 30 -- magick -background none "{in}" -alpha extract -format '%[fx:minima] %[fx:maxima]' info: 2>/dev/null) || {
   echo "Unable to read logo image: $image_path" >&2
   exit 1
 }
@@ -120,7 +121,7 @@ if awk -v min="$alpha_min" -v max="$alpha_max" 'BEGIN { exit !(min < 0.999 && ma
   use_alpha=true
 fi
 
-magick_args=(-background none "$image_path" -auto-orient)
+magick_args=(-background none "{in}" -auto-orient)
 
 if [[ $use_alpha == "true" ]]; then
   magick_args+=(-alpha extract -alpha off)
@@ -143,7 +144,7 @@ magick_args+=(-resize "${pixel_width}x${pixel_height}" -threshold "${threshold}%
 tmp_output=$(mktemp)
 trap 'rm -f "$tmp_output"' EXIT
 
-if ! magick "${magick_args[@]}" | awk -v mode="$mode" '
+if ! omarchy-decode-sandbox --in "$image_path" --timeout 30 -- magick "${magick_args[@]}" | awk -v mode="$mode" '
   BEGIN {
     braille_base = 10240
     dot[0,0] = 1

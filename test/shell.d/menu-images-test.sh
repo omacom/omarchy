@@ -45,9 +45,6 @@ mkdir -p "$images" "$stub_bin"
 cat >"$stub_bin/vipsthumbnail" <<'EOF'
 #!/bin/bash
 
-image="$1"
-shift
-
 while (( $# > 0 )); do
   if [[ $1 == "--path" ]]; then
     output=${2%%\[*}
@@ -56,15 +53,25 @@ while (( $# > 0 )); do
   shift
 done
 
+printf 'thumbnail' >"$output"
+EOF
+
+# The converter runs in the sandbox, out of reach of the files these tests
+# watch, so its launch is recorded, failed and delayed here instead.
+cat >"$stub_bin/omarchy-decode-sandbox" <<'EOF'
+#!/bin/bash
+
+image="$2"
+
 if [[ -f ${VIPSTHUMBNAIL_FAIL_FILE:-} ]] && grep -Fxq "$image" "$VIPSTHUMBNAIL_FAIL_FILE"; then
   exit 1
 fi
 
 [[ -z ${VIPSTHUMBNAIL_CALLS_FILE:-} ]] || printf '%s\n' "$image" >>"$VIPSTHUMBNAIL_CALLS_FILE"
 [[ -z ${VIPSTHUMBNAIL_DELAY:-} ]] || sleep "$VIPSTHUMBNAIL_DELAY"
-printf 'thumbnail' >"$output"
+exec "$ROOT/bin/omarchy-decode-sandbox" "$@"
 EOF
-chmod +x "$stub_bin/vipsthumbnail"
+chmod +x "$stub_bin/vipsthumbnail" "$stub_bin/omarchy-decode-sandbox"
 
 for name in one two three; do
   printf 'image-%s' "$name" >"$images/$name.png"
@@ -84,6 +91,7 @@ for image in "$images"/*; do
   live_lock="$cache_dir/$hash.jpg.lock"
 done
 printf 'partial' >"$stale_tmp"
+printf 'partial' >"$stale_tmp.4243.partial"
 
 cache_key=$(printf '%s' "$images" | md5sum | cut -d ' ' -f 1)
 printf '%s\t%s' "$images/one.png" "$cache_dir/missing.jpg" >"$cache_dir/$cache_key.rows"
@@ -99,7 +107,7 @@ PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   fail "image menu rebuilds every row after cache invalidation"
 [[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v4" ]] ||
   fail "image menu invalidates stale row caches"
-[[ ! -e $stale_tmp ]] ||
+[[ ! -e $stale_tmp && ! -e $stale_tmp.4243.partial ]] ||
   fail "image menu clears partial thumbnails left by killed generators"
 pass "image menu recovers stranded locks and stale rows"
 
@@ -267,12 +275,8 @@ cat >"$stub_bin/nproc" <<'EOF'
 #!/bin/bash
 echo "${FAKE_CORES:-2}"
 EOF
-cat >"$stub_bin/vipsthumbnail" <<'EOF'
+cat >"$stub_bin/omarchy-decode-sandbox" <<'EOF'
 #!/bin/bash
-while (( $# > 0 )); do
-  if [[ $1 == "--path" ]]; then output=${2%%\[*}; break; fi
-  shift
-done
 exec 9>"$LAZY_STATE/lock"
 priority=$(ps -o ni= -p "$$")
 (( priority >= 10 )) || : >"$LAZY_STATE/priority-failed"
@@ -284,13 +288,13 @@ printf '%s\n' "$active" >"$LAZY_STATE/active"
 (( active <= $(<"$LAZY_STATE/peak") )) || printf '%s\n' "$active" >"$LAZY_STATE/peak"
 flock -u 9
 while [[ ! -f $LAZY_STATE/gate ]]; do sleep 0.02; done
-printf 'thumbnail' >"$output"
+printf 'thumbnail' >"$4"
 flock 9
 active=$(<"$LAZY_STATE/active")
 printf '%s\n' "$((active - 1))" >"$LAZY_STATE/active"
 echo done >>"$LAZY_STATE/completed"
 EOF
-chmod +x "$stub_bin/nproc" "$stub_bin/vipsthumbnail"
+chmod +x "$stub_bin/nproc"
 
 lazy_rows() {
   setsid env PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$tmp/lazy-cache-$cores" LAZY_STATE="$lazy_state" FAKE_CORES="$cores" \

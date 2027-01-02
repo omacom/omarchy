@@ -497,7 +497,8 @@ function still(file, v, size) {
   return new Promise(resolve => {
     if (fs.existsSync(thumb)) return resolve(thumb);
     const temp = `${thumb}.${crypto.randomBytes(4).toString('hex')}.jpg`;
-    execFile('magick', [`${file}[0]`, '-thumbnail', `${size}^`, '-gravity', 'center', '-extent', size, '-quality', '82', temp], { timeout: 20000 }, err => {
+    execFile(path.join(OMARCHY_BIN, 'omarchy-decode-sandbox'), ['--in', file, '--out', temp, '--timeout', '20', '--',
+      'magick', '{in}[0]', '-thumbnail', `${size}^`, '-gravity', 'center', '-extent', size, '-quality', '82', '{out}'], err => {
       if (err) return resolve(null);
       fs.renameSync(temp, thumb);
       resolve(thumb);
