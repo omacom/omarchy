@@ -71,9 +71,7 @@ JS
 
 if (( EUID == 0 )); then
   skip "running as root; skipping non-root omarchy-security-passkeys TEST_ROOT behavioral tests"
-  exit 0
-fi
-
+else
 # 2. Behavioral tests for bin/omarchy-security-passkeys under TEST_ROOT
 FAKE_ROOT="$test_tmp/fake-root"
 STUBS="$test_tmp/stubs"
@@ -351,3 +349,123 @@ grep -q '"cmd":"tpm-protect","ok":true' <<<"$panel_out" || fail "panel tpm-prote
 [[ $(cat "${LOG}.pinchange") == "pass1234->pass5678" ]] || fail "change-pin dual FD pipe mismatch"
 ! grep -q 'pass1234\|pass5678\|ABCDEFGHIJKLMNOPQRSTUVWXYZ234567' "$LOG" || fail "secret leaked into command argv log!"
 pass "panel broker validates PKEXEC_UID, keeps secrets out of argv, and drives all commands cleanly"
+fi
+
+# 3. Live omarchy-passkeys-presence-core virtual / uinput keyboard rejection test
+source "$SHELL_TEST_DIR/core.sh"
+use_core omarchy-passkeys-presence
+use_core omarchy-passkeys --tests
+
+pres_sys="$test_tmp/pres-sys"
+pres_dev="$test_tmp/pres-dev"
+pres_sock="$test_tmp/presence.sock"
+mkdir -p "$pres_sys/event0" "$pres_sys/event1" "$pres_dev"
+if [[ -d /sys/devices/virtual/input ]]; then
+  ln -s /sys/devices/virtual/input "$pres_sys/event0/device"
+fi
+mkdir -p "$test_tmp/fake-virtual/devices/pci0000:00/input1/capabilities"
+printf '200000000 20000000\n' >"$test_tmp/fake-virtual/devices/pci0000:00/input1/capabilities/key"
+printf 'uinput Virtual Keyboard\n' >"$test_tmp/fake-virtual/devices/pci0000:00/input1/name"
+ln -s "$test_tmp/fake-virtual/devices/pci0000:00/input1" "$pres_sys/event1/device"
+
+"$ROOT/cmd/omarchy-passkeys-presence/build/omarchy-passkeys-presence-core" \
+  --socket "$pres_sock" --allow-uid "$(id -u)" --socket-mode 0600 \
+  --sys-dir "$pres_sys" --dev-dir "$pres_dev" >"$test_tmp/pres.log" 2>&1 &
+PRES_PID=$!
+
+# Also keep one cleanup handler covering both test_tmp and any QML fixture.
+cleanup_passkeys_tests() {
+  [[ -n ${PRES_PID:-} ]] && kill "$PRES_PID" 2>/dev/null || true
+  [[ -n ${PRES_PID:-} ]] && wait "$PRES_PID" 2>/dev/null || true
+  rm -rf "$test_tmp"
+  if declare -F qml_fixture_cleanup >/dev/null; then
+    qml_fixture_cleanup
+  fi
+}
+trap cleanup_passkeys_tests EXIT
+
+for _ in {1..50}; do
+  [[ -S $pres_sock ]] && break
+  kill -0 "$PRES_PID" 2>/dev/null || fail "omarchy-passkeys-presence-core exited early" "$(cat "$test_tmp/pres.log")"
+  sleep 0.05
+done
+[[ -S $pres_sock ]] || fail "presence socket did not appear" "$(cat "$test_tmp/pres.log")"
+
+if command -v python3 >/dev/null 2>&1 || [[ -x /usr/bin/python3 ]]; then
+  py_bin=$(command -v python3 2>/dev/null || echo /usr/bin/python3)
+  pres_out=$("$py_bin" - "$pres_sock" <<'PY'
+import json, socket, sys
+def req(payload):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(3.0)
+        s.connect(sys.argv[1])
+        s.sendall((json.dumps(payload) + "\n").encode())
+        return json.loads(s.makefile("r").readline())
+k = req({"cmd": "keyboards", "combo": "leftctrl+rightctrl"})
+w = req({"cmd": "wait", "combo": "leftctrl+rightctrl", "timeoutMs": 200})
+assert k["ok"] is True and k["keyboards"] == [], k
+assert w["ok"] is False and w["result"] == "no-keyboard", w
+print("ok")
+PY
+  ) || fail "presence daemon failed virtual keyboard rejection check" "$(cat "$test_tmp/pres.log")"
+  [[ $pres_out == "ok" ]] || fail "unexpected presence check output: $pres_out"
+  pass "omarchy-passkeys-presence-core rejects virtual/uinput sysfs keyboards over live AF_UNIX IPC"
+fi
+kill "$PRES_PID" 2>/dev/null || true
+wait "$PRES_PID" 2>/dev/null || true
+PRES_PID=""
+
+# 4. Sandboxed python-fido2 + TPM simulator E2E (MakeCredential, usernameless, allowList, PRF, manage.sock, DA headroom)
+fido_py=""
+for cand in "$(command -v python3 2>/dev/null || true)" /usr/bin/python3; do
+  [[ -n $cand && -x $cand ]] || continue
+  if "$cand" -c "import fido2" >/dev/null 2>&1; then
+    fido_py=$cand
+    break
+  fi
+done
+PASSKEYS_TEST_BIN="$ROOT/cmd/omarchy-passkeys/build/omarchy-passkeys.test"
+if [[ -n $fido_py && -x $PASSKEYS_TEST_BIN ]]; then
+  if "$fido_py" "$SHELL_TEST_DIR/fixtures/passkeys-e2e/run.py" "$PASSKEYS_TEST_BIN"; then
+    pass "python-fido2 + TPM simulator E2E covers registration, allowList, usernameless, PRF, manage.sock, and DA headroom"
+  else
+    fail "python-fido2 + TPM simulator E2E failed"
+  fi
+else
+  skip "python-fido2 or omarchy-passkeys.test unavailable; skipping Python FIDO2 simulator E2E"
+fi
+
+# 5. Session input-group posture + gated VM-only UHID/browser/agentproof checks
+if id -nG | grep -qw input; then
+  if pacman -Q xpadneo-dkms &>/dev/null || pacman -Q ydotool &>/dev/null; then
+    pass "session input group membership is backed by xpadneo-dkms/ydotool"
+  else
+    fail "session user is in the input group without opt-in hardware support"
+  fi
+else
+  pass "session user is not in the input group"
+fi
+
+if command -v agentproof >/dev/null 2>&1 && [[ -w /dev/uinput ]]; then
+  skip "agentproof live /dev/uinput hook reserved for VM acceptance run"
+else
+  skip "agentproof or writable /dev/uinput unavailable; physical/virtual boundary covered via Go + omarchy-passkeys-presence-core IPC tests"
+fi
+
+browser_bin=$(command -v chromium || command -v google-chrome || command -v firefox || true)
+if (( EUID == 0 )) && [[ -w /dev/uhid && -n $browser_bin ]]; then
+  skip "headless browser WebAuthn ceremony runs in Milestone 3B VM harness"
+else
+  skip "headless Chromium/Firefox UHID WebAuthn E2E deferred to Milestone 3B VM (requires writable /dev/uhid, TPM/swtpm, and browser)"
+fi
+
+# 6. Live Quickshell UI layout, focus preservation & plain-text runtime check
+require_quickshell "passkeys UI confirmation card and management panel render cleanly"
+qml_fixture_scratch
+trap cleanup_passkeys_tests EXIT
+run_qml_fixture passkeys-ui "passkeys UI confirmation card and management panel render cleanly" Ui Commons plugins
+if grep -Eq 'Binding loop detected|TypeError:|ReferenceError:' "$QML_FIXTURE_LOG"; then
+  sed -n '1,120p' "$QML_FIXTURE_LOG" >&2
+  fail "passkeys QML fixture logged runtime or binding-loop errors"
+fi
+pass "passkeys QML fixture renders cleanly with zero binding loops or QML runtime errors"
