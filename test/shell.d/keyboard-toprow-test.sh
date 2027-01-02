@@ -17,7 +17,7 @@ printf '3\n' >"$sys_module/hid_apple/parameters/fnmode"
 
 cat >"$stub_bin/omarchy-hw-aarch64-apple" <<'SH'
 #!/bin/bash
-exit 1
+[[ -n ${APPLE_SILICON:-} ]]
 SH
 
 cat >"$stub_bin/sudo" <<'SH'
@@ -29,7 +29,12 @@ SH
 # limine-mkinitcpio skips while exiting 0 still counts as a failed rebuild.
 cat >"$stub_bin/omarchy-boot-backend" <<'SH'
 #!/bin/bash
-echo limine
+echo "${BOOT_BACKEND:-limine}"
+SH
+
+cat >"$stub_bin/mkinitcpio" <<'SH'
+#!/bin/bash
+echo "mkinitcpio $*" >>"$TEST_LOG"
 SH
 
 cat >"$stub_bin/limine-mkinitcpio" <<'SH'
@@ -147,3 +152,18 @@ if unshare --user --map-root-user --mount true 2>/dev/null; then
 else
   skip "read-only sysfs regression needs unprivileged mount namespaces"
 fi
+
+# Apple Silicon keeps its hid_apple default (setup leaves it alone), but the
+# owner can still choose, and a Mac whose boot loader Omarchy doesn't manage
+# rebuilds its initramfs with mkinitcpio.
+rm -f "$conf" "$test_tmp/rebuild-pending"
+printf '3\n' >"$apple_only/hid_apple/parameters/fnmode"
+: >"$calls"
+APPLE_SILICON=1 sys_module="$apple_only" toprow fnkeys >/dev/null || fail "toprow sets the mode on Apple Silicon"
+grep -qx 'options hid_apple fnmode=2' "$conf" || fail "toprow writes the Apple Silicon boot mode"
+[[ $(<"$apple_only/hid_apple/parameters/fnmode") == "2" && $(<"$calls") == "rebuild" ]] || fail "toprow switches and rebuilds on Apple Silicon" "$(cat "$calls")"
+[[ $(APPLE_SILICON=1 sys_module="$apple_only" toprow) == "fnkeys" ]] || fail "toprow reports the Apple Silicon mode"
+: >"$calls"
+APPLE_SILICON=1 BOOT_BACKEND=none sys_module="$apple_only" toprow mediakeys >/dev/null
+[[ $(<"$calls") == "mkinitcpio -P" ]] || fail "toprow rebuilds the initramfs where Omarchy manages no boot loader" "$(cat "$calls")"
+pass "toprow sets the mode on Apple Silicon"
