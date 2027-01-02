@@ -86,8 +86,17 @@ use_apple_display() {
   ! monitor_is_internal && omarchy-hyprland-monitor-focused-apple "$monitor"
 }
 
-use_ddc_display() {
-  [[ -n $monitor ]] && ! monitor_is_internal && monitor_may_have_ddc
+# Some docks forward a monitor's EDID but not its DDC/CI commands. An LG
+# connected over USB can still have a control channel through the dock.
+external_brightness() {
+  if monitor_may_have_ddc; then
+    omarchy-brightness-display-ddc "$monitor" "$@" && return 0
+    # A write may have reached the panel even when ddcutil reported an error.
+    (( $? == 1 )) || return 1
+  fi
+
+  compgen -G '/sys/bus/hid/devices/0003:043E:9A39.*/hidraw/hidraw*' >/dev/null || return 1
+  omarchy-brightness-display-lg-usb "$monitor" "$@"
 }
 
 # A platform whose display driver registers no DDC channel says so in its
@@ -107,8 +116,7 @@ monitor_may_have_ddc() {
   return 0
 }
 
-# The kernel backlight is the built-in panel's, so an external monitor without
-# DDC fails rather than dimming the panel.
+# The kernel backlight is the built-in panel's. Never dim it for an external monitor.
 use_backlight_display() {
   [[ -z $monitor ]] || monitor_is_internal
 }
@@ -162,11 +170,9 @@ if (( $# == 0 )); then
   elif use_apple_display; then
     omarchy-brightness-display-apple
     exit
-  elif use_ddc_display; then
-    omarchy-brightness-display-ddc "$monitor"
-    exit
   elif ! use_backlight_display; then
-    exit 1
+    external_brightness
+    exit
   fi
 
   device="$(omarchy-hw-display)" || exit 1
@@ -211,11 +217,9 @@ if use_apple_display; then
   else
     omarchy-brightness-display-apple "$step"
   fi
-elif use_ddc_display; then
-  brightness="$(omarchy-brightness-display-ddc "$monitor" "$step")" || exit 1
-  (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
 elif ! use_backlight_display; then
-  exit 1
+  brightness="$(external_brightness "$step")" || exit 1
+  (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
 else
   # Current device highlighted
   device="$(omarchy-hw-display)" || exit 1

@@ -1,0 +1,2 @@
+# LG HDR 4K USB controls with the NXP 2.03 bridge.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="043e", ATTRS{idProduct}=="9a39", ATTRS{bcdDevice}=="0203", TAG+="uaccess"
