@@ -69,6 +69,7 @@ pass "a command line is handed to the running browser over its singleton socket"
 cp "$ROOT/config/$flags_name" "$flags_file"
 printf '%s\n' \
   '--enable-gpu-rasterization' \
+  '--disable-gpu-compositing' \
   '--enable-zero-copy' \
   '--enable-wayland-ime' \
   '--disable-features=UseChromeOSDirectVideoDecoder' >>"$flags_file"

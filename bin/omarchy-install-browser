@@ -23,6 +23,7 @@ copy_chromium_flags() {
   omarchy-tailscale-bridge browsers
   omarchy-install-chromium-copy-url
   omarchy-install-chromium-ytdlp
+  omarchy-install-chromium-legacy-gpu "$1"
   omarchy-install-video-decode
   # This also updates the other browser's flags, which can be read-only when
   # dotfiles are managed elsewhere. That mustn't stop this browser's setup.
