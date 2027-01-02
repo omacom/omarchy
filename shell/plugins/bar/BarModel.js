@@ -67,6 +67,12 @@ function slotEdge(count, index, fixedEdge, firstEdge, lastEdge) {
   return fixedEdge
 }
 
+function cornerWidget(widgets) {
+  var key = widgets.sections.left[0]
+  var first = widgets.entries[key]
+  return entryId(first) === "omarchy.menu" && first.flush === true && first.label ? key : ""
+}
+
 function expandPath(value, home) {
   var path = String(value || "")
   if (path === "") return ""
@@ -777,6 +783,7 @@ if (typeof module !== "undefined") {
     navigationRegions: navigationRegions,
     popoutAlign: popoutAlign,
     slotEdge: slotEdge,
+    cornerWidget: cornerWidget,
     sections: sections,
     normalizePosition: normalizePosition,
     entrySettings: entrySettings,

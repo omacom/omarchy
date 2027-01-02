@@ -2103,6 +2103,7 @@ Item {
 
     // The same thickness the bar publishes for its screen (screenBarSizes).
     readonly property int thickness: root.thicknessFor(screen)
+    readonly property string cornerWidget: !root.vertical && thickness === root.barSize ? BarModel.cornerWidget(root.layoutWidgets) : ""
 
     // The surface is the strip and nothing more: a drag that strays off it
     // keeps the pointer because the compositor holds a pressed surface's
@@ -2439,7 +2440,7 @@ Item {
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
-          anchors.leftMargin: Style.space(8)
+          anchors.leftMargin: barWindow.cornerWidget ? 0 : Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -3267,6 +3268,7 @@ Item {
     property bool inTraySection: false
     // Whether a fullscreen window covers this widget's bar surface.
     readonly property bool underFullscreen: !!owner && !!owner.window && !!owner.window.underFullscreen
+    readonly property bool fillsCorner: !!owner && !!owner.window && owner.window.cornerWidget === key
     readonly property string moduleName: root.entryId(entry)
     readonly property var moduleSettings: root.entrySettings(entry)
     readonly property string customType: root.customModuleType(entry)
@@ -3377,6 +3379,7 @@ Item {
     onModuleSettingsChanged: injectProps()
     onFixedEdgeChanged: injectProps()
     onInTraySectionChanged: injectProps()
+    onFillsCornerChanged: injectProps()
     onUnderFullscreenChanged: injectProps()
 
     function injectProps() {
@@ -3386,6 +3389,7 @@ Item {
       // a bar, as the indicators do by reporting which are already active.
       if ("fixedEdge" in target) target.fixedEdge = fixedEdge
       if ("inTraySection" in target) target.inTraySection = inTraySection
+      if ("fillsCorner" in target) target.fillsCorner = fillsCorner
       if ("bar" in target) target.bar = firstParty
         ? root : root.pluginBarApiFor(pluginApiId, moduleName, registered)
       if ("moduleName" in target) target.moduleName = moduleName

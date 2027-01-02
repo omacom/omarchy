@@ -73,7 +73,7 @@ buttons = [
 [bar]
 position = "bottom"
 background = "opaque"
-left = [{ id = "omarchy.menu", label = "start", attached = true }, "omarchy.window-list"]
+left = [{ id = "omarchy.menu", label = "start", label_size = 17, label_style = "bold italic shadow", mark_size = 17, flush = true, attached = true }, "omarchy.window-list"]
 right = [
   "omarchy.indicators",
   "omarchy.tray",

@@ -14,7 +14,8 @@ BorderSurface {
   property string fill: lit ? "active-item-background" : "item-background"
 
   borderSpec: Border.barItemSpec(lit ? "active-item-border" : "item-border")
-  radius: Border.isNone(borderSpec) ? Math.max(Style.cornerRadius, Style.space(4)) : Style.cornerRadius
+  readonly property real restingRadius: Border.isNone(borderSpec) ? Math.max(Style.cornerRadius, Style.space(4)) : Style.cornerRadius
+  radius: restingRadius
   color: Util.alpha(ink, lit ? 0.14 : hovered ? 0.08 : 0)
   fillGradient: Commons.Color.ownFill("bar." + fill)
 
