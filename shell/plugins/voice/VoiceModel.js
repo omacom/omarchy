@@ -1,6 +1,11 @@
 var BUILTIN_EFFECTS = {
   halo: "effects/HaloEffect.qml",
-  ribbons: "effects/RibbonsEffect.qml"
+  ribbons: "effects/RibbonsEffect.qml",
+  bars: "effects/BarsEffect.qml",
+  blocks: "effects/BlocksEffect.qml",
+  orb: "effects/OrbEffect.qml",
+  clippy: "effects/ClippyEffect.qml",
+  omi: "effects/OmiEffect.qml"
 }
 
 function normalizePhase(raw) {
@@ -12,20 +17,20 @@ function normalizePhase(raw) {
 }
 
 function normalizeEffectName(raw) {
-  var name = String(raw || "halo").trim()
+  var name = String(raw || "auto").trim()
   if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(name)) {
     var lower = name.toLowerCase()
-    if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, lower)) {
+    if (lower === "auto" || Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, lower)) {
       return lower
     }
     return name
   }
-  return "halo"
+  return "auto"
 }
 
 function effectFromConfig(configJson) {
   if (typeof configJson !== "string" || configJson.trim() === "") {
-    return "halo"
+    return "auto"
   }
   try {
     var decoded = JSON.parse(configJson)
@@ -33,13 +38,38 @@ function effectFromConfig(configJson) {
       return normalizeEffectName(decoded.effect)
     }
   } catch (e) {
-    return "halo"
+    return "auto"
   }
-  return "halo"
+  return "auto"
 }
 
-function effectSource(name, userEffectsDir) {
+function number(value, fallback, least, most) {
+  var n = parseFloat(value)
+  return isFinite(n) ? Math.max(least, Math.min(most, n)) : fallback
+}
+
+// The index of the hue nearest to the given one, or -1 when there is none. Hues go from 0 to 1 around the color wheel, and a gray's is below 0.
+function nearestHue(hue, hues) {
+  var nearest = -1
+  var least = 1
+  for (var i = 0; hue >= 0 && i < hues.length; i++) {
+    var apart = Math.abs(hue - hues[i])
+    apart = Math.min(apart, 1 - apart)
+    if (hues[i] >= 0 && apart < least) {
+      nearest = i
+      least = apart
+    }
+  }
+  return nearest
+}
+
+// `auto` is the theme's shape, from its [omi] section, which can only name a built-in one.
+function effectSource(name, userEffectsDir, themeShape) {
   var clean = normalizeEffectName(name)
+  if (clean === "auto") {
+    clean = normalizeEffectName(themeShape)
+    userEffectsDir = ""
+  }
   if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, clean)) {
     return BUILTIN_EFFECTS[clean]
   }
@@ -65,9 +95,14 @@ function stateFromPayload(payloadJson) {
 
   var active = parsed.active === true
   var phase = active ? normalizePhase(parsed.phase || "listening") : "idle"
-  var confirmation = active && typeof parsed.confirmation === "string" ? parsed.confirmation : ""
+  var assistantText = String(parsed.assistant_text || "")
+  var command = String(parsed.command || "")
+  var directory = String(parsed.directory || "")
+  var confirmation = active && typeof parsed.confirmation === "string" && (assistantText + command + directory).trim() !== ""
+    ? parsed.confirmation.trim()
+    : ""
   // What Omi says is heard, not shown, unless it can't be spoken or asks for approval.
-  var replyText = active && (parsed.text_reply === true || confirmation !== "") ? String(parsed.assistant_text || "") : ""
+  var replyText = active && (parsed.text_reply === true || confirmation !== "") ? assistantText : ""
   var effect = typeof parsed.effect === "string" && parsed.effect.trim() !== ""
     ? normalizeEffectName(parsed.effect)
     : ""
@@ -79,9 +114,11 @@ function stateFromPayload(payloadJson) {
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,
     effect: effect,
+    keys: active && Array.isArray(parsed.keys) ? parsed.keys.map(String) : [],
+    yourTurn: parsed.your_turn === true,
     confirmation: confirmation,
-    command: String(parsed.command || ""),
-    directory: String(parsed.directory || "")
+    command: command,
+    directory: directory
   }
 }
 
@@ -92,6 +129,8 @@ if (typeof module !== "undefined") {
     normalizeEffectName: normalizeEffectName,
     effectFromConfig: effectFromConfig,
     effectSource: effectSource,
+    number: number,
+    nearestHue: nearestHue,
     stateFromPayload: stateFromPayload
   }
 }

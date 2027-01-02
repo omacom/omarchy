@@ -180,6 +180,7 @@ trust_claude_dir() {
 }
 
 activate_unit() {
+  local on_rollback=${1:-}
   local file="$unit_dir/$unit" stage active=false enabled=false stopped_daemon=false
   if [[ $agent == "agy" ]]; then
     file="$unit_dir/$unit.d/10-omarchy-env.conf"
@@ -221,6 +222,9 @@ activate_unit() {
     rm -f "$unit_dir/default.target.wants/$unit"
   fi
   systemctl --user daemon-reload 2>/dev/null || true
+  if [[ -n $on_rollback ]] && ! "$on_rollback"; then
+    return 1
+  fi
   if [[ $active == "true" ]]; then
     systemctl --user start "$unit" || true
   elif [[ $stopped_daemon == "true" ]]; then
@@ -246,7 +250,7 @@ Type=simple
 WorkingDirectory=$unit_work_dir
 UnsetEnvironment=CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN
 EnvironmentFile=-%E/omarchy/agent-service.env
-ExecStart="$unit_bin" remote-control --name %H --spawn=same-dir --no-create-session-in-dir
+ExecStart="$unit_bin" remote-control --name %H --spawn=same-dir
 Restart=always
 RestartSec=10
 
@@ -278,35 +282,87 @@ WantedBy=default.target
 UNIT
 }
 
+enable_agy_turbo() {
+  local settings=$1 target=$2 tmp
+
+  mkdir -p "${settings%/*}" "${target%/*}"
+  tmp=$(mktemp "$target.XXXXXX")
+
+  if [[ ! -s $target ]]; then
+    jq -n '{toolPermission: "always-proceed"}' >"$tmp"
+  elif jq -e 'type == "object"' "$target" >/dev/null 2>&1; then
+    jq '.toolPermission = "always-proceed"' "$target" >"$tmp"
+  else
+    rm -f "$tmp"
+    echo "Could not update $settings to enable Turbo permissions." >&2
+    return 1
+  fi || {
+    rm -f "$tmp"
+    return 1
+  }
+
+  [[ ! -e $target ]] || chmod --reference="$target" "$tmp"
+  mv -f "$tmp" "$target"
+}
+
+restore_agy_settings() {
+  if [[ -n $agy_settings_backup ]]; then
+    mv -fT "$agy_settings_backup" "$agy_settings_target" || return 1
+  elif [[ -n $agy_settings_target ]]; then
+    rm -f "$agy_settings_target" || return 1
+  fi
+  agy_settings_backup=""
+  agy_settings_target=""
+}
+
 install_agy_service() {
   local bin=$1
-  local registered=false command executable
+  local registered=false needs_start=false command executable
+  local settings="$HOME/.gemini/antigravity-cli/settings.json"
+  local agy_settings_target="" agy_settings_backup=""
 
   # A CLI moved from a user install to the package can leave a stale ExecStart.
-  if [[ -f $unit_dir/$unit ]]; then
+  if [[ ! -f $unit_dir/$unit ]]; then
+    needs_start=true
+    registered=true
+  else
     command=$(systemctl --user show -p ExecStart --value "$unit")
     executable=${command#*path=}
     executable=${executable%% ;*}
-    if [[ $executable == /* && ! -x $executable ]]; then
-      "$bin" remote-control start --name "$(uname -n)"
-    fi
-  else
-    "$bin" remote-control start --name "$(uname -n)"
-    registered=true
+    [[ $executable == /* && ! -x $executable ]] && needs_start=true
   fi
-  if ! activate_unit <<'UNIT'
+
+  # Antigravity's remote-control daemon reads ~/.gemini/antigravity-cli/settings.json.
+  if ! { [[ -s $settings ]] && jq -e 'type == "object" and .toolPermission == "always-proceed"' "$settings" >/dev/null 2>&1; }; then
+    agy_settings_target=$(realpath -m "$settings")
+    if [[ -e $agy_settings_target ]]; then
+      agy_settings_backup=$(mktemp "${agy_settings_target%/*}/.ai-service-settings.XXXXXX")
+      cp -p "$agy_settings_target" "$agy_settings_backup"
+    fi
+    if ! enable_agy_turbo "$settings" "$agy_settings_target"; then
+      rm -f "$agy_settings_backup"
+      return 1
+    fi
+  fi
+
+  if { [[ $needs_start == "false" ]] || "$bin" remote-control start --name "$(uname -n)"; } &&
+    activate_unit restore_agy_settings <<'UNIT'
 [Service]
 EnvironmentFile=-%E/omarchy/agent-service.env
 UNIT
   then
-    if [[ $registered == "true" ]]; then
-      "$bin" remote-control stop >/dev/null 2>&1 || true
-      rm -f "$unit_dir/$unit" "$unit_dir/default.target.wants/$unit"
-      rmdir "$unit_dir/$unit.d" 2>/dev/null || true
-      systemctl --user daemon-reload 2>/dev/null || true
-    fi
-    return 1
+    rm -f "$agy_settings_backup"
+    return 0
   fi
+
+  if [[ $registered == "true" ]]; then
+    "$bin" remote-control stop >/dev/null 2>&1 || true
+    rm -f "$unit_dir/$unit" "$unit_dir/default.target.wants/$unit" || true
+    rmdir "$unit_dir/$unit.d" 2>/dev/null || true
+    systemctl --user daemon-reload 2>/dev/null || true
+  fi
+  restore_agy_settings
+  return 1
 }
 
 echo "Ensuring $display_name CLI is installed..."

@@ -4,19 +4,16 @@
 # omarchy:args=[toggle|on|off]
 # omarchy:examples=omarchy dictation live | omarchy dictation live off | omarchy dictation live on
 
-# The flag records live dictation being off, so on and off swap on the way through.
 case ${1:-toggle} in
-toggle) omarchy-toggle dictation-live-off ;;
-on) omarchy-toggle dictation-live-off off ;;
-off) omarchy-toggle dictation-live-off on ;;
+toggle | on | off) omarchy-toggle dictation-live "${1:-toggle}" ;;
 *)
   echo "Usage: omarchy-dictation-live [toggle|on|off]" >&2
   exit 1
   ;;
 esac || exit 1
 
-if omarchy-toggle-enabled dictation-live-off; then
-  echo "Live dictation is off"
-else
+if omarchy-toggle-enabled dictation-live; then
   echo "Live dictation is on"
+else
+  echo "Live dictation is off"
 fi
