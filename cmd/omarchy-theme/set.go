@@ -37,13 +37,14 @@ var installedThemeDenied = map[string]bool{
 	"vscode.json":    true,
 }
 
+// Keep OpenCode reloads manual. Even when the TUI handles SIGUSR2,
+// reloading can interrupt a reply in progress on OpenCode 1.x (#8002).
 var visibleThemeCommands = []string{
 	"omarchy-theme-set-icons",
 	"omarchy-restart-terminal",
 	"omarchy-theme-set-foot",
 	"omarchy-theme-set-tmux",
 	"omarchy-restart-btop",
-	"omarchy-restart-opencode",
 	"omarchy-restart-helix",
 	"omarchy-theme-set-hunk",
 	"omarchy-theme-set-tiny",
