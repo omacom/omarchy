@@ -97,9 +97,14 @@ def pick_node(nodes, sysfs="/sys/class/drm", environ=os.environ):
     # display-only primary, as on Apple Silicon, renders on the one render
     # node there is.
     render_nodes = sorted((node for node in nodes if os.path.basename(node).startswith("renderD")), key=node_number)
+    # Only probe connectors and boot_vga when there is a choice to make.
+    if len(render_nodes) == 1:
+        return render_nodes[0]
     cards = sorted((node for node in nodes if os.path.basename(node).startswith("card")), key=node_number)
+    if not render_nodes and len(cards) == 1:
+        return cards[0]
     primary = primary_card(cards, sysfs, environ)
-    if primary:
+    if primary and render_nodes:
         primary_render = render_node_of(primary, sysfs)
         if primary_render in render_nodes:
             return primary_render
