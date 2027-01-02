@@ -72,10 +72,18 @@ ShellRoot {
         break
       case 7:
         test.check(surface.radius === 0 && String(Border.color(surface.borderSpec)) === "#abcdef", "reader recovers after invalid input")
+        test.replaceFile("   \n")
+        break
+      case 8:
+        test.check(ToolTipStyle.shape === "square" && String(Border.color(surface.borderSpec)) === "#abcdef", "whitespace-only file retains last valid state")
+        test.replaceFile("")
+        break
+      case 9:
+        test.check(ToolTipStyle.shape === "square" && String(Border.color(surface.borderSpec)) === "#abcdef", "empty file retains last valid state")
         writer.command = ["python3", "-c", "import os,sys; os.unlink(sys.argv[1])", ToolTipStyle.path]
         writer.running = true
         break
-      case 8:
+      case 10:
         test.check(ToolTipStyle.shape === "theme" && surface.radius === 17, "deleting preferences restores theme defaults")
         console.log(test.failures ? "PREFERENCES_RESULT fail " + test.failures : "PREFERENCES_RESULT pass")
         Qt.quit()

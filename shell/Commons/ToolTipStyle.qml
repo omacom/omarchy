@@ -14,11 +14,13 @@ QtObject {
   readonly property string borderMode: preferences.borderMode || "theme"
   readonly property string borderColor: preferences.borderColor || "#ffffff"
 
+  function reset() {
+    preferences = ({})
+  }
+
   function load(raw) {
-    if (!String(raw || "").trim()) {
-      preferences = ({})
-      return
-    }
+    // Like malformed JSON, an empty file retains the last valid appearance.
+    if (!String(raw || "").trim()) return
     try {
       var next = JSON.parse(raw)
       if (!next || typeof next !== "object" || Array.isArray(next)) return
@@ -52,6 +54,6 @@ QtObject {
     printErrors: false
     onLoaded: root.load(text())
     onFileChanged: reload()
-    onLoadFailed: root.load("")
+    onLoadFailed: root.reset()
   }
 }
