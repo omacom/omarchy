@@ -68,10 +68,12 @@ The runner compensates for that early exit: `./test/shell` continues past a fail
 
 Each file's output is kept in a fresh directory under `$TMPDIR` (`omarchy-test-shell.*`), whose path the runner prints at the end, next to each failed file. Read a failure from its log there; running the suite again only to see output is never needed.
 
-Two harnesses cover tests that start Quickshell. Both sit behind `require_quickshell "description"`, which needs a compositor, `quickshell` and `jq`, and skips the file without the first two.
+Two harnesses start Quickshell under a compositor. Both sit behind `require_quickshell "description"`, which needs a compositor, `quickshell` and `jq`, and skips the file without the first two.
 
 - `run_qml_fixture <fixture> <description> [Ui|Commons|services ...]` runs `fixtures/<fixture>/*.qml` as a Quickshell config, with those `shell/` directories linked in and a scratch `HOME`, and passes when the fixture writes `{"ok": true}` to `$OMARCHY_QML_TEST_RESULT`. Otherwise it fails with the fixture's result and log. Extra environment goes before the call (`FOO=bar run_qml_fixture ...`); stubs go in `$QML_FIXTURE_TMP/bin` after `qml_fixture_scratch`; the log stays at `$QML_FIXTURE_LOG` for checks after it.
 - `setup_scratch_shell` builds a second Omarchy shell on a scratch copy of `shell/` and a scratch `HOME`, with stay-awake set and stubs that keep it off the real session's watchers, power profile and login-shell `PATH` reset. `start_scratch_shell`, `wait_scratch_shell`, `scratch_ipc` and `wait_scratch_layer <namespace> mapped|absent` drive it; `reset_scratch_home` empties `HOME` for a cold start; on exit it is stopped along with every process it left behind.
+
+Other tests run Quickshell offscreen without `require_quickshell`. For example, `bash test/shell.d/supersonic-test.sh` runs the plugin catalog and private socket checks first. If `qs` is on `PATH`, three Python fixtures start `qs -p` with `QT_QPA_PLATFORM=offscreen` and scratch home and runtime directories. They check the widget's text, stale timing replies and playback icons without a compositor or a running player. If `qs` is missing, only the QML checks are skipped.
 
 `base-test.sh` unsets `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME`, so a test that points `HOME` at a scratch directory cannot reach the real home through them; a desktop session exports all four. A test that needs one sets it itself.
 

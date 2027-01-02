@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.supersonic",
+  "name": "Supersonic",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Supersonic app-local now-playing and playback controls",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Supersonic",
+    "description": "Supersonic metadata, exact-track timing and playback controls",
+    "category": "Media",
+    "allowMultiple": false
+  }
+}

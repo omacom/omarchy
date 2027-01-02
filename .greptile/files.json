@@ -130,6 +130,15 @@
       ]
     },
     {
+      "path": "docs/supersonic.md",
+      "description": "Optional Supersonic bar widget, local playback controls and track metadata",
+      "scope": [
+        "shell/plugins/supersonic/**",
+        "test/shell.d/supersonic-test.sh",
+        "test/shell.d/fixtures/supersonic-*"
+      ]
+    },
+    {
       "path": "docs/notifications.md",
       "description": "Notification daemon, DND rules and the omarchy-notification-send contract",
       "scope": [
