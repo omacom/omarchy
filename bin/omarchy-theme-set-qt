@@ -21,7 +21,10 @@ fi
 
 # Write through a dotfiles symlink rather than replacing it.
 config=$(realpath "$CONFIG")
-if ! jq --arg icon_theme "$icon_theme" '.theme.iconTheme = $icon_theme' "$config" >"$config.omarchy-tmp"; then
+# Slurp so an empty config still produces an object to update.
+if ! jq -s --arg icon_theme "$icon_theme" '
+  (if length == 0 then {} else .[] end) | .theme.iconTheme = $icon_theme
+' "$config" >"$config.omarchy-tmp"; then
   rm -f "$config.omarchy-tmp"
   exit 1
 fi
