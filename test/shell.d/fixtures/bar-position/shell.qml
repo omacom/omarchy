@@ -107,6 +107,20 @@ ShellRoot {
         root.check(root.surface !== null && root.surface.visible, "bar surface maps on the primary screen")
         if (!root.surface) return
         // A fresh mist answer must wait for a frame before starting the fade.
+        // Observe the first frame itself. The watchdog can start a late fade
+        // before the next step even if the frame handler is broken.
+        function checkFadeStart() {
+          if (!root.bar.barMist) return
+          root.bar.barMistChanged.disconnect(checkFadeStart)
+          root.check(root.bar.mistReady, "the watchdog did not start the fade before the first frame")
+        }
+        function checkFirstFrame() {
+          if (!root.bar.mistReady) return
+          root.bar.mistReadyChanged.disconnect(checkFirstFrame)
+          root.check(root.bar.barMist, "the first presented frame starts the mist fade")
+        }
+        root.bar.barMistChanged.connect(checkFadeStart)
+        root.bar.mistReadyChanged.connect(checkFirstFrame)
         root.bar.sampledKey = root.bar.sampleKey()
         root.bar.sampledAnswer = "mist"
         root.bar.settleTransparentForeground()
