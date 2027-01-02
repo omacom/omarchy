@@ -36,7 +36,7 @@ type minimaxErr struct {
 func (e *minimaxErr) Error() string { return e.msg }
 
 func minimaxMMXConfig() map[string]any {
-	dir := os.Getenv("MMX_CONFIG_DIR")
+	dir := firstEnv("MMX_CONFIG_DIR")
 	if dir == "" {
 		dir = "~/.mmx"
 	}
@@ -44,14 +44,71 @@ func minimaxMMXConfig() map[string]any {
 	if parsed := ReadJSON(filepath.Join(dir, "config.json")); len(parsed) > 0 {
 		return parsed
 	}
-	if data, err := os.ReadFile(filepath.Join(dir, "config.yaml")); err == nil {
-		for _, line := range strings.Split(string(data), "\n") {
-			if k, v, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(k) == "api_key" {
-				return map[string]any{"api_key": strings.Trim(strings.TrimSpace(v), "'\"")}
+	data, err := os.ReadFile(filepath.Join(dir, "config.yaml"))
+	cfg := map[string]any{}
+	if err != nil {
+		return cfg
+	}
+
+	// Legacy MMX YAML only needs simple scalars from the first root mapping.
+	// Never pair the root key with a nested provider's base URL.
+	rootIndent := -1
+	for line := range strings.SplitSeq(string(data), "\n") {
+		content := strings.TrimLeft(line, " \t")
+		if content == "" || strings.HasPrefix(content, "#") || content == "\r" {
+			continue
+		}
+		indent := len(line) - len(content)
+		if indent == 0 {
+			marker := strings.Fields(content)
+			if len(marker) > 0 && (marker[0] == "---" || marker[0] == "...") {
+				if rootIndent >= 0 || marker[0] == "..." {
+					break
+				}
+				continue
 			}
 		}
+		if rootIndent < 0 {
+			rootIndent = indent
+		}
+		if indent != rootIndent {
+			continue
+		}
+		k, v, ok := strings.Cut(content, ":")
+		if !ok {
+			continue
+		}
+		key := strings.TrimSpace(k)
+		switch key {
+		case "api_key", "region", "base_url":
+			cfg[key] = minimaxYAMLScalar(v)
+		}
 	}
-	return map[string]any{}
+	return cfg
+}
+
+func minimaxYAMLScalar(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" || v[0] == '#' {
+		return ""
+	}
+	if v[0] == '\'' || v[0] == '"' {
+		if end := strings.IndexByte(v[1:], v[0]); end >= 0 {
+			return v[1 : end+1]
+		}
+		return ""
+	}
+	for i, c := range v {
+		if c == '#' && (v[i-1] == ' ' || v[i-1] == '\t') {
+			v = strings.TrimSpace(v[:i])
+			break
+		}
+	}
+	switch v {
+	case "~", "null", "Null", "NULL":
+		return ""
+	}
+	return v
 }
 
 func minimaxCredentials(snap *SharedSnapshot) (string, string) {
