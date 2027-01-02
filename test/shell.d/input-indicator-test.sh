@@ -23,7 +23,7 @@ with patch.object(indicator, "call", side_effect=[
   ("mozc", "Mozc", "", "fcitx_mozc", "あ", "ja", "mozc", True, "", {}),
 ]):
   state = indicator.snapshot(None)
-  assert state == {"methods": ["keyboard-us", "mozc"], "current": "mozc", "name": "Mozc", "label": "あ", "language": "ja"}
+  assert state == {"methods": ["keyboard-us", "mozc"], "current": "mozc", "name": "Mozc", "label": "あ", "language": "ja", "layout": "us"}
 print("ok - live state deduplicates modes and reads language independently of the engine label")
 
 def check_cycle(current, methods, expected):
@@ -118,20 +118,77 @@ assert call.call_args_list[0].args[2].unpack() == ("keyboard-us",)
 assert all(command[-1] == "0" for command in commands)
 print("ok - layouts and composition engines share one cycle and returning to direct input resets the layout")
 
+# Cover entering an engine in both directions, switching between engines, and
+# leaving the compositor alone when a custom group has a different base.
+for layouts, variants, group_layout, current, step, start, expected in [
+  ("us,ru", "", "us", "keyboard-us", 1, 1, 0),
+  ("fr,ara", "oss,", "fr-oss", "keyboard-fr-oss", -1, 0, 0),
+  ("us,ru", "", "us", "hangul", 1, 1, 0),
+  ("us,fr", ",oss", "fr-oss", "keyboard-fr-oss", 1, 1, 1),
+]:
+  keyboard = {"name": "--physical", "layout": layouts, "variant": variants, "active_layout_index": start}
+  methods = [f"keyboard-{group_layout}"]
+  if current == "hangul":
+    methods.append(current)
+  state = {"methods": methods + ["pinyin"], "current": current, "layout": group_layout}
+  switches = []
+  def switch_layout(command, **kwargs):
+    if command == ["hyprctl", "-j", "devices"]:
+      return subprocess.CompletedProcess(command, 0, stdout=json.dumps({"keyboards": [keyboard]}))
+    switches.append(command)
+    keyboard["active_layout_index"] = int(command[-1])
+    return subprocess.CompletedProcess(command, 0, stdout=b"ok\n")
+  def activate_engine(bus, method, args=None):
+    assert method == "SetCurrentIM" and args.unpack() == ("pinyin",)
+    assert keyboard["active_layout_index"] == expected
+    state["current"] = "pinyin"
+    return ()
+  with (
+    patch.object(indicator, "snapshot", side_effect=lambda bus: dict(state)),
+    patch.object(indicator, "call", side_effect=activate_engine),
+    patch.object(indicator.subprocess, "run", side_effect=switch_layout),
+  ):
+    reader = indicator.Indicator(None)
+    reader.select_next(step)
+  assert switches == ([["hyprctl", "switchxkblayout", "--", "--physical", "0"]] if expected == 0 else [])
+  assert state["current"] == "pinyin" and reader.pending == ""
+print("ok - composing restores the matching group layout and respects custom groups")
+
+state = {"methods": ["keyboard-us", "mozc"], "current": "keyboard-us", "layout": "us"}
+seat = [{"name": "physical", "layout": "us,ara", "active_layout_index": 1}]
+devices = subprocess.CompletedProcess([], 0, stdout=json.dumps({"keyboards": seat}))
+failure = subprocess.CompletedProcess([], 0, stdout=b"device not found\n")
+with (
+  patch.object(indicator, "snapshot", return_value=state),
+  patch.object(indicator, "call") as call,
+  patch.object(indicator.subprocess, "run", side_effect=[devices, failure]),
+):
+  reader = indicator.Indicator(None)
+  try:
+    reader.select_next()
+  except ValueError as error:
+    assert str(error) == "device not found"
+  else:
+    raise AssertionError("a failed layout reset must not activate the engine")
+  assert reader.pending == ""
+  call.assert_not_called()
+print("ok - a failed layout reset prevents engine activation")
+
 keyboards = [{"name": "physical", "layout": "us,dk", "active_layout_index": 0}]
-live = {"methods": ["keyboard-us", "pinyin"], "current": "", "name": "", "label": "", "language": ""}
+live = {"methods": ["keyboard-us", "pinyin"], "current": "", "name": "", "label": "", "language": "", "layout": "us"}
 selected.clear()
 def fake_process(command, **kwargs):
   if command[:3] == ["hyprctl", "-j", "devices"]:
     return subprocess.CompletedProcess(command, 0, stdout=json.dumps({"keyboards": keyboards}))
   keyboards[0]["active_layout_index"] = int(command[-1])
-  return subprocess.CompletedProcess(command, 0, stdout="")
+  return subprocess.CompletedProcess(command, 0, stdout=b"ok\n")
 with patch.object(indicator, "snapshot", side_effect=lambda bus: dict(live)), patch.object(indicator, "call", side_effect=fake_call), patch.object(indicator.subprocess, "run", side_effect=fake_process):
   reader = indicator.Indicator(None)
   reader.last = "removed-engine"
   reader.select_next()
   assert keyboards[0]["active_layout_index"] == 1
   reader.select_next()
+  assert keyboards[0]["active_layout_index"] == 0
   assert reader.pending == "pinyin" and selected == []
   assert reader.refresh()["current"] == "pinyin"
   live["current"] = "keyboard-us"
