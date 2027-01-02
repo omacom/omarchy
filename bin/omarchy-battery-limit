@@ -59,8 +59,9 @@ threshold_enabled() {
   end_file=$power_supply_path/$native/charge_control_end_threshold
 
   if [[ -n $native && -r $end_file ]]; then
-    sysfs_end=$(<"$end_file")
-    if (( sysfs_end > 0 && sysfs_end < 100 )); then
+    { sysfs_end=$(<"$end_file"); } 2>/dev/null || return 1
+    [[ $sysfs_end =~ ^[0-9]+$ ]] || return 1
+    if (( 10#$sysfs_end > 0 && 10#$sysfs_end < 100 )); then
       printf 'true\n'
     else
       printf 'false\n'
@@ -95,7 +96,7 @@ effective_state() {
 }
 
 apply_threshold() {
-  local want=$1 path actual
+  local want=$1 path attempt
   if (( ${#supported_batteries[@]} == 0 )); then
     echo "Battery charge limit is not supported on this machine." >&2
     exit 1
@@ -103,11 +104,16 @@ apply_threshold() {
 
   for path in "${supported_batteries[@]}"; do
     busctl call org.freedesktop.UPower "$path" org.freedesktop.UPower.Device EnableChargeThreshold b "$want" >/dev/null
-    actual=$(threshold_enabled "$path") || actual=""
-    if [[ $actual != "$want" ]]; then
-      echo "Charge threshold ($want) did not take effect on $path." >&2
-      exit 1
-    fi
+    # Some embedded controllers (e.g. ThinkPad EC) take ~0.5 s after the D-Bus
+    # call returns before sysfs reflects the new charge threshold.
+    attempt=0
+    until [[ $(threshold_enabled "$path") == "$want" ]]; do
+      if (( ++attempt > 20 )); then
+        echo "Charge threshold ($want) did not take effect on $path." >&2
+        exit 1
+      fi
+      sleep 0.1
+    done
   done
 }
 
