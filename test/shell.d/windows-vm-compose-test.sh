@@ -43,8 +43,37 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
     write_compose_atomically 4G 2 64G alice test UTC
     [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host,driftfix=slew" ]] ||
       fail "Windows VM on x86_64 keeps RTC drift correction"
+    pass "Windows VM writes architecture-specific RTC arguments for native guests"
+
+    assert_mounts_safe() { :; }
+    priv() { [[ $1 == "up_wait" ]] && __priv_up_wait; }
+    dc() { return 1; }
+    omarchy-notification-send() { echo "notice $*"; }
+    xfreerdp3() { fail "RDP started before Windows was ready"; }
+    docker() {
+      case $2 in
+        *State.StartedAt*) echo "$state 2026-09-02T19:55:05Z" ;;
+        *State.Status*) echo "$state" ;;
+        --since) echo "Downloading Windows 11..." ;;
+      esac
+    }
+    state=running
+    sleep() {
+      [[ $state != "exited" ]] || fail "kept waiting after the container exited"
+      state=$after_wait
+    }
+    after_wait=running
+    rc=0
+    output=$(launch_windows "" 2>&1) || rc=$?
+    (( rc == 124 )) && [[ $output == *"notice Windows VM $(omarchy-i18n windowsVm.notReady) --exec xdg-open http://127.0.0.1:8006"* ]] ||
+      fail "a slow Windows install offers the console" "$output"
+    after_wait=exited
+    rc=0
+    output=$(launch_windows "" 2>&1) || rc=$?
+    (( rc == 1 )) && [[ $output == *"-u critical Windows VM $(omarchy-i18n windowsVm.failed)"* ]] ||
+      fail "a container that exited during startup reports failure" "$output"
+    pass "Windows VM distinguishes a slow install from a failed start"
   )
-  pass "Windows VM writes architecture-specific RTC arguments for native guests"
 fi
 
 # Bind mounts need CAP_SYS_ADMIN in a private mount namespace. Keep the

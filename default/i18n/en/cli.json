@@ -730,6 +730,7 @@
   "windowsVm.coresPlaceholder": "Number of CPU cores (1-%1)",
   "windowsVm.diskHeader": "How much disk space would you like to give Windows VM? (64GB+ recommended)",
   "windowsVm.failed": "Failed to start Windows VM",
+  "windowsVm.notReady": "Couldn't confirm Windows is ready. Click to check progress.",
   "windowsVm.passwordHeader": "Enter Windows password:",
   "windowsVm.passwordPlaceholder": "Password (Press enter to use default: %1)",
   "windowsVm.proceed": "Proceed with this configuration?",
