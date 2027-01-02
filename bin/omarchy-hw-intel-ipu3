@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# omarchy:summary=Detect an Intel IPU3 MIPI camera controller.
+# omarchy:hidden=true
+
+# Surface sensors vary. The bound driver's sysfs link identifies the controller without waking the device.
+pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
+
+for link in "$pci_devices_path"/*/driver; do
+  [[ -L $link ]] || continue
+  driver=$(readlink "$link")
+  case ${driver##*/} in
+    ipu3-cio2 | ipu3-imgu) exit 0 ;;
+  esac
+done
+
+exit 1
