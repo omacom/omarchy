@@ -1290,6 +1290,103 @@ enable_system_service() {
   as_root systemctl enable "$unit" >/dev/null 2>&1 || warn "Could not enable $unit; it may not be installed on this system."
 }
 
+# Legacy Omarchy ran standalone iwd, which keeps every known network in
+# /var/lib/iwd/<ssid>.psk (or .open). NetworkManager reads none of those, so
+# without an import a Wi-Fi-only machine boots into quattro with no saved
+# connection and never reconnects. Convert the iwd profiles to NetworkManager
+# keyfiles before iwd is disabled and its package is removed.
+migrate_iwd_profiles() {
+  as_root test -d /var/lib/iwd || return 0
+  as_root bash -s <<'IWD_MIGRATION'
+set -uo pipefail
+
+iwd_dir=/var/lib/iwd
+nm_dir=/etc/NetworkManager/system-connections
+
+# iwd escapes '=', '/' and non-printable bytes in profile filenames as =XX.
+decode_ssid() {
+  local encoded="$1" decoded="" i hex
+  for (( i = 0; i < ${#encoded}; i++ )); do
+    if [[ ${encoded:i:1} == "=" && ${encoded:i+1:2} =~ ^[0-9A-Fa-f]{2}$ ]]; then
+      hex="${encoded:i+1:2}"
+      decoded+="$(printf "\\x$hex")"
+      (( i += 2 ))
+    else
+      decoded+="${encoded:i:1}"
+    fi
+  done
+  printf '%s' "$decoded"
+}
+
+shopt -s nullglob
+profiles=("$iwd_dir"/*.psk "$iwd_dir"/*.open)
+((${#profiles[@]})) || exit 0
+
+install -d -m 0755 "$nm_dir"
+imported=0
+for profile in "${profiles[@]}"; do
+  base=$(basename "$profile")
+  case $base in
+    *.psk) ssid=$(decode_ssid "${base%.psk}"); security=psk ;;
+    *.open) ssid=$(decode_ssid "${base%.open}"); security=open ;;
+    *) continue ;;
+  esac
+
+  # The encoded base name is already filename-safe; the decoded SSID goes in
+  # the keyfile contents, not the path.
+  target="$nm_dir/$base.nmconnection"
+  if [[ -e $target ]]; then
+    echo "Warning: NetworkManager already has $target; leaving it untouched." >&2
+    continue
+  fi
+
+  psk=""
+  if [[ $security == psk ]]; then
+    psk=$(sed -n 's/^[[:space:]]*PreSharedKey[[:space:]]*=[[:space:]]*//p' "$profile" | head -n1)
+    if [[ -z $psk ]]; then
+      echo "Warning: no PreSharedKey found in $profile; skipping '$ssid'." >&2
+      continue
+    fi
+  fi
+
+  autoconnect=true
+  if grep -qE '^[[:space:]]*AutoConnect[[:space:]]*=[[:space:]]*false' "$profile"; then
+    autoconnect=false
+  fi
+
+  {
+    echo "[connection]"
+    echo "id=$ssid"
+    echo "uuid=$(cat /proc/sys/kernel/random/uuid)"
+    echo "type=wifi"
+    echo "autoconnect=$autoconnect"
+    echo
+    echo "[wifi]"
+    echo "mode=infrastructure"
+    echo "ssid=$ssid"
+    if [[ $security == psk ]]; then
+      echo
+      echo "[wifi-security]"
+      echo "key-mgmt=wpa-psk"
+      echo "psk=$psk"
+    fi
+    echo
+    echo "[ipv4]"
+    echo "method=auto"
+    echo
+    echo "[ipv6]"
+    echo "method=auto"
+  } >"$target"
+  chmod 600 "$target"
+  imported=$((imported + 1))
+done
+
+if (( imported > 0 )); then
+  echo "Imported $imported saved iwd Wi-Fi profile(s) into NetworkManager."
+fi
+IWD_MIGRATION
+}
+
 apply_firewall_defaults() {
   # Run the packaged config script rather than a copy of it, the same way
   # configure_snapper_policy and configure_lock_authentication already do. The
@@ -1391,7 +1488,9 @@ EOF
   # NetworkManager replaces iwd, and both halves of that swap belong in one
   # step: a machine that boots with both enabled has two daemons fighting over
   # the Wi-Fi adapter. iwd is disabled but never stopped, so the running
-  # connection survives until the reboot.
+  # connection survives until the reboot. Import the saved iwd profiles first
+  # so NetworkManager can reconnect to them after the reboot.
+  migrate_iwd_profiles || warn "Could not import the saved iwd Wi-Fi profiles; reconnect to Wi-Fi once after reboot."
   enable_system_service NetworkManager.service
   as_root systemctl disable iwd.service >/dev/null 2>&1 || true
   enable_system_service bluetooth.service
