@@ -38,10 +38,10 @@ stop_launcher() {
   stop_scratch_shell
 }
 
-# The shell the launcher starts: found by its scratch config path, which the
-# startup cover's (shell/startup-cover.qml) extends.
+# Match the scratch config as a full argument so extra flags are allowed and
+# the startup cover (shell/startup-cover.qml) does not match.
 launcher_shell_pid() {
-  pgrep -f "quickshell -n -p $SCRATCH_ROOT/shell\$" | head -1
+  pgrep -f "^quickshell -n -p $SCRATCH_ROOT/shell([[:space:]]|$)" | head -1
 }
 
 # One cold login: launch, then poll the compositor until the launcher's
