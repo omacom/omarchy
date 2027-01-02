@@ -217,7 +217,7 @@ func desktopCommand(dir string) ([]string, error) {
 		hyprland("getoption input:"+name, &option) // without one it has the usual layout
 		command = append(command, "OMARCHY_AGENT_"+strings.ToUpper(name)+"="+strings.TrimSpace(option.Str))
 	}
-	return append(command, "dbus-run-session", "--", "sh", "-c", `exec Hyprland -c "$0" >"$1" 2>&1`, desktopConfig(), filepath.Join(dir, "log")), nil
+	return append(command, "dbus-run-session", "--config-file="+filepath.Join(os.Getenv("OMARCHY_PATH"), "default/computer/dbus/session.conf"), "--", "sh", "-c", `exec Hyprland -c "$0" >"$1" 2>&1`, desktopConfig(), filepath.Join(dir, "log")), nil
 }
 
 // runDesktop is started by desktop.lua inside the desktop once it is up. It hands the desktop's environment to its own bus,
@@ -240,13 +240,8 @@ func runDesktop() error {
 		return err
 	}
 	defer bus.Close()
-	begin("/usr/lib/at-spi-bus-launcher", "--launch-immediately")
-	for late := time.Now().Add(5 * time.Second); time.Now().Before(late); time.Sleep(100 * time.Millisecond) {
-		m, err := bus.Call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", new(dbus.Body).String("org.a11y.Bus"))
-		if err == nil && m.Body.Bool() {
-			break
-		}
-	}
+	bus.Send("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "StartServiceByName",
+		new(dbus.Body).String("org.a11y.Bus").Uint32(0)).Wait(5 * time.Second)
 	registry := begin("/usr/lib/at-spi2-registryd")
 	// Chromium and Qt publish their controls only if this is on when they start, as dialling turns it.
 	if tree, _, err := atspi.Dial(); err == nil {

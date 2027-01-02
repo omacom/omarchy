@@ -113,7 +113,7 @@ import urllib.error
 from unittest.mock import DEFAULT, MagicMock, patch
 
 from omarchy_voice.confirmation import Confirmation, accepts_answer, display_command
-from omarchy_voice.audio import AudioDucker, AudioPlayer, normalize_utterance_pcm, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, AudioPlayer, is_headphone_output, normalize_utterance_pcm, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   BrainUnavailable,
   DefaultAgentBrain,
@@ -300,6 +300,13 @@ joined = " ".join(out)
 assert "ignore me" not in joined and "https://" not in joined and "**" not in joined and "`" not in joined
 assert "the docs" in joined and len(out) >= 2
 assert sanitize_spoken_text("# Hello **world** `foo`") == "Hello world foo"
+assert sanitize_spoken_text("> It *needs* RAM >= 8 GB, and **2 * 3** is > 5, as 2*3=6.") == "It needs RAM >= 8 GB, and 2 * 3 is > 5, as 2*3=6."
+assert sanitize_spoken_text("(2 + 3) * 4 and 2 * -3 or 2*(-3), (2+3)*4") == "(2 + 3) * 4 and 2 * -3 or 2*(-3), (2+3)*4"
+assert sanitize_spoken_text("- 100. That's the limit.") == "100. That's the limit."
+assert sanitize_spoken_text("* * * *") == ""
+assert sanitize_spoken_text("> * First\n> * **Second**") == "First Second"
+assert sanitize_spoken_text("- > Keep a backup.\n1. > RAM >= 8 GB.") == "Keep a backup. RAM >= 8 GB."
+assert sanitize_spoken_text("- `+` increases the value.") == "+ increases the value."
 after_short = SpokenProseChunker()
 assert after_short.feed("Sure. I just opened Firefox. Anything") == ["Sure. I just opened Firefox."] and after_short.flush() == ["Anything"]
 in_link = SpokenProseChunker()
@@ -451,6 +458,9 @@ assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "omawrite
 ws_hist = [{"role": "user", "content": "Go to workspace 2."}, {"role": "assistant", "content": "Switched to workspace 2."}]
 assert try_local_reflex("Three.", runner=fake_run, spawn=spawned.append, history=ws_hist) == "Switched to workspace 3."
 assert calls[-1] == ["hyprctl", "dispatch", "o.workspaces.focus(3)"]
+assert try_local_reflex("#3", runner=fake_run, spawn=spawned.append, history=ws_hist) == "Switched to workspace 3."
+assert try_local_reflex("1 + 0", runner=fake_run, spawn=spawned.append, history=ws_hist) is None
+assert try_local_reflex("-1", runner=fake_run, spawn=spawned.append, history=ws_hist) is None
 assert try_local_reflex("open Blender", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
 assert try_local_reflex("open Signal", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
 assert try_local_reflex("Hey Omarchy, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
@@ -467,6 +477,8 @@ try_local_reflex("Open https://example.org/Docs?ID=AbC in a private tab", spawn=
 assert spawned[-1] == ["omarchy-launch-browser", "--private", "https://example.org/Docs?ID=AbC"]
 try_local_reflex("open example.org?q=Test", spawn=spawned.append)
 assert spawned[-1] == ["omarchy-launch-browser", "https://example.org?q=Test"]
+assert execute_desktop_tool("open_url", {"url": "HTTPS://example.org/Docs?ID=AbC"}, spawn=spawned.append) == "Opening example.org."
+assert spawned[-1] == ["omarchy-launch-browser", "HTTPS://example.org/Docs?ID=AbC"]
 assert try_local_reflex("set brightness to 75 percent", runner=fake_run, spawn=spawned.append) == "Brightness set to 75 percent."
 assert calls[-1] == ["omarchy-brightness-display", "75%"]
 
@@ -514,8 +526,12 @@ assert try_local_reflex("tell codex to audit the tests", runner=fake_run, spawn=
 assert [d.get("content") for d in iter_sse_chunks(iter([
   b'data: {"choices":[{"delta":{"content":"Hello "}}]}\n',
   b': keep-alive\n',
+  b'\n',
+  b'data:\n',
+  b'\n',
   b'data: {"choices":[{"delta":{"content":"world."}}]}\n',
   b'data: [DONE]\n',
+  b'data: {"choices":[{"delta":{"content":"ignored"}}]}\n',
 ]))] == ["Hello ", "world."]
 
 # --- LocalModelBrain executes open_app tool calls over streaming SSE (no arbitrary run_shell) ---
@@ -1213,6 +1229,16 @@ eng._speak_stream("Show an example", iter((full_reply,)), 0, threading.Event())
 assert cli.synthesized and all("https://" not in clause and "print(" not in clause for clause in cli.synthesized)
 assert eng.history[-1]["content"] == full_reply
 
+# The user's own commands come before the agent in every language.
+for code, request in (("el", "Ανάβεις το φως;"), ("el", "Ανάβεις το φως\u037e"), ("es-MX", "¿Enciendes la luz?")):
+  cli = RecordingClient()
+  cli.transcribe = lambda *_args, **_kwargs: request
+  eng = VoiceEngine(cli, SlowBrain(), FastPlayer(), ShellOverlayBridge(tmp / "runtime-own-command", enable_ipc=False), language=code)
+  with patch("omarchy_voice.commands.find", return_value=(["true"], "έτοιμο.")) as find:
+    eng._run_turn(loud, 0, threading.Event())
+  find.assert_called_once_with(request.strip("¿?;\u037e").lower())
+  assert eng.history[-1]["content"] == "Έτοιμο."
+
 # The desktop's automatic English fallback must warn and refuse to type dictation.
 for locale in ("de", "ar", "fi"):
   cli = RecordingClient()
@@ -1368,6 +1394,18 @@ playing[-1]["info"]["params"]["Props"][1]["params"][1] = 0.02
 with AudioDucker(runner=fake_pipewire, watch_new=False):
   assert caps()[1002] == 0.02 and caps()[999] == 0.0416
 assert caps()[1002] == 0.02 and caps()[999] == 10, "a cap from someone else stays"
+
+# In German, one speaker would be taken for the headphones listed next to it.
+(tmp / "german").mkdir()
+(tmp / "german/pactl").write_text("""#!/bin/bash
+[[ $1 == "get-default-sink" ]] && echo bluez_output.speaker && exit
+[[ $LC_ALL == "C" ]] && sink=Sink || sink=Ziel
+echo "$sink #1 bluez_output.speaker"
+echo "$sink #2 headphone"
+""")
+(tmp / "german/pactl").chmod(0o755)
+with patch.dict(os.environ, LC_ALL="C.UTF-8", PATH=f"{tmp / 'german'}:{os.environ['PATH']}"):
+  assert not is_headphone_output()
 
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
@@ -2013,6 +2051,7 @@ with patch("os.sched_getaffinity", return_value=set(range(8))):
   assert speech._fast_cores(tmp / "no-cpus") == set(range(8))
 
 assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omaachee 4 point 7 point 0 is 1.2 GB."
+assert speech.spelled_out("Upgrade from v4.7.0 to v4.7.0.1.") == "Upgrade from v4 point 7 point 0 to v4 point 7 point 0 point 1."
 assert speech.spelled_out("Press Super W to close this Window.") == "Press Super double you to close this Window."
 assert sanitize_spoken_text("It's in ~/Downloads, or `~/Work`.") == "It's in Downloads, or Work."
 with patch.dict(os.environ, {"PATH": f"{tmp / 'play'}:{os.environ['PATH']}"}):
@@ -2776,7 +2815,7 @@ for line in sys.stdin:
     assert call(talk=[]) is None, "a session was used while it was summed up"
     summing_up.unlink()
 
-  # So does agy.
+  # So does agy. Starting it saves a conversation, so opening Omi must not start it.
   agent_command("agy", """exec python3 -c '
 import json, os, sys
 for line in sys.stdin:
@@ -2786,10 +2825,17 @@ for line in sys.stdin:
   print(json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "By the way."}}), flush=True)
 '""")
   open_agy = DefaultAgentBrain("agy")
-  open_agy.open()
-  first = "".join(open_agy.stream_reply("One?", []))
-  second = "".join(open_agy.stream_reply("Two?", exchange("One?", first)))
-  open_agy.close()
+  with patch.object(open_agy, "_start", wraps=open_agy._start) as start:
+    open_agy.open()
+    open_agy.close()
+    start.assert_not_called()
+
+    open_agy.open()
+    first = "".join(open_agy.stream_reply("One?", []))
+    second = "".join(open_agy.stream_reply("Two?", exchange("One?", first)))
+    open_agy.start_over()
+    open_agy.close()
+    start.assert_called_once()
   assert first.startswith("User: One?") and second == first.replace("One?", "Two?"), (first, second)
 
   read_only = DefaultAgentBrain("pi", allow_desktop_actions=False)._build_command()
@@ -3152,6 +3198,9 @@ assert "couldn't" in (execute_desktop_tool("adjust_display", {"action": "set", "
 assert "couldn't" in (execute_desktop_tool("adjust_audio", {"action": "up"}, runner=fail_run) or "").lower()
 assert "couldn't" in (execute_desktop_tool("switch_workspace", {"target": "2"}, runner=fail_run) or "").lower()
 assert "couldn't" in (execute_desktop_tool("window_action", {"action": "close"}, runner=fail_run) or "").lower()
+
+for value in ("1e999", float("inf"), float("nan")):
+  assert execute_desktop_tool("adjust_audio", {"action": "set", "value": value}, runner=fail_run) is None
 
 # A preview based on old history can be synthesizing when the actual request commits.
 preview_requests = []

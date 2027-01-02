@@ -139,8 +139,9 @@ DESKTOP_TOOLS = [
 _MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
-_MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
-_BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
+_MARKDOWN_PREFIX_RE = re.compile(r"^\s*(?:>(?!=)\s*)*(?:(?:[-*+]|\d+\.)\s+)?(?:>(?!=)\s*)*", re.MULTILINE)
+# A star between two numbers or words is a sum.
+_MARKDOWN_DECOR_RE = re.compile(r"(?<!\S)#+|(?!(?<=[\d)])\*[-\d(]|(?<=[\w)] )\* [\w(-])[*_~]+")
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
 _OPEN_LINK_RE = re.compile(r"\[(?!\s)[^\]]*$|\]\([^)]*$")
@@ -149,10 +150,10 @@ _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 def sanitize_spoken_text(text: str) -> str:
   """Strip markdown, URLs, and symbols so TTS sounds natural."""
-  s = _MARKDOWN_LINK_RE.sub(r"\1", text)
+  s = _MARKDOWN_PREFIX_RE.sub("", text)
+  s = _MARKDOWN_LINK_RE.sub(r"\1", s)
   s = _INLINE_CODE_RE.sub(r"\1", s)
   s = _URL_RE.sub("", s)
-  s = _BULLET_RE.sub("", s)
   s = _HOME_RE.sub("", s)
   s = _MARKDOWN_DECOR_RE.sub(" ", s)
   return _SPACE_RE.sub(" ", s).strip()
@@ -313,13 +314,10 @@ def _parse_workspace_num(value) -> int | None:
     return None
   if isinstance(value, int) and not isinstance(value, bool):
     return value if 1 <= value <= 10 else None
-  key = re.sub(r"[^a-z0-9]+", "", str(value).strip().lower())
-  if key in _SPOKEN_WORKSPACE_NUMBERS:
-    return _SPOKEN_WORKSPACE_NUMBERS[key]
+  key = str(value).strip().lower().removeprefix("#")
   if key.isdigit():
-    num = int(key)
-    return num if 1 <= num <= 10 else None
-  return None
+    key = key.lstrip("0")
+  return _SPOKEN_WORKSPACE_NUMBERS.get(key)
 
 
 _PHONETIC_FOLDS = (
@@ -688,14 +686,17 @@ def try_local_reflex(
   app_dirs: list[Path] | None = None,
   history: list[dict[str, str]] | None = None,
   *,
+  language: str = "en",
   match_only: bool = False,
 ) -> str | None:
   """Handle local desktop actions, or return an empty string for a match without running it."""
   run = runner or _run_quiet
   launch = spawn or _launch_detached
+  english = language.split("-")[0] == "en"
 
-  cleaned = re.sub(r"[.!?,]+$", "", user_text.strip()).strip()
-  cleaned = _POLITE_PREFIX_RE.sub("", cleaned).strip()
+  cleaned = re.sub(r"^[¿¡]+|[.!?,;\u037e。！？؟]+$", "", user_text.strip()).strip()
+  if english:
+    cleaned = _POLITE_PREFIX_RE.sub("", cleaned).strip()
   lower = cleaned.lower()
   if not lower:
     return None
@@ -705,11 +706,11 @@ def try_local_reflex(
       return ""
     return execute_desktop_tool(tool_name, args, runner=run, spawn=launch, user_text=user_text)
 
-  if lower in _REFLEX_EXACT:
+  if english and lower in _REFLEX_EXACT:
     return _dispatch(*_REFLEX_EXACT[lower])
 
   # Explicit dictation runs before loose reflexes so phrases like "Dictate: no full screen" type literally.
-  if (dictated := _extract_reflex_dictation(user_text)) is not None:
+  if english and (dictated := _extract_reflex_dictation(user_text)) is not None:
     return _dispatch("dictate_text", {"text": dictated})
 
   if found := commands.find(lower):
@@ -719,7 +720,10 @@ def try_local_reflex(
     proc = runner(cmd) if runner else _run_quiet(cmd, timeout=15.0)
     if proc.returncode == 0:
       return reply[:1].upper() + reply[1:]
-    return f"That didn't work. {(proc.stderr or proc.stdout).strip()[-200:]}".strip()
+    return voice_phrase(language, "voice.commandFailed", (proc.stderr or proc.stdout).strip()[-200:]).strip()
+
+  if not english:
+    return None
 
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
@@ -1057,7 +1061,9 @@ def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
     if not line.startswith("data:"):
       continue
     payload = line[5:].strip()
-    if not payload or payload == "[DONE]":
+    if not payload:
+      continue
+    if payload == "[DONE]":
       break
     try:
       obj = json.loads(payload)
@@ -1791,6 +1797,8 @@ class DefaultAgentBrain:
       _end_process_group(kept.proc)
 
   def _start_ahead(self) -> None:
+    if self.agent_id == "agy":  # starting it saves a conversation, even with nothing asked
+      return
     with self._kept_lock:
       if self._stays_open and self._kept is None and (cmd := self._build_command(session=self._session)) is not None:
         with suppress(OSError):  # the question itself will tell
@@ -2328,14 +2336,14 @@ _NUMBER_WORDS_INT = {
 def _parse_int_arg(value, default: int | None = None) -> int | None:
   if value is None or isinstance(value, bool):
     return default
-  if isinstance(value, (int, float)):
-    return int(round(value))
-  s = str(value).strip().lower().rstrip("%").strip()
-  if s in _NUMBER_WORDS_INT:
-    return _NUMBER_WORDS_INT[s]
   try:
-    return int(round(float(s)))
-  except (TypeError, ValueError):
+    if isinstance(value, (int, float)):
+      return round(value)
+    s = str(value).strip().lower().rstrip("%").strip()
+    if s in _NUMBER_WORDS_INT:
+      return _NUMBER_WORDS_INT[s]
+    return round(float(s))
+  except (TypeError, ValueError, OverflowError):
     return default
 
 
@@ -2552,7 +2560,7 @@ def execute_desktop_tool(
     raw_url = str(args.get("url") or "").strip()
     if not raw_url:
       return None
-    url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
+    url = raw_url if raw_url.lower().startswith(("http://", "https://")) else f"https://{raw_url}"
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
       return None
