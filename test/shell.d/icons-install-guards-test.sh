@@ -18,7 +18,7 @@ mkdir -p "$mock_bin"
 cat >"$mock_bin/git" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_GIT_CALLS"
-[[ $* == *" status --porcelain" ]] && { printf '%s' "${OMARCHY_TEST_GIT_STATUS:-}"; exit 0; }
+[[ $* == *" status --porcelain"* ]] && { printf '%s' "${OMARCHY_TEST_GIT_STATUS:-}"; exit 0; }
 [[ $* == *" log HEAD --branches --not --remotes --oneline" ]] && { printf '%s' "${OMARCHY_TEST_GIT_UNPUSHED:-}"; exit 0; }
 [[ -z ${OMARCHY_TEST_GIT_FAILS:-} ]] || exit 1
 [[ $1 == "clone" ]] && mkdir -p "${*: -1}/.git" && printf 'cloned\n' >"${*: -1}/mpv.svg"
@@ -157,6 +157,20 @@ real_git -C "$real_sets/real" stash drop -q
 install_real || fail "omarchy-icons-install replaces the clone again once that work is gone" "$(cat "$test_tmp/out")"
 
 pass "a clone holding commits or a stash no remote has is kept, on a branch or a detached HEAD"
+
+# Git can hide local additions from its default status output.
+printf 'local.svg\n' >>"$real_sets/real/.git/info/exclude"
+printf 'drawn by hand\n' >"$real_sets/real/local.svg"
+! install_real || fail "omarchy-icons-install keeps a clone with an ignored icon"
+[[ $(<"$real_sets/real/local.svg") == "drawn by hand" ]] || fail "the ignored icon is left in place"
+
+mv "$real_sets/real/local.svg" "$real_sets/real/extra.svg"
+real_git -C "$real_sets/real" config status.showUntrackedFiles no
+! install_real || fail "omarchy-icons-install keeps a clone with a hidden untracked icon"
+[[ $(<"$real_sets/real/extra.svg") == "drawn by hand" ]] || fail "the untracked icon is left in place"
+mv "$real_sets/real/extra.svg" "$test_tmp/extra.svg"
+install_real || fail "a clean clone with untracked files hidden can still be replaced" "$(cat "$test_tmp/out")"
+pass "reinstalling keeps ignored icons and untracked icons hidden by Git settings"
 
 # A set the user wrote, or a working copy they linked in, is never replaced.
 mkdir -p "$sets/handmade" "$test_tmp/working/.git"
