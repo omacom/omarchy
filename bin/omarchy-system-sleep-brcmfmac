@@ -44,8 +44,12 @@ case ${1:-} in
     for holder in "$module"/holders/*; do
       [[ ! -e $holder || ${holder##*/} == brcmfmac_wcc ]] || cancel_sleep
     done
-    modprobe -r brcmfmac_wcc brcmfmac || cancel_sleep
-    touch "$unloaded"
+    # Leave the driver loaded if post would have no record to bring it back.
+    touch "$unloaded" || cancel_sleep
+    if ! modprobe -r brcmfmac_wcc brcmfmac; then
+      rm -f "$unloaded"
+      cancel_sleep
+    fi
     ;;
   post)
     # Only a driver pre unloaded comes back, so one unloaded on purpose stays out.

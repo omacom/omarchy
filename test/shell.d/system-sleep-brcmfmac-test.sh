@@ -41,6 +41,15 @@ sleep_hook pre && sleep_hook post || fail "a sleep with the driver not loaded su
 pass "a driver unloaded on purpose stays out after the sleep"
 
 mkdir "$test_tmp/module"
+mv "$test_tmp/run" "$test_tmp/unavailable"
+if sleep_hook pre 2>/dev/null; then
+  fail "a missing directory for the reload marker cancels the sleep"
+fi
+sleep_hook post
+[[ ! -s $test_tmp/modprobe.log ]] || fail "the driver stays loaded without a reload marker" "$(cat "$test_tmp/modprobe.log")"
+mv "$test_tmp/unavailable" "$test_tmp/run"
+pass "the driver stays loaded when the reload marker cannot be created"
+
 sleep_hook pre || fail "a loaded driver is unloaded before the sleep"
 sleep_hook post
 [[ $(cat "$test_tmp/modprobe.log") == $'-r brcmfmac_wcc brcmfmac\nbrcmfmac' ]] ||
