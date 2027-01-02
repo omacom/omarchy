@@ -80,7 +80,9 @@ def contrast(first, second):
 def palette(theme):
   rows = subprocess.check_output(["omarchy-theme-color", "--file", theme / "colors.toml", "--all"], text=True)
   colors = dict(row.split("\t", 1) for row in rows.splitlines())
-  body, edge, accent = (colors.get(k, "") for k in ("foreground", "background", "accent"))
+  return cursor_colors(*(colors.get(k, "") for k in ("foreground", "background", "accent")))
+
+def cursor_colors(body, edge, accent):
   for color in (body, edge, accent):
     require(re.fullmatch("#[0-9a-fA-F]{6}", color), "Missing cursor colors")
   # At least one side of the boundary stays visible even on a matching surface.
@@ -261,9 +263,11 @@ def preview(folder, colors, output, cursors=ADWAITA):
     ctx.set_source_surface(image, 0, 0)
     ctx.paint()
     ctx.restore()
-  # Preserve the file timestamp when unchanged so the picker can reuse its thumbnail.
   png = io.BytesIO()
   sheet.write_to_png(png)
+  if output is None:
+    return png.getvalue()
+  # Preserve the file timestamp when unchanged so the picker can reuse its thumbnail.
   if output.is_file() and output.read_bytes() == png.getvalue():
     return
   with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as f:

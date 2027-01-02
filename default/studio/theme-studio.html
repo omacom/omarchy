@@ -31,31 +31,151 @@
   display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
 }
 #pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
-#pin > div { display: flex; justify-content: space-between; gap: 8px; }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
+/* Leave room below the pinned controls for a focused wallpaper, even when they wrap. */
+#pin { container-type: inline-size; max-height: calc(100cqh - 90px); }
+@container (height < 240px) or ((width < 520px) and (height < 320px)) { #pin { position: static; max-height: none; } }
+
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
-   Folio, tiled with Hyprland's gaps and borders under a see-through bar. Sizes
+   Folio, tiled with Hyprland's gaps and borders beside the theme's bar. Sizes
    follow its width, so it is one picture at any size; only the text is a little
    larger than life, to be read at this scale. */
 #desk {
-  position: relative; aspect-ratio: 16 / 9; width: min(100%, var(--desk)); margin: 0 auto; flex-shrink: 0; overflow: hidden; container-type: inline-size;
+  position: relative; aspect-ratio: 16 / 9; height: min(56.25cqw, calc(var(--desk) * 9 / 16)); margin: 0 auto; overflow: hidden; container-type: inline-size;
   background: var(--t-darker_background) center / cover; border: 1px solid var(--shadow);
 }
 #desk > * { position: absolute; font: 0.8cqw/1.06cqw var(--font); color: var(--t-foreground); }
+
+/* Only Desktop moves the stock horizontal sample. A side bar needs its own layout. */
+#desk[data-shows="desktop"][data-sample-bar] { --bar-top: 0cqw; }
+#desk[data-shows="desktop"][data-sample-bar="top"] { --bar-top: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="bottom"] { --bar-bottom: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="left"] { --bar-left: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="right"] { --bar-right: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar] .d-bar { height: var(--sample-size); }
+#desk[data-shows="desktop"][data-sample-bar="bottom"] .d-bar { inset: auto 0 0; }
+#desk[data-shows="desktop"]:is([data-sample-bar="left"], [data-sample-bar="right"]) .d-bar { visibility: hidden; }
+
+/* The desktop sits under windows. A dock is above them and can hide when they open. */
+#desk :is(.d-icons, .d-dock) { inset: var(--bar-top, 2.03cqw) var(--bar-right, 0) var(--bar-bottom, 0) var(--bar-left, 0); }
+#desk .d-icons {
+  margin: calc(var(--frame) + 0.84em) calc(var(--frame) + 0.63em); width: max-content; max-width: 95%; overflow: hidden;
+  display: grid; grid-auto-flow: column; grid-auto-columns: 5.2em; grid-template-rows: repeat(auto-fill, 4.8em); row-gap: 0.52em;
+  font-size: var(--step); white-space: pre; --plate: color-mix(in srgb, var(--t-background) 75%, transparent);
+}
+#desk .d-icons.right { left: auto; direction: rtl; }
+.d-icons.right:has(.trash)::after { content: ''; grid-column: 1; grid-row: -2; }
+.d-icons.right .trash { position: absolute; right: 0; bottom: 0; width: 5.2em; height: 4.8em; }
+.d-icons.right .trash ~ .trash { display: none; }
+.d-icons .tile { display: flex; flex-direction: column; align-items: center; justify-content: space-between; direction: ltr; }
+.d-icons .tile i { font: 2.9em/1 var(--font); letter-spacing: 0.2em; color: var(--t-accent); filter: drop-shadow(0 0 0.09cqw var(--t-background)) drop-shadow(0 0.1cqw 0.12cqw #0006); }
+.d-icons .tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; background: var(--plate); border-radius: var(--radius); padding: 0.1em 0.4em; font: var(--label)/normal var(--shell-font, sans-serif); }
+#desk .d-icons.list { display: block; top: auto; direction: ltr; padding: 0.3em; background: var(--plate); }
+.d-icons.list div { font-size: calc(1.5 * var(--label)); line-height: 1.4; width: fit-content; padding: 0 0.3em; }
+.d-icons.list .title { color: var(--t-background); background: var(--t-foreground); }
+
+.d-dock {
+  --span: calc(100cqw - var(--bar-left, 0cqw) - var(--bar-right, 0cqw)); --gap: 0.63cqw; --pad: 0.55cqw;
+  margin: auto; width: max-content; height: max-content; display: flex; gap: var(--gap); padding: var(--pad); isolation: isolate;
+}
+.d-dock:is([data-edge="left"], [data-edge="right"]) {
+  --span: calc(56.25cqw - var(--bar-top, 2.03cqw) - var(--bar-bottom, 0cqw));
+  flex-direction: column;
+}
+#desk .d-dock[data-edge="bottom"] { top: auto; }
+#desk .d-dock[data-edge="top"] { bottom: auto; }
+#desk .d-dock[data-edge="left"] { right: auto; }
+#desk .d-dock[data-edge="right"] { left: auto; }
+.d-dock[data-visibility="hidden"]:not(:hover), #desk[data-shows="windows"] .d-dock[data-visibility="first-app"]:not(:hover) { opacity: 0; }
+.d-dock[data-background="glassy"]::before, #desk[data-shows="windows"] .d-dock[data-background="auto"]::before {
+  content: ''; position: absolute; inset: var(--inset, 0.17cqw); z-index: -1; background: var(--shelf); border: var(--edge);
+  border-radius: var(--round, 0.5cqw); opacity: var(--alpha); backdrop-filter: blur(1cqw);
+}
+.d-dock.flush { --inset: 0; }
+.d-dock.flush, .d-dock.striped { --round: 0; }
+.d-dock i {
+  /* Shrink the sample icons together when the dock would extend past the desktop. */
+  font: min(var(--dock-icon), (var(--span) - 2 * var(--pad) - (var(--pins) - 1) * var(--gap)) / var(--pins))/1 var(--font);
+  letter-spacing: 0.2em; width: 1em; height: 1em; text-align: center; color: var(--t-accent); filter: drop-shadow(0 0.1cqw 0.1cqw #0005);
+}
+.d-dock i:nth-child(3n) { color: var(--t-blue); }
+.d-dock i:nth-child(3n + 1) { color: var(--t-orange); }
+
+#desk:not([data-shows="windows"], [data-shows="menu"], [data-shows="desktop"]) :is(.d-icons, .d-dock) { display: none; }
+
 #desk b { font-weight: 700; }
-#desk { cursor: pointer; user-select: none; }
+#desk { cursor: pointer; user-select: none; isolation: isolate; }
+#desk > video { inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; pointer-events: none; }
+#playback button { width: 16ch; padding-inline: 6px; line-height: 16px; }
 #desk:not([data-shows="windows"]) .d-win, #desk:not([data-shows="menu"]) :is(.d-menu, .d-panel, .d-note) { display: none; }
 
-.d-bar { inset: 0 0 auto; height: 2.03cqw; padding: 0 0.8cqw; display: flex; align-items: center; justify-content: space-between; }
-#desk .d-bar { color: var(--bar-text, var(--t-foreground)); }
-.d-bar.mist { background: linear-gradient(color-mix(in srgb, var(--t-background) 70%, transparent), transparent); }
-.d-bar > span { display: flex; align-items: center; gap: 0.85cqw; flex: 1; }
+#desk[data-shows="icons"] .d-bar { display: none; }
+#desk #icon-preview {
+  inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3.5cqw;
+  background: var(--t-background); font-size: 1.8cqw; line-height: 1.4;
+}
+#icon-preview > div { display: flex; justify-content: center; gap: 1cqw; }
+#icon-preview figure { width: 14cqw; text-align: center; }
+#icon-preview img { display: block; margin: auto; width: 9cqw; height: 9cqw; object-fit: contain; }
+#icon-preview figcaption { margin-top: 1cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#icon-preview > img { width: auto; height: 100%; max-width: 100%; margin: 0; }
+#icon-preview > div + img { height: 30cqw; }
+
+#desk .d-bar {
+  inset: 0 0 auto; height: var(--bar-size); padding: 0 0.8cqw; display: flex; align-items: center;
+  color: var(--bar-text, var(--bar-ink)); overflow: hidden;
+}
+#desk[data-bar="bottom"] .d-bar { inset: auto 0 0; }
+#desk:is([data-bar="left"], [data-bar="right"]) .d-bar {
+  inset: 0 auto 0 0; height: auto; width: var(--bar-size); padding: 0.8cqw 0; flex-direction: column;
+}
+#desk[data-bar="right"] .d-bar { inset: 0 0 0 auto; }
+.d-bar.glassy { backdrop-filter: blur(1cqw); }
+.d-bar.mist { background: linear-gradient(var(--bar-angle), color-mix(in srgb, var(--bar-fill) 65%, transparent), transparent 150%); }
+.d-bar > span { display: flex; flex-direction: inherit; align-items: center; gap: 0.85cqw; flex: 1; }
 .d-bar > :nth-child(2) { justify-content: center; }
 .d-bar > :nth-child(3) { justify-content: flex-end; }
+.d-bar .clock { white-space: pre; text-align: center; }
 .d-bar i { font-style: normal; font-size: 1cqw; }
 .d-bar .logo { font-family: omarchy; }
+.d-bar .logo.themed { font-family: var(--bar-mark, omarchy), omarchy; }
 .d-bar s { text-decoration: none; opacity: 0.5; }
+/* The two sections beside the clock grow away from the middle. */
+.d-bar:has(.custom) > span { min-width: 0; white-space: nowrap; overflow: clip; }
+.d-bar > .custom { flex: none; max-width: 50%; padding: 0 0.85cqw; }
+.d-bar .near { display: flex; align-items: center; gap: inherit; }
+.d-bar > :first-child .near { margin-left: auto; }
+.d-bar > :last-child .near { margin-right: auto; }
+.d-bar .chip { display: flex; align-items: center; gap: 0.4cqw; padding: 0.18cqw 0.5cqw; background: color-mix(in srgb, currentColor 12%, transparent); }
+#desk:not([data-shows="windows"]) .d-bar .occupied, #desk[data-shows="windows"] .d-bar .empty { display: none; }
+
+/* A theme can open the menu against its button, as in Omarchy 95. */
+.d-bar .attached { anchor-name: --menu-button; }
+#desk:has(.d-bar .attached) .d-menu {
+  position-anchor: --menu-button;
+  left: clamp(0.6cqw, anchor(left, 0.6cqw), 81.4cqw); top: calc(var(--bar-top) + 0.6cqw);
+}
+#desk[data-bar="bottom"]:has(.attached) .d-menu { top: auto; bottom: calc(var(--bar-bottom) + 0.6cqw); }
+#desk:is([data-bar="top"], [data-bar="bottom"]):has(.d-bar > :last-child .attached) .d-menu { left: auto; right: max(0.6cqw, anchor(right, 0.6cqw)); }
+#desk:is([data-bar="top"], [data-bar="bottom"]):has(.d-bar > :last-child .attached) :is(.d-panel, .d-note) { left: 0.6cqw; right: auto; }
+#desk:is([data-bar="left"], [data-bar="right"]) .d-bar > span { min-height: 0; }
+#desk:is([data-bar="left"], [data-bar="right"]) .d-bar > .custom { max-width: none; max-height: 50%; padding: 0.5cqw 0; }
+#desk:is([data-bar="left"], [data-bar="right"]) .d-bar .near { flex-direction: column; margin: 0; }
+#desk:is([data-bar="left"], [data-bar="right"]) .d-bar > :first-child .near { margin-top: auto; }
+#desk:is([data-bar="left"], [data-bar="right"]) .d-bar > :last-child .near { margin-bottom: auto; }
+#desk:is([data-bar="left"], [data-bar="right"]):has(.attached) .d-menu {
+  left: calc(var(--bar-left) + 0.6cqw); top: max(0.6cqw, anchor(top, 0.6cqw));
+}
+#desk[data-bar="right"]:has(.d-bar .attached) .d-menu { left: auto; right: calc(var(--bar-right) + 0.6cqw); }
+#desk:is([data-bar="left"], [data-bar="right"]):has(.d-bar > :last-child .attached) .d-menu { top: auto; bottom: max(0.6cqw, anchor(bottom, 0.6cqw)); }
+#desk[data-bar="left"]:has(.attached) .d-panel { left: calc(var(--bar-left) + 20cqw); }
+#desk[data-bar="right"]:has(.attached) :is(.d-panel, .d-note) { right: calc(var(--bar-right) + 20cqw); }
+
+/* Even a window scrolling off the edge stays out of the bar. */
+.d-workspace { inset: var(--bar-top) var(--bar-right) var(--bar-bottom) var(--bar-left); overflow: clip; }
+.d-workspace > * { position: absolute; }
 
 /* A window or a surface of the shell, shaped by paintLook. Its border is a ring of
    its own, as a gradient can't be a CSS border with round corners. */
@@ -66,15 +186,41 @@
 }
 .d-win {
   --edge: var(--edge-inactive); --t-win: color-mix(in srgb, var(--t-background) var(--term), transparent);
-  width: calc((100cqw - var(--gap-left) - var(--gap-right) - var(--gap)) / 2); height: calc((56.25cqw - var(--gap-top) - var(--gap-bottom) - var(--gap)) / 2);
+  width: calc((100% - var(--gap-left) - var(--gap-right) - var(--gap)) / 2); height: calc((100% - var(--gap-top) - var(--gap-bottom) - var(--gap)) / 2);
   white-space: pre; padding: 1.26cqw; background: var(--t-win); opacity: var(--opacity-inactive);
   backdrop-filter: var(--blur); box-shadow: var(--shadow-inactive); filter: var(--dim);
 }
-.d-win:nth-child(even) { left: var(--gap-left); }
-.d-win:nth-child(odd) { right: var(--gap-right); }
-.d-win:nth-child(-n+3) { top: var(--gap-top); }
-.d-win:nth-child(n+4) { bottom: var(--gap-bottom); }
+.d-nvim, .d-term { left: var(--gap-left); }
+.d-btop, .d-folio { right: var(--gap-right); }
+.d-nvim, .d-btop { top: var(--gap-top); }
+.d-term, .d-folio { bottom: var(--gap-bottom); }
 .d-win.active { --edge: var(--edge-active); opacity: var(--opacity-active); box-shadow: var(--shadow-active); filter: none; }
+.framed.pictured { border: var(--rim) solid transparent; border-image: var(--picture); }
+.pictured[data-surface]::before { display: none; }
+#desk .d-win:not(.d-folio) { font-family: var(--terminal-font); }
+#desk :is(.d-bar, .d-menu, .d-note, .d-panel, .d-icons) { font-family: var(--shell-font); }
+.d-bar i:not(.logo) { font-family: var(--shell-icons); }
+.d-win.titled { padding-top: calc(1.26cqw + var(--title-height) + var(--border)); }
+#desk .d-folio.titled { padding-top: calc(var(--title-height) + var(--border)); }
+#desk[data-layout="floating"] .d-folio:is(.titled, .pictured) {
+  line-height: clamp(0.9cqw, (18.4cqw - var(--title-height, 0cqw) - 2 * var(--rim, 0cqw) - var(--border)) / 12, 1.75cqw);
+}
+/* Keep the last lines clear of the status bar when a title takes up space. */
+#desk[data-layout="floating"] .d-win:is(.titled, .pictured):not(.d-folio) {
+  --row: clamp(0.68cqw, (20.4cqw - var(--title-height, 0cqw) - 2 * var(--rim, 0cqw)) / 21, 1cqw);
+  line-height: var(--row); font-size: min(0.8cqw, 0.86 * var(--row));
+}
+.d-title {
+  position: absolute; inset: var(--border) var(--border) auto; height: var(--title-height); display: grid; align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto; overflow: hidden; white-space: nowrap; background-size: 100% 100%; line-height: 1;
+}
+.d-title.center { grid-template-columns: 1fr auto 1fr; }
+.d-title span { display: flex; align-items: center; gap: var(--button-gap); }
+.d-title span:last-child { flex-direction: row-reverse; }
+.d-title strong i { font: 1cqw/1 var(--font); }
+.d-title span i { display: grid; place-items: center; font: normal var(--button-size)/1 var(--font); width: var(--button-size); height: var(--button-size); background-size: 100% 100%; }
+.d-title strong { display: flex; align-items: center; gap: 0.4cqw; width: fit-content; font-weight: inherit; overflow: hidden; }
+.d-menu .art { background: center / contain no-repeat; }
 .d-folio { background: var(--t-background); backdrop-filter: none; }
 #desk[data-layout="floating"] .d-win { width: 46cqw; height: 24cqw; }
 #desk[data-layout="floating"] .d-nvim { left: 5cqw; top: 5cqw; }
@@ -87,14 +233,56 @@
 #desk[data-layout="scrolling"] .d-term { left: calc(95cqw + var(--gap-left) + var(--gap) * 2); }
 #desk[data-layout="scrolling"] .d-folio { display: none; }
 
+/* Desktop text sits under windows and menus. Wallpaper still shows the image alone. */
+#desk .d-desktop {
+  pointer-events: none; overflow: hidden; line-height: normal;
+}
+#desk:not([data-shows="windows"], [data-shows="menu"], [data-shows="desktop"]) .d-desktop { visibility: hidden; }
+#desk:is([data-shows="windows"], [data-shows="menu"], [data-shows="desktop"]) .d-bar.obscured { visibility: hidden; }
+.d-desktop span { position: absolute; white-space: pre; }
+
 .d-menu, .d-panel, .d-note { background: var(--fill); box-shadow: var(--lift); padding: 1cqw; }
 #desk :is(.d-menu, .d-panel, .d-note) { color: var(--text); }
 #desk .d-menu { left: 41cqw; top: 14cqw; width: 18cqw; padding: 1.4cqw; font-size: 1cqw; line-height: 2.7cqw; }
 .d-menu .row { position: relative; padding: 0 0.9cqw; border-radius: calc(var(--radius) * 0.7); corner-shape: superellipse(var(--corner)); }
 .d-menu .on { background: var(--on-fill); color: var(--on-text); }
-.d-panel { right: 0.6cqw; top: 2.6cqw; width: 21cqw; line-height: 1.9cqw; }
+.d-panel { right: calc(0.6cqw + var(--bar-right)); top: calc(0.6cqw + var(--bar-top)); width: 21cqw; line-height: 1.9cqw; }
+#desk:not([data-bar="top"]) .d-panel { top: auto; bottom: calc(0.6cqw + var(--bar-bottom)); }
+#desk[data-bar="left"] .d-panel { right: auto; left: calc(0.6cqw + var(--bar-left)); }
 .d-panel u { display: block; height: 0.3cqw; margin: 0.4cqw 0 0.7cqw; background: linear-gradient(90deg, currentColor 60%, color-mix(in srgb, currentColor 25%, transparent) 60%); }
-.d-note { right: 0.6cqw; top: 18cqw; width: 21cqw; line-height: 1.6cqw; }
+.d-note { right: calc(0.6cqw + var(--bar-right)); top: max(18cqw, 12cqw + var(--bar-top)); width: 21cqw; line-height: 1.6cqw; }
+
+/* The lock screen is a picture, including the password prompt. */
+#desk[data-shows="lock"] .d-bar { display: none; }
+#desk:not([data-shows="lock"]) .d-lock { visibility: hidden; }
+#desk .d-lock { inset: 0; pointer-events: none; font-family: var(--lock-font); line-height: normal; }
+.d-lock:not([data-blank], [data-layout="splash"]) { backdrop-filter: blur(var(--lock-blur, 0px)) contrast(0.92); }
+.d-lock[data-blur] { --lock-blur: 3.8cqw; }
+.d-lock[data-blank] { background: var(--t-background); }
+.d-lock[data-layout="splash"] { background: var(--t-splash_background, var(--t-background)); }
+.d-mark { display: none; position: absolute; left: 50%; top: 50%; translate: -50% -50%; height: var(--mark-height, 9.896cqw); }
+.d-lock[data-layout="splash"] .d-mark { display: block; }
+.d-mark img { height: 100%; }
+.d-mark:empty:not([data-loading]) {
+  width: 42.1875cqw; mask: url("/logo.svg") center / contain no-repeat;
+  color: hsl(from var(--t-splash_accent, var(--t-accent)) h s clamp(45, l, 72));
+  background: linear-gradient(hsl(from currentColor h s min(92, 62 + l * 0.38)) 26%, hsl(from currentColor h s min(84, 30 + l * 0.7)) 26% 37%,
+    currentColor 37% 58%, hsl(from currentColor h s max(28, l * 0.66)) 58% 74%, hsl(from currentColor h s max(18, l * 0.38)) 74%);
+}
+.d-lock-clock { display: none; position: absolute; font-size: 1.52cqw; text-shadow: 0 0.1cqw 0.5cqw var(--t-background); }
+.d-lock-clock div { font-size: 7.875cqw; }
+.d-lock[data-layout="clock"] .d-lock-clock { display: block; left: 50%; top: 25%; translate: -50% -50%; text-align: center; }
+.d-lock[data-layout="corner"] .d-lock-clock { display: block; left: 2.81cqw; bottom: 2.81cqw; font-size: 1.125cqw; }
+.d-lock[data-layout="corner"] .d-lock-clock div { font-size: 3.375cqw; }
+.d-widgets > * { position: absolute; white-space: pre; }
+.d-field {
+  position: absolute; display: grid; place-items: center; width: 19.844cqw; height: 3.49cqw; font-size: var(--field-size);
+  background: var(--fill); box-shadow: var(--lift); color: var(--placeholder, color-mix(in srgb, var(--t-foreground) 66%, var(--t-background)));
+}
+.d-lock[data-layout="splash"] .d-field { top: calc(50% + var(--mark-height, 9.896cqw) / 2 + 2.083cqw); }
+.d-mark[data-loading] ~ .d-field { visibility: hidden; }
+.d-field.bevel::before, .d-field.pictured::before { padding: 0; mask: none; background: none; box-shadow: var(--bevel); }
+.d-field.pictured::before { border: var(--rim) solid transparent; border-image: var(--picture); }
 
 .d-nvim { padding-left: 0.76cqw; }
 .d-status { position: absolute; inset: auto 1.1cqw 0.9cqw 0.6cqw; display: flex; }
@@ -121,6 +309,10 @@
 .d-folio .soft { color: var(--soft); }
 .d-folio .on { background: color-mix(in srgb, var(--t-accent) 18%, transparent); }
 
+#desk #splash-picture { inset: 0; display: grid; place-items: center; background: var(--t-splash_background, var(--t-background)); font-size: 1.8cqw; }
+#desk[data-shows="shutdown"] #splash-picture { background: black; color: white; }
+#desk:is([data-shows="unlock"], [data-shows="shutdown"]) .d-bar { display: none; }
+
 .strip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; color: var(--dim); font-size: 11.5px; }
 .strip-head strong { color: var(--ink); font-size: 12px; }
 #swatches { isolation: isolate; display: flex; flex-wrap: wrap; gap: 10px 12px; font-size: 10.5px; line-height: 1.3; color: var(--dim); }
@@ -145,20 +337,29 @@
 #looks input[type="checkbox"]:checked::before { margin-left: 16px; background: var(--accent); }
 #elements { display: flex; flex-wrap: wrap; gap: 8px 6px; }
 #elements > * { padding: 3px 9px; font-size: 11.5px; }
+#modes { margin-left: auto; }
+#replay-windows { min-width: 12ch; padding: 2px 10px; margin: 3px 0 5px; font-size: 12px; white-space: nowrap; }
 #pin .seg { background: var(--background); }
+#shows { flex-wrap: wrap; }
+@container (width < 390px) { #shows button { padding-inline: 5px; font-size: 11px; } }
+#desk #saver-preview { inset: 0; display: grid; place-items: center; background: black; color: white; font: 13px/1.5 var(--font); text-align: center; }
+#desk:not([data-shows="screensaver"]) #saver-preview { display: none; }
+#saver-preview :is(canvas, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #scope { width: max-content; margin: 0 auto 10px; }
 #new-card #scope-hint { display: block; font-size: 11.5px; }
 .locked :is(#looks, #elements button) { pointer-events: none; opacity: 0.55; }
-.locked .swatch input, .locked .wall button { pointer-events: none; }
-.locked .wall button { opacity: 0.55; }
+.locked .swatch input, .locked .wall [data-do] { pointer-events: none; }
+.locked .wall [data-do] { opacity: 0.55; }
 
 .walls { display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 #wallpapers, #candidates { display: contents; }
 #candidates:not(:empty)::before { content: "To pick from"; height: 81px; box-sizing: border-box; writing-mode: vertical-rl; rotate: 180deg; text-align: center; white-space: nowrap; font-size: 10px; color: var(--dim); border-right: 1px solid var(--border-hi); padding-right: 6px; }
 .wall { position: relative; flex: 0 0 144px; }
+.wall .preview { display: block; }
+#studio-view #theme-stage .preview:focus-visible { outline: 2px solid var(--ink); outline-offset: -5px; }
 .wall img { display: block; width: 144px; height: 81px; object-fit: cover; background: var(--surface); border: 2px solid var(--border); cursor: pointer; }
 .wall.on img { border-color: var(--accent); }
-.wall button { position: absolute; bottom: 7px; padding: 1px 6px; font-size: 10.5px; }
+.wall [data-do] { position: absolute; bottom: 7px; padding: 1px 6px; font-size: 10.5px; }
 .wall [data-do="first"] { left: 5px; }
 .wall [data-do="drop"], .wall [data-do="pick"] { right: 5px; }
 @media (hover: hover) { .wall:not(:hover, :focus-within) :is([data-do="first"], [data-do="drop"]) { opacity: 0; } }
@@ -225,8 +426,9 @@
         <div id="pin">
           <div id="desk" data-shows="windows"></div>
           <div>
-            <div class="seg" id="shows"><button class="active" data-shows="windows">Windows</button><button data-shows="menu">Menu</button><button data-shows="wallpaper">Wallpaper</button></div>
+            <div class="seg" id="shows"><button class="active" aria-pressed="true" data-shows="windows">Windows</button><button aria-pressed="false" data-shows="menu">Menu</button><button aria-pressed="false" data-shows="wallpaper">Wallpaper</button><button id="show-saver" class="hidden" aria-pressed="false" data-shows="screensaver">Screensaver</button></div>
             <div class="seg" id="modes"><button data-view="light">Light</button><button data-view="dark">Dark</button></div>
+            <button class="key hidden" id="replay-windows">▶ Replay</button>
           </div>
         </div>
         <div id="problems" class="hidden"><ul></ul><button class="key" id="btn-fix">Ask agent to fix</button></div>
@@ -324,6 +526,7 @@
     ...['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'brown'].map(c => [c, [c, `bright_${c}`]]),
   ];
   const ORDER = FAMILIES.flatMap(([, keys]) => keys);
+  let restoringWallpaperFocus = false;
   let shownMode = '';           // light or dark, of a theme with both
   let shownWallpaper = null;    // the exact file and collection, or the first wallpaper
   let problems = [];
@@ -443,39 +646,225 @@
       + `<div class="column">${folder('agents', true)}${file('AGENTS.md')}${folder('applications')}${folder('bin')}${folder('config')}${folder('default')}${folder('icons')}${folder('install')}${file('LICENSE')}${folder('manual')}${folder('migrations')}${file('README.md')}</div><div class="column">${folder('skills')}</div>`;
   }
 
-  const win = (kind, html) => `<div class="d-win framed ${kind}">${html}</div>`;
-  $('desk').innerHTML = `<div class="d-bar">
-      <span><i class="logo">\ue900</i>${icon(0xF14FB)}${[2, 3, 4, 5].map(n => `<s>${n}</s>`).join('')}</span>
-      <span>${t('red', icon(0xF06B0))}Sunday 21:14${icon(0xF01E7)}${icon(0xF0163)}</span>
-      <span>${[0xF0141, 0xF06A9, 0xF00AF, 0xF0928, 0xF057E, 0xF0379].map(icon).join('')}</span></div>`
-    + win('d-nvim', nvim()) + win('d-btop', btop()) + win('d-term', listing()) + win('d-folio active', folio())
-    + `<div class="d-menu framed" data-surface="menu"><div style="opacity:0.6">Go…</div>${MENU.map(([code, name], i) => `<div class="row${i ? '' : ' on framed'}">${icon(code)}  ${name}</div>`).join('')}</div>`
-    + `<div class="d-panel framed" data-surface="popups">${b('Audio')}<br>Output<u></u>Input<u></u></div>`
-    + `<div class="d-note framed" data-surface="notifications">${b('Theme Studio')}<br>Notifications look like this</div>`;
+  // A theme naming even one section supplies the entire bar. Otherwise
+  // [bar].widgets only styles the widgets already on the sample bar.
+  function barLayout({ bar = {}, dock = {} }) {
+    const sections = ['left', 'center_begin', 'center', 'center_end', 'right', 'tray'];
+    const pins = dock.position === 'bar' && dock.visibility !== 'off';
+    if (sections.some(name => Array.isArray(bar[name]))) {
+      const layout = { custom: true, pins };
+      for (const name of sections) layout[name] = Array.isArray(bar[name]) ? bar[name].slice(0, 64) : [];
+      return layout;
+    }
 
-  // The bar has no background, so the shell picks its text to suit the wallpaper.
+    const layout = {
+      left: ['omarchy.menu', 'omarchy.workspaces'],
+      center: ['omarchy.indicators', 'omarchy.clock', 'omarchy.elsewhen', 'omarchy.weather'],
+      right: ['omarchy.tray', 'omarchy.agents', 'omarchy.bluetooth', 'omarchy.audio', 'omarchy.network', 'omarchy.power'],
+    };
+    // A dock in the bar takes the middle, with the clock last on the right.
+    if (pins) {
+      layout.right = ['omarchy.indicators', 'omarchy.elsewhen', 'omarchy.weather', ...layout.right, 'omarchy.clock'];
+      layout.center = [];
+    }
+    if (Array.isArray(bar.widgets) && bar.widgets.length <= 64) {
+      for (const side in layout) layout[side] = layout[side].map(id => bar.widgets.find(item => item?.id === id) || id);
+    }
+    return { ...layout, pins };
+  }
+
+  // The same Sunday evening as the sample windows, using the clock's Qt format.
+  function barTime(format, fallback = 'dddd HH:mm') {
+    if (!format || typeof format !== 'string') format = fallback;
+    const twelve = /a/i.test(format.replace(/'[^']*'?/g, ''));
+    const parts = {
+      d: 24, dd: 24, ddd: 'Sun', dddd: 'Sunday', M: 12, MM: 12, MMM: 'Dec', MMMM: 'December', yy: '23', yyyy: '2023', ww: 51,
+      H: 21, HH: 21, h: twelve ? 9 : 21, hh: twelve ? '09' : 21, m: 14, mm: 14, s: 0, ss: '00', A: 'PM', AP: 'PM', a: 'pm', ap: 'pm',
+    };
+    return format.replace(/'(?:[^']|'')*'|d{1,4}|M{1,4}|yyyy|yy|ww|H{1,2}|h{1,2}|m{1,2}|s{1,2}|AP?|ap?/g,
+      part => part === "''" ? "'" : parts[part] ?? part.slice(1, -1).replaceAll("''", "'"));
+  }
+
+  const BAR_ICONS = {
+    tray: 0xF0141, agents: 0xF06A9, bluetooth: 0xF00AF, audio: 0xF0928, network: 0xF057E, power: 0xF0379,
+    elsewhen: 0xF01E7, weather: 0xF0163, camera: 0xF0567, 'keyboard-layout': 0xF030C, 'system-update': 0xF0450,
+    monitor: 0xF0379, microphone: 0xF036C, media: 0xF075A, vm: 0xF0A1B, dropbox: 0xF01E3, tailscale: 0xF04A2,
+  };
+
+  function barContent(settings) {
+    const vertical = ['left', 'right'].includes(settings.bar?.position);
+    const layout = barLayout(settings);
+    const custom = layout.custom || layout.pins || settings.bar?.widgets?.length;
+    const hasMenu = Object.values(layout).some(section => Array.isArray(section) && section.some(item => (item?.id || item) === 'omarchy.menu'));
+    const mark = '<i class="logo">\ue900</i>';
+    const app = label => `<span class="occupied">Files</span><span class="empty">${esc(label)}</span>`;
+    const widget = item => {
+      const id = typeof item === 'string' ? item : item?.id;
+      if (typeof id !== 'string' || !id.startsWith('omarchy.')) return '';
+      const name = id.slice(8);
+      if (name === 'clock') return '<span class="clock">' + esc(barTime(vertical ? item.vertical_format || 'HH\n—\nmm' : item.format)) + '</span>';
+      if (name === 'workspaces') return icon(0xF14FB) + [2, 3, 4, 5].map(n => `<s>${n}</s>`).join('');
+      if (name === 'indicators') return t('red', icon(0xF06B0));
+      if (name === 'power' && !vertical && item.show_percentage) return icon(0xF0081) + '<span>78%</span>';
+      if (name === 'power' && layout.custom) return icon(0xF0081);
+      if (Object.hasOwn(BAR_ICONS, name)) return icon(BAR_ICONS[name]);
+      if (name === 'menu') {
+        const themed = item.mark === 'theme' && settings.shell?.bar?.icon_file;
+        const size = themed && Number.isInteger(item.mark_size) && item.mark_size >= 8 && item.mark_size <= 64 ? ' style="font-size:' + item.mark_size / 12.8 + 'cqw"' : '';
+        const logo = themed ? '<i class="logo themed"' + size + '>\ue900</i>' : mark;
+        const button = !vertical && item.label ? `<span class="chip">${logo}${esc(item.label)}</span>` : logo;
+        return item.attached ? `<span class="attached">${button}</span>` : button;
+      }
+      if (vertical) return '';
+      if (name === 'menu-bar') return (hasMenu ? '' : item.mark === 'accent' ? t('accent', mark) : mark)
+        + (item.app === 'end' ? '' : b(app('Desktop'))) + '<span>File</span><span>Edit</span><span>Go</span><span>Window</span>';
+      if (name === 'active-window') return app(item.label || (item.min_width ? 'Desktop' : ''));
+      if (name === 'screen-title') return `<span>${esc(item.text || 'Omarchy %1  ·  %2 GB free').replace('%1', '4').replace('%2', '8.0')}</span>`;
+      if (name === 'window-list') return ['Neovim', 'btop', 'Terminal', 'Files'].map(label => `<span class="occupied chip">${label}</span>`).join('');
+      return '';
+    };
+    const group = name => (layout[name] || []).map(widget).join('');
+    const near = name => layout[name]?.length ? `<span class="near">${group(name)}</span>` : '';
+    const pins = [0xF003B, 0xF0256, 0xF059F, 0xF018D, 0xF06A9, 0xF00EC, 0xF03EB, 0xF075A, 0xF0297];
+    return `<span>${group('left')}${near('center_begin')}</span>`
+      + `<span${custom ? ' class="custom"' : ''}>${layout.pins ? pins.map(icon).join('') : group('center')}</span>`
+      + `<span>${near('center_end')}${group('right')}</span>`;
+  }
+
+  let barHtml = '';
+  const win = (kind, html) => `<div class="d-win framed ${kind}">${html}</div>`;
+  $('desk').innerHTML = '<div class="d-bar"></div>'
+    + '<div class="d-workspace">' + win('d-nvim', nvim()) + win('d-btop', btop()) + win('d-term', listing()) + win('d-folio active', folio()) + '</div>'
+    + `<div class="d-menu framed" data-surface="menu"><div style="opacity:0.6">Go…</div>${MENU.map(([code, name], i) => `<div class="row${i ? '' : ' on framed'}">${icon(code)}  ${name}</div>`).join('')}</div>`
+    + `<div class="d-lock" aria-hidden="true">
+        <div class="d-mark"></div>
+        <div class="d-lock-clock">December 24<div></div></div>
+        <div class="d-widgets"></div>
+        <div class="d-field framed" data-surface="lock">Enter Password</div>
+      </div>`
+    + `<div class="d-panel framed" data-surface="popups">${b('Audio')}<br>Output<u></u>Input<u></u></div>`
+    + `<div class="d-note framed" data-surface="notifications">${b('Theme Studio')}<br>Notifications look like this</div>`
+    + `<div id="saver-preview" role="status"></div>`;
+
+  // Only a clear bar asks the shell to pick its text from the wallpaper.
   let barAsked = '';
-  async function paintBar({ palette }, image, picked) {
-    const asked = JSON.stringify([activeItem, image, picked, palette.foreground, palette.background]);
+  async function paintBar(view, image, picked) {
+    const bar = $('desk').querySelector('.d-bar');
+    const look = setting(view, 'bar.background');
+    const glassy = look === 'glassy', clear = !glassy && look !== 'opaque';
+    const style = setting(view, 'shell.bar', {});
+    const alpha = Number.isFinite(style.background_alpha) ? Math.max(0, style.background_alpha) : 1;
+    const background = style.background || 'background';
+    const first = String(background).trim().split(/\s+/).find(part => !part.endsWith('deg'));
+    const fill = cssColor(view, first, Math.min(alpha, glassy ? 0.35 : 1));
+    const vertical = ['left', 'right'].includes(view.bar.position);
+    bar.classList.toggle('glassy', glassy);
+    bar.style.setProperty('--bar-fill', fill);
+    bar.style.background = clear ? '' : glassy ? fill : cssFill(view, background, Math.min(alpha, 1), vertical);
+    const asked = JSON.stringify([activeItem, shownMode, image, picked, clear, view.bar, view.palette.background]);
     if (asked === barAsked) return;
     barAsked = asked;
-    if (!image) return $('desk').style.removeProperty('--bar-text');
+    bar.classList.remove('mist');
+    bar.style.removeProperty('--bar-text');
+    if (!image || !clear) return;
     const { text } = await api('POST', '/api/theme/bar', { theme: activeItem, mode: shownMode, name: image.name, picked }).catch(() => ({}));
     if (!text || asked !== barAsked) return;
-    $('desk').firstElementChild.classList.toggle('mist', text === 'mist');
-    $('desk').style.setProperty('--bar-text', text === 'mist' ? 'var(--t-foreground)' : text);
+    bar.classList.toggle('mist', text === 'mist');
+    if (text !== 'mist') bar.style.setProperty('--bar-text', text);
+  }
+
+  $('desk').querySelector('.d-bar').insertAdjacentHTML('afterend', '<div class="d-icons hidden"></div>');
+  $('desk').querySelector('.d-menu').insertAdjacentHTML('beforebegin',
+    `<div class="d-dock hidden">${[0xF003B, 0xF0256, 0xF059F, 0xF018D, 0xF06A9, 0xF00EC, 0xF03EB, 0xF075A, 0xF0297].map(icon).join('')}</div>`);
+
+  const SHORTCUTS = {
+    computer: ['Computer', 0xF0322], disk: ['Hard Disk', 0xF02CA], home: ['Home', 0xF02DC],
+    documents: ['Documents', 0xF0256], network: ['Network', 0xF06F3], terminal: ['Terminal', 0xF018D],
+    browser: ['Browser', 0xF059F], settings: ['Settings', 0xF0493], trash: ['Trash', 0xF01B4],
+  };
+
+  function paintShortcuts({ side, icons, list }) {
+    const layer = $('desk').querySelector('.d-icons');
+    const entries = Array.isArray(icons) ? icons.slice(0, 64) : Object.keys(SHORTCUTS);
+    const tiles = ['left', 'right'].includes(side) && entries.map(entry => {
+      const id = typeof entry === 'string' ? entry : entry?.id;
+      if (typeof id !== 'string' || !Object.hasOwn(SHORTCUTS, id)) return '';
+      const [name, glyph] = SHORTCUTS[id];
+      const label = esc(entry.label || name);
+      return list ? `<div>${label}</div>` : `<div class="tile ${id}">${icon(glyph)}<span>${label}</span></div>`;
+    }).join('');
+    layer.classList.toggle('right', side === 'right');
+    layer.classList.toggle('list', !!list);
+    layer.innerHTML = tiles ? (list?.title ? `<div class="title">${esc(list.title)}</div>` : '')
+      + tiles + (list?.footer ? `<div>${esc(list.footer)}</div>` : '') : '';
+    layer.classList.toggle('hidden', !tiles);
+    return !!tiles;
+  }
+
+  // The theme positions the dock. The apps pinned to it belong to the user, so stand in a few examples.
+  function paintDock(view, scale) {
+    const dock = $('desk').querySelector('.d-dock');
+    const config = view.settings.dock ?? {};
+    const style = view.settings.shell?.dock ?? {};
+    const shown = !!(view.settings.dock || view.settings.shell?.dock) && config.visibility !== 'off' && config.position !== 'bar';
+    dock.classList.toggle('hidden', !shown);
+    if (!shown) return false;
+    dock.dataset.edge = ['left', 'right', 'top'].includes(config.position) ? config.position : 'bottom';
+    dock.dataset.visibility = config.visibility || 'first-app';
+    dock.dataset.background = config.background || 'auto';
+    dock.classList.toggle('flush', !!style.flush);
+    const stripe = String(style.background_texture).match(/^stripes\((#[\da-f]{6}) (#[\da-f]{6})(?: (\d+))?\)$/i);
+    dock.classList.toggle('striped', !!stripe);
+    const width = (Number(stripe?.[3]) || 1) / 19.2;
+    dock.style.setProperty('--shelf', stripe ? `repeating-linear-gradient(${stripe[1]} 0 ${width}cqw, ${stripe[2]} ${width}cqw ${2 * width}cqw)` : 'var(--t-background)');
+    dock.style.setProperty('--alpha', Number(style.background_alpha ?? 0.35));
+    dock.style.setProperty('--edge', `${(Number(style.border_width) || 0) / 19.2}cqw solid ${cssColor(view, style.border)}`);
+    dock.style.setProperty('--pins', dock.childElementCount);
+    dock.style.setProperty('--dock-icon', `${Math.min(64, Math.max(16, Number(style.icon_size) || 36)) * scale / 19.2}cqw`);
+    return true;
+  }
+
+  function renderDesktopIcons(view) {
+    const { shell } = view.settings;
+    const scale = (Number(shell?.font?.base_size) || 12) / 12;
+    const spacing = (Number(shell?.spacing?.scale) || 1) * (shell?.spacing?.scale_with_font === false ? 1 : scale);
+    const layer = $('desk').querySelector('.d-icons');
+    layer.style.setProperty('--step', `${spacing}cqw`);
+    layer.style.setProperty('--label', `${(Number(shell?.font?.body) || 12 * scale) / 19.2}cqw`);
+    layer.style.setProperty('--frame', `${(Number(shell?.bar?.frame) || 0) / 19.2}cqw`);
+    const desk = $('desk');
+    if (!desk.dataset.bar) {
+      const side = view.settings.bar?.position;
+      const vertical = side === 'left' || side === 'right';
+      const size = vertical ? shell?.bar?.size_vertical : shell?.bar?.size_horizontal;
+      const base = Number.isFinite(size) && size > 0 ? size : vertical ? 28 : 26;
+      const thickness = Math.max(1, Math.round(base * (shell?.bar?.scale_with_font === false ? 1 : scale)));
+      desk.dataset.sampleBar = vertical || side === 'bottom' ? side : 'top';
+      desk.style.setProperty('--sample-size', `${thickness / 19.2}cqw`);
+    }
+    const icons = paintShortcuts(view.settings.desktop ?? {});
+    const dock = paintDock(view, scale);
+    const button = $('shows').querySelector('[data-shows="desktop"]');
+    if (!icons && !dock && !desktop.childElementCount) {
+      button?.remove();
+      if ($('desk').dataset.shows === 'desktop') show('wallpaper');
+    } else if (!button) {
+      $('shows').querySelector('[data-shows="wallpaper"]').insertAdjacentHTML('beforebegin',
+        '<button data-shows="desktop" title="Preview the desktop">Desktop</button>');
+    }
   }
 
   // A color as theme.toml writes it: a name from the palette, #rrggbb(aa), rgb() or rgba().
+  const colorHex = (view, value) => String(view.palette[value] ?? value).match(/^(?:#|rgba?\()([0-9a-f]{6}(?:[0-9a-f]{2})?)\)?$/i)?.[1];
   function cssColor(view, value, alpha = 1) {
-    const hex = String(view.palette[value] ?? value).match(/^(?:#|rgba?\()([0-9a-f]{6}(?:[0-9a-f]{2})?)\)?$/i)?.[1];
+    const hex = colorHex(view, value);
     return hex ? `color-mix(in srgb, #${hex} ${alpha * 100}%, transparent)` : 'transparent';
   }
 
   // One color or several with an angle, which Hyprland and the shell count from the right.
-  function cssFill(view, value, alpha) {
+  function cssFill(view, value, alpha, vertical = false) {
     const parts = String(value).split(/\s+/).filter(Boolean);
-    const angle = parseFloat(parts.find(part => /^-?[\d.]+deg$/.test(part)) ?? 0) + 90;
+    const angle = parseFloat(parts.find(part => /^-?[\d.]+deg$/.test(part)) ?? 0) + (vertical ? 0 : 90);
     const colors = parts.filter(part => !/^-?[\d.]+deg$/.test(part)).map(part => cssColor(view, part, alpha));
     return `linear-gradient(${angle}deg, ${(colors.length > 1 ? colors : [colors[0], colors[0]]).join(', ')})`;
   }
@@ -498,6 +887,115 @@
   };
   const setting = (view, name, fallback = LOOKS[name]?.[1]) => name.split('.').reduce((at, key) => at?.[key], view.settings) ?? fallback;
 
+  const menuArt = document.createElement('div');
+  menuArt.className = 'art';
+  $('desk').querySelector('.d-menu').prepend(menuArt);
+
+  // Names scoped to this preview let two themes ship different faces under the same name.
+  const windowFaces = new Map();
+  let nextFace = 0;
+  const windowPictures = new Map();
+
+  function paintWindows(view, css, px) {
+    const desk = $('desk');
+    const assets = findTheme(activeItem).windowAssets[shownMode] || {};
+    const scaled = (n, fallback, min = 0, max = 64) => px(Number.isInteger(n) && n >= min && n <= max ? n : fallback);
+    const inUse = new Set(Object.values(assets));
+    for (const [url, face] of windowFaces) {
+      if (inUse.has(url)) continue;
+      document.fonts.delete(face);
+      windowFaces.delete(url);
+    }
+    for (const url of windowPictures.keys()) if (!inUse.has(url)) windowPictures.delete(url);
+    const family = (url, name) => {
+      const fallback = typeof name === 'string' && /^[\p{L}\d][\p{L}\d ._+-]{0,99}$/u.test(name) ? `"${name}", var(--font)` : 'var(--font)';
+      if (!url) return fallback;
+      if (!windowFaces.has(url)) {
+        const face = new FontFace(`StudioWindow${++nextFace}`, `url("${url}")`);
+        document.fonts.add(face);
+        windowFaces.set(url, face);
+      }
+      return `${windowFaces.get(url).family}, ${fallback}`;
+    };
+    const picture = (part, inactive = false) => {
+      const src = inactive && assets[part + 'Inactive'] || assets[part];
+      if (!src) return '';
+      if (!windowPictures.has(src)) {
+        const image = new Image();
+        windowPictures.set(src, image);
+        image.onerror = () => {
+          if (windowPictures.get(src) !== image) return;
+          windowPictures.set(src, null);
+          update();
+        };
+        image.src = src;
+      }
+      return windowPictures.get(src) ? `url("${src}")` : '';
+    };
+    // Preserve the four corners and repeat the strips between them.
+    const decorate = (el, src, size = 12, slice = 12, repeat = 12) => {
+      const side = slice * 2 + repeat, scale = el.dataset.surface ? 2 : 1;
+      const shown = Boolean(src && [size, slice, repeat].every(Number.isInteger) && size >= 1 && size <= 128 / scale &&
+        slice > 0 && repeat > 0 && side <= 1024 && Math.floor(size * side * scale / slice) <= 1024);
+      el.classList.toggle('pictured', shown);
+      css('rim', shown ? px(size) : '', el);
+      css('picture', shown ? `${src} ${100 * slice / side}% repeat` : '', el);
+      return shown;
+    };
+    const { windows, shell, terminal } = view.settings;
+    css('shell-font', family(assets.shellFont, shell?.font?.family));
+    css('shell-icons', family(assets.barIcons));
+    css('bar-mark', assets.barIcons ? windowFaces.get(assets.barIcons).family : '');
+    css('terminal-font', family(assets.terminalFont, terminal?.font));
+    for (const el of desk.querySelectorAll('.d-menu, .d-panel, .d-note')) {
+      const key = el.dataset.surface;
+      const style = shell?.[key] || {};
+      decorate(el, picture(key), style.frame_size, style.frame_slice, style.frame_repeat);
+    }
+    menuArt.style.backgroundImage = picture('art');
+    menuArt.style.height = menuArt.style.backgroundImage ? scaled(shell.menu.art_height, 64, 16, 240) : '';
+
+    const bar = desk.dataset.layout === 'floating' && windows?.titlebar;
+    const frame = windows?.frame || {};
+    const glyph = { close: '×', tile: '◫', maximize: '□', minimize: '−', front: '▲', back: '▼' };
+    for (const win of desk.querySelectorAll('.d-win')) {
+      const inactive = !win.classList.contains('active');
+      const framed = decorate(win, picture('frame', inactive), frame.size, frame.slice, frame.repeat);
+      css('border', framed && view.settings.hyprland?.border_size == null ? '0px' : '', win);
+      const title = win.querySelector('.d-title');
+      win.classList.toggle('titled', !!bar);
+      css('title-height', bar ? scaled(bar.height, 30, 16) : '', win);
+      if (!bar) {
+        title?.remove();
+        continue;
+      }
+      const head = title || document.createElement('header');
+      if (!title) win.prepend(head);
+      head.className = 'd-title' + (bar.align === 'center' ? ' center' : '');
+      head.style.paddingInline = scaled(bar.padding, 10);
+      css('button-gap', scaled(bar.button_padding, 8), head);
+      const { lighter_background, background, selection } = view.palette;
+      const raised = lighter_background && lighter_background !== background ? lighter_background : selection || background;
+      head.style.backgroundColor = cssColor(view, (inactive && bar.color_inactive) || bar.color || raised);
+      head.style.backgroundImage = picture('title', inactive);
+      head.style.color = cssColor(view, (inactive && bar.text_color_inactive) || bar.text_color || 'foreground');
+      head.style.fontFamily = family(assets.titleFont, bar.font);
+      head.style.fontSize = scaled(bar.font_size, 12, 6, 32);
+      head.style.fontWeight = bar.font_weight === 'bold' ? 'bold' : 'normal';
+
+      const buttons = Array.isArray(bar.buttons) ? bar.buttons.slice(0, 8) : ['close', 'tile', 'maximize', 'minimize'].map(action => ({ action }));
+      const side = left => buttons.map((button, i) => {
+        if (typeof button?.action !== 'string' || !Object.hasOwn(glyph, button.action) || (button.side === 'left') !== left) return '';
+        const pic = picture('button' + i, inactive);
+        return `<i style="--button-size:${scaled(button.size, 20, 8)};background-image:${esc(pic)}">${pic ? '' : glyph[button.action]}</i>`;
+      }).join('');
+      const caption = win.matches('.d-folio') ? 'Folio' : win.matches('.d-nvim') ? 'Neovim' : win.matches('.d-btop') ? 'btop' : 'Terminal';
+      const mark = bar.icon === false ? '' : icon(win.matches('.d-folio') ? 0xF024B : 0xF018D);
+      const label = `<strong style="background:${cssColor(view, bar.text_plate)};padding:0 ${scaled(bar.text_plate_padding, 0)}">${mark}${bar.title ? caption : ''}</strong>`;
+      head.innerHTML = `<span>${side(true)}</span>${label}<span>${side(false)}</span>`;
+    }
+  }
+
   function paintLook(view) {
     const desk = $('desk');
     const get = (name, fallback) => setting(view, name, fallback);
@@ -505,10 +1003,15 @@
     const css = (name, value, el = desk) => el.style.setProperty(`--${name}`, value);
     const [top, right, bottom, left] = [get('hyprland.gaps_out')].flat().length === 4 ? get('hyprland.gaps_out') : Array(4).fill(get('hyprland.gaps_out'));
     desk.dataset.layout = get('hyprland.layout');
-    css('gap-top', `${2.03 + Math.max(0, top - 10) * 0.06}cqw`);
-    css('gap-right', px(right));
-    css('gap-bottom', px(bottom));
-    css('gap-left', px(left));
+    const { position, size, text } = view.bar;
+    desk.dataset.bar = position;
+    css('bar-size', `${size / 12.8}cqw`);
+    css('bar-ink', text === view.palette.foreground ? 'var(--t-foreground)' : text);
+    css('bar-angle', { top: 'to bottom', bottom: 'to top', left: 'to right', right: 'to left' }[position]);
+    for (const [side, gap] of Object.entries({ top, right, bottom, left })) {
+      css(`bar-${side}`, side === position ? 'var(--bar-size)' : '0cqw');
+      css(`gap-${side}`, px(side === position ? Math.max(0, gap - 10) : gap));
+    }
     css('gap', px(get('hyprland.gaps_in') * 2));
     css('radius', px(get('hyprland.rounding')));
     css('corner', Math.log2(get('hyprland.rounding_power')));
@@ -527,6 +1030,7 @@
     css('shadow-active', shadow(get('hyprland.shadow.color', '#1a1a1aee')));
     css('shadow-inactive', shadow(get('hyprland.shadow.color_inactive', get('hyprland.shadow.color', '#1a1a1aee'))));
 
+    paintWindows(view, css, px);
     const refer = value => ({
       'hyprland.active_border': get('shell.hyprland.active_border', edge),
       'hyprland.active_border_foreground': get('shell.hyprland.active_border_foreground', get('hyprland.active_border', 'foreground')),
@@ -534,10 +1038,13 @@
     for (const el of desk.querySelectorAll('[data-surface]')) {
       const of = (key, fallback) => get(`shell.${el.dataset.surface}.${key}`, fallback);
       const menu = el.dataset.surface === 'menu';
-      css('fill', cssFill(view, of('background', 'background'), of('background_alpha', 1)), el);
+      const lock = el.dataset.surface === 'lock';
+      const solid = lock && lockLayout(get('lock'), get('shell.lock')) === 'theme';
+      css('fill', cssFill(view, of('background', 'background'), solid ? 1 : of('background_alpha', lock ? 0.8 : 1)), el);
       css('text', cssColor(view, of('text', 'foreground')), el);
-      css('edge', cssFill(view, refer(of('border', menu ? 'hyprland.active_border_foreground' : 'hyprland.active_border')), of('border_alpha', 1)), el);
-      css('border', `${[of('border_width', 2)].flat().join(' ').split(' ').map(n => `${n * 0.08}cqw`).join(' ')}`, el);
+      const border = of(lock ? 'border_active' : 'border', menu ? 'hyprland.active_border_foreground' : 'hyprland.active_border');
+      css('edge', cssFill(view, refer(border), of('border_alpha', 1)), el);
+      css('border', [of('border_width', lock ? 3 : 2)].flat().join(' ').split(' ').map(n => `${n * (lock ? 1 / 19.2 : 0.08)}cqw`).join(' '), el);
       css('lift', of('shadow_alpha', 0) ? `${px(of('shadow_offset_x', 0))} ${px(of('shadow_offset_y', 6))} ${px(of('shadow_blur', 24))} ${px(of('shadow_spread', 0))} ${cssColor(view, of('shadow_color', '#000000'), of('shadow_alpha'))}` : 'none', el);
       if (!menu) continue;
       css('on-fill', cssFill(view, of('selected_background', 'foreground'), of('selected_background_alpha', 0.08)), el);
@@ -550,13 +1057,390 @@
 
   function paintDesk(view) {
     // A color this theme lacks is cleared, or the last theme's would stay.
-    for (const key of new Set([...ORDER, ...Object.keys(view.palette)])) $('desk').style.setProperty(`--t-${key}`, view.palette[key] ?? '');
+    for (const key of new Set([...ORDER, 'splash_background', 'splash_accent', ...Object.keys(view.palette)])) $('desk').style.setProperty(`--t-${key}`, view.palette[key] ?? '');
     paintLook(view);
+    const html = barContent(view.settings);
+    if (barHtml !== html) $('desk').querySelector('.d-bar').innerHTML = barHtml = html;
+  }
+
+  function widgetText({ id, format }) {
+    if (id === 'playing') return 'Evening Light\nThe Sunsets';
+    return previewTime(format, id === 'date');
+  }
+
+  // The wallpaper strip already has a center crop of the image on the desktop.
+  // Only widgets with more than one color need a sample of what's behind them.
+  async function widgetShades(image) {
+    await image.decode();
+    const ctx = new OffscreenCanvas(32, 18).getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, 32, 18);
+    return ctx.getImageData(0, 0, 32, 18);
+  }
+
+  // Like Util.standout, compare each color against just this widget's patch of wallpaper.
+  function widgetColor(colors, { data, width, height }, box, area) {
+    const linear = n => n <= 10 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4;
+    const light = (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    const left = Math.max(0, Math.floor((box.left - area.left) / area.width * width));
+    const top = Math.max(0, Math.floor((box.top - area.top) / area.height * height));
+    const right = Math.min(width, Math.ceil((box.right - area.left) / area.width * width));
+    const bottom = Math.min(height, Math.ceil((box.bottom - area.top) / area.height * height));
+    if (right <= left || bottom <= top) return colors[0];
+    let sum = 0;
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+      const i = (y * width + x) * 4;
+      sum += light(data[i], data[i + 1], data[i + 2]);
+    }
+    const behind = sum / ((bottom - top) * (right - left)) + 0.05;
+    const contrast = hex => {
+      const [r, g, b, a = 255] = hex.match(/../g).map(channel => parseInt(channel, 16));
+      const ink = (light(r, g, b) + 0.05) * (a / 255) + behind * (1 - a / 255);
+      return Math.max(ink, behind) / Math.min(ink, behind);
+    };
+    return colors.reduce((best, next) => contrast(next) > contrast(best) ? next : best);
+  }
+
+  const desktop = document.createElement('div');
+  desktop.className = 'd-desktop';
+  $('desk').querySelector('.d-bar').after(desktop);
+  const widgetFaces = new Map();
+  let widgetKey = '';
+  let widgetFontId = 0;
+
+  let widgetInks = [];
+  function renderDesktop(view) {
+    const { desktop: spec, shell, bar } = view.settings;
+    const widgets = Array.isArray(spec?.widgets) && spec.widgets.length <= 64 ? spec.widgets : [];
+    const { font = {}, spacing = {}, bar: style = {} } = shell || {};
+    const fonts = findTheme(activeItem).widgetFonts[shownMode] || {};
+    const wall = widgets.length && $('theme-stage').querySelector('.wall.on');
+    const thumb = wall && !/\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(wall.dataset.name) && wall.querySelector('img');
+    const key = widgets.length ? JSON.stringify([widgets, font, spacing, bar?.position, style, fonts, view.palette, thumb?.src]) : '';
+    if (widgetKey === key) return;
+    widgetKey = key;
+    desktop.replaceChildren();
+    widgetInks = [];
+    const used = new Set(Object.values(fonts));
+    for (const [url, face] of widgetFaces) {
+      if (used.has(url)) continue;
+      document.fonts.delete(face);
+      widgetFaces.delete(url);
+    }
+
+    // Measure the bar, widget offsets and text on the same 1920 × 1080 desktop.
+    const unit = pixels => `${pixels / 19.2}cqw`;
+    const fontScale = (Number(font.base_size) || 12) / 12;
+    const side = ['left', 'right', 'bottom'].includes(bar?.position) ? bar.position : 'top';
+    const vertical = side === 'left' || side === 'right';
+    const custom = vertical ? style.size_vertical : style.size_horizontal;
+    const size = Number.isFinite(custom) && custom > 0 ? custom : vertical ? 28 : 26;
+    const thickness = Math.max(1, Math.round(size * (style.scale_with_font === false ? 1 : fontScale)));
+    desktop.style.inset = '0';
+    desktop.style[side] = `var(--bar-${side}, ${unit(thickness)})`;
+
+    const scale = (Number(spacing.scale) || 1) * (spacing.scale_with_font === false ? 1 : fontScale);
+    const px = value => unit(Math.round(value * scale));
+    const family = typeof font.family === 'string' && /^[\p{L}\d][\p{L}\d ._+-]{0,99}$/u.test(font.family) ? `"${font.family}", var(--font)` : 'var(--font)';
+    desktop.style.fontFamily = family;
+    let shades;
+    widgets.forEach((entry, i) => {
+      const widget = typeof entry === 'string' ? { id: entry } : entry;
+      if (!['clock', 'date', 'playing'].includes(widget?.id)) return;
+      const el = document.createElement('span');
+      el.textContent = widgetText(widget);
+      const at = String(widget.position || 'center');
+      const x = at.endsWith('left') ? 0 : at.endsWith('right') ? 1 : 0.5;
+      const y = at.startsWith('top') ? 0 : at.startsWith('bottom') ? 1 : 0.5;
+      const position = (edge, index) => `calc(${edge * 100}% + ${px((Number(widget.offset?.[index]) || 0) * (edge === 1 ? -1 : 1))})`;
+      el.style.left = position(x, 0);
+      el.style.top = position(y, 1);
+      el.style.translate = `${-x * 100}% ${-y * 100}%`;
+      el.style.textAlign = x === 0 ? 'left' : x === 1 ? 'right' : 'center';
+      el.style.fontSize = px(widget.size >= 8 && widget.size <= 800 ? widget.size : widget.id === 'clock' ? 96 : 24);
+      const src = fonts[i];
+      if (src) {
+        if (!widgetFaces.has(src)) {
+          const face = new FontFace(`DesktopWidget${++widgetFontId}`, `url("${src}")`);
+          document.fonts.add(face);
+          widgetFaces.set(src, face);
+          face.load().catch(() => {});
+        }
+        el.style.fontFamily = `${widgetFaces.get(src).family}, ${family}`;
+      }
+      desktop.append(el);
+
+      const inks = [widget.color].flat().slice(0, 8).filter(ink => typeof ink === 'string');
+      if (!inks.length) return;
+      let sample;
+      const paint = () => {
+        const colors = inks.map(ink => colorHex(view, $('desk').style.getPropertyValue('--t-' + ink) || ink)).filter(Boolean);
+        if (colors.length) el.style.color = '#' + (sample && colors.length > 1
+          ? widgetColor(colors, sample, el.getBoundingClientRect(), $('desk').getBoundingClientRect()) : colors[0]);
+      };
+      widgetInks.push(paint);
+      paint();
+      if (thumb && inks.length > 1) {
+        shades ??= widgetShades(thumb).catch(() => null);
+        Promise.all([shades, document.fonts.ready]).then(([loaded]) => {
+          if (!loaded || !el.isConnected) return;
+          sample = loaded;
+          paint();
+        });
+      }
+    });
+
+    // Studio's sample bar can be on a different edge. Keep the widget where the
+    // theme places it and leave out the sample bar only if the two would overlap.
+    const sampleBar = $('desk').querySelector('.d-bar');
+    document.fonts.ready.then(() => {
+      if (widgetKey !== key) return;
+      const bar = sampleBar.getBoundingClientRect();
+      sampleBar.classList.toggle('obscured', [...desktop.children].some(el => {
+        const box = el.getBoundingClientRect();
+        return box.top < bar.bottom && box.bottom > bar.top && box.left < bar.right && box.right > bar.left;
+      }));
+    });
   }
 
   const wallpaperUrl = (image, picked, thumb) =>
     `/wallpaper?${new URLSearchParams({ theme: activeItem, name: image.name, v: image.v, ...(picked && { picked: 1 }), ...(thumb && { thumb: 1 }) })}`;
   const baseName = name => name.replace(/^.*\//, '').replace(/^\d+-/, '');
+
+  function lockLayout(lock, surface) {
+    if (['clock', 'corner', 'splash', 'field'].includes(lock?.layout)) return lock.layout;
+    if (lock?.position || lock?.offset || lock?.widgets) return 'theme';
+    if (typeof lock?.blur === 'boolean' || (surface && typeof surface === 'object' && Object.keys(surface).length)) return 'field';
+    return '';
+  }
+
+  // Like LockView, follow the 12- or 24-hour clock in the bar.
+  function lockTime(bar = {}) {
+    const sections = ['left', 'center_begin', 'center', 'center_end', 'right', 'tray'].filter(key => Array.isArray(bar[key]));
+    const widgets = sections.length ? sections.flatMap(key => bar[key]) : bar.widgets;
+    const vertical = ['left', 'right'].includes(bar.position);
+    for (const widget of Array.isArray(widgets) ? widgets : []) {
+      if ((widget?.id || widget) !== 'omarchy.clock') continue;
+      const format = String((vertical ? widget.vertical_format : widget.format) || 'HH:mm').replace(/'[^']*'?/g, '');
+      if (/h/i.test(format)) return /a/i.test(format) ? 'h:mm AP' : 'HH:mm';
+    }
+    return 'HH:mm';
+  }
+
+  function previewTime(format, day = false) {
+    return barTime(format, day ? 'MMMM d' : 'HH:mm');
+  }
+
+  // Only widgets with a choice of colors need a small copy of the wallpaper.
+  async function readShades(url) {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = 32 / Math.max(image.naturalWidth, image.naturalHeight);
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const ctx = new OffscreenCanvas(width, height).getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, width, height);
+    return ctx.getImageData(0, 0, width, height);
+  }
+
+  // Compare each ink with just the part behind this widget, as Util.standout does.
+  function standout(colors, { width, height, data }, box, area) {
+    const linear = n => n <= 10 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4;
+    const luminance = (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    const cell = Math.max(area.width / width, area.height / height);
+    if (!cell) return colors[0];
+    const cells = (start, size, length, count) => {
+      const edge = (start + (count * cell - length) / 2) / cell;
+      const first = Math.max(0, Math.min(count - 1, Math.floor(edge)));
+      return [first, Math.max(first + 1, Math.min(count, Math.ceil(edge + size / cell)))];
+    };
+    const [left, right] = cells(box.left - area.left, box.width, area.width, width);
+    const [top, bottom] = cells(box.top - area.top, box.height, area.height, height);
+    let sum = 0;
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+      const i = (y * width + x) * 4;
+      sum += luminance(data[i], data[i + 1], data[i + 2]);
+    }
+    const behind = sum / ((bottom - top) * (right - left)) + 0.05;
+    const contrast = hex => {
+      const [r, g, b, a = 255] = hex.match(/../g).map(channel => parseInt(channel, 16));
+      const ink = (luminance(r, g, b) + 0.05) * (a / 255) + behind * (1 - a / 255);
+      return Math.max(ink, behind) / Math.min(ink, behind);
+    };
+    return colors.reduce((best, next) => contrast(next) > contrast(best) ? next : best);
+  }
+
+  // Like Mark.qml, enlarge pixel art in whole steps and fit larger pictures
+  // in 960 by 600. The wordmark stands in for a missing or unfinished picture.
+  function drawMark(lock, src) {
+    const mark = lock.querySelector('.d-mark');
+    if (src === mark.dataset.src) return;
+    mark.dataset.src = src;
+    mark.replaceChildren();
+    mark.toggleAttribute('data-loading', !!src);
+    lock.style.removeProperty('--mark-height');
+    if (!src) return;
+    const image = new Image();
+    image.onerror = () => { if (mark.dataset.src === src) mark.removeAttribute('data-loading'); };
+    image.onload = () => {
+      if (mark.dataset.src !== src) return;
+      mark.removeAttribute('data-loading');
+      const { naturalWidth: w, naturalHeight: h } = image;
+      const pixelArt = w <= 320 && h <= 200;
+      const fit = Math.min(960 / w, 600 / h);
+      const scale = pixelArt ? Math.floor(fit) : Math.min(1, fit);
+      lock.style.setProperty('--mark-height', lockPx(h * scale));
+      if (pixelArt) image.style.imageRendering = 'pixelated';
+      mark.replaceChildren(image);
+    };
+    image.src = src;
+  }
+
+  // One 1920 by 1080 desktop, at whatever size the preview has.
+  const lockPx = n => `${n / 19.2}cqw`;
+  const lockFonts = new Map();
+  let fontId = 0;
+  function lockFont(src, fallback) {
+    if (!src) return fallback;
+    if (!lockFonts.has(src)) {
+      const face = new FontFace(`LockPreview${++fontId}`, `url("${src}")`);
+      document.fonts.add(face);
+      lockFonts.set(src, face);
+    }
+    return `${lockFonts.get(src).family}, ${fallback}`;
+  }
+
+  // Util.placed counts offsets inward from the named edge. Only the password
+  // field is kept on screen, with room below it for the fingerprint notice.
+  function place(el, { position, offset }, scale, field = false) {
+    const at = String(position);
+    const x = at.endsWith('left') ? 0 : at.endsWith('right') ? 1 : 0.5;
+    const y = at.startsWith('top') ? 0 : at.startsWith('bottom') ? 1 : 0.5;
+    const pos = (edge, index, extent) => Math.round(edge * extent + (Number(offset?.[index]) || 0) * scale * (edge === 1 ? -1 : 1));
+    if (field) {
+      el.style.left = lockPx(Math.max(0, Math.min(1920 - 381, pos(x, 0, 1920 - 381))));
+      el.style.top = lockPx(Math.max(0, Math.min(1080 - 67 - 64, pos(y, 1, 1080 - 67))));
+    } else {
+      el.style.left = lockPx(pos(x, 0, 1920));
+      el.style.top = lockPx(pos(y, 1, 1080));
+      el.style.translate = `${-x * 100}% ${-y * 100}%`;
+      el.style.textAlign = x === 0 ? 'left' : x === 1 ? 'right' : 'center';
+    }
+  }
+
+  function paintField(view, field, style, src) {
+    field.style.setProperty('--placeholder', style.placeholder ? cssColor(view, style.placeholder) : '');
+    const { frame_size: size = 12, frame_slice: slice = 12, frame_repeat: repeat = 12 } = style;
+    const side = slice * 2 + Number(repeat);
+    const frame = src && size >= 1 && size <= 16 && slice > 0 && repeat > 0 && Math.floor(side * size * 2 / slice) <= 1024;
+    field.classList.toggle('pictured', !!frame);
+    field.style.setProperty('--rim', frame ? lockPx(size) : '');
+    field.style.setProperty('--picture', frame ? `url("${src}") ${100 * slice / side}% round` : '');
+    const bevel = String(style.border_active).match(/^bevel\(([^()]+)\)$/)?.[1].split(/\s+/).map(value => colorHex(view, value));
+    const rings = [];
+    if (!frame && [2, 4].includes(bevel?.length) && bevel.every(Boolean)) {
+      for (let i = 0; i < bevel.length / 2; i++) {
+        const w = lockPx(i + 1);
+        rings.push(`inset ${w} ${w} #${bevel[i]}`, `inset -${w} -${w} #${bevel.at(-1 - i)}`);
+      }
+    }
+    field.classList.toggle('bevel', !!rings.length);
+    field.style.setProperty('--bevel', rings.join(', '));
+  }
+
+  function drawWidgets(view, lock, widgets, time, scale, wallpaper, assets) {
+    const layer = lock.querySelector('.d-widgets');
+    layer.replaceChildren();
+    if (!Array.isArray(widgets) || widgets.length > 64) return;
+    let shades;
+    widgets.forEach((entry, i) => {
+      const widget = typeof entry === 'string' ? { id: entry } : entry;
+      const id = widget?.id;
+      if (!['clock', 'date', 'picture'].includes(id)) return;
+      const fallback = id === 'clock' ? 96 : id === 'picture' ? 200 : 24;
+      const size = lockPx(Math.round(scale * (widget.size >= 8 && widget.size <= 800 ? widget.size : fallback)));
+      const el = document.createElement(id === 'picture' ? 'img' : 'div');
+      place(el, widget, scale);
+      if (id === 'picture') {
+        if (!assets[i]) return;
+        el.onerror = () => el.remove();
+        el.src = assets[i];
+        el.alt = '';
+        el.style.height = size;
+      } else {
+        el.textContent = previewTime(widget.format || (id === 'clock' ? time : ''), id === 'date');
+        el.style.fontSize = size;
+        el.style.fontFamily = lockFont(assets[i], 'var(--lock-font)');
+        const colors = [widget.color].flat().slice(0, 8).map(ink => colorHex(view, ink)).filter(Boolean);
+        if (colors.length) el.style.color = '#' + colors[0];
+        if (wallpaper && colors.length > 1) {
+          shades ??= readShades(wallpaper).catch(() => null);
+          Promise.all([shades, document.fonts.ready]).then(([sample]) => {
+            if (sample && el.isConnected) el.style.color = '#' + standout(colors, sample, el.getBoundingClientRect(), lock.getBoundingClientRect());
+          });
+        }
+      }
+      layer.append(el);
+    });
+  }
+
+  let lockKey = '';
+  function paintLock(view, layout, wallpaper) {
+    const { lock: spec = {}, shell = {}, bar } = view.settings;
+    const { font = {}, spacing = {}, lock: style = {} } = shell;
+    const assets = findTheme(activeItem).lockAssets[shownMode] || {};
+    const key = JSON.stringify([spec, style, font, spacing, bar, assets, view.palette, wallpaper]);
+    if (lockKey === key) return;
+    lockKey = key;
+    const lock = $('desk').querySelector('.d-lock');
+    lock.dataset.layout = layout;
+    lock.toggleAttribute('data-blank', !wallpaper);
+    lock.toggleAttribute('data-blur', spec.blur !== false);
+    const time = lockTime(bar);
+    lock.querySelector('.d-lock-clock div').textContent = previewTime(time);
+    drawMark(lock, assets.mark || '');
+
+    const sources = new Set(Object.values(assets));
+    for (const [src, face] of lockFonts) {
+      if (sources.has(src)) continue;
+      document.fonts.delete(face);
+      lockFonts.delete(src);
+    }
+    const family = typeof font.family === 'string' && /^[\p{L}\d][\p{L}\d ._+-]{0,99}$/u.test(font.family) ? `"${font.family}", var(--font)` : 'var(--font)';
+    lock.style.setProperty('--lock-font', lockFont(assets.font, family));
+    const base = Number(font.base_size) || 12;
+    const scale = (Number(spacing.scale) || 1) * (spacing.scale_with_font === false ? 1 : base / 12);
+    const heading = Number(font.heading) || Math.round(base * 1.333);
+    lock.style.setProperty('--field-size', lockPx(Math.round(heading * 1.125)));
+
+    const field = lock.querySelector('.d-field');
+    place(field, layout === 'theme' ? spec : {}, scale, true);
+    if (layout === 'splash') field.style.top = '';
+    paintField(view, field, style, assets.frame);
+    drawWidgets(view, lock, layout === 'theme' && spec.widgets, time, scale, wallpaper, assets);
+  }
+
+  let previewWallpaper = '';
+  function renderLock() {
+    const view = findTheme(activeItem)?.modes[shownMode];
+    if (!view) return;
+    const layout = lockLayout(view.settings.lock, view.settings.shell?.lock);
+    const current = $('desk').dataset.shows;
+    // The desktop cycles through the buttons in order. Only offer Lock
+    // after Wallpaper when this mode has a lock screen of its own.
+    const button = $('shows').querySelector('[data-shows="lock"]');
+    if (layout && !button) {
+      $('shows').querySelector('[data-shows="wallpaper"]').insertAdjacentHTML('afterend',
+        '<button data-shows="lock" title="Preview the lock screen">Lock</button>');
+    } else if (!layout) {
+      button?.remove();
+      if (current === 'lock') return show('windows');
+    }
+    if (layout && (current === 'lock' || current === 'wallpaper')) paintLock(view, layout, previewWallpaper);
+    else lockKey = '';
+  }
 
   function renderSwatches({ settings: { colors = {} } }) {
     const keys = Object.keys(colors).filter(key => /^[a-z0-9_]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key]));
@@ -577,20 +1461,257 @@
     }
   }
 
+  $('modes').insertAdjacentHTML('beforebegin', `
+    <div class="seg hidden" id="playback" role="group" aria-label="Wallpaper preview">
+      <button data-clip="intro" title="Play intro">▶ Intro</button>
+      <button data-clip="loop" title="Play loop">↻ Loop</button>
+      <button data-clip="video" title="Play video">▶ Video</button>
+    </div>`);
+
+  let playback = null;
+  function stopPlayback() {
+    if (!playback) return;
+    const { video, button, label, title } = playback;
+    playback = null;
+    video.pause();
+    video.remove();
+    video.removeAttribute('src');
+    video.load();
+    button.classList.remove('active');
+    button.textContent = label;
+    button.title = button.ariaLabel = title;
+  }
+
+  function playClip(button) {
+    const stopping = playback?.button === button;
+    stopPlayback();
+    if (stopping) return;
+
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.loop = button.dataset.clip === 'loop';
+    video.setAttribute('aria-hidden', 'true');
+    video.hidden = true;
+    video.onplaying = () => { video.hidden = false; };
+    video.onended = () => { if (playback?.video === video) stopPlayback(); };
+    const failed = () => {
+      if (playback?.video !== video) return;
+      stopPlayback();
+      showToast('Could not play this wallpaper in the browser');
+    };
+    video.onerror = failed;
+    playback = { video, button, label: button.textContent, title: button.title };
+    button.classList.add('active');
+    button.textContent = video.loop ? '▧ Show still' : '■ Stop';
+    button.title = button.ariaLabel = video.loop ? 'Show still image' : 'Stop ' + button.dataset.clip;
+    $('desk').append(video);
+    video.src = button.dataset.url;
+    video.play().catch(failed);
+  }
+
+  function renderPlayback(image, picked) {
+    const controls = $('playback');
+    let visible = false;
+    for (const button of controls.children) {
+      const kind = button.dataset.clip;
+      const clip = image?.motion?.[kind];
+      const url = clip ? wallpaperUrl(image, picked) + '&mode=' + shownMode + '&clip=' + kind + '&cv=' + clip.v : '';
+      if (playback?.button === button && button.dataset.url !== url) stopPlayback();
+      button.dataset.url = url;
+      button.hidden = !clip;
+      button.ariaLabel = button.title;
+      if (clip) visible = true;
+    }
+    controls.classList.toggle('hidden', !visible);
+  }
+
+  // Keep playing behind desktop windows and menus, never behind a full-screen view.
+  $('pin').addEventListener('click', e => {
+    const desktop = ['windows', 'menu', 'desktop', 'wallpaper'].includes($('desk').dataset.shows);
+    if (e.target.dataset.clip && e.target.dataset.url) {
+      if (!desktop) show('wallpaper');
+      playClip(e.target);
+    } else if (!desktop) stopPlayback();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlayback(); });
+  window.addEventListener('pagehide', stopPlayback);
+
+  // Keep the current picture until the next one can be drawn. Returning to
+  // the picture on screen also cancels a pending replacement.
+  let loadingWallpaper;
+  async function paintWallpaper(src) {
+    if (loadingWallpaper?.getAttribute('src') === src) return;
+    loadingWallpaper = null;
+    const desk = $('desk');
+    let url = src ? `url("${src}")` : '';
+    if (url === desk.style.backgroundImage) return;
+    if (url && desk.style.backgroundImage) {
+      const image = new Image();
+      loadingWallpaper = image;
+      image.src = src;
+      try { await image.decode(); } catch { url = ''; }
+      if (loadingWallpaper !== image) return;
+      loadingWallpaper = null;
+    }
+    desk.style.backgroundImage = url;
+  }
+
   function renderWallpapers(view) {
     const images = shownWallpaper?.picked ? view.wallpapers : view.candidates;
     const shown = images.find(i => i.name === shownWallpaper?.name) || view.wallpapers[0];
     const picked = view.wallpapers.includes(shown);
-    const url = shown ? `url("${wallpaperUrl(shown, picked)}")` : '';
-    if ($('desk').style.backgroundImage !== url) $('desk').style.backgroundImage = url;
+    previewWallpaper = shown ? wallpaperUrl(shown, picked) : '';
+    paintWallpaper(previewWallpaper);
+    renderPlayback(shown, picked);
     paintBar(view, shown, picked);
+    renderLock();
     const draw = (images, picked) => images.map((image, i) => `
       <div class="wall${image === shown ? ' on' : ''}" data-name="${esc(image.name)}">
-        <img src="${esc(wallpaperUrl(image, picked, true))}" alt="${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
+        <button class="preview" aria-pressed="${image === shown}">
+          <img src="${esc(wallpaperUrl(image, picked, true))}" alt="Preview ${picked ? 'wallpaper' : 'suggested wallpaper'} ${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
+        </button>
         ${picked ? `${i ? '<button class="key" data-do="first">Make first</button>' : ''}<button class="key" data-do="drop" title="Take out of the theme">×</button>` : '<button class="key" data-do="pick">+ Add</button>'}
       </div>`).join('');
+    const focused = document.querySelector('.wall .preview:focus')?.parentElement;
+    const group = focused?.parentElement;
+    const tile = focused?.getBoundingClientRect();
+    const strip = group?.parentElement.getBoundingClientRect();
+    const visible = focused?.querySelector(':focus-visible') && tile.left >= strip.left - 1 && tile.right <= strip.right + 1;
     $('wallpapers').innerHTML = draw(view.wallpapers, true) || '<span class="dim">None yet</span>';
     $('candidates').innerHTML = draw(view.candidates, false);
+    if (group) {
+      const name = CSS.escape(focused.dataset.name);
+      const preview = group.querySelector(`[data-name="${name}"] .preview`);
+      if (!preview) return;
+      restoringWallpaperFocus = true;
+      try {
+        preview.focus({ preventScroll: true });
+      } finally {
+        restoringWallpaperFocus = false;
+      }
+      // A suggestion can sort ahead of the focused image. Follow it within the strip only if it was in view.
+      if (visible) preview.scrollIntoView({ container: 'nearest', block: 'nearest', inline: 'nearest' });
+    }
+  }
+
+  // Omarchy sets these four leaves explicitly in default/hypr/looknfeel.lua.
+  // Changing their parents (windows or fade) doesn't override them.
+  function windowEffects(animations) {
+    if (!animations) return;
+    const defaults = {
+      windowsIn: { speed: 3.28, curve: 'easeOutQuint', style: 'popin 87%' },
+      windowsOut: { speed: 1.19, curve: 'linear', style: 'popin 87%' },
+      fadeIn: { speed: 1.38, curve: 'almostLinear' },
+      fadeOut: { speed: 1.17, curve: 'almostLinear' },
+    };
+    if (!Object.keys(defaults).some(name => Object.hasOwn(animations, name))) return;
+    const curves = {
+      default: [0, 0.75, 0.15, 1], easeOutQuint: [0.23, 1, 0.32, 1], easeInOutCubic: [0.65, 0.05, 0.36, 1],
+      linear: [0, 0, 1, 1], almostLinear: [0.5, 0.5, 0.75, 1], quick: [0.15, 0, 0.1, 1],
+    };
+    const effects = {};
+    for (const [name, fallback] of Object.entries(defaults)) {
+      const value = animations[name] ?? fallback;
+      if (value === false) {
+        effects[name] = { duration: 0 };
+        continue;
+      }
+      // The agent may be halfway through an edit. Never pass unchecked CSS to animate().
+      const { speed, curve, style } = value;
+      const points = typeof curve === 'string' ? curves[curve] : curve;
+      if (!Number.isFinite(speed) || speed < 0.1 || speed > 100) return;
+      if (style !== undefined && (typeof style !== 'string' || !name.startsWith('windows') || !/^(?:slide(?:vert|fade)?(?: (?:left|right|top|bottom))?|popin(?: \d{1,3}%)?)$/.test(style))) return;
+      if (!Array.isArray(points) || points.length !== 4 || !points.every(n => Number.isFinite(n) && Math.abs(n) <= 2)) return;
+      // CSS requires both x coordinates to be between 0 and 1.
+      if ([points[0], points[2]].some(n => n < 0 || n > 1)) return;
+      effects[name] = { duration: speed * 100, easing: `cubic-bezier(${points})`, style };
+    }
+    // Closing motion lasts only until the fade ends. Without either fade,
+    // the opening must actually move the window to have anything to show.
+    const { windowsIn, fadeIn, fadeOut } = effects;
+    if (fadeIn.duration || fadeOut.duration) return effects;
+    const fullSize = windowsIn.style?.startsWith('popin ') && parseInt(windowsIn.style.split(' ')[1]) >= 100;
+    if (windowsIn.duration && !fullSize) return effects;
+  }
+
+  function closedWindow(el, { duration, style = '' }) {
+    if (!duration) return 'none';
+    const [kind, arg] = style.split(' ');
+    const { offsetTop: y, offsetLeft: x, offsetWidth: w, offsetHeight: h } = el;
+    // Hyprland only slides windows for "slide". A pop-in starts at least five
+    // logical pixels wide and tall, at the same scale as the desktop's gaps.
+    if (kind !== 'slide') {
+      const min = el.offsetParent.clientWidth * 0.003;
+      const size = Math.min(100, parseInt(arg) || 0) / 100;
+      return `scale(${Math.max(min / w, size)}, ${Math.max(min / h, size)})`;
+    }
+    const bottom = el.offsetParent.clientHeight - y;
+    const edges = { bottom: bottom - h / 2, left: x + w / 2, right: el.offsetParent.clientWidth - x - w / 2, top: y + h / 2 };
+    const side = arg || Object.keys(edges).sort((a, b) => edges[a] - edges[b])[0];
+    if (side === 'left' || side === 'right') return `translateX(${side === 'left' ? -100 : 100}%)`;
+    return `translateY(${side === 'bottom' ? bottom : -y - h}px)`;
+  }
+
+  const replay = $('replay-windows');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let effects, replayKey, playing = null;
+  function stopReplay(restoreView = true) {
+    if (playing) {
+      const { animations, view } = playing;
+      playing = null;
+      animations.forEach(animation => animation.cancel());
+      if (restoreView && $('desk').dataset.shows !== view) show(view);
+    }
+    replay.textContent = '▶ Replay';
+    replay.disabled = reducedMotion.matches;
+    replay.title = replay.ariaLabel = replay.disabled ? 'Window animations are turned off' : 'Replay window animations';
+  }
+
+  // Load only on demand. A theme or palette can change while its sheet is being drawn.
+  let iconKey;
+  async function renderIcons() {
+    const theme = findTheme(activeItem);
+    const view = theme?.modes[shownMode];
+    const set = view?.settings.icons?.name;
+    const apps = theme?.icons || (typeof set === 'string' && set.trim() && set.trim().toLowerCase() !== 'original');
+    const name = view?.settings.cursors?.name;
+    const cursors = theme?.cursors || (typeof name === 'string' && name.trim());
+    let button = $('shows').querySelector('[data-shows="icons"]');
+    if (apps || cursors) {
+      if (!button) {
+        button = document.createElement('button');
+        button.dataset.shows = 'icons';
+        $('shows').insertBefore(button, $('shows').querySelector('[data-shows=unlock], [data-shows=shutdown]') || $('show-saver'));
+      }
+      button.textContent = apps && cursors ? 'Icons & cursors' : apps ? 'Icons' : 'Cursors';
+    } else {
+      button?.remove();
+      if ($('desk').dataset.shows === 'icons') show('wallpaper');
+    }
+
+    const key = $('desk').dataset.shows === 'icons' ? JSON.stringify([activeItem, shownMode, view.settings.colors, view.settings.icons, theme.icons, cursors]) : '';
+    if (key && key === iconKey) return;
+    iconKey = key;
+    $('icon-preview')?.remove();
+    if (!key) return;
+
+    const sheet = document.createElement('div');
+    sheet.id = 'icon-preview';
+    sheet.role = 'status';
+    sheet.textContent = 'Drawing icons…';
+    $('desk').append(sheet);
+    const result = await api('POST', '/api/theme/icons', { theme: activeItem, mode: shownMode }).catch(() => null);
+    if (!sheet.isConnected) return;
+    const labels = { folio: 'Files', 'omarchy-terminal': 'Terminal', 'omarchy-browser': 'Browser',
+      'omarchy-agent': 'Agent', omacalc: 'Calculator', omawrite: 'Write', cliamp: 'Music', btop: 'Monitor' };
+    const icons = result?.apps.filter(app => app.image).map(({ name, image }) => {
+      const label = Object.hasOwn(labels, name) ? labels[name] : name;
+      return `<figure><img src="data:image/png;base64,${image}" alt=""><figcaption title="${esc(name)}">${esc(label)}</figcaption></figure>`;
+    }).join('');
+    const pointers = result?.cursors && `<img src="data:image/png;base64,${result.cursors}" alt="Mouse cursors">`;
+    sheet.innerHTML = (apps ? `<div>${icons || 'Cannot preview these icons'}</div>` : '')
+      + (cursors ? pointers || 'Cannot preview these cursors' : '');
   }
 
   function renderLooks(theme, view) {
@@ -624,12 +1745,13 @@
     ['Terminals', (_theme, has) => has('terminal'), 'see-through terminals'],
     ['Menu', (_theme, has) => has('shell.menu'), 'a look of its own for the menu'],
     ['Panels and notifications', (_theme, has) => has('shell.popups') || has('shell.notifications'), 'a look of its own for panels, notifications and tooltips'],
-    ['Lock screen', (_theme, has) => has('shell.lock') || has('shell.polkit'), 'a look of its own for the lock screen and password prompt'],
+    ['Lock screen', (_theme, has) => lockLayout(has('lock'), has('shell.lock')) || has('shell.polkit'), 'a look of its own for the lock screen and password prompt'],
     ['Bar', (_theme, has) => has('bar'), 'a bar arranged to suit it'],
-    ['Desktop icons', (_theme, has) => has('desktop'), 'icons on the desktop'],
+    ['Desktop icons', (_theme, has) => has('desktop.icons') || has('desktop.list') || has('desktop.side'), 'icons on the desktop'],
+    ['Desktop widgets', (_theme, has) => has('desktop.widgets')?.length, 'a desktop clock, date and a widget showing the playing track and artist'],
     ['Cursors', (theme, has) => theme.cursors || has('cursors'), 'a mouse cursor set'],
     ['Logo in About', (_theme, has) => has('branding.about'), 'a logo for About'],
-    ['Screensaver', (_theme, has) => has('branding.screensaver'), 'a logo for the screensaver'],
+    ['Screensaver logo', (_theme, has) => has('branding.screensaver'), 'a logo for the screensaver'],
     ['Keyboard lights', (_theme, has) => has('keyboard'), 'a color for the keyboard lights'],
   ];
 
@@ -643,10 +1765,196 @@
     $('elements-section').classList.toggle('hidden', !missing.length);
   }
 
+  // Keep a movie or a GPU context only while the screensaver is on screen.
+  const preview = $('saver-preview');
+  let showingSaver, saverController;
+  async function renderSaver() {
+    const scene = findTheme(activeItem)?.saver;
+    const selected = $('desk').dataset.shows === 'screensaver';
+    $('show-saver').classList.toggle('hidden', !scene);
+    if (selected && !scene) return show('windows');
+    const url = selected && !document.hidden
+      ? `/theme-saver?${new URLSearchParams({ theme: activeItem, v: scene.v })}` : '';
+    if (showingSaver === url) return;
+    showingSaver = url;
+    saverController?.abort();
+    preview.textContent = url ? 'Loading…' : '';
+    if (!url) return;
+    saverController = new AbortController();
+    const { signal } = saverController;
+    const failed = message => {
+      if (signal.aborted) return;
+      saverController.abort();
+      preview.textContent = message;
+    };
+    try {
+      if (scene.kind !== 'frag') {
+        const video = document.createElement('video');
+        video.playsInline = video.loop = video.muted = true;
+        video.onerror = () => failed('This video could not be played in Studio.');
+        signal.addEventListener('abort', () => {
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        }, { once: true });
+        video.src = url;
+        await video.play();
+        if (!signal.aborted) preview.replaceChildren(video);
+      } else {
+        const response = await fetch(url, { signal });
+        if (!response.ok) throw new Error('Missing screensaver');
+        const shader = await response.json();
+        if (shader.unsupported) return failed('Studio can preview only shaders shipped with Omarchy.');
+        const missingImage = index => failed(`Screensaver image${index} is missing or unreadable.`);
+        if (shader.missingImage) return missingImage(shader.missingImage);
+        const { drawShader } = await import('/theme-shader.js');
+        if (signal.aborted) return;
+        const canvas = document.createElement('canvas');
+        canvas.addEventListener('webglcontextlost', () => failed('WebGL is unavailable.'), { signal });
+        await drawShader(canvas, shader, signal, missingImage);
+        if (!signal.aborted) preview.replaceChildren(canvas);
+      }
+    } catch {
+      failed(scene.kind === 'frag' ? 'This preview needs WebGL 2 and a supported shader.' : 'This video could not be played in Studio.');
+    }
+  }
+  document.addEventListener('visibilitychange', renderSaver);
+
+  function setPressed(button, pressed) {
+    button.classList.toggle('active', pressed);
+    button.setAttribute('aria-pressed', pressed);
+  }
+
+  function renderPreviewSelection() {
+    for (const button of $('shows').children) setPressed(button, button.dataset.shows === $('desk').dataset.shows);
+  }
+
   function renderModes(theme) {
     $('modes').classList.toggle('hidden', Object.keys(theme.modes).length < 2);
-    for (const button of $('modes').children) button.classList.toggle('active', button.dataset.view === shownMode);
+    for (const button of $('modes').children) setPressed(button, button.dataset.view === shownMode);
+
+    const { hyprland } = theme.modes[shownMode].settings;
+    effects = windowEffects(hyprland?.animations);
+    const key = JSON.stringify([activeItem, shownMode, shownWallpaper, hyprland?.layout, effects]);
+    if (key !== replayKey) stopReplay();
+    replayKey = key;
+    replay.classList.toggle('hidden', !effects);
   }
+
+  // Restore the original desktop before a new preview reads the current view.
+  $('theme-stage').addEventListener('click', e => {
+    if (playing && e.target !== replay && e.target.closest('.wall, #pin button')) stopReplay();
+  }, true);
+
+  replay.addEventListener('click', async () => {
+    if (playing) return stopReplay();
+    if (!effects || replay.disabled) return;
+    const desk = $('desk');
+    const run = playing = { view: desk.dataset.shows, animations: [] };
+    replay.textContent = '■ Stop';
+    replay.title = replay.ariaLabel = 'Stop window replay';
+    const status = await api('GET', '/api/animations').catch(() => null);
+    if (playing !== run) return;
+    if (!status?.enabled) {
+      showToast(status ? 'Animations are turned off' : 'Could not check the animation setting');
+      return stopReplay();
+    }
+    show('windows', true);
+    const el = desk.querySelector(desk.dataset.layout === 'scrolling' ? '.d-btop' : '.d-folio');
+    const { windowsIn, windowsOut, fadeIn, fadeOut } = effects;
+    const opacity = getComputedStyle(el).opacity;
+    // Hold a short move through a longer fade. Hyprland removes the window
+    // when it has faded out. Leave a beat, then open it.
+    const endDelay = Math.min(0, fadeOut.duration - windowsOut.duration);
+    const delay = fadeOut.duration + 120;
+    run.animations.push(
+      el.animate({ transform: ['none', closedWindow(el, windowsOut)] }, { ...windowsOut, endDelay, fill: 'forwards' }),
+      el.animate({ opacity: [opacity, 0] }, { ...fadeOut, fill: 'forwards' }),
+      el.animate({ transform: [closedWindow(el, windowsIn), 'none'] }, { ...windowsIn, delay, fill: 'forwards' }),
+      el.animate({ opacity: [0, opacity] }, { ...fadeIn, delay, fill: 'forwards' }),
+    );
+    const done = () => { if (playing === run) stopReplay(); };
+    Promise.all(run.animations.map(animation => animation.finished)).then(done, done);
+  });
+  reducedMotion.addEventListener('change', stopReplay);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopReplay(); });
+  window.addEventListener('pagehide', stopReplay);
+
+  let splashKey, splashTimer;
+
+  function renderSplashes(theme) {
+    for (const [kind, label] of [['unlock', 'Boot'], ['shutdown', 'Shutdown']]) {
+      const button = $('shows').querySelector(`[data-shows="${kind}"]`);
+      if (!theme?.splash?.[kind].length) {
+        if ($('desk').dataset.shows === kind) show('wallpaper');
+        button?.remove();
+      } else if (!button) {
+        const next = kind === 'unlock' && $('shows').querySelector('[data-shows="shutdown"]');
+        const entry = document.createElement('button');
+        entry.dataset.shows = kind;
+        entry.textContent = label;
+        $('shows').insertBefore(entry, next || $('show-saver'));
+      }
+    }
+    paintSplash();
+  }
+
+  // Only the selected screen loads pictures. Keep the still until the whole
+  // animation is ready, including while an agent replaces individual frames.
+  async function paintSplash(recheck = false) {
+    const kind = $('desk').dataset.shows;
+    const frames = findTheme(activeItem)?.splash?.[kind];
+    const key = frames?.length && !document.hidden ? JSON.stringify([activeItem, frames]) : '';
+    if (key === splashKey && (!recheck || !key || frames.length === 1)) return;
+    const previous = key === splashKey && $('splash-picture')?.firstElementChild;
+    splashKey = key;
+    clearInterval(splashTimer);
+    $('splash-picture')?.remove();
+    if (!key) return;
+
+    const screen = document.createElement('div');
+    screen.id = 'splash-picture';
+    if (previous) screen.append(previous);
+    $('desk').append(screen);
+    const images = [];
+    let width, height;
+    try {
+      for (const frame of frames) {
+        if (!screen.isConnected) return;
+        const image = new Image();
+        image.alt = kind === 'unlock' ? 'Drive unlock artwork' : 'Shutdown artwork';
+        image.src = `/splash-preview?${new URLSearchParams({ theme: activeItem, ...frame })}`;
+        await image.decode();
+        if (!screen.isConnected) return;
+        if (!images.length) {
+          width = image.naturalWidth;
+          height = image.naturalHeight;
+        }
+        if (image.naturalWidth !== width || image.naturalHeight !== height) return;
+        // Mark.qml enlarges small pixel art in whole steps.
+        const fit = Math.min(960 / width, (kind === 'unlock' ? 600 : 540) / height);
+        const pixel = width <= 320 && height <= 200;
+        image.style.width = `${width * (pixel ? Math.floor(fit) : Math.min(1, fit)) * 0.06}cqw`;
+        if (pixel) image.style.imageRendering = 'pixelated';
+        images.push(image);
+        if (images.length === 1) {
+          screen.replaceChildren(image);
+          if (frames.length === 1 || reducedMotion.matches || width * height * frames.length > 8 * 1024 * 1024) return;
+          if (!(await api('GET', '/api/animations')).enabled) return;
+        }
+      }
+    } catch {
+      if (!images.length) screen.textContent = 'Could not load the splash picture';
+      return;
+    }
+    let index = 0;
+    splashTimer = setInterval(() => {
+      index = (index + 1) % images.length;
+      screen.replaceChildren(images[index]);
+    }, 140);
+  }
+  reducedMotion.addEventListener('change', () => paintSplash(true));
+  document.addEventListener('visibilitychange', () => paintSplash());
 
   function renderProblems() {
     const running = chatOf(activeItem).running;
@@ -671,6 +1979,7 @@
 
   function update() {
     const theme = findTheme(activeItem);
+    if (!theme) stopReplay();
     const running = Boolean(activeItem && chatOf(activeItem).running);
     if (theme && !theme.modes[shownMode]) shownMode = theme.mode;
     const applied = theme?.applied === shownMode;
@@ -685,6 +1994,8 @@
     $('new-wait').classList.toggle('hidden', !running);
     $('theme-stage').classList.toggle('hidden', !theme);
     $('theme-stage').classList.toggle('locked', running);
+    renderSaver();
+    renderIcons();
     colorsHint();
     $('composer-path').textContent = `~/.config/omarchy/themes/${theme ? activeItem : '<new>'}`;
     if (theme) {
@@ -695,12 +2006,20 @@
       renderLooks(theme, view);
       renderElements(theme, view);
       renderWallpapers(view);
+      renderDesktop(view);
+      renderDesktopIcons(view);
       renderProblems();
+    } else {
+      stopPlayback();
     }
+    renderSplashes(theme);
+    renderPreviewSelection();
     updateDeck();
   }
 
   function openTheme(key) {
+    paintWallpaper('');
+    if ($('desk').dataset.shows === 'screensaver') show('windows');
     activeItem = findTheme(key) ? key : '__new__';
     shownMode = '';
     shownWallpaper = null;
@@ -719,8 +2038,13 @@
       if (made && activeItem === '__new__') return openTheme(made);
       if (activeItem !== '__new__' && !findTheme(activeItem)) return openTheme('__new__');
       update();
+    } else if (ev.type === 'animations') {
+      paintSplash(true);
     } else if (ev.type === 'reload') {
-      if (ev.theme === activeItem) checkSoon();
+      if (ev.theme === activeItem) {
+        iconKey = undefined;
+        checkSoon();
+      }
     } else if (ev.type === 'open') {
       THEMES = ev.themes;
       AGENTS = ev.agents;
@@ -753,6 +2077,8 @@
   $('swatches').addEventListener('input', e => {
     const { color } = e.target.dataset;
     $('desk').style.setProperty(`--t-${color}`, e.target.value);
+    widgetKey = null; // An unsuccessful edit restores the saved colors on the next update.
+    for (const paint of widgetInks) paint();
     e.target.nextElementSibling.style.background = e.target.value;
   });
   $('swatches').addEventListener('change', e => change('set', { key: `colors.${e.target.dataset.color}`, value: e.target.value }));
@@ -776,22 +2102,40 @@
     update();
     checkSoon();
   });
-  function show(what) {
+  function show(what, replaying = false) {
+    if (playing && !replaying) stopReplay(false);
     $('desk').dataset.shows = what;
-    for (const button of $('shows').children) button.classList.toggle('active', button.dataset.shows === what);
+    renderLock();
+    renderIcons();
+    paintSplash();
+    renderPreviewSelection();
+    renderSaver();
   }
   $('shows').addEventListener('click', e => { if (e.target.dataset.shows) show(e.target.dataset.shows); });
-  $('desk').addEventListener('click', () => show(($('shows').querySelector('.active').nextElementSibling || $('shows').firstElementChild).dataset.shows));
+  // Leave motion opt-in when clicking through the desktop views.
+  $('desk').addEventListener('click', () => {
+    const next = $('shows').querySelector('.active').nextElementSibling;
+    show(next && next !== $('show-saver') ? next.dataset.shows : 'windows');
+  });
   // The name and value of the color under the pointer, where the hint is.
   $('swatches').addEventListener('pointerover', e => { if (e.target.dataset.color) $('colors-hint').textContent = `${e.target.dataset.color.replaceAll('_', ' ')} ${e.target.value}`; });
   $('swatches').addEventListener('pointerleave', colorsHint);
+  $('theme-stage').addEventListener('focusin', e => {
+    if (restoringWallpaperFocus || !e.target.matches('.wall :focus-visible')) return;
+    const wall = e.target.closest('.wall');
+    const pin = $('pin');
+    wall.style.scrollMarginTop = getComputedStyle(pin).position === 'sticky' ? `${pin.offsetHeight}px` : '';
+    wall.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
   $('theme-stage').addEventListener('click', async e => {
     const wall = e.target.closest('.wall');
     if (!wall) return;
     const action = e.target.dataset.do;
     const name = wall.dataset.name;
     if (!action) {
+      if (['screensaver', 'icons', 'unlock', 'shutdown'].includes($('desk').dataset.shows)) show('wallpaper');
       shownWallpaper = { name, picked: wall.parentElement === $('wallpapers') };
+      if ($('desk').matches('[data-shows="lock"]:has(.d-lock[data-layout="splash"])')) show('wallpaper');
       update();
       return;
     }
@@ -805,10 +2149,7 @@
   $('btn-fix').addEventListener('click', () => sendPrompt(`Fix these problems with the theme:\n${problems.map(p => `- ${p}`).join('\n')}`));
   $('scope').addEventListener('click', ({ target }) => {
     if (!target.dataset.hint) return;
-    for (const button of $('scope').children) {
-      button.classList.toggle('active', button === target);
-      button.setAttribute('aria-pressed', button === target);
-    }
+    for (const button of $('scope').children) setPressed(button, button === target);
     $('scope-hint').textContent = target.dataset.hint;
   });
   $('new-card').addEventListener('click', e => { if (e.target.dataset.idea) sendPrompt(e.target.dataset.idea); });

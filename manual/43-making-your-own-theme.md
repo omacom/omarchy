@@ -4,9 +4,11 @@ A theme is a folder in `~/.config/omarchy/themes`. Its heart is one file of colo
 
 There are three ways to make one:
 
-- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Switch it between windows, the menu and panels, and only the wallpaper, change any color or wallpaper yourself, and press _Apply theme_ when you like it. Choose _Full theme_ to get one with everything a theme can hold: light and dark, window corners, gaps and borders, animations, see-through terminals, menus, cursors, and logos. _Add to this theme_ adds what a theme lacks, so a simple one can grow later.
+- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Switch it between windows, the menu and panels, and only the wallpaper. If the theme has a lock screen of its own, choose _Lock_ below the desktop to preview it. Change any color or wallpaper yourself and press _Apply theme_ when you like it. Choose _Full theme_ to get one with everything a theme can hold: light and dark, window corners, gaps and borders, animations, see-through terminals, menus, cursors, and logos. _Add to this theme_ adds what a theme lacks, so a simple one can grow later.
 - **By hand.** Copy one of the existing themes as a base (look in `/usr/share/omarchy/themes`), then tweak to your delight.
 - **With Aether.** The included Aether application lets you create a new theme using a lovely GUI to play with colors and search for backgrounds. Start it from the apps grid on `Super + Alt + Space`.
+
+If the theme has a desktop clock, date or music widget, choose _Desktop_ below the preview in Theme Studio to see how it looks against each wallpaper. The time, date, track and artist are examples. Choose _Wallpaper_ to see the picture on its own.
 
 ### What colors.toml themes
 
@@ -28,6 +30,8 @@ If you're making a light mode theme, set `mode = "light"` at the top of your `co
 
 The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them, but a theme can: a `splash/unlock.png` takes the logo's place, and a `splash/shutdown.png` the shutdown screen's icon. Small images up to 320 by 200 pixels are treated as pixel art and enlarged in whole steps; larger images render smoothly at full resolution (up to 1920 by 1200 for unlock and 960 by 540 for shutdown). To make one move, add its next frames beside it as `unlock-2.png`, `unlock-3.png` and so on (or `shutdown-2.png`), up to 16 of the same size: the unlock picture plays while the drive unlocks, and the shutdown picture until the machine is off. An `unlock.png` or `preview-unlock.png` beside `colors.toml` isn't used. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
 
+In Theme Studio, choose _Boot_ or _Shutdown_ below the preview to see that screen’s artwork. Each button appears when the theme supplies its picture. You can watch the frames without applying the theme or restarting.
+
 ### Startup sound
 
 A theme can greet you with a sound when you log in. Add a `startup.mp3`, `startup.ogg` or `startup.wav` of about two seconds to the root of your theme; anything past two and a half seconds is cut off. Startup sounds are off until you turn them on under _Appearance > Sounds > Startup_, which also plays the current theme's sound so you can hear it. To hear it again, run `omarchy theme startup sound play`.
@@ -37,9 +41,11 @@ A theme can greet you with a sound when you log in. Add a `startup.mp3`, `startu
 A theme can go beyond colors and bring its own of each. They show while your theme is on, and what people had picked themselves comes back with the next one:
 
 - `icons/` holds app icons, laid out like [an icon set](39-themes.md). To use a set Omarchy already has, name it in `theme.toml` instead: `name = "Cutout"` under `[icons]`. With both, your icons go over that set.
-- `cursors/` holds mouse cursors, laid out like a cursor set.
-- `screensaver/` holds a `screensaver.mp4` that loops, or a `screensaver.frag` shader for the graphics card to draw.
+- `cursors/` holds mouse cursors, laid out like a cursor set. In Theme Studio, choose _Icons_, _Cursors_ or _Icons & cursors_ below the preview to see up to six app icons and a sample of the pointers in the selected mode. Animated pointers show their first frame.
+- `screensaver/` holds a looping movie (`screensaver.mp4` or `screensaver.webm`) or a `screensaver.frag` shader for the graphics card to draw. In Theme Studio, select _Screensaver_ below the desktop to watch it without applying the theme. Movies play silently. Studio can only preview shaders that ship with Omarchy.
 - `fonts/` holds fonts for the bar, menus and notifications. `family`, the font's name, and `file`, its file in the folder, pick one: under `[font]` in `shell.toml` for a theme with a `colors.toml`, or under `[shell.font]` for one with a `theme.toml`, which holds the whole theme and takes the place of `colors.toml`. The terminal keeps the font people picked, unless a `theme.toml` has a `font` under `[terminal]`.
+
+For a `theme.toml` in Theme Studio, choose _Windows_ to see the terminal font and picture frames. If your theme has titlebars, set _Layout_ to _Floating_ to see them. Choose _Menu_ to check the frames on the menu and panels.
 
 ### Theming apps Omarchy doesn't cover
 
@@ -83,7 +89,11 @@ Omarchy tells the two kinds apart by whether the theme has its own git repo insi
 
 ## One file for the whole theme
 
-A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' layout, gaps, corners, shadows, animations, titlebars and picture frames, the bar, menu and panels, the mouse cursors, and the logo in About. It can also arrange the bar, the dock and the icons on the desktop, and yours are back when you switch to another theme. Then only the pictures sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
+A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' layout, gaps, corners, shadows, animations, titlebars and picture frames, the bar, menu and panels, the mouse cursors, and the logo in About. It can also arrange the bar, the dock and the icons on the desktop, and yours are back when you switch to another theme. Then only the pictures sit beside it, and the older files are ignored.
+
+In Theme Studio, choose _Desktop_ below the preview to see the icons, a text listing or a dock outside the bar. The icons and pinned apps are examples. Choose _Wallpaper_ to see the picture on its own.
+
+A `theme.toml` can hold a light and a dark version of the theme too.
 
 ```toml
 [theme]
@@ -109,3 +119,5 @@ accent = "#2e7de9"
 ```
 
 Switch between them with `omarchy theme mode light` and `omarchy theme mode dark`. [Every setting is listed here](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
+
+If the theme customizes how windows open, close or fade, click _▶ Replay_ below the desktop in Theme Studio. One window closes and reopens so you can judge the timing before applying the theme. The preview approximates Hyprland’s animation.

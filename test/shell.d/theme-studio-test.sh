@@ -7,6 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 require_command node
 require_command magick
+require_command rsvg-convert
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -44,7 +45,7 @@ chmod +x "$test_tmp/bin/claude"
 # An Omarchy whose theme set only stages the theme, leaving this desktop alone,
 # and whose shell answers once told to.
 mkdir -p "$test_tmp/omarchy/bin"
-ln -s "$ROOT/default" "$ROOT/themes" "$test_tmp/omarchy/"
+ln -s "$ROOT/default" "$ROOT/themes" "$ROOT/icons" "$test_tmp/omarchy/"
 ln -s "$ROOT"/bin/* "$test_tmp/omarchy/bin/"
 rm "$test_tmp/omarchy/bin/omarchy-theme-set" "$test_tmp/omarchy/bin/omarchy-shell" "$test_tmp/omarchy/bin/omarchy-theme-bg-set"
 printf '#!/bin/bash\n[[ -e $HOME/shell-runs ]]\n' >"$test_tmp/omarchy/bin/omarchy-shell"
@@ -74,9 +75,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
+import vm from 'node:vm';
 
 const [, , root, themes, candidates] = process.argv;
 const theme = path.join(themes, 'tea-house');
+// Creating hypr also signals an animation change, so do it before Studio starts watching.
+const off = path.join(process.env.HOME, '.local/state/omarchy/toggles/hypr/no-animations.lua');
+fs.mkdirSync(path.dirname(off), { recursive: true });
 const server = spawn(process.execPath, [path.join(root, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'], {
   stdio: ['ignore', 'pipe', 'inherit'],
 });
@@ -108,13 +113,38 @@ async function until(check) {
 try {
   assert.equal((await change('set', { key: 'colors.accent', value: '#000000' })).status, 403, 'changes need the page session');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).status, 403);
+  assert.equal((await request('GET', '/theme-saver?theme=tea-house')).status, 403);
 
+  assert.equal((await request('GET', '/widget-font')).status, 403);
+  assert.equal((await request('GET', '/splash-preview?theme=tea-house&name=unlock.png')).status, 403);
   const page = await request('GET', ready.bootUrl.slice(ready.shellOrigin.length));
   assert.equal(page.status, 200);
   assert.ok(!page.text.includes('/*STUDIO_'), 'the shared style and script are filled in');
+  // Hold two image decodes and finish them in the opposite order.
+  const style = { backgroundImage: 'url("old")' }, pending = [];
+  const script = page.text.slice(page.text.indexOf('const wallpaperUrl ='), page.text.indexOf('function lockLayout('))
+    + page.text.slice(page.text.indexOf('let loadingWallpaper;'), page.text.indexOf('function windowEffects('));
+  const render = vm.runInNewContext(script + '\nrenderWallpapers', {
+    activeItem: 'tea-house', shownWallpaper: null, previewWallpaper: '', URLSearchParams, $: () => ({ style }), esc: s => s,
+    document: { querySelector: () => null }, paintBar() {}, renderPlayback() {}, renderLock() {},
+    Image: class {
+      getAttribute() { return this.src; }
+      decode() { return new Promise(resolve => pending.push(resolve)); }
+    },
+  });
+  render({ wallpapers: [{ name: 'lantern.jpg' }], candidates: [] });
+  assert.equal(style.backgroundImage, 'url("old")', 'the previous wallpaper stays until the next one decodes');
+  render({ wallpapers: [{ name: 'garden.jpg' }], candidates: [] });
+  pending[1]();
+  pending[0]();
+  await new Promise(setImmediate);
+  assert.match(style.backgroundImage, /garden\.jpg/, 'a late decode cannot replace a newer selection');
+
   headers.Cookie = page.cookie.split(';')[0];
   headers['X-Vibes-Token'] = page.text.match(/"token":"([0-9a-f]{64})"/)[1];
 
+  const alternate = path.join(theme, 'backgrounds/intros/2-garden.webm');
+  fs.writeFileSync(alternate, 'alternate');
   const [listed, ...others] = await state();
   assert.equal(others.length, 0, 'stock themes are not offered');
   assert.equal(listed.title, 'Tea House');
@@ -122,9 +152,48 @@ try {
   assert.deepEqual(listed.modes.dark.candidates.map(i => i.name), ['temple.jpg']);
   assert.equal(listed.applied, '');
 
+  // A colors.toml theme can replace just [lock] without changing its palette.
+  const lock = async () => (await state())[0].modes.dark.settings.shell?.lock;
+  const shell = path.join(theme, 'shell.toml');
+  const override = path.join(theme, 'shell.lock.toml');
+  fs.writeFileSync(shell, '[lock]\nplaceholder = "accent"\n[menu]\nplaceholder = "red"\n');
+  fs.writeFileSync(override, 'border-active = "#a9b1d6"\n');
+  assert.deepEqual(await lock(), { border_active: '#a9b1d6' });
+  fs.unlinkSync(override);
+  assert.deepEqual(await lock(), { placeholder: 'accent' });
+  fs.unlinkSync(shell);
+
+  // A style follows the clock when the dock takes the middle. Supplying a
+  // complete bar instead has to drop the sample widgets and their styles.
+  const bar = page.text.slice(page.text.indexOf('function barLayout('), page.text.indexOf('let barHtml ='));
+  const { barLayout, barTime, barContent } = vm.runInNewContext(bar + '\n({ barLayout, barTime, barContent })', { esc: String });
+  const widgets = [{ id: 'omarchy.clock', format: 'ddd h:mm AP' }, { id: 'omarchy.screen-title' }];
+  const styled = barLayout({ bar: { widgets }, dock: { position: 'bar' } });
+  assert.equal(barTime(styled.right.at(-1).format), 'Sun 9:14 PM');
+  assert.ok(!styled.right.some(item => item.id === 'omarchy.screen-title'));
+  const custom = barLayout({ bar: { widgets, left: ['omarchy.clock'] } });
+  assert.deepEqual([...custom.left, ...custom.center, ...custom.right], ['omarchy.clock']);
+
+  // The flex gap needs separate items even when both widgets only show text.
+  const adjacent = barContent({ bar: { left: [{ id: 'omarchy.screen-title', text: 'Demo' }, { id: 'omarchy.clock', format: 'HH:mm' }] } });
+  assert.deepEqual([...adjacent.matchAll(/>([^<>]+)</g)].map(match => match[1]), ['Demo', '21:14']);
+
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).text, 'lantern');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=../colors.toml&picked=1')).status, 404);
   assert.equal((await request('GET', '/wallpaper?theme=..&name=1-lantern.jpg&picked=1')).status, 404);
+
+  // Only a selected wallpaper's matching clip is playable, including browser seeks.
+  const clip = '/wallpaper?theme=tea-house&name=2-garden.jpg&picked=1&mode=dark&clip=intro';
+  assert.equal(listed.modes.dark.wallpapers[0].motion, undefined);
+  assert.equal(listed.modes.dark.wallpapers[1].motion.intro.name, 'intros/2-garden.mp4', 'the intro the desktop would play');
+  const part = await fetch(ready.shellOrigin + clip, { headers: { ...headers, Range: 'bytes=1-3' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 1-3/7');
+  assert.equal(await part.text(), 'pen');
+  assert.equal((await request('GET', clip.replace('2-garden', '1-lantern'))).status, 404);
+  assert.equal((await request('GET', clip.replace('intro', 'loop'))).status, 404);
+  assert.equal((await request('GET', clip.replace('dark', 'light'))).status, 404);
+  fs.unlinkSync(alternate);
 
   const before = colors();
   assert.equal((await change('set', { key: 'colors.accent', value: '#abcdef' })).status, 200);
@@ -165,6 +234,30 @@ try {
   assert.equal(colors(), before);
   assert.equal(fs.readFileSync(path.join(theme, '.git/HEAD'), 'utf8'), 'kept');
 
+  // A movie wins, and only an unchanged copy of a shipped shader may reach WebGL.
+  const saver = path.join(theme, 'screensaver');
+  fs.cpSync(path.join(root, 'themes/omac-os-9/screensaver'), saver, { recursive: true });
+  const saverUrl = async () => '/theme-saver?theme=tea-house&v=' + (await state())[0].saver.v;
+  assert.ok((await request('GET', await saverUrl())).json().source);
+  fs.unlinkSync(path.join(saver, 'image2.png'));
+  fs.symlinkSync(path.join(saver, 'image1.png'), path.join(saver, 'image2.png'));
+  assert.deepEqual((await request('GET', await saverUrl())).json(), { missingImage: 2 });
+  fs.appendFileSync(path.join(saver, 'screensaver.frag'), '\n// changed');
+  assert.deepEqual((await request('GET', await saverUrl())).json(), { unsupported: true });
+  fs.writeFileSync(path.join(saver, 'screensaver.webm'), 'a movie');
+  const movie = await saverUrl();
+  const movieRange = range => fetch(ready.shellOrigin + movie, { headers: { ...headers, Range: range } });
+  const tail = await movieRange('bytes=-5');
+  assert.equal(tail.status, 206);
+  assert.equal(tail.headers.get('content-range'), 'bytes 2-6/7');
+  assert.equal(await tail.text(), 'movie');
+  assert.equal((await movieRange('bytes=99-')).status, 416);
+  fs.renameSync(saver, saver + '-old');
+  fs.symlinkSync(saver + '-old', saver);
+  assert.equal((await request('GET', movie)).status, 404);
+  fs.unlinkSync(saver);
+  fs.rmSync(saver + '-old', { recursive: true });
+
   // A theme from a git repo may not lead to pictures elsewhere.
   const elsewhere = path.join(process.env.HOME, 'Pictures');
   fs.mkdirSync(elsewhere);
@@ -192,6 +285,36 @@ try {
   assert.equal((await change('apply')).status, 200);
   assert.equal((await state())[0].applied, 'dark');
 
+  // A disabled direction must not inherit the stock window movement.
+  const replay = page.text.slice(page.text.indexOf('function windowEffects('), page.text.indexOf('  const replay ='));
+  const { windowEffects, closedWindow } = vm.runInNewContext(replay + '\n({ windowEffects, closedWindow })');
+  const opening = { speed: 2.5, curve: [0.15, 0, 0.1, 1], style: 'slide top' };
+  const effects = windowEffects({ windowsIn: opening, windowsOut: false });
+  assert.equal(effects.windowsIn.duration, 250);
+  assert.equal(windowEffects({ windowsIn: false }).windowsIn.duration, 0);
+  const noFade = { fadeIn: false, fadeOut: false };
+  assert.equal(windowEffects({ ...noFade, windowsIn: false }), undefined, 'closing alone is invisible without a fade');
+  assert.equal(windowEffects({ ...noFade, windowsIn: { ...opening, style: 'popin 100%' } }), undefined);
+  assert.ok(windowEffects({ ...noFade, windowsIn: opening }), 'an opening slide needs no fade');
+  assert.equal(windowEffects({ windowsIn: { ...opening, curve: [-1, 0, 0.2, 1] } }), undefined);
+  assert.equal(effects.windowsOut.duration, 0);
+  assert.equal(closedWindow({}, effects.windowsOut), 'none');
+  assert.equal(closedWindow({ offsetTop: 80, offsetHeight: 250, offsetParent: { clientHeight: 600 } }, effects.windowsIn), 'translateY(-330px)');
+  assert.equal(windowEffects({ windows: opening }), undefined, 'only an explicit opening or closing overrides the defaults');
+
+  assert.equal((await request('GET', '/api/animations')).json().enabled, true);
+  // An open splash preview needs to hear about animation changes in both directions.
+  const animationEvents = await fetch(ready.shellOrigin + '/api/events', { headers, signal: AbortSignal.timeout(5000) });
+  const reader = animationEvents.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (const enabled of [false, true]) {
+    if (enabled) fs.unlinkSync(off);
+    else fs.writeFileSync(off, '');
+    let data = '';
+    await until(async () => (data += (await reader.read()).value).includes('"type":"animations"'));
+    assert.equal((await request('GET', '/api/animations')).json().enabled, enabled);
+  }
+  await reader.cancel();
+
   // Themes are named as installed ones can be, and drawn in the colors the desktop
   // gives them; videos and animations show as their first frame.
   const legacy = path.join(themes, 'my_theme.v2');
@@ -209,6 +332,21 @@ try {
   assert.ok(!problems.some(p => p.includes('1-waves.webp is bright')), 'only the first frame of an animation is measured');
   fs.rmSync(legacy, { recursive: true });
 
+  // Studio follows consecutive splash frames only, and rechecks a picture
+  // even if its folder was replaced after it was listed.
+  const splashDir = path.join(theme, 'splash');
+  fs.mkdirSync(splashDir);
+  for (const n of ['', '-2', '-4']) fs.copyFileSync(path.join(root, 'themes/omarchy-95/splash/unlock.png'), path.join(splashDir, `unlock${n}.png`));
+  const frames = (await state()).find(t => t.name === 'tea-house').splash.unlock;
+  assert.deepEqual(frames.map(f => f.name), ['unlock.png', 'unlock-2.png']);
+  const splashFrame = () => request('GET', `/splash-preview?${new URLSearchParams({ theme: 'tea-house', ...frames[1] })}`);
+  assert.equal((await splashFrame()).status, 200);
+  fs.renameSync(splashDir, splashDir + '-old');
+  fs.symlinkSync(splashDir + '-old', splashDir);
+  assert.equal((await splashFrame()).status, 404);
+  fs.unlinkSync(splashDir);
+  fs.rmSync(splashDir + '-old', { recursive: true });
+
   // A colors.toml can turn light, and can't name another folder as its mode.
   const plain = path.join(themes, 'plain');
   fs.mkdirSync(path.join(plain, 'backgrounds'), { recursive: true });
@@ -220,14 +358,68 @@ try {
   assert.deepEqual(Object.keys((await state()).find(t => t.name === 'plain').modes), ['dark']);
   fs.rmSync(plain, { recursive: true });
 
+  // A titlebar uses a different face of the same collection from the terminal.
+  const decorated = path.join(themes, 'decorated');
+  fs.mkdirSync(path.join(decorated, 'fonts'), { recursive: true });
+  fs.cpSync(path.join(root, 'themes/omadore-64/fonts/omadore.ttc'), path.join(decorated, 'fonts/faces.ttc'));
+  fs.mkdirSync(path.join(decorated, 'art'));
+  const frame = path.join(decorated, 'art/frame.svg');
+  fs.writeFileSync(frame, '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>');
+  fs.writeFileSync(path.join(decorated, 'theme.toml'), `[colors]
+background = "#101010"
+foreground = "#eeeeee"
+[terminal]
+font = "Omadore 80"
+[windows.titlebar]
+font = "Omadore 64"
+buttons = [{ action = "close", image = "art/frame.svg", size = 14 }]
+[windows.frame]
+image = "art/frame.svg"
+[shell.popups]
+frame_image = "art/frame.svg"
+frame_size = 14
+frame_slice = 28
+frame_repeat = 56
+`);
+  const parts = async () => (await state()).find(t => t.name === 'decorated')?.windowAssets.dark;
+  await until(parts);
+  const assets = await parts();
+  const assetData = async url => {
+    const response = await fetch(ready.shellOrigin + url, { headers });
+    assert.equal(response.status, 200);
+    return Buffer.from(await response.arrayBuffer());
+  };
+  assert.notEqual((await assetData(assets.titleFont)).readUInt32BE(12), (await assetData(assets.terminalFont)).readUInt32BE(12));
+  // Reusing an SVG for a button must not force it to render at full frame size.
+  assert.ok((await assetData(assets.button0)).readUInt32BE(16) <= 128, 'a titlebar button needs at most twice its 64 pixel limit');
+  assert.equal((await assetData(assets.popups)).readUInt32BE(16), 112, 'the panel frame uses the same tile size as the shell');
+  assert.equal((await fetch(ready.shellOrigin + assets.frame)).status, 403);
+  assert.equal((await request('GET', assets.frame)).status, 200);
+  assert.equal((await request('GET', assets.frame.replace('mode=dark', 'mode=light'))).status, 404);
+  fs.appendFileSync(frame, '\n');
+  assert.equal((await request('GET', assets.frame)).status, 404, 'old artwork expires');
+  const fresh = await parts();
+  fs.renameSync(path.dirname(frame), path.join(decorated, 'old'));
+  fs.symlinkSync('old', path.dirname(frame));
+  assert.equal((await request('GET', fresh.frame)).status, 404, 'a parent folder cannot be a link');
+  fs.rmSync(decorated, { recursive: true });
+
   // A full theme: both modes, each with its wallpapers, and settings that change
   // where the file has them, comments and all.
   const full = path.join(themes, 'full');
   for (const dir of ['', 'light', 'dark']) fs.mkdirSync(path.join(full, 'backgrounds', dir), { recursive: true });
   for (const file of ['light/1-day.jpg', 'dark/1-night.jpg', '2-both.jpg']) fs.writeFileSync(path.join(full, 'backgrounds', file), file);
-  execFileSync('magick', ['-size', '1920x1080', 'gradient:', path.join(full, 'backgrounds/2-both.jpg')]);
+  // Only the bottom 128 pixels are white. A 160 px bar spans both colors.
+  execFileSync('magick', ['-size', '1280x592', 'xc:black', '-size', '1280x128', 'xc:white', '-append', path.join(full, 'backgrounds/2-both.jpg')]);
   const toml = `[theme]
 mode = "dark"
+
+[icons]
+name = "Cutout"
+main = "foreground"
+
+[cursors]
+name = " Kite "
 
 [hyprland]
 gaps_out = [10, 20, 10, 20] # wide
@@ -237,6 +429,13 @@ shadow = { enabled = true }
 background = "#101010"
 foreground = "#eeeeee"
 accent = "#3366cc" # the lake
+
+[dark.bar]
+position = "bottom"
+
+[dark.shell]
+font.base_size = 24
+bar.size_horizontal = 80
 
 [light.colors]
 background = "#fafafa"
@@ -251,10 +450,33 @@ opacity = 0.9
   const set = (mode, key, value) => request('POST', '/api/theme/set', { theme: 'full', mode, key, value });
   const saved = () => fs.readFileSync(path.join(full, 'theme.toml'), 'utf8');
   await until(fullTheme);
+  // A theme can draw over a named icon set. Templates and cursors must
+  // follow the previewed mode without touching the installed set.
+  const icons = path.join(full, 'icons');
+  fs.mkdirSync(icons);
+  fs.writeFileSync(path.join(icons, 'folio.svg.tpl'), '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="{{ icon_main }}"/></svg>');
+  const sheet = async mode => (await request('POST', '/api/theme/icons', { theme: 'full', mode })).json();
+  const corner = png => execFileSync('magick', ['png:-', '-format', '%[hex:p{0,0}]', 'info:'],
+    { input: Buffer.from(png, 'base64'), encoding: 'utf8' }).slice(0, 6);
+  for (const [mode, color, paper] of [['dark', 'EEEEEE', '101010'], ['light', '222222', 'FAFAFA']]) {
+    const { apps, cursors } = await sheet(mode);
+    assert.equal(corner(apps.find(app => app.name === 'folio').image), color);
+    assert.ok(apps.some(app => app.name === 'omarchy-terminal' && app.image));
+    assert.equal(corner(cursors), paper);
+  }
+  assert.ok(!fs.existsSync(path.join(full, 'icons/folio.svg')));
+  fs.symlinkSync(path.join(root, 'themes/omarchy-95/icons/folio.svg'), path.join(icons, 'linked.svg'));
+  assert.ok(!(await sheet('light')).apps.some(app => app.name === 'linked'));
+  fs.rmSync(icons, { recursive: true });
+
   const { mode, modes } = await fullTheme();
   assert.equal(mode, 'dark');
   assert.deepEqual(modes.light.wallpapers.map(i => i.name), ['light/1-day.jpg', '2-both.jpg'], 'a mode shows its own wallpapers and the shared ones');
   assert.deepEqual([modes.dark.palette.background, modes.light.palette.background], ['#101010', '#fafafa']);
+  assert.equal(modes.dark.bar.size, 160, 'the bottom bar scales with the font');
+  const barText = async mode => (await change('bar', { theme: 'full', mode, name: '2-both.jpg', picked: true })).json().text;
+  assert.equal(await barText('dark'), 'mist', 'the bottom bar samples its full scaled height');
+  assert.equal(await barText('light'), '#fafafa', 'the light mode bar uses light text on the black top edge');
   assert.equal((await set('dark', 'colors.accent', '#abcdef')).status, 200);
   assert.equal((await set('light', 'hyprland.gaps_out', 14)).status, 200);
   assert.equal((await set('light', 'terminal.opacity', 0.8)).status, 200);
@@ -270,6 +492,29 @@ blur = true
   await request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action: 'first', name: '2-both.jpg' });
   assert.deepEqual((await fullTheme()).modes.light.wallpapers.map(i => i.name), ['1-both.jpg', 'light/2-day.jpg']);
   assert.ok((await request('POST', '/api/theme/check', { theme: 'full', mode: 'light' })).json().problems.some(p => p.includes('2-day.jpg')), 'the mode shown is checked');
+
+  // A font belongs to one mode's widgets, and a theme can replace it while Studio is open.
+  const fonts = path.join(full, 'fonts');
+  fs.mkdirSync(fonts);
+  const face = path.join(fonts, 'Clock.ttf');
+  fs.writeFileSync(face, 'clock face');
+  fs.writeFileSync(path.join(full, 'theme.toml'), unchanged + '\n[dark.desktop]\nwidgets = [{ id = "clock", font = "Clock.ttf" }, { id = "date", font = "Clock.ttf" }]\n');
+  const { widgetFonts } = await fullTheme();
+  assert.equal(widgetFonts.light, undefined);
+  const fontUrl = widgetFonts.dark[0];
+  assert.equal(widgetFonts.dark[1], fontUrl);
+  assert.equal((await request('GET', fontUrl)).text, 'clock face');
+  assert.equal((await request('GET', fontUrl.replace('mode=dark', 'mode=light'))).status, 404);
+  fs.renameSync(fonts, fonts + '.old');
+  fs.symlinkSync(fonts + '.old', fonts);
+  assert.equal((await request('GET', fontUrl)).status, 404, 'a linked fonts folder cannot serve files');
+  fs.unlinkSync(fonts);
+  fs.renameSync(fonts + '.old', fonts);
+  fs.writeFileSync(face, 'new clock face');
+  assert.equal((await request('GET', fontUrl)).status, 404, 'old URLs never return a replacement font');
+  assert.equal((await request('GET', (await fullTheme()).widgetFonts.dark[0])).text, 'new clock face');
+  fs.writeFileSync(path.join(full, 'theme.toml'), unchanged);
+
   // Put back among the candidates, a wallpaper leaves others of its name alone.
   const dropped = path.join(process.env.HOME, '.cache/omarchy/theme-studio/candidates/full');
   fs.mkdirSync(dropped, { recursive: true });
@@ -339,6 +584,22 @@ blur = true
   assert.equal(fs.readFileSync(intro('1-shore'), 'utf8'), '2-shore');
   const shore = (await wallpaper('pick', 'shore.jpg')).json().name;
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/intros', path.parse(shore).name + '.mp4'), 'utf8'), '1-shore');
+
+  // Only the mode that draws the unlock picture may load it. A link swapped
+  // in after the preview was drawn must not turn it into a file reader.
+  fs.appendFileSync(path.join(full, 'theme.toml'), '\n[dark.lock]\nlayout = "splash"\n');
+  const splash = path.join(full, 'splash');
+  fs.mkdirSync(splash);
+  execFileSync('magick', ['-size', '16x16', 'xc:red', path.join(splash, 'unlock.png')]);
+  const mark = (await fullTheme()).lockAssets.dark?.mark;
+  assert.ok(mark, 'a lock screen has its own unlock picture');
+  const image = await fetch(ready.shellOrigin + mark, { headers });
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), fs.readFileSync(path.join(splash, 'unlock.png')));
+  assert.equal((await request('GET', mark.replace('mode=dark', 'mode=light'))).status, 404);
+  fs.renameSync(splash, path.join(themes, 'outside'));
+  fs.symlinkSync(path.join(themes, 'outside'), splash);
+  assert.equal((await request('GET', mark)).status, 404);
+  fs.unlinkSync(splash);
 
   fs.writeFileSync(path.join(full, 'theme.toml'), `${saved()}[`);
   assert.equal((await fullTheme()).modes.light.palette.background, '#fafafa', 'a file being written still shows');
