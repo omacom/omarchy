@@ -50,8 +50,7 @@ unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME OMARCHY_AGENT_CLAUDE_HOME OMARCHY_A
 
 # Scrub ambient desktop-session identifiers so tests do not inherit the host
 # desktop's environment. Compositor and D-Bus session variables are scrubbed
-# below for non-compositor test files after checking whether the file needs a
-# compositor.
+# below for non-compositor test files unless OMARCHY_TEST_USE_LIVE_COMPOSITOR=1.
 unset XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE SWAYSOCK I3SOCK
 
 pass() {
@@ -236,14 +235,16 @@ _omarchy_test_uses_compositor() {
 # test/headless's hidden nested Hyprland, as ./test/shell runs it, so it never
 # opens windows on the desktop someone is using. Non-compositor test files
 # scrub host compositor and D-Bus session variables so commands under test
-# never probe or talk to the active desktop; tests that need fake values set
-# them after sourcing base-test.sh.
+# never probe or talk to the active desktop, unless the caller opted into the
+# live compositor with OMARCHY_TEST_USE_LIVE_COMPOSITOR=1 (for disposable CI
+# VMs and optional live checks such as shell-ipc-test.sh); tests that need
+# fake values set them after sourcing base-test.sh.
 if [[ $0 == *-test.sh ]]; then
   if _omarchy_test_uses_compositor "$0"; then
     if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" ]] && compositor_reachable; then
       exec "$ROOT/test/headless" bash "$0" "$@"
     fi
-  else
+  elif [[ ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" ]]; then
     unset DBUS_SESSION_BUS_ADDRESS HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY
   fi
 fi

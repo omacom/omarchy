@@ -92,6 +92,7 @@ printf '%s\n' \
 SH
 scrub_output=$(
   env \
+    -u OMARCHY_TEST_USE_LIVE_COMPOSITOR \
     HYPRLAND_INSTANCE_SIGNATURE=hostleak \
     WAYLAND_DISPLAY=wayland-99 \
     SWAYSOCK=/nonexistent/sway.sock \
@@ -106,6 +107,44 @@ expected_scrub=$(printf 'unset\n%.0s' {1..8})
 [[ $scrub_output == "$expected_scrub" ]] ||
   fail "base-test.sh scrubs ambient desktop and D-Bus session variables for non-compositor tests" "$scrub_output"
 pass "base-test.sh scrubs ambient desktop and D-Bus session variables for non-compositor tests"
+
+scrub_zero_output=$(
+  env \
+    OMARCHY_TEST_USE_LIVE_COMPOSITOR=0 \
+    HYPRLAND_INSTANCE_SIGNATURE=hostleak \
+    WAYLAND_DISPLAY=wayland-99 \
+    SWAYSOCK=/nonexistent/sway.sock \
+    I3SOCK=/nonexistent/i3.sock \
+    XDG_CURRENT_DESKTOP=Hyprland \
+    XDG_SESSION_DESKTOP=Hyprland \
+    XDG_SESSION_TYPE=wayland \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus \
+    "$BASH" "$test_dir/scrub-env-test.sh" 2>&1
+)
+[[ $scrub_zero_output == "$expected_scrub" ]] ||
+  fail "base-test.sh scrubs compositor and D-Bus variables when OMARCHY_TEST_USE_LIVE_COMPOSITOR=0" "$scrub_zero_output"
+pass "base-test.sh scrubs compositor and D-Bus variables when OMARCHY_TEST_USE_LIVE_COMPOSITOR=0"
+
+# Opting into the live compositor preserves compositor and D-Bus variables for
+# non-compositor test files that have optional live checks (e.g. shell-ipc-test.sh),
+# while still scrubbing ambient desktop-session identifiers.
+live_opt_in_output=$(
+  env \
+    OMARCHY_TEST_USE_LIVE_COMPOSITOR=1 \
+    HYPRLAND_INSTANCE_SIGNATURE=live-sig \
+    WAYLAND_DISPLAY=wayland-1 \
+    SWAYSOCK=/nonexistent/sway.sock \
+    I3SOCK=/nonexistent/i3.sock \
+    XDG_CURRENT_DESKTOP=Hyprland \
+    XDG_SESSION_DESKTOP=Hyprland \
+    XDG_SESSION_TYPE=wayland \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/live-bus \
+    "$BASH" "$test_dir/scrub-env-test.sh" 2>&1
+)
+expected_live_opt_in=$(printf '%s\n' live-sig wayland-1 unset unset unset unset unset unix:path=/tmp/live-bus)
+[[ $live_opt_in_output == "$expected_live_opt_in" ]] ||
+  fail "base-test.sh preserves compositor and D-Bus variables when OMARCHY_TEST_USE_LIVE_COMPOSITOR=1" "$live_opt_in_output"
+pass "base-test.sh preserves compositor and D-Bus variables when OMARCHY_TEST_USE_LIVE_COMPOSITOR=1"
 
 # A non-compositor test that embeds require_compositor inside a backslash-quoted
 # heredoc still scrubs all ambient desktop, compositor, and D-Bus variables.
@@ -128,6 +167,7 @@ printf '%s\n' \
 SH
 backslash_output=$(
   env \
+    -u OMARCHY_TEST_USE_LIVE_COMPOSITOR \
     HYPRLAND_INSTANCE_SIGNATURE=hostleak \
     WAYLAND_DISPLAY=wayland-99 \
     SWAYSOCK=/nonexistent/sway.sock \
@@ -166,6 +206,7 @@ require_compositor "after herestring and arithmetic shift"
 SH
 comp_shift_output=$(
   env \
+    -u OMARCHY_TEST_USE_LIVE_COMPOSITOR \
     OMARCHY_TEST_HEADLESS_ACTIVE=1 \
     HYPRLAND_INSTANCE_SIGNATURE=headless-sig \
     WAYLAND_DISPLAY=wayland-7 \
