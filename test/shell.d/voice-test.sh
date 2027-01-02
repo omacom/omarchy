@@ -4285,6 +4285,12 @@ for voice, problem in ((sound(ANA, 20), "short"), (sound(20, 60), "quiet"), (sou
   learning.hear(match, voice)
   assert learning.problem == problem, (learning.problem, problem)
 assert learning.shown() == {"name": "Ana", "step": 2, "steps": 2, "sentence": "Two", "problem": "different"}
+for voice, takes in ((ANA, 1), (ANA, 2)):  # a film that came first doesn't keep Ana out
+  learning.sentences = ["One", "Two", "Three"]
+  learning.hear(match, sound(voice, 60))
+  assert len(learning.takes) == takes and learning.takes[-1] == print_of(1), takes
+learning.hear(match, sound(FILM, 60))
+assert learning.problem == "different" and len(learning.takes) == 2, "two that match stay"
 assert not learning.abandoned
 learning._since -= speakers.ENROLL_PATIENCE_SECS + 1
 assert learning.abandoned
@@ -4525,7 +4531,7 @@ def frames():
   assert engine._handle_control_command("enroll start Ana")
   assert not engine._handle_control_command("enroll start Bea"), "the first one asked for isn't forgotten"
   engine._bg_completed.put(("", "News from a task.", "en"))
-  yield sound(QUIET)
+  yield from [sound(QUIET)] * 10
   assert state()["enrolling"]["step"] == 1 and state()["phase"] == "listening"
   assert not engine._handle_control_command("enroll start Bea"), "one at a time"
   for _ in range(sentences):
@@ -4539,7 +4545,7 @@ def frames():
   # Cancelled half way through a sentence, the rest of it isn't a request
   engine._speech_cooldown_until = 0
   assert engine._handle_control_command("enroll start Bea")
-  yield from [sound(QUIET)] * 2 + [sound(ANA)] * 30
+  yield from [sound(QUIET)] * 10 + [sound(ANA)] * 30
   assert engine._handle_control_command("enroll cancel")
   yield from says(ANA, 30)
   assert state()["enrolling"] is None and not client.turns and len(store.load()["speakers"]) == 1
@@ -4552,7 +4558,7 @@ def frames():
   # And on a locked screen, Omi stops instead
   engine._handle_control_command("enroll start Bea")
   with patch.object(engine_module, "is_session_locked", return_value=True):
-    yield from [sound(QUIET), *says(ANA, 60)]
+    yield from [sound(QUIET)] * 10 + [*says(ANA, 60)]
   raise AssertionError("still listening behind the lock screen")
 engine.run_frames(frames())
 assert len(store.load()["speakers"]) == 1
@@ -4611,6 +4617,22 @@ def frames():
   yield from says(ANA, 10)
   assert not engine._active_turn_id and not client.turns
 engine.run_frames(frames())
+
+# The rest of it isn't taken for the sentence either, asked for in the menu or not
+for ask, before in (("now", [FILM] * 20), ("now", [QUIET]), ("start", [QUIET])):
+  store.clear()
+  engine, client, state = session(f"learn-rest-{ask}-{len(before)}")
+  def frames():
+    yield from [sound(level) for level in before]
+    assert engine._handle_control_command(f"enroll {ask} Ana")
+    yield sound(QUIET)
+    assert state()["enrolling"]["step"] == 1
+    yield from [sound(FILM)] * 30 + [sound(QUIET)] + [sound(FILM)] * 50 + [sound(QUIET)] * 20
+    assert not engine._enrollment.takes and not engine._enrollment.problem, (ask, len(before))
+    yield from says(ANA, 60)
+    assert engine._enrollment.takes == [print_of(1)], (ask, len(before))
+    engine._handle_control_command("enroll cancel")
+  engine.run_frames(frames())
 
 # One question ends with its answer, which isn't cut off for a voice that couldn't be learnt
 engine, client, state = session("learn-once", once=True)

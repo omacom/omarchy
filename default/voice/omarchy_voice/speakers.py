@@ -292,6 +292,8 @@ class Enrollment:
       self.problem = "failed"
     elif self.takes and likeness(print_, self.takes) < ENROLL_LIKENESS:
       self.problem = "different"
+      if len(self.takes) == 1:  # the first may have been someone else, so it is the next that has to match
+        self.takes = [print_]
     else:
       self.takes.append(print_)
       self._since = time.monotonic()

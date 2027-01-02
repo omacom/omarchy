@@ -92,6 +92,7 @@ VOICE_CHECK_FRAMES = 20
 VOICE_RECHECK_FRAMES = 47
 VOICE_PAUSE_FRAMES = 6
 VOICE_KEPT_FRAMES = 64
+ENROLL_SETTLE_FRAMES = 8  # sooner than anyone reads what they were just shown
 UNKNOWN_VOICES_SECS = 20.0
 HEAR_ANYONE_SECS = 30.0
 MIC_PREAMP_GAIN = 4.0
@@ -2508,6 +2509,7 @@ class VoiceEngine:
     voice = bytearray()  # the frames of it with speech in them
     known_voice = False  # from talking over Omi
     learning = False  # from a sentence read aloud, which is not for Omi to answer
+    settling = 0  # quiet frames until what was being said before that is over
     pre_roll: list[bytes] = []
     silence_frames = 0
     smart_turn_incomplete = False
@@ -2550,6 +2552,7 @@ class VoiceEngine:
           continue
 
         if self._enroll_now:  # neither an answer nor what is being said holds it up
+          settling = max(settling, min_silence_frames if in_speech or over_omi.speech or barge_in_frames else ENROLL_SETTLE_FRAMES)
           in_speech = was_active_turn = smart_turn_incomplete = False
           speech_frames = silence_frames = barge_in_frames = 0
           speech_buf.clear()
@@ -2664,6 +2667,11 @@ class VoiceEngine:
             pre_roll.clear()
           over_omi.clear()
 
+        if settling:
+          settling = min_silence_frames if is_speech else settling - 1
+          if is_speech:
+            continue
+
         if is_speech:
           if prepared is not None:
             prepared.cancel()
@@ -2766,6 +2774,7 @@ class VoiceEngine:
             continue
           if self._enroll_next and not self._turn_active.is_set() and now >= self._speech_cooldown_until:
             greeted = True
+            settling = ENROLL_SETTLE_FRAMES
             self._start_enrollment()
             continue
           if not greeted and now - opened_at >= self.greet_after_secs:
