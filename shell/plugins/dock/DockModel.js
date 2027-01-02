@@ -289,6 +289,110 @@ function pickClickWindow(mode, windows, workspaceId) {
   return picked < 0 ? -1 : candidates[picked]
 }
 
+function formatPlaceholders(template, first, second) {
+  return String(template || "").replace(/%[12]/g, function(token) {
+    if (token === "%1") return first
+    if (token === "%2" && second !== undefined) return second
+    return token
+  })
+}
+
+// Human-readable workspace label for a window in the dock hover picker.
+// tr and formatNumber are optional callbacks from the QML side (I18n.t and
+// I18n.formatNumber); without them the catalog key and plain digits stand.
+function workspaceLabel(workspaceId, workspaceName, tr, formatNumber) {
+  var t = typeof tr === "function" ? tr : function(key) { return key }
+  var number = typeof formatNumber === "function" ? formatNumber : function(value) { return String(value) }
+  var idText = String(workspaceId)
+  var named = String(workspaceName || "").trim()
+
+  if (named === idText) {
+    named = ""
+  } else if (named.indexOf(idText + ":") === 0 || named.indexOf(idText + " ") === 0) {
+    named = named.slice(idText.length + 1).trim()
+  }
+  if (named.length > 0)
+    return formatPlaceholders(t("dock.workspaceNamed"), number(workspaceId), named)
+  return formatPlaceholders(t("dock.workspace"), number(workspaceId))
+}
+
+// Strips a redundant trailing app name suffix (e.g. " - Browser" or " | App")
+// from a window title so rows do not repeat the header.
+function cleanWindowTitle(title, appName) {
+  var text = String(title || "").trim()
+  if (!text) return ""
+  var app = String(appName || "").trim()
+  if (app) {
+    var lowerText = text.toLowerCase()
+    var lowerApp = app.toLowerCase()
+    var separators = [" - ", " — ", " – ", " | "]
+    for (var i = 0; i < separators.length; i++) {
+      var suffix = separators[i] + lowerApp
+      if (lowerText.length >= suffix.length && lowerText.slice(-suffix.length) === suffix) {
+        text = text.slice(0, text.length - suffix.length).trim()
+        lowerText = text.toLowerCase()
+        break
+      }
+    }
+    if (lowerText === lowerApp) return ""
+  }
+  return text
+}
+
+// Summarizes an app's open windows for the dock hover window picker, ordered
+// with the focused window on the active workspace first, then other windows
+// here, then minimized windows, then other workspaces ascending by id.
+function hoverSummary(appName, windows, activeWorkspaceId, options) {
+  var opts = options && typeof options === "object" ? options : {}
+  var maxRows = typeof opts.maxRows === "number" && isFinite(opts.maxRows) && opts.maxRows >= 0
+    ? Math.floor(opts.maxRows) : 6
+  var t = typeof opts.tr === "function" ? opts.tr : function(key) { return key }
+  var formatNumber = opts.formatNumber
+  var name = String(appName || "").trim()
+  var list = Array.isArray(windows) ? windows : []
+
+  function rank(window) {
+    if (window.minimized === true) return 2
+    if (window.workspaceId === activeWorkspaceId) return window.focused === true ? 0 : 1
+    return 3
+  }
+
+  var indexed = list.map(function(window, index) {
+    return { window: window, index: index }
+  })
+  indexed.sort(function(a, b) {
+    return rank(a.window) - rank(b.window)
+      || a.window.workspaceId - b.window.workspaceId
+      || a.index - b.index
+  })
+
+  var visibleCount = Math.min(indexed.length, maxRows)
+  var rows = []
+  for (var i = 0; i < visibleCount; i++) {
+    var w = indexed[i].window
+    var minimized = w.minimized === true
+    var here = !minimized && w.workspaceId === activeWorkspaceId
+    var focused = !minimized && w.focused === true
+    rows.push({
+      address: w.address,
+      workspace: minimized
+        ? t("dock.minimized")
+        : workspaceLabel(w.workspaceId, w.workspaceName, t, formatNumber),
+      title: cleanWindowTitle(w.title, name),
+      here: here,
+      minimized: minimized,
+      focused: focused
+    })
+  }
+
+  return {
+    name: name,
+    total: indexed.length,
+    rows: rows,
+    overflow: Math.max(0, indexed.length - rows.length)
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
@@ -311,6 +415,9 @@ if (typeof module !== "undefined") {
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,
-    pickClickWindow: pickClickWindow
+    pickClickWindow: pickClickWindow,
+    workspaceLabel: workspaceLabel,
+    cleanWindowTitle: cleanWindowTitle,
+    hoverSummary: hoverSummary
   }
 }
