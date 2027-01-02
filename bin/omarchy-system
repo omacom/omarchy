@@ -27,6 +27,10 @@ case $action in
       echo "$usage" >&2
       exit 2
     fi
+    if [[ $action == "hibernate" && -e ${OMARCHY_RESUME_REBUILD_PENDING:-/var/lib/omarchy/hibernation-resume-rebuild} ]]; then
+      echo "The boot image still needs the new resume device. Run omarchy-hibernation-setup again." >&2
+      exit 1
+    fi
     exec systemctl "$action"
     ;;
   logout) command=(omarchy-system-session stop) ;;
