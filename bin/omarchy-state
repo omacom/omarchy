@@ -36,4 +36,8 @@ set)
   touch "$STATE_DIR/$STATE_NAME"
   ;;
 clear) find "$STATE_DIR" -maxdepth 1 -type f -name "$STATE_NAME" -delete ;;
+*)
+  echo "Usage: omarchy-state <set|clear> <state-name-or-pattern>" >&2
+  exit 1
+  ;;
 esac
