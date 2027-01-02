@@ -61,6 +61,9 @@ function parsePlatformAudio(text) {
 // in the graph (for "replaced").
 function platformHidesNode(name, hints, nodeNames) {
   var value = String(name || "")
+  // The microphone boost's passive input stays present even when no app is
+  // recording. Its output is internal to the same filter.
+  if (value === "omarchy_mic_boost_input" || value === "omarchy_mic_boost") return true
   if (value === "" || !hints) return false
   var hidden = hints.hidden || []
   for (var i = 0; i < hidden.length; i++)

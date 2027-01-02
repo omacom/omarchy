@@ -213,7 +213,7 @@ The rest of the fingerprint path is the same for every reader: the setup's first
 
 #### Audio hints (`audio.json`)
 
-The audio panel lists every output, input and playback stream PipeWire has, and the microphone widget counts every recording as the microphone in use (the shell's own level meters never count). A platform whose audio runs through its own processing (DSP filter graphs in front of raw devices, say) has nodes that are neither devices nor apps, and its platform package names them in `/usr/share/omarchy-platform/audio.json`; Omarchy ships none, and without it nothing is left out.
+The audio panel lists every output, input and playback stream PipeWire has, and the microphone widget counts every recording as the microphone in use (the shell's own level meters never count). A platform whose audio runs through its own processing (DSP filter graphs in front of raw devices, say) has nodes that are neither devices nor apps, and its platform package names them in `/usr/share/omarchy-platform/audio.json`. Omarchy ships no platform hints. On MacBookAir9,1, Omarchy installs the microphone boost itself, so the shell excludes both ends of that filter by name even without a hints file.
 
 ```json
 {
