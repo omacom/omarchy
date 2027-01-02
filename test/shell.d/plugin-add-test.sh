@@ -106,6 +106,22 @@ output=$(add_placed --yes) || fail "plugin add without a placement" "$output"
 [[ ! -e $enable_log ]] || fail "plugin add --yes without a placement leaves the plugin disabled"
 pass "plugin add --yes without a placement still lands disabled"
 
+# The shell reloads a plugin when its code or manifest.json changes. A release
+# of data files changes neither, so the update marks it, without git seeing a
+# local change.
+placed_copy="$placement_home/.config/omarchy/plugins/acme.placed"
+before=$(stat -c %Z "$placed_copy/manifest.json")
+sleep 1.1
+echo '{}' >"$placed/data.json"
+git -C "$placed" add .
+git -C "$placed" -c user.name=Test -c user.email=test@example.com commit -qm "Data"
+output=$(HOME="$placement_home" OMARCHY_PATH="$ROOT" PATH="$placement_stubs:$ROOT/bin:$PATH" \
+  omarchy-plugin-update acme.placed --yes 2>&1) || fail "plugin update installs a release of data files" "$output"
+[[ -f $placed_copy/data.json && $(stat -c %Z "$placed_copy/manifest.json") != "$before" ]] ||
+  fail "a data-only update marks the plugin for reload" "$output"
+[[ -z $(git -C "$placed_copy" status --porcelain) ]] || fail "a data-only update leaves git clean"
+pass "a data-only update marks the plugin for reload"
+
 for bad in "--section nowhere" "--index first" "--before a --after b" "--section"; do
   # shellcheck disable=SC2086 # each case is a list of arguments
   output=$(add_placed $bad --yes) &&

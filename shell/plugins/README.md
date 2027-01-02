@@ -93,9 +93,7 @@ separate PAM services: `omarchy-lock-password` for password auth and,
 only when fingerprints are enrolled, `omarchy-lock-fingerprint` for
 fingerprint auth. It mirrors the previous lock screen field dimensions,
 colors, blurred wallpaper, placeholder, and Hyprland-driven corners.
-The plugin sets `keepLoaded: true` so a plugin hot-reload (for example
-an installed bar widget changing on disk) does not destroy the lock
-client while Hyprland still holds the session lock.
+The lock client stays mounted when other plugins change. A running clone of the lock service keeps its code until the shell restarts, so editing its QML or JavaScript leaves the session locked.
 
 ## Fingerprint
 

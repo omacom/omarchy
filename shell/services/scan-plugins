@@ -1,6 +1,11 @@
 #!/usr/bin/perl
 use strict;
 use warnings;
+use Digest::MD5 'md5_hex';
+use Fcntl 'LOCK_EX';
+use File::Find;
+use File::Path qw(make_path remove_tree);
+use Time::HiRes 'stat';
 
 # Fast plugin manifest scanner for PluginRegistry.qml.
 # Preserves the exact line-counted framing protocol so untrusted third-party
@@ -9,10 +14,59 @@ use warnings;
 #   <exact manifest lines>
 #   === EOM ===
 
-my ($first_party_dir, $third_party_dir) = @ARGV;
+my ($first_party_dir, $third_party_dir, $link_dir, @keep) = @ARGV;
+
+# The path PluginRegistry.qml loads a local plugin's code through: a symlink to
+# the plugins folder, named after the plugin's folder and a hash that changes
+# with its code files. A plugin whose path is in @keep stays on it.
+# A hidden file or folder counts only if the manifest names it as a whole path
+# part: .qml/Widget.qml does, .venv does not, and ".github" does not name .git.
+sub code_dir {
+  my ($plugins, $name, $manifest) = @_;
+  my $dir = "$plugins/$name";
+  return $dir if !defined $link_dir;
+  for (@keep) { return $_ if $_ eq $dir || m{^\Q$link_dir/$name\E-[0-9a-f]{32}/\Q$name\E$} }
+
+  my @code;
+  find({ no_chdir => 1, wanted => sub {
+    my $path = substr $_, length $dir;
+    return $File::Find::prune = 1 if $path =~ m{/(\.[^/]*)$} && $manifest !~ m{["/]\Q$1\E["/\\]};
+    push @code, join ':', $_, (stat)[1, 10] if $path =~ m{[^/]\.(qml|m?js)$|/qmldir$|^/manifest\.json$}i;
+  } }, "$dir/");
+  my $link = "$link_dir/$name-" . md5_hex(join "\0", sort @code);
+
+  return "$link/$name" if -l $link;
+
+  # Two shells can scan the same edit at once; the second finds the first's link.
+  make_path($link_dir, { error => \my $errors });
+  open my $lock, '<', $link_dir or return $dir;
+  flock $lock, LOCK_EX;
+  if (!-l $link) {
+    if (opendir my $dh, $link_dir) {
+      retire("$link_dir/$_", $dir, $name) for grep { /^\Q$name\E-[0-9a-f]{32}$/ } readdir $dh;
+    }
+    symlink $plugins, $link or return $dir;
+  }
+  return "$link/$name";
+}
+
+# Quickshell pins `import QtQuick` below the version whose Color hides ours, but
+# skips a folder it already knows by another path, so an old link cannot stay.
+# A folder of links to the files (and to symlinked folders) replaces it until
+# the next edit: paths the old code handed out still open.
+sub retire {
+  my ($old, $dir, $name) = @_;
+  return remove_tree($old) if !unlink $old;
+  mkdir for $old, "$old/$name";
+  find({ no_chdir => 1, wanted => sub {
+    return $File::Find::prune = 1 if m{/\.git$};
+    my $to = "$old/$name" . substr $_, length $dir;
+    if (-l || !-d) { symlink $_, $to } else { mkdir $to }
+  } }, "$dir/");
+}
 
 sub emit_manifest {
-  my ($kind, $manifest) = @_;
+  my ($kind, $manifest, $plugins, $name) = @_;
   return unless -r $manifest && -f $manifest;
 
   my $sub;
@@ -39,6 +93,7 @@ sub emit_manifest {
     @lines = split /\n/, $raw, -1;
   }
 
+  $sub = code_dir($plugins, $name, $raw) if defined $name;
   printf "===%s::%d::%s===\n", $kind, scalar(@lines), $sub;
   for my $line (@lines) {
     print "$line\n";
@@ -98,7 +153,7 @@ if (defined $third_party_dir && length $third_party_dir && -d $third_party_dir) 
       my $sub = "$dir/$entry";
       next unless -d $sub;
       my $manifest = "$sub/manifest.json";
-      emit_manifest('thirdparty', $manifest) if -f $manifest;
+      emit_manifest('thirdparty', $manifest, $dir, $entry) if -f $manifest;
     }
   }
 }

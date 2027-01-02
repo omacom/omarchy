@@ -109,6 +109,10 @@ update_one() {
 
   echo "Updated $id."
   UPDATED_ANY=1
+
+  # The shell reloads a plugin when its code or manifest.json changes, and a
+  # release of data files changes neither.
+  touch "$dir/manifest.json"
 }
 
 id=""
