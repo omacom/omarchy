@@ -120,7 +120,7 @@ EOF
     | @tsv')
   ydotool mousemove --absolute -x "$click_x" -y "$click_y"
   ydotool click 0xC0
-  wait_until "outside click reaches the terminal" 10 grep -q $'\033[<0;' "$click_log"
+  wait_until "outside click reaches the terminal" 10 grep -qF $'\033[<0;' "$click_log"
   sleep 1
   wait_until "Bluetooth panel stays open after outside click" 10 layer_present "omarchy-keyboard-panel"
   screenshot "success-panel-stays-open-outside-click"
