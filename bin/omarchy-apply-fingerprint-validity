@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Keep the Validity driver's TLS key out of the journal
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+set -e
+
+# The AUR package starts the driver in post_install, so the override must
+# exist even before systemd knows the unit. Leave an already quiet unit alone.
+unit=python3-validity.service
+start=$(systemctl show -p ExecStart --value "$unit")
+if [[ -n $start && $start != *" --debug "* ]]; then
+  exit 0
+fi
+
+as_root=()
+if (( EUID != 0 )); then
+  as_root=(sudo)
+fi
+
+"${as_root[@]}" systemctl edit --force --stdin --drop-in=10-omarchy-no-debug.conf "$unit" <<'UNIT'
+[Service]
+ExecStart=
+ExecStart=/usr/lib/python-validity/dbus-service
+UNIT
+
+# An already running driver keeps its old arguments across a daemon reload.
+if [[ -n $start ]]; then
+  "${as_root[@]}" systemctl try-restart "$unit"
+fi

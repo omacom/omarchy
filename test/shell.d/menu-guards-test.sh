@@ -172,6 +172,16 @@ for helper in omarchy-pkg-present omarchy-pkg-missing; do
 done
 pass "guard prelude resolves packages through provides, wrapping, and constraints as pacman does"
 
+fingerprint_guard=$(menu_js '
+  const items = menu.parseMenuJsonc(fs.readFileSync(path.join(process.env.ROOT, "default/omarchy/omarchy-menu.jsonc"), "utf8"))
+  return items.find(item => item.id === "remove.security.fingerprint").when
+')
+for backend in fprintd python-validity; do
+  installed="$backend" bash -c 'omarchy-pkg-present() { [[ $* == "$installed" ]]; }
+  '"$fingerprint_guard" || fail "fingerprint removal is available with $backend installed"
+done
+pass "fingerprint removal is available with either backend installed"
+
 # cd is a shell builtin `command -v` finds and a PATH search does not.
 cmd_cases=("gvim" "cd" "absent" "gvim absent" "gvim cd" "")
 for helper in omarchy-cmd-present omarchy-cmd-missing; do
