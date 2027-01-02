@@ -46,13 +46,27 @@ if (( CLAUDE_ACTIVATE == 0 )) && [[ ! -d $CLAUDE_CONFIG_DIR ]]; then
   exit 0
 fi
 
-write_setting_theme() {
-  local tmp
+# jq accepts NaN and Infinity. Pass on only the exact bytes we validated.
+json_object() {
+  /usr/bin/node -e '
+    const bytes = require("node:fs").readFileSync(0);
+    let value;
+    try {
+      value = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+    } catch {}
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      console.error("Expected a single JSON object");
+      process.exit(1);
+    }
+    process.stdout.write(bytes);
+  '
+}
 
+write_setting_theme() {
   if [[ -f $CLAUDE_SETTINGS_PATH ]]; then
     tmp=$(mktemp "$CLAUDE_SETTINGS_PATH.XXXXXX")
-    jq '.theme = "custom:omarchy"' "$CLAUDE_SETTINGS_PATH" >"$tmp"
-    mv "$tmp" "$CLAUDE_SETTINGS_PATH"
+    json_object <"$CLAUDE_SETTINGS_PATH" | jq -e '.theme = "custom:omarchy"' >"$tmp"
+    mv -T "$tmp" "$CLAUDE_SETTINGS_PATH"
   else
     cat >"$CLAUDE_SETTINGS_PATH" <<EOF
 {
@@ -66,8 +80,9 @@ EOF
 # so running sessions retint without a restart.
 mkdir -p "$(dirname "$CLAUDE_THEME_PATH")"
 tmp=$(mktemp "$CLAUDE_THEME_PATH.XXXXXX")
-cp "$CLAUDE_SOURCE_PATH" "$tmp"
-mv "$tmp" "$CLAUDE_THEME_PATH"
+trap 'rm -f -- "$tmp"' EXIT
+json_object <"$CLAUDE_SOURCE_PATH" >"$tmp"
+mv -T "$tmp" "$CLAUDE_THEME_PATH"
 
 if (( CLAUDE_ACTIVATE == 1 )); then
   write_setting_theme
