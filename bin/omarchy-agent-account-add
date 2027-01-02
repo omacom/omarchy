@@ -161,18 +161,17 @@ grok_apps_signed_out() {
 steps_card=""
 grok_apps=()
 announce_steps() {
-  local title body
+  local body
   [[ $events == "true" ]] || return 0
   if [[ $provider == "claude" ]] && claude_desktop_signed_out; then
-    title=$(omarchy-i18n agents.claudeStepOne)
     body=$(omarchy-i18n agents.claudeStepOneBody)
   elif [[ $provider == "grok" ]] && mapfile -t grok_apps < <(grok_apps_signed_out) && (( ${#grok_apps[@]} > 0 )); then
-    title=$(omarchy-i18n agents.signInTo "$name")
     body=$(omarchy-i18n agents.grokStepOneBody)
   else
     return 0
   fi
-  steps_card=$(omarchy-notification-send -p --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" "$title" "$body") || steps_card=""
+  steps_card=$(omarchy-notification-send -p --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
+    "$(omarchy-i18n agents.signInTo "$name")" "$body") || steps_card=""
   # The panel opens over the corner the card is in.
   [[ -z $steps_card ]] || omarchy-shell -q omarchy.agents close
 }
@@ -235,10 +234,13 @@ finish() {
         "${buttons[@]}" \
         --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
       steps_card=""
-    elif [[ ${2:-} == "ready" && -n $steps_card ]]; then
-      omarchy-notification-send -r "$steps_card" --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
-        "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.claudeStepTwoBody)" \
-        --action "$(omarchy-i18n agents.claudeOpenDesktop)" omarchy-agent-desktop claude \
+    elif [[ ${2:-} == "ready" && $provider == "claude" ]] && omarchy-pkg-present claude-desktop; then
+      # The choice of app or CLI is there whether or not the app is signed in.
+      body=$(omarchy-i18n agents.readyToCodeBody)
+      [[ -z $steps_card ]] || body=$(omarchy-i18n agents.appNeedsLogin "Claude Desktop")
+      omarchy-notification-send ${steps_card:+-r "$steps_card"} --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
+        "$(omarchy-i18n agents.readyToCode "$ready_name")" "$body" \
+        --action "$(omarchy-i18n agents.openApp "Desktop")" omarchy-agent-desktop claude \
         --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
       steps_card=""
     elif [[ ${2:-} == "ready" ]]; then

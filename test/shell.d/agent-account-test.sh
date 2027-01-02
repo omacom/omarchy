@@ -982,7 +982,7 @@ pass "cancelling a sign-in stops the login and cleans up"
 
 # The desktop app needs a sign-in of its own, so a first one says so up front
 # and its card becomes the way on to the app. An app that's already signed in
-# leaves the usual card, and a sign-in that fails takes its own down.
+# is only offered, and a sign-in that fails takes its own down.
 two="$test_tmp/two"
 mkdir -p "$two/bin"
 printf '#!/bin/bash\nexit 0\n' >"$two/bin/omarchy-pkg-present"
@@ -1003,6 +1003,8 @@ first_sign_in in u-two sessionKey || fail "a first Claude sign-in with the app s
 if grep -qE -- "^-p |^-r 7 " "$notifications"; then
   fail "a desktop app that's signed in needs no second step" "$(cat "$notifications")"
 fi
+grep -q -- "^--sticky .*--action .* omarchy-agent-desktop claude --action .* --cli$" "$notifications" ||
+  fail "a signed-in desktop app is still offered beside the CLI" "$(cat "$notifications")"
 if first_sign_in failed ""; then fail "a sign-in that doesn't finish fails"; fi
 grep -q "^shell -q notifications dismissId 7$" "$notifications" || fail "a failed sign-in takes its card down" "$(cat "$notifications")"
 pass "a first Claude sign-in leads on to the desktop app's"
