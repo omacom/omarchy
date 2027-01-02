@@ -261,6 +261,9 @@ function window(address, workspace, options)
     tags = options.tags or {},
     workspace = { id = workspace },
     monitor = monitor,
+    class = options.class,
+    title = options.title,
+    csd = options.csd,
     at = options.at or { x = 0, y = 30 },
     size = options.size or { x = 2560, y = 1410 },
   }
@@ -432,6 +435,85 @@ assert(#s.rules == 0, "window rules were added with nothing floating")
   fail "nothing changes for a session where no workspace floats"
 fi
 pass "nothing changes for a session where no workspace floats"
+
+# A floating window that moves to a shorter monitor is fitted so its titlebar
+# stays below the top bar. The windows come back from Hyprland as read-only
+# HL.Window userdata, so writing the destination monitor onto one raises.
+if ! run_lua '
+local shorter = { width = 2752, height = 1152, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 26, bottom = 0 }, x = 0, y = 0 }
+local tall = window("0x1", 1, { floating = true, at = { x = 0, y = 0 }, size = { x = 2560, y = 1440 } })
+setmetatable(tall, { __newindex = function(target, key, value)
+  if key == "monitor" then error("HL.Window userdata is read-only") end
+  rawset(target, key, value)
+end })
+local original_monitor = tall.monitor
+require("default.hypr.workspace-layouts")
+state().subscriptions["workspace.move_to_monitor"][1]({ id = 1 }, shorter)
+assert(tall.monitor == original_monitor, "a floating window monitor was overwritten")
+assert(tall.size.y <= 1152 - 26 - 30, "a tall floating window kept a size that does not fit the shorter monitor: " .. tostring(tall.size.y))
+assert(tall.at.y >= 26 + 30, "a floating window titlebar stayed above the shorter monitor: " .. tostring(tall.at.y))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a floating window is fitted to a shorter monitor"
+fi
+pass "a floating window is fitted to a shorter monitor"
+
+# A window floated on its own account, with no workspace floating anywhere, is
+# still fitted when a move carries it to a shorter monitor, and left alone when
+# it moves between workspaces on the same monitor.
+rm -f "$modes_dir"/*.lua
+if ! run_lua '
+local shorter = { width = 2752, height = 1152, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 26, bottom = 0 }, x = 0, y = 0 }
+local own = window("0x1", 1, { floating = true, at = { x = 0, y = 0 }, size = { x = 2560, y = 1440 } })
+require("default.hypr.workspace-layouts")
+local moved = state().subscriptions["window.move_to_workspace"]
+assert(moved and moved[1], "a session with nothing floating watches no moves")
+local same = window("0x2", 1, { floating = true, at = { x = -120, y = 80 }, size = { x = 800, y = 600 } })
+moved[1](same, { id = 3, monitor = same.monitor })
+assert(same.at.x == -120 and same.at.y == 80, "a partly off-screen window moved on the same monitor lost its position")
+moved[1](own, { id = 2, monitor = shorter })
+assert(own.floating, "a window floated on its own account was tiled by a move")
+assert(own.size.y <= 1152 - 26 - 30, "a window floated on its own account kept a size that does not fit: " .. tostring(own.size.y))
+assert(own.at.y >= 26 + 30, "a window floated on its own account kept its titlebar above the monitor: " .. tostring(own.at.y))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a window floated on its own account is fitted when it moves"
+fi
+pass "a window floated on its own account is fitted when it moves"
+
+# Super-drag updates window.monitor before the workspace-move event, so both
+# references already name the shorter display. The fit still has to run.
+rm -f "$modes_dir"/*.lua
+if ! run_lua '
+local shorter = { width = 2752, height = 1152, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 26, bottom = 0 }, x = 0, y = 0 }
+local dragged = window("0x1", 1, { floating = true, at = { x = 0, y = 0 }, size = { x = 2560, y = 1440 } })
+require("default.hypr.workspace-layouts")
+dragged.monitor = shorter
+local moved = state().subscriptions["window.move_to_workspace"]
+moved[1](dragged, { id = 2, monitor = shorter })
+assert(dragged.size.y <= 1152 - 26 - 30, "a Super-dragged window kept a size that does not fit the shorter monitor: " .. tostring(dragged.size.y))
+assert(dragged.at.y >= 26 + 30, "a Super-dragged window kept its titlebar above the shorter monitor: " .. tostring(dragged.at.y))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a Super-dragged floating window is fitted to a shorter monitor"
+fi
+pass "a Super-dragged floating window is fitted to a shorter monitor"
+
+# A borderless window that already fits the shorter monitor keeps its size
+# and position. Chromium drawing its own frame, pip, and overlays have no
+# titlebar to reserve.
+rm -f "$modes_dir"/*.lua
+if ! run_lua '
+local shorter = { width = 2752, height = 1152, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 26, bottom = 0 }, x = 0, y = 0 }
+local chrome = window("0x1", 1, { floating = true, class = "google-chrome", csd = true, tags = { "chromium-based-browser*" }, at = { x = 40, y = 26 }, size = { x = 1200, y = 1100 } })
+local pip = window("0x2", 1, { floating = true, tags = { "pip*" }, at = { x = 80, y = 26 }, size = { x = 600, y = 338 } })
+require("default.hypr.workspace-layouts")
+state().subscriptions["workspace.move_to_monitor"][1]({ id = 1 }, shorter)
+assert(chrome.size.y == 1100, "a Chromium window with its own frame was shrunk for a titlebar: " .. tostring(chrome.size.y))
+assert(chrome.at.y == 26, "a Chromium window with its own frame was pushed down for a titlebar: " .. tostring(chrome.at.y))
+assert(pip.size.y == 338, "a pip overlay was shrunk for a titlebar: " .. tostring(pip.size.y))
+assert(pip.at.y == 26, "a pip overlay was pushed down for a titlebar: " .. tostring(pip.at.y))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a borderless floating window keeps its size on a shorter monitor"
+fi
+pass "a borderless floating window keeps its size on a shorter monitor"
 
 # A floating default floats every regular workspace without a mode of its own,
 # and leaves special workspaces and those with their own layout alone.
