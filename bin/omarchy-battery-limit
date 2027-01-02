@@ -54,13 +54,21 @@ done
 # pairs a start read from sysfs with the hwdb end, which can leave start above
 # end). UPower's flag only stands in for firmware-only limits with no sysfs file.
 threshold_enabled() {
-  local path=$1 native end_file sysfs_end
+  local path=$1 native end_file types_file sysfs_end charge_types=""
   native=$(upower_prop "$path" NativePath || true)
   end_file=$power_supply_path/$native/charge_control_end_threshold
+  types_file=$power_supply_path/$native/charge_types
 
   if [[ -n $native && -r $end_file ]]; then
     sysfs_end=$(<"$end_file")
-    if (( sysfs_end > 0 && sysfs_end < 100 )); then
+    if [[ -r $types_file ]]; then
+      charge_types=$(cat "$types_file" 2>/dev/null) || charge_types=""
+    fi
+    # A battery with a Custom charge type (Dell) follows its thresholds only
+    # while that type is selected, and keeps them in sysfs when it isn't.
+    if [[ $charge_types == *"Custom"* && $charge_types != *"[Custom]"* ]]; then
+      printf 'false\n'
+    elif (( sysfs_end > 0 && sysfs_end < 100 )); then
       printf 'true\n'
     else
       printf 'false\n'

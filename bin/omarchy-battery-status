@@ -103,6 +103,15 @@ upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower(
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
 
+# A battery with a Custom charge type (Dell) follows its thresholds only while
+# that type is selected, and keeps them in sysfs when it isn't.
+if [[ -n $sysfs_threshold_end && -r $battery_path/charge_types ]]; then
+  charge_types=$(cat "$battery_path/charge_types" 2>/dev/null) || charge_types=""
+  if [[ $charge_types == *"Custom"* && $charge_types != *"[Custom]"* ]]; then
+    sysfs_threshold_end=100
+  fi
+fi
+
 # Sysfs charge_control_end_threshold is the kernel's ground truth: UPower 1.91+
 # prints hwdb defaults (e.g. 75/80%) in `upower -i` even when ChargeThresholdEnabled
 # is false and sysfs is at 100%. Only fall back to UPower's thresholds when no
