@@ -28,6 +28,14 @@ exit 0
 FAKE
 chmod +x "$TMP_BIN/omarchy-theme-set-browser-policy"
 
+# Chromium counts as installed unless a case says otherwise, whatever the host
+# has, so the writer cases reach the writer.
+cat > "$TMP_BIN/omarchy-cmd-present" <<'FAKE'
+#!/bin/bash
+[[ $1 == "chromium" ]]
+FAKE
+chmod +x "$TMP_BIN/omarchy-cmd-present"
+
 # A policy directory that already carries the target color, so the setter can
 # skip everything.
 policy_tmp="$TMPDIR/policies"
@@ -94,6 +102,17 @@ if [[ ! -e $CALL_LOG ]]; then
   fail "setter invoked the privileged writer when no managed dirs exist"
 fi
 pass "setter invokes the privileged writer when no managed dirs exist"
+
+# A stale policy directory alone must not trigger a password prompt.
+rm -f "$CALL_LOG"
+printf '#!/bin/bash\nexit 1\n' >"$TMP_BIN/omarchy-cmd-present"
+
+HOME="$TMPDIR" PATH="$TMP_BIN:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" \
+  bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
+
+[[ ! -e $CALL_LOG ]] || fail "setter skips the privileged writer when no policy-reading browser is installed"
+pass "setter skips the privileged writer when no policy-reading browser is installed"
 
 # Refreshes go to exactly the running browsers. ps is stubbed with a process
 # table; each browser command logs its refresh.

@@ -260,8 +260,9 @@ browser_calls=$test_tmp/browser-policy.calls
 mkdir -p "$browser_home/.local/state/omarchy/current/theme" "$browser_bin"
 printf 'not,valid,rgb;rm -rf /\n' >"$browser_home/.local/state/omarchy/current/theme/chromium.theme"
 printf '#!/bin/bash\nexit 0\n' >"$browser_bin/ps"
+printf '#!/bin/bash\nexit 0\n' >"$browser_bin/chromium"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$browser_calls" >"$browser_bin/omarchy-theme-set-browser-policy"
-chmod +x "$browser_bin/ps" "$browser_bin/omarchy-theme-set-browser-policy"
+chmod +x "$browser_bin/ps" "$browser_bin/chromium" "$browser_bin/omarchy-theme-set-browser-policy"
 HOME="$browser_home" PATH="$browser_bin:$PATH" OMARCHY_PATH="$ROOT" \
   OMARCHY_BROWSER_POLICY_DIRS="$test_tmp/no-policy-dir" \
   "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
