@@ -124,6 +124,7 @@
   "capture.screenshotSavedCopied": "Screenshot saved and copied",
   "capture.selectWebcam": "Select Webcam",
   "capture.textCopied": "Copied text from selection to clipboard",
+  "capture.webcamFailed": "The webcam %1 could not start, so nothing is being recorded.",
   "clipboard.deviceChooserFailed": "Could not choose a device",
   "clipboard.deviceOffline": "Offline",
   "clipboard.noTaildropDevices": "No devices are available for Taildrop",

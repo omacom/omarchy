@@ -121,13 +121,14 @@ start_webcam_overlay() {
     -vf 'crop=ih*8/9:ih' \
     -window_title WebcamOverlay -noborder -an \
     -loglevel quiet 9>&- &>/dev/null &
+  local webcam_pid=$!
 
   # The move has to settle before gpu-screen-recorder starts, or the camera is
   # recorded sliding into its corner. Waiting for the map is what the blind
   # second was partly guessing at, so the remainder is trimmed to hold the
   # pre-capture delay where it was: starting later costs the first words spoken.
   local waited=0
-  while ((waited < 40)) && ! hyprctl clients -j | jq -e 'any(.[]; .title == "WebcamOverlay")' >/dev/null 2>&1; do
+  while ((waited < 40)) && kill -0 "$webcam_pid" 2>/dev/null && ! hyprctl clients -j | jq -e 'any(.[]; .title == "WebcamOverlay")' >/dev/null 2>&1; do
     sleep 0.05
     ((waited++))
   done
@@ -136,6 +137,12 @@ start_webcam_overlay() {
   omarchy-capture-webcam-resize "$WEBCAM_SIZE"
 
   sleep 0.6
+
+  # ffplay exits when it cannot open the camera, such as one another app holds.
+  if ! kill -0 "$webcam_pid" 2>/dev/null; then
+    omarchy-notification-send -u critical "$(omarchy-i18n capture.recordingError)" "$(omarchy-i18n capture.webcamFailed "$WEBCAM_DEVICE")"
+    return 1
+  fi
 }
 
 cleanup_webcam() {
@@ -420,7 +427,9 @@ start_screenrecording() {
     esac
   fi
 
-  [[ $WEBCAM == "true" ]] && start_webcam_overlay "$target"
+  if [[ $WEBCAM == "true" ]]; then
+    start_webcam_overlay "$target" || return 1
+  fi
   start_cancelled && return 1
 
   local filename="$OUTPUT_DIR/screenrecording-$(date +'%Y-%m-%d_%H-%M-%S').mp4"

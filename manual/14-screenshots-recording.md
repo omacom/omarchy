@@ -58,7 +58,7 @@ Making a screencast? Turn on _Trigger > Toggle > Visible Hotkeys On_ (or run `om
 
 ### The webcam overlay
 
-When you record with a webcam, the camera appears as a pinned, cropped portrait window in the bottom-right corner of whatever you're recording. If it's sitting on top of something you need, resize it on the fly:
+When you record with a webcam, the camera appears as a pinned, cropped portrait window in the bottom-right corner of whatever you're recording. If the camera can't start, say because another app is using it, you get a notification and nothing is recorded. If it's sitting on top of something you need, resize it on the fly:
 
 | Hotkey | Function |
 | ------ | -------- |

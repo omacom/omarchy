@@ -548,6 +548,47 @@ navi_args=$(recorder_args_for_amd_gpu 73df)
 [[ -n $navi_args && $navi_args != *-encoder* ]] || fail "other AMD GPUs keep hardware encoding" "$navi_args"
 pass "only a Polaris GPU records on the CPU"
 
+# A camera that cannot open ends the start with a notification instead of
+# recording without it. A working camera and a screen-only start still record.
+cat >"$stub_bin/ffplay" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_CAMERA_ARGS"
+[[ $OMARCHY_TEST_CAMERA == "works" ]] || exit 1
+echo "$$" >"$OMARCHY_TEST_CAMERA_ARGS.pid"
+sleep 5
+SH
+chmod +x "$stub_bin/ffplay"
+
+record_with_camera() {
+  local camera=$1 pid_file
+  shift
+  run="$tmp_dir/camera-$camera"
+  mkdir -p "$run/recordings"
+  rm -f "$OMARCHY_TEST_NOTIFICATION_ARGS"
+  XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" OMARCHY_SCREENRECORD_USE_PORTAL=false \
+    OMARCHY_TEST_GSR_ARGS="$run/recorder" OMARCHY_TEST_CAMERA_ARGS="$run/camera" OMARCHY_TEST_CAMERA="$camera" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen --resolution=0x0 "$@" >/dev/null 2>&1 ||
+    fail "the recording command exits cleanly with camera: $camera" "exit status $?"
+  for pid_file in "$run/omarchy-screenrecord-pid" "$run/camera.pid"; do
+    [[ ! -s $pid_file ]] || kill "$(<"$pid_file")" 2>/dev/null || true
+  done
+}
+
+OMARCHY_TEST_CLIENT_TITLE="Other Window" record_with_camera fails --with-webcam --webcam-device=/dev/video42
+grep -Fxq /dev/video42 "$run/camera" || fail "the overlay opens the selected camera"
+[[ -s $OMARCHY_TEST_NOTIFICATION_ARGS ]] || fail "a camera that cannot open is reported"
+[[ ! -e $run/recorder && ! -e $run/omarchy-screenrecord-filename ]] ||
+  fail "a camera that cannot open starts no recording" "$(ls -a "$run")"
+pass "a camera that cannot open is reported and starts no recording"
+
+record_with_camera works --with-webcam --webcam-device=/dev/video42
+[[ -s $run/camera && -s $run/recorder && -s $run/omarchy-screenrecord-filename && ! -e $OMARCHY_TEST_NOTIFICATION_ARGS ]] ||
+  fail "a working camera is recorded" "$(ls -a "$run")"
+record_with_camera unused
+[[ ! -e $run/camera && -s $run/recorder && -s $run/omarchy-screenrecord-filename && ! -e $OMARCHY_TEST_NOTIFICATION_ARGS ]] ||
+  fail "a screen-only recording starts without the camera" "$(ls -a "$run")"
+pass "a working camera and a screen-only recording still start"
+
 # Large regions on 5K/6K displays would exceed GPU H.264 limits and fall back
 # to HEVC; capping regions above 4K keeps hardware H.264 while leaving smaller
 # regions at native pixels without upscaling.
