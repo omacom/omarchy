@@ -35,7 +35,7 @@ off() {
     exit 1
   fi
 
-  if ! omarchy-hyprland-monitor-external-active; then
+  if ! omarchy-hyprland-monitor-external-active --independent; then
     omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.onlyDisplay)"
     exit 1
   fi
