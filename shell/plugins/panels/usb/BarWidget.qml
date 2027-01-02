@@ -140,8 +140,11 @@ BarWidget {
   }
 
   function finishEject(ok) {
+    // The toast is sent once by the shared service (completeEject), not here:
+    // every monitor's widget receives ejectFinished, so a widget-side notify
+    // would duplicate it on a multi-monitor desktop. Each widget only mirrors
+    // the outcome into its own panel status.
     root.setStatus(ok ? "ejected" : "ejectFailed")
-    root.notify(ok ? Commons.I18n.t("usb.ejected") : Commons.I18n.t("usb.ejectFailed"))
   }
 
   function armWrite(drive) {

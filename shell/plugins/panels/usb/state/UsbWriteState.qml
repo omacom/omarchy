@@ -188,17 +188,29 @@ Singleton {
     return true
   }
 
+  // Complete an eject once, from the service. Every monitor's widget receives
+  // ejectFinished, so notifying from each widget would send one notification
+  // per screen for a single eject; the write confirmation lives here for the
+  // same reason. The ejecting guard keeps onExited and onRunningChanged from
+  // doubling, mirroring finish() for writes.
+  function completeEject(exitCode) {
+    if (!ejecting) return
+    ejecting = false
+    var ok = exitCode === 0
+    ejectFinished(ok)
+    var message = ok ? Commons.I18n.t("usb.ejected") : Commons.I18n.t("usb.ejectFailed")
+    notificationProcess.command = ["omarchy-notification-send", Commons.I18n.t("usb.title"), message]
+    notificationProcess.running = true
+    refresh()
+  }
+
   Io.Process {
     id: ejectProcess
     running: false
     stdout: Io.StdioCollector { waitForEnd: true }
     stderr: Io.StdioCollector { waitForEnd: true }
-    onExited: function(exitCode) {
-      root.ejecting = false
-      root.ejectFinished(exitCode === 0)
-      root.refresh()
-    }
+    onExited: function(exitCode) { root.completeEject(exitCode) }
     // A spawn failure never exits; release the flag so controls re-enable.
-    onRunningChanged: if (!running && root.ejecting) { root.ejecting = false; root.ejectFinished(false) }
+    onRunningChanged: if (!running && root.ejecting) root.completeEject(-1)
   }
 }

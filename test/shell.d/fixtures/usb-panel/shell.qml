@@ -24,12 +24,17 @@ ShellRoot {
     return "'" + String(value).replace(/'/g, "'\\''") + "'"
   }
 
+  // Write the result and stay alive: run_qml_fixture reads the result file
+  // while this process is still running, then reaps it on exit. Quitting here
+  // right after execDetached would race the detached writer — on a loaded
+  // worker Quickshell can exit before bash lands the file, and the harness
+  // reports "exited before writing a result". Every other fixture follows
+  // this same write-and-stay-alive pattern.
   function writeResult() {
     var payload = JSON.stringify({ ok: failures.length === 0, failures: failures })
     if (resultPath) {
       Quickshell.execDetached(["bash", "-lc", "printf '%s' " + shellQuote(payload) + " > " + shellQuote(resultPath)])
     }
-    Qt.quit()
   }
 
   QtObject {
