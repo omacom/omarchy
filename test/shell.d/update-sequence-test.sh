@@ -154,7 +154,14 @@ grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && 
 printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
 chmod +x "$analyzer_bin/"*
 ln -s "$ROOT/bin/omarchy-i18n" "$analyzer_bin/omarchy-i18n"
-analyze() { XDG_STATE_HOME="$test_tmp/state" OMARCHY_HOOK_BIN_DIR="${OMARCHY_HOOK_BIN_DIR:-$ROOT/bin}" PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
+analyze() {
+  XDG_STATE_HOME="$test_tmp/state" \
+    OMARCHY_HOOK_BIN_DIR="${OMARCHY_HOOK_BIN_DIR:-$ROOT/bin}" \
+    OMARCHY_LIMINE_ENTRY_CONF="${OMARCHY_LIMINE_ENTRY_CONF:-$test_tmp/no-limine-entry.conf}" \
+    OMARCHY_LIMINE_DEFAULT="${OMARCHY_LIMINE_DEFAULT:-$test_tmp/no-limine-default}" \
+    PATH="$analyzer_bin:$PATH" \
+    omarchy-update-analyze-logs "$@"
+}
 build="(4/9) Updating linux initcpios..."
 printf '%s\n' "$build" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
 switch_end=$(stat -c %s "$test_tmp/analyze.log")
@@ -405,6 +412,8 @@ OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 #   replays pacman's signal error inside omarchy-stderr-start..end and fails closed.
 # - A normal Limine rebuild that prints Updated: /boot/limine.conf is confirmed,
 #   so a later unrelated icon-cache error in deferred stderr does not block reboot.
+quiet_limine_cfg="$test_tmp/quiet-limine"
+printf 'QUIET_MODE=yes\n' >"$quiet_limine_cfg"
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' \
   $'\033]1337;omarchy-tx-start\007(1/2) Updating linux initcpios...' \
@@ -413,19 +422,19 @@ printf '%s\n' \
   "==> Initcpio image generation successful" \
   "(2/2) Updating icon theme caches..." \
   $'\033]1337;omarchy-stderr-start\007\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "quiet Limine rebuild (QUIET_MODE=yes) falsely blocked reboot"
-# If the update is interrupted (e.g. SIGTERM) after UKI generation and before
-# installation or error replay finishes, preserve the existing linux warning and
-# fail closed rather than clearing it.
+# If the update is interrupted (e.g. SIGTERM or killed pacman) after UKI generation
+# and before installation or error replay finishes, preserve the existing linux
+# warning and fail closed rather than clearing it.
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' \
   $'\033]1337;omarchy-tx-start\007(1/2) Updating linux initcpios...' \
   "Building UKI for linux (6.17.1-arch1-1)" \
   "==> Starting build: '6.17.1-arch1-1'" \
   "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
   fail "interrupted buffered transaction before error replay cleared linux or missed failure" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
 # Truncating the log mid-replay (between omarchy-stderr-start and omarchy-stderr-end)
@@ -437,9 +446,43 @@ printf '%s\n' \
   "==> Starting build: '6.17.1-arch1-1'" \
   "==> Initcpio image generation successful" \
   $'\033]1337;omarchy-stderr-start\007' >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
   fail "log truncated during error replay cleared linux or missed failure" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+# If linux generation fails and the Limine hook is killed before publishing linux-lts
+# (even under QUIET_MODE=yes), linux-lts must NOT be cleared.
+printf 'linux\nlinux-lts\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+printf '%s\n' \
+  $'\033]1337;omarchy-tx-start\007(1/2) Updating linux initcpios...' \
+  "Building initramfs for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> ERROR: module not found" \
+  "mkinitcpio failed for kernel 6.17.1-arch1-1, skipping." \
+  "Building initramfs for linux-lts (6.12.1-lts)" \
+  "==> Starting build: '6.12.1-lts'" \
+  "==> Initcpio image generation successful" \
+  $'\033]1337;omarchy-stderr-start\007error: command terminated by signal 9: Killed' \
+  $'\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
+OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux-lts' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "linux failure + unpublished linux-lts cleared linux-lts" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+# An interactive conflict retry in a localized (e.g. French) terminal must keep
+# the linux warning when the Limine hook is killed after generation (both non-quiet
+# via missing Updated: and quiet via localized libalpm signal diagnostic).
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+printf '%s\n' \
+  "(1/2) Updating linux initcpios..." \
+  "Building initramfs for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Initcpio image generation successful" \
+  "erreur : commande terminée par le signal 9 : Processus arrêté" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "French terminal conflict retry cleared linux after killed non-quiet Limine hook" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+LC_ALL=en_US.UTF-8 LANGUAGE=fr OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "French terminal conflict retry cleared linux after killed quiet Limine hook" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' \
@@ -451,21 +494,8 @@ printf '%s\n' \
   $'\033]1337;omarchy-stderr-start\007error: command terminated by signal 9: Killed' \
   $'\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
-grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
-  fail "Limine hook killed between generation and publication left reboot unblocked or cleared linux" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
-printf '%s\n' \
-  "(1/2) Updating linux initcpios..." \
-  "Building initramfs for linux (6.17.1-arch1-1)" \
-  "==> Starting build: '6.17.1-arch1-1'" \
-  "==> Initcpio image generation successful" \
-  "Updated: /boot/limine.conf" \
-  "(2/2) Updating icon theme caches..." \
-  $'\033]1337;omarchy-stderr-start\007error: command failed to execute correctly' \
-  $'\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
-[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "*" ]] ||
-  fail "confirmed Limine publication did not clear linux while preserving unscoped *" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
-rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
+  fail "Limine hook killed between generation and publication left reboot unblocked or lost linux scope" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
 printf '%s\n' \
   "(1/2) Updating linux initcpios..." \
   "Building initramfs for linux (6.17.1-arch1-1)" \
@@ -477,7 +507,7 @@ printf '%s\n' \
   $'\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
-  fail "icon-cache error after confirmed Limine publication falsely blocked reboot"
+  fail "confirmed Limine publication did not clear linux or let icon-cache error block reboot" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
 # Under omarchy dev link, pacman hooks still run the released /usr/bin/* helpers
 # that predate stdout completion lines:
 # - Clean rebuilds and silent no-ops without hook errors must NOT false-block reboot.
@@ -519,6 +549,67 @@ printf '%s\n' \
 OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
   fail "killed legacy systemd-boot hook under omarchy dev link cleared linux or missed failure" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+# A trial-only legacy staged hook failure must record only staged:* (not *), so
+# rebuilding every staged image clears the warning completely.
+printf '%s\n' \
+  $'\033]1337;omarchy-tx-start\007(1/1) Updating staged systemd-boot images...' \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Image generation successful" \
+  $'\033]1337;omarchy-stderr-start\007error: command terminated by signal 9: Killed' \
+  $'\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:*" ]] ||
+  fail "trial-only legacy staged hook failure wrote active * alongside staged:*" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+# Separate transactions (-Syu then swap_dev_pkgs): an icon-cache error in -Syu
+# must not carry into swap_dev_pkgs's silent legacy settings hook.
+swap_hook_dir="$test_tmp/swap-hook-sep"
+mkdir -p "$swap_hook_dir/bin"
+cat >"$swap_hook_dir/bin/pacman" <<'STUB'
+#!/bin/bash
+[[ $1 == -Q && $2 == omarchy ]] && exit 0
+exit 1
+STUB
+cat >"$swap_hook_dir/bin/pacman-conf" <<'STUB'
+#!/bin/bash
+echo "https://pkgs.omarchy.org/edge/x86_64"
+STUB
+cat >"$swap_hook_dir/bin/omarchy-i18n" <<'STUB'
+#!/bin/bash
+echo "Updating system packages..."
+STUB
+cat >"$swap_hook_dir/bin/omarchy-update-pacman" <<'STUB'
+#!/bin/bash
+if [[ $1 == -Syu ]]; then
+  echo "(1/1) Updating icon theme caches..."
+  echo "error: command failed to execute correctly" >&2
+else
+  echo "(1/1) Checking Omarchy initramfs inputs..."
+fi
+STUB
+chmod +x "$swap_hook_dir/bin/"*
+PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook_dir" \
+  script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
+OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "-Syu icon-cache error leaked into swap_dev_pkgs silent settings hook"
+# If pacman itself exits non-zero (e.g. killed) after an unconfirmed Limine build,
+# omarchy-update-system-pkgs omits omarchy-stderr-end so the analyzer fails closed.
+cat >"$swap_hook_dir/bin/omarchy-update-pacman" <<'STUB'
+#!/bin/bash
+echo "(1/1) Updating linux initcpios..."
+echo "Building UKI for linux (6.17.1-arch1-1)"
+echo "==> Starting build: '6.17.1-arch1-1'"
+echo "==> Initcpio image generation successful"
+exit 137
+STUB
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook_dir" \
+  script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1 || true
+OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "killed pacman (status 137) emitted stderr-end and cleared linux" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # Rebuilding both loaders via hook 90 + real omarchy-update-boot-splash must also clear staged:linux.
 splash_test_dir="$test_tmp/splash-test"

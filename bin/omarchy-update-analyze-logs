@@ -144,6 +144,38 @@ hook_emits "omarchy-boot-sync-initcpio" "$initcpio_noop_done" && sync_requires_d
 splash_requires_done=0
 hook_emits "omarchy-update-boot-splash" "$splash_noop_done" && splash_requires_done=1
 
+# limine-entry-tool suppresses Updated: /boot/limine.conf only when QUIET_MODE=yes.
+limine_quiet=0
+for limine_cfg in "${OMARCHY_LIMINE_ENTRY_CONF:-/etc/limine-entry-tool.conf}" "${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine}"; do
+  [[ -r $limine_cfg ]] || continue
+  while IFS= read -r cfg_line; do
+    cfg_line=${cfg_line%%#*}
+    cfg_line=${cfg_line#"${cfg_line%%[![:space:]]*}"}
+    cfg_line=${cfg_line%"${cfg_line##*[![:space:]]}"}
+    if [[ $cfg_line == QUIET_MODE=* ]]; then
+      cfg_val=${cfg_line#QUIET_MODE=}
+      cfg_val=${cfg_val//\"/}
+      cfg_val=${cfg_val//\'/}
+      cfg_val=${cfg_val#"${cfg_val%%[![:space:]]*}"}
+      cfg_val=${cfg_val%"${cfg_val##*[![:space:]]}"}
+      if [[ ${cfg_val,,} == "yes" ]]; then
+        limine_quiet=1
+      else
+        limine_quiet=0
+      fi
+    fi
+  done <"$limine_cfg"
+done
+
+# Interactive conflict retries in a terminal keep the user's locale, so match
+# libalpm's localized hook failure diagnostics alongside the C-locale text.
+loc_cmd_failed=$(gettext -e -d libalpm 'command failed to execute correctly\n' 2>/dev/null | tr -d '\r\n' || true)
+loc_cmd_signal=$(gettext -e -d libalpm 'command terminated by signal %d: %s\n' 2>/dev/null | tr -d '\r\n' || true)
+loc_cmd_signal_pre=""
+if [[ $loc_cmd_signal == *"%d"* ]]; then
+  loc_cmd_signal_pre=${loc_cmd_signal%%%d*}
+fi
+
 mapfile -t scan_lines < <(
   update_output | awk \
     -v hook_str="$initcpio_hook" \
@@ -161,6 +193,9 @@ mapfile -t scan_lines < <(
     -v boot_images_requires_done="$boot_images_requires_done" \
     -v sync_requires_done="$sync_requires_done" \
     -v splash_requires_done="$splash_requires_done" \
+    -v limine_quiet="$limine_quiet" \
+    -v loc_cmd_failed="$loc_cmd_failed" \
+    -v loc_cmd_signal_pre="$loc_cmd_signal_pre" \
     -v limine_skipped="$limine_skipped" \
     -v trial_active="$trial_active" \
     -v modules_dir="$modules_dir" '
@@ -174,16 +209,31 @@ mapfile -t scan_lines < <(
       close(path)
       return kver
     }
+    function is_pacman_hook_error(line) {
+      if (line ~ /error: command (failed to execute correctly|terminated by signal [0-9]+)/) return 1
+      if (loc_cmd_failed != "" && index(line, loc_cmd_failed) > 0) return 1
+      if (loc_cmd_signal_pre != "" && index(line, loc_cmd_signal_pre) > 0) return 1
+      return 0
+    }
+    function mark_unconfirmed_scope() {
+      unconfirmed_boot_hook = 1
+      if (target_prefix == "staged:") {
+        unconfirmed_staged = 1
+      } else {
+        unconfirmed_active = 1
+        if (is_both_loaders && trial_active) unconfirmed_staged = 1
+      }
+    }
     function fail_unconfirmed_deferred(    t) {
       if (hooks == 0) hooks = 1
       failed = 1
-      failed_targets["*"] = 1
-      if (unconfirmed_staged || unconfirmed_both) failed_targets["staged:*"] = 1
+      if (unconfirmed_active || !unconfirmed_staged) failed_targets["*"] = 1
+      if (unconfirmed_staged) failed_targets["staged:*"] = 1
       for (t in unconfirmed_targets) delete succeeded_targets[t]
     }
     function record_deferred_error(line) {
       if (!in_deferred_stderr || !unconfirmed_boot_hook) return
-      if (line ~ /error: command (failed to execute correctly|terminated by signal [0-9]+)/) {
+      if (is_pacman_hook_error(line)) {
         fail_unconfirmed_deferred()
       }
     }
@@ -196,18 +246,16 @@ mapfile -t scan_lines < <(
       in_buffered_tx = 0
       in_deferred_stderr = 0
       unconfirmed_boot_hook = 0
+      unconfirmed_active = 0
       unconfirmed_staged = 0
-      unconfirmed_both = 0
       delete unconfirmed_targets
     }
-    function close_hook(    t, any_named_fail, any_limine_fail, hook_confirmed) {
+    function close_hook(    t, any_named_fail, any_limine_fail, hook_confirmed, target_confirmed) {
       if (!in_hook) return
       in_hook = 0
       if ((skipped || noop_confirmed) && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) return
       if (optional_noop && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) {
-        unconfirmed_boot_hook = 1
-        if (target_prefix == "staged:") unconfirmed_staged = 1
-        if (is_both_loaders && trial_active) unconfirmed_both = 1
+        mark_unconfirmed_scope()
         return
       }
       hooks++
@@ -218,9 +266,9 @@ mapfile -t scan_lines < <(
         }
         if (builds == 0) hook_unscoped_fail = 1
       }
-      # If Limine printed Updated: for at least one kernel in this hook, QUIET_MODE
-      # is off and any remaining unpublished kernel in the same hook failed.
-      if (limine_builds > 0 && limine_published > 0 && limine_published < limine_builds) {
+      # Outside QUIET_MODE=yes (or whenever at least one kernel printed Updated:),
+      # every Limine build must publish before the hook closes.
+      if (limine_builds > 0 && (!limine_quiet || limine_published > 0) && limine_published < limine_builds) {
         hook_failed = 1
         any_limine_fail = 0
         for (t in limine_req) {
@@ -239,9 +287,7 @@ mapfile -t scan_lines < <(
       }
       hook_confirmed = (complete_confirmed || (limine_builds > 0 && limine_published == limine_builds))
       if (!hook_failed && !boot_hook_failed && !hook_confirmed) {
-        unconfirmed_boot_hook = 1
-        if (target_prefix == "staged:") unconfirmed_staged = 1
-        if (is_both_loaders && trial_active) unconfirmed_both = 1
+        mark_unconfirmed_scope()
         for (t in h_builds) {
           unconfirmed_targets[target_prefix t] = 1
           if (is_both_loaders) unconfirmed_targets["staged:" t] = 1
@@ -266,6 +312,12 @@ mapfile -t scan_lines < <(
           if (h_ok[t] >= h_builds[t] && !(t in h_fail)) {
             succeeded_targets[target_prefix t] = 1
             if (is_both_loaders) succeeded_targets["staged:" t] = 1
+            target_confirmed = (hook_confirmed || (limine_builds > 0 && limine_req[t] > 0 && limine_pub[t] >= limine_req[t]))
+            if (!target_confirmed) {
+              mark_unconfirmed_scope()
+              unconfirmed_targets[target_prefix t] = 1
+              if (is_both_loaders) unconfirmed_targets["staged:" t] = 1
+            }
           }
         }
       }
@@ -458,7 +510,7 @@ mapfile -t scan_lines < <(
         sub(/[,[:space:]].*$/, "", line)
         if (line != "") h_fail[kver_to_target(line)] = 1
         else hook_unscoped_fail = 1
-      } else if ($0 ~ /(error: command (failed to execute correctly|terminated by signal [0-9]+)|Boot hook .* failed|ERROR: (pre|post) hook failed|One or more kernel installations failed\.|Boot entries may be unusable\.)/) {
+      } else if (is_pacman_hook_error($0) || $0 ~ /(Boot hook .* failed|ERROR: (pre|post) hook failed|One or more kernel installations failed\.|Boot entries may be unusable\.)/) {
         hook_failed = 1
         hook_unscoped_fail = 1
       } else if ($0 ~ /(Image generation FAILED|ERROR:.*mkinitcpio|==> ERROR:)/) {

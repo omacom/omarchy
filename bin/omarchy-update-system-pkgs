@@ -22,7 +22,29 @@ pacman -Q pinta &>/dev/null && also=(--needed dotnet-runtime-10.0)
 # omarchy-dev and omarchy-settings-dev. If an interrupted channel switch or
 # direct dev-link left the release packages installed, swap them in after -Syu
 # so migrations do not stall on exit 75 waiting on newer /etc files.
+# Run a single pacman transaction with stderr captured for the conflict handler.
+# Bracket replayed stderr with OSC markers so an unrelated hook's error never
+# lands inside an open boot hook or crosses into a later transaction, and emit
+# the closing marker only on a zero exit so a killed pacman process fails closed.
+run_buffered_pacman() {
+  local err_file=$1 status=0
+  shift
+  if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    printf '\033]1337;omarchy-tx-start\007'
+  fi
+  "$@" 2>"$err_file" || status=$?
+  if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    printf '\033]1337;omarchy-stderr-start\007'
+  fi
+  cat "$err_file" >&2
+  if (( status == 0 )) && [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    printf '\033]1337;omarchy-stderr-end\007'
+  fi
+  return "$status"
+}
+
 swap_dev_pkgs() {
+  local err_file=${1:-}
   local pkg server servers swap_pkgs=() has_server=0
   [[ ${OMARCHY_PATH:-/usr/share/omarchy} != "/usr/share/omarchy" ]] || return 0
   servers=$(pacman-conf --repo omarchy Server 2>/dev/null) || return 0
@@ -40,8 +62,13 @@ swap_dev_pkgs() {
   done
   (( ${#swap_pkgs[@]} )) || return 0
 
-  LC_ALL=C omarchy-update-pacman -S --needed --noconfirm \
-    --overwrite '/usr/share/omarchy/*' --ask 4 "${swap_pkgs[@]}"
+  if [[ -n $err_file ]]; then
+    run_buffered_pacman "$err_file" env LC_ALL=C omarchy-update-pacman -S --needed --noconfirm \
+      --overwrite '/usr/share/omarchy/*' --ask 4 "${swap_pkgs[@]}"
+  else
+    LC_ALL=C omarchy-update-pacman -S --needed --noconfirm \
+      --overwrite '/usr/share/omarchy/*' --ask 4 "${swap_pkgs[@]}"
+  fi
 }
 
 # The conflict handler's last resort: pacman puts its questions to the person
@@ -65,28 +92,14 @@ trap 'rm -f "$errors"' EXIT
 # otherwise abort the upgrade. Packaged content wins there.
 #
 # Progress bars stay on stdout. Errors are on stderr, kept for the conflict
-# handler below; LC_ALL=C is what keeps them parseable in any locale. Bracket
-# replayed stderr with OSC markers so an unrelated hook's error never lands
-# inside an open boot hook, while still letting the analyzer fail closed if an
-# unconfirmed boot hook (quiet Limine or legacy dev-linked helper) ran in a
-# transaction that reported a failed or killed hook.
-status=0
-if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-  printf '\033]1337;omarchy-tx-start\007'
+# handler below; LC_ALL=C is what keeps them parseable in any locale. Each
+# pacman transaction runs with its own stderr capture so errors from -Syu never
+# carry into swap_dev_pkgs.
+if run_buffered_pacman "$errors" env LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
+  --overwrite '/usr/share/omarchy/*' "${also[@]}" &&
+  swap_dev_pkgs "$errors"; then
+  exit 0
 fi
-{
-  LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
-    --overwrite '/usr/share/omarchy/*' "${also[@]}" &&
-  swap_dev_pkgs
-} 2>"$errors" || status=$?
-if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-  printf '\033]1337;omarchy-stderr-start\007'
-fi
-cat "$errors" >&2
-if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-  printf '\033]1337;omarchy-stderr-end\007'
-fi
-(( status == 0 )) && exit 0
 
 # The handler takes it from here: it clears files pacman doesn't own yet and
 # runs this again, and puts a package conflict to whoever started the update.
