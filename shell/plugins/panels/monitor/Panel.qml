@@ -83,6 +83,7 @@ Panel {
         width: display.width,
         height: display.height,
         current: display.width + "x" + display.height,
+        scale: Model.normalizeScale(display.scale),
         scales: scales,
         scaleIndex: Model.matchingScaleIndex(scales, display.scale, display.width, display.height),
         resolutions: resolutions.length > 1 ? resolutions : [],
@@ -1163,10 +1164,26 @@ Panel {
             spacing: Style.space(6) + panelColumn.sliderInset
             bottomPadding: panelColumn.sliderInset
 
-            PanelSectionHeader {
-              text: Commons.I18n.t("monitor.scale")
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
+            Item {
+              width: parent.width
+              implicitHeight: scaleHeader.implicitHeight
+
+              PanelSectionHeader {
+                id: scaleHeader
+                text: Commons.I18n.t("monitor.scale")
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                anchors.left: parent.left
+              }
+
+              PanelSectionHeader {
+                text: root.current && root.current.scaleIndex < 0 && root.current.scale
+                  ? Commons.I18n.formatNumber(root.current.scale) + "x" : ""
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(6)
+              }
             }
 
             Grid {
