@@ -27,10 +27,45 @@ local function steam_game_id(pid)
   return id ~= "0" and id or nil
 end
 
+-- Proton games can open on the left monitor's workspace while Big Picture
+-- stays fullscreen on another. Hyprland then leaves both fullscreen, and
+-- Steam's blanked Big Picture surface covers the game. Move the game onto
+-- Big Picture's workspace so the two share a stack.
+local function follow_big_picture(window, monitor)
+  if type(hl.get_windows) ~= "function" then
+    return
+  end
+
+  local workspace
+  for _, other in ipairs(hl.get_windows() or {}) do
+    -- fullscreen = 1 is maximized. Only true fullscreen is Big Picture.
+    if other.class == "steam" and other.fullscreen == 2 and other.workspace and other.workspace.id
+      and (not monitor or other.monitor == monitor) then
+      workspace = other.workspace.id
+      break
+    end
+  end
+  if not workspace then
+    return
+  end
+
+  local current = window.workspace and window.workspace.id
+  if current and current ~= workspace then
+    hl.dispatch(hl.dsp.window.move({ workspace = tostring(workspace), follow = true, window = window }))
+  end
+end
+
 hl.on("window.open", function(window)
   local class = window.class or ""
   -- steam_app_* has its own rules above; skip the client without a /proc read.
-  if class == "steam" or class:match("^steam_app_") then
+  if class == "steam" then
+    return
+  end
+  if class:match("^steam_app_%d+$") then
+    follow_big_picture(window)
+    return
+  end
+  if class:match("^steam_app_") then
     return
   end
 
@@ -53,5 +88,24 @@ hl.on("window.open", function(window)
   hl.dispatch(hl.dsp.window.tag({ tag = "+game", window = window }))
   if (window.fullscreen or 0) == 0 then
     hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = window }))
+  end
+  follow_big_picture(window)
+end)
+
+-- XWayland can change the game's workspace without changing its monitor.
+-- Repair that mismatch when the game enters fullscreen.
+hl.on("window.fullscreen", function(window)
+  local monitor = window.monitor
+  local workspace_monitor = window.workspace and window.workspace.monitor
+  if window.fullscreen ~= 2 or not monitor or not workspace_monitor or monitor == workspace_monitor then
+    return
+  end
+
+  local class = window.class or ""
+  if o.has_tag(window, "chromium-based-browser") or o.has_tag(window, "firefox-based-browser") or o.has_tag(window, "terminal") then
+    return
+  end
+  if class:match("^steam_app_%d+$") or steam_game_id(window.pid) then
+    follow_big_picture(window, monitor)
   end
 end)
