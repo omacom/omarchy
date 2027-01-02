@@ -10,6 +10,7 @@ call_log="$test_tmp/calls.log"
 mkdir -p "$mock_bin"
 export PATH="$mock_bin:$PATH" CALL_LOG="$call_log" OMARCHY_PATH="$ROOT"
 export HYPRLAND_INSTANCE_SIGNATURE="test-session"
+unset OMARCHY_TINY
 export EXPECTED_PATH="$PATH" EXPECTED_OMARCHY_PATH="$OMARCHY_PATH"
 
 cat >"$mock_bin/systemd-run" <<'SH'
@@ -45,13 +46,23 @@ trap 'rm -f "$CALL_LOG.inhibited"' EXIT
 "$@"
 SH
 
-for command in omarchy-system-session omarchy-state omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl sudo; do
+for command in omarchy-system-session omarchy-state omarchy-hook omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl sudo; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 
 command=${0##*/}
 printf '%s %s\n' "$command" "$*" >>"$CALL_LOG"
 case $command in
+  omarchy-hook)
+    if [[ $1 == "pre-exit" ]]; then
+      [[ $PATH == "$EXPECTED_PATH" && $OMARCHY_PATH == "$EXPECTED_OMARCHY_PATH" && $HYPRLAND_INSTANCE_SIGNATURE == "test-session" ]] || exit 39
+      touch "$CALL_LOG.hook_env"
+      if [[ ${BLOCK_PRE_EXIT:-false} == "true" ]]; then
+        /usr/bin/sleep 10
+      fi
+      [[ ${FAIL_PRE_EXIT:-false} != "true" ]] || exit 7
+    fi
+    ;;
   omarchy-osd)
     [[ $PATH == "$EXPECTED_PATH" && $OMARCHY_PATH == "$EXPECTED_OMARCHY_PATH" && $HYPRLAND_INSTANCE_SIGNATURE == "test-session" ]] || exit 38
     touch "$CALL_LOG.environment"
@@ -78,11 +89,22 @@ case $command in
     [[ ${FAIL_NOTIFICATION:-false} != "true" ]] || exit 42
     ;;
   timeout)
-    [[ $1 == "2s" ]] || exit 2
+    [[ $1 == "2s" || $1 == "10s" ]] || exit 2
+    duration=$1
     shift
-    /usr/bin/timeout 0.2s "$@"
+    limit=5s
+    if [[ $duration == "2s" && ${BLOCK_WINDOW_CLOSE:-false} == "true" ]]; then
+      limit=0.2s
+    elif [[ $duration == "10s" && ${BLOCK_PRE_EXIT:-false} == "true" ]]; then
+      limit=1s
+    fi
+    /usr/bin/timeout "$limit" "$@"
     status=$?
-    touch "$CALL_LOG.grace"
+    if [[ $duration == "2s" ]]; then
+      touch "$CALL_LOG.grace"
+    elif [[ $duration == "10s" ]] && (( status == 124 )); then
+      touch "$CALL_LOG.hook_timeout"
+    fi
     exit "$status"
     ;;
   omarchy-system-session | systemctl)
@@ -119,7 +141,7 @@ run_power_command() {
   local action="$1"
 
   : >"$call_log"
-  rm -f "$CALL_LOG.grace" "$CALL_LOG.worker" "$CALL_LOG.environment"
+  rm -f "$CALL_LOG.grace" "$CALL_LOG.worker" "$CALL_LOG.environment" "$CALL_LOG.hook_env" "$CALL_LOG.hook_timeout"
   "$ROOT/bin/omarchy-system" "$action"
 }
 
@@ -138,6 +160,12 @@ for action in reboot logout; do
   grep -q -- '--property=RuntimeMaxSec=30s' "$CALL_LOG" || fail "$action bounds the worker lifetime"
   PATH=/stale/bin OMARCHY_PATH=/stale/checkout HYPRLAND_INSTANCE_SIGNATURE=stale /bin/bash "$CALL_LOG.worker" || fail "$action worker succeeds"
   [[ -f $CALL_LOG.environment ]] || fail "$action forwards the caller environment over stale manager values"
+  [[ -f $CALL_LOG.hook_env ]] || fail "$action forwards the caller environment to pre-exit hooks"
+  grep -q "^timeout 10s omarchy-hook pre-exit $action$" "$CALL_LOG" || fail "$action bounds pre-exit hooks with a deadline"
+  grep -q "^omarchy-hook pre-exit $action$" "$CALL_LOG" || fail "$action executes pre-exit hooks"
+  hook_line=$(grep -n -m1 "^omarchy-hook pre-exit $action$" "$CALL_LOG" | cut -d: -f1)
+  close_line=$(grep -n -m1 '^omarchy-hyprland-window-close-all --wait$' "$CALL_LOG" | cut -d: -f1)
+  (( hook_line < close_line )) || fail "$action runs pre-exit hooks before closing windows"
   grep -q '^timeout 2s omarchy-hyprland-window-close-all --wait$' "$CALL_LOG" || fail "$action waits for application exit with a deadline"
   assert_delayed_osd "$action"
   rm -f "$CALL_LOG.grace"
@@ -159,6 +187,20 @@ for action in reboot logout; do
   fi
   pass "$action waits outside the launching terminal and delays its OSD"
 done
+
+OMARCHY_TINY=1 run_power_command logout || fail "Tiny logout service is scheduled"
+grep -q -- '--setenv=OMARCHY_TINY' "$call_log" || fail "Tiny logout forwards OMARCHY_TINY to its worker"
+: >"$call_log"
+rm -f "$CALL_LOG.grace"
+OMARCHY_TINY=0 bash "$CALL_LOG.worker" || fail "Tiny logout worker succeeds"
+! grep -q 'omarchy-hook pre-exit' "$call_log" || fail "Tiny logout skips pre-exit hooks to stay within the sleep-lock budget"
+OMARCHY_TINY=1 run_power_command reboot || fail "Tiny reboot service is scheduled"
+: >"$call_log"
+rm -f "$CALL_LOG.grace" "$CALL_LOG.hook_env"
+OMARCHY_TINY=0 bash "$CALL_LOG.worker" || fail "Tiny reboot worker succeeds"
+[[ -f $CALL_LOG.hook_env ]] || fail "Tiny reboot forwards caller environment to pre-exit hooks"
+grep -q '^omarchy-hook pre-exit reboot$' "$call_log" || fail "Tiny reboot still runs pre-exit hooks"
+pass "Tiny logout skips pre-exit hooks while Tiny reboot keeps them"
 
 run_power_command shutdown || fail "shutdown service is scheduled"
 grep -q '^systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s .* shutdown --execute$' "$CALL_LOG" || fail "shutdown uses a bounded service outside the launching terminal"
@@ -193,6 +235,20 @@ BLOCK_WINDOW_CLOSE=true bash "$CALL_LOG.worker" || fail "shutdown proceeds while
 [[ -f $CALL_LOG.poweroff ]] || fail "poweroff follows the window-close deadline"
 ! grep -q '^omarchy-notification-send ' "$CALL_LOG" || fail "shutdown does not report a close timeout as failure"
 pass "blocked window closing cannot prevent poweroff"
+
+: >"$call_log"
+rm -f "$CALL_LOG.grace" "$CALL_LOG.poweroff" "$CALL_LOG.hook_env" "$CALL_LOG.hook_timeout"
+BLOCK_PRE_EXIT=true bash "$CALL_LOG.worker" || fail "shutdown proceeds when a pre-exit hook hangs"
+[[ -f $CALL_LOG.hook_env && -f $CALL_LOG.hook_timeout ]] || fail "hung pre-exit hook runs and hits its deadline"
+[[ -f $CALL_LOG.poweroff ]] || fail "poweroff follows a timed-out pre-exit hook"
+! grep -q '^omarchy-notification-send ' "$CALL_LOG" || fail "shutdown does not report a pre-exit hook timeout as failure"
+: >"$call_log"
+rm -f "$CALL_LOG.grace" "$CALL_LOG.poweroff" "$CALL_LOG.hook_env"
+FAIL_PRE_EXIT=true bash "$CALL_LOG.worker" || fail "shutdown proceeds when a pre-exit hook fails"
+grep -q '^omarchy-hook pre-exit shutdown$' "$CALL_LOG" || fail "failing pre-exit hook actually executes"
+[[ -f $CALL_LOG.poweroff ]] || fail "poweroff follows a failed pre-exit hook"
+! grep -q '^omarchy-notification-send ' "$CALL_LOG" || fail "shutdown does not report a pre-exit hook failure"
+pass "hung or failing pre-exit hooks cannot prevent poweroff"
 
 for action in reboot shutdown logout; do
   : >"$call_log"
@@ -288,12 +344,18 @@ run_power_command firmware || fail "firmware reboot service is scheduled"
 if FIRMWARE_SETUP=no bash "$CALL_LOG.worker"; then
   fail "firmware reboot fails without firmware setup support"
 fi
+! grep -q 'omarchy-hook pre-exit' "$CALL_LOG" || fail "unsupported firmware reboot never runs pre-exit hooks"
 ! grep -q 'omarchy-hyprland-window-close-all' "$CALL_LOG" || fail "unsupported firmware reboot leaves applications open"
 ! grep -q 'showShutdownCover' "$CALL_LOG" || fail "unsupported firmware reboot never shows the shutdown cover"
 grep -q '^omarchy-notification-send -u critical Reboot to BIOS failed ' "$CALL_LOG" || fail "unsupported firmware reboot is reported"
 : >"$call_log"
-rm -f "$CALL_LOG.fade" "$CALL_LOG.grace"
+rm -f "$CALL_LOG.fade" "$CALL_LOG.grace" "$CALL_LOG.hook_env"
 FIRMWARE_SETUP=yes SHUTDOWN_COVER_MS=400 bash "$CALL_LOG.worker" || fail "supported firmware reboot waits for the shutdown cover fade before rebooting"
+[[ -f $CALL_LOG.hook_env ]] || fail "supported firmware reboot runs pre-exit hooks with caller environment"
+grep -q '^omarchy-hook pre-exit firmware$' "$CALL_LOG" || fail "supported firmware reboot executes pre-exit hooks"
+hook_line=$(grep -n -m1 '^omarchy-hook pre-exit firmware$' "$CALL_LOG" | cut -d: -f1)
+cover_line=$(grep -n -m1 '^omarchy-shell shell showShutdownCover$' "$CALL_LOG" | cut -d: -f1)
+(( hook_line < cover_line )) || fail "firmware reboot runs pre-exit hooks before showing the shutdown cover"
 grep -q '^omarchy-shell shell showShutdownCover$' "$CALL_LOG" || fail "firmware reboot shows the shutdown cover"
 ! grep -q '^sleep 2$' "$CALL_LOG" && ! grep -q '^omarchy-osd ' "$CALL_LOG" || fail "firmware reboot skips the delayed OSD when the shutdown cover is shown"
 grep -q '^systemctl reboot --firmware-setup --no-wall$' "$CALL_LOG" || fail "firmware reboot asks for the firmware setup"
