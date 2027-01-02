@@ -41,6 +41,10 @@ SH
 
 cat >"$mock_bin/wl-copy" <<'SH'
 #!/bin/bash
+# A text console or SSH session has no Wayland clipboard to write to.
+if [[ ${OMARCHY_TEST_WL_COPY_FAIL:-false} == "true" ]]; then
+  exit 1
+fi
 cat >"$OMARCHY_TEST_CLIPBOARD"
 SH
 
@@ -684,6 +688,29 @@ mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"Pi opens without the task in approval mode"* ]] || fail "Pi approval-mode notice says the task was withheld for approval"
 [[ ${notification_args[*]} == *"DeepSeek Harness takes no starting prompt"* ]] || fail "DSH notice still says it takes no starting prompt"
 pass "crash diagnosis can launch every supported agent with its automatic approval bypass disabled"
+
+# A text console or SSH session has no Wayland clipboard, so wl-copy fails.
+# The prompt was kept off the agent's command line and the clipboard held its
+# only copy, so the launch must stop and say so rather than open the agent
+# blank under a notice that claims the task is on the clipboard.
+printf '%s\n' pi >"$agent_file"
+: >"$clipboard_log"
+: >"$notification_history"
+: >"$launch_log"
+: >"$inline_log"
+if OMARCHY_TEST_WL_COPY_FAIL=true omarchy-agent --inline --ask-for-approval --prompt "Review this project" >"$test_tmp/wl-copy-fail.out" 2>&1; then
+  fail "agent launcher refuses a prompted launch when the clipboard copy fails"
+fi
+grep -Fq "Could not copy the prompt to the clipboard" "$test_tmp/wl-copy-fail.out" ||
+  fail "agent launcher says the clipboard copy failed" "$(<"$test_tmp/wl-copy-fail.out")"
+[[ ! -s $launch_log && ! -s $inline_log ]] || fail "a failed clipboard copy starts no agent"
+[[ ! -s $clipboard_log ]] || fail "a failed clipboard copy leaves the clipboard empty"
+mapfile -d '' -t notification_args <"$notification_history"
+[[ ${notification_args[*]} == *"Couldn't copy the task to the clipboard"* ]] ||
+  fail "a failed clipboard copy says the task was not copied"
+[[ ${notification_args[*]} != *"Your prompt is on the clipboard"* ]] ||
+  fail "a failed clipboard copy does not claim the prompt is on the clipboard"
+pass "a failed clipboard copy stops the launch instead of losing the task"
 
 crash_agent_bin="$test_tmp/crash-agent-bin"
 mkdir -p "$crash_agent_bin"

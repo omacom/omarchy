@@ -555,7 +555,17 @@ fi
 # handed over: the agent takes no starting prompt at all, or approval mode
 # withheld it because the agent cannot ask before running tools.
 if [[ -n ${prompt:-} && -n ${prompt_via_clipboard:-} ]]; then
-  printf '%s' "$prompt" | wl-copy
+  # wl-copy writes to the Wayland session's clipboard, so from a text console
+  # or over SSH the copy fails. The prompt was kept off the agent's command
+  # line and the clipboard held its only copy, so a failed copy loses the task:
+  # say so and start nothing rather than open the agent blank under a notice
+  # that claims the prompt is on the clipboard.
+  if ! printf '%s' "$prompt" | wl-copy; then
+    echo "Could not copy the prompt to the clipboard; $prompt_via_clipboard not started. Run again from a graphical session." >&2
+    omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.promptClipboardFailed)" \
+      "$(omarchy-i18n agents.promptClipboardFailedBody "$prompt_via_clipboard")"
+    exit 1
+  fi
   if [[ ${prompt_held_for_approval:-} == "true" ]]; then
     notice=$(omarchy-i18n agents.promptOnClipboardApproval "$prompt_via_clipboard")
   else
