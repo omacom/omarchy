@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Networking
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui as Ui
 import "mocks"
 import "network" as Network
 
@@ -169,8 +170,13 @@ ShellRoot {
     onTriggered: {
       var path = Quickshell.env("NETWORK_TEST_SCREENSHOT")
       if (!path) return
-      // Content root -> Loader -> content holder -> card.
-      var card = panel.testKeys.parent.parent.parent
+      var card = panel.testKeys
+      while (card && !(card instanceof Ui.BorderSurface)) card = card.parent
+      if (!card) {
+        test.check(false, "network preview has a panel card")
+        Qt.quit()
+        return
+      }
       card.grabToImage(function(result) {
         test.check(result.saveToFile(path), "save fresh preview screenshot")
         Qt.quit()

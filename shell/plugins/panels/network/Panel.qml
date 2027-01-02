@@ -895,9 +895,12 @@ Panel {
     if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
     var selected = wifiNetworks[selectedIndex]
     cursorSsid = selected ? selected.ssid : null
+    // Follow the cursor only if it was on screen. Hover leaves it active even after scrolling away.
+    const followCursor = opened && focusSection === "wifi" && (cursorActive || passwordSsid !== "") && panel.cursorInView()
     wifiRowsUpdating = true
     wifiNetworks = nets
     wifiRowsUpdating = false
+    if (followCursor && panel.loadedContent) Qt.callLater(panel.loadedContent.revealWifiCursor)
   }
 
   function wifiSectionTitle(index) {
@@ -1494,6 +1497,7 @@ Panel {
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
+    scrollable: true
 
     // Catches all unhandled keys for keyboard navigation. AfterItem priority
     // lets the passphrase TextField (a child via focus chain) get its keys
@@ -1507,7 +1511,18 @@ Panel {
       // the TextField inside owns input until Esc/Enter/Cancel.
       blocked: root.passwordSsid !== ""
 
+      function revealWifiCursor() {
+        if (networkList.interactive) return
+        const index = root.passwordSsid === "" ? root.selectedIndex : root.wifiIndexForSsid(root.passwordSsid)
+        networkList.forceLayout()
+        const item = networkList.itemAtIndex(index)
+        if (!item) return
+        panel.cursorItem = item
+        panel.revealCursor()
+      }
+
       onMoveRequested: function(dx, dy) {
+        Qt.callLater(panel.revealCursor)
         if (!root.cursorActive) {
           root.cursorActive = true
           if (dy >= 0) return
@@ -1644,6 +1659,7 @@ Panel {
             fontFamily: root.bar.fontFamily
             fontSize: Style.font.subtitle * 1.5
             hasCursor: root.qrHeaderHasCursor
+            onHasCursorChanged: if (hasCursor) panel.cursorItem = qrAction
             Layout.alignment: Qt.AlignVCenter
             onHovered: function(on) { if (on) root.setHeaderCursor(root.qrHeaderIndex) }
             onClicked: root.summonWifiQr()
@@ -1659,6 +1675,7 @@ Panel {
             fontFamily: root.bar.fontFamily
             fontSize: Style.font.subtitle * 1.5
             hasCursor: root.speedHeaderHasCursor
+            onHasCursorChanged: if (hasCursor) panel.cursorItem = speedAction
             Layout.alignment: Qt.AlignVCenter
             onHovered: function(on) { if (on) root.setHeaderCursor(root.speedHeaderIndex) }
             onClicked: root.summonSpeedTest()
@@ -1669,6 +1686,7 @@ Panel {
             visible: root.canToggleWifi
             checked: Networking.wifiEnabled
             hasCursor: root.toggleHeaderHasCursor
+            onHasCursorChanged: if (hasCursor) panel.cursorItem = powerSwitch
             foreground: root.bar.foreground
             Layout.alignment: Qt.AlignVCenter
             onHovered: function(on) { if (on) root.setHeaderCursor(root.toggleHeaderIndex) }
@@ -1778,6 +1796,7 @@ Panel {
         bordered: true
         active: true
         hasCursor: root.cursorActive && root.focusSection === "portal"
+        onHasCursorChanged: if (hasCursor) panel.cursorItem = portalAction
         onHovered: function(on) {
           if (!on) return
           root.cursorActive = true
@@ -1897,6 +1916,7 @@ Panel {
               checked: !root.bandPinned
               busy: root.bandBusy
               hasCursor: root.cursorActive && root.focusSection === "band" && root.bandAutoFocused
+              onHasCursorChanged: if (hasCursor) panel.cursorItem = bandAutoSwitch
               foreground: root.bar.foreground
               onToggled: root.toggleBandAuto()
 
@@ -2034,7 +2054,9 @@ Panel {
         id: networkList
         visible: root.wifiStationAvailable
         width: parent.width
-        height: Math.min(contentHeight, Style.space(252))
+        // On a screen too short for the capped list, the panel scrolls instead.
+        readonly property real cappedHeight: Math.min(contentHeight, Style.space(252))
+        height: y + cappedHeight > panel.availableContentHeight ? contentHeight : cappedHeight
         spacing: Style.space(4)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -2078,7 +2100,9 @@ Panel {
           // Opening the passphrase prompt grows the row, which can push the
           // field below the list's clip on the bottom rows; scroll it in.
           function revealPrompt() {
-            if (row.isPasswordOpen) networkList.positionViewAtIndex(index, ListView.Contain)
+            if (!row.isPasswordOpen) return
+            networkList.positionViewAtIndex(index, ListView.Contain)
+            keyCatcher.revealWifiCursor()
           }
           onHeightChanged: if (row.isPasswordOpen) Qt.callLater(revealPrompt)
 
@@ -2132,6 +2156,7 @@ Panel {
     selected: root.bandEffective === band
     hasCursor: root.cursorActive && root.focusSection === "band"
       && !root.bandAutoFocused && root.bandIndex === slot
+    onHasCursorChanged: if (hasCursor) panel.cursorItem = pill
 
     onClicked: root.setBand(band)
 
@@ -2165,6 +2190,7 @@ Panel {
     // up `hasCursor`.
     active: root.dnsEffective === provider
     hasCursor: root.cursorActive && root.focusSection === "dns" && root.dnsIndex === index
+    onHasCursorChanged: if (hasCursor) panel.cursorItem = pill
 
     onHovered: function(isHovered) {
       if (!isHovered) return
@@ -2195,6 +2221,7 @@ Panel {
     readonly property bool forgetVisible: canForget && (!requiresCredentials || forgetFocused || rightMouse.containsMouse)
 
     hasCursor: root.cursorActive && isSelected && !root.wifiActionFocused
+    onIsSelectedChanged: if (isSelected) panel.cursorItem = row
     current: isConnected
     foreground: root.bar.foreground
     fill: root.hoverFill
