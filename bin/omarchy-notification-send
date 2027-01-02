@@ -180,6 +180,10 @@ while (($# > 0)); do
       words+=("$1")
       shift
     done
+    if (( ${#words[@]} == 0 )); then
+      echo "--action needs a command after its label." >&2
+      exit 1
+    fi
     if ((${#words[@]} == 1)) && [[ ${words[0]} == *[[:space:]]* ]]; then
       echo "--action takes the command as separate words, not one quoted string." >&2
       echo "Write:  --action \"$label\" ${words[0]}" >&2
