@@ -236,6 +236,14 @@ load
   fail "the first action is the click command" "$(hint_value omarchy-exec-argv)"
 pass "notification wrapper builds --action buttons with --with data, the first as the click"
 
+: >"$args_file"
+if send "Head" --action Edit --with file.png 2>/dev/null ||
+  send "Head" --action Edit --action Open viewer 2>/dev/null; then
+  fail "notification wrapper rejects an action with no command"
+fi
+[[ ! -s $args_file ]] || fail "an incomplete action never reaches the bus"
+pass "notification wrapper rejects an action with no command before --with or --action"
+
 if send "Head" --action One true --action Two true --action Three true --action Four true 2>/dev/null; then
   fail "notification wrapper rejects a fourth action"
 fi
