@@ -29,7 +29,7 @@ BorderSurface {
   radius: Math.max(Commons.Style.cornerRadius, Commons.Style.space(10))
   color: Commons.Util.alpha(Commons.Color.popups.background, hud.darkMist ? 0.84 : 0.90)
   shadowSection: "popups"
-  borderSpec: Commons.Border.surfaceSpec("popups", "border", Commons.Util.alpha(hud.ink, 0.16), Commons.Style.hairline)
+  borderSpec: Commons.Border.surfaceSpec("popups", "border", Commons.Util.alpha(hud.ink, 0.16), Commons.Style.spacing.hairline)
   padding: Commons.Style.space(12)
   LayoutMirroring.enabled: hud.rightToLeft
   LayoutMirroring.childrenInherit: true

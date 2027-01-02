@@ -73,7 +73,7 @@ BorderSurface {
 
     Rectangle {
       width: parent.width
-      height: Math.max(1, Commons.Style.hairline)
+      height: Math.max(1, Commons.Style.spacing.hairline)
       color: Commons.Util.alpha(Commons.Color.popups.border, 0.5)
     }
 

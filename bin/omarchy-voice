@@ -295,6 +295,7 @@ mute)
   run_py mute "$@"
   ;;
 history)
+  enter_work_dir  # where the session to clear was
   run_py history "$@"
   ;;
 say)

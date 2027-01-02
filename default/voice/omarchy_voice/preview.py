@@ -6,6 +6,7 @@ import http.client
 import queue
 import socket
 import threading
+from typing import Callable
 import urllib.parse
 
 from . import hearing, speech
@@ -19,12 +20,13 @@ class VoiceTurnPreview:
 
   def __init__(
     self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text,
-    language="", stt_language="",
+    language="", stt_language="", muted: Callable[[], bool] = lambda: False,
   ):
     self._brain = brain
     self._client = hearing.hearing() if endpoint is hearing.ENDPOINT else VoiceAPIClient(endpoint)
     self._voice = voice
     self._speed = speed
+    self._muted = muted
     self._language = language
     self._stt_language = stt_language or language
     self._cancelled = threading.Event()
@@ -58,6 +60,10 @@ class VoiceTurnPreview:
         sock.shutdown(socket.SHUT_RDWR)
       except OSError:
         pass
+
+  def cancel_speech(self) -> None:
+    """Stop speaking what was prepared, and go on with the reply."""
+    self._client.cancel_speech()
 
   def take(self, brain, request, cancel_check):
     if (self._cancelled.is_set() or self._brain is not brain or self._request != request
@@ -166,7 +172,7 @@ class VoiceTurnPreview:
       self._brain_socket = None
 
   def _render(self, clause: str) -> None:
-    if self._clause is not None or self._cancelled.is_set():
+    if self._clause is not None or self._cancelled.is_set() or self._muted():
       return
     self._clause = clause
     if speech.speaks(self._voice, self._language):  # which is quick enough to wait until it is to be said

@@ -141,7 +141,8 @@ function stateFromPayload(payloadJson) {
   }
 }
 
-function parseHistory(jsonText, nowSecs) {
+// Omi goes on with all of it while she is open. After that, what came from the screen goes.
+function parseHistory(jsonText, opened, nowSecs) {
   if (typeof jsonText !== "string" || jsonText.trim() === "") {
     return []
   }
@@ -158,7 +159,7 @@ function parseHistory(jsonText, nowSecs) {
   var beforeScreen = typeof parsed.before_screen === "number" ? parsed.before_screen : raw.length
   var screenAt = typeof parsed.screen_at === "number" ? parsed.screen_at : 0
   var now = typeof nowSecs === "number" ? nowSecs : (Date.now() / 1000)
-  if (screenAt > 0 && (now - screenAt) >= SCREEN_KEPT_SECS) {
+  if (!opened && screenAt > 0 && (now - screenAt) >= SCREEN_KEPT_SECS) {
     raw = raw.slice(0, Math.max(0, beforeScreen))
   }
   var out = []

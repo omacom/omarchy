@@ -324,7 +324,7 @@ BorderSurface {
         height: Commons.Style.space(28)
         radius: Commons.Style.cornerRadius
         color: drawer.confirmingClear
-          ? Commons.Util.alpha(Commons.Color.red, 0.24)
+          ? Commons.Util.alpha(Commons.Color.urgent, 0.24)
           : (clearMouse.containsMouse ? Commons.Style.hoverFill : Commons.Util.alpha(Commons.Color.popups.text, 0.08))
 
         Text {
@@ -334,7 +334,7 @@ BorderSurface {
           elide: Text.ElideRight
           textFormat: Text.PlainText
           text: drawer.confirmingClear ? Commons.I18n.t("voice.confirmClear") : Commons.I18n.t("voice.clearHistory")
-          color: drawer.confirmingClear ? Commons.Color.red : Commons.Color.popups.text
+          color: drawer.confirmingClear ? Commons.Color.urgent : Commons.Color.popups.text
           font.family: Commons.Style.font.family
           font.pixelSize: Commons.Style.font.body
         }

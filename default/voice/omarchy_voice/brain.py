@@ -1734,7 +1734,7 @@ class _AgentProcess:
 
   def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
     """What was said since without it, or None if this is another conversation."""
-    start = next((index + 1 for index, message in enumerate(history) if self.last and message.get("at") == self.last), 0)
+    start = next((index + 1 for index, message in enumerate(history) if self.last and message.get("role") == "assistant" and message.get("at") == self.last), 0)
     since = history[start:]
     own = next((index for index, message in enumerate(since)
                 if message.get("role") == "user" and message.get("content") == self.asked), None)

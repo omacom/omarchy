@@ -40,11 +40,12 @@ Item {
   readonly property bool popupOpen: (menuOpen || historyOpen) && confirmation === ""
   property string subtitleUserText: ""
   property string subtitleAssistantText: ""
+  property bool subtitlesDone: false  // the words stay as they are while they fade
   property var historyEntries: []
   property string liveNotifRaw: ""
   property string historyNotifRaw: ""
   property var omiNotifications: []
-  readonly property bool subtitleVisible: root.opened && root.configSubtitles && !root.muted && root.replyText === "" && root.confirmation === "" && (root.subtitleUserText !== "" || root.subtitleAssistantText !== "")
+  readonly property bool subtitleVisible: root.opened && root.configSubtitles && !root.muted && root.replyText === "" && root.confirmation === "" && !root.subtitlesDone && (root.subtitleUserText !== "" || root.subtitleAssistantText !== "")
   property string configEffect: "auto"
   property string overrideEffect: ""
   readonly property string effect: overrideEffect !== "" ? overrideEffect : configEffect
@@ -302,10 +303,11 @@ Item {
 
       // Once Omi listens again, the last words stay up for a moment and go.
       if (next.phase === "listening") {
-        if ((subtitleUserText !== "" || subtitleAssistantText !== "") && !subtitleClearTimer.running) subtitleClearTimer.restart()
+        if (!subtitlesDone && !subtitleClearTimer.running) subtitleClearTimer.restart()
       } else {
         subtitleClearTimer.stop()
-        if (next.userText !== subtitleUserText) {
+        if (subtitlesDone || next.userText !== subtitleUserText) {
+          subtitlesDone = false
           subtitleUserText = next.userText
           subtitleAssistantText = ""
         }
@@ -367,10 +369,7 @@ Item {
     id: subtitleClearTimer
     interval: 1800
     repeat: false
-    onTriggered: {
-      root.subtitleUserText = ""
-      root.subtitleAssistantText = ""
-    }
+    onTriggered: root.subtitlesDone = true
   }
 
   FileView {
@@ -389,7 +388,7 @@ Item {
     watchChanges: root.opened || root.historyOpen
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.historyEntries = VoiceModel.parseHistory(text())
+    onLoaded: root.historyEntries = VoiceModel.parseHistory(text(), root.opened)
     onLoadFailed: root.historyEntries = []
   }
 

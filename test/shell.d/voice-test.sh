@@ -2475,7 +2475,7 @@ try:
   assert Path(rec_local["cwd"]).resolve() == proj_dir.resolve(), rec_local
 
   def exchange(question, answer):
-    return [{"role": "user", "content": question}, {"role": "assistant", "content": answer, "at": time.time()}]
+    return [{"role": "user", "content": question, "at": (now := time.time())}, {"role": "assistant", "content": answer, "at": now}]
 
   # Codex stays open too, asks aloud what it can't settle itself, and says so when it breaks off.
   account = tmp / "codex-account"
@@ -3315,6 +3315,23 @@ with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice), 
     assert len(preview_requests) == 2
     asking.release.set()
     preview.cancel()
+  # Muting stops the speech that was prepared, and not the reply. Muted, none is prepared.
+  for muted_from_start in (True, False):
+    quieted = PreviewVoice()
+    quieted.cancel_speech = quieted.release.set
+    mute = threading.Event()
+    if muted_from_start:
+      mute.set()
+    with patch("omarchy_voice.preview.VoiceAPIClient", return_value=quieted):
+      preview = VoiceTurnPreview(preferred_preview.preview_brain(), preview_endpoint, lambda: quiet,
+                                 16000, [], "woman", 1.08, accept_preview, muted=mute.is_set)
+      if not muted_from_start:
+        assert quieted.started.wait(2)
+        mute.set()
+        preview.cancel_speech()
+      assert "".join(preferred_preview.stream_reply("Partial.", [], prepared=preview)) == "Prepared reply. "
+      assert quieted.synthesis_calls == (0 if muted_from_start else 1) and not quieted.aborted.is_set()
+      preview.cancel()
 no_window.stop()
 
 with patch("omarchy_voice.preview.VoiceAPIClient", return_value=PreviewVoice("Slow.")):
@@ -3698,7 +3715,7 @@ assert.strictEqual(mutedState.muted, true)
 
 // 3. parseHistory filters expired screen entries and preserves timestamps
 const now = 2000
-const hist = VM.parseHistory(JSON.stringify({
+const screenHistory = JSON.stringify({
   history: [
     { role: "user", content: "Primero", at: 1000 },
     { role: "assistant", content: "Respuesta 1", at: 1001 },
@@ -3707,7 +3724,9 @@ const hist = VM.parseHistory(JSON.stringify({
   ],
   before_screen: 2,
   screen_at: 1200
-}), now)
+})
+assert.strictEqual(VM.parseHistory(screenHistory, true, now).length, 4, "nothing goes while Omi is open")
+const hist = VM.parseHistory(screenHistory, false, now)
 assert.strictEqual(hist.length, 2)
 assert.strictEqual(hist[0].content, "Primero")
 assert.strictEqual(hist[1].at, 1001)
@@ -3747,6 +3766,7 @@ from omarchy_voice.brain import Confirmation
 from omarchy_voice.engine import (
   ShellOverlayBridge,
   VoiceEngine,
+  read_voice_history,
   send_control_command,
 )
 
@@ -3824,6 +3844,65 @@ with tempfile.TemporaryDirectory() as td:
     assert brain.started_over == 1
   finally:
     eng._stop_control_server()
+
+  # What came from the screen stays in the history until the session ends, and another agent isn't told any of it
+  conversation.keep(rdir, "claude", {"history": [{"role": "user", "content": "seen"}], "before_screen": 0, "screen_at": 1.0, "switched": True})
+  eng._start_control_server()
+  assert len(read_voice_history(rdir)) == 1
+  eng._stop_control_server()
+  assert read_voice_history(rdir) == []
+  assert conversation.kept(rdir, "claude", screen=False) == {}
+
+  # Muted while speech is made, the reply goes on in writing, and the turn stays at work
+  eng.voice = "af_heart"  # one from a server, also where Omi has her own
+  player.clear_interrupt()
+  for unmuted_at_once in (False, True):
+    eng.set_muted(False)
+    eng.history = []
+    def broken_off(text, **kw):
+      eng.set_muted(True)
+      if unmuted_at_once:
+        eng.set_muted(False)
+      raise RuntimeError("the request was broken off")
+    eng.client.synthesize = broken_off
+    eng._speak_stream("hello", iter(["First clause. "]), eng._active_turn_id, threading.Event(), language="en")
+    assert eng.history[-1]["content"] == "First clause. ", eng.history
+  eng.set_muted(False)
+  eng.client.synthesize = lambda text, **kw: (b"\x01\x02" * 64, 24000)
+  def muted_halfway(pcm, rate):
+    eng.set_muted(True)
+    return True
+  seen = []
+  def reply():
+    yield "The first clause is here. And this one "
+    deadline = time.monotonic() + 5
+    while not eng._muted.is_set() and time.monotonic() < deadline:
+      time.sleep(0.01)
+    time.sleep(0.1)
+    seen.append((eng._muted.is_set(), eng._thinking_event.is_set(), eng._speaking_event.is_set()))
+  eng.player = type("Player", (), {"clear_interrupt": lambda self: None, "interrupt": lambda self: None, "set_muted": lambda self, on: None,
+                                   "play_pcm_s16": lambda self, pcm, rate: muted_halfway(pcm, rate)})()
+  eng._speak_stream("hello", reply(), eng._active_turn_id, threading.Event(), language="en")
+  assert seen == [(True, True, False)], seen
+  eng._thinking_event.clear()
+
+  # Muting leaves a question that waits for approval as it is
+  eng.set_muted(False)
+  eng._saying = ("hello", ["Let me check."])
+  eng._confirmation_active.set()
+  ov.update(phase="listening", assistant_text="Run command?")
+  eng.set_muted(True)
+  state = json.loads(ov.state_file.read_text())
+  assert (state["assistant_text"], state["phase"], state["muted"]) == ("Run command?", "listening", True), state
+  eng._confirmation_active.clear()
+  eng._saying = None
+
+  # Cleared as Omi closes, she stays closed
+  ov.update(active=False, phase="idle")
+  eng._control_stop.set()
+  eng.clear_history()
+  assert json.loads(ov.state_file.read_text())["active"] is False
+  eng._control_stop.clear()
 
   # The socket outlives a turn, and a cleared turn can't put its words back
   eng._turn_active.set()
@@ -3913,5 +3992,51 @@ with tempfile.TemporaryDirectory() as td:
   assert len(hist_out["history"]) == 2
   subprocess.check_call([cli_bin, "history", "clear"], env=env)
   assert json.loads(subprocess.check_output([cli_bin, "history", "--json"], env=env, text=True)) == {"history": []}
+PY
+PYTHONPATH="$ROOT/default/voice" OMARCHY_PATH="$ROOT" python3 - <<'PY'
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+from unittest.mock import MagicMock, patch
+
+with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"HOME": td, "XDG_STATE_HOME": f"{td}/state", "XDG_CONFIG_HOME": f"{td}/config"}):
+  from omarchy_voice.engine import clear_voice_history
+  from omarchy_voice.tour import Tour
+
+  # Cleared from another directory, the session of the conversation goes and no other
+  rdir, sessions = Path(td) / "run", Path(td) / "state/omarchy/voice-sessions.json"
+  rdir.mkdir()
+  sessions.parent.mkdir(parents=True)
+  sessions.write_text(json.dumps({"/work/project": {"id": "a"}, "/work/other": {"id": "b"}}))
+  (rdir / "conversation.json").write_text(json.dumps({"history": [], "session": {"id": "a", "dir": "/work/project"}}))
+  clear_voice_history(rdir)
+  assert json.loads(sessions.read_text()) == {"/work/other": {"id": "b"}}
+  assert not (rdir / "conversation.json").exists()
+
+  # The tour goes on in writing once it is muted, also halfway through a sentence
+  class Desktop:
+    def __init__(self): self.changed = threading.Condition()
+    def wait(self, done, seconds):
+      with self.changed:
+        return self.changed.wait_for(done, min(seconds, 0.25))
+    def nudge(self):
+      with self.changed:
+        self.changed.notify_all()
+
+  playing, cut = threading.Event(), threading.Event()
+  player, overlay, muted = MagicMock(), MagicMock(), threading.Event()
+  player.play_pcm_s16.side_effect = lambda *_: (playing.set(), cut.wait(5))
+  player.interrupt.side_effect = cut.set
+  tour = Tour(Desktop(), overlay, player, {}, "", "en", MagicMock())
+  with patch("omarchy_voice.tour.load_mute_preference", side_effect=muted.is_set), \
+       patch("omarchy_voice.tour.synthesize_speech", return_value=(b"", 24000)):
+    threading.Thread(target=lambda: (playing.wait(5), muted.set()), daemon=True).start()
+    tour._speak("Hello there. And more.")
+    assert cut.is_set() and player.play_pcm_s16.call_count == 1
+    assert any(call.kwargs.get("text_reply") is True for call in overlay.update.call_args_list)
+    tour._speak("Still quiet.")
+    assert player.play_pcm_s16.call_count == 1
 PY
 pass "Omi context menu, live subtitles, live mute, and history/notifications work"

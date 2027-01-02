@@ -97,7 +97,7 @@ Item {
       radius: width / 2
       color: Commons.Color.popups.background
       border.color: Commons.Color.accent
-      border.width: Math.max(1, Commons.Style.hairline)
+      border.width: Math.max(1, Commons.Style.spacing.hairline)
 
       Text {
         anchors.centerIn: parent

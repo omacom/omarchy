@@ -39,7 +39,7 @@ def kept(runtime_dir: Path, brain: str, screen: bool) -> dict:
   """What was said before, with what came from the screen only where that may be used."""
   try:
     said = json.loads(_file(runtime_dir).read_text(encoding="utf-8"))
-    if said["brain"] != brain or time.time() - said["at"] > KEPT_SECS:
+    if said["brain"] != brain or said.get("switched") or time.time() - said["at"] > KEPT_SECS:
       return {}
     if said["screen_at"] and not (screen and time.time() - said["screen_at"] < SCREEN_KEPT_SECS):
       return {**said, "history": said["history"][:said["before_screen"]], "screen_at": 0}
