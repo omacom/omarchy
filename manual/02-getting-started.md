@@ -59,6 +59,16 @@ There's no option to install without encryption. It's the safe, responsible choi
 
 For a machine that has to boot with nobody there to type the disk password, like a remote machine or one you've handed to an agent, turn on [Passwordless login](49-security.md#passwordless-login) instead.
 
+### The welcome tour
+
+On your first login, Omarchy shows you four shortcuts (`Super + Space`, `Super + Return`, `Super + W`, and `Super + K`). You can choose how windows arrange themselves, try a theme, and set up dictation and Tailscale. Choose _Skip_ on the first screen to keep the defaults.
+
+Themes change immediately and stay in place when you leave the tour. Everything else waits for you to confirm on the last screen. Press `Esc` to leave, then press it again if prompted to discard unapplied choices.
+
+On _Ready_, select a row to edit it. Choose _Apply & finish_ to save your choices or _Apply & set up agent_ to open the Agents panel afterward. Installs share one terminal. If setup is waiting for a connection, sign in through the network panel. If you’re already online, press `Enter` to try the install. Press `Ctrl+C` to skip the remaining installs.
+
+You can take the tour again any time under _Setup > Welcome_ in the Omarchy menu (`Super + Space`), or with `omarchy launch welcome`.
+
 ### Help if you're stuck
 
 If you get stuck, you can usually find someone willing to help in the _#omarchy-help_ channel on [the community Discord](https://omarchy.org/discord).

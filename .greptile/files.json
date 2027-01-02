@@ -130,6 +130,19 @@
       ]
     },
     {
+      "path": "docs/welcome.md",
+      "description": "First-login Welcome tour, live theme previews, staged choices and optional setup",
+      "scope": [
+        "shell/plugins/welcome/**",
+        "bin/omarchy-launch-welcome",
+        "bin/omarchy-welcome-apply",
+        "bin/omarchy-provision-first-run",
+        "install/user/first-run/welcome*",
+        "test/shell.d/welcome-test.sh",
+        "test/shell.d/fixtures/welcome-tour/**"
+      ]
+    },
+    {
       "path": "docs/notifications.md",
       "description": "Notification daemon, DND rules and the omarchy-notification-send contract",
       "scope": [

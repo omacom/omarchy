@@ -24,6 +24,7 @@ Every animation needs a reason: it shows where something came from or went, it c
 - Whatever leaves goes faster than it came, about two thirds of the time: panels open in 180ms and close in 120ms, notifications arrive in 250ms and leave in 200ms.
 - Text fading out under something fading in takes half the time of the fade in, or the two texts show at once.
 - Press feedback is 160ms.
+- In `shell/plugins/welcome/`, the splash artwork and illustrated previews may run longer than 300ms. Keep controls responsive throughout and show a static, informative frame under reduced motion.
 
 ## Patterns already in the shell
 
