@@ -460,24 +460,31 @@ Panel {
     if (region) chooseExitNode(region)
   }
 
+  function revealRow(list, index) {
+    index = Math.max(0, Math.min(index, list.count - 1))
+    list.positionViewAtIndex(index, ListView.Contain)
+    panel.ensureItemVisible(list.itemAtIndex(index))
+  }
+
   function scrollCursorIntoView() {
     if (focusSection === "peers" && peerList && filteredPeers.length > 0) {
-      peerList.positionViewAtIndex(Math.max(0, Math.min(peerIndex, filteredPeers.length - 1)), ListView.Contain)
+      revealRow(peerList, peerIndex)
       peerList.rememberPosition()
     } else if (focusSection === "exitNodes" && exitNodeList && exitNodes.length > 0) {
-      exitNodeList.positionViewAtIndex(Math.max(0, Math.min(exitNodeIndex, exitNodes.length - 1)), ListView.Contain)
+      revealRow(exitNodeList, exitNodeIndex)
     } else if (focusSection === "accounts" && accountFlick && accountRepeater && accountIndex >= 0 && accountIndex < accountRepeater.count) {
       var row = accountRepeater.itemAt(accountIndex)
       if (row) {
         if (row.y < accountFlick.contentY) accountFlick.contentY = row.y
         else if (row.y + row.height > accountFlick.contentY + accountFlick.height) accountFlick.contentY = row.y + row.height - accountFlick.height
+        panel.ensureItemVisible(row)
       }
     }
   }
 
   function scrollMullvadRegionCursorIntoView() {
     if (mullvadRegionList && filteredMullvadRegions.length > 0) {
-      mullvadRegionList.positionViewAtIndex(Math.max(0, Math.min(mullvadRegionIndex, filteredMullvadRegions.length - 1)), ListView.Contain)
+      revealRow(mullvadRegionList, mullvadRegionIndex)
     }
   }
 
@@ -673,6 +680,7 @@ Panel {
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
+    scrollOverflow: true
 
     content: PanelKeyCatcher {
       id: keyCatcher
@@ -754,6 +762,7 @@ Panel {
                 checked: tailscale.active
                 busy: tailscale.busy
                 hasCursor: header.ringVisible
+                onHasCursorChanged: if (hasCursor) panel.ensureItemVisible(this)
                 foreground: hero.foreground
                 onHovered: function(on) { if (on) header.focusHero() }
                 onToggled: tailscale.toggleTailscale()
@@ -838,6 +847,7 @@ Panel {
                 fontFamily: root.fontFamily
                 outlined: true
                 hasCursor: root.hasStop("addAccount", 0, "addBridge")
+                onHasCursorChanged: if (hasCursor) panel.ensureItemVisible(this)
                 enabled: tailscale.bridgePendingTailnet === ""
                 onHovered: function(on) { if (on) root.setAddAccountCursor("addBridge") }
                 onClicked: tailscale.addBridge()
@@ -851,6 +861,7 @@ Panel {
                 fontFamily: root.fontFamily
                 outlined: true
                 hasCursor: root.hasStop("addAccount", 0, "addAccount")
+                onHasCursorChanged: if (hasCursor) panel.ensureItemVisible(this)
                 enabled: !tailscale.accountActionBusy
                 onHovered: function(on) { if (on) root.setAddAccountCursor("addAccount") }
                 onClicked: tailscale.addAccount()
@@ -1064,6 +1075,7 @@ Panel {
               fontFamily: root.fontFamily
               outlined: true
               hasCursor: root.cursorActive && root.focusSection === "search"
+              onHasCursorChanged: if (hasCursor) panel.ensureItemVisible(this)
               onHovered: function(on) { if (on) root.setSearchCursor() }
               onClicked: root.toggleSearch()
             }
@@ -1286,6 +1298,7 @@ Panel {
     id: authRow
 
     hasCursor: root.cursorActive && root.focusSection === "auth"
+    onHasCursorChanged: if (hasCursor) panel.ensureItemVisible(this)
     foreground: root.foreground
 
     implicitHeight: row.implicitHeight + Style.spacing.rowPaddingX
