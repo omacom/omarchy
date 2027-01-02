@@ -175,6 +175,15 @@ assert_output_contains "a family under a flags-only command renders its help" "$
 output=$("$CLI" agent --help)
 assert_output_contains "the flags-only command keeps its own help" "$output" "omarchy agent [--inline] [--pick]"
 
+make_tmpdir PAGE_LOOK_DIR
+mkdir -p "$PAGE_LOOK_DIR/.config/omarchy/themes/no-colors"
+echo "previous screenshot" >"$PAGE_LOOK_DIR/preview.png"
+status=0
+HOME="$PAGE_LOOK_DIR" "$CLI" agent look page index.html --theme no-colors --out "$PAGE_LOOK_DIR/preview.png" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "page preview with a theme missing colors.toml exits 2"
+grep -qxF "previous screenshot" "$PAGE_LOOK_DIR/preview.png" || fail "an invalid theme leaves the previous page screenshot intact"
+pass "an invalid theme leaves the previous page screenshot intact"
+
 status=0
 output=$("$CLI" agent look theme "$ROOT/themes/tokyo-night" --out 2>&1) || status=$?
 (( status == 2 )) || fail "theme preview with a missing output filename exits 2"
