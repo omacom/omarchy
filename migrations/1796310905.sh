@@ -1,6 +1,13 @@
 echo "Switch Wi-Fi power save to battery-only management for verified radios"
 
-sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
+# Everything this migration changes is machine-wide, so record completion in a
+# shared marker so a second account without sudo does not fail trying to re-run
+# the privileged step.
+done_marker="${OMARCHY_WIFI_POWERSAVE_MARKER:-/var/lib/omarchy/migrations/1796310905-done}"
+
+[[ ! -e $done_marker ]] || exit 0
+
+sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" DONE_MARKER="$done_marker" bash -euo pipefail -c '
   removed=0
   for legacy in \
     /etc/NetworkManager/conf.d/zz-intel-ax211-wifi-powersave.conf \
@@ -25,4 +32,6 @@ sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
   elif [[ -x "$OMARCHY_PATH/bin/omarchy-network-wifi-powersave" ]]; then
     "$OMARCHY_PATH/bin/omarchy-network-wifi-powersave" auto || true
   fi
+
+  install -Dm644 /dev/null "$DONE_MARKER"
 '
