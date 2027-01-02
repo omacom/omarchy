@@ -119,13 +119,18 @@ if [[ $pinned == "true" ]]; then
   # A workspace that tiles takes the window back into the layout whether or not
   # it saved pop geometry: restoring a floating spot there would leave it
   # floating on a workspace that tiles. A Floating workspace puts it back where
-  # it sat when popped. With the mode unknown (a special workspace) saved
-  # geometry still wins, and a window without one is tiled as before.
+  # it sat when popped: a saved spot is restored, and a window that was tiled
+  # when popped goes back into the layout too -- a floating one would have left
+  # its geometry in the runtime dir, so with a runtime dir to save under and no
+  # file, tiling is what it was doing. With the mode unknown (a special
+  # workspace) saved geometry still wins, and a window without one is tiled as
+  # before. Without a runtime dir nothing was saved either way, so the prior
+  # state is unknown and a Floating workspace leaves the window floating.
   if [[ -n $mode && $mode != "floating" ]]; then
     lua=("$pin_lua" "$untag_lua" "$tile_lua")
   elif [[ $restored == "true" ]]; then
     lua=("$pin_lua" "$untag_lua" "$resize_lua" "$move_lua")
-  elif [[ $mode != "floating" ]]; then
+  elif [[ $mode != "floating" || -n $geometry_file ]]; then
     lua=("$pin_lua" "$untag_lua" "$tile_lua")
   else
     lua=("$pin_lua" "$untag_lua")
@@ -142,7 +147,7 @@ if [[ $pinned == "true" ]]; then
     elif [[ $restored == "true" ]]; then
       hypr_dispatch "$resize_lua" resizewindowpixel "exact $target_width $target_height,$window"
       hypr_dispatch "$move_lua" movewindowpixel "exact $target_x $target_y,$window"
-    elif [[ $mode != "floating" ]]; then
+    elif [[ $mode != "floating" || -n $geometry_file ]]; then
       hypr_dispatch "$tile_lua" togglefloating "$window"
     fi
   elif (( status != 0 )); then

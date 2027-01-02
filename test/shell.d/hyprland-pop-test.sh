@@ -204,3 +204,26 @@ if grep -Fq 'action = "off"' "$test_tmp/dispatch.log"; then
   fail "unpopping on a floating workspace keeps the window floating" "$(<"$test_tmp/dispatch.log")"
 fi
 pass "unpopping on a floating workspace restores saved geometry and keeps the window floating"
+
+# 7. A window that was tiled when popped on a Floating workspace goes back into
+# the layout when unpopped there: with a runtime dir to save under, a floating
+# window would have left its geometry, so no file means it was tiled.
+geom_file_666="$test_tmp/run/omarchy/windows/test-sig/pop-0x666-geometry"
+run_pop '{"address":"0x666","pinned":false,"floating":false,"monitor":0,"workspace":{"id":1},"size":[1200,800],"at":[10,40]}' "$test_tmp/run" "floating"
+[[ ! -e $geom_file_666 ]] || fail "popping a tiled window saves no geometry"
+run_pop '{"address":"0x666","pinned":true,"floating":true,"monitor":0,"workspace":{"id":1},"size":[1300,900],"at":[630,270]}' "$test_tmp/run" "floating"
+grep -Fq 'hl.dsp.window.float({ window = "address:0x666", action = "off" })' "$test_tmp/dispatch.log" ||
+  fail "unpopping a previously tiled window on a floating workspace tiles it again" "$(<"$test_tmp/dispatch.log")"
+pass "unpopping a previously tiled window on a floating workspace tiles it again"
+
+# 8. Without a runtime dir nothing was saved either way, so the prior state is
+# unknown and a Floating workspace leaves the window floating, only unpinning
+# and untagging it.
+run_pop '{"address":"0x777","pinned":false,"floating":false,"monitor":0,"workspace":{"id":1},"size":[1200,800],"at":[10,40]}' "" "floating"
+run_pop '{"address":"0x777","pinned":true,"floating":true,"monitor":0,"workspace":{"id":1},"size":[1300,900],"at":[630,270]}' "" "floating"
+grep -Fq 'hl.dsp.window.tag({ window = "address:0x777", tag = "-pop" })' "$test_tmp/dispatch.log" ||
+  fail "unpopping without a runtime dir still untags the window" "$(<"$test_tmp/dispatch.log")"
+if grep -Fq 'action = "off"' "$test_tmp/dispatch.log"; then
+  fail "unpopping on a floating workspace without a runtime dir leaves the window floating" "$(<"$test_tmp/dispatch.log")"
+fi
+pass "unpopping on a floating workspace without a runtime dir leaves the window floating"
