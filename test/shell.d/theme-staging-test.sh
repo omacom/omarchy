@@ -684,7 +684,8 @@ marks=$(jq -r '.bar.layout.left[0] | .image, .imageActive' "$(staged unpacked/sh
 frame=$(sed -n 's/^frame-image = "\(.*\)"/\1/p' "$(staged shell.toml)")
 [[ $frame == unpacked/pictures/*.png && $(magick identify -format %wx%h "$(staged "$frame")") == 60x60 ]] || fail "a card's frame is drawn at twice its size, and a bad one left out" "$frame"
 grep -q 'art = "unpacked/pictures/' "$(staged shell.toml)" && ! grep -q '\.svg' "$(staged shell.toml)" || fail "the menu's art is drawn too"
-[[ $(jq -c .lock "$(staged unpacked/shell.json)") == '{"offset":[84,330],"layout":"theme"}' ]] || fail "a lock screen of the theme's own replaces the user's layout, and can't say what is playing" "$(cat "$(staged unpacked/shell.json)")"
+jq -e '.lock == { offset: [84,330], widgets: [{ id: "date" }], layout: "theme" }' "$(staged unpacked/shell.json)" >/dev/null ||
+  fail "a theme's lock screen keeps the date and leaves out what is playing" "$(cat "$(staged unpacked/shell.json)")"
 grep -q "notifications.position must be" "$test_tmp/stderr" || fail "an unknown place for notifications is reported" "$(cat "$test_tmp/stderr")"
 grep -q "shell.lock.frame_size must be" "$test_tmp/stderr" || fail "a frame that would cover the password is reported" "$(cat "$test_tmp/stderr")"
 rm "$whole/theme.toml"
@@ -851,6 +852,11 @@ for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", t
   grep -q 'bar' "$test_tmp/stderr" || fail "a refused widget is reported" "$widget"
   jq -e '[.bar.layout.right[]? | select(. != { id: "omarchy.clock" } and . != { id: "omarchy.menu" })] == []' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar runs nothing" "$widget: $(cat "$(staged unpacked/shell.json)")"
 done
+# A name only a newer Omarchy knows doesn't take the widgets and icons beside it along.
+sed 's|^right = .*|right = ["omarchy.nothing", "omarchy.clock"]|; s|^icons = .*|icons = ["home", "nothing"]|' "$test_tmp/good.toml" >"$themes/own/theme.toml"
+set_theme own && jq -e '.bar.layout.right == [{ id: "omarchy.clock" }] and .desktop.icons == [{ id: "home" }]' "$(staged unpacked/shell.json)" >/dev/null ||
+  fail "an unknown widget or icon leaves the others" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
+
 sed '/^left = /d; s|^right = |widgets = |' "$test_tmp/good.toml" >"$themes/own/theme.toml"
 set_theme own || fail "a theme that styles the user's widgets applies" "$(cat "$test_tmp/stderr")"
 jq -e '.bar == { position: "bottom", background: "opaque", transparent: null, widgets: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }] }' \

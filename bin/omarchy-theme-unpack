@@ -513,10 +513,16 @@ def listed(section, ids, settings):
     def parse(value):
         check(isinstance(value, list) and len(value) <= 64, "must be a list")
         entries = [{"id": entry} if isinstance(entry, str) else entry for entry in value]
-        check(all(isinstance(entry, dict) and entry.get("id") in ids for entry in entries), "may only list Omarchy's own, by their ids")
+        known = []
+        for entry in entries:
+            if isinstance(entry, dict) and entry.get("id") in ids:
+                known.append(dict(entry))
+            else:
+                warn(f"{section} may only list Omarchy's own, by their ids, not {json.dumps(entry, default=str)[:80]}")
+        check(known or not entries, "has nothing to show")
         return [{"id": entry.pop("id")} | {re.sub("_(.)", lambda match: match[1].upper(), key): item
                                           for key, item in checked(entry, settings, section).items()}
-                for entry in map(dict, entries)]
+                for entry in known]
     return parse
 
 
