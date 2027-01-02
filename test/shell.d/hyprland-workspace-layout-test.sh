@@ -20,7 +20,11 @@ cat >"$stub_dir/hyprctl" <<'EOF'
 if [[ $1 == "activeworkspace" && -n $HYPRCTL_BROKEN ]]; then
   printf '{}\n'
 elif [[ $1 == "activeworkspace" ]]; then
-  printf '{"id":%s,"tiledLayout":"%s"}\n' "${HYPRCTL_WS_ID:-3}" "${HYPRCTL_TILED_LAYOUT:-dwindle}"
+  jq -nc --argjson id "${HYPRCTL_WS_ID:-3}" --arg name "${HYPRCTL_WS_NAME:-}" \
+    --arg mode "${HYPRCTL_TILED_LAYOUT:-dwindle}" '{id:$id,name:$name,tiledLayout:$mode}'
+elif [[ $1 == "workspaces" ]]; then
+  jq -nc --arg name "${HYPRCTL_WS_NAME:-}" --arg mode "${HYPRCTL_APPLIED_LAYOUT:-}" \
+    '[{name:"different workspace",tiledLayout:"dwindle"},{name:$name,tiledLayout:$mode}]'
 else
   printf '%s\n' "$*" >>"$HYPRCTL_LOG"
 
@@ -518,6 +522,90 @@ toggle
 grep -q "set to tiling" "$notification_log" && ! grep -q "dwindle" "$notification_log" ||
   fail "the notification calls dwindle tiling" "$(cat "$notification_log")"
 pass "the notification calls dwindle tiling"
+
+# A fresh process reads the live workspace by name after applying, even when a
+# different workspace has become active, and persists a stable rule for reload.
+named_layouts="$home_dir/.local/state/omarchy/workspace-layouts"
+toggle HYPRCTL_WS_ID=-1337 HYPRCTL_WS_NAME=dev.foo HYPRCTL_APPLIED_LAYOUT=scrolling
+toggle HYPRCTL_WS_ID=-1338 HYPRCTL_WS_NAME=dev_foo HYPRCTL_APPLIED_LAYOUT=scrolling
+grep -Fx 'hl.workspace_rule({ workspace = "name:dev.foo", layout = "scrolling" })' \
+  "$named_layouts/name-6465762e666f6f.lua" >/dev/null || fail "named workspace rule is saved by name"
+grep -Fx 'hl.workspace_rule({ workspace = "name:dev_foo", layout = "scrolling" })' \
+  "$named_layouts/name-6465765f666f6f.lua" >/dev/null || fail "distinct names have distinct saved rules"
+if toggle HYPRCTL_WS_ID=-1339 HYPRCTL_WS_NAME=untouched HYPRCTL_APPLIED_LAYOUT=dwindle; then
+  fail "an unmatched named workspace rule does not report success"
+fi
+[[ ! -e $named_layouts/name-756e746f7563686564.lua ]] || fail "unapplied named layout is not persisted"
+pass "named workspace changes are verified and persisted by name"
+
+# The dock passes the layout the user picked. A named workspace already on
+# dwindle must stay there when Tiling is chosen, not flip to scrolling.
+named_dev_key=$(printf '%s' "dev" | od -An -v -tx1 | tr -d ' \n')
+named_dev_file="$named_layouts/name-$named_dev_key.lua"
+rm -f "$named_dev_file"
+: >"$log_file"
+HYPRCTL_WS_ID=-1350 HYPRCTL_WS_NAME=dev HYPRCTL_TILED_LAYOUT=dwindle HYPRCTL_APPLIED_LAYOUT=dwindle \
+  toggle_back dwindle
+if grep -q 'layout = "scrolling"' "$log_file"; then
+  fail "picking tiling on a named workspace already in dwindle switched it to scrolling" "$(cat "$log_file")"
+fi
+[[ ! -e $named_dev_file ]] ||
+  fail "picking the layout a named workspace already has saved a change" "$(cat "$named_dev_file")"
+HYPRCTL_WS_ID=-1350 HYPRCTL_WS_NAME=dev HYPRCTL_TILED_LAYOUT=dwindle HYPRCTL_APPLIED_LAYOUT=scrolling \
+  toggle_back scrolling
+grep -Fx 'hl.workspace_rule({ workspace = "name:dev", layout = "scrolling" })' \
+  "$named_dev_file" >/dev/null || fail "picking scrolling on a named workspace saves scrolling"
+HYPRCTL_WS_ID=-1350 HYPRCTL_WS_NAME=dev HYPRCTL_TILED_LAYOUT=scrolling HYPRCTL_APPLIED_LAYOUT=dwindle \
+  toggle_back dwindle
+grep -Fx 'hl.workspace_rule({ workspace = "name:dev", layout = "dwindle" })' \
+  "$named_dev_file" >/dev/null || fail "picking tiling on a named workspace saves dwindle"
+unset HYPRCTL_WS_ID HYPRCTL_WS_NAME HYPRCTL_TILED_LAYOUT HYPRCTL_APPLIED_LAYOUT
+pass "named workspaces honor the requested layout"
+
+# A named change made while a theme layout is on has to land in the user's
+# backup too, or restoring that backup after the theme drops the change.
+named_own_home="$tmpdir/named-own-home"
+named_own_layouts="$named_own_home/.local/state/omarchy/workspace-layouts"
+named_own_dir="$named_own_home/.local/state/omarchy/theme-layout/own"
+mkdir -p "$named_own_layouts" "$named_own_dir"
+: >"$log_file"
+HOME="$named_own_home" XDG_STATE_HOME="$named_own_home/.local/state" \
+  HYPRCTL_LOG="$log_file" NOTIFICATION_LOG="$notification_log" \
+  PATH="$stub_dir:$ROOT/bin:$PATH" \
+  HYPRCTL_WS_ID=-1351 HYPRCTL_WS_NAME=chat HYPRCTL_TILED_LAYOUT=dwindle HYPRCTL_APPLIED_LAYOUT=scrolling \
+  "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle"
+named_chat_key=$(printf '%s' "chat" | od -An -v -tx1 | tr -d ' \n')
+grep -Fx 'hl.workspace_rule({ workspace = "name:chat", layout = "scrolling" })' \
+  "$named_own_layouts/name-$named_chat_key.lua" >/dev/null ||
+  fail "named workspace layout is saved in the live directory"
+grep -Fx 'hl.workspace_rule({ workspace = "name:chat", layout = "scrolling" })' \
+  "$named_own_dir/name-$named_chat_key.lua" >/dev/null ||
+  fail "named workspace layout is saved in the theme-layout backup"
+rm -rf "$named_own_layouts"
+mv "$named_own_dir" "$named_own_layouts"
+grep -Fx 'hl.workspace_rule({ workspace = "name:chat", layout = "scrolling" })' \
+  "$named_own_layouts/name-$named_chat_key.lua" >/dev/null ||
+  fail "restoring the theme-layout backup keeps the named workspace change"
+pass "named workspace layout changes survive a theme-layout restore"
+
+# od normally folds repeated blocks into '*'; both rules must survive a reload.
+short_name=$(printf 'a%.0s' {1..32})
+long_name=$(printf 'a%.0s' {1..48})
+toggle HYPRCTL_WS_ID=-1340 HYPRCTL_WS_NAME="$short_name" HYPRCTL_APPLIED_LAYOUT=scrolling
+toggle HYPRCTL_WS_ID=-1341 HYPRCTL_WS_NAME="$long_name" HYPRCTL_TILED_LAYOUT=scrolling HYPRCTL_APPLIED_LAYOUT=dwindle
+if ! NAMED_LAYOUTS="$named_layouts" lua - <<'LUA'
+local restored = {}
+hl = { workspace_rule = function(rule) restored[rule.workspace] = rule.layout end }
+for path in io.popen('find "' .. os.getenv("NAMED_LAYOUTS") .. '" -name "name-*.lua"'):lines() do
+  dofile(path)
+end
+assert(restored["name:" .. string.rep("a", 32)] == "scrolling", "the first repeated name lost its layout")
+assert(restored["name:" .. string.rep("a", 48)] == "dwindle", "the second repeated name lost its layout")
+LUA
+then
+  fail "repeated blocks in workspace names keep independent layouts across reload"
+fi
+pass "repeated blocks in workspace names keep independent layouts across reload"
 
 # A theme's default layout, over the user's while it is on.
 theme_home="$tmpdir/theme-home"
