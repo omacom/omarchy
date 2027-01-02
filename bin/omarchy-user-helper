@@ -116,10 +116,18 @@ ensure_wheel_sudoers() {
 }
 
 rotate_root_password_if_unlocked() {
-  local root_status
+  local root_status caller_status caller_hash
   root_status=$(passwd -S root) || fail "Could not inspect root password status."
-  if [[ $root_status == "root P "* ]]; then
+  [[ $root_status == "root P "* ]] || return 0
+  if [[ -n ${mine:-} ]]; then
     printf 'root:%s\n' "$mine" | chpasswd
+  else
+    caller_status=$(passwd -S "$caller") || fail "Could not inspect your password status."
+    [[ $caller_status == "$caller P "* ]] || fail "Could not rotate root password."
+    [[ -r /etc/shadow ]] || fail "Could not inspect account passwords."
+    caller_hash=$(awk -F: -v u="$caller" '$1 == u { print $2; exit }' /etc/shadow)
+    [[ $caller_hash =~ ^\$[A-Za-z0-9-]+\$[^[:space:]:]+$ ]] || fail "Could not rotate root password."
+    printf 'root:%s\n' "$caller_hash" | chpasswd -e
   fi
 }
 
@@ -718,7 +726,24 @@ case "${1:-} $#" in
   "session 3") [[ $3 == "--allow-disable-disklock" ]] || fail "Unknown option: $3" ;;
   *) fail "Usage: omarchy-user-helper add NAME [--admin] [--allow-disable-disklock] | password [NAME] | role NAME --admin|--standard | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]" ;;
 esac
-(( EUID == 0 )) && [[ ${SUDO_UID:-0} != "0" ]] || fail "Run this through sudo."
+# pkexec authenticates fresh via polkit (auth_admin) and never passes a
+# plaintext password on stdin; polkit 127+ also exports SUDO_UID alongside
+# PKEXEC_UID, while sudo's env_reset strips PKEXEC_UID so sudo invocations
+# still verify password_of below.
+if [[ $1 == "role" && -n ${PKEXEC_UID:-} ]]; then
+  (( EUID == 0 )) && [[ $PKEXEC_UID =~ ^[1-9][0-9]*$ ]] || fail "Run this through sudo or pkexec."
+  [[ -z ${SUDO_UID:-} || $SUDO_UID == "$PKEXEC_UID" ]] || fail "Run this through sudo or pkexec."
+  caller_uid=$PKEXEC_UID
+  caller=$(id -un "$caller_uid")
+  exec {lock}>/run/lock/omarchy-user.lock
+  flock "$lock"
+  is_admin "$caller" || fail "Only an administrator can manage accounts."
+  mine=""
+  "$@"
+  exit 0
+fi
+
+(( EUID == 0 )) && [[ ${SUDO_UID:-0} =~ ^[1-9][0-9]*$ ]] || fail "Run this through sudo."
 caller_uid=$SUDO_UID
 caller=$(id -un "$caller_uid")
 

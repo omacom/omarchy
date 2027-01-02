@@ -11,6 +11,7 @@ import "PolkitModel.js" as PolkitModel
 Item {
   id: root
 
+  readonly property string me: Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""
   property string fontFamily: Style.font.menuFamily
   // Bound to the central [polkit] section in shell.toml via Commons.Color.qml.
   property color accent: Commons.Color.polkit.accent
@@ -29,6 +30,7 @@ Item {
   // finish tearing down the D-Bus flow.
   property bool dismissed: false
   property bool submitted: false
+  property bool switchingIdentity: false
   property bool cancelRevealed: false
   property string currentMessage: ""
   // What a command asked its next prompt to say, as it knows what it's for
@@ -352,6 +354,17 @@ Item {
 
   function beginFlow() {
     if (rejectBlockedRequest()) return
+    // Polkit returns wheel administrators in /etc/group order and Quickshell
+    // picks the first. Select the signed-in user when offered so another
+    // administrator's password isn't checked against the first admin. Cancelling
+    // the initial session synchronously emits authenticationFailed, which is
+    // ignored while switching identities.
+    switchingIdentity = true
+    try {
+      PolkitModel.selectPreferredIdentity(polkitAgent.flow, me)
+    } finally {
+      switchingIdentity = false
+    }
     // Polkit's own request takes the card; park any active update askpass and
     // re-queue any drive so unrelated Polkit prompts never interrupt an update.
     if (askpassReqId !== "") {
@@ -672,6 +685,7 @@ Item {
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
+      if (root.switchingIdentity) return
       root.syncFromFlow()
       root.triggerFailureFeedback()
     }
