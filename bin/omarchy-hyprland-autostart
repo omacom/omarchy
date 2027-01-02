@@ -1,0 +1,65 @@
+#!/bin/bash
+
+# omarchy:summary=Run Hyprland session startup once per instance
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Called from default/hypr/autostart.lua on hyprland.start and config.reloaded.
+# Launched through hl.exec_cmd so Hyprland never waits on it; every startup
+# command below is backgrounded, matching the old per-command exec_cmd spawn.
+
+[[ -n ${WAYLAND_DISPLAY:-} ]] || exit 0
+
+# Login and a config reload can race. Only the first mkdir wins.
+[[ -n ${XDG_RUNTIME_DIR:-} && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || exit 0
+mkdir -- "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/omarchy-autostart" 2>/dev/null || exit 0
+
+# On a live upgrade the shell may be too busy to answer IPC.
+# Qt prints a warning before the JSON on stdout in non-UTF-8 locales.
+if LC_ALL=C.UTF-8 quickshell list -p "$OMARCHY_PATH/shell" -j 2>/dev/null | jq -e '.[0].pid' >/dev/null 2>&1; then
+  exit 0
+fi
+
+# Start the shell first so it brings up the desktop without competing with
+# session helpers.
+omarchy-launch-shell &
+
+# Export Wayland/Hyprland runtime vars to systemd and D-Bus so
+# omarchy-system-session wait-ready can release graphical-session.target.
+omarchy-system-session finalize &
+
+if [[ -z ${HOME:-} || ! -f $HOME/.local/state/omarchy/done/first-run-user ]]; then
+  omarchy-provision-first-run &
+fi
+
+if [[ -n ${HOME:-} && -f $HOME/.local/state/omarchy/current/cursors.name ]]; then
+  omarchy-theme-set-cursors &
+fi
+
+omarchy-hyprland-software-rendering &
+omarchy-launch-app -- omarchy-hyprland-monitor-watch &
+
+if [[ -e /sys/class/leds/asus::camera/brightness ||
+      -e /sys/class/leds/platform::camera/brightness ||
+      ( -e /sys/class/leds/orange:indicator/brightness && -e /proc/device-tree/compatible ) ]]; then
+  omarchy-camera-privacy sync &
+fi
+
+# Queued next-boot repairs (such as browser settings migrations) must land
+# before the user opens affected apps; with nothing queued this returns
+# immediately. Defer background daemons and browser prewarm so omarchy-shell
+# brings up the desktop without competing for CPU and I/O, and prewarm still
+# starts after next-boot.
+if [[ ${OMARCHY_CLOUD:-} == "1" ]]; then
+  omarchy-provision-next-boot &
+else
+  (sleep 1.5 && omarchy-powerprofiles-init) &
+  (omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service) &
+  # Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
+  (sleep 2 && omarchy-launch-app -- omarchy-drive-automount) &
+  (omarchy-toggle-enabled startup-sound-on && omarchy-theme-startup-sound play) &
+fi
+
+# Run post-boot hooks after startup config has loaded.
+(sleep 2 && omarchy-launch-app -- omarchy-hook post-boot) &
