@@ -90,17 +90,23 @@ Item {
 
   // A collector that could not reach its limits endpoint at all — typically
   // the seconds after login before the network is up — writes retryAdvised
-  // into its record. Honor it with one sooner try instead of waiting out the
-  // full refresh interval; a run that reaches the endpoint clears the flag.
-  // Only the advising agents rerun, so an outage at one provider does not
-  // put every other collector on a 30-second treadmill.
+  // into its record. Give that provider one sooner try while the flag stays
+  // set, then let the regular refresh check it until it recovers.
   property var retryAgentIds: []
+  property var retriedAgentIds: []
 
   Timer {
     id: limitsRetry
     interval: 30000
     repeat: false
-    onTriggered: root.runUpdate("limits", root.retryAgentIds)
+    onTriggered: root.retryLimits()
+  }
+
+  function retryLimits() {
+    var agentIds = retryAgentIds
+    if (agentIds.length === 0) return
+    retriedAgentIds = retriedAgentIds.concat(agentIds)
+    runUpdate("limits", agentIds)
   }
 
   function scheduleLimitsRetry() {
@@ -110,9 +116,10 @@ Item {
       if (record && record.retryAdvised === true && providerEnabled(String(record.id || "")))
         advising.push(String(record.id))
     }
-    retryAgentIds = advising
-    if (advising.length > 0) limitsRetry.restart()
-    else limitsRetry.stop()
+    retriedAgentIds = retriedAgentIds.filter(id => advising.indexOf(id) !== -1)
+    retryAgentIds = advising.filter(id => retriedAgentIds.indexOf(id) === -1)
+    if (retryAgentIds.length === 0) limitsRetry.stop()
+    else if (!limitsRetry.running) limitsRetry.start()
   }
 
   Component.onCompleted: {
