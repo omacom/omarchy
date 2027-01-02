@@ -467,7 +467,7 @@ if [[ "$*" == *"device show wlan0"* ]]; then
   fi
   exit 0
 fi
-printf '%s\n' "$*" >>"${NM_LOG:?}"
+{ printf '%d' "$#"; printf '|%s' "$@"; printf '\n'; } >>"${NM_LOG:?}"
 exit 0
 SH
 chmod +x "$wifi_nm_bin"/*
@@ -482,10 +482,10 @@ wifi_nm_out=$(
 )
 grep -Fq '[PASS] wlan0: completed 5 NetworkManager reconnect cycles' <<<"$wifi_nm_out" ||
   fail "--wifi succeeds via nmcli when wpa_cli is unavailable" "$wifi_nm_out"
-[[ $(grep -cx 'connection down uuid 11111111-2222-3333-4444-555555555555' "$nm_log") -eq 5 ]] ||
-  fail "--wifi ran 5 nmcli connection down calls" "$(cat "$nm_log")"
-[[ $(grep -cx 'connection up uuid 11111111-2222-3333-4444-555555555555' "$nm_log") -eq 5 ]] ||
-  fail "--wifi ran 5 nmcli connection up calls" "$(cat "$nm_log")"
+[[ $(grep -cx '4|connection|down|uuid|11111111-2222-3333-4444-555555555555' "$nm_log") -eq 5 ]] ||
+  fail "--wifi ran 5 nmcli connection down calls with exact argv" "$(cat "$nm_log")"
+[[ $(grep -cx '4|connection|up|uuid|11111111-2222-3333-4444-555555555555' "$nm_log") -eq 5 ]] ||
+  fail "--wifi ran 5 nmcli connection up calls with exact argv" "$(cat "$nm_log")"
 
 wifi_iwd_bin="$test_tmp/wifi-iwd-bin"
 iwd_log="$test_tmp/iwd-actions.log"
@@ -503,7 +503,7 @@ if [[ "$*" == "station wlan0 show" ]]; then
   printf '  Connected network     Coffee Shop Wi-Fi\n'
   exit 0
 fi
-printf '%s\n' "$*" >>"${IWD_LOG:?}"
+{ printf '%d' "$#"; printf '|%s' "$@"; printf '\n'; } >>"${IWD_LOG:?}"
 exit 0
 SH
 chmod +x "$wifi_iwd_bin"/*
@@ -518,10 +518,10 @@ wifi_iwd_out=$(
 )
 grep -Fq '[PASS] wlan0: completed 5 iwd reconnect cycles' <<<"$wifi_iwd_out" ||
   fail "--wifi falls back to iwctl when nmcli reports unmanaged" "$wifi_iwd_out"
-[[ $(grep -cx 'station wlan0 disconnect' "$iwd_log") -eq 5 ]] ||
-  fail "--wifi ran 5 iwctl disconnect calls" "$(cat "$iwd_log")"
-[[ $(grep -cx 'station wlan0 connect Coffee Shop Wi-Fi' "$iwd_log") -eq 5 ]] ||
-  fail "--wifi preserved spaces in iwd SSID across 5 connect calls" "$(cat "$iwd_log")"
+[[ $(grep -cx '3|station|wlan0|disconnect' "$iwd_log") -eq 5 ]] ||
+  fail "--wifi ran 5 iwctl disconnect calls with exact argv" "$(cat "$iwd_log")"
+[[ $(grep -cx '4|station|wlan0|connect|Coffee Shop Wi-Fi' "$iwd_log") -eq 5 ]] ||
+  fail "--wifi passed iwd SSID with spaces as a single argument across 5 connect calls" "$(cat "$iwd_log")"
 
 # Managed-but-disconnected nmcli interface skips without falling through to iwctl.
 cat >"$wifi_iwd_bin/nmcli" <<'SH'
