@@ -656,3 +656,51 @@ chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"
+
+# A zero reading need not mean the driver has no other useful telemetry.
+bat="$usage_dir/power/BAT0"
+printf '#!/bin/bash\nexit 0\n' >"$usage_dir/bin/sleep"
+chmod +x "$usage_dir/bin/sleep"
+echo 0 >"$bat/power_now"
+echo -1000000 >"$bat/current_now"
+echo 10000000 >"$bat/voltage_now"
+light_usage() {
+  env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-sleep --yes --light-seconds "$1"
+}
+out=$(light_usage 1)
+[[ $out == *'10.0 W (5h from full)'* ]] || fail "zero power falls back to signed current and voltage" "$out"
+
+rm "$bat/energy_now" "$bat/energy_full"
+echo 4000000 >"$bat/charge_now"
+echo 5000000 >"$bat/charge_full"
+echo 0 >"$bat/voltage_min_design"
+out=$(light_usage 010)
+[[ $out == *'50.0 Wh (80% charged)'* ]] || fail "zero design voltage falls back to live voltage" "$out"
+[[ $out == *'Light load (10s)'* ]] || fail "padded durations are decimal seconds" "$out"
+pass "battery usage falls back from zero sensors and measures decimal durations"
+
+# A higher open-circuit voltage on wake must not look like charging.
+cat >"$usage_dir/bin/systemctl" <<STUB
+#!/bin/bash
+[[ \$1 == suspend ]] || exit 1
+echo '15400.00 0.00' >"$usage_dir/uptime"
+echo 5 >"$usage_dir/suspend_stats/success"
+echo 3975000 >"$bat/charge_now"
+echo 11000000 >"$bat/voltage_now"
+STUB
+out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
+[[ $out == *'0.25 W'* && $out == *'8d 8h'* ]] || fail "voltage recovery hid standby drain" "$out"
+pass "charge-based standby uses one conversion voltage across sleep"
+
+# Charging voltage must not inflate capacity or runtime after unplugging.
+echo 1 >"$usage_dir/power/AC/online"
+echo 12600000 >"$bat/voltage_now"
+echo 12000000 >"$bat/power_now"
+cat >"$usage_dir/bin/sleep" <<STUB
+#!/bin/bash
+echo 0 >"$usage_dir/power/AC/online"
+echo 11100000 >"$bat/voltage_now"
+STUB
+out=$(light_usage 1)
+[[ $out == *'55.5 Wh'* && $out == *'12.0 W (4h 38m from full)'* ]] || fail "capacity and runtime use battery voltage after unplugging" "$out"
+pass "charge-based capacity uses the unplugged voltage"

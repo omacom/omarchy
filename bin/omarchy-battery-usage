@@ -45,13 +45,13 @@ USAGE
 while (($#)); do
   case "$1" in
     --heavy-seconds)
-      [[ ${2:-} =~ ^[0-9]+$ ]] && (( ${2:-0} > 0 )) || { echo "Invalid --heavy-seconds value" >&2; exit 2; }
-      heavy_seconds=$2
+      [[ ${2:-} =~ ^[0-9]+$ ]] && (( 10#$2 > 0 )) || { echo "Invalid --heavy-seconds value" >&2; exit 2; }
+      heavy_seconds=$(( 10#$2 ))
       shift 2
       ;;
     --light-seconds)
-      [[ ${2:-} =~ ^[0-9]+$ ]] && (( ${2:-0} > 0 )) || { echo "Invalid --light-seconds value" >&2; exit 2; }
-      light_seconds=$2
+      [[ ${2:-} =~ ^[0-9]+$ ]] && (( 10#$2 > 0 )) || { echo "Invalid --light-seconds value" >&2; exit 2; }
+      light_seconds=$(( 10#$2 ))
       shift 2
       ;;
     --skip-heavy)
@@ -207,8 +207,7 @@ read_machine_name() {
 
 # Aggregate present system batteries (excluding wireless peripherals with
 # scope=Device). Prefer energy_now/energy_full (µWh); on charge-based batteries
-# multiply µAh by voltage_min_design (µV) rather than instantaneous voltage_now
-# so open-circuit voltage recovery during sleep does not skew drain.
+# convert µAh using the same reference voltage at both ends of each phase.
 read_battery_energy_uwh() {
   local supply now_uwh=0 full_uwh=0 count=0
   local e_now e_full c_now c_full v_design
@@ -227,8 +226,8 @@ read_battery_energy_uwh() {
       full_uwh=$(( full_uwh + e_full ))
       (( ++count ))
     elif c_now=$(read_int "$supply/charge_now") && c_full=$(read_int "$supply/charge_full") && (( c_full > 0 )); then
-      v_design=$(read_int "$supply/voltage_min_design" || read_int "$supply/voltage_now" || true)
-      if [[ -n ${v_design:-} ]] && (( v_design > 0 )); then
+      v_design=${reference_uv[$supply]:-0}
+      if (( v_design > 0 )); then
         now_uwh=$(( now_uwh + (c_now * v_design) / 1000000 ))
         full_uwh=$(( full_uwh + (c_full * v_design) / 1000000 ))
         (( ++count ))
@@ -251,7 +250,7 @@ read_battery_power_uw() {
       continue
     fi
 
-    if p_now=$(read_int "$supply/power_now"); then
+    if p_now=$(read_int "$supply/power_now") && (( p_now != 0 )); then
       if (( p_now < 0 )); then
         p_now=$(( -p_now ))
       fi
@@ -473,24 +472,38 @@ measure_load_phase() {
   fi
 }
 
-wait_for_battery_power() {
-  if ! is_on_external_power; then
-    return 0
-  fi
+# Keep a stable conversion voltage across sleep even if voltage rises on wake.
+declare -A reference_uv
+read_initial_energy() {
+  local supply voltage
+  reference_uv=()
+  for supply in "$power_supply_path"/*; do
+    [[ -r $supply/charge_full ]] || continue
+    if ! voltage=$(read_int "$supply/voltage_min_design") || (( voltage <= 0 )); then
+      voltage=$(read_int "$supply/voltage_now" || echo 0)
+    fi
+    reference_uv[$supply]=$voltage
+  done
 
+  initial_energy=$(read_battery_energy_uwh 2>/dev/null) || {
+    echo "No system battery found under $power_supply_path." >&2
+    exit 1
+  }
+}
+
+# Reject machines without a battery before asking anyone to unplug.
+read_initial_energy
+if is_on_external_power; then
   print_step "Unplug external power"
   echo "  This soak test must run on battery power. Unplug the charger to continue."
   while is_on_external_power; do
     sleep 1
   done
   echo "  Running on battery."
-}
+  # Charging voltage can be much higher than the discharge voltage.
+  read_initial_energy
+fi
 
-# Verify a system battery is present before starting.
-initial_energy=$(read_battery_energy_uwh 2>/dev/null) || {
-  echo "No system battery found under $power_supply_path." >&2
-  exit 1
-}
 IFS=$'\t' read -r init_now_uwh init_full_uwh <<<"$initial_energy"
 full_wh=$(awk -v u="$init_full_uwh" 'BEGIN { printf "%.1f", u / 1000000 }')
 init_pct=$(awk -v n="$init_now_uwh" -v f="$init_full_uwh" 'BEGIN { printf "%.0f", (n / f) * 100 }')
@@ -503,8 +516,6 @@ printf '  Machine:    %s\n' "$machine_name"
 printf '  Kernel:     %s\n' "$kernel_ver"
 printf '  Battery:    %s Wh (%s%% charged)\n' "$full_wh" "$init_pct"
 printf '  Sleep mode: %s\n' "$sleep_mode"
-
-wait_for_battery_power
 
 echo
 echo "Steps:"
