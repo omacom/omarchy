@@ -53,7 +53,7 @@ def stub(name, script):
 def recording(seconds, pauses):
   """ffmpeg's part: the audio, and the pauses it reports."""
   log = "".join(f"[silencedetect] silence_start: {start}\\n[silencedetect] silence_end: {end} | silence_duration: 1\\n" for start, end in pauses)
-  stub("ffmpeg", f'printf "{log}" >&2; head -c {seconds * 32000} /dev/zero >"${{@: -1}}"')
+  stub("ffmpeg", f'printf "{log}" >&2; yes | head -c {seconds * 32000} >"${{@: -1}}"')
 
 
 def run(*args):
@@ -65,6 +65,23 @@ def run(*args):
 stub("omarchy-local-ai", f"""echo "$@" >"{root}/resolved"; echo '{json.dumps(target)}'""")
 media = root / "a talk.mp4"
 media.write_bytes(b"video")
+
+# Audio starts late and drops out twice. The second gap fits inside the
+# last subtitle chunk and is shorter than the pause detector's threshold.
+delayed = root / "delayed.mkv"
+subprocess.run([
+  "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=16x16:r=1:d=12",
+  "-itsoffset", "2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=16000:d=10",
+  "-af", "asetnsamples=n=1600,aselect='not(between(n,40,59)+between(n,75,76))'",
+  "-c:v", "ffv1", "-c:a", "pcm_s16le", str(delayed),
+], check=True)
+result = run(delayed, "--format", "srt")
+assert result.returncode == 0, result.stderr
+assert result.stdout == (
+  "1\n00:00:02,000 --> 00:00:06,000\nPart 1 & more.\n\n"
+  "2\n00:00:08,000 --> 00:00:09,500\nPart 2 & more.\n\n"
+  "3\n00:00:09,700 --> 00:00:12,000\nPart 3 & more.\n"
+), result.stdout
 
 # Text: split at the last pause before 15 seconds, else the next one, with nothing left out
 recording(40, [(4, 5), (13, 14), (31, 32)])
@@ -79,6 +96,10 @@ assert (root / "resolved").read_text() == "resolve voice --model mine\n"
 recording(65, [])
 run(media)
 assert [size / 32000 for _, _, size in seen] == [30, 30, 5], seen
+
+# FFmpeg can round the end of a quiet recording down by a fraction of a sample.
+recording(1, [(0, 0.999999)])
+assert "00:00:00,000 --> 00:00:01,000" in run(media, "--format", "srt").stdout
 
 # Subtitles: the format follows the output's name, and times leave the pauses out
 recording(8, [(0, 1), (3, 5), (7, 8)])
