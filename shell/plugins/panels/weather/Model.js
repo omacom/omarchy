@@ -6,6 +6,22 @@ function countryCode(value) {
   return /^[A-Z]{2}$/.test(code) ? code : ""
 }
 
+// Accept numeric strings in hand-edited files, but never a numeric prefix
+// of a malformed reading or a missing value coerced to zero.
+function reading(value) {
+  if (typeof value === "number") return isFinite(value) ? value : null
+  if (typeof value !== "string" || !value.trim()) return null
+  var number = Number(value)
+  return isFinite(number) && number === parseFloat(value) ? number : null
+}
+
+function coordinates(latitude, longitude) {
+  var lat = reading(latitude)
+  var lon = reading(longitude)
+  if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
+  return { latitude: lat, longitude: lon }
+}
+
 // weather.json holds
 // {"name": ..., "latitude": ..., "longitude": ..., "country": ...} (see
 // omarchy-weather-location, which owns the format). Missing, blank, or
@@ -16,13 +32,11 @@ function parseLocationFile(raw) {
     var data = JSON.parse(String(raw || ""))
     if (!data || typeof data !== "object") return unset
 
-    var latitude = parseFloat(data.latitude)
-    var longitude = parseFloat(data.longitude)
-    var hasCoordinates = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+    var point = coordinates(data.latitude, data.longitude)
     return {
       name: typeof data.name === "string" ? data.name.replace(/^\s+|\s+$/g, "") : "",
-      latitude: hasCoordinates ? latitude : null,
-      longitude: hasCoordinates ? longitude : null,
+      latitude: point ? point.latitude : null,
+      longitude: point ? point.longitude : null,
       country: countryCode(data.country)
     }
   } catch (e) {
@@ -66,13 +80,15 @@ function parseGeocodingResults(raw) {
     var out = []
     for (var i = 0; i < results.length; i++) {
       var r = results[i]
-      if (!r || !r.name || r.latitude === undefined || r.longitude === undefined) continue
+      if (!r || typeof r.name !== "string" || !r.name.trim()) continue
+      var point = coordinates(r.latitude, r.longitude)
+      if (!point) continue
       var region = [r.admin1, r.country].filter(function(part) { return !!part }).join(", ")
       out.push({
-        name: String(r.name),
+        name: r.name,
         description: region,
-        latitude: r.latitude,
-        longitude: r.longitude,
+        latitude: point.latitude,
+        longitude: point.longitude,
         country: countryCode(r.country_code)
       })
     }
@@ -127,8 +143,9 @@ function normalizedUnit(value) {
 }
 
 function localeUsesImperial(localeName) {
-  var name = String(localeName || "").replace(".", "_")
-  return /^[a-z]{2,3}[_-](US|LR|MM)($|[_.-])/i.test(name) || /^my($|[_.-])/i.test(name)
+  var name = String(localeName || "").split(/[.@]/)[0]
+  var region = /^[a-z]{2,3}(?:[_-][a-z]{4})?[_-]([a-z]{2}|[0-9]{3})(?:$|[_-])/i.exec(name)
+  return region ? /^(US|LR|MM)$/i.test(region[1]) : /^my($|[_-])/i.test(name)
 }
 
 function countryUsesImperial(countryName) {
@@ -174,15 +191,17 @@ function openMeteoForecastDays(dailyForecastReport, todayString) {
     var date = daily.time[i]
     if (!isFutureForecastDate(date, todayString)) continue
 
-    var maxC = daily.temperature_2m_max ? daily.temperature_2m_max[i] : ""
-    var minC = daily.temperature_2m_min ? daily.temperature_2m_min[i] : ""
+    var maxC = reading(daily.temperature_2m_max ? daily.temperature_2m_max[i] : null)
+    var minC = reading(daily.temperature_2m_min ? daily.temperature_2m_min[i] : null)
+    var code = reading(daily.weather_code ? daily.weather_code[i] : null)
+    if (maxC === null && minC === null && code === null) continue
     result.push({
       date: date,
       maxtempC: roundedTemp(maxC),
       mintempC: roundedTemp(minC),
       maxtempF: roundedTemp(celsiusToFahrenheit(maxC)),
       mintempF: roundedTemp(celsiusToFahrenheit(minC)),
-      openMeteoWeatherCode: daily.weather_code ? daily.weather_code[i] : null
+      openMeteoWeatherCode: code
     })
   }
   return result
@@ -194,7 +213,7 @@ function openMeteoForecastDays(dailyForecastReport, todayString) {
 // interchangeably. Open-Meteo reports metric (°C, km/h).
 function openMeteoCurrentCondition(dailyForecastReport) {
   var current = dailyForecastReport && dailyForecastReport.current ? dailyForecastReport.current : null
-  if (!current || current.temperature_2m === undefined || current.temperature_2m === null) return null
+  if (!current || reading(current.temperature_2m) === null) return null
   return {
     temp_C: roundedTemp(current.temperature_2m),
     temp_F: roundedTemp(celsiusToFahrenheit(current.temperature_2m)),
@@ -202,16 +221,14 @@ function openMeteoCurrentCondition(dailyForecastReport) {
     FeelsLikeF: roundedTemp(celsiusToFahrenheit(current.apparent_temperature)),
     windspeedKmph: roundedTemp(current.wind_speed_10m),
     windspeedMiles: roundedTemp(current.wind_speed_10m * 0.621371),
-    humidity: roundedTemp(current.relative_humidity_2m),
-    openMeteoWeatherCode: current.weather_code,
-    isDay: current.is_day
+    humidity: roundedTemp(current.relative_humidity_2m)
   }
 }
 
 function currentIcon(current, fallback) {
   if (!current) return fallback || ""
-  if (current.openMeteoWeatherCode !== undefined && current.openMeteoWeatherCode !== null)
-    return iconForOpenMeteoCode(current.openMeteoWeatherCode, Number(current.isDay) === 0)
+  var code = reading(current.weather_code)
+  if (code !== null) return iconForOpenMeteoCode(code, Number(current.is_day) === 0)
   if (current.weatherCode !== undefined && current.weatherCode !== null)
     return iconForCode(current.weatherCode, false)
   return fallback || ""

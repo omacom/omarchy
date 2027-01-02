@@ -7,6 +7,22 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const weather = requireFromRoot('shell/plugins/panels/weather/Model.js')
 
+assertEqual(weather.parseLocationFile('{"latitude":"34S","longitude":18}').latitude, null, 'a malformed coordinate cannot pin the opposite hemisphere')
+const places = [
+  { name: 'Invalid', latitude: null, longitude: 3 },
+  { name: 'Outside', latitude: 91, longitude: 3 },
+  { name: 'Valid', latitude: 0, longitude: 0 }
+]
+assertDeepEqual(weather.parseGeocodingResults(JSON.stringify({ results: places })).map(place => place.name), ['Valid'], 'only usable geocoding results can be selected')
+const partial = { current: { temperature_2m: ' ', weather_code: 0, is_day: 0 } }
+assertEqual(weather.openMeteoCurrentCondition(partial), null, 'an empty temperature leaves the current conditions fallback available')
+assertEqual(weather.currentIcon(partial.current, ''), weather.iconForCode(113, true), 'a missing temperature keeps the clear-night icon')
+const backup = { weather: [{ date: '2026-03-02', maxtempC: '12' }] }
+const unavailable = { daily: { time: ['2026-03-02'], temperature_2m_max: [null], temperature_2m_min: [null] } }
+assertDeepEqual(weather.buildForecastDays(backup, unavailable, '2026-03-01'), backup.weather, 'days without readings do not suppress the backup forecast')
+assertEqual(weather.openMeteoForecastDays({ daily: { time: ['2026-03-02'], weather_code: [0] } }, '2026-03-01')[0].openMeteoWeatherCode, 0, 'a clear sky is a real reading')
+assertEqual(weather.localeUsesImperial('my_TH.UTF-8'), false, 'an explicit measurement territory takes precedence over the Burmese language default')
+
 // 1. geo.omarchy.org auto-detect keeps country code; missing/invalid values drop cleanly.
 const detectedNL = weather.parseLocationFile(JSON.stringify({
   name: 'Heemserveen', latitude: 52.58167, longitude: 6.56667, country: 'NL', timezone: 'Europe/Amsterdam'
@@ -20,6 +36,12 @@ assertEqual(weather.parseLocationFile('{"name":"Malibu","latitude":34.02577,"lon
 assertEqual(weather.parseLocationFile('{"name":"Malibu","country":"United States"}').country, '', 'weather ignores non-ISO country strings in weather.json')
 assertEqual(weather.parseLocationFile('{"name":"Amsterdam"}').country, '', 'weather reads missing country as empty')
 assertEqual(weather.parseLocationFile('').country, '', 'weather reads missing location file as empty country')
+assertDeepEqual(
+  weather.parseLocationFile('{"name":"Malibu","latitude":34.02,"longitude":"118.78W","country":"US"}'),
+  { name: 'Malibu', latitude: null, longitude: null, country: 'US' },
+  'weather falls back to the place name instead of reading a west longitude as east'
+)
+assertEqual(weather.parseLocationFile('{"latitude":"0","longitude":"-118.78"}').longitude, -118.78, 'weather accepts numeric strings')
 
 // 2. Open-Meteo geocoding keeps country_code for pinned places.
 assertDeepEqual(
