@@ -226,9 +226,13 @@ if [[ $shell_output == "true" ]]; then
 
   health=$(compute_health "$energy_full" "$energy_full_design" "$upower_capacity")
   if [[ -z $health ]]; then
-    sysfs_full=$(read_sysfs_number "$battery_path/energy_full" || read_sysfs_number "$battery_path/charge_full" || true)
-    sysfs_design=$(read_sysfs_number "$battery_path/energy_full_design" || read_sysfs_number "$battery_path/charge_full_design" || true)
-    health=$(compute_health "$sysfs_full" "$sysfs_design" "")
+    # Compare a pair in the same unit, either µWh or µAh.
+    for kind in energy charge; do
+      sysfs_full=$(read_sysfs_number "$battery_path/${kind}_full") || continue
+      sysfs_design=$(read_sysfs_number "$battery_path/${kind}_full_design") || continue
+      health=$(compute_health "$sysfs_full" "$sysfs_design" "")
+      [[ -n $health ]] && break
+    done
   fi
   [[ -n $health ]] && printf 'health\t%s\n' "${health}%"
 
