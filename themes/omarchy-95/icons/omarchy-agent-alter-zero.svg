@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Alter Zero</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v1h-24zM3 4h26v1h-26zM2 5h28v6h-28zM2 11h7v4h-7zM10 11h3v2h-3zM14 11h4v2h-4zM19 11h3v2h-3zM23 11h7v4h-7zM2 15h6v2h-6zM11 15h2v2h-2zM19 15h2v2h-2zM24 15h6v2h-6zM2 17h8v2h-8zM22 17h8v2h-8zM2 19h9v2h-9zM12 19h1v2h-1zM14 19h4v2h-4zM19 19h1v2h-1zM21 19h9v2h-9zM2 21h28v6h-28zM3 27h26v1h-26zM4 28h24v1h-24z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M9 11h1v2h-1zM13 11h1v2h-1zM18 11h1v2h-1zM22 11h1v2h-1zM9 13h14v2h-14zM8 15h3v2h-3zM13 15h6v2h-6zM21 15h3v2h-3zM10 17h12v2h-12zM11 19h1v2h-1zM13 19h1v2h-1zM18 19h1v2h-1zM20 19h1v2h-1z"/>
+</svg>

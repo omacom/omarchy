@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Name=Alter Zero
+Comment=Start Alter Zero in a terminal
+Exec=omarchy-agent --agent alter-zero --app-id=org.omarchy.alter-zero
+Icon=omarchy-agent-alter-zero
+X-Omarchy-Titlebar-Icon=omarchy-agent-alter-zero-logo
+StartupWMClass=org.omarchy.alter-zero
+Terminal=false
+Type=Application
+Categories=Development;
+X-Omarchy-Dock-Click=new
