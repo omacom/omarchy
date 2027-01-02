@@ -1,10 +1,13 @@
 // Omarchy Voice Effect · Omi
 //
-// The Omarchy logo with a face, after Taha Hossein Nejad's Omi. Its ears ring
-// and its eyes widen with the user's voice, a light runs around its head while
-// it thinks, with its eyes on it, and it hops and chatters while it speaks.
+// The Omarchy logo with a face, after Taha Hossein Nejad's Omi and by its rules:
+// the logo's own bars in one color, on whole pixels, with eyes and no mouth.
+// Waves leave its ears as it listens and swell with the user's voice, a light
+// runs around its head as it thinks, and its jaw, the lower part of the inner
+// ring, drops with each syllable as it speaks.
 import QtQuick
 import Quickshell
+import qs.Commons
 import qs.plugins.voice.effects
 
 CornerEffect {
@@ -15,106 +18,115 @@ CornerEffect {
   mistPeak: 0
   stopAt: Qt.point(109, 8)
 
-  // The logo is 15 cells square. Its two rings, a cell at a time and clockwise,
-  // each with its gap: the outer one is a square of 15, the inner of 11.
-  readonly property int outerGap: 34
-  readonly property int innerLength: 40
-  // Two squares side by side show a seam unless they meet on a pixel of the screen.
   readonly property real dpr: QsWindow.window ? QsWindow.window.devicePixelRatio : 1
 
-  function ringCell(size, i) {
-    var side = size - 1
-    var along = i % side
-    switch (Math.floor(i / side) % 4) {
-    case 0: return Qt.point(along, 0)
-    case 1: return Qt.point(side, along)
-    case 2: return Qt.point(side - along, side)
-    default: return Qt.point(0, side - along)
-    }
+  // All in cells of the logo, which is 15 square, from its upper left corner.
+  // What never changes: the outer ring, open at the bottom, and the three stubs
+  // that hold the inner one.
+  readonly property var outline: [
+    [0, 0, 15, 1], [0, 1, 1, 13], [14, 1, 1, 13], [0, 14, 8, 1], [9, 14, 6, 1],
+    [7, 1, 1, 1], [1, 7, 1, 1], [7, 13, 1, 1]
+  ]
+  // The inner ring a cell at a time, clockwise from the bottom, open at the top.
+  readonly property var ring: {
+    var cells = []
+    for (var x = 8; x > 2; x--) cells.push([x, 12])
+    for (var y = 12; y > 2; y--) cells.push([2, y])
+    for (x = 2; x < 8; x++) cells.push([x, 2])
+    for (x = 11; x < 12; x++) cells.push([x, 2])
+    for (y = 2; y < 12; y++) cells.push([12, y])
+    for (x = 12; x > 8; x--) cells.push([x, 12])
+    return cells
+  }
+  readonly property int jawTop: 9
+
+  function smooth(from, to, value) {
+    var t = Math.max(0, Math.min(1, (value - from) / (to - from)))
+    return t * t * (3 - 2 * t)
+  }
+
+  // One pass of a wave: it drifts off and fades from `leave`, and is back in
+  // its place, faded in, by `back`. Two seconds, the first 0.8 of them still.
+  function wave(seconds, leave, back) {
+    var pass = Math.max(0, (seconds % 2 - 0.8) / 1.2)
+    var gone = smooth(leave, leave + 0.45, pass)
+    return pass < leave + 0.5 ? { drift: gone, alpha: 1 - gone } : { drift: 0, alpha: smooth(leave + 0.5, back, pass) }
   }
 
   draw: function(ctx, h, w, ht) {
-    // Room for its ears, and for the top of a hop.
-    var cell = Math.floor(Math.min(w / 23.4, ht / 18.4))
-    var syllable = Math.sin(h.turn * 23) * Math.sin(h.turn * 7 + 1)
-    var voice = h.listening * h.voiceAt(0)
-    var beat = (h.clock * 5) % 1
-    var blink = beat < 0.05 ? Math.sin(Math.PI * beat / 0.05) : 0
+    // Standing still, it stands at the start of its loops: eyes open, jaw shut.
+    var turn = Style.reduceMotion || h.speed === 0 ? 0 : h.turn
+    var seconds = turn / (2 * Math.PI) * 16
 
-    // Up on its toes to hear, and hopping to speak, squashed as it lands.
-    var hop = Math.abs(Math.sin(h.turn * 14))
-    var lift = 0.8 * voice + h.speaking * 2.2 * hop
-    var tall = 1 + 0.05 * voice + h.speaking * (0.16 * Math.min(1, hop * 2) - 0.12)
-    var wide = 2 - tall
+    // Every cell is the same whole number of the screen's pixels.
+    ctx.scale(1 / effect.dpr, 1 / effect.dpr)
+    var wide = Math.round(w * effect.dpr)
+    var high = Math.round(ht * effect.dpr)
+    var cell = Math.max(1, Math.floor(Math.min(wide / 22, high / 16)))
+    var left = Math.round((wide - 15 * cell) / 2)
+    var top = high - Math.ceil(15.25 * cell)
 
-    // In cells of the logo, from its upper left corner.
-    function across(x) {
-      return Math.round((w / 2 + (x - 7.5) * cell * wide) * effect.dpr) / effect.dpr
-    }
-    function down(y) {
-      return Math.round((ht - ((15.5 - y) * tall + lift) * cell) * effect.dpr) / effect.dpr
-    }
-    function box(x, y, width, height) {
-      ctx.fillRect(across(x), down(y), across(x + width) - across(x), down(y + height) - down(y))
+    function bar(x, y, width, height) {
+      var x0 = left + Math.round(x * cell)
+      var y0 = top + Math.round(y * cell)
+      ctx.rect(x0, y0, left + Math.round((x + width) * cell) - x0, top + Math.round((y + height) * cell) - y0)
     }
 
-    // ── The logo ──
-    // Thinking sends the gap in the outer ring one way around, and a light the other way around the inner one.
+    // How much it has heard lately, steadier than the voice itself.
+    var heard = 0
+    for (var i = 0; i < 8; i++) heard += h.voiceAt(i / 8) / 8
+    heard = h.listening * Math.min(1, heard * 5)
+
+    // Four and a half syllables a second, some stressed, with a breath between phrases.
+    var syllable = Math.abs(Math.sin(turn * 36)) * (0.8 + 0.2 * Math.sin(turn * 13))
+    var talking = h.speaking * syllable * smooth(-0.8, -0.5, Math.sin(turn * 5))
+    var jaw = 0.75 * talking
+
+    // A slow bob while it speaks, the whole of it at once. It glides between
+    // pixels, unless it is so small that it would blur, or has dimmed cells,
+    // which would show their seams.
+    var bob = 0.25 * cell * h.speaking * (1 - Math.cos(turn * 6))
+    ctx.translate(0, -(h.thinking > 0 || cell < 4 ? Math.round(bob) : bob))
     ctx.fillStyle = h.phaseColor
-    var gap = Math.floor(outerGap + h.clock * 6 * 56) % 56
-    for (var i = 0; i < 56; i++) {
-      ctx.globalAlpha = 1 - Math.max(i === outerGap ? 1 - h.thinking : 0, i === gap ? h.thinking : 0)
-      var o = ringCell(15, i)
-      box(o.x, o.y, 1, 1)
-    }
-    ctx.globalAlpha = 1
-    box(7, 1, 1, 1)
-    box(1, 7, 1, 1)
-    box(7, 13, 1, 1)
 
-    var light = innerLength - (h.clock * 10 * innerLength) % innerLength
-    for (var n = 0; n < innerLength; n++) {
-      if (n >= 6 && n <= 8) continue
-      var behind = (n - light + innerLength) % innerLength
-      ctx.globalAlpha = 1 - h.thinking * (1 - Math.max(0.3, 1 - behind / 12))
-      var c = ringCell(11, n)
-      box(2 + c.x, 2 + c.y, 1, 1)
-    }
-    ctx.globalAlpha = 1
-
-    // ── The face ──
-    var at = ringCell(11, Math.floor(light) % innerLength)
-    var lookX = h.thinking * (at.x - 5) * 0.24 + h.speaking * 0.5 * Math.sin(h.turn * 5)
-    var lookY = h.thinking * (at.y - 5) * 0.24 - h.speaking * 0.6
-    var laughing = h.speaking > 0.5 && Math.sin(h.turn * 4) > 0.45
-    var open = Math.max(0.3, (2 + 1.6 * voice) * (1 - blink))
-    for (var side = 0; side < 2; side++) {
-      var x = 5 + 4 * side + lookX
-      var y = 6.5 + lookY
-      if (laughing) {
-        box(x, y - 1, 1, 1)
-        box(x - 1, y, 1, 1)
-        box(x + 1, y, 1, 1)
-      } else {
-        box(x - 0.2 * voice, y - open / 2, 1 + 0.4 * voice, open)
-      }
+    // Thinking dims the inner ring, but for a light running around it with a tail.
+    // Everything else is one path, which has no seams.
+    ctx.beginPath()
+    for (var b = 0; b < outline.length; b++) bar(outline[b][0], outline[b][1], outline[b][2], outline[b][3])
+    for (var c = 0; h.thinking === 0 && c < ring.length; c++) {
+      bar(ring[c][0], ring[c][1] + (ring[c][1] >= jawTop ? jaw : 0), 1, 1)
     }
 
-    // Its mouth, five columns that follow the words.
-    ctx.fillStyle = h.glowWarm
-    ctx.globalAlpha = h.speaking
-    for (var m = -2; m <= 2; m++) {
-      var said = Math.abs(Math.sin(h.turn * (19 + 4 * Math.abs(m)) + m)) * (0.65 + 0.35 * syllable)
-      var mouth = 0.6 + (2.4 - 0.6 * Math.abs(m)) * said
-      box(7 + m, 9.8 - mouth / 2, 1, mouth)
+    // Blinks every eight seconds, twice as often as it speaks and never in
+    // thought, when it looks from side to side.
+    var blink = (seconds % 4 - 3.6) / 0.4
+    var shut = 0.9 * (seconds % 8 < 4 ? h.speaking : 1 - h.thinking) * (smooth(0, 0.4, blink) - smooth(0.4, 1, blink))
+    var open = 2 * (1 - shut)
+    var glance = h.thinking * Math.sin(turn * 3) + h.speaking * Math.pow(Math.sin(turn * 3), 3)
+    for (var side = 0; side < 2; side++) bar(5 + 4 * side + glance, 6.5 - h.thinking - 0.4 * jaw - open / 2, 1, open)
+    ctx.fill()
+
+    for (c = 0; h.thinking > 0 && c < ring.length; c++) {
+      var behind = (turn / (2 * Math.PI) * 7 - c / ring.length + 1) % 1
+      ctx.globalAlpha = 1 - h.thinking * 0.85 * Math.min(1, behind / 0.216)
+      ctx.beginPath()
+      bar(ring[c][0], ring[c][1] + (ring[c][1] >= jawTop ? jaw : 0), 1, 1)
+      ctx.fill()
     }
 
-    // The voice, ringing in its ears.
-    ctx.globalAlpha = h.listening
-    for (var e = 0; e < 3; e++) {
-      var heard = 0.8 + (10 - 1.5 * e) * h.voiceAt(e * 0.14)
-      box(-1.7 - 1.2 * e, 7.5 - heard / 2, 0.7, heard)
-      box(16 + 1.2 * e, 7.5 - heard / 2, 0.7, heard)
+    // Two waves off each ear, drifting away in the quiet. A voice holds them
+    // close and sets how tall they are, the outer one a moment after the inner.
+    var thick = Math.max(1, Math.round(cell / 2))
+    for (var e = 0; e < 2; e++) {
+      var pass = wave(seconds, 0.15 * e, 0.85 + 0.1 * e)
+      var off = Math.round((1 - heard) * pass.drift * cell)
+      var swell = (8 + 3 * e) * h.listening * Math.pow(h.voiceAt(0.08 * e), 0.7)
+      var tall = Math.min(9.5 + 4 * e, (3 + 2 * e) * (1 - 0.5 * heard) + swell)
+      ctx.globalAlpha = h.listening * (pass.alpha + (1 - pass.alpha) * heard)
+      var y0 = top + Math.round((7.5 - tall / 2) * cell)
+      var y1 = top + Math.round((7.5 + tall / 2) * cell)
+      ctx.fillRect(left - (1 + e) * cell - off, y0, thick, y1 - y0)
+      ctx.fillRect(left + (16 + e) * cell - thick + off, y0, thick, y1 - y0)
     }
     ctx.globalAlpha = 1
   }

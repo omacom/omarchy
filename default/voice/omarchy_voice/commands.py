@@ -8,7 +8,7 @@
     run = ["my-lights", "{room}", "{number}"]
     reply = "{room} lights at {number} percent."             # with the words as they were said
 
-Patterns match lowercase requests after Omi strips opening words like "please" and "no" and trailing punctuation.
+Patterns match lowercase requests, in any language, after Omi strips the punctuation around them and English opening words like "please" and "no".
 Use each slot only once per pattern. {number} is built in. Unmatched requests go to the agent as usual.
 """
 from __future__ import annotations

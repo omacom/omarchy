@@ -107,6 +107,19 @@ run_success_case \
   'WIFI:T:nopass;S:Cafe Open;P:;;' \
   --meta wlan0
 
+# Enhanced Open (OWE) encrypts without a password.
+run_success_case \
+  "network QR helper supports OWE networks" \
+  $'Cafe Enhanced\nowe\n\nno\n' \
+  'WIFI:T:nopass;S:Cafe Enhanced;P:;;' \
+  --meta wlan0
+
+run_success_case \
+  "network QR helper ignores old keys on OWE networks" \
+  $'Cafe Enhanced\nowe\nold-password\nno\nabcde' \
+  'WIFI:T:nopass;S:Cafe Enhanced;P:;;' \
+  --meta wlan0
+
 run_success_case \
   "network QR helper marks hidden networks" \
   $'Hidden Network\nwpa-psk\nsecret\nyes\n' \

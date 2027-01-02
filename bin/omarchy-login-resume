@@ -1,0 +1,92 @@
+#!/bin/bash
+
+# omarchy:summary=Go back to the running desktop of whoever's password is on stdin
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# The login screen's greeter user runs it through etc/sudoers.d/omarchy-login
+# once PAM has accepted the password, and starts a new desktop when it fails.
+
+set +x
+set -euo pipefail
+export PATH=/usr/bin
+
+run=/run/omarchy-login
+if (( $# == 2 )); then
+  # omarchy-login-screen, which has checked their finger.
+  name=$1 vt=$2
+elif (( $# == 0 )); then
+  mapfile -t people < <(omarchy-login-match)
+  (( ${#people[@]} == 1 )) || exit 1
+  name=${people[0]}
+  # The login screen this was asked from.
+  screen=$(sed -n "s/.*session-\(.*\)\.scope.*/\1/p" /proc/self/cgroup)
+  vt=$(loginctl show-session "$screen" -p VTNr --value)
+else
+  exit 2
+fi
+# Through su, PAM says whether the account may still be used.
+su -s /usr/bin/true "$name" </dev/null
+# Its login screen waits no longer, unless it has to ask again.
+trap 'rm -f "$run/waiting-$vt"' EXIT
+
+read -r session _ < <(omarchy-user-desktops | awk -v name="$name" '$3 == name') || exit 1
+
+uid=$(id -u "$name")
+gid=$(id -g "$name")
+resuming=$run/resuming-$uid
+install -d -m 700 "$run"
+touch "$resuming"
+trap 'rm -f "$run/waiting-$vt" "$resuming"' EXIT
+
+# Shown before it is unlocked: a compositor off screen doesn't paint, and would
+# come back with its lock screen's last frame.
+loginctl activate "$session"
+# Fails when the desktop is gone meanwhile, or on its way out.
+# Exit 3 when it is there but won't show: they must not get a second one.
+until details=$(loginctl show-session "$session" -p Active -p State) || exit 1; [[ $details == *Active=yes* ]]; do
+  [[ $details != *State=closing* ]] || exit 1
+  (( SECONDS < 10 )) || { rm -f "$resuming"; trap - EXIT; exit 3; }
+  sleep 0.02
+done
+rm -f "$run/waiting-$vt"
+# logind says so before the compositor has its display back.
+sleep 0.2
+touch "$run/back-$uid"
+rm -f "$resuming"
+
+# Restore WirePlumber asynchronously once the desktop is unlocking, and only
+# clear $audio_marker after confirming the service reached active state.
+audio_marker=$run/audio-$uid
+if [[ -e $audio_marker ]]; then
+  (
+    exec </dev/null >/dev/null 2>&1
+    user_ctl() {
+      timeout -k 0.05 1 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+        env XDG_RUNTIME_DIR="/run/user/$uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        systemctl --user "$@"
+    }
+    for _ in {1..5}; do
+      if user_ctl is-active --quiet wireplumber.service; then
+        rm -f "$audio_marker"
+        exit 0
+      fi
+      user_ctl start --no-block wireplumber.service || true
+      sleep 0.5
+    done
+    if user_ctl is-active --quiet wireplumber.service; then
+      rm -f "$audio_marker"
+    else
+      logger -t omarchy-login-resume "wireplumber.service did not become active for uid $uid" || true
+    fi
+  ) &
+fi
+
+# The login screen is done. One that has been off screen gets no keyboard when
+# it returns, so each lock starts another.
+if (( vt == 1 )); then
+  systemctl stop --no-block greetd
+else
+  systemctl stop --no-block "omarchy-greetd@$vt"
+fi
