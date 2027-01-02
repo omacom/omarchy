@@ -300,6 +300,18 @@ assertEqual(lockCtx.desktopStillPending(dp1), false, 'failed desktop decode does
 bgCtx.backgrounds.instances[0].backgroundFailed = false
 bgCtx.backgrounds.instances[0].backgroundReady = true
 
+// Qt sizes a photo as it is stored and turns it afterwards, so one stored on its
+// side has to cover the screen's sides swapped to fill it once upright.
+const decodeSizeFn = backgroundQml.match(/function decodeSize\(path\) \{[\s\S]*?\n      \}/)
+const decodeCtx = {
+  sized: true, decodeWidth: 1920, decodeHeight: 1080,
+  root: { nativeSizes: { up: { width: 4000, height: 3000 }, side: { width: 4000, height: 3000, turned: true } } },
+  Qt: { size: (width, height) => ({ width, height }) }
+}
+require('vm').runInNewContext(decodeSizeFn[0], decodeCtx)
+assertDeepEqual(decodeCtx.decodeSize('up'), { width: 1920, height: 1080 }, 'a wallpaper decodes at the screen size')
+assertDeepEqual(decodeCtx.decodeSize('side'), { width: 1080, height: 1920 }, 'a photo stored on its side decodes large enough to fill the screen')
+
 // Returning to an overwritten path after switching away bumps desktop reloadVersion so
 // neither desktop nor lock reuses a retained Qt pixmap with stale pixels — but defers
 // the bump while base still shows the outgoing wallpaper so base never flashes transparent.

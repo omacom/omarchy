@@ -301,7 +301,7 @@ Item {
     sizeProbe.path = sizeQueue[0]
     sizeProbe.command = [
       "bash", "-c",
-      "dims=$(magick identify -ping -format '%w %h' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
+      "dims=$(magick identify -ping -format '%w %h %[orientation]' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
       "_", sizeProbe.path
     ]
     sizeProbe.running = true
@@ -403,6 +403,8 @@ Item {
       known[path] = {
         width: width > 0 ? width : 0,
         height: height > 0 ? height : 0,
+        // Stored on its side, as photos taken upright often are.
+        turned: /^(Left|Right)/.test(parts[2] || ""),
         signature: probedSig
       }
       root.nativeSizes = known
@@ -583,8 +585,10 @@ Item {
         if (!sized || !path) return Qt.size(0, 0)
         var native = root.nativeSizes[path]
         if (native === undefined) return Qt.size(0, 0)
-        if (native.width > 0 && (native.width < decodeWidth || native.height < decodeHeight)) return Qt.size(native.width, native.height)
-        return Qt.size(decodeWidth, decodeHeight)
+        // Qt scales a photo as it is stored and turns it afterwards.
+        var decode = native.turned ? Qt.size(decodeHeight, decodeWidth) : Qt.size(decodeWidth, decodeHeight)
+        if (native.width > 0 && (native.width < decode.width || native.height < decode.height)) return Qt.size(native.width, native.height)
+        return decode
       }
 
       function maybeStartReveal() {
@@ -622,6 +626,7 @@ Item {
         sourceSize.width: decode.width
         sourceSize.height: decode.height
         fillMode: Image.PreserveAspectCrop
+        autoTransform: true
         asynchronous: true
         cache: false
         smooth: true
@@ -656,6 +661,7 @@ Item {
           sourceSize.width: decode.width
           sourceSize.height: decode.height
           fillMode: Image.PreserveAspectCrop
+          autoTransform: true
           asynchronous: true
           cache: false
           smooth: true

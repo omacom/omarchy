@@ -636,9 +636,11 @@ Item {
             var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
             var h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
             var native = root.themeNativeSize
-            return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
+            var decode = native && native.turned ? Qt.size(h, w) : Qt.size(w, h)
+            return native && (native.width < decode.width || native.height < decode.height) ? Qt.size(native.width, native.height) : decode
           }
           fillMode: Image.PreserveAspectCrop
+          autoTransform: true
           // Start decoding while the remaining theme configs render.
           asynchronous: true
           // One-shot cover snapshots are unlinked once settled; keep them out of QQuickPixmapCache.

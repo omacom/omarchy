@@ -985,6 +985,7 @@ Item {
       sourceSize.width: modelData.width
       sourceSize.height: modelData.height
       fillMode: Image.PreserveAspectCrop
+      autoTransform: true
       asynchronous: true
       cache: true
     }

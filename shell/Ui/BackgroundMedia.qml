@@ -43,6 +43,8 @@ Item {
       readonly property bool failed: status === Image.Error
       source: !root.constrainDecode || root.decodeSize.width > 0 ? root.imageUrl : ""
       fillMode: Image.PreserveAspectCrop
+      // Photos are often stored turned, with a tag that says which way is up.
+      autoTransform: true
       asynchronous: true
       cache: root.cached
       sourceSize.width: root.constrainDecode ? root.decodeSize.width : (root.version > 0 ? width : 0)
