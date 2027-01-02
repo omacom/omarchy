@@ -437,11 +437,14 @@ dynamic_bindings() {
       }
       printf "%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\n", f["modmask"], f["key"], f["keycode"], f["description"], f["dispatcher"], f["arg"]
     }
-    /[^[:space:]]/ { nonempty = 1 }
     /^bind/ { emit(); seen = 1; delete f; next }
-    seen && match($0, /^\t([a-z]+): ?(.*)$/, field) { f[field[1]] = field[2] }
-    # hyprctl can print an error such as "unknown request" and exit zero.
-    END { emit(); if (incomplete || (nonempty && !seen)) exit 1 }
+    seen && /^\t/ {
+      if (match($0, /^\t([a-z]+): ?(.*)$/, field)) f[field[1]] = field[2]
+      next
+    }
+    # A stray line can be a cut-off header or a zero-exit hyprctl error.
+    /[^[:space:]]/ { incomplete = 1 }
+    END { emit(); if (incomplete) exit 1 }
   ' |
     while IFS=$'\x1f' read -r modmask key keycode description dispatcher arg; do
       # Lua binds report their full display key ("SUPER + code:20"); the

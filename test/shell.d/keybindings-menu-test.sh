@@ -596,7 +596,7 @@ if json=$(menu_cli --json) || [[ -n $json ]]; then
 fi
 complete=$(exec_bind 64 "A" "First action" "first-cmd")
 partial=$'bind\n\tmodmask: 64'
-for reply in "$partial" "$complete"$'\n'"$partial" "${complete%$'\n'*}"; do
+for reply in "$partial" "$complete"$'\n'"$partial" "${complete%$'\n'*}" "$complete"$'\n\nbin'; do
   stub_hyprctl <<<"$reply"
   if json=$(menu_cli --json) || [[ -n $json ]]; then
     fail "a truncated binding invalidates the entire JSON lookup" "$json"
