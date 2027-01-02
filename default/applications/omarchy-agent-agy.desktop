@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
-Name=Antigravity
-Comment=Start Antigravity in a terminal
+Name=Antigravity CLI
+Comment=Start Antigravity CLI in a terminal
 Exec=omarchy-agent --agent agy --app-id=org.omarchy.agy
 Icon=omarchy-agent-agy
 X-Omarchy-Titlebar-Icon=omarchy-agent-agy-logo
