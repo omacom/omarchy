@@ -503,6 +503,39 @@ multiline_shown="${multiline_raw:0:38} ... ${multiline_raw: -37}"
 [[ $(requester "$multiline_shown") == $'agy\tAntigravity\t1' ]] || fail "polkit still recognizes the agent behind a multi-line pkexec command"
 pass "polkit still recognizes the agent behind a multi-line pkexec command"
 
+rm -rf "${proc_dir:?}"/*
+fake_process 100 1 node "$uid" --no-warnings /usr/bin/copilot --stdio
+fake_process 101 100 pkexec "$uid" /usr/bin/true
+[[ $(requester /usr/bin/true) == $'copilot\tCopilot\t1' ]] || fail "polkit recognizes an agent script after interpreter flags"
+fake_process 100 1 node-MainThread "$uid" --enable-source-maps --no-warnings /usr/bin/copilot
+[[ $(requester /usr/bin/true) == $'copilot\tCopilot\t1' ]] || fail "polkit recognizes Node's main thread"
+
+assert_no_script_agent() {
+  local interpreter=$1
+  shift
+  fake_process 100 1 "$interpreter" "$uid" "$@"
+  [[ -z $(requester /usr/bin/true) ]] || fail "polkit mistook an argument for an agent in $interpreter $*"
+}
+assert_no_script_agent node -e copilot
+assert_no_script_agent node --title copilot server.js
+assert_no_script_agent node-MainThread --no-warnings --env-file /src/claude server.js
+assert_no_script_agent node --eval=1 claude
+assert_no_script_agent node --env-file=/src/claude server.js
+assert_no_script_agent bun --cwd /src/codex index.ts
+assert_no_script_agent python3 -X hermes a.py
+pass "polkit recognizes an agent script after interpreter flags"
+
+rm -rf "${proc_dir:?}"/*
+long_bin=omarchy-setup-security-fingerprint-enroll
+long_full="/usr/share/omarchy/bin/$long_bin enroll right-index-finger"
+fake_process 100 1 claude "$uid"
+fake_process 101 100 pkexec "$uid" "$long_bin" enroll right-index-finger
+long_shown="${long_full:0:38} ... ${long_full: -37}"
+[[ $(requester "$long_shown") == $'claude\tClaude\t0' ]] || fail "polkit matches a bare command name whose resolved path is truncated at 38 bytes"
+[[ -z $(requester "${long_shown/omarchy-setup/omarchy-other}") ]] || fail "polkit requires the visible program prefix to match"
+[[ -z $(requester "${long_shown%?}0") ]] || fail "polkit requires the visible argument tail to match"
+pass "polkit matches a bare command name whose resolved path is truncated at 38 bytes"
+
 require_quickshell "Polkit cancellation lifecycle"
 (
   run_qml_fixture polkit-authentication-gate "Polkit gate cancels active and newly arriving locked requests"
