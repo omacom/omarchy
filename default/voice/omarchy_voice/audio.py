@@ -104,10 +104,14 @@ def resolve_hardware_sink(default_sink: str | None = None, pw_links: str | None 
   if sink is None:
     if not shutil.which("pactl"):
       return None
-    proc = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, check=False)
+    # The volume keys already follow EasyEffects and paired effect_input/effect_output nodes.
+    command = ["omarchy-audio-output-sink"] if shutil.which("omarchy-audio-output-sink") else ["pactl", "get-default-sink"]
+    proc = subprocess.run(command, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
       return None
     sink = proc.stdout.strip()
+    if sink.startswith(("alsa_output.", "bluez_output.")):
+      return sink
   if not sink:
     return None
 

@@ -1005,6 +1005,16 @@ omarchy_speaker_tuning_output:output_FL
 assert resolve_hardware_sink("omarchy_speaker_tuning", pw_links=sample_links) == "alsa_output.platform-mtk_sdw_mc.HiFi__Speaker__sink"
 assert resolve_hardware_sink("alsa_output.usb.headphones", pw_links=sample_links) == "alsa_output.usb.headphones"
 
+# EasyEffects links its ports straight to the speakers, with no easyeffects_sink_output node.
+effects = tmp / "effects-bin"
+effects.mkdir()
+(effects / "pactl").write_text('#!/bin/bash\n[[ $1 == get-default-sink ]] && echo easyeffects_sink\n')
+(effects / "pw-link").write_text('#!/bin/bash\necho "ee_soe_output_level:output_FL"\necho "  |-> alsa_output.speakers:playback_FL"\n')
+for command in effects.iterdir():
+  command.chmod(0o755)
+with patch.dict(os.environ, PATH=f"{effects}:{os.environ['PATH']}"):
+  assert resolve_hardware_sink() == "alsa_output.speakers"
+
 # --- Full-duplex engine: barge-in preserves full spoken utterance + cancels cleanly ---
 loud = struct.pack("<512h", *([8000] * 512))
 quiet = struct.pack("<512h", *([0] * 512))
