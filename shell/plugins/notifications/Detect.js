@@ -77,7 +77,7 @@ function codes(text) {
 
 function links(text) {
   var out = [], seen = {}, m
-  var re = /(https?:\/\/[^\s<>"']+)/g
+  var re = /(https?:\/\/[^\s<>"']+)/gi
   while ((m = re.exec(Security.bounded(text, Security.MAX_BODY))) !== null) {
     // Trailing punctuation belongs to the sentence, not the URL.
     var url = Security.safeHttpUrl(m[1].replace(/[.,;:!?)\]}'"]+$/, ""))

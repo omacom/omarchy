@@ -75,6 +75,9 @@ for (const body of ['<img src="file:///etc/passwd">', '<svg><image href="https:/
 
 // A bare URL is a link even beside formatting, but never inside the sender's own anchor.
 assert.equal(M.render('<b>Standup</b> https://example.com/x'), '<b>Standup</b> <a href="https://example.com/x">https://example.com/x</a>')
+assert.equal(M.render('Join Https://Example.COM/RoomA'), 'Join <a href="https://example.com/RoomA">Https://Example.COM/RoomA</a>')
+assert.equal(D.scan('', 'Join HTTPS://Example.COM/RoomA').link, 'https://example.com/RoomA')
+assert.equal(D.scan('', 'HTTP://127.0.0.1/admin').link, '')
 assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>'), '<a href="https://example.com/">https://example.com/</a>')
 
 { // Escaped sender markup must not leak into collapsed or restored previews.

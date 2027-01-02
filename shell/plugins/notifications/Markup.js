@@ -85,7 +85,7 @@ function liftSource(body) {
 }
 
 function linkify(escaped) {
-  return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
+  return escaped.replace(/(https?:\/\/[^\s<]+)/gi, function(url) {
     var safe = Security.safeHttpUrl(decodeEntities(url))
     return safe ? '<a href="' + safe.replace(/&/g, '&amp;') + '">' + url + '</a>' : url
   })
