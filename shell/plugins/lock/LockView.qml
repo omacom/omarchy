@@ -243,9 +243,7 @@ Item {
 
     MouseArea {
       anchors.fill: parent
-      hoverEnabled: true
       onClicked: { root.wakeRequested(); root.forcePasswordFocus() }
-      onPositionChanged: root.wakeRequested()
     }
 
     // A sibling keeps the shadow outside the password field's content clip.
