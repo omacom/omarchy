@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "services/PluginSnapshotCache.js" as PluginSnapshotCache
 import "services/ThemeLayout.js" as ThemeLayout
 
 ShellRoot {
@@ -113,6 +114,11 @@ ShellRoot {
   property bool sessionLocked: false
   onSessionLockedChanged: if (!sessionLocked) ClockSync.resync()
   property string _sessionLockPublisherId: ""
+  property int _shellConfigRevision: 0
+  property bool _deferApplyShellConfig: false
+  property bool _applyShellConfigPending: false
+  property bool _pluginApiSyncQueued: false
+  property var _pluginApiSyncState: ({})
 
   Timer {
     id: localPluginReloadTimer
@@ -128,9 +134,18 @@ ShellRoot {
   }
 
   onShellConfigChanged: {
+    _shellConfigRevision++
     if (failedBarId !== "") failedBarId = ""
     pluginRegistry.registryRevision++
     pluginRegistry.pluginsChanged()
+  }
+
+  function _onConfigFileEvent() {
+    if (_deferApplyShellConfig) {
+      _applyShellConfigPending = true
+      return
+    }
+    applyShellConfig()
   }
 
   function applyShellConfig() {
@@ -210,7 +225,9 @@ ShellRoot {
 
   function effectiveBarConfig() {
     var config = shellConfig
-    return config && Util.isPlainObject(config.bar) ? ThemeLayout.styled(config.bar) : builtinShellConfig.bar
+    return config && Util.isPlainObject(config.bar)
+      ? PluginSnapshotCache.styledBarConfig(shell._shellConfigRevision, config.bar, ThemeLayout.styled)
+      : builtinShellConfig.bar
   }
 
   readonly property var barConfig: effectiveBarConfig()
@@ -239,8 +256,8 @@ ShellRoot {
     watchChanges: true
     atomicWrites: true
     printErrors: false
-    onLoaded: shell.applyShellConfig()
-    onLoadFailed: function(error) { shell.applyShellConfig() }
+    onLoaded: shell._onConfigFileEvent()
+    onLoadFailed: function(error) { shell._onConfigFileEvent() }
     onFileChanged: reload()
   }
 
@@ -250,8 +267,8 @@ ShellRoot {
     path: shell.statePath + "/current/theme/unpacked/shell.json"
     blockLoading: true
     printErrors: false
-    onLoaded: shell.applyShellConfig()
-    onLoadFailed: function(error) { shell.applyShellConfig() }
+    onLoaded: shell._onConfigFileEvent()
+    onLoadFailed: function(error) { shell._onConfigFileEvent() }
   }
 
   FileView {
@@ -259,7 +276,7 @@ ShellRoot {
     path: shell.statePath + "/current/theme.name"
     blockLoading: true
     printErrors: false
-    onLoaded: shell.applyShellConfig()
+    onLoaded: shell._onConfigFileEvent()
   }
 
   // The user's changes to what a theme sets, by the theme's name.
@@ -269,7 +286,7 @@ ShellRoot {
     blockLoading: true
     atomicWrites: true
     printErrors: false
-    onLoaded: shell.applyShellConfig()
+    onLoaded: shell._onConfigFileEvent()
   }
 
   Component.onCompleted: {
@@ -447,6 +464,9 @@ ShellRoot {
   function publicPluginManifest(manifest) {
     if (!manifest) return null
     if (manifest.__isFirstParty) return manifest
+    if (typeof PluginSnapshotCache !== "undefined" && typeof shell !== "undefined" && shell.pluginRegistry) {
+      return PluginSnapshotCache.publicManifest(shell.pluginRegistry.registryRevision, manifest)
+    }
     var copy = JSON.parse(JSON.stringify(manifest))
     // Keep __sourceDir: third-party plugins find their bundled scripts through it.
     // Only the host trust markers are withheld.
@@ -456,26 +476,16 @@ ShellRoot {
   }
 
   function publicBarConfig() {
-    return JSON.parse(JSON.stringify(shell.barConfig || {}))
+    return PluginSnapshotCache.publicBarConfig(shell._shellConfigRevision, shell.effectiveBarConfig())
   }
 
   function barConfigFor(manifest) {
     return !manifest || manifest.__isFirstParty
-      ? shell.barConfig : shell.publicBarConfig()
+      ? shell.effectiveBarConfig() : shell.publicBarConfig()
   }
 
   function publicBarWidgetSnapshot() {
-    var source = shell.barWidgetRegistry.widgets || {}
-    var snapshot = {}
-    for (var id in source) {
-      var entry = source[id]
-      if (!entry) continue
-      snapshot[id] = {
-        component: entry.component,
-        metadata: JSON.parse(JSON.stringify(entry.metadata || {}))
-      }
-    }
-    return snapshot
+    return PluginSnapshotCache.barWidgetSnapshot(shell.barWidgetRegistry.revision, shell.barWidgetRegistry.widgets)
   }
 
   function manifestHasKind(manifest, kind) {
@@ -493,7 +503,17 @@ ShellRoot {
     if (!metadata || String(metadata.clonedFrom || "") !== "omarchy." + name) return ({})
     var config = shell.shellConfig && Util.isPlainObject(shell.shellConfig[name])
       ? shell.shellConfig[name] : ({})
+    if (typeof PluginSnapshotCache !== "undefined")
+      return PluginSnapshotCache.publicConfig(name, shell._shellConfigRevision, config)
     return JSON.parse(JSON.stringify(config))
+  }
+
+  function _publicConfigJsonFor(manifest, name) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy." + name) return "{}"
+    var config = shell.shellConfig && Util.isPlainObject(shell.shellConfig[name])
+      ? shell.shellConfig[name] : ({})
+    return PluginSnapshotCache.configJson(name, shell._shellConfigRevision, config)
   }
 
   function pluginCloneMaySummon(manifest, requestedId) {
@@ -720,6 +740,10 @@ ShellRoot {
     _pluginBarEntryShellApis = shell.cacheWithoutPrefix(_pluginBarEntryShellApis, key + ":")
     _pluginShellApis = shell.cacheWithoutKey(_pluginShellApis, key, true)
     _pluginShellApiDescriptors = shell.cacheWithoutKey(_pluginShellApiDescriptors, key, false)
+    delete _pluginApiSyncState["shell:" + key]
+    for (var stateKey in _pluginApiSyncState) {
+      if (stateKey.indexOf("entry:" + key + ":") === 0) delete _pluginApiSyncState[stateKey]
+    }
   }
 
   function createScopedPluginShell(manifest, cacheKey, allowOwnService, barCapabilities) {
@@ -822,6 +846,12 @@ ShellRoot {
       profile: profile
     }
     _pluginShellApiDescriptors = descriptorNext
+    _pluginApiSyncState["shell:" + cacheKey] = {
+      api: api,
+      barConfigJson: PluginSnapshotCache.barConfigJson(shell._shellConfigRevision, shell.effectiveBarConfig()),
+      idleConfigJson: shell._publicConfigJsonFor(manifest, "idle"),
+      lockConfigJson: shell._publicConfigJsonFor(manifest, "lock")
+    }
     return api
   }
 
@@ -885,6 +915,10 @@ ShellRoot {
     for (var id in _pluginBarEntryShellApis) next[id] = _pluginBarEntryShellApis[id]
     next[cacheKey] = api
     _pluginBarEntryShellApis = next
+    _pluginApiSyncState["entry:" + cacheKey] = {
+      api: api,
+      barConfigJson: PluginSnapshotCache.barConfigJson(shell._shellConfigRevision, shell.effectiveBarConfig())
+    }
     return api
   }
 
@@ -916,6 +950,10 @@ ShellRoot {
     for (var id in _pluginRegistryApis) next[id] = _pluginRegistryApis[id]
     next[key] = api
     _pluginRegistryApis = next
+    _pluginApiSyncState["registry:" + key] = {
+      api: api,
+      manifestSource: manifest
+    }
     return api
   }
 
@@ -965,7 +1003,10 @@ ShellRoot {
     for (var registryKey in _pluginRegistryApis) {
       var registryApi = _pluginRegistryApis[registryKey]
       if (shell.pluginApiActive(registryApi, plugins)) registryNext[registryKey] = registryApi
-      else if (registryApi && typeof registryApi.destroy === "function") registryApi.destroy()
+      else {
+        delete _pluginApiSyncState["registry:" + registryKey]
+        if (registryApi && typeof registryApi.destroy === "function") registryApi.destroy()
+      }
     }
     _pluginRegistryApis = registryNext
 
@@ -1005,35 +1046,77 @@ ShellRoot {
     for (var entryKey in _pluginBarEntryShellApis) {
       var entryApi = _pluginBarEntryShellApis[entryKey]
       if (entryApi && shell.barEntryConfigured(entryApi.pluginId)) entryNext[entryKey] = entryApi
-      else if (entryApi && typeof entryApi.destroy === "function") entryApi.destroy()
+      else {
+        delete _pluginApiSyncState["entry:" + entryKey]
+        if (entryApi && typeof entryApi.destroy === "function") entryApi.destroy()
+      }
     }
     _pluginBarEntryShellApis = entryNext
   }
 
+  function schedulePluginApiSync() {
+    if (_pluginApiSyncQueued) return
+    _pluginApiSyncQueued = true
+    Qt.callLater(shell.syncPluginApis)
+  }
+
   function syncPluginApis() {
+    _pluginApiSyncQueued = false
     shell.prunePluginApis()
     var plugins = shell.pluginRegistry.installedPlugins
+    // Config changes can trigger a sync before the barConfig binding refreshes.
+    var barConfigJson = PluginSnapshotCache.barConfigJson(shell._shellConfigRevision, shell.effectiveBarConfig())
     for (var id in _pluginRegistryApis) {
       var registryApi = _pluginRegistryApis[id]
       var manifest = plugins[id]
-      registryApi.manifest = shell.publicPluginManifest(manifest)
-      registryApi.enabled = !!manifest && shell.pluginRegistry.isEnabled(id)
+      var regStateKey = "registry:" + id
+      var regState = _pluginApiSyncState[regStateKey]
+      if (!regState || regState.api !== registryApi || regState.manifestSource !== manifest) {
+        registryApi.manifest = shell.publicPluginManifest(manifest)
+        _pluginApiSyncState[regStateKey] = { api: registryApi, manifestSource: manifest }
+      }
+      var isEnabled = !!manifest && shell.pluginRegistry.isEnabled(id)
+      if (registryApi.enabled !== isEnabled) registryApi.enabled = isEnabled
     }
+    var widgetRevision = shell.barWidgetRegistry.revision
     for (var widgetId in _pluginBarWidgetRegistryApis) {
       var widgetApi = _pluginBarWidgetRegistryApis[widgetId]
-      widgetApi.widgets = shell.publicBarWidgetSnapshot()
-      widgetApi.revision = shell.barWidgetRegistry.revision
+      if (widgetApi.revision !== widgetRevision) {
+        widgetApi.widgets = shell.publicBarWidgetSnapshot()
+        widgetApi.revision = widgetRevision
+      }
     }
     for (var shellKey in _pluginShellApis) {
       var shellApi = _pluginShellApis[shellKey]
       var descriptor = _pluginShellApiDescriptors[shellKey]
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
-      shellApi.barConfig = shell.publicBarConfig()
-      shellApi.idleConfig = shell.publicConfigFor(shellManifest, "idle")
-      shellApi.lockConfig = shell.publicConfigFor(shellManifest, "lock")
+      var shellStateKey = "shell:" + shellKey
+      var shellState = _pluginApiSyncState[shellStateKey]
+      var sameShellApi = !!shellState && shellState.api === shellApi
+      if (!sameShellApi || shellState.barConfigJson !== barConfigJson)
+        shellApi.barConfig = shell.publicBarConfig()
+      var nextIdleJson = shell._publicConfigJsonFor(shellManifest, "idle")
+      var nextLockJson = shell._publicConfigJsonFor(shellManifest, "lock")
+      if (!sameShellApi || shellState.idleConfigJson !== nextIdleJson || shellState.lockConfigJson !== nextLockJson) {
+        shellApi.idleConfig = shell.publicConfigFor(shellManifest, "idle")
+        shellApi.lockConfig = shell.publicConfigFor(shellManifest, "lock")
+      }
+      _pluginApiSyncState[shellStateKey] = {
+        api: shellApi,
+        barConfigJson: barConfigJson,
+        idleConfigJson: nextIdleJson,
+        lockConfigJson: nextLockJson
+      }
     }
-    for (var entryKey in _pluginBarEntryShellApis)
-      _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()
+    for (var entryKey in _pluginBarEntryShellApis) {
+      var entryApi = _pluginBarEntryShellApis[entryKey]
+      var entryStateKey = "entry:" + entryKey
+      var entryState = _pluginApiSyncState[entryStateKey]
+      if (!entryState || entryState.api !== entryApi || entryState.barConfigJson !== barConfigJson) {
+        entryApi.barConfig = shell.publicBarConfig()
+        _pluginApiSyncState[entryStateKey] = { api: entryApi, barConfigJson: barConfigJson }
+      }
+    }
   }
 
   // Reassigned as each service registers, so a binding that reads this before
@@ -1310,7 +1393,7 @@ ShellRoot {
 
   Connections {
     target: shell.barWidgetRegistry
-    function onChanged() { shell.syncPluginApis() }
+    function onChanged() { shell.schedulePluginApiSync() }
   }
 
   Connections {
@@ -1824,11 +1907,12 @@ ShellRoot {
         trackedIds.push(rid)
     }
     var nextWidgets = null
+    var removedWidgetIds = []
     for (var i = 0; i < trackedIds.length; i++) {
       var id = trackedIds[i]
       if (seen[id]) continue
       delete _pendingWidgetRegistrations[id]
-      if (shell.barWidgetRegistry.has(id)) shell.barWidgetRegistry.unregister(id)
+      if (shell.barWidgetRegistry.has(id)) removedWidgetIds.push(id)
       if (pluginWidgetComponents[id] !== undefined) {
         if (!nextWidgets) {
           nextWidgets = ({})
@@ -1837,6 +1921,7 @@ ShellRoot {
         delete nextWidgets[id]
       }
     }
+    if (removedWidgetIds.length > 0) shell.barWidgetRegistry.unregisterBatch(removedWidgetIds)
     if (nextWidgets) pluginWidgetComponents = nextWidgets
   }
 
@@ -1849,7 +1934,7 @@ ShellRoot {
           && ids.indexOf(rid) === -1)
         ids.push(rid)
     }
-    for (var i = 0; i < ids.length; i++) shell.barWidgetRegistry.unregister(ids[i])
+    shell.barWidgetRegistry.unregisterBatch(ids)
     pluginWidgetComponents = ({})
   }
 
@@ -2251,10 +2336,20 @@ ShellRoot {
     }
 
     function reloadConfig(): string {
-      themeNameFile.reload()
-      themeLayoutFile.reload()
-      themeEditsFile.reload()
-      userConfigFile.reload()
+      shell._deferApplyShellConfig = true
+      shell._applyShellConfigPending = false
+      try {
+        themeNameFile.reload()
+        themeLayoutFile.reload()
+        themeEditsFile.reload()
+        userConfigFile.reload()
+      } finally {
+        shell._deferApplyShellConfig = false
+      }
+      if (shell._applyShellConfigPending) {
+        shell._applyShellConfigPending = false
+        shell.applyShellConfig()
+      }
       return "ok"
     }
 

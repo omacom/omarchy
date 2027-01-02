@@ -333,13 +333,16 @@ QtObject {
 
   function moveBarWidget(id, placement) {
     var error = ""
+    var revBefore = registryRevision
     shellConfigMutator(function(config) {
       ensureConfigShape(config)
       error = moveBarEntry(config, id, placement || {})
     })
     if (error) return error
-    registryRevision++
-    pluginsChanged()
+    if (registryRevision === revBefore) {
+      registryRevision++
+      pluginsChanged()
+    }
     return ""
   }
 
@@ -368,6 +371,7 @@ QtObject {
 
   function setBarWidget(id, key, value, selector) {
     var error = ""
+    var revBefore = registryRevision
     shellConfigMutator(function(config) {
       ensureConfigShape(config)
       var location
@@ -406,8 +410,10 @@ QtObject {
       entry[String(key)] = value
     })
     if (error) return error
-    registryRevision++
-    pluginsChanged()
+    if (registryRevision === revBefore) {
+      registryRevision++
+      pluginsChanged()
+    }
     return ""
   }
 
@@ -521,6 +527,7 @@ QtObject {
       && manifest.kinds.some(function(kind) { return kind !== "bar-widget" })
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var clonedFrom = metadata ? Util.canonicalWidgetId(String(metadata.clonedFrom || "")) : ""
+    var revBefore = registryRevision
     shellConfigMutator(function(config) {
       ensureConfigShape(config)
 
@@ -602,8 +609,10 @@ QtObject {
       if (isFirstParty && !isBarWidget) addDisabled(config, key)
     })
     if (lastEnableError) return false
-    registryRevision++
-    pluginsChanged()
+    if (registryRevision === revBefore) {
+      registryRevision++
+      pluginsChanged()
+    }
     return true
   }
 
