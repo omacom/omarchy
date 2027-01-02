@@ -403,7 +403,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   const failed = fileView.match(/^    onSaveFailed: (.*)$/m)
   const methods = ['flushFile', 'storeSaveFailed', 'storeRead', 'storeResumed'].filter(name => source.includes('function ' + name + '('))
   const s = runIn({
-    Store, historyEntries, historyLoaded: true, unsaved: { history: true }, storeReloads: {},
+    Store, historyEntries, historyLoaded: true, unsaved: { history: true }, storeReloads: {}, sweepPictures: () => {},
     console: { warn: message => warnings.push(message) },
     text: () => cached,
     saveTimer: { running: false, start() { this.running = true } },
@@ -512,7 +512,8 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
+  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'loadHistory',
+  'storedEntry', 'keepPicture', 'picturePending', 'nextPicture', 'finishPicture', 'letGo', 'closeOnceDrawn', 'stashPictures', 'stashed', 'resumePictures', 'sweepPictures']
 
 // The service's own display times, so the tests hold what the shell uses.
 const durations = Object.fromEntries(['lowDuration', 'normalDuration', 'maxDuration'].map(name =>
@@ -532,7 +533,10 @@ function newCapacityScope() {
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
-    liveEntries: [], historyEntries: [], unsaved: {}, liveLoaded: false,
+    liveEntries: [], historyEntries: [], unsaved: {}, liveLoaded: false, storeReady: true,
+    pictureDir: '/state/images', pictureQueue: [], pictureJob: null, pictureFiles: {}, pictureHolds: [], removed: [],
+    historyLoaded: false, pictureHoldTimer: { running: false, start() {}, restart() {} },
+    stash: { running: false, script: '', jobs: [], holds: [] },
     saveTimer: { running: false, start() {} },
     deckDisplayName: '',
     hyprRevision: 0,
@@ -540,7 +544,7 @@ function newCapacityScope() {
     get targetDisplayName() {
       return this.displayNames.indexOf(this.deckDisplayName) >= 0 ? this.deckDisplayName : this.focusedDisplayName
     },
-    Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
+    Quickshell: { screens: [], execDetached: argv => s.removed.push(...argv.slice(3)) }, Hyprland: { monitorFor: screen => screen.monitor },
     ...durations,
     Security: S, Delivery, Store, Markup: M,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
@@ -1589,6 +1593,209 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(s.toasts.rows.filter(r => r.restored).every(r => r.duration === Store.RESTORE_GRACE))
   s.loadLive('[]')
   assert.equal(s.liveEntries.length, 100, 'a second load event is ignored')
+}
+
+{ // A picture is kept under its row's key while live or history has the row.
+  const s = newCapacityScope(), saved = []
+  s.liveLoaded = s.historyLoaded = true
+  const save = path => { saved.push(path); return true }
+  const draw = () => { s.finishPicture(s.pictureJob, save); s.drainCallLater() }
+  const send = (id, image, body) => {
+    const n = Object.assign(s.fakeNotification(id, 'Picture ' + id), { image })
+    if (body) n.body = body
+    s.admit(n)
+    return n
+  }
+  const first = send(1, '/tmp/a.png'), key = s.toasts.get(0).key, file = '/state/images/' + key + '.png'
+  eq(s.pictureJob, { key, url: 'file:///tmp/a.png', path: '/tmp/a.png' })
+  send(2, 'image://qsimage/3/1')
+  send(3, '')
+  send(4, '/tmp/code.png', 'Your code is 938271')
+  assert.equal(s.pictureQueue.length, 1, 'no picture is kept for a card without one or with a code')
+  draw()
+  eq(saved, [file])
+  assert.equal(Store.liveEntry(s.liveEntries, key).pictured, true)
+
+  // A card closed while its picture is drawn keeps its sender until it is.
+  const second = s.pictureJob, sender = s.refs[second.key]
+  assert.equal(second.url, 'image://qsimage/3/1')
+  s.finishClose(second.key, 'dismissed')
+  assert.equal(sender.closeAttempts, 0)
+  draw()
+  assert.equal(sender.dismissals, 1)
+  assert.equal(Store.liveEntry(s.historyEntries, second.key).pictured, true)
+
+  // With no window drawing, a file is copied before its sender is let go, and
+  // drawn from the copy. In-memory pixels cannot be; that sender waits.
+  const stuck = send(5, '/tmp/c.png'), pixels = send(6, 'image://qsimage/9/1')
+  const stuckKey = s.keyForOriginal(5), copy = stuckKey + '.src'
+  s.finishClose(stuckKey, 'dismissed')
+  s.finishClose(s.keyForOriginal(6), 'dismissed')
+  s.stashPictures()
+  eq(s.stash.command.slice(-3), ['/state/images', '/tmp/c.png', copy])
+  assert.equal(stuck.closeAttempts, 0)
+  s.stashed([copy, ''])
+  s.stash.running = false
+  eq([stuck.closeAttempts, pixels.closeAttempts], [1, 0])
+  assert.equal(s.pictureJob.url, 'file:///state/images/' + copy)
+  s.sweepPictures()
+  eq(s.removed, [], 'the copy waits to be drawn')
+  draw()
+  s.stashPictures()
+  assert.equal(pixels.closeAttempts, 0)
+  draw()
+  assert.equal(pixels.dismissals, 1)
+  s.sweepPictures()
+  eq(s.removed, ['/state/images/' + copy], 'and goes once it has been')
+  s.removed.length = 0
+
+  // An update draws the new picture; one without any drops the old.
+  first.replace({ image: '/tmp/b.png' })
+  s.drainCallLater()
+  s.sweepPictures()
+  eq(s.removed, [], 'a file about to be written again is left')
+  draw()
+  s.finishClose(key, 'dismissed')
+  s.sweepPictures()
+  eq(s.removed, [], 'history still has the row')
+  s.replayHistory()
+  s.drainCallLater()
+  assert.equal(s.toasts.rows.find(r => r.key === key).image, file)
+  s.replayHistory()
+  s.drainCallLater()
+  assert.equal(s.toasts.rows.filter(r => r.image === file).length, 2, 'a second replay shares the picture')
+  s.historyEntries = s.historyEntries.filter(entry => entry.key !== key)
+  s.sweepPictures()
+  eq(s.removed, [file])
+}
+
+{ // A silenced card's picture is drawn before its sender hears it closed.
+  const s = newCapacityScope()
+  s.doNotDisturb = true
+  const n = Object.assign(s.fakeNotification(1, 'Silenced'), { image: '/tmp/a.png' })
+  s.admit(n)
+  assert.equal(n.closeAttempts, 0)
+  s.finishPicture(s.pictureJob, () => true)
+  assert.equal(n.expiries, 1)
+  assert.equal(s.historyEntries[0].pictured, true)
+}
+
+{ // A fullscreen notification that waits for a click still needs a copy before a restart.
+  const s = newCapacityScope()
+  s.fullscreenOn = () => true
+  s.pictureHoldTimer.start = () => { s.pictureHoldTimer.running = true }
+  let clicked = false
+  const n = Object.assign(s.fakeNotification(1, 'Clickable'), { image: '/tmp/a.png',
+    actions: [{ identifier: 'default', invoke() { clicked = true } }] })
+  s.admit(n)
+  const key = s.historyEntries[0].key
+  assert.equal(s.pictureHoldTimer.running, true)
+  s.stashPictures()
+  assert.deepEqual(Array.from(s.stash.command.slice(-2)), ['/tmp/a.png', key + '.src'])
+  s.stashed([key + '.src'])
+  s.stash.running = false
+  s.stashPictures()
+  assert.equal(s.stash.running, false, 'a later batch leaves the copy alone')
+  s.replayHistory()
+  s.drainCallLater()
+  s.finishPicture(s.pictureJob, () => true)
+  assert.equal(n.closeAttempts, 0)
+  s.activate(key)
+  assert.equal(clicked, true, 'a click still reaches the sender')
+}
+
+{ // A file copied but not drawn before a restart is drawn after it.
+  const s = newCapacityScope()
+  const row = Store.closedEntry(Store.persistable({ key: 'n1', summary: 'Silenced' }), 'expired', Date.now() / 1000)
+  s.pictureFiles = { 'n1.src': true, 'gone.src': true, 'n1.src.tmp': true }
+  s.loadLive('')
+  assert.equal(s.pictureJob, null, 'the row may be in history, not read yet')
+  s.loadHistory(Store.serialise([row]))
+  assert.equal(s.pictureJob.url, 'file:///state/images/n1.src')
+  eq(s.pictureQueue, [])
+  s.sweepPictures()
+  eq(s.removed, ['/state/images/gone.src'])
+  // Opening history over fullscreen lets the keeper draw. A second replay
+  // gets a different key, and a third can still be waiting for insertion.
+  s.replayHistory()
+  s.replayHistory()
+  s.drainCallLater()
+  assert.equal(new Set(s.toasts.rows.map(r => r.key)).size, 2)
+  assert.deepEqual(s.toasts.rows.map(r => r.image), ['', ''])
+  s.replayHistory()
+  s.finishPicture(s.pictureJob, () => true)
+  s.drainCallLater()
+  assert.equal(s.historyEntries[0].pictured, true)
+  assert.deepEqual(s.toasts.rows.map(r => r.image), Array(3).fill('/state/images/n1.png'))
+  s.removed.length = 0
+  s.sweepPictures()
+  eq(s.removed, ['/state/images/n1.src', '/state/images/n1.src.tmp'])
+}
+
+{ // A transient replacement takes over one replay while the other still waits for the original picture.
+  const s = newCapacityScope()
+  const n = Object.assign(s.fakeNotification(1, 'Original'), { image: '/tmp/a.png' })
+  s.doNotDisturb = true
+  s.admit(n)
+  s.doNotDisturb = false
+  const file = Store.pictureFile(s.pictureDir, s.historyEntries[0].key)
+  s.replayHistory()
+  s.replayHistory()
+  s.drainCallLater()
+  n.replace({ summary: 'Replacement', hints: { transient: true }, image: '/tmp/b.png' })
+  s.drainCallLater()
+  s.finishPicture(s.pictureJob, () => true)
+  assert.deepEqual(s.toasts.rows.map(r => [r.summary, r.image]), [['Original', file], ['Replacement', '/tmp/b.png']])
+}
+
+{ // An update to a sender kept open for its picture arrives as a new card.
+  const s = newCapacityScope()
+  const n = Object.assign(s.fakeNotification(1, 'First'), { image: 'image://qsimage/1/1' })
+  s.admit(n)
+  s.finishClose(s.toasts.get(0).key, 'expired')
+  n.replace({ summary: 'Second', image: 'image://qsimage/1/2' })
+  s.drainCallLater()
+  eq([summaries(s.toasts.rows), n.closeAttempts], [['Second'], 0])
+  while (s.pictureJob) { s.finishPicture(s.pictureJob, () => true); s.drainCallLater() }
+  assert.equal(n.closeAttempts, 0, 'the old hold does not close the updated card')
+  assert.equal(s.refs[s.toasts.get(0).key], n)
+}
+
+{ // Silenced pixels beyond what a replay shows still wait to be drawn, once each.
+  const s = newCapacityScope()
+  s.fullscreenOn = () => true
+  const notes = Array.from({ length: 9 }, (_, i) => Object.assign(s.fakeNotification(i + 1, 'Pixels ' + i),
+    { image: 'image://qsimage/' + (i + 1) + '/1', actions: [{ identifier: 'default', text: 'Open' }] }))
+  s.admit(...notes)
+  s.stashPictures()
+  assert.ok(notes.every(n => n.closeAttempts === 0))
+  while (s.pictureJob) { s.finishPicture(s.pictureJob, () => true); s.drainCallLater() }
+  assert.equal(s.historyEntries.filter(entry => entry.pictured).length, 9)
+  assert.equal(notes.filter(n => n.expiries === 1).length, 3, 'the six a replay shows stay open')
+  assert.ok(notes.every(n => n.closeAttempts <= 1))
+}
+
+{ // A stored row's picture comes from its key alone, and strays are swept.
+  const row = Store.persistable({ key: 'n1', summary: 'Hi', image: '/etc/passwd', pictured: true })
+  assert.equal(Store.restored(row, '/state/images').image, '/state/images/n1.png')
+  assert.equal(Store.restored({ ...row, image: '', pictured: false }, '/state/images').image, '')
+  assert.equal(Store.pictureFile('/state/images', '../x'), '')
+  assert.equal(Store.persistable({ ...row, body: 'Your code is 938271' }).pictured, false)
+  assert.equal(Store.closedEntry({ ...row, body: 'Your code is 938271' }, 'expired', 1).pictured, false)
+  assert.equal(Store.pictureScale(512, 256, 1), 0.5)
+  assert.equal(Store.pictureScale(512, 256, 2), 0.25)
+  assert.equal(Store.pictureScale(2, 2, 2), 1)
+  const s = newCapacityScope()
+  s.pictureFiles = { 'n1.png': true, 'n2.png': true, 'gone.png': true }
+  s.loadLive(Store.serialise([row, Store.persistable({ key: 'n2', summary: 'No picture' })]))
+  s.drainCallLater()
+  s.sweepPictures()
+  eq(s.removed, [], 'nothing is swept before history has been read')
+  s.historyLoaded = true
+  s.sweepPictures()
+  eq(s.removed, ['/state/images/n2.png', '/state/images/gone.png'])
+  assert.equal(s.toasts.rows.find(r => r.key === 'n1').image, '/state/images/n1.png')
+  assert.equal(s.pictureJob, null, 'a kept picture is not drawn again')
 }
 
 { // Dynamic card widths: a collapsed deck shares its front card's width, an

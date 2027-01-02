@@ -125,7 +125,7 @@ var SHAPE = {
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
   code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
-  restored: false
+  restored: false, pictured: false
 }
 
 function normalise(row) {
@@ -163,13 +163,15 @@ function normalise(row) {
   return out
 }
 
-function restored(entry) {
+function restored(entry, pictureDir) {
   if (!entry || !entry.key) return null
   var row = normalise(entry)
   // persistable() drops the link so a stored entry cannot
   // assert capabilities. Recompute them from the text and re-validate. Codes
   // are not recomputed: a redacted entry has nothing left to find.
   row.link = row.plainBody ? "" : Detect.scan(row.summary, row.body).link
+  // The file its picture was kept in follows from the key, never from the entry.
+  if (row.pictured && pictureDir) row.image = pictureFile(pictureDir, row.key)
   row = normalise(row)
   // A critical card, or a sticky one, still waits for whoever comes back.
   row.duration = row.urgency === 2 || row.sticky ? 0 : RESTORE_GRACE
@@ -196,10 +198,27 @@ var HISTORY_ROW_CHARS = 4096
 // The closing reasons that mean "this never reached the screen".
 
 // What a stored row keeps. Derived text is recomputed on restore; codes,
-// links and images never persist, so a stored row cannot assert a
-// capability.
+// links and image paths never persist, so a stored row cannot assert a
+// capability: `pictured` only says the shell kept a copy of the picture.
 var STORED = ["key", "originalId", "senderPid", "execArgv", "execActions", "glyph", "sticky", "app", "appIcon", "summary", "body",
-              "rawBody", "plainBody", "source", "groupKey", "urgency", "expireTimeout", "duration", "ts"]
+              "rawBody", "plainBody", "source", "groupKey", "urgency", "expireTimeout", "duration", "ts", "pictured"]
+
+// A sender's picture dies with it: Chromium deletes the file and in-memory
+// pixels go with the shell. The shell keeps its own small copy per stored row.
+var PICTURE_SIZE = 256
+
+function pictureFile(dir, key) { return KEY.test(String(key)) ? dir + "/" + key + ".png" : "" }
+
+// The picture worth copying for a row, or "". A redacted row keeps none.
+function pictureUrl(row) {
+  if (!row || row.transient || redacted(persistable(row))) return ""
+  return QSIMAGE.test(row.image) ? row.image : Security.localImageUrl(row.image)
+}
+
+// How much to shrink a picture of this size, in display pixels, to fit.
+function pictureScale(width, height, ratio) {
+  return Math.min(1, PICTURE_SIZE / Math.max(1, width * ratio, height * ratio))
+}
 
 function storedSize(row) { return JSON.stringify(row).length }
 
@@ -272,6 +291,12 @@ function putLive(entries, row) {
 function liveEntry(entries, key) {
   for (var i = 0; i < entries.length; i++) if (entries[i].key === key) return entries[i]
   return null
+}
+
+function markPictured(entries, key) {
+  return entries.map(function(entry) {
+    return entry.key === key ? Object.assign({}, entry, { pictured: true }) : entry
+  })
 }
 
 function dropLive(entries, key) {
@@ -357,6 +382,7 @@ function sanitiseForPersistence(row) {
     out.rawBody = out.body
     out.bodyLine = out.body
     out.bodyRich = out.body
+    out.pictured = false
   }
   out.image = ""
   return out

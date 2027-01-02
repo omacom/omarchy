@@ -727,6 +727,8 @@ Item {
   }
 
   function deliver(key, row) {
+    // A replacement no longer waits for the picture of the card it took over.
+    liveKeys[key].pictureEntry = null
     // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
     // still records it (unless ephemeral), straight to history.
     var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
@@ -736,6 +738,7 @@ Item {
         // Drop any earlier live snapshot so closing a superseded visible card
         // cannot overwrite this newer update in history.
         storeDrop(key)
+        keepPicture(row)
       }
       release(key, "expired")
       // A replacement for a card already on screen leaves that card as it was;
@@ -876,13 +879,15 @@ Item {
     refsRevision += 1
     if (reason === "expired" && parkable(key, ref)) {
       parked[key] = ref
+      // The sender stays open for clicks, but its file can still go on restart.
+      if (picturePending(key) && !pictureHoldTimer.running) pictureHoldTimer.start()
       return
     }
-    try {
+    closeOnceDrawn(key, ref, function() {
       if (reason === "expired") ref.expire()
       else if (reason) ref.dismiss()
       else ref.tracked = false
-    } catch (e) {}
+    })
   }
 
   // Worth keeping open: a sender that answers a click, whose card history can
@@ -897,12 +902,13 @@ Item {
   // Only what a replay can show stays open; the rest expires at its sender.
   function pruneParked() {
     var recent = historyEntries.slice(0, replayCount)
-    for (var key in parked) {
-      if (Store.liveEntry(recent, key)) continue
-      var ref = parked[key]
-      delete parked[key]
-      try { ref.expire() } catch (e) {}
-    }
+    Object.keys(parked).forEach(function(key) {
+      if (Store.liveEntry(recent, key)) return
+      if (service.pictureHolds.concat(stash.holds).some(function(hold) { return hold.key === key })) return
+      var ref = service.parked[key]
+      delete service.parked[key]
+      service.closeOnceDrawn(key, ref, function() { ref.expire() })
+    })
   }
 
   // A replayed card gets its sender back, if that is still open.
@@ -1460,6 +1466,7 @@ Item {
     }
     liveEntries = Store.putLive(liveEntries, Store.persistable(row))
     saveSoon("live")
+    keepPicture(row)
   }
 
   // A row that closes moves from live to history.
@@ -1474,6 +1481,187 @@ Item {
     if (!Store.liveEntry(liveEntries, key)) return
     liveEntries = Store.dropLive(liveEntries, key)
     saveSoon("live")
+  }
+
+  // ---------------------------------------------------- kept pictures
+  //
+  // The picture of each stored row, drawn small into images/<key>.png, so the
+  // card has it after a restart and when history brings it back. One at a
+  // time, by the `keeper` in one of the windows; a file goes once neither live
+  // nor history has a row for it.
+  readonly property string pictureDir: stateDir + "/images"
+  property var pictureFiles: ({})
+  property var pictureQueue: []
+  property var pictureJob: null
+  // A window that can draw: the deck's, else any not stepping aside.
+  readonly property string pictureDisplay: toasts.count > 0 || !fullscreenOn(targetDisplayName) ? targetDisplayName
+    : displayNames.filter(function(name) { return !service.fullscreenOn(name) })[0] || ""
+
+  function storedEntry(key) { return Store.liveEntry(liveEntries, key) || Store.liveEntry(historyEntries, key) }
+
+  // Called once the row is stored. An update replaces the picture, or its turn.
+  function keepPicture(row) {
+    var url = Store.pictureUrl(row)
+    pictureQueue = pictureQueue.filter(function(job) { return job.key !== row.key })
+    if (pictureJob && pictureJob.key === row.key) finishPicture(pictureJob, null)
+    if (!url) return
+    pictureQueue = pictureQueue.concat([{ key: row.key, url: url, path: Security.localImagePath(row.image) }])
+    nextPicture()
+  }
+
+  function picturePending(key) {
+    return (!!pictureJob && pictureJob.key === key) || pictureQueue.some(function(job) { return job.key === key })
+  }
+
+  function nextPicture() {
+    if (pictureJob || !storeReady) return
+    pictureQueue = pictureQueue.filter(function(job) { return !!service.storedEntry(job.key) })
+    if (pictureQueue.length === 0) return
+    var job = pictureQueue[0]
+    pictureQueue = pictureQueue.slice(1)
+    pictureJob = job
+  }
+
+  // `save` writes the file, and runs only while there is a row to own it.
+  function finishPicture(job, save) {
+    if (!job || pictureJob !== job) return
+    var entry = storedEntry(job.key)
+    var path = Store.pictureFile(pictureDir, job.key)
+    if (save && entry && save(path)) {
+      pictureFiles[job.key + ".png"] = true
+      liveEntries = Store.markPictured(liveEntries, job.key)
+      historyEntries = Store.markPictured(historyEntries, job.key)
+      // Opening history can itself wake the keeper on a fullscreen display.
+      // Fill in every copy of this entry, even one still waiting for insertion.
+      for (var key in liveKeys) {
+        var pending = liveKeys[key]
+        if (pending.pictureEntry !== entry) continue
+        pending.pictureEntry = null
+        if (pending.row) pending.row.image = path
+        else {
+          var at = rowIndexFor(key)
+          if (at >= 0) toasts.setProperty(at, "image", path)
+        }
+      }
+      saveSoon("live")
+      saveSoon("history")
+    }
+    pictureJob = null
+    letGo(job.key)
+    saveTimer.start()
+    // Later, so the keeper lets go of this picture before it is given another.
+    Qt.callLater(nextPicture)
+  }
+
+  // A sender deletes its picture once told its notification closed, so that
+  // waits for the drawing. When no window draws in time (a fullscreen window
+  // on the only display, or a display that is off), a picture file is copied
+  // as it is, to be drawn later. In-memory pixels only live as long as the
+  // notification, so that one stays open until they are drawn. It is parked
+  // meanwhile: an update still arrives, and a replay gets its sender back.
+  property var pictureHolds: []
+  function closeOnceDrawn(key, ref, tell) {
+    var close = function() { try { tell() } catch (e) {} }
+    if (!picturePending(key) || !storedEntry(key)) { close(); return }
+    parked[key] = ref
+    pictureHolds = pictureHolds.concat([{ key: key, close: function() {
+      if (service.parked[key] !== ref) return
+      delete service.parked[key]
+      close()
+    } }])
+    if (!pictureHoldTimer.running) pictureHoldTimer.start()
+  }
+
+  function letGo(key) {
+    var due = pictureHolds.filter(function(hold) { return hold.key === key })
+    pictureHolds = pictureHolds.filter(function(hold) { return hold.key !== key })
+    due.forEach(function(hold) { hold.close() })
+  }
+
+  Timer { id: pictureHoldTimer; interval: 2000; onTriggered: service.stashPictures() }
+
+  function stashPictures() {
+    if (stash.running) { pictureHoldTimer.restart(); return }
+    var pending = pictureQueue.concat(pictureJob ? [pictureJob] : [])
+    var isPixels = function(hold) {
+      return !!service.storedEntry(hold.key) && pending.some(function(job) { return job.key === hold.key && !job.path })
+    }
+    var holds = pictureHolds.filter(function(hold) { return !isPixels(hold) })
+    pictureHolds = pictureHolds.filter(isPixels)
+    var jobs = pending.filter(function(job) {
+      return job.path && !job.copied && (service.parked[job.key] || holds.some(function(hold) { return hold.key === job.key }))
+    })
+    if (jobs.length === 0) { holds.forEach(function(hold) { hold.close() }); return }
+    stash.holds = holds
+    stash.jobs = jobs
+    var pairs = []
+    jobs.forEach(function(job) {
+      service.pictureFiles[job.key + ".src"] = true
+      pairs.push(job.path, job.key + ".src")
+    })
+    stash.command = ["bash", "-c", stash.script, "omarchy-notifications-pictures", pictureDir].concat(pairs)
+    stash.running = true
+  }
+
+  function stashed(names) {
+    stash.jobs.forEach(function(job) {
+      if (names.indexOf(job.key + ".src") < 0) return
+      job.url = Security.localImageUrl(service.pictureDir + "/" + job.key + ".src")
+      job.copied = true
+    })
+    var holds = stash.holds
+    stash.jobs = []
+    stash.holds = []
+    holds.forEach(function(hold) { hold.close() })
+    saveTimer.start()
+  }
+
+  // Prints the name of each file it copied. The path is the sender's: it may
+  // grow, or be something that never ends.
+  Process {
+    id: stash
+    property var jobs: []
+    property var holds: []
+    readonly property string script:
+      "umask 077\n" +
+      "cd -- \"$1\" || exit 1\n" +
+      "shift\n" +
+      "limit=$((16 * 1024 * 1024))\n" +
+      "while (($# >= 2)); do\n" +
+      "  if [[ -f $1 ]] && timeout 5 head -c $((limit + 1)) -- \"$1\" >\"$2.tmp\" && (($(stat -c %s -- \"$2.tmp\") <= limit)); then\n" +
+      "    mv -f -- \"$2.tmp\" \"$2\" && echo \"$2\"\n" +
+      "  else\n" +
+      "    rm -f -- \"$2.tmp\"\n" +
+      "  fi\n" +
+      "  shift 2\n" +
+      "done\n"
+    stdout: StdioCollector { id: stashedOutput; waitForEnd: true }
+    onExited: service.stashed(stashedOutput.text.split("\n"))
+  }
+
+  // A file copied just before a restart still waits to be drawn, and its
+  // sender's own is gone.
+  function resumePictures() {
+    if (!liveLoaded || !historyLoaded) return
+    Object.keys(pictureFiles).forEach(function(name) {
+      var key = name.replace(/\.src$/, "")
+      if (key === name || !service.storedEntry(key) || service.picturePending(key)) return
+      var path = service.pictureDir + "/" + name
+      service.pictureQueue = service.pictureQueue.concat([{ key: key, url: Security.localImageUrl(path), path: path }])
+    })
+    nextPicture()
+  }
+
+  function sweepPictures() {
+    if (!liveLoaded || !historyLoaded) return
+    var stray = Object.keys(pictureFiles).filter(function(name) {
+      var key = name.replace(/\..*$/, "")
+      var entry = service.storedEntry(key)
+      return !(entry && entry.pictured && name === key + ".png") && !service.picturePending(key)
+    })
+    if (stray.length === 0) return
+    stray.forEach(function(name) { delete service.pictureFiles[name] })
+    Quickshell.execDetached(["rm", "-f", "--"].concat(stray.map(function(name) { return service.pictureDir + "/" + name })))
   }
 
   // Straight to history: a row that closed, or one quiet kept off the screen.
@@ -1509,6 +1697,7 @@ Item {
   // A file is written only once it has been read, so startup never
   // overwrites what the last session left; its loader saves again.
   function flushStore(closing) {
+    sweepPictures()
     if (unsaved.live && liveLoaded) flushFile("live", liveFile, Store.serialise(liveEntries), closing)
     if (unsaved.history && historyLoaded) flushFile("history", historyFile, Store.serialise(historyEntries), closing)
     if (unsaved.quiet && quietLoaded) flushFile("quiet", quietFile, Store.serialiseQuiet({ dnd: doNotDisturb }), closing)
@@ -1557,6 +1746,9 @@ Item {
     // anything that arrived while the file was being read is newer.
     liveEntries = Store.mergeLive(stored.filter(function(entry) { return !!service.liveKeys[entry.key] }), liveEntries)
     if (unsaved.live || Store.serialise(liveEntries) !== String(text)) saveSoon("live")
+    resumePictures()
+    // A flush also sweeps the pictures the last session left behind.
+    saveTimer.start()
   }
 
   function loadHistory(text) {
@@ -1564,6 +1756,8 @@ Item {
     historyEntries = Store.retain(historyEntries.concat(Store.parseHistory(text)), Date.now() / 1000)
     historyLoaded = true
     if (unsaved.history || Store.serialise(historyEntries) !== String(text)) saveSoon("history")
+    resumePictures()
+    saveTimer.start()
   }
 
   function loadQuiet(text) {
@@ -1627,9 +1821,17 @@ Item {
       "  file=$dir/$name\n" +
       "  if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" +
       "  if [[ -f $file ]]; then chmod 600 -- \"$file\"; elif [[ ! -e $file ]]; then : >\"$file\"; fi\n" +
-      "done\n",
+      "done\n" +
+      "if [[ -L $dir/images ]]; then rm -f -- \"$dir/images\"; fi\n" +
+      "mkdir -p -- \"$dir/images\" && chmod 700 -- \"$dir/images\" || exit 0\n" +
+      "cd -- \"$dir/images\" && for name in *; do if [[ -e $name || -L $name ]]; then echo \"$name\"; fi; done\n",
       "omarchy-notifications-state", service.stateDir]
-    onExited: function(code) { service.storeReady = code === 0 }
+    stdout: StdioCollector { id: foundPicturesOutput; waitForEnd: true }
+    onExited: function(code) {
+      foundPicturesOutput.text.split("\n").forEach(function(name) { if (name) service.pictureFiles[name] = true })
+      service.storeReady = code === 0
+      service.nextPicture()
+    }
   }
 
   Component.onCompleted: storePrepare.running = true
@@ -1640,7 +1842,7 @@ Item {
     // Restore is oldest first; history is newest first. Both insert at zero.
     for (var i = replay ? rows.length - 1 : 0;
          replay ? i >= 0 : i < rows.length; i += replay ? -1 : 1) {
-      var row = Store.restored(rows[i])
+      var row = Store.restored(rows[i], pictureDir)
       if (!row) continue
       if (liveKeys[row.key]) {
         // Startup must not overwrite a newer live arrival. Replaying the same
@@ -1650,6 +1852,8 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      // Replays can have different display keys but share the same stored entry.
+      if (!row.image) liveKeys[row.key].pictureEntry = rows[i]
       if (replay) unpark(row.key)
       showRow(row)
     }
@@ -1854,6 +2058,38 @@ Item {
         focus: surface.takesKeyboard
         Keys.onPressed: function(event) {
           event.accepted = service.keyboardPressed(event.key, event.text)
+        }
+      }
+
+      // Draws a card's picture small, out of sight, for the store to keep.
+      Image {
+        id: keeper
+        readonly property var job: surface.visible && service.pictureDisplay === String(surface.modelData.name) ? service.pictureJob : null
+        x: -10000
+        source: job ? job.url : ""
+        sourceSize: Qt.size(Store.PICTURE_SIZE, Store.PICTURE_SIZE)
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+        cache: false
+        // Mapping the surface can reload the same image at a new scale while
+        // a grab is in flight. The earlier grab can come back transparent.
+        property int loadRevision: 0
+        onStatusChanged: {
+          var revision = ++loadRevision
+          var asked = job
+          if (!asked) return
+          if (status === Image.Error) {
+            service.finishPicture(asked, null)
+          } else if (status === Image.Ready) {
+            // sourceSize bounds the decoding but only the shorter side of the
+            // result, and a grab is multiplied by the display's scale.
+            var scale = Store.pictureScale(implicitWidth, implicitHeight, Screen.devicePixelRatio)
+            var started = grabToImage(function(result) {
+              if (revision !== keeper.loadRevision) return
+              service.finishPicture(asked, function(path) { return result.saveToFile(path) })
+            }, Qt.size(implicitWidth * scale, implicitHeight * scale))
+            if (!started) service.finishPicture(asked, null)
+          }
         }
       }
 
