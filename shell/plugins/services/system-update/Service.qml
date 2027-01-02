@@ -7,6 +7,7 @@ Item {
   id: root
 
   property var shell: null
+  readonly property bool sessionLocked: !!(shell && shell.sessionLocked)
 
   property bool updateAvailable: false
   property double lastCheckedMs: 0
@@ -14,6 +15,7 @@ Item {
   // flight; triggers one follow-up if that check fails or clear() invalidates it.
   property bool retryOnFailure: false
   property bool checkInvalidated: false
+  property bool refreshDeferred: false
   readonly property int checkIntervalMs: 21600000
   // First-party services stay loaded when the widget is removed from the bar;
   // stop background polling unless the widget is placed in the default bar, a
@@ -21,6 +23,7 @@ Item {
   readonly property bool widgetActive: !!shell && (!shell.pluginRegistry
     || shell.activeBarId !== shell.defaultBarId
     || (!!shell.shellConfig && shell.pluginRegistry.inBar("omarchy.system-update")))
+  readonly property bool pollingActive: widgetActive && !sessionLocked
 
   function needsRefresh() {
     if (lastCheckedMs === 0) return true
@@ -28,7 +31,21 @@ Item {
     return elapsed < 0 || elapsed >= checkIntervalMs
   }
 
+  function remainingRefreshMs() {
+    return needsRefresh() ? checkIntervalMs : Math.max(1000, checkIntervalMs - (Date.now() - lastCheckedMs))
+  }
+
+  function armTimer(ms) {
+    refreshTimer.interval = ms === undefined ? checkIntervalMs : ms
+    if (pollingActive) refreshTimer.restart()
+  }
+
   function refresh() {
+    if (sessionLocked) {
+      if (widgetActive) refreshDeferred = true
+      return
+    }
+    refreshDeferred = false
     if (updateProc.running) {
       retryOnFailure = true
       return
@@ -40,13 +57,23 @@ Item {
   function clear() {
     checkInvalidated = updateProc.running
     retryOnFailure = false
+    refreshDeferred = false
     updateAvailable = false
     lastCheckedMs = Date.now()
-    if (widgetActive) refreshTimer.restart()
+    armTimer()
   }
 
-  onWidgetActiveChanged: {
-    if (widgetActive && needsRefresh()) refresh()
+  onWidgetActiveChanged: if (!widgetActive) refreshDeferred = false
+
+  onPollingActiveChanged: {
+    if (!pollingActive) {
+      armTimer()
+    } else if (refreshDeferred || needsRefresh()) {
+      armTimer()
+      refresh()
+    } else {
+      armTimer(remainingRefreshMs())
+    }
   }
 
   ShellIpc {
@@ -71,10 +98,12 @@ Item {
         root.updateAvailable = exitCode === 0
         root.lastCheckedMs = Date.now()
         root.retryOnFailure = false
-        if (root.widgetActive) refreshTimer.restart()
+        root.refreshDeferred = false
+        root.armTimer()
       } else if (root.retryOnFailure) {
         root.retryOnFailure = false
-        Qt.callLater(root.refresh)
+        if (root.sessionLocked) root.refreshDeferred = true
+        else Qt.callLater(root.refresh)
       }
     }
   }
@@ -83,16 +112,19 @@ Item {
   // succeeded yet (slow Wi-Fi at boot) or the interval elapsed while asleep.
   readonly property bool online: Networking.connectivity === NetworkConnectivity.Full
   onOnlineChanged: {
-    if (!online || !widgetActive || !needsRefresh()) return
+    if (!online || !pollingActive || !needsRefresh()) return
     root.refresh()
   }
 
   Timer {
     id: refreshTimer
     interval: root.checkIntervalMs
-    running: root.widgetActive
+    running: root.pollingActive
     repeat: true
     triggeredOnStart: false
-    onTriggered: root.refresh()
+    onTriggered: {
+      interval = root.checkIntervalMs
+      root.refresh()
+    }
   }
 }

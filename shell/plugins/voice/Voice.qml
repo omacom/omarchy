@@ -159,8 +159,8 @@ Item {
   // ── Shared Palette ─────────────────────────────────────────────────────────
   readonly property color phaseColor: tones.length === 0 ? Commons.Color.accent
     : tones.length === 2 ? root.blend(tones[0], tones[1], 0.5) : tones[tones.length >> 1]
-  readonly property color glowCool: tones.length > 0 ? tones[0] : root.shifted(root.phaseColor, -0.13, 0.02)
-  readonly property color glowWarm: tones.length > 0 ? tones[tones.length - 1] : root.shifted(root.phaseColor, 0.14, 0.0)
+  readonly property color glowCool: tones.length > 0 ? tones[0] : root.themed(root.shifted(root.phaseColor, -0.13, 0.02))
+  readonly property color glowWarm: tones.length > 0 ? tones[tones.length - 1] : root.themed(root.shifted(root.phaseColor, 0.14, 0.0))
   readonly property color ink: Commons.Color.popups.text
   readonly property color mist: Commons.Color.background
   readonly property bool darkMist: root.mist.hslLightness < 0.5
@@ -174,6 +174,17 @@ Item {
     var lightness = Math.max(0.0, Math.min(1.0, base.hslLightness + lift))
     var saturation = base.hslSaturation < 0.06 ? base.hslSaturation : Math.min(1.0, base.hslSaturation * 1.2 + 0.1)
     return Qt.hsla((hue + turn + 1.0) % 1.0, saturation, lightness, 1.0)
+  }
+
+  function hueOf(color) {
+    return color.hslSaturation < 0.06 ? -1 : color.hslHue
+  }
+
+  // The theme's own color nearest in hue, so that the glow stays in its palette. Not the accent again, unless there is no other.
+  function themed(color) {
+    var hues = Commons.Color.hues.map(value => Qt.color(value)).filter(hue => !Qt.colorEqual(hue, root.phaseColor))
+    var nearest = VoiceModel.nearestHue(root.hueOf(color), hues.map(root.hueOf))
+    return nearest < 0 ? root.phaseColor : hues[nearest]
   }
 
   function blend(from, to, amount) {
@@ -319,6 +330,7 @@ Item {
     WlrLayershell.namespace: "omarchy-voice"
     mask: Region {
       item: effectLoader.item ? effectLoader.item.stopHitArea : null
+      Region { item: effectLoader.item && effectLoader.item.openHitArea ? effectLoader.item.openHitArea : null }
       Region { item: commandPreview.visible ? commandPreview : null }
       Region { item: replyPreview.visible ? replyPreview : null }
     }

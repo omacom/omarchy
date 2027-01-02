@@ -101,10 +101,12 @@ class Tour:
   def keys(self, action: str) -> str:
     return " ".join(key.capitalize() for key in self.chords[action])
 
-  def say(self, phrase: str, *actions: str, done: Callable[[], bool] = lambda: False) -> None:
+  def say(self, phrase: str, *actions: str, done: Callable[[], bool] = lambda: False, launch: Callable[[], None] | None = None) -> None:
     """Says it with the keys of these actions in it, until it is `done`."""
     if is_session_locked():
       raise Stopped
+    if launch:
+      launch()
     text = voice_phrase(self.language, phrase, *(self.keys(action) for action in actions))
     self._speak(text, done)
 
@@ -148,17 +150,18 @@ class Tour:
   def clear_keys(self) -> None:
     self.overlay.update(keys=[], your_turn=False)
 
-  def show(self, phrase: str, action: str, do: Callable[[], None], event: str = "") -> None:
-    """Omi says which keys do it, and does it."""
+  def show(self, phrase: str, action: str, do: Callable[[], None], opens: bool = False) -> None:
+    """Omi says which keys do it, and does it. An app takes a while to open, so she starts it as she speaks."""
     if action not in self.chords:  # they took it off their keyboard
       return
     self.show_keys(action)
-    self.say(phrase, action)
     since = self.desktop.now()
-    do()
-    if event:
-      self.desktop.wait(lambda: self.desktop.happened(since, event), LAUNCH_SECS)
-    time.sleep(1.2)
+    self.say(phrase, action, launch=do if opens else None)
+    if opens:
+      self.desktop.wait(lambda: self.desktop.happened(since, "openwindow"), LAUNCH_SECS)
+    else:
+      do()
+    time.sleep(0.5 if opens else 1.2)
 
   def ask(self, phrase: str, action: str, do: Callable[[], None], event: str, about: Callable[[str], bool] = lambda data: True, key: str = "") -> None:
     """The person does it. Without them, Omi asks once more and then does it herself."""
@@ -215,9 +218,11 @@ class Tour:
       end)""")
 
   def run(self) -> None:
+    if hyprland("activeworkspace").get("id", 0) < 1:  # a named one, which the ten don't count
+      dispatch("o.workspaces.focus(1)")
     here = hyprland("activeworkspace")["id"]
     first = here - slot_of(here)  # each monitor has ten of its own
-    taken = {workspace["id"] for workspace in hyprland("workspaces") if workspace["windows"]}
+    taken = {workspace.get("id") for workspace in hyprland("workspaces") if workspace["windows"]}
     free = [slot for slot in range(1, 11) if first + slot not in taken]
     if len(free) < 2:  # what they have open stays as it is
       self.say("tour.noRoom")
@@ -234,10 +239,12 @@ class Tour:
       self.clear_keys()
     self.say("tour.super")
     self.say("tour.watch")
-    self.show("tour.terminal", "Terminal", lambda: self.launch("omarchy-launch-terminal"), "openwindow")
+    self.show("tour.terminal", "Terminal", lambda: self.launch("omarchy-launch-terminal"), opens=True)
     terminal = next((w["initialClass"] for w in self.own_windows()), None)
-    self.show("tour.browser", "Browser", lambda: self.launch("omarchy-launch-browser"), "openwindow")
-    self.show("tour.files", "File manager", lambda: self.launch("omarchy-launch-files"), "openwindow")
+    self.show("tour.browser", "Browser", lambda: self.launch("omarchy-launch-browser"), opens=True)
+    if "Browser" in self.chords:
+      self.say("tour.makeRoom")
+    self.show("tour.files", "File manager", lambda: self.launch("omarchy-launch-files"), opens=True)
     self.show("tour.swap", "Swap window to the left", lambda: self.with_own_window('hl.dsp.window.swap({ direction = "l" })'))
     fullscreen = lambda: self.with_own_window('hl.dsp.window.fullscreen({ mode = "fullscreen" })')
     self.show("tour.fullscreen", "Full screen", fullscreen)
@@ -246,7 +253,7 @@ class Tour:
 
     self.say("tour.yourTurn")
     workspace = hyprland("activeworkspace")["id"]
-    closable = {window["address"] for window in hyprland("clients") if window["workspace"]["id"] == workspace}
+    closable = {window["address"] for window in hyprland("clients") if window["workspace"].get("id") == workspace}
     self.ask("tour.close", "Close window", lambda: self.with_own_window("hl.dsp.window.close()"), "closewindow",
              lambda data: f"0x{data}" in closable)
     self.ask("tour.open", "Terminal", lambda: self.launch("omarchy-launch-terminal"), "openwindow",
@@ -257,9 +264,9 @@ class Tour:
     if move in self.chords and back in self.chords:
       # By number, as an arrow key may have taken them to another monitor.
       self.ask("tour.move", move, lambda: self.with_own_window(f"o.workspaces.move_window({away})"), "movewindowv2",
-               lambda data: slot_of(int(data.split(",")[1])) == away)
+               lambda data: in_slot(data.split(",")[1], away))
       self.ask("tour.back", back, lambda: dispatch(f"o.workspaces.focus({home})"), "workspacev2",
-               lambda data: slot_of(int(data.split(",")[0])) == home)
+               lambda data: in_slot(data.split(",")[0], home))
     self.menu()
     if "Keybindings" in self.chords:
       self.show_keys("Keybindings")
@@ -280,6 +287,11 @@ def menu(verb: str) -> None:
 
 def slot_of(workspace: int) -> int:
   return (workspace - 1) % 10 + 1
+
+
+def in_slot(workspace: str, slot: int) -> bool:
+  """Whether an event is about this workspace. A hidden one has a name for a number."""
+  return workspace.isdecimal() and slot_of(int(workspace)) == slot
 
 
 def _speaks_alone(voice: str, language: str) -> bool:

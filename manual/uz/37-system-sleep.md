@@ -1,47 +1,47 @@
-# Quvvat, uyqu va hibernatsiya
+# Quvvat, Uyqu va Gibernatsiya
 
-Bu bob mashinangiz quvvatni qanday tejashi haqida: u ishlaydigan quvvat profili, uyqu (seansingiz xotirada saqlanadigan uyqu rejimi) va hibernatsiya (seansingiz diskka saqlanadi va mashina oʻchiriladi). Uyqu sukut boʻyicha yoqilgan. Hibernatsiyani sozlash uchun bitta buyruq kifoya. Agar ulardan biri qurilmangizda notoʻgʻri ishlasa, uni oʻchirib qoʻyishingiz mumkin.
+Bu bob mashinangiz quvvatni qanday tejashini tushuntiradi: u ishlaydigan quvvat profili, suspend (sessiyangiz xotirada saqlanib qoladigan uyqu) va gibernatsiya (sessiyangiz diskka saqlanadi va mashina o'chiriladi). Suspend sukut bo'yicha yoqilgan. Gibernatsiyani sozlash uchun bitta buyruq kifoya. Agar ulardan biri qurilmangizda noto'g'ri ishlasa, uni o'chirib qo'yishingiz mumkin.
 
 ### Quvvat profillari
 
-Quvvat profili unumdorlikni batareya ishlash muddatiga almashadi. Noutbukda Omarchy profilingizni tarmoqqa ulangan holat va batareyada ishlayotgan holat uchun alohida eslab qoladi hamda siz ulaganingiz va uzganingiz sari ikkisi oʻrtasida almashib turadi. Dastlabki holatda bu AC quvvatida unumdorlik va batareyada muvozanatli deganidir.
+Quvvat profili samaradorlik va batareya ishlash muddati o'rtasida tanlov qiladi. Noutbukda Omarchy profilingizni elektr tarmog'iga ulangan holat va batareyada ishlayotgan holat uchun alohida eslab qoladi va siz ulab, uzganingizda ikkalasi o'rtasida almashinadi. Dastlabki holatda bu AC rejimida samaradorlik, batareyada esa muvozanatli rejim deganidir.
 
-Uni oʻzgartirishning eng tezkor yoʻli — yuqori paneldagi quvvat paneli (`Super + Ctrl + P`) boʻlib, u mashinangiz taklif qiladigan profillarni roʻyxatlaydi. Qoʻllab-quvvatlanadigan noutbuklarda u zaryad chegarasini ham belgilaydi, safarga chiqqan paytingiz uchun 100% gacha toʻldirish imkoniyati bilan.
+Uni o'zgartirishning eng tezkor yo'li — yuqori paneldagi quvvat paneli (`Super + Ctrl + P`), u mashinangiz taklif qiladigan profillarni sanab o'tadi. Agar noutbukingizda samaradorlik tugmasi bo'lsa, u profillarni navbat bilan almashtiradi. Qo'llab-quvvatlanadigan noutbuklarda u zaryad chegarasini ham belgilaydi, safarga chiqqaningizda 100% gacha to'ldirish imkoniyati bilan birga.
 
-![Batareya zaryadi, holati, bir kunlik batareya tarixi va uchta quvvat profili koʻrsatilgan quvvat paneli](images/power-panel.webp)
+![Batareya zaryadi, holati, bir kunlik batareya tarixi va uchta quvvat profilini ko'rsatadigan quvvat paneli](images/power-panel.webp)
 
 Terminaldan:
 
 | Buyruq | Nima qiladi |
 | --- | --- |
-| `omarchy powerprofiles list` | Mashinangiz taklif qiladigan profillarni koʻrsatadi |
-| `omarchy powerprofiles set autodetect power-saver` | Hozir turgan holatingiz uchun profilni belgilaydi |
-| `omarchy powerprofiles set battery power-saver` | Hech narsani uzmasdan, holat uchun profilni nomi boʻyicha belgilaydi |
+| `omarchy powerprofiles list` | Mashinangiz taklif qiladigan profillarni ko'rsatadi |
+| `omarchy powerprofiles set autodetect power-saver` | Hozir siz bo'lgan holat uchun profilni belgilaydi |
+| `omarchy powerprofiles set battery power-saver` | Hech narsani uzmasdan, holatni nomi bo'yicha ko'rsatib, u uchun profilni belgilaydi |
 
-Nimani tanlasangiz, keyingi safar oʻsha holatda boʻlganingizda aynan shuni olasiz.
+Siz qaysini tanlasangiz, keyingi safar o'sha holatda bo'lganingizda aynan o'shani olasiz.
 
-Xotirasi juda kam boʻlgan yoki bor kuchini bitta vazifaga berishi kerak boʻlgan mashinada Omarchy ni yuqori panel, panellar va animatsiyalarsiz umuman ishga tushirishingiz mumkin. Qarang: [Kichik](50-troubleshooting.md#the-desktop-wont-start-or-the-machine-has-too-little-memory-for-it).
+Xotirasi juda kam bo'lgan mashinada yoki bor kuchini bitta ishga berishi kerak bo'lgan mashinada Omarchy ni yuqori panel, panellar va animatsiyalarsiz umuman ishlatishingiz mumkin. Qarang: [Tiny](50-troubleshooting.md#the-desktop-wont-start-or-the-machine-has-too-little-memory-for-it).
 
-### Uyquni yoqish/oʻchirish
+### Suspend ni yoqib-o'chirish
 
-Uyqu tizim menyusida, Omarchy menyusidagi _System_ ostida yoki `Super + Esc` da joylashgan. Batareyada ishlayotganda noutbuk qopqogʻini yopish ham uyquga oʻtkazadi (tarmoqqa ulanganingizda qopqoq nima qilishi haqida [monitorlar](34-monitors.md#extending-and-mirroring-laptop-displays) boʻlimiga qarang).
+Suspend tizim menyusida, Omarchy menyusidagi _System_ ostida yoki `Super + Esc` da joylashgan. Batareyada ishlayotganda noutbuk qopqog'ini yopish ham suspend qiladi (elektr tarmog'iga ulanganingizda qopqoq nima qilishini bilish uchun [monitors](34-monitors.md#extending-and-mirroring-laptop-displays) ga qarang).
 
-Agar uyqu mashinangizda barqaror ishlamasa, terminalda `omarchy toggle suspend` buyrugʻini ishga tushirib, bu parametrni tizim menyusidan yashiring. Xuddi shu buyruq uni qaytaradi.
+Agar suspend mashinangizda barqaror ishlamasa, bu imkoniyatni tizim menyusidan yashirish uchun terminalda `omarchy toggle suspend` buyrug'ini ishga tushiring. Xuddi shu buyruq uni qaytaradi.
 
-### Hibernatsiyani yoqish/oʻchirish
+### Gibernatsiyani yoqib-o'chirish
 
-Hibernatsiya siz soʻramaguningizcha sozlanmaydi:
+Gibernatsiya siz so'ramaguningizcha sozlanmaydi:
 
-1. Diskda joy yetarli ekaniga ishonch hosil qiling. Hibernatsiya yuklash diskingizda RAM hajmiga teng `/swap` jildini yaratadi, shuning uchun 32GB mashinada buning uchun har doim 32GB+ boʻsh joy kerak boʻladi.
-2. Terminalda `omarchy hibernation setup` buyrugʻini ishga tushiring.
-3. Tizim menyusida (_System_ yoki `Super + Esc`) hibernatsiya parametrini qidiring va u tizimingizda barqaror ishlashini tekshirib koʻring.
+1. Diskda yetarlicha joy borligiga ishonch hosil qiling. Gibernatsiya yuklash diskingizda RAM hajmiga teng `/swap` jildini yaratadi, shuning uchun 32GB li mashinada buning uchun har doim 32GB+ bo'sh joy kerak bo'ladi.
+2. Terminalda `omarchy hibernation setup` buyrug'ini ishga tushiring.
+3. Tizim menyusida (_System_ yoki `Super + Esc`) gibernatsiya imkoniyatini toping va u tizimingizda barqaror ishlashini tekshirib ko'ring.
 
 Agar ishlamasa, uni `omarchy hibernation remove` bilan yana olib tashlang.
 
-Hibernatsiya ikkala yuklagich (systemd-boot yoki Limine) bilan ham ishlaydi, lekin [Secure Boot](49-security.md#secure-boot) yoqilgan paytda ishlamaydi va Apple Silicon Mac qurilmalarida mavjud emas.
+Gibernatsiya ikkala yuklagich (systemd-boot yoki Limine) bilan ham ishlaydi, lekin [Secure Boot](49-security.md#secure-boot) yoqilgan vaqtda ishlamaydi va u Apple Silicon Mac larida mavjud emas.
 
 ### NVIDIA DGX Spark va boshqa GB10 mashinalari
 
-DGX Spark va ASUS Ascent GX10 kabi NVIDIA GB10 mashinalarida uyqu va hibernatsiya oʻchirilgan, NVIDIA ning DGX OS tizimidagi kabi, chunki uyqu hali bu qurilmada ishlashi isbotlanmagan. Uyquni yoqish/oʻchirish va hibernatsiyani sozlash u yerda qoʻllanilmaydi.
+NVIDIA GB10 mashinalarida, masalan DGX Spark va ASUS Ascent GX10 da, suspend va gibernatsiya o'chirilgan, NVIDIA ning DGX OS dagi kabi, chunki uyqu rejimi hali bu qurilmada ishlashi isbotlanmagan. Suspend ni yoqib-o'chirish va gibernatsiyani sozlash u yerda qo'llanilmaydi.
 
-Uyquni baribir qayta yoqish uchun `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` faylini `sudo rm` bilan olib tashlang. Shunda uyqu menyuga qaytadi va hibernatsiyani boshqa mashinalardagi kabi sozlash mumkin boʻladi. `sudo omarchy apply hardware --install-user "$USER"` buyrugʻini ishga tushirish faylni joyiga qaytaradi.
+Uyqu rejimini baribir qayta yoqish uchun `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` ni `sudo rm` bilan olib tashlang. Shunda suspend menyuga qaytadi va gibernatsiyani boshqa mashinalardagi kabi sozlash mumkin bo'ladi. `sudo omarchy apply hardware --install-user "$USER"` buyrug'ini ishga tushirish faylni qayta joyiga qo'yadi.

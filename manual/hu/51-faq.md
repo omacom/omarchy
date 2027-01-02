@@ -1,106 +1,106 @@
 # GYIK
 
-Rövid válaszok azokra a kérdésekre, amelyeket az emberek az első hetekben feltesznek, egy hivatkozással ahhoz a fejezethez, amelyben a teljes történet szerepel. Ha valami inkább elromlott, mintsem ismeretlen, lásd: [Hibaelhárítás](50-troubleshooting.md).
+Rövid válaszok az első hetekben felmerülő kérdésekre, a teljes leírást tartalmazó fejezetre mutató hivatkozással. Ha valami inkább elromlott, mintsem ismeretlen, lásd a [Hibaelhárítás](50-troubleshooting.md) című fejezetet.
 
-## Első nap
+## Az első nap
 
 ### Hogyan nyitom meg a menüt vagy indítok el egy alkalmazást?
 
-Nyomd meg a `Super + Space` billentyűkombinációt. Ez megnyitja az Omarchy menüt, amely egyben az alkalmazásindító is: kezd el gépelni egy alkalmazás nevét, majd nyomd meg az `Enter` billentyűt. A `Super + Alt + Space` minden alkalmazást rácsként jelenít meg. Lásd: [ablakok és munkaterületek](08-navigation.md).
+Nyomd meg a `Super + Space` billentyűkombinációt. Ez megnyitja az Omarchy menüt, amely egyben az alkalmazásindító is: kezdd el beírni egy alkalmazás nevét, majd nyomd meg az `Enter` billentyűt. A `Super + Alt + Space` minden alkalmazást rácsként jelenít meg. Lásd az [ablakok és munkaterületek](08-navigation.md) című fejezetet.
 
 ### Hogyan zárok be egy ablakot?
 
-`Super + W`. Az áthelyezésről, az átméretezésről és a többiről lásd: [ablakok és munkaterületek](08-navigation.md).
+Használd a `Super + W` billentyűkombinációt. A mozgatáshoz, átméretezéshez és a többihez lásd az [ablakok és munkaterületek](08-navigation.md) című fejezetet.
 
-### Hogyan láthatom az összes gyorsbillentyűt?
+### Hogyan látom az összes gyorsbillentyűt?
 
-A `Super + K` a főbbeket mind megjeleníti a képernyőn. A teljes referenciáért lásd: [gyorsbillentyűk](10-hotkeys.md).
+A `Super + K` a képernyőn megjeleníti az összes fontosabbat. A teljes referenciához lásd a [gyorsbillentyűk](10-hotkeys.md) című fejezetet.
 
 ### Hogyan telepítek egy alkalmazást?
 
-Válaszd a _Telepítés > Csomag_ lehetőséget az Omarchy menüben, és gépeld be a nevét. Ha nincs ott, próbáld a _Telepítés > AUR_ lehetőséget. Lásd: [szoftverek telepítése és eltávolítása](17-other-packages.md).
+Válaszd az _Telepítés > Csomag_ lehetőséget az Omarchy menüben, és írd be a nevét. Ha ott nincs, próbáld az _Telepítés > AUR_ lehetőséget. Lásd a [szoftverek telepítése és eltávolítása](17-other-packages.md) című fejezetet.
 
 ### Hogyan szabadulok meg az összes felesleges szoftvertől?
 
-Ha nem akarsz olyan programokat, mint az Obsidian vagy a LibreOffice, vagy bármelyik más előre telepített cuccot, nagyon könnyen eltávolíthatod őket:
+Ha nem szeretnél olyan programokat, mint az Obsidian vagy a LibreOffice, vagy bármelyik másik előre telepített dolgot, nagyon könnyen eltávolíthatod őket:
 
-- **Egyszerre egy csomag:** indítsd el az _Eltávolítás > Csomag_ elemet, hogy lásd az összes telepített csomagot. A `Tab` billentyűvel válaszd ki mindazokat, amelyeket el szeretnél távolítani, majd a `Return` billentyűvel távolítsd el az összes kiválasztottat.
-- **Webalkalmazások:** használd az _Eltávolítás > Webalkalmazás_ elemet bármelyik olyan előre telepített webalkalmazás eltávolításához, amelyet nem akarsz.
-- **Minden egyszerre:** indítsd el az _Eltávolítás > Előre telepítettek_ elemet, hogy egy menetben kisöpörd az összes előre telepített extrát (webalkalmazásokat, TUI alkalmazásokat és opcionális alkalmazásokat). Az őket indító gyorsbillentyűk velük együtt eltűnnek, így tiszta lappal maradsz a billentyűkiosztások terén, amelyet a _Beállítás > Billentyűzet > Billentyűkiosztások_ alatt tölthetsz fel a sajátjaiddal.
+- **Egy csomag egyszerre:** futtasd az _Eltávolítás > Csomag_ lehetőséget, hogy lásd minden telepített csomagot. A `Tab` billentyűvel válaszd ki mindazokat, amelyeket el szeretnél távolítani, majd a `Return` billentyűvel távolítsd el az összes kiválasztottat.
+- **Webalkalmazások:** az _Eltávolítás > Webalkalmazás_ lehetőséggel eltávolíthatod bármelyik előre telepített webalkalmazást, amelyet nem szeretnél.
+- **Minden egyszerre:** futtasd az _Eltávolítás > Előre telepített elemek_ lehetőséget, hogy egyszerre kisöpörd az összes előre telepített extrát (webalkalmazásokat, TUIs elemeket és opcionális alkalmazásokat). Az őket indító gyorsbillentyűk is eltűnnek velük együtt, így tiszta lappal indulsz a billentyűkombinációk terén, amelyeket a sajátjaiddal tölthetsz meg a _Beállítás > Billentyűzet > Billentyűkombinációk_ alatt.
 
-### Hogyan vonhatok vissza egy félresikerült frissítést?
+### Hogyan vonok vissza egy félresikerült frissítést?
 
-Indítsd el a rendszert arról a pillanatképről, amelyet az Omarchy a frissítés előtt készített. Lásd: [rendszerpillanatképek](48-system-snapshots.md).
+Indítsd a rendszert az Omarchy által a frissítés előtt készített pillanatképből. Lásd a [rendszer-pillanatképek](48-system-snapshots.md) című fejezetet.
 
 ### Hogyan változtatom meg a jelszavamat?
 
-Az Omarchy menü _Frissítés > Jelszó_ eleme együtt változtatja meg a bejelentkezési jelszavadat és a lemez jelszavát. Lásd: [biztonság](49-security.md#changing-your-passwords).
+Az Omarchy menü _Frissítés > Jelszó_ menüpontja együtt változtatja meg a bejelentkezési jelszavadat és a lemez jelszavát. Lásd a [biztonság](49-security.md#changing-your-passwords) című fejezetet.
 
-### Hogyan futtathatom az Omarchyt a Windows mellett?
+### Hogyan futtatom az Omarchy rendszert a Windows mellett?
 
-Lásd: [kettős rendszerindítás Windowsszal](04-dual-boot-install.md). Ha ehelyett a Windowst futtatnád az Omarchyn belül, lásd: [Windows VM](24-windows-vm.md).
+Lásd a [kettős rendszerindítás Windowsszal](04-dual-boot-install.md) című fejezetet. Ha ehelyett a Windowst szeretnéd az Omarchy belsejében futtatni, lásd a [Windows VM](24-windows-vm.md) című fejezetet.
 
 ## Billentyűzet, óra és régió
 
-### Hogyan válthatok a billentyűzetkiosztások között?
+### Hogyan váltok a billentyűzetkiosztások között?
 
-Válaszd ki a kívánt kiosztásokat az Omarchy menü _Beállítás > Billentyűzet > Kiosztások_ pontjában, majd nyomd meg a `Super + I` billentyűkombinációt a közöttük való lépegetéshez, a `Super + Shift + I` billentyűkombinációt pedig a visszafelé lépéshez. A felső sáv mutatja az aktuális kiosztásodat, amint egynél több van, és rákattintva is válthatsz. Lásd: [Billentyűzet, egér, érintőpad](35-keyboard-mouse-trackpad.md).
+Válaszd ki a kívánt kiosztásokat az Omarchy menü _Beállítás > Billentyűzet > Kiosztások_ pontja alatt, majd nyomd meg a `Super + I` billentyűkombinációt a közöttük való léptetéshez, a `Super + Shift + I` billentyűkombinációt pedig a visszafelé lépéshez. A felső sáv mutatja az aktuális kiosztásodat, amint egynél több van, és rákattintva is válthatsz. Lásd a [Billentyűzet, egér, érintőpad](35-keyboard-mouse-trackpad.md) című fejezetet.
 
-### Hogyan állítom át az óra formátumát 12 órásra?
+### Hogyan állítom az óraformátumot 12 órásra?
 
-Kattints jobb gombbal a felső sávban lévő órára, hogy végiglépegess a gyakori formátumokon, köztük a 12 órásakon is. Közvetlenül is beállíthatod a formátumot:
+Kattints jobb gombbal az órára a felső sávban, hogy végiglépkedj a gyakori formátumokon, beleértve a 12 órásakat is. A formátumot közvetlenül is beállíthatod:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-Ez a következőt fogja megjeleníteni: Vasárnap 10:55 AM.
+Ez így jelenik meg: Vasárnap 10:55 AM.
 
 ### Hogyan változtatom meg az időzónámat?
 
-Indítsd el az Omarchy menüben a _Beállítás > Régió > Időzóna_ elemet, és válassz a listából. Ha az időzóna helyes, de maga az óra elcsúszott, a _Frissítés > Idő_ újraindítja neked az időszinkronizálást.
+Futtasd az _Beállítás > Régió > Időzóna_ lehetőséget az Omarchy menüben, és válassz a listából. Amikor utazol, az Omarchy észreveszi, hogy a helyi idő eltér, és felajánlja a váltást. Ha az időzóna helyes, de maga az óra elcsúszott, az _Frissítés > Idő_ újraindítja neked az időszinkronizálást.
 
 ## Hálózat és lemezek
 
 ### Hogyan változtatom meg a DNS-emet, osztom meg a Wi-Fi-met, vagy ellenőrzöm a kapcsolatom sebességét?
 
-A DNS a _Beállítás > Hálózat > DNS_ alatt található, a _Beállítás > Hálózat > QR Code_ egy olyan kódot mutat, amelyet egy telefon beolvashat, hogy csatlakozzon a Wi-Fi-dhez, a _Indítás > Sebességteszt > Hálózat_ pedig megméri a kapcsolatodat. Lásd: [hálózatkezelés](36-networking.md).
+A DNS a _Beállítás > Hálózat > DNS_ alatt található, a _Beállítás > Hálózat > QR Code_ egy olyan kódot mutat, amelyet egy telefon beolvashat, hogy csatlakozzon a Wi-Fi-dhez, az _Indítás > Sebességteszt > Hálózat_ pedig megméri a kapcsolatodat. Lásd a [hálózatkezelés](36-networking.md) című fejezetet.
 
 ### Hogyan ellenőrizhetem, milyen gyors a lemezem?
 
-Az _Indítás > Sebességteszt > Lemez_ a meghajtód valós olvasási és írási sebességét méri, vagy a terminálból az `omarchy disk speedtest` parancs.
+Az _Indítás > Sebességteszt > Lemez_ a meghajtód élő olvasási és írási sebességét méri, vagy használd az `omarchy disk speedtest` parancsot a terminálból.
 
 ## Nyomtatók és kijelzők
 
-### Hogyan adok hozzá nyomtatót?
+### Hogyan adok hozzá egy nyomtatót?
 
-A nyomtatás be van állítva és azonnal működik, de a hálózaton lévő nyomtatók nem jelennek meg maguktól, ezért mindegyiket magadnak kell hozzáadnod:
+A nyomtatás gyárilag be van állítva és fut, de a hálózaton lévő nyomtatók nem jelennek meg maguktól, ezért mindegyiket magadnak kell hozzáadnod:
 
 1. Nyisd meg a _Nyomtatási beállítások_ alkalmazást az alkalmazásrácsból (`Super + Alt + Space`).
-2. Válaszd a _Hozzáadás_ lehetőséget, és adj neki egy pillanatot a keresésre. Egy USB kapcsolaton keresztül csatlakoztatott nyomtatót és a legtöbb hálózati nyomtatót megtalálja neked.
-3. Ha a tiéd nincs a listában, válaszd a _Hálózati nyomtató > Internet Printing Protocol (ipp)_ lehetőséget, és add meg a címét. A nyomtató saját kijelzője vagy a weboldala megmondja, mi az, általában valami olyasmi, mint a `192.168.1.50`, `ipp/print` várólistával.
-4. Válaszd a _Tovább_ lehetőséget, és válassz egy illesztőprogramot. Egy modern nyomtató az illesztőprogram nélküli _IPP Everywhere_ profillal működik a legjobban, egy régebbi pedig a modell saját illesztőprogramját igényli.
+2. Válaszd a _Hozzáadás_ lehetőséget, és adj neki egy pillanatot a keresésre. Az USB-n keresztül csatlakoztatott nyomtatót és a legtöbb hálózati nyomtatót megtalálja neked.
+3. Ha a tiéd nincs a listában, válaszd a _Hálózati nyomtató > Internet Printing Protocol (ipp)_ lehetőséget, és add meg a címét. A nyomtató saját kijelzője vagy a weboldala megmondja, mi az, általában valami olyasmi, mint `192.168.1.50`, `ipp/print` sorral.
+4. Válaszd a _Tovább_ lehetőséget, és válassz egy illesztőprogramot. Egy modern nyomtató az illesztőprogram nélküli _IPP Everywhere_ profillal működik a legjobban, egy régebbihez pedig a modell saját illesztőprogramja kell.
 
-Kattints jobb gombbal egy nyomtatóra, és válaszd a _Beállítás alapértelmezettként_ lehetőséget annak kiválasztásához, melyiket érjék el először az alkalmazásaid, a _Tulajdonságok_ lehetőséget pedig a papírméret, a kétoldalas nyomtatás és a minőség beállításához.
+Kattints jobb gombbal egy nyomtatóra, és válaszd a _Beállítás alapértelmezettként_ lehetőséget annak kiválasztásához, amelyiket az alkalmazásaid elsőként érjenek el, a _Tulajdonságok_ lehetőséget pedig a papírméret, a duplex és a minőség beállításához.
 
-A PDF fájlba történő nyomtatás egyáltalán semmilyen nyomtató nélkül működik.
+A PDF-fájlba nyomtatás nyomtató nélkül is működik.
 
-### Hogyan hozom működésre a hangszórókat + a webkamerát az Apple Studio Display esetében?
+### Hogyan tudom működésre bírni a hangszórókat + webkamerát az Apple Studio Display kijelzőmön?
 
-Azt hinné az ember, hogy mindez működik pusztán az USB-C csatlakoztatásával, de sajnos nem ez a helyzet. A megoldás, amelyet a megbízható működésre találtam, [a WJESOG DisplayPort + USB-A => USB-C kábel](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) használata. Ezután a hangszórók és a webkamera remekül működnek.
+Azt hinné az ember, hogy elég bedugni az USB-C-t, és minden működik, de sajnos nem ez a helyzet. A megoldás, amit megbízhatóan működőnek találtam, [a WJESOG DisplayPort + USB-A => USB-C kábel](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) használata. Onnantól a hangszórók és a webkamera is hibátlanul működnek.
 
-Az Apple kijelzők (mind a Studio, mind az XDR) fényerejének szabályozása be van építve, a szokásos billentyűzeti fényerőbillentyűkön. Lásd: [monitorok](34-monitors.md#apple-displays).
+Az Apple kijelzők (mind a Studio, mind az XDR) fényerejének szabályozása be van építve, a szokásos billentyűzetes fényerőgombokon. Lásd a [monitorok](34-monitors.md#apple-displays) című fejezetet.
 
 ## Fájlok
 
 ### Hogyan változtatom meg, hová mentődnek a képernyőképek vagy a képernyőfelvételek?
 
-Az elmentett képernyőképek alapértelmezés szerint a `~/Pictures/Screenshots` mappába kerülnek. Másik könyvtár használatához add hozzá ezt egy fájlhoz a `~/.config/uwsm/env.d/` alatt (például a `~/.config/uwsm/env.d/capture` fájlhoz):
+A mentett képernyőképek alapértelmezés szerint a `~/Pictures/Screenshots` helyre kerülnek. Más könyvtár használatához add ezt hozzá egy fájlhoz a `~/.config/uwsm/env.d/` alatt (például a `~/.config/uwsm/env.d/capture` fájlhoz):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Ugyanezt megteheted a képernyőfelvételekhez is az `OMARCHY_SCREENRECORD_DIR` használatával.
+Ugyanezt megteheted a képernyőfelvételekkel is az `OMARCHY_SCREENRECORD_DIR` használatával.
 
-Az Omasnap, a képernyőkép-készítő eszköz automatikusan létrehozza a képernyőképek könyvtárát. A képernyőfelvételek könyvtárát magad hozd létre, majd indítsd újra az Omarchyt, hogy bármelyik változtatás életbe lépjen.
+Az Omasnap, a képernyőkép-készítő eszköz automatikusan létrehozza a képernyőképek könyvtárát. A képernyőfelvételek könyvtárát magadnak kell létrehoznod, majd indítsd újra az Omarchy rendszert, hogy bármelyik módosítás életbe lépjen.

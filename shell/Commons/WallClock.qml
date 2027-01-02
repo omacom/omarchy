@@ -25,6 +25,11 @@ Timer {
     arm()
   }
 
+  readonly property Connections _sync: Connections {
+    target: ClockSync
+    function onResyncRequested() { root.resync() }
+  }
+
   onStepChanged: arm()
   onTriggered: {
     date = new Date()

@@ -17,6 +17,18 @@ An encrypted install has two passwords: one unlocks the drive at boot, the other
 - If a change is interrupted, run _Update > Password_ again. It asks for the password that unlocks the drive now, finishes the change, and sets your login password to it.
 - To change the password of another encrypted drive, run `omarchy drive password` in a terminal.
 
+## Sharing a computer
+
+_Setup > Users > Add_ gives someone else an account on your computer. Everyone picks a password of their own, and that password is all it takes to say who you are: type yours when the computer starts and it opens your desktop, type theirs and it opens theirs. The login screen works the same way.
+
+To change person, lock the screen and have them type their password. Your desktop stays open behind theirs, and comes back as you left it when you lock theirs and type yours. The people icon at the right end of the top bar shows who is signed in and how much space everyone's files take; picking someone there locks the screen for you. Shutting down or restarting warns you when somebody else is still signed in.
+
+- **Administrators** can change the system and add or delete people. **Standard** users can't.
+- Each password must be different from everyone else's. An administrator can set a new one for anybody under _Setup > Users_. Standard users change their own under _Update > Password_, unless the computer is encrypted, where an administrator does it.
+- On an encrypted computer every person's password opens the disk, so the disk is only as safe as the weakest of them. Accounts keep people out of each other's files in everyday use, but someone who can open the disk and knows how can read everything on it, so share a computer with people you trust.
+- Disk Lock (below) works for one person. Adding a second turns it off, along with its recovery key.
+- When you delete someone, their password stops opening the disk. You can keep their files, which then become yours.
+
 ## Passwordless sudo
 
 Sometimes you want `sudo` to stop asking, most often when an AI agent is doing a long stretch of system work for you. _Setup > Security > Passwordless Sudo_ turns that on, and it stays on, across reboots too, until you turn it off. A warning icon, red in most themes, sits beside the other indicators in the top bar the whole time. Click it, or run the command again, to turn passwordless sudo off. From a terminal, it's `omarchy security passwordless sudo`.
@@ -33,7 +45,7 @@ Turning it on gives you a recovery key, unless the disk already has one. Save it
 
 ## Passwordless login
 
-Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop. Waking from sleep stops asking for your password too. It stays on, with a warning icon in the top bar, until you click that icon or run it again to turn it off, which removes the key from the disk.
+Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop. Waking from sleep or from an idle screen stops asking for your password too, so you're only asked when you locked the screen yourself. It stays on, with a warning icon in the top bar, until you click that icon or run it again to turn it off, which removes the key from the disk.
 
 While it's on, the encryption no longer protects the machine against someone who takes it: the key travels with it. Turn it on only for as long as you need it. (For hands-off installs of such machines, see [unattended installs](06-unattended-installs.md).)
 

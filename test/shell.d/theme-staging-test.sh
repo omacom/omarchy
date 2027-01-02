@@ -182,6 +182,15 @@ set_theme ristretto || fail "a user's colors apply over a stock theme.toml" "$(c
 grep -q '#7aa2f7' "$(staged colors.toml)" && [[ $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's colors go over a stock theme.toml, and nothing unchecked with them"
 rm -r "$themes/ristretto"
 
+mkdir -p "$themes/bound/backgrounds/dark" "$themes/bound/icons"
+touch "$themes/bound/backgrounds/dark/night.jpg" "$themes/bound/icons/firefox.svg"
+echo dark >"$state/../theme-mode"
+set_theme bound || fail "a user's wallpapers and icons apply over a stock theme.toml" "$(cat "$test_tmp/stderr")"
+rm "$state/../theme-mode"
+assert_staged backgrounds/night.jpg "a user's wallpaper for a mode is picked with a stock theme.toml"
+[[ -f $(staged icons/firefox.svg) && $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's icon leaves a stock theme.toml's icon set in use"
+rm -r "$themes/bound"
+
 pass "an overlay repaints a stock theme.toml"
 
 # A theme the user wrote themselves has no git repo behind it and is theirs.
@@ -276,9 +285,12 @@ if [[ -x /usr/bin/fc-match ]] && letters=$(fc-match -f '%{file}' monospace) && [
   cp "$letters" "$themes/typed/fonts/$bundled"
   family=$(fc-match -f '%{family[0]}' monospace)
   printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
+  # A font picked before the theme came stays everywhere but in terminals. Its rule
+  # is for what asks for monospace, which fontconfig's own rules add, as below.
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" OMARCHY_FONT_HEADLESS=1 "$ROOT/bin/omarchy-font-set" "$family" || fail "a font can be picked"
   set_theme typed || fail "a theme with a terminal font applies" "$(cat "$test_tmp/stderr")"
   cat >"$test_tmp/fonts/fonts.conf" <<XML
-<fontconfig><dir>$(dirname "$letters")</dir><cachedir>$test_tmp/fonts/cache</cachedir><include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include></fontconfig>
+<fontconfig><dir>$(dirname "$letters")</dir><cachedir>$test_tmp/fonts/cache</cachedir><match target="pattern"><edit name="family" mode="append_last"><string>monospace</string></edit></match><include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include><include>~/.config/fontconfig/fonts.conf</include></fontconfig>
 XML
   font_for() {
     cp /usr/bin/fc-match "$test_tmp/fonts/$1"
@@ -287,6 +299,7 @@ XML
   for terminal in alacritty foot ghostty kitty; do
     [[ $(font_for "$terminal") == "$state/theme/fonts/$bundled" ]] || fail "$terminal shows the theme's font" "$(font_for "$terminal")"
   done
+  [[ $(font_for foot monospace) == "$state/theme/fonts/$bundled" ]] || fail "a terminal set to monospace shows the theme's font" "$(font_for foot monospace)"
   [[ $(font_for browser) == "$letters" ]] || fail "other apps keep the system's font of the same name" "$(font_for browser)"
   # Of two fonts with the same characters, the newer version wins, whatever it is.
   sed 's#</fontconfig>#<match target="scan"><test name="file" compare="contains"><string>/theme/fonts</string></test><edit name="fontversion" mode="assign"><int>2147483647</int></edit></match>&#' \
@@ -767,6 +780,7 @@ printf 'LOGO \033]0;evil\007\033[31m\342\200\256\n\342\226\210 \356\234\262\n' >
 echo '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="20" y="20" width="160" height="60"/></svg>' >"$themes/own/assets/logo.svg"
 set_theme own || fail "a theme with branding applies" "$(cat "$test_tmp/stderr")"
 [[ $(<"$(staged unpacked/about.txt)") == $'LOGO ]0;evil[31m\n\u2588 \ue732' ]] || fail "only what draws something is taken from a logo" "$(cat -v "$(staged unpacked/about.txt)")"
+cp "$(staged colors.toml)" "$test_tmp/own-colors.toml"
 [[ -s $(staged unpacked/screensaver.txt) && $(<"$(staged unpacked/cursors)") == "Monolith" && $(<"$(staged unpacked/icons)") == "Cutout" && $(grep ^icon_mark "$(staged colors.toml)") == "icon_$(grep ^accent "$(staged colors.toml)" | sed s/accent/mark/)" && $(<"$(staged unpacked/layout)") == "floating" ]] || fail "a picture becomes text, and picks are staged" "$(cat "$test_tmp/stderr")"
 
 branding_of() {
@@ -793,6 +807,10 @@ for setting in branding.about branding.screensaver hyprland.layout; do
   grep -q "$setting" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
 done
 [[ ! -e $(staged unpacked/about.txt) ]] || fail "a theme can't bring unchecked branding"
+
+cp "$test_tmp/good.toml" "$themes/own/theme.toml"
+icon_mark=$(HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-theme-color --file "$themes/own/theme.toml" icon_mark)
+[[ -n $icon_mark && $icon_mark == "$(sed -n 's/^icon_mark = "\(.*\)"$/\1/p' "$test_tmp/own-colors.toml")" ]] || fail "a theme that isn't set tells its icon colors" "$icon_mark"
 
 pass "a theme brings its branding, cursors, icons and layout"
 

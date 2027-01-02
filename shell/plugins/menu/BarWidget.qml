@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // The Omarchy mark, which opens the menu.
@@ -30,6 +31,7 @@ BarWidget {
     anchors.margins: Style.space(2)
     visible: root.label !== ""
     ink: button.foreground
+    fill: Commons.Color.ownFill("bar.menu-background") ? "menu-background" : "item-background"
     hovered: button.tooltipHovered || word.tooltipHovered
   }
 

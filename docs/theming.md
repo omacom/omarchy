@@ -538,7 +538,7 @@ border = "bevel(#ffffff #dfdfdf #808080 #000000)"
 border-width = 2
 ```
 
-The four colors are the outer light, inner light, inner shade and outer shade. Two colors, `bevel(#ffffff #808080)`, make a single ring. In reverse order the edge is sunken. A bevel ignores the border alpha, and with rounded corners it turns into a plain border in the last color. `[bar]` takes `border` and `border-width` too, shown while the bar is solid. Its `item-border` and `active-item-border`, with their widths, go around the items with a label, such as the windows in the window list, and the one in use.
+The four colors are the outer light, inner light, inner shade and outer shade. Two colors, `bevel(#ffffff #808080)`, make a single ring. In reverse order the edge is sunken. A bevel ignores the border alpha, and with rounded corners it turns into a plain border in the last color. `[bar]` takes `border` and `border-width` too, shown while the bar is solid. Its `item-border` and `active-item-border`, with their widths, go around the items with a label, such as the windows in the window list, and the one in use. `item-background` and `active-item-background` fill them, and `menu-background` the menu button when it has a label. Those and the solid bar's own `background` can be gradients.
 
 ### Border widths
 
@@ -675,9 +675,9 @@ colors = "#00c000 #ffe000 #ff3030"
 
 | Key | What it sets |
 | --- | --- |
-| `shape` | `halo`, the default, `ribbons`, `bars` (glossy tubes), `blocks` (squares, as on an old equalizer) or `orb` (a glass ball of colored water) |
-| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. Without it, the accent and its neighbors |
-| `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo` and `orb`, 128 for `bars` and `blocks`, 220 for `ribbons` |
+| `shape` | `halo`, the default, `ribbons`, `bars` (glossy tubes), `blocks` (squares, as on an old equalizer), `orb` (a glass ball of colored water), `clippy` (a paper clip with eyes) or `omi` (the Omarchy logo with a face) |
+| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. A `clippy` is made of the first and holds paper of the last. `omi` is one color, the middle one. Without it, the accent and the two colors of the theme that are nearest to its neighbors |
+| `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo`, `orb` and `clippy`, 118 for `omi`, 128 for `bars` and `blocks`, 220 for `ribbons` |
 | `speed` | How fast it moves on its own, from 0 to 3. 1 by default. At 0 it moves only with the user's voice, and stands still while Omi thinks and speaks |
 
 In a `theme.toml` the section is `[shell.omi]`, where `colors` can also name palette colors. A shape the user picked with `omarchy voice effect <name>` wins over the theme's, until they pick `auto`.
@@ -752,7 +752,7 @@ The icon theme lives in the config rather than the theme, so `omarchy-theme-set-
 
 ## A theme's own icons, screensaver and fonts
 
-A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. Nothing is mixed: an app the theme draws no icon for shows its packaged one. They are only pictures, so a theme from a git repo can ship them, without its symlinks.
+A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. An app the theme draws no icon for shows its packaged one, or the one from the set it names under [`[icons]`](#themetoml): the folder goes over that set icon by icon. They are only pictures, so a theme from a git repo can ship them, without its symlinks.
 
 A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
 

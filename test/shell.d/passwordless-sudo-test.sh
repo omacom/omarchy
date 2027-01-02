@@ -38,6 +38,8 @@ pass "startup validation rejects ordinary Bash before authorization"
 reset_grant
 (
   source "$library"
+  TEST_GROUPS=audituser assert_status 1 enable_locked 1000
+  [[ ! -e $(rule_file 1000) ]] || fail "a pending enable must respect a completed demotion"
   enable_locked 01000
   file=$(rule_file 1000)
   [[ $(<"$file") == "audituser ALL=(ALL) NOPASSWD: ALL" && $(stat -c '%a' "$file") == 440 ]]

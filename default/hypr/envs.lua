@@ -58,3 +58,18 @@ hl.config({
     no_donation_nag = true,
   },
 })
+
+-- Start XWayland on demand when the first X11 client connects, and attach a
+-- running fcitx5 once it comes up. Guarded because a running Hyprland reloaded
+-- during an update can predate xwayland:lazy.
+if hl.get_config("xwayland.lazy") ~= nil then
+  hl.config({ xwayland = { lazy = true } })
+  hl.on("xwayland.ready", function(display)
+    if type(display) == "string" and display:match("^:%d+$") then
+      hl.exec_cmd(
+        "busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s "
+          .. display
+      )
+    end
+  end)
+end

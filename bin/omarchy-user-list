@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# omarchy:summary=List the people with an account on this computer
+
+getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ { print $1 }'

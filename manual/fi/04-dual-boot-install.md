@@ -1,70 +1,70 @@
 # Kaksoiskäynnistys Windowsin kanssa
 
-Voit asentaa Omarchyn Windowsin (tai muun käyttöjärjestelmän) rinnalle samalle levylle ja valita niiden välillä, kun tietokone käynnistyy. Omarchy tarvitsee vain varaamatonta tilaa, jonka teet pienentämällä Windowsia. Omarchy-puoli salataan täsmälleen kuten koko levyn asennuksessa, LUKSilla, joka on Linuxin vakiomuotoinen levyn salaus.
+Voit asentaa Omarchyn Windowsin (tai muun käyttöjärjestelmän) rinnalle samalle asemalle ja valita niiden välillä, kun tietokone käynnistyy. Omarchy tarvitsee vain varaamatonta tilaa, jonka teet pienentämällä Windowsia. Omarchy-puoli salataan täsmälleen samalla tavalla kuin koko aseman asennuksessa, LUKSilla, Linuxin vakiolevysalauksella.
 
-Koko homma on neljä vaihetta:
+Koko homma käy neljässä vaiheessa:
 
-1. Poista [BitLocker](#bitlocker) käytöstä Windowsissa, jos se on päällä.
+1. Kytke [BitLocker](#bitlocker) pois päältä Windowsissa, jos se on päällä.
 2. [Tee tilaa](#making-space-on-windows) pienentämällä Windows-osiota.
 3. [Asenna Omarchy](#installing-omarchy) vapaaseen tilaan.
 4. [Valitse käyttöjärjestelmäsi](#choosing-your-os-at-boot) käynnistyksen yhteydessä.
 
-Varmuuskopioi kaikki, mitä sinulla ei ole varaa menettää, ennen kuin aloitat. Osioiden koon muuttaminen on rutiinia, mutta se on silti leikkaus levyllesi.
+Varmuuskopioi kaikki, mitä sinulla ei ole varaa menettää, ennen kuin aloitat. Osioiden koon muuttaminen on rutiinia, mutta se on silti leikkausta asemallesi.
 
 ## BitLocker
 
-BitLocker on Windowsin levyn salaus, ja Omarchyn asennusohjelma pysähtyy, jos levy käyttää sitä edelleen. Poista se siis käytöstä ensin:
+BitLocker on Windowsin levysalaus, ja Omarchyn asennusohjelma pysähtyy, jos asema käyttää sitä edelleen. Kytke se siis ensin pois päältä:
 
-1. Poista Windowsissa BitLocker käytöstä kyseisen levyn kaikilta asemilta kohdassa **Ohjauspaneeli > BitLocker-aseman salaus** tai poista käytöstä **Asetukset > Tietosuoja ja suojaus > Laitteen salaus**.
-2. Odota, kunnes salauksen purku on valmis, ennen kuin pienennät asemaa.
+1. Kytke Windowsissa BitLocker pois päältä levyn kaikilta asemilta kohdassa **Control Panel > BitLocker Drive Encryption**, tai kytke pois päältä **Settings > Privacy & security > Device encryption**.
+2. Odota, kunnes salauksen purku on valmis, ennen kuin pienennät taltiota.
 
-BitLockerin keskeyttäminen ei riitä tässä. (Keskeyttäminen tehdään ennen [Secure Bootin käyttöönottoa](49-security.md#windows-and-bitlocker), mikä on eri työ.)
+BitLockerin keskeyttäminen ei riitä tässä. (Keskeyttäminen tehdään ennen [Secure Bootin käyttöönottoa](49-security.md#windows-and-bitlocker), mikä on eri homma.)
 
-![Windowsin Asetukset, jossa Laitteen salaus on pois päältä](images/dual-boot-7.webp)
+![Windowsin asetukset, joissa Device encryption on kytketty pois päältä](images/dual-boot-7.webp)
 
 ## Tilan tekeminen Windowsissa
 
-1. Kirjoita Käynnistä-valikkoon `disk management` ja valitse vaihtoehto **Luo ja alusta kiintolevyosioita**.
+1. Kirjoita Käynnistä-valikkoon `disk management` ja valitse vaihtoehto **Create and format hard disk partitions**.
 
-![Windowsin Käynnistä-valikossa haetaan tekstiä "disk management"](images/dual-boot-1.webp)
+   ![Windowsin Käynnistä-valikossa haetaan tekstiä "disk management"](images/dual-boot-1.webp)
 
-2. Napsauta Windows-osiota hiiren kakkospainikkeella ja valitse **Pienennä asemaa**.
+2. Napsauta Windows-osiota hiiren kakkospainikkeella ja valitse **Shrink Volume**.
 
-![C:-osion napsauttaminen hiiren kakkospainikkeella Levynhallinnassa ja Pienennä asemaa -vaihtoehdon valitseminen](images/dual-boot-2.webp)
+   ![C:-osiota napsautetaan hiiren kakkospainikkeella Disk Managementissa ja valitaan Shrink Volume](images/dual-boot-2.webp)
 
-3. Syötä määrä, jolla haluat pienentää asemaa. Tästä tulee tulevan Omarchy-asennuksesi koko, mukaan lukien sen käynnistysosio.
+3. Syötä määrä, jolla haluat pienentää taltiota. Tämä on tulevan Omarchy-asennuksesi koko, mukaan lukien sen käynnistysosio.
 
-![Pienennä-valintaikkuna, jossa pienennettäväksi määräksi on syötetty 51200 MB](images/dual-boot-3.webp)
+   ![Pienennä-valintaikkuna, jossa pienennettäväksi määräksi on syötetty 51200 MB](images/dual-boot-3.webp)
 
-Kun olet valmis, sinun pitäisi nähdä jotain tällaista, jossa 50 Gt:n osa on tässä esimerkissä paikka, johon Omarchy asennetaan.
+Kun olet valmis, sinun pitäisi nähdä jotain tämänkaltaista, jossa 50 Gt:n osio on tässä esimerkissä paikka, johon Omarchy asennetaan.
 
-![Levynhallinta, jossa näkyy 50 Gt varaamatonta tilaa C:-osion jälkeen](images/dual-boot-4.webp)
+![Disk Management näyttää 50 Gt varaamatonta tilaa C:-osion jälkeen](images/dual-boot-4.webp)
 
 ## Omarchyn asentaminen
 
-Käynnistä Omarchy-USB-tikulta ja käy asennusohjelma läpi kuten kohdassa [Omarchyn asentaminen](02-getting-started.md). Ainoa ero tulee sen jälkeen, kun olet valinnut levysi: saat vaihtoehdon **Free space install**. Valitse se, jotta asennusohjelma ei pyyhi koko levyä.
+Käynnistä Omarchyn USB-tikulta ja käy asennusohjelma läpi kuten kohdassa [Omarchyn asentaminen](02-getting-started.md). Ainoa ero tulee sen jälkeen, kun valitset levysi: saat vaihtoehdon **Free space install**. Valitse se, jotta asennusohjelma ei pyyhi koko levyä.
 
 ![Asennusohjelma, jossa on valittuna "Free space install (alongside existing data)"](images/dual-boot-5.webp)
 
-Vahvista, että kaikki näyttää hyvältä, ja odota asennuksen valmistumista normaalisti.
+Vahvista, että kaikki näyttää hyvältä, ja odota asennuksen valmistumista tavalliseen tapaan.
 
-![Asennusohjelma kysyy vahvistusta Omarchyn asentamiselle 50 Gt:n vapaaseen tilaan](images/dual-boot-6.webp)
+![Asennusohjelma pyytää vahvistamaan Omarchyn asentamisen 50 Gt:n vapaaseen tilaan](images/dual-boot-6.webp)
 
-## Käyttöjärjestelmän valitseminen käynnistyksessä
+## Käyttöjärjestelmän valitseminen käynnistyksen yhteydessä
 
-Se, miten valitset Omarchyn ja Windowsin välillä, riippuu käynnistyslataajastasi, pienestä ohjelmasta, joka käynnistää käyttöjärjestelmän. Suorita `omarchy boot backend` nähdäksesi, mikä sinulla on:
+Se, miten valitset Omarchyn ja Windowsin välillä, riippuu käynnistyslataajastasi, pienestä ohjelmasta, joka käynnistää käyttöjärjestelmän. Näet omasi ajamalla komennon `omarchy boot backend`:
 
 | Se tulostaa | Näin pääset Windowsiin |
 | --- | --- |
-| `systemd-boot` | Windows näkyy käynnistysvalikossa itsestään. Jos valikko ei tule näkyviin, pidä `Space`-näppäintä painettuna tietokoneen käynnistyessä. Jos Windowsia ei ole luettelossa, valitse sen sijaan Windows Boot Manager tietokoneesi omasta käynnistysvalikosta. |
-| `limine` | Suorita `limine-scan` lisätäksesi Windowsin valikkoon. Paina mitä tahansa näppäintä heti Liminen käynnistyttyä avataksesi valikon. |
+| `systemd-boot` | Windows näkyy käynnistysvalikossa itsestään. Jos valikko ei tule näkyviin, pidä `Space` pohjassa tietokoneen käynnistyessä. Jos Windowsia ei ole luettelossa, valitse sen sijaan Windows Boot Manager tietokoneesi omasta käynnistysvalikosta. |
+| `limine` | Lisää Windows valikkoon ajamalla `limine-scan`. Avaa valikko painamalla mitä tahansa näppäintä heti, kun Limine käynnistyy. |
 
-## BitLockerin ottaminen takaisin käyttöön
+## BitLockerin kytkeminen takaisin päälle
 
-Jos otat BitLockerin myöhemmin takaisin käyttöön, käynnistä Windows tietokoneesi omasta käynnistysvalikosta Omarchyn valikon sijaan. Omarchyn valikosta käynnistettynä Windows pyytää BitLocker-palautusavaintaan.
+Jos kytket BitLockerin myöhemmin takaisin päälle, käynnistä Windows tietokoneesi omasta käynnistysvalikosta Omarchyn valikon sijaan. Omarchyn valikosta käynnistettynä Windows pyytää BitLocker-palautusavaintaan.
 
-Ja jos otat Secure Bootin käyttöön jälkeenpäin, [keskeytä BitLocker](49-security.md#windows-and-bitlocker) ennen kuin teet sen.
+Ja jos otat Secure Bootin käyttöön jälkeenpäin, [keskeytä BitLocker](49-security.md#windows-and-bitlocker) ennen sitä.
 
 ## Windowsin uudelleenasentaminen
 
-Jos tämä tietokone toimitettiin Windowsin kanssa, sen tuoteavain on tallennettu laiteohjelmistoon. Suorita `omarchy windows key` tulostaaksesi sen, jotta voit aktivoida Windowsin uudelleen, jos joskus asennat sen uudelleen tähän koneeseen.
+Jos tämä tietokone toimitettiin Windowsin kanssa, sen tuoteavain on tallennettu laiteohjelmistoon. Tulosta se ajamalla `omarchy windows key`, jotta voit aktivoida Windowsin uudelleen, jos asennat sen joskus uudelleen tähän koneeseen.
