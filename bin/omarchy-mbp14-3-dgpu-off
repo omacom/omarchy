@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# omarchy:summary=Power off the MacBookPro14,3 AMD dGPU at boot when Intel drives the panel
+# omarchy:hidden=true
+
+# The 2017 15-inch MacBook Pro's AMD Polaris GPU stays powered even when Intel
+# drives the built-in panel, draining battery. vga_switcheroo can switch it
+# off, but only before a compositor opens it: a switched-off DRM device
+# refuses open(). The omarchy-dgpu-off service runs this before the display
+# manager.
+
+set -euo pipefail
+
+switch=${OMARCHY_VGASWITCHEROO_SWITCH:-/sys/kernel/debug/vgaswitcheroo/switch}
+
+# Allow three seconds for late registration. The display manager waits for us.
+for ((i = 0; i < 30; i++)); do
+  grep -q ':DIS:' "$switch" 2>/dev/null && break
+  sleep 0.1
+done
+
+if ! grep -q ':DIS:' "$switch" 2>/dev/null; then
+  echo "dgpu-off: no discrete GPU registered with vga_switcheroo; nothing to do"
+  exit 0
+fi
+
+cat "$switch"
+
+if ! grep -q ':IGD:+:' "$switch"; then
+  echo "dgpu-off: Intel GPU is not the active GPU; leaving the dGPU on"
+  exit 0
+fi
+
+if ! echo OFF > "$switch"; then
+  echo "dgpu-off: could not switch the dGPU off" >&2
+  exit 1
+fi
+
+echo "dgpu-off: after:"
+cat "$switch"
