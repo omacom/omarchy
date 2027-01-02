@@ -50,6 +50,7 @@ func TestWebAddress(t *testing.T) {
 		"LOCALHOST/app":                    "http://LOCALHOST/app",
 		"127.0.0.1:8080/api":               "http://127.0.0.1:8080/api",
 		"127.0.0.1.:8080/api":              "http://127.0.0.1.:8080/api",
+		"127.0.0.1.:demo@example.com":      "https://127.0.0.1.:demo@example.com",
 		"[::1]:8080/api":                   "http://[::1]:8080/api",
 		"localhost..":                      "https://localhost..",
 		"localhost.example.com":            "https://localhost.example.com",

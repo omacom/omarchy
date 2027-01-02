@@ -75,15 +75,6 @@ var browserVerbs = map[string]*verb{
 // A label of what is never typed in.
 var secretLabel = rx.New(`(?i)pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|card number|security code|\bcvc\b|\bcvv\b`)
 
-func isBareLocalhost(lower string) bool {
-	for _, host := range []string{"localhost.", "localhost", "127.0.0.1.", "127.0.0.1", "[::1]"} {
-		if rest, ok := strings.CutPrefix(lower, host); ok {
-			return rest == "" || strings.IndexByte(":/?#", rest[0]) >= 0
-		}
-	}
-	return false
-}
-
 var webAddress = func(said string) (string, error) {
 	said = strings.TrimSpace(said)
 	lower := strings.ToLower(said)
@@ -98,10 +89,11 @@ var webAddress = func(said string) (string, error) {
 	if scheme, _, found := strings.Cut(said, "://"); found {
 		return "", usage("%s addresses are not opened: use http or https", scheme)
 	}
-	if isBareLocalhost(lower) {
+	address := "https://" + said
+	if host := parsed(address).Hostname(); isLocalHost(host) || host == "127.0.0.1." {
 		return "http://" + said, nil
 	}
-	return "https://" + said, nil
+	return address, nil
 }
 
 // caller is who runs commands: a person or an agent one at a time, or a pilot many.
