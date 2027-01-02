@@ -48,7 +48,7 @@ To add a built-in collector, implement `collect<Name>(opts CollectOptions)` in `
 | `usageStatusText`, `authHelpText` | See [Status](#status) |
 | `limits` | `[{label, percent, resetsAt, title?}]`, `percent` in 0..1, `resetsAt` ISO or `""`, never `null`. Add `title` (Session, Weekly, Monthly) when the label doesn't parse as one |
 | `limitsStale`, `limitsFetchedAt` | Whether `limits` were kept past a failed check, and when they were measured (epoch ms, `0` when never) |
-| `retryAdvised` | `true` only when the service couldn't be reached at all (DNS, connection, timeout), so the panel retries this agent in 30 seconds |
+| `retryAdvised` | `true` only when the service couldn't be reached at all (DNS, connection, timeout), so the panel retries this agent in 30 seconds (paused while `power-saver` is active) |
 | `balance` | `{remaining, funded, spent, currency, estimated}` for prepaid accounts |
 | `spend` | `{amount, cap, currency, days, estimated}` for pay-as-you-go accounts: `days`, each of the last 30 days' cost, today last, and `amount`, their total; or, when the account has a monthly cap (`cap`, `0` when it has none), this month's spend against it. `estimated` is `true` when it adds up the costs local stores wrote beside each reply (`Stats.SnapshotWithSpend()`) rather than the provider's own rating |
 | `accounts`, `accountSwitch` | Only when two or more accounts are registered; each account carries `limits`, `stale`, `fetchedAt`, `usageStatusText`, `authHelpText` |

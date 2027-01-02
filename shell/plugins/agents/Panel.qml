@@ -509,6 +509,21 @@ Panel {
   // machine runs. The local models service follows omarchy-models and runs
   // the setups started from the add screen.
   readonly property var localModelsService: bar && bar.shell ? bar.shell.firstPartyServiceFor("omarchy.local-models") : null
+  readonly property var batteryService: {
+    var _services = bar && bar.shell ? bar.shell.services : null
+    return bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
+      ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
+  }
+  readonly property bool awaitingBatteryService: {
+    if (!bar) return true
+    if (batteryService) return false
+    var reg = bar.shell ? bar.shell.pluginRegistry : null
+    if (!reg || typeof reg.isEnabled !== "function" || typeof reg.resolveEnabledId !== "function") return false
+    var _plugins = reg.installedPlugins
+    var _services = bar.shell.services
+    var id = reg.resolveEnabledId("omarchy.battery")
+    return !!(_plugins && _plugins[id] && reg.isEnabled(id))
+  }
   readonly property var localModels: localModelsService && localModelsService.localModel ? localModelsService.localModel.models || {} : {}
 
   // A line for each coding model set up on this machine, in whatever state,
@@ -2030,6 +2045,8 @@ Panel {
   Main {
     id: usage
     settings: root.settings
+    batteryService: root.batteryService
+    awaitingBatteryService: root.awaitingBatteryService
     localModelLines: root.localModelLines
     localDefaultTarget: root.localDefaultTarget
   }

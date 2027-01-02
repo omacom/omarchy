@@ -428,6 +428,11 @@ top-level keys can be set with
 | `syncFileName` | `<hostname>.json` | This machine's snapshot file |
 | `syncDeviceId` | hostname | Stable device name inside the snapshot |
 
+Automatic background refreshes and advised retries pause while the `power-saver`
+power profile is active. Opening the panel or triggering a manual refresh still
+updates on demand, and polling resumes automatically when switching back to
+`balanced` or `performance`.
+
 Numbers need `--json`, or they land in `shell.json` as strings:
 
 ```bash
