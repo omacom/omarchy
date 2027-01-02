@@ -131,9 +131,11 @@ written=1
 if [[ -f $uki_config ]]; then
   cp -p "$uki_config" "$uki_tmp" &&
     awk -v begin="$managed_begin" -v end="$managed_end" '
+      managed && $0 == begin { exit 1 }
       $0 == begin { managed = 1; next }
       managed && $0 == end { managed = 0; next }
       !managed { print }
+      END { if (managed) exit 1 }
     ' "$uki_config" >"$uki_tmp" || written=0
 else
   chmod 0644 "$uki_tmp" || written=0

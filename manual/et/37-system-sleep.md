@@ -1,47 +1,47 @@
-# Toide, uni ja talveuni
+# Toide, unerežiim ja talveuni
 
-See peatükk käsitleb, kuidas sinu masin energiat säästab: toiteprofiili, millel see töötab, peatamist (uni, kus sinu seanss jääb mällu) ja talveune (sinu seanss salvestatakse kettale ja masin lülitatakse välja). Peatamine on vaikimisi sees. Talveune seadistamiseks on vaja üht käsku. Kui kumbki sinu riistvaral korralikult ei tööta, saad selle välja lülitada.
+See peatükk käsitleb seda, kuidas su masin energiat säästab: toiteprofiili, millega see töötab, peatamist (unerežiimi, mille puhul su seanss jääb mällu) ja talveund (su seanss salvestatakse kettale ja masin lülitatakse välja). Peatamine on vaikimisi sisse lülitatud. Talveune seadistamiseks kulub üks käsk. Kui kumbki neist su riistvaral korralikult ei käitu, saad selle välja lülitada.
 
 ### Toiteprofiilid
 
-Toiteprofiil vahetab jõudlust aku kestvuse vastu. Sülearvutil jätab Omarchy sinu profiili eraldi meelde vooluvõrku ühendatuna ja akul töötades ning vahetab nende kahe vahel, kui ühendad või lahti ühendad. Karbist võttes tähendab see jõudlust vooluvõrgul ja tasakaalustatud režiimi akul.
+Toiteprofiil vahetab jõudlust aku tööea vastu. Sülearvutil jätab Omarchy su profiili eraldi meelde vooluvõrku ühendatuna ja akutoitel töötamise jaoks ning vahetab nende vahel, kui sa juhtme ühendad ja lahti ühendad. Karbist võttes tähendab see vooluvõrgus jõudlust ja akutoitel tasakaalustatud režiimi.
 
-Kiireim viis selle muutmiseks on ülemisel ribal asuv toitepaneel (`Super + Ctrl + P`), mis loetleb profiilid, mida sinu masin pakub. Toetatud sülearvutitel määrab see ka laadimispiiri koos täislaadimisega 100%-ni reisimise ajaks.
+Kõige kiirem viis selle muutmiseks on ülemisel ribal asuv toitepaneel (`Super + Ctrl + P`), mis loetleb profiilid, mida su masin pakub. Kui su sülearvutil on jõudlusklahv, liigub see nende vahel ringi. Toetatud sülearvutitel määrab see ka laadimispiirangu, koos 100%-ni täislaadimise võimalusega reisimise ajaks.
 
-![Toitepaneel, mis näitab aku laetust, tervist, ühe päeva aku ajalugu ja kolme toiteprofiili](images/power-panel.webp)
+![Toitepaneel, mis näitab aku laetust, seisukorda, ühe päeva akuajalugu ja kolme toiteprofiili](images/power-panel.webp)
 
 Terminalist:
 
 | Käsk | Mida see teeb |
 | --- | --- |
-| `omarchy powerprofiles list` | Näitab profiile, mida sinu masin pakub |
-| `omarchy powerprofiles set autodetect power-saver` | Määrab profiili olekule, milles sa praegu oled |
-| `omarchy powerprofiles set battery power-saver` | Määrab profiili olekule nime järgi, ilma midagi lahti ühendamata |
+| `omarchy powerprofiles list` | Näitab profiile, mida su masin pakub |
+| `omarchy powerprofiles set autodetect power-saver` | Määrab profiili oleku jaoks, milles sa praegu oled |
+| `omarchy powerprofiles set battery power-saver` | Määrab profiili olekule nime järgi, ilma et peaksid midagi lahti ühendama |
 
-Mida iganes valid, selle saad tagasi järgmine kord, kui oled selles olekus.
+Mida iganes sa valid, selle saad tagasi järgmisel korral, kui sa selles olekus oled.
 
-Väga vähese mäluga masinal või masinal, mis peaks andma kõik, mis tal on, ühele tööle, saad Omarchy käitada üldse ilma ülemise riba, paneelide ja animatsioonideta. Vaata [Pisivariant](50-troubleshooting.md#the-desktop-wont-start-or-the-machine-has-too-little-memory-for-it).
+Väga vähese mäluga masinal või masinal, mis peaks andma kõik, mis tal on, üheleainsale tööle, saad Omarchy käitada üldse ilma ülemise riba, paneelide ja animatsioonideta. Vaata [Tiny](50-troubleshooting.md#the-desktop-wont-start-or-the-machine-has-too-little-memory-for-it).
 
-### Peatamise lülitamine
+### Peatamise sisse- ja väljalülitamine
 
-Peatamine on süsteemimenüüs, Omarchy menüüs _System_ all või `Super + Esc` abil. Sülearvuti kaane sulgemine akul olles peatab samuti (vaata [monitorid](34-monitors.md#extending-and-mirroring-laptop-displays) selle kohta, mida kaas teeb, kui oled vooluvõrku ühendatud).
+Peatamine asub süsteemimenüüs, Omarchy menüüs _System_ all või `Super + Esc` all. Sülearvuti kaane sulgemine akutoitel olles peatab samuti (vaata [kuvarid](34-monitors.md#extending-and-mirroring-laptop-displays) selle kohta, mida kaas teeb, kui sa oled vooluvõrku ühendatud).
 
-Kui peatamine sinu masinal järjepidevalt ei tööta, käivita terminalis `omarchy toggle suspend`, et peita see valik süsteemimenüüst. Sama käsk toob selle tagasi.
+Kui peatamine ei tööta su masinal järjepidevalt, käivita terminalis `omarchy toggle suspend`, et peita see valik süsteemimenüüst. Sama käsk toob selle tagasi.
 
-### Talveune lülitamine
+### Talveune sisse- ja väljalülitamine
 
-Talveuni ei ole seadistatud enne, kui seda küsid:
+Talveuni pole seadistatud enne, kui sa seda palud:
 
-1. Veendu, et sul on kettaruumi. Talveuni loob sinu alglaadimiskettale `/swap` köite sinu RAM-i suurusena, nii et 32GB masinal vajad selleks alati 32GB+ vaba ruumi.
+1. Veendu, et sul on kettaruumi. Talveuni loob su alglaadimiskettale `/swap` köite, mis on sama suur kui su RAM, nii et 32GB masinal vajad selle jaoks alati 32GB+ vaba ruumi.
 2. Käivita terminalis `omarchy hibernation setup`.
-3. Otsi süsteemimenüüst talveune valikut (_System_ või `Super + Esc`) ja vaata, kas see töötab sinu süsteemis järjepidevalt.
+3. Otsi süsteemimenüüst talveune valikut (_System_ või `Super + Esc`) ja vaata, kas see töötab su süsteemis järjepidevalt.
 
-Kui ei tööta, eemalda see uuesti käsuga `omarchy hibernation remove`.
+Kui see ei tööta, eemalda see uuesti käsuga `omarchy hibernation remove`.
 
-Talveuni töötab mõlema alglaaduriga (systemd-boot või Limine), kuid mitte siis, kui [Secure Boot](49-security.md#secure-boot) on sees, ega ole saadaval Apple Silicon Macidel.
+Talveuni töötab mõlema alglaaduriga (systemd-boot või Limine), kuid mitte siis, kui [Secure Boot](49-security.md#secure-boot) on sisse lülitatud, ja see pole Apple Silicon Macidel saadaval.
 
-### NVIDIA DGX Spark ja muud GB10 masinad
+### NVIDIA DGX Spark ja teised GB10 masinad
 
-NVIDIA GB10 masinatel, näiteks DGX Spark ja ASUS Ascent GX10, on peatamine ja talveuni välja lülitatud, nagu ka NVIDIA DGX OS-is, sest uni ei ole sellel riistvaral veel tõestatult tööle hakanud. Peatamise lüliti ja talveune seadistus seal ei kehti.
+NVIDIA GB10 masinatel, nagu DGX Spark ja ASUS Ascent GX10, on peatamine ja talveuni välja lülitatud, nagu need on ka NVIDIA DGX OS-is, sest unerežiimi toimimine sellel riistvaral pole veel tõestatud. Peatamise lüliti ja talveune seadistamine seal ei kehti.
 
-Et uni ikkagi tagasi sisse lülitada, eemalda `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` käsuga `sudo rm`. Peatamine naaseb siis menüüsse ja talveune saab seadistada nagu teistel masinatel. Käsu `sudo omarchy apply hardware --install-user "$USER"` käivitamine paneb faili tagasi.
+Unerežiimi siiski uuesti sisselülitamiseks eemalda `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` käsuga `sudo rm`. Peatamine naaseb seejärel menüüsse ja talveune saab seadistada nagu teistel masinatel. `sudo omarchy apply hardware --install-user "$USER"` käivitamine paneb faili tagasi.

@@ -1,51 +1,7 @@
-#!/usr/bin/python3
+#!/bin/bash
+
 # omarchy:summary=Print usage from other pi and omp providers as JSON
 # omarchy:args=[--force] [--limits-only]
 # omarchy:hidden=true
-"""Report tokens pi and omp saved for providers without their own collector."""
 
-import argparse
-import os
-import sys
-
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
-from collectors import Stats, base_record, cached_scan, emit, scan_max_age, scan_pi_sessions, warn  # noqa: E402
-from local_routes import LocalClassifier  # noqa: E402
-
-AGENT_ID = "pi-other"
-AGENT_NAME = "Pi and omp (other providers)"
-
-
-def scan(roots, routes):
-  def accepts(provider, model, entry):
-    return isinstance(entry.get("provider"), str) and routes.accepts_other_pi(provider, model, entry)
-
-  rows, complete = scan_pi_sessions(r'"provider"\s*:\s*"[^"]+"', accepts, roots)
-  stats = Stats()
-  for row in rows:
-    stats.add_row(row, f"{row.provider}/{row.model or 'unknown'}")
-  return stats.snapshot(), complete
-
-
-def main():
-  parser = argparse.ArgumentParser(description=__doc__)
-  parser.add_argument("--force", action="store_true", help="rescan every pi and omp session, ignoring caches")
-  parser.add_argument("--limits-only", action="store_true", help="reuse a recent scan")
-  args = parser.parse_args()
-
-  routes = LocalClassifier()
-  roots = routes.session_roots()
-  stats, complete = cached_scan(AGENT_ID, roots, scan_max_age(args.force, args.limits_only),
-                                lambda: scan(roots, routes), match=routes.cache_match(), with_complete=True)
-  if not complete:
-    # A failed scan must not replace the updater's previous record.
-    warn("Pi and omp usage scan did not complete")
-    return 1
-  in_use = bool(stats["modelUsage"] or stats["totalPrompts"])
-  emit(base_record(AGENT_ID, AGENT_NAME, **stats, ready=in_use, hasLocalStats=in_use))
-  return 0
-
-
-if __name__ == "__main__":
-  raise SystemExit(main())
+exec omarchy-agents-core usage collect pi-other "$@"

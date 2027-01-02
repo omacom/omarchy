@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 qml_test_runner=""
 for candidate in /usr/lib/qt6/bin/qmltestrunner /usr/lib/qt6/qmltestrunner; do
@@ -90,7 +91,9 @@ TestCase {
       'accent = "#778899"\n' +
       'color1 = "#aa1122"\n' +
       'color3 = "#bbcc33"\n' +
-      'muted = "#223344"\n'
+      'muted = "#223344"\n' +
+      'cyan = "#334455"\n' +
+      'color5 = "#556677"\n'
     )
     compare(String(Commons.Color.foreground), "#112233")
     compare(String(Commons.Color.background), "#445566")
@@ -101,6 +104,9 @@ TestCase {
     compare(String(Commons.Color.urgent), "#aa1122")
     compare(String(Commons.Color.warning), "#bbcc33")
     compare(String(Commons.Color.muted), "#223344")
+    compare(String(Commons.Color.cyan), "#334455")
+    compare(String(Commons.Color.magenta), "#556677")
+    compare(Commons.Color.hues.join(" "), "#aa1122 #bbcc33 #556677 #334455")
 
     // Splash overrides take precedence without affecting the desktop palette.
     Commons.Color.loadColors(
@@ -141,6 +147,9 @@ TestCase {
     compare(String(Commons.Color.urgent), "#a55555")
     compare(String(Commons.Color.warning), "#c4a35a")
     compare(String(Commons.Color.muted), "#cacccc")
+    compare(String(Commons.Color.cyan), "#cacccc")
+    compare(String(Commons.Color.magenta), "#cacccc")
+    compare(Commons.Color.hues.length, 0)
 
     // Explicit keys still beat Base24 aliases regardless of key order.
     Commons.Color.loadColors(

@@ -344,7 +344,8 @@ Panel {
 
   onBatteryPresentChanged: if (!batteryPresent) close()
 
-  visible: batteryPresent
+  readonly property bool panelAvailable: batteryPresent
+  visible: panelAvailable
   implicitWidth: batteryPresent ? button.implicitWidth : 0
   implicitHeight: batteryPresent ? button.implicitHeight : 0
 
@@ -550,7 +551,7 @@ Panel {
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
-              font.letterSpacing: 1.2
+              font.letterSpacing: Commons.I18n.letterSpacing(1.2)
               elide: Text.ElideRight
               width: parent.width
             }

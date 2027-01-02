@@ -52,6 +52,10 @@ While you're recording, a little indicator shows up in the top bar. Click it to 
 
 Stopping does a bit of tidying before it hands you the file: the first frame gets trimmed, and if there's audio, its loudness is evened out (to -14 LUFS) and the pop at the very start is muted out. Then a notification appears with a thumbnail from the recording. Choose _Open_ to play the file in Omaview, or _Cut_ to trim it in Omacut.
 
+### Visible hotkeys
+
+Making a screencast? Turn on _Trigger > Toggle > Visible Hotkeys On_ (or run `omarchy toggle visible-hotkeys`), and every hotkey you press shows up on screen as a row of keys. Only combinations with `Super`, `Ctrl` or `Alt` are shown, never what you type, so a password won't end up in the recording. _Visible Hotkeys Off_ in the same place turns it off again.
+
 ### The webcam overlay
 
 When you record with a webcam, the camera appears as a pinned, cropped portrait window in the bottom-right corner of whatever you're recording. If it's sitting on top of something you need, resize it on the fly:
@@ -94,6 +98,13 @@ A 4K screen recording or a raw HEIC off your phone is often too big to just send
 Pictures go to jpg or png at high, medium, or low, which cap the width at 3160, 2160, and 1080 pixels. Videos go to mp4 or an animated gif at 4k, 1080p, or 720p. The converted file is written next to the original with the resolution in the name (`demo-1080p.mp4`), and the path is copied to the clipboard as a file URI, so you can paste it directly into an app that takes file drops.
 
 It works from the terminal too, if you already know what you want: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. There's also `omarchy transcode ascii`, which turns an image into ASCII art. That one's mostly for [branding](42-branding.md).
+
+### Upscaling and transcribing
+
+Two more commands use [local models](32-ai.md#local-models), so nothing leaves your machine:
+
+- `omarchy media upscale photo.png --5k` makes a picture larger, and saves it next to the original. Set up the model first with `omarchy models use best upscale`.
+- `omarchy media transcribe meeting.m4a` prints what's said in a recording or video, and `omarchy media transcribe talk.mp4 -o talk.srt` makes subtitles. Set up the model first with `omarchy models use best voice`.
 
 ## Sending it somewhere
 

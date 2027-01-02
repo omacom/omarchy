@@ -6,13 +6,13 @@ Omarchy usa una sola fuente monoespaciada para todo: la terminal, la barra super
 
 Cámbiala en _Apariencia > Fuente_ en el menú de Omarchy (`Super + Space`).
 
-Instala otras fuentes de programación populares desde _Instalar > Estilo > Fuente_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka y Maple Mono CN están a un clic de distancia. Vienen en sus versiones Nerd Font, que agregan los glifos de íconos de los que dependen la barra superior y la terminal. Instalar una también cambia todo el sistema a esa fuente, y puedes volver cuando quieras en _Apariencia > Fuente_.
+La lista también tiene otras fuentes populares para programación: Cascadia Mono (como CaskaydiaMono), Meslo LG Mono, Fira Code, Victor Mono, Bitstream Vera Mono (como BitstromWera), Iosevka y Maple Mono CN. Elige una que aún no tengas y Omarchy la descarga antes de cambiar a ella. Vienen en sus versiones Nerd Font, que agregan los glifos de iconos de los que dependen la barra superior y la terminal.
 
 ## Chino, japonés y coreano
 
-El chino, el japonés y el coreano comparten muchos caracteres, pero dibujan algunos de forma distinta, así que el mismo carácter le parece correcto a un lector y ajeno a otro. Elegir uno de estos idiomas en _Configuración > Región > Idioma_, o su método de entrada, ajusta las formas correspondientes por ti.
+El chino, el japonés y el coreano comparten muchos caracteres, pero dibujan algunos de forma distinta, así que el mismo carácter se ve bien para un lector y extraño para otro. Elegir uno de estos idiomas en _Configuración > Región > Idioma_, o su método de entrada, establece las formas correspondientes por ti.
 
-Para elegirlas tú mismo, ejecuta `omarchy font cjk` en una terminal con una de estas opciones:
+Para elegirlas tú mismo, ejecuta `omarchy font cjk` en una terminal con uno de estos:
 
 | Argumento | Formas |
 | --- | --- |
@@ -23,8 +23,8 @@ Para elegirlas tú mismo, ejecuta `omarchy font cjk` en una terminal con una de 
 | `hk` | Chino tradicional (Hong Kong) |
 | `default` | La elección del sistema, que son las formas japonesas |
 
-Dos cosas mantienen sus propias formas sin importar lo que ajustes: el texto que una página web o un documento marca con su propio idioma, y todo el escritorio mientras su idioma sea uno de estos tres.
+Dos cosas conservan sus propias formas sin importar lo que configures: el texto que una página web o un documento marca con su propio idioma, y todo el escritorio mientras su idioma sea uno de estos tres.
 
-Para una terminal que muestre chino, usa Maple Mono CN. Dibuja los caracteres han por sí misma, cada uno de exactamente dos celdas de ancho, con el mismo estilo que sus letras latinas e íconos. Omarchy instalado en chino simplificado empieza con ella, y cambiar el idioma después no cambia la fuente.
+Para una terminal que muestre chino, usa Maple Mono CN. Dibuja los caracteres Han por sí misma, cada uno de exactamente dos celdas de ancho, con el mismo estilo que sus letras latinas e iconos. Omarchy instalado en chino simplificado empieza con ella, y cambiar el idioma después no cambia la fuente.
 
-Maple Mono CN siempre dibuja los caracteres han con las formas de China continental. Así que donde sea tu fuente monoespaciada, el texto han monoespaciado se ve a su manera, y ni el ajuste de formas de arriba ni la etiqueta de idioma propia de una página cambian eso. Esos solo llegan a las demás fuentes.
+Maple Mono CN siempre dibuja los caracteres Han con las formas de China continental. Así que donde sea tu fuente monoespaciada, el texto Han monoespaciado se ve a su manera, y ni la configuración de formas de arriba ni la etiqueta de idioma propia de una página cambian eso. Esas solo afectan a las demás fuentes.

@@ -5,8 +5,8 @@
 # omarchy:complete=omarchy-icons-list
 # omarchy:examples=omarchy icons list | omarchy icons set "Original"
 
-if [[ -z $1 ]]; then
-  echo "Usage: omarchy-icons-set <icon-set-name>"
+if (( $# != 1 )) || [[ -z $1 ]]; then
+  echo "Usage: omarchy-icons-set <icon-set-name>" >&2
   exit 1
 fi
 
@@ -38,5 +38,9 @@ printf '%s\n' "$SET_NAME" >"$next"
 mv -f "$next" "$CURRENT/icons.name"
 exec 7>&-
 
-# The theme in use supplies the colors the set is drawn in.
-omarchy-theme-set-icons
+# The theme in use supplies the colors the set is drawn in, or has icons of its own or a set it names.
+omarchy-theme-set-icons || exit 1
+
+if [[ -d $CURRENT/theme/icons || -f $CURRENT/theme/unpacked/icons ]]; then
+  omarchy-notification-send -u low -g 󰠱 "$(omarchy-i18n icons.themed)" "$(omarchy-i18n icons.themedBody)" || true
+fi

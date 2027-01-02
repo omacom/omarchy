@@ -1,62 +1,7 @@
-#!/usr/bin/python3
+#!/bin/bash
+
 # omarchy:summary=Print usage from other OpenCode providers as JSON
 # omarchy:args=[--force] [--limits-only]
 # omarchy:hidden=true
-"""Report token counts OpenCode saved for providers without their own collector."""
 
-import argparse
-import os
-import sys
-
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
-from collectors import Stats, base_record, cached_scan, emit, obj, opencode_db, opencode_store_present, scan_max_age, scan_opencode, warn  # noqa: E402
-from local_routes import LocalClassifier  # noqa: E402
-
-AGENT_ID = "opencode-other"
-AGENT_NAME = "OpenCode (other providers)"
-
-
-def scan(routes):
-  def accepts(provider, model, entry):
-    named = entry.get("providerID") or obj(entry.get("model")).get("providerID")
-    return isinstance(named, str) and routes.accepts_other_opencode(provider, model)
-
-  rows, complete = scan_opencode(None, accepts)
-  stats = Stats()
-  for row in rows:
-    # Different providers can report the same model id. Keep the OpenCode
-    # route visible without attaching those tokens to a subscription.
-    stats.add_row(row, f"{row.provider}/{row.model or 'unknown'}")
-  return stats.snapshot(), complete
-
-
-def main():
-  parser = argparse.ArgumentParser(description=__doc__)
-  parser.add_argument("--force", action="store_true", help="rescan every OpenCode message, ignoring caches")
-  parser.add_argument("--limits-only", action="store_true", help="reuse a recent scan")
-  args = parser.parse_args()
-
-  db = opencode_db()
-  record = base_record(AGENT_ID, AGENT_NAME)
-  try:
-    present = opencode_store_present(db)
-  except OSError:
-    warn("OpenCode usage scan did not complete")
-    return 1
-  if present:
-    routes = LocalClassifier()
-    stats, complete = cached_scan(AGENT_ID, [db], scan_max_age(args.force, args.limits_only),
-                                  lambda: scan(routes), match=routes.cache_match(), with_complete=True)
-    if not complete:
-      # The updater keeps its previous publication when a collector fails.
-      warn("OpenCode usage scan did not complete")
-      return 1
-    in_use = bool(stats["modelUsage"] or stats["totalPrompts"])
-    record.update(stats, ready=in_use, hasLocalStats=in_use)
-  emit(record)
-  return 0
-
-
-if __name__ == "__main__":
-  raise SystemExit(main())
+exec omarchy-agents-core usage collect opencode-other "$@"

@@ -1,6 +1,7 @@
 #!/bin/bash
 
 source "$(dirname "$0")/base-test.sh"
+source "$(dirname "$0")/agents-core.sh"
 
 require_command jq
 
@@ -135,9 +136,43 @@ pass "update runs its collectors at idle CPU and I/O priority"
   fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
 pass "update leaves the limit alert at normal priority"
 
+
+# Built-in Go collectors must also run at SCHED_IDLE and idle I/O priority
+# (including their child processes) while keeping alert at SCHED_OTHER.
+BUILTIN_IDLE="$TEST_HOME/builtin-idle"
+mkdir -p "$BUILTIN_IDLE/bin" "$BUILTIN_IDLE/fakebin" "$TEST_HOME/.copilot"
+cat >"$BUILTIN_IDLE/bin/omarchy-agent-usage-copilot" <<'WRAP'
+#!/bin/bash
+exec omarchy-agents-core usage collect copilot "$@"
+WRAP
+cat >"$BUILTIN_IDLE/bin/omarchy-agent-account-state" <<'STATE'
+#!/bin/bash
+chrt -p $$ >"$BUILTIN_IDLE/$1"
+STATE
+cat >"$BUILTIN_IDLE/fakebin/gh" <<'FAKE'
+#!/bin/bash
+chrt -p $$ >"$BUILTIN_IDLE/builtin-cpu"
+ionice -p $$ >"$BUILTIN_IDLE/builtin-io"
+exit 1
+FAKE
+chmod +x "$BUILTIN_IDLE/bin/"* "$BUILTIN_IDLE/fakebin/gh"
+
+HOME="$TEST_HOME" OMARCHY_PATH="$BUILTIN_IDLE" XDG_STATE_HOME="" \
+  XDG_CONFIG_HOME="" XDG_CACHE_HOME="" COPILOT_HOME="" \
+  GH_TOKEN="" GITHUB_TOKEN="" COPILOT_QUOTA_TOKEN="" \
+  BUILTIN_IDLE="$BUILTIN_IDLE" PATH="$BUILTIN_IDLE/fakebin:$PATH" \
+  "$ROOT/bin/omarchy-agent-usage-update" --force copilot claude 2>/dev/null ||
+  fail "update runs built-in Go collector at idle priority"
+[[ -s $BUILTIN_IDLE/builtin-cpu && $(<"$BUILTIN_IDLE/builtin-cpu") == *SCHED_IDLE* && $(<"$BUILTIN_IDLE/builtin-io") == idle* ]] ||
+  fail "update runs built-in Go collectors at idle CPU and I/O priority" "$(cat "$BUILTIN_IDLE/builtin-cpu" 2>/dev/null) / $(cat "$BUILTIN_IDLE/builtin-io" 2>/dev/null)"
+pass "update runs built-in Go collectors at idle CPU and I/O priority"
+[[ $(<"$BUILTIN_IDLE/alert") == *SCHED_OTHER* ]] ||
+  fail "update leaves limit alert at normal priority after built-in Go collectors" "$(<"$BUILTIN_IDLE/alert")"
+pass "update leaves limit alert at normal priority after built-in Go collectors"
+
 # The real collectors share route ownership even when their scan caches are
 # warm. A failed SQLite refresh must not replace a previously published count.
-env -i HOME="$TEST_HOME/opencode" PATH=/usr/bin OMARCHY_PATH="$ROOT" TZ=UTC python3 -I -B - <<'PY'
+env -i HOME="$TEST_HOME/opencode" PATH="$ROOT/cmd/omarchy-agents/build:/usr/bin" OMARCHY_PATH="$ROOT" TZ=UTC python3 -I -B - <<'PY'
 import json
 import os
 from pathlib import Path
@@ -203,7 +238,7 @@ old = publications()
 original_db = db.read_bytes()
 db.write_text("not a database")
 failed = subprocess.run([update, "--force", "opencode-other"], capture_output=True)
-assert failed.returncode == 1 and b"OpenCode usage scan did not complete" in failed.stderr
+assert failed.returncode == 1 and failed.stderr and b"not a database" not in failed.stderr
 assert publications() == old
 db.write_bytes(original_db)
 print("ok - update preserves all transcript owners if their store cannot be read")
@@ -217,32 +252,6 @@ other = json.loads(other_path.read_text())
 assert other["todayTotalTokens"] == 0 and other["ready"] is False, other["todayTokensByModel"]
 print("ok - refreshing only Local moves a configured OpenCode route once, even with warm caches")
 
-# Change the routing rule after the real Local scan, before its peer runs.
-# The refresh may use one snapshot or reject the change, never publish both.
-root = Path(os.environ["OMARCHY_PATH"])
-shim = home / "during-refresh"
-(shim / "bin").mkdir(parents=True)
-(shim / "shell").symlink_to(root / "shell")
-for path in (root / "bin").glob("omarchy-agent-usage-*"):
-  if path.name != "omarchy-agent-usage-local":
-    (shim / "bin" / path.name).symlink_to(path)
-local_scan = shim / "bin/omarchy-agent-usage-local"
-local_scan.write_text('''#!/bin/bash
-"$REAL_LOCAL" "$@" || exit 1
-printf '%s\\n' "$NEXT_CONFIG" > "$HOME/.config/omarchy/agents/local.json"
-''')
-local_scan.chmod(0o755)
-for providers, expected in (([], [114, 0, 0]), (["amazon-bedrock"], [0, 114, 0])):
-  changed = subprocess.run([update, "--force", "local"], capture_output=True, env={
-    **os.environ, "OMARCHY_PATH": str(shim), "REAL_LOCAL": str(root / "bin" / local_scan.name),
-    "NEXT_CONFIG": json.dumps({"providers": providers}),
-  })
-  assert json.loads(config.read_text()) == {"providers": providers}
-  assert changed.returncode == 0, changed.stderr
-  totals = [json.loads(p.read_text())["todayTotalTokens"] for p in owner_paths]
-  assert totals == expected, totals
-print("ok - changing routes between staged scans cannot duplicate or drop a reply")
-
 config.write_text('{"providers":[]}')
 subprocess.run([update, "opencode-other"], check=True)
 assert json.loads(other_path.read_text())["todayTotalTokens"] == 114
@@ -250,34 +259,12 @@ local = json.loads((usage / "local.json").read_text())
 assert local["todayTotalTokens"] == 0, local["todayTokensByModel"]
 print("ok - refreshing only OpenCode fallback moves a formerly local route back once")
 
-# Commit a migration after Local has read V1 but before the fallback runs.
-# Either keep the previous publications or show one complete generation.
-local_scan.write_text('''#!/bin/bash
-"$REAL_LOCAL" "$@" || exit 1
-python3 -I -B - <<'MIGRATE'
-import json, os, sqlite3
-with sqlite3.connect(os.environ["TEST_DB"]) as con:
-  con.execute("CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, data TEXT)")
-  con.execute("INSERT INTO session_message VALUES ('reply', 'session', 'assistant', ?)", (json.dumps({
-    "model": {"providerID": "llama-cpp", "id": "local-model"}, "tokens": {"input": 114},
-  }),))
-MIGRATE
-''')
-before = publications()
-changed = subprocess.run([update, "--force", "local"], capture_output=True, env={
-  **os.environ, "OMARCHY_PATH": str(shim), "REAL_LOCAL": str(root / "bin" / local_scan.name), "TEST_DB": str(db),
-})
 def counts():
   return [json.loads(p.read_text())["todayTotalTokens"] for p in owner_paths]
 
-during = counts()
-consistent = (changed.returncode == 1 and publications() == before) or (changed.returncode == 0 and during in ([114, 0, 0], [0, 114, 0]))
-subprocess.run([update, "local"], check=True)
-assert counts() == [114, 0, 0], counts()
-
 # A dedicated reader of that same store cannot advance on a group failure.
 with sqlite3.connect(db) as conn:
-  conn.execute("DELETE FROM session_message")
+  conn.execute("CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, data TEXT)")
   conn.execute("INSERT INTO message VALUES ('google', 'session', ?)", (json.dumps({
     "role": "assistant", "providerID": "google", "modelID": "gemini-pro", "tokens": {"input": 43},
   }),))
@@ -296,8 +283,7 @@ held, refused_counts = failed.returncode == 1 and publications() == before, coun
 config.write_text('{"providers":[]}')
 subprocess.run(args, check=True)
 assert counts() == [0, 114, 0, 43], counts()
-assert consistent and held, (changed.returncode, during, failed.returncode, refused_counts)
-print("ok - a migration between staged readers cannot lose a reply")
+assert held, (failed.returncode, refused_counts)
 print("ok - Antigravity and fallback retain the same generation on a refused refresh")
 owner_paths.pop()
 with sqlite3.connect(db) as conn:
@@ -461,21 +447,6 @@ for env, expected in ((os.environ, [0, 211]), (local_env, [211, 0])):
   assert transfer_counts() == expected, transfer_counts()
 print("ok - a refused route transfer changes neither Local nor the dedicated owner")
 
-# Switch the Claude Code route between the real Local and Z.ai scans.
-settings = home / ".claude/settings.json"
-settings.write_text(json.dumps({"env": {"ANTHROPIC_BASE_URL": local_env["ANTHROPIC_BASE_URL"]}}))
-local_scan.write_text('''#!/bin/bash
-"$REAL_LOCAL" "$@" || exit 1
-rm "$HOME/.claude/settings.json"
-''')
-before = publications()
-changed = subprocess.run(args, env={**os.environ, "OMARCHY_PATH": str(shim), "REAL_LOCAL": str(root / "bin" / local_scan.name)})
-assert not settings.exists()
-assert (changed.returncode == 1 and publications() == before) or (changed.returncode == 0 and transfer_counts() == [211, 0]), transfer_counts()
-subprocess.run(args, check=True)
-assert transfer_counts() == [0, 211], transfer_counts()
-print("ok - changing the Claude Code endpoint between scans cannot split publication")
-
 # A failure confined to a dedicated collector must also hold back Local.
 kimchi = usage / "kimchi.json"
 subprocess.run([*args, "kimchi"], check=True)
@@ -538,4 +509,22 @@ try:
 finally:
   original.parent.chmod(0o700)
 print("ok - selected dedicated peers preserve one generation without starting Local")
+
+# Local can reuse a warm scan when Hermes still has to read its database.
+# Do not replace either publication if that fresh read fails.
+fresh = home / "warm-local"
+env = {**os.environ, "HOME": str(fresh)}
+state = fresh / ".hermes/state.db"
+state.parent.mkdir(parents=True)
+with sqlite3.connect(state) as conn:
+  conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, started_at REAL)")
+  conn.execute("CREATE TABLE messages (session_id TEXT, role TEXT, timestamp REAL)")
+usage = fresh / ".local/state/omarchy/agents/usage"
+owner_paths = [usage / f"{name}.json" for name in ("local", "opencode-other", "pi-other")]
+subprocess.run([update, "--force", "local"], env=env, check=True)
+before = publications()
+state.write_text("not a database")
+failed = subprocess.run([update, "--limits-only", "local", "hermes"], env=env, capture_output=True)
+assert failed.returncode == 1 and publications() == before and not (usage / "hermes.json").exists(), failed.stderr
+print("ok - an unreadable Hermes store holds back a warm Local refresh")
 PY

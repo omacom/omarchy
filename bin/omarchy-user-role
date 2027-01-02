@@ -1,0 +1,61 @@
+#!/bin/bash
+
+# omarchy:summary=Make a person an administrator or a standard user
+# omarchy:args=NAME [--admin|--standard]
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+
+if (( $# < 1 || $# > 2 )); then
+  echo "Usage: omarchy-user-role NAME [--admin|--standard]" >&2
+  exit 2
+fi
+
+name=$1
+mode=${2:-}
+me=$(id -un)
+
+user_require_admin
+user_require_exists "$name" "$(omarchy-i18n users.roleFailed "$name")"
+
+interactive=false
+if [[ -z $mode ]]; then
+  interactive=true
+  if user_is_admin "$name"; then
+    mode="--standard"
+  else
+    mode="--admin"
+  fi
+fi
+
+case "$mode" in
+  --admin)
+    label=$(omarchy-i18n users.administrator)
+    prompt=$(omarchy-i18n users.confirmMakeAdmin "$name")
+    doing=$(omarchy-i18n users.makingAdmin "$name")
+    done_title=$(omarchy-i18n users.madeAdmin "$name")
+    ;;
+  --standard)
+    if [[ $name == "$me" ]]; then
+      user_problem "$(omarchy-i18n users.demoteSelf)" "$(omarchy-i18n users.demoteSelfBody)"
+      exit 1
+    fi
+    label=$(omarchy-i18n users.standard)
+    prompt=$(omarchy-i18n users.confirmMakeStandard "$name")
+    doing=$(omarchy-i18n users.makingStandard "$name")
+    done_title=$(omarchy-i18n users.madeStandard "$name")
+    ;;
+  *)
+    echo "Usage: omarchy-user-role NAME [--admin|--standard]" >&2
+    exit 2
+    ;;
+esac
+
+if $interactive; then
+  choice=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.cancel)" "$label")
+  [[ $choice == "$label" ]] || exit 1
+fi
+
+USER_AUTH_PROMPT="$prompt" user_helper "" 󰀔 "$doing" "$(omarchy-i18n users.roleFailed "$name")" \
+  "$done_title" "$(omarchy-i18n users.roleChangedBody)" role "$name" "$mode"

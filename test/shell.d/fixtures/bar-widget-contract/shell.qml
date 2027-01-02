@@ -136,8 +136,8 @@ ShellRoot {
     root.assertTrue(popup !== null && popupCard !== null && albumArt !== null, "omarchy.media exposes popup, card, and album art")
     if (!popup || !popupCard || !albumArt) { done(); return }
 
-    var prevReduceMotion = Style.reduceMotion
-    Style.reduceMotion = false
+    var prevReduceMotionOverride = Style.reduceMotionOverride
+    Style.reduceMotionOverride = false
     item.parent = mediaWindowHost
     mockMediaService.activePlayer = mockMediaPlayer
 
@@ -170,18 +170,15 @@ ShellRoot {
     root.assertEqual(item.scrolling, true, "omarchy.media resumes via PluginBarApi when shown")
     item.bar = fakeBar
 
-    Style.reduceMotion = false
     item.popupOpen = true
     root.assertEqual(item.scrolling, false, "omarchy.media pauses scrolling while popup is open")
     mediaWaitTimer.waitFor(
       function() {
-        Style.reduceMotion = false
         return popup.visible && popupCard.opacity >= 0.5 && String(albumArt.url) === mockMediaPlayer.trackArtUrl && albumArt.status === Image.Ready
       },
       2000,
       function(openedOk) {
         root.assertTrue(openedOk, "omarchy.media loads album art once popup opens")
-        Style.reduceMotion = false
         item.popupOpen = false
         root.assertEqual(popup.visible, true, "omarchy.media popup stays visible during close fade")
         root.assertEqual(String(albumArt.url), mockMediaPlayer.trackArtUrl, "omarchy.media keeps art during close fade")
@@ -192,7 +189,7 @@ ShellRoot {
             root.assertTrue(closedOk, "omarchy.media clears album art once popup hides")
             item.parent = host
             mockMediaService.activePlayer = null
-            Style.reduceMotion = prevReduceMotion
+            Style.reduceMotionOverride = prevReduceMotionOverride
             mediaWindow.visible = false
             done()
           }
@@ -225,6 +222,19 @@ ShellRoot {
     root.assertTrue(Math.abs(labelClock.date.getTime() - Date.now()) < 2000, "omarchy.clock catches its label up when the system clock jumps")
     root.assertTrue(Math.abs(calendarClock.date.getTime() - Date.now()) < 2000, "omarchy.clock catches its calendar up when the system clock jumps")
     root.assertEqual(calendar.viewMonth, browsed, "omarchy.clock leaves a browsed month alone when the system clock jumps")
+
+    // Independent WallClocks (such as the desktop widgets clock) must also
+    // catch up when the clock-resync IPC runs, without wiring their own IPC.
+    var desktopClock = Qt.createQmlObject("import qs.Commons; WallClock {}", host, "desktopClock")
+    labelClock.date = stale
+    calendarClock.date = stale
+    desktopClock.date = stale
+    var ipcResult = IpcRegistry.call("omarchy.clock", "resync", [])
+    root.assertEqual(ipcResult.ran, true, "omarchy.clock IPC handles resync")
+    root.assertTrue(Math.abs(labelClock.date.getTime() - Date.now()) < 2000, "omarchy.clock IPC resync catches up the bar clock")
+    root.assertTrue(Math.abs(calendarClock.date.getTime() - Date.now()) < 2000, "omarchy.clock IPC resync catches up the calendar clock")
+    root.assertTrue(Math.abs(desktopClock.date.getTime() - Date.now()) < 2000, "omarchy.clock IPC resync catches up independent WallClocks")
+    desktopClock.destroy()
   }
 
   function loadWidget(entry) {
@@ -402,8 +412,12 @@ ShellRoot {
           root.assertTrue(root.finiteDimension(item.implicitWidth), id + " has a finite implicitWidth")
           root.assertTrue(root.finiteDimension(item.implicitHeight), id + " has a finite implicitHeight")
           if (id === "omarchy.clock") root.assertClockResyncs(item)
-          if (id === "omarchy.active-window")
+          if (id === "omarchy.active-window") {
             root.assertTrue("tooltipHovered" in item && item.tooltipHovered === false, id + " exposes tooltipHovered for bar tooltips")
+            item.settings = { label: "Finder" }
+            root.assertEqual(item.titleFor(null), "Finder", "the desktop label appears without focus")
+            root.assertEqual(item.titleFor({ title: "", appId: "" }), "", "an untitled window is not the desktop")
+          }
           if (id === "omarchy.tray") root.assertTrayChevronTogglesManage(item, id + " horizontal")
           if (id === "omarchy.media") mediaItem = item
         }

@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -41,7 +42,7 @@ printf 'no newline {{ accent }}' >"$themed/tail.txt.tpl"
 # Function arguments may be separated by any whitespace, tabs included.
 printf '{{ mix\tbackground accent 30%% }} {{\tmix_rgb red\tblue 50%%\t}} {{ gradient_start\thyprland_active_border accent }}\n' >"$themed/tabs.txt.tpl"
 
-HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-templates"
 
 # Expected values were produced by the sed-based renderer this replaced, so
 # every theme keeps rendering byte for byte the same.
@@ -115,7 +116,7 @@ pass "app icon colors honor the theme and skip palettes they cannot draw"
 
 # App icons are an icon set, drawn in the current theme's colors after the
 # switch into a dir the links point at. The set is picked apart from the theme,
-# which supplies colors and no icons. A user's set of the same name lies over
+# which supplies the colors. A user's set of the same name lies over
 # the built-in one; a user's own icon stays; and a theme that can't draw them
 # takes the icons and their links away again.
 state="$home/.local/state/omarchy/current"
@@ -123,9 +124,6 @@ apps="$home/.local/share/icons/hicolor/scalable/apps"
 sets="$home/.config/omarchy/icons"
 mkdir -p "$state" "$apps"
 mv "$next" "$state/theme"
-mkdir -p "$state/theme/icons"
-printf 'shipped\n' >"$state/theme/icons/hype.svg"
-printf 'spoof\n' >"$state/theme/icons/custom-app.svg"
 printf 'mine\n' >"$apps/omacut.svg"
 mkdir -p "$sets/papercraft"
 printf '<svg>{{ icon_main }}</svg>\n' >"$sets/papercraft/plain.svg.tpl"
@@ -134,7 +132,7 @@ ln -s "$test_tmp/gone/omacalc.svg" "$apps/omacalc.svg"
 mkdir -p "$test_tmp/stubs"
 printf '#!/bin/bash\nexit 0\n' >"$test_tmp/stubs/omarchy-notification-send"
 chmod +x "$test_tmp/stubs/omarchy-notification-send"
-icons() { HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-$1" "${@:2}"; }
+icons() { HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$PATH" "$ROOT/bin/omarchy-$1" "${@:2}"; }
 set_icons() { icons theme-set-icons; }
 set_icons
 for tpl in "$ROOT"/icons/papercraft/*.tpl; do
@@ -143,7 +141,6 @@ for tpl in "$ROOT"/icons/papercraft/*.tpl; do
   [[ -f $state/icons/$name ]] || fail "every app icon template renders ($name)"
   [[ $(<"$state/icons/$name") != *"{{"* ]] || fail "every app icon template resolves all its colors ($name)"
 done
-[[ $(<"$state/icons/hype.svg") != "shipped" && ! -e $apps/custom-app.svg ]] || fail "a theme supplies the icons' colors and no icons of its own"
 [[ $(<"$state/icons/plain.svg") == "<svg>#"* && -L $apps/plain.svg ]] || fail "a user's icon template lies over the built-in set's"
 [[ $(<"$state/icons/gliff.svg") == "drawn" ]] || fail "a user's finished icon replaces the built-in set's template"
 [[ $(readlink "$apps/omawrite.svg") == "$state/icons/omawrite.svg" ]] || fail "app icons link over the packaged ones"
@@ -180,12 +177,48 @@ set_icons
 rmdir "$sets/mine/.git"
 pass "a cloned icon set contributes only its own icon files"
 
+# A theme's own icons stand in for the whole set, which stays picked.
+mkdir "$state/theme/icons"
+printf '<svg>{{ icon_main }}</svg>\n' >"$state/theme/icons/folio.svg.tpl"
+mkdir "$state/icons/folio.svg"
+if icons icons-set Mine 2>/dev/null; then
+  fail "picking a set reports a failed icon draw"
+fi
+rmdir "$state/icons/folio.svg"
+set_icons
+[[ $(ls "$state/icons") == "folio.svg" && $(<"$apps/folio.svg") == "<svg>#"* && $(icons icons-current --id) == "mine" ]] || fail "a theme shows its own icons and no others"
+rm -r "$state/theme/icons"
+set_icons
+[[ ! -e $state/icons/folio.svg && $(<"$apps/mpv.svg") == "fixed" ]] || fail "the picked icons are back with the next theme"
+pass "a theme can bring its own icons"
+
+# A theme may name a set instead, which stands in for the picked one if it is there.
+mkdir -p "$state/theme/unpacked"
+echo "Cutout" >"$state/theme/unpacked/icons"
+set_icons
+[[ $(<"$state/icons/folio.svg") != *"{{"* && $(icons icons-current --id) == "mine" ]] || fail "a theme shows the icon set it names, and the pick is kept"
+cmp -s <(ls "$state/icons") <(cd "$ROOT/icons/cutout" && ls -- *.tpl | sed 's/\.tpl$//') || fail "a theme shows the whole set it names and nothing else"
+mkdir "$state/theme/icons"
+echo "own" >"$state/theme/icons/folio.svg"
+set_icons
+[[ $(<"$state/icons/folio.svg") == "own" ]] && cmp -s <(ls "$state/icons") <(cd "$ROOT/icons/cutout" && ls -- *.tpl | sed 's/\.tpl$//') || fail "a theme's own icons go over the set it names"
+rm -r "$state/theme/icons"
+echo "No Such Set" >"$state/theme/unpacked/icons"
+set_icons
+[[ $(<"$apps/mpv.svg") == "fixed" && ! -e $state/icons/folio.svg ]] || fail "a set that isn't there leaves the picked one in use"
+rm "$state/theme/unpacked/icons"
+pass "a theme can name an icon set"
+
 # Original is the set with nothing in it, so every app shows its own icon.
 icons icons-set Original
 [[ -z $(ls "$state/icons") && ! -e $apps/custom-app.svg && ! -e $apps/mpv.svg ]] || fail "the Original icon set brings every app's own icon back"
 [[ $(<"$apps/omacut.svg") == "mine" ]] || fail "the Original icon set leaves an icon the user put there"
 ! icons icons-set "No Such Set" >/dev/null 2>&1 || fail "an icon set that isn't there is refused"
 ! icons icons-set "../themes" >/dev/null 2>&1 || fail "an icon set name can't climb out of the sets dir"
+for extra in extra --help; do
+  ! icons icons-set Papercraft "$extra" >"$test_tmp/out" 2>"$test_tmp/err" || fail "omarchy-icons-set refuses a surplus argument ($extra)"
+  [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "Usage: omarchy-icons-set <icon-set-name>" ]] || fail "omarchy-icons-set prints usage to stderr on a surplus argument ($extra)" "$(cat "$test_tmp/err")"
+done
 [[ $(icons icons-current --id) == "original" ]] || fail "a refused icon set leaves the current one in use"
 pass "the Original icon set shows every app's own icon"
 
@@ -323,7 +356,7 @@ fi 9>"$state/.icons.lock"
 echo going
 SH
 chmod +x "$test_tmp/racing/omarchy-icons-current"
-HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/racing:$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-icons-remove" Going >/dev/null
+HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/racing:$test_tmp/stubs:$PATH" "$ROOT/bin/omarchy-icons-remove" Going >/dev/null
 for _ in {1..40}; do
   [[ $(cat "$state/icons.name" 2>/dev/null) == "arcade" ]] && break
   sleep 0.05
@@ -338,6 +371,48 @@ set_icons
 [[ ! -e $state/icons/omawrite.svg && ! -L $apps/omawrite.svg ]] || fail "a theme that can't draw app icons brings the packaged ones back"
 [[ $(<"$state/icons/gliff.svg") == "drawn" ]] || fail "an icon that needs no colors stays under a theme that can't draw the rest"
 pass "a theme that can't draw app icons brings the packaged ones back"
+
+# Explicitly empty palette keys fall back instead of resolving to empty strings.
+empty_home="$test_tmp/empty-home"
+empty_next="$empty_home/.local/state/omarchy/current/next-theme"
+empty_themed="$empty_home/.config/omarchy/themed"
+mkdir -p "$empty_next" "$empty_themed"
+cat >"$empty_next/colors.toml" <<'EOF'
+background = "#111111"
+foreground = "#eeeeee"
+accent = ""
+blue = "#336699"
+hyprland_active_border = ""
+EOF
+cat >"$empty_themed/empty-fallback.txt.tpl" <<'EOF'
+hypr={{ hypr_gradient hyprland_active_border blue }}
+shell={{ shell_gradient hyprland_active_border blue }}
+start={{ gradient_start hyprland_active_border blue }}
+literal={{ gradient_start hyprland_active_border 0xff112233 }}
+EOF
+HOME="$empty_home" XDG_STATE_HOME="$empty_home/.local/state" OMARCHY_PATH="$ROOT" \
+  "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/empty.err"
+[[ ! -s $test_tmp/empty.err ]] ||
+  fail "empty theme colors render without errors" "$(cat "$test_tmp/empty.err")"
+expected_empty=$(cat <<'EOF'
+hypr="#336699"
+shell=#336699
+start=#336699
+literal=#112233
+EOF
+)
+[[ $(<"$empty_next/empty-fallback.txt") == "$expected_empty" ]] ||
+  fail "empty theme colors use their gradient fallbacks: $(diff <(printf '%s\n' "$expected_empty") "$empty_next/empty-fallback.txt")"
+pass "empty theme colors fall back cleanly in gradient helpers"
+
+# An empty fallback alias keeps the literal name, as a missing fallback does.
+printf 'background = "#111111"\nforeground = "#eeeeee"\n' >"$empty_next/colors.toml"
+printf '{{ gradient_start missing_border accent }}\n' >"$empty_themed/empty-alias.txt.tpl"
+HOME="$empty_home" XDG_STATE_HOME="$empty_home/.local/state" OMARCHY_PATH="$ROOT" \
+  "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/empty-alias.err"
+[[ ! -s $test_tmp/empty-alias.err ]] || fail "an empty fallback alias renders without errors" "$(cat "$test_tmp/empty-alias.err")"
+[[ $(<"$empty_next/empty-alias.txt") == "accent" ]] || fail "an empty fallback alias keeps its literal name"
+pass "an empty fallback alias keeps its literal name"
 
 if timeout 2s "$ROOT/bin/omarchy-theme-color" --file >/dev/null 2>&1; then
   fail "omarchy-theme-color rejects --file without a value"

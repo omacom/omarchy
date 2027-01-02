@@ -188,6 +188,8 @@ case ${1:-} in
   rebuild_systemd_boot
   ;;
 --pacman-install)
+  # Pacman can finish the upgrade despite a failed post-transaction hook.
+  trap 'if (( $? != 0 )); then echo "omarchy-boot-rebuild: pacman install hook failed" >&2; fi' EXIT
   mapfile -t kernels < <(pacman_kernels)
   rebuild_systemd_boot "${kernels[@]}"
   if ((${#kernels[@]} == 0)); then
@@ -214,7 +216,8 @@ case ${1:-} in
     shift
   done
   status=0
-  for backend in $(omarchy-boot-backend --managed); do
+  backends=$(omarchy-boot-backend --managed)
+  for backend in $backends; do
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
     systemd-boot) rebuild_systemd_boot "${kernels[@]}" || status=1 ;;
