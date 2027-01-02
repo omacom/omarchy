@@ -34,6 +34,7 @@ var installedThemeDenied = map[string]bool{
 	"foot.ini":       true,
 	"ghostty.conf":   true,
 	"kitty.conf":     true,
+	"signal.css":     true,
 	"vscode.json":    true,
 }
 
@@ -163,7 +164,7 @@ func cmdSet(args []string, cio cmdIO) error {
 	}
 	if len(ignored) > 0 {
 		fmt.Fprintf(cio.stderr, "Ignored in %s: %s\n", userDir, strings.Join(ignored, " "))
-		fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml.")
+		fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, signal.css, or vscode.json. It can set those looks in theme.toml.")
 	}
 
 	if isRegularFile(filepath.Join(nextTheme, "theme.toml")) {

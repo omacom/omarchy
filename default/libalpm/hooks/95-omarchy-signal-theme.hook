@@ -1,0 +1,13 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = signal-desktop
+Target = omarchy
+Target = omarchy-dev
+
+[Action]
+Description = Enabling Omarchy live theme support for Signal...
+When = PostTransaction
+Depends = omarchy
+Exec = /usr/bin/omarchy-theme-patch-signal

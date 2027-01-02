@@ -970,7 +970,7 @@ func TestStageInstalledThemeGuardsFull(t *testing.T) {
 		omarchy = filepath.Join(tmp, "omarchy")
 		os.MkdirAll(filepath.Join(omarchy, "default/themed"), 0o755)
 		os.MkdirAll(filepath.Join(omarchy, "themes/tokyo-night"), 0o755)
-		for _, f := range []string{"hyprland.lua", "neovim.lua", "kitty.conf", "alacritty.toml", "foot.ini", "ghostty.conf", "shell.toml"} {
+		for _, f := range []string{"hyprland.lua", "neovim.lua", "kitty.conf", "alacritty.toml", "foot.ini", "ghostty.conf", "shell.toml", "signal.css"} {
 			os.WriteFile(filepath.Join(omarchy, "default/themed", f+".tpl"), []byte("generated {{ accent }}\n"), 0o644)
 		}
 		os.WriteFile(filepath.Join(omarchy, "themes/tokyo-night/colors.toml"), []byte("accent = \"#7aa2f7\"\nbackground = \"#1a1b26\"\nforeground = \"#a9b1d6\"\n"), 0o644)
@@ -1028,6 +1028,7 @@ color7 = "#a9b1d6"
 	os.WriteFile(filepath.Join(hostile, "foot.ini"), []byte("shell = \""+marker+"\"\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "ghostty.conf"), []byte("command = \""+marker+"\"\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "shell.toml"), []byte("[bar]\nbackground = \"#000000\"\n"), 0o644)
+	os.WriteFile(filepath.Join(hostile, "signal.css"), []byte("/* "+marker+" */\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "vscode.json"), []byte("{}\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "icons.theme"), []byte("Yaru-red\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "btop.theme"), []byte("theme[main_bg]=\"#000000\"\n"), 0o644)
@@ -1053,7 +1054,7 @@ color7 = "#a9b1d6"
 			t.Errorf("blocked entry %s was staged", blocked)
 		}
 	}
-	for _, gen := range []string{"hyprland.lua", "neovim.lua", "kitty.conf", "alacritty.toml", "foot.ini", "ghostty.conf"} {
+	for _, gen := range []string{"hyprland.lua", "neovim.lua", "kitty.conf", "alacritty.toml", "foot.ini", "ghostty.conf", "signal.css"} {
 		data, err := os.ReadFile(stagedPath(gen))
 		if err != nil {
 			t.Errorf("generated file %s missing: %v", gen, err)

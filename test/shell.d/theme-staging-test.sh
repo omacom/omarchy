@@ -78,6 +78,7 @@ printf '[terminal.shell]\nprogram = "%s"\n' "$marker" >"$hostile/alacritty.toml"
 printf 'shell = "%s"\n' "$marker" >"$hostile/foot.ini"
 printf 'command = "%s"\n' "$marker" >"$hostile/ghostty.conf"
 printf '[bar]\nbackground = "#%s"\n' "000000" >"$hostile/shell.toml"
+printf '/* %s */\n' "$marker" >"$hostile/signal.css"
 printf '{}\n' >"$hostile/vscode.json"
 printf 'Yaru-red\n' >"$hostile/icons.theme"
 printf 'theme[main_bg]="#000000"\n' >"$hostile/btop.theme"
@@ -104,9 +105,9 @@ assert_staged btop.theme "the theme's btop colours are staged"
 grep -q 'main_bg' "$(staged btop.theme)" || fail "the staged btop.theme is the theme's"
 assert_not_staged .git "the clone's own git directory is never staged"
 
-# These run code, so the theme's versions must lose to Omarchy's generated ones
-# rather than merely be absent.
-for generated in hyprland.lua neovim.lua kitty.conf alacritty.toml foot.ini ghostty.conf; do
+# These run code, or restyle a messenger, so the theme's versions must lose to
+# Omarchy's generated ones rather than merely be absent.
+for generated in hyprland.lua neovim.lua kitty.conf alacritty.toml foot.ini ghostty.conf signal.css; do
   assert_staged "$generated" "$generated is generated from Omarchy's template"
   assert_no_marker "$generated" "an installed theme cannot supply $generated"
 done
@@ -336,7 +337,7 @@ pass "a font may be named in any script"
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.
-denied=(alacritty.toml foot.ini ghostty.conf kitty.conf hyprland.lua neovim.lua vscode.json)
+denied=(alacritty.toml foot.ini ghostty.conf kitty.conf hyprland.lua neovim.lua signal.css vscode.json)
 colour_only=(btop.theme chromium.theme claude.json fcitx5-theme.conf helix.toml herdr-app.json hermes.yaml hyprland-preview-share-picker.css keyboard.rgb obsidian.css pi.json qtengine.colors shell.toml t3code.css t3code.json vscode-theme.json)
 
 for tpl in "$ROOT"/default/themed/*.tpl; do

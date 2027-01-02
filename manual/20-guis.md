@@ -167,7 +167,7 @@ Omarchy's firewall is closed by default except for LocalSend's port, so this wor
 
 [Signal](https://signal.org/) is the pioneer of end-to-end encrypted messaging, and a great communication option for anyone who'd prefer not to go through one of the big tech conglomerates.
 
-You start Signal with `Super + Shift + G`. It's not part of the base install, so the first time you hit that, Omarchy will offer to install it for you (it's also under _Install > Service_ in the Omarchy menu).
+You start Signal with `Super + Shift + G`. It's not part of the base install, so the first time you hit that, Omarchy will offer to install it for you (it's also under _Install > Service_ in the Omarchy menu). It follows your Omarchy theme, and changes with it while it's open.
 
 ## Utilities and games
 

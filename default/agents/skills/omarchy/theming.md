@@ -18,9 +18,9 @@ omarchy theme install <url>     # Install from git repo
 Additional user backgrounds for any theme (stock or custom) go in
 `~/.config/omarchy/backgrounds/<theme-slug>/`.
 
-A theme installed from a git repo keeps everything but what runs code: its
-`*.lua`, terminal configs, and `vscode.json` are regenerated from its
-`colors.toml` instead, and named on stderr.
+A theme installed from a git repo keeps everything but what runs code or
+restyles Signal: its `*.lua`, terminal configs, `vscode.json`, and `signal.css`
+are regenerated from its `colors.toml` instead, and named on stderr.
 
 To change how Omarchy themes an app for every theme, write the template rather
 than the theme: `~/.config/omarchy/themed/<config-name>.tpl` overrides the
