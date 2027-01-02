@@ -88,12 +88,14 @@ sync_clamshell_after_monitor_change() {
 # Powering the monitor on fires no DRM hotplug, and forcing a re-probe needs
 # root, so only a reload re-reads the EDID and only a reload reveals whether it
 # worked. Back off: the machine can sit like this all night. The lock keeps one
-# loop running across the events that call this; the wait is for an event landing
-# in the moment one is exiting, which would otherwise be the last one to come.
+# loop running across the events that call this; one coalesced waiter preserves
+# an event that arrives while the current loop is finishing.
 recover_modeless() {
   (
     close_fds
-    flock -w 1 9 || exit 0
+    flock -n 8 || exit 0
+    flock 9 || exit 0
+    exec 8>&-
 
     local delay=3 state reloaded unanswered=0
 
@@ -119,7 +121,7 @@ recover_modeless() {
       sleep "$delay" 9>&-
       (( reloaded )) && (( delay = delay * 2 > 60 ? 60 : delay * 2 ))
     done
-  ) 9>"$MODELESS_LOCK" &
+  ) 8>"$MODELESS_LOCK.wait" 9>"$MODELESS_LOCK" &
 }
 
 read_monotonic_seconds() {
@@ -334,8 +336,8 @@ while true; do
       recover_modeless
       ;;
     # A reload while the monitor is unpowered leaves it at 0x0 with no hotplug
-    # to notice, same as at boot. Our own recovery reload lands here too, and is
-    # a no-op while its loop still holds the pid.
+    # to notice, same as at boot. Our own reload can echo here too; the coalesced
+    # waiter makes sure a later query rechecks the display after this loop exits.
     configreloaded\>\>*)
       recover_modeless
       (( logind_watch_recheck )) && sync_logind_watch
