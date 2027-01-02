@@ -27,12 +27,72 @@ for data_dir in "${data_dirs[@]}"; do
   break
 done
 
+prewarm_clears_data_on_exit() {
+  local preferences
+
+  for preferences in "$1"/*/Preferences; do
+    [[ -f $preferences ]] || continue
+    if jq -e '
+      .browser.clear_data | objects
+      | any(to_entries[]; (.key | endswith("_on_exit")) and .value == true)
+        or ((.clear_on_exit? | type) == "array" and (.clear_on_exit | length) > 0)
+        or (.clear_on_exit_pending? == true)
+    ' "$preferences" >/dev/null 2>&1; then
+      return 0
+    fi
+    # Session-only cookies (the "delete data when you close all windows"
+    # content setting, value 4) are cleared when the browser process exits,
+    # so a prewarmed process would keep them alive the same way.
+    if jq -e '
+      (.profile.default_content_setting_values.cookies? == 4)
+      or ([(.profile.content_settings.exceptions.cookies? // {})[]?.setting] | any(. == 4))
+    ' "$preferences" >/dev/null 2>&1; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Only a Chromium-based browser stays up this way, and only the browser itself:
 # a wrapper in its place may pick a profile the launchers would never reach.
+user_flags=""
+flag_comment='^[[:space:]]*#'
 case $(type -P "$browser") in
-/usr/bin/chromium | /usr/bin/google-chrome-stable | /usr/bin/brave | /usr/bin/brave-origin | /usr/bin/microsoft-edge-stable) ;;
+/usr/bin/chromium) profile=chromium; flags=chromium-flags.conf; user_flags=${CHROMIUM_USER_FLAGS:-} ;;
+/usr/bin/google-chrome-stable)
+  profile=google-chrome
+  flags=chrome-flags.conf
+  user_flags=${CHROME_USER_FLAGS:-}
+  flag_comment='^#'
+  ;;
+/usr/bin/brave) profile=BraveSoftware/Brave-Browser; flags=brave-flags.conf ;;
+/usr/bin/brave-origin) profile=BraveSoftware/Brave-Origin; flags=brave-origin-flags.conf ;;
+/usr/bin/microsoft-edge-stable)
+  profile=microsoft-edge
+  flags=microsoft-edge-stable-flags.conf
+  user_flags=${EDGE_USER_FLAGS:-}
+  flag_comment='^$'
+  ;;
 *) exit 0 ;;
 esac
+
+# Skip prewarm when the launcher may use a different profile directory.
+[[ -z ${CHROME_USER_DATA_DIR:-}${CHROME_CONFIG_HOME:-} ]] || exit 0
+[[ $user_flags != *--user-data-dir* ]] || exit 0
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+# Mirror omarchy-cmd-browser-handoff: the system flags file counts too.
+for file in "/etc/$flags" "$config/$flags"; do
+  [[ -r $file ]] || continue
+  while IFS= read -r flag || [[ -n $flag ]]; do
+    [[ ! $flag =~ $flag_comment && $flag == *--user-data-dir* ]] && exit 0
+  done <"$file"
+done
+
+# Check saved preferences at startup, since keeping the browser alive after its
+# last window closes prevents it from clearing data on exit.
+if prewarm_clears_data_on_exit "$config/$profile"; then
+  exit 0
+fi
 
 # Without a window, Chromium exits once startup settles and again whenever its
 # last window closes. --keep-alive-for-test holds it open through both.
