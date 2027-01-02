@@ -4,7 +4,7 @@
 # omarchy:args=<screensaver>
 # omarchy:examples=omarchy screensaver list | omarchy screensaver set medusa | omarchy screensaver set terminal-effects
 
-if [[ -z $1 ]]; then
+if [[ -z $1 || $1 == *$'\n'* ]]; then
   echo "Usage: omarchy-screensaver-set <screensaver>"
   exit 1
 fi
