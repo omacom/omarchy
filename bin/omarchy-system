@@ -89,25 +89,32 @@ confirm_others() {
   [[ $(user_choose "$(omarchy-i18n system.othersSignedIn "$others")" "$(omarchy-i18n users.cancel)" "$anyway") == "$anyway" ]]
 }
 
+can_reboot_to_firmware() {
+  local answer
+  answer=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanRebootToFirmwareSetup 2>/dev/null)
+  [[ $answer == 's "yes"' ]]
+}
+
 run_command() {
   "${command[@]}" && return 0
   local status=$?
   # Headless/SSH sessions have no active console seat, so polkit rejects
-  # unprivileged logind power actions; fall back to non-interactive sudo.
+  # unprivileged logind power actions; fall back to sudo (interactive when a
+  # terminal is attached, non-interactive otherwise).
   if [[ ${command[0]} == "systemctl" ]] && command -v sudo >/dev/null 2>&1; then
-    sudo -n "${command[@]}" && return 0
+    if [[ -t 0 ]]; then
+      sudo "${command[@]}" && return 0
+    else
+      sudo -n "${command[@]}" && return 0
+    fi
   fi
   return "$status"
 }
 
 exit_session() {
   # systemctl only finds out the firmware can't do it after the apps are gone.
-  if [[ $action == "firmware" ]]; then
-    local answer
-    answer=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanRebootToFirmwareSetup 2>/dev/null)
-    if [[ $answer != 's "yes"' ]]; then
-      return 1
-    fi
+  if [[ $action == "firmware" ]] && ! can_reboot_to_firmware; then
+    return 1
   fi
 
   local cover_shown=0 cover_pid="" cover_ms="" osd_pid=""
@@ -176,10 +183,21 @@ elif [[ ${2:-} == "--execute" ]]; then
   fi
 elif [[ -z ${2:-} ]]; then
   confirm_others || exit 1
-  # Survive closing the terminal that requested the session exit.
-  systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s \
-    --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE --setenv=OMARCHY_PATH \
-    "$0" "$action" --execute
+  # Outside Hyprland (e.g., SSH or headless shell) there are no desktop windows
+  # that would kill the launching terminal, so run directly to keep interactive
+  # sudo prompts and exit status attached to the caller.
+  if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} && $action != "logout" ]]; then
+    if [[ $action == "firmware" ]] && ! can_reboot_to_firmware; then
+      exit 1
+    fi
+    omarchy-state clear "re*-required"
+    run_command
+  else
+    # Survive closing the terminal that requested the session exit.
+    systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s \
+      --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE --setenv=OMARCHY_PATH \
+      "$0" "$action" --execute
+  fi
 else
   echo "$usage" >&2
   exit 2

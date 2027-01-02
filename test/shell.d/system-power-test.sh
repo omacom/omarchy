@@ -81,20 +81,24 @@ case $command in
     exit "$status"
     ;;
   omarchy-system-session | systemctl)
-    if [[ $1 != "suspend" && $1 != "hibernate" ]]; then
+    if [[ $1 != "suspend" && $1 != "hibernate" && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
       [[ -f $CALL_LOG.grace ]] || exit 2
       if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
         [[ -f $CALL_LOG.fade ]] || exit 2
       fi
     fi
-    if [[ $1 == "poweroff" ]]; then
+    if [[ $1 == "poweroff" && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
       [[ -f $CALL_LOG.inhibited ]] || exit 2
     fi
     touch "$CALL_LOG.poweroff"
     [[ ${FAIL_POWEROFF:-false} != "true" && ${FAIL_EXIT:-false} != "true" ]]
     ;;
   sudo)
-    [[ $1 == "-n" ]] || exit 2
+    if [[ ${EXPECT_INTERACTIVE_SUDO:-false} == "true" ]]; then
+      [[ $1 != "-n" ]] || exit 2
+    else
+      [[ $1 == "-n" ]] || exit 2
+    fi
     [[ ${ALLOW_SUDO_FALLBACK:-false} == "true" ]]
     ;;
 esac
@@ -296,7 +300,7 @@ for action in reboot shutdown; do
   run_power_command "$action" || fail "$action schedules worker for sudo fallback"
   : >"$call_log"
   rm -f "$CALL_LOG.grace" "$CALL_LOG.poweroff"
-  if ! FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true bash "$CALL_LOG.worker"; then
+  if ! FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true bash "$CALL_LOG.worker" </dev/null; then
     fail "$action falls back to sudo -n when systemctl is denied without a local seat"
   fi
   expected_cmd="systemctl reboot --no-wall"
@@ -304,4 +308,25 @@ for action in reboot shutdown; do
   grep -qx "sudo -n $expected_cmd" "$CALL_LOG" || fail "$action retries via sudo -n $expected_cmd" "$(<"$CALL_LOG")"
   ! grep -q '^omarchy-notification-send ' "$CALL_LOG" || fail "$action sudo fallback sends no failure notification"
   pass "$action falls back to sudo -n when polkit denies unprivileged systemctl"
+
+  # Outside Hyprland (SSH / headless shell), stay attached instead of detaching
+  # via systemd-run so non-interactive sessions use sudo -n and TTY sessions can
+  # prompt for a password via sudo.
+  : >"$call_log"
+  if ! HYPRLAND_INSTANCE_SIGNATURE="" FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true "$ROOT/bin/omarchy-system" "$action" </dev/null; then
+    fail "headless $action falls back to sudo -n without detaching"
+  fi
+  ! grep -q '^systemd-run ' "$CALL_LOG" || fail "headless $action runs directly without systemd-run"
+  grep -qx "sudo -n $expected_cmd" "$CALL_LOG" || fail "headless non-TTY $action retries via sudo -n" "$(<"$CALL_LOG")"
+
+  if command -v script >/dev/null 2>&1; then
+    : >"$call_log"
+    if ! HYPRLAND_INSTANCE_SIGNATURE="" FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true EXPECT_INTERACTIVE_SUDO=true \
+      script -qec "$ROOT/bin/omarchy-system $action" /dev/null >/dev/null; then
+      fail "interactive SSH $action falls back to interactive sudo"
+    fi
+    ! grep -q '^systemd-run ' "$CALL_LOG" || fail "interactive SSH $action runs directly without systemd-run"
+    grep -qx "sudo $expected_cmd" "$CALL_LOG" || fail "interactive SSH $action retries via interactive sudo" "$(<"$CALL_LOG")"
+  fi
+  pass "outside Hyprland, $action runs directly and uses interactive sudo on a TTY"
 done
