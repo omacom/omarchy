@@ -21,12 +21,16 @@ function isPlainObject(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
+const qmlDirs = new Set()
+
 function walk(dir) {
   const rows = []
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const fullPath = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       rows.push(...walk(fullPath))
+    } else if (entry.isFile() && entry.name.endsWith('.qml')) {
+      qmlDirs.add(dir)
     } else if (entry.isFile() && (entry.name === 'manifest.json' || entry.name.endsWith('.manifest.json'))) {
       rows.push(fullPath)
     }
@@ -194,6 +198,23 @@ const manifestsById = Object.fromEntries(manifests.map(manifestPath => {
 }))
 for (const id of ['omarchy.lock', 'omarchy.polkit', 'omarchy.idle']) {
   check(manifestsById[id]?.keepLoaded === true, `${id} must stay loaded across plugin reloads`)
+}
+
+// Without a qmldir Quickshell uses the directory path as a module name.
+// Hyphens in plugin names make that invalid.
+for (const qmlDir of [...qmlDirs].sort()) {
+  const rel = relativeFromPlugins(qmlDir)
+  if (/^[A-Za-z0-9_/]+$/.test(rel)) continue
+  const qmldirPath = path.join(qmlDir, 'qmldir')
+  check(fs.existsSync(qmldirPath), `plugins/${rel} must have a qmldir file to avoid qmlscanner module-name warnings`)
+  if (!fs.existsSync(qmldirPath)) continue
+  const qmldirText = fs.readFileSync(qmldirPath, 'utf8')
+  for (const entry of fs.readdirSync(qmlDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.qml') || !/^[A-Z]/.test(entry.name)) continue
+    const typeName = entry.name.slice(0, -4)
+    const pattern = new RegExp(`^(?:singleton\\s+|internal\\s+)?${typeName}\\s+\\d+\\.\\d+\\s+${typeName}\\.qml$`, 'm')
+    check(pattern.test(qmldirText), `plugins/${rel}/qmldir must declare ${typeName} (${entry.name})`)
+  }
 }
 
 const shellSource = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')

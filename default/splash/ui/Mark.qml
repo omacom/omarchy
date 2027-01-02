@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import Quickshell.Io
 
 // What the splash shows in the middle of the screen: the wordmark, or the
 // theme's picture for it (omarchy-theme-set-splash-picture). Pixel art (up to
@@ -13,13 +14,26 @@ Item {
   property color color
   // The lock screen shows its own user's. This one is of whoever set the
   // machine's last.
-  property url picturePath: "file:///var/lib/omarchy/login/unlock-picture.png"
+  property url picturePath: ""
   // For a picture straight from a theme, which can be of any size.
   property alias asynchronous: picture.asynchronous
   readonly property bool loading: picture.status === Image.Loading
   // One of the splash's pixels, and one of the display's, in the window's.
   property real unit: 1
   property real dot: 1 / Screen.devicePixelRatio
+
+  // Only the size-limited login picture needs to be ready on the first frame.
+  FileView {
+    id: loginPicture
+    path: "/var/lib/omarchy/login/unlock-picture.png"
+    blockLoading: true
+    printErrors: false
+  }
+
+  Component.onCompleted: {
+    if (loginPicture.data().byteLength) picturePath = "file://" + loginPicture.path
+    loginPicture.path = ""
+  }
 
   readonly property real markBottom: middle.y + middle.height
   readonly property real density: unit / dot
