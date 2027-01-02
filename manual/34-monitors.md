@@ -57,6 +57,8 @@ For anything the panel doesn't cover, add `hl.monitor` entries to `~/.config/hyp
 
 Omarchy never edits `monitors.lua`, and choices made in the panel take precedence over any rule for the same monitor in it. If you'd rather set your monitors entirely in that file, add `omarchy_monitor_panel_settings = false` to it, and the panel's changes will last only until Hyprland reloads.
 
+Either way, the login screen shows every monitor the way the desktop you used last did.
+
 ### Moving between screens
 
 The arrow keys work across monitors that share an edge in your layout. Screens that only touch at a corner, or that have a gap between them, aren't neighbors, so use `Ctrl + Alt + Tab` to get between them.

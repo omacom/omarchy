@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# omarchy:summary=Give the login screen the monitors of the desktop used last
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# etc/pam.d/greetd-greeter runs this as root whenever a login screen starts: at
+# boot, after someone signs out, and over a desktop locked on a computer several
+# people use. default/hypr/monitor-login.lua keeps each desktop's monitors in
+# its owner's home, where the login screen's greeter user can't look, so those
+# of the desktop started, resumed or rearranged last go to where
+# default/splash/greeter.lua reads them.
+
+set -euo pipefail
+export PATH=/usr/bin
+
+(( $# == 0 && EUID == 0 )) || exit 1
+
+login=/var/lib/omarchy/login
+now=$(date +%s%N)
+newest=0
+monitors=""
+
+# Only what Hyprland takes as a rule: for anything else it would show an error
+# over the login screen.
+mode='[0-9]{1,5}x[0-9]{1,5}@[0-9]{1,3}[.][0-9]{3}'
+position='-?[0-9]{1,6}x-?[0-9]{1,6}'
+scale='(0[.](2[5-9]|[3-9][0-9])|[1-9][.][0-9]{2})[0-9]{4}'
+rule="^($mode)?"$'\t'"($position)?"$'\t'"($scale)?"$'\t'"[0-7]"$'\t'"[^[:cntrl:]]{1,250}$"
+
+# The copy made last counts too, by the time of the file it was made from, so
+# that an older one doesn't take its place while that file's home can't be read.
+while IFS=: read -r uid gid file; do
+  # Read as them, and not for long, since they can put anything in its place.
+  found=$(timeout 2 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+    bash -c '[[ -f $1 ]] && stat -c %.9Y "$1" && head -c 65536 "$1"' _ "$file" 2>/dev/null) || continue
+  time=${found%%$'\n'*}
+  [[ $time =~ ^[0-9]{1,10}[.,][0-9]{9}$ ]] || continue
+  changed=$((10#${time/[.,]/}))
+  # One from the future, as a wrong clock leaves it, would stay the newest.
+  if (( changed > newest && changed <= now )) && found=$(grep -aE "$rule" <<<"$found"); then
+    newest=$changed
+    written=$time
+    from=$file
+    monitors=$found
+  fi
+done < <(
+  echo "0:0:$login/monitors"
+  omarchy-user-list | xargs -r getent passwd | awk -F: -v OFS=: '{ print $3, $4, $6 "/.local/state/omarchy/login-monitors" }'
+)
+
+[[ -n $monitors && $from != "$login/monitors" ]] || exit 0
+install -d -m 755 "$login"
+# Each has a file of its own to write, as two login screens can start at once.
+new=$(mktemp "$login/monitors.XXXXXX")
+trap 'rm -f "$new"' EXIT
+echo "$monitors" >"$new"
+chmod 644 "$new"
+touch -d "@$written" "$new"
+mv "$new" "$login/monitors"

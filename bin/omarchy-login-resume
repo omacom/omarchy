@@ -55,6 +55,11 @@ sleep 0.2
 touch "$run/back-$uid"
 rm -f "$resuming"
 
+# Theirs is the desktop used last again, whose monitors the next login screen
+# takes (omarchy-login-monitors).
+timeout 1 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+  touch -c "$(getent passwd "$name" | cut -d: -f6)/.local/state/omarchy/login-monitors" || true
+
 # Restore WirePlumber asynchronously once the desktop is unlocking, and only
 # clear $audio_marker after confirming the service reached active state.
 audio_marker=$run/audio-$uid
