@@ -3920,6 +3920,7 @@ Panel {
       id: compactTitle
       textFormat: Text.PlainText
       width: parent.width * root.labelColumnRatio
+      anchors.left: parent.left
       anchors.verticalCenter: parent.verticalCenter
       text: compact.window ? root.windowDisplayTitle(compact.window.title) : ""
       color: root.foreground
