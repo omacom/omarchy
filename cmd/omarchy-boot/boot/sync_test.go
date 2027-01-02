@@ -564,7 +564,7 @@ func TestLowSpaceUKIReplacementAndFailurePaths(t *testing.T) {
 			},
 		}
 		profs := []Profile{{ID: "omarchy", Pretty: "Omarchy", Order: 1000000, Cmdline: "root=UUID=1"}}
-		if err := s.buildUKI("live", profs, out, "01234567", map[string]bool{}, ""); err == nil {
+		if err := s.buildUKI("live", "key", profs, out, "01234567", map[string]bool{}, ""); err == nil {
 			t.Fatal("expected buildUKI to fail when ukify fails")
 		}
 		if got, _ := os.ReadFile(out); string(got) != "previous-good-uki" {
@@ -1127,8 +1127,8 @@ func TestProfileSortOrderAndEntries(t *testing.T) {
 	os.WriteFile(filepath.Join(top, "@/.snapshots/5/omarchy-boot-image"), []byte("live\n"), 0o644)
 	os.WriteFile(filepath.Join(top, "@/.snapshots/5/info.xml"), []byte("<snapshot><description>snap</description><date>2026-11-01 10:00:00</date></snapshot>\n"), 0o644)
 
-	os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("kernel-bytes\n"), 0o644)
-	os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("initrd-bytes\n"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
 	os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\nCREATED=2026-11-01T10:00:00Z\n"), 0o644)
 	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
 	os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nsigning=off\nbackup=@backup-1\nbackup_image=live\nbackup_date=Nov 1 10:00\n"), 0o644)
@@ -1169,13 +1169,47 @@ func TestProfileSortOrderAndEntries(t *testing.T) {
 	if string(eRaw) != wantEntries {
 		t.Fatalf("entries mismatch:\ngot:\n%s\nwant:\n%s", string(eRaw), wantEntries)
 	}
-	kRaw, err := os.ReadFile(filepath.Join(store, "published/omarchy-01234567-live.efi.key"))
+	efi := filepath.Join(esp, "EFI/Linux/omarchy-01234567-live.efi")
+	keyPath := filepath.Join(store, "published", filepath.Base(efi)+".key")
+	raw, err := os.ReadFile(keyPath)
 	if err != nil {
-		t.Fatalf("read key: %v", err)
+		t.Fatal(err)
 	}
-	if len(strings.TrimSpace(string(kRaw))) != 64 {
-		t.Fatalf("unexpected UKI cache key: %q", strings.TrimSpace(string(kRaw)))
+	key, _, _ := strings.Cut(strings.TrimSpace(string(raw)), " ")
+	if len(key) != 64 {
+		t.Fatalf("unexpected UKI cache key: %q", key)
 	}
+
+	checkRepair := func(size int64) {
+		t.Helper()
+		if err := os.Truncate(efi, size); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CmdVerify(); err == nil {
+			t.Errorf("verify accepted a truncated UKI (%d bytes)", size)
+		}
+		if err := s.CmdSync(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(efi); err != nil || string(got) != "uki\n" {
+			t.Fatalf("sync left a truncated UKI: %q, %v", got, err)
+		}
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("verify rejected the rebuilt UKI: %v", err)
+		}
+	}
+
+	// The stub writes four bytes. Losing one still leaves room for both inputs.
+	checkRepair(3)
+
+	// Before sizes were recorded, only a file shorter than the payload is conclusive.
+	if err := os.WriteFile(keyPath, []byte(key+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CmdVerify(); err != nil {
+		t.Fatalf("verify rejected a healthy UKI with a legacy key: %v", err)
+	}
+	checkRepair(1)
 }
 
 func TestRestoreStageJournalSyncFailureCleansUpJournal(t *testing.T) {
@@ -2817,7 +2851,7 @@ func TestSyncAuditFixes(t *testing.T) {
 			},
 		}
 		s := &Syncer{Store: store, Boot: filepath.Join(tmp, "esp"), UKIConfig: filepath.Join(tmp, "none"), Runner: r, Stdout: io.Discard, Stderr: io.Discard}
-		err := s.buildUKI("linux-omarchy-abc", []Profile{{ID: "omarchy", Pretty: "Omarchy", Order: 1, Cmdline: "root=/dev/root"}}, filepath.Join(tmp, "esp/EFI/Linux/out.efi"), "01234567", nil, "")
+		err := s.buildUKI("linux-omarchy-abc", "key", []Profile{{ID: "omarchy", Pretty: "Omarchy", Order: 1, Cmdline: "root=/dev/root"}}, filepath.Join(tmp, "esp/EFI/Linux/out.efi"), "01234567", nil, "")
 		if err == nil || !strings.Contains(err.Error(), "linuxx64.efi.stub not found") {
 			t.Fatalf("expected ukify stderr in error, got %v", err)
 		}

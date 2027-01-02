@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -185,16 +186,56 @@ func formatOSRel(pretty string, order int) string {
 	return fmt.Sprintf("NAME=\"Omarchy\"\nID=omarchy\nIMAGE_ID=omarchy\nPRETTY_NAME=\"%s\"\nIMAGE_VERSION=%d\n", pretty, order)
 }
 
-func (s *Syncer) buildWorkDir(imgDir string) (string, error) {
+func ukiPayloadSize(imgDir string) (int64, error) {
 	vInfo, err := os.Stat(filepath.Join(imgDir, "vmlinuz"))
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 	iInfo, err := os.Stat(filepath.Join(imgDir, "initramfs.img"))
 	if err != nil {
+		return 0, err
+	}
+	return vInfo.Size() + iInfo.Size(), nil
+}
+
+// The cache key describes the inputs. A short write on the boot partition
+// can leave the key intact, so check the size ukify produced as well.
+func (s *Syncer) publishedUKIKey(image, path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
 		return "", err
 	}
-	need := (vInfo.Size()+iInfo.Size())*2 + 64*1024*1024
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return "", fmt.Errorf("%s is not a non-empty file", path)
+	}
+	raw, err := os.ReadFile(filepath.Join(s.Store, "published", filepath.Base(path)+".key"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	key, size, recorded := strings.Cut(strings.TrimSpace(string(raw)), " ")
+	if recorded {
+		if size != strconv.FormatInt(info.Size(), 10) {
+			return "", fmt.Errorf("%s is %d bytes, expected %s", path, info.Size(), size)
+		}
+	} else {
+		// Older keys have no size. The UKI must at least fit its kernel and initramfs.
+		minimum, err := ukiPayloadSize(s.imageDir(image))
+		if err != nil {
+			return "", err
+		}
+		if info.Size() < minimum {
+			return "", fmt.Errorf("%s is too small to contain its kernel and initramfs", path)
+		}
+	}
+	return key, nil
+}
+
+func (s *Syncer) buildWorkDir(imgDir string) (string, error) {
+	payload, err := ukiPayloadSize(imgDir)
+	if err != nil {
+		return "", err
+	}
+	need := payload*2 + 64*1024*1024
 	if free, err := AvailBytes(s.Runner, "/tmp"); err == nil && free > need {
 		if work, err := os.MkdirTemp("/tmp", "omarchy-boot-build.*"); err == nil {
 			return work, nil
@@ -270,7 +311,7 @@ func (s *Syncer) reclaimUKISpace(need int64, ns string, wanted map[string]bool, 
 	return nil
 }
 
-func (s *Syncer) buildUKI(image string, sortedProfiles []Profile, out string, ns string, wanted map[string]bool, curDefaultFile string) error {
+func (s *Syncer) buildUKI(image, cacheKey string, sortedProfiles []Profile, out, ns string, wanted map[string]bool, curDefaultFile string) error {
 	dir := s.imageDir(image)
 	kver, err := s.imageGet(image, "KVER")
 	if err != nil {
@@ -396,7 +437,8 @@ func (s *Syncer) buildUKI(image string, sortedProfiles []Profile, out string, ns
 	if err := CopyFile(ukiOut, out, 0o644); err != nil {
 		return err
 	}
-	return nil
+	keyPath := filepath.Join(s.Store, "published", filepath.Base(out)+".key")
+	return WriteFileAtomic(keyPath, fmt.Appendf(nil, "%s %d\n", cacheKey, ukiInfo.Size()), 0o644)
 }
 
 // --- Secure Boot Type 1 publishing --------------------------------------------
