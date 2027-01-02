@@ -42,7 +42,6 @@ var visibleThemeCommands = []string{
 	"omarchy-restart-terminal",
 	"omarchy-theme-set-foot",
 	"omarchy-theme-set-tmux",
-	"omarchy-restart-btop",
 	"omarchy-restart-opencode",
 	"omarchy-restart-helix",
 	"omarchy-theme-set-hunk",

@@ -146,7 +146,7 @@ wait_for_detached_work() {
 }
 
 set_theme beta
-for command in omarchy-restart-terminal omarchy-theme-set-foot omarchy-theme-set-tmux omarchy-restart-btop omarchy-theme-set-cloud; do
+for command in omarchy-restart-terminal omarchy-theme-set-foot omarchy-theme-set-tmux omarchy-theme-set-cloud; do
   grep -qx "$command" "$log" || fail "$command retints before the switch returns, while the intro plays" "$(cat "$log")"
 done
 ! grep -qx 'omarchy-theme-set-gnome' "$log" || fail "other apps wait for the intro to finish its reveal"
@@ -160,6 +160,7 @@ touch "$test_tmp/release"
 wait_logged '^omarchy-hook$' "the theme-set hook runs after the other retints"
 wait_logged '^notify: .*omarchy-theme-set-vscode failed' "a failed detached retint is reported in a notification"
 wait_for_detached_work
+! grep -qx 'omarchy-restart-btop' "$log" || fail "switching themes must not force a btop config reload"
 grep -q 'Theme retint failed: omarchy-theme-set-vscode' "$home/.local/state/omarchy/theme-set.log" ||
   fail "a failed detached retint is named in the theme-set log"
 pass "terminals retint during an intro and the other apps follow without holding up the switch"

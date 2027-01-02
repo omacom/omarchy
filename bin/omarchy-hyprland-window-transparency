@@ -60,5 +60,4 @@ flock -u 9
 
 omarchy-restart-hyprctl
 omarchy-restart-terminal
-omarchy-theme-set-foot
-omarchy-restart-btop
+omarchy-theme-set-foot || true

@@ -41,7 +41,7 @@ run omarchy-hyprland-window-transparency glassy
 [[ $(run omarchy-hyprland-window-transparency) == "glassy" ]] || fail "glassy windows are reported"
 cmp -s "$ROOT/default/hypr/toggles/window-glassy.lua" "$toggles_dir/window-glassy.lua" || fail "glassy windows are loaded after the theme"
 grep -qx 'hyprctl reload' "$tmpdir/commands.log" || fail "new transparency reloads Hyprland"
-grep -q '^omarchy-restart-btop ' "$tmpdir/commands.log" || fail "new transparency reloads running btop windows"
+! grep -q '^omarchy-restart-btop ' "$tmpdir/commands.log" || fail "changing transparency must not force a btop config reload"
 ! grep -q '^omarchy-notification-send' "$tmpdir/commands.log" || fail "new transparency is shown, not announced"
 pass "glassy windows override the theme"
 
