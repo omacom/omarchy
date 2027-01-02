@@ -817,6 +817,37 @@ OMASNAP_OUT="$TMPDIR/omasnap" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
 [[ $(<"$TMPDIR/omasnap") == "--notify $TMPDIR/image.png" ]] || fail "clipboard open helper opens image entries in Omasnap"
 pass "clipboard open helper opens image entries in Omasnap"
 
+cat >"$TMPDIR/bin/systemd-run" <<'SH'
+#!/bin/bash
+while [[ $1 != "--" ]]; do shift; done
+shift
+exec "$@"
+SH
+cat >"$TMPDIR/bin/xdg-open" <<'SH'
+#!/bin/bash
+printf '%s\n' "$#" "$@" >"$OPENER_OUT"
+SH
+chmod +x "$TMPDIR/bin/systemd-run" "$TMPDIR/bin/xdg-open"
+
+open_file_entry() {
+  jq -n --arg uri "$1" '[{type:"text", text:$uri}]' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
+  OPENER_OUT="$TMPDIR/opener" EDITOR_PATH_OUT="$TMPDIR/editor-path" EDITOR_TEXT_OUT="$TMPDIR/editor-text" HOME="$TMPDIR/home" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-clipboard-open" --history-index 0
+}
+
+touch "$TMPDIR/My Clip.mp4"
+rm -f "$TMPDIR/editor-path" "$TMPDIR/editor-text"
+open_file_entry "file://$TMPDIR/My%20Clip.mp4"$'\n'
+
+[[ ! -e $TMPDIR/editor-path ]] || fail "clipboard open helper opens a copied file in its app" "editor got $(<"$TMPDIR/editor-path"): $(<"$TMPDIR/editor-text")"
+[[ $(<"$TMPDIR/opener") == "$(printf '1\n%s' "$TMPDIR/My Clip.mp4")" ]] || fail "clipboard open helper opens a copied file in its app" "$(<"$TMPDIR/opener")"
+pass "clipboard open helper opens a copied file in its app"
+
+bad_uri="file://$TMPDIR/My%20Clip.mp4%0"
+open_file_entry "$bad_uri"
+[[ -f $TMPDIR/editor-text && $(<"$TMPDIR/editor-text") == "$bad_uri" ]] || fail "an incomplete escape must not open a different file"
+pass "clipboard open leaves an incomplete escape as text"
+
 # History reads happen in a single jq call so a concurrent copy shifting array
 # indices between two reads cannot cause the wrong entry to be pasted or opened.
 cat >"$TMPDIR/bin/jq" <<'SH'

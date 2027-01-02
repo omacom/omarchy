@@ -51,8 +51,20 @@ open_image() {
 open_text() {
   local text="$1"
   local url=""
+  local path=""
   local open_dir=""
   local open_file=""
+  local file_uri='^[[:space:]]*file://(localhost)?(/([^[:cntrl:]]*[^[:space:]])?)[[:space:]]*$'
+  local invalid_escape='%([[:xdigit:]]?([^[:xdigit:]]|$)|00)'
+
+  # printf accepts a single hex digit, so even a stray %0 can truncate the path.
+  if [[ ! $text =~ $invalid_escape && $text =~ $file_uri ]]; then
+    path=${BASH_REMATCH[2]//\\/\\\\}
+    printf -v path '%b' "${path//%/\\x}"
+    if [[ -e $path ]]; then
+      exec setsid omarchy-launch-app -- xdg-open "$path"
+    fi
+  fi
 
   url=$(grep -Eom1 'https?://[^[:space:]"'\''<>]+' <<<"$text" || true)
   if [[ -z $url && $text =~ ^[[:space:]]*([[:alnum:]][[:alnum:].-]+\.[[:alpha:]]{2,})(/[^[:space:]]*)?[[:space:]]*$ ]]; then
