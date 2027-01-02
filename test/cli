@@ -1120,6 +1120,11 @@ assert_output_contains "a metadata-moved route dispatches" "$output" "fastgroup-
 output=$("$TMPDIR/omarchy" fastalias --help)
 assert_output_contains "help on an alias route still renders from the full table" "$output" "omarchy-zz-fastalias-target"
 
+single_record=$("$TMPDIR/omarchy" zz fastalias target --help --json | jq -S '.command')
+batch_record=$("$TMPDIR/omarchy" commands --all --json | jq -S '.commands[] | select(.binary == "omarchy-zz-fastalias-target")')
+[[ $single_record == "$batch_record" ]] || fail "single-file and batch metadata parsers produce identical records"
+pass "single-file and batch metadata parsers produce identical records"
+
 # The candidates-only path must agree with a full load on every edge of the
 # metadata parser: tabs in an alias count as spaces, and colliding routes are
 # won by whichever command the full load's glob registers first.

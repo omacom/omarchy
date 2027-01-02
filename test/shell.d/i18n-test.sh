@@ -265,19 +265,30 @@ for (const code of codes) {
 }
 JS
 
-# --- Plural rules and number formatting agree between shell and CLI ---
+# --- Plural rules and number formatting agree between shell, CLI, and Bash lib ---
 
-# Plural.js (shell) and plural.jq (omarchy-i18n) hold the same CLDR rules;
-# compare every language over every count a UI is likely to show, and the
-# number formatting the two sides share.
+# Plural.js (shell), plural.jq (omarchy-i18n), and default/lib/i18n.sh hold the
+# same CLDR rules; compare every language over every count a UI is likely to
+# show, and the number formatting shared between shell and CLI.
 require_command jq
 counts='[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,19,20,21,22,25,100,101,102,103,111,112,121,1000,1001,1000000,2000000]'
 codes_json=$(jq -c 'keys' "$ROOT/default/i18n/locales.json")
 jq_categories=$(jq -c -n -L "$ROOT/default/i18n" --argjson codes "$codes_json" --argjson counts "$counts" \
   'include "plural"; [$codes[] as $c | $counts[] as $n | plural_category($c; $n)]')
+bash_categories=$(
+  source "$ROOT/default/lib/i18n.sh"
+  mapfile -t _codes < <(jq -r '.[]' <<<"$codes_json")
+  mapfile -t _counts < <(jq -r '.[]' <<<"$counts")
+  for _c in "${_codes[@]}"; do
+    for _n in "${_counts[@]}"; do
+      _omarchy_i18n_plural_category "$_c" "$_n"
+      printf '%s\n' "$_OMARCHY_I18N_CAT"
+    done
+  done | jq -c -R -s 'split("\n")[:-1]'
+)
 jq_numbers=$(jq -c -n -L "$ROOT/default/i18n" --slurpfile registry "$ROOT/default/i18n/locales.json" \
   'include "plural"; [$registry[0] | to_entries[] | .value as $r | ("13.1", "2026", "-0.5") | localize_number($r.decimal; $r.zeroDigit)]')
-JQ_CATEGORIES=$jq_categories JQ_NUMBERS=$jq_numbers CODES=$codes_json COUNTS=$counts run_node_test <<'JS'
+JQ_CATEGORIES=$jq_categories BASH_CATEGORIES=$bash_categories JQ_NUMBERS=$jq_numbers CODES=$codes_json COUNTS=$counts run_node_test <<'JS'
 const fs = require('fs')
 const Plural = requireFromRoot('shell/Commons/Plural.js')
 const Numbers = requireFromRoot('shell/Commons/Numbers.js')
@@ -285,8 +296,9 @@ const codes = JSON.parse(process.env.CODES)
 const counts = JSON.parse(process.env.COUNTS)
 const shell = codes.flatMap((code) => counts.map((n) => Plural.category(code, n)))
 const cli = JSON.parse(process.env.JQ_CATEGORIES)
-const disagree = shell.map((c, i) => c === cli[i] ? null : `${codes[Math.floor(i / counts.length)]}:${counts[i % counts.length]} ${c}/${cli[i]}`).filter(Boolean)
-assert(disagree.length === 0, 'shell and CLI plural rules agree for every language', JSON.stringify(disagree.slice(0, 5)))
+const bash = JSON.parse(process.env.BASH_CATEGORIES)
+const disagree = shell.map((c, i) => (c === cli[i] && c === bash[i]) ? null : `${codes[Math.floor(i / counts.length)]}:${counts[i % counts.length]} ${c}/${cli[i]}/${bash[i]}`).filter(Boolean)
+assert(disagree.length === 0, 'shell, CLI, and Bash lib plural rules agree for every language', JSON.stringify(disagree.slice(0, 5)))
 
 assertEqual(['one', 'few', 'many'].map((_, i) => Plural.category('ru', [21, 22, 25][i])).join(), 'one,few,many', 'Russian counts take one, few, and many')
 assertEqual([0, 1, 2, 3, 11, 100].map((n) => Plural.category('ar', n)).join(), 'zero,one,two,few,many,other', 'Arabic counts take all six forms')
