@@ -280,6 +280,14 @@ Item {
     return true
   }
 
+  function rearmTouchId(password) {
+    var secret = String(password || "")
+    if (secret.length === 0) return
+    touchidRearmProc.password = secret
+    touchidRearmProc.stdinEnabled = true
+    if (!touchidRearmProc.running) touchidRearmProc.running = true
+  }
+
   function finishUnlock() {
     if (!root.currentlyLocked()) return
 
@@ -885,6 +893,7 @@ Item {
         return
       }
       if (result === PamResult.Success) {
+        root.rearmTouchId(root.pendingPassword)
         root.authenticatingPassword = false
         root.pendingPassword = ""
         root.finishUnlock()
@@ -1079,6 +1088,21 @@ Item {
       } else {
         root.videoPosterPath = exitCode === 0 ? String(posterOutput.text || "").trim() : ""
       }
+    }
+  }
+
+  // The password goes over stdin, never the environment, so other apps
+  // running as this user cannot read it from /proc/<pid>/environ. Systems
+  // without the re-arm socket drain stdin and do nothing.
+  Process {
+    id: touchidRearmProc
+    property string password: ""
+    command: ["bash", "-c", "if [[ -S /run/aurora-touchid-rearm.sock ]]; then exec sudo -n /usr/bin/omarchy-touchid-rearm; else cat >/dev/null; fi"]
+    stdinEnabled: false
+    onStarted: {
+      write(password)
+      password = ""
+      stdinEnabled = false
     }
   }
 

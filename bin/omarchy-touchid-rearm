@@ -1,0 +1,68 @@
+#!/bin/bash
+
+# omarchy:summary=Re-arm Touch ID after a successful lock-screen password
+# omarchy:hidden=true
+
+# The lock screen runs PAM as the session user, so pam_aurora_touchid cannot
+# reach the root-only re-arm socket. After a correct password this helper
+# talks to that socket as root. The service checks the password again.
+
+set -euo pipefail
+
+if (( EUID == 0 )); then
+  export PATH=/usr/local/bin:/usr/bin:/bin
+fi
+
+socket="${OMARCHY_TOUCHID_REARM_SOCKET:-/run/aurora-touchid-rearm.sock}"
+
+# Pair the re-arm with the desktop user, not with root: sudo sets USER=root,
+# so trust sudo's record of the calling user first, then an explicit
+# override, then the current identity.
+user="${SUDO_USER:-${OMARCHY_TOUCHID_REARM_USER:-}}"
+if [[ -z $user ]]; then
+  user="${USER:-$(id -un)}"
+fi
+# Never pair a password with an account that does not exist.
+id -u "$user" >/dev/null 2>&1 || exit 0
+
+if [[ ! -S $socket ]]; then
+  exit 0
+fi
+
+# The re-arm socket is root-only, so elevate for the connection. A socket the
+# session user can already write needs no elevation, which also keeps test
+# sudo shims from looping through sudo.
+if [[ ! -w $socket && $EUID != 0 ]]; then
+  # A shim can satisfy sudo without becoming root. Stop there rather than
+  # asking again.
+  if [[ ${OMARCHY_TOUCHID_REARM_SUDOED:-} == 1 ]]; then
+    exit 0
+  fi
+  OMARCHY_TOUCHID_REARM_SUDOED=1 exec sudo -n "$0"
+fi
+
+# The password travels on stdin, straight to the socket: never through argv
+# or the environment of a long-lived process. Run the client from a trusted
+# directory with an isolated Python that cannot import from the caller's
+# working directory or site directories.
+cd /
+exec /usr/bin/python3 -I -c '
+import socket
+import sys
+
+path, user = sys.argv[1], sys.argv[2]
+password = sys.stdin.read()
+if not password:
+    sys.exit(0)
+request = b"AURORA-REARM-1\n" + user.encode() + b"\0" + password.encode() + b"\0"
+request += b"service=omarchy-lock-password\0host=local\0"
+client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+client.settimeout(10)
+try:
+    client.connect(path)
+    client.sendall(request)
+    client.shutdown(socket.SHUT_WR)
+    client.recv(128)
+finally:
+    client.close()
+' "$socket" "$user"
