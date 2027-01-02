@@ -237,16 +237,7 @@ Panel {
   readonly property bool bandBusy: pendingBand !== ""
   // The DNS pills show a choice the moment it's made, and fall back if it fails.
   readonly property string dnsEffective: pendingDnsProvider !== "" ? pendingDnsProvider : dnsProvider
-  // A failed change used to clear the pending provider and leave the pill
-  // where it was, with the command's stderr discarded. The row under the
-  // pills says what exited non-zero. Detail can arrive before or after exit.
-  property bool dnsChangeFailed: false
-  property string dnsFailureDetail: ""
-  property string dnsFailureProvider: ""
-  property string actionProcKind: ""
-  readonly property string dnsFailureText: dnsChangeFailed
-    ? Model.dnsFailureMessage(dnsFailureDetail, dnsFailureProvider, Commons.I18n.t)
-    : ""
+  property var dnsFailure: null
   // The speed test needs an interface to test, so its hero action only
   // appears once there is one.
   readonly property bool canRunSpeedTest: !!info.iface
@@ -420,8 +411,7 @@ Panel {
   // what makes the SUPER+CTRL+W keybind land here with navigation ready.
   onOpenedChanged: {
     if (opened) {
-      dnsChangeFailed = false
-      dnsFailureDetail = ""
+      dnsFailure = null
       refresh(!(wifiDevice && wifiDevice.scannerEnabled))
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
@@ -947,7 +937,6 @@ Panel {
     if (!band || actionProc.running) return
 
     root.pendingBand = band
-    root.actionProcKind = "band"
     actionProc.command = ["omarchy-network-wifi", "band", band]
     actionProc.running = true
   }
@@ -986,13 +975,9 @@ Panel {
     }
 
     // The panel stays open, so the choice can be seen taking hold and another
-    // tried without reopening it. Clear the previous failure first: a late
-    // stderr from that run must not satisfy the new attempt.
-    root.dnsChangeFailed = false
-    root.dnsFailureDetail = ""
-    root.dnsFailureProvider = provider
+    // tried without reopening it.
+    root.dnsFailure = null
     root.pendingDnsProvider = provider
-    root.actionProcKind = "dns"
     actionProc.command = ["bash", "-c", root.dnsCommand(provider)]
     actionProc.running = true
   }
@@ -1373,29 +1358,11 @@ Panel {
   Process {
     id: actionProc
     stdout: StdioCollector { id: actionStdout; waitForEnd: true }
-    stderr: StdioCollector {
-      id: actionStderr
-      waitForEnd: true
-      // Exit and stream-finished have no guaranteed order. A band change
-      // shares this process, so ignore anything that is not the DNS attempt.
-      // pendingDnsProvider is already clear by the time a late stderr arrives,
-      // and dnsChangeFailed is what still wants that text.
-      onStreamFinished: {
-        if (root.actionProcKind !== "dns") return
-        if (root.pendingDnsProvider === "" && !root.dnsChangeFailed) return
-        root.dnsFailureDetail = String(text || "")
-      }
-    }
+    stderr: StdioCollector { id: actionStderr; waitForEnd: true }
     onExited: function(exitCode) {
       if (root.pendingDnsProvider !== "") {
-        if (exitCode === 0) {
-          root.dnsProvider = root.pendingDnsProvider
-          root.dnsChangeFailed = false
-          root.dnsFailureDetail = ""
-        } else {
-          if (root.dnsFailureDetail === "") root.dnsFailureDetail = String(actionStderr.text || "")
-          root.dnsChangeFailed = true
-        }
+        if (exitCode === 0) root.dnsProvider = root.pendingDnsProvider
+        else root.dnsFailure = { provider: root.pendingDnsProvider, detail: actionStderr.text }
         root.pendingDnsProvider = ""
       }
       if (root.pendingBand !== "") {
@@ -2052,7 +2019,9 @@ Panel {
           visible: text !== ""
           wrapMode: Text.WordWrap
           textFormat: Text.PlainText
-          text: root.dnsFailureText
+          text: root.dnsFailure
+            ? Model.dnsFailureMessage(root.dnsFailure.detail, root.dnsFailure.provider, Commons.I18n.t)
+            : ""
           color: root.bar.urgent
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
