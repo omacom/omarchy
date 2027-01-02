@@ -31,6 +31,7 @@ setup_chromium() {
   local conf status=0
 
   for conf in ~/.config/chromium-flags.conf ~/.config/chrome-flags.conf; do
+    # Chromium extension repair sets this to leave Chrome's flags untouched.
     [[ ${OMARCHY_CHROMIUM_ONLY:-} == "1" && $conf == */chrome-flags.conf ]] && continue
     [[ -f $conf ]] || continue
     if ! chromium_args "$conf" | grep -E -- '(^|[[:space:]])--use-angle=' >/dev/null; then
