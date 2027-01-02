@@ -190,7 +190,8 @@ class LiveCameraRelay:
                         y_size = self.width * self.height
                         uv_size = y_size // 2
                         if info.size == y_size + uv_size:
-                            raw = info.data
+                            # gst-python exposes a memoryview, while plain GI returns bytes.
+                            raw = bytes(info.data)
                             if self.pipe_fmt == "NV12":
                                 uv = bytearray(raw[y_size:])
                                 uv[0::2] = uv[0::2].translate(u_lut)
