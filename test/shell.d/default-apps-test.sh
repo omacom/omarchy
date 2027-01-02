@@ -614,3 +614,14 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 cmp -s "$vdec_chromium_conf" "$test_tmp/unreadable-flags" || fail "unreadable flags must stay unchanged"
 grep -Fq AcceleratedVideoDecoder "$vdec_chrome_conf" || fail "Chrome still gets video decode"
 pass "Snapdragon camera and video setup skip unreadable flags and configure the other browser"
+
+(
+  export HOME="$test_tmp/install-home" PATH="$test_tmp/install-bin:$PATH"
+  mkdir -p "$HOME/.config" "$test_tmp/install-bin"
+  ln -s /usr/bin/true "$test_tmp/install-bin/omarchy-pkg-add-curated"
+  echo foot.desktop >"$HOME/.config/xdg-terminals.list"
+  ln -s /usr/bin/false "$test_tmp/install-bin/cp"
+  "$ROOT/bin/omarchy-install-terminal" kitty && fail "terminal config copy failure propagates"
+  [[ $(<"$HOME/.config/xdg-terminals.list") == "foot.desktop" ]] || fail "failed install keeps the preferred terminal"
+)
+pass "failed terminal installation keeps the preferred terminal"

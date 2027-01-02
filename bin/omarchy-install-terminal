@@ -22,6 +22,8 @@ kitty) desktop_id="kitty.desktop" ;;
   ;;
 esac
 
+set -e
+
 echo "Installing $package..."
 
 # Install package
