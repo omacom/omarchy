@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Io
 import Quickshell.Services.Pipewire
 import qs.Ui
 import qs.Commons
@@ -20,6 +21,15 @@ Panel {
   // The actual Bluetooth sequencing lives in bin/omarchy-bluetooth;
   // this map only keeps the panel responsive while BlueZ catches up.
   property var pendingActions: ({})
+
+  // A temporary LE connection can clear the row while the command is still
+  // retrying. Every monitor shares the adapter and must wait for the command.
+  property int activeConnections: 0
+  readonly property bool connectingPending: {
+    if (activeConnections > 0) return true
+    var peers = bar && typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : []
+    return peers.some(peer => peer && peer.activeConnections > 0)
+  }
 
   readonly property var adapter: Bluetooth.defaultAdapter
 
@@ -115,8 +125,10 @@ Panel {
     return devicesForSection(section).length
   }
 
+  readonly property bool showDiscovered: !!(adapter && (adapter.discovering || (adapter.enabled && connectingPending)))
+
   readonly property var visibleSections: {
-    return Model.visibleSections(deviceGroups, adapter && adapter.discovering)
+    return Model.visibleSections(deviceGroups, showDiscovered)
   }
 
   function devicesForSection(section) {
@@ -131,7 +143,7 @@ Panel {
     var rows = []
     for (var k = 0; k < knownDevices.length; k++)
       rows.push({ dev: Model.deviceRow(knownDevices[k]), section: "known", indexInSection: k })
-    if (adapter && adapter.discovering)
+    if (showDiscovered)
       for (var d = 0; d < discoveredRows.length; d++)
         rows.push({ dev: discoveredRows[d], section: "discovered", indexInSection: d })
     return rows
@@ -274,16 +286,24 @@ Panel {
     return ["omarchy-bluetooth", action, "--", address]
   }
 
-  function runDeviceAction(device, action, pending) {
-    if (!device || !device.address) return
-    setPendingAction(device.address, pending)
-    Quickshell.execDetached(deviceCommand(action, device.address))
+  Component {
+    id: connection
+    Process {
+      onRunningChanged: {
+        if (!running) {
+          root.activeConnections--
+          destroy()
+        }
+      }
+    }
   }
 
   function connectDevice(device) {
-    if (!device || device.connected) return
-    if (device.paired || device.bonded || device.trusted) runDeviceAction(device, "connect", "connecting")
-    else runDeviceAction(device, "pair", "connecting")
+    if (!device || !device.address || device.connected) return
+    var action = device.paired || device.bonded || device.trusted ? "connect" : "pair"
+    setPendingAction(device.address, "connecting")
+    activeConnections++
+    connection.createObject(root, { command: deviceCommand(action, device.address), running: true })
   }
 
   function disconnectDevice(device) {
@@ -298,7 +318,8 @@ Panel {
 
   function forgetDevice(device) {
     if (!device || !device.address) return
-    runDeviceAction(device, "forget", "forgetting")
+    setPendingAction(device.address, "forgetting")
+    Quickshell.execDetached(deviceCommand("forget", device.address))
   }
 
   function syncPendingActions() {
@@ -430,7 +451,7 @@ Panel {
       // Adopt a discovery session that is already running — a popout handoff
       // from another monitor, or one leaked by an instance that could not
       // finish its own stop — so this close settles it either way.
-      if (adapter !== null && adapter.discovering) owesDiscoveryStop = true
+      if (adapter !== null && adapter.discovering && !connectingPending) owesDiscoveryStop = true
       expandedDiscoveryGroups = ({})
       lastPointerPosition = Qt.point(-1, -1)
       selectCursor(visibleSections[0] || "header", 0, false)
@@ -489,15 +510,19 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  // BlueZ rejects StartDiscovery while the adapter is still powering up, and
-  // discovery can also time out on its own. While the panel is open, keep
-  // nudging it back on so an enabled adapter is always scanning.
+  // BlueZ merges our unfiltered scan with the command's Classic inquiry.
+  onConnectingPendingChanged: {
+    if (connectingPending && owesDiscoveryStop && adapter !== null && adapter.discovering)
+      adapter.discovering = false
+  }
+
+  // BlueZ rejects StartDiscovery during power-up and can time out later.
   Timer {
     id: discoveryRetry
     interval: 1000
     repeat: true
     triggeredOnStart: true
-    running: root.opened && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
+    running: root.opened && !root.connectingPending && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
     onTriggered: {
       root.owesDiscoveryStop = true
       root.adapter.discovering = true
@@ -523,13 +548,13 @@ Panel {
     interval: 1000
     repeat: true
     property int attempts: 0
-    running: !root.opened && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
+    running: (!root.opened || root.connectingPending) && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
     onRunningChanged: if (running) attempts = 0
     onTriggered: {
       // The scan now serves the open panel, so the debt moves with it — B may
       // have opened before BlueZ confirmed A's start, in which case B's own
       // open-time adoption saw nothing to adopt.
-      var sibling = root.openSibling()
+      var sibling = !root.connectingPending ? root.openSibling() : null
       if (sibling) {
         sibling.owesDiscoveryStop = true
         root.owesDiscoveryStop = false
@@ -549,6 +574,7 @@ Panel {
     target: root.adapter
     function onDiscoveringChanged() {
       if (!root.adapter.discovering) root.owesDiscoveryStop = false
+      else if (root.connectingPending && root.owesDiscoveryStop) root.adapter.discovering = false
     }
   }
 

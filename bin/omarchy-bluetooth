@@ -20,6 +20,7 @@
 import json
 import os
 import re
+import select
 import subprocess
 import sys
 import time
@@ -45,6 +46,14 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 SYSTEMCTL = "/usr/bin/systemctl"
+FAST_PAIR_UUID = "0000fe2c-0000-1000-8000-00805f9b34fb"
+CLASSIC_AUDIO_UUIDS = frozenset({
+    "0000110b-0000-1000-8000-00805f9b34fb",  # Audio Sink
+    "00001108-0000-1000-8000-00805f9b34fb",  # Headset
+    "0000111e-0000-1000-8000-00805f9b34fb",  # Handsfree
+    "0000110d-0000-1000-8000-00805f9b34fb",  # Advanced Audio Distribution
+})
+BREDR_KEY_MISSING_ERROR = "br-connection-key-missing"
 
 
 class UsageError(Exception):
@@ -248,12 +257,7 @@ def wait_powered_off() -> None:
         time.sleep(0.15)
 
 
-def read_device_info(address: str, fallback_name: str = "") -> dict | None:
-    addr = normalize_mac(address)
-    proc = bt_cmd(["info", addr], timeout=5)
-    text = strip_ansi(proc.stdout)
-    if proc.returncode != 0 or f"Device {addr} not available" in text:
-        return None
+def parse_device_info(addr: str, text: str, fallback_name: str = "") -> tuple[dict, dict]:
     info = {
         "address": addr,
         "name": "",
@@ -269,6 +273,11 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
         "battery": None,
         "profiles": [],
     }
+    transport = {
+        "uuids": set(),
+        "has_class": False,
+        "bredr_connected": None,
+    }
     for line in text.splitlines():
         s = line.strip()
         if ":" not in s:
@@ -282,6 +291,8 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
             info["alias"] = v
         elif k == "Icon":
             info["icon"] = v
+        elif k == "Class":
+            transport["has_class"] = True
         elif k == "Paired":
             info["paired"] = v.lower() == "yes"
         elif k == "Bonded":
@@ -292,11 +303,21 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
             info["blocked"] = v.lower() == "yes"
         elif k == "Connected":
             info["connected"] = v.lower() == "yes"
+        elif k == "BREDR.Connected":
+            transport["bredr_connected"] = v.lower() == "yes"
         elif k == "RSSI":
             info["rssi"] = parse_paren_int(v)
         elif k == "Battery Percentage":
             info["battery"] = parse_paren_int(v)
         elif k == "UUID":
+            m_uuid = re.search(
+                r"\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\)\s*$",
+                v,
+            )
+            if m_uuid:
+                transport["uuids"].add(m_uuid.group(1).lower())
+            elif UUID_RE.match(v):
+                transport["uuids"].add(v.lower())
             prof = re.sub(r"\s*\([0-9a-fA-F-]+\)\s*$", "", v).strip()
             if prof and prof not in info["profiles"]:
                 info["profiles"].append(prof)
@@ -305,7 +326,128 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
     if not info["alias"]:
         info["alias"] = info["name"] or fallback_name or addr
     info["label"] = info["name"] or info["alias"] or addr
+    return info, transport
+
+
+def read_device_details(address: str, fallback_name: str = "") -> tuple[dict | None, dict | None]:
+    addr = normalize_mac(address)
+    proc = bt_cmd(["info", addr], timeout=5)
+    text = strip_ansi(proc.stdout)
+    if proc.returncode != 0 or f"Device {addr} not available" in text:
+        return None, None
+    return parse_device_info(addr, text, fallback_name=fallback_name)
+
+
+def read_device_info(address: str, fallback_name: str = "") -> dict | None:
+    info, _ = read_device_details(address, fallback_name=fallback_name)
     return info
+
+
+def has_classic_audio(transport: dict | None) -> bool:
+    return bool(transport and (transport["uuids"] & CLASSIC_AUDIO_UUIDS))
+
+
+def needs_bredr_pair(transport: dict | None) -> bool:
+    return bool(
+        transport
+        and FAST_PAIR_UUID in transport["uuids"]
+        and not has_classic_audio(transport)
+        and not transport["bredr_connected"]
+    )
+
+
+def has_bredr(transport: dict | None) -> bool:
+    return bool(transport and (
+        transport["has_class"] or transport["bredr_connected"] or has_classic_audio(transport)
+    ))
+
+
+def bredr_scan_seconds() -> float:
+    # Non-simultaneous controllers (e.g. hci_bcm4377) scan LE for 5.12 s before
+    # BR/EDR inquiry when another BlueZ client holds an unfiltered scan; early
+    # exit in discover_bredr() keeps the fast case fast.
+    try:
+        wait_s = float(os.environ.get("OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS", "12"))
+    except ValueError:
+        wait_s = 12.0
+    return max(0.0, wait_s)
+
+
+def discover_bredr(addr: str) -> bool:
+    """Discover a device over Bluetooth Classic (BR/EDR) in one bluetoothctl session."""
+    scan_s = bredr_scan_seconds()
+    proc = subprocess.Popen(
+        ["bluetoothctl"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env=c_env(),
+    )
+    try:
+        # BlueZ clears the transport filter on `scan on`.
+        proc.stdin.write(b"scan bredr\n")
+        proc.stdin.flush()
+        deadline = time.monotonic() + scan_s
+        next_poll = time.monotonic() + 0.05
+        output = b""
+        while True:
+            wait = max(0, min(next_poll, deadline) - time.monotonic())
+            if select.select([proc.stdout], [], [], wait)[0]:
+                chunk = os.read(proc.stdout.fileno(), 4096)
+                if not chunk:
+                    return False
+                output = output[-64:] + chunk
+                if b"Failed to start discovery" in output:
+                    return False
+                if b"Discovery started" in output:
+                    next_poll = 0
+                    output = b""
+            if time.monotonic() >= min(next_poll, deadline):
+                _, transport = read_device_details(addr)
+                if has_bredr(transport):
+                    return True
+                if time.monotonic() >= deadline:
+                    return False
+                next_poll = time.monotonic() + 0.25
+    except BrokenPipeError:
+        return False
+    finally:
+        try:
+            proc.communicate(b"scan off\nquit\n", timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+
+
+def run_pair_trust_connect(addr: str, label: str, *, already_paired: bool = False) -> tuple[dict, dict | None]:
+    if not already_paired:
+        bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
+        after_pair = read_device_info(addr)
+        if not after_pair or not after_pair["paired"]:
+            raise RuntimeError(f"timed out pairing with {label} ({addr})")
+    bt_cmd(["trust", addr], timeout=10, check=True)
+    bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
+    updated, updated_transport = read_device_details(addr)
+    if not updated or not updated["connected"]:
+        raise RuntimeError(f"timed out connecting to {label} ({addr})")
+    return updated, updated_transport
+
+
+def pair_over_bredr(addr: str, label: str) -> dict:
+    # Retry once if a concurrent unfiltered scan delivers a fresher LE advert
+    # before `pair`, causing BlueZ's select_conn_bearer() to land on LE again.
+    for _ in range(2):
+        bt_cmd(["--timeout", "10", "disconnect", addr], timeout=15)
+        bt_cmd(["--timeout", "10", "remove", addr], timeout=15, check=True)
+        if not discover_bredr(addr):
+            raise RuntimeError(
+                f"failed to discover {label} ({addr}) over Bluetooth Classic (BR/EDR); "
+                "ensure the device is in pairing mode and try again"
+            )
+        updated, transport = run_pair_trust_connect(addr, label)
+        if not needs_bredr_pair(transport):
+            return updated
+    raise RuntimeError(f"{label} ({addr}) still has no Bluetooth Classic audio after pairing")
 
 
 def list_devices(
@@ -585,16 +727,33 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
 
     if action == "pair":
         ensure_powered()
-        if not dev["paired"]:
-            bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
-            after_pair = read_device_info(addr)
-            if not after_pair or not after_pair["paired"]:
-                raise RuntimeError(f"timed out pairing with {label} ({addr})")
-        bt_cmd(["trust", addr], timeout=10, check=True)
-        bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
-        updated = read_device_info(addr)
-        if not updated or not updated["connected"]:
-            raise RuntimeError(f"timed out connecting to {label} ({addr})")
+        _, transport = read_device_details(addr) if known_in_bluez else (None, None)
+
+        attempted = not dev["paired"] and needs_bredr_pair(transport)
+        discovered = attempted and discover_bredr(addr)
+
+        try:
+            updated, updated_transport = run_pair_trust_connect(
+                addr, label, already_paired=dev["paired"]
+            )
+        except RuntimeError as exc:
+            if BREDR_KEY_MISSING_ERROR not in str(exc).lower():
+                raise
+            # A cached record cannot tell us the device is available to re-pair.
+            if dev["paired"] and (not needs_bredr_pair(transport) or has_bredr(transport)):
+                raise
+            if not discovered and not discover_bredr(addr):
+                raise
+            updated = pair_over_bredr(addr, label)
+        else:
+            if needs_bredr_pair(updated_transport):
+                if not attempted and not has_bredr(updated_transport):
+                    discovered = discover_bredr(addr)
+                if discovered:
+                    updated = pair_over_bredr(addr, label)
+                elif has_bredr(updated_transport):
+                    raise RuntimeError(f"{label} ({addr}) connected without Bluetooth Classic audio")
+
         if as_json:
             print(json.dumps(updated))
         return 0
