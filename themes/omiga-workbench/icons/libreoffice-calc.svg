@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>LibreOffice Calc</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M1 1h16v2h-16zM0 2h1v13h-1zM17 2h1v13h-1zM1 3h1v13h-1zM16 3h1v13h-1zM2 5h14v1h-14zM2 6h3v10h-3zM9 6h1v10h-1zM5 8h4v1h-4zM10 8h6v1h-6zM5 11h4v1h-4zM10 11h6v1h-6zM5 14h4v2h-4zM10 14h6v2h-6z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M2 3h14v2h-14z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M5 6h4v2h-4zM10 6h6v2h-6zM10 9h6v2h-6zM5 12h4v2h-4zM10 12h6v2h-6z"/>
+  <path fill="#0055aa" stroke="#0055aa" stroke-width=".06" d="M5 9h4v2h-4z"/>
+</svg>
