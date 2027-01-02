@@ -96,13 +96,24 @@ def run_server(sock_path, uid, parent, idle_timeout):
   if not parent_alive(parent):
     raise SystemExit("Error: the Omarchy privilege helper has no live caller.")
 
-  # When running as root, verify this script itself is root-owned and not a
-  # symlink, so a user-writable checkout cannot inject code into the broker.
+  # When running as root, verify this script and every directory up to / are
+  # root-owned, not symlinks, and writable by nobody else, so a user-writable
+  # checkout cannot inject code into the broker. Walk the path with lstat
+  # instead of realpath, which would resolve away a symlinked component. These
+  # are the trust rules of docs/lifecycle-dispatch.md.
   if os.geteuid() == 0:
-    self_path = os.path.realpath(__file__)
-    st = os.lstat(self_path)
-    if st.st_uid != 0 or stat.S_ISLNK(st.st_mode):
-      raise SystemExit("Error: refusing to run as root from a non-root-owned helper.")
+    current = "/"
+    parts = [part for part in os.path.abspath(__file__).split("/") if part]
+    for part in parts:
+      current = os.path.join(current, part)
+      try:
+        st = os.lstat(current)
+      except OSError:
+        raise SystemExit("Error: refusing to run as root from an unreadable helper path.")
+      if stat.S_ISLNK(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o022:
+        raise SystemExit("Error: refusing to run as root from a non-root-owned helper path.")
+    if not parts or not stat.S_ISREG(st.st_mode):
+      raise SystemExit("Error: refusing to run as root from a non-regular helper file.")
 
   sock_dir = os.path.dirname(sock_path)
   temporary = sock_path + ".starting"

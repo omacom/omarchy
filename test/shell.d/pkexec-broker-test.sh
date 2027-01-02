@@ -22,6 +22,13 @@ chmod 0700 "$runtime"
 cat >"$stub_bin/pkexec" <<'STUB'
 #!/bin/bash
 printf 'pkexec %s\n' "$*" >>"$PKEXEC_LOG"
+# Unprivileged stub: the wrapper passes the fixed packaged helper path, which
+# is not writable here, so run the checkout copy instead. The log line above
+# records the command the wrapper actually chose.
+if [[ ${1:-} == /usr/bin/python3 && ${2:-} == /usr/share/omarchy/default/py/update-privilege.py ]]; then
+  shift 2
+  exec /usr/bin/python3 "$OMARCHY_PKEXEC_HELPER" "$@"
+fi
 exec "$@"
 STUB
 cat >"$stub_bin/omarchy-shell" <<'STUB'
@@ -37,7 +44,9 @@ export XDG_SESSION_ID="test-session"
 export OMARCHY_PKEXEC_SESSION_BROKER=1
 export OMARCHY_PKEXEC_SOCKET_DIR="$socket_dir"
 export OMARCHY_PKEXEC_HELPER="$ROOT/default/py/update-privilege.py"
-export OMARCHY_PKEXEC_ROOT_HELPER="$ROOT/default/py/update-privilege.py"
+# The root broker path is fixed in the wrapper; a caller-set override must not
+# change what pkexec runs as root.
+export OMARCHY_PKEXEC_ROOT_HELPER="$scratch/evil-helper.py"
 export PATH="$stub_bin:$PATH"
 
 socket="$socket_dir/$(id -u)-test-session.sock"
@@ -45,8 +54,11 @@ socket="$socket_dir/$(id -u)-test-session.sock"
 out=$("$ROOT/bin/omarchy-pkexec" printf 'first') || fail "the first privileged command succeeds"
 [[ $out == "first" ]] || fail "the first privileged command returns its output" "$out"
 [[ $(wc -l <"$PKEXEC_LOG") == 1 ]] || fail "the first command starts one privileged helper" "$(cat "$PKEXEC_LOG")"
-grep -q "^pkexec /usr/bin/python3 $ROOT/default/py/update-privilege.py --serve " "$PKEXEC_LOG" ||
-  fail "the helper starts through pkexec with the user socket" "$(cat "$PKEXEC_LOG")"
+grep -q "^pkexec /usr/bin/python3 /usr/share/omarchy/default/py/update-privilege.py --serve " "$PKEXEC_LOG" ||
+  fail "the helper starts through pkexec from the fixed packaged path" "$(cat "$PKEXEC_LOG")"
+if grep -q "evil-helper" "$PKEXEC_LOG"; then
+  fail "a caller-set root helper override changes what runs as root" "$(cat "$PKEXEC_LOG")"
+fi
 
 /usr/bin/python3 "$ROOT/default/py/update-privilege.py" --probe --socket "$socket" || fail "the helper socket is ready"
 
