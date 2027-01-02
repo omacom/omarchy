@@ -1,18 +1,37 @@
 #!/bin/bash
 
 # omarchy:summary=Install a packaged app, following it in a notification
-# omarchy:args=<display-name> <packages>
+# omarchy:args=[--list]|<display-name> <packages>
 # omarchy:examples=omarchy install app 'LM Studio' lmstudio-bin
 
-name="${1-}"
-packages="${2-}"
+if [[ ${1:-} == "--list" ]]; then
+  catalog="${OMARCHY_PATH:-/usr/share/omarchy}/default/omarchy/app-catalog"
+  [[ -r $catalog ]] || {
+    echo "No app catalog found at $catalog." >&2
+    exit 1
+  }
+  while IFS= read -r pkg; do
+    [[ -n $pkg && $pkg != "#"* ]] || continue
+    current=""
+    is_disabled=""
+    if omarchy-pkg-present "$pkg"; then
+      current=$pkg
+      is_disabled=true
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$pkg" "$pkg" "$current" "install app $pkg" "$is_disabled" "" "" ""
+  done < "$catalog"
+else
+  name="${1-}"
+  packages="${2-}"
 
-if [[ -z $name || -z $packages ]]; then
-  echo "Usage: omarchy-install-app <display-name> <packages>" >&2
-  exit 1
+  if [[ -z $name || -z $packages ]]; then
+    echo "Usage: omarchy-install-app <display-name> <packages>" >&2
+    exit 1
+  fi
+
+  # -d '' reads past newlines and always ends at EOF.
+  read -r -d '' -a package_list <<<"$packages" || true
+
+  exec omarchy-install-progress -- "$name" omarchy-pkg-add-curated "${package_list[@]}"
 fi
-
-# -d '' reads past newlines and always ends at EOF.
-read -r -d '' -a package_list <<<"$packages" || true
-
-exec omarchy-install-progress -- "$name" omarchy-pkg-add-curated "${package_list[@]}"
