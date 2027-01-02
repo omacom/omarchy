@@ -1,0 +1,6 @@
+# Tune safe kernel and device power-saving knobs when switching between AC and
+# battery power. Invokes auto so multi-port USB-C supplies and desktops evaluate
+# all power supplies together rather than trusting a single event.
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB|USB_*|Wireless", \
+  TEST=="/usr/bin/omarchy-power-battery-tune", \
+  RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-power-battery-tune auto"
