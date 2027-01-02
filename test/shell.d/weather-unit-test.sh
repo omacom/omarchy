@@ -117,6 +117,23 @@ if weather_location --set "" "34.02577,-118.7804" 2>/dev/null; then
 fi
 pass "weather location rejects an empty name even when coordinates follow"
 
+! weather_location --set "   " || fail "a blank place cannot replace a pin"
+! weather_location --set $'\u00a0\u202f' || fail "nonbreaking spaces cannot replace a pin"
+! weather_location --clear Amsterdam || fail "unexpected arguments cannot clear a pin"
+! weather_location "" || fail "an empty argument cannot look up a pin"
+! weather_location "" extra || fail "an empty argument cannot hide extra arguments"
+[[ $(weather_location) == "Amsterdam" ]] || fail "bad requests preserve the previous pin"
+
+(
+  curl() { printf '%s\n' "$response"; }
+  export -f curl
+  weather_location --clear
+  response='{"name":true}' weather_location && fail "a boolean is not a detected city"
+  response='{"name":"Rome"}{"name":"Oslo"}' weather_location && fail "two replies cannot form one place"
+  [[ $(response='{"name":"Rome"}' weather_location) == "Rome" ]] || fail "one valid city is returned"
+)
+pass "weather location keeps a valid pin and accepts one detected city"
+
 for help_arg in -h --help; do
   status=0
   weather_location "$help_arg" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?

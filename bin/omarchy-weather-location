@@ -21,17 +21,23 @@ COORDS_PATTERN='^(-?[0-9]+(\.[0-9]+)?),(-?[0-9]+(\.[0-9]+)?)$'
 COUNTRY_PATTERN='^[A-Z]{2}$'
 USAGE="Usage: omarchy-weather-location [--set <name> [lat,lon] [--country <code>]|--clear]"
 
+# Only one place can be pinned or returned by auto-detection.
+location_name() {
+  jq -rs 'select(length == 1) | .[0].name | strings | select(test("\\S"))' 2>/dev/null
+}
+
 case "${1:-}" in
 "")
+  (( $# == 0 )) || { echo "$USAGE" >&2; exit 1; }
   name=""
-  [[ -f $LOC_FILE ]] && name=$(jq -r '.name // "" | if type == "string" then . else "" end' "$LOC_FILE" 2>/dev/null)
+  [[ -f $LOC_FILE ]] && name=$(location_name <"$LOC_FILE")
   if [[ -z $name ]]; then
-    name=$(curl -fsS --max-time 4 https://geo.omarchy.org/ 2>/dev/null | jq -r '.name // empty' 2>/dev/null)
+    name=$(curl -fsS --max-time 4 https://geo.omarchy.org/ 2>/dev/null | location_name)
   fi
-  [[ -n $name ]] && echo "$name"
+  [[ -n $name ]] && printf '%s\n' "$name"
   ;;
 --set)
-  [[ -n ${2:-} && ${2} != --* ]] || { echo "$USAGE" >&2; exit 1; }
+  [[ -n ${2:-} && $2 != --* ]] && jq -en --arg name "$2" '$name | test("\\S")' >/dev/null || { echo "$USAGE" >&2; exit 1; }
   name=$2
   shift 2
   coords=""
@@ -71,6 +77,7 @@ case "${1:-}" in
   echo "$location" >"$LOC_FILE"
   ;;
 --clear)
+  (( $# == 1 )) || { echo "$USAGE" >&2; exit 1; }
   rm -f "$LOC_FILE"
   ;;
 -h|--help)
