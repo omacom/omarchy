@@ -427,9 +427,16 @@
     if (logNearBottom) log.scrollTop = log.scrollHeight;
   }
 
+  let draftChat;
   function renderChat({ preserveScroll = false } = {}) {
     if (!activeItem) return;
     const chat = chatOf(activeItem);
+    if (studio.showing() && draftChat !== chat) {
+      if (draftChat) draftChat.draft = promptInput.value;
+      draftChat = chat;
+      promptInput.value = chat.draft || '';
+      resizePrompt();
+    }
     const log = $('chat-log');
     const prevScroll = log.scrollTop;
     const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
@@ -712,9 +719,18 @@
   });
   $('btn-stop').addEventListener('click', stopAgent);
   $('btn-reset-chat').addEventListener('click', async () => {
-    if (!activeItem) return;
-    await api('POST', '/api/vibe/reset', target(activeItem)).catch(() => {});
-    chats.set(activeItem, { messages: [], queue: [], running: false, currentTurn: null });
+    const key = activeItem;
+    if (!key) return;
+    const chat = chatOf(key);
+    try {
+      await api('POST', '/api/vibe/reset', target(key));
+    } catch (err) {
+      if (studio.showing() && chats.get(activeItem) === chat) showToast(`Could not reset chat: ${err.message}. Try again.`);
+      return;
+    }
+    if (chats.get(key) !== chat) return;
+    chats.delete(key);
+    if (activeItem !== key) return;
     renderChat();
     renderQueue();
   });
@@ -762,10 +778,11 @@
     if (!AGENTS.length) refreshAgents();
   });
   const promptInput = $('prompt-input');
-  promptInput.addEventListener('input', () => {
+  function resizePrompt() {
     promptInput.style.height = 'auto';
     promptInput.style.height = Math.min(140, promptInput.scrollHeight) + 'px';
-  });
+  }
+  promptInput.addEventListener('input', resizePrompt);
   promptInput.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();

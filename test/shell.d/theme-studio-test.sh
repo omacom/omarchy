@@ -76,6 +76,21 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 
 const [, , root, themes, candidates] = process.argv;
+
+// Run the shared deck with a single prompt field, as both Studios do.
+const deck = fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf8');
+const field = Object.assign(new EventTarget(), { value: '', style: {} });
+const doc = { getElementById: id => id === 'prompt-input' ? field : new EventTarget() };
+const openChat = new Function('BOOT', 'studio', 'document', 'window', 'setInterval', 'matchMedia',
+  deck + '\nreturn key => { activeItem = key; renderChat(); };'
+)({ token: 'test' }, { showing: () => true }, doc, new EventTarget(), () => {}, () => ({}));
+openChat('tea-house');
+field.value = 'Keep the dark background';
+openChat('__new__');
+assert.equal(field.value, '', 'a new theme starts with an empty prompt');
+openChat('tea-house');
+assert.equal(field.value, 'Keep the dark background', 'returning restores the unsent prompt');
+
 const theme = path.join(themes, 'tea-house');
 const server = spawn(process.execPath, [path.join(root, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'], {
   stdio: ['ignore', 'pipe', 'inherit'],
