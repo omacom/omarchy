@@ -19,6 +19,7 @@ import textwrap
 import urllib.error
 import urllib.parse
 import urllib.request
+from bisect import bisect_left, bisect_right
 from pathlib import Path
 
 RATE = 16000
@@ -51,9 +52,14 @@ def chunks(duration: float, pauses: list[tuple[float, float]], wanted: float) ->
   cuts = [(start + end) / 2 for start, end in pauses]
   result, start = [], 0.0
   while duration - start > wanted:
-    near = [cut for cut in cuts if start < cut <= start + wanted]
-    later = [cut for cut in cuts if start + wanted < cut <= start + LIMIT_SECONDS]
-    end = near[-1] if near else later[0] if later else start + LIMIT_SECONDS
+    # Pauses arrive in time order. Prefer the last cut in range, otherwise the first one after it.
+    after = bisect_right(cuts, start + wanted)
+    if after and cuts[after - 1] > start:
+      end = cuts[after - 1]
+    else:
+      end = start + LIMIT_SECONDS
+      if after < len(cuts):
+        end = min(end, cuts[after])
     if end >= duration:
       break
     result.append((start, end))
@@ -80,6 +86,10 @@ def transcribe(opener, target: dict, key: str, audio: bytes, language: str | Non
 
 def cues(start: float, end: float, text: str, pauses: list[tuple[float, float]]) -> list[tuple[float, float, str]]:
   """A chunk's subtitles of two lines at most, without the pauses around it, sharing its time by their length"""
+  # Only pauses overlapping this chunk can shorten its subtitles.
+  first = bisect_right(pauses, start, key=lambda pause: pause[1])
+  last = bisect_left(pauses, end, key=lambda pause: pause[0])
+  pauses = pauses[first:last]
   start = next((b for a, b in pauses if a <= start < b < end), start)
   end = next((a for a, b in pauses if start < a < end <= b), end)
   lines = textwrap.wrap(text, SUBTITLE_LINE)

@@ -12,6 +12,7 @@ http_proxy=http://127.0.0.1:9 no_proxy= CLI="$ROOT/bin/omarchy" TRANSCRIBE_TEST=
 import http.server
 import json
 import os
+import runpy
 import subprocess
 import threading
 from pathlib import Path
@@ -79,6 +80,31 @@ assert (root / "resolved").read_text() == "resolve voice --model mine\n"
 recording(65, [])
 run(media)
 assert [size / 32000 for _, _, size in seen] == [30, 30, 5], seen
+
+# Count comparisons on pause times and their midpoints, independent of machine speed.
+class Seconds(float):
+  comparisons = 0
+
+  def __add__(self, other):
+    return Seconds(float(self) + other)
+
+  def __truediv__(self, other):
+    return Seconds(float(self) / other)
+
+  def __lt__(self, other):
+    Seconds.comparisons += 1
+    return float.__lt__(self, other)
+
+
+command = runpy.run_path(str(Path(os.environ["CLI"]).with_name("omarchy-media-transcribe")))
+pauses = [(Seconds(t - 1), Seconds(t + 1)) for t in range(6, 769, 6)]
+parts = command["chunks"](774, pauses, 6)
+assert parts == [(t, t + 6) for t in range(0, 774, 6)], parts
+assert Seconds.comparisons < len(pauses) ** 2 // 2, Seconds.comparisons
+Seconds.comparisons = 0
+subs = command["render"]([(a, b, "Text") for a, b in parts], pauses, "srt")
+assert "00:12:49,000 --> 00:12:54,000" in subs, subs[-100:]
+assert Seconds.comparisons < len(pauses) ** 2 // 2, Seconds.comparisons
 
 # Subtitles: the format follows the output's name, and times leave the pauses out
 recording(8, [(0, 1), (3, 5), (7, 8)])
