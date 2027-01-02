@@ -208,7 +208,7 @@ def save_keyboard(selected):
       raise RuntimeError(localized("omarchy-i18n input.keyboardLayoutOverride"))
     first_layout = layouts.split(",")[0]
     first_variant = variants.split(",")[0]
-    group_layout = first_layout + ("-" + first_variant if first_variant else "")
+    group_layout = setup.fcitx_layout(first_layout, first_variant)
     primary = next((item[0] for item in before if item[0].startswith("keyboard-")), None)
     if primary is None:
       raise RuntimeError("The current input group has no keyboard input")
