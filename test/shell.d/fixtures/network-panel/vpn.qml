@@ -92,11 +92,15 @@ ShellRoot {
     { until: function() { return names() === "-a-first +a-home -b-full -c-bad" }, then: function() {
       check(vpn.cursorUuid === "uuid-b" && vpn.cursor === 2, "the cursor stays on its profile when another joins above")
       check(!shows(Commons.I18n.t("network.vpnNoTraffic")), "the warning goes once the profile is off")
+      changeOutside('echo uuid-b >> "$VPN_TEST/on"')
+    } },
+    { until: function() { return names() === "-a-first +a-home +b-full -c-bad" }, then: function() {
+      check(shows(Commons.I18n.t("network.connected")), "the warning stays away when the profile is turned on again elsewhere")
       keys.moveRequested(0, 1)
       keys.activateRequested(0)
     } },
     { until: function() { return vpn.actionUuid === "" }, then: function() {
-      check(names() === "-a-first +a-home -b-full -c-bad" && shows("No valid secrets"), "a failed profile shows nmcli's reason")
+      check(names() === "-a-first +a-home +b-full -c-bad" && shows("No valid secrets"), "a failed profile shows nmcli's reason")
       keys.moveRequested(0, 1)
       check(panel.focusSection === "wifi", "down from the last profile goes to Wi-Fi")
       keys.moveRequested(0, -1)

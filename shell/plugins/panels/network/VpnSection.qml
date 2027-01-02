@@ -24,8 +24,8 @@ Column {
   // The profile being turned on or off, until the list shows the result.
   property string actionUuid: ""
   property bool actionUp: false
-  // How the last change went wrong, and the state it left the profile in: once
-  // that state changes, the message no longer applies.
+  // How the last change went wrong, and the state it left the profile in. Once
+  // a read shows another state, the failure is forgotten.
   property string failureUuid: ""
   property bool failureActive: false
   property bool failureNoTraffic: false
@@ -49,7 +49,10 @@ Column {
       Qt.callLater(read)
       return
     }
-    if (exitCode === 0) profiles = Model.parseVpnProfiles(raw)
+    if (exitCode === 0) {
+      profiles = Model.parseVpnProfiles(raw)
+      if (!profiles.some(function(p) { return p.uuid === failureUuid && p.active === failureActive })) failureUuid = ""
+    }
     if (!actionProc.running) actionUuid = ""
   }
 
@@ -151,7 +154,7 @@ Column {
 
         readonly property var bar: section.panel.bar
         readonly property bool busy: section.actionUuid === modelData.uuid
-        readonly property bool failed: !busy && section.failureUuid === modelData.uuid && section.failureActive === modelData.active
+        readonly property bool failed: !busy && section.failureUuid === modelData.uuid
         readonly property bool on: busy ? section.actionUp : modelData.active
 
         width: ListView.view.width
