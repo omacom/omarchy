@@ -36,6 +36,16 @@ HOME="$fake_home" "$ROOT/bin/omarchy-hook" a..b
   fail "omarchy hook accepts a hook name with dots in the middle"
 pass "omarchy hook accepts a hook name with dots in the middle"
 
+(
+  export HOME="$work_dir/collision"
+  target="$HOME/.config/omarchy/hooks/test.d/start"
+  mkdir -p "$target"
+  echo true >"$work_dir/start"
+  if bash "$ROOT/bin/omarchy-hook-install" test "$work_dir/start" >/dev/null 2>&1; then exit 1; fi
+  [[ ! -e $target/start ]]
+) || fail "hook install refuses a directory at the target filename"
+pass "hook install refuses a directory at the target filename"
+
 source_hook="$work_dir/source-hook"
 cat >"$source_hook" <<'SH'
 #!/bin/bash
