@@ -111,10 +111,13 @@ for raw in raw_paths:
   h = indexed.get((image, sig))
   if not h:
     h = hashlib.md5(f"{image}\t{sig}".encode("utf-8", "surrogateescape")).hexdigest()
+  is_video = image.lower().endswith(VIDEO_EXTS)
   jpg_name = f"{h}.jpg"
+  if not is_video and f"{h}.v5.jpg" in cached_jpgs:
+    matched_jpgs.add(jpg_name)
+    jpg_name = f"{h}.v5.jpg"
   if jpg_name in cached_jpgs:
     matched_jpgs.add(jpg_name)
-  is_video = image.lower().endswith(VIDEO_EXTS)
   entries.append((image, is_video, os.path.join(cache_dir, jpg_name), jpg_name))
 
 has_legacy_candidates = bool(cached_jpgs - matched_jpgs)

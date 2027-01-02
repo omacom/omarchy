@@ -121,12 +121,14 @@ index_file="$cache_dir/index.tsv"
 rows=""
 mkdir -p "$cache_dir"
 
-cache_key=$(printf '%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
+# A pool still draining jobs from before an upgrade must never write the new thumbnails.
+cache_version=v5
+cache_key=$cache_version-$(printf '%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
 rows_cache_file="$cache_dir/$cache_key.rows"
 rows_signature_file="$cache_dir/$cache_key.signature"
 rows_fast_signature_file="$cache_dir/$cache_key.fast-signature"
-rows_signature="v4"$'\n'
-rows_fast_signature="v4"$'\n'
+rows_signature="$cache_version"$'\n'
+rows_fast_signature=$rows_signature
 rows_cacheable=true
 rows_cache_hit=false
 image_files=()
@@ -197,12 +199,26 @@ generate_thumbnail() {
     # stalled file must not hold it shut. A failed run drops the row.
     thumbnail_command=(timeout -k 5 10 ffmpegthumbnailer -i "$image" -o "$tmp" -s 1536 -q 8)
   else
-    thumbnail_command=(env VIPS_CONCURRENCY=1 vipsthumbnail "$image" --size 1536x864 --smartcrop=centre --path "$tmp[Q=82,strip]")
+    thumbnail_command=(env VIPS_CONCURRENCY=1 vipsthumbnail "$image" --size 1536x864 --smartcrop=centre --path "$tmp[Q=95,optimize-coding,subsample-mode=on,strip]")
   fi
 
   # Close the lock fd for the converter: an orphaned or hung child must not
   # keep holding the lock after this shell is killed.
   if "${thumbnail_command[@]}" {lock_fd}>&-; then
+    # Small JPEGs tend to have smooth areas where quantization shows up
+    # as bands. Dither those from the original before rounding to 8 bits.
+    # Keep the fast preview if the second decoder rejects the image.
+    if ! is_video_path "$image" && (( $(stat -c %s "$tmp") <= 128 * 1024 )); then
+      local dithered="$tmp.dithered.jpg"
+      if timeout -k 5 10 magick -limit thread 1 -define jpeg:size=3072x1728 "${image}[0]" -auto-orient \
+        -filter Lanczos -resize '1536x864^' -background black -gravity center -extent 1536x864 \
+        -alpha remove -alpha off -attenuate 0.25 +noise Uniform \
+        -depth 8 -strip -sampling-factor 4:2:0 -quality 100 "$dithered" {lock_fd}>&-; then
+        mv -f "$dithered" "$tmp"
+      else
+        rm -f "$dithered"
+      fi
+    fi
     mv -f "$tmp" "$thumbnail"
   else
     status=$?
@@ -243,7 +259,11 @@ thumbnail_for() {
     printf '%s\t%s\t%s\n' "$image" "$signature" "$hash" >>"$index_file"
   fi
 
-  thumbnail="$cache_dir/$hash.jpg"
+  if is_video_path "$image"; then
+    thumbnail="$cache_dir/$hash.jpg"
+  else
+    thumbnail="$cache_dir/$hash.$cache_version.jpg"
+  fi
 
   if [[ ! -f $thumbnail ]]; then
     # A video that already failed to convert has no row to offer. Hand the

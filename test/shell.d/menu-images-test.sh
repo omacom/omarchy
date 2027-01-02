@@ -37,6 +37,37 @@ cleanup() {
 }
 trap cleanup EXIT
 
+require_command magick
+require_command vipsthumbnail
+mkdir -p "$tmp/ramp"
+magick -size 1536x864 gradient:'#101010-#181818' -depth 16 "$tmp/ramp/dark.png"
+ramp_row=$(XDG_CACHE_HOME="$tmp/ramp-cache" "$ROOT/bin/omarchy-menu-images" --print-rows "$tmp/ramp")
+ramp_thumb=${ramp_row#*$'\t'}
+[[ -f $ramp_thumb ]] || fail "image menu creates a dark gradient thumbnail"
+# A rounded ramp has constant scanlines. Dithering should leave some
+# variation within most rows, even after encoding.
+magick "$ramp_thumb" -depth 8 gray:- | python3 -c '
+import sys
+rows = list(iter(lambda: sys.stdin.buffer.read(1536), b""))
+assert len(rows) == 864 and sum(min(row) != max(row) for row in rows) > 432
+' || fail "image menu preserves grain in smooth dark gradients"
+[[ $(XDG_CACHE_HOME="$tmp/ramp-cache" "$ROOT/shell/plugins/image-picker/list.sh" "$tmp/ramp") == "$ramp_row" ]] ||
+  fail "direct picker finds the generated still thumbnail"
+pass "image menu preserves grain in smooth dark gradients"
+
+mkdir -p "$tmp/alpha"
+magick -size 512x864 xc:none xc:'#ffffff80' xc:white +append "$tmp/alpha/stripes.png"
+alpha_row=$(XDG_CACHE_HOME="$tmp/alpha-cache" "$ROOT/bin/omarchy-menu-images" --print-rows "$tmp/alpha")
+alpha_thumb=${alpha_row#*$'\t'}
+# The Q95 fallback also flattens onto black, hiding a failed dither pass.
+(( $(magick identify -format '%Q' "$alpha_thumb") == 100 )) ||
+  fail "image menu dithers the transparent preview"
+samples=$(magick "$alpha_thumb" -sample '3x1!' -depth 8 gray:- | od -An -tu1)
+read -r clear half opaque <<<"$samples"
+(( clear < 5 && half > 123 && half < 133 && opaque > 250 )) ||
+  fail "image menu flattens transparency onto black"
+pass "image menu flattens transparency onto black"
+
 cache_home="$tmp/cache"
 images="$tmp/images"
 stub_bin="$tmp/bin"
@@ -64,6 +95,8 @@ fi
 [[ -z ${VIPSTHUMBNAIL_DELAY:-} ]] || sleep "$VIPSTHUMBNAIL_DELAY"
 printf 'thumbnail' >"$output"
 EOF
+# An unsupported file on the second pass must keep its first preview.
+ln -s /usr/bin/false "$stub_bin/magick"
 chmod +x "$stub_bin/vipsthumbnail"
 
 for name in one two three; do
@@ -78,14 +111,14 @@ live_lock=""
 for image in "$images"/*; do
   signature=$(stat -Lc '%s:%Y' "$image")
   hash=$(printf '%s\t%s' "$image" "$signature" | md5sum | cut -d ' ' -f 1)
-  mkdir "$cache_dir/$hash.jpg.lock"
-  touch -m -d '10 minutes ago' "$cache_dir/$hash.jpg.lock"
-  stale_tmp="$cache_dir/$hash.jpg.4242.jpg"
-  live_lock="$cache_dir/$hash.jpg.lock"
+  mkdir "$cache_dir/$hash.v5.jpg.lock"
+  touch -m -d '10 minutes ago' "$cache_dir/$hash.v5.jpg.lock"
+  stale_tmp="$cache_dir/$hash.v5.jpg.4242.jpg"
+  live_lock="$cache_dir/$hash.v5.jpg.lock"
 done
 printf 'partial' >"$stale_tmp"
 
-cache_key=$(printf '%s' "$images" | md5sum | cut -d ' ' -f 1)
+cache_key=v5-$(printf '%s' "$images" | md5sum | cut -d ' ' -f 1)
 printf '%s\t%s' "$images/one.png" "$cache_dir/missing.jpg" >"$cache_dir/$cache_key.rows"
 printf 'v2\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.signature"
 printf 'v1\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.fast-signature"
@@ -97,7 +130,7 @@ PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   fail "image menu recovers thumbnails from stranded locks"
 (( $(awk 'END { print NR }' "$cache_dir/$cache_key.rows") == 3 )) ||
   fail "image menu rebuilds every row after cache invalidation"
-[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v4" ]] ||
+[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v5" ]] ||
   fail "image menu invalidates stale row caches"
 [[ ! -e $stale_tmp ]] ||
   fail "image menu clears partial thumbnails left by killed generators"
@@ -191,7 +224,7 @@ hash=$(printf '%s\t%s' "$images/one.png" "$signature" | md5sum | cut -d ' ' -f 1
 rows=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   "$ROOT/bin/omarchy-menu-images" --print-rows "$images")
 
-grep -Fxq "$images/one.png"$'\t'"$cache_dir/$hash.jpg" <<<"$rows" ||
+grep -Fxq "$images/one.png"$'\t'"$cache_dir/$hash.v5.jpg" <<<"$rows" ||
   fail "image menu regenerates the thumbnail of an image overwritten in place"
 pass "image menu notices an image overwritten in place"
 
@@ -323,6 +356,12 @@ for cores in 1 2 8; do
   printf '0\n' >"$lazy_state/peak"
   expected_workers=1
   (( cores < 4 )) || expected_workers=2
+  # An old pool still running through an upgrade would encode new jobs at Q82.
+  legacy_cache="$tmp/lazy-cache-$cores/omarchy/image-selector"
+  mkdir -p "$legacy_cache"
+  legacy_key=$(printf '%s' "$lazy_images" | md5sum | cut -d ' ' -f 1)
+  exec {legacy_fd}>"$legacy_cache/$legacy_key.rows.thumbnails.lock"
+  flock "$legacy_fd"
   for run in 1 2; do
     lazy_rows
     (( $(wc -l <<<"$rows") == 40 )) || fail "lazy image menu returns all rows before conversion"
@@ -332,6 +371,7 @@ for cores in 1 2 8; do
     (( active == expected_workers )) && break
     sleep 0.02
   done
+  exec {legacy_fd}>&-
   read_lazy_counts
   (( active == expected_workers && peak == expected_workers )) ||
     fail "lazy image menu bounds repeated refreshes to $expected_workers workers on $cores cores"
@@ -348,7 +388,7 @@ for cores in 1 2 8; do
   for changed in new 0; do
     signature=$(stat -Lc '%s:%Y' "$lazy_images/$changed.png")
     hash=$(printf '%s\t%s' "$lazy_images/$changed.png" "$signature" | md5sum | cut -d ' ' -f 1)
-    [[ ! -e $tmp/lazy-cache-$cores/omarchy/image-selector/$hash.jpg ]] ||
+    [[ ! -e $tmp/lazy-cache-$cores/omarchy/image-selector/$hash.v5.jpg ]] ||
       fail "contended refresh does not start another converter pool"
   done
 
@@ -356,7 +396,7 @@ for cores in 1 2 8; do
   for changed in new 0; do
     signature=$(stat -Lc '%s:%Y' "$lazy_images/$changed.png")
     hash=$(printf '%s\t%s' "$lazy_images/$changed.png" "$signature" | md5sum | cut -d ' ' -f 1)
-    changed_thumbnails+=("$tmp/lazy-cache-$cores/omarchy/image-selector/$hash.jpg")
+    changed_thumbnails+=("$tmp/lazy-cache-$cores/omarchy/image-selector/$hash.v5.jpg")
   done
 
   # The stub logs a conversion before generate_thumbnail moves its output into
