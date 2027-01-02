@@ -30,6 +30,9 @@ SH
 cat >"$stub_bin/fwupdmgr" <<'SH'
 #!/bin/bash
 printf 'fwupdmgr %s\n' "$*" >>"$TEST_LOG"
+if [[ ${1:-} == "get-updates" ]]; then
+  exit "${TEST_GET_UPDATES_STATUS:-0}"
+fi
 SH
 
 cat >"$stub_bin/sudo" <<'SH'
@@ -110,6 +113,35 @@ grep -Fq 'sudo fwupdmgr modify-config -y uefi_capsule DisableShimForSecureBoot t
   fail "SB disables shim via fwupdmgr modify-config" "$(cat "$test_tmp/log")"
 grep -Fq 'fwupdmgr refresh --force' "$test_tmp/log" ||
   fail "SB refreshes metadata" "$(cat "$test_tmp/log")"
+grep -Fq 'fwupdmgr get-updates --no-unreported-check --no-metadata-check' "$test_tmp/log" ||
+  fail "SB checks for updates before elevating" "$(cat "$test_tmp/log")"
 grep -Fq 'sudo fwupdmgr update' "$test_tmp/log" ||
   fail "SB runs sudo fwupdmgr update" "$(cat "$test_tmp/log")"
 pass "Secure Boot installs signed helper and disables shim via fwupdmgr"
+
+# 5. No firmware updates available (exit code 2): exits 0 without invoking sudo or fwupdmgr update.
+run_fw "$r1" env TEST_FWUPDMGR_MISSING=0 TEST_GET_UPDATES_STATUS=2 ||
+  fail "no-updates run exits 0" "$(cat "$test_tmp/log")"
+grep -Fq 'fwupdmgr refresh --force' "$test_tmp/log" ||
+  fail "no-updates run refreshes metadata" "$(cat "$test_tmp/log")"
+grep -Fq 'fwupdmgr get-updates --no-unreported-check --no-metadata-check' "$test_tmp/log" ||
+  fail "no-updates run checks for updates" "$(cat "$test_tmp/log")"
+if grep -Fq 'sudo ' "$test_tmp/log"; then
+  fail "no-updates run must not invoke sudo" "$(cat "$test_tmp/log")"
+fi
+if grep -Fq 'fwupdmgr update' "$test_tmp/log"; then
+  fail "no-updates run must not run fwupdmgr update" "$(cat "$test_tmp/log")"
+fi
+pass "skips sudo and fwupdmgr update when no firmware updates are available"
+
+# 6. Update check errors and Ctrl-C propagate without invoking sudo or fwupdmgr update.
+for code in 1 130; do
+  status=0
+  run_fw "$r1" env TEST_FWUPDMGR_MISSING=0 TEST_GET_UPDATES_STATUS="$code" || status=$?
+  (( status == code )) ||
+    fail "get-updates exit $code propagates (got $status)" "$(cat "$test_tmp/log")"
+  if grep -Fq 'sudo ' "$test_tmp/log"; then
+    fail "failed get-updates ($code) must not invoke sudo" "$(cat "$test_tmp/log")"
+  fi
+done
+pass "propagates get-updates errors and interrupts without invoking sudo"

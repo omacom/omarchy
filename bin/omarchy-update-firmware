@@ -31,4 +31,11 @@ if [[ -f $BOOT_STATE ]] && [[ $(awk -F= '$1 == "secure_boot" { v = $2 } END { pr
 fi
 
 fwupdmgr refresh --force
-run_as_root fwupdmgr update
+
+update_check_status=0
+fwupdmgr get-updates --no-unreported-check --no-metadata-check || update_check_status=$?
+if (( update_check_status == 0 )); then
+  run_as_root fwupdmgr update
+elif (( update_check_status != 2 )); then
+  exit "$update_check_status"
+fi
