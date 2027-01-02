@@ -89,6 +89,8 @@ elif [[ $* == *" getvcp 10 "* ]]; then
 fi
 SH
 
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/hyprctl"
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
 chmod +x "$mock_bin"/*
 
 # A copy of the command reads its platform file from a fixture root (none
@@ -105,6 +107,13 @@ run_brightness() {
   CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
+
+for step in off on; do
+  if run_brightness "$step"; then
+    fail "display $step reports a failed DPMS dispatch"
+  fi
+done
+pass "display power changes report failed DPMS dispatches"
 
 brightness=$(run_brightness --monitor DP-1)
 [[ $brightness == "50" ]] || fail "external brightness is converted to a percentage" "actual: $brightness"
