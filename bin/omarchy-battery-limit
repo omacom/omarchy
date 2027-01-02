@@ -96,10 +96,6 @@ effective_state() {
 
 apply_threshold() {
   local want=$1 path actual
-  if (( ${#supported_batteries[@]} == 0 )); then
-    echo "Battery charge limit is not supported on this machine." >&2
-    exit 1
-  fi
 
   for path in "${supported_batteries[@]}"; do
     busctl call org.freedesktop.UPower "$path" org.freedesktop.UPower.Device EnableChargeThreshold b "$want" >/dev/null
@@ -112,8 +108,24 @@ apply_threshold() {
 }
 
 notify_shell() {
+  exec {lock_fd}<&-
   omarchy-shell -q battery refreshChargeLimit >/dev/null 2>&1 || true
 }
+
+case "$action" in
+  on|off|once|toggle)
+    if (( ${#supported_batteries[@]} == 0 )); then
+      echo "Battery charge limit is not supported on this machine." >&2
+      exit 1
+    fi
+
+    # The shell watches the marker and can immediately run "on". Keep it
+    # from clearing the marker while "once" is still lifting the limit.
+    mkdir -p "$state_dir"
+    exec {lock_fd}<"$state_dir/."
+    flock "$lock_fd"
+    ;;
+esac
 
 case "$action" in
   status)
@@ -151,9 +163,14 @@ case "$action" in
     notify_shell
     ;;
   once)
+    # Publish a complete marker before uncapping even the first battery.
+    # A later UPower failure may leave some batteries already uncapped.
+    pending=$(mktemp "$state_dir/.top-up-once.XXXXXXXX")
+    trap 'rm -f "$pending"' EXIT
+    printf '%(%s)T\n' -1 >"$pending"
+    mv -T "$pending" "$once_file"
+    trap - EXIT
     apply_threshold false
-    mkdir -p "$state_dir"
-    printf '%s\n' "$(date +%s)" >"$once_file"
     notify_shell
     ;;
   toggle)
