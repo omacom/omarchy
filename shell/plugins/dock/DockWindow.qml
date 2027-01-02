@@ -380,8 +380,20 @@ PanelWindow {
     right: window.surfaceEdge !== "left"
   }
 
-  implicitWidth: window.surfaceVertical ? window.gap + window.fullSlotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.fullSlotSize + window.popupRoom
+  // Rounds a thickness up to a whole number of physical pixels. With any other,
+  // the surface would start partway into a pixel and the compositor would blur
+  // all of it.
+  function wholePixels(size) {
+    var start = Math.ceil(size)
+    for (var n = start; n < start + 16; n++) {
+      var pixels = n * window.devicePixelRatio
+      if (Math.abs(pixels - Math.round(pixels)) < 0.001) return n
+    }
+    return start
+  }
+
+  implicitWidth: window.surfaceVertical ? wholePixels(window.gap + window.fullSlotSize + window.popupRoom + window.submenuRoom) : 0
+  implicitHeight: window.surfaceVertical ? 0 : wholePixels(window.gap + window.fullSlotSize + window.popupRoom)
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -718,6 +730,7 @@ PanelWindow {
 
       AppIcon {
         id: appsIcon
+        magnified: parent.scale !== 1
         // Only an icon's name: a theme doesn't get to point at a file.
         readonly property string name: (String(Border.value("dock", "apps-icon")).match(/^[\w.+-]+$/) || [""])[0]
         anchors.fill: parent
@@ -881,6 +894,7 @@ PanelWindow {
     id: appIcon
 
     property url source
+    property bool magnified: scale !== 1
     readonly property bool ready: current.status === Image.Ready || previous.source.toString() !== ""
 
     function reveal() {
@@ -898,24 +912,16 @@ PanelWindow {
     }
     Component.onCompleted: current.source = appIcon.source
 
-    Image {
+    AppIconImage {
       id: previous
       anchors.fill: parent
-      sourceSize: current.sourceSize
-      fillMode: Image.PreserveAspectFit
-      asynchronous: true
-      smooth: true
-      mipmap: true
+      magnified: appIcon.magnified
     }
 
-    Image {
+    AppIconImage {
       id: current
       anchors.fill: parent
-      sourceSize: Qt.size(window.fullIconSize * 2, window.fullIconSize * 2)
-      fillMode: Image.PreserveAspectFit
-      asynchronous: true
-      smooth: true
-      mipmap: true
+      magnified: appIcon.magnified
       onStatusChanged: appIcon.reveal()
     }
 

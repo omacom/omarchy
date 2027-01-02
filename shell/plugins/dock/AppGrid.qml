@@ -361,20 +361,16 @@ Item {
               width: root.cellWidth
               height: root.cellHeight
 
-              Image {
+              AppIconImage {
                 id: icon
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: root.cellPadding
                 width: root.iconSize
                 height: root.iconSize
-                sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
                 source: root.appLibrary ? root.appLibrary.iconSource(cell.modelData.icon) : ""
-                fillMode: Image.PreserveAspectFit
                 // Loaded with the cell, from Qt's image cache after the first
                 // open, so icons do not pop in after the grid has appeared.
                 asynchronous: false
-                smooth: true
-                mipmap: true
               }
 
               // The selection marks the app's name, not the whole cell.
@@ -481,17 +477,14 @@ Item {
       }
     }
     // The dragged app's icon, under the pointer.
-    Image {
+    AppIconImage {
       visible: root.dragging && !!root.dragEntry
       x: root.dragPoint.x - width / 2
       y: root.dragPoint.y - height / 2
       width: root.iconSize
       height: root.iconSize
-      sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
       source: root.dragEntry && root.appLibrary ? root.appLibrary.iconSource(root.dragEntry.icon) : ""
-      fillMode: Image.PreserveAspectFit
-      smooth: true
-      mipmap: true
+      asynchronous: false
     }
 
     // Right-click on an app: open it, or keep it in the dock or take it out.
