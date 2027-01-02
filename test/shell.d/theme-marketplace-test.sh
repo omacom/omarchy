@@ -66,7 +66,9 @@ omarchy-theme-update >/dev/null
 [[ $(wc -l <"$tmp/set") == 1 ]] || fail "an update leaves the desktop alone when another theme is in use"
 mkdir -p "$HOME/.local/state/omarchy/current"
 echo dune >"$HOME/.local/state/omarchy/current/theme.name"
+git -C "$theme" branch local
 omarchy-theme-update >/dev/null
+git -C "$theme" branch -d local >/dev/null
 [[ $(<"$theme/colors.toml") == "second" ]] || fail "an update moves to the version the site lists now"
 [[ $(<"$tmp/set") == $'dune\ndune' ]] || fail "an update applies the theme in use again"
 pass "an update moves to the version the site lists now"
@@ -83,6 +85,20 @@ git -C "$theme" commit -qam mine
 ! omarchy-theme-fetch dune >/dev/null || fail "a theme with commits of the user's own is refused"
 [[ $(<"$theme/colors.toml") == "mine" ]] || fail "a theme with commits of the user's own is kept"
 git -C "$theme" reset -q --hard "$second"
+git -C "$theme" config status.showUntrackedFiles no
+echo mine >"$theme/palette.toml"
+! omarchy-theme-update >/dev/null || fail "an update refuses untracked files hidden by git status"
+[[ $(<"$theme/palette.toml") == "mine" ]] || fail "an update keeps hidden untracked files"
+rm "$theme/palette.toml"
+git -C "$theme" config --unset status.showUntrackedFiles
+echo mine >"$theme/colors.toml"
+git -C "$theme" stash push -q
+! omarchy-theme-update >/dev/null || fail "an update refuses a theme with stashed changes"
+[[ $(git -C "$theme" show stash:colors.toml) == "mine" ]] || fail "an update keeps stashed changes"
+git -C "$theme" stash drop -q
+git -C "$theme" branch custom
+! omarchy-theme-update >/dev/null || fail "an update refuses a theme with a local branch"
+git -C "$theme" branch -d custom >/dev/null
 echo '*.jpg' >"$theme/.git/info/exclude"
 touch "$theme/mine.jpg"
 ! omarchy-theme-fetch dune >/dev/null || fail "a theme with files of the user's own is refused"
