@@ -1,19 +1,11 @@
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import heapq
 from pathlib import Path
-
-
-PLAN_QUOTAS = {
-  "basic": 2_000_000_000,
-  "plus": 2_000_000_000_000,
-  "pro": 3_000_000_000_000,
-  "professional": 3_000_000_000_000,
-  "essentials": 3_000_000_000_000,
-}
 
 
 def read_info():
@@ -41,6 +33,32 @@ def command_output(command):
   except (OSError, subprocess.TimeoutExpired):
     return 1, ""
   return completed.returncode, (completed.stdout + completed.stderr).strip()
+
+
+def daemon_quota():
+  try:
+    with socket.socket(socket.AF_UNIX) as sock:
+      sock.settimeout(3)
+      sock.connect(str(Path.home() / ".dropbox" / "command_socket"))
+      sock.sendall(b"get_quota\ndone\n")
+      with sock.makefile("rb") as reply:
+        if reply.readline() != b"ok\n":
+          return None
+        quota = {}
+        for line in reply:
+          if line == b"done\n":
+            break  # Dropbox keeps the connection open after the reply.
+          if line.startswith(b"quota_json\t"):
+            quota = json.loads(line.removeprefix(b"quota_json\t"))
+        else:
+          return None
+
+    used, limit = quota["used_bytes"], quota["limit_bytes"]
+    if type(used) is int and type(limit) is int and 0 <= used <= sys.maxsize and 0 < limit <= sys.maxsize:
+      return used, limit
+  except (OSError, ValueError, KeyError, TypeError):
+    pass
+  return None
 
 
 # The same check `dropbox-cli running` makes, without the CLI's inverted exit code.
@@ -106,7 +124,6 @@ def main():
   account = dropbox_account(info)
   account_path = account.get("path") if isinstance(account.get("path"), str) else ""
   plan = account.get("subscription_type") if isinstance(account.get("subscription_type"), str) else ""
-  quota = PLAN_QUOTAS.get(plan.lower(), 0)
   authenticated = account_path != "" and Path(account_path).exists()
 
   running = False
@@ -123,8 +140,11 @@ def main():
     running = status_exit == 0 and status_output != "" and not stopped
 
   status_only = "--status-only" in sys.argv
-  used, files = scan_dropbox(account_path, limit) if authenticated and not status_only else (0, [])
-  usage_percent = (used / quota * 100) if quota > 0 else 0
+  used, quota, files = 0, 0, []
+  if authenticated and not status_only:
+    local_used, files = scan_dropbox(account_path, limit)
+    # Selective sync can leave only part of the account on disk.
+    used, quota = daemon_quota() or (local_used, 0)
 
   print(json.dumps({
     "ok": True,
@@ -137,7 +157,7 @@ def main():
     "plan": plan,
     "usedBytes": used,
     "quotaBytes": quota,
-    "usagePercent": usage_percent,
+    "usagePercent": used / quota * 100 if quota else 0,
     "quotaKnown": quota > 0,
     "files": files,
   }))
