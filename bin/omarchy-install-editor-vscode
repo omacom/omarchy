@@ -7,9 +7,114 @@ set -e
 echo "Installing VSCode..."
 omarchy-pkg-add-curated visual-studio-code-bin
 
+ensure_jsonc_default() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import json
+import sys
+
+path, key, value = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(path, "r", encoding="utf-8") as f:
+    text = f.read()
+
+n = len(text)
+i = 0
+depth = 0
+top_open = -1
+has_top_key = False
+has_any_prop = False
+has_other_token = False
+
+while i < n:
+    c = text[i]
+    if c.isspace():
+        i += 1
+        continue
+    if c == "/" and i + 1 < n and text[i + 1] == "/":
+        nl = text.find("\n", i + 2)
+        i = n if nl == -1 else nl + 1
+        continue
+    if c == "/" and i + 1 < n and text[i + 1] == "*":
+        end = text.find("*/", i + 2)
+        i = n if end == -1 else end + 2
+        continue
+    if top_open == -1 and c != "{":
+        has_other_token = True
+    if c == '"':
+        start = i
+        i += 1
+        while i < n:
+            if text[i] == "\\":
+                i += 2
+            elif text[i] == '"':
+                i += 1
+                break
+            else:
+                i += 1
+        if depth == 1:
+            j = i
+            while j < n:
+                if text[j].isspace():
+                    j += 1
+                elif text[j] == "/" and j + 1 < n and text[j + 1] == "/":
+                    nl = text.find("\n", j + 2)
+                    j = n if nl == -1 else nl + 1
+                elif text[j] == "/" and j + 1 < n and text[j + 1] == "*":
+                    end = text.find("*/", j + 2)
+                    j = n if end == -1 else end + 2
+                else:
+                    break
+            if j < n and text[j] == ":":
+                has_any_prop = True
+                try:
+                    if json.loads(text[start:i]) == key:
+                        has_top_key = True
+                        break
+                except json.JSONDecodeError:
+                    pass
+        continue
+    if c == "{":
+        if depth == 0 and top_open == -1:
+            top_open = i
+        depth += 1
+    elif c == "}":
+        depth = max(0, depth - 1)
+    elif c == "[":
+        depth += 1
+    elif c == "]":
+        depth = max(0, depth - 1)
+    i += 1
+
+if has_top_key:
+    sys.exit(0)
+
+entry = f"  {json.dumps(key)}: {json.dumps(value)}"
+if top_open == -1:
+    if has_other_token:
+        sys.exit(0)
+    if text.strip():
+        prefix = text if text.endswith("\n") else text + "\n"
+        updated = f"{prefix}{{\n{entry}\n}}\n"
+    else:
+        updated = f"{{\n{entry}\n}}\n"
+else:
+    if has_any_prop:
+        entry += ","
+
+    rest = text[top_open + 1 :]
+    if rest.startswith("\n"):
+        updated = text[: top_open + 1] + "\n" + entry + rest
+    else:
+        updated = text[: top_open + 1] + "\n" + entry + "\n" + rest
+
+with open(path, "w", encoding="utf-8") as f:
+    f.write(updated)
+PY
+}
+
 mkdir -p ~/.vscode ~/.config/Code/User
 
-cat > ~/.vscode/argv.json << 'EOF'
+if [[ ! -s ~/.vscode/argv.json ]]; then
+  cat > ~/.vscode/argv.json << 'EOF'
 // This configuration file allows you to pass permanent command line arguments to VS Code.
 // Only a subset of arguments is currently supported to reduce the likelihood of breaking
 // the installation.
@@ -18,12 +123,19 @@ cat > ~/.vscode/argv.json << 'EOF'
 //
 // NOTE: Changing this file requires a restart of VS Code.
 {
-  "password-store":"gnome-libsecret"
+  "password-store": "gnome-libsecret"
 }
 EOF
+else
+  ensure_jsonc_default ~/.vscode/argv.json "password-store" "gnome-libsecret"
+fi
 
-# Ensure VSC's own auto-update feature is turned off
-printf '{\n  "update.mode": "none"\n}\n' > ~/.config/Code/User/settings.json
+# Ensure VSC's own auto-update feature is turned off by default
+if [[ ! -s ~/.config/Code/User/settings.json ]]; then
+  printf '{\n  "update.mode": "none"\n}\n' > ~/.config/Code/User/settings.json
+else
+  ensure_jsonc_default ~/.config/Code/User/settings.json "update.mode" "none"
+fi
 
 # Apply Omarchy theme to VSCode
 omarchy-theme-set-vscode
