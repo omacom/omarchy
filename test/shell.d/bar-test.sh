@@ -791,6 +791,11 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#101315" ]] || fail "light strip picks dark foreground" "$got"
   pass "bar-text-color picks dark foreground on light strip"
 
+  magick "$color_tmp/light.png" -set comment "$(printf '%04096d' 0)" "$color_tmp/comment.jpg"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" left 28 '#cacccc' '#101315' --background "$color_tmp/comment.jpg" --screen 1920x1080)
+  [[ $got == "#101315" ]] || fail "a wallpaper comment must not crowd out the sampled pixels" "$got"
+  pass "bar-text-color ignores wallpaper comments on a tall strip"
+
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/split-h.png" --screen 1920x1080)
   [[ $got == "mist" ]] || fail "split light/dark horizontal strip falls back to mist" "$got"
   pass "bar-text-color falls back to mist on split horizontal strip"
@@ -836,6 +841,38 @@ if command -v magick >/dev/null 2>&1; then
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/block.png" --screen 1920x1080 --spans 0.450-0.550)
   [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
   pass "bar-text-color keeps a flat block behind widgets clear"
+
+  # Widgets that change width ask again with new spans. That must not decode the
+  # wallpaper again, but a changed wallpaper has to.
+  mkdir "$color_tmp/bin" "$color_tmp/run"
+  printf '#!/bin/bash\necho x >>"%s"\nexec "%s" "$@"\n' "$color_tmp/decodes" "$(command -v magick)" >"$color_tmp/bin/magick"
+  chmod +x "$color_tmp/bin/magick"
+  cp "$color_tmp/specks.png" "$color_tmp/wallpaper.png"
+
+  cached_text_color() {
+    XDG_RUNTIME_DIR="$color_tmp/run" PATH="$color_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/wallpaper.png" --screen 1920x1080 --spans "$1"
+  }
+
+  got="$(cached_text_color 0.000-0.100) $(cached_text_color 0.450-0.550) $(wc -l <"$color_tmp/decodes")"
+  [[ $got == "#cacccc mist 1" ]] || fail "new widget spans reuse the wallpaper sample" "$got"
+  cp "$color_tmp/light.png" "$color_tmp/wallpaper.png"
+  got="$(cached_text_color 0.450-0.550) $(wc -l <"$color_tmp/decodes")"
+  [[ $got == "#101315 2" ]] || fail "a changed wallpaper is sampled again" "$got"
+  pass "bar-text-color samples a wallpaper once however often the widgets move"
+
+  # ImageMagick can time out halfway through a sample or return the wrong size
+  # with a successful exit. Neither should keep the next refresh from retrying.
+  for failure in 'echo P3; exit 124' 'echo P3 1 1 255 0 0 0'; do
+    cp "$color_tmp/specks.png" "$color_tmp/wallpaper.png"
+    printf '#!/bin/bash\n%s\n' "$failure" >"$color_tmp/bin/magick"
+    chmod +x "$color_tmp/bin/magick"
+    got=$(cached_text_color 0.450-0.550)
+    [[ $got == "#cacccc" ]] || fail "a bad sample falls back to the foreground" "$got"
+    rm "$color_tmp/bin/magick"
+    got=$(cached_text_color 0.450-0.550)
+    [[ $got == "mist" ]] || fail "a bad sample is retried" "$got"
+  done
+  pass "bar-text-color retries after an interrupted or wrong-size sample"
 fi
 
 require_quickshell "fallback bar widgets"

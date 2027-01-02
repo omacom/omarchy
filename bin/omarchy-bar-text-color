@@ -154,23 +154,42 @@ esac
 # glyphs; a flat block of colour or a smooth gradient is not, and text over
 # one stays legible at a low contrast, so those stay clear. Mist once speckle
 # makes up 3% of a window. A patch between the widgets counts for nothing.
-samples=$(MAGICK_MEMORY_LIMIT=512MiB \
-  MAGICK_MAP_LIMIT=0 \
-  MAGICK_DISK_LIMIT=0 \
-  MAGICK_TIME_LIMIT=5 \
-  MAGICK_THREAD_LIMIT=2 \
-  timeout --kill-after=1s 5s magick -define jpeg:size="${screen_width}x${screen_height}" "$background_path[0]" -auto-orient \
-  -scale "${screen_width}x${screen_height}^" \
-  -gravity center -extent "${screen_width}x${screen_height}" \
-  -gravity NorthWest -crop "$crop" +repage \
-  -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
-[[ -n $samples ]] || fallback
+#
+# Widgets that change width ask again with new spans over the same strip, so keep
+# the last sample: decoding the wallpaper is nearly all of the work.
+sample_cache=""
+samples=""
+if [[ -d ${XDG_RUNTIME_DIR:-} ]]; then
+  sample_cache="$XDG_RUNTIME_DIR/omarchy-bar-text-color"
+  sample_key="$(stat -Lc '%d:%i %s %.Y %.Z' "$background_path") ${screen_width}x${screen_height} $crop $sample_geometry" || fallback
+  if [[ -f $sample_cache ]]; then
+    { IFS= read -r cached_key && [[ $cached_key == "$sample_key" ]] && samples=$(head -c 32768); } <"$sample_cache" || true
+  fi
+fi
+
+if [[ -n $samples ]]; then
+  sample_cache=""
+else
+  # Even the largest strip (241x11) fits in 32 KiB. ImageMagick can return
+  # the full wallpaper on a clock jump, so bound it before collecting pixels.
+  samples=$(set -o pipefail
+    MAGICK_MEMORY_LIMIT=512MiB \
+    MAGICK_MAP_LIMIT=0 \
+    MAGICK_DISK_LIMIT=0 \
+    MAGICK_TIME_LIMIT=5 \
+    MAGICK_THREAD_LIMIT=2 \
+    timeout --kill-after=1s 5s magick -define jpeg:size="${screen_width}x${screen_height}" "$background_path[0]" -auto-orient \
+    -scale "${screen_width}x${screen_height}^" \
+    -gravity center -extent "${screen_width}x${screen_height}" \
+    -gravity NorthWest -crop "$crop" +repage \
+    -alpha off -colorspace sRGB -sample "$sample_geometry" +set comment -depth 8 -compress none ppm:- 2>/dev/null | head -c 32768) || fallback
+fi
 
 [[ $widget_spans =~ ^[0-9.,-]*$ ]] || widget_spans=""
 major_axis=x
 [[ $position == left || $position == right ]] && major_axis=y
 
-result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" '
+result=$(awk -v size="${sample_geometry%!}" -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" '
   function channel(hex, start) {
     return strtonum("0x" substr(hex, start, 2)) / 255
   }
@@ -211,7 +230,7 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
     h = tokens[3] + 0
     maxval = tokens[4] + 0
     n = w * h
-    if (n <= 0 || maxval <= 0 || tok_count < 4 + n * 3) exit 1
+    if ((w "x" h) != size || maxval != 255 || tok_count != 4 + n * 3) exit 1
 
     fg_lum = hex_luminance(fg)
     bg_lum = hex_luminance(bg)
@@ -294,10 +313,11 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
       print best_color
     }
   }
-' <<<"$samples" 2>/dev/null || true)
+' <<<"$samples" 2>/dev/null) || fallback
+[[ $result == "mist" ]] || valid_hex "$result" || fallback
 
-if [[ $result == "mist" ]] || valid_hex "$result"; then
-  printf '%s\n' "$result"
-else
-  fallback
+if [[ -n $sample_cache ]] && cache_part=$(mktemp "$sample_cache.XXXXXX" 2>/dev/null); then
+  printf '%s\n' "$sample_key" "$samples" >"$cache_part" && mv -f "$cache_part" "$sample_cache" || rm -f "$cache_part"
 fi
+
+printf '%s\n' "$result"
