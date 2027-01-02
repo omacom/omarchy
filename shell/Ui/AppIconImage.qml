@@ -60,7 +60,9 @@ Item {
     source: root.smoothed ? root.source : ""
     sourceSize: Qt.size(root.decodeSize * 2, root.decodeSize * 2)
     fillMode: Image.PreserveAspectFit
-    asynchronous: root.asynchronous
+    // The exact icon is already visible. Decode the fallback file off the
+    // UI thread, keeping themed image providers on the caller's thread.
+    asynchronous: root.asynchronous || String(root.source).startsWith("file:")
     retainWhileLoading: true
     smooth: true
     mipmap: true
