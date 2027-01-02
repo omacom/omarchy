@@ -174,4 +174,27 @@ assertEqual(afterSleep.history[at(1, 0)].level, 80, 'usage keeps prior history a
 assertEqual(afterSleep.history[at(2, 0)].screen, 0, 'usage keeps screen-off accounting during a real suspend with boot time')
 assertEqual(afterSleep.history[at(2, 0)].plugged, H, 'usage keeps plugged-in accounting during a real suspend with boot time')
 
+// Shared battery status parsing and charge-limit race guard.
+assertDeepEqual(
+  battery.batteryInfoAfterRead({}, 'limit_supported\t1\nlimit_state\toff\nmalformed\n'),
+  { limit_supported: '1', limit_state: 'off' },
+  'battery parses tab-delimited status output'
+)
+assertEqual(
+  battery.batteryInfoAfterRead({ limit_state: 'on' }, 'limit_state\toff', false).limit_state,
+  'off',
+  'battery applies limit_state from a status read no toggle overtook'
+)
+const topUp = { limit_state: 'once', threshold: '' }
+assertDeepEqual(
+  battery.batteryInfoAfterRead(topUp, 'limit_state\ton\nthreshold\t75-80%', true),
+  topUp,
+  'battery drops a stale limit and threshold together when a toggle overtakes the read'
+)
+assertEqual(
+  battery.batteryInfoAfterRead({ limit_state: 'on' }, 'rate\t5W\nlimit_state\t', false).limit_state,
+  'on',
+  'battery keeps the previous charge limit when status omits limit_state'
+)
+
 JS

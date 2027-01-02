@@ -23,6 +23,11 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  readonly property bool chargeRateFresh: !chargeRateSettle.running
+  property var batteryInfo: ({})
+  property bool batteryInfoRefreshPending: false
+  readonly property bool chargeLimitBusy: limitWrite.running
+  signal chargeLimitFinished(int exitCode)
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -143,6 +148,25 @@ Item {
     topUpOnceFile.reread()
     chargeLimitSignals++
     checkTopUpOnceRearm()
+    refreshBatteryInfo()
+  }
+
+  function setActiveChargeLimit(mode) {
+    if (!mode || chargeLimitBusy) return
+    if (batteryInfoProcess.running) batteryInfoRefreshPending = true
+    batteryInfo = Object.assign({}, batteryInfo, { limit_state: mode })
+    limitWrite.command = ["omarchy-battery-limit", mode]
+    limitWrite.running = true
+  }
+
+  function refreshBatteryInfo() {
+    if (chargeLimitBusy || batteryPercentage() < 0) return
+    if (batteryInfoProcess.running) {
+      batteryInfoRefreshPending = true
+      return
+    }
+    batteryInfoRefreshPending = false
+    batteryInfoProcess.running = true
   }
 
   function rearmChargeLimit() {
@@ -170,6 +194,35 @@ Item {
   // No exit handler: a successful omarchy-battery-limit refreshes the shell
   // itself, and re-checking after a failed one would retry it in a tight loop.
   Process { id: chargeLimitProcess }
+
+  Process {
+    id: limitWrite
+    onExited: function(exitCode) {
+      root.chargeLimitFinished(exitCode)
+      Qt.callLater(root.refreshBatteryInfo)
+    }
+  }
+
+  // Some batteries still report 0 W for several samples after charging starts.
+  Timer {
+    id: chargeRateSettle
+    interval: 90000
+  }
+
+  Process {
+    id: batteryInfoProcess
+    command: ["omarchy-battery-status", "--shell"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      // A write can overtake this read and finish before the result arrives.
+      onStreamFinished: root.batteryInfo = BatteryModel.batteryInfoAfterRead(
+        root.batteryInfo, text, root.chargeLimitBusy || root.batteryInfoRefreshPending)
+    }
+    onExited: {
+      // Deferred: the process still reports running while it signals exit.
+      if (root.batteryInfoRefreshPending && !root.chargeLimitBusy) Qt.callLater(root.refreshBatteryInfo)
+    }
+  }
 
   // Wait briefly on unplug before re-arming a one-time top-up so USB-C PD
   // power-role renegotiation glitches don't cancel a charge early.
@@ -239,6 +292,8 @@ Item {
     function onOnBatteryChanged() {
       var wasOnBattery = root.lastOnBattery
       root.lastOnBattery = UPower.onBattery
+      if (UPower.onBattery) chargeRateSettle.stop()
+      else chargeRateSettle.restart()
       root.recordUsage(true)
       root.checkBattery()
       root.applyPowerProfile()
@@ -255,7 +310,11 @@ Item {
 
   Connections {
     target: UPower.displayDevice
-    function onStateChanged() { root.checkTopUpOnceRearm() }
+    function onStateChanged() {
+      if (!UPower.onBattery && UPower.displayDevice.state === UPowerDeviceState.Charging)
+        chargeRateSettle.restart()
+      root.checkTopUpOnceRearm()
+    }
     function onPercentageChanged() {
       root.checkTopUpOnceRearm()
       root.recordUsage(false)
