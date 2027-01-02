@@ -135,18 +135,8 @@ if (( ! needs_rebuild )) && [[ ! -d $sys_module/hid_asus && ! -d $sys_module/hid
   exit 0
 fi
 
-# A machine whose boot loader Omarchy doesn't manage (such as an Apple Silicon
-# Mac still on GRUB) still loads the keyboard driver from its initramfs.
-rebuild_boot_image() {
-  if [[ $(omarchy-boot-backend) == none ]]; then
-    sudo mkinitcpio -P
-  else
-    sudo omarchy-boot-rebuild
-  fi
-}
-
 if (( needs_rebuild )); then
-  if ! rebuild_boot_image; then
+  if ! sudo omarchy-boot-rebuild; then
     echo "Could not rebuild the boot image; run omarchy-device-keyboard-toprow $state again once that is fixed." >&2
     exit 1
   fi
