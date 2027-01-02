@@ -35,6 +35,12 @@ if [[ ! -f $HOOK_FILE ]]; then
   exit 1
 fi
 
+# The runner skips dotfiles and sample hooks.
+if [[ $HOOK_NAME == .* || $HOOK_NAME == *.sample ]]; then
+  echo "Rename '$HOOK_NAME' before installing it. Hook names cannot start with a dot or end in .sample." >&2
+  exit 1
+fi
+
 mkdir -p "$HOOK_DIR"
 cp -- "$HOOK_FILE" "$HOOK_PATH"
 chmod 755 "$HOOK_PATH"
