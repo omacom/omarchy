@@ -20,5 +20,14 @@ pkg_names=$(pacman -Slq | fzf "${fzf_args[@]}")
 if [[ -n $pkg_names ]]; then
   # Any package can take over the machine, so this always asks for the password.
   echo "$pkg_names" | tr '\n' ' ' | xargs omarchy-sudo-prompt /usr/bin/pacman -S --noconfirm
-  omarchy-show-done $?
+  install_status=$?
+
+  # Okular's PDF launcher ships NoDisplay, which hides it from Opens with.
+  # Unhide it as soon as the package lands, before omarchy-show-done waits for
+  # a keypress (closing the terminal there would otherwise skip this step).
+  if (( install_status == 0 )) && grep -qx okular <<<"$pkg_names" && command -v omarchy-okular-pdf-desktop >/dev/null; then
+    omarchy-okular-pdf-desktop || true
+  fi
+
+  omarchy-show-done "$install_status"
 fi

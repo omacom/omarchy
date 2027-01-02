@@ -81,6 +81,16 @@ for pkg in "${packages[@]}"; do
   fi
 done
 
+# Okular's PDF launcher ships NoDisplay, which hides it from Opens with.
+# Unhide it as soon as the package lands, since migrations no longer run.
+if printf '%s\n' "${packages[@]}" | grep -qx okular && command -v omarchy-okular-pdf-desktop >/dev/null; then
+  if (( EUID == 0 )) && [[ -n ${SUDO_USER:-} ]]; then
+    sudo -u "$SUDO_USER" -- omarchy-okular-pdf-desktop || true
+  elif (( EUID != 0 )); then
+    omarchy-okular-pdf-desktop || true
+  fi
+fi
+
 if (( flushed_queue )); then
   : >"$OMARCHY_PKG_QUEUE_FILE" || exit 1
 fi

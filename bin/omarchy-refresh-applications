@@ -18,3 +18,9 @@ if (( ${#launchers[@]} > 0 )); then
 fi
 
 update-desktop-database ~/.local/share/applications
+
+# Okular's PDF launcher ships NoDisplay, which hides it from Opens with.
+# Unhide it here too, since fresh installs never run the migration that did it.
+if command -v omarchy-okular-pdf-desktop >/dev/null; then
+  omarchy-okular-pdf-desktop || true
+fi
