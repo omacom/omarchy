@@ -861,7 +861,10 @@ func cmdSetGnome(_ []string, cio cmdIO) error {
 		return nil
 	}
 	colorsFile := filepath.Join(currentThemeDir(), "colors.toml")
-	mode, _ := colorValueOrExternal(colorsFile, true, "mode", cio)
+	mode, err := colorValueOrExternal(colorsFile, true, "mode", cio)
+	if err != nil {
+		return err
+	}
 	dconfOut, _ := exec.Command("dconf", "dump", "/org/gnome/desktop/interface/").Output()
 	currentDconf := "\n" + string(dconfOut) + "\n"
 
