@@ -53,14 +53,18 @@ usage() {
 # later files and later lines winning as SDDM's ConfigReader reads them
 # (including an empty key= clearing an earlier value).
 sddm_ini_value() {
-  local section=$1 key=$2 file files=()
+  local section=$1 key=$2 file files=() match_value=""
   shift 2
+  if [[ ${1:-} == "--line-for" ]]; then
+    match_value=$2
+    shift 2
+  fi
   for file in "$@"; do
     [[ -f $file ]] && files+=("$file")
   done
   (( ${#files[@]} > 0 )) || return 0
 
-  LC_ALL=C awk -v target_section="$section" -v target_key="$key" -- '
+  LC_ALL=C awk -v target_section="$section" -v target_key="$key" -v match_value="$match_value" -- '
     FNR == 1 { current = "General"; sub(/^\xef\xbb\xbf/, "") }
     {
       sub(/#.*/, "")
@@ -77,12 +81,15 @@ sddm_ini_value() {
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
         if (current == target_section && name == target_key) {
-          found = 1
+          line = FNR
           result = val
         }
       }
     }
-    END { if (found) print result }
+    END {
+      if (line && !length(match_value)) print result
+      else if (line && result == match_value) print line
+    }
   ' "${files[@]}"
 }
 
@@ -144,7 +151,7 @@ sddm_configuration() (
         esac ;;
       /etc/sddm.conf.d/autologin.conf)
         user=$(sddm_ini_value Autologin User "$file") || return 1
-        if [[ $user =~ $username_pattern ]]; then
+        if valid_username "$user"; then
           [[ $contents == "$(printf '[Autologin]\nUser=%s\nSession=omarchy.desktop' "$user")" ||
             $contents == "$(printf '[Autologin]\nUser=%s\nSession=omarchy\n\n[Theme]\nCurrent=omarchy' "$user")" ]] && continue
         fi ;;
@@ -197,11 +204,16 @@ restore_sddm() (
     fi
   done
 
-  # Hyprland no longer reads the 3.x greeter config. Change only the old
-  # stock command, preserving other settings in a retained drop-in.
-  if [[ -f $wayland && ! -L $wayland ]] && grep -Fxq -- "$sddm_compositor.conf" "$wayland"; then
-    sed -i "s|^$sddm_compositor[.]conf$|$sddm_compositor.lua|" "$wayland"
-  fi
+  # A later local drop-in or sddm.conf can override 10-wayland.conf.
+  # Update only the old stock command in [Wayland], preserving formatting.
+  local line
+  for file in "$drop_ins"/*.conf "$root/etc/sddm.conf"; do
+    [[ -f $file && ! -L $file ]] || continue
+    line=$(sddm_ini_value Wayland CompositorCommand --line-for "${sddm_compositor#*=}.conf" "$file")
+    if [[ -n $line ]]; then
+      sed -i "${line}s|/usr/share/sddm/hyprland[.]conf|/usr/share/sddm/hyprland.lua|" "$file"
+    fi
+  done
 
   # Pacman removes unchanged stock files without saving a .pacsave.
   for file in "$root/usr/lib/sddm/sddm.conf.d"/*; do
