@@ -31,7 +31,7 @@
   display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
 }
 #pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
-#pin > div { display: flex; justify-content: space-between; gap: 8px; }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
@@ -44,7 +44,9 @@
 }
 #desk > * { position: absolute; font: 0.8cqw/1.06cqw var(--font); color: var(--t-foreground); }
 #desk b { font-weight: 700; }
-#desk { cursor: pointer; user-select: none; }
+#desk { cursor: pointer; user-select: none; isolation: isolate; }
+#desk > video { inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; pointer-events: none; }
+#playback button { width: 16ch; padding-inline: 6px; line-height: 16px; }
 #desk:not([data-shows="windows"]) .d-win, #desk:not([data-shows="menu"]) :is(.d-menu, .d-panel, .d-note) { display: none; }
 
 .d-bar { inset: 0 0 auto; height: 2.03cqw; padding: 0 0.8cqw; display: flex; align-items: center; justify-content: space-between; }
@@ -577,12 +579,89 @@
     }
   }
 
+  $('modes').insertAdjacentHTML('beforebegin', `
+    <div class="seg hidden" id="playback" role="group" aria-label="Wallpaper preview">
+      <button data-clip="intro" title="Play intro">▶ Intro</button>
+      <button data-clip="loop" title="Play loop">↻ Loop</button>
+      <button data-clip="video" title="Play video">▶ Video</button>
+    </div>`);
+
+  let playback = null;
+  function stopPlayback() {
+    if (!playback) return;
+    const { video, button, label, title } = playback;
+    playback = null;
+    video.pause();
+    video.remove();
+    video.removeAttribute('src');
+    video.load();
+    button.classList.remove('active');
+    button.textContent = label;
+    button.title = button.ariaLabel = title;
+  }
+
+  function playClip(button) {
+    const stopping = playback?.button === button;
+    stopPlayback();
+    if (stopping) return;
+
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.loop = button.dataset.clip === 'loop';
+    video.setAttribute('aria-hidden', 'true');
+    video.hidden = true;
+    video.onplaying = () => { video.hidden = false; };
+    video.onended = () => { if (playback?.video === video) stopPlayback(); };
+    const failed = () => {
+      if (playback?.video !== video) return;
+      stopPlayback();
+      showToast('Could not play this wallpaper in the browser');
+    };
+    video.onerror = failed;
+    playback = { video, button, label: button.textContent, title: button.title };
+    button.classList.add('active');
+    button.textContent = video.loop ? '▧ Show still' : '■ Stop';
+    button.title = button.ariaLabel = video.loop ? 'Show still image' : 'Stop ' + button.dataset.clip;
+    $('desk').append(video);
+    video.src = button.dataset.url;
+    video.play().catch(failed);
+  }
+
+  function renderPlayback(image, picked) {
+    const controls = $('playback');
+    let visible = false;
+    for (const button of controls.children) {
+      const kind = button.dataset.clip;
+      const clip = image?.motion?.[kind];
+      const url = clip ? wallpaperUrl(image, picked) + '&mode=' + shownMode + '&clip=' + kind + '&cv=' + clip.v : '';
+      if (playback?.button === button && button.dataset.url !== url) stopPlayback();
+      button.dataset.url = url;
+      button.hidden = !clip;
+      button.ariaLabel = button.title;
+      if (clip) visible = true;
+    }
+    controls.classList.toggle('hidden', !visible);
+  }
+
+  // Keep playing behind desktop windows and menus, never behind a full-screen view.
+  $('pin').addEventListener('click', e => {
+    const desktop = ['windows', 'menu', 'wallpaper'].includes($('desk').dataset.shows);
+    if (e.target.dataset.clip && e.target.dataset.url) {
+      if (!desktop) show('wallpaper');
+      playClip(e.target);
+    } else if (!desktop) stopPlayback();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlayback(); });
+  window.addEventListener('pagehide', stopPlayback);
+
   function renderWallpapers(view) {
     const images = shownWallpaper?.picked ? view.wallpapers : view.candidates;
     const shown = images.find(i => i.name === shownWallpaper?.name) || view.wallpapers[0];
     const picked = view.wallpapers.includes(shown);
     const url = shown ? `url("${wallpaperUrl(shown, picked)}")` : '';
     if ($('desk').style.backgroundImage !== url) $('desk').style.backgroundImage = url;
+    renderPlayback(shown, picked);
     paintBar(view, shown, picked);
     const draw = (images, picked) => images.map((image, i) => `
       <div class="wall${image === shown ? ' on' : ''}" data-name="${esc(image.name)}">
@@ -696,6 +775,8 @@
       renderElements(theme, view);
       renderWallpapers(view);
       renderProblems();
+    } else {
+      stopPlayback();
     }
     updateDeck();
   }
