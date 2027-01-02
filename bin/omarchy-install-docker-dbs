@@ -21,10 +21,12 @@ else
 fi
 
 if [[ -n $choices ]]; then
+  status=0
   for db in $choices; do
     echo "Installing $db..."
-    omarchy-apply-app-setup "${db,,}"
+    omarchy-apply-app-setup "${db,,}" || status=$?
   done
+  exit "$status"
 else
   echo "No databases selected for installation."
 fi
