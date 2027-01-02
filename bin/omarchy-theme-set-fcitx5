@@ -37,17 +37,17 @@ done
 # stock themes count as unpicked. Only activation does this, so a later choice
 # of fcitx5's own theme sticks.
 select_theme() {
-  local conf original updated key value
+  local conf original updated key entry
 
   conf=$(realpath -m "$CLASSICUI_CONF")
   original=$([[ -f $conf ]] && cat "$conf" || true)
   updated=$original
 
   for key in Theme DarkTheme; do
-    value=$(sed -n "s/^$key=//p" <<<"$updated" | tail -n 1)
-    if [[ -z $value ]]; then
+    entry=$(sed -n "/^$key=/p" <<<"$updated" | tail -n 1)
+    if [[ -z $entry ]]; then
       updated+="${updated:+$'\n'}$key=omarchy"
-    elif [[ $value == "default" || $value == "default-dark" ]]; then
+    elif [[ $entry == "$key=" || $entry == "$key=default" || $entry == "$key=default-dark" ]]; then
       updated=$(sed "s/^$key=.*/$key=omarchy/" <<<"$updated")
     fi
   done
