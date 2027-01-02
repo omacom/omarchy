@@ -89,11 +89,16 @@ Item {
     // Reality caught up to the pending pause/resume — stop overriding.
     if (_desired !== -1 && running === (_desired === 1)) _desired = -1
     statusText = String(parsed.statusText || (installed ? "Stopped" : "Not installed"))
+    var nextPath = String(parsed.accountPath || "")
+    var changed = accountPath !== nextPath
+    if (changed) syncFileTotal = 0
     if (syncing) syncFileTotal = Math.max(syncFileTotal, syncDetails.remaining)
     else syncFileTotal = 0
-    accountPath = String(parsed.accountPath || "")
+    accountPath = nextPath
     plan = String(parsed.plan || "")
-    if (parsed.statusOnly !== true) {
+    // A quick poll can switch accounts. Never show the previous folder's files.
+    if (changed && authenticated && parsed.statusOnly === true) _fullRefreshPending = true
+    if (parsed.statusOnly !== true || changed) {
       usedBytes = Number(parsed.usedBytes || 0)
       quotaBytes = Number(parsed.quotaBytes || 0)
       usagePercent = Number(parsed.usagePercent || 0)
