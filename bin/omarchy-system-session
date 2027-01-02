@@ -139,7 +139,8 @@ cmd_finalize() {
 }
 
 systemd_has_wayland_display() {
-  systemctl --user show-environment 2>/dev/null | grep -q '^WAYLAND_DISPLAY=.'
+  # Read to EOF so a large environment cannot give systemctl SIGPIPE under pipefail.
+  systemctl --user show-environment 2>/dev/null | grep '^WAYLAND_DISPLAY=.' >/dev/null
 }
 
 publish_discovered_wayland_env() {

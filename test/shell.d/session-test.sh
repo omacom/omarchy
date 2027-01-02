@@ -140,7 +140,7 @@ if [[ $1 == "--user" && $2 == "start" && $3 == "omarchy-session-shutdown.target"
 fi
 if [[ $1 == "--user" && $2 == "show-environment" ]]; then
   if [[ -f ${TEST_SHOW_ENV_FILE:-} ]]; then
-    cat "$TEST_SHOW_ENV_FILE"
+    exec cat "$TEST_SHOW_ENV_FILE"
   fi
   exit 0
 fi
@@ -228,6 +228,8 @@ if TEST_FAIL_DBUS=1 TEST_FAIL_IMPORT=1 run_session finalize 2>/dev/null; then
 fi
 
 # wait-ready passes immediately when WAYLAND_DISPLAY is already published
+# Keep writing past the pipe buffer after the display so a short read breaks the producer.
+awk 'BEGIN { for (i = 0; i < 4096; i++) printf "XDG_TEST_%d=%0256d\n", i, i }' >>"$show_env_file"
 TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=2 OMARCHY_SESSION_WAIT_DELAY=0.01 \
   run_session wait-ready || fail "wait-ready succeeds when WAYLAND_DISPLAY is present"
 
