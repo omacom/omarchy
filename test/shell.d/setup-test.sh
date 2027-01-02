@@ -104,6 +104,7 @@ run()    { set +e; out="$(bash "$ROOT/setup.sh" "$@" 2>&1 </dev/null)"; rc=$?; s
 run_in() { local in="$1"; shift; set +e; out="$(printf '%s' "$in" | bash "$ROOT/setup.sh" "$@" 2>&1)"; rc=$?; set -e; }
 ck()  { if [[ "$out" == *"$1"* ]]; then pass "$2"; else fail "$2" "expected: $1"; fi; }
 ckrc(){ if [[ "$rc" == "$1" ]]; then pass "$2"; else fail "$2" "exit $rc != $1"; fi; }
+ck_not(){ if [[ "$out" != *"$1"* ]]; then pass "$2"; else fail "$2" "unexpected: $1"; fi; }
 # reset clears all MOCK vars (exported so the child bash inherits them).
 reset() { export MOCK_OS="" MOCK_ARCH="" MOCK_ROSETTA="" MOCK_DISKUTIL="" MOCK_LSBLOCKS="" MOCK_ACTUAL_SHA="" MOCK_RELEASE_JSON="" MOCK_SHA_SIDECAR="" MOCK_NAME="" MOCK_SIZE="" MOCK_SIZE_RAW="" MOCK_DISK_BYTES="" MOCK_ISO_BYTES=""; }
 
@@ -226,8 +227,9 @@ run_in $'9\n' --choose
 ck "error: invalid choice" "S18 --choose invalid: abort"
 ckrc 1 "S18 exit 1"
 
-# S19 undersized stick (4 GB) vs a ~7 GiB ISO -> abort before writing
+# S19 undersized stick (4 GB) vs a ~7 GiB ISO -> abort before writing, no dd
 reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4" MOCK_DISK_BYTES="4000000000" MOCK_ISO_BYTES="7340032000"
 run --yes
 ck "too small for the ISO" "S19 undersized stick: abort"
+ck_not "dd-mock:" "S19 undersized stick: no dd attempted"
 ckrc 1 "S19 exit 1"
