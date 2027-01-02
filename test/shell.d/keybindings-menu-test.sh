@@ -73,6 +73,10 @@ rendered=$(keybindings)
 grep -q 'SUPER + F  *→ Full screen' <<<"$rendered" ||
   fail "a chord with no alternative renders on its own" "$rendered"
 pass "the keybindings menu renders its entries"
+grep -q 'SUPER + SHIFT + ALT + 0  *→ Move window silently to workspace 10' <<<"$rendered" &&
+  grep -q 'SHIFT + ALT + D  *→ Download Video from Web App' <<<"$rendered" ||
+  fail "multi-modifier chords print in Lua-compatible syntax" "$rendered"
+pass "multi-modifier chords print in Lua-compatible syntax"
 grep -q 'SUPER + I  *→ Switch input language' <<<"$rendered" ||
   fail "the input switch shortcut appears in the cheatsheet" "$rendered"
 pass "the input switch shortcut appears in the cheatsheet"
@@ -215,6 +219,10 @@ rendered=$(keybindings)
 (( $(grep -c '→ Calculator$' <<<"$rendered") == 3 )) ||
   fail "a refused chord does not let the next one jump the queue" "$rendered"
 pass "a refused chord does not let the next one jump the queue"
+grep -q '^SUPER+SHIFT+CTRL+ALT+BACKSPACE  *→ Calculator$' <<<"$rendered" &&
+  [[ $(awk -F '→' '{ print length($1) }' <<<"$rendered" | sort -u) == "36" ]] ||
+  fail "a long multi-modifier chord is still copyable and aligned" "$rendered"
+pass "a long multi-modifier chord is still copyable and aligned"
 
 # Sharing a row is something Omarchy names an action for, not something two
 # chords earn by looking alike. Alt + Tab and Shift + Alt + Tab both read
