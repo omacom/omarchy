@@ -1215,39 +1215,40 @@ func (s *Syncer) entryID(pid string) string {
 
 // reconcileRestoreOneshot keeps the restore journal's ONESHOT, PREVIOUS_IMAGE,
 // and SAME_IMAGE fields aligned with the published entries and re-arms the
-// maintenance boot entry if its entry ID changed across a sync.
-func (s *Syncer) reconcileRestoreOneshot(journal, live, oneshot string, isRestoreOneshot func(string) bool) error {
+// maintenance boot entry if its entry ID changed across a sync. It reports
+// whether LoaderEntryOneShot was moved to a new entry ID.
+func (s *Syncer) reconcileRestoreOneshot(journal, live, oneshot string, isRestoreOneshot func(string) bool) (bool, error) {
 	if id := s.entryID("omarchy-restored"); id != "" {
 		cur, err := KVGet(journal, "ONESHOT")
 		if err != nil {
-			return err
+			return false, err
 		}
 		if id != cur {
 			if err := KVSet(journal, "ONESHOT", id); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
 	jState, err := KVGet(journal, "STATE")
 	if err != nil {
-		return err
+		return false, err
 	}
 	if jState != "pending" {
-		return nil
+		return false, nil
 	}
 
 	restored, err := KVGet(journal, "IMAGE")
 	if err != nil {
-		return err
+		return false, err
 	}
 	if live != "" {
 		curPrev, err := KVGet(journal, "PREVIOUS_IMAGE")
 		if err != nil {
-			return err
+			return false, err
 		}
 		if curPrev != live {
 			if err := KVSet(journal, "PREVIOUS_IMAGE", live); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
@@ -1257,7 +1258,7 @@ func (s *Syncer) reconcileRestoreOneshot(journal, live, oneshot string, isRestor
 
 	curSame, err := KVGet(journal, "SAME_IMAGE")
 	if err != nil {
-		return err
+		return false, err
 	}
 	wantSame := ""
 	if live != "" && live == restored {
@@ -1267,7 +1268,7 @@ func (s *Syncer) reconcileRestoreOneshot(journal, live, oneshot string, isRestor
 	// bootctl failure never boots a different kernel with a stale SAME_IMAGE=1.
 	if curSame != "" && (wantSame == "" || rearm) {
 		if err := KVSet(journal, "SAME_IMAGE", ""); err != nil {
-			return err
+			return false, err
 		}
 		curSame = ""
 	}
@@ -1276,17 +1277,17 @@ func (s *Syncer) reconcileRestoreOneshot(journal, live, oneshot string, isRestor
 	if rearm {
 		if res := s.Runner.Run("bootctl", "set-oneshot", id); res.Err != nil || res.ExitCode != 0 {
 			fmt.Fprintf(s.Stderr, "omarchy-boot-sync: could not arm the restore's maintenance boot (%s)\n", id)
-			return nil
+			return false, nil
 		}
 		oneshotArmed = true
 	}
 
 	if wantSame == "1" && curSame != "1" && oneshotArmed {
 		if err := KVSet(journal, "SAME_IMAGE", "1"); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return rearm, nil
 }
 
 func (s *Syncer) CmdSync() error {
@@ -1550,9 +1551,22 @@ func (s *Syncer) CmdSync() error {
 		return err
 	}
 	var entries []string
+	// When a pending restore's maintenance entry is moving from an older UKI onto
+	// a new live UKI, defer rebuilding that older UKI until LoaderEntryOneShot
+	// has moved onto the new live UKI so a crash or bootctl failure never strips
+	// the armed @omarchy-restore profile in place.
+	deferOneshotImg := ""
+	if restoring && oneshotFile != "" && oneshotFile != liveFile && strings.HasSuffix(oneshot, "@omarchy-restore") {
+		for _, img := range images {
+			file := fmt.Sprintf("omarchy-%s-%s.efi", ns, img)
+			if file == oneshotFile && FileNonEmpty(filepath.Join(s.Boot, "EFI/Linux", file)) {
+				deferOneshotImg = img
+				break
+			}
+		}
+	}
 
-	for _, img := range images {
-		sorted := SortProfilesDesc(profiles[img])
+	publishUKI := func(img string, sorted []Profile) error {
 		file := fmt.Sprintf("omarchy-%s-%s.efi", ns, img)
 		manifestRaw, err := os.ReadFile(filepath.Join(s.imageDir(img), "manifest"))
 		if err != nil {
@@ -1577,6 +1591,18 @@ func (s *Syncer) CmdSync() error {
 			}
 			curDefaultFile = s.loaderDefaultFile()
 		}
+		return nil
+	}
+
+	var deferredSorted []Profile
+	for _, img := range images {
+		sorted := SortProfilesDesc(profiles[img])
+		file := fmt.Sprintf("omarchy-%s-%s.efi", ns, img)
+		if img == deferOneshotImg {
+			deferredSorted = sorted
+		} else if err := publishUKI(img, sorted); err != nil {
+			return err
+		}
 
 		for i, p := range sorted {
 			if p.ID == "" {
@@ -1599,10 +1625,17 @@ func (s *Syncer) CmdSync() error {
 	}
 
 	if restoring {
-		if err := s.reconcileRestoreOneshot(journal, live, oneshot, func(v string) bool {
+		s.syncBootFilesystems()
+		movedOneshot, err := s.reconcileRestoreOneshot(journal, live, oneshot, func(v string) bool {
 			return strings.HasSuffix(v, "@omarchy-restore")
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		if deferOneshotImg != "" && movedOneshot {
+			if err := publishUKI(deferOneshotImg, deferredSorted); err != nil {
+				return err
+			}
 		}
 	}
 

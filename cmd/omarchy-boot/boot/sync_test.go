@@ -3385,3 +3385,299 @@ func TestSyncReconcilesRestoreJournal(t *testing.T) {
 		}
 	})
 }
+
+func TestSyncRestorePublicationOrdering(t *testing.T) {
+	scanBootEntries := func(espDir string) map[string]bool {
+		out := map[string]bool{}
+		matches, _ := filepath.Glob(filepath.Join(espDir, "EFI/Linux/*.efi"))
+		for _, p := range matches {
+			raw, err := os.ReadFile(p)
+			if err != nil {
+				continue
+			}
+			base := filepath.Base(p)
+			i := 0
+			for line := range strings.Lines(string(raw)) {
+				pid := strings.TrimSpace(line)
+				if pid == "" {
+					continue
+				}
+				id := base
+				if i > 0 {
+					id = base + "@" + pid
+				}
+				out[id] = true
+				i++
+			}
+		}
+		confs, _ := filepath.Glob(filepath.Join(espDir, "loader/entries/*.conf"))
+		for _, p := range confs {
+			base := filepath.Base(p)
+			if imgDir := type1ConfImageDir("01234567", p); imgDir != "" {
+				if FileNonEmpty(filepath.Join(espDir, "omarchy-01234567", imgDir, "vmlinuz")) &&
+					FileNonEmpty(filepath.Join(espDir, "omarchy-01234567", imgDir, "initramfs.img")) {
+					out[base] = true
+				}
+			}
+		}
+		return out
+	}
+
+	readProfileID := func(path string) string {
+		raw, _ := os.ReadFile(path)
+		for line := range strings.Lines(string(raw)) {
+			if id, ok := strings.CutPrefix(strings.TrimSpace(line), "ID="); ok {
+				return id
+			}
+		}
+		return ""
+	}
+
+	type pubFixture struct {
+		*Syncer
+		journal        string
+		efivars        string
+		durableEntries map[string]bool
+		oneshot        string
+		bootctlCalls   []string
+		failBootctl    bool
+	}
+
+	newFixture := func(t *testing.T, secureBoot bool) *pubFixture {
+		t.Helper()
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		esp := filepath.Join(tmp, "esp")
+		top := filepath.Join(tmp, "top")
+		efivars := filepath.Join(tmp, "efivars")
+		for _, d := range []string{
+			filepath.Join(store, "current"),
+			filepath.Join(store, "restore"),
+			filepath.Join(esp, "EFI/Linux"),
+			filepath.Join(esp, "EFI/systemd"),
+			filepath.Join(esp, "loader/entries"),
+			filepath.Join(top, "@/usr/lib/modules/7.4-omarchy"),
+			filepath.Join(top, "@/usr/lib/modules/6.12-lts"),
+			efivars,
+		} {
+			os.MkdirAll(d, 0o755)
+		}
+
+		mid := filepath.Join(tmp, "machine-id")
+		os.WriteFile(mid, []byte("0123456789abcdef0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.4-omarchy/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/6.12-lts/pkgbase"), []byte("linux-lts\n"), 0o644)
+
+		addImg := func(name, pkgbase, kver string) {
+			dir := filepath.Join(store, "images", name)
+			os.MkdirAll(dir, 0o755)
+			os.WriteFile(filepath.Join(dir, "vmlinuz"), []byte("SIGNED-"+name), 0o644)
+			os.WriteFile(filepath.Join(dir, "initramfs.img"), []byte("initrd-"+name), 0o644)
+			os.WriteFile(filepath.Join(dir, "manifest"), []byte("PKGBASE="+pkgbase+"\nKVER="+kver+"\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		}
+		addImg("imgA", "linux-omarchy", "7.4-omarchy")
+		addImg("imgB", "linux-lts", "6.12-lts")
+		os.Symlink("../images/imgA", filepath.Join(store, "current/linux-omarchy"))
+		os.Symlink("../images/imgB", filepath.Join(store, "current/linux-lts"))
+
+		KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+		if secureBoot {
+			KVSet(filepath.Join(store, "state"), "secure_boot", "enabled")
+		} else {
+			KVSet(filepath.Join(store, "state"), "signing", "off")
+		}
+		journal := filepath.Join(store, "restore/journal")
+		os.WriteFile(journal, []byte("TX=1\nSTATE=pending\nSOURCE=5\nIMAGE=imgA\nPREVIOUS_IMAGE=imgA\n"), 0o644)
+		signedLoader := filepath.Join(tmp, "systemd-bootx64.efi.signed")
+		os.WriteFile(signedLoader, []byte("SIGNED-LOADER"), 0o644)
+
+		f := &pubFixture{
+			journal:        journal,
+			efivars:        efivars,
+			durableEntries: map[string]bool{},
+		}
+
+		assertCrashSafe := func(step string) {
+			t.Helper()
+			if jOneshot, err := KVGet(journal, "ONESHOT"); err == nil && jOneshot != "" && !f.durableEntries[jOneshot] {
+				t.Fatalf("[%s] journal ONESHOT=%q points to unflushed/missing $BOOT entry (durable=%v)", step, jOneshot, f.durableEntries)
+			}
+			if f.oneshot == "" {
+				return
+			}
+			if !f.durableEntries[f.oneshot] {
+				t.Fatalf("[%s] LoaderEntryOneShot=%q points to unflushed/missing $BOOT entry (durable=%v)", step, f.oneshot, f.durableEntries)
+			}
+			if liveEntries := scanBootEntries(esp); !liveEntries[f.oneshot] {
+				t.Fatalf("[%s] LoaderEntryOneShot=%q was stripped from live $BOOT before NVRAM moved (live=%v)", step, f.oneshot, liveEntries)
+			}
+		}
+
+		origSyncPath := syncPath
+		syncPath = func(p string) error {
+			err := origSyncPath(p)
+			if err == nil && (strings.HasPrefix(p, esp) || p == filepath.Join(store, "restore")) {
+				assertCrashSafe("syncPath " + filepath.Base(p))
+			}
+			return err
+		}
+		t.Cleanup(func() { syncPath = origSyncPath })
+
+		f.Syncer = &Syncer{
+			Store:              store,
+			ESP:                esp,
+			Boot:               esp,
+			Top:                top,
+			MachineIDFile:      mid,
+			EFIVarsDir:         efivars,
+			CAPEM:              filepath.Join("..", "..", "..", "default", "boot", "omarchy-secure-boot-ca.pem"),
+			CASHA256:           DefaultCASHA256,
+			SignedLoader:       signedLoader,
+			LoaderName:         "systemd-bootx64.efi",
+			FallbackName:       "BOOTX64.EFI",
+			EFIArch:            "x64",
+			SecureBootSwitches: SecureBootSwitches("x64"),
+			TestMode:           true,
+			Stdout:             io.Discard,
+			Stderr:             io.Discard,
+			Runner: &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "ukify":
+						var out string
+						var pids []string
+						for _, a := range args {
+							switch {
+							case strings.HasPrefix(a, "--output="):
+								out = strings.TrimPrefix(a, "--output=")
+							case strings.HasPrefix(a, "--profile=@"):
+								if id := readProfileID(strings.TrimPrefix(a, "--profile=@")); id != "" {
+									pids = append(pids, id)
+								}
+							case strings.HasPrefix(a, "--join-profile="):
+								if raw, err := os.ReadFile(strings.TrimPrefix(a, "--join-profile=")); err == nil {
+									for line := range strings.Lines(string(raw)) {
+										if pid := strings.TrimSpace(line); pid != "" {
+											pids = append(pids, pid)
+										}
+									}
+								}
+							}
+						}
+						if out != "" {
+							os.WriteFile(out, []byte(strings.Join(pids, "\n")+"\n"), 0o644)
+						}
+					case "sync":
+						if slices.Contains(args, esp) {
+							f.durableEntries = scanBootEntries(esp)
+							assertCrashSafe("sync $BOOT")
+						}
+					case "bootctl":
+						if len(args) >= 2 && args[0] == "set-oneshot" {
+							f.bootctlCalls = append(f.bootctlCalls, args[1])
+							if f.failBootctl {
+								return CmdResult{ExitCode: 1, Err: io.EOF}
+							}
+							f.oneshot = args[1]
+							writeEFIVar(t, efivars, "LoaderEntryOneShot", args[1])
+							assertCrashSafe("bootctl set-oneshot " + args[1])
+						}
+					case "df":
+						return CmdResult{Stdout: "Avail\n536870912\n"}
+					case "pacman":
+						return CmdResult{Stdout: "owned\n"}
+					}
+					return CmdResult{}
+				},
+			},
+		}
+		return f
+	}
+
+	t.Run("UKI defers stripping armed UKI and flushes $BOOT before moving LoaderEntryOneShot", func(t *testing.T) {
+		f := newFixture(t, false)
+		if err := f.CmdSync(); err != nil {
+			t.Fatalf("initial CmdSync failed: %v", err)
+		}
+		armed := "omarchy-01234567-imgA.efi@omarchy-restore"
+		f.oneshot = armed
+		writeEFIVar(t, f.efivars, "LoaderEntryOneShot", armed)
+
+		KVSet(filepath.Join(f.Store, "state"), "preferred", "linux-lts")
+		if err := f.CmdSync(); err != nil {
+			t.Fatalf("switch CmdSync failed: %v", err)
+		}
+		want := "omarchy-01234567-imgB.efi@omarchy-restore"
+		if f.oneshot != want {
+			t.Fatalf("LoaderEntryOneShot = %q, want %q", f.oneshot, want)
+		}
+		if f.durableEntries[armed] {
+			t.Fatalf("old armed profile %q should be stripped after LoaderEntryOneShot moved", armed)
+		}
+	})
+
+	t.Run("UKI preserves armed profile when bootctl fails or STATE is not pending", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			state       string
+			failBootctl bool
+		}{
+			{"bootctl failure", "pending", true},
+			{"non-pending state", "swapping", false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				f := newFixture(t, false)
+				if err := f.CmdSync(); err != nil {
+					t.Fatalf("initial CmdSync failed: %v", err)
+				}
+				armed := "omarchy-01234567-imgA.efi@omarchy-restore"
+				f.oneshot = armed
+				writeEFIVar(t, f.efivars, "LoaderEntryOneShot", armed)
+				if tc.state != "pending" {
+					KVSet(f.journal, "STATE", tc.state)
+				}
+				f.failBootctl = tc.failBootctl
+
+				KVSet(filepath.Join(f.Store, "state"), "preferred", "linux-lts")
+				if err := f.CmdSync(); err != nil {
+					t.Fatalf("switch CmdSync failed: %v", err)
+				}
+				if !f.durableEntries[armed] {
+					t.Fatalf("old armed profile %q was stripped while LoaderEntryOneShot still pointed to it", armed)
+				}
+			})
+		}
+	})
+
+	t.Run("Secure Boot Type 1 flushes $BOOT before re-arming and ignores omarchy-restored.conf", func(t *testing.T) {
+		f := newFixture(t, true)
+		if err := f.CmdSync(); err != nil {
+			t.Fatalf("initial SB CmdSync failed: %v", err)
+		}
+		armed := "omarchy-01234567-imgA-omarchy-restore.conf"
+		f.oneshot = armed
+		writeEFIVar(t, f.efivars, "LoaderEntryOneShot", armed)
+
+		KVSet(filepath.Join(f.Store, "state"), "preferred", "linux-lts")
+		if err := f.CmdSync(); err != nil {
+			t.Fatalf("switch SB CmdSync failed: %v", err)
+		}
+		want := "omarchy-01234567-imgB-omarchy-restore.conf"
+		if f.oneshot != want {
+			t.Fatalf("SB LoaderEntryOneShot = %q, want %q", f.oneshot, want)
+		}
+
+		// A post-swap omarchy-restored.conf oneshot must not be treated as omarchy-restore.
+		restored := "omarchy-01234567-imgA-omarchy-restored.conf"
+		f.oneshot = restored
+		f.bootctlCalls = nil
+		writeEFIVar(t, f.efivars, "LoaderEntryOneShot", restored)
+		KVSet(filepath.Join(f.Store, "state"), "preferred", "linux-omarchy")
+		if err := f.CmdSync(); err != nil {
+			t.Fatalf("restored-oneshot SB CmdSync failed: %v", err)
+		}
+		if len(f.bootctlCalls) != 0 {
+			t.Fatalf("omarchy-restored.conf must not trigger re-arm, got bootctl calls %v", f.bootctlCalls)
+		}
+	})
+}

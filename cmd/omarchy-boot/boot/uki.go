@@ -856,9 +856,10 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 
 	oneshot := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryOneShot")
 	if restoring {
+		s.syncBootFilesystems()
 		journal := filepath.Join(s.Store, "restore/journal")
-		if err := s.reconcileRestoreOneshot(journal, live, oneshot, func(v string) bool {
-			return strings.Contains(v, "omarchy-restore")
+		if _, err := s.reconcileRestoreOneshot(journal, live, oneshot, func(v string) bool {
+			return strings.HasSuffix(v, "-omarchy-restore.conf")
 		}); err != nil {
 			return err
 		}
