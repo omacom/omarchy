@@ -82,6 +82,12 @@ WSL=0
 if [[ $OS == Linux && -r /proc/version ]] && grep -qi microsoft /proc/version; then WSL=1; fi
 case "$OS" in MINGW*|MSYS*|CYGWIN*) WSL=1 ;; esac
 
+# Git Bash / Cygwin on ARM64 Windows runs x64 under emulation (uname -m = x86_64);
+# read the real arch from Windows' PROCESSOR_ARCHITECTURE so Snapdragon is picked.
+if [[ $WSL -eq 1 && -z "$ARCH_OVERRIDE" ]] && [[ "${PROCESSOR_ARCHITECTURE:-}${PROCESSOR_ARCHITEW6432:-}" == *ARM64* ]]; then
+  ARCH=aarch64
+fi
+
 ROSETTA=0
 if [[ $OS == Darwin ]] && [[ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" == 1 ]]; then ROSETTA=1; fi
 
@@ -101,7 +107,8 @@ fi
 # --- --latest: fetch version only; the SHA comes from the published .sha256 sidecar ---
 if [[ $LATEST -eq 1 ]]; then
   echo "Fetching latest release from GitHub API..."
-  VERSION="$(curl -fsSL https://api.github.com/repos/omacom/omarchy/releases/latest | grep -om1 '"tag_name": *"v[^"]*"' | sed -E 's/.*"v([^"]+)".*/\1/')"
+  REL="$(curl -fsSL https://api.github.com/repos/omacom/omarchy/releases/latest)"
+  VERSION="$(printf '%s' "$REL" | grep -om1 '"tag_name": *"v[^"]*"' | sed -E 's/.*"v([^"]+)".*/\1/')"
   [[ -n "$VERSION" ]] || { echo "error: could not parse latest version" >&2; exit 1; }
   echo "Latest: v$VERSION"
 fi
@@ -147,7 +154,21 @@ if [[ $WSL -eq 1 ]]; then
 fi
 
 # --- download (atomic: .part then mv; trap cleans up on interrupt) ---
+# /tmp is often RAM-backed (tmpfs) and can't hold the ~6.4 GiB ISO; fall back to a
+# disk-backed location when there isn't enough room.
 TMP="${TMPDIR:-/tmp}"; TMP="${TMP%/}"
+NEED_KB=7340032
+free_kb="$(df -Pk "$TMP" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
+if [[ -n "$free_kb" ]] && [[ "$free_kb" -lt "$NEED_KB" ]]; then
+  for alt in "${HOME:-}" /var/tmp "$PWD"; do
+    [[ -n "$alt" && -d "$alt" ]] || continue
+    alt_kb="$(df -Pk "$alt" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
+    if [[ -n "$alt_kb" ]] && [[ "$alt_kb" -ge "$NEED_KB" ]]; then
+      echo "note: $TMP has only $(( free_kb / 1024 )) MiB free; using $alt instead." >&2
+      TMP="$alt"; break
+    fi
+  done
+fi
 ISO="$TMP/omarchy-${VERSION}-${KIND}.iso"
 PART="${ISO}.part"
 trap 'rm -f "$PART"' EXIT INT
@@ -176,23 +197,27 @@ echo "SHA-256 verified: $ACTUAL"
 # macOS: only "(external, physical)" — skip synthesized APFS containers.
 # Linux: TRAN=usb — USB sticks + USB SSDs; excludes internal mmc/nvme/sata AND the disk backing /.
 ROOTDISK=""
+BOOTDISK=""
 if [[ $OS == Linux ]] && command -v findmnt >/dev/null 2>&1; then
-  rootsrc="$(findmnt -n -o SOURCE / 2>/dev/null | head -1 || true)"
-  rootsrc="${rootsrc%%\[*}"            # strip btrfs subvolume suffix (e.g. /dev/sda2[/@])
-  if [[ "$rootsrc" == /dev/* ]]; then  # skip overlay/tmpfs/non-block sources
-    rootdisk="$(lsblk -no PKNAME "$rootsrc" 2>/dev/null | head -1 || true)"
-    if [[ -n "$rootdisk" ]]; then
-      ROOTDISK="/dev/$rootdisk"   # root on a partition -> parent disk
+  # Protect the disk(s) the running session lives on: / (partition, whole disk,
+  # btrfs subvolume, or overlay) and, for live sessions, /run/archiso/bootmnt.
+  for mp in / /run/archiso/bootmnt; do
+    src="$(findmnt -n -o SOURCE "$mp" 2>/dev/null | head -1 || true)"
+    src="${src%%\[*}"            # strip btrfs subvolume suffix (e.g. /dev/sda2[/@])
+    [[ "$src" == /dev/* ]] || continue   # skip overlay/tmpfs/non-block sources
+    disk="$(lsblk -no PKNAME "$src" 2>/dev/null | head -1 || true)"
+    if [[ $mp == / ]]; then
+      [[ -n "$disk" ]] && ROOTDISK="/dev/$disk" || ROOTDISK="$src"
     else
-      ROOTDISK="$rootsrc"         # root on a whole disk -> the disk itself
+      [[ -n "$disk" ]] && BOOTDISK="/dev/$disk" || BOOTDISK="$src"
     fi
-  fi
+  done
 fi
 EXT=()
 if [[ $OS == Darwin ]]; then
   while IFS= read -r line; do EXT+=("$line"); done < <(diskutil list external 2>/dev/null | awk '$0 ~ /\(external, physical\)/{print $1}')
 else
-  while IFS= read -r line; do EXT+=("$line"); done < <(lsblk -dn -o NAME,TYPE,TRAN 2>/dev/null | awk -v root="$ROOTDISK" '$2=="disk" && $3=="usb" && "/dev/"$1 != root {print "/dev/"$1}')
+  while IFS= read -r line; do EXT+=("$line"); done < <(lsblk -dn -o NAME,TYPE,TRAN 2>/dev/null | awk -v root="$ROOTDISK" -v boot="$BOOTDISK" '$2=="disk" && $3=="usb" && "/dev/"$1 != root && "/dev/"$1 != boot {print "/dev/"$1}')
 fi
 if [[ ${#EXT[@]} -eq 0 ]]; then
   echo "error: no external USB disk detected." >&2
@@ -229,6 +254,7 @@ fi
 # guard internal drive: macOS /dev/disk0, Linux the disk backing /
 case "$DEVICE" in /dev/disk0) echo "error: $DEVICE is the internal drive — refusing." >&2; exit 1;; esac
 [[ -n "$ROOTDISK" && "$DEVICE" == "$ROOTDISK" ]] && { echo "error: $DEVICE backs / — refusing to wipe the running system." >&2; exit 1; }
+[[ -n "$BOOTDISK" && "$DEVICE" == "$BOOTDISK" ]] && { echo "error: $DEVICE is the live boot device — refusing to wipe the running session." >&2; exit 1; }
 RAW="$DEVICE"
 [[ $OS == Darwin ]] && RAW="/dev/rdisk${DEVICE#/dev/disk}"
 
@@ -249,10 +275,17 @@ fi
 # --- write ---
 # device-node check: abort if the stick vanished (unplugged) before we write
 [[ -e "$DEVICE" ]] || { echo "error: $DEVICE disappeared — stick unplugged?" >&2; exit 1; }
-# macOS: unmount the stick's volumes so dd doesn't fail with "Resource busy"
-[[ $OS == Darwin ]] && diskutil unmountDisk "$DEVICE" 2>/dev/null || true
 SUDO=""
 [[ $EUID -ne 0 ]] && SUDO="sudo"
+# Unmount any mounted volumes/partitions of the target first, so dd isn't blocked
+# ("Resource busy") and no stale filesystem writes flush over the new image.
+if [[ $OS == Darwin ]]; then
+  diskutil unmountDisk "$DEVICE" 2>/dev/null || true
+else
+  for part in "$DEVICE"[0-9]*; do
+    [[ -e "$part" ]] && $SUDO umount "$part" 2>/dev/null || true
+  done
+fi
 echo "Writing ISO to $RAW (takes a few minutes; on macOS press Ctrl-T for progress)..."
 if [[ $OS == Linux ]]; then
   $SUDO dd if="$ISO" of="$RAW" bs=4194304 status=progress
@@ -265,7 +298,7 @@ sync
 if [[ $OS == Darwin ]]; then
   diskutil eject "$DEVICE" 2>/dev/null || echo "warning: eject failed — safe to unplug now." >&2
 else
-  udisksctl power-off -b "$DEVICE" 2>/dev/null || eject "$DEVICE" 2>/dev/null || true
+  udisksctl power-off -b "$DEVICE" 2>/dev/null || eject "$DEVICE" 2>/dev/null || echo "warning: eject failed — safe to unplug now." >&2
 fi
 
 echo

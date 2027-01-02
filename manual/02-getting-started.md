@@ -4,7 +4,7 @@ On an Apple Silicon Mac, you install from macOS instead, with no ISO or USB stic
 
 On other supported machines, Omarchy installs from a USB stick in as little as a few seconds on the fastest modern machines and no more than 30 seconds even on an older computer. The installation is always fully encrypted, and a full-disk install wipes the selected drive, so be sure to take a backup before using an existing one!
 
-> Convenience: [`setup.sh`](../setup.sh) detects your machine and does the right thing — preps the USB stick (Intel Mac / Linux) or guides the native installer (Apple Silicon) — so you can skip hand-picking the ISO and tool. Run it on the machine you're installing; use `--arch x86_64|aarch64` to override when prepping from a different machine.
+> Convenience: `setup.sh` (in the repository root) detects your machine and does the right thing — preps the USB stick (Intel Mac / Linux / Snapdragon) or guides the native installer (Apple Silicon) — so you can skip hand-picking the ISO and tool. Run it on the machine you're installing; use `--choose` (or `--arch x86_64|aarch64|snapdragon`) to prep a USB for a different machine.
 
 1. [Download the Omarchy ISO](https://omarchy.org/) for your machine (see [which ISO](#which-iso) below).
 2. Put it on a USB stick. Use [Rufus](https://rufus.ie/) on Windows, [balenaEtcher](https://etcher.balena.io/) on Mac, or [caligula](https://github.com/ifd3f/caligula) on Linux.
