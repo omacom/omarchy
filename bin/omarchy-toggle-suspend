@@ -17,7 +17,7 @@ if omarchy-sleep-disabled; then
   exit 0
 fi
 
-omarchy-toggle suspend-off
+omarchy-toggle suspend-off || exit 1
 
 if omarchy-toggle-enabled suspend-off; then
   omarchy-notification-send -u low -g 󰒲 "$(omarchy-i18n suspend.removedFromMenu)"

@@ -170,6 +170,17 @@ SH
   chmod +x "$guard_bin/$helper"
 done
 
+suspend_home="$TMPDIR/suspend-home"
+mkdir -p "$suspend_home/.local/state/omarchy"
+touch "$suspend_home/.local/state/omarchy/toggles"
+if HOME="$suspend_home" OMARCHY_SLEEP_CONFIG_DIR="$TMPDIR/no-sleep-config" \
+  GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
+  omarchy-toggle-suspend 2>/dev/null; then
+  fail "a failed suspend flag write must fail the toggle"
+fi
+[[ ! -s $side_effects ]] || fail "failed suspend toggle must not announce success"
+pass "failed suspend toggles do not announce success"
+
 assert_toggle_help() {
   local cmd=$1
   local expected_usage=$2
