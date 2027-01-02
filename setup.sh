@@ -205,17 +205,18 @@ ROOTDISK=""
 BOOTDISK=""
 if [[ $OS == Linux ]] && command -v findmnt >/dev/null 2>&1; then
   # Protect the disk(s) the running session lives on: / (partition, whole disk,
-  # btrfs subvolume, or overlay) and, for live sessions, /run/archiso/bootmnt.
+  # btrfs subvolume, LUKS/mapper, LVM, or overlay) and, for live sessions,
+  # /run/archiso/bootmnt. Walk up to the whole backing disk.
   for mp in / /run/archiso/bootmnt; do
     src="$(findmnt -n -o SOURCE "$mp" 2>/dev/null | head -1 || true)"
     src="${src%%\[*}"            # strip btrfs subvolume suffix (e.g. /dev/sda2[/@])
     [[ "$src" == /dev/* ]] || continue   # skip overlay/tmpfs/non-block sources
-    disk="$(lsblk -no PKNAME "$src" 2>/dev/null | head -1 || true)"
-    if [[ $mp == / ]]; then
-      [[ -n "$disk" ]] && ROOTDISK="/dev/$disk" || ROOTDISK="$src"
-    else
-      [[ -n "$disk" ]] && BOOTDISK="/dev/$disk" || BOOTDISK="$src"
-    fi
+    disk="$src"
+    while [[ -n "$disk" ]]; do
+      parent="$(lsblk -no PKNAME "$disk" 2>/dev/null | head -1 || true)"
+      [[ -n "$parent" ]] && disk="/dev/$parent" || break
+    done
+    if [[ $mp == / ]]; then ROOTDISK="$disk"; else BOOTDISK="$disk"; fi
   done
 fi
 EXT=()
@@ -287,12 +288,13 @@ SUDO=""
 if [[ $OS == Darwin ]]; then
   diskutil unmountDisk "$DEVICE" 2>/dev/null || true
 else
-  for part in "$DEVICE"[0-9]*; do
-    [[ -e "$part" ]] && $SUDO umount "$part" 2>/dev/null || true
-  done
-  # warn if a partition is still mounted (a busy filesystem would be corrupted)
+  # unmount every mounted filesystem on the target (partitions, mapper/LVM children)
+  while IFS= read -r mp; do
+    [[ -n "$mp" ]] && $SUDO umount "$mp" 2>/dev/null || true
+  done < <(lsblk -ln -o MOUNTPOINT "$DEVICE" 2>/dev/null | grep -v '^$')
+  # warn if anything is still mounted (a busy filesystem would be corrupted)
   if lsblk -ln -o MOUNTPOINT "$DEVICE" 2>/dev/null | grep -q .; then
-    echo "warning: partitions of $DEVICE are still mounted — the write may corrupt them." >&2
+    echo "warning: some filesystems on $DEVICE are still mounted — the write may corrupt them." >&2
   fi
 fi
 echo "Writing ISO to $RAW (takes a few minutes; on macOS press Ctrl-T for progress)..."
@@ -304,12 +306,17 @@ fi
 sync
 
 # --- eject ---
+eject_ok=1
 if [[ $OS == Darwin ]]; then
-  diskutil eject "$DEVICE" 2>/dev/null || echo "warning: eject failed — safe to unplug now." >&2
+  diskutil eject "$DEVICE" 2>/dev/null || { eject_ok=0; echo "warning: eject failed — safe to unplug now." >&2; }
 else
-  udisksctl power-off -b "$DEVICE" 2>/dev/null || eject "$DEVICE" 2>/dev/null || echo "warning: eject failed — safe to unplug now." >&2
+  udisksctl power-off -b "$DEVICE" 2>/dev/null || eject "$DEVICE" 2>/dev/null || { eject_ok=0; echo "warning: eject failed — safe to unplug now." >&2; }
 fi
 
 echo
-echo "Done. Boot the machine from the stick (hold Option on Mac / F12 on PC),"
-echo "pick the EFI Boot device, and follow the installer."
+if [[ $eject_ok -eq 1 ]]; then
+  echo "Done. Boot the machine from the stick (hold Option on Mac / F12 on PC),"
+  echo "pick the EFI Boot device, and follow the installer."
+else
+  echo "Image written. Eject/power-off failed — unplug and replug before booting."
+fi
