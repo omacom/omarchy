@@ -16,6 +16,17 @@ Item {
   readonly property var widgets: Util.widgetList(shell?.shellConfig?.desktop?.widgets)
   readonly property var media: widgets.some(function(widget) { return widget.id === "playing" }) ? shell.firstPartyServiceFor("omarchy.media") : null
 
+  // Use the first bar with a reading on every screen. A theme alone must
+  // never start a weather lookup when the user has taken Weather off the bar.
+  readonly property string weather: {
+    if (!widgets.some(widget => widget.id === "weather")) return ""
+    var bar = shell?.bar
+    if (!bar || typeof bar.moduleWidgets !== "function") return ""
+    var id = shell.pluginRegistry.resolveEnabledId("omarchy.weather")
+    var source = bar.moduleWidgets(id).find(widget => widget.weatherText)
+    return source?.weatherText || ""
+  }
+
   WallClock { id: clock }
 
   Variants {
@@ -39,6 +50,7 @@ Item {
         now: clock.date
         shades: root.shell?.serviceFor("omarchy.background")?.shades ?? null
         playing: root.media?.activePlayer?.isPlaying ? [root.media.title, root.media.artist].filter(Boolean).join("\n") : ""
+        weather: root.weather
       }
     }
   }

@@ -6,6 +6,13 @@ BarWidget {
   id: root
   moduleName: "omarchy.weather"
 
+  // The desktop shares the panel's location, units and last good reading.
+  readonly property string weatherText: {
+    var panel = panelLoader.item
+    if (!panel || !panel.reportTempNum) return ""
+    return [panel.label, panel.reportTempNum + panel.tempUnit].filter(Boolean).join("  ")
+  }
+
   function injectPanel() {
     var target = panelLoader.item
     if (!target) return
