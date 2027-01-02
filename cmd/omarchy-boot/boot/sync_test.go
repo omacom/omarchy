@@ -3626,6 +3626,23 @@ func TestSyncRestorePublicationOrdering(t *testing.T) {
 		}
 	})
 
+	t.Run("the restored profile keeps its ID when it becomes the only profile", func(t *testing.T) {
+		f := newFixture(t, false)
+		if err := f.CmdSync(); err != nil {
+			t.Fatal(err)
+		}
+		f.oneshot = f.entryID("omarchy-restore")
+		writeEFIVar(t, f.efivars, "LoaderEntryOneShot", f.oneshot)
+		os.Remove(filepath.Join(f.Store, "current/linux-omarchy"))
+		KVSet(filepath.Join(f.Store, "state"), "preferred", "linux-lts")
+		if err := f.CmdSync(); err != nil {
+			t.Fatal(err)
+		}
+		if id := f.entryID("omarchy-restored"); id != "omarchy-01234567-imgA.efi@omarchy-restored" {
+			t.Fatalf("restored target = %q", id)
+		}
+	})
+
 	t.Run("failed boot flush leaves the journal and firmware alone", func(t *testing.T) {
 		f := newFixture(t, false)
 		r := f.Runner.(*fakeRunner)

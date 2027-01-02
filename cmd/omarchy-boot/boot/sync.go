@@ -1611,6 +1611,19 @@ func (s *Syncer) CmdSync() error {
 	var deferred string
 	for _, img := range images {
 		file := fmt.Sprintf("omarchy-%s-%s.efi", ns, img)
+		// An armed restore needs the named profile through the next reboot.
+		// Rebuilding it alone would replace its ID with the bare filename.
+		if len(profiles[img]) == 1 && profiles[img][0].ID == "omarchy-restored" &&
+			(strings.HasSuffix(oneshot, "@omarchy-restore") || oneshot == file+"@omarchy-restored") {
+			target, err := KVGet(journal, "ONESHOT")
+			if err != nil {
+				return err
+			}
+			if target == file+"@omarchy-restored" && FileNonEmpty(filepath.Join(s.Boot, "EFI/Linux", file)) {
+				entries = append(entries, fmt.Sprintf("omarchy-restored\t%s\t%s", target, profiles[img][0].Pretty))
+				continue
+			}
+		}
 		if restoring && img != live && oneshot == file+"@omarchy-restore" && FileNonEmpty(filepath.Join(s.Boot, "EFI/Linux", file)) {
 			deferred = img
 			continue
