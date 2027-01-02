@@ -21,13 +21,13 @@ for cmd in omarchy-launch-shell omarchy-system-session omarchy-provision-first-r
   chmod +x "$mock_bin/$cmd"
 done
 
-# Stub omarchy-shell: the ping succeeds only when the shell-running flag
-# exists, standing in for this instance's shell IPC socket being live.
-cat >"$mock_bin/omarchy-shell" <<SH
+# The shell can be running on this display before it answers IPC.
+cat >"$mock_bin/quickshell" <<'SH'
 #!/bin/bash
-[[ -f $tmpdir/shell-running ]]
+[[ $* == "list -p $OMARCHY_PATH/shell -j" && -f $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ]] || exit 1
+echo '[{"pid":123}]'
 SH
-chmod +x "$mock_bin/omarchy-shell"
+chmod +x "$mock_bin/quickshell"
 
 run_event() {
   local event="$1" instance="$2"
@@ -57,9 +57,9 @@ log_contains() {
 
 # No WAYLAND_DISPLAY: the session is not graphical yet, nothing runs.
 run_event config.reloaded no-display
-[[ ! -s $log ]] || fail "helper ran commands without WAYLAND_DISPLAY" "$(cat "$log")"
+[[ ! -s $log ]] || fail "reload ran commands without WAYLAND_DISPLAY" "$(cat "$log")"
 [[ ! -e $tmpdir/runtime/hypr/no-display/omarchy-autostart ]] || fail "helper claimed without WAYLAND_DISPLAY"
-pass "helper does nothing without WAYLAND_DISPLAY"
+pass "reload does nothing without WAYLAND_DISPLAY"
 
 # Fresh session: claims the marker and runs startup exactly once.
 run_event hyprland.start fresh WAYLAND_DISPLAY=wayland-1
@@ -82,8 +82,8 @@ log_contains "omarchy-hook post-boot" || fail "safe-mode recovery did not run po
 pass "safe-mode recovery runs startup once"
 
 # Existing session from before this helper existed: no marker, but the shell
-# answers the ping. Adopt it (create the marker) without repeating startup.
-touch "$tmpdir/shell-running"
+# is running. Adopt it without repeating startup.
+touch "$tmpdir/runtime/wayland-1"
 run_event config.reloaded existing WAYLAND_DISPLAY=wayland-1
 [[ ! -s $log ]] || fail "an already-running session repeated startup" "$(cat "$log")"
 [[ -d $tmpdir/runtime/hypr/existing/omarchy-autostart ]] || fail "existing session was not adopted (no marker created)"
@@ -93,7 +93,7 @@ pass "an already-running session is adopted without repeating startup"
 run_event config.reloaded existing WAYLAND_DISPLAY=wayland-1
 [[ ! -s $log ]] || fail "a reload after adoption repeated startup" "$(cat "$log")"
 pass "a reload after adoption does not repeat startup"
-rm -f "$tmpdir/shell-running"
+rm -f "$tmpdir/runtime/wayland-1"
 
 # Cloud mode: only omarchy-provision-next-boot runs; desktop power, drive,
 # prewarm, and startup-sound commands are skipped.
@@ -114,18 +114,13 @@ log_contains "omarchy-drive-automount" || fail "desktop session skipped drive-au
 log_contains "omarchy-browser-prewarm" || fail "desktop session skipped browser-prewarm" "$(cat "$log")"
 pass "desktop session runs the full startup command set"
 
-# The claim helper itself: first claim succeeds, a repeat across processes fails.
-runtime_dir="$tmpdir/claim-runtime"
-instance_dir="$runtime_dir/hypr/test-instance"
-mkdir -p "$instance_dir"
-if XDG_RUNTIME_DIR="$runtime_dir" HYPRLAND_INSTANCE_SIGNATURE=test-instance \
-  "$ROOT/bin/omarchy-hyprland-autostart-claim"; then
-  pass "the first Hyprland autostart claim succeeds"
-else
-  fail "the first Hyprland autostart claim succeeds"
-fi
-if XDG_RUNTIME_DIR="$runtime_dir" HYPRLAND_INSTANCE_SIGNATURE=test-instance \
-  "$ROOT/bin/omarchy-hyprland-autostart-claim"; then
-  fail "a repeated Hyprland autostart claim is rejected"
-fi
+# Race separate processes against the same unclaimed instance.
+log="$tmpdir/login.log" run_event hyprland.start race WAYLAND_DISPLAY=wayland-1 &
+login=$!
+run_event config.reloaded race WAYLAND_DISPLAY=wayland-1
+wait "$login"
+[[ -d $tmpdir/runtime/hypr/race/omarchy-autostart ]] || fail "the first Hyprland autostart claim failed"
+pass "the first Hyprland autostart claim succeeds"
+launches=$(awk '$1 == "omarchy-launch-shell" { count++ } END { print count + 0 }' "$tmpdir/login.log" "$log")
+(( launches == 1 )) || fail "expected one shell launch across processes" "$launches"
 pass "a repeated Hyprland autostart claim is rejected across processes"
