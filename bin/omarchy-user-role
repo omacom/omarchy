@@ -55,10 +55,10 @@ if $interactive; then
   [[ $choice == "$label" ]] || exit 1
 fi
 
-# On a Wayland desktop, use the native Polkit dialog when the packaged helper
-# supports PKEXEC_UID. Terminals, SSH, Tiny, and dev-linked checkouts ahead of
-# the package fall back to the password-verified sudo path.
-if [[ -n ${WAYLAND_DISPLAY:-} && ! -e ${XDG_RUNTIME_DIR:-}/omarchy-tiny && -x /usr/bin/omarchy-user-helper ]] &&
+# Away from a terminal on a Wayland desktop, use the native Polkit dialog when
+# the packaged helper supports PKEXEC_UID. Visible terminals, SSH, Tiny, and
+# dev-linked checkouts ahead of the package use the password-verified sudo path.
+if [[ ! -t 0 && -n ${WAYLAND_DISPLAY:-} && ! -e ${XDG_RUNTIME_DIR:-}/omarchy-tiny && -x /usr/bin/omarchy-user-helper ]] &&
   grep -q 'PKEXEC_UID' /usr/bin/omarchy-user-helper 2>/dev/null; then
   rc=0
   output=$(OMARCHY_SUDO_REASON="$reason" omarchy-sudo-prompt /usr/bin/omarchy-user-helper role "$name" "$mode" 2>&1 </dev/null) || rc=$?

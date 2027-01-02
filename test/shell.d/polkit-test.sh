@@ -211,11 +211,13 @@ const extractFn = (name, source = agentSource) => {
 }
 const activeHandler = agentSource.match(/onIsActiveChanged:\s*\{([\s\S]*?)\n    \}/)[1]
 const rejectedHandler = agentSource.match(/onRejected:\s*\{([\s\S]*?)\n    \}/)[1]
+const failedBody = agentSource.match(/function onAuthenticationFailed\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 const succeededBody = agentSource.match(/function onAuthenticationSucceeded\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 const cancelledBody = agentSource.match(/function onAuthenticationRequestCancelled\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 
 const makeScope = () => {
   let cancelled = 0
+  let failures = 0
   const scope = {
     me: 'alice',
     polkitAgent: { isActive: true, flow: { message: '', identities: [], selectedIdentity: null, cancelAuthenticationRequest: () => { cancelled += 1 } } },
@@ -224,6 +226,7 @@ const makeScope = () => {
     get flow() { return this.polkitAgent.flow },
     activeFlow: null,
     dismissed: false,
+    switchingIdentity: false,
     requesterTimeout: { stop: () => {}, restart: () => {} },
     driveDevice: '',
     driveLabel: '',
@@ -248,10 +251,11 @@ const makeScope = () => {
     passwordInput: { text: 'secret' },
     I18n: { t: key => key === 'polkit.unlockDrive' ? 'Unlock %1' : key },
     refreshLidState: () => {},
-    triggerFailureFeedback: () => {},
+    triggerFailureFeedback: () => { failures += 1 },
     refocus: () => {},
     Qt: { callLater: () => {} },
     get cancelledCount() { return cancelled },
+    get failureCount() { return failures },
   }
   scope.root = scope
   vm.createContext(scope)
@@ -270,6 +274,7 @@ const makeScope = () => {
     `function rejected() { ${rejectedHandler} }`,
     extractFn('beginFlow'),
     extractFn('cancelRequest'),
+    failedBody,
     succeededBody,
     cancelledBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
@@ -289,12 +294,29 @@ const makeScope = () => {
   assert(s.isDialogVisible(), 'a subsequent polkit request shows the dialog again')
 }
 {
+  // Quickshell's setSelectedIdentity cancels the initial PAM session, which
+  // synchronously emits authenticationFailed; beginFlow must suppress that
+  // false error flash while still flashing on real failures afterward.
   const s = makeScope()
   s.me = 'bob'
-  s.polkitAgent.flow.identities = [aliceId, bobId]
-  s.polkitAgent.flow.selectedIdentity = aliceId
+  let chosen = aliceId
+  s.polkitAgent.flow = {
+    message: '',
+    identities: [aliceId, bobId],
+    get selectedIdentity() { return chosen },
+    set selectedIdentity(v) {
+      if (chosen !== v) {
+        chosen = v
+        s.onAuthenticationFailed()
+      }
+    },
+    cancelAuthenticationRequest: () => {},
+  }
   s.beginFlow()
   assertEqual(s.polkitAgent.flow.selectedIdentity, bobId, 'beginFlow switches selectedIdentity from an earlier wheel admin to the signed-in admin')
+  assertEqual(s.failureCount, 0, 'switching identity suppresses synchronous authenticationFailed flash')
+  s.onAuthenticationFailed()
+  assertEqual(s.failureCount, 1, 'real authentication failures still trigger feedback after identity switch')
 }
 {
   const s = makeScope()

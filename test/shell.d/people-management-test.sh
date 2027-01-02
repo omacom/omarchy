@@ -289,7 +289,8 @@ chmod +x "$helper_tmp/omarchy-user-helper"
 run_helper() {
   local uid=$1 name=$2; shift 2
   if [[ $1 == "role" ]]; then
-    PKEXEC_UID="$uid" MOCK_CALLER="$name" \
+    # Polkit 127+ exports SUDO_UID alongside PKEXEC_UID; verify both together.
+    PKEXEC_UID="$uid" SUDO_UID="$uid" MOCK_CALLER="$name" \
       unshare --user --map-root-user /bin/bash "$helper_tmp/omarchy-user-helper" "$@" </dev/null
   else
     printf 'secret\n\n' | SUDO_UID="$uid" MOCK_CALLER="$name" \

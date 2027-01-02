@@ -727,10 +727,12 @@ case "${1:-} $#" in
   *) fail "Usage: omarchy-user-helper add NAME [--admin] [--allow-disable-disklock] | password [NAME] | role NAME --admin|--standard | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]" ;;
 esac
 # pkexec authenticates fresh via polkit (auth_admin) and never passes a
-# plaintext password on stdin; sudo invocations still verify password_of below
-# so cached timestamps or NOPASSWD cannot silently change roles.
-if [[ $1 == "role" && -z ${SUDO_UID:-} && -n ${PKEXEC_UID:-} ]]; then
+# plaintext password on stdin; polkit 127+ also exports SUDO_UID alongside
+# PKEXEC_UID, while sudo's env_reset strips PKEXEC_UID so sudo invocations
+# still verify password_of below.
+if [[ $1 == "role" && -n ${PKEXEC_UID:-} ]]; then
   (( EUID == 0 )) && [[ $PKEXEC_UID =~ ^[1-9][0-9]*$ ]] || fail "Run this through sudo or pkexec."
+  [[ -z ${SUDO_UID:-} || $SUDO_UID == "$PKEXEC_UID" ]] || fail "Run this through sudo or pkexec."
   caller_uid=$PKEXEC_UID
   caller=$(id -un "$caller_uid")
   exec {lock}>/run/lock/omarchy-user.lock
