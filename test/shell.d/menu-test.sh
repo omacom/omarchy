@@ -211,6 +211,8 @@ const ranked = menu.mergeAppRows(rankBase.items, rankBase.itemOrder, [
   { id: 'apps.brave', parent: 'apps', kind: 'app', label: 'Brave', description: '', aliases: [] },
   { id: 'apps.fontforge', parent: 'apps', kind: 'app', label: 'FontForge', description: '', aliases: [] },
   { id: 'apps.zen', parent: 'apps', kind: 'app', label: 'Zen Browser', description: '', aliases: [] },
+  { id: 'apps.grok', parent: 'apps', kind: 'app', label: 'Grok Build', description: '', aliases: [] },
+  { id: 'apps.grok-cli', parent: 'apps', kind: 'app', label: 'Grok Build CLI', description: '', aliases: [] },
   { id: 'apps.chrome', parent: 'apps', kind: 'app', label: 'Google Chrome', description: '', aliases: [] },
   { id: 'apps.evince', parent: 'apps', kind: 'app', label: 'Document Viewer', description: '', aliases: [] },
   { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] },
@@ -230,6 +232,16 @@ assert(
     id => rankScore('apps.zen', 'zen') < rankScore(id, 'zen')
   ),
   'menu ranks an app matching the query as a whole word above exact-labeled menu entries'
+)
+assert(
+  ['install.editor.cursor', 'install.ai.cli.grok', 'remove.ai.cli.grok', 'setup.default.editor.cursor'].every(
+    id => rankScore('apps.grok-cli', 'grok build') < rankScore(id, 'grok build')
+  ),
+  'menu ranks an app matching a multi-word query as whole words above exact-labeled menu entries'
+)
+assert(
+  rankScore('apps.grok', 'grok build') < rankScore('apps.grok-cli', 'grok build'),
+  'menu still keeps an exact-named app above one that adds more words'
 )
 assert(
   ['install.browser.chrome', 'remove.browser.chrome', 'setup.default.browser.chrome'].every(

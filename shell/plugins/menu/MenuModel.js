@@ -389,6 +389,13 @@ function termInSearchWords(term, text) {
   return false
 }
 
+function phraseInSearchWords(phrase, text) {
+  var needle = String(phrase || "").toLowerCase().trim().replace(/\s+/g, " ")
+  if (!needle) return false
+  var haystack = " " + String(text || "").toLowerCase().trim().replace(/\s+/g, " ") + " "
+  return haystack.indexOf(" " + needle + " ") >= 0
+}
+
 function termPrefixesWord(term, text) {
   if (!term) return false
   var words = String(text || "").toLowerCase().split(/\s+/)
@@ -543,11 +550,12 @@ function searchScore(items, entry, query) {
   if (label === needle || needle === label + "s" || ((isPlace || entry.kind === "app") && label === needle + "s")) score = 0
   // "settings" is Setup, by a name as good as its label, not Print Settings.
   else if (isPlace && entry.parent === "root" && hasSearchName(entry, needle)) score = 0
-  // An installed app whose name contains the query as a whole word ("zen"
-  // for Zen Browser) beats exact-labeled menu entries like Install > Zen, but
+  // An installed app whose name contains the query as whole words ("zen" for
+  // Zen Browser, "grok build" for Grok Build CLI) beats exact-labeled menu
+  // entries like Install > Zen or Setup > Defaults > Editor > Grok Build, but
   // not an app called just that, nor a submenu near the top (below): "theme" is
   // Appearance > Theme before Theme Studio.
-  else if (entry.kind === "app" && label.split(/\s+/).indexOf(needle) >= 0) score = 3
+  else if (entry.kind === "app" && phraseInSearchWords(needle, label)) score = 3
   else if (byPath === 5) score = byPath
   // Half-typed, an app with more words to its name gives way the same.
   else if (label.indexOf(needle) === 0) score = entry.kind === "app" && label.indexOf(" ") >= 0 ? 13 : 10
