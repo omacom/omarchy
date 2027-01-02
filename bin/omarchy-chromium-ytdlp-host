@@ -18,7 +18,11 @@ export OMARCHY_PATH="${OMARCHY_PATH:-$(cd -- "$(dirname -- "$SCRIPT_PATH")/.." &
 # Make sure the Omarchy bin and yt-dlp are reachable when launched by the browser.
 export PATH="$OMARCHY_PATH/bin:/usr/local/bin:/usr/bin:$PATH"
 
-DOWNLOAD_DIR="${OMARCHY_YTDLP_DIR:-$HOME/Videos}"
+user_dirs="${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs"
+if [[ -z ${OMARCHY_YTDLP_DIR:-} && -z ${XDG_VIDEOS_DIR:-} && -r $user_dirs ]]; then
+  source "$user_dirs"
+fi
+DOWNLOAD_DIR="${OMARCHY_YTDLP_DIR:-${XDG_VIDEOS_DIR:-$HOME/Videos}}"
 
 parse_url() {
   jq -r '.url // empty' 2>/dev/null <<<"$1" || true

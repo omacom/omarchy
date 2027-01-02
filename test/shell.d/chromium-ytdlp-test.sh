@@ -45,6 +45,18 @@ host_fn() {
   ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "$@"
 }
 
+# The folder comes from user-dirs.dirs, which nothing exports to the browser.
+videos_home="$TMPDIR/videos-home"
+mkdir -p "$videos_home/.config"
+printf 'XDG_VIDEOS_DIR="$HOME/My Films"\n' >"$videos_home/.config/user-dirs.dirs"
+resolved=$(env -u XDG_CONFIG_HOME -u XDG_VIDEOS_DIR -u OMARCHY_YTDLP_DIR HOME="$videos_home" OMARCHY_PATH="$ROOT" bash -c '
+  source "$1"
+  printf "%s" "$DOWNLOAD_DIR"
+' bash "$ROOT/bin/omarchy-chromium-ytdlp-host")
+[[ $resolved == "$videos_home/My Films" ]] ||
+  fail "yt-dlp native host saves to the configured videos folder" "$resolved"
+pass "yt-dlp native host saves to the configured videos folder"
+
 LD_PRELOAD=libm.so.6 VIVALDI_PRELOADS=libm.so.6 host_fn bash -c '
   [[ ! -v LD_PRELOAD && ! -v VIVALDI_PRELOADS ]]
 ' || fail "yt-dlp native host keeps browser preloads out of child processes"
