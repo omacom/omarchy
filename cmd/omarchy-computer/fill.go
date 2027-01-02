@@ -366,7 +366,8 @@ func below(n int) int {
 var localHosts = []string{"localhost", "127.0.0.1", "::1"}
 
 func isLocalHost(host string) bool {
-	return slices.Contains(localHosts, strings.ToLower(host))
+	lower := strings.ToLower(host)
+	return lower == "localhost." || slices.Contains(localHosts, lower)
 }
 
 func isSecureWebURL(at *url.URL) bool {

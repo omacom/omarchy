@@ -40,18 +40,21 @@ func TestIsSecureWebURL(t *testing.T) {
 		t.Error("nil URL must be rejected")
 	}
 	for raw, want := range map[string]bool{
-		"https://shop.example/checkout": true,
-		"HTTPS://shop.example/checkout": true,
-		"http://localhost:3000/pay":     true,
-		"http://LOCALHOST:3000/pay":     true,
-		"http://127.0.0.1:8080/pay":     true,
-		"http://[::1]:8080/pay":         true,
-		"http://shop.example/checkout":  false,
-		"file://localhost/tmp/pay.html": false,
-		"ftp://127.0.0.1/pay":           false,
-		"javascript:alert(1)":           false,
-		"https:///missing-host":         false,
-		"":                              false,
+		"https://shop.example/checkout":  true,
+		"HTTPS://shop.example/checkout":  true,
+		"http://localhost:3000/pay":      true,
+		"http://localhost.:3000/pay":     true,
+		"http://LOCALHOST:3000/pay":      true,
+		"http://127.0.0.1:8080/pay":      true,
+		"http://[::1]:8080/pay":          true,
+		"http://localhost..:3000/pay":    false,
+		"http://shop.example/checkout":   false,
+		"file://localhost/tmp/pay.html":  false,
+		"file://localhost./tmp/pay.html": false,
+		"ftp://127.0.0.1/pay":            false,
+		"javascript:alert(1)":            false,
+		"https:///missing-host":          false,
+		"":                               false,
 	} {
 		at, err := url.Parse(raw)
 		if err != nil {

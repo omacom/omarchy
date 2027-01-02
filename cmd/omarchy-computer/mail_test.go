@@ -70,7 +70,9 @@ func TestConfirming(t *testing.T) {
 		{"boardly.com", "team@boardly.com", "Your verification code", "<p>Reset your password with this code</p><b>482913</b>", "", ""},
 		{"boardly.com", "team@boardly.com", "Your code", "Your code:\n**482913**\nIf you did not ask, reset your password", "482913", ""},
 		{"localhost", "team@localhost", "Confirm your email", "<a href='http://localhost:8080/confirm/1'>Confirm my email</a>", "", "http://localhost:8080/confirm/1"},
+		{"localhost", "team@localhost", "Confirm your email", "<a href='http://localhost.:8080/confirm/1'>Confirm my email</a>", "", "http://localhost.:8080/confirm/1"},
 		{"localhost", "team@localhost", "Confirm your email", "<a href='file://localhost/etc/passwd'>Confirm my email</a>", "", ""},
+		{"localhost", "team@localhost", "Confirm your email", "<a href='file://localhost./etc/passwd'>Confirm my email</a>", "", ""},
 		{"localhost", "team@localhost", "Confirm your email", "<a href='javascript:void(0)//confirm'>Confirm my email</a>", "", ""},
 		{"localhost", "team@localhost", "Confirm your email", "<a href='http://evil.example/confirm/1'>Confirm my email</a>", "", ""},
 		{"127.0.0.1", "team@127.0.0.1", "Confirm your email", "<a href='http://127.0.0.1:8080/confirm/1'>Confirm my email</a>", "", "http://127.0.0.1:8080/confirm/1"},
@@ -314,11 +316,15 @@ func TestLeadsToHardening(t *testing.T) {
 	if got := leadsTo(srv.URL+"/confirm/ok", "127.0.0.1"); got != srv.URL+"/confirm/ok" {
 		t.Errorf("local http confirm link rejected: got %q", got)
 	}
+	if got := leadsTo("http://localhost.:8080/confirm/1", "localhost"); got != "http://localhost.:8080/confirm/1" {
+		t.Errorf("local fqdn http confirm link rejected: got %q", got)
+	}
 	if got := leadsTo(srv.URL+"/to-local", "localhost"); got != "http://localhost:8080/confirm/ok" {
 		t.Errorf("local http redirect to localhost failed: got %q", got)
 	}
 	for _, c := range []struct{ link, own string }{
 		{"file://localhost/etc/passwd", "localhost"},
+		{"file://localhost./etc/passwd", "localhost"},
 		{"javascript:alert(1)", "localhost"},
 		{"http://evil.example/confirm", "localhost"},
 		{srv.URL + "/to-evil-http", "localhost"},

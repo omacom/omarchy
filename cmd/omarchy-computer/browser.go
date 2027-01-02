@@ -76,7 +76,7 @@ var browserVerbs = map[string]*verb{
 var secretLabel = rx.New(`(?i)pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|card number|security code|\bcvc\b|\bcvv\b`)
 
 func isBareLocalhost(lower string) bool {
-	for _, host := range []string{"localhost", "127.0.0.1", "[::1]"} {
+	for _, host := range []string{"localhost.", "localhost", "127.0.0.1", "[::1]"} {
 		if rest, ok := strings.CutPrefix(lower, host); ok {
 			return rest == "" || strings.IndexByte(":/?#", rest[0]) >= 0
 		}
