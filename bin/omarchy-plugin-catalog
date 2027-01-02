@@ -10,53 +10,95 @@
 # single source of truth used by bar selection and plugin enable/clone, so
 # those commands never re-implement manifest walking.
 
-set -o pipefail
+set -euo pipefail
 
-paths=()
+first_party_paths=()
+first_party_dir="$OMARCHY_PATH/shell/plugins"
+if [[ -d $first_party_dir ]]; then
+  mapfile -d '' -t first_party_paths < <(find "$first_party_dir" -mindepth 2 -maxdepth 4 -type f \( -name manifest.json -o -name '*.manifest.json' \) -print0 | sort -z)
+fi
 
-while IFS= read -r manifest; do
-  paths+=("$manifest")
-done < <(find "$OMARCHY_PATH/shell/plugins" -mindepth 2 -maxdepth 4 -type f \( -name manifest.json -o -name '*.manifest.json' \) | sort)
-
-user_dir="$HOME/.config/omarchy/plugins"
+user_paths=()
+user_dir="${HOME%/}/.config/omarchy/plugins"
 if [[ -d $user_dir ]]; then
-  while IFS= read -r manifest; do
-    paths+=("$manifest")
-  done < <(find -L "$user_dir" -mindepth 2 -maxdepth 2 -type f -name manifest.json \
-    ! -path "$user_dir/.*/*" 2>/dev/null | sort)
+  shopt -s nullglob
+  for dir in "$user_dir"/*; do
+    [[ $dir != *$'\n'* && -d $dir && -f $dir/manifest.json ]] || continue
+    user_paths+=("$dir/manifest.json")
+  done
+  shopt -u nullglob
 fi
 
-if (( ${#paths[@]} == 0 )); then
-  echo "[]"
-  exit 0
-fi
+JQ_EXTRACT='
+  def safe_ep:
+    (type == "string")
+    and length > 0
+    and (startswith("/") | not)
+    and (contains("..") | not)
+    and (contains("\\") | not)
+    and (test("[\\x00-\\x1f]") | not);
 
-jq -n '
-  [ inputs
-    | . as $manifest
-    | input_filename as $manifestPath
-    | ($manifestPath | sub("/manifest.json$"; "") | sub("/[^/]+\\.manifest\\.json$"; "")) as $sourceDir
-    | {
-        id: ($manifest.id // ""),
-        name: ($manifest.name // $manifest.id // ""),
-        description: ($manifest.description // ""),
-        kinds: ($manifest.kinds // []),
-        firstParty: (($manifest.id // "") | startswith("omarchy.")),
-        manifestPath: $manifestPath,
-        sourceDir: $sourceDir,
-        entryPoints: ($manifest.entryPoints // {}),
-        barWidget: ($manifest.barWidget // null),
-        bar: ($manifest.bar // null)
-      }
-    | .barWidgetPath = (
-        if (.entryPoints.barWidget // null) != null
-        then (.sourceDir + "/" + .entryPoints.barWidget)
-        else null end)
-    | .barPath = (
-        if (.entryPoints.bar // null) != null
-        then (.sourceDir + "/" + .entryPoints.bar)
-        else null end)
-    | select(.id != "")
-  ]
+  [ inputs | { path: input_filename, manifest: . } ]
+  | group_by(.path)
+  | map(
+      select(length == 1) | .[0]
+      | select(.manifest | type == "object")
+      | .manifest as $manifest
+      | .path as $manifestPath
+      | ($manifestPath | sub("/[^/]+$"; "")) as $sourceDir
+      | ($manifest.id | select(type == "string" and . != "")) as $id
+      | select($firstParty or ($id | startswith("omarchy.") | not))
+      | ($manifest.entryPoints | if type == "object" then . else {} end) as $entryPoints
+      | {
+          id: $id,
+          name: ($manifest.name | if type == "string" and . != "" then . else $id end),
+          description: ($manifest.description | if type == "string" then . else "" end),
+          kinds: ($manifest.kinds | if type == "array" then map(select(type == "string")) else [] end),
+          firstParty: $firstParty,
+          manifestPath: $manifestPath,
+          sourceDir: $sourceDir,
+          entryPoints: $entryPoints,
+          barWidget: ($manifest.barWidget | if type == "object" then . else null end),
+          bar: ($manifest.bar | if type == "object" then . else null end)
+        }
+      | .barWidgetPath = (
+          if (.entryPoints.barWidget | safe_ep)
+          then (.sourceDir + "/" + .entryPoints.barWidget)
+          else null end)
+      | .barPath = (
+          if (.entryPoints.bar | safe_ep)
+          then (.sourceDir + "/" + .entryPoints.bar)
+          else null end)
+    )
+'
+
+# A failed batch can still emit partial output. Discard it before retrying each file.
+read_group() {
+  local is_first_party=$1
+  shift
+  if (( $# == 0 )); then
+    echo "[]"
+    return 0
+  fi
+
+  local out
+  if out=$(jq -cn --argjson firstParty "$is_first_party" "$JQ_EXTRACT" -- "$@" 2>/dev/null); then
+    printf '%s\n' "$out"
+    return 0
+  fi
+
+  local file
+  for file in "$@"; do
+    jq -cn --argjson firstParty "$is_first_party" "$JQ_EXTRACT" -- "$file" 2>/dev/null || true
+  done | jq -cs 'add // []'
+}
+
+{
+  read_group true "${first_party_paths[@]}"
+  read_group false "${user_paths[@]}"
+} | jq -s '
+  . as [$first, $user]
+  | ($first | map({(.id): true}) | add // {}) as $reserved
+  | ($first + ($user | map(select($reserved[.id] | not))))
   | unique_by(.id)
-' "${paths[@]}"
+'

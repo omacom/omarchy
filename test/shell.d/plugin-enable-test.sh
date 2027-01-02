@@ -43,3 +43,13 @@ if run_enable omarchy.bar --section right >/dev/null 2>&1; then
   fail "plugin enable accepted placement for a full bar"
 fi
 pass "plugin enable rejects placement for full bars"
+
+broken="$TMPDIR/home/.config/omarchy/plugins/broken"
+mkdir -p "$broken"
+printf '{broken' >"$broken/manifest.json"
+if output=$(run_enable omarchy.bar --section right 2>&1); then
+  fail "plugin enable accepted full-bar placement with a malformed user manifest"
+fi
+grep -qF "is a bar; it replaces the bar in use" <<<"$output" ||
+  fail "plugin enable failed for the wrong reason" "$output"
+pass "plugin enable still rejects full-bar placement with a malformed user manifest"
