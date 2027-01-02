@@ -41,12 +41,21 @@ Nearly every widget does something on left, right, and middle click, and several
 | Bluetooth | Bluetooth panel | Toggle the radio | — |
 | Display | Display panel | — | Scroll: brightness |
 | Power | Power panel | Toggle the battery percentage | — |
+| Notification history | Read recent notifications | Toggle Do Not Disturb | Scroll through the open panel |
 | Media | Play/pause | Cover-art popup | Middle: next · scroll: prev/next |
 | Agents | Agents panel | Launch your agent | Middle: refresh usage |
 | Tray | Hover to reveal the drawer | Right on the chevron to manage | — |
 | Omarchy update | Run the update | — | — |
 
 Not everything in that table is on your top bar out of the box. The media widget (what's playing now, with a scrolling track and artist) and the microphone widget are both built in but off by default. Add them if you want them, as described under [rearranging the bar](#rearranging-the-bar).
+
+To put a notification bell beside the battery, run `omarchy bar put omarchy.notification-history --after omarchy.power`. The bell shows app and browser notifications. Copy and screenshot confirmations still pop up but stay out of the list. The number counts messages that timed out or were silenced by Do Not Disturb or a fullscreen window. Opening the bell marks those notifications as read.
+
+The history groups up to 100 notifications from the past day by app, with the most recently active app first. Each heading shows the app’s icon and message count. If the icon is missing, the app’s initial takes its place. Click the heading to collapse or expand it. With the keyboard, select a heading and press **Enter**, or use **Left** to collapse and **Right** to expand. Browser messages show the site name when available.
+
+Click a message or press **Enter** to open its app or the site shown on a browser notification. This dismisses just that message and closes the bell. If the bell can't find a destination, the message stays in the list. An expired notification may only have the site address or app name, so it may take you to the home page or app instead of a specific conversation.
+
+Use the small arrow beside a long message or press **Right** to expand it and **Left** to collapse it. Click **×** beside a timestamp to dismiss just that entry, or select a message with the arrow keys and press **Delete** or **X**. Click **Clear all** once to clear every app group, including collapsed ones. Live popups stay on screen.
 
 ## The panels
 

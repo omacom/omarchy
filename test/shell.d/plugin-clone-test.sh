@@ -68,6 +68,13 @@ grep -q 'import "Model.js"' "$clock/BarWidget.qml" &&
   fail "clock clone does not preserve local dependencies"
 pass "clone keeps plugin dependencies local"
 
+clone_plugin omarchy.notification-history >/dev/null
+history_dir="$TMPDIR/home/.config/omarchy/plugins/tester.notification-history"
+while read -r script; do
+  [[ -f $history_dir/$script ]] || fail "cloned history cannot import $script"
+done < <(sed -nE 's/^import "([^"]+\.js)" as .*/\1/p' "$history_dir"/*.qml)
+pass "the history widget can find its scripts after cloning"
+
 rg -qF "omarchy.clock" "$clock" -g '*.qml' -g '*.js' ||
   fail "clock clone does not preserve the stable runtime id"
 pass "clone preserves the built-in runtime IPC id"

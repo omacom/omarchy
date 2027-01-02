@@ -66,11 +66,15 @@ function unescapeAllowed(text) {
 
 function hostname(value) { return Security.canonicalHostname(value) }
 
+function leadingAnchor(text) {
+  return text.match(/^\s*<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*/i)
+}
+
 // A browser body that opens with a link to the site's own origin is the site
 // labelling itself. Lift it out as the source.
 function liftSource(body) {
   var text = Security.bounded(body, Security.MAX_BODY)
-  var m = text.match(/^\s*<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*/i)
+  var m = leadingAnchor(text)
   if (!m) return { source: "", body: text }
   // The origin is the href's host, which must pass the URL policy; the label
   // is the sender's text and never stands in for it.
@@ -82,6 +86,29 @@ function liftSource(body) {
   var looksLikeSource = label === host || /^[\w.-]+\.[a-z]{2,}$/i.test(label)
   if (!looksLikeSource) return { source: "", body: text }
   return { source: host, body: text.slice(m[0].length) }
+}
+
+// Closed notifications no longer have a sender action. Only the browser's
+// leading origin label can supply a link. Never scan message text for one.
+function historyMessage(row) {
+  var view = { source: row.source, body: row.plainBody ? row.body : oneLine(row.body || ""), url: "" }
+  if (row.plainBody || !isBrowser(row.app)) return view
+  var raw = row.rawBody || row.body || ""
+  var anchor = leadingAnchor(raw)
+  if (!anchor) return view
+  var url = Security.safeHttpUrl(anchor[1])
+  if (!url) return view
+  var host = Security.hostOf(url)
+  var authority = url.split(/[/?#]/)[2]
+  var label = anchor[2].trim().toLowerCase()
+  if (label !== host && label !== authority) return view
+  if (row.source && row.source !== row.app && hostname(row.source) !== host) return view
+  // Browsers include non-default ports in the label. Older archives left
+  // this anchor in the body instead of lifting it into the source field.
+  if (!row.rawBody) view.body = oneLine(raw.slice(anchor[0].length))
+  view.source = authority
+  view.url = url
+  return view
 }
 
 function linkify(escaped) {

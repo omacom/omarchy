@@ -58,6 +58,12 @@ Writes go through one short timer, started (not restarted) by a change, so a bur
 
 At startup one process makes the directory and those files; a symlink in place of a state file is replaced. Persistence starts no other process. Older layouts' leftovers, which hold old message content, are removed once by migration `1792648436`: 4.0's `<ms>-<id>.json` popups and its `history/` and `images/` directories. It carries 4.0's Do Not Disturb from `~/.local/state/omarchy/notifications.json` into `quiet.json` and removes that file.
 
+## Opening a notification from history
+
+The sender's default action lives only as long as its notification. The bell opens closed messages without replaying the popup, running a stored command, or trusting an old process ID. For browser messages the service checks the leading site label against its HTTP(S) destination and any stored source. It preserves the supplied path and port. Links quoted in the message do not become click targets.
+
+The bell matches the sender's name to an installed application's name, desktop ID, or startup class. It focuses the most recently used matching window or launches the installed desktop entry. A site link goes to the sending browser if its desktop entry accepts URLs, with the system browser as a fallback. Once the bell requests focus or hands off the launch, it dismisses that message by key and close time. If it finds no destination, the message stays in the panel.
+
 ## Icons
 
 Icons are resolved in the shell, the way the dock resolves its own, by each card (`Toast.qml`, with the names from `Icons.js`). The first that loads wins:
