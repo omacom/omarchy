@@ -718,6 +718,34 @@ func TestWaitForThemeIntroCancelsHungCommand(t *testing.T) {
 	}
 }
 
+func startTinyBackground(t *testing.T) (int, <-chan struct{}) {
+	t.Helper()
+	sleeper := exec.Command("/bin/sleep", "30")
+	if err := sleeper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Reap the child so a zombie cannot pass a signal-zero liveness check.
+	exited := make(chan struct{})
+	go func() {
+		_ = sleeper.Wait()
+		close(exited)
+	}()
+	t.Cleanup(func() {
+		_ = sleeper.Process.Kill()
+		<-exited
+	})
+	return sleeper.Process.Pid, exited
+}
+
+func assertTinyBackgroundRunning(t *testing.T, exited <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-exited:
+		t.Fatal("old background exited despite failed replacement")
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
 // Regression test for #12: cmdSetTiny must not kill old background when launching
 // its replacement fails.
 func TestTinyFailedStartPreservesOldBackground(t *testing.T) {
@@ -727,18 +755,10 @@ func TestTinyFailedStartPreservesOldBackground(t *testing.T) {
 	os.MkdirAll(filepath.Join(home, ".local/state/omarchy/current/theme"), 0o755)
 	os.MkdirAll(stubDir, 0o755)
 
-	// Start a harmless sleeper standing in for an existing omarchy-tiny-background.
-	sleeper := exec.Command("/bin/sleep", "30")
-	if err := sleeper.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = sleeper.Process.Kill()
-		_, _ = sleeper.Process.Wait()
-	})
-
+	pid, exited := startTinyBackground(t)
+	t.Setenv("WAYLAND_DISPLAY", "wayland-test")
 	// pgrep reports the sleeper's PID, while systemd-run is absent from PATH.
-	writeStub(t, stubDir, "pgrep", fmt.Sprintf("echo %d", sleeper.Process.Pid))
+	writeStub(t, stubDir, "pgrep", fmt.Sprintf("echo %d", pid))
 
 	t.Setenv("HOME", home)
 	t.Setenv("OMARCHY_PATH", tmp)
@@ -751,10 +771,7 @@ func TestTinyFailedStartPreservesOldBackground(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected cmdSetTiny to fail when systemd-run is missing")
 	}
-	// Verify sleeper process is still alive (signal 0 succeeds).
-	if err := syscall.Kill(sleeper.Process.Pid, 0); err != nil {
-		t.Fatalf("old background process was killed despite failed replacement launch: %v", err)
-	}
+	assertTinyBackgroundRunning(t, exited)
 }
 
 // Regression test for #13 and #14: GNOME exit status propagation (127 when gsettings missing,
@@ -1655,7 +1672,7 @@ func TestWaitForThemeIntroDescendantHoldingPipes(t *testing.T) {
 // immediate systemd-run launcher failure and kills old background only after
 // confirmed replacement start.
 func TestTinyImmediateLauncherFailureAndCleanReplacement(t *testing.T) {
-	setupTinyEnv := func(t *testing.T) (stubDir string, sleeper *exec.Cmd) {
+	setupTinyEnv := func(t *testing.T) (stubDir string, exited <-chan struct{}) {
 		t.Helper()
 		tmp := t.TempDir()
 		home := filepath.Join(tmp, "home")
@@ -1663,27 +1680,31 @@ func TestTinyImmediateLauncherFailureAndCleanReplacement(t *testing.T) {
 		os.MkdirAll(filepath.Join(home, ".local/state/omarchy/current/theme"), 0o755)
 		os.MkdirAll(stubDir, 0o755)
 
-		sleeper = exec.Command("/bin/sleep", "30")
-		if err := sleeper.Start(); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			_ = sleeper.Process.Kill()
-			_, _ = sleeper.Process.Wait()
-		})
-		writeStub(t, stubDir, "pgrep", fmt.Sprintf("echo %d", sleeper.Process.Pid))
+		pid, exited := startTinyBackground(t)
+		t.Setenv("WAYLAND_DISPLAY", "wayland-test")
+		writeStub(t, stubDir, "pgrep", fmt.Sprintf(`[ "$1 $2 $3 $4" = "-u %d --env WAYLAND_DISPLAY=wayland-test" ] || exit 1
+echo %d`, os.Geteuid(), pid))
 
 		t.Setenv("HOME", home)
 		t.Setenv("OMARCHY_PATH", tmp)
 		t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmp, "run"))
 		t.Setenv("OMARCHY_TINY", "1")
 		t.Setenv("PATH", stubDir)
-		return stubDir, sleeper
+		return stubDir, exited
 	}
+
+	t.Run("early_clean_exit", func(t *testing.T) {
+		stubDir, exited := setupTinyEnv(t)
+		writeStub(t, stubDir, "systemd-run", "exit 0")
+		if err := cmdSetTiny(nil, defaultIO()); err == nil {
+			t.Fatal("a replacement that exits immediately cannot keep drawing")
+		}
+		assertTinyBackgroundRunning(t, exited)
+	})
 
 	// Case 1: systemd-run starts and exits non-zero immediately -> must fail and preserve old background.
 	t.Run("immediate_nonzero_exit", func(t *testing.T) {
-		stubDir, sleeper := setupTinyEnv(t)
+		stubDir, exited := setupTinyEnv(t)
 		writeStub(t, stubDir, "systemd-run", "exit 42")
 
 		err := cmdSetTiny(nil, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard})
@@ -1691,14 +1712,12 @@ func TestTinyImmediateLauncherFailureAndCleanReplacement(t *testing.T) {
 		if !errors.As(err, &code) || int(code) != 42 {
 			t.Fatalf("cmdSetTiny err = %v (code=%d), want exit 42", err, code)
 		}
-		if err := syscall.Kill(sleeper.Process.Pid, 0); err != nil {
-			t.Fatalf("old background was killed despite immediate systemd-run failure: %v", err)
-		}
+		assertTinyBackgroundRunning(t, exited)
 	})
 
 	// Case 2: systemd-run stays running (simulating --scope exec'ing daemon) -> succeeds and kills old background.
 	t.Run("confirmed_running_kills_old", func(t *testing.T) {
-		stubDir, sleeper := setupTinyEnv(t)
+		stubDir, exited := setupTinyEnv(t)
 		replPIDFile := filepath.Join(t.TempDir(), "repl.pid")
 		writeStub(t, stubDir, "systemd-run", fmt.Sprintf("echo $$ > %q\nexec /bin/sleep 30", replPIDFile))
 		t.Cleanup(func() {
@@ -1712,11 +1731,8 @@ func TestTinyImmediateLauncherFailureAndCleanReplacement(t *testing.T) {
 		if err := cmdSetTiny(nil, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard}); err != nil {
 			t.Fatalf("cmdSetTiny failed on healthy replacement: %v", err)
 		}
-		// Reap sleeper; it should exit promptly due to SIGTERM.
-		done := make(chan error, 1)
-		go func() { done <- sleeper.Wait() }()
 		select {
-		case <-done:
+		case <-exited:
 		case <-time.After(2 * time.Second):
 			t.Fatal("old background was not terminated after confirmed replacement start")
 		}

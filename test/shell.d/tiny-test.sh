@@ -269,12 +269,17 @@ accent = "#e68e0d"
 background = "#102030"
 foreground = "#c0c0c0"
 TOML
-printf '#!/bin/bash\nexit 0\n' >"$tiny_bin/systemd-run"
+# Keep the launcher alive until the command returns or the EXIT trap runs.
+cat >"$tiny_bin/systemd-run" <<'SH'
+#!/bin/bash
+while [[ -e $0 ]]; do /bin/sleep 0.1; done
+SH
 printf '#!/bin/bash\nexit 1\n' >"$tiny_bin/pgrep"
 chmod +x "$tiny_bin/systemd-run" "$tiny_bin/pgrep"
 OMARCHY_TINY=1 HOME="$tiny_home" XDG_RUNTIME_DIR="$test_tmp/run" OMARCHY_PATH="$ROOT" \
   PATH="$tiny_bin:$PATH" "$ROOT/bin/omarchy-theme-set-tiny" ||
   fail "omarchy-theme-set-tiny renders Tiny's background"
+rm -f "$tiny_bin/systemd-run"
 
 python3 -I - "$tiny_home/.cache/omarchy/tiny-background.pam" <<'PY' || fail "Tiny's background draws the logo in the shutdown icon's bands on the theme"
 import subprocess, sys

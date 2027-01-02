@@ -678,10 +678,12 @@ func cmdSetTiny(_ []string, cio cmdIO) error {
 	}
 
 	var oldPIDs []int
-	if out, err := exec.Command("pgrep", "-f", `^(\S*/)?omarchy-tiny-background `).Output(); err == nil {
-		for _, f := range strings.Fields(string(out)) {
-			if pid, err := strconv.Atoi(f); err == nil {
-				oldPIDs = append(oldPIDs, pid)
+	if display := os.Getenv("WAYLAND_DISPLAY"); display != "" {
+		if out, err := exec.Command("pgrep", "-u", strconv.Itoa(os.Geteuid()), "--env", "WAYLAND_DISPLAY="+display, "-f", `^(\S*/)?omarchy-tiny-background `).Output(); err == nil {
+			for _, f := range strings.Fields(string(out)) {
+				if pid, err := strconv.Atoi(f); err == nil {
+					oldPIDs = append(oldPIDs, pid)
+				}
 			}
 		}
 	}
@@ -706,7 +708,7 @@ func cmdSetTiny(_ []string, cio cmdIO) error {
 
 	// Verify the launcher/replacement did not fail immediately before killing
 	// previous backgrounds, while keeping the 200ms overlap when replacing one.
-	if err := waitTinyLaunch(cmd.Process.Pid, 200*time.Millisecond, len(oldPIDs) > 0); err != nil {
+	if err := waitTinyLaunch(cmd.Process.Pid, 200*time.Millisecond); err != nil {
 		fmt.Fprintf(cio.stderr, "omarchy-theme-set-tiny: replacement background failed to start: %v\n", err)
 		return err
 	}
@@ -720,7 +722,7 @@ func cmdSetTiny(_ []string, cio cmdIO) error {
 // waitTinyLaunch observes a newly started systemd-run child for grace so
 // immediate launcher or daemon startup failures are detected before old
 // backgrounds are terminated.
-func waitTinyLaunch(pid int, grace time.Duration, keepOverlap bool) error {
+func waitTinyLaunch(pid int, grace time.Duration) error {
 	deadline := time.Now().Add(grace)
 	for {
 		var ws syscall.WaitStatus
@@ -733,12 +735,7 @@ func waitTinyLaunch(pid int, grace time.Duration, keepOverlap bool) error {
 		}
 		if wpid == pid {
 			if ws.Exited() && ws.ExitStatus() == 0 {
-				if keepOverlap {
-					if rem := time.Until(deadline); rem > 0 {
-						time.Sleep(rem)
-					}
-				}
-				return nil
+				return errors.New("background exited during startup")
 			}
 			if ws.Signaled() {
 				return exitError(128 + int(ws.Signal()))
