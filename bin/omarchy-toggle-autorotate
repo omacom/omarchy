@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle rotating the laptop display with the accelerometer
+
+# nf-md-screen_rotation and nf-md-screen_rotation_lock, escaped so this file
+# reads without a Nerd Font.
+readonly ROTATE_GLYPH=$'\U000f0475'
+readonly LOCK_GLYPH=$'\U000f0478'
+
+omarchy-toggle autorotate-off
+
+if omarchy-toggle-enabled autorotate-off; then
+  omarchy-notification-send -u low -g "$LOCK_GLYPH" "$(omarchy-i18n autorotate.locked)"
+else
+  # The lock left the panel wherever the device was when it went on, so picking
+  # rotation back up means catching up with where the device is now.
+  omarchy-hyprland-monitor-autorotate apply
+  omarchy-notification-send -u low -g "$ROTATE_GLYPH" "$(omarchy-i18n autorotate.following)"
+fi

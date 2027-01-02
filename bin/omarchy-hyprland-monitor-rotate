@@ -90,3 +90,6 @@ if (( others > 0 )); then
 else
   hyprctl eval "hl.monitor({ output = \"$active_monitor\", mode = \"$mode\", position = \"auto\", scale = $scale, transform = $transform })" >/dev/null
 fi
+
+# The built-in touchscreen and pen turn with the panel.
+omarchy-hyprland-monitor-autorotate touch "$active_monitor" "$transform" || true

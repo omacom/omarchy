@@ -77,6 +77,8 @@
   "audio.micOn": "Microphone on",
   "audio.noDevices": "No audio devices found",
   "audio.noMicrophone": "No microphone found",
+  "autorotate.following": "Screen rotates with the device",
+  "autorotate.locked": "Screen rotation locked",
   "battery.durationHours": "%1h",
   "battery.durationHoursMinutes": "%1h %2m",
   "battery.durationMinutes": "%1m",

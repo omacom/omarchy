@@ -1,0 +1,246 @@
+#!/bin/bash
+
+# omarchy:summary=Rotate the laptop display to follow the accelerometer
+# omarchy:args=[apply|touch MONITOR TRANSFORM]
+# omarchy:hidden=true
+
+SOCKET="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
+SYS_INPUT="${OMARCHY_SYS_INPUT:-/sys/class/input}"
+SETTLE_SECONDS="${OMARCHY_AUTOROTATE_SETTLE_SECONDS:-1}"
+[[ $SETTLE_SECONDS =~ ^[0-9]+([.][0-9]+)?$ ]] || SETTLE_SECONDS=1
+
+# iio-sensor-proxy settles the raw accelerometer into one of four orientations,
+# and only powers the sensor while a client holds a claim on it. The claim belongs
+# to the D-Bus connection that took it, so it cannot be taken by a call this
+# script makes and then outlives: monitor-sensor is the client that holds one
+# open, which is why the orientation arrives as its output rather than from a
+# property read here. Once something holds the claim, other readers see a live
+# value, and that is what current_orientation reads.
+orientation_transform() {
+  # The orientation names the edge of the device that now points up, so left-up is
+  # the device turned clockwise. The transform is the rotation that puts the image
+  # back upright behind it, and it turns the same way the device did: clockwise to
+  # 1, not to 3. Verified on the hardware -- the pairing that reads as the obvious
+  # one lands every landscape-to-portrait turn 180 degrees out.
+  case "$1" in
+    normal) echo 0 ;;
+    left-up) echo 1 ;;
+    bottom-up) echo 2 ;;
+    right-up) echo 3 ;;
+    *) return 1 ;;
+  esac
+}
+
+laptop_monitor() {
+  local monitor
+  monitor=$(omarchy-hyprland-monitor-laptop)
+
+  # The name is interpolated into the Lua evaluated below, so a name that is not a
+  # plain connector string could execute on its own. Names come from hyprctl, and
+  # a user-created headless output can carry anything.
+  if [[ -n $monitor && $monitor =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "$monitor"
+  fi
+}
+
+# Empty while the panel is off or mirroring another screen: there is nothing of
+# its own to turn then.
+panel_transform() {
+  hyprctl monitors -j | jq -r --arg monitor "$1" \
+    '.[] | select(.name == $monitor and (.mirrorOf // "none") == "none") | .transform // 0'
+}
+
+sensor_property() {
+  busctl --system get-property net.hadess.SensorProxy /net/hadess/SensorProxy \
+    net.hadess.SensorProxy "$1" 2>/dev/null | sed -nE 's/^s "(.*)"$/\1/p'
+}
+
+# Nothing while the device lies flat: no edge is up then, and the orientation
+# the sensor still reports is only whichever way it last tipped.
+current_orientation() {
+  case "$(sensor_property AccelerometerTilt)" in
+    face-up | face-down) ;;
+    *) sensor_property AccelerometerOrientation ;;
+  esac
+}
+
+# The touchscreen and pen that are part of the machine, as Hyprland names them:
+# the kernel's name in ASCII lowercase, with dashes for spaces and commas, and a
+# number behind it when another device already has the name. A drawing tablet on
+# USB or Bluetooth lies on the desk whichever way the screen is held, so it is
+# left out.
+builtin_touch_devices() {
+  local LC_ALL=C device name
+  local -A builtin=()
+
+  for device in "$SYS_INPUT"/input*; do
+    [[ -r $device/name && -r $device/id/bustype ]] || continue
+    [[ $(<"$device/id/bustype") =~ ^000[35]$ ]] && continue
+    name=$(<"$device/name")
+    name=${name,,}
+    [[ -n $name ]] && builtin[${name//[ ,]/-}]=1
+  done
+
+  while read -r name; do
+    [[ -n $name ]] || continue
+    if [[ -n ${builtin[$name]:-} ]] || [[ $name =~ ^(.+)-[0-9]+$ && -n ${builtin[${BASH_REMATCH[1]}]:-} ]]; then
+      printf '%s\n' "$name"
+    fi
+  done < <(hyprctl devices -j | jq -r '(.touch[]?, .tablets[]?) | .name // empty')
+}
+
+# Hyprland maps a touch or a pen stroke onto the monitor as the digitizer reports
+# it, without the monitor's transform, so on a turned panel every tap lands a
+# quarter turn away from the finger. The devices get the same transform, and the
+# panel as their output so a tap stays on it beside other screens.
+sync_touch() {
+  local monitor="$1" transform="$2" name quoted expr=""
+
+  while read -r name; do
+    [[ -n $name && $name != *[[:cntrl:]]* ]] || continue
+    quoted=${name//\\/\\\\}
+    quoted=${quoted//\"/\\\"}
+    expr+="hl.device({ name = \"$quoted\", output = \"$monitor\", transform = $transform }) "
+  done < <(builtin_touch_devices)
+
+  [[ -n $expr ]] && hyprctl eval "$expr" >/dev/null
+}
+
+# Turn the panel to the orientation, unless rotation is locked, and bring touch
+# and pen along with wherever the panel ends up.
+follow() {
+  local orientation="$1" monitor current wanted transform
+
+  monitor=$(laptop_monitor)
+  [[ -n $monitor ]] || return 0
+
+  # Transforms 4-7 are mirrored, which only monitors.lua asks for; a panel set up
+  # that way is not one to start turning.
+  current=$(panel_transform "$monitor")
+  [[ $current =~ ^[0-3]$ ]] || return 0
+
+  wanted=$current
+  if ! omarchy-toggle-enabled autorotate-off && transform=$(orientation_transform "$orientation"); then
+    wanted=$transform
+  fi
+
+  # omarchy-hyprland-monitor-rotate keeps the panel's mode and scale, closes the
+  # layout up around a quarter turn, and saves the rotation with the display
+  # panel's other settings. Saved, it comes back with every config reload and
+  # when the panel returns from being off, which is also what holds a locked
+  # panel where it was.
+  if (( wanted != current )); then
+    omarchy-hyprland-monitor-rotate --monitor "$monitor" $(( wanted * 90 )) >/dev/null 2>&1 || return 0
+  fi
+
+  sync_touch "$monitor" "$wanted"
+}
+
+# A reload forgets the touch transform, which lives only in the running config,
+# and with omarchy_monitor_panel_settings off it forgets the rotation too. The
+# panel coming back from being off may have been turned in the meantime. The
+# sensor only speaks when the orientation changes, so nothing else corrects
+# either.
+watch_events() {
+  local event
+
+  while read -r event; do
+    case "$event" in
+      configreloaded\>\>*) ;;
+      monitoraddedv2\>\>*)
+        [[ $event == *",$(laptop_monitor),"* ]] || continue
+        ;;
+      *) continue ;;
+    esac
+
+    # Hyprland announces the event before the monitor rules have settled.
+    sleep 0.5
+    follow "$(current_orientation)"
+  done < <(socat -U - "UNIX-CONNECT:$SOCKET")
+}
+
+# monitor-sensor announces what it starts with as
+# "=== Has accelerometer (orientation: normal, tilt: tilted-down)", and every
+# later change on a line of its own: "Accelerometer orientation changed: left-up"
+# or "Tilt changed: face-up".
+#
+# An orientation is only acted on once it has held for a moment with the device
+# on edge. Folding a 360-degree hinge over into a tablet passes through
+# bottom-up on the way, and a device lying flat has no edge that is up, so what
+# the sensor reports there is whichever way it last tipped.
+read_orientations() {
+  local line status pending="" tilt="" wait=()
+
+  while true; do
+    wait=()
+    if [[ -n $pending && $tilt != "face-up" && $tilt != "face-down" ]]; then
+      wait=(-t "$SETTLE_SECONDS")
+    fi
+
+    read -r "${wait[@]}" line
+    status=$?
+
+    if (( status > 128 )); then
+      follow "$pending"
+      pending=""
+      continue
+    fi
+    (( status == 0 )) || break
+
+    if [[ $line =~ orientation(\ changed)?:\ ([a-z-]+) ]]; then
+      pending="${BASH_REMATCH[2]}"
+    elif [[ $line == *"Accelerometer appeared"* ]]; then
+      # A sensor arriving mid-session reports no orientation with itself.
+      pending=$(current_orientation)
+    fi
+
+    if [[ $line =~ [Tt]ilt(\ changed)?:\ ([a-z-]+) ]]; then
+      tilt="${BASH_REMATCH[2]}"
+    fi
+  done < <(monitor-sensor --accel 2>/dev/null)
+}
+
+if [[ ${1:-} == "apply" ]]; then
+  follow "$(current_orientation)"
+  exit 0
+fi
+
+# omarchy-hyprland-monitor-rotate calls this after a turn: one made by hand in
+# the display panel raises no event the daemon could follow, and a
+# touchscreen needs it with or without an accelerometer.
+if [[ ${1:-} == "touch" ]]; then
+  if [[ ${2:-} == "$(laptop_monitor)" && ${3:-} =~ ^[0-3]$ ]]; then
+    sync_touch "$2" "$3"
+  fi
+  exit 0
+fi
+
+omarchy-hw-accelerometer || exit 0
+
+watch_events &
+watcher_pid=$!
+
+# The watcher and the readers outlive this shell otherwise, leaving a socat on
+# the Hyprland socket and a monitor-sensor holding the sensor on, with nothing
+# left to collect either.
+cleanup() {
+  pkill -P "$watcher_pid" 2>/dev/null
+  kill "$watcher_pid" 2>/dev/null
+  pkill -P $$ 2>/dev/null
+}
+trap cleanup EXIT
+trap 'exit 0' TERM INT HUP
+
+# The claim lives exactly as long as monitor-sensor does. If it goes, the sensor
+# stops being polled and the orientation freezes at whatever it last reported,
+# which from the outside is indistinguishable from a screen that has quietly
+# stopped rotating -- so it gets restarted rather than followed out the door.
+# A saved rotation is already on the panel when the session starts, and a device
+# lying flat may not say which way is up for a while, so touch is lined up with
+# the panel as it stands before the sensor has its say.
+follow ""
+
+while true; do
+  read_orientations
+  sleep 2
+done

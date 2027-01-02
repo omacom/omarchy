@@ -49,6 +49,14 @@ What closing the lid does depends on power and screens:
 | Plugged in, no external screen | The laptop locks, but doesn't sleep |
 | On battery | The laptop suspends as usual |
 
+### Rotating with the device
+
+On a convertible or detachable with an accelerometer, the built-in display follows the device: turn it into portrait and the screen turns with it, and touch and pen input turn along. There is nothing to set up. A turn takes effect once the device has been held that way for a second, and nothing turns while it lies flat, so folding the screen over or putting the device down doesn't flip the picture.
+
+Lock the rotation with _Trigger > Hardware > Lock Rotation_ in the Omarchy menu, or `omarchy toggle autorotate`. The screen then stays the way it was, which is what you want reading on the couch, and you can still turn it by hand in the display panel. _Enable Auto-rotate_ in the same menu catches up with however the device is being held.
+
+The rotation is saved with the display panel's other settings, so a locked screen is still turned the same way after a restart. External monitors are never rotated for you, and neither are drawing tablets on USB or Bluetooth.
+
 ### Arranging multiple screens
 
 The display panel draws your screens where they sit: drag one against the side of another to move it there, and the arrangement is saved with each monitor's other settings.

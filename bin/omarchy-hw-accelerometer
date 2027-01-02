@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when the machine has an accelerometer that can drive screen rotation.
+
+IIO_DEVICES="${OMARCHY_IIO_DEVICES:-/sys/bus/iio/devices}"
+
+# An accelerometer in the keyboard base says how the base lies, not which way the
+# screen is held, and iio-sensor-proxy ignores it for the same reason. The kernel
+# labels some of those itself; systemd's hwdb marks the rest.
+for device in "$IIO_DEVICES"/iio:device*; do
+  [[ -e $device/in_accel_x_raw ]] || continue
+  [[ -r $device/label && $(<"$device/label") == "accel-base" ]] && continue
+  [[ $(udevadm info --query=property --property=ACCEL_LOCATION --value "$device" 2>/dev/null) == "base" ]] && continue
+  exit 0
+done
+
+exit 1
