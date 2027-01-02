@@ -18,14 +18,18 @@ if [[ -z $place ]]; then
 fi
 
 query=$(jq -rn --arg place "$place" '$place | @uri')
-weather=$(curl -fsS --max-time 4 "https://wttr.in/${query}?format=%t|%w" 2>/dev/null | tr -d '\n')
-
-if [[ -z $weather ]]; then
+# curl may return a partial body on failure. Expect a single temperature|wind line.
+if ! weather=$(curl -fsS --max-time 4 "https://wttr.in/${query}?format=%t|%w" 2>/dev/null); then
+  omarchy-i18n weather.unavailable
+  exit 1
+fi
+weather=${weather%$'\r'}
+IFS='|' read -r temperature wind <<< "$weather"
+if [[ $weather == *$'\n'* || $weather == *'|'*'|'* || ! $temperature =~ [^[:space:]] || ! $wind =~ [^[:space:]] ]]; then
   omarchy-i18n weather.unavailable
   exit 1
 fi
 
-IFS='|' read -r temperature wind <<< "$weather"
 place=${place^}
 temperature=${temperature#+}
 
