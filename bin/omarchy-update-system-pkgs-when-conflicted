@@ -51,8 +51,11 @@ restore_moved() {
 
   echo -e "\e[33m\nPutting back what the upgrade didn't take:\e[0m"
   for path in "${restorable[@]}"; do
-    sudo mv -T "$replaced$path" "$path"
-    echo "  $path"
+    if sudo mv -T "$replaced$path" "$path"; then
+      echo "  $path"
+    else
+      echo "  failed to restore $path (check backup at $replaced$path)" >&2
+    fi
   done
 }
 

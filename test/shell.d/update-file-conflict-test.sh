@@ -44,6 +44,7 @@ fi
 if [[ -n ${RETRY_FAILS:-} ]]; then
   # Optionally commit the file first, as a partial transaction would.
   [[ -n ${RETRY_INSTALLS:-} ]] && echo "packaged" >"$RETRY_INSTALLS"
+  [[ $RETRY_FAILS != "remove-parent" ]] || rmdir "${CONFLICT_REPORT%/*}/work/old"
   echo "error: failed to retrieve some files" >&2
   exit 1
 fi
@@ -300,6 +301,23 @@ grep -qx "ours" "$stray" ||
 [[ $(cat "$test_tmp/attempts") == 2 ]] ||
   fail "the handler and the upgrade re-invoke each other instead of stopping"
 pass "a failed retry puts the files back, without re-invoking the handler"
+
+# A partial transaction can remove a parent directory before the retry fails.
+fresh_work
+mkdir "$work/old" "$test_tmp/reports"
+echo first >"$work/old/first"
+echo second >"$work/second"
+write_raw_report "omarchy: $work/old/first exists in filesystem" "omarchy: $work/second exists in filesystem"
+rc=0
+TMPDIR="$test_tmp/reports" RETRY_FAILS=remove-parent run_update >"$test_tmp/out" 2>"$test_tmp/err" || rc=$?
+(( rc == 1 )) || fail "expected failed retry exit status 1, got $rc"
+grep -qx "first" "$replaced$work/old/first" || fail "the failed restore lost the backup"
+grep -qx "second" "$work/second" ||
+  fail "one failed restore strands another file" "$(cat "$test_tmp/err")"
+grep -Fq "failed to restore $work/old/first (check backup at $replaced$work/old/first)" "$test_tmp/err" ||
+  fail "the failed restore did not report the backup location" "$(cat "$test_tmp/err")"
+rmdir "$test_tmp/reports" || fail "a failed restore leaves the temporary pacman report behind"
+pass "a failed restore reports the backup, restores later files and cleans up the report"
 
 # A retry that failed after committing the files has nothing to restore, and
 # should not announce a restore it is not doing.
