@@ -18,12 +18,38 @@ omarchy-cmd-present limine-mkinitcpio || exit 0
 # install already carries the parameter in the central config.
 if ! grep -rqs "initramfs_async" "$(dirname "$async_conf")" "$default_conf"; then
   sudo mkdir -p "$(dirname "$async_conf")"
-  sudo tee "$async_conf" >/dev/null <<'EOF'
-# Kernel 7.1 unpacks the initramfs asynchronously, which races /init and drops
-# Plymouth from the LUKS prompt. Unpack synchronously until the race is fixed
-# upstream.
-KERNEL_CMDLINE[default]+=" initramfs_async=0"
-EOF
+
+  # Appending to KERNEL_CMDLINE[default] with += makes limine-entry-tool ignore
+  # /etc/kernel/cmdline and /proc/cmdline. On a legacy install without an
+  # explicit KERNEL_CMDLINE[default] anywhere, this drop-in would become the
+  # only definition and root= plus the LUKS unlock parameters would silently
+  # drop out, landing the next boot in an emergency shell. Copy the
+  # boot-critical parameters of the running kernel into the drop-in alongside
+  # initramfs_async=0 so they survive.
+  boot_params=()
+  if [[ -r $running_cmdline ]]; then
+    for param in $(<"$running_cmdline"); do
+      key=${param%%=*}
+      case $key in
+        root | rw | ro | cryptdevice | cryptkey | rd.luks.name | rd.luks.uuid | rd.luks.options | rd.luks.key | rd.luks.crypttab | dm-mod.create | rootflags | rootfstype | rootwait | rootdelay | resume | resume_offset | rd.lvm.lv | rd.lvm.vg | rd.md.uuid | rd.dm.uuid)
+          boot_params+=("$param")
+          ;;
+      esac
+    done
+  fi
+
+  {
+    echo "# Kernel 7.1 unpacks the initramfs asynchronously, which races /init and drops"
+    echo "# Plymouth from the LUKS prompt. Unpack synchronously until the race is fixed"
+    echo "# upstream. The boot-critical parameters of the running kernel are pinned here"
+    echo "# because this += drop-in stops limine-entry-tool from reading"
+    echo "# /etc/kernel/cmdline and /proc/cmdline."
+    if ((${#boot_params[@]})); then
+      echo "KERNEL_CMDLINE[default]+=\" initramfs_async=0 ${boot_params[*]}\""
+    else
+      echo "KERNEL_CMDLINE[default]+=\" initramfs_async=0\""
+    fi
+  } | sudo tee "$async_conf" >/dev/null
 fi
 
 # The running kernel keeps its old command line until reboot, so a marker
