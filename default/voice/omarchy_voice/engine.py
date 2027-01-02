@@ -450,12 +450,16 @@ def clear_voice_history(rdir: Path | None = None) -> None:
     return
   path = target / "conversation.json"
   try:
-    session = json.loads(path.read_text(encoding="utf-8")).get("session")
+    said = json.loads(path.read_text(encoding="utf-8"))
+    session = said.get("session")
   except (OSError, ValueError, AttributeError):
-    session = None
+    said = session = None
   path.unlink(missing_ok=True)
-  # Claude keeps a session for each directory, and Omi may have been elsewhere.
-  clear_saved_session(Path(session["dir"]) if session else None)
+  # Claude keeps a session for each directory, and Omi may have been elsewhere. Other agents have none.
+  if session:
+    clear_saved_session(Path(session["dir"]))
+  elif said is None and default_agent() == "claude":  # the one she would go on with here
+    clear_saved_session()
 
 
 def voice_language() -> str:
@@ -1243,7 +1247,6 @@ class VoiceEngine:
       self._before_screen = 0
       self._screen_at = 0.0
       self._saying = None
-    clear_saved_session()
     if hasattr(self.brain, "start_over"):
       try:
         self.brain.start_over()
@@ -1719,7 +1722,6 @@ class VoiceEngine:
         with self._turn_lock:
           self._history_gen += 1
           self._last_incomplete_stream = None
-        clear_saved_session()
         if hasattr(self.brain, "start_over"):
           self.brain.start_over()
         self.cancel_bg_tasks()  # drain the old answers once the worker can queue no more

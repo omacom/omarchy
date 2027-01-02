@@ -3759,6 +3759,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 from omarchy_voice import conversation
 from omarchy_voice.audio import AudioPlayer
@@ -3919,8 +3920,10 @@ with tempfile.TemporaryDirectory() as td:
   # The socket outlives a turn, and a cleared turn can't put its words back
   eng._turn_active.set()
   eng._run_announce_turn("", "All done.", "en", 1, threading.Event())
-  gen = eng._history_gen
-  eng.clear_history()
+  gen, started_over = eng._history_gen, brain.started_over
+  with patch("omarchy_voice.engine.clear_saved_session") as clear_saved:
+    eng.clear_history()
+  assert brain.started_over == started_over + 1 and not clear_saved.called, "only the brain knows whether the saved session is its own"
   eng._remember("old", "late reply", expected_gen=gen)
   assert eng.history == [], eng.history
   assert json.loads(ov.state_file.read_text())["phase"] == "listening"
@@ -4014,11 +4017,12 @@ import threading
 from unittest.mock import MagicMock, patch
 
 with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"HOME": td, "XDG_STATE_HOME": f"{td}/state", "XDG_CONFIG_HOME": f"{td}/config"}):
+  from omarchy_voice.brain import DefaultAgentBrain
   from omarchy_voice.engine import clear_voice_history
   from omarchy_voice.tour import Tour
 
   # Cleared from another directory, the session of the conversation goes and no other
-  rdir, sessions = Path(td) / "run", Path(td) / "state/omarchy/voice-sessions.json"
+  rdir, sessions = Path(td) / "run", Path(td) / ".local/state/omarchy/voice-sessions.json"  # where earlier versions kept them
   rdir.mkdir()
   sessions.parent.mkdir(parents=True)
   sessions.write_text(json.dumps({"/work/project": {"id": "a"}, "/work/other": {"id": "b"}}))
@@ -4026,6 +4030,19 @@ with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"HOME": td, "X
   clear_voice_history(rdir)
   assert json.loads(sessions.read_text()) == {"/work/other": {"id": "b"}}
   assert not (rdir / "conversation.json").exists()
+
+  # Claude's session here stays when another agent's conversation is cleared
+  here = str(DefaultAgentBrain("claude")._work_dir())
+  kept = {here: {"id": "c"}, "/work/other": {"id": "b"}}
+  sessions.write_text(json.dumps(kept))
+  (rdir / "conversation.json").write_text(json.dumps({"brain": "codex", "history": [], "session": None}))
+  with patch("omarchy_voice.engine.default_agent", return_value="claude"):
+    clear_voice_history(rdir)
+  assert json.loads(sessions.read_text()) == kept and not (rdir / "conversation.json").exists()
+  for agent, left in (("codex", kept), ("claude", {"/work/other": {"id": "b"}})):
+    with patch("omarchy_voice.engine.default_agent", return_value=agent):
+      clear_voice_history(rdir)
+    assert json.loads(sessions.read_text()) == left, agent
 
   # The tour goes on in writing once it is muted, also halfway through a sentence
   class Desktop:

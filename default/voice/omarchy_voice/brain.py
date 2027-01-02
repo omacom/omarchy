@@ -1660,9 +1660,7 @@ COMPACT_TOKENS = 100_000  # Claude starts at some 30,000, and answers later the 
 
 def _sessions_file() -> Path:
   """The Claude session Omi goes on with, for each directory it is started in."""
-  xdg = os.environ.get("XDG_STATE_HOME", "").strip()
-  base = Path(xdg) if (xdg and os.path.isabs(xdg)) else (Path.home() / ".local" / "state")
-  return base / "omarchy" / "voice-sessions.json"
+  return Path.home() / ".local" / "state" / "omarchy" / "voice-sessions.json"
 
 
 def _update_sessions_file(mutator) -> None:

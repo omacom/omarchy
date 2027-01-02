@@ -279,9 +279,8 @@ open)
   fi
   enter_work_dir
   # Held so that Omi doesn't have Claude sum the conversation up as it stops.
-  state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
-  mkdir -p "$state_dir"
-  exec 8>"$state_dir/voice-sessions.lock"
+  mkdir -p "$HOME/.local/state/omarchy"
+  exec 8>"$HOME/.local/state/omarchy/voice-sessions.lock"
   flock --nonblock 8 || true
   stop_session
   mapfile -d "" -t agent_args < <(run_py agent-arguments)
