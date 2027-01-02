@@ -222,15 +222,17 @@ if (( device_held )); then
   exit 1
 fi
 
-dd if=/proc/self/fd/3 of="$device" bs=4M conv=fsync status=none
-sync
+dd if=/proc/self/fd/3 of="$device" bs=4M conv=fsync status=none || { echo "FAIL write-error"; exit 1; }
 
-# Hash the drive back from the media, not from the page cache the write
-# just filled: drop the caches first, then read exactly the image's length.
+# Hash the drive back from the media, not from the page cache the write just
+# filled. conv=fsync already flushed this device's dirty pages to the media,
+# so flush its buffer cache to make the read below reach the device again.
+# blockdev --flushbufs is per-device: sync and /proc/sys/vm/drop_caches would
+# stall and evict caches for the whole desktop just to verify one USB drive.
+blockdev --flushbufs "$device"
 size=$image_size
-echo 3 > /proc/sys/vm/drop_caches
 # A normal buffered read is intentional here. O_DIRECT rejects Python's
-# unaligned byte buffers with EINVAL; drop_caches above ensures this read
+# unaligned byte buffers with EINVAL; the flush above ensures this read
 # reaches the device without relying on alignment-specific APIs.
 readback=$(python3 - "$device" "$size" <<'PYEOF'
 import hashlib, sys
