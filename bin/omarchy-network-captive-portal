@@ -244,16 +244,33 @@ close_portal_window() {
   done
 }
 
+# nmcli translates its answer, so read it in the C locale.
+connectivity_state() {
+  LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null || true
+}
+
 # Nothing on the machine changes when the sign-in completes, so ask
 # NetworkManager to re-check: often while a sign-in is likely, then gently
 # until it is done. Also exit once every isolated portal window closes so
 # Tailscale is never left paused.
 wait_until_online() {
   local fast_until=$(( SECONDS + 300 ))
+  local min_auto_close=${OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE:-15}
+  local close_after=$(( SECONDS + min_auto_close ))
+  local seen_offline=0
+  local state=""
   local wstate=0
 
-  # nmcli translates its answer, so read it in the C locale.
-  until [[ $(LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null || true) == "full" ]]; do
+  while true; do
+    state=$(connectivity_state)
+    if [[ $state == "full" ]]; then
+      if (( seen_offline || SECONDS >= close_after )); then
+        return 0
+      fi
+    else
+      seen_offline=1
+    fi
+
     wstate=0
     portal_window_state || wstate=$?
     if (( wstate == 2 )); then
@@ -277,7 +294,6 @@ wait_until_online() {
       sleep 15
     fi
   done
-  return 0
 }
 
 # Serialize startup and shutdown handoff on $start_lock so a second click
