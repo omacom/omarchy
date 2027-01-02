@@ -108,9 +108,11 @@ with open(asar_path, "rb") as f:
   assert main_bytes.endswith(b"\n//# sourceURL=bundles:///main.js\n")
   open(out_main, "wb").write(main_bytes)
 PY
+pass "patcher updates bundles/main.js with valid ASAR integrity"
 
 if command -v node >/dev/null 2>&1; then
   node --check "$test_tmp/patched-main.js" || fail "patched bundles/main.js is valid JavaScript"
+  pass "patched bundles/main.js is valid JavaScript"
 
   # 3. Verify the injected loader keeps a window tracked when signal.css is
   #    initially missing and applies CSS once a later theme switch writes it.
@@ -163,8 +165,9 @@ setTimeout(() => {
 }, 50);
 NODE
   pass "loader keeps window tracked when signal.css is missing at startup"
+else
+  skip "node not installed; skipping the patched script's syntax and loader checks"
 fi
-pass "patcher updates bundles/main.js with valid ASAR integrity and JS syntax"
 
 unpatch_out=$("$ROOT/bin/omarchy-theme-patch-signal" --asar "$asar_path" --unpatch)
 [[ $unpatch_out == "Unpatched $asar_path" ]] || fail "unpatch reports Unpatched" "$unpatch_out"
