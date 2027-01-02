@@ -31,9 +31,18 @@
 # xdg-desktop-portal to come up. Save the caller's value in
 # OMARCHY_CHILD_QT_QPA_PLATFORMTHEME so Util.execDetached/execArgv restore it
 # for child GUI apps launched from the shell.
+#
+# OMARCHY_SHELL_QT_QUICK_BACKEND (opt-in, unset by default) sets QT_QUICK_BACKEND
+# for the shell alone, e.g. `software` where the GPU runs short of contexts: the
+# shell's ten layer surfaces each hold one. The caller's value is saved in
+# OMARCHY_CHILD_QT_QUICK_BACKEND so apps launched from the shell keep their own.
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
+  local backend_env=()
+  if [[ -n ${OMARCHY_SHELL_QT_QUICK_BACKEND:-} ]]; then
+    backend_env=("QT_QUICK_BACKEND=$OMARCHY_SHELL_QT_QUICK_BACKEND" "OMARCHY_CHILD_QT_QUICK_BACKEND=${QT_QUICK_BACKEND:-}")
+  fi
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
 
   # Skip spawning omarchy-theme-bg-boot-intro on startup when no intro video
@@ -71,7 +80,7 @@ run_shell() {
     QT_NO_XDG_DESKTOP_PORTAL=1 \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
-    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
+    env "${backend_env[@]}" systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
   shell_pid=$!
 
   local status
