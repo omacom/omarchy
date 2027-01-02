@@ -900,6 +900,10 @@
   "setup.security.passwordless-login": {
     "label": "Passwordless Login"
   },
+  "setup.security.passkeys": {
+    "label": "Passkeys",
+    "description": "Use your TPM as an on-device FIDO2 passkey authenticator in browsers"
+  },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
   },
@@ -1382,6 +1386,9 @@
   },
   "remove.security.fingerprint": {
     "label": "Fingerprint"
+  },
+  "remove.security.passkeys": {
+    "label": "Passkeys"
   },
   "remove.security.fido2": {
     "label": "Security Key"

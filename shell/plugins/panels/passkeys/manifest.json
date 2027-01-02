@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.passkeys",
+  "name": "Passkeys",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "TPM-backed passkey confirmation and management service. Open with: omarchy-shell omarchy.passkeys open",
+  "omarchy": {
+    "capabilities": [
+      "authentication"
+    ]
+  },
+  "keepLoaded": true,
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Panel.qml"
+  }
+}

@@ -1,0 +1,353 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+require_command jq
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+# 1. QML security & first-party authentication service checks
+run_node_test <<'JS'
+const fs = require('fs')
+
+const passkeysDir = path.join(root, 'shell/plugins/panels/passkeys')
+const manifest = JSON.parse(fs.readFileSync(path.join(passkeysDir, 'manifest.json'), 'utf8'))
+assertEqual(manifest.id, 'omarchy.passkeys', 'manifest declares omarchy.passkeys id')
+assertDeepEqual(manifest.kinds, ['service'], 'manifest declares service kind')
+assertEqual(manifest.keepLoaded, true, 'manifest keeps authentication service loaded')
+assertDeepEqual(manifest.omarchy, { capabilities: ['authentication'] }, 'manifest declares authentication capability')
+assertEqual(manifest.entryPoints.service, 'Panel.qml', 'manifest points to Panel.qml service entrypoint')
+
+// Every Text element in ConfirmCard.qml and Panel.qml must explicitly set textFormat: Text.PlainText,
+// and neither QML file may persist a plaintext PIN property or an idle PIN cache timer.
+for (const file of ['ConfirmCard.qml', 'Panel.qml']) {
+  const src = fs.readFileSync(path.join(passkeysDir, file), 'utf8')
+  const textBlocks = []
+  const re = /\bText\s*\{/g
+  let m
+  while ((m = re.exec(src)) !== null) {
+    let depth = 1
+    let pos = m.index + m[0].length
+    while (pos < src.length && depth > 0) {
+      if (src[pos] === '{') depth++
+      else if (src[pos] === '}') depth--
+      pos++
+    }
+    textBlocks.push(src.slice(m.index, pos))
+  }
+  assert(textBlocks.length > 0, `${file} renders Text elements`)
+  for (const block of textBlocks) {
+    assert(
+      /\btextFormat\s*:\s*Text\.PlainText\b/.test(block),
+      `${file} Text block sets textFormat: Text.PlainText: ${block.slice(0, 120)}`
+    )
+    assert(
+      !/\btextFormat\s*:\s*Text\.(RichText|AutoText|StyledText)\b/.test(block),
+      `${file} forbids RichText/AutoText`
+    )
+  }
+  assert(!/property\s+(string|var)\s+pin\b/i.test(src), `${file} has no persistent PIN property`)
+  assert(!/interval\s*:\s*5\s*\*\s*60/.test(src), `${file} has no multi-minute idle PIN timer`)
+}
+
+const model = requireFromRoot('shell/plugins/panels/passkeys/PasskeysModel.js')
+assertEqual(
+  model.cleanText('evil.example\x1b]52;c;xx\x07\u202e\n', 80),
+  'evil.example]52;c;xx',
+  'cleanText strips control chars and bidi overrides'
+)
+assert(model.validKeysSpec('LeftCtrl + RightCtrl'), 'validKeysSpec accepts physical combo')
+assert(!model.validKeysSpec('esc+leftctrl'), 'validKeysSpec rejects Esc in confirm combo')
+assert(!model.validKeysSpec('leftctrl'), 'validKeysSpec rejects single key')
+assertEqual(
+  model.describeOp({ op: 'sign-in', rp: 'github.com\x1b[31m' }),
+  'Sign in to github.com[31m',
+  'describeOp sanitizes RP ID'
+)
+JS
+
+if (( EUID == 0 )); then
+  skip "running as root; skipping non-root omarchy-security-passkeys TEST_ROOT behavioral tests"
+  exit 0
+fi
+
+# 2. Behavioral tests for bin/omarchy-security-passkeys under TEST_ROOT
+FAKE_ROOT="$test_tmp/fake-root"
+STUBS="$test_tmp/stubs"
+LOG="$test_tmp/calls.log"
+mkdir -p "$STUBS"
+
+reset_fixture() {
+  rm -rf "$FAKE_ROOT" "$LOG"
+  mkdir -p \
+    "$FAKE_ROOT/sys/class/tpmrm" \
+    "$FAKE_ROOT/dev" \
+    "$FAKE_ROOT/etc/systemd/system" \
+    "$FAKE_ROOT/etc/sysusers.d" \
+    "$FAKE_ROOT/etc/modules-load.d" \
+    "$FAKE_ROOT/etc/omarchy" \
+    "$FAKE_ROOT/var/lib/omarchy-passkeys" \
+    "$FAKE_ROOT/run/omarchy-passkeys" \
+    "$FAKE_ROOT/run/omarchy-passkeys-presence"
+  touch "$FAKE_ROOT/sys/class/tpmrm/tpmrm0" "$FAKE_ROOT/dev/tpmrm0" "$FAKE_ROOT/dev/uhid"
+  : >"$LOG"
+}
+
+cat >"$STUBS/systemctl" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+echo "systemctl $*" >>"$STUB_LOG"
+case "${1:-}" in
+  -q)
+    cmd=${2:-}
+    unit=${3:-}
+    if [[ $cmd == "is-enabled" ]]; then
+      [[ ${TEST_UNIT_ENABLED:-1} == "1" ]]
+    elif [[ $cmd == "is-active" ]]; then
+      [[ ${TEST_UNIT_ACTIVE:-1} == "1" ]]
+    fi
+    exit $?
+    ;;
+  daemon-reload)
+    [[ ${TEST_DAEMON_RELOAD_FAIL:-0} == "0" ]] || exit 1
+    ;;
+  enable)
+    [[ ${TEST_ENABLE_FAIL:-0} == "0" ]] || exit 1
+    ;;
+  disable)
+    [[ ${TEST_DISABLE_FAIL:-0} == "0" ]] || exit 1
+    ;;
+esac
+exit 0
+STUB
+
+cat >"$STUBS/systemd-sysusers" <<'STUB'
+#!/bin/bash
+echo "systemd-sysusers $*" >>"$STUB_LOG"
+exit "${TEST_SYSUSERS_FAIL:-0}"
+STUB
+
+cat >"$STUBS/modprobe" <<'STUB'
+#!/bin/bash
+echo "modprobe $*" >>"$STUB_LOG"
+exit "${TEST_MODPROBE_FAIL:-0}"
+STUB
+
+cat >"$STUBS/sudo" <<'STUB'
+#!/bin/bash
+echo "sudo $*" >>"$STUB_LOG"
+exit 99
+STUB
+
+cat >"$STUBS/omarchy-passkeys-core" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+echo "core $*" >>"$STUB_LOG"
+case "${1:-}" in
+  status)
+    printf '{"version":"1.0.0","authenticator":{"pinSet":%s,"pinRetries":8,"discoverable":1,"total":1,"minPinLength":6},"keyboards":[{"node":"event0","name":"Test Keyboard"}]}\n' "${TEST_PIN_SET:-false}"
+    ;;
+  pin)
+    if [[ ${2:-} == "set" && ${3:-} == "--pin-fd" ]]; then
+      fd=${4}
+      secret=""
+      IFS= read -r -u "$fd" secret || true
+      printf '%s\n' "$secret" >"${STUB_LOG}.pin"
+    elif [[ ${2:-} == "change" && ${3:-} == "--pin-fd" && ${5:-} == "--new-pin-fd" ]]; then
+      old_fd=${4}
+      new_fd=${6}
+      IFS= read -r -u "$old_fd" old_s || true
+      IFS= read -r -u "$new_fd" new_s || true
+      printf '%s->%s\n' "$old_s" "$new_s" >"${STUB_LOG}.pinchange"
+    fi
+    ;;
+  list)
+    if [[ ${3:-} == "--pin-fd" ]]; then
+      fd=${4}
+      IFS= read -r -u "$fd" secret || true
+      printf '[{"id":"qrvM3e7/","rpId":"example.com","userName":"alice","discoverable":true,"created":1700000000}]'
+    fi
+    ;;
+  delete)
+    if [[ ${2:-} == "--pin-fd" ]]; then
+      fd=${3}
+      IFS= read -r -u "$fd" secret || true
+    fi
+    ;;
+  reset)
+    ;;
+  keys)
+    ;;
+  tpm)
+    if [[ ${2:-} == "protect" ]]; then
+      echo '{"stage":"confirm","recoveryCode":"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567","confirmSuffix":"234567","lockoutProtected":false}'
+      suffix=""
+      IFS= read -r suffix || true
+      [[ $suffix == "234567" ]] || exit 1
+      echo '{"stage":"done","ok":true,"lockoutProtected":true}'
+    fi
+    ;;
+esac
+STUB
+
+chmod +x "$STUBS/"*
+
+run_script() {
+  env \
+    PATH="$STUBS:$PATH" \
+    OMARCHY_PATH="$ROOT" \
+    OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" \
+    OMARCHY_PASSKEYS_CORE_BIN="$STUBS/omarchy-passkeys-core" \
+    STUB_LOG="$LOG" \
+    "$ROOT/bin/omarchy-security-passkeys" "$@"
+}
+
+# Metadata present within first 80 lines for bin/omarchy auto-routing
+head -n 80 "$ROOT/bin/omarchy-security-passkeys" | grep -q '^# omarchy:summary=' || fail "metadata summary missing"
+head -n 80 "$ROOT/bin/omarchy-security-passkeys" | grep -q '^# omarchy:args=' || fail "metadata args missing"
+head -n 80 "$ROOT/bin/omarchy-security-passkeys" | grep -q '^# omarchy:requires-sudo=true' || fail "metadata requires-sudo missing"
+pass "omarchy-security-passkeys metadata is valid in first 80 lines"
+
+# --active fast path: no unit file -> false, zero systemctl/sudo/TPM forks
+reset_fixture
+if run_script --active; then
+  fail "--active returned 0 when service not installed"
+fi
+[[ ! -s $LOG ]] || fail "--active forked systemctl/sudo unnecessarily when not installed" "$(cat "$LOG")"
+
+# --active active vs inactive when unit exists
+touch "$FAKE_ROOT/etc/systemd/system/omarchy-passkeysd.service"
+run_script --active || fail "--active returned non-zero when unit enabled"
+! env TEST_UNIT_ENABLED=0 TEST_UNIT_ACTIVE=0 PATH="$STUBS:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" STUB_LOG="$LOG" "$ROOT/bin/omarchy-security-passkeys" --active ||
+  fail "--active returned 0 when unit disabled and inactive"
+! grep -q '^sudo ' "$LOG" || fail "--active must never call sudo"
+pass "--active is fast, unprivileged, and accurate"
+
+# Enable flow: TPM failure fails closed
+reset_fixture
+rm -f "$FAKE_ROOT/sys/class/tpmrm/tpmrm0" "$FAKE_ROOT/dev/tpmrm0"
+! run_script --enable-only >/dev/null 2>"$test_tmp/tpm-err" </dev/null ||
+  fail "--enable-only must fail without TPM 2.0"
+grep -qi 'TPM 2.0' "$test_tmp/tpm-err" || fail "missing TPM error message"
+
+# Enable flow: installs all templates, seeds config 0644, calls systemd-sysusers & systemctl
+reset_fixture
+run_script --enable-only >/dev/null
+for f in \
+  "$FAKE_ROOT/etc/modules-load.d/omarchy-passkeys.conf" \
+  "$FAKE_ROOT/etc/sysusers.d/omarchy-passkeys.conf" \
+  "$FAKE_ROOT/etc/systemd/system/omarchy-passkeys-presence.socket" \
+  "$FAKE_ROOT/etc/systemd/system/omarchy-passkeys-presence.service" \
+  "$FAKE_ROOT/etc/systemd/system/omarchy-passkeysd.service" \
+  "$FAKE_ROOT/etc/omarchy/passkeys.conf"; do
+  [[ -f $f && ! -L $f ]] || fail "expected installed non-symlink file: $f"
+done
+[[ $(stat -c '%a' "$FAKE_ROOT/etc/omarchy/passkeys.conf") == "644" ]] || fail "passkeys.conf must be 0644"
+grep -qx "users = $(id -u)" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "passkeys.conf missing current UID"
+grep -q '^systemd-sysusers ' "$LOG" || fail "systemd-sysusers not invoked"
+grep -q '^systemctl enable --now omarchy-passkeys-presence.socket$' "$LOG" || fail "presence socket not enabled"
+grep -q '^systemctl enable --now omarchy-passkeysd.service$' "$LOG" || fail "passkeysd service not enabled"
+pass "enable flow installs on-demand templates, config, and enables units"
+
+# Re-enabling preserves existing config settings and adds new UID cleanly without duplicating
+printf '# custom\nusers = 2000\nconfirm_keys = leftalt+rightalt\nda_reserve = 3\n' >"$FAKE_ROOT/etc/omarchy/passkeys.conf"
+run_script --enable-only >/dev/null
+grep -qx "users = 2000, $(id -u)" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "existing UID lost on re-enable"
+grep -qx "confirm_keys = leftalt+rightalt" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "confirm_keys lost on re-enable"
+grep -qx "da_reserve = 3" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "da_reserve lost on re-enable"
+run_script --enable-only >/dev/null
+grep -qx "users = 2000, $(id -u)" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "UID duplicated on idempotent re-enable"
+pass "config seeding is idempotent and preserves existing settings"
+
+# Symlink refusal (-L checks) on unit, config dir, config file, and vault during --disable --wipe
+reset_fixture
+ln -s /tmp/should-not-write "$FAKE_ROOT/etc/systemd/system/omarchy-passkeysd.service"
+! run_script --enable-only 2>"$test_tmp/sym1.err" || fail "must refuse symlinked unit destination"
+grep -q 'Refusing symlink destination' "$test_tmp/sym1.err" || fail "expected symlink destination message"
+
+reset_fixture
+rm -rf "$FAKE_ROOT/etc/omarchy"
+ln -s /tmp/elsewhere "$FAKE_ROOT/etc/omarchy"
+! run_script --enable-only 2>"$test_tmp/sym2.err" || fail "must refuse symlinked config dir"
+grep -q 'Refusing symlinked path component' "$test_tmp/sym2.err" || fail "expected symlink dir error"
+
+reset_fixture
+ln -s /tmp/target-secret "$FAKE_ROOT/etc/omarchy/passkeys.conf"
+! run_script --enable-only 2>"$test_tmp/sym3.err" || fail "must refuse symlinked config file"
+[[ ! -e /tmp/target-secret ]] || fail "wrote through symlinked passkeys.conf"
+
+reset_fixture
+run_script --enable-only >/dev/null
+printf '{"version":1}\n' >"$FAKE_ROOT/var/lib/omarchy-passkeys/state.json"
+rm -f "$FAKE_ROOT/var/lib/omarchy-passkeys/state.json"
+ln -s /tmp/protected-file "$FAKE_ROOT/var/lib/omarchy-passkeys/state.json"
+! run_script --disable --wipe >/dev/null 2>"$test_tmp/sym4.err" || fail "--disable --wipe must refuse symlinked state.json"
+pass "symlink refusal (-L) protects units, config, and vault"
+
+# Failure propagation on enable and disable
+reset_fixture
+! env TEST_ENABLE_FAIL=1 PATH="$STUBS:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" OMARCHY_PASSKEYS_CORE_BIN="$STUBS/omarchy-passkeys-core" STUB_LOG="$LOG" \
+  "$ROOT/bin/omarchy-security-passkeys" --enable-only >/dev/null 2>&1 ||
+  fail "systemctl enable failure must propagate"
+
+reset_fixture
+run_script --enable-only >/dev/null
+! env TEST_DISABLE_FAIL=1 PATH="$STUBS:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" OMARCHY_PASSKEYS_CORE_BIN="$STUBS/omarchy-passkeys-core" STUB_LOG="$LOG" \
+  "$ROOT/bin/omarchy-security-passkeys" --disable >/dev/null 2>&1 ||
+  fail "systemctl disable failure must propagate"
+pass "systemctl enable/disable failures propagate cleanly"
+
+# --disable preserves vault by default; --disable --wipe deletes it
+reset_fixture
+run_script --enable-only >/dev/null
+printf '{"version":1}\n' >"$FAKE_ROOT/var/lib/omarchy-passkeys/state.json"
+out=$(run_script --disable </dev/null)
+grep -q 'Stored passkeys preserved' <<<"$out" || fail "--disable should report vault preserved"
+[[ -f $FAKE_ROOT/var/lib/omarchy-passkeys/state.json ]] || fail "--disable silently wiped state.json"
+for f in \
+  "$FAKE_ROOT/etc/modules-load.d/omarchy-passkeys.conf" \
+  "$FAKE_ROOT/etc/sysusers.d/omarchy-passkeys.conf" \
+  "$FAKE_ROOT/etc/systemd/system/omarchy-passkeys-presence.socket" \
+  "$FAKE_ROOT/etc/systemd/system/omarchy-passkeys-presence.service" \
+  "$FAKE_ROOT/etc/systemd/system/omarchy-passkeysd.service"; do
+  [[ ! -e $f ]] || fail "--disable left behind $f"
+done
+
+run_script --enable-only >/dev/null
+run_script --disable --wipe >/dev/null </dev/null
+[[ ! -e $FAKE_ROOT/var/lib/omarchy-passkeys/state.json ]] || fail "--disable --wipe failed to delete state.json"
+pass "--disable preserves vault by default and --wipe deletes it"
+
+# Broker PKEXEC_UID validation & pipe secret passing
+reset_fixture
+for bad_uid in "" "abc" "0" "99999999"; do
+  rc=0
+  env PKEXEC_UID="$bad_uid" PATH="$STUBS:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" OMARCHY_PASSKEYS_CORE_BIN="$STUBS/omarchy-passkeys-core" STUB_LOG="$LOG" \
+    "$ROOT/bin/omarchy-security-passkeys" panel </dev/null >/dev/null 2>&1 || rc=$?
+  (( rc == 2 )) || fail "panel rejected invalid PKEXEC_UID='$bad_uid' with rc=$rc (expected 2)"
+done
+
+panel_out=$(
+  env PKEXEC_UID="$(id -u)" PATH="$STUBS:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" OMARCHY_PASSKEYS_CORE_BIN="$STUBS/omarchy-passkeys-core" STUB_LOG="$LOG" \
+    "$ROOT/bin/omarchy-security-passkeys" panel <<'EOF'
+{"cmd":"enable"}
+{"cmd":"set-pin","pin":"pass1234"}
+{"cmd":"change-pin","pin":"pass1234","newPin":"pass5678"}
+{"cmd":"tpm-protect-begin"}
+{"cmd":"tpm-protect-confirm","suffix":"234567"}
+{"cmd":"quit"}
+EOF
+)
+grep -q '"event":"ready"' <<<"$panel_out" || fail "panel missing ready event" "$panel_out"
+grep -q '"cmd":"enable","ok":true' <<<"$panel_out" || fail "panel enable failed" "$panel_out"
+grep -q '"cmd":"set-pin","ok":true' <<<"$panel_out" || fail "panel set-pin failed" "$panel_out"
+grep -q '"cmd":"change-pin","ok":true' <<<"$panel_out" || fail "panel change-pin failed" "$panel_out"
+grep -q '"event":"tpm-protect-confirm-needed"' <<<"$panel_out" || fail "panel missing two-phase tpm-protect confirm event" "$panel_out"
+grep -q '"cmd":"tpm-protect","ok":true' <<<"$panel_out" || fail "panel tpm-protect failed" "$panel_out"
+[[ $(cat "${LOG}.pin") == "pass1234" ]] || fail "set-pin FD pipe mismatch"
+[[ $(cat "${LOG}.pinchange") == "pass1234->pass5678" ]] || fail "change-pin dual FD pipe mismatch"
+! grep -q 'pass1234\|pass5678\|ABCDEFGHIJKLMNOPQRSTUVWXYZ234567' "$LOG" || fail "secret leaked into command argv log!"
+pass "panel broker validates PKEXEC_UID, keeps secrets out of argv, and drives all commands cleanly"
