@@ -127,7 +127,8 @@ def apply(theme):
   if shutil.which("flatpak"):
     overrides = tell("flatpak", "override", "--user", "--show", stdout=subprocess.PIPE)
     search = []
-    if "XCURSOR_PATH=" not in overrides:
+    # A failed read doesn't mean the user has no search path.
+    if "flatpak" not in failed and "XCURSOR_PATH=" not in overrides:
       search = ["--env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons:/app/share/icons:/usr/share/icons"]
     tell("flatpak", "override", "--user", f"--env=XCURSOR_THEME={theme}", f"--env=XCURSOR_SIZE={size}", *search)
 

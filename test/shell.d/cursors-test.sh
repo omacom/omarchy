@@ -186,6 +186,13 @@ for route in "hyprctl setcursor $theme 32" "gsettings set org.gnome.desktop.inte
   grep -Fq "$route" "$HOME/calls" || fail "$route"
 done
 grep -q "^systemd-run .* $theme$" "$HOME/calls" || fail "launcher refreshes inherited theme"
+
+printf '#!/bin/bash\n[[ $TEST_FAIL_SHOW == 1 && $* == *--show* ]] && exit 1\necho "$*" >>"$HOME/calls"\n' >"$tmp/bin/flatpak"
+: >"$HOME/calls"
+! OMARCHY_THEME_HEADLESS=0 TEST_FAIL_SHOW=1 omarchy-cursors set Kite || fail "an unreadable Flatpak override is reported"
+grep -q -- "--env=XCURSOR_THEME=" "$HOME/calls" || fail "Flatpak still gets the cursor theme"
+grep -q -- "--env=XCURSOR_PATH=" "$HOME/calls" && fail "an unreadable Flatpak search path is left alone"
+
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/hyprctl"
 : >"$HOME/calls"
 ! OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub omarchy-cursors set Kite || fail "a failed live update is reported"
