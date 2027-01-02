@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io as Io
 import qs.Commons as Commons
 import qs.Commons
 import qs.Ui
@@ -298,7 +297,10 @@ BarWidget {
               Text {
                 width: parent.width
                 textFormat: Text.PlainText
-                text: (drive.model !== "" ? drive.model : Commons.I18n.t("usb.unknownDrive")) + " — " + drive.size + " (" + drive.device + ")"
+                text: Commons.I18n.t("usb.driveLabel")
+                  .arg(drive.model !== "" ? drive.model : Commons.I18n.t("usb.unknownDrive"))
+                  .arg(drive.size)
+                  .arg(drive.device)
                 color: Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body

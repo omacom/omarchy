@@ -167,15 +167,18 @@ Singleton {
     ejecting = true
     // Unmount every mounted descendant (a whole-disk filesystem included),
     // lock any encrypted backing partition, then power the drive off. Locking
-    // targets the crypto_LUKS partition, not the cleartext /dev/mapper node.
+    // targets the encrypted backing partition, not the cleartext /dev/mapper
+    // node. Both crypto_LUKS and BitLocker partitions need locking: UDisks
+    // refuses to power off a drive with an unlocked mapping of either type.
     // All arguments travel as argv elements; nothing is interpolated into a
     // shell string.
     var targets = (drive.devices || []).map(function(entry) { return entry.path })
-    ejectProcess.command = ["sh", "-c",
+    ejectProcess.command = ["bash", "-c",
       'disk=$1; shift\n' +
       'for p in "$@"; do udisksctl unmount -b "$p" 2>/dev/null || true; done\n' +
       'for p in "$@"; do\n' +
-      '  if [ "$(lsblk -dn -o FSTYPE "$p" 2>/dev/null)" = "crypto_LUKS" ]; then\n' +
+      '  fstype=$(lsblk -dn -o FSTYPE "$p" 2>/dev/null)\n' +
+      '  if [[ $fstype == "crypto_LUKS" || $fstype == "BitLocker" ]]; then\n' +
       '    udisksctl lock -b "$p" 2>/dev/null || true\n' +
       '  fi\n' +
       'done\n' +

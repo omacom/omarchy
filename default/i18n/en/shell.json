@@ -880,6 +880,7 @@
   "usb.authorize": "Omarchy USB needs to write a disk image to the drive",
   "usb.busy": "Another drive is being written; wait for it to finish",
   "usb.confirmWrite": "Writing erases every byte of this drive. Continue?",
+  "usb.driveLabel": "%1 — %2 (%3)",
   "usb.eject": "Eject",
   "usb.ejected": "Ejected",
   "usb.ejectFailed": "Eject failed",

@@ -54,8 +54,8 @@ exec 3<"$image"
 image=/proc/self/fd/3
 exec 4<&3
 
-# Refuse an image larger than the drive before touching anything: dd would
-# destroy the old contents and still fail at the end of the media.
+# Refuse an image larger than the drive before touching anything: the write
+# would destroy the old contents and still fail at the end of the media.
 image_size=$(stat -Lc%s "$image")
 drive_size=$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)
 if (( image_size > drive_size )); then
@@ -94,40 +94,107 @@ is_system_mount() {
   esac
 }
 
-# Collect every mountpoint on the whole disk and each partition below it
-# before unmounting any, so a protected or busy mount refuses the write
-# before earlier mounts are already torn down. Read them from lsblk without
-# -r: raw mode escapes spaces and newlines ("/run/media/user/My USB" becomes
-# ".../My\x20USB" and two mounts join into one cell with \x0a), and that
-# spelling names no real mount, so unmounting by it would fail and abort the
-# write. Plain output prints each mountpoint on its own line, spaces intact.
-mountpoints=()
-collect_mountpoints() {
+# Collect every mountpoint on the whole disk and each partition below it,
+# paired with the device that holds it, before unmounting any, so a protected
+# or busy mount refuses the write before earlier mounts are already torn down.
+# Read them from lsblk without -r: raw mode escapes spaces and newlines
+# ("/run/media/user/My USB" becomes ".../My\x20USB" and two mounts join into
+# one cell with \x0a), and that spelling names no real mount, so unmounting
+# by it would fail and abort the write. Plain output prints each mountpoint
+# on its own line, spaces intact.
+mounts=()
+collect_mounts() {
   local src=$1 mp
   while IFS= read -r mp; do
     [[ -n $mp ]] || continue
-    mountpoints+=("$mp")
+    mounts+=("$src"$'\t'"$mp")
   done < <(lsblk -no MOUNTPOINTS "$src" 2>/dev/null | awk 'NF')
 }
-collect_mountpoints "$device"
+collect_mounts "$device"
 while IFS= read -r name; do
   [[ -n $name ]] || continue
-  collect_mountpoints "/dev/$name"
+  collect_mounts "/dev/$name"
 done < <(lsblk -rno NAME "$device" | tail -n +2)
 
-for mp in "${mountpoints[@]}"; do
+for entry in "${mounts[@]}"; do
+  mp=${entry#*$'\t'}
   if is_system_mount "$mp"; then
     echo "FAIL system-mount $mp"
     exit 1
   fi
 done
 
+# Refuse a drive that belongs to a live multi-device btrfs volume. Every
+# member shares one filesystem UUID, but lsblk attributes a mount to only the
+# member it was mounted from, so the per-device mount checks above cannot see
+# a volume that is mounted through a different member; writing this one would
+# corrupt the live filesystem. Check the disk and each partition on it. This
+# runs before any unmount so a refusal leaves every mount in place.
+while IFS= read -r member; do
+  [[ -n $member ]] || continue
+  [[ $(lsblk -dn -o FSTYPE "$member" 2>/dev/null || echo "") == "btrfs" ]] || continue
+  member_uuid=$(lsblk -dn -o UUID "$member" 2>/dev/null || echo "")
+  [[ -n $member_uuid ]] || continue
+  while IFS= read -r sibling; do
+    [[ -n $sibling && $sibling != "$member" ]] || continue
+    if [[ -n $(lsblk -no MOUNTPOINTS "$sibling" 2>/dev/null | awk 'NF') ]]; then
+      echo "FAIL live-volume $sibling"
+      exit 1
+    fi
+  done < <(lsblk -rno PATH,UUID 2>/dev/null | awk -v uuid="$member_uuid" '$2 == uuid { print $1 }')
+done < <(lsblk -rno PATH "$device" 2>/dev/null)
+
+# Resolve every open encrypted mapping to its backing partition before
+# unmounting anything, so an unresolvable mapping refuses the write before
+# earlier mounts are torn down. The lock itself happens after unmounting:
+# udisksctl lock needs the cleartext filesystem unmounted first. udisksctl
+# lock takes the encrypted backing partition, not the cleartext /dev/mapper
+# node, so resolve each open mapping through sysfs.
+crypt_backings=()
+while IFS= read -r crypt_name; do
+  [[ -n $crypt_name ]] || continue
+  backing=""
+  for slave in "/sys/block/$crypt_name/slaves/"*; do
+    [[ -e $slave ]] || continue
+    backing="/dev/${slave##*/}"
+    break
+  done
+  if [[ -z $backing ]]; then
+    echo "FAIL lock-mapping $crypt_name"
+    exit 1
+  fi
+  crypt_backings+=("$backing")
+done < <(lsblk -rno NAME,TYPE "$device" 2>/dev/null | awk '$2 == "crypt" { print $1 }')
+
+# Build the set of devices on this drive for the over-mount check below.
+declare -A drive_devices=()
+drive_devices["$device"]=1
+while IFS= read -r name; do
+  [[ -n $name ]] || continue
+  drive_devices["/dev/$name"]=1
+done < <(lsblk -rno NAME "$device" | tail -n +2)
+
 # Unmount everything on the drive. A busy mount refuses the write rather
-# than letting dd cut the filesystem out from under its users.
+# than letting the write cut the filesystem out from under its users. Check the
+# filesystem actually at each mountpoint before unmounting: when another
+# filesystem is mounted over the USB partition's mountpoint, lsblk still
+# reports the USB partition's path, but umount "$mp" removes the top mount
+# (e.g., an NFS share) and leaves the USB partition mounted underneath.
+# Refuse rather than tear down a filesystem that does not belong to this drive.
 declare -A mount_seen=()
-for mp in "${mountpoints[@]}"; do
+for entry in "${mounts[@]}"; do
+  src=${entry%%$'\t'*}
+  mp=${entry#*$'\t'}
   [[ -z ${mount_seen["$mp"]+x} ]] || continue
   mount_seen["$mp"]=1
+  top_source=$(findmnt -no SOURCE --mountpoint "$mp" 2>/dev/null || echo "")
+  # Strip a btrfs subvolume suffix ([/@], [/home], ...) so the source matches
+  # the plain device path lsblk reports for the same filesystem.
+  top_source=${top_source%%\[*}
+  if [[ -z ${drive_devices["$top_source"]+x} ]]; then
+    echo "FAIL busy-mount $mp"
+    exit 1
+  fi
   umount "$mp" || { echo "FAIL busy-mount $mp"; exit 1; }
 done
 
@@ -156,99 +223,81 @@ if [[ -n $still_mounted ]]; then
   exit 1
 fi
 
-# Lock any encrypted mapping left open after unmounting, so the raw disk is
-# not written while a stale mapping still points at it. udisksctl lock takes
-# the encrypted backing partition, not the cleartext /dev/mapper node, so
-# resolve each open mapping to the device it sits on through sysfs. The
-# lock's own chatter goes to stderr: stdout carries only the FAIL/OK result.
-while IFS= read -r crypt_name; do
-  [[ -n $crypt_name ]] || continue
-  backing=""
-  for slave in "/sys/block/$crypt_name/slaves/"*; do
-    [[ -e $slave ]] || continue
-    backing="/dev/${slave##*/}"
-    break
-  done
-  if [[ -z $backing ]]; then
-    echo "FAIL lock-mapping $crypt_name"
-    exit 1
-  fi
-  udisksctl lock -b "$backing" >&2 || { echo "FAIL lock-mapping $crypt_name"; exit 1; }
-done < <(lsblk -rno NAME,TYPE "$device" 2>/dev/null | awk '$2 == "crypt" { print $1 }')
-
-# Refuse a drive that belongs to a live multi-device btrfs volume. Every
-# member shares one filesystem UUID, but lsblk attributes a mount to only the
-# member it was mounted from, so the per-device mount checks above cannot see
-# a volume that is mounted through a different member; writing this one would
-# corrupt the live filesystem. Check the disk and each partition on it.
-while IFS= read -r member; do
-  [[ -n $member ]] || continue
-  [[ $(lsblk -dn -o FSTYPE "$member" 2>/dev/null || echo "") == "btrfs" ]] || continue
-  member_uuid=$(lsblk -dn -o UUID "$member" 2>/dev/null || echo "")
-  [[ -n $member_uuid ]] || continue
-  while IFS= read -r sibling; do
-    [[ -n $sibling && $sibling != "$member" ]] || continue
-    if [[ -n $(lsblk -no MOUNTPOINTS "$sibling" 2>/dev/null | awk 'NF') ]]; then
-      echo "FAIL live-volume $sibling"
-      exit 1
-    fi
-  done < <(lsblk -rno PATH,UUID 2>/dev/null | awk -v uuid="$member_uuid" '$2 == uuid { print $1 }')
-done < <(lsblk -rno PATH "$device" 2>/dev/null)
-
-# Refuse a device that is still held open anywhere, including a mount that
-# lives only in another process's mount namespace (a container), which lsblk
-# cannot see: a mount holds the block device across every namespace, and an
-# exclusive open fails with EBUSY while any mount or opener holds it. Retry
-# briefly to ride out a transient probe (udisks2, blkid) that opens the disk
-# for a moment; a real mount does not clear.
-device_held=1
-for _ in 1 2 3 4 5; do
-  if python3 - "$device" <<'PYEOF'
-import errno, os, sys
-try:
-    fd = os.open(sys.argv[1], os.O_RDWR | os.O_EXCL)
-except OSError as e:
-    sys.exit(1 if e.errno == errno.EBUSY else 0)
-os.close(fd)
-PYEOF
-  then
-    device_held=0
-    break
-  fi
-  sleep 0.2
+# Lock the encrypted mappings resolved before unmounting, now that their
+# cleartext filesystems are unmounted, so the raw disk is not written while
+# a stale mapping still points at it. The lock's own chatter goes to stderr:
+# stdout carries only the FAIL/OK result.
+for backing in "${crypt_backings[@]}"; do
+  udisksctl lock -b "$backing" >&2 || { echo "FAIL lock-mapping $backing"; exit 1; }
 done
-if (( device_held )); then
-  echo "FAIL busy-device"
-  exit 1
-fi
 
-dd if=/proc/self/fd/3 of="$device" bs=4M conv=fsync status=none || { echo "FAIL write-error"; exit 1; }
+# Open the target device exclusively and hold the descriptor across the
+# entire write and verification. A preflight probe that closes its descriptor
+# before dd starts leaves a window where a systemd automount or another
+# opener can reach sectors being replaced, and a close between write and
+# readback lets udev reprobe and automount change filesystem data mid-verify.
+# Holding O_EXCL blocks new mounts and openers until the last byte is read
+# back. The retry rides out a transient probe (udisks2, blkid) that opens
+# the disk for a moment; a real mount does not clear.
+status=0
+readback=$(python3 - "$device" "$image_size" <<'PYEOF'
+import errno, fcntl, hashlib, os, sys, time
 
-# Hash the drive back from the media, not from the page cache the write just
-# filled. conv=fsync already flushed this device's dirty pages to the media,
-# so flush its buffer cache to make the read below reach the device again.
-# blockdev --flushbufs is per-device: sync and /proc/sys/vm/drop_caches would
-# stall and evict caches for the whole desktop just to verify one USB drive.
-blockdev --flushbufs "$device"
-size=$image_size
-# A normal buffered read is intentional here. O_DIRECT rejects Python's
-# unaligned byte buffers with EINVAL; the flush above ensures this read
-# reaches the device without relying on alignment-specific APIs.
-readback=$(python3 - "$device" "$size" <<'PYEOF'
-import hashlib, sys
 dev, size = sys.argv[1], int(sys.argv[2])
-h = hashlib.sha256()
-remaining = size
-with open(dev, "rb", buffering=0) as media:
+BLKFLSBUF = 0x1261
+
+fd = None
+for _ in range(5):
+    try:
+        fd = os.open(dev, os.O_RDWR | os.O_EXCL)
+        break
+    except OSError as e:
+        if e.errno != errno.EBUSY:
+            raise
+        time.sleep(0.2)
+if fd is None:
+    sys.exit(3)  # still held after retries: caller reports busy-device
+
+try:
+    # Write the image through the exclusively-held descriptor.
+    with open("/proc/self/fd/3", "rb") as src:
+        while True:
+            chunk = src.read(4 * 1024 * 1024)
+            if not chunk:
+                break
+            view = memoryview(chunk)
+            while view:
+                view = view[os.write(fd, view):]
+    os.fsync(fd)
+    # Flush this device's buffer cache so the readback reaches the media,
+    # not the page cache the write just filled. Done through our own
+    # descriptor: the exclusive open refuses a separate blockdev --flushbufs.
+    # Per-device, so the whole desktop's caches are left alone.
+    fcntl.ioctl(fd, BLKFLSBUF)
+    # Read back and hash from the media through the same descriptor.
+    os.lseek(fd, 0, os.SEEK_SET)
+    h = hashlib.sha256()
+    remaining = size
     while remaining > 0:
-        chunk = media.read(min(4 * 1024 * 1024, remaining))
+        chunk = os.read(fd, min(4 * 1024 * 1024, remaining))
         if not chunk:
             break
         h.update(chunk)
         remaining -= len(chunk)
-print(h.hexdigest())
+    print(h.hexdigest())
+finally:
+    os.close(fd)
 PYEOF
-)
+) || status=$?
+
+if (( status == 3 )); then
+  echo "FAIL busy-device"
+  exit 1
+elif (( status != 0 )); then
+  echo "FAIL write-error"
+  exit 1
+fi
+
 source_sha=$(sha256sum /proc/self/fd/4 | cut -d' ' -f1)
 
 if [[ $readback == "$source_sha" ]]; then
