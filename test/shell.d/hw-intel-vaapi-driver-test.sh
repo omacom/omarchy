@@ -199,3 +199,16 @@ assert_driver "an empty sysfs device file is a skip" none
 write_pci_devices 0x8086:0x0416:0x030000
 printf '%s\n' "not-a-pci-id" >"$tmp_dir/devices/0000:00:00.0/device"
 assert_driver "a non-hex sysfs device file is a skip" none
+
+# Older pci.ids files give 8086:b0a1 no marketing name.
+mkdir -p "$tmp_dir/bin"
+printf '#!/bin/bash\necho "Intel Corporation Device b0a1"\n' >"$tmp_dir/bin/lspci"
+chmod +x "$tmp_dir/bin/lspci"
+panther_lake() {
+  PATH="$tmp_dir/bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" "$ROOT/bin/omarchy-hw-intel-ptl"
+}
+write_pci_devices 0x8086:0xb0a1:0x030000
+panther_lake || fail "Panther Lake is recognized without its marketing name"
+write_pci_devices 0x8086:0xfd80:0x030000 0x8086:0xb0a1:0x040300 0x1002:0xb080:0x030000
+panther_lake && fail "Wildcat Lake, other device classes and other vendors are not Panther Lake"
+pass "Panther Lake detection uses the Intel display device ID"
