@@ -178,3 +178,27 @@ if rg -n 'cp -p.*(system-sleep|supergfxd\.service\.d)' "$ROOT/bin/omarchy-hibern
 fi
 
 pass "system-sleep hooks and the hybrid GPU drop-in enforce root ownership"
+
+# A failed config write must leave the current mode's hooks in place and never reboot.
+(
+  omarchy-cmd-missing() { return 1; }
+  timeout() { echo "$gpu_mode_fixture"; }
+  omarchy-i18n() { :; }
+  gum() { return 0; }
+  sudo() {
+    case "$1" in
+      /usr/bin/mktemp) echo "${3%XXXXXX}abc123" ;;
+      sed) echo "config"; return 1 ;;
+      rm) echo "removed hook" ;;
+    esac
+  }
+  omarchy-system() { echo "$*"; }
+  export -f omarchy-cmd-missing timeout omarchy-i18n gum sudo omarchy-system
+  for mode in Integrated Hybrid; do
+    if actions=$(PATH=/nonexistent OMARCHY_PATH="$ROOT" gpu_mode_fixture="$mode" "$ROOT/bin/omarchy-device-gpu-hybrid"); then
+      fail "switching from $mode reports a failed config write" "$actions"
+    fi
+    [[ $actions == "config" ]] || fail "switching from $mode stops at the failed write" "$actions"
+  done
+)
+pass "hybrid GPU setup stops before cleanup or reboot on a failed config write"
