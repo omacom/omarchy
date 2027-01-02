@@ -49,6 +49,12 @@ fi
 if omarchy-hw-pci --class 03 106b:*; then
   PACKAGES+=(vulkan-asahi)
 fi
+# virtio-gpu (QEMU/KVM "Red Hat Virtio") is not NVIDIA. Without a match,
+# later vulkan-driver consumers (Zed, etc.) let pacman pick nvidia-utils.
+# Class 03 covers VGA, Display, and 3D controllers.
+if omarchy-hw-pci --class 03 1af4:*; then
+  PACKAGES+=(vulkan-virtio)
+fi
 
 # Adreno GPUs are platform devices, so lspci never sees them.
 if omarchy-hw-aarch64-qualcomm; then
