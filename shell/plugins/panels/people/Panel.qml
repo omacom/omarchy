@@ -68,7 +68,6 @@ Panel {
     statusReady = false
     resetManagement()
     statusProc.running = true
-    sizesProc.running = true
     controller.show()
   }
 
@@ -172,6 +171,7 @@ Panel {
           root.handleStatusFailure()
           return
         }
+        if (root.opened && root.canManage) sizesProc.running = true
         if (root.managingName !== "") {
           if (!root.inManageView) root.resetManagement()
           else root.manageActionId = PeopleModel.resolveActionId(root.manageActions, root.manageActionId)
@@ -317,8 +317,7 @@ Panel {
                     icon: "\uf007"
                     faded: !modelData.since
                     title: modelData.name
-                    detail: root.detailPair(root.roleLabel(modelData), root.statusText(modelData))
-                    trailing: root.sizes[modelData.name] ? root.size(root.sizes[modelData.name]) : ""
+                    detail: root.statusText(modelData)
                     current: modelData.name === root.me
                     hasCursor: !root.inManageView && root.cursor === index && !root.actionFocused
                     showManage: root.canManage
@@ -451,7 +450,6 @@ Panel {
     property alias icon: iconLabel.text
     property alias title: titleLabel.text
     property alias detail: detailLabel.text
-    property alias trailing: trailingLabel.text
     property bool faded: false
     property bool urgent: false
     property bool showManage: false
@@ -483,7 +481,7 @@ Panel {
     Column {
       id: info
       anchors.left: iconLabel.right
-      anchors.right: trailingLabel.visible ? trailingLabel.left : (manageBtn.visible ? manageBtn.left : parent.right)
+      anchors.right: manageBtn.visible ? manageBtn.left : parent.right
       anchors.margins: Style.space(10)
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.space(1)
@@ -504,14 +502,6 @@ Panel {
       }
     }
 
-    Label {
-      id: trailingLabel
-      visible: text !== ""
-      anchors.right: manageBtn.visible ? manageBtn.left : parent.right
-      anchors.rightMargin: manageBtn.visible ? Style.space(8) : Style.space(10)
-      anchors.verticalCenter: parent.verticalCenter
-    }
-
     MouseArea {
       anchors.fill: parent
       hoverEnabled: true
@@ -528,7 +518,7 @@ Panel {
       anchors.verticalCenter: parent.verticalCenter
       iconText: "\uf013"
       tooltipText: Commons.I18n.t("people.manage")
-      foreground: root.foreground
+      foreground: Qt.alpha(root.foreground, 0.55)
       hoverColor: root.foreground
       fontFamily: root.fontFamily
       hasCursor: row.manageHasCursor
