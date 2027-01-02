@@ -557,10 +557,10 @@
     "label": "Ноутбуктун экранын өчүрүү"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Экранды кайталоо күйүк"
+    "label": "Экранды кайталоону күйгүзүү"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Экранды кайталоо өчүк"
+    "label": "Экранды кайталоону өчүрүү"
   },
   "trigger.hardware.hybrid-gpu-on": {
     "label": "Өзүнчө GPU'га өтүү",
