@@ -97,6 +97,14 @@ QtObject {
     return Util.alpha(flatColor(pick(colorKey, colorFallback), colorFallback), pickAlpha(alphaKey, alphaFallback))
   }
 
+  // Only darken the default background tint. Keep custom scrims and the configured opacity.
+  function scrim(key) {
+    var color = composed(key, key + "-alpha", background, 0.5)
+    if (userShellValues[key] || !Qt.colorEqual(color, Util.alpha(background, color.a))) return color
+    if (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b < 0.5) return color
+    return Qt.hsla(Math.max(0, color.hslHue), Math.min(0.3, color.hslSaturation), 0.08, color.a)
+  }
+
   // The gradient in a surface fill, written like a border's ("#111 #333 45deg"),
   // or null for a solid color, which the matching color role covers. The alpha
   // companion multiplies every stop's own alpha.
@@ -157,7 +165,7 @@ QtObject {
     property var backgroundGradient: root.fillGradient("menu.background", "menu.background-alpha", root.background, 1.0)
     property color text: root.pick("menu.text", root.foreground)
     property color border: root.composed("menu.border", "menu.border-alpha", root.foreground, 1.0)
-    property color scrim: root.composed("menu.scrim", "menu.scrim-alpha", root.background, 0.5)
+    property color scrim: root.scrim("menu.scrim")
     property color selectedBackground: root.fillColor(selectedBackgroundGradient, "menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
     property var selectedBackgroundGradient: root.fillGradient("menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
     property color selectedText: root.pick("menu.selected-text", root.accent)
@@ -173,7 +181,7 @@ QtObject {
     property color border: root.composed("polkit.border", "polkit.border-alpha", root.accent, 1.0)
     property color borderError: root.composed("polkit.border-error", "polkit.border-alpha", root.urgent, 1.0)
     property color accent: root.pick("polkit.accent", root.accent)
-    property color scrim: root.composed("polkit.scrim", "polkit.scrim-alpha", root.background, 0.5)
+    property color scrim: root.scrim("polkit.scrim")
   }
   readonly property QtObject lock: QtObject {
     property color background: root.composed("lock.background", "lock.background-alpha", root.background, 0.8)

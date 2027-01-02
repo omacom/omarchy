@@ -166,11 +166,37 @@ TestCase {
     compare(String(Commons.Color.urgent), "#a55555")
     compare(String(Commons.Color.warning), "#c4a35a")
   }
+
+  function test_scrim_darkens_on_light_themes() {
+    Commons.Color.loadColors('background = "#eff1f5"\n')
+    Commons.Color.loadShell('[menu]\nscrim = "#eff1f5"\n[polkit]\nscrim = "#eff1f5"\n')
+    verify(Commons.Color.menu.scrim.hslLightness < 0.1)
+    verify(Commons.Color.polkit.scrim.hslLightness < 0.1)
+
+    Commons.Color.loadUserShell('[menu]\nscrim-alpha = 1.0\n[polkit]\nscrim-alpha = 1.0\n')
+    compare(Commons.Color.menu.scrim.a, 1)
+    compare(Commons.Color.polkit.scrim.a, 1)
+    verify(Commons.Color.menu.scrim.hslLightness < 0.1)
+    verify(Commons.Color.polkit.scrim.hslLightness < 0.1)
+
+    Commons.Color.loadShell('[polkit]\nscrim = "#ffffff"\n')
+    Commons.Color.loadUserShell('[menu]\nscrim = "#eff1f5"\nscrim-alpha = 1.0\n[polkit]\nscrim-alpha = 1.0\n')
+    compare(String(Commons.Color.menu.scrim), "#eff1f5")
+    compare(String(Commons.Color.polkit.scrim), "#ffffff")
+    Commons.Color.loadShell("")
+    Commons.Color.loadUserShell("")
+
+    // A dark background is used as it is.
+    Commons.Color.loadColors('background = "#1a1b26"\n')
+    compare(Commons.Color.menu.scrim, Qt.rgba(0x1a / 255, 0x1b / 255, 0x26 / 255, 0.5))
+    compare(Commons.Color.polkit.scrim, Qt.rgba(0x1a / 255, 0x1b / 255, 0x26 / 255, 0.5))
+  }
 }
 EOF
 
 output=$(HOME="$fixture/home" QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software \
   "$qml_test_runner" -import "$fixture" -input "$fixture/tst_color_palette.qml" -o -,txt 2>&1) ||
-  fail "partial colors.toml reload resets omitted palette roles to defaults" "$output"
+  fail "Color palette and scrim tests" "$output"
 printf '%s\n' "$output" | sed -n '/^Totals:/p'
 pass "partial colors.toml reload resets omitted palette roles to defaults"
+pass "the scrim behind a card is dark on light and dark themes"
