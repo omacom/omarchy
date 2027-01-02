@@ -10,15 +10,31 @@ ShellRoot {
   id: test
   property int step: 0
   property int failures: 0
+  property int loads: 0
+  property int expectedLoads: 0
+  property int writerFailures: 0
   function check(ok, message) {
     console.log((ok ? "PASS " : "FAIL ") + message)
     if (!ok) failures++
   }
   function replaceFile(raw) {
+    expectedLoads = loads + 1
     writer.command = ["python3", "-c", "import os,sys; from pathlib import Path; p=Path(sys.argv[1]); p.parent.mkdir(parents=True,exist_ok=True); t=p.with_suffix('.tmp'); t.write_text(sys.argv[2]); os.replace(t,p)", ToolTipStyle.path, raw]
     writer.running = true
   }
-  Process { id: writer }
+  function checkReloaded(expectedRaw, message) {
+    check(writerFailures === 0 && loads >= expectedLoads && ToolTipStyle.settings.text() === expectedRaw, message)
+  }
+  Process {
+    id: writer
+    onExited: function(code) {
+      if (code !== 0) test.writerFailures++
+    }
+  }
+  Connections {
+    target: ToolTipStyle.settings
+    function onLoaded() { test.loads++ }
+  }
   FloatingWindow {
     implicitWidth: 500
     implicitHeight: 300
@@ -63,10 +79,12 @@ ShellRoot {
         test.replaceFile('not valid JSON')
         break
       case 5:
+        test.checkReloaded('not valid JSON', "malformed external edit was written and loaded")
         test.check(ToolTipStyle.shape === "theme" && ToolTipStyle.borderMode === "theme", "malformed external edits retain last valid state")
         test.replaceFile('{"shape":"rounded","borderMode":"custom","borderColor":"not a color"}')
         break
       case 6:
+        test.checkReloaded('{"shape":"rounded","borderMode":"custom","borderColor":"not a color"}', "invalid color edit was written and loaded")
         test.check(ToolTipStyle.shape === "theme", "invalid color rejects the entire external update")
         test.replaceFile('{"shape":"square","borderMode":"custom","borderColor":"#abcdef"}')
         break
@@ -75,15 +93,18 @@ ShellRoot {
         test.replaceFile("   \n")
         break
       case 8:
+        test.checkReloaded("   \n", "whitespace-only replacement was written and loaded")
         test.check(ToolTipStyle.shape === "square" && String(Border.color(surface.borderSpec)) === "#abcdef", "whitespace-only file retains last valid state")
         test.replaceFile("")
         break
       case 9:
+        test.checkReloaded("", "empty replacement was written and loaded")
         test.check(ToolTipStyle.shape === "square" && String(Border.color(surface.borderSpec)) === "#abcdef", "empty file retains last valid state")
         writer.command = ["python3", "-c", "import os,sys; os.unlink(sys.argv[1])", ToolTipStyle.path]
         writer.running = true
         break
       case 10:
+        test.check(test.writerFailures === 0, "all preference file updates exited cleanly")
         test.check(ToolTipStyle.shape === "theme" && surface.radius === 17, "deleting preferences restores theme defaults")
         console.log(test.failures ? "PREFERENCES_RESULT fail " + test.failures : "PREFERENCES_RESULT pass")
         Qt.quit()
