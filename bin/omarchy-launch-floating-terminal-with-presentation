@@ -4,7 +4,57 @@
 # omarchy:args=<command>
 
 cmd="$*"
-# Cancellation (130) closes the window without a Done/Failed prompt.
-presentation_script="omarchy-show-logo; $cmd; code=\$?; if (( code != 130 )); then omarchy-show-done \$code; fi"
+# Cancellation (130) closes the window without a Done/Failed prompt or agent notification.
+presentation_script='
+cmd="$1"
+log_file=$(mktemp "${TMPDIR:-/tmp}/omarchy-presentation.XXXXXX.log")
+omarchy-show-logo
+caller_shell=${SHELL-}
+if [[ -n $caller_shell ]]; then
+  recorded_cmd="export SHELL=$(printf %q "$caller_shell"); $cmd"
+else
+  recorded_cmd="unset SHELL; $cmd"
+fi
+SHELL=/usr/bin/bash script -qefc "$recorded_cmd" "$log_file"
+code=$?
 
-exec setsid omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id=org.omarchy.terminal --title=Omarchy -e bash -c "$presentation_script"
+if (( code == 130 )); then
+  rm -f "$log_file"
+  exit 130
+fi
+
+if (( code == 0 )); then
+  rm -f "$log_file"
+else
+  # Captured output and the command line can hold an HTTPS userinfo token,
+  # for example when Appearance > Theme > Install rejects a repository name.
+  # Strip that before the log is kept or handed to the agent.
+  if [[ -f $log_file ]]; then
+    redacted_log=""
+    if redacted_log=$(mktemp "${log_file}.XXXXXX") &&
+      LC_ALL=C sed -E "s#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\\1[redacted]@#g" "$log_file" >"$redacted_log" &&
+      mv "$redacted_log" "$log_file"; then
+      :
+    else
+      # A failed rewrite must not leave the original transcript for the agent.
+      rm -f "$redacted_log" "$log_file"
+      log_file=""
+    fi
+  fi
+  # omarchy-agent-error rejects an empty log argument, so pass "-" when the
+  # transcript was dropped and still open the review with the command.
+  log_arg=${log_file:--}
+  safe_cmd=$(printf "%s" "$cmd" | LC_ALL=C sed -E "s#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\\1[redacted]@#g")
+  if [[ -z $(omarchy-default-agent 2>/dev/null || true) ]] || ! omarchy-notification-send \
+    --urgency critical \
+    "$(omarchy-i18n presentation.commandFailed "$code")" \
+    "$(omarchy-i18n presentation.commandFailedBody "$safe_cmd")" \
+    --exec omarchy-agent-error "$code" "$log_arg" "$safe_cmd"; then
+    rm -f "$log_file"
+  fi
+fi
+
+omarchy-show-done "$code"
+'
+
+exec setsid omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id=org.omarchy.terminal --title=Omarchy -e bash -c "$presentation_script" _ "$cmd"

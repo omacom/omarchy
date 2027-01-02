@@ -51,7 +51,11 @@ THEME_PATH="$THEMES_DIR/$THEME_NAME"
 # A bracket range follows the locale's collation, not ASCII: `[a-z]` takes in
 # `é` under en_US.UTF-8. Pin the locale so the set is the one written here.
 if ! (LC_ALL=C; [[ $THEME_NAME =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]); then
-  echo "Error: '$REPO_URL' does not give a usable theme name."
+  # The URL can carry an HTTPS userinfo token. Print a redacted form so a
+  # failed Appearance > Theme > Install cannot leave that token in the
+  # presentation log or the agent review prompt.
+  safe_url=$(printf '%s' "$REPO_URL" | LC_ALL=C sed -E 's#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\1[redacted]@#g')
+  echo "Error: '$safe_url' does not give a usable theme name."
   exit 1
 fi
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Launch the default coding agent
-# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
+# omarchy:args=[--inline] [--pick] [--cli] [--review] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
 # omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
 
 inline=false
@@ -15,6 +15,7 @@ account_override=""
 provider=""
 session=""
 continue_last=false
+review=false
 account_home_override=""
 account_home_overridden=false
 app_id="org.omarchy.agent"
@@ -36,6 +37,10 @@ while (($#)); do
       ;;
     --cli)
       force_cli=true
+      shift
+      ;;
+    --review)
+      review=true
       shift
       ;;
     --check)
@@ -245,11 +250,17 @@ fi
 
 # Agents launched from the keybinding or menu run unattended, so each one starts
 # with its own spelling of "don't stop to ask". Pi and Ori have none to skip.
+# --review is the failed-command path: the first message can be untrusted
+# captured output, so those skip flags stay off and the agent asks.
 resume_supported=false
 case "$agent" in
 opencode)
   resume_supported=true
-  command=(opencode --auto)
+  if [[ $review == "true" ]]; then
+    command=(opencode)
+  else
+    command=(opencode --auto)
+  fi
   if [[ -n $session ]]; then
     command+=(--session "$session")
   elif [[ $continue_last == "true" ]]; then
@@ -259,7 +270,11 @@ opencode)
   ;;
 agy)
   resume_supported=true
-  command=(agy --dangerously-skip-permissions)
+  if [[ $review == "true" ]]; then
+    command=(agy)
+  else
+    command=(agy --dangerously-skip-permissions)
+  fi
   if [[ -n $session ]]; then
     command+=(--conversation "$session")
   elif [[ $continue_last == "true" ]]; then
@@ -268,12 +283,19 @@ agy)
   [[ -n ${prompt:-} ]] && command+=(--prompt-interactive "$prompt")
   ;;
 copilot)
-  command=(copilot --allow-all)
+  if [[ $review == "true" ]]; then
+    command=(copilot)
+  else
+    command=(copilot --allow-all)
+  fi
   [[ -n ${prompt:-} ]] && command+=(--interactive "$prompt")
   ;;
 crush)
   # --yolo belongs to the interactive command only; `crush run` never prompts.
-  if [[ -n ${prompt:-} ]]; then
+  if [[ $review == "true" ]]; then
+    command=(crush)
+    [[ -n ${prompt:-} ]] && prompt_via_clipboard="Crush"
+  elif [[ -n ${prompt:-} ]]; then
     command=(crush run "$prompt")
   else
     command=(crush --yolo)
@@ -281,7 +303,11 @@ crush)
   ;;
 claude)
   resume_supported=true
-  command=(claude --permission-mode auto)
+  if [[ $review == "true" ]]; then
+    command=(claude --permission-mode default)
+  else
+    command=(claude --permission-mode auto)
+  fi
   if [[ -n $session ]]; then
     command+=(--resume "$session")
   elif [[ $continue_last == "true" ]]; then
@@ -290,7 +316,11 @@ claude)
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 grok)
-  command=(grok --permission-mode bypassPermissions)
+  if [[ $review == "true" ]]; then
+    command=(grok --permission-mode default)
+  else
+    command=(grok --permission-mode bypassPermissions)
+  fi
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 openclaw)
@@ -304,7 +334,15 @@ openclaw)
   ;;
 codex)
   resume_supported=true
-  if [[ -n $session ]]; then
+  if [[ $review == "true" ]]; then
+    if [[ -n $session ]]; then
+      command=(codex resume "$session")
+    elif [[ $continue_last == "true" ]]; then
+      command=(codex resume --last)
+    else
+      command=(codex)
+    fi
+  elif [[ -n $session ]]; then
     command=(codex --approve-for-me resume "$session")
   elif [[ $continue_last == "true" ]]; then
     command=(codex --approve-for-me resume --last)
@@ -318,11 +356,21 @@ cursor-agent)
   # A one-word prompt naming a subcommand (update, login, help) still runs that
   # subcommand after a bare --, so the agent subcommand is named outright, and
   # -- after it keeps a prompt starting with a dash from being read as an option.
-  command=(cursor-agent --yolo --trust)
+  if [[ $review == "true" ]]; then
+    command=(cursor-agent --trust)
+  else
+    command=(cursor-agent --yolo --trust)
+  fi
   [[ -n ${prompt:-} ]] && command+=(agent -- "$prompt")
   ;;
 hermes)
-  if [[ -n ${prompt:-} ]]; then
+  if [[ $review == "true" ]]; then
+    if [[ -n ${prompt:-} ]]; then
+      command=(env -u HERMES_SESSION_SOURCE hermes chat --tui "--query=$prompt")
+    else
+      command=(hermes)
+    fi
+  elif [[ -n ${prompt:-} ]]; then
     command=(env -u HERMES_SESSION_SOURCE hermes chat --yolo --tui "--query=$prompt")
   else
     command=(hermes --yolo)
@@ -330,11 +378,19 @@ hermes)
   ;;
 muse)
   # --approval-mode never skips the tool prompts but keeps Muse's own sandbox.
-  command=(muse --approval-mode never)
+  if [[ $review == "true" ]]; then
+    command=(muse)
+  else
+    command=(muse --approval-mode never)
+  fi
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 omp)
-  command=(omp --auto-approve)
+  if [[ $review == "true" ]]; then
+    command=(omp)
+  else
+    command=(omp --auto-approve)
+  fi
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 ori)
@@ -356,7 +412,10 @@ pi)
   ;;
 kimi)
   # --prompt is non-interactive print mode only; it cannot combine with --yolo.
-  if [[ -n ${prompt:-} ]]; then
+  if [[ $review == "true" ]]; then
+    command=(kimi)
+    [[ -n ${prompt:-} ]] && prompt_via_clipboard="Kimi"
+  elif [[ -n ${prompt:-} ]]; then
     command=(kimi --prompt "$prompt")
   else
     command=(kimi --yolo)
@@ -364,14 +423,22 @@ kimi)
   ;;
 qwen)
   # Bind the value so a prompt starting with a dash stays literal.
-  command=(qwen --yolo)
+  if [[ $review == "true" ]]; then
+    command=(qwen)
+  else
+    command=(qwen --yolo)
+  fi
   [[ -n ${prompt:-} ]] && command+=("--prompt-interactive=$prompt")
   ;;
 dsh)
   # The browser UI has no prompt option, and the headless profile would run the
   # prompt with full access in a window that closes with its answer, so a
   # prompt goes to the clipboard below instead.
-  command=(env DSH_PERMISSION_MODE=danger-full-access dsh web)
+  if [[ $review == "true" ]]; then
+    command=(dsh web)
+  else
+    command=(env DSH_PERMISSION_MODE=danger-full-access dsh web)
+  fi
   prompt_via_clipboard="DeepSeek Harness"
   ;;
 mcode)
@@ -389,7 +456,11 @@ kilo)
   # Kilo is built on OpenCode and shares its flags. Bind the prompt so one
   # starting with a dash stays literal.
   resume_supported=true
-  command=(kilo --auto)
+  if [[ $review == "true" ]]; then
+    command=(kilo)
+  else
+    command=(kilo --auto)
+  fi
   if [[ -n $session ]]; then
     command+=(--session "$session")
   elif [[ $continue_last == "true" ]]; then
@@ -400,13 +471,23 @@ kilo)
 devin)
   # A bare positional is a path that opens Devin Desktop, so the prompt
   # always follows --, which starts an interactive session with it.
-  command=(devin --permission-mode dangerous --respect-workspace-trust false)
+  if [[ $review == "true" ]]; then
+    command=(devin --respect-workspace-trust false)
+  else
+    command=(devin --permission-mode dangerous --respect-workspace-trust false)
+  fi
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 amp)
   # Amp takes its first interactive message from piped input; a positional
   # message is for --execute, which exits after one turn.
-  if [[ -n ${prompt:-} ]]; then
+  if [[ $review == "true" ]]; then
+    if [[ -n ${prompt:-} ]]; then
+      command=(bash -c 'printf "%s\n" "$1" | exec "$0"' amp "$prompt")
+    else
+      command=(amp)
+    fi
+  elif [[ -n ${prompt:-} ]]; then
     command=(bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-all' amp "$prompt")
   else
     command=(amp --dangerously-allow-all)

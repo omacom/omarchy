@@ -354,6 +354,8 @@
   "powerprofiles.powerSaver": "Power-saver",
   "preinstalls.confirmRemove": "Are you sure you want to remove all preinstalled web apps, TUI wrappers, and desktop applications?",
   "preinstalls.confirmRestore": "Are you sure you want to restore all preinstalled web apps, TUI wrappers, and desktop applications?",
+  "presentation.commandFailed": "Command failed (exit %1)",
+  "presentation.commandFailedBody": "Click to review with AI: %1",
   "region.changed": "Dates and numbers are now written as in %1",
   "region.followsLanguage": "Dates and numbers are now written as in your language",
   "region.formatsTitle": "Formats",
