@@ -139,13 +139,14 @@ DESKTOP_TOOLS = [
 # Allow a URL like Mercury_(planet), bracketed destinations and quoted titles.
 # Each can end at the stream boundary, but only a real outer ) completes a link.
 _LINK_PART = (
-  r"""(?:[^\s()\\<]|\\.|\s(?!["'])"""
+  r"""(?:[^\s()\\]|\\.|\s(?!["'])"""
   r"|\((?:[^()\\]|\\.)*(?:\)|$)"
-  r"|<(?:[^<>\\\n]|\\.)*(?:>|$)"
   r'|\s"(?:[^"\\]|\\.)*(?:"|$)'
   r"|\s'(?:[^'\\]|\\.)*(?:'|$))"
 )
-_MARKDOWN_LINK_RE = re.compile(rf"\[([^\]]+)\]\({_LINK_PART}+\)")
+# Only a leading < encloses a destination. A literal < in a query cannot open one.
+_LINK_TARGET = rf"(?:\s*<(?:[^<>\\\n]|\\.)*(?:>|$)|(?!\s*<){_LINK_PART}){_LINK_PART}*"
+_MARKDOWN_LINK_RE = re.compile(rf"\[([^\]]+)\]\({_LINK_TARGET}\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
 _MARKDOWN_PREFIX_RE = re.compile(r"^\s*(?:>(?!=)\s*)*(?:(?:[-*+]|\d+\.)\s+)?(?:>(?!=)\s*)*", re.MULTILINE)
@@ -153,7 +154,7 @@ _MARKDOWN_PREFIX_RE = re.compile(r"^\s*(?:>(?!=)\s*)*(?:(?:[-*+]|\d+\.)\s+)?(?:>
 _MARKDOWN_DECOR_RE = re.compile(r"(?<!\S)#+|(?!(?<=[\d)])\*[-\d(]|(?<=[\w)] )\* [\w(-])[*_~]+")
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
-_OPEN_LINK_RE = re.compile(rf"\[(?!\s)[^\]]*$|\]\({_LINK_PART}*$")
+_OPEN_LINK_RE = re.compile(rf"\[(?!\s)[^\]]*$|\]\((?:{_LINK_TARGET})?$")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 

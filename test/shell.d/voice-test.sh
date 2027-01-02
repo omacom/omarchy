@@ -331,6 +331,7 @@ for target in (
   r'https://example.org/key_\(', '<https://example.org/Func(>', r'https://example.org "Press \"(\" now"',
 ):
   assert SpokenProseChunker().feed(f"Read [the guide]({target}) for details. Next") == ["Read the guide for details."], target
+assert SpokenProseChunker().feed("Read [this](https://example.org/x<y) (check a > b). Next") == ["Read this (check a > b)."]
 inline_fence = SpokenProseChunker()
 inline_out = inline_fence.feed("Run ```ls -la``` and check the output carefully.") + inline_fence.flush()
 assert inline_out == ["Run", "and check the output carefully."], inline_out
