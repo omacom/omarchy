@@ -168,6 +168,7 @@ swaps_file="$test_tmp/swaps"
 zram_disk="$test_tmp/zram-disksize"
 zram_algo="$test_tmp/zram-algo"
 fake_swapfile="$test_tmp/swapfile"
+resume_conf="$test_tmp/omarchy_resume.conf"
 mkdir -p "$mock_bin"
 cat >"$mock_bin/sudo" <<'SH'
 #!/bin/bash
@@ -198,6 +199,10 @@ cat >"$mock_bin/omarchy-boot-backend" <<'SH'
 #!/bin/bash
 echo none
 SH
+cat >"$mock_bin/omarchy-hw-aarch64-apple" <<'SH'
+#!/bin/bash
+[[ ${MOCK_APPLE:-0} == "1" ]]
+SH
 cat >"$mock_bin/omarchy-state" <<SH
 #!/bin/bash
 printf '%s\n' "\$*" >>"$state_log"
@@ -212,6 +217,7 @@ run_update_memory() {
     OMARCHY_SYSTEMD_DIR="$systemd_dir" \
     OMARCHY_USER_RUNTIME_DIR="$runtime_dir" \
     OMARCHY_SWAPS_PATH="$swaps_file" \
+    OMARCHY_RESUME_CONF_PATH="$resume_conf" \
     OMARCHY_HIBERNATION_SWAP_FILE="$fake_swapfile" \
     OMARCHY_ZRAM_DISKSIZE="$zram_disk" \
     OMARCHY_ZRAM_ALGO="$zram_algo" \
@@ -236,6 +242,7 @@ run_low_memory
 # Upgrading from 8 GiB -> 64 GiB replaces low-memory overrides, writes watermark=25 and high-memory cap,
 # requests reboot (8G zstd != 16G lzo-rle), and warns about the smaller hibernation swapfile.
 printf 'MemTotal:       65000000 kB\n' >"$meminfo"
+echo 'HOOKS+=(resume)' >"$resume_conf"
 rm -f "$sysctl_log" "$state_log"
 out=$(run_update_memory --no-reboot)
 [[ ! -e $zram_dir/95-omarchy-low-memory.conf && ! -e $sysctl_dir/zz-omarchy-low-memory.conf && ! -e ${floors[0]} ]] ||
@@ -250,6 +257,17 @@ grep -Fqx 'set reboot-required' "$state_log" ||
   fail "omarchy-update-memory requests reboot when live zram mismatches target"
 [[ $out == *"hibernation swapfile"* ]] ||
   fail "omarchy-update-memory warns when hibernation swapfile is smaller than RAM" "$out"
+
+# Apple Silicon setup skips hibernation, and an ordinary swapfile may use the same path.
+out=$(MOCK_APPLE=1 run_update_memory --no-reboot)
+[[ $out != *"hibernation swapfile"* ]] || fail "Apple Silicon cannot recreate a hibernation swapfile" "$out"
+echo '# HOOKS+=(resume)' >"$resume_conf"
+out=$(run_update_memory --no-reboot)
+[[ $out != *"hibernation swapfile"* ]] || fail "a commented resume hook does not enable hibernation" "$out"
+rm "$resume_conf"
+out=$(run_update_memory --no-reboot)
+[[ $out != *"hibernation swapfile"* ]] || fail "a swapfile alone does not mean hibernation was set up" "$out"
+pass "memory updates only suggest recreating a managed hibernation file on a supported platform"
 
 # Matching live zram + active disk swap defers live swappiness and skips reboot-required when live swappiness already matches.
 printf 'Filename\tType\tSize\tUsed\tPriority\n/dev/zram0\tpartition\t16777212\t0\t100\n/swap/swapfile\tfile\t65000000\t0\t0\n' >"$swaps_file"

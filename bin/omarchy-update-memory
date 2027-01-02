@@ -29,6 +29,7 @@ zram_dir=${OMARCHY_ZRAM_DIR:-/etc/systemd/zram-generator.conf.d}
 vendor_zram_dropin=${OMARCHY_VENDOR_ZRAM_DROPIN:-/usr/lib/systemd/zram-generator.conf.d/90-omarchy.conf}
 swaps_path=${OMARCHY_SWAPS_PATH:-/proc/swaps}
 swap_file=${OMARCHY_HIBERNATION_SWAP_FILE:-/swap/swapfile}
+resume_conf=${OMARCHY_RESUME_CONF_PATH:-/etc/mkinitcpio.conf.d/omarchy_resume.conf}
 zram_disksize=${OMARCHY_ZRAM_DISKSIZE:-/sys/block/zram0/disksize}
 zram_algo_path=${OMARCHY_ZRAM_ALGO:-/sys/block/zram0/comp_algorithm}
 systemd_sysctl_bin=${OMARCHY_SYSTEMD_SYSCTL:-/usr/lib/systemd/systemd-sysctl}
@@ -260,8 +261,9 @@ else
   echo "  graphical cap: uncapped"
 fi
 
-# 5. Warn if an existing hibernation swapfile is now smaller than RAM.
-if [[ -f $swap_file ]]; then
+# 5. Ordinary swap can use the same path. Only suggest recreating a file
+# with Omarchy's resume hook, and never where setup skips Apple Silicon.
+if [[ -f $swap_file && -f $resume_conf ]] && grep -Fqsx 'HOOKS+=(resume)' "$resume_conf" && ! omarchy-hw-aarch64-apple; then
   swapfile_bytes=$(stat -c '%s' "$swap_file" 2>/dev/null || echo 0)
   if [[ $swapfile_bytes =~ ^[0-9]+$ ]] && (( swapfile_bytes > 0 && swapfile_bytes + 67108864 < total_kib * 1024 )); then
     swapfile_gib=$(awk -v b="$swapfile_bytes" 'BEGIN { printf "%.1f", b / 1073741824 }')
