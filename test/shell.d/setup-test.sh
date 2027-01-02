@@ -1,9 +1,10 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # test/shell.d/setup-test.sh — mock-based harness for setup.sh branch logic.
 # Shims external commands (uname/sysctl/diskutil/lsblk/curl/sha256sum/shasum/dd/sudo/udisksctl/eject)
 # so every scenario is asserted without real disk I/O. Run: bash test/shell.d/setup-test.sh
-set -u
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 TMP="$(mktemp -d)"
 MOCKS="$TMP/mocks"
 mkdir -p "$MOCKS"
@@ -11,15 +12,15 @@ trap 'rm -rf "$TMP"' EXIT
 
 # --- shims ---
 cat > "$MOCKS/uname" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 [[ "${1:-}" == "-s" ]] && echo "${MOCK_OS:-Darwin}" || echo "${MOCK_ARCH:-arm64}"
 SH
 cat > "$MOCKS/sysctl" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "${MOCK_ROSETTA:-0}"
 SH
 cat > "$MOCKS/diskutil" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 case "${1:-}" in
   list) printf '%s\n' "${MOCK_DISKUTIL:-}" ;;
   info) printf 'Device / Media Name: %s\nDisk Size: %s (bytes)\n' "${MOCK_NAME:-USB}" "${MOCK_SIZE:-31.0 GB}" ;;
@@ -27,7 +28,7 @@ case "${1:-}" in
 esac
 SH
 cat > "$MOCKS/lsblk" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 if [[ "${1:-}" == "-dn" && "${2:-}" == "-o" && "${3:-}" == "NAME,TYPE,TRAN" ]]; then
   printf '%s\n' "${MOCK_LSBLOCKS:-}"
 elif [[ "${1:-}" == "-dn" && "${2:-}" == "-o" && "${3:-}" == "SIZE" ]]; then
@@ -35,7 +36,7 @@ elif [[ "${1:-}" == "-dn" && "${2:-}" == "-o" && "${3:-}" == "SIZE" ]]; then
 fi
 SH
 cat > "$MOCKS/curl" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 if [[ "$*" == *api.github.com* ]]; then printf '%s' "${MOCK_RELEASE_JSON:-}"; exit 0; fi
 if [[ "$*" == *.sha256* ]]; then printf '%s\n' "${MOCK_SHA_SIDECAR:-}"; exit 0; fi
 out=""; prev=""
@@ -44,31 +45,31 @@ for a in "$@"; do [[ $prev == "-o" ]] && out="$a"; prev="$a"; done
 exit 0
 SH
 cat > "$MOCKS/sha256sum" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "${MOCK_ACTUAL_SHA:-0000000000000000000000000000000000000000000000000000000000000000}"
 SH
 cat > "$MOCKS/shasum" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "${MOCK_ACTUAL_SHA:-0000000000000000000000000000000000000000000000000000000000000000}"
 SH
 cat > "$MOCKS/dd" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "dd-mock: $*"
 SH
 cat > "$MOCKS/sudo" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "sudo-mock: $*"
 SH
 cat > "$MOCKS/udisksctl" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "udisksctl-mock: $*"
 SH
 cat > "$MOCKS/eject" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "eject-mock: $*"
 SH
 cat > "$MOCKS/df" <<'SH'
-#!/usr/bin/env bash
+#!/bin/bash
 # Always report ample free space so setup.sh's tmpfs fallback never fires in tests
 # (and never inspects or writes to the real $HOME).
 echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
@@ -84,18 +85,16 @@ touch "$TMP/disk4" "$TMP/disk5"
 DEV4="$TMP/disk4 (external, physical):"
 DEV5="$TMP/disk5 (external, physical):"
 
-PASS=*** FAIL=0
-run() { out="$(bash "$ROOT/setup.sh" "$@" 2>&1 </dev/null)"; rc=$?; }
-ck()  { if [[ "$out" == *"$1"* ]]; then PASS=*** echo "  PASS: $2"; else FAIL=$((FAIL+1)); echo "  FAIL: $2  [expected: $1]"; fi; }
-ckrc(){ if [[ "$rc" == "$1" ]]; then PASS=*** echo "  PASS: $2"; else FAIL=$((FAIL+1)); echo "  FAIL: $2  [exit $rc != $1]"; fi; }
+run()    { set +e; out="$(bash "$ROOT/setup.sh" "$@" 2>&1 </dev/null)"; rc=$?; set -e; }
+run_in() { local in="$1"; shift; set +e; out="$(printf '%s' "$in" | bash "$ROOT/setup.sh" "$@" 2>&1)"; rc=$?; set -e; }
+ck()  { if [[ "$out" == *"$1"* ]]; then pass "$2"; else fail "$2" "expected: $1"; fi; }
+ckrc(){ if [[ "$rc" == "$1" ]]; then pass "$2"; else fail "$2" "exit $rc != $1"; fi; }
 # reset clears all MOCK vars (exported so the child bash inherits them).
 reset() { export MOCK_OS="" MOCK_ARCH="" MOCK_ROSETTA="" MOCK_DISKUTIL="" MOCK_LSBLOCKS="" MOCK_ACTUAL_SHA="" MOCK_RELEASE_JSON="" MOCK_SHA_SIDECAR="" MOCK_NAME="" MOCK_SIZE="" MOCK_SIZE_RAW=""; }
 
 SHA_X86="c96912857727a267c074d984a5a6c86a3aa0665dd790a410ac64c2bc88472272"
 SHA_ARM="78031c1ac84db0f68f0b5b9b35c465dba4b65ff9f189263d48ef309edd2f1e2b"
 SHA_SNAP="14a44e135b9a3e936d03b789643d2d5cbd18ef0ed2ea19b76505564af62a9a2f"
-
-echo "== setup.sh mock harness =="
 
 # S1 Apple Silicon native
 reset; export MOCK_OS=Darwin MOCK_ARCH=arm64; run
@@ -167,13 +166,13 @@ ckrc 1 "S11 exit 1"
 
 # S12 multi-disk prompt: leading-zero "01" normalizes to index 1, proceeds (stdin: idx + proceed)
 reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4"$'\n'"$DEV5"
-out="$(printf '01\ny\n' | bash "$ROOT/setup.sh" 2>&1)"; rc=$?
+run_in $'01\ny\n'
 ck "Writing ISO to /dev/rdisk" "S12 idx '01' -> index 1, proceeds"
 ckrc 0 "S12 exit 0"
 
 # S13 multi-disk prompt: "08" is out of range -> clean invalid (no octal crash)
 reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4"$'\n'"$DEV5"
-out="$(printf '08\n' | bash "$ROOT/setup.sh" 2>&1)"; rc=$?
+run_in $'08\n'
 ck "invalid selection" "S13 idx '08' -> invalid (no octal crash)"
 ckrc 1 "S13 exit 1"
 
@@ -192,24 +191,20 @@ ckrc 1 "S15 exit 1 (device-node check)"
 
 # S16 --choose interactive: pick 1 (x86_64) -> writes
 reset; export MOCK_OS=Darwin MOCK_ARCH=arm64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4"
-out="$(printf '1\n' | bash "$ROOT/setup.sh" --choose --yes 2>&1)"; rc=$?
+run_in $'1\n' --choose --yes
 ck "SHA-256 verified" "S16 --choose 1 (x86_64): verified"
 ck "Writing ISO to /dev/rdisk" "S16 --choose 1: writes"
 ckrc 0 "S16 exit 0"
 
 # S17 --choose interactive: pick 3 (snapdragon) -> writes with SHA_SNAP
 reset; export MOCK_OS=Darwin MOCK_ARCH=arm64 MOCK_ACTUAL_SHA="$SHA_SNAP" MOCK_DISKUTIL="$DEV4"
-out="$(printf '3\n' | bash "$ROOT/setup.sh" --choose --yes 2>&1)"; rc=$?
+run_in $'3\n' --choose --yes
 ck "SHA-256 verified" "S17 --choose 3 (snapdragon): verified"
 ck "Writing ISO to /dev/rdisk" "S17 --choose 3: writes"
 ckrc 0 "S17 exit 0"
 
 # S18 --choose interactive: invalid choice aborts
 reset; export MOCK_OS=Darwin MOCK_ARCH=arm64
-out="$(printf '9\n' | bash "$ROOT/setup.sh" --choose 2>&1)"; rc=$?
+run_in $'9\n' --choose
 ck "error: invalid choice" "S18 --choose invalid: abort"
 ckrc 1 "S18 exit 1"
-
-echo
-echo "Result: $PASS passed, $FAIL failed"
-[[ $FAIL -eq 0 ]]

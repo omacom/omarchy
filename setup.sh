@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # setup.sh — one-stop Omarchy installer helper.
 # Detects OS/arch and does the right thing:
 #   Apple Silicon Mac  -> native installer (no USB)
@@ -108,7 +108,7 @@ fi
 if [[ $LATEST -eq 1 ]]; then
   echo "Fetching latest release from GitHub API..."
   REL="$(curl -fsSL https://api.github.com/repos/omacom/omarchy/releases/latest)"
-  VERSION="$(printf '%s' "$REL" | grep -om1 '"tag_name": *"v[^"]*"' | sed -E 's/.*"v([^"]+)".*/\1/')"
+  VERSION="$(printf '%s' "$REL" | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v([0-9][^"]*)".*/\1/p')"
   [[ -n "$VERSION" ]] || { echo "error: could not parse latest version" >&2; exit 1; }
   echo "Latest: v$VERSION"
 fi
