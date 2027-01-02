@@ -101,6 +101,8 @@ the guard with:
 sudo env OMARCHY_ALLOW_DIRECT_PACMAN=1 pacman -Syu
 ```
 
+The system scope still shares the terminal. For `--noconfirm` transactions the helper also blocks SIGHUP so losing the terminal cannot interrupt pacman through its hangup handler. Ctrl-C still works, and an interactive conflict retry keeps normal hangup handling.
+
 The guard does not start `omarchy update` itself because pacman is already in a
 transaction setup path; it only aborts with instructions.
 

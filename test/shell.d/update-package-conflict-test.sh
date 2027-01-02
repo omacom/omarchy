@@ -41,6 +41,7 @@ attempt=$(($(cat "$PACMAN_ATTEMPTS") + 1))
 echo "$attempt" >"$PACMAN_ATTEMPTS"
 {
   printf 'args %s\n' "$*"
+  python3 -c 'import signal; print("hup_blocked", signal.SIGHUP in signal.pthread_sigmask(signal.SIG_BLOCK, []))'
   for fd in 0 1 2; do
     if [[ -t $fd ]]; then printf 'tty%s yes\n' "$fd"; else printf 'tty%s no\n' "$fd"; fi
   done
@@ -114,6 +115,10 @@ run_on_terminal || fail "a package conflict is not resolved on a terminal"
 [[ $(call_line 2 args) != *"--ask"* ]] ||
   fail "the interactive retry answers pacman's questions from a bitmask instead"
 pass "a package conflict is put back to the person running the update"
+
+[[ $(call_line 1 hup_blocked) == "True" && $(call_line 2 hup_blocked) == "False" ]] ||
+  fail "only the automatic transaction should block a terminal hangup" "$(<"$test_tmp/calls")"
+pass "a hangup can still cancel the interactive retry"
 
 [[ $(call_line 2 tty0) == "yes" && $(call_line 2 tty2) == "yes" ]] ||
   fail "the interactive retry cannot be answered: pacman has no terminal left"
