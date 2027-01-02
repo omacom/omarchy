@@ -30,6 +30,12 @@ emit_update_event() {
   printf '%s\n' "$1" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
 }
 
+emit_log_boundary() {
+  if [[ -t 1 ]]; then
+    printf '\033]1337;omarchy-hook-end\007'
+  fi
+}
+
 set_update_stage() {
   update_current_stage=$1
   emit_update_event "stage=$1"
@@ -347,10 +353,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   export OMARCHY_UPDATE_INITRAMFS_STAMP
   ensure_update_authorization
   omarchy-update-system-pkgs
-  printf '\033]1337;omarchy-hook-end\007'
+  emit_log_boundary
   ensure_update_authorization
   omarchy-update-apple-graphics
-  printf '\033]1337;omarchy-hook-end\007'
+  emit_log_boundary
 
   # Migrations call the shell over IPC, so give them one running current code.
   set_update_stage "migrate"
@@ -387,7 +393,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   if omarchy-update-aur-pkgs --pending >/dev/null; then
     if ensure_update_authorization; then
       omarchy-update-aur-pkgs || aur_updated=0
-      printf '\033]1337;omarchy-hook-end\007'
+      emit_log_boundary
     else
       aur_updated=0
     fi
