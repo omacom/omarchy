@@ -822,22 +822,31 @@ printf '%s\n' codex >"$agent_file"
 printf '%s\n' agy >"$agent_file"
 agy_prompt_bin="$test_tmp/agy-prompt-bin"
 agy_prompt_log="$test_tmp/agy-prompt-launches"
-agy_clients_file="$test_tmp/agy-clients.json"
+agy_polls="$test_tmp/agy-polls"
 mkdir -p "$agy_prompt_bin"
 env -u OMARCHY_AGENT_ACCOUNT_EMAIL OMARCHY_AGENT_ACCOUNT=main python3 -c 'import time; time.sleep(30)' &
 agy_prompt_pid=$!
-printf '[]\n' >"$agy_clients_file"
 cat >"$agy_prompt_bin/omarchy-launch-app" <<SH
 #!/bin/bash
 printf '%s\n' "\$*" >>"$agy_prompt_log"
 if [[ \$* == "-- gtk-launch antigravity.desktop" ]]; then
-  printf '[{"class":"Antigravity","address":"0xagy1","pid":%s}]\n' "$agy_prompt_pid" >"$agy_clients_file"
+  echo 0 >"$agy_polls"
 fi
 SH
 cat >"$agy_prompt_bin/hyprctl" <<SH
 #!/bin/bash
 if [[ \$1 == "clients" ]]; then
-  cat "$agy_clients_file"
+  polls=0
+  if [[ -f "$agy_polls" ]]; then
+    polls=\$(<"$agy_polls")
+    echo \$((++polls)) >"$agy_polls"
+  fi
+  if (( polls < 3 )); then
+    echo '[]'
+  else
+    (( polls == 3 )) && echo mapped >>"$agy_prompt_log"
+    printf '[{"class":"Antigravity","address":"0xagy1","pid":%s}]\n' "$agy_prompt_pid"
+  fi
 else
   printf '%s\n' "\$*" >"$gui_focus_log"
 fi
@@ -846,7 +855,7 @@ chmod +x "$agy_prompt_bin"/*
 : >"$agy_prompt_log"
 PATH="$agy_prompt_bin:$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
   omarchy-agent --pick --prompt "Build app"
-[[ $(cat "$agy_prompt_log") == $'-- gtk-launch antigravity.desktop\n-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app' ]] ||
+[[ $(<"$agy_prompt_log") == $'-- gtk-launch antigravity.desktop\nmapped\n-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app' ]] ||
   fail "Antigravity cold-start --pick --prompt warms the window before sending antigravity://open" "$(cat "$agy_prompt_log")"
 
 # When Antigravity is already running, --pick --prompt sends antigravity://open immediately.
