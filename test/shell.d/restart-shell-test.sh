@@ -145,6 +145,7 @@ if [[ ${1:-} == "instances" && ${2:-} == "-j" ]]; then
     printf '[]\n'
   fi
 elif [[ ${1:-} == "-j" && ${2:-} == "monitors" ]]; then
+  [[ ${OMARCHY_TEST_HYPRCTL_FAILS:-0} == 1 ]] && exit 4
   # Hyprland reports an active session lock as a reason the monitor cannot hand
   # a client the whole screen, not as a workspace.
   if [[ ${OMARCHY_TEST_SESSION_LOCKED:-0} == 1 ]]; then
@@ -333,6 +334,12 @@ restart_stranded() {
   OMARCHY_TEST_SESSION_PATH="$restart_root" \
     env "$@" timeout "$deadline" "$ROOT/bin/omarchy-restart-shell"
 }
+
+: >"$restart_state"
+unknown_error=$(restart_stranded 5 OMARCHY_TEST_HYPRCTL_FAILS=1 2>&1) && fail "restart refuses when the lock check fails"
+[[ ! -s $restart_log && ! -s $dispatch_log ]] || fail "an unknown lock state must leave the shell alone"
+[[ $unknown_error == *"cannot determine the session lock state"* ]] || fail "restart explains the failed lock check" "$unknown_error"
+pass "restart preserves the shell when the compositor cannot report its lock state"
 
 # A LOCK session without an active locker — dead shell or a launcher
 # relaunch holding no lock — is the failsafe: restart must proceed,
