@@ -44,6 +44,17 @@ mkdir -p "$work/repo"
 ) || fail "ga returns non-zero without calling mise trust or changing cwd when git worktree add fails"
 pass "ga returns non-zero without calling mise trust or changing cwd when git worktree add fails"
 
+# ga leaves trust to mise, which already extends it from a trusted repository
+(
+  cd "$work/repo"
+  : >"$mise_log"
+  ga untrusted >/dev/null 2>&1
+  [[ $PWD == "$work/repo--untrusted" ]] || exit 1
+  [[ ! -s $mise_log ]] || exit 1
+  gd >/dev/null 2>&1
+) || fail "ga does not trust the new worktree's mise config" "$(cat "$mise_log")"
+pass "ga does not trust the new worktree's mise config"
+
 # 2. ga + gd support branch names containing `/`
 (
   cd "$work/repo"
