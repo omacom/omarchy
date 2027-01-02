@@ -26,7 +26,7 @@ fi
 
 # Ensure a screensaver was picked, and that the name cannot climb out of
 # ~/.config/omarchy/screensavers on its way into the rm below.
-if [[ ! $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+if ! (LC_ALL=C; [[ $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]]); then
   exit 1
 fi
 

@@ -117,6 +117,17 @@ done
   fail "a refused removal removes nothing"
 pass "a screensaver Omarchy ships, and a name that climbs out of the folder, cannot be removed"
 
+if [[ $(LC_ALL=tr_TR.UTF-8 locale charmap 2>/dev/null) == "UTF-8" ]]; then
+  LC_ALL=tr_TR.UTF-8 run omarchy-screensaver-set "NIGHT DRIVE" >/dev/null ||
+    fail "a screensaver with i in its name can be picked in Turkish"
+  [[ $(LC_ALL=tr_TR.UTF-8 run omarchy-screensaver-current) == "night-drive" ]] ||
+    fail "the selected screensaver stays available in Turkish"
+  LC_ALL=tr_TR.UTF-8 run omarchy-screensaver-remove mine >/dev/null ||
+    fail "a screensaver with i in its name can be removed in Turkish"
+else
+  skip "no Turkish locale installed"
+fi
+
 run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensaver-remove removes an installed screensaver"
 [[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
   fail "Terminal Effects is shown again once the picked screensaver is removed" "$(run omarchy-screensaver-current)"

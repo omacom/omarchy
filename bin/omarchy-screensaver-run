@@ -14,9 +14,14 @@
 name=${1:-}
 seconds=${4:-8}
 
+valid_name() {
+  local LC_ALL=C
+  [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]
+}
+
 # One made here goes ahead of the shipped screensaver of its name.
 for folder in "$HOME/.config/omarchy/screensavers" "$OMARCHY_PATH/default/screensavers"; do
-  if [[ $name =~ ^[a-z0-9][a-z0-9-]*$ && -f $folder/$name/Screensaver.qml ]]; then
+  if valid_name "$name" && [[ -f $folder/$name/Screensaver.qml ]]; then
     source="$folder/$name"
     break
   fi

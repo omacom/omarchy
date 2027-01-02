@@ -8,6 +8,8 @@
 # current theme's own, which isn't picked.
 echo terminal-effects
 
+# Match the same ASCII folder names as the installer in every locale.
+LC_ALL=C
 for scene in "$OMARCHY_PATH/default/screensavers"/*/Screensaver.qml ~/.config/omarchy/screensavers/*/Screensaver.qml; do
   [[ -f $scene ]] || continue
   name=${scene%/Screensaver.qml}
