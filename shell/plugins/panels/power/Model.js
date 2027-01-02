@@ -49,6 +49,19 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
+// UPower can report a positive magnitude in either direction. Use the
+// battery's state for the sign, even if a weak charger is connected.
+function barWatts(device, onBattery, states, fmt) {
+  if (!device || !device.isPresent || !device.isLaptopBattery) return ""
+  if (device.state !== states.Charging && device.state !== states.Discharging) return ""
+  // On unplug, OnBattery can arrive before the new device reading.
+  if (onBattery && device.state === states.Charging) return ""
+  var watts = Math.abs(device.changeRate)
+  if (!isFinite(watts) || watts <= 0.2) return ""
+  var sign = device.state === states.Charging ? "+" : "−"
+  return sign + localizeReading(Math.round(watts * 10) / 10 + "W", fmt)
+}
+
 // rateFresh is false while the charge rate still dates from before external
 // power arrived. A battery that reports its rate every half minute reads
 // "charging at 0 W" until then, which is not a threshold holding it.
@@ -249,6 +262,7 @@ if (typeof module !== "undefined") {
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
+    barWatts: barWatts,
     chargeThresholdActive: chargeThresholdActive,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,
