@@ -71,7 +71,7 @@ See [`snapdragon-power-tuning.md`](snapdragon-power-tuning.md) for measurement p
 
 Before promoting a new `linux-omarchy-aarch64` kernel or signing off on a Snapdragon laptop, run the repeatable hardware audit and soak battery across test machines to catch boot warnings, missing device links, IOMMU/NVMe bottlenecks, thermal/frequency drops, and `s2idle` teardown bugs:
 
-- **Enable pseudo-NMI backtraces on test units** (then reboot and verify `irqchip.gicv3_pseudo_nmi=1` in `/proc/cmdline`) to improve backtrace capture on IRQ-disabled CPU lockups that otherwise time out as `unresponsive to backtrace IPI`:
+- **Enable pseudo-NMI backtraces on EL2 test units only** — first confirm `journalctl -k -b | grep -E 'started at EL|GICD_CTLR|gunyah'` reports `CPU: All CPU(s) started at EL2`, and keep a known-good boot snapshot before rebooting. **Do not set `irqchip.gicv3_pseudo_nmi=1` on EL1 / Gunyah Snapdragon laptops** (for example, X1E Samsung Galaxy Book4 Edge 14, which boots at EL1 under `gunyah-hyp@80000000` with `GICv3: GICD_CTLR.DS=1, SCR_EL3.FIQ=0`): it hangs early kernel boot before mounting `/` or starting `systemd-journald`. On verified EL2 units, set it, reboot, and confirm `irqchip.gicv3_pseudo_nmi=1` in `/proc/cmdline` to improve backtrace capture on IRQ-disabled CPU lockups that otherwise time out as `unresponsive to backtrace IPI`:
   ```bash
   sudo omarchy-boot-cmdline set debug-nmi irqchip.gicv3_pseudo_nmi=1
   sudo omarchy-boot-rebuild
