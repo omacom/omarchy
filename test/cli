@@ -1358,6 +1358,14 @@ assert_output_contains "transcode legacy route preserves args in help" "$output"
 output=$(PATH="/usr/bin:/bin" "$(dirname -- "$CLI")/omarchy-transcode-ascii" --help)
 assert_output_contains "transcode ascii compatibility wrapper works off PATH" "$output" "omarchy media ascii"
 
+make_tmpdir ASCII_TMPDIR
+magick -size 40x40 xc:black "$ASCII_TMPDIR/logo.png"
+"$ROOT/bin/omarchy-media-ascii" "$ASCII_TMPDIR/logo.png" "$ASCII_TMPDIR/art" --mode block --no-trim --height 08 >/dev/null
+(( $(wc -l < "$ASCII_TMPDIR/art") == 8 )) || fail "ASCII height with a leading zero is decimal"
+if "$ROOT/bin/omarchy-media-ascii" "$ASCII_TMPDIR/logo.png" "$ASCII_TMPDIR/art" --mode block --width 18446744073709551624 >/dev/null 2>&1; then
+  fail "ASCII width must not wrap to eight columns"
+fi
+
 for cmd in omarchy-version omarchy-version-branch omarchy-version-channel omarchy-version-pkgs; do
   for flag in -h --help; do
     status=0

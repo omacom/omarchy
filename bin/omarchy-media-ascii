@@ -101,6 +101,16 @@ if [[ ! -f $image_path ]]; then
   exit 1
 fi
 
+# Even four pixels per row must fit in Bash's signed 64-bit arithmetic.
+dimension='^0*[1-9][0-9]{0,17}$'
+if [[ ! $width =~ $dimension || ! $height =~ $dimension ]]; then
+  echo "Width and height must be positive integers of at most 18 significant digits" >&2
+  exit 1
+fi
+
+width=$((10#$width))
+height=$((10#$height))
+
 if [[ $mode == "braille" ]]; then
   pixel_width=$((width * 2))
   pixel_height=$((height * 4))
