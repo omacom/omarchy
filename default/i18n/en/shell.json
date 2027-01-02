@@ -537,6 +537,7 @@
   "themeBrowser.light": "Light",
   "themeBrowser.listed": "Listed",
   "themeBrowser.loading": "Loading themes…",
+  "themeBrowser.minimumVersion": "Requires Omarchy %1 or later",
   "themeBrowser.newest": "Newest",
   "themeBrowser.page": "Theme page",
   "themeBrowser.search": {

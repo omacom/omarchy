@@ -31,10 +31,13 @@ metrics="$CACHE/metrics.json"
 [[ -f $metrics ]] || metrics=/dev/null
 
 jq -c --arg url "$CATALOG_URL" --slurpfile metrics "$metrics" '
+  def minimum: .omarchy_min | strings | select(test("\\S"));
+  . as $catalog |
   [.themes[]
     | select((.slug | test("^[a-z0-9_][a-z0-9._+-]*$")) and (.commit | test("^[0-9a-f]{40}$")))
     | {name: .slug, title: .name, artist: .author.login, mode, stars, added: .added_at, updated: .pushed_at, tags,
         description, license, wallpapers: .backgrounds.count, bytes: .backgrounds.total_bytes, colors,
+        minimumVersion: (minimum // ($catalog | minimum) // null),
         installs: ($metrics[0].themes[.slug].total // 0), recent: ($metrics[0].themes[.slug].week // 0),
         preview: "\($url)/previews/\(.slug)/\(.commit)",
         words: ([.name, .slug, .author.login, .hue] + .tags | join(" ") | ascii_downcase)}]

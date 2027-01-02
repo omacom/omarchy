@@ -125,3 +125,12 @@ assertEqual(titles('', 'all', 'stars'), 'Old New Hot', 'stars is by stars')
 assertEqual(titles('AMBER sand', 'all', 'trending'), 'Old', 'a search finds every word')
 assertEqual(titles('', 'light', 'trending'), 'New', 'a mode leaves out the other')
 JS
+
+# A theme can require a newer release than the catalog as a whole.
+jq -n --arg commit "$first" '{omarchy_min: "4.0.0", themes: [
+  {slug: "dune", $commit},
+  {slug: "paper", $commit, omarchy_min: "4.7.0"}
+]}' >"$site/catalog.json"
+touch -d '2 hours ago' "$XDG_CACHE_HOME/omarchy/theme-catalog/themes.json"
+[[ $(omarchy-theme-catalog | jq -c 'map(.minimumVersion)') == '["4.0.0","4.7.0"]' ]] ||
+  fail "a theme's minimum version takes precedence over the catalog default"
