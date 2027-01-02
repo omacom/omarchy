@@ -343,8 +343,17 @@ func dshLogLines(path string) ([][]byte, bool) {
 			// A torn final frame still leaves the complete frames before it.
 		}
 	} else {
-		data, err = os.ReadFile(path)
+		f, openErr := os.Open(path)
+		if openErr != nil {
+			return nil, false
+		}
+		data, err = io.ReadAll(io.LimitReader(f, dshMaxLogBytes+1))
+		f.Close()
 		if err != nil {
+			return nil, false
+		}
+		if int64(len(data)) > dshMaxLogBytes {
+			Warn("a DeepSeek Harness session log exceeds 64 MiB and was not scanned")
 			return nil, false
 		}
 	}
@@ -439,6 +448,12 @@ func loadDSHSnapshot() *dshSnapshot {
 			continue
 		}
 		size, mtimeNs := info.Size(), info.ModTime().UnixNano()
+		// Older indexes can contain logs that now exceed the input limit.
+		if size > dshMaxLogBytes {
+			Warn("a DeepSeek Harness session log exceeds 64 MiB and was not scanned")
+			snap.complete = false
+			continue
+		}
 		var dev, ino uint64
 		if st, ok := info.Sys().(*syscall.Stat_t); ok {
 			dev, ino = uint64(st.Dev), uint64(st.Ino)
