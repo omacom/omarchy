@@ -1,0 +1,421 @@
+#!/usr/bin/python3
+
+# omarchy:summary=List coding agent sessions and open one
+# omarchy:args=list | open <agent> <id> [--force]
+# omarchy:hidden=true
+
+import glob
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import unquote
+
+ROOT = Path(os.environ["OMARCHY_PATH"])
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "shell/plugins/agents"))
+from collectors import opencode_db  # noqa: E402
+
+HOME = Path(os.environ["HOME"])
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "omarchy/agent-sessions.json"
+PEEK_BYTES = 16 * 1024
+HEAD_BYTES = 256 * 1024
+TAIL_BYTES = 64 * 1024
+# Desktop apps keep every session in one window of their own.
+DESKTOP_APPS = {"claude": ("com.anthropic.Claude", ("com.anthropic.claude",)), "codex": ("chatgpt", ("chatgpt", "codex"))}
+
+# shortcut: only each agent's primary home is read; add the extra account homes if anyone keeps sessions there.
+
+
+def clean(text, limit=200):
+  return " ".join(str(text or "").split())[:limit]
+
+
+def session(agent, id, title, cwd, updated, preview="", origin="cli"):
+  return {"agent": agent, "id": str(id), "title": clean(title, 120) or clean(preview, 120), "cwd": cwd or "",
+          "updated": int(updated or 0), "preview": clean(preview), "origin": origin, "state": "idle"}
+
+
+def read_json(path):
+  try:
+    with open(path, encoding="utf-8") as file:
+      return json.load(file)
+  except (OSError, ValueError):
+    return None
+
+
+def query(database, sql):
+  if not database.exists():
+    return []
+  connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=1)
+  connection.row_factory = sqlite3.Row
+  try:
+    return connection.execute(sql).fetchall()
+  finally:
+    connection.close()
+
+
+def json_lines(chunk):
+  for line in chunk.split(b"\n"):
+    try:
+      record = json.loads(line)
+    except ValueError:
+      continue
+    if isinstance(record, dict):
+      yield record
+
+
+def prompt_text(record):
+  if record.get("type") != "user" or record.get("isMeta") or record.get("isSidechain"):
+    return ""
+  message = record.get("message")
+  content = message.get("content") if isinstance(message, dict) else None
+  if isinstance(content, list):
+    content = " ".join(part.get("text", "") for part in content if isinstance(part, dict) and part.get("type") == "text")
+  # Slash commands and injected context arrive as tagged text, not something typed.
+  if not isinstance(content, str) or content.lstrip().startswith("<"):
+    return ""
+  return content
+
+
+def read_claude_transcript(path, size):
+  with open(path, "rb") as file:
+    head = file.read(PEEK_BYTES)
+    # Most transcripts are headless runs, which say so at the top: reading no
+    # further for them is what keeps the first listing quick.
+    if any(str(record.get("entrypoint", "")).startswith("sdk-") for record in json_lines(head)):
+      return None
+    head += file.read(HEAD_BYTES - len(head))
+    file.seek(max(0, size - TAIL_BYTES))
+    tail = file.read(TAIL_BYTES)
+  entry = cwd = prompt = ""
+  titles = {}
+  for record in json_lines(head):
+    entry = entry or record.get("entrypoint", "")
+    cwd = cwd or record.get("cwd", "")
+    prompt = prompt or clean(prompt_text(record))
+  # Headless runs (scripts, subagents driven over the SDK) are not sessions to return to.
+  if not cwd or entry.startswith("sdk-"):
+    return None
+  for chunk in (head, tail):
+    for record in json_lines(chunk):
+      for kind, field in (("custom-title", "customTitle"), ("ai-title", "aiTitle"), ("agent-name", "agentName")):
+        if record.get("type") == kind and record.get(field):
+          titles[kind] = record[field]
+  return {"cwd": cwd, "prompt": prompt, "custom": titles.get("custom-title", ""),
+          "title": titles.get("ai-title") or titles.get("agent-name", ""),
+          "origin": "desktop" if entry == "claude-desktop" else "cli"}
+
+
+def claude():
+  desktop = {}
+  for path in glob.glob(str(HOME / ".config/Claude/claude-code-sessions/*/*/local_*.json")):
+    meta = read_json(path)
+    if meta and meta.get("cliSessionId"):
+      desktop[meta["cliSessionId"]] = meta
+
+  cache = read_json(CACHE)
+  cache = cache if isinstance(cache, dict) else {}
+  fresh = {}
+  found = []
+  for path in glob.glob(str(HOME / ".claude/projects/*/*.jsonl")):
+    try:
+      stat = os.stat(path)
+      key = [stat.st_mtime_ns, stat.st_size]
+      known = cache.get(path)
+      if known and known[0] == key:
+        record = known[1]
+      else:
+        record = read_claude_transcript(path, stat.st_size)
+        # A title written once can drift out of both windows as the file grows.
+        if record and known and known[1]:
+          record.update({name: known[1][name] for name in ("custom", "title") if not record[name] and known[1].get(name)})
+    except OSError:
+      continue
+    fresh[path] = [key, record]
+    id = Path(path).stem
+    meta = desktop.get(id, {})
+    if record is None or meta.get("isArchived"):
+      continue
+    # The app can only open sessions it has a record of. A run that inherited
+    # its entrypoint without one resumes in a terminal, and those under /tmp
+    # are throwaway scripted runs.
+    if not meta and record["origin"] == "desktop" and record["cwd"].startswith("/tmp/"):
+      continue
+    item = session("claude", id, record["custom"] or meta.get("title") or record["title"], record["cwd"],
+                   stat.st_mtime_ns // 1_000_000, record["prompt"], "desktop" if meta else "cli")
+    # The app's own id for the session, which its deep link takes.
+    if re.fullmatch(r"local_[A-Za-z0-9-]{1,64}", str(meta.get("sessionId", ""))):
+      item["desktopId"] = meta["sessionId"]
+    found.append(item)
+
+  if fresh != cache:
+    save_cache(fresh)
+  return found
+
+
+def save_cache(records):
+  temporary = None
+  try:
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    # mkstemp creates the file private to the user: it holds prompt text.
+    handle, temporary = tempfile.mkstemp(dir=CACHE.parent)
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+      json.dump(records, file)
+    os.replace(temporary, CACHE)
+  except OSError as error:
+    # The cache only saves time: without it the list is slower, not empty.
+    print(f"claude cache: {error}", file=sys.stderr)
+    if temporary and os.path.exists(temporary):
+      os.unlink(temporary)
+
+
+def codex():
+  rows = query(HOME / ".codex/state_5.sqlite",
+               "select * from threads where archived = 0 and preview <> '' and source in ('cli', 'vscode')")
+  found = []
+  for row in rows:
+    originator = row["originator"] if "originator" in row.keys() else ""
+    name = row["name"] if "name" in row.keys() else ""
+    found.append(session("codex", row["id"], name or row["title"], row["cwd"], row["recency_at_ms"] or row["updated_at_ms"],
+                         row["preview"], "desktop" if originator == "Codex Desktop" else "cli"))
+  return found
+
+
+def opencode():
+  rows = query(opencode_db(),
+               "select id, title, directory, time_updated from session_v2 where parent_id is null and time_archived is null")
+  return [session("opencode", row["id"], row["title"], row["directory"], row["time_updated"]) for row in rows]
+
+
+def iso_ms(value):
+  try:
+    moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return int(moment.timestamp() * 1000) if moment.year > 1970 else 0
+  except ValueError:
+    return 0
+
+
+def agy():
+  rows = query(HOME / ".gemini/antigravity-cli/conversation_summaries.db",
+               "select conversation_id, title, preview, workspace_uris, last_modified_time, last_user_input_time, "
+               "parent_conversation_id from conversation_summaries")
+  found = []
+  for row in rows:
+    if row["parent_conversation_id"]:
+      continue
+    uri = re.search(r"file://([^\"',\]]+)", str(row["workspace_uris"] or ""))
+    cwd = unquote(uri.group(1)) if uri else ""
+    found.append(session("agy", row["conversation_id"], row["title"], cwd,
+                         iso_ms(row["last_modified_time"]) or iso_ms(row["last_user_input_time"]), row["preview"]))
+  return found
+
+
+def yaml_scalar(text):
+  text = text.strip()
+  if len(text) > 1 and text[0] == text[-1] and text[0] in "\"'":
+    return text[1:-1]
+  return text
+
+
+def copilot():
+  found = []
+  for path in glob.glob(str(HOME / ".copilot/session-state/*/workspace.yaml")):
+    try:
+      with open(path, encoding="utf-8") as file:
+        # Flat "key: value" lines are all this file holds.
+        fields = {key: yaml_scalar(value) for key, sep, value in (line.partition(":") for line in file) if sep and not key.startswith(" ")}
+    except OSError:
+      continue
+    if fields.get("id"):
+      found.append(session("copilot", fields["id"], fields.get("name"), fields.get("cwd"), iso_ms(fields.get("updated_at"))))
+  return found
+
+
+def vibe():
+  path = HOME / ".vibe/logs/session/unified/.session-index.json"
+  if not path.exists():
+    return []
+  found = []
+  for entry in read_json(path)["entries"]:
+    info, meta = entry["session"], entry.get("metadata") or {}
+    if info.get("parentSessionId"):
+      continue
+    updated = info.get("updatedAt") or info.get("createdAt")
+    updated = updated if isinstance(updated, (int, float)) else iso_ms(updated)
+    found.append(session("vibe", info["id"], info.get("title"), meta.get("cwd"), updated, info.get("preview")))
+  return found
+
+
+SOURCES = {"claude": claude, "codex": codex, "opencode": opencode, "agy": agy, "copilot": copilot, "vibe": vibe}
+
+
+def process_start(pid):
+  try:
+    stat = Path(f"/proc/{pid}/stat").read_text()
+  except OSError:
+    return ""
+  return stat.rsplit(")", 1)[1].split()[19]
+
+
+def claude_live():
+  live = {}
+  for path in glob.glob(str(HOME / ".claude/sessions/*.json")):
+    record = read_json(path)
+    # The start time tells a live session from a record whose pid was reused.
+    if record and record.get("sessionId") and str(record.get("procStart")) == process_start(record.get("pid")):
+      live[record["sessionId"]] = record["pid"]
+  return live
+
+
+def processes():
+  found = []
+  for path in glob.glob("/proc/[0-9]*/cmdline"):
+    try:
+      argv = Path(path).read_bytes().decode(errors="replace").split("\0")
+      cwd = os.readlink(path.replace("cmdline", "cwd"))
+    except OSError:
+      continue
+    # Node and Python agents carry their name in the script path, not argv[0].
+    names = {os.path.basename(part) for part in argv[:2]}
+    for agent in ("codex", "opencode", "agy", "copilot", "vibe"):
+      if agent in names and "app-server" not in argv:
+        found.append((agent, int(path.split("/")[2]), argv, cwd))
+  return found
+
+
+def mark_states(sessions):
+  live = claude_live()
+  running = processes()
+  for item in sessions:
+    if item["agent"] == "claude":
+      if item["id"] in live:
+        item["state"], item["pid"] = "running", live[item["id"]]
+      continue
+    for agent, pid, argv, cwd in running:
+      if agent != item["agent"]:
+        continue
+      if any(item["id"] in part for part in argv):
+        item["state"], item["pid"] = "running", pid
+        break
+      if item["cwd"] and cwd == item["cwd"]:
+        item["state"] = "maybe"
+
+
+def collect(agents=SOURCES):
+  sessions, errors = [], []
+  for agent in agents:
+    # One agent changing its private format must not empty everyone's list.
+    try:
+      sessions += SOURCES[agent]()
+    except Exception as error:
+      errors.append(agent)
+      print(f"{agent}: {type(error).__name__}: {error}", file=sys.stderr)
+  mark_states(sessions)
+  sessions.sort(key=lambda item: item["updated"], reverse=True)
+  return sessions, errors
+
+
+def clients():
+  result = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True)
+  try:
+    return json.loads(result.stdout)
+  except ValueError:
+    return []
+
+
+def focus(address):
+  lua = f'hl.dsp.focus({{ window = "address:{address}" }})'
+  if subprocess.run(["hyprctl", "dispatch", lua], capture_output=True).returncode != 0:
+    subprocess.run(["hyprctl", "dispatch", "focuswindow", f"address:{address}"], capture_output=True)
+
+
+def window_of(pid):
+  windows = clients()
+  while pid > 1:
+    matches = [window for window in windows if window.get("pid") == pid]
+    if matches:
+      # A terminal serving several windows from one process can't be told apart.
+      return matches[0]["address"] if len(matches) == 1 else None
+    try:
+      pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    except OSError:
+      return None
+  return None
+
+
+def detach(command, cwd=None):
+  env = dict(os.environ, PWD=cwd) if cwd else None
+  subprocess.Popen(command, cwd=cwd, env=env, start_new_session=True,
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def open_desktop(agent, desktop_id=None):
+  entry, classes = DESKTOP_APPS[agent]
+  window = next((window for window in clients() if str(window.get("class", "")).lower() in classes), None)
+  if window:
+    focus(window["address"])
+  # Claude's link switches to the session, starting the app if it has to.
+  if desktop_id:
+    detach(["xdg-open", f"claude://code/continue?session={desktop_id}"])
+  elif not window:
+    detach(["uwsm-app", "--", "gtk-launch", entry + ".desktop"])
+
+
+def open_session(agent, id, force):
+  if agent not in SOURCES:
+    return "missing"
+  item = next((found for found in collect([agent])[0] if found["id"] == id), None)
+  # The id reaches the agent as an argument, so it must never read as an option.
+  if item is None or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", id):
+    return "missing"
+  if item["origin"] == "desktop":
+    open_desktop(agent, item.get("desktopId"))
+    return "app"
+  # A running session is never resumed again, forced or not: two writers corrupt its history.
+  if item["state"] == "running":
+    address = window_of(item["pid"])
+    if not address:
+      return "unlocated"
+    focus(address)
+    return "focused"
+  if item["state"] == "maybe" and not force:
+    return "maybe"
+  if not os.path.isdir(item["cwd"]):
+    return "nodir"
+  if agent == "vibe":
+    detach(["omarchy-launch-tui", "--app-id=org.omarchy.agent", "vibe", "--resume", id, "--workdir", item["cwd"]], item["cwd"])
+  else:
+    command = ["omarchy-agent", "--agent", agent, "--session", id]
+    # Codex sessions are read from the primary home, so they resume there
+    # whichever account new sessions use. Claude's accounts share theirs.
+    if agent == "codex":
+      command.append("--account-home=")
+    if subprocess.run(command + ["--check"], cwd=item["cwd"], capture_output=True).returncode != 0:
+      return "failed"
+    detach(command, item["cwd"])
+  return "launched"
+
+
+def main(args):
+  if args == ["list"]:
+    sessions, errors = collect()
+    for item in sessions:
+      item.pop("pid", None)
+      item.pop("desktopId", None)
+    json.dump({"sessions": sessions, "errors": errors}, sys.stdout)
+  elif len(args) in (3, 4) and args[0] == "open" and args[3:] in ([], ["--force"]):
+    print(open_session(args[1], args[2], len(args) == 4))
+  else:
+    print("Usage: omarchy-agent-sessions list | open <agent> <id> [--force]", file=sys.stderr)
+    return 2
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main(sys.argv[1:]))
