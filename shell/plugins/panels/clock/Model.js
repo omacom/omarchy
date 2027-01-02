@@ -54,7 +54,7 @@ function clockFormats(vertical) {
   return vertical ? VERTICAL_CLOCK_FORMATS.slice() : CLOCK_FORMATS.slice()
 }
 
-// The presets in a fixed order, plus the configured alternate and current
+// The presets in a fixed order, plus the configured alternate and custom
 // format when they are something else. The order must not depend on which
 // entry is current: cycling writes the result back to shell.json, and a ring
 // that reshuffled itself around the current value would bounce between two
@@ -76,6 +76,28 @@ function nextClockFormat(ring, current) {
   if (!ring || ring.length === 0) return ""
   var index = ring.indexOf(String(current === undefined || current === null ? "" : current))
   return ring[(index + 1) % ring.length]
+}
+
+function nextClockFormatSettings(settings, vertical) {
+  var entry = Object.assign({}, settings)
+  var presets = clockFormats(vertical)
+  var key = vertical ? "verticalFormat" : "format"
+  var custom = vertical ? "verticalCustomFormat" : "customFormat"
+  var cycledAlt = vertical ? "verticalCycledAlt" : "cycledAlt"
+  var current = String(entry[key] == null ? presets[0] : entry[key])
+  var alt = String(entry[key + "Alt"] || "")
+
+  // An alternate can change while it is on screen. Only a hand-written
+  // replacement for the displayed format should displace the saved pattern.
+  if (current && presets.indexOf(current) === -1 && current !== alt && current !== entry[cycledAlt])
+    entry[custom] = current
+
+  var next = nextClockFormat(clockFormatRing(entry[custom], alt, presets), current)
+  if (next === current) return null
+  entry[key] = next
+  if (next === alt && presets.indexOf(next) === -1) entry[cycledAlt] = next
+  else delete entry[cycledAlt]
+  return entry
 }
 
 // Two-digit ISO week, substituted into a format's 'ww' token before Qt
@@ -312,6 +334,7 @@ if (typeof module !== "undefined") {
     clockNeedsSeconds: clockNeedsSeconds,
     clockFormatRing: clockFormatRing,
     nextClockFormat: nextClockFormat,
+    nextClockFormatSettings: nextClockFormatSettings,
     isoWeekLiteral: isoWeekLiteral
   }
 }
