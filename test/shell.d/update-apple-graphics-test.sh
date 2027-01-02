@@ -19,6 +19,10 @@ SH
 
 cat >"$stub_bin/pacman" <<'SH'
 #!/bin/bash
+if [[ $1 == "${TEST_FAIL_QUERY:-}" ]]; then
+  echo "cannot read package database" >&2
+  exit 1
+fi
 case "$*" in
   "-Q linux-aurora")
     [[ -n ${TEST_AURORA_VER:-} ]] || exit 1
@@ -92,6 +96,15 @@ TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora" run_s
   fail "headless Apple Silicon Mac exits 0"
 [[ ! -s $calls ]] || fail "headless Mac runs no swap"
 pass "headless Apple Silicon Mac skips the swap"
+
+for query in -Qi -Qq; do
+  if TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora mesa" TEST_FAIL_QUERY=$query run_swap; then
+    fail "a failed pacman $query stops the graphics update"
+  fi
+  [[ ! -s $calls ]] && grep -Fq 'cannot read package database' "$test_tmp/err" ||
+    fail "pacman $query reports the query failure without attempting a swap" "$(cat "$test_tmp/err")"
+done
+pass "graphics updates stop and report local package query failures"
 
 # Apple Silicon Mac on linux-aurora 7.3 with stock mesa + vulkan-asahi swaps repo-qualified packages with --ask=4.
 TEST_APPLE=1 TEST_AURORA_VER=7.3.0.aurora2-2 TEST_INSTALLED="linux-aurora mesa vulkan-asahi" run_swap ||
