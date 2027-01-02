@@ -30,7 +30,10 @@ case "$1" in
   activewindow) cat "$FAKE/activewindow.json" ;;
   clients) cat "$FAKE/clients.json" ;;
   monitors) cat "$FAKE/monitors.json" ;;
-  workspaces) cat "$FAKE/workspaces.json" ;;
+  workspaces)
+    printf '%s\n' "$*" >>"$FAKE/hyprctl.log"
+    cat "$FAKE/workspaces.json"
+    ;;
   plugin) printf '[]\n' ;;
   getoption) printf '{"option": "%s", "str": "%s"}\n' "$2" "${HYPRCTL_LAYOUT:-dwindle}" ;;
   *) printf '%s\n' "$*" >>"$FAKE/hyprctl.log" ;;
@@ -75,8 +78,11 @@ reset_logs
 
 mkdir -p "$modes_dir"
 printf 'o.workspace_mode({ workspace = "4", mode = "floating" })\n' >"$modes_dir/4.lua"
+reset_logs
 [[ $(run omarchy-hyprland-workspace-layout-current 4) == "floating" ]] ||
   fail "a saved floating mode is reported, though Hyprland cannot report it"
+[[ ! -s $fake/hyprctl.log ]] ||
+  fail "reading a saved mode by id skips the workspace query" "$(<"$fake/hyprctl.log")"
 pass "the layout of a workspace comes from its saved mode before Hyprland's"
 
 for bad in abc 0 -1 01 08 ""; do
