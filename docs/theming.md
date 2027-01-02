@@ -29,9 +29,9 @@ A theme installed from a git repo is held to a much shorter list; see [What an i
 `omarchy-theme-set <name>` builds a clean staging directory at
 `~/.local/state/omarchy/current/next-theme`:
 
-1. Copy the first-party theme from `themes/<name>/`.
-2. Overlay `~/.config/omarchy/themes/<name>/`, in full when the user wrote it and filtered when it came from a git repo, naming anything it dropped on stderr.
-3. With a `theme.toml`, let `omarchy-theme-unpack` write `colors.toml` and the rest from it. When only the first-party theme has one, this comes before step 2, so files of the user's own, such as a `colors.toml`, win over it. Otherwise, if needed, generate `colors.toml` from `alacritty.toml`.
+1. Copy the first-party theme from `themes/<name>/`, then add packaged wallpapers without overwriting existing files.
+2. Overlay `~/.config/omarchy/themes/<name>/`, skipping `unpacked/`. If a symlink in the user's own theme would replace a real directory already staged, such as `backgrounds/`, keep the directory and continue with the rest of the theme. For themes installed from a git repo, filter the files as described below and report omissions on stderr.
+3. With a `theme.toml`, let `omarchy-theme-unpack` write `colors.toml` and pick wallpapers for the current mode. When only the first-party theme has a `theme.toml`, repeat step 2 without `backgrounds/`. This lets the user's `colors.toml` take precedence while keeping the selected wallpapers. If `colors.toml` is still missing, generate it from `alacritty.toml` when available.
 4. Run `omarchy-theme-set-templates` to render templates into the staging
    theme.
 5. Move the staging theme into `~/.local/state/omarchy/current/theme`, write
@@ -287,7 +287,7 @@ All of it is data, so a theme installed from a git repo may ship it, apart from 
 
 ## What an installed theme may not ship
 
-`themes/<name>/` in this repo is Omarchy's own code and is trusted. So is a theme the user wrote by hand in `~/.config/omarchy/themes/<name>/`: it is their machine and their file, and both stage in full.
+`themes/<name>/` in this repo and themes the user wrote by hand in `~/.config/omarchy/themes/<name>/` are trusted. Both bypass the installed-theme filter, but the [staging rules](#theme-activation-flow) for symlinks still apply.
 
 `omarchy theme install <url>` is different. It clones a stranger's git repo straight into that same directory, so the contents are whatever the theme author pushed. `omarchy-theme-set` tells the two apart the way `omarchy-theme-extras` already does — a `.git` directory means it was cloned, while a plain directory or a symlink to a working copy is the user's own — and from a cloned one it drops only what can run code:
 
@@ -307,7 +307,7 @@ The restriction lives in `omarchy-theme-set` rather than in `omarchy-theme-insta
 
 `omarchy theme install <name>` and the theme browser (`omarchy theme browse`, `shell/plugins/theme-browser`) take a theme from the site instead of a URL. The site checks each listed repo at one commit, and `omarchy-theme-fetch` installs exactly that commit, so nothing pushed since comes along. It downloads only the kinds of files a theme is made of, listed at the top of that script: TOML, a theme's own colors for btop, the browser and the keyboard, pictures, videos, sounds, fonts, shaders, text, and the license and readme. Scripts, programs and Lua in the repo never reach the machine, and `alacritty.toml` only does for an old theme with neither a `colors.toml` nor a `theme.toml` to take its colors from. A new kind of file themes can use has to be added there. It leaves an `omarchy-marketplace` file in the clone's `.git`, where no repo can put one of its own. `omarchy theme update` moves a theme with that file to the commit the site lists now, and pulls the others as before. A folder without the file, or with changes in it, is the user's own and is never replaced. `omarchy-theme-set` then applies the rules above to these themes as to any other repo.
 
-What this does not cover: a theme distributed as an archive rather than a git repo, extracted into `~/.config/omarchy/themes/` by hand, is indistinguishable from one the user wrote and stages in full. `omarchy theme install` only takes a git URL or a listed name, so the supported paths are always filtered, but the check is a statement about where a theme came from and not a sandbox.
+What this does not cover: a theme distributed as an archive rather than a git repo, extracted into `~/.config/omarchy/themes/` by hand, is indistinguishable from one the user wrote and follows the same staging rules. `omarchy theme install` only takes a git URL or a listed name, so the supported paths are always filtered, but the check is a statement about where a theme came from and not a sandbox.
 
 ## `colors.toml`
 

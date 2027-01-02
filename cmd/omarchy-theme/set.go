@@ -557,7 +557,8 @@ func copyOptionalDir(srcDir, dstDir string, policy copyPolicy) error {
 
 // copyTree copies srcDir into dstDir according to policy:
 //   - Trusted policy preserves symlinks via Lstat/Readlink/Symlink (never
-//     dereferencing files or recursing through directory symlinks).
+//     dereferencing files or recursing through directory symlinks), except
+//     where dstDir already has a real directory of that name.
 //   - Installed-theme policy rejects symlinks and enforces the code/terminal
 //     denylist recursively at every depth, returning non-doc ignored paths.
 //   - Never writes through symlinked destination directories; under noClobber,
@@ -620,12 +621,14 @@ func copyTree(srcDir, dstDir string, policy copyPolicy) ([]string, error) {
 			}
 
 			if isLink {
-				if policy.noClobber {
-					if _, err := os.Lstat(dstPath); err == nil {
-						continue
-					} else if !errors.Is(err, os.ErrNotExist) {
-						return err
-					}
+				dstInfo, err := os.Lstat(dstPath)
+				if err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+				// A link can't take the place of a folder, so the folder stays: a
+				// user's linked backgrounds must not stop the whole switch.
+				if err == nil && (policy.noClobber || dstInfo.IsDir()) {
+					continue
 				}
 				target, err := os.Readlink(srcPath)
 				if err != nil {

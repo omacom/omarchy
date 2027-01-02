@@ -402,9 +402,16 @@ func TestTrustedCopyPreservesSymlinks(t *testing.T) {
 	os.Symlink("/nonexistent/dangling/target", filepath.Join(src, "dangling-link"))
 	os.Symlink(outside, filepath.Join(src, "dir-link"))
 	os.Symlink(".", filepath.Join(src, "self-cycle"))
+	// The stock theme already staged a real folder where the user has a link.
+	os.Symlink(outside, filepath.Join(src, "backgrounds"))
+	os.MkdirAll(filepath.Join(dst, "backgrounds"), 0o755)
+	os.WriteFile(filepath.Join(dst, "backgrounds", "stock.png"), nil, 0o644)
 
 	if _, err := copyTree(src, dst, copyPolicy{skipTopDots: true}); err != nil {
 		t.Fatalf("copyTree trusted: %v", err)
+	}
+	if !isRegularFile(filepath.Join(dst, "backgrounds", "stock.png")) || isSymlink(filepath.Join(dst, "backgrounds")) {
+		t.Error("a link replaced the staged folder of the same name")
 	}
 
 	// File symlink preserved as symlink, not copied file.
