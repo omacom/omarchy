@@ -104,7 +104,8 @@ flags map onto that call:
 |---|---|---|
 | `-g` / `--glyph` | hint `omarchy-glyph` | Nerd Font glyph for the icon slot when no image icon resolves |
 | `--exec <program> [args…]` | hint `omarchy-exec-argv` | the click command; consumes the rest of the line, so it comes last. Each word is a discrete argument the shell runs without re-parsing (see below) |
-| `--action <label> <program> [words…]` | hint `omarchy-actions` | a button, up to three; the first is also the click. Its words end at the next `--action`, `--with` or `--exec`. Cannot be combined with `--exec` |
+| `--action <label> <program> [words…]` | hint `omarchy-actions` | a button, up to three; the first is also the click. Its words end at the next `--action`, `--with`, `--exec` or `--on-dismiss`. Cannot be combined with `--exec` |
+| `--on-dismiss <program> [args…]` | hint `omarchy-dismiss-argv` | a command run when someone dismisses or clears the card without activating it; its words end at the next `--action`, `--with`, `--exec` or `--on-dismiss`, and it must come before `--with`/`--exec` |
 | `--with <args…>` | appended to every action | the data the actions act on; consumes the rest of the line, so it comes last |
 | `--image` | hint `image-path` | the standard freedesktop image hint |
 | `-i` / `--icon` | `app_icon` | themed icon name for the toast |
@@ -114,9 +115,9 @@ flags map onto that call:
 | `--progress <0-100>` | hint `omarchy-progress` (int32) | a bar along the bottom of the card; with `-r` it also sets `omarchy-progress-update`, and a step for a card the user has closed is dropped instead of bringing it back |
 | `--transient` | hint `transient` (boolean) | not restored after a restart or kept in history; for reminders that are sent again whenever they still apply |
 
-Unknown flags are a hard error, not a silent pass-through: `--exec` and `--action` are the only doors to a command, and there is no generic option pass-through to smuggle one through.
+Unknown flags are a hard error, not a silent pass-through: `--exec`, `--action` and `--on-dismiss` are the only doors to a command, and there is no generic option pass-through to smuggle one through.
 
-Shell QML doesn't spawn the command for a plain notice. `Util.notify(summary, body, urgency)` in `shell/Commons/Util.qml` hands it to the service's `notify` IPC method in-process: the same normal-urgency `omarchy-action` toast by default, with no sender, no D-Bus call and no process. It falls back to the command only when the notifications service isn't running in this shell. A notice that needs a glyph, an image, a click command or buttons still goes through `omarchy-notification-send`.
+Shell QML doesn't spawn the command for a plain notice. `Util.notify(summary, body, urgency)` in `shell/Commons/Util.qml` hands it to the service's `notify` IPC method in-process: the same normal-urgency `omarchy-action` toast by default, with no sender, no D-Bus call and no process. It falls back to the command only when the notifications service isn't running in this shell. A notice that needs a glyph, an image, a click command, buttons or a dismiss command still goes through `omarchy-notification-send`.
 
 `omarchy-remove-app <name> <command> [args…]` is what the Remove menu and the launcher run. It runs the command without a terminal and sends one card when it's over: "Blender was uninstalled" with the space its packages returned (`low`), or "Blender wasn't uninstalled" with the reason (`critical`). Dismissing the password dialog, exit status 126, sends nothing. A command whose last line starts with `Note: ` has the rest shown in place of the space, for something left to do.
 
@@ -180,7 +181,7 @@ caller. Because it calls `Notify` directly, the headline and description are
 typed string parameters — a relayed value like `--hint=…` or `-rf` is the
 summary or body, never an option or a hint, and there is no argv/option layer
 (no `notify-send`) left to reinterpret it. `--exec` is the only thing that can
-build the `omarchy-exec-argv` hint. (The leading `--` on the `busctl` call is a
+build the `omarchy-exec-argv` hint, and `--on-dismiss` the only thing that builds `omarchy-dismiss-argv`. (The leading `--` on the `busctl` call is a
 belt for `busctl`'s own getopt, which would otherwise read a dash-leading value
 as a `busctl` option; the summary/body themselves are never parsed as options.)
 
@@ -195,9 +196,23 @@ omarchy-notification-send "Screen recording saved" "$name" \
   --with "$filename"
 ```
 
-The two halves follow the click-command rule. An action's own words are literals written at the call site, so they can end at the next `--action`, `--with` or `--exec` without being mistaken for data. Untrusted data goes once, after `--with`, which takes the rest of the line and is appended to every action's argv: a filename that reads `--action` stays part of the filename. Options go before the first `--action`, as anything after it is an action's word.
+The two halves follow the click-command rule. An action's own words are literals written at the call site, so they can end at the next `--action`, `--with`, `--exec` or `--on-dismiss` without being mistaken for data. Untrusted data goes once, after `--with`, which takes the rest of the line and is appended to every action's argv: a filename that reads `--action` stays part of the filename. Options go before the first `--action`, as anything after it is an action's word.
 
 The buttons ride as the `omarchy-actions` hint (`[{"label", "argv"}]`, each argv checked like `omarchy-exec-argv`), and the first action's argv is also set as the click command. Like the click, they are not libnotify actions: the shell runs them itself and stores them with the row, so the sender exits at once and a card restored after a shell restart, or brought back from history, keeps its buttons. The card shows them as a bar along its bottom edge while it is the front card of its deck, or, once a deck is open, only while it is the card hovered or selected.
+
+### Dismiss commands
+
+`--on-dismiss <program> [args...]` names a command to run when someone dismisses or clears the card without activating it. It does not run when the card is clicked, when one of its actions is pressed, when its sender withdraws it, or when it expires. Its words end at the next `--action`, `--with`, `--exec` or `--on-dismiss`, so it can sit on either side of actions. It must come before `--with` and `--exec`, because those consume the rest of the line; `--with` appends only to `--action` buttons, not to `--on-dismiss`.
+
+For example:
+
+```bash
+omarchy-notification-send "Export ready" "The file is saved" \
+  --action "Open" omaview open /tmp/export.png \
+  --on-dismiss rm -f /tmp/export.png
+```
+
+The words follow the click-command rule and ride as the `omarchy-dismiss-argv` hint, validated like `omarchy-exec-argv` and stored with the row. A caller that must know whether a person refused rather than closed the card uses it to answer the same way as its Decline action.
 
 ## Helper commands
 

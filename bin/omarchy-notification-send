@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Send an Omarchy desktop notification
-# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--progress <0-100>] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
+# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--progress <0-100>] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--on-dismiss <program> [args...]] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
 # omarchy:examples=omarchy notification send "Reminder" "5 minutes are up" -g 󰢌
 
 set -euo pipefail
@@ -22,13 +22,15 @@ sticky=0
 progress=
 exec_args=()
 exec_present=0
+on_dismiss_args=()
+on_dismiss_present=0
 action_labels=()
 action_words=()
 with_args=()
 parsed_option_args=0
 
 usage() {
-  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--progress <0-100>] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
+  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--progress <0-100>] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--on-dismiss <program> [args...]] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
 }
 
 # Recognize a known option, in both `--flag value` and `--flag=value` forms.
@@ -139,7 +141,7 @@ shift
 # Only a recognized option flag or --exec in that slot is not the description.
 known_flag() {
   case $1 in
-  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --transient | --sticky | --progress | --body-text | --exec | --action) return 0 ;;
+  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --transient | --sticky | --progress | --body-text | --exec | --action | --on-dismiss) return 0 ;;
   --glyph=* | --urgency=* | --app-name=* | --icon=* | --expire-time=* | --image=* | --progress=* | --body-text=* | --replace-id=*) return 0 ;;
   esac
   return 1
@@ -163,6 +165,20 @@ while (($# > 0)); do
     exec_args=("$@")
     exec_present=1
     break
+  elif [[ $1 == "--on-dismiss" ]]; then
+    # --on-dismiss takes literal words up to the next delimiter, like
+    # --action; --exec and --with keep the rest of the line and so go after it.
+    if ((on_dismiss_present)); then
+      echo "--on-dismiss may only be given once" >&2
+      exit 1
+    fi
+    shift
+    on_dismiss_args=()
+    while (($# > 0)) && [[ $1 != "--action" && $1 != "--with" && $1 != "--exec" && $1 != "--on-dismiss" ]]; do
+      on_dismiss_args+=("$1")
+      shift
+    done
+    on_dismiss_present=1
   elif [[ $1 == "--action" ]]; then
     # --action <label> <program> [words...] is a button. Its words are the
     # caller's own literals and end at the next --action, --with or --exec, so they
@@ -176,7 +192,7 @@ while (($# > 0)); do
     label=$1
     shift
     words=()
-    while (($# > 0)) && [[ $1 != "--action" && $1 != "--with" && $1 != "--exec" ]]; do
+    while (($# > 0)) && [[ $1 != "--action" && $1 != "--with" && $1 != "--exec" && $1 != "--on-dismiss" ]]; do
       words+=("$1")
       shift
     done
@@ -267,6 +283,20 @@ if ((exec_present)); then
   # a bare "--", and a newline in an arg must not split the vector.
   exec_argv_json=$(printf '%s\0' "${exec_args[@]}" | jq -Rsc 'split("\u0000")[:-1]')
   hints+=(omarchy-exec-argv s "$exec_argv_json")
+fi
+
+if ((on_dismiss_present)); then
+  if ((${#on_dismiss_args[@]} == 0)) || [[ -z ${on_dismiss_args[0]} ]]; then
+    echo "--on-dismiss needs a command: --on-dismiss <program> [args...]" >&2
+    exit 1
+  fi
+  if ((${#on_dismiss_args[@]} == 1)) && [[ ${on_dismiss_args[0]} == *[[:space:]]* ]]; then
+    echo "--on-dismiss takes the command as separate words, not one quoted string." >&2
+    echo "Write:  --on-dismiss ${on_dismiss_args[0]}" >&2
+    exit 1
+  fi
+  dismiss_argv_json=$(printf '%s\0' "${on_dismiss_args[@]}" | jq -Rsc 'split("\u0000")[:-1]')
+  hints+=(omarchy-dismiss-argv s "$dismiss_argv_json")
 fi
 
 if ((${#action_labels[@]} > 0)); then

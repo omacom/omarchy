@@ -227,6 +227,16 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.deepEqual([secret.execArgv, secret.glyph], ['', ''])
 }
 
+{ // --on-dismiss: validated like a click argv, stored with the row, redacted with codes.
+  const dismiss = JSON.stringify(['omarchy-shell', '-q', 'omarchy.polkit', 'declineNotice', 'tok'])
+  assert.equal(snap({ appName: 'x', summary: 'Root', hints: { 'omarchy-dismiss-argv': dismiss } }).dismissArgv, dismiss)
+  assert.equal(snap({ appName: 'x', summary: 'Root', hints: { 'omarchy-dismiss-argv': '["-x"]' } }).dismissArgv, '')
+  const row = snap({ appName: 'omarchy-action', summary: 'Agent needs root', hints: { 'omarchy-dismiss-argv': dismiss } })
+  assert.equal(Store.restored(Store.sanitiseForPersistence(row)).dismissArgv, dismiss)
+  const secret = Store.sanitiseForPersistence(snap({ appName: 'x', summary: 'Sign in', body: 'Your verification code is 482913', hints: { 'omarchy-dismiss-argv': dismiss } }))
+  assert.equal(secret.dismissArgv, '')
+}
+
 { // --action buttons: up to three, each a label and an argv held to the click's rules.
   const actions = JSON.stringify([{ label: 'Edit', argv: ['omasnap', '--file', '/tmp/a b.png'] },
                                   { label: 'Copy path', argv: ['wl-copy', '--', '/tmp/a b.png'] }])
@@ -543,6 +553,8 @@ function newCapacityScope() {
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
     ...durations,
     Security: S, Delivery, Store, Markup: M,
+    executed: [],
+    Util: { fileUrl: name => 'file://' + name, execArgv: argv => s.executed.push(argv.slice()) },
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     Qt: { callLater: f => later.push(f),
       md5: value => require('node:crypto').createHash('md5').update(value).digest('hex') },
@@ -1782,6 +1794,40 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(Store.isOrphanedProgress({ 'omarchy-progress': 0 }, ''), false, 'the first step makes the card')
   assert.equal(snap({ hints: step }).progress, 40)
   assert.equal(snap({ hints: {} }).progress, -1, 'the result takes the bar off')
+}
+
+{ // A card closed without activation runs --on-dismiss; activating it does not.
+  const s = newCapacityScope()
+  const argv = ['omarchy-shell', '-q', 'omarchy.polkit', 'declineNotice', 'tok']
+  const dismissed = Object.assign(s.fakeNotification(1, 'Agent needs root'), { hints: { 'omarchy-dismiss-argv': JSON.stringify(argv) } })
+  s.admit(dismissed)
+  s.closeToast(s.toasts.get(0).key, 'dismissed', true)
+  s.drainCallLater()
+  assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
+  const activated = Object.assign(s.fakeNotification(2, 'Agent needs root too'), { hints: { 'omarchy-dismiss-argv': JSON.stringify(['true']) } })
+  s.admit(activated)
+  s.closeToast(s.toasts.get(0).key, 'activated', true)
+  s.drainCallLater()
+  assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
+  const expired = Object.assign(s.fakeNotification(3, 'Agent needs root still'), { hints: { 'omarchy-dismiss-argv': JSON.stringify(['true']) } })
+  s.admit(expired)
+  s.closeToast(s.toasts.get(0).key, 'expired', true)
+  s.drainCallLater()
+  assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
+  // Withdrawing through the IPC handler must not fire --on-dismiss either.
+  const withdrawn = Object.assign(s.fakeNotification(4, 'Agent withdrew its own notice'), { hints: { 'omarchy-dismiss-argv': JSON.stringify(['true']) } })
+  s.admit(withdrawn)
+  const ipc = vm.createContext({ service: s })
+  vm.runInContext(fn('dismissId').replace('notificationId: int', 'notificationId'), ipc)
+  assert.equal(ipc.dismissId(4), 'ok')
+  s.finishLeaving()
+  assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
+  // Withdrawing by summary is also the sender's own cleanup, not a refusal.
+  const withdrawnBySummary = Object.assign(s.fakeNotification(5, 'Agent withdrew by summary'), { hints: { 'omarchy-dismiss-argv': JSON.stringify(['true']) } })
+  s.admit(withdrawnBySummary)
+  assert.equal(s.dismissBySummary('Agent withdrew by summary'), true)
+  s.finishLeaving()
+  assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
 }
 
 console.log('notification logic: passed')

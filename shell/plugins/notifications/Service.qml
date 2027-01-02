@@ -1009,6 +1009,14 @@ Item {
 
   function finishClose(key, reason) {
     var at = rowIndexFor(key)
+    // Read this before removing the row: ListModel.get() goes empty once its
+    // row is gone. Only a dismissal a person asked for runs the hook; an
+    // expiry or a sender withdrawing its card must not execute anything.
+    var dismissArgv = null
+    if (reason === "dismissed") {
+      var row = at >= 0 ? toasts.get(at) : (liveKeys[key] && liveKeys[key].row)
+      dismissArgv = Security.parseExecArgv(row ? row.dismissArgv : "")
+    }
     delete pendingSizes[key]
     if (!liveKeys[key]) { unmarkLeaving(key); return }
     // Remove the row before unmarking leaving so layout never briefly sees
@@ -1020,6 +1028,9 @@ Item {
     delete heights[key]
     delete widths[key]
     delete fresh[key]
+    // A card dismissed without its click or an action answers its sender's
+    // --on-dismiss command, so the caller can treat that as a refusal.
+    if (dismissArgv) Util.execArgv(dismissArgv)
     // A placeholder (the empty-history notice) was never recorded.
     if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
     layoutRevision += 1
@@ -1073,7 +1084,8 @@ Item {
     if (!keys.length) return false
     for (var m = 0; m < keys.length; m++)
       if (liveKeys[keys[m]]) liveKeys[keys[m]].row = null
-    closeToasts(keys, "dismissed")
+    // A sender withdrawing its own card, not a dismissal a person chose.
+    closeToasts(keys, "closed")
     return true
   }
 
@@ -1765,7 +1777,8 @@ Item {
     function dismissId(notificationId: int): string {
       var key = service.keyForOriginal(notificationId)
       if (!key) return "none"
-      service.closeToast(key, "dismissed")
+      // A programmatic withdrawal, not a dismissal a person chose.
+      service.closeToast(key, "closed")
       return "ok"
     }
 
