@@ -217,21 +217,36 @@ function copyInto(from, to) {
 }
 
 function snapshot(slug, change) {
-  const stack = undoStacks.get(slug) || [];
   const dir = path.join(UNDO_DIR, slug, crypto.randomBytes(6).toString('hex'));
   fs.mkdirSync(dir, { recursive: true });
+  const discard = () => fs.rmSync(dir, { recursive: true, force: true });
   let result;
   try {
     copyInto(path.join(THEMES_DIR, slug), dir);
     result = change?.();
   } catch (err) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    discard();
     throw err;
   }
-  stack.push(dir);
-  if (stack.length > MAX_UNDO_STEPS) fs.rmSync(stack.shift(), { recursive: true, force: true });
-  undoStacks.set(slug, stack);
-  return result;
+  return {
+    discard,
+    keep() {
+      const stack = undoStacks.get(slug) || [];
+      stack.push(dir);
+      if (stack.length > MAX_UNDO_STEPS) fs.rmSync(stack.shift(), { recursive: true, force: true });
+      undoStacks.set(slug, stack);
+      return result;
+    },
+  };
+}
+
+// Check the same tree we copy without reading large wallpapers and videos.
+function fileRevisions(dir, names = visible(dir)) {
+  return names.map(name => {
+    const file = path.join(dir, name);
+    const st = fs.lstatSync(file, { bigint: true });
+    return [name, st.ino, st.isDirectory() ? fileRevisions(file, fs.readdirSync(file)) : st.ctimeNs];
+  });
 }
 
 function undo(slug) {
@@ -302,7 +317,7 @@ function setValue(slug, mode, name, value) {
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
-  snapshot(slug);
+  snapshot(slug).keep();
   fs.writeFileSync(file, edited);
 }
 
@@ -546,7 +561,7 @@ async function themeRoute(req, res, url) {
       setValue(slug, mode, body.key, body.value);
     } else {
       if (!['pick', 'drop', 'first'].includes(body.action)) throw new Error('Invalid action');
-      name = snapshot(slug, () => changeWallpaper(slug, mode, body.action, body.name));
+      name = snapshot(slug, () => changeWallpaper(slug, mode, body.action, body.name)).keep();
     }
     broadcastList();
     sendJson(res, 200, { ok: true, name });
@@ -594,8 +609,22 @@ await startStudio({
   prepareTurn(slug) {
     const dir = isContainedDir(THEMES_DIR, slug);
     if (!dir) return { error: `No theme called ${slug}` };
-    snapshot(slug);
     return { dir };
+  },
+  beginEdit(slug) {
+    const dir = isContainedDir(THEMES_DIR, slug);
+    if (!dir) throw new Error(`No theme called ${slug}`);
+    const before = fileRevisions(dir);
+    const pending = snapshot(slug);
+    // A failed turn can still have made an edit. An empty one must not evict a real step.
+    return () => {
+      let changed = true;
+      try {
+        changed = isContainedDir(THEMES_DIR, slug) && !isDeepStrictEqual(before, fileRevisions(dir));
+      } catch {}
+      if (changed) pending.keep();
+      else pending.discard();
+    };
   },
   buildPrompt: buildThemePrompt,
   undo,
