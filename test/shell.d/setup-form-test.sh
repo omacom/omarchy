@@ -42,6 +42,12 @@ cat >"$tmp_dir/timedatectl" <<'EOF'
 printf '%s\n' UTC Europe/Copenhagen America/Chicago Asia/Shanghai Europe/Warsaw
 EOF
 
+# Use a fixed group database while exercising the form's real lookup.
+cat >"$tmp_dir/getent" <<'EOF'
+#!/bin/bash
+[[ $# == 2 && $1 == "group" && " ${CONFLICT_GROUPS:-} " == *" $2 "* ]]
+EOF
+
 # Calls one prompt bare under `set -euo pipefail` — the shape that makes the
 # status capture load-bearing. A cancelled prompt is a failing assignment, so a
 # regression to a plain `status=$?` kills the shell before the function can
@@ -85,7 +91,7 @@ printf 'hostname=%s\n' "${hostname:-}"
 printf 'timezone=%s\n' "${timezone:-}"
 EOF
 
-chmod +x "$tmp_dir/gum" "$tmp_dir/curl" "$tmp_dir/timedatectl" "$tmp_dir/driver"
+chmod +x "$tmp_dir/gum" "$tmp_dir/curl" "$tmp_dir/timedatectl" "$tmp_dir/getent" "$tmp_dir/driver"
 export PATH="$tmp_dir:$PATH"
 export GUM_DIR="$tmp_dir" GUM_SCRIPT="$tmp_dir/script" GUM_ARGS="$tmp_dir/args" GUM_COUNT="$tmp_dir/count"
 export NOTICES="$tmp_dir/notices" MARKER="$tmp_dir/marker"
@@ -205,14 +211,20 @@ pass "keyboard prompt propagates Esc and Ctrl+C without dying under set -e"
 
 # Username
 
-TAKEN_USERS=dhh run_prompt omarchy_prompt_username "0:Not A Username" "0:root" "0:cups-browsed" "0:dhh" "0:david"
+TAKEN_USERS=dhh CONFLICT_GROUPS=audio run_prompt omarchy_prompt_username "0:Not A Username" "0:root" "0:cups-browsed" "0:docker" "0:locate" "0:i2c" "0:seat" "0:dhh" "0:audio" "0:david"
 assert_status 0 "username prompt accepts a valid name"
 [[ $(field username) == "david" ]] || fail "username prompt keeps re-asking until the name is valid"
-assert_notices "username prompt explains each rejection" "Username must be alphanumeric with no spaces
-Username is reserved for system
-Username is reserved for system
-That username already exists on this machine"
-pass "username prompt rejects malformed, reserved, and taken names"
+reserved_notice=$(omarchy_form_text setupForm.usernameReserved)
+assert_notices "username prompt explains each rejection" "$(omarchy_form_text setupForm.usernameInvalid)
+$reserved_notice
+$reserved_notice
+$reserved_notice
+$reserved_notice
+$reserved_notice
+$reserved_notice
+$(omarchy_form_text setupForm.usernameTaken)
+$(omarchy_form_text setupForm.usernameGroupConflict)"
+pass "username prompt rejects malformed, reserved, taken, and group-colliding names"
 
 run_prompt omarchy_prompt_username "1:"
 assert_status "$OMARCHY_FORM_BACK" "username prompt reports Esc as back"
