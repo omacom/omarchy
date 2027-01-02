@@ -118,13 +118,29 @@ rm -f "$test_tmp/cards"
 # The menu's removals say how they went once, and nothing when dismissed.
 export OMARCHY_PACMAN_ROOT="$test_tmp/pacman-root"
 db="$OMARCHY_PACMAN_ROOT/var/lib/pacman/local"
-mkdir -p "$db"/{app,dep,kept}-1.0-1
+mkdir -p "$db"/{app,dep,kept,base}-1.0-1
+# Zero-size metapackages can omit the size field entirely.
+printf '%%NAME%%\nbase\n\n%%VERSION%%\n1.0-1\n' >"$db/base-1.0-1/desc"
 printf '%%SIZE%%\n440000000\n\n' >"$db/app-1.0-1/desc"
 printf '%%SIZE%%\n10000000\n\n' >"$db/dep-1.0-1/desc"
 printf '%%SIZE%%\n2000000000\n\n' >"$db/kept-1.0-1/desc"
 remove_app "My App" rm -r "$db/app-1.0-1" "$db/dep-1.0-1"
 [[ $(<"$test_tmp/cards") == *"remove.done My App --body-text remove.returned 450 MB" ]] || fail "a removal says how much space it returned" "$(<"$test_tmp/cards")"
 pass "a removal says how much space it returned"
+rm "$test_tmp/cards"
+# An unreadable database or incomplete metadata is not evidence that all
+# remaining packages were removed.
+remove_app App mv "$db" "$db.offline"
+[[ $(<"$test_tmp/cards") == *"remove.done App" ]] || fail "a lost database must not count as freed space" "$(<"$test_tmp/cards")"
+mv "$db.offline" "$db"
+: >"$test_tmp/cards"
+remove_app App mv "$db/kept-1.0-1/desc" "$db/kept-1.0-1/desc.old"
+[[ $(<"$test_tmp/cards") == *"remove.done App" ]] || fail "a missing package record must not count as freed space" "$(<"$test_tmp/cards")"
+mv "$db/kept-1.0-1/desc.old" "$db/kept-1.0-1/desc"
+: >"$test_tmp/cards"
+remove_app App truncate -s 0 "$db/kept-1.0-1/desc"
+[[ $(<"$test_tmp/cards") == *"remove.done App" ]] || fail "an incomplete package record must not count as freed space" "$(<"$test_tmp/cards")"
+pass "removal omits size estimates from incomplete pacman snapshots"
 rm "$test_tmp/cards"
 rm -r "$db/kept-1.0-1"
 remove_app "My App" true

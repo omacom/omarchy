@@ -14,10 +14,24 @@ shift
 
 # What every installed package takes up, from pacman's own records.
 installed_size() {
-  awk '/^%SIZE%$/ { getline; size += $0 } END { printf "%.0f", size }' "${OMARCHY_PACMAN_ROOT:-}"/var/lib/pacman/local/*/desc 2>/dev/null
+  # Globbing */desc would silently skip a package whose record went missing.
+  local packages=("${OMARCHY_PACMAN_ROOT:-}"/var/lib/pacman/local/*/)
+  awk '
+    FNR == 1 { files++; seen = 0 }
+    next_size {
+      if (FNR == 1 || $0 !~ /^[0-9]+$/ || seen++) exit 1
+      size += $0
+      next_size = 0
+    }
+    /^%SIZE%$/ { next_size = 1 }
+    END {
+      if (next_size || files != ARGC - 1) exit 1
+      printf "%.0f", size
+    }
+  ' "${packages[@]/%/desc}" 2>/dev/null
 }
 
-size_before=$(installed_size)
+size_before=$(installed_size) || size_before=""
 
 # This is the one notification, so a web app's removal doesn't send its own.
 export OMARCHY_SUDO=omarchy-sudo-prompt
@@ -28,8 +42,10 @@ if (( status == 0 )); then
   # The dependencies that went along count too. A web app has no package, so there is no size to give.
   body=()
   urgency=low
-  size_after=$(installed_size)
-  returned=$(( ${size_before:-0} - ${size_after:-0} ))
+  returned=0
+  if [[ -n $size_before ]] && size_after=$(installed_size); then
+    returned=$((size_before - size_after))
+  fi
   if (( returned >= 100000 )); then
     read -r value unit < <(LC_ALL=C awk -v size="$returned" 'BEGIN {
       unit = size >= 1e9 ? "GB" : "MB"
