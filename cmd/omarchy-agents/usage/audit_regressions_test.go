@@ -303,6 +303,59 @@ func TestQwenPersistentIndexPreservesUndatedMtimeAndTailResumes(t *testing.T) {
 	}
 }
 
+func TestVibeCatalogRoutesCachedSessions(t *testing.T) {
+	home := filepath.Join(setupIsolatedHome(t), ".vibe")
+	write := func(name, data string) {
+		t.Helper()
+		path := filepath.Join(home, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, model := range []string{"mistral-5-0-flash", "flash", "shared", "foreign"} {
+		dir := "logs/session/unified/" + model + "/"
+		write(dir+"CURRENT", `{"generation":"g1"}`)
+		write(dir+"meta.json", `{"config":{"active_model":"`+model+`"}}`)
+		write(dir+"generations/g1/manifest.json", "{}")
+		write(dir+"generations/g1/runtime-state.json", "{}")
+		write(dir+"generations/g1/projection-state.json", `{"snapshot":{"session":{"createdAt":1700000000,"tokenUsage":{"inputTokens":42000}}}}`)
+	}
+	if rec := collectVibe(CollectOptions{}); rec["hasLocalStats"] != false {
+		t.Fatalf("unknown models counted before the catalog arrived: %v", rec["modelUsage"])
+	}
+	write("model_catalog_cache.json", `{"account":{"payload":{"models":[
+		{"id":"mistral-5-0-flash","label":"Flash","provider":null,"aliases":["flash","shared"]},
+		{"id":"second","label":"Second","provider":"mistral","aliases":["shared"]},
+		{"id":"foreign","label":"Foreign","provider":"other"}]}}}`)
+	usage := mapToModelUsage(collectVibe(CollectOptions{})["modelUsage"])
+	if len(usage) != 2 || usage["mistral-5-0-flash"]["inputTokens"] != 42000 || usage["flash"]["inputTokens"] != 42000 {
+		t.Fatalf("expected only the catalog ID and its unique alias, got %v", usage)
+	}
+	write("config.toml", `[models.custom]
+alias = "flash"
+name = "my-local-model"
+provider = "llamacpp"
+[models.other]
+name = "shared"
+provider = "llamacpp"
+`)
+	usage = mapToModelUsage(collectVibe(CollectOptions{})["modelUsage"])
+	local := mapToModelUsage(collectLocal(CollectOptions{})["modelUsage"])
+	if usage["flash"] != nil || local["flash"]["inputTokens"] != 42000 || local["shared"]["inputTokens"] != 42000 {
+		t.Fatalf("expected the configured alias and name fallback under Local, got Vibe %v, Local %v", usage, local)
+	}
+	write("config.toml", "[models.mistral-5-0-flash]\nprovider = \"llamacpp\"\n")
+	if rec := collectVibe(CollectOptions{}); rec["hasLocalStats"] != false {
+		t.Fatalf("Vibe counted a local override: %v", rec["modelUsage"])
+	}
+	if rec := collectLocal(CollectOptions{}); Number(rec["totalSessions"]) != 2 {
+		t.Fatalf("local override missed catalog sessions: %v", rec["modelUsage"])
+	}
+}
+
 func TestVibeIndexDeepEqualAndEACCES(t *testing.T) {
 	// Uncomparable JSON id (slice) must not panic in vibeApplyProjectionOp.
 	entries := []map[string]any{{"id": []any{1, 2}, "v": "old"}}

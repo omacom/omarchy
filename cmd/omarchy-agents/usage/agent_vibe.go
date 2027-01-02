@@ -3,6 +3,7 @@ package usage
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"io"
 	"io/fs"
@@ -32,11 +33,6 @@ var (
 	vibeDefaultBases  = map[string]string{
 		"mistral":  "https://api.mistral.ai/v1",
 		"llamacpp": "http://127.0.0.1:8080/v1",
-	}
-	vibeDefaultModel = map[string]any{
-		"alias":    vibeDefaultModelAlias,
-		"name":     "mistral-vibe-cli-latest",
-		"provider": "mistral",
 	}
 )
 
@@ -132,10 +128,9 @@ func vibeModelLabel(raw any) (string, bool) {
 	return s, true
 }
 
-func vibeResolveModel(config map[string]any) map[string]any {
-	var entries []map[string]any
-	switch m := config["models"].(type) {
-	case map[string]any:
+func vibeModelAliases(models any) (byAlias map[string]map[string]any, first map[string]any) {
+	entries := sliceOfMaps(models)
+	if m, ok := models.(map[string]any); ok {
 		keys := make([]string, 0, len(m))
 		for k := range m {
 			keys = append(keys, k)
@@ -146,29 +141,23 @@ func vibeResolveModel(config map[string]any) map[string]any {
 				entries = append(entries, em)
 			}
 		}
-	case []any:
-		entries = sliceOfMaps(m)
-	case []map[string]any:
-		entries = m
-	default:
-		return nil
 	}
-	byAlias := map[string]map[string]any{}
-	var first map[string]any
+	byAlias = map[string]map[string]any{}
 	for _, entry := range entries {
-		alias := Str(entry["alias"])
-		if alias == "" {
-			alias = Str(entry["name"])
+		alias := cmp.Or(Str(entry["alias"]), Str(entry["name"]))
+		if alias == "" || byAlias[alias] != nil {
+			continue
 		}
-		if alias != "" {
-			if _, ok := byAlias[alias]; !ok {
-				byAlias[alias] = entry
-				if first == nil {
-					first = entry
-				}
-			}
+		byAlias[alias] = entry
+		if first == nil {
+			first = entry
 		}
 	}
+	return byAlias, first
+}
+
+func vibeResolveModel(config map[string]any) map[string]any {
+	byAlias, first := vibeModelAliases(config["models"])
 	for _, key := range []any{config["active_model"], config["routed_default_model"], vibeDefaultModelAlias} {
 		if a, ok := key.(string); ok {
 			if m, exists := byAlias[a]; exists {
@@ -399,48 +388,54 @@ func vibeUnifiedState(sessionDir string) (map[string]any, []map[string]any, map[
 	return envelope, entries, metadata, nil
 }
 
-func vibeUnifiedModel(alias any, config map[string]any) (string, string, bool) {
-	var models []any
-	switch m := config["models"].(type) {
-	case map[string]any:
-		keys := make([]string, 0, len(m))
-		for k := range m {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			models = append(models, m[k])
-		}
-	case []any:
-		models = append(models, m...)
+func vibeUnifiedRoutes() (active string, owners map[string]string, signature string) {
+	cfg := vibeConfig()
+	providers := cfg["providers"]
+	owners = map[string]string{
+		vibeDefaultModelAlias: vibeProviderOwner("mistral", providers, "mistral-vibe-cli-latest"),
 	}
-	models = append(models, vibeDefaultModel)
-	if a, ok := alias.(string); ok && a != "" {
-		known := map[string]bool{}
-		for _, raw := range models {
-			if em, ok := raw.(map[string]any); ok {
-				k := Str(em["alias"])
-				if k == "" {
-					k = Str(em["name"])
+	aliases := map[string]string{}
+	for _, entry := range ReadJSON(filepath.Join(vibeHome(), "model_catalog_cache.json")) {
+		payload := Obj(Obj(entry)["payload"])
+		for _, model := range sliceOfMaps(payload["models"]) {
+			id, _ := model["id"].(string)
+			if strings.TrimSpace(id) == "" || (model["provider"] != nil && model["provider"] != "mistral") {
+				continue
+			}
+			owners[id] = vibeProviderOwner("mistral", providers, id)
+			for _, alias := range stringSlice(model["aliases"]) {
+				if previous, ok := aliases[alias]; ok && previous != id {
+					aliases[alias] = ""
+				} else {
+					aliases[alias] = id
 				}
-				known[k] = true
 			}
-		}
-		if !known[a] {
-			label, ok := vibeModelLabel(a)
-			if !ok {
-				return "", "", false
-			}
-			return label, "", true
 		}
 	}
-	return vibeSessionModel(map[string]any{
-		"config": map[string]any{
-			"active_model": alias,
-			"models":       models,
-			"providers":    config["providers"],
-		},
-	})
+
+	// A configured model owns its name even when the catalog lists it as an alias.
+	configure := func(alias string, model map[string]any) {
+		if provider := Str(model["provider"]); alias != "" && provider != "" {
+			owners[alias] = vibeProviderOwner(provider, providers, cmp.Or(Str(model["name"]), alias))
+		}
+	}
+	for key, model := range Obj(cfg["models"]) {
+		configure(key, Obj(model))
+	}
+	configured, _ := vibeModelAliases(cfg["models"])
+	for alias, model := range configured {
+		configure(alias, model)
+	}
+	for alias, id := range aliases {
+		if _, taken := owners[alias]; !taken && id != "" && strings.TrimSpace(alias) != "" {
+			owners[alias] = owners[id]
+		}
+	}
+
+	// Both the scan and the session index must notice when a catalog supplies a missing route.
+	active = cmp.Or(Str(cfg["active_model"]), vibeDefaultModelAlias)
+	b, _ := json.Marshal([]any{active, owners})
+	return active, owners, sha256Hex16(string(b))
 }
 
 type vibeHarnessSnapshot struct {
@@ -455,9 +450,8 @@ func VibeScanSources() []string {
 }
 
 func VibeHarnessMatch() map[string]any {
-	cfg := vibeConfig()
-	b, _ := json.Marshal([]any{cfg["active_model"], cfg["models"], cfg["providers"]})
-	return map[string]any{"vibeRoutes": sha256Hex16(string(b))}
+	_, _, signature := vibeUnifiedRoutes()
+	return map[string]any{"vibeRoutes": signature}
 }
 
 type vibeFileSig struct {
@@ -485,6 +479,7 @@ type vibeIndexRow struct {
 }
 
 type vibeIndexEntry struct {
+	Routes   string         `json:"routes,omitempty"`
 	Sig      []vibeFileSig  `json:"sig,omitempty"`
 	Journals []vibeNamedSig `json:"j,omitempty"`
 	Row      *vibeIndexRow  `json:"row,omitempty"`
@@ -715,7 +710,7 @@ func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
 	}
 
 	// Unified Harness sessions
-	cfg := vibeConfig()
+	active, owners, routeKey := vibeUnifiedRoutes()
 	configPath := filepath.Join(vibeHome(), "config.toml")
 	unifiedDir := filepath.Join(saveDir, "unified")
 	if dirExists(unifiedDir) {
@@ -742,7 +737,7 @@ func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
 				if !sig[0].Exists {
 					continue
 				}
-				if held, ok := prevIndex[key]; ok && vibeEntryMatches(held, sig, journals) {
+				if held, ok := prevIndex[key]; ok && held.Routes == routeKey && vibeEntryMatches(held, sig, journals) {
 					currIndex[key] = held
 					appendRow(held.Row)
 					continue
@@ -763,15 +758,9 @@ func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
 					snap.complete = false
 					continue
 				}
-				alias := Obj(meta["config"])["active_model"]
-				if Str(alias) == "" {
-					alias = metadata["active_model"]
-				}
-				if Str(alias) == "" {
-					alias = cfg["active_model"]
-				}
+				alias := cmp.Or(Str(Obj(meta["config"])["active_model"]), Str(metadata["active_model"]), active)
 				var row *vibeIndexRow
-				if model, billed, ok := vibeUnifiedModel(alias, cfg); ok {
+				if model, ok := vibeModelLabel(alias); ok {
 					session := Obj(envelope["session"])
 					started, sOK := vibeEpochSeconds(meta["start_time"])
 					if !sOK {
@@ -804,12 +793,12 @@ func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
 							row = &vibeIndexRow{
 								Started: started, Model: model,
 								InputTokens: in - cached, OutputTokens: out, CacheRead: cached,
-								Prompts: prompts, Session: filepath.Join(filepath.Dir(sessDir), ownerSess), Owner: billed,
+								Prompts: prompts, Session: filepath.Join(filepath.Dir(sessDir), ownerSess), Owner: owners[alias],
 							}
 						}
 					}
 				}
-				currIndex[key] = vibeIndexEntry{Sig: sig, Journals: journals, Row: row}
+				currIndex[key] = vibeIndexEntry{Sig: sig, Journals: journals, Routes: routeKey, Row: row}
 				indexDirty = true
 				appendRow(row)
 			}
