@@ -433,10 +433,23 @@ assert_bash_equal "$(omarchy-i18n battery.lowBody 12)" "$da_battery" "omarchy-i1
 plural_root=$work/plural-root
 mkdir -p "$plural_root/default/i18n/en" "$plural_root/default/i18n/ru" "$plural_root/default/i18n/fa"
 cp "$ROOT/default/i18n/plural.jq" "$ROOT/default/i18n/locales.json" "$plural_root/default/i18n/"
-printf '{"files.count": {"one": "%%1 file", "other": "%%1 files"}, "power.rate": "%%1 W"}\n' >"$plural_root/default/i18n/en/cli.json"
+cat >"$plural_root/default/i18n/en/cli.json" <<'JSON'
+{
+  "files.count": {
+    "one": "%1 file",
+    "other": "%1 files"
+  },
+  "power.rate": "%1 W",
+  "test.label": "English"
+}
+JSON
 printf '{"files.count": {"one": "%%1 файл", "few": "%%1 файла", "many": "%%1 файлов", "other": "%%1 файла"}, "power.rate": "%%1 Вт"}\n' >"$plural_root/default/i18n/ru/cli.json"
 printf '{}\n' >"$plural_root/default/i18n/fa/cli.json"
 plural() { echo "$1" >"$work/plural-language"; OMARCHY_PATH=$plural_root OMARCHY_LANGUAGE_FILE=$work/plural-language omarchy-i18n "${@:2}"; }
+assert_bash_equal "$(plural en other)" "other" "nested plural forms are not top-level keys"
+mkdir -p "$plural_root/default/i18n/da"
+printf '{\n  "test.label" : "Dansk"\n}\n' >"$plural_root/default/i18n/da/cli.json"
+assert_bash_equal "$(plural da test.label)" "Dansk" "whitespace before a colon does not select the English fallback"
 assert_bash_equal "$(plural en --count 1 files.count 1)" "1 file" "omarchy-i18n --count picks the English singular"
 assert_bash_equal "$(plural en --count 3 files.count 3)" "3 files" "omarchy-i18n --count picks the English plural"
 assert_bash_equal "$(plural ru --count 21 files.count 21) / $(plural ru --count 22 files.count 22) / $(plural ru --count 25 files.count 25)" "21 файл / 22 файла / 25 файлов" "omarchy-i18n --count follows Russian plural rules"
@@ -445,7 +458,8 @@ assert_bash_equal "$(plural ru power.rate 13.1)" "13,1 Вт" "a number argument 
 assert_bash_equal "$(plural fa --count 2 files.count 13.5)" "۱۳٫۵ files" "a number argument takes the language's digits, with the English entry as fallback"
 assert_bash_equal "$(plural ru power.rate 10.0.0.1)" "10.0.0.1 Вт" "an argument that is not a plain number passes through"
 assert_bash_equal "$(plural ru --number 13.1) $(plural fa --number 13.5)" "13,1 ۱۳٫۵" "omarchy-i18n --number writes one number in the language"
-assert_bash_equal "$(plural en power.rate --foo) | $(plural en power.rate -n)" "--foo W | -n W" "an argument that starts with a dash is text, not a jq option"
+# Force plural selection through jq even when the catalog fits the fast path.
+assert_bash_equal "$(plural en --count 1 files.count --foo) | $(plural en --count 2 files.count -n)" "--foo file | -n files" "an argument that starts with a dash is text, not a jq option"
 if plural en --count many files.count 2>/dev/null; then
   fail "omarchy-i18n rejects a non-numeric count"
 else
