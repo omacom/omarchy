@@ -288,7 +288,7 @@ copy_shell() {
   local polkit="$1/plugins/polkit"
 
   cp -a "$ROOT/shell" "$1"
-  sed -i 's/^  PolkitAgent {$/  UnregisteredAgent {/' "$polkit/PolkitAgent.qml"
+  sed -i 's/^\( *\)PolkitAgent {$/\1UnregisteredAgent {/' "$polkit/PolkitAgent.qml"
   ! grep -rnE --include='*.qml' '\bPolkitAgent[[:space:]]*\{' "$1" >&2 || fail "a test shell has no polkit agent of its own"
   cat >"$polkit/UnregisteredAgent.qml" <<'QML'
 import QtQuick

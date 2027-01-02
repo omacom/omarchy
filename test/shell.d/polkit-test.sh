@@ -209,7 +209,7 @@ const extractFn = (name, source = agentSource) => {
   if (!m) throw new Error('missing function ' + name)
   return m[0]
 }
-const activeHandler = agentSource.match(/onIsActiveChanged:\s*\{([\s\S]*?)\n    \}/)[1]
+const activeHandler = agentSource.match(/^( *)onIsActiveChanged:\s*\{([\s\S]*?)\n\1\}/m)[2]
 const rejectedHandler = agentSource.match(/onRejected:\s*\{([\s\S]*?)\n    \}/)[1]
 const failedBody = agentSource.match(/function onAuthenticationFailed\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 const succeededBody = agentSource.match(/function onAuthenticationSucceeded\(\)\s*\{([\s\S]*?)\n    \}/)[0]
@@ -506,4 +506,20 @@ pass "polkit still recognizes the agent behind a multi-line pkexec command"
 require_quickshell "Polkit cancellation lifecycle"
 (
   run_qml_fixture polkit-authentication-gate "Polkit gate cancels active and newly arriving locked requests"
+)
+
+(
+  # Keep the fixture off the real system bus. Quickshell logs each attempt
+  # that reached the listener, even when registration cannot succeed.
+  qml_fixture_scratch
+  DBUS_SYSTEM_BUS_ADDRESS="unix:path=$QML_FIXTURE_TMP/no-system-bus" \
+    run_qml_fixture polkit-agent-recovery "Polkit retries while another agent holds the listener" Ui Commons
+  for _ in {1..150}; do
+    if sed -n '/Releasing polkit holder/,$p' "$QML_FIXTURE_LOG" | grep -Fq 'failed to register listener on path "/org/omarchy/PolkitAgent"'; then
+      pass "Polkit retries registration after a competing listener outlasts five retries"
+      exit 0
+    fi
+    sleep 0.1
+  done
+  fail "Polkit retries registration after listener release" "$(cat "$QML_FIXTURE_LOG")"
 )

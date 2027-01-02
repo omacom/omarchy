@@ -71,7 +71,12 @@ Item {
   // Drives waiting their turn, as { device, label }: one card at a time.
   property var driveQueue: []
 
-  readonly property bool dialogVisible: (polkitAgent.isActive && !authenticationBlocked && !dismissed) || driveDevice !== ""
+  readonly property var polkitAgent: agentLoader.item
+  property int registerAttempts: 0
+  property int registerRetryInterval: 3500
+  property int recoveryWatchInterval: 30000
+
+  readonly property bool dialogVisible: (polkitAgent && polkitAgent.isActive && !authenticationBlocked && !dismissed) || driveDevice !== ""
 
   onSubmittedChanged: if (submitted) hideCancel()
 
@@ -151,7 +156,7 @@ Item {
   }
 
   function syncFromFlow() {
-    var flow = polkitAgent.flow
+    var flow = polkitAgent ? polkitAgent.flow : null
     if (!flow || authenticationBlocked || driveDevice !== "") return
 
     currentMessage = String(flow.message || "")
@@ -171,7 +176,7 @@ Item {
   }
 
   function nextDrive() {
-    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    if (driveDevice !== "" || (polkitAgent && polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
     var next = driveQueue[0]
     driveQueue = driveQueue.slice(1)
     beginDrive(next.device, next.label)
@@ -286,7 +291,7 @@ Item {
       return
     }
     if (rejectBlockedRequest()) return
-    var flow = polkitAgent.flow
+    var flow = polkitAgent ? polkitAgent.flow : null
     if (!flow || !flow.isResponseRequired) return
     submitted = true
     errorFlash = false
@@ -296,10 +301,10 @@ Item {
   }
 
   function cancelRequest() {
-    var flow = polkitAgent.flow
+    var flow = polkitAgent ? polkitAgent.flow : null
     var hadDrive = driveDevice !== ""
     driveDevice = ""
-    if (!hadDrive && polkitAgent.isActive) dismissed = true
+    if (!hadDrive && polkitAgent && polkitAgent.isActive) dismissed = true
     resetSnapshot()
     if (!hadDrive && flow) flow.cancelAuthenticationRequest()
     nextDrive()
@@ -311,7 +316,7 @@ Item {
 
   AuthenticationGate {
     id: authenticationGate
-    flow: polkitAgent.flow
+    flow: polkitAgent ? polkitAgent.flow : null
     onRejected: {
       root.expected = null
       root.dismissPolkit()
@@ -395,34 +400,62 @@ Item {
     onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
   }
 
-  PolkitAgent {
-    id: polkitAgent
-    path: "/org/omarchy/PolkitAgent"
+  Loader {
+    id: agentLoader
+    sourceComponent: Component {
+      PolkitAgent {
+        path: "/org/omarchy/PolkitAgent"
 
-    onAuthenticationRequestStarted: root.beginFlow()
-    onIsActiveChanged: {
-      if (isActive) root.syncFromFlow()
-      else {
-        root.dismissed = false
-        if (root.driveDevice === "") {
-          root.resetSnapshot()
-          root.nextDrive()
+        onAuthenticationRequestStarted: root.beginFlow()
+        onIsActiveChanged: {
+          if (isActive) root.syncFromFlow()
+          else {
+            root.dismissed = false
+            if (root.driveDevice === "") {
+              root.resetSnapshot()
+              root.nextDrive()
+            }
+          }
+        }
+        onIsRegisteredChanged: {
+          if (isRegistered) {
+            root.registerAttempts = 0
+            console.log("omarchy polkit agent registered")
+          } else {
+            console.warn("omarchy polkit agent is not registered; another agent may be running")
+          }
         }
       }
     }
-    onIsRegisteredChanged: {
-      if (isRegistered) console.log("omarchy polkit agent registered")
-      else console.warn("omarchy polkit agent is not registered; another agent may be running")
+  }
+
+  // A refused registration can stay false without a signal. After five quick
+  // retries keep watching for a competing listener that exits much later.
+  Timer {
+    running: !!root.polkitAgent && !root.polkitAgent.isRegistered
+    interval: root.registerAttempts < 5 ? root.registerRetryInterval : root.recoveryWatchInterval
+    repeat: true
+    onTriggered: {
+      root.registerAttempts++
+      agentLoader.active = false
+      agentReloadTimer.start()
     }
   }
 
+  // Loader defers deletion. Quickshell keeps its one listener until then.
+  Timer {
+    id: agentReloadTimer
+    interval: 50
+    onTriggered: agentLoader.active = true
+  }
+
   Connections {
-    target: polkitAgent.flow
+    target: authenticationGate.flow
     enabled: !root.authenticationBlocked && root.driveDevice === ""
 
     function onIsResponseRequiredChanged() {
       root.syncFromFlow()
-      if (!polkitAgent.flow || !polkitAgent.flow.isResponseRequired) passwordInput.text = ""
+      if (!target || !target.isResponseRequired) passwordInput.text = ""
       Qt.callLater(root.refocus)
     }
 
