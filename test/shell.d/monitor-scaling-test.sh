@@ -390,6 +390,24 @@ hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
 hl.config({ misc = { vrr = 0 } })
 LUA
 cp "$monitor_lua" "$test_tmp/old-monitors.lua"
+ln -s /usr/bin/false "$stub_bin/cp"
+if run_upgrade; then fail "monitors upgrade stops if the backup fails"; fi
+rm "$stub_bin/cp"
+cmp -s "$monitor_lua" "$test_tmp/old-monitors.lua" || fail "a failed backup leaves monitors.lua untouched"
+pass "monitors upgrade needs a successful backup"
+
+cat >"$stub_bin/cat" <<'SH'
+#!/bin/bash
+[[ $1 != "$OMARCHY_PATH/config/hypr/monitors.lua" ]] || exit 1
+exec /usr/bin/cat "$@"
+SH
+chmod +x "$stub_bin/cat"
+if run_upgrade; then fail "monitors upgrade stops if the template cannot be copied"; fi
+rm "$stub_bin/cat"
+cmp -s "$monitor_lua" "$test_tmp/old-monitors.lua" || fail "a failed template copy leaves monitors.lua untouched"
+pass "monitors upgrade needs a complete template"
+old_monitor_lua <"$test_tmp/old-monitors.lua"
+
 run_upgrade
 head -n "$(wc -l <"$template")" "$monitor_lua" | cmp -s - "$template" || fail "monitors upgrade puts the new template on top" "$(<"$monitor_lua")"
 expected='hl.monitor({ output = "DP-1", mode = "5120x2880@60", position = "0x0", scale = 2 })

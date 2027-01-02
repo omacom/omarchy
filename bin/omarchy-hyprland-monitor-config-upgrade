@@ -120,6 +120,8 @@ done
 
 (( changed )) || exit 0
 
+# Publish the upgrade only if the backup and every part of the rewrite succeed.
+set -eo pipefail
 backup="$target.bak.$(date +%s)"
 cp -p "$target" "$backup"
 
@@ -128,12 +130,14 @@ cp -p "$target" "$backup"
 # below the template as it was, with the blank lines dropped lines left behind
 # squeezed together.
 tmp=$(mktemp "$target.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
 {
   cat "$template"
-  if printf '%s\n' "${kept[@]}" | grep -q '[^[:space:]]'; then
+  if [[ ${kept[*]} == *[![:space:]]* ]]; then
     printf '\n-- Kept from your earlier monitors.lua, which is saved as %s.\n' "${backup##*/}"
     printf '%s\n' "${kept[@]}" | cat -s | sed -e '/[^[:space:]]/,$!d'
   fi
 } >"$tmp"
 chmod --reference="$target" "$tmp"
 mv "$tmp" "$target"
+trap - EXIT
