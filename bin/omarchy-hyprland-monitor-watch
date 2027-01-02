@@ -48,6 +48,20 @@ reap_children() {
   done
 }
 
+# Reap finished fire-and-forget jobs (clamshell retries, modeless recovery, backstop
+# syncs) without blocking on the ones still running. The event loops never wait for
+# these jobs, so before this every finished job stayed <defunct> under the watch
+# PID until exit — one zombie per monitor event, accumulating for days.
+reap_finished_jobs() {
+  local pid stat state
+  for pid in $(jobs -p 2>/dev/null); do
+    stat=$(cat "/proc/$pid/stat" 2>/dev/null) || continue
+    stat=${stat##*) }
+    state=${stat%% *}
+    [[ $state == Z ]] && wait "$pid" 2>/dev/null || true
+  done
+}
+
 sync_clamshell() {
   (
     flock -n 9 || exit 1
@@ -164,6 +178,7 @@ watch_logind_events() {
 
       rc=0
       IFS= read -t "$remaining" -r -u "$logind_fd" line || rc=$?
+      reap_finished_jobs
 
       if (( rc == 0 )); then
         case "$line" in
@@ -302,6 +317,7 @@ sync_logind_watch
 recover_modeless
 
 while true; do
+  reap_finished_jobs
   rc=0
   if (( logind_watch_recheck )); then
     read_monotonic_seconds
@@ -313,7 +329,10 @@ while true; do
     fi
     read -t "$remaining" -r -u "$socket_fd" event || rc=$?
   else
-    read -r -u "$socket_fd" event || rc=$?
+    # Bounded read so the loop wakes periodically and reap_finished_jobs runs
+    # even while no event arrives; a blocking read here parked a finished job
+    # as a zombie under the watch PID until the next event (observed 08/12).
+    read -t "$BACKSTOP_SECONDS" -r -u "$socket_fd" event || rc=$?
   fi
 
   if (( rc > 128 )); then
