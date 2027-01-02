@@ -43,7 +43,7 @@ hl.on("hyprland.start", function()
   -- before the user opens affected apps; with nothing queued this returns
   -- immediately. Defer background daemons and browser prewarm so omarchy-shell
   -- brings up the desktop without competing for CPU and I/O, and prewarm still
-  -- starts after next-boot.
+  -- starts after next-boot (skipping itself on <14G RAM via ConditionMemory).
   if o.cloud() then
     hl.exec_cmd("omarchy-provision-next-boot")
   else

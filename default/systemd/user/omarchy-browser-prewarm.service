@@ -5,9 +5,10 @@ Description=Keep the default browser running hidden so it opens instantly
 After=graphical-session.target
 PartOf=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
-# The browser settles near 380 MB, which 8 GB can spare: that reports 5.6-7.6
-# GiB as graphics takes up to 2 GB of it, where 4 GB reports under 4 GiB.
-ConditionMemory=>=5G
+# After extended desktop use the prewarmed browser and its helpers can retain
+# ~1.5 GiB of RAM, zram swap, and GPU memory even with no windows open, so only
+# opt in 16 GB+ machines (which report >=14 GiB after firmware/iGPU reserve).
+ConditionMemory=>=14G
 
 [Service]
 Type=exec
