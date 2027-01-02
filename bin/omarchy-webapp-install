@@ -104,14 +104,24 @@ require_http_url() {
 
 fetch_site_icon() {
   local site_url="$1" dest="$2"
-  local origin page icon_url
+  local origin page icon_url href link size best=0
   origin=$(sed -E 's|^(https?://[^/]+).*|\1|' <<<"$site_url")
 
   # Prefer the site's own high-res icon (apple-touch-icon is typically 180px+),
   # then the well-known path, then Google's favicon service as a last resort.
   page=$(curl -fsSL --max-time 5 "$site_url" 2>/dev/null | head -c 100000 | tr '\n' ' ')
-  icon_url=$(grep -oiE "<link[^>]*rel=[\"'][^\"']*apple-touch-icon[^\"']*[\"'][^>]*>" <<<"$page" |
-    grep -oiE "href=[\"'][^\"']+" | head -1 | sed -E "s/^href=[\"']//")
+  # A site with several sizes often lists the smallest first, so take the largest.
+  # One that names no size counts as 60px, the first iPhone's.
+  while IFS= read -r link; do
+    href=$(grep -oiE "href=[\"'][^\"']+" <<<"$link" | head -1 | sed -E "s/^href=[\"']//")
+    [[ -n $href ]] || continue
+    size=60
+    [[ ${link,,} =~ sizes=[\"\']([0-9]+)x ]] && size=$((10#${BASH_REMATCH[1]}))
+    if (( size > best )); then
+      best=$size
+      icon_url=$href
+    fi
+  done < <(grep -oiE "<link[^>]*rel=[\"'][^\"']*apple-touch-icon[^\"']*[\"'][^>]*>" <<<"$page")
 
   case $icon_url in
   http://* | https://*) ;;

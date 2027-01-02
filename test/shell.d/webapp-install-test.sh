@@ -168,6 +168,25 @@ grep -Fq 'must be http or https' "$tmpdir/err" ||
 [[ ! -e $(desktop_for Evil) ]] || fail "interactive webapp install writes no desktop file"
 pass "interactive webapp install refuses a bad URL before fetching it"
 
+cat >"$stubs/curl" <<'CURL'
+#!/bin/bash
+if [[ $* == *" -o "* ]]; then
+  echo "${!#}" >>"$CURL_LOG"
+  exit 1
+fi
+cat <<'HTML'
+<link rel="apple-touch-icon" sizes="57x57" href="/57.png">
+<link rel="apple-touch-icon" href="/plain.png"><link href="/256.png" sizes="256X256" rel="apple-touch-icon">
+<link rel="apple-touch-icon" sizes="120x120" href="/120.png"><link rel="apple-touch-icon" sizes="512x512" href="">
+HTML
+CURL
+: >"$tmpdir/curl-log"
+CURL_LOG="$tmpdir/curl-log" PATH="$stubs:$PATH" HOME="$home" \
+  "$ROOT/bin/omarchy-webapp-install" "Sizes" "https://example.com" "" >/dev/null 2>&1 || true
+[[ $(head -1 "$tmpdir/curl-log") == "https://example.com/256.png" ]] ||
+  fail "webapp install takes the largest icon a site offers" "$(cat "$tmpdir/curl-log")"
+pass "webapp install takes the largest icon a site offers"
+
 check_help() {
   local cmd=$1 flag=$2
   shift 2
