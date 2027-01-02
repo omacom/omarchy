@@ -1175,7 +1175,7 @@ Panel {
           }
         }
         // Give NetworkManager's own connectionFailed signal a short head start
-        // so specific reasons (Wrong password, reprompt) win over a generic fallback.
+        // so a specific reason and any reprompt win over a generic fallback.
         wifiActionFailDelay.failedSsid = ssid
         wifiActionFailDelay.failedReason = errText.indexOf("Secrets were required") >= 0
           ? root.connectionFailReasons.NoSecrets
