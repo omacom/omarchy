@@ -447,6 +447,15 @@ OMARCHY_LIMINE_ETC_DROPIN_DIR="$quiet_limine_dropin" OMARCHY_LIMINE_DEFAULT="$te
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
   fail "missing Limine publication went unnoticed after a verbose override"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+# Limine sorts drop-in filenames in byte order (B before a), regardless of locale collation.
+locale_limine_dropin="$test_tmp/limine-locale.d"
+mkdir -p "$locale_limine_dropin"
+printf 'QUIET_MODE=no\n' >"$locale_limine_dropin/B-vendor.conf"
+printf 'QUIET_MODE=yes\n' >"$locale_limine_dropin/a-local.conf"
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+LC_ALL=en_US.UTF-8 OMARCHY_LIMINE_ETC_DROPIN_DIR="$locale_limine_dropin" OMARCHY_LIMINE_DEFAULT="$test_tmp/nonexistent-limine" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "locale collation sorted Limine drop-ins differently from Limine ConfigReader" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
 # On Limine, when linux-lts publishes cleanly and only linux fails, Limine's
 # generic summary lines must preserve the scoped linux failure without adding *.
 printf '%s\n' \

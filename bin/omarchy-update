@@ -462,7 +462,12 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     if (( !boot_verify_skipped )); then
       rm -f "$user_boot_unverified" 2>/dev/null || true
       if [[ $boot_unverified_stamp != "missing" ]]; then
-        sync_shared_boot_unverified clear "$boot_unverified_stamp" || boot_marker_clear_failed=1
+        if ! sync_shared_boot_unverified clear "$boot_unverified_stamp"; then
+          current_boot_unverified_stamp=$(stat -c '%y:%i' -- "$system_boot_unverified" 2>/dev/null || echo "missing")
+          if [[ $current_boot_unverified_stamp == "$boot_unverified_stamp" ]]; then
+            boot_marker_clear_failed=1
+          fi
+        fi
       fi
     fi
   else

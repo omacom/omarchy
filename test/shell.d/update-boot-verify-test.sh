@@ -257,9 +257,11 @@ run_update aarch64-apple "$tmp/unverified"
 ! reboot_offered || fail "apple: a failed verification offers no reboot"
 grep -q '^step:omarchy-update-stay-awake stop' "$SUDO_TEST_LOG" ||
   fail "apple: after a failed verification Stay Awake is released" "$(cat "$SUDO_TEST_LOG")"
-grep -q 'the boot files do not match' "$tmp/err" && grep -q 'The update is not finished' "$tmp/err" ||
+grep -q 'the boot files do not match' "$tmp/err" &&
+  grep -qF -- "$("$SUDO_TEST_ROOT/bin/omarchy-i18n" update.bootUnverified "omarchy update")" "$tmp/err" ||
   fail "apple: a failed verification says why, and that the update is not finished" "$(cat "$tmp/err")"
-! grep -q 'Something went wrong during the update' "$tmp/out" "$tmp/err" || fail "apple: a failed verification is not reported as a crash"
+! grep -qF -- "$("$SUDO_TEST_ROOT/bin/omarchy-i18n" update.failed)" "$tmp/out" "$tmp/err" ||
+  fail "apple: a failed verification is not reported as a crash"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified" "$XDG_STATE_HOME/omarchy/boot-unverified"
 pass "apple: a failed verification fails the update, explained, with no reboot offered"
 
@@ -267,7 +269,8 @@ pass "apple: a failed verification fails the update, explained, with no reboot o
 # boot files were not verified and finishes, asking for no root.
 run_update aarch64-apple "$tmp/none"
 (( status == 0 )) && reboot_offered || fail "apple without the boot package: the update finishes and offers the reboot" "status $status: $(cat "$tmp/err")"
-grep -q 'update-verify on aarch64-apple needs omarchy-mac-boot' "$tmp/err" && grep -q 'The boot files were not verified' "$tmp/err" ||
+grep -q 'update-verify on aarch64-apple needs omarchy-mac-boot' "$tmp/err" &&
+  grep -qF -- "$("$SUDO_TEST_ROOT/bin/omarchy-i18n" update.bootNotVerified)" "$tmp/err" ||
   fail "apple without the boot package: the update says the boot files were not verified" "$(cat "$tmp/err")"
 ! grep -q 'omarchy-lifecycle-dispatch' "$SUDO_TEST_LOG" || fail "apple without the boot package: nothing asks for root"
 pass "apple: without the boot package the update warns that the boot files were not verified"
@@ -423,3 +426,24 @@ rm -rf "$tmp/ro-system"
 (( status == 0 )) && ! reboot_offered && ! grep -qx 'fail=boot' "$events_file" && grep -qx 'done' "$events_file" ||
   fail "apple: unwritable shared boot-unverified marker falsely reported verification failure" "status=$status events=$(cat "$events_file") err=$(cat "$tmp/err")"
 pass "apple: passing boot verification with an unclearable shared marker blocks reboot without reporting fail=boot"
+
+# If another admin replaces the shared boot-unverified marker while verification
+# runs and clearing subsequently fails (e.g. cancelled sudo renewal), the update
+# must still fail closed with fail=boot and exit 1 instead of exiting 0.
+mkdir -p "$tmp/ro-replaced/.boot-unverified.lock" "$tmp/passing-replace/usr/lib/omarchy/mac-boot"
+: >"$tmp/ro-replaced/boot-unverified"
+cat >"$tmp/passing-replace/usr/lib/omarchy/mac-boot/update-verify" <<STUB
+#!/bin/bash
+tmp_marker=\$(mktemp "$tmp/ro-replaced/.boot-unverified.XXXXXX")
+mv -f "\$tmp_marker" "$tmp/ro-replaced/boot-unverified"
+echo update-verify >"$tmp/boot-ran"
+STUB
+chmod 755 "$tmp/passing-replace/usr/lib/omarchy/mac-boot/update-verify"
+chmod -R go-w "$tmp/passing-replace"
+events_file="$tmp/clear-replaced.events"
+: >"$events_file"
+OMARCHY_SYSTEM_STATE_DIR="$tmp/ro-replaced" OMARCHY_UPDATE_EVENTS_FILE="$events_file" run_update aarch64-apple "$tmp/passing-replace"
+rm -rf "$tmp/ro-replaced" "$tmp/passing-replace"
+(( status == 1 )) && ! reboot_offered && grep -qx 'fail=boot' "$events_file" && ! grep -qx 'done' "$events_file" ||
+  fail "apple: unclearable replaced boot-unverified marker exited 0 instead of failing closed" "status=$status events=$(cat "$events_file") err=$(cat "$tmp/err")"
+pass "apple: a newer concurrent shared boot-unverified marker still fails closed when clearing fails"
