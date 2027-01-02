@@ -2,8 +2,89 @@
 
 # omarchy:summary=Prompt for sudo once and keep the credential alive in the background.
 # omarchy:requires-sudo=true
+# omarchy:hidden=true
 
-sudo -v
-while true; do sudo -n true; sleep 60; done 2>/dev/null &
+_omarchy_sudo_keepalive_debug() {
+  if [[ ${OMARCHY_DEBUG:-} == "1" ]]; then
+    printf 'omarchy-sudo-keepalive: %s\n' "$*" >&2
+  fi
+}
+
+_omarchy_sudo_keepalive_parse_exit_trap() {
+  local trap_line
+  trap_line=$(trap -p EXIT)
+  _OMARCHY_SUDO_KEEPALIVE_PARSED_TRAP=""
+  [[ -n $trap_line ]] || return 0
+
+  # `trap -p EXIT` outputs: trap -- '<command>' EXIT
+  eval "set -- $trap_line"
+  if [[ ${1:-} == "trap" && ${2:-} == "--" ]]; then
+    _OMARCHY_SUDO_KEEPALIVE_PARSED_TRAP="${3:-}"
+  fi
+}
+
+_omarchy_sudo_keepalive_stop_pid() {
+  local pid="${1:-}"
+  [[ -n $pid ]] || return 0
+
+  if kill -0 "$pid" 2>/dev/null; then
+    _omarchy_sudo_keepalive_debug "stopping keepalive process (pid=$pid)"
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  else
+    _omarchy_sudo_keepalive_debug "keepalive process already exited (pid=$pid)"
+  fi
+}
+
+_omarchy_sudo_keepalive_cleanup() {
+  local exit_status=$?
+  local pid="${SUDO_KEEPALIVE_PID:-}"
+
+  SUDO_KEEPALIVE_PID=""
+
+  _omarchy_sudo_keepalive_stop_pid "$pid"
+
+  if [[ -n ${_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP:-} ]]; then
+    _omarchy_sudo_keepalive_debug "running chained EXIT trap"
+  fi
+
+  return "$exit_status"
+}
+
+if ! sudo -v; then
+  _omarchy_sudo_keepalive_debug "sudo -v failed; keepalive not started"
+  return 1 2>/dev/null || exit 1
+fi
+
+if [[ -n ${SUDO_KEEPALIVE_PID:-} ]]; then
+  _omarchy_sudo_keepalive_debug "replacing existing keepalive process (pid=$SUDO_KEEPALIVE_PID)"
+  _omarchy_sudo_keepalive_stop_pid "$SUDO_KEEPALIVE_PID"
+  SUDO_KEEPALIVE_PID=""
+fi
+
+_omarchy_sudo_keepalive_parse_exit_trap
+if [[ $_OMARCHY_SUDO_KEEPALIVE_PARSED_TRAP != *"_omarchy_sudo_keepalive_cleanup"* ]]; then
+  _OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP="$_OMARCHY_SUDO_KEEPALIVE_PARSED_TRAP"
+  if [[ -n $_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP ]]; then
+    _omarchy_sudo_keepalive_debug "chaining existing EXIT trap"
+  fi
+fi
+unset _OMARCHY_SUDO_KEEPALIVE_PARSED_TRAP
+
+(
+  trap 'kill "${_omarchy_sudo_keepalive_sleep_pid:-}" 2>/dev/null; exit 0' TERM INT
+  while true; do
+    sudo -n true || exit 0
+    sleep "${OMARCHY_SUDO_KEEPALIVE_INTERVAL:-60}" &
+    _omarchy_sudo_keepalive_sleep_pid=$!
+    wait "$_omarchy_sudo_keepalive_sleep_pid" || exit 0
+  done
+) 2>/dev/null &
 SUDO_KEEPALIVE_PID=$!
-trap "kill $SUDO_KEEPALIVE_PID 2>/dev/null" EXIT
+_omarchy_sudo_keepalive_debug "started keepalive process (pid=$SUDO_KEEPALIVE_PID)"
+
+if [[ -n ${_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP:-} ]]; then
+  trap 'if _omarchy_sudo_keepalive_cleanup; then eval "${_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP:-}"; else eval "${_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP:-}"; fi' EXIT
+else
+  trap '_omarchy_sudo_keepalive_cleanup' EXIT
+fi
