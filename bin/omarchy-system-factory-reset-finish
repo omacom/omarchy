@@ -101,6 +101,9 @@ scrub_legacy_degraded_state() {
   # Fresh machine identity from the next boot on.
   systemd-id128 new >/etc/machine-id 2>/dev/null || :>/etc/machine-id
 
+  # This boot already loaded the seller's hostname. ssh-keygen reads the live name.
+  echo omarchy | tee /etc/hostname >/proc/sys/kernel/hostname || abort "could not reset the hostname"
+
   # The kept root still carries its accumulated snapper snapshots (nested under
   # /.snapshots); a factory clone loses them with the old root.
   local snapshot
