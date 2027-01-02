@@ -148,7 +148,9 @@ echo 'options applespi iso_layout=1' | sudo tee /etc/modprobe.d/applespi-iso.con
 sudo omarchy-boot-rebuild
 ```
 
-Then reboot. This also applies at the disk password prompt, so if your disk password uses one of these two keys, it moves to the other one. To go back, delete the file and rebuild again.
+Then reboot. This also applies at the disk password prompt, so if your disk password uses one of these two keys, it moves to the other one.
+
+To undo the swap, run `sudo rm /etc/modprobe.d/applespi-iso.conf`, run `sudo omarchy-boot-rebuild` again, then reboot.
 
 ### The FaceTime HD camera
 
