@@ -1715,10 +1715,11 @@ Panel {
   // Prepaid agents report a credit ledger instead of rate-limit windows: the
   // record's balance object carries remaining, funded, and spent amounts.
 
-  // A prepaid account runs low the way a subscription window fills up: the
-  // last 10% of the funded credits lights the same alarm.
+  // Only a known fund can warn at 10%. Other balances warn at zero.
   function balanceAlarming(b) {
-    return !!b && b.funded > 0 && b.remaining / b.funded <= 0.1
+    if (!b) return false
+    if (b.funded > 0) return b.remaining / b.funded <= 0.1
+    return b.remaining <= 0
   }
 
   function currencyPrefix(currency) {

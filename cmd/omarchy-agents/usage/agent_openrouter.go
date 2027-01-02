@@ -289,8 +289,8 @@ func openrouterCreditsBalance(credits map[string]any) (map[string]any, *openrout
 	}
 	return map[string]any{
 		"remaining": round6(math.Max(0, totalCredits-totalUsage)),
-		"funded":    round6(totalCredits),
-		"spent":     round6(math.Max(0, totalUsage)),
+		"funded":    0.0,
+		"spent":     0.0,
 		"currency":  "USD",
 		"estimated": false,
 	}, nil
@@ -449,11 +449,10 @@ func collectOpenRouter(opts CollectOptions) map[string]any {
 	if meter := parts["key"]; meter != nil {
 		limits = OpenLimits(meter["limits"])
 	}
-	var balance map[string]any
-	if cr := parts["credits"]; cr != nil {
-		if b, ok := cr["balance"].(map[string]any); ok {
-			balance = b
-		}
+	balance, _ := parts["credits"]["balance"].(map[string]any)
+	if balance != nil {
+		// Older caches used lifetime purchases and usage as the current fund.
+		balance["funded"], balance["spent"] = 0.0, 0.0
 	}
 	var fetchedAt int64
 	for _, p := range parts {
@@ -489,11 +488,15 @@ func collectOpenRouter(opts CollectOptions) map[string]any {
 	} else if e, ok := errs["credits"]; ok && parts["credits"] == nil {
 		usageStatus = "Balance unavailable"
 		authHelp = e.Error()
-	} else if len(errs) > 0 {
-		if e, ok := errs["key"]; ok {
+	} else {
+		if remaining, ok := strictFloat(balance["remaining"]); ok && remaining <= 0 {
+			usageStatus = "Out of credits"
+			authHelp = "OpenRouter has no credits left. Top up at openrouter.ai/credits."
+		}
+		if e := errs["key"]; e != nil {
 			authHelp = e.Error()
-		} else {
-			authHelp = errs["credits"].Error()
+		} else if credErr != nil {
+			authHelp = credErr.Error()
 		}
 	}
 

@@ -199,6 +199,85 @@ func TestClaudeMultiAccountLimitsAndLock(t *testing.T) {
 	}
 }
 
+func TestOpenRouterBalance(t *testing.T) {
+	setupIsolatedHome(t)
+	t.Setenv("OPENROUTER_API_KEY", "test-key")
+	t.Setenv("OPENROUTER_MANAGEMENT_KEY", "")
+	bought, used := 100.0, 95.0
+	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/api/v1/key":
+			return jsonResponse(200, `{"data":{"limit":10,"limit_remaining":0.5,"limit_reset":"monthly"}}`), nil
+		case "/api/v1/activity":
+			return jsonResponse(200, `{"data":[]}`), nil
+		case "/api/v1/credits":
+			return jsonResponse(200, map[string]any{"data": map[string]any{"total_credits": bought, "total_usage": used}}), nil
+		default:
+			return jsonResponse(404, ""), nil
+		}
+	})
+
+	check := func(remaining float64, status string) map[string]any {
+		t.Helper()
+		rec := collectOpenRouter(CollectOptions{Force: true})
+		b := Obj(rec["balance"])
+		if b["remaining"] != remaining || b["funded"] != 0.0 || b["spent"] != 0.0 || b["currency"] != "USD" || b["estimated"] != false || rec["usageStatusText"] != status {
+			t.Fatalf("unexpected balance or status: %#v %q", b, rec["usageStatusText"])
+		}
+		if status == "" && rec["authHelpText"] != "" || status != "" && !strings.Contains(Str(rec["authHelpText"]), "openrouter.ai/credits") {
+			t.Fatalf("unexpected balance help: %q", rec["authHelpText"])
+		}
+		return rec
+	}
+	rec := check(5, "")
+	if limits := sliceOfMaps(rec["limits"]); len(limits) != 1 || limits[0]["title"] != "Monthly key limit" || limits[0]["percent"] != 0.95 {
+		t.Fatalf("key limit lost: %#v", limits)
+	}
+	used = 100
+	check(0, "Out of credits")
+	used = 101.25
+	check(0, "Out of credits")
+	bought, used = 0, 0
+	if rec := collectOpenRouter(CollectOptions{Force: true}); rec["balance"] != nil || rec["usageStatusText"] != "" {
+		t.Fatalf("an account without purchases has a balance or warning: %#v", rec["balance"])
+	}
+	t.Setenv("OPENROUTER_API_KEY", "")
+	t.Setenv("OPENROUTER_MANAGEMENT_KEY", "test-manager")
+	bought, used = 250, 240
+	check(10, "")
+}
+
+func TestOpenRouterKeptBalance(t *testing.T) {
+	setupIsolatedHome(t)
+	t.Setenv("OPENROUTER_API_KEY", "test-key")
+	t.Setenv("OPENROUTER_MANAGEMENT_KEY", "")
+	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/api/v1/key" {
+			return jsonResponse(200, `{"data":{"limit":null}}`), nil
+		}
+		return jsonResponse(500, ""), nil
+	})
+	cache, err := NewLimitsCache("openrouter", "credits", "test-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		remaining float64
+		force     bool
+		status    string
+	}{{5, false, ""}, {5, true, ""}, {0, true, "Out of credits"}} {
+		cache.Save(nil, false, map[string]any{"balance": map[string]any{"remaining": tc.remaining, "funded": 100, "spent": 100 - tc.remaining}})
+		rec := collectOpenRouter(CollectOptions{Force: tc.force})
+		b := Obj(rec["balance"])
+		if b["remaining"] != tc.remaining || b["funded"] != 0.0 || b["spent"] != 0.0 || rec["limitsStale"] != tc.force || rec["usageStatusText"] != tc.status {
+			t.Fatalf("kept balance: %#v stale=%v status=%q", b, rec["limitsStale"], rec["usageStatusText"])
+		}
+		if tc.force && !strings.Contains(Str(rec["authHelpText"]), "500") {
+			t.Fatalf("lost the refresh error: %q", rec["authHelpText"])
+		}
+	}
+}
+
 func TestOpenRouterDeepSeekMiniMaxZaiHTTP(t *testing.T) {
 	home := setupIsolatedHome(t)
 	t.Setenv("OPENROUTER_API_KEY", "sk-or-test")
