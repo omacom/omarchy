@@ -1,0 +1,84 @@
+#!/bin/bash
+
+# omarchy:summary=Enable or disable early Thunderbolt module loading in the initramfs
+# omarchy:args=<enable|disable>
+# omarchy:examples=omarchy-setup-early-thunderbolt disable
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+action=${1:-}
+# The packaged drop-in comes back with every omarchy-settings upgrade, so the
+# opt-out is a later drop-in of its own that takes the module out again.
+opt_out="${OMARCHY_THUNDERBOLT_OPT_OUT_CONF:-/etc/mkinitcpio.conf.d/zz-no-early-thunderbolt.conf}"
+
+usage() {
+  echo "Usage: omarchy-setup-early-thunderbolt <enable|disable>" >&2
+  echo >&2
+  echo "enable  — load thunderbolt in the initramfs (default Omarchy behavior)." >&2
+  echo "disable — omit it so firmware-provided dock USB can survive until LUKS." >&2
+}
+
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+rebuild_boot() {
+  # GRUB and Apple Silicon before Limine opt-in report none, and
+  # omarchy-boot-rebuild then exits 0 without writing a new initramfs.
+  if [[ $(omarchy-boot-backend) == none ]]; then
+    as_root mkinitcpio -P
+  else
+    as_root omarchy-boot-rebuild
+  fi
+}
+
+case "$action" in
+enable)
+  as_root rm -f -- "$opt_out"
+  rebuild_boot
+  echo "Early thunderbolt module enabled"
+  ;;
+disable)
+  # Write to a sibling temp file and rename, so a full disk or a failed write
+  # never leaves a truncated .conf for a concurrent kernel update to load.
+  tmp=""
+  cleanup() {
+    [[ -z $tmp ]] || as_root rm -f -- "$tmp"
+  }
+  trap cleanup EXIT
+  tmp=$(as_root mktemp "${opt_out}.XXXXXX") || exit 1
+  if ! as_root tee "$tmp" >/dev/null <<'CONF'
+# Written by omarchy-setup-early-thunderbolt disable.
+_omarchy_modules=()
+for _omarchy_module in "${MODULES[@]}"; do
+  [[ $_omarchy_module == "thunderbolt" ]] || _omarchy_modules+=("$_omarchy_module")
+done
+MODULES=("${_omarchy_modules[@]}")
+unset _omarchy_modules _omarchy_module
+CONF
+  then
+    exit 1
+  fi
+  as_root chmod 0644 "$tmp"
+  as_root mv -f -- "$tmp" "$opt_out"
+  tmp=""
+  trap - EXIT
+  rebuild_boot
+  echo "Early thunderbolt module disabled ($opt_out)"
+  ;;
+-h | --help | "")
+  usage
+  [[ -n $action ]] || exit 2
+  exit 0
+  ;;
+*)
+  usage
+  echo "omarchy-setup-early-thunderbolt: unknown action '$action'" >&2
+  exit 2
+  ;;
+esac

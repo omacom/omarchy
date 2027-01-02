@@ -10,6 +10,41 @@ function_body() {
   awk -v name="$1" '$0 == name "() {" { inside = 1; next } inside && $0 == "}" { exit } inside' "$upgrade_to_quattro"
 }
 
+
+# Packages from [omarchy] are signed, so the channel rewrite must drop an
+# Optional TrustAll override (migrations/1787589206.sh). Run the real function.
+(
+  channel_tmp=$(mktemp -d)
+  trap 'rm -rf "$channel_tmp"' EXIT
+  cat >"$channel_tmp/pacman.conf" <<'PACMAN'
+[options]
+SigLevel = Required DatabaseOptional
+[omarchy]
+SigLevel = Optional TrustAll
+Server = https://old.example/$arch
+[extra]
+Include = /etc/pacman.d/mirrorlist
+PACMAN
+  body=$(function_body configure_pacman_channel)
+  mkdir -p "$channel_tmp/etc"
+  mv "$channel_tmp/pacman.conf" "$channel_tmp/etc/pacman.conf"
+  eval "rewrite() {
+${body//\/etc\//$channel_tmp/etc/}
+}"
+  as_root() { "$@"; }
+  log() { :; }
+  package_server='https://pkgs.omarchy.org/stable/$arch'
+  channel=stable
+  mirror_server='https://mirror.example/$repo/os/$arch'
+  backup_suffix=test
+  rewrite >/dev/null
+  ! grep -q 'TrustAll' "$channel_tmp/etc/pacman.conf" || fail "channel rewrite must drop Optional TrustAll from [omarchy]"
+  grep -qxF 'Server = https://pkgs.omarchy.org/stable/$arch' "$channel_tmp/etc/pacman.conf" ||
+    fail "channel rewrite sets the Omarchy server"
+  grep -q '^\[extra\]' "$channel_tmp/etc/pacman.conf" || fail "channel rewrite keeps the other repositories"
+)
+pass "Omarchy 4 upgrade channel rewrite drops Optional TrustAll"
+
 root_path_count=$(awk '/^root_path=/{ count++ } END { print count + 0 }' "$upgrade_to_quattro")
 (( root_path_count == 1 )) || fail "Omarchy 4 upgrade defines exactly one root command path"
 grep -Fx 'root_path=/usr/share/omarchy/bin:/usr/local/bin:/usr/bin:/bin' "$upgrade_to_quattro" >/dev/null ||
@@ -155,6 +190,7 @@ pass "Omarchy 4 upgrade recognises exactly the root= pins that hold"
   ((pin_checks == 1)) || fail "kernel cmdline verification pins a machine only once"
 )
 pass "Omarchy 4 upgrade pins root= on machines the transaction moves to limine"
+
 
 # Lazydocker is optional on fresh installs, but a pre-quattro install keeps it.
 lazydocker_body=$(function_body migrate_lazydocker_package)

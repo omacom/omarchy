@@ -573,6 +573,7 @@
   "update.bootUnverified": "The update is not finished: its boot files did not pass verification (see above). Do not reboot until %1 completes.",
   "update.cancelled": "Update cancelled",
   "update.needsFreeSpace": "You need at least %1 GiB free to safely update Omarchy.",
+  "update.lowBootFreeSpace": "Only %1 MiB free on %2. The update continues and prunes old boot images, but the new boot image may not fit.",
   "update.alreadyRunning": "An Omarchy update is already running.",
   "update.pruneCache": "Prune package cache",
   "update.pruneFailed": "Could not prune the package cache.",
