@@ -316,7 +316,7 @@ if [[ $agent == "claude" || $agent == "codex" ]]; then
   exec "${env_cmd[@]}" omarchy-launch-app -- "${app_cmd[@]}" "${url_args[@]}"
 elif [[ $agent == "agy" ]]; then
   agy_running=false
-  old_address=""
+  address=""
   if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
     address=${matches[0]%%$'\t'*}
     win_pid=${matches[0]#*$'\t'}
@@ -334,7 +334,6 @@ elif [[ $agent == "agy" ]]; then
     fi
 
     if [[ $different == "true" ]]; then
-      old_address=$address
       exited=false
       if [[ -n $win_pid ]]; then
         kill -TERM "$win_pid" 2>/dev/null || true
@@ -357,32 +356,25 @@ elif [[ $agent == "agy" ]]; then
       agy_running=true
     fi
   fi
+  app_cmd=(env OMARCHY_AGENT_ACCOUNT="$account_id" OMARCHY_AGENT_ACCOUNT_EMAIL="$account_email"
+    omarchy-launch-app -- gtk-launch "$desktop_id.desktop")
   if [[ -n $prompt_url && $agy_running != "true" ]]; then
-    # Antigravity opens two Hub windows when cold-started with an antigravity://
-    # deep link (one from the LS port-change callback, then the unconditional
-    # initial window). Launch without the URL first, wait for its window to map,
-    # then hand off the prompt via the single-instance handler instead.
-    env OMARCHY_AGENT_ACCOUNT="$account_id" OMARCHY_AGENT_ACCOUNT_EMAIL="$account_email" \
-      omarchy-launch-app -- gtk-launch "$desktop_id.desktop" || exit $?
+    # A deep link at startup opens two Hub windows. Let the first window map
+    # before handing the prompt to Antigravity's single-instance handler.
+    "${app_cmd[@]}" || exit $?
     if hyprctl clients -j >/dev/null 2>&1; then
       for _ in {1..150}; do
-        ready=false
         while IFS=$'\t' read -r win_addr _; do
-          if [[ -n $win_addr && $win_addr != "$old_address" ]]; then
-            ready=true
-            break
+          if [[ -n $win_addr && $win_addr != "$address" ]]; then
+            sleep 0.5
+            break 2
           fi
         done < <(desktop_windows "$desktop_id" "$desktop_file")
-        if [[ $ready == "true" ]]; then
-          sleep 0.5
-          break
-        fi
         sleep 0.1
       done
     fi
   fi
-  exec env OMARCHY_AGENT_ACCOUNT="$account_id" OMARCHY_AGENT_ACCOUNT_EMAIL="$account_email" \
-    omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
+  exec "${app_cmd[@]}" "${url_args[@]}"
 else
   if [[ -z $prompt_url ]] && (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
     focus_window "${matches[0]%%$'\t'*}"
