@@ -12,10 +12,13 @@ BarWidget {
 
   property string version: ""
   property real freeMemory: 0
+  readonly property bool pollingActive: root.visible && !(root.bar && (root.bar.barHidden || root.bar.sessionLocked))
 
   visible: !vertical && version !== ""
   implicitWidth: visible ? label.implicitWidth + Style.space(16) : 0
   implicitHeight: barSize
+
+  onPollingActiveChanged: if (pollingActive && meminfo.loaded) meminfo.reload()
 
   Process {
     running: true
@@ -37,7 +40,7 @@ BarWidget {
   Timer {
     interval: 5000
     repeat: true
-    running: root.visible && !(root.bar && root.bar.barHidden)
+    running: root.pollingActive
     onTriggered: meminfo.reload()
   }
 

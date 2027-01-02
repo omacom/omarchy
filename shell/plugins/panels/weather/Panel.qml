@@ -90,8 +90,11 @@ Panel {
     if (savingLocation) savingLocationQueryStarted = true
     forecastRetries = 0
     dailyForecastRetries = 0
+    forecastRetryTimer.stop()
+    dailyForecastRetryTimer.stop()
     forecastProc.running = false
     dailyForecastProc.running = false
+    if (deferRefreshIfPaused()) return
     Qt.callLater(refresh)
   }
 
@@ -120,6 +123,7 @@ Panel {
   // Click-to-edit state for the location label.
   property bool editingLocation: false
   property bool savingLocation: false
+  readonly property bool savingSpinnerRunning: panel.loadedContent ? panel.loadedContent.savingSpinnerRunning : false
   property bool savingLocationQueryStarted: false
   property var locationSuggestions: []
   property int suggestionIndex: 0
@@ -149,6 +153,92 @@ Panel {
 
   // Auto-refresh interval in minutes; clamped to a sane minimum.
   readonly property int refreshMinutes: Math.max(1, parseInt(setting("refreshMinutes", 15), 10) || 15)
+  readonly property int refreshIntervalMs: refreshMinutes * 60 * 1000
+  property bool startupSettled: false
+  readonly property bool sessionLocked: !!(root.bar && root.bar.sessionLocked)
+  // Stay paused until Loader.onLoaded finishes injecting bar/settings so
+  // initial online/location signals cannot spawn curl during a locked rebuild.
+  readonly property bool refreshPaused: !startupSettled || sessionLocked
+  property double lastScheduledRefreshMs: 0
+  property bool refreshDeferredWhileLocked: false
+  property bool connectivityRefreshPending: false
+  property int resumeIntervalMs: 0
+
+  // Imperative handlers can run before derived QML bindings re-evaluate.
+  function isRefreshPaused() {
+    return !startupSettled || !!(root.bar && root.bar.sessionLocked)
+  }
+
+  function deferRefreshIfPaused() {
+    if (!isRefreshPaused()) return false
+    refreshDeferredWhileLocked = true
+    return true
+  }
+
+  function refreshDue(elapsed) {
+    return refreshDeferredWhileLocked || lastScheduledRefreshMs === 0 || elapsed < 0 || elapsed >= refreshIntervalMs
+  }
+
+  onRefreshIntervalMsChanged: resumeIntervalMs = 0
+
+  onSessionLockedChanged: {
+    if (sessionLocked) {
+      if (forecastRetryTimer.running || dailyForecastRetryTimer.running) refreshDeferredWhileLocked = true
+      forecastRetryTimer.stop()
+      dailyForecastRetryTimer.stop()
+      return
+    }
+    if (!startupSettled) return
+    var elapsed = Date.now() - lastScheduledRefreshMs
+    if (refreshDue(elapsed)) {
+      resumeIntervalMs = 0
+      refreshTimer.restart()
+      runScheduledRefresh()
+    } else {
+      resumeIntervalMs = Math.max(1000, refreshIntervalMs - elapsed)
+      refreshTimer.restart()
+    }
+  }
+
+  function runScheduledRefresh() {
+    if (deferRefreshIfPaused()) return
+    lastScheduledRefreshMs = Date.now()
+    refreshDeferredWhileLocked = false
+    connectivityRefreshPending = false
+    resumeIntervalMs = 0
+    if (root.autoLocation) root.detectLocation()
+    root.refresh()
+  }
+
+  function needsConnectivityRefresh() {
+    if (refreshDue(Date.now() - lastScheduledRefreshMs)) return true
+    if (autoLocation && locationQuery === "") return true
+    if (!report || reportQuery !== locationQuery || !dailyForecastReport) return true
+    return forecastRetries > 0 || dailyForecastRetries > 0
+      || forecastRetryTimer.running || dailyForecastRetryTimer.running
+  }
+
+  function refreshInFlight() {
+    return locationProc.running || forecastProc.running || dailyForecastProc.running
+  }
+
+  function handleConnectivityRestored() {
+    if (!needsConnectivityRefresh()) return
+    if (refreshInFlight()) {
+      connectivityRefreshPending = true
+      return
+    }
+    if (deferRefreshIfPaused()) return
+    resumeIntervalMs = 0
+    refreshTimer.restart()
+    runScheduledRefresh()
+  }
+
+  function checkPendingConnectivityRefresh() {
+    if (!connectivityRefreshPending || refreshInFlight()) return
+    connectivityRefreshPending = false
+    if (online) handleConnectivityRestored()
+  }
 
   readonly property string reportLocation:  configuredLocation || (autoLocation ? detectedLocationState.name : "") || (areaInfo && areaInfo.areaName && areaInfo.areaName[0] ? areaInfo.areaName[0].value : "")
   readonly property string reportTempNum:   current ? displayNumber(useImperial ? current.temp_F : current.temp_C) : ""
@@ -167,11 +257,14 @@ Panel {
   }
 
   function refresh() {
+    if (deferRefreshIfPaused()) return
     // Each full refresh cycle gets a fresh retry budget, so an earlier
     // exhausted round (e.g. waking with the network still down) doesn't
     // starve retries for the rest of the session.
     forecastRetries = 0
     dailyForecastRetries = 0
+    forecastRetryTimer.stop()
+    dailyForecastRetryTimer.stop()
     // Until geo.omarchy.org answers there is nothing to ask for: wait for it
     // rather than have wttr.in look this machine up. Its answer, or its
     // failure, refreshes again.
@@ -184,13 +277,14 @@ Panel {
   }
 
   function detectLocation() {
+    if (deferRefreshIfPaused()) return
     if (locationProc.running) return
     detectingLocation = true
     locationProc.running = true
   }
 
   function refreshDailyForecast(sourceReport) {
-    if (dailyForecastProc.running) return
+    if (dailyForecastProc.running || deferRefreshIfPaused()) return
 
     var lat = parseFloat(String(root.locationState.latitude))
     var lon = parseFloat(String(root.locationState.longitude))
@@ -375,6 +469,7 @@ Panel {
   }
 
   function startForecast() {
+    if (deferRefreshIfPaused()) return
     if (forecastProc.running) return
     forecastRequestQuery = locationQuery
     forecastProc.running = true
@@ -382,6 +477,7 @@ Panel {
 
   Process {
     id: forecastProc
+    onExited: Qt.callLater(root.checkPendingConnectivityRefresh)
     command: ["curl", "-fsS", "--max-time", "10", "https://wttr.in/" + root.forecastRequestQuery + "?format=j1"]
     stdout: StdioCollector {
       waitForEnd: true
@@ -420,6 +516,7 @@ Panel {
   // wttr.in can be slow or flaky, especially for a location it hasn't
   // cached yet. Retry a few times before leaving it to the refresh timer.
   function scheduleForecastRetry() {
+    if (deferRefreshIfPaused()) return
     if (forecastRetries >= 3) return
     forecastRetries++
     forecastRetryTimer.restart()
@@ -435,6 +532,7 @@ Panel {
   // bar icon, so a dropped response (e.g. waking before the network is back)
   // must retry rather than wait out the refresh timer with a stale icon.
   function scheduleDailyForecastRetry() {
+    if (deferRefreshIfPaused()) return
     if (dailyForecastRetries >= 3) return
     dailyForecastRetries++
     dailyForecastRetryTimer.restart()
@@ -448,6 +546,7 @@ Panel {
 
   Process {
     id: dailyForecastProc
+    onExited: Qt.callLater(root.checkPendingConnectivityRefresh)
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -513,6 +612,7 @@ Panel {
   // this network, in weather.json's shape.
   Process {
     id: locationProc
+    onExited: Qt.callLater(root.checkPendingConnectivityRefresh)
     command: ["curl", "-fsS", "--max-time", "4", "https://geo.omarchy.org/"]
     stdout: StdioCollector {
       waitForEnd: true
@@ -531,23 +631,40 @@ Panel {
     }
   }
 
-  // Refetch the moment NetworkManager reports full internet connectivity, so a
-  // slow Wi-Fi join at boot or wake doesn't leave the bar empty until the next
-  // scheduled refresh. Restarting the timer fetches at once (triggeredOnStart)
-  // and counts the next scheduled refresh from there.
+  // Refetch when NetworkManager reports full internet connectivity only if
+  // the last check is missing, failed, or stale, so a Wi-Fi roam or portal
+  // flap doesn't repeat fresh fetches. While locked (or before bar injection
+  // settles), defer a needed refresh until unlock.
   readonly property bool online: Networking.connectivity === NetworkConnectivity.Full
-  onOnlineChanged: if (online) refreshTimer.restart()
+  onOnlineChanged: {
+    if (!online) {
+      connectivityRefreshPending = false
+      return
+    }
+    handleConnectivityRestored()
+  }
 
   Timer {
     id: refreshTimer
-    interval: root.refreshMinutes * 60 * 1000
-    running: true
+    interval: root.resumeIntervalMs > 0 ? root.resumeIntervalMs : root.refreshIntervalMs
+    running: !root.refreshPaused
     repeat: true
-    triggeredOnStart: true
     onTriggered: {
-      if (root.autoLocation) root.detectLocation()
-      root.refresh()
+      var resumedShort = root.resumeIntervalMs > 0
+      root.runScheduledRefresh()
+      if (resumedShort && !root.isRefreshPaused()) refreshTimer.restart()
     }
+  }
+
+  Component.onCompleted: {
+    // Wait a tick so BarWidget's loader finishes injecting bar/settings before
+    // deciding whether the session starts locked.
+    Qt.callLater(function() {
+      if (!root) return
+      root.startupSettled = true
+      if (root.sessionLocked) root.refreshDeferredWhileLocked = true
+      else if (root.lastScheduledRefreshMs === 0) root.runScheduledRefresh()
+    })
   }
 
   ShellIpc {
@@ -577,6 +694,7 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias locationField: locationField
+      readonly property bool savingSpinnerRunning: savingSpinAnimation.running
       implicitHeight: weatherColumn.implicitHeight
       anchors.fill: parent
       blocked: root.editingLocation
@@ -749,6 +867,7 @@ Panel {
             }
 
             Text {
+              id: savingSpinner
               visible: root.savingLocation
               textFormat: Text.PlainText
               anchors.centerIn: locationEditActions
@@ -758,7 +877,9 @@ Panel {
               font.pixelSize: Style.font.bodySmall
 
               RotationAnimator on rotation {
-                running: root.savingLocation && !Style.reduceMotion
+                id: savingSpinAnimation
+                running: root.savingLocation && root.opened && panel.visible && !Style.reduceMotion
+                onRunningChanged: if (!running) savingSpinner.rotation = 0
                 from: 0; to: 360
                 duration: Style.duration(800)
                 loops: Animation.Infinite
