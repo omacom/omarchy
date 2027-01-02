@@ -215,7 +215,10 @@ Item {
 
   function sshTo(peer) {
     if (!canSsh(peer)) return
-    Util.execArgv(["omarchy-launch-terminal", "--", "ssh", "--", peerAddress(peer)])
+    // 255 is ssh's own failure, such as a machine without an SSH server. The
+    // terminal closes with its command, so wait for the reason to be read.
+    var script = 'ssh -- "$1"; code=$?; if (( code == 255 )); then omarchy-show-done $code; fi'
+    Util.execArgv(["omarchy-launch-terminal", "--", "bash", "-c", script, "ssh", peerAddress(peer)])
   }
 
   function refresh(forceAccounts, fullPeers) {
