@@ -1906,7 +1906,9 @@ func (s *Syncer) CmdVerify() error {
 		if err != nil {
 			return err
 		}
-		if installedKver == "" {
+		if len(sbKernels) == 0 {
+			failMsg("No installed kernels found in %s", vroot)
+		} else if installedKver == "" {
 			failMsg("Preferred kernel %s is not installed in %s", preferred, vroot)
 		} else if liveKver != installedKver {
 			failMsg("The boot image for %s is %s, but %s is installed", preferred, liveKver, installedKver)
