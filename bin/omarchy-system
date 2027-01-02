@@ -115,7 +115,6 @@ exit_session() {
 
   local cover_shown=0 cover_pid="" cover_ms="" osd_pid=""
   if [[ $action != "logout" ]]; then
-    omarchy-state clear "re*-required"
     cover_ms=$(omarchy-shell shell showShutdownCover 2>/dev/null || true)
     if [[ $cover_ms =~ ^[0-9]+$ ]]; then
       cover_shown=1
@@ -144,6 +143,7 @@ exit_session() {
   fi
 
   if run_command; then
+    [[ $action == "logout" ]] || omarchy-state clear "re*-required"
     # The unit kills the delayed OSD when this script exits, so stay until the session goes down.
     if [[ -n $osd_pid ]]; then
       wait "$osd_pid"
@@ -181,12 +181,16 @@ elif [[ ${2:-} == "--execute" ]]; then
   fi
 elif [[ -z ${2:-} ]]; then
   confirm_others || exit 1
+  service_args=()
   # SSH doesn't inherit the local desktop's signature. Cloud publishes one
   # too, but has no local seat, so SSH must stay attached for sudo there.
   if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} && $action != "logout" && ! -f $cloud_headless ]]; then
     export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$UID}
     HYPRLAND_INSTANCE_SIGNATURE=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p')
     export HYPRLAND_INSTANCE_SIGNATURE
+    # Return the desktop worker's result to SSH and let sudo use its terminal.
+    service_args+=(--wait)
+    [[ -t 0 ]] && service_args+=(--pty)
   fi
 
   # Without a desktop, stay attached for the sudo prompt and exit status.
@@ -198,7 +202,7 @@ elif [[ -z ${2:-} ]]; then
     omarchy-state clear "re*-required"
   else
     # Survive closing the terminal that requested the session exit.
-    systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s \
+    systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s "${service_args[@]}" \
       --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE --setenv=OMARCHY_PATH \
       "$0" "$action" --execute
   fi

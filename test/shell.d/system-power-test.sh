@@ -18,7 +18,9 @@ cat >"$mock_bin/systemd-run" <<'SH'
 printf 'systemd-run %s\n' "$*" >>"$CALL_LOG"
 [[ ${FAIL_SYSTEMD_RUN:-false} == "true" ]] && exit 1
 forwarded=()
+wait_for_exit=false
 while [[ $1 == --* ]]; do
+  [[ $1 == "--wait" ]] && wait_for_exit=true
   if [[ $1 == --setenv=* ]]; then
     name=${1#--setenv=}
     forwarded+=("$name=${!name}")
@@ -27,6 +29,9 @@ while [[ $1 == --* ]]; do
 done
 # Capture the service command so its exit status is tested separately.
 printf '%q ' /usr/bin/env "${forwarded[@]}" "$@" >"$CALL_LOG.worker"
+if [[ $wait_for_exit == true ]]; then
+  "$@"
+fi
 SH
 
 cat >"$mock_bin/systemd-inhibit" <<'SH'
@@ -341,13 +346,22 @@ for action in reboot shutdown; do
   pass "outside Hyprland, $action runs directly and uses interactive sudo on a TTY"
 done
 
-HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session run_power_command shutdown || fail "SSH finds the active desktop"
-[[ -s $CALL_LOG.worker ]] || fail "SSH shutdown schedules desktop preparation"
-HYPRLAND_INSTANCE_SIGNATURE="" bash "$CALL_LOG.worker" </dev/null || fail "SSH shutdown runs the desktop worker"
+HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session run_power_command shutdown </dev/null || fail "SSH finds the active desktop"
 [[ -f $CALL_LOG.environment ]] || fail "SSH shutdown forwards the desktop signature"
 grep -qx 'timeout 2s omarchy-hyprland-window-close-all --wait' "$CALL_LOG" || fail "SSH shutdown waits for desktop applications"
 grep -q '^systemd-inhibit ' "$CALL_LOG" || fail "SSH shutdown protects the desktop against lid closure"
 pass "SSH shutdown prepares an active desktop before poweroff"
+
+if HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session FAIL_EXIT=true run_power_command reboot </dev/null; then
+  fail "SSH reports a rejected desktop reboot"
+fi
+! grep -q '^omarchy-state clear ' "$CALL_LOG" || fail "rejected desktop reboot keeps the reminder"
+: >"$call_log"
+HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true EXPECT_INTERACTIVE_SUDO=true \
+  script -qec "$ROOT/bin/omarchy-system reboot" /dev/null >/dev/null || fail "SSH desktop reboot can prompt for sudo"
+grep -q '^systemd-run .* --pty ' "$CALL_LOG" || fail "SSH forwards the terminal to the desktop worker"
+grep -qx 'sudo systemctl reboot --no-wall' "$CALL_LOG" || fail "SSH desktop reboot uses interactive sudo"
+pass "SSH waits for desktop power actions and can answer sudo"
 
 run_power_command shutdown || fail "Cloud shutdown schedules its worker"
 touch "$test_tmp/omarchy-cloud-headless"
