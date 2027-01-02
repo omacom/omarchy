@@ -248,6 +248,23 @@ omarchy-dictation-use dictate
 [[ $(cat "$config") == "dictate" ]] || fail "a removed adapter permits recovery"
 pass "switching stops recordings, preserves failed stops, and recovers unavailable providers"
 
+mkdir -p "$test_tmp/bad/omarchy/defaults/dictation"
+if XDG_CONFIG_HOME="$test_tmp/bad" omarchy-dictation-use voxtype 2>"$test_tmp/error"; then
+  fail "saving a backend to a directory returned success"
+fi
+[[ -z $(ls -A "$test_tmp/bad/omarchy/defaults/dictation") ]] || fail "the backend was saved inside a directory"
+pass "the dictation backend must be saved as a file"
+
+: > "$DICTATION_LOG"
+printf '%s\n' '#!/bin/bash' 'exit 1' > "$test_tmp/bin/mktemp"
+chmod +x "$test_tmp/bin/mktemp"
+if omarchy-dictation-use superwhisper 2>"$test_tmp/error"; then
+  fail "switching succeeded without staging the new selection"
+fi
+rm "$test_tmp/bin/mktemp"
+[[ ! -s $DICTATION_LOG ]] || fail "staging failure interrupted the recording"
+pass "a failed write leaves the active dictation backend running"
+
 # Readers may run throughout a switch, but must never observe a truncated file.
 (
   for ((i = 0; i < 200; i++)); do
