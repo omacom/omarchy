@@ -14,7 +14,12 @@ echo "Scanning for TUIs in $APP_DIR..."
 
 tui_desktop_files=()
 while IFS= read -r -d '' file; do
-  if grep -q "Exec=xdg-terminal-exec --app-id=TUI\." "$file" 2>/dev/null; then
+  # Only the main entry identifies the launcher. Ignore comments and extra actions.
+  if awk '
+    /^[[:space:]]*\[/ { main = ($0 ~ /^[[:space:]]*\[Desktop Entry\][[:space:]]*$/) }
+    main && /^Exec=xdg-terminal-exec --app-id=TUI\./ { found = 1 }
+    END { exit !found }
+  ' "$file" 2>/dev/null; then
     tui_desktop_files+=("$file")
   fi
 done < <(find "$APP_DIR" -maxdepth 1 -name "*.desktop" -print0 2>/dev/null)

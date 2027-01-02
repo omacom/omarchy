@@ -186,3 +186,25 @@ for flag in -h --help; do
   [[ ! -e $(desktop_for "$flag") ]] || fail "$flag does not create a launcher"
 done
 pass "webapp and tui install/remove commands print usage for -h and --help"
+
+# A commented launcher or an extra desktop action does not own the main entry.
+bulk="$tmpdir/bulk"
+mkdir -p "$bulk"
+for kind in webapp tui; do
+  exec_line='Exec=omarchy-launch-webapp https://example.com'
+  [[ $kind == tui ]] && exec_line='Exec=xdg-terminal-exec --app-id=TUI.tile -e top'
+  printf '[Desktop Entry]\n#%s\nExec=foot\n' "$exec_line" >"$bulk/comment.desktop"
+  printf '[Desktop Entry]\nExec=foot\n[Desktop Action Extra]\n%s\n' "$exec_line" >"$bulk/action.desktop"
+  printf '[Desktop Entry]\nExec=foot\n  [Desktop Action Extra]\n%s\n' "$exec_line" >"$bulk/indented.desktop"
+  printf '[Desktop Entry]\n%s\n' "$exec_line" >"$bulk/owned.desktop"
+  printf '  [Desktop Entry]\n%s\n' "$exec_line" >"$bulk/padded.desktop"
+  HOME="$home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-$kind-remove-all" "$bulk"
+  [[ -f $bulk/comment.desktop && -f $bulk/action.desktop && -f $bulk/indented.desktop ]] ||
+    fail "$kind bulk removal must keep native launchers"
+  [[ ! -e $bulk/owned.desktop && ! -e $bulk/padded.desktop ]] ||
+    fail "$kind bulk removal must remove matching main entries"
+done
+cp "$ROOT/applications/HEY.desktop" "$ROOT/applications/Zoom.desktop" "$bulk/"
+HOME="$home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-remove-all" "$bulk"
+[[ ! -e $bulk/HEY.desktop && ! -e $bulk/Zoom.desktop ]] || fail "bulk removal skipped shipped web app handlers"
+pass "bulk removal keeps other applications"
