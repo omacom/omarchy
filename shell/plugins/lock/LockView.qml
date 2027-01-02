@@ -244,8 +244,21 @@ Item {
     MouseArea {
       anchors.fill: parent
       hoverEnabled: true
+
+      // A surface arriving under a resting pointer reports a position without motion.
+      // Keep that reference until slow, sub-pixel steps add up to a pixel.
+      property var lastPosition: null
+
+      function pointerMoved(x, y) {
+        var previous = lastPosition
+        if (previous && Math.abs(x - previous.x) < 1 && Math.abs(y - previous.y) < 1) return
+        lastPosition = Qt.point(x, y)
+        if (previous) root.wakeRequested()
+      }
+
+      onExited: lastPosition = null
       onClicked: { root.wakeRequested(); root.forcePasswordFocus() }
-      onPositionChanged: root.wakeRequested()
+      onPositionChanged: pointerMoved(mouseX, mouseY)
     }
 
     // A sibling keeps the shadow outside the password field's content clip.
