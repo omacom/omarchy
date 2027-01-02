@@ -1,5 +1,6 @@
 module qs.Commons
 singleton AudioNodes 1.0 AudioNodes.qml
+singleton BarSizes 1.0 BarSizes.qml
 singleton Border 1.0 Border.qml
 singleton ClockSync 1.0 ClockSync.qml
 singleton Shadow 1.0 Shadow.qml
