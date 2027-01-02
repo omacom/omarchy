@@ -236,6 +236,26 @@ runs_before install_omarchy_quattro_packages verify_kernel_cmdline_root &&
   fail "the upgrade checks root= in the boot entries after writing them" "$steps"
 pass "the upgrade snapshots first and pins root= around the kernel install"
 
+# Omarchy 3 lists [omarchy] last. Arch's build of a package Omarchy patches
+# would then win, and what needs the patched build can't be installed.
+channel_tmp=$pin_root/channel
+mkdir "$channel_tmp"
+printf '%s\n' '[options]' 'Color' '' '[core]' 'Include = /etc/pacman.d/mirrorlist' '' '[omarchy]' 'SigLevel = Optional TrustAll' \
+  'Server = https://old.example/$arch' '' '[custom]' 'Server = https://custom.example' >"$channel_tmp/pacman.conf"
+channel_body=$(function_body configure_pacman_channel)
+bash -euo pipefail -c '
+  log() { :; }
+  as_root() { "$@"; }
+  channel=stable backup_suffix=test mirror_server=mirror package_server="https://new.example/\$arch"
+  eval "configure() { $1
+}"
+  configure
+' bash "${channel_body//\/etc\/pacman/"$channel_tmp/pacman"}"
+[[ $(grep -E '^(\[|Server|Color)' "$channel_tmp/pacman.conf" | paste -sd' ') == \
+  '[options] Color [omarchy] Server = https://new.example/$arch [core] [custom] Server = https://custom.example' ]] ||
+  fail "the upgrade puts the Omarchy repository before Arch's" "$(<"$channel_tmp/pacman.conf")"
+pass "the upgrade puts the Omarchy repository before Arch's and keeps custom ones"
+
 [[ $(run_upgrade_steps 0 1) == *"as_root systemctl reboot"* ]] ||
   fail "the upgrade reboots when --reboot is passed"
 [[ $(run_upgrade_steps 1 1) != *"as_root systemctl reboot"* ]] ||
