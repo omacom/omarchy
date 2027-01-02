@@ -719,13 +719,36 @@ func themeBackgroundStateFile(bgStatePath, theme string) (string, bool) {
 	return filepath.Join(bgStatePath, theme), true
 }
 
+// While an outro or a video's intro plays, the background link names a stand-in
+// still (black, or the video's first frame) and the shell knows the real
+// selection.
+func isStandInBackground(path string) bool {
+	return path == filepath.Join(omarchyPath(), "default/omarchy/black.png") ||
+		strings.HasSuffix(filepath.Dir(path), "/background-transitions/handoffs")
+}
+
+func shellSelectedBackground() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "omarchy-shell", "shell", "selectedBackground")
+	cmd.WaitDelay = 500 * time.Millisecond
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 func rememberCurrentThemeBackground(prevTheme, currentBGLink, bgStatePath string) {
 	stateFile, ok := themeBackgroundStateFile(bgStatePath, prevTheme)
 	if !ok {
 		return
 	}
-	resolved, err := filepath.EvalSymlinks(currentBGLink)
-	if err != nil || !isRegularFile(resolved) {
+	resolved := shellSelectedBackground()
+	if resolved == "" {
+		resolved, _ = filepath.EvalSymlinks(currentBGLink)
+	}
+	if !isRegularFile(resolved) || isStandInBackground(resolved) {
 		return
 	}
 	if err := os.MkdirAll(bgStatePath, 0o755); err != nil {
@@ -769,6 +792,9 @@ func chooseThemeBackground(themeName, prevTheme, themePath, currentThemePath, cu
 
 	if prevTheme == themeName {
 		cur, _ := os.Readlink(currentBGLink)
+		if isStandInBackground(cur) {
+			cur = shellSelectedBackground()
+		}
 		if themePath != currentThemePath && filepath.Dir(cur) == currentThemeBGs {
 			cur = filepath.Join(themePath, "backgrounds", filepath.Base(cur))
 		}

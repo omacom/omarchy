@@ -192,16 +192,21 @@ set_background() {
     /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$1" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || fail "background selection completes" "$(cat "$test_tmp/stderr")"
 }
 set_background "$road"
-grep -Fxq "shell: shell switchBackground $road $clip" "$log" || fail "a background change is handed to the shell with its intro" "$(cat "$log")"
+grep -Fxq "shell: shell switchBackground $road $clip " "$log" || fail "a background change is handed to the shell with its intro" "$(cat "$log")"
 ! grep -q '^shell: -q background set ' "$log" || fail "the shell, not the command, transitions the background"
 TEST_OLD_SHELL=true set_background "$sky"
 [[ $(readlink "$state/background") == "$sky" ]] || fail "without the shell's switch the command repoints the link"
 grep -Fxq "shell: -q background set $sky" "$log" || fail "without the shell's switch the background is set directly"
+mkdir -p "$state/theme/backgrounds/outros"
+printf 'outro\n' >"$state/theme/backgrounds/outros/1-sky.mp4"
+set_background "$road"
+rm -r "$state/theme/backgrounds/outros"
+grep -Fxq "shell: shell switchBackground $road $clip $state/theme/backgrounds/outros/1-sky.mp4" "$log" || fail "a background change hands over the outgoing background's outro" "$(cat "$log")"
 pass "background changes go to the shell, or straight to the link without it"
 
 cp "$sky" "$test_tmp/-sky.webp"
 (cd "$test_tmp" && set_background -sky.webp)
-grep -Fxq "shell: shell switchBackground $test_tmp/-sky.webp " "$log" || fail "the shell receives the resolved path of a dash-prefixed background" "$(cat "$log")"
+grep -Fxq "shell: shell switchBackground $test_tmp/-sky.webp  " "$log" || fail "the shell receives the resolved path of a dash-prefixed background" "$(cat "$log")"
 pass "background set accepts a filename starting with a dash"
 
 # Non-media files and audio-only files are refused before the link is touched
@@ -239,7 +244,7 @@ sleep 0.3
 ! grep -q ' switchBackground ' "$log" || fail "a background change waits for a running theme switch"
 touch "$release"
 wait "$holder" "$change"
-grep -Fxq "shell: shell switchBackground $sky " "$log" || fail "the background change goes ahead once the theme switch is done" "$(cat "$log")"
+grep -Fxq "shell: shell switchBackground $sky  " "$log" || fail "the background change goes ahead once the theme switch is done" "$(cat "$log")"
 pass "background changes take turns with theme switches"
 
 # Cycling moves on from a selection the shell has not linked yet.
@@ -250,7 +255,7 @@ next_background() {
 }
 ln -nsf "$road" "$state/background"
 TEST_SELECTED="$sky" next_background
-grep -Fxq "shell: shell switchBackground $road $clip" "$log" || fail "cycling moves on from the shell's pending selection" "$(cat "$log")"
+grep -Fxq "shell: shell switchBackground $road $clip " "$log" || fail "cycling moves on from the shell's pending selection" "$(cat "$log")"
 TEST_OLD_SHELL=true next_background
 [[ $(readlink "$state/background") == "$sky" ]] || fail "without the shell, cycling moves on from the link"
 pass "background cycling moves on from a selection that is still being applied"
@@ -264,6 +269,31 @@ handed_over "$sky  false" || fail "a theme switch during an intro hands its cove
 ! grep -q '^shell: background themeTransition ' "$log" || fail "no ordinary transition runs under the playing intro"
 ! grep -qE '^owe: intro(-prepare)? ' "$log" || fail "the theme's still without an intro plays none"
 pass "a theme switch to a still without an intro while one plays keeps its cover"
+
+# While an outro plays the link names a black stand-in; the theme left keeps
+# the selection the shell knows instead.
+previous=$(<"$state/theme.name")
+if [[ $previous == "alpha" ]]; then next_theme=beta; else next_theme=alpha; fi
+ln -nsf "$ROOT/default/omarchy/black.png" "$state/background"
+TEST_SELECTED="$road" set_theme "$next_theme"
+[[ $(<"$home/.local/state/omarchy/theme-backgrounds/$previous") == "$road" ]] || fail "a theme switch during an outro remembers the selection, not the black stand-in" "$(<"$home/.local/state/omarchy/theme-backgrounds/$previous")"
+pass "a theme switch during an outro remembers the real selection"
+
+ln -nsf "$ROOT/default/omarchy/black.png" "$state/background"
+TEST_SELECTED="$sky" set_theme "$next_theme"
+[[ $(readlink "$state/background") == "$road" ]] || fail "reselecting the theme during an outro cycles on from the real selection" "$(readlink "$state/background")"
+pass "reselecting the theme during an outro cycles on from the real selection"
+
+current_background() {
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" TEST_LOG="$log" TEST_SELECTED="$sky" \
+    /bin/bash "$ROOT/bin/omarchy-theme-bg-current" "$@"
+}
+ln -nsf "$ROOT/default/omarchy/black.png" "$state/background"
+[[ $(current_background --path) == "$sky" ]] || fail "the current background is the real selection during an outro" "$(current_background --path)"
+[[ $(current_background) == "Sky" ]] || fail "the current background's name is the real selection's during an outro" "$(current_background)"
+ln -nsf "$road" "$state/background"
+[[ $(current_background --path) == "$road" ]] || fail "the current background is the linked one when nothing stands in" "$(current_background --path)"
+pass "the current background names the real selection during an outro"
 
 # The built-in intros ship only in the omarchy-themes-intros package, so a
 # theme staged from a checkout without them takes them from the installed tree.
