@@ -143,6 +143,15 @@ omarchy-update-requires-free-space
 [[ ${1:-} != "-y" ]] || export OMARCHY_UPDATE_UNATTENDED=${OMARCHY_UPDATE_UNATTENDED:-1}
 
 if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
+  # Limine package hooks write to the shared ESP, even from a booted snapshot.
+  managed_loaders=$(omarchy-boot-backend --managed)
+  if grep -qx limine <<<"$managed_loaders"; then
+    root_fstype=$(findmnt -nro FSTYPE --target /)
+    if [[ -z $root_fstype || $root_fstype == overlay ]]; then
+      echo -e "\e[31m$(omarchy-i18n update.limineSnapshot)\e[0m" >&2
+      exit 1
+    fi
+  fi
   authorize_update
 
   # Before the snapshot: the cache is on the snapshotted subvolume, so pruning
@@ -223,7 +232,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
   if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]] ||
-    omarchy-boot-backend --managed 2>/dev/null | grep -qx 'systemd-boot'; then
+    omarchy-boot-backend --managed 2>/dev/null | grep -Eqx 'limine|systemd-boot'; then
     ensure_update_authorization
   fi
   boot_verified=1

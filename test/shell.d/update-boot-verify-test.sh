@@ -18,6 +18,15 @@ rm "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
 for command in omarchy-update-boot omarchy-lifecycle-dispatch omarchy-hw-platform; do
   ln -sfn "$ROOT/bin/$command" "$SUDO_TEST_ROOT/bin/$command"
 done
+cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-rebuild" <<'SH'
+#!/bin/bash
+exit "${TEST_RECOVERY_STATUS:-0}"
+SH
+cat >"$SUDO_TEST_ROOT/bin/findmnt" <<'SH'
+#!/bin/bash
+echo "${TEST_ROOT_FSTYPE:-btrfs}"
+SH
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-boot-rebuild" "$SUDO_TEST_ROOT/bin/findmnt"
 export OMARCHY_UPDATE_LOGGED=1
 
 tmp=$boundary_tmp/boot
@@ -63,10 +72,12 @@ reboot_offered() {
   grep -q '^step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG"
 }
 
-# x86 and plain aarch64 on Limine: the boot check is a no-op, even with a
+# Without managed boot loaders: the boot check is a no-op, even with a
 # failing boot-package entrypoint on disk, and nothing asks for root.
 for platform in x86 aarch64; do
-  run_update "$platform" "$tmp/failing"
+  backend=none
+  run_update "$platform" "$tmp/failing" "$backend"
+  ! grep -q 'sudo omarchy-boot-rebuild' "$SUDO_TEST_LOG" || fail "$platform: no Limine recovery" "$(cat "$SUDO_TEST_LOG")"
   (( status == 0 )) || fail "$platform: an update reports success" "status $status: $(cat "$tmp/err")"
   [[ ! -e $tmp/boot-ran ]] || fail "$platform: no boot-package entrypoint runs" "$(cat "$tmp/boot-ran")"
   ! grep -q 'omarchy-lifecycle-dispatch' "$SUDO_TEST_LOG" || fail "$platform: the boot check asks for no root" "$(cat "$SUDO_TEST_LOG")"
@@ -74,7 +85,34 @@ for platform in x86 aarch64; do
   [[ ! -s $tmp/err ]] || fail "$platform: the boot check prints nothing" "$(cat "$tmp/err")"
   reboot_offered || fail "$platform: the reboot is offered" "$(cat "$SUDO_TEST_LOG")"
 done
-pass "x86 and plain aarch64 Limine updates are unchanged: no boot check runs, nothing asks for root and the reboot is offered"
+pass "machines without managed loaders need no boot check and offer the reboot"
+
+for platform in x86 aarch64; do
+  TEST_RECOVERY_STATUS=1 run_update "$platform" "$tmp/failing"
+  (( status == 1 )) && ! reboot_offered || fail "$platform: failed Limine recovery blocks the reboot" "$(cat "$tmp/err")"
+  recovery=$(at 'sudo omarchy-boot-rebuild --recover-limine') aur=$(at 'step:omarchy-update-aur-pkgs')
+  [[ -n $recovery && -n $aur ]] && (( aur < recovery )) ||
+    fail "$platform: Limine recovery follows the package steps" "$(cat "$SUDO_TEST_LOG")"
+done
+pass "Limine recovery on x86 and ARM runs after packages and must succeed before the reboot offer"
+
+for platform in x86 aarch64; do
+  TEST_ROOT_FSTYPE=overlay run_update "$platform" "$tmp/failing"
+  (( status == 1 )) && ! grep -q 'step:omarchy-update-\(keyring\|system-pkgs\)' "$SUDO_TEST_LOG" && ! reboot_offered ||
+    fail "$platform: a Limine snapshot update stops before package steps or reboot" "$(cat "$SUDO_TEST_LOG")"
+  ! grep -q '^sudo ' "$SUDO_TEST_LOG" || fail "$platform: the snapshot guard runs before authorization" "$(cat "$SUDO_TEST_LOG")"
+  grep -qF -- "$(omarchy-i18n update.limineSnapshot)" "$tmp/err" || fail "the snapshot guard explains how to proceed" "$(cat "$tmp/err")"
+  pass "$platform: Limine snapshot updates stop before touching packages and the shared ESP"
+done
+
+# After promotion the primary loader changes, but the Limine hooks still
+# maintain the fallback on the same EFI partition.
+TEST_ROOT_FSTYPE=overlay SUDO_TEST_BOOT_ACTIVE=systemd-boot run_update x86 "$tmp/none" $'limine\nsystemd-boot'
+(( status == 1 )) && ! reboot_offered && ! grep -qE '^sudo |^step:omarchy-update-(keyring|system-pkgs)' "$SUDO_TEST_LOG" ||
+  fail "a promoted Limine fallback must stop snapshot updates before authorization" "$(cat "$SUDO_TEST_LOG")"
+grep -qF -- "$(omarchy-i18n update.limineSnapshot)" "$tmp/err" ||
+  fail "a snapshot with a Limine fallback explains the stop" "$(cat "$tmp/err")"
+pass "the snapshot guard covers the managed Limine fallback after promotion"
 
 # x86 and plain aarch64 on systemd-boot: omarchy-update-boot verifies the boot
 # images as root after AUR under the update's single authorization, and blocks
@@ -82,7 +120,11 @@ pass "x86 and plain aarch64 Limine updates are unchanged: no boot check runs, no
 cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-sync" <<'STUB'
 #!/bin/bash
 printf 'boot-sync:%s\n' "$*" >>"$SUDO_TEST_LOG"
-if [[ ${SUDO_TEST_BOOT_SYNC_FAIL:-0} == "1" ]]; then
+if [[ ${SUDO_TEST_BOOT_SYNC_FAIL:-0} == "unpublished" ]]; then
+  [[ $1 == "sync" ]] || grep -qx 'boot-sync:sync' "$SUDO_TEST_LOG"
+  exit $?
+fi
+if [[ ${SUDO_TEST_BOOT_SYNC_FAIL:-0} == "1" && $1 == "verify" ]]; then
   echo "The boot image for linux-omarchy is 7.3.10, but 7.4.0 is installed" >&2
   exit 1
 fi
@@ -112,15 +154,23 @@ for platform in x86 aarch64; do
 done
 pass "x86 and plain aarch64 systemd-boot updates verify boot images after AUR and block reboot on failure"
 
-# A machine on a dual-loader systemd-boot trial (omarchy-boot-backend --managed
-# prints limine + systemd-boot) still verifies systemd-boot before rebooting.
-run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 0
-(( status == 0 )) && reboot_offered || fail "x86 dual-loader trial: passing verify offers reboot" "status $status: $(cat "$tmp/err")"
-grep -qx 'sudo omarchy-boot-sync verify' "$SUDO_TEST_LOG" ||
-  fail "x86 dual-loader trial: verify runs via sudo" "$(cat "$SUDO_TEST_LOG")"
-run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 1
-(( status == 1 )) && ! reboot_offered || fail "x86 dual-loader trial: failing verify blocks reboot" "status $status: $(cat "$tmp/err")"
-pass "dual-loader systemd-boot trial verifies boot images before offering a reboot"
+# The promoted phase boots systemd-boot but still maintains Limine as a fallback.
+for active in limine systemd-boot; do
+  SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 0
+  (( status == 0 )) && reboot_offered || fail "$active active: passing verify offers reboot" "status $status: $(cat "$tmp/err")"
+  recovery=$(at 'sudo omarchy-boot-rebuild --recover-limine' || true) verify=$(at 'sudo omarchy-boot-sync verify')
+  [[ -n $recovery && -n $verify ]] && (( recovery < verify )) ||
+    fail "$active active: Limine recovery precedes systemd-boot verification" "$(cat "$SUDO_TEST_LOG")"
+  SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot' unpublished
+  (( status == 0 )) && reboot_offered &&
+    [[ $(grep '^boot-sync:' "$SUDO_TEST_LOG") == $'boot-sync:verify\nboot-sync:sync\nboot-sync:verify' ]] ||
+    fail "$active active: republish an interrupted import and verify again" "$(cat "$SUDO_TEST_LOG")"
+  TEST_RECOVERY_STATUS=1 SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot'
+  (( status == 1 )) && ! reboot_offered || fail "$active active: failed Limine recovery blocks reboot" "$(cat "$tmp/err")"
+  SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 1
+  (( status == 1 )) && ! reboot_offered || fail "$active active: failing verify blocks reboot" "status $status: $(cat "$tmp/err")"
+done
+pass "trial and promoted switches verify both boot loaders before offering a reboot"
 
 # The channel switch logs its full package upgrade before handing off to the updater.
 echo "omarchy-boot-rebuild: pacman install hook failed" >"$boundary_tmp/update.log"
@@ -165,8 +215,23 @@ between = lines[aur + 1:verify]
 assert 'sudo -n true' in between, between
 assert 'sudo true' in between, between
 PY
-ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 pass "x86 systemd-boot reauthorizes before omarchy-boot-sync verify when sudo cache expires during AUR"
+
+for platform in x86 aarch64; do
+  run_update "$platform" "$tmp/failing" limine 0
+  (( status == 0 )) || fail "$platform limine reauth: update failed" "status $status: $(cat "$tmp/err")"
+  python3 - "$SUDO_TEST_LOG" <<'PY' || fail "$platform limine reauth: did not reauthorize before omarchy-boot-rebuild --recover-limine" "$(cat "$SUDO_TEST_LOG")"
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+aur = lines.index('step:omarchy-update-aur-pkgs ')
+verify = lines.index('sudo omarchy-boot-rebuild --recover-limine')
+between = lines[aur + 1:verify]
+assert 'sudo -n true' in between, between
+assert 'sudo true' in between, between
+PY
+  pass "$platform limine reauthorizes before omarchy-boot-rebuild --recover-limine when sudo cache expires during AUR"
+done
+ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 
 # A failing or unexpected boot backend detection fails closed instead of
 # silently skipping verification and offering a reboot.
@@ -181,6 +246,7 @@ pass "failed or unexpected boot backend detection fails verification closed with
 # Apple: verify runs once the last package step, AUR, is done, under the
 # update's one authorization, before the reboot offer.
 run_update aarch64-apple "$tmp/passing"
+! grep -q "sudo omarchy-boot-rebuild" "$SUDO_TEST_LOG" || fail "Apple boot recovery belongs to its platform package"
 (( status == 0 )) || fail "apple: an update whose boot check passes reports success" "status $status: $(cat "$tmp/err")"
 [[ $(cat "$tmp/boot-ran") == "update-verify" ]] || fail "apple: verify runs once" "$(cat "$tmp/boot-ran")"
 aur=$(at 'step:omarchy-update-aur-pkgs') verify=$(at 'sudo omarchy-lifecycle-dispatch update-verify') hook=$(at 'step:omarchy-hook post-update')

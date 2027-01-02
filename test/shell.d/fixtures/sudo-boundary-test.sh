@@ -68,7 +68,9 @@ if [[ ${SUDO_TEST_BOOT_BACKEND_FAIL:-0} == "1" ]]; then
   echo "backend detection failed" >&2
   exit 1
 fi
-echo "${SUDO_TEST_BOOT_BACKEND:-limine}"
+backend=${SUDO_TEST_BOOT_BACKEND:-none}
+[[ ${1:-} == --managed ]] || backend=${SUDO_TEST_BOOT_ACTIVE:-${backend%%$'\n'*}}
+echo "$backend"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-boot-backend"
 

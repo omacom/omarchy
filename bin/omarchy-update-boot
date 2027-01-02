@@ -6,9 +6,8 @@
 
 # Proves that the boot files the package steps left boot the updated system;
 # omarchy update neither finishes nor offers a reboot until this passes.
-# Platforms with a boot package run their update-verify lifecycle operation;
-# systemd-boot machines run omarchy-boot-sync verify; other machines are a
-# no-op.
+# Limine retries interrupted kernel work. Platforms with a boot
+# package run update-verify. Otherwise managed systemd-boot images are verified.
 
 set -e
 
@@ -16,6 +15,7 @@ if (( $# )); then
   echo "Usage: omarchy-update-boot" >&2
   exit 2
 fi
+
 operation=update-verify
 
 # Resolving as the user keeps sudo, and its password prompt, out of updates
@@ -37,15 +37,17 @@ elif (( status != 0 )); then
 elif [[ -n $resolved ]]; then
   sudo omarchy-lifecycle-dispatch "$operation"
 else
-  backends=$(omarchy-boot-backend --managed) || exit "$?"
+  backends=$(omarchy-boot-backend --managed)
   seen=0
+  recover_limine=0
   verify_systemd_boot=0
   while IFS= read -r backend; do
     [[ -n $backend ]] || continue
     seen=1
     case $backend in
     systemd-boot) verify_systemd_boot=1 ;;
-    limine | none) ;;
+    limine) recover_limine=1 ;;
+    none) ;;
     *)
       echo "Error: unexpected boot backend '$backend'" >&2
       exit 1
@@ -56,7 +58,15 @@ else
     echo "Error: unexpected boot backend ''" >&2
     exit 1
   fi
-  if ((verify_systemd_boot)); then
+  # Limine is still managed during a trial even after systemd-boot is promoted.
+  if ((recover_limine)); then
+    sudo omarchy-boot-rebuild --recover-limine
+  fi
+  if ((verify_systemd_boot)) && ! sudo omarchy-boot-sync verify; then
+    # An interrupted trial hook may have imported the right kernel without
+    # publishing it. Retry publication once, then require full verification.
+    ((recover_limine)) || exit 1
+    sudo omarchy-boot-sync sync
     sudo omarchy-boot-sync verify
   fi
 fi
