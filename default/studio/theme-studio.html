@@ -676,11 +676,12 @@
 
   // Only the selected screen loads pictures. Keep the still until the whole
   // animation is ready, including while an agent replaces individual frames.
-  async function paintSplash() {
+  async function paintSplash(recheck = false) {
     const kind = $('desk').dataset.shows;
     const frames = findTheme(activeItem)?.splash?.[kind];
-    const key = frames?.length && !document.hidden ? JSON.stringify([activeItem, frames, stillSplash.matches]) : '';
-    if (key === splashKey) return;
+    const key = frames?.length && !document.hidden ? JSON.stringify([activeItem, frames]) : '';
+    if (key === splashKey && (!recheck || !key || frames.length === 1)) return;
+    const previous = key === splashKey && $('splash-picture')?.firstElementChild;
     splashKey = key;
     clearInterval(splashTimer);
     $('splash-picture')?.remove();
@@ -688,6 +689,7 @@
 
     const screen = document.createElement('div');
     screen.id = 'splash-picture';
+    if (previous) screen.append(previous);
     $('desk').append(screen);
     const images = [];
     let width, height;
@@ -711,7 +713,7 @@
         if (pixel) image.style.imageRendering = 'pixelated';
         images.push(image);
         if (images.length === 1) {
-          screen.append(image);
+          screen.replaceChildren(image);
           if (frames.length === 1 || stillSplash.matches || width * height * frames.length > 8 * 1024 * 1024) return;
           if (!(await api('GET', '/api/animations')).enabled) return;
         }
@@ -726,8 +728,8 @@
       screen.replaceChildren(images[index]);
     }, 140);
   }
-  stillSplash.addEventListener('change', paintSplash);
-  document.addEventListener('visibilitychange', paintSplash);
+  stillSplash.addEventListener('change', () => paintSplash(true));
+  document.addEventListener('visibilitychange', () => paintSplash());
 
   function renderProblems() {
     const running = chatOf(activeItem).running;
@@ -801,6 +803,8 @@
       if (made && activeItem === '__new__') return openTheme(made);
       if (activeItem !== '__new__' && !findTheme(activeItem)) return openTheme('__new__');
       update();
+    } else if (ev.type === 'animations') {
+      paintSplash(true);
     } else if (ev.type === 'reload') {
       if (ev.theme === activeItem) checkSoon();
     } else if (ev.type === 'open') {

@@ -225,6 +225,20 @@ try {
   fs.unlinkSync(splash);
   fs.rmSync(splash + '-old', { recursive: true });
 
+  // An open splash preview needs to hear about animation changes in both directions.
+  const flag = path.join(process.env.HOME, '.local/state/omarchy/toggles/hypr/no-animations.lua');
+  fs.mkdirSync(path.dirname(flag), { recursive: true });
+  const events = await fetch(ready.shellOrigin + '/api/events', { headers, signal: AbortSignal.timeout(5000) });
+  const reader = events.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (const enabled of [false, true]) {
+    if (enabled) fs.unlinkSync(flag);
+    else fs.writeFileSync(flag, '');
+    let data = '';
+    await until(async () => (data += (await reader.read()).value).includes('"type":"animations"'));
+    assert.equal((await request('GET', '/api/animations')).json().enabled, enabled);
+  }
+  await reader.cancel();
+
   // A colors.toml can turn light, and can't name another folder as its mode.
   const plain = path.join(themes, 'plain');
   fs.mkdirSync(path.join(plain, 'backgrounds'), { recursive: true });

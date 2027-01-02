@@ -13,12 +13,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { OMARCHY_PATH, OMARCHY_BIN, HOME } from './agents.mjs';
 import {
-  startStudio, activeTurns, broadcastList, isKnownItem,
+  startStudio, activeTurns, broadcast, broadcastList, isKnownItem,
   isContainedDir, readFilePrefix, readJsonBody, sendJson, verifyShellSecurity,
 } from './server.mjs';
 
 const THEMES_DIR = path.join(HOME, '.config', 'omarchy', 'themes');
 const CURRENT_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'current');
+const TOGGLES_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'toggles');
 // Light or dark, as omarchy theme mode remembers it.
 const MODE_FILE = path.join(HOME, '.local', 'state', 'omarchy', 'theme-mode');
 const CACHE_DIR = path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'omarchy', 'theme-studio');
@@ -35,7 +36,7 @@ const COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 // The commands run here find each other on the PATH.
 process.env.PATH = `${OMARCHY_BIN}${path.delimiter}${process.env.PATH}`;
-for (const dir of [CANDIDATES_DIR, THUMBS_DIR]) fs.mkdirSync(dir, { recursive: true });
+for (const dir of [CANDIDATES_DIR, THUMBS_DIR, TOGGLES_DIR]) fs.mkdirSync(dir, { recursive: true });
 const undoStacks = new Map();     // slug -> [snapshot dir]
 
 // A theme.toml holds everything, and takes the place of a colors.toml.
@@ -646,6 +647,15 @@ const candidatesWatcher = fs.watch(CANDIDATES_DIR, { recursive: true, persistent
   candidatesTimer = setTimeout(broadcastList, 300);
 });
 candidatesWatcher.on('error', () => {});
+
+// The toggle can change both flags together, or create hypr on its first use.
+let animationTimer;
+const animationWatcher = fs.watch(TOGGLES_DIR, { recursive: true, persistent: false }, (_, name) => {
+  if (!['hypr', 'hypr/no-animations.lua', 'animations-without-gpu'].includes(name)) return;
+  clearTimeout(animationTimer);
+  animationTimer = setTimeout(() => broadcast({ type: 'animations' }), 50);
+});
+animationWatcher.on('error', () => {});
 
 await startStudio({
   kind: 'theme',
