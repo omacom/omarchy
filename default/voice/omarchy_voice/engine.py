@@ -2725,7 +2725,7 @@ class VoiceEngine:
           pre_roll.append(frame)
           if len(pre_roll) > 12:
             pre_roll.pop(0)
-          if self._bg_task_count() > 0 or self._enrollment is not None:
+          if self._bg_task_count() > 0 or self._enrollment is not None or self._enroll_next:
             last_activity = now
           if self._enrollment is not None:
             if self._enrollment.abandoned:

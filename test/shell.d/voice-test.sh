@@ -4535,6 +4535,24 @@ def frames():
 engine.run_frames(frames())
 assert len(store.load()["speakers"]) == 1
 
+# Omi doesn't close for being idle before she gets to it
+engine, client, state = session("learn-late")
+engine.idle_timeout_secs = 0.05
+def frames():
+  yield sound(QUIET)
+  engine._speech_cooldown_until = time.monotonic() + 0.2
+  assert engine._handle_control_command("enroll start Bea")
+  while time.monotonic() < engine._speech_cooldown_until:
+    time.sleep(0.01)
+    yield sound(QUIET)
+  yield sound(QUIET)
+  assert state()["enrolling"]["name"] == "Bea"
+  engine._handle_control_command("enroll cancel")
+  learnt.append(True)
+learnt = []
+engine.run_frames(frames())
+assert learnt, "closed before it was asked to read"
+
 # Asked for in the menu, it doesn't wait for an answer that takes long
 engine, client, state = session("learn-now")
 release = threading.Event()
