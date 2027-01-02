@@ -533,5 +533,9 @@ require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
-run_qml_fixture dock-position "moving the dock across edges reanchors without Wayland errors" Ui Commons
+# Hundreds of rapid surface remaps recreate EGL contexts fast enough to exhaust
+# Mesa iris's IRIS_MEMZONE_BINDER (~1 GiB) and hit an unchecked NULL dereference
+# in iris_binder.c (binder_realloc -> iris_bo_map). Software GL still exercises
+# the threaded QSGRenderThread and Wayland EGL/layer-shell reanchoring path.
+LIBGL_ALWAYS_SOFTWARE=1 run_qml_fixture dock-position "moving the dock across edges reanchors without Wayland errors" Ui Commons
 run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
