@@ -383,6 +383,21 @@ PanelWindow {
   implicitWidth: window.surfaceVertical ? window.gap + window.fullSlotSize + window.popupRoom + window.submenuRoom : 0
   implicitHeight: window.surfaceVertical ? 0 : window.gap + window.fullSlotSize + window.popupRoom
 
+  // Auto hides the shelf on an empty workspace but still blurs open menus.
+  // Keep the region empty while tucked so video wallpapers skip the blur pass.
+  readonly property bool blurMenus: !!dock && dock.blurred
+  BackgroundEffect.blurRegion: Region {
+    // Regions use whole pixels. Pad the sliding shelf so rounding can't leave
+    // a sharp edge. The dock's ignore_alpha clips blur to the painted shelf.
+    x: Math.floor(shelf.x) - 2
+    y: Math.floor(shelf.y) - 2
+    width: shelf.visible ? Math.ceil(shelf.width) + 5 : 0
+    height: shelf.visible ? Math.ceil(shelf.height) + 5 : 0
+
+    Region { item: window.blurMenus && menu.visible ? menu : null }
+    Region { item: window.blurMenus && submenu.visible ? submenu : null }
+  }
+
   mask: Region {
     item: window.contentShown ? body : null
 

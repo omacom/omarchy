@@ -136,6 +136,7 @@ hl = {
   -- settings, which listen for monitors arriving, and asks for the titlebar
   -- plugin, which every config load does.
   get_windows = function() return {} end,
+  get_config = function() return false end,
   get_monitors = function() return {} end,
   env = function() end,
   on = function() end,
@@ -173,6 +174,7 @@ hl = {
     table.insert(seen, opts)
   end,
   get_windows = function() return {} end,
+  get_config = function() return false end,
   get_monitors = function() return {} end,
   env = function() end,
   on = function() end,
@@ -258,6 +260,7 @@ local disabled = {}
 hl = {
   device = function(opts) table.insert(disabled, opts) end,
   get_windows = function() return {} end,
+  get_config = function() return false end,
   get_monitors = function() return {} end,
   env = function() end,
   on = function() end,
