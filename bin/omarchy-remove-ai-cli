@@ -24,7 +24,9 @@ esac
 
 echo "Removing $package..."
 omarchy-pkg-drop "$package"
-rm -f "$HOME/.local/share/applications/omarchy-agent-$agent.desktop"
+applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+rm -f "$applications/omarchy-agent-$agent.desktop"
+update-desktop-database "$applications" 2>/dev/null || true
 omarchy-agent-account-dispatch "$agent"
 
 # A default agent that's gone would leave the AI hotkey with nothing to open,

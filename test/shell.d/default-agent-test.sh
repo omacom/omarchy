@@ -321,6 +321,12 @@ done
 pass "default agent selects and opens every supported provider and alias"
 pass "each installed harness gets a launcher with its icon in the icon sets"
 
+XDG_DATA_HOME="$test_tmp/data" omarchy-agent-launcher amp
+[[ -f $test_tmp/data/applications/omarchy-agent-amp.desktop ]] || fail "agent launcher follows XDG_DATA_HOME"
+XDG_DATA_HOME="$test_tmp/data" omarchy-remove-ai-cli amp
+[[ ! -e $test_tmp/data/applications/omarchy-agent-amp.desktop ]] || fail "agent removal follows XDG_DATA_HOME"
+[[ -f $test_home/.local/share/applications/omarchy-agent-amp.desktop ]] || fail "agent removal leaves the other data directory alone"
+
 launchers="$test_home/.local/share/applications"
 rm "$launchers/omarchy-agent-claude.desktop"
 touch "$launchers/com.anthropic.Claude.desktop"
