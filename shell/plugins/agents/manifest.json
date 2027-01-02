@@ -41,7 +41,8 @@
         "deepseek": { "enabled": true },
         "fireworks": { "enabled": true },
         "synthetic": { "enabled": true },
-        "local": { "enabled": true }
+        "local": { "enabled": true },
+        "local-router": { "enabled": true }
       },
       "refreshIntervalSec": 900,
       "syncMode": "Off",

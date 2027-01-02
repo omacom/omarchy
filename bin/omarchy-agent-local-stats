@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# omarchy:summary=Observe optional local llama.cpp model statistics without inference
+# omarchy:args=[--run] [--publish] [--render-only] [--interval <seconds>] [--state-dir <path>] [--output <path>]
+# omarchy:examples=omarchy agent local stats --render-only | omarchy agent local stats --run --publish
+
+# Deliberately not named usage-local: the cloud refresh loop must never start it.
+exec /usr/bin/python3 "$OMARCHY_PATH/default/agents/local-stats.py" "$@"

@@ -288,6 +288,17 @@
       ]
     },
     {
+      "path": "docs/local-agent-statistics.md",
+      "description": "Opt-in llama.cpp router observations, snapshot publication and separation from Agents transcript totals",
+      "scope": [
+        "bin/omarchy-agent-local-stats",
+        "default/agents/local-stats.py",
+        "shell/plugins/agents/**",
+        "test/shell.d/local-stats-*",
+        "test/shell.d/fixtures/local-stats*"
+      ]
+    },
+    {
       "path": "agents/skills/motion.md",
       "description": "Qt Quick motion and animation timing, easing, and behavior rules for shell/",
       "scope": [

@@ -1,6 +1,8 @@
 # Agent Usage Collectors
 
-Every agent or provider in the agents panel is backed by a collector exposed at `bin/omarchy-agent-usage-<id>` that prints one JSON record on stdout. `bin/omarchy-agent-usage-update` finds collectors by scanning `bin/omarchy-agent-usage-*`, refreshes them, and writes `<id>.json` for the panel (`shell/plugins/agents/Main.qml`, `Panel.qml`) to read. This document describes the contract every collector follows so each agent behaves the same in the panel.
+An agent usage collector is an executable named `bin/omarchy-agent-usage-<id>` that prints one JSON record on stdout. `omarchy-agent-usage-update` scans `bin/omarchy-agent-usage-*`, refreshes the collectors and writes `$XDG_STATE_HOME/omarchy/agents/usage/<id>.json` for the agents panel (`shell/plugins/agents/Main.qml`, `Panel.qml`) to read.
+
+The `local` collector counts tokens from transcripts. The optional [llama.cpp router observer](local-agent-statistics.md) runs separately: `omarchy agent local stats --run --publish` writes `$XDG_STATE_HOME/omarchy/local-router/agents/local.json`. The usage updater never starts it. The panel displays the snapshot in a read-only section. Because transcripts can include the same tokens, router observations stay out of account records, token totals and device sync.
 
 Built-in collectors live in the compiled Go core in [`cmd/omarchy-agents/`](../cmd/omarchy-agents/) (`omarchy-agents-core`, built into `bin/` in dev checkouts and `/usr/bin/omarchy-agents-core` in packages; `cmd/omarchy-agents/usage/agent_claude.go` is the reference implementation). Each built-in `bin/omarchy-agent-usage-<id>` is a thin `#!/bin/bash` wrapper carrying `# omarchy:*` metadata and delegating to `exec omarchy-agents-core usage collect <id> "$@"`. When `omarchy-agent-usage-update` (`omarchy-agents-core usage update`) runs, it recognizes those thin built-in wrappers and runs them in-process against a single shared in-memory `SharedSnapshot` (bounding local disk/DB scans to two idle-priority scan slots while allowing concurrent HTTP probes). Any custom external executable `bin/omarchy-agent-usage-<id>` (written in any language) is run as a standalone subprocess in a 2-job idle-priority pool as long as it follows the CLI and JSON record contract below.
 
@@ -100,6 +102,8 @@ The `local` collector counts usage on self-hosted models; [Local models](local-m
 - A scan is cached per day (`scanDate`) and rebuilt under `flock`, and a scan that couldn't read all its sources isn't cached.
 
 ## Assets, docs and tests
+
+This checklist applies only to `omarchy-agent-usage-<id>` collectors. The `local-router` entry in `manifest.json` is a display setting, so it needs neither a collector table row nor a usage test adapter. The observer and its panel integration have their own tests in `test/shell.d/`: `local-stats-test.sh`, `local-stats-native-test.sh` and `local-stats-qml-test.sh`.
 
 - `shell/plugins/agents/assets/<id>.svg`, plus `<id>-light.svg` when the mark is white and needs a dark twin for light surfaces.
 - A provider entry in `shell/plugins/agents/manifest.json`, a row in the README's collector table, and a `###` section in the README naming where its credentials and data come from.

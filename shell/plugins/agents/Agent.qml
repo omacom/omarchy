@@ -48,6 +48,10 @@ Item {
     if (root.record && key === root.parsedText) return
     try {
       var parsed = JSON.parse(text)
+      if ((root.agentId === "local") !== (parsed && parsed.id === "local")) {
+        root.clear()
+        return
+      }
       root.record = parsed && typeof parsed === "object" ? parsed : null
       root.parsedText = root.record ? key : ""
     } catch (e) {

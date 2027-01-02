@@ -111,10 +111,12 @@ is_exclusive() {
 # nor stretch the timing-budget exclusive shard.
 # dock-test.sh keeps a menu open, which closes when another test's popup takes
 # the focus.
+# The Agents popup can take keyboard focus from the GTK app in computer-test.sh.
 is_comp_exclusive() {
   local name
   name=$(basename "$1")
-  [[ $name == "runtime-smoke-test.sh" || $name == "shell-idle-spawn-test.sh" || $name == "dock-test.sh" ]]
+  [[ $name == "runtime-smoke-test.sh" || $name == "shell-idle-spawn-test.sh" ||
+    $name == "dock-test.sh" || $name == "agents-panel-runtime-test.sh" ]]
 }
 
 # Schedule largest test files first (longest-processing-time heuristic) so slow

@@ -532,14 +532,19 @@ const evalPanelState = new Function(
   'const root = { addStage, blankSlate, indexShown, providers }\n' +
   'return { blankSlate, addVisible: (' + addViewVisibleExpr + '), sections: (' + sectionsModelExpr + ') }'
 )
-const evalPanelView = ({ addStage = '', enabledProviders = [], anySignedIn = false, localModels = {}, localModelLines = [], settingUpLocal = '', added = [], providers = [] }) => {
+const evalPanelView = ({ addStage = '', enabledProviders = [], hasRouterStats = false, anySignedIn = false, localModels = {}, localModelLines = [], settingUpLocal = '', added = [], providers = [] }) => {
   const usage = {
     enabledProviders,
+    hasRouterStats,
     localModelAdded: line => line.localModel.host === '' || added.includes(line.localModel.target)
   }
   const localModelState = local => local && local.host === '' ? (localModels[local.target] || null) : null
   return evalPanelState(addStage, usage, anySignedIn, localModels, localModelLines, localModelState, settingUpLocal, providers)
 }
+assertEqual(evalPanelView({ hasRouterStats: true }).addVisible, false, 'a router snapshot alone is enough to show the index')
+assertEqual(evalPanelView({ hasRouterStats: true, addStage: 'pick' }).addVisible, true, 'router-only users can still choose to add an agent')
+assertEqual(evalPanelView({}).addVisible, true, 'without a snapshot or any agents, show setup')
+
 const inklingLine = { providerId: 'local', localModel: { target: 'inkling', host: '' } }
 const downloadingView = evalPanelView({
   localModels: { inkling: { kind: 'text', unit: 'installing' } },

@@ -7,6 +7,8 @@ and draws whatever appears there. `Panel.qml` owns the bar button and the
 popup; `Main.qml` discovers and watches the records (and handles the optional
 cross-device aggregation); `Agent.qml` is the per-record file watcher.
 
+`LocalStatistics.qml` shows [optional local router observations](../../../docs/local-agent-statistics.md) from a separate snapshot. Those counters can overlap with local transcripts, so they never enter the panel total or device sync.
+
 ## Panel
 
 Every agent you use on one page, as one list of lines in the order you drag
@@ -451,6 +453,10 @@ omarchy bar set omarchy.agents providers '{
 `enabled` defaults to `true` for every discovered agent; set it to `false` to
 hide a subscription that is installed. Disabled agents are also skipped when
 the records regenerate.
+
+`providers.local.enabled` controls transcript usage. `providers.local-router.enabled`
+only controls whether the open panel watches and displays the optional router
+snapshot. It does not start or stop the observer.
 
 With `syncMode` on, every `*.json` snapshot in `syncDir` is merged, so today,
 the last 7 days, and the all-time totals cover every machine you code on —
