@@ -17,6 +17,7 @@ Item {
   property var shell: null
   property string stateHome: Quickshell.env("HOME") + "/.local/state"
   property string userThemesPath: Quickshell.env("HOME") + "/.config/omarchy/themes"
+  property string hiddenThemesPath: Quickshell.env("HOME") + "/.config/omarchy/hidden-themes"
   property string imageDirs: Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIRS") || Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIR") || Quickshell.env("OMARCHY_STOCK_BACKGROUNDS_DIR") || (stateHome + "/omarchy/current/theme/backgrounds")
   property string imageRows: ""
   property string loadedImageRows: ""
@@ -45,6 +46,8 @@ Item {
   property bool themeMode: false
   // A caller's generic picker over theme previews, opened with --theme-delete.
   property bool themeDeleteMode: false
+  // When set, clicking a theme card asks to hide or remove it instead of applying it.
+  property bool removeThemeMode: false
   property bool themeOpenPending: false
   property string backgroundRows: ""
   property bool backgroundMode: false
@@ -361,6 +364,7 @@ Item {
     requestSerial += 1
     themeMode = false
     themeDeleteMode = false
+    removeThemeMode = false
     themeOpenPending = false
     backgroundMode = false
     backgroundOpenPending = false
@@ -577,6 +581,13 @@ Item {
     return nameForPath(currentPath())
   }
 
+  // A bundled theme is hidden with a marker file, not removed: its files live
+  // in the Omarchy installation and a user overlay of the same name holds
+  // customizations that must survive a hide.
+  function isBundledTheme(name) {
+    return !!name && stockThemeNames.indexOf(name) !== -1
+  }
+
   function canDeleteSelectedTheme() {
     return (themeMode || themeDeleteMode) && !deleteThemeProc.running && !awaitingDeleteRefresh && stockThemesKnown && ImagePickerModel.canDeleteTheme(selectedThemeName(), extraThemeNames, stockThemeNames)
   }
@@ -593,8 +604,10 @@ Item {
     pendingDeleteTheme = ""
   }
 
-  // Removal itself is omarchy-theme-remove's job (including its guards and
-  // notification); the picker only refreshes its rows once it finishes.
+  // Removal itself is omarchy-theme-remove's job for user themes (including
+  // its guards and notification); bundled themes are hidden with a marker
+  // file so their files and any user overlay stay intact. The picker only
+  // refreshes its rows once the command finishes.
   function confirmDeleteTheme() {
     var name = pendingDeleteTheme
     deleteConfirmOpen = false
@@ -602,13 +615,20 @@ Item {
     if (!name || deleteThemeProc.running) return
     // Keep the user's place in the list once the deleted theme is gone.
     if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText, group)
-    deleteThemeProc.command = ["omarchy-theme-remove", name]
+    if (isBundledTheme(name)) {
+      deleteThemeProc.command = ["bash", "-c", "mkdir -p \"$1\" && touch \"$1/$2\"", "omarchy-theme-hide", root.hiddenThemesPath, name]
+    } else {
+      deleteThemeProc.command = ["omarchy-theme-remove", name]
+    }
     deleteThemeProc.running = true
   }
 
-  // The card that opens the theme browser comes after every theme.
+  // The card that opens the theme browser comes after every theme. With no
+  // theme rows there is nothing to pick, so the picker closes instead of
+  // showing a lone More Themes card over an invisible list.
   function withMoreThemes(rows) {
-    return rows.trim() + "\nmore:\t" + scriptPath("more-themes.webp")
+    var trimmed = rows.trim()
+    return trimmed ? trimmed + "\nmore:\t" + scriptPath("more-themes.webp") : ""
   }
 
   function updateThemeRows(rows) {
@@ -620,15 +640,17 @@ Item {
     if (themeOpenPending) {
       themeOpenPending = false
       if (rows) openThemeRows()
-    } else if (changed && rows && (themeMode || themeDeleteMode) && opened) {
+    } else if (changed && (themeMode || themeDeleteMode) && opened) {
       // A theme was added or removed since the rows were last read. Keep the
       // user's place in the carousel rather than jumping back to the current;
-      // a just-deleted selection lands on the theme before it.
+      // a just-deleted selection lands on the theme before it. When no rows
+      // remain, close the picker so it stops holding exclusive keyboard focus.
       selectedImage = deleteSelectionPath || currentPath() || currentThemePreview()
       deleteSelectionPath = ""
       awaitingDeleteRefresh = false
       if (!rows) {
         themeMode = false
+        themeDeleteMode = false
         opened = false
         return
       }
@@ -1277,8 +1299,10 @@ Item {
       anchors.fill: parent
       opened: root.deleteConfirmOpen
       z: 10
-      message: Commons.I18n.t("imagePicker.deleteTheme").arg(root.pendingDeleteTheme ? root.labelForPath(root.pendingDeleteTheme) : "")
-      confirmText: Commons.I18n.t("common.delete")
+      message: root.isBundledTheme(root.pendingDeleteTheme)
+        ? Commons.I18n.t("imagePicker.hideTheme").arg(root.pendingDeleteTheme ? root.labelForPath(root.pendingDeleteTheme) : "")
+        : Commons.I18n.t("imagePicker.deleteTheme").arg(root.pendingDeleteTheme ? root.labelForPath(root.pendingDeleteTheme) : "")
+      confirmText: root.isBundledTheme(root.pendingDeleteTheme) ? Commons.I18n.t("imagePicker.hideButton") : Commons.I18n.t("common.delete")
       background: root.dimColor
       foreground: root.foreground
       onCanceled: root.cancelDeleteTheme()

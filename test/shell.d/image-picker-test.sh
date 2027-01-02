@@ -206,6 +206,7 @@ assert(picker.canDeleteTheme('fjord', ['fjord'], ['nord']), 'an extra theme besi
 // Run the delete flow itself against a mocked selection and remove process.
 const deleteFns = [
   imagePickerQml.match(/function selectedThemeName\(\) \{[\s\S]*?\n  \}/)[0],
+  imagePickerQml.match(/function isBundledTheme\(name\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function canDeleteSelectedTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function requestDeleteSelectedTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function cancelDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0],
@@ -218,6 +219,7 @@ function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
     extraThemeNames: extras,
     stockThemeNames: [],
     stockThemesKnown: true,
+    hiddenThemesPath: '/home/test/.config/omarchy/hidden-themes',
     awaitingDeleteRefresh: false,
     pendingDeleteTheme: '',
     deleteSelectionPath: '',
