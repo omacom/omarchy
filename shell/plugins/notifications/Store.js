@@ -190,47 +190,59 @@ function duplicateSignature(entry) {
   return JSON.stringify(parts)
 }
 
+function entryTs(entry) {
+  return typeof entry.ts === "number" && isFinite(entry.ts) && entry.ts > 0 ? entry.ts : 0
+}
+
 // Bound startup restore: coalesce identical persisted rows (keeping the newest
-// copy), move stale or overflow rows to history, and return the recent subset
-// to put back on screen, both oldest first. When capping, critical rows take
-// priority over sticky rows, and both over normal/low rows (newest first
-// within each tier).
+// copy by timestamp, breaking ties by later array index), move stale or
+// overflow rows to history, and return the recent subset to put back on
+// screen, both in their original order. When capping, critical rows take
+// priority over sticky rows, and both over normal/low rows (highest timestamp
+// first within each tier, since putLive updates timestamps in place).
 function planRestore(entries, now, limit, maxAge) {
   if (!Array.isArray(entries) || !entries.length) return { restore: [], archived: [] }
   var cap = typeof limit === "number" && isFinite(limit) && limit >= 0 ? Math.floor(limit) : RESTORE_LIMIT
   var ageCap = typeof maxAge === "number" && isFinite(maxAge) && maxAge >= 0 ? maxAge : RESTORE_MAX_AGE
   var clock = typeof now === "number" && isFinite(now) ? now : Date.now() / 1000
 
-  var uniqueReversed = [], seen = Object.create(null)
-  for (var i = entries.length - 1; i >= 0; i--) {
+  var valid = [], bestBySig = Object.create(null)
+  for (var i = 0; i < entries.length; i++) {
     var entry = entries[i]
     if (!entry || typeof entry !== "object") continue
     var sig = duplicateSignature(entry)
-    if (seen[sig]) continue
-    seen[sig] = true
-    uniqueReversed.push(entry)
+    var ts = entryTs(entry)
+    var best = bestBySig[sig]
+    if (!best || ts >= best.ts) bestBySig[sig] = { index: i, ts: ts }
+    valid.push({ index: i, entry: entry, sig: sig })
   }
-  var unique = uniqueReversed.reverse()
 
   var archived = [], fresh = []
-  for (var j = 0; j < unique.length; j++) {
-    var item = unique[j]
-    var ts = typeof item.ts === "number" && isFinite(item.ts) ? item.ts : 0
-    if (ts > 0 && clock - ts > ageCap) archived.push(item)
+  for (var j = 0; j < valid.length; j++) {
+    var rec = valid[j]
+    if (bestBySig[rec.sig].index !== rec.index) continue
+    var item = rec.entry
+    var itemTs = entryTs(item)
+    if (itemTs > 0 && clock - itemTs > ageCap) archived.push(item)
     else fresh.push(item)
   }
 
   if (fresh.length <= cap) return { restore: fresh, archived: archived }
 
-  var keep = Object.create(null), remaining = cap
-  for (var tier = 0; tier < 3 && remaining > 0; tier++) {
-    for (var k = fresh.length - 1; k >= 0 && remaining > 0; k--) {
-      if (keep[k]) continue
-      var cand = fresh[k]
-      var match = tier === 0 ? cand.urgency === 2 : tier === 1 ? !!cand.sticky : true
-      if (match) { keep[k] = true; remaining-- }
-    }
+  var ranked = []
+  for (var k = 0; k < fresh.length; k++) {
+    var cand = fresh[k]
+    var tier = cand.urgency === 2 ? 0 : cand.sticky ? 1 : 2
+    ranked.push({ index: k, tier: tier, ts: entryTs(cand) })
   }
+  ranked.sort(function(a, b) {
+    if (a.tier !== b.tier) return a.tier - b.tier
+    if (a.ts !== b.ts) return b.ts - a.ts
+    return b.index - a.index
+  })
+
+  var keep = Object.create(null)
+  for (var r = 0; r < cap && r < ranked.length; r++) keep[ranked[r].index] = true
 
   var restore = []
   for (var m = 0; m < fresh.length; m++) {

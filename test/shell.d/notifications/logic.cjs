@@ -1665,6 +1665,35 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   ], now, 3)
   eq(tierSplit.restore.map(e => e.key), ['c0', 'c1', 's2'])
   eq(tierSplit.archived.map(e => e.key), ['s0', 's1'])
+
+  // In-place updates (putLive) refresh ts without moving the row to the end.
+  // Duplicate coalescing must keep the highest-ts copy (later index on tie,
+  // valid ts over 0), and tier capping must rank by ts rather than array index.
+  let refreshedDupes = [
+    Store.persistable({ key: 'dRefreshed', app: 'Mail', summary: 'Alert', body: 'Same', ts: now - 100 }),
+    Store.persistable({ key: 'other', app: 'Chat', summary: 'Other', body: 'Hi', ts: now - 80 }),
+    Store.persistable({ key: 'dStale', app: 'Mail', summary: 'Alert', body: 'Same', ts: now - 60 }),
+    Store.persistable({ key: 'dZero', app: 'Mail', summary: 'Alert', body: 'Same', ts: 0 }),
+  ]
+  refreshedDupes = Store.putLive(refreshedDupes, Store.persistable({
+    key: 'dRefreshed', app: 'Mail', summary: 'Alert', body: 'Same', ts: now - 5,
+  }))
+  const coalescedRefreshed = Store.planRestore(refreshedDupes, now)
+  eq(coalescedRefreshed.restore.map(e => e.key), ['dRefreshed', 'other'])
+  eq(coalescedRefreshed.archived, [])
+
+  let refreshedTier = [
+    Store.persistable({ key: 'n0', summary: 'Normal 0', urgency: 1, ts: now - 50 }),
+    Store.persistable({ key: 'n1', summary: 'Normal 1', urgency: 1, ts: now - 40 }),
+    Store.persistable({ key: 'n2', summary: 'Normal 2', urgency: 1, ts: now - 30 }),
+    Store.persistable({ key: 'n3', summary: 'Normal 3', urgency: 1, ts: now - 20 }),
+  ]
+  refreshedTier = Store.putLive(refreshedTier, Store.persistable({
+    key: 'n0', summary: 'Normal 0', urgency: 1, ts: now - 5,
+  }))
+  const cappedRefreshed = Store.planRestore(refreshedTier, now, 2)
+  eq(cappedRefreshed.restore.map(e => e.key), ['n0', 'n3'])
+  eq(cappedRefreshed.archived.map(e => e.key), ['n1', 'n2'])
 }
 
 { // Service.loadLive integration: a backlog of stale, duplicate, and >10 fresh
