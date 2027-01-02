@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# omarchy:summary=Detect the ASUS ROG Zephyrus G14 GU405AP with Intel Panther Lake graphics.
+
+omarchy-hw-match '^ROG Zephyrus G14 GU405AP$' && omarchy-hw-intel-ptl
