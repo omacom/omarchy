@@ -15,8 +15,11 @@ notify_layout() {
   fi
 }
 
-MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+MODES_DIR="$STATE_HOME/omarchy/workspace-layouts"
 DEFAULT_FILE="$MODES_DIR/default.lua"
+MOBILE_TOGGLE="$STATE_HOME/omarchy/toggles/hypr/mobile-mode.lua"
+MOBILE_MARKER="${XDG_RUNTIME_DIR:+${HYPRLAND_INSTANCE_SIGNATURE:+$XDG_RUNTIME_DIR/omarchy-mobile-mode.$HYPRLAND_INSTANCE_SIGNATURE}}"
 
 # Without a saved default, Hyprland's own layout is the default, which the
 # user's looknfeel may have set.
@@ -73,9 +76,28 @@ if ! busy=$(busy_workspace_ids); then
   exit 1
 fi
 
+OLD_DEFAULT=$(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$DEFAULT_FILE" 2>/dev/null)
+if [[ -z $OLD_DEFAULT ]]; then
+  for looknfeel in "$HOME/.config/hypr/looknfeel.lua" "${OMARCHY_PATH:+$OMARCHY_PATH/default/hypr/looknfeel.lua}"; do
+    [[ -n $looknfeel && -r $looknfeel ]] || continue
+    OLD_DEFAULT=$(sed -n '/^[[:space:]]*--/d; s/.*layout[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' "$looknfeel" | tail -n 1)
+    [[ -n $OLD_DEFAULT ]] && break
+  done
+fi
+MOBILE_ACTIVE=0
+if [[ -f $MOBILE_TOGGLE ]] || [[ -n $MOBILE_MARKER && -f $MOBILE_MARKER ]]; then
+  MOBILE_ACTIVE=1
+fi
+
 while read -r workspace; do
   [[ -n $workspace && ! -f $MODES_DIR/$workspace.lua ]] || continue
-  current=$(omarchy-hyprland-workspace-layout-current "$workspace")
+  if (( MOBILE_ACTIVE )); then
+    # Preserve the workspace's saved desktop default rather than the temporary
+    # mobile scrolling override so returning to desktop keeps its original layout.
+    current=${OLD_DEFAULT:-dwindle}
+  else
+    current=$(omarchy-hyprland-workspace-layout-current "$workspace")
+  fi
   if [[ $current != "$1" ]]; then
     printf 'o.workspace_mode({ workspace = "%s", mode = "%s" })\n' "$workspace" "$current" >"$MODES_DIR/$workspace.lua"
   fi

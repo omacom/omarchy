@@ -564,3 +564,107 @@ pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floa
 theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"
 
 pass "a theme's default layout stands in for the user's"
+
+# Mobile mode keeps its scrolling layout over saved desktop defaults, cycles
+# Super+L ephemerally without writing workspace-layouts/<id>.lua, and preserves
+# the prior desktop default (default.lua or looknfeel.lua) on busy workspaces.
+mobile_home="$tmpdir/mobile-home"
+mobile_run="$tmpdir/mobile-run"
+mobile_stub="$tmpdir/mobile-stub"
+mkdir -p "$mobile_home/.local/state/omarchy/workspace-layouts" "$mobile_home/.local/state/omarchy/toggles/hypr" "$mobile_run" "$mobile_stub"
+printf 'o.workspace_mode({ default = "dwindle" })\n' >"$mobile_home/.local/state/omarchy/workspace-layouts/default.lua"
+HOME="$mobile_home" XDG_STATE_HOME="$mobile_home/.local/state" XDG_RUNTIME_DIR="$mobile_run" HYPRLAND_INSTANCE_SIGNATURE="test-ws-sig" lua - "$ROOT" <<'LUA'
+local root = arg[1]
+package.path = root .. "/?.lua;" .. package.path
+
+local function run_layouts(mobile_mode)
+  local layout_set = nil
+  _G.omarchy_mobile_mode = mobile_mode
+  _G.hl = {
+    config = function(tbl)
+      if tbl.general and tbl.general.layout then layout_set = tbl.general.layout end
+    end,
+    get_windows = function() return {} end,
+    get_config = function() return nil end,
+    window_rule = function() end,
+    workspace_rule = function() end,
+    on = function() end,
+    dispatch = function() end,
+    dsp = { window = { float = function() end, tag = function() end } },
+  }
+  package.loaded["default.hypr.paths"] = nil
+  package.loaded["default.hypr.workspace-modes"] = nil
+  package.loaded["default.hypr.workspace-layouts"] = nil
+  package.loaded["omarchy.workspace-layouts.default"] = nil
+  require("default.hypr.workspace-layouts")
+  return layout_set
+end
+
+assert(run_layouts(true) == nil, "workspace-layouts must not overwrite general.layout when mobile mode is active")
+assert(run_layouts(false) == "dwindle", "workspace-layouts must still apply saved default layout on desktop")
+LUA
+pass "workspace-layouts.lua preserves mobile scrolling layout over saved desktop defaults"
+
+printf 'o.workspace_mode({ default = "floating" })\n' >"$mobile_home/.local/state/omarchy/workspace-layouts/default.lua"
+cat >"$mobile_stub/hyprctl" <<'EOF'
+#!/usr/bin/env bash
+state_file="$LAYOUT_TILED_STATE"
+tiled=$(cat "$state_file" 2>/dev/null || echo scrolling)
+case "${1:-}" in
+  activeworkspace) echo "{\"id\":1,\"tiledLayout\":\"$tiled\"}" ;;
+  workspaces) echo "[{\"id\":1,\"tiledLayout\":\"$tiled\",\"windows\":1}]" ;;
+  clients) echo "[]" ;;
+  eval)
+    if [[ "${2:-}" == *'mode = "dwindle"'* ]]; then echo dwindle >"$state_file"
+    elif [[ "${2:-}" == *'mode = "scrolling"'* ]]; then echo scrolling >"$state_file"
+    fi
+    exit 0 ;;
+  plugin) echo '[{"name":"hyprbars"}]' ;;
+  *) exit 0 ;;
+esac
+EOF
+printf '#!/usr/bin/env bash\necho 1\n' >"$mobile_stub/omarchy-notification-send"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$mobile_stub/omarchy-restart-hyprctl"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$mobile_stub/omarchy-shell"
+chmod +x "$mobile_stub"/*
+
+echo scrolling >"$tmpdir/mobile-tiled"
+run_mobile_layout=(env HOME="$mobile_home" XDG_STATE_HOME="$mobile_home/.local/state" XDG_RUNTIME_DIR="$mobile_run" HYPRLAND_INSTANCE_SIGNATURE="test-sig" LAYOUT_TILED_STATE="$tmpdir/mobile-tiled" OMARCHY_PATH="$ROOT" PATH="$mobile_stub:$ROOT/bin:$PATH")
+
+[[ $("${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-current") == "floating" ]] ||
+  fail "saved floating default is reported when mobile mode is off"
+
+touch "$mobile_home/.local/state/omarchy/toggles/hypr/mobile-mode.lua"
+[[ $("${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-current") == "scrolling" ]] ||
+  fail "mobile-mode toggle reports scrolling instead of saved floating default"
+
+rm -f "$mobile_home/.local/state/omarchy/toggles/hypr/mobile-mode.lua"
+touch "$mobile_run/omarchy-mobile-mode.test-sig"
+[[ $("${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-current") == "scrolling" ]] ||
+  fail "mobile runtime marker reports scrolling instead of saved floating default"
+
+"${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle"
+[[ $("${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-current") == "dwindle" ]] ||
+  fail "first Super+L in mobile mode advances to dwindle"
+[[ ! -f "$mobile_home/.local/state/omarchy/workspace-layouts/1.lua" ]] ||
+  fail "mobile Super+L must not write desktop 1.lua"
+
+"${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle"
+[[ $("${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-current") == "floating" ]] ||
+  fail "second Super+L in mobile mode advances to floating"
+
+"${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle"
+[[ $("${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-current") == "scrolling" ]] ||
+  fail "third Super+L in mobile mode cycles back to scrolling"
+
+"${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-default" dwindle --quiet
+[[ $(cat "$mobile_home/.local/state/omarchy/workspace-layouts/1.lua" 2>/dev/null || true) == *'mode = "floating"'* ]] ||
+  fail "changing desktop default during mobile mode preserves prior floating default on busy ws 1"
+
+rm -f "$mobile_home/.local/state/omarchy/workspace-layouts/default.lua" "$mobile_home/.local/state/omarchy/workspace-layouts/1.lua"
+mkdir -p "$mobile_home/.config/hypr"
+printf 'o.general({\n  layout = "scrolling",\n  -- layout = "dwindle",\n})\n' >"$mobile_home/.config/hypr/looknfeel.lua"
+"${run_mobile_layout[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-default" floating --quiet
+[[ $(cat "$mobile_home/.local/state/omarchy/workspace-layouts/1.lua" 2>/dev/null || true) == *'mode = "scrolling"'* ]] ||
+  fail "when default.lua is absent in mobile mode, looknfeel.lua layout is preserved on busy ws 1"
+pass "workspace layout current/toggle/default stay consistent in mobile mode"

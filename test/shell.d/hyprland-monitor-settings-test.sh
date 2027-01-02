@@ -519,3 +519,20 @@ hl.monitor({ output = "DP-2", scale = 2 })
 check(#applied == 2 and applied[1].cm == nil and applied[2].cm == nil, "changes no rule off Apple Silicon")
 ' || fail "monitors keep sRGB off Apple Silicon"
 pass "monitors keep sRGB off Apple Silicon"
+
+# Mobile mode keeps GDK_SCALE=1 even when the panel has a 3x saved scale;
+# turning mobile mode off restores desktop GDK_SCALE tracking.
+printf '%s\t%s\t%s\t%s\n' "1080x2340@60" "0x0" "3" "DSI-1" >"$settings"
+run_lua '
+_G.omarchy_mobile_mode = true
+plug("DSI-1", "DSI-1", { width = 1080, height = 2340, refresh_rate = 60, scale = 3, x = 0, y = 0, is_mirror = false })
+local ms = load_module()
+check(env["GDK_SCALE"] == "1", "startup keeps GDK_SCALE=1 in mobile mode, got " .. tostring(env["GDK_SCALE"]))
+ms.update_gdk_scale()
+check(env["GDK_SCALE"] == "1", "update_gdk_scale keeps GDK_SCALE=1 in mobile mode")
+_G.omarchy_mobile_mode = false
+_G.omarchy_form_factor = nil
+ms.update_gdk_scale()
+check(env["GDK_SCALE"] == "3", "desktop update_gdk_scale still applies saved monitor scale")
+' || fail "monitor-settings keeps GDK_SCALE=1 in mobile mode"
+pass "monitor-settings keeps GDK_SCALE=1 in mobile mode and restores desktop scaling"

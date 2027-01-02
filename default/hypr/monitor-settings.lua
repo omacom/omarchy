@@ -97,6 +97,11 @@ end
 -- than oversized on the others. GTK only honors integers, so round it. A saved
 -- scale still takes precedence over an explicit GDK_SCALE in hypr/monitors.lua.
 local function set_gdk_scale(settings, identities)
+  if _G.omarchy_form_factor == "mobile" or _G.omarchy_mobile_mode then
+    hl.env("GDK_SCALE", "1")
+    return
+  end
+
   local lowest = nil
   local chosen = false
 

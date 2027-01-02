@@ -15,7 +15,26 @@ else
   read -r WORKSPACE_ID TILED_LAYOUT < <(hyprctl activeworkspace -j | jq -r '"\(.id) \(.tiledLayout // "")"')
 fi
 
-MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+MODES_DIR="$STATE_HOME/omarchy/workspace-layouts"
+MOBILE_TOGGLE="$STATE_HOME/omarchy/toggles/hypr/mobile-mode.lua"
+MOBILE_MARKER="${XDG_RUNTIME_DIR:+${HYPRLAND_INSTANCE_SIGNATURE:+$XDG_RUNTIME_DIR/omarchy-mobile-mode.$HYPRLAND_INSTANCE_SIGNATURE}}"
+
+# Mobile single-column mode bypasses saved desktop workspace layouts (including
+# a saved "floating" default), so only live per-workspace changes made during
+# the active mobile session (or Hyprland's live tiledLayout) override scrolling.
+if [[ -f $MOBILE_TOGGLE ]] || [[ -n $MOBILE_MARKER && -f $MOBILE_MARKER ]]; then
+  if [[ $WORKSPACE_ID =~ ^[0-9]+$ ]] && (( WORKSPACE_ID >= 1 )) \
+      && [[ -n ${XDG_RUNTIME_DIR:-} && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    MOBILE_LAYOUTS_FILE="$XDG_RUNTIME_DIR/omarchy-mobile-layouts.$HYPRLAND_INSTANCE_SIGNATURE"
+    if [[ -r $MOBILE_LAYOUTS_FILE ]]; then
+      MODE=$(awk -v ws="$WORKSPACE_ID" '$1 == ws { m = $2 } END { print m }' "$MOBILE_LAYOUTS_FILE")
+    fi
+  fi
+  MODE=${MODE:-$TILED_LAYOUT}
+  echo "${MODE:-scrolling}"
+  exit 0
+fi
 
 # Hyprland only reports the tiled layout, and floating is not one, so the mode is
 # read back from the file omarchy-hyprland-workspace-layout-toggle wrote. Files
