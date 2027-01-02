@@ -165,14 +165,26 @@ function dayName(dateString, formatter) {
   return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d.getDay()]
 }
 
-function openMeteoForecastDays(dailyForecastReport, todayString) {
+// A cached forecast can outlive midnight. Prefer the location's live date,
+// then the local time in the report, then the machine's date.
+function locationToday(report, nowMs, todayString) {
+  var offset = report.utc_offset_seconds
+  if (Number.isFinite(offset) && Number.isFinite(nowMs))
+    return new Date(nowMs + offset * 1000).toISOString().slice(0, 10)
+
+  var time = report.current && report.current.time
+  return time ? String(time).slice(0, 10) : todayString
+}
+
+function openMeteoForecastDays(dailyForecastReport, todayString, nowMs) {
   var daily = dailyForecastReport && dailyForecastReport.daily ? dailyForecastReport.daily : null
   if (!daily || !daily.time) return []
 
+  var today = locationToday(dailyForecastReport, nowMs, todayString)
   var result = []
   for (var i = 0; i < daily.time.length && result.length < 3; ++i) {
     var date = daily.time[i]
-    if (!isFutureForecastDate(date, todayString)) continue
+    if (!isFutureForecastDate(date, today)) continue
 
     var maxC = daily.temperature_2m_max ? daily.temperature_2m_max[i] : ""
     var minC = daily.temperature_2m_min ? daily.temperature_2m_min[i] : ""
@@ -236,8 +248,8 @@ function wttrNextForecastDays(report, todayString) {
   return result
 }
 
-function buildForecastDays(report, dailyForecastReport, todayString) {
-  var days = openMeteoForecastDays(dailyForecastReport, todayString)
+function buildForecastDays(report, dailyForecastReport, todayString, nowMs) {
+  var days = openMeteoForecastDays(dailyForecastReport, todayString, nowMs)
   return days.length > 0 ? days : wttrNextForecastDays(report, todayString)
 }
 
