@@ -600,6 +600,49 @@ assertEqual(
   '/home/dhh/.config/omarchy/bar/modules/local.weather.qml',
   'bar builds default custom module paths'
 )
+
+// Evaluate the widget's bindings with two bar screens and one globally focused window.
+const activeWindowFile = 'shell/plugins/bar/widgets/ActiveWindow.qml'
+const activeWindowSource = fs.readFileSync(root + '/' + activeWindowFile, 'utf8')
+const focusedWindow = { title: 'nvim', HyprlandToplevel: { handle: { monitor: { name: 'DP-1' } } } }
+const toplevelManager = { activeToplevel: focusedWindow }
+function makeActiveWindow(screen, settings = {}) {
+  const widget = vm.createContext({
+    ToplevelManager: toplevelManager,
+    QsWindow: { window: screen ? { screen: { name: screen } } : null },
+    Commons: { I18n: { t: key => key } },
+    setting: (key, fallback) => settings[key] ?? fallback
+  })
+  widget.root = widget
+  vm.runInContext(qmlFunction(activeWindowFile, 'titleFor'), widget)
+  for (const [, name, expr] of activeWindowSource.matchAll(/^  readonly property \S+ (activeWayland|barScreen|activeMonitor|toplevel|minLabelWidth|emptyLabel|title): (.+)$/gm)) {
+    Object.defineProperty(widget, name, { get: vm.runInContext(`() => (${expr})`, widget) })
+  }
+  return widget
+}
+
+const dp1Bar = makeActiveWindow('DP-1')
+const hdmiBar = makeActiveWindow('HDMI-A-1')
+const hdmiDesktopBar = makeActiveWindow('HDMI-A-1', { minWidth: 120 })
+assertEqual(dp1Bar.title, 'nvim', 'active-window shows the title on its monitor')
+assertEqual(hdmiBar.title, '', 'active-window hides the title on other monitors')
+assertEqual(hdmiDesktopBar.title, 'menuBar.desktop', 'reserved active-window shows emptyLabel on unfocused monitors')
+assertEqual(makeActiveWindow(null).toplevel, null, 'active-window hides when the bar has no screen')
+
+focusedWindow.HyprlandToplevel.handle.monitor = { name: 'HDMI-A-1' }
+assertEqual(dp1Bar.toplevel, null, 'moving the focused window clears its old bar')
+assertEqual(hdmiBar.toplevel, focusedWindow, 'moving the focused window updates its new bar')
+assertEqual(hdmiBar.title, 'nvim', 'the new bar shows the moved window title')
+focusedWindow.HyprlandToplevel.handle.monitor = null
+assertEqual(dp1Bar.toplevel, null, 'active-window hides when the focused window has no monitor')
+assertEqual(hdmiBar.toplevel, null, 'losing the monitor clears the bar that showed the window')
+assertEqual(hdmiBar.title, '', 'losing the monitor clears the previous title')
+
+focusedWindow.HyprlandToplevel.handle.monitor = { name: 'DP-1' }
+assertEqual(dp1Bar.title, 'nvim', 'restoring the monitor brings the title back')
+toplevelManager.activeToplevel = null
+assertEqual(dp1Bar.toplevel, null, 'active-window hides when no window is focused')
+assertEqual(dp1Bar.title, '', 'losing focus clears the previous title')
 JS
 
 put_tmp=$(mktemp -d)

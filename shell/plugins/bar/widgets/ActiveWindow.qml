@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -13,7 +14,11 @@ BarWidget {
   readonly property bool marksOwnPanel: true
 
   readonly property var appLibrary: bar && bar.shell ? bar.shell.appLibrary : null
-  readonly property var toplevel: ToplevelManager.activeToplevel
+  // Wayland focus is global, so show the title only on the window's Hyprland monitor.
+  readonly property var activeWayland: ToplevelManager.activeToplevel
+  readonly property var barScreen: root.QsWindow.window?.screen
+  readonly property var activeMonitor: activeWayland?.HyprlandToplevel?.handle?.monitor
+  readonly property var toplevel: barScreen?.name && barScreen.name === activeMonitor?.name ? activeWayland : null
   readonly property int maxLabelWidth: Number(setting("maxWidth", 280))
   // Holds this much room whatever the title, so what stands beside it keeps still.
   readonly property int minLabelWidth: Number(setting("minWidth", 0))
