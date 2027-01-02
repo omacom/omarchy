@@ -361,6 +361,29 @@ blur = true
   await until(async () => (await state()).some(t => t.name === 'made'));
   assert.equal((await request('POST', '/api/theme/set', { theme: 'made', key: 'colors.accent', value: '#abcdef' })).status, 400);
   assert.equal((await request('POST', '/api/vibe/stop', { theme: 'made' })).json().stopped, true);
+
+  assert.equal((await change('set', { key: 'colors.accent', value: '#123456' })).status, 200);
+  const history = path.join(undoCache, 'tea-house');
+  const snapshots = fs.readdirSync(history);
+  assert.ok(snapshots.length > 0);
+
+  // A pipe cannot be copied into a snapshot.
+  const pipe = path.join(theme, 'pipe');
+  execFileSync('mkfifo', [pipe]);
+  assert.equal((await change('set', { key: 'colors.accent', value: '#112233' })).status, 400);
+  fs.unlinkSync(pipe);
+  assert.deepEqual(fs.readdirSync(history), snapshots, 'a failed copy leaves only the previous snapshots');
+
+  // Reinstall under the same name without giving the watcher a missing theme to see.
+  const original = fs.statSync(theme, { bigint: true });
+  fs.rmSync(theme, { recursive: true });
+  fs.mkdirSync(theme);
+  assert.notEqual(fs.statSync(theme, { bigint: true }).ino, original.ino, 'history pins the original inode');
+  fs.writeFileSync(path.join(theme, 'colors.toml'), 'accent = "#654321"');
+  assert.equal((await undone()).status, 404);
+  assert.equal(colors(), 'accent = "#654321"');
+  assert.equal(fs.existsSync(history), false, 'discard snapshots for the replaced installation');
+  assert.equal((await state()).find(t => t.name === 'tea-house').undoDepth, 0);
 } finally {
   server.kill('SIGTERM');
 }
