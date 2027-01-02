@@ -19,8 +19,15 @@ while IFS='=' read -r key value; do
   esac
 done < <(/usr/share/omarchy/default/splash/layouts /etc/vconsole.conf)
 
-# The greeter user has no home of its own to keep caches and state in.
-export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache XDG_STATE_HOME=$XDG_RUNTIME_DIR/state XDG_DATA_HOME=$XDG_RUNTIME_DIR/data
+# Hyprland can import its environment through the user manager socket even with NO_SD_VARS.
+if [[ -n ${XDG_RUNTIME_DIR:-} ]] && mkdir -m 0700 -p "$XDG_RUNTIME_DIR/greeter"; then
+  export XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR/greeter
+  export HOME=$XDG_RUNTIME_DIR
+  export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
+  export XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache
+  export XDG_STATE_HOME=$XDG_RUNTIME_DIR/state
+  export XDG_DATA_HOME=$XDG_RUNTIME_DIR/data
+fi
 
 # The login screen is a standalone compositor + Quickshell overlay: keep
 # Hyprland from starting hyprland-session.target and keep Qt/Quickshell off the

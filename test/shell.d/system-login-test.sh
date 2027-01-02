@@ -161,3 +161,42 @@ if prepare_turkish_test_locale "$test_tmp/locales"; then
 else
   skip "Turkish locale not available for system-login test"
 fi
+
+# Run the greeter wrapper with a stub compositor that prints its launch environment.
+greeter_bin=$test_tmp/greeter-bin
+greeter_runtime=$test_tmp/greeter-runtime
+mkdir -p "$greeter_bin" "$greeter_runtime"
+sed -e "s|/usr/share/omarchy/default/splash/layouts|$ROOT/default/splash/layouts|" \
+    -e "s|/etc/vconsole.conf|$test_tmp/vconsole.conf|" \
+    "$ROOT/default/splash/greeter" >"$test_tmp/greeter"
+printf 'XKBLAYOUT=us\n' >"$test_tmp/vconsole.conf"
+printf '#!/bin/bash\nshift\nexec "$@"\n' >"$greeter_bin/systemd-cat"
+printf '#!/bin/bash\nexec env\n' >"$greeter_bin/Hyprland"
+chmod +x "$greeter_bin/systemd-cat" "$greeter_bin/Hyprland"
+
+greeter_env() {
+  env -i PATH="$greeter_bin:/usr/bin:/bin" HOME=/ QT_QPA_PLATFORMTHEME=qtengine \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$greeter_runtime/bus" "$@" bash "$test_tmp/greeter" root
+}
+
+launch_env=$(greeter_env "XDG_RUNTIME_DIR=$greeter_runtime")
+private=$(sed -n 's/^XDG_RUNTIME_DIR=//p' <<<"$launch_env")
+[[ $private == "$greeter_runtime/"?* ]] || fail "greeter uses a separate runtime directory" "$launch_env"
+# Hyprland uses a 40-byte hash, a timestamp and a random number in its socket path.
+socket=/run/user/963${private#"$greeter_runtime"}/hypr/0123456789012345678901234567890123456789_1700000000_1234567890/.socket2.sock
+(( ${#socket} < 108 )) || fail "greeter leaves room for Hyprland sockets" "$socket"
+[[ -d $private && $(stat -c '%a' "$private") == "700" ]] ||
+  fail "greeter creates a private runtime directory" "$launch_env"
+for expected in "HOME=$private" "XDG_CONFIG_HOME=$private/config" \
+  "XDG_CACHE_HOME=$private/cache" "XDG_STATE_HOME=$private/state" "XDG_DATA_HOME=$private/data" \
+  "HYPRLAND_NO_SD_VARS=1" "QT_NO_XDG_DESKTOP_PORTAL=1" "DBUS_SESSION_BUS_ADDRESS=disabled:" "QT_QPA_PLATFORMTHEME="; do
+  grep -qxF "$expected" <<<"$launch_env" || fail "greeter exports $expected" "$launch_env"
+done
+pass "greeter isolates its runtime and home from the desktop session"
+
+launch_env=$(greeter_env)
+if ! grep -qx 'HOME=/' <<<"$launch_env" ||
+  grep -Eq '^XDG_(RUNTIME_DIR|CONFIG_HOME|CACHE_HOME|STATE_HOME|DATA_HOME)=' <<<"$launch_env"; then
+  fail "greeter leaves runtime paths unset when there is no runtime directory" "$launch_env"
+fi
+pass "greeter leaves runtime paths unset when there is no runtime directory"
