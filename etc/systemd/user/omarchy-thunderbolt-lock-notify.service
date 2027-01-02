@@ -1,0 +1,16 @@
+[Unit]
+Description=Notify about pending Thunderbolt approval
+After=dbus.socket omarchy-hyprland.service
+Requires=dbus.socket
+PartOf=graphical-session.target
+ConditionEnvironment=OMARCHY_PATH
+ConditionEnvironment=WAYLAND_DISPLAY
+# Several policy results can arrive during one dock connection.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-thunderbolt-lock-notify --retry
+
+[Install]
+WantedBy=graphical-session.target

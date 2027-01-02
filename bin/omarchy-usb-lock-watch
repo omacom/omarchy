@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Watch USB policy results and notification server availability
+
+set -euo pipefail
+
+if [[ ${1:-} == "--notifications" ]]; then
+  # The lock service starts this subscription with the Notifications plugin.
+  # gdbus reports both an existing owner (including a hot reload that kept
+  # the bus name) and each new owner. Never replay an old device event.
+  [[ -e /etc/omarchy/usb-lock.enabled || -e /etc/omarchy/thunderbolt-lock.enabled ]] || exit 0
+  while IFS= read -r line; do
+    [[ $line == "The name org.freedesktop.Notifications is owned by "* ]] || continue
+    if [[ -e /etc/omarchy/thunderbolt-lock.enabled ]]; then
+      omarchy-thunderbolt-lock-notify || true
+    fi
+    if [[ -e /etc/omarchy/usb-lock.approval ]] &&
+      watch=$(systemctl --user show omarchy-usb-lock-watch.service --property=InvocationID --value) && [[ -n $watch ]]; then
+      OMARCHY_USB_LOCK_WATCH_ID=$watch USBGUARD_IPC_SIGNAL=IPC.Connected omarchy-usb-lock-event || true
+    fi
+  done < <(LC_ALL=C exec setpriv --pdeathsig TERM gdbus monitor --session \
+    --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications)
+else
+  # The independent readiness scan must coalesce with this watcher's events.
+  export OMARCHY_USB_LOCK_WATCH_ID=$INVOCATION_ID
+  exec usbguard watch --wait --exec /usr/bin/omarchy-usb-lock-event
+fi
