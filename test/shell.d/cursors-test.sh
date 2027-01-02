@@ -186,6 +186,14 @@ for route in "hyprctl setcursor $theme 32" "gsettings set org.gnome.desktop.inte
   grep -Fq "$route" "$HOME/calls" || fail "$route"
 done
 grep -q "^systemd-run .* $theme$" "$HOME/calls" || fail "launcher refreshes inherited theme"
+if [[ $(LC_ALL=tr_TR.UTF-8 locale charmap 2>/dev/null) == "UTF-8" ]]; then
+  echo Adwaita >"$state/cursors.theme"
+  LC_ALL=tr_TR.UTF-8 XCURSOR_THEME=old omarchy-launch-app -- true
+  grep -q "^systemd-run .* Adwaita$" "$HOME/calls" || fail "launcher accepts Adwaita under Turkish collation"
+  pass "launcher accepts Adwaita under Turkish collation"
+else
+  skip "launcher cursor check needs a Turkish locale"
+fi
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/hyprctl"
 : >"$HOME/calls"
 ! OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub omarchy-cursors set Kite || fail "a failed live update is reported"

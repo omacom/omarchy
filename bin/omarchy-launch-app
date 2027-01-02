@@ -96,9 +96,14 @@ if (( ${#app_id} > max_id_len )); then
   app_id="${trimmed:+${trimmed}_}${hash}"
 fi
 
+valid_cursor_theme() {
+  local LC_ALL=C
+  [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$ ]]
+}
+
 # A long-running launcher inherited the cursor at login.
 cursor_file="$HOME/.local/state/omarchy/current/cursors.theme"
-if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && [[ $cursor =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$ ]]; then
+if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && valid_cursor_theme "$cursor"; then
   export XCURSOR_THEME="$cursor" HYPRCURSOR_THEME="$cursor"
 fi
 
