@@ -178,6 +178,16 @@ assertDeepEqual(
   'network computes throughput deltas'
 )
 
+const transfer = (previous, time, rx, tx) =>
+  network.throughputState(previous, { iface: 'eth0', rx_bytes: rx, tx_bytes: tx }, time)
+const baseline = transfer({}, 10, 1000, 2000)
+const gap = transfer(baseline, 11, undefined, 2100)
+const recovered = transfer(gap, 12, 1500, 2200)
+assertDeepEqual([recovered.downloadRate, recovered.uploadRate], [0, 100], 'a missing counter only resets its own rate')
+const repeated = transfer(baseline, 10, 1100, 2100)
+assertEqual(transfer(repeated, 11, 1200, 2200).downloadRate, 200, 'a same-tick sample does not swallow transferred bytes')
+assertEqual(transfer(recovered, 8, 1600, 2300).uploadRate, 0, 'clock rollback clears stale throughput')
+
 let ping = network.pingLatencyState(
   { pingIface: '', routerPingSamples: [], internetPingSamples: [] },
   { iface: 'wlan0', router_ping_ms: '2.0', internet_ping_ms: '20.0' },
