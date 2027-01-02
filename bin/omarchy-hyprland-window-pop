@@ -13,6 +13,7 @@ addr=$(jq -r '.address // empty' <<<"$active")
 [[ -n $addr ]] || exit 0
 pinned=$(jq -r '.pinned // false' <<<"$active")
 floating=$(jq -r '.floating // false' <<<"$active")
+fullscreen=$(jq -r '.fullscreen // 0' <<<"$active")
 monitor_id=$(jq -r '.monitor // empty' <<<"$active")
 window="address:$addr"
 
@@ -133,7 +134,26 @@ if [[ $pinned == "true" ]]; then
     exit 1
   fi
 else
+  # A maximized or fullscreen window keeps its screen size when floated, so
+  # leave both states first. Unset without a mode doesn't clear maximized.
+  unfullscreen=()
+  if [[ $fullscreen != "0" ]]; then
+    unfullscreen=(
+      "hl.dsp.window.fullscreen({ window = \"$window\", mode = \"maximized\", action = \"unset\" })"
+      "hl.dsp.window.fullscreen({ window = \"$window\", action = \"unset\" })"
+    )
+  fi
+
   if [[ $floating == "true" ]]; then
+    # Until a floating window leaves fullscreen it reports the screen's geometry, not its own.
+    if [[ $fullscreen != "0" ]]; then
+      for cmd in "${unfullscreen[@]}"; do
+        hypr_dispatch "$cmd" fullscreenstate 0 0 set
+      done
+      unfullscreen=()
+      active=$(hyprctl clients -j | jq -c --arg addr "$addr" '.[] | select(.address == $addr)')
+    fi
+
     saved_width=$(jq -r '.size[0] // empty' <<<"$active")
     saved_height=$(jq -r '.size[1] // empty' <<<"$active")
     saved_x=$(jq -r '.at[0] // empty' <<<"$active")
@@ -166,7 +186,8 @@ else
   tag_lua="hl.dsp.window.tag({ window = \"$window\", tag = \"+pop\" })"
 
   # An already floating window keeps its floating state; only a tiled one is floated.
-  lua=()
+  # A floating workspace can float it as fullscreen clears, so force it on, never toggle.
+  lua=("${unfullscreen[@]}")
   if [[ $floating != "true" ]]; then
     lua+=("$float_lua")
   fi
@@ -175,8 +196,11 @@ else
   status=0
   hypr_batch "${lua[@]}" || status=$?
   if (( status == 1 )); then
+    for cmd in "${unfullscreen[@]}"; do
+      hypr_dispatch "$cmd" fullscreenstate 0 0 set
+    done
     if [[ $floating != "true" ]]; then
-      hypr_dispatch "$float_lua" togglefloating "$window"
+      hypr_dispatch "$float_lua" setfloating "$window"
     fi
     hypr_dispatch "$resize_lua" resizewindowpixel "exact $width $height,$window"
 
