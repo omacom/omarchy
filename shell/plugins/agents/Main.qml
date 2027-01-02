@@ -11,7 +11,21 @@ Item {
   id: root
   visible: false
 
+  property var shell: null
+  property bool sessionLocked: false
+  readonly property bool effectiveSessionLocked: sessionLocked || !!(shell && shell.sessionLocked)
   property var settings: ({})
+
+  onEffectiveSessionLockedChanged: {
+    if (effectiveSessionLocked) {
+      // Preserve a manual forced refresh (`R`) so it replays on unlock instead
+      // of being downgraded to a cached normal/limits poll.
+      if (pendingUpdateKind !== "force") pendingUpdateKind = ""
+      syncRequestedWhileRunning = false
+      limitsRetry.stop()
+      syncDebounce.stop()
+    }
+  }
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string usageDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/usage"
@@ -34,7 +48,8 @@ Item {
   }
 
   function rescanAgents() {
-    if (!listProcess.running) listProcess.running = true
+    if (effectiveSessionLocked || listProcess.running) return
+    listProcess.running = true
   }
 
   function applyAgentListing(output) {
@@ -100,10 +115,14 @@ Item {
     id: limitsRetry
     interval: 30000
     repeat: false
-    onTriggered: root.runUpdate("limits", root.retryAgentIds)
+    onTriggered: if (!root.effectiveSessionLocked) root.runUpdate("limits", root.retryAgentIds)
   }
 
   function scheduleLimitsRetry() {
+    if (effectiveSessionLocked) {
+      limitsRetry.stop()
+      return
+    }
     var advising = []
     for (var i = 0; i < agents.length; i++) {
       var record = agents[i] ? agents[i].record : null
@@ -147,8 +166,9 @@ Item {
   }
 
   Timer {
+    id: refreshTimer
     interval: root.nearLimit ? Math.min(180, root.refreshIntervalSec) * 1000 : root.refreshIntervalSec * 1000
-    running: true
+    running: !root.effectiveSessionLocked
     repeat: true
     triggeredOnStart: true
     onTriggered: root.runUpdate(root.nearLimit ? "limits" : "normal")
@@ -166,12 +186,17 @@ Item {
   }
 
   function finishUpdate() {
+    if (effectiveSessionLocked) {
+      if (pendingUpdateKind !== "force") pendingUpdateKind = ""
+      return
+    }
     rescanAgents()
     reloadRecords()
     // An update whose records only bumped updatedAt won't emit recordChanged;
     // still pull remote sync snapshots and re-arm any advised limits retry once
     // the reloaded files land, without bumping dataRevision.
     Qt.callLater(function() {
+      if (effectiveSessionLocked) return
       scheduleLimitsRetry()
       scheduleSync()
     })
@@ -197,11 +222,19 @@ Item {
   }
 
   function runUpdate(kind, agentIds) {
+    if (effectiveSessionLocked) {
+      if (kind === "force") root.pendingUpdateKind = "force"
+      return
+    }
     if (updateProcess.running) {
       // Collapse queued requests to one full rerun; a forced refresh outranks
       // the cheaper kinds it might have been queued behind.
       if (kind === "force" || root.pendingUpdateKind === "") root.pendingUpdateKind = kind
       return
+    }
+    if (root.pendingUpdateKind === "force" && !agentIds) {
+      kind = "force"
+      root.pendingUpdateKind = ""
     }
     updateProcess.command = updateCommand(kind, agentIds)
     updateProcess.running = true
@@ -619,7 +652,7 @@ Item {
     id: syncDebounce
     interval: 1000
     repeat: false
-    onTriggered: root.runSync()
+    onTriggered: if (!root.effectiveSessionLocked) root.runSync()
   }
 
   Process {
@@ -699,7 +732,7 @@ Item {
   }
 
   function scheduleSync() {
-    if (!syncConfigured()) return
+    if (!syncConfigured() || effectiveSessionLocked) return
     syncDebounce.restart()
   }
 
@@ -717,7 +750,7 @@ Item {
   }
 
   function writeSyncSnapshot() {
-    if (!syncConfigured()) {
+    if (!syncConfigured() || effectiveSessionLocked) {
       finishSyncRun()
       return
     }
@@ -726,7 +759,7 @@ Item {
   }
 
   function startSyncScan() {
-    if (!syncConfigured()) {
+    if (!syncConfigured() || effectiveSessionLocked) {
       finishSyncRun()
       return
     }

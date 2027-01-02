@@ -881,7 +881,7 @@ Item {
     // Count presented frames while the card pre-renders below; two frames
     // prove its masked layers uploaded on this fresh surface.
     FrameAnimation {
-      running: root.opened && !root.layoutSettled && root.renderedFrames < 2
+      running: root.opened && !(root.shell && root.shell.sessionLocked) && !root.layoutSettled && root.renderedFrames < 2
       onTriggered: {
         root.renderedFrames += 1
         root.maybeReveal()

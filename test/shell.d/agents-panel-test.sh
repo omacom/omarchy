@@ -638,6 +638,7 @@ const finishUpdateSrc = mainSourceForUpdate.match(/function finishUpdate\(\) \{[
 const calls = []
 const deferred = []
 const updateState = {
+  effectiveSessionLocked: false,
   pendingUpdateKind: '',
   rescanAgents() { calls.push('rescan') },
   reloadRecords() { calls.push('reload') },
@@ -659,6 +660,21 @@ finishUpdate()
 deferred.shift()()
 assertDeepEqual(calls, ['rescan', 'reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
+
+calls.length = 0
+updateState.effectiveSessionLocked = true
+updateState.pendingUpdateKind = 'normal'
+finishUpdate()
+assertDeepEqual(calls, [], 'finishUpdate skips rescans and reloads while locked')
+assertEqual(deferred.length, 0, 'finishUpdate does not defer retry or sync while locked')
+assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears non-forced pendingUpdateKind while locked')
+
+updateState.pendingUpdateKind = 'force'
+finishUpdate()
+assertDeepEqual(calls, [], 'finishUpdate skips rescans and reloads for forced run while locked')
+assertEqual(deferred.length, 0, 'finishUpdate does not defer hooks for forced run while locked')
+assertEqual(updateState.pendingUpdateKind, 'force', 'finishUpdate preserves queued force refresh while locked')
+updateState.effectiveSessionLocked = false
 
 // China installs filter the add picker to mainland-accessible providers while
 // keeping global installs unchanged and preserving sign-in metadata for all.

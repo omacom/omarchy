@@ -7,8 +7,21 @@ import "Model.js" as Model
 Item {
   id: root
 
+  property var shell: null
+  property bool sessionLocked: false
+  readonly property bool effectiveSessionLocked: sessionLocked || !!(shell && shell.sessionLocked)
+  property bool _startupRampDone: false
   property var settings: ({})
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+
+  onEffectiveSessionLockedChanged: {
+    if (effectiveSessionLocked) {
+      _fullRefreshPending = false
+      delayedRefresh.stop()
+      settleTimer.ticks = 0
+      settleTimer.stop()
+    }
+  }
 
   property bool installed: false
   property bool running: false
@@ -175,9 +188,10 @@ Item {
   }
 
   Timer {
+    id: activeSyncTimer
     interval: 2000
     repeat: true
-    running: root.panelOpen && root.authenticated && root.active
+    running: !root.effectiveSessionLocked && root.panelOpen && root.authenticated && root.active
     onTriggered: root.refresh(true)
   }
 
@@ -185,7 +199,7 @@ Item {
     id: refreshTimer
     interval: root.refreshIntervalSec * 1000
     repeat: true
-    running: true
+    running: !root.effectiveSessionLocked
     triggeredOnStart: true
     onTriggered: root.refresh()
   }
@@ -199,10 +213,10 @@ Item {
     property int ticks: 0
     interval: 2000
     repeat: true
-    running: true
+    running: !root.effectiveSessionLocked && !root._startupRampDone
     onTriggered: {
       ticks += 1
-      if (root.running || ticks >= 15) startupRamp.running = false
+      if (root.running || ticks >= 15) root._startupRampDone = true
       else root.refresh()
     }
   }
@@ -211,7 +225,7 @@ Item {
     id: delayedRefresh
     interval: 1000
     repeat: false
-    onTriggered: root.refresh()
+    onTriggered: if (!root.effectiveSessionLocked) root.refresh()
   }
 
   Timer {
@@ -231,6 +245,11 @@ Item {
     repeat: true
     running: false
     onTriggered: {
+      if (root.effectiveSessionLocked) {
+        settleTimer.ticks = 0
+        settleTimer.running = false
+        return
+      }
       settleTimer.ticks += 1
       root.refresh()
       if (settleTimer.ticks >= 4) {
@@ -253,7 +272,10 @@ Item {
       var stderr = String(statusStderr.text || root._statusError || "")
       if (exitCode === 0) root.applyStatus(stdout)
       else root.lastError = root.elideStatus(stderr || stdout || I18n.t("dropbox.statusReadFailed"))
-      if (root._fullRefreshPending) root.refresh()
+      if (root._fullRefreshPending) {
+        root._fullRefreshPending = false
+        if (!root.effectiveSessionLocked) root.refresh()
+      }
     }
   }
 
@@ -273,7 +295,7 @@ Item {
         root.actionStatus = ""
         root.lastError = ""
       }
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) delayedRefresh.restart()
     }
   }
 
@@ -295,8 +317,10 @@ Item {
         root.actionStatus = ""
       }
       settleTimer.ticks = 0
-      settleTimer.restart()
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) {
+        settleTimer.restart()
+        delayedRefresh.restart()
+      }
     }
   }
 }

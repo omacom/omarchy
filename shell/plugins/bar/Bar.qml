@@ -43,6 +43,7 @@ Item {
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
   readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
+  onSessionLockedChanged: if (sessionLocked) clearBarDrag()
   property string home: Quickshell.env("HOME")
   property string stateHome: home + "/.local/state"
   property string omarchyConfigDir: home + "/.config/omarchy"
@@ -1266,7 +1267,7 @@ Item {
     if (next.home) barDragHome = dragShareKey(next)
     if (!next || (last && dragShareKey(last) === dragShareKey(next))) return
     fadeDragRoom(0)
-    roomFader.start()
+    if (!root.sessionLocked && !dragRoomSettled()) roomFader.start()
   }
 
   // The keys of the widgets a bar surface draws, as they are now.
@@ -1283,6 +1284,11 @@ Item {
     return room ? room.region + ":" + room.index : ""
   }
 
+  function dragRoomSettled() {
+    var target = barDragRemoveArmed ? "" : dragShareKey(barDragRoom)
+    return target ? (barDragShares[target] || 0) >= 1 : Object.keys(barDragShares).length === 0
+  }
+
   // A frame of the room moving, at an even pace: a place hands over the
   // whole room in 120ms.
   // Armed for removal, there is no target: every place gives its room up.
@@ -1291,7 +1297,7 @@ Item {
     var step = duration > 0 ? seconds * 1000 / duration : 1
     var target = barDragRemoveArmed ? "" : dragShareKey(barDragRoom)
     barDragShares = BarModel.fadeShares(barDragShares, target, step)
-    if (target ? barDragShares[target] >= 1 : Object.keys(barDragShares).length === 0) roomFader.stop()
+    if (dragRoomSettled()) roomFader.stop()
   }
 
   FrameAnimation {
@@ -1458,7 +1464,7 @@ Item {
     if (barDragRemoveArmed === armed) return
     barDragRemoveArmed = armed
     fadeDragRoom(0)
-    roomFader.start()
+    if (!root.sessionLocked && !dragRoomSettled()) roomFader.start()
   }
 
   // Lets go of a widget pulled off the bar. It vanishes in a poof where it
