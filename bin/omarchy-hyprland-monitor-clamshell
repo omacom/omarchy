@@ -128,25 +128,46 @@ configured_internal_monitor_value() {
   configured_monitor_value "$INTERNAL" "$1"
 }
 
+extended_external_active() {
+  local monitors
+  monitors=$(hyprctl monitors all -j 2>/dev/null) || return 1
+  jq -e 'type == "array" and any(.[]; (.name | test("^(eDP|LVDS|DSI)-") | not) and .name != "FALLBACK" and .disabled == false and ((.mirrorOf // "none") == "none"))' <<<"$monitors" >/dev/null 2>&1
+}
+
 # The panel's mode, position or scale as chosen in the display panel, which
 # default/hypr/monitor-settings.lua applies over monitors.lua, so it settles the
 # value before anything written there.
 saved_internal_monitor_value() {
   [[ -n $INTERNAL && -f $MONITOR_SETTINGS ]] || return 0
   panel_settings_off && return 0
-  local field identity
+  local field identity docked=0
 
   case "$1" in
   mode) field=1 ;;
   position) field=2 ;;
-  scale) field=3 ;;
+  scale)
+    field=3
+    extended_external_active && docked=1 || true
+    ;;
+  docked_scale) field=5 ;;
   *) return 0 ;;
   esac
 
   identity=$(omarchy-hyprland-monitor-identity "$INTERNAL")
   # The identity is the last field: lines saved before rotation was saved lack
-  # the transform before it.
-  awk -F'\t' -v identity="$identity" -v field="$field" '$NF == identity { print $field; exit }' "$MONITOR_SETTINGS"
+  # the transform before it, and lines with a docked scale hold it in field 5.
+  awk -F'\t' -v identity="$identity" -v field="$field" -v docked="$docked" '
+    $NF == identity {
+      if (field == 3 && docked == 1 && NF > 5 && $5 != "") {
+        print $5
+      } else if (field == 5) {
+        if (NF > 5) print $5
+      } else {
+        print $field
+      }
+      exit
+    }
+  ' "$MONITOR_SETTINGS"
 }
 
 configured_monitor_scale() {
@@ -272,6 +293,17 @@ sync_internal_scale() {
   # monitors.lua; only one that is off is brought back at the file's scale.
   if panel_settings_off && valid_scale "$active_scale"; then
     return 0
+  fi
+
+  # Defer undocking an enabled panel from its saved docked_scale to
+  # monitor-settings.lua so brief external dropouts respect its undock grace
+  # timer and DPMS sleep deferral.
+  if valid_scale "$active_scale" && ! extended_external_active; then
+    local saved_docked_scale
+    saved_docked_scale=$(saved_internal_monitor_value docked_scale)
+    if valid_scale "$saved_docked_scale" && scales_match "$active_scale" "$saved_docked_scale"; then
+      return 0
+    fi
   fi
 
   desired_scale=$(read_monitor_scale "$configured_scale")

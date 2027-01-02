@@ -21,7 +21,7 @@ cat >"$stub_bin/hyprctl" <<'SH'
 
 if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
   other=""
-  [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1}' "$OMARCHY_TEST_OTHER_OUTPUT")
+  [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1,"mirrorOf":"%s"}' "$OMARCHY_TEST_OTHER_OUTPUT" "${OMARCHY_TEST_OTHER_MIRROR_OF:-none}")
   if [[ ${OMARCHY_TEST_INTERNAL_DISABLED:-false} == "true" ]]; then
     printf '[{"name":"eDP-1","disabled":true,"scale":null}%s]' "$other"
   else
@@ -85,6 +85,7 @@ run_clamshell() {
     OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
+    OMARCHY_TEST_OTHER_MIRROR_OF="${OMARCHY_TEST_OTHER_MIRROR_OF:-none}" \
     "$ROOT/bin/omarchy-hyprland-monitor-clamshell"
 }
 
@@ -293,4 +294,30 @@ expect_sync "clamshell recovery ignores a switch inside a block comment" off - \
 omarchy_monitor_panel_settings = false
 ]]
 $internal_config"
+
+# A laptop panel with separate undocked and docked scales uses the docked scale
+# while an external display is extended (without flapping), and the undocked
+# scale when mirroring or when no external display is active.
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "2560x1600@60" "640x1440" "1.6" "0" "2" "eDP-1" >"$settings_file"
+OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
+  expect_sync "clamshell sync keeps the docked scale while an external display is active" 2 - '!scale = ' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
+  expect_sync "clamshell sync corrects a drifted panel toward the docked scale while docked" 1.6 - 'scale = 2' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
+  expect_sync "clamshell recovery uses the docked scale while an external display is active" off - \
+  'mode = "2560x1600@60", position = "640x1440", scale = 2' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 OMARCHY_TEST_OTHER_MIRROR_OF=eDP-1 \
+  expect_sync "clamshell sync uses the undocked scale while mirroring an external display" 1.6 - '!scale = ' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 OMARCHY_TEST_OTHER_MIRROR_OF=eDP-1 \
+  expect_sync "clamshell recovery uses the undocked scale while mirroring an external display" off - \
+  'mode = "2560x1600@60", position = "640x1440", scale = 1.6' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "clamshell sync keeps the undocked scale when no external display is active" 1.6 - '!scale = ' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "clamshell sync defers undocking a panel still at its docked scale" 2 - '!scale = ' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "clamshell sync corrects a drifted panel toward the undocked scale when no external display is active" 1.25 - 'scale = 1.6' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "clamshell recovery uses the undocked scale when no external display is active" off - \
+  'mode = "2560x1600@60", position = "640x1440", scale = 1.6' <<<"$internal_config"
 rm -f "$settings_file"

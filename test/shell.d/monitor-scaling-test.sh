@@ -56,6 +56,14 @@ saved_transform() {
   awk -F'\t' -v identity="$1" '$NF == identity && NF > 4 { print $4 }' "$settings_file" 2>/dev/null
 }
 
+saved_docked_scale() {
+  awk -F'\t' -v identity="$1" '$NF == identity && NF > 5 { print $5 }' "$settings_file" 2>/dev/null
+}
+
+saved_fields() {
+  awk -F'\t' -v identity="$1" '$NF == identity { print NF }' "$settings_file" 2>/dev/null
+}
+
 run_scaling() {
   HOME="$home_dir" \
     XDG_STATE_HOME="$home_dir/.local/state" \
@@ -338,6 +346,38 @@ if HOME="$home_dir" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland
 fi
 [[ ! -e $settings_file ]] || fail "monitor persist saves nothing when it refuses"
 pass "monitor persist refuses a setting that would misconfigure the monitor"
+
+# On a laptop, scaling the built-in panel undocked and docked keeps one line
+# with the undocked scale in field 3 and the docked scale in field 5; layout,
+# resolution and rotation while docked preserve both, and external monitors
+# stay on the 5-column format.
+fresh
+OMARCHY_TEST_MONITOR_SCALE=2 run_scaling 1.6
+[[ $(setting eDP-1) == "||1.6" && -z $(saved_docked_scale eDP-1) && $(saved_fields eDP-1) == "5" ]] ||
+  fail "undocked internal scale stays on the 5-column format" "actual: $(<"$settings_file")"
+
+OMARCHY_TEST_MONITOR_SCALE=1.6 OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_scaling 2
+(( $(awk -F'\t' '$NF == "eDP-1" { n++ } END { print n + 0 }' "$settings_file") == 1 )) ||
+  fail "docked scaling keeps one line for eDP-1" "actual: $(<"$settings_file")"
+[[ $(setting eDP-1) == "|0x0|1.6" && $(saved_docked_scale eDP-1) == "2" && $(saved_fields eDP-1) == "6" ]] ||
+  fail "docked internal scale preserves undocked scale in field 3 and saves docked scale in field 5" "actual: $(<"$settings_file")"
+[[ $(saved_fields DP-1) == "5" && -z $(saved_docked_scale DP-1) ]] ||
+  fail "external monitor stays on the 5-column format" "actual: $(<"$settings_file")"
+
+OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_resolution 1920x1200
+OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_rotate 90
+OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_layout eDP-1=0x0 DP-1=600x0
+[[ $(setting eDP-1) == "1920x1200@60|0x0|1.6" && $(saved_transform eDP-1) == "1" && $(saved_docked_scale eDP-1) == "2" ]] ||
+  fail "layout, resolution and rotation while docked preserve undocked and docked scales" "actual: $(<"$settings_file")"
+
+OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_scaling --monitor DP-1 2
+[[ $(saved_fields DP-1) == "5" && -z $(saved_docked_scale DP-1) ]] ||
+  fail "scaling an external monitor keeps it on the 5-column format" "actual: $(<"$settings_file")"
+
+OMARCHY_TEST_MONITOR_SCALE=1.6 run_scaling 1.5
+[[ $(setting eDP-1) == "1920x1200@60|0x0|1.5" && $(saved_docked_scale eDP-1) == "2" ]] ||
+  fail "scaling undocked again preserves the saved docked scale" "actual: $(<"$settings_file")"
+pass "laptop panel saves separate undocked and docked scales"
 
 # An older monitors.lua gets the new template on top and keeps everything that
 # isn't one of Omarchy's own lines, exactly as written: rules, changed values,
