@@ -18,7 +18,7 @@ trap 'rm -rf "$test_tmp"' EXIT
 declare -A expected=(
   [omarchy-bluetooth]='%wheel ALL=(root) NOPASSWD: /usr/bin/systemctl start bluetooth.service, /usr/bin/systemctl stop bluetooth.service'
   [omarchy-chromium-claude]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-install-chromium-claude ""'
-  [omarchy-dns]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-dns Cloudflare, /usr/bin/omarchy-dns Google, /usr/bin/omarchy-dns AliDNS, /usr/bin/omarchy-dns DHCP'
+  [omarchy-dns]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-dns Cloudflare, /usr/bin/omarchy-dns Google, /usr/bin/omarchy-dns AliDNS, /usr/bin/omarchy-dns DHCP, /usr/bin/omarchy-dns flush'
   [omarchy-locale-generate]="%wheel ALL=(root) NOPASSWD: $(jq -rs 'add | keys | map("/usr/bin/omarchy-locale-generate " + .) | join(", ")' "$registry" "$ROOT/default/i18n/regions.json")"
   [omarchy-login]='greeter ALL=(root) NOPASSWD: /usr/bin/omarchy-login-match "", /usr/bin/omarchy-login-resume ""
 ALL ALL=(root) NOPASSWD: /usr/bin/omarchy-login-screen "", /usr/bin/omarchy-user-usage "", /usr/bin/omarchy-user-helper password'
@@ -337,6 +337,7 @@ omarchy-dns|omarchy-dns|Cloudflare|sudo /usr/bin/omarchy-dns Cloudflare
 omarchy-dns|omarchy-dns|Google|sudo /usr/bin/omarchy-dns Google
 omarchy-dns|omarchy-dns|AliDNS|sudo /usr/bin/omarchy-dns AliDNS
 omarchy-dns|omarchy-dns|DHCP|sudo /usr/bin/omarchy-dns DHCP
+omarchy-dns|omarchy-dns|flush|sudo /usr/bin/omarchy-dns flush
 omarchy-dns|omarchy-dns|cloudflare|sudo /usr/bin/omarchy-dns Cloudflare
 omarchy-dns|omarchy-dns|Custom|pkexec /usr/bin/omarchy-dns Custom
 omarchy-theme-browser|omarchy-theme-set-browser-policy|1c2027|sudo /usr/bin/omarchy-theme-set-browser-policy 1c2027
