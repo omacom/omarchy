@@ -494,7 +494,7 @@
   {
     "key": "remove.development.ocaml",
     "display": "Development — OCaml",
-    "when": "[[ -d $HOME/.opam ]]",
+    "when": "[[ -d $HOME/.opam || -f /usr/local/bin/opam ]",
     "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env ocaml'"
   },
   {
