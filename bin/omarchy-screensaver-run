@@ -34,7 +34,20 @@ fi
 run=$(mktemp -d "$XDG_RUNTIME_DIR/omarchy-screensaver-run.XXXXXX") || exit 1
 trap 'rm -rf "$run"' EXIT
 host=""
-trap '[[ -n $host ]] && kill $host; exit 143' TERM INT HUP
+
+# The host is waited for, so none is left on screen once this returns. One that
+# is stuck is killed, within the second a lock gives both of them.
+stop() {
+  # A second signal must not start the wait over.
+  trap : TERM INT HUP
+  if [[ -n $host ]]; then
+    kill $host
+    timeout 0.5s pidwait --pid $host || kill -KILL $host
+    wait $host
+  fi
+  exit 143
+} 2>/dev/null
+trap stop TERM INT HUP
 
 # It runs from a copy, so its shaders can be compiled beside it wherever it is.
 mkdir "$run/scene" && cp -r --no-preserve=mode "$source/." "$run/scene" && cp "$OMARCHY_PATH/default/screensavers.qml" "$run/shell.qml" || exit 1

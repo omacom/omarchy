@@ -172,3 +172,55 @@ if grep -qE -- "$pattern" <<<"nvim /home/user/omarchy/bin/omarchy-screensaver-ru
   fail "a stop leaves an editor with the runner open alone"
 fi
 pass "a stop reaches the screensaver and nothing that only names it"
+
+# A lock or a dismissal stops the runner, and the host has to be gone with it: it
+# is given time to leave, and is killed if it never does.
+cat >"$mock_bin/quickshell" <<'SH'
+#!/bin/bash
+trap '[[ -n ${STUCK:-} ]] || { sleep 0.1; : >"$TOLD.left"; exit 0; }' TERM
+echo $$ >"$TOLD"
+while :; do sleep 0.05; done
+SH
+# The one that leaves is waited for however slow the machine is, so its time
+# running out is never what is measured. The stuck one gets the real limit.
+cat >"$mock_bin/timeout" <<'SH'
+#!/bin/bash
+[[ -z ${STUCK:-} ]] || exec /usr/bin/timeout "$@"
+shift
+exec "$@"
+SH
+chmod +x "$mock_bin/timeout"
+touch "$themed/screensaver.mp4"
+
+for stuck in "" 1; do
+  rm -f "$test_tmp/told" "$test_tmp/told.left"
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TOLD="$test_tmp/told" STUCK="$stuck" \
+    "$ROOT/bin/omarchy-screensaver-run" theme >/dev/null 2>&1 &
+  runner=$!
+  for i in {1..100}; do
+    [[ ! -s $test_tmp/told ]] || break
+    sleep 0.05
+  done
+  [[ -s $test_tmp/told ]] || fail "the screensaver's host starts"
+  host=$(<"$test_tmp/told")
+
+  kill $runner
+  # Dismissing it and locking right after both ask it to stop.
+  for i in {1..20}; do
+    sleep 0.1
+    kill $runner 2>/dev/null || break
+  done
+  if kill -0 $runner 2>/dev/null; then
+    kill -KILL $host $runner
+    fail "asking again does not put off the end of a stuck host"
+  fi
+  status=0
+  wait $runner || status=$?
+  if kill -0 $host 2>/dev/null; then
+    kill -KILL $host
+    fail "no host is left once a stopped screensaver returns${stuck:+, even a stuck one}"
+  fi
+  (( status == 143 )) || fail "a stopped screensaver exits as one" "$status"
+  [[ -n $stuck || -e $test_tmp/told.left ]] || fail "a host that is leaving is waited for, not killed"
+done
+pass "a stopped screensaver returns once its host is gone, stuck or not"
