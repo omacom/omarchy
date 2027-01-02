@@ -22,6 +22,9 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 import uuid as uuid_mod
 
 USAGE = """\
@@ -108,6 +111,133 @@ def cleanup_cancelled_connection(
         pass
     finally:
         signal.signal(signal.SIGTERM, prev_handler)
+
+
+class RefusedError(RuntimeError):
+    pass
+
+
+REFUSAL_GRACE_SECONDS = 3.0
+
+
+class RadioRefusalState:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._refused_at: float | None = None
+
+    def mark_refused(self) -> None:
+        with self._lock:
+            if self._refused_at is None:
+                self._refused_at = time.monotonic()
+
+    def clear(self) -> None:
+        with self._lock:
+            self._refused_at = None
+
+    def expired(self, grace_seconds: float = REFUSAL_GRACE_SECONDS) -> bool:
+        with self._lock:
+            return self._refused_at is not None and (time.monotonic() - self._refused_at) >= grace_seconds
+
+
+def watch_radio_refusal(
+    iface: str, kinds: tuple[str, ...], state: RadioRefusalState
+) -> tuple[subprocess.Popen[str] | None, threading.Thread | None]:
+    """Run `iw event` and track access-point rejections on `iface`.
+
+    An access point that refuses a station (full, blocklisted, unusable
+    channel) answers its auth or assoc frame with a non-zero status within
+    ~150ms, long before NetworkManager gives up. Multi-AP networks and
+    band-steering routers can reject one BSSID before wpa_supplicant succeeds
+    on another, so a refusal starts a short grace window that clears if a
+    successful assoc (status 0) or connected event arrives on `iface`.
+    Returns (None, None) when iw is missing or fails to start, so callers just
+    wait on nmcli.
+    """
+    try:
+        proc = subprocess.Popen(
+            ["iw", "event", "-t"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            env=c_env(),
+        )
+    except OSError:
+        return None, None
+    prefix = rf"^\S+\s+{re.escape(iface)} \(phy #\d+\): "
+    refused_pattern = re.compile(rf"{prefix}({'|'.join(kinds)}) .*status: [1-9]")
+    recovered_pattern = re.compile(rf"{prefix}(?:assoc .*status: 0\b|connected\b)")
+
+    def read() -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if recovered_pattern.match(line):
+                state.clear()
+            elif refused_pattern.match(line):
+                state.mark_refused()
+
+    thread = threading.Thread(target=read, daemon=True)
+    thread.start()
+    return proc, thread
+
+
+def stop_process(proc: subprocess.Popen, timeout: float = 1) -> None:
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def activate_connection(con_uuid: str, iface: str, ssid: str, *, sae: bool = False) -> None:
+    """`nmcli connection up`, failing fast if the access point refuses us.
+
+    Raises RefusedError if a refusal is not followed by an association or
+    connection within REFUSAL_GRACE_SECONDS, or RuntimeError on any other
+    failure. SAE ignores auth rejections, since a wrong SAE password is one.
+    """
+    refusal = RadioRefusalState()
+    iw, reader = watch_radio_refusal(iface, ("assoc",) if sae else ("auth", "assoc"), refusal)
+    nm: subprocess.Popen[str] | None = None
+    try:
+        with tempfile.TemporaryFile("w+") as err:
+            nm = subprocess.Popen(
+                ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", iface],
+                stdout=subprocess.DEVNULL,
+                stderr=err,
+                text=True,
+                env=c_env(),
+            )
+            deadline = time.monotonic() + 30
+            while True:
+                try:
+                    rc = nm.wait(timeout=0.1)
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+                if refusal.expired():
+                    raise RefusedError(f"{ssid} refused the connection (it may be full or blocking this device)")
+                if time.monotonic() > deadline:
+                    raise RuntimeError("command timed out: nmcli connection up")
+            if rc != 0:
+                err.seek(0)
+                raise RuntimeError(err.read().strip() or f"nmcli exited with status {rc}")
+    finally:
+        if nm is not None:
+            stop_process(nm)
+        if iw is not None:
+            stop_process(iw)
+        if reader is not None:
+            reader.join(timeout=1)
+
+
+def profile_is_sae(con_uuid: str) -> bool:
+    proc = run_cmd(
+        ["nmcli", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", "uuid", con_uuid], timeout=3
+    )
+    return proc.returncode == 0 and proc.stdout.strip() == "sae"
 
 
 def nm_split_escaped(line: str) -> list[str]:
@@ -686,11 +816,7 @@ def connect_enterprise(
     try:
         run_cmd(add_cmd, check=True)
         nm_set_secret_via_edit(con_uuid, "802-1x.password", password)
-        run_cmd(
-            ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],
-            check=True,
-            timeout=30,
-        )
+        activate_connection(con_uuid, target_iface, ssid)
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
         cleanup_cancelled_connection(con_uuid, delete_profile=True)
@@ -742,8 +868,10 @@ def connect_psk_via_profile(
                 ["nmcli", "connection", "modify", "uuid", con_uuid, "wifi-sec.key-mgmt", desired_km],
                 check=True,
             )
+        sae = desired_km == "sae"
     else:
         key_mgmt = detect_psk_key_mgmt(ssid, target_iface) or "wpa-psk"
+        sae = key_mgmt == "sae"
         con_uuid = str(uuid_mod.uuid4())
         add_cmd = [
             "nmcli",
@@ -769,11 +897,7 @@ def connect_psk_via_profile(
         if created:
             run_cmd(add_cmd, check=True)
         nm_set_secret_via_edit(con_uuid, "wifi-sec.psk", password)
-        run_cmd(
-            ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],
-            check=True,
-            timeout=30,
-        )
+        activate_connection(con_uuid, target_iface, ssid, sae=sae)
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
         cleanup_cancelled_connection(con_uuid, delete_profile=created, restore_key_mgmt=prev_km)
@@ -809,11 +933,7 @@ def connect_open_via_profile(
         add_cmd += ["802-11-wireless.hidden", "yes"]
     try:
         run_cmd(add_cmd, check=True)
-        run_cmd(
-            ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],
-            check=True,
-            timeout=30,
-        )
+        activate_connection(con_uuid, target_iface, ssid)
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
         cleanup_cancelled_connection(con_uuid, delete_profile=True)
@@ -900,11 +1020,7 @@ def cmd_connect(args: list[str], as_json: bool) -> int:
         if existing:
             con_uuid = existing[0]["uuid"]
             try:
-                run_cmd(
-                    ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],
-                    check=True,
-                    timeout=30,
-                )
+                activate_connection(con_uuid, target_iface, ssid, sae=profile_is_sae(con_uuid))
                 run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
             except BaseException:
                 cleanup_cancelled_connection(con_uuid)

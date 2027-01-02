@@ -696,11 +696,11 @@ if stripped[:2] == ["connection", "show"]:
             print(iface_val)
             raise SystemExit(0)
         if field == "802-11-wireless-security.key-mgmt,802-11-wireless.band":
-            print("wpa-psk")
+            print(os.environ.get("TEST_KEYMGMT", "wpa-psk"))
             print("a" if uid == "77777777-7777-7777-7777-777777777777" else "")
             raise SystemExit(0)
         if field == "802-11-wireless-security.key-mgmt":
-            print("wpa-psk")
+            print(os.environ.get("TEST_KEYMGMT", "wpa-psk"))
             raise SystemExit(0)
         if field == "802-11-wireless.band":
             if uid == "55555555-5555-5555-5555-555555555555":
@@ -791,6 +791,16 @@ PY
 
 cat >"$cli_tmp/bin/iw" <<'SH'
 #!/bin/bash
+if [[ $1 == "event" ]]; then
+  [[ -n ${TEST_IW_PID:-} ]] && echo "$$" >"$TEST_IW_PID"
+  sleep 0.3
+  printf '%s\n' "$TEST_IW_LINE"
+  if [[ -n ${TEST_IW_LINE2:-} ]]; then
+    sleep 0.3
+    printf '%s\n' "$TEST_IW_LINE2"
+  fi
+  exec sleep 60
+fi
 if [[ $1 == "dev" && $3 == "link" ]]; then
   if [[ $2 == "wlan1" ]]; then
     cat <<'EOF'
@@ -1255,3 +1265,130 @@ grep -qx $'ssid\t'"$tricky_ssid" <<<"$out" &&
   grep -qx $'bitrate\t866.7 MBit/s' <<<"$out" ||
   fail "omarchy-network-status --verbose keeps iw field labels inside the SSID" "$out"
 pass "omarchy-network-status --verbose keeps iw field labels inside the SSID"
+
+# 11. Wi-Fi connect stops early when the access point refuses auth or assoc.
+# The fake nmcli blocks in `connection up` for 60s (TEST_SLEEP_UP), so only the
+# `iw event` watch can end the wait; the fake iw prints TEST_IW_LINE (and
+# optionally TEST_IW_LINE2 after 0.3s).
+iw_ev="1797749383.230373: wlan0 (phy #0): %s 9a:c8:b8:d5:e5:d1 -> 34:e1:2d:b1:c2:fe status: %s: AP unable to handle additional associated STAs"
+auth_refused=$(printf "$iw_ev" auth 17)
+assoc_refused=$(printf "$iw_ev" assoc 17)
+auth_ok=$(printf "$iw_ev" auth 0)
+assoc_ok=$(printf "$iw_ev" assoc 0)
+connected_ev="1797749383.530373: wlan0 (phy #0): connected to 34:e1:2d:b1:c2:fe"
+other_iface_refused=${auth_refused/wlan0/wlan1}
+
+# refused_connect <iw line> <sleep-up seconds> [connect args...]: sets rc and elapsed.
+refused_connect() {
+  local line=$1 up=$2 start
+  shift 2
+  : >"$NET_STATE_DIR/nmcli.log"; : >"$NET_STATE_DIR/err"; rm -f "$cli_tmp/iw.pid"
+  start=$SECONDS
+  rc=0
+  TEST_IW_LINE=$line TEST_SLEEP_UP=$up TEST_IW_PID="$cli_tmp/iw.pid" \
+    wifi_cli connect "$@" >/dev/null 2>"$NET_STATE_DIR/err" || rc=$?
+  elapsed=$(( SECONDS - start ))
+}
+
+iw_gone() {
+  [[ -f $cli_tmp/iw.pid ]] && ! kill -0 "$(<"$cli_tmp/iw.pid")" 2>/dev/null
+}
+
+# Far under the 60s nmcli block and the old ~30s wait, far over any slow runner.
+refused_connect "$auth_refused" 60 Quattro
+(( rc != 0 )) || fail "refused auth exits non-zero"
+(( elapsed < 15 )) || fail "refused auth must not wait out nmcli" "took ${elapsed}s"
+grep -q "Quattro refused the connection" "$NET_STATE_DIR/err" || fail "refused auth prints the refusal message" "$(<"$NET_STATE_DIR/err")"
+grep -q "connection down uuid 11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" || fail "refused auth takes the activation down" "$(<"$NET_STATE_DIR/nmcli.log")"
+iw_gone || fail "iw is gone after a refusal"
+
+refused_connect "$assoc_refused" 60 Quattro
+(( rc != 0 && elapsed < 15 )) || fail "refused assoc fails fast" "rc $rc after ${elapsed}s"
+grep -q "refused the connection" "$NET_STATE_DIR/err" || fail "refused assoc prints the refusal message"
+grep -q "connection down uuid" "$NET_STATE_DIR/nmcli.log" || fail "refused assoc takes the activation down"
+iw_gone || fail "iw is gone after an assoc refusal"
+pass "wifi CLI connect fails fast on a refused auth or assoc, rolls back and leaves no iw"
+
+# Multi-AP / band-steering failover: a refusal cleared by assoc status 0 or
+# connected (even when nmcli takes longer than the 3s grace window) succeeds,
+# as does nmcli finishing cleanly within the grace window.
+TEST_IW_LINE2=$assoc_ok refused_connect "$assoc_refused" 5 Quattro
+(( rc == 0 )) || fail "refusal followed by assoc status 0 succeeds" "$(<"$NET_STATE_DIR/err")"
+grep -q "connection down" "$NET_STATE_DIR/nmcli.log" && fail "recovered assoc must not roll back"
+iw_gone || fail "iw is gone after recovered assoc"
+
+TEST_IW_LINE2=$connected_ev refused_connect "$auth_refused" 5 Quattro
+(( rc == 0 )) || fail "refusal followed by connected succeeds" "$(<"$NET_STATE_DIR/err")"
+grep -q "connection down" "$NET_STATE_DIR/nmcli.log" && fail "recovered connected must not roll back"
+iw_gone || fail "iw is gone after recovered connected"
+
+refused_connect "$assoc_refused" 1 Quattro
+(( rc == 0 )) || fail "nmcli finishing within the refusal grace window succeeds" "$(<"$NET_STATE_DIR/err")"
+grep -q "connection down" "$NET_STATE_DIR/nmcli.log" && fail "connect finishing within grace window must not roll back"
+iw_gone || fail "iw is gone after within-grace connect"
+pass "wifi CLI connect survives a transient refusal when another AP associates or nmcli finishes"
+
+# Not ours: another interface's refusal, or a successful (status 0) auth.
+# Sleep past the 3s grace window so a false match would abort instead of passing.
+refused_connect "$other_iface_refused" 5 Quattro
+(( rc == 0 )) || fail "another interface's refusal is ignored" "$(<"$NET_STATE_DIR/err")"
+iw_gone || fail "iw is gone after a normal connect"
+refused_connect "$auth_ok" 5 Quattro
+(( rc == 0 )) || fail "status 0 auth does not trigger a refusal" "$(<"$NET_STATE_DIR/err")"
+grep -q "connection down" "$NET_STATE_DIR/nmcli.log" && fail "status 0 auth must not roll back"
+pass "wifi CLI connect ignores other interfaces' refusals and status 0 auth"
+
+# SAE: a wrong password is an auth rejection, so only a refused assoc stops it.
+# Sleep past the 3s grace window on auth rejections and verify iw ran so a
+# missing watcher cannot mask a regression.
+TEST_KEYMGMT=sae refused_connect "$auth_refused" 5 Quattro
+(( rc == 0 )) || fail "SAE profile ignores auth rejections" "$(<"$NET_STATE_DIR/err")"
+iw_gone || fail "iw ran and exited for saved SAE auth check"
+
+: >"$NET_STATE_DIR/nmcli.log"; : >"$NET_STATE_DIR/err"; rm -f "$cli_tmp/iw.pid"
+printf 'sae-password\n' | TEST_IW_LINE=$auth_refused TEST_SLEEP_UP=5 TEST_IW_PID="$cli_tmp/iw.pid" \
+  wifi_cli connect SixOnly --password-stdin >/dev/null 2>"$NET_STATE_DIR/err" ||
+  fail "new SAE password connect ignores auth rejections" "$(<"$NET_STATE_DIR/err")"
+iw_gone || fail "iw ran and exited for new SAE auth check"
+
+TEST_KEYMGMT=sae refused_connect "$assoc_refused" 60 Quattro
+(( rc != 0 && elapsed < 15 )) || fail "SAE still stops on a refused assoc" "rc $rc after ${elapsed}s"
+grep -q "refused the connection" "$NET_STATE_DIR/err" || fail "SAE refused assoc prints the refusal message"
+iw_gone || fail "iw is gone after saved SAE assoc refusal"
+
+: >"$NET_STATE_DIR/nmcli.log"; : >"$NET_STATE_DIR/err"; rm -f "$cli_tmp/iw.pid"
+start=$SECONDS; rc=0
+printf 'sae-password\n' | TEST_IW_LINE=$assoc_refused TEST_SLEEP_UP=60 TEST_IW_PID="$cli_tmp/iw.pid" \
+  wifi_cli connect SixOnly --password-stdin >/dev/null 2>"$NET_STATE_DIR/err" || rc=$?
+elapsed=$(( SECONDS - start ))
+(( rc != 0 && elapsed < 15 )) || fail "new SAE password connect stops on a refused assoc" "rc $rc after ${elapsed}s"
+grep -q "SixOnly refused the connection" "$NET_STATE_DIR/err" || fail "new SAE refused assoc prints the refusal message" "$(<"$NET_STATE_DIR/err")"
+grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "new SAE refused assoc deletes the temporary profile" "$(<"$NET_STATE_DIR/nmcli.log")"
+iw_gone || fail "iw is gone after new SAE assoc refusal"
+pass "wifi CLI connect ignores auth rejections for SAE but stops on a refused assoc"
+
+# Without iw on PATH, connect just waits for nmcli.
+mkdir -p "$cli_tmp/bin-noiw"
+ln -sf "$cli_tmp/bin/nmcli" "$cli_tmp/bin-noiw/nmcli"
+: >"$NET_STATE_DIR/nmcli.log"; rm -f "$cli_tmp/iw.pid"
+PATH="$cli_tmp/bin-noiw" TEST_STATE_DIR="$NET_STATE_DIR" TEST_IW_PID="$cli_tmp/iw.pid" TEST_SLEEP_UP=1 \
+  "$ROOT/bin/omarchy-network-wifi" connect Quattro >/dev/null 2>"$NET_STATE_DIR/err" ||
+  fail "connect works without iw" "$(<"$NET_STATE_DIR/err")"
+[[ ! -e $cli_tmp/iw.pid ]] || fail "iw was not started"
+pass "wifi CLI connect is unchanged without iw"
+
+# SIGTERM mid-connect rolls back and takes iw with it.
+: >"$NET_STATE_DIR/nmcli.log"; rm -f "$cli_tmp/iw.pid"
+PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" TEST_IW_LINE=$auth_ok TEST_SLEEP_UP=60 \
+  TEST_IW_PID="$cli_tmp/iw.pid" "$ROOT/bin/omarchy-network-wifi" connect Quattro >/dev/null 2>&1 &
+wifi_pid=$!
+for _ in $(seq 100); do
+  grep -q "connection up" "$NET_STATE_DIR/nmcli.log" && [[ -f $cli_tmp/iw.pid ]] && break
+  sleep 0.1
+done
+kill -TERM "$wifi_pid"
+rc=0; wait "$wifi_pid" || rc=$?
+(( rc == 143 )) || fail "SIGTERM exits 143" "status $rc"
+grep -q "connection down uuid 11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" || fail "SIGTERM rolls back the activation"
+iw_gone || fail "iw is gone after SIGTERM"
+pass "wifi CLI connect SIGTERM cancels, rolls back and leaves no iw"
