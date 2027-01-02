@@ -202,6 +202,15 @@ paste_dictation
 cmp -s "$tmp/clip" <(printf 'Dictated. \n') || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
 pass "pasted dictation gives back what was copied before, unless something newer was"
 
+ffmpeg -v error -f lavfi -i color=s=32x18 -frames:v 1 \
+  -metadata title=Trip -metadata location='+12.3456-078.9012/' "$tmp/trip.mp4"
+HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-media-transcode" "$tmp/trip.mp4" mp4 720p 2>"$tmp/transcode.log" ||
+  fail "transcode a geotagged video" "$(<"$tmp/transcode.log")"
+tags=$(ffprobe -v error -show_entries format_tags=title,location,location-eng -of default=nw=1 "$tmp/trip-720p.mp4")
+[[ $tags == "TAG:title=Trip" ]] || fail "transcoding keeps the title but not the recording location" "$tags"
+pass "transcoding keeps the title but not the recording location"
+
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
 #!/bin/bash
