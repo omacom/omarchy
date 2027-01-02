@@ -4,22 +4,29 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
+export DBUS_SESSION_BUS_ADDRESS=""
+unset FCITX_CONFIG_HOME
+
 require_command lua
 
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 
 # Load the JIS bindings on a jp layout and fire one of them in a fake window,
-# printing what it hands to Hyprland. TEST_FCITX5_CONFIG is the fcitx5 config,
-# or unset for none.
+# printing what it hands to Hyprland. TEST_FCITX5_CONFIG overrides the seeded
+# Omarchy fcitx5 config, and TEST_FCITX5_CONFIG_MISSING=true omits it.
 fire() {
   local keys="$1" class="$2" tags="${3-}"
   local home="$test_dir/home"
 
   rm -rf "$home"
   mkdir -p "$home/.config/fcitx5"
-  if [[ -v TEST_FCITX5_CONFIG ]]; then
-    printf '%s\n' "$TEST_FCITX5_CONFIG" >"$home/.config/fcitx5/config"
+  if [[ ${TEST_FCITX5_CONFIG_MISSING:-false} != "true" ]]; then
+    if [[ -v TEST_FCITX5_CONFIG ]]; then
+      printf '%s\n' "$TEST_FCITX5_CONFIG" >"$home/.config/fcitx5/config"
+    else
+      cp "$ROOT/config/fcitx5/config" "$home/.config/fcitx5/config"
+    fi
   fi
 
   if [[ ${TEST_KEYBOARD_ONLY:-false} == "true" ]]; then
@@ -107,8 +114,9 @@ assert_fires "the JIS + key zooms the Obsidian Flatpak in with Ctrl + ^" \
   $'send CTRL asciicircum down\nsend CTRL asciicircum up' "$zoom" "md.obsidian.Obsidian"
 
 # The prefix bind has to pass Ctrl + Space on, or tmux and Herdr never see it.
-# Fcitx never toggles on it (configure --defaults removes it from its keys), so
-# a terminal can always return to direct input first.
+# Fcitx does not bind it by default (configure --defaults removes it from its
+# keys), so a terminal returns to direct input first unless Fcitx itself binds
+# Ctrl + Space.
 prefix="CTRL + SPACE"
 direct=$'non_consuming\nexec timeout 0.3 fcitx5-remote --check -c'
 assert_fires "the terminal prefix switches to direct input" "$direct" "$prefix" "com.mitchellh.ghostty" "terminal*"
@@ -124,3 +132,28 @@ assert_fires "Super + Shift + I cycles configured input back" \
   "exec omarchy-input-method cycle back" "SUPER + SHIFT + I" "chromium"
 TEST_KEYBOARD_ONLY=true assert_fires "Super + I cycles keyboard layouts without an input engine" \
   "exec omarchy-input-method cycle" "SUPER + I" "foot" "terminal"
+
+TEST_FCITX5_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
+  assert_fires "the terminal prefix yields when Fcitx binds Ctrl+Space as a trigger" \
+  "non_consuming" "$prefix" "com.mitchellh.ghostty" "terminal*"
+TEST_FCITX5_CONFIG=$'[Hotkey/TriggerKeys]\n0=Zenkaku_Hankaku\n\n[Hotkey/ActivateKeys]\n0=Control+space' \
+  assert_fires "the terminal prefix yields when Fcitx activates on Ctrl+Space" \
+  "non_consuming" "$prefix" "com.mitchellh.ghostty" "terminal*"
+TEST_FCITX5_CONFIG=$'[Hotkey/TriggerKeys]\n0=Zenkaku_Hankaku\n\n[Hotkey/EnumerateForwardKeys]\n0=Control+space' \
+  assert_fires "the terminal prefix yields when Fcitx enumerates forward on Ctrl+Space" \
+  "non_consuming" "$prefix" "com.mitchellh.ghostty" "terminal*"
+TEST_FCITX5_CONFIG_MISSING=true \
+  assert_fires "the terminal prefix yields when the Fcitx config file is missing" \
+  "non_consuming" "$prefix" "com.mitchellh.ghostty" "terminal*"
+TEST_FCITX5_CONFIG=$'[Behavior]\nActiveByDefault=False' \
+  assert_fires "the terminal prefix yields when Fcitx inherits its default Ctrl+Space trigger" \
+  "non_consuming" "$prefix" "com.mitchellh.ghostty" "terminal*"
+TEST_FCITX5_CONFIG=$'[Hotkey/TriggerKeys]\n0=Zenkaku_Hankaku\n1=Hangul\n2=Control+Shift+space' \
+  assert_fires "the terminal prefix switches to direct input when Fcitx triggers exclude Ctrl+Space" \
+  "$direct" "$prefix" "com.mitchellh.ghostty" "terminal*"
+TEST_FCITX5_CONFIG=$'[Hotkey/TriggerKeys]\n' \
+  assert_fires "the terminal prefix switches to direct input when Fcitx trigger list is empty" \
+  "$direct" "$prefix" "com.mitchellh.ghostty" "terminal*"
+TEST_FCITX5_CONFIG=$'[Hotkey]\nTriggerKeys=' \
+  assert_fires "the terminal prefix switches to direct input when Fcitx clears TriggerKeys under [Hotkey]" \
+  "$direct" "$prefix" "com.mitchellh.ghostty" "terminal*"
