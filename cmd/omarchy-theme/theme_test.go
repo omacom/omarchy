@@ -1446,6 +1446,63 @@ func TestIncompleteAlacrittyPaletteStillApplies(t *testing.T) {
 	}
 }
 
+// Switching to a theme with nothing to take a palette from leaves the applied
+// one alone. Refreshing one that is already applied still goes through, as
+// migrations do that.
+func TestThemeWithoutPaletteIsRefused(t *testing.T) {
+	tmp := t.TempDir()
+	home := filepath.Join(tmp, "home")
+	omarchy := filepath.Join(tmp, "omarchy")
+	t.Setenv("HOME", home)
+	t.Setenv("OMARCHY_PATH", omarchy)
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmp, "run"))
+	t.Setenv("OMARCHY_THEME_HEADLESS", "1")
+	t.Setenv("OMARCHY_THEME_SKIP_BACKGROUND", "1")
+	t.Setenv("PATH", t.TempDir())
+
+	palette := filepath.Join(tmp, "palette.toml")
+	os.WriteFile(palette, []byte("background = \"#102030\"\nforeground = \"#a0b0c0\"\n"), 0o644)
+	themes := filepath.Join(home, ".config/omarchy/themes")
+	for _, dir := range []string{"good", "plain", "linked-colors/.git", "linked-alacritty/.git"} {
+		os.MkdirAll(filepath.Join(themes, dir), 0o755)
+	}
+	os.MkdirAll(filepath.Join(omarchy, "themes/shipped/backgrounds"), 0o755)
+	os.Symlink(palette, filepath.Join(themes, "good/colors.toml"))
+	os.WriteFile(filepath.Join(themes, "plain/hyprland.conf"), []byte("general {}\n"), 0o644)
+	// Staging drops symlinks from a cloned theme.
+	os.Symlink(palette, filepath.Join(themes, "linked-colors/colors.toml"))
+	os.Symlink(palette, filepath.Join(themes, "linked-alacritty/alacritty.toml"))
+
+	set := func(name string) (string, error) {
+		var stderr bytes.Buffer
+		err := cmdSet([]string{name}, cmdIO{stdout: io.Discard, stderr: &stderr})
+		return stderr.String(), err
+	}
+	if stderr, err := set("good"); err != nil {
+		t.Fatalf("good: %v\n%s", err, stderr)
+	}
+	for _, name := range []string{"plain", "shipped", "linked-colors", "linked-alacritty"} {
+		stderr, err := set(name)
+		if err == nil || !strings.Contains(stderr, "no colors.toml") {
+			t.Errorf("%s was not refused: err=%v stderr=%q", name, err, stderr)
+		}
+		if got := readTrimmed(filepath.Join(currentStateDir(), "theme.name")); got != "good" {
+			t.Errorf("%s: applied theme is now %q", name, got)
+		}
+		if !isRegularFile(filepath.Join(currentThemeDir(), "colors.toml")) {
+			t.Errorf("%s: the applied theme lost its palette", name)
+		}
+		if fileExists(nextThemeDir()) {
+			t.Errorf("%s: staging was left behind", name)
+		}
+	}
+
+	os.Remove(filepath.Join(themes, "good/colors.toml"))
+	if stderr, err := set("good"); err != nil {
+		t.Errorf("refreshing the applied theme failed: %v\n%s", err, stderr)
+	}
+}
+
 // Regression test for recheck #2: swapDir fallback checks rollback errors and
 // propagates failures cleanly when RENAME_EXCHANGE is unsupported.
 func TestSwapDirFallbackRollback(t *testing.T) {
