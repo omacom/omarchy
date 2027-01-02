@@ -230,12 +230,18 @@ Item {
 
   property var shell: null
   property var barConfig: ({})
+  property var barWidgetRegistry: null
+  property var retainedWidgetComponent: null
   property bool trayPopupVisible: true
   property QtObject trayWidget: QtObject {
     function close() { root.trayPopupVisible = false }
   }
 
   function moduleWidgets(id) { return id === "omarchy.tray" ? [trayWidget] : [] }
+
+  Loader {
+    id: widgetReuseLoader
+  }
 
   IpcHandler {
     target: "acme-review-bar"
@@ -283,6 +289,35 @@ Item {
           && root.barConfig.layout.left && root.barConfig.layout.left.length > 0)
         root.barConfig.layout.left[0].id = "tampered.by.review-bar"
       return snapshot()
+    }
+
+    function probeWidgetReuse(id: string): string {
+      var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
+      var entry = widgets ? widgets[id] : null
+      var comp = entry ? entry.component : null
+      widgetReuseLoader.sourceComponent = comp || null
+      return JSON.stringify({
+        hasEntry: !!entry,
+        createObjectFn: !!(comp && typeof comp.createObject === "function"),
+        loaderReady: widgetReuseLoader.status === Loader.Ready && !!widgetReuseLoader.item
+      })
+    }
+
+    function retainWidgetComponent(id: string): string {
+      var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
+      var entry = widgets ? widgets[id] : null
+      widgetReuseLoader.sourceComponent = null
+      root.retainedWidgetComponent = entry ? entry.component : null
+      return JSON.stringify({ retained: !!(root.retainedWidgetComponent && typeof root.retainedWidgetComponent.createObject === "function") })
+    }
+
+    function probeRetainedWidget(id: string): string {
+      var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
+      var comp = root.retainedWidgetComponent
+      return JSON.stringify({
+        registered: !!(widgets && widgets[id]),
+        alive: !!(comp && typeof comp.createObject === "function")
+      })
     }
   }
 }
@@ -968,6 +1003,31 @@ bar_config_after=$(scratch_ipc shell listShellConfig | jq -c '.bar')
 
 pass "replacement-bar service and configuration boundaries hold at runtime"
 
+for widget_id in "$media_clone_id" "omarchy.clock"; do
+  widget_probe=$(scratch_ipc acme-review-bar probeWidgetReuse "$widget_id")
+  jq -e '.hasEntry == true and .createObjectFn == true and .loaderReady == true' <<<"$widget_probe" >/dev/null || {
+    printf 'Widget reuse probe (%s): %s\n' "$widget_id" "$widget_probe" >&2
+    fail_with_log "replacement bar loses shared widget component ($widget_id) after default bar teardown"
+  }
+done
+jq -e '.retained == true' <<<"$(scratch_ipc acme-review-bar retainWidgetComponent "$media_clone_id")" >/dev/null ||
+  fail_with_log "replacement bar could not retain widget component before disable"
+[[ $(scratch_ipc shell setPluginEnabled "$media_clone_id" false) == "ok" ]] ||
+  fail_with_log "media clone fixture could not be disabled"
+retained_probe=""
+for _ in {1..80}; do
+  retained_probe=$(scratch_ipc acme-review-bar probeRetainedWidget "$media_clone_id" 2>/dev/null || true)
+  if jq -e '.registered == false and .alive == false' <<<"$retained_probe" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
+jq -e '.registered == false and .alive == false' <<<"$retained_probe" >/dev/null || {
+  printf 'Retained widget cleanup probe: %s\n' "$retained_probe" >&2
+  fail_with_log "disabling a plugin widget did not destroy its shell-owned component"
+}
+pass "shared widget components survive bar switches and clean up when disabled"
+
 capability_before=$(scratch_ipc acme-review-capability probe)
 jq -e '.currentAllowed == true and .retainedAllowed == true' \
   <<<"$capability_before" >/dev/null ||
@@ -997,3 +1057,54 @@ jq -e '.currentAllowed == false and .retainedAllowed == false' \
   fail_with_log "cached plugin facades revoke capabilities removed from the manifest"
 }
 pass "manifest reload revokes cached facade capabilities"
+
+# Round-tripping between default and cloned bars (including a plugin reload
+# while the cloned bar is active) must leave the active bar registered on
+# shell.bar rather than clearing it when the outgoing loader deactivates.
+switch_bar_id="acme.switch-bar"
+switch_bar_dir="$SCRATCH_HOME/.config/omarchy/plugins/$switch_bar_id"
+mkdir -p "$switch_bar_dir"
+cp "$SCRATCH_ROOT/shell/plugins/bar/"{Bar.qml,BarModel.js} "$switch_bar_dir/"
+jq --arg id "$switch_bar_id" \
+  '.id = $id | .name = "Switch Bar" | .omarchy.clonedFrom = "omarchy.bar"' \
+  "$SCRATCH_ROOT/shell/plugins/bar/manifest.json" >"$switch_bar_dir/manifest.json"
+
+scratch_ipc shell rescanPlugins >/dev/null
+for _ in {1..80}; do
+  jq -e --arg id "$switch_bar_id" 'any(.[]; .id == $id)' \
+    <<<"$(scratch_ipc shell listPlugins 2>/dev/null || true)" >/dev/null 2>&1 && break
+  sleep 0.1
+done
+
+assert_switched_bar_clock() {
+  local id="$1" geometry plugins matches=0
+  for _ in {1..80}; do
+    plugins=$(scratch_ipc shell listPlugins 2>/dev/null || true)
+    geometry=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    if jq -e --arg id "$id" 'any(.[]; .id == $id and .active)' <<<"$plugins" >/dev/null 2>&1 &&
+       jq -e 'any(.[]; .id == "omarchy.clock" and .visible and .width > 0)' <<<"$geometry" >/dev/null 2>&1; then
+      matches=$((matches + 1))
+      if (( matches >= 3 )); then
+        return 0
+      fi
+    else
+      matches=0
+    fi
+    if ! kill -0 "$SCRATCH_PID" 2>/dev/null; then
+      fail_with_log "test shell exited while checking $id bar clock"
+    fi
+    sleep 0.1
+  done
+  fail_with_log "$id lost its clock after switching bars ($geometry)"
+}
+
+assert_switched_bar_clock omarchy.bar
+for id in "$switch_bar_id" omarchy.bar "$switch_bar_id"; do
+  [[ $(scratch_ipc shell enablePlugin "$id" '{}') == "ok" ]] || fail_with_log "could not select $id"
+  assert_switched_bar_clock "$id"
+done
+scratch_ipc shell reloadPlugins >/dev/null
+assert_switched_bar_clock "$switch_bar_id"
+[[ $(scratch_ipc shell enablePlugin omarchy.bar '{}') == "ok" ]] || fail_with_log "could not restore default bar"
+assert_switched_bar_clock omarchy.bar
+pass "switching between default and cloned bars across plugin reload preserves shell.bar"
