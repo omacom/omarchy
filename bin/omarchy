@@ -5,6 +5,15 @@ set -o pipefail
 OMARCHY_BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 OMARCHY_SYSTEM_BIN_DIR="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
 OMARCHY_PACKAGED_BIN_DIR="${OMARCHY_PACKAGED_BIN_DIR:-/usr/share/omarchy/bin}"
+# Installed packages put the real dispatcher in the system bin directory and a
+# symlink to it in the packaged tree. Prefer that tree whenever this process is
+# the installed dispatcher, so /usr/bin/omarchy and any other path to the same
+# file share one primary command set with /usr/share/omarchy/bin/omarchy.
+if [[ -x $OMARCHY_PACKAGED_BIN_DIR/omarchy && ${BASH_SOURCE[0]} -ef $OMARCHY_PACKAGED_BIN_DIR/omarchy ]] &&
+  OMARCHY_PACKAGED_BIN_DIR=$(cd -- "$OMARCHY_PACKAGED_BIN_DIR" && pwd) &&
+  [[ ! $OMARCHY_BIN_DIR -ef $OMARCHY_PACKAGED_BIN_DIR ]]; then
+  OMARCHY_BIN_DIR=$OMARCHY_PACKAGED_BIN_DIR
+fi
 OMARCHY_BIN_DIRS=("$OMARCHY_BIN_DIR")
 if [[ -n $OMARCHY_SYSTEM_BIN_DIR && -d $OMARCHY_SYSTEM_BIN_DIR && ! $OMARCHY_SYSTEM_BIN_DIR -ef $OMARCHY_BIN_DIR ]] &&
   OMARCHY_SYSTEM_BIN_DIR=$(cd -- "$OMARCHY_SYSTEM_BIN_DIR" 2>/dev/null && pwd); then
