@@ -7,5 +7,10 @@
 mapfile -t pids < <(pgrep -u "$USER" -x 'chrome|chromium|brave|msedge|firefox')
 ((${#pids[@]})) || exit 1
 
-clients=$(hyprctl clients -j 2>/dev/null)
-[[ $(jq --argjson pids "[$(IFS=,; echo "${pids[*]}")]" 'any(.[]; .pid as $pid | $pids | index($pid))' <<<"$clients" 2>/dev/null) != "false" ]]
+clients=$(hyprctl clients -j 2>/dev/null) || exit 0
+# Only a complete list with no matching PID can rule out open windows.
+! jq -se --argjson pids "[$(IFS=,; echo "${pids[*]}")]" '
+  length == 1 and (.[0] | type == "array" and all(.[];
+    .pid as $pid | ($pid | type) == "number" and ($pids | index($pid) == null)
+  ))
+' <<<"$clients" &>/dev/null
