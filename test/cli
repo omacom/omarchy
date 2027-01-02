@@ -860,18 +860,50 @@ grep -qx 'color_scheme_path=~/.config/qt6ct/colors/omarchy.conf' "$qt_home/dotfi
 pass "qt sync changes only the icon theme in the user's config, to Adwaita"
 
 # The Omarchy palette is a *.conf in qt6ct's own color-scheme directory, so
-# the qt6ct dialog lists it and keeps it selected on Apply; it links into the
-# staged theme, whose atomic swap retints Qt apps on every switch. No staged
-# palette yet means no link.
+# the qt6ct dialog lists it and keeps it selected on Apply. The link points at
+# a persistent copy of the staged palette rather than into the staged theme:
+# qt6ct edits the selected palette in place and Qt's QSaveFile resolves
+# symlinks when saving, so a link into the staged theme would let the atomic
+# swap delete those edits on the next switch. No staged palette yet means no
+# copy and no link.
 [[ ! -e $qt_home/.config/qt6ct/colors/omarchy.conf && ! -L $qt_home/.config/qt6ct/colors/omarchy.conf ]] ||
   fail "qt sync skips the palette link while the staged palette is missing"
+[[ ! -e $qt_home/.local/state/omarchy/qt6ct.colors ]] ||
+  fail "qt sync skips the palette copy while the staged palette is missing"
 printf '[ColorScheme]\nactive_colors=#ff000000\n' >"$qt_home/.local/state/omarchy/current/theme/qt6ct.colors"
 HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-qt"
 [[ -L $qt_home/.config/qt6ct/colors/omarchy.conf ]] ||
-  fail "qt sync links the staged palette into qt6ct's color-scheme directory"
-[[ $(readlink "$qt_home/.config/qt6ct/colors/omarchy.conf") == "$qt_home/.local/state/omarchy/current/theme/qt6ct.colors" ]] ||
-  fail "qt sync points the palette link at the staged theme" "$(readlink "$qt_home/.config/qt6ct/colors/omarchy.conf")"
-pass "qt sync links the staged palette where the qt6ct dialog can select it"
+  fail "qt sync links the palette copy into qt6ct's color-scheme directory"
+[[ $(readlink "$qt_home/.config/qt6ct/colors/omarchy.conf") == "$qt_home/.local/state/omarchy/qt6ct.colors" ]] ||
+  fail "qt sync points the palette link at the persistent copy" "$(readlink "$qt_home/.config/qt6ct/colors/omarchy.conf")"
+grep -qx 'active_colors=#ff000000' "$qt_home/.local/state/omarchy/qt6ct.colors" ||
+  fail "qt sync copies the staged palette into the persistent copy"
+pass "qt sync links the persistent palette copy where the qt6ct dialog can select it"
+
+# A switch refreshes the copy while the user has not touched it, but a palette
+# edited through qt6ct wins: the edit lands in the copy through the link, and
+# the next switch must keep it instead of deleting it with the staged theme.
+printf '[ColorScheme]\nactive_colors=#ff111111\n' >"$qt_home/.local/state/omarchy/current/theme/qt6ct.colors"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-qt"
+grep -qx 'active_colors=#ff111111' "$qt_home/.local/state/omarchy/qt6ct.colors" ||
+  fail "qt sync refreshes an untouched palette copy on a theme switch"
+printf '[ColorScheme]\nactive_colors=#ff2222\n' >"$qt_home/.config/qt6ct/colors/omarchy.conf"
+printf '[ColorScheme]\nactive_colors=#ff333333\n' >"$qt_home/.local/state/omarchy/current/theme/qt6ct.colors"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-qt"
+grep -qx 'active_colors=#ff2222' "$qt_home/.local/state/omarchy/qt6ct.colors" ||
+  fail "qt sync keeps a palette edited through qt6ct across a theme switch"
+[[ $(readlink "$qt_home/.config/qt6ct/colors/omarchy.conf") == "$qt_home/.local/state/omarchy/qt6ct.colors" ]] ||
+  fail "qt sync keeps the palette link on the copy after a user edit"
+pass "qt sync refreshes an untouched palette copy but keeps a user-edited one"
+
+# A link an earlier version left pointing into the staged theme is repointed
+# at the persistent copy.
+rm -f "$qt_home/.local/state/omarchy/qt6ct.colors" "$qt_home/.local/state/omarchy/qt6ct.colors.installed"
+ln -sfn "$qt_home/.local/state/omarchy/current/theme/qt6ct.colors" "$qt_home/.config/qt6ct/colors/omarchy.conf"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-qt"
+[[ $(readlink "$qt_home/.config/qt6ct/colors/omarchy.conf") == "$qt_home/.local/state/omarchy/qt6ct.colors" ]] ||
+  fail "qt sync repoints a palette link left in the staged theme" "$(readlink "$qt_home/.config/qt6ct/colors/omarchy.conf")"
+pass "qt sync repoints a palette link left pointing into the staged theme"
 
 # A palette the user saved at that path is theirs, and a deliberate palette
 # choice in the config survives theme switches.

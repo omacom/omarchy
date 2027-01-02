@@ -18,16 +18,41 @@ fi
 # The seeded color_scheme_path names a *.conf inside qt6ct's own color-scheme
 # directory, so the qt6ct dialog lists the Omarchy palette and keeps it
 # selected: clicking Apply in the dialog no longer repoints the config at
-# another preset. The file is a symlink into the staged theme, whose atomic
-# swap retints Qt apps on every switch without rewriting the user's config.
-# Create the link only where nothing exists and the staged palette does: a
+# another preset. The link points at a persistent copy of the staged palette
+# rather than into the staged theme itself: qt6ct edits the selected palette
+# in place, and Qt's QSaveFile resolves symlinks when saving, so a link into
+# the staged theme would let the atomic swap delete those edits on the next
+# switch. The copy is refreshed from the staged palette on every switch only
+# while it still matches what Omarchy last installed; once the user edits the
+# palette through qt6ct, their version wins and survives theme switches like
+# any palette they saved at the link path. A link still pointing into the
+# staged theme is repointed, and one is created only where nothing exists: a
 # palette the user saved at that path is theirs, and a theme without
-# colors.toml has nothing to point at. Best-effort: a read-only config dir
-# must not fail the theme switch.
+# colors.toml has nothing to point at. Best-effort: a read-only state or
+# config dir must not fail the theme switch, so a step that cannot write says
+# so on stderr and lets the switch go on.
 palette="$HOME/.local/state/omarchy/current/theme/qt6ct.colors"
+palette_store="$HOME/.local/state/omarchy/qt6ct.colors"
+palette_installed="$HOME/.local/state/omarchy/qt6ct.colors.installed"
 palette_link="${XDG_CONFIG_HOME:-$HOME/.config}/qt6ct/colors/omarchy.conf"
-if [[ ! -e $palette_link && ! -L $palette_link && -f $palette ]]; then
-  mkdir -p "${palette_link%/*}" 2>/dev/null && ln -s "$palette" "$palette_link" 2>/dev/null || true
+
+refresh_palette_store() {
+  mkdir -p "${palette_store%/*}" 2>/dev/null || return 1
+  cp "$palette" "$palette_store" 2>/dev/null || return 1
+  cp "$palette" "$palette_installed" 2>/dev/null || return 1
+}
+
+link_palette_store() {
+  mkdir -p "${palette_link%/*}" 2>/dev/null || return 1
+  ln -sfn "$palette_store" "$palette_link" 2>/dev/null || return 1
+}
+
+if [[ -f $palette ]] && { [[ ! -e $palette_store ]] || cmp -s "$palette_store" "$palette_installed" 2>/dev/null; }; then
+  refresh_palette_store || echo "omarchy-theme-set-qt: could not refresh $palette_store" >&2
+fi
+
+if [[ -f $palette_store ]] && { [[ ! -e $palette_link && ! -L $palette_link ]] || [[ -L $palette_link && $(readlink "$palette_link") == $palette ]]; }; then
+  link_palette_store || echo "omarchy-theme-set-qt: could not link $palette_link" >&2
 fi
 
 # GTK and Qt apps use the same icon theme: Adwaita, for every Omarchy theme.
