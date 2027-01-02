@@ -20,10 +20,69 @@ case "${1:-}" in
     ;;
 esac
 
+# TUN/TAP (ARPHRD_NONE=65534) and PPP (512) win `ip route get` under split
+# tables, but they are not the connection the bar should show. Ethernet with
+# incidental Wi-Fi still associated must keep the route device.
+is_tunnel_iface() {
+  local device=$1
+  local type_file=$net_class/$device/type
+  local iface_type
+
+  [[ -n $device ]] || return 1
+  # TAP reports type 1 like Ethernet; only tun_flags gives it away.
+  [[ -e $net_class/$device/tun_flags ]] && return 0
+  [[ -r $type_file ]] || return 1
+  iface_type=$(< "$type_file")
+  [[ $iface_type == 65534 || $iface_type == 512 ]]
+}
+
+connected_device_of_type() {
+  local want=$1
+  LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null |
+    awk -F: -v want="$want" '$2 == want && $3 == "connected" { print $1; exit }'
+}
+
+default_route_device() {
+  local device
+
+  while read -r device; do
+    [[ -n $device ]] || continue
+    if ! is_tunnel_iface "$device"; then
+      printf '%s' "$device"
+      return
+    fi
+  done < <(ip route show default 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); next } }')
+}
+
+prefer_wifi_over_tunnel() {
+  local device=$1
+  local physical
+
+  if is_tunnel_iface "$device"; then
+    # The tunnel hides the real uplink. The physical default route is the
+    # device that actually carries the traffic, so a docked laptop on
+    # Ethernet keeps reporting Ethernet even while Wi-Fi stays associated,
+    # and a Wi-Fi uplink wins over a locally connected Ethernet.
+    physical=$(default_route_device)
+    if [[ -z $physical ]]; then
+      physical=$(connected_device_of_type ethernet)
+    fi
+    if [[ -z $physical ]]; then
+      physical=$(connected_device_of_type wifi)
+    fi
+    if [[ -n $physical ]]; then
+      printf '%s' "$physical"
+      return
+    fi
+  fi
+  printf '%s' "$device"
+}
+
 print_status() {
   local device nm state ssid signal freq
 
   device=$(ip route get "$internet_probe" 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+  device=$(prefer_wifi_over_tunnel "$device")
 
   if [[ -z $device ]]; then
     printf 'disconnected\t\t\t\n'
@@ -104,7 +163,7 @@ print_portal_iface() {
 }
 
 print_verbose() {
-  local route_json iface gw src prefix link v6_iface
+  local route_json iface route_iface gw src prefix link v6_iface addr_json
 
   route_json=$(ip -j route get "$internet_probe" 2>/dev/null)
   iface=$(jq -r '.[0].dev // ""' <<<"$route_json" 2>/dev/null)
@@ -115,7 +174,17 @@ print_verbose() {
   gw=$(jq -r '.[0].gateway // ""' <<<"$route_json" 2>/dev/null)
   src=$(jq -r '.[0].prefsrc // ""' <<<"$route_json" 2>/dev/null)
 
-  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r '.[0].addr_info[]? | select(.family == "inet") | .prefixlen // ""' 2>/dev/null | head -n 1)
+  route_iface=$iface
+  iface=$(prefer_wifi_over_tunnel "$iface")
+  addr_json=$(ip -j addr show "$iface" 2>/dev/null)
+
+  # The address and gateway must belong to the device being shown, not the tunnel.
+  if [[ $iface != "$route_iface" ]]; then
+    src=$(jq -r '[.[0].addr_info[]? | select(.family == "inet") | .local][0] // ""' <<<"$addr_json" 2>/dev/null)
+    gw=$(ip -j route show default dev "$iface" 2>/dev/null | jq -r '.[0].gateway // ""' 2>/dev/null)
+  fi
+
+  prefix=$(jq -r '.[0].addr_info[]? | select(.family == "inet") | .prefixlen // ""' <<<"$addr_json" 2>/dev/null | head -n 1)
 
   printf 'iface\t%s\n' "$iface"
   printf 'ip\t%s\n' "$src"

@@ -634,6 +634,13 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
     elif fields == "FREQ,SSID":
         if ifname == "wlan1":
             print("2437 MHz:LabNet")
+        elif "TEST_SCAN_SSID" in os.environ:
+            ssid = os.environ["TEST_SCAN_SSID"]
+            if not escape_off:
+                ssid = ssid.replace("\\", "\\\\").replace(":", r"\:")
+            print("5200 MHz:" + ssid)
+            print("6135 MHz:" + ssid)
+            print("2412 MHz:Neighbor")
         elif os.environ.get("TEST_IWD_SCAN") == "1":
             print("6135 MHz:Quattro")
             print("2417 MHz:Neighbor")
@@ -1080,8 +1087,41 @@ PY
 
 # Band pinning under wpa_supplicant vs iwd backend
 printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
+
+check_band_ssid() {
+  local raw=$1 escaped=$2 out
+  : >"$NET_STATE_DIR/nmcli.log"
+  : >"$NET_STATE_DIR/band_pin"
+  out=$(TEST_SCAN_SSID="$raw" TEST_IW_SSID="$escaped" band_cli)
+  [[ $out == $'band\t6\navailable\t5 6\nselected\tauto' ]] || fail "band status matches $raw" "$out"
+  grep -Eq '^connection (modify|up) ' "$NET_STATE_DIR/nmcli.log" && fail "reading band status changed the connection"
+  TEST_SCAN_SSID="$raw" TEST_IW_SSID="$escaped" band_cli 5
+  grep -Fxq 'connection modify Quattro 802-11-wireless.band a' "$NET_STATE_DIR/nmcli.log" || fail "pin 5 GHz for $raw"
+  grep -Fxq 'connection up Quattro' "$NET_STATE_DIR/nmcli.log" || fail "reconnect after pinning $raw"
+  pass "band status and pinning match $raw"
+}
+
+check_band_ssid 'Home:Wi-Fi' 'Home:Wi-Fi'
+check_band_ssid 'Café' 'Caf\xc3\xa9'
+check_band_ssid 'Guest SSID: Café' 'Guest SSID: Caf\xc3\xa9'
+check_band_ssid '網路' '\xe7\xb6\xb2\xe8\xb7\xaf'
+check_band_ssid 'Home😀' 'Home\xf0\x9f\x98\x80'
+check_band_ssid 'Home\cWi-Fi' 'Home\x5ccWi-Fi'
+check_band_ssid 'Home\x41' 'Home\x5cx41'
+check_band_ssid ' Home ' '\x20Home\x20'
+
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/band_pin"
+out=$(TEST_SCAN_SSID=Cafe band_cli)
+[[ $out == $'band\t6\navailable\t6\nselected\tauto' ]] || fail "Café must not borrow bands from Cafe" "$out"
+if err=$(TEST_SCAN_SSID=Cafe band_cli 5 2>&1); then
+  fail "pinning to another network's band succeeded"
+fi
+[[ $err == *"5GHz is not available on this network"* ]] || fail "unexpected pin failure" "$err"
+grep -Eq '^connection (modify|up) ' "$NET_STATE_DIR/nmcli.log" && fail "rejected band changed the connection"
+pass "band pinning ignores another network's frequencies"
+
+: >"$NET_STATE_DIR/nmcli.log"
 TEST_IW_SSID=Quattro band_cli 5
 grep -q "connection modify Quattro 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
   fail "wpa_supplicant backend pins available 5GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"
@@ -1203,7 +1243,113 @@ PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
 
-# 10. omarchy-network-status keeps colons and iw field names inside the SSID
+# 10. Network status resolves the physical uplink behind a VPN tunnel
+status_tmp=$(mktemp -d)
+trap 'rm -rf "$tmpdir" "$cli_tmp" "$status_tmp"' EXIT
+
+status_bin="$status_tmp/bin"
+status_sysfs="$status_tmp/net"
+mkdir -p "$status_bin" "$status_sysfs/tun0" "$status_sysfs/tap0" "$status_sysfs/wlan0/wireless" "$status_sysfs/ens18"
+printf '65534\n' >"$status_sysfs/tun0/type"
+printf '1\n' >"$status_sysfs/tap0/type"
+printf '0x1002\n' >"$status_sysfs/tap0/tun_flags"
+printf '1\n' >"$status_sysfs/wlan0/type"
+printf '1\n' >"$status_sysfs/ens18/type"
+
+cat >"$status_bin/ip" <<'SH'
+#!/bin/bash
+
+case "$*" in
+"route get "*)
+  if [[ -n ${TEST_ROUTE_DEV:-} ]]; then
+    echo "1.1.1.1 dev $TEST_ROUTE_DEV src 10.8.0.2"
+  fi
+  ;;
+"route show default")
+  for dev in ${TEST_DEFAULT_DEVS:-${TEST_DEFAULT_DEV:-}}; do
+    echo "default via 192.168.1.1 dev $dev"
+  done
+  ;;
+"-j route get "*)
+  if [[ -n ${TEST_ROUTE_DEV:-} ]]; then
+    printf '[{"dev":"%s","gateway":"10.8.0.1","prefsrc":"10.8.0.2"}]\n' "$TEST_ROUTE_DEV"
+  fi
+  ;;
+"-j route show default dev wlan0") echo '[{"gateway":"192.168.1.1"}]' ;;
+"-j addr show wlan0") echo '[{"addr_info":[{"family":"inet","local":"192.168.1.20","prefixlen":24}]}]' ;;
+esac
+SH
+
+# nmcli translates the state word unless the caller pins the locale.
+cat >"$status_bin/nmcli" <<'SH'
+#!/bin/bash
+
+case "$*" in
+*"DEVICE,TYPE,STATE device status")
+  if [[ ${LC_ALL:-} == "C" ]]; then
+    echo "wlan0:wifi:connected"
+    [[ ${TEST_ETHERNET_CONNECTED:-0} == 1 ]] && echo "ens18:ethernet:connected"
+  else
+    echo "wlan0:wifi:verbunden"
+  fi
+  ;;
+*"GENERAL.STATE,GENERAL.CONNECTION"*) printf 'GENERAL.STATE:100\nGENERAL.CONNECTION:Home\n' ;;
+*"IN-USE,SIGNAL"*) echo "*:70" ;;
+esac
+SH
+
+cat >"$status_bin/iw" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
+cat >"$status_bin/ping" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
+chmod +x "$status_bin"/*
+
+network_status() {
+  local route_dev=$1
+  shift
+  TEST_ROUTE_DEV=$route_dev OMARCHY_NET_CLASS_PATH="$status_sysfs" LC_ALL=de_DE.UTF-8 \
+    PATH="$status_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status" "$@" 2>/dev/null
+}
+
+for tunnel in tun0 tap0; do
+  status=$(TEST_DEFAULT_DEV=wlan0 network_status "$tunnel")
+  [[ $status == $'wifi\tHome\t70\t' ]] || fail "network status shows Wi-Fi over $tunnel" "$status"
+done
+pass "network status shows Wi-Fi over a TUN or TAP route"
+
+status=$(TEST_DEFAULT_DEV=ens18 TEST_ETHERNET_CONNECTED=1 network_status tun0)
+[[ $status == $'ethernet\tens18\t\t' ]] || fail "network status prefers the Ethernet default route over idle Wi-Fi on a VPN" "$status"
+pass "network status prefers the Ethernet default route over idle Wi-Fi on a VPN"
+
+status=$(TEST_DEFAULT_DEV=wlan0 TEST_ETHERNET_CONNECTED=1 network_status tun0)
+[[ $status == $'wifi\tHome\t70\t' ]] || fail "network status keeps Wi-Fi when it carries the default route and Ethernet is only local" "$status"
+pass "network status keeps Wi-Fi when it carries the default route and Ethernet is only local"
+
+status=$(TEST_DEFAULT_DEVS="tun0 wlan0" TEST_ETHERNET_CONNECTED=1 network_status tun0)
+[[ $status == $'wifi\tHome\t70\t' ]] || fail "network status skips a tunnel default route before Wi-Fi" "$status"
+pass "network status skips a tunnel default route before Wi-Fi"
+
+status=$(TEST_DEFAULT_DEV=wlan0 TEST_ETHERNET_CONNECTED=1 network_status ens18)
+[[ $status == $'ethernet\tens18\t\t' ]] || fail "network status keeps the physical route device" "$status"
+pass "network status keeps the physical route device"
+
+status=$(TEST_ETHERNET_CONNECTED=1 network_status tun0)
+[[ $status == $'ethernet\tens18\t\t' ]] || fail "network status falls back to connected Ethernet without a default route" "$status"
+pass "network status falls back to connected Ethernet without a default route"
+
+verbose=$(TEST_DEFAULT_DEV=wlan0 network_status tun0 --verbose)
+for line in $'iface\twlan0' $'ip\t192.168.1.20' $'prefix\t24' $'gateway\t192.168.1.1'; do
+  grep -Fxq "$line" <<<"$verbose" || fail "verbose status reports Wi-Fi details over a tunnel" "$verbose"
+done
+pass "verbose status reports Wi-Fi details over a tunnel"
+
+# 11. omarchy-network-status keeps colons and iw field names inside the SSID
 status_tmp="$cli_tmp/network-status"
 mkdir -p "$status_tmp/bin" "$status_tmp/net/wlan0/wireless"
 cat >"$status_tmp/bin/ip" <<'SH'
