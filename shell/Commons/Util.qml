@@ -133,19 +133,26 @@ QtObject {
     return "'" + String(value || "").replace(/'/g, "'\\''") + "'"
   }
 
+  // omarchy-launch-shell overrides these for the shell alone and keeps the
+  // caller's values as OMARCHY_CHILD_*, empty when there was none.
   function childEnvPrefix() {
     var prefix = [
       "env",
       "-u", "MALLOC_CONF",
       "-u", "QT_NO_XDG_DESKTOP_PORTAL",
-      "-u", "OMARCHY_CHILD_QT_QPA_PLATFORMTHEME",
       "-u", "OMARCHY_STARTUP_BACKGROUND",
       "-u", "OMARCHY_STARTUP_COVER_IMAGE"
     ]
-    var savedTheme = Quickshell.env("OMARCHY_CHILD_QT_QPA_PLATFORMTHEME")
-    if (savedTheme && savedTheme.length > 0) prefix.push("QT_QPA_PLATFORMTHEME=" + savedTheme)
-    else prefix.push("-u", "QT_QPA_PLATFORMTHEME")
-    return prefix
+    var overridden = ["QT_QPA_PLATFORMTHEME", "QML_IMPORT_PATH", "QT_QUICK_CONTROLS_STYLE", "QT_QUICK_CONTROLS_FALLBACK_STYLE"]
+    var restored = []
+    for (var i = 0; i < overridden.length; i++) {
+      var saved = Quickshell.env("OMARCHY_CHILD_" + overridden[i])
+      prefix.push("-u", "OMARCHY_CHILD_" + overridden[i])
+      if (saved) restored.push(overridden[i] + "=" + saved)
+      else prefix.push("-u", overridden[i])
+    }
+    // env takes every option before the first assignment.
+    return prefix.concat(restored)
   }
 
   function execDetached(command) {
@@ -156,8 +163,8 @@ QtObject {
   // means the args only ever land in positional parameters, which bash expands
   // without re-tokenizing — so untrusted data ($(id), a filename) stays literal.
   // The login shell (-l) keeps the PATH/session env GUI targets (omasnap, omaview,
-  // xdg-open) need. Scrub MALLOC_CONF and restore QT_QPA_PLATFORMTHEME / portal
-  // settings so shell-only overrides never leak into launched apps. Prefer this
+  // xdg-open) need. Scrub MALLOC_CONF and restore the platform theme, Qt Quick
+  // Controls style and portal settings so shell-only overrides never leak into launched apps. Prefer this
   // over execDetached for anything built from input.
   function execArgv(argv) {
     Quickshell.execDetached(childEnvPrefix().concat(["bash", "-lc", 'exec "$@"', "bash"]).concat(argv))

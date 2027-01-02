@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
-import qs.Commons
+import "../Commons"
 import "../Commons/BorderGeometry.js" as Geometry
 
 // Item-based surface with Omarchy border specs. Its color/radius/border

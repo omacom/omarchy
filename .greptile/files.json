@@ -110,6 +110,17 @@
       ]
     },
     {
+      "path": "docs/tooltips.md",
+      "description": "Unified themed tooltips, HoverCard interactive cards, tooltip preferences and launcher style isolation",
+      "scope": [
+        "shell/Commons/ToolTipStyle.qml",
+        "shell/Ui/ToolTip*.qml",
+        "shell/Ui/PanelToolTip.qml",
+        "shell/Ui/HoverCard.qml",
+        "shell/styles/Omarchy/**"
+      ]
+    },
+    {
       "path": "docs/polkit-lock-boundary.md",
       "description": "Polkit cancellation during session locking, authentication service boundaries and fingerprint reader readiness",
       "scope": [

@@ -31,11 +31,17 @@
 # xdg-desktop-portal to come up. Save the caller's value in
 # OMARCHY_CHILD_QT_QPA_PLATFORMTHEME so Util.execDetached/execArgv restore it
 # for child GUI apps launched from the shell.
+#
+# The Qt Quick Controls style and its import path are the shell's own as well:
+# the style needs Quickshell, so another app that inherited it would lose its
+# tooltips. The caller's values are saved and restored the same way.
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
+  local saved_import_path="${QML_IMPORT_PATH:-}"
+  local saved_style="${QT_QUICK_CONTROLS_STYLE:-}"
+  local saved_fallback_style="${QT_QUICK_CONTROLS_FALLBACK_STYLE:-}"
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
-
   # Skip spawning omarchy-theme-bg-boot-intro on startup when no intro video
   # exists for the current wallpaper (the common case), avoiding a subprocess
   # stall before startupSettled becomes true.
@@ -63,10 +69,15 @@ run_shell() {
     setup_picture=""
   fi
 
-  OMARCHY_STARTUP_BACKGROUND="$startup_background" \
+  QML_IMPORT_PATH="$OMARCHY_PATH/shell/styles${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
+    QT_QUICK_CONTROLS_STYLE=Omarchy QT_QUICK_CONTROLS_FALLBACK_STYLE=Fusion \
+    OMARCHY_STARTUP_BACKGROUND="$startup_background" \
     OMARCHY_STARTUP_COVER_IMAGE="$cover_image" \
     OMARCHY_STARTUP_NO_INTRO="$no_intro" \
     OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="$saved_platformtheme" \
+    OMARCHY_CHILD_QML_IMPORT_PATH="$saved_import_path" \
+    OMARCHY_CHILD_QT_QUICK_CONTROLS_STYLE="$saved_style" \
+    OMARCHY_CHILD_QT_QUICK_CONTROLS_FALLBACK_STYLE="$saved_fallback_style" \
     QT_QPA_PLATFORMTHEME="" \
     QT_NO_XDG_DESKTOP_PORTAL=1 \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
