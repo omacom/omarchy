@@ -329,6 +329,19 @@ grep -F 'hl.monitor({ output = "DP-2", position = "1000x0" }) hl.monitor({ outpu
   fail "monitor layout untangles a pile-up a third screen blocks" "actual: $(<"$eval_out")"
 pass "monitor layout untangles a pile-up a third screen blocks"
 
+# A laptop sits below the right portrait screen. Turning the left one landscape
+# moves the whole row right, but mustn't pull the laptop up over the right one.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[
+  {"name":"USB-1","x":0,"y":0,"width":1920,"height":1080,"scale":1,"transform":1,"refreshRate":60},
+  {"name":"HDMI-A-1","x":1080,"y":0,"width":3840,"height":2160,"scale":1},
+  {"name":"USB-2","x":4920,"y":0,"width":1920,"height":1080,"scale":1,"transform":1},
+  {"name":"eDP-1","x":4920,"y":1920,"width":3456,"height":2234,"scale":2}
+]' run_rotate --monitor USB-1 0
+[[ $(setting USB-2) == "|5760x0|1" && $(setting eDP-1) == "|5760x1920|2" ]] ||
+  fail "monitor rotation keeps the laptop below its neighbour" "actual: $(<"$settings_file")"
+pass "monitor rotation keeps the laptop below its neighbour"
+
 # The saved settings are read back on every config load, so a value out of
 # place (here a flag it doesn't know, shifting a connector into the scale)
 # saves nothing.
