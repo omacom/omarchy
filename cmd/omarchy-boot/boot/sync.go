@@ -2390,11 +2390,16 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	journalWritten := false
 	defer func() {
 		if !journalWritten {
-			_ = s.Runner.Run("btrfs", "-q", "subvolume", "delete", stagedPath)
+			_ = s.deleteStagedSubvol(stagedPath)
 		}
 	}()
 
 	for _, child := range childList {
+		// A snapshot from before Docker had its own subvolume holds that data
+		// itself; the initramfs keeps that copy.
+		if child == "var/lib/docker" || child == "var/lib/containerd" {
+			continue
+		}
 		cur := stagedPath
 		parts := strings.Split(filepath.Clean(child), string(filepath.Separator))
 		for i, part := range parts {
@@ -2417,6 +2422,42 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 				if len(entries) > 0 {
 					return fmt.Errorf("%s in %s is not empty; it cannot take the live %s subvolume", child, source, child)
 				}
+			}
+		}
+	}
+
+	// Undoing a restore of a pre-migration snapshot: @ has ordinary Docker
+	// directories, so children does not list them, while backup still holds
+	// the nested subvolumes. Snapshot them into the staged copy so they come
+	// back with it instead of leaving empty placeholders.
+	if source == "backup" {
+		for _, child := range []string{"var/lib/docker", "var/lib/containerd"} {
+			if slices.Contains(childList, child) {
+				continue
+			}
+			src := filepath.Join(sourcePath, child)
+			if !isSubvolumeRoot(src) {
+				continue
+			}
+			dest := filepath.Join(stagedPath, child)
+			if IsDir(dest) {
+				entries, err := os.ReadDir(dest)
+				if err != nil {
+					return err
+				}
+				if len(entries) > 0 {
+					continue
+				}
+			} else if _, err := os.Lstat(dest); err == nil {
+				continue
+			}
+			_ = os.Remove(dest)
+			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+				return err
+			}
+			if res := s.Runner.Run("btrfs", "-q", "subvolume", "snapshot", src, dest); res.Err != nil || res.ExitCode != 0 {
+				_ = s.deleteStagedSubvol(stagedPath)
+				return fmt.Errorf("could not snapshot %s from %s", child, source)
 			}
 		}
 	}
@@ -2512,6 +2553,37 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	return nil
 }
 
+func isSubvolumeRoot(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Ino == 256
+}
+
+func (s *Syncer) deleteStagedSubvol(target string) error {
+	if !IsDir(target) {
+		return nil
+	}
+	for _, child := range []string{"var/lib/docker", "var/lib/containerd"} {
+		path := filepath.Join(target, child)
+		if !isSubvolumeRoot(path) {
+			continue
+		}
+		if res := s.Runner.Run("btrfs", "-q", "subvolume", "delete", path); res.Err != nil || res.ExitCode != 0 {
+			return fmt.Errorf("could not delete staged %s", child)
+		}
+	}
+	if res := s.Runner.Run("btrfs", "-q", "subvolume", "delete", target); res.Err != nil || res.ExitCode != 0 {
+		if res.Err != nil {
+			return res.Err
+		}
+		return fmt.Errorf("could not delete staged subvolume %s", target)
+	}
+	return nil
+}
+
 func (s *Syncer) dropHibernationBlock() {
 	_ = os.Remove(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf"))
 	_ = os.Remove(filepath.Join(s.Top, "@/etc/systemd/sleep.conf.d/90-omarchy-restore-pending.conf"))
@@ -2584,9 +2656,9 @@ func (s *Syncer) CmdRestoreCancel() error {
 	if err != nil {
 		return err
 	}
-	if staged != "" && IsDir(filepath.Join(s.Top, staged)) {
-		if res := s.Runner.Run("btrfs", "-q", "subvolume", "delete", filepath.Join(s.Top, staged)); res.Err != nil {
-			return res.Err
+	if staged != "" {
+		if err := s.deleteStagedSubvol(filepath.Join(s.Top, staged)); err != nil {
+			return err
 		}
 	}
 	tx, err := KVGet(journal, "TX")
@@ -2637,8 +2709,8 @@ func (s *Syncer) CmdRestoreCommit() error {
 		if err != nil {
 			return err
 		}
-		if staged != "" && IsDir(filepath.Join(s.Top, staged)) {
-			_ = s.Runner.Run("btrfs", "-q", "subvolume", "delete", filepath.Join(s.Top, staged))
+		if staged != "" {
+			_ = s.deleteStagedSubvol(filepath.Join(s.Top, staged))
 		}
 		failedPath := filepath.Join(s.Store, "restore", "failed-"+tx)
 		if err := os.Rename(journal, failedPath); err != nil {

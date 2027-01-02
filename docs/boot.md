@@ -129,7 +129,7 @@ It refuses while the swapfile holds a hibernation image, and blocks hibernation 
 
 1. `@` becomes `@backup-<tx>`;
 2. `@restore-<tx>` becomes `@`;
-3. each nested subvolume moves onto its empty placeholder.
+3. each nested subvolume moves onto its empty placeholder — except Docker's and containerd's data when the snapshot predates their subvolumes: the snapshot's own copy of that data stays, and the live subvolumes remain in `@backup-<tx>`.
 
 Every step checks what's already done, so power loss resumes, and a failure rolls back. With the same image as the running system (`SAME_IMAGE=1`) the hook mounts the new root and the boot continues. Otherwise it arms a one-shot of the restored root's own entry and reboots.
 

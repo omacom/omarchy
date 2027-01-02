@@ -1178,6 +1178,86 @@ func TestProfileSortOrderAndEntries(t *testing.T) {
 	}
 }
 
+func TestRestoreStageKeepsPreMigrationDockerData(t *testing.T) {
+	setup := func(t *testing.T, child string) *Syncer {
+		t.Helper()
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.2"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot/usr/lib/modules/7.2"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/swap"), 0o755)
+		os.MkdirAll(esp, 0o755)
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/.snapshots/5/omarchy-boot-image"), []byte("live\n"), 0o644)
+		swapBuf := make([]byte, 4096)
+		copy(swapBuf[4086:], "SWAPSPACE2")
+		os.WriteFile(filepath.Join(top, "@/swap/swapfile"), swapBuf, 0o600)
+		os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+		KVSet(filepath.Join(store, "state"), "phase", "active")
+		KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+
+		s := &Syncer{
+			Store:         store,
+			ESP:           esp,
+			Boot:          esp,
+			Top:           top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
+			CommitRoot:    filepath.Join(tmp, "commit-root"),
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        &bytes.Buffer{},
+			Stderr:        &bytes.Buffer{},
+		}
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "lsinitcpio":
+					return CmdResult{Stdout: "usr/lib/initcpio/hooks/omarchy-restore\n"}
+				case "btrfs":
+					if len(args) >= 2 && args[0] == "subvolume" && args[1] == "show" {
+						return CmdResult{Stdout: "@\n\tUUID: 11111111-1111-1111-1111-111111111111\n\tSubvolume ID: 256\n"}
+					}
+					if len(args) >= 2 && args[0] == "subvolume" && args[1] == "list" {
+						return CmdResult{Stdout: "ID 256 gen 1 top level 5 path @\nID 257 gen 1 top level 256 path @/" + child + "\n"}
+					}
+					if len(args) >= 4 && args[0] == "-q" && args[1] == "subvolume" && args[2] == "snapshot" {
+						os.MkdirAll(filepath.Join(args[4], child), 0o755)
+						os.WriteFile(filepath.Join(args[4], child, "layer"), []byte("kept\n"), 0o644)
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		return s
+	}
+
+	t.Run("docker data in the snapshot does not block staging", func(t *testing.T) {
+		s := setup(t, "var/lib/docker")
+		err := s.CmdRestoreStage([]string{"5"})
+		if err != nil && strings.Contains(err.Error(), "var/lib/docker") && strings.Contains(err.Error(), "is not empty") {
+			t.Fatalf("pre-migration Docker data blocked restore staging: %v", err)
+		}
+	})
+
+	t.Run("other nested data in the snapshot still blocks staging", func(t *testing.T) {
+		s := setup(t, "var/lib/machines")
+		err := s.CmdRestoreStage([]string{"5"})
+		if err == nil || !strings.Contains(err.Error(), "is not empty") {
+			t.Fatalf("expected non-empty machines placeholder to block staging, got: %v", err)
+		}
+	})
+}
+
 func TestRestoreStageJournalSyncFailureCleansUpJournal(t *testing.T) {
 	tmp := t.TempDir()
 	store := filepath.Join(tmp, "store")

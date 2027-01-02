@@ -10,6 +10,10 @@
 #   nested subvolumes (.snapshots, swap, var/lib/machines, ...) move from the
 #   old root into the new one, onto the empty directories the snapshot holds
 #
+# A snapshot from before Docker and containerd got their own subvolumes holds
+# that data itself, as ordinary files. Such a snapshot keeps its own copy, and
+# the live subvolumes stay behind in @backup-<tx> instead of moving over.
+#
 # Every step records itself in the journal in the boot store and checks what
 # is already done, so power loss in the middle resumes on the next maintenance
 # boot. A failure puts everything back and reboots into the old default. On
@@ -199,7 +203,11 @@ omarchy_restore_apply() {
     fi
     omarchy_restore_is_subvol "$top/$backup/$child" || omarchy_restore_fail "$child is missing from the old root" || return 1
     if [ -d "$top/@/$child" ]; then
-      rmdir "$top/@/$child" || omarchy_restore_fail "$child in the snapshot is not empty" || return 1
+      # Snapshots taken before Docker lived in its own subvolume still hold
+      # that data as ordinary files. Keep the snapshot's copy.
+      if ! rmdir "$top/@/$child" 2>/dev/null; then
+        continue
+      fi
     fi
     mkdir -p "$(dirname "$top/@/$child")"
     mv "$top/$backup/$child" "$top/@/$child" || omarchy_restore_fail "could not move $child" || return 1
