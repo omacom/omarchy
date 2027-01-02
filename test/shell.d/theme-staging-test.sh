@@ -904,3 +904,14 @@ pick_rows | grep -q "/previews/groups/Night Shift/moded.png" || fail "the picker
 sed -i 's/Night Shift/..\/..\/out/' "$moded/theme.toml"
 pick_rows | grep -q "/previews/moded.png" || fail "a group that isn't a plain name is left out"
 pass "the theme picker keeps a theme with its group"
+
+mkdir -p "$themes/.partial" "$test_tmp/my-theme"
+ln -s "$test_tmp/my-theme" "$themes/linked-theme"
+ln -s "$test_tmp/missing" "$themes/broken-theme"
+ln -s "$moded/theme.toml" "$themes/file-link"
+folders=$(HOME="$home" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-list" --folders)
+grep -Fxq linked-theme <<<"$folders" || fail "theme list lost a linked directory"
+if grep -Exq '\.partial|broken-theme|file-link' <<<"$folders"; then
+  fail "theme list includes a hidden, broken or non-directory entry"
+fi
+pass "theme list keeps valid links and skips hidden or broken directories"

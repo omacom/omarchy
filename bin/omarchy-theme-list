@@ -8,7 +8,7 @@
 # shown to the user (Tokyo Night), for the pickers that go on to read the folder.
 
 themes=$({
-  find ~/.config/omarchy/themes/ -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
+  find ~/.config/omarchy/themes/ -mindepth 1 -maxdepth 1 ! -name ".*" -xtype d -printf '%f\n' 2>/dev/null
   for theme in "$OMARCHY_PATH"/themes/*/; do
     theme=${theme%/}
     # The backgrounds packages can hold a theme this version doesn't have.

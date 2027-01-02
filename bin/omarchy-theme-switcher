@@ -80,7 +80,7 @@ for theme_dir in "$USER_THEMES_PATH" "$OMARCHY_THEMES_PATH"; do
   fi
 done
 
-fast_signature="v4"$'\n'
+fast_signature="v5"$'\n'
 if (( ${#sig_dirs[@]} > 0 )); then
   fast_signature+="$(stat -Lc '%n:%.9Y' "${sig_dirs[@]}" 2>/dev/null)"$'\n'
 fi
