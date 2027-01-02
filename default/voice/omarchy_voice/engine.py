@@ -195,14 +195,19 @@ _SESSION_STOP_PHRASES = frozenset({
 _STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omi", "omarchy", "please"})
 
 
-def _says(phrases: str, text: str) -> bool:
+def _says(language: str, phrases: str, text: str) -> bool:
   """Whether this is one of these phrases and nothing more, but for calling Omi."""
-  words = re.sub(r"^(?:(?:ok|okay|hey|omi|please)\b\W*)+", "", normalize_spoken_command(text))
+  prefixes = voice_phrase(language, "voice.commandPrefixes") + "|" + voice_phrase("en", "voice.commandPrefixes")
+  words = normalize_spoken_command(text)
+  names = set(map(normalize_spoken_command, prefixes.split("|"))) - {""}
+  if names:
+    choices = "|".join(map(re.escape, sorted(names, key=len, reverse=True)))
+    words = re.sub(rf"^(?:(?:{choices})\W+)+", "", words)
   return is_phrase(words, phrases)
 
 
 def _wants_new_conversation(language: str, text: str) -> bool:
-  return not is_question(text, language) and _says(voice_phrase(language, "voice.newConversationPhrases"), text)
+  return not is_question(text, language) and _says(language, voice_phrase(language, "voice.newConversationPhrases"), text)
 
 
 def _is_session_stop_phrase(text: str) -> bool:
@@ -1427,7 +1432,7 @@ class VoiceEngine:
       if self.recognition_notice:
         stop = stop or is_local_stop_phrase(self.requested_language, user_text)
       if stop and self.worker is not None and self.worker.busy and any(
-          _says(voice_phrase(spoken, "voice.stopPhrases"), user_text) for spoken in (language, self.requested_language)):
+          _says(spoken, voice_phrase(spoken, "voice.stopPhrases"), user_text) for spoken in (language, self.requested_language)):
         self.cancel_bg_tasks()  # a plain "stop" is for what Omi is working on
         self._speak_stream(
           user_text, iter([voice_phrase(language, "voice.taskStopped")]), turn_id, turn_cancel,

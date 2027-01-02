@@ -270,13 +270,21 @@ with patch.dict(os.environ, {"PATH": f"{fake_omarchy}:{os.environ['PATH']}", "FA
 # What a task reads on the screen stays on this machine.
 assert LocalModelBrain("https://example.com/v1", "fixture", "", allow_preview=True, worker=worker).worker is None
 
-from omarchy_voice.language import voice_phrase
+from omarchy_voice.language import I18N, _catalog, voice_phrase
 
 # German nouns keep their capitals in the catalog, and Greek has a final sigma.
 for locale in ("de", "el"):
   for phrase in voice_phrase(locale, "voice.newConversationPhrases").split("|"):
     assert _wants_new_conversation(locale, f"Omi, {phrase}."), phrase
     assert not _wants_new_conversation(locale, f"{phrase} tomorrow"), phrase
+
+for locale, name, greeting in (("ru", "Оми", "Эй"), ("ja", "オミ", "ねえ"), ("es-MX", "Omi", "por favor")):
+  phrase = voice_phrase(locale, "voice.newConversationPhrases").split("|")[0]
+  with patch.dict(_catalog(I18N / locale / "cli.json"), {"voice.commandPrefixes": f"{name}|{greeting}"}):
+    assert _wants_new_conversation(locale, f"{greeting}, {name}, {phrase}.")
+    assert _wants_new_conversation(locale, f"Hey Omi, {phrase}.")
+    assert not _wants_new_conversation(locale, f"{name}x, {phrase}.")
+    assert not _wants_new_conversation(locale, f"{name}, {phrase}?")
 
 for locale in ("ga", "ar"):
   prompt = voice_phrase(locale, "voice.confirmQuestion", "ACTION").casefold()
