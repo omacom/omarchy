@@ -117,3 +117,4 @@ terminal_scroll("(Alacritty|kitty)", "(Alacritty|kitty)", 1.5)
 -- foot only applies its scrollback multiplier to wheel clicks, not precise touchpad scrolling.
 terminal_scroll("foot", "foot", 1.5)
 terminal_scroll("com.mitchellh.ghostty", "Ghostty", 0.2)
+terminal_scroll("com.witty_terminal.witty", "Witty", 1.5)

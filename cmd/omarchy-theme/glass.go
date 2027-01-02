@@ -38,13 +38,13 @@ func cmdSetGlass(args []string, _ cmdIO) error {
 		}); err != nil {
 			failed = true
 		}
-		for _, name := range []string{"alacritty.toml", "kitty.conf", "btop.theme"} {
+		for _, name := range []string{"alacritty.toml", "kitty.conf", "witty.conf", "btop.theme"} {
 			if err := applyGlassFile(filepath.Join(themeDir, name), true, "", nil); err != nil {
 				failed = true
 			}
 		}
 	} else {
-		for _, name := range []string{"foot.ini", "ghostty.conf", "alacritty.toml", "kitty.conf", "btop.theme"} {
+		for _, name := range []string{"foot.ini", "ghostty.conf", "alacritty.toml", "kitty.conf", "witty.conf", "btop.theme"} {
 			if err := removeGlassBlock(filepath.Join(themeDir, name), "#", ""); err != nil {
 				failed = true
 			}

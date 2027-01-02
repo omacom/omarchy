@@ -84,6 +84,13 @@ if [[ -f ~/.config/ghostty/config ]]; then
   fi
 fi
 
+if [[ -f ~/.config/witty/config.witty ]]; then
+  sed --follow-symlinks -i "s/font-family = \".*\"/font-family = \"$quoted_sed_font_name\"/g" ~/.config/witty/config.witty
+  if ! $headless; then
+    pkill -SIGUSR2 --require-handler -x witty 2>/dev/null || true
+  fi
+fi
+
 if [[ -f ~/.config/foot/foot.ini ]]; then
   # Preserve the primary font's size, not a fallback's; Omarchy ships 9 when none is present.
   foot_size="$(sed -n 's/^font=[^,]*:size=\([0-9.]\+\).*/\1/p' ~/.config/foot/foot.ini | head -1)"
@@ -131,6 +138,10 @@ if ! $headless; then
 
   if pgrep -x ghostty >/dev/null; then
     omarchy-notification-send -g  "$(omarchy-i18n font.restartToSeeChange Ghostty)"
+  fi
+
+  if pgrep -x witty >/dev/null; then
+    omarchy-notification-send -g  "$(omarchy-i18n font.restartToSeeChange Witty)"
   fi
 
   if pgrep -x foot >/dev/null; then

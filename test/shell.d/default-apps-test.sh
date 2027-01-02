@@ -207,6 +207,7 @@ terminal_cases=(
   'foot foot.desktop'
   'ghostty com.mitchellh.ghostty.desktop'
   'kitty kitty.desktop'
+  'witty com.witty_terminal.witty.desktop'
 )
 
 editor_cases=(
@@ -341,12 +342,13 @@ for entry in "${terminal_cases[@]}"; do
 done
 pass "terminal defaults install every missing terminal before selection"
 
+previous_terminal=$(tail -n 1 "$test_home/.config/xdg-terminals.list")
 rm -f "$installed_dir/ghostty"
 if OMARCHY_TEST_REAL_TERMINAL_INSTALL=true OMARCHY_TEST_INSTALL_FAIL=true \
   omarchy-default-terminal --install ghostty >"$test_tmp/terminal-install-failure" 2>&1; then
   fail "failed terminal installation returns an error"
 fi
-[[ $(tail -n 1 "$test_home/.config/xdg-terminals.list") == "kitty.desktop" ]] ||
+[[ $(tail -n 1 "$test_home/.config/xdg-terminals.list") == "$previous_terminal" ]] ||
   fail "failed terminal installation preserves the default terminal"
 pass "failed terminal installation preserves the current default"
 

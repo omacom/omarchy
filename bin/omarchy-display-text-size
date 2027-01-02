@@ -159,6 +159,11 @@ set_terminal_size() {
     pkill -SIGUSR2 ghostty 2>/dev/null || true
   fi
 
+  if [[ -f ~/.config/witty/config.witty ]]; then
+    sed --follow-symlinks -i -E "s/^font-size = .*/font-size = $pt/" ~/.config/witty/config.witty
+    pkill -SIGUSR2 --require-handler -x witty 2>/dev/null || true
+  fi
+
   if [[ -f ~/.config/foot/foot.ini ]]; then
     sed --follow-symlinks -i -E "s/(:size=)[0-9.]+/\1$pt/" ~/.config/foot/foot.ini
     # Foot has no config-reload signal, so a running instance keeps its startup
@@ -184,6 +189,8 @@ set_terminal_size() {
 term_current_pt() {
   if [[ -f ~/.config/ghostty/config ]]; then
     grep -oP '^font-size = \K[0-9.]+' ~/.config/ghostty/config | head -1
+  elif [[ -f ~/.config/witty/config.witty ]]; then
+    grep -oP '^font-size = \K[0-9.]+' ~/.config/witty/config.witty | head -1
   elif [[ -f ~/.config/alacritty/alacritty.toml ]]; then
     grep -oP '^size[[:space:]]*=[[:space:]]*\K[0-9.]+' ~/.config/alacritty/alacritty.toml | head -1
   elif [[ -f ~/.config/kitty/kitty.conf ]]; then

@@ -423,7 +423,7 @@ def shell_value(value):
 def theme_fonts(terminal, titlebar):
     if not terminal and not titlebar:
         return None
-    asked = [(program, terminal, "") for program in ("alacritty", "foot", "ghostty", "kitty") if terminal]
+    asked = [(program, terminal, "") for program in ("alacritty", "foot", "ghostty", "kitty", "witty") if terminal]
     if titlebar:
         asked.append(("Hyprland", titlebar, f'<test name="family"><string>{titlebar}</string></test>'))
     rules = "\n".join(f'  <match target="pattern"><test name="prgname"><string>{program}</string></test>{test}'
@@ -446,18 +446,20 @@ def terminals(section):
     values = checked(section, {"opacity": number(0, 1), "blur": boolean,
                                "font": text(r"\w[\w .+-]{0,99}", "a font's name")}, "terminal")
     font = values.pop("font", None)
-    lines = {"alacritty.toml": ["[window]"], "foot.ini": ["[colors-dark]"], "ghostty.conf": [], "kitty.conf": []}
+    lines = {"alacritty.toml": ["[window]"], "foot.ini": ["[colors-dark]"], "ghostty.conf": [], "kitty.conf": [], "witty.conf": []}
     if "opacity" in values:
         opacity = values["opacity"]
         lines["alacritty.toml"].append(f"opacity = {opacity}")
         lines["foot.ini"].append(f"alpha={opacity}")
         lines["ghostty.conf"].append(f"background-opacity = {opacity}")
         lines["kitty.conf"].append(f"background_opacity {opacity}")
+        lines["witty.conf"].append(f"background-opacity = {opacity}")
     if "blur" in values:
         blur = values["blur"]
         lines["alacritty.toml"].append(f"blur = {lua(blur)}")
         lines["foot.ini"].append(f"blur={'yes' if blur else 'no'}")
         lines["kitty.conf"].append(f"background_blur {20 if blur else 0}")
+        lines["witty.conf"].append(f"background-blur = {20 if blur else 0}")
         # GTK asks for blur in its CSS.
         lines["ghostty.conf"] += [f"gtk-custom-css = {OMARCHY_PATH}/default/gtk/glass.css"] if blur else []
     return lines if values else {}, font

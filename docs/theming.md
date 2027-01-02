@@ -275,9 +275,9 @@ Hyprland draws the pictures itself, so `omarchy-theme-unpack` draws each once fi
 
 ### Terminals
 
-`[terminal]` applies to Alacritty, Foot, Ghostty and Kitty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets adds to the fade Glassy puts on the whole window. `blur = true` also turns on Hyprland's blur, unless `[hyprland.blur]` sets `enabled` itself, and the rest of `[hyprland.blur]` says how it looks. Foot reads blur only at launch, so a change to it shows in new windows.
+`[terminal]` applies to Alacritty, Foot, Ghostty, Kitty and Witty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets adds to the fade Glassy puts on the whole window. `blur = true` also turns on Hyprland's blur, unless `[hyprland.blur]` sets `enabled` itself, and the rest of `[hyprland.blur]` says how it looks. Foot reads blur only at launch, so a change to it shows in new windows.
 
-`font` is a font's own name, one on the system or in the theme's [`fonts/` folder](#a-themes-own-icons-screensaver-and-fonts). It shows in new windows, at the size the user has, and one that isn't found leaves the user's in use. Terminal configs aren't touched: `omarchy-theme-unpack` writes a fontconfig rule for the four terminals, which `50-omarchy.conf` includes, so theirs is back with the next theme. A font picked with `omarchy font set` while the theme is on takes the theme's place, and Kitty always keeps one named in its own config.
+`font` is a font's own name, one on the system or in the theme's [`fonts/` folder](#a-themes-own-icons-screensaver-and-fonts). It shows in new windows, at the size the user has, and one that isn't found leaves the user's in use. Terminal configs aren't touched: `omarchy-theme-unpack` writes a fontconfig rule for the five terminals, which `50-omarchy.conf` includes, so theirs is back with the next theme. A font picked with `omarchy font set` while the theme is on takes the theme's place, and Kitty always keeps one named in its own config.
 
 ### Checks
 
@@ -292,7 +292,7 @@ All of it is data, so a theme installed from a git repo may ship it, apart from 
 `omarchy theme install <url>` is different. It clones a stranger's git repo straight into that same directory, so the contents are whatever the theme author pushed. `omarchy-theme-set` tells the two apart the way `omarchy-theme-extras` already does — a `.git` directory means it was cloned, while a plain directory or a symlink to a working copy is the user's own — and from a cloned one it drops only what can run code:
 
 - any `*.lua` — Hyprland `require`s a theme's `hyprland.lua` at login, and Neovim loads its `neovim.lua` at startup
-- `alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf` — each names the program the terminal launches
+- `alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`, `witty.conf` — each names the program the terminal launches
 - `vscode.json` — names the extension `omarchy-theme-set-vscode` installs, and a VS Code extension is arbitrary JavaScript
 
 Symlinks are dropped with them, at any depth; in a cloned theme they point wherever the theme author chose. Everything a cloned theme ships that is colour is kept, including files Omarchy would otherwise have generated — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, `keyboard.rgb` and the rest — so a theme can still say exactly how it wants each app to look. What is dropped gets generated from `default/themed/*.tpl` instead, and is named on stderr. With a [`theme.toml`](#themetoml), those files are generated from it too.

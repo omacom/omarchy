@@ -13,7 +13,7 @@ There are three ways to make one:
 The main file you have to tweak is `colors.toml`. It defines the color set that's used to generate configurations for:
 
 - The entire Omarchy shell (top bar, menu, notifications, OSD, and lock screen) and Hyprland
-- The terminal (Foot/Alacritty/Ghostty/Kitty) and btop
+- The terminal (Foot/Alacritty/Ghostty/Kitty/Witty) and btop
 - Chrome and other Chromium browsers
 - Neovim, Helix, VSCode, and Obsidian
 - Qt apps, the app icons, the input method, and the screen-share picker
@@ -74,7 +74,7 @@ What gets dropped from an installed theme, and why:
 | File | Why it's dropped |
 | --- | --- |
 | Any `.lua` file | A theme's `hyprland.lua` is Lua your compositor runs at login |
-| The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | A terminal config names the program your terminal starts |
+| The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`, `witty.conf`) | A terminal config names the program your terminal starts |
 | `vscode.json` | It names a VSCode extension to install |
 
 Unless the theme has a `theme.toml`, everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds, the previews, and any icons, cursors, screensaver and fonts are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
