@@ -91,6 +91,8 @@
   "agents.confirmInstall": "Install to continue?",
   "agents.installFor": "Install for %1?",
   "agents.install": "Install",
+  "agents.installCliOnly": "Install CLI only",
+  "agents.signInOnly": "Sign in without installing",
   "agents.setupFailed": "Setup failed",
   "agents.retry": "Try again",
   "agents.durationDaysHours": "%1d %2h",

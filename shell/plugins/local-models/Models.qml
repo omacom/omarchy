@@ -196,9 +196,10 @@ Item {
 
   // One setup starts at a time. Another chosen meanwhile, while the first
   // asks for the password and installs Podman, waits on a line of its own.
-  function setUp(recipe) {
+  function setUp(recipe, packages) {
     if (!recipe) return
-    var setup = { recipe: String(recipe.id), name: recipe.name || String(recipe.id), vendor: recipe.vendor || "", kind: recipe.kind || "text", since_ms: Date.now(), installing: false }
+    var setup = { recipe: String(recipe.id), name: recipe.name || String(recipe.id), vendor: recipe.vendor || "", kind: recipe.kind || "text",
+                  packages: packages || [], since_ms: Date.now(), installing: false }
     if (!settingUp) {
       startSetup(setup)
     } else if (setup.recipe !== settingUp.recipe && !setupQueue.some(function(queued) { return queued.recipe === setup.recipe })) {
@@ -210,6 +211,7 @@ Item {
     setupFailure = null
     setupOutput = ""
     settingUp = Object.assign({}, setup, { since_ms: Date.now() })
+    setupProcess.environment = ({ OMARCHY_MODEL_APPROVED_PACKAGES: setup.packages.join(" ") })
     setupProcess.command = ["bash", "-c", "exec omarchy-models use --detach \"$1\" 2>&1", "use", setup.recipe]
     setupProcess.running = true
   }
@@ -263,11 +265,14 @@ Item {
     return rows
   }
 
+  signal packagesChanged(string recipe)
+
   Process {
     id: setupProcess
     stdout: SplitParser { onRead: function(line) { root.setupLine(line) } }
     onExited: function(exitCode) {
       var next = root.finishSetup(exitCode)
+      if (exitCode === 125 && root.setupFailure) root.packagesChanged(root.setupFailure.recipe)
       localModelFile.reload()
       root.refreshLocal()
       if (next) root.startSetup(next)

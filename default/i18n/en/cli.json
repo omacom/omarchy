@@ -643,6 +643,7 @@
   "boot.runningSnapshot.body": "Changes made now are discarded at the next reboot. Click to make this snapshot the system.",
   "cursors.themed": "This theme has its own cursors",
   "cursors.themedBody": "Your pick will show with other themes",
+  "models.packagesChanged": "Required packages changed. Choose the model again to review them.",
   "models.packagesReason": "Local models need these packages to run",
   "tour.welcome": "Hi, I'm Omi. Let me show you around Omarchy. It takes a couple of minutes.",
   "tour.stop": "%1 stops me at any time.",

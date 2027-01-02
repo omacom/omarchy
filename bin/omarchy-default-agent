@@ -7,6 +7,7 @@
 installing=false
 checking=false
 selecting=false
+installed_only=false
 if [[ ${1:-} == "--install" ]]; then
   installing=true
   shift
@@ -17,10 +18,14 @@ elif [[ ${1:-} == "--installed" ]]; then
   shift
   (($# == 1)) || exit 1
 elif [[ ${1:-} == "--select" ]]; then
-  # --select <agent> makes an installed agent the default without opening it,
-  # for the agents panel's star.
+  # The panel has already checked the CLI and asked about installation.
+  # A later change on PATH must not start another installer.
   selecting=true
   shift
+  if [[ ${1:-} == "--installed-only" ]]; then
+    installed_only=true
+    shift
+  fi
   # A local model to pin may follow "local".
   (($# == 1)) || { [[ $1 == "local" ]] && (($# == 2)); } || exit 1
 fi
@@ -114,9 +119,7 @@ if [[ $agent_is_present == "false" ]]; then
 fi
 
 if [[ $selecting == "true" && $agent_is_present == "false" ]]; then
-  # The agents panel's star on a subscription whose CLI isn't installed here
-  # installs it in a terminal, then makes it the default.
-  if [[ -z ${agent_installer:-} ]]; then
+  if [[ $installed_only == "false" && -z ${agent_installer:-} ]]; then
     exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli $agent && omarchy-default-agent --select $agent"
   fi
   echo "$name is not installed" >&2
@@ -130,12 +133,12 @@ if [[ $installing == "true" ]] && ! agent_install; then
   exit 1
 fi
 
-mkdir -p "$(dirname "$agent_file")"
-printf '%s\n' "$agent" >"$agent_file"
+mkdir -p "$(dirname "$agent_file")" || exit 1
+printf '%s\n' "$agent" >"$agent_file" || exit 1
 if [[ $agent == "local" && -n ${2:-} ]]; then
-  printf '%s\n' "$2" >"$local_model_file"
+  printf '%s\n' "$2" >"$local_model_file" || exit 1
 elif [[ $agent == "local" ]]; then
-  rm -f "$local_model_file"
+  rm -f "$local_model_file" || exit 1
 fi
 
 # An installed harness gets a launcher of its own beside Agent, as signing in

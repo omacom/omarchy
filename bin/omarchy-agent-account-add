@@ -12,7 +12,8 @@ set -uo pipefail
 # into the CLI's own output (which carries codes the panel shows), nothing
 # waits on a terminal, and the result also lands as a notification in case
 # the panel has closed.
-# --panel also waits for an explicit "install" before installing anything.
+# --panel waits for "install" for the whole list. "cli-only" skips all
+# optional software, including the extension when renewing a Claude login.
 # Other --events callers already use stdin for the sign-in itself.
 # --reauth <account> signs an account that's already here in again, in its
 # own home, for when its sign-in has lapsed.
@@ -424,9 +425,22 @@ if [[ $panel == "true" ]]; then
     fi
   fi
   if (( ${#missing[@]} )); then
-    printf '@@omarchy confirm %s\n' "$(IFS='|'; printf '%s' "${missing[*]}")"
+    prompt=confirm
+    if [[ $need_desktop == "true" || $install_extension == "true" ]]; then
+      if [[ $need_cli == "true" ]]; then
+        prompt=bundle
+      else
+        prompt=optional
+      fi
+    fi
+    printf '@@omarchy %s %s\n' "$prompt" "$(IFS='|'; printf '%s' "${missing[*]}")"
     IFS= read -r answer || exit 130
-    [[ $answer == "install" ]] || exit 130
+    if [[ $answer == "cli-only" && $prompt != "confirm" ]]; then
+      need_desktop=false
+      install_extension=false
+    elif [[ $answer != "install" ]]; then
+      exit 130
+    fi
   fi
   # An inherited companion package isn't part of what the panel offered.
   unset OMARCHY_INSTALL_AI_CLI_WITH
@@ -447,11 +461,8 @@ if [[ $need_cli == "true" ]]; then
     fail "$failed"
   fi
 elif [[ $need_desktop == "true" ]]; then
-  # Outside the panel the desktop app remains best effort.
-  if ! install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "${desktop_packages[@]}" && [[ $panel == "true" ]]; then
-    printf '@@omarchy error %s\n' "$(omarchy-i18n install.failed "$desktop_name")"
-    exit 1
-  fi
+  # The CLI can still sign in. The install notification reports an app failure.
+  install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "${desktop_packages[@]}" || true
 fi
 # A CLI installed outside Omarchy has no account dispatcher yet.
 omarchy-agent-account-dispatch "$harness"

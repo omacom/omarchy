@@ -94,6 +94,14 @@ echo 0 >"$wrapper_dir/pkexec-status"
 calls=$(run_wrapper 0 use --detach nemotron-3.5-bolt-tensorfold)
 [[ $calls == $'pkexec /usr/bin/pacman -S --noconfirm --needed -- podman crun\nomarchy-local-ai use --detach nemotron-3.5-bolt-tensorfold\nomarchy-models-launchers ' ]] || fail "a detached setup missing its packages installs them through polkit first" "$calls"
 pass "a detached setup missing its packages installs them through polkit first"
+for approved in "" "podman"; do
+  calls=$(OMARCHY_MODEL_APPROVED_PACKAGES="$approved" run_wrapper 0 use --detach nemotron-3.5-bolt-tensorfold)
+  [[ $calls == "exit 125" ]] || fail "a new dependency stops setup before polkit or download" "$calls"
+done
+calls=$(OMARCHY_MODEL_APPROVED_PACKAGES="podman crun" run_wrapper 0 use --detach nemotron-3.5-bolt-tensorfold)
+[[ $calls == $'pkexec /usr/bin/pacman -S --noconfirm --needed -- podman crun\nomarchy-local-ai use --detach nemotron-3.5-bolt-tensorfold\nomarchy-models-launchers ' ]] ||
+  fail "a newly approved setup can install both packages" "$calls"
+pass "a dependency missing since confirmation needs fresh approval"
 echo 126 >"$wrapper_dir/pkexec-status"
 calls=$(run_wrapper 0 use --detach nemotron-3.5-bolt-tensorfold)
 [[ $calls == $'pkexec /usr/bin/pacman -S --noconfirm --needed -- podman crun\nexit 126' ]] || fail "a dismissed password dialog stops the setup as cancelled" "$calls"
@@ -200,13 +208,16 @@ scope.finishSetup(126)
 assertDeepEqual(scope.handingOff, [], 'a dismissed password dialog is not marked as handing off')
 
 start('m')
-scope.setUp({ id: 'n' })
+scope.setUp({ id: 'n' }, ['podman'])
 scope.setUp({ id: 'n' })
 scope.setUp({ id: 'o' })
 assertDeepEqual(phases(), ['m:starting', 'n:waiting', 'o:waiting'], 'setups chosen meanwhile wait their turn, once each')
 scope.unqueueSetup('o')
 assertDeepEqual(phases(), ['m:starting', 'n:waiting'], 'one waiting can be dropped')
-assertEqual(scope.finishSetup(0).recipe, 'n', 'the next one starts once the first hands off')
+const next = scope.finishSetup(0)
+assertEqual(next.recipe, 'n', 'the next one starts once the first hands off')
+scope.startSetup(next)
+assertEqual(scope.setupProcess.environment.OMARCHY_MODEL_APPROVED_PACKAGES, 'podman', 'a queued model keeps its own approved packages')
 scope.setUp({ id: 'o' })
 scope.finishSetup(126)
 assertDeepEqual(phases(), [], 'a declined password drops those waiting, which would stop there too')

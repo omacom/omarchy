@@ -39,13 +39,23 @@ if [[ ${1:-} == "--missing-packages" ]] || { [[ ${1:-} == "use" ]] && ! asking_f
   if omarchy-hw-nvidia; then
     packages+=(nvidia-container-toolkit)
   fi
-  # Let the agents panel name the missing dependencies before it queues a
-  # download. The actual setup still checks again when its turn comes.
-  if [[ $1 == "--missing-packages" ]]; then
+  # The queue may outlive a package change. An empty approval allows the
+  # model download alone. Only ever pass missing, approved packages to polkit.
+  if [[ $1 == "--missing-packages" || -v OMARCHY_MODEL_APPROVED_PACKAGES ]]; then
+    missing=()
     for package in "${packages[@]}"; do
-      omarchy-pkg-missing "$package" && echo "$package"
+      omarchy-pkg-missing "$package" || continue
+      if [[ $1 == "--missing-packages" ]]; then
+        echo "$package"
+      elif [[ " $OMARCHY_MODEL_APPROVED_PACKAGES " != *" $package "* ]]; then
+        echo "Error: $(omarchy-i18n models.packagesChanged)"
+        exit 125
+      else
+        missing+=("$package")
+      fi
     done
-    exit 0
+    [[ $1 == "--missing-packages" ]] && exit 0
+    packages=("${missing[@]}")
   fi
 
   if [[ " $* " == *" --detach "* || ${OMARCHY_GRAPHICAL_AUTH:-} == "1" ]]; then
@@ -53,7 +63,7 @@ if [[ ${1:-} == "--missing-packages" ]] || { [[ ${1:-} == "use" ]] && ! asking_f
     # terminal to ask for a password in, so polkit asks instead. The panel shows
     # the setup's row while this runs and reads the reason from the Error
     # line; pkexec's 126 is the password dialog dismissed, passed on as is.
-    if omarchy-pkg-missing "${packages[@]}"; then
+    if (( ${#packages[@]} )) && omarchy-pkg-missing "${packages[@]}"; then
       echo "Installing ${packages[*]}"
       install=(/usr/bin/pacman -S --noconfirm --needed -- "${packages[@]}")
       omarchy-shell -q omarchy.polkit expect "${install[*]}" "$(omarchy-i18n models.packagesReason)" >/dev/null 2>&1 || true

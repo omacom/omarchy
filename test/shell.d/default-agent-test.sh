@@ -333,14 +333,20 @@ unset XDG_DATA_DIRS
   fail "default agent stores its selection in Omarchy user config"
 pass "default agent stores its selection in Omarchy user config"
 
-# The agents panel's star selects without opening, and only what is installed.
+# The CLI may disappear between the panel's check and the selection.
+: >"$terminal_log"
 : >"$agent_open_log"
-OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --select codex
+OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --select --installed-only codex
 [[ $(omarchy-default-agent) == "codex" && ! -s $agent_open_log ]] || fail "--select makes an agent the default without opening it"
 pass "--select makes an installed agent the default without opening it"
+OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --installed claude
+if OMARCHY_TEST_AGENT_INSTALLED=false omarchy-default-agent --select --installed-only claude 2>/dev/null ||
+  [[ -s $terminal_log || $(omarchy-default-agent) != "codex" ]]; then
+  fail "a missing CLI leaves the default alone without opening an installer"
+fi
+pass "panel selection refuses a CLI that disappeared after the check"
 
-# Starring a subscription whose CLI isn't installed here installs it in a
-# terminal first; the default changes only once it's there.
+# Ordinary --select still installs a missing CLI in a terminal first.
 : >"$terminal_log"
 OMARCHY_TEST_AGENT_INSTALLED=false omarchy-default-agent --select claude
 [[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-ai-cli claude && omarchy-default-agent --select claude " ]] ||
@@ -1134,6 +1140,11 @@ mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *"--model last" ]] || fail "a pin to a removed model opens the last one instead: ${launch_args[*]}"
 omarchy-default-agent --select local
 [[ ! -e ${agent_file%/*}/local-model ]] || fail "choosing local alone clears the pin"
+mkdir "${agent_file%/*}/local-model"
+if omarchy-default-agent --select --installed-only local small 2>/dev/null; then
+  fail "a pin that could not be saved must not authorize removal of the previous model"
+fi
+rmdir "${agent_file%/*}/local-model"
 printf '%s\n' "opencode" >"$agent_file"
 pass "a default of local opens the local model in pi"
 

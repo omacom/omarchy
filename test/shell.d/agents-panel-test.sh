@@ -457,11 +457,34 @@ assertEqual(closed, false, 'choosing a network model keeps the panel open')
 assertDeepEqual(execs, [], 'choosing a network model does not launch a terminal')
 assertEqual(selectedDefault, '', 'choosing a network model leaves an existing default agent alone')
 
+// Keep the current model until its successor is saved.
+const removedModels = []
+const selection = {
+  usage: { defaultAgent: 'local', reloadDefaults() {} },
+  selectDefault: { running: false }, deleteTarget: null,
+  defaultIdFor: p => p.providerId, defaultSuccessor: () => ({ providerId: 'codex' }),
+  opensByDefault: () => true, withCli: (id, run) => run(),
+  removeLocalModel: line => removedModels.push(line.localModel.target)
+}
+const confirmDelete = new Function('with (this) { ' + ['confirmDelete', 'makeDefault', 'selectAgent'].map(fn).join('\n') +
+  '\nreturn confirmDelete }').call(selection)
+const finishSelection = new Function('with (this) { return ' + source.match(/id: selectDefault[^]*?onExited: (function[^]*?\n    \})/)[1] + ' }').call(selection)
+for (const [code, status] of [[1, 0], [0, 1], [0, 0]]) {
+  selection.deleteTarget = { localModel: { target: 'current' } }
+  confirmDelete()
+  assertDeepEqual(removedModels, [], 'a pending or rejected selection keeps the current model')
+  assertDeepEqual(selection.selectDefault.command, ['omarchy-default-agent', '--select', '--installed-only', 'codex'], 'the selector cannot install the successor')
+  selection.selectDefault.running = false
+  finishSelection(code, status)
+}
+assertDeepEqual(removedModels, ['current'], 'successful selection removes the old model once')
+
 // Pasting a sign-in code hides the field and switches to checking for both
 // Claude and Gemini; a later re-prompt brings the field back.
 const writes = []
 let refocused = 0
 const pasteState = {
+  Commons: { I18n: { t: key => key } },
   addProcess: { running: true, write: s => writes.push(s) },
   addNeedsPaste: true,
   addPasteHint: '',
@@ -497,8 +520,7 @@ handleAddLine('Paste code here:')
 assertEqual(pasteState.addNeedsPaste, true, 'a re-prompt brings the paste field back')
 assertEqual(pasteState.addCheckingCode, false, 'a re-prompt leaves the checking state')
 
-// The install and the key travel over the same pipe. Only Install should
-// write a reply, once, even if a second activation arrives.
+// The install and the key travel over the same pipe. Each choice gets one reply.
 pasteState.root.opened = true
 pasteState.addNeedsPaste = false
 handleAddLine('@@omarchy confirm OpenCode CLI (opencode)')
@@ -508,6 +530,12 @@ handleAddLine('@@omarchy confirm OpenCode CLI (opencode)')
 answerInstall(true)
 answerInstall(true)
 assertDeepEqual(writes, ['secret-code\n', 'install\n'], 'consent is consumed once')
+for (const prompt of ['bundle', 'optional']) {
+  handleAddLine('@@omarchy ' + prompt + ' Claude Desktop (claude-desktop)')
+  answerInstall(false, true)
+  answerInstall(true)
+}
+assertDeepEqual(writes.slice(2), ['cli-only\n', 'cli-only\n'], 'skipping optional software never approves it')
 
 // The panel gets out of the way of an install's notification, and comes back
 // for a sign-in that shows a code, unless it was closed all along.

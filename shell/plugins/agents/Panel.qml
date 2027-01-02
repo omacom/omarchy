@@ -905,11 +905,15 @@ Panel {
     root.close()
   }
 
-  function selectLocalDefault(target) {
-    usage.defaultAgent = "local"
-    usage.localPin = target
-    selectDefault.command = ["omarchy-default-agent", "--select", "local", target]
+  function selectAgent(id, target, after) {
+    if (selectDefault.running) return
+    selectDefault.after = after || null
+    selectDefault.command = ["omarchy-default-agent", "--select", "--installed-only", id].concat(target ? [target] : [])
     selectDefault.running = true
+  }
+
+  function selectLocalDefault(target, after) {
+    selectAgent("local", target, after)
   }
 
   function ownModelFacts(recipe) {
@@ -974,7 +978,7 @@ Panel {
         askInstall([offer.name].concat(packages), function() {
           settingUpLocal = offer.target
           usage.addLocalModel(offer.target)
-          localModelsService.setUp(recipe)
+          localModelsService.setUp(recipe, packages)
         })
       })
     } else {
@@ -982,6 +986,17 @@ Panel {
       settingUpLocal = offer.target
       if ((model.unit === "inactive" || model.unit === "failed") && !localStartBlocked(model))
         Util.execArgv(["omarchy-models", "start", model.recipe])
+    }
+  }
+
+  // A queued setup can need more packages by the time it starts. Ask
+  // again in the picker, or leave its reason on the row until the next try.
+  Connections {
+    target: root.localModelsService
+    function onPackagesChanged(recipe) {
+      if (!root.opened || !root.picking || root.installRequest) return
+      var index = root.ownModelOffers.findIndex(function(offer) { return offer.target === recipe })
+      if (index >= 0) root.chooseOwnModel(index)
     }
   }
 
@@ -995,17 +1010,18 @@ Panel {
   // it too, so reopening can never resume a pending installation.
   property var installRequest: null
 
-  function askInstall(items, accept, decline) {
+  function askInstall(items, accept, decline, alternative) {
     if (installRequest) return
     if (!root.opened) root.open()
-    installRequest = { items: items, accept: accept, decline: decline }
+    installRequest = { items: items, accept: accept, decline: decline, alternative: alternative }
   }
 
-  function answerInstall(accepted) {
+  function answerInstall(accepted, alternative) {
     var request = installRequest
     installRequest = null
     if (!request) return
-    if (accepted) request.accept()
+    if (alternative && request.alternative) request.alternative.accept()
+    else if (accepted) request.accept()
     else if (request.decline) request.decline()
   }
 
@@ -1197,14 +1213,14 @@ Panel {
   function openOpenCodeLogin() {
     root.close()
     Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
-                   'opencode auth login && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select opencode; }'])
+                   'opencode auth login && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select --installed-only opencode; }'])
   }
 
   function openTerminalLogin(id) {
     root.close()
     if (id === "kimi") {
       Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
-                     'kimi login && { omarchy-shell omarchy.agents showAgent kimi true >/dev/null 2>&1 || true; } && { omarchy-agent-launcher kimi || true; } && { omarchy-agent-usage-update --force kimi || true; } && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select kimi; }'])
+                     'kimi login && { omarchy-shell omarchy.agents showAgent kimi true >/dev/null 2>&1 || true; } && { omarchy-agent-launcher kimi || true; } && { omarchy-agent-usage-update --force kimi || true; } && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select --installed-only kimi; }'])
     }
   }
 
@@ -1222,11 +1238,15 @@ Panel {
   function handleAddLine(line) {
     if (addProvider === "") return
     var text = String(line).replace(/\u001b\[[0-9;]*m/g, "")
-    var tagged = text.match(/^@@omarchy (confirm|status|install|paste|key|done|error) (.*)$/)
+    var tagged = text.match(/^@@omarchy (confirm|bundle|optional|status|install|paste|key|done|error) (.*)$/)
     if (tagged) {
-      if (tagged[1] === "confirm") {
+      if (["confirm", "bundle", "optional"].indexOf(tagged[1]) >= 0) {
         if (!root.opened) return cancelAdd()
-        askInstall(tagged[2].split("|"), function() { addProcess.write("install\n") }, cancelAdd)
+        var alternative = tagged[1] === "confirm" ? null : {
+          text: tagged[1] === "bundle" ? Commons.I18n.t("agents.installCliOnly") : Commons.I18n.t("agents.signInOnly"),
+          accept: function() { addProcess.write("cli-only\n") }
+        }
+        askInstall(tagged[2].split("|"), function() { addProcess.write("install\n") }, cancelAdd, alternative)
       } else if (tagged[1] === "paste" || tagged[1] === "key") {
         addPasteHint = tagged[2]
         addNeedsPaste = true
@@ -1664,8 +1684,7 @@ Panel {
     // A local model's star pins it as the one the default opens.
     if (provider.localModel) {
       if (starred(provider, null)) return
-      selectLocalDefault(provider.localModel.target)
-      if (after) after()
+      selectLocalDefault(provider.localModel.target, after)
       return
     }
     if (usage.defaultAgent === id) {
@@ -1674,10 +1693,7 @@ Panel {
     }
     withCli(id, function() {
       if (account && !account.active) useAccount(provider, account)
-      usage.defaultAgent = id
-      selectDefault.command = ["omarchy-default-agent", "--select", id]
-      selectDefault.running = true
-      if (after) after()
+      selectAgent(id, "", after)
     })
   }
 
@@ -2191,13 +2207,15 @@ Panel {
     onTriggered: root.localModelsService.refreshNetwork()
   }
 
-  // Choosing a default from a star. The star fills at once, and once the
-  // choice is saved the default is read back, so one the command refused
-  // (an agent whose CLI isn't installed here) doesn't stay starred.
+  // Only remove a default model once its replacement has been saved.
   Process {
     id: selectDefault
-    onExited: {
+    property var after: null
+    onExited: function(code, status) {
+      var done = selectDefault.after
+      selectDefault.after = null
       usage.reloadDefaults()
+      if (code === 0 && status === 0 && done) done()
     }
   }
 
@@ -2356,9 +2374,11 @@ Panel {
         width: parent.width
         spacing: Style.space(14)
         visible: root.installRequest !== null
-        property bool acceptSelected: false
+        property int choice: 0
+        readonly property bool acceptSelected: choice === 1
+        readonly property var alternative: root.installRequest ? root.installRequest.alternative : null
         onVisibleChanged: {
-          acceptSelected = false
+          choice = 0
           if (visible) forceActiveFocus()
           else root.focusKeys()
         }
@@ -2367,10 +2387,13 @@ Panel {
           if (event.isAutoRepeat) return
           if (event.key === Qt.Key_Escape) root.answerInstall(false)
           else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
-            root.answerInstall(acceptSelected)
-          else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) acceptSelected = !acceptSelected
-          else if (Util.readingKey(event, true) === Qt.Key_Right) acceptSelected = true
-          else if (Util.readingKey(event, true) === Qt.Key_Left) acceptSelected = false
+            root.answerInstall(acceptSelected, choice === 2)
+          else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+            var count = alternative ? 3 : 2
+            choice = (choice + (event.key === Qt.Key_Tab ? 1 : count - 1)) % count
+          } else if (Util.readingKey(event, true) === Qt.Key_Right) choice = 1
+          else if (Util.readingKey(event, true) === Qt.Key_Left || event.key === Qt.Key_Up) choice = 0
+          else if (event.key === Qt.Key_Down && alternative) choice = 2
         }
 
         Text {
@@ -2399,7 +2422,7 @@ Panel {
           Button {
             width: (parent.width - parent.spacing) / 2
             text: Commons.I18n.t("common.cancel")
-            hasCursor: !installPrompt.acceptSelected
+            hasCursor: installPrompt.choice === 0
             onClicked: root.answerInstall(false)
           }
           Button {
@@ -2408,6 +2431,13 @@ Panel {
             hasCursor: installPrompt.acceptSelected
             onClicked: root.answerInstall(true)
           }
+        }
+        Button {
+          width: parent.width
+          visible: !!installPrompt.alternative
+          text: installPrompt.alternative ? installPrompt.alternative.text : ""
+          hasCursor: installPrompt.choice === 2
+          onClicked: root.answerInstall(false, true)
         }
       }
       implicitHeight: installPrompt.visible ? installPrompt.implicitHeight : column.implicitHeight
