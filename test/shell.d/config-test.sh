@@ -187,6 +187,151 @@ else
   skip "package-owned defaults live outside config: needs the omarchy-pkgs checkout; set OMARCHY_PKGS_PATH to it"
 fi
 
+ROOT="$ROOT" python3 <<'PY'
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+root = Path(os.environ["ROOT"])
+dropin_path = root / "default/systemd/system/plocate-updatedb.service.d/10-omarchy.conf"
+
+section = None
+exec_starts = []
+for raw_line in dropin_path.read_text().splitlines():
+  line = raw_line.strip()
+  if not line or line.startswith(("#", ";")):
+    continue
+  if line.startswith("[") and line.endswith("]"):
+    section = line[1:-1].strip()
+    continue
+  if section == "Service" and "=" in line:
+    key, value = line.split("=", 1)
+    if key.strip() == "ExecStart":
+      exec_starts.append(value.strip())
+
+if len(exec_starts) != 2 or exec_starts[0] != "" or not exec_starts[1]:
+  print(f"expected ExecStart= reset followed by a single command in [Service], got: {exec_starts!r}", file=sys.stderr)
+  sys.exit(1)
+
+argv = shlex.split(exec_starts[1])
+if not argv or argv[0] != "/usr/bin/updatedb":
+  print(f"expected ExecStart command /usr/bin/updatedb, got: {argv!r}", file=sys.stderr)
+  sys.exit(1)
+
+args = argv[1:]
+prune_bind_mounts = None
+prunenames = []
+prunepaths = []
+
+i = 0
+while i < len(args):
+  token = args[i]
+  if token.startswith("--prune-bind-mounts="):
+    prune_bind_mounts = token.split("=", 1)[1]
+    i += 1
+  elif token == "--prune-bind-mounts":
+    if i + 1 >= len(args):
+      print("missing value for --prune-bind-mounts", file=sys.stderr)
+      sys.exit(1)
+    prune_bind_mounts = args[i + 1]
+    i += 2
+  elif token in ("--add-prunenames", "-n") or token.startswith("--add-prunenames="):
+    if token.startswith("--add-prunenames="):
+      val = token.split("=", 1)[1]
+      i += 1
+    else:
+      if i + 1 >= len(args):
+        print(f"missing value for {token}", file=sys.stderr)
+        sys.exit(1)
+      val = args[i + 1]
+      i += 2
+    tokens = val.split()
+    if not tokens:
+      print("empty --add-prunenames value", file=sys.stderr)
+      sys.exit(1)
+    prunenames.extend(tokens)
+  elif token in ("--add-prunepaths", "-e") or token.startswith("--add-prunepaths="):
+    if token.startswith("--add-prunepaths="):
+      val = token.split("=", 1)[1]
+      i += 1
+    else:
+      if i + 1 >= len(args):
+        print(f"missing value for {token}", file=sys.stderr)
+        sys.exit(1)
+      val = args[i + 1]
+      i += 2
+    tokens = val.split()
+    if not tokens:
+      print("empty --add-prunepaths value", file=sys.stderr)
+      sys.exit(1)
+    prunepaths.extend(tokens)
+  else:
+    print(f"unexpected or malformed updatedb argument: {token!r}", file=sys.stderr)
+    sys.exit(1)
+
+if prune_bind_mounts != "no":
+  print(f"expected --prune-bind-mounts=no, got: {prune_bind_mounts!r}", file=sys.stderr)
+  sys.exit(1)
+
+missing_names = [name for name in (".snapshots", "node_modules", ".venv") if name not in prunenames]
+if missing_names or any("/" in name for name in prunenames):
+  print(f"invalid --add-prunenames {prunenames!r} (missing: {missing_names!r})", file=sys.stderr)
+  sys.exit(1)
+
+missing_paths = [path for path in ("/var/lib/docker", "/var/lib/containerd") if path not in prunepaths]
+if missing_paths or any(not path.startswith("/") for path in prunepaths):
+  print(f"invalid --add-prunepaths {prunepaths!r} (missing: {missing_paths!r})", file=sys.stderr)
+  sys.exit(1)
+
+updatedb_bin = shutil.which("updatedb")
+plocate_bin = shutil.which("plocate")
+if updatedb_bin and plocate_bin:
+  with tempfile.TemporaryDirectory() as tmp:
+    tmp_path = Path(tmp)
+    fixture_root = tmp_path / "root"
+    keep_file = fixture_root / "keep/readme.txt"
+    pruned_files = [
+      fixture_root / "home/user/.snapshots/1/snap.txt",
+      fixture_root / "proj/node_modules/pkg/index.js",
+      fixture_root / "proj/.venv/bin/python",
+    ]
+    for path in [keep_file, *pruned_files]:
+      path.parent.mkdir(parents=True, exist_ok=True)
+      path.touch()
+
+    empty_conf = tmp_path / "updatedb.conf"
+    empty_conf.write_text("")
+    db_path = tmp_path / "plocate.db"
+
+    subprocess.run(
+      [updatedb_bin, "--config-file", str(empty_conf), "-l", "0", "-o", str(db_path), "-U", str(fixture_root), *args],
+      check=True,
+    )
+    result = subprocess.run(
+      [plocate_bin, "-d", str(db_path), str(fixture_root)],
+      check=True,
+      capture_output=True,
+      text=True,
+    )
+    indexed = set(result.stdout.splitlines())
+    if str(keep_file) not in indexed:
+      print(f"expected kept file {keep_file} in plocate output, got:\n{result.stdout}", file=sys.stderr)
+      sys.exit(1)
+    leaked = [str(path) for path in pruned_files if str(path) in indexed]
+    if leaked:
+      print(f"pruned directory contents leaked into plocate database: {leaked!r}", file=sys.stderr)
+      sys.exit(1)
+PY
+if command -v updatedb >/dev/null 2>&1 && command -v plocate >/dev/null 2>&1; then
+  pass "plocate-updatedb drop-in resets ExecStart and prunes configured directory contents"
+else
+  pass "plocate-updatedb drop-in resets ExecStart with valid pruning flags"
+fi
+
 OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Hyprland bootstrap reloads cached Omarchy config modules"
 package.loaded["default.hypr.omarchy"] = true
 package.loaded["default.hypr.require_optional"] = true
