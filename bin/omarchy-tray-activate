@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# omarchy:summary=Activate a tray item, reporting whether it has an Activate
+# omarchy:args=<item-id>
+# omarchy:hidden=true
+
+# The bar runs this for an item's first left click, in place of Quickshell's
+# activate(), which gives QML no result. Apps on libappindicator answer
+# Activate with UnknownMethod and don't mark themselves ItemIsMenu: Steam's
+# bundled copy has no Activate at all, and libayatana-appindicator lists one
+# that replies "No handler" unless the app connects activate-event, so the
+# panel is meant to fall back to the menu. Plasma does that on a failed
+# Activate (plasma-workspace applets/systemtray/systemtray.cpp,
+# SystemTray::activate); the bar does it on UnknownMethod only.
+#
+# Exits 0 when Activate went through, 1 on UnknownMethod, 2 when the item
+# can't be named (not found, or two items share the Id) and nothing was sent,
+# and 3 when Activate was sent but got no clear answer, so the caller must not
+# send it again.
+
+want=$1
+[[ -n $want ]] || exit 2
+
+item=$(omarchy-tray-item-find "$want") || exit 2
+read -r service path <<<"$item"
+
+# dbus-send, not busctl: busctl prints only the error's message, which each
+# library words its own way, and the bar needs the error's name.
+if reply=$(LC_ALL=C dbus-send --session --print-reply --reply-timeout=1000 --dest="$service" "$path" \
+  org.kde.StatusNotifierItem.Activate int32:0 int32:0 2>&1); then
+  exit 0
+elif [[ $reply == "Error org.freedesktop.DBus.Error.UnknownMethod:"* ]]; then
+  exit 1
+else
+  exit 3
+fi

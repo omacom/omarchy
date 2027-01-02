@@ -33,6 +33,11 @@ assert(tray.activatesOnDoubleClick({ id: 'wine-0x200d4-0' }), 'a double-click ac
 assert(!tray.activatesOnDoubleClick({ id: 'qbittorrent' }), 'a double-click activates a native item once')
 assert(!tray.activatesOnDoubleClick({ id: 'wine-0x200d4-0', onlyMenu: true }), 'a double-click on a menu-only Wine item activates nothing more')
 
+const indicator = { id: 'chrome_status_icon_1' }
+const otherIndicator = { id: 'chrome_status_icon_1' }
+assert(tray.hasDuplicateId([indicator, otherIndicator], indicator), 'two tray objects can share the same activation ID')
+assert(!tray.hasDuplicateId([indicator, { id: 'steam' }], indicator), 'an unrelated tray item does not make activation ambiguous')
+
 // The bar outlines as much of the tray section as the sliding drawer shows,
 // never past the drawer.
 assertDeepEqual(tray.shownSpan(0, 100, 20, 30), { start: 20, length: 30 }, 'a section inside the open drawer shows whole')
