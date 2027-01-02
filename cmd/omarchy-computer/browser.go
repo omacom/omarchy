@@ -353,11 +353,8 @@ func (c *link) open(address string, apart bool) (*result, error) {
 	var t *tab
 	var err error
 	if apart {
-		var made target
-		if made, err = c.newTab(false); err == nil {
-			if t, err = c.attach(made); err == nil {
-				err = t.choose()
-			}
+		if t, err = c.newTab(false); err == nil {
+			err = t.choose()
 		}
 	} else if t, err = c.current(true); err == nil {
 		if t.target.URL == "" || t.target.URL == "about:blank" {

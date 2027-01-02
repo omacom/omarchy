@@ -12,9 +12,10 @@ function isGroup(path) {
   return String(path || "").indexOf("group:") === 0
 }
 
+// \b and \w only know ASCII, so "forêt" has a word break after its "ê".
 function labelForPath(path) {
   if (isGroup(path)) return path.slice(6)
-  return nameForPath(path).replace(/[-_]+/g, " ").replace(/\b(os\b|\w)/g, function(match) { return match.toUpperCase() })
+  return nameForPath(path).replace(/[-_]+/g, " ").replace(/(^|[\s(])((?:os|xp)(?![^\s)])|[^\s(])/g, function(match) { return match.toUpperCase() })
 }
 
 // Extra (user-installed) theme names, one per line, as listed from the user

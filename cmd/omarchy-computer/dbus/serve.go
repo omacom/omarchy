@@ -26,6 +26,20 @@ func (c *Conn) Refuse(to *Message, name, reason string) error {
 	return c.answer(errorKind, name, to, new(Body).String(reason))
 }
 
+// Tell sends a signal to all who listen for it.
+func (c *Conn) Tell(path, face, member string, body *Body) error {
+	fields := newFields()
+	fields.add(1, "o", path)
+	fields.add(2, "s", face)
+	fields.add(3, "s", member)
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.write(signalKind, fields, body)
+}
+
+// Whole is what a message holds, to be passed on as it came.
+func (m *Message) Whole() *Body { return &Body{data: m.Body.data, kinds: m.kinds} }
+
 func (c *Conn) answer(kind byte, name string, to *Message, body *Body) error {
 	if body == nil {
 		body = &Body{}

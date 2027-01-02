@@ -56,6 +56,22 @@ boot_cmdline unset rtc-alarm
 [[ ! -e $limine/rtc-alarm.conf && ! -e $cmdline/rtc-alarm.conf ]] || fail "unset removes both loaders' files"
 pass "during a trial, set keeps both loaders current and unset clears both"
 
+# Selective unset removes only verified managed drop-ins and leaves custom,
+# symlinked, or unmanaged files untouched.
+rm -rf "$limine" "$cmdline"
+mkdir -p "$limine" "$cmdline"
+managed=systemd-boot
+printf 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"\n' >"$limine/psr.conf"
+printf 'msm.psr_enabled=1\n' >"$cmdline/psr.conf"
+printf 'msm.psr_enabled=1 foo=bar\n' >"$cmdline/custom.conf"
+ln -s /dev/null "$cmdline/masked.conf"
+boot_cmdline unset psr --if-exact msm.psr_enabled=1
+boot_cmdline unset custom --if-exact msm.psr_enabled=1
+boot_cmdline unset masked --if-exact msm.psr_enabled=1
+[[ -e $limine/psr.conf && ! -e $cmdline/psr.conf && -e $cmdline/custom.conf && -L $cmdline/masked.conf ]] ||
+  fail "unset --if-exact removes only exact managed drop-ins"
+pass "unset --if-exact preserves unmanaged, customized, and masked files"
+
 # A bracket range follows the locale's collation, and Latvian sorts y outside
 # a-z, so a Latvian LC_COLLATE rejected amd-gpu-memory and stopped the update.
 latvian=$(locale -a 2>/dev/null | grep -i -m1 -E '^lv_LV\.utf-?8$' || true)

@@ -12,7 +12,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"omarchy-computer/rx"
 )
@@ -62,7 +64,10 @@ func mailWaits() map[string]float64 {
 
 func seconds(at time.Time) float64 { return float64(at.UnixNano()) / 1e9 }
 
-var sites = map[string]string{}
+var (
+	sitesMu sync.Mutex
+	sites   = map[string]string{}
+)
 
 // site is what a host's site registered, as example.co.uk of mail.example.co.uk. Each has its own where many share a host,
 // as on github.io.
@@ -71,14 +76,24 @@ func site(host string) string {
 	if host == "" || net.ParseIP(host) != nil {
 		return host
 	}
-	if sites[host] == "" {
-		sites[host] = host
-		said, _ := output(5*time.Second, "", "psl", "--use-builtin-data", "--print-reg-domain", "--batch", host)
-		if said != "" && said != "(null)" {
-			sites[host] = said
-		}
+	sitesMu.Lock()
+	if got := sites[host]; got != "" {
+		sitesMu.Unlock()
+		return got
 	}
-	return sites[host]
+	sitesMu.Unlock()
+	got := host
+	if said, _ := output(5*time.Second, "", "psl", "--use-builtin-data", "--print-reg-domain", "--batch", host); said != "" && said != "(null)" {
+		got = said
+	}
+	sitesMu.Lock()
+	if kept := sites[host]; kept != "" {
+		got = kept
+	} else {
+		sites[host] = got
+	}
+	sitesMu.Unlock()
+	return got
 }
 
 // hushed is an address without what may be a secret in it, as anywhere in a link from a mail.
@@ -236,12 +251,27 @@ var (
 	links      = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^\s<>)]+)\)|https?://[^\s<>]+`)
 	tags       = regexp.MustCompile(`(?s)<!--.*?-->|<[!?][^>]*>|<(/?)([a-zA-Z][^\s/>]*)((?:[^>"']|"[^"]*"|'[^']*')*)>`)
 	attributes = regexp.MustCompile(`([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?`)
+	references = regexp.MustCompile(`&(?:#[0-9A-Za-z]+|[A-Za-z][0-9A-Za-z]*)[;=]?`)
+	brokenLine = strings.NewReplacer("\t", "", "\r", "", "\n", "")
 	inline     = []string{"a", "b", "strong", "span", "em", "i", "font", "u"}
 	unreadable = []string{"style", "script", "title"}
 )
 
 // Words before a link that do not say what it is for.
 var leadIn = rx.New(`^(?i:(?:(?:please|click|tap|open|visit|go|use|follow|the|this|here|link|button|url|on|to|at)\W*)*)$`)
+
+// linkIn is the address in a link, read as browsers do: the &region= of an address is no &reg, the space around it does not
+// count, and nor does a line break within it.
+func linkIn(href string) string {
+	href = references.ReplaceAllStringFunc(href, func(name string) string {
+		is := html.UnescapeString(name)
+		if name[1] == '#' || utf8.RuneCountInString(is) == 1 || strings.HasSuffix(name, ";") && !strings.HasSuffix(is, ";") {
+			return is
+		}
+		return name
+	})
+	return brokenLine.Replace(strings.Trim(href, " \t\r\n\f"))
+}
 
 func partsOf(text string) (p parts) {
 	if !marked.MatchString(text) {
@@ -305,7 +335,7 @@ func partsOf(text string) (p parts) {
 						break
 					}
 				}
-				p.links = append(p.links, mailLink{to: html.UnescapeString(to)})
+				p.links = append(p.links, mailLink{to: linkIn(to)})
 			}
 		} else if !slices.Contains(inline, name) {
 			p.lines = append(p.lines, "")

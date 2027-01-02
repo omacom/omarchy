@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "قلم"
   },
-  "appearance.font.install": {
-    "label": "نصب",
-    "title": "نصب فونت"
-  },
   "appearance.top-bar": {
     "label": "نوار منو"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "دیکته",
-    "title": "دیکته پیش‌فرض"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "ترمینال",
     "title": "ترمینال پیش‌فرض"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "ویرایشگر"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "بازی"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "کرنل"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "صفحه‌کلید"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "چین"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "خاموش کردن عامل gcr"
   },
   "appearance.voice-effect": {
-    "label": "جلوه Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "روبان‌های هارمونیک"
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "قفل دیسک",
     "description": "با تراشهٔ امنیتی TPM، دیسک را فقط در همین رایانه قابل‌بازشدن کنید"
-  },
-  "setup.default.voice-brain": {
-    "label": "مغز Omi"
   },
   "setup.default.voice.install": {
     "label": "نصب"
@@ -1722,9 +1675,6 @@
   "appearance.sounds.startup.off": {
     "label": "خاموش"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1755,5 +1705,57 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "گوی"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "بلوک‌ها"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "میله‌ها"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "تم"
+  },
+  "setup.dictation": {
+    "label": "دیکته"
+  },
+  "setup.dictation.words": {
+    "label": "واژه‌ها"
+  },
+  "setup.dictation.engine": {
+    "label": "موتور",
+    "title": "موتور دیکته"
+  },
+  "setup.dictation.live": {
+    "label": "زنده"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "تور با Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "میانبرهای نمایان روشن"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "میانبرهای نمایان خاموش"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "کاربران"
+  },
+  "setup.users.add": {
+    "label": "افزودن"
   }
 }

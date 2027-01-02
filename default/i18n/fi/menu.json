@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Fontti"
   },
-  "appearance.font.install": {
-    "label": "Asenna",
-    "title": "Asenna fontti"
-  },
   "appearance.top-bar": {
     "label": "Valikkopalkki"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Sanelu",
-    "title": "Oletussanelu"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Pääte",
     "title": "Oletuspääte"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Editori"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Pelaaminen"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "Ydin"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Näppäimistö"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Kiina"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Sammuta gcr-agentti"
   },
   "appearance.voice-effect": {
-    "label": "Omi-tehoste"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniset nauhat"
@@ -1458,9 +1414,6 @@
   "setup.security.tpm": {
     "label": "Levylukitus",
     "description": "Avaa levy vain tässä tietokoneessa TPM-turvasirun avulla"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omi-aivo"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-viritys",
@@ -1722,9 +1675,6 @@
   "appearance.sounds.startup.off": {
     "label": "Pois"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1755,5 +1705,57 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Pallo"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Lohkot"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Palkit"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Teema"
+  },
+  "setup.dictation": {
+    "label": "Sanelu"
+  },
+  "setup.dictation.words": {
+    "label": "Sanat"
+  },
+  "setup.dictation.engine": {
+    "label": "Moottori",
+    "title": "Sanelumoottori"
+  },
+  "setup.dictation.live": {
+    "label": "Reaaliaikainen"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Omi-kierros"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Pikanäppäimet näkyviin"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Pikanäppäimet piiloon"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Käyttäjät"
+  },
+  "setup.users.add": {
+    "label": "Lisää"
   }
 }

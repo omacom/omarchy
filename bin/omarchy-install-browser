@@ -12,15 +12,6 @@ if [[ ${1:-} == "edge" ]] && ! omarchy-hw-x86; then
   exit 1
 fi
 
-# Omarchy's repository has these on x86. Where it lacks one, the AUR does.
-install_browser_package() {
-  if omarchy-pkg-present "$1" || pacman -Si "$1" &>/dev/null; then
-    omarchy-pkg-add-curated "$1"
-  else
-    omarchy-pkg-aur-add "$1"
-  fi
-}
-
 announce_browser_installed() {
   echo ""
   echo "$1 browser installed. Make it the default via Setup > Defaults > Browser."
@@ -33,7 +24,9 @@ copy_chromium_flags() {
   omarchy-install-chromium-copy-url
   omarchy-install-chromium-ytdlp
   omarchy-install-video-decode
-  omarchy-install-camera
+  # This also updates the other browser's flags, which can be read-only when
+  # dotfiles are managed elsewhere. That mustn't stop this browser's setup.
+  omarchy-install-camera || echo "Couldn't update the camera setting in every browser's flags." >&2
 }
 
 # A Chromium browser starts on the system title bar, which gives it Omarchy's
@@ -83,7 +76,7 @@ chrome)
   ;;
 edge)
   echo "Installing Edge..."
-  install_browser_package microsoft-edge-stable-bin
+  omarchy-pkg-add-curated microsoft-edge-stable-bin
 
   omarchy-apply-app-setup edge
   copy_chromium_flags ~/.config/microsoft-edge-stable-flags.conf
@@ -94,7 +87,7 @@ edge)
   ;;
 brave)
   echo "Installing Brave..."
-  install_browser_package brave-bin
+  omarchy-pkg-add-curated brave-bin
 
   omarchy-apply-app-setup brave
   copy_chromium_flags ~/.config/brave-flags.conf
@@ -105,7 +98,7 @@ brave)
   ;;
 brave-origin)
   echo "Installing Brave Origin..."
-  install_browser_package brave-origin-bin
+  omarchy-pkg-add-curated brave-origin-bin
 
   omarchy-apply-app-setup brave-origin
   copy_chromium_flags ~/.config/brave-origin-flags.conf
@@ -125,7 +118,7 @@ firefox)
   ;;
 zen)
   echo "Installing Zen..."
-  install_browser_package zen-browser-bin
+  omarchy-pkg-add-curated zen-browser-bin
 
   omarchy-apply-app-setup zen
   setup_firefox_wayland

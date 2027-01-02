@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Fonte"
   },
-  "appearance.font.install": {
-    "label": "Instalar",
-    "title": "Instalar fonte"
-  },
   "appearance.top-bar": {
     "label": "Barra de menu"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Ditado",
-    "title": "Ditado padrão"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Terminal padrão"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Editor"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Jogos"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "Kernel"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Teclado"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "China"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Desativar agente gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efeito Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Fitas harmônicas"
@@ -1458,9 +1414,6 @@
   "setup.security.tpm": {
     "label": "Bloqueio de disco",
     "description": "Permite abrir o disco apenas neste computador, usando o chip de segurança TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Cérebro do Omi"
   },
   "update.hardware.ram-tuning": {
     "label": "Ajuste de RAM",
@@ -1722,9 +1675,6 @@
   "appearance.sounds.startup.off": {
     "label": "Desligado"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1755,5 +1705,57 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orbe"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocos"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Barras"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Ditado"
+  },
+  "setup.dictation.words": {
+    "label": "Palavras"
+  },
+  "setup.dictation.engine": {
+    "label": "Mecanismo",
+    "title": "Mecanismo de ditado"
+  },
+  "setup.dictation.live": {
+    "label": "Ao vivo"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Tour com Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Ativar Atalhos Visíveis"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Desativar Atalhos Visíveis"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Usuários"
+  },
+  "setup.users.add": {
+    "label": "Adicionar"
   }
 }
