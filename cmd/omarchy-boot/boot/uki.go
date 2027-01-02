@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // Profile represents one boot profile inside a UKI or one Type 1 entry.
@@ -378,7 +379,7 @@ func (s *Syncer) buildUKI(image string, sortedProfiles []Profile, out string, ns
 	if err != nil {
 		return fmt.Errorf("could not check free space on %s: %w", s.Boot, err)
 	}
-	need := ukiInfo.Size() + 8*1024*1024
+	need := ukiInfo.Size() + s.bootMargin(s.Boot)
 	if free <= need {
 		if err := s.reclaimUKISpace(need, ns, wanted, curDefaultFile); err != nil {
 			return err
@@ -453,7 +454,7 @@ func (s *Syncer) installESPFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	need := info.Size() + 8*1024*1024
+	need := info.Size() + s.bootMargin(dir)
 	if free <= need {
 		return fmt.Errorf("%s has %d MB free, %d MB needed; keeping the published images",
 			dir, free/(1024*1024), need/(1024*1024))
@@ -573,6 +574,44 @@ func (s *Syncer) cleanupType1Artifacts(ns string, wantedConf, wantedImg map[stri
 	}
 }
 
+// splashInitrd holds the boot splash's colors and picture, on $BOOT, as an
+// initrd for Type 1 entries: on x86 no systemd-stub hands them the credentials
+// beside it (omarchy-boot-splash-initrd). On aarch64 the signed kernel brings
+// the stub, so no archive is packed or named there. It isn't named after the
+// splash: systemd-boot heads the kernel command line with each initrd's path, and
+// Plymouth takes the first "splash" it finds there for the switch, so that word
+// in a path turns the shutdown splash into text.
+const (
+	splashInitrd     = "loader/credentials/omarchy-colors.cpio"
+	splashInitrdLine = "initrd  /" + splashInitrd
+)
+
+// bootMargin is the room kept free on dir's filesystem beside a new boot image:
+// 8 MB, less what the splash initrd takes there, so that a picture doesn't keep
+// out an image that would fit without it. 1 MB is about twice what the initrd can
+// take with the largest picture a theme may bring; anything beyond that counts.
+func (s *Syncer) bootMargin(dir string) int64 {
+	margin := int64(8 * 1024 * 1024)
+	var target, initrd syscall.Stat_t
+	if syscall.Stat(dir, &target) == nil && syscall.Stat(filepath.Join(s.Boot, splashInitrd), &initrd) == nil &&
+		target.Dev == initrd.Dev {
+		margin -= min(initrd.Blocks*512, 1024*1024)
+	}
+	return margin
+}
+
+// removeUnusedSplashInitrd removes the splash initrd once no entry names it.
+func (s *Syncer) removeUnusedSplashInitrd() {
+	confs, _ := filepath.Glob(filepath.Join(s.Boot, "loader/entries/*.conf"))
+	for _, conf := range confs {
+		raw, err := os.ReadFile(conf)
+		if err != nil || strings.Contains(string(raw), splashInitrd) {
+			return
+		}
+	}
+	_ = os.Remove(filepath.Join(s.Boot, splashInitrd))
+}
+
 func type1ConfName(ns, image, pid string) string {
 	if pid == "omarchy" {
 		return fmt.Sprintf("omarchy-%s-%s.conf", ns, image)
@@ -607,8 +646,13 @@ func (s *Syncer) publishType1Image(ns, image string) error {
 func (s *Syncer) publishType1Conf(ns, image, pid, title, kver, cmdline string) error {
 	name := type1ConfName(ns, image, pid)
 	conf := filepath.Join(s.Boot, "loader/entries", name)
-	content := fmt.Sprintf("title   %s\nversion %s\nlinux   /omarchy-%s/%s/vmlinuz\ninitrd  /omarchy-%s/%s/initramfs.img\noptions %s\n",
-		title, kver, ns, image, ns, image, cmdline)
+	initrds := fmt.Sprintf("initrd  /omarchy-%s/%s/initramfs.img\n", ns, image)
+	// After the initramfs: the kernel looks for microcode in the first only.
+	if s.EFIArch != "aa64" && FileNonEmpty(filepath.Join(s.Boot, splashInitrd)) {
+		initrds += splashInitrdLine + "\n"
+	}
+	content := fmt.Sprintf("title   %s\nversion %s\nlinux   /omarchy-%s/%s/vmlinuz\n%soptions %s\n",
+		title, kver, ns, image, initrds, cmdline)
 	changed, err := WriteFileAtomicIfChanged(conf, []byte(content), 0o644)
 	if err != nil {
 		return err
@@ -712,6 +756,12 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 		if err := s.syncSignedLoader(); err != nil {
 			return err
 		}
+	}
+
+	// Packed before any entry is written: an entry names the archive only when
+	// it is there, as systemd-boot refuses one whose initrd is missing.
+	if s.EFIArch != "aa64" && s.Runner.RunAttached(nil, s.Stdout, s.Stderr, "omarchy-boot-splash-initrd", s.Boot) != 0 {
+		s.warn("could not pack the boot splash's colors and picture for %s", s.Boot)
 	}
 
 	wantedImg := map[string]bool{}

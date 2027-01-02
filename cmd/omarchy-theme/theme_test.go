@@ -1952,6 +1952,30 @@ func TestResolveESPAndWriteCredentials(t *testing.T) {
 		t.Error("the last theme's picture stayed on the ESP")
 	}
 
+	// Type 1 entries load the credentials from an initrd beside them, which is
+	// packed again once they are written, where omarchy-boot-sync keeps one, and
+	// nowhere else.
+	packed := filepath.Join(tmp, "packed.log")
+	creds := filepath.Join(espSboot, "loader/credentials")
+	pack := fmt.Sprintf("read -r c <%q; read -r p <%q; echo \"$1 $c $p\" >>%q", filepath.Join(espSboot, cred), filepath.Join(creds, "omarchy-splash-picture.cred"), packed)
+	writeStub(t, stubDir, "omarchy-boot-splash-initrd", pack)
+	write := func(accent, grid string) bool {
+		return writeESPCredentials([]string{"limine", "systemd-boot"}, limineMulti, cred, "accent="+accent+"\n", []byte(grid+"\n"), mkCmd, &stderr)
+	}
+	if !write("#112233", "old grid") || fileExists(packed) {
+		t.Errorf("packed an initrd no entry names: %q %s", readTrimmed(packed), stderr.String())
+	}
+	os.WriteFile(filepath.Join(creds, "omarchy-colors.cpio"), []byte("old"), 0o644)
+	if want := espSboot + " accent=#778899 new grid"; !write("#778899", "new grid") || readTrimmed(packed) != want {
+		t.Errorf("packed %q, want %q: %s", readTrimmed(packed), want, stderr.String())
+	}
+	// A failed pack is reported, so the next theme change tries again.
+	stderr.Reset()
+	writeStub(t, stubDir, "omarchy-boot-splash-initrd", "exit 1")
+	if write("#778899", "new grid") || !strings.Contains(stderr.String(), "omarchy-colors.cpio") {
+		t.Errorf("a failed pack went unreported: %q", stderr.String())
+	}
+
 	// Non-FAT ESP is rejected without writing credential.
 	stderr.Reset()
 	writeStub(t, stubDir, "omarchy-boot-partitions", fmt.Sprintf("printf '%%s\\t%%s\\n' %q %q", espNonFat, espNonFat))

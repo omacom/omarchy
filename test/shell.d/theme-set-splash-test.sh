@@ -344,8 +344,17 @@ EOF
   }
 
   if [[ -d /var/lib/omarchy/login && -d $ns_esp && -d /usr/local/bin ]]; then
+    # An initrd that Type 1 entries load the credentials from, still holding the
+    # last theme's.
+    ln -s "$ROOT/bin/omarchy-boot-splash-initrd" "$ns_bin/omarchy-boot-splash-initrd"
+    mkdir -p "$ns_boot/loader/credentials"
+    echo 'accent=#445566' >"$ns_boot/loader/credentials/omarchy-splash.cred"
+    "$ns_bin/omarchy-boot-splash-initrd" "$ns_boot"
     run_in_ns 1a1b26 c0caf5 e68e0d f7768e
 
+    bsdtar -xOf "$ns_boot/loader/credentials/omarchy-colors.cpio" .extra/global_credentials/omarchy-splash.cred | grep -qx 'accent=#e68e0d' ||
+      fail "omarchy-theme-set-splash-colors packs the new colors into the splash initrd"
+    pass "omarchy-theme-set-splash-colors packs the new colors into the splash initrd"
     [[ -f $ns_dir/shutdown.png && ! -L $ns_dir/shutdown.png ]] || fail "shutdown.png is a regular file replacing any symlink"
     [[ $(cat "$ns_decoy") == "untouched" ]] || fail "symlink target at shutdown.png is not overwritten"
     [[ $(stat -c %a "$ns_dir/shutdown.png") == "644" ]] || fail "shutdown.png is mode 0644"
@@ -373,3 +382,39 @@ fi
 # ESP resolution (resolveESPWith) and multi-backend credential publishing
 # (writeESPCredentials) now live in cmd/omarchy-theme/apps.go and are
 # unit-tested in cmd/omarchy-theme/theme_test.go.
+
+# Type 1 entries load the boot splash's credentials from an initrd, which the
+# writer has packed again after each theme change (theme_test.go).
+initrd_boot=$test_tmp/boot
+initrd_creds=$initrd_boot/loader/credentials
+mkdir -p "$initrd_creds"
+pack_initrd() { "$ROOT/bin/omarchy-boot-splash-initrd" "$initrd_boot"; }
+packed_files() { bsdtar -tf "$initrd_creds/omarchy-colors.cpio" | xargs; }
+packed() { bsdtar -xOf "$initrd_creds/omarchy-colors.cpio" ".extra/global_credentials/$1" | cmp -s - "$initrd_creds/$1"; }
+
+pack_initrd || fail "the splash initrd is packed without a credential"
+[[ $(packed_files) == ".extra .extra/global_credentials" ]] ||
+  fail "without a credential the splash initrd holds the directory alone" "$(packed_files)"
+[[ $(head -c 6 "$initrd_creds/omarchy-colors.cpio") == 070701 ]] || fail "the splash initrd is a newc archive, which the kernel unpacks"
+
+echo 'accent=#445566' >"$initrd_creds/omarchy-splash.cred"
+printf '\0\1\0\1\xff\0grid' >"$initrd_creds/omarchy-splash-picture.cred"
+pack_initrd || fail "the splash initrd is packed again"
+packed omarchy-splash.cred && packed omarchy-splash-picture.cred ||
+  fail "the splash initrd holds the theme's colors and picture" "$(packed_files)"
+
+rm "$initrd_creds/omarchy-splash-picture.cred"
+pack_initrd || fail "the splash initrd is packed without a picture"
+packed omarchy-splash.cred || fail "the splash initrd keeps the colors of a theme without a picture"
+[[ $(packed_files) != *picture* ]] || fail "the last theme's picture stays in the splash initrd" "$(packed_files)"
+
+# A theme change can land while omarchy-boot-sync packs the first archive, when
+# its writer finds none to pack again: the run that was packing picks it up.
+rm "$initrd_creds/omarchy-colors.cpio"
+mkdir "$test_tmp/theme-change"
+printf '#!/bin/bash\n[[ $1 != .omarchy-colors.cpio.* ]] || echo "accent=#778899" >omarchy-splash.cred\n' >"$test_tmp/theme-change/sync"
+chmod +x "$test_tmp/theme-change/sync"
+PATH="$test_tmp/theme-change:$PATH" pack_initrd || fail "the splash initrd is packed while the theme changes"
+grep -qx 'accent=#778899' "$initrd_creds/omarchy-splash.cred" && packed omarchy-splash.cred ||
+  fail "the splash initrd holds a theme change that landed while it was packed"
+pass "omarchy-boot-splash-initrd packs the theme's colors and picture as they are now"

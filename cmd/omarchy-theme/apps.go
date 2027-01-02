@@ -1633,6 +1633,18 @@ func writeESPCredentials(backends []string, limineConf, credential, colorsText s
 				fmt.Fprintf(stderr, "omarchy-theme-set-splash-colors: cannot write %s\n", dest)
 				ok = false
 			}
+			// On x86, Type 1 entries boot without systemd-stub and load the
+			// credentials from an initrd beside them, there for as long as
+			// omarchy-boot-sync has an entry naming it.
+			dest = filepath.Join(filepath.Dir(dest), "omarchy-colors.cpio")
+			if fileExists(dest) {
+				cmd := mkCmd("omarchy-boot-splash-initrd", esp)
+				cmd.Stderr = stderr
+				if err := cmd.Run(); err != nil {
+					fmt.Fprintf(stderr, "omarchy-theme-set-splash-colors: cannot write %s\n", dest)
+					ok = false
+				}
+			}
 		} else if backend == "systemd-boot" || isRegularFile(limineConf) {
 			fmt.Fprintf(stderr, "omarchy-theme-set-splash-colors: the ESP at %s is not mounted\n", esp)
 			ok = false

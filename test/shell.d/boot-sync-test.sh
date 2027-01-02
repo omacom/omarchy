@@ -392,6 +392,35 @@ grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" |
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" || fail "signed fallback loader updated"
 pass "opt-in omarchy-boot-sync publishes Type 1 signed kernel, hardening switches, and signed loader"
 
+# On x86 a Type 1 entry starts the kernel without systemd-stub, so the boot
+# splash's colors reach the initramfs as a second initrd, laid out as the stub
+# would.
+splash_initrd=$test_tmp/esp/loader/credentials/omarchy-colors.cpio
+mkdir -p "$test_tmp/esp/loader/credentials"
+printf 'accent=#445566\n' >"$test_tmp/esp/loader/credentials/omarchy-splash.cred"
+run_sb_sync sync >/dev/null
+[[ $(grep '^initrd ' "$sb_conf") == "initrd  /omarchy-$ns/live/initramfs.img"$'\n'"initrd  /loader/credentials/omarchy-colors.cpio" ]] ||
+  fail "Type 1 entry loads the splash colors after the initramfs" "$(cat "$sb_conf")"
+[[ $(bsdtar -xOf "$splash_initrd" .extra/global_credentials/omarchy-splash.cred) == "accent=#445566" ]] ||
+  fail "splash initrd carries the credential where the splash reads it" "$(bsdtar -tvf "$splash_initrd" 2>&1)"
+run_sb_sync verify >/dev/null || fail "verify accepts an entry that loads the splash colors"
+
+# systemd-boot refuses an entry whose initrd is missing, so verify reports one,
+# and an entry names an archive that can't be packed only when an older one is
+# there.
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-boot-splash-initrd"
+chmod +x "$test_tmp/bin/omarchy-boot-splash-initrd"
+run_sb_sync sync >/dev/null 2>&1 || fail "sync publishes entries when the splash colors can't be packed again"
+grep -qx "initrd  /loader/credentials/omarchy-colors.cpio" "$sb_conf" ||
+  fail "an entry keeps the splash initrd it has" "$(cat "$sb_conf")"
+rm "$splash_initrd"
+! run_sb_sync verify >/dev/null 2>&1 || fail "verify rejects an entry whose splash initrd is missing"
+run_sb_sync sync >/dev/null 2>&1 || fail "sync publishes entries when the splash colors can't be packed"
+[[ $(grep '^initrd ' "$sb_conf") == "initrd  /omarchy-$ns/live/initramfs.img" ]] ||
+  fail "an entry names no splash initrd that isn't there" "$(cat "$sb_conf")"
+rm "$test_tmp/bin/omarchy-boot-splash-initrd"
+pass "Type 1 entries load the boot splash colors as a second initrd, and never name a missing one"
+
 # Kernel upgrade keeps previous signed kernel bootable while its modules remain
 # (live or stashed under .omarchy-previous), across same-version rebuilds.
 add_image live2 linux-omarchy 7.3
@@ -566,11 +595,55 @@ OMARCHY_BOOT_DEFER_DEFAULT=1 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "UKI staged while default deferred"
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live.conf ]] || fail "Type 1 entry preserved while default deferred"
 [[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] || fail "Type 1 kernel preserved while default deferred"
+[[ -f $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] || fail "splash initrd preserved while a Type 1 entry names it"
+oneshot "omarchy-$ns-snap_signed-snapshot-12.conf"
+run_sb_sync sync >/dev/null
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-snap_signed-snapshot-12.conf ]] ||
+  fail "the one-shot Type 1 entry survives disabling secure_boot"
+[[ -f $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] ||
+  fail "splash initrd preserved for the one-shot Type 1 entry"
+oneshot ""
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "UKI restored after disabling secure_boot"
 [[ -z $(ls -A "$test_tmp/esp/loader/entries") ]] || fail "Type 1 entries removed after disabling secure_boot"
 [[ ! -d $test_tmp/esp/omarchy-$ns ]] || fail "Type 1 kernel directory cleaned up"
+[[ ! -e $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] || fail "splash initrd removed with the last Type 1 entry"
 pass "disabling secure_boot preserves deferred Type 1 entries and cleans up after default switches"
+
+# The splash initrd comes out of the 8 MB kept free beside a kernel, so it never
+# keeps out one that would fit without it: not when both are new, not when it is
+# there already, and not the UKI that replaces the entries.
+new_sb_machine
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+mkdir -p "$test_tmp/esp/loader/credentials"
+head -c 300000 /dev/urandom >"$test_tmp/esp/loader/credentials/omarchy-splash-picture.cred"
+cat >"$test_tmp/bin/df" <<'SH'
+#!/bin/bash
+used=$(stat -c '%b * %B' "$SPLASH_INITRD" 2>/dev/null) || used=0
+printf 'Avail\n%s\n' "$((FREE_WITHOUT_SPLASH - (used)))"
+SH
+chmod +x "$test_tmp/bin/df"
+sync_nearly_full() {
+  SPLASH_INITRD=$splash_initrd FREE_WITHOUT_SPLASH=$((8 * 1024 * 1024 + $1)) run_sb_sync sync 2>&1
+}
+out=$(sync_nearly_full 4096) || fail "a first splash initrd leaves the kernel its room" "$out"
+[[ -s $splash_initrd ]] || fail "the splash initrd is packed on a nearly full partition"
+add_image live2 linux-omarchy 7.3
+mark_signed live2
+ln -sfn ../images/live2 "$test_tmp/store/current/linux-omarchy"
+install_kernel "$test_tmp/top/@" linux-omarchy 7.3
+rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+! out=$(sync_nearly_full 0) || fail "a kernel that doesn't fit without the splash initrd is still refused"
+[[ $out == *"keeping the published images"* ]] || fail "the kernel is refused for its space" "$out"
+[[ ! -e $test_tmp/esp/omarchy-$ns/live2/vmlinuz ]] || fail "a refused kernel isn't published"
+out=$(sync_nearly_full 4096) || fail "a splash initrd already there leaves a new kernel its room" "$out"
+[[ -s $test_tmp/esp/omarchy-$ns/live2/initramfs.img ]] || fail "the new kernel is published"
+printf 'phase=active\npreferred=linux-omarchy\n' >"$test_tmp/store/state"
+! sync_nearly_full 0 >/dev/null || fail "a UKI that doesn't fit without the splash initrd is still refused"
+out=$(sync_nearly_full 4096) || fail "the splash initrd leaves a UKI its room when Secure Boot goes" "$out"
+[[ -s $test_tmp/esp/EFI/Linux/$(file_of live2) ]] || fail "the UKI is published on a nearly full partition"
+rm "$test_tmp/bin/df"
+pass "the splash initrd never keeps a kernel that would fit off the boot partition"
 
 # Missing sbverify fails with a clear sbsigntools message.
 new_sb_machine
@@ -770,6 +843,8 @@ sb_conf=$test_tmp/xbootldr/loader/entries/omarchy-$ns-live.conf
 [[ -f $sb_conf && -f $test_tmp/xbootldr/omarchy-$ns/live/vmlinuz && -f $test_tmp/xbootldr/omarchy-$ns/live/initramfs.img ]] ||
   fail "the Type 1 entry and its kernel go on the XBOOTLDR partition" "$(find "$test_tmp/xbootldr")"
 grep -q "^linux   /omarchy-$ns/live/vmlinuz$" "$sb_conf" || fail "the entry names its kernel on its own partition"
+[[ -s $test_tmp/xbootldr/loader/credentials/omarchy-colors.cpio && ! -e $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] &&
+  grep -qx "initrd  /loader/credentials/omarchy-colors.cpio" "$sb_conf" || fail "the splash initrd goes on the entry's own partition"
 [[ ! -e $test_tmp/esp/loader/entries && ! -e $test_tmp/esp/omarchy-$ns ]] ||
   fail "nothing of the Type 1 entries is on Windows' ESP" "$(find "$test_tmp/esp")"
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" || fail "the signed loader goes on the ESP"
@@ -864,12 +939,21 @@ rm -f "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" "$test_tmp/esp/EFI/BOOT/BO
 printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/systemd/systemd-bootaa64.efi"
 printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI"
 printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+# The signed kernel brings systemd-stub, which hands over the splash's colors
+# itself: no archive is packed, and not even one that is there is named.
+mkdir -p "$test_tmp/esp/loader/credentials"
+printf 'accent=#445566\n' >"$test_tmp/esp/loader/credentials/omarchy-splash.cred"
+run_sb_sync sync >/dev/null
+[[ ! -e $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] || fail "aarch64 packs no splash initrd"
+printf 'archive\n' >"$test_tmp/esp/loader/credentials/omarchy-colors.cpio"
 run_sb_sync sync >/dev/null
 sb_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live.conf
 for sw in "lockdown=integrity" "iommu.passthrough=0" "sysctl.kernel.kexec_load_disabled=1"; do
   grep -q "$sw" "$sb_conf" || fail "aarch64 entry options include $sw" "$(cat "$sb_conf")"
 done
 ! grep -q "intel_iommu=on" "$sb_conf" || fail "aarch64 entry omits intel_iommu=on" "$(cat "$sb_conf")"
+[[ $(grep '^initrd ' "$sb_conf") == "initrd  /omarchy-$ns/live/initramfs.img" ]] ||
+  fail "aarch64 entry names no splash initrd" "$(cat "$sb_conf")"
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootaa64.efi" || fail "aarch64 signed loader installed"
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI" || fail "aarch64 signed fallback loader installed"
 [[ ! -e $test_tmp/esp/EFI/systemd/systemd-bootx64.efi ]] || fail "aarch64 sync does not write systemd-bootx64.efi"
@@ -888,7 +972,7 @@ out=$(run_sb_sync restore-stage 16 2>&1 || true)
 [[ $out == *"lacks a trusted signed systemd-boot loader"* ]] ||
   fail "aarch64 restore-stage requires systemd-bootaa64.efi.signed, not x64" "$out"
 rm -f "$test_tmp/bin/omarchy-hw-aarch64"
-pass "aarch64 Secure Boot publishes aa64 loaders, omits intel_iommu=on, and validates aa64 restore loader"
+pass "aarch64 Secure Boot publishes aa64 loaders, omits intel_iommu=on and the splash initrd, and validates aa64 restore loader"
 
 # aarch64 vmlinuz.efi.signed beside raw vmlinuz: UKI mode keeps raw vmlinuz,
 # Secure Boot Type 1 verifies and publishes vmlinuz.efi.signed, and x86_64
