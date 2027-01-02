@@ -124,12 +124,11 @@ per local coding model added.
   recommended coding model first (marked Recommended when more than one local
   model is offered), then any others set up on this machine and not added or in
   the local models catalog that fit this computer, then another DGX Spark cabled
-  to this one, which
-  sets both up in a terminal (`omarchy models link setup`). The first one is
-  focused and the hero reads Add an agent. A model on this machine the
+  to this one. The picker focuses the first agent and the hero reads Add an agent. A model on this machine the
   memory free now can't start, set up or not, is dimmed, says so (what it
   needs and what's free, from `/proc/meminfo` read as the add screen opens),
   and can't be chosen, so one that couldn't run is never downloaded.
+  Choosing a cabled Spark asks before opening `omarchy models link setup` in a terminal. Setup can install missing tools (`podman`, `rsync`, `python3`) on either Spark.
   Choosing a new local model asks before downloading it and names any missing packages. If another package goes missing while the model waits, setup stops for fresh approval. A running model returns straight to the panel. A stopped model starts. During setup the add screen shows download and loading progress until the model runs. Pairing also runs in the background and shows any failure on the row. Pick it again to retry. With no default agent yet, the first model ready becomes the default.
   The + becomes the X that goes back. Choosing Claude, Codex, Grok, or Gemini with a single expired account renews its sign-in. Adding another account asks for a name first. Enter starts sign-in. Other providers keep one sign-in each, which signing in again replaces.
   The panel runs `omarchy-agent-account-add --panel`. The command lists the missing software in a `confirm` event for a CLI alone, `bundle` for a CLI with extras, or `optional` for extras alone. It waits for `install` on stdin to approve the list. The last two also accept `cli-only` to skip the extras. Cancel or closing the panel at that point stops setup. On failure the notification opens the log. **Try again** in the panel checks what's still missing and asks again. Plain `--events` keeps stdin for sign-in alone.

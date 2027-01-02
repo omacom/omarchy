@@ -457,6 +457,24 @@ assertEqual(closed, false, 'choosing a network model keeps the panel open')
 assertDeepEqual(execs, [], 'choosing a network model does not launch a terminal')
 assertEqual(selectedDefault, '', 'choosing a network model leaves an existing default agent alone')
 
+const cable = {
+  ownModelOffers: [{ link: { state: 'available' } }], installRequest: null,
+  Commons: { I18n: { t: key => key } }, Util: { execArgv: argv => execs.push(argv) },
+  root: { opened: true, close() { this.opened = false } }
+}
+const link = new Function('with (this) { ' + ['chooseOwnModel', 'askInstall', 'answerInstall'].map(fn).join('\n') +
+  '\nreturn { chooseOwnModel, answerInstall } }').call(cable)
+link.chooseOwnModel(0)
+assert(cable.root.opened && cable.installRequest && !execs.length, 'linking two Sparks asks before opening the setup terminal')
+for (const tool of ['podman', 'rsync', 'python3'])
+  assert(cable.installRequest.items.some(item => item.includes(tool)), 'link setup discloses ' + tool + ' before consent')
+link.answerInstall(false)
+assert(cable.root.opened && !execs.length, 'declining link setup leaves the picker open')
+link.chooseOwnModel(0)
+link.answerInstall(true)
+link.answerInstall(true)
+assertDeepEqual(execs, [['omarchy-launch-floating-terminal-with-presentation', 'omarchy-models link setup']], 'approving link setup starts it once')
+
 // Keep the current model until its successor is saved.
 const removedModels = []
 const localModels = { current: { recipe: 'current', kind: 'text', unit: 'active' } }

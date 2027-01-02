@@ -954,8 +954,11 @@ Panel {
     // One the memory free can't start is neither started nor set up.
     if (!offer || offer.shortfall) return
     if (offer.link) {
-      root.close()
-      Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy-models link setup"])
+      // The terminal checks for missing tools on both hosts after connecting.
+      askInstall([Commons.I18n.t("agents.linkSetup"), "Podman (podman)", "rsync", "Python 3 (python3)"], function() {
+        root.close()
+        Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy-models link setup"])
+      })
       return
     }
     // A tailnet model not paired yet is paired with in the background, its
