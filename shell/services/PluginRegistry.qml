@@ -45,8 +45,9 @@ QtObject {
     if (value.charAt(0) === "/") return false
     if (value.indexOf("..") !== -1 || value.indexOf("\\") !== -1) return false
     if (/[\x00-\x1f]/.test(value)) return false
+    if (value.indexOf("\\0") !== -1) return false
     return true
-  }
+}
 
   function validateManifest(manifest, sourcePath) {
     if (!Util.isPlainObject(manifest)) {
