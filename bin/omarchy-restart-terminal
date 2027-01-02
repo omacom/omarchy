@@ -12,4 +12,7 @@ pkill -SIGUSR1 -x kitty
 
 # Ghostty's SSH helper also runs as ghostty, but only the GUI handles reloads.
 pkill -SIGUSR2 --require-handler -x ghostty
-(( $? <= 1 ))
+(( $? <= 1 )) || exit $?
+
+# Foot has no reload signal. Theme colors still reach running windows over OSC.
+omarchy-theme-set-foot
