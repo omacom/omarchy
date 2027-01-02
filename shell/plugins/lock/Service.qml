@@ -21,6 +21,8 @@ Item {
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
 
   property bool lockRequested: false
+  // Warm the fallback before the first lock. After unlock, wait for beginLock().
+  property bool preloadEnabled: true
   property bool pendingSessionLock: false
   property bool peoplePresent: false
   property bool loginScreenHandingOff: false
@@ -268,6 +270,7 @@ Item {
     loginScreenRevealArmed = false
     loginScreenRevealGuard.stop()
     lockRequested = true
+    root.preloadEnabled = true
     armBlankTimer()
     logEvent("lock-requested")
     queueSessionLock()
@@ -282,6 +285,9 @@ Item {
 
   function finishUnlock() {
     if (!root.currentlyLocked()) return
+
+    // Clear the fallback source through its binding so it can load again.
+    root.preloadEnabled = false
 
     lockRequested = false
     pendingSessionLock = false
@@ -730,6 +736,8 @@ Item {
       }
 
       if (!locked && root.lockRequested) {
+        // A compositor-side unlock bypasses finishUnlock().
+        root.preloadEnabled = false
         root.lockRequested = false
         loginScreen.stdinEnabled = false
         root.pendingSessionLock = false
@@ -981,7 +989,7 @@ Item {
       // already owns this still (or is probing its native dimensions at startup).
       readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
       visible: false
-      source: desktopOwnsOutput ? "" : root.lockWallpaperUrl
+      source: (!root.preloadEnabled || desktopOwnsOutput) ? "" : root.lockWallpaperUrl
       sourceSize.width: modelData.width
       sourceSize.height: modelData.height
       fillMode: Image.PreserveAspectCrop
