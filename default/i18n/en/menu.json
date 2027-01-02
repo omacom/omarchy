@@ -750,6 +750,9 @@
   "setup.dictation.words": {
     "label": "Words"
   },
+  "setup.dictation.language": {
+    "label": "Language Pack"
+  },
   "setup.dictation.engine": {
     "label": "Engine",
     "title": "Dictation Engine"

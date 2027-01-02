@@ -494,9 +494,96 @@ if DICTATION_STATUS=recording omarchy-remove-dictation-dictate; then fail "remov
 [[ $(cat "$config") == "dictate" ]] || fail "recording keeps its hotkeys"
 if grep -q '^omarchy-dictation ' "$DICTATION_LOG"; then fail "recording keeps its packages"; fi
 omarchy-remove-dictation-dictate
-grep -qxF "omarchy-dictation omarchy-dictation-models omarchy-dictation-npu" "$DICTATION_LOG" || fail "removal drops the program and models"
+grep -qxF "omarchy-dictation omarchy-dictation-models omarchy-dictation-npu omarchy-dictation-tinyasr" "$DICTATION_LOG" || fail "removal drops the program, models, and TinyASR plugin"
 [[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
 printf '%s\n' superwhisper > "$config"
 omarchy-remove-dictation-dictate
 [[ $(cat "$config") == "superwhisper" ]] || fail "removing Omarchy Dictation preserves another selected backend"
 pass "Omarchy Dictation installs, and removal clears only its own selection"
+
+# TinyASR language pack management, version rule, installer wiring, and user model overlay
+tiny_fixtures="$test_tmp/tinyasr-fixtures"
+tiny_data="$test_tmp/tinyasr-data"
+tiny_cache="$test_tmp/tinyasr-cache"
+tiny_sys="$test_tmp/tinyasr-sys"
+mkdir -p "$tiny_fixtures" "$tiny_sys"
+printf 'fake-tzf-v10' | gzip -c > "$tiny_fixtures/en-ru-uk.tzf.gz"
+printf 'fake-tzf-v11-future' | gzip -c > "$tiny_fixtures/uk-v11.tzf.gz"
+printf 'fake-nordic' | gzip -c > "$tiny_fixtures/nl-sv-no-da-is-af.tzf.gz"
+printf 'fake-vad' | gzip -c > "$tiny_fixtures/silero_vad.onnx.gz"
+printf 'fake-lid' | gzip -c > "$tiny_fixtures/tinylid.bin.gz"
+cat > "$tiny_fixtures/models.json" <<JSON
+[
+  { "languages": ["silero-vad"], "model": "file://$tiny_fixtures/silero_vad.onnx.gz", "version": 10 },
+  { "languages": ["tinylid"], "model": "file://$tiny_fixtures/tinylid.bin.gz", "version": 10 },
+  { "languages": ["en", "ru", "uk"], "model": "file://$tiny_fixtures/en-ru-uk.tzf.gz", "version": 10 },
+  { "languages": ["uk"], "model": "file://$tiny_fixtures/uk-v11.tzf.gz", "version": 11 },
+  { "languages": ["nl", "sv", "no-Bokmål", "no-Nynorsk", "da", "is", "af"], "model": "file://$tiny_fixtures/nl-sv-no-da-is-af.tzf.gz", "version": 10 }
+]
+JSON
+printf 'cleanup' > "$tiny_sys/cleanup.bin"
+printf 'cohere' > "$tiny_sys/speech.gguf"
+
+export OMARCHY_TINYASR_MANIFEST_URL="file://$tiny_fixtures/models.json"
+export OMARCHY_TINYASR_VERSION=10
+export OMARCHY_DICTATION_SYSTEM_DIR="$tiny_sys"
+export XDG_DATA_HOME="$tiny_data"
+export XDG_CACHE_HOME="$tiny_cache"
+
+[[ $(omarchy-dictation-language supported en) == "cohere" ]] || fail "English routes to Cohere"
+[[ $(omarchy-dictation-language supported ru) == "tinyasr" ]] || fail "Russian routes to TinyASR"
+[[ $(omarchy-dictation-language supported nb) == "tinyasr" ]] || fail "Norwegian Bokmal alias routes to TinyASR"
+[[ $(omarchy-dictation-language supported no) == "tinyasr" ]] || fail "Norwegian routes to TinyASR"
+if omarchy-dictation-language supported sw >/dev/null 2>&1; then fail "unsupported language must return non-zero"; fi
+if omarchy-dictation-language install --no-pkg '../bad' >/dev/null 2>&1; then fail "path traversal language code must fail"; fi
+
+# Version rule: uk has a v11 entry, so lib_version=10 must install the v10 en-ru-uk.tzf pack instead.
+! omarchy-dictation-language installed uk || fail "uk pack should not report installed before download"
+omarchy-dictation-language install --no-pkg uk >/dev/null
+[[ $(cat "$tiny_data/omarchy-dictation/tinyasr/en-ru-uk.tzf") == "fake-tzf-v10" ]] || fail "version rule must select highest version <= 10"
+[[ ! -e $tiny_data/omarchy-dictation/tinyasr/uk-v11.tzf ]] || fail "newer v11 model must be ignored"
+[[ $(cat "$tiny_data/omarchy-dictation/tinyasr/silero_vad.onnx") == "fake-vad" ]] || fail "install unpacks silero_vad.onnx"
+[[ $(cat "$tiny_data/omarchy-dictation/tinyasr/tinylid.bin") == "fake-lid" ]] || fail "install unpacks tinylid.bin"
+omarchy-dictation-language installed ru || fail "ru shares en-ru-uk.tzf and reports installed"
+
+# Norwegian alias nb resolves to nl-sv-no-da-is-af.tzf
+omarchy-dictation-language install --no-pkg nb >/dev/null
+[[ $(cat "$tiny_data/omarchy-dictation/tinyasr/nl-sv-no-da-is-af.tzf") == "fake-nordic" ]] || fail "nb alias installs Nordic pack"
+omarchy-dictation-language installed no || fail "no reports installed after nb install"
+
+# omarchy-dictation-dictate exposes user TinyASR overlay with system cleanup.bin & speech.gguf symlinks
+dictate() { printf '%s\n' "${DICTATE_MODELS:-}" > "$DICTATION_LOG"; }
+export -f dictate
+omarchy-dictation-dictate start
+[[ $(cat "$DICTATION_LOG") == "$tiny_data/omarchy-dictation" ]] || fail "dictate adapter passes user TinyASR overlay as DICTATE_MODELS"
+[[ $(readlink "$tiny_data/omarchy-dictation/cleanup.bin") == "$tiny_sys/cleanup.bin" ]] || fail "overlay links system cleanup.bin"
+[[ $(readlink "$tiny_data/omarchy-dictation/speech.gguf") == "$tiny_sys/speech.gguf" ]] || fail "overlay links system speech.gguf"
+unset -f dictate
+
+# First run with omarchy-dictation-tinyasr + preinstalled system pack selects Omarchy Dictation for Russian
+mkdir -p "$tiny_sys/tinyasr"
+cp "$tiny_data/omarchy-dictation/tinyasr/en-ru-uk.tzf" "$tiny_sys/tinyasr/"
+cp "$tiny_data/omarchy-dictation/tinyasr/silero_vad.onnx" "$tiny_sys/tinyasr/"
+packages="omarchy-dictation omarchy-dictation-tinyasr superwhisper-bin"
+[[ $(first_run ru) == "dictate " ]] || fail "first run selects Omarchy Dictation when TinyASR plugin and pack are installed"
+rm -rf "$tiny_sys/tinyasr"
+
+# needs-pack reports true for uninstalled TinyASR language and false for Cohere or installed pack
+! omarchy-dictation-language needs-pack en || fail "English uses Cohere and does not need a TinyASR pack"
+! omarchy-dictation-language needs-pack ru || fail "installed Russian pack does not need install"
+omarchy-dictation-language needs-pack tr || fail "uninstalled Turkish pack needs install"
+
+# Installer for a non-Cohere language installs omarchy-dictation-tinyasr and the matching pack
+omarchy-dictation-language remove --all
+[[ ! -d $tiny_data/omarchy-dictation ]] || fail "remove --all cleans packs, helpers, and overlay symlinks"
+: > "$DICTATION_LOG"
+cat > "$test_tmp/bin/omarchy-language" <<'SH'
+#!/bin/bash
+echo "ru"
+SH
+chmod +x "$test_tmp/bin/omarchy-language"
+omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation omarchy-dictation-tinyasr" "$DICTATION_LOG" || fail "non-Cohere installer adds omarchy-dictation-tinyasr"
+omarchy-dictation-language installed ru || fail "non-Cohere installer fetches matching TinyASR pack"
+rm -f "$test_tmp/bin/omarchy-language"
+pass "TinyASR language packs resolve version rules, aliases, overlay links, first-run, and installer wiring"

@@ -12,13 +12,19 @@ set -e
 
 # setup-user creates this link, so whoever has it already uses Superwhisper.
 if omarchy-pkg-present omarchy-dictation && [[ ! -e ${XDG_DATA_HOME:-$HOME/.local/share}/superwhisper/app/current ]]; then
-  case $(omarchy-language) in
+  lang=$(omarchy-language)
+  case "$lang" in
     ar | de | el | en | es* | fr | it | ja | ko | nl | pl | pt* | vi | zh*)
       omarchy-dictation-use dictate
       omarchy-restart-hyprctl
       exit 0
       ;;
   esac
+  if omarchy-pkg-present omarchy-dictation-tinyasr && omarchy-dictation-language installed "$lang"; then
+    omarchy-dictation-use dictate
+    omarchy-restart-hyprctl
+    exit 0
+  fi
 fi
 
 if omarchy-pkg-present superwhisper-bin; then

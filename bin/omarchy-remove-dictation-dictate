@@ -11,7 +11,8 @@ if omarchy-cmd-present dictate && [[ $(dictate status) != "idle" ]]; then
 fi
 
 echo "Removing Omarchy Dictation..."
-omarchy-pkg-drop omarchy-dictation omarchy-dictation-models omarchy-dictation-npu
+omarchy-pkg-drop omarchy-dictation omarchy-dictation-models omarchy-dictation-npu omarchy-dictation-tinyasr
+omarchy-dictation-language remove --all || true
 
 backend_config="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/dictation"
 if [[ -f $backend_config && $(< "$backend_config") == "dictate" ]]; then

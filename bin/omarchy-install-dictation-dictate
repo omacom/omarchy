@@ -10,7 +10,16 @@ packages=(omarchy-dictation)
 if omarchy-hw-intel-ptl; then
   packages+=(omarchy-dictation-npu)
 fi
+lang=$(omarchy-language 2>/dev/null || echo en)
+need_tinyasr=0
+if [[ $(omarchy-dictation-language supported "$lang" 2>/dev/null || true) == "tinyasr" ]]; then
+  need_tinyasr=1
+  packages+=(omarchy-dictation-tinyasr)
+fi
 omarchy-pkg-add-curated "${packages[@]}"
+if (( need_tinyasr )); then
+  omarchy-dictation-language install --no-pkg "$lang"
+fi
 omarchy-dictation-use dictate
 omarchy-restart-hyprctl
 omarchy-notification-send -g  "$(omarchy-i18n dictation.dictateReady)" "$(omarchy-i18n dictation.hint)"
