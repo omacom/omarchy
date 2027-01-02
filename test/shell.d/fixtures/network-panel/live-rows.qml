@@ -8,8 +8,7 @@ import "network" as Network
 
 // Changes listed networks' state the way NetworkManager does on its own --
 // autoconnect, a drop, a profile saved or deleted elsewhere -- without the
-// list itself changing, and checks the rows keep up. The panel stays closed,
-// so no row delegate exists to notice anything.
+// list itself changing. The first checks run before any row delegate exists.
 ShellRoot {
   id: test
   property bool failed: false
@@ -41,7 +40,13 @@ ShellRoot {
   property var nearby: []
   property Item previousCafeDelegate: null
 
-  Item {
+  readonly property string output: Quickshell.env("NETWORK_TEST_OUTPUT") || ""
+  PanelWindow {
+    visible: test.output !== ""
+    screen: Quickshell.screens.find(s => s.name === test.output) ?? null
+    anchors { top: true; left: true; right: true }
+    implicitHeight: 24
+
     Network.Panel {
       id: panel
       bar: QtObject {
@@ -100,7 +105,65 @@ ShellRoot {
   property int tries: 0
   function waitFor(done) { return !done && tries < 20 }
 
-  property var steps: [
+  function checkCursor(section) {
+    const cursor = findDescendant(panel.testContent, item => item.visible && item.hasCursor === true)
+    check(panel.focusSection === section && itemVisible(cursor), section + " cursor is in view")
+  }
+
+  property var steps: output ? shortScreen : liveRows
+  property var shortScreen: [
+    function() {
+      for (let i = 0; i < 20; i++)
+        nearby.push(netFixture.createObject(test, {name: "Net" + i}))
+      NetworkMock.wifi.networks = { values: nearby }
+      panel.open()
+    },
+    function() {
+      if (waitFor(panel.wifiNetworks.length === 20 && panel.testPopup.visible)) return true
+      check(panel.testPopup.screen.name === output, "panel opens on the scaled output")
+      check(Style.font.baseSize === Number(Quickshell.env("NETWORK_TEST_SIZE")), "panel uses the requested text size")
+      const view = viewport()
+      check(view.mapToItem(null, 0, view.height).y <= panel.testPopup.screenH, "viewport fits on screen")
+      panel.focusSection = "wifi"
+      panel.cursorActive = true
+      panel.selectedIndex = 0
+      for (let i = 1; i < 20; i++) panel.testKeys.moveRequested(0, 1)
+    },
+    function() {
+      check(panel.selectedIndex === 19, "Down reaches the last network")
+      checkCursor("wifi")
+      for (let i = 1; i < 20; i++) panel.testKeys.moveRequested(0, -1)
+    },
+    function() {
+      check(panel.selectedIndex === 0, "Up reaches the first network")
+      checkCursor("wifi")
+      panel.testKeys.moveRequested(0, -1)
+    },
+    function() {
+      checkCursor("dns")
+      panel.testKeys.moveRequested(0, -1)
+    },
+    function() {
+      checkCursor("header")
+      for (let i = 0; i < 21; i++) panel.testKeys.moveRequested(0, 1)
+    },
+    function() {
+      checkCursor("wifi")
+      check(viewport().contentY > 0, "panel was scrolled before closing")
+      panel.close()
+    },
+    function() {
+      check(!panel.opened, "panel closed")
+      panel.open()
+    },
+    function() {
+      check(panel.opened && viewport().contentY === 0 && itemVisible(panel.testTitle), "panel reopens at the top")
+      if (!test.failed) console.log("RESULT pass")
+      Qt.quit()
+    }
+  ]
+
+  property var liveRows: [
     function() {
       NetworkMock.wifi.connected = false
       NetworkMock.wifi.networks = { values: [home, cafe, guest] }
@@ -302,7 +365,7 @@ ShellRoot {
   Component { id: netFixture; Net {} }
 
   Timer {
-    interval: 100
+    interval: test.output ? 350 : 100
     running: true
     onTriggered: {
       if (panel.testRowsUpdate.running) {

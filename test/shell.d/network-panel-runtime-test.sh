@@ -145,6 +145,28 @@ grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
 
+(
+  short_output="NETWORK-$$"
+  mkdir -p "$stage/home/.config/omarchy"
+  hyprctl output create headless "$short_output" >/dev/null
+  trap 'hyprctl output remove "$short_output" >/dev/null' EXIT
+  for screen in "1280x800 1.6 12" "1280x800 1.6 20" "1920x1080 1.25 20"; do
+    read -r mode scale size <<<"$screen"
+    hyprctl eval "hl.monitor({ output = \"$short_output\", mode = \"$mode@60\", position = \"auto\", scale = $scale })" >/dev/null
+    for attempt in {1..50}; do
+      if hyprctl -j monitors | jq -e --arg name "$short_output" --argjson scale "$scale" --arg mode "$mode" \
+        'any(.[]; .name == $name and "\(.width)x\(.height)" == $mode and ((.scale - $scale) | fabs) < 0.01)' >/dev/null; then
+        break
+      fi
+      (( attempt < 50 )) || fail "output reaches $mode at scale $scale"
+      sleep 0.1
+    done
+    printf '[font]\nbase-size = %s\n' "$size" >"$stage/home/.config/omarchy/shell.toml"
+    NETWORK_TEST_OUTPUT="$short_output" NETWORK_TEST_SIZE="$size" run_panel "network on $mode at ${scale}x with ${size}px text"
+  done
+)
+pass "network panel keeps the cursor visible and reopens at the top on scaled displays"
+
 stage_panel no-adapter
 # The mock hands the panel no Wi-Fi device (NETWORK_TEST_NO_ADAPTER=1) while
 # rollcall reports a driverless card: missing-adapter hero and hint appear.
