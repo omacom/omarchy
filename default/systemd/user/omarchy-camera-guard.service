@@ -2,6 +2,7 @@
 # EGL context or deadlocks, so the camera keeps working through a call.
 [Unit]
 Description=Keep the Omarchy userland webcam relay healthy
+PartOf=graphical-session.target
 ConditionPathExists=%E/omarchy/camera-relay.env
 After=omarchy-camera-relay.service
 Wants=omarchy-camera-relay.service
@@ -17,4 +18,4 @@ Restart=always
 RestartSec=2
 
 [Install]
-WantedBy=pipewire.service
+WantedBy=graphical-session.target
