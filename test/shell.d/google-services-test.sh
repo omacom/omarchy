@@ -64,6 +64,14 @@ run_in existing omarchy-remove-preinstalls
 [[ -z $(ls "$test_tmp/existing/.local/share/applications") ]] || fail "removing preinstalls still takes out Google apps that came preinstalled"
 pass "removing preinstalls still takes out Google apps that came preinstalled"
 
+# A native launcher can share a bundle name and offer a web app as a secondary action.
+printf '[Desktop Entry]\nExec=calendar\n\n[Desktop Action Online]\nExec=omarchy-launch-webapp https://calendar.google.com/\n' >"$launchers/Google Calendar.desktop"
+HOME="$test_tmp/home" "$ROOT/bin/omarchy-remove-service-google" --check || fail "offer removal while Google web apps remain"
+[[ -f "$launchers/Gmail.desktop" ]] || fail "checking the menu leaves Google apps alone"
 run_in home omarchy-remove-service-google
+if HOME="$test_tmp/home" "$ROOT/bin/omarchy-remove-service-google" --check; then
+  fail "a native Calendar launcher alone does not offer Google removal"
+fi
+[[ -f "$launchers/Google Calendar.desktop" && ! -e "$launchers/Google Photos.desktop" ]] || fail "removing the bundle skips a native launcher and continues to later web apps"
 [[ ! -e "$launchers/Gmail.desktop" && ! -e "$test_tmp/home/.local/state/omarchy/google-service-apps" ]] || fail "removing the bundle forgets it"
 pass "removing the bundle forgets it"

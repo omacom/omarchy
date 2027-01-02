@@ -5,10 +5,21 @@
 set -e
 
 for app in "Gmail" "Google Calendar" "Google Contacts" "Google Docs" "Google Drive" "Google Meet" "Google Messages" "Google Photos" "Google Sheets" "Google Slides"; do
-  if [[ -f "$HOME/.local/share/applications/$app.desktop" ]]; then
+  launcher="$HOME/.local/share/applications/$app.desktop"
+  [[ -f $launcher ]] || continue
+
+  # A native app can use the same name and open a web app in a secondary action.
+  exec_command=$(awk '
+    { sub(/\r$/, "") }
+    /^\[/ { in_entry = ($0 == "[Desktop Entry]") }
+    in_entry && sub(/^Exec=/, "") { print $1; exit }
+  ' "$launcher")
+  if [[ $exec_command == "omarchy-launch-webapp" ]]; then
+    [[ ${1:-} != --check ]] || exit 0
     omarchy-webapp-remove "$app"
   fi
 done
+[[ ${1:-} != --check ]] || exit 1
 
 rm -f "$HOME/.local/state/omarchy/google-service-apps"
 
