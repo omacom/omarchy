@@ -78,6 +78,64 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 pass "theme templates render every built-in template"
 
+HOME="$test_tmp/agents" python3 - <<'PY'
+import json, os, subprocess, tomllib
+from pathlib import Path
+
+stage = Path.home() / ".local/state/omarchy/current/next-theme"
+stage.mkdir(parents=True)
+
+def render(palette):
+  (stage / "colors.toml").write_text(palette)
+  pi, claude = stage / "pi.json", stage / "claude.json"
+  pi.unlink(missing_ok=True)
+  claude.unlink(missing_ok=True)
+  subprocess.run(["omarchy-theme-set-templates"], check=True)
+  return json.loads(pi.read_text())["vars"], json.loads(claude.read_text())["overrides"]
+
+def luminance(color):
+  channels = [c / 255 for c in bytes.fromhex(color[1:])]
+  r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+def contrast(text, background):
+  low, high = sorted((luminance(text), luminance(background)))
+  return (high + 0.05) / (low + 0.05)
+
+def mix(fg, bg, amount):
+  pairs = zip(bytes.fromhex(fg[1:]), bytes.fromhex(bg[1:]))
+  return "#" + bytes(int(a * (1 - amount) + b * amount + 0.5) for a, b in pairs).hex()
+
+for theme in sorted(Path(os.environ["ROOT"]).glob("themes/*/")):
+  if (theme / "theme.toml").exists():
+    palette = subprocess.check_output(["omarchy-theme-unpack", "--colors", theme / "theme.toml"], text=True)
+  else:
+    palette = (theme / "colors.toml").read_text()
+  colors = tomllib.loads(palette)
+  fg, bg = colors["foreground"], colors["background"]
+  pi, claude = render(palette)
+  for values, dim, brighter, old_dim, old_brighter in (
+      (pi, "dimText", "mutedText", 0.52, 0.34),
+      (claude, "inactive", "inactiveShimmer", 0.40, 0.25)):
+    pair = values[dim], values[brighter]
+    ratios = [contrast(color, bg) for color in pair]
+    assert 4.5 <= ratios[0] < ratios[1] < contrast(fg, bg), (theme.name, dim, pair, ratios)
+    original = mix(fg, bg, old_dim), mix(fg, bg, old_brighter)
+    if contrast(original[0], bg) >= 4.5:
+      assert pair == original, (theme.name, dim, pair, original)
+
+# Only two intermediate shades pass before the foreground itself.
+pi, claude = render('foreground = "#747474"\nbackground = "#ffffff"\n')
+assert pi["dimText"] == claude["inactive"] == "#767676"
+assert pi["mutedText"] == claude["inactiveShimmer"] == "#757575"
+
+# Even the foreground falls short here. Don't dim it further or replace a theme's explicit choice.
+pi, claude = render('foreground = "#777777"\nbackground = "#ffffff"\npi_dim_text = "#888888"\n')
+assert pi["dimText"] == "#888888" and pi["mutedText"] == "#777777", pi
+assert claude["inactive"] == claude["inactiveShimmer"] == "#777777", claude
+PY
+pass "Pi and Claude keep dim text readable and distinct on each theme's base background"
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 

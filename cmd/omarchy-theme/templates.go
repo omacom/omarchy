@@ -111,11 +111,14 @@ func renderTemplates(colors map[string]string, templateFiles []string, outDir st
 	})
 }
 
-// buildTemplateValues builds the token substitution table with deterministic
-// precedence: derived _strip and _rgb tokens are populated first, then explicit
-// palette keys overwrite them so explicit keys always win.
+// Populate derived tokens first so explicit palette keys always win.
 func buildTemplateValues(colors map[string]string) map[string]string {
 	values := make(map[string]string, len(colors)*3)
+	fg, bg := colors["foreground"], colors["background"]
+	if reHashHex6.MatchString(fg) && reHashHex6.MatchString(bg) {
+		values["{{ pi_dim_text }}"], values["{{ pi_muted_text }}"] = agentTextPair(fg, bg, 52, 34)
+		values["{{ claude_inactive }}"], values["{{ claude_inactive_shimmer }}"] = agentTextPair(fg, bg, 40, 25)
+	}
 	for k, v := range colors {
 		values["{{ "+k+"_strip }}"] = strings.TrimPrefix(v, "#")
 		if reHashHex6.MatchString(v) {
