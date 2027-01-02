@@ -703,7 +703,7 @@ Panel {
             // Hairline down the week-number gutter, drawn only beside the
             // day rows so it does not cut through the header band. Placed
             // by x, so it follows the rows to the right edge when mirrored.
-            Rectangle {
+            HairLine {
               readonly property real gutterOffset: root.weekColumnWidth + root.cellSpacing + Math.round((root.gutterWidth - width) / 2)
               x: LayoutMirroring.enabled
                 ? gridColumn.x + gridColumn.width - gutterOffset - width

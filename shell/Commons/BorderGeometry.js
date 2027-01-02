@@ -97,6 +97,14 @@ function stripes(value) {
   return m ? { colors: [m[1], m[2]], size: Number(m[3] || 1) } : null
 }
 
+// Widths in whole physical pixels, as a native Rectangle draws its border. A
+// line keeps at least one.
+function gridWidths(widths, scale) {
+  if (!widths || scale === 1) return widths
+  var snap = function(width) { return width > 0 ? Math.max(1, Math.round(width * scale)) / scale : 0 }
+  return { top: snap(widths.top), right: snap(widths.right), bottom: snap(widths.bottom), left: snap(widths.left) }
+}
+
 function parseWidthSpec(value, fallback) {
   var fb = Number(fallback)
   if (!isFinite(fb) || fb < 0) fb = 0

@@ -33,13 +33,22 @@ CornerRectangle {
   readonly property real contentLeftInset: borderLeft + leftPadding
   readonly property bool usesOverlayBorder: Border.needsOverlay(borderSpec)
 
+  drawsBorder: !Border.isNone(borderSpec)
+  // A bevel and a picture frame are laid out in whole logical pixels.
+  readonly property var overlaySpec: gridScale === 1 || borderSpec?.image || Geometry.bevelRings(borderSpec?.bevel).length > 0
+    ? borderSpec
+    : Object.assign({}, borderSpec, { widths: Geometry.gridWidths(borderSpec?.widths, gridScale) })
+
   border.color: Border.canUseNative(borderSpec) ? Border.color(borderSpec) : "transparent"
   border.width: Border.canUseNative(borderSpec) ? Border.uniformWidth(borderSpec) : 0
 
   // First, so everything the surface holds is drawn over it, and inside the
   // border, which a Rectangle draws beneath its children.
   Loader {
-    anchors.fill: parent
+    x: root.drawn.x
+    y: root.drawn.y
+    width: root.drawn.width
+    height: root.drawn.height
     active: !!root.texture
 
     sourceComponent: Shape {
@@ -58,7 +67,7 @@ CornerRectangle {
           GradientStop { position: 0.501; color: root.texture.colors[1] }
           GradientStop { position: 1; color: root.texture.colors[1] }
         }
-        PathSvg { path: Geometry.surfacePath(root.width, root.height, root.effectiveRadius, root.roundingPower, root.border.width) }
+        PathSvg { path: Geometry.surfacePath(root.drawn.width, root.drawn.height, root.effectiveRadius, root.roundingPower, root.border.width) }
       }
     }
   }
@@ -75,14 +84,17 @@ CornerRectangle {
   }
 
   Loader {
-    anchors.fill: parent
+    x: root.drawn.x
+    y: root.drawn.y
+    width: root.drawn.width
+    height: root.drawn.height
     active: root.usesOverlayBorder
 
     sourceComponent: BorderOverlay {
       anchors.fill: parent
       radius: root.effectiveRadius
       roundingPower: root.roundingPower
-      borderSpec: root.borderSpec
+      borderSpec: root.overlaySpec
     }
   }
 }

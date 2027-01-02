@@ -1799,7 +1799,7 @@ Item {
               height: section === "drilldown" ? root.dividerHeight : 0
               visible: section === "drilldown"
 
-              Rectangle {
+              HairLine {
                 anchors.left: parent.left
                 anchors.leftMargin: Style.space(4)
                 anchors.right: parent.right

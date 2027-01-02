@@ -43,8 +43,8 @@ PanelWindow {
   property var owner: null
   property int margin: Style.gapsOut
   property int padding: Style.spacing.popupPadding
-  property int contentWidth: Style.space(280)
-  property int contentHeight: Style.space(200)
+  property real contentWidth: Style.space(280)
+  property real contentHeight: Style.space(200)
 
   // The card's height on screen. Content that arrives after the panel is up
   // (a Wi-Fi scan, Bluetooth devices turning up) grows the card toward it
@@ -215,24 +215,41 @@ PanelWindow {
     : 0
   readonly property real verticalContentInset: padding * 2 + Border.top(borderSpec) + Border.bottom(borderSpec)
 
+  // Whole physical pixels, so the card's edges are as sharp on every side. At a
+  // fractional scale most whole logical pixels fall partway into a physical
+  // one; at any other they never do.
+  function snap(value) {
+    var dpr = Number.isInteger(root.devicePixelRatio) ? 1 : root.devicePixelRatio
+    return Math.round(value * dpr) / dpr
+  }
+
+  // A size snapped up, so it crops no content, unless only down fits.
+  function snapSize(desired, max) {
+    var size = Math.min(desired, max)
+    if (Number.isInteger(root.devicePixelRatio)) return Math.round(size)
+    var pixels = size * root.devicePixelRatio
+    var up = Math.ceil(pixels - 0.001) / root.devicePixelRatio
+    return up <= max + 0.001 ? up : Math.floor(pixels + 0.001) / root.devicePixelRatio
+  }
+
   function fittedContentWidth(width, cap) {
     var desired = Math.max(1, Number(width) || 1)
     var maxWidth = root.availableCardWidth > 0 ? root.availableCardWidth : desired
     if (cap !== undefined && Number(cap) > 0) maxWidth = Math.min(maxWidth, Number(cap))
-    return Math.round(Math.min(desired, maxWidth))
+    return snapSize(desired, maxWidth)
   }
 
   function fittedContentHeight(implicitHeight, cap) {
     var desired = Math.max(root.verticalContentInset, (Number(implicitHeight) || 0) + root.verticalContentInset)
     var maxHeight = root.availableCardHeight > 0 ? root.availableCardHeight : desired
     if (cap !== undefined && Number(cap) > 0) maxHeight = Math.min(maxHeight, Number(cap))
-    return Math.round(Math.min(desired, maxHeight))
+    return snapSize(desired, maxHeight)
   }
 
   function cappedContentHeight(height) {
     var desired = Math.max(root.padding * 2, Number(height) || root.padding * 2)
     var maxHeight = root.availableCardHeight > 0 ? root.availableCardHeight : desired
-    return Math.round(Math.min(desired, maxHeight))
+    return snapSize(desired, maxHeight)
   }
 
   // Desired top-left of the card in screen coordinates. For the
@@ -280,7 +297,7 @@ PanelWindow {
     }
     x = Math.max(margin, Math.min(x, screenW - contentWidth - margin))
     y = Math.max(margin, Math.min(y, screenH - drawnHeight - margin))
-    return Qt.point(Math.round(x), Math.round(y))
+    return Qt.point(snap(x), snap(y))
   }
 
   // Where the card grows from, in its own coordinates: the point on its

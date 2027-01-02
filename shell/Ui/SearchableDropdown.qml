@@ -251,7 +251,7 @@ Item {
             }
           }
 
-          Rectangle {
+          HairLine {
             width: parent.width
             height: 1
             color: Util.alpha(root.foreground, 0.10)

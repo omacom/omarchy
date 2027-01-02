@@ -1845,7 +1845,7 @@ Item {
       // processes an empty strip; hold constant width and full height while
       // any toast remains in `toasts`, including during dismissal.
       anchors { top: true; bottom: surface.hasSomethingToShow; right: !service.onLeft; left: service.onLeft }
-      implicitWidth: surface.hasSomethingToShow ? clipper.width + Style.space(10) : 1
+      implicitWidth: surface.hasSomethingToShow ? PixelGrid.windowSize(clipper.width + Style.space(10), PixelGrid.scaleFor(clipper)) : 1
       implicitHeight: surface.hasSomethingToShow ? 0 : 1
 
       mask: Region { item: surface.showingNotifications ? deck : null }

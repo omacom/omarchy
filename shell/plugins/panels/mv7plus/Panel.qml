@@ -334,7 +334,7 @@ Panel {
   // a shared trailing column, so switches, segments and sliders line up.
   readonly property int rowInset: Style.space(6)
   readonly property int rowHeight: Style.space(30)
-  readonly property int panelWidth: panel.fittedContentWidth(Style.space(380))
+  readonly property real panelWidth: panel.fittedContentWidth(Style.space(380))
   readonly property int controlColumn: Math.round((panelWidth - rowInset * 2) * 0.6)
 
   // ---- Inline components -----------------------------------------------------

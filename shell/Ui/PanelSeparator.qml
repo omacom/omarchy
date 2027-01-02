@@ -4,7 +4,7 @@ import qs.Commons as Commons
 // 1px horizontal divider for panel sections. The alpha-on-foreground tint
 // keeps the rule legible against the panel background without competing
 // with text or borders.
-Rectangle {
+HairLine {
   id: root
 
   property color foreground: Commons.Color.foreground

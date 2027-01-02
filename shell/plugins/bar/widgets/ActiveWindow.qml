@@ -57,7 +57,7 @@ BarWidget {
     bringsBack: root.enabled && root.visible && !(root.bar && root.bar.barHidden) && root.emptyLabel !== ""
   }
 
-  Rectangle {
+  HairLine {
     visible: root.showDivider
     anchors.left: parent.left
     anchors.verticalCenter: parent.verticalCenter
