@@ -49,6 +49,9 @@
 --   },
 -- })
 
+-- For a custom curve on one mouse, see "macOS-style mouse acceleration"
+-- in the Keyboard, Mouse, Trackpad chapter of the manual.
+
 -- Ignore the touchpad's three-finger tap. It is a middle click, which pastes
 -- the last selected text in most apps. Limited to the touchpad, so a mouse's
 -- middle button keeps working. Find your touchpad's name with: hyprctl devices

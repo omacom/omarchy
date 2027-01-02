@@ -43,6 +43,24 @@ o.window("(Alacritty|kitty|foot)", { scroll_touchpad = 1.5 })
 
 You can [see all the input options](https://wiki.hypr.land/Configuring/Basics/Variables/#input) on the Hyprland wiki.
 
+### macOS-style mouse acceleration
+
+Omarchy keeps mice on Hyprland's default adaptive acceleration profile, because mice vary widely in device name and DPI. If you want macOS-style pointer acceleration on one mouse, you can opt in with a custom curve scoped to that device under _Setup > Hardware > Input_. Find the mouse's name with `hyprctl devices`, then use it in an `hl.device` block:
+
+```lua
+hl.device({
+  name = "your-mouse-name",
+  -- Opt-in macOS-style pointer acceleration curve (calibrated to 1000 DPI).
+  accel_profile = "custom 0.5 0.0000 0.2439 0.5603 0.9768 1.5030 2.1382 2.8755 3.7048 4.6148 5.5943 6.6327 7.7207 8.8500 10.0135 11.2054 12.4204 13.6546 14.9043 16.1666 17.4393 18.7202 20.0078 21.3006 22.5977 23.8980 25.2007 26.5053 27.8113 29.1181 30.4255 31.7331 33.0407 34.3482 35.6552 36.9618 38.2678 39.5732 40.8778 42.1816 43.4845 44.7867 46.0879 47.3883 48.6877 49.9863 51.2839 52.5807 53.8765 55.1715 56.4657 57.7590 59.0514 60.3430 61.6338 62.9239 64.2131 65.5016 66.7894 68.0764 69.3627 70.6484 71.9333 73.2177 74.5013",
+})
+```
+
+Scoping it to the mouse leaves touchpads and other pointing devices on their own settings. If nothing changes, check that the name matches the mouse in `hyprctl devices`.
+
+This custom profile uses 64 points spaced 0.5 counts/ms apart, sampled on macOS with a 1000-DPI Logitech mouse. The resulting gain (output speed divided by input speed) is roughly 0.49x at very slow speeds, 0.75x at 2 counts/ms, 1.15x at 4 counts/ms, 1.48x at 6 counts/ms, 1.99x at 12 counts/ms, and 2.37x at 31.5 counts/ms. Once a custom `accel_profile` is set, `sensitivity` is ignored, so no separate sensitivity value is needed.
+
+At a different DPI, the same physical movement produces a different number of counts, so the curve may feel faster or slower. To restore your previous settings, remove the `hl.device` block you added.
+
 ### The compose key
 
 CapsLock works as a normal Caps Lock, and `Shift + CapsLock` is the compose key, the key that starts [quick emojis](10-hotkeys.md#quick-emojis) and [other completions](10-hotkeys.md#quick-completions). If you'd rather have the compose key elsewhere, replace `omarchy:shift_caps_compose` in `kb_options`. For example, this moves the compose key to Right Alt:
