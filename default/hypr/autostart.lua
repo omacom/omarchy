@@ -39,6 +39,12 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("omarchy-camera-privacy sync")
   end
 
+  -- ThinkPad firmware handles the keyboard light key itself and turns the light
+  -- off with the lid. Reading the light's brightness here would wait on that
+  -- firmware, so only look for its directory, and outside Hyprland. Hyprland
+  -- takes a leading [ as window rules, hence test.
+  hl.exec_cmd("test -d /sys/class/leds/tpacpi::kbd_backlight && " .. o.launch("omarchy-brightness-keyboard-monitor"))
+
   -- Queued next-boot repairs (such as browser settings migrations) must land
   -- before the user opens affected apps; with nothing queued this returns
   -- immediately. Defer background daemons and browser prewarm so omarchy-shell
