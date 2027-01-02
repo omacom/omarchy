@@ -270,7 +270,10 @@ Item {
     // A mark can outlive its entry (a clear or a historyLimit eviction), so
     // only keys still in history count; stale ones are dropped rather than
     // letting a group deletion that would remove nothing consume Delete.
-    var keys = (root.markedKeys || []).filter(function(key) { return root.inHistory(key) })
+    // Collect the live keys in one pass: filtering each mark through
+    // inHistory would rescan all of history per mark on the UI thread.
+    var live = ClipboardHistory.historyKeys(root.history)
+    var keys = (root.markedKeys || []).filter(function(key) { return live[key] === true })
     root.markedKeys = keys
     if (keys.length === 0) return false
     var previous = root.history

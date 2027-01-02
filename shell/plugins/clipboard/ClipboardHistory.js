@@ -30,25 +30,32 @@ function normalizeEntry(value) {
   return null
 }
 
-// FNV-1a over UTF-16 code units; Math.imul keeps the multiply in 32 bits.
+// Two FNV-1a passes over UTF-16 code units with independent seeds and
+// primes, combined into a 64-bit hex digest; Math.imul keeps the multiplies
+// in 32 bits. A single 32-bit pass collides too easily: two short prefixes
+// can share one hash and a common suffix then preserves the collision, which
+// made addEntry drop a distinct clip as a duplicate.
 function hashText(text) {
-  var h = 0x811c9dc5
+  var h1 = 0x811c9dc5
+  var h2 = 0x9e3779b9
   for (var i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i)
-    h = Math.imul(h, 0x01000193) >>> 0
+    var c = text.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0
   }
-  return ("0000000" + h.toString(16)).slice(-8)
+  return ("0000000" + h1.toString(16)).slice(-8) + ("0000000" + h2.toString(16)).slice(-8)
 }
 
 // Keys stay short: they are stored per display row and compared on every
 // keystroke and mark scan, so a multi-megabyte clip must not put its full
 // text (or even an 8 KiB prefix) into a key. Text up to displayTextLimit
-// keys by content; longer text keys by length plus a hash of the FULL text,
-// so two clips that differ only past the display cap still get distinct keys
-// and dedup, marks and group deletion cannot confuse them. The "text-long:"
-// prefix cannot collide with a short "text:" key (the fifth character
-// differs). The key is computed once per entry object and memoized, keeping
-// those hot paths O(1) per entry instead of rehashing a huge text per call.
+// keys by content; longer text keys by length plus a 64-bit hash of the
+// FULL text, so two clips that differ only past the display cap still get
+// distinct keys and dedup, marks and group deletion cannot confuse them.
+// The "text-long:" prefix cannot collide with a short "text:" key (the fifth
+// character differs). The key is computed once per entry object and memoized,
+// keeping those hot paths O(1) per entry instead of rehashing a huge text
+// per call.
 var entryKeyCache = typeof WeakMap === "function" ? new WeakMap() : null
 
 function entryKey(entry) {
@@ -82,6 +89,16 @@ function parseHistory(raw) {
   }
 }
 
+// Whether two normalized entries hold the same content. A matching key
+// already implies this for short text and images; long text keys by hash,
+// so dedup compares the full content to keep even a hash collision from
+// dropping a distinct clip.
+function sameContent(a, b) {
+  if (a.type !== b.type) return false
+  if (a.type === "image") return String(a.path || "") === String(b.path || "")
+  return String(a.text || "") === String(b.text || "")
+}
+
 function addEntry(history, entry, limit) {
   var normalized = normalizeEntry(entry)
   var max = limit === undefined || limit === null ? 100 : Number(limit)
@@ -102,13 +119,18 @@ function addEntry(history, entry, limit) {
     // Keying the stored object gives the same key as keying its normalized
     // copy, since both read the same type/text/path fields.
     var stored = values[i]
-    if (entryKey(stored && typeof stored === "object" ? stored : existing) === key) {
+    var storedKey = entryKey(stored && typeof stored === "object" ? stored : existing)
+    if (storedKey === key && sameContent(existing, normalized)) {
       if (normalized.type === "image" && existing.gen && (!normalized.gen || existing.gen > normalized.gen)) {
         normalized.gen = existing.gen
         if (existing.inode) normalized.inode = existing.inode
       }
       continue
     }
+    // The normalized copy is what stays in history, so hand its memoized key
+    // over from the stored object; otherwise the next copy would rehash every
+    // long entry again.
+    if (entryKeyCache) entryKeyCache.set(existing, storedKey)
     next.push(existing)
   }
 
@@ -132,6 +154,20 @@ function removeEntries(history, keys) {
   var wanted = {}
   for (var i = 0; i < targets.length; i++) wanted[String(targets[i])] = true
   return values.filter(function(entry) { return !wanted[entryKey(entry)] })
+}
+
+// Every key currently in history, collected in a single pass so callers can
+// test many keys (marks before a group deletion) without rescanning history
+// per key on the UI thread. Keys are memoized per entry object, so this stays
+// cheap once entries have been keyed.
+function historyKeys(history) {
+  var values = Array.isArray(history) ? history : []
+  var keys = {}
+  for (var i = 0; i < values.length; i++) {
+    var key = entryKey(values[i])
+    if (key) keys[key] = true
+  }
+  return keys
 }
 
 function clearHistory() {
@@ -302,9 +338,11 @@ if (typeof module !== "undefined") {
     normalizeEntry: normalizeEntry,
     entryKey: entryKey,
     parseHistory: parseHistory,
+    sameContent: sameContent,
     addEntry: addEntry,
     removeEntryAt: removeEntryAt,
     removeEntries: removeEntries,
+    historyKeys: historyKeys,
     clearHistory: clearHistory,
     removedImageEntries: removedImageEntries,
     searchableText: searchableText,

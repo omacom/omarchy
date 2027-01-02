@@ -186,6 +186,52 @@ assertDeepEqual(
   'clipboard removeEntries removes only the targeted long clip'
 )
 
+// These two prefixes collided under the previous single 32-bit FNV-1a pass
+// (both clips keyed text-long:8200:8636d8f6), so addEntry silently dropped
+// the earlier clip. The key now carries a 64-bit digest over the full text.
+const collideClipA = { type: 'text', text: '0aff3993' + 'a'.repeat(8192) }
+const collideClipB = { type: 'text', text: 'cf9ce4d1' + 'a'.repeat(8192) }
+const collideKeyA = clipboard.entryKey(collideClipA)
+const collideKeyB = clipboard.entryKey(collideClipB)
+assert(collideKeyA !== collideKeyB, 'clipboard entry keys distinguish long clips whose 32-bit prefix hashes collide')
+const collideHistory = clipboard.addEntry(clipboard.addEntry([], collideClipA, 500), collideClipB, 500)
+assertEqual(collideHistory.length, 2, 'clipboard addEntry keeps both clips of a former hash-collision pair')
+assert(
+  collideHistory.some(entry => entry.text === collideClipA.text) && collideHistory.some(entry => entry.text === collideClipB.text),
+  'clipboard addEntry drops no clip of a former hash-collision pair'
+)
+const collideRecopy = clipboard.addEntry(collideHistory, { type: 'text', text: collideClipA.text }, 500)
+assert(
+  collideRecopy.length === 2 && collideRecopy[0].text === collideClipA.text,
+  'clipboard addEntry still dedups an identical re-copy of a former collision clip'
+)
+
+// Dedup verifies full content on a key match, so even a hash collision can
+// never drop a distinct clip.
+assert(clipboard.sameContent({ type: 'text', text: 'a' }, { type: 'text', text: 'a' }), 'clipboard sameContent matches equal text')
+assert(!clipboard.sameContent({ type: 'text', text: 'a' }, { type: 'text', text: 'b' }), 'clipboard sameContent rejects different text')
+assert(!clipboard.sameContent({ type: 'image', path: '/tmp/a.png' }, { type: 'text', text: '/tmp/a.png' }), 'clipboard sameContent rejects different types')
+assert(clipboard.sameContent({ type: 'image', path: '/tmp/a.png' }, { type: 'image', path: '/tmp/a.png' }), 'clipboard sameContent matches equal image paths')
+
+// The entry addEntry keeps must carry its memoized key over from the stored
+// object, or every copy rehashes all long clips again. Mutating the kept
+// entry's text afterwards exposes where its key comes from: a memoized key
+// survives the mutation, a recomputed one changes with the text.
+const cacheClip = { type: 'text', text: 'x'.repeat(9000) + 'TAIL-CACHE' }
+const cacheKey = clipboard.entryKey(cacheClip)
+const cacheNext = clipboard.addEntry([cacheClip], { type: 'text', text: 'other' }, 500)
+const cacheKept = cacheNext[1]
+cacheKept.text = 'zzz'
+assertEqual(clipboard.entryKey(cacheKept), cacheKey, 'clipboard addEntry keeps the memoized key on the entry it retains')
+
+assertDeepEqual(
+  clipboard.historyKeys([{ type: 'text', text: 'alpha' }, { type: 'image', path: '/tmp/a.png', mime: 'image/png' }]),
+  { 'text:alpha': true, 'image:/tmp/a.png': true },
+  'clipboard historyKeys collects every live key in one pass'
+)
+assertDeepEqual(clipboard.historyKeys([]), {}, 'clipboard historyKeys of an empty history is empty')
+assertDeepEqual(clipboard.historyKeys(null), {}, 'clipboard historyKeys tolerates a non-array history')
+
 const imageDir = '/state/omarchy/clipboard-images'
 assertDeepEqual(
   clipboard.removedImageEntries(
@@ -633,6 +679,19 @@ markCtx.rebuildDisplay()
 assertEqual(markCtx.deleteAt(1), true, 'clipboard deleteAt reports a group deletion when some marks are live')
 assertDeepEqual(historyText(), ['beta'], 'clipboard group deletion removes live marks and ignores stale ones')
 assertDeepEqual(markCtx.markedKeys, [], 'clipboard group deletion clears the marks')
+
+// Group deletion collects the live keys in a single pass over history instead
+// of rescanning history per mark through inHistory: with inHistory removed
+// from the context entirely, a marked group must still delete.
+delete markCtx.inHistory
+markCtx.history = [{ type: 'text', text: 'alpha' }, { type: 'text', text: 'beta' }]
+markCtx.markedKeys = ['text:alpha']
+markCtx.selectedIndex = 0
+markCtx.cursorActive = true
+markCtx.groupDeleteOnThisPress = false
+markCtx.rebuildDisplay()
+assertEqual(markCtx.deleteAt(0), true, 'clipboard group deletion works without inHistory (single-pass live keys)')
+assertDeepEqual(historyText(), ['beta'], 'clipboard group deletion without inHistory removes the marked entry')
 JS
 
 TMPDIR=$(mktemp -d)
