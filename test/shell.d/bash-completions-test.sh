@@ -176,3 +176,57 @@ pass "omarchy theme set completes after an opening quote"
 [[ $'\n'$("$ROOT/bin/omarchy-cmd-complete" theme set "")$'\n' == *$'\n'tokyo-night$'\n'* ]] ||
   fail "omarchy-cmd-complete offers what Tab offers"
 pass "omarchy-cmd-complete offers what Tab offers"
+
+# Compiled Go core binaries (omarchy-*-core) live alongside commands in bin/
+# and /usr/bin, but bin/omarchy excludes them as internal helpers. Completions
+# must omit them rather than offering bogus routes or scanning binary payloads.
+core_tmp=$(mktemp -d)
+trap 'rm -rf "$core_tmp"' EXIT
+core_bin="$core_tmp/bin"
+mkdir -p "$core_bin"
+cp "$ROOT/bin/omarchy" "$core_bin/omarchy"
+for cmd in "$ROOT/bin"/omarchy-*; do
+  [[ ${cmd##*/} == omarchy-*-core ]] && continue
+  ln -s "$cmd" "$core_bin/${cmd##*/}"
+done
+for core in omarchy-agents-core omarchy-computer-core omarchy-theme-core omarchy-boot-core; do
+  printf '\x7fELF\x00\n# omarchy:alias=omarchy ghost-core\n# omarchy:args=bogus | fake\n# omarchy:complete=echo oops\n' >"$core_bin/$core"
+  chmod +x "$core_bin/$core"
+done
+cat >"$core_bin/omarchy-sample" <<'EOF'
+#!/bin/bash
+# omarchy:summary=Sample command with a sibling core binary
+# omarchy:args=alpha | beta
+EOF
+chmod +x "$core_bin/omarchy-sample"
+printf '\x7fELF\x00\n' >"$core_bin/omarchy-sample-core"
+chmod +x "$core_bin/omarchy-sample-core"
+printf '\x7fELF\x00\n# omarchy:alias=omarchy binary-ghost\n' >"$core_bin/omarchy-binary-helper"
+chmod +x "$core_bin/omarchy-binary-helper"
+
+complete_words_in() {
+  local bin_dir="$1"
+  shift
+  PATH="$bin_dir:$PATH" bash -c '
+    source "$1"
+    shift
+    COMP_WORDS=("$@")
+    COMP_CWORD=$(( $# - 1 ))
+    _omarchy_complete
+    printf "%s\n" "${COMPREPLY[@]}"
+  ' bash "$ROOT/default/bash/completions" "$@"
+}
+
+core_top=$(complete_words_in "$core_bin" omarchy "")
+! grep -qxE 'agents|computer|ghost-core|binary-ghost' <<<"$core_top" ||
+  fail "top-level completion omits compiled Go cores and binary metadata" "$core_top"
+! grep -qx "core" <<<"$(complete_words_in "$core_bin" omarchy theme "")" ||
+  fail "omarchy theme omits omarchy-theme-core"
+! grep -qx "core" <<<"$(complete_words_in "$core_bin" omarchy boot "")" ||
+  fail "omarchy boot omits omarchy-boot-core"
+[[ -z $(complete_words_in "$core_bin" omarchy theme core "") ]] ||
+  fail "omarchy theme core does not parse binary payload as usage or dynamic completions"
+sample_args=$(complete_words_in "$core_bin" omarchy sample "")
+grep -qx "alpha" <<<"$sample_args" && grep -qx "beta" <<<"$sample_args" && ! grep -qx "core" <<<"$sample_args" ||
+  fail "a sibling *-core binary does not hide a command's own argument completions" "$sample_args"
+pass "compiled Go cores and binary files are skipped in bash completions"

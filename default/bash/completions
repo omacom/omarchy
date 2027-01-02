@@ -189,7 +189,7 @@ _omarchy_complete_from_usage() {
 _omarchy_complete_dynamic() {
   local bin_dir="$1" command_path="$2" cur="$3"
   local complete_with=""
-  [[ -x $command_path ]] || return 1
+  [[ -f $command_path && -x $command_path && ${command_path##*/} != omarchy-*-core ]] || return 1
   complete_with=$(grep -m 1 '^# omarchy:complete=' "$command_path" 2>/dev/null) || true
   complete_with="${complete_with#*omarchy:complete=}"
   [[ -n $complete_with ]] || return 1
@@ -268,7 +268,8 @@ _omarchy_complete() {
   fi
 
   # Collect hidden commands and non-filename routes (# omarchy:group=,
-  # # omarchy:name=, # omarchy:alias(es)=) in one pass over bin_dir.
+  # # omarchy:name=, # omarchy:alias(es)=) in one pass over bin_dir, skipping
+  # compiled Go cores and other binaries.
   local -A hidden_files=() extra_route_files=()
   local file metadata cur_file="" cur_hidden=0 cur_group="" cur_name="" cur_name_seen=0 cur_aliases=""
   local route
@@ -284,7 +285,7 @@ _omarchy_complete() {
       "# omarchy:alias="*) cur_aliases="${metadata#*omarchy:alias=}" ;;
       "# omarchy:aliases="*) cur_aliases="${metadata#*omarchy:aliases=}" ;;
     esac
-  done < <(grep -HZ -E '^# omarchy:(alias(es)?=|group=|name=|hidden=true$)' -- "$bin_dir"/omarchy* 2>/dev/null)
+  done < <(LC_ALL=C grep -IHZ --exclude='omarchy-*-core' -E '^# omarchy:(alias(es)?=|group=|name=|hidden=true$)' -- "$bin_dir"/omarchy-* 2>/dev/null)
   _omarchy_complete_record_meta "$cur_file" "$cur_hidden" "$cur_group" "$cur_name" "$cur_name_seen" "$cur_aliases"
 
   local -A seen=()
@@ -295,7 +296,7 @@ _omarchy_complete() {
     shopt -q nullglob && had_nullglob=1
     shopt -s nullglob
     for file in "$bin_dir/$prefix"-*; do
-      [[ -f $file && -x $file ]] || continue
+      [[ -f $file && -x $file && ${file##*/} != omarchy-*-core ]] || continue
       has_nested=1
       [[ -z ${hidden_files[$file]:-} ]] || continue
       basename="${file##*/}"
@@ -344,7 +345,7 @@ _omarchy_complete() {
       command_route+=" $part"
     done
 
-    if [[ -x $bin_dir/$command_prefix ]]; then
+    if [[ $command_prefix != omarchy-*-core && -f $bin_dir/$command_prefix && -x $bin_dir/$command_prefix ]]; then
       command_path="$bin_dir/$command_prefix"
       first_arg_index=$((n + 1))
       break
