@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:summary=Match ASUS laptops with a touchpad-integrated DialPad.
+
+i2c_root=${OMARCHY_I2C_DEVICES_PATH:-/sys/bus/i2c/devices}
+hid_root=${OMARCHY_HID_DEVICES_PATH:-/sys/bus/hid/devices}
+
+for dev in \
+  i2c-ASCP1A00:00 i2c-ASCP1A01:00 i2c-ASCP1A02:00 i2c-ASCP1A03:00 \
+  i2c-ASCF1A00:00 i2c-ASCF1A01:00 i2c-ASCF1A02:00 i2c-ASCF1A03:00 \
+  i2c-ASCE1A00:00 i2c-ASUE1A00:00 i2c-ASUE1A01:00 i2c-ASUE1A03:00 \
+  i2c-ASUE1A04:00 i2c-ASUP1A04:00 i2c-ASUE1A05:00 i2c-ASUP1A05:00; do
+  if [[ -e $i2c_root/$dev ]]; then
+    exit 0
+  fi
+done
+
+for pattern in \
+  "0018:093A:3034.*" "0018:093A:3F02.*" "0018:093A:4F01.*" \
+  "0018:093A:4F02.*" "0018:04F3:044A.*" "0018:04F3:333F.*"; do
+  for match in "$hid_root"/$pattern; do
+    if [[ -e $match ]]; then
+      exit 0
+    fi
+  done
+done
+
+exit 1
