@@ -118,15 +118,7 @@ Item {
   readonly property bool fingerprintReady: fingerprintConfigured && fingerprintAuthenticating && fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
 
   function realScreenCount() {
-    var screens = Quickshell.screens || []
-    var count = 0
-
-    for (var i = 0; i < screens.length; i++) {
-      var screen = screens[i]
-      if (screen && screen.name && screen.width > 0 && screen.height > 0) count += 1
-    }
-
-    return count
+    return Util.realScreens(Quickshell.screens).length
   }
 
   function queueSessionLock() {
@@ -973,7 +965,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     Image {
       required property var modelData

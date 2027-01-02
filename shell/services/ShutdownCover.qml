@@ -91,7 +91,7 @@ Item {
 
   function startFadeIfReady() {
     if (!active || fadeStarted) return
-    if (Quickshell.screens.length > 0 && covers.instances.length < Quickshell.screens.length) return
+    if (covers.instances.length < Util.realScreens(Quickshell.screens).length) return
     for (var i = 0; i < covers.instances.length; i++) {
       if (!covers.instances[i].imageReady) return
     }
@@ -121,7 +121,7 @@ Item {
 
   Variants {
     id: covers
-    model: root.active ? Quickshell.screens : []
+    model: root.active ? Util.realScreens(Quickshell.screens) : []
 
     PanelWindow {
       id: panel

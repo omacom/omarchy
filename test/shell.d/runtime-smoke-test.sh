@@ -80,6 +80,7 @@ cat >"$keep_service_dir/manifest.json" <<JSON
 JSON
 cat >"$keep_service_dir/Service.qml" <<'QML'
 import QtQuick
+import Quickshell
 import Quickshell.Io
 
 Item {
@@ -87,6 +88,10 @@ Item {
 
   IpcHandler {
     target: "acme-keep"
+
+    function outputNames(): string {
+      return Quickshell.screens.map(screen => screen.name).join(",")
+    }
 
     function set(value: string): string {
       marker = value
@@ -871,6 +876,61 @@ for _ in {1..80}; do
   openable omarchy.network && break
   sleep 0.1
 done
+
+# Only the nested compositor and the disposable CI VM can lose their sole output.
+check_output_cycle() {
+  local output
+  output=$(hyprctl -j monitors | jq -r 'if length == 1 then .[0].name else "" end')
+  if [[ $output == "HEADLESS-1" && ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} == "1" ]]; then
+    restore_output() { hyprctl output create headless HEADLESS-1 >/dev/null; }
+    remove_output() { hyprctl output remove HEADLESS-1 >/dev/null; }
+  elif [[ $output == "Virtual-1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} == "1" ]]; then
+    restore_output() { hyprctl reload >/dev/null; }
+    remove_output() { hyprctl eval 'hl.monitor({ output = "Virtual-1", disabled = true })' >/dev/null; }
+  else
+    skip "zero-output transition requires a single nested or VM output"
+    return
+  fi
+
+  (
+    trap restore_output EXIT
+    remove_output
+    local clear=0
+    for _ in {1..60}; do
+      # Both the Qt placeholder and FALLBACK count as zero real screens.
+      # Wait for Qt to see FALLBACK, then watch for late surfaces for a second.
+      if [[ $(scratch_ipc acme-plain outputNames) == "FALLBACK" ]] &&
+         scratch_ipc lock status | jq -e '.realScreens == 0' >/dev/null &&
+         hyprctl -j layers | jq -e --argjson pid "$SCRATCH_PID" '
+           .FALLBACK.levels | type == "object" and all(.[][]; .pid != $pid or (.namespace | startswith("omarchy-") | not))
+         ' >/dev/null; then
+        (( ++clear >= 11 )) && exit 0
+      elif (( clear )); then
+        fail_with_log "FALLBACK stays free of shell surfaces"
+      fi
+      sleep 0.1
+    done
+    fail_with_log "shell sees zero real outputs and leaves no surfaces on FALLBACK"
+  )
+
+  local restored=0
+  for _ in {1..60}; do
+    if hyprctl -j layers | jq -e --arg output "$output" --argjson pid "$SCRATCH_PID" '
+      [.[$output].levels[][]? | select(.pid == $pid and .alpha == 1) | .namespace] as $layers
+      | (["omarchy-background", "omarchy-bar", "omarchy-notifications"] - $layers) == []
+    ' >/dev/null; then
+      restored=1
+      break
+    fi
+    sleep 0.1
+  done
+  (( restored )) || fail_with_log "layer surfaces return at alpha 1 on $output"
+  if grep -q 'Layershell screen does not correspond to a real screen' "$SCRATCH_LOG"; then
+    fail_with_log "shell logs no placeholder layer-shell warnings during the smoke test"
+  fi
+  pass "zero-output transition skips FALLBACK and restores layers cleanly"
+}
+check_output_cycle
 
 # Run the replacement-bar probes last: switching bar loaders can transiently
 # leave bar-aware panels without a visual host, which should not add noise to

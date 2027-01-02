@@ -255,7 +255,7 @@ Item {
 
       Variants {
         id: startupCovers
-        model: Quickshell.screens
+        model: Util.realScreens(Quickshell.screens)
 
         PanelWindow {
           id: startupCoverPanel
@@ -575,7 +575,7 @@ Item {
 
   Variants {
     id: covers
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     PanelWindow {
       id: panel

@@ -71,7 +71,7 @@ Scope {
   }
 
   Variants {
-    model: root.follower ? Quickshell.screens : []
+    model: root.follower ? Util.realScreens(Quickshell.screens) : []
 
     delegate: PanelWindow {
       id: surface

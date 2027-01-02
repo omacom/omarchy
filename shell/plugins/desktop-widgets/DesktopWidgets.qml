@@ -19,7 +19,7 @@ Item {
   WallClock { id: clock }
 
   Variants {
-    model: root.widgets.length > 0 ? Quickshell.screens : []
+    model: root.widgets.length > 0 ? Util.realScreens(Quickshell.screens) : []
 
     PanelWindow {
       required property var modelData

@@ -520,7 +520,7 @@ Item {
 
   Variants {
     id: backgrounds
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     PanelWindow {
       id: panel
@@ -709,7 +709,7 @@ Item {
   // under it while a video plays. A clear layer above the video and below
   // every window keeps the desktop's double-clicks working meanwhile.
   Variants {
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     PanelWindow {
       required property var modelData
