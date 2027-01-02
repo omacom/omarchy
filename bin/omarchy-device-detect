@@ -141,8 +141,9 @@ roles_of() {
   fi
 
   # A cellular modem carries a serial port next to its network interface,
-  # which ModemManager drives.
-  if ((!network)) && { ((serial)) || [[ $serial_vendors == *" $vendor "* ]]; }; then
+  # which ModemManager drives. The bridge chip makers also sell HID-only
+  # controllers, so their vendor ID counts only with a vendor-specific interface.
+  if ((!network)) && { ((serial)) || { ((vendor_specific)) && [[ $serial_vendors == *" $vendor "* ]]; }; }; then
     echo serial
     return 0
   fi

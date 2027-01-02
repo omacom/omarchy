@@ -201,11 +201,13 @@ make_device 1-4 046d c52b Logitech "USB Receiver" "" "03/01/01:usbhid" "03/01/02
 make_device 1-5 0781 5581 SanDisk Ultra S3 "08/06/50:usb-storage"
 make_device 1-6 046d 085c Logitech "C922 Webcam" "" "0e/01/00:uvcvideo" "0e/02/00:uvcvideo" "ff/ff/ff:-"
 make_device 1-7 18d1 4ee1 Google Pixel S4 "ff/ff/00:-:MTP"
+# WCH also makes keyboard controllers, so its vendor ID alone is not a serial port.
+make_device 1-31 1a86 e010 WCH "USB Keyboard" "" "03/01/01:usbhid"
 mkdir -p "$sys/usb1"
 echo 1d6b >"$sys/usb1/idVendor"
 echo 0002 >"$sys/usb1/idProduct"
 echo 09 >"$sys/usb1/bDeviceClass"
-for quiet in 1-4 1-5 1-6 1-7 usb1; do
+for quiet in 1-4 1-5 1-6 1-7 1-31 usb1; do
   [[ -z $(device_json "$quiet") ]] || fail "a device that works out of the box is not reported: $quiet" "$(device_json "$quiet")"
 done
 pass "keyboards, storage, webcams, phones in file-transfer mode and hubs are not reported"
