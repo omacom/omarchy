@@ -47,29 +47,57 @@ function parseColors(text) {
   return Object.fromEntries([...text.matchAll(/^\s*([a-z0-9_]+)\s*=\s*["']([^"'\n]*)["']/gm)].map(([, key, value]) => [key, value]));
 }
 
+// A colors.toml theme can supply shell.toml or replace its [lock] section
+// with shell.lock.toml. Read the same simple values as Color.parseShell.
+function lockStyle(shell) {
+  const lock = {};
+  let active = false;
+  for (const raw of shell.split('\n')) {
+    const line = raw.trim();
+    const section = line.match(/^\[([\w-]+)\]\s*(?:#.*)?$/);
+    if (section) active = section[1] === 'lock';
+    if (!active || section) continue;
+    const pair = line.match(/^([a-z][\w-]*)\s*=\s*["']([^"']+)["']\s*(?:#.*)?$/i)
+      || line.match(/^([a-z][\w-]*)\s*=\s*([a-z][\w-]*|-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){0,3})\s*(?:#.*)?$/i);
+    if (pair && pair[2].length <= 300) lock[pair[1].replaceAll('-', '_')] = pair[2];
+  }
+  return lock;
+}
+
 // Every mode's settings as the file has them, and its palette as the desktop
 // gets it, colors the file leaves out included.
-function describe(file, text) {
+function describe(file, text, shell) {
   if (path.basename(file) === 'theme.toml') {
     return JSON.parse(execFileSync(path.join(OMARCHY_BIN, 'omarchy-theme-unpack'), ['--json', file], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }));
   }
   const out = execFileSync(path.join(OMARCHY_BIN, 'omarchy-theme-color'), ['--file', file, '--all'], { encoding: 'utf8', timeout: 5000 });
   const palette = Object.fromEntries(out.trim().split('\n').map(line => line.split('\t')));
   const mode = palette.mode === 'light' ? 'light' : 'dark';
-  return { mode, modes: { [mode]: { palette, settings: { colors: parseColors(text) } } } };
+  const settings = { colors: parseColors(text) };
+  if (shell) {
+    const lock = lockStyle(shell);
+    if (Object.keys(lock).length) settings.shell = { lock };
+  }
+  return { mode, modes: { [mode]: { palette, settings } } };
 }
 
 const described = new Map();      // slug -> { key, theme }
 function readTheme(slug, file = mainFile(slug)) {
   const text = file ? readFilePrefix(file, 262144) : '';
+  let shell;
+  if (file && path.basename(file) === 'colors.toml') {
+    const dir = path.dirname(file);
+    const lock = readFilePrefix(path.join(dir, 'shell.lock.toml'), 65536);
+    shell = lock === null ? readFilePrefix(path.join(dir, 'shell.toml'), 262144) : `[lock]\n${lock}`;
+  }
   // The chosen mode is part of the answer.
-  const key = [file, text, readFilePrefix(MODE_FILE, 16)].join('\0');
+  const key = [file, text, shell, readFilePrefix(MODE_FILE, 16)].join('\0');
   const last = described.get(slug);
   if (last?.key !== key) {
     // One an agent is halfway through writing keeps showing as it last was.
     let theme = last?.theme || { mode: 'dark', modes: { dark: { palette: {}, settings: {} } } };
     try {
-      const read = describe(file, text);
+      const read = describe(file, text, shell);
       if (read.mode) theme = read;
     } catch {}
     described.set(slug, { key, theme });
@@ -81,6 +109,54 @@ const inMode = (slug, mode) => {
   const theme = readTheme(slug);
   return theme.modes[mode] ? mode : theme.mode;
 };
+
+// Only the pictures and fonts used by this mode's lock screen. The browser
+// asks for a part of the preview, never a path into the theme.
+const FONT_TYPES = { '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection' };
+function lockFiles({ lock, shell }) {
+  const files = new Map();
+  const picture = (part, name) => {
+    if (typeof name === 'string' && /^(?:[\w-][\w .-]*\/)*[\w-][\w .-]*\.(png|svg)$/.test(name)) files.set(part, name);
+  };
+  const font = (part, name) => {
+    if (typeof name === 'string' && /^[\p{L}\p{N}_-][\p{L}\p{N}_ .-]*\.(ttf|otf|ttc)$/iu.test(name)) files.set(part, `fonts/${name}`);
+  };
+  if (!lock && !shell?.lock) return files;
+  font('font', shell?.font?.file);
+  picture('frame', shell?.lock?.frame_image);
+  if (lock?.layout === 'splash') picture('mark', 'splash/unlock.png');
+  if (!lock?.layout && Array.isArray(lock?.widgets) && lock.widgets.length <= 64) {
+    lock.widgets.forEach((widget, i) => {
+      if (widget?.id === 'picture') picture(String(i), widget.image);
+      if (['clock', 'date'].includes(widget?.id)) font(String(i), widget.font);
+    });
+  }
+  return files;
+}
+
+const revision = stat => `${stat.ino}-${stat.ctimeMs}`;
+
+function lockAssets(slug, mode, settings) {
+  const files = lockFiles(settings);
+  if (!files.size) return;
+  const dir = isContainedDir(THEMES_DIR, slug);
+  const assets = {};
+  const urls = new Map();
+  for (const [part, name] of files) {
+    try {
+      if (!urls.has(name)) {
+        const file = path.join(dir, name);
+        const stat = fs.lstatSync(file);
+        if (!stat.isFile() || fs.realpathSync.native(file) !== file) continue;
+        // Share one URL between widgets using the same font. A picture
+        // redrawn under the same name, on the other hand, gets a new URL.
+        urls.set(name, `/lock-asset?${new URLSearchParams({ theme: slug, mode, part, v: revision(stat) })}`);
+      }
+      assets[part] = urls.get(name);
+    } catch {}
+  }
+  return assets;
+}
 
 const wallpaperDir = (slug, picked) => (picked ? path.join(THEMES_DIR, slug, 'backgrounds') : path.join(CANDIDATES_DIR, slug));
 
@@ -199,6 +275,7 @@ function listThemes() {
           const available = candidates.filter(candidate => !wallpapers.some(image => samePicture(slug, candidate, image)));
           return [name, { palette, settings, wallpapers, candidates: available }];
         })),
+        lockAssets: Object.fromEntries(Object.entries(modes).map(([name, { settings }]) => [name, lockAssets(slug, name, settings)])),
         applied: appliedMode(slug),
         undoDepth: undoStacks.get(slug)?.length || 0,
       };
@@ -523,7 +600,53 @@ async function sendWallpaper(req, res, url) {
   fs.createReadStream(shown).on('error', () => res.destroy()).pipe(res);
 }
 
+async function sendLockAsset(req, res, url) {
+  const err = verifyShellSecurity(req, { requireToken: false });
+  if (err) return sendJson(res, 403, { error: err });
+  if (url.pathname === '/logo.svg') {
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+    return fs.createReadStream(path.join(OMARCHY_PATH, 'logo.svg')).on('error', () => res.destroy()).pipe(res);
+  }
+  const missing = () => sendJson(res, 404, { error: 'No such lock screen asset' });
+  const { theme, mode, part, v } = Object.fromEntries(url.searchParams);
+  const dir = isKnownItem(theme) && isContainedDir(THEMES_DIR, theme);
+  const view = dir && ['dark', 'light'].includes(mode) && readTheme(theme).modes[mode];
+  const name = view && lockFiles(view.settings).get(part);
+  if (!name) return missing();
+  const file = path.join(dir, name);
+  const font = FONT_TYPES[path.extname(name).toLowerCase()];
+  let fd, data;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || revision(stat) !== v || fs.readlinkSync(`/proc/self/fd/${fd}`) !== file) return missing();
+    if (!stat.size || stat.size > (font ? 16 : part === 'mark' ? 4 : 1) * 1024 * 1024) return missing();
+    data = Buffer.alloc(stat.size);
+    if (fs.readSync(fd, data) !== stat.size) return missing();
+  } catch {
+    return missing();
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  if (name.endsWith('.svg')) {
+    // No SVG document or file base URL in Studio. Only its rendered pixels.
+    data = await new Promise(resolve => {
+      const draw = execFile('rsvg-convert', ['-a', '-w', '1024', '-h', '1024'], { encoding: 'buffer', timeout: 1000, maxBuffer: 5 * 1024 * 1024 },
+        (err, png) => resolve(err ? null : png));
+      draw.stdin.on('error', () => {}).end(data);
+    });
+    if (!data) return missing();
+  } else if (!font) {
+    const limit = part === 'mark' ? 4096 : 1024;
+    if (data.length < 24 || data.readUInt32BE() !== 0x89504e47 || data.readUInt32BE(12) !== 0x49484452 ||
+        data.readUInt32BE(16) > limit || data.readUInt32BE(20) > limit) return missing();
+  }
+  res.writeHead(200, { 'Content-Type': font || 'image/png', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+  res.end(data);
+}
+
 async function themeRoute(req, res, url) {
+  if (req.method === 'GET' && ['/lock-asset', '/logo.svg'].includes(url.pathname)) return sendLockAsset(req, res, url);
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
   const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
   if (req.method !== 'POST' || !action) return;

@@ -122,6 +122,17 @@ try {
   assert.deepEqual(listed.modes.dark.candidates.map(i => i.name), ['temple.jpg']);
   assert.equal(listed.applied, '');
 
+  // A colors.toml theme can replace just [lock] without changing its palette.
+  const lock = async () => (await state())[0].modes.dark.settings.shell?.lock;
+  const shell = path.join(theme, 'shell.toml');
+  const override = path.join(theme, 'shell.lock.toml');
+  fs.writeFileSync(shell, '[lock]\nplaceholder = "accent"\n[menu]\nplaceholder = "red"\n');
+  fs.writeFileSync(override, 'border-active = "#a9b1d6"\n');
+  assert.deepEqual(await lock(), { border_active: '#a9b1d6' });
+  fs.unlinkSync(override);
+  assert.deepEqual(await lock(), { placeholder: 'accent' });
+  fs.unlinkSync(shell);
+
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).text, 'lantern');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=../colors.toml&picked=1')).status, 404);
   assert.equal((await request('GET', '/wallpaper?theme=..&name=1-lantern.jpg&picked=1')).status, 404);
@@ -339,6 +350,22 @@ blur = true
   assert.equal(fs.readFileSync(intro('1-shore'), 'utf8'), '2-shore');
   const shore = (await wallpaper('pick', 'shore.jpg')).json().name;
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/intros', path.parse(shore).name + '.mp4'), 'utf8'), '1-shore');
+
+  // Only the mode that draws the unlock picture may load it. A link swapped
+  // in after the preview was drawn must not turn it into a file reader.
+  fs.appendFileSync(path.join(full, 'theme.toml'), '\n[dark.lock]\nlayout = "splash"\n');
+  const splash = path.join(full, 'splash');
+  fs.mkdirSync(splash);
+  execFileSync('magick', ['-size', '16x16', 'xc:red', path.join(splash, 'unlock.png')]);
+  const mark = (await fullTheme()).lockAssets.dark?.mark;
+  assert.ok(mark, 'a lock screen has its own unlock picture');
+  const image = await fetch(ready.shellOrigin + mark, { headers });
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), fs.readFileSync(path.join(splash, 'unlock.png')));
+  assert.equal((await request('GET', mark.replace('mode=dark', 'mode=light'))).status, 404);
+  fs.renameSync(splash, path.join(themes, 'outside'));
+  fs.symlinkSync(path.join(themes, 'outside'), splash);
+  assert.equal((await request('GET', mark)).status, 404);
+  fs.unlinkSync(splash);
 
   fs.writeFileSync(path.join(full, 'theme.toml'), `${saved()}[`);
   assert.equal((await fullTheme()).modes.light.palette.background, '#fafafa', 'a file being written still shows');

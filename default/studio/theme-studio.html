@@ -31,7 +31,7 @@
   display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
 }
 #pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
-#pin > div { display: flex; justify-content: space-between; gap: 8px; }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
@@ -95,6 +95,40 @@
 .d-panel { right: 0.6cqw; top: 2.6cqw; width: 21cqw; line-height: 1.9cqw; }
 .d-panel u { display: block; height: 0.3cqw; margin: 0.4cqw 0 0.7cqw; background: linear-gradient(90deg, currentColor 60%, color-mix(in srgb, currentColor 25%, transparent) 60%); }
 .d-note { right: 0.6cqw; top: 18cqw; width: 21cqw; line-height: 1.6cqw; }
+
+/* The lock screen is a picture, including the password prompt. */
+#shows { flex-wrap: wrap; }
+@container (width < 340px) { #shows button { padding-inline: 5px; font-size: 11px; } }
+#desk[data-shows="lock"] .d-bar { display: none; }
+#desk:not([data-shows="lock"]) .d-lock { visibility: hidden; }
+#desk .d-lock { inset: 0; pointer-events: none; font-family: var(--lock-font); line-height: normal; }
+.d-lock:not([data-blank], [data-layout="splash"]) { backdrop-filter: blur(var(--lock-blur, 0px)) contrast(0.92); }
+.d-lock[data-blur] { --lock-blur: 3.8cqw; }
+.d-lock[data-blank] { background: var(--t-background); }
+.d-lock[data-layout="splash"] { background: var(--t-splash_background, var(--t-background)); }
+.d-mark { display: none; position: absolute; left: 50%; top: 50%; translate: -50% -50%; height: var(--mark-height, 9.896cqw); }
+.d-lock[data-layout="splash"] .d-mark { display: block; }
+.d-mark img { height: 100%; }
+.d-mark:empty:not([data-loading]) {
+  width: 42.1875cqw; mask: url("/logo.svg") center / contain no-repeat;
+  color: hsl(from var(--t-splash_accent, var(--t-accent)) h s clamp(45, l, 72));
+  background: linear-gradient(hsl(from currentColor h s min(92, 62 + l * 0.38)) 26%, hsl(from currentColor h s min(84, 30 + l * 0.7)) 26% 37%,
+    currentColor 37% 58%, hsl(from currentColor h s max(28, l * 0.66)) 58% 74%, hsl(from currentColor h s max(18, l * 0.38)) 74%);
+}
+.d-lock-clock { display: none; position: absolute; font-size: 1.52cqw; text-shadow: 0 0.1cqw 0.5cqw var(--t-background); }
+.d-lock-clock div { font-size: 7.875cqw; }
+.d-lock[data-layout="clock"] .d-lock-clock { display: block; left: 50%; top: 25%; translate: -50% -50%; text-align: center; }
+.d-lock[data-layout="corner"] .d-lock-clock { display: block; left: 2.81cqw; bottom: 2.81cqw; font-size: 1.125cqw; }
+.d-lock[data-layout="corner"] .d-lock-clock div { font-size: 3.375cqw; }
+.d-widgets > * { position: absolute; white-space: pre; }
+.d-field {
+  position: absolute; display: grid; place-items: center; width: 19.844cqw; height: 3.49cqw; font-size: var(--field-size);
+  background: var(--fill); box-shadow: var(--lift); color: var(--placeholder, color-mix(in srgb, var(--t-foreground) 66%, var(--t-background)));
+}
+.d-lock[data-layout="splash"] .d-field { top: calc(50% + var(--mark-height, 9.896cqw) / 2 + 2.083cqw); }
+.d-mark[data-loading] ~ .d-field { visibility: hidden; }
+.d-field.bevel::before, .d-field.pictured::before { padding: 0; mask: none; background: none; box-shadow: var(--bevel); }
+.d-field.pictured::before { border: var(--rim) solid transparent; border-image: var(--picture); }
 
 .d-nvim { padding-left: 0.76cqw; }
 .d-status { position: absolute; inset: auto 1.1cqw 0.9cqw 0.6cqw; display: flex; }
@@ -450,6 +484,12 @@
       <span>${[0xF0141, 0xF06A9, 0xF00AF, 0xF0928, 0xF057E, 0xF0379].map(icon).join('')}</span></div>`
     + win('d-nvim', nvim()) + win('d-btop', btop()) + win('d-term', listing()) + win('d-folio active', folio())
     + `<div class="d-menu framed" data-surface="menu"><div style="opacity:0.6">Go…</div>${MENU.map(([code, name], i) => `<div class="row${i ? '' : ' on framed'}">${icon(code)}  ${name}</div>`).join('')}</div>`
+    + `<div class="d-lock" aria-hidden="true">
+        <div class="d-mark"></div>
+        <div class="d-lock-clock">December 24<div></div></div>
+        <div class="d-widgets"></div>
+        <div class="d-field framed" data-surface="lock">Enter Password</div>
+      </div>`
     + `<div class="d-panel framed" data-surface="popups">${b('Audio')}<br>Output<u></u>Input<u></u></div>`
     + `<div class="d-note framed" data-surface="notifications">${b('Theme Studio')}<br>Notifications look like this</div>`;
 
@@ -467,8 +507,9 @@
   }
 
   // A color as theme.toml writes it: a name from the palette, #rrggbb(aa), rgb() or rgba().
+  const colorHex = (view, value) => String(view.palette[value] ?? value).match(/^(?:#|rgba?\()([0-9a-f]{6}(?:[0-9a-f]{2})?)\)?$/i)?.[1];
   function cssColor(view, value, alpha = 1) {
-    const hex = String(view.palette[value] ?? value).match(/^(?:#|rgba?\()([0-9a-f]{6}(?:[0-9a-f]{2})?)\)?$/i)?.[1];
+    const hex = colorHex(view, value);
     return hex ? `color-mix(in srgb, #${hex} ${alpha * 100}%, transparent)` : 'transparent';
   }
 
@@ -534,10 +575,13 @@
     for (const el of desk.querySelectorAll('[data-surface]')) {
       const of = (key, fallback) => get(`shell.${el.dataset.surface}.${key}`, fallback);
       const menu = el.dataset.surface === 'menu';
-      css('fill', cssFill(view, of('background', 'background'), of('background_alpha', 1)), el);
+      const lock = el.dataset.surface === 'lock';
+      const solid = lock && lockLayout(get('lock'), get('shell.lock')) === 'theme';
+      css('fill', cssFill(view, of('background', 'background'), solid ? 1 : of('background_alpha', lock ? 0.8 : 1)), el);
       css('text', cssColor(view, of('text', 'foreground')), el);
-      css('edge', cssFill(view, refer(of('border', menu ? 'hyprland.active_border_foreground' : 'hyprland.active_border')), of('border_alpha', 1)), el);
-      css('border', `${[of('border_width', 2)].flat().join(' ').split(' ').map(n => `${n * 0.08}cqw`).join(' ')}`, el);
+      const border = of(lock ? 'border_active' : 'border', menu ? 'hyprland.active_border_foreground' : 'hyprland.active_border');
+      css('edge', cssFill(view, refer(border), of('border_alpha', 1)), el);
+      css('border', [of('border_width', lock ? 3 : 2)].flat().join(' ').split(' ').map(n => `${n * (lock ? 1 / 19.2 : 0.08)}cqw`).join(' '), el);
       css('lift', of('shadow_alpha', 0) ? `${px(of('shadow_offset_x', 0))} ${px(of('shadow_offset_y', 6))} ${px(of('shadow_blur', 24))} ${px(of('shadow_spread', 0))} ${cssColor(view, of('shadow_color', '#000000'), of('shadow_alpha'))}` : 'none', el);
       if (!menu) continue;
       css('on-fill', cssFill(view, of('selected_background', 'foreground'), of('selected_background_alpha', 0.08)), el);
@@ -550,13 +594,256 @@
 
   function paintDesk(view) {
     // A color this theme lacks is cleared, or the last theme's would stay.
-    for (const key of new Set([...ORDER, ...Object.keys(view.palette)])) $('desk').style.setProperty(`--t-${key}`, view.palette[key] ?? '');
+    for (const key of new Set([...ORDER, 'splash_background', 'splash_accent', ...Object.keys(view.palette)])) $('desk').style.setProperty(`--t-${key}`, view.palette[key] ?? '');
     paintLook(view);
   }
 
   const wallpaperUrl = (image, picked, thumb) =>
     `/wallpaper?${new URLSearchParams({ theme: activeItem, name: image.name, v: image.v, ...(picked && { picked: 1 }), ...(thumb && { thumb: 1 }) })}`;
   const baseName = name => name.replace(/^.*\//, '').replace(/^\d+-/, '');
+
+  function lockLayout(lock, surface) {
+    if (['clock', 'corner', 'splash', 'field'].includes(lock?.layout)) return lock.layout;
+    if (lock?.position || lock?.offset || lock?.widgets) return 'theme';
+    if (typeof lock?.blur === 'boolean' || (surface && typeof surface === 'object' && Object.keys(surface).length)) return 'field';
+    return '';
+  }
+
+  // Like LockView, follow the 12- or 24-hour clock in the bar.
+  function lockTime(bar = {}) {
+    const sections = ['left', 'center_begin', 'center', 'center_end', 'right', 'tray'].filter(key => Array.isArray(bar[key]));
+    const widgets = sections.length ? sections.flatMap(key => bar[key]) : bar.widgets;
+    const vertical = ['left', 'right'].includes(bar.position);
+    for (const widget of Array.isArray(widgets) ? widgets : []) {
+      if ((widget?.id || widget) !== 'omarchy.clock') continue;
+      const format = String((vertical ? widget.vertical_format : widget.format) || 'HH:mm').replace(/'[^']*'?/g, '');
+      if (/h/i.test(format)) return /a/i.test(format) ? 'h:mm AP' : 'HH:mm';
+    }
+    return 'HH:mm';
+  }
+
+  // The same Sunday evening everywhere in the sample desktop, in the theme's Qt format.
+  function previewTime(format, day = false) {
+    if (!format || typeof format !== 'string') format = day ? 'MMMM d' : 'HH:mm';
+    const twelve = /a/i.test(format.replace(/'[^']*'?/g, ''));
+    const parts = {
+      d: 24, dd: 24, ddd: 'Sun', dddd: 'Sunday', M: 12, MM: 12, MMM: 'Dec', MMMM: 'December', yy: '23', yyyy: '2023',
+      H: 21, HH: 21, h: twelve ? 9 : 21, hh: twelve ? '09' : 21, m: 14, mm: 14, s: 0, ss: '00', A: 'PM', AP: 'PM', a: 'pm', ap: 'pm',
+    };
+    return format.replace(/'(?:[^']|'')*'|d{1,4}|M{1,4}|yyyy|yy|H{1,2}|h{1,2}|m{1,2}|s{1,2}|AP?|ap?/g,
+      part => part === "''" ? "'" : parts[part] ?? part.slice(1, -1).replaceAll("''", "'"));
+  }
+
+  // Only widgets with a choice of colors need a small copy of the wallpaper.
+  async function readShades(url) {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = 32 / Math.max(image.naturalWidth, image.naturalHeight);
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const ctx = new OffscreenCanvas(width, height).getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, width, height);
+    return ctx.getImageData(0, 0, width, height);
+  }
+
+  // Compare each ink with just the part behind this widget, as Util.standout does.
+  function standout(colors, { width, height, data }, box, area) {
+    const linear = n => n <= 10 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4;
+    const luminance = (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    const cell = Math.max(area.width / width, area.height / height);
+    if (!cell) return colors[0];
+    const cells = (start, size, length, count) => {
+      const edge = (start + (count * cell - length) / 2) / cell;
+      const first = Math.max(0, Math.min(count - 1, Math.floor(edge)));
+      return [first, Math.max(first + 1, Math.min(count, Math.ceil(edge + size / cell)))];
+    };
+    const [left, right] = cells(box.left - area.left, box.width, area.width, width);
+    const [top, bottom] = cells(box.top - area.top, box.height, area.height, height);
+    let sum = 0;
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+      const i = (y * width + x) * 4;
+      sum += luminance(data[i], data[i + 1], data[i + 2]);
+    }
+    const behind = sum / ((bottom - top) * (right - left)) + 0.05;
+    const contrast = hex => {
+      const [r, g, b, a = 255] = hex.match(/../g).map(channel => parseInt(channel, 16));
+      const ink = (luminance(r, g, b) + 0.05) * (a / 255) + behind * (1 - a / 255);
+      return Math.max(ink, behind) / Math.min(ink, behind);
+    };
+    return colors.reduce((best, next) => contrast(next) > contrast(best) ? next : best);
+  }
+
+  // Like Mark.qml, enlarge pixel art in whole steps and fit larger pictures
+  // in 960 by 600. The wordmark stands in for a missing or unfinished picture.
+  function drawMark(lock, src) {
+    const mark = lock.querySelector('.d-mark');
+    if (src === mark.dataset.src) return;
+    mark.dataset.src = src;
+    mark.replaceChildren();
+    mark.toggleAttribute('data-loading', !!src);
+    lock.style.removeProperty('--mark-height');
+    if (!src) return;
+    const image = new Image();
+    image.onerror = () => { if (mark.dataset.src === src) mark.removeAttribute('data-loading'); };
+    image.onload = () => {
+      if (mark.dataset.src !== src) return;
+      mark.removeAttribute('data-loading');
+      const { naturalWidth: w, naturalHeight: h } = image;
+      const pixelArt = w <= 320 && h <= 200;
+      const fit = Math.min(960 / w, 600 / h);
+      const scale = pixelArt ? Math.floor(fit) : Math.min(1, fit);
+      lock.style.setProperty('--mark-height', lockPx(h * scale));
+      if (pixelArt) image.style.imageRendering = 'pixelated';
+      mark.replaceChildren(image);
+    };
+    image.src = src;
+  }
+
+  // One 1920 by 1080 desktop, at whatever size the preview has.
+  const lockPx = n => `${n / 19.2}cqw`;
+  const lockFonts = new Map();
+  let fontId = 0;
+  function lockFont(src, fallback) {
+    if (!src) return fallback;
+    if (!lockFonts.has(src)) {
+      const face = new FontFace(`LockPreview${++fontId}`, `url("${src}")`);
+      document.fonts.add(face);
+      lockFonts.set(src, face);
+    }
+    return `${lockFonts.get(src).family}, ${fallback}`;
+  }
+
+  // Util.placed counts offsets inward from the named edge. Only the password
+  // field is kept on screen, with room below it for the fingerprint notice.
+  function place(el, { position, offset }, scale, field = false) {
+    const at = String(position);
+    const x = at.endsWith('left') ? 0 : at.endsWith('right') ? 1 : 0.5;
+    const y = at.startsWith('top') ? 0 : at.startsWith('bottom') ? 1 : 0.5;
+    const pos = (edge, index, extent) => Math.round(edge * extent + (Number(offset?.[index]) || 0) * scale * (edge === 1 ? -1 : 1));
+    if (field) {
+      el.style.left = lockPx(Math.max(0, Math.min(1920 - 381, pos(x, 0, 1920 - 381))));
+      el.style.top = lockPx(Math.max(0, Math.min(1080 - 67 - 64, pos(y, 1, 1080 - 67))));
+    } else {
+      el.style.left = lockPx(pos(x, 0, 1920));
+      el.style.top = lockPx(pos(y, 1, 1080));
+      el.style.translate = `${-x * 100}% ${-y * 100}%`;
+      el.style.textAlign = x === 0 ? 'left' : x === 1 ? 'right' : 'center';
+    }
+  }
+
+  function paintField(view, field, style, src) {
+    field.style.setProperty('--placeholder', style.placeholder ? cssColor(view, style.placeholder) : '');
+    const { frame_size: size = 12, frame_slice: slice = 12, frame_repeat: repeat = 12 } = style;
+    const side = slice * 2 + Number(repeat);
+    const frame = src && size >= 1 && size <= 16 && slice > 0 && repeat > 0 && Math.floor(side * size * 2 / slice) <= 1024;
+    field.classList.toggle('pictured', !!frame);
+    field.style.setProperty('--rim', frame ? lockPx(size) : '');
+    field.style.setProperty('--picture', frame ? `url("${src}") ${100 * slice / side}% round` : '');
+    const bevel = String(style.border_active).match(/^bevel\(([^()]+)\)$/)?.[1].split(/\s+/).map(value => colorHex(view, value));
+    const rings = [];
+    if (!frame && [2, 4].includes(bevel?.length) && bevel.every(Boolean)) {
+      for (let i = 0; i < bevel.length / 2; i++) {
+        const w = lockPx(i + 1);
+        rings.push(`inset ${w} ${w} #${bevel[i]}`, `inset -${w} -${w} #${bevel.at(-1 - i)}`);
+      }
+    }
+    field.classList.toggle('bevel', !!rings.length);
+    field.style.setProperty('--bevel', rings.join(', '));
+  }
+
+  function drawWidgets(view, lock, widgets, time, scale, wallpaper, assets) {
+    const layer = lock.querySelector('.d-widgets');
+    layer.replaceChildren();
+    if (!Array.isArray(widgets) || widgets.length > 64) return;
+    let shades;
+    widgets.forEach((entry, i) => {
+      const widget = typeof entry === 'string' ? { id: entry } : entry;
+      const id = widget?.id;
+      if (!['clock', 'date', 'picture'].includes(id)) return;
+      const fallback = id === 'clock' ? 96 : id === 'picture' ? 200 : 24;
+      const size = lockPx(Math.round(scale * (widget.size >= 8 && widget.size <= 800 ? widget.size : fallback)));
+      const el = document.createElement(id === 'picture' ? 'img' : 'div');
+      place(el, widget, scale);
+      if (id === 'picture') {
+        if (!assets[i]) return;
+        el.onerror = () => el.remove();
+        el.src = assets[i];
+        el.alt = '';
+        el.style.height = size;
+      } else {
+        el.textContent = previewTime(widget.format || (id === 'clock' ? time : ''), id === 'date');
+        el.style.fontSize = size;
+        el.style.fontFamily = lockFont(assets[i], 'var(--lock-font)');
+        const colors = [widget.color].flat().slice(0, 8).map(ink => colorHex(view, ink)).filter(Boolean);
+        if (colors.length) el.style.color = '#' + colors[0];
+        if (wallpaper && colors.length > 1) {
+          shades ??= readShades(wallpaper).catch(() => null);
+          Promise.all([shades, document.fonts.ready]).then(([sample]) => {
+            if (sample && el.isConnected) el.style.color = '#' + standout(colors, sample, el.getBoundingClientRect(), lock.getBoundingClientRect());
+          });
+        }
+      }
+      layer.append(el);
+    });
+  }
+
+  let lockKey = '';
+  function paintLock(view, layout, wallpaper) {
+    const { lock: spec = {}, shell = {}, bar } = view.settings;
+    const { font = {}, spacing = {}, lock: style = {} } = shell;
+    const assets = findTheme(activeItem).lockAssets[shownMode] || {};
+    const key = JSON.stringify([spec, style, font, spacing, bar, assets, view.palette, wallpaper]);
+    if (lockKey === key) return;
+    lockKey = key;
+    const lock = $('desk').querySelector('.d-lock');
+    lock.dataset.layout = layout;
+    lock.toggleAttribute('data-blank', !wallpaper);
+    lock.toggleAttribute('data-blur', spec.blur !== false);
+    const time = lockTime(bar);
+    lock.querySelector('.d-lock-clock div').textContent = previewTime(time);
+    drawMark(lock, assets.mark || '');
+
+    const sources = new Set(Object.values(assets));
+    for (const [src, face] of lockFonts) {
+      if (sources.has(src)) continue;
+      document.fonts.delete(face);
+      lockFonts.delete(src);
+    }
+    const family = typeof font.family === 'string' && /^[\p{L}\d][\p{L}\d ._+-]{0,99}$/u.test(font.family) ? `"${font.family}", var(--font)` : 'var(--font)';
+    lock.style.setProperty('--lock-font', lockFont(assets.font, family));
+    const base = Number(font.base_size) || 12;
+    const scale = (Number(spacing.scale) || 1) * (spacing.scale_with_font === false ? 1 : base / 12);
+    const heading = Number(font.heading) || Math.round(base * 1.333);
+    lock.style.setProperty('--field-size', lockPx(Math.round(heading * 1.125)));
+
+    const field = lock.querySelector('.d-field');
+    place(field, layout === 'theme' ? spec : {}, scale, true);
+    if (layout === 'splash') field.style.top = '';
+    paintField(view, field, style, assets.frame);
+    drawWidgets(view, lock, layout === 'theme' && spec.widgets, time, scale, wallpaper, assets);
+  }
+
+  let previewWallpaper = '';
+  function renderLock() {
+    const view = findTheme(activeItem)?.modes[shownMode];
+    if (!view) return;
+    const layout = lockLayout(view.settings.lock, view.settings.shell?.lock);
+    const current = $('desk').dataset.shows;
+    // The desktop cycles through the buttons in order. Only offer Lock
+    // after Wallpaper when this mode has a lock screen of its own.
+    const button = $('shows').querySelector('[data-shows="lock"]');
+    if (layout && !button) {
+      $('shows').querySelector('[data-shows="wallpaper"]').insertAdjacentHTML('afterend',
+        '<button data-shows="lock" title="Preview the lock screen">Lock</button>');
+    } else if (!layout) {
+      button?.remove();
+      if (current === 'lock') return show('windows');
+    }
+    if (layout && (current === 'lock' || current === 'wallpaper')) paintLock(view, layout, previewWallpaper);
+    else lockKey = '';
+  }
 
   function renderSwatches({ settings: { colors = {} } }) {
     const keys = Object.keys(colors).filter(key => /^[a-z0-9_]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key]));
@@ -581,9 +868,11 @@
     const images = shownWallpaper?.picked ? view.wallpapers : view.candidates;
     const shown = images.find(i => i.name === shownWallpaper?.name) || view.wallpapers[0];
     const picked = view.wallpapers.includes(shown);
-    const url = shown ? `url("${wallpaperUrl(shown, picked)}")` : '';
+    previewWallpaper = shown ? wallpaperUrl(shown, picked) : '';
+    const url = previewWallpaper ? `url("${previewWallpaper}")` : '';
     if ($('desk').style.backgroundImage !== url) $('desk').style.backgroundImage = url;
     paintBar(view, shown, picked);
+    renderLock();
     const draw = (images, picked) => images.map((image, i) => `
       <div class="wall${image === shown ? ' on' : ''}" data-name="${esc(image.name)}">
         <img src="${esc(wallpaperUrl(image, picked, true))}" alt="${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
@@ -624,7 +913,7 @@
     ['Terminals', (_theme, has) => has('terminal'), 'see-through terminals'],
     ['Menu', (_theme, has) => has('shell.menu'), 'a look of its own for the menu'],
     ['Panels and notifications', (_theme, has) => has('shell.popups') || has('shell.notifications'), 'a look of its own for panels, notifications and tooltips'],
-    ['Lock screen', (_theme, has) => has('shell.lock') || has('shell.polkit'), 'a look of its own for the lock screen and password prompt'],
+    ['Lock screen', (_theme, has) => lockLayout(has('lock'), has('shell.lock')) || has('shell.polkit'), 'a look of its own for the lock screen and password prompt'],
     ['Bar', (_theme, has) => has('bar'), 'a bar arranged to suit it'],
     ['Desktop icons', (_theme, has) => has('desktop'), 'icons on the desktop'],
     ['Cursors', (theme, has) => theme.cursors || has('cursors'), 'a mouse cursor set'],
@@ -778,6 +1067,7 @@
   });
   function show(what) {
     $('desk').dataset.shows = what;
+    renderLock();
     for (const button of $('shows').children) button.classList.toggle('active', button.dataset.shows === what);
   }
   $('shows').addEventListener('click', e => { if (e.target.dataset.shows) show(e.target.dataset.shows); });
@@ -792,6 +1082,7 @@
     const name = wall.dataset.name;
     if (!action) {
       shownWallpaper = { name, picked: wall.parentElement === $('wallpapers') };
+      if ($('desk').matches('[data-shows="lock"]:has(.d-lock[data-layout="splash"])')) show('wallpaper');
       update();
       return;
     }
