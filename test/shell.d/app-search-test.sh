@@ -72,6 +72,10 @@ assert(
 const acronymMatches = search.sortedEntries(entries, 'gc').map(row => search.entryName(row.entry))
 assertEqual(acronymMatches[0], 'Google Contacts', 'short acronym matching still works')
 
+const editor = { name: 'Текстовый редактор', id: 'org.gnome.TextEditor.desktop' }
+assertEqual(search.sortedEntries([editor], 'ТР').length, 1, 'localized names match Cyrillic initials')
+assertEqual(search.entryAcronym({ name: 'Büro Suite' }), 'bs', 'a letter inside a word does not add an initial')
+
 const directMatches = search.sortedEntries(entries, 'obs').map(row => search.entryName(row.entry))
 assertEqual(directMatches[0], 'OBS Studio', 'direct app-name matching still works')
 JS
