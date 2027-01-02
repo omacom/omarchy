@@ -90,7 +90,8 @@ function streamLabelKey(label) {
   key = key.replace(/^pipewire alsa \[/, "")
   key = key.replace(/\]$/, "")
   key = key.replace(/^alsa playback \[/, "")
-  key = key.replace(/[^a-z0-9]+/g, "")
+  // Keep non-ASCII letters so unrelated names like "Радио 1" and "Музыка 1" don't both become "1".
+  key = key.replace(/(?:\s|[^a-z0-9\u0080-\uffff])+/g, " ").trim()
   return key
 }
 
@@ -113,17 +114,35 @@ function playerAppLabel(player) {
 }
 
 function playerHasPlaybackStream(player, playbackStreams) {
-  var playerKey = streamLabelKey(playerAppLabel(player))
-  if (!playerKey) return false
+  var app = streamLabelKey(playerAppLabel(player))
+  var identity = streamLabelKey(player && player.identity)
+  if (!app && !identity) return false
+
+  // Keep qualified names like "Chromium Browser" and "org.mozilla.firefox"
+  // related without treating mpv as a stream belonging to mpvnet.
+  function containsName(label, key) {
+    var compact = key.replace(/ /g, "")
+    var words = label.split(" ")
+    for (var i = 0; i < words.length; i++) {
+      var candidate = ""
+      for (var j = i; j < words.length && candidate.length < compact.length; j++) {
+        candidate += words[j]
+        if (candidate === compact) return true
+      }
+    }
+    return false
+  }
+
+  function matches(label, key) {
+    return label && key && (containsName(label, key) || containsName(key, label))
+  }
 
   var streams = Array.isArray(playbackStreams) ? playbackStreams : []
   for (var i = 0; i < streams.length; i++) {
-    var streamKey = streamLabelKey(rawStreamLabel(streams[i]))
-    if (!streamKey) continue
-    if (streamKey === playerKey
-        || streamKey.indexOf(playerKey) !== -1
-        || playerKey.indexOf(streamKey) !== -1)
-      return true
+    var id = nodeProps(streams[i])["application.id"]
+    if (id && id === player.desktopEntry) return true
+    var label = streamLabelKey(rawStreamLabel(streams[i]))
+    if (matches(label, app) || (identity !== app && matches(label, identity))) return true
   }
 
   return false

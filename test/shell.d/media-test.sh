@@ -7,6 +7,21 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const media = requireFromRoot('shell/plugins/services/media/MediaModel.js')
 
+const hasStream = (player, name, props = {}) =>
+  media.playerHasPlaybackStream(player, [{ ready: true, properties: { 'application.name': name, ...props } }])
+assert(hasStream({ identity: '音乐' }, '音乐'), 'media matches player names written in Chinese')
+assert(hasStream({ identity: 'Радио 1' }, 'PipeWire ALSA [радио\u00a01]'), 'media treats nonbreaking spaces as word boundaries')
+assert(!hasStream({ identity: 'Радио 1' }, 'Музыка 1'), 'media distinguishes player names that share only a number')
+assert(!hasStream({ identity: 'mpv' }, 'mpvnet'), 'media ignores embedded fragments of other app names')
+assert(hasStream({ desktopEntry: 'org.gnome.Showtime', identity: 'Videos' }, 'Videos'), 'media also checks the player identity')
+assert(hasStream({ desktopEntry: 'org.example.Radio' }, 'Web Runtime', { 'application.id': 'org.example.Radio' }), 'media recognizes an application ID behind a runtime label')
+assert(hasStream({ identity: 'Chromium' }, 'PipeWire ALSA [Chromium Browser]'), 'media still recognizes a wrapped browser name')
+
+assert(hasStream({ identity: 'YouTube Music' }, 'YouTubeMusic'), 'media keeps compact app labels recognizable')
+
+assert(hasStream({ identity: 'YouTube Music' }, 'org.example.YouTubeMusic'), 'media matches compact names in qualified IDs')
+assert(!hasStream({ identity: 'mpv' }, 'org.example.mpvnet'), 'media ignores partial names in qualified IDs')
+
 const track = { trackTitle: 'Song', trackArtist: 'Artist', trackArtUrl: 'file:///cover.jpg', isPlaying: true }
 const skip = { message: media.osdMessage(track, ''), wasPlaying: true }
 assert(media.skipLanded(skip, { ...track, trackTitle: 'Next song' }), 'media shows the track a skip lands on')
