@@ -87,7 +87,7 @@ case $command in
         [[ -f $CALL_LOG.fade ]] || exit 2
       fi
     fi
-    if [[ $1 == "poweroff" && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    if [[ $1 == "poweroff" && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} && ! -f $XDG_RUNTIME_DIR/omarchy-cloud-headless ]]; then
       [[ -f $CALL_LOG.inhibited ]] || exit 2
     fi
     touch "$CALL_LOG.poweroff"
@@ -296,6 +296,7 @@ fi
 grep -q '^omarchy-shell -q shell hideShutdownCover$' "$CALL_LOG" || fail "rejected exit hides the shutdown cover when shown"
 pass "firmware reboot checks support before closing applications"
 
+require_command script
 for action in reboot shutdown; do
   run_power_command "$action" || fail "$action schedules worker for sudo fallback"
   : >"$call_log"
@@ -326,14 +327,19 @@ for action in reboot shutdown; do
   grep -qx "sudo -n $expected_cmd" "$CALL_LOG" || fail "headless non-TTY $action retries via sudo -n" "$(<"$CALL_LOG")"
   grep -qx 'omarchy-state clear re\*-required' "$CALL_LOG" || fail "successful headless $action clears reboot-required state"
 
-  if command -v script >/dev/null 2>&1; then
-    : >"$call_log"
-    if ! HYPRLAND_INSTANCE_SIGNATURE="" FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true EXPECT_INTERACTIVE_SUDO=true \
-      script -qec "$ROOT/bin/omarchy-system $action" /dev/null >/dev/null; then
-      fail "interactive SSH $action falls back to interactive sudo"
-    fi
-    ! grep -q '^systemd-run ' "$CALL_LOG" || fail "interactive SSH $action runs directly without systemd-run"
-    grep -qx "sudo $expected_cmd" "$CALL_LOG" || fail "interactive SSH $action retries via interactive sudo" "$(<"$CALL_LOG")"
+  : >"$call_log"
+  if ! HYPRLAND_INSTANCE_SIGNATURE="" FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true EXPECT_INTERACTIVE_SUDO=true \
+    script -qec "$ROOT/bin/omarchy-system $action" /dev/null >/dev/null; then
+    fail "interactive SSH $action falls back to interactive sudo"
   fi
+  ! grep -q '^systemd-run ' "$CALL_LOG" || fail "interactive SSH $action runs directly without systemd-run"
+  grep -qx "sudo $expected_cmd" "$CALL_LOG" || fail "interactive SSH $action retries via interactive sudo" "$(<"$CALL_LOG")"
   pass "outside Hyprland, $action runs directly and uses interactive sudo on a TTY"
 done
+
+run_power_command shutdown || fail "Cloud shutdown schedules its worker"
+touch "$test_tmp/omarchy-cloud-headless"
+XDG_RUNTIME_DIR="$test_tmp" FAIL_INHIBIT=true FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true bash "$CALL_LOG.worker" </dev/null ||
+  fail "headless Cloud shutdown reaches poweroff without a local seat"
+grep -qx 'sudo -n systemctl poweroff --no-wall' "$CALL_LOG" || fail "Cloud shutdown retries poweroff through sudo"
+pass "headless Cloud shutdown reaches sudo even when logind denies lid inhibition"

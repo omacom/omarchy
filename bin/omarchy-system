@@ -98,15 +98,11 @@ can_reboot_to_firmware() {
 run_command() {
   "${command[@]}" && return 0
   local status=$?
-  # Headless/SSH sessions have no active console seat, so polkit rejects
-  # unprivileged logind power actions; fall back to sudo (interactive when a
-  # terminal is attached, non-interactive otherwise).
+  # Polkit can refuse power actions without a local seat. Only prompt on a terminal.
   if [[ ${command[0]} == "systemctl" ]] && command -v sudo >/dev/null 2>&1; then
-    if [[ -t 0 ]]; then
-      sudo "${command[@]}" && return 0
-    else
-      sudo -n "${command[@]}" && return 0
-    fi
+    local sudo_command=(sudo)
+    [[ -t 0 ]] || sudo_command+=(-n)
+    "${sudo_command[@]}" "${command[@]}" && return 0
   fi
   return "$status"
 }
@@ -168,8 +164,9 @@ exit_session() {
 if [[ ${2:-} == "--inhibited" ]]; then
   exit_session
 elif [[ ${2:-} == "--execute" ]]; then
-  if [[ $action == "shutdown" ]]; then
-    # Block lid handling explicitly: it ignores high-level sleep inhibitors.
+  # Lid handling ignores high-level sleep inhibitors. A headless Cloud session
+  # has no local seat, so logind denies the lid inhibitor before poweroff.
+  if [[ $action == "shutdown" && ! -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-cloud-headless ]]; then
     systemd-inhibit --what=sleep:idle:handle-lid-switch \
       --who=Omarchy --why="Shutdown in progress" --mode=block \
       "$0" "$action" --inhibited
