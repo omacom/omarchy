@@ -32,6 +32,8 @@ Item {
 
   // Live daemon status from read-only status.sock
   property bool connected: false
+  property bool wantStatusConnection: false
+  readonly property var reconnectDelays: [1500, 2500, 4000, 6000]
   property string version: ""
   property bool pinSet: false
   property int pinRetries: 8
@@ -95,6 +97,14 @@ Item {
     recoveryCode = ""
     confirmSuffix = ""
     recoveryCopied = false
+    copyProc.secret = ""
+  }
+
+  function copyRecoveryCode() {
+    if (recoveryCode === "" || copyProc.running) return
+    copyProc.secret = recoveryCode
+    copyProc.stdinEnabled = true
+    copyProc.running = true
   }
 
   function clearManageList() {
@@ -142,10 +152,27 @@ Item {
   }
 
   function connectStatusIfPresent() {
+    wantStatusConnection = true
     reconnectAttempts = 0
+    reconnectTimer.stop()
     if (!statusSock.connected) {
       statusSock.connected = true
     }
+  }
+
+  function disconnectStatus() {
+    wantStatusConnection = false
+    reconnectAttempts = 0
+    reconnectTimer.stop()
+    statusSock.connected = false
+  }
+
+  function scheduleReconnect() {
+    if (!wantStatusConnection || statusSock.connected || reconnectTimer.running) return
+    if (reconnectAttempts >= reconnectDelays.length) return
+    reconnectTimer.interval = reconnectDelays[reconnectAttempts]
+    reconnectAttempts += 1
+    reconnectTimer.restart()
   }
 
   function handleStatusLine(line) {
@@ -234,7 +261,6 @@ Item {
     authPhase = "auth"
     busy = false
     panelOpen = true
-    connectStatusIfPresent()
     broker.running = true
   }
 
@@ -291,7 +317,7 @@ Item {
       } else if (ev.cmd === "set-keys" || ev.cmd === "enable" || ev.cmd === "reset") {
         view = "home"
       } else if (ev.cmd === "disable") {
-        statusSock.connected = false
+        disconnectStatus()
         clearManageList()
         view = "home"
       }
@@ -433,8 +459,11 @@ Item {
     path: root.unitFilePath
     watchChanges: true
     printErrors: false
-    onFileChanged: root.connectStatusIfPresent()
     onLoaded: root.connectStatusIfPresent()
+    onLoadFailed: {
+      if (!root.panelOpen) root.disconnectStatus()
+    }
+    onFileChanged: reload()
   }
 
   Socket {
@@ -453,22 +482,41 @@ Item {
         root.prompt = null
         root.outcome = ""
         root.outcomePrompt = null
+        root.scheduleReconnect()
       }
     }
-    onError: {
-      if (root.connected && root.reconnectAttempts < 4) {
-        root.reconnectAttempts += 1
-        reconnectTimer.restart()
-      }
-    }
+    onError: root.scheduleReconnect()
   }
 
-  // Bounded reconnect ONLY if an already-open daemon socket drops (e.g. keys set restart).
+  // Bounded stepped reconnect (~14s total, spanning RestartSec=5) only while enabled.
   Timer {
     id: reconnectTimer
     interval: 1500
     repeat: false
-    onTriggered: statusSock.connected = true
+    onTriggered: {
+      if (root.wantStatusConnection && !statusSock.connected) {
+        statusSock.connected = true
+      }
+    }
+  }
+
+  // Mark recovery code sensitive so clipboard history ignores it, and pass via stdin (no argv exposure).
+  Process {
+    id: copyProc
+    property string secret: ""
+    stdinEnabled: false
+    command: ["bash", "-c", "exec wl-copy --sensitive >/dev/null 2>&1"]
+    onStarted: {
+      write(secret)
+      secret = ""
+      stdinEnabled = false
+    }
+    onExited: function(exitCode) {
+      secret = ""
+      if (exitCode === 0 && root.view === "protect" && root.recoveryCode !== "") {
+        root.recoveryCopied = true
+      }
+    }
   }
 
   Timer {
@@ -1199,10 +1247,7 @@ Item {
                     id: copyCodeBtn
                     text: root.recoveryCopied ? Commons.I18n.t("passkeys.copied") : Commons.I18n.t("common.copy")
                     bordered: true
-                    onClicked: {
-                      Quickshell.clipboardText = root.recoveryCode
-                      root.recoveryCopied = true
-                    }
+                    onClicked: root.copyRecoveryCode()
                   }
                 }
               }

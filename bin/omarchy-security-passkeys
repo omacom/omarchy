@@ -253,8 +253,35 @@ seed_config_user() {
   fi
 
   existing=$(<"$CONF_FILE")
-  local line token have_uid=0 new_val
-  local -a tokens=()
+  local line token new_val="" merged_str=""
+  local -a tokens=() merged_uids=()
+  while IFS= read -r line || [[ -n $line ]]; do
+    body=${line%%#*}
+    if [[ $body == *=* ]]; then
+      key=${body%%=*}
+      key=${key#"${key%%[![:space:]]*}"}
+      key=${key%"${key##*[![:space:]]}"}
+      if [[ $key == "users" ]]; then
+        val=${body#*=}
+        IFS=', ' read -ra tokens <<<"$val"
+        for token in "${tokens[@]}"; do
+          [[ -n $token ]] || continue
+          if [[ " $merged_str " != *" $token "* ]]; then
+            merged_uids+=("$token")
+            merged_str+="${merged_str:+ }${token}"
+          fi
+        done
+      fi
+    fi
+  done <<<"$existing"
+
+  if [[ " $merged_str " != *" $uid "* ]]; then
+    merged_uids+=("$uid")
+  fi
+  for token in "${merged_uids[@]}"; do
+    new_val+="${new_val:+, }${token}"
+  done
+
   while IFS= read -r line || [[ -n $line ]]; do
     body=${line%%#*}
     if [[ $body == *=* ]]; then
@@ -263,20 +290,6 @@ seed_config_user() {
       key=${key%"${key##*[![:space:]]}"}
       if [[ $key == "users" ]]; then
         if (( ! found_users )); then
-          val=${body#*=}
-          IFS=', ' read -ra tokens <<<"$val"
-          new_val=""
-          have_uid=0
-          for token in "${tokens[@]}"; do
-            [[ -n $token ]] || continue
-            if [[ $token == "$uid" ]]; then
-              have_uid=1
-            fi
-            new_val+="${new_val:+, }${token}"
-          done
-          if (( ! have_uid )); then
-            new_val+="${new_val:+, }${uid}"
-          fi
           lines+=("users = ${new_val}")
           found_users=1
         fi
@@ -287,7 +300,7 @@ seed_config_user() {
   done <<<"$existing"
 
   if (( ! found_users )); then
-    lines=("users = ${uid}" "${lines[@]}")
+    lines=("users = ${new_val}" "${lines[@]}")
   fi
 
   local out=""
@@ -306,32 +319,67 @@ enable_passkeys() {
   local uid
   uid=$(target_uid) || return 1
 
+  rollback_enable() {
+    disable_passkeys 0 0 >/dev/null 2>&1 || true
+  }
+
   atomic_install_template "default/modules-load.d/omarchy-passkeys.conf" "$MODULES_DIR/omarchy-passkeys.conf" 0644 || return 1
   local uhid_dev
   uhid_dev=$(sys_path "/dev/uhid")
   if [[ ! -e $uhid_dev ]]; then
     if ! modprobe uhid; then
       echo "Could not load uhid kernel module." >&2
+      rollback_enable
       return 1
     fi
   fi
 
-  atomic_install_template "default/sysusers.d/omarchy-passkeys.conf" "$SYSUSERS_DIR/omarchy-passkeys.conf" 0644 || return 1
+  atomic_install_template "default/sysusers.d/omarchy-passkeys.conf" "$SYSUSERS_DIR/omarchy-passkeys.conf" 0644 || {
+    rollback_enable
+    return 1
+  }
   if [[ -n $TEST_ROOT ]]; then
-    systemd-sysusers --root="$TEST_ROOT" "$SYSUSERS_DIR/omarchy-passkeys.conf" || return 1
+    systemd-sysusers --root="$TEST_ROOT" "$SYSUSERS_DIR/omarchy-passkeys.conf" || {
+      rollback_enable
+      return 1
+    }
   else
-    systemd-sysusers "$SYSUSERS_DIR/omarchy-passkeys.conf" || return 1
+    systemd-sysusers "$SYSUSERS_DIR/omarchy-passkeys.conf" || {
+      rollback_enable
+      return 1
+    }
   fi
 
-  atomic_install_template "default/systemd/system/omarchy-passkeys-presence.socket" "$SYSTEMD_DIR/omarchy-passkeys-presence.socket" 0644 || return 1
-  atomic_install_template "default/systemd/system/omarchy-passkeys-presence.service" "$SYSTEMD_DIR/omarchy-passkeys-presence.service" 0644 || return 1
-  atomic_install_template "default/systemd/system/omarchy-passkeysd.service" "$SYSTEMD_DIR/omarchy-passkeysd.service" 0644 || return 1
+  atomic_install_template "default/systemd/system/omarchy-passkeys-presence.socket" "$SYSTEMD_DIR/omarchy-passkeys-presence.socket" 0644 || {
+    rollback_enable
+    return 1
+  }
+  atomic_install_template "default/systemd/system/omarchy-passkeys-presence.service" "$SYSTEMD_DIR/omarchy-passkeys-presence.service" 0644 || {
+    rollback_enable
+    return 1
+  }
+  atomic_install_template "default/systemd/system/omarchy-passkeysd.service" "$SYSTEMD_DIR/omarchy-passkeysd.service" 0644 || {
+    rollback_enable
+    return 1
+  }
 
-  seed_config_user "$uid" || return 1
+  seed_config_user "$uid" || {
+    rollback_enable
+    return 1
+  }
 
-  systemctl daemon-reload || return 1
-  systemctl enable --now omarchy-passkeys-presence.socket || return 1
-  systemctl enable --now omarchy-passkeysd.service || return 1
+  systemctl daemon-reload || {
+    rollback_enable
+    return 1
+  }
+  systemctl enable --now omarchy-passkeys-presence.socket || {
+    rollback_enable
+    return 1
+  }
+  systemctl enable --now omarchy-passkeysd.service || {
+    rollback_enable
+    return 1
+  }
   return 0
 }
 
@@ -443,7 +491,7 @@ run_terminal() {
 
   local status_json="" pin_set="false" pin="" again=""
   if status_json=$(run_core status --json 2>/dev/null); then
-    pin_set=$(jq -r '.authenticator.pinSet // false' <<<"$status_json" 2>/dev/null || printf 'false')
+    pin_set=$(jq -r 'if has("authenticator") then (.authenticator.pinSet // false) else (.state.pinSet // false) end' <<<"$status_json" 2>/dev/null || printf 'false')
   fi
   if [[ $pin_set != "true" ]]; then
     echo ""
@@ -463,12 +511,12 @@ run_terminal() {
       fi
       again=""
       if [[ -z $TEST_ROOT ]] && (( EUID != 0 )); then
-        if sudo "$(find_core_bin)" pin set --pin-fd 3 3< <(printf '%s\n' "$pin"); then
+        if printf '%s\n' "$pin" | sudo "$(find_core_bin)" pin set --pin-fd 0; then
           pin=""
           break
         fi
       else
-        if run_core pin set --pin-fd 3 3< <(printf '%s\n' "$pin"); then
+        if printf '%s\n' "$pin" | run_core pin set --pin-fd 0; then
           pin=""
           break
         fi
