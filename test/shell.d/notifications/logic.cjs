@@ -76,6 +76,53 @@ for (const body of ['<img src="file:///etc/passwd">', '<svg><image href="https:/
 // A bare URL is a link even beside formatting, but never inside the sender's own anchor.
 assert.equal(M.render('<b>Standup</b> https://example.com/x'), '<b>Standup</b> <a href="https://example.com/x">https://example.com/x</a>')
 assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>'), '<a href="https://example.com/">https://example.com/</a>')
+// Anchors and bare URLs with query ampersands or single quotes keep literal '&'
+// in href (Qt Text.StyledText does not decode entities in href) and strip cleanly in previews.
+assert.equal(
+  M.render('<a href="https://example.com/search?a=1&b=2">View</a>'),
+  '<a href="https://example.com/search?a=1&b=2">View</a>',
+)
+assert.equal(M.oneLine('<a href="https://example.com/search?a=1&b=2">View</a>'), 'View')
+assert.equal(
+  M.render("<a href='https://example.com/search?a=1&b=2' title='A & B'>Link</a>"),
+  '<a href="https://example.com/search?a=1&b=2">Link</a>',
+)
+assert.equal(M.oneLine("<a href='https://example.com/'>Link</a>"), 'Link')
+assert.equal(
+  M.render('<a href="https://user@example.com/search?a=1&b=2">Blocked</a>'),
+  'Blocked',
+)
+assert.equal(
+  M.render('See https://example.com/search?a=1&b=2'),
+  'See <a href="https://example.com/search?a=1&b=2">https://example.com/search?a=1&amp;b=2</a>',
+)
+assert.equal(D.scan('Inbox', '<a href="https://example.com/?x=1&amp;y=2">Read</a>').link, 'https://example.com/?x=1&y=2')
+assert.equal(D.scan('', 'HTTP://127.0.0.1/admin').link, '')
+// Keep the sentence outside the link and the URL's own brackets inside it.
+assert.equal(M.render('<https://example.com/docs>'), '&lt;<a href="https://example.com/docs">https://example.com/docs</a>&gt;')
+assert.equal(
+  M.render('Link <https://example.com/a?x=1&y=2>'),
+  'Link &lt;<a href="https://example.com/a?x=1&y=2">https://example.com/a?x=1&amp;y=2</a>&gt;',
+)
+{
+  const url = 'https://example.com/search?q=hello!'
+  const link = '<a href="' + url + '">' + url + '</a>'
+  assert.equal(D.scan('Inbox', url).link, url)
+  assert.equal(D.scan('', '<a href="' + url + '">Read</a>').link, url)
+  assert.equal(D.scan('', 'See <' + url + '>.').link, url)
+  assert.equal(M.render(url), link)
+  assert.equal(M.render('See "' + url + '".'), 'See "' + link + '".')
+  assert.equal(M.render('See <' + url + '>.'), 'See &lt;' + link + '&gt;.')
+  assert.equal(M.render('See ' + url), 'See <a href="https://example.com/search?q=hello">https://example.com/search?q=hello</a>!')
+}
+for (const path of ['docs', 'Mercury_(planet)', 'a[1]', 'a{b}', 'search?q=(hello!)']) {
+  const url = 'https://example.com/' + path
+  const body = 'See (Https://Example.COM/' + path + ').'
+  assert.equal(D.scan('', body).link, url)
+  assert.equal(M.render(body), 'See (<a href="' + url + '">Https://Example.COM/' + path + '</a>).')
+  assert.equal(M.render('See (' + url + ').'), 'See (<a href="' + url + '">' + url + '</a>).')
+}
+assert.equal(M.render('https://example.com/?q=1&'), '<a href="https://example.com/?q=1&">https://example.com/?q=1&amp;</a>')
 
 { // Escaped sender markup must not leak into collapsed or restored previews.
   const body = 'Thread in #support: &lt;b&gt;Sam&lt;/b&gt;&lt;br/&gt;the preview is readable &amp; compact'
@@ -133,6 +180,10 @@ for (let i = 0; i < 1000; i++) {
   const real = id('Google Chrome', '<a href="https://app.slack.com/">app.slack.com</a>Dominic: hi')
   assert.equal(real.groupKey, 'web:app.slack.com')
   assert.equal(real.source, 'app.slack.com')
+  const quoted = id('Chromium', "<a href='Https://chat.example/'>chat.example</a>Read https://example.com/Topic")
+  assert.equal(quoted.groupKey, 'web:chat.example')
+  assert.equal(quoted.body, 'Read https://example.com/Topic')
+  assert.equal(quoted.link, 'https://example.com/Topic')
   assert.equal(id('Chromium', '<a href="https://evil.example/">bank.example</a>hi').source, 'evil.example', 'the href is the origin')
   assert.equal(id('Brave Origin', '<a href="https://app.basecamp.com/">app.basecamp.com</a>\n\nKendall: hi').groupKey, 'web:app.basecamp.com')
   // A restored row cannot claim a site either unless it came from a browser.

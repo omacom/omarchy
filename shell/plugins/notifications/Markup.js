@@ -55,9 +55,12 @@ function unescapeAllowed(text) {
   out = out.replace(/&lt;br\s*\/?&gt;/gi, "<br/>")
   // Anchors keep only their href, and only when Security allows it: a click
   // goes straight to the desktop URL handler, and the sender writes the label.
+  // Qt Text.StyledText returns href values verbatim without decoding entities,
+  // so keep the validated URL literal inside href="...".
   // A refused link keeps its text and loses its click.
-  out = out.replace(/&lt;a\s+href=(?:&quot;|")([^"&]+)(?:&quot;|")[^&]*&gt;([\s\S]*?)&lt;\/a&gt;/gi,
-                    function (whole, href, label) {
+  out = out.replace(/&lt;a\s+href=(?:"((?:[^"&]|&amp;)+)"|'((?:[^'&]|&amp;)+)')(?:[^&<>]|&amp;)*&gt;([\s\S]*?)&lt;\/a&gt;/gi,
+                    function (whole, dqHref, sqHref, label) {
+                      var href = (dqHref !== undefined ? dqHref : sqHref).replace(/&amp;/g, "&")
                       var safe = Security.safeExternalUrl(href)
                       return safe ? '<a href="' + safe + '">' + label + '</a>' : label
                     })
@@ -70,24 +73,46 @@ function hostname(value) { return Security.canonicalHostname(value) }
 // labelling itself. Lift it out as the source.
 function liftSource(body) {
   var text = Security.bounded(body, Security.MAX_BODY)
-  var m = text.match(/^\s*<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*/i)
+  var m = text.match(/^\s*<a\s+href=(["'])([^"']+)\1[^>]*>([\s\S]*?)<\/a>\s*/i)
   if (!m) return { source: "", body: text }
   // The origin is the href's host, which must pass the URL policy; the label
   // is the sender's text and never stands in for it.
-  var host = Security.hostOf(m[1])
+  var host = Security.hostOf(m[2])
   if (!host) return { source: "", body: text }
   // Only when the label is that host or a bare domain; a real in-body link
   // stays where the sender put it.
-  var label = String(m[2]).trim()
+  var label = String(m[3]).trim()
   var looksLikeSource = label === host || /^[\w.-]+\.[a-z]{2,}$/i.test(label)
   if (!looksLikeSource) return { source: "", body: text }
   return { source: host, body: text.slice(m[0].length) }
 }
 
+// A closing bracket can belong to the path itself, as in /wiki/Mercury_(planet).
+function bareUrl(text) {
+  var pairs = { "(": ")", "[": "]", "{": "}" }
+  var closing = [], end = 0
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i]
+    if (pairs[ch]) closing.push(pairs[ch])
+    else if (ch === closing[closing.length - 1]) closing.pop()
+    else if (/[.,;:!?)\]}<>'"]/.test(ch)) continue
+    end = i + 1
+  }
+  return text.slice(0, end)
+}
+
 function linkify(escaped) {
-  return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
-    var safe = Security.safeHttpUrl(decodeEntities(url))
-    return safe ? '<a href="' + safe.replace(/&/g, '&amp;') + '">' + url + '</a>' : url
+  var whole = escaped.trim()
+  return escaped.replace(/https?:\/\/[^\s<]+/gi, function(raw, offset) {
+    // Undo escapeAll once so punctuation never splits an entity such as &amp;.
+    var text = decodeOnce(raw)
+    // Only guess where prose ends when the message gives no explicit boundary.
+    var left = escaped[offset - 1]
+    var right = escaped.endsWith("&lt;", offset) ? ">" : left === '"' || left === "'" ? left : ""
+    var close = right ? text.indexOf(right) : -1
+    var url = close >= 0 ? text.slice(0, close) : raw === whole ? text : bareUrl(text)
+    var safe = Security.safeHttpUrl(url)
+    return safe ? '<a href="' + safe + '">' + escapeAll(url) + '</a>' + escapeAll(text.slice(url.length)) : raw
   })
 }
 
