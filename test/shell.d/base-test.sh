@@ -48,9 +48,6 @@ unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
 # into tests of agent accounts the same way.
 unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME OMARCHY_AGENT_CLAUDE_HOME OMARCHY_AGENT_CODEX_HOME OMARCHY_AGENT_GROK_HOME
 
-# Scrub ambient desktop-session identifiers so tests do not inherit the host
-# desktop's environment. Compositor and D-Bus session variables are scrubbed
-# below for non-compositor test files unless OMARCHY_TEST_USE_LIVE_COMPOSITOR=1.
 unset XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE SWAYSOCK I3SOCK
 
 pass() {
@@ -146,107 +143,16 @@ require_quickshell() {
   require_command jq
 }
 
-_omarchy_test_uses_compositor() {
-  local file="$1" line scan rest ch prev heredoc="" strip_tabs=0
-  local i len in_sq in_dq arith
-  local heredoc_re='^<<(-?)[[:space:]]*("([A-Za-z_][A-Za-z0-9_]*)"|'"'"'([A-Za-z_][A-Za-z0-9_]*)'"'"'|\\?([A-Za-z_][A-Za-z0-9_]*))([[:space:];|&<>()]|$)'
-  local comp_re='^(require_compositor|require_quickshell)([[:space:]]|$)'
-  local word_sep_re='^[[:space:];&|()]$'
-
-  [[ -r $file ]] || return 1
-  while IFS= read -r line || [[ -n $line ]]; do
-    if [[ -n $heredoc ]]; then
-      if (( strip_tabs )); then
-        while [[ $line == $'\t'* ]]; do
-          line=${line#$'\t'}
-        done
-      fi
-      [[ $line == "$heredoc" ]] && heredoc=""
-      continue
-    fi
-    if [[ $line =~ $comp_re ]]; then
-      return 0
-    fi
-    [[ $line == *"<<"* ]] || continue
-    scan=${line//<<</   }
-    [[ $scan == *"<<"* ]] || continue
-    len=${#scan}
-    in_sq=0
-    in_dq=0
-    arith=0
-    for (( i = 0; i < len; i++ )); do
-      ch=${scan:i:1}
-      if (( in_sq )); then
-        [[ $ch == "'" ]] && in_sq=0
-        continue
-      fi
-      if (( in_dq )); then
-        if [[ $ch == "\\" ]]; then
-          (( i++ ))
-          continue
-        fi
-        [[ $ch == '"' ]] && in_dq=0
-        continue
-      fi
-      if [[ $ch == "\\" ]]; then
-        (( i++ ))
-        continue
-      fi
-      if [[ $ch == "'" ]]; then
-        in_sq=1
-        continue
-      fi
-      if [[ $ch == '"' ]]; then
-        in_dq=1
-        continue
-      fi
-      if [[ $ch == "#" ]]; then
-        if (( i == 0 )); then
-          break
-        fi
-        prev=${scan:i-1:1}
-        [[ $prev =~ $word_sep_re ]] && break
-      fi
-      if [[ ${scan:i:2} == "((" ]]; then
-        (( arith++ ))
-        (( i++ ))
-        continue
-      fi
-      if [[ ${scan:i:2} == "))" ]] && (( arith > 0 )); then
-        (( arith-- ))
-        (( i++ ))
-        continue
-      fi
-      if (( arith == 0 )) && [[ ${scan:i:2} == "<<" ]]; then
-        rest=${scan:i}
-        if [[ $rest =~ $heredoc_re ]]; then
-          strip_tabs=0
-          [[ ${BASH_REMATCH[1]} == "-" ]] && strip_tabs=1
-          heredoc=${BASH_REMATCH[3]:-${BASH_REMATCH[4]:-${BASH_REMATCH[5]}}}
-          break
-        fi
-      fi
-    done
-  done <"$file"
-  return 1
-}
-
-# A compositor test run directly from a desktop session starts over inside
-# test/headless's hidden nested Hyprland, as ./test/shell runs it, so it never
-# opens windows on the desktop someone is using. Non-compositor test files
-# scrub host compositor and D-Bus session variables so commands under test
-# never probe or talk to the active desktop, unless the caller opted into the
-# live compositor with OMARCHY_TEST_USE_LIVE_COMPOSITOR=1 (for disposable CI
-# VMs and optional live checks such as shell-ipc-test.sh); tests that need
-# fake values set them after sourcing base-test.sh.
-if [[ $0 == *-test.sh ]]; then
-  if _omarchy_test_uses_compositor "$0"; then
-    if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" ]] && compositor_reachable; then
-      exec "$ROOT/test/headless" bash "$0" "$@"
-    fi
-  elif [[ ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" ]]; then
+# Direct runs and the suite must agree on which tests need a display.
+# Disposable VMs can opt into the live session even for optional checks.
+if [[ $0 == *-test.sh && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" ]]; then
+  _omarchy_comp_test=$(awk -f "$ROOT/test/compositor-tests.awk" <"$0") || fail "classify $0"
+  if [[ -z $_omarchy_comp_test ]]; then
     unset DBUS_SESSION_BUS_ADDRESS HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY
+  elif [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" ]] && compositor_reachable; then
+    exec "$ROOT/test/headless" bash "$0" "$@"
   fi
+  unset _omarchy_comp_test
 fi
 
 QML_FIXTURE_TMP=""
