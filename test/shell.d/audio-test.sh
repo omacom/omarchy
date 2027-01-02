@@ -166,6 +166,11 @@ for (const name of ['Firefox', 'alsa_input.pci-0000_00_1f.3.analog-stereo', '', 
   assert(!nodes.platformHidesNode(name, hints, names), 'platform hints keep ' + name)
 assert(!nodes.platformHidesNode('dsp_capture.mic', none, names), 'no platform hints hide nothing')
 
+const boost = ['effect_input.apple_t2_mic_boost', 'effect_output.apple_t2_mic_boost']
+for (const name of boost)
+  assert(nodes.platformHidesNode(name, none, boost), 'the T2 microphone filter stays internal without platform hints ' + name)
+assert(!nodes.platformHidesNode('effect_input.apple_t2_mic_boost.extra', none, boost), 'other recording streams stay visible')
+
 // An untyped source's level is read from wpctl.
 assertDeepEqual(nodes.parseWpctlVolume('Volume: 0.50\n'), { volume: 0.5, muted: false }, 'audio reads a wpctl volume')
 assertDeepEqual(nodes.parseWpctlVolume('Volume: 1.00 [MUTED]'), { volume: 1, muted: true }, 'audio reads a muted wpctl volume')
