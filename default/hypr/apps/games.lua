@@ -57,6 +57,14 @@ end
 
 hl.on("window.active", follow_focus)
 
+-- steam.lua tags a native Steam game as it opens, when it already has focus.
+hl.on("window.update_rules", function(window)
+  local active = hl.get_active_window()
+  if window and active and window.address == active.address then
+    follow_focus(active)
+  end
+end)
+
 -- A reload applies the configured value again, even with a game focused.
 hl.on("config.reloaded", function()
   typing_setting, cursor_setting = nil, nil

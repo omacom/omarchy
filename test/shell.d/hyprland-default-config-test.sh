@@ -367,5 +367,16 @@ focus(game)
 assert(cursor_timeout == 5, "a user's own cursor timeout should be kept in a game")
 focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
+
+typing, cursor_timeout = true, 0
+local retagged = assert(handlers["window.update_rules"], "games.lua did not subscribe to window.update_rules")
+local opened = { address = "0x1", tags = {} }
+hl.get_active_window = function() return opened end
+focus(opened)
+opened.tags = { "game" }
+retagged({ address = "0x2", tags = { "game" } })
+assert(typing == true, "a game in the background should change nothing")
+retagged(opened)
+assert(typing == false and cursor_timeout > 0, "a window tagged as a game after it took focus is one")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
