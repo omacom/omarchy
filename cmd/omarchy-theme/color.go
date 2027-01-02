@@ -195,6 +195,27 @@ func parseHexRGB(hex6 string) (int, int, int) {
 	return r, g, b
 }
 
+// contrastRatio is WCAG's, from 1 for the same color to 21 for black on white.
+// It is 0 when either isn't a plain hex color.
+func contrastRatio(a, b string) float64 {
+	if !reHashHex6.MatchString(a) || !reHashHex6.MatchString(b) {
+		return 0
+	}
+	luminance := func(hex string) float64 {
+		linear := func(v int) float64 {
+			f := float64(v) / 255
+			if f <= 0.04045 {
+				return f / 12.92
+			}
+			return math.Pow((f+0.055)/1.055, 2.4)
+		}
+		r, g, b := parseHexRGB(hex)
+		return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
+	}
+	la, lb := luminance(a), luminance(b)
+	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+}
+
 func hexNibble(c byte) int {
 	switch {
 	case c >= '0' && c <= '9':
@@ -375,6 +396,16 @@ func resolveColors(c map[string]string, colorsDir string) {
 		alias(pair[0], pair[1])
 	}
 	alias("accent", "color4")
+	if c["selection_accent"] == "" {
+		c["selection_accent"] = c["accent"]
+		if best := contrastRatio(c["accent"], c["selection"]); best > 0 && best < 2 {
+			for _, key := range []string{"selection_foreground", "bright_foreground", "foreground", "background"} {
+				if ratio := contrastRatio(c[key], c["selection"]); ratio > best {
+					c["selection_accent"], best = c[key], ratio
+				}
+			}
+		}
+	}
 
 	for _, pair := range legacyPaletteAliases {
 		if c[pair[0]] != "" {

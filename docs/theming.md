@@ -366,7 +366,9 @@ should read from darkest to lightest; light themes should read from lightest to
 darkest. Terminal and editor cursors use `bright_foreground`; there is no
 separate cursor palette key. `selection` is the text-selection background stop
 in that ramp; Omarchy derives `selection_background = selection` and
-`selection_foreground = bright_foreground`. Use
+`selection_foreground = bright_foreground`. `selection_accent` is the accent for
+text on `selection`; where the accent can't be read there (a contrast below 2 to
+1), it is whichever of the theme's text and background colors reads best. Use
 `omarchy dev theme-preview [theme]` to inspect that ramp, including
 `dark_background`, `darker_background`, and a selected-text sample.
 

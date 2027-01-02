@@ -79,6 +79,21 @@ func TestResolveDispatch(t *testing.T) {
 	}
 }
 
+func TestSelectionAccentStaysReadable(t *testing.T) {
+	for _, tc := range []struct{ name, accent, selection, own, want string }{
+		{"an accent that reads on the selection", "#7aa2f7", "#292e42", "", "#7aa2f7"},
+		{"an accent that is the selection", "#faa968", "#faa968", "", "#05182e"},
+		{"a theme's own choice", "#faa968", "#faa968", "#fbb979", "#fbb979"},
+		{"an accent that isn't a plain color", "rgba(33ccffee) rgba(00ff99ee) 45deg", "#faa968", "", "rgba(33ccffee) rgba(00ff99ee) 45deg"},
+	} {
+		c := map[string]string{"background": "#05182e", "foreground": "#f6dcac", "accent": tc.accent, "selection": tc.selection, "selection_accent": tc.own}
+		resolveColors(c, t.TempDir())
+		if c["selection_accent"] != tc.want {
+			t.Errorf("%s: selection_accent = %q, want %q", tc.name, c["selection_accent"], tc.want)
+		}
+	}
+}
+
 func TestParseAndResolveColors(t *testing.T) {
 	tmp := t.TempDir()
 	path := filepath.Join(tmp, "colors.toml")
