@@ -184,7 +184,9 @@ These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpa
 
 ### Desktop widgets
 
-`widgets` in `[desktop]` stand on the wallpaper, under every window, on every screen. They can't be clicked.
+`widgets` in `[desktop]` give the desktop its default layout. They stand on the wallpaper, under every window, on every screen. They can't be clicked.
+
+A choice in _Appearance > Widgets_ overrides the entire list across themes. The shell keeps that choice in `desktop.widgetSet` in the user's `shell.json`. A value of `off` hides all desktop widgets. _Theme Default_ (`omarchy widgets set theme`) clears the override and shows the current theme's `widgets` again, falling back to the user's own list when the theme supplies none. The user's saved position only applies to personal choices. Lock screen widgets are independent.
 
 ```toml
 [desktop]

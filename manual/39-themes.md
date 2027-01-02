@@ -12,9 +12,11 @@ The last card, _More themes_, opens the themes made by the community on [themes.
 
 ### Desktop widgets
 
-Open _Appearance > Widgets > Choose_ to see a clock, the date, both together, what's playing, or a picture over your wallpaper. Use the arrow keys to browse, `Enter` to choose, or `Escape` to leave things as they are. _Now Playing_ shows the title and artist only during playback. _Choose Picture_ asks for a file, so keep it where you picked it.
+By default, each theme decides which widgets appear on your desktop. Open _Appearance > Widgets > Choose_ to preview a clock, the date, both together, what's playing, or a picture over your wallpaper. Use the arrow keys to browse, `Enter` to choose, or `Escape` to leave things as they are.
 
-_Appearance > Widgets > Position_ sets where your choice appears on every screen. Pick a corner, an edge, or the center, even before choosing a widget. Your choice and position stay with you across themes. _Hide_ clears the desktop of widgets, and _Theme Default_ brings back the theme's own layout.
+Your choice replaces all of the theme's desktop widgets and stays with you when you switch themes. If you choose _Now Playing_, you'll see the title and artist during playback and no widgets while paused. _Choose Picture_ asks for a file, so keep it where you picked it.
+
+_Appearance > Widgets > Position_ sets where your choice appears on every screen. Pick a corner, an edge, or the center, even before choosing a widget. _Hide_ keeps all desktop widgets hidden across themes. _Theme Default_ clears your choice and brings back the current theme's widgets in their original positions.
 
 You can also use the terminal.
 
