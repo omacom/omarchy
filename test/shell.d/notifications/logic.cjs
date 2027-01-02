@@ -78,6 +78,16 @@ assert.equal(M.render('<b>Standup</b> https://example.com/x'), '<b>Standup</b> <
 assert.equal(M.render('Join Https://Example.COM/RoomA'), 'Join <a href="https://example.com/RoomA">Https://Example.COM/RoomA</a>')
 assert.equal(D.scan('', 'Join HTTPS://Example.COM/RoomA').link, 'https://example.com/RoomA')
 assert.equal(D.scan('', 'HTTP://127.0.0.1/admin').link, '')
+for (const ending of ['.', '),', '?!']) {
+  const body = 'Join Https://Example.COM/RoomA' + ending
+  assert.equal(D.scan('', body).link, 'https://example.com/RoomA')
+  assert.equal(M.render(body), 'Join <a href="https://example.com/RoomA">Https://Example.COM/RoomA</a>' + ending)
+}
+assert.equal(M.render('https://example.com/a&amp;.'), '<a href="https://example.com/a&amp;">https://example.com/a&amp;</a>.')
+assert.equal(M.render('<a href="https://example.com/a.">Read.</a>'), '<a href="https://example.com/a.">Read.</a>')
+const articleUrl = 'https://example.com/Mercury_(planet)'
+assert.equal(D.scan('', '(' + articleUrl + ').').link, articleUrl)
+assert.equal(M.render('(' + articleUrl + ').'), '(<a href="' + articleUrl + '">' + articleUrl + '</a>).')
 assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>'), '<a href="https://example.com/">https://example.com/</a>')
 
 { // Escaped sender markup must not leak into collapsed or restored previews.
