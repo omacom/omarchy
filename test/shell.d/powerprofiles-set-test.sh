@@ -49,6 +49,18 @@ pass "power profile stores and applies AC preference"
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "power profile restores AC preference"
 pass "power profile restores AC preference"
 
+(
+  export OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/exact" OMARCHY_POWERPROFILES_LOCKED=1
+  mkdir -p "$OMARCHY_POWERPROFILES_STATE_DIR"
+  omarchy-powerprofiles-list() { printf 'balanced\nperformance\n'; }
+  powerprofilesctl() { touch "$OMARCHY_POWERPROFILES_STATE_DIR/called"; }
+  omarchy-shell() { :; }
+  export -f omarchy-powerprofiles-list powerprofilesctl omarchy-shell
+  if bash "$ROOT/bin/omarchy-powerprofiles-set" ac "balanced performance" 2>/dev/null; then exit 1; fi
+  [[ ! -e $OMARCHY_POWERPROFILES_STATE_DIR/called ]]
+) || fail "power profiles reject a joined pair of names before dispatch"
+pass "power profiles reject a joined pair of names before dispatch"
+
 if POWERPROFILES_SET_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac performance; then
   fail "power profile reports a failed selection"
 fi
