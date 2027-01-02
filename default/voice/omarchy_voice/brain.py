@@ -2464,7 +2464,7 @@ _MEDIA_ACTIONS = {
   "play": ("play", "Resumed playback."),
   "next": ("next", "Skipped to the next track."),
   "previous": ("previous", "Back to the previous track."),
-  "stop": ("stop", "Stopped playback."),
+  "stop": ("pause", "Paused playback."),
 }
 _WINDOW_TOGGLES = {
   "fullscreen": ('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"], "Toggled fullscreen."),

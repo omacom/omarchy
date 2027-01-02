@@ -541,14 +541,6 @@ Item {
       return root.runAction("pause", true) ? "ok" : "unhandled"
     }
 
-    function stop(): string {
-      var player = root.activePlayer
-      if (!player || !player.canControl) return "unhandled"
-      root.pendingTrackOsd = null
-      player.stop()
-      return "ok"
-    }
-
     function sourceNext(): string {
       return root.switchSource(1, false, true) ? "ok" : "unhandled"
     }

@@ -2079,8 +2079,8 @@ assert try_local_reflex("Pause playback", runner=media_run, spawn=lambda _: None
 assert media_cmds[-1] == ["omarchy-shell", "media", "pause"]
 assert try_local_reflex("Resume music", runner=media_run, spawn=lambda _: None) == "Resumed playback."
 assert media_cmds[-1] == ["omarchy-shell", "media", "play"]
-assert execute_desktop_tool("media_control", {"action": "stop"}, runner=media_run) == "Stopped playback."
-assert media_cmds[-1] == ["omarchy-shell", "media", "stop"]
+assert execute_desktop_tool("media_control", {"action": "stop"}, runner=media_run) == "Paused playback."
+assert media_cmds[-1] == ["omarchy-shell", "media", "pause"]
 track = {"hasPlayer": True, "playing": True, "title": "Undertow", "artist": "Hollow Coast"}
 for action, code, shell, said in (
   ("next", 0, "unhandled", "I couldn't control playback right now."),
