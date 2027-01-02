@@ -86,6 +86,8 @@ function claimingEntryId(appId, entries) {
   var list = entries || []
   var flag = "--app-id=" + id
   for (var i = 0; i < list.length; i++) {
+    // A quoted --app-id argument still has its quotes in the raw Exec line.
+    if ((list[i].command || []).indexOf(flag) >= 0) return list[i].id
     var words = String(list[i].execString || "").split(/\s+/)
     if (words.indexOf(flag) >= 0) return list[i].id
   }
