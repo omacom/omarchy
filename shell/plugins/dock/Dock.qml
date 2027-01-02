@@ -440,6 +440,8 @@ Item {
       else if (name === "fullscreen") {
         Hyprland.refreshWorkspaces()
         Hyprland.refreshToplevels()
+      } else if (name === "custom" && String(event.data) === "omarchy-maximized") {
+        Hyprland.refreshToplevels()
       }
     }
   }

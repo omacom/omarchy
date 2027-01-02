@@ -17,6 +17,13 @@
 -- Titlebars are not tied to the mode: every floating window gets one, on any
 -- workspace, so a dialog or a window floated with Super + T can be dragged by
 -- it too.
+--
+-- Hyprland keeps one maximized window per workspace, draws it under the
+-- floating windows let over it whatever their order, and gives it up as soon as
+-- another window wants the place. So on a floating workspace a maximized window
+-- is an ordinary floating window given all the space windows have. Anything that
+-- asks Hyprland to maximize one still works: the mode takes it over from there.
+-- A third tag on the window marks it and holds what it takes to bring it back.
 
 require("default.hypr.helpers")
 local paths = require("default.hypr.paths")
@@ -24,6 +31,10 @@ local paths = require("default.hypr.paths")
 local FLOATED_TAG = "omarchy-mode-floated"
 local WORKSPACE_TAG = "omarchy-floating-workspace"
 local OPENED_TAG = "omarchy-mode-opened"
+-- Followed by the window's own box, counted from its monitor's corner, how far
+-- its frame keeps it from each side, the usable area's size and the monitor:
+-- x_y_width_height_left_top_right_bottom_areaWidth_areaHeight_monitor.
+local MAXIMIZED_TAG = "omarchy-maximized-"
 local OPEN_RULE = "omarchy-floating-open-"
 local LAST_WORKSPACE = 2147483647
 local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
@@ -42,6 +53,9 @@ local watching = false
 local floating_ready = false
 local set_up_floating
 local cascade = 0
+-- The box each maximized window was last given, counted from its monitor's
+-- corner. One found out of it was moved or resized by hand.
+local filled = {}
 local open_rules = 0
 
 local function set_floating(window, floating)
@@ -175,6 +189,202 @@ local function place(window, spot)
   cascade = (cascade + 1) % CASCADE_SLOTS
 end
 
+local function box_of(window)
+  return { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y }
+end
+
+-- Hyprland can land a pixel off when the scale rounds a size.
+local function same_box(a, b)
+  for _, key in ipairs({ "x", "y", "width", "height" }) do
+    if math.abs(a[key] - b[key]) > 2 then
+      return false
+    end
+  end
+
+  return true
+end
+
+-- Hyprland resizes a window about its center and rounds the halves, which can
+-- leave it a pixel large. Resized again from where it belongs, it comes out
+-- right.
+local function set_box(window, box)
+  for _ = 1, 2 do
+    hl.dispatch(hl.dsp.window.resize({ x = box.width, y = box.height, relative = false, window = window }))
+    hl.dispatch(hl.dsp.window.move({ x = box.x, y = box.y, relative = false, window = window }))
+    if window.size.x == box.width and window.size.y == box.height then
+      break
+    end
+  end
+end
+
+local function set_hyprland_maximized(window, on)
+  hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = on and "set" or "unset", window = window }))
+end
+
+-- A large window can hang over a second monitor. The one its workspace is on is
+-- the one it fills.
+local function monitor_of(window)
+  return window.workspace and window.workspace.monitor or window.monitor
+end
+
+-- Hyprland keeps a window it carries to another monitor as far from that one's
+-- corner as it was.
+local function box_on_monitor(window)
+  local box, monitor = box_of(window), monitor_of(window) or {}
+  box.x, box.y = box.x - (monitor.x or 0), box.y - (monitor.y or 0)
+  return box
+end
+
+-- What a maximized window's tag holds, or nil for any other window.
+local function maximized(window)
+  for _, tag in ipairs(window.tags or {}) do
+    if tag:sub(1, #MAXIMIZED_TAG) == MAXIMIZED_TAG then
+      local values, monitor = tag:sub(#MAXIMIZED_TAG + 1):match("^([%-%d_]+)_(.*)$")
+      local numbers = {}
+      for number in (values or ""):gmatch("%-?%d+") do
+        table.insert(numbers, tonumber(number))
+      end
+
+      return {
+        tag = tag,
+        own = { x = numbers[1], y = numbers[2], width = numbers[3], height = numbers[4] },
+        frame = { left = numbers[5], top = numbers[6], right = numbers[7], bottom = numbers[8] },
+        width = numbers[9], height = numbers[10],
+        monitor = monitor,
+      }
+    end
+  end
+end
+
+-- The dock keeps out of a maximized window's way, and Hyprland tells it nothing
+-- of a window's tags.
+local function forget_maximized(window, held)
+  filled[window.address] = nil
+  hl.dispatch(hl.dsp.window.tag({ tag = "-" .. held.tag, window = window }))
+  hl.dispatch(hl.dsp.event("omarchy-maximized"))
+end
+
+-- Fits a maximized window to its screen, as the bar, the monitor or its
+-- workspace may have changed since. A fullscreen one is fitted once it is back,
+-- and one moved by hand or popped out stays where it is.
+local function refit(window)
+  local held = maximized(window)
+  local monitor = monitor_of(window)
+  if not held or not window.floating or (window.fullscreen or 0) ~= 0 or not monitor or not monitor.width then
+    return
+  end
+
+  local given = filled[window.address]
+  if given and not same_box(box_on_monitor(window), given) then
+    return
+  end
+
+  local area, frame = usable_area(monitor), held.frame
+  local box = {
+    x = area.x + frame.left,
+    y = area.y + frame.top,
+    width = area.width - frame.left - frame.right,
+    height = area.height - frame.top - frame.bottom,
+  }
+
+  if not same_box(box_of(window), box) then
+    set_box(window, box)
+  end
+  filled[window.address] = box_on_monitor(window)
+end
+
+-- A maximized window comes back where it was, or to the middle of the screen
+-- when that is another one by now.
+local function unmaximize(window, held)
+  if (window.fullscreen or 0) == 1 then
+    set_hyprland_maximized(window, false)
+  end
+  forget_maximized(window, held)
+
+  local monitor = monitor_of(window)
+  if not window.floating or not monitor or not monitor.width then
+    return
+  end
+
+  local own = held.own
+  local area, frame = usable_area(monitor), held.frame
+  local same = monitor.name == held.monitor
+  if same then
+    own.x, own.y = own.x + (monitor.x or 0), own.y + (monitor.y or 0)
+  end
+
+  -- Leave a window straddling two screens alone unless its screen shrank.
+  if not same or area.width < (held.width or 0) or area.height < (held.height or 0) then
+    own.width = math.min(own.width, area.width - frame.left - frame.right)
+    own.height = math.min(own.height, area.height - frame.top - frame.bottom)
+    if same then
+      own.x = math.max(area.x + frame.left, math.min(own.x, area.x + area.width - frame.right - own.width))
+      own.y = math.max(area.y + frame.top, math.min(own.y, area.y + area.height - frame.bottom - own.height))
+    else
+      own.x = area.x + math.floor((area.width - own.width) / 2)
+      own.y = area.y + math.floor((area.height - own.height + frame.top) / 2)
+    end
+  end
+  set_box(window, own)
+end
+
+-- Only Hyprland knows a window's border and whether it has a titlebar, so the
+-- box to fill is the one its own maximize gives.
+local function maximize(window)
+  local monitor = monitor_of(window)
+  if not monitor or not monitor.width then
+    return
+  end
+
+  if (window.fullscreen or 0) ~= 1 then
+    set_hyprland_maximized(window, true)
+  end
+  local full = box_of(window)
+  set_hyprland_maximized(window, false)
+
+  local own, area = box_on_monitor(window), usable_area(monitor)
+  hl.dispatch(hl.dsp.window.tag({
+    tag = string.format("+%s%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%.0f_%s", MAXIMIZED_TAG,
+      own.x, own.y, own.width, own.height,
+      full.x - area.x, full.y - area.y,
+      area.x + area.width - full.x - full.width, area.y + area.height - full.y - full.height,
+      area.width, area.height, monitor.name or ""),
+    window = window,
+  }))
+  -- A new window can have the address of one that closed.
+  filled[window.address] = nil
+  refit(window)
+  hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
+end
+
+-- Hyprland hands the focus over again as a drag ends and tells of no other
+-- change of place. A maximized window dragged away takes its own size under the
+-- pointer, and one resized by hand stays as it was left.
+local function let_go_if_moved(window)
+  local held = window and maximized(window)
+  local given = held and filled[window.address]
+  if not given or not window.floating or (window.fullscreen or 0) ~= 0
+    or not floating_workspace(window.workspace and window.workspace.id) then
+    return
+  end
+
+  if same_box(box_on_monitor(window), given) then
+    return
+  end
+
+  forget_maximized(window, held)
+
+  local now, pointer = box_of(window), hl.get_cursor_pos()
+  if pointer and math.abs(now.width - given.width) <= 2 and math.abs(now.height - given.height) <= 2 then
+    local own = held.own
+    own.x = math.floor(pointer.x - own.width * (pointer.x - now.x) / now.width)
+    -- A titlebar is above the window's own box, and stays under the pointer.
+    own.y = pointer.y <= now.y and now.y
+      or math.floor(pointer.y - own.height * (pointer.y - now.y) / now.height)
+    hl.timer(function() set_box(window, own) end, { type = "oneshot", timeout = 1 })
+  end
+end
+
 -- A window already floating on its own account -- an app with a float rule of
 -- its own, a dialog, one popped out with SUPER + T -- is left unclaimed, so it
 -- is still floating when the mode ends. A fullscreen window is left as it is.
@@ -184,11 +394,34 @@ end
 -- already floating and leave them to be stranded when the mode ends. Each
 -- one's tiled spot is read then too, as the rest of the workspace is laid out
 -- again each time a window leaves it.
+--
+-- A window Hyprland has maximized is maximized the mode's way instead, and one
+-- that already was has been asked to come back.
 local function float_for_mode(windows)
-  local claiming = {}
+  local claiming, maximizing = {}, {}
 
   for _, window in ipairs(windows) do
     set_on_floating_workspace(window, true)
+
+    local held = maximized(window)
+    if (window.fullscreen or 0) == 1 then
+      if held and not window.floating then
+        -- Back from a tiled workspace with its original floating box still saved.
+        set_hyprland_maximized(window, false)
+        set_claimed(window, true)
+        set_floating(window, true)
+        refit(window)
+      elseif held then
+        unmaximize(window, held)
+      else
+        table.insert(maximizing, window)
+        if not window.floating then
+          set_hyprland_maximized(window, false)
+        end
+      end
+    elseif held then
+      refit(window)
+    end
 
     if not window.floating and (window.fullscreen or 0) == 0 then
       set_claimed(window, true)
@@ -203,19 +436,35 @@ local function float_for_mode(windows)
     set_floating(claim.window, true)
     place(claim.window, claim.spot)
   end
+
+  for _, window in ipairs(maximizing) do
+    maximize(window)
+  end
 end
 
 -- A pinned window is one the user asked to keep above everything, and tiling it
--- would unpin it as well, so the mode leaves it be.
-local function tile_for_mode(window, mine)
+-- would unpin it as well, so the mode leaves it be. A maximized window goes
+-- back to Hyprland's own maximize, which is what tiled workspaces use.
+local function tile_for_mode(window, mine, moving)
   set_on_floating_workspace(window, false)
 
-  if not mine[window.address] or window.pinned then
-    return
+  local held = (window.fullscreen or 0) == 0 and maximized(window)
+  local was_maximized = held and window.floating
+  local tile = mine[window.address] and not window.pinned
+  if was_maximized and moving and tile then
+    filled[window.address] = nil
+  elseif held then
+    unmaximize(window, held)
   end
 
-  set_claimed(window, false)
-  set_floating(window, false)
+  if tile then
+    set_claimed(window, false)
+    set_floating(window, false)
+  end
+
+  if was_maximized then
+    set_hyprland_maximized(window, true)
+  end
 end
 
 -- The floating workspaces as ranges of ids, for window rules to match.
@@ -338,21 +587,6 @@ local function claim_opened(window)
   end
 end
 
--- A maximized window has a floating workspace to itself until another one
--- opens there, which brings it back to its own size so the two can share it.
-local function unmaximize_others(window)
-  local id = window.workspace and window.workspace.id
-  if not floating_workspace(id) then
-    return
-  end
-
-  for _, other in ipairs(hl.get_workspace_windows(tostring(id))) do
-    if other.address ~= window.address and (other.fullscreen or 0) == 1 then
-      hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = other }))
-    end
-  end
-end
-
 -- The workspace is passed in when a window is still on its way to it.
 local function arrange(windows, workspace)
   local floating = {}
@@ -365,7 +599,7 @@ local function arrange(windows, workspace)
       if floating_workspace(id) then
         table.insert(floating, window)
       else
-        tile_for_mode(window, mine)
+        tile_for_mode(window, mine, workspace)
       end
     end
   end
@@ -385,7 +619,6 @@ local function watch()
 
   hl.on("window.open", function(window)
     claim_opened(window)
-    unmaximize_others(window)
     arrange({ window })
   end)
 
@@ -404,6 +637,41 @@ local function watch()
       arrange({ window })
     end, { type = "oneshot", timeout = 1 })
   end)
+
+  hl.on("window.active", let_go_if_moved)
+  hl.on("window.destroy", function(window)
+    if window and window.address then
+      filled[window.address] = nil
+    end
+  end)
+
+  -- A maximized window tiled by hand has its own size back when it floats
+  -- again. This comes late enough to find a window maximized since it floated.
+  hl.on("window.update_state", function(window, changes)
+    local held = window and changes and changes.float ~= nil and maximized(window)
+    if held and not window.floating then
+      filled[window.address] = nil
+      hl.dispatch(hl.dsp.event("omarchy-maximized"))
+    elseif held and not filled[window.address] then
+      unmaximize(window, held)
+    end
+  end)
+
+  for _, event in ipairs({ "workspace.move_to_monitor", "monitor.layout_changed", "layer.opened", "layer.closed" }) do
+    hl.on(event, function() o.refit_maximized(1) end)
+  end
+end
+
+-- The shell asks for this when the bar hides or comes back, as Hyprland takes up
+-- the space a moment later and tells its config nothing of it.
+function o.refit_maximized(delay)
+  hl.timer(function()
+    for _, window in ipairs(hl.get_windows()) do
+      if floating_workspace(window.workspace and window.workspace.id) then
+        refit(window)
+      end
+    end
+  end, { type = "oneshot", timeout = delay or 100 })
 end
 
 function o.workspace_mode(spec)
