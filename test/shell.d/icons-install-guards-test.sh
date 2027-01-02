@@ -162,6 +162,15 @@ pass "a clone holding commits or a stash no remote has is kept, on a branch or a
 mkdir -p "$sets/handmade" "$test_tmp/working/.git"
 printf 'drawn by hand\n' >"$sets/handmade/mpv.svg"
 ln -s "$test_tmp/working" "$sets/linked"
+
+ln -s nowhere "$sets/broken"
+touch "$sets/file"
+ln -s file "$sets/plain"
+choices=$(HOME="$test_tmp/home" "$ROOT/bin/omarchy-icons-list")
+grep -Fxq Linked <<<"$choices" || fail "a linked icon directory is selectable"
+! grep -Exq 'Broken|Plain' <<<"$choices" || fail "an unusable icon link was listed"
+pass "only links to icon directories are listed"
+
 for name in handmade linked; do
   if install_icons "https://github.com/example/omarchy-$name-icons.git"; then
     fail "omarchy-icons-install refuses to replace the user's own set '$name'"

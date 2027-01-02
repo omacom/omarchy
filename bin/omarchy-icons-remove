@@ -17,10 +17,8 @@ if [[ -z $1 ]]; then
     exit 1
   fi
 else
-  SET_NAME=$(tr '[:upper:]' '[:lower:]' <<<"$1" | tr ' ' '-')
+  SET_NAME=${1// /-}
 fi
-
-SET_PATH="$SETS_DIR/$SET_NAME"
 
 # Ensure a set was named, and that the name cannot climb out of SETS_DIR on
 # its way into the rm below.
@@ -28,6 +26,33 @@ if [[ -z $SET_NAME || $SET_NAME == .* || $SET_NAME == */* ]]; then
   exit 1
 fi
 
+resolve_name() {
+  local LC_ALL=C
+  local wanted=${SET_NAME,,} path folder match=""
+
+  # A retry with a folder ID must never fall back to a differently cased neighbor.
+  if [[ $1 == *"-"* || $1 == "$wanted" ]]; then
+    return 0
+  fi
+
+  # A dangling link can make the name ambiguous too. Check the directory after lookup.
+  for path in "$SETS_DIR"/*; do
+    folder=${path##*/}
+    [[ ${folder,,} == "$wanted" ]] || continue
+    if [[ -n $match ]]; then
+      echo "Ambiguous icon set '$1'. Choose it from the removal menu." >&2
+      return 1
+    fi
+    match=$folder
+  done
+  SET_NAME=${match:-$SET_NAME}
+}
+
+if [[ -n $1 ]]; then
+  resolve_name "$1" || exit 1
+fi
+
+SET_PATH="$SETS_DIR/$SET_NAME"
 if [[ ! -d $SET_PATH ]]; then
   echo "Error: Icon set '$SET_NAME' not found."
   exit 1

@@ -13,13 +13,29 @@ fi
 CURRENT="$HOME/.local/state/omarchy/current"
 
 # A set is named as omarchy-icons-list prints it or as its directory is.
-SET_NAME=$(tr '[:upper:]' '[:lower:]' <<<"$1" | tr ' ' '-')
+SET_NAME=${1// /-}
 
 # The name is joined into paths, so it is held to what a set name needs.
-if ! (LC_ALL=C; [[ $SET_NAME =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]); then
+if ! (LC_ALL=C; [[ $SET_NAME =~ ^[A-Za-z0-9_][A-Za-z0-9._+-]*$ ]]); then
   echo "Error: '$1' is not an icon set name."
   exit 1
 fi
+
+# Prefer an exact folder from the picker, then the lowercase spelling for display names.
+resolve_name() {
+  local LC_ALL=C
+  local wanted=${SET_NAME,,} folder
+  if [[ $wanted == "original" ]]; then
+    SET_NAME=original
+  elif [[ $1 == *" "* || ( ! -d $HOME/.config/omarchy/icons/$SET_NAME && ! -d $OMARCHY_PATH/icons/$SET_NAME ) ]]; then
+    while IFS= read -r folder; do
+      [[ ${folder,,} == "$wanted" ]] || continue
+      SET_NAME=$folder
+      [[ $folder == "$wanted" ]] && break
+    done < <(omarchy-icons-list --folders)
+  fi
+}
+resolve_name "$1"
 
 if [[ $SET_NAME != "original" && ! -d $HOME/.config/omarchy/icons/$SET_NAME && ! -d $OMARCHY_PATH/icons/$SET_NAME ]]; then
   echo "Icon set '$SET_NAME' does not exist"
