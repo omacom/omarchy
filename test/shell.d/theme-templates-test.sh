@@ -177,6 +177,28 @@ set_icons
 rmdir "$sets/mine/.git"
 pass "a cloned icon set contributes only its own icon files"
 
+(
+  export HOME="$test_tmp/failed-pick"
+  mkdir -p "$HOME/.local/state/omarchy/current/icons.name"
+  omarchy-theme-set-icons() { touch "$HOME/redrawn"; }
+  export -f omarchy-theme-set-icons
+  if bash "$ROOT/bin/omarchy-icons-set" Original 2>/dev/null; then exit 1; fi
+  [[ ! -e $HOME/redrawn ]]
+) || fail "icons set skips redraw after a failed selection write"
+pass "icons set skips redraw after a failed selection write"
+
+(
+  export HOME="$test_tmp/failed-write"
+  current="$HOME/.local/state/omarchy/current"
+  mkdir -p "$current"
+  echo arcade >"$current/icons.name"
+  trap '' XFSZ
+  ulimit -f 0 || exit 1
+  if bash "$ROOT/bin/omarchy-icons-set" Original 2>/dev/null; then exit 1; fi
+  [[ $(<"$current/icons.name") == "arcade" && -z $(find "$current" -name '.icons.name.*' -print -quit) ]]
+) || fail "a failed write keeps the saved icon set and removes the temporary file"
+pass "a failed write keeps the saved icon set and removes the temporary file"
+
 # A theme's own icons stand in for the whole set, which stays picked.
 mkdir "$state/theme/icons"
 printf '<svg>{{ icon_main }}</svg>\n' >"$state/theme/icons/folio.svg.tpl"
