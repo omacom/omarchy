@@ -308,6 +308,16 @@ Item {
     appGrid.open(search)
   }
 
+  // Toggling to another slice while open switches to it instead of closing.
+  function toggleApps(categories) {
+    if (appGrid.opened && categories === appGrid.categories) {
+      appGrid.close()
+      return
+    }
+    if (root.shell) root.shell.hide("omarchy.menu")
+    appGrid.open("", categories)
+  }
+
   function closeApps() {
     if (appGrid.opened) appGrid.close()
   }
@@ -449,7 +459,10 @@ Item {
 
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
-    function apps(): void { appGrid.opened ? appGrid.close() : root.openApps() }
+    function apps(): void { root.toggleApps("") }
+    // The grid on a slice of the apps by desktop category: "Game" for games
+    // only, "!Game" for everything else (see DockModel.categoryFilter).
+    function appsIn(categories: string): void { root.toggleApps(categories) }
     // Opens the grid with a search already typed in.
     function searchApps(query: string): void { root.openApps(query) }
   }

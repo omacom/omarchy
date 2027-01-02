@@ -76,6 +76,15 @@ The Omarchy menu (`Super + Space`) can be extended with your own rows by editing
 
 Reuse an existing id and you override that row instead of adding a new one. The file ships with all the available fields documented as comments.
 
+The apps grid can also open on one kind of app. These two rows add a _Games_ entry that shows only games, and leave games out of _Apps_:
+
+```jsonc
+"games": {"icon":"󰊗","label":"Games","action":"omarchy-shell omarchy.dock appsIn Game"},
+"apps": {"icon":"󰀻","label":"Apps","aliases":["app","applications"],"provider":"apps","action":"omarchy-shell omarchy.dock appsIn '!Game'"},
+```
+
+The names are the categories apps declare for themselves (`Game`, `Development`, `Graphics`, `AudioVideo`, `Office`, …), and several combine with commas: `Game,!Emulator`. The _Apps_ line repeats the shipped row's other fields because an override replaces the whole row.
+
 ### Running scripts on system events
 
 Omarchy fires hooks at a handful of moments, and you can hang your own scripts off them. They live in `~/.config/omarchy/hooks/<event>.d/`, one directory per event, and every file in there that doesn't end in `.sample` runs with bash, as your user, when the event happens:
