@@ -148,25 +148,56 @@ splash_requires_done=0
 hook_emits "omarchy-update-boot-splash" "$splash_noop_done" && splash_requires_done=1
 
 # limine-entry-tool suppresses Updated: /boot/limine.conf only when QUIET_MODE=yes.
-# Sort drop-in filenames in byte order (LC_ALL=C) to match Limine's ConfigReader.
+# Sort drop-in filenames in byte order (LC_ALL=C) to match Limine's ConfigReader,
+# and fall back to sudo -n when a config file or drop-in directory is root-only.
 read_limine_quiet_mode() {
-  local LC_ALL=C
-  local limine_cfg cfg_line
   local limine_usr_dropin="${OMARCHY_LIMINE_USR_DROPIN_DIR:-/usr/share/limine-entry-tool.d}"
+  local limine_entry_conf="${OMARCHY_LIMINE_ENTRY_CONF:-/etc/limine-entry-tool.conf}"
   local limine_etc_dropin="${OMARCHY_LIMINE_ETC_DROPIN_DIR:-/etc/limine-entry-tool.d}"
-  limine_quiet=0
-  for limine_cfg in "$limine_usr_dropin"/*.conf "${OMARCHY_LIMINE_ENTRY_CONF:-/etc/limine-entry-tool.conf}" "$limine_etc_dropin"/*.conf "${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine}"; do
-    [[ -r $limine_cfg ]] || continue
-    while IFS= read -r cfg_line || [[ -n $cfg_line ]]; do
-      [[ $cfg_line =~ ^[[:space:]]*QUIET_MODE[[:space:]]*=[[:space:]]*(.*)$ ]] || continue
-      # Limine accepts double quotes and treats trailing comments as part of the value.
-      if [[ ${BASH_REMATCH[1],,} =~ ^(yes|\"yes\")[[:space:]]*$ ]]; then
-        limine_quiet=1
-      else
-        limine_quiet=0
-      fi
-    done <"$limine_cfg"
+  local limine_default="${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine}"
+  local reader='
+    LC_ALL=C
+    quiet=0
+    for limine_cfg in "$1"/*.conf "$2" "$3"/*.conf "$4"; do
+      [[ -r $limine_cfg ]] || continue
+      while IFS= read -r cfg_line || [[ -n $cfg_line ]]; do
+        [[ $cfg_line =~ ^[[:space:]]*QUIET_MODE[[:space:]]*=[[:space:]]*(.*)$ ]] || continue
+        # Limine accepts double quotes and treats trailing comments as part of the value.
+        if [[ ${BASH_REMATCH[1],,} =~ ^(yes|\"yes\")[[:space:]]*$ ]]; then
+          quiet=1
+        else
+          quiet=0
+        fi
+      done <"$limine_cfg"
+    done
+    printf "%s\n" "$quiet"
+  '
+  local need_sudo=0 path
+  for path in "$limine_usr_dropin" "$limine_etc_dropin"; do
+    if [[ -d $path && (! -r $path || ! -x $path) ]]; then
+      need_sudo=1
+    fi
   done
+  if (( !need_sudo )); then
+    local LC_ALL=C
+    for path in "$limine_usr_dropin"/*.conf "$limine_entry_conf" "$limine_etc_dropin"/*.conf "$limine_default"; do
+      if [[ (-e $path || -L $path) && ! -r $path ]]; then
+        need_sudo=1
+        break
+      fi
+    done
+  fi
+  local result=""
+  if (( need_sudo )); then
+    result=$(sudo -n bash -c "$reader" _ "$limine_usr_dropin" "$limine_entry_conf" "$limine_etc_dropin" "$limine_default" </dev/null 2>/dev/null || true)
+    if [[ $result == "0" || $result == "1" ]]; then
+      limine_quiet=$result
+    else
+      limine_quiet=0
+    fi
+  else
+    limine_quiet=$(bash -c "$reader" _ "$limine_usr_dropin" "$limine_entry_conf" "$limine_etc_dropin" "$limine_default" 2>/dev/null || echo 0)
+  fi
 }
 read_limine_quiet_mode
 

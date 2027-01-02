@@ -464,6 +464,44 @@ if locale -a 2>/dev/null | grep -qix 'en_US.utf-\?8'; then
 else
   skip "no en_US.UTF-8 locale; skipping Limine drop-in collation check"
 fi
+# When /etc/default/limine is readable only by root, read_limine_quiet_mode falls
+# back to sudo -n so a root-only QUIET_MODE=yes override is still honored, and
+# fails closed if sudo -n is unavailable.
+if (( EUID != 0 )); then
+  root_only_limine="$test_tmp/root-only-limine"
+  printf 'QUIET_MODE=yes\n' >"$root_only_limine"
+  chmod 000 "$root_only_limine"
+  root_only_sudo_bin="$test_tmp/root-only-sudo-bin"
+  mkdir -p "$root_only_sudo_bin"
+  cat >"$root_only_sudo_bin/sudo" <<STUB
+#!/bin/bash
+[[ \$1 == -n ]] && shift
+chmod 644 "$root_only_limine"
+status=0
+"\$@" || status=\$?
+chmod 000 "$root_only_limine"
+exit "\$status"
+STUB
+  chmod +x "$root_only_sudo_bin/sudo"
+  printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+  PATH="$root_only_sudo_bin:$PATH" OMARCHY_LIMINE_DEFAULT="$root_only_limine" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+  [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+    fail "root-only /etc/default/limine QUIET_MODE=yes override was not read via sudo -n" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+  cat >"$root_only_sudo_bin/sudo" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+  chmod +x "$root_only_sudo_bin/sudo"
+  printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+  PATH="$root_only_sudo_bin:$PATH" OMARCHY_LIMINE_ETC_DROPIN_DIR="$quiet_limine_dropin" OMARCHY_LIMINE_DEFAULT="$root_only_limine" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+  [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
+    fail "unreadable /etc/default/limine did not fail closed when sudo -n failed" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+  chmod 644 "$root_only_limine"
+  rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+  pass "root-only Limine config is read via sudo -n and fails closed without it"
+else
+  skip "running as root; skipping unreadable Limine config check"
+fi
 # On Limine, when linux-lts publishes cleanly and only linux fails, Limine's
 # generic summary lines must preserve the scoped linux failure without adding *.
 printf '%s\n' \
