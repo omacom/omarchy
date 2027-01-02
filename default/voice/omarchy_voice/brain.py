@@ -2500,7 +2500,7 @@ _MEDIA_ACTIONS = {
 }
 _WINDOW_TOGGLES = {
   "fullscreen": ('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"], "Toggled fullscreen."),
-  "float": ('hl.dsp.window.float({ action = "toggle" })', ["togglefloating"], "Toggled floating mode."),
+  "float": ("o.toggle_floating()", ["togglefloating"], "Toggled floating mode."),
   "toggle_split": ('hl.dsp.layout("togglesplit")', ["togglesplit"], "Flipped the window split."),
   "center": ("hl.dsp.window.center()", ["centerwindow"], "Centered the window."),
 }
