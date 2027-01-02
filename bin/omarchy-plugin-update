@@ -128,6 +128,7 @@ while (( $# > 0 )); do
     ;;
   *)
     [[ -z $id ]] || fail "unexpected argument: $1"
+    valid_plugin_id "$1" || fail "invalid plugin id '$1'"
     id="$1"
     shift
     ;;
@@ -138,7 +139,6 @@ done
 
 targets=()
 if [[ -n $id ]]; then
-  valid_plugin_id "$id" || fail "invalid plugin id '$id'"
   [[ -d $PLUGINS_DIR/$id ]] || fail "plugin '$id' is not installed"
   [[ -d $PLUGINS_DIR/$id/.git ]] ||
     fail "plugin '$id' is not a git checkout, so there is nothing to pull from"
