@@ -92,6 +92,15 @@ assert indicator.layout_switches([{ "name": "physical", "layout": "fr" }]) == []
 assert indicator.layout_switches([]) == []
 print("ok - layout switching synchronizes matching devices, wraps, and preserves device-specific layouts")
 
+shared = [
+  {"name": "usb-keyboard", "layout": "us,ara", "active_layout_index": 1},
+  {"name": "hl-virtual-keyboard-fcitx5", "layout": "us,ara", "active_layout_index": 0},
+  {"name": "power-button", "layout": "us,ara", "active_layout_index": 0},
+]
+assert indicator.layout_switches(shared) == [["hyprctl", "switchxkblayout", "all", "0"]]
+assert indicator.layout_switches(shared, index=1) == [["hyprctl", "switchxkblayout", "all", "1"]]
+print("ok - one absolute switch brings every keyboard with the same layout list into sync")
+
 import json
 def reader_cycle(state, keyboards):
   with patch.object(indicator, "snapshot", return_value=dict(state)), patch.object(indicator, "call") as call, patch.object(indicator.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=json.dumps({"keyboards": keyboards}))) as process:
