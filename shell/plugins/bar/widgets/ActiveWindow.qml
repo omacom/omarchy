@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "ActiveWindowModel.js" as ActiveWindowModel
 
 BarWidget {
   id: root
@@ -21,14 +22,60 @@ BarWidget {
   readonly property string emptyLabel: String(setting("label", "")) || (minLabelWidth > 0 ? Commons.I18n.t("menuBar.desktop") : "")
   readonly property real labelWidth: minLabelWidth >= maxLabelWidth ? minLabelWidth
     : Math.max(minLabelWidth, Math.min(maxLabelWidth, labelText.implicitWidth))
-  readonly property string title: titleFor(toplevel)
   readonly property bool showDivider: minLabelWidth > 0 && fixedEdge === "end"
   readonly property bool canSwitch: open.windows.length > 0
   readonly property bool tooltipHovered: visible && opacity > 0 && mouseArea.containsMouse && !menuOpen
 
+  readonly property var terminalEntries: {
+    try {
+      var apps = DesktopEntries && DesktopEntries.applications ? DesktopEntries.applications.values : []
+      var values = apps || []
+      var out = []
+      for (var i = 0; i < values.length; i++) {
+        var entry = values[i]
+        if (entry && (entry.runInTerminal || String(entry.execString || "").indexOf("--app-id=") >= 0))
+          out.push({ id: entry.id, execString: entry.execString, command: entry.command, runInTerminal: entry.runInTerminal })
+      }
+      return out
+    } catch (e) {
+      return []
+    }
+  }
+
+  readonly property var webAppEntries: {
+    try {
+      var apps = DesktopEntries && DesktopEntries.applications ? DesktopEntries.applications.values : []
+      var values = apps || []
+      var out = []
+      for (var i = 0; i < values.length; i++) {
+        var entry = values[i]
+        if (entry && String(entry.startupClass || "").indexOf("chrome-") === 0)
+          out.push({ id: entry.id, startupClass: entry.startupClass })
+      }
+      return out
+    } catch (e) {
+      return []
+    }
+  }
+
+  readonly property string rawAppId: toplevel ? String(toplevel.appId || "") : ""
+  readonly property string rawTitle: toplevel ? String(toplevel.title || "") : ""
+  readonly property string appName: toplevel ? ActiveWindowModel.resolveAppName(rawAppId, DesktopEntries, terminalEntries, webAppEntries) : ""
+  readonly property string mode: String(setting("mode", "appName"))
+  readonly property string title: titleFor(toplevel)
+  readonly property bool bold: setting("bold", mode === "appName") !== false
+
+  readonly property string tooltipText: {
+    if (!toplevel) return ""
+    if (rawTitle && appName && rawTitle.toLowerCase() !== appName.toLowerCase())
+      return appName + " — " + rawTitle
+    return rawTitle || appName
+  }
+
   function titleFor(window) {
-    if (window) return window.title || window.appId || ""
-    return emptyLabel
+    if (!window) return emptyLabel
+    var name = ActiveWindowModel.resolveAppName(String(window.appId || ""), DesktopEntries, terminalEntries, webAppEntries)
+    return ActiveWindowModel.labelText(mode, name, String(window.title || ""))
   }
 
   function close() {
@@ -92,8 +139,9 @@ BarWidget {
       color: root.bar ? root.bar.barForeground : Commons.Color.foreground
       font.family: root.bar ? root.bar.fontFamily : Style.font.family
       font.pixelSize: Style.font.body
+      font.bold: root.bold
       elide: Text.ElideRight
-      opacity: 0.85
+      opacity: root.bold ? 1.0 : 0.85
     }
   }
 
@@ -113,7 +161,7 @@ BarWidget {
       root.menuOpen = !root.menuOpen
       if (root.menuOpen && root.bar) root.bar.hideTooltip(root)
     }
-    onEntered: if (root.bar && root.toplevel && root.title && !root.menuOpen) root.bar.showTooltip(root, root.title)
+    onEntered: if (root.bar && root.toplevel && root.tooltipText && !root.menuOpen) root.bar.showTooltip(root, root.tooltipText)
     onExited: if (root.bar) root.bar.hideTooltip(root)
   }
 
