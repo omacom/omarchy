@@ -144,3 +144,30 @@ chmod +x "$TMPDIR/bin/setsid"
 toggle_from_daylight 100
 [[ $(<"$STATE") == 4000 && ! -e $BOOT_PENDING ]] || fail "a freshly started hyprsunset can't undo the toggle with its default"
 pass "a freshly started hyprsunset can't undo the toggle with its default"
+
+printf '6500\n' >"$STATE"
+: >"$SHELL_LOG"
+for help_arg in -h --help; do
+  status=0
+  nightlight_cli "$help_arg" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 0 )) || fail "nightlight $help_arg exits 0" "exit $status"
+  [[ $(<"$TMPDIR/out") == "Usage: omarchy-toggle-nightlight [--status]" ]] ||
+    fail "nightlight $help_arg prints usage to stdout" "$(<"$TMPDIR/out")"
+  [[ ! -s $TMPDIR/err ]] || fail "nightlight $help_arg writes nothing to stderr" "$(<"$TMPDIR/err")"
+  [[ $(<"$STATE") == "6500" && ! -s $SHELL_LOG ]] ||
+    fail "nightlight $help_arg leaves state unchanged"
+done
+pass "nightlight -h and --help print usage without changing state"
+
+for bad_args in "bogus" "--status bogus" "--help bogus"; do
+  read -r -a args <<<"$bad_args"
+  status=0
+  nightlight_cli "${args[@]}" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 1 )) || fail "nightlight $bad_args exits 1" "exit $status"
+  [[ ! -s $TMPDIR/out ]] || fail "nightlight $bad_args writes nothing to stdout" "$(<"$TMPDIR/out")"
+  [[ $(<"$TMPDIR/err") == "Usage: omarchy-toggle-nightlight [--status]" ]] ||
+    fail "nightlight $bad_args prints usage to stderr" "$(<"$TMPDIR/err")"
+  [[ $(<"$STATE") == "6500" && ! -s $SHELL_LOG ]] ||
+    fail "nightlight $bad_args leaves state unchanged"
+done
+pass "nightlight rejects unsupported and trailing arguments without changing state"

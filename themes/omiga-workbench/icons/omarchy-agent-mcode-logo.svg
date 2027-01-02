@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>MiniMax Code</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M8 3h1v1h-1zM10 3h3v1h-3zM7 4h1v1h-1zM9 4h1v9h-1zM13 4h1v2h-1zM4 5h3v1h-3zM8 5h1v9h-1zM14 5h1v1h-1zM3 6h1v3h-1zM15 6h1v4h-1zM2 9h1v1h-1zM3 10h2v1h-2zM14 10h1v2h-1zM4 11h1v2h-1zM13 12h1v1h-1zM5 13h3v1h-3zM10 13h3v1h-3zM9 14h1v1h-1z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M8 4h1v1h-1zM10 4h3v9h-3zM7 5h1v8h-1zM4 6h3v4h-3zM13 6h2v4h-2zM3 9h1v1h-1zM5 10h2v3h-2zM13 10h1v2h-1zM9 13h1v1h-1z"/>
+</svg>

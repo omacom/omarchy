@@ -1,14 +1,14 @@
 # Keyboard, Mouse, Trackpad
 
-Keyboard layouts and input languages are picked from the Omarchy menu (`Super + Space`), under _Setup > Keyboard_. Everything finer, like key repeat speed, pointer sensitivity, natural scrolling, and trackpad gestures, is set under _Setup > Input_, which opens your input settings in your editor. Anything you set there replaces Omarchy's defaults.
+Keyboard layouts and input languages are picked from the Omarchy menu (`Super + Space`), under _Setup > Keyboard_. Everything finer, like key repeat speed, pointer sensitivity, natural scrolling, and trackpad gestures, is set under _Setup > Hardware > Input_, which opens your input settings in your editor. Anything you set there replaces Omarchy's defaults.
 
 ## Keyboard layouts
 
-Pick the layouts you type with, such as English and French, under _Setup > Keyboard > Keyboard Inputs_. The choices are the same ones the installer offered. With more than one, press `Super + I` to cycle through them and `Super + Shift + I` to go back, or use the keyboard indicator that appears on the right of the top bar.
+Pick the layouts you type with, such as English and French, under _Setup > Keyboard > Layouts_. The choices are the same ones the installer offered. With more than one, press `Super + I` to cycle through them and `Super + Shift + I` to go back, or use the keyboard indicator that appears on the right of the top bar.
 
 ## Tuning keyboard, mouse, and trackpad
 
-Hyprland lets you configure all your inputs in great detail. You can change the keyboard repeat to be supersonically fast or make the trackpad use natural scrolling. Here's an example of what to put under _Setup > Input_:
+Hyprland lets you configure all your inputs in great detail. You can change the keyboard repeat to be supersonically fast or make the trackpad use natural scrolling. Here's an example of what to put under _Setup > Hardware > Input_:
 
 ```lua
 hl.config({
@@ -85,7 +85,7 @@ Swipe on the trackpad to move around the desktop:
 | Four fingers left / right | Move the active window to the previous / next workspace |
 | Four fingers down | Toggle fullscreen |
 
-To change one, unset it under _Setup > Input_ before adding your own [touchpad gesture](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), since Hyprland won't take two gestures on the same fingers and direction:
+To change one, unset it under _Setup > Hardware > Input_ before adding your own [touchpad gesture](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), since Hyprland won't take two gestures on the same fingers and direction:
 
 ```lua
 hl.gesture({ fingers = 3, direction = "up", action = "unset" })
@@ -113,7 +113,7 @@ At install, select Japanese, Korean, Chinese (Simplified, Pinyin), Taiwan (Zhuyi
 | Taiwan (Zhuyin) | Chewing, in its standard Zhuyin arrangement |
 | Hong Kong (Cangjie) | Cangjie, with Hong Kong character forms |
 
-After install, add or remove input methods under _Setup > Keyboard > Input Methods_. Like _Keyboard Inputs_, the picker opens inside the Omarchy menu with your current selections checked. Click or press `Enter` to toggle a choice, and each change applies immediately. Deselecting an input method removes it from the cycle without uninstalling it, and the keyboard layout remains available.
+After install, add or remove input methods under _Setup > Keyboard > Input Methods_. Like _Layouts_, the picker opens inside the Omarchy menu with your current selections checked. Click or press `Enter` to toggle a choice, and each change applies immediately. Deselecting an input method removes it from the cycle without uninstalling it, and the keyboard layout remains available.
 
 Selecting an input language does not change the desktop language. The other way round, choosing Japanese, Korean, or Chinese under _Setup > Region > Language_ adds its input method when you have none yet.
 

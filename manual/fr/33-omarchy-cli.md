@@ -1,10 +1,10 @@
 # La commande omarchy
 
-Omarchy se pilote habituellement via les raccourcis clavier et le menu Omarchy (`Super + Space`). Mais tout ce qu'ils font est aussi une commande que vous pouvez taper dans le terminal : `omarchy`, la CLI (command-line interface) d'Omarchy. C'est particulièrement utile pour les scripts, pour vos propres raccourcis clavier, et lorsque vous faites travailler un agent IA avec vous sur la personnalisation ou la configuration.
+Omarchy se contrôle habituellement via les raccourcis clavier et le menu Omarchy (`Super + Space`). Mais tout ce qu'ils font est aussi une commande que vous pouvez taper dans le terminal : `omarchy`, la CLI (command-line interface) d'Omarchy. C'est particulièrement utile pour les scripts, pour vos propres raccourcis clavier, et quand vous faites travailler un agent IA avec vous sur la personnalisation ou la configuration.
 
 Vous pouvez voir tout ce qui est disponible en exécutant `omarchy` dans le terminal.
 
-Cela ressemble à quelque chose comme ceci :
+Ça ressemble à quelque chose comme ça :
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Et vous pouvez approfondir chaque groupe :
+Et vous pouvez explorer chaque groupe plus en détail :
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-La sortie réelle liste aussi les options acceptées par chaque commande.
+La sortie réelle liste aussi les options que prend chaque commande.
 
 Chaque commande accepte aussi `--help`, que vous interrogiez un groupe entier (`omarchy capture --help`) ou une seule commande (`omarchy capture screenshot --help`).
 
 ### Ouvrir le menu depuis le terminal
 
-Le menu Omarchy est également scriptable, ce qui est pratique pour vos propres raccourcis clavier. `omarchy menu` l'ouvre à la racine, et vous pouvez accéder directement à n'importe quel point de l'arborescence en le nommant : `omarchy menu summon appearance.theme` mène directement au sélecteur de thème, `omarchy menu toggle system` ouvre le menu système et le referme s'il est déjà affiché, et `omarchy menu close` le masque.
+Le menu Omarchy est également scriptable, ce qui est pratique pour vos propres raccourcis clavier. `omarchy menu` l'ouvre à la racine, et vous pouvez aller directement à n'importe quel point de l'arborescence en le nommant : `omarchy menu summon theme` va droit au sélecteur de thème, `omarchy menu toggle system` ouvre le menu système et le referme s'il est déjà affiché, et `omarchy menu close` le masque.
 
 ### Diagnostics
 
-Exécutez `omarchy debug --no-sudo --print` pour afficher les diagnostics et écrire `/tmp/omarchy-debug.log` sans invite sudo. Voir [dépannage](50-troubleshooting.md) pour plus d'informations.
+Exécutez `omarchy debug --no-sudo --print` pour afficher les diagnostics et écrire `/tmp/omarchy-debug.log` sans invite sudo. Voir [dépannage](50-troubleshooting.md) pour en savoir plus.

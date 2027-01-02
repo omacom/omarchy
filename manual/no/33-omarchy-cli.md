@@ -1,8 +1,8 @@
 # omarchy-kommandoen
 
-Omarchy styres vanligvis med hurtigtastene og Omarchy-menyen (`Super + Space`). Men alt de gjør, er også en kommando du kan skrive i terminalen: `omarchy`, CLI-et (command-line interface) til Omarchy. Dette er særlig nyttig for skript, for dine egne hurtigtaster, og når du har en AI-agent til å jobbe sammen med deg med tilpasning eller konfigurasjon.
+Omarchy styres vanligvis med hurtigtastene og Omarchy-menyen (`Super + Space`). Men alt de gjør, er også en kommando du kan skrive i terminalen: `omarchy`, Omarchys CLI (command-line interface). Dette er særlig nyttig for skript, for dine egne hurtigtaster og når du lar en AI-agent jobbe sammen med deg med tilpasning eller konfigurasjon.
 
-Du kan se alt som er tilgjengelig ved å kjøre `omarchy` i terminalen.
+Du kan se alt som er tilgjengelig, ved å kjøre `omarchy` i terminalen.
 
 Det ser omtrent slik ut:
 
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Og du kan gå dypere inn i hver gruppe:
+Og du kan gå dypere i hver gruppe:
 
 ```
 ~ ❯ omarchy capture
@@ -58,12 +58,12 @@ Capture commands — Screenshots and screen recording:
 
 Den faktiske utskriften viser også hvilke alternativer hver kommando tar.
 
-Hver kommando tar også `--help`, enten du spør en hel gruppe (`omarchy capture --help`) eller en enkelt kommando (`omarchy capture screenshot --help`).
+Alle kommandoer tar også `--help`, enten du spør en hel gruppe (`omarchy capture --help`) eller en enkelt kommando (`omarchy capture screenshot --help`).
 
 ### Åpne menyen fra terminalen
 
-Omarchy-menyen kan også skriptes, noe som er praktisk for dine egne hurtigtaster. `omarchy menu` åpner den på rotnivå, og du kan hoppe rett til et hvilket som helst punkt i treet ved å navngi det: `omarchy menu summon appearance.theme` går rett til temavelgeren, `omarchy menu toggle system` åpner systemmenyen og lukker den igjen hvis den allerede er oppe, og `omarchy menu close` legger den bort.
+Omarchy-menyen kan også styres med skript, noe som er praktisk for dine egne hurtigtaster. `omarchy menu` åpner den på rotnivå, og du kan hoppe rett til ethvert punkt i treet ved å navngi det: `omarchy menu summon theme` går rett til temavelgeren, `omarchy menu toggle system` åpner systemmenyen og lukker den igjen hvis den allerede er åpen, og `omarchy menu close` legger den bort.
 
 ### Diagnostikk
 
-Kjør `omarchy debug --no-sudo --print` for å skrive ut diagnostikk og skrive `/tmp/omarchy-debug.log` uten en sudo-forespørsel. Se [feilsøking](50-troubleshooting.md) for mer.
+Kjør `omarchy debug --no-sudo --print` for å skrive ut diagnostikk og skrive `/tmp/omarchy-debug.log` uten å bli bedt om sudo. Se [feilsøking](50-troubleshooting.md) for mer.

@@ -29,7 +29,7 @@ list="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
 mkdir -p "$(dirname "$list")"
 [[ -f $list ]] || printf '[Default Applications]\n' >"$list"
 # GLib also reads a header with spaces around it, or a list with CRLF endings.
-tr -d '\r' <"$list" | grep -qE '^[[:space:]]*\[Default Applications\][[:space:]]*$' ||
+grep -qE '^[[:space:]]*\[Default Applications\][[:space:]]*$' "$list" ||
   printf '\n[Default Applications]\n' >>"$list"
 
 # The older ~/.local/share list counts too, for a type ~/.config doesn't set:
