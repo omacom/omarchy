@@ -8,20 +8,21 @@
 # starts WirePlumber with pipewire-pulse a moment before logind gives the new
 # desktop session access to the seat's devices, so the camera stays missing
 # until WirePlumber restarts. Wait for that access first, at most five seconds,
-# and only for media devices the seat hands out. Only Snapdragon laptops wait:
+# and only for devices the seat hands out. Only Snapdragon laptops wait:
 # their cameras reach PipeWire through libcamera alone, while PipeWire's V4L2
 # monitor watches its devices and finds a webcam once access arrives.
 
 media_path=${OMARCHY_MEDIA_DEVICES_PATH:-/dev}
 tries=${OMARCHY_CAMERA_ACCESS_TRIES:-50}
 
+seat_device() {
+  [[ -e $1 && ! -d $1 && $(udevadm info --query=property --property=CURRENT_TAGS --value "$1" 2>/dev/null) == *:uaccess:* ]]
+}
+
 devices=()
 if omarchy-hw-aarch64-qualcomm; then
   for device in "$media_path"/media*; do
-    [[ -e $device && ! -d $device ]] || continue
-    if [[ $(udevadm info --query=property --property=CURRENT_TAGS --value "$device" 2>/dev/null) == *:uaccess:* ]]; then
-      devices+=("$device")
-    fi
+    seat_device "$device" && devices+=("$device")
   done
 fi
 
@@ -55,4 +56,28 @@ for ((; try < tries; try++)); do
   done
   ((waiting)) || break
   sleep 0.1
+done
+
+# libcamera disables software debayering if it cannot open any DMA buffer
+# provider when it discovers the camera. The seat can grant these separately
+# from the media node. Only wait for a grant that can still arrive.
+(( ${#sensors[@]} && try < tries )) || exit 0
+providers=("$media_path/dma_heap/linux,cma" "$media_path/dma_heap/reserved" "$media_path/dma_heap/system" "$media_path/udmabuf")
+
+provider_ready() {
+  local provider
+  for provider in "${providers[@]}"; do
+    [[ -r $provider && -w $provider && ! -d $provider ]] && return 0
+  done
+  return 1
+}
+
+provider_ready && exit 0
+for provider in "${providers[@]}"; do
+  seat_device "$provider" || continue
+  for ((; try < tries; try++)); do
+    provider_ready && break
+    sleep 0.1
+  done
+  break
 done
