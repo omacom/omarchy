@@ -1041,6 +1041,14 @@ for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from
   s.heights[grown] = 100
   s.moveSelection(1)
   assert.equal(summary(), 'Other app')
+
+  // The second card ends at 206. A bottom bar leaves exactly that much at 252.
+  s.atBottom = true
+  s.marginsFor = () => ({ top: 10, bottom: 36 })
+  s.Quickshell.screens[0].height = 251
+  assert.equal(s.reachable(grown), false)
+  s.Quickshell.screens[0].height = 252
+  assert.equal(s.reachable(grown), true)
 }
 
 for (const held of [true, false]) { // Capacity: at most 100 live senders, held or deferred.
