@@ -3,8 +3,8 @@
 # omarchy:summary=Returns true when a fingerprint reader is present
 # omarchy:hidden=true
 
-# Detect straight from sysfs so this works before fprintd/usbutils are
-# installed (the fingerprint setup pulls those in). USB vendor IDs listed here
+# Detect straight from sysfs so this works before fprintd is installed
+# (the fingerprint setup pulls it in). USB vendor IDs listed here
 # ship fingerprint readers; multi-purpose vendors (e.g. Elan/STMicro, which
 # also make USB touchscreens) are left out to avoid nagging laptops with no
 # reader — those still match on the product string below when present.
