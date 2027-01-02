@@ -3,6 +3,12 @@
 # omarchy:summary=Restart the browser kept running hidden, unless its windows are open
 # omarchy:args=[--quiet|--force]
 
+case "$#:${1:-}" in
+  0: | 1:--quiet | 1:--force) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-restart-browser [--quiet|--force]"; exit 0 ;;
+  *) echo "Usage: omarchy-restart-browser [--quiet|--force]" >&2; exit 2 ;;
+esac
+
 # The hidden browser keeps running the binary it started from, so an update
 # restarts it too. Restarting under open windows would lose their tabs, so it
 # waits for them to close, unless forced, and only a restart someone asked for
