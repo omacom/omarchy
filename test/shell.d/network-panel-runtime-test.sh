@@ -57,6 +57,9 @@ source = source.replace('  id: root', `  id: root
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
+  property alias testBandPoll: bandPoll
+  property alias testDetailsPoll: detailsPoll
+  property alias testPhraseTimer: connectionPhraseTimer
   property alias testRowsUpdate: wifiRowsUpdate
   property alias testOrderSettle: wifiOrderSettle
   property alias testScanRestart: scanRestart
@@ -180,3 +183,13 @@ stage_panel networkd-ethernet
 NETWORK_TEST_BACKEND_NONE=1 NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_ETHERNET_IFACE=enp0s7 \
   run_panel "network systemd-networkd ethernet"
 pass "network panel shows connected Ethernet when systemd-networkd manages the route without NetworkManager"
+
+stage_panel hidden-idle
+cat >"$stage/bin/nmcli" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
+printf '*:61\n'
+SH
+chmod +x "$stage/bin/nmcli"
+NETWORK_TEST_PREVIEW=1 run_panel "network hidden idle"
+pass "network panel pauses signal, connectivity, details, band, phrase timers, and Wi-Fi scanning when locked or hidden"
