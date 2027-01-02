@@ -154,32 +154,32 @@ func RunSync(args []string) int {
 	return 0
 }
 
+func (s *Syncer) withLock(fn func() error) error {
+	lock, err := AcquireLock(s.LockPath, s.LockWait)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	return fn()
+}
+
 // Dispatch executes the given omarchy-boot-sync subcommand and arguments.
 func (s *Syncer) Dispatch(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit")
 	}
-	withLock := func(fn func() error) error {
-		lock, err := AcquireLock(s.LockPath, s.LockWait)
-		if err != nil {
-			return err
-		}
-		defer lock.Close()
-		return fn()
-	}
-
 	switch args[0] {
 	case "sync":
-		return withLock(s.CmdSync)
+		return s.withLock(s.CmdSync)
 	case "import":
-		return withLock(func() error {
+		return s.withLock(func() error {
 			if err := s.CheckStore(); err != nil {
 				return err
 			}
 			return s.CmdImport(args[1:])
 		})
 	case "pin":
-		return withLock(func() error {
+		return s.withLock(func() error {
 			if err := s.CheckStore(); err != nil {
 				return err
 			}
@@ -196,14 +196,14 @@ func (s *Syncer) Dispatch(args []string) error {
 		fmt.Fprintln(s.Stdout, cmdline)
 		return nil
 	case "prefer":
-		return withLock(func() error {
+		return s.withLock(func() error {
 			if err := s.CheckStore(); err != nil {
 				return err
 			}
 			return s.CmdPrefer(args[1:])
 		})
 	case "windows":
-		return withLock(s.CmdWindows)
+		return s.withLock(s.CmdWindows)
 	case "preferred":
 		root := "/"
 		if s.TestMode {
@@ -218,21 +218,21 @@ func (s *Syncer) Dispatch(args []string) error {
 		}
 		return nil
 	case "secure-check":
-		return withLock(s.CmdSecureCheck)
+		return s.withLock(s.CmdSecureCheck)
 	case "secure-enable":
-		return withLock(s.CmdSecureEnable)
+		return s.withLock(s.CmdSecureEnable)
 	case "secure-disable":
-		return withLock(s.CmdSecureDisable)
+		return s.withLock(s.CmdSecureDisable)
 	case "verify":
-		return withLock(s.CmdVerify)
+		return s.withLock(s.CmdVerify)
 	case "status":
 		return s.CmdStatus()
 	case "restore-stage":
-		return withLock(func() error { return s.CmdRestoreStage(args[1:]) })
+		return s.withLock(func() error { return s.CmdRestoreStage(args[1:]) })
 	case "restore-cancel":
-		return withLock(s.CmdRestoreCancel)
+		return s.withLock(s.CmdRestoreCancel)
 	case "restore-commit":
-		return withLock(s.CmdRestoreCommit)
+		return s.CmdRestoreCommit()
 	default:
 		return errors.New("usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit")
 	}
@@ -2613,100 +2613,186 @@ func (s *Syncer) syncToStderr() error {
 }
 
 func (s *Syncer) CmdRestoreCommit() error {
-	if err := s.CheckStore(); err != nil {
+	var missing []string
+	if err := s.withLock(func() error {
+		var err error
+		missing, err = s.restoreCommitLocked()
 		return err
-	}
-	if err := s.MountTop(); err != nil {
-		return err
-	}
-	journal := filepath.Join(s.Store, "restore/journal")
-	if !IsRegularFile(journal) {
-		return nil
-	}
-	state, err := KVGet(journal, "STATE")
-	if err != nil {
-		return err
-	}
-	tx, err := KVGet(journal, "TX")
-	if err != nil {
+	}); err != nil || len(missing) == 0 {
 		return err
 	}
 
+	// Rebuild calls back into import and sync, which both take boot.lock.
+	if s.Runner.RunAttached(nil, s.Stderr, s.Stderr, "omarchy-boot-rebuild", missing...) != 0 {
+		s.warn("could not rebuild boot image for %s; run omarchy-boot-rebuild", strings.Join(missing, ", "))
+		return nil
+	}
+	if err := s.withLock(func() error { return s.clearPendingRestoreRebuild(missing) }); err != nil {
+		s.warn("could not update pending kernel rebuilds: %v", err)
+	}
+	return nil
+}
+
+func (s *Syncer) missingSecondaryKernels(kernels []KernelInfo, skipPkgbase string, only []string) []string {
+	var missing []string
+	for _, k := range kernels {
+		if k.Pkgbase == skipPkgbase {
+			continue
+		}
+		if len(only) > 0 && !slices.Contains(only, k.Pkgbase) {
+			continue
+		}
+		if cur := s.currentImage(k.Pkgbase); cur != "" {
+			if curKver, err := s.imageGet(cur, "KVER"); err == nil && curKver == k.Kver {
+				continue
+			}
+		}
+		if !slices.Contains(missing, k.Pkgbase) {
+			missing = append(missing, k.Pkgbase)
+		}
+	}
+	return missing
+}
+
+func (s *Syncer) clearPendingRestoreRebuild(rebuilt []string) error {
+	kernels, _, err := s.RootKernels(s.CommitRoot)
+	if err != nil {
+		return err
+	}
+	remaining := s.missingSecondaryKernels(kernels, "", rebuilt)
+	return s.stateSet("restore_rebuild", strings.Join(remaining, ","))
+}
+
+func (s *Syncer) retryRestoreRebuild() ([]string, error) {
+	pending, err := s.stateGet("restore_rebuild")
+	if err != nil || pending == "" {
+		return nil, err
+	}
+	atUUID, err := s.subvolUUID(filepath.Join(s.Top, "@"))
+	if err != nil || atUUID == "" {
+		return nil, nil
+	}
+	commitUUID, err := s.subvolUUID(s.CommitRoot)
+	if err != nil || commitUUID != atUUID {
+		return nil, nil
+	}
+	kernels, _, err := s.RootKernels(s.CommitRoot)
+	if err != nil {
+		return nil, err
+	}
+	remaining := s.missingSecondaryKernels(kernels, "", strings.Split(pending, ","))
+	if len(remaining) == 0 {
+		// Import updates current before sync publishes the image on the ESP.
+		if err := s.syncToStderr(); err != nil {
+			return nil, err
+		}
+		return nil, s.stateSet("restore_rebuild", "")
+	}
+	return remaining, nil
+}
+
+func (s *Syncer) restoreCommitLocked() ([]string, error) {
+	if err := s.CheckStore(); err != nil {
+		return nil, err
+	}
+	if err := s.MountTop(); err != nil {
+		return nil, err
+	}
+	journal := filepath.Join(s.Store, "restore/journal")
+	if !IsRegularFile(journal) {
+		return s.retryRestoreRebuild()
+	}
+	state, err := KVGet(journal, "STATE")
+	if err != nil {
+		return nil, err
+	}
+	tx, err := KVGet(journal, "TX")
+	if err != nil {
+		return nil, err
+	}
+
+	// A power loss can leave the completed journal in place before the rename.
+	if state == "done" {
+		if err := os.Rename(journal, filepath.Join(s.Store, "restore", "done-"+tx)); err != nil {
+			return nil, err
+		}
+		return s.retryRestoreRebuild()
+	}
 	if state == "failed" {
 		staged, err := KVGet(journal, "STAGED")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if staged != "" && IsDir(filepath.Join(s.Top, staged)) {
 			_ = s.Runner.Run("btrfs", "-q", "subvolume", "delete", filepath.Join(s.Top, staged))
 		}
 		failedPath := filepath.Join(s.Store, "restore", "failed-"+tx)
 		if err := os.Rename(journal, failedPath); err != nil {
-			return err
+			return nil, err
 		}
 		s.dropHibernationBlock()
 		if err := s.syncToStderr(); err != nil {
-			return err
+			return nil, err
 		}
 		errMsg, err := KVGet(failedPath, "ERROR")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		fmt.Fprintf(s.Stdout, "failed: %s\n", errMsg)
-		return nil
+		return nil, nil
 	}
 	if state != "swapped" {
-		return nil
+		return nil, nil
 	}
 	stagedUUID, err := KVGet(journal, "STAGED_UUID")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if stagedUUID == "" {
-		return errors.New("restore journal has no STAGED_UUID; leaving the restore journal for inspection")
+		return nil, errors.New("restore journal has no STAGED_UUID; leaving the restore journal for inspection")
 	}
 	atUUID, err := s.subvolUUID(filepath.Join(s.Top, "@"))
 	if err != nil || atUUID != stagedUUID {
-		return errors.New("@ is not the staged root; leaving the restore journal for inspection")
+		return nil, errors.New("@ is not the staged root; leaving the restore journal for inspection")
 	}
 	commitUUID, err := s.subvolUUID(s.CommitRoot)
 	if err != nil || commitUUID != stagedUUID {
 		fmt.Fprintln(s.Stderr, "omarchy-boot-sync: this boot isn't the restored root; the restore commits on its next boot")
-		return nil
+		return nil, nil
 	}
 
 	image, err := KVGet(journal, "IMAGE")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	backup, err := KVGet(journal, "BACKUP")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	prevImage, err := KVGet(journal, "PREVIOUS_IMAGE")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	oldBackup, err := s.stateGet("backup")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	pkgbase, err := s.imageGet(image, "PKGBASE")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	restoredKver, err := s.imageGet(image, "KVER")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if pkgbase == "" || restoredKver == "" || !IsDir(filepath.Join(s.CommitRoot, "usr/lib/modules", restoredKver)) {
-		return fmt.Errorf("restored kernel %s %s not found in %s; refusing to update current boot images", pkgbase, restoredKver, s.CommitRoot)
+		return nil, fmt.Errorf("restored kernel %s %s not found in %s; refusing to update current boot images", pkgbase, restoredKver, s.CommitRoot)
 	}
 
 	kernels, incomplete, err := s.RootKernels(s.CommitRoot)
 	if err != nil {
-		return fmt.Errorf("could not discover installed kernels in %s: %w", s.CommitRoot, err)
+		return nil, fmt.Errorf("could not discover installed kernels in %s: %w", s.CommitRoot, err)
 	}
 
 	installedSet := make(map[string]bool, len(kernels))
@@ -2714,20 +2800,20 @@ func (s *Syncer) CmdRestoreCommit() error {
 		installedSet[k.Pkgbase+" "+k.Kver] = true
 	}
 	if err := AtomicSymlink("../images/"+image, filepath.Join(s.Store, "current", pkgbase)); err != nil {
-		return err
+		return nil, err
 	}
 	if !installedSet[pkgbase+" "+restoredKver] || !s.isModulesDirOwned(s.CommitRoot, filepath.Join(s.CommitRoot, "usr/lib/modules", restoredKver)) {
 		if err := s.stateSet("restored_kernel", pkgbase+" "+restoredKver); err != nil {
-			return err
+			return nil, err
 		}
 	} else {
 		if err := s.stateSet("restored_kernel", ""); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	entries, err := os.ReadDir(filepath.Join(s.Store, "current"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return nil, err
 	}
 	for _, e := range entries {
 		if e.Name() == pkgbase {
@@ -2739,7 +2825,7 @@ func (s *Syncer) CmdRestoreCommit() error {
 		}
 		imgName, broken, err := s.inspectCurrentLink(e.Name())
 		if err != nil {
-			return fmt.Errorf("checking current/%s: %w", e.Name(), err)
+			return nil, fmt.Errorf("checking current/%s: %w", e.Name(), err)
 		}
 		if broken {
 			_ = os.Remove(link)
@@ -2747,7 +2833,7 @@ func (s *Syncer) CmdRestoreCommit() error {
 		}
 		imgKver, err := s.imageGet(imgName, "KVER")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if imgKver == "" || !IsDir(filepath.Join(s.CommitRoot, "usr/lib/modules", imgKver)) {
 			_ = os.Remove(link)
@@ -2757,30 +2843,31 @@ func (s *Syncer) CmdRestoreCommit() error {
 			_ = os.Remove(link)
 		}
 	}
+	missing := s.missingSecondaryKernels(kernels, pkgbase, nil)
 	pref, err := s.stateGet("preferred")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if s.currentImage(pref) == "" {
 		if err := s.stateSet("preferred", pkgbase); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
 	_ = os.Remove(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf"))
 	if err := s.stateSet("backup", backup); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.stateSet("backup_image", prevImage); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.stateSet("backup_date", s.Runner.Now().Format("Jan 2 15:04")); err != nil {
-		return err
+		return nil, err
 	}
 	_ = os.RemoveAll(filepath.Join(s.Store, "previous"))
 	rawState, err := os.ReadFile(filepath.Join(s.Store, "state"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return nil, err
 	}
 	if err == nil {
 		var keysToClear []string
@@ -2792,20 +2879,23 @@ func (s *Syncer) CmdRestoreCommit() error {
 		}
 		for _, k := range keysToClear {
 			if err := s.stateSet(k, ""); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
 
 	if err := s.syncToStderr(); err != nil {
-		return err
+		return nil, err
+	}
+	if err := s.stateSet("restore_rebuild", strings.Join(missing, ",")); err != nil {
+		return nil, err
 	}
 	if err := KVSet(journal, "STATE", "done"); err != nil {
-		return err
+		return nil, err
 	}
 	donePath := filepath.Join(s.Store, "restore", "done-"+tx)
 	if err := os.Rename(journal, donePath); err != nil {
-		return err
+		return nil, err
 	}
 
 	if oldBackup != "" && oldBackup != backup && IsDir(filepath.Join(s.Top, oldBackup)) {
@@ -2825,14 +2915,14 @@ func (s *Syncer) CmdRestoreCommit() error {
 	}
 
 	if err := s.syncToStderr(); err != nil {
-		return err
+		return nil, err
 	}
 	doneSource, err := KVGet(donePath, "SOURCE")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	fmt.Fprintf(s.Stdout, "restored: %s\n", doneSource)
-	return nil
+	return missing, nil
 }
 
 // --- Secure Boot mode transitions ---------------------------------------------

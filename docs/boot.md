@@ -135,7 +135,7 @@ Every step checks what's already done, so power loss resumes, and a failure roll
 
 **On the first boot of the restored root,** `omarchy-boot-switch confirm` commits it:
 
-- the restored image becomes current;
+- the restored image becomes current, and other kernels installed on the restored root without a matching stored image are rebuilt;
 - the replaced root is recorded as the backup ("Before restore" in the menu);
 - the backup before it is deleted.
 
