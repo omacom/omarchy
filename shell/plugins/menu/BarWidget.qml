@@ -16,7 +16,8 @@ BarWidget {
 
   readonly property bool themeMark: setting("mark", "") === "theme" && Style.bar.iconFamily !== ""
 
-  readonly property bool flush: label !== "" && setting("flush", false) === true && !!bar && bar.menuFillsCorner === true
+  property bool fillsCorner: false
+  readonly property bool flush: fillsCorner && label !== ""
   readonly property var labelStyle: String(setting("labelStyle", "")).split(" ")
   readonly property real markSize: Number(setting("markSize", Style.bar.iconSize))
   readonly property real flushLead: Style.space(8)

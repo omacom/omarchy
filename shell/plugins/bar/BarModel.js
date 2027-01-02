@@ -67,9 +67,10 @@ function slotEdge(count, index, fixedEdge, firstEdge, lastEdge) {
   return fixedEdge
 }
 
-function menuFillsCorner(widgets) {
-  var first = widgets.entries[widgets.sections.left[0]]
-  return entryId(first) === "omarchy.menu" && first.flush === true && !!first.label
+function cornerWidget(widgets) {
+  var key = widgets.sections.left[0]
+  var first = widgets.entries[key]
+  return entryId(first) === "omarchy.menu" && first.flush === true && first.label ? key : ""
 }
 
 function expandPath(value, home) {
@@ -782,7 +783,7 @@ if (typeof module !== "undefined") {
     navigationRegions: navigationRegions,
     popoutAlign: popoutAlign,
     slotEdge: slotEdge,
-    menuFillsCorner: menuFillsCorner,
+    cornerWidget: cornerWidget,
     sections: sections,
     normalizePosition: normalizePosition,
     entrySettings: entrySettings,
