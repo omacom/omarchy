@@ -681,6 +681,17 @@ herdr_selection=$(awk -F '\t' '$1 ~ /Split vertical$/ { print $1; exit }' <<<"$h
 [[ -n $herdr_selection ]] || fail "Herdr menu exposes the split action as a selectable record" "$herdr_records"
 pass "Herdr menu records preserve configured chords and omit navigation-only actions"
 
+# The prefix on its own is not an actionable row: picking it would send the
+# bare prefix chord and leave Herdr waiting for a key, so the next keystroke
+# would run a Herdr command instead of reaching the pane. Records omit it,
+# while the printed listing still shows it for reference.
+! grep -qP '\tctrl\+space\tctrl\+space$' <<<"$herdr_records" ||
+  fail "no Herdr record dispatches the bare prefix chord" "$herdr_records"
+herdr_printed=$(PATH="$herdr_stub_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --print --config "$herdr_config")
+grep -qP '^PREFIX\s+→ CTRL \+ SPACE$' <<<"$herdr_printed" ||
+  fail "the printed Herdr listing still shows the prefix for reference" "$herdr_printed"
+pass "Herdr menu omits the bare prefix row but the printed listing keeps it"
+
 export HYPRCTL_LOG="$tmpdir/herdr-hyprctl.log"
 export MENU_OPTIONS_FILE="$tmpdir/herdr-menu-options"
 export SELECTED_OPTION="$herdr_selection"

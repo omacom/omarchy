@@ -245,12 +245,11 @@ FNR == NR {
 }
 
 END {
-  if ("prefix" in combos) {
-    if (output_mode == "records") {
-      printf "%-32s → %s\t%s\t%s\n", "PREFIX", combos["prefix"], bindings["prefix"], bindings["prefix"]
-    } else {
-      printf "%-32s → %s\n", "PREFIX", combos["prefix"]
-    }
+  # The prefix on its own is not an actionable row: dispatching it would only
+  # arm the Herdr prefix and swallow the next keystroke, so the picker omits
+  # it while the printed listing still shows it for reference.
+  if ("prefix" in combos && output_mode != "records") {
+    printf "%-32s → %s\n", "PREFIX", combos["prefix"]
   }
 
   for (i = 1; i <= count; i++) {
