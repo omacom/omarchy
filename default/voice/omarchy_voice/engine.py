@@ -63,8 +63,8 @@ from .client import (
 )
 from .confirmation import Confirmation, accepts_answer, display_command
 from .language import (
-  desktop_language, is_local_stop_phrase, is_phrase, is_question, known_language, language_code, language_matches,
-  locale_settings, name_as_said, normalize_spoken_command, voice_phrase,
+  UNSPACED_LANGUAGES, desktop_language, is_local_stop_phrase, is_question, is_spoken_command, known_language,
+  language_code, language_matches, locale_settings, name_as_said, voice_phrase,
 )
 from . import conversation, hearing, speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
@@ -195,18 +195,14 @@ _SESSION_STOP_PHRASES = frozenset({
 _STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omi", "omarchy", "please"})
 
 
-def _says(phrases: str, text: str) -> bool:
-  """Whether this is one of these phrases and nothing more, but for calling Omi."""
-  words = re.sub(r"^(?:(?:ok|okay|hey|omi|please)\b\W*)+", "", normalize_spoken_command(text))
-  return is_phrase(words, phrases)
-
-
 def _wants_new_conversation(language: str, text: str) -> bool:
-  return not is_question(text, language) and _says(voice_phrase(language, "voice.newConversationPhrases"), text)
+  return is_spoken_command(language, text, voice_phrase(language, "voice.newConversationPhrases"))
 
 
 def _is_session_stop_phrase(text: str) -> bool:
   """Return True when the utterance is a standalone command to end the voice session."""
+  if is_question(text, "en"):
+    return False
   words = _norm_phrase(text).split()
   while words and words[0] in _STOP_PREFIX_WORDS:
     words.pop(0)
@@ -241,7 +237,7 @@ def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float, languag
     return False
   if u == a:
     return True
-  if language.split("-")[0] in {"ja", "th", "zh"}:
+  if language.split("-")[0] in UNSPACED_LANGUAGES:
     fragment = u.replace(" ", "")
     if not fragment.isascii() and len(fragment) >= 8 and fragment in a.replace(" ", ""):
       return True
@@ -1399,12 +1395,17 @@ class VoiceEngine:
         prepared.cancel()
         prepared = None
 
+      # A stop in the requested language can look empty to the English acknowledgement filter.
+      stop = is_local_stop_phrase(language, user_text)
+      if self.recognition_notice:
+        stop = stop or is_local_stop_phrase(self.requested_language, user_text)
+
       since_spoken = time.monotonic() - self._last_spoken_at if self._last_spoken_at > 0 else 9999.0
       if not self.once:
         if _is_self_echo(user_text, self._last_spoken_text, since_spoken, language):
           _vlog("dropped", reason="self_echo", since_s=round(since_spoken, 2), text=user_text)
           return
-        if english and _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
+        if english and not stop and _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
           _vlog("dropped", reason="ack_loop", since_s=round(since_spoken, 2), text=user_text)
           return
 
@@ -1422,19 +1423,14 @@ class VoiceEngine:
           turn_cancel.wait(4.0)
         return
 
-      stop = (_is_session_stop_phrase(user_text) if english else
-              is_local_stop_phrase(language, user_text))
-      if self.recognition_notice:
-        stop = stop or is_local_stop_phrase(self.requested_language, user_text)
-      if stop and self.worker is not None and self.worker.busy and any(
-          _says(voice_phrase(spoken, "voice.stopPhrases"), user_text) for spoken in (language, self.requested_language)):
+      if stop and self.worker is not None and self.worker.busy:
         self.cancel_bg_tasks()  # a plain "stop" is for what Omi is working on
         self._speak_stream(
           user_text, iter([voice_phrase(language, "voice.taskStopped")]), turn_id, turn_cancel,
           filler_delay=None, record_history=False, language=language,
         )
         return
-      if stop:
+      if stop or (english and _is_session_stop_phrase(user_text)):
         _vlog("session_stop", text=user_text)
         self._stop_event.set()
         return

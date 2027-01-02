@@ -701,6 +701,7 @@
   "voice.agentUnsupported": "Your default agent %1 doesn't support voice replies yet.",
   "voice.agentNotReady": "Your default agent %1 isn't available for voice replies yet.",
   "voice.speechUnavailable": "There is no speech model for %1.",
+  "voice.commandPrefixes": "Omi|hey|ok|okay|please",
   "voice.stopPhrases": "stop",
   "voice.newConversationPhrases": "new conversation|start a new conversation|start new conversation|new chat|start a new chat|forget this conversation|forget our conversation",
   "voice.newConversation": "Okay, we're starting fresh.",

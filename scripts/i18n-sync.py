@@ -587,6 +587,10 @@ def reference_translations(root, code, batch, limit=40):
 
 def translate_batch(batch, code, name, model, root=None):
     note = REGIONAL_NOTES.get(code, "")
+    if "cli:voice.commandPrefixes" in batch:
+        note += (" For cli:voice.commandPrefixes only, write Omi as a speech recognizer would spell the name"
+                 " in the local script. Use short greetings and polite words spoken before a command."
+                 " Separate alternatives with |.")
     reference = reference_translations(root, code, batch)
     reference_block = f"""
 Reference: existing translations from the same areas, for terminology and tone (do not return these):
