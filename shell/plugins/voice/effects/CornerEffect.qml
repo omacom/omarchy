@@ -1,7 +1,6 @@
 // What every built-in effect shares: its place in the lower-right corner, the
-// mist behind it, growing in and fading out, the × to stop, and the double-click
-// that opens the conversation in a terminal. An effect says how big it is and
-// draws itself.
+// mist behind it, growing in and fading out, the × to stop, and the click
+// that opens Omi's menu. An effect says how big it is and draws itself.
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -83,7 +82,31 @@ Item {
 
     MouseArea {
       anchors.fill: parent
-      onDoubleClicked: Quickshell.execDetached(["omarchy-voice", "open"])
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      cursorShape: Qt.PointingHandCursor
+      onClicked: if (effect.hud) effect.hud.toggleMenu()
+    }
+
+    // Shown across from the × while the voice is muted.
+    Rectangle {
+      visible: !!effect.hud && effect.hud.muted
+      x: Math.round(effect.px(effect.naturalWidth - effect.stopAt.x) - width / 2)
+      y: Math.min(stage.height - height, Math.round(effect.px(effect.naturalHeight - effect.stopAt.y) - height / 2))
+      width: Commons.Style.space(18)
+      height: Commons.Style.space(18)
+      radius: width / 2
+      color: Commons.Color.popups.background
+      border.color: Commons.Color.accent
+      border.width: Math.max(1, Commons.Style.hairline)
+
+      Text {
+        anchors.centerIn: parent
+        textFormat: Text.PlainText
+        text: "\udb81\udf5f"
+        font.family: Commons.Style.font.family
+        font.pixelSize: Commons.Style.font.caption
+        color: Commons.Color.accent
+      }
     }
 
     // Seen once it is pointed at.
