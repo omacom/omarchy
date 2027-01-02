@@ -196,7 +196,7 @@ launch_mode_key() {
   esac
 }
 
-# Interactive desktop launches (--pick from the keybinding, dock, bar right-click,
+# Interactive desktop launches (--pick from the dock, bar right-click,
 # ready notification, or Make tasks) follow the per-account GUI/CLI preference
 # remembered by the agents panel, defaulting to GUI on new setups and newly
 # added accounts. Prompts go to the GUI when the active GUI backend supports
