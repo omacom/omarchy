@@ -323,6 +323,15 @@ for markup in ("[the guide to changing your browser](https://example.org)", "`th
   clauses = chunker.feed(f"See {markup} before you make any other changes")
   assert clauses and " ".join(clauses + chunker.flush()) == "See the guide to changing your browser before you make any other changes"
 assert SpokenProseChunker().feed('Yes! See [the guide](https://example.org "Guide. Home") for details. Next') == ["Yes! See the guide for details."]
+wiki_link = SpokenProseChunker()
+assert wiki_link.feed('Read [the article](https://example.org/Mercury_(planet)/history "More. ') == []
+assert wiki_link.feed('Details") for context. Next') == ["Read the article for context."]
+for target in (
+  'https://example.org "Press ("', "https://example.org 'Press ). Next'",
+  r'https://example.org/key_\(', '<https://example.org/Func(>', r'https://example.org "Press \"(\" now"',
+):
+  assert SpokenProseChunker().feed(f"Read [the guide]({target}) for details. Next") == ["Read the guide for details."], target
+assert SpokenProseChunker().feed("Read [this](https://example.org/x<y) (check a > b). Next") == ["Read this (check a > b)."]
 inline_fence = SpokenProseChunker()
 inline_out = inline_fence.feed("Run ```ls -la``` and check the output carefully.") + inline_fence.flush()
 assert inline_out == ["Run", "and check the output carefully."], inline_out
