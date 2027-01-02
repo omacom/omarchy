@@ -27,9 +27,10 @@ installed_version() {
 }
 
 # Everyone gets these. gh comes with Setup > Git, Hunk, Basecamp, HEY and
-# Cloudflare from Install > CLI, and each coding agent from Install > AI > CLI,
-# so one of them becomes its package only if it was in use. The lists are read
-# first and installed in one go, with the terminal still on stdin for sudo.
+# Cloudflare from Install > CLI, and each coding agent from Install > AI > CLI.
+# A leftover mise install alone doesn't mean the user chose that agent. Only
+# install a missing agent package for their configured default. Collect the
+# packages first so the terminal stays on stdin for sudo.
 packages=(playwright-cli uv)
 # A Node already there, like the nodejs-lts-jod bitwarden-cli needs, serves as
 # well, and the nodejs package would conflict with it.
@@ -49,20 +50,32 @@ basecamp basecamp-cli
 hey-cli hey-cli
 npm:cf cloudflare-cli
 EOF
+
+default_agent=$(omarchy-default-agent)
+skipped_agents=()
 while read -r tool agent; do
   if from_omarchy "$tool"; then
-    retired+=("$tool")
     # The AUR Grok Build packages already supply grok and conflict with
     # grok-cli. Keep the user's package and retire only Omarchy's mise copy.
     if [[ $agent == "grok" ]]; then
       for aur_package in grok-build grok-build-bin grok-build-git; do
         if omarchy-pkg-present "$aur_package"; then
           echo "Keeping $aur_package instead of installing grok-cli"
+          retired+=("$tool")
           continue 2
         fi
       done
     fi
-    packages+=("$(omarchy-install-ai-cli --package "$agent")")
+    package=$(omarchy-install-ai-cli --package "$agent")
+    if ! omarchy-pkg-present "$package"; then
+      if [[ $agent != "$default_agent" ]]; then
+        skipped_agents+=("$agent")
+        continue
+      fi
+      echo "Migrating default coding agent $agent to package $package"
+      packages+=("$package")
+    fi
+    retired+=("$tool")
   fi
 done <<'EOF'
 amp amp
@@ -152,3 +165,7 @@ if [[ -n $mise_path ]]; then
   mise reshim
 fi
 omarchy-agent-account-dispatch
+
+if (( ${#skipped_agents[@]} > 0 )); then
+  echo "Skipped coding agent packages: ${skipped_agents[*]}. Their commands may stop working even if mise keeps their shims on PATH. Existing settings and sign-ins are preserved. Restore them via Install > AI > CLI (omarchy install ai cli <agent>) or your own mise config." >&2
+fi
