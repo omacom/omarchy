@@ -1,0 +1,168 @@
+#!/bin/bash
+
+# omarchy:summary=Run a declarative app catalog install or remove entry
+# omarchy:args=<install|remove> <id>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+usage() {
+  echo "Usage: omarchy-app-catalog-run <install|remove> <id>"
+}
+
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+if (( $# < 2 )); then
+  echo "omarchy-app-catalog-run: missing required arguments <action> <id>" >&2
+  usage >&2
+  exit 1
+fi
+
+action=$1
+id=$2
+shift 2
+
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-$action-$id"
+  exit 0
+fi
+
+if (( $# > 0 )); then
+  echo "omarchy-app-catalog-run: unexpected extra arguments for '$action $id': $*" >&2
+  exit 1
+fi
+
+if [[ $action != "install" && $action != "remove" ]]; then
+  echo "omarchy-app-catalog-run: invalid action '$action' (expected 'install' or 'remove')" >&2
+  exit 1
+fi
+
+if [[ -n ${OMARCHY_PATH:-} ]]; then
+  catalog="$OMARCHY_PATH/default/apps/catalog.tsv"
+else
+  catalog="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)/default/apps/catalog.tsv"
+fi
+if [[ ! -r $catalog ]]; then
+  echo "omarchy-app-catalog-run: catalog not readable at '$catalog'" >&2
+  exit 1
+fi
+
+found=0
+col_id=""
+col_action=""
+col_method=""
+col_packages=""
+col_label=""
+col_extra=""
+col_cleanup=""
+col_done=""
+
+while IFS= read -r line || [[ -n $line ]]; do
+  if [[ -z $line || $line == \#* ]]; then
+    continue
+  fi
+  IFS=$'\t' read -r col_id col_action col_method col_packages col_label col_extra col_cleanup col_done <<<"$line"
+  if [[ $col_id == "$id" && $col_action == "$action" ]]; then
+    found=1
+    break
+  fi
+done <"$catalog"
+
+if (( found == 0 )); then
+  echo "omarchy-app-catalog-run: unknown catalog entry '$action $id'" >&2
+  exit 1
+fi
+
+[[ $col_label == "-" ]] && col_label=""
+[[ $col_extra == "-" ]] && col_extra=""
+[[ $col_cleanup == "-" ]] && col_cleanup=""
+[[ $col_done == "-" ]] && col_done=""
+
+read -r -a packages <<<"$col_packages"
+if (( ${#packages[@]} == 0 )); then
+  echo "omarchy-app-catalog-run: empty package list for '$action $id'" >&2
+  exit 1
+fi
+
+print_done_message() {
+  local raw=$1
+  local line
+  local -a lines=()
+
+  if [[ -n $raw ]]; then
+    echo ""
+    IFS='|' read -r -a lines <<<"$raw"
+    for line in "${lines[@]}"; do
+      printf '%s\n' "$line"
+    done
+  fi
+}
+
+if [[ $action == "install" ]]; then
+  case $col_method in
+    pacman | curated | aur) ;;
+    *)
+      echo "omarchy-app-catalog-run: invalid install method '$col_method' for '$id'" >&2
+      exit 1
+      ;;
+  esac
+
+  if [[ -n $col_label ]]; then
+    echo "Installing $col_label..."
+  fi
+
+  case $col_method in
+    pacman) omarchy-pkg-add "${packages[@]}" ;;
+    curated) omarchy-pkg-add-curated "${packages[@]}" ;;
+    aur) omarchy-pkg-aur-add "${packages[@]}" ;;
+  esac
+
+  if [[ -n $col_extra ]]; then
+    if [[ -n $col_label ]]; then
+      echo "Opening $col_label..."
+    fi
+    setsid omarchy-launch-app -- "$col_extra" >/dev/null 2>&1 &
+  fi
+
+  print_done_message "$col_done"
+else
+  if [[ $col_method != "drop" ]]; then
+    echo "omarchy-app-catalog-run: invalid remove method '$col_method' for '$id'" >&2
+    exit 1
+  fi
+
+  cleanup_paths=()
+  if [[ -n $col_cleanup ]]; then
+    if [[ -z ${HOME:-} || $HOME != /* ]]; then
+      echo "omarchy-app-catalog-run: HOME must be set to an absolute path for '$action $id'" >&2
+      exit 1
+    fi
+
+    IFS='|' read -r -a cleanup_paths <<<"$col_cleanup"
+    for rel in "${cleanup_paths[@]}"; do
+      if [[ -z $rel || $rel == /* || $rel == ".." || $rel == ../* || $rel == */.. || $rel == */../* ]]; then
+        echo "omarchy-app-catalog-run: unsafe cleanup path '$rel' for '$action $id'" >&2
+        exit 1
+      fi
+    done
+  fi
+
+  if [[ -n $col_extra ]]; then
+    pkill -x "$col_extra" || true
+  fi
+
+  if [[ -n $col_label ]]; then
+    echo "Removing $col_label..."
+  fi
+
+  omarchy-pkg-drop "${packages[@]}"
+
+  for rel in "${cleanup_paths[@]}"; do
+    rm -rf -- "$HOME/$rel"
+  done
+
+  print_done_message "$col_done"
+fi
