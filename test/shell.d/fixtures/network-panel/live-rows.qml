@@ -115,6 +115,8 @@ ShellRoot {
     function() {
       for (let i = 0; i < 20; i++)
         nearby.push(netFixture.createObject(test, {name: "Net" + i}))
+      // Keep the connection details visible and supply the signal without polling nmcli.
+      nearby[0].connected = true
       NetworkMock.wifi.networks = { values: nearby }
       panel.open()
     },
