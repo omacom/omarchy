@@ -20,12 +20,15 @@ declare -A expected=(
   [omarchy-chromium-claude]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-install-chromium-claude ""'
   [omarchy-dns]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-dns Cloudflare, /usr/bin/omarchy-dns Google, /usr/bin/omarchy-dns AliDNS, /usr/bin/omarchy-dns DHCP'
   [omarchy-locale-generate]="%wheel ALL=(root) NOPASSWD: $(jq -rs 'add | keys | map("/usr/bin/omarchy-locale-generate " + .) | join(", ")' "$registry" "$ROOT/default/i18n/regions.json")"
+  [omarchy-login]='greeter ALL=(root) NOPASSWD: /usr/bin/omarchy-login-match "", /usr/bin/omarchy-login-resume ""
+ALL ALL=(root) NOPASSWD: /usr/bin/omarchy-login-screen "", /usr/bin/omarchy-user-usage "", /usr/bin/omarchy-user-helper password'
   [omarchy-network-speedtest]='%wheel ALL=(root) NOPASSWD: /usr/bin/iw ^dev [A-Za-z0-9_][A-Za-z0-9_.-]* scan abort$'
   [omarchy-passwd-tries]='Defaults passwd_tries=10'
   [omarchy-sudo-no-lecture]='Defaults lecture=never'
   [omarchy-sudo-timeout]='Defaults timestamp_timeout=10'
   [omarchy-theme-browser]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-browser-policy [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
-  [omarchy-theme-splash]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
+  [omarchy-theme-splash]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-picture unlock, /usr/bin/omarchy-theme-set-splash-picture shutdown'
   [omarchy-tzupdate]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-apply-timezone ^[A-Za-z0-9_+][A-Za-z0-9_+.-]*(/[A-Za-z0-9_+][A-Za-z0-9_+.-]*)*$'
 )
 

@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Шрифт"
   },
-  "appearance.font.install": {
-    "label": "Инсталирай",
-    "title": "Инсталиране на шрифт"
-  },
   "appearance.top-bar": {
     "label": "Лента"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Диктовка",
-    "title": "Диктовка по подразбиране"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Терминал",
     "title": "Терминал по подразбиране"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Редактор"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Игри"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Изключи сензорен екран"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Клавиатура"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Китай"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Изключи gcr агента"
   },
   "appearance.voice-effect": {
-    "label": "Ефект на Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Хармонични ленти"
@@ -1443,7 +1399,7 @@
     "label": "Ореол на затъмнение"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Глас по подразбиране"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "Дисково заключване",
     "description": "Дискът се отключва само на този компютър чрез неговия TPM чип за сигурност"
-  },
-  "setup.default.voice-brain": {
-    "label": "Мозък на Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Инсталирай"
@@ -1721,5 +1674,88 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Изкл."
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Още"
+  },
+  "install.ai.service": {
+    "label": "Услуга"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Услуга",
+    "title": "Премахни"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Кълбо"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Блокове"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Ленти"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Тема"
+  },
+  "setup.dictation": {
+    "label": "Диктовка"
+  },
+  "setup.dictation.words": {
+    "label": "Думи"
+  },
+  "setup.dictation.engine": {
+    "label": "Двигател",
+    "title": "Двигател за диктовка"
+  },
+  "setup.dictation.live": {
+    "label": "На живо"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Обиколка с Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Видими бързи клавиши: вкл."
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Видими бързи клавиши: изкл."
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Потребители"
+  },
+  "setup.users.add": {
+    "label": "Добави"
   }
 }

@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# omarchy:summary=Open a Grok desktop app to sign in to it, and offer the one after it
+# omarchy:args=<cursor|grok-bot> [cursor|grok-bot]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+declare -A names=([cursor]="Grok Build" [grok-bot]="Grok Bot")
+app=${1:-}
+next=${2:-}
+
+if [[ -z ${names[${app:-none}]:-} || -z ${names[${next:-$app}]:-} ]]; then
+  echo "Usage: omarchy-agent-grok-step <cursor|grok-bot> [cursor|grok-bot]" >&2
+  exit 1
+fi
+
+# A card closes when one of its buttons is pressed, so the app still waiting for
+# its sign-in gets a card of its own.
+if [[ -n $next ]]; then
+  omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo grok)" \
+    "$(omarchy-i18n agents.signInTo "${names[$next]}")" "$(omarchy-i18n agents.appNeedsLogin "${names[$next]}")" \
+    --action "$(omarchy-i18n agents.openApp "${names[$next]#Grok }")" omarchy-agent-grok-step "$next" || true
+fi
+
+exec omarchy-launch-app -- gtk-launch "$app.desktop"

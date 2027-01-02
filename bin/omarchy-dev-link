@@ -125,6 +125,8 @@ packaged_core_path() {
   done
 }
 
+script_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+
 built_cores=()
 fallback_cores=()
 for mod in "$target"/cmd/*/go.mod; do
@@ -135,7 +137,7 @@ for mod in "$target"/cmd/*/go.mod; do
     mkdir -p "$target/bin"
     staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
   fi
-  if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$staged_cores/${name}-core" .); then
+  if "$script_dir/omarchy-dev-build-go" "$dir" "$staged_cores/${name}-core"; then
     built_cores+=("$name")
   else
     fallback=$(packaged_core_path "$name")

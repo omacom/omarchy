@@ -2,27 +2,32 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Greetd
+import Quickshell.Wayland
 
 // The login screen. greetd runs it as the greeter user under Hyprland
 // (default/splash/greeter) on the boot splash's own window: the logo and the
-// password field, for the one user greetd's configuration names
-// (omarchy-system-login writes it). greetd checks the password through PAM and
-// starts that user's session.
+// password field. omarchy-login-match tells whose password it is, then greetd
+// checks it through PAM and starts their session.
 ShellRoot {
   id: root
 
+  // Who the password is tried for when it is nobody's, so PAM counts and delays
+  // a wrong guess, or when it is several people's: whoever greetd's
+  // configuration names (omarchy-system-login writes it).
   readonly property string user: Quickshell.env("OMARCHY_GREETER_USER") ?? ""
   // default/splash/login-session, which autologin starts too.
   readonly property var session: ["/usr/share/omarchy/default/splash/login-session"]
 
-  // password: the field. progress: while greetd checks it and starts the
-  // session.
-  property string phase: "password"
+  // Keep the password field up without a progress bar: authentication and
+  // session resume are fast enough that a bar would only flash briefly.
+  readonly property string phase: "password"
+  readonly property real progress: 0
+  property bool checking: false
   readonly property Password password: Password {
-    editable: root.phase === "password"
+    editable: !root.checking
   }
-  property real progress: 0
   property string pending: ""
+  property string accepted: ""
 
   // The layouts default/splash/greeter exported, which Hyprland switches
   // between on a click or Shift+Tab (Splash.qml).
@@ -49,11 +54,42 @@ ShellRoot {
   }
 
   function submit() {
-    if (phase !== "password") return
+    if (checking) return
     pending = password.take()
-    phase = "progress"
-    fakeProgress.restart()
-    Greetd.createSession(user)
+    checking = true
+    match.running = true
+  }
+
+  Process {
+    id: match
+    command: ["sudo", "-n", "/usr/bin/omarchy-login-match"]
+    stdinEnabled: true
+    onStarted: write(root.pending + "\n")
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const people = text.trim().split("\n")
+        Greetd.createSession(people.includes(root.user) ? root.user : people[0] || root.user)
+      }
+    }
+  }
+
+  // Their desktop may be running already, locked. Then this shows it and ends
+  // the login screen; otherwise it fails, and they get a new one here.
+  Process {
+    id: resume
+    command: ["sudo", "-n", "/usr/bin/omarchy-login-resume"]
+    onStarted: {
+      write(root.accepted + "\n")
+      root.accepted = ""
+    }
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 3) {
+        Greetd.cancelSession()
+        root.refuse()
+      } else if (exitCode !== 0) {
+        Greetd.launch(root.session, [], true)
+      }
+    }
   }
 
   // Hyprland hides its pointer (greeter.lua) until it has moved with the field
@@ -67,12 +103,52 @@ ShellRoot {
     command: ["hyprctl", "eval", "hl.config({ cursor = { invisible = false } })"]
   }
 
+  function setDisplays(action) {
+    displays.command = ["hyprctl", "dispatch", `hl.dsp.dpms({ action = "${action}" })`]
+    displays.running = true
+  }
+
+  Process {
+    id: displays
+  }
+
+  // Input turns them back on (greeter.lua).
+  IdleMonitor {
+    id: idle
+    timeout: 30
+    respectInhibitors: false
+    onIsIdleChanged: if (isIdle && !root.checking) root.setDisplays("off")
+  }
+
+  // Waking from sleep brings no input, but the clock has jumped past the timer.
+  Timer {
+    property double last: 0
+    interval: 1000
+    repeat: true
+    running: idle.isIdle
+    onRunningChanged: last = Date.now()
+    onTriggered: {
+      const slept = Date.now() - last > 3000
+      last = Date.now()
+      if (!slept) return
+      root.setDisplays("on")
+      blankAgain.restart()
+    }
+  }
+
+  Timer {
+    id: blankAgain
+    interval: 30000
+    onTriggered: if (idle.isIdle && !root.checking) root.setDisplays("off")
+  }
+
   function refuse() {
     pending = ""
+    accepted = ""
+    password.revealed = false
+    password.revealHeld = false
     password.failed = true
-    phase = "password"
-    fakeProgress.stop()
-    progress = 0
+    checking = false
   }
 
   Connections {
@@ -88,11 +164,13 @@ ShellRoot {
         return
       }
       Greetd.respond(root.pending)
+      root.accepted = root.pending
       root.pending = ""
     }
 
     function onReadyToLaunch() {
-      Greetd.launch(root.session, [], true)
+      resume.stdinEnabled = true
+      resume.running = true
     }
 
     function onAuthFailure(message) {
@@ -108,16 +186,6 @@ ShellRoot {
   SplashColors {
     id: theme
     path: "/var/lib/omarchy/login/colors"
-  }
-
-  NumberAnimation {
-    id: fakeProgress
-    target: root
-    property: "progress"
-    from: 0
-    to: 0.7
-    duration: 15000
-    easing.type: Easing.OutQuad
   }
 
   Variants {

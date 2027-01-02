@@ -9,6 +9,7 @@ require_command script
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+export OMARCHY_PATH=/usr/share/omarchy
 stub_bin="$test_tmp/bin"
 mkdir -p "$stub_bin"
 

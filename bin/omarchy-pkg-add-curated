@@ -20,6 +20,7 @@ packaged=/usr/bin/omarchy-pkg-add-curated
 list=/usr/share/omarchy/default/omarchy/curated.packages
 
 curated() {
+  local LC_ALL=C
   local package
 
   for package in "$@"; do
@@ -34,6 +35,11 @@ if (( $# == 0 )); then
   echo "Usage: omarchy-pkg-add-curated <packages...>" >&2
   exit 1
 fi
+
+for arg in "$@"; do
+  [[ $arg == "--" ]] && break
+  [[ $arg == "-h" || $arg == "--help" ]] && { echo "Usage: omarchy-pkg-add-curated <packages...>"; exit 0; }
+done
 
 if (( EUID == 0 )); then
   curated "$@" || exit 1

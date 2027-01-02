@@ -23,6 +23,7 @@ if (( omarchy_cloud_image )); then
   run_logged "$OMARCHY_INSTALL/config/cloud.sh"
 else
   run_logged "$OMARCHY_INSTALL/config/snapper.sh"
+  run_logged "$OMARCHY_INSTALL/config/tmp.sh"
   run_logged "$OMARCHY_INSTALL/config/enable-services.sh"
   run_logged "$OMARCHY_INSTALL/config/firewall.sh"
 fi
