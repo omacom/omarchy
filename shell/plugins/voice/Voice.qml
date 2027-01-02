@@ -41,6 +41,8 @@ Item {
   property string subtitleUserText: ""
   property string subtitleAssistantText: ""
   property bool subtitlesDone: false  // the words stay as they are while they fade
+  property double speechStartedAtMs: 0
+  property var speechWordStartsMs: []
   property var historyEntries: []
   property string liveNotifRaw: ""
   property string historyNotifRaw: ""
@@ -306,12 +308,16 @@ Item {
         if (!subtitlesDone && !subtitleClearTimer.running) subtitleClearTimer.restart()
       } else {
         subtitleClearTimer.stop()
-        if (subtitlesDone || next.userText !== subtitleUserText) {
+        if (subtitlesDone || next.spokenText === "" || next.userText !== subtitleUserText) {
           subtitlesDone = false
           subtitleUserText = next.userText
           subtitleAssistantText = ""
         }
-        if (next.spokenText !== "" && !next.isFiller) subtitleAssistantText = next.spokenText
+        if (next.spokenText !== "" && !next.isFiller) {
+          speechWordStartsMs = next.replyText === "" ? next.speechWordStartsMs : []
+          speechStartedAtMs = next.speechStartedAtMs
+          subtitleAssistantText = next.spokenText
+        }
       }
     }
     confirmation = next.confirmation

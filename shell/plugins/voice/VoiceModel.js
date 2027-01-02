@@ -129,6 +129,8 @@ function stateFromPayload(payloadJson) {
     userText: userText,
     spokenText: spokenText,
     isFiller: isFiller,
+    speechStartedAtMs: number(parsed.speech_started_at_ms, 0, 0, Infinity),
+    speechWordStartsMs: Array.isArray(parsed.speech_word_starts_ms) ? parsed.speech_word_starts_ms.map(Number) : [],
     muted: muted,
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,
@@ -138,6 +140,32 @@ function stateFromPayload(payloadJson) {
     confirmation: confirmation,
     command: command,
     directory: directory
+  }
+}
+
+// The word being said, which never goes back when the timing is put right.
+function spokenWord(startsMs, elapsedMs, previous) {
+  var word = previous
+  while (word + 1 < startsMs.length && startsMs[word + 1] <= elapsedMs) word++
+  return word
+}
+
+// A long sentence is shown a page at a time, turned after punctuation where there is some.
+function wordPage(words, current, size) {
+  var start = 0
+  while (true) {
+    // A few words more stay on the page rather than having one to themselves.
+    var end = words.length - start <= size + 3 ? words.length : start + size
+    if (end < words.length) {
+      for (var i = end - 1; i >= start + Math.floor(size / 2); i--) {
+        if (/[,;:.!?…—،؛؟]$/.test(words[i])) {
+          end = i + 1
+          break
+        }
+      }
+    }
+    if (current < end || end >= words.length) return { start: start, words: words.slice(start, end) }
+    start = end
   }
 }
 
@@ -251,6 +279,8 @@ if (typeof module !== "undefined") {
     number: number,
     nearestHue: nearestHue,
     stateFromPayload: stateFromPayload,
+    spokenWord: spokenWord,
+    wordPage: wordPage,
     parseHistory: parseHistory,
     isOmiNotification: isOmiNotification,
     filterOmiNotifications: filterOmiNotifications,

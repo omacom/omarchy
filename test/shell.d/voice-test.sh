@@ -4069,3 +4069,82 @@ with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"HOME": td, "X
     assert player.play_pcm_s16.call_count == 1
 PY
 pass "Omi context menu, live subtitles, live mute, and history/notifications work"
+
+# The subtitles follow the words as they are said
+node - "$ROOT" <<'JS'
+const assert = require("assert")
+const VM = require(process.argv[2] + "/shell/plugins/voice/VoiceModel.js")
+const starts = [0, 400, 900]
+assert.deepStrictEqual([-50, 0, 399, 400, 2000].map(ms => VM.spokenWord(starts, ms, -1)), [-1, 0, 0, 1, 2])
+assert.strictEqual(VM.spokenWord([0], -1, -1), -1, "nothing lights up before it is heard")
+assert.strictEqual(VM.spokenWord(starts, 100, 2), 2, "a correction never goes back")
+const words = "One two three four five six, seven eight nine ten eleven twelve thirteen fourteen.".split(" ")
+assert.deepStrictEqual(VM.wordPage(words, 0, 10), { start: 0, words: words.slice(0, 6) })
+assert.deepStrictEqual(VM.wordPage(words, -1, 10), VM.wordPage(words, 0, 10))
+assert.deepStrictEqual(VM.wordPage(words, 6, 10), { start: 6, words: words.slice(6) })
+assert.deepStrictEqual(VM.wordPage(words.slice(0, 12), 0, 10).words.length, 12, "no page for a word or two")
+assert.deepStrictEqual(VM.wordPage([], 0, 10), { start: 0, words: [] })
+JS
+PYTHONPATH="$ROOT/default/voice" OMARCHY_PATH="$ROOT" python3 - <<'PY'
+import json
+from pathlib import Path
+import tempfile
+import threading
+
+from omarchy_voice import word_timing
+from omarchy_voice.engine import ShellOverlayBridge, VoiceEngine
+
+for text, duration in (("a b c d e", 200), ("Hello, world! Ready now?", 2000), ("Son 1600 megas, más o menos.", 1800), ("مرحبا، كيف حالك؟", 1500)):
+  starts = word_timing.word_starts_ms(text, duration)
+  assert len(starts) == len(text.split()) and starts[0] == 0, (text, starts)
+  assert starts == sorted(starts) and starts[-1] < duration, (text, starts)
+assert word_timing.word_starts_ms("今日はいい天気ですね。", 2000) == []
+assert word_timing.word_starts_ms("", 2000) == []
+# Words that read the other way keep their order only in one piece
+for text, timed in (("فتحت Google Chrome على الشاشة.", False), ("شغلت GB 16 الآن.", False), ("I wrote صباح الخير for you.", False),
+                    ("افتح Яндекс Браузер الآن.", False), ("Я написал صباح الخير тебе.", False), ("افتح Яндекс الآن.", True),
+                    ("يستخدم Chrome أكبر قدر.", True), ("يستخدم 1.6 غيغابايت.", True), ("I wrote صباح for you now.", False), ("Both tabs are open.", True)):
+  assert bool(word_timing.word_starts_ms(text, 2000)) is timed, text
+assert word_timing.audible(b"\x00\x00" * 10 + b"\x00\x10" * 20 + b"\x00\x00" * 30 + b"\x00") == (10, 29)
+assert word_timing.audible(b"\x00\x00" * 10) is word_timing.audible(b"") is None
+
+class Client:
+  tts_languages = ("en",)
+  def cancel_speech(self): pass
+
+class Player:
+  def __init__(self): self.heard = []
+  def clear_interrupt(self): pass
+  def interrupt(self): pass
+  def play_pcm_s16(self, pcm, rate):
+    self.heard.append(b"".join([pcm] if isinstance(pcm, bytes) else pcm))
+    return True
+
+with tempfile.TemporaryDirectory() as td:
+  overlay = ShellOverlayBridge(Path(td), enable_ipc=False, language="en")
+  seen = []
+  update = overlay.update
+  overlay.update = lambda **fields: (seen.append(fields), update(**fields))[1]
+  engine = VoiceEngine(Client(), None, Player(), overlay, language="en")
+  never = lambda: False
+  second = b"\x00\x10" * 24000
+  silence = b"\x00\x00" * 2400
+
+  # A whole clause is timed from its audio, and played as it was
+  assert engine._timed_speech("One two.", second, 24000, never) is second
+  assert len(seen) == 1 and seen[0]["speech_word_starts_ms"] == word_timing.word_starts_ms("One two.", 999), seen
+
+  # A streamed one is timed as it starts, then put right from the same start, and the next is expected at that pace
+  seen.clear()
+  assert b"".join(engine._timed_speech("One two.", iter([b"", silence, second, second, silence]), 24000, never)) == silence + second * 2 + silence
+  assert [s["speech_word_starts_ms"] for s in seen][-1] == word_timing.word_starts_ms("One two.", 1999), seen
+  assert len(seen) == 2 and seen[0]["speech_started_at_ms"] == seen[1]["speech_started_at_ms"] > 0, seen
+  assert engine._speech_pace > 1
+
+  # Nothing is written once the reply is stopped, or when nothing was said
+  seen.clear()
+  list(engine._timed_speech("One two.", iter([second]), 24000, lambda: True))
+  list(engine._timed_speech("One two.", iter([silence]), 24000, never))
+  assert seen == [], seen
+PY
+pass "Omi's subtitles follow the words as they are said"

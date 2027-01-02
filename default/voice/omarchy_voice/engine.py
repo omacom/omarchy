@@ -68,7 +68,7 @@ from .language import (
   desktop_language, is_local_stop_phrase, is_phrase, is_question, known_language, language_code, language_matches,
   locale_settings, name_as_said, normalize_spoken_command, voice_phrase,
 )
-from . import conversation, hearing, speech
+from . import conversation, hearing, speech, word_timing
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
   VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
@@ -1007,6 +1007,8 @@ class ShellOverlayBridge:
       "assistant_text": "",
       "muted": False,
       "filler": False,
+      "speech_started_at_ms": 0,
+      "speech_word_starts_ms": [],
       "right_to_left": locale_settings(language).get("direction") == "rtl",
       "brain": "",
       "aec": False,
@@ -1102,6 +1104,7 @@ class VoiceEngine:
     self._control_stop = threading.Event()
     self._history_gen = 0
     self._times_muted = 0
+    self._speech_pace = 1.0  # how much slower this voice speaks than expected
     self.overlay = overlay
     self.voice = voice
     self.once = once
@@ -2139,7 +2142,11 @@ class VoiceEngine:
           self.overlay.update(
             active=True, phase="speaking", assistant_text=clause,
             text_reply=False, muted=False, filler=bool(is_filler is True),
+            speech_started_at_ms=0,
+            speech_word_starts_ms=word_timing.word_starts_ms(clause, word_timing.estimated_ms(clause)),
           )
+          if is_filler is False:
+            pcm = self._timed_speech(clause, pcm, sr, lambda: cancelled() or self._muted.is_set())
           played = self.player.play_pcm_s16(pcm, sr)
           if self._muted.is_set():
             self._speaking_event.clear()
@@ -2241,6 +2248,39 @@ class VoiceEngine:
         self._remember(user_text, full_reply, expected_gen=turn_history_gen)
       if self.once and (not speaks or self._muted.is_set()):
         turn_cancel.wait(min(45.0, max(4.0, len(full_reply) / 9)))
+
+  def _timed_speech(
+    self, clause: str, pcm: bytes | Iterator[bytes], sample_rate: int, stopped: Callable[[], bool],
+  ) -> bytes | Iterator[bytes]:
+    """Tell the HUD when each word of the clause is heard. The HUD follows the clock from there."""
+    def show(started_at_ms: int, duration_ms: int) -> None:
+      starts = word_timing.word_starts_ms(clause, duration_ms)
+      if starts and not stopped():
+        self.overlay.update(speech_started_at_ms=started_at_ms, speech_word_starts_ms=starts)
+
+    if isinstance(pcm, bytes):
+      span = word_timing.audible(pcm)
+      if span:
+        first, last = (sample * 1000 // sample_rate for sample in span)
+        show(word_timing.heard_at_ms() + first, last - first)
+      return pcm
+
+    expected = word_timing.estimated_ms(clause)
+    began = 0
+
+    def started(at_ms: int) -> None:
+      nonlocal began
+      began = at_ms
+      show(began, round(expected * self._speech_pace))
+
+    def ended(duration_ms: int) -> None:
+      # Only now is the length known, so what is left of the clause is put right.
+      show(began, duration_ms)
+      if expected:
+        pace = min(3.0, max(0.33, duration_ms / expected))
+        self._speech_pace = (self._speech_pace + pace) / 2
+
+    return word_timing.watched(pcm, sample_rate, started, ended)
 
   def _put_clause(
     self,
