@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
-Name=Amp
-Comment=Start Amp in a terminal
+Name=Amp CLI
+Comment=Start Amp CLI in a terminal
 Exec=omarchy-agent --agent amp --app-id=org.omarchy.amp
 Icon=omarchy-agent-amp
 X-Omarchy-Titlebar-Icon=omarchy-agent-amp-logo

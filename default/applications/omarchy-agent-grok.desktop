@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
-Name=Grok Build
-Comment=Start Grok Build in a terminal
+Name=Grok Build CLI
+Comment=Start Grok Build CLI in a terminal
 Exec=omarchy-agent --agent grok --app-id=org.omarchy.grok
 Icon=omarchy-agent-grok
 X-Omarchy-Titlebar-Icon=omarchy-agent-grok-logo
