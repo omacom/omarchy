@@ -148,6 +148,22 @@ grep -qx 'C pactl get-sink-mute alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume reads sink mute in the C locale' "$(calls)"
 pass 'audio-output-volume reads pactl outputs in the C locale'
 
+fallback="$work/volume-fallback"
+mkdir -p "$fallback/home"
+env -u XDG_RUNTIME_DIR HOME="$fallback/home" XDG_STATE_HOME="$fallback/state" \
+  omarchy-audio-output-volume mute-toggle >/dev/null
+debounce="$fallback/state/omarchy/runtime/omarchy-audio-output-volume-mute-toggle.last"
+[[ -s $debounce && ! -L $debounce ]] || fail 'mute debounce stamp is kept in the private state dir'
+pass 'mute debounce stamp stays out of /tmp'
+
+printf '%s\n' "$((EPOCHSECONDS * 1000 + 60000))" >"$debounce"
+: >"$CALLS"
+env -u XDG_RUNTIME_DIR HOME="$fallback/home" XDG_STATE_HOME="$fallback/state" \
+  omarchy-audio-output-volume mute-toggle >/dev/null
+grep -q ' pactl set-sink-mute alsa_output.speakers toggle$' "$CALLS" ||
+  fail 'mute toggle ignores a saved stamp ahead of the current clock' "$(calls)"
+pass 'mute toggle ignores a saved stamp ahead of the current clock'
+
 : >"$CALLS"
 SINK_VOLUME='Volume: front-left: 32768 /  50% / -18.06 dB,   front-right: 52428 /  80% / -5.81 dB' \
   omarchy-audio-output-volume lower
