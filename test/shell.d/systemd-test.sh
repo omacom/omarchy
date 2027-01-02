@@ -112,6 +112,7 @@ wait_drm_src="$ROOT/bin/omarchy-system-wait-drm"
 wait_drm="$tmpdir/omarchy-system-wait-drm"
 simplefb_dir="$tmpdir/simple-framebuffer"
 dri_dir="$tmpdir/dri"
+gpu_conf="$tmpdir/supergfxd.conf"
 udev_log="$tmpdir/udevadm-calls"
 udev_on_removed="$tmpdir/udev-on-removed"
 udev_on_monitor="$tmpdir/udev-on-monitor"
@@ -119,6 +120,8 @@ udev_on_monitor="$tmpdir/udev-on-monitor"
 sed \
   -e "s|^SIMPLEFB_DIR=.*|SIMPLEFB_DIR=$simplefb_dir|" \
   -e "s|^DRI_DIR=.*|DRI_DIR=$dri_dir|" \
+  -e "s|/etc/supergfxd.conf|$gpu_conf|g" \
+  -e "s|/run/omarchy-splash-hold/adopt|$tmpdir/adopt|g" \
   "$wait_drm_src" >"$wait_drm"
 chmod +x "$wait_drm"
 
@@ -148,7 +151,7 @@ $on_removed
 SH
     chmod +x "$udev_on_removed"
   fi
-  PATH="$mock_bin:$PATH" UDEV_LOG="$udev_log" UDEV_ON_REMOVED="$udev_on_removed" UDEV_ON_MONITOR="$udev_on_monitor" "$wait_drm"
+  PATH="$mock_bin:$ROOT/bin:$PATH" UDEV_LOG="$udev_log" UDEV_ON_REMOVED="$udev_on_removed" UDEV_ON_MONITOR="$udev_on_monitor" "$wait_drm"
 }
 
 # Early KMS: no simpledrm bound, waits directly for existing /dev/dri/card0.
@@ -197,6 +200,31 @@ run_wait_drm
 [[ $(<"$udev_log") == "wait --timeout=10 --initialized=true $dri_dir/card1" ]] ||
   fail "waits on existing card1 when card0 is absent" "$(<"$udev_log")"
 pass "waits on existing card1 when card0 is absent"
+
+# The splash can have a working iGPU before supergfxd finishes its boot
+# transition. The daemon owns its bus name but cannot answer the first query.
+touch "$tmpdir/adopt"
+cat >"$mock_bin/supergfxctl" <<'SH'
+#!/bin/bash
+[[ $1 == -g ]] || exit 1
+if [[ ! -f $GPU_LOG ]]; then
+  echo pending >"$GPU_LOG"
+  exit 1
+fi
+echo ready >>"$GPU_LOG"
+echo Integrated
+SH
+chmod +x "$mock_bin/supergfxctl"
+export GPU_LOG="$tmpdir/gpu-queries"
+echo '{"mode":"Hybrid"}' >"$gpu_conf"
+run_wait_drm
+echo '{"mode": "Integrated"}' >"$gpu_conf"
+DM_STATE=inactive run_wait_drm
+[[ ! -e $GPU_LOG ]] || fail "Hybrid mode and inactive supergfxd skip the wait"
+run_wait_drm
+[[ $(<"$GPU_LOG") == $'pending\nready' ]] ||
+  fail "Integrated mode waits for supergfxd to answer before the splash fast path"
+pass "Integrated mode waits for supergfxd even with a ready iGPU"
 
 wait_soundwire="$ROOT/bin/omarchy-hw-wait-soundwire"
 sdw_dir="$tmpdir/soundwire"
