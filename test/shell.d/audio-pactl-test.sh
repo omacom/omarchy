@@ -333,6 +333,29 @@ omarchy-audio-input-set-default 43 alsa_input.pci-0000_00_1f.3.analog-stereo
 [[ $(moved) == "12 13 14 " ]] || fail 'input set-default still moves every other recording' "$(moved)"
 pass 'input set-default still moves every other recording'
 
+# With an optional port argument, input set-default also switches the source port.
+: >"$CALLS"
+omarchy-audio-input-set-default 43 alsa_input.pci-0000_00_1f.3.analog-stereo analog-input-headset-mic
+grep -q ' pactl set-default-source alsa_input.pci-0000_00_1f.3.analog-stereo$' "$CALLS" || fail 'input set-default with port sets default source' "$(calls)"
+grep -q ' pactl set-source-port alsa_input.pci-0000_00_1f.3.analog-stereo analog-input-headset-mic$' "$CALLS" || fail 'input set-default with port switches source port' "$(calls)"
+pass 'input set-default switches the source port when given one'
+
+# source-ports lists each port with description, availability, and active flag.
+cat >"$SOURCES" <<'SRC'
+Source #43
+	Name: alsa_input.pci-0000_00_1f.3.analog-stereo
+	Ports:
+		analog-input-internal-mic: Internal Microphone (type: Mic, priority: 8900, availability unknown)
+		analog-input-headset-mic: Headset Microphone (type: Headset, priority: 8800, not available)
+	Active Port: analog-input-internal-mic
+SRC
+: >"$CALLS"
+actual=$(LC_ALL=de_DE.UTF-8 omarchy-audio-sink-availability source-ports)
+expected=$'alsa_input.pci-0000_00_1f.3.analog-stereo\tanalog-input-internal-mic\tInternal Microphone\t1\t1\nalsa_input.pci-0000_00_1f.3.analog-stereo\tanalog-input-headset-mic\tHeadset Microphone\t0\t0'
+[[ $actual == "$expected" ]] || fail 'source-ports reports each port with availability and active state' "$actual"
+grep -qx 'C pactl list sources' "$CALLS" || fail 'source-ports reads pactl in the C locale' "$(calls)"
+pass 'source-ports reports each port with availability and active state, in the C locale'
+
 # --- omarchy-audio-tuning sink recovery and diagnostics ---
 
 tuning_work="$work/tuning"

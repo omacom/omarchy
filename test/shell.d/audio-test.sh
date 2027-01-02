@@ -77,6 +77,41 @@ const jacks = { 'alsa_input.mic': true, 'alsa_input.headset': false }
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, mic), [mic], 'audio leaves out an unplugged headset microphone')
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, headset), [headset, mic], 'audio keeps the current device even when unplugged')
 
+// Multi-port sources expand into one row per available (or active) port.
+const parsedPorts = audio.parseSourcePorts([
+  'alsa_input.combo\tanalog-input-internal-mic\tInternal Microphone\t1\t1',
+  'alsa_input.combo\tanalog-input-headset-mic\tHeadset Microphone\t1\t0',
+  'alsa_input.combo\tanalog-input-linein\tLine In\t0\t0',
+  'alsa_input.usb\tanalog-input-mic\tMicrophone\t1\t1'
+].join('\n'))
+assertDeepEqual(parsedPorts['alsa_input.combo'], [
+  { name: 'analog-input-internal-mic', label: 'Internal Microphone', available: true, active: true },
+  { name: 'analog-input-headset-mic', label: 'Headset Microphone', available: true, active: false },
+  { name: 'analog-input-linein', label: 'Line In', available: false, active: false }
+], 'audio parses source ports with availability and active state')
+const comboNode = { id: 43, name: 'alsa_input.combo', description: 'Built-in Audio Analog Stereo' }
+const usbMicNode = { id: 44, name: 'alsa_input.usb', description: 'USB Microphone' }
+const sourceRows = audio.sourceRowSnapshot([comboNode, usbMicNode], parsedPorts)
+assertDeepEqual(sourceRows, [
+  { id: 43, name: 'alsa_input.combo', portName: 'analog-input-internal-mic', portLabel: 'Internal Microphone', portActive: true },
+  { id: 43, name: 'alsa_input.combo', portName: 'analog-input-headset-mic', portLabel: 'Headset Microphone', portActive: false },
+  { id: 44, name: 'alsa_input.usb', portName: '', portLabel: '', portActive: false }
+], 'audio expands multi-port sources into available port rows and keeps single-port sources as one row')
+assertEqual(audio.sourceLabel(comboNode, sourceRows[0]), 'Internal Microphone', 'audio labels expanded port rows by port description')
+assertEqual(audio.sourceLabel(usbMicNode, sourceRows[2]), 'USB Microphone', 'audio keeps node label for single-port sources')
+assertEqual(audio.isActiveSource(comboNode, comboNode, sourceRows[0]), true, 'isActiveSource highlights only the active port on the default source')
+assertEqual(audio.isActiveSource(comboNode, comboNode, sourceRows[1]), false, 'isActiveSource does not highlight inactive ports on the default source')
+assertEqual(audio.isActiveSource(usbMicNode, comboNode, sourceRows[0]), false, 'isActiveSource does not highlight ports on a non-default source')
+assertEqual(audio.isActiveSource(usbMicNode, usbMicNode, sourceRows[2]), true, 'isActiveSource highlights a single-port default source')
+const switchedPorts = audio.withActiveSourcePort(parsedPorts, 'alsa_input.combo', 'analog-input-headset-mic')
+assertEqual(switchedPorts['alsa_input.combo'][0].active, false, 'withActiveSourcePort clears the previous active port')
+assertEqual(switchedPorts['alsa_input.combo'][1].active, true, 'withActiveSourcePort marks the chosen port active')
+const unpluggedActive = audio.parseSourcePorts([
+  'alsa_input.combo\tanalog-input-internal-mic\tInternal Microphone\t1\t0',
+  'alsa_input.combo\tanalog-input-headset-mic\tHeadset Microphone\t0\t1'
+].join('\n'))
+assertEqual(audio.sourceRowSnapshot([comboNode], unpluggedActive).length, 2, 'audio keeps the active port listed even when unavailable')
+
 // Quickshell can lose its default node when a replacement uses the same name.
 const speakerSink = { id: 10, name: 'alsa_output.speaker', isSink: true, isStream: false, audio: { volume: 0.55 } }
 const dspSink = { id: 20, name: 'omarchy_speaker_tuning', isSink: true, isStream: false, audio: { volume: 1.0 } }

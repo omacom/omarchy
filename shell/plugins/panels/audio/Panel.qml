@@ -73,6 +73,7 @@ Panel {
 
   property var sinkAvailability: ({})
   property var sourceAvailability: ({})
+  property var sourcePorts: ({})
 
   // Identify true playback streams without reading node.properties here:
   // PwNode.properties is invalid until the node is bound, and reading it while
@@ -347,8 +348,9 @@ Panel {
     }
     if (focusSection === "input") {
       if (selectedIndex === -1) { toggleInputMute(); return }
-      var src = nodeFor(displayAudioSources[selectedIndex])
-      if (src) setDefaultSource(src)
+      var srcRow = displayAudioSources[selectedIndex]
+      var src = nodeFor(srcRow)
+      if (src) setDefaultSource(src, srcRow ? srcRow.portName : "")
       return
     }
     if (focusSection === "streams" && selectedIndex >= 0) {
@@ -372,6 +374,7 @@ Panel {
   // Clamp / repair the cursor whenever any list refreshes underneath us.
   onAudioSinksChanged: scheduleDisplayAudioModelRefresh()
   onAudioSourcesChanged: scheduleDisplayAudioModelRefresh()
+  onSourcePortsChanged: scheduleDisplayAudioModelRefresh()
   onAudioStreamsChanged: scheduleDisplayAudioModelRefresh()
 
   function rowSnapshot(list) {
@@ -390,11 +393,37 @@ Panel {
     return null
   }
 
+  function sectionRows(section) {
+    if (section === "output") return displayAudioSinks
+    if (section === "input") return displayAudioSources
+    if (section === "streams") return displayAudioStreams
+    return []
+  }
+
+  function rowKey(row) {
+    if (!row) return ""
+    return String(row.id) + "\0" + String(row.name || "") + "\0" + String(row.portName || "")
+  }
+
   function refreshDisplayAudioModels() {
     if (!opened) return
+    var focusedKey = ""
+    if (selectedIndex >= 0) {
+      var prevRows = sectionRows(focusSection)
+      if (selectedIndex < prevRows.length) focusedKey = rowKey(prevRows[selectedIndex])
+    }
     displayAudioSinks = rowSnapshot(audioSinks)
-    displayAudioSources = rowSnapshot(audioSources)
+    displayAudioSources = Model.sourceRowSnapshot(audioSources, sourcePorts)
     displayAudioStreams = rowSnapshot(audioStreams)
+    if (focusedKey !== "") {
+      var nextRows = sectionRows(focusSection)
+      for (var i = 0; i < nextRows.length; i++) {
+        if (rowKey(nextRows[i]) === focusedKey) {
+          selectedIndex = i
+          break
+        }
+      }
+    }
     clampCursor()
   }
 
@@ -543,16 +572,22 @@ Panel {
     }
   }
 
-  function setDefaultSource(node) {
+  function setDefaultSource(node, portName) {
     if (!node) return
     // Quickshell refuses an untyped node; the command below still selects it.
     if (node.audio) Pipewire.preferredDefaultAudioSource = node
     if (node.id !== undefined && node.name) {
-      Quickshell.execDetached([
+      var cmd = [
         "omarchy-audio-input-set-default",
         String(node.id),
         String(node.name)
-      ])
+      ]
+      if (portName) cmd.push(String(portName))
+      Quickshell.execDetached(cmd)
+      if (portName) {
+        sourcePorts = Model.withActiveSourcePort(sourcePorts, String(node.name), String(portName))
+        sourcePortsRefreshTimer.restart()
+      }
     }
   }
 
@@ -571,6 +606,10 @@ Panel {
 
   function sinkLabel(node) {
     return Model.sinkLabel(node, PulseAudio.portFor(node), Commons.I18n.t)
+  }
+
+  function sourceLabel(node, row) {
+    return Model.sourceLabel(node, row, Commons.I18n.t)
   }
 
   function sinkGlyph(node) {
@@ -722,6 +761,15 @@ Panel {
   }
 
   Process {
+    id: sourcePortsProc
+    command: ["omarchy-audio-sink-availability", "source-ports"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.sourcePorts = Model.parseSourcePorts(text)
+    }
+  }
+
+  Process {
     id: volumeSinkProc
     // Keep the selected route separate from the sink whose volume it uses.
     command: ["bash", "-c", 'sink=$(pactl get-default-sink 2>/dev/null) && [[ -n $sink ]] && printf "%s\\n" "$sink" && exec omarchy-audio-output-sink "$sink"']
@@ -750,6 +798,16 @@ Panel {
     onTriggered: {
       if (!sinkAvailabilityProc.running) sinkAvailabilityProc.running = true
       if (!sourceAvailabilityProc.running) sourceAvailabilityProc.running = true
+      if (!sourcePortsProc.running) sourcePortsProc.running = true
+    }
+  }
+
+  Timer {
+    id: sourcePortsRefreshTimer
+    interval: 200
+    repeat: false
+    onTriggered: {
+      if (!sourcePortsProc.running) sourcePortsProc.running = true
     }
   }
 
@@ -1111,6 +1169,7 @@ Panel {
                 required property int index
                 width: panelColumn.width
                 node: root.nodeFor(modelData)
+                row: modelData
                 rowIndex: index
               }
             }
@@ -1300,9 +1359,10 @@ Panel {
   component SourceRow: CursorSurface {
     id: sourceRow
     required property var node
+    required property var row
     required property int rowIndex
 
-    readonly property bool isActive: root.source && node && root.source.id === node.id
+    readonly property bool isActive: Model.isActiveSource(root.source, node, row)
     hasCursor: root.cursorActive && root.focusSection === "input" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(sourceRow)
     current: isActive
@@ -1332,7 +1392,7 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
-        text: root.nodeLabel(sourceRow.node)
+        text: root.sourceLabel(sourceRow.node, sourceRow.row)
         color: root.bar.foreground
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.body
@@ -1352,7 +1412,7 @@ Panel {
         root.focusSection = "input"
         root.selectedIndex = sourceRow.rowIndex
       }
-      onClicked: root.setDefaultSource(sourceRow.node)
+      onClicked: root.setDefaultSource(sourceRow.node, sourceRow.row ? sourceRow.row.portName : "")
     }
   }
 

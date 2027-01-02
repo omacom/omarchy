@@ -2,12 +2,78 @@
 
 # omarchy:summary=Print PulseAudio sink or source availability for the shell
 # omarchy:group=audio
-# omarchy:args=[sources]
+# omarchy:args=[sources|source-ports]
 
 # With "sources", print source availability instead: a jack input such as a
 # headset microphone reports its port unavailable while nothing is plugged in.
-# pactl translates the listing ("not available" too), so it is read in the C
-# locale.
+# With "source-ports", print each source port with its description,
+# availability, and active flag so the audio panel can offer port selection on
+# multi-port sources. pactl translates the listing ("not available" too), so it
+# is read in the C locale.
+if [[ ${1:-} == "source-ports" ]]; then
+  LC_ALL=C pactl list sources 2>/dev/null | awk '
+    function emit_ports(    i) {
+      if (name == "") return
+      for (i = 1; i <= port_count; i++) {
+        print name "\t" port_names[i] "\t" port_descs[i] "\t" port_avails[i] "\t" (port_names[i] == active_port ? 1 : 0)
+      }
+    }
+
+    index($0, "Source #") == 1 {
+      emit_ports()
+      name = ""
+      in_ports = 0
+      port_count = 0
+      active_port = ""
+      next
+    }
+
+    /^[[:space:]]*Name:/ {
+      name = $2
+      next
+    }
+
+    /^[[:space:]]*Ports:$/ {
+      in_ports = 1
+      next
+    }
+
+    in_ports && /^\tActive Port:/ {
+      in_ports = 0
+      ap = $0
+      sub(/^\tActive Port:[[:space:]]*/, "", ap)
+      sub(/[[:space:]]+$/, "", ap)
+      active_port = ap
+      next
+    }
+
+    in_ports && /^\t\t/ {
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      colon = index(line, ":")
+      if (colon > 1) {
+        pname = substr(line, 1, colon - 1)
+        rest = substr(line, colon + 1)
+        sub(/^[[:space:]]+/, "", rest)
+        pavail = (rest !~ /not available/) ? 1 : 0
+        pdesc = rest
+        sub(/[[:space:]]*\([^()]*\)[[:space:]]*$/, "", pdesc)
+        if (pdesc == "") pdesc = pname
+        port_count++
+        port_names[port_count] = pname
+        port_descs[port_count] = pdesc
+        port_avails[port_count] = pavail
+      }
+      next
+    }
+
+    END {
+      emit_ports()
+    }
+  '
+  exit 0
+fi
+
 kind=sinks
 header="Sink #"
 if [[ ${1:-} == "sources" ]]; then
