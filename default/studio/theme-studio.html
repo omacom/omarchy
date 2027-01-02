@@ -476,10 +476,13 @@
     const glassy = look === 'glassy', clear = !glassy && look !== 'opaque';
     const style = setting(view, 'shell.bar', {});
     const alpha = Number.isFinite(style.background_alpha) ? Math.max(0, style.background_alpha) : 1;
-    const fill = cssColor(view, style.background || 'background', Math.min(alpha, glassy ? 0.35 : 1));
+    const background = style.background || 'background';
+    const first = String(background).trim().split(/\s+/).find(part => !part.endsWith('deg'));
+    const fill = cssColor(view, first, Math.min(alpha, glassy ? 0.35 : 1));
+    const vertical = ['left', 'right'].includes(view.bar.position);
     bar.classList.toggle('glassy', glassy);
     bar.style.setProperty('--bar-fill', fill);
-    bar.style.backgroundColor = clear ? '' : fill;
+    bar.style.background = clear ? '' : glassy ? fill : cssFill(view, background, Math.min(alpha, 1), vertical);
     const asked = JSON.stringify([activeItem, shownMode, image, picked, clear, view.bar, view.palette.background]);
     if (asked === barAsked) return;
     barAsked = asked;
@@ -499,9 +502,9 @@
   }
 
   // One color or several with an angle, which Hyprland and the shell count from the right.
-  function cssFill(view, value, alpha) {
+  function cssFill(view, value, alpha, vertical = false) {
     const parts = String(value).split(/\s+/).filter(Boolean);
-    const angle = parseFloat(parts.find(part => /^-?[\d.]+deg$/.test(part)) ?? 0) + 90;
+    const angle = parseFloat(parts.find(part => /^-?[\d.]+deg$/.test(part)) ?? 0) + (vertical ? 0 : 90);
     const colors = parts.filter(part => !/^-?[\d.]+deg$/.test(part)).map(part => cssColor(view, part, alpha));
     return `linear-gradient(${angle}deg, ${(colors.length > 1 ? colors : [colors[0], colors[0]]).join(', ')})`;
   }
