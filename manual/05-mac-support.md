@@ -98,6 +98,7 @@ The installer detects Mac hardware and applies the needed fixes automatically:
 - Broadcom Wi-Fi drivers and firmware.
 - The FaceTime HD camera driver on machines with a Broadcom 1570. Its firmware is downloaded from Apple once the Mac is online, since the installer works offline.
 - The SPI keyboard driver on the MacBook models that need it, and an NVMe suspend fix for those same models.
+- The CS4208 speaker driver on 12-inch MacBooks from 2016 and 2017.
 
 ### Which Intel Macs work, and how well
 
