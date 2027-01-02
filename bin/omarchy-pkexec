@@ -1,0 +1,144 @@
+#!/bin/bash
+
+# omarchy:summary=Authorize once with pkexec and run privileged commands without another dialog
+# omarchy:args=[-v] [command] [args...]
+# omarchy:hidden=true
+
+# One shared entry point for privilege elevation. The first call starts a
+# per-user helper through one pkexec dialog; later calls run through that
+# helper without another prompt until it has been idle for 15 minutes or the
+# session ends. sudo-style options are accepted so scripts and tools can use
+# it in place of sudo.
+
+set -euo pipefail
+
+invoked_as_pkexec=0
+[[ ${0##*/} == "pkexec" ]] && invoked_as_pkexec=1
+
+while (( $# )); do
+  case $1 in
+    -n|-E|-H|-S|-k|-K|--keep-cwd|--disable-internal-agent)
+      shift
+      ;;
+    -v)
+      shift
+      set -- true
+      break
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -u|--user)
+      shift 2
+      ;;
+    -*)
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if (( $# == 0 )); then
+  set -- true
+fi
+
+if (( EUID == 0 )); then
+  exec "$@"
+fi
+
+uid=$(id -u)
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$uid}
+session_dir="$runtime_dir/omarchy-pkexec-$uid"
+session_socket="$session_dir/broker.sock"
+helper="${OMARCHY_PATH}/default/py/update-privilege.py"
+idle_timeout=${OMARCHY_PKEXEC_IDLE_TIMEOUT:-900}
+
+route_to_helper() {
+  exec /usr/bin/python3 "$helper" --client --socket "$session_socket" -- "$@"
+}
+
+helper_ready() {
+  [[ -S $session_socket ]] || return 1
+  /usr/bin/python3 "$helper" --probe --socket "$session_socket"
+}
+
+resolve_pkexec() {
+  local candidate resolved self
+  self=$(readlink -f -- "$0")
+  while IFS= read -r candidate; do
+    [[ -x $candidate ]] || continue
+    resolved=$(readlink -f -- "$candidate")
+    [[ $resolved == "$self" ]] && continue
+    [[ $resolved == "$(readlink -f -- "$helper")" ]] && continue
+    printf '%s\n' "$candidate"
+    return 0
+  done < <(type -aP pkexec 2>/dev/null)
+  return 1
+}
+
+if helper_ready; then
+  route_to_helper "$@"
+fi
+
+if [[ ${OMARCHY_PKEXEC_DIRECT:-0} == 1 ]]; then
+  pkexec_bin=$(resolve_pkexec) || {
+    echo "Error: pkexec is not available." >&2
+    exit 1
+  }
+  exec "$pkexec_bin" "$@"
+fi
+
+if (( invoked_as_pkexec )); then
+  pkexec_bin=$(resolve_pkexec) || {
+    echo "Error: pkexec is not available." >&2
+    exit 1
+  }
+  exec "$pkexec_bin" "$@"
+fi
+
+pkexec_bin=$(resolve_pkexec) || {
+  echo "Error: pkexec is not available." >&2
+  exit 1
+}
+if [[ $pkexec_bin != /usr/bin/pkexec && ${OMARCHY_PKEXEC_SESSION_BROKER:-0} != 1 ]]; then
+  exec "$pkexec_bin" "$@"
+fi
+
+[[ -f $helper ]] || {
+  echo "Error: the Omarchy privilege helper is not available at $helper." >&2
+  exit 1
+}
+
+[[ -d $runtime_dir && ! -L $runtime_dir && -O $runtime_dir ]] || {
+  echo "Error: no private runtime directory is available for the privilege helper." >&2
+  exit 1
+}
+if [[ ! -e $session_dir && ! -L $session_dir ]]; then
+  mkdir -m 0700 -- "$session_dir" || exit 1
+fi
+[[ -d $session_dir && ! -L $session_dir && -O $session_dir ]] || {
+  echo "Error: the privilege helper directory is not private." >&2
+  exit 1
+}
+chmod 0700 -- "$session_dir" || exit 1
+
+cmd=(/usr/bin/python3 "$helper" --serve --socket "$session_socket" --uid "$uid" --parent 0 --idle-timeout "$idle_timeout")
+omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Omarchy needs permission to run privileged commands" >/dev/null || :
+"$pkexec_bin" "${cmd[@]}" &
+broker_pid=$!
+for _ in {1..600}; do
+  [[ -S $session_socket ]] && break
+  [[ -d /proc/$broker_pid ]] || {
+    echo "Error: the Omarchy privilege helper did not start." >&2
+    exit 1
+  }
+  sleep 0.1
+done
+[[ -S $session_socket ]] || {
+  echo "Error: the Omarchy privilege helper did not become ready." >&2
+  exit 1
+}
+route_to_helper "$@"

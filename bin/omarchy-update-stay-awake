@@ -519,7 +519,7 @@ start_locked() {
     (
       [[ -z ${OMARCHY_UPDATE_LOCK_FD:-} ]] || exec {OMARCHY_UPDATE_LOCK_FD}>&-
       exec {state_lock_fd}>&-
-      exec /usr/bin/pkexec "${hold_command[@]}"
+      exec omarchy-pkexec "${hold_command[@]}"
     ) &
     launcher_pid=$!
   fi

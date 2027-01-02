@@ -62,7 +62,7 @@ fi
 if [[ -t 0 ]] && ! { [[ ${install[0]} == "$packaged" ]] && pkcheck --action-id org.omarchy.pkg-add-curated --process $$ &>/dev/null; }; then
   sudo "${install[@]}" || exit
 else
-  pkexec "${install[@]}" || exit
+  omarchy-pkexec "${install[@]}" || exit
 fi
 
 omarchy-pkg-present "$@"

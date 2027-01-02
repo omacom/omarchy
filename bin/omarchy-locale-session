@@ -46,7 +46,7 @@ generate_locale() {
     sudo "$generator" "$code"
   else
     # Picked from the menu there is no terminal, so polkit asks on screen.
-    pkexec "$generator" "$code"
+    omarchy-pkexec "$generator" "$code"
   fi
 }
 
