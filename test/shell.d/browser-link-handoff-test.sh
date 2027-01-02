@@ -20,7 +20,7 @@ export XDG_CURRENT_DESKTOP=Hyprland
 export PATH="$mock_bin:$ROOT/bin:$PATH"
 unset BROWSER
 
-for command in chromium firefox omarchy-notification-send update-desktop-database; do
+for command in chromium firefox omarchy-notification-send systemctl update-desktop-database; do
   printf '#!/bin/bash\n' >"$mock_bin/$command"
 done
 chmod +x "$mock_bin"/*

@@ -59,9 +59,17 @@ elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" ]] 
   fi
 fi
 
+previous_browser=$(omarchy-cmd-default-browser)
+
 # xdg-settings checks what it set by reading the handler back, which the
 # desktop-specific list would answer with omarchy-browser.desktop, so it must
 # only see mimeapps.list, where the browser itself is kept.
 env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser "$desktop_id" || exit 1
 
 omarchy-notification-send -u low -g $glyph "$(omarchy-i18n default.browserSet "$name")"
+
+# The update restart also closes unrelated headless browsers. Only replace the
+# hidden browser the service owns, and leave it alone under open windows.
+if [[ $previous_browser != "$desktop_id" ]] && ! omarchy-runs-browser; then
+  systemctl --user restart omarchy-browser-prewarm.service 2>/dev/null || true
+fi
