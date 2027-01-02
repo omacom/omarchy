@@ -144,7 +144,7 @@ QtObject {
   readonly property QtObject tooltip: QtObject {
     property color background: root.composed("tooltip.background", "tooltip.background-alpha", root.background, 1.0)
     property color text: root.pick("tooltip.text", root.foreground)
-    property color border: root.composed("tooltip.border", "tooltip.border-alpha", root.foreground, 1.0)
+    property color border: root.composed("tooltip.border", "tooltip.border-alpha", root.accent, 1.0)
   }
   readonly property QtObject notifications: QtObject {
     property color background: root.composed("notifications.background", "notifications.background-alpha", root.background, 1.0)
@@ -156,7 +156,7 @@ QtObject {
     property color background: root.fillColor(backgroundGradient, "menu.background", "menu.background-alpha", root.background, 1.0)
     property var backgroundGradient: root.fillGradient("menu.background", "menu.background-alpha", root.background, 1.0)
     property color text: root.pick("menu.text", root.foreground)
-    property color border: root.composed("menu.border", "menu.border-alpha", root.foreground, 1.0)
+    property color border: root.composed("menu.border", "menu.border-alpha", root.accent, 1.0)
     property color scrim: root.composed("menu.scrim", "menu.scrim-alpha", root.background, 0.5)
     property color selectedBackground: root.fillColor(selectedBackgroundGradient, "menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
     property var selectedBackgroundGradient: root.fillGradient("menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
