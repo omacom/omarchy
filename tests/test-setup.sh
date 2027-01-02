@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test-setup.sh — mock-based harness for setup.sh branch logic.
-# Shims external commands (uname/sysctl/diskutil/lsblk/curl/sha256sum/shasum/dd/sudo)
+# Shims external commands (uname/sysctl/diskutil/lsblk/curl/sha256sum/shasum/dd/sudo/udisksctl/eject)
 # so every scenario is asserted without real disk I/O. Run: bash tests/test-setup.sh
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -37,6 +37,7 @@ SH
 cat > "$MOCKS/curl" <<'SH'
 #!/usr/bin/env bash
 if [[ "$*" == *api.github.com* ]]; then printf '%s' "${MOCK_RELEASE_JSON:-}"; exit 0; fi
+if [[ "$*" == *.sha256* ]]; then printf '%s\n' "${MOCK_SHA_SIDECAR:-}"; exit 0; fi
 out=""; prev=""
 for a in "$@"; do [[ $prev == "-o" ]] && out="$a"; prev="$a"; done
 [[ -n $out ]] && : > "$out"
@@ -58,6 +59,14 @@ cat > "$MOCKS/sudo" <<'SH'
 #!/usr/bin/env bash
 echo "sudo-mock: $*"
 SH
+cat > "$MOCKS/udisksctl" <<'SH'
+#!/usr/bin/env bash
+echo "udisksctl-mock: $*"
+SH
+cat > "$MOCKS/eject" <<'SH'
+#!/usr/bin/env bash
+echo "eject-mock: $*"
+SH
 chmod +x "$MOCKS"/*
 export PATH="$MOCKS:$PATH"
 export TMPDIR="$TMP"
@@ -72,11 +81,11 @@ run() { out="$(bash "$ROOT/setup.sh" "$@" 2>&1 </dev/null)"; rc=$?; }
 ck()  { if [[ "$out" == *"$1"* ]]; then PASS=*** echo "  PASS: $2"; else FAIL=$((FAIL+1)); echo "  FAIL: $2  [expected: $1]"; fi; }
 ckrc(){ if [[ "$rc" == "$1" ]]; then PASS=*** echo "  PASS: $2"; else FAIL=$((FAIL+1)); echo "  FAIL: $2  [exit $rc != $1]"; fi; }
 # reset clears all MOCK vars (exported so the child bash inherits them).
-reset() { export MOCK_OS="" MOCK_ARCH="" MOCK_ROSETTA="" MOCK_DISKUTIL="" MOCK_LSBLOCKS="" MOCK_ACTUAL_SHA="" MOCK_RELEASE_JSON="" MOCK_NAME="" MOCK_SIZE="" MOCK_SIZE_RAW=""; }
+reset() { export MOCK_OS="" MOCK_ARCH="" MOCK_ROSETTA="" MOCK_DISKUTIL="" MOCK_LSBLOCKS="" MOCK_ACTUAL_SHA="" MOCK_RELEASE_JSON="" MOCK_SHA_SIDECAR="" MOCK_NAME="" MOCK_SIZE="" MOCK_SIZE_RAW=""; }
 
 SHA_X86="c96912857727a267c074d984a5a6c86a3aa0665dd790a410ac64c2bc88472272"
 SHA_ARM="78031c1ac84db0f68f0b5b9b35c465dba4b65ff9f189263d48ef309edd2f1e2b"
-STUB_JSON='{"tag_name":"v4.6.3","body":"**x86_64:**\n\n- Download: https://iso.omarchy.org/omarchy-4.6.3-x86.iso\n- SHA256: `c96912857727a267c074d984a5a6c86a3aa0665dd790a410ac64c2bc88472272`\n\n**aarch64:**\n\n- Download: https://iso.omarchy.org/omarchy-4.6.3-aarch64.iso\n- SHA256: `78031c1ac84db0f68f0b5b9b35c465dba4b65ff9f189263d48ef309edd2f1e2b`\n"}'
+SHA_SNAP="14a44e135b9a3e936d03b789643d2d5cbd18ef0ed2ea19b76505564af62a9a2f"
 
 echo "== setup.sh mock harness =="
 
@@ -111,11 +120,11 @@ ck "SHA-256 verified" "S5 LinuxARM: verified"
 ck "About to WIPE /dev/sda" "S5 LinuxARM: USB disk selected"
 ckrc 1 "S5 exit 1 (device-node check)"
 
-# S6 --latest (parse version + SHA from stubbed API JSON)
-reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4" MOCK_RELEASE_JSON="$STUB_JSON"
+# S6 --latest (version from API tag_name, SHA from the .sha256 sidecar)
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4" MOCK_RELEASE_JSON='{"tag_name":"v4.6.3"}' MOCK_SHA_SIDECAR="$SHA_X86  omarchy-4.6.3-x86.iso"
 run --latest --yes
 ck "Latest: v4.6.3" "S6 --latest: version parsed"
-ck "SHA-256 verified" "S6 --latest: SHA verified"
+ck "SHA-256 verified" "S6 --latest: SHA from sidecar"
 ckrc 0 "S6 exit 0"
 
 # S7 --arch override forces x86 on an arm64 host
@@ -163,8 +172,15 @@ ckrc 1 "S13 exit 1"
 # S14 invalid --arch value aborts
 reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64
 run --arch foo --yes
-ck "error: --arch must be x86_64 or aarch64" "S14 invalid --arch: abort"
+ck "error: --arch must be" "S14 invalid --arch: abort"
 ckrc 1 "S14 exit 1"
+
+# S15 --arch snapdragon -> snapdragon ISO + SHA_SNAP
+reset; export MOCK_OS=Linux MOCK_ARCH=aarch64 MOCK_ACTUAL_SHA="$SHA_SNAP" MOCK_LSBLOCKS="sda disk usb"
+run --arch snapdragon --yes
+ck "SHA-256 verified" "S15 snapdragon: verified"
+ck "About to WIPE /dev/sda" "S15 snapdragon: USB disk selected"
+ckrc 1 "S15 exit 1 (device-node check)"
 
 echo
 echo "Result: $PASS passed, $FAIL failed"
