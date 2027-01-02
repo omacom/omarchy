@@ -94,6 +94,29 @@ LUA
   [[ $(toggle_load corners-sharp) == "0" ]] || fail "sharp corners override the theme's rounding"
   [[ $(toggle_load corners-rounded window-no-gaps) == "0" ]] || fail "no-gaps squares rounded corners"
   pass "corners load after the theme, and no-gaps still squares them"
+
+  # Dim borders reads the border the theme set back from Hyprland, which
+  # reports each color as 0xAARRGGBB.
+  dim_borders() {
+    ROOT="$ROOT" BORDER="$1" lua - <<'LUA'
+local border = load("return " .. os.getenv("BORDER"))()
+hl = {
+  get_config = function() return border end,
+  config = function(config)
+    local dimmed = config.general.col.active_border
+    print(dimmed and table.concat(dimmed.colors, " ") .. " " .. tostring(dimmed.angle) or "unset")
+  end,
+}
+dofile(os.getenv("ROOT") .. "/default/hypr/toggles/window-dim-borders.lua")
+LUA
+  }
+  [[ $(dim_borders '{ colors = { "0xFF89B4FA" }, angle = 0 }') == "rgba(607eafFF) 0" ]] ||
+    fail "dim borders dim the theme's border color"
+  [[ $(dim_borders '{ colors = { "0xAA33CCFF", "0xEE00FF99" }, angle = 45 }') == "rgba(248fb3AA) rgba(00b36bEE) 45" ]] ||
+    fail "dim borders keep a gradient's stops, alpha and angle"
+  [[ $(dim_borders '{ colors = { "89b4fa" } }') == "unset" ]] ||
+    fail "dim borders leave a border they cannot read alone"
+  pass "dim borders dim the theme's border and keep its alpha and angle"
 else
   skip "lua is not installed"
 fi
