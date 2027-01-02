@@ -1,0 +1,41 @@
+#!/bin/bash
+
+# omarchy:summary=Seed the Omarchy icon theme into the user's icon directory
+# omarchy:hidden=true
+
+set -euo pipefail
+
+icon_theme_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Omarchy"
+
+# Dotfile managers may own the theme directory, the index or a parent through a
+# symlink, as Home Manager does with a link into a read-only /nix/store. Seeding
+# there fails, and a migration that fails stays pending and holds back every
+# later one, so preserve that layout and leave the icons to its owner.
+managed=0
+path="$icon_theme_dir/index.theme"
+while [[ $path != "$HOME" && $path != / ]]; do
+  if [[ -L $path ]]; then
+    managed=1
+    break
+  fi
+  path=$(dirname "$path")
+done
+
+if (( managed )); then
+  echo "Preserving symlink-managed Omarchy icon theme: $icon_theme_dir"
+  exit 0
+fi
+
+# The index is rewritten on each run; icons already in the theme, including ones
+# the user added, are kept.
+install -Dm644 "$OMARCHY_PATH/config/icons/Omarchy/index.theme" "$icon_theme_dir/index.theme"
+
+while IFS= read -r -d '' source_icon; do
+  relative_path=${source_icon#"$OMARCHY_PATH"/config/icons/Omarchy/}
+  target_icon="$icon_theme_dir/$relative_path"
+  if [[ ! -e $target_icon ]]; then
+    install -Dm644 "$source_icon" "$target_icon"
+  fi
+done < <(find "$OMARCHY_PATH/config/icons/Omarchy/scalable" -type f -print0)
+
+gtk-update-icon-cache -f -t "$icon_theme_dir" >/dev/null 2>&1 || true
