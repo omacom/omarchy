@@ -84,7 +84,7 @@ case "$OS" in MINGW*|MSYS*|CYGWIN*) WSL=1 ;; esac
 
 # Git Bash / Cygwin on ARM64 Windows runs x64 under emulation (uname -m = x86_64);
 # read the real arch from Windows' PROCESSOR_ARCHITECTURE so Snapdragon is picked.
-if [[ $WSL -eq 1 && -z "$ARCH_OVERRIDE" ]] && [[ "${PROCESSOR_ARCHITECTURE:-}${PROCESSOR_ARCHITEW6432:-}" == *ARM64* ]]; then
+if [[ $WSL -eq 1 && -z "$ARCH_OVERRIDE" ]] && [[ "${PROCESSOR_ARCHITECTURE:-}${PROCESSOR_ARCHITEW6432:-}${PROCESSOR_IDENTIFIER:-}" == *ARM* ]]; then
   ARCH=aarch64
 fi
 
@@ -121,7 +121,7 @@ SNAPDRAGON=0
 if [[ -z "$ARCH_OVERRIDE" && ( $ARCH == aarch64 || $ARCH == arm64 ) ]]; then
   if [[ -r /proc/cpuinfo ]] && grep -qiE 'qualcomm|snapdragon|CPU implementer[[:space:]]*:[[:space:]]*0x51' /proc/cpuinfo 2>/dev/null; then
     SNAPDRAGON=1
-  elif [[ "${PROCESSOR_IDENTIFIER:-}" == *[Ss]napdragon* ]]; then
+  elif [[ "${PROCESSOR_IDENTIFIER:-}" == *[Qq]ualcomm* ]]; then
     SNAPDRAGON=1
   fi
 fi
@@ -184,7 +184,7 @@ if [[ ! -f "$ISO" ]]; then
     done
   fi
 fi
-PART="${ISO}.part"
+PART="${ISO}.part.$$"
 trap 'rm -f "$PART"' EXIT INT
 if [[ ! -f "$ISO" ]]; then
   echo "Downloading $ISO_URL ..."
