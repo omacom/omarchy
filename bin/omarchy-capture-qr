@@ -4,6 +4,13 @@
 # omarchy:group=capture
 # omarchy:examples=omarchy capture qr
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  exec omarchy capture qr --help
+elif (( $# )); then
+  printf 'Unexpected argument: %s\nUsage: %s\n' "$1" "${0##*/}" >&2
+  exit 2
+fi
+
 # Keep hyprpicker alive until after grim captures so the screenshot sees the
 # frozen overlay rather than live content shifting during teardown.
 cleanup_freeze() {

@@ -2,4 +2,11 @@
 
 # omarchy:summary=Pick a color from the screen and copy it to the clipboard
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  exec omarchy capture color --help
+elif (( $# )); then
+  printf 'Unexpected argument: %s\nUsage: %s\n' "$1" "${0##*/}" >&2
+  exit 2
+fi
+
 pkill -x hyprpicker || exec hyprpicker -a

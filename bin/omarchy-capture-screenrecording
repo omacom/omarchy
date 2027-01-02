@@ -26,6 +26,10 @@
 # sink. Use --resolution=1280x720 to limit the output or --resolution=0x0
 # for native pixels. Portal capture requires gpu-screen-recorder.
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  exec omarchy capture screenrecording --help
+fi
+
 DESKTOP_AUDIO="false"
 MICROPHONE_AUDIO="false"
 WEBCAM="false"
@@ -70,6 +74,10 @@ for arg in "$@"; do
   --fullscreen) FULLSCREEN="true" ;;
   --stop-recording) STOP_RECORDING="true" ;;
   --status) STATUS="true" ;;
+  *)
+    echo "Unknown option: $arg" >&2
+    exit 1
+    ;;
   esac
 done
 

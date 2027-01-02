@@ -801,6 +801,50 @@ if status "$legacy_runtime"; then fail "--status reports nothing when no recorde
 [[ ! -e $OMARCHY_TEST_NOTIFICATION_ARGS ]] || fail "--status never notifies, even without a recordings directory" "$(<"$OMARCHY_TEST_NOTIFICATION_ARGS")"
 pass "--status answers what stop would act on, without a recordings directory, notifications or signals"
 
+# A typo in a status query must never turn into a recording toggle.
+(
+  export XDG_RUNTIME_DIR="$tmp_dir/unknown-runtime" OMARCHY_SCREENRECORD_DIR="$recording_dir"
+  export PATH="$tmp_dir/capture-bin:$PATH" OMARCHY_TEST_CAPTURE_CALLS="$tmp_dir/capture-calls"
+  mkdir "$XDG_RUNTIME_DIR" "$tmp_dir/capture-bin"
+  for helper in hyprpicker slurp pkill omarchy-capture-webcam-list omarchy-capture-region omarchy-capture-screenrecording-process; do
+    cat >"$tmp_dir/capture-bin/$helper" <<'SH'
+#!/bin/bash
+echo "${0##*/}" >>"$OMARCHY_TEST_CAPTURE_CALLS"
+exit 1
+SH
+    chmod +x "$tmp_dir/capture-bin/$helper"
+  done
+
+  recordings_before=$(ls "$recording_dir")
+  for name in screenrecording text qr color screenrecording-with-webcam; do
+    cmd="$ROOT/bin/omarchy-capture-$name"
+    for flag in -h --help; do
+      output=$("$cmd" "$flag" 2>"$tmp_dir/err") || fail "$name $flag shows help"
+      [[ $output == "Usage:"* && ! -s $tmp_dir/err ]] || fail "$name $flag prints usage to stdout" "$output"
+    done
+
+    for arg in --stauts --stop-recordng --unknown extra; do
+      status=0
+      "$cmd" "$arg" >"$tmp_dir/out" 2>"$tmp_dir/err" || status=$?
+      [[ ! -s $tmp_dir/out ]] || fail "$name $arg leaves stdout empty"
+      if [[ $name == "screenrecording" ]]; then
+        (( status == 1 )) && [[ $(<"$tmp_dir/err") == "Unknown option: $arg" ]] ||
+          fail "$name rejects $arg" "exit $status: $(<"$tmp_dir/err")"
+      else
+        (( status == 2 )) && [[ $(<"$tmp_dir/err") == *"$arg"*"Usage:"* ]] ||
+          fail "$name rejects $arg with usage" "exit $status: $(<"$tmp_dir/err")"
+      fi
+    done
+  done
+  if "$ROOT/bin/omarchy-capture-screenrecording" --status --stauts 2>"$tmp_dir/err"; then
+    fail "a valid flag cannot hide a typo"
+  fi
+  [[ $(<"$tmp_dir/err") == "Unknown option: --stauts" ]] || fail "a mixed invocation names the typo"
+  [[ ! -s $OMARCHY_TEST_CAPTURE_CALLS ]] || fail "help and errors never start capture" "$(<"$OMARCHY_TEST_CAPTURE_CALLS")"
+  [[ ! -e $XDG_RUNTIME_DIR/omarchy-screenrecord-filename && $(ls "$recording_dir") == "$recordings_before" ]] || fail "an unknown option records nothing"
+)
+pass "capture commands handle help and reject unexpected arguments before opening a picker or calling a recorder"
+
 # A recording that ended without a stop leaves its audio loopbacks and sink
 # loaded. Status and stop unload them, newest first, once the saved recorder is
 # gone; while it records, or before it saves its pid, the mix stays.

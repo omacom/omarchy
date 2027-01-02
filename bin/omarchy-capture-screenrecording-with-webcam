@@ -3,6 +3,13 @@
 # omarchy:summary=Pick a webcam and start a screen recording with it
 # omarchy:examples=omarchy capture screenrecording-with-webcam
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  exec omarchy capture screenrecording-with-webcam --help
+elif (( $# )); then
+  printf 'Unexpected argument: %s\nUsage: %s\n' "$1" "${0##*/}" >&2
+  exit 2
+fi
+
 mapfile -t devices < <(omarchy-capture-webcam-list)
 if (( ${#devices[@]} == 0 )); then
   omarchy-notification-send "$(omarchy-i18n capture.noWebcam)" -u critical
