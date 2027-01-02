@@ -4,9 +4,8 @@
 # omarchy:hidden=true
 
 # Lightweight UDisks2 event watcher replacing udiskie (~23 MiB Python) with
-# gdbus monitor + bash (~1.8 MiB). Mounts removable filesystems with
-# HintAuto=true and HintIgnore=false (following CryptoBackingDevice for
-# unlocked LUKS cleartext devices), and delegates locked LUKS partitions to
+# gdbus monitor + bash (~1.8 MiB). Follows UDisks2 automount hints except for
+# non-system ext filesystems and delegates locked LUKS partitions to
 # omarchy-drive-unlock.
 
 set -uo pipefail
@@ -58,9 +57,14 @@ handle_block_device() {
 
   mapfile -t props < <(
     busctl get-property org.freedesktop.UDisks2 "$hint_path" \
-      org.freedesktop.UDisks2.Block HintAuto HintIgnore 2>/dev/null
+      org.freedesktop.UDisks2.Block HintAuto HintIgnore HintSystem IdType 2>/dev/null
   )
-  [[ ${props[0]:-} == "b true" && ${props[1]:-} == "b false" ]] || return 0
+  # e2fsprogs's 64-ext4.rules sets UDISKS_AUTO=0 (HintAuto=false) on ext*
+  # filesystems; still automount them on non-system, non-ignored drives.
+  [[ ${props[1]:-} == "b false" ]] || return 0
+  if [[ ${props[0]:-} != "b true" ]]; then
+    [[ ${props[2]:-} == "b false" && ${props[3]:-} =~ ^s\ \"(ext2|ext3|ext4|ext4dev|jbd)\"$ ]] || return 0
+  fi
 
   if mount_points=$(
     busctl get-property org.freedesktop.UDisks2 "$path" \
@@ -103,8 +107,9 @@ IFS= read -r _ <&"${MONITOR[0]}" || exit 0
 
 scan_existing
 
-while IFS= read -r line <&"${MONITOR[0]}"; do
+# Keep the pipe open through the last event even if Bash reaps the monitor.
+while IFS= read -r line; do
   if [[ $line =~ InterfacesAdded\ \(objectpath\ \'(/org/freedesktop/UDisks2/block_devices/[^\']+)\' ]]; then
     handle_block_device "${BASH_REMATCH[1]}"
   fi
-done
+done <&"${MONITOR[0]}"

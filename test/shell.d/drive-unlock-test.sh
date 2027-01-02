@@ -96,7 +96,7 @@ else
 #!/bin/bash
 printf 'Monitoring signals\n'
 printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
-while [[ ! -e $TEST_LOG.mounted ]]; do sleep 0.05; done
+while [[ ! -e $TEST_LOG.${TEST_WAIT_FOR:-mounted} ]]; do sleep 0.05; done
 STUB
 
   cat >"$fake_bin/busctl" <<'STUB'
@@ -128,6 +128,49 @@ STUB
     (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 3 )) ||
     fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
   pass "a freshly unlocked drive is mounted once UDisks2 allows it"
+
+  cat >"$fake_bin/busctl" <<'STUB'
+#!/bin/bash
+[[ $1 == get-property ]] || exit 0
+case $5 in
+  CryptoBackingDevice) printf 'o "/"\n' ;;
+  HintAuto)
+    printf 'b false\nb false\nb %s\ns "%s"\n' "$TEST_HINT_SYSTEM" "$TEST_ID_TYPE"
+    touch "$TEST_LOG.checked"
+    ;;
+  MountPoints)
+    touch "$TEST_LOG.mounting"
+    printf 'aay 0\n'
+    ;;
+esac
+STUB
+
+  cat >"$fake_bin/udisksctl" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_LOG"
+touch "$TEST_LOG.mounted"
+STUB
+
+  check_automount() {
+    local log="$test_tmp/$1-$2.log" wait_for=$3 description=$4
+    : >"$log"
+    TEST_LOG="$log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
+      TEST_HINT_SYSTEM="$1" TEST_ID_TYPE="$2" TEST_WAIT_FOR="$wait_for" PATH="$fake_bin:$PATH" \
+      timeout 8 bash "$ROOT/bin/omarchy-drive-automount" || fail "$description" "$(cat "$log")"
+
+    if [[ $wait_for == "mounted" ]]; then
+      grep -qFx "mount --no-user-interaction -b $test_device" "$log"
+    else
+      [[ -e $log.checked && ! -e $log.mounting && ! -s $log ]]
+    fi || fail "$description" "$(cat "$log")"
+    pass "$description"
+  }
+
+  check_automount false ext4 mounted "a non-system ext4 drive with HintAuto=false is automounted"
+
+  check_automount true ext4 checked "a system ext4 drive with HintAuto=false is not automounted"
+
+  check_automount false vfat checked "a non-ext drive with HintAuto=false is not automounted"
 fi
 
 # --- omarchy-drive-mount and omarchy-drive-unmount ---
