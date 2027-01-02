@@ -299,6 +299,7 @@ Item {
     syncSessionLocked()
     logEvent("unlocked")
     runWake()
+    refocusProcess.running = true
   }
 
   function revealInSessionLock() {
@@ -1118,6 +1119,11 @@ Item {
   Process {
     id: wakeProcess
     command: ["bash", "-c", "omarchy-system-wake"]
+  }
+
+  Process {
+    id: refocusProcess
+    command: ["omarchy-hyprland-window-refocus"]
   }
 
   Process {
