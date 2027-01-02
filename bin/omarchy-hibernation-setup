@@ -119,11 +119,15 @@ resume_device() {
   fi
 }
 
-# Earlier setups named an unencrypted root by its kernel name. Rename it in the
-# parameters setup writes; parameters edited by hand are left to whoever edited
-# them. The boot image keeps the old name until it is rebuilt, so a marker
-# written before the parameters change stays until a rebuild succeeds. A failed
-# or interrupted rebuild then leaves the marker, and the next run rebuilds again.
+# Once the hook exists a rerun skips fresh setup. Mark the image before
+# changing its parameters so a failed or interrupted rebuild stays retryable.
+write_resume_parameters() {
+  { $NO_REBUILD || sudo install -Dm644 /dev/null "$RESUME_REBUILD_PENDING"; } &&
+    sudo omarchy-boot-cmdline set resume "$@"
+}
+
+# Earlier setups named an unencrypted root by its kernel name. Rename it in
+# the parameters setup writes, leaving hand-edited parameters alone.
 rename_resume_device() {
   local previous device offset
 
@@ -135,24 +139,20 @@ rename_resume_device() {
   device=$(resume_device)
   [[ $device == UUID=* ]] || return 0
 
-  if { $NO_REBUILD || sudo install -Dm644 /dev/null "$RESUME_REBUILD_PENDING"; } &&
-    sudo omarchy-boot-cmdline set resume "resume=$device" "resume_offset=$offset"; then
-    echo "Named the resume device by $device"
-    return 0
-  fi
-
-  return 1
+  write_resume_parameters "resume=$device" "resume_offset=$offset" || return 1
+  echo "Named the resume device by $device"
 }
 
-rebuild_renamed_resume_device() {
+rebuild_pending_resume() {
   [[ -e $RESUME_REBUILD_PENDING ]] && ! $NO_REBUILD || return 0
 
+  echo "Regenerating initramfs..."
   if sudo omarchy-boot-rebuild; then
     sudo rm -f "$RESUME_REBUILD_PENDING"
     return
   fi
 
-  echo "Could not rebuild the boot image with the renamed resume device; run omarchy-hibernation-setup again once that is fixed" >&2
+  echo "Could not rebuild the boot image for hibernation; run omarchy-hibernation-setup again once that is fixed" >&2
   return 1
 }
 
@@ -161,19 +161,18 @@ if [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; 
   # Fix empty resume_offset if btrfs map-swapfile failed during initial setup
   RESUME_PARAMS=$(omarchy-boot-cmdline get resume)
   if [[ $RESUME_PARAMS == *resume_offset= && -f $SWAP_FILE ]]; then
-    RESUME_OFFSET=$(sudo btrfs inspect-internal map-swapfile -r "$SWAP_FILE" 2>/dev/null)
-    if [[ -n $RESUME_OFFSET ]]; then
-      echo "Fixing empty resume_offset ($RESUME_OFFSET)"
-      sudo omarchy-boot-cmdline set resume "$RESUME_PARAMS$RESUME_OFFSET"
-      if ! $NO_REBUILD; then
-        sudo omarchy-boot-rebuild
-      fi
+    if ! RESUME_OFFSET=$(sudo btrfs inspect-internal map-swapfile -r "$SWAP_FILE" 2>/dev/null) ||
+      [[ ! $RESUME_OFFSET =~ ^[0-9]+$ ]]; then
+      echo "Could not determine the resume offset for $SWAP_FILE" >&2
+      exit 1
     fi
+    echo "Fixing empty resume_offset ($RESUME_OFFSET)"
+    write_resume_parameters "$RESUME_PARAMS$RESUME_OFFSET" || exit 1
   fi
 
   # After the offset repair, which leaves the device as it found it.
   rename_resume_device || exit 1
-  rebuild_renamed_resume_device || exit 1
+  rebuild_pending_resume || exit 1
   if grep -Fq "$SWAP_FILE" /etc/fstab && ! use_swapfile_only_for_hibernation; then
     echo "Could not set the swapfile aside for hibernation" >&2
     exit 1
@@ -254,27 +253,22 @@ if [[ -z $RESUME_DEVICE || -z $RESUME_OFFSET ]]; then
   echo "Warning: Could not determine resume parameters for $SWAP_FILE; run omarchy-hibernation-setup again once that is fixed" >&2
   exit 0
 fi
-sudo omarchy-boot-cmdline set resume "resume=$RESUME_DEVICE" "resume_offset=$RESUME_OFFSET" || exit 1
+write_resume_parameters "resume=$RESUME_DEVICE" "resume_offset=$RESUME_OFFSET" || exit 1
 
-# Add resume hook to mkinitcpio
-sudo mkdir -p /etc/mkinitcpio.conf.d
-echo "Adding resume hook to $MKINITCPIO_CONF"
-echo "HOOKS+=(resume)" | sudo tee "$MKINITCPIO_CONF" >/dev/null
-
-# Use ACPI alarm for RTC wakeup on s2idle systems (needed for suspend-then-hibernate)
-if grep -q "\[s2idle\]" /sys/power/mem_sleep 2>/dev/null && [[ -z $(omarchy-boot-cmdline get rtc-alarm) ]]; then
-  echo "Enabling ACPI RTC alarm for s2idle suspend"
-  sudo omarchy-boot-cmdline set rtc-alarm rtc_cmos.use_acpi_alarm=1
-fi
-
-if ! $NO_REBUILD; then
-  echo "Regenerating initramfs..."
-  if ! sudo omarchy-boot-rebuild; then
-    echo "Could not rebuild the boot image for hibernation; run omarchy-hibernation-setup again once that is fixed" >&2
-    exit 1
+# Write the s2idle alarm before the hook so a failed write gets retried.
+if grep -q "\[s2idle\]" /sys/power/mem_sleep 2>/dev/null; then
+  RTC_PARAMS=$(omarchy-boot-cmdline get rtc-alarm) || exit 1
+  if [[ -z $RTC_PARAMS ]]; then
+    echo "Enabling ACPI RTC alarm for s2idle suspend"
+    sudo omarchy-boot-cmdline set rtc-alarm rtc_cmos.use_acpi_alarm=1 || exit 1
   fi
-  echo
 fi
+
+sudo mkdir -p /etc/mkinitcpio.conf.d || exit 1
+echo "Adding resume hook to $MKINITCPIO_CONF"
+echo "HOOKS+=(resume)" | sudo tee "$MKINITCPIO_CONF" >/dev/null || exit 1
+
+rebuild_pending_resume || exit 1
 
 if ! $FORCE && ! $NO_REBUILD && gum confirm "Reboot to enable hibernation?"; then
   omarchy-system reboot
