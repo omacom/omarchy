@@ -43,7 +43,7 @@ pass "a window opened from an agent's command gets its colors and pager back"
 # env-wrapped launches (such as agent account pins) still title after the real binary.
 rm -f "$test_tmp/window-argv"
 OMARCHY_PATH="$test_tmp/omarchy" \
-  bash "$ROOT/bin/omarchy-launch-tui" --app-id=org.omarchy.agent env -u UNSET_ME TEST_PIN=ok btop --utf-force
+  bash "$ROOT/bin/omarchy-launch-tui" --app-id=org.omarchy.agent env -C "$test_tmp" -u UNSET_ME TEST_PIN=ok btop --utf-force
 mapfile -d '' -t window_args <"$test_tmp/window-argv"
 [[ $(PATH="$test_tmp/bin:$PATH" "${window_args[@]:3}") == $'\033]2;btop\007|--utf-force' ]] ||
   fail "omarchy-launch-tui skips env wrappers when deriving the title"

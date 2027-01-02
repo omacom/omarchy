@@ -21,7 +21,7 @@ if [[ -z $TITLE ]]; then
     skip=0
     for arg in "${@:2}"; do
       if (( skip )); then skip=0; continue; fi
-      [[ $arg == "-u" ]] && { skip=1; continue; }
+      [[ $arg == "-u" || $arg == "--unset" || $arg == "-C" || $arg == "--chdir" ]] && { skip=1; continue; }
       [[ $arg != -* && $arg != *=* ]] && { TITLE=$arg; break; }
     done
   fi
