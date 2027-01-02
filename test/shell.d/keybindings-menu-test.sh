@@ -550,11 +550,14 @@ chmod +x "$stub_bin/omarchy-shell"
 ln -s omarchy-shell "$stub_bin/omarchy-menu-select"
 menu_cli() {
   env -i PATH="$stub_bin:$ROOT/bin:$PATH" HOME="$home" OMARCHY_PATH="$ROOT" \
+    XDG_RUNTIME_DIR="$tmpdir/runtime" HYPRLAND_INSTANCE_SIGNATURE=test-instance \
     OMARCHY_SYSTEM_BIN_DIR="" OMARCHY_LANGUAGE_FILE="$tmpdir/translate-language" \
     "$stub_bin/omarchy" menu keybindings "$@"
 }
 
+echo 'o.bind_hold("F9", "Start hold", "start-cmd", "Stop hold", "stop-cmd")' >>"$home/.config/hypr/bindings.lua"
 stub_hyprctl <<BINDS
+$(lua_bind 0 "F9" "Start hold")
 $(exec_bind 1 "XF86MonBrightnessUp" $'My "custom" key, A → B\tC' "run --private")
 $(exec_bind 64 "X" "" "omarchy-launch-app -- custom --private")
 $(lua_bind 64 "W" "Close window")
@@ -562,7 +565,13 @@ $(lua_bind 64 "Q" "Close window")
 $(reported_bind 64 "code:12" "Switch to workspace 3" "workspace" "3")
 BINDS
 printed=$(menu_cli --print)
+mkdir -p "$tmpdir/runtime/hypr/test-instance"
+marker="$tmpdir/runtime/hypr/test-instance/omarchy-held-F9"
+touch "$marker"
 json=$(menu_cli --json) || fail "the keybindings JSON lookup succeeds"
+[[ -f $marker ]] && jq -e 'any(.[]; .keys == "F9" and .action == "exec")' <<<"$json" >/dev/null ||
+  fail "looking up a held key resolves its binding without clearing the active hold"
+pass "a keybindings lookup leaves an active hold for the compositor to release"
 [[ $(jq -r '.[].keys' <<<"$json") == "$(sed 's/  *→ .*//' <<<"$printed")" ]] ||
   fail "JSON lists the same chords in the same order as --print" "$json"
 jq -e --slurpfile da "$ROOT/default/i18n/da/keybindings.json" '
