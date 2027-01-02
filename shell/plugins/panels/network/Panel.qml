@@ -1928,13 +1928,19 @@ Panel {
       // which case the content flicks and focus reveals its section instead
       // of painting past the card's bottom edge.
       function revealItem(item) {
-        if (!item || panelFlick.contentHeight <= panelFlick.height) return
-        var mapped = item.mapToItem(column, 0, 0)
-        var top = mapped.y - Style.space(8)
-        var bottom = mapped.y + item.height + Style.space(8)
-        if (top < panelFlick.contentY) panelFlick.contentY = Math.max(0, top)
-        else if (bottom > panelFlick.contentY + panelFlick.height)
-          panelFlick.contentY = Math.min(panelFlick.contentHeight - panelFlick.height, bottom - panelFlick.height)
+        if (!item) return
+        // Opening options/password changes the layout after the signal that
+        // asked for the reveal; measure on the next tick, when the new
+        // heights (and any overflow they create) are in force.
+        Qt.callLater(function() {
+          if (panelFlick.contentHeight <= panelFlick.height) return
+          var mapped = item.mapToItem(column, 0, 0)
+          var top = mapped.y - Style.space(8)
+          var bottom = mapped.y + item.height + Style.space(8)
+          if (top < panelFlick.contentY) panelFlick.contentY = Math.max(0, top)
+          else if (bottom > panelFlick.contentY + panelFlick.height)
+            panelFlick.contentY = Math.min(panelFlick.contentHeight - panelFlick.height, bottom - panelFlick.height)
+        })
       }
 
       function revealSection(section) {
@@ -1951,6 +1957,15 @@ Panel {
         function onSelectedIndexChanged() { if (root.focusSection === "wifi") keyCatcher.revealItem(networkList) }
         function onOptionsSsidChanged() { if (root.optionsSsid !== "") keyCatcher.revealItem(networkList) }
         function onPasswordSsidChanged() { if (root.passwordSsid !== "") keyCatcher.revealItem(networkList) }
+      }
+
+      // Expanding a row grows the column after those signals fired; reveal
+      // again once the new height lands so the expanded controls stay in view.
+      Connections {
+        target: column
+        function onImplicitHeightChanged() {
+          if (root.optionsSsid !== "" || root.passwordSsid !== "") keyCatcher.revealItem(networkList)
+        }
       }
 
     Flickable {
