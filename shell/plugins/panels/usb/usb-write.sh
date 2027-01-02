@@ -176,6 +176,25 @@ while IFS= read -r crypt_name; do
   udisksctl lock -b "$backing" >&2 || { echo "FAIL lock-mapping $crypt_name"; exit 1; }
 done < <(lsblk -rno NAME,TYPE "$device" 2>/dev/null | awk '$2 == "crypt" { print $1 }')
 
+# Refuse a drive that belongs to a live multi-device btrfs volume. Every
+# member shares one filesystem UUID, but lsblk attributes a mount to only the
+# member it was mounted from, so the per-device mount checks above cannot see
+# a volume that is mounted through a different member; writing this one would
+# corrupt the live filesystem. Check the disk and each partition on it.
+while IFS= read -r member; do
+  [[ -n $member ]] || continue
+  [[ $(lsblk -dn -o FSTYPE "$member" 2>/dev/null || echo "") == "btrfs" ]] || continue
+  member_uuid=$(lsblk -dn -o UUID "$member" 2>/dev/null || echo "")
+  [[ -n $member_uuid ]] || continue
+  while IFS= read -r sibling; do
+    [[ -n $sibling && $sibling != "$member" ]] || continue
+    if [[ -n $(lsblk -no MOUNTPOINTS "$sibling" 2>/dev/null | awk 'NF') ]]; then
+      echo "FAIL live-volume $sibling"
+      exit 1
+    fi
+  done < <(lsblk -rno PATH,UUID 2>/dev/null | awk -v uuid="$member_uuid" '$2 == uuid { print $1 }')
+done < <(lsblk -rno PATH "$device" 2>/dev/null)
+
 dd if=/proc/self/fd/3 of="$device" bs=4M conv=fsync status=none
 sync
 
