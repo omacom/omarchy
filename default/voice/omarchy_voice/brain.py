@@ -1105,15 +1105,21 @@ def _active_window_info(
 
 
 def _window_matches_app(app_name: str, win_class: str, win_title: str) -> bool:
-  all_tokens = re.findall(r"[a-z0-9]+", (app_name or "").lower())
+  all_tokens = re.findall(r"[^\W_]+", (app_name or "").lower())
   if not all_tokens:
     return False
+  # The launcher can resolve Firefox浏览器 to Firefox. Only trust that shorter
+  # desktop key as a whole word in the window class.
+  if not app_name.isascii():
+    key = _norm_key(app_name)
+    if len(key) >= 2 and not key.isdigit() and key in re.findall(r"[^\W_]+", win_class):
+      return True
   hay = f"{win_class} {win_title}"
   long_tokens = [t for t in all_tokens if len(t) >= 2]
   if long_tokens:
     return any(t in hay for t in long_tokens)
   # Single-character app names (e.g. "X") match whole word boundaries so "x" matches "x.com" / "Home / X" but not "firefox".
-  return any(re.search(rf"(?<![a-z0-9]){re.escape(t)}(?![a-z0-9])", hay) for t in all_tokens)
+  return any(re.search(rf"(?<![^\W_]){re.escape(t)}(?![^\W_])", hay) for t in all_tokens)
 
 
 def _wait_for_app_focus(
