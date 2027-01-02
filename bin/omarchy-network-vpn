@@ -1,0 +1,113 @@
+#!/bin/bash
+
+# omarchy:summary=List WireGuard and other VPN profiles, or turn one on or off
+# omarchy:group=network
+# omarchy:args=[up|down <uuid>]
+# omarchy:examples=omarchy network vpn | omarchy network vpn up 7c1b2f0e-5d0a-4c55-9a53-0e6a3f6f2b11
+
+set -euo pipefail
+
+# The profile is up but nothing comes back through it. Outside nmcli's 0-10.
+EXIT_NO_TRAFFIC=75
+
+# LC_ALL=C because nmcli translates even "yes"; `-e no` because it otherwise
+# escapes ':' and '\' in names.
+nm_get() {
+  LC_ALL=C nmcli -e no -g "$@" 2>/dev/null
+}
+
+# Prints "uuid<tab>yes|no<tab>name" per profile. Names can repeat and hold ':',
+# so the name is read last and everything else here goes by UUID.
+list_profiles() {
+  nm_get UUID,TYPE,ACTIVE,NAME connection show |
+    sed -nE 's/^([^:]+):(wireguard|vpn):(yes|no):/\1\t\3\t/p'
+}
+
+# On failure nothing is left half up: an activation nmcli gave up waiting for
+# could still finish later.
+activate() {
+  nmcli connection up uuid "$1" >/dev/null && return
+  nmcli connection down uuid "$1" >/dev/null 2>&1 || true
+  return 1
+}
+
+# Prints an address to test a full tunnel with, and fails for a split tunnel.
+#
+# A full tunnel routes an eighth or more of all addresses (/0 to /3): a default
+# route for IPv4 or IPv6, the 0.0.0.0/1 + 128.0.0.0/1 pair, or a list of
+# everything but the LAN. Private networks are /7 at the widest.
+#
+# This is only known once the profile is up, since a VPN's server can send the
+# routes. NetworkManager's own list has them for every VPN type and from every
+# table; WireGuard's default route is not in the main one.
+full_tunnel_probe() {
+  local routes
+  routes=$(nm_get IP4.ROUTE,IP6.ROUTE connection show uuid "$1") || return 1
+  if [[ $routes =~ "dst = "[0-9.]+/[0-3], ]]; then
+    echo 1.1.1.1
+  elif [[ $routes =~ "dst = "[0-9a-f:]+/[0-3], ]]; then
+    echo 2606:4700:4700::1111
+  else
+    return 1
+  fi
+}
+
+# NetworkManager calls WireGuard connected without hearing from the peer. Eight
+# seconds leaves room for the handshake's retry after five.
+passes_traffic() {
+  ping -n -c 1 -w 8 "$1" >/dev/null 2>&1
+}
+
+# Split tunnels run side by side; only full tunnels replace each other. The new
+# one comes up first, so a failed activation leaves the others as they were.
+bring_up() {
+  local uuid=$1 probe other active
+  local replaced=()
+
+  # nmcli refuses to turn on a VPN that is on, which is no reason to drop it.
+  [[ $(list_profiles) == *"$uuid"$'\tyes\t'* ]] || activate "$uuid" || return 1
+  probe=$(full_tunnel_probe "$uuid") || return 0
+
+  while IFS=$'\t' read -r other active _; do
+    if [[ $active == "yes" && $other != "$uuid" ]] && full_tunnel_probe "$other" >/dev/null; then
+      nmcli connection down uuid "$other" >/dev/null || continue
+      replaced+=("$other")
+    fi
+  done < <(list_profiles)
+
+  passes_traffic "$probe" && return
+
+  # Coming up through the tunnel it replaced can leave the new one stuck: a VPN
+  # over TCP loses its connection, and WireGuard has no server address if the
+  # name was looked up through a dead tunnel. Connect again, now directly.
+  if (( ${#replaced[@]} )); then
+    nmcli connection down uuid "$uuid" >/dev/null 2>&1 || true
+    if ! activate "$uuid"; then
+      for other in "${replaced[@]}"; do
+        activate "$other" || true
+      done
+      return 1
+    fi
+    passes_traffic "$probe" && return
+  fi
+
+  return $EXIT_NO_TRAFFIC
+}
+
+if (( $# == 0 )); then
+  list_profiles
+elif (( $# == 2 )) && [[ $1 == "up" || $1 == "down" ]]; then
+  # One change at a time, or two full tunnels coming up together would each
+  # miss the other.
+  exec 9>"${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-network-vpn.lock"
+  flock 9
+
+  if [[ $1 == "up" ]]; then
+    bring_up "$2"
+  else
+    nmcli connection down uuid "$2" >/dev/null
+  fi
+else
+  echo "Usage: omarchy-network-vpn [up|down <uuid>]" >&2
+  exit 1
+fi

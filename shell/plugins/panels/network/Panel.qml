@@ -190,9 +190,9 @@ Panel {
   property bool cursorActive: false
 
   // Keyboard focus zone for the panel. j/k crosses row boundaries:
-  // header actions ⇄ portal ⇄ band ⇄ DNS row ⇄ Wi-Fi networks. h/l move
+  // header actions ⇄ portal ⇄ band ⇄ DNS row ⇄ VPN ⇄ Wi-Fi networks. h/l move
   // within header actions, band pills, or DNS providers.
-  property string focusSection: "dns"  // "header" | "portal" | "band" | "dns" | "wifi"
+  property string focusSection: "dns"  // "header" | "portal" | "band" | "dns" | "vpn" | "wifi"
   property int headerIndex: 0
   readonly property bool canDisconnect: !!connectedWifiNetwork
   readonly property bool headerHasDisconnect: false
@@ -410,6 +410,7 @@ Panel {
   // what makes the SUPER+CTRL+W keybind land here with navigation ready.
   onOpenedChanged: {
     if (opened) {
+      if (panel.loadedContent) panel.loadedContent.flick.contentY = 0
       refresh(!(wifiDevice && wifiDevice.scannerEnabled))
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
@@ -1501,11 +1502,38 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroMeta: heroMeta
+      property alias flick: panelFlick
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       // Freeze the cursor model while the inline password prompt is open;
       // the TextField inside owns input until Esc/Enter/Cancel.
       blocked: root.passwordSsid !== ""
+
+      // Scrolls the card so `item` is on screen. positionViewAtIndex only
+      // moves a list's own rows, not the card around it.
+      function scrollItemIntoView(item) {
+        if (!item) return
+        Qt.callLater(function() {
+          if (!item) return
+          var margin = Style.space(6)
+          var top = item.mapToItem(panelFlick.contentItem, 0, 0).y - margin
+          var bottom = top + item.height + margin * 2
+          var maxY = Math.max(0, panelFlick.contentHeight - panelFlick.height)
+          if (top < panelFlick.contentY) panelFlick.contentY = Math.max(0, top)
+          else if (bottom > panelFlick.contentY + panelFlick.height) panelFlick.contentY = Math.min(maxY, bottom - panelFlick.height)
+        })
+      }
+
+      // Called after a keyboard move only, never bound to the cursor itself:
+      // hover moves the cursor too, and the card must not jump under the mouse.
+      function scrollCursorIntoView() {
+        if (root.focusSection === "header") scrollItemIntoView(heroActions)
+        else if (root.focusSection === "portal") scrollItemIntoView(portalAction)
+        else if (root.focusSection === "band") scrollItemIntoView(root.bandAutoFocused ? bandAutoRow : bandRow)
+        else if (root.focusSection === "dns") scrollItemIntoView(dnsRow)
+        else if (root.focusSection === "vpn") scrollItemIntoView(vpnSection.cursorItem() || vpnSection)
+        else scrollItemIntoView(networkList.itemAtIndex(root.selectedIndex) || networkList)
+      }
 
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) {
@@ -1552,8 +1580,8 @@ Panel {
             }
           } else if (root.focusSection === "dns") {
             // k from DNS moves up into the band section when it's on screen,
-            // then the disconnect button; otherwise stays put. j drops into the
-            // wifi list if there's anywhere to land.
+            // then the disconnect button; otherwise stays put. j drops into
+            // VPN if there's anywhere to land there, otherwise the wifi list.
             if (dy < 0) {
               if (root.canSelectBand) {
                 root.focusSection = "band"
@@ -1564,15 +1592,37 @@ Panel {
                 root.focusSection = "header"
                 root.headerIndex = 0
               }
+            } else if (vpnSection.profiles.length > 0) {
+              root.focusSection = "vpn"
+              vpnSection.select(0)
             } else if (root.wifiNetworks.length > 0) {
               root.focusSection = "wifi"
               if (root.selectedIndex < 0) root.selectedIndex = 0
             }
-          } else {  // wifi
-            // k from the top row escapes back up to the DNS row rather than
-            // wrapping around to the bottom of the list.
-            if (dy < 0 && root.selectedIndex <= 0) {
+          } else if (root.focusSection === "vpn") {
+            // k from the top row escapes back up to DNS; j from the bottom
+            // row drops into wifi if there's anywhere to land there.
+            if (dy < 0 && vpnSection.cursor === 0) {
               root.focusSection = "dns"
+            } else if (dy > 0 && vpnSection.cursor === vpnSection.profiles.length - 1) {
+              if (root.wifiNetworks.length > 0) {
+                root.focusSection = "wifi"
+                if (root.selectedIndex < 0) root.selectedIndex = 0
+              }
+            } else {
+              vpnSection.select(vpnSection.cursor + dy)
+            }
+          } else {  // wifi
+            // k from the top row escapes back up to VPN when it's on screen,
+            // otherwise DNS, rather than wrapping around to the bottom of
+            // the list.
+            if (dy < 0 && root.selectedIndex <= 0) {
+              if (vpnSection.profiles.length > 0) {
+                root.focusSection = "vpn"
+                vpnSection.select(vpnSection.profiles.length - 1)
+              } else {
+                root.focusSection = "dns"
+              }
               root.wifiActionFocused = false
             }
             else root.selectByDelta(dy)
@@ -1584,6 +1634,7 @@ Panel {
           else if (root.focusSection === "dns") root.selectDnsByDelta(dx)
           else if (root.focusSection === "wifi") root.selectWifiActionByDelta(dx)
         }
+        scrollCursorIntoView()
       }
       onActivateRequested: {
         if (root.cursorActive) {
@@ -1591,6 +1642,7 @@ Panel {
           else if (root.focusSection === "portal") root.openCaptivePortal()
           else if (root.focusSection === "band") root.activateBand()
           else if (root.focusSection === "dns") root.activateDns()
+          else if (root.focusSection === "vpn") vpnSection.toggle(vpnSection.profiles[vpnSection.cursor])
           else root.activateSelected()
         }
       }
@@ -1601,11 +1653,22 @@ Panel {
         else if (t === "w" || t === "W") root.toggleNetwork()
       }
 
+    // Both lists cap their own height, but on a short or scaled screen they
+    // and the sections above can still add up to more than the card gets.
+    Flickable {
+      id: panelFlick
+      anchors.fill: parent
+      contentWidth: width
+      contentHeight: column.implicitHeight
+      clip: true
+      boundsBehavior: Flickable.StopAtBounds
+      flickableDirection: Flickable.VerticalFlick
+      interactive: contentHeight > height
+      ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
     Column {
       id: column
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.top: parent.top
+      width: panelFlick.width
       spacing: Style.space(12)
 
       // ---------- Hero: network icon · SSID + state · actions ----------
@@ -2011,6 +2074,11 @@ Panel {
         }
       }
 
+      VpnSection {
+        id: vpnSection
+        panel: root
+        width: parent.width
+      }
 
       // Wi-Fi networks (only if a Wi-Fi station is available).
       PanelSeparator {
@@ -2078,7 +2146,9 @@ Panel {
           // Opening the passphrase prompt grows the row, which can push the
           // field below the list's clip on the bottom rows; scroll it in.
           function revealPrompt() {
-            if (row.isPasswordOpen) networkList.positionViewAtIndex(index, ListView.Contain)
+            if (!row.isPasswordOpen) return
+            networkList.positionViewAtIndex(index, ListView.Contain)
+            keyCatcher.scrollItemIntoView(row)
           }
           onHeightChanged: if (row.isPasswordOpen) Qt.callLater(revealPrompt)
 
@@ -2106,6 +2176,7 @@ Panel {
           }
         }
       }
+    }
     }
     }
   }

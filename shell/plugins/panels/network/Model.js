@@ -420,6 +420,30 @@ function sortWifiRows(rows, held, pinnedSsid) {
   return prefix.concat(nets)
 }
 
+// omarchy-network-vpn prints "uuid<tab>yes|no<tab>name" lines. Sorted by name
+// whether on or off, so a row never moves from under the mouse; by UUID where
+// names repeat, since nmcli lists the active ones first.
+function parseVpnProfiles(raw) {
+  var profiles = []
+  var lines = String(raw || "").split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var match = /^([^\t]+)\t(yes|no)\t(.*)$/.exec(lines[i])
+    if (match) profiles.push({ uuid: match[1], name: match[3], active: match[2] === "yes" })
+  }
+  return profiles.sort(function(a, b) {
+    return a.name.localeCompare(b.name) || (a.uuid < b.uuid ? -1 : 1)
+  })
+}
+
+// The reason in nmcli's error, short enough for a row. Warnings can come before
+// it and a journalctl hint after. "Error: " is translated, so in other languages
+// it is the last line that isn't the hint.
+function nmcliError(raw) {
+  var lines = String(raw || "").trim().split("\n").filter(function(line) { return !line.includes("journalctl") })
+  var reason = lines.find(function(line) { return line.startsWith("Error: ") }) || lines.pop() || ""
+  return reason.replace(/^Error: (Connection activation failed: )?/, "")
+}
+
 function wifiSectionTitle(wifiNetworks, index, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var networks = Array.isArray(wifiNetworks) ? wifiNetworks : []
@@ -534,6 +558,8 @@ if (typeof module !== "undefined") {
     wifiStateKey: wifiStateKey,
     wifiSignalKey: wifiSignalKey,
     sortWifiRows: sortWifiRows,
+    parseVpnProfiles: parseVpnProfiles,
+    nmcliError: nmcliError,
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,

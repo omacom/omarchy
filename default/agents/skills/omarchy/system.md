@@ -49,6 +49,7 @@ Network and Bluetooth panels are on Super+Ctrl+N and Super+Ctrl+B, and `nmtui` w
 omarchy dns [Cloudflare|Google|DHCP|Custom]
 omarchy network band [auto|2.4|5|6]          # Pin the Wi-Fi band
 omarchy network password <interface>         # Print the Wi-Fi password
+omarchy network vpn [up|down <uuid>]         # List VPN profiles, or switch one
 omarchy network speedtest [down|up]
 omarchy bluetooth power <on|off|toggle>
 omarchy audio output switch                  # Next output, keeping mute

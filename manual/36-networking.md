@@ -61,6 +61,8 @@ Everything the network panel does has a command, which is also what your agent u
 | `omarchy network wifi disconnect` | Leave the current network |
 | `omarchy network wifi forget <ssid>` | Delete a saved network |
 | `omarchy network wifi on`, `off`, `toggle` | The Wi-Fi radio |
+| `omarchy network vpn` | VPN profiles and whether they're on |
+| `omarchy network vpn up <uuid>`, `down` | Turn a VPN on or off |
 | `omarchy network ethernet status` | Wired interfaces, link speed, and IP |
 | `omarchy network ethernet static`, `dhcp` | Fixed or automatic address |
 
@@ -125,14 +127,14 @@ That covers everything that goes through ssh, like git, rsync, scp, and remote t
 
 ## Other VPNs
 
-Tailscale and NordVPN have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you use NetworkManager directly from the terminal. The network panel doesn't list VPN connections, so turning them on and off happens there too.
+Tailscale and NordVPN have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you add it to NetworkManager from the terminal. From then on it has a switch in the network panel (`Super + Ctrl + N`), under _VPN_.
+
+A VPN that only reaches certain networks, like your home or office, can stay on next to others. One that carries all your traffic replaces any other that does. If such a VPN says _Connected, no traffic_, it is on but nothing comes back through it.
 
 **WireGuard** needs nothing installed. With the `.conf` file you were given:
 
 ```
 nmcli connection import type wireguard file ~/Downloads/work.conf
-nmcli connection up work
-nmcli connection down work
 ```
 
 The connection is named after the file. NetworkManager enables automatic connection for the imported tunnel. For a connection you want to start by hand, run `nmcli connection modify work connection.autoconnect no`. Keep the original configuration file private because it contains your private key.
@@ -145,7 +147,7 @@ nmcli connection import type openvpn file ~/Downloads/work.ovpn
 nmcli --ask connection up work
 ```
 
-`--ask` prompts for the username and password if the VPN wants them. `nmtui` can turn either kind on and off too, under _Activate a connection_.
+`--ask` prompts for the username and password if the VPN wants them. The network panel can't ask, so a VPN whose password isn't saved has to be turned on this way. `nmtui` can turn either kind on and off too, under _Activate a connection_.
 
 ## When it stops working
 

@@ -25,7 +25,7 @@ stage_panel() {
   ln -s "$ROOT/shell/Commons" "$stage/Commons"
   cp -r "$fixtures/mocks" "$stage/mocks"
   cp "$fixtures/$1.qml" "$stage/shell.qml"
-  cp "$ROOT/shell/plugins/panels/network/Model.js" "$stage/network/Model.js"
+  cp "$ROOT/shell/plugins/panels/network/"{Model.js,VpnSection.qml} "$stage/network/"
   node - "$ROOT" "$stage" <<'JS'
 const fs = require('fs')
 const [root, stage] = process.argv.slice(2)
@@ -42,6 +42,7 @@ source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
       property alias testBandRow: bandRow
       property alias testNetworkList: networkList
       property alias testNoAdapterHint: heroNoAdapterHint
+      property alias testVpn: vpnSection
 `)
 source = source.replace('  id: root', `  id: root
   function testEnsureContent() { return panel.ensureContent() }
@@ -53,6 +54,7 @@ source = source.replace('  id: root', `  id: root
   readonly property Item testMeta: panel.loadedContent ? panel.loadedContent.heroMeta : null
   property alias testWifiHardware: wifiHardwareProc
   readonly property Item testNoAdapterHint: panel.loadedContent ? panel.loadedContent.testNoAdapterHint : null
+  readonly property Item testVpn: panel.loadedContent ? panel.loadedContent.testVpn : null
   readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
@@ -64,9 +66,10 @@ source = source.replace('  id: root', `  id: root
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
   printf '#!/bin/bash\nexit 0\n' >"$stage/bin/noop"
-  chmod +x "$stage/bin/noop"
+  cp "$stage/bin/noop" "$stage/bin/nmcli"
+  chmod +x "$stage/bin/noop" "$stage/bin/nmcli"
   stub_login_shell "$stage/bin"
-  for command in omarchy-dns omarchy-network-band; do
+  for command in omarchy-dns omarchy-network-band omarchy-network-vpn; do
     ln -s noop "$stage/bin/$command"
   done
   cat >"$stage/bin/omarchy-rollcall" <<'SH'
@@ -117,6 +120,7 @@ stage_panel owe-transition
 # host's NetworkManager.
 cat >"$stage/bin/nmcli" <<'SH'
 #!/bin/bash
+[[ $1 != "monitor" ]] || exit 0
 printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
 count=$(wc -l < "$NETWORK_TEST_NMCLI_LOG")
 case $count in
@@ -180,3 +184,42 @@ stage_panel networkd-ethernet
 NETWORK_TEST_BACKEND_NONE=1 NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_ETHERNET_IFACE=enp0s7 \
   run_panel "network systemd-networkd ethernet"
 pass "network panel shows connected Ethernet when systemd-networkd manages the route without NetworkManager"
+
+stage_panel vpn
+printf 'uuid-c\tc-bad\nuuid-a\ta-home\nuuid-b\tb-full\n' >"$stage/profiles"
+touch "$stage/on" "$stage/events"
+rm "$stage/bin/omarchy-network-vpn"
+cat >"$stage/bin/omarchy-network-vpn" <<'SH'
+#!/bin/bash
+cd "$VPN_TEST"
+case "${1:-} ${2:-}" in
+  " ")
+    while IFS=$'\t' read -r uuid name; do
+      active=no
+      ! grep -qx "$uuid" on || active=yes
+      printf '%s\t%s\t%s\n' "$uuid" "$active" "$name"
+    done <profiles
+    if [[ -e change-during-read ]]; then
+      rm change-during-read
+      echo uuid-a >>on
+      echo changed >>events
+      sleep 0.5
+    fi
+    ;;
+  "up uuid-b")
+    sleep 0.3
+    echo uuid-b >>on
+    exit 75
+    ;;
+  "up uuid-c")
+    echo "Error: Connection activation failed: No valid secrets" >&2
+    exit 4
+    ;;
+  *) exit 1 ;;
+esac
+SH
+printf '#!/bin/bash\n[[ $1 == "monitor" ]] && exec tail -s 0.05 -n +1 -F "$VPN_TEST/events"\n' >"$stage/bin/nmcli"
+chmod +x "$stage/bin/omarchy-network-vpn" "$stage/bin/nmcli"
+echo "NetworkManager is running" >"$stage/events"
+VPN_TEST="$stage" run_panel "network VPN"
+pass "VPN rows join the keyboard order, scroll into view, follow changes made elsewhere, and show why one failed"
