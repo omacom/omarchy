@@ -385,7 +385,11 @@ func agyExtractLimits(data map[string]any) ([]map[string]any, bool) {
 
 func agyRunUsage(agyBin, signIn string) ([]map[string]any, string) {
 	const authPrompt = "authentication required."
-	scratch, err := os.MkdirTemp("", "omarchy-agy-*")
+	tmp, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return nil, "error"
+	}
+	scratch, err := os.MkdirTemp(tmp, "omarchy-agy-*")
 	if err != nil {
 		return nil, "error"
 	}

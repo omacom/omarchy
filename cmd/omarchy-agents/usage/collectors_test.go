@@ -448,6 +448,8 @@ func TestAgyCLITimeoutAndNoBrowserOpen(t *testing.T) {
 	writeExec("secret-tool", "#!/bin/bash\ncat \"$HOME/keyring.json\" 2>/dev/null\n")
 	t.Setenv("PATH", binDir+":/usr/bin:/bin")
 	t.Setenv("AGY_DIR", filepath.Join(home, "agy"))
+	t.Chdir(home)
+	t.Setenv("TMPDIR", ".")
 	_ = WriteJSON(filepath.Join(home, "keyring.json"), map[string]any{
 		"auth_method": "consumer",
 		"token":       map[string]any{"access_token": "tok", "refresh_token": "ref", "expiry": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)},
