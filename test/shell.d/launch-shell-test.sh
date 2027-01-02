@@ -27,13 +27,15 @@ mkdir -p "$fake_bin" "$shell_root/shell" "$launch_home/.local/state/omarchy/curr
 touch "$startup_wallpaper"
 ln -s "$startup_wallpaper" "$launch_home/.local/state/omarchy/current/background"
 
+# The healthy shell test bypasses launch_shell. Keep all launches in the test home.
+export HOME="$launch_home" XDG_RUNTIME_DIR="$launch_runtime"
+
 # Run a scratch copy of the supervisor with its 1s relaunch backoff and
 # 0.5s compositor probe shortened; the scenarios only need the waiting
-# to happen, not its real duration. The backoff stays well above the
-# 0.05s launch poll below so the signal case lands inside it.
+# to happen, not its real duration.
 launch_shell_bin="$test_tmp/omarchy-launch-shell"
 provision_run="$test_tmp/provision-run"
-sed -e 's/^  sleep 1$/  sleep 0.3/' -e 's/sleep 0.5$/sleep 0.05/' -e "s|/run/omarchy-provision-owner|$provision_run|" \
+sed -e 's/^  sleep 1$/  sleep 0.05/' -e 's/sleep 0.5$/sleep 0.05/' -e "s|/run/omarchy-provision-owner|$provision_run|" \
   "$ROOT/bin/omarchy-launch-shell" >"$launch_shell_bin"
 chmod +x "$launch_shell_bin"
 
@@ -47,6 +49,8 @@ if [[ $* == *"/startup-cover.qml" ]]; then
   exit 0
 fi
 
+# The test can send TERM as soon as it sees the launch.
+trap 'touch "$OMARCHY_TEST_QS_TERMINATED"; exit 143' TERM
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
 printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%s image=%s\n' \
   "${QS_DISABLE_FILE_WATCHER:-unset}" "${QS_NO_RELOAD_POPUP:-unset}" \
@@ -58,7 +62,6 @@ launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
 
 if [[ $status == "run" ]]; then
-  trap 'touch "$OMARCHY_TEST_QS_TERMINATED"; exit 143' TERM
   while true; do sleep 0.05; done
 fi
 
@@ -117,8 +120,6 @@ launch_shell() {
   : >"$cover_env_log"
 
   PATH="$fake_bin:$PATH" \
-  HOME="$launch_home" \
-  XDG_RUNTIME_DIR="$launch_runtime" \
   OMARCHY_PATH="$shell_root" \
   OMARCHY_SESSION_ID=test-session \
   OMARCHY_TEST_COVER_LOG="$cover_log" \
@@ -211,34 +212,6 @@ launch_shell $'255\n0' 0 2 || fail "a shell survives a compositor that misses a 
 [[ $(launches) == 2 ]] || fail "a missed compositor query does not end supervision" "$(<"$qs_log")"
 pass "a compositor too busy to answer is not mistaken for one that is gone"
 
-# A signal mid-backoff only reaches the trap once the sleep is over.
-: >"$qs_log"
-: >"$qs_env_log"
-: >"$logger_log"
-
-PATH="$fake_bin:$PATH" \
-OMARCHY_PATH="$shell_root" \
-OMARCHY_TEST_QS_LOG="$qs_log" \
-OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
-OMARCHY_TEST_QS_STATUSES=$'255\n0' \
-OMARCHY_TEST_COMPOSITOR_GONE=0 \
-OMARCHY_TEST_LOGGER_LOG="$logger_log" \
-OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
-  "$launch_shell_bin" &
-launch_pid=$!
-
-for (( waited = 0; waited < 100; waited++ )); do
-  [[ $(launches) == 1 ]] && break
-  sleep 0.05
-done
-[[ $(launches) == 1 ]] || fail "the supervised shell launched before the signal" "$(<"$qs_log")"
-
-kill -TERM "$launch_pid"
-wait "$launch_pid" || fail "a signalled supervisor exits cleanly"
-launch_pid=""
-[[ $(launches) == 1 ]] || fail "the shell is not relaunched after the session asked to stop" "$(<"$qs_log")"
-pass "a signal during backoff stops the supervisor before it relaunches"
-
 # Stopping the launcher used to stop the shell, back when it exec'd Quickshell.
 : >"$qs_log"
 : >"$qs_env_log"
@@ -274,3 +247,16 @@ launch_pid=""
 [[ -f $qs_terminated ]] || fail "the running shell is signalled when the supervisor is"
 [[ $(launches) == 1 ]] || fail "the signalled shell is not relaunched" "$(<"$qs_log")"
 pass "stopping the supervisor stops the shell it is watching"
+
+# Signal the supervisor from its foreground sleep. Bash defers the trap until
+# the command returns, so the test cannot miss the backoff on a busy host.
+cat >"$fake_bin/sleep" <<'SH'
+#!/bin/bash
+kill -TERM "$PPID"
+SH
+chmod +x "$fake_bin/sleep"
+
+launch_shell $'255\n0' || fail "a signalled supervisor exits cleanly"
+[[ -s $logger_log ]] || fail "the supervisor reached backoff before the signal"
+[[ $(launches) == 1 ]] || fail "the shell is not relaunched after the session asked to stop" "$(<"$qs_log")"
+pass "a signal during backoff stops the supervisor before it relaunches"
