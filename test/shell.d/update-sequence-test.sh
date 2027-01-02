@@ -289,6 +289,30 @@ printf '%s\n' "Omarchy initramfs inputs changed; rebuilding boot images..." "==>
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "rebuilding both loaders via omarchy-boot-sync-initcpio did not clear staged:linux during trial"
+# Conversely, a failure inside hook 91 during a trial must record staged:linux too so
+# a later Limine-only rebuild cannot clear the warning without repairing the staged image.
+printf '%s\n' "Omarchy initramfs inputs changed; rebuilding boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> ERROR: module not found" "omarchy-boot-rebuild: pacman install hook failed" "omarchy-boot-sync-initcpio: pacman hook failed" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'linux\nstaged:linux' ]] ||
+  fail "hook 91 failure during trial did not record both linux and staged:linux" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:linux" ]] ||
+  fail "a Limine-only rebuild cleared a failed hook 91 staged warning during trial" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+printf '%s\n' "(4/9) Updating staged systemd-boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "rebuilding the staged image did not clear staged:linux after hook 91 failure"
+# An unscoped post-build sync failure inside hook 91 during a trial must record staged:* too.
+printf '%s\n' "Omarchy initramfs inputs changed; rebuilding boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" "omarchy-boot-rebuild: pacman install hook failed" "omarchy-boot-sync-initcpio: pacman hook failed" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'*\nstaged:*' ]] ||
+  fail "unscoped hook 91 sync failure during trial did not record * and staged:*" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" "==> Starting build: '6.12.1-lts'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:*" ]] ||
+  fail "Limine-only rebuild of all kernels cleared staged:* during trial" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # Rebuilding both loaders via hook 90 + real omarchy-update-boot-splash must also clear staged:linux.
 splash_test_dir="$test_tmp/splash-test"
 mkdir -p "$splash_test_dir/bin" "$splash_test_dir/mkinitcpio.conf.d"
