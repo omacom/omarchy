@@ -46,6 +46,19 @@ toprow() {
     bash "$ROOT/bin/omarchy-device-keyboard-toprow" "$@"
 }
 
+# modprobe accepts dashes and underscores in module names.
+(
+  OMARCHY_MODPROBE_DIR="$test_tmp/admin"
+  mkdir -p "$OMARCHY_MODPROBE_DIR"
+  omarchy-hw-aarch64-apple() { return 1; }
+  omarchy-device-keyboard-toprow() { fail "setup overrides $option"; }
+  for option in "hid-apple fnmode=2" "hid-asus fnlock_default=1" "asus-wmi fnlock_default=1"; do
+    echo "options $option" >"$OMARCHY_MODPROBE_DIR/keyboard.conf"
+    source "$ROOT/install/hardware/fix-fkeys.sh"
+  done
+)
+pass "setup respects top row options on hyphenated module names"
+
 # Before anything is chosen, the top row reports what the loaded driver booted
 # with, and unsupported when no driver leaves Fn-lock to Linux.
 bare="$test_tmp/bare-sys-module"
