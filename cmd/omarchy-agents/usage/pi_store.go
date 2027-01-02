@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -923,42 +924,39 @@ func ScanPiSessions(snap *SharedSnapshot, accept AcceptFunc, roots []string) ([]
 		return found[i].lineNum < found[j].lineNum
 	})
 
-	first := map[piKey]UsageRow{}
-	orderKeys := make([]piKey, 0, len(found))
-	holders := map[piKey][]string{}
+	// Keep the first copy in place. Only entries shared across sessions
+	// need a list of paths to decide which fork owns the row.
+	first := map[piKey]int{}
+	unique := found[:0]
+	holders := map[int][]string{}
 	for _, item := range found {
-		if _, exists := first[item.key]; !exists {
-			var repeated int64
-			for _, ask := range item.asks {
-				if ownerOf[ask] != (piBookingOwner{key: item.key, provider: item.row.Provider, model: item.row.Model}) {
-					repeated++
-				}
+		if i, ok := first[item.key]; ok {
+			if item.path == unique[i].path {
+				continue
 			}
-			r := item.row
-			r.Prompts -= repeated
-			first[item.key] = r
-			orderKeys = append(orderKeys, item.key)
+			if paths := holders[i]; len(paths) == 0 {
+				holders[i] = []string{unique[i].path, item.path}
+			} else if !slices.Contains(paths, item.path) {
+				holders[i] = append(paths, item.path)
+			}
+			continue
 		}
-		h := holders[item.key]
-		has := false
-		for _, p := range h {
-			if p == item.path {
-				has = true
-				break
+		for _, ask := range item.asks {
+			if ownerOf[ask] != (piBookingOwner{key: item.key, provider: item.row.Provider, model: item.row.Model}) {
+				item.row.Prompts--
 			}
 		}
-		if !has {
-			holders[item.key] = append(h, item.path)
-		}
+		first[item.key] = len(unique)
+		unique = append(unique, item)
 	}
 
-	rows := make([]UsageRow, 0, len(orderKeys))
-	for _, key := range orderKeys {
-		row := first[key]
+	rows := make([]UsageRow, 0, len(unique))
+	for i, item := range unique {
+		row := item.row
 		if row.Prompts == 0 && row.InputTokens == 0 && row.OutputTokens == 0 && row.CacheRead == 0 && row.CacheWrite == 0 {
 			continue
 		}
-		paths := holders[key]
+		paths := holders[i]
 		if len(paths) > 1 {
 			pathSet := make(map[string]bool, len(paths))
 			for _, p := range paths {
