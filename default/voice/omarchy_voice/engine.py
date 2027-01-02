@@ -2572,6 +2572,7 @@ class VoiceEngine:
     over_omi = TalkingOver(latest=True)  # an answer, which lets something run, has to stand alone
     film_until = 0.0  # talking goes on around Omi, and it is no use listening closer
     calm = True  # nobody was talking before this
+    spoken_turn: threading.Event | None = None  # the one Omi has begun to say, which may wait between clauses
     was_gated = False
     was_active_turn = False
     last_activity = before_speech = opened_at = time.monotonic()
@@ -2684,10 +2685,13 @@ class VoiceEngine:
             barge_in = known_frames > 0
             if asked and not barge_in and over_omi.speech >= VOICE_CHECK_FRAMES:
               film_until = now + VOICE_FILM_SECS
-            audible = speaking_now and not self._muted.is_set()  # a reply she only writes has nothing to silence
+            if speaking_now:
+              spoken_turn = self._active_turn_cancel
+            # A reply she only writes, or hasn't begun to say, has nothing to silence
+            audible = spoken_turn is not None and spoken_turn is self._active_turn_cancel and not self._muted.is_set()
             if over_omi.paused and not barge_in:
               if audible and barge_in_needed <= over_omi.speech < VOICE_STOP_FRAMES:
-                if calm and self.voice_match.knows(bytes(over_omi.voice), leeway=VOICE_STOP_LEEWAY):
+                if calm and speaking_now and self.voice_match.knows(bytes(over_omi.voice), leeway=VOICE_STOP_LEEWAY):
                   self._hushed_turn = self._active_turn_cancel
                 else:
                   self._hear_stop(b"".join(pre_roll[-(over_omi.frames + 5):]))

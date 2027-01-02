@@ -4431,6 +4431,28 @@ for late in (False, True):
     player.stopped.set()
   engine.run_frames(frames())
 
+# While she waits for the rest of a reply she has begun, she can still be told to stop
+for begun, hushed in ((True, True), (False, False)):
+  engine, client, state = session(f"hush-between-{begun}")
+  def frames():
+    client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or "Quiet."
+    engine._spawn_turn(lambda turn_id, cancel: cancel.wait(5), (), wait_timeout=0.5)
+    turn = engine._active_turn_cancel
+    if begun:
+      engine._speaking_event.set()
+      yield sound(QUIET)
+      engine._speaking_event.clear()
+    engine._thinking_event.set()
+    yield from says(FILM, 8)
+    if engine._stop_listener is not None:
+      engine._stop_listener.join(5)
+      yield sound(QUIET)
+      yield sound(QUIET)
+    assert turn.is_set() is hushed, begun
+    turn.set()
+    engine._thinking_event.clear()
+  engine.run_frames(frames())
+
 # What someone else says isn't sent to a recognizer on another machine
 player = Player(secs=5)
 engine, client, state = session("hush-remote", player)
