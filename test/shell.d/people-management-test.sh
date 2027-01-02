@@ -220,20 +220,32 @@ grep -q "users.adminRequired" "$state/notifications" || fail "delete reports adm
 grep -q "users.demoteSelf" "$state/notifications" || fail "role reports demoteSelf"
 ! MOCK_ME=alice run_cli omarchy-user-role bob --admin --standard 2>/dev/null || fail "role rejects extra args"
 
+# Test both the desktop pkexec path (against a copy whose helper check points
+# at this checkout) and the terminal/dev-link sudo fallback path.
+sed "s|/usr/bin/omarchy-user-helper|$ROOT/bin/omarchy-user-helper|g" \
+  "$ROOT/bin/omarchy-user-role" >"$tmpdir/omarchy-user-role"
+chmod +x "$tmpdir/omarchy-user-role"
+
 for pair in "bob:--admin:makeAdminReason" "bob:--standard:makeStandardReason"; do
   IFS=: read -r target flag key <<<"$pair"
   [[ $flag == "--standard" ]] && write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
   : >"$state/sudo-prompt-calls"
-  MOCK_ME=alice run_cli omarchy-user-role "$target" "$flag"
-  grep -qxF "users.$key($target)|omarchy-user-helper role $target $flag" "$state/sudo-prompt-calls" ||
+  MOCK_ME=alice WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$tmpdir" PATH="$mock_bin:$PATH" \
+    "$tmpdir/omarchy-user-role" "$target" "$flag" </dev/null
+  grep -qxF "users.$key($target)|$ROOT/bin/omarchy-user-helper role $target $flag" "$state/sudo-prompt-calls" ||
     fail "role $flag elevates through omarchy-sudo-prompt with reason" "$(cat "$state/sudo-prompt-calls")"
+  : >"$state/sudo-calls"
+  MOCK_ME=alice WAYLAND_DISPLAY="" run_cli omarchy-user-role "$target" "$flag"
+  grep -qxF "omarchy-user-helper role $target $flag" "$state/sudo-calls" ||
+    fail "role $flag falls back to sudo without Wayland" "$(cat "$state/sudo-calls")"
 done
 
 : >"$state/notifications"
 rc=0
-MOCK_ME=alice MOCK_SUDO_PROMPT_RC=126 run_cli omarchy-user-role bob --standard || rc=$?
+MOCK_ME=alice WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$tmpdir" MOCK_SUDO_PROMPT_RC=126 PATH="$mock_bin:$PATH" \
+  "$tmpdir/omarchy-user-role" bob --standard </dev/null || rc=$?
 [[ $rc == 126 && ! -s $state/notifications ]] || fail "dismissed pkexec dialog cancels silently"
-pass "CLI guards, argument checks, and pkexec elevation"
+pass "CLI guards, argument checks, pkexec elevation, and sudo fallback"
 
 # 3. omarchy-user-manage options (mock strictly verifies offered choices)
 write_users "alice:1000:alice wheel" "bob:1001:bob"
@@ -322,6 +334,20 @@ grep -qxF -- '-e:root:$y$j9T$fakehash' "$state/chpasswd" || fail "rotates unlock
 : >"$state/chpasswd"
 run_helper 1000 alice role bob --standard
 [[ ! -s $state/chpasswd ]] || fail "unchanged standard role must not rotate root password"
+
+# gost-yescrypt ($gy$) hashes are also accepted for pkexec root rotation, and
+# sudo-invoked role changes still require the caller's password on stdin.
+write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
+sed -i 's/\$y\$j9T\$fakehash/$gy$j9T$gosthash/' "$state/shadow"
+: >"$state/chpasswd"
+run_helper 1000 alice role bob --standard
+grep -qxF -- '-e:root:$gy$j9T$gosthash' "$state/chpasswd" || fail "accepts gost-yescrypt caller shadow hash"
+
+write_users "alice:1000:alice wheel" "bob:1001:bob"
+if err=$(SUDO_UID=1000 MOCK_CALLER=alice unshare --user --map-root-user /bin/bash "$helper_tmp/omarchy-user-helper" role bob --admin </dev/null 2>&1); then
+  fail "sudo-invoked role must still require password on stdin"
+fi
+grep -qi "your password" <<<"$err" || fail "sudo-invoked role rejects missing password" "$err"
 
 # A failed password rotation leaves the administrator's original groups intact.
 write_users "alice:1000:alice wheel" "bob:1001:bob wheel docker"

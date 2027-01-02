@@ -55,11 +55,20 @@ if $interactive; then
   [[ $choice == "$label" ]] || exit 1
 fi
 
-rc=0
-output=$(OMARCHY_SUDO_REASON="$reason" omarchy-sudo-prompt omarchy-user-helper role "$name" "$mode" 2>&1) || rc=$?
-if (( rc == 0 )); then
-  user_say -g 󰀔 "$done_title" "$(omarchy-i18n users.roleChangedBody)"
-elif (( rc != 126 )); then # 126 is a dismissed password dialog
-  user_problem "$(omarchy-i18n users.roleFailed "$name")" "$(tail -n 1 <<<"$output")"
+# On a Wayland desktop, use the native Polkit dialog when the packaged helper
+# supports PKEXEC_UID. Terminals, SSH, Tiny, and dev-linked checkouts ahead of
+# the package fall back to the password-verified sudo path.
+if [[ -n ${WAYLAND_DISPLAY:-} && ! -e ${XDG_RUNTIME_DIR:-}/omarchy-tiny && -x /usr/bin/omarchy-user-helper ]] &&
+  grep -q 'PKEXEC_UID' /usr/bin/omarchy-user-helper 2>/dev/null; then
+  rc=0
+  output=$(OMARCHY_SUDO_REASON="$reason" omarchy-sudo-prompt /usr/bin/omarchy-user-helper role "$name" "$mode" 2>&1 </dev/null) || rc=$?
+  if (( rc == 0 )); then
+    user_say -g 󰀔 "$done_title" "$(omarchy-i18n users.roleChangedBody)"
+  elif (( rc != 126 )); then # 126 is a dismissed password dialog
+    user_problem "$(omarchy-i18n users.roleFailed "$name")" "$(tail -n 1 <<<"$output")"
+  fi
+  exit "$rc"
 fi
-exit "$rc"
+
+user_helper "" 󰀔 "$reason" "$(omarchy-i18n users.roleFailed "$name")" \
+  "$done_title" "$(omarchy-i18n users.roleChangedBody)" role "$name" "$mode"

@@ -126,7 +126,7 @@ rotate_root_password_if_unlocked() {
     [[ $caller_status == "$caller P "* ]] || fail "Could not rotate root password."
     [[ -r /etc/shadow ]] || fail "Could not inspect account passwords."
     caller_hash=$(awk -F: -v u="$caller" '$1 == u { print $2; exit }' /etc/shadow)
-    [[ $caller_hash =~ ^\$(y|6|5|2[aby]|argon2id?)\$ && $caller_hash != *:* ]] || fail "Could not rotate root password."
+    [[ $caller_hash =~ ^\$[A-Za-z0-9-]+\$[^[:space:]:]+$ ]] || fail "Could not rotate root password."
     printf 'root:%s\n' "$caller_hash" | chpasswd -e
   fi
 }
@@ -726,25 +726,27 @@ case "${1:-} $#" in
   "session 3") [[ $3 == "--allow-disable-disklock" ]] || fail "Unknown option: $3" ;;
   *) fail "Usage: omarchy-user-helper add NAME [--admin] [--allow-disable-disklock] | password [NAME] | role NAME --admin|--standard | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]" ;;
 esac
-if [[ $1 == "role" ]]; then
-  caller_uid=${SUDO_UID:-${PKEXEC_UID:-0}}
-else
-  caller_uid=${SUDO_UID:-0}
-fi
-(( EUID == 0 )) && [[ $caller_uid =~ ^[1-9][0-9]*$ ]] || fail "Run this through sudo or pkexec."
-caller=$(id -un "$caller_uid")
-
-if [[ $1 == "session" ]]; then
-  run_session "$2" "${3:-}"
-  exit 0
-fi
-
-if [[ $1 == "role" ]]; then
+# pkexec authenticates fresh via polkit (auth_admin) and never passes a
+# plaintext password on stdin; sudo invocations still verify password_of below
+# so cached timestamps or NOPASSWD cannot silently change roles.
+if [[ $1 == "role" && -z ${SUDO_UID:-} && -n ${PKEXEC_UID:-} ]]; then
+  (( EUID == 0 )) && [[ $PKEXEC_UID =~ ^[1-9][0-9]*$ ]] || fail "Run this through sudo or pkexec."
+  caller_uid=$PKEXEC_UID
+  caller=$(id -un "$caller_uid")
   exec {lock}>/run/lock/omarchy-user.lock
   flock "$lock"
   is_admin "$caller" || fail "Only an administrator can manage accounts."
   mine=""
   "$@"
+  exit 0
+fi
+
+(( EUID == 0 )) && [[ ${SUDO_UID:-0} =~ ^[1-9][0-9]*$ ]] || fail "Run this through sudo."
+caller_uid=$SUDO_UID
+caller=$(id -un "$caller_uid")
+
+if [[ $1 == "session" ]]; then
+  run_session "$2" "${3:-}"
   exit 0
 fi
 
@@ -764,6 +766,6 @@ if [[ $* == "password" ]]; then
 fi
 grep -qxF -- "$caller" < <(password_of "$mine") || fail "That isn't your password."
 $own || is_admin "$caller" || fail "Only an administrator can manage accounts."
-check_disk_ready "$1"
+[[ $1 == "role" ]] || check_disk_ready "$1"
 
 "$@"

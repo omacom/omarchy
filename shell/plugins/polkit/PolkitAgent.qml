@@ -11,6 +11,7 @@ import "PolkitModel.js" as PolkitModel
 Item {
   id: root
 
+  readonly property string me: Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""
   property string fontFamily: Style.font.menuFamily
   // Bound to the central [polkit] section in shell.toml via Commons.Color.qml.
   property color accent: Commons.Color.polkit.accent
@@ -200,6 +201,12 @@ Item {
 
   function beginFlow() {
     if (rejectBlockedRequest()) return
+    // Polkit returns wheel administrators in /etc/group order and Quickshell
+    // picks the first. Select the signed-in user when offered so another
+    // administrator's password isn't checked against the first admin.
+    var flow = polkitAgent.flow
+    var preferred = flow ? PolkitModel.preferredIdentity(flow.identities, me) : null
+    if (preferred && flow.selectedIdentity !== preferred) flow.selectedIdentity = preferred
     // Polkit's own request takes the card; a drive being asked for waits first in line.
     if (driveDevice !== "") {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
