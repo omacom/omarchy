@@ -67,6 +67,7 @@ ollama
 ollama-cuda
 ollama-rocm
 ollama-vulkan
+omacloud
 omarchy-dictation
 omarchy-dictation-npu
 omarchy-emacs
