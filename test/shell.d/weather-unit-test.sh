@@ -77,6 +77,17 @@ assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), 
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('imperial', 'nl_NL', 'NL'), true, 'explicit imperial unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('', 'es_US.UTF-8', ''), true, 'non-English US territory locale reads imperial when no country is known')
+
+const sun = { weatherCode: '113', temp_C: '22' }
+const rain = { weatherCode: '296', temp_C: '16' }
+const night = weather.openMeteoCurrentCondition({ current: { weather_code: 0, is_day: 0, temperature_2m: 11 } })
+assertEqual(weather.preferredCurrent(null, sun, null), sun, 'wttr fills the empty weather widget')
+assertEqual(weather.preferredCurrent(null, rain, sun), rain, 'later wttr readings replace a provisional icon')
+assertEqual(weather.preferredCurrent(night, rain, sun), night, 'Open-Meteo takes priority in either response order')
+assertEqual(weather.preferredCurrent(null, rain, night), rain, 'retry exhaustion releases the icon and measurements together')
+assertEqual(weather.preferredCurrent(null, null, night), night, 'a failed refresh keeps the last good reading')
+assertEqual(weather.weatherResponseCompletesSave(true, 'wttr', false), false, 'a pinned location waits for Open-Meteo during retries')
+assertEqual(weather.weatherResponseCompletesSave(true, 'wttr', true), true, 'a fresh fallback finishes the save after the last retry')
 JS
 
 # 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).
