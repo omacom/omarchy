@@ -64,7 +64,8 @@ function addEntry(history, entry, limit) {
   var next = [normalized]
   var values = Array.isArray(history) ? history : []
 
-  for (var i = 0; i < values.length && next.length < max; i++) {
+  // A duplicate beyond the limit can still carry a newer image inode.
+  for (var i = 0; i < values.length; i++) {
     var existing = normalizeEntry(values[i])
     if (!existing) continue
     if (entryKey(existing) === key) {
@@ -74,7 +75,7 @@ function addEntry(history, entry, limit) {
       }
       continue
     }
-    next.push(existing)
+    if (next.length < max) next.push(existing)
   }
 
   return next
