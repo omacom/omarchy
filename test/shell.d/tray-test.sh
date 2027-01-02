@@ -41,4 +41,14 @@ assertDeepEqual(tray.shownSpan(10, 100, 0, 30), { start: 10, length: 20 }, 'a se
 assertEqual(tray.shownSpan(0, 10, 50, 30), null, 'a section still outside the drawer shows nothing')
 assertDeepEqual(tray.shownSpan(0, 50, 50.5, 0), { start: 50, length: 0 }, 'an empty section shows on the drawer\'s edge once within a pixel of it')
 assertEqual(tray.shownSpan(0, 50, 52, 0), null, 'an empty section further out shows nothing')
+
+// The drawer's open state across overflow transitions: folding starting
+// closes a hover-opened drawer (the overflow drawer opens by click), and
+// folding ending closes a click-opened drawer again unless the pointer is
+// already hovering it (the re-enabled hover handler sees no change then).
+assertEqual(tray.expandedAfterOverflowChange(0, 5, true, false), false, 'folding starting closes a hover-opened drawer')
+assertEqual(tray.expandedAfterOverflowChange(5, 0, true, false), false, 'folding ending closes a click-opened drawer when not hovered')
+assertEqual(tray.expandedAfterOverflowChange(5, 0, true, true), true, 'folding ending keeps the drawer open while hovered')
+assertEqual(tray.expandedAfterOverflowChange(5, 3, true, false), true, 'still folded keeps the drawer state')
+assertEqual(tray.expandedAfterOverflowChange(0, 0, true, true), true, 'no transition keeps the drawer state')
 JS

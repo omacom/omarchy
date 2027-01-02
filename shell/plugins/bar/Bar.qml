@@ -198,7 +198,13 @@ Item {
     if (!owner) return false
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (slot && slot.activeItem === owner) return slot.region === "tray"
+      if (slot && slot.activeItem === owner) {
+        if (slot.region !== "tray") return false
+        // A panel from the left overflow popup is not the tray drawer's:
+        // it must not hold the unrelated tray drawer open.
+        var leftKeys = slot.window ? slot.window.overflowLeftKeys : []
+        return !leftKeys || leftKeys.indexOf(slot.widgetKey) === -1
+      }
     }
     return false
   }
@@ -269,6 +275,7 @@ Item {
   // itself (WidgetHost), which its slot borrows from its surface's pool.
   property var moduleSlots: []
   property var widgetHosts: []
+  property var barPanels: []
   property var centerBoxes: []
   property var pluginBarApis: ({})
   // target -> { target, pluginId, clickTarget, popout }. Keyed by object so a
@@ -531,6 +538,15 @@ Item {
   function unregisterModuleSlot(slot) {
     var next = moduleSlots.filter(function(item) { return item !== slot })
     moduleSlots = next
+  }
+
+  function registerBarPanel(panel) {
+    if (!panel || barPanels.indexOf(panel) !== -1) return
+    barPanels = barPanels.concat([panel])
+  }
+
+  function unregisterBarPanel(panel) {
+    barPanels = barPanels.filter(function(item) { return item !== panel })
   }
 
   function registerWidgetHost(host) {
@@ -920,16 +936,36 @@ Item {
   // sections taken as one. Scoped to a single bar surface so tabbing walks the
   // bar the open panel belongs to instead of hopping the panel to another
   // monitor's copy of the same widget.
-  function panelNavigationSlots(region, window) {
+  function panelNavigationSlots(region, window, skipCoveredCenter) {
     var regions = BarModel.navigationRegions(region)
     var slots = []
     for (var r = 0; r < regions.length; r++) {
-      var entries = layoutEntries(regions[r])
-      for (var i = 0; i < entries.length; i++) {
-        var id = entryId(entries[i])
+      // The center sections are hidden under the open overflow drawer; tabbing
+      // must not enter a panel the user cannot see. Numbered hotkeys pass
+      // false, so they still count the center panels.
+      if (skipCoveredCenter && window && window.overflowCoversCenter &&
+          (regions[r] === "centerBegin" || regions[r] === "center" || regions[r] === "centerEnd") &&
+          window.overflowCoversCenter()) continue
+
+      // The tray's drawer shows the saved tray entries plus the folded ones,
+      // so its tab order is the keys it actually displays, not the saved list.
+      // Left-folded widgets display in the left overflow popup under the
+      // same tray region, so they belong to this order too.
+      var keys = null
+      if (regions[r] === "tray") {
+        keys = (root.layoutWidgets.sections.tray || []).slice()
+        if (window && window.overflowTrayKeys) keys = keys.concat(window.overflowTrayKeys)
+        if (window && window.overflowLeftKeys) keys = keys.concat(window.overflowLeftKeys)
+      }
+      var entries = keys ? [] : layoutEntries(regions[r])
+      var count = keys ? keys.length : entries.length
+      for (var i = 0; i < count; i++) {
+        var key = keys ? keys[i] : ""
+        var id = keys ? "" : entryId(entries[i])
         for (var j = 0; j < moduleSlots.length; j++) {
           var slot = moduleSlots[j]
-          if (!slot || slot.region !== regions[r] || slot.moduleName !== id) continue
+          if (!slot || slot.region !== regions[r]) continue
+          if (keys ? slot.widgetKey !== key : slot.moduleName !== id) continue
           if (window && !sameWindow(slotWindow(slot), window)) continue
           var item = slot.activeItem
           if (!item || item.visible !== true || !BarModel.isDrawnSlot(slot)) continue
@@ -962,9 +998,20 @@ Item {
   }
 
   function panelWidgetIdAt(region, index) {
-    var slots = panelNavigationSlots(String(region || ""), focusedBarWindow())
+    var window = focusedBarWindow() || barPanelForScreenName(focusedScreenName())
+    var slots = panelNavigationSlots(String(region || ""), window)
     var slot = slots[Math.round(Number(index)) - 1]
     return slot ? String(slot.moduleName || "") : ""
+  }
+
+  function barPanelForScreenName(name) {
+    var wanted = String(name || "")
+    if (!wanted) return null
+    for (var i = 0; i < barPanels.length; i++) {
+      var panel = barPanels[i]
+      if (panel && panel.screen && String(panel.screen.name || "") === wanted) return panel
+    }
+    return null
   }
 
   function switchPanelFrom(owner, direction) {
@@ -980,7 +1027,7 @@ Item {
     }
     if (!currentSlot) return false
 
-    var slots = panelNavigationSlots(currentSlot.region, slotWindow(currentSlot))
+    var slots = panelNavigationSlots(currentSlot.region, slotWindow(currentSlot), true)
     if (slots.length < 2) return false
 
     var currentIndex = -1
@@ -1084,6 +1131,15 @@ Item {
     return BarModel.entryId(entry)
   }
 
+  // The tray, or a clone standing in for it. A clone keeps its own manifest
+  // id, so its registry provenance decides alongside the built-in id.
+  function isTrayWidget(id) {
+    var key = root.canonicalWidgetId(String(id || ""))
+    var metadata = root.barWidgetRegistry.metadataFor(key)
+    var clonedFrom = metadata ? root.canonicalWidgetId(String(metadata.clonedFrom || "")) : ""
+    return BarModel.isTrayWidget(key, clonedFrom)
+  }
+
   function moduleString(entry, key, fallback) {
     return BarModel.moduleString(entry, key, fallback)
   }
@@ -1138,9 +1194,16 @@ Item {
     var candidates = []
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      // A concealed slot is disabled only so it takes no clicks through the
+      // open drawer; it still has its room, so a drop over it must land
+      // there rather than falling through to the centre.
+      if (!slot || (!slot.enabled && !slot.listConcealed) || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
       if (sourceWindow && !root.sameWindow(root.slotWindow(slot), sourceWindow)) continue
       if (slot.region === "tray" && !intoTraySection) continue
+      // A folded widget is drawn in the drawer but is not a saved tray entry;
+      // a drop on it would have no place in the saved layout. Let the drawer
+      // zone put the drop at the end of the saved tray section instead.
+      if (slot.region === "tray" && !slot.trayLayoutEntry) continue
       if (intoTraySection && slot.hostsTraySection) traySlot = slot
 
       var slotPoint = { x: slot.x, y: slot.y }
@@ -1269,14 +1332,20 @@ Item {
     roomFader.start()
   }
 
-  // The keys of the widgets a bar surface draws, as they are now.
+  // Which widgets a bar surface draws in a section, as they are now. Keyed by
+  // section too, so a widget folded into the tray's drawer does not count as
+  // drawn in the side section it came from: a drop past the folded span must
+  // land in the side section, not among the hidden widgets.
   function drawnKeys(window) {
     var drawn = {}
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (slot && slot.enabled && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window)) drawn[slot.widgetKey] = true
+      // Concealed slots are laid out and drawn (blanked by the open drawer),
+      // so they count here too — see moduleDropAtScene.
+      if (slot && (slot.enabled || slot.listConcealed) && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window))
+        drawn[slot.region + "\n" + slot.widgetKey] = true
     }
-    return drawn
+    return function(region, key) { return drawn[region + "\n" + key] === true }
   }
 
   function dragShareKey(room) {
@@ -2094,6 +2163,12 @@ Item {
     readonly property bool cutoutPending: BarModel.cutoutPending(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
     property bool cutoutWaitOver: false
     onCutoutPendingChanged: if (!cutoutPending) cutoutWaitOver = true
+    Component.onCompleted: {
+      root.registerBarPanel(barWindow)
+      if (!cutoutPending) cutoutWaitOver = true
+      if (visible) surfaceEdge = root.position
+    }
+    Component.onDestruction: root.unregisterBarPanel(barWindow)
 
     Timer {
       interval: 2000
@@ -2175,10 +2250,6 @@ Item {
       }
     }
 
-    Component.onCompleted: {
-      if (!cutoutPending) cutoutWaitOver = true
-      if (visible) surfaceEdge = root.position
-    }
     onVisibleChanged: {
       if (reanchoring) return
       if (visible) {
@@ -2250,6 +2321,228 @@ Item {
         barWindow.requestFrame()
       }
     }
+
+    // Widgets folded off the left/top and right/bottom sections while the
+    // bar is too short. Left and centerBegin go to a chevron at the left
+    // edge; right and centerEnd go to the tray's drawer. A tray is not
+    // required for the left host.
+    property var overflowHidden: ({})
+    property var overflowTrayKeys: []
+    property var overflowLeftKeys: []
+    property int overflowRevision: 0
+    // Width of the visible left section, so the left chevron can sit after it
+    // without displacing the menu from the outer edge.
+    property real leftSectionWidth: 0
+    // Bumped whenever the split or the slot geometry is recomputed. Coverage
+    // bindings read it so a rotation or a layout change re-evaluates them even
+    // when the drawer stays open at the same reveal length.
+    property int overflowGeometryRevision: 0
+    property var widgetPool: null
+
+    // The narrow view a first-party widget needs to show the overflow its
+    // section's budget could not hold. Third-party widgets do not receive it.
+    readonly property QtObject overflowApi: QtObject {
+      property var keys: barWindow.overflowTrayKeys
+      // Set by the first-party tray while its overflow drawer is open. The
+      // geometry is in the tray widget's own coordinates, along the bar.
+      property bool drawerOpen: false
+      property real coverStart: 0
+      property real coverLength: 0
+    }
+
+    function traySlotOnWindow() {
+      for (var i = 0; i < moduleSlots.length; i++) {
+        var slot = moduleSlots[i]
+        if (!slot || !root.isTrayWidget(slot.moduleName) || !sameWindow(slotWindow(slot), barWindow)) continue
+        if (slot.activeItem && slot.activeItem.overflowCount > 0) return slot
+      }
+      return null
+    }
+
+    // Whether the open overflow drawer reaches this section on this surface.
+    // The drawer paints no patch of its own, so the sections it covers hide
+    // and let the bar's normal background through.
+    function overflowCoversRegion(region) {
+      if (!overflowApi.drawerOpen || overflowApi.coverLength <= 0) return false
+      var tray = traySlotOnWindow()
+      if (!tray || tray.region === region) return false
+
+      var vertical = root.vertical
+      var slots = []
+      for (var i = 0; i < moduleSlots.length; i++) {
+        var slot = moduleSlots[i]
+        if (!slot || slot.region !== region || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+        if (!sameWindow(slotWindow(slot), barWindow)) continue
+        slots.push(slot)
+      }
+      if (slots.length === 0) return false
+
+      var trayPoint = { x: tray.x, y: tray.y }
+      try {
+        trayPoint = tray.mapToItem(null, 0, 0)
+      } catch (e) {
+      }
+      var start = (vertical ? trayPoint.y : trayPoint.x) + overflowApi.coverStart
+      var end = start + overflowApi.coverLength
+
+      for (var j = 0; j < slots.length; j++) {
+        var point = { x: slots[j].x, y: slots[j].y }
+        try {
+          point = slots[j].mapToItem(null, 0, 0)
+        } catch (e) {
+        }
+        var slotStart = vertical ? point.y : point.x
+        var slotEnd = slotStart + (vertical ? slots[j].height : slots[j].width)
+        if (Math.min(end, slotEnd) > Math.max(start, slotStart)) return true
+      }
+      return false
+    }
+
+    function overflowCoversCenter() {
+      var tray = traySlotOnWindow()
+      if (tray && (tray.region === "centerBegin" || tray.region === "center" || tray.region === "centerEnd")) return false
+      return overflowCoversRegion("centerBegin") || overflowCoversRegion("center") || overflowCoversRegion("centerEnd")
+    }
+
+    // A property, not a bare function call in each binding: the drawer's own
+    // geometry changes as it animates open, and the bindings need those reads
+    // to re-evaluate when it reaches the center.
+    readonly property bool overflowCoversCenterNow:
+      overflowGeometryRevision >= 0 && overflowApi.drawerOpen && overflowApi.coverLength > 0 && overflowCoversCenter()
+
+    function sectionKeys(region) {
+      var keys = root.layoutWidgets.sections[region] || []
+      if (!overflowRevision) return keys
+      var hidden = overflowHidden
+      return keys.filter(function(key) { return hidden[key] !== true })
+    }
+
+    function trayKey() {
+      var pool = widgetPool
+      return BarModel.trayAnchorKey(root.layoutWidgets.keys || [], function(key) {
+        return root.isTrayWidget(root.entryId(root.layoutWidgets.entries[key]))
+      }, function(key) {
+        var host = pool ? pool.hosts[key] : null
+        var item = host ? host.activeItem : null
+        return item !== null && item !== undefined && "barOverflow" in item
+      })
+    }
+
+    function clearOverflow() {
+      if (overflowTrayKeys.length === 0 && overflowLeftKeys.length === 0 && overflowRevision === 0) return
+      overflowHidden = ({})
+      overflowTrayKeys = []
+      overflowLeftKeys = []
+      overflowRevision++
+    }
+
+    function scheduleOverflow() {
+      overflowSchedule.restart()
+    }
+
+    function recomputeOverflow() {
+      overflowGeometryRevision++
+      if (!widgetPool) return
+      // A drag rearranges the sections by the layout it started with; folding
+      // widgets under the pointer would move the room it is aiming at. The
+      // drag's end schedules the next split.
+      if (root.barDragSource || root.barMoveActive) return
+      if (!screen || centerBesideRight) {
+        clearOverflow()
+        return
+      }
+      var tray = trayKey()
+      var total = root.vertical ? screen.height : screen.width
+      function lengthOf(key, region) { return widgetPool.lengthOf(key, region) }
+      function sum(region) {
+        var keys = root.layoutWidgets.sections[region] || []
+        var length = 0
+        for (var i = 0; i < keys.length; i++) length += lengthOf(keys[i], region)
+        return length
+      }
+
+      var begin = sum("centerBegin")
+      var box = sum("center")
+      var end = sum("centerEnd")
+      var margin = Style.space(8)
+      var gap = Style.space(4)
+      var budgets = BarModel.overflowBudgets(total, box, begin, end, root.vertical ? 0 : notchSpan, margin, gap)
+      var startBudget = budgets.start
+      var endBudget = budgets.end
+      var keep = {}
+      if (tray) keep[tray] = true
+
+      var beginKeys = root.layoutWidgets.sections.centerBegin || []
+      var endKeys = root.layoutWidgets.sections.centerEnd || []
+      function foldLeft(budget) {
+        return BarModel.foldCenterFirst(root.layoutWidgets.sections.left, beginKeys,
+          function(key) { return lengthOf(key, "left") },
+          function(key) { return lengthOf(key, "centerBegin") },
+          budget, keep, false, false)
+      }
+      var start = foldLeft(startBudget)
+      if (start.hidden.length > 0 || start.centerHidden.length > 0) {
+        // The chevron takes bar space before the left section starts. Reserve
+        // it before deciding the final split.
+        var withChevron = foldLeft(startBudget - Style.bar.iconSlot - Style.space(4))
+        if (withChevron.hidden.length > 0 || withChevron.centerHidden.length > 0)
+          start = withChevron
+      }
+      var finish = { hidden: [], centerHidden: [] }
+      if (tray) {
+        finish = BarModel.foldCenterFirst(root.layoutWidgets.sections.right, endKeys,
+          function(key) { return lengthOf(key, "right") },
+          function(key) { return lengthOf(key, "centerEnd") },
+          endBudget, keep, true, true)
+      }
+      var leftOverflow = start.hidden.concat(start.centerHidden)
+      var trayOverflow = finish.centerHidden.concat(finish.hidden)
+
+      if (leftOverflow.length === 0 && trayOverflow.length === 0) {
+        clearOverflow()
+        return
+      }
+      if (leftOverflow.join("\n") === overflowLeftKeys.join("\n") &&
+          trayOverflow.join("\n") === overflowTrayKeys.join("\n")) return
+
+      var hidden = ({})
+      var i
+      for (i = 0; i < leftOverflow.length; i++) hidden[leftOverflow[i]] = true
+      for (i = 0; i < trayOverflow.length; i++) hidden[trayOverflow[i]] = true
+      // Let each drawer claim its widgets before their sections let go, so no
+      // host is left without an owner between the two updates.
+      overflowLeftKeys = leftOverflow
+      overflowTrayKeys = trayOverflow
+      overflowHidden = hidden
+      overflowRevision++
+    }
+
+    Timer {
+      id: overflowSchedule
+      interval: 0
+      onTriggered: barWindow.recomputeOverflow()
+    }
+
+    Connections {
+      target: root
+
+      function onLayoutWidgetsChanged() { barWindow.scheduleOverflow() }
+      function onBarDragSourceChanged() { barWindow.scheduleOverflow() }
+      function onBarMoveActiveChanged() { barWindow.scheduleOverflow() }
+    }
+
+    Connections {
+      target: barWindow.screen
+
+      function onWidthChanged() { barWindow.scheduleOverflow() }
+      function onHeightChanged() { barWindow.scheduleOverflow() }
+    }
+
+    onScreenChanged: scheduleOverflow()
+
+    // A live notch-width change moves the centre sections (CenterSections
+    // already re-fits on this signal); the folded split must follow.
+    onNotchSpanChanged: scheduleOverflow()
 
     color: "transparent"
     surfaceFormat.opaque: false
@@ -2422,13 +2715,31 @@ Item {
       Item {
         anchors.fill: parent
 
+        Component.onCompleted: {
+          barWindow.widgetPool = horizontalPool
+          barWindow.clearOverflow()
+          barWindow.scheduleOverflow()
+        }
+        Component.onDestruction: {
+          if (barWindow.widgetPool === horizontalPool) {
+            barWindow.widgetPool = null
+            barWindow.clearOverflow()
+          }
+        }
+
         WidgetPool { id: horizontalPool }
+
+        Connections {
+          target: horizontalPool
+          function onHostSizeChanged() { barWindow.scheduleOverflow() }
+        }
 
         CenterModules {
           anchors.fill: parent
           window: barWindow
           pool: horizontalPool
           drawn: !barWindow.centerBesideRight
+          sectionsHidden: barWindow.overflowCoversCenterNow
           notchSpan: barWindow.notchSpan
           leftEnd: leftModules.x + leftModules.width + Style.space(4)
           rightStart: rightModules.x - Style.space(4)
@@ -2440,6 +2751,16 @@ Item {
           pool: horizontalPool
           anchors.left: parent.left
           anchors.leftMargin: Style.space(8)
+          anchors.verticalCenter: parent.verticalCenter
+          onImplicitWidthChanged: barWindow.leftSectionWidth = implicitWidth
+          Component.onCompleted: barWindow.leftSectionWidth = implicitWidth
+        }
+
+        LeftOverflow {
+          window: barWindow
+          pool: horizontalPool
+          anchors.left: parent.left
+          anchors.leftMargin: Style.space(8) + barWindow.leftSectionWidth + Style.space(4)
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -2462,6 +2783,8 @@ Item {
           pool: horizontalPool
           active: barWindow.centerBesideRight
           besideRight: true
+          opacity: barWindow.overflowCoversCenterNow ? 0 : 1
+          enabled: !barWindow.overflowCoversCenterNow
           anchors.right: rightModules.left
           anchors.rightMargin: Style.space(4)
           anchors.top: parent.top
@@ -2476,12 +2799,30 @@ Item {
       Item {
         anchors.fill: parent
 
+        Component.onCompleted: {
+          barWindow.widgetPool = verticalPool
+          barWindow.clearOverflow()
+          barWindow.scheduleOverflow()
+        }
+        Component.onDestruction: {
+          if (barWindow.widgetPool === verticalPool) {
+            barWindow.widgetPool = null
+            barWindow.clearOverflow()
+          }
+        }
+
         WidgetPool { id: verticalPool }
+
+        Connections {
+          target: verticalPool
+          function onHostSizeChanged() { barWindow.scheduleOverflow() }
+        }
 
         CenterModules {
           anchors.fill: parent
           window: barWindow
           pool: verticalPool
+          sectionsHidden: barWindow.overflowCoversCenterNow
         }
 
         LeftModules {
@@ -2489,6 +2830,17 @@ Item {
           pool: verticalPool
           anchors.top: parent.top
           anchors.topMargin: Style.space(8)
+          anchors.horizontalCenter: parent.horizontalCenter
+          onImplicitHeightChanged: barWindow.leftSectionWidth = implicitHeight
+          Component.onCompleted: barWindow.leftSectionWidth = implicitHeight
+        }
+
+        LeftOverflow {
+          window: barWindow
+          pool: verticalPool
+          vertical: true
+          anchors.top: parent.top
+          anchors.topMargin: Style.space(8) + barWindow.leftSectionWidth + Style.space(4)
           anchors.horizontalCenter: parent.horizontalCenter
         }
 
@@ -2754,16 +3106,91 @@ Item {
     }
   }
 
+  // The left/top overflow host: a chevron beside the first left widget whose
+  // popup lists the widgets folded off that side and centerBegin. PopupCard
+  // caps the card to the screen; the list scrolls inside it.
+  component LeftOverflow: Item {
+    id: leftOverflow
+
+    property var window: null
+    property var pool: null
+    property bool vertical: false
+    property bool open: false
+    readonly property bool shown: !!window && window.overflowLeftKeys.length > 0
+    readonly property int chevronExtent: shown ? Style.bar.iconSlot : 0
+
+    visible: shown
+    width: vertical ? Style.bar.iconSlot : chevronExtent
+    height: vertical ? chevronExtent : Style.bar.iconSlot
+
+    function close() {
+      open = false
+    }
+
+    onShownChanged: if (!shown) open = false
+
+    BarIconButton {
+      id: chevron
+      bar: root
+      width: implicitWidth
+      height: implicitHeight
+      anchors.centerIn: parent
+      text: leftOverflow.open ? "\uf053" : "\uf054"
+      onPressed: leftOverflow.open = !leftOverflow.open
+    }
+
+    PopupCard {
+      id: popup
+      anchorItem: chevron
+      bar: root
+      owner: leftOverflow
+      open: leftOverflow.open
+      onVisibleChanged: if (!visible) leftOverflow.open = false
+      contentWidth: popup.fittedContentWidth(Math.min(overflowList.implicitWidth + popup.padding * 2, Style.space(520)))
+      contentHeight: popup.fittedContentHeight(overflowList.implicitHeight, Style.space(420))
+
+      Flickable {
+        id: flick
+        anchors.fill: parent
+        contentWidth: overflowList.implicitWidth
+        contentHeight: overflowList.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.AutoFlickDirection
+        interactive: contentWidth > width || contentHeight > height
+        focus: leftOverflow.open
+        Keys.onEscapePressed: leftOverflow.open = false
+
+        Shortcut {
+          sequence: "Escape"
+          enabled: leftOverflow.open
+          onActivated: leftOverflow.open = false
+        }
+
+        ModuleList {
+          id: overflowList
+          keys: leftOverflow.window ? leftOverflow.window.overflowLeftKeys : []
+          window: leftOverflow.window
+          pool: leftOverflow.pool
+          region: "tray"
+          fixedEdge: "start"
+        }
+      }
+    }
+  }
+
   component LeftModules: ModuleList {
-    keys: root.layoutWidgets.sections.left
+    keys: window ? window.sectionKeys("left") : root.layoutWidgets.sections.left
     region: "left"
     fixedEdge: "start"
+    concealed: window ? window.overflowGeometryRevision >= 0 && window.overflowApi.drawerOpen && window.overflowApi.coverLength > 0 && window.overflowCoversRegion("left") : false
   }
 
   component RightModules: ModuleList {
-    keys: root.layoutWidgets.sections.right
+    keys: window ? window.sectionKeys("right") : root.layoutWidgets.sections.right
     region: "right"
     fixedEdge: "end"
+    concealed: window ? window.overflowGeometryRevision >= 0 && window.overflowApi.drawerOpen && window.overflowApi.coverLength > 0 && window.overflowCoversRegion("right") : false
   }
 
   // The gesture area under the whole bar, with the center sections drawn over
@@ -2776,6 +3203,8 @@ Item {
     // False where a display notch has moved the center sections beside the
     // right one.
     property bool drawn: true
+    // The overflow drawer reaches over the center sections while it is open.
+    property bool sectionsHidden: false
     // A display notch's width in the middle of the bar, which the center
     // sections split around.
     property real notchSpan: 0
@@ -2789,6 +3218,8 @@ Item {
       window: centerRoot.window
       pool: centerRoot.pool
       active: centerRoot.drawn
+      concealed: centerRoot.sectionsHidden
+      opacity: centerRoot.sectionsHidden ? 0 : 1
       notchSpan: centerRoot.notchSpan
       leftEnd: centerRoot.leftEnd
       rightStart: centerRoot.rightStart
@@ -2812,6 +3243,15 @@ Item {
     // shows nothing.
     property bool active: true
     property bool besideRight: false
+    property bool concealed: false
+    // A covered center section stays enabled while it owns the active drag.
+    readonly property bool dragSourceHere: {
+      var source = root.barDragSource
+      return !!source && !!sections.window && root.sameWindow(source.window, sections.window) &&
+        (source.region === "centerBegin" || source.region === "center" || source.region === "centerEnd")
+    }
+
+    enabled: !concealed || dragSourceHere
     property real notchSpan: 0
     property real leftEnd: 0
     property real rightStart: width
@@ -2862,11 +3302,12 @@ Item {
       id: beginList
       enabled: !sections.fit || sections.fit.begin
       opacity: enabled ? 1 : 0
-      keys: sections.active ? root.layoutWidgets.sections.centerBegin : []
+      keys: sections.active && sections.window ? sections.window.sectionKeys("centerBegin") : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerBegin"
       fixedEdge: "end"
+      concealed: sections.concealed
       x: root.vertical ? Math.round((sections.width - width) / 2) : (sections.aroundNotch ? sections.notchStart - width : centerBox.x - width)
       y: root.vertical ? centerBox.y - height : Math.round((sections.height - height) / 2)
     }
@@ -2875,11 +3316,12 @@ Item {
       id: endList
       enabled: !sections.fit || sections.fit.end
       opacity: enabled ? 1 : 0
-      keys: sections.active ? root.layoutWidgets.sections.centerEnd : []
+      keys: sections.active && sections.window ? sections.window.sectionKeys("centerEnd") : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerEnd"
       fixedEdge: sections.besideRight ? "end" : "start"
+      concealed: sections.concealed
       x: root.vertical ? Math.round((sections.width - width) / 2) : centerBox.x + centerBox.width
       y: root.vertical ? centerBox.y + centerBox.height : Math.round((sections.height - height) / 2)
     }
@@ -2891,6 +3333,7 @@ Item {
       window: sections.window
       pool: sections.pool
       active: sections.active
+      concealed: sections.concealed
       fixedEdge: sections.besideRight ? "end" : (sections.aroundNotch ? "start" : "center")
       beginGap: sections.aroundNotch ? sections.notchEnd - sections.notchStart : 0
       allowBegin: beginList.enabled
@@ -2913,6 +3356,7 @@ Item {
     property var window: null
     property var pool: null
     property bool active: true
+    property bool concealed: false
     property string fixedEdge: "center"
     // How far before the box centerBegin's inner end is, across a display
     // notch, or 0 where centerBegin meets the box.
@@ -2942,6 +3386,7 @@ Item {
       fixedEdge: box.fixedEdge
       firstEdge: box.fixedEdge === "center" ? "end" : ""
       lastEdge: box.fixedEdge === "center" ? "start" : ""
+      concealed: box.concealed
       x: Math.round((box.width - width) / 2)
       y: Math.round((box.height - height) / 2)
     }
@@ -3128,9 +3573,24 @@ Item {
     // Kept between updates, so a row stays the same object for as long as it
     // is shown (BarModel.sectionRows).
     property var rowMemo: ({})
-    readonly property var listRows: BarModel.sectionRows(keys, root.sectionSpacers(region, window), rowMemo)
+    // The layout's full list for this section, folded widgets included. A
+    // drop room counts saved indexes; sectionRows maps them onto `keys`.
+    readonly property var savedKeys: root.layoutWidgets.sections[region] || []
+    readonly property var listRows: BarModel.sectionRows(keys, root.sectionSpacers(region, window), rowMemo, savedKeys)
+    // A section the open overflow drawer reaches blanks so its applets do not
+    // draw through the drawer. The bar's own background shows instead. Keep it
+    // laid out: collapsing it would move the drawer coverage and flicker.
+    property bool concealed: false
+    // A covered section stays clickable while it owns the active drag, so
+    // blanking the drawer cannot cancel the drag before its drop.
+    readonly property bool dragSourceHere: {
+      var source = root.barDragSource
+      return !!source && !!window && root.sameWindow(root.barDragWindow, window) && keys.indexOf(source.widgetKey) !== -1
+    }
 
     visible: listRows.length > 0
+    opacity: concealed ? 0 : 1
+    enabled: !concealed || dragSourceHere
     flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
     rowSpacing: 0
     columnSpacing: 0
@@ -3167,6 +3627,7 @@ Item {
             fixedEdge: BarModel.slotEdge(moduleListRoot.keys.length, moduleListRoot.keys.indexOf(modelData.key), moduleListRoot.fixedEdge, moduleListRoot.firstEdge, moduleListRoot.lastEdge)
             pool: moduleListRoot.pool
             window: moduleListRoot.window
+            listConcealed: moduleListRoot.concealed
           }
         }
       }
@@ -3199,6 +3660,29 @@ Item {
     property var hosts: ({})
     property var slots: ({})
 
+    signal hostSizeChanged()
+
+    // A widget's length along the bar, as the section would lay it out. A
+    // drawer that is open grows the widget only while the pointer holds it;
+    // the section budget uses the collapsed length so hovering the tray does
+    // not fold more widgets.
+    //
+    // A side widget that is folded into the drawer is measured at the length
+    // it had on the bar, not at the size it takes once `inTraySection` makes
+    // it reveal more (the indicators, for one). Measuring the drawer size
+    // would make the widget keep itself folded.
+    function lengthOf(key, layoutRegion) {
+      var host = hosts[key]
+      if (!host) return 0
+      var region = host.owner ? host.owner.region : ""
+      if ((layoutRegion === "left" || layoutRegion === "right") && region !== layoutRegion && host.sideLength > 0)
+        return host.sideLength
+      var length = root.vertical ? host.widgetHeight : host.widgetWidth
+      var item = host.activeItem
+      if (item && item.revealExtent > 0) length -= item.revealExtent
+      return Math.max(0, length)
+    }
+
     width: 0
     height: 0
     clip: true
@@ -3228,6 +3712,7 @@ Item {
       var slot = slots[host.key] || null
       host.owner = slot
       if (slot) slot.host = host
+      hostSizeChanged()
     }
 
     function removeHost(host) {
@@ -3235,6 +3720,7 @@ Item {
       delete hosts[host.key]
       var slot = slots[host.key]
       if (slot) slot.host = null
+      hostSizeChanged()
     }
 
     // Keys alone, in a fixed order: a widget's row never moves or changes,
@@ -3265,6 +3751,11 @@ Item {
     property string fixedEdge: "center"
     // Whether that slot is in the tray's drawer.
     property bool inTraySection: false
+    // Its bar-mode length, kept while it sits in a side section and refreshed
+    // when its content changes in the drawer. The overflow budget measures a
+    // folded widget by this, so a widget that grows only in the drawer does
+    // not keep itself folded, and one that shrinks can come back.
+    property real sideLength: 0
     // Whether a fullscreen window covers this widget's bar surface.
     readonly property bool underFullscreen: !!owner && !!owner.window && !!owner.window.underFullscreen
     readonly property string moduleName: root.entryId(entry)
@@ -3272,6 +3763,9 @@ Item {
     readonly property string customType: root.customModuleType(entry)
     readonly property var registryMetadata: root.barWidgetRegistry.metadataFor(root.canonicalWidgetId(moduleName))
     readonly property bool firstParty: registryMetadata && registryMetadata.firstParty === true
+    // A clone of the tray is still the tray for the overflow drawer: it shows
+    // the folded widgets and reports the drawer geometry back to the bar.
+    readonly property bool trayWidget: root.isTrayWidget(moduleName)
     readonly property string pluginApiId: registered ? root.canonicalWidgetId(moduleName) : "bar-entry:" + moduleName
     // Re-evaluate when the registry mutates (Component reference changes,
     // plugin enabled/disabled, etc.). Reading the `widgets` property creates
@@ -3290,14 +3784,22 @@ Item {
       if (qmlCustom) return qmlLoader.item
       return componentLoader.item
     }
+    // The part of the widget that exists only while a drawer reveals it.
+    // `barLength()` subtracts it so a folded widget is measured as it sits on
+    // the bar; a setting that makes the reveal permanent changes this and
+    // refreshes the saved side length below.
+    readonly property real revealExtent: activeItem && "revealExtent" in activeItem ? activeItem.revealExtent : 0
+    onRevealExtentChanged: {
+      if (!inTraySection) return
+      rememberSideLength()
+      if (pool) pool.hostSizeChanged()
+    }
     readonly property real widgetWidth: activeItem && activeItem.visible ? (root.vertical ? root.barSize : activeItem.implicitWidth) : 0
     readonly property real widgetHeight: activeItem && activeItem.visible ? activeItem.implicitHeight : 0
 
     parent: owner ? owner.widgetHolder : pool
     width: widgetWidth
     height: widgetHeight
-    onWidgetWidthChanged: root.noteWidgetsMoved()
-    onWidgetHeightChanged: root.noteWidgetsMoved()
 
     Component.onCompleted: {
       if (pool) pool.addHost(host)
@@ -3319,6 +3821,38 @@ Item {
       fixedEdge = owner.fixedEdge
       inTraySection = owner.region === "tray"
       placed = true
+      rememberSideLength()
+      // The widget's bar surface can change with the slot (a rotation or a
+      // rebuilt panel). Re-inject so barOverflow and the host pointers follow
+      // the surface the widget is actually drawn on.
+      Qt.callLater(injectProps)
+    }
+    onWidgetWidthChanged: {
+      root.noteWidgetsMoved()
+      rememberSideLength()
+      if (pool) pool.hostSizeChanged()
+    }
+    onWidgetHeightChanged: {
+      root.noteWidgetsMoved()
+      rememberSideLength()
+      if (pool) pool.hostSizeChanged()
+    }
+
+    // The length this widget takes on a side of the bar, without the part a
+    // drawer reveals. A folded widget is measured by this, so content that
+    // shrinks or grows while it waits in the drawer can bring it back or keep
+    // it folded; the drawer's own reveal is subtracted separately.
+    function barLength() {
+      var length = root.vertical ? widgetHeight : widgetWidth
+      if (revealExtent > 0) length -= revealExtent
+      return Math.max(0, length)
+    }
+
+    function rememberSideLength() {
+      if (!owner) return
+      if (owner.region !== "left" && owner.region !== "right" && !inTraySection) return
+      var length = barLength()
+      if (length > 0) sideLength = length
     }
     // One no slot takes up again by the time the update is over, as one in
     // the tray's drawer while the tray is off the bar, is unloaded rather
@@ -3386,6 +3920,7 @@ Item {
       // a bar, as the indicators do by reporting which are already active.
       if ("fixedEdge" in target) target.fixedEdge = fixedEdge
       if ("inTraySection" in target) target.inTraySection = inTraySection
+      if ("barOverflow" in target && (firstParty || trayWidget)) target.barOverflow = owner ? owner.window.overflowApi : null
       if ("bar" in target) target.bar = firstParty
         ? root : root.pluginBarApiFor(pluginApiId, moduleName, registered)
       if ("moduleName" in target) target.moduleName = moduleName
@@ -3413,13 +3948,30 @@ Item {
     property var pool: null
     // The bar surface its section is drawn on.
     property var window: null
+    // The list is blanked under an open drawer; a slot outside the active
+    // drag source must not take input through it.
+    property bool listConcealed: false
+    // A widget folded off a side section sits in the tray drawer without
+    // being a tray-section entry; it stays clickable, but a drag out of the
+    // drawer would write it into the tray's own layout, so it cannot reorder.
+    readonly property bool trayLayoutEntry: (root.layoutWidgets.sections.tray || []).indexOf(widgetKey) !== -1
+    readonly property bool reorderable: region !== "tray" || trayLayoutEntry
     // The widget, while the slot holds it (WidgetPool.claim).
     property var host: null
     readonly property var entry: host ? host.entry : null
     readonly property string moduleName: host ? host.moduleName : ""
+    // The tray section's list, with the widgets folded off the side sections
+    // appended. The fold is recomputed per bar surface, so the slots follow
+    // the window they are drawn on.
+    readonly property var traySectionKeys: {
+      var base = root.layoutWidgets.sections.tray || []
+      var extra = window ? window.overflowTrayKeys : []
+      return extra.length === 0 ? base : base.concat(extra)
+    }
     readonly property var activeItem: host ? host.activeItem : null
     readonly property bool hovered: moduleHover.hovered
     readonly property bool dragSource: root.barDragSource === slot
+    enabled: !listConcealed || dragSource
     // A widget let go of past the removal threshold leaves the bar the
     // moment its poof starts, though its entry stays in the layout until
     // the poof has played.
@@ -3612,6 +4164,7 @@ Item {
     }
     Binding { target: traySectionLoader.item; property: "window"; value: slot.window }
     Binding { target: traySectionLoader.item; property: "pool"; value: slot.pool }
+    Binding { target: traySectionLoader.item; property: "keys"; value: slot.traySectionKeys }
     Binding { target: traySectionLoader.item; property: "trayHostRegion"; value: slot.region }
     // Its widgets grow from the edge the tray anchors the section by.
     Binding { target: traySectionLoader.item; property: "fixedEdge"; value: slot.hostsTraySection && slot.activeItem.sectionEdge || "center" }
@@ -3626,7 +4179,7 @@ Item {
       property var heldTarget: null
       property real pressedX: 0
       property real pressedY: 0
-      readonly property bool canReorder: root.shell && typeof root.shell.mutateShellConfig === "function"
+      readonly property bool canReorder: root.shell && typeof root.shell.mutateShellConfig === "function" && slot.reorderable
       readonly property real dragThreshold: Style.space(4)
 
       anchors.fill: parent
