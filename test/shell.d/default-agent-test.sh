@@ -277,6 +277,7 @@ declare -A expected_agents=(
   [minimax-code]="mcode"
   [minimax]="mcode"
   [freebuff]="freebuff"
+  [freehand]="freehand"
   [kilo]="kilo"
   [kilocode]="kilo"
   [kilo-code]="kilo"
@@ -576,6 +577,16 @@ assert_launch amp bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-al
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "Freebuff launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"Freebuff takes no starting prompt"* ]] || fail "Freebuff launcher says where the prompt went"
+: >"$clipboard_log"
+: >"$notification_history"
+assert_launch freehand freehand
+[[ $(<"$clipboard_log") == "Review this project" ]] || fail "Freehand copies the starting prompt"
+mapfile -d '' -t notification_args <"$notification_history"
+[[ ${notification_args[*]} == *"Freehand takes no starting prompt"* ]] || fail "Freehand explains the clipboard fallback"
+omarchy-agent --agent freehand --session abc123
+assert_launched freehand "resumes a session by ID" freehand --resume=abc123
+omarchy-agent --agent freehand --continue
+assert_launched freehand "continues the latest session" freehand --continue
 pass "agent launcher adapts initial prompts for every supported agent"
 
 literal_muse_prompt=$'--disable-sandbox !Crash {$(touch must-not-run)}\ntrailing\\ '
