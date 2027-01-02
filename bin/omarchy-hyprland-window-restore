@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# omarchy:summary=Restore the last minimized window from the dock
+
+set -euo pipefail
+
+WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
+[[ $WORKSPACE =~ ^[1-9][0-9]*$ ]] || exit 1
+
+# Windows minimized before the shortcut was added only have focus history.
+ADDRESS=$(hyprctl clients -j | jq -r '
+  def minimized_at: first(.tags[]? | capture("^omarchy-minimized-at-(?<time>[0-9]+)$").time | tonumber) // 0;
+  [.[] | select(.workspace.name == "special:minimized")]
+  | max_by(minimized_at, -(.focusHistoryID // 0)).address // empty
+')
+[[ -n $ADDRESS ]] || exit 0
+[[ $ADDRESS =~ ^0x[0-9a-fA-F]+$ ]] || exit 1
+
+hyprctl dispatch "hl.dsp.window.move({ workspace = \"$WORKSPACE\", window = \"address:$ADDRESS\" })" >/dev/null
+hyprctl dispatch "hl.dsp.focus({ window = \"address:$ADDRESS\" })" >/dev/null
+# Raising a tiled window also changes the order cycle_next walks.
+hyprctl dispatch "function()
+  local window = hl.get_window(\"address:$ADDRESS\")
+  if window and window.floating then
+    hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", window = window }))
+  end
+end" >/dev/null
