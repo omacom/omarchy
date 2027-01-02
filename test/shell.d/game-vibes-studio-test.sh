@@ -38,6 +38,47 @@ listeners.keydown({ code: 'KeyJ', key: 'j', repeat: true, preventDefault() {} })
 assert.equal(cardsInput.isHeld('deal'), true, 'A layout change during auto-repeat must preserve the held binding');
 listeners.keyup({ code: 'KeyJ' });  // Studio releases held keys by code on blur.
 assert.equal(cardsInput.isHeld('deal'), false);
+
+// Choosing a game moves the queue. Finishing a separate request must not start it.
+const shared = fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf8');
+const events = shared.slice(shared.indexOf('function recoverQueue('), shared.indexOf('// ---- Deck wiring'));
+const controls = shared.slice(shared.indexOf("$('queue-list').addEventListener"), shared.indexOf("$('studio-view').addEventListener"));
+const chats = new Map([
+  ['first', { running: true, messages: [{}], queue: [{ text: 'More stars' }] }],
+  ['second', { messages: [{}], queue: [] }],
+]);
+const handlers = {}, sent = [];
+const games = new Set(['first', 'second']);
+const deck = {
+  activeItem: 'first', chats, chatOf: key => chats.get(key),
+  studio: { kind: 'game', find: key => games.has(key), open: key => { deck.activeItem = key; }, update() {} },
+  $: () => ({ addEventListener(type, fn) { handlers[type] = fn; } }),
+  renderChat() {}, renderQueue() {}, dispatchPrompt: (key, item) => sent.push([key, item.text]),
+};
+const { receive, recoverQueue } = vm.runInNewContext(events + controls + '\n({ receive: handleStudioEvent, recoverQueue })', deck);
+receive({ type: 'agent:done', game: 'first', choices: ['first', 'second'] });
+assert.deepEqual(sent, [], 'the queue waits for a destination');
+handlers.change({ target: { value: 'second' } });
+receive({ type: 'agent:done', game: 'second' });
+assert.deepEqual(sent, [], 'the queue waits for Send queued prompt');
+handlers.click({ target: { closest: () => ({ dataset: { runQueue: '0' } }) } });
+assert.deepEqual(sent, [['second', 'More stars']]);
+
+chats.get('first').queue.push({ text: 'More moons' });
+receive({ type: 'agent:done', game: 'first', choices: ['first', 'second'] });
+deck.activeItem = 'first';
+handlers.change({ target: { value: 'second' } });
+games.delete('second');
+chats.set('__new__', { messages: [{}], queue: [] });
+recoverQueue();
+assert.equal(chats.get('second').queue[0].text, 'More moons', 'preserve the queue while New game is occupied');
+chats.delete('__new__');
+recoverQueue();
+deck.activeItem = '__new__';
+handlers.change({ target: { value: 'first' } });
+handlers.click({ target: { closest: () => ({ dataset: { runQueue: '0' } }) } });
+assert.deepEqual(sent[1], ['first', 'More moons'], 'choose another destination if the selected game disappears');
+
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-home-'));
 const tmpState = path.join(tmpHome, '.local', 'state');
 fs.mkdirSync(path.join(tmpState, 'omarchy', 'agent-local'), { recursive: true });
@@ -325,6 +366,8 @@ try {
 mkdir -p "$HOME/Games/vibes/premature-test"
 printf '<!doctype html><title>Dodge</title>' > "$HOME/Games/vibes/premature-test/index.html"
 sleep 0.6
+mkdir -p "$HOME/Games/vibes/second-game"
+printf '<!doctype html><title>Second game</title>' > "$HOME/Games/vibes/second-game/index.html"
 printf '<!doctype html><title>Malibu Arkanoid</title>' > "$HOME/Games/vibes/premature-test/index.html"
 printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu Arkanoid."}}\\n'
 `, { mode: 0o755 });
@@ -398,6 +441,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
     assert.equal(addedEvents.length, 1, 'premature-test should be added exactly once');
     const addedGame = addedEvents[0].games.find(g => g.name === 'premature-test');
     assert.equal(addedGame?.title, 'Malibu Arkanoid', 'must open finished game, not premature Dodge template');
+    assert.deepEqual(events.at(-1).choices?.sort(), ['premature-test', 'second-game'], 'two new games require a target for queued edits');
   } finally {
     srv2.kill('SIGTERM');
     fs.rmSync(mockBin, { recursive: true, force: true });

@@ -293,6 +293,7 @@
   const studio = {
     kind: 'theme',
     find: findTheme,
+    open: openTheme,
     showing: () => true,
     update,
     palette: paintFrame,
@@ -716,6 +717,7 @@
       THEMES = ev.themes;
       const made = ev.from === '__new__' && ev.added?.[0];
       if (made) adoptNewChat(made);
+      recoverQueue();
       if (made && activeItem === '__new__') return openTheme(made);
       if (activeItem !== '__new__' && !findTheme(activeItem)) return openTheme('__new__');
       update();

@@ -3,6 +3,7 @@
   // BOOT and `studio`:
   //   kind                        what it makes, as in the server's startStudio
   //   find(slug)                  the item, for its undo state
+  //   open(slug)                  open the item with its conversation
   //   showing()                   whether the deck is on screen
   //   update()                    redraw around the deck; ends in updateDeck()
   //   palette(colors)             the desktop's theme changed
@@ -473,8 +474,18 @@
     const chat = activeItem ? chatOf(activeItem) : null;
     const queue = chat?.queue || [];
     el.classList.toggle('hidden', !queue.length);
-    el.innerHTML = queue.map((item, i) => {
-      const runBtn = !chat.running ? `<button class="run" data-run-queue="${i}" title="Send queued prompt">▶</button>` : '';
+    const choices = chat?.choices?.map(studio.find).filter(Boolean);
+    const choose = choices ? `<label class="queue-item"><span class="tag">Queue for</span>
+      <select class="key text" ${choices.length ? '' : 'disabled'}>
+        <option value="" disabled selected>${choices.length ? `Choose a ${studio.kind}…` : `No ${studio.kind}s available`}</option>
+        ${choices.map(item => {
+          const duplicate = choices.some(other => other !== item && other.title === item.title);
+          const label = duplicate ? `${item.title} (${item.name})` : item.title;
+          return `<option value="${esc(item.name)}">${esc(label || item.name)}</option>`;
+        }).join('')}
+      </select></label>` : '';
+    el.innerHTML = choose + queue.map((item, i) => {
+      const runBtn = !chat.running && !chat.choices ? `<button class="run" data-run-queue="${i}" title="Send queued prompt">▶</button>` : '';
       return `<div class="queue-item"><span class="tag">Queued</span><span class="text">${esc(item.text)}</span>${runBtn}<button class="rm" data-unqueue="${i}" title="Remove queued prompt">×</button></div>`;
     }).join('');
   }
@@ -510,7 +521,7 @@
     }
     const chat = chatOf(activeItem);
     const entry = { text, agent: selectedAgent, model: selectedModel };
-    if (chat.running) {
+    if (chat.running || chat.choices) {
       chat.queue.push(entry);
       renderQueue();
       return;
@@ -524,9 +535,24 @@
   }
 
   function adoptNewChat(created) {
-    if (!created || !chats.has('__new__')) return;
-    if (!chats.has(created)) chats.set(created, chats.get('__new__'));
+    const chat = chats.get('__new__');
+    if (!created || !chat) return;
+    if (chat.running || !chats.has(created)) chats.set(created, chat);
     chats.delete('__new__');
+  }
+
+  // Either the preview or the chosen destination can disappear before ▶.
+  function recoverQueue() {
+    const pending = chats.get('__new__');
+    if (pending?.running || pending?.messages.length || pending?.queue.length) return;
+    for (const [key, chat] of chats) {
+      if (key === '__new__' || chat.running || !(chat.choices || chat.pausedChoices) || studio.find(key)) continue;
+      chat.choices ||= chat.pausedChoices;
+      chat.pausedChoices = null;
+      chats.delete(key);
+      chats.set('__new__', chat);
+      return;
+    }
   }
 
   // The deck's controls, for the item on the stage.
@@ -554,7 +580,7 @@
 
     const sendBtn = $('send-btn');
     sendBtn.disabled = !hasAgent;
-    sendBtn.textContent = chat?.running ? 'Queue ↵' : (isNew ? 'Create ↵' : studio.sendLabel);
+    sendBtn.textContent = chat?.running || chat?.choices ? 'Queue ↵' : (isNew ? 'Create ↵' : studio.sendLabel);
     renderQueue();
   }
 
@@ -658,6 +684,8 @@
     const finishTurn = (chat, stepState, durationMs) => {
       chat.running = false;
       chat.status = '';
+      if (ev.choices && chat.queue.length) chat.choices = ev.choices;
+      if (chat.choices || chat.pausedChoices) recoverQueue();
       if (chat.currentTurn) {
         chat.currentTurn.running = false;
         chat.currentTurn.durationMs = durationMs || (Date.now() - (chat.currentTurn.startedAt || chat.startedAt || Date.now()));
@@ -671,7 +699,7 @@
       if (chat.currentTurn) chat.currentTurn.error = ev.message;
       else chat.messages.push({ role: 'assistant', error: ev.message });
       chat.currentTurn = null;
-      if (ev[studio.kind] === activeItem || ev.from === activeItem) { studio.update(); renderChat(); }
+      if (chats.get(activeItem) === chat) { studio.update(); renderChat(); }
       return;
     }
     if (ev.type === 'agent:done') {
@@ -680,13 +708,13 @@
       finishTurn(chat, 'done', ev.durationMs);
       if (chat.currentTurn && ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
       chat.currentTurn = null;
-      if (!ev.stopped && chat.queue.length) {
+      if (!ev.stopped && !chat.choices && !chat.pausedChoices && chat.queue.length) {
         const next = chat.queue.shift();
         if (ev[studio.kind] === activeItem) { studio.update(); renderChat(); }
         dispatchPrompt(ev[studio.kind], next);
         return;
       }
-      if (ev[studio.kind] === activeItem || ev.from === activeItem) { studio.update(); renderChat(); }
+      if (chats.get(activeItem) === chat) { studio.update(); renderChat(); }
     }
   }
 
@@ -715,15 +743,38 @@
     if (!activeItem) return;
     await api('POST', '/api/vibe/reset', target(activeItem)).catch(() => {});
     chats.set(activeItem, { messages: [], queue: [], running: false, currentTurn: null });
+    if (activeItem === '__new__') recoverQueue();
     renderChat();
-    renderQueue();
+    updateDeck();
+  });
+  $('queue-list').addEventListener('change', e => {
+    const chat = chatOf(activeItem);
+    const slug = e.target.value;
+    if (!chat.choices?.includes(slug) || !studio.find(slug)) return;
+    const destination = chatOf(slug);
+    if (destination.running || (destination !== chat && destination.queue.length)) {
+      showToast('Finish the other queue first');
+      return renderQueue();
+    }
+    if (destination !== chat) {
+      if (destination.messages.length) {
+        destination.queue.push(...chat.queue.splice(0));
+      } else {
+        chats.set(slug, chat);
+        chats.delete(activeItem);
+      }
+    }
+    chatOf(slug).pausedChoices = chat.choices;
+    chat.choices = null;
+    studio.open(slug);
   });
   $('queue-list').addEventListener('click', e => {
     if (!activeItem) return;
     const run = e.target.closest('[data-run-queue]');
     if (run) {
       const chat = chatOf(activeItem);
-      if (chat.running) return;
+      if (chat.running || chat.choices) return;
+      chat.pausedChoices = null;
       const [entry] = chat.queue.splice(Number(run.dataset.runQueue), 1);
       renderQueue();
       if (entry) dispatchPrompt(activeItem, entry);
@@ -731,8 +782,13 @@
     }
     const rm = e.target.closest('[data-unqueue]');
     if (!rm) return;
-    chatOf(activeItem).queue.splice(Number(rm.dataset.unqueue), 1);
-    renderQueue();
+    const chat = chatOf(activeItem);
+    chat.queue.splice(Number(rm.dataset.unqueue), 1);
+    if (!chat.queue.length) {
+      chat.choices = null;
+      chat.pausedChoices = null;
+    }
+    updateDeck();
   });
 
   $('studio-view').addEventListener('click', e => {
