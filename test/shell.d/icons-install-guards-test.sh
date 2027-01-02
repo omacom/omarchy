@@ -171,3 +171,11 @@ done
 [[ $(<"$sets/handmade/mpv.svg") == "drawn by hand" && -L $sets/linked ]] || fail "the user's own icon sets are left as they were"
 
 pass "installing never replaces an icon set the user wrote or linked in"
+
+mkdir -p "$sets/demo/.git"
+ln -s /usr/bin/true "$mock_bin/omarchy-theme-set-icons"
+if HOME="$test_tmp/home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_GIT_FAILS=1 \
+  OMARCHY_TEST_GIT_CALLS="$git_calls" "$ROOT/bin/omarchy-icons-update"; then
+  fail "redrawing the icons cannot hide a failed pull"
+fi
+pass "icon updates report failed pulls"

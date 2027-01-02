@@ -4,10 +4,12 @@
 
 mapfile -t sets < <(omarchy-icons-extras)
 
+status=0
 for set in "${sets[@]}"; do
   echo "Updating: $(basename "$set")"
-  git -C "$set" pull
+  git -C "$set" pull || status=1
 done
 
 # The set in use may be one of those pulled, so it is drawn again.
-omarchy-theme-set-icons
+omarchy-theme-set-icons || status=$?
+exit "$status"
