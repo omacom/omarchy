@@ -148,11 +148,13 @@ stub curl 'case "${*: -1}" in
 esac'
 # The test shell must not act on the session. The clipboard plugin clears
 # stale watchers at startup with a pkill that matches the session shell's too,
-# and a charger plugged in or out switches the power profile.
+# a charger plugged in or out switches the power profile, and the lock service
+# reports the session's lock state to logind.
 stub pkill 'exit 1'
 stub killall 'exit 1'
 stub omarchy-powerprofiles-set 'exit 0'
 stub powerprofilesctl 'exit 0'
+stub busctl 'exit 0'
 stub_login_shell "$stub_bin"
 
 fail_with_log() {

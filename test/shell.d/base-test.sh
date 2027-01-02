@@ -193,6 +193,9 @@ qml_fixture_scratch() {
   QML_FIXTURE_TMP=$(mktemp -d)
   mkdir -p "$QML_FIXTURE_TMP/home" "$QML_FIXTURE_TMP/bin"
   trap qml_fixture_cleanup EXIT
+  # The lock service reports to logind, which would answer for the real session.
+  printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/busctl"
+  chmod +x "$QML_FIXTURE_TMP/bin/busctl"
 }
 
 # Runs test/shell.d/fixtures/<fixture>/*.qml as a Quickshell config, with each
@@ -328,8 +331,9 @@ setup_scratch_shell() {
     chmod +x "$SCRATCH_BIN/$name"
   done
   # Nor may it change system state over D-Bus: the battery service applies a
-  # power profile when UPower reports one.
-  for name in omarchy-powerprofiles-set powerprofilesctl; do
+  # power profile when UPower reports one, and the lock service reports the
+  # session's lock state to logind.
+  for name in omarchy-powerprofiles-set powerprofilesctl busctl; do
     printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/$name"
     chmod +x "$SCRATCH_BIN/$name"
   done
