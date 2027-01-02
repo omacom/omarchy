@@ -87,10 +87,31 @@ apply_floor() {
   return "$status"
 }
 
+# Prefer direct D-Bus reads unless a caller shadowed powerprofilesctl earlier in
+# PATH without also providing busctl (for example in an integration test stub).
+use_busctl() {
+  local rest="${PATH-}:" dir found_busctl=0 found_ppctl=0
+
+  while [[ -n $rest ]]; do
+    dir=${rest%%:*}
+    rest=${rest#*:}
+    dir=${dir:-.}
+    dir=${dir%/}
+    [[ -x $dir/busctl && ! -d $dir/busctl ]] && found_busctl=1
+    [[ -x $dir/powerprofilesctl && ! -d $dir/powerprofilesctl ]] && found_ppctl=1
+    if (( found_busctl )); then
+      return 0
+    elif (( found_ppctl )); then
+      return 1
+    fi
+  done
+  return 1
+}
+
 active_profile() {
   local svc reply re='^v[[:space:]]+s[[:space:]]+"([^"]+)"$'
 
-  if command -v busctl >/dev/null 2>&1; then
+  if use_busctl; then
     for svc in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
       reply=$(busctl --timeout=1 call "$svc" "/${svc//.//}" org.freedesktop.DBus.Properties Get ss "$svc" ActiveProfile 2>/dev/null) || continue
       if [[ $reply =~ $re ]]; then

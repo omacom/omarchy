@@ -348,6 +348,11 @@ exit 1
 EOF
 chmod +x "$tmp_dir/bin/busctl"
 
+cat >"$tmp_dir/floor-bin/busctl" <<EOF
+#!/bin/bash
+
+exec "$tmp_dir/bin/busctl" "\$@"
+EOF
 cat >"$tmp_dir/floor-bin/powerprofilesctl" <<EOF
 #!/bin/bash
 
@@ -356,7 +361,7 @@ if [[ \$1 == "get" && -n \${POWERPROFILES_GET_LOG:-} ]]; then
 fi
 exec "$tmp_dir/bin/powerprofilesctl" "\$@"
 EOF
-chmod +x "$tmp_dir/floor-bin/powerprofilesctl"
+chmod +x "$tmp_dir/floor-bin/busctl" "$tmp_dir/floor-bin/powerprofilesctl"
 floor_path="$tmp_dir/floor-bin:$PATH"
 busctl_queue="$tmp_dir/busctl-queue"
 
@@ -375,6 +380,25 @@ PATH="$floor_path" BUSCTL_LOG="$tmp_dir/busctl-calls" POWERPROFILES_GET_LOG="$tm
 [[ $(<"$tmp_dir/busctl-calls") == "--timeout=1 call org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.DBus.Properties Get ss org.freedesktop.UPower.PowerProfiles ActiveProfile" ]] ||
   fail "floor asks UPower for ActiveProfile with its matching path" "$(<"$tmp_dir/busctl-calls")"
 pass "floor reads ActiveProfile from busctl without calling powerprofilesctl"
+
+# A PATH-prepended powerprofilesctl stub without busctl (as used by external
+# integration tests) must not be bypassed by a later busctl in PATH.
+mkdir -p "$tmp_dir/ppctl-only"
+cat >"$tmp_dir/ppctl-only/powerprofilesctl" <<'EOF'
+#!/bin/bash
+echo balanced
+EOF
+chmod +x "$tmp_dir/ppctl-only/powerprofilesctl"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/busctl-calls"
+PATH="$tmp_dir/ppctl-only:$floor_path" BUSCTL_LOG="$tmp_dir/busctl-calls" \
+  BUSCTL_FLOOR_MODE=1 BUSCTL_UPOWER_REPLY='v s "performance"' \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 768 -a -p 4242" ]] ||
+  fail "floor honors a PATH-prepended powerprofilesctl stub over busctl" "$(<"$UCLAMP_LOG")"
+[[ ! -s $tmp_dir/busctl-calls ]] ||
+  fail "floor skips busctl when powerprofilesctl is shadowed earlier in PATH" "$(<"$tmp_dir/busctl-calls")"
+pass "floor honors a PATH-prepended powerprofilesctl stub over busctl"
 
 # busctl failure falls back to powerprofilesctl get
 printf '%s\n' balanced >"$POWERPROFILES_QUEUE"
