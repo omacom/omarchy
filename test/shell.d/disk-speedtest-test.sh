@@ -20,6 +20,20 @@ cleanup_test() {
 }
 trap cleanup_test EXIT
 
+# A removable disk's counters can disappear between two samples.
+(
+  set +u # Match the speed test when a read returns no fields.
+  dev=mmcblk0
+  mkdir "$tmp/$dev"
+  source <(sed -n '/^device_sectors() {$/,/^}$/ { s|/sys/class/block/|$tmp/|; p; }' "$script")
+  device_sectors read >/dev/null 2>&1 && fail "a missing counter file fails the sample"
+  echo '0 0 0 0' >"$tmp/$dev/stat"
+  device_sectors write >/dev/null 2>&1 && fail "a missing written-sector count fails the sample"
+  echo '1 2 0 4 5 6 73 8 0 0 0' >"$tmp/$dev/stat"
+  [[ $(device_sectors read) == "0" && $(device_sectors write) == "73" ]] || fail "zero is a valid sector count"
+)
+pass "disk speed samples require a readable sector count"
+
 status=0
 out=$("$script" "$tmp/does-not-exist" 2>&1) || status=$?
 (( status == 2 )) && [[ $out == Usage:* ]] || fail "rejects nonexistent target directory" "status $status: $out"

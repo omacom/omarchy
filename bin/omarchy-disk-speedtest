@@ -172,12 +172,14 @@ read_worker() {
 
 device_sectors() {
   local -a stats
-  read -r -a stats < "/sys/class/block/$dev/stat"
-  if [[ $1 == "read" ]]; then
-    echo "${stats[2]}"
-  else
-    echo "${stats[6]}"
+  local field=2
+  [[ $1 == "write" ]] && field=6
+  # A removable disk can disappear after the preflight check.
+  if ! read -r -a stats 2>/dev/null <"/sys/class/block/$dev/stat" || [[ ! ${stats[field]:-} =~ ^[0-9]+$ ]]; then
+    echo "No I/O statistics for $dev" >&2
+    return 1
   fi
+  echo "${stats[field]}"
 }
 
 run_phase() {
