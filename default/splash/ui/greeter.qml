@@ -188,6 +188,15 @@ ShellRoot {
     path: "/var/lib/omarchy/login/colors"
   }
 
+  // A fixed layout name from the same validated picture writer. No theme
+  // code or file paths cross from the user's session to the login screen.
+  FileView {
+    id: layoutFile
+    path: "/var/lib/omarchy/login/unlock-layout"
+    blockLoading: true
+    printErrors: false
+  }
+
   Variants {
     model: Quickshell.screens
 
@@ -195,6 +204,7 @@ ShellRoot {
       required property var modelData
       screen: modelData
       shell: root
+      welcomeUser: layoutFile.text().trim() === "welcome" ? root.user : ""
     }
   }
 }

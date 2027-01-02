@@ -10,7 +10,7 @@ selection = "#b5cdf0"
 muted = "#8a887c"
 splash_accent = "#ffffff"
 splash_foreground = "#ffffff"
-splash_background = "#3669c8"
+splash_background = "#5a7edc"
 background = "#ffffff"
 dark_background = "#ece9d8"
 darker_background = "#d4d0bf"
@@ -122,6 +122,7 @@ icons = [
 
 [lock]
 layout = "splash"
+welcome = true
 
 [shell.bar]
 background = "#5c9bfb #4286ee #2869e3 #235cda #235fdb #235fdb #235fdb #194dc4 #103997 90deg"

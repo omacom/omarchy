@@ -45,15 +45,16 @@ Item {
   property var shades: null
   readonly property string layout: String(config.layout || "")
   readonly property bool splash: layout === "splash"
+  readonly property bool welcome: splash && config.welcome === true
   readonly property bool cornerClock: layout === "corner"
   readonly property bool themed: layout === "theme"
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
-  readonly property int fieldWidth: 381
-  readonly property int fieldHeight: 67
+  readonly property int fieldWidth: welcomeScreen.item?.fieldWidth ?? 381
+  readonly property int fieldHeight: welcomeScreen.item?.fieldHeight ?? 67
   readonly property int outlineThickness: 3
-  readonly property int fieldFontSize: Math.round(Style.font.heading * 1.125)
-  readonly property int passwordDotFontSize: Math.round(Style.font.heading * 1.33)
+  readonly property int fieldFontSize: welcome ? 13 : Math.round(Style.font.heading * 1.125)
+  readonly property int passwordDotFontSize: welcome ? 14 : Math.round(Style.font.heading * 1.33)
   readonly property int passwordDotLetterSpacing: Math.round(Style.font.heading * 0.19)
   // Space to keep clear on each side of the field for the fingerprint icon
   // (icon width plus a gap) so the centered dots never run under it.
@@ -183,7 +184,7 @@ Item {
       transformOrigin: Item.Top
       scale: item ? Util.clamp((inputField.y - 16) / Math.max(1, item.markBottom), 0, 1) : 1
       anchors.fill: parent
-      active: root.splash && root.loadBackground
+      active: root.splash && !root.welcome && root.loadBackground
       source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
       onLoaded: {
         item.asynchronous = true
@@ -248,6 +249,20 @@ Item {
       onPositionChanged: root.wakeRequested()
     }
 
+    Loader {
+      id: welcomeScreen
+      anchors.fill: parent
+      active: root.welcome && root.loadBackground
+      source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Welcome.qml")
+      onLoaded: {
+        item.artwork = Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/shell/plugins/bar/widgets/xpstart/art/")
+        item.userName = Quickshell.env("USER") || Quickshell.env("LOGNAME")
+        item.picturePath = Qt.binding(() => Util.fileUrl(Commons.Color.currentThemePath + "/splash/unlock.png") + "?v=" + Commons.Color.themeRevision)
+        item.canSubmit = Qt.binding(() => passwordInput.enabled)
+        item.submit.connect(() => passwordInput.accepted())
+      }
+    }
+
     // A sibling keeps the shadow outside the password field's content clip.
     Loader {
       id: inputFieldShadow
@@ -271,13 +286,13 @@ Item {
       width: root.fieldWidth
       height: root.fieldHeight
       readonly property point place: Util.placed(root.themed ? root.config : {}, width, height, parent)
-      x: Util.clamp(place.x, 0, parent.width - width)
+      x: welcomeScreen.item?.fieldX ?? Util.clamp(place.x, 0, parent.width - width)
       // Under the mark, with room below for the fingerprint notice.
-      y: Util.clamp(mark.item ? Math.round(mark.item.markBottom + 40) : place.y, 0, parent.height - height - 64)
+      y: welcomeScreen.item?.fieldY ?? Util.clamp(mark.item ? Math.round(mark.item.markBottom + 40) : place.y, 0, parent.height - height - 64)
       // Solid among widgets, so one behind the field never muddles the password.
       color: root.themed ? Util.alpha(Commons.Color.lock.background, 1) : Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
-      radius: Style.cornerRadius
+      radius: root.welcome ? 5 : Style.cornerRadius
       clip: true
 
       transform: Translate {
@@ -301,11 +316,11 @@ Item {
         anchors.topMargin: inputField.borderTop
         // Reserve the fingerprint icon's width on both sides so the centered
         // dots stay symmetric and never slide under the icon as they grow.
-        anchors.rightMargin: inputField.borderRight + 18 + root.fingerprintReserve
+        anchors.rightMargin: inputField.borderRight + (root.welcome ? 6 : 18) + root.fingerprintReserve
         anchors.bottomMargin: inputField.borderBottom
-        anchors.leftMargin: inputField.borderLeft + 18 + root.fingerprintReserve
+        anchors.leftMargin: inputField.borderLeft + (root.welcome ? 6 : 18) + root.fingerprintReserve
         verticalAlignment: TextInput.AlignVCenter
-        horizontalAlignment: TextInput.AlignHCenter
+        horizontalAlignment: root.welcome ? TextInput.AlignLeft : TextInput.AlignHCenter
         activeFocusOnPress: true
         clip: true
         enabled: root.inputEnabled && !root.authenticatingPassword
@@ -319,7 +334,7 @@ Item {
         font.family: Style.font.family
         font.pixelSize: text.length > 0 ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
         font.letterSpacing: text.length > 0 ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
-        cursorVisible: activeFocus && root.showPasswordCursor && text.length > 0
+        cursorVisible: activeFocus && root.showPasswordCursor && (root.welcome || text.length > 0)
         cursorDelegate: Rectangle {
           width: 2
           color: Commons.Color.lock.text
@@ -358,7 +373,7 @@ Item {
         textFormat: Text.PlainText
         anchors.fill: passwordInput
         text: root.checking ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)
-        visible: passwordInput.text.length === 0
+        visible: passwordInput.text.length === 0 && (!root.welcome || root.checking || root.errorState)
         color: root.checking ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder)
         font.family: Style.font.family
         font.pixelSize: root.fieldFontSize
@@ -378,7 +393,7 @@ Item {
         objectName: "fingerprintIndicator"
         textFormat: Text.PlainText
         anchors.right: parent.right
-        anchors.rightMargin: inputField.borderRight + 18
+        anchors.rightMargin: inputField.borderRight + (root.welcome ? 6 : 18)
         anchors.verticalCenter: parent.verticalCenter
         visible: root.fingerprintConfigured && (root.fingerprintReady || root.fingerprintRejected || root.fingerprintUnavailable)
         text: root.fingerprintUnavailable ? "󰺱" : "󰈷"

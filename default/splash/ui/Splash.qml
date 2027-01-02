@@ -16,6 +16,7 @@ PanelWindow {
   id: window
 
   required property var shell
+  property string welcomeUser
   readonly property var colors: shell.colors
   readonly property Password password: shell.password
   readonly property Layouts layouts: shell.layouts
@@ -78,6 +79,20 @@ PanelWindow {
     id: mark
     anchors.fill: parent
     color: window.colors.accent
+    visible: !welcome.item
+  }
+
+  Loader {
+    id: welcome
+    anchors.fill: parent
+    active: window.welcomeUser.length > 0
+    source: "Welcome.qml"
+    onLoaded: {
+      item.greeter = true
+      item.userName = window.welcomeUser
+      item.canSubmit = Qt.binding(() => window.password.editable)
+      item.submit.connect(() => window.shell.submit())
+    }
   }
 
   Item {
@@ -92,16 +107,17 @@ PanelWindow {
         window.reveal(false)
       }
     }
-    width: 286
-    height: 48
-    x: (parent.width - width) / 2
-    y: mark.markBottom + 40
+    width: welcome.item?.fieldWidth ?? 286
+    height: welcome.item?.fieldHeight ?? 48
+    x: welcome.item?.fieldX ?? (parent.width - width) / 2
+    y: welcome.item?.fieldY ?? mark.markBottom + 40
 
-    readonly property color color: window.password.failed ? window.colors.error : window.colors.foreground
+    readonly property color color: window.password.failed ? window.colors.error : welcome.item ? "#263873" : window.colors.foreground
     // Where the dots or the shown password stop, 8px before the eye.
     readonly property real contentEnd: width - eye.anchors.rightMargin - eye.width - 8
 
     Lock {
+      visible: !welcome.item
       anchors.right: parent.left
       anchors.rightMargin: 15
       anchors.verticalCenter: parent.verticalCenter
@@ -112,20 +128,21 @@ PanelWindow {
 
     Rectangle {
       anchors.fill: parent
-      color: Qt.rgba(0, 0, 0, 0.05)
+      color: welcome.item ? "white" : Qt.rgba(0, 0, 0, 0.05)
+      radius: welcome.item ? 5 : 0
       border.width: 2
-      border.color: field.color
+      border.color: welcome.item && !window.password.failed ? "#ffd34d" : field.color
     }
 
     Eye {
       id: eye
       anchors.right: parent.right
-      anchors.rightMargin: 16
+      anchors.rightMargin: welcome.item ? 8 : 16
       anchors.verticalCenter: parent.verticalCenter
-      height: 14
+      height: welcome.item ? 12 : 14
       color: field.color
       // The field's own shade, over which it is drawn.
-      cutout: Qt.tint(window.colors.background, Qt.rgba(0, 0, 0, 0.05))
+      cutout: welcome.item ? "white" : Qt.tint(window.colors.background, Qt.rgba(0, 0, 0, 0.05))
       crossed: !window.password.revealed
 
       MouseArea {
@@ -138,7 +155,7 @@ PanelWindow {
     // The shown password, each character over its dot (Noto Sans Mono at 20px
     // advances 12px, the dots' pitch), its end in view once it outgrows them.
     Item {
-      x: 18
+      x: welcome.item ? 7 : 18
       width: field.contentEnd - x
       height: parent.height
       clip: true
@@ -151,24 +168,25 @@ PanelWindow {
         text: window.password.text
         textFormat: Text.PlainText
         font.family: mono.name
-        font.pixelSize: 20
-        color: window.colors.foreground
+        font.pixelSize: welcome.item ? 15 : 20
+        color: welcome.item ? "#000000" : window.colors.foreground
       }
     }
 
     Repeater {
-      // As many as fit, the first ending 27px in (none while the field is
-      // still being laid out).
-      model: window.password.revealed ? 0 : Math.max(0, Math.min(Math.floor((field.contentEnd - 27) / 12) + 1, [...window.password.text].length))
+      id: dots
+      readonly property int firstDot: welcome.item ? 8 : 20
+      readonly property int pitch: welcome.item ? 9 : 12
+      model: window.password.revealed ? 0 : Math.max(0, Math.min(Math.floor((field.contentEnd - firstDot - 7) / pitch) + 1, [...window.password.text].length))
 
       Rectangle {
         required property int index
-        x: 20 + index * 12
+        x: dots.firstDot + index * dots.pitch
         y: (field.height - height) / 2
         width: 7
         height: 7
         radius: 3.5
-        color: window.colors.foreground
+        color: welcome.item ? "#000000" : window.colors.foreground
       }
     }
   }
@@ -179,7 +197,8 @@ PanelWindow {
     id: layoutIndicator
     anchors.right: parent.right
     anchors.bottom: parent.bottom
-    anchors.margins: 32
+    anchors.rightMargin: 32
+    anchors.bottomMargin: welcome.item ? Math.round((welcome.item.band - height) / 2) : 32
     width: toggle.width
     height: toggle.height
     visible: field.visible && window.layouts.count > 1
