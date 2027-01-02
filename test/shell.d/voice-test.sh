@@ -4378,7 +4378,7 @@ def frames():
   assert player.started.wait(5)
   before = len(heard)
   yield from [sound(FILM)] * 100
-  assert not player.stopped.is_set() and 0 < len(heard) - before <= 3, "asked now and then, not with every frame"
+  assert not player.stopped.is_set() and 0 < len(heard) - before <= 100 // engine_module.VOICE_LATEST_FRAMES + 4, "asked now and then, not with every frame"
   yield from [sound(QUIET)] * 10
   assert not player.stopped.is_set() and state()["unknown_voices"] == 0
   yield from [sound(ANA), sound(ANA), sound(QUIET), sound(ANA), sound(ANA)] + [sound(QUIET)] * 20
@@ -4387,6 +4387,124 @@ def frames():
   assert sound(ANA, 2) + sound(QUIET) + sound(ANA, 2) + sound(QUIET, VOICE_PAUSE_FRAMES) in said and sound(FILM) not in said
   player.secs = 0
   player.stopped.set()
+engine.run_frames(frames())
+
+# A stop too short to tell whose it is makes her quiet all the same, and nothing else does
+for said, hushed in (("Omi, stop.", True), ("Quiet!", True), ("Stop the music.", False), ("question", False)):
+  player = Player(secs=5)
+  engine, client, state = session("hush", player)
+  def frames():
+    yield from says(ANA)
+    assert player.started.wait(5)
+    client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or said
+    yield from [sound(FILM)] * 8 + [sound(QUIET)] * 20
+    until(lambda: len(client.turns) == 2)
+    engine._stop_listener.join(5)
+    yield sound(QUIET)
+    yield sound(QUIET)
+    assert player.stopped.is_set() is hushed and not engine._stop_event.is_set(), said
+    assert client.turns[1].count(sound(FILM)) == 8
+    yield from [sound(FILM)] * 60 + [sound(QUIET)] * 20  # more than a stop is a film, and isn't written down
+    assert len(client.turns) == 2
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
+# What someone else says isn't sent to a recognizer on another machine
+player = Player(secs=5)
+engine, client, state = session("hush-remote", player)
+client.endpoint = type("Endpoint", (), {"remote": True})
+def frames():
+  engine._spawn_turn(engine._run_announce_turn, ("", "An answer.", "en"), wait_timeout=0.5)
+  assert player.started.wait(5)
+  yield from says(FILM, 8)
+  assert engine._stop_listener is None and not client.turns and not player.stopped.is_set()
+  player.secs = 0
+  player.stopped.set()
+engine.run_frames(frames())
+
+# A word that is nearly alike does too, whatever it was, but not while a film goes on, or went on just before
+for film in (None, "before", "over"):
+  player = Player(secs=5)
+  engine, client, state = session(f"nearly-{film}", player)
+  engine.voice_match._describe = lambda voice: print_of(0.2, 0.98) if sound(ANA) in voice else print_of(0, 1)
+  def frames():
+    if film == "before":
+      yield from says(FILM, 25)
+    # Before she talks it might be anything, and there is a question to lose
+    held = threading.Event()
+    engine._spawn_turn(lambda turn_id, cancel: (held.wait(5), engine._run_announce_turn("", "An answer.", "en", turn_id, cancel)), (), wait_timeout=0.5)
+    engine._thinking_event.set()
+    yield from says(ANA, 8)
+    engine._stop_listener.join(5)
+    yield sound(QUIET)
+    assert not engine._active_turn_cancel.is_set()
+    engine._stop_listener = None
+    held.set()
+    assert player.started.wait(5)
+    if film == "over":
+      yield from says(FILM, 25)
+    yield from says(ANA, 8)
+    if engine._stop_listener is not None:
+      engine._stop_listener.join(5)
+      yield sound(QUIET)
+      yield sound(QUIET)
+    assert player.stopped.is_set() is (film is None) and engine._active_turn_id == 1
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
+# From someone she knows it does the same, and isn't a question for her
+player = Player(secs=5)
+engine, client, state = session("hush-known", player)
+def frames():
+  yield from says(ANA)
+  assert player.started.wait(5)
+  client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or "Stop."
+  yield from says(ANA, 8)
+  until(lambda: len(client.turns) == 2)
+  engine._wait_active_turn(5)
+  assert not engine._stop_event.is_set() and all(message["content"] != "Stop." for message in engine.history)
+  player.secs = 0
+  yield from says(ANA, 8)
+  until(engine._stop_event.is_set)  # when she isn't talking, it still ends the conversation
+engine.run_frames(frames())
+
+# The rest of a word is quieter than how it starts. While a film goes on, that is the film's
+def loudness(level): return engine_module.pcm_rms(sound(level))
+FAINT = ANA // 2
+for film in (False, True):
+  player = Player(secs=5)
+  engine, client, state = session(f"faint-{film}", player, barge_in_rms_threshold=loudness(ANA) * 0.9)
+  engine.voice_match._describe = lambda voice: print_of(1) if sound(FAINT, 10) in voice else print_of(0, 1)
+  client.transcribe = lambda pcm, sample_rate=16000: client.turns.append(pcm) or "question"
+  def frames():
+    engine._spawn_turn(engine._run_announce_turn, ("", "An answer.", "en"), wait_timeout=0.5)
+    assert player.started.wait(5)
+    answer = engine._active_turn_id
+    if film:
+      yield from [sound(ANA + 1)] * 25 + [sound(QUIET)] * 20
+    yield from [sound(ANA)] * 5 + [sound(FAINT)] * 10 + [sound(QUIET)] * 20
+    whole = lambda: any(sound(FAINT, 10) in turn for turn in client.turns)
+    if film:
+      assert engine._active_turn_id == answer, "a film was taken for someone she knows"
+    else:
+      until(whole)
+    player.secs = 0
+    player.stopped.set()
+  engine.run_frames(frames())
+
+# Someone Omi knows is heard while a film goes on under them, without waiting for a pause
+player = Player(secs=5)
+engine, client, state = session("under", player)
+engine.voice_match._describe = lambda voice: print_of(1) if voice.count(sound(ANA)) > voice.count(sound(FILM)) else print_of(0, 1)
+def frames():
+  yield from says(ANA)
+  assert player.started.wait(5)
+  yield from [sound(FILM)] * 60 + [sound(ANA)] * 20
+  assert player.stopped.is_set()
+  player.secs = 0
+  yield from [sound(QUIET)] * 20
 engine.run_frames(frames())
 
 # Nor does a film right before it drown out a stop, or get into what was said

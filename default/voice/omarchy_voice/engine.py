@@ -6,6 +6,7 @@ from collections import deque
 from contextlib import contextmanager
 import fcntl
 from functools import partial
+import http.client
 import io
 from itertools import chain
 import json
@@ -90,8 +91,13 @@ SPEAKER_BARGE_IN_RMS = 0.015
 # For a voice that talks over Omi: a stop is shorter than the first check, so it counts once it pauses.
 VOICE_CHECK_FRAMES = 20
 VOICE_RECHECK_FRAMES = 47
+VOICE_LATEST_FRAMES = 10  # how often to ask about the latest words alone, when a film goes on under them
 VOICE_PAUSE_FRAMES = 6
+VOICE_STOP_FRAMES = 30  # longer than it takes to ask Omi to stop
 VOICE_KEPT_FRAMES = 64
+VOICE_QUIET_SHARE = 0.3  # of the loudness that it takes to start talking over Omi, for the rest of what is said
+VOICE_FILM_SECS = 10.0
+VOICE_STOP_LEEWAY = 0.08  # in how alike a voice is, when all it can do is make Omi be quiet
 ENROLL_SETTLE_FRAMES = 8  # sooner than anyone reads what they were just shown
 UNKNOWN_VOICES_SECS = 20.0
 HEAR_ANYONE_SECS = 30.0
@@ -210,6 +216,13 @@ def _says(phrases: str, text: str) -> bool:
   """Whether this is one of these phrases and nothing more, but for calling Omi."""
   words = re.sub(r"^(?:(?:ok|okay|hey|omi|please)\b\W*)+", "", normalize_spoken_command(text))
   return is_phrase(words, phrases)
+
+
+def _asks_for_quiet(language: str, text: str) -> bool:
+  """Whether this, said over Omi, is only for her to stop talking."""
+  return any(  # a word on its own can be taken for English
+    _says(voice_phrase(spoken, "voice.stopPhrases"), text) or _says(voice_phrase(spoken, "voice.hushPhrases"), text)
+    for spoken in (language, "en"))
 
 
 def _wants_new_conversation(language: str, text: str) -> bool:
@@ -1072,7 +1085,8 @@ class ShellOverlayBridge:
 class TalkingOver:
   """Speech over Omi or a film, and when to ask whose it is: once there is enough, now and then as it goes on, and as it pauses."""
 
-  def __init__(self) -> None:
+  def __init__(self, latest: bool = False) -> None:
+    self.latest = latest  # also ask about the latest words alone as it goes on
     self.clear()
 
   def clear(self) -> None:
@@ -1082,6 +1096,11 @@ class TalkingOver:
   @property
   def paused(self) -> bool:
     return self.pause == VOICE_PAUSE_FRAMES
+
+  @property
+  def whole(self) -> bool:
+    """Whether it is time to ask about all of it, rather than the latest words."""
+    return self.paused or self.speech == VOICE_CHECK_FRAMES or self.speech % VOICE_RECHECK_FRAMES == 0
 
   def hear(self, frame: bytes, is_speech: bool) -> bool:
     if is_speech:
@@ -1094,7 +1113,7 @@ class TalkingOver:
     else:
       return False
     self.frames += 1
-    return self.paused or (is_speech and (self.speech == VOICE_CHECK_FRAMES or self.speech % VOICE_RECHECK_FRAMES == 0))
+    return self.paused or (is_speech and (self.whole or (self.latest and self.speech > VOICE_CHECK_FRAMES and self.speech % VOICE_LATEST_FRAMES == 0)))
 
 
 class VoiceEngine:
@@ -1196,6 +1215,8 @@ class VoiceEngine:
     self._speech_cooldown_until = 0.0
     self._last_spoken_text = ""
     self._last_spoken_at = 0.0
+    self._stop_listener: threading.Thread | None = None
+    self._hushed_turn: threading.Event | None = None  # the one someone asked Omi to stop talking in
     self._turn_thread: threading.Thread | None = None
     self._preview_worker: VoiceTurnPreview | None = None
     self._bg_lock = threading.Lock()
@@ -1399,7 +1420,7 @@ class VoiceEngine:
     if not answer and now < self._hear_anyone_until:
       self._hear_anyone_until = 0.0
       return True
-    _vlog("unknown_voice", over_omi=over_omi)
+    _vlog("unknown_voice", over_omi=over_omi, dur_s=round(len(voice) / (SAMPLE_RATE * 2), 2), margin=round(self.voice_match.margin, 2))
     if not over_omi and not answer:  # letting anyone speak wouldn't help there
       self._unknown_voices = [*(at for at in self._unknown_voices if now - at < UNKNOWN_VOICES_SECS), now]
       self.overlay.update(unknown_voices=len(self._unknown_voices))
@@ -1407,12 +1428,35 @@ class VoiceEngine:
 
   def _known_frames(self, talk: TalkingOver, **options: bool) -> int:
     """How many of the latest frames to take from who talks over Omi or a film, or none for someone she doesn't know."""
-    if self._knows(bytes(talk.voice), **options):
+    if (talk.whole or not talk.latest) and self._knows(bytes(talk.voice), **options):
       return talk.frames + 8
-    if talk.paused and talk.speech > VOICE_CHECK_FRAMES:  # a few words right after a film's voice
+    if (talk.paused or talk.latest) and talk.speech > VOICE_CHECK_FRAMES:  # a few words right after a film's voice, or over it
       if self._knows(bytes(talk.voice[-VOICE_CHECK_FRAMES * FRAME_SAMPLES * 2:]), **options):
         return VOICE_CHECK_FRAMES + VOICE_PAUSE_FRAMES
     return 0
+
+  def _hear_stop(self, sound: bytes) -> None:
+    """Find out whether this asks Omi to be quiet. It is too short to tell whose voice it is, and does no harm from anyone."""
+    turn, endpoint = self._active_turn_cancel, getattr(self.client, "endpoint", None)
+    if self._stop_listener is not None and self._stop_listener.is_alive():
+      return
+    if endpoint is not None and endpoint.remote:  # a voice she doesn't know stays on this machine
+      return
+
+    def listen() -> None:
+      try:
+        pcm = self._stt_pcm(sound) + bytes(SAMPLE_RATE * 2)  # a word on its own is made out better with silence after it
+        if isinstance(self.client, VoiceAPIClient):
+          text, _ = self.client.transcribe_with_language(pcm, SAMPLE_RATE, self.language)
+        else:
+          text = self.client.transcribe(pcm, sample_rate=SAMPLE_RATE)
+      except (OSError, RuntimeError, ValueError, http.client.HTTPException):
+        return  # Omi just goes on
+      if _asks_for_quiet(self.language, text):
+        self._hushed_turn = turn
+
+    self._stop_listener = threading.Thread(target=listen, daemon=True)
+    self._stop_listener.start()
 
   def _start_enrollment(self) -> None:
     with self._enroll_lock:
@@ -1739,8 +1783,9 @@ class VoiceEngine:
       return pcm
     return normalize_utterance_pcm(pcm)
 
-  def _start_turn(self, pcm_bytes: bytes, prepared: VoiceTurnPreview | None = None) -> None:
+  def _start_turn(self, pcm_bytes: bytes, prepared: VoiceTurnPreview | None = None, over_omi: bool = False) -> None:
     target = self._run_turn if prepared is None else partial(self._run_turn, prepared=prepared)
+    target = partial(target, over_omi=True) if over_omi else target
     self._spawn_turn(target, (pcm_bytes,), wait_timeout=0.8)
 
   def _start_preview(self, pcm: bytes) -> VoiceTurnPreview | None:
@@ -1790,7 +1835,7 @@ class VoiceEngine:
 
   def _run_turn(
     self, pcm_bytes: bytes, turn_id: int, turn_cancel: threading.Event,
-    prepared: VoiceTurnPreview | None = None,
+    prepared: VoiceTurnPreview | None = None, over_omi: bool = False,
   ) -> None:
     self._thinking_event.set()
     language = self.language
@@ -1873,6 +1918,9 @@ class VoiceEngine:
           user_text, iter([voice_phrase(language, "voice.taskStopped")]), turn_id, turn_cancel,
           filler_delay=None, record_history=False, language=language,
         )
+        return
+      if over_omi and _asks_for_quiet(language, user_text):
+        _vlog("hushed", text=user_text, known=True)
         return
       if stop:
         _vlog("session_stop", text=user_text)
@@ -2515,7 +2563,9 @@ class VoiceEngine:
     smart_turn_incomplete = False
     prepared: VoiceTurnPreview | None = None
     barge_in_frames = 0
-    over_omi = TalkingOver()
+    over_omi = TalkingOver(latest=True)  # an answer, which lets something run, has to stand alone
+    film_until = 0.0  # talking goes on around Omi, and it is no use listening closer
+    calm = True  # nobody was talking before this
     was_gated = False
     was_active_turn = False
     last_activity = before_speech = opened_at = time.monotonic()
@@ -2545,6 +2595,7 @@ class VoiceEngine:
         now = time.monotonic()
         if self._confirmation_active.is_set():
           self._feed_confirmation(frame)
+          self._hushed_turn = None  # she has stopped to ask, and what was asked before isn't an answer
           pre_roll.clear()
           barge_in_frames = 0
           over_omi.clear()
@@ -2598,6 +2649,9 @@ class VoiceEngine:
         in_tail_guard = (not speaking_now) and (now < self._speech_cooldown_until) and (self.barge_in_rms_threshold > 0.0)
         strict_guard = speaking_now or in_tail_guard
         vad_thresh = self.barge_in_vad_threshold if strict_guard else VAD_THRESHOLD
+        least_rms = self.barge_in_rms_threshold
+        if over_omi.speech and now >= film_until:  # the rest of a word is quieter than how it starts
+          vad_thresh, least_rms = VAD_THRESHOLD, least_rms * VOICE_QUIET_SHARE
         raw_rms = pcm_rms(frame)
         # Use gentle soft preamp ONLY for VAD sensitivity on quiet DMICs; keep raw undistorted
         # PCM in pre_roll/speech_buf and linearly normalize once for STT so loud voices never clip!
@@ -2606,7 +2660,7 @@ class VoiceEngine:
         if self._stop_event.is_set():
           break
         if strict_guard and is_speech and self.barge_in_rms_threshold > 0.0:
-          if raw_rms < self.barge_in_rms_threshold:
+          if raw_rms < least_rms:
             is_speech = False
 
         # While speaking or thinking, keep a continuous rolling pre-roll so soft onsets
@@ -2618,11 +2672,26 @@ class VoiceEngine:
           if len(pre_roll) > (VOICE_KEPT_FRAMES if only_known else barge_in_needed + 8):
             pre_roll.pop(0)
           if only_known:
-            known_frames = self._known_frames(over_omi, over_omi=True) if over_omi.hear(frame, is_speech) and over_omi.speech >= barge_in_needed else 0
+            calm = calm if over_omi.speech else now >= film_until
+            asked = over_omi.hear(frame, is_speech) and over_omi.speech >= barge_in_needed
+            known_frames = self._known_frames(over_omi, over_omi=True) if asked else 0
             barge_in = known_frames > 0
+            if asked and not barge_in and over_omi.speech >= VOICE_CHECK_FRAMES:
+              film_until = now + VOICE_FILM_SECS
             if over_omi.paused and not barge_in:
+              if barge_in_needed <= over_omi.speech < VOICE_STOP_FRAMES:
+                if calm and speaking_now and self.voice_match.knows(bytes(over_omi.voice), leeway=VOICE_STOP_LEEWAY):
+                  self._hushed_turn = self._active_turn_cancel
+                else:
+                  self._hear_stop(b"".join(pre_roll[-(over_omi.frames + 5):]))
               del pre_roll[:-over_omi.pause]  # a film isn't how the next words begin
               over_omi.clear()
+            if self._hushed_turn is not None and not barge_in:
+              if self._hushed_turn is self._active_turn_cancel and not self._hushed_turn.is_set():
+                _vlog("hushed", known=False)
+                self._cancel_active_turn()
+                self.overlay.update(active=True, phase="listening", assistant_text="")
+              self._hushed_turn = None
           else:
             barge_in_frames = barge_in_frames + 1 if is_speech else 0
             barge_in = barge_in_frames >= barge_in_needed
@@ -2707,6 +2776,7 @@ class VoiceEngine:
               continue
             if not known_voice and not self._knows(bytes(voice)):
               last_activity = before_speech
+              film_until = now + VOICE_FILM_SECS
               continue
             self._start_turn(utterance)
             if self.once:
@@ -2755,11 +2825,13 @@ class VoiceEngine:
               self._learn(bytes(voice))
             elif had_enough_speech and not known_voice and not self._knows(bytes(voice)):
               last_activity = before_speech  # a film doesn't keep Omi waiting
+              if len(voice) >= VOICE_CHECK_FRAMES * FRAME_SAMPLES * 2:
+                film_until = now + VOICE_FILM_SECS
               if prepared is not None:
                 prepared.cancel()
                 prepared = None
             elif had_enough_speech:
-              self._start_turn(utterance, prepared)
+              self._start_turn(utterance, prepared, over_omi=known_voice)
               prepared = None
               if self.once:
                 self._wait_once_turn(frames)

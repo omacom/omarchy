@@ -203,6 +203,7 @@ class VoiceMatch:
     self._loading = threading.Lock()
     self._failed = self._closed = False
     self._known: dict = {}
+    self.margin = 0.0  # how much more alike than needed the last voice was
     self.reload()
 
   def reload(self) -> None:
@@ -249,8 +250,8 @@ class VoiceMatch:
       self._failed = True
       return []
 
-  def knows(self, voice: bytes) -> bool:
-    """`voice` is what was said, without the silence in it."""
+  def knows(self, voice: bytes, leeway: float = 0.0) -> bool:
+    """`voice` is what was said, without the silence in it. With leeway, it may be less alike."""
     known = self._known
     speakers = [speaker for speaker in known["speakers"] if speaker["enabled"]]
     print_ = self.describe(voice) if self.on and voice else []
@@ -261,7 +262,8 @@ class VoiceMatch:
     secs = len(voice) / (2 * SAMPLE_RATE)
     needed = LIKENESS[known["sensitivity"]] - LESS_PER_SEC * max(0.0, ENOUGH_SECS - secs)
     needed += min(MOST_FOR_SPEAKERS, MORE_PER_SPEAKER * (len(speakers) - 1))
-    return any(likeness(print_, speaker["templates"]) >= needed for speaker in speakers)
+    self.margin = max(likeness(print_, speaker["templates"]) for speaker in speakers) - needed
+    return self.margin >= -leeway
 
 
 class Enrollment:
