@@ -118,6 +118,19 @@ function pickDrawnSlot(slots) {
   return placeholder
 }
 
+// With every monitor unplugged, Qt substitutes a nameless placeholder screen
+// and Hyprland creates a virtual 1920x1080 FALLBACK output. Building bar
+// surfaces on either keeps periodic widgets like the bar clock repainting on
+// an output that does not exist, waking a runtime-suspended GPU.
+function isRealScreen(screen) {
+  if (!screen || !screen.name || screen.name === "FALLBACK") return false
+  return screen.width > 0 && screen.height > 0
+}
+
+function realScreens(screens) {
+  return (screens || []).filter(isRealScreen)
+}
+
 // A bar surface is built per monitor, so a panel hotkey has several live
 // copies of the same widget to route to, and the panel opens on whichever
 // monitor's copy answers. Candidates are `{ slot, screenName, opened }`.
@@ -757,10 +770,12 @@ if (typeof module !== "undefined") {
     cutoutPending: cutoutPending,
     cutoutTop: cutoutTop,
     isDrawnSlot: isDrawnSlot,
+    isRealScreen: isRealScreen,
     notchFloor: notchFloor,
     parseCutouts: parseCutouts,
     pickDrawnSlot: pickDrawnSlot,
     pickPanelSlot: pickPanelSlot,
+    realScreens: realScreens,
     nearestDropTarget: nearestDropTarget,
     centerDropTarget: centerDropTarget,
     centerDropZone: centerDropZone,
