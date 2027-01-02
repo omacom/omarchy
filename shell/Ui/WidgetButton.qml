@@ -11,6 +11,9 @@ Item {
   // A widget that names its own font keeps it.
   readonly property string iconFontFamily: Style.bar.iconFamily && bar && fontFamily === bar.fontFamily ? Style.bar.iconFamily : fontFamily
   property real fontSize: Style.font.body
+  property bool bold: false
+  property bool italic: false
+  property bool shadow: false
   property color foreground: bar ? bar.barForeground : Commons.Color.foreground
   property color activeColor: bar ? bar.urgent : Commons.Color.urgent
   property bool active: false
@@ -140,6 +143,10 @@ Item {
     color: Util.mix(root.foreground, root.activeColor, activeBlend)
     font.family: root.fontFamily
     font.pixelSize: root.fontSize
+    font.bold: root.bold
+    font.italic: root.italic
+    style: root.shadow ? Text.Raised : Text.Normal
+    styleColor: Qt.rgba(0, 0, 0, 0.5)
     renderType: Text.NativeRendering
     rotation: root.textRotation
     scale: root.pressScale

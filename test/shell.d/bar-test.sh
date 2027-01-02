@@ -416,6 +416,12 @@ assertDeepEqual([0, 1, 2].map(index => bar.slotEdge(3, index, 'center', 'end', '
 assertEqual(bar.slotEdge(1, 0, 'center', 'end', 'start'), 'center', 'a widget alone in the box grows both ways')
 assertDeepEqual([0, 1].map(index => bar.slotEdge(2, index, 'end', '', '')), ['end', 'end'], 'a section without outer edges hands every widget its own')
 
+const startButton = { id: 'omarchy.menu', label: 'start', flush: true }
+const fillsCorner = (...left) => bar.menuFillsCorner(bar.layoutWidgets({ left }))
+assert(fillsCorner(startButton, 'omarchy.window-list'), 'a flush menu button first on the bar fills its corner')
+assert(!fillsCorner('omarchy.window-list', startButton), 'a flush menu button behind another widget leaves the corner alone')
+assert(!fillsCorner({ id: 'omarchy.menu', flush: true }) && !fillsCorner(), 'the corner is left alone without a word to fill it, or a widget')
+
 // Every widget on the bar has a key it keeps wherever it moves, so each bar
 // surface keeps one widget per key and hands it to whichever section shows it.
 const widgetMemo = {}

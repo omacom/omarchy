@@ -907,6 +907,7 @@ Item {
   // hands it to the slot of whichever section shows it (WidgetPool).
   property var widgetMemo: ({})
   readonly property var layoutWidgets: BarModel.layoutWidgets(layoutConfig, widgetMemo)
+  readonly property bool menuFillsCorner: !vertical && BarModel.menuFillsCorner(layoutWidgets)
 
   onBarConfigChanged: applyBarConfig()
 
@@ -2439,7 +2440,7 @@ Item {
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
-          anchors.leftMargin: Style.space(8)
+          anchors.leftMargin: root.menuFillsCorner ? 0 : Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
         }
 

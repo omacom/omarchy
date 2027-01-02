@@ -16,7 +16,15 @@ BarWidget {
 
   readonly property bool themeMark: setting("mark", "") === "theme" && Style.bar.iconFamily !== ""
 
-  implicitWidth: label !== "" ? button.width + word.width + Style.space(4) : button.implicitWidth
+  readonly property bool flush: label !== "" && setting("flush", false) === true && !!bar && bar.menuFillsCorner === true
+  readonly property var labelStyle: String(setting("labelStyle", "")).split(" ")
+  readonly property real markSize: Number(setting("markSize", Style.bar.iconSize))
+  readonly property real flushLead: Style.space(8)
+  readonly property real flushGap: Style.space(5)
+  readonly property real flushTrail: Style.space(14)
+  readonly property real flushRadius: Style.space(10)
+
+  implicitWidth: flush ? word.x + word.width : label !== "" ? button.width + word.width + Style.space(4) : button.implicitWidth
   implicitHeight: button.implicitHeight
 
   function press(button) {
@@ -28,7 +36,9 @@ BarWidget {
 
   BarChip {
     anchors.fill: parent
-    anchors.margins: Style.space(2)
+    anchors.margins: root.flush ? 0 : Style.space(2)
+    anchors.leftMargin: root.flush ? -root.flushRadius : Style.space(2)
+    radius: root.flush ? root.flushRadius : restingRadius
     visible: root.label !== ""
     ink: button.foreground
     fill: Commons.Color.ownFill("bar.menu-background") ? "menu-background" : "item-background"
@@ -37,12 +47,12 @@ BarWidget {
 
   BarIconButton {
     id: button
-    width: root.label !== "" ? implicitWidth : parent.width
+    width: root.flush ? root.markSize + root.flushLead * 2 : root.label !== "" ? implicitWidth : parent.width
     height: parent.height
     bar: root.bar
     text: "\ue900"
     fontFamily: root.themeMark ? Style.bar.iconFamily : "omarchy"
-    visualIconSize: root.themeMark ? Number(root.setting("markSize", Style.bar.iconSize)) : Style.bar.iconSize
+    visualIconSize: root.markSize
     slotSize: Style.bar.iconSlot + visualIconSize - Style.bar.iconSize
     onPressed: function(button) { root.press(button) }
   }
@@ -50,11 +60,15 @@ BarWidget {
   WidgetButton {
     id: word
     anchors.left: button.right
-    anchors.leftMargin: -Style.space(4)
+    anchors.leftMargin: root.flush ? root.flushGap - root.flushLead - root.flushTrail : -Style.space(4)
     height: parent.height
     bar: root.bar
     text: root.label
-    fixedWidth: Math.ceil(labelWidth + Style.space(10))
+    fontSize: Number(root.setting("labelSize", Style.font.body))
+    bold: root.labelStyle.includes("bold")
+    italic: root.labelStyle.includes("italic")
+    shadow: root.labelStyle.includes("shadow")
+    fixedWidth: Math.ceil(labelWidth + (root.flush ? root.flushTrail * 2 : Style.space(10)))
     onPressed: function(button) { root.press(button) }
   }
 }
