@@ -368,63 +368,69 @@ func TestIMAPHardening(t *testing.T) {
 	}
 	tlsCfg := &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{certDER}, PrivateKey: key}}}
 
-	// 1. STARTTLS happy path: upgrades connection and authenticates only over TLS.
-	t.Run("starttls_upgrade", func(t *testing.T) {
+	serve := func(t *testing.T, handle func(net.Conn)) *imap {
+		t.Helper()
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer ln.Close()
-		var loginOverTLS atomic.Bool
+		t.Cleanup(func() { ln.Close() })
 		go func() {
 			for {
 				conn, err := ln.Accept()
 				if err != nil {
 					return
 				}
-				go func(c net.Conn) {
-					defer c.Close()
-					fmt.Fprint(c, "* OK ready\r\n")
-					r := bufio.NewReader(c)
-					for {
-						line, err := r.ReadString('\n')
-						if err != nil {
-							return
-						}
-						tag, cmd, ok := strings.Cut(strings.TrimRight(line, "\r\n"), " ")
-						if !ok {
-							return // initial implicit-TLS probe
-						}
-						switch strings.ToUpper(cmd) {
-						case "CAPABILITY":
-							fmt.Fprintf(c, "* CAPABILITY IMAP4rev1 STARTTLS\r\n%s OK done\r\n", tag)
-						case "STARTTLS":
-							fmt.Fprintf(c, "%s OK begin TLS\r\n", tag)
-							tc := tls.Server(c, tlsCfg)
-							if err := tc.Handshake(); err != nil {
-								return
-							}
-							c = tc
-							r = bufio.NewReader(tc)
-						default:
-							if strings.HasPrefix(strings.ToUpper(cmd), "LOGIN ") {
-								if _, isTLS := c.(*tls.Conn); isTLS {
-									loginOverTLS.Store(true)
-								}
-								fmt.Fprintf(c, "%s OK logged in\r\n", tag)
-							} else {
-								fmt.Fprintf(c, "%s OK\r\n", tag)
-								if strings.EqualFold(cmd, "LOGOUT") {
-									return
-								}
-							}
-						}
-					}
-				}(conn)
+				go func() {
+					defer conn.Close()
+					fmt.Fprint(conn, "* OK ready\r\n")
+					handle(conn)
+				}()
 			}
 		}()
+		return &imap{host: "127.0.0.1", port: ln.Addr().(*net.TCPAddr).Port, user: "ida@example.com", password: "secret"}
+	}
 
-		client := &imap{host: "127.0.0.1", port: ln.Addr().(*net.TCPAddr).Port, user: "ida@example.com", password: "secret"}
+	// 1. STARTTLS happy path: upgrades connection and authenticates only over TLS.
+	t.Run("starttls_upgrade", func(t *testing.T) {
+		var loginOverTLS atomic.Bool
+		client := serve(t, func(c net.Conn) {
+			r := bufio.NewReader(c)
+			for {
+				line, err := r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				tag, cmd, ok := strings.Cut(strings.TrimRight(line, "\r\n"), " ")
+				if !ok {
+					return // initial implicit-TLS probe
+				}
+				switch strings.ToUpper(cmd) {
+				case "CAPABILITY":
+					fmt.Fprintf(c, "* CAPABILITY IMAP4rev1 STARTTLS\r\n%s OK done\r\n", tag)
+				case "STARTTLS":
+					fmt.Fprintf(c, "%s OK begin TLS\r\n", tag)
+					tc := tls.Server(c, tlsCfg)
+					if err := tc.Handshake(); err != nil {
+						return
+					}
+					c = tc
+					r = bufio.NewReader(tc)
+				default:
+					if strings.HasPrefix(strings.ToUpper(cmd), "LOGIN ") {
+						if _, isTLS := c.(*tls.Conn); isTLS {
+							loginOverTLS.Store(true)
+						}
+						fmt.Fprintf(c, "%s OK logged in\r\n", tag)
+					} else {
+						fmt.Fprintf(c, "%s OK\r\n", tag)
+						if strings.EqualFold(cmd, "LOGOUT") {
+							return
+						}
+					}
+				}
+			}
+		})
 		s, err := client.enter()
 		if err != nil {
 			t.Fatalf("STARTTLS enter failed: %v", err)
@@ -437,48 +443,31 @@ func TestIMAPHardening(t *testing.T) {
 
 	// 2. STARTTLS buffered plaintext injection must be rejected before handshake/LOGIN.
 	t.Run("starttls_plaintext_injection", func(t *testing.T) {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer ln.Close()
 		var sawLogin atomic.Bool
-		go func() {
+		client := serve(t, func(c net.Conn) {
+			r := bufio.NewReader(c)
 			for {
-				conn, err := ln.Accept()
+				line, err := r.ReadString('\n')
 				if err != nil {
 					return
 				}
-				go func(c net.Conn) {
-					defer c.Close()
-					fmt.Fprint(c, "* OK ready\r\n")
-					r := bufio.NewReader(c)
-					for {
-						line, err := r.ReadString('\n')
-						if err != nil {
-							return
-						}
-						tag, cmd, ok := strings.Cut(strings.TrimRight(line, "\r\n"), " ")
-						if !ok {
-							return
-						}
-						switch strings.ToUpper(cmd) {
-						case "CAPABILITY":
-							fmt.Fprintf(c, "* CAPABILITY IMAP4rev1 STARTTLS\r\n%s OK done\r\n", tag)
-						case "STARTTLS":
-							fmt.Fprintf(c, "%s OK begin TLS\r\n* OK injected\r\n", tag)
-						default:
-							if strings.HasPrefix(strings.ToUpper(cmd), "LOGIN ") {
-								sawLogin.Store(true)
-							}
-							return
-						}
+				tag, cmd, ok := strings.Cut(strings.TrimRight(line, "\r\n"), " ")
+				if !ok {
+					return
+				}
+				switch strings.ToUpper(cmd) {
+				case "CAPABILITY":
+					fmt.Fprintf(c, "* CAPABILITY IMAP4rev1 STARTTLS\r\n%s OK done\r\n", tag)
+				case "STARTTLS":
+					fmt.Fprintf(c, "%s OK begin TLS\r\n* OK injected\r\n", tag)
+				default:
+					if strings.HasPrefix(strings.ToUpper(cmd), "LOGIN ") {
+						sawLogin.Store(true)
 					}
-				}(conn)
+					return
+				}
 			}
-		}()
-
-		client := &imap{host: "127.0.0.1", port: ln.Addr().(*net.TCPAddr).Port, user: "ida@example.com", password: "secret"}
+		})
 		s, err := client.enter()
 		if err == nil {
 			s.Close()
@@ -494,36 +483,20 @@ func TestIMAPHardening(t *testing.T) {
 
 	// 3. Rejects NUL byte in credentials before sending LOGIN.
 	t.Run("credentials_nul_rejected", func(t *testing.T) {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer ln.Close()
 		var sawLogin atomic.Bool
-		go func() {
-			for {
-				conn, err := ln.Accept()
-				if err != nil {
+		client := serve(t, func(c net.Conn) {
+			for lines := bufio.NewScanner(c); lines.Scan(); {
+				tag, cmd, ok := strings.Cut(lines.Text(), " ")
+				if !ok {
 					return
 				}
-				go func(c net.Conn) {
-					defer c.Close()
-					fmt.Fprint(c, "* OK ready\r\n")
-					for lines := bufio.NewScanner(c); lines.Scan(); {
-						tag, cmd, ok := strings.Cut(lines.Text(), " ")
-						if !ok {
-							return
-						}
-						if strings.HasPrefix(strings.ToUpper(cmd), "LOGIN ") {
-							sawLogin.Store(true)
-						}
-						fmt.Fprintf(c, "%s OK\r\n", tag)
-					}
-				}(conn)
+				if strings.HasPrefix(strings.ToUpper(cmd), "LOGIN ") {
+					sawLogin.Store(true)
+				}
+				fmt.Fprintf(c, "%s OK\r\n", tag)
 			}
-		}()
-
-		client := &imap{host: "127.0.0.1", port: ln.Addr().(*net.TCPAddr).Port, user: "ida@example.com", password: "sec\x00ret"}
+		})
+		client.password = "sec\x00ret"
 		if s, err := client.enter(); err == nil {
 			s.Close()
 			t.Fatal("expected NUL password to fail")
