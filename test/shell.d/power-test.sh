@@ -109,33 +109,48 @@ assert(!power.isLowS0ix({ sleep_mode: 'deep', sleep_s0ix: '0%' }), 'power ignore
 
 assertDeepEqual(
   power.moveFocus('profile', 1, 0, -1, true, false, 3),
-  { focusRow: 'limit', profileIndex: 1 },
+  { focusRow: 'limit', profileIndex: 1, chargeTypeIndex: 0 },
   'power moves keyboard focus up from profile row to charge limit toggle'
 )
 assertDeepEqual(
   power.moveFocus('profile', 1, 0, -1, true, true, 3),
-  { focusRow: 'topup', profileIndex: 1 },
+  { focusRow: 'topup', profileIndex: 1, chargeTypeIndex: 0 },
   'power moves keyboard focus up from profile row to top-up button when visible'
 )
 assertDeepEqual(
   power.moveFocus('topup', 1, 0, -1, true, true, 3),
-  { focusRow: 'limit', profileIndex: 1 },
+  { focusRow: 'limit', profileIndex: 1, chargeTypeIndex: 0 },
   'power moves keyboard focus up from top-up button to charge limit toggle'
 )
 assertDeepEqual(
   power.moveFocus('limit', 1, 0, 1, true, true, 3),
-  { focusRow: 'topup', profileIndex: 1 },
+  { focusRow: 'topup', profileIndex: 1, chargeTypeIndex: 0 },
   'power moves keyboard focus down from charge limit toggle to top-up button'
 )
 assertDeepEqual(
   power.moveFocus('limit', 1, 1, 0, true, false, 3),
-  { focusRow: 'limit', profileIndex: 1 },
+  { focusRow: 'limit', profileIndex: 1, chargeTypeIndex: 0 },
   'power leaves profile index untouched on sideways key while on charge limit toggle'
 )
 assertDeepEqual(
   power.moveFocus('profile', 0, 0, 1, false, false, 3),
-  { focusRow: 'profile', profileIndex: 1 },
+  { focusRow: 'profile', profileIndex: 1, chargeTypeIndex: 0 },
   'power keeps profile-row vertical movement when charge limit is unsupported'
+)
+assertDeepEqual(
+  power.moveFocus('profile', 1, 0, -1, true, false, 3, true, 0, 3),
+  { focusRow: 'chargeType', profileIndex: 1, chargeTypeIndex: 0 },
+  'power moves keyboard focus up from profile row to charge mode row when supported'
+)
+assertDeepEqual(
+  power.moveFocus('chargeType', 1, 1, 0, true, false, 3, true, 0, 3),
+  { focusRow: 'chargeType', profileIndex: 1, chargeTypeIndex: 1 },
+  'power moves keyboard focus sideways across charge mode buttons'
+)
+assertDeepEqual(
+  power.moveFocus('chargeType', 1, 0, -1, true, false, 3, true, 1, 3),
+  { focusRow: 'limit', profileIndex: 1, chargeTypeIndex: 1 },
+  'power moves keyboard focus up from charge mode row to charge limit toggle'
 )
 const hour = 3600
 const now = 500 * hour + 120
@@ -151,5 +166,24 @@ assertDeepEqual(chart.columns.slice(21).map(c => [c.level, c.measured]), [[70, f
 assertEqual(chart.screen, 1920, 'power totals screen-on time within the window')
 assertEqual(chart.columns[23].change, 10, 'power reports the change against the hour before')
 assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
+
+assertDeepEqual(
+  power.parseChargeTypes({ charge_type_state: 'ok', charge_type: 'Long_Life', charge_types: 'Standard Fast Long_Life' }),
+  { supported: true, conflict: false, active: 'Long_Life', modes: ['Standard', 'Fast', 'Long_Life'] },
+  'power parses supported battery charge types'
+)
+assertDeepEqual(
+  power.parseChargeTypes({ charge_type_state: 'conflict', charge_types: 'Standard Fast Long_Life' }),
+  { supported: true, conflict: true, active: '', modes: ['Standard', 'Fast', 'Long_Life'] },
+  'power flags conflicting battery charge types with no active mode'
+)
+assertDeepEqual(
+  power.parseChargeTypes({ charge_type_state: 'ok', charge_type: 'Standard', charge_types: 'Standard' }),
+  { supported: false, conflict: false, active: 'Standard', modes: ['Standard'] },
+  'power hides charge mode picker when only one mode exists'
+)
+assertEqual(power.chargeTypeLabel('Standard'), 'Standard', 'power labels Standard charge mode')
+assertEqual(power.chargeTypeLabel('Fast'), 'Fast', 'power labels Fast charge mode')
+assertEqual(power.chargeTypeLabel('Long_Life'), 'Long life', 'power labels Long_Life charge mode')
 
 JS

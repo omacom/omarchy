@@ -292,6 +292,36 @@ if [[ $shell_output == "true" ]]; then
     [[ -n $upower_threshold_start ]] && printf 'limit_start\t%s\n' "$upower_threshold_start"
   fi
 
+  # Battery charge mode (sysfs charge_types, e.g. Standard / Fast / Long_Life).
+  # On Lenovo IdeaPad/Yoga (ideapad_acpi), enabling both rapid charge and
+  # conservation mode in firmware causes reads of charge_types to fail with
+  # EINVAL and spam the kernel log on every UPower poll.
+  charge_types_file="$battery_path/charge_types"
+  if [[ -e $charge_types_file ]]; then
+    if charge_types_raw=$(cat "$charge_types_file" 2>/dev/null); then
+      charge_type_active=""
+      charge_types_list=()
+      for token in $charge_types_raw; do
+        if [[ $token == \[*\] ]]; then
+          mode=${token#[}
+          mode=${mode%]}
+          charge_type_active=$mode
+          charge_types_list+=("$mode")
+        elif [[ -n $token ]]; then
+          charge_types_list+=("$token")
+        fi
+      done
+      if (( ${#charge_types_list[@]} > 0 )); then
+        printf 'charge_type_state\tok\n'
+        [[ -n $charge_type_active ]] && printf 'charge_type\t%s\n' "$charge_type_active"
+        printf 'charge_types\t%s\n' "${charge_types_list[*]}"
+      fi
+    elif [[ -r $charge_types_file ]]; then
+      printf 'charge_type_state\tconflict\n'
+      printf 'charge_types\tStandard Fast Long_Life\n'
+    fi
+  fi
+
   # Last sleep drain telemetry written by /usr/lib/systemd/system-sleep/omarchy-sleep-stats.
   # Prefer /run/omarchy/last-sleep when it is a qualifying battery sleep (>= 5m);
   # otherwise fall back to the most recent qualifying battery sleep within 7 days

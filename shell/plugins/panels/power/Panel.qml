@@ -17,9 +17,12 @@ Panel {
   property var profiles: []
   property string activeProfile: ""
   property int profileIndex: 0
+  property int chargeTypeIndex: 0
   property string activeChargeLimit: ""
+  property string activeChargeType: ""
   property string focusRow: "profile"
   property string chargeLimitError: ""
+  property string chargeTypeError: ""
   property bool cursorActive: false
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
@@ -38,6 +41,9 @@ Panel {
   readonly property string chargeLimitLabel: Model.chargeLimitLabel(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
   readonly property bool showTopUpButton: root.chargeLimitSupported && root.chargeLimitEnabled
   readonly property bool toppingUpOnce: root.chargeLimitSupported && root.activeChargeLimit === "once"
+  readonly property var chargeTypeInfo: Model.parseChargeTypes(root.batteryInfo)
+  readonly property bool chargeTypeSupported: root.chargeTypeInfo.supported
+  readonly property bool chargeTypeConflict: root.chargeTypeInfo.conflict
   readonly property string sleepShort: Model.formatSleepShort(root.batteryInfo, Commons.I18n.formatNumber)
   readonly property string sleepTooltip: Model.formatSleepTooltip(root.batteryInfo, Commons.I18n.formatNumber)
   readonly property string standbyRemaining: Model.formatStandbyRemaining(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
@@ -60,10 +66,14 @@ Panel {
       dy,
       chargeLimitSupported,
       showTopUpButton,
-      profiles.length
+      profiles.length,
+      chargeTypeSupported,
+      chargeTypeIndex,
+      chargeTypeInfo.modes.length
     )
     focusRow = next.focusRow
     profileIndex = next.profileIndex
+    chargeTypeIndex = next.chargeTypeIndex
   }
 
   function activateCursor() {
@@ -73,6 +83,13 @@ Panel {
     }
     if (focusRow === "topup" && showTopUpButton) {
       toggleTopUpOnce()
+      return
+    }
+    if (focusRow === "chargeType" && chargeTypeSupported) {
+      var modes = chargeTypeInfo.modes
+      if (chargeTypeIndex >= 0 && chargeTypeIndex < modes.length) {
+        setChargeType(modes[chargeTypeIndex])
+      }
       return
     }
     if (profileIndex < 0 || profileIndex >= profiles.length) return
@@ -255,10 +272,22 @@ Panel {
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
     }
-    if (next.limit_supported !== "1" && focusRow !== "profile") {
+    if (!chargeTypeProc.running) {
+      activeChargeType = Model.parseChargeTypes(next).active
+    }
+    if (next.limit_supported !== "1" && (focusRow === "limit" || focusRow === "topup")) {
       focusRow = "profile"
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
       focusRow = "limit"
+    }
+    if (!chargeTypeSupported && focusRow === "chargeType") {
+      focusRow = "profile"
+    }
+    if (!cursorActive) {
+      var ctIdx = chargeTypeInfo.modes.indexOf(activeChargeType)
+      chargeTypeIndex = ctIdx >= 0 ? ctIdx : 0
+    } else {
+      chargeTypeIndex = Model.clampIndex(chargeTypeIndex, chargeTypeInfo.modes.length)
     }
   }
 
@@ -295,6 +324,14 @@ Panel {
     if (mode === "off" && focusRow === "topup") focusRow = "limit"
     limitProc.command = ["omarchy-battery-limit", mode]
     limitProc.running = true
+  }
+
+  function setChargeType(mode) {
+    if (!mode || chargeTypeProc.running || !chargeTypeSupported) return
+    chargeTypeError = ""
+    activeChargeType = mode
+    chargeTypeProc.command = ["omarchy-battery-charge-mode", "set", mode]
+    chargeTypeProc.running = true
   }
 
   function toggleChargeLimit() {
@@ -334,9 +371,12 @@ Panel {
       if (batteryService && batteryService.activePowerProfile)
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
+      chargeTypeError = ""
       refresh()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
+      var ctIdx = chargeTypeInfo.modes.indexOf(activeChargeType)
+      chargeTypeIndex = ctIdx >= 0 ? ctIdx : 0
       focusRow = "profile"
       cursorActive = false
     }
@@ -411,6 +451,18 @@ Panel {
         root.chargeLimitError = Commons.I18n.t("power.chargeLimitFailed")
       } else {
         root.chargeLimitError = ""
+      }
+      root.refreshBatteryInfo()
+    }
+  }
+
+  Process {
+    id: chargeTypeProc
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        root.chargeTypeError = Commons.I18n.t("power.chargeModeFailed")
+      } else {
+        root.chargeTypeError = ""
       }
       root.refreshBatteryInfo()
     }
@@ -972,6 +1024,98 @@ Panel {
           Text {
             visible: root.chargeLimitError !== ""
             text: root.chargeLimitError
+            textFormat: Text.PlainText
+            color: Commons.Color.urgent
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideRight
+            width: parent.width
+          }
+        }
+
+        // ---------- Charge mode (sysfs charge_types) ----------
+        PanelSeparator {
+          visible: root.chargeTypeSupported
+          foreground: root.bar.foreground
+        }
+
+        Column {
+          visible: root.chargeTypeSupported
+          width: parent.width
+          spacing: Style.space(10)
+
+          PanelSectionHeader {
+            text: Commons.I18n.t("power.chargeMode")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          Row {
+            visible: root.chargeTypeConflict
+            width: parent.width
+            spacing: Style.space(6)
+
+            Text {
+              id: chargeTypeWarnIcon
+              text: "󰀦"
+              textFormat: Text.PlainText
+              color: Commons.Color.warning
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+              text: Commons.I18n.t("power.chargeModeConflict")
+              textFormat: Text.PlainText
+              color: Commons.Color.warning
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+              width: parent.width - chargeTypeWarnIcon.implicitWidth - parent.spacing
+              anchors.verticalCenter: parent.verticalCenter
+            }
+          }
+
+          Row {
+            id: chargeTypeRow
+            width: parent.width
+            spacing: Style.space(6)
+
+            readonly property real cellWidth: root.chargeTypeInfo.modes.length > 0
+              ? (width - spacing * (root.chargeTypeInfo.modes.length - 1)) / root.chargeTypeInfo.modes.length
+              : 0
+
+            Repeater {
+              model: root.chargeTypeInfo.modes
+              Button {
+                required property var modelData
+                required property int index
+                width: chargeTypeRow.cellWidth
+                text: Model.chargeTypeLabel(modelData, Commons.I18n.t)
+                fontSize: Style.font.bodySmall
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                horizontalPadding: Style.spacing.controlPaddingX
+                verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
+                bordered: true
+                active: !root.chargeTypeConflict && root.activeChargeType === modelData
+                hasCursor: root.cursorActive && root.focusRow === "chargeType" && root.chargeTypeIndex === index
+                onClicked: root.setChargeType(modelData)
+                onHovered: function(h) {
+                  if (h) {
+                    root.cursorActive = true
+                    root.focusRow = "chargeType"
+                    root.chargeTypeIndex = index
+                  }
+                }
+              }
+            }
+          }
+
+          Text {
+            visible: root.chargeTypeError !== ""
+            text: root.chargeTypeError
             textFormat: Text.PlainText
             color: Commons.Color.urgent
             font.family: root.bar.fontFamily

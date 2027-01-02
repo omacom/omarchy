@@ -1,0 +1,149 @@
+#!/bin/bash
+
+# omarchy:summary=Read or switch the battery charge mode (Standard, Fast, Long_Life)
+# omarchy:subcommand=status [--shell] — Show the current battery charge mode
+# omarchy:subcommand=set <mode> — Switch the battery charge mode
+
+set -euo pipefail
+
+power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
+
+usage() {
+  echo "Usage: omarchy-battery-charge-mode [status [--shell]|set <mode>]" >&2
+  exit 2
+}
+
+action="${1:-status}"
+shell_output=false
+target_mode=""
+
+case "$action" in
+  status)
+    if [[ ${2:-} == "--shell" ]]; then
+      shell_output=true
+      (( $# <= 2 )) || usage
+    elif (( $# > 1 )); then
+      usage
+    fi
+    ;;
+  set)
+    (( $# == 2 )) || usage
+    target_mode="$2"
+    if [[ ! $target_mode =~ ^[A-Za-z0-9_-]+$ ]]; then
+      echo "Invalid charge mode: $target_mode" >&2
+      exit 2
+    fi
+    ;;
+  *)
+    usage
+    ;;
+esac
+
+find_charge_types_file() {
+  local supply
+  for supply in "$power_supply_path"/*; do
+    [[ -r $supply/type && $(<"$supply/type") == "Battery" ]] || continue
+    if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
+      continue
+    fi
+    if [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]]; then
+      continue
+    fi
+    if [[ -e $supply/charge_types ]]; then
+      printf '%s\n' "$supply/charge_types"
+      return 0
+    fi
+  done
+  return 1
+}
+
+notify_shell() {
+  omarchy-shell -q battery refreshChargeLimit >/dev/null 2>&1 || true
+}
+
+write_charge_mode() {
+  local mode=$1
+  if [[ -w $charge_types_file ]]; then
+    printf '%s\n' "$mode" >"$charge_types_file"
+  else
+    printf '%s\n' "$mode" | OMARCHY_SUDO_REASON="$(omarchy-i18n battery.chargeModeReason)" omarchy-sudo-prompt /usr/bin/tee "$charge_types_file" >/dev/null
+  fi
+}
+
+charge_types_file=$(find_charge_types_file || true)
+
+case "$action" in
+  status)
+    if [[ -z $charge_types_file ]]; then
+      if [[ $shell_output == "true" ]]; then
+        printf 'state\tunsupported\n'
+      else
+        printf 'unsupported\n'
+      fi
+      exit 0
+    fi
+
+    if raw=$(cat "$charge_types_file" 2>/dev/null); then
+      active=""
+      modes=()
+      for token in $raw; do
+        if [[ $token == \[*\] ]]; then
+          mode=${token#[}
+          mode=${mode%]}
+          active=$mode
+          modes+=("$mode")
+        elif [[ -n $token ]]; then
+          modes+=("$token")
+        fi
+      done
+      if [[ $shell_output == "true" ]]; then
+        printf 'state\tok\n'
+        [[ -n $active ]] && printf 'active\t%s\n' "$active"
+        (( ${#modes[@]} > 0 )) && printf 'modes\t%s\n' "${modes[*]}"
+      else
+        printf '%s\n' "${active:-unknown}"
+      fi
+    else
+      if [[ $shell_output == "true" ]]; then
+        printf 'state\tconflict\n'
+        printf 'modes\tStandard Fast Long_Life\n'
+      else
+        printf 'conflict\n'
+      fi
+    fi
+    ;;
+  set)
+    if [[ -z $charge_types_file ]]; then
+      echo "Battery charge mode is not supported on this machine." >&2
+      exit 1
+    fi
+
+    # On laptops where UPower uses Long_Life without a numeric threshold file
+    # (e.g. IdeaPads), sync UPower's ChargeThresholdEnabled state so switching
+    # away from Long_Life (such as to Fast) does not leave the charge limit
+    # enabled or restored on boot. Restore the previous policy if the write is
+    # cancelled or fails.
+    battery_dir=${charge_types_file%/*}
+    prev_limit=""
+    if [[ ! -e $battery_dir/charge_control_end_threshold && $target_mode != "Long_Life" ]]; then
+      prev_limit=$(omarchy-battery-limit status 2>/dev/null || true)
+      if [[ $prev_limit == "on" || $prev_limit == "once" ]]; then
+        omarchy-battery-limit off >/dev/null 2>&1 || true
+      fi
+    fi
+
+    rc=0
+    write_charge_mode "$target_mode" || rc=$?
+    if (( rc != 0 )); then
+      if [[ $prev_limit == "on" || $prev_limit == "once" ]]; then
+        omarchy-battery-limit "$prev_limit" >/dev/null 2>&1 || true
+      fi
+      exit "$rc"
+    fi
+
+    if [[ ! -e $battery_dir/charge_control_end_threshold && $target_mode == "Long_Life" ]]; then
+      omarchy-battery-limit on >/dev/null 2>&1 || true
+    fi
+    notify_shell
+    ;;
+esac
