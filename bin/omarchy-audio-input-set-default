@@ -12,17 +12,27 @@ if [[ -z $node_id || -z $source_name ]]; then
   exit 1
 fi
 
+# A monitor is listed as a source but shares its sink's PipeWire id.
+# Match the name and object.id together before wpctl can switch the output.
+if ! LC_ALL=C pactl -f json list sources 2>/dev/null | jq -e --arg id "$node_id" --arg name "$source_name" '
+  any(.[]; .name == $name and .properties["object.id"] == $id and .properties["device.class"] != "monitor")
+' >/dev/null; then
+  echo "omarchy-audio-input-set-default: node $node_id is not an audio source named $source_name" >&2
+  exit 1
+fi
+
 wpctl set-default "$node_id" 2>/dev/null || true
 pactl set-default-source "$source_name" 2>/dev/null || true
 
 # A filter's own capture (the input half of a filter chain, loopback or echo
-# canceller, which PipeWire joins to its output by node.link-group) is the
-# processing, not an app: moving it would feed the filter from the new input, or
-# from its own output. pactl translates the listing, so it is read in the C
-# locale.
+# canceller, which PipeWire joins to its output by node.link-group) or a pinned
+# capture marked node.dont-move is not an app stream: moving it would feed the
+# filter from the new input, or from its own output. pactl translates the
+# listing, so it is read in the C locale.
 LC_ALL=C pactl list source-outputs 2>/dev/null | awk '
   /^Source Output #/ { if (id != "" && !filter) print id; id = substr($3, 2); filter = 0 }
   /^[[:space:]]*node\.link-group = / { filter = 1 }
+  /^[[:space:]]*node\.dont-move = "true"[[:space:]]*$/ { filter = 1 }
   END { if (id != "" && !filter) print id }' | while read -r output; do
   [[ -n $output ]] && pactl move-source-output "$output" "$source_name" 2>/dev/null || true
 done

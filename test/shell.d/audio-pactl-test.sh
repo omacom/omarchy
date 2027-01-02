@@ -96,6 +96,15 @@ OUT
   "list sinks short")
     printf '1\talsa_output.speakers\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n'
     ;;
+  "-f json list sources")
+    cat <<'OUT'
+[
+  {"name":"virtual_mic","index":117,"properties":{"object.id":"113","device.class":"filter"}},
+  {"name":"alsa_input.pci-0000_00_1f.3.analog-stereo","properties":{"object.id":"43"}},
+  {"name":"alsa_output.speakers.monitor","index":122,"properties":{"object.id":"99","device.class":"monitor"}}
+]
+OUT
+    ;;
   "list sources") cat "$SOURCES" ;;
   "list sinks") cat "$SINKS" ;;
   "list source-outputs") cat "$OUTPUTS" ;;
@@ -288,7 +297,8 @@ moved() {
 }
 
 # A filter chain's capture half (joined to its source by node.link-group)
-# records its device all the time. Choosing an input moves apps, never it.
+# and any pinned capture marked node.dont-move = "true" stay in place; only
+# movable app recordings follow the newly chosen input.
 cat >"$OUTPUTS" <<'OUT'
 Source Output #67
 	Driver: PipeWire
@@ -297,23 +307,49 @@ Source Output #67
 		node.group = "filter-chain-100-18"
 		node.link-group = "filter-chain-100-18"
 		media.name = "Microphone filter"
+Source Output #68
+	Driver: PipeWire
+	Properties:
+		node.name = "pinned_capture.mic"
+		node.dont-move = "true"
+		media.name = "Pinned capture"
 Source Output #90
 	Driver: PipeWire
 	Properties:
 		application.name = "Firefox"
 		node.name = "Firefox"
+		node.dont-move = "false"
 Source Output #91
 	Properties:
 		node.name = "native-recorder"
 		media.name = "node.link-group = in a title"
+Source Output #92
+	Properties:
+		node.name = "title-recorder"
+		media.name = "node.dont-move = \"true\""
 OUT
 : >"$CALLS"
 LC_ALL=en_US.UTF-8 omarchy-audio-input-set-default 113 virtual_mic
+grep -qx 'C pactl -f json list sources' "$CALLS" || fail 'input set-default validates the source in the C locale' "$(calls)"
 grep -qx 'wpctl set-default 113' "$CALLS" || fail 'input set-default selects the node' "$(calls)"
 grep -q ' pactl set-default-source virtual_mic$' "$CALLS" || fail 'input set-default names the default source' "$(calls)"
 grep -qx 'C pactl list source-outputs' "$CALLS" || fail 'input set-default reads the recordings in the C locale' "$(calls)"
-[[ $(moved) == "90 91 " ]] || fail 'input set-default moves apps but not a filter'"'"'s own capture' "$(moved)"
-pass 'input set-default moves apps but not a filter'"'"'s own capture'
+[[ $(moved) == "90 91 92 " ]] || fail 'input set-default moves apps but skips linked filters and dont-move streams' "$(moved)"
+pass 'input set-default moves apps but skips linked filters and dont-move streams'
+
+# A sink id can arrive with its own name, its monitor or a real mic's name.
+for name in alsa_output.speakers virtual_mic alsa_output.speakers.monitor; do
+  : >"$CALLS"
+  if omarchy-audio-input-set-default 99 "$name" 2>"$work/err"; then
+    fail "input set-default refuses sink id 99 with $name" "$(calls)"
+  fi
+  grep -qF "node 99 is not an audio source named $name" "$work/err" ||
+    fail 'input set-default reports why a non-source was refused' "$(cat "$work/err")"
+  if grep -qE '^(wpctl set-default|.*pactl (set-default-source|move-source-output))' "$CALLS"; then
+    fail 'input set-default touches neither defaults nor streams for a non-source' "$(calls)"
+  fi
+done
+pass 'input set-default refuses non-sources before changing defaults'
 
 # Without filters every recording moves, as before, whatever its properties.
 cat >"$OUTPUTS" <<'OUT'
