@@ -130,12 +130,29 @@ if [[ $installing == "true" ]] && ! agent_install; then
   exit 1
 fi
 
-mkdir -p "$(dirname "$agent_file")"
-printf '%s\n' "$agent" >"$agent_file"
-if [[ $agent == "local" && -n ${2:-} ]]; then
-  printf '%s\n' "$2" >"$local_model_file"
-elif [[ $agent == "local" ]]; then
-  rm -f "$local_model_file"
+save_local_model() {
+  if [[ -n $1 ]]; then
+    printf '%s\n' "$1" >"$local_model_file"
+  else
+    rm -f "$local_model_file"
+  fi
+}
+
+mkdir -p "$(dirname "$agent_file")" || exit 1
+# Set the pin before making local the default. Keep the old pin in case
+# the agent file itself cannot be written.
+if [[ $agent == "local" ]]; then
+  previous_model=""
+  if [[ -f $local_model_file ]]; then
+    previous_model=$(<"$local_model_file") || exit 1
+  fi
+  save_local_model "${2:-}" || exit 1
+fi
+if ! printf '%s\n' "$agent" >"$agent_file"; then
+  if [[ $agent == "local" ]]; then
+    save_local_model "$previous_model" || echo "Could not restore the previous local model" >&2
+  fi
+  exit 1
 fi
 
 # An installed harness gets a launcher of its own beside Agent, as signing in

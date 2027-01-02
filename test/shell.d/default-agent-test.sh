@@ -339,6 +339,30 @@ OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --select codex
 [[ $(omarchy-default-agent) == "codex" && ! -s $agent_open_log ]] || fail "--select makes an agent the default without opening it"
 pass "--select makes an installed agent the default without opening it"
 
+blocked_home="$test_tmp/blocked-home"
+mkdir -p "$blocked_home/.config/omarchy/defaults/agent"
+if HOME="$blocked_home" OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent claude 2>/dev/null; then
+  fail "an unsaved agent selection must fail"
+fi
+[[ ! -s $agent_open_log ]] || fail "an unsaved selection must not open the previous agent"
+pass "a failed default write stops the agent launch"
+
+blocked_model="$blocked_home/.config/omarchy/defaults/local-model"
+echo small >"$blocked_model"
+if HOME="$blocked_home" omarchy-default-agent --select local big 2>/dev/null; then
+  fail "selecting a local model must fail when the default cannot be written"
+fi
+[[ $(<"$blocked_model") == "small" ]] || fail "a failed default write restores the previous pin"
+
+model_file="${agent_file%/*}/local-model"
+mkdir "$model_file"
+if omarchy-default-agent --select local big 2>/dev/null; then fail "a failed model pin must fail selection"; fi
+[[ $(omarchy-default-agent) == "codex" ]] || fail "a failed model pin keeps the previous agent"
+if omarchy-default-agent --select local 2>/dev/null; then fail "a failed pin removal must fail selection"; fi
+[[ $(omarchy-default-agent) == "codex" ]] || fail "a failed pin removal keeps the previous agent"
+rmdir "$model_file"
+pass "a failed local model change preserves the default agent"
+
 # Starring a subscription whose CLI isn't installed here installs it in a
 # terminal first; the default changes only once it's there.
 : >"$terminal_log"
