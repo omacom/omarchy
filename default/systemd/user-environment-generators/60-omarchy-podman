@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# Shared with the running-session publisher. A saved context is a selection
+# even without DOCKER_CONTEXT. Never emit client config (it can contain auth).
+docker_uses_default_context() {
+  local config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+  if [[ ! -e $config && ! -L $config ]]; then
+    return 0
+  fi
+  [[ -f $config && -r $config ]] && jq -se '
+    length == 1 and (.[0] | type == "object" and (.currentContext == null or .currentContext == ""))
+  ' <"$config" >/dev/null 2>&1
+}
+
+# Package updates precede workload migration. Do not redirect SDK clients while
+# a custom workload still needs Docker, or override a configured endpoint.
+if [[ ${BASH_SOURCE[0]} == "$0" && -z ${DOCKER_HOST:-} && -z ${DOCKER_CONTEXT:-} &&
+      $(pacman -Qq docker 2>/dev/null) == "podman-docker" ]] && docker_uses_default_context; then
+  if (( EUID == 0 )); then
+    echo "DOCKER_HOST=unix:///run/podman/podman.sock"
+  elif [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+    printf 'DOCKER_HOST=unix://%s/podman/podman.sock\n' "$XDG_RUNTIME_DIR"
+  fi
+fi

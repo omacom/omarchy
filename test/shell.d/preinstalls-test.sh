@@ -146,6 +146,24 @@ pass "declining Remove Preinstalls changes nothing"
 [[ -f $marker ]] || fail "Remove Preinstalls records the opt-out"
 pass "Remove Preinstalls records the opt-out"
 
+mkdir -p "$test_home/.local/share/applications"
+for file in io.podman_desktop.PodmanDesktop.desktop "Podman TUI.desktop"; do
+  stock="$ROOT/applications/$file"
+  launcher="$test_home/.local/share/applications/$file"
+  cp "$stock" "$launcher"
+  "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
+  [[ ! -e $launcher ]] || fail "Remove Preinstalls leaves a broken $file"
+  for edit in 's/^Exec=.*/Exec=my-container-manager/' 's/^Name=.*/Name=My containers/' 's/^Icon=.*/Icon=custom/' '$aActions=Inspect;'; do
+    sed "$edit" "$stock" >"$launcher"
+    "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
+    [[ -f $launcher ]] || fail "Remove Preinstalls deletes a customized $file" "$edit"
+  done
+  ln -sf "$stock" "$launcher"
+  "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
+  [[ -L $launcher && -f $launcher ]] || fail "Remove Preinstalls deletes a symlink-managed $file"
+done
+pass "Remove Preinstalls removes only unchanged, non-symlink Podman launchers"
+
 # The real launcher refresh, with only the desktop database stubbed.
 refresh_bin="$test_tmp/refresh-bin"
 mkdir -p "$refresh_bin"
@@ -160,7 +178,38 @@ cp "$ROOT/applications/YouTube.desktop" "$launchers/" # as /etc/skel seeds it
 refresh_region() {
   HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_REGION_FILE="$test_tmp/region" "$ROOT/bin/omarchy-refresh-applications" "$@"
 }
-refresh_region
+for platform in aarch64 x86; do
+  fake_platform "$test_tmp" "$platform"
+  "$ROOT/bin/omarchy-install-preinstalls" >/dev/null
+  installed=$(<"$pkg_log")
+  "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
+  [[ $(<"$pkg_log") == "$installed" ]] || fail "$platform: preinstall restore and removal disagree"
+  refresh_region
+  grep -qx podman-tui <<<"$installed" && [[ -f "$launchers/Podman TUI.desktop" ]] || fail "$platform: Podman TUI unavailable"
+  if [[ $platform == "x86" ]]; then
+    grep -qx podman-desktop <<<"$installed" && [[ -f $launchers/io.podman_desktop.PodmanDesktop.desktop ]] ||
+      fail "x86: preinstalls do not restore Podman Desktop"
+  else
+    ! grep -qx podman-desktop <<<"$installed" && [[ ! -e $launchers/io.podman_desktop.PodmanDesktop.desktop ]] ||
+      fail "ARM: preinstalls try to install or launch unavailable Podman Desktop"
+  fi
+done
+pass "preinstalls and regional launchers include Podman TUI everywhere and Desktop on x86"
+(
+  export HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_REGION_FILE="$test_tmp/region"
+  fake_platform "$test_tmp" x86
+  rm "$mock_bin/omarchy-refresh-applications"
+  tui="$launchers/Podman TUI.desktop"
+  desktop="$launchers/io.podman_desktop.PodmanDesktop.desktop"
+  sed 's/^Name=.*/Name=My containers/' "$tui" >"$test_tmp/dotfile"
+  ln -sf "$test_tmp/dotfile" "$tui"
+  sed -i 's/^Icon=.*/Icon=custom/' "$desktop"
+  omarchy-remove-preinstalls >/dev/null
+  omarchy-install-preinstalls >/dev/null
+  [[ -L $tui ]] && grep -qx 'Name=My containers' "$test_tmp/dotfile" || fail "restoring Podman TUI changed a linked launcher"
+  grep -qx 'Icon=custom' "$desktop" || fail "restoring Podman Desktop overwrote a custom launcher"
+)
+pass "removing and restoring preinstalls preserves Podman launcher edits and symlink targets"
 [[ -f "$launchers/Bilibili.desktop" && -f "$launchers/Zoom.desktop" ]] || fail "a region installs the launchers on its list"
 for missing in X "Google Maps" Spotify HEY; do
   [[ ! -e "$launchers/$missing.desktop" ]] || fail "a region installs no launcher its list leaves off" "$missing"

@@ -63,6 +63,8 @@ For watchers and diagnostics, `omarchy-migrate --pending` prints pending
 migration names and exits `0` when any are pending. When no migrations are
 pending, it prints nothing and exits non-zero.
 
+A queued `docker-transfer` runs after the ordered migrations. It stays listed separately while a workload owner prepares an explicit transfer, without holding back later system repairs. See [Podman migration boundaries](podman-migration.md).
+
 ## Raw pacman guard
 
 The `omarchy` package installs an ALPM pre-transaction hook alongside its guard

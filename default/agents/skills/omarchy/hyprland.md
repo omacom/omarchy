@@ -39,7 +39,7 @@ o.bind("SUPER + SHIFT + B", "Browser", { omarchy = "browser" })     -- runs omar
 o.bind("SUPER + SHIFT + O", "Obsidian", { launch = "obsidian" })    -- launch wraps with omarchy-launch-app
 o.bind("SUPER + SHIFT + O", "Obsidian", { launch = "obsidian", focus = "^obsidian$" })  -- focus the window if it's already open
 o.bind("SUPER + SHIFT + E", "Email", { webapp = "https://app.hey.com" })  -- open a URL as a web app (add focus = true to reuse its window)
-o.bind("SUPER + SHIFT + D", "Docker", { tui = "lazydocker" })       -- run a TUI in the default terminal (add focus = true to reuse its window)
+o.bind("SUPER + SHIFT + T", "Activity", { tui = "btop" })          -- run a TUI in the default terminal (add focus = true to reuse its window)
 o.bind("SUPER + M", "Theme menu", { menu = "theme" })              -- toggle an Omarchy menu route
 o.bind("SUPER + N", "Network", { panel = "omarchy.network" })      -- toggle a shell panel
 ```

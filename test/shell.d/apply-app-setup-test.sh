@@ -8,24 +8,26 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/bin"
 
-# Direct docker-dbs invocations handle help and reject unknown names before calling app setup.
-printf '#!/bin/bash\necho "omarchy-apply-app-setup $*" >>"%s/calls"\n' "$tmp" >"$tmp/bin/omarchy-apply-app-setup"
-chmod +x "$tmp/bin/omarchy-apply-app-setup"
+# Help and invalid batches must not touch the user services, engine or privileged app setup.
+for command in systemctl podman omarchy-apply-app-setup; do
+  printf '#!/bin/bash\necho "%s $*" >>"%s/calls"\n' "$command" "$tmp" >"$tmp/bin/$command"
+  chmod +x "$tmp/bin/$command"
+done
 : >"$tmp/calls"
 for flag in -h --help; do
-  output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-docker-dbs" "$flag" 2>"$tmp/err") || fail "docker-dbs $flag exits 0" "$(<"$tmp/err")"
+  output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-podman-dbs" "$flag" 2>"$tmp/err") || fail "podman-dbs $flag exits 0" "$(<"$tmp/err")"
   [[ $output == Usage:*MySQL*PostgreSQL*Redis*MongoDB*MariaDB*MSSQL* && ! -s $tmp/err && ! -s $tmp/calls ]] ||
-    fail "docker-dbs $flag prints usage to stdout without invoking app setup" "$output$(<"$tmp/err")"
+    fail "podman-dbs $flag prints usage to stdout without invoking setup" "$output$(<"$tmp/err")"
 done
 for bad in bogus --check "MySQL bogus"; do
   read -ra list <<<"$bad"
-  if output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-docker-dbs" "${list[@]}" 2>"$tmp/err"); then
-    fail "docker-dbs rejects $bad" "$output"
+  if output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-podman-dbs" "${list[@]}" 2>"$tmp/err"); then
+    fail "podman-dbs rejects $bad" "$output"
   fi
   [[ -z $output && $(<"$tmp/err") == Usage:* && ! -s $tmp/calls ]] ||
-    fail "docker-dbs refuses $bad on stderr before invoking app setup" "$output$(<"$tmp/err")"
+    fail "podman-dbs refuses $bad on stderr before invoking setup" "$output$(<"$tmp/err")"
 done
-pass "docker-dbs handles help and rejects unknown names before invoking app setup"
+pass "podman-dbs handles help and rejects unknown names before invoking setup"
 
 # The active session runs this as root without a password, so the names it takes
 # are the boundary. A user namespace gives it EUID 0 without the powers.
@@ -34,12 +36,20 @@ if ! unshare -r true 2>/dev/null; then
   exit 0
 fi
 
-setup() { unshare -r bash "$ROOT/bin/omarchy-apply-app-setup" "$@" 2>&1; }
+setup() (
+  # A user namespace alone does not isolate the host's service sockets.
+  docker() { return 99; }
+  systemctl() { return 99; }
+  export -f docker systemctl
+  unshare -r bash "$ROOT/bin/omarchy-apply-app-setup" "$@" 2>&1
+)
 
 setup --check || fail "a browser install as root passes the setup check"
 pass "a browser install as root passes the setup check"
 
-for args in "" "nope" "../chromium" "/etc/passwd" "chromium /etc" "mysql --privileged" "nordvpn docker"; do
+# Rootless workloads must not have a second, passwordless rootful entry point.
+for args in "" "nope" "../chromium" "/etc/passwd" "chromium /etc" "mysql --privileged" "nordvpn docker" \
+  once mysql postgresql mariadb redis mongodb mssql; do
   read -ra list <<<"$args"
   if output=$(setup "${list[@]}"); then
     fail "app setup takes one known name" "$args: $output"
@@ -51,8 +61,7 @@ pass "app setup takes one known name and refuses the rest before doing anything"
 # Every name an installer passes exists.
 while read -r name; do
   grep -Eq "^(.* \\| )?$name( \\| .*)?\\)" "$ROOT/bin/omarchy-apply-app-setup" || fail "every installer names a known setup" "$name"
-done < <(grep -hoP '^\s*omarchy-apply-app-setup \K[a-z0-9-]+' "$ROOT"/bin/omarchy-install-*
-  sed -n 's/^options=(\(.*\))/\1/p' "$ROOT/bin/omarchy-install-docker-dbs" | tr -d '"' | tr ' A-Z' '\na-z')
+done < <(grep -hoP '^\s*omarchy-apply-app-setup \K[a-z0-9-]+' "$ROOT"/bin/omarchy-install-*)
 pass "every installer names a known setup"
 
 # An administrator's Firefox policies survive a setup nobody typed a password for.

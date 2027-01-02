@@ -6,7 +6,16 @@
 mkdir -p ~/.local/share/applications
 launchers=()
 while read -r name; do
-  launchers+=("$OMARCHY_PATH/applications/$name.desktop")
+  if [[ $name == "io.podman_desktop.PodmanDesktop" ]] && ! omarchy-hw-x86; then
+    continue
+  fi
+  # Restore missing Podman launchers without writing through a user's
+  # dotfiles link or replacing a custom entry kept by Remove Preinstalls.
+  if [[ $name == "Podman TUI" || $name == "io.podman_desktop.PodmanDesktop" ]]; then
+    cp --update=none -T "$OMARCHY_PATH/applications/$name.desktop" "$HOME/.local/share/applications/$name.desktop" || exit 1
+  else
+    launchers+=("$OMARCHY_PATH/applications/$name.desktop")
+  fi
 done < <(sed -e 's/[[:space:]]*#.*//' -e '/^[[:space:]]*$/d' "$OMARCHY_PATH/default/regions/$(omarchy-region)/applications")
 
 if omarchy-cmd-present alacritty; then

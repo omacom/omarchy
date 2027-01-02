@@ -40,12 +40,10 @@ groups=$(STUB_PACKAGES=ydotool user_groups)
 [[ ",$groups," == *",input,"* ]] || fail "user_groups keeps input for installed ydotool support"
 pass "first-boot user_groups keeps deliberate input-group opt-ins"
 
-# Docker group membership is granted in one place, the opt-in setup command.
-# Nothing else that ships may add a user to the group.
+# Rootless Podman never needs membership in the root-equivalent group.
 grants=$(rg -n --no-heading -e '(usermod|gpasswd|groupmems|adduser)\b.*\bdocker\b' \
   "$ROOT/bin" "$ROOT/install" "$ROOT/migrations" "$ROOT/default" "$ROOT/config" |
   grep -vE '^[^:]+:[0-9]+:\s*#' |
-  grep -vE 'gpasswd (-d|--delete)' |
-  grep -vF "$ROOT/bin/omarchy-security-sudoless-docker:" || true)
-[[ -z $grants ]] || fail "only the sudoless Docker setup adds a user to the docker group" "$grants"
-pass "only the sudoless Docker setup adds a user to the docker group"
+  grep -vE 'gpasswd (-d|--delete)' || true)
+[[ -z $grants ]] || fail "nothing adds a user to the docker group" "$grants"
+pass "nothing adds a user to the docker group"
