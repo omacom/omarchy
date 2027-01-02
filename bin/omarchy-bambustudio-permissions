@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# omarchy:summary=Make Bambu Studio readable by normal users
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+# bambustudio-bin 02.09.01.70-1 shipped /opt/bambustudio-bin/{bin,resources} as
+# mode 700, so the launcher failed with Permission denied for everyone but root.
+
+root="${OMARCHY_BAMBUSTUDIO_ROOT:-/opt/bambustudio-bin}"
+[[ -d $root ]] || exit 0
+
+# Nothing to repair, so nothing to ask sudo for.
+[[ -n $(find "$root" \( -type d ! -perm -005 -o -type f ! -perm -004 \) -print -quit 2>/dev/null) ]] || exit 0
+
+if (( EUID == 0 )); then
+  chmod -R a+rX "$root"
+else
+  # The install is machine-wide, so an account that cannot sudo leaves it to an
+  # administrator. Never prompt: this runs from a migration.
+  [[ " $(id -nG) " == *" wheel "* ]] || exit 0
+  if ! sudo -n true 2>/dev/null; then
+    echo "Waiting for sudo authorization. Run omarchy update to apply this migration."
+    exit 75
+  fi
+  sudo -n chmod -R a+rX "$root"
+fi
