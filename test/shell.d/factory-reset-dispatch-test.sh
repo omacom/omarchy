@@ -234,6 +234,27 @@ if run reset x86; then fail "a factory mount cannot take over an unrelated @tmp"
 untouched || fail "the @tmp conflict leaves the old root active"
 pass "a conflicting @tmp stops reset before activation"
 
+fixture
+mkdir -p "$tmp/top/@containerd" "$tmp/top/@docker"
+setfattr -n user.omarchy.containerd -v 1 "$tmp/top/@containerd"
+setfattr -n user.omarchy.docker -v 1 "$tmp/top/@docker"
+touch "$tmp/top/@containerd/old-layer" "$tmp/top/@docker/old-volume"
+run reset x86 || fail "x86: reset retires managed container subvolumes" "$(cat "$tmp/out" "$tmp/reset.log")"
+activated || fail "x86: factory root is activated after retiring container subvolumes"
+[[ -d $tmp/top/@containerd && ! -e $tmp/top/@containerd/old-layer && $(stat -c %a "$tmp/top/@containerd") == 700 &&
+  -d $tmp/top/@docker && ! -e $tmp/top/@docker/old-volume && $(stat -c %a "$tmp/top/@docker") == 710 ]] &&
+  compgen -G "$tmp/top/@omarchy-old-containerd-*/old-layer" >/dev/null &&
+  compgen -G "$tmp/top/@omarchy-old-docker-*/old-volume" >/dev/null ||
+  fail "x86: managed @containerd and @docker are replaced with fresh tagged subvolumes" "$(ls "$tmp/top")"
+pass "x86: factory reset retires tagged @containerd and @docker subvolumes"
+
+fixture
+mkdir "$tmp/top/@docker"
+echo "UUID=abc /var/lib/docker btrfs subvol=/@docker 0 0" >>"$tmp/top/@factory/etc/fstab"
+if run reset x86; then fail "a factory mount cannot take over an unrelated @docker"; fi
+untouched || fail "the @docker conflict leaves the old root active"
+pass "a conflicting @docker stops reset before activation"
+
 # A factory root installed with systemd-boot is built by its own install, into
 # a boot store of its own that replaces this system's once it is at @.
 fixture
@@ -269,13 +290,16 @@ pass "x86: a factory root installed with systemd-boot resets onto a fresh boot s
 fixture
 rm -rf "$tmp/esp-mount"
 mkdir -p "$tmp/top/@factory/usr/lib/snapper/plugins" "$tmp/top/@omarchy-boot" "$tmp/esp-mount/loader"
-mkdir "$tmp/top/@tmp"
+mkdir "$tmp/top/@tmp" "$tmp/top/@containerd" "$tmp/top/@docker"
 setfattr -n user.omarchy.tmp -v 1 "$tmp/top/@tmp"
-touch "$tmp/top/@tmp/running"
+setfattr -n user.omarchy.containerd -v 1 "$tmp/top/@containerd"
+setfattr -n user.omarchy.docker -v 1 "$tmp/top/@docker"
+touch "$tmp/top/@tmp/running" "$tmp/top/@containerd/running-layer" "$tmp/top/@docker/running-vol"
 touch "$tmp/top/@factory/usr/lib/snapper/plugins/20-omarchy-boot" "$tmp/top/@omarchy-boot/old-owner-image" "$tmp/default-fail"
 printf 'default omarchy-old.efi\n' >"$tmp/esp-mount/loader/loader.conf"
 ! run reset x86 || fail "x86 systemd-boot: a default that can't be made current fails the reset"
-[[ -f $tmp/top/@tmp/running ]] || fail "failed activation puts the running temp files back"
+[[ -f $tmp/top/@tmp/running && -f $tmp/top/@containerd/running-layer && -f $tmp/top/@docker/running-vol ]] ||
+  fail "failed activation puts @tmp, @containerd, and @docker back"
 untouched || fail "x86 systemd-boot: the old root is back at @ and the throwaway slot is gone" "$(ls "$tmp/top") $(cat "$tmp/slots")"
 [[ -f $tmp/top/@omarchy-boot/old-owner-image && ! -e $tmp/top/@omarchy-boot-next ]] ||
   fail "x86 systemd-boot: the old boot store isn't retired" "$(ls -R "$tmp/top" | head -20)"

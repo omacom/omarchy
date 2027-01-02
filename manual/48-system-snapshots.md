@@ -16,7 +16,7 @@ The bootloader is the small program that starts Omarchy when the machine turns o
 ## With systemd-boot
 
 1. **Boot the snapshot.** Pick _System > Snapshots_ in the Omarchy menu (`Super + Space`) and choose the snapshot you'd like to boot into. The machine restarts into it once. If the system won't start far enough for that, hold `Space` while the machine starts to see the boot menu, where every snapshot is listed newest first with its Omarchy version and date.
-2. **Try it out.** A snapshot boots with a temporary layer on top, so you can use it as normal, but anything you change is gone at the next reboot.
+2. **Try it out.** A snapshot boots with a temporary layer on top of the root filesystem, so system changes are gone at the next reboot. Changes inside `/home` or Docker's data subvolumes (`@docker` and `@containerd`) still write directly to disk and survive the reboot.
 3. **Make it your system.** Click the notification that appears when you log in, pick _System > Snapshots > Restore This Snapshot_, or run `omarchy snapshot restore`. The restore happens while the machine restarts.
 
 The system as it was before the restore stays in the boot menu as _Before restore_, and `omarchy snapshot restore backup` puts it back.
@@ -45,10 +45,11 @@ A Limine install moves to systemd-boot when you run _Setup > Security > Secure B
 
 ## What a restore doesn't touch
 
-Because `/home` isn't rolled back, two things can surprise you after a restore:
+Because `/home` and Docker's data subvolumes aren't rolled back, a few things behave differently after a restore:
 
 - **Your `~/.config` directory is kept as-is.** If you're rolling back to an earlier version of a library or application that stores its configuration files in a newer format, you'll have to sort that out manually.
 - **Omarchy's record of which migrations have run is kept too.** It lives in your home directory, so migrations that ran after the snapshot was taken stay marked as done, even though the changes they made to the root filesystem have been rolled back, and the next `omarchy update` won't run them again. So if you update again after a restore and something an earlier update had set up is still missing, that's the likely reason.
+- **Docker images, containers, and volumes stay untouched for snapshots taken after isolation.** On Btrfs installs where `/var/lib/docker` and `/var/lib/containerd` live in their own subvolumes (`@docker` and `@containerd`), root snapshots don't pin pruned image layers and rolling back a newer snapshot won't revert database volumes or container state. Restoring an older snapshot taken before `@docker` and `@containerd` were added to `/etc/fstab` (including the pre-update snapshot from the update that introduced isolation) brings back an `/etc/fstab` without those mounts, leaving Docker reading the older copy on `@` while your newer data stays intact in `@docker` and `@containerd`. To remount them after restoring a pre-isolation snapshot, return to the `Before restore` backup (`omarchy snapshot restore backup`) or run `omarchy update` so `omarchy-apply-docker` is installed again (its completed migration marker in `/home` keeps `omarchy update` from re-running the migration automatically), stop any running containers, and run `sudo omarchy-apply-docker --reattach`. Any files that were in `/var/lib/docker` or `/var/lib/containerd` on `@` are moved into `/var/lib/{docker,containerd}.pre-reattach.*` rather than deleted so nothing written after the restore is lost.
 
 ## Snapshots are not backups
 
