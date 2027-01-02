@@ -1,5 +1,6 @@
 module qs.Ui
 
+AppIconImage 1.0 AppIconImage.qml
 BarIndicator 1.0 BarIndicator.qml
 BarChip 1.0 BarChip.qml
 BarIconButton 1.0 BarIconButton.qml
