@@ -621,7 +621,8 @@ def run_attach(sock_path: str, title: str) -> int:
                         except OSError:
                             raw = b""
                         if raw == b"":
-                            exit_code = 0 if exit_code is None else exit_code
+                            # Only MSG_EXIT confirms the command succeeded.
+                            exit_code = 1
                             break
                         if raw:
                             for msg_type, payload in decoder.feed(raw):
