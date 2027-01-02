@@ -209,13 +209,23 @@ Item {
       Keys.onReturnPressed: if (root.recoveryKey !== "") root.copyKey()
       Keys.onEnterPressed: if (root.recoveryKey !== "") root.copyKey()
 
+      // What the content has across. The key takes two lines and the rest wraps
+      // before anything shrinks.
+      readonly property real room: width - Style.space(48)
+
+      TextMetrics {
+        id: keyLine
+        font: keyText.font
+        text: root.formattedKey
+      }
+
       Item {
         anchors.centerIn: parent
         width: content.implicitWidth
         height: content.implicitHeight
         // Shrink proportionally on small or heavily scaled displays rather than clipping.
         scale: Math.min(1,
-          (keyCatcher.width - Style.space(48)) / Math.max(1, width),
+          keyCatcher.room / Math.max(1, width),
           (keyCatcher.height - Style.space(48)) / Math.max(1, height))
 
         // Swallow clicks on the centered content so only the outer scrim dismisses.
@@ -254,6 +264,8 @@ Item {
 
             Text {
               text: Commons.I18n.t("recoverykey.subtitle")
+              wrapMode: Text.Wrap
+              Layout.maximumWidth: keyCatcher.room
               textFormat: Text.PlainText
               color: root.onScrimDim
               font.family: root.fontFamily
@@ -283,7 +295,10 @@ Item {
               id: keyText
               anchors.centerIn: parent
               LayoutMirroring.enabled: false
-              text: root.formattedKey
+              readonly property int middle: root.formattedKey.indexOf("-", root.formattedKey.length / 2 - 1) + 1
+              text: middle > 0 && keyLine.advanceWidth + Style.space(64) > keyCatcher.room
+                ? root.formattedKey.slice(0, middle) + "\n" + root.formattedKey.slice(middle)
+                : root.formattedKey
               textFormat: Text.PlainText
               color: Commons.Color.foreground
               font.family: root.fontFamily
@@ -296,6 +311,9 @@ Item {
           Text {
             visible: root.formattedKey === ""
             text: Commons.I18n.t("recoverykey.missing")
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            Layout.maximumWidth: keyCatcher.room
             textFormat: Text.PlainText
             color: root.onScrimDim
             font.family: root.fontFamily
@@ -310,12 +328,15 @@ Item {
             Layout.topMargin: Style.space(6)
             spacing: Style.space(14)
 
-            RowLayout {
+            GridLayout {
               Layout.alignment: Qt.AlignHCenter
-              spacing: Style.space(12)
+              columns: copyButton.implicitWidth + dismissButton.implicitWidth + columnSpacing > keyCatcher.room ? 1 : 2
+              columnSpacing: Style.space(12)
+              rowSpacing: Style.space(12)
 
               CornerRectangle {
                 id: copyButton
+                Layout.alignment: Qt.AlignHCenter
                 implicitWidth: copyRow.implicitWidth + Style.space(40)
                 implicitHeight: copyRow.implicitHeight + Style.space(22)
                 radius: Style.cornerRadius
@@ -372,6 +393,7 @@ Item {
 
               CornerRectangle {
                 id: dismissButton
+                Layout.alignment: Qt.AlignHCenter
                 implicitWidth: dismissLabel.implicitWidth + Style.space(40)
                 implicitHeight: copyButton.implicitHeight
                 radius: Style.cornerRadius
@@ -419,6 +441,8 @@ Item {
 
             Text {
               text: Commons.I18n.t("recoverykey.copyHint")
+              wrapMode: Text.Wrap
+              Layout.maximumWidth: keyCatcher.room
               textFormat: Text.PlainText
               color: root.onScrimDim
               font.family: root.fontFamily
