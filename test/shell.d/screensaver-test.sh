@@ -172,3 +172,16 @@ if grep -qE -- "$pattern" <<<"nvim /home/user/omarchy/bin/omarchy-screensaver-ru
   fail "a stop leaves an editor with the runner open alone"
 fi
 pass "a stop reaches the screensaver and nothing that only names it"
+
+# The CLI and the CPU sampler must agree with the QML scene on the duration.
+printf '#!/bin/bash\necho %s\n' "'[{\"dpmsStatus\":true}]'" >"$mock_bin/hyprctl"
+printf '#!/bin/bash\necho "$4" >"$HOME/seconds"\ntouch "$3/late.png"\necho 1 >"$3/cpu"\n' >"$mock_bin/omarchy-screensaver-run"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-hw-software-rendering"
+chmod +x "$mock_bin/"*
+TMPDIR="$test_tmp" run omarchy-agent-look-screensaver medusa --seconds 010 >"$test_tmp/out" ||
+  fail "a zero-padded duration runs" "$(<"$test_tmp/out")"
+[[ $(<"$home/seconds") == 10 ]] || fail "the sampler receives decimal seconds" "$(<"$home/seconds")"
+if TMPDIR="$test_tmp" run omarchy-agent-look-screensaver medusa --seconds 10 extra >/dev/null; then
+  fail "a trailing argument started a preview"
+fi
+pass "a screensaver preview takes one decimal duration and rejects trailing arguments"

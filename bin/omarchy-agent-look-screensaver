@@ -17,10 +17,13 @@ set -uo pipefail
 usage="Usage: omarchy agent look screensaver <screensaver> [--seconds n]"
 name=${1:-}
 seconds=8
-if [[ ${2:-} == "--seconds" ]]; then
-  seconds=${3:-}
+if (( $# == 3 )) && [[ $2 == "--seconds" && $3 =~ ^[0-9]+$ ]]; then
+  seconds=$((10#$3))
+elif (( $# != 1 )); then
+  echo "$usage" >&2
+  exit 2
 fi
-if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ || ! $seconds =~ ^[0-9]+$ ]] || (( seconds < 5 )); then
+if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || (( seconds < 5 )); then
   echo "$usage, with at least 5 seconds" >&2
   exit 2
 fi
