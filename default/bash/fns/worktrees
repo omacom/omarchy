@@ -10,8 +10,10 @@ ga() {
   local slug="${branch//\//-}"
   local wt_path="../${base}--${slug}"
 
+  # mise extends trust in a repository's main checkout to its worktrees itself.
+  # Trusting the path here would also run the config of a repository the user
+  # never trusted.
   git worktree add -b "$branch" "$wt_path" || return 1
-  mise trust "$wt_path"
   cd "$wt_path" || return 1
 }
 
