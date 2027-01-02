@@ -74,11 +74,14 @@ install_generated_extension() {
   GENERATED_EXTENSION_VERSION="1.0.$(cksum "$GENERATED_THEME" | cut -d' ' -f1)"
 
   mkdir -p "$ext_dir/themes"
-  # A real file rather than a symlink into current/theme: the _watch watcher
-  # below needs a same-inode rewrite to fire, and a symlink would dangle while
-  # omarchy-theme-set swaps current/theme via rm + mv.
-  rm -f "$ext_dir/themes/omarchy-color-theme.json"
-  cat "$GENERATED_THEME" >"$ext_dir/themes/omarchy-color-theme.json"
+  # Keep the inode VS Code watches across palette changes. Replace old
+  # symlinks and hard links so we never write through to another file.
+  local palette="$ext_dir/themes/omarchy-color-theme.json"
+  if [[ -f $palette && ! -L $palette && $(stat -c %h "$palette") == "1" ]]; then
+    cp -fT "$GENERATED_THEME" "$palette" || return 1
+  else
+    cp -T --remove-destination "$GENERATED_THEME" "$palette" || return 1
+  fi
 
   cat > "$ext_dir/package.json" <<EOF
 {
@@ -170,7 +173,7 @@ set_theme() {
     fi
   elif [[ -f "$GENERATED_THEME" ]]; then
     # VS Code only discovers local color themes through an extension package.
-    install_generated_extension "$ext_base/$GENERATED_EXTENSION_NAME"
+    install_generated_extension "$ext_base/$GENERATED_EXTENSION_NAME" || return 1
     theme_name="Omarchy"
   fi
 
@@ -196,15 +199,17 @@ set_theme() {
   fi
 }
 
+failed=0
 if ! omarchy-toggle-enabled skip-vscode-theme-changes; then
-  set_theme "code" "$HOME/.config/Code/User/settings.json" "$HOME/.vscode/extensions"
+  set_theme "code" "$HOME/.config/Code/User/settings.json" "$HOME/.vscode/extensions" || failed=1
 fi
 if ! omarchy-toggle-enabled skip-vscode-insiders-theme-changes; then
-  set_theme "code-insiders" "$HOME/.config/Code - Insiders/User/settings.json" "$HOME/.vscode-insiders/extensions"
+  set_theme "code-insiders" "$HOME/.config/Code - Insiders/User/settings.json" "$HOME/.vscode-insiders/extensions" || failed=1
 fi
 if ! omarchy-toggle-enabled skip-codium-theme-changes; then
-  set_theme "codium" "$HOME/.config/VSCodium/User/settings.json" "$HOME/.vscode-oss/extensions"
+  set_theme "codium" "$HOME/.config/VSCodium/User/settings.json" "$HOME/.vscode-oss/extensions" || failed=1
 fi
 if ! omarchy-toggle-enabled skip-cursor-theme-changes; then
-  set_theme "/usr/bin/cursor" "$HOME/.config/Cursor/User/settings.json" "$HOME/.cursor/extensions"
+  set_theme "/usr/bin/cursor" "$HOME/.config/Cursor/User/settings.json" "$HOME/.cursor/extensions" || failed=1
 fi
+exit "$failed"

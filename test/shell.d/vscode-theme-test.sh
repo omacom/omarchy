@@ -109,6 +109,25 @@ LISTED_EXTENSIONS="bjarne.hackerman-omarchy" run_vscode_sync
 [[ $(editor_calls) == "--list-extensions" ]] || fail "VS Code theme sync asks the editor when it has no extension registry" "$(editor_calls)"
 pass "VS Code theme sync asks the editor when it has no extension registry"
 
+rm -f "$CURRENT_THEME/vscode.json"
+palette="$EXTENSIONS/omarchy-theme/themes/omarchy-color-theme.json"
+printf '{"type":"dark"}\n' >"$CURRENT_THEME/vscode-theme.json"
+mkdir -p "$palette"
+run_vscode_sync 2>/dev/null && fail "VS Code theme sync reports a failed palette copy even when later editors are absent"
+rmdir "$palette"
+pass "VS Code theme sync reports a failed palette copy even when later editors are absent"
+
+# Migrate the old symlink, then keep the installed file open across a theme switch.
+ln -s "$CURRENT_THEME/vscode-theme.json" "$palette"
+run_vscode_sync
+[[ ! -L $palette && -s $CURRENT_THEME/vscode-theme.json ]] || fail "VS Code theme sync replaces the link without truncating its target"
+exec {palette_fd}<"$palette" || fail "VS Code theme sync installs the generated palette"
+printf '{"type":"light"}\n' >"$CURRENT_THEME/vscode-theme.json"
+run_vscode_sync
+cmp "$CURRENT_THEME/vscode-theme.json" - <&"$palette_fd" || fail "VS Code theme sync updates the watched palette in place"
+exec {palette_fd}<&-
+pass "VS Code theme sync updates the watched palette in place"
+
 # omarchy-theme-set reports a retint that exits non-zero, so skipping an
 # editor by its toggle must still succeed.
 SKIP_BIN="$TEST_HOME/skip-bin"
