@@ -493,6 +493,22 @@ for (const [code, status] of [[1, 0], [0, 1], [0, 0]]) {
 }
 assertDeepEqual(removedModels, ['current'], 'successful selection removes the old model once')
 
+removedModels.length = 0
+selection.usage.panelProviders = [currentModel, { providerId: 'agy', lineId: 'agy/work', account: { id: 'work', active: false } }]
+for (const code of [1, 0]) {
+  selection.deleteTarget = currentModel
+  confirmDelete()
+  assertDeepEqual(selection.selectDefault.command, ['omarchy-agent-account-use', 'agy', 'work'], 'switch to the successor account first')
+  selection.selectDefault.running = false
+  finishSelection(code, 0)
+  assertEqual(selection.selectDefault.running, code === 0, 'only a successful account switch starts selection')
+  assertDeepEqual(removedModels, [], 'switching alone cannot remove the working model')
+}
+assertDeepEqual(selection.selectDefault.command, ['omarchy-default-agent', '--select', '--installed-only', 'agy'], 'a successful switch selects the intended provider')
+selection.selectDefault.running = false
+finishSelection(0, 0)
+assertDeepEqual(removedModels, ['current'], 'removal waits for both the account switch and selection')
+
 // Pasting a sign-in code hides the field and switches to checking for both
 // Claude and Gemini; a later re-prompt brings the field back.
 const writes = []

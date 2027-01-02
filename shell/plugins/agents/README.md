@@ -57,7 +57,7 @@ per local coding model added.
   a model on this machine removes it, download and all
   (`omarchy-models remove`), after asking, and + can set it up again; on a
   paired machine's, it unlinks it from the panel, still running there. The
-  panel removes the default model only after it saves the highest eligible remaining line as the new default. It checks that a replacement model is running or can start here, or is still paired and running on another machine. Pairing uses `omarchy models pair`. Image, video and music models aren't shown.
+  panel removes the default model only after it saves the highest eligible remaining line as the new default. If that line needs an account switch, the switch must succeed first. It checks that a replacement model is running or can start here, or is still paired and running on another machine. Pairing uses `omarchy models pair`. Image, video and music models aren't shown.
 - **Default** — each line that can be the default carries a star, filled on
   the default agent (`omarchy default agent`) and, for an agent with several
   accounts, on the account in use. Any other line's star shows while the line

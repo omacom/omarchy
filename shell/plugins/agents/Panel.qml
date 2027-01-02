@@ -910,10 +910,17 @@ Panel {
     root.close()
   }
 
-  function selectAgent(id, target, after) {
+  function selectAgent(id, target, after, switchAccount) {
     if (selectDefault.running) return
-    selectDefault.after = after || null
-    selectDefault.command = ["omarchy-default-agent", "--select", "--installed-only", id].concat(target ? [target] : [])
+    // A busy or signed-out account can refuse the switch. Wait for it to
+    // succeed before selecting the provider and retiring the old default.
+    if (switchAccount) {
+      selectDefault.command = switchAccount
+      selectDefault.after = function() { selectAgent(id, target, after) }
+    } else {
+      selectDefault.command = ["omarchy-default-agent", "--select", "--installed-only", id].concat(target ? [target] : [])
+      selectDefault.after = after || null
+    }
     selectDefault.running = true
   }
 
@@ -1469,11 +1476,6 @@ Panel {
     })
   }
 
-  function useAccount(p, account) {
-    if (!p || !account || account.active) return
-    Util.execArgv(["omarchy-agent-account-use", p.providerId, String(account.id)])
-  }
-
   function activateSelection() {
     var target = keyTarget
     if (!target) refreshNow()
@@ -1692,13 +1694,13 @@ Panel {
       selectLocalDefault(provider.localModel.target, after)
       return
     }
+    var switchAccount = account && !account.active ? ["omarchy-agent-account-use", provider.providerId, String(account.id)] : null
     if (usage.defaultAgent === id) {
-      if (account && !account.active) useAccount(provider, account)
+      if (switchAccount) Util.execArgv(switchAccount)
       return
     }
     withCli(id, function() {
-      if (account && !account.active) useAccount(provider, account)
-      selectAgent(id, "", after)
+      selectAgent(id, "", after, switchAccount)
     })
   }
 
