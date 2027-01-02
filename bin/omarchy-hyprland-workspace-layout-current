@@ -26,6 +26,18 @@ if [[ $WORKSPACE_ID =~ ^[0-9]+$ ]] && (( WORKSPACE_ID >= 1 )); then
 
   if [[ -z $MODE && ( -f $MODES_DIR/default.lua || -z $TILED_LAYOUT ) ]]; then
     MODE=$(omarchy-hyprland-workspace-layout-default)
+  elif [[ -z $MODE ]]; then
+    # A workspace with no mode of its own follows the default, and a floating
+    # default floats it whatever tiled layout Hyprland reports underneath:
+    # floating keeps the layout the workspace had, so that report can name a
+    # mode the workspace has already left. The selection resolves the default to
+    # floating only when floating is the first enabled layout, so only then is
+    # the report distrusted; under a tiled default it is trusted, a following
+    # workspace reporting its own layout anyway.
+    read -r FIRST_ENABLED < <(omarchy-hyprland-workspace-layout-cycle)
+    if [[ $FIRST_ENABLED == "floating" && "$(omarchy-hyprland-workspace-layout-default)" == "floating" ]]; then
+      MODE=floating
+    fi
   fi
   MODE=${MODE:-$TILED_LAYOUT}
   if [[ -n $MODE ]]; then

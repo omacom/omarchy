@@ -100,6 +100,13 @@ toggle_back() {
     PATH="$stub_dir:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle" "$@"
 }
 
+current() {
+  env HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" \
+    OMARCHY_LANGUAGE_FILE="$tmpdir/no-language" \
+    HYPRCTL_LOG="$log_file" NOTIFICATION_LOG="$notification_log" \
+    PATH="$stub_dir:$ROOT/bin:$PATH" "$@" "$ROOT/bin/omarchy-hyprland-workspace-layout-current"
+}
+
 saved_mode() {
   sed -n 's/.*mode = "\([a-z]*\)".*/\1/p' "$layout_file" 2>/dev/null
 }
@@ -217,6 +224,21 @@ toggle
 [[ $(saved_mode) == "scrolling" ]] || fail "cycling on from the default saves the next layout" "saved: $(cat "$layout_file" 2>&1)"
 rm -f "${layout_file%/*}/default.lua"
 pass "a workspace cycled onto the default follows it again"
+
+# A default the selection resolved to floating leaves no default.lua behind, so
+# no file says the workspace follows it. Cycling back onto it clears the
+# workspace's mode file while Hyprland still reports the tiled layout the
+# workspace left underneath, and that report must not win over the default.
+cycle scrolling floating
+printf 'o.workspace_mode({ workspace = "3", mode = "scrolling" })\n' >"$layout_file"
+toggle HYPRCTL_TILED_LAYOUT=scrolling
+[[ ! -e $layout_file ]] || fail "cycling onto the resolved default forgets the workspace's own layout" "saved: $(cat "$layout_file")"
+[[ $(current HYPRCTL_TILED_LAYOUT=scrolling) == "floating" ]] ||
+  fail "a workspace following a floating default reads floating, not the layout it left" "got: $(current HYPRCTL_TILED_LAYOUT=scrolling)"
+toggle HYPRCTL_TILED_LAYOUT=scrolling
+[[ $(saved_mode) == "scrolling" ]] || fail "cycling on from a floating default reaches the next layout" "saved: $(cat "$layout_file" 2>&1)"
+cycle dwindle scrolling floating
+pass "a workspace cycled onto a floating default reads floating"
 
 # Files written before floating existed name a layout rather than a mode.
 : >"$log_file"
