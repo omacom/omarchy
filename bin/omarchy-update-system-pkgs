@@ -58,21 +58,42 @@ fi
 
 echo -e "\e[32m\n$(omarchy-i18n update.systemPackages)\e[0m"
 
+errors_dir=$(mktemp -d)
+errors_fifo="$errors_dir/stderr.fifo"
+mkfifo -m 600 "$errors_fifo"
 errors=$(mktemp)
-trap 'rm -f "$errors"' EXIT
+tee_pid=""
+cleanup_errors() {
+  if [[ -n $tee_pid ]]; then
+    kill "$tee_pid" 2>/dev/null || true
+    wait "$tee_pid" 2>/dev/null || true
+  fi
+  rm -rf "$errors_dir"
+  rm -f "$errors"
+}
+trap cleanup_errors EXIT
 
 # /usr/share/omarchy is wholly Omarchy's; files can land there unowned and would
 # otherwise abort the upgrade. Packaged content wins there.
 #
-# Progress bars stay on stdout. Errors are on stderr, kept for the conflict
-# handler below; LC_ALL=C is what keeps them parseable in any locale.
-if LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
-  --overwrite '/usr/share/omarchy/*' "${also[@]}" 2>"$errors" &&
-  swap_dev_pkgs 2>>"$errors"; then
-  cat "$errors" >&2
+# Progress bars stay on stdout. Errors stream to stderr in real time (so hook
+# errors stay in their own hook section in the transcript) while also being
+# saved for the conflict handler below; LC_ALL=C keeps them parseable in any
+# locale.
+tee "$errors" <"$errors_fifo" >&2 &
+tee_pid=$!
+if {
+  LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
+    --overwrite '/usr/share/omarchy/*' "${also[@]}" &&
+  swap_dev_pkgs
+} 2>"$errors_fifo"; then
+  wait "$tee_pid" || true
+  tee_pid=""
   exit 0
 fi
-cat "$errors" >&2
+wait "$tee_pid" || true
+tee_pid=""
+rm -rf "$errors_dir"
 
 # The handler takes it from here: it clears files pacman doesn't own yet and
 # runs this again, and puts a package conflict to whoever started the update.

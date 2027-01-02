@@ -40,6 +40,7 @@ else
 fi
 boot_images_hook="Updating Omarchy boot images..."
 staged_boot_hook="Updating staged systemd-boot images..."
+initcpio_check_hook="Checking Omarchy initramfs inputs..."
 initcpio_sync_hook="Omarchy initramfs inputs changed; rebuilding boot images..."
 splash_boot_hook="Rebuilding the boot images for the updated boot splash..."
 modules_dir="${OMARCHY_BOOT_MODULES:-/usr/lib/modules}"
@@ -126,6 +127,7 @@ mapfile -t scan_lines < <(
     -v hook_str="$initcpio_hook" \
     -v boot_hook_str="$boot_images_hook" \
     -v staged_hook_str="$staged_boot_hook" \
+    -v check_hook_str="$initcpio_check_hook" \
     -v sync_hook_str="$initcpio_sync_hook" \
     -v splash_hook_str="$splash_boot_hook" \
     -v limine_skipped="$limine_skipped" \
@@ -145,6 +147,7 @@ mapfile -t scan_lines < <(
       if (!in_hook) return
       in_hook = 0
       if ((skipped || optional_noop) && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) return
+      hooks++
       if (successes == 0 || successes < builds) {
         hook_failed = 1
         for (t in h_builds) {
@@ -178,19 +181,23 @@ mapfile -t scan_lines < <(
       }
     }
     {
+      if (index($0, "\033]1337;omarchy-hook-end\007") > 0) {
+        close_hook()
+        gsub(/\033\]1337;omarchy-hook-end\007/, "")
+        if ($0 == "") next
+      }
       gsub(/\r/, "")
       gsub(/\033\][^\007\033]*(\007|\033\\)/, "")
       gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "")
-      if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0) {
+      if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, check_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0) {
         close_hook()
-        is_boot_images = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
-        is_sync = index($0, sync_hook_str) > 0
+        is_boot_images = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, check_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
+        is_sync = (index($0, check_hook_str) > 0 || index($0, sync_hook_str) > 0)
         is_both_loaders = (is_sync || index($0, splash_hook_str) > 0)
         target_prefix = (index($0, staged_hook_str) > 0 ? "staged:" : "")
-        optional_noop = (index($0, splash_hook_str) > 0)
+        optional_noop = (index($0, check_hook_str) > 0 || index($0, splash_hook_str) > 0)
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
-        hooks++
         in_hook = 1
         preset_pending = 0
         builds = 0
@@ -218,7 +225,7 @@ mapfile -t scan_lines < <(
         next
       }
       if (!in_hook) next
-      if ($0 ~ /^(\([[:space:]]*[0-9]+\/[[:space:]]*[0-9]+\)|:: )/) {
+      if ($0 ~ /^(\([[:space:]]*[0-9]+\/[[:space:]]*[0-9]+\)|:: |-> |==> (Making package:|Retrieving sources|Validating |Extracting |Starting (prepare|pkgver|build|check|package)\())/) {
         close_hook()
         next
       }

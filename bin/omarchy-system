@@ -149,6 +149,8 @@ exit_session() {
 
 if [[ ${2:-} == "--inhibited" ]]; then
   exit_session
+elif [[ ${2:-} == "--confirm" ]]; then
+  confirm_others
 elif [[ ${2:-} == "--execute" ]]; then
   if [[ $action == "shutdown" ]]; then
     # Block lid handling explicitly: it ignores high-level sleep inhibitors.

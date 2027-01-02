@@ -1957,26 +1957,51 @@ def other_update_active() -> bool:
     return False
 
 
+def validate_reboot_ready(root: Path, run_id: str) -> str:
+    current = reconcile_current(root)
+    if not current or current.get("runId") != run_id:
+        return "Refusing to reboot for stale or unknown update run."
+    if (
+        current["status"] != "complete"
+        or current["bootUnverified"]
+        or current["initramfsWarning"]
+        or initramfs_warning_active()
+        or boot_unverified_active()
+    ):
+        return "Refusing to reboot: update is incomplete or boot verification is unsafe."
+    if not current.get("rebootReasons"):
+        return "No reboot is required for this update."
+    return ""
+
+
 def cmd_reboot(args: argparse.Namespace) -> int:
     root = runtime_root()
     run_id = safe_run_id(args.run_id)
+    people_marker = Path(os.environ.get("OMARCHY_PEOPLE_FILE") or "/etc/omarchy/people")
+
+    if people_marker.exists():
+        with file_lock(root / "start.lock"):
+            err = validate_reboot_ready(root, run_id)
+            if err:
+                print(err, file=sys.stderr)
+                return 1
+            lock_held, _ = update_lock_holder()
+            if lock_held or other_update_active():
+                print("Refusing to reboot while an update is active.", file=sys.stderr)
+                return 1
+        # Prompt for other signed-in users without holding update locks.
+        confirm = subprocess.run(
+            [omarchy_bin("omarchy-system"), "reboot", "--confirm"],
+            check=False,
+            close_fds=True,
+        )
+        if confirm.returncode != 0:
+            return confirm.returncode
 
     with file_lock(root / "start.lock"):
-        current = reconcile_current(root)
-        if not current or current.get("runId") != run_id:
-            print("Refusing to reboot for stale or unknown update run.", file=sys.stderr)
-            return 1
-        if (
-            current["status"] != "complete"
-            or current["bootUnverified"]
-            or current["initramfsWarning"]
-            or initramfs_warning_active()
-            or boot_unverified_active()
-        ):
-            print("Refusing to reboot: update is incomplete or boot verification is unsafe.", file=sys.stderr)
-            return 1
-        if not current.get("rebootReasons"):
-            print("No reboot is required for this update.", file=sys.stderr)
+        err = validate_reboot_ready(root, run_id)
+        if err:
+            print(err, file=sys.stderr)
             return 1
 
         # Hold omarchy-update.lock (non-blocking) alongside start.lock while

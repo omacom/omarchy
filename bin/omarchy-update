@@ -347,8 +347,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   export OMARCHY_UPDATE_INITRAMFS_STAMP
   ensure_update_authorization
   omarchy-update-system-pkgs
+  printf '\033]1337;omarchy-hook-end\007'
   ensure_update_authorization
   omarchy-update-apple-graphics
+  printf '\033]1337;omarchy-hook-end\007'
 
   # Migrations call the shell over IPC, so give them one running current code.
   set_update_stage "migrate"
@@ -385,6 +387,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   if omarchy-update-aur-pkgs --pending >/dev/null; then
     if ensure_update_authorization; then
       omarchy-update-aur-pkgs || aur_updated=0
+      printf '\033]1337;omarchy-hook-end\007'
     else
       aur_updated=0
     fi

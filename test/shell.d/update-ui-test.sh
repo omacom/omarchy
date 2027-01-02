@@ -1249,6 +1249,21 @@ def initramfs_warning():
     # The omarchy-system stub exits 1 (failed reboot): current.json must stay so Restart Required stays visible.
     assert (live.root / "current.json").exists(), "failed reboot erased Restart Required state"
 
+    # On a People-enabled machine, reboot runs --confirm outside the update lock
+    # and aborts without calling --execute when the user declines.
+    people_file = live.dir / "people"
+    people_file.write_text("", encoding="utf-8")
+    live.env["OMARCHY_PEOPLE_FILE"] = str(people_file)
+    stub_calls = live.dir / "stub-calls"
+    stub_calls.unlink(missing_ok=True)
+    declined = live.session("reboot", live.id)
+    assert declined.returncode != 0, "declined People confirmation still succeeded"
+    lines = stub_calls.read_text(encoding="utf-8").splitlines()
+    assert "omarchy-system reboot --confirm" in lines, lines
+    assert "reboot lock status 0" in lines, f"--confirm held omarchy-update.lock while prompting: {lines}"
+    assert "omarchy-system reboot --execute" not in lines, f"declined --confirm still ran --execute: {lines}"
+    live.env.pop("OMARCHY_PEOPLE_FILE", None)
+
     shared = live.dir / "system"
     shared.mkdir()
     live.env["OMARCHY_SYSTEM_STATE_DIR"] = str(shared)

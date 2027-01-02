@@ -313,6 +313,23 @@ OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" a
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:*" ]] ||
   fail "Limine-only rebuild of all kernels cleared staged:* during trial" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+# If the settings hook dies during Checking Omarchy initramfs inputs... (before
+# printing Omarchy initramfs inputs changed), pacman's error must still record a warning.
+printf '%s\n' "(4/9) Checking Omarchy initramfs inputs..." "error: command failed to execute correctly" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'*\nstaged:*' ]] ||
+  fail "failed Checking Omarchy initramfs inputs... hook went unrecorded" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+# Unrelated makepkg/AUR errors or post-boundary errors after a clean final boot
+# hook must not be blamed on that boot hook.
+printf '%s\n' "(4/4) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Image generation successful" "==> Making package: some-aur 1.0-1" "==> ERROR: Failure while downloading" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "unrelated makepkg ERROR after final boot hook triggered initramfs-warning"
+printf '%s\n' "(4/4) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Image generation successful" $'\033]1337;omarchy-hook-end\007' "error: command failed to execute correctly" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "error after omarchy-hook-end boundary triggered initramfs-warning"
 # Rebuilding both loaders via hook 90 + real omarchy-update-boot-splash must also clear staged:linux.
 splash_test_dir="$test_tmp/splash-test"
 mkdir -p "$splash_test_dir/bin" "$splash_test_dir/mkinitcpio.conf.d"

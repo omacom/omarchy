@@ -287,3 +287,8 @@ if FIRMWARE_SETUP=yes SHUTDOWN_COVER_MS=400 FAIL_EXIT=true bash "$CALL_LOG.worke
 fi
 grep -q '^omarchy-shell -q shell hideShutdownCover$' "$CALL_LOG" || fail "rejected exit hides the shutdown cover when shown"
 pass "firmware reboot checks support before closing applications"
+
+: >"$call_log"
+"$ROOT/bin/omarchy-system" reboot --confirm || fail "reboot --confirm succeeds when no other users are signed in"
+[[ ! -s $call_log ]] || fail "reboot --confirm does not schedule or execute a reboot" "$(<"$call_log")"
+pass "reboot --confirm checks signed-in users without executing a reboot"

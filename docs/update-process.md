@@ -206,7 +206,7 @@ The controller republishes `current.json` every few seconds even when nothing ch
 
 `omarchy-update-lock` writes its PID to the lock file whenever an update takes the lock. The shell watches that file, so an update started in a terminal shows in the bar and, read-only, in the panel as the tail of `/tmp/omarchy-update.log`. While a terminal update is active, `omarchy-update-session wait-lock` blocks on the lock in the kernel until it is released, with no polling. With no update running, the shell only watches the file and polls nothing for this.
 
-`omarchy-channel-set` acquires `omarchy-update-lock` before opening its transcript or running its first package transaction, so the bar and panel show it from the first pass. `omarchy-region-set` does not acquire the lock until it hands off to `omarchy update`, so its first pacman pass does not show in the bar or the panel.
+`omarchy-channel-set` and `omarchy-region-set` both acquire `omarchy-update-lock` before opening their transcript or running their first package transaction, so the bar and panel show them from the first pass.
 
 ## Path 2: direct `sudo pacman -Syu` attempt
 
