@@ -43,10 +43,10 @@ if _omarchy_has_intel_vulkan_gpu; then
   PACKAGES+=(vulkan-intel)
 fi
 unset -f _omarchy_has_intel_vulkan_gpu
-if omarchy-hw-pci --class 03 1002:*; then
+if omarchy-hw-pci --class 03 '1002:*'; then
   PACKAGES+=(vulkan-radeon)
 fi
-if omarchy-hw-pci --class 03 106b:*; then
+if omarchy-hw-pci --class 03 '106b:*'; then
   PACKAGES+=(vulkan-asahi)
 fi
 

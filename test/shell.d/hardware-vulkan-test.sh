@@ -91,3 +91,13 @@ assert_vulkan "Sandy Bridge plus discrete Arc installs vulkan-intel" "$hybrid" "
 amd="$test_tmp/amd"
 add_pci "$amd" 0000:03:00.0 0x1002 0x744c 0x030000 amdgpu
 assert_vulkan "AMD GPU installs vulkan-radeon" "$amd" "vulkan-radeon"
+
+# The installer sources this script, so the caller's glob settings apply.
+(
+  shopt -s nullglob
+  export BASHOPTS
+  apple="$test_tmp/apple"
+  add_pci "$apple" 0000:00:00.0 0x106b 0x0001 0x030000
+  assert_vulkan "Apple GPU installs vulkan-asahi with nullglob" "$apple" "vulkan-asahi"
+  assert_vulkan "AMD GPU installs vulkan-radeon with nullglob" "$amd" "vulkan-radeon"
+)

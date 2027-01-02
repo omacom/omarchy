@@ -325,6 +325,11 @@ PATH="$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$sof_dsp" "$ROOT/bin/omarchy-hw
   fail "omarchy-hw-intel-sof rejects legacy Intel HD Audio (0x040300)"
 ! PATH="$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$sof_amd" "$ROOT/bin/omarchy-hw-intel-sof" ||
   fail "omarchy-hw-intel-sof rejects non-Intel audio (0x040380)"
+(
+  cd "$test_tmp"
+  touch 8086:284b
+  PATH="$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$sof_dsp" "$ROOT/bin/omarchy-hw-intel-sof"
+) || fail "omarchy-hw-intel-sof ignores PCI-like filenames in the working directory"
 pass "omarchy-hw-intel-sof matches Intel SOF DSP classes and skips legacy HDA"
 
 # omarchy-hw-dell-xps-haptic-touchpad matches both x86 (VEN_06CB:00) and
