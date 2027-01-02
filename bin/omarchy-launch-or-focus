@@ -3,7 +3,7 @@
 # omarchy:summary=Launch an app or focus an existing window matching a pattern
 # omarchy:args=<window-pattern> [<launch-command>|-- <command> [args...]]
 
-if (($# == 0)); then
+if [[ -z ${1:-} ]]; then
   echo "Usage: omarchy-launch-or-focus [window-pattern] [launch-command|-- command [args...]]"
   exit 1
 fi

@@ -123,4 +123,13 @@ PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
 mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
 [[ ${#app_args[@]} == 2 && ${app_args[0]} == "--" && ${app_args[1]} == "app;touch $marker" ]] ||
   fail "single-arg launch-or-focus passes the pattern as one argument" "${app_args[*]}"
+(
+  hyprctl() {
+    if [[ $1 == "clients" ]]; then echo '[{"class":"Editor","title":"Notes","address":"0x1"}]'; fi
+  }
+  export -f hyprctl
+  ! bash "$ROOT/bin/omarchy-launch-or-focus" "" >/dev/null
+) || fail "an empty window pattern cannot focus an arbitrary client"
+pass "an empty window pattern cannot focus an arbitrary client"
+
 pass "single-arg launch-or-focus avoids eval"
