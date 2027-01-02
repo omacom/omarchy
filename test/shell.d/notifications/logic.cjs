@@ -361,7 +361,9 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.ok(!Delivery.omarchyGlyph(''))
   assert.ok(!Delivery.omarchyGlyph(''))
 
-  // The deck clears the bar on whichever edge it is.
+  // The deck follows the bar by default and clears the bar on whichever edge it is.
+  for (const [barPos, corner] of [['top', 'top-right'], ['bottom', 'bottom-right'], ['right', 'bottom-right'], ['left', 'bottom-left'], ['', 'top-right']])
+    assert.equal(Delivery.defaultCorner(barPos), corner, barPos || 'default')
   const bar = { barHidden: false, barSize: 26, barSizeFor: name => name === 'notched' ? 40 : 26 }
   assert.equal(Delivery.barThickness(bar, 'notched', 26), 40)
   assert.equal(Delivery.barThickness(bar, 'plain', 26), 26)
@@ -369,6 +371,17 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.equal(Delivery.barThickness(null, 'plain', 28), 28)
   for (const position of ['top', 'right', 'bottom', 'left'])
     assert.deepEqual({ ...Delivery.deckMargins(position, 26, 10) }, { top: 10, right: 10, bottom: 10, left: 10, [position]: 36 }, position)
+  // Flush narrower cards to the anchored side of the deck.
+  assert.equal(Delivery.cardX(220, 380, false), 160)
+  assert.equal(Delivery.cardX(220, 380, true), 0)
+  assert.equal(Delivery.cardX(380, 380, false), 0)
+  // Mirror a changing-height card at draw time: its bottom stays pinned even
+  // while the deck resizes, and negative arrival offsets enter from below.
+  for (const [height, deckHeight] of [[58, 58], [100, 240], [150, 300]]) {
+    assert.equal(Delivery.cardY(0, height, deckHeight, true) + height, deckHeight)
+    assert.equal(Delivery.cardY(-24, height, deckHeight, true) + height, deckHeight + 24)
+    assert.equal(Delivery.cardY(80, height, deckHeight, false), 80)
+  }
 }
 
 // --------------------------------------------------- Service.qml functions
@@ -467,6 +480,19 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.equal(scope.entryIcon('late'), '')
   scope.card.scene = null
   assert.equal(scope.entryIcon('late'), '')
+}
+
+{ // Arrow keys follow screen direction; Tab still walks newest-first.
+  const Qt = { Key_Down: 1, Key_Up: 2, Key_J: 3, Key_K: 4, Key_Tab: 5, Key_Backtab: 6 }
+  for (const atBottom of [false, true]) {
+    const steps = []
+    const s = runIn({ Qt, atBottom, keyboardMode: true, keyboardKey: '', keyboardIdle: { restart() {} },
+      moveSelection: step => steps.push(step) }, 'keyboardPressed')
+    for (const key of [Qt.Key_Down, Qt.Key_Up, Qt.Key_J, Qt.Key_K, Qt.Key_Tab, Qt.Key_Backtab])
+      assert.equal(s.keyboardPressed(key, ''), true)
+    const down = atBottom ? -1 : 1
+    assert.deepEqual(steps, [down, -down, down, -down, 1, -1])
+  }
 }
 
 { // Hostile compositor metadata must not become Lua; only a hex address dispatches.
@@ -1015,7 +1041,7 @@ for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from
   const other = s.fakeNotification(9, 'Other app')
   other.appName = 'Other'
   s.admit(other, ...[1, 2, 3, 4, 5].map(id => s.fakeNotification(id, 'Card ' + id)))
-  Object.assign(s, { Layout, gap: 6, atBottom: false, marginsFor: () => ({ top: 10, right: 10 }),
+  Object.assign(s, { Layout, gap: 6, atBottom: false, marginsFor: () => ({ top: 10, right: 10, bottom: 10, left: 10 }),
     Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, keyboardMode: true, keyboardRejected: {} })
   runIn(s, 'layoutWith', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
   for (const row of s.toasts.rows) s.heights[row.key] = 100
@@ -1026,6 +1052,13 @@ for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from
   s.moveSelection(1)
   // 300 tall, 10 down, 6 apart: two 100-tall cards fit, the third would end at 322...
   assert.equal(summary(), 'Card 4')
+  s.marginsFor = () => ({ top: 10, bottom: 100 })
+  assert.equal(s.reachable(s.keyboardKey), false, 'a bottom bar also limits the space for expanded cards')
+  s.atBottom = true
+  s.marginsFor = () => ({ top: 100, bottom: 10 })
+  assert.equal(s.reachable(s.keyboardKey), false, 'a top bar also limits a bottom deck')
+  s.atBottom = false
+  s.marginsFor = () => ({ top: 10, right: 10, bottom: 10, left: 10 })
   // ...so Down skips the rest of that deck for the next one, which fits once it opens.
   s.moveSelection(1)
   assert.equal(summary(), 'Other app')

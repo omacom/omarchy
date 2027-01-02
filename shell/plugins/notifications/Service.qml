@@ -63,20 +63,29 @@ Item {
 
   // ------------------------------------------------------------- the bar
   //
-  // The deck hangs in the corner shell.json's notifications.position names, the
-  // top right unless set, and clears the bar when that is on an edge it touches.
-  readonly property string corner: String(shell?.shellConfig?.notifications?.position || "top-right")
-  readonly property bool onLeft: corner.endsWith("-left")
-  readonly property bool atBottom: corner.startsWith("bottom")
+  // The deck hangs in the corner shell.json's notifications.position names, or
+  // follows the bar when unset, clearing the bar on whichever edge it touches.
+  // Scene offsets always measure inward from that edge.
   readonly property var barRef: shell && shell.bar ? shell.bar : null
   readonly property string barPosition: barRef ? String(barRef.position || "top") : "top"
   readonly property bool barVertical: barPosition === "left" || barPosition === "right"
+  readonly property string corner: String(shell?.shellConfig?.notifications?.position || Delivery.defaultCorner(barPosition))
+  readonly property bool onLeft: corner.endsWith("-left")
+  readonly property bool atBottom: corner.startsWith("bottom")
   readonly property int defaultBarSize: barVertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
   function marginsFor(screenName) {
     return Delivery.deckMargins(barPosition, Delivery.barThickness(barRef, screenName, defaultBarSize), Style.gapsOut)
   }
   readonly property int notificationWidth: Style.space(380)
   readonly property int maxNotificationWidth: Style.space(560)
+
+  function cardX(width, deckWidth) {
+    return Delivery.cardX(width, deckWidth, onLeft)
+  }
+
+  function cardY(offset, height) {
+    return Delivery.cardY(offset, height, deckHeight, atBottom)
+  }
 
   // ---------------------------------------------------- fullscreen windows
   //
@@ -367,8 +376,8 @@ Item {
     stopKeyboard()
   }
 
-  // The deck does not scroll, so a card that would open below the bottom of
-  // the screen is out of reach, for the keyboard as for the pointer.
+  // The deck does not scroll, so a card that would open beyond the opposite
+  // screen edge is out of reach, for the keyboard as for the pointer.
   function reachable(key) {
     var at = rowIndexFor(key)
     if (at < 0) return false
@@ -378,7 +387,8 @@ Item {
     for (var s = 0; s < Quickshell.screens.length; s++)
       if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
     if (!screen) return true
-    var room = screen.height - (atBottom ? marginsFor(targetDisplayName).bottom : marginsFor(targetDisplayName).top) - gap
+    var margins = marginsFor(targetDisplayName)
+    var room = screen.height - margins.top - margins.bottom - gap
     return place.y + (place.height || Style.space(58)) <= room
   }
 
@@ -426,10 +436,14 @@ Item {
     var selected = keyboardKey
     if (key === Qt.Key_Escape) {
       stopKeyboard()
-    } else if (key === Qt.Key_Down || key === Qt.Key_J || key === Qt.Key_Tab) {
+    } else if (key === Qt.Key_Tab) {
       moveSelection(1)
-    } else if (key === Qt.Key_Up || key === Qt.Key_K || key === Qt.Key_Backtab) {
+    } else if (key === Qt.Key_Backtab) {
       moveSelection(-1)
+    } else if (key === Qt.Key_Down || key === Qt.Key_J) {
+      moveSelection(atBottom ? -1 : 1)
+    } else if (key === Qt.Key_Up || key === Qt.Key_K) {
+      moveSelection(atBottom ? 1 : -1)
     } else if (key === Qt.Key_Return || key === Qt.Key_Enter) {
       stopKeyboard()
       activate(selected)
@@ -521,7 +535,8 @@ Item {
   readonly property int arriveDuration: 250
   readonly property int leaveDuration: 200
   property int sceneDuration: arriveDuration
-  // How far a card drops in from, and rises by on its way out.
+  // Distance from the anchored edge on arrival and departure. Drawing mirrors
+  // these inward offsets for a bottom deck, including mid-animation snapshots.
   readonly property real travel: Style.space(24)
 
   property real t: 1                 // 0..1, eased, shared by every card
@@ -1860,21 +1875,21 @@ Item {
       Item {
         id: clipper
         visible: surface.showingNotifications
-        x: service.onLeft ? 0 : parent.width - width
-        y: service.atBottom ? parent.height - height - surface.margins.bottom + shadowSpec.bottom : surface.margins.top - shadowSpec.top
         // Reserve blur space without moving the visible cards or their input
         // mask. Shadows still clip at physical screen edges.
         readonly property var shadowSpec: Shadow.surfaceSpec("notifications")
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
+        x: service.onLeft ? 0 : parent.width - width
+        y: surface.margins.top - shadowSpec.top
         width: surface.maxCardWidth + motionInset + (service.onLeft ? surface.margins.left + shadowSpec.right : surface.margins.right + shadowSpec.left)
-        height: deck.y + deck.height + (service.atBottom ? 0 : motionInset) + shadowSpec.bottom
+        height: Math.max(0, parent.height - y - surface.margins.bottom + shadowSpec.bottom)
         clip: true
 
         Item {
           id: deck
           x: service.onLeft ? surface.margins.left : parent.width - width - surface.margins.right
-          y: clipper.shadowSpec.top
+          y: service.atBottom ? clipper.height - height - clipper.shadowSpec.bottom : clipper.shadowSpec.top
           width: service.layout.width
           height: service.deckHeight
 
@@ -1901,8 +1916,9 @@ Item {
                 if (pl.hidden || pl.leaving) continue
                 var h = pl.height || Style.space(58)
                 var w = pl.width || service.notificationWidth
-                var left = service.onLeft ? 0 : deck.width - w
-                if (x >= left && x <= left + w && y >= pl.y && y <= pl.y + h) { found = key; break }
+                var left = service.cardX(w, deck.width)
+                var top = service.cardY(pl.y, h)
+                if (x >= left && x <= left + w && y >= top && y <= top + h) { found = key; break }
               }
               service.hoverKey = found
             }
@@ -1938,10 +1954,11 @@ Item {
                 var first = decks[i].rows[0]
                 var place = service.layout.placements[first.key]
                 if (!place) continue
-                var top = place.y
-                var bottom = top + (service.heights[first.key] || Style.space(58))
+                var h = place.height || Style.space(58)
                 var across = place.width || service.notificationWidth
-                var left = service.onLeft ? 0 : deck.width - across
+                var left = service.cardX(across, deck.width)
+                var top = service.cardY(place.y, h)
+                var bottom = top + h
                 if (mouse.x >= left - Style.space(6) && mouse.x <= left + across + Style.space(6) && mouse.y >= top - Style.space(6) && mouse.y <= bottom + Style.space(6)) {
                   // Opening another deck would hide the keyboard's card.
                   if (service.keyboardMode && decks[i].key !== service.openDeck) service.stopKeyboard()
@@ -1960,9 +1977,9 @@ Item {
               required property var model
               row: model
               scene: service
-              // Positioned explicitly rather than anchored right: Toast mirrors
-              // its own subtree in RTL locales, which would flip anchors.right.
-              x: service.onLeft ? 0 : deck.width - width
+              // Positioned explicitly rather than anchored: Toast mirrors its
+              // own subtree in RTL locales, which would flip horizontal anchors.
+              x: service.cardX(width, deck.width)
               baseWidth: service.notificationWidth
               maxWidth: surface.maxCardWidth
               place: service.placements[model.key]
