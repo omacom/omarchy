@@ -17,9 +17,18 @@ BarWidget {
   // frame where the widget moves under a still pointer, doesn't flicker them.
   property bool hoverRevealHeld: false
   readonly property bool alwaysShowIndicators: setting("alwaysShow", false) === true
+  // Expand briskly on hover and collapse slightly faster to match omarchy.tray.
+  readonly property int expandDuration: 200
+  readonly property int collapseDuration: 135
   // The tray's drawer already hides them until hovered, and an empty widget
-  // there would leave no room to hover for a second reveal.
-  readonly property bool revealInactiveIndicators: alwaysShowIndicators || inTraySection || hoverRevealHeld
+  // there would leave no room to hover for a second reveal. Pinned modes show
+  // immediately without animating on top of the tray drawer or startup layout.
+  readonly property bool pinnedReveal: alwaysShowIndicators || inTraySection
+  readonly property bool shouldRevealInactive: pinnedReveal || hoverRevealHeld
+  property real revealProgress: 0
+  // Keep BarIndicator items visible until the close slide finishes so opacity
+  // fades smoothly via the block wrapper instead of snapping to 0 on frame 0.
+  readonly property bool revealInactiveIndicators: shouldRevealInactive || revealProgress > 0.001
   // The active block sits against the widget's fixed edge, and everything that
   // grows the widget (revealed inactive icons, newly active ones) goes on its
   // far side, so the icons already showing keep their click targets. A
@@ -225,7 +234,29 @@ BarWidget {
 
   Component.onCompleted: {
     syncInactiveIndicatorModel()
+    revealProgress = shouldRevealInactive ? 1 : 0
     root.refreshRequested()
+  }
+
+  onShouldRevealInactiveChanged: {
+    revealAnimation.stop()
+    var target = shouldRevealInactive ? 1 : 0
+    var duration = Style.duration(shouldRevealInactive ? expandDuration : collapseDuration)
+    if (pinnedReveal || duration <= 0) {
+      revealProgress = target
+      return
+    }
+    revealAnimation.to = target
+    revealAnimation.duration = duration
+    revealAnimation.start()
+  }
+
+  NumberAnimation {
+    id: revealAnimation
+    target: root
+    property: "revealProgress"
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
   }
 
   // Instantiating both orientation trees and toggling `visible` doubled every
@@ -248,7 +279,10 @@ BarWidget {
     objectName: "hiddenBlockZone"
     z: -1
 
-    readonly property real reach: (orientationLoader.item ? orientationLoader.item.inactiveLength : 0) * (root.revealInactiveIndicators ? 0.5 : 1)
+    // Interpolate reach with revealProgress so a pointer that opened the strip
+    // near its outer edge never drops out on frame 0 before the slide completes.
+    readonly property real inactiveLen: orientationLoader.item ? orientationLoader.item.inactiveLength : 0
+    readonly property real reach: inactiveLen * (1 - 0.5 * root.revealProgress)
     readonly property real alongStart: root.fixedAtStart ? 0 : -reach
     readonly property real alongLength: (root.vertical ? root.implicitHeight : root.implicitWidth) + reach
 
@@ -280,15 +314,18 @@ BarWidget {
         id: inactiveHorizontalArea
 
         x: root.fixedAtStart ? activeHorizontalBlock.width : 0
-        implicitWidth: root.revealInactiveIndicators ? inactiveHorizontalBlock.implicitWidth : 0
+        implicitWidth: inactiveHorizontalBlock.implicitWidth * root.revealProgress
         implicitHeight: Math.max(inactiveHorizontalBlock.implicitHeight, root.barSize)
         width: implicitWidth
         height: implicitHeight
         clip: true
+        enabled: root.shouldRevealInactive
 
         IndicatorBlock {
           id: inactiveHorizontalBlock
+          x: root.fixedAtStart ? inactiveHorizontalArea.width - implicitWidth : 0
           anchors.verticalCenter: parent.verticalCenter
+          opacity: root.revealProgress
           indicatorsModule: root
           indicatorModel: inactiveIndicatorModel
           indicatorBlock: "inactive"
@@ -324,14 +361,17 @@ BarWidget {
 
         y: root.fixedAtStart ? activeVerticalBlock.height : 0
         implicitWidth: Math.max(inactiveVerticalBlock.implicitWidth, root.barSize)
-        implicitHeight: root.revealInactiveIndicators ? inactiveVerticalBlock.implicitHeight : 0
+        implicitHeight: inactiveVerticalBlock.implicitHeight * root.revealProgress
         width: implicitWidth
         height: implicitHeight
         clip: true
+        enabled: root.shouldRevealInactive
 
         IndicatorBlock {
           id: inactiveVerticalBlock
+          y: root.fixedAtStart ? inactiveVerticalArea.height - implicitHeight : 0
           anchors.horizontalCenter: parent.horizontalCenter
+          opacity: root.revealProgress
           indicatorsModule: root
           indicatorModel: inactiveIndicatorModel
           indicatorBlock: "inactive"
