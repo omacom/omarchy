@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Rebuild the boot images after an initramfs, kernel or command line change
-# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove
+# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --clear-stale-nvidia-lock | --prebuilt | --pacman-install | --pacman-remove
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -64,10 +64,68 @@ installed_kernels() {
   ((${#owned[@]} == 0)) || printf '%s\n' "${owned[@]}"
 }
 
+# An interrupted retry can leave pacman's lock behind. Its second name
+# identifies our inode. The advisory lock survives in a still-running DKMS
+# child but disappears when the last process exits, including on power loss.
+clear_stale_nvidia_lock() (
+  local lock=$PACMAN_LOCK.omarchy-nvidia
+  [[ $lock -ef $PACMAN_LOCK ]] || return 0
+  exec 9<"$lock" || return 0
+  flock -w "$1" 9 || return 1
+  [[ $lock -ef /proc/self/fd/9 && $lock -ef $PACMAN_LOCK ]] || return 0
+  rm -f -- "$PACMAN_LOCK" "$lock"
+)
+
+# A failed NVIDIA build can block the very update that replaces DKMS with
+# prebuilt drivers. Retry only the missing driver for a skipped, installed
+# kernel. DKMS shares one build directory across all kernels for a driver.
+retry_nvidia_dkms() (
+  local log=$1 line kver lock missing=0 repaired=0
+  local skip='mkinitcpio failed for kernel ([0-9][[:alnum:]_.+-]*), skipping'
+  local -a versions
+  [[ ! -e $PACMAN_LOCK ]] && grep -Fq "module not found: 'nvidia'" "$log" || return 1
+
+  # Reserve pacman's lock atomically while DKMS writes the module tree.
+  # Only remove our own lock, even if someone replaced it during the build.
+  lock=$PACMAN_LOCK.omarchy-nvidia
+  exec 9>>"$lock" || return 1
+  flock -n 9 && [[ $lock -ef /proc/self/fd/9 ]] || return 1
+  trap 'exec 9>&-; clear_stale_nvidia_lock 0 || true' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  ln -T -- "$lock" "$PACMAN_LOCK" || return 1
+
+  mapfile -t versions < <(pacman -Qql nvidia-open-dkms nvidia-580xx-dkms 2>/dev/null |
+    sed -nE 's|^/usr/src/nvidia-([0-9.]+)/dkms.conf$|\1|p')
+  (( ${#versions[@]} == 1 )) || return 1
+
+  while IFS= read -r line; do
+    [[ $line == *"module not found: 'nvidia'"* ]] && missing=1
+    [[ $line =~ $skip ]] || continue
+    (( missing )) || return 1
+    missing=0
+    kver=${BASH_REMATCH[1]}
+    [[ -d $MODULES/$kver/build/include ]] || continue
+    pacman -Qo -- "$MODULES/$kver/modules.builtin" &>/dev/null || continue
+    modinfo -k "$kver" nvidia &>/dev/null && continue
+
+    # Both NVIDIA packages use 'make -j$(nproc)' independently of dkms -j.
+    [[ $lock -ef $PACMAN_LOCK ]] || return 1
+    OMP_THREAD_LIMIT=2 dkms install "nvidia/${versions[0]}" -k "$kver" -j 2 </dev/null || return 1
+    repaired=1
+  done <"$log"
+  (( repaired )) && [[ $lock -ef $PACMAN_LOCK ]]
+)
+
 rebuild_limine() {
   local log status=0
-  log=$(mktemp)
+  log=$(mktemp) || return 1
   limine-mkinitcpio "$@" 2>&1 | tee "$log" || status=$?
+  if (( status <= 1 )) && grep -q 'mkinitcpio failed for kernel' "$log" && retry_nvidia_dkms "$log"; then
+    status=0
+    limine-mkinitcpio "$@" 2>&1 | tee "$log" || status=$?
+  fi
   if grep -q 'mkinitcpio failed for kernel' "$log"; then
     status=1
   fi
@@ -183,6 +241,12 @@ record_initcpio_state() {
 }
 
 case ${1:-} in
+--clear-stale-nvidia-lock)
+  if ! clear_stale_nvidia_lock "${OMARCHY_BOOT_REBUILD_LOCK_WAIT:-300}"; then
+    echo "Could not release the NVIDIA build lock. Wait for the driver build to finish and retry." >&2
+    exit 1
+  fi
+  ;;
 --prebuilt)
   DEFER_ON_PACMAN=1
   rebuild_systemd_boot
