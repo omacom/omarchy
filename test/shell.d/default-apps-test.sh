@@ -614,3 +614,87 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 cmp -s "$vdec_chromium_conf" "$test_tmp/unreadable-flags" || fail "unreadable flags must stay unchanged"
 grep -Fq AcceleratedVideoDecoder "$vdec_chrome_conf" || fail "Chrome still gets video decode"
 pass "Snapdragon camera and video setup skip unreadable flags and configure the other browser"
+
+# omarchy-chromium-remove-feature strips a feature across all Chromium-based
+# browser flags files without touching comments, --disable-features, or similar names.
+rfeat_home="$test_tmp/rfeat-home"
+rfeat_config="$rfeat_home/xdg"
+mkdir -p "$rfeat_config"
+# A project virtualenv may supply a Python too old for the migration.
+ln -s /usr/bin/false "$rfeat_home/python3"
+remove_encoder() {
+  PATH="$rfeat_home:$PATH" HOME="$rfeat_home" XDG_CONFIG_HOME="$rfeat_config" "$ROOT/bin/omarchy-chromium-remove-feature" AcceleratedVideoEncoder
+}
+rfeat_target="$rfeat_home/target.conf"
+cat >"$rfeat_target" <<'CONF'
+# --enable-features=AcceleratedVideoEncoder
+--enable-features=AcceleratedVideoEncoder --no-first-run # keep
+--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoEncoder
+--enable-features="OverlayScrollbar,AcceleratedVideoEncoder" --user-agent="A B"
+--enable-features=AcceleratedVideoEncoder:k/v,OverlayScrollbar --enable-features=AcceleratedVideoEncoder<Trial
+--enable-features=AcceleratedVideoEncoderTest,KeepMe
+--disable-features=AcceleratedVideoEncoder
+CONF
+ln -s "$rfeat_target" "$rfeat_config/chromium-flags.conf"
+printf -- '--enable-features=AcceleratedVideoEncoder\n--no-first-run\n' >"$rfeat_config/chrome-flags.conf"
+printf -- '--enable-features=AcceleratedVideoEncoder,OverlayScrollbar\n' >"$rfeat_config/brave-flags.conf"
+printf -- '--enable-features=OverlayScrollbar, AcceleratedVideoEncoder,KeepMe\n' >"$rfeat_config/brave-origin-flags.conf"
+printf -- '--enable-features=AcceleratedVideoEncoder\n' >"$rfeat_config/microsoft-edge-stable-flags.conf"
+chmod 0444 "$rfeat_config/microsoft-edge-stable-flags.conf"
+
+rfeat_status=0
+remove_encoder 2>/dev/null || rfeat_status=$?
+(( rfeat_status == 3 )) || fail "read-only flags must be distinguished from write failures"
+grep -Fxq -- '--enable-features=AcceleratedVideoEncoder' "$rfeat_config/microsoft-edge-stable-flags.conf" ||
+  fail "read-only flags stay intact"
+chmod 0644 "$rfeat_config/microsoft-edge-stable-flags.conf"
+
+[[ -L $rfeat_config/chromium-flags.conf ]] ||
+  fail "omarchy-chromium-remove-feature preserves symlinked flags files"
+expected_chromium=$(
+  cat <<'CONF'
+# --enable-features=AcceleratedVideoEncoder
+--no-first-run # keep
+--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecodeLinuxGL
+--enable-features=OverlayScrollbar '--user-agent=A B'
+--enable-features=OverlayScrollbar --enable-features=
+--enable-features=AcceleratedVideoEncoderTest,KeepMe
+--disable-features=AcceleratedVideoEncoder
+CONF
+)
+[[ $(<"$rfeat_target") == "$expected_chromium" ]] ||
+  fail "omarchy-chromium-remove-feature edits only matching --enable-features entries" "$(<"$rfeat_target")"
+[[ $(<"$rfeat_config/chrome-flags.conf") == "--no-first-run" ]] ||
+  fail "omarchy-chromium-remove-feature removes a sole-feature switch line" "$(<"$rfeat_config/chrome-flags.conf")"
+[[ $(<"$rfeat_config/brave-flags.conf") == "--enable-features=OverlayScrollbar" ]] ||
+  fail "omarchy-chromium-remove-feature removes a leading feature" "$(<"$rfeat_config/brave-flags.conf")"
+[[ $(<"$rfeat_config/brave-origin-flags.conf") == "--enable-features=OverlayScrollbar,KeepMe" ]] ||
+  fail "omarchy-chromium-remove-feature removes a middle feature" "$(<"$rfeat_config/brave-origin-flags.conf")"
+
+remove_encoder
+[[ $(<"$rfeat_target") == "$expected_chromium" ]] || fail "removing an absent feature preserves Chromium flags"
+[[ $(<"$rfeat_config/microsoft-edge-stable-flags.conf") == "" ]] ||
+  fail "omarchy-chromium-remove-feature clears Edge flags when only the removed feature was set" "$(<"$rfeat_config/microsoft-edge-stable-flags.conf")"
+printf '%s\n' '# --enable-features=AcceleratedVideoEncoder' '  # --enable-features=AcceleratedVideoEncoder --no-first-run' >"$rfeat_config/chrome-flags.conf"
+printf '%s\n' '# --enable-features=AcceleratedVideoEncoder --no-first-run' >"$rfeat_config/microsoft-edge-stable-flags.conf"
+remove_encoder
+[[ $(grep -v '^#' "$rfeat_config/chrome-flags.conf") == " # --no-first-run" ]] ||
+  fail "Chrome skips only column-one comments and keeps neighboring flags live"
+[[ $(<"$rfeat_config/microsoft-edge-stable-flags.conf") == "# --no-first-run" ]] ||
+  fail "Edge passes switches even after a leading hash"
+
+printf -- '--enable-features=Keep,AcceleratedVideoEncoder\n' >"$rfeat_target"
+chmod 0555 "$rfeat_home"
+rfeat_status=0
+remove_encoder 2>/dev/null || rfeat_status=$?
+chmod 0755 "$rfeat_home"
+(( rfeat_status == 3 )) || fail "a protected symlink target directory must be skipped"
+[[ $(<"$rfeat_target") == "--enable-features=Keep,AcceleratedVideoEncoder" ]] ||
+  fail "a protected directory must keep its original flags"
+
+rfeat_status=0
+(ulimit -f 0 && remove_encoder) 2>/dev/null || rfeat_status=$?
+(( rfeat_status == 1 )) || fail "failed writes must request a retry"
+[[ $(<"$rfeat_target") == "--enable-features=Keep,AcceleratedVideoEncoder" ]] ||
+  fail "failed writes must preserve the original flags"
+pass "omarchy-chromium-remove-feature cleanly removes features across Chromium-based browsers"
