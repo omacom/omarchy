@@ -38,11 +38,11 @@ format_duration() {
 }
 
 # UPower names the device after the sysfs entry, and only some kernels call
-# that BAT*: Apple Silicon reports battery_macsmc_battery. Match on the class,
-# then take the first one that powers the machine: a wireless mouse or keyboard
-# is a battery_ device too, and UPower marks it "power supply: no".
+# that BAT*: Apple Silicon reports battery_macsmc_battery. A wireless mouse
+# or keyboard is a battery_ device too, marked "power supply: no".
 battery=""
 battery_info=""
+battery_count=0
 if ! devices=$(upower -e 2>/dev/null) && [[ $output == "--json" ]]; then
   echo "Could not list UPower devices." >&2
   exit 1
@@ -60,20 +60,25 @@ while read -r candidate; do
     fi
     battery=$candidate
     battery_info=$candidate_info
-    break
+    (( ++battery_count ))
+    [[ $output == "--json" ]] || break
   elif [[ $output == "--json" ]] && ! grep -qE '^\s*power supply:\s+no' <<<"$candidate_info"; then
     read_failed=true
   fi
 done <<<"$devices"
-if [[ -z $battery ]]; then
+if [[ $output == "--json" && $read_failed == "true" ]]; then
+  echo "Could not read battery status from UPower." >&2
+  exit 1
+fi
+if (( battery_count != 1 )); then
   if [[ $output == "--json" ]]; then
-    if [[ $read_failed == "true" ]]; then
-      echo "Could not read battery status from UPower." >&2
-      exit 1
-    fi
-    echo '{"present":false,"percent":null,"state":null,"minutes":null,"watts":null,"health":null,"cycles":null,"limit":null}'
+    # One pack's readings cannot describe the whole machine on a multi-battery laptop.
+    jq -cn --argjson count "$battery_count" '{
+      present: ($count > 0), percent: null, state: null, minutes: null,
+      watts: null, health: null, cycles: null, limit: null
+    }'
   fi
-  exit 0
+  exit
 fi
 
 if [[ $output == "--json" ]]; then
@@ -163,6 +168,11 @@ fi
 
 # The time to full counts to this battery's own limit, never another one's.
 charge_limit=${threshold_end:-100}
+# Firmware can enforce a charge limit without disclosing the target percentage.
+if [[ $output == "--json" && -z $sysfs_threshold_end && -z $threshold_end &&
+      ( $upower_threshold_enabled == "yes" || ( $upower_threshold_supported == "yes" && -z $upower_threshold_enabled ) ) ]]; then
+  charge_limit=""
+fi
 if [[ $output != "--json" && -z $sysfs_threshold_end && $upower_threshold_enabled != "no" ]]; then
   if [[ -z $threshold_end ]]; then
     fallback_end=$(cat "$power_supply_path"/BAT*/charge_control_end_threshold 2>/dev/null | head -1)
@@ -181,6 +191,7 @@ fi
 minutes_remaining=$(awk \
   -v energy="$energy" -v full="$energy_full" -v rate="${power_rate_raw:-0}" \
   -v state="$state" -v limit="$charge_limit" -v fallback="$upower_hours" 'BEGIN {
+  if (state == "charging" && limit == "") exit
   if (rate < 0) rate = -rate
   if (energy != "" && full != "" && rate > 0.2) {
     hours = state == "charging" ? (full * limit / 100 - energy) / rate : energy / rate
