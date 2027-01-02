@@ -58,13 +58,13 @@ Omarchy's default layout is called dwindle. It keeps all the windows you open on
 
 ![The dwindle layout with three windows sharing one workspace](images/navigation-dwindle-layout.webp)
 
-But you can also choose to turn a workspace into the scrolling layout where windows are lined up side-by-side, beyond the visible edge of the display. Or you can make it floating, where windows overlap freely and you place them yourself.
+But you can also choose to turn a workspace into the scrolling layout where windows are lined up side-by-side, beyond the visible edge of the display. Or monocle, where one window fills the workspace at a time and Alt+Tab cycles through them. Or you can make it floating, where windows overlap freely and you place them yourself.
 
 ![The scrolling layout with two full-height windows and a notice that the workspace layout is set to scrolling](images/navigation-scrolling-layout.webp)
 
-Pressing `Super + L` turns a single workspace floating, pressing it again turns it scrolling, and a third press returns it to dwindle. `Super + Alt + L` goes through them the other way.
+Pressing `Super + L` turns a single workspace monocle, pressing it again turns it floating, then scrolling, and a fourth press returns it to dwindle. `Super + Alt + L` goes through them the other way.
 
-The top bar marks the workspace you're on with its layout: a square for dwindle, a triangle for floating, and a circle for scrolling. Clicking that mark cycles the layout too, and so does the display key on laptops that have one.
+The top bar marks the workspace you're on with its layout: a square for dwindle, an outline square for monocle, a triangle for floating, and a circle for scrolling. Clicking that mark cycles the layout too, and so does the display key on laptops that have one.
 
 The choice is per workspace, and it sticks. So you can keep workspace 1 on dwindle for browsing and workspace 2 on scrolling for code, and they'll come back that way after a restart.
 
