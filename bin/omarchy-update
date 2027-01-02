@@ -457,11 +457,12 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # Sync persistent boot-unverified markers before ending sudo authorization.
   # Keep the shared marker authoritative when writable so a repair by another
   # admin clears the warning cleanly without leaving a stale per-user copy.
+  boot_marker_clear_failed=0
   if (( boot_verified )); then
     if (( !boot_verify_skipped )); then
       rm -f "$user_boot_unverified" 2>/dev/null || true
       if [[ $boot_unverified_stamp != "missing" ]]; then
-        sync_shared_boot_unverified clear "$boot_unverified_stamp" || true
+        sync_shared_boot_unverified clear "$boot_unverified_stamp" || boot_marker_clear_failed=1
       fi
     fi
   else
@@ -497,7 +498,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   if (( boot_verified )) && [[ ! -e $user_boot_unverified && ! -e $system_boot_unverified ]]; then
     "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only
     emit_update_event "done"
-  elif (( boot_verified && boot_verify_skipped )); then
+  elif (( boot_verified && (boot_verify_skipped || boot_marker_clear_failed) )); then
     echo -e "\e[31m\n$(omarchy-i18n update.bootUnverified "omarchy update")\e[0m" >&2
     emit_update_event "done"
   else

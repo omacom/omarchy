@@ -410,3 +410,16 @@ rm -f "$SUDO_TEST_ROOT/bin/mktemp"
   fail "apple: mktemp failure during boot verify left no boot-unverified marker" "status $status: $(cat "$tmp/err")"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified"
 pass "apple: mktemp failure during boot verify persists boot-unverified instead of aborting silently"
+
+# When boot verification passes but clearing a pre-existing shared boot-unverified
+# marker fails (e.g. cancelled authorization or unwritable marker), keep reboot
+# blocked without falsely exiting 1 or emitting fail=boot.
+mkdir -p "$tmp/ro-system/.boot-unverified.lock"
+: >"$tmp/ro-system/boot-unverified"
+events_file="$tmp/clear-fail.events"
+: >"$events_file"
+OMARCHY_SYSTEM_STATE_DIR="$tmp/ro-system" OMARCHY_UPDATE_EVENTS_FILE="$events_file" run_update aarch64-apple "$tmp/passing"
+rm -rf "$tmp/ro-system"
+(( status == 0 )) && ! reboot_offered && ! grep -qx 'fail=boot' "$events_file" && grep -qx 'done' "$events_file" ||
+  fail "apple: unwritable shared boot-unverified marker falsely reported verification failure" "status=$status events=$(cat "$events_file") err=$(cat "$tmp/err")"
+pass "apple: passing boot verification with an unclearable shared marker blocks reboot without reporting fail=boot"

@@ -145,8 +145,27 @@ splash_requires_done=0
 hook_emits "omarchy-update-boot-splash" "$splash_noop_done" && splash_requires_done=1
 
 # limine-entry-tool suppresses Updated: /boot/limine.conf only when QUIET_MODE=yes.
+# Mirror limine-entry-tool's full config search order (including drop-in dirs).
 limine_quiet=0
-for limine_cfg in "${OMARCHY_LIMINE_ENTRY_CONF:-/etc/limine-entry-tool.conf}" "${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine}"; do
+limine_cfg_files=()
+limine_usr_dropin="${OMARCHY_LIMINE_USR_DROPIN_DIR:-/usr/share/limine-entry-tool.d}"
+limine_etc_dropin="${OMARCHY_LIMINE_ETC_DROPIN_DIR:-/etc/limine-entry-tool.d}"
+shopt_nullglob=$(shopt -p nullglob || true)
+shopt -s nullglob
+if [[ -d $limine_usr_dropin ]]; then
+  for limine_cfg in "$limine_usr_dropin"/*.conf; do
+    limine_cfg_files+=("$limine_cfg")
+  done
+fi
+limine_cfg_files+=("${OMARCHY_LIMINE_ENTRY_CONF:-/etc/limine-entry-tool.conf}")
+if [[ -d $limine_etc_dropin ]]; then
+  for limine_cfg in "$limine_etc_dropin"/*.conf; do
+    limine_cfg_files+=("$limine_cfg")
+  done
+fi
+limine_cfg_files+=("${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine}")
+eval "$shopt_nullglob"
+for limine_cfg in "${limine_cfg_files[@]}"; do
   [[ -r $limine_cfg ]] || continue
   while IFS= read -r cfg_line; do
     cfg_line=${cfg_line%%#*}
@@ -208,11 +227,18 @@ mapfile -t scan_lines < <(
       close(path)
       return kver
     }
-    function is_pacman_hook_error(line) {
-      if (line ~ /error: command (failed to execute correctly|terminated by signal [0-9]+)/) return 1
+    function is_pacman_exit_error(line) {
+      if (line ~ /error: command failed to execute correctly/) return 1
       if (loc_cmd_failed != "" && index(line, loc_cmd_failed) > 0) return 1
+      return 0
+    }
+    function is_pacman_signal_error(line) {
+      if (line ~ /error: command terminated by signal [0-9]+/) return 1
       if (loc_cmd_signal != "" && index(line, loc_cmd_signal) > 0) return 1
       return 0
+    }
+    function is_pacman_hook_error(line) {
+      return is_pacman_exit_error(line) || is_pacman_signal_error(line)
     }
     function mark_unconfirmed_scope() {
       unconfirmed_boot_hook = 1
@@ -222,6 +248,32 @@ mapfile -t scan_lines < <(
         unconfirmed_active = 1
         if (is_both_loaders && trial_active) unconfirmed_staged = 1
       }
+    }
+    function apply_tx_caps(req_r, req_s, req_p,    i, req, arr, n, j) {
+      for (i = 1; i <= tx_pend_n; i++) {
+        req = (tx_pend_kind[i] == "r" ? req_r : (tx_pend_kind[i] == "s" ? req_s : (tx_pend_kind[i] == "p" ? req_p : 0)))
+        if (!req) continue
+        if (hooks == 0) hooks = 1
+        failed = 1
+        if (tx_pend_unscoped[i]) {
+          if (tx_pend_staged[i]) {
+            failed_targets["staged:*"] = 1
+          } else {
+            failed_targets["*"] = 1
+            if (tx_pend_both[i]) failed_targets["staged:*"] = 1
+          }
+        }
+        n = split(tx_pend_targets[i], arr, " ")
+        for (j = 1; j <= n; j++) {
+          if (arr[j] != "") delete succeeded_targets[arr[j]]
+        }
+      }
+      tx_pend_n = 0
+      delete tx_pend_kind
+      delete tx_pend_staged
+      delete tx_pend_both
+      delete tx_pend_unscoped
+      delete tx_pend_targets
     }
     function fail_unconfirmed_deferred(    t) {
       if (hooks == 0) hooks = 1
@@ -237,6 +289,7 @@ mapfile -t scan_lines < <(
       }
     }
     function fail_unfinished_tx() {
+      apply_tx_caps(boot_images_requires_done, sync_requires_done, splash_requires_done)
       if (unconfirmed_boot_hook && (in_buffered_tx || in_deferred_stderr)) {
         fail_unconfirmed_deferred()
       }
@@ -248,12 +301,24 @@ mapfile -t scan_lines < <(
       unconfirmed_active = 0
       unconfirmed_staged = 0
       delete unconfirmed_targets
+      tx_pend_n = 0
+      delete tx_pend_kind
+      delete tx_pend_staged
+      delete tx_pend_both
+      delete tx_pend_unscoped
+      delete tx_pend_targets
     }
-    function close_hook(    t, any_named_fail, any_limine_fail, hook_confirmed, target_confirmed) {
+    function close_hook(    t, any_named_fail, any_limine_fail, hook_confirmed, target_confirmed, all_other_confirmed, unconf_list, idx) {
       if (!in_hook) return
       in_hook = 0
       if ((skipped || noop_confirmed) && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) return
-      if (optional_noop && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) {
+      if (can_silent_noop && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) {
+        idx = ++tx_pend_n
+        tx_pend_kind[idx] = hook_kind
+        tx_pend_staged[idx] = (target_prefix == "staged:")
+        tx_pend_both[idx] = (is_both_loaders && trial_active)
+        tx_pend_unscoped[idx] = 1
+        tx_pend_targets[idx] = ""
         mark_unconfirmed_scope()
         return
       }
@@ -280,18 +345,21 @@ mapfile -t scan_lines < <(
       }
       any_named_fail = 0
       for (t in h_fail) any_named_fail = 1
-      if (require_complete && !complete_confirmed) {
+      if (limine_summary_failed || pacman_exit_error) {
         hook_failed = 1
-        if (builds == 0 || (successes > 0 && !(sync_confirmed && any_named_fail))) hook_unscoped_fail = 1
-      }
-      hook_confirmed = (complete_confirmed || (limine_builds > 0 && limine_published == limine_builds))
-      if (!hook_failed && !boot_hook_failed && !hook_confirmed) {
-        mark_unconfirmed_scope()
+        all_other_confirmed = 1
         for (t in h_builds) {
-          unconfirmed_targets[target_prefix t] = 1
-          if (is_both_loaders) unconfirmed_targets["staged:" t] = 1
+          if (!(t in h_fail)) {
+            if (!(sync_confirmed || (limine_builds > 0 && limine_req[t] > 0 && limine_pub[t] >= limine_req[t]))) {
+              all_other_confirmed = 0
+            }
+          }
+        }
+        if (!any_named_fail || builds == 0 || (successes > 0 && !all_other_confirmed)) {
+          hook_unscoped_fail = 1
         }
       }
+      hook_confirmed = (complete_confirmed || (limine_builds > 0 && limine_published == limine_builds))
       if (hook_failed || boot_hook_failed) {
         if (hook_failed) failed = 1
         for (t in h_fail) {
@@ -306,19 +374,32 @@ mapfile -t scan_lines < <(
           if (is_both_loaders && trial_active) failed_targets["staged:*"] = 1
         }
       }
+      unconf_list = ""
       if (!hook_unscoped_fail && (!boot_hook_failed || sync_confirmed)) {
         for (t in h_builds) {
           if (h_ok[t] >= h_builds[t] && !(t in h_fail)) {
             succeeded_targets[target_prefix t] = 1
             if (is_both_loaders) succeeded_targets["staged:" t] = 1
-            target_confirmed = (hook_confirmed || (limine_builds > 0 && limine_req[t] > 0 && limine_pub[t] >= limine_req[t]))
+            target_confirmed = (hook_confirmed || sync_confirmed || (limine_builds > 0 && limine_req[t] > 0 && limine_pub[t] >= limine_req[t]))
             if (!target_confirmed) {
               mark_unconfirmed_scope()
               unconfirmed_targets[target_prefix t] = 1
-              if (is_both_loaders) unconfirmed_targets["staged:" t] = 1
+              unconf_list = (unconf_list == "" ? target_prefix t : unconf_list " " target_prefix t)
+              if (is_both_loaders) {
+                unconfirmed_targets["staged:" t] = 1
+                unconf_list = unconf_list " staged:" t
+              }
             }
           }
         }
+      }
+      if (hook_kind != "" && !complete_confirmed) {
+        idx = ++tx_pend_n
+        tx_pend_kind[idx] = hook_kind
+        tx_pend_staged[idx] = (target_prefix == "staged:")
+        tx_pend_both[idx] = (is_both_loaders && trial_active)
+        tx_pend_unscoped[idx] = (builds == 0 || (successes > 0 && !(sync_confirmed && any_named_fail)))
+        tx_pend_targets[idx] = unconf_list
       }
     }
     {
@@ -328,6 +409,17 @@ mapfile -t scan_lines < <(
         clear_deferred_state()
         in_buffered_tx = 1
         sub(/^.*\033\]1337;omarchy-tx-start\007/, "")
+        if ($0 == "") next
+      }
+      if (index($0, "\033]1337;omarchy-tx-caps=") > 0) {
+        close_hook()
+        caps_str = $0
+        sub(/^.*\033\]1337;omarchy-tx-caps=/, "", caps_str)
+        sub(/\007.*$/, "", caps_str)
+        if (caps_str ~ /^[01][01][01]$/) {
+          apply_tx_caps(substr(caps_str, 1, 1) + 0, substr(caps_str, 2, 1) + 0, substr(caps_str, 3, 1) + 0)
+        }
+        sub(/^.*\033\]1337;omarchy-tx-caps=[01][01][01]\007/, "")
         if ($0 == "") next
       }
       if (index($0, "\033]1337;omarchy-hook-end\007") > 0) {
@@ -350,6 +442,7 @@ mapfile -t scan_lines < <(
         gsub(/\033\][^\007\033]*(\007|\033\\)/, "", before_end)
         gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "", before_end)
         record_deferred_error(before_end)
+        apply_tx_caps(boot_images_requires_done, sync_requires_done, splash_requires_done)
         clear_deferred_state()
         $0 = substr($0, marker_pos + length("\033]1337;omarchy-stderr-end\007"))
         if ($0 == "") next
@@ -365,7 +458,7 @@ mapfile -t scan_lines < <(
         # the splash helper repeats its heading right after pacman prints the hook
         # description; keep the outer fail-closed section open in both cases.
         if (in_hook && noop_str == sync_noop_str && index($0, sync_hook_str) > 0 && !hook_failed && !boot_hook_failed) {
-          optional_noop = 0
+          can_silent_noop = 0
           next
         }
         if (in_hook && is_splash && index($0, splash_hook_str) > 0 && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) {
@@ -377,10 +470,10 @@ mapfile -t scan_lines < <(
         is_splash = (index($0, splash_hook_str) > 0)
         is_both_loaders = (is_sync || is_splash)
         target_prefix = (index($0, staged_hook_str) > 0 ? "staged:" : "")
+        hook_kind = (is_sync ? "s" : (is_splash ? "p" : (is_boot_images ? "r" : "")))
         noop_str = (index($0, check_hook_str) > 0 ? sync_noop_str : (is_splash ? splash_noop_str : ""))
         complete_str = (is_sync ? sync_done_str : (is_splash ? splash_done_str : (is_boot_images ? boot_done_str : "")))
-        require_complete = (is_sync ? sync_requires_done : (is_splash ? splash_requires_done : (is_boot_images ? boot_images_requires_done : 0)))
-        optional_noop = ((index($0, check_hook_str) > 0 && !sync_requires_done) || (is_splash && !splash_requires_done))
+        can_silent_noop = (index($0, check_hook_str) > 0 || is_splash)
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
         in_hook = 1
@@ -394,6 +487,8 @@ mapfile -t scan_lines < <(
         hook_failed = 0
         boot_hook_failed = 0
         hook_unscoped_fail = 0
+        limine_summary_failed = 0
+        pacman_exit_error = 0
         noop_confirmed = 0
         sync_confirmed = 0
         complete_confirmed = 0
@@ -509,9 +604,15 @@ mapfile -t scan_lines < <(
         sub(/[,[:space:]].*$/, "", line)
         if (line != "") h_fail[kver_to_target(line)] = 1
         else hook_unscoped_fail = 1
-      } else if (is_pacman_hook_error($0) || $0 ~ /(Boot hook .* failed|ERROR: (pre|post) hook failed|One or more kernel installations failed\.|Boot entries may be unusable\.)/) {
+      } else if (is_pacman_signal_error($0) || $0 ~ /(Boot hook .* failed|ERROR: (pre|post) hook failed)/) {
         hook_failed = 1
         hook_unscoped_fail = 1
+      } else if (is_pacman_exit_error($0)) {
+        hook_failed = 1
+        pacman_exit_error = 1
+      } else if ($0 ~ /(One or more kernel installations failed\.|Boot entries may be unusable\.)/) {
+        hook_failed = 1
+        limine_summary_failed = 1
       } else if ($0 ~ /(Image generation FAILED|ERROR:.*mkinitcpio|==> ERROR:)/) {
         hook_failed = 1
         if (cur_target != "") h_fail[cur_target] = 1

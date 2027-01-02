@@ -18,6 +18,23 @@ fi
 also=()
 pacman -Q pinta &>/dev/null && also=(--needed dotnet-runtime-10.0)
 
+# Record which completion lines the installed /usr/bin helpers actually emit
+# right after a transaction's PostTransaction hooks ran, before a later
+# transaction (such as swap_dev_pkgs) can replace those helpers.
+emit_tx_caps() {
+  local dir="${OMARCHY_HOOK_BIN_DIR:-/usr/bin}" r=0 s=0 p=0
+  if [[ ! -r $dir/omarchy-boot-rebuild ]] || grep -Fq -- "Omarchy boot images updated." "$dir/omarchy-boot-rebuild"; then
+    r=1
+  fi
+  if [[ ! -r $dir/omarchy-boot-sync-initcpio ]] || grep -Fq -- "Omarchy initramfs inputs unchanged." "$dir/omarchy-boot-sync-initcpio"; then
+    s=1
+  fi
+  if [[ ! -r $dir/omarchy-update-boot-splash ]] || grep -Fq -- "Omarchy boot splash hook not enabled; skipping rebuild." "$dir/omarchy-update-boot-splash"; then
+    p=1
+  fi
+  printf '\033]1337;omarchy-tx-caps=%s%s%s\007\n' "$r" "$s" "$p"
+}
+
 # A new transaction or hook boundary on the same line would be read before
 # stderr-end. Only close the record after successful execution and replay.
 run_buffered_pacman() {
@@ -27,8 +44,23 @@ run_buffered_pacman() {
     printf '\033]1337;omarchy-tx-start\007'
   fi
   LC_ALL=C omarchy-update-pacman "$@" 2>"$errors" || status=$?
+  (( !logged )) || emit_tx_caps
   (( !logged )) || printf '\033]1337;omarchy-stderr-start\007'
   cat "$errors" >&2 || return 1
+  if (( status == 0 && logged )); then
+    printf '\033]1337;omarchy-stderr-end\007\n'
+  fi
+  return "$status"
+}
+
+run_interactive_pacman() {
+  local status=0 logged=0
+  if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    logged=1
+    printf '\033]1337;omarchy-tx-start\007'
+  fi
+  omarchy-update-pacman "$@" || status=$?
+  (( !logged )) || emit_tx_caps
   if (( status == 0 && logged )); then
     printf '\033]1337;omarchy-stderr-end\007\n'
   fi
@@ -66,8 +98,8 @@ swap_dev_pkgs() {
 if [[ ${OMARCHY_UPDATE_CONFLICT:-} == 1 && ${OMARCHY_UPDATE_INTERACTIVE:-} == 1 ]]; then
   # The update UI recognises pacman's questions by their English text.
   [[ ${OMARCHY_UPDATE_GUI:-} != 1 ]] || export LC_ALL=C
-  omarchy-update-pacman -Syu --overwrite '/usr/share/omarchy/*' "${also[@]}"
-  swap_dev_pkgs omarchy-update-pacman
+  run_interactive_pacman -Syu --overwrite '/usr/share/omarchy/*' "${also[@]}"
+  swap_dev_pkgs run_interactive_pacman
   exit 0
 fi
 

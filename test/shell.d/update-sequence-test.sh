@@ -157,7 +157,9 @@ ln -s "$ROOT/bin/omarchy-i18n" "$analyzer_bin/omarchy-i18n"
 analyze() {
   XDG_STATE_HOME="$test_tmp/state" \
     OMARCHY_HOOK_BIN_DIR="${OMARCHY_HOOK_BIN_DIR:-$ROOT/bin}" \
+    OMARCHY_LIMINE_USR_DROPIN_DIR="${OMARCHY_LIMINE_USR_DROPIN_DIR:-$test_tmp/no-limine-usr.d}" \
     OMARCHY_LIMINE_ENTRY_CONF="${OMARCHY_LIMINE_ENTRY_CONF:-$test_tmp/no-limine-entry.conf}" \
+    OMARCHY_LIMINE_ETC_DROPIN_DIR="${OMARCHY_LIMINE_ETC_DROPIN_DIR:-$test_tmp/no-limine-etc.d}" \
     OMARCHY_LIMINE_DEFAULT="${OMARCHY_LIMINE_DEFAULT:-$test_tmp/no-limine-default}" \
     PATH="$analyzer_bin:$PATH" \
     omarchy-update-analyze-logs "$@"
@@ -218,20 +220,25 @@ OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'linux\nlinux-lts' ]] ||
   fail "the settings hook added an unknown failure that survives separate kernel repairs" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
 # Repairing linux while linux-lts fails in the same update must drop linux from shared state
+# even when pacman replays the buffered LTS failure error after omarchy-stderr-start,
 # so rebuilding only linux-lts next clears the warning completely.
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 current_stamp=$(stat -c '%y:%i' -- "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")
 printf '%s\n' \
-  "(4/9) Updating Omarchy boot images..." \
+  $'\033]1337;omarchy-tx-start\007(4/9) Updating Omarchy boot images...' \
   "==> Starting build: '6.17.1-arch1-1'" \
   "==> Initcpio image generation successful" \
   "==> Starting build: '6.12.1-lts'" \
   "==> ERROR: module not found" \
   "mkinitcpio failed for kernel linux-lts (6.12.1-lts)" \
-  "Omarchy boot images synced." >"$test_tmp/analyze.log"
+  "Omarchy boot images synced." \
+  "omarchy-boot-rebuild: pacman install hook failed" \
+  $'\033]1337;omarchy-tx-caps=111\007' \
+  $'\033]1337;omarchy-stderr-start\007error: command failed to execute correctly' \
+  $'\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="$current_stamp" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux-lts" && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
-  fail "repairing linux while linux-lts failed left stale linux in shared state" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+  fail "repairing linux while linux-lts failed left stale linux or * in shared state" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
 current_stamp=$(stat -c '%y:%i' -- "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")
 printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.12.1-lts'" "==> Initcpio image generation successful" "Omarchy boot images updated." >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="$current_stamp" analyze >/dev/null
@@ -414,6 +421,9 @@ OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 #   so a later unrelated icon-cache error in deferred stderr does not block reboot.
 quiet_limine_cfg="$test_tmp/quiet-limine"
 printf 'QUIET_MODE=yes\n' >"$quiet_limine_cfg"
+quiet_limine_dropin="$test_tmp/limine-etc.d"
+mkdir -p "$quiet_limine_dropin"
+printf 'QUIET_MODE=yes\n' >"$quiet_limine_dropin/99-local.conf"
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' \
   $'\033]1337;omarchy-tx-start\007(1/2) Updating linux initcpios...' \
@@ -425,6 +435,38 @@ printf '%s\n' \
 OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "quiet Limine rebuild (QUIET_MODE=yes) falsely blocked reboot"
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+OMARCHY_LIMINE_ETC_DROPIN_DIR="$quiet_limine_dropin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "quiet Limine rebuild via /etc/limine-entry-tool.d drop-in falsely blocked reboot"
+# On Limine, when linux-lts publishes cleanly and only linux fails, Limine's
+# generic summary lines must preserve the scoped linux failure without adding *.
+printf '%s\n' \
+  $'\033]1337;omarchy-tx-start\007(1/1) Updating linux initcpios...' \
+  "Building initramfs for linux-lts (6.12.1-lts)" \
+  "==> Starting build: '6.12.1-lts'" \
+  "==> Initcpio image generation successful" \
+  "Updated: /boot/limine.conf" \
+  "Building initramfs for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> ERROR: module not found" \
+  "mkinitcpio failed for kernel 6.17.1-arch1-1, skipping." \
+  "WARNING: One or more kernel installations failed." \
+  "WARNING: Boot entries may be unusable. Do not reboot before repairing them." \
+  $'\033]1337;omarchy-stderr-start\007error: command failed to execute correctly' \
+  $'\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
+  fail "Limine summary after confirmed LTS publication added * alongside linux" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+printf '%s\n' \
+  "(1/1) Updating linux initcpios..." \
+  "Building initramfs for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Initcpio image generation successful" \
+  "Updated: /boot/limine.conf" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "rebuilding only linux did not clear warning after Limine summary"
 # If the update is interrupted (e.g. SIGTERM or killed pacman) after UKI generation
 # and before installation or error replay finishes, preserve the existing linux
 # warning and fail closed rather than clearing it.
@@ -608,6 +650,74 @@ QUIET_BUILD=1 PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook
   script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
 OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] || fail "a dev swap made a completed quiet rebuild look interrupted"
+# Mid-update package swap: -Syu runs the older /usr/bin/omarchy-boot-rebuild (no
+# Omarchy boot images updated. line), then swap_dev_pkgs replaces /usr/bin helpers
+# with the new ones. Per-transaction omarchy-tx-caps must evaluate -Syu under the
+# legacy contract so the completed rebuild does not falsely block reboot.
+swap_caps_dir="$test_tmp/swap-caps-usr-bin"
+mkdir -p "$swap_caps_dir"
+/usr/bin/cp "$legacy_hook_bin/"* "$swap_caps_dir/"
+cat >"$swap_hook_dir/bin/omarchy-update-pacman" <<STUB
+#!/bin/bash
+if [[ \$1 == -Syu ]]; then
+  echo "(1/1) Updating Omarchy boot images..."
+  echo "==> Starting build: '6.17.1-arch1-1'"
+  echo "==> Image generation successful"
+else
+  /usr/bin/cp "$ROOT/bin/omarchy-boot-rebuild" "$ROOT/bin/omarchy-boot-sync-initcpio" "$ROOT/bin/omarchy-update-boot-splash" "$swap_caps_dir/"
+  echo "(1/1) Checking Omarchy initramfs inputs..."
+  echo "Omarchy initramfs inputs unchanged."
+fi
+STUB
+chmod +x "$swap_hook_dir/bin/omarchy-update-pacman"
+OMARCHY_HOOK_BIN_DIR="$swap_caps_dir" PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook_dir" \
+  script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
+OMARCHY_HOOK_BIN_DIR="$swap_caps_dir" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "swapping omarchy to omarchy-dev made the earlier legacy rebuild falsely block reboot"
+# Interactive conflict retry on quiet Limine: a conflicting -Syu --noconfirm leaves
+# its attempt unclosed, then the interactive retry gets its own boundary — passing
+# cleanly when the retry succeeds and failing closed when the retry is killed.
+conflict_retry_dir="$test_tmp/conflict-retry"
+mkdir -p "$conflict_retry_dir/bin"
+cat >"$conflict_retry_dir/bin/pacman" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+cat >"$conflict_retry_dir/bin/pacman-conf" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+cat >"$conflict_retry_dir/bin/omarchy-i18n" <<'STUB'
+#!/bin/bash
+echo "Updating system packages..."
+STUB
+cat >"$conflict_retry_dir/bin/omarchy-update-pacman" <<'STUB'
+#!/bin/bash
+if [[ " $* " == *" --noconfirm "* ]]; then
+  echo "error: unresolvable package conflicts detected" >&2
+  exit 1
+fi
+echo "(1/1) Updating linux initcpios..."
+echo "Building UKI for linux (6.17.1-arch1-1)"
+echo "==> Starting build: '6.17.1-arch1-1'"
+echo "==> Initcpio image generation successful"
+[[ ${RETRY_KILL:-0} != "1" ]] || exit 137
+STUB
+chmod +x "$conflict_retry_dir/bin/"*
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+PATH="$conflict_retry_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$conflict_retry_dir" \
+  script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
+OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "successful quiet Limine interactive retry left reboot blocked" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+RETRY_KILL=1 PATH="$conflict_retry_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$conflict_retry_dir" \
+  script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1 || true
+OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "interrupted quiet Limine interactive retry cleared linux or left no warning" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # If pacman itself exits non-zero (e.g. killed) after an unconfirmed Limine build,
 # omarchy-update-system-pkgs omits omarchy-stderr-end so the analyzer fails closed.
 cat >"$swap_hook_dir/bin/omarchy-update-pacman" <<'STUB'
