@@ -39,7 +39,12 @@ Item {
     return false
   }
 
+  // Disabled while closed, not just hidden: panel key catchers are
+  // FocusScopes, and focusing one restores whichever descendant held focus
+  // last — even one that has since hidden. A hidden but enabled dialog would
+  // get focus back on the panel's focus-restore call and swallow every key.
   visible: opened
+  enabled: opened
 
   Rectangle {
     anchors.fill: parent

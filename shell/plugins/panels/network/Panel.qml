@@ -2419,6 +2419,12 @@ Panel {
       id: passwordPanel
       visible: opacity > 0
       opacity: row.isPasswordOpen ? 1 : 0
+      // Disabled while closed, not just faded out: the panel's key catcher is
+      // a FocusScope, and the focus-restore call in onPasswordSsidChanged
+      // refocuses it — which restores whichever descendant held focus last.
+      // A closed but enabled prompt field would get focus back mid-fade-out
+      // and keep swallowing keys after the prompt is gone.
+      enabled: row.isPasswordOpen
       Behavior on opacity {
         NumberAnimation { duration: Style.duration(row.isPasswordOpen ? 180 : 90); easing.type: Easing.OutCubic }
       }

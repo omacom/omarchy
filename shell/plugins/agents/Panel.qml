@@ -3162,6 +3162,11 @@ Panel {
       TextField {
         id: nameField
         visible: section.editingName
+        // Disabled while not editing, not just hidden: the key catcher is a
+        // FocusScope, and finishRename's focus-restore call refocuses it —
+        // which restores whichever descendant held focus last. A hidden but
+        // enabled field would get focus back and keep swallowing keys.
+        enabled: section.editingName
         anchors.left: sectionName.right
         anchors.leftMargin: Style.space(8)
         anchors.right: sectionActions.left
