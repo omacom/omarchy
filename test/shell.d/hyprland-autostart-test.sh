@@ -25,6 +25,7 @@ done
 cat >"$mock_bin/quickshell" <<'SH'
 #!/bin/bash
 [[ $* == "list -p $OMARCHY_PATH/shell -j" && -f $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ]] || exit 1
+[[ $(locale charmap) == "UTF-8" ]] || echo 'WARN: Detected non-UTF-8 locale'
 echo '[{"pid":123}]'
 SH
 chmod +x "$mock_bin/quickshell"
@@ -84,7 +85,7 @@ pass "safe-mode recovery runs startup once"
 # Existing session from before this helper existed: no marker, but the shell
 # is running. Adopt it without repeating startup.
 touch "$tmpdir/runtime/wayland-1"
-run_event config.reloaded existing WAYLAND_DISPLAY=wayland-1
+run_event config.reloaded existing WAYLAND_DISPLAY=wayland-1 LC_ALL=C
 [[ ! -s $log ]] || fail "an already-running session repeated startup" "$(cat "$log")"
 [[ -d $tmpdir/runtime/hypr/existing/omarchy-autostart ]] || fail "existing session was not adopted (no marker created)"
 pass "an already-running session is adopted without repeating startup"

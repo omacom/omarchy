@@ -15,9 +15,9 @@ set -euo pipefail
 [[ -n ${XDG_RUNTIME_DIR:-} && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || exit 0
 mkdir -- "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/omarchy-autostart" 2>/dev/null || exit 0
 
-# A live upgrade has no marker yet. The shell on this display may be too
-# busy to answer IPC, so look it up without waiting for a reply.
-if quickshell list -p "$OMARCHY_PATH/shell" -j 2>/dev/null | jq -e '.[0].pid' >/dev/null 2>&1; then
+# On a live upgrade the shell may be too busy to answer IPC.
+# Qt prints a warning before the JSON on stdout in non-UTF-8 locales.
+if LC_ALL=C.UTF-8 quickshell list -p "$OMARCHY_PATH/shell" -j 2>/dev/null | jq -e '.[0].pid' >/dev/null 2>&1; then
   exit 0
 fi
 
