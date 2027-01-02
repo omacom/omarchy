@@ -11,6 +11,8 @@ if [[ ${1:-} == "--install" ]]; then
 fi
 
 if (($# == 0)); then
+  # Firefox and Zen register a generated entry when set as default from their
+  # own settings, such as userapp-Zen-81ROQ3.desktop.
   current_browser=$(omarchy-cmd-default-browser)
   case "$current_browser" in
   chromium.desktop) echo "chromium" ;;
@@ -18,8 +20,8 @@ if (($# == 0)); then
   brave-browser.desktop) echo "brave" ;;
   brave-origin.desktop) echo "brave-origin" ;;
   microsoft-edge.desktop) echo "edge" ;;
-  firefox.desktop) echo "firefox" ;;
-  zen.desktop) echo "zen" ;;
+  firefox.desktop | userapp-Firefox-*.desktop) echo "firefox" ;;
+  zen.desktop | userapp-Zen-*.desktop | "userapp-Zen "*.desktop) echo "zen" ;;
   org.ladybird.Ladybird.desktop) echo "ladybird" ;;
   *) echo "$current_browser" ;;
   esac
