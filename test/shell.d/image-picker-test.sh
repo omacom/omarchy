@@ -123,6 +123,12 @@ assertEqual(refreshRoot.selectedIndex, 0, 'unfiltered refresh retains its first-
 refreshContext.loadRows('', false)
 assertEqual(refreshRoot.selectedIndex, -1, 'empty refresh has no selected image')
 
+const wide = picker.desktopPreview(3440, 1440, [28, 26, 0, 0])
+assert(Math.abs(wide.cardWidth - wide.cardHeight * 3440 / 1440) < 1, 'position previews preserve the monitor aspect ratio')
+assertDeepEqual([wide.x, wide.y, wide.width, wide.height], [28 * wide.scale, 26 * wide.scale, 3412, 1414], 'the preview keeps out of the reserved left and top edges')
+const portrait = picker.desktopPreview(900, 1600, [0, 0, 24, 32])
+assertDeepEqual([portrait.width, portrait.height], [876, 1568], 'a right or bottom bar reduces the available area')
+
 const sourceWidth = imagePickerQml.match(/sourceSize\.width: ([^\n]+)/)[1]
 const sourceHeight = imagePickerQml.match(/sourceSize\.height: ([^\n]+)/)[1]
 const decodeSize = new Function('root', 'Screen', `return [${sourceWidth}, ${sourceHeight}]`)

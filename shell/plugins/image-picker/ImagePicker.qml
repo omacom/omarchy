@@ -93,10 +93,12 @@ Item {
   property color foreground: Commons.Color.imagePicker.text
   property color selectedBorder: Commons.Color.imagePicker.selectedBorder
   property color unselectedBorder: Commons.Color.imagePicker.unselectedBorder
-  property int expandedWidth: 768
-  property int expandedHeight: 475
+  readonly property var desktopPreview: widgetPicker?.action === "position" && panel.geometryReady
+    ? ImagePickerModel.desktopPreview(panel.width, panel.height, panel.targetMonitor?.lastIpcObject?.reserved) : null
+  property int expandedWidth: desktopPreview?.cardWidth ?? 768
+  property int expandedHeight: desktopPreview?.cardHeight ?? 475
   property int sliceWidth: 108
-  property int sliceHeight: 432
+  property int sliceHeight: Math.min(432, Math.round(expandedHeight * 0.91))
   property int sliceSpacing: -30
   property int skewOffset: 28
   property int bottomChromeHeight: showLabels ? (filterable ? 104 : 74) : (filterable ? 60 : 30)
@@ -1063,7 +1065,8 @@ Item {
               y: selected ? 0 : (root.expandedHeight - root.sliceHeight) / 2
               z: selected ? 100 : 50 - Math.min(Math.abs(relativeIndex), 40)
 
-              readonly property real skAbs: Math.abs(root.skewOffset)
+              // A slant would cut off widgets placed in the screen corners.
+              readonly property real skAbs: selected && root.desktopPreview ? 0 : Math.abs(root.skewOffset)
               readonly property real topLeft: root.skewOffset >= 0 ? skAbs : 0
               readonly property real topRight: root.skewOffset >= 0 ? width : width - skAbs
               readonly property real bottomRight: root.skewOffset >= 0 ? width - skAbs : width
@@ -1200,7 +1203,7 @@ Item {
                   sourceComponent: WidgetPreview {
                     shell: root.shell
                     widget: root.widgetPicker?.choices[widgetPreview.card.imageIndex]?.widget ?? null
-                    positioning: root.widgetPicker?.action === "position"
+                    desktop: root.desktopPreview
                     selected: widgetPreview.card.selected
                   }
                 }
@@ -1262,7 +1265,7 @@ Item {
           anchors.top: carousel.bottom
           anchors.topMargin: Style.space(16)
           anchors.horizontalCenter: carousel.horizontalCenter
-          width: root.expandedWidth
+          width: root.desktopPreview ? parent.width : root.expandedWidth
           text: root.currentLabel()
           color: root.foreground
           style: Text.Outline
