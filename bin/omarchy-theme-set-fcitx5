@@ -40,7 +40,15 @@ select_theme() {
   local conf original updated key value
 
   conf=$(realpath -m "$CLASSICUI_CONF")
-  original=$([[ -f $conf ]] && cat "$conf" || true)
+  original=""
+  # Install and migration can still refresh the theme when we cannot tell
+  # whether the user selected a custom one. Leave their choice alone.
+  if [[ -e $conf ]]; then
+    if [[ ! -f $conf ]] || ! original=$(cat "$conf"); then
+      echo "Skipping Fcitx theme selection, cannot read $conf" >&2
+      return 0
+    fi
+  fi
   updated=$original
 
   for key in Theme DarkTheme; do
@@ -55,8 +63,9 @@ select_theme() {
   if [[ $updated != "$original" ]]; then
     # Write through a dotfiles symlink rather than replacing it.
     mkdir -p "${conf%/*}"
-    printf '%s\n' "$updated" >"$conf.omarchy-tmp"
-    mv "$conf.omarchy-tmp" "$conf"
+    tmp=$(mktemp "$conf.XXXXXX")
+    printf '%s\n' "$updated" >"$tmp"
+    mv -T "$tmp" "$conf"
   fi
 }
 
@@ -65,11 +74,19 @@ if (( ACTIVATE == 0 )) && [[ ! -d $THEME_DIR ]]; then
   exit 0
 fi
 
+# Setup and migration must not select a theme we cannot publish.
+if (( ACTIVATE == 1 )) && [[ -d $THEME_DIR/theme.conf ]]; then
+  echo "Skipping Fcitx activation, $THEME_DIR/theme.conf is a directory" >&2
+  exit 0
+fi
+
+tmp=""
+trap 'rm -f -- "$tmp"' EXIT
 mkdir -p "$THEME_DIR"
 if [[ -f $THEME_SOURCE ]]; then
   tmp=$(mktemp "$THEME_DIR/theme.conf.XXXXXX")
   cp "$THEME_SOURCE" "$tmp"
-  mv "$tmp" "$THEME_DIR/theme.conf"
+  mv -T "$tmp" "$THEME_DIR/theme.conf"
 fi
 
 # Image= entries resolve inside the theme's own directory. fcitx5's page and
