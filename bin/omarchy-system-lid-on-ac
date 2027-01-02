@@ -1,0 +1,82 @@
+#!/bin/bash
+
+# omarchy:summary=Set the undocked lid-close action on external power
+# omarchy:args=[suspend | default | status]
+# omarchy:subcommand=suspend — Suspend when closing the lid on external power
+# omarchy:subcommand=default — Remove the override set by this command
+# omarchy:subcommand=status — Show logind's active lid-close action on external power
+
+set -euo pipefail
+
+action=${1:-status}
+if (( $# > 1 )) || [[ $action != "suspend" && $action != "default" && $action != "status" ]]; then
+  echo "Usage: omarchy system lid-on-ac [suspend | default | status]" >&2
+  exit 2
+fi
+
+lid_action() {
+  busctl --timeout=5s --json=short get-property org.freedesktop.login1 /org/freedesktop/login1 \
+    org.freedesktop.login1.Manager "$1" | jq -er '.data'
+}
+
+active_action() {
+  if [[ -n $1 ]]; then
+    printf '%s\n' "$1"
+  else
+    lid_action HandleLidSwitch
+  fi
+}
+
+# The dev link can put a checkout ahead of system tools in sudo's PATH.
+if (( EUID == 0 )); then
+  export PATH=/usr/bin
+elif [[ $action != "status" ]]; then
+  exec sudo -- /usr/bin/omarchy-system-lid-on-ac "$action"
+fi
+
+if [[ $action == "status" ]]; then
+  configured=$(lid_action HandleLidSwitchExternalPower)
+  active_action "$configured"
+  exit
+fi
+
+dropin_dir=/etc/systemd/logind.conf.d
+dropin=$dropin_dir/40-omarchy-lid-on-ac.conf
+setting=$'# Managed by omarchy system lid-on-ac.\n[Login]\nHandleLidSwitchExternalPower=suspend'
+
+exec 9>/run/omarchy-lid-on-ac.lock
+flock 9
+
+if [[ -e $dropin || -L $dropin ]]; then
+  if [[ -L $dropin || ! -f $dropin ]] || ! cmp -s -- "$dropin" <(printf '%s\n' "$setting"); then
+    printf 'Leaving the existing local file alone: %s\n' "$dropin" >&2
+    exit 1
+  fi
+fi
+
+if [[ $action == "suspend" ]]; then
+  if [[ ! -e $dropin ]]; then
+    mkdir -p -- "$dropin_dir"
+    staged=$(mktemp "$dropin_dir/.omarchy-lid-on-ac.XXXXXX")
+    trap 'rm -f -- "$staged"' EXIT
+    printf '%s\n' "$setting" >"$staged"
+    chmod 0644 "$staged"
+    mv -T --update=none-fail -- "$staged" "$dropin"
+    trap - EXIT
+  fi
+else
+  rm -f -- "$dropin"
+fi
+
+if ! systemctl reload systemd-logind; then
+  echo "The setting was saved. Reboot to apply it." >&2
+  exit 1
+fi
+
+configured=$(lid_action HandleLidSwitchExternalPower)
+effective=$(active_action "$configured")
+printf 'Active lid action on external power: %s\n' "$effective"
+if [[ $action == "suspend" && $configured != "suspend" ]]; then
+  echo "Saved the suspend override, but another logind setting takes precedence." >&2
+  exit 1
+fi
