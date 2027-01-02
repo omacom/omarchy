@@ -221,7 +221,8 @@ func desktopCommand(dir string) ([]string, error) {
 }
 
 // runDesktop is started by desktop.lua inside the desktop once it is up. It hands the desktop's environment to its own bus,
-// brings accessibility up there before any app starts, relays notifications to the person, and says the desktop is ready.
+// brings accessibility up there before any app starts, relays notifications and the keyring to the person's session, and says
+// the desktop is ready.
 func runDesktop() error {
 	output(10*time.Second, "", "dbus-update-activation-environment", "WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "XDG_CURRENT_DESKTOP")
 	// The session's accessibility bus and registry start through systemd when an app asks for them, and this bus has none:
@@ -251,6 +252,7 @@ func runDesktop() error {
 		defer registry.Kill() // which would outlive the desktop's bus
 	}
 	relayNotifications(bus)
+	relaySecrets()
 	dir, err := desktopDir()
 	if err != nil {
 		return err
