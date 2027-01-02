@@ -76,9 +76,11 @@ Item {
   property var pendingManagePayload: null
 
   property int reconnectAttempts: 0
-  readonly property color onScrim: "#ffffff"
-  readonly property color onScrimDim: Qt.rgba(1, 1, 1, 0.68)
-  readonly property color onScrimUrgent: "#ff6b6b"
+  readonly property color textPrimary: Commons.Color.polkit.text
+  readonly property color textMuted: Qt.alpha(Commons.Color.polkit.text, 0.72)
+  readonly property color textUrgent: Commons.Color.polkit.textError
+  readonly property color cardAccent: Commons.Color.polkit.accent
+  readonly property color insetFill: Qt.alpha(Commons.Color.polkit.text, 0.04)
 
   Component.onCompleted: connectStatusIfPresent()
 
@@ -600,7 +602,7 @@ Item {
 
     Rectangle {
       anchors.fill: parent
-      color: Qt.rgba(0, 0, 0, 0.84)
+      color: Commons.Color.polkit.scrim
 
       MouseArea {
         anchors.fill: parent
@@ -621,8 +623,9 @@ Item {
         anchors.centerIn: parent
         width: Math.min(parent.width - Style.space(48), Style.space(560))
         implicitHeight: panelContent.implicitHeight + Style.space(40)
-        color: Commons.Color.surface
-        borderSpec: Border.controlSpec("normal", Commons.Color.foreground, Commons.Color.accent)
+        shadowSection: "polkit"
+        color: Commons.Color.polkit.background
+        borderSpec: Border.surfaceSpec("polkit", "border", Commons.Color.polkit.border, Math.max(1, Style.space(2)), "border-alpha")
         radius: Style.cornerRadius
 
         // Prevent clicks inside the card from dismissing on the scrim.
@@ -647,7 +650,7 @@ Item {
               textFormat: Text.PlainText
               font.family: Style.font.family
               font.pixelSize: Style.font.heading
-              color: Commons.Color.accent
+              color: root.cardAccent
               anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -662,7 +665,7 @@ Item {
                 font.family: Style.font.family
                 font.pixelSize: Style.font.heading
                 font.bold: true
-                color: Commons.Color.foreground
+                color: root.textPrimary
                 elide: Text.ElideRight
               }
 
@@ -672,7 +675,7 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
-                color: Qt.alpha(Commons.Color.foreground, 0.7)
+                color: root.textMuted
                 elide: Text.ElideRight
               }
             }
@@ -695,7 +698,7 @@ Item {
             textFormat: Text.PlainText
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
-            color: root.onScrimUrgent
+            color: root.textUrgent
             wrapMode: Text.Wrap
           }
 
@@ -706,7 +709,7 @@ Item {
             textFormat: Text.PlainText
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
-            color: Commons.Color.accent
+            color: root.cardAccent
             wrapMode: Text.Wrap
           }
 
@@ -723,7 +726,7 @@ Item {
               textFormat: Text.PlainText
               font.family: Style.font.family
               font.pixelSize: Style.font.body
-              color: root.onScrimUrgent
+              color: root.textUrgent
               wrapMode: Text.Wrap
             }
 
@@ -738,7 +741,7 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
-                color: Commons.Color.foreground
+                color: root.textPrimary
                 wrapMode: Text.Wrap
               }
 
@@ -748,7 +751,7 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
-                color: Qt.alpha(Commons.Color.foreground, 0.72)
+                color: root.textMuted
                 wrapMode: Text.Wrap
               }
 
@@ -780,7 +783,7 @@ Item {
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
                 font.bold: true
-                color: root.onScrimUrgent
+                color: root.textUrgent
                 wrapMode: Text.Wrap
               }
 
@@ -792,7 +795,7 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
-                color: root.pinSet ? Commons.Color.foreground : root.onScrimUrgent
+                color: root.pinSet ? root.textPrimary : root.textUrgent
                 wrapMode: Text.Wrap
               }
 
@@ -804,7 +807,7 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
-                color: root.lockoutProtected ? Qt.alpha(Commons.Color.foreground, 0.72) : root.onScrimUrgent
+                color: root.lockoutProtected ? root.textMuted : root.textUrgent
                 wrapMode: Text.Wrap
               }
 
@@ -814,11 +817,12 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
-                color: Qt.alpha(Commons.Color.foreground, 0.72)
+                color: root.textMuted
                 wrapMode: Text.Wrap
               }
 
-              Row {
+              Flow {
+                width: parent.width
                 spacing: Style.space(8)
                 Button {
                   text: root.pinSet ? Commons.I18n.t("passkeys.pinChangeAction") : Commons.I18n.t("passkeys.pinSetAction")
@@ -847,7 +851,8 @@ Item {
                 }
               }
 
-              Row {
+              Flow {
+                width: parent.width
                 spacing: Style.space(8)
                 Button {
                   visible: !root.lockoutProtected
@@ -879,7 +884,7 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
-                color: Qt.alpha(Commons.Color.foreground, 0.62)
+                color: root.textMuted
                 wrapMode: Text.Wrap
               }
             }
@@ -951,7 +956,7 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
-                color: Commons.Color.foreground
+                color: root.textPrimary
                 wrapMode: Text.Wrap
               }
 
@@ -984,7 +989,7 @@ Item {
               textFormat: Text.PlainText
               font.family: Style.font.family
               font.pixelSize: Style.font.body
-              color: Commons.Color.accent
+              color: root.cardAccent
               wrapMode: Text.Wrap
             }
 
@@ -1000,64 +1005,80 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
-                color: Qt.alpha(Commons.Color.foreground, 0.7)
+                color: root.textMuted
               }
 
-              Repeater {
-                model: root.accounts
+              Flickable {
+                visible: root.accounts.length > 0
+                width: parent.width
+                height: Math.min(accountListCol.implicitHeight, Style.space(260))
+                contentWidth: width
+                contentHeight: accountListCol.implicitHeight
+                clip: true
 
-                BorderSurface {
-                  required property var modelData
+                Column {
+                  id: accountListCol
                   width: parent.width
-                  implicitHeight: acctRow.implicitHeight + Style.space(14)
-                  borderSpec: Border.controlSpec("normal", Commons.Color.foreground, Commons.Color.accent)
-                  radius: Style.cornerRadius
+                  spacing: Style.space(8)
 
-                  Row {
-                    id: acctRow
-                    anchors {
-                      left: parent.left
-                      right: parent.right
-                      verticalCenter: parent.verticalCenter
-                      margins: Style.space(8)
-                    }
-                    spacing: Style.space(8)
+                  Repeater {
+                    model: root.accounts
 
-                    Column {
-                      width: parent.width - delBtn.width - parent.spacing
-                      spacing: Style.space(2)
+                    BorderSurface {
+                      required property var modelData
+                      width: parent.width
+                      implicitHeight: acctRow.implicitHeight + Style.space(14)
+                      color: root.insetFill
+                      borderSpec: Border.controlSpec("normal", root.textPrimary, root.cardAccent)
+                      radius: Style.cornerRadius
 
-                      Text {
-                        width: parent.width
-                        text: Model.cleanText(modelData.rpId || "", 80)
-                        textFormat: Text.PlainText
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.body
-                        font.bold: true
-                        color: Commons.Color.foreground
-                        elide: Text.ElideRight
-                      }
+                      Row {
+                        id: acctRow
+                        anchors {
+                          left: parent.left
+                          right: parent.right
+                          verticalCenter: parent.verticalCenter
+                          margins: Style.space(8)
+                        }
+                        spacing: Style.space(8)
 
-                      Text {
-                        width: parent.width
-                        text: Model.cleanText((modelData.userName || modelData.displayName || "") + " · " + Model.shortHexId(modelData.id) + " · " + Model.formatDate(modelData.created), 120)
-                        textFormat: Text.PlainText
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.bodySmall
-                        color: Qt.alpha(Commons.Color.foreground, 0.7)
-                        elide: Text.ElideRight
-                      }
-                    }
+                        Column {
+                          width: parent.width - delBtn.width - parent.spacing
+                          spacing: Style.space(2)
 
-                    Button {
-                      id: delBtn
-                      text: Commons.I18n.t("passkeys.deleteButton")
-                      bordered: true
-                      onClicked: {
-                        root.pendingDeleteId = String(modelData.id || "")
-                        root.pendingDeleteLabel = Model.cleanText((modelData.rpId || "") + " (" + Model.shortHexId(modelData.id) + ")", 80)
-                        deletePinField.text = ""
-                        deletePinField.forceActiveFocus()
+                          Text {
+                            width: parent.width
+                            text: Model.cleanText(modelData.rpId || "", 80)
+                            textFormat: Text.PlainText
+                            font.family: Style.font.family
+                            font.pixelSize: Style.font.body
+                            font.bold: true
+                            color: root.textPrimary
+                            elide: Text.ElideRight
+                          }
+
+                          Text {
+                            width: parent.width
+                            text: Model.cleanText((modelData.userName || modelData.displayName || "") + " · " + Model.shortHexId(modelData.id) + " · " + Model.formatDate(modelData.created), 120)
+                            textFormat: Text.PlainText
+                            font.family: Style.font.family
+                            font.pixelSize: Style.font.bodySmall
+                            color: root.textMuted
+                            elide: Text.ElideRight
+                          }
+                        }
+
+                        Button {
+                          id: delBtn
+                          text: Commons.I18n.t("passkeys.deleteButton")
+                          bordered: true
+                          onClicked: {
+                            root.pendingDeleteId = String(modelData.id || "")
+                            root.pendingDeleteLabel = Model.cleanText((modelData.rpId || "") + " (" + Model.shortHexId(modelData.id) + ")", 80)
+                            deletePinField.text = ""
+                            deletePinField.forceActiveFocus()
+                          }
+                        }
                       }
                     }
                   }
@@ -1075,7 +1096,7 @@ Item {
                   textFormat: Text.PlainText
                   font.family: Style.font.family
                   font.pixelSize: Style.font.bodySmall
-                  color: root.onScrimUrgent
+                  color: root.textUrgent
                   wrapMode: Text.Wrap
                 }
 
@@ -1122,7 +1143,7 @@ Item {
               textFormat: Text.PlainText
               font.family: Style.font.family
               font.pixelSize: Style.font.body
-              color: Commons.Color.foreground
+              color: root.textPrimary
             }
 
             Column {
@@ -1137,7 +1158,7 @@ Item {
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
                 font.bold: true
-                color: Commons.Color.foreground
+                color: root.textPrimary
               }
 
               Text {
@@ -1146,14 +1167,15 @@ Item {
                 textFormat: Text.PlainText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
-                color: Qt.alpha(Commons.Color.foreground, 0.72)
+                color: root.textMuted
                 wrapMode: Text.Wrap
               }
 
               BorderSurface {
                 width: parent.width
-                implicitHeight: codeText.implicitHeight + Style.space(16)
-                borderSpec: Border.controlSpec("focus", Commons.Color.foreground, Commons.Color.accent)
+                implicitHeight: Math.max(codeText.implicitHeight, copyCodeBtn.implicitHeight) + Style.space(16)
+                color: root.insetFill
+                borderSpec: Border.controlSpec("focus", root.textPrimary, root.cardAccent)
                 radius: Style.cornerRadius
 
                 Row {
@@ -1173,8 +1195,8 @@ Item {
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
                     font.bold: true
-                    color: Commons.Color.accent
-                    elide: Text.ElideRight
+                    color: root.cardAccent
+                    wrapMode: Text.WrapAnywhere
                   }
 
                   Button {
@@ -1227,7 +1249,7 @@ Item {
               textFormat: Text.PlainText
               font.family: Style.font.family
               font.pixelSize: Style.font.body
-              color: Commons.Color.foreground
+              color: root.textPrimary
               wrapMode: Text.Wrap
             }
 
@@ -1269,7 +1291,7 @@ Item {
               font.family: Style.font.family
               font.pixelSize: Style.font.body
               font.bold: true
-              color: Commons.Color.foreground
+              color: root.textPrimary
             }
 
             Text {
@@ -1278,7 +1300,7 @@ Item {
               textFormat: Text.PlainText
               font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
-              color: Qt.alpha(Commons.Color.foreground, 0.72)
+              color: root.textMuted
               wrapMode: Text.Wrap
             }
 
@@ -1319,7 +1341,7 @@ Item {
               font.family: Style.font.family
               font.pixelSize: Style.font.body
               font.bold: true
-              color: root.onScrimUrgent
+              color: root.textUrgent
             }
 
             Text {
@@ -1328,7 +1350,7 @@ Item {
               textFormat: Text.PlainText
               font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
-              color: Qt.alpha(Commons.Color.foreground, 0.72)
+              color: root.textMuted
               wrapMode: Text.Wrap
             }
 

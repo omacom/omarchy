@@ -102,8 +102,9 @@ Item {
       width: Style.space(420)
       implicitWidth: width
       implicitHeight: col.implicitHeight + Style.space(28)
-      color: Commons.Color.surface
-      borderSpec: Border.controlSpec(root.prompt !== null ? "focus" : "normal", Commons.Color.foreground, Commons.Color.accent)
+      shadowSection: "popups"
+      color: Commons.Color.popups.background
+      borderSpec: Border.surfaceSpec("popups", "border", root.prompt !== null ? Commons.Color.popups.border : Commons.Color.foreground, Math.max(1, Style.space(2)), "border-alpha")
       radius: Style.cornerRadius
 
       opacity: root.shown ? 1 : 0
@@ -143,7 +144,7 @@ Item {
               width: parent.width
               text: root.activePrompt ? Model.describeOp(root.activePrompt, Commons.I18n.t) : ""
               textFormat: Text.PlainText
-              color: Commons.Color.foreground
+              color: Commons.Color.popups.text
               font.family: Style.font.family
               font.pixelSize: Style.font.body
               font.bold: true
@@ -155,7 +156,7 @@ Item {
               visible: root.prompt !== null
               text: Commons.I18n.t("passkeys.confirmHoldKeys").arg(root.keysLabel()) + " · " + Commons.I18n.t("passkeys.confirmEsc")
               textFormat: Text.PlainText
-              color: Qt.alpha(Commons.Color.foreground, 0.72)
+              color: Qt.alpha(Commons.Color.popups.text, 0.72)
               font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
               wrapMode: Text.Wrap
