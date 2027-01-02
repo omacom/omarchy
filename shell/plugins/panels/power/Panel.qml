@@ -97,17 +97,16 @@ Panel {
     var device = UPower.displayDevice
     return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
   }
-  readonly property bool discharging: {
-    var device = UPower.displayDevice
-    return !!(device && device.isPresent && UPower.onBattery)
-  }
+  readonly property bool usingBattery: batteryPresent && UPower.onBattery
+  // The live reading only refreshes while the panel is open.
+  readonly property bool discharging: usingBattery || (opened && batteryInfo.live_discharge === "1")
   // False from the moment external power arrives until the battery has had
   // time to report a charge rate measured with it. Some batteries refresh
   // the rate only every half minute, and until then it reads 0 W.
   property bool chargeRateFresh: true
-  onDischargingChanged: {
-    chargeRateFresh = discharging
-    if (discharging) chargeRateSettle.stop()
+  onUsingBatteryChanged: {
+    chargeRateFresh = usingBattery
+    if (usingBattery) chargeRateSettle.stop()
     else chargeRateSettle.restart()
   }
   Timer {
@@ -128,10 +127,7 @@ Panel {
     return Model.batteryFraction(d)
   }
 
-  readonly property bool charging: {
-    var d = UPower.displayDevice
-    return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
-  }
+  readonly property bool charging: batteryPresent && !discharging && !batteryFlowIdle
 
   readonly property color batteryFillColor: {
     return root.bar ? root.bar.foreground : Commons.Color.foreground
@@ -284,7 +280,7 @@ Panel {
     activeProfile = profile
     var idx = profiles.indexOf(profile)
     if (idx >= 0) profileIndex = idx
-    actionProc.command = ["omarchy-powerprofiles-set", root.discharging ? "battery" : "ac", profile]
+    actionProc.command = ["omarchy-powerprofiles-set", root.usingBattery ? "battery" : "ac", profile]
     actionProc.running = true
   }
 

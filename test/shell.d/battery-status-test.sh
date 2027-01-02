@@ -191,6 +191,24 @@ danish_time=$(OMARCHY_LANGUAGE_FILE="$tmp_dir/language" OMARCHY_POWER_SUPPLY_PAT
 grep -Fx $'time\t1 t 30 min' <<<"$danish_time" >/dev/null || fail "battery status durations follow the Omarchy language" "$danish_time"
 pass "battery status reads in the Omarchy language"
 
+# The charger is still online, but the battery supplies 6.96 W of the load.
+drain_env=(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH")
+printf '%s\n' '-6960000' >"$hold_dir/power/BAT0/power_now"
+drain=$(env "${drain_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tdischarging' <<<"$drain" >/dev/null || fail "negative power overrides charging" "$drain"
+grep -Fx $'live_discharge\t1' <<<"$drain" >/dev/null || fail "panel sees live discharge on AC" "$drain"
+grep -Fx $'rate\t7W' <<<"$drain" >/dev/null || fail "negative power reports its magnitude" "$drain"
+grep -Fx $'time\t4h' <<<"$drain" >/dev/null || fail "discharge counts down to empty" "$drain"
+drain_line=$(env "${drain_env[@]}" "$ROOT/bin/omarchy-battery-status")
+[[ $drain_line == *" 7W / 69Wh" ]] || fail "discharge shows a downward arrow" "$drain_line"
+sed -i '/energy:               27.84 Wh/d' "$hold_dir/bin/upower"
+drain=$(env "${drain_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'time\t' <<<"$drain" >/dev/null || fail "discharge never reuses time to full" "$drain"
+printf '%s\n' '-100000' >"$hold_dir/power/BAT0/power_now"
+noise=$(env "${drain_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tcharging' <<<"$noise" >/dev/null || fail "negative sensor noise preserves charging" "$noise"
+pass "battery status follows live drain when UPower still reports charging"
+
 # A full battery says so, with no time to count and no 0W draw.
 cat >"$hold_dir/bin/upower" <<'STUB'
 #!/bin/bash
@@ -656,48 +674,3 @@ chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"
-
-# A negative live sysfs power_now means net battery drain even when UPower
-# still reports charging (lagging state or firmware keeping the charging bit).
-neg_dir=$(mktemp -d)
-mkdir -p "$neg_dir/bin" "$neg_dir/power/qcom-battmgr-bat" "$neg_dir/power/qcom-battmgr-usb"
-printf 'USB\n' >"$neg_dir/power/qcom-battmgr-usb/type"
-printf '1\n' >"$neg_dir/power/qcom-battmgr-usb/online"
-printf '%s\n' '-5000000' >"$neg_dir/power/qcom-battmgr-bat/power_now"
-printf '80\n' >"$neg_dir/power/qcom-battmgr-bat/charge_control_end_threshold"
-cat >"$neg_dir/bin/upower" <<'STUB'
-#!/bin/bash
-if [[ $1 == "-e" ]]; then
-  echo "/org/freedesktop/UPower/devices/battery_qcom_battmgr_bat"
-  exit 0
-fi
-if [[ $1 == "-i" ]]; then
-  cat <<'INFO'
-  native-path:          qcom-battmgr-bat
-  power supply:         yes
-  state:                charging
-  energy:               30.0 Wh
-  energy-full:          50.0 Wh
-  energy-rate:          5.0 W
-  percentage:           60%
-  charge-end-threshold: 80%
-INFO
-  exit 0
-fi
-exit 1
-STUB
-chmod +x "$neg_dir/bin/upower"
-
-neg_shell=$(OMARCHY_POWER_SUPPLY_PATH="$neg_dir/power" PATH="$neg_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
-grep -Fx $'state\tdischarging' <<<"$neg_shell" >/dev/null || fail "negative power_now overrides charging state to discharging" "$neg_shell"
-grep -Fx $'rate\t5W' <<<"$neg_shell" >/dev/null || fail "negative power_now reports discharge magnitude" "$neg_shell"
-grep -Fx $'time\t6h' <<<"$neg_shell" >/dev/null || fail "negative power_now computes time to empty instead of time to full" "$neg_shell"
-neg_line=$(OMARCHY_POWER_SUPPLY_PATH="$neg_dir/power" PATH="$neg_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
-[[ $neg_line == *$' '"5W"$' / '"50Wh" ]] || fail "negative power_now shows downward drain arrow in status line" "$neg_line"
-
-# Tiny negative sensor noise within the 0.2W idle band must not flip charging.
-printf '%s\n' '-100000' >"$neg_dir/power/qcom-battmgr-bat/power_now"
-noise_shell=$(OMARCHY_POWER_SUPPLY_PATH="$neg_dir/power" PATH="$neg_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
-grep -Fx $'state\tcharging' <<<"$noise_shell" >/dev/null || fail "sub-0.2W negative noise does not override charging state" "$noise_shell"
-rm -rf "$neg_dir"
-pass "battery status flips charging to discharging when live sysfs power_now is negative"
