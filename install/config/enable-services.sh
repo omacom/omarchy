@@ -5,6 +5,8 @@
 # reclaim thrashing take the whole session down; [Install] pulls in
 # systemd-oomd.socket via Also=. omarchy-shutdown-ramfs.timer builds
 # /run/initramfs in the background after boot so shutdown skips mkinitcpio.
+# Only authenticated Windows operations use the system Docker socket after
+# migration. Development Docker is initialized separately for each user.
 systemctl enable \
   cups.socket \
   cups.path \

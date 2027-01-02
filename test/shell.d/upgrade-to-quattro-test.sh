@@ -56,14 +56,22 @@ pass "Omarchy 4 upgrade locks the Chromium policy directory to root"
 migrations_body=$(function_body run_post_upgrade_migrations)
 
 exercise_post_upgrade_migrations() {
-  local stub_migration_status="$1" stub_pending_status="$2"
+  local stub_migration_status="$1" stub_pending_status="$2" pending_list="${3:-}" target_user=alice
 
   (
     log() { :; }
+    warn() { echo "$*"; }
     fail() { exit 1; }
+    omarchy-migrate() {
+      printf '%s' "$pending_list"
+      return "$stub_pending_status"
+    }
+    export -f omarchy-migrate
+    export pending_list stub_pending_status
     run_as_user_omarchy() {
-      if [[ " $* " == *" --pending "* ]]; then
-        return "$stub_pending_status"
+      if [[ $1 == "/usr/bin/bash" ]]; then
+        [[ $stub_pending_status != "denied" ]] || return 1
+        "$@"
       else
         return "$stub_migration_status"
       fi
@@ -79,19 +87,82 @@ exercise_post_upgrade_migrations 0 1 >/dev/null 2>&1 ||
 if exercise_post_upgrade_migrations 1 1 >/dev/null 2>&1; then
   fail "Omarchy 4 upgrade accepts a failed migration"
 fi
-if exercise_post_upgrade_migrations 0 0 >/dev/null 2>&1; then
-  fail "Omarchy 4 upgrade accepts pending migrations"
+for pending_list in "" "100-repair.sh" $'100-repair.sh\nrootless-docker'; do
+  if exercise_post_upgrade_migrations 0 0 "$pending_list" >/dev/null 2>&1; then
+    fail "Omarchy 4 upgrade accepts an unverified or unfinished system queue"
+  fi
+done
+warning=$(exercise_post_upgrade_migrations 0 0 rootless-docker) ||
+  fail "a deferred Docker transfer must not block the Quattro upgrade"
+[[ $warning == *"pending"*"alice"*"omarchy-migrate"* ]] || fail "the upgrade explains how to finish the deferred transfer"
+if exercise_post_upgrade_migrations 0 denied >/dev/null 2>&1; then
+  fail "a failed target-user switch was mistaken for an empty migration queue"
 fi
 if exercise_post_upgrade_migrations 0 2 >/dev/null 2>&1; then
   fail "Omarchy 4 upgrade accepts a failed pending-state check"
 fi
-pass "Omarchy 4 upgrade cannot finish with pending migrations"
+pass "Omarchy 4 upgrade requires all system repairs but permits a pending Docker transfer"
 
 # Run the pin check against fixture config layers. A false positive skips the
 # pin and the next boot has no root=; a false negative appends a second pin.
 eval "$(sed -n '/^kernel_cmdline_root_pinned() {$/,/^}$/p' "$upgrade_to_quattro")"
 pin_root=$(mktemp -d)
 trap 'rm -rf "$pin_root"' EXIT
+
+# Run the transition against the daemon file pacman left in place. Even an
+# identical write changes ctime, invalidating a running daemon on every retry.
+(
+  mkdir -p "$pin_root/etc/docker" "$pin_root/usr/share/omarchy"
+  transition=$(sed -n '/^apply_system_transition() {$/,/^apply_user_transition() {$/p' "$upgrade_to_quattro" | sed '$d')
+  transition=${transition//\/etc\//$pin_root/etc/}
+  eval "${transition//\/usr\//$pin_root/usr/}"
+  log() { :; }
+  warn() { :; }
+  eval "enable_system_service() { $(function_body enable_system_service)
+}
+run_post_upgrade_migrations() { $migrations_body
+}"
+  target_user=alice
+  run_as_user_omarchy() {
+    if [[ $1 == "/usr/bin/bash" ]]; then echo rootless-docker; fi
+  }
+  apply_firewall_defaults() { :; }
+  normalize_login() { :; }
+  as_root() {
+    case $1 in
+      test) return 1 ;;
+      systemctl)
+        case "$*" in
+          "systemctl enable docker.socket") docker_socket=enabled ;;
+          *docker.service*) docker_boot="$2" ;;
+        esac
+        ;;
+      install|tee)
+        [[ ${!#} == "$pin_root/"* ]] || fail "unexpected system transition destination"
+        "$@"
+        ;;
+    esac
+  }
+  daemon="$pin_root/etc/docker/daemon.json"
+  cp "$ROOT/etc/docker/daemon.json" "$daemon"
+  before=$(stat -c '%i:%z' "$daemon")
+  docker_boot=enable docker_socket=disabled
+  apply_system_transition
+  run_post_upgrade_migrations
+  [[ $docker_boot == "enable" && $docker_socket == "enabled" ]] ||
+    fail "deferred Docker apps must still start at boot before any socket client connects"
+  [[ $(stat -c '%i:%z' "$daemon") == "$before" ]] || fail "the upgrade rewrote stock Docker defaults"
+  custom='{"runtimes":{"nvidia":{"path":"nvidia-container-runtime"}}}'
+  echo "$custom" >"$daemon"
+  docker_boot=disable docker_socket=disabled
+  apply_system_transition
+  run_post_upgrade_migrations
+  [[ $docker_boot == "disable" && $docker_socket == "enabled" ]] ||
+    fail "a deferred transfer must not turn socket-only Docker into an always-on service"
+  [[ $(<"$daemon") == "$custom" ]] || fail "the upgrade erased a custom Docker runtime"
+)
+pass "the Quattro transition preserves Docker boot policy, stock timestamps and custom runtimes"
+
 as_root() {
   local script=${3//\/etc\//$pin_root/etc/}
   bash -c "${script//\/usr\/share\//$pin_root/usr/share/}"
@@ -207,14 +278,20 @@ run_upgrade_steps() {
     for step in $(grep -xE "[a-z_0-9]+" <<<"$1"); do
       eval "$step() { echo $step; }"
     done
-    run_as_user_omarchy() { :; }
-    warn() { :; }
+    target_user=alice
+    eval "run_post_upgrade_migrations() { $4
+}"
+    run_as_user_omarchy() {
+      if [[ $1 == "/usr/bin/bash" ]]; then echo rootless-docker; fi
+    }
+    fail() { exit 1; }
+    warn() { echo "$*"; }
     log() { :; }
     as_root() { echo "as_root $*"; }
     gum() { return 1; }
     boot_cmdline_unsafe=$2 auto_reboot=$3
     eval "$1"
-  ' bash "$upgrade_steps" "$@" </dev/null 2>/dev/null
+  ' bash "$upgrade_steps" "$@" "$migrations_body" </dev/null 2>/dev/null
 }
 
 steps=$(run_upgrade_steps 0 0)
@@ -236,8 +313,8 @@ runs_before install_omarchy_quattro_packages verify_kernel_cmdline_root &&
   fail "the upgrade checks root= in the boot entries after writing them" "$steps"
 pass "the upgrade snapshots first and pins root= around the kernel install"
 
-[[ $(run_upgrade_steps 0 1) == *"as_root systemctl reboot"* ]] ||
-  fail "the upgrade reboots when --reboot is passed"
+[[ $(run_upgrade_steps 0 1) == *"alice"*"omarchy-migrate"*"as_root systemctl reboot"* ]] ||
+  fail "the upgrade reboots when --reboot is passed and only Docker is deferred"
 [[ $(run_upgrade_steps 1 1) != *"as_root systemctl reboot"* ]] ||
   fail "the upgrade never reboots into boot entries missing root="
 pass "the upgrade reboots on --reboot only when root= is confirmed in the boot entries"

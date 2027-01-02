@@ -67,7 +67,6 @@ omarchy security ssh key               # This computer's TPM-bound SSH public ke
 omarchy security ssh publish           # Add that key to the user's GitHub account
 omarchy security ssh revoke            # Open GitHub's key page to delete this or a lost machine's key
 omarchy security ssh sync [GITHUB-USER] # Authorize a GitHub account's keys to log in here, dropping ones removed there
-omarchy security sudoless docker
 omarchy security passwordless sudo    # On, or off when it is already on
 omarchy security passwordless login   # The same, for the disk password at boot and waking from sleep
 omarchy security password              # Change the login password, and the system disk's with it
@@ -75,11 +74,13 @@ omarchy security secure boot           # Guide through enabling, checking, or di
 omarchy drive password                 # Change another encrypted drive's password
 ```
 
-`fingerprint`, `fido2`, `sshd`, `sudoless docker`, `passwordless sudo`, and `passwordless login` take `--disable` to turn them off and `--active` to check them (exit 0 when on).
+`fingerprint`, `fido2`, `sshd`, `passwordless sudo`, and `passwordless login` take `--disable` to turn them off and `--active` to check them (exit 0 when on).
 
 `ssh agent --active` checks the TPM agent. Use `ssh agent --gcr` to check the older gcr agent and `ssh agent --disable-gcr` (or its legacy alias `--disable`) to disable it. `ssh sync --active` checks whether any GitHub accounts are managed.
 
 These are interactive: run them in a terminal the user can see.
+
+Development Docker runs as the user. Don't add the user to the root-equivalent `docker` group or loosen the system socket's permissions. If `omarchy migrate --pending` lists `rootless-docker`, address the reported blocker and rerun `omarchy migrate` in a visible terminal.
 
 ## Updates, Snapshots, and Recovery
 

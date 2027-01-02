@@ -63,6 +63,8 @@ For watchers and diagnostics, `omarchy-migrate --pending` prints pending
 migration names and exits `0` when any are pending. When no migrations are
 pending, it prints nothing and exits non-zero.
 
+The [rootless Docker workload transfer](rootless-docker.md) runs after the ordered migrations. `--pending` lists it as `rootless-docker` until the account is initialized. A project needing explicit transfer or a daemon with incompatible settings stays pending without blocking ordinary updates. The 3.x-to-4.x upgrade can reboot with just this transfer deferred. Pending system repairs or failed migrations still block the upgrade.
+
 ## Raw pacman guard
 
 The `omarchy` package installs an ALPM pre-transaction hook alongside its guard

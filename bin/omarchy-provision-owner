@@ -785,7 +785,7 @@ user_groups() {
   if [[ -f $PROVISIONING_DIR/groups ]]; then
     while IFS= read -r group; do
       [[ -n $group ]] || continue
-      # Never replay old privileged group defaults. Docker is always opt-in.
+      # Never replay old privileged group defaults. Docker runs rootless.
       # Input is only retained when the factory image has one of the features
       # whose installer deliberately grants access to raw input devices.
       [[ $group == "docker" ]] && continue
@@ -843,6 +843,9 @@ create_user() {
   else
     useradd -m -G "$(user_groups)" -s /bin/bash "$username"
   fi
+
+  source "$OMARCHY_PATH/install/helpers/rootless-docker.sh"
+  rootless_docker_ensure_subids "$username"
 
   printf '%s:%s\n' "$username" "$password" | chpasswd
   printf '%s:%s\n' root "$password" | chpasswd
