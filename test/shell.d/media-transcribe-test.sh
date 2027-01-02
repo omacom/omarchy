@@ -12,6 +12,7 @@ http_proxy=http://127.0.0.1:9 no_proxy= CLI="$ROOT/bin/omarchy" TRANSCRIBE_TEST=
 import http.server
 import json
 import os
+import runpy
 import subprocess
 import threading
 from pathlib import Path
@@ -79,6 +80,27 @@ assert (root / "resolved").read_text() == "resolve voice --model mine\n"
 recording(65, [])
 run(media)
 assert [size / 32000 for _, _, size in seen] == [30, 30, 5], seen
+
+# Count pause reads instead of timing a long recording or running a model for every chunk.
+class Pauses:
+  times = [(t - 1, t + 1) for t in range(6, 769, 6)]
+  reads = 0
+
+  def __len__(self):
+    return len(self.times)
+
+  def __getitem__(self, index):
+    self.reads += 1
+    return self.times[index]
+
+
+command = runpy.run_path(str(Path(os.environ["CLI"]).with_name("omarchy-media-transcribe")))
+pauses = Pauses()
+parts = command["chunks"](774, pauses, 6)
+assert parts == [(t, t + 6) for t in range(0, 774, 6)], parts
+subs = command["render"]([(a, b, "Text") for a, b in parts], pauses, "srt")
+assert "00:12:49,000 --> 00:12:54,000" in subs, subs[-100:]
+assert pauses.reads < len(parts) * len(pauses), pauses.reads
 
 # Subtitles: the format follows the output's name, and times leave the pauses out
 recording(8, [(0, 1), (3, 5), (7, 8)])
