@@ -17,6 +17,9 @@
   .screen p { margin: 8px 0; font-size: 18px; }
   .key { color: var(--accent); }
   .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #title h1 { font: italic 1000 clamp(36px, 8vw, 104px)/1 system-ui, sans-serif; letter-spacing: -0.065em; }
+  #title h1 span { color: var(--foreground); }
+  #title .start { display: inline-block; margin-top: 22px; padding: 10px 28px; background: var(--accent); color: var(--background); font-weight: bold; letter-spacing: 2px; transform: skewX(-10deg); }
   .screen h1 { text-shadow: 0 0 26px color-mix(in srgb, var(--accent) 65%, transparent); }
   canvas { cursor: crosshair; }
   #hud > span { flex: 1; }
@@ -26,7 +29,8 @@
   #mult { margin-left: 12px; }
   #shields i { display: inline-block; width: 13px; height: 13px; margin-right: 9px; transform: rotate(45deg); background: var(--accent); box-shadow: 0 0 10px var(--accent); }
   #shields i.off { background: var(--muted); box-shadow: none; }
-  #banner { position: fixed; top: 20%; left: 0; right: 0; text-align: center; font-size: 46px; letter-spacing: 10px; color: var(--accent); text-shadow: 0 0 22px var(--accent); opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #wave { color: var(--accent); letter-spacing: 0.18em; }
+  #banner { position: fixed; top: 7%; left: 0; right: 0; text-align: center; font-size: clamp(18px, 4vh, 36px); letter-spacing: 10px; color: var(--accent); text-shadow: 0 0 22px var(--accent); opacity: 0; transition: opacity .3s; pointer-events: none; }
   #banner.show { opacity: 1; }
   #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
 </style>
@@ -40,10 +44,10 @@
 <div id="banner"></div>
 
 <div id="title" class="screen show"><div>
-  <h1>NEON SWARM</h1>
-  <p>Blast the swarm, grab the shards they drop, and survive as many waves as you can.</p>
-  <p><span class="key">Arrows</span> or <span class="key">WASD</span> to move · <span class="key">Space</span> to dash · the ship fires by itself</p>
-  <p class="dim">Move the mouse to aim by hand · Space to start</p>
+  <h1>NEON <span>SWARM</span></h1>
+  <p>Collect shards for twin shot at ×5 and triple shot at ×15.</p>
+  <p><span class="key">WASD / Arrows</span> move · <span class="key">Space</span> dash · <span class="key">Mouse</span> override auto-aim</p>
+  <p class="start">SPACE TO START</p>
   <p class="dim">? for all controls</p>
 </div></div>
 
@@ -299,7 +303,7 @@ const HALF_W = 16, HALF_D = 10;           // the arena, from its centre to its w
 const DARK = PALETTE.mode === 'dark';
 const TAU = Math.PI * 2;
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
-const neon = (color, glow = 0.6) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: DARK ? glow : 0.1, roughness: 0.35, flatShading: true });
+const solid = color => new THREE.MeshBasicMaterial({ color });
 const SHIP_COLOR = mix(PALETTE.foreground, PALETTE.accent, 0.3);
 
 let composer = null, TYPES, baseCamera = new THREE.Vector3();
@@ -325,35 +329,93 @@ function burst(x, z, color, count, speed, life = 0.6) {
   }
 }
 
-function build() {
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
-  floor.rotation.x = -Math.PI / 2;
-  scene.add(floor);
-  const far = mix(PALETTE.muted, PALETTE.background, 0.55);
-  const outer = new THREE.GridHelper(160, 80, far, far);
-  outer.position.y = 0.01;
-  scene.add(outer);
-
-  // The arena's own grid, brighter than the plain beyond it, inside a glowing wall.
-  const lines = [];
-  for (let x = -HALF_W; x <= HALF_W; x += 2) lines.push(x, 0.02, -HALF_D, x, 0.02, HALF_D);
-  for (let z = -HALF_D; z <= HALF_D; z += 2) lines.push(-HALF_W, 0.02, z, HALF_W, 0.02, z);
-  const grid = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: mix(PALETTE.muted, PALETTE.accent, 0.3) }));
-  grid.geometry.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-  scene.add(grid);
-  const wall = new THREE.MeshBasicMaterial({ color: PALETTE.accent });
-  for (const [w, d, x, z] of [[HALF_W * 2 + 0.3, 0.3, 0, -HALF_D], [HALF_W * 2 + 0.3, 0.3, 0, HALF_D], [0.3, HALF_D * 2 + 0.3, -HALF_W, 0], [0.3, HALF_D * 2 + 0.3, HALF_W, 0]]) {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), wall);
-    side.position.set(x, 0.15, z);
-    scene.add(side);
+// Paint the deck once, including the fine instrument markings between grid lines.
+function buildArena() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 1280;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(1024, 640);
+  ctx.scale(64, 64);
+  const shade = ctx.createRadialGradient(0, 0, 1, 0, 0, 19);
+  shade.addColorStop(0, PALETTE.background);
+  shade.addColorStop(1, DARK ? '#030519' : '#ffffff');
+  ctx.fillStyle = shade;
+  ctx.fillRect(-16, -10, 32, 20);
+  ctx.fillStyle = ctx.strokeStyle = PALETTE.cyan;
+  ctx.globalAlpha = 0.23;
+  for (let x = -16; x <= 16; x += 2) ctx.fillRect(x - 0.015, -10, 0.03, 20);
+  for (let z = -10; z <= 10; z += 2) ctx.fillRect(-16, z - 0.015, 32, 0.03);
+  ctx.globalAlpha = 0.48;
+  for (let x = -14; x <= 14; x += 2) {
+    for (let z = -8; z <= 8; z += 2) {
+      ctx.fillRect(x - 0.1, z - 0.02, 0.2, 0.04);
+      ctx.fillRect(x - 0.02, z - 0.1, 0.04, 0.2);
+    }
   }
+  ctx.lineWidth = 0.035;
+  ctx.globalAlpha = 0.32;
+  for (const radius of [3.6, 4, 8]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, TAU);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 120; i++) {
+    ctx.fillRect(3.7, 0, i % 5 ? 0.09 : 0.26, 0.05);
+    ctx.rotate(TAU / 120);
+  }
+  for (let i = 0; i < 4; i++) {
+    const w = i % 2 ? HALF_D : HALF_W, d = i % 2 ? HALF_W : HALF_D;
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = PALETTE.accent;
+    for (let x = -w + 1; x < w; x += 0.5) ctx.fillRect(x, -d + 0.16, 0.045, x % 2 ? 0.12 : 0.32);
+    ctx.fillRect(-w, -d, 2.5, 0.22);
+    ctx.fillRect(w - 2.5, -d, 2.5, 0.22);
+    ctx.rotate(Math.PI / 2);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(32, 20), new THREE.MeshBasicMaterial({ map }));
+  deck.rotation.x = -Math.PI / 2;
+  scene.add(deck);
 
+  const stars = [];
+  for (let i = 0; i < 2400; i++) stars.push(Math.random() * 90 - 45, -2 - Math.random() * 8, Math.random() * 60 - 30);
+  const sky = new THREE.BufferGeometry();
+  sky.setAttribute('position', new THREE.Float32BufferAttribute(stars, 3));
+  scene.add(new THREE.Points(sky, new THREE.PointsMaterial({ color: PALETTE.cyan, size: 0.085, transparent: true, opacity: 0.65 })));
+  const rail = solid(PALETTE.accent), rim = solid(PALETTE.magenta);
+  for (const [w, d, x, z] of [[32, 0.1, 0, -10], [32, 0.1, 0, 10], [0.1, 20, -16, 0], [0.1, 20, 16, 0]]) {
+    const edge = new THREE.BoxGeometry(w, 0.09, d);
+    const top = new THREE.Mesh(edge, rail), bottom = new THREE.Mesh(edge, rim);
+    top.position.set(x, 0.05, z);
+    bottom.position.set(x, -0.55, z);
+    scene.add(top, bottom);
+  }
+}
+
+function build() {
+  buildArena();
   ship = new THREE.Group();
-  shipBody = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2, 3).rotateX(Math.PI / 2).scale(1, 0.5, 1), neon(SHIP_COLOR, 0.9));
+  shipBody = new THREE.Group();
   shipBody.position.y = 0.8;
+  const hull = new THREE.ConeGeometry(0.46, 2.1, 4).rotateX(Math.PI / 2);
+  shipBody.add(new THREE.Mesh(hull, solid(SHIP_COLOR)));
+  const wing = new THREE.ConeGeometry(0.27, 1.45, 3).rotateX(Math.PI / 2);
+  const fin = solid(PALETTE.cyan);
+  for (const side of [-1, 1]) {
+    const mesh = new THREE.Mesh(wing, fin);
+    mesh.position.set(side * 0.53, 0, -0.28);
+    mesh.rotation.y = -side * 0.42;
+    shipBody.add(mesh);
+  }
+  const canopy = new THREE.Mesh(new THREE.OctahedronGeometry(0.24), solid(PALETTE.background));
+  canopy.position.y = 0.34;
+  canopy.scale.z = 1.9;
+  shipBody.add(canopy);
   ringReady = new THREE.MeshBasicMaterial({ color: SHIP_COLOR });
   ringSpent = new THREE.MeshBasicMaterial({ color: PALETTE.muted });
-  dashRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.32, 40).rotateX(-Math.PI / 2), ringReady);
+  dashRing = new THREE.Mesh(new THREE.RingGeometry(1.26, 1.33, 64).rotateX(-Math.PI / 2), ringReady);
   dashRing.position.y = 0.05;
   ship.add(shipBody, dashRing);
   scene.add(ship);
@@ -369,7 +431,12 @@ function build() {
     splitter: { radius: 1.05, hp: 4, points: 30, speed: 2.8, color: PALETTE.red,     geometry: new THREE.BoxGeometry(1.6, 1.6, 1.6) },
     mini:     { radius: 0.45, hp: 1, points: 5,  speed: 6.5, color: PALETTE.orange,  geometry: new THREE.BoxGeometry(0.7, 0.7, 0.7) },
   };
-  for (const type of Object.values(TYPES)) type.material = neon(type.color);
+  for (const type of Object.values(TYPES)) {
+    type.material = solid(type.color);
+    type.cage = new THREE.EdgesGeometry(type.geometry);
+    type.geometry.scale(0.56, 0.56, 0.56);
+    type.edge = new THREE.LineBasicMaterial({ color: type.color });
+  }
   flashMaterial = new THREE.MeshBasicMaterial({ color: DARK ? '#ffffff' : PALETTE.foreground });
   markerGeometry = new THREE.RingGeometry(0.72, 0.86, 28).rotateX(-Math.PI / 2);
   markerMaterial = new THREE.MeshBasicMaterial({ color: PALETTE.red });
@@ -397,7 +464,7 @@ function build() {
     const ratio = renderer.getPixelRatio();
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * ratio, innerHeight * ratio, { type: THREE.HalfFloatType, samples: 4 }));
     composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.5, 0.2));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.48, 0.35, 0.14));
     composer.addPass(new OutputPass());
   }
 
@@ -436,6 +503,7 @@ function banner(text) {
 
 function spawnEnemy(name, x, z, vx = 0, vz = 0) {
   const type = TYPES[name], mesh = new THREE.Mesh(type.geometry, type.material);
+  mesh.add(new THREE.LineSegments(type.cage, type.edge));
   mesh.position.set(x, 0.85, z);
   scene.add(mesh);
   const enemy = { name, type, mesh, x, z, vx, vz, hp: type.hp, flash: 0, arm: 0.45, mode: 'seek', timer: 1 + random(), dirX: 0, dirZ: 1, dead: false };
@@ -450,16 +518,20 @@ function spawnEnemy(name, x, z, vx = 0, vz = 0) {
 // A wave arrives in a pattern the player can read: along one wall, in a ring, or from two opposite corners.
 function startWave() {
   wave++;
-  waveGap = 1.2;
+  waveGap = Math.max(0.35, 1.25 - wave * 0.085);
   waveTime = 0;
   banner(`WAVE ${wave}`);
   sound(330, 0.1, 'square', 330, 0.06);
   sound(660, 0.25, 'square', 660, 0.05);
-  const count = Math.min(2 + wave * 3, 45), pattern = wave === 1 ? 'ring' : ['wall', 'ring', 'corners'][Math.floor(random() * 3)];
+  const count = 2 + wave * 3;
+  const interval = Math.max(0.055, 0.115 - wave * 0.006);
+  const pattern = wave === 1 ? 'ring' : ['wall', 'ring', 'corners'][Math.floor(random() * 3)];
+  const splitterChance = wave < 4 ? 0 : Math.min(0.24, wave * 0.024);
+  const specialChance = wave < 3 ? 0 : Math.min(0.52, 0.22 + wave * 0.03);
   const side = Math.floor(random() * 4), corner = random() < 0.5 ? 1 : -1, turn = random() * TAU;
   for (let i = 0; i < count; i++) {
     const roll = random();
-    const name = wave >= 5 && roll < 0.14 ? 'splitter' : wave >= 3 && roll < 0.36 ? 'dasher' : 'drifter';
+    const name = roll < splitterChance ? 'splitter' : roll < specialChance ? 'dasher' : 'drifter';
     let x, z;
     if (pattern === 'ring') {
       x = Math.cos(turn + i / count * TAU) * (HALF_W - 2);
@@ -473,7 +545,12 @@ function startWave() {
       x = flip * (HALF_W - 2 - random() * 4);
       z = flip * corner * (HALF_D - 2 - random() * 3);
     }
-    pending.push({ name, x, z, delay: i * 0.1, warn: 1, marker: null, done: false });
+    // Break up single-file pursuit with a second front.
+    if (wave >= 5 && pattern !== 'ring' && i % 4 < 2) {
+      if (pattern === 'corners' || side < 2) z = -z;
+      else x = -x;
+    }
+    pending.push({ name, x, z, delay: i * interval, warn: 1, marker: null, done: false });
   }
 }
 
@@ -570,7 +647,7 @@ function update(dt) {
 
   // Waves: the next comes when the floor is clear, or after a while if the player stalls.
   waveTime += dt;
-  if (!pending.length && (!enemies.length || waveTime > 18)) {
+  if (!pending.length && (!enemies.length || waveTime > Math.max(4, 16 - wave))) {
     waveGap -= dt;
     if (waveGap <= 0) startWave();
   }
@@ -594,7 +671,7 @@ function update(dt) {
   pending = pending.filter(spawn => !spawn.done);
 
   // Enemies.
-  const pace = 1 + Math.min(wave, 14) * 0.07;
+  const pace = 1 + Math.min(wave, 10) * 0.1 + Math.max(0, wave - 10) * 0.035;
   let struck = false;
   for (const enemy of enemies) {
     const dx = px - enemy.x, dz = pz - enemy.z, d = Math.hypot(dx, dz) || 1, speed = enemy.type.speed * pace;
@@ -610,7 +687,7 @@ function update(dt) {
       if (enemy.mode === 'seek') {
         enemy.dirX = dx / d; enemy.dirZ = dz / d;
         if (enemy.timer <= 0 && enemy.arm <= 0) {           // stop, show the line it will charge down
-          enemy.mode = 'aim'; enemy.timer = 0.7; enemy.vx = enemy.vz = 0; enemy.line.visible = true;
+          enemy.mode = 'aim'; enemy.timer = Math.max(0.46, 0.76 - wave * 0.03); enemy.vx = enemy.vz = 0; enemy.line.visible = true;
           sound(300, 0.6, 'sawtooth', 900, 0.03);
         }
       } else if (enemy.mode === 'aim') {
@@ -726,8 +803,8 @@ function draw(dt) {
   camera.position.z = THREE.MathUtils.damp(camera.position.z, baseCamera.z + pz * 0.06, 4, dt);
 
   scorePop = Math.max(0, scorePop - dt * 5);
-  $('score').style.transform = `scale(${1 + scorePop * 0.25})`;
-  if ((bannerTime -= dt) <= 0) $('banner').classList.remove('show');
+  $('score').style.transform = `scaleY(${1 + scorePop * 0.25})`;
+  if (!playing || (bannerTime -= dt) <= 0) $('banner').classList.remove('show');
   const now = `${wave}|${mult}|${shields}`;
   if (now !== hud) {
     hud = now;

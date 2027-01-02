@@ -28,6 +28,7 @@ steps=(
   omarchy-update-dev
   omarchy-update-legacy-mac-check
   omarchy-update-boot
+  omarchy-update-repo-priority
   omarchy-update-keyring
   omarchy-update-system-pkgs
   omarchy-update-apple-graphics
@@ -98,6 +99,7 @@ expected_steps() {
     omarchy-update-stay-awake \
     omarchy-update-dev \
     omarchy-update-legacy-mac-check \
+    omarchy-update-repo-priority \
     omarchy-update-keyring \
     omarchy-update-system-pkgs \
     omarchy-update-apple-graphics \
@@ -147,6 +149,7 @@ grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && 
   fail "the log check under test reads the test's log"
 printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
 chmod +x "$analyzer_bin/"*
+ln -s "$ROOT/bin/omarchy-i18n" "$analyzer_bin/omarchy-i18n"
 analyze() { PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
 build="(4/9) Updating linux initcpios..."
 printf '%s\n' "$build" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
@@ -158,6 +161,18 @@ for start in "" 999999 "a[0]"; do
   [[ $(analyze "$start") == *"may have failed"* ]] || fail "an unusable offset (${start:-none}) does not read the whole log"
 done
 pass "the log check reads only the update's own output, or all of it without a usable offset"
+
+printf '%s\r\n' "(4/9) Updating Omarchy boot images..." "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+[[ -z $(analyze) ]] || fail "a successful boot-image rebuild warns"
+printf '%s\r\n' "omarchy-boot-rebuild: pacman install hook failed" >>"$test_tmp/analyze.log"
+mkdir -p "$test_tmp/catalog/default/i18n/da"
+printf 'da\n' >"$test_tmp/language"
+printf '%s\n' '{' '  "update.bootImageRebuildFailed": "Localized boot warning"' '}' >"$test_tmp/catalog/default/i18n/da/cli.json"
+warning=$(OMARCHY_PATH="$test_tmp/catalog" OMARCHY_LANGUAGE_FILE="$test_tmp/language" analyze)
+[[ $warning == *"Localized boot warning"* ]] || fail "the failed systemd-boot rebuild does not warn in the selected language"
+log_end=$(stat -c %s "$test_tmp/analyze.log")
+[[ -z $(analyze "$log_end") ]] || fail "a failed systemd-boot rebuild before the update triggers a warning"
+pass "the log check warns for a failed systemd-boot rebuild in the current update"
 
 grep -q '^omarchy-update-system-pkgs unattended=1$' "$test_tmp/steps" ||
   fail "-y does not mark the update unattended"
@@ -187,6 +202,25 @@ for step in omarchy-migrate omarchy-restart-shell omarchy-hook omarchy-update-au
   fi
 done
 pass "a blocked package upgrade stops the update before it migrates"
+
+# Repository priority has to be in place before pacman runs. A later migration
+# cannot repair it in time, and a failed earlier migration must not skip it.
+if FAILING_STEP=omarchy-update-repo-priority run_update -y; then
+  fail "an update whose repository priority was not applied passes for a whole one"
+fi
+for step in omarchy-update-keyring omarchy-update-system-pkgs omarchy-migrate; do
+  if grep -q "^$step " "$test_tmp/steps"; then
+    fail "a blocked repository-priority repair still runs $step"
+  fi
+done
+pass "a blocked repository-priority repair stops the update before pacman runs"
+
+if FAILING_STEP=omarchy-migrate run_update -y; then
+  fail "an update whose migrations failed passes for a whole one"
+fi
+diff <(expected_steps | sed '/^omarchy-migrate$/q') <(steps_run | sed '/^omarchy-migrate$/q') >"$test_tmp/order" ||
+  fail "a failed migration changed the steps before it" "$(cat "$test_tmp/order")"
+pass "repository priority is applied before the package upgrade even when a migration fails"
 
 # Optional tools may fail after system packages have already changed. Finish
 # AUR work, verify boot files and release Stay Awake before offering a reboot.
@@ -365,3 +399,62 @@ SUDO_TEST_SUDO_FAIL=1 \
 [[ ! -s $SUDO_TEST_LOG ]] ||
   fail "omarchy-update-pkg-prune does not invoke sudo on extra arguments" "$(<"$SUDO_TEST_LOG")"
 pass "omarchy-update-pkg-prune rejects extra arguments without invoking sudo"
+
+help_bin="$test_tmp/help-bin"
+help_log="$test_tmp/help-side-effects.log"
+help_runtime="$test_tmp/help-runtime"
+mkdir -p "$help_bin" "$help_runtime"
+for cmd in script omarchy-update-lock omarchy-update-requires-free-space omarchy-update-confirm gum pacman omarchy-pkg-drop; do
+  cat >"$help_bin/$cmd" <<'STUB'
+#!/bin/bash
+printf '%s %s\n' "${0##*/}" "$*" >>"$HELP_SIDE_EFFECTS"
+exit 1
+STUB
+  chmod +x "$help_bin/$cmd"
+done
+
+check_update_help() {
+  local binary="$1"
+  local expected_binary="$2"
+  shift 2
+
+  : >"$help_log"
+  rm -f "$test_tmp/update.log"
+  env -u OMARCHY_UPDATE_LOGGED \
+    HELP_SIDE_EFFECTS="$help_log" \
+    OMARCHY_PATH="$ROOT" \
+    OMARCHY_SYSTEM_BIN_DIR="" \
+    XDG_RUNTIME_DIR="$help_runtime" \
+    PATH="$help_bin:$ROOT/bin:$PATH" \
+    "$binary" "$@" </dev/null >"$test_tmp/help.out" 2>&1 ||
+    fail "$expected_binary $* exits 0" "$(cat "$test_tmp/help.out")"
+  awk -v bin="  $expected_binary" '
+    $0 == "Usage:" { saw_usage = 1 }
+    prev == "Binary:" && $0 == bin { saw_binary = 1 }
+    { prev = $0 }
+    END { exit !(saw_usage && saw_binary) }
+  ' "$test_tmp/help.out" ||
+    fail "$expected_binary $* prints its own usage" "$(cat "$test_tmp/help.out")"
+  [[ ! -s $help_log && ! -e $test_tmp/update.log && ! -e $help_runtime/omarchy-update.lock ]] ||
+    fail "$expected_binary $* causes no side effects" "$(cat "$help_log" 2>/dev/null || true)"
+}
+
+for flag in -h --help; do
+  check_update_help "$SUDO_TEST_ROOT/bin/omarchy-update" omarchy-update "$flag"
+  check_update_help "$SUDO_TEST_ROOT/bin/omarchy-update" omarchy-update -y "$flag"
+  check_update_help "$ROOT/bin/omarchy-update-confirm" omarchy-update-confirm "$flag"
+  check_update_help "$ROOT/bin/omarchy-update-orphan-pkgs" omarchy-update-orphan-pkgs "$flag"
+  check_update_help "$ROOT/bin/omarchy-update-orphan-pkgs" omarchy-update-orphan-pkgs -y "$flag"
+done
+
+: >"$help_log"
+if HELP_SIDE_EFFECTS="$help_log" \
+  OMARCHY_PATH="$ROOT" \
+  OMARCHY_SYSTEM_BIN_DIR="" \
+  PATH="$help_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-update-confirm" -- --help </dev/null >"$test_tmp/help.out" 2>&1; then
+  fail "omarchy-update-confirm -- --help stops scanning help flags at --" "$(cat "$test_tmp/help.out")"
+fi
+grep -q '^gum ' "$help_log" ||
+  fail "omarchy-update-confirm -- --help continues to prompt" "$(cat "$help_log")"
+pass "update prompt commands forward -h and --help without side effects"
