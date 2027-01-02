@@ -1,0 +1,89 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Show what's playing or control playback through the Omarchy shell
+# omarchy:args=[status|play|pause|next|previous] [--json]
+# omarchy:subcommand=status [--json] — Show the current player and track (default)
+# omarchy:subcommand=play [--json] — Start or resume playback
+# omarchy:subcommand=pause [--json] — Pause playback
+# omarchy:subcommand=next [--json] — Skip to the next track
+# omarchy:subcommand=previous [--json] — Go back to the previous track
+
+import argparse
+import json
+import subprocess
+import sys
+
+
+def parse_status(reply):
+  try:
+    status = json.loads(reply)
+  except ValueError:
+    return None
+  if not isinstance(status, dict) or not isinstance(status.get("hasPlayer"), bool):
+    return None
+  if status["hasPlayer"] and not isinstance(status.get("playing"), bool):
+    return None
+  if any(not isinstance(status.get(key, ""), str) for key in ("title", "artist", "identity", "desktopEntry")):
+    return None
+  return status
+
+
+def describe(status):
+  def field(name):
+    # A browser tab can supply arbitrary metadata. Keep it on one line of terminal text.
+    return "".join(c for c in " ".join(status.get(name, "").split()) if c.isprintable())
+
+  state = "Playing" if status["playing"] else "Not playing"
+  track = " by ".join(filter(None, (field("title"), field("artist"))))
+  player = field("identity") or field("desktopEntry")
+  return " · ".join(filter(None, (state, track, player)))
+
+
+def main():
+  parser = argparse.ArgumentParser(prog="omarchy media", allow_abbrev=False)
+  parser.add_argument("action", nargs="?", choices=("status", "play", "pause", "next", "previous"), default="status")
+  parser.add_argument("--json", action="store_true", help="Print the shell status or action result as JSON")
+  args = parser.parse_args()
+
+  def fail(message):
+    if args.json:
+      print(json.dumps({"action": args.action, "ok": False, "error": message}))
+    else:
+      print(message, file=sys.stderr)
+    return 1
+
+  try:
+    proc = subprocess.run(["omarchy-shell", "media", args.action], capture_output=True, text=True)
+  except OSError as error:
+    return fail(str(error))
+  if proc.returncode:
+    return fail(proc.stderr.strip() or "Could not reach the Omarchy media service.")
+
+  if args.action != "status":
+    # The shell can receive the call even when no player can handle it.
+    reply = proc.stdout.strip()
+    if reply == "unhandled":
+      return fail(f"No media player handled '{args.action}'.")
+    if reply != "ok":
+      return fail("Invalid response from the Omarchy media service.")
+    if args.json:
+      print(json.dumps({"action": args.action, "ok": True}))
+    else:
+      print(f"Sent '{args.action}' to the media player.")
+    return 0
+
+  status = parse_status(proc.stdout)
+  if status is None:
+    return fail("Invalid media status from the Omarchy shell.")
+
+  if args.json:
+    print(json.dumps(status, ensure_ascii=False))
+  elif status["hasPlayer"]:
+    print(describe(status))
+  else:
+    print("No media player found.")
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main())
