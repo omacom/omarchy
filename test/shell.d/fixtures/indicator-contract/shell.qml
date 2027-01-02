@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.Commons as Commons
 
 ShellRoot {
@@ -141,6 +142,50 @@ ShellRoot {
     if (resultPath) {
       Quickshell.execDetached(["bash", "-lc", "printf '%s' " + shellQuote(payload) + " > " + shellQuote(resultPath)])
     }
+  }
+
+  FileView { id: phase; path: Quickshell.env("HOME") + "/phase"; blockWrites: true }
+  FileView {
+    id: probes
+    path: Quickshell.env("HOME") + "/probes"
+    watchChanges: true
+    onFileChanged: reload()
+  }
+
+  function checkSharedReminder() {
+    var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/bar/widgets/Indicators.qml")
+    var props = { bar: mockBar, settings: { items: ["Reminder"] } }
+    var trays = [component.createObject(root, props), component.createObject(root, props)]
+
+    function refreshWhileHeld() {
+      if (!probes.text().includes("held")) return root.after(20, refreshWhileHeld)
+      trays.forEach(tray => tray.refresh())
+      Qt.callLater(function() {
+        phase.setText("replay")
+        check("replay")
+      })
+    }
+
+    function check(expected) {
+      var tooltips = []
+      for (var tray of trays) {
+        for (var block of ["inactive", "active"]) {
+          var slot = root.indicatorSlot(tray, block, "Reminder")
+          var item = slot && slot.children[0].item
+          if (!item || !item.tooltip.startsWith(expected + "-")) return root.after(20, () => check(expected))
+          tooltips.push(item.tooltip)
+        }
+      }
+      root.assertTrue(tooltips.every(value => value === tooltips[0]), "both blocks on both screens share one reminder probe")
+      if (expected === "startup") {
+        phase.setText("held")
+        trays.forEach(tray => tray.refresh())
+        return refreshWhileHeld()
+      }
+      trays.forEach(tray => tray.destroy())
+      root.checkIndicatorTray()
+    }
+    check("startup")
   }
 
   function checkIndicatorTray() {
@@ -529,7 +574,7 @@ ShellRoot {
         root.assertTrue(idleService.stayAwake === true, "Stay Awake left click toggles the idle service")
       }
 
-      root.checkIndicatorTray()
+      root.checkSharedReminder()
     }
   }
 }
