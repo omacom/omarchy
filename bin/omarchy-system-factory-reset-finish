@@ -6,14 +6,17 @@
 
 # Runs once, early on the first boot after omarchy-system-factory-reset, via
 # omarchy-system-factory-reset-finish.service (armed by /var/lib/omarchy/provisioning/wipe-pending).
-# Ordered before home.mount/var-log.mount so @home and @log can be dropped and
-# recreated as empty subvolumes instead of rm -rf'd file by file.
+# Ordered before home.mount/var-log.mount/tmp.mount so those subvolumes can be
+# dropped and recreated as empty subvolumes instead of rm -rf'd file by file.
 #
 # The root is already a fresh clone of @factory (staged by
 # omarchy-system-factory-reset); this deletes the previous root (@omarchy-old-*),
-# recreates @home/@log/@tmp, and repairs /.snapshots. A reset staged by an older
-# Omarchy on a machine without @factory (wipe-degraded) kept its root instead,
-# and is scrubbed in place here.
+# recreates @home/@log, and repairs /.snapshots. @tmp needs no recreation after
+# a full reset: retire_tmp already exchanged a fresh tagged subvolume into
+# place while staging, and the @omarchy-old-* loop here deletes the retired
+# one. A reset staged by an older Omarchy on a machine without @factory
+# (wipe-degraded) kept its root instead, never ran retire_tmp, and is scrubbed
+# in place here, a tagged @tmp emptied with it.
 
 set -uo pipefail
 
@@ -149,10 +152,24 @@ main() {
 
   # A wipe that cannot recreate @home has not wiped anything — the seller's
   # data would survive a "successful" factory reset.
-  log "recreating @home, @log, and @tmp"
+  log "recreating @home and @log"
   recreate_subvolume @home || abort "could not recreate @home"
   recreate_subvolume @log || abort "could not recreate @log"
-  recreate_subvolume @tmp || abort "could not recreate @tmp"
+
+  # Never recreate @tmp by name alone: an untagged @tmp belongs to another
+  # installation, and retire_tmp deliberately left it alone when staging.
+  # A full reset needs no @tmp work here — retire_tmp already exchanged a
+  # fresh tagged subvolume into place and the @omarchy-old-* loop above
+  # deletes the retired one; recreating it would only strip the tag and mode
+  # a later reset relies on. Only a degraded reset never ran retire_tmp, so
+  # empty a tagged @tmp there and stamp it again for the next reset.
+  if [[ -f $PROVISIONING_DIR/wipe-degraded && ! -L $TOP_MNT/@tmp ]] &&
+    [[ $(getfattr --only-values -n user.omarchy.tmp "$TOP_MNT/@tmp" 2>/dev/null) == "1" ]]; then
+    log "recreating @tmp"
+    recreate_subvolume @tmp || abort "could not recreate @tmp"
+    chmod 1777 "$TOP_MNT/@tmp" || abort "could not set @tmp's mode"
+    setfattr -n user.omarchy.tmp -v 1 "$TOP_MNT/@tmp" || abort "could not tag @tmp"
+  fi
 
   repair_snapshots_dir
 
