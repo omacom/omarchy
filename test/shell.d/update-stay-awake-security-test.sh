@@ -519,6 +519,12 @@ else
   fi
 fi
 
+# The runtime-dir cases below walk the real ancestor chain up to /, whose
+# owner is only mapped inside the namespace when this run is already root.
+# Unprivileged runs map the caller to 0 and host root shows as nobody.
+runtime_chain_capable=0
+(( EUID == 0 )) && runtime_chain_capable=1
+
 namespace_capable=0
 if (( ${#namespace_args[@]} > 0 )) &&
   "${namespace_args[@]}" /usr/bin/bash -c '
@@ -536,11 +542,12 @@ else
   # Keep the protected entrypoint, shared helper and harmless command stubs
   # together, even when tmpfs hides a checkout or fixture under /tmp.
   tar -C "$test_tmp" -cf "$test_tmp/namespace-fixture.tar" bin omarchy
-  if ! "${namespace_args[@]}" /usr/bin/bash -s -- "$test_tmp" "$test_run_id" \
+  if ! "${namespace_args[@]}" /usr/bin/bash -s -- "$test_tmp" "$test_run_id" "$runtime_chain_capable" \
     9<"$test_tmp/namespace-fixture.tar" <<'SH'
 set -euo pipefail
 fixture=$1
 run_id=$2
+runtime_chain_capable=$3
 mount -t tmpfs -o mode=1777 tmpfs /tmp
 mkdir -m 755 "$fixture"
 tar -C "$fixture" -xf /proc/self/fd/9
@@ -647,9 +654,56 @@ run_fallback 0 /tmp/root-home start
 [[ $(stat -Lc '%u %a' /tmp/omarchy-0) == "0 700" ]]
 run_fallback 0 /tmp/root-home stop
 [[ ! -e /tmp/omarchy-0/omarchy-update-stay-awake-$run_id ]]
+
+# A root-group-writable ancestor (/run/user at 0775, as / itself can be)
+# must not refuse the runtime-dir path; a non-root group, or other-write
+# on the ancestor, still refuses. Only runnable when host root is mapped.
+if [[ $runtime_chain_capable == 1 ]]; then
+run_runtime() {
+  setpriv --reuid=1000 --regid=1000 --clear-groups /usr/bin/env -i \
+    HOME=/tmp/victim-home XDG_RUNTIME_DIR=/run/user/1000 \
+    OMARCHY_PATH="$fixture/omarchy" OMARCHY_TEST_RUN_ID="$run_id" \
+    INHIBITOR_LOG=/tmp/victim-home/inhibitors PATH="$fixture/bin:/usr/bin:/bin" \
+    "$fixture/omarchy/bin/omarchy-update-stay-awake" "$@"
+}
+mount_runtime() {
+  mount -t tmpfs -o mode=755 tmpfs /run
+  mkdir -m 755 /run/user
+  mount -t tmpfs -o "mode=$1" tmpfs /run/user
+  chown "0:$2" /run/user
+  mkdir -m 700 /run/user/1000
+  chown 1000:1000 /run/user/1000
+}
+mount_runtime 775 0
+run_runtime start
+run_runtime stop
+umount /run/user
+umount /run
+mount_runtime 775 1000
+if run_runtime stop 2>/tmp/refusal; then
+  echo "non-root-group-writable ancestor was accepted" >&2
+  exit 1
+fi
+grep -q 'unsafe Omarchy update inhibitor state path' /tmp/refusal
+umount /run/user
+umount /run
+mount_runtime 777 0
+if run_runtime stop 2>/tmp/refusal; then
+  echo "other-writable ancestor was accepted" >&2
+  exit 1
+fi
+grep -q 'unsafe Omarchy update inhibitor state path' /tmp/refusal
+umount /run/user
+umount /run
+fi
 SH
   then
     fail "two-UID fallback probe failed after its capability check" "$(<"$namespace_probe_error")"
   fi
   pass "foreign UID fallback state cannot kill a victim and safe fallback works"
+  if (( runtime_chain_capable == 1 )); then
+    pass "a root-group-writable runtime ancestor is accepted, other group/other-write ancestors refuse"
+  else
+    pass "runtime ancestor-chain cases skipped without a root-mapped namespace"
+  fi
 fi

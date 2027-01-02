@@ -54,6 +54,20 @@ reset_grant
 )
 pass "enabling publishes one valid mode-0440 rule and disabling removes it"
 
+reset_grant
+(
+  source "$library"
+  enable_locked 1000
+  chmod 775 "$test_tmp/etc/sudoers.d"
+  TEST_STAT_GROUP=0 status_locked 1000
+  TEST_STAT_GROUP=1000 assert_status 2 status_locked 1000
+  chmod 777 "$test_tmp/etc/sudoers.d"
+  TEST_STAT_GROUP=0 assert_status 2 status_locked 1000
+  chmod 755 "$test_tmp/etc/sudoers.d"
+  status_locked 1000
+)
+pass "a root-group-writable ancestor does not refuse inspection, but a non-root group or other-write ancestor does"
+
 for failure in TEST_PUBLISH_FAIL TEST_CANCEL_ENABLE; do
   reset_grant
   expected=1
