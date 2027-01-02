@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Detect Beelink SER5 (AZW SER) Mini PCs on AMD Lucienne APUs.
+
+dmi_path="${OMARCHY_DMI_PATH:-/sys/class/dmi/id}"
+
+grep -qxF "AZW" "$dmi_path/sys_vendor" 2>/dev/null &&
+  grep -qxF "SER" "$dmi_path/product_name" 2>/dev/null &&
+  grep -qxF "35" "$dmi_path/chassis_type" 2>/dev/null &&
+  omarchy-hw-pci --class 03 1002:164c
