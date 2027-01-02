@@ -71,11 +71,30 @@ if [[ ! -f $HERMES_SOURCE_PATH ]]; then
   fi
 fi
 
+# Hermes reads the config of the profile named in active_profile; the profile
+# exists once its directory does, with or without a config of its own.
+active_config_path() {
+  local profile
+
+  profile=$(cat "$HERMES_HOME/active_profile" 2>/dev/null || true)
+  profile=${profile,,}
+
+  if [[ -n $profile && $profile != "default" && -d $HERMES_HOME/profiles/$profile ]]; then
+    echo "$HERMES_HOME/profiles/$profile/config.yaml"
+  else
+    echo "$HERMES_CONFIG_PATH"
+  fi
+}
+
+has_config() {
+  [[ -f $HERMES_CONFIG_PATH || -f $(active_config_path) ]]
+}
+
 # The first launch takes minutes and may be abandoned; the readiness probe
 # would start Hermes to answer, so poll for the marker instead.
 if (( HERMES_WAIT == 1 )); then
   waited=0
-  until [[ -f $HERMES_BOOTSTRAP_MARKER && -f $HERMES_CONFIG_PATH ]]; do
+  until [[ -f $HERMES_BOOTSTRAP_MARKER ]] && has_config; do
     if (( waited >= HERMES_WAIT_LIMIT )); then
       echo "Hermes did not finish setting up within $((HERMES_WAIT_LIMIT / 60)) minutes; run omarchy-theme-set-hermes --activate once it has." >&2
       exit 0
@@ -88,7 +107,7 @@ fi
 
 # Provisioning creates ~/.hermes on every machine for the Omarchy skill; the
 # config is what Hermes writes once it has actually run.
-if [[ ! -f $HERMES_CONFIG_PATH ]]; then
+if ! has_config; then
   note "Hermes is not set up yet; launch it once, then run omarchy-theme-set-hermes --activate."
   exit 0
 fi
@@ -150,35 +169,22 @@ publish_skin() {
 # A profile is a Hermes home of its own; existing ones get the skin, none are
 # made, and one that cannot take it does not cost the others.
 publish_skin_everywhere() {
-  local profile
+  local profile status=0
 
   publish_skin "$HERMES_HOME/skins" || {
     echo "Could not publish the Hermes skin to $HERMES_HOME/skins." >&2
-    return 1
+    # A profile-only install must still finish activation during migration.
+    [[ ! -f $HERMES_CONFIG_PATH ]] || status=1
   }
 
   for profile in "$HERMES_HOME"/profiles/*/; do
     [[ -d $profile ]] || continue
     publish_skin "${profile%/}/skins" || note "Could not publish the skin to the Hermes profile $(basename "$profile")."
   done
+  return "$status"
 }
 
 publish_skin_everywhere
-
-# Hermes reads the config of the profile named in active_profile; the profile
-# exists once its directory does, with or without a config of its own.
-active_config_path() {
-  local profile
-
-  profile=$(cat "$HERMES_HOME/active_profile" 2>/dev/null || true)
-  profile=${profile,,}
-
-  if [[ -n $profile && $profile != "default" && -d $HERMES_HOME/profiles/$profile ]]; then
-    echo "$HERMES_HOME/profiles/$profile/config.yaml"
-  else
-    echo "$HERMES_CONFIG_PATH"
-  fi
-}
 
 # A theme switch finishes the hand-over only for the app Omarchy installed, and
 # only Hermes' default is ever replaced, so a config plainly naming another skin
