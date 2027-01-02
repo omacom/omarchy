@@ -78,13 +78,18 @@ if [[ -f $REGION_FILE ]] && region=$(<"$REGION_FILE"); then
   fi
 fi
 
+# Leave at least half of each dimension for the camera on tiny selections.
+((anchor_width > 0 && anchor_height > 0)) || exit 0
+margin_x=$((anchor_width / 4 < MARGIN ? anchor_width / 4 : MARGIN))
+margin_y=$((anchor_height / 4 < MARGIN ? anchor_height / 4 : MARGIN))
+
 # A tall, narrow region can't fit presets scaled from its own height, so cap the
 # height they scale from to what the width allows — the large preset is the
 # widest at 3/10 of it. Scaling the ladder as a whole leaves small, medium and
 # large distinct sizes for smaller and larger to step between.
 scale_height=$anchor_height
-available_width=$((anchor_width - 2 * MARGIN))
-((available_width > 0 && scale_height * 3 / 10 > available_width)) &&
+available_width=$((anchor_width - 2 * margin_x))
+((scale_height * 3 > available_width * 10)) &&
   scale_height=$((available_width * 10 / 3))
 
 # Scale the 8:9 portrait presets from that height so they occupy the same
@@ -137,11 +142,16 @@ larger)
   ;;
 esac
 
-target_x=$((anchor_x + anchor_width - target_width - MARGIN))
-target_y=$((anchor_y + anchor_height - target_height - MARGIN))
+# A step past the last preset can leave the old window size unchanged.
+if ((target_width > available_width || target_height > anchor_height - 2 * margin_y)); then
+  target_width=$large_width
+  target_height=$large_height
+fi
+((target_width > 0)) || target_width=1
+((target_height > 0)) || target_height=1
 
-((target_x < anchor_x + MARGIN)) && target_x=$((anchor_x + MARGIN))
-((target_y < anchor_y + MARGIN)) && target_y=$((anchor_y + MARGIN))
+target_x=$((anchor_x + anchor_width - target_width - margin_x))
+target_y=$((anchor_y + anchor_height - target_height - margin_y))
 
 window="address:$address"
 hypr_dispatch \
