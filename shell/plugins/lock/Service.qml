@@ -755,6 +755,7 @@ Item {
         backgroundVersion: wallpaperRequest.version
         backgroundVersionPrefix: wallpaperRequest.versionPrefix
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
+        wallpaperFillMode: wallpaperRequest.fillMode
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
         fingerprintReady: root.fingerprintReady
@@ -837,6 +838,7 @@ Item {
       backgroundVersion: wallpaperRequest.version
       backgroundVersionPrefix: wallpaperRequest.versionPrefix
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
+      wallpaperFillMode: wallpaperRequest.fillMode
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
       // Preview does not start a PAM conversation.
@@ -960,6 +962,7 @@ Item {
         versionPrefix: "v",
         width: entry.width,
         height: entry.height,
+        fillMode: entry.fillMode !== undefined ? entry.fillMode : Image.PreserveAspectCrop,
         shared: true
       }
     }
@@ -968,6 +971,7 @@ Item {
       versionPrefix: "lockv",
       width: fallbackWidth,
       height: fallbackHeight,
+      fillMode: Image.PreserveAspectCrop,
       shared: false
     }
   }

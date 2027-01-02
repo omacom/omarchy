@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // The shell draws stills only. OWE owns video backgrounds on the desktop, and
 // it feeds the lock screen through its own socket.
@@ -19,6 +20,8 @@ Item {
   // than decoding at the file's native size first.
   property bool constrainDecode: false
   property size decodeSize: Qt.size(0, 0)
+  property int fillMode: Image.PreserveAspectCrop
+  property color backdropColor: Commons.Color.background
   readonly property var current: imageLoader.item
   readonly property bool ready: current ? current.ready : false
   // The file behind path could not be loaded, as when it was deleted.
@@ -27,6 +30,12 @@ Item {
   // Cache-bust images selected in a running lock session, so a theme switch
   // that replaces the file behind an unchanged path shows the new pixels.
   readonly property url imageUrl: path && !video ? Util.fileUrl(path) + (version || versionPrefix !== "v" ? "?" + versionPrefix + "=" + version : "") : ""
+
+  Rectangle {
+    anchors.fill: parent
+    color: root.backdropColor
+    visible: imageLoader.active && root.fillMode === Image.PreserveAspectFit
+  }
 
   Loader {
     id: imageLoader
@@ -42,9 +51,11 @@ Item {
       readonly property bool ready: status === Image.Ready
       readonly property bool failed: status === Image.Error
       source: !root.constrainDecode || root.decodeSize.width > 0 ? root.imageUrl : ""
-      fillMode: Image.PreserveAspectCrop
+      fillMode: root.fillMode
       asynchronous: true
       cache: root.cached
+      smooth: true
+      mipmap: true
       sourceSize.width: root.constrainDecode ? root.decodeSize.width : (root.version > 0 ? width : 0)
       sourceSize.height: root.constrainDecode ? root.decodeSize.height : (root.version > 0 ? height : 0)
     }

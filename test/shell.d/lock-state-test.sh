@@ -167,9 +167,11 @@ assertEqual(seq[3].version, 4, 'returning to A advances lock backgroundVersion t
 assertEqual(seq[4].version, 5, 'subsequent overwrite of A advances lock backgroundVersion to 5')
 
 // Wire the REAL Background helpers into lock/Service helpers.
+const Image = { PreserveAspectFit: 1, PreserveAspectCrop: 2 }
 const dp1 = { name: 'DP-1' }
 const hdmi1 = { name: 'HDMI-A-1' }
 const bgCtx = {
+  Image,
   displayedBackground: '/wall/a.webp',
   currentBackground: '/wall/a.webp',
   incomingBackground: '',
@@ -185,13 +187,15 @@ const bgCtx = {
       screen: dp1,
       backgroundReady: true,
       backgroundFailed: false,
-      decodeSize: (p) => p === '/wall/a.webp' ? { width: 3840, height: 2160 } : { width: 0, height: 0 }
+      decodeSize: (p) => p === '/wall/a.webp' ? { width: 3840, height: 2160 } : { width: 0, height: 0 },
+      fillModeFor: () => Image.PreserveAspectCrop
     }]
   }
 }
 require('vm').runInNewContext(`${panelForScreenFn[0]}\n${stillCacheEntryFn[0]}\n${stillPendingFn[0]}`, bgCtx)
 
 const lockCtx = {
+  Image,
   videoBackground: false,
   readlinkProc: { running: false },
   lockRequested: false,

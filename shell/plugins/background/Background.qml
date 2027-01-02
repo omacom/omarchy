@@ -97,6 +97,7 @@ Item {
       version: reloadVersion,
       width: size.width,
       height: size.height,
+      fillMode: panel.fillModeFor(path),
       ready: true
     }
   }
@@ -587,6 +588,20 @@ Item {
         return Qt.size(decodeWidth, decodeHeight)
       }
 
+      // On super-ultrawide displays (e.g. 32:9), PreserveAspectCrop cuts off
+      // over half the vertical height of standard 16:9 / 3:2 wallpapers.
+      // Fit those over the theme background instead, while still cropping
+      // native ultrawide wallpapers to fill the screen.
+      function fillModeFor(path) {
+        if (!sized || !path) return Image.PreserveAspectCrop
+        var screenAspect = effectiveWidth / effectiveHeight
+        if (screenAspect <= 2.6) return Image.PreserveAspectCrop
+        var native = root.nativeSizes[path]
+        if (!native || native.width <= 0 || native.height <= 0) return Image.PreserveAspectCrop
+        var imageAspect = native.width / native.height
+        return (screenAspect / imageAspect) > 1.5 ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+      }
+
       function maybeStartReveal() {
         if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
         Qt.callLater(function() {
@@ -610,8 +625,15 @@ Item {
         cached: true
         constrainDecode: true
         decodeSize: panel.decodeSize(root.displayedBackground)
+        fillMode: panel.fillModeFor(root.displayedBackground)
         onFailedChanged: if (failed) root.recoverBackground(path)
         onReadyChanged: panel.readyFrames = 0
+      }
+
+      Rectangle {
+        anchors.fill: parent
+        color: Commons.Color.background
+        visible: oldFrame.visible && oldFrame.status === Image.Ready && oldFrame.fillMode === Image.PreserveAspectFit
       }
 
       Image {
@@ -621,7 +643,7 @@ Item {
         source: decode.width > 0 ? root.imageUrl(root.oldBackground) : ""
         sourceSize.width: decode.width
         sourceSize.height: decode.height
-        fillMode: Image.PreserveAspectCrop
+        fillMode: panel.fillModeFor(root.oldBackground)
         asynchronous: true
         cache: false
         smooth: true
@@ -645,6 +667,12 @@ Item {
           maskSpreadAtMin: 0.02
         }
 
+        Rectangle {
+          anchors.fill: parent
+          color: Commons.Color.background
+          visible: incomingFrame.fillMode === Image.PreserveAspectFit
+        }
+
         Image {
           id: incomingFrame
           anchors.fill: parent
@@ -655,7 +683,7 @@ Item {
           source: decode.width > 0 ? root.imageUrl(framePath) : ""
           sourceSize.width: decode.width
           sourceSize.height: decode.height
-          fillMode: Image.PreserveAspectCrop
+          fillMode: panel.fillModeFor(framePath)
           asynchronous: true
           cache: false
           smooth: true
