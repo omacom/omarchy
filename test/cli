@@ -346,6 +346,21 @@ hostname_locks() {
   [[ ! -L $hostname_config/vivaldi/SingletonLock ]] && cat "$hostname_config/vivaldi/SingletonLock"
 }
 
+printf '#!/bin/bash\necho "$1"\n' >"$HOSTNAME_TMPDIR/bin/omarchy-i18n"
+chmod +x "$HOSTNAME_TMPDIR/bin/omarchy-i18n"
+for locale in C "$(locale -a | awk 'tolower($0) ~ /^en_us\.utf-?8$/ { print; exit }')"; do
+  if [[ -z $locale ]]; then
+    pass "hostname validation under en_US.UTF-8 # SKIP locale unavailable"
+    continue
+  fi
+  if output=$(LC_ALL="$locale" PATH="$HOSTNAME_TMPDIR/bin:$PATH" HOME="$HOSTNAME_TMPDIR" \
+    "$ROOT/bin/omarchy-setup-hostname" café 2>&1); then
+    fail "hostname rejects non-ASCII letters under LC_ALL=$locale"
+  fi
+  [[ $(<"$HOSTNAME_TMPDIR/hostname") == "my-box" ]] || fail "an invalid hostname never reaches hostnamectl"
+  assert_output_contains "hostname rejects non-ASCII letters under LC_ALL=$locale" "$output" "setupForm.hostnameInvalid"
+done
+
 PATH="$HOSTNAME_TMPDIR/bin:$PATH" HOME="$HOSTNAME_TMPDIR" "$ROOT/bin/omarchy-setup-hostname" my-box-2
 [[ $(hostname_locks) == $'my-box-2-4242\nmy-box-2-77\nmy-box-2-9\nother-host-4242\nmy-box-4242' ]] ||
   fail "a hostname change re-points only the browser locks naming the old host"
