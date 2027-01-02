@@ -77,7 +77,7 @@ update_one() {
 
   current=$(git -C "$dir" rev-parse HEAD) || return 1
   incoming=$(git -C "$dir" rev-parse FETCH_HEAD) || return 1
-  if [[ $current == "$incoming" ]]; then
+  if [[ $current == "$incoming" ]] || git -C "$dir" merge-base --is-ancestor "$incoming" "$current"; then
     echo "$id is up to date."
     return 0
   fi
