@@ -427,7 +427,8 @@ SH
 cat >"$stub_bin/gpu-screen-recorder" <<'SH'
 #!/bin/bash
 for i in "$@"; do
-  [[ -n ${take_next:-} ]] && { : >"$i"; break; }
+  # The start returns once the file exists, so it has to appear already filled.
+  [[ -n ${take_next:-} ]] && { printf 'new recording\n' >"$i.part"; mv "$i.part" "$i"; break; }
   [[ $i == "-o" ]] && take_next=1
 done
 sleep 5
@@ -440,6 +441,22 @@ SH
 
 chmod +x "$stub_bin"/omarchy-capture-screenrecording-process "$stub_bin"/omarchy-hyprland-monitor-focused \
   "$stub_bin"/gpu-screen-recorder "$stub_bin"/omarchy-shell
+
+cat >"$stub_bin/date" <<'SH'
+#!/bin/bash
+if [[ $1 == "+%Y-%m-%d_%H-%M-%S" ]]; then
+  printf '2026-11-01_01-30-00\n'
+else
+  /usr/bin/date "$@"
+fi
+SH
+chmod +x "$stub_bin/date"
+
+# An existing recording with the same local timestamp must survive, and this
+# start must use the first free suffixed name.
+timestamp="2026-11-01_01-30-00"
+existing_recording="$recording_dir/screenrecording-$timestamp.mp4"
+printf 'older recording\n' >"$existing_recording"
 
 # Compare that name across the run rather than demanding it be absent: the
 # whole point of the finding is that anyone can own it already, and a leftover
@@ -461,10 +478,14 @@ pass "screen recording keeps no state under a fixed /tmp name"
     "$(ls -a "$XDG_RUNTIME_DIR")"
 pass "the recording state file lives in the per-user runtime directory"
 
-[[ $(<"$XDG_RUNTIME_DIR/omarchy-screenrecord-filename") == "$recording_dir"/* ]] ||
-  fail "the recording state file names the recording that was started" \
+[[ $(<"$XDG_RUNTIME_DIR/omarchy-screenrecord-filename") == "$recording_dir/screenrecording-$timestamp-1.mp4" ]] ||
+  fail "the recording state file names the first free timestamped recording" \
     "$(<"$XDG_RUNTIME_DIR/omarchy-screenrecord-filename")"
-pass "the recording state file names the recording that was started"
+[[ $(<"$existing_recording") == "older recording" ]] ||
+  fail "screen recording preserves content at the existing timestamped path"
+[[ $(<"$recording_dir/screenrecording-$timestamp-1.mp4") == "new recording" ]] ||
+  fail "screen recording writes the new recording to the suffixed path"
+pass "screen recording preserves an existing timestamp collision and uses the first free name"
 
 # The :-/tmp fallback would reopen the hole this PR closes. A recording
 # started without a session runtime dir has to land under the state directory.
