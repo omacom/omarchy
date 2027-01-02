@@ -32,8 +32,7 @@ fi
 case "$mode" in
   --admin)
     label=$(omarchy-i18n users.administrator)
-    prompt=$(omarchy-i18n users.confirmMakeAdmin "$name")
-    doing=$(omarchy-i18n users.makingAdmin "$name")
+    reason=$(omarchy-i18n users.makeAdminReason "$name")
     done_title=$(omarchy-i18n users.madeAdmin "$name")
     ;;
   --standard)
@@ -42,8 +41,7 @@ case "$mode" in
       exit 1
     fi
     label=$(omarchy-i18n users.standard)
-    prompt=$(omarchy-i18n users.confirmMakeStandard "$name")
-    doing=$(omarchy-i18n users.makingStandard "$name")
+    reason=$(omarchy-i18n users.makeStandardReason "$name")
     done_title=$(omarchy-i18n users.madeStandard "$name")
     ;;
   *)
@@ -57,5 +55,11 @@ if $interactive; then
   [[ $choice == "$label" ]] || exit 1
 fi
 
-USER_AUTH_PROMPT="$prompt" user_helper "" 󰀔 "$doing" "$(omarchy-i18n users.roleFailed "$name")" \
-  "$done_title" "$(omarchy-i18n users.roleChangedBody)" role "$name" "$mode"
+rc=0
+output=$(OMARCHY_SUDO_REASON="$reason" omarchy-sudo-prompt omarchy-user-helper role "$name" "$mode" 2>&1) || rc=$?
+if (( rc == 0 )); then
+  user_say -g 󰀔 "$done_title" "$(omarchy-i18n users.roleChangedBody)"
+elif (( rc != 126 )); then # 126 is a dismissed password dialog
+  user_problem "$(omarchy-i18n users.roleFailed "$name")" "$(tail -n 1 <<<"$output")"
+fi
+exit "$rc"

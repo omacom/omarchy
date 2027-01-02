@@ -116,10 +116,18 @@ ensure_wheel_sudoers() {
 }
 
 rotate_root_password_if_unlocked() {
-  local root_status
+  local root_status caller_status caller_hash
   root_status=$(passwd -S root) || fail "Could not inspect root password status."
-  if [[ $root_status == "root P "* ]]; then
+  [[ $root_status == "root P "* ]] || return 0
+  if [[ -n ${mine:-} ]]; then
     printf 'root:%s\n' "$mine" | chpasswd
+  else
+    caller_status=$(passwd -S "$caller") || fail "Could not inspect your password status."
+    [[ $caller_status == "$caller P "* ]] || fail "Could not rotate root password."
+    [[ -r /etc/shadow ]] || fail "Could not inspect account passwords."
+    caller_hash=$(awk -F: -v u="$caller" '$1 == u { print $2; exit }' /etc/shadow)
+    [[ $caller_hash =~ ^\$(y|6|5|2[aby]|argon2id?)\$ && $caller_hash != *:* ]] || fail "Could not rotate root password."
+    printf 'root:%s\n' "$caller_hash" | chpasswd -e
   fi
 }
 
@@ -718,12 +726,25 @@ case "${1:-} $#" in
   "session 3") [[ $3 == "--allow-disable-disklock" ]] || fail "Unknown option: $3" ;;
   *) fail "Usage: omarchy-user-helper add NAME [--admin] [--allow-disable-disklock] | password [NAME] | role NAME --admin|--standard | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]" ;;
 esac
-(( EUID == 0 )) && [[ ${SUDO_UID:-0} != "0" ]] || fail "Run this through sudo."
-caller_uid=$SUDO_UID
+if [[ $1 == "role" ]]; then
+  caller_uid=${SUDO_UID:-${PKEXEC_UID:-0}}
+else
+  caller_uid=${SUDO_UID:-0}
+fi
+(( EUID == 0 )) && [[ $caller_uid =~ ^[1-9][0-9]*$ ]] || fail "Run this through sudo or pkexec."
 caller=$(id -un "$caller_uid")
 
 if [[ $1 == "session" ]]; then
   run_session "$2" "${3:-}"
+  exit 0
+fi
+
+if [[ $1 == "role" ]]; then
+  exec {lock}>/run/lock/omarchy-user.lock
+  flock "$lock"
+  is_admin "$caller" || fail "Only an administrator can manage accounts."
+  mine=""
+  "$@"
   exit 0
 fi
 
@@ -743,6 +764,6 @@ if [[ $* == "password" ]]; then
 fi
 grep -qxF -- "$caller" < <(password_of "$mine") || fail "That isn't your password."
 $own || is_admin "$caller" || fail "Only an administrator can manage accounts."
-[[ $1 == "role" ]] || check_disk_ready "$1"
+check_disk_ready "$1"
 
 "$@"

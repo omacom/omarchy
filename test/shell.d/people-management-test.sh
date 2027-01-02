@@ -54,7 +54,7 @@ mkdir -p "$mock_bin" "$state"
 write_users() {
   # lines of "name:uid:groups[:primary_group[:passwd_status[:shadow_expire]]]"
   printf '%s\n' "$@" >"$state/users"
-  awk -F: '{ printf "%s:x:19000:0:99999:7::%s:\n", $1, $6 }' "$state/users" >"$state/shadow"
+  awk -F: '{ printf "%s:$y$j9T$fakehash:19000:0:99999:7::%s:\n", $1, $6 }' "$state/users" >"$state/shadow"
   chmod 600 "$state/shadow"
 }
 
@@ -131,6 +131,10 @@ case "\$cmd" in
     done
     printf '%s\n' "\$*" >>"$state/sudo-calls"
     ;;
+  omarchy-sudo-prompt)
+    printf '%s|%s\n' "\${OMARCHY_SUDO_REASON:-}" "\$*" >>"$state/sudo-prompt-calls"
+    exit "\${MOCK_SUDO_PROMPT_RC:-0}"
+    ;;
   omarchy-user-password | omarchy-user-role | omarchy-user-delete)
     printf '%s %s\n' "\${cmd#omarchy-user-}" "\$*" >>"$state/exec-calls"
     ;;
@@ -171,13 +175,13 @@ case "\$cmd" in
       fi
     fi
     ;;
-  chpasswd) [[ ! -e "$state/fail-chpasswd" ]] && cat >>"$state/chpasswd" ;;
+  chpasswd) [[ ! -e "$state/fail-chpasswd" ]] && printf '%s:%s\n' "\${1:-plain}" "\$(cat)" >>"$state/chpasswd" ;;
 esac
 SH
 chmod +x "$mock_bin/_dispatch"
 
 for tool in omarchy-user-list omarchy-user-desktops loginctl id omarchy-i18n \
-  omarchy-notification-send omarchy-menu-select omarchy-menu-input setsid sudo \
+  omarchy-notification-send omarchy-menu-select omarchy-menu-input omarchy-sudo-prompt setsid sudo \
   omarchy-user-password omarchy-user-role omarchy-user-delete \
   omarchy-login-match findmnt lsblk usermod gpasswd passwd chpasswd; do
   ln -s _dispatch "$mock_bin/$tool"
@@ -216,15 +220,20 @@ grep -q "users.adminRequired" "$state/notifications" || fail "delete reports adm
 grep -q "users.demoteSelf" "$state/notifications" || fail "role reports demoteSelf"
 ! MOCK_ME=alice run_cli omarchy-user-role bob --admin --standard 2>/dev/null || fail "role rejects extra args"
 
-for pair in "bob:--admin:confirmMakeAdmin" "bob:--standard:confirmMakeStandard"; do
+for pair in "bob:--admin:makeAdminReason" "bob:--standard:makeStandardReason"; do
   IFS=: read -r target flag key <<<"$pair"
   [[ $flag == "--standard" ]] && write_users "alice:1000:alice wheel" "bob:1001:bob wheel"
-  : >"$state/sudo-calls"
+  : >"$state/sudo-prompt-calls"
   MOCK_ME=alice run_cli omarchy-user-role "$target" "$flag"
-  grep -qxF "omarchy-user-helper role $target $flag" "$state/sudo-calls" || fail "role $flag invokes helper"
-  grep -q "users.$key($target).*--width 800" "$state/input-args" || fail "role $flag uses wide contextual prompt"
+  grep -qxF "users.$key($target)|omarchy-user-helper role $target $flag" "$state/sudo-prompt-calls" ||
+    fail "role $flag elevates through omarchy-sudo-prompt with reason" "$(cat "$state/sudo-prompt-calls")"
 done
-pass "CLI guards, argument checks, and contextual prompts"
+
+: >"$state/notifications"
+rc=0
+MOCK_ME=alice MOCK_SUDO_PROMPT_RC=126 run_cli omarchy-user-role bob --standard || rc=$?
+[[ $rc == 126 && ! -s $state/notifications ]] || fail "dismissed pkexec dialog cancels silently"
+pass "CLI guards, argument checks, and pkexec elevation"
 
 # 3. omarchy-user-manage options (mock strictly verifies offered choices)
 write_users "alice:1000:alice wheel" "bob:1001:bob"
@@ -267,8 +276,13 @@ chmod +x "$helper_tmp/omarchy-user-helper"
 
 run_helper() {
   local uid=$1 name=$2; shift 2
-  printf 'secret\n\n' | SUDO_UID="$uid" MOCK_CALLER="$name" \
-    unshare --user --map-root-user /bin/bash "$helper_tmp/omarchy-user-helper" "$@"
+  if [[ $1 == "role" ]]; then
+    PKEXEC_UID="$uid" MOCK_CALLER="$name" \
+      unshare --user --map-root-user /bin/bash "$helper_tmp/omarchy-user-helper" "$@" </dev/null
+  else
+    printf 'secret\n\n' | SUDO_UID="$uid" MOCK_CALLER="$name" \
+      unshare --user --map-root-user /bin/bash "$helper_tmp/omarchy-user-helper" "$@"
+  fi
 }
 
 assert_helper_refuses() {
@@ -302,7 +316,7 @@ run_helper 1000 alice role bob --standard
   fail "removes installer owner rule, nopasswd drop-ins, and sudo timestamp"
 grep -qxF "gpasswd -d bob docker" "$state/cmds" || fail "drops docker membership"
 grep -qxF "gpasswd -d bob wheel" "$state/cmds" || fail "drops wheel membership"
-grep -qxF "root:secret" "$state/chpasswd" || fail "rotates unlocked root password"
+grep -qxF -- '-e:root:$y$j9T$fakehash' "$state/chpasswd" || fail "rotates unlocked root password from caller shadow hash"
 
 # Unchanged standard role leaves root password alone
 : >"$state/chpasswd"
