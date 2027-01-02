@@ -274,7 +274,9 @@ The shell exposes these tokens to QML via three singletons in
 
 Use `CornerRectangle` from `qs.Ui` for theme-shaped fills and simple uniform borders, or `BorderSurface` for shell border specs (including gradients and per-side widths). Both expose `color`, `radius`, and `roundingPower`; `CornerRectangle` also supports `border.color` and `border.width`. Set `radius: Style.cornerRadius` to follow the theme. Circular corners and zero-radius surfaces use native Qt rectangles internally; other powers share path geometry between fills and borders. These components do not add rounded clipping or change input regions.
 
-Both components are `Item`s, not `Rectangle`s. Plugins using Rectangle-only properties such as `gradient`, `topLeftRadius`, `border.pixelAligned`, or `antialiasing` must keep a native `Rectangle` or adapt to the new surface API. Explicitly set `border.width` when using `border.color` on `CornerRectangle` (its default width is 0). A circular or pill-shaped `BorderSurface` must set `roundingPower: 2` to remain circular when the theme changes power.
+At a fractional scale, a bordered surface is drawn out to whole physical pixels so its border is as thick on every side, while its layout stays put. Use `HairLine` from `qs.Ui` rather than a 1px `Rectangle` for a divider, so it is as thick wherever it lands.
+
+Both components are `Item`s, not `Rectangle`s. Plugins using Rectangle-only properties such as `gradient`, `topLeftRadius`, or `border.pixelAligned` must keep a native `Rectangle` or adapt to the new surface API. Explicitly set `border.width` when using `border.color` on `CornerRectangle` (its default width is 0). A circular or pill-shaped `BorderSurface` must set `roundingPower: 2` to remain circular when the theme changes power.
 
 Intentional circles and pills, such as avatars, slider knobs, and switch tracks, should remain native `Rectangle`s or explicitly set `roundingPower: 2` on a `BorderSurface`.
 
