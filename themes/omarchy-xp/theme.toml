@@ -94,10 +94,9 @@ visibility = "off"
 [desktop]
 side = "left"
 icons = [
-  { id = "computer", label = "My Omarchy" },
-  { id = "documents", label = "New Folder (7)" },
-  { id = "network", label = "Free Wi-Fi" },
-  { id = "browser", label = "14 Toolbars" },
+  { id = "computer", label = "My Computer" },
+  { id = "browser", label = "Internet" },
+  { id = "home", label = "My Files" },
   { id = "trash", label = "Recycle Bin" },
 ]
 
