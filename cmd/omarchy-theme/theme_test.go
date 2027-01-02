@@ -1170,7 +1170,7 @@ white = "#a0b0c0"
 			"fcitx5-theme.conf": true, "helix.toml": true, "herdr-app.json": true,
 			"hermes.yaml": true, "hyprland-preview-share-picker.css": true,
 			"keyboard.rgb": true, "obsidian.css": true, "pi.json": true,
-			"qtengine.colors": true, "shell.toml": true, "t3code.css": true,
+			"qt6ct.colors": true, "shell.toml": true, "t3code.css": true,
 			"t3code.json": true, "vscode-theme.json": true,
 		}
 		tpls, _ := filepath.Glob(filepath.Join(refRoot, "default/themed", "*.tpl"))
