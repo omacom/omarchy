@@ -47,7 +47,7 @@ BarWidget {
   readonly property string layoutLabel: KeyboardLayoutModel.shortLabel(layoutFull, layoutBriefs)
   readonly property var inputState: InputMethodState.state
   readonly property bool multipleInputs: (inputState.methods || []).length > 1
-  readonly property string inputLabel: KeyboardLayoutModel.inputLabel(inputState, layoutLabel)
+  readonly property string inputLabel: KeyboardLayoutModel.inputLabel(inputState, layoutLabel, layoutFull)
 
   readonly property bool pollingPaused: !root.bar || root.bar.sessionLocked || root.bar.barHidden
   property bool refreshDeferred: false
