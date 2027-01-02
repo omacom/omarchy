@@ -79,8 +79,8 @@ dir=${0%/*}
 n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))
 read -r duration code <<<"$(sed -n "${n}p" "$dir/plan")"
 [[ -n $duration && -n $code ]] || exit 99
-printf '%s\n' "$n" >"$dir/count.tmp"
-mv -f "$dir/count.tmp" "$dir/count"
+# Not with mv: a Ctrl-C while that is just ending would not stop this script.
+printf '%s\n' "$n" >"$dir/count"
 sleep "$duration"
 exit "$code"
 EOF
