@@ -1568,6 +1568,9 @@ Item {
         : Qt.point(besideButton(at.x, button.width, card.width, width), besideBar("top", card.height, height))
     }
     onTargetScreenChanged: { cardTop = -1; maxRowsHeight = -1 }
+    // Opening asks for focus before this window has mapped, and that request
+    // does not reach the new window. Ask again once it is mapped.
+    onBackingWindowVisibleChanged: if (backingWindowVisible) filterInput.forceActiveFocus()
 
     Rectangle {
       anchors.fill: parent
