@@ -4,6 +4,8 @@
 # omarchy:args=OUTPUT SCALE [MODE] [POSITION] [TRANSFORM]
 # omarchy:hidden=true
 
+set -e
+
 # Saves the settings by the physical monitor rather than its connector, since a
 # dock renames connectors between plugs: one line per monitor in
 # $XDG_STATE_HOME/omarchy/monitors/settings, which default/hypr/monitor-settings.lua
@@ -38,8 +40,12 @@ settings="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/settings"
 identity=$(omarchy-hyprland-monitor-identity "$output")
 
 mkdir -p "${settings%/*}"
-touch "$settings"
+input="$settings"
+[[ -e $input ]] || input=/dev/null
+
+# A failed rewrite can leave partial output. Only publish a complete file.
 tmp=$(mktemp "$settings.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
 awk -F'\t' -v OFS='\t' -v identity="$identity" -v mode="$mode" -v position="$position" -v scale="$scale" -v transform="$transform" '
   $NF == identity {
     if (mode == "") mode = $1
@@ -49,8 +55,9 @@ awk -F'\t' -v OFS='\t' -v identity="$identity" -v mode="$mode" -v position="$pos
   }
   { print }
   END { print mode, position, scale, transform, identity }
-' "$settings" >"$tmp"
-mv "$tmp" "$settings"
+' "$input" >"$tmp"
+mv -fT -- "$tmp" "$settings"
+trap - EXIT
 
 # Saving never moves a monitor: the command that saved applies the change, in
 # an order that keeps monitors from overlapping. This only brings GDK_SCALE up

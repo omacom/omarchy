@@ -97,14 +97,14 @@ set_scale() {
 
   local mode="${width}x${height}@${refresh_rate}"
 
-  omarchy-hyprland-monitor-persist "$active_monitor" "$new_scale"
+  omarchy-hyprland-monitor-persist "$active_monitor" "$new_scale" || exit 1
 
   # Beside other monitors it keeps its place, and the layout applies the new
   # scale in the same step as closing up around its new size, so the two never
   # overlap. Alone, Hyprland places it.
   local others="$(hyprctl monitors -j | jq --arg name "$active_monitor" '[.[] | select(.name != $name)] | length')"
   if (( others > 0 )); then
-    omarchy-hyprland-monitor-layout --resized "$active_monitor" "${width}x${height}" "$current_scale" "${width}x${height}" "$new_scale" "$mode"
+    omarchy-hyprland-monitor-layout --resized "$active_monitor" "${width}x${height}" "$current_scale" "${width}x${height}" "$new_scale" "$mode" || exit 1
   else
     hyprctl eval "hl.monitor({ output = \"$active_monitor\", mode = \"$mode\", position = \"auto\", scale = $new_scale })" >/dev/null
   fi
