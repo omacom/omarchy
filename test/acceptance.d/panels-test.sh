@@ -115,6 +115,21 @@ screenshot "success-panel-focus-prime-reopened"
 wtype -k Escape
 wait_until "Escape closes a panel reopened during fade" 15 layer_absent "omarchy-keyboard-panel"
 
+# An Escape typed immediately after summoning must land in the panel too: a
+# first open used to build the lazy content before mapping, freezing the Qt
+# thread until the surface could grab keyboard focus (100ms+ on a slow
+# machine), so the Escape reached the app below and the panel stayed open
+# eating keystrokes (#24511). The save-key Escape must close the panel that
+# is still opening. Close any existing audio panel first so this tests a
+# genuine first open with openingKeys, then wait for the layer to be present
+# before sending Escape so the summon has actually completed.
+omarchy-shell shell hide omarchy.audio >/dev/null 2>&1 || true
+wait_until "audio panel is fully closed before re-summon" 15 layer_absent "omarchy-keyboard-panel"
+omarchy-shell shell summon omarchy.audio >/dev/null
+wait_until "audio panel layer is present after summon" 15 layer_present "omarchy-keyboard-panel"
+wtype -k Escape
+wait_until "immediate Escape closes a just-summoned panel" 15 layer_absent "omarchy-keyboard-panel"
+
 trap - EXIT
 restore_weather
 exit $status
