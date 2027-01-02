@@ -88,6 +88,10 @@ MODULES+=(msm? panel_edp? phy_qcom_edp? gpucc_glymur? gxclkctl_kaanapali?
   ucsi_glink? leds_qcom_lpg? pwm_bl? surface_aggregator? surface_aggregator_registry?
   surface_aggregator_hub? surface_hid_core? surface_hid? nvme?)
 
+# Autodetect can miss the SSD's PCIe PHY and the PMIC that controls
+# its fixed 3.3 V supply when they aren't bound during the build.
+MODULES+=(fixed? phy-qcom-qmp-pcie? qcom-spmi-pmic?)
+
 # qcom_q6v5_pas starts the ADSP and CDSP from the initramfs and does not retry
 # once the root filesystem is up, so their firmware, from
 # microsoft-surface-pro-12th-edition-firmware, goes in the image too, along with
