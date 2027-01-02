@@ -99,6 +99,9 @@ func TestClaudeCancelledAccountDropsPaidLimits(t *testing.T) {
 	if profileCalls != 0 {
 		t.Fatalf("asked the profile %d times right after it answered", profileCalls)
 	}
+	profileStatus = 503
+	expectFree("profile temporarily unavailable", personal(true))
+	profileStatus = 200
 	creds := ReadJSON(filepath.Join(personalDir, ".credentials.json"))
 	Obj(creds["claudeAiOauth"])["expiresAt"] = 1000
 	_ = WriteJSON(filepath.Join(personalDir, ".credentials.json"), creds)
@@ -117,4 +120,24 @@ func TestClaudeCancelledAccountDropsPaidLimits(t *testing.T) {
 	}
 	usageStatus = 200
 	expectKept("subscribed again", personal(true))
+}
+
+func TestClaudeFreeWithoutHistory(t *testing.T) {
+	home := setupIsolatedHome(t)
+	_ = WriteJSON(filepath.Join(home, ".claude", ".credentials.json"), map[string]any{
+		"claudeAiOauth": map[string]any{"accessToken": "token-personal", "subscriptionType": "max"},
+	})
+	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "/profile") {
+			return jsonResponse(200, map[string]any{"organization": map[string]any{"organization_type": "claude_free"}}), nil
+		}
+		return jsonResponse(429, "{}"), nil
+	})
+	rec, err := collectClaude(CollectOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec["ready"] != true || rec["tierLabel"] != "Free" {
+		t.Fatalf("free account hidden before first prompt: ready=%v, tier=%v", rec["ready"], rec["tierLabel"])
+	}
 }

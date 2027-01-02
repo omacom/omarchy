@@ -468,13 +468,9 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 		res["authHelpText"] = "Claude Code's saved sign-in expired" + extra + " Start Claude Code, or run `claude auth login`, to refresh it."
 		return res
 	}
-	if cache != nil && cache.Fresh(force, ProbeMinIntervalSeconds, false) {
+	if cache != nil && (cache.Fresh(force, ProbeMinIntervalSeconds, false) ||
+		(res["plan"] == claudeFreePlan && cache.Fresh(force, claudeCurrentEnoughSeconds, true))) {
 		res["limits"] = fallback
-		res["live"] = true
-		res["authHelpText"] = ""
-		return res
-	}
-	if res["plan"] == claudeFreePlan && !force && cache.YoungerThan(claudeCurrentEnoughSeconds) {
 		res["live"] = true
 		res["authHelpText"] = ""
 		return res
@@ -501,14 +497,16 @@ func claudeCollectLimits(accessToken string, expiresAtMs, refreshExpiresAtMs int
 				cache.Save(nil, false, map[string]any{"plan": claudeFreePlan})
 			}
 			res["plan"] = claudeFreePlan
-			res["live"] = true
-			res["authHelpText"] = ""
-			res["fetchedAtMs"] = int64(0)
-			return res
 		case organization != "" && res["plan"] == claudeFreePlan:
 			// Subscribed again, with no limits read yet.
 			cache.Save(nil, false, nil)
 			delete(res, "plan")
+		}
+		if res["plan"] == claudeFreePlan {
+			res["live"] = true
+			res["authHelpText"] = ""
+			res["fetchedAtMs"] = int64(0)
+			return res
 		}
 	}
 	if transport {
@@ -689,7 +687,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		limList = []map[string]any{}
 	}
 	rec := BaseRecord("claude", "Claude", map[string]any{
-		"ready":           Number(stats["totalPrompts"]) > 0 || hasModelUsage(stats) || len(limList) > 0,
+		"ready":           plan == claudeFreePlan || Number(stats["totalPrompts"]) > 0 || hasModelUsage(stats) || len(limList) > 0,
 		"hasLocalStats":   true,
 		"tierLabel":       plan,
 		"usageStatusText": Str(limits["usageStatusText"]),
