@@ -551,7 +551,7 @@
       chat.pausedChoices = null;
       chats.delete(key);
       chats.set('__new__', chat);
-      return key;
+      return;
     }
   }
 
@@ -743,6 +743,7 @@
     if (!activeItem) return;
     await api('POST', '/api/vibe/reset', target(activeItem)).catch(() => {});
     chats.set(activeItem, { messages: [], queue: [], running: false, currentTurn: null });
+    if (activeItem === '__new__') recoverQueue();
     renderChat();
     updateDeck();
   });
