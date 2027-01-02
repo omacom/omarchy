@@ -65,8 +65,13 @@ elif [[ \$1 == "-j" && \$2 == "activewindow" ]]; then
   printf 'hyprctl-activewindow\n' >>"$log"
   active=\$(<"$focus_file")
   if [[ -s "$clipboard_log" ]]; then active=\${TEST_AFTER_COPY_WINDOW:-\$active}; fi
-  printf '{"address":"%s"}\n' "\$active"
+  printf '{"address":"%s","class":"%s"}\n' "\$active" "\${TEST_CLASS:-zen}"
   exit 0
+elif [[ \$1 == "dispatch" && \$2 == "o.universal_paste" ]]; then
+  echo universal-paste >>"$log"
+  [[ -n \$TEST_DISPATCH_FAIL ]] || exit 0
+  if [[ -n \$TEST_FOCUS_LOST ]]; then echo 0xdeadbeef >"$focus_file"; fi
+  exit 1
 fi
 printf 'hyprctl-other %s\n' "\$*" >>"$log"
 EOF
@@ -79,12 +84,31 @@ EOF
     : >"$focus_file"
     env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xdeadbeef" TEST_NO_WARPS="$no_warps" \
       "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xABC123"
-    [[ $(cat "$log") == $'hyprctl-eval\nhyprctl-activewindow\nhyprctl-activewindow\nwtype -M shift -k Insert -m shift' ]] ||
-      fail "omarchy-menu-emoji-insert refocuses origin window before wtype" "$(cat "$log")"
+    [[ $(cat "$log") == $'hyprctl-eval\nhyprctl-activewindow\nhyprctl-activewindow\nuniversal-paste' ]] ||
+      fail "omarchy-menu-emoji-insert refocuses Zen before universal paste" "$(cat "$log")"
     [[ $(<"$focus_file") == "0xabc123" ]] ||
       fail "omarchy-menu-emoji-insert targets normalized lowercase address" "$(cat "$focus_file")"
   done
   pass "omarchy-menu-emoji-insert restores origin window without cursor warp before pasting"
+
+  : >"$log"
+  env "${test_env[@]}" TEST_CLASS=Emacs "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
+  grep -q '^wtype -M shift -k Insert -m shift$' "$log" && ! grep -q '^universal-paste' "$log" ||
+    fail "emoji insert keeps Shift+Insert in graphical Emacs" "$(cat "$log")"
+  pass "emoji insert avoids scrolling graphical Emacs"
+
+  for scenario in "" lost; do
+    : >"$log"
+    env "${test_env[@]}" TEST_DISPATCH_FAIL=1 TEST_FOCUS_LOST="$scenario" \
+      "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
+    grep -q '^universal-paste' "$log" || fail "emoji insert attempts universal paste"
+    if [[ -z $scenario ]]; then
+      grep -q '^wtype -M shift -k Insert -m shift$' "$log" || fail "missing paste fallback"
+    elif grep -q '^wtype ' "$log"; then
+      fail "emoji insert sent the fallback after focus changed"
+    fi
+  done
+  pass "emoji insert falls back only while the target still has focus"
 
   # 2. A closed origin must leave the clipboard and the other window alone.
   : >"$log"
@@ -98,12 +122,12 @@ EOF
   : >"$log"
   env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" TEST_AFTER_COPY_WINDOW="0xdeadbeef" \
     "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
-  if grep -q '^wtype ' "$log"; then
+  if grep -Eq '^(wtype |universal-paste)' "$log"; then
     fail "omarchy-menu-emoji-insert skips paste when focus changes during clipboard setup" "$(cat "$log")"
   fi
   pass "omarchy-menu-emoji-insert checks focus again after clipboard setup"
 
-  for scenario in omarchy-menu omarchy-theme-browser; do
+  for scenario in omarchy-menu omarchy-theme-browser omarchy-disk-lock; do
     : >"$log"
     : >"$clipboard_log"
     env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" TEST_ALREADY_OPEN=1 TEST_PANEL="$scenario" \
@@ -112,7 +136,7 @@ EOF
       fail "emoji insert leaves the clipboard and $scenario alone" "$(cat "$log")"
     fi
   done
-  pass "emoji insert stops before copying when the menu or theme browser has the keyboard"
+  pass "emoji insert stops before copying when a keyboard panel is open"
 
   for scenario in TEST_PANEL=omarchy-dock-apps TEST_STALE=1; do
     : >"$log"
@@ -120,7 +144,7 @@ EOF
     env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" "$scenario" \
       "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
     [[ -s $clipboard_log ]] || fail "emoji insert reaches clipboard setup for $scenario"
-    if grep -q '^wtype ' "$log"; then
+    if grep -Eq '^(wtype |universal-paste)' "$log"; then
       fail "emoji insert skips paste for $scenario" "$(cat "$log")"
     fi
   done

@@ -13,9 +13,9 @@ window="${2:-}"
 [[ -n $emoji ]] || exit
 
 origin_is_focused() {
-  local active
-  active=$(hyprctl -j activewindow 2>/dev/null | jq -r '.address // empty' 2>/dev/null)
-  [[ ${active,,} == "$window" ]] && no_keyboard_overlay
+  target_class=$(hyprctl -j activewindow 2>/dev/null | jq -er --arg window "$window" '
+    select((.address // "" | ascii_downcase) == $window) | .class // ""
+  ' 2>/dev/null) && no_keyboard_overlay
 }
 
 no_keyboard_overlay() {
@@ -23,9 +23,21 @@ no_keyboard_overlay() {
   hyprctl -j layers 2>/dev/null | jq -e 'all(.. | objects; .namespace? | IN(
     "omarchy-menu", "omarchy-theme-browser", "omarchy-emojis", "omarchy-clipboard", "omarchy-dock-apps",
     "omarchy-image-selector", "omarchy-keyboard-panel", "omarchy-reminders",
-    "omarchy-polkit", "omarchy-fingerprint", "omarchy-recovery-key", "omarchy-network-qr",
+    "omarchy-polkit", "omarchy-fingerprint", "omarchy-disk-lock", "omarchy-recovery-key", "omarchy-network-qr",
     "omarchy-network-speedtest", "omarchy-disk-speedtest", "omarchy-lock-preview", "omarchy-shutdown"
   ) | not)' >/dev/null 2>&1
+}
+
+paste_emoji() {
+  if [[ -n $window ]]; then
+    origin_is_focused || return
+    # Ctrl+V scrolls in graphical Emacs. Keep Shift+Insert there and for direct callers.
+    if [[ ${target_class,,} != "emacs" ]]; then
+      hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 && return
+      origin_is_focused || return
+    fi
+  fi
+  wtype -M shift -k Insert -m shift 2>/dev/null
 }
 
 if [[ $window =~ ^0x[0-9a-fA-F]+$ ]]; then
@@ -54,10 +66,7 @@ for attempt in {1..10}; do
   sleep 0.03
   kill -0 "$copy_pid" 2>/dev/null || exit 1
   timeout 0.2 wl-paste --type text/plain --no-newline 2>/dev/null | cmp -s - <(printf '%s' "$emoji") || continue
-  if [[ -z $window ]] || origin_is_focused; then
-    wtype -M shift -k Insert -m shift 2>/dev/null || true
-    sleep 0.2
-  fi
+  paste_emoji && sleep 0.2
   break
 done
 
