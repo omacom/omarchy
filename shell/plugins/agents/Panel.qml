@@ -2785,6 +2785,12 @@ Panel {
 
       TextField {
         id: addNameField
+        // Disabled while the name step is closed, not just hidden by its
+        // Column: the key catcher is a FocusScope, and the panel's
+        // focus-restore call (focusKeys()) refocuses it — which restores
+        // whichever descendant held focus last. A hidden but enabled field
+        // would get focus back and keep swallowing keys.
+        enabled: root.addStage === "name"
         width: parent.width
         rightPadding: addNameSubmit.width + addNameSubmit.inset * 2
         placeholderText: Commons.I18n.t("agents.placeholderWork")
@@ -2897,6 +2903,12 @@ Panel {
 
           TextField {
             id: pasteField
+            // Disabled while the paste prompt is closed, not just hidden by its
+            // Columns: the key catcher is a FocusScope, and submitPaste's
+            // focus-restore call refocuses it — which restores whichever
+            // descendant held focus last. A hidden but enabled field would get
+            // focus back and keep swallowing keys.
+            enabled: root.addStage === "running" && root.addSigningIn && root.addNeedsPaste
             width: parent.width
             rightPadding: pasteSubmit.width + pasteSubmit.inset * 2
             placeholderText: root.addKeyEntry ? Commons.I18n.t("agents.placeholderApiKey") : Commons.I18n.t("agents.placeholderCode")
