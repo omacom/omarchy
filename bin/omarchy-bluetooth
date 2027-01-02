@@ -13,7 +13,8 @@
 # omarchy:subcommand=disconnect <device> [--json] — Disconnect a Bluetooth device (name or MAC)
 # omarchy:subcommand=forget <device> [--json] — Disconnect and remove a paired Bluetooth device (name or MAC)
 # omarchy:subcommand=trust|untrust <device> [--json] — Mark or unmark a Bluetooth device as trusted
-# omarchy:examples=omarchy bluetooth status | omarchy bluetooth scan | omarchy bluetooth connect "AirPods Pro" | omarchy bluetooth off
+# omarchy:subcommand=rename <device> [<name>|--reset] [--json] — Rename a Bluetooth device or restore its hardware name
+# omarchy:examples=omarchy bluetooth status | omarchy bluetooth scan | omarchy bluetooth connect "AirPods Pro" | omarchy bluetooth rename "AirPods Pro" "My Earbuds" | omarchy bluetooth rename "AirPods Pro" --reset | omarchy bluetooth off
 
 """Human- and agent-friendly CLI for Bluetooth management via BlueZ."""
 
@@ -39,6 +40,8 @@ Usage: omarchy bluetooth [--json] <command> [args...]
   disconnect <device> [--json]            Disconnect a device (name or MAC address)
   forget <device> [--json]                Disconnect and remove a paired device
   trust | untrust <device> [--json]       Trust or untrust a device
+  rename <device> <name> [--json]         Rename a device (name or MAC address)
+  rename <device> --reset [--json]        Restore a device's hardware name
 """
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -304,7 +307,7 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
         info["name"] = fallback_name
     if not info["alias"]:
         info["alias"] = info["name"] or fallback_name or addr
-    info["label"] = info["name"] or info["alias"] or addr
+    info["label"] = info["alias"] or info["name"] or addr
     return info
 
 
@@ -569,6 +572,59 @@ def cmd_scan(args: list[str], as_json: bool) -> int:
     return 0
 
 
+def set_device_alias(address: str, alias: str) -> None:
+    suffix = "dev_" + address.replace(":", "_")
+    proc = run_cmd(["busctl", "tree", "--list", "org.bluez"], timeout=5, check=True)
+    pattern = re.compile(r"^/org/bluez/(hci\d+)/" + re.escape(suffix) + r"$")
+    matches: list[tuple[str, str]] = []
+    for line in proc.stdout.splitlines():
+        match = pattern.match(line.strip())
+        if match:
+            matches.append((match.group(1), line.strip()))
+    if not matches:
+        raise RuntimeError(f"Bluetooth device '{address}' not available")
+    if len(matches) > 1:
+        adapters = ", ".join(adapter for adapter, _ in matches)
+        raise RuntimeError(f"Bluetooth device '{address}' is known to multiple adapters ({adapters}); cannot choose one to rename")
+    path = matches[0][1]
+    run_cmd(
+        ["busctl", "set-property", "--", "org.bluez", path, "org.bluez.Device1", "Alias", "s", alias],
+        timeout=10,
+        check=True,
+    )
+
+
+def cmd_rename(args: list[str], as_json: bool) -> int:
+    pos = strip_double_dash(args)
+    reset = "--reset" in pos
+    if reset:
+        pos = [arg for arg in pos if arg != "--reset"]
+    if (reset and len(pos) != 1) or (not reset and len(pos) != 2):
+        raise UsageError("Usage: omarchy bluetooth rename <device> <name> | --reset")
+
+    name = ""
+    if not reset:
+        name = pos[1].strip()
+        if not name:
+            raise UsageError("new device name must not be empty")
+        if len(name.encode("utf-8")) > 248:
+            raise UsageError("new device name must be at most 248 bytes")
+
+    dev, known_in_bluez = resolve_device(pos[0])
+    addr = dev["address"]
+    if not known_in_bluez:
+        raise RuntimeError(f"Bluetooth device '{addr}' not available")
+    set_device_alias(addr, name)
+    updated = read_device_info(addr) or {**dev, "alias": name, "label": name or dev["name"]}
+    if as_json:
+        print(json.dumps(updated))
+    elif reset:
+        print(f"Reset {dev['label']} ({addr}) to hardware name")
+    else:
+        print(f"Renamed {dev['label']} ({addr}) to {name}")
+    return 0
+
+
 def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     pos = strip_double_dash(args)
     if len(pos) != 1:
@@ -706,6 +762,9 @@ def main(argv: list[str]) -> int:
 
     if cmd in ("info", "pair", "connect", "disconnect", "forget", "trust", "untrust"):
         return cmd_device_action(cmd, rest, as_json)
+
+    if cmd == "rename":
+        return cmd_rename(rest, as_json)
 
     raise UsageError(f"unknown command '{cmd}'\n\n{USAGE}")
 
