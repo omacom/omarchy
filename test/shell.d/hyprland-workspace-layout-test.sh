@@ -258,9 +258,14 @@ toggle HYPRCTL_EVAL_FAILS=1
   fail "a mode that failed to apply is not saved" "saved: $(cat "$layout_file")"
 grep -qF "$msg_needs_reload" "$notification_log" ||
   fail "a mode that failed to apply says so" "$(cat "$notification_log")"
-if grep -qF "$msg_workspace_scrolling" "$notification_log"; then
-  fail "a mode that failed to apply is announced as set" "$(cat "$notification_log")"
-fi
+# The workspace starts on scrolling, so the failed switch attempts tiling and a
+# false success would name that layout, not the one started on. Each unsaved
+# variant contains its success message, so reject every layout's success sentence.
+for msg in "$msg_workspace_tiling" "$msg_workspace_scrolling" "$msg_workspace_floating"; do
+  if grep -qF "$msg" "$notification_log"; then
+    fail "a mode that failed to apply is announced as set" "$(cat "$notification_log")"
+  fi
+done
 pass "a mode that failed to apply is neither saved nor announced as set"
 
 # The mode is on screen but nothing will bring it back, and the next press reads
