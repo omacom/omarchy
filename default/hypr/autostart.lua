@@ -54,6 +54,12 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("omarchy-toggle-enabled startup-sound-on && omarchy-theme-startup-sound play")
   end
 
+  -- Offer to keep an attached NVIDIA eGPU through the next boot, once it is
+  -- plugged in on a machine with Thunderbolt (omarchy-device-egpu).
+  if regular_file_exists("/sys/bus/thunderbolt/devices/domain0/security") then
+    hl.exec_cmd("sleep 3 && omarchy-device-egpu notify")
+  end
+
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))
 end)
