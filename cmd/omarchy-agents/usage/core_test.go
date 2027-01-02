@@ -324,6 +324,14 @@ func TestEndpointOwnersAndClaimedProviders(t *testing.T) {
 		"https://ollama.com/v1":                      "ollama",
 		"http://127.0.0.1:11434/v1":                  "local",
 		"http://localhost:8000/v1":                   "local",
+		"https://spark.tail1234.ts.net/v1":           "local",
+		"http://100.64.1.5:11435/v1":                 "local",
+		"http://100.127.255.254:8000/v1":             "local",
+		"http://[fd7a:115c:a1e0::1]:8000/v1":         "local",
+		"http://100.63.255.255:8000/v1":              "",
+		"http://100.128.0.0:8000/v1":                 "",
+		"https://ts.net/v1":                          "",
+		"https://evil-ts.net/v1":                     "",
 	}
 	for u, want := range cases {
 		if got := EndpointOwner(u); got != want {
