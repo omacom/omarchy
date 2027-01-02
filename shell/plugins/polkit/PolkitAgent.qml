@@ -204,9 +204,7 @@ Item {
     // Polkit returns wheel administrators in /etc/group order and Quickshell
     // picks the first. Select the signed-in user when offered so another
     // administrator's password isn't checked against the first admin.
-    var flow = polkitAgent.flow
-    var preferred = flow ? PolkitModel.preferredIdentity(flow.identities, me) : null
-    if (preferred && flow.selectedIdentity !== preferred) flow.selectedIdentity = preferred
+    PolkitModel.selectPreferredIdentity(polkitAgent.flow, me)
     // Polkit's own request takes the card; a drive being asked for waits first in line.
     if (driveDevice !== "") {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)

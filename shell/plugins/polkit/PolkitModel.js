@@ -114,6 +114,13 @@ function preferredIdentity(identities, me) {
   return null
 }
 
+function selectPreferredIdentity(flow, me) {
+  if (!flow) return null
+  var preferred = preferredIdentity(flow.identities, me)
+  if (preferred && flow.selectedIdentity !== preferred) flow.selectedIdentity = preferred
+  return preferred
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     promptLooksFingerprint: promptLooksFingerprint,
@@ -123,6 +130,7 @@ if (typeof module !== "undefined") {
     promptProgram: promptProgram,
     expectedLabel: expectedLabel,
     parseRequester: parseRequester,
-    preferredIdentity: preferredIdentity
+    preferredIdentity: preferredIdentity,
+    selectPreferredIdentity: selectPreferredIdentity
   }
 }
