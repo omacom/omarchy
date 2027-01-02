@@ -1135,6 +1135,9 @@
   "install.cli.hunk": {
     "label": "Hunk"
   },
+  "install.cli.playwright": {
+    "label": "Playwright CLI"
+  },
   "install.ai.cli.claude": {
     "label": "Claude Code"
   },
@@ -1475,6 +1478,9 @@
   },
   "remove.cli.hunk": {
     "label": "Hunk"
+  },
+  "remove.cli.playwright": {
+    "label": "Playwright CLI"
   },
   "remove.ai.cli.claude": {
     "label": "Claude Code"
