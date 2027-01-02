@@ -94,6 +94,12 @@ function clearHistory() {
   return []
 }
 
+function originAddress(toplevel, focusedWorkspace) {
+  if (!toplevel || !toplevel.address || !toplevel.workspace || !focusedWorkspace) return ""
+  var workspace = toplevel.workspace
+  return workspace.id === focusedWorkspace.id || String(workspace.name).startsWith("special:") ? String(toplevel.address) : ""
+}
+
 function removedImageEntries(previousHistory, nextHistory, imageDir) {
   var dir = String(imageDir || "").replace(/\/+$/, "")
   if (!dir) return []
@@ -261,6 +267,7 @@ if (typeof module !== "undefined") {
     addEntry: addEntry,
     removeEntryAt: removeEntryAt,
     clearHistory: clearHistory,
+    originAddress: originAddress,
     removedImageEntries: removedImageEntries,
     searchableText: searchableText,
     previewText: previewText,

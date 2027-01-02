@@ -2,7 +2,7 @@
 
 # omarchy:summary=Copy text to the clipboard and type or paste it
 # omarchy:group=clipboard
-# omarchy:args=[--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]
+# omarchy:args=[--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>] [window-address]
 # omarchy:examples=omarchy clipboard paste text "hello" | omarchy clipboard paste text --shift-insert "hello"
 # omarchy:hidden=true
 
@@ -30,7 +30,7 @@ while (( $# > 0 )); do
       ;;
     --history-index)
       if (( $# < 2 )); then
-        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
+        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>] [window-address]" >&2
         exit 1
       fi
       history_index="$2"
@@ -76,23 +76,25 @@ restore_copy() {
 }
 
 if [[ -n $history_index ]]; then
-  copy_history_entry
+  copy_history_entry || exit 1
+  target="${1:-}"
   if [[ $copy_only != "true" ]]; then
     use_shift_insert=true
   fi
 else
   text=${1:-}
+  target="${2:-}"
   [[ -n $text ]] || exit
-  if [[ $use_universal == "true" && $copy_only == "false" ]]; then
+  if [[ $use_universal == "true" && $copy_only == "false" && -z $target ]]; then
     # A second chunk must not save the first as the user's copy. Keep the
     # lock through restore, but out of the long-lived wl-copy processes.
     exec 9>"$XDG_RUNTIME_DIR/omarchy-dictation-paste.lock" || exit 1
     flock 9 || exit 1
     keep_copy
     # Dictated pieces would fill the clipboard history.
-    printf '%s' "$text" | wl-copy --sensitive 9>&-
+    printf '%s' "$text" | wl-copy --sensitive 9>&- || exit 1
   else
-    printf '%s' "$text" | wl-copy
+    printf '%s' "$text" | wl-copy || exit 1
   fi
 fi
 
@@ -100,15 +102,16 @@ if [[ $copy_only == "true" ]]; then
   exit
 fi
 
-sleep 0.15
+source "$OMARCHY_PATH/shell/plugins/clipboard/paste.sh" || exit 1
+refocus_origin || exit 0
 
-# Universal paste presses SUPER + V's own action: Ctrl+Shift+V in terminals,
-# Ctrl+V everywhere else.
-if [[ $use_universal == "true" ]]; then
+if [[ $use_universal == "true" && -z $target ]]; then
   hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 || true
   if [[ -n $kept_type ]]; then restore_copy; fi
+elif [[ $use_universal == "true" ]]; then
+  paste_clipboard --universal
 elif [[ $use_shift_insert == "true" ]]; then
-  wtype -M shift -k Insert -m shift 2>/dev/null || true
+  paste_clipboard --shift-insert
 else
   wtype -- "$text" 2>/dev/null || true
 fi
