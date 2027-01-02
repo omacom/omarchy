@@ -49,16 +49,17 @@ hl.config({
 -- still schedules a monitor and window state refresh, and monitor.focused fires
 -- on every hop between screens. Most of those hops do not change the gaps, so
 -- only write the rule when it actually moves.
-local beside, below = nil, nil
+local beside, below, current_layout
 
-local function cover(side, bottom)
-  if beside == side and below == bottom then
+local function cover(side, bottom, layout)
+  if beside == side and below == bottom and current_layout == layout then
     return false
   end
-  beside, below = side, bottom
+  beside, below, current_layout = side, bottom, layout
 
   hl.workspace_rule({
     workspace = CONSOLE,
+    layout = layout,
     gaps_in = 0,
     gaps_out = { top = 0, right = side, bottom = bottom, left = side },
 
@@ -114,12 +115,13 @@ local function fit(monitor)
   width = width / monitor.scale - reserved.left - reserved.right
 
   local tall = math.floor(height * share)
-  local wide = width
-  if alone() then
-    wide = math.min(width, tall * box)
-  end
+  local single = alone()
+  local wide = single and math.min(width, tall * box) or width
 
-  return cover(math.floor((width - wide) / 2), math.floor(height - tall))
+  -- Scrolling bypasses the global single-window ratio. Once split, the console
+  -- needs its usual layout so extra columns don't scroll off the screen.
+  local layout = single and "scrolling" or hl.get_config("general.layout")
+  return cover(math.floor((width - wide) / 2), math.floor(height - tall), layout)
 end
 
 -- The console keeps the geometry of the output it is open on: a follow_mouse hop

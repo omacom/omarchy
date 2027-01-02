@@ -25,6 +25,7 @@ local workspace = nil
 
 hl = {
   config = function() end,
+  get_config = function(key) if key == "general.layout" then return "dwindle" end end,
   animation = function() end,
   workspace_rule = function(rule) table.insert(rules, rule) end,
   on = function(event, callback) handlers[event] = callback end,
@@ -155,6 +156,15 @@ handlers["monitor.layout_changed"]()
 top, right, bottom, left = gaps()
 assert(left == 0 and right == 0 and bottom == 960, "a portrait monitor keeps the full width")
 assert(left >= 0 and right >= 0 and bottom >= 0, "gaps are never negative")
+
+-- On a portrait monitor, splitting the console changes the layout without moving the gaps.
+workspace = { name = "special:qconsole", visible = true, monitor = monitor, windows = 2 }
+handlers["window.open"]()
+assert(current().layout == "dwindle", "a split console returns to the configured layout even at the same width")
+workspace.windows = 1
+handlers["window.destroy"]()
+assert(current().layout == "scrolling", "closing the split restores the single-window ratio exemption")
+workspace = nil
 
 -- A monitor turned on its side still reports the panel's own pixels, so the
 -- work area has to be turned with it. Measured against Hyprland 0.56.2: a
