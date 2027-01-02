@@ -105,6 +105,112 @@ omarchy_kmscon_cell_size() {
   sed -n 's/.* cell size \([1-9][0-9]*\)x\([1-9][0-9]*\)$/\1 \2/p' "$1" 2>/dev/null | tail -n 1
 }
 
+# Return 0 only when kmscon's seat0 config chain (kmscon.conf, then
+# seat0.seat.conf) is guaranteed to disable connector $1 in config_get_screen().
+# Fail closed (return 1 -> emit CLI --screen) on any ambiguity, unreadable or
+# non-regular file, configdir redirection, no-screen/malformed screen rule,
+# Pass-1 GPU-qualified rule for [$1], or earlier non-disabled Pass-2 match.
+# Note: Pass-3 global `screen=disabled` disables all screens and triggers
+# kmscon's term_force_enable() fallback (re-enabling the Touch Bar), so only a
+# Pass-2 connector-specific `[$1]disabled` rule counts as coverage.
+omarchy_kmscon_conf_disables_connector() {
+  local LC_ALL=C conn=$1 conf_dir=${OMARCHY_KMSCON_CONF_DIR:-/etc/kmscon}
+  local file line key val gpu_part conn_part cfg first_conn_cfg=""
+  local ws=$' \t\r'
+  for file in "$conf_dir/kmscon.conf" "$conf_dir/seat0.seat.conf"; do
+    [[ -e $file || -L $file ]] || continue
+    [[ -f $file && -r $file ]] || return 1
+    while IFS= read -r line || [[ -n $line ]]; do
+      line=${line%%#*}
+      key=${line%%=*}
+      key=${key#"${key%%[!$ws]*}"}
+      key=${key%"${key##*[!$ws]}"}
+      [[ -n $key ]] || continue
+      if [[ $file == "$conf_dir/kmscon.conf" && ($key == "configdir" || $key == "no-configdir") ]]; then
+        return 1
+      fi
+      if [[ $key == "no-screen" ]]; then
+        return 1
+      fi
+      [[ $key == "screen" ]] || continue
+      [[ $line == *=* ]] || return 1
+      val=${line#*=}
+      val=${val#"${val%%[!$ws]*}"}
+      val=${val%"${val##*[!$ws]}"}
+      [[ -n $val ]] || return 1
+      gpu_part="" conn_part=""
+      if [[ $val == \[* ]]; then
+        [[ $val == *\]* ]] || return 1
+        conn_part=${val#\[}
+        conn_part=${conn_part%%\]*}
+        (( ${#conn_part} >= 1 && ${#conn_part} <= 63 )) || return 1
+        cfg=${val#*\]}
+        cfg=${cfg#"${cfg%%[!$ws]*}"}
+      elif [[ $val == *\[* ]]; then
+        [[ $val == *\[*\]* ]] || return 1
+        gpu_part=${val%%\[*}
+        conn_part=${val#*\[}
+        conn_part=${conn_part%%\]*}
+        (( ${#gpu_part} >= 1 && ${#gpu_part} <= 63 && ${#conn_part} >= 1 && ${#conn_part} <= 63 )) || return 1
+        cfg=${val#*\]}
+        cfg=${cfg#"${cfg%%[!$ws]*}"}
+      else
+        cfg=$val
+      fi
+      case $cfg in
+        normal | left | right | upside-down | disabled) ;;
+        *) return 1 ;;
+      esac
+      if [[ -n $gpu_part && $conn_part == "$conn" ]]; then
+        return 1
+      fi
+      if [[ -z $gpu_part && $conn_part == "$conn" && -z $first_conn_cfg ]]; then
+        first_conn_cfg=$cfg
+        [[ $first_conn_cfg == "disabled" ]] || return 1
+      fi
+    done <"$file"
+  done
+  [[ $first_conn_cfg == "disabled" ]]
+}
+
+# Touch Bar Macs expose a narrow auxiliary display (Apple Silicon `adp` ->
+# `DSI-1`, Intel T2 `appletbdrm` -> `USB-*`). kmscon's default
+# `multi-monitor=scaled` sizes every monitor to the smallest screen's column
+# count (~4 columns), breaking setup forms. Disable Touch Bar connectors on
+# the CLI while leaving normal internal/external displays on `scaled`, unless
+# kmscon's config files already disable every detected Touch Bar connector
+# (avoiding CLI option locking that would shadow other seat `screen=` rules).
+omarchy_kmscon_touchbar_args() {
+  local drm_dir=${OMARCHY_KMSCON_DRM_DIR:-/sys/class/drm}
+  local card card_name driver_link driver conn conn_name all_covered=1
+  local -a conns=()
+  for card in "$drm_dir"/card[0-9]*; do
+    [[ -d $card ]] || continue
+    card_name=${card##*/}
+    [[ $card_name =~ ^card[0-9]+$ ]] || continue
+    driver_link=$(readlink -f "$card/device/driver" 2>/dev/null) || continue
+    driver=${driver_link##*/}
+    [[ $driver == "adp" || $driver == "appletbdrm" ]] || continue
+    for conn in "$drm_dir"/"$card_name"-*; do
+      [[ -e $conn ]] || continue
+      conn_name=${conn#"$drm_dir/$card_name"-}
+      [[ -n $conn_name ]] || continue
+      conns+=("$conn_name")
+    done
+  done
+  (( ${#conns[@]} )) || return 0
+  for conn_name in "${conns[@]}"; do
+    if ! omarchy_kmscon_conf_disables_connector "$conn_name"; then
+      all_covered=0
+      break
+    fi
+  done
+  (( all_covered )) && return 0
+  for conn_name in "${conns[@]}"; do
+    printf -- '--screen=[%s]disabled\n' "$conn_name"
+  done
+}
+
 omarchy_kmscon() {
   local log=$1 keymap=$2 language=$3 color=${4#\#}
   local layout model variant options bright_red="247, 118, 142"
@@ -143,6 +249,11 @@ omarchy_kmscon() {
     local -a drm_args=()
     if [[ $fb_name == "msmdrmfb" ]]; then
       drm_args=(--no-drm)
+    else
+      local tb_arg
+      while IFS= read -r tb_arg; do
+        [[ -n $tb_arg ]] && drm_args+=("$tb_arg")
+      done < <(omarchy_kmscon_touchbar_args)
     fi
 
     exec kmscon \
