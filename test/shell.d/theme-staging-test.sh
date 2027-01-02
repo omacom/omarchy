@@ -887,10 +887,11 @@ moded="$themes/moded"
 mkdir -p "$moded/backgrounds/dark"
 magick -size 32x18 xc:navy "$moded/backgrounds/dark/1-night.png"
 printf '[dark.colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n' >"$moded/theme.toml"
+# Read all rows even after a match. With pipefail, an early grep exit can fail the picker with SIGPIPE.
 pick_rows() {
   env -u XDG_CACHE_HOME HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
 }
-pick_rows | grep -q "/moded.png" || fail "a theme with only a mode's wallpapers is in the picker"
+pick_rows | grep -F "/moded.png" >/dev/null || fail "a theme with only a mode's wallpapers is in the picker"
 touch -d '@1700000000.100' "$moded/backgrounds/dark"
 pick_rows >/dev/null
 mv "$moded/backgrounds/dark/1-night.png" "$moded/backgrounds/dark/2-night.png"
@@ -900,7 +901,7 @@ pick_rows >/dev/null
 pass "the theme picker lists themes with only light or dark wallpapers"
 
 printf '[theme]\ngroup = "Night Shift"\n' >>"$moded/theme.toml"
-pick_rows | grep -q "/previews/groups/Night Shift/moded.png" || fail "the picker keeps a theme with its group"
+pick_rows | grep -F "/previews/groups/Night Shift/moded.png" >/dev/null || fail "the picker keeps a theme with its group"
 sed -i 's/Night Shift/..\/..\/out/' "$moded/theme.toml"
-pick_rows | grep -q "/previews/moded.png" || fail "a group that isn't a plain name is left out"
+pick_rows | grep -F "/previews/moded.png" >/dev/null || fail "a group that isn't a plain name is left out"
 pass "the theme picker keeps a theme with its group"
