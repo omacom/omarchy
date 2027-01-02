@@ -821,9 +821,8 @@ Item {
       OsdCard {
         id: lockOsd
         objectName: "lockOsdCard"
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: Style.space(67)
+        x: Math.round((parent.width - width) / 2)
+        y: lockView.osdY(height)
         // The handoff to the login screen shows nothing but its background.
         shown: Commons.OsdState.opened && Commons.OsdState.sessionLocked && !root.loginScreenHandingOff
         visible: shown

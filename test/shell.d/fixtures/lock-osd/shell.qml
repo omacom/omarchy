@@ -19,6 +19,15 @@ ShellRoot {
     if (!condition) fail(message)
   }
 
+  function findItem(item, name) {
+    if (item.objectName === name) return item
+    for (var i = 0; i < item.children.length; i++) {
+      var found = findItem(item.children[i], name)
+      if (found) return found
+    }
+    return null
+  }
+
   function shellQuote(value) {
     return "'" + String(value).replace(/'/g, "'\\''") + "'"
   }
@@ -46,9 +55,8 @@ ShellRoot {
 
     OsdCard {
       id: lockOsd
-      anchors.horizontalCenter: parent.horizontalCenter
-      anchors.bottom: parent.bottom
-      anchors.bottomMargin: Style.space(67)
+      x: Math.round((parent.width - width) / 2)
+      y: root.testLockView ? root.testLockView.osdY(height) : 0
       shown: Commons.OsdState.opened && Commons.OsdState.sessionLocked
       visible: shown
       onVisibleChanged: if (visible) root.lockVisibleTransitions += 1
@@ -89,6 +97,8 @@ ShellRoot {
           return
         }
 
+        root.testLockView = lockView
+
         // Unlocked desktop: arbitrary OSD opens desktop state, lock card stays hidden.
         Commons.OsdState.setSessionLocked(false)
         root.assertTrue(osd.open(JSON.stringify({ icon: "󱓞", message: "Launching Firefox", duration: 2000 })), "unlocked open returns true")
@@ -111,9 +121,27 @@ ShellRoot {
         root.assertTrue(lockOsd.width > 0 && lockOsd.height > 0, "lock OSD card has non-zero geometry")
         root.assertTrue(Commons.OsdState.message === "65%" && Commons.OsdState.hasProgress, "lock volume OSD displays 65% progress")
 
-        // Verify the bottom-anchored OSD card does not overlap the centered password field at 800x600.
-        var fieldBottom = (lockSurfaceHost.height + lockView.fieldHeight) / 2
-        root.assertTrue(lockOsd.y > fieldBottom, "lock OSD card sits below the centered password field (" + lockOsd.y + " > " + fieldBottom + ")")
+        // The card keeps to the bottom edge, and moves to the top one only while
+        // the field itself is down there.
+        var field = root.findItem(lockView, "lockField")
+        var edge = Style.space(67)
+        var low = lockSurfaceHost.height - lockOsd.height - edge
+        var placements = [
+          { config: {}, y: low },
+          { config: { layout: "theme", position: "bottom" }, y: edge },
+          { config: { layout: "theme", position: "bottom-left", offset: [40, 20] }, y: edge },
+          { config: { layout: "theme", position: "center", offset: [0, 190] }, y: edge },
+          { config: { layout: "theme", position: "bottom", offset: [0, 300] }, y: low },
+          { config: { layout: "theme", position: "top" }, y: low },
+          { config: { layout: "clock", position: "bottom" }, y: low }
+        ]
+        placements.forEach(function(placement) {
+          lockView.config = placement.config
+          var label = JSON.stringify(placement.config)
+          root.assertTrue(lockOsd.y === placement.y, "lock OSD card y for " + label + " (" + lockOsd.y + " === " + placement.y + ")")
+          root.assertTrue(lockOsd.y >= field.y + field.height || lockOsd.y + lockOsd.height <= field.y, "lock OSD card clears the password field for " + label)
+        })
+        lockView.config = {}
 
         // Brightness and keyboard backlight also render on lock.
         osd.open(JSON.stringify({ icon: "brightness", value: 40, duration: 1200 }))
@@ -156,6 +184,7 @@ ShellRoot {
   }
 
   property var testOsd: null
+  property var testLockView: null
 
   Timer {
     id: expiryCheckTimer
