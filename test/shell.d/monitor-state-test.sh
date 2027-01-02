@@ -3,10 +3,11 @@
 source "$(dirname "$0")/base-test.sh"
 
 test_bin=$(mktemp -d)
+test_home=$(mktemp -d)
 monitors_file=$(mktemp)
 
 cleanup() {
-  rm -rf "$test_bin"
+  rm -rf "$test_bin" "$test_home"
   rm -f "$monitors_file"
 }
 trap cleanup EXIT
@@ -37,7 +38,7 @@ monitor_state() {
   printf '%s\n' "$1" >"$monitors_file"
 
   mapfile -t state_lines < <(
-    FAKE_MONITORS="$monitors_file" PATH="$test_bin:$PATH" \
+    HOME="$test_home" FAKE_MONITORS="$monitors_file" PATH="$test_bin:$ROOT/bin:$PATH" \
       bash "$ROOT/bin/omarchy-monitor-state" 2>/dev/null
   )
 }
@@ -52,8 +53,8 @@ assert_line() {
 assert_line_count() {
   local description="$1"
 
-  (( ${#state_lines[@]} == 9 )) ||
-    fail "$description" "expected 9 lines, got ${#state_lines[@]}"
+  (( ${#state_lines[@]} == 10 )) ||
+    fail "$description" "expected 10 lines, got ${#state_lines[@]}"
 }
 
 extended='[
@@ -117,7 +118,17 @@ assert_line_count "monitor state answers every line while clamshelled"
 assert_line 1 eDP-1 "monitor state still names a disabled internal monitor"
 assert_line 3 "" "monitor state reports the internal monitor disabled"
 assert_line 4 "" "monitor state reports no mirror while clamshelled"
+assert_line 9 "" "monitor state reports external-only toggle disabled while clamshelled"
 pass "monitor state separates a disabled internal monitor from a missing one"
+
+mkdir -p "$test_home/.local/state/omarchy/toggles/hypr"
+printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$test_home/.local/state/omarchy/toggles/hypr/internal-monitor-disable.lua"
+monitor_state "$clamshell"
+assert_line_count "monitor state answers every line when external-only toggle is enabled"
+assert_line 3 "" "monitor state reports the internal monitor disabled in external-only mode"
+assert_line 9 "on" "monitor state reports external-only toggle enabled"
+rm -f "$test_home/.local/state/omarchy/toggles/hypr/internal-monitor-disable.lua"
+pass "monitor state distinguishes external-only mode from clamshell disable"
 
 displays_are() {
   jq -e --argjson expected "$1" 'map({name, enabled, focused, width, height}) == $expected' <<<"${state_lines[7]-}" >/dev/null ||

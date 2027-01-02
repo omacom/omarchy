@@ -51,3 +51,10 @@ if omarchy-hyprland-toggle-enabled internal-monitor-mirror; then
 else
   echo
 fi
+
+# Whether the internal display was disabled via Omarchy, which the panel can restore.
+if omarchy-hyprland-toggle-enabled internal-monitor-disable; then
+  echo on
+else
+  echo
+fi
