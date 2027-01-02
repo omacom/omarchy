@@ -372,18 +372,27 @@ foreground = "#eeeeee"
 font = "Omadore 80"
 [windows.titlebar]
 font = "Omadore 64"
+buttons = [{ action = "close", image = "art/frame.svg", size = 14 }]
 [windows.frame]
 image = "art/frame.svg"
+[shell.popups]
+frame_image = "art/frame.svg"
+frame_size = 14
+frame_slice = 28
+frame_repeat = 56
 `);
   const parts = async () => (await state()).find(t => t.name === 'decorated')?.windowAssets.dark;
   await until(parts);
   const assets = await parts();
-  const windowFace = async url => {
+  const assetData = async url => {
     const response = await fetch(ready.shellOrigin + url, { headers });
     assert.equal(response.status, 200);
-    return Buffer.from(await response.arrayBuffer()).readUInt32BE(12);
+    return Buffer.from(await response.arrayBuffer());
   };
-  assert.notEqual(await windowFace(assets.titleFont), await windowFace(assets.terminalFont));
+  assert.notEqual((await assetData(assets.titleFont)).readUInt32BE(12), (await assetData(assets.terminalFont)).readUInt32BE(12));
+  // Reusing an SVG for a button must not force it to render at full frame size.
+  assert.ok((await assetData(assets.button0)).readUInt32BE(16) <= 128, 'a titlebar button needs at most twice its 64 pixel limit');
+  assert.equal((await assetData(assets.popups)).readUInt32BE(16), 112, 'the panel frame uses the same tile size as the shell');
   assert.equal((await fetch(ready.shellOrigin + assets.frame)).status, 403);
   assert.equal((await request('GET', assets.frame)).status, 200);
   assert.equal((await request('GET', assets.frame.replace('mode=dark', 'mode=light'))).status, 404);

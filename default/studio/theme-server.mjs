@@ -139,7 +139,23 @@ function lockFiles({ lock, shell }) {
   return files;
 }
 
-const revision = stat => `${stat.ino}-${stat.ctimeMs}`;
+// Rendering a row of small buttons at 1024px can exhaust the SVG timeout.
+// Allow twice the largest button size, and draw panel frames at the same
+// size as shell_pictures in omarchy-theme-unpack.
+function svgSize(file, part, shell) {
+  if (!file.endsWith('.svg')) return;
+  if (part.startsWith('button')) return 128;
+  if (!['menu', 'popups', 'notifications', 'lock'].includes(part)) return 1024;
+  const frame = shell[part];
+  const size = Number(frame.frame_size ?? 12);
+  const slice = Number(frame.frame_slice ?? 12);
+  const repeat = Number(frame.frame_repeat ?? 12);
+  if (![size, slice, repeat].every(n => Number.isInteger(n) && n > 0)) return 1024;
+  return Math.min(1024, Math.floor((2 * slice + repeat) * size * 2 / slice));
+}
+
+// One file can supply more than one size of picture or face of a font.
+const revision = (stat, variant = 0) => `${stat.ino}-${stat.ctimeMs}-${variant}`;
 
 function lockAssets(slug, mode, settings) {
   const files = lockFiles(settings);
@@ -149,15 +165,17 @@ function lockAssets(slug, mode, settings) {
   const urls = new Map();
   for (const [part, name] of files) {
     try {
-      if (!urls.has(name)) {
+      const size = svgSize(name, part === 'frame' ? 'lock' : part, settings.shell);
+      const key = name + ':' + (size ?? 0);
+      if (!urls.has(key)) {
         const file = path.join(dir, name);
         const stat = fs.lstatSync(file);
         if (!stat.isFile() || fs.realpathSync.native(file) !== file) continue;
         // Share one URL between widgets using the same font. A picture
         // redrawn under the same name, on the other hand, gets a new URL.
-        urls.set(name, `/lock-asset?${new URLSearchParams({ theme: slug, mode, part, v: revision(stat) })}`);
+        urls.set(key, `/lock-asset?${new URLSearchParams({ theme: slug, mode, part, v: revision(stat, size) })}`);
       }
-      assets[part] = urls.get(name);
+      assets[part] = urls.get(key);
     } catch {}
   }
   return assets;
@@ -363,8 +381,6 @@ function windowFiles(dir, { windows, shell, terminal }) {
   return files;
 }
 
-const windowRevision = (stat, index) => `${stat.ino}-${stat.ctimeMs}-${index || 0}`;
-
 function windowAssets(slug, mode, settings) {
   const dir = isContainedDir(THEMES_DIR, slug);
   if (!dir) return;
@@ -375,7 +391,7 @@ function windowAssets(slug, mode, settings) {
     try {
       const stat = fs.lstatSync(file);
       if (!stat.isFile() || !stat.size || stat.size > (/\.(svg|png)$/.test(file) ? 1 : 16) * 1024 * 1024 || fs.realpathSync.native(file) !== file) continue;
-      const v = windowRevision(stat, index);
+      const v = revision(stat, index ?? svgSize(file, part, settings.shell));
       const key = file + ':' + v;
       if (!urls.has(key)) urls.set(key, `/window-asset?${new URLSearchParams({ theme: slug, mode, part, v })}`);
       parts[part] = urls.get(key);
@@ -1043,6 +1059,15 @@ function still(file, v, size) {
   });
 }
 
+// Send only rendered pixels. Reading from stdin gives the SVG no file base URL.
+function renderSvg(data, size) {
+  return new Promise(resolve => {
+    const draw = execFile('rsvg-convert', ['-a', '-w', String(size), '-h', String(size)], { encoding: 'buffer', timeout: 1000, maxBuffer: 5 * 1024 * 1024 },
+      (err, png) => resolve(err ? null : png));
+    draw.stdin.on('error', () => {}).end(data);
+  });
+}
+
 async function sendWindowAsset(req, res, url) {
   const err = verifyShellSecurity(req, { requireToken: false });
   if (err) return sendJson(res, 403, { error: err });
@@ -1053,13 +1078,14 @@ async function sendWindowAsset(req, res, url) {
   const asset = view && windowFiles(dir, view.settings).get(part);
   if (!asset) return missing();
   const { file, index } = asset;
+  const size = svgSize(file, part, view.settings.shell);
   const font = { '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection' }[path.extname(file).toLowerCase()];
   let fd, data;
   try {
     fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     const stat = fs.fstatSync(fd);
     if (!stat.isFile() || !stat.size || stat.size > (font ? 16 : 1) * 1024 * 1024 ||
-        windowRevision(stat, index) !== v || fs.readlinkSync(`/proc/self/fd/${fd}`) !== file) return missing();
+        revision(stat, index ?? size) !== v || fs.readlinkSync(`/proc/self/fd/${fd}`) !== file) return missing();
     data = Buffer.alloc(stat.size);
     if (fs.readSync(fd, data) !== stat.size) return missing();
   } catch {
@@ -1074,12 +1100,8 @@ async function sendWindowAsset(req, res, url) {
     const first = data.readUInt32BE(12);
     data.writeUInt32BE(data.readUInt32BE(offset), 12);
     data.writeUInt32BE(first, offset);
-  } else if (file.endsWith('.svg')) {
-    data = await new Promise(resolve => {
-      const draw = execFile('rsvg-convert', ['-a', '-w', '1024', '-h', '1024'], { encoding: 'buffer', timeout: 1000, maxBuffer: 5 * 1024 * 1024 },
-        (err, png) => resolve(err ? null : png));
-      draw.stdin.on('error', () => {}).end(data);
-    });
+  } else if (size) {
+    data = await renderSvg(data, size);
     if (!data) return missing();
   } else if (!font && (data.length < 24 || data.readUInt32BE() !== 0x89504e47 || data.readUInt32BE(4) !== 0x0d0a1a0a ||
       data.readUInt32BE(12) !== 0x49484452 || [16, 20].some(i => !data.readUInt32BE(i) || data.readUInt32BE(i) > 1024))) return missing();
@@ -1171,13 +1193,14 @@ async function sendLockAsset(req, res, url) {
   const view = dir && ['dark', 'light'].includes(mode) && readTheme(theme).modes[mode];
   const name = view && lockFiles(view.settings).get(part);
   if (!name) return missing();
+  const size = svgSize(name, part === 'frame' ? 'lock' : part, view.settings.shell);
   const file = path.join(dir, name);
   const font = FONT_TYPES[path.extname(name).toLowerCase()];
   let fd, data;
   try {
     fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || revision(stat) !== v || fs.readlinkSync(`/proc/self/fd/${fd}`) !== file) return missing();
+    if (!stat.isFile() || revision(stat, size) !== v || fs.readlinkSync(`/proc/self/fd/${fd}`) !== file) return missing();
     if (!stat.size || stat.size > (font ? 16 : part === 'mark' ? 4 : 1) * 1024 * 1024) return missing();
     data = Buffer.alloc(stat.size);
     if (fs.readSync(fd, data) !== stat.size) return missing();
@@ -1186,13 +1209,8 @@ async function sendLockAsset(req, res, url) {
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
-  if (name.endsWith('.svg')) {
-    // No SVG document or file base URL in Studio. Only its rendered pixels.
-    data = await new Promise(resolve => {
-      const draw = execFile('rsvg-convert', ['-a', '-w', '1024', '-h', '1024'], { encoding: 'buffer', timeout: 1000, maxBuffer: 5 * 1024 * 1024 },
-        (err, png) => resolve(err ? null : png));
-      draw.stdin.on('error', () => {}).end(data);
-    });
+  if (size) {
+    data = await renderSvg(data, size);
     if (!data) return missing();
   } else if (!font) {
     const limit = part === 'mark' ? 4096 : 1024;
