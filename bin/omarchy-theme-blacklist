@@ -3,16 +3,13 @@
 # omarchy:summary=Hide themes from the theme picker or restore them
 # omarchy:examples=omarchy theme blacklist
 
-USER_THEMES_PATH="$HOME/.config/omarchy/themes"
-OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
 HIDDEN_THEMES_PATH="$HOME/.config/omarchy/hidden-themes"
 
-mapfile -t THEMES < <(
-  {
-    find "$USER_THEMES_PATH" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
-    find "$OMARCHY_THEMES_PATH" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null
-  } | sort -u
-)
+# The list the picker offers, hidden themes included so they can be restored.
+# A theme this machine cannot show -- made for other hardware, or a directory
+# with no palette of its own -- is not offered here either, or restoring it
+# would leave the picker unchanged.
+mapfile -t THEMES < <(omarchy-theme-list --all --folders)
 
 if (( ${#THEMES[@]} == 0 )); then
   echo "No themes found." >&2

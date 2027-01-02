@@ -32,8 +32,12 @@ themes=$({
   fi
 done)
 
-if [[ ${1:-} == "--folders" ]]; then
-  echo "$themes"
-else
-  sed -E 's/(^|-)((os|xp)\b|[a-z])/\1\U\2/g; s/-/ /g' <<<"$themes"
+# An empty list prints nothing at all, so a caller reading lines (mapfile and
+# similar) sees no themes rather than one blank name.
+if [[ -n $themes ]]; then
+  if [[ ${1:-} == "--folders" ]]; then
+    printf '%s\n' "$themes"
+  else
+    sed -E 's/(^|-)((os|xp)\b|[a-z])/\1\U\2/g; s/-/ /g' <<<"$themes"
+  fi
 fi
