@@ -9,16 +9,32 @@ function isDischarging(device, dischargingState) {
   return !!(device && device.isPresent && device.state === dischargingState)
 }
 
-function shouldWarnLowBattery(device, dischargingState, threshold, alreadyNotified) {
+function shouldWarnLowBattery(device, dischargingState, threshold, alreadyNotified, recoveryThreshold) {
   var level = batteryPercentage(device)
   if (level < 0) return { level: level, notify: false, notifiedLowBattery: !!alreadyNotified }
 
-  var low = isDischarging(device, dischargingState) && level <= threshold
+  var discharging = isDischarging(device, dischargingState)
+  var low = discharging && level <= threshold
+  var notified = level <= threshold && !!(alreadyNotified || low)
+  // Keep the latch while discharging below the recovery threshold so a warning
+  // still on screen is not duplicated by readings hovering near the warning
+  // threshold. Charging clears it; the dismiss flow re-arms after an automatic
+  // dismissal.
+  if (discharging && alreadyNotified && level <= recoveryThreshold) notified = true
   return {
     level: level,
     notify: low && !alreadyNotified,
-    notifiedLowBattery: level <= threshold && !!(alreadyNotified || low)
+    notifiedLowBattery: notified
   }
+}
+
+function shouldDismissLowBatteryWarning(device, dischargingState, warningVisible, recoveryThreshold) {
+  if (!warningVisible || !device || !device.isPresent) return false
+  return !isDischarging(device, dischargingState) || batteryPercentage(device) > recoveryThreshold
+}
+
+function shouldRearmLowBatteryWarning(device, dischargingState) {
+  return !!(device && device.isPresent && !isDischarging(device, dischargingState))
 }
 
 function parseActiveProfile(text) {
@@ -134,6 +150,8 @@ if (typeof module !== "undefined") {
     batteryPercentage: batteryPercentage,
     isDischarging: isDischarging,
     shouldWarnLowBattery: shouldWarnLowBattery,
+    shouldDismissLowBatteryWarning: shouldDismissLowBatteryWarning,
+    shouldRearmLowBatteryWarning: shouldRearmLowBatteryWarning,
     parseActiveProfile: parseActiveProfile,
     profileAfterRead: profileAfterRead,
     shouldRearmChargeLimit: shouldRearmChargeLimit,

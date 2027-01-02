@@ -56,6 +56,67 @@ assertEqual(
 )
 const recovered = battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.11, state: charging }, discharging, 10, true)
 assertEqual(recovered.notifiedLowBattery, false, 'battery re-arms after recovering above the threshold')
+// While discharging below the recovery threshold the latch stays set so a
+// warning still on screen is not duplicated by readings near the threshold.
+assertEqual(
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.11, state: discharging }, discharging, 10, true, 20).notifiedLowBattery,
+  true,
+  'battery keeps the latch while discharging below the recovery threshold'
+)
+assertEqual(
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.11, state: discharging }, discharging, 10, true, 20).notify,
+  false,
+  'battery does not re-send a warning that is still visible below recovery'
+)
+assertEqual(
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.21, state: discharging }, discharging, 10, true, 20).notifiedLowBattery,
+  false,
+  'battery clears the latch once the level passes the recovery threshold'
+)
+// A discharge hovering around the warning threshold sends only one warning.
+let hoverWarned = false
+let hoverWarnings = 0
+for (const level of [0.1, 0.11, 0.1, 0.12, 0.1]) {
+  const result = battery.shouldWarnLowBattery({ isPresent: true, percentage: level, state: discharging }, discharging, 10, hoverWarned, 20)
+  hoverWarned = result.notifiedLowBattery
+  hoverWarnings += Number(result.notify)
+}
+assertEqual(hoverWarnings, 1, 'battery sends one warning while the level hovers near the threshold')
+assertEqual(
+  battery.shouldDismissLowBatteryWarning({ isPresent: true, percentage: 0.08, state: charging }, discharging, true, 20),
+  true,
+  'battery dismisses its visible warning after charging starts'
+)
+assertEqual(
+  battery.shouldDismissLowBatteryWarning({ isPresent: true, percentage: 0.21, state: discharging }, discharging, true, 20),
+  true,
+  'battery dismisses its visible warning after recovering above the threshold'
+)
+assertEqual(
+  battery.shouldDismissLowBatteryWarning({ isPresent: true, percentage: 0.08, state: discharging }, discharging, true, 20),
+  false,
+  'battery keeps its warning while it is still low and discharging'
+)
+assertEqual(
+  battery.shouldDismissLowBatteryWarning(null, discharging, true, false),
+  false,
+  'a missing battery reading does not dismiss the warning'
+)
+assertEqual(
+  battery.shouldRearmLowBatteryWarning({ isPresent: true, state: charging }, discharging),
+  true,
+  'charging after automatic dismissal re-arms the low-battery warning'
+)
+assertEqual(
+  battery.shouldRearmLowBatteryWarning({ isPresent: true, state: discharging }, discharging),
+  false,
+  'continued discharging does not re-arm a dismissed warning'
+)
+assertEqual(
+  battery.shouldRearmLowBatteryWarning(null, discharging),
+  false,
+  'a missing battery reading does not re-arm the warning'
+)
 
 const reply = profile => JSON.stringify({ type: 's', data: profile })
 assertEqual(battery.parseActiveProfile(reply('power-saver')), 'power-saver', 'battery parses the busctl profile reply')
@@ -175,3 +236,68 @@ assertEqual(afterSleep.history[at(2, 0)].screen, 0, 'usage keeps screen-off acco
 assertEqual(afterSleep.history[at(2, 0)].plugged, H, 'usage keeps plugged-in accounting during a real suspend with boot time')
 
 JS
+
+# The low-battery command must stay critical in-session, avoid restoring stale
+# warnings after shell restarts and still pass the level to hooks.
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+mkdir -p "$tmpdir/bin"
+cat >"$tmpdir/bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$OMARCHY_TEST_NOTIFICATION_ARGS"
+SH
+cat >"$tmpdir/bin/omarchy-hook" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$OMARCHY_TEST_HOOK_ARGS"
+SH
+# Stub the translations with test-controlled strings so the test stays green
+# when the English catalog is reworded.
+cat >"$tmpdir/bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+case ${1:-} in
+  battery.lowTitle) printf '%s\n' 'Test low battery title' ;;
+  battery.lowBody) printf '%s\n' 'Test low battery body' ;;
+  *) printf '%s\n' "${1:-}" ;;
+esac
+SH
+chmod +x "$tmpdir/bin/omarchy-notification-send" "$tmpdir/bin/omarchy-hook" "$tmpdir/bin/omarchy-i18n"
+HOME="$tmpdir/home" XDG_STATE_HOME="$tmpdir/state" \
+OMARCHY_TEST_NOTIFICATION_ARGS="$tmpdir/notification-args" \
+OMARCHY_TEST_HOOK_ARGS="$tmpdir/hook-args" \
+PATH="$tmpdir/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-battery-low" 7
+
+declare -a notification_args hook_args
+mapfile -d '' -t notification_args <"$tmpdir/notification-args"
+mapfile -d '' -t hook_args <"$tmpdir/hook-args"
+urgency_index=-1
+for ((i = 0; i < ${#notification_args[@]}; i++)); do
+  if [[ ${notification_args[i]} == "-u" ]]; then urgency_index=$((i + 1)); break; fi
+done
+(( urgency_index >= 0 )) || fail "low-battery warning sets an urgency"
+[[ ${notification_args[urgency_index]} == "critical" ]] || fail "low-battery warning is critical" "${notification_args[*]}"
+[[ ${notification_args[*]} == *"--transient"* ]] || fail "low-battery warning is not restored after a shell restart" "${notification_args[*]}"
+[[ ${notification_args[*]} != *"-t 30000"* ]] || fail "low-battery warning does not set a misleading transient timeout"
+[[ ${notification_args[*]} == *"Test low battery title"* ]] || fail "low-battery warning uses the translated title" "${notification_args[*]}"
+[[ ${hook_args[*]} == "battery-low 7" ]] || fail "low-battery warning still calls hooks with the percentage" "${hook_args[*]}"
+pass "low-battery command sends a critical transient warning and runs its hook"
+
+cat >"$tmpdir/bin/omarchy-notification-dismiss" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$OMARCHY_TEST_DISMISS_ARGS"
+SH
+# A different translation than the one sent with: dismissal must reuse the
+# title saved by the warning, not translate the key again.
+cat >"$tmpdir/bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+printf '%s\n' 'Localized low battery'
+SH
+chmod +x "$tmpdir/bin/omarchy-notification-dismiss" "$tmpdir/bin/omarchy-i18n"
+HOME="$tmpdir/home" XDG_STATE_HOME="$tmpdir/state" \
+OMARCHY_TEST_DISMISS_ARGS="$tmpdir/dismiss-args" \
+PATH="$tmpdir/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-battery-low-dismiss"
+declare -a dismiss_args
+mapfile -d '' -t dismiss_args <"$tmpdir/dismiss-args"
+[[ ${dismiss_args[*]} == "Test low battery title" ]] || fail "battery dismissal uses the original notification summary" "${dismiss_args[*]}"
+pass "low-battery dismissal uses the original notification summary"
