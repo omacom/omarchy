@@ -8,6 +8,7 @@ set -euo pipefail
 # shows up as a clone or a removal that should never have been reached.
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -40,7 +41,7 @@ install_theme() {
   : >"$git_calls"
   : >"$theme_calls"
 
-  HOME="$test_tmp/home" PATH="${2-$mock_bin:$ROOT/bin:$PATH}" \
+  HOME="$test_tmp/home" PATH="${2-$mock_bin:$PATH}" \
     OMARCHY_TEST_GIT_CALLS="$git_calls" OMARCHY_TEST_THEME_CALLS="$theme_calls" \
     bash "$ROOT/bin/omarchy-theme-install" "$1" >"$test_tmp/out" 2>&1 || return $?
 }
@@ -79,7 +80,7 @@ mkdir -p "$missing_checker_bin"
 printf '#!/bin/bash\nexit 127\n' >"$missing_checker_bin/omarchy-git-url-check"
 chmod +x "$missing_checker_bin/omarchy-git-url-check"
 
-if install_theme "https://github.com/example/omarchy-cool-theme.git" "$missing_checker_bin:$mock_bin:$ROOT/bin:$PATH"; then
+if install_theme "https://github.com/example/omarchy-cool-theme.git" "$missing_checker_bin:$mock_bin:$PATH"; then
   fail "omarchy-theme-install refuses a URL it cannot check"
 fi
 
@@ -249,7 +250,7 @@ done
 
 run_real() {
   HOME="$test_tmp/home" XDG_RUNTIME_DIR="$test_tmp" OMARCHY_PATH="$ROOT" OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 \
-    PATH="$notify_stub:$ROOT/bin:$PATH" bash "$ROOT/bin/$1" gruvbox >"$test_tmp/out" 2>&1
+    PATH="$notify_stub:$PATH" bash "$ROOT/bin/$1" gruvbox >"$test_tmp/out" 2>&1
 }
 
 printf 'background = "#333333"\nforeground = "#cccccc"\naccent = "#654321"\n' >"$themes/gruvbox/colors.toml"

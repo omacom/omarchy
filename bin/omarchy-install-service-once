@@ -1,13 +1,16 @@
 #!/bin/bash
 
 # omarchy:summary=Install the ONCE service, enable its background service, and launch the TUI.
-# omarchy:requires-sudo=true
+
+set -e
 
 echo "Installing ONCE..."
-omarchy-pkg-add once-bin
+omarchy-pkg-add-curated once-bin
 
 echo "Enabling ONCE background service..."
-sudo systemctl enable --now once-background.service
+omarchy-apply-app-setup once
 
 echo -e "\nLaunching ONCE..."
-sudo once
+# It drives Docker, which is as good as root, so opening it asks for the password,
+# as the Docker TUI does.
+exec omarchy-sudo-prompt /usr/bin/env TERM="${TERM:-xterm-256color}" once
