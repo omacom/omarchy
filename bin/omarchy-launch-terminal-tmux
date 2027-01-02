@@ -2,4 +2,4 @@
 
 # omarchy:summary=Launch or attach to the Work tmux session in a terminal
 
-exec omarchy-launch-terminal bash -c "tmux attach || tmux new -s Work"
+exec omarchy-launch-terminal tmux new-session -A -s Work

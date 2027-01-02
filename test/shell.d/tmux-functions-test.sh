@@ -91,3 +91,31 @@ check_extra_arg_rejected tdl inside
 check_extra_arg_rejected tdl outside
 check_extra_arg_rejected tdlm inside
 check_extra_arg_rejected tdlm outside
+
+# Give the launcher a real terminal and a private server with only Other.
+unset -f tmux
+require_command tmux
+require_command script
+unset TMUX TMUX_PANE
+export HOME=$test_dir TMUX_TMPDIR=$test_dir XDG_CONFIG_HOME=$test_dir TERM=xterm SHELL=/bin/bash
+export PATH="$test_dir:$PATH"
+printf '#!/bin/bash\nexec "$@"\n' >"$test_dir/omarchy-launch-terminal"
+chmod +x "$test_dir/omarchy-launch-terminal"
+tmux -f /dev/null new-session -d -s Other 'sleep 30'
+trap 'tmux kill-server 2>/dev/null || true; rm -rf -- "$test_dir"' EXIT
+tmux set-option -g default-command 'sleep 30'
+timeout 10 script -qec '"$ROOT/bin/omarchy-launch-terminal-tmux"' /dev/null </dev/null >/dev/null &
+launcher=$!
+# Let the launcher's timeout bound the wait, even on a busy runner.
+attached=""
+while kill -0 "$launcher" 2>/dev/null; do
+  attached=$(tmux list-clients -F '#{session_name}')
+  if [[ -n $attached ]]; then
+    tmux detach-client
+    break
+  fi
+  sleep 0.05
+done
+wait "$launcher" || fail "tmux launcher failed or timed out"
+[[ $attached == "Work" ]] || fail "launcher attaches to Work when Other exists" "attached to $attached"
+pass "terminal launcher targets the Work tmux session"
