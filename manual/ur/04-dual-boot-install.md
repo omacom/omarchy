@@ -1,70 +1,70 @@
-# Windows کے ساتھ Dual Boot
+# Windows کے ساتھ ڈوئل بوٹ
 
-آپ Omarchy کو اسی drive پر Windows (یا کسی اور OS) کے ساتھ ساتھ install کر سکتے ہیں، اور computer شروع ہونے پر ان کے درمیان انتخاب کر سکتے ہیں۔ Omarchy کو صرف unallocated space درکار ہوتی ہے، جو آپ Windows کو shrink کر کے بناتے ہیں۔ Omarchy والا حصہ بالکل full-drive install کی طرح encrypted ہوتا ہے، LUKS کے ساتھ، جو Linux کی معیاری disk encryption ہے۔
+آپ Omarchy کو Windows (یا کسی دوسرے OS) کے ساتھ ایک ہی ڈرائیو پر انسٹال کر سکتے ہیں، اور کمپیوٹر شروع ہونے پر ان میں سے انتخاب کر سکتے ہیں۔ Omarchy کو صرف غیر مختص شدہ جگہ چاہیے ہوتی ہے، جو آپ Windows کو سکڑا کر بناتے ہیں۔ Omarchy والی طرف بالکل پوری ڈرائیو والی انسٹالیشن کی طرح انکرپٹ ہوتی ہے، LUKS کے ساتھ، جو Linux کی معیاری ڈسک انکرپشن ہے۔
 
-پورا کام چار steps میں ہوتا ہے:
+پوری کارروائی چار مراحل پر مشتمل ہے:
 
-1. Windows میں [BitLocker](#bitlocker) بند کر دیں، اگر یہ on ہے۔
-2. Windows partition کو shrink کر کے [جگہ بنائیں](#making-space-on-windows)۔
-3. خالی جگہ میں [Omarchy install کریں](#installing-omarchy)۔
-4. boot کے وقت [اپنا OS منتخب کریں](#choosing-your-os-at-boot)۔
+1. Windows میں [BitLocker](#bitlocker) بند کریں، اگر وہ آن ہو۔
+2. Windows پارٹیشن کو سکڑا کر [جگہ بنائیں](#making-space-on-windows)۔
+3. خالی جگہ میں [Omarchy انسٹال کریں](#installing-omarchy)۔
+4. بوٹ کے وقت [اپنا OS منتخب کریں](#choosing-your-os-at-boot)۔
 
-شروع کرنے سے پہلے ہر اس چیز کا backup لے لیں جسے کھونا آپ برداشت نہیں کر سکتے۔ partitions کو resize کرنا معمول کا کام ہے، لیکن یہ پھر بھی آپ کی drive کی surgery ہے۔
+شروع کرنے سے پہلے ہر اس چیز کا بیک اپ لے لیں جسے کھونا آپ کے لیے ناقابلِ برداشت ہو۔ پارٹیشنز کا سائز بدلنا معمول کا کام ہے، لیکن یہ پھر بھی آپ کی ڈرائیو پر سرجری ہے۔
 
 ## BitLocker
 
-BitLocker، Windows کی disk encryption ہے، اور اگر disk اب بھی اسے استعمال کر رہی ہو تو Omarchy installer رک جاتا ہے۔ تو پہلے اسے بند کر دیں:
+BitLocker، Windows کی ڈسک انکرپشن ہے، اور اگر ڈسک اب بھی اسے استعمال کر رہی ہو تو Omarchy انسٹالر رک جاتا ہے۔ اس لیے پہلے اسے بند کریں:
 
-1. Windows میں، اس disk کی ہر drive کے لیے **Control Panel > BitLocker Drive Encryption** میں BitLocker بند کر دیں، یا **Settings > Privacy & security > Device encryption** بند کر دیں۔
-2. volume کو shrink کرنے سے پہلے اس کے مکمل decrypt ہونے کا انتظار کریں۔
+1. Windows میں، **Control Panel > BitLocker Drive Encryption** میں اس ڈسک کی ہر ڈرائیو کے لیے BitLocker بند کریں، یا **Settings > Privacy & security > Device encryption** بند کریں۔
+2. والیوم کو سکڑانے سے پہلے اس کے مکمل ڈی کرپٹ ہونے کا انتظار کریں۔
 
-یہاں BitLocker کو suspend کرنا کافی نہیں ہے۔ (Suspend کرنا وہ کام ہے جو آپ [Secure Boot setup کرنے](49-security.md#windows-and-bitlocker) سے پہلے کرتے ہیں، جو ایک الگ کام ہے۔)
+یہاں BitLocker کو معطل کرنا کافی نہیں ہے۔ (معطل کرنا وہ کام ہے جو آپ [Secure Boot ترتیب دینے](49-security.md#windows-and-bitlocker) سے پہلے کرتے ہیں، جو ایک الگ کام ہے۔)
 
-![Windows Settings جس میں Device encryption بند ہے](images/dual-boot-7.webp)
+![Windows Settings میں Device encryption بند دکھایا گیا ہے](images/dual-boot-7.webp)
 
 ## Windows پر جگہ بنانا
 
-1. Start menu میں `disk management` لکھیں اور **Create and format hard disk partitions** والا option منتخب کریں۔
+1. Start مینو میں `disk management` لکھیں اور **Create and format hard disk partitions** والا آپشن منتخب کریں۔
 
-![Windows کے start menu میں "disk management" تلاش کرنا](images/dual-boot-1.webp)
+   ![Windows کے start مینو میں "disk management" تلاش کرنا](images/dual-boot-1.webp)
 
-2. Windows partition پر right-click کریں اور **Shrink Volume** منتخب کریں۔
+2. Windows پارٹیشن پر دایاں کلک کریں اور **Shrink Volume** منتخب کریں۔
 
-![Disk Management میں C: partition پر right-click کر کے Shrink Volume منتخب کرنا](images/dual-boot-2.webp)
+   ![Disk Management میں C: پارٹیشن پر دایاں کلک کر کے Shrink Volume منتخب کرنا](images/dual-boot-2.webp)
 
-3. وہ مقدار درج کریں جس قدر آپ volume کو shrink کرنا چاہتے ہیں۔ یہی آپ کی آئندہ Omarchy install کا size ہو گا، اس کے boot partition سمیت۔
+3. وہ مقدار درج کریں جس قدر آپ والیوم کو سکڑانا چاہتے ہیں۔ یہ آپ کی مستقبل کی Omarchy انسٹالیشن کا سائز ہوگی، اس کی بوٹ پارٹیشن سمیت۔
 
-![Shrink dialog جس میں shrink کرنے کی مقدار کے طور پر 51200 MB درج ہے](images/dual-boot-3.webp)
+   ![Shrink ڈائیلاگ میں سکڑانے کی مقدار کے طور پر 51200 MB درج ہے](images/dual-boot-3.webp)
 
-جب آپ کام مکمل کر لیں تو آپ کو کچھ اس طرح کا منظر نظر آنا چاہیے، جہاں اس مثال میں 50GB والا حصہ وہ جگہ ہے جہاں Omarchy install ہو گا۔
+جب آپ کام مکمل کر لیں تو آپ کو کچھ اس طرح کی صورت نظر آنی چاہیے، جہاں اس مثال میں 50GB والا حصہ وہ جگہ ہے جہاں Omarchy انسٹال ہوگی۔
 
-![Disk Management میں C: partition کے بعد 50 GB unallocated space دکھائی دے رہی ہے](images/dual-boot-4.webp)
+![Disk Management میں C: پارٹیشن کے بعد 50 GB غیر مختص شدہ جگہ دکھائی گئی ہے](images/dual-boot-4.webp)
 
-## Omarchy install کرنا
+## Omarchy انسٹال کرنا
 
-Omarchy USB stick سے boot کریں اور [Installing Omarchy](02-getting-started.md) کی طرح installer مکمل کریں۔ واحد فرق disk منتخب کرنے کے بعد آتا ہے: آپ کو **Free space install** کا option دیا جاتا ہے۔ installer کو پوری disk مٹانے سے روکنے کے لیے اسے منتخب کریں۔
+Omarchy USB اسٹک سے بوٹ کریں اور انسٹالر کو اسی طرح مکمل کریں جیسا کہ [Omarchy انسٹال کرنا](02-getting-started.md) میں بیان ہے۔ واحد فرق آپ کی ڈسک منتخب کرنے کے بعد آتا ہے: آپ کو **Free space install** کا آپشن دیا جاتا ہے۔ انسٹالر کو پوری ڈسک صاف کرنے سے روکنے کے لیے اسے منتخب کریں۔
 
-![installer جس میں "Free space install (alongside existing data)" منتخب ہے](images/dual-boot-5.webp)
+![انسٹالر میں "Free space install (alongside existing data)" منتخب ہے](images/dual-boot-5.webp)
 
-تصدیق کریں کہ سب کچھ ٹھیک لگ رہا ہے اور معمول کے مطابق install مکمل ہونے کا انتظار کریں۔
+تصدیق کریں کہ سب کچھ درست نظر آ رہا ہے اور معمول کے مطابق انسٹالیشن مکمل ہونے کا انتظار کریں۔
 
-![installer 50 GB خالی جگہ میں Omarchy install کرنے کی تصدیق مانگ رہا ہے](images/dual-boot-6.webp)
+![انسٹالر 50 GB خالی جگہ میں Omarchy انسٹال کرنے کی تصدیق مانگ رہا ہے](images/dual-boot-6.webp)
 
-## boot کے وقت اپنا OS منتخب کرنا
+## بوٹ کے وقت اپنا OS منتخب کرنا
 
-آپ Omarchy اور Windows کے درمیان کیسے انتخاب کرتے ہیں، اس کا انحصار آپ کے bootloader پر ہے، وہ چھوٹا سا program جو operating system کو شروع کرتا ہے۔ یہ دیکھنے کے لیے کہ آپ کے پاس کون سا ہے، `omarchy boot backend` چلائیں:
+آپ Omarchy اور Windows کے درمیان کیسے انتخاب کرتے ہیں، اس کا انحصار آپ کے بوٹ لوڈر پر ہے، وہ چھوٹا پروگرام جو آپریٹنگ سسٹم کو شروع کرتا ہے۔ یہ دیکھنے کے لیے کہ آپ کے پاس کون سا ہے، `omarchy boot backend` چلائیں:
 
-| یہ print ہوتا ہے | Windows تک کیسے پہنچیں |
+| یہ ظاہر کرتا ہے | Windows تک کیسے پہنچیں |
 | --- | --- |
-| `systemd-boot` | Windows boot menu میں خود ہی نظر آتا ہے۔ اگر menu نظر نہ آئے تو computer شروع ہوتے وقت `Space` دبائے رکھیں۔ اگر Windows فہرست میں نہ ہو تو اس کے بجائے اپنے computer کے اپنے boot menu سے Windows Boot Manager منتخب کریں۔ |
-| `limine` | Windows کو menu میں شامل کرنے کے لیے `limine-scan` چلائیں۔ menu کھولنے کے لیے Limine شروع ہوتے ہی کوئی بھی key دبا دیں۔ |
+| `systemd-boot` | Windows خود ہی بوٹ مینو میں نظر آتی ہے۔ اگر مینو ظاہر نہ ہو تو کمپیوٹر شروع ہوتے وقت `Space` دبائے رکھیں۔ اگر Windows فہرست میں نہ ہو تو اس کے بجائے اپنے کمپیوٹر کے اپنے بوٹ مینو سے Windows Boot Manager منتخب کریں۔ |
+| `limine` | Windows کو مینو میں شامل کرنے کے لیے `limine-scan` چلائیں۔ مینو کھولنے کے لیے Limine شروع ہوتے ہی کوئی بھی کلید دبائیں۔ |
 
-## BitLocker دوبارہ on کرنا
+## BitLocker دوبارہ آن کرنا
 
-اگر آپ بعد میں BitLocker دوبارہ on کریں تو Windows کو Omarchy کے menu کے بجائے اپنے computer کے اپنے boot menu سے شروع کریں۔ Omarchy کے menu سے شروع کرنے پر Windows اپنی BitLocker recovery key مانگتا ہے۔
+اگر آپ بعد میں BitLocker دوبارہ آن کریں تو Windows کو Omarchy کے مینو کے بجائے اپنے کمپیوٹر کے اپنے بوٹ مینو سے شروع کریں۔ Omarchy کے مینو سے شروع کرنے پر Windows اپنی BitLocker ریکوری کلید مانگتی ہے۔
 
-اور اگر آپ اس کے بعد Secure Boot setup کریں تو ایسا کرنے سے پہلے [BitLocker suspend کر دیں](49-security.md#windows-and-bitlocker)۔
+اور اگر آپ اس کے بعد Secure Boot ترتیب دیں تو ایسا کرنے سے پہلے [BitLocker کو معطل کریں](49-security.md#windows-and-bitlocker)۔
 
-## Windows دوبارہ install کرنا
+## Windows دوبارہ انسٹال کرنا
 
-اگر یہ computer Windows کے ساتھ آیا تھا تو اس کی product key firmware میں محفوظ ہے۔ اسے print کرنے کے لیے `omarchy windows key` چلائیں، تاکہ اگر آپ کبھی اس machine پر Windows دوبارہ install کریں تو اسے پھر activate کر سکیں۔
+اگر یہ کمپیوٹر Windows کے ساتھ آیا تھا تو اس کی پروڈکٹ کلید فرم ویئر میں محفوظ ہوتی ہے۔ اسے ظاہر کرنے کے لیے `omarchy windows key` چلائیں، تاکہ اگر آپ کبھی اس مشین پر Windows دوبارہ انسٹال کریں تو اسے پھر سے فعال کر سکیں۔

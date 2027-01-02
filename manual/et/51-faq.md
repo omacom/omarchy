@@ -1,54 +1,54 @@
 # KKK
 
-Lühikesed vastused küsimustele, mida inimesed esimestel nädalatel küsivad, koos lingiga peatükile, kus on kogu lugu. Kui midagi on pigem katki kui teadmata, vaata [Tõrkeotsing](50-troubleshooting.md).
+Lühikesed vastused küsimustele, mida inimesed esimestel nädalatel küsivad, koos lingiga peatükile, kus on kogu lugu. Kui midagi on pigem katki kui teadmata, vaata [tõrkeotsingut](50-troubleshooting.md).
 
 ## Esimene päev
 
-### Kuidas ma avan menüü või käivitan rakenduse?
+### Kuidas avada menüü või käivitada rakendus?
 
-Vajuta `Super + Space`. See avab Omarchy menüü, mis on ühtlasi rakenduste käivitaja: hakka lihtsalt rakenduse nime tippima ja vajuta `Enter`. `Super + Alt + Space` näitab kõiki rakendusi ruudustikuna. Vaata [aknad ja tööruumid](08-navigation.md).
+Vajuta `Super + Space`. See avab Omarchy menüü, mis on ühtlasi rakenduste käivitaja: hakka rakenduse nime tippima ja vajuta `Enter`. `Super + Alt + Space` kuvab kõik rakendused ruudustikuna. Vaata [aknaid ja tööruume](08-navigation.md).
 
-### Kuidas ma sulgen akna?
+### Kuidas akent sulgeda?
 
-`Super + W`. Liigutamise, suuruse muutmise ja kõige muu kohta vaata [aknad ja tööruumid](08-navigation.md).
+`Super + W`. Teisaldamise, suuruse muutmise ja kõige muu kohta vaata [aknaid ja tööruume](08-navigation.md).
 
-### Kuidas ma näen kõiki kiirklahve?
+### Kuidas kõiki kiirklahve näha?
 
-`Super + K` näitab kõiki peamisi ekraanil. Täielikku ülevaadet vaata [kiirklahvid](10-hotkeys.md).
+`Super + K` kuvab kõik peamised ekraanil. Täielikku ülevaadet vaata [kiirklahvidest](10-hotkeys.md).
 
-### Kuidas ma installin rakenduse?
+### Kuidas rakendust installida?
 
-Vali Omarchy menüüs _Install > Package_ ja tipi selle nimi. Kui seda seal ei ole, proovi _Install > AUR_. Vaata [tarkvara installimine ja eemaldamine](17-other-packages.md).
+Vali Omarchy menüüs _Installimine > Pakett_ ja tipi selle nimi. Kui seda seal pole, proovi _Installimine > AUR_. Vaata [tarkvara installimist ja eemaldamist](17-other-packages.md).
 
-### Kuidas ma saan kogu lisatarkvarast lahti?
+### Kuidas kogu lisatarkvarast lahti saada?
 
-Kui sa ei taha programme nagu Obsidian või LibreOffice või muud eelinstallitud kraami, saad neist väga lihtsalt lahti:
+Kui sa ei taha programme nagu Obsidian või LibreOffice ega muud eelinstallitud kraami, saad selle väga lihtsalt eemaldada:
 
-- **Üks pakett korraga:** käivita _Remove > Package_, et näha iga installitud paketti. Vali iga pakett, mille soovid eemaldada, klahviga `Tab`, seejärel eemalda kõik valitud klahviga `Return`.
-- **Veebirakendused:** kasuta _Remove > Web App_, et eemaldada ükskõik milline eelinstallitud veebirakendus, mida sa ei taha.
-- **Kõik korraga:** käivita _Remove > Preinstalls_, et pühkida kõik eelinstallitud lisad (veebirakendused, TUI-d ja valikulised rakendused) ühe korraga välja. Kiirklahvid, mis neid käivitasid, kaovad koos nendega, nii et sulle jääb puhas leht seoseid, mille saad täita enda omadega jaotises _Setup > Keyboard > Keybindings_.
+- **Üks pakett korraga:** käivita _Eemaldamine > Pakett_, et näha kõiki installitud pakette. Vali `Tab` abil kõik, mida soovid eemaldada, seejärel eemalda kõik valitud `Return` abil.
+- **Veebirakendused:** kasuta _Eemaldamine > Veebirakendus_, et eemaldada eelinstallitud veebirakendused, mida sa ei taha.
+- **Kõik korraga:** käivita _Eemaldamine > Eelinstallitud_, et pühkida kõik eelinstallitud lisad (veebirakendused, TUI-d ja valikulised rakendused) ühe korraga välja. Neid käivitanud kiirklahvid kaovad koos nendega, nii et sulle jääb puhas leht sidumisi, mida saad oma omadega täita jaotises _Seadistamine > Klaviatuur > Klahvisidumised_.
 
-### Kuidas ma võtan tagasi uuenduse, mis läks valesti?
+### Kuidas valesti läinud uuendust tagasi võtta?
 
-Käivita uuesti hetktõmmiselt, mille Omarchy enne uuendust tegi. Vaata [süsteemi hetktõmmised](48-system-snapshots.md).
+Käivita uuesti hetktõmmiselt, mille Omarchy enne uuendust tegi. Vaata [süsteemi hetktõmmiseid](48-system-snapshots.md).
 
-### Kuidas ma muudan oma parooli?
+### Kuidas parooli muuta?
 
-_Update > Password_ Omarchy menüüs muudab koos sinu sisselogimisparooli ja ketta parooli. Vaata [turvalisus](49-security.md#changing-your-passwords).
+_Uuendamine > Parool_ Omarchy menüüs muudab korraga su sisselogimisparooli ja kettaparooli. Vaata [turvalisust](49-security.md#changing-your-passwords).
 
-### Kuidas ma käitan Omarchyt Windowsi kõrval?
+### Kuidas Omarchy't Windowsi kõrval käitada?
 
-Vaata [kahesüsteemne käivitus koos Windowsiga](04-dual-boot-install.md). Et käitada Windowsi hoopis Omarchy sees, vaata [Windows VM](24-windows-vm.md).
+Vaata [Windowsiga topeltkäivitust](04-dual-boot-install.md). Et Windows hoopis Omarchy sees käitada, vaata [Windowsi VM-i](24-windows-vm.md).
 
 ## Klaviatuur, kell ja piirkond
 
-### Kuidas ma vahetan klaviatuuripaigutuste vahel?
+### Kuidas klaviatuuripaigutuste vahel vahetada?
 
-Vali soovitud paigutused Omarchy menüüs jaotises _Setup > Keyboard > Keyboard Inputs_, seejärel vajuta nende vahel liikumiseks `Super + I` ja tagasi minemiseks `Super + Shift + I`. Ülemine riba näitab sinu praegust paigutust, kui sul on neid rohkem kui üks, ja sa saad vahetamiseks ka sellel klõpsata. Vaata [Klaviatuur, hiir, puuteplaat](35-keyboard-mouse-trackpad.md).
+Vali Omarchy menüüs jaotises _Seadistamine > Klaviatuur > Paigutused_ soovitud paigutused, seejärel vajuta nende vahel liikumiseks `Super + I` ja tagasi liikumiseks `Super + Shift + I`. Ülemine riba kuvab su praegust paigutust, kui sul on neid rohkem kui üks, ja sa saad vahetamiseks ka sellel klõpsata. Vaata [klaviatuuri, hiirt ja puuteplaati](35-keyboard-mouse-trackpad.md).
 
-### Kuidas ma muudan kella vormingu 12-tunniseks?
+### Kuidas muuta kella vorming 12-tunniseks?
 
-Paremklõpsa ülemisel ribal kellal, et liikuda läbi levinumate vormingute, sealhulgas 12-tunniste. Vormingu saad määrata ka otse:
+Paremklõpsa ülemisel ribal kellal, et levinumate vormingute vahel liikuda, sealhulgas 12-tunniste vahel. Vormingu saad määrata ka otse:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
@@ -56,51 +56,51 @@ omarchy bar set omarchy.clock format "dddd h:mm AP"
 
 See kuvab pühapäev 10:55 AM.
 
-### Kuidas ma muudan oma ajavööndit?
+### Kuidas ajavööndit muuta?
 
-Käivita Omarchy menüüs _Setup > Region > Timezone_ ja vali loendist. Kui ajavöönd on õige, aga kell ise on paigast ära triivinud, taaskäivitab _Update > Time_ sinu eest ajasünkroonimise.
+Käivita Omarchy menüüs _Seadistamine > Piirkond > Ajavöönd_ ja vali loendist. Reisides märkab Omarchy, et kohalik aeg on erinev, ja pakub vahetust. Kui ajavöönd on õige, aga kell ise on nihkunud, taaskäivitab _Uuendamine > Aeg_ sinu eest ajasünkroonimise.
 
 ## Võrk ja kettad
 
-### Kuidas ma muudan oma DNS-i, jagan oma Wi-Fi-t või kontrollin ühenduse kiirust?
+### Kuidas muuta DNS-i, jagada Wi-Fi-t või kontrollida ühenduse kiirust?
 
-DNS on jaotises _Setup > Network > DNS_, _Setup > Network > QR Code_ näitab koodi, mida telefon saab Wi-Fi-ga liitumiseks skannida, ja _Trigger > Speed Test > Network Speed Test_ mõõdab sinu ühendust. Vaata [võrk](36-networking.md).
+DNS on jaotises _Seadistamine > Võrk > DNS_, _Seadistamine > Võrk > QR Code_ kuvab koodi, mida telefon saab Wi-Fi-ga liitumiseks skannida, ja _Käivita > Kiirustest > Võrk_ mõõdab su ühendust. Vaata [võrku](36-networking.md).
 
-### Kuidas ma kontrollin, kui kiire mu ketas on?
+### Kuidas kontrollida, kui kiire mu ketas on?
 
-_Trigger > Speed Test > Disk Speed Test_ mõõdab sinu ketta reaalajas lugemis- ja kirjutamiskiirust või terminalist `omarchy disk speedtest`.
+_Käivita > Kiirustest > Ketas_ mõõdab su ketta reaalajas lugemis- ja kirjutamiskiirust või terminalist `omarchy disk speedtest`.
 
-## Printerid ja ekraanid
+## Printerid ja kuvarid
 
-### Kuidas ma lisan printeri?
+### Kuidas printerit lisada?
 
-Printimine on seadistatud ja töötab kohe karbist võttes, aga võrgus olevad printerid ei ilmu iseenesest, nii et igaühe lisad sa ise:
+Printimine on seadistatud ja töötab kohe karbist võttes, aga võrgus olevad printerid ei ilmu iseenesest, nii et lisad igaühe ise:
 
-1. Ava rakenduste ruudustikust (`Super + Alt + Space`) _Print Settings_.
-2. Vali _Add_ ja anna sellele hetk otsimiseks. USB kaudu ühendatud printer ja enamik võrguprintereid leitakse sinu eest üles.
-3. Kui sinu oma loendis ei ole, vali _Network Printer > Internet Printing Protocol (ipp)_ ja sisesta selle aadress. Printeri enda ekraan või selle veebileht ütleb sulle, mis see on, tavaliselt midagi sellist nagu `192.168.1.50` järjekorraga `ipp/print`.
-4. Vali _Forward_ ja vali draiver. Kaasaegne printer töötab kõige paremini draiverivabal profiilil _IPP Everywhere_ ja vanem tahab mudeli enda draiverit.
+1. Ava rakenduste ruudustikust (`Super + Alt + Space`) _Prindiseaded_.
+2. Vali _Lisa_ ja anna sellele hetk otsimiseks. USB kaudu ühendatud printer ja enamik võrguprintereid leitakse sinu eest.
+3. Kui sinu oma loendis pole, vali _Võrguprinter > Internet Printing Protocol (ipp)_ ja sisesta selle aadress. Printeri enda ekraan või selle veebileht ütleb sulle, mis see on, tavaliselt midagi nagu `192.168.1.50`, mille järjekord on `ipp/print`.
+4. Vali _Edasi_ ja vali draiver. Kaasaegne printer töötab kõige paremini draiverivaba _IPP Everywhere_ profiiliga ja vanem tahab mudeli enda draiverit.
 
-Paremklõpsa printeril ja vali _Set as Default_, et valida, kumma poole sinu rakendused esimesena pöörduvad, ning _Properties_, et määrata paberi suurus, kahepoolne printimine ja kvaliteet.
+Paremklõpsa printeril ja vali _Määra vaikeprinteriks_, et valida, kumma poole su rakendused esimesena pöörduvad, ja _Atribuudid_, et määrata paberiformaat, kahepoolne printimine ja kvaliteet.
 
 PDF-faili printimine töötab ilma ühegi printerita.
 
-### Kuidas ma saan Apple Studio Display kõlarid + veebikaamera tööle?
+### Kuidas panna Apple Studio Display kõlarid ja veebikaamera tööle?
 
-Arvaksid, et kõik peaks toimima lihtsalt USB-C ühendamisega, aga kahjuks nii ei ole. Lahendus, mille mina olen leidnud selle usaldusväärseks tööle saamiseks, on kasutada [the WJESOG DisplayPort + USB-A => USB-C cable](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Siis töötavad kõlarid ja veebikaamera nagu võluväel.
+Arvaksid, et kõik peaks töötama lihtsalt USB-C ühendades, aga kahjuks nii see pole. Lahendus, mille olen leidnud selle usaldusväärseks toimimiseks, on [WJESOG DisplayPort + USB-A => USB-C kaabli](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) kasutamine. Siis töötavad kõlarid ja veebikaamera suurepäraselt.
 
-Apple ekraanide (nii Studio kui ka XDR) heleduse juhtimine on sisse ehitatud tavalistele klaviatuuri heledusklahvidele. Vaata [monitorid](34-monitors.md#apple-displays).
+Apple kuvarite (nii Studio kui ka XDR) heleduse reguleerimine on sisse ehitatud tavalistele klaviatuuri heledusklahvidele. Vaata [kuvareid](34-monitors.md#apple-displays).
 
 ## Failid
 
-### Kuidas ma muudan, kuhu ekraanipildid või ekraanisalvestised salvestatakse?
+### Kuidas muuta, kuhu ekraanipildid või ekraanisalvestised salvestatakse?
 
-Salvestatud ekraanipildid lähevad vaikimisi kausta `~/Pictures/Screenshots`. Teise kataloogi kasutamiseks lisa see faili `~/.config/uwsm/env.d/` alla (näiteks `~/.config/uwsm/env.d/capture`):
+Salvestatud ekraanipildid lähevad vaikimisi kausta `~/Pictures/Screenshots`. Teise kataloogi kasutamiseks lisa see faili kaustas `~/.config/uwsm/env.d/` (näiteks `~/.config/uwsm/env.d/capture`):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Sama saad teha ekraanisalvestiste puhul, kasutades `OMARCHY_SCREENRECORD_DIR`.
+Sama saad teha ekraanisalvestiste puhul, kasutades muutujat `OMARCHY_SCREENRECORD_DIR`.
 
 Omasnap, ekraanipiltide tööriist, loob oma ekraanipiltide kataloogi automaatselt. Loo ekraanisalvestiste kataloog ise, seejärel taaskäivita Omarchy, et kumbki muudatus jõustuks.

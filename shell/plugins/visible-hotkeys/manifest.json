@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.visible-hotkeys",
+  "name": "Visible hotkeys",
+  "version": "1.0.0",
+  "description": "Shows the hotkeys being pressed, for screencasts.",
+  "kinds": [
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "VisibleHotkeys.qml"
+  }
+}

@@ -484,7 +484,8 @@ Panel {
   onVisibleSectionsChanged: Qt.callLater(refreshDeviceCursor)
   onDiscoveredRowsChanged: Qt.callLater(refreshDeviceCursor)
 
-  visible: adapter !== null
+  readonly property bool panelAvailable: adapter !== null
+  visible: panelAvailable
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -751,7 +752,7 @@ Panel {
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
-              font.letterSpacing: 1.2
+              font.letterSpacing: Commons.I18n.letterSpacing(1.2)
               elide: Text.ElideRight
               width: parent.width
             }

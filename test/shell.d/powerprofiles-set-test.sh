@@ -32,7 +32,10 @@ cat >"$tmp_dir/bin/busctl" <<'EOF'
 
 args="$*"
 if [[ $args == *"OnBattery"* ]]; then
-  if [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
+  if [[ -n ${ON_BATTERY_QUEUE:-} && -s $ON_BATTERY_QUEUE ]]; then
+    head -n 1 "$ON_BATTERY_QUEUE"
+    sed -i 1d "$ON_BATTERY_QUEUE"
+  elif [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
     echo "b true"
   else
     echo "b false"
@@ -267,11 +270,30 @@ pass "power profile cycle serializes with automatic restore"
 cat >"$tmp_dir/bin/loginctl" <<'EOF'
 #!/bin/bash
 
+# LOGINCTL_FAIL_ONCE holds how many calls succeed before the next one fails
+if [[ -n ${LOGINCTL_FAIL_ONCE:-} && -r $LOGINCTL_FAIL_ONCE ]]; then
+  remaining=$(<"$LOGINCTL_FAIL_ONCE")
+  if (( remaining > 0 )); then
+    printf '%s\n' "$(( remaining - 1 ))" >"$LOGINCTL_FAIL_ONCE"
+  else
+    rm -f "$LOGINCTL_FAIL_ONCE"
+    exit 1
+  fi
+fi
 echo "1000 dhh no active"
 EOF
 cat >"$tmp_dir/bin/pgrep" <<'EOF'
 #!/bin/bash
 
+if [[ -n ${PGREP_FAIL_ONCE:-} && -f $PGREP_FAIL_ONCE ]]; then
+  remaining=$(<"$PGREP_FAIL_ONCE")
+  if (( remaining > 0 )); then
+    printf '%s\n' "$(( remaining - 1 ))" >"$PGREP_FAIL_ONCE"
+  else
+    rm -f "$PGREP_FAIL_ONCE"
+    exit 3
+  fi
+fi
 [[ $* == "-U 1000" ]] && echo 4242
 EOF
 cat >"$tmp_dir/bin/uclampset" <<'EOF'
@@ -279,13 +301,16 @@ cat >"$tmp_dir/bin/uclampset" <<'EOF'
 
 echo "$*" >>"$UCLAMP_LOG"
 EOF
-# The first line, the monitor's own name, and an argument line must not
-# re-apply; the profile change and the login must
+# The first line starts the monitor. Only profile changes, logins and
+# the loss of the power daemon's name should affect the floor after that.
 cat >"$tmp_dir/bin/dbus-monitor" <<'EOF'
 #!/bin/bash
 
 echo "signal time=1 sender=org.freedesktop.DBus -> destination=:1.9 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired"
 echo '   string ":1.9"'
+if [[ $* == *"member='NameOwnerChanged',arg0='org.freedesktop.UPower.PowerProfiles',arg2=''"* ]]; then
+  echo "signal time=1.5 sender=org.freedesktop.DBus -> destination=(null destination) path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameOwnerChanged"
+fi
 echo "signal time=2 sender=:1.5 -> destination=(null destination) path=/org/freedesktop/UPower/PowerProfiles; interface=org.freedesktop.DBus.Properties; member=PropertiesChanged"
 echo '      string "ActiveProfile"'
 echo "signal time=3 sender=:1.6 -> destination=(null destination) path=/org/freedesktop/login1; interface=org.freedesktop.login1.Manager; member=SessionNew"
@@ -298,10 +323,364 @@ printf '%s\n' balanced performance power-saver >"$POWERPROFILES_QUEUE"
 if "$ROOT/bin/omarchy-powerprofiles-floor" monitor 2>/dev/null; then
   fail "power profile floor fails when its D-Bus monitor stops"
 fi
-expected=$'-m 768 -a -p 4242\n-m 1024 -a -p 4242\n-m 0 -a -p 4242'
+expected=$'-m 768 -a -p 4242\n-m 0 -a -p 4242\n-m 1024 -a -p 4242\n-m 0 -a -p 4242'
 [[ $(<"$UCLAMP_LOG") == "$expected" ]] ||
-  fail "power profile floor follows the profile once listening, on profile changes and logins" "$(<"$UCLAMP_LOG")"
-pass "power profile floor follows the profile once listening, on profile changes and logins"
+  fail "power profile floor clears when the daemon exits and follows later profile changes and logins" "$(<"$UCLAMP_LOG")"
+pass "power profile floor clears when the daemon exits and follows later profile changes and logins"
+
+# A platform with small cores floors balanced at 75% of their capacity so tasks
+# stay within the scheduler's 80% fits_capacity margin, and only when it asks
+mkdir -p "$tmp_dir/cpu/cpu0" "$tmp_dir/cpu/cpu4"
+echo 531 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+echo 1024 >"$tmp_dir/cpu/cpu4/cpu_capacity"
+floor_with() {
+  local balanced=$1 battery_balanced=${2:-} on_batt=${3:-0} profile=${4:-balanced}
+  : >"$UCLAMP_LOG"
+  echo "$profile" >"$POWERPROFILES_QUEUE"
+  ON_BATTERY="$on_batt" OMARCHY_CPU_SYSFS_DIR="$tmp_dir/cpu" \
+    OMARCHY_POWERPROFILES_FLOOR_BALANCED="$balanced" \
+    OMARCHY_POWERPROFILES_FLOOR_BALANCED_ON_BATTERY="$battery_balanced" \
+    "$ROOT/bin/omarchy-powerprofiles-floor" apply
+  cat "$UCLAMP_LOG"
+}
+[[ $(floor_with smallest-core) == "-m 398 -a -p 4242" ]] ||
+  fail "balanced floors at 75% of the smallest core's capacity when asked" "$(floor_with smallest-core)"
+echo 459 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+[[ $(floor_with smallest-core) == "-m 344 -a -p 4242" ]] ||
+  fail "smallest-core scales M1 459 capacity to 344 (75%)" "$(floor_with smallest-core)"
+echo 531 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+[[ $(floor_with "") == "-m 768 -a -p 4242" ]] ||
+  fail "balanced keeps 768 by default" "$(floor_with "")"
+[[ $(floor_with 600) == "-m 600 -a -p 4242" && $(floor_with 2000) == "-m 768 -a -p 4242" ]] ||
+  fail "balanced takes a number up to 1024" "$(floor_with 600) / $(floor_with 2000)"
+[[ $(floor_with 0600) == "-m 600 -a -p 4242" && $(floor_with 02000) == "-m 768 -a -p 4242" ]] ||
+  fail "balanced reads a number with leading zeros as decimal" "$(floor_with 0600) / $(floor_with 02000)"
+[[ $(floor_with 18446744073709551617) == "-m 768 -a -p 4242" ]] ||
+  fail "balanced falls back to 768 for a number too large for bash" "$(floor_with 18446744073709551617)"
+mkdir -p "$tmp_dir/cpu/cpu1"
+echo 0 >"$tmp_dir/cpu/cpu1/cpu_capacity"
+[[ $(floor_with smallest-core) == "-m 398 -a -p 4242" ]] ||
+  fail "smallest-core ignores a bogus zero cpu_capacity" "$(floor_with smallest-core)"
+echo 0 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+echo 0 >"$tmp_dir/cpu/cpu4/cpu_capacity"
+[[ $(floor_with smallest-core) == "-m 768 -a -p 4242" ]] ||
+  fail "smallest-core falls back to 768 when every cpu_capacity is zero" "$(floor_with smallest-core)"
+pass "smallest-core ignores zero cpu_capacity values"
+echo 1024 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+echo 1024 >"$tmp_dir/cpu/cpu1/cpu_capacity"
+echo 1024 >"$tmp_dir/cpu/cpu4/cpu_capacity"
+[[ $(floor_with smallest-core) == "-m 768 -a -p 4242" ]] ||
+  fail "smallest-core never raises the floor above 768" "$(floor_with smallest-core)"
+
+# Battery-specific balanced floor is opt-in and leaves the default unchanged on battery
+echo 531 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+[[ $(floor_with "" "" 1) == "-m 768 -a -p 4242" ]] ||
+  fail "default balanced floor stays 768 on battery when battery override is unset" "$(floor_with "" "" 1)"
+[[ $(floor_with smallest-core "" 1) == "-m 398 -a -p 4242" ]] ||
+  fail "smallest-core keeps AC floor on battery when battery override is unset" "$(floor_with smallest-core "" 1)"
+[[ $(floor_with smallest-core 0 0) == "-m 398 -a -p 4242" ]] ||
+  fail "battery override leaves AC balanced floor intact" "$(floor_with smallest-core 0 0)"
+[[ $(floor_with smallest-core 0 1) == "-m 0 -a -p 4242" ]] ||
+  fail "battery override lowers balanced floor to 0 on battery" "$(floor_with smallest-core 0 1)"
+[[ $(floor_with smallest-core 0 1 performance) == "-m 1024 -a -p 4242" ]] ||
+  fail "battery override leaves explicit performance profile at 1024" "$(floor_with smallest-core 0 1 performance)"
+[[ $(floor_with smallest-core 0250 1) == "-m 250 -a -p 4242" ]] ||
+  fail "battery override reads decimal values with leading zeros" "$(floor_with smallest-core 0250 1)"
+[[ $(floor_with smallest-core 2000 1) == "-m 398 -a -p 4242" ]] ||
+  fail "invalid battery override falls back to the AC balanced floor" "$(floor_with smallest-core 2000 1)"
+
+# monitor() subscribes to UPower only when a battery override is configured,
+# reacts to AC/battery and late-start signals, skips unchanged property ticks
+# and floor-zero SessionNew, and still clears the floor when PowerProfiles exits.
+DBUS_ARGS_LOG="$tmp_dir/dbus-args"
+ON_BATTERY_QUEUE="$tmp_dir/on-battery-queue"
+export DBUS_ARGS_LOG ON_BATTERY_QUEUE
+cat >"$tmp_dir/bin/dbus-monitor" <<'EOF'
+#!/bin/bash
+
+printf '%s\n' "$@" >"$DBUS_ARGS_LOG"
+echo "signal time=1 sender=org.freedesktop.DBus -> destination=:1.9 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired"
+echo "signal time=2 sender=:1.4 -> destination=(null destination) path=/org/freedesktop/UPower; interface=org.freedesktop.DBus.Properties; member=PropertiesChanged"
+echo "signal time=3 sender=:1.4 -> destination=(null destination) path=/org/freedesktop/UPower; interface=org.freedesktop.DBus.Properties; member=PropertiesChanged"
+echo "signal time=4 sender=:1.4 -> destination=(null destination) path=/org/freedesktop/UPower; interface=org.freedesktop.DBus.Properties; member=PropertiesChanged"
+echo "signal time=5 sender=:1.6 -> destination=(null destination) path=/org/freedesktop/login1; interface=org.freedesktop.login1.Manager; member=SessionNew"
+echo "signal time=6 sender=org.freedesktop.DBus -> destination=(null destination) path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameOwnerChanged"
+echo '   string "org.freedesktop.UPower"'
+echo "signal time=7 sender=:1.6 -> destination=(null destination) path=/org/freedesktop/login1; interface=org.freedesktop.login1.Manager; member=SessionNew"
+echo "signal time=8 sender=org.freedesktop.DBus -> destination=(null destination) path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameOwnerChanged"
+echo '   string "org.freedesktop.UPower.PowerProfiles"'
+EOF
+chmod +x "$tmp_dir/bin/dbus-monitor"
+
+: >"$UCLAMP_LOG"
+printf '%s\n' balanced balanced balanced balanced balanced balanced balanced >"$POWERPROFILES_QUEUE"
+printf '%s\n' "b false" "b false" "b true" "b true" "b true" "b false" "b false" >"$ON_BATTERY_QUEUE"
+if OMARCHY_CPU_SYSFS_DIR="$tmp_dir/cpu" \
+  OMARCHY_POWERPROFILES_FLOOR_BALANCED=smallest-core \
+  OMARCHY_POWERPROFILES_FLOOR_BALANCED_ON_BATTERY=0 \
+  "$ROOT/bin/omarchy-powerprofiles-floor" monitor 2>/dev/null; then
+  fail "monitor with battery override fails when dbus-monitor stops"
+fi
+grep -q "sender='org.freedesktop.UPower'" "$DBUS_ARGS_LOG" ||
+  fail "monitor subscribes to UPower PropertiesChanged when battery override is set" "$(<"$DBUS_ARGS_LOG")"
+grep -q "member='NameOwnerChanged',arg0='org.freedesktop.UPower'" "$DBUS_ARGS_LOG" ||
+  fail "monitor subscribes to UPower NameOwnerChanged when battery override is set" "$(<"$DBUS_ARGS_LOG")"
+# Signal 1 (AC): 398; Signal 2 (AC unchanged): skipped; Signal 3 (battery): 0;
+# Signal 4 (battery unchanged): skipped; Signal 5 (SessionNew at floor 0): skipped;
+# Signal 6 (UPower NameOwnerChanged back on AC): 398;
+# Signal 7 (SessionNew on AC): re-applied 398;
+# Signal 8 (PowerProfiles NameOwnerChanged exit): cleared to 0.
+expected=$'-m 398 -a -p 4242\n-m 0 -a -p 4242\n-m 398 -a -p 4242\n-m 398 -a -p 4242\n-m 0 -a -p 4242'
+[[ $(<"$UCLAMP_LOG") == "$expected" ]] ||
+  fail "monitor follows UPower battery transitions, skips unchanged property signals, and handles both NameOwnerChanged sources" "$(<"$UCLAMP_LOG")"
+[[ ! -s $POWERPROFILES_QUEUE ]] ||
+  fail "PowerProfiles NameOwnerChanged clears floor without querying the daemon" "$(<"$POWERPROFILES_QUEUE")"
+
+: >"$UCLAMP_LOG"
+: >"$ON_BATTERY_QUEUE"
+printf '%s\n' balanced balanced balanced balanced balanced balanced >"$POWERPROFILES_QUEUE"
+if OMARCHY_CPU_SYSFS_DIR="$tmp_dir/cpu" \
+  OMARCHY_POWERPROFILES_FLOOR_BALANCED=smallest-core \
+  "$ROOT/bin/omarchy-powerprofiles-floor" monitor 2>/dev/null; then
+  fail "monitor without battery override fails when dbus-monitor stops"
+fi
+! grep -q "org.freedesktop.UPower'" "$DBUS_ARGS_LOG" ||
+  fail "monitor skips UPower subscriptions when battery override is unset" "$(<"$DBUS_ARGS_LOG")"
+unset ON_BATTERY_QUEUE
+
+"$ROOT/bin/omarchy-powerprofiles-floor" supports smallest-core ||
+  fail "supports smallest-core exits 0"
+"$ROOT/bin/omarchy-powerprofiles-floor" supports battery-balanced ||
+  fail "supports battery-balanced exits 0"
+! "$ROOT/bin/omarchy-powerprofiles-floor" supports unknown &&
+  ! "$ROOT/bin/omarchy-powerprofiles-floor" supports ||
+  fail "supports exits non-zero for unknown or missing capabilities"
+pass "the balanced floor scales smallest-core safely and supports opt-in battery overrides"
+
+# The floor prefers busctl's ActiveProfile and deduplicates repeated signals
+mkdir -p "$tmp_dir/floor-bin"
+cat >"$tmp_dir/bin/busctl" <<'EOF'
+#!/bin/bash
+
+[[ -n ${BUSCTL_LOG:-} ]] && printf '%s\n' "$*" >>"$BUSCTL_LOG"
+if [[ -z ${BUSCTL_FLOOR_MODE:-} ]]; then
+  [[ $1 == "get-property" ]] || exit 1
+  if [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
+    echo "b true"
+  else
+    echo "b false"
+  fi
+  exit 0
+fi
+
+svc=$3
+if [[ $svc == org.freedesktop.UPower.PowerProfiles ]]; then
+  if [[ -n ${BUSCTL_QUEUE:-} ]]; then
+    head -n 1 "$BUSCTL_QUEUE"
+    sed -i 1d "$BUSCTL_QUEUE"
+    exit 0
+  fi
+  if [[ -n ${BUSCTL_UPOWER_REPLY:-} ]]; then
+    printf '%s\n' "$BUSCTL_UPOWER_REPLY"
+    exit 0
+  fi
+fi
+if [[ $svc == net.hadess.PowerProfiles && -n ${BUSCTL_HADESS_REPLY:-} ]]; then
+  printf '%s\n' "$BUSCTL_HADESS_REPLY"
+  exit 0
+fi
+exit 1
+EOF
+chmod +x "$tmp_dir/bin/busctl"
+
+cat >"$tmp_dir/floor-bin/busctl" <<EOF
+#!/bin/bash
+
+exec "$tmp_dir/bin/busctl" "\$@"
+EOF
+cat >"$tmp_dir/floor-bin/powerprofilesctl" <<EOF
+#!/bin/bash
+
+if [[ \$1 == "get" && -n \${POWERPROFILES_GET_LOG:-} ]]; then
+  printf '%s\n' get >>"\$POWERPROFILES_GET_LOG"
+fi
+exec "$tmp_dir/bin/powerprofilesctl" "\$@"
+EOF
+chmod +x "$tmp_dir/floor-bin/busctl" "$tmp_dir/floor-bin/powerprofilesctl"
+floor_path="$tmp_dir/floor-bin:$PATH"
+busctl_queue="$tmp_dir/busctl-queue"
+
+# busctl fast path avoids powerprofilesctl entirely
+printf '%s\n' power-saver >"$POWERPROFILES_QUEUE"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/busctl-calls"
+: >"$tmp_dir/profiles-get"
+PATH="$floor_path" BUSCTL_LOG="$tmp_dir/busctl-calls" POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" \
+  BUSCTL_FLOOR_MODE=1 BUSCTL_UPOWER_REPLY='v s "performance"' \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 1024 -a -p 4242" ]] ||
+  fail "floor uses busctl ActiveProfile when available" "$(<"$UCLAMP_LOG")"
+[[ ! -s $tmp_dir/profiles-get ]] ||
+  fail "floor does not call powerprofilesctl when busctl succeeds" "$(<"$tmp_dir/profiles-get")"
+[[ $(<"$tmp_dir/busctl-calls") == "--timeout=1 call org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.DBus.Properties Get ss org.freedesktop.UPower.PowerProfiles ActiveProfile" ]] ||
+  fail "floor asks UPower for ActiveProfile with its matching path" "$(<"$tmp_dir/busctl-calls")"
+pass "floor reads ActiveProfile from busctl without calling powerprofilesctl"
+
+# A PATH-prepended powerprofilesctl stub without busctl (as used by external
+# integration tests) must not be bypassed by a later busctl in PATH.
+mkdir -p "$tmp_dir/ppctl-only"
+cat >"$tmp_dir/ppctl-only/powerprofilesctl" <<'EOF'
+#!/bin/bash
+echo balanced
+EOF
+chmod +x "$tmp_dir/ppctl-only/powerprofilesctl"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/busctl-calls"
+PATH="$tmp_dir/ppctl-only:$floor_path" BUSCTL_LOG="$tmp_dir/busctl-calls" \
+  BUSCTL_FLOOR_MODE=1 BUSCTL_UPOWER_REPLY='v s "performance"' \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 768 -a -p 4242" ]] ||
+  fail "floor honors a PATH-prepended powerprofilesctl stub over busctl" "$(<"$UCLAMP_LOG")"
+[[ ! -s $tmp_dir/busctl-calls ]] ||
+  fail "floor skips busctl when powerprofilesctl is shadowed earlier in PATH" "$(<"$tmp_dir/busctl-calls")"
+pass "floor honors a PATH-prepended powerprofilesctl stub over busctl"
+
+# busctl failure falls back to powerprofilesctl get
+printf '%s\n' balanced >"$POWERPROFILES_QUEUE"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/profiles-get"
+PATH="$floor_path" POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" BUSCTL_FLOOR_MODE=1 \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 768 -a -p 4242" ]] ||
+  fail "floor falls back to powerprofilesctl when busctl fails" "$(<"$UCLAMP_LOG")"
+[[ $(<"$tmp_dir/profiles-get") == "get" ]] ||
+  fail "floor calls powerprofilesctl get when busctl fails" "$(<"$tmp_dir/profiles-get")"
+pass "floor falls back to powerprofilesctl get when busctl fails"
+
+# busctl malformed output falls back to powerprofilesctl get
+printf '%s\n' performance >"$POWERPROFILES_QUEUE"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/profiles-get"
+PATH="$floor_path" POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" BUSCTL_FLOOR_MODE=1 \
+  BUSCTL_UPOWER_REPLY='b false' BUSCTL_HADESS_REPLY='b true' \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 1024 -a -p 4242" ]] ||
+  fail "floor falls back to powerprofilesctl when busctl output is malformed" "$(<"$UCLAMP_LOG")"
+[[ $(<"$tmp_dir/profiles-get") == "get" ]] ||
+  fail "floor calls powerprofilesctl get after malformed busctl output" "$(<"$tmp_dir/profiles-get")"
+pass "floor falls back to powerprofilesctl get for malformed busctl output"
+
+# UPower property lookup falls back to net.hadess.PowerProfiles
+printf '%s\n' power-saver >"$POWERPROFILES_QUEUE"
+: >"$UCLAMP_LOG"
+: >"$tmp_dir/busctl-calls"
+: >"$tmp_dir/profiles-get"
+PATH="$floor_path" BUSCTL_LOG="$tmp_dir/busctl-calls" POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" \
+  BUSCTL_FLOOR_MODE=1 BUSCTL_HADESS_REPLY='v s "performance"' \
+  "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 1024 -a -p 4242" ]] ||
+  fail "floor falls back to net.hadess.PowerProfiles ActiveProfile" "$(<"$UCLAMP_LOG")"
+[[ ! -s $tmp_dir/profiles-get ]] ||
+  fail "floor does not call powerprofilesctl after hadess busctl response" "$(<"$tmp_dir/profiles-get")"
+expected=$'--timeout=1 call org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.DBus.Properties Get ss org.freedesktop.UPower.PowerProfiles ActiveProfile\n--timeout=1 call net.hadess.PowerProfiles /net/hadess/PowerProfiles org.freedesktop.DBus.Properties Get ss net.hadess.PowerProfiles ActiveProfile'
+[[ $(<"$tmp_dir/busctl-calls") == "$expected" ]] ||
+  fail "floor tries UPower then hadess with matching paths" "$(<"$tmp_dir/busctl-calls")"
+pass "floor falls back from UPower to net.hadess.PowerProfiles ActiveProfile"
+
+cat >"$tmp_dir/bin/dbus-monitor" <<'EOF'
+#!/bin/bash
+
+cat "$DBUS_MONITOR_LINES"
+EOF
+chmod +x "$tmp_dir/bin/dbus-monitor"
+monitor_lines="$tmp_dir/monitor-lines"
+floor_first='signal time=1 sender=org.freedesktop.DBus -> destination=:1.9 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired'
+floor_property='signal time=2 sender=:1.5 -> destination=(null destination) path=/org/freedesktop/UPower/PowerProfiles; interface=org.freedesktop.DBus.Properties; member=PropertiesChanged'
+floor_argument='      string "ActiveProfile"'
+floor_session='signal time=3 sender=:1.6 -> destination=(null destination) path=/org/freedesktop/login1; interface=org.freedesktop.login1.Manager; member=SessionNew'
+
+run_floor_monitor() {
+  local label=$1 expected=$2
+  shift 2
+  : >"$UCLAMP_LOG"
+  : >"$tmp_dir/profiles-get"
+  : >"$tmp_dir/busctl-calls"
+  if env PATH="$floor_path" DBUS_MONITOR_LINES="$monitor_lines" BUSCTL_LOG="$tmp_dir/busctl-calls" \
+     POWERPROFILES_GET_LOG="$tmp_dir/profiles-get" BUSCTL_FLOOR_MODE=1 BUSCTL_QUEUE="$busctl_queue" "$@" \
+     "$ROOT/bin/omarchy-powerprofiles-floor" monitor 2>/dev/null; then
+    fail "$label: monitor should fail when its stream ends"
+  fi
+  [[ ! -s $tmp_dir/profiles-get ]] ||
+    fail "$label: monitor should not call powerprofilesctl" "$(<"$tmp_dir/profiles-get")"
+  [[ ! -s $busctl_queue ]] ||
+    fail "$label: monitor should consume every queued profile lookup" "$(<"$busctl_queue")"
+  [[ $(<"$UCLAMP_LOG") == "$expected" ]] ||
+    fail "$label" "$(<"$UCLAMP_LOG")"
+  pass "$label"
+}
+
+printf '%s\n' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" >"$monitor_lines"
+run_floor_monitor "floor monitor applies the startup floor in power-saver" "-m 0 -a -p 4242"
+
+printf '%s\n' 'v s "balanced"' 'v s "balanced"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_property" "$floor_argument" >"$monitor_lines"
+run_floor_monitor "floor monitor skips unchanged balanced PropertiesChanged" "-m 768 -a -p 4242"
+
+printf '%s\n' 'v s "power-saver"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_property" >"$monitor_lines"
+run_floor_monitor "floor monitor skips unchanged power-saver PropertiesChanged" "-m 0 -a -p 4242"
+
+printf '%s\n' 'v s "power-saver"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+run_floor_monitor "floor monitor skips SessionNew while already at floor zero" "-m 0 -a -p 4242"
+
+printf '%s\n' 'v s "balanced"' 'v s "balanced"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+expected=$'-m 768 -a -p 4242\n-m 768 -a -p 4242'
+run_floor_monitor "floor monitor applies SessionNew while balanced" "$expected"
+
+printf '%s\n' 'v s "performance"' 'v s "performance"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+expected=$'-m 1024 -a -p 4242\n-m 1024 -a -p 4242'
+run_floor_monitor "floor monitor applies SessionNew while performance" "$expected"
+
+printf '%s\n' 'v s "performance"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+expected=$'-m 1024 -a -p 4242\n-m 0 -a -p 4242'
+run_floor_monitor "floor monitor applies SessionNew when the profile drops to power-saver" "$expected"
+
+printf '%s\n' 'v s "balanced"' 'v s "balanced"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" >"$monitor_lines"
+run_floor_monitor "floor monitor applies balanced floor zero and skips SessionNew" "-m 0 -a -p 4242" \
+  OMARCHY_POWERPROFILES_FLOOR_BALANCED=0
+
+printf '%s\n' 'v s "performance"' 'v s "power-saver"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_property" "$floor_property" >"$monitor_lines"
+printf '1\n' >"$tmp_dir/loginctl-fail"
+expected=$'-m 1024 -a -p 4242\n-m 0 -a -p 4242'
+run_floor_monitor "floor monitor retries a floor sweep after a transient loginctl failure" "$expected" \
+  LOGINCTL_FAIL_ONCE="$tmp_dir/loginctl-fail"
+[[ ! -e $tmp_dir/loginctl-fail ]] ||
+  fail "floor monitor transient loginctl failure should be consumed"
+
+printf '%s\n' 'v s "balanced"' 'v s "balanced"' 'v s "balanced"' 'v s "balanced"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_session" "$floor_property" "$floor_property" >"$monitor_lines"
+printf '1\n' >"$tmp_dir/loginctl-fail"
+expected=$'-m 768 -a -p 4242\n-m 768 -a -p 4242'
+run_floor_monitor "floor monitor retries after a failed same-floor SessionNew sweep" "$expected" \
+  LOGINCTL_FAIL_ONCE="$tmp_dir/loginctl-fail"
+[[ ! -e $tmp_dir/loginctl-fail ]] ||
+  fail "floor monitor same-floor SessionNew loginctl failure should be consumed"
+
+printf '%s\n' 'v s "performance"' 'v s "power-saver"' 'v s "power-saver"' 'v s "power-saver"' >"$busctl_queue"
+printf '%s\n' "$floor_first" "$floor_property" "$floor_property" "$floor_session" >"$monitor_lines"
+printf '1\n' >"$tmp_dir/pgrep-fail"
+expected=$'-m 1024 -a -p 4242\n-m 0 -a -p 4242'
+run_floor_monitor "floor monitor retries after a fatal pgrep failure" "$expected" \
+  PGREP_FAIL_ONCE="$tmp_dir/pgrep-fail"
+[[ ! -e $tmp_dir/pgrep-fail ]] ||
+  fail "floor monitor fatal pgrep failure should be consumed"
 
 # A machine without a battery gets the AC profile once and no watcher.
 mkdir -p "$tmp_dir/power_supply/AC"

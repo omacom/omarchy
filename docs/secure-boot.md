@@ -35,14 +35,14 @@ When `secure_boot=enabled` is set in `/var/lib/omarchy/boot/state`, `omarchy-boo
 | `$BOOT/loader/entries/omarchy-<ns>-<image>-previous.conf` | Previous verified signed image (`Omarchy (previous)`) when a distinct retained image exists | Preserved across kernel updates for rollback |
 | `$BOOT/loader/entries/omarchy-<ns>-<image>-snapshot-N.conf` | Read-only snapshot entries (`noresume` appended) | Generated from pinned signed images |
 
-Every Type 1 entry generated under `secure_boot=enabled` carries these kernel command-line switches automatically (defined as `SECURE_BOOT_SWITCHES` in `bin/omarchy-boot-sync`):
+Every Type 1 entry generated under `secure_boot=enabled` carries these kernel command-line switches automatically (defined as `SecureBootSwitches` in `cmd/omarchy-boot/boot/cmdline.go`):
 
 - `lockdown=integrity` — enforces Linux kernel integrity lockdown.
 - `iommu.passthrough=0` — selects translated DMA as the default IOMMU domain mode instead of passthrough.
 - `intel_iommu=on` — added on `x86_64` to enable Intel VT-d DMA remapping on Intel platforms (ignored harmlessly on AMD, where AMD-Vi is enabled by default; omitted on `aarch64`, where ARM SMMU uses `iommu.passthrough=0`).
 - `sysctl.kernel.kexec_load_disabled=1` — disables `kexec` from boot so the running kernel cannot be replaced without going through UEFI Secure Boot again.
 
-State transitions run through `omarchy-boot-sync` under its boot store lock. `secure-check` validates prerequisites without mutating the ESP. `secure-enable` syncs the verified signed loader and writes Type 1 entries before setting `secure_boot=enabled` and retiring unsigned UKIs. `secure-disable` returns to UKIs and sets `secure_boot=off`. During `omarchy boot secure enable` in Setup Mode, the signed loader and Type 1 entries are published **before** `PK` enrollment so a power loss mid-enrollment never leaves an unsigned default boot entry behind.
+State transitions run through `omarchy-boot-sync` under its boot store lock. `secure-check` validates prerequisites without mutating the ESP. `secure-enable` syncs the verified signed loader and writes Type 1 entries before setting `secure_boot=enabled` and retiring unsigned UKIs. `secure-disable` returns to UKIs and sets `secure_boot=off`. During `omarchy boot secure enable` in Setup or Audit Mode, the signed loader and Type 1 entries are published **before** `PK` enrollment so a power loss mid-enrollment never leaves an unsigned default boot entry behind.
 
 ## Kernel hardening and module signing
 
@@ -58,13 +58,13 @@ Under `lockdown=integrity`, the kernel blocks unsigned modules, direct kernel me
 
 ## Snapshots, restore, and factory reset
 
-- **Kernel rollback:** `omarchy-boot-sync` records `last_signed_<pkgbase>` in `/var/lib/omarchy/boot/state` as the last published signed image for the preferred kernel. When a distinct retained image still verifies, it publishes `Omarchy (previous)` on the ESP so you can boot the previous kernel, initramfs, and command line against the live root if a kernel update fails (it does not roll back installed packages). Committing a snapshot restore clears `last_signed_*` history.
+- **Kernel rollback:** `omarchy-boot-sync` records `last_signed_<pkgbase>` in `/var/lib/omarchy/boot/state` as the last published signed image for the preferred kernel. When a distinct retained image still verifies and its kernel modules are still present under `/usr/lib/modules/<kver>`, `/usr/lib/modules/.omarchy-previous/<kver>`, or `/usr/lib/modules/.old/<kver>`, it publishes `Omarchy (previous)` on the ESP so you can boot the previous kernel, initramfs, and command line against the live root if a kernel update fails (it does not roll back installed packages). If only the copy in `.old` remains, boot sync moves it to `.omarchy-previous` before publishing the entry so the tmpfiles timer cannot delete it before reboot. Same-version initramfs rebuilds keep the previous kernel version instead of overwriting it with an older build of the live kernel. The `linux-modules-cleanup.service` drop-in moves the previous kernel's modules into `/usr/lib/modules/.omarchy-previous/<kver>` so `pacman -U` downgrades from the new kernel have no file conflicts, and the `systemd-remount-fs.service` drop-in moves them back to `/usr/lib/modules/<kver>` when booting `Omarchy (previous)`. Committing a snapshot restore clears `last_signed_*` history.
 - **Snapshot restore:** Snapshot eligibility depends on the pinned image and the target root's tools, not only on when Secure Boot was enabled. When `secure_boot=enabled`, `omarchy-boot-sync restore-stage` checks five invariants before arming a one-shot maintenance entry. The target snapshot's `omarchy-boot-sync` must support Secure Boot, the snapshot must include `sbverify`, and its `systemd-boot{x64,aa64}.efi.signed` must verify against the Omarchy Root CA. Both the snapshot's and the live image's `vmlinuz` must also verify against the Omarchy Root CA. Snapshots failing any check are refused until Secure Boot is disabled.
 - **Factory reset:** `omarchy-system-factory-reset` refuses while `secure_boot=enabled` in boot state. Turn Secure Boot off in firmware and run `sudo omarchy boot secure disable` before retrying.
 
 ## Posture verification (`omarchy boot secure status`)
 
-`sudo omarchy boot secure status` runs 14 local checks from UEFI NVRAM through the running kernel and ESP and XBOOTLDR boot files, exiting non-zero if any check fails. `omarchy-boot-sync verify` additionally enforces byte-for-byte initramfs equality and all `SECURE_BOOT_SWITCHES` (including `intel_iommu=on` on `x86_64`) when invoked (such as during `omarchy boot secure enable` and `omarchy-update-boot`).
+`sudo omarchy boot secure status` runs 14 local checks from UEFI NVRAM through the running kernel and ESP and XBOOTLDR boot files, exiting non-zero if any check fails. `omarchy-boot-sync verify` additionally enforces byte-for-byte initramfs equality and all `SecureBootSwitches` (including `intel_iommu=on` on `x86_64`) when invoked (such as during `omarchy boot secure enable` and `omarchy-update-boot`).
 
 | # | Check | What it verifies |
 |---|---|---|
