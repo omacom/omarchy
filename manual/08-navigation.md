@@ -161,6 +161,31 @@ While the console holds a single window, it drops down as a centered panel rathe
 
 To move a window off either the scratchpad or the console, send it directly to another workspace with something like `Super + Shift + 1`.
 
+### Controlling windows from scripts
+
+Omarchy uses Hyprland's Lua config, so `hyprctl dispatch` expects a Lua expression. The old `focuswindow title:Tor Browser` syntax won't parse. Use single quotes to keep the shell from changing the expression.
+
+```bash
+# Focus a window by title
+hyprctl dispatch 'hl.dsp.focus({ window = "title:Tor Browser" })'
+
+# Float an open window, or tile it again with "off"
+hyprctl dispatch 'hl.dsp.window.float({ window = "title:Tor Browser", action = "on" })'
+
+# Move a window to workspace ID 9 without following it
+hyprctl dispatch 'hl.dsp.window.move({ window = "title:Tor Browser", workspace = "9", follow = false })'
+```
+
+Run `hyprctl clients` to find a window's title and class. Hyprland matches both as regular expressions, so use `title:Terminal [(]work[)]` to match the literal title `Terminal (work)`.
+
+To make new windows of class `app` open floating, use Omarchy's `o.window` helper.
+
+```bash
+hyprctl eval 'o.window("^app$", { float = true })'
+```
+
+The rule lasts until Hyprland reloads its config. To keep it across reloads, put `o.window("^app$", { float = true })` in `~/.config/hypr/looknfeel.lua`.
+
 ### It takes some getting used to!
 
 It takes a little while to get used to navigating your desktop like this, but once you do, it'll be hard to go back to a traditional mouse-driven desktop experience!
