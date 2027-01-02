@@ -32,5 +32,10 @@ steam_dirs=("$HOME/.steam" "$HOME/.local/share/Steam" "$HOME/.config/steam" "$HO
 [[ ${XDG_CACHE_HOME:-} == /* ]] && steam_dirs+=("$XDG_CACHE_HOME/steam")
 rm -rf -- "${steam_dirs[@]}"
 
+desktop="${XDG_DATA_HOME:-$HOME/.local/share}/applications/steam.desktop"
+if grep -q '^Exec=omarchy-launch-steam-scaled' "$desktop" 2>/dev/null; then
+  rm -f -- "$desktop"
+fi
+
 echo ""
 echo "Steam and its data have been removed."
