@@ -21,8 +21,85 @@ set_fallback_default_browser() {
   fi
 }
 
+# PIDs running a binary owned by this package. Matching on package contents needs no per-browser
+# paths, and separates Brave from Brave Origin, which both run a process named "brave".
+# Other users' processes can't be read without root, so only this user's browser is closed.
+package_pids() {
+  local package=$1 file exe exe_link pid
+  local -A owned_files=()
+
+  omarchy-pkg-present "$package" || return
+
+  while IFS= read -r file; do
+    owned_files[$file]=1
+  done < <(pacman -Qlq "$package" 2>/dev/null)
+
+  for exe_link in /proc/[0-9]*/exe; do
+    exe=$(readlink "$exe_link" 2>/dev/null) || continue
+    # A running process whose binary was already deleted reports "<path> (deleted)"
+    exe=${exe%" (deleted)"}
+
+    if [[ -n ${owned_files[$exe]} ]]; then
+      pid=${exe_link#/proc/}
+      echo "${pid%/exe}"
+    fi
+  done
+}
+
+# Whether one of these PIDs is the browser omarchy-browser-prewarm.service keeps running
+# hidden: its main process, or the child of one that is a vendor wrapper, like Brave Origin's.
+prewarmed_among() {
+  local main pid
+
+  main=$(systemctl --user show --property=MainPID --value omarchy-browser-prewarm.service 2>/dev/null)
+  [[ ${main:-0} != "0" ]] || return 1
+
+  for pid in "$main" $(pgrep -P "$main"); do
+    [[ " $* " != *" $pid "* ]] || return 0
+  done
+  return 1
+}
+
+# A browser left running on its deleted install crashes every child process it spawns,
+# so ask it to quit before removal and kill whatever is still there after 10 seconds.
+close_browser() {
+  local name=$1 package=$2 prewarmed="" pids
+
+  mapfile -t pids < <(package_pids "$package")
+
+  if (( ${#pids[@]} > 0 )); then
+    echo "Closing $name..."
+
+    # Restart even if interrupted while the old browser is still shutting down.
+    # omarchy-restart-browser would also quit unrelated browsers running without windows.
+    if prewarmed_among "${pids[@]}"; then
+      prewarmed=1
+      trap 'systemctl --user restart omarchy-browser-prewarm.service || true' EXIT
+    fi
+
+    kill -TERM "${pids[@]}" 2>/dev/null
+
+    for _ in {1..100}; do
+      kill -0 "${pids[@]}" 2>/dev/null || break
+      sleep 0.1
+    done
+
+    # The service starts the browser again when it was killed or its wrapper reports a
+    # failure, so stop it before the last scan
+    [[ -z $prewarmed ]] || systemctl --user stop omarchy-browser-prewarm.service
+
+    # Scan again rather than reuse the list, so late children are caught and a recycled PID is not
+    mapfile -t pids < <(package_pids "$package")
+
+    if (( ${#pids[@]} > 0 )); then
+      kill -KILL "${pids[@]}" 2>/dev/null
+    fi
+  fi
+}
+
 case $1 in
 chrome)
+  close_browser Chrome google-chrome
   echo "Removing Chrome..."
   "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop google-chrome
     rm -f /etc/opt/chrome/policies/managed/color.json /etc/opt/chrome/policies/managed/omarchy.json /etc/opt/chrome/policies/recommended/omarchy.json /etc/opt/chrome/policies/managed/omarchy-extensions.json" || exit
@@ -30,6 +107,7 @@ chrome)
   rm -f ~/.config/chrome-flags.conf
   ;;
 chromium)
+  close_browser Chromium chromium
   echo "Removing Chromium..."
   "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop chromium
     rm -f /etc/chromium/policies/managed/color.json /etc/chromium/policies/managed/omarchy.json /etc/chromium/policies/recommended/omarchy.json" || exit
@@ -37,6 +115,7 @@ chromium)
   rm -f ~/.config/chromium-flags.conf
   ;;
 edge)
+  close_browser Edge microsoft-edge-stable-bin
   echo "Removing Edge..."
   "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop microsoft-edge-stable-bin
     rm -f /etc/opt/edge/policies/managed/color.json /etc/opt/edge/policies/managed/omarchy.json /etc/opt/edge/policies/recommended/omarchy.json" || exit
@@ -44,6 +123,7 @@ edge)
   rm -f ~/.config/microsoft-edge-stable-flags.conf
   ;;
 brave)
+  close_browser Brave brave-bin
   echo "Removing Brave..."
   # Both read the same policies, so they stay for as long as either does.
   "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop brave-bin
@@ -52,6 +132,7 @@ brave)
   rm -f ~/.config/brave-flags.conf
   ;;
 brave-origin)
+  close_browser "Brave Origin" brave-origin-bin
   echo "Removing Brave Origin..."
   # Both read the same policies, so they stay for as long as either does.
   "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop brave-origin-bin
@@ -60,16 +141,19 @@ brave-origin)
   rm -f ~/.config/brave-origin-flags.conf
   ;;
 firefox)
+  close_browser Firefox firefox
   echo "Removing Firefox..."
   omarchy-pkg-drop firefox || exit
   set_fallback_default_browser firefox.desktop
   ;;
 zen)
+  close_browser Zen zen-browser-bin
   echo "Removing Zen..."
   omarchy-pkg-drop zen-browser-bin || exit
   set_fallback_default_browser zen.desktop
   ;;
 ladybird)
+  close_browser Ladybird ladybird-bin
   echo "Removing Ladybird..."
   omarchy-pkg-drop ladybird-bin || exit
   set_fallback_default_browser org.ladybird.Ladybird.desktop
