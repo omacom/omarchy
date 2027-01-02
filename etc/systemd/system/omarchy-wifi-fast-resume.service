@@ -1,0 +1,9 @@
+[Unit]
+Description=Fast post-resume Wi-Fi scan on recently used frequencies
+After=NetworkManager.service wpa_supplicant.service
+
+[Service]
+Type=oneshot
+Environment=LC_ALL=C
+ExecStart=/usr/bin/omarchy-network-wifi-fast-resume resume
+TimeoutStartSec=10s
