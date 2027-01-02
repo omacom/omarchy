@@ -3424,14 +3424,17 @@ Item {
     // moment its poof starts, though its entry stays in the layout until
     // the poof has played.
     readonly property bool removalPending: root.isPendingRemoval(widgetKey)
-    readonly property bool panelOpen: root.activePopout === slot.activeItem
+    readonly property bool panelOpen: !!slot.activeItem && root.activePopout === slot.activeItem
     // Modules bigger than the mark they want (a text label in a padded slot,
     // a multi-line stack on a vertical bar) can say how long the open-panel
     // dot should be along the bar, so it tracks what the module paints
     // instead of a fraction of whatever slot it happens to fill.
     readonly property real panelIndicatorExtent: {
       var mark = panelIndicatorItem
-      if (mark) return Math.max(Style.space(10), Math.round((root.vertical ? mark.height : mark.width) * 0.55))
+      if (mark) {
+        var extent = Math.max(Style.space(10), Math.round((root.vertical ? mark.height : mark.width) * 0.55))
+        return Math.min(extent, alongLength)
+      }
       var key = root.vertical ? "openPanelIndicatorHeight" : "openPanelIndicatorWidth"
       var hint = activeItem && key in activeItem ? activeItem[key] : undefined
       if (hint !== undefined && hint !== null && hint > 0) return Math.round(hint)
@@ -3440,15 +3443,28 @@ Item {
     // A module holding several things a panel can open from (the tray's
     // icons) names the one whose panel is open, and the mark sits under it
     // rather than under the middle of the module.
-    readonly property Item panelIndicatorItem: activeItem && "openPanelIndicatorItem" in activeItem ? activeItem.openPanelIndicatorItem : null
+    // The module lets go of it as the panel closes, so it is held here until
+    // the next panel opens, and the mark fades where it was. Delayed, since
+    // the module may let go before the bar hears that the panel closed.
+    property Item panelIndicatorItem: null
+    Binding on panelIndicatorItem {
+      when: slot.panelOpen
+      value: slot.activeItem && "openPanelIndicatorItem" in slot.activeItem ? slot.activeItem.openPanelIndicatorItem : null
+      delayed: true
+      restoreMode: Binding.RestoreNone
+    }
     readonly property real panelIndicatorCenter: {
       var mark = panelIndicatorItem
-      if (!mark) return (root.vertical ? widgetArea.height : widgetArea.width) / 2
+      var length = root.vertical ? widgetArea.height : widgetArea.width
+      if (!mark) return length / 2
       // A menu opened while the drawer is still sliding open moves with it;
       // mapToItem alone would not re-run as the item moves.
-      var reveal = "revealProgress" in activeItem ? activeItem.revealProgress : 0
+      var reveal = activeItem && "revealProgress" in activeItem ? activeItem.revealProgress : 0
       var point = mark.mapToItem(widgetArea, mark.width / 2, mark.height / 2)
-      return root.vertical ? point.y : point.x
+      // A drawer folding away as its panel closes takes the item out of the
+      // slot; the mark stops at the edge instead of crossing the next module.
+      var reach = panelIndicatorExtent / 2
+      return Math.max(reach, Math.min(length - reach, root.vertical ? point.y : point.x))
     }
     // The tray, or a clone of it, hosts the tray section in its drawer; one
     // inside the drawer does not, so the section never holds itself.

@@ -128,6 +128,25 @@ ShellRoot {
     }
   }
 
+  // A wide widget whose panel opens from an item near its end, which it lets
+  // go of as the panel closes, and which can fold away, as the tray's can.
+  Component {
+    id: testMarked
+
+    Item {
+      property var bar: null
+      property string moduleName: ""
+      property var settings: ({})
+      property bool marking: false
+      readonly property Item openPanelIndicatorItem: marking ? mark : null
+
+      implicitWidth: 120
+      implicitHeight: 20
+
+      Item { id: mark; x: 80; width: 20; height: 20 }
+    }
+  }
+
   QtObject {
     id: registry
 
@@ -139,7 +158,8 @@ ShellRoot {
       "test.clock": { component: testWidget },
       "test.twin": { component: testWidget },
       "test.inner": { component: testWidget },
-      "test.tray": { component: testTray }
+      "test.tray": { component: testTray },
+      "test.marked": { component: testMarked }
     })
 
     function metadataFor(id) {
@@ -306,7 +326,43 @@ ShellRoot {
         root.check(root.surface.settle === "" && root.surface.surfaceEdge === "top" && root.surface.surfaceThickness === root.surface.thickness, "a settle whose frames stop finishes at the current thickness: " + root.surface.settle + " " + root.surface.surfaceThickness + " against " + root.surface.thickness)
         root.check(root.settles.join(",") === "clearing,", "with no frames it never reveals, the watchdog finishes it: " + root.settles.join(","))
         root.surface.visible = true
-      }, 300]
+
+        host.mutateShellConfig(function(config) { config.bar.layout.left.push({ id: "test.marked" }) })
+      }, 300],
+
+      // The open-panel mark fades where it was, not at the widget's middle.
+      [function() {
+        var slot = root.slotOf("test.marked", "left")
+        slot.activeItem.marking = true
+        root.bar.requestPopout(slot.activeItem)
+      }, 50],
+      [function() {
+        var slot = root.slotOf("test.marked", "left")
+        root.check(slot.panelIndicatorCenter === 90, "the mark sits under the item its panel opened from: " + slot.panelIndicatorCenter)
+        slot.activeItem.marking = false
+        root.bar.releasePopout(slot.activeItem)
+        root.check(slot.panelIndicatorCenter === 90, "the mark stays put as the panel closes: " + slot.panelIndicatorCenter)
+      }, 50],
+      [function() {
+        var slot = root.slotOf("test.marked", "left")
+        root.check(slot.panelIndicatorCenter === 90, "the mark stays put while it fades: " + slot.panelIndicatorCenter)
+        slot.activeItem.implicitWidth = 30
+      }, 50],
+      [function() {
+        var slot = root.slotOf("test.marked", "left")
+        root.check(slot.panelIndicatorCenter + slot.panelIndicatorExtent / 2 === 30, "the mark stops at the widget's edge when its item folds past it: " + slot.panelIndicatorCenter)
+        slot.activeItem.implicitWidth = 6
+        root.check(slot.panelIndicatorExtent === 6, "a widget narrower than the mark still contains it")
+        slot.activeItem.implicitWidth = 120
+        root.bar.requestPopout(slot.activeItem)
+      }, 50],
+      [function() {
+        var slot = root.slotOf("test.marked", "left")
+        root.check(slot.panelIndicatorCenter === 60, "a panel opened from the whole widget is marked at its middle: " + slot.panelIndicatorCenter)
+        root.bar.releasePopout(slot.activeItem)
+        slot.pool.release(slot)
+        root.check(!slot.activeItem && !slot.panelOpen, "an empty slot has no open panel on an idle bar")
+      }, 50]
     ]
     stepper.start()
   }
