@@ -95,7 +95,8 @@ const refreshRoot = {
   requestSerial: 1,
   indexForSelectedImage(images) { return picker.indexForSelectedImage(images, this.selectedImage) },
   enableNeighborsWhenReady() {},
-  revealWhenSettled() {}
+  revealWhenSettled() {},
+  ensureMatchingSelection() {}
 }
 const refreshContext = {
   root: refreshRoot,
@@ -213,6 +214,7 @@ function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
     deleteSelectionPath: '',
     deleteConfirmOpen: false,
     imageArray: [{ filePath: path }],
+    get matchingImageIndices() { return picker.matchingIndices(this.imageArray, this.filterText) },
     selectedIndex: 0,
     filterText: '', group: '',
     deleteThemeProc: { running: false, command: [] },
@@ -302,6 +304,19 @@ retention.confirmDeleteTheme()
 assertEqual(retention.deleteSelectionPath, '', 'no landing is remembered when the selection moved off the deleted theme')
 assertDeepEqual(retention.deleteThemeProc.command, ['omarchy-theme-remove', 'bravo'], 'the confirmed theme is still the one removed')
 
+const alternating = ['/p/alpha.png', '/p/bravo.png', '/p/charlie.png', '/p/delta.png', '/p/echo.png']
+retention = retentionContext(alternating, 4, '')
+Object.defineProperty(retention, 'matchingImageIndices', { value: [0, 2, 4] })
+retention.requestDeleteSelectedTheme()
+retention.confirmDeleteTheme()
+assertEqual(retention.deleteSelectionPath, '/p/charlie.png', 'deleting a favourite skips hidden non-favourites and preserves the previous visible theme')
+retention = retentionContext(alternating, 0, '')
+Object.defineProperty(retention, 'matchingImageIndices', { value: [0, 2, 4] })
+retention.requestDeleteSelectedTheme()
+retention.confirmDeleteTheme()
+assertEqual(retention.deleteSelectionPath, '/p/charlie.png', 'deleting the first favourite selects the next visible favourite')
+assertEqual(picker.replacementSelectionPath(alternating.map(filePath => ({ filePath })), 2, '', '', [2]), '', 'deleting the only visible favourite does not select a hidden theme')
+
 deletion = deleteContext('/cache/previews/nord.png', ['nord', 'fjord'], true)
 deletion.stockThemeNames = ['nord']
 deletion.requestDeleteSelectedTheme()
@@ -374,6 +389,9 @@ assert(application.applied === undefined && application.opened, 'Enter cannot ap
 application = applyContext(false)
 application.applySelected()
 assertDeepEqual(application.applied, ['omarchy-theme-set', 'fjord'], 'Enter applies the selected theme once no deletion is pending')
+application = applyContext(false, '')
+application.applySelected()
+assert(application.applied === undefined && application.opened, 'Enter in an empty favourites list neither applies nor closes the picker')
 application = applyContext(false, 'more:')
 application.applySelected()
 assertDeepEqual([application.opened, application.applied, application.summoned],
@@ -392,6 +410,7 @@ assertDeepEqual(shown('group', ''), ['More:'], 'the card of a group is found by 
 assertEqual(picker.loadRows(['a', 'b'].map(name => `${previews}/groups/constructor/${name}.png`).join('\n')).length, 3, 'a group can have any name')
 assertEqual(shown('c64', '')[0], 'C64', 'typing finds a theme inside a group')
 assertEqual(grouped[picker.nextSelectedIndexForFilter(grouped, 4, '', '')].filePath, 'group:Vintage Machines', 'a theme in use inside a group selects the card of the group')
+assertEqual(picker.replacementSelectionPath(grouped, 3, '', 'Vintage Machines'), grouped[4].filePath, 'deletion stays inside the open group')
 
 updateCtx.awaitingDeleteRefresh = true
 updateCtx.deleteSelectionPath = '/p/alpha.png'
@@ -410,6 +429,114 @@ updateCtx.loaded = null
 updateCtx.updateThemeRows('/p/alpha.png')
 assertDeepEqual(updateCtx.loaded, ['/p/alpha.png', false], 'a deletion in the generic picker reloads the rows it shows though they match the cached theme rows')
 assertEqual(updateCtx.awaitingDeleteRefresh, false, 'the generic picker\'s post-delete refresh releases the apply guard')
+
+const favourites = requireFromRoot('shell/plugins/image-picker/ThemeFavourites.js')
+const handmadeNames = ['Gruvbox', 'Tokyo Night']
+let handmadeSaved = []
+for (const name of handmadeNames) handmadeSaved = favourites.toggle(handmadeSaved, name)
+const handmadeState = favourites.parseState(favourites.serializeState(handmadeSaved, true))
+assertDeepEqual(handmadeState, { themes: handmadeNames, favouritesOnly: true }, 'handmade theme names retain capitals and spaces across save and load')
+assertDeepEqual(favourites.filterIndices(picker.loadRows('/p/Gruvbox.png\n/p/Tokyo Night.png'), [0, 1], handmadeState.themes, true),
+  [0, 1], 'handmade theme previews remain visible in favourites-only mode')
+for (const name of ['', '.', '..', '../escape', 'a/b', 'a\\b', 'a\nb', '<img src=x>']) {
+  assert(!favourites.validName(name), `unsafe theme identifier is rejected: ${JSON.stringify(name)}`)
+}
+assertDeepEqual(favourites.parseState('{bad json'), { themes: [], favouritesOnly: false }, 'malformed favourites state falls back safely')
+assertDeepEqual(favourites.parseState(JSON.stringify({ version: 1, themes: ['nord', 'nord', '../escape', '<img src=x>', 'gruvbox'], favouritesOnly: true })),
+  { themes: ['nord', 'gruvbox'], favouritesOnly: true }, 'favourites state validates and deduplicates theme identifiers')
+assertDeepEqual(favourites.parseState(' '.repeat(131073) + JSON.stringify({ version: 1, themes: ['nord'], favouritesOnly: true })),
+  { themes: [], favouritesOnly: false }, 'oversized favourites state is ignored')
+assertDeepEqual(favourites.parseState(JSON.stringify({ version: 2, themes: ['nord'] })), { themes: [], favouritesOnly: false }, 'unknown favourites versions are ignored')
+let saved = favourites.toggle([], 'nord')
+assertDeepEqual(favourites.parseState(favourites.serializeState(saved, true)), { themes: ['nord'], favouritesOnly: true }, 'favourites and filter preference survive a storage round trip')
+const largestFavourites = Array.from({ length: 512 }, (_, i) => `Theme ${i}`.padEnd(160, 'x'))
+for (const favouritesOnly of [false, true]) {
+  assertDeepEqual(favourites.parseState(favourites.serializeState(largestFavourites, favouritesOnly)),
+    { themes: largestFavourites, favouritesOnly }, `512 maximum-length favourites survive save and load with filter ${favouritesOnly}`)
+}
+assertDeepEqual(favourites.toggle(saved, 'nord'), [], 'toggling a favourite removes it')
+const favouriteImages = picker.loadRows('/p/nord.png\n/p/gruvbox.png\n/p/tokyo.png')
+assertDeepEqual(favourites.filterIndices(favouriteImages, [0, 1, 2], ['tokyo', 'nord', 'uninstalled'], true), [0, 2], 'favourites retain carousel order and ignore absent themes')
+assertDeepEqual(favourites.filterIndices(favouriteImages, [1], ['nord'], true), [], 'favourites intersect text search rather than replacing it')
+assertDeepEqual(favourites.filterIndices(favouriteImages, [0, 1, 2], ['nord'], false), [0, 1, 2], 'disabled favourite filtering leaves background and theme order unchanged')
+
+// Run the actual QML selection reconciliation after a filtered row refresh.
+const favouriteRefresh = { ...refreshRoot, group: '', themeMode: true, favouritesOnly: true, favouriteThemes: ['remaining-dark'] }
+const visibleIndices = imagePickerQml.match(/readonly property var matchingImageIndices: (\{[\s\S]*?\n  \})/)[1]
+Object.defineProperty(favouriteRefresh, 'matchingImageIndices', { get: require('vm').runInNewContext(`(function() ${visibleIndices})`, favouriteRefresh) })
+const favouriteContext = { root: favouriteRefresh, ImagePickerModel: picker, Favourites: favourites, Qt: refreshContext.Qt }
+for (const name of ['itemMatches', 'firstMatchingIndex', 'ensureMatchingSelection', 'updateFilter']) {
+  const fn = imagePickerQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0]
+  require('vm').runInNewContext(fn, favouriteRefresh)
+}
+favouriteRefresh.root = favouriteRefresh
+favouriteRefresh.ImagePickerModel = picker
+favouriteRefresh.Favourites = favourites
+favouriteRefresh.nameForPath = picker.nameForPath
+require('vm').runInNewContext(`${refreshHandler}; loadRows`, favouriteContext)
+favouriteRefresh.filterText = ''
+favouriteRefresh.selectedImage = '/themes/light.png'
+favouriteContext.loadRows(refreshRows, false)
+assertEqual(favouriteRefresh.selectedIndex, 1, 'row refresh selects a favourite instead of an excluded first row')
+favouriteRefresh.favouriteThemes = []
+favouriteRefresh.ensureMatchingSelection()
+assertEqual(favouriteRefresh.selectedIndex, -1, 'removing the final favourite leaves no hidden selection to apply')
+favouriteRefresh.favouritesOnly = false
+favouriteRefresh.ensureMatchingSelection()
+assertEqual(favouriteRefresh.selectedIndex, 0, 'turning the favourites filter off recovers from an empty list')
+favouriteRefresh.disarmPointer = () => {}
+favouriteRefresh.favouritesOnly = true
+favouriteRefresh.favouriteThemes = ['nord', 'c64']
+favouriteRefresh.selectedImage = grouped[4].filePath
+favouriteContext.loadRows(grouped.filter(image => !picker.isGroup(image.filePath)).map(image => image.filePath).join('\n'), false)
+assertDeepEqual(favouriteRefresh.matchingImageIndices, [0, 4], 'favourites include grouped themes without group or browser cards')
+assertEqual(favouriteRefresh.selectedIndex, 4, 'refresh keeps the selected grouped favourite')
+favouriteRefresh.updateFilter('zen')
+assertEqual(favouriteRefresh.selectedIndex, -1, 'a search matching only non-favourites leaves no selection')
+favouriteRefresh.updateFilter('c64')
+assertEqual(favouriteRefresh.selectedIndex, 4, 'search restores a matching grouped favourite')
+for (const name of ['openThemeRows', 'indexForSelectedImage', 'select', 'selectAdjacent']) {
+  const fn = imagePickerQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0]
+  require('vm').runInNewContext(fn, favouriteRefresh)
+}
+favouriteRefresh.filterText = ''
+favouriteRefresh.themeRows = refreshRows
+favouriteRefresh.currentThemePreview = () => grouped[4].filePath
+favouriteRefresh.openSelector = () => { favouriteRefresh.selectedIndex = 5 }
+favouriteRefresh.openThemeRows()
+assertEqual(favouriteRefresh.selectedIndex, 4, 'a cached open selects the active favourite inside a group')
+favouriteRefresh.selectAdjacent(1)
+assertEqual(favouriteRefresh.selectedIndex, 0, 'navigation wraps from the grouped favourite to the first favourite')
+
+const favouriteActions = { opened: true, themeMode: false, favouritesLoaded: true, layoutSettled: true,
+  favouriteThemes: ['nord'], favouritesOnly: false, saves: 0,
+  scrubAnchor: picker.createScrubAnchor(20, 9, 720, 1440),
+  pointerGate: { reset() {} },
+  currentPath() { return '/p/nord.png' }, selectedThemeName() { return 'nord' },
+  saveFavourites() { favouriteActions.saves++ }, focusPicker() {}, Favourites: favourites }
+for (const name of ['toggleSelectedFavourite', 'toggleFavouritesFilter', 'disarmPointer']) {
+  require('vm').runInNewContext(imagePickerQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0], favouriteActions)
+}
+favouriteActions.toggleSelectedFavourite()
+favouriteActions.toggleFavouritesFilter()
+assertEqual(favouriteActions.saves, 0, 'favourites shortcuts cannot modify state in the background picker')
+assertDeepEqual(favouriteActions.favouriteThemes, ['nord'], 'background shortcuts leave saved themes unchanged')
+favouriteActions.themeMode = true
+favouriteActions.layoutSettled = false
+favouriteActions.toggleSelectedFavourite()
+favouriteActions.toggleFavouritesFilter()
+assertEqual(favouriteActions.saves, 0, 'hidden opening controls cannot save favourites or their filter')
+assertDeepEqual(favouriteActions.favouriteThemes, ['nord'], 'opening clicks cannot toggle an unseen theme')
+assertEqual(favouriteActions.favouritesOnly, false, 'opening clicks cannot toggle the saved filter')
+favouriteActions.layoutSettled = true
+favouriteActions.toggleFavouritesFilter()
+assertEqual(favouriteActions.scrubAnchor, null, 'switching the favourites filter discards the old carousel scrub anchor')
+favouriteActions.scrubAnchor = picker.createScrubAnchor(1, 0, 720, 1440)
+favouriteActions.toggleSelectedFavourite()
+assertEqual(favouriteActions.scrubAnchor, null, 'removing a visible favourite discards the old carousel scrub anchor')
+assertEqual(favouriteActions.saves, 2, 'favourites controls resume saving once the picker is visible')
+assertDeepEqual(favouriteActions.favouriteThemes, [], 'visible favourite control removes the selected favourite')
+assertEqual(favouriteActions.favouritesOnly, true, 'visible filter control toggles favourites mode')
 
 const iconAnchor = picker.createScrubAnchor(3, 1, 720, 1440)
 assertEqual(iconAnchor.leftPitch, 96, 'small collection clamps left scrub pitch to maxPitch')
@@ -491,7 +618,7 @@ const bgLoadRoot = {
   initialBackgroundSelection: '',
   indexForSelectedImage(images) { return picker.indexForSelectedImage(images, this.selectedImage) },
   currentPath() { return this.imageArray[this.selectedIndex]?.filePath || '' },
-  enableNeighborsWhenReady() {}, revealWhenSettled() {}
+  enableNeighborsWhenReady() {}, revealWhenSettled() {}, ensureMatchingSelection() {}
 }
 const bgLoadCtx = { root: bgLoadRoot, ImagePickerModel: picker, Qt: { callLater(cb) { cb() } } }
 require('vm').runInNewContext(`${refreshHandler}; loadRows`, bgLoadCtx)

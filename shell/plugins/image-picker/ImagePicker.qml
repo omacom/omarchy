@@ -8,6 +8,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "ImagePickerModel.js" as ImagePickerModel
+import "ThemeFavourites.js" as Favourites
 
 Item {
   id: root
@@ -52,6 +53,49 @@ Item {
   property int backgroundRowsGeneration: 0
   property string currentBackgroundPath: ""
   property string initialBackgroundSelection: ""
+  property var favouriteThemes: []
+  property bool favouritesOnly: false
+  property bool favouritesLoaded: false
+  property bool favouritesSaveFailed: false
+  readonly property int favouriteCount: themeMode ? Favourites.filterIndices(imageArray, ImagePickerModel.matchingIndices(imageArray, "", "", true), favouriteThemes, true).length : 0
+  onFavouriteThemesChanged: ensureMatchingSelection()
+  onFavouritesOnlyChanged: ensureMatchingSelection()
+
+  function loadFavourites(raw) {
+    var state = Favourites.parseState(raw)
+    favouriteThemes = state.themes
+    favouritesOnly = state.favouritesOnly
+    favouritesLoaded = true
+    ensureMatchingSelection()
+  }
+
+  function saveFavourites() {
+    if (favouritesLoaded)
+      favouritesFile.setText(Favourites.serializeState(favouriteThemes, favouritesOnly))
+  }
+
+  function toggleSelectedFavourite() {
+    if (!opened || !themeMode || !favouritesLoaded || !layoutSettled || !Favourites.validName(selectedThemeName())) return
+    disarmPointer()
+    favouriteThemes = Favourites.toggle(favouriteThemes, selectedThemeName())
+    saveFavourites()
+    focusPicker()
+  }
+
+  function toggleFavouritesFilter() {
+    if (!opened || !themeMode || !favouritesLoaded || !layoutSettled) return
+    disarmPointer()
+    favouritesOnly = !favouritesOnly
+    if (favouritesOnly) group = ""
+    saveFavourites()
+    focusPicker()
+  }
+
+  function ensureMatchingSelection() {
+    if (!themeMode || !imagesLoaded || itemMatches(selectedIndex)) return
+    selectedIndex = favouritesOnly ? firstMatchingIndex()
+      : ImagePickerModel.nextSelectedIndexForFilter(imageArray, selectedIndex, filterText, group)
+  }
   property var extraThemeNames: []
   property var stockThemeNames: []
   property bool stockThemesKnown: false
@@ -73,7 +117,7 @@ Item {
   property int sliceHeight: 432
   property int sliceSpacing: -30
   property int skewOffset: 28
-  property int bottomChromeHeight: showLabels ? (filterable ? 104 : 74) : (filterable ? 60 : 30)
+  property int bottomChromeHeight: (showLabels ? (filterable ? 104 : 74) : (filterable ? 60 : 30)) + (themeMode ? Style.space(40) : 0)
   // Render only what fits on this display, plus one prefetch slice per side.
   readonly property int previewRadius: Math.max(1, Math.min(16, Math.ceil((panel.width - expandedWidth) / (2 * (sliceWidth + sliceSpacing))) + 1))
   onPreviewRadiusChanged: updateVisibleItems()
@@ -165,11 +209,11 @@ Item {
   }
 
   function itemMatches(index) {
-    return ImagePickerModel.itemMatches(imageArray, index, filterText, group)
+    return matchingImageIndices.indexOf(index) !== -1
   }
 
   function firstMatchingIndex() {
-    return ImagePickerModel.firstMatchingIndex(imageArray, filterText, group)
+    return matchingImageIndices.length ? matchingImageIndices[0] : -1
   }
 
   function disarmPointer() {
@@ -205,23 +249,20 @@ Item {
   }
 
   function selectAdjacent(direction) {
-    var count = imageArray.length
+    var count = matchingImageIndices.length
     if (count === 0) return
-
-    var index = selectedIndex
-    for (var i = 0; i < count; i++) {
-      index = (index + direction + count) % count
-      if (itemMatches(index)) {
-        select(index)
-        return
-      }
-    }
+    var position = matchingImageIndices.indexOf(selectedIndex)
+    select(matchingImageIndices[(position + direction + count) % count])
   }
 
   function updateFilter(nextFilterText) {
     disarmPointer()
     filterText = nextFilterText
 
+    if (themeMode && favouritesOnly) {
+      ensureMatchingSelection()
+      return
+    }
     // The card for more themes matches everything, so it gives way to a theme.
     var next = ImagePickerModel.isMore(currentPath()) ? firstMatchingIndex()
       : ImagePickerModel.nextSelectedIndexForFilter(imageArray, selectedIndex, filterText, group)
@@ -266,6 +307,7 @@ Item {
     }
 
     if (themeMode) {
+      if (!path) return
       themeMode = false
       root.opened = false
       if (path) Util.execArgv(["omarchy-theme-set", nameForPath(path)])
@@ -336,10 +378,12 @@ Item {
     // Its themes may be gone.
     if (!newImages.some(function(image) { return image.group === root.group })) root.group = ""
     var nextIndex = root.indexForSelectedImage(newImages)
-    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.filterText, root.group)
+    root.selectedIndex = root.themeMode && root.favouritesOnly ? nextIndex
+      : ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.filterText, root.group)
     root.neighborImagesEnabled = false
     root.imageArray = newImages
     root.imagesLoaded = true
+    root.ensureMatchingSelection()
     if (root.backgroundMode && !root.initialBackgroundSelection)
       root.initialBackgroundSelection = root.currentPath()
     Qt.callLater(root.enableNeighborsWhenReady)
@@ -409,19 +453,24 @@ Item {
 
   property var imageArray: []
   onImageArrayChanged: disarmPointer()
-  readonly property var matchingImageIndices: ImagePickerModel.matchingIndices(imageArray, filterText, group)
+  readonly property var matchingImageIndices: {
+    // Favourites form a single shortlist, including themes inside groups.
+    var shortlist = themeMode && favouritesOnly
+    var indices = ImagePickerModel.matchingIndices(imageArray, filterText, group, shortlist)
+    return shortlist ? Favourites.filterIndices(imageArray, indices, favouriteThemes, true) : indices
+  }
   onMatchingImageIndicesChanged: updateVisibleItems()
   onSelectedIndexChanged: {
     updateVisibleItems()
     introPrepareTimer.restart()
   }
-  onThemeModeChanged: if (themeMode) introPrepareTimer.restart()
+  onThemeModeChanged: if (themeMode) { ensureMatchingSelection(); introPrepareTimer.restart() }
 
   Timer {
     id: introPrepareTimer
     interval: 75
     onTriggered: {
-      if (root.opened && root.themeMode && !introPrepare.running && !ImagePickerModel.isMore(root.currentPath()) && !ImagePickerModel.isGroup(root.currentPath())) {
+      if (root.opened && root.themeMode && root.currentPath() && !introPrepare.running && !ImagePickerModel.isMore(root.currentPath()) && !ImagePickerModel.isGroup(root.currentPath())) {
         introPrepare.theme = root.nameForPath(root.currentPath())
         introPrepare.command = ["omarchy-theme-bg-boot-intro", "--prepare-theme", root.nameForPath(root.currentPath())]
         introPrepare.running = true
@@ -492,6 +541,8 @@ Item {
   function openThemeRows() {
     openSelector("", themeRows, currentThemePreview(), "", "", true, true)
     themeMode = true
+    // A cached open may have selected the group card before theme mode was set.
+    if (favouritesOnly && imageArray.length) select(indexForSelectedImage(imageArray), true)
   }
 
   function openBackgrounds() {
@@ -591,7 +642,7 @@ Item {
     pendingDeleteTheme = ""
     if (!name || deleteThemeProc.running) return
     // Keep the user's place in the list once the deleted theme is gone.
-    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText, group)
+    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText, group, matchingImageIndices)
     deleteThemeProc.command = ["omarchy-theme-remove", name]
     deleteThemeProc.running = true
   }
@@ -620,6 +671,18 @@ Item {
       imageRows = rows
       loadRows(rows, false)
     }
+  }
+
+  FileView {
+    id: favouritesFile
+    path: root.stateHome + "/omarchy/theme-favourites.json"
+    blockLoading: true
+    atomicWrites: true
+    printErrors: false
+    onLoaded: root.loadFavourites(text())
+    onLoadFailed: root.loadFavourites("")
+    onSaved: root.favouritesSaveFailed = false
+    onSaveFailed: root.favouritesSaveFailed = true
   }
 
   FileView {
@@ -945,6 +1008,12 @@ Item {
                 root.cancel()
               }
               event.accepted = true
+            } else if (root.themeMode && event.modifiers === Qt.ControlModifier && event.key === Qt.Key_D) {
+              root.toggleSelectedFavourite()
+              event.accepted = true
+            } else if (root.themeMode && event.modifiers === Qt.ControlModifier && event.key === Qt.Key_F) {
+              root.toggleFavouritesFilter()
+              event.accepted = true
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
               root.applySelected()
               event.accepted = true
@@ -1198,10 +1267,53 @@ Item {
           elide: Text.ElideRight
         }
 
+        Row {
+          id: favouriteControls
+          visible: root.themeMode
+          enabled: root.favouritesLoaded && root.layoutSettled
+          spacing: Style.space(16)
+          anchors.top: selectedLabel.bottom
+          anchors.topMargin: Style.space(8)
+          anchors.horizontalCenter: carousel.horizontalCenter
+
+          Button {
+            text: Favourites.contains(root.favouriteThemes, root.selectedThemeName()) ? "★" : "☆"
+            enabled: Favourites.validName(root.selectedThemeName())
+            tooltipText: Commons.I18n.t("imagePicker.toggleFavourite")
+            selected: Favourites.contains(root.favouriteThemes, root.selectedThemeName())
+            foreground: root.foreground
+            background: root.dimColor
+            onClicked: root.toggleSelectedFavourite()
+          }
+
+          Button {
+            text: root.favouritesOnly ? Commons.I18n.t("imagePicker.favourites").arg(Commons.I18n.formatNumber(root.favouriteCount)) : Commons.I18n.t("imagePicker.allThemes")
+            tooltipText: Commons.I18n.t("imagePicker.toggleFavouritesFilter")
+            selected: root.favouritesOnly
+            foreground: root.foreground
+            background: root.dimColor
+            onClicked: root.toggleFavouritesFilter()
+          }
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          visible: root.themeMode && (root.favouritesSaveFailed || root.matchingImageIndices.length === 0)
+          anchors.centerIn: carousel
+          width: root.expandedWidth
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.WordWrap
+          text: root.favouritesSaveFailed ? Commons.I18n.t("imagePicker.favouritesSaveFailed") : (root.favouritesOnly && root.favouriteCount === 0 ? Commons.I18n.t("imagePicker.noFavourites") : Commons.I18n.t("common.noMatches"))
+          color: root.foreground
+          style: Text.Outline
+          styleColor: Util.alpha(root.dimColor, 0.7)
+          font.pixelSize: Style.font.title
+        }
+
         Text {
           textFormat: Text.PlainText
           visible: root.filterable && text !== ""
-          anchors.top: selectedLabel.bottom
+          anchors.top: root.themeMode ? favouriteControls.bottom : selectedLabel.bottom
           anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: carousel.horizontalCenter
           width: root.expandedWidth
