@@ -320,6 +320,12 @@ OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" a
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'*\nstaged:*' ]] ||
   fail "failed Checking Omarchy initramfs inputs... hook went unrecorded" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+# A killed hook cannot report its failure from the EXIT trap.
+printf '%s\n' "(4/9) Checking Omarchy initramfs inputs..." "error: command terminated by signal 9: Killed" "(5/9) Refreshing icon cache..." >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'*\nstaged:*' ]] ||
+  fail "a killed settings hook left reboot available during a boot trial"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # Unrelated makepkg/AUR errors or post-boundary errors after a clean final boot
 # hook must not be blamed on that boot hook.
 printf '%s\n' "(4/4) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Image generation successful" "==> Making package: some-aur 1.0-1" "==> ERROR: Failure while downloading" >"$test_tmp/analyze.log"
