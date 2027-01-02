@@ -787,6 +787,13 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     assert.equal(joinText(ocEvs, 'agent:thinking'), 'Checking audio synth');
     assert.equal(joinText(ocEvs, 'agent:delta'), 'Sound polished.');
     assert.ok(ocEvs.some(e => e.type === 'agent:activity' && e.label === 'Editing index.html' && e.state === 'done'));
+    assert.equal(ocEvs.at(-1).type, 'agent:done');
+
+    fs.appendFileSync(path.join(streamBin, 'opencode'), 'echo "Connection lost" >&2\nexit 1\n');
+    const failed = await collectTurn('opencode');
+    assert.equal(joinText(failed, 'agent:delta'), 'Sound polished.');
+    assert.equal(failed.at(-1).type, 'agent:error', 'a failed turn must not start the next queued prompt after streaming text');
+    assert.equal(failed.at(-1).message, 'Connection lost');
   } finally {
     srv5.kill('SIGTERM');
     fs.rmSync(streamBin, { recursive: true, force: true });
