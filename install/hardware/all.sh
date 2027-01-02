@@ -101,6 +101,7 @@ run_logged "$OMARCHY_INSTALL/hardware/qualcomm/reboot-watchdog.sh"
 run_logged "$OMARCHY_INSTALL/hardware/qualcomm/hibernation.sh"
 run_logged "$OMARCHY_INSTALL/hardware/qualcomm/sleep-wakeups.sh"
 run_logged "$OMARCHY_INSTALL/hardware/qualcomm/powerprofiles-floor.sh"
+run_logged "$OMARCHY_INSTALL/hardware/qualcomm/ddc-brightness.sh"
 
 run_logged "$OMARCHY_INSTALL/hardware/acer/fix-acer-swift-spin-14-ai-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/acer/fix-acer-swift-spin-14-ai-audio.sh"
