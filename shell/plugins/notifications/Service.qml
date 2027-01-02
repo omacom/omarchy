@@ -667,7 +667,7 @@ Item {
   function keyForDuplicate(row, notification) {
     var buttons = JSON.stringify(senderActions(notification))
     for (var key in liveKeys) {
-      if (leaving[key]) continue
+      if (leaving[key] || parked[key]) continue
       var at = rowIndexFor(key)
       var shown = liveKeys[key].row || (at >= 0 ? toasts.get(at) : null)
       if (Store.isDuplicate(row, shown) && JSON.stringify(actionsOf(key)) === buttons) return key
@@ -676,7 +676,7 @@ Item {
   }
 
   // ------------------------------------------------------------- arrival
-  function handleNotification(notification) {
+  function handleNotification(notification, parkedKey) {
     // Replacements reuse the same slot, including before its first insertion.
     var known = keyForOriginal(notification.id)
     if (Store.isOrphanedProgress(notification.hints, known)) {
@@ -686,7 +686,7 @@ Item {
     var row = Store.snapshot(notification, known, NotificationUrgency)
     // So does an identical copy under a new id: it takes over the card it
     // repeats, and the copy it supersedes is closed at its sender.
-    var key = known || keyForDuplicate(row, notification) || nextKey()
+    var key = known || parkedKey || keyForDuplicate(row, notification) || nextKey()
     row.key = key
     // An unnamed sender's toast is grouped by its own key, known only now.
     row.groupKey = Markup.regroup(row)
@@ -696,6 +696,7 @@ Item {
       return
     }
     liveKeys[key].originalId = notification.id || 0
+    delete liveKeys[key].replayOf
     // Otherwise the object is destroyed when this handler returns.
     notification.tracked = true
 
@@ -704,7 +705,7 @@ Item {
     var previous = refs[key]
     refs[key] = notification
     refsRevision += 1
-    if (previous !== notification) watchNotification(notification, key)
+    if (!parkedKey && previous !== notification) watchNotification(notification, key)
     if (previous && previous !== notification) {
       try { previous.tracked = false } catch (e) {}
     }
@@ -765,15 +766,47 @@ Item {
     service.showRow(row)
   }
 
+  // A replay can be on screen beside the original or still waiting to appear.
+  function withdraw(key, id) {
+    var saved = Store.liveEntry(historyEntries, key)
+    if (saved && saved.originalId === id) {
+      historyEntries = Store.dropLive(historyEntries, key)
+      saveSoon("history")
+    }
+    var keys = []
+    for (var k in liveKeys) {
+      if (refs[k] || liveKeys[k].originalId !== id) continue
+      if (k !== key && liveKeys[k].replayOf !== key) continue
+      liveKeys[k].row = null
+      storeDrop(k)
+      keys.push(k)
+    }
+    if (!keys.length) return
+    // Removing a deck's front can reorder the others. Follow the card, not its index.
+    var moveFocus = keyboardMode && keys.indexOf(keyboardKey) >= 0, neighbor
+    if (moveFocus) {
+      var order = keyboardOrder().filter(function(k) { return k === keyboardKey || keys.indexOf(k) < 0 })
+      var at = order.indexOf(keyboardKey)
+      neighbor = order[at + 1] || order[at - 1]
+    }
+    closeToasts(keys, "closed")
+    if (keys.indexOf(hoverKey) >= 0) hoverKey = ""
+    if (moveFocus) keepSelection(keyboardOrder().indexOf(neighbor))
+  }
+
   function watchNotification(notification, key) {
-    var reservation = liveKeys[key]
-    notification.closed.connect(function() {
-      if (service.parked[key] === notification) delete service.parked[key]
-      if (service.refs[key] !== notification) return
-      delete service.refs[key]
-      service.refsRevision += 1
-      // Visible snapshots outlive their sender; pending rows must not appear
-      // after the sender withdraws them.
+    var id = notification.id
+    notification.closed.connect(function(reason) {
+      var parked = service.parked[key] === notification
+      if (parked) delete service.parked[key]
+      else if (service.refs[key] === notification) delete service.refs[key]
+      else return
+
+      var withdrawn = reason === NotificationCloseReason.CloseRequested
+      if (withdrawn) service.withdraw(key, id)
+      if (!parked) service.refsRevision += 1
+      if (parked || withdrawn) return
+      // Losing the sender still leaves a readable snapshot.
       // One that stays for an answer goes with it: nobody hears its buttons now.
       if (service.rowIndexFor(key) < 0) service.finishClose(key, "closed")
       else if (notification.hints && notification.hints.resident === true) service.closeToast(key, "closed")
@@ -785,22 +818,23 @@ Item {
     var refresh = function() {
       if (!queued) return
       queued = false
-      if (reservation.refresh === refresh) reservation.refresh = null
+      var live = service.liveKeys[key]
+      if (live && live.refresh === refresh) live.refresh = null
       // An update to a parked notification is news: it arrives as a new card.
       if (service.parked[key] === notification) {
         delete service.parked[key]
-        service.handleNotification(notification)
+        service.handleNotification(notification, key)
         return
       }
-      if (service.liveKeys[key] !== reservation || service.refs[key] !== notification) return
+      if (service.refs[key] !== notification) return
       service.handleNotification(notification)
     }
     var schedule = function() {
       if (queued) return
-      if (service.parked[key] !== notification
-          && (service.liveKeys[key] !== reservation || service.refs[key] !== notification)) return
+      if (service.parked[key] !== notification && service.refs[key] !== notification) return
       queued = true
-      reservation.refresh = refresh
+      // A replay has a new reservation, but the same sender and signal connections.
+      if (service.liveKeys[key]) service.liveKeys[key].refresh = refresh
       Qt.callLater(refresh)
     }
     var signals = [notification.summaryChanged, notification.bodyChanged,
@@ -912,7 +946,6 @@ Item {
     delete parked[key]
     refs[key] = ref
     refsRevision += 1
-    watchNotification(ref, key)
   }
 
   // ------------------------------------------------------------- departure
@@ -1650,6 +1683,7 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      if (replay && row.key !== rows[i].key) liveKeys[row.key].replayOf = rows[i].key
       if (replay) unpark(row.key)
       showRow(row)
     }
