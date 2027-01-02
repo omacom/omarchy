@@ -49,6 +49,12 @@ pass "power profile stores and applies AC preference"
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "power profile restores AC preference"
 pass "power profile restores AC preference"
 
+if ON_BATTERY=0 POWERPROFILES_LOG="$tmp_dir/rejected-calls" "$ROOT/bin/omarchy-powerprofiles-set" ac "performance balanced" 2>/dev/null; then
+  fail "active preference rejects multiple profile names"
+fi
+[[ ! -e $tmp_dir/rejected-calls ]] || fail "invalid active preference does not reach powerprofilesctl set"
+pass "invalid active preference is rejected before applying"
+
 if POWERPROFILES_SET_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac performance; then
   fail "power profile reports a failed selection"
 fi
@@ -57,7 +63,14 @@ pass "power profile persists only successful selections"
 
 "$ROOT/bin/omarchy-powerprofiles-set" battery performance
 [[ $(<"$tmp_dir/state/battery") == "performance" ]] || fail "power profile stores battery preference"
-pass "power profile stores battery preference separately"
+[[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "saving the battery preference on AC leaves the active profile unchanged"
+pass "power profile stores the inactive source preference without applying it"
+
+if "$ROOT/bin/omarchy-powerprofiles-set" battery "performance balanced" 2>/dev/null; then
+  fail "inactive preference rejects multiple profile names"
+fi
+[[ $(<"$tmp_dir/state/battery") == "performance" ]] || fail "invalid selection preserves the battery preference"
+pass "inactive preference accepts a single available profile name"
 
 "$ROOT/bin/omarchy-powerprofiles-set" ac
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "battery preference does not replace AC preference"
