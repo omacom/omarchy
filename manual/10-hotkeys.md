@@ -235,6 +235,7 @@ These work everywhere, including the terminal. See [clipboard](11-unified-clipbo
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Screenshot                      |
 | `Super + Ctrl + Alt + C`            | Screenshot (the same shot, for keyboards with no Print Screen key) |
+| `Super + Shift + Ctrl + C` | Capture the focused monitor without opening the picker |
 | `Super + Ctrl + C` | Capture menu |
 | `Alt + Print Screen`            | Screenrecord                     |
 | `Super + Shift + Ctrl + Alt + C` | Screenrecord with no audio, skipping the menu (hit again to stop) |

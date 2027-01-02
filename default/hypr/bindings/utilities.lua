@@ -51,6 +51,7 @@ o.bind("switch:off:gpio-keys", nil, "omarchy-system-lid-open", { locked = true }
 
 o.bind("PRINT", "Screenshot", "omarchy-capture-screenshot")
 o.bind("SUPER + CTRL + ALT + C", "Screenshot", "omarchy-capture-screenshot")
+o.bind("SUPER + SHIFT + CTRL + C", "Screenshot focused monitor", "omarchy-capture-screenshot fullscreen")
 o.bind("SUPER + SHIFT + CTRL + ALT + C", "Screenrecording with no audio", "omarchy-capture-screenrecording")
 o.bind("ALT + PRINT", "Screenrecording", "omarchy-capture-screenrecording --stop-recording || omarchy-menu toggle trigger.capture.screenrecord")
 o.bind("SUPER + ALT + code:34", "Make webcam overlay smaller", "omarchy-capture-webcam-resize smaller")

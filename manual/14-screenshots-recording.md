@@ -6,6 +6,7 @@ Everything you can grab off the screen hangs off the `Print Screen` key. One key
 | ------ | -------- |
 | `Print Screen` | Screenshot |
 | `Super + Ctrl + Alt + C` | Screenshot |
+| `Super + Shift + Ctrl + C` | Capture the focused monitor without opening the picker |
 | `Alt + Print Screen` | Screenrecord (or stop the one that's running) |
 | `Super + Shift + Ctrl + Alt + C` | Screenrecord with no audio, skipping the menu (hit again to stop) |
 | `Super + Print Screen` | Color picker |
