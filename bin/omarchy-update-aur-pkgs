@@ -66,6 +66,8 @@ pkg_name=""
 pkg_packager=""
 pkg_reason=""
 pkg_validated=""
+# Packages we always pass to yay --ignore cannot trigger an update on their own.
+ignore_pkgs="gcc14,gcc14-libs"
 eligible_explicit=()
 skipped_repo=()
 
@@ -73,7 +75,7 @@ record_foreign_pkg() {
   [[ -n $pkg_name ]] || return 0
   if is_repo_origin "$pkg_validated" "$pkg_packager"; then
     skipped_repo+=("$pkg_name")
-  elif [[ $pkg_reason == "Explicitly installed" ]]; then
+  elif [[ $pkg_reason == "Explicitly installed" && ,$ignore_pkgs, != *",$pkg_name,"* ]]; then
     eligible_explicit+=("$pkg_name")
   fi
   pkg_name=""
@@ -119,9 +121,8 @@ fi
 
 if (( ${#eligible_explicit[@]} > 0 )); then
   if omarchy-pkg-aur-accessible; then
-    ignore_pkgs="gcc14,gcc14-libs${skipped_list:+,$skipped_list}"
     echo -e "\e[32m\n$(omarchy-i18n update.aur)\e[0m"
-    yay -Sua --noconfirm --cleanafter --ignore "$ignore_pkgs" || exit 1
+    yay -Sua --noconfirm --cleanafter --ignore "$ignore_pkgs${skipped_list:+,$skipped_list}" || exit 1
     echo
   else
     echo -e "\e[31m\n$(omarchy-i18n update.aurUnavailable)\e[0m"
