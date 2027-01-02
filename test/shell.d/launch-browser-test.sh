@@ -251,7 +251,8 @@ cat >"$XDG_CONFIG_HOME/mimeapps.list" <<'EOF'
 [Default Applications]
 x-scheme-handler/http=firefox.desktop
 EOF
-rm -f "$notify_log" "$launch_log"
+# The Vivaldi entry from earlier would be a usable fallback.
+rm -f "$notify_log" "$launch_log" "$XDG_DATA_DIRS/applications/vivaldi-stable.desktop"
 status=0
 HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
   OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_NOTIFY="$notify_log" \
@@ -271,6 +272,16 @@ launch_webapp() {
     OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_NOTIFY="$notify_log" \
     bash "$ROOT/bin/omarchy-launch-webapp" "https://example.test/app" 2>/dev/null || true
 }
+cat >"$XDG_DATA_DIRS/applications/helium.desktop" <<'EOF'
+[Desktop Entry]
+Exec=helium-browser %U
+EOF
+cp "$mock_bin/chromium" "$mock_bin/helium-browser"
+launch_webapp
+grep -F -- '-- helium-browser --app=https://example.test/app' "$launch_log" >/dev/null ||
+  fail "a web app falls back to another Chromium-based browser" "$(cat "$launch_log" 2>/dev/null)"
+pass "web app launcher falls back to another Chromium-based browser"
+rm "$XDG_DATA_DIRS/applications/helium.desktop"
 cat >"$XDG_DATA_DIRS/applications/chromium.desktop" <<'EOF'
 [Desktop Entry]
 Exec=chromium %U
