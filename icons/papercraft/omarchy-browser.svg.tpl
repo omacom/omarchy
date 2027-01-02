@@ -6,22 +6,17 @@
       <stop stop-color="{{ icon_main }}"/>
       <stop offset="1" stop-color="{{ icon_main_end }}"/>
     </linearGradient>
-    <clipPath id="globe">
-      <circle cx="256" cy="256" r="168"/>
-    </clipPath>
   </defs>
   <g transform="translate(256 256) scale(1.2) translate(-256 -256)">
     <!-- The globe; one hard shadow, as Hype's slides. -->
     <circle cx="256" cy="256" r="168" fill="{{ icon_shadow }}" transform="translate(0 10)"/>
     <circle cx="256" cy="256" r="168" fill="url(#main)"/>
-    <g clip-path="url(#globe)">
-      <!-- The equator, in the highlight. -->
-      <rect x="80" y="240" width="352" height="32" fill="{{ icon_mark }}"/>
-      <!-- Meridians and parallels. -->
-      <g fill="none" stroke="{{ icon_shadow }}" stroke-width="14" opacity=".35">
-        <ellipse cx="256" cy="256" rx="72" ry="168"/>
-        <path d="M256 88V424M100 176H412M100 336H412"/>
-      </g>
+    <!-- The equator, in the highlight, ending on the globe's edge. -->
+    <path d="M88.8 240H423.2A168 168 0 0 1 423.2 272H88.8A168 168 0 0 1 88.8 240Z" fill="{{ icon_mark }}"/>
+    <!-- Meridians and parallels. -->
+    <g fill="{{ icon_shadow }}" opacity=".35">
+      <ellipse cx="256" cy="256" rx="72" ry="161" fill="none" stroke="{{ icon_shadow }}" stroke-width="14"/>
+      <path d="M249 88.2H263V423.8H249ZM112.3 169H399.7A168 168 0 0 1 407.3 183H104.7A168 168 0 0 1 112.3 169ZM104.7 329H407.3A168 168 0 0 1 399.7 343H112.3A168 168 0 0 1 104.7 329Z"/>
     </g>
   </g>
 </svg>

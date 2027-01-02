@@ -6,19 +6,14 @@
       <stop stop-color="{{ icon_main }}"/>
       <stop offset="1" stop-color="{{ icon_main_end }}"/>
     </linearGradient>
-    <clipPath id="wallpaper">
-      <rect x="100" y="116" width="312" height="164" rx="14"/>
-    </clipPath>
   </defs>
   <!-- No window around it: Aether is an app of its own, not a terminal one. -->
   <g transform="translate(256 256) scale(1.3) translate(-256 -252)">
     <!-- The wallpaper the colors come from; one hard shadow, as Hype's slides. -->
     <rect x="100" y="116" width="312" height="164" rx="14" fill="{{ icon_shadow }}" transform="translate(0 8)"/>
     <rect x="100" y="116" width="312" height="164" rx="14" fill="url(#main)"/>
-    <g clip-path="url(#wallpaper)">
-      <circle cx="330" cy="176" r="26" fill="{{ icon_paper }}"/>
-      <path d="M100 280V232C152 200 200 204 250 232C300 260 356 256 412 220V280Z" fill="{{ icon_shadow }}" opacity=".35"/>
-    </g>
+    <circle cx="330" cy="176" r="26" fill="{{ icon_paper }}"/>
+    <path d="M100 266V232C152 200 200 204 250 232C300 260 356 256 412 220V266a14 14 0 0 1 -14 14H114a14 14 0 0 1 -14 -14Z" fill="{{ icon_shadow }}" opacity=".35"/>
     <!-- The palette. -->
     <circle cx="138" cy="348" r="34" fill="{{ icon_shadow }}" transform="translate(0 8)"/>
     <circle cx="217" cy="348" r="34" fill="{{ icon_shadow }}" transform="translate(0 8)"/>

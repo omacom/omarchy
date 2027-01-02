@@ -6,9 +6,6 @@
       <stop stop-color="{{ icon_main }}"/>
       <stop offset="1" stop-color="{{ icon_main_end }}"/>
     </linearGradient>
-    <clipPath id="salmon">
-      <circle cx="512" cy="512" r="158"/>
-    </clipPath>
   </defs>
   <g transform="translate(256 256) scale(1.2) translate(-256 -256)">
     <!-- The logo's own drawing, on its 1024 unit square, without its tile. -->
@@ -17,11 +14,11 @@
       <circle cx="512" cy="528" r="318" fill="{{ icon_shadow }}"/>
       <!-- The nori. -->
       <circle cx="512" cy="512" r="318" fill="url(#main)"/>
-      <!-- The rice. -->
-      <circle cx="512" cy="512" r="262" fill="{{ icon_paper }}"/>
       <!-- The salmon, with the aperture's blades. -->
-      <circle cx="512" cy="512" r="158" fill="{{ icon_orange }}"/>
-      <path d="M492 454L912 454M552.2 465.7L762.2 829.4M572.2 523.7L362.2 887.4M532 570L112 570M471.8 558.3L261.8 194.6M451.8 500.3L661.8 136.6" fill="none" stroke="{{ icon_shadow }}" stroke-opacity=".4" stroke-width="16" stroke-linecap="round" clip-path="url(#salmon)"/>
+      <circle cx="512" cy="512" r="170" fill="{{ icon_orange }}"/>
+      <path d="M492 454H692M552.2 465.7L652.2 638.9M572.2 523.7L472.2 696.9M532 570H332M471.8 558.3L371.8 385.1M451.8 500.3L551.8 327.1" fill="none" stroke="{{ icon_shadow }}" stroke-opacity=".4" stroke-width="16" stroke-linecap="round"/>
+      <!-- The rice, a ring over the ends of the blades. -->
+      <circle cx="512" cy="512" r="210" fill="none" stroke="{{ icon_paper }}" stroke-width="104"/>
     </g>
   </g>
 </svg>
