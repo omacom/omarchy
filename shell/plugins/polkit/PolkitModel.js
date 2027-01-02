@@ -101,6 +101,26 @@ function authorizationLabel(message, tr, agentName) {
   return clean
 }
 
+// Pick the signed-in user when polkit offers multiple wheel identities, so a
+// second administrator authenticates against their own account instead of the
+// first user listed in /etc/group.
+function preferredIdentity(identities, me) {
+  var user = String(me || "").trim()
+  if (!identities || !user) return null
+  for (var i = 0; i < identities.length; i++) {
+    var ident = identities[i]
+    if (ident && !ident.isGroup && ident.string === user) return ident
+  }
+  return null
+}
+
+function selectPreferredIdentity(flow, me) {
+  if (!flow) return null
+  var preferred = preferredIdentity(flow.identities, me)
+  if (preferred && flow.selectedIdentity !== preferred) flow.selectedIdentity = preferred
+  return preferred
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     promptLooksFingerprint: promptLooksFingerprint,
@@ -109,6 +129,8 @@ if (typeof module !== "undefined") {
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
     expectedLabel: expectedLabel,
-    parseRequester: parseRequester
+    parseRequester: parseRequester,
+    preferredIdentity: preferredIdentity,
+    selectPreferredIdentity: selectPreferredIdentity
   }
 }

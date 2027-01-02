@@ -58,7 +58,7 @@ BorderSurface {
   enabled: false
   width: card.borderLeft + card.pad + card.contentWidth + card.pad + card.borderRight
   height: card.borderTop + card.pad + Style.font.displayLarge + card.pad + card.borderBottom
-  color: Util.alpha(Commons.Color.background, 0.97)
+  color: Util.alpha(Commons.Color.popups.background, 0.97)
   borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
   radius: Style.cornerRadius
   opacity: card.shown ? 1 : 0

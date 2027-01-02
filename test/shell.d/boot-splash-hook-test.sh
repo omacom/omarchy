@@ -156,3 +156,42 @@ copy_errors=$(
 (( copy_errors >= 1 )) ||
   fail "add_omarchy_splash_dir increments mkinitcpio's _builderrors on copy failure" "errors=$copy_errors"
 pass "reports splash data copy failures to mkinitcpio"
+
+# Exercise both hooks on a private controlling terminal. Redirect only the
+# device and filesystem paths, so stty still changes a real terminal.
+mkdir -p "$test_tmp/runtime/systemd"
+: >"$test_tmp/cmdline"
+sed -e "s|/run/omarchy-splash|$test_tmp/runtime/splash|g" \
+    -e "s|/run/systemd/system|$test_tmp/runtime/systemd|g" \
+    -e "s|/proc/cmdline|$test_tmp/cmdline|g" \
+    -e 's|/dev/tty1|/dev/tty|g' \
+    -e 's|/usr/lib/omarchy-splash/session|/usr/bin/true|g' \
+    -e "s|/usr/lib/omarchy-splash/stop|bash $test_tmp/stop|g" \
+  "$ROOT/etc/initcpio/hooks/omarchy-splash" >"$test_tmp/hook"
+sed -e "s|/run/omarchy-splash|$test_tmp/runtime/splash|g" -e 's|/dev/tty1|/dev/tty|g' \
+  "$ROOT/default/splash/stop" >"$test_tmp/stop"
+export SPLASH_TEST_DIR="$test_tmp"
+cat >"$test_tmp/check-console" <<'SH'
+set -e
+source "$SPLASH_TEST_DIR/hook"
+pidof() { return 1; }
+export -f pidof
+
+getarg() { printf '%s\n' y; }
+stty echo
+before=$(stty -g)
+run_hook
+[[ $(stty -a) =~ (^|[[:space:]])-echo[[:space:]] ]]
+run_emergencyhook
+[[ $(stty -g) == "$before" ]]
+
+printf 'text-only\n'
+getarg() { return 0; }
+run_hook
+run_emergencyhook
+SH
+output=$(script -qec 'bash "$SPLASH_TEST_DIR/check-console"' /dev/null) ||
+  fail "the splash disables echo and restores the original terminal settings" "$output"
+[[ ${output%%text-only*} == *$'\033[2J\033[H'* ]] || fail "splash emergency boot clears the console"
+[[ ${output#*text-only} != *$'\033[2J'* ]] || fail "text-only emergency boot preserves console output"
+pass "disables and restores terminal echo and preserves text-only emergency output"

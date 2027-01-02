@@ -133,7 +133,7 @@ esac
 # below then fails into the fallback colour. Let JPEG decode at about canvas size
 # and box-scale to the canvas, so a 6K or 8K photo fits the limit without a
 # second full-size resize buffer. Do not let an oversized image spill its pixel
-# cache into a memory map or /tmp (a tmpfs on Omarchy); fall back to the
+# cache into a memory map or /tmp; fall back to the
 # configured text color when the bounded sample cannot finish cheaply.
 #
 # Point-sample a prime grid coprime to the strip dimensions rather than averaging
