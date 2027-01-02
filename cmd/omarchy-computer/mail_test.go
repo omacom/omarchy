@@ -76,6 +76,7 @@ func TestConfirming(t *testing.T) {
 		{"localhost", "team@localhost", "Confirm your email", "<a href='javascript:void(0)//confirm'>Confirm my email</a>", "", ""},
 		{"localhost", "team@localhost", "Confirm your email", "<a href='http://evil.example/confirm/1'>Confirm my email</a>", "", ""},
 		{"127.0.0.1", "team@127.0.0.1", "Confirm your email", "<a href='http://127.0.0.1:8080/confirm/1'>Confirm my email</a>", "", "http://127.0.0.1:8080/confirm/1"},
+		{"127.0.0.1", "team@127.0.0.1", "Confirm your email", "<a href='http://127.0.0.1.:8080/confirm/1'>Confirm my email</a>", "", "http://127.0.0.1.:8080/confirm/1"},
 		{"127.0.0.1", "team@127.0.0.1", "Confirm your email", "<a href='file://127.0.0.1/etc/passwd'>Confirm my email</a>", "", ""},
 	} {
 		found := confirming(c.host, letter{time.Now(), c.from, c.subject, c.text})
@@ -318,6 +319,9 @@ func TestLeadsToHardening(t *testing.T) {
 	}
 	if got := leadsTo("http://localhost.:8080/confirm/1", "localhost"); got != "http://localhost.:8080/confirm/1" {
 		t.Errorf("local fqdn http confirm link rejected: got %q", got)
+	}
+	if got := leadsTo("http://127.0.0.1.:8080/confirm/1", "127.0.0.1"); got != "http://127.0.0.1.:8080/confirm/1" {
+		t.Errorf("dotted loopback confirmation link rejected: got %q", got)
 	}
 	if got := leadsTo(srv.URL+"/to-local", "localhost"); got != "http://localhost:8080/confirm/ok" {
 		t.Errorf("local http redirect to localhost failed: got %q", got)

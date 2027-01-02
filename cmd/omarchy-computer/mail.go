@@ -487,6 +487,10 @@ func codeIn(whole, subject string, lines []string) string {
 }
 
 func allowedMailLink(to *url.URL, own string) bool {
+	// Chromium normalizes this spelling. Only accept it when leadsTo returns the link without dialing it.
+	if own == "127.0.0.1" && to != nil && to.Scheme == "http" && to.Hostname() == "127.0.0.1." {
+		return true
+	}
 	return isSecureWebURL(to) && (strings.EqualFold(to.Scheme, "https") || isLocalHost(own))
 }
 
