@@ -233,7 +233,7 @@ func (f *followed) seen() (part *shownPart, away bool, err error) {
 		clear(f.pages)
 		f.measure()
 	}
-	if !f.freshen() || !f.it.States.Has(atspi.Showing) || f.it.label() != f.ref.Name || !slices.Equal(f.rows(), f.ref.Rows) {
+	if !f.freshen() || !f.it.shows() || f.it.label() != f.ref.Name || !slices.Equal(f.rows(), f.ref.Rows) {
 		return nil, false, nil
 	}
 	control, around := &element{it: f.it}, []*element{}
@@ -245,9 +245,16 @@ func (f *followed) seen() (part *shownPart, away bool, err error) {
 	}
 	boxes := []area{w.box()}
 	for _, e := range around {
-		if e.spot != nil {
-			boxes = append(boxes, e.area)
+		if e.spot == nil {
+			continue
 		}
+		// A fixed control can show even when its web container is entirely outside the window.
+		if e.it.page() != nil {
+			if part := visiblePart(e.area, boxes[:1]); part.Width <= 0 || part.Height <= 0 {
+				continue
+			}
+		}
+		boxes = append(boxes, e.area)
 	}
 	shown := visiblePart(control.area, boxes)
 	x, y := control.Center.X, control.Center.Y

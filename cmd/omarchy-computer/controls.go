@@ -303,7 +303,7 @@ func scrollTo(w *window, find, role string) error {
 		return nil
 	}
 	e := matches[0]
-	if p.place(e); e.it.States.Has(atspi.Showing) && p.onScreen(e) {
+	if p.place(e); e.it.shows() && p.onScreen(e) {
 		return nil
 	}
 	if !e.it.Is("Component") || !p.bus.ScrollTo(e.it.Ref) {

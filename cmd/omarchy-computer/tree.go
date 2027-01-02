@@ -52,6 +52,7 @@ type item struct {
 	below   []*item
 	away    bool     // not showing, so what is in it was not read, unless
 	telling bool     // it is in a row without a name, which goes by what is in it, scrolled out of view or not
+	outside bool     // off the page, though a fixed child can still be in view
 	length  int      // of its text, 0 where it has none
 	text    string   // the first of it, never of a secret
 	unread  bool     // its app did not say what it holds
@@ -221,11 +222,13 @@ func (t *pane) look(everything bool) {
 		seen += len(refs)
 		level = nil
 		for i, node := range t.bus.Load(refs) {
-			if node == nil {
-				continue
-			}
-			it := made[i]
-			it.Node, it.away = node, !everything && !node.States.Has(atspi.Showing)
+			made[i].Node = node
+		}
+		made = slices.DeleteFunc(made[:len(refs)], func(it *item) bool { return it.Node == nil })
+		if !everything {
+			t.leaveOut(made)
+		}
+		for _, it := range made {
 			it.telling = it.up.telling || lineRoles[it.up.Role] && !it.up.away && it.up.label() == ""
 			if it.up.below = append(it.up.below, it); !it.away || it.telling {
 				level = append(level, it)
@@ -245,7 +248,9 @@ func (t *pane) look(everything bool) {
 		}
 	}
 	line = func(it *item) {
-		t.items = append(t.items, it)
+		if !it.outside {
+			t.items = append(t.items, it)
+		}
 		for _, child := range it.below {
 			if !child.away {
 				line(child)
@@ -256,6 +261,34 @@ func (t *pane) look(everything bool) {
 	}
 	line(t.frame)
 	t.fill(append(t.items[:len(t.items):len(t.items)], unseen...))
+}
+
+// leaveOut marks which of these are away. Firefox and Zen may call what is in a page only visible, in view or not, so there
+// its place tells.
+func (t *pane) leaveOut(all []*item) {
+	var placed []*item
+	var refs []atspi.Ref
+	for _, it := range all {
+		if page := it.page(); page != nil {
+			placed, refs = append(placed, it), append(refs, it.Ref, page.Ref)
+		} else {
+			it.away = !it.States.Has(atspi.Showing)
+		}
+	}
+	for i, boxes := 0, t.bus.Extents(refs); i < len(placed); i++ {
+		it := placed[i]
+		it.outside = apart(boxes[2*i], boxes[2*i+1]) || apart(boxes[2*i], &t.origin)
+		it.away = it.outside && it.secret() // read skips a secret's children by seeing the secret itself
+	}
+}
+
+// apart is whether nothing of one box is in the other. A box that is not known or is empty is not a place to go by, as what
+// it holds may lie outside it.
+func apart(a, b *atspi.Rect) bool {
+	if a == nil || b == nil || a.Width <= 0 || a.Height <= 0 || b.Width <= 0 || b.Height <= 0 {
+		return false
+	}
+	return a.X >= b.X+b.Width || b.X >= a.X+a.Width || a.Y >= b.Y+b.Height || b.Y >= a.Y+a.Height
 }
 
 type children struct {
@@ -402,6 +435,26 @@ func (t *pane) atPath(path []int) *item {
 	}
 	return nil
 }
+
+// page is the web page an item is seen in where its app calls the item visible but not showing. It is nil where the item
+// shows, and where the page or anything the item sits in does not.
+func (it *item) page() (page *item) {
+	if it.States.Has(atspi.Showing) {
+		return nil
+	}
+	for at := it; at.up != nil; at = at.up { // the frame is never asked
+		if at.States.Has(atspi.Showing) {
+			if page == nil && at.Role == "document web" {
+				page = at
+			}
+		} else if page != nil || !at.States.Has(atspi.Visible) {
+			return nil
+		}
+	}
+	return page
+}
+
+func (it *item) shows() bool { return it.States.Has(atspi.Showing) || it.page() != nil }
 
 func (it *item) label() string {
 	own := cmp.Or(strings.TrimSpace(it.Name), strings.TrimSpace(it.Description))

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"omarchy-computer/atspi"
+	"omarchy-computer/dbus"
 )
 
 // part makes a node of a window. what may be states, the text it holds, and what is in it.
@@ -56,6 +57,110 @@ func toldOf(all []*element) string {
 		lines = append(lines, line)
 	}
 	return strings.Join(lines, "; ")
+}
+
+// published is a window whose app answers for these parts on a bus, where each part in boxes is there.
+func published(t *testing.T, boxes map[*item]atspi.Rect, parts ...*item) *pane {
+	address := privateBus(t)
+	var ends [2]*dbus.Conn
+	for i := range ends {
+		c, err := dbus.Dial(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(c.Close)
+		ends[i] = c
+	}
+	const name = "test.app" // as long as each path, so that a reference to a part always takes 32 bytes
+	calls, err := ends[0].Serve(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, at := paneOf(parts...), map[string]*item{}
+	for i, it := range p.items {
+		it.Ref = atspi.Ref{App: name, Path: fmt.Sprintf("/item%03d", i)}
+		at[it.Path] = it
+	}
+	p.bus, p.window.Scale = &atspi.Bus{Conn: ends[1]}, 1
+	go func() {
+		for m := range calls {
+			it, said := at[m.Path], new(dbus.Body)
+			member := m.Member
+			if member == "Get" {
+				_, member = m.Body.String(), m.Body.String()
+			}
+			switch member {
+			case "Name":
+				said.Variant(it.Name)
+			case "ChildCount":
+				said.Uint32(1 | 'i'<<8).Int32(int32(len(it.below))) // a variant
+			case "GetRole":
+				said.Uint32(70) // one that goes by its name
+			case "GetRoleName":
+				said.String(it.Role)
+			case "GetInterfaces":
+				said.Strings(it.Faces...)
+			case "GetState":
+				said.Uint32(8).Uint32(uint32(it.States)).Uint32(uint32(it.States >> 32))
+			case "GetChildren":
+				said.Uint32(uint32(32*len(it.below) - 3)).Uint32(0)
+				for _, child := range it.below {
+					said.String(name).String(child.Path)
+				}
+			case "GetExtents":
+				box := boxes[it]
+				said.Int32(int32(box.X)).Int32(int32(box.Y)).Int32(int32(box.Width)).Int32(int32(box.Height))
+			default:
+				ends[0].Refuse(m, "org.freedesktop.DBus.Error.UnknownMethod", member)
+				continue
+			}
+			ends[0].Reply(m, said)
+		}
+	}()
+	return p
+}
+
+// Firefox may call what is in the page of the open tab visible, not showing: what is in view of it counts, and nothing of a
+// tab behind it or further down the page.
+func TestPageCalledOnlyVisible(t *testing.T) {
+	visible := func(it *item) *item {
+		it.States = it.States&^(1<<atspi.Showing) | 1<<atspi.Visible
+		return it
+	}
+	unseen := part("link", "Unseen")
+	unseen.States = 1 << atspi.Enabled
+	heading, link, below, floated := visible(part("heading", "News")), visible(part("link", "Read")), visible(part("link", "Read")), visible(part("link", "Floated"))
+	all, empty := visible(part("section", "", heading, link, below, unseen)), visible(part("section", "", floated))
+	fixed := visible(part("section", "Below", part("link", "Fixed")))
+	page := part("document web", "Open", all, empty, fixed)
+	tab := part("scroll pane", "", page)
+	p := published(t, map[*item]atspi.Rect{page: {Y: 100, Width: 800, Height: 500}, all: {Y: 100, Width: 800, Height: 3000}, heading: {Y: 120, Width: 800, Height: 20},
+		link: {Y: 150, Width: 80, Height: 20}, below: {Y: 2000, Width: 80, Height: 20}, floated: {Y: 200, Width: 80, Height: 20},
+		fixed: {Y: 2000, Width: 800, Height: 100}, fixed.below[0]: {Y: 250, Width: 80, Height: 20}}, tab,
+		visible(part("scroll pane", "", part("document web", "Behind", part("link", "Read")))), visible(part("push button", "Toolbar")))
+	names := func() string {
+		var said []string
+		for _, it := range p.items {
+			if it.Name != "" {
+				said = append(said, it.Name)
+			}
+		}
+		return strings.Join(said, ", ")
+	}
+	p.look(false)
+	if got := names(); got != "Fake, Open, News, Read, Floated, Fixed" {
+		t.Error("in view:", got)
+	}
+	read := p.find(link.Ref)
+	if read == nil || !read.shows() {
+		t.Fatal("the link in view does not show")
+	}
+	if visible(read.up.up.up); read.shows() { // it sits in its section, the page and the tab
+		t.Error("the link still shows once its tab is behind another")
+	}
+	if p.look(true); len(p.list(9, "Read", "")) != 3 {
+		t.Error("with what is out of view:", names())
+	}
 }
 
 // An app's frame stands for a window only where nothing else could.
