@@ -32,6 +32,8 @@ const blankTimer = qml.slice(qml.indexOf('id: idleBlankTimer'))
 const blank = bodyAfter(blankTimer, 'onTriggered:')
 const state = {
   Date, Math, FingerprintModel: requireFromRoot('shell/plugins/lock/FingerprintModel.js'),
+  defaultLockBlankSeconds: Number(qml.match(/defaultLockBlankSeconds:\s*(\d+)/)[1]),
+  lockBlankTimeoutSeconds: Number(qml.match(/defaultLockBlankSeconds:\s*(\d+)/)[1]),
   lockRequested: true, authenticatingPassword: false, fingerprintConfigured: true,
   fingerprintAuthenticating: false, fingerprintPaused: false, fingerprintSleptWhilePaused: false,
   fingerprintScanning: false, fingerprintRejected: false, fingerprintHoldsDisplay: false,
@@ -47,10 +49,11 @@ state.lockIdleMonitor = {
   get enabled() { return vm.runInContext(monitor.match(/enabled: ([^\n]+)/)[1], context) },
   get isIdle() { return state.isIdle }
 }
-state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
-state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
-state.resumeMs = state.idleBlankTimer.resumeMs
 const context = vm.createContext(state)
+state.idleBlankTimer.idleMs = vm.runInContext(blankTimer.match(/idleMs: ([^\n]+)/)[1], context)
+state.idleMs = state.idleBlankTimer.idleMs
+state.idleBlankTimer.resumeMs = vm.runInContext(blankTimer.match(/resumeMs: ([^\n]+)/)[1], context)
+state.resumeMs = state.idleBlankTimer.resumeMs
 for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'wakeForInput', 'runBlank']) {
   const marker = 'function ' + name + '('
   const start = qml.indexOf(marker)
@@ -248,6 +251,7 @@ const idleState = {
   idleBlankTimer: makeTimer(),
   lockIdleMonitor: { isIdle: true },
   armedAt: Date.now(),
+  idleMs: 30000,
   interval: 30000,
   resumeMs: 120000,
   armBlankTimer() {},

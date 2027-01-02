@@ -19,6 +19,9 @@ Item {
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+  readonly property int defaultLockBlankSeconds: 5
+  readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle ? shell.shellConfig.idle : ({})
+  readonly property int lockBlankTimeoutSeconds: secondsFromConfig(idleConfig.lockBlank, defaultLockBlankSeconds)
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -314,7 +317,18 @@ Item {
     armBlankTimer()
   }
 
+  function secondsFromConfig(value, fallback) {
+    if (value === undefined || value === null || value === "") return fallback
+    var n = Number(value)
+    if (!isFinite(n) || n < 0) return fallback
+    return Math.floor(n)
+  }
+
   function armBlankTimer(delayMs) {
+    if (idleBlankTimer.idleMs <= 0) {
+      idleBlankTimer.stop()
+      return
+    }
     var now = Date.now()
     var targetMs = delayMs || idleBlankTimer.idleMs
     if (idleBlankTimer.running && idleBlankTimer.armedAt > 0) {
@@ -345,7 +359,8 @@ Item {
   // for the input that follows it, unless the displays blanked since.
   function wakeForInput() {
     var sinceWakeMs = Date.now() - wokeAtMs
-    if (sinceWakeMs >= 0 && sinceWakeMs < idleBlankTimer.idleMs) {
+    var wakeWindowMs = idleBlankTimer.idleMs > 0 ? idleBlankTimer.idleMs : root.defaultLockBlankSeconds * 1000
+    if (sinceWakeMs >= 0 && sinceWakeMs < wakeWindowMs) {
       if (lockRequested) armBlankTimer()
       nudgeFingerprint()
     } else {
@@ -1127,15 +1142,16 @@ Item {
 
   Timer {
     id: idleBlankTimer
-    readonly property int idleMs: 5000
+    readonly property int idleMs: root.lockBlankTimeoutSeconds * 1000
     // A resume reaches this as soon as the kernel thaws, seconds before the
     // panel lights (on NVIDIA it waits out a VT switch and a modeset), so the
     // idle run-up blanked the lock just as it appeared.
-    readonly property int resumeMs: 15000
-    interval: idleMs
+    readonly property int resumeMs: Math.max(15000, idleMs)
+    interval: Math.max(1000, idleMs)
     repeat: false
     property double armedAt: 0
     onTriggered: {
+      if (idleMs <= 0) return
       // A countdown frozen by suspend fires right after resume, which would
       // blank the freshly woken unlock screen under the user. Wall-clock time
       // exposes the gap: take a fresh run-up instead of blanking.
@@ -1162,8 +1178,8 @@ Item {
   // after a blank wakes the reader through the usual wake path.
   IdleMonitor {
     id: lockIdleMonitor
-    enabled: root.lockRequested
-    timeout: idleBlankTimer.idleMs / 1000
+    enabled: root.lockRequested && root.lockBlankTimeoutSeconds > 0
+    timeout: Math.max(1, root.lockBlankTimeoutSeconds)
     respectInhibitors: false
     onIsIdleChanged: {
       if (!root.lockRequested) return
@@ -1280,6 +1296,12 @@ Item {
       strandedLockRetryTimer.rearm()
       root.checkStrandedLock()
     }
+  }
+
+  onLockBlankTimeoutSecondsChanged: {
+    if (!lockRequested) return
+    if (lockBlankTimeoutSeconds <= 0) idleBlankTimer.stop()
+    else if (!authenticatingPassword && !fingerprintHoldsDisplay && !fingerprintPaused) armBlankTimer()
   }
 
   onAuthenticatingPasswordChanged: {
