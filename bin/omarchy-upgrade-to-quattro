@@ -2021,9 +2021,8 @@ BASHRC_PATCH_PY
   fi
 }
 
-# Some former ~/.config defaults are now package-owned elsewhere so future
-# updates can change defaults without rewriting user files. Back them up before
-# cleanup, then keep only real user customizations active.
+# Retire stock files before copying defaults so a failed copy cannot leave
+# them shadowing the package defaults. Keep user overrides in place.
 uwsm_env="$HOME/.config/uwsm/env"
 if [[ -f $uwsm_env ]]; then
   cp -f "$uwsm_env" "$uwsm_env.omarchy-upgrade-to-quattro.$BACKUP_SUFFIX.bak"
@@ -2032,8 +2031,15 @@ fi
 
 for rel in "${retired_config_files[@]}"; do
   file="$HOME/.config/$rel"
+  backup="$file.omarchy-upgrade-to-quattro.$BACKUP_SUFFIX.bak"
   backup_config_file "$file"
+
+  # Custom uwsm/env lines already moved to env.d, leaving the old checkout path behind.
+  if [[ $rel == "uwsm/env" || ! -f $backup ]] || is_known_default_hash retire "$rel" "$backup"; then
+    rm -f "$file"
+  fi
 done
+repair_sleep_lock_unit_override
 
 # Existing user config may be customized. Refresh only files whose hash matches
 # a default Omarchy has shipped before, fill in missing defaults for old installs,
@@ -2078,28 +2084,6 @@ for rel in waybar swayosd mako walker; do
     mv "$file" "$backup"
   fi
 done
-
-for rel in "${retired_config_files[@]}"; do
-  file="$HOME/.config/$rel"
-  backup="$file.omarchy-upgrade-to-quattro.$BACKUP_SUFFIX.bak"
-
-  # UWSM env was hardcoded to the legacy checkout on older installs. Custom
-  # non-Omarchy lines were migrated to env.d above; never keep the active file.
-  if [[ $rel == uwsm/env ]]; then
-    rm -f "$file"
-    continue
-  fi
-
-  if [[ -f $backup ]] && ! is_known_default_hash retire "$rel" "$backup"; then
-    # Keep intentional user overrides active; package defaults remain lower
-    # priority under /usr/lib or /usr/share.
-    mkdir -p "$(dirname "$file")"
-    cp -af "$backup" "$file"
-  else
-    rm -f "$file"
-  fi
-done
-repair_sleep_lock_unit_override
 install_bash_startup
 
 mkdir -p "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.pi/agent/skills"
