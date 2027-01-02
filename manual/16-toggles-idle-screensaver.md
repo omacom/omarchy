@@ -79,6 +79,8 @@ When you stop using the machine, the screensaver starts after two and a half min
 
 Both numbers are seconds counted from the moment you went idle, not from each other. So with the defaults, the lock screen takes over at five minutes, whether or not the screensaver ran. Save the file and the shell picks up the new timings right away.
 
+On battery or in the `power-saver` power profile, the idle screensaver is skipped so the session goes straight to the lock screen at its timeout instead of rendering an animation while idle. Starting the screensaver on demand from _System > Screensaver_ still works.
+
 If you dismiss the screensaver before the lock deadline, that counts as activity and the pending lock is cancelled. You don't get locked out for glancing at your machine.
 
 To stop locking on idle entirely, `Super + Ctrl + I` (or `omarchy toggle idle`) flips stay awake on, and the coffee cup indicator appears in the top bar. That's the one to hit before a long presentation or a build you want to watch. Hit it again to go back to normal. `omarchy toggle idle status` prints the current state as JSON if you need it from a script.
