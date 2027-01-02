@@ -1,0 +1,83 @@
+#!/bin/bash
+
+# omarchy:summary=Install Mistral's Vibe desktop app from its AppImage release
+
+set -euo pipefail
+
+RELEASES_URL="https://storage.googleapis.com/mistralai-ci-desktop-app"
+APP_DIR="$HOME/.local/share/vibe-desktop"
+# Vibe updates itself by replacing this file. A name without a version is what
+# tells its updater to keep the name, so the launcher below stays valid. It is
+# moved in last, since the Install menu takes it to mean Vibe is installed.
+APPIMAGE="$APP_DIR/Vibe.AppImage"
+# Upstream's entry name, doubled suffix included: it matches the window class.
+DESKTOP_ID="ai.mistral.lechat.desktop"
+DESKTOP_FILE="$HOME/.local/share/applications/$DESKTOP_ID.desktop"
+ICON_DIR="$HOME/.local/share/icons/hicolor"
+
+if ! omarchy-hw-x86; then
+  echo "Mistral publishes Vibe Desktop for x86_64 only." >&2
+  exit 1
+fi
+
+# The path goes into the launcher's Exec line and a sed replacement unescaped.
+exec_unsafe='["`$\\|&]'
+if [[ $APPIMAGE =~ $exec_unsafe ]]; then
+  echo "Vibe cannot be installed under $HOME: the path has characters a launcher cannot run." >&2
+  exit 1
+fi
+
+echo "Installing Vibe..."
+
+# The AppImage mounts itself through a setuid fusermount at every launch.
+omarchy-pkg-add-curated fuse3
+
+work=$(mktemp -d)
+download="$APP_DIR/.Vibe.AppImage.download"
+trap 'rm -rf "$work" "$download"' EXIT
+
+curl -fsSL --retry 3 --retry-all-errors "$RELEASES_URL/latest-linux.yml" -o "$work/feed.yml"
+version=$(sed -n 's/^version: *//p' "$work/feed.yml")
+file=$(sed -n 's/^path: *//p' "$work/feed.yml")
+sha512=$(sed -n 's/^sha512: *//p' "$work/feed.yml")
+if [[ -z $version || -z $sha512 || ! $file =~ ^vibe-[A-Za-z0-9._-]+\.AppImage$ ]]; then
+  echo "Vibe's release feed is not in the expected format." >&2
+  exit 1
+fi
+
+echo "Downloading Vibe $version..."
+mkdir -p "$APP_DIR"
+curl -fL --retry 3 --retry-all-errors --progress-bar "$RELEASES_URL/$file" -o "$download"
+if [[ $(openssl dgst -sha512 -binary "$download" | base64 -w0) != "$sha512" ]]; then
+  echo "The Vibe download does not match its release checksum." >&2
+  exit 1
+fi
+chmod 755 "$download"
+
+# Upstream's entry carries the lechat:// handler that signing in returns through.
+(
+  cd "$work"
+  "$download" --appimage-extract "$DESKTOP_ID.desktop" >/dev/null
+  "$download" --appimage-extract 'usr/share/icons/hicolor/*/apps/le-chat-desktop.png' >/dev/null
+)
+for icon in "$work"/squashfs-root/usr/share/icons/hicolor/*/apps/le-chat-desktop.png; do
+  size=${icon#"$work/squashfs-root/usr/share/icons/hicolor/"}
+  install -Dm644 "$icon" "$ICON_DIR/${size%%/*}/apps/le-chat-desktop.png"
+done
+gtk-update-icon-cache "$ICON_DIR" &>/dev/null || true
+
+# Exec expands %-field codes, so a literal % in the path is written as %%.
+exec_path=${APPIMAGE//%/%%}
+sed -e "s|^Exec=.*|Exec=\"$exec_path\" %U\nTryExec=$APPIMAGE|" -e '/^X-AppImage-Version=/d' \
+  "$work/squashfs-root/$DESKTOP_ID.desktop" >"$work/vibe.desktop"
+install -Dm644 "$work/vibe.desktop" "$DESKTOP_FILE"
+
+mv -f "$download" "$APPIMAGE"
+update-desktop-database "$HOME/.local/share/applications"
+
+echo "Opening Vibe..."
+# The id itself ends in .desktop, so gtk-launch needs the whole file name.
+setsid omarchy-launch-app -- gtk-launch "$DESKTOP_ID.desktop" >/dev/null 2>&1 &
+
+echo ""
+echo "Vibe has been installed. It updates itself."
