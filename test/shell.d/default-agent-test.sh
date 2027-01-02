@@ -1239,6 +1239,15 @@ SH
 chmod +x "$mock_bin/omarchy-install-openclaw-cli" \
   "$mock_bin/omarchy-launch-openclaw" "$mock_bin/openclaw"
 
+: >"$terminal_log"
+help=$("$ROOT/bin/omarchy-launch-openclaw" --help)
+[[ $help == "Usage: "* && ! -s $terminal_log ]] || fail "OpenClaw help started onboarding" "$help"
+if "$ROOT/bin/omarchy-launch-openclaw" --message hello >/dev/null 2>&1; then
+  fail "OpenClaw accepts a message without --tui"
+fi
+[[ ! -s $terminal_log ]] || fail "an invalid OpenClaw invocation opened a terminal"
+pass "OpenClaw help and invalid arguments leave onboarding alone"
+
 : >"$launch_log"
 : >"$terminal_log"
 : >"$install_history"

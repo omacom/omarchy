@@ -5,15 +5,26 @@
 
 set -euo pipefail
 
+usage="Usage: omarchy-launch-openclaw [--tui [--message <text>]]"
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "$usage"
+  exit 0
+fi
+
 tui=false
 message=()
 if [[ ${1:-} == "--tui" ]]; then
   tui=true
   shift
-  if [[ ${1:-} == "--message" ]]; then
-    message=(--message "${2:?--message needs a value}")
+  if [[ ${1:-} == "--message" && -n ${2:-} ]]; then
+    message=(--message "$2")
     shift 2
   fi
+fi
+
+if (( $# > 0 )); then
+  echo "$usage" >&2
+  exit 1
 fi
 
 # With the package installed and no openclaw command, the package became the
