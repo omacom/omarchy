@@ -160,6 +160,24 @@ assertEqual(model.eventKeyboardName({ parse: () => { throw new Error('unsupporte
 assertEqual(model.eventKeyboardName({}), '', 'an event with nothing in it names no keyboard')
 assertEqual(model.eventKeyboardName(rawEvent('asus-wmi-hotkeys,French')), '', 'vendor hotkeys cannot replace the last typed keyboard')
 assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,English (US)')), '', 'radio events are excluded from keyboard selection')
+
+// The OSD announces a switch, and only a switch.
+{
+  const switched = (layouts, data) => model.switchedLayout(layouts, rawEvent(data))
+  const seat = keymap => [{ name: 'kb', active_keymap: keymap }]
+
+  const layouts = model.knownLayouts({}, seat('English (US)'))
+  assertEqual(switched(layouts, 'kb,Hebrew'), 'Hebrew', 'a switch announces the layout it moved to')
+  assertEqual(switched(layouts, 'kb,Hebrew'), '', 'a keyboard configured onto the layout it was on stays quiet')
+  assertEqual(switched(layouts, 'kb,English (US, intl.)'), 'English (US, intl.)', 'a layout with a comma is announced whole')
+  assertEqual(switched({}, 'kb,Hebrew'), '', 'a keyboard being set up stays quiet')
+  assertEqual(switched({ 'power-button': 'English (US)' }, 'power-button,Hebrew'), '', 'a button changing layout stays quiet')
+
+  const overlapped = model.knownLayouts({ kb: 'English (US)' }, seat('Hebrew'))
+  assertEqual(switched(overlapped, 'kb,Hebrew'), 'Hebrew', 'a reading that saw the switch first leaves it to be announced')
+  const replugged = model.knownLayouts(model.knownLayouts({ kb: 'Hebrew' }, []), seat('English (US)'))
+  assertEqual(switched(replugged, 'kb,English (US)'), '', 'a keyboard plugged back in stays quiet')
+}
 {
   const widget = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/KeyboardLayout.qml'), 'utf8')
   assert(!/Component\.onCompleted: \{[\s\S]*?briefsProc\.running = true/.test(widget), 'the xkb layout table is not read at startup')
