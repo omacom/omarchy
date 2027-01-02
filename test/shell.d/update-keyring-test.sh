@@ -359,6 +359,13 @@ case "${1:-}" in
       auto-restart)
         printf 'ActiveState=activating\nSubState=auto-restart\nJob=\n'
         ;;
+      stalled-lookup)
+        if grep -Fq $'systemctl\tstop\t--no-block\tdirmngr@etc-pacman.d-gnupg.service' "$KEYRING_TEST_LOG"; then
+          printf 'ActiveState=inactive\nSubState=dead\nJob=\n'
+        else
+          printf 'ActiveState=activating\nSubState=start\nJob=\n'
+        fi
+        ;;
       *)
         printf 'ActiveState=inactive\nSubState=dead\nJob=\n'
         ;;
@@ -899,3 +906,13 @@ grep -Fq $'sudo\t-n\tsystemctl\tstop\tarchlinux-keyring-wkd-sync.service' "$log_
 ! grep -Fq $'sudo\t-n\tsystemctl\tstart\tarchlinux-keyring-wkd-sync.timer' "$log_file" ||
   fail "update-keyring leaves an already-paused wkd-sync timer stopped" "$(cat "$log_file")"
 pass "update-keyring stops queued wkd-sync auto-restart and leaves an inactive timer stopped"
+
+# A lookup stalled in dirmngr never ends by itself. dirmngr is stopped to free
+# it, never the service, whose gpg could be writing the keyring.
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring" KEYRING_TEST_WKD_SERVICE_MODE=stalled-lookup run_keyring --local >"$test_tmp/wkd-stalled.out" 2>&1 ||
+  fail "update-keyring gets past a wkd-sync lookup stalled in dirmngr" "$(cat "$test_tmp/wkd-stalled.out")"
+! grep -Fq $'systemctl\tstop\tarchlinux-keyring-wkd-sync.service' "$log_file" ||
+  fail "update-keyring frees a stalled wkd-sync without stopping its gpg" "$(cat "$log_file")"
+pass "update-keyring gets past a wkd-sync lookup stalled in dirmngr"
