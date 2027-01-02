@@ -34,7 +34,7 @@ applies nor validates them:
 
 Edit `~/.config/hypr/bindings.lua`. The defaults it loads live in `$OMARCHY_PATH/default/hypr/bindings/*.lua` and are the best examples. Format:
 ```lua
-o.bind("SUPER + SHIFT + R", "SSH", "xdg-terminal-exec -e ssh your-server")  -- a plain command; xdg-terminal-exec opens the default terminal
+o.bind("SUPER + SHIFT + R", "SSH", { launch = "xdg-terminal-exec -e ssh your-server" })  -- xdg-terminal-exec opens the default terminal
 o.bind("SUPER + SHIFT + B", "Browser", { omarchy = "browser" })     -- runs omarchy-launch-browser (the default browser)
 o.bind("SUPER + SHIFT + O", "Obsidian", { launch = "obsidian" })    -- launch wraps with omarchy-launch-app
 o.bind("SUPER + SHIFT + O", "Obsidian", { launch = "obsidian", focus = "^obsidian$" })  -- focus the window if it's already open
@@ -45,6 +45,8 @@ o.bind("SUPER + N", "Network", { panel = "omarchy.network" })      -- toggle a s
 ```
 
 Launch the user's chosen defaults through `{ omarchy = "browser" }`, `{ omarchy = "editor" }` and `o.launch_terminal()` rather than naming an app, so the binding follows `omarchy default ...` (see [`apps.md`](apps.md)). `{ omarchy = "files" }` always opens Folio, whatever `inode/directory` is set to; to bind another file manager, name it with `{ launch = ... }`.
+
+Open apps with `launch`, never as a plain command string: a string runs inside Hyprland's own systemd service, where the kernel killing the app for memory ends the whole session. Strings are for short commands that exit.
 
 Prefer `{ menu = ... }` and `{ panel = ... }` over running `omarchy-menu toggle ...` or `omarchy-shell shell toggle ...` as a command. Routes and panels listed in `$OMARCHY_PATH/default/omarchy/shortcuts` go straight to the running shell as Hyprland global shortcuts, with no process started on each press; any other route or panel still works, through the command.
 

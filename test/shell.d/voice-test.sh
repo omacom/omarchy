@@ -3627,7 +3627,7 @@ jq -e '.voice_model.recipe == "parakeet-kokoro-voice" and .voice_model.unit == "
 PATH="$TMP_ROOT/models-bin:$PATH" "$ROOT/bin/omarchy-voice" doctor >/dev/null || fail "omarchy-voice doctor can't print its report"
 pass "omarchy-voice doctor --json discovers active omarchy-local-ai voice and brain models"
 
-printf '#!/bin/bash\necho "$*" >"%s"\nkill -KILL $$\n' "$TMP_ROOT/launched" >"$TMP_ROOT/models-bin/omarchy-launch-app"
+printf '#!/bin/bash\necho "$*" >"%s"\nkill -KILL $$\n' "$TMP_ROOT/launched" >"$TMP_ROOT/models-bin/systemd-run"
 printf '#!/bin/bash\necho "$*" >>"%s"\n' "$TMP_ROOT/stopped" >"$TMP_ROOT/models-bin/systemctl"
 chmod +x "$TMP_ROOT/models-bin"/*
 mkdir -p "$TMP_ROOT/killed-rt"
@@ -3638,8 +3638,9 @@ for (( i = 0; i < 100; i++ )); do
   sleep 0.05
 done
 (( i < 100 )) && [[ ! -e $TMP_ROOT/killed-rt/voice.pid ]] || fail "Omi's effect stayed on the screen after it was killed"
-grep -q -- '^--id Omi ' "$TMP_ROOT/launched" && grep -q 'stop app-\*-Omi-[0-9]*\.scope' "$TMP_ROOT/stopped" || fail "Omi didn't run as an app of its own"
-rm "$TMP_ROOT/models-bin/omarchy-launch-app" "$TMP_ROOT/models-bin/systemctl"
+# The name it stops, a pattern, has to match the scope omarchy-launch-app gave it.
+[[ $(<"$TMP_ROOT/launched") == *" --unit="$(sed 's/.* stop //' "$TMP_ROOT/stopped")" "* ]] || fail "Omi didn't run as an app of its own" "$(cat "$TMP_ROOT/launched" "$TMP_ROOT/stopped")"
+rm "$TMP_ROOT/models-bin/systemd-run" "$TMP_ROOT/models-bin/systemctl"
 pass "Omi runs as an app, and cleans up after itself when it is killed"
 
 export OMARCHY_LANGUAGE_FILE="$TMP_ROOT/voice-desktop-language"

@@ -42,7 +42,7 @@ If the problem came from an update rather than your own edits, [roll back to a s
 You can change just about every default from `~/.config`, like the default hotkeys. Edit `~/.config/hypr/bindings.lua` to, say, replace [Obsidian](https://obsidian.md/) with [Joplin](https://joplinapp.org/) (install with `omarchy pkg add joplin-bin`):
 
 ```lua
-o.rebind("SUPER + SHIFT + O", "Joplin", "joplin-desktop")
+o.rebind("SUPER + SHIFT + O", "Joplin", { launch = "joplin-desktop" })
 ```
 
 `o.rebind` removes the existing binding before adding its replacement. It takes the same arguments as `o.bind`, including launch helpers and binding options. Use `o.bind` to add a binding, or `hl.unbind` to remove one without replacing it.

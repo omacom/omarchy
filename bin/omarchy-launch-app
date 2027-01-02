@@ -82,9 +82,12 @@ if (( ${#desktop} > 32 )); then
   desktop=${desktop:-Hyprland}
 fi
 
+# A launcher named after the app it starts gets here twice with the same PID.
+run_id=$$$SRANDOM
+
 # Keep the full unit name safely within systemd's 255-byte limit even when
 # non-ASCII desktop IDs expand 4x per UTF-8 byte under \xHH escaping.
-max_id_len=$(( 250 - ${#desktop} - ${#$} - 12 ))
+max_id_len=$(( 250 - ${#desktop} - ${#run_id} - 12 ))
 if (( ${#app_id} > max_id_len )); then
   hash=$(printf '%s' "$raw_app_id" | sha256sum)
   hash=${hash:0:8}
@@ -103,9 +106,10 @@ if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && [[ $cursor =~ ^[A-
 fi
 
 # Arguments can be prompts, file names and links, so a $ in them stays literal.
+# Since systemd 263, systemd-run alone refuses a script without a #! line.
 exec systemd-run --user --scope \
-  --unit="app-${desktop}-${app_id:-app}-$$.scope" \
+  --unit="app-${desktop}-${app_id:-app}-${run_id}.scope" \
   --slice=app-graphical.slice \
-  --collect --quiet --same-dir --expand-environment=no \
+  --collect --quiet --expand-environment=no \
   "${properties[@]}" \
-  -- "$@"
+  -- setpriv -- "$@"
