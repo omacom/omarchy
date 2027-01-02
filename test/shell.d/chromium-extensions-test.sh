@@ -254,3 +254,44 @@ set_title_bar >/dev/null || fail "with every browser closed nothing is left to r
 jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||
   fail "the browser is switched once it is closed" "$(cat "$brave/Default/Preferences")"
 pass "existing Chromium profiles that never chose a frame get the system title bar"
+
+# --- Native messaging hosts ---
+
+# Exercise both real entrypoints: a complete JSON prefix of an incomplete
+# frame must never copy a URL or start a detached downloader.
+python3 - "$ROOT" <<'PY'
+import json, os, pathlib, struct, subprocess, sys, tempfile
+root = pathlib.Path(sys.argv[1])
+with tempfile.TemporaryDirectory() as scratch:
+  log = pathlib.Path(scratch) / "actions"
+  env = dict(os.environ, OMARCHY_PATH=str(root), ACTION_LOG=str(log), NATIVE_TEST_PATH=os.environ["PATH"])
+  script = '''source "$1"
+PATH=$NATIVE_TEST_PATH
+wl-copy() { cat >"$ACTION_LOG"; }
+omarchy-notification-send() { :; }
+setsid() { printf '%s\\n' "$*" >"$ACTION_LOG"; }
+main'''
+  url = "https://example.test/日本語"
+  # Copy URL has to take the longest URL a tab can hold; yt-dlp's goes through argv, which cannot.
+  valid = {"copy-url": [url, url + "a" * 2000000], "ytdlp": [url]}
+  payload = json.dumps({"url": url}, ensure_ascii=False).encode() + b"\n"
+  invalid = [b"\x01\x00", struct.pack("<I", 0), struct.pack("<I", 16777217) + payload.ljust(16777217),
+             struct.pack("<I", len(payload) + 1) + payload]
+  for value in [123, True, ["https://example.test"], {"url": "https://example.test"}]:
+    body = json.dumps({"url": value}).encode()
+    invalid.append(struct.pack("<I", len(body)) + body)
+  for name, urls in valid.items():
+    command = ["bash", "-c", script, "bash", str(root / "bin" / f"omarchy-chromium-{name}-host")]
+    for frame in invalid:
+      log.unlink(missing_ok=True)
+      result = subprocess.run(command, input=frame, env=env, capture_output=True, timeout=5)
+      assert result.returncode == 0, result.stderr
+      assert not log.exists(), (name, frame[:64], log.read_text())
+    for url in urls:
+      body = json.dumps({"url": url}, ensure_ascii=False).encode() + b"\n"
+      result = subprocess.run(command, input=struct.pack("<I", len(body)) + body, env=env, capture_output=True, timeout=5)
+      assert result.returncode == 0 and log.exists(), (name, result.stderr)
+      assert url in log.read_text(), (name, len(body))
+      log.unlink()
+print("ok - both native hosts reject oversized, truncated and non-string requests and accept complete UTF-8 frames")
+PY
