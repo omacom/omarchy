@@ -1163,11 +1163,18 @@ class VoiceEngine:
 
   def take_up(self, said: dict) -> None:
     """Go on with the conversation there was when Omi was last here."""
-    if not said:
-      return
-    self.history, self._before_screen, self._screen_at = said["history"], said["before_screen"], said["screen_at"]
-    if self._screen_at:
-      self.brain.take_up(said["tasks"], said["where"], said["window"])
+    if said:
+      self.history, self._before_screen, self._screen_at = said["history"], said["before_screen"], said["screen_at"]
+      if self._screen_at:
+        self.brain.take_up(said["tasks"], said["where"], said["window"])
+    self._keep_history()  # without what she didn't take up
+
+  def _keep_history(self) -> None:
+    if self._on_history_change is not None:
+      try:
+        self._on_history_change()
+      except OSError:
+        pass
 
   def _remember(self, user_text: str, reply: str, *, expected_gen: int | None = None) -> None:
     now = time.time()
@@ -1186,11 +1193,7 @@ class VoiceEngine:
       else:
         self._before_screen = max(0, self._before_screen - (len(history) - len(self.history)))
         self._screen_at = self._screen_at or now
-    if self._on_history_change is not None:
-      try:
-        self._on_history_change()
-      except OSError:
-        pass
+    self._keep_history()
 
   def set_muted(self, enabled: bool) -> None:
     """Toggle live voice mute without aborting an active reply or breaking brain routing."""
@@ -1246,11 +1249,7 @@ class VoiceEngine:
         self.brain.start_over()
       except Exception:
         pass
-    if self._on_history_change is not None:
-      try:
-        self._on_history_change()
-      except OSError:
-        pass
+    self._keep_history()
     self._speaking_event.clear()
     self._thinking_event.clear()
     if self._stop_event.is_set() or self._control_stop.is_set():  # Omi closed meanwhile

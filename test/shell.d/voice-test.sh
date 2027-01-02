@@ -3853,6 +3853,18 @@ with tempfile.TemporaryDirectory() as td:
   assert read_voice_history(rdir) == []
   assert conversation.kept(rdir, "claude", screen=False) == {}
 
+  # Called again, she keeps only what she goes on with
+  keep = eng._on_history_change
+  eng._on_history_change = lambda: conversation.keep(rdir, "claude", eng.conversation())
+  for before_screen, left in ((1, ["said"]), (0, [])):
+    conversation.keep(rdir, "claude", {"history": [{"role": "user", "content": "said"}, {"role": "user", "content": "seen"}],
+                                       "before_screen": before_screen, "screen_at": 1.0, "tasks": [], "where": "", "window": ""})
+    eng._start_control_server()
+    eng.take_up(conversation.kept(rdir, "claude", screen=False))
+    assert [entry["content"] for entry in read_voice_history(rdir)] == left
+    eng._stop_control_server()
+  eng._on_history_change = keep
+
   # Muted while speech is made, the reply goes on in writing, and the turn stays at work
   eng.voice = "af_heart"  # one from a server, also where Omi has her own
   player.clear_interrupt()
