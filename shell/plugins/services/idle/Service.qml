@@ -42,7 +42,33 @@ Item {
     }
   }
 
-  onFirstIdleTimeoutSecondsChanged: retimeIdleMonitor()
+  onFirstIdleTimeoutSecondsChanged: {
+    retimeIdleMonitor()
+    if (idleResumeGuard.running) root.armIdleResumeGuard()
+  }
+
+  // A monitor enabled after an idle suppression (stay awake, or an app holding
+  // a screen saver inhibit) can report the seat idle at once. Give the full
+  // timeout from the moment idle is allowed again instead of starting the cycle
+  // immediately.
+  property double idleResumeRemainingMs: 0
+
+  function armIdleResumeGuard() {
+    if (!root.idleTimersEnabled || !root.stayAwakeStateLoaded || root.stayAwake || root.appInhibited) return
+
+    var timeout = Math.max(1, root.firstIdleTimeoutSeconds)
+    root.idleResumeRemainingMs = timeout * 1000
+    root.armIdleResumeStep()
+    root.logEvent("idle-resume", "timeout=" + timeout)
+  }
+
+  // Timer.interval is a signed 32-bit millisecond count, so a configured delay
+  // beyond ~24.8 days would overflow it. Arm the longest valid step and keep
+  // stepping until the configured delay is used up.
+  function armIdleResumeStep() {
+    idleResumeGuard.interval = Math.min(root.idleResumeRemainingMs, 2147483647)
+    idleResumeGuard.restart()
+  }
 
   property bool stayAwake: false
   property bool stayAwakeStateLoaded: false
@@ -92,6 +118,7 @@ Item {
 
   function lockSystem(reason) {
     logEvent("lock-system", reason || "requested")
+    idleResumeGuard.stop()
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
@@ -111,6 +138,8 @@ Item {
   }
 
   function startIdleCycle() {
+    idleResumeGuard.stop()
+
     if (root.idledThisCycle) {
       logEvent("idle-cycle-already-running")
       return
@@ -141,6 +170,7 @@ Item {
 
   function cancelIdleCycle(reason) {
     logEvent("idle-cycle-cancel", reason || "requested")
+    idleResumeGuard.stop()
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
@@ -194,8 +224,18 @@ Item {
     logEvent("idle-monitor", idleMonitor.isIdle ? "idle" : "active")
     if (!root.idleEnabled || !root.idleTimersEnabled) return
 
-    if (idleMonitor.isIdle) startIdleCycle()
-    else handleActiveSignal()
+    if (idleMonitor.isIdle) {
+      if (idleResumeGuard.running) {
+        logEvent("idle-resume-defer")
+        return
+      }
+      startIdleCycle()
+    } else {
+      // A fresh monitor starts active even when the seat is already idle, so an
+      // active report cannot cancel the guard; the guard's own deadline checks
+      // whether the seat is actually idle before starting a cycle.
+      handleActiveSignal()
+    }
   }
 
   function statusJson() {
@@ -214,6 +254,7 @@ Item {
       lockDelay: root.lockDelaySeconds,
       timers: {
         idleMonitorRearm: idleMonitorRearmTimer.running,
+        idleResume: idleResumeGuard.running,
         screensaver: screensaverTimer.running,
         lock: lockTimer.running,
         screensaverLaunchGrace: screensaverLaunchGraceTimer.running
@@ -249,7 +290,8 @@ Item {
 
   function applyStayAwake(value, persist, reason) {
     var enabled = !!value
-    var changed = !root.stayAwakeStateLoaded || root.stayAwake !== enabled
+    var wasLoaded = root.stayAwakeStateLoaded
+    var changed = !wasLoaded || root.stayAwake !== enabled
 
     if (persist) persistStayAwake(enabled)
 
@@ -259,8 +301,14 @@ Item {
     if (!changed) return enabled ? "disabled" : "enabled"
 
     logEvent("stay-awake", (enabled ? "enabled" : "disabled") + (reason ? " " + reason : ""))
-    if (enabled) cancelIdleCycle("stay-awake")
-    else Qt.callLater(root.handleIdleChanged)
+    if (enabled) {
+      cancelIdleCycle("stay-awake")
+    } else {
+      // A cold start with stay awake already off keeps the compositor's idle
+      // state; only the end of an actual suppression restarts the countdown.
+      if (wasLoaded) root.armIdleResumeGuard()
+      Qt.callLater(root.handleIdleChanged)
+    }
 
     return enabled ? "disabled" : "enabled"
   }
@@ -288,6 +336,7 @@ Item {
       if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
       cancelIdleCycle("app-inhibit")
     } else {
+      root.armIdleResumeGuard()
       Qt.callLater(root.handleIdleChanged)
     }
   }
@@ -309,6 +358,20 @@ Item {
     id: idleMonitorRearmTimer
     interval: 150
     repeat: false
+  }
+
+  Timer {
+    id: idleResumeGuard
+    repeat: false
+    onTriggered: {
+      root.idleResumeRemainingMs -= idleResumeGuard.interval
+      if (root.idleResumeRemainingMs > 0) {
+        root.armIdleResumeStep()
+        return
+      }
+
+      if (root.idleEnabled && root.idleTimersEnabled && idleMonitor.isIdle) root.startIdleCycle()
+    }
   }
 
   Timer {
