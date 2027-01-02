@@ -65,8 +65,11 @@ pass "taildrop receive saves incoming files"
 
 assert_notification() {
   local path=$1 name=${1##*/} file i key open_json='' open_index=-1 image_index=-1 urgency_found=false glyph='' image=''
-  local headline=${2:-Received $name} body=${3:-Saved to $downloads}
+  local catalog="$ROOT/default/i18n/${3:-en}/cli.json" headline body
   local -a args
+
+  headline=$(jq -r --arg name "$name" '."tailscale.received" | sub("%1"; $name)' "$catalog")
+  body=$(jq -r --arg dir "${2:-$downloads}" '."tailscale.savedTo" | sub("%1"; $dir)' "$catalog")
 
   for file in "$WORKDIR/notifications/"*; do
     mapfile -d '' -t args <"$file"
@@ -141,13 +144,13 @@ pass "taildrop receive empties its staging directory"
 printf 'da\n' >"$WORKDIR/language"
 printf 'png' >"$WORKDIR/outbox/Translated Image.png"
 receive 1 env OMARCHY_LANGUAGE_FILE="$WORKDIR/language"
-assert_notification "$downloads/Translated Image.png" "Modtaget Translated Image.png" "Gemt til $downloads"
+assert_notification "$downloads/Translated Image.png" "$downloads" da
 pass "taildrop receive preserves localized notifications"
 
 # A save location under HOME reads as ~, not the expanded path.
 printf 'png' >"$WORKDIR/outbox/home.png"
 receive 1 env HOME="$WORKDIR"
-assert_notification "$downloads/home.png" "Received home.png" "Saved to ~/downloads"
+assert_notification "$downloads/home.png" "~/downloads"
 pass "taildrop receive shortens a save location under HOME"
 
 # A broken symlink at the target name counts as taken and advances the suffix.
@@ -258,6 +261,23 @@ mapfile -d '' -t args <"${notification_files[0]}"
 [[ ${args[12]} == "$(printf '%0500d' 0)…" ]] || fail "clipboard notification bounds long text"
 [[ ! -e $downloads/${sent_files[0]##*/} ]] || fail "receiver recognizes the sender's clipboard filename"
 pass "clipboard sender transfers the full text to the selected device"
+
+# The home path carries glob characters so it must be matched as a literal prefix.
+home="$WORKDIR/home[1]"
+downloads="$home/Downloads"
+mkdir -p "$downloads"
+printf 'pdf' >"$WORKDIR/outbox/report.pdf"
+receive 1 env HOME="$home"
+assert_notification "$downloads/report.pdf" "~/Downloads"
+pass "taildrop receive shortens a downloads directory under a glob-character home to ~"
+
+# A sibling whose name starts with home is not inside home and keeps its full path.
+downloads="$home-backup/Downloads"
+mkdir -p "$downloads"
+printf 'pdf' >"$WORKDIR/outbox/archive.pdf"
+receive 1 env HOME="$home"
+assert_notification "$downloads/archive.pdf"
+pass "taildrop receive leaves a home-prefix sibling path unchanged"
 
 # When the tailscale CLI is missing from PATH, clipboard send fails cleanly
 # with the localized message instead of leaking bash's command-not-found error
