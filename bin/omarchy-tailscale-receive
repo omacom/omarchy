@@ -138,13 +138,22 @@ deliver() {
 # Anything left staged by an interrupted run still deserves delivering.
 deliver
 
+# Without operator rights or a signed-in tailnet, every retry fails the same
+# way until the user changes that. Report a failure once, not every ten seconds,
+# and keep retrying so receiving starts by itself once it's fixed.
+last_error=""
 while true; do
-  if ! "${tailscale[@]}" file get --wait --conflict=rename "$staging"; then
+  if ! error=$("${tailscale[@]}" file get --wait --conflict=rename "$staging" 2>&1); then
+    if [[ $error != "$last_error" ]]; then
+      echo "$error" >&2
+      last_error="$error"
+    fi
     $once && exit 1
     sleep 10
     continue
   fi
 
+  last_error=""
   deliver
   $once && exit 0
 done
