@@ -165,6 +165,8 @@ PanelWindow {
   }
 
   onPositionChanged: {
+    // A preview is anchored along the edge the dock is leaving.
+    closePeek()
     if (window.visible) window.syncSurfaceEdge()
     if (!window.moveRequested) return
     window.moveRequested = false
@@ -229,6 +231,8 @@ PanelWindow {
     var length = window.vertical ? body.height : body.width
     var depth = window.vertical ? body.width : body.height
     var near = along >= -window.slotSize && along <= length + window.slotSize && across >= -reach && across <= depth + reach
+    // Once, as the app arrives over the dock, rather than on every move.
+    if (window.shown && near && window.insertIndex < 0) window.closePeek()
     if (window.shown && window.autohide && near) window.revealed = true
     window.insertIndex = window.shown && near ? window.slotIndexAt(point) : -1
   }
@@ -269,21 +273,25 @@ PanelWindow {
   onShownChanged: {
     if (shown) return
     closeMenu()
+    closePeek()
     endMove()
     window.revealed = false
   }
+  onContentShownChanged: if (!contentShown) closePeek()
   Component.onCompleted: {
     if (window.visible) window.surfaceEdge = window.position
     if (dock) dock.readMode(workspaceId)
   }
 
   function openMenu(item, slot) {
+    closePeek()
     window.settingsMenu = false
     window.menuItem = item
     window.menuSlot = slot
   }
 
   function openSettingsMenu(slot) {
+    closePeek()
     window.menuItem = null
     window.openSubmenu = ""
     window.settingsMenu = true
@@ -324,6 +332,64 @@ PanelWindow {
     window.openSubmenu = ""
     window.menuSlot = null
     if (window.autohide) hideTimer.restart()
+  }
+
+  // The app whose slot the pointer rests on, if it has windows to show. The
+  // hand comes up after a short rest, so crossing the dock does not flash it,
+  // and swaps at once while it is already out.
+  property string peekWanted: ""
+  property Item peekWantedSlot: null
+
+  function wantPeek(key, slot) {
+    window.peekWanted = key
+    window.peekWantedSlot = slot
+    peekCloseTimer.stop()
+    peekOpenTimer.interval = peek.open ? 60 : 350
+    peekOpenTimer.restart()
+  }
+
+  function unwantPeek(key) {
+    if (window.peekWanted !== key) return
+    window.peekWanted = ""
+    window.peekWantedSlot = null
+    peekOpenTimer.stop()
+    peekCloseTimer.restart()
+  }
+
+  function closePeek() {
+    peekOpenTimer.stop()
+    peekCloseTimer.stop()
+    window.peekWanted = ""
+    window.peekWantedSlot = null
+    peek.hide()
+    if (window.autohide) hideTimer.restart()
+  }
+
+  Timer {
+    id: peekOpenTimer
+    onTriggered: {
+      var slot = window.peekWantedSlot
+      if (window.peekWanted === "" || !slot || !window.contentShown || window.menuOpen || window.dragging) return
+      if (window.movingDock || window.insertIndex >= 0) return
+      var center = slot.mapToItem(window.contentItem, slot.width / 2, slot.height / 2)
+      peek.show(window.peekWanted, window.surfaceVertical ? center.y : center.x)
+    }
+  }
+
+  // Long enough to cross from the slot to the hand.
+  Timer {
+    id: peekCloseTimer
+    interval: 200
+    onTriggered: if (!peek.hovered && window.peekWanted === "") peek.hide()
+  }
+
+  Connections {
+    target: peek
+    function onHoveredChanged() {
+      if (peek.hovered) return
+      peekCloseTimer.restart()
+      if (window.autohide) hideTimer.restart()
+    }
   }
 
   // Places the menu inward of the dock, centered on a slot.
@@ -380,14 +446,16 @@ PanelWindow {
     right: window.surfaceEdge !== "left"
   }
 
-  implicitWidth: window.surfaceVertical ? window.gap + window.fullSlotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.fullSlotSize + window.popupRoom
+  // The hand of window previews needs more room than the menus do.
+  implicitWidth: window.surfaceVertical ? window.gap + window.fullSlotSize + Math.max(window.popupRoom + window.submenuRoom, peek.reach) : 0
+  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.fullSlotSize + Math.max(window.popupRoom, peek.reach)
 
   mask: Region {
     item: window.contentShown ? body : null
 
     Region { item: window.shown && window.autohide ? edgeTrigger : null }
     Region { item: menu.visible ? menu : null }
+    Region { item: peek.open ? peek.area : null }
     Region { item: submenu.visible ? submenu : null }
   }
 
@@ -398,7 +466,7 @@ PanelWindow {
     // Long enough to cross a gap between the edge and the icons, no longer.
     interval: 150
     onTriggered: {
-      if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+      if (!bodyHover.hovered && !edgeHover.hovered && !peek.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
     }
   }
 
@@ -515,7 +583,8 @@ PanelWindow {
     // one arriving with a switch of workspace, is where it belongs at once.
     // Switching happens all day, and a dock sliding off as the windows come
     // in says nothing about where either went.
-    readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
+    // The inward window indicators stay inside the hide region.
+    readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap + Math.ceil(window.iconSize * 0.25) : 0
     property real tuck: 0
     // The workspace the dock has been placed on. It follows a switch only
     // once everything the switch changes has settled, so whatever comes of
@@ -605,6 +674,33 @@ PanelWindow {
     }
   }
 
+  WindowPeek {
+    id: peek
+    anchors.fill: parent
+
+    // Placed along x like the dock it rises from, and its rotated size slider
+    // would run upside down mirrored.
+    LayoutMirroring.enabled: false
+    LayoutMirroring.childrenInherit: true
+
+    dock: window.dock
+    // The edge the surface is on, not the one it is moving to: the preview's
+    // reach sizes the surface, which must not change while still mapped along
+    // the old edge.
+    position: window.surfaceEdge
+    workspaceId: window.workspaceId
+    slotSize: window.slotSize
+    fullSlotSize: window.fullSlotSize
+    screenWidth: window.screen ? window.screen.width : window.width
+    screenHeight: window.screen ? window.screen.height : window.height
+    // The dock's inward edge, which the hand rises from.
+    edge: window.surfaceEdge === "top" ? body.y + body.height
+      : window.surfaceEdge === "left" ? body.x + body.width
+      : window.surfaceEdge === "right" ? body.x
+      : body.y
+    onDismissed: window.closePeek()
+  }
+
   component Slot: Item {
     id: slot
 
@@ -658,6 +754,7 @@ PanelWindow {
       if (!window.movingDock) {
         if (Math.hypot(event.x - appsSlot.pressPoint.x, event.y - appsSlot.pressPoint.y) < Style.space(6)) return
         window.closeMenu()
+        window.closePeek()
         appsSlot.dragged = true
         window.movingDock = true
       }
@@ -699,6 +796,7 @@ PanelWindow {
         return
       }
       window.closeMenu()
+      window.closePeek()
       if (window.dock) window.dock.openApps()
     }
 
@@ -765,6 +863,17 @@ PanelWindow {
     property point pressPoint
     property bool dragged: false
     property real pulse: 1
+    readonly property int windowCount: modelData ? modelData.windows.length : 0
+    // A click acts on the app, so its previews stay away until the pointer
+    // leaves and comes back.
+    property bool peekMuted: false
+    readonly property bool wantsPeek: hovered && windowCount > 0 && !peekMuted && !pressed
+
+    onWantsPeekChanged: {
+      if (wantsPeek) window.wantPeek(key, appSlot)
+      else window.unwantPeek(key)
+    }
+    onHoveredChanged: if (!hovered) peekMuted = false
 
     // Slots between where the dragged app was and where it would land step
     // aside to make room; the dragged one follows the pointer.
@@ -806,6 +915,7 @@ PanelWindow {
       if (!window.dragging) {
         if (Math.abs(delta) < Style.space(6)) return
         window.closeMenu()
+        window.closePeek()
         // The landing slot first: with the dragged slot set and no landing
         // slot yet, every slot before it would count as in between and step
         // aside for a moment.
@@ -830,6 +940,8 @@ PanelWindow {
     mouse.onCanceled: if (appSlot.lifted) window.endDrag()
 
     mouse.onClicked: function(event) {
+      appSlot.peekMuted = true
+      window.closePeek()
       // A drag ends in a release over the app, which is not a click on it.
       if (appSlot.dragged) {
         appSlot.dragged = false
@@ -860,6 +972,22 @@ PanelWindow {
       transformOrigin: window.popOrigin
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+
+      // Follow the icon during drag, hover and launch feedback.
+      WindowIndicator {
+        z: -1
+        iconSize: window.iconSize
+        position: window.position
+        width: window.slotSize
+        height: window.slotSize
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
+        // Match the live preview by address, not by its index: the indicator
+        // may omit windows when the app has more than six.
+        segments: DockModel.indicatorSegments((appSlot.modelData ? appSlot.modelData.windows : []).map(function(w) {
+          return { address: w.address, minimized: w.minimized, activated: w.toplevel.activated }
+        }), peek.open && peek.key === appSlot.key ? peek.addresses[peek.selected] : null)
+      }
     }
 
     // With animations off it holds still rather than spinning through

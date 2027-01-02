@@ -56,6 +56,22 @@ Item {
   onDockConfigChanged: {
     if (!pendingPins && !DockModel.orderKeepsPins(order, savedPins())) order = []
     pendingPins = null
+    pendingPreviewScale = null
+  }
+
+  property var pendingPreviewScale: null
+  readonly property real previewScale: DockModel.previewScale(pendingPreviewScale !== null ? pendingPreviewScale : dockConfig.previewScale)
+
+  function setPreviewScale(value, save) {
+    var scale = DockModel.previewScale(value)
+    pendingPreviewScale = scale
+    // Persist once at release, never once per pointer movement.
+    if (save && shell && typeof shell.mutateShellConfig === "function") {
+      shell.mutateShellConfig(function(config) {
+        if (!Util.isPlainObject(config.dock)) config.dock = {}
+        config.dock.previewScale = scale
+      })
+    }
   }
 
   // Entries that can claim a terminal app's window: those run in a terminal,
