@@ -60,6 +60,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + M` | Minimize window to the dock |
 | `Super + T` | Toggle window between tiling/floating |
 | `Super + J` | Toggle window position (horizontal/vertical) |
+| `Super + Alt + J` | Toggle a wide 2/3 - 1/3 split |
 | `Super + O` | Toggle popping window into sticky'n'floating |
 | `Super + F` | Go full screen |
 | `Super + Alt + F` | Go full width |
