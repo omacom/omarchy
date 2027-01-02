@@ -443,7 +443,7 @@ func confirming(host string, l letter) *mailed {
 			}
 			here := site(to.Hostname()) == own
 			if !sure {
-				if to.Scheme == "https" && here && getsGoing.Found(link.said) && confirms.Found(l.subject) {
+				if allowedMailLink(to, own) && here && getsGoing.Found(link.said) && confirms.Found(l.subject) {
 					return &mailed{Link: link.to}
 				}
 				continue
@@ -453,7 +453,7 @@ func confirming(host string, l letter) *mailed {
 				says += to.Path
 			}
 			// Many send every link by way of a service that counts it: only where the sender's address is the site's own.
-			if (to.Scheme == "https" || slices.Contains(localHosts, own)) && (here || theirs == own) && confirms.Found(says) {
+			if allowedMailLink(to, own) && (here || theirs == own) && confirms.Found(says) {
 				return &mailed{Link: link.to}
 			}
 		}
@@ -486,13 +486,21 @@ func codeIn(whole, subject string, lines []string) string {
 	return elsewhere
 }
 
+func allowedMailLink(to *url.URL, own string) bool {
+	if to == nil || to.Hostname() == "" {
+		return false
+	}
+	scheme := strings.ToLower(to.Scheme)
+	return scheme == "https" || (scheme == "http" && isLocalHost(own) && isLocalHost(to.Hostname()))
+}
+
 // leadsTo is where a link leads on the site itself, by way of a service that counts it, or "". The site's own address is
 // not opened.
 func leadsTo(link, own string) string {
 	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for range 6 {
 		to, err := url.Parse(link)
-		if err != nil || to.Scheme != "https" && !slices.Contains(localHosts, own) {
+		if err != nil || !allowedMailLink(to, own) {
 			return ""
 		}
 		if site(to.Hostname()) == own {
