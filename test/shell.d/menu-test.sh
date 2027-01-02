@@ -91,6 +91,71 @@ assertDeepEqual(
   'menu normalizes parsed items'
 )
 
+// Stripping comments and trailing commas must not rewrite string values: a
+// user extension action keeps every comma the user wrote.
+const stringCommas = menu.parseMenuJsonc(`
+{
+  // ~/.config/omarchy/extensions/omarchy-menu.jsonc
+  "dirs": { "label": "Make dirs", "action": "mkdir -p ~/work/{src,docs,}" },
+  "pick": { "label": "Pick", "action": "omarchy-menu-pick '[\\\"a\\\", \\\"b\\\", ]'", "description": "one, two, ]" },
+}
+`)
+assertEqual(stringCommas.length, 2, 'menu parses a string-heavy extension')
+assertEqual(
+  stringCommas.find(item => item.id === 'dirs').action,
+  'mkdir -p ~/work/{src,docs,}',
+  'menu keeps a trailing comma inside an action string'
+)
+assertEqual(
+  stringCommas.find(item => item.id === 'pick').action,
+  `omarchy-menu-pick '["a", "b", ]'`,
+  'menu keeps a comma before a bracket inside an action string'
+)
+assertEqual(
+  stringCommas.find(item => item.id === 'pick').description,
+  'one, two, ]',
+  'menu keeps commas and brackets inside a description string'
+)
+const urlRow = menu.parseMenuJsonc(`{ "docs": { "label": "Docs", "action": "omarchy-launch-webapp https://example.com/docs, all" } }`)
+assertEqual(
+  urlRow.find(item => item.id === 'docs').action,
+  'omarchy-launch-webapp https://example.com/docs, all',
+  'menu keeps // inside an action string'
+)
+
+// Whole-line comments following a trailing comma must not prevent stripping
+// that comma: a lookahead skipping whitespace and whole-line comments allows
+// JSON.parse to succeed for both objects and arrays.
+const commentTrailingObject = menu.parseMenuJsonc('{"tools":{"action":"true"},\n// note\n}')
+const toolsRow = commentTrailingObject.find(item => item.id === 'tools')
+assert(toolsRow != null, 'menu parses an object ending with a trailing comma then a whole-line comment')
+assertEqual(toolsRow?.action, 'true', 'menu returns the tools row')
+assertEqual(menu.readMenuJsonc('{"tools":{"action":"true"},\n// note\n}') !== null, true, 'menu reads an object ending with a trailing comma then a whole-line comment (not null)')
+
+const commentTrailingArray = JSON.parse(menu.stripJsonc('[\n  {"tools":{"action":"true"}},\n  // note\n]'))
+assert(Array.isArray(commentTrailingArray) && commentTrailingArray.length === 1, 'menu parses an entry array ending with a comma then a whole-line comment')
+assertEqual(commentTrailingArray[0]?.tools?.action, 'true', 'menu returns the entry from an array ending with a comma then a whole-line comment')
+
+// A whole-line comment takes its indentation with it, as before: a
+// nonbreaking space is not JSON whitespace and would fail the parse.
+const nbspComment = menu.parseMenuJsonc('{\n\u00a0\u00a0// note\n  "tools": { "action": "true" }\n}')
+const nbspRow = nbspComment.find(item => item.id === 'tools')
+assert(nbspRow != null, 'menu parses an extension whose comment line is indented with a nonbreaking space')
+assertEqual(nbspRow?.action, 'true', 'menu returns the row after a nonbreaking-space comment line')
+assertEqual(menu.readMenuJsonc('\u00a0// note\n{"tools": {"action": "true"}}') !== null, true, 'menu reads an extension opening with a nonbreaking-space comment line (not null)')
+
+// The comma's lookahead skips the comment but the indentation still has to
+// go with it, or the indented comment before a closing brace fails the parse.
+const indentedCommentTrailingObject = menu.parseMenuJsonc('{"tools":{"action":"true"},\n\u00a0\u00a0// note\n}')
+const indentedCommentToolsRow = indentedCommentTrailingObject.find(item => item.id === 'tools')
+assert(indentedCommentToolsRow != null, 'menu parses an object ending with a trailing comma then an indented comment')
+assertEqual(indentedCommentToolsRow?.action, 'true', 'menu returns the tools row after a trailing comma and an indented comment')
+assertEqual(menu.readMenuJsonc('{"tools":{"action":"true"},\n\u00a0\u00a0// note\n}') !== null, true, 'menu reads an object ending with a trailing comma then an indented comment (not null)')
+
+const indentedCommentTrailingArray = JSON.parse(menu.stripJsonc('[\n  {"tools":{"action":"true"}},\n\u00a0\u00a0// note\n]'))
+assert(Array.isArray(indentedCommentTrailingArray) && indentedCommentTrailingArray.length === 1, 'menu parses an entry array ending with a comma then an indented comment')
+assertEqual(indentedCommentTrailingArray[0]?.tools?.action, 'true', 'menu returns the entry from an array ending with a comma then an indented comment')
+
 // A watched file read mid-write must keep the rows already there, never
 // replace them with nothing, or the menu opens empty until the shell restarts.
 const shippedMenu = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
