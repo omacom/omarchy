@@ -203,3 +203,51 @@ fi
 [[ ! -e $TMPDIR/home/.config/omarchy/plugins/tester.osd ]] ||
   fail "failed clone discovery leaves a partial clone behind"
 pass "clone removes a partial clone when switching fails"
+
+# While enable is pending, the user removes the clone and tries again.
+cat >"$TMPDIR/bin/omarchy-plugin-enable" <<'SH'
+#!/bin/bash
+[[ $1 == "tester.osd" ]] || exit 0
+plugin="$HOME/.config/omarchy/plugins/$1"
+mv "$plugin" "$plugin.bak"
+mkdir "$plugin"
+touch "$plugin/replacement"
+exit 1
+SH
+plugins="$TMPDIR/home/.config/omarchy/plugins"
+if clone_plugin omarchy.osd >/dev/null 2>&1 || [[ ! -f $plugins/tester.osd/replacement ]]; then
+  fail "a failed enable should leave a replacement clone intact"
+fi
+pass "a failed enable leaves a replacement clone intact"
+
+# A replacement can arrive even after rollback has checked the directory.
+cat >"$TMPDIR/bin/rm" <<'SH'
+#!/bin/bash
+plugin="$HOME/.config/omarchy/plugins/tester.menu"
+[[ ! -d $plugin ]] || mv "$plugin" "$plugin.old"
+mkdir "$plugin"
+touch "$plugin/replacement"
+exec /usr/bin/rm "$@"
+SH
+chmod +x "$TMPDIR/bin/rm"
+if FAKE_NO_DISCOVERY=1 clone_plugin omarchy.menu >/dev/null 2>&1 || [[ ! -f $plugins/tester.menu/replacement ]]; then
+  fail "rollback deleted a clone installed just before removal"
+fi
+pass "rollback preserves a clone installed just before removal"
+rm "$TMPDIR/bin/rm"
+
+# Let another clone finish between the initial existence check and the move.
+cat >"$TMPDIR/bin/cp" <<'SH'
+#!/bin/bash
+other="$HOME/.config/omarchy/plugins/tester.weather"
+mkdir "$other"
+echo '{"id":"tester.weather"}' >"$other/manifest.json"
+exec /usr/bin/cp "$@"
+SH
+chmod +x "$TMPDIR/bin/cp"
+if clone_plugin omarchy.weather >/dev/null 2>&1; then
+  fail "clone reports success when another copy won the race"
+fi
+[[ -f $plugins/tester.weather/manifest.json && -z $(find "$plugins" -name '.clone.*' -print -quit) ]] ||
+  fail "clone removed the winning copy or left its staging directory behind"
+pass "clone leaves a competing copy intact and cleans up its own files"

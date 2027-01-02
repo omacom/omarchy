@@ -79,6 +79,19 @@ update_manifest() {
   mv "$manifest.tmp" "$manifest"
 }
 
+rollback_clone() {
+  [[ $target_dir -ef /proc/self/fd/$clone_fd ]] || return 0
+
+  # A retry can replace the clone between the check and the move.
+  # Delete only from staging and put back anything we moved by mistake.
+  mv -T --update=none-fail "$target_dir" "$stage" || return 1
+  if [[ $stage -ef /proc/self/fd/$clone_fd ]]; then
+    rm -rf "$stage"
+  else
+    mv -T --update=none-fail "$stage" "$target_dir"
+  fi
+}
+
 usage() {
   cat <<USAGE
 Usage: omarchy plugin clone <source-id> [--edit]
@@ -135,16 +148,15 @@ target_dir="$PLUGINS_DIR/$new_id"
 
 mkdir -p "$PLUGINS_DIR"
 stage=$(mktemp -d "$PLUGINS_DIR/.clone.XXXXXX")
-clone_complete=0
-cleanup() {
-  [[ -d ${stage:-} ]] && rm -rf "$stage"
-  (( clone_complete )) || rm -rf "$target_dir"
-}
-trap cleanup EXIT
+trap 'rm -rf "$stage"' EXIT
 copy_plugin "$source_dir" "$source_manifest" "$stage"
 update_manifest "$stage" "$source_id" "$new_id" "$display_name"
-mv "$stage" "$target_dir"
-stage=""
+
+# Another clone may have finished while we copied, or replaced ours by
+# the time the shell replies. Roll back only the directory we installed.
+exec {clone_fd}<"$stage"
+mv -T --update=none-fail "$stage" "$target_dir"
+trap rollback_clone EXIT
 
 omarchy-shell shell rescanPlugins >/dev/null
 discovered=0
@@ -157,7 +169,8 @@ for (( attempt = 0; attempt < 40; attempt++ )); do
 done
 (( discovered )) || fail "cloned plugin '$new_id' was not discovered"
 omarchy-plugin-enable "$new_id" >/dev/null
-clone_complete=1
+trap - EXIT
+exec {clone_fd}<&-
 omarchy-notification-send -u low -g 󰐱 \
   "$(omarchy-i18n plugin.editingClone)" \
   "$(omarchy-i18n plugin.replacedByClone)"
