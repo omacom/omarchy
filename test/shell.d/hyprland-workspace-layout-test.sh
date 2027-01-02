@@ -19,8 +19,13 @@ cat >"$stub_dir/hyprctl" <<'EOF'
 
 if [[ $1 == "activeworkspace" && -n $HYPRCTL_BROKEN ]]; then
   printf '{}\n'
+elif [[ $1 == "activeworkspace" && -n $HYPRCTL_SWITCH_FOCUS && -f $HOME/switched ]]; then
+  printf '{"id":4,"tiledLayout":"dwindle"}\n'
 elif [[ $1 == "activeworkspace" ]]; then
   printf '{"id":%s,"tiledLayout":"%s"}\n' "${HYPRCTL_WS_ID:-3}" "${HYPRCTL_TILED_LAYOUT:-dwindle}"
+  [[ -z $HYPRCTL_SWITCH_FOCUS ]] || touch "$HOME/switched"
+elif [[ $1 == "workspaces" ]]; then
+  printf '[{"id":4,"tiledLayout":"dwindle"},{"id":3,"tiledLayout":"%s"}]\n' "${HYPRCTL_TILED_LAYOUT:-dwindle}"
 else
   printf '%s\n' "$*" >>"$HYPRCTL_LOG"
 
@@ -94,7 +99,8 @@ pass "dwindle cycles to floating"
 # layout, so Hyprland could never report it back. It still reports a tiled
 # layout underneath a floating workspace, so a toggle that trusted the
 # compositor here would cycle to floating again and never reach scrolling.
-toggle
+# Focus moves to workspace 4 after the first query. Cycle from 3's own mode.
+toggle HYPRCTL_SWITCH_FOCUS=1
 [[ $(saved_mode) == "scrolling" ]] || fail "floating cycles to scrolling" "saved: $(cat "$layout_file")"
 applied scrolling || fail "scrolling is applied immediately" "$(cat "$log_file")"
 pass "floating cycles to scrolling"
