@@ -14,6 +14,7 @@
 set -euo pipefail
 
 root=${1:-$OMARCHY_PATH}
+[[ $root == /* ]] || root="$PWD/$root"
 skills="$root/default/agents/skills"
 if [[ ! -d $skills ]]; then
   echo "No agent skills in $root" >&2
@@ -36,6 +37,7 @@ for dir in "${dirs[@]}"; do
   done
   pending=()
   for skill in "$skills"/*/; do
+    [[ -d $skill ]] || continue
     skill=${skill%/}
     link="$dir/${skill##*/}"
     # A folder or a link of the user's own by the same name wins.

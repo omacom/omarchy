@@ -162,3 +162,13 @@ printf 'disconnected\n' >"$pci_device/drm/card1/card1-HDMI-A-1/status"
 install_cursor_workaround
 grep -q 'no_hardware_cursors = true' "$looknfeel" || fail "nouveau keeps the workaround for an unplugged display connector"
 pass "nouveau keeps the workaround for an unplugged display connector"
+
+(
+  cd "$test_tmp"
+  export HOME="$test_tmp/relative"
+  "$ROOT/bin/omarchy-agent-skills-link" package
+  [[ -d $HOME/.codex/skills/omarchy ]] || fail "relative checkout yields working skill links"
+  mkdir -p empty/default/agents/skills
+  "$ROOT/bin/omarchy-agent-skills-link" empty
+  [[ ! -L $HOME/.codex/skills/* ]] || fail "an empty checkout must not install a literal wildcard"
+)
