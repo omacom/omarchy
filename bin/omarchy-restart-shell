@@ -3,7 +3,16 @@
 # omarchy:summary=Restart the Omarchy shell
 # omarchy:examples=omarchy restart shell
 
-runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+# Non-PAM callers (e.g. Tailscale SSH) leave XDG_RUNTIME_DIR unset, which
+# breaks libwayland-client resolving a relative WAYLAND_DISPLAY and leaves
+# restart-cover.qml without its socket directory.
+if [[ -z ${XDG_RUNTIME_DIR:-} ]]; then
+  runtime_dir=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_RUNTIME_DIR=//p' | tail -n 1)
+  : "${runtime_dir:=/run/user/$UID}"
+  [[ -d $runtime_dir ]] && export XDG_RUNTIME_DIR=$runtime_dir
+else
+  runtime_dir=$XDG_RUNTIME_DIR
+fi
 
 # Tiny runs no shell (omarchy-system-tiny), so there is nothing to
 # restart, and starting one would undo Tiny. Its runtime marker, unlike
@@ -34,7 +43,7 @@ if [[ ! -S $display_socket ]]; then
   unset WAYLAND_DISPLAY
   display=$(hyprctl instances -j 2>/dev/null | jq -r --arg instance "${HYPRLAND_INSTANCE_SIGNATURE:-}" \
     '.[] | select(.instance == $instance) | .wl_socket // empty')
-  [[ -S $runtime_dir/$display ]] && export WAYLAND_DISPLAY=$display
+  [[ -n $display && -S $runtime_dir/$display ]] && export WAYLAND_DISPLAY=$display
 fi
 
 # Restarting a live lock client would kill the lock screen and strand the
@@ -102,13 +111,34 @@ fi
 # desktop to hold. Its socket appears once it has every still, and a line
 # written there reveals.
 cover_socket="$runtime_dir/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/restart-cover.sock"
+cover_pid=""
+saved_lockdead_delay=""
 
-# Without a display Qt aborts before the restart cover can quit.
-if (( relock == 0 )) && [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+restore_lockdead_delay() {
+  if [[ -n $saved_lockdead_delay ]]; then
+    hyprctl eval "hl.config({ misc = { lockdead_screen_delay = $saved_lockdead_delay } })" >/dev/null 2>&1 || true
+    saved_lockdead_delay=""
+  fi
+}
+
+cleanup() {
+  if [[ -n $cover_pid ]]; then
+    echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null || true
+  fi
+  restore_lockdead_delay
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Without a display or runtime dir Qt aborts before the restart cover can quit.
+if (( relock == 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} ]]; then
   rm -f "$cover_socket"
-  quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
+  QT_QPA_PLATFORM=wayland \
+    QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
+    quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
   cover_pid=$!
-  trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
 
   deadline=$((SECONDS + 2))
   while (( SECONDS < deadline )) && kill -0 "$cover_pid" 2>/dev/null && [[ ! -S $cover_socket ]]; do
@@ -152,6 +182,33 @@ while (( SECONDS < deadline )) && [[ -n $(omarchy_shell_pids) ]]; do
   sleep 0.1
 done
 
+# A frozen shell never answers those kills, and the fresh one refuses to start
+# beside it. Its launcher stands down first, or it relaunches what is killed.
+for pid in $(omarchy_shell_pids); do
+  (( pid > 1 )) || continue
+  launcher=$(awk '/^PPid:/ { print $2 }' "/proc/$pid/status")
+  [[ $(tr '\0' ' ' <"/proc/$launcher/cmdline") == *"/omarchy-launch-shell "* ]] && kill -TERM "$launcher"
+  kill -KILL "$pid"
+done 2>/dev/null
+
+deadline=$((SECONDS + 5))
+while (( SECONDS < deadline )) && [[ -n $(omarchy_shell_pids) ]]; do
+  sleep 0.1
+done
+
+# While the fresh shell takes over a stranded session lock, Hyprland starts a
+# new lock timer and can draw windows on a monitor without a lock surface until
+# misc:lockdead_screen_delay elapses. Collapse that delay to zero for the
+# handover and restore it once the lock is re-secured (or on exit).
+if (( relock )); then
+  lockdead_delay=$(hyprctl getoption misc:lockdead_screen_delay -j 2>/dev/null | jq -r '.int // empty' 2>/dev/null)
+  if [[ $lockdead_delay =~ ^[1-9][0-9]*$ ]]; then
+    # A pending signal runs its trap as soon as hyprctl returns.
+    saved_lockdead_delay=$lockdead_delay
+    hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 0 } })' >/dev/null 2>&1 || saved_lockdead_delay=""
+  fi
+fi
+
 # Spawn from Hyprland so the shell inherits the canonical session environment,
 # not transient variables from a terminal, SSH connection, or development tool.
 hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")' >/dev/null
@@ -187,9 +244,12 @@ fi
 # re-acquire the lock and let the user authenticate out of it. This comes
 # first and depends on nothing else: a user stranded behind the failsafe must
 # not wait on the notification plugin, which may be slow or absent.
-if (( relock )) && ! relock_session; then
-  echo "Omarchy shell restarted, but the session lock was not re-secured." >&2
-  exit 1
+if (( relock )); then
+  if ! relock_session; then
+    echo "Omarchy shell restarted, but the session lock was not re-secured." >&2
+    exit 1
+  fi
+  restore_lockdead_delay
 fi
 
 # Core IPC answers before the notification plugin has registered its bus
@@ -209,7 +269,7 @@ if (( notifications_were_running )); then
   fi
 fi
 
-# Invitation toasts (like Voxtype/fingerprint setup) die with the old
+# Invitation toasts (like fingerprint setup) die with the old
 # shell, and their notify-send waiters hang forever: the dying server
 # never emits NotificationClosed. A still-running omarchy-*-invitation
 # unit is therefore an unanswered invitation — re-run it so its toast

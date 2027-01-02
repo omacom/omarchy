@@ -40,10 +40,13 @@ assert_path_present() {
 }
 
 tmpdir=$(mktemp -d)
-trap 'rm -rf "$tmpdir"' EXIT
+trap 'chmod -R u+rwx "$tmpdir" 2>/dev/null || true; rm -rf "$tmpdir"' EXIT
 
 home="$tmpdir/home"
-mkdir -p "$tmpdir/active/bin" "$tmpdir/unrelated/bin"
+mkdir -p "$tmpdir/active/bin" "$tmpdir/active/default/bash" "$tmpdir/active/default/hypr" "$tmpdir/unrelated/bin"
+: >"$tmpdir/active/default/bash/env-bootstrap"
+: >"$tmpdir/active/default/hypr/bootstrap.lua"
+: >"$tmpdir/active/default/hypr/omarchy.lua"
 
 # Test against a copy so the test controls /etc/omarchy.conf and /opt/rocm without mutating
 # or reading the host's, since every AMD install has /opt/rocm/bin.
@@ -57,10 +60,9 @@ default_path=${default_result[1]}
 [[ ${default_result[0]} == /usr/share/omarchy ]] || fail "env-bootstrap resolves default OMARCHY_PATH" "actual: ${default_result[0]}"
 pass "env-bootstrap resolves default OMARCHY_PATH"
 assert_path_present "$default_path" "$tmpdir/unrelated/bin" "env-bootstrap preserves PATH entries in default mode"
-[[ :$default_path: == *":$tmpdir/unrelated/bin:$home/.local/share/mise/shims:/usr/bin:"* ]] ||
-  fail "env-bootstrap puts mise shims just ahead of system binaries" "actual PATH: $default_path"
-pass "env-bootstrap puts mise shims just ahead of system binaries, behind what the parent put first"
-assert_path_present "$default_path" "$home/.local/bin" "env-bootstrap appends ~/.local/bin"
+[[ :$default_path: == *":$tmpdir/unrelated/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin:"* ]] ||
+  fail "env-bootstrap puts mise shims and ~/.local/bin just ahead of system binaries" "actual PATH: $default_path"
+pass "env-bootstrap puts mise shims and ~/.local/bin just ahead of system binaries, behind what the parent put first"
 assert_path_first "$default_path" "$home/.local/state/omarchy/agent-accounts/bin" "env-bootstrap puts the account dispatchers ahead of inherited tool binaries"
 
 printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/active" >"$tmpdir/omarchy.conf"
@@ -75,7 +77,7 @@ assert_path_present "$linked_path" "$tmpdir/unrelated/bin" "env-bootstrap preser
 
 mapfile -t linked_duplicate_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/active/bin:/usr/bin:$home/.local/share/mise/shims:$home/.local/bin")
 linked_duplicate_path=${linked_duplicate_result[1]}
-[[ $linked_duplicate_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:/usr/bin:$home/.local/bin" ]] || fail "env-bootstrap does not duplicate PATH entries" "actual PATH: $linked_duplicate_path"
+[[ $linked_duplicate_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin" ]] || fail "env-bootstrap does not duplicate PATH entries" "actual PATH: $linked_duplicate_path"
 pass "env-bootstrap does not duplicate PATH entries"
 
 # An empty PATH must not produce empty entries (a bare ":" means the cwd)
@@ -89,7 +91,7 @@ if command -v zsh >/dev/null 2>&1; then
   zsh_path=${zsh_result[1]}
   assert_path_first "$zsh_path" "$home/.local/state/omarchy/agent-accounts/bin" "env-bootstrap works when sourced by zsh"
   assert_path_present "$zsh_path" "$tmpdir/unrelated/bin" "env-bootstrap zsh mode preserves unrelated PATH entries"
-  [[ :$zsh_path: == *":$home/.local/share/mise/shims:/usr/bin:"* ]] || fail "env-bootstrap puts mise shims ahead of system binaries under zsh" "actual PATH: $zsh_path"
+  [[ :$zsh_path: == *":$home/.local/share/mise/shims:$home/.local/bin:/usr/bin:"* ]] || fail "env-bootstrap puts mise shims and ~/.local/bin ahead of system binaries under zsh" "actual PATH: $zsh_path"
 fi
 
 mapfile -t repeated_result < <(run_bootstrap bash "$bootstrap" "$home" "$linked_duplicate_path")
@@ -107,14 +109,14 @@ pass "env-bootstrap drops mise's old command wrappers"
 # dispatcher directory when it was already present. Move the existing entry rather than skip it.
 inherited_path="$tmpdir/managed/bin:$home/.local/state/omarchy/agent-accounts/bin:/usr/bin"
 mapfile -t reordered_result < <(run_bootstrap bash "$bootstrap" "$home" "$inherited_path")
-[[ ${reordered_result[1]} == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$tmpdir/managed/bin:$home/.local/share/mise/shims:/usr/bin:$home/.local/bin" ]] ||
+[[ ${reordered_result[1]} == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$tmpdir/managed/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin" ]] ||
   fail "bootstrap moves existing dispatchers ahead of inherited managed tool paths without duplication" "${reordered_result[1]}"
 pass "bootstrap moves existing dispatchers ahead of inherited managed tool paths without duplication"
 
-# Once ROCm is installed, its commands' directory is appended ahead of ~/.local/bin, once,
+# Once ROCm is installed, its commands' directory is appended, once,
 # with ROCM_PATH set as rocm-core's login-shell profile script sets it.
 mkdir -p "$tmpdir/rocm/bin"
-rocm_expected="$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:/usr/bin:$tmpdir/rocm/bin:$home/.local/bin"
+rocm_expected="$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin:$tmpdir/rocm/bin"
 mapfile -t rocm_result < <(run_bootstrap bash "$bootstrap" "$home" "/usr/bin")
 [[ ${rocm_result[1]} == "$rocm_expected" ]] || fail "env-bootstrap appends /opt/rocm/bin when ROCm is installed" "actual PATH: ${rocm_result[1]}"
 pass "env-bootstrap appends /opt/rocm/bin when ROCm is installed"
@@ -125,6 +127,109 @@ rocm_path=$(HOME="$home" PATH=/usr/bin bash -c '. "$1"; printf "%s" "$ROCM_PATH"
 [[ $rocm_path == "$tmpdir/rocm" ]] || fail "env-bootstrap sets ROCM_PATH when ROCm is installed" "actual: $rocm_path"
 pass "env-bootstrap sets ROCM_PATH when ROCm is installed"
 rm -rf "$tmpdir/rocm"
+
+# A dev-linked checkout that is missing, incomplete, or inside another user's
+# 0700 home directory must fall back to /usr/share/omarchy rather than breaking
+# login, and must drop any inherited stale checkout bin from PATH.
+printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/missing" >"$tmpdir/omarchy.conf"
+mapfile -t missing_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/missing/bin:/usr/bin")
+[[ ${missing_result[0]} == /usr/share/omarchy ]] ||
+  fail "env-bootstrap falls back to /usr/share/omarchy when linked checkout is missing" "actual: ${missing_result[0]}"
+[[ :${missing_result[1]}: != *":$tmpdir/missing/bin:"* ]] ||
+  fail "env-bootstrap strips an inherited missing checkout bin from PATH" "actual PATH: ${missing_result[1]}"
+mapfile -t missing_sh_result < <(run_bootstrap /bin/sh "$bootstrap" "$home" "$tmpdir/missing/bin:/usr/bin")
+[[ ${missing_sh_result[0]} == /usr/share/omarchy && :${missing_sh_result[1]}: != *":$tmpdir/missing/bin:"* ]] ||
+  fail "env-bootstrap falls back and strips stale PATH under /bin/sh" "actual: ${missing_sh_result[*]}"
+if "$ROOT/bin/omarchy-cmd-present" dash; then
+  mapfile -t missing_dash_result < <(run_bootstrap dash "$bootstrap" "$home" "$tmpdir/missing/bin:/usr/bin")
+  [[ ${missing_dash_result[0]} == /usr/share/omarchy && :${missing_dash_result[1]}: != *":$tmpdir/missing/bin:"* ]] ||
+    fail "env-bootstrap falls back and strips stale PATH under dash" "actual: ${missing_dash_result[*]}"
+fi
+pass "env-bootstrap falls back to /usr/share/omarchy and strips stale PATH when linked checkout is missing"
+
+# Partial checkout missing default/hypr/bootstrap.lua must also fall back.
+mkdir -p "$tmpdir/partial/bin" "$tmpdir/partial/default/bash"
+: >"$tmpdir/partial/default/bash/env-bootstrap"
+printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/partial" >"$tmpdir/omarchy.conf"
+mapfile -t partial_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/partial/bin:/usr/bin")
+[[ ${partial_result[0]} == /usr/share/omarchy && :${partial_result[1]}: != *":$tmpdir/partial/bin:"* ]] ||
+  fail "env-bootstrap falls back when default/hypr/bootstrap.lua is missing" "actual: ${partial_result[*]}"
+pass "env-bootstrap falls back when essential checkout startup files are missing"
+
+# omarchy-dev-status mirrors env-bootstrap fallback and handles unreadable conf.
+dev_status="$tmpdir/omarchy-dev-status"
+sed "s#/etc/omarchy.conf#$tmpdir/omarchy.conf#g" "$ROOT/bin/omarchy-dev-status" >"$dev_status"
+chmod +x "$dev_status"
+
+printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/partial" >"$tmpdir/omarchy.conf"
+status_partial=$(OMARCHY_PATH=/usr/share/omarchy "$dev_status")
+[[ $status_partial == *"falling back to /usr/share/omarchy"* && $status_partial != *"Reboot to settle it."* ]] ||
+  fail "omarchy-dev-status reports fallback without mismatch when checkout is incomplete" "$status_partial"
+pass "omarchy-dev-status reports fallback for inaccessible or incomplete checkouts"
+
+# Empty /etc/omarchy.conf resets any inherited checkout and strips its bin/.
+: >"$tmpdir/omarchy.conf"
+mapfile -t empty_conf_result < <(OMARCHY_PATH="$tmpdir/active" run_bootstrap bash "$bootstrap" "$home" "$tmpdir/active/bin:/usr/bin")
+status_empty=$(OMARCHY_PATH=/usr/share/omarchy "$dev_status")
+[[ ${empty_conf_result[0]} == /usr/share/omarchy && :${empty_conf_result[1]}: != *":$tmpdir/active/bin:"* ]] ||
+  fail "env-bootstrap resets inherited OMARCHY_PATH and strips stale bin when omarchy.conf is empty" "actual: ${empty_conf_result[*]}"
+[[ $status_empty == *"dev-link: inactive"* && $status_empty != *"Reboot to settle it."* ]] ||
+  fail "omarchy-dev-status treats empty omarchy.conf as inactive packaged default" "$status_empty"
+pass "empty omarchy.conf consistently falls back to /usr/share/omarchy and strips inherited bin"
+
+if (( EUID != 0 )); then
+  mkdir -p "$tmpdir/private/checkout/bin" "$tmpdir/private/checkout/default/bash" "$tmpdir/private/checkout/default/hypr"
+  : >"$tmpdir/private/checkout/default/bash/env-bootstrap"
+  : >"$tmpdir/private/checkout/default/hypr/bootstrap.lua"
+  : >"$tmpdir/private/checkout/default/hypr/omarchy.lua"
+  chmod 000 "$tmpdir/private"
+  printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/private/checkout" >"$tmpdir/omarchy.conf"
+  mapfile -t private_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/private/checkout/bin:/usr/bin")
+  [[ ${private_result[0]} == /usr/share/omarchy ]] ||
+    fail "env-bootstrap falls back to /usr/share/omarchy when linked checkout is unreachable" "actual: ${private_result[0]}"
+  [[ :${private_result[1]}: != *":$tmpdir/private/checkout/bin:"* ]] ||
+    fail "env-bootstrap strips an unreachable checkout bin from PATH" "actual PATH: ${private_result[1]}"
+  if "$ROOT/bin/omarchy-cmd-present" zsh; then
+    mapfile -t private_zsh_result < <(run_bootstrap zsh "$bootstrap" "$home" "$tmpdir/private/checkout/bin:/usr/bin")
+    [[ ${private_zsh_result[0]} == /usr/share/omarchy && :${private_zsh_result[1]}: != *":$tmpdir/private/checkout/bin:"* ]] ||
+      fail "env-bootstrap falls back to /usr/share/omarchy under zsh when linked checkout is unreachable" "actual: ${private_zsh_result[*]}"
+  fi
+  chmod 700 "$tmpdir/private"
+
+  # Inaccessible bin/, unreadable env-bootstrap, or unreadable bootstrap.lua must also fall back.
+  chmod 000 "$tmpdir/private/checkout/bin"
+  mapfile -t nobin_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/private/checkout/bin:/usr/bin")
+  chmod 700 "$tmpdir/private/checkout/bin"
+  [[ ${nobin_result[0]} == /usr/share/omarchy && :${nobin_result[1]}: != *":$tmpdir/private/checkout/bin:"* ]] ||
+    fail "env-bootstrap falls back when checkout bin/ is not traversable" "actual: ${nobin_result[*]}"
+
+  chmod 000 "$tmpdir/private/checkout/default/bash/env-bootstrap"
+  mapfile -t noboot_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/private/checkout/bin:/usr/bin")
+  chmod 644 "$tmpdir/private/checkout/default/bash/env-bootstrap"
+  [[ ${noboot_result[0]} == /usr/share/omarchy && :${noboot_result[1]}: != *":$tmpdir/private/checkout/bin:"* ]] ||
+    fail "env-bootstrap falls back when default/bash/env-bootstrap is unreadable" "actual: ${noboot_result[*]}"
+
+  chmod 000 "$tmpdir/private/checkout/default/hypr/bootstrap.lua"
+  mapfile -t nolua_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/private/checkout/bin:/usr/bin")
+  chmod 644 "$tmpdir/private/checkout/default/hypr/bootstrap.lua"
+  [[ ${nolua_result[0]} == /usr/share/omarchy && :${nolua_result[1]}: != *":$tmpdir/private/checkout/bin:"* ]] ||
+    fail "env-bootstrap falls back when default/hypr/bootstrap.lua is unreadable" "actual: ${nolua_result[*]}"
+
+  # Unreadable /etc/omarchy.conf must fall back cleanly and strip any inherited checkout bin from PATH.
+  chmod 000 "$tmpdir/omarchy.conf"
+  mapfile -t unconf_result < <(OMARCHY_PATH="$tmpdir/active" run_bootstrap bash "$bootstrap" "$home" "$tmpdir/active/bin:/usr/bin")
+  mapfile -t unconf_sh_result < <(OMARCHY_PATH="$tmpdir/active" run_bootstrap /bin/sh "$bootstrap" "$home" "$tmpdir/active/bin:/usr/bin")
+  status_unconf=$(OMARCHY_PATH=/usr/share/omarchy "$dev_status")
+  chmod 644 "$tmpdir/omarchy.conf"
+  [[ ${unconf_result[0]} == /usr/share/omarchy && :${unconf_result[1]}: != *":$tmpdir/active/bin:"* ]] ||
+    fail "env-bootstrap falls back and strips inherited checkout bin when /etc/omarchy.conf is unreadable" "actual: ${unconf_result[*]}"
+  [[ ${unconf_sh_result[0]} == /usr/share/omarchy && :${unconf_sh_result[1]}: != *":$tmpdir/active/bin:"* ]] ||
+    fail "env-bootstrap falls back and strips inherited checkout bin under /bin/sh when /etc/omarchy.conf is unreadable" "actual: ${unconf_sh_result[*]}"
+  [[ $status_unconf == *"not readable by this user; falling back to /usr/share/omarchy"* ]] ||
+    fail "omarchy-dev-status reports unreadable /etc/omarchy.conf without aborting" "$status_unconf"
+
+  pass "env-bootstrap and omarchy-dev-status handle unreadable checkout, startup files, and config"
+fi
 
 # Substitute only the ROCm tool. The wrapper must use the real system
 # interpreter even when a mise shim shadows python3 on PATH.
@@ -434,3 +539,15 @@ sleep 0.35
 [[ $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-beta" ]] ||
   fail "backgrounded _herdr_tab_name records the latest automatic tab name" "$(cat "$herdr_state_home/omarchy/herdr/tabs/w1:t1" 2>/dev/null)"
 pass "_herdr_tab_name runs asynchronously and serializes overlapping directory changes"
+
+HOME="$home" XDG_STATE_HOME="$herdr_state_home" HERDR_TAB_ID="w1:t1" \
+  OMARCHY_TEST_HERDR_LABEL_FILE="$herdr_label_file" PATH="$herdr_async_bin:/usr/bin" \
+  bash --norc -c '
+    set -o noclobber
+    source "$1/default/bash/fns/herdr"
+    _herdr_tab_rename project-alpha
+    [[ -o noclobber ]]
+  ' bash "$ROOT" || fail "_herdr_tab_rename preserves noclobber"
+[[ $(<"$herdr_label_file") == "project-alpha" && $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-alpha" ]] ||
+  fail "_herdr_tab_rename updates the label and existing state with noclobber enabled"
+pass "_herdr_tab_rename updates the label and existing state with noclobber enabled"

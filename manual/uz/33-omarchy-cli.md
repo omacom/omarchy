@@ -1,10 +1,10 @@
-# `omarchy` buyrug'i
+# omarchy buyrug‘i
 
-Omarchy odatda tezkor tugmalar va Omarchy menyusi (`Super + Space`) orqali boshqariladi. Ammo ular bajaradigan barcha ish terminalda terishingiz mumkin bo'lgan buyruq hamdir: `omarchy`, Omarchy'ning CLI (command-line interface)si. Bu ayniqsa skriptlar uchun, o'zingizning tezkor tugmalaringiz uchun va AI agent siz bilan birga moslashtirish yoki konfiguratsiya ustida ishlayotganda juda qulay.
+Omarchy odatda tezkor tugmalar va Omarchy menyusi (`Super + Space`) orqali boshqariladi. Ammo ular bajaradigan har bir amal terminalda yozishingiz mumkin bo‘lgan buyruq hamdir: `omarchy`, Omarchy’ning CLI (buyruq qatori interfeysi). Bu ayniqsa skriptlar uchun, o‘zingizning tezkor tugmalaringiz uchun va moslashtirish yoki konfiguratsiya ustida AI agent bilan birga ishlayotganingizda qulay.
 
-Mavjud bo'lgan barcha narsalarni terminalda `omarchy` ni ishga tushirish orqali ko'rishingiz mumkin.
+Mavjud hamma narsani terminalda `omarchy` buyrug‘ini ishga tushirib ko‘rishingiz mumkin.
 
-Bu taxminan shunday ko'rinadi:
+U taxminan shunday ko‘rinadi:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Va har bir guruhni chuqurroq o'rganishingiz mumkin:
+Va har bir guruhni yanada chuqurroq o‘rganishingiz mumkin:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Haqiqiy chiqish har bir buyruq qabul qiladigan variantlarni ham ro'yxatlaydi.
+Haqiqiy chiqish har bir buyruq qabul qiladigan parametrlarni ham sanab o‘tadi.
 
-Har bir buyruq `--help` ni ham qabul qiladi, xoh butun guruhni so'rang (`omarchy capture --help`), xoh bitta buyruqni (`omarchy capture screenshot --help`).
+Har bir buyruq `--help` ni ham qabul qiladi, xoh butun guruhni so‘rang (`omarchy capture --help`), xoh bitta buyruqni so‘rang (`omarchy capture screenshot --help`).
 
 ### Menyuni terminaldan ochish
 
-Omarchy menyusini ham skriptlash mumkin, bu o'zingizning tezkor tugmalaringiz uchun qulay. `omarchy menu` uni ildizdan ochadi va siz uni nomlab, daraxtning istalgan nuqtasiga to'g'ridan-to'g'ri o'tishingiz mumkin: `omarchy menu summon appearance.theme` to'g'ridan-to'g'ri mavzu tanlagichga o'tadi, `omarchy menu toggle system` tizim menyusini ochadi va agar u allaqachon ochilgan bo'lsa, uni yana yopadi, `omarchy menu close` esa uni yopib qo'yadi.
+Omarchy menyusini ham skript orqali boshqarish mumkin, bu o‘zingizning tezkor tugmalaringiz uchun qulay. `omarchy menu` uni ildizdan ochadi va uni nomlash orqali daraxtdagi istalgan nuqtaga to‘g‘ridan to‘g‘ri o‘tishingiz mumkin: `omarchy menu summon theme` to‘g‘ridan to‘g‘ri tema tanlagichga o‘tadi, `omarchy menu toggle system` tizim menyusini ochadi va agar u allaqachon ochiq bo‘lsa, uni yana yopadi, `omarchy menu close` esa uni yopib qo‘yadi.
 
 ### Diagnostika
 
-Diagnostikani chop etish va sudo so'rovisiz `/tmp/omarchy-debug.log` ni yozish uchun `omarchy debug --no-sudo --print` ni ishga tushiring. Batafsil ma'lumot uchun [muammolarni bartaraf etish](50-troubleshooting.md) ga qarang.
+Diagnostikani chop etish va sudo so‘rovisiz `/tmp/omarchy-debug.log` faylini yozish uchun `omarchy debug --no-sudo --print` buyrug‘ini ishga tushiring. Batafsil ma’lumot uchun [muammolarni bartaraf etish](50-troubleshooting.md) sahifasiga qarang.

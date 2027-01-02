@@ -29,7 +29,7 @@ case $action in
     fi
     exec systemctl "$action"
     ;;
-  logout) command=(uwsm stop) ;;
+  logout) command=(omarchy-system-session stop) ;;
   reboot) command=(systemctl reboot --no-wall) ;;
   firmware) command=(systemctl reboot --firmware-setup --no-wall) ;;
   shutdown) command=(systemctl poweroff --no-wall) ;;
@@ -72,19 +72,49 @@ notify_failure() {
   omarchy-notification-send -u critical "$title" "$body"
 }
 
+# Whoever else has a desktop open would lose what they haven't saved.
+confirm_others() {
+  [[ $action != "logout" && -e /etc/omarchy/people ]] || return 0
+  local others anyway
+  others=$(loginctl list-sessions --json=short | jq -r --argjson uid "$UID" \
+    '[.[] | select(.seat == "seat0" and .class == "user" and .uid != $uid) | .user] | unique | join(", ")')
+  [[ -n $others ]] || return 0
+
+  source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+  if [[ $action == "shutdown" ]]; then
+    anyway=$(omarchy-i18n system.shutdownAnyway)
+  else
+    anyway=$(omarchy-i18n system.rebootAnyway)
+  fi
+  [[ $(user_choose "$(omarchy-i18n system.othersSignedIn "$others")" "$(omarchy-i18n users.cancel)" "$anyway") == "$anyway" ]]
+}
+
+can_reboot_to_firmware() {
+  local answer
+  answer=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanRebootToFirmwareSetup 2>/dev/null)
+  [[ $answer == 's "yes"' ]]
+}
+
+run_command() {
+  "${command[@]}" && return 0
+  local status=$?
+  # Polkit can refuse power actions without a local seat. Only prompt on a terminal.
+  if [[ ${command[0]} == "systemctl" ]] && command -v sudo >/dev/null 2>&1; then
+    local sudo_command=(sudo)
+    [[ -t 0 ]] || sudo_command+=(-n)
+    "${sudo_command[@]}" "${command[@]}" && return 0
+  fi
+  return "$status"
+}
+
 exit_session() {
   # systemctl only finds out the firmware can't do it after the apps are gone.
-  if [[ $action == "firmware" ]]; then
-    local answer
-    answer=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanRebootToFirmwareSetup 2>/dev/null)
-    if [[ $answer != 's "yes"' ]]; then
-      return 1
-    fi
+  if [[ $action == "firmware" ]] && ! can_reboot_to_firmware; then
+    return 1
   fi
 
   local cover_shown=0 cover_pid="" cover_ms="" osd_pid=""
   if [[ $action != "logout" ]]; then
-    omarchy-state clear re*-required
     cover_ms=$(omarchy-shell shell showShutdownCover 2>/dev/null || true)
     if [[ $cover_ms =~ ^[0-9]+$ ]]; then
       cover_shown=1
@@ -112,7 +142,8 @@ exit_session() {
     wait "$cover_pid"
   fi
 
-  if "${command[@]}"; then
+  if run_command; then
+    [[ $action == "logout" ]] || omarchy-state clear "re*-required"
     # The unit kills the delayed OSD when this script exits, so stay until the session goes down.
     if [[ -n $osd_pid ]]; then
       wait "$osd_pid"
@@ -130,11 +161,13 @@ exit_session() {
   fi
 }
 
+cloud_headless=${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-cloud-headless
 if [[ ${2:-} == "--inhibited" ]]; then
   exit_session
 elif [[ ${2:-} == "--execute" ]]; then
-  if [[ $action == "shutdown" ]]; then
-    # Block lid handling explicitly: it ignores high-level sleep inhibitors.
+  # Lid handling ignores high-level sleep inhibitors. A headless Cloud session
+  # has no local seat, so logind denies the lid inhibitor before poweroff.
+  if [[ $action == "shutdown" && ! -f $cloud_headless ]]; then
     systemd-inhibit --what=sleep:idle:handle-lid-switch \
       --who=Omarchy --why="Shutdown in progress" --mode=block \
       "$0" "$action" --inhibited
@@ -147,10 +180,32 @@ elif [[ ${2:-} == "--execute" ]]; then
     exit "$status"
   fi
 elif [[ -z ${2:-} ]]; then
-  # Survive closing the terminal that requested the session exit.
-  systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s \
-    --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE --setenv=OMARCHY_PATH \
-    "$0" "$action" --execute
+  confirm_others || exit 1
+  service_args=()
+  # SSH doesn't inherit the local desktop's signature. Cloud publishes one
+  # too, but has no local seat, so SSH must stay attached for sudo there.
+  if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} && $action != "logout" && ! -f $cloud_headless ]]; then
+    export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$UID}
+    HYPRLAND_INSTANCE_SIGNATURE=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p')
+    export HYPRLAND_INSTANCE_SIGNATURE
+    # Return the desktop worker's result to SSH and let sudo use its terminal.
+    service_args+=(--wait)
+    [[ -t 0 ]] && service_args+=(--pty)
+  fi
+
+  # Without a desktop, stay attached for the sudo prompt and exit status.
+  if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} && $action != "logout" ]]; then
+    if [[ $action == "firmware" ]] && ! can_reboot_to_firmware; then
+      exit 1
+    fi
+    run_command || exit $?
+    omarchy-state clear "re*-required"
+  else
+    # Survive closing the terminal that requested the session exit.
+    systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s "${service_args[@]}" \
+      --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE --setenv=OMARCHY_PATH \
+      "$0" "$action" --execute
+  fi
 else
   echo "$usage" >&2
   exit 2

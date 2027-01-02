@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Amap</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M8 4h16v1h-16zM7 5h1v1h-1zM24 5h1v1h-1zM6 6h1v1h-1zM25 6h1v1h-1zM5 7h1v1h-1zM26 7h1v1h-1zM4 8h1v16h-1zM27 8h1v16h-1zM5 24h1v1h-1zM26 24h1v1h-1zM6 25h1v1h-1zM25 25h1v1h-1zM7 26h1v1h-1zM24 26h1v1h-1zM8 27h16v1h-16z"/>
+  <path fill="#0000ff" stroke="#0000ff" stroke-width=".06" d="M8 5h15v5h-15zM7 6h1v19h-1zM23 6h1v20h-1zM6 7h1v17h-1zM24 7h1v18h-1zM5 8h1v15h-1zM25 8h1v16h-1zM8 10h13v1h-13zM22 10h1v16h-1zM8 11h10v1h-10zM21 11h1v15h-1zM8 12h8v1h-8zM8 13h6v1h-6zM8 14h3v12h-3zM20 14h1v12h-1zM11 16h2v10h-2zM19 16h1v10h-1zM13 17h2v9h-2zM18 18h1v8h-1zM15 19h1v7h-1zM16 21h2v5h-2z"/>
+  <path fill="#000080" stroke="#000080" stroke-width=".06" d="M23 5h1v1h-1zM24 6h1v1h-1zM25 7h1v1h-1zM26 8h1v16h-1zM5 23h1v1h-1zM6 24h1v1h-1zM25 24h1v1h-1zM7 25h1v1h-1zM24 25h1v1h-1zM8 26h16v1h-16z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M28 9h1v16h-1zM27 24h1v2h-1zM26 25h1v2h-1zM25 26h1v2h-1zM24 27h1v2h-1zM9 28h15v1h-15z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M21 10h1v1h-1zM18 11h3v3h-3zM16 12h2v9h-2zM14 13h2v4h-2zM11 14h3v2h-3zM18 14h2v2h-2zM13 16h1v1h-1zM18 16h1v2h-1zM15 17h1v2h-1z"/>
+</svg>
