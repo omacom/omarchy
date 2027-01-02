@@ -167,20 +167,24 @@ limine_cfg_files+=("${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine}")
 eval "$shopt_nullglob"
 for limine_cfg in "${limine_cfg_files[@]}"; do
   [[ -r $limine_cfg ]] || continue
-  while IFS= read -r cfg_line; do
+  while IFS= read -r cfg_line || [[ -n $cfg_line ]]; do
     cfg_line=${cfg_line%%#*}
     cfg_line=${cfg_line#"${cfg_line%%[![:space:]]*}"}
     cfg_line=${cfg_line%"${cfg_line##*[![:space:]]}"}
-    if [[ $cfg_line == QUIET_MODE=* ]]; then
-      cfg_val=${cfg_line#QUIET_MODE=}
-      cfg_val=${cfg_val//\"/}
-      cfg_val=${cfg_val//\'/}
-      cfg_val=${cfg_val#"${cfg_val%%[![:space:]]*}"}
-      cfg_val=${cfg_val%"${cfg_val##*[![:space:]]}"}
-      if [[ ${cfg_val,,} == "yes" ]]; then
-        limine_quiet=1
-      else
-        limine_quiet=0
+    if [[ $cfg_line == *=* ]]; then
+      cfg_key=${cfg_line%%=*}
+      cfg_key=${cfg_key%"${cfg_key##*[![:space:]]}"}
+      if [[ $cfg_key == "QUIET_MODE" ]]; then
+        cfg_val=${cfg_line#*=}
+        cfg_val=${cfg_val//\"/}
+        cfg_val=${cfg_val//\'/}
+        cfg_val=${cfg_val#"${cfg_val%%[![:space:]]*}"}
+        cfg_val=${cfg_val%"${cfg_val##*[![:space:]]}"}
+        if [[ ${cfg_val,,} == "yes" ]]; then
+          limine_quiet=1
+        else
+          limine_quiet=0
+        fi
       fi
     fi
   done <"$limine_cfg"
@@ -308,7 +312,7 @@ mapfile -t scan_lines < <(
       delete tx_pend_unscoped
       delete tx_pend_targets
     }
-    function close_hook(    t, any_named_fail, any_limine_fail, hook_confirmed, target_confirmed, all_other_confirmed, unconf_list, idx) {
+    function close_hook(    t, any_named_fail, any_limine_fail, hook_confirmed, target_confirmed, sync_only_confirmed, all_other_confirmed, unconf_list, idx) {
       if (!in_hook) return
       in_hook = 0
       if ((skipped || noop_confirmed) && builds == 0 && successes == 0 && limine_builds == 0 && !hook_failed && !boot_hook_failed) return
@@ -330,6 +334,16 @@ mapfile -t scan_lines < <(
         }
         if (builds == 0) hook_unscoped_fail = 1
       }
+      # Any Limine build that printed Building UKI/initramfs for <pkg> and died
+      # before mkinitcpio even started (e.g. cmdline resolution failure) failed.
+      if (limine_builds > 0) {
+        for (t in limine_req) {
+          if (limine_mk[t] < limine_req[t]) {
+            hook_failed = 1
+            h_fail[t] = 1
+          }
+        }
+      }
       # Outside QUIET_MODE=yes (or whenever at least one kernel printed Updated:),
       # every Limine build must publish before the hook closes.
       if (limine_builds > 0 && (!limine_quiet || limine_published > 0) && limine_published < limine_builds) {
@@ -345,21 +359,32 @@ mapfile -t scan_lines < <(
       }
       any_named_fail = 0
       for (t in h_fail) any_named_fail = 1
-      if (limine_summary_failed || pacman_exit_error) {
-        hook_failed = 1
-        all_other_confirmed = 1
-        for (t in h_builds) {
-          if (!(t in h_fail)) {
-            if (!(sync_confirmed || (limine_builds > 0 && limine_req[t] > 0 && limine_pub[t] >= limine_req[t]))) {
+      # Omarchy boot images synced. only confirms systemd-boot publication, not Limine.
+      sync_only_confirmed = (sync_confirmed && limine_builds == 0)
+      all_other_confirmed = 1
+      for (t in h_builds) {
+        if (!(t in h_fail)) {
+          if (limine_builds > 0) {
+            if (!(limine_req[t] > 0 && limine_pub[t] >= limine_req[t] && (!is_both_loaders || sync_confirmed))) {
               all_other_confirmed = 0
             }
+          } else if (!sync_confirmed) {
+            all_other_confirmed = 0
           }
         }
+      }
+      for (t in limine_req) {
+        if (!(t in h_fail) && !(limine_pub[t] >= limine_req[t] && (!is_both_loaders || sync_confirmed))) {
+          all_other_confirmed = 0
+        }
+      }
+      if (limine_summary_failed || pacman_exit_error) {
+        hook_failed = 1
         if (!any_named_fail || builds == 0 || (successes > 0 && !all_other_confirmed)) {
           hook_unscoped_fail = 1
         }
       }
-      hook_confirmed = (complete_confirmed || (limine_builds > 0 && limine_published == limine_builds))
+      hook_confirmed = (complete_confirmed || (limine_builds > 0 && limine_published == limine_builds && (!is_both_loaders || sync_confirmed)))
       if (hook_failed || boot_hook_failed) {
         if (hook_failed) failed = 1
         for (t in h_fail) {
@@ -369,18 +394,22 @@ mapfile -t scan_lines < <(
         # A post-mkinitcpio boot-sync failure (successes > 0) or an unnamed failure
         # cannot be scoped to one kernel, whereas a hook where mkinitcpio failed
         # for named kernel(s) and built nothing never ran omarchy-boot-sync.
-        if (hook_unscoped_fail || !any_named_fail || (boot_hook_failed && successes > 0 && !sync_confirmed)) {
+        if (hook_unscoped_fail || !any_named_fail || (boot_hook_failed && successes > 0 && !(sync_only_confirmed || (limine_builds > 0 && all_other_confirmed)))) {
           failed_targets[target_prefix "*"] = 1
           if (is_both_loaders && trial_active) failed_targets["staged:*"] = 1
         }
       }
       unconf_list = ""
-      if (!hook_unscoped_fail && (!boot_hook_failed || sync_confirmed)) {
+      if (!hook_unscoped_fail && (!boot_hook_failed || sync_only_confirmed || (limine_builds > 0 && all_other_confirmed))) {
         for (t in h_builds) {
           if (h_ok[t] >= h_builds[t] && !(t in h_fail)) {
             succeeded_targets[target_prefix t] = 1
             if (is_both_loaders) succeeded_targets["staged:" t] = 1
-            target_confirmed = (hook_confirmed || sync_confirmed || (limine_builds > 0 && limine_req[t] > 0 && limine_pub[t] >= limine_req[t]))
+            if (limine_builds > 0) {
+              target_confirmed = (complete_confirmed || (limine_req[t] > 0 && limine_pub[t] >= limine_req[t] && (!is_both_loaders || sync_confirmed)))
+            } else {
+              target_confirmed = (hook_confirmed || sync_confirmed)
+            }
             if (!target_confirmed) {
               mark_unconfirmed_scope()
               unconfirmed_targets[target_prefix t] = 1
@@ -398,7 +427,7 @@ mapfile -t scan_lines < <(
         tx_pend_kind[idx] = hook_kind
         tx_pend_staged[idx] = (target_prefix == "staged:")
         tx_pend_both[idx] = (is_both_loaders && trial_active)
-        tx_pend_unscoped[idx] = (builds == 0 || (successes > 0 && !(sync_confirmed && any_named_fail)))
+        tx_pend_unscoped[idx] = (builds == 0 || (successes > 0 && !((sync_only_confirmed || (limine_builds > 0 && all_other_confirmed)) && any_named_fail)))
         tx_pend_targets[idx] = unconf_list
       }
     }
@@ -483,6 +512,7 @@ mapfile -t scan_lines < <(
         limine_builds = 0
         limine_published = 0
         limine_pending = 0
+        limine_started_for_pending = 0
         limine_target = ""
         hook_failed = 0
         boot_hook_failed = 0
@@ -497,6 +527,7 @@ mapfile -t scan_lines < <(
         delete h_ok
         delete h_fail
         delete limine_req
+        delete limine_mk
         delete limine_pub
         next
       }
@@ -535,6 +566,7 @@ mapfile -t scan_lines < <(
       if ($0 ~ /^Building (UKI( fallback)?|(fallback )?initramfs) for /) {
         limine_builds++
         limine_pending = 1
+        limine_started_for_pending = 0
         line = $0
         sub(/^Building (UKI( fallback)?|(fallback )?initramfs) for[[:space:]]+/, "", line)
         sub(/[[:space:]]*\(.*$/, "", line)
@@ -553,6 +585,9 @@ mapfile -t scan_lines < <(
         next
       }
       if ($0 ~ /Building image from preset:/) {
+        limine_pending = 0
+        limine_started_for_pending = 0
+        limine_target = ""
         preset_pending = 1
         builds++
         cur_target = ""
@@ -571,6 +606,10 @@ mapfile -t scan_lines < <(
         if (preset_pending) {
           preset_pending = 0
           next
+        }
+        if (limine_pending && !limine_started_for_pending) {
+          limine_started_for_pending = 1
+          if (limine_target != "") limine_mk[limine_target]++
         }
         builds++
         cur_target = ""

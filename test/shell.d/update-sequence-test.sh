@@ -423,7 +423,7 @@ quiet_limine_cfg="$test_tmp/quiet-limine"
 printf 'QUIET_MODE=yes\n' >"$quiet_limine_cfg"
 quiet_limine_dropin="$test_tmp/limine-etc.d"
 mkdir -p "$quiet_limine_dropin"
-printf 'QUIET_MODE=yes\n' >"$quiet_limine_dropin/99-local.conf"
+printf 'QUIET_MODE = yes' >"$quiet_limine_dropin/99-local.conf"
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' \
   $'\033]1337;omarchy-tx-start\007(1/2) Updating linux initcpios...' \
@@ -467,6 +467,49 @@ printf '%s\n' \
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "rebuilding only linux did not clear warning after Limine summary"
+# On a quiet Limine run, if linux-lts fails before mkinitcpio starts (e.g. cmdline
+# resolution failure, so it is only in limine_req and not h_builds) while linux fails
+# in mkinitcpio, linux-lts must still be recorded and not cleared by a linux-only repair.
+printf '%s\n' \
+  "(1/1) Updating linux initcpios..." \
+  "Building UKI for linux-lts (6.12.1-lts)" \
+  "ERROR: failed to get kernel cmdline for 'linux-lts'." \
+  "Building UKI for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> ERROR: module not found" \
+  "mkinitcpio failed for kernel 6.17.1-arch1-1, skipping." \
+  "WARNING: One or more kernel installations failed." \
+  "WARNING: Boot entries may be unusable. Do not reboot before repairing them." \
+  "error: command failed to execute correctly" >"$test_tmp/analyze.log"
+OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux-lts' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "early pre-mkinitcpio Limine LTS failure went unrecorded" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+# During a quiet dual-loader trial, Hook 91 printing Omarchy boot images synced.
+# only confirms systemd-boot, not Limine; if Limine failed to copy linux-lts while
+# linux failed in mkinitcpio, an unscoped warning must remain after repairing linux.
+printf '%s\n' \
+  $'\033]1337;omarchy-tx-start\007(1/1) Checking Omarchy initramfs inputs...' \
+  "Omarchy initramfs inputs changed; rebuilding boot images..." \
+  "Building UKI for linux-lts (6.12.1-lts)" \
+  "==> Starting build: '6.12.1-lts'" \
+  "==> Initcpio image generation successful" \
+  "Building UKI for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> ERROR: module not found" \
+  "mkinitcpio failed for kernel 6.17.1-arch1-1, skipping." \
+  "==> Starting build: '6.12.1-lts'" \
+  "==> Initcpio image generation successful" \
+  "Omarchy boot images synced." \
+  "omarchy-boot-rebuild: pacman install hook failed" \
+  "omarchy-boot-sync-initcpio: pacman hook failed" \
+  $'\033]1337;omarchy-tx-caps=111\007' \
+  $'\033]1337;omarchy-stderr-start\007error: command failed to execute correctly' \
+  $'\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "quiet dual-loader Hook 91 treated systemd-boot sync as confirming Limine LTS" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # If the update is interrupted (e.g. SIGTERM or killed pacman) after UKI generation
 # and before installation or error replay finishes, preserve the existing linux
 # warning and fail closed rather than clearing it.
@@ -641,12 +684,12 @@ else
 fi
 STUB
 chmod +x "$swap_hook_dir/bin/"*
-PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook_dir" \
+OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook_dir" \
   script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
 OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "-Syu icon-cache error leaked into swap_dev_pkgs silent settings hook"
-QUIET_BUILD=1 PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook_dir" \
+QUIET_BUILD=1 OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" PATH="$swap_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$swap_hook_dir" \
   script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
 OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_HOOK_BIN_DIR="$legacy_hook_bin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] || fail "a dev swap made a completed quiet rebuild look interrupted"
