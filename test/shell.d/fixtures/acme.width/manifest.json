@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "acme.width",
+  "name": "Width probe",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": { "allowMultiple": true }
+}

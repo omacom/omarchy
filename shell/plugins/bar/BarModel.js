@@ -67,6 +67,108 @@ function slotEdge(count, index, fixedEdge, firstEdge, lastEdge) {
   return fixedEdge
 }
 
+// Measure only fixed widgets. An adaptive widget keeps its share even if it
+// shrinks to nothing, and a section hidden by notchFit still needs measuring
+// so it can come back when room opens up.
+function availableWidth(owner, slots, margin, gap) {
+  var window = owner && owner.window
+  if (!window || !(window.width > 0) || window.surfaceVertical || owner.region === "tray") return -1
+
+  var left = { fixed: 0, outer: 0, count: 0 }
+  var right = { fixed: 0, outer: 0, count: 0 }
+  var box = { fixed: 0, count: 0 }
+  var notch = window.notchSpan || 0
+  var beside = window.centerBesideRight
+  var begin = notch ? { fixed: 0, count: 0 } : left
+  var end = notch ? { fixed: 0, count: 0 } : right
+  var hasCenter = false
+  var target = null
+  for (var i = 0; i < slots.length; i++) {
+    var slot = slots[i]
+    if (!slot || slot.window !== window || !slot.host || slot.region === "tray" || slot.removalPending) continue
+    var group = right
+    if (slot.region === "left") group = left
+    if (!beside) {
+      if (slot.region === "centerBegin") group = begin
+      if (slot.region === "center") group = box
+      if (slot.region === "centerEnd") group = end
+    }
+    if (slot.host.adaptive) {
+      group.count++
+      if (slot === owner) target = group
+    } else {
+      if (!(slot.widgetWidth > 0)) continue
+      var fixedWidth = Math.ceil(slot.widgetWidth)
+      group.fixed += fixedWidth
+      if (slot.region === "left" || slot.region === "right") group.outer += fixedWidth
+    }
+    if (centerSections.indexOf(slot.region) !== -1) hasCenter = true
+  }
+  if (!target) return -1
+
+  function share(room, count) {
+    return Math.max(0, Math.floor(room / count))
+  }
+
+  var span = window.width - 2 * margin
+  if (notch) {
+    // Use the same fit order as CenterSections, before allocating any
+    // adaptive widths. A section that cannot fit even then gets no share.
+    var leftRoom = Math.round((span - notch) / 2) - 2 * gap - left.fixed
+    var rightRoom = Math.floor((span - notch) / 2) - 2 * gap - right.fixed
+    var fit = notchFit(leftRoom, rightRoom, begin.fixed, box.fixed, end.fixed)
+    if ((target === begin && !fit.begin) || (target === box && !fit.box) || (target === end && !fit.end)) return 0
+
+    var onLeft = target === left || target === begin
+    var space = onLeft ? leftRoom : rightRoom
+    var count = onLeft ? left.count : right.count
+    if (onLeft && fit.begin) {
+      space -= begin.fixed
+      count += begin.count
+    }
+    if (!onLeft && fit.box) {
+      space -= box.fixed
+      count += box.count
+    }
+    if (!onLeft && fit.end) {
+      space -= end.fixed
+      count += end.count
+    }
+    // Only an outer strip can reach across the cutout.
+    var overlap = -(onLeft ? rightRoom : leftRoom) - notch - 2 * gap
+    if (overlap > 0 && target !== left && target !== right) return 0
+    return share(space - Math.max(0, overlap), count)
+  }
+  if (!hasCenter && !beside) {
+    if ((left.fixed || left.count) && (right.fixed || right.count)) span -= gap
+    return share(span - left.fixed - right.fixed, left.count + right.count)
+  }
+
+  // Each side stops a gap short of the center sections. An unknown notch moves the whole
+  // center group beside the right section with a gap at their seam.
+  span -= 2 * gap
+  if (beside && hasCenter) right.fixed += gap
+  // Center wings grow away from each other. Only the opposite outer strip
+  // can cross the box and cover this wing's anchor.
+  var opposite = target === left ? right : left
+  var limit = span - (beside ? opposite.fixed : opposite.outer)
+  span -= box.fixed
+
+  // The centered box costs half its width on each side. Split each side
+  // equally with its peers, then give the box the tighter of its two limits.
+  if (box.count) {
+    var width = Math.min(share(span - 2 * left.fixed, box.count + 2 * left.count),
+                         share(span - 2 * right.fixed, box.count + 2 * right.count))
+    if (target === box) return width
+    span -= width * box.count
+  }
+  var room = target === left ? Math.round(span / 2) : Math.floor(span / 2)
+  // Unlike an outer strip, a widget anchored at the center can't shrink
+  // away from a neighbor that already covers its anchor.
+  if (!beside && centerSections.indexOf(owner.region) !== -1 && limit < room) return 0
+  return share(Math.min(room, limit) - target.fixed, target.count)
+}
+
 function expandPath(value, home) {
   var path = String(value || "")
   if (path === "") return ""
@@ -749,6 +851,7 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
 
 if (typeof module !== "undefined") {
   module.exports = {
+    availableWidth: availableWidth,
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,

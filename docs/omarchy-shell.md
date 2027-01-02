@@ -477,6 +477,18 @@ elsewhere). The module is an `Item` and receives `bar`, `moduleName`,
 `requestPopout(o)` / `releasePopout(o)`. To shell-quote arguments for
 `run`, use `Util.shellQuote(v)` from `qs.Commons`.
 
+Third-party bar widgets and custom QML modules can ask the built-in bar how much horizontal space they can use. Declare both properties on the widget itself, not on `bar`, and bind `implicitWidth` to the result:
+
+```qml
+readonly property bool acceptsBarAvailableWidth: true
+property real barAvailableWidth: -1
+implicitWidth: barAvailableWidth < 0 ? 24 : Math.min(240, barAvailableWidth)
+```
+
+Treat `barAvailableWidth` as an input in logical pixels. Each instance gets its own allowance, even when the same plugin appears twice or on multiple monitors. `0` means the space is used up. `-1` means there is no measurement yet, the bar is vertical, or the widget is inside the tray. Keep a fallback for bars that don't supply the property.
+
+The bar accounts for fixed widgets, margins, gaps, the centered group and display cutouts. Widgets that opt in share the remaining space without measuring each other's widths, so using less than your share doesn't expand another widget's allowance. The value holds steady during a drag and updates after the drop. The bar doesn't clip your content to fit.
+
 A module that declares `property string fixedEdge` also receives the edge of itself that stays put when it grows, set by how its section is anchored. Widgets that extend `BarWidget` from `qs.Ui` declare it already.
 
 - `"start"` (left, or top on a vertical bar): the left section and `centerEnd`, and the last widget in the center box when it holds more than one, which grows away from the middle as `centerEnd`'s do, and the whole center box where it starts at a display notch's right edge
