@@ -110,6 +110,12 @@ touch -d '2 hours ago' "$XDG_CACHE_HOME/omarchy/theme-catalog/themes.json"
 [[ $(omarchy-theme-catalog 2>/dev/null | jq length) == 1 ]] || fail "the last catalog answers when the site can't"
 pass "the last catalog answers when the site can't"
 
+# A listed theme can describe desktop components even without a supertheme badge.
+jq '.themes[0].pieces = ["bar", "desktop", "fonts"]' "$XDG_CACHE_HOME/omarchy/theme-catalog/themes.json" >"$site/catalog.json"
+touch -d '2 hours ago' "$XDG_CACHE_HOME/omarchy/theme-catalog/themes.json"
+[[ $(omarchy-theme-catalog | jq -c '.[0].pieces') == '["bar","desktop","fonts"]' ]] ||
+  fail "the theme browser receives the components listed in the catalog"
+
 run_node_test <<'JS'
 const { visible } = requireFromRoot('shell/plugins/theme-browser/ThemeBrowserModel.js')
 const themes = [

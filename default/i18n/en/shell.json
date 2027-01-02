@@ -539,6 +539,17 @@
   "themeBrowser.loading": "Loading themes…",
   "themeBrowser.newest": "Newest",
   "themeBrowser.page": "Theme page",
+  "themeBrowser.includes": "Included extras",
+  "themeBrowser.pieces.windows": "Window decorations",
+  "themeBrowser.pieces.bar": "Bar or dock",
+  "themeBrowser.pieces.desktop": "Desktop",
+  "themeBrowser.pieces.lock": "Lock screen",
+  "themeBrowser.pieces.icons": "Icons",
+  "themeBrowser.pieces.cursors": "Cursors",
+  "themeBrowser.pieces.fonts": "Fonts",
+  "themeBrowser.pieces.screensaver": "Screensaver",
+  "themeBrowser.pieces.splash": "Splash screens",
+  "themeBrowser.pieces.sound": "Startup sound",
   "themeBrowser.search": {
     "one": "Search %1 theme",
     "other": "Search %1 themes"
