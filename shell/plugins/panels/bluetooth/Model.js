@@ -164,6 +164,16 @@ function rowKey(row) {
   return row ? (row.groupKey || String(row.address || "").toLowerCase()) : ""
 }
 
+// The headset or headphones in `connected` that were `away`, the keys of the
+// paired devices not connected at the last look. One connected from the first
+// look on was there before the shell started. Speakers are left out, since they
+// also connect just for being in range, with nobody about to use them.
+function arrivedHeadset(connected, away) {
+  return connected.find(function (d) {
+    return (d.icon === "audio-headset" || d.icon === "audio-headphones") && away.indexOf(rowKey(d)) !== -1
+  }) || null
+}
+
 function cloneMap(map) {
   var next = ({})
   for (var key in map || {}) next[key] = map[key]
@@ -214,6 +224,7 @@ if (typeof module !== "undefined") {
     deviceLists: deviceLists,
     discoveryRows: discoveryRows,
     rowKey: rowKey,
+    arrivedHeadset: arrivedHeadset,
     cloneMap: cloneMap,
     pendingAction: pendingAction,
     withPendingAction: withPendingAction,

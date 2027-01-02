@@ -33,6 +33,8 @@ Panel {
   readonly property var pipewireNodes: Pipewire.nodes ? Pipewire.nodes.values : []
   property var pendingAudioOutputDevice: null
   property int pendingAudioOutputAttempts: 0
+  // Keys of the paired devices that were not connected at the last look.
+  property var awayDevices: []
 
   function deviceLabel(device) {
     return Model.deviceLabel(device)
@@ -330,6 +332,22 @@ Panel {
     if (changed) pendingActions = next
   }
 
+  // All per-monitor instances see the same devices, so the first acts for all.
+  function actsForAllMonitors() {
+    var items = bar && typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : []
+    return items.length === 0 || items[0] === root
+  }
+
+  // A headset switched on nearby or connected from a terminal takes over the
+  // sound like one connected from here. Left to WirePlumber, an output picked
+  // while the headset was last connected would keep it.
+  function syncReconnectedHeadset() {
+    var headset = Model.arrivedHeadset(connectedDevices, awayDevices)
+    awayDevices = knownDevices.map(Model.rowKey)
+    // By address alone, since a name can also match another output.
+    if (headset && actsForAllMonitors()) scheduleAudioOutputSwitch({ address: headset.address })
+  }
+
   function selectCursor(section, index, action) {
     var key = Model.rowKey(deviceAt(section, index))
     if (key !== focusedDeviceKey || section !== focusSection || index !== selectedIndex)
@@ -477,6 +495,7 @@ Panel {
 
   function refreshDeviceCursor() {
     reselectFocusedDevice()
+    syncReconnectedHeadset()
     syncPendingActions()
   }
 
