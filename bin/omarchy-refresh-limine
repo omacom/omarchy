@@ -3,29 +3,75 @@
 # omarchy:summary=Overwrite the user config for the Limine bootloader and rebuild it.
 # omarchy:requires-sudo=true
 
-set -e
+set -euo pipefail
 
 # A Mac that has yet to activate Limine can still have its tools installed.
 if [[ $(omarchy-boot-backend) != "limine" ]]; then
   echo "There is no active Limine config to reset"
 else
-  # Authorize before conditional sudo tests because sudo -v can still prompt with passwordless sudo.
-  sudo true
-
-  legacy_uki="/boot/EFI/Linux/$(cat /etc/machine-id)_linux.efi"
-
-  if sudo test -f /boot/EFI/Linux/omarchy_linux.efi && sudo test -f "$legacy_uki"; then
-    echo "Cleanup extra UKI"
-    sudo rm -f "$legacy_uki"
+  template="$OMARCHY_PATH/default/limine/limine.conf"
+  if [[ ! -r $template ]]; then
+    echo "Cannot read Limine config template at $template" >&2
+    exit 1
   fi
+
+  # Use the same ESP as limine-mkinitcpio, including its drop-ins and autodetection.
+  # shellcheck disable=SC2016
+  esp_path=$(sudo /usr/bin/bash -c '
+    source /usr/lib/limine/limine-common-functions &&
+      load_config >&2 &&
+      check_boot_partition "$ESP_PATH" &&
+      printf "%s\n" "${ESP_PATH%/}"
+  ')
+
   echo "Resetting limine config"
+  config="$esp_path/limine.conf"
+  backup=
+  # Stage both copies on the ESP so a failed write leaves the old files in place.
+  staging_dir=$(sudo mktemp -d "$esp_path/.limine-refresh.XXXXXX")
+  trap 'sudo rm -f -- "$staging_dir/limine.conf" "$staging_dir/limine.conf.bak" || true; sudo rmdir -- "$staging_dir" || true' EXIT
+  sudo cp -- "$template" "$staging_dir/limine.conf"
+  if sudo test -f "$config"; then
+    backup="$config.bak"
+    sudo cp -- "$config" "$staging_dir/limine.conf.bak"
+  fi
+  sudo sync -f -- "$staging_dir"
+  if [[ -n $backup ]]; then
+    sudo mv -fT -- "$staging_dir/limine.conf.bak" "$backup"
+    # Make the backup durable before replacing the bootable menu with the template.
+    sudo sync -f -- "$esp_path"
+  fi
+  sudo mv -fT -- "$staging_dir/limine.conf" "$config"
 
-  if sudo test -f /boot/limine.conf; then
-    sudo mv /boot/limine.conf /boot/limine.conf.bak
+  if [[ -r /etc/machine-id ]]; then
+    legacy_uki="$esp_path/EFI/Linux/$(</etc/machine-id)_linux.efi"
+    if sudo test -f "$esp_path/EFI/Linux/omarchy_linux.efi" && sudo test -f "$legacy_uki"; then
+      echo "Cleanup extra UKI"
+      sudo rm -f -- "$legacy_uki" || echo "Could not remove extra UKI at $legacy_uki" >&2
+    fi
   fi
 
-  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" /boot/limine.conf
-
-  sudo limine-update
-  sudo limine-snapper-sync
+  if sudo limine-update; then
+    snapper_status=0
+    sudo limine-snapper-sync || snapper_status=$?
+    sudo sync -f -- "$esp_path"
+    exit "$snapper_status"
+  else
+    update_status=$?
+    if [[ -n $backup ]]; then
+      if ! sudo cp -- "$backup" "$staging_dir/limine.conf" ||
+        ! sudo mv -fT -- "$staging_dir/limine.conf" "$config"; then
+        echo "Limine update failed and the previous boot menu could not be restored" >&2
+        exit "$update_status"
+      fi
+    fi
+    # A failed rebuild may have replaced UKIs named by the previous menu.
+    echo "Limine update failed, retrying to regenerate boot entries" >&2
+    if sudo limine-update; then
+      sudo sync -f -- "$esp_path" || echo "Could not flush the rebuilt Limine menu. Check the boot menu before rebooting." >&2
+    else
+      echo "Limine boot entries could not be regenerated. Check the boot menu before rebooting." >&2
+    fi
+    exit "$update_status"
+  fi
 fi
