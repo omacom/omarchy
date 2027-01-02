@@ -258,6 +258,21 @@ if [[ -f $home_dir/.local/state/omarchy/workspace-layouts/-1337.lua ]]; then
 fi
 pass "workspace layout toggle leaves a named workspace alone"
 
+# Read rather than act, the layout command still has to answer truthfully for a
+# named workspace: the modes never apply to one, so a floating default is not
+# its layout, and the tiled layout Hyprland reports is.
+printf 'o.workspace_mode({ default = "floating" })\n' >"$home_dir/.local/state/omarchy/workspace-layouts/default.lua"
+named_layout=$(HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" HYPRCTL_LOG="$log_file" \
+  HYPRCTL_WS_ID=-1337 PATH="$stub_dir:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland-workspace-layout-current")
+rm -f "$home_dir/.local/state/omarchy/workspace-layouts/default.lua"
+[[ $named_layout == "dwindle" ]] ||
+  fail "a named workspace reports the floating default though no mode reaches it" "$named_layout"
+named_layout=$(HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" HYPRCTL_LOG="$log_file" \
+  HYPRCTL_WS_ID=-1337 HYPRCTL_TILED_LAYOUT=scrolling PATH="$stub_dir:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland-workspace-layout-current")
+[[ $named_layout == "scrolling" ]] ||
+  fail "a named workspace does not report its own tiled layout" "$named_layout"
+pass "workspace layout current reports a named workspace's tiled layout"
+
 if toggle HYPRCTL_BROKEN=1 2>/dev/null; then
   fail "workspace layout toggle exits nonzero without a workspace id"
 fi
