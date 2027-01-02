@@ -31,7 +31,7 @@
   display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
 }
 #pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
-#pin > div { display: flex; justify-content: space-between; gap: 8px; }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
@@ -70,10 +70,10 @@
   white-space: pre; padding: 1.26cqw; background: var(--t-win); opacity: var(--opacity-inactive);
   backdrop-filter: var(--blur); box-shadow: var(--shadow-inactive); filter: var(--dim);
 }
-.d-win:nth-child(even) { left: var(--gap-left); }
-.d-win:nth-child(odd) { right: var(--gap-right); }
-.d-win:nth-child(-n+3) { top: var(--gap-top); }
-.d-win:nth-child(n+4) { bottom: var(--gap-bottom); }
+.d-nvim, .d-term { left: var(--gap-left); }
+.d-btop, .d-folio { right: var(--gap-right); }
+.d-nvim, .d-btop { top: var(--gap-top); }
+.d-term, .d-folio { bottom: var(--gap-bottom); }
 .d-win.active { --edge: var(--edge-active); opacity: var(--opacity-active); box-shadow: var(--shadow-active); filter: none; }
 .d-folio { background: var(--t-background); backdrop-filter: none; }
 #desk[data-layout="floating"] .d-win { width: 46cqw; height: 24cqw; }
@@ -86,6 +86,16 @@
 #desk[data-layout="scrolling"] .d-btop { left: calc(48cqw + var(--gap-left) + var(--gap)); right: auto; }
 #desk[data-layout="scrolling"] .d-term { left: calc(95cqw + var(--gap-left) + var(--gap) * 2); }
 #desk[data-layout="scrolling"] .d-folio { display: none; }
+
+/* Desktop text sits under windows and menus. Wallpaper still shows the image alone. */
+#desk .d-desktop {
+  pointer-events: none; overflow: hidden; line-height: normal;
+}
+#desk:not([data-shows="windows"], [data-shows="menu"], [data-shows="desktop"]) .d-desktop { visibility: hidden; }
+#desk:is([data-shows="windows"], [data-shows="menu"], [data-shows="desktop"]) .d-bar.obscured { visibility: hidden; }
+.d-desktop span { position: absolute; white-space: pre; }
+#shows { flex-wrap: wrap; }
+@container (width < 390px) { #shows:has([data-shows="desktop"]) button { padding-inline: 5px; font-size: 11px; } }
 
 .d-menu, .d-panel, .d-note { background: var(--fill); box-shadow: var(--lift); padding: 1cqw; }
 #desk :is(.d-menu, .d-panel, .d-note) { color: var(--text); }
@@ -467,8 +477,9 @@
   }
 
   // A color as theme.toml writes it: a name from the palette, #rrggbb(aa), rgb() or rgba().
+  const colorHex = (view, value) => String(view.palette[value] ?? value).match(/^(?:#|rgba?\()([0-9a-f]{6}(?:[0-9a-f]{2})?)\)?$/i)?.[1];
   function cssColor(view, value, alpha = 1) {
-    const hex = String(view.palette[value] ?? value).match(/^(?:#|rgba?\()([0-9a-f]{6}(?:[0-9a-f]{2})?)\)?$/i)?.[1];
+    const hex = colorHex(view, value);
     return hex ? `color-mix(in srgb, #${hex} ${alpha * 100}%, transparent)` : 'transparent';
   }
 
@@ -554,6 +565,163 @@
     paintLook(view);
   }
 
+  // The same Sunday evening as the sample bar, in the theme's Qt format.
+  function widgetText({ id, format }) {
+    if (id === 'playing') return 'Evening Light\nThe Sunsets';
+    if (!format || typeof format !== 'string') format = id === 'date' ? 'MMMM d' : 'HH:mm';
+    const twelve = /a/i.test(format.replace(/'[^']*'?/g, ''));
+    const parts = {
+      d: 24, dd: 24, ddd: 'Sun', dddd: 'Sunday', M: 12, MM: 12, MMM: 'Dec', MMMM: 'December', yy: '23', yyyy: '2023',
+      H: 21, HH: 21, h: twelve ? 9 : 21, hh: twelve ? '09' : 21, m: 14, mm: 14, s: 0, ss: '00', A: 'PM', AP: 'PM', a: 'pm', ap: 'pm',
+    };
+    return format.replace(/'(?:[^']|'')*'|d{1,4}|M{1,4}|yyyy|yy|H{1,2}|h{1,2}|m{1,2}|s{1,2}|AP?|ap?/g,
+      part => part === "''" ? "'" : parts[part] ?? part.slice(1, -1).replaceAll("''", "'"));
+  }
+
+  // The wallpaper strip already has a center crop of the image on the desktop.
+  // Only widgets with more than one color need a sample of what's behind them.
+  async function widgetShades(image) {
+    await image.decode();
+    const ctx = new OffscreenCanvas(32, 18).getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, 32, 18);
+    return ctx.getImageData(0, 0, 32, 18);
+  }
+
+  // Like Util.standout, compare each color against just this widget's patch of wallpaper.
+  function widgetColor(colors, { data, width, height }, box, area) {
+    const linear = n => n <= 10 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4;
+    const light = (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    const left = Math.max(0, Math.floor((box.left - area.left) / area.width * width));
+    const top = Math.max(0, Math.floor((box.top - area.top) / area.height * height));
+    const right = Math.min(width, Math.ceil((box.right - area.left) / area.width * width));
+    const bottom = Math.min(height, Math.ceil((box.bottom - area.top) / area.height * height));
+    if (right <= left || bottom <= top) return colors[0];
+    let sum = 0;
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+      const i = (y * width + x) * 4;
+      sum += light(data[i], data[i + 1], data[i + 2]);
+    }
+    const behind = sum / ((bottom - top) * (right - left)) + 0.05;
+    const contrast = hex => {
+      const [r, g, b, a = 255] = hex.match(/../g).map(channel => parseInt(channel, 16));
+      const ink = (light(r, g, b) + 0.05) * (a / 255) + behind * (1 - a / 255);
+      return Math.max(ink, behind) / Math.min(ink, behind);
+    };
+    return colors.reduce((best, next) => contrast(next) > contrast(best) ? next : best);
+  }
+
+  const desktop = document.createElement('div');
+  desktop.className = 'd-desktop';
+  $('desk').querySelector('.d-bar').after(desktop);
+  const widgetFaces = new Map();
+  let widgetKey = '';
+  let widgetFontId = 0;
+
+  let widgetInks = [];
+  function renderDesktop(view) {
+    const { desktop: spec, shell, bar } = view.settings;
+    const widgets = Array.isArray(spec?.widgets) && spec.widgets.length <= 64 ? spec.widgets : [];
+    const { font = {}, spacing = {}, bar: style = {} } = shell || {};
+    const fonts = findTheme(activeItem).widgetFonts[shownMode] || {};
+    const wall = widgets.length && $('theme-stage').querySelector('.wall.on');
+    const thumb = wall && !/\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(wall.dataset.name) && wall.querySelector('img');
+    const key = widgets.length ? JSON.stringify([widgets, font, spacing, bar?.position, style, fonts, view.palette, thumb?.src]) : '';
+    if (widgetKey === key) return;
+    widgetKey = key;
+    desktop.replaceChildren();
+    widgetInks = [];
+    const used = new Set(Object.values(fonts));
+    for (const [url, face] of widgetFaces) {
+      if (used.has(url)) continue;
+      document.fonts.delete(face);
+      widgetFaces.delete(url);
+    }
+
+    // Measure the bar, widget offsets and text on the same 1920 × 1080 desktop.
+    const unit = pixels => `${pixels / 19.2}cqw`;
+    const fontScale = (Number(font.base_size) || 12) / 12;
+    const side = ['left', 'right', 'bottom'].includes(bar?.position) ? bar.position : 'top';
+    const vertical = side === 'left' || side === 'right';
+    const custom = vertical ? style.size_vertical : style.size_horizontal;
+    const size = Number.isFinite(custom) && custom > 0 ? custom : vertical ? 28 : 26;
+    const thickness = Math.max(1, Math.round(size * (style.scale_with_font === false ? 1 : fontScale)));
+    desktop.style.inset = '0';
+    desktop.style[side] = `var(--bar-${side}, ${unit(thickness)})`;
+
+    const scale = (Number(spacing.scale) || 1) * (spacing.scale_with_font === false ? 1 : fontScale);
+    const px = value => unit(Math.round(value * scale));
+    const family = typeof font.family === 'string' && /^[\p{L}\d][\p{L}\d ._+-]{0,99}$/u.test(font.family) ? `"${font.family}", var(--font)` : 'var(--font)';
+    desktop.style.fontFamily = family;
+    let shades;
+    widgets.forEach((entry, i) => {
+      const widget = typeof entry === 'string' ? { id: entry } : entry;
+      if (!['clock', 'date', 'playing'].includes(widget?.id)) return;
+      const el = document.createElement('span');
+      el.textContent = widgetText(widget);
+      const at = String(widget.position || 'center');
+      const x = at.endsWith('left') ? 0 : at.endsWith('right') ? 1 : 0.5;
+      const y = at.startsWith('top') ? 0 : at.startsWith('bottom') ? 1 : 0.5;
+      const position = (edge, index) => `calc(${edge * 100}% + ${px((Number(widget.offset?.[index]) || 0) * (edge === 1 ? -1 : 1))})`;
+      el.style.left = position(x, 0);
+      el.style.top = position(y, 1);
+      el.style.translate = `${-x * 100}% ${-y * 100}%`;
+      el.style.textAlign = x === 0 ? 'left' : x === 1 ? 'right' : 'center';
+      el.style.fontSize = px(widget.size >= 8 && widget.size <= 800 ? widget.size : widget.id === 'clock' ? 96 : 24);
+      const src = fonts[i];
+      if (src) {
+        if (!widgetFaces.has(src)) {
+          const face = new FontFace(`DesktopWidget${++widgetFontId}`, `url("${src}")`);
+          document.fonts.add(face);
+          widgetFaces.set(src, face);
+          face.load().catch(() => {});
+        }
+        el.style.fontFamily = `${widgetFaces.get(src).family}, ${family}`;
+      }
+      desktop.append(el);
+
+      const inks = [widget.color].flat().slice(0, 8).filter(ink => typeof ink === 'string');
+      if (!inks.length) return;
+      let sample;
+      const paint = () => {
+        const colors = inks.map(ink => colorHex(view, $('desk').style.getPropertyValue('--t-' + ink) || ink)).filter(Boolean);
+        if (colors.length) el.style.color = '#' + (sample && colors.length > 1
+          ? widgetColor(colors, sample, el.getBoundingClientRect(), $('desk').getBoundingClientRect()) : colors[0]);
+      };
+      widgetInks.push(paint);
+      paint();
+      if (thumb && inks.length > 1) {
+        shades ??= widgetShades(thumb).catch(() => null);
+        Promise.all([shades, document.fonts.ready]).then(([loaded]) => {
+          if (!loaded || !el.isConnected) return;
+          sample = loaded;
+          paint();
+        });
+      }
+    });
+
+    // Studio's sample bar can be on a different edge. Keep the widget where the
+    // theme places it and leave out the sample bar only if the two would overlap.
+    const sampleBar = $('desk').querySelector('.d-bar');
+    document.fonts.ready.then(() => {
+      if (widgetKey !== key) return;
+      const bar = sampleBar.getBoundingClientRect();
+      sampleBar.classList.toggle('obscured', [...desktop.children].some(el => {
+        const box = el.getBoundingClientRect();
+        return box.top < bar.bottom && box.bottom > bar.top && box.left < bar.right && box.right > bar.left;
+      }));
+    });
+
+    const button = $('shows').querySelector('[data-shows="desktop"]');
+    if (!desktop.childElementCount) {
+      button?.remove();
+      if ($('desk').dataset.shows === 'desktop') show('wallpaper');
+    } else if (!button) {
+      $('shows').querySelector('[data-shows="wallpaper"]').insertAdjacentHTML('beforebegin',
+        '<button data-shows="desktop" title="Preview desktop widgets">Desktop</button>');
+    }
+  }
+
   const wallpaperUrl = (image, picked, thumb) =>
     `/wallpaper?${new URLSearchParams({ theme: activeItem, name: image.name, v: image.v, ...(picked && { picked: 1 }), ...(thumb && { thumb: 1 }) })}`;
   const baseName = name => name.replace(/^.*\//, '').replace(/^\d+-/, '');
@@ -626,7 +794,8 @@
     ['Panels and notifications', (_theme, has) => has('shell.popups') || has('shell.notifications'), 'a look of its own for panels, notifications and tooltips'],
     ['Lock screen', (_theme, has) => has('shell.lock') || has('shell.polkit'), 'a look of its own for the lock screen and password prompt'],
     ['Bar', (_theme, has) => has('bar'), 'a bar arranged to suit it'],
-    ['Desktop icons', (_theme, has) => has('desktop'), 'icons on the desktop'],
+    ['Desktop icons', (_theme, has) => has('desktop.icons') || has('desktop.list') || has('desktop.side'), 'icons on the desktop'],
+    ['Desktop widgets', (_theme, has) => has('desktop.widgets')?.length, 'a desktop clock, date and a widget showing the playing track and artist'],
     ['Cursors', (theme, has) => theme.cursors || has('cursors'), 'a mouse cursor set'],
     ['Logo in About', (_theme, has) => has('branding.about'), 'a logo for About'],
     ['Screensaver', (_theme, has) => has('branding.screensaver'), 'a logo for the screensaver'],
@@ -695,6 +864,7 @@
       renderLooks(theme, view);
       renderElements(theme, view);
       renderWallpapers(view);
+      renderDesktop(view);
       renderProblems();
     }
     updateDeck();
@@ -753,6 +923,8 @@
   $('swatches').addEventListener('input', e => {
     const { color } = e.target.dataset;
     $('desk').style.setProperty(`--t-${color}`, e.target.value);
+    widgetKey = null; // An unsuccessful edit restores the saved colors on the next update.
+    for (const paint of widgetInks) paint();
     e.target.nextElementSibling.style.background = e.target.value;
   });
   $('swatches').addEventListener('change', e => change('set', { key: `colors.${e.target.dataset.color}`, value: e.target.value }));
