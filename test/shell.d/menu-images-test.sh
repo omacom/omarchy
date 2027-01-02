@@ -253,6 +253,21 @@ output=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
 [[ -z $output ]] || fail "cancelled image menu prints nothing" "got: $output"
 pass "cancelled image menu exits 1 with no output"
 
+# A literal asterisk in the image name must not match its cached thumbnail's path.
+glob_images="$tmp/glob-images"
+glob_cache_home="$glob_images/cache"
+mkdir -p "$glob_cache_home"
+printf 'image-asterisk' >"$glob_images/*.jpg"
+glob_cache_key=$(printf '%s' "$glob_images" | md5sum | cut -d ' ' -f 1)
+glob_rows="$glob_cache_home/omarchy/image-selector/$glob_cache_key.rows"
+PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$glob_cache_home" \
+  "$ROOT/bin/omarchy-menu-images" --cache-only "$glob_images"
+rm "$glob_rows"
+PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$glob_cache_home" \
+  "$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$glob_images" >/dev/null
+[[ -s $glob_rows ]] || fail "image menu caches generated thumbnail rows for a globbing filename"
+pass "image menu caches generated thumbnail rows for a globbing filename"
+
 # Block converters behind a gate: printing lazy rows must neither await them
 # nor start one process per image. Repeated refreshes share one worker pool.
 lazy_images="$tmp/lazy-images"
