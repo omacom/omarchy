@@ -234,6 +234,20 @@ grep -Fq 'Super \\"100%%\\" \\$Game.sfc' "$retro_desktop" ||
   fail "retro install escapes quotes, percent, and dollar signs in Exec" "$(cat "$retro_desktop")"
 pass "retro install canonicalizes and escapes Exec paths"
 
+# Region tags disappear from the title, but the launchers must keep both ROMs.
+for region in USA Europe; do
+  rom="$rom_dir/Orbit ($region).sfc"
+  touch "$rom"
+  HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-games-retro-install" "$rom_dir/core.so" "$rom" >/dev/null
+done
+europe_desktop=$(grep -Fl 'Orbit (Europe).sfc' "$apps_dir"/*.desktop) || fail "the second region gets its own launcher"
+touch "$rom_dir/other.so"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-games-retro-install" "$rom_dir/other.so" "$rom_dir/Orbit (Europe).sfc" >/dev/null
+grep -Fq 'Orbit (USA).sfc' "$apps_dir/orbit.desktop" || fail "the first region keeps its launcher"
+[[ $(grep -Fl 'Orbit (Europe).sfc' "$apps_dir"/*.desktop) == "$europe_desktop" ]] || fail "reinstalling the second region reuses its launcher"
+grep -Fq "$rom_dir/other.so" "$europe_desktop" || fail "reinstalling updates the core in the existing launcher"
+pass "retro install keeps distinct launchers for ROMs with the same title"
+
 # Protocol handlers reject path traversal and encode query parameters.
 cat >"$tmp_dir/bin/omarchy-launch-webapp" <<'STUB'
 #!/bin/bash

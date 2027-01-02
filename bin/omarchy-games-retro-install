@@ -77,14 +77,31 @@ game_name=$(printf '%s' "${game_path##*/}" | sed 's/\.[^.]*$//; s/[[:space:]]*([
 [[ -n $game_name ]] || game_name="${game_path##*/}"
 desktop_name="$game_name"
 desktop_id=$(printf '%s' "$desktop_name" | tr '[:upper:]' '[:lower:]' | tr -cs '[:alnum:]' '-' | sed 's/^-//; s/-$//')
-[[ -n $desktop_id ]] || desktop_id="retroarch-$(printf '%s' "$game_path" | md5sum | cut -c1-12)"
 desktop_dir="$HOME/.local/share/applications"
-desktop_file="$desktop_dir/$desktop_id.desktop"
 mkdir -p "$desktop_dir"
 
 name_field=$(desktop_string_escape "$desktop_name")
 comment_field=$(desktop_string_escape "Play $game_name with RetroArch")
-exec_field=$(desktop_string_escape "retroarch -L $(desktop_exec_arg "$core_path") $(desktop_exec_arg "$game_path")")
+game_arg=$(desktop_string_escape "$(desktop_exec_arg "$game_path")")
+exec_field="retroarch -L $(desktop_string_escape "$(desktop_exec_arg "$core_path")") $game_arg"
+
+# A reinstall can change the core, but must not replace a different ROM or app.
+can_install() {
+  [[ ! -L $1 ]] || return 1
+  [[ ! -e $1 ]] || [[ -f $1 && $(grep -m1 '^Exec=' "$1") == "Exec=retroarch -L "*" $game_arg" ]]
+}
+
+# Region tags and punctuation can give two ROMs the same desktop ID. Keep
+# the path-based ID on reinstall even if the original launcher is gone.
+desktop_file="$desktop_dir/$desktop_id.desktop"
+fallback="$desktop_dir/retroarch-$(printf '%s' "$game_path" | md5sum | cut -c1-12).desktop"
+if [[ -z $desktop_id || -e $fallback ]] || ! can_install "$desktop_file"; then
+  desktop_file=$fallback
+  if ! can_install "$desktop_file"; then
+    echo "Launcher already exists: $desktop_file" >&2
+    exit 1
+  fi
+fi
 
 cat >"$desktop_file" <<EOF
 [Desktop Entry]
