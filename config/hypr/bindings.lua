@@ -24,5 +24,5 @@
 -- hl.unbind("SUPER + SHIFT + B")
 
 -- Logitech MX Keys examples:
--- o.bind("SUPER + H", nil, "voxtype record toggle")
+-- o.bind("SUPER + H", nil, "omarchy dictation toggle")
 -- o.bind("SUPER + PERIOD", nil, { panel = "omarchy.emojis" })

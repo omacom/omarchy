@@ -1,40 +1,40 @@
 # Sneltoetsen
 
-Dit is het overzicht van elke sneltoets die Omarchy instelt. Je hoeft het niet uit je hoofd te leren: `Super + K` toont alle belangrijke sneltoetsen op het scherm (`Super + Alt + K` voor de Tmux-sneltoetsen en `Super + Ctrl + K` voor de Herdr-sneltoetsen). Als je net begint, lees dan eerst [vensters en werkruimten](08-navigation.md).
+Dit is de referentie voor elke sneltoets die Omarchy instelt. Je hoeft hem niet uit je hoofd te leren: `Super + K` toont alle belangrijke sneltoetsen op het scherm (`Super + Alt + K` voor die van Tmux en `Super + Ctrl + K` voor die van Herdr). Als je net begint, lees dan eerst [vensters & werkruimten](08-navigation.md).
 
 Super is de Windows-toets op een pc-toetsenbord en Command op een Mac-toetsenbord.
 
 ## Hoe sneltoetsen zijn ingedeeld
 
-Elke sneltoets ligt op een vlak, bepaald door de modificatietoetsen, en elk vlak heeft één taak. Daardoor blijven de sneltoetsen duidelijk van elkaar gescheiden, en kun je meestal raden waar iets zit.
+Elke sneltoets zit op een vlak, bepaald door de modificatietoetsen ervan, en elk vlak heeft één taak. Daardoor blijven de sneltoetsen niet door elkaar lopen, en kun je meestal raden waar iets thuishoort.
 
-| Vlak | Wat daar zit | Voorbeelden |
+| Vlak | Wat daar thuishoort | Voorbeelden |
 | --- | --- | --- |
 | `Super + key` | Het systeem: vensters, werkruimten, indelingen en kernmenu's | `Super + Space` Omarchy-menu, `Super + W` venster sluiten, `Super + F` volledig scherm |
 | `Super + Shift + key` | Apps | `Super + Shift + B` browser, `Super + Shift + E` e-mail, `Super + Shift + N` editor |
 | `Super + Ctrl + key` | Panelen en systeemmenu's | `Super + Ctrl + A` audio, `Super + Ctrl + N` netwerk, `Super + Ctrl + C` vastlegmenu |
-| `Super + Ctrl + Alt + key` | Snelle acties en mededelingen | `Super + Ctrl + Alt + T` tijd tonen, `Super + Ctrl + Alt + B` batterij, `Super + Ctrl + Alt + C` schermafbeelding |
+| `Super + Ctrl + Alt + key` | Snelle acties en meldingen | `Super + Ctrl + Alt + T` tijd weergeven, `Super + Ctrl + Alt + B` batterij, `Super + Ctrl + Alt + C` schermafbeelding |
 
 `Alt` toevoegen aan een sneltoets geeft je een variant van hetzelfde, nooit iets dat er niets mee te maken heeft:
 
 - `Super + Shift + B` opent de browser; `Super + Shift + Alt + B` opent een privévenster
-- `Super + Shift + E` opent e-mail; `Super + Shift + Alt + E` begint een nieuwe e-mail
+- `Super + Shift + E` opent e-mail; `Super + Shift + Alt + E` begint een nieuwe
 - `Super + F` gaat naar volledig scherm; `Super + Alt + F` gaat naar volledige breedte
 - `Super + Ctrl + C` opent het vastlegmenu; `Super + Ctrl + Alt + C` slaat het menu over en maakt een schermafbeelding
 
-Bij het toevoegen van een sneltoets:
+Wanneer je een sneltoets toevoegt:
 
-1. Kies het vlak op basis van wat de sneltoets doet, kies dan de toets.
+1. Kies het vlak op basis van wat hij doet, en kies daarna de toets.
 2. Verplaats geen bestaande sneltoets om ruimte te maken. Zoek een vrije toets op het juiste vlak.
 3. Gebruik `Alt` alleen voor een variant van de sneltoets zonder `Alt`.
 
 Een paar sneltoetsen breken deze regels omdat ze handig zijn. `Shift` met een pijl of `Tab` verplaatst of keert om in plaats van een app te openen, en `Print`, de mediatoetsen, `Alt + Tab` en `Ctrl + Alt + Del` werken zoals ze overal elders werken. Het zijn uitzonderingen, geen patronen om te kopiëren.
 
-Als een standaardinstelling je niet bevalt (stel dat je `Super + Shift + S` wilt voor schermafbeeldingen, zoals op Windows), koppel die dan opnieuw onder _Setup > Keyboard > Keybindings_ in het Omarchy-menu.
+Als een standaardinstelling je niet bevalt (stel dat je `Super + Shift + S` wilt voor schermafbeeldingen, zoals op Windows), wijs hem dan opnieuw toe onder _Setup > Keyboard > Keybindings_ in het Omarchy-menu.
 
 ## Navigeren
 
-Zie [vensters en werkruimten](08-navigation.md) voor een rondleiding door deze sneltoetsen.
+Zie [vensters & werkruimten](08-navigation.md) voor een rondleiding door deze sneltoetsen.
 
 ### Menu's en hulp
 
@@ -42,12 +42,12 @@ Zie [vensters en werkruimten](08-navigation.md) voor een rondleiding door deze s
 | --- | --- |
 | `Super + Space` | Omarchy-menu (apps en al het andere) |
 | `Super + Alt + Space` | Apps-raster |
-| `Super + D` | Dialoog met agent starten of stoppen (zeg "stop" om te beëindigen) |
+| `Super + D` | Begin of stop met praten met Omi (zeg "stop" om te eindigen) |
 | `Super + Escape` | Systeemmenu (slaapstand, herstarten, enz.) |
 | `Super + Ctrl + L` | Computer vergrendelen |
-| `Super + K` | Alle sneltoetsen tonen |
-| `Super + Alt + K` | Tmux-sneltoetsen tonen |
-| `Super + Ctrl + K` | Herdr-sneltoetsen tonen |
+| `Super + K` | Alle sneltoetsen weergeven |
+| `Super + Alt + K` | tmux-sneltoetsen weergeven |
+| `Super + Ctrl + K` | herdr-sneltoetsen weergeven |
 | `Super + I` | Invoertaal wisselen (met meer dan één indeling of invoermethode) |
 | `Super + Shift + I` | Invoertaal terugwisselen |
 
@@ -58,56 +58,56 @@ Zie [vensters en werkruimten](08-navigation.md) voor een rondleiding door deze s
 | `Super + W` or `Super + Q` | Venster sluiten |
 | `Ctrl + Alt + Del` | Alle vensters sluiten |
 | `Super + M` | Venster minimaliseren naar het dock |
-| `Super + T` | Venster wisselen tussen betegeld en zwevend |
-| `Super + J` | Vensterpositie wisselen (horizontaal/verticaal) |
-| `Super + O` | Venster laten uitspringen naar sticky'n'floating in- of uitschakelen |
-| `Super + F` | Naar volledig scherm gaan |
-| `Super + Alt + F` | Naar volledige breedte gaan |
-| `Super + Ctrl + F` | Naar volledig scherm binnen het venster gaan |
-| `Super + Arrow` | Focus verplaatsen naar het venster in de richting van de pijl, aan de rand van het scherm door naar de monitor aan die kant |
-| `Super + Shift + Arrow` | Venster wisselen met een ander in de richting van de pijl, inclusief een venster op de monitor aan die kant |
-| `Super + Left Mouse` | Venster rond slepen |
+| `Super + T` | Venster schakelen tussen tegelen/zweven |
+| `Super + J` | Vensterpositie schakelen (horizontaal/verticaal) |
+| `Super + O` | Pop-upvenster omzetten naar sticky'n'floating |
+| `Super + F` | Naar volledig scherm |
+| `Super + Alt + F` | Naar volledige breedte |
+| `Super + Ctrl + F` | Naar volledig scherm binnen het venster |
+| `Super + Arrow` | Verplaats de focus naar het venster in de richting van de pijl, en ga aan de rand van het scherm over naar de monitor aan die kant |
+| `Super + Shift + Arrow` | Wissel het venster met een ander in de richting van de pijl, inclusief een op de monitor aan die kant |
+| `Super + Left Mouse` | Venster verslepen |
 | `Super + Right Mouse` | Venstergrootte aanpassen |
-| `Alt + Tab` | Vooruit bladeren door vensters op de actieve werkruimte |
-| `Alt + Shift + Tab` | Achteruit bladeren door vensters op de actieve werkruimte |
+| `Alt + Tab` | Vooruit door de vensters op de actieve werkruimte bladeren |
+| `Alt + Shift + Tab` | Achteruit door de vensters op de actieve werkruimte bladeren |
 
 ### Indelingen
 
 | Sneltoets | Functie |
 | --- | --- |
-| `Super + L` | Bladeren door de indelingen dwindle, floating en scrolling |
-| `Super + Alt + L` | In omgekeerde volgorde bladeren door de indelingen |
+| `Super + L` | Door de indelingen dwindle, floating en scrolling bladeren |
+| `Super + Alt + L` | In omgekeerde volgorde door de indelingen bladeren |
 
 ### Werkruimten
 
 | Sneltoets | Functie |
 | --- | --- |
-| `Super + 1…9/0` | Naar een specifieke werkruimte springen (0 is 10) op de monitor met de focus |
-| `Super + Tab` | Naar de volgende werkruimte springen op de monitor met de focus |
-| `Super + Shift + Tab` | Naar de vorige werkruimte springen op de monitor met de focus |
-| `Super + Ctrl + Tab` | Naar de vroegere werkruimte springen op de monitor met de focus |
-| `Super + Shift + 1…9/0` | Venster verplaatsen naar een werkruimte op de monitor met de focus |
-| `Super + Shift + Alt + 1…9/0` | Venster verplaatsen naar een werkruimte op de monitor met de focus zonder te volgen |
-| `Super + Scroll Wheel` | Scrollen door werkruimten op de monitor met de focus |
-| `Super + S` | Volledige scratchpad in- of uitschakelen |
-| `Super + Alt + S` | Venster verplaatsen naar de volledige scratchpad |
-| `Super + U` | De agentwerkruimte tonen of verbergen, waar agents uit je weg werken |
-| `Super + the key above Tab` (grave on US layouts) | Quake-console in- of uitschakelen |
-| `Super + Shift + the key above Tab` (grave on US layouts) | Venster verplaatsen naar de Quake-console |
+| `Super + 1…9/0` | Spring naar een specifieke werkruimte (0 is 10) op de monitor met de focus |
+| `Super + Tab` | Spring naar de volgende werkruimte op de monitor met de focus |
+| `Super + Shift + Tab` | Spring naar de vorige werkruimte op de monitor met de focus |
+| `Super + Ctrl + Tab` | Spring naar de voormalige werkruimte op de monitor met de focus |
+| `Super + Shift + 1…9/0` | Verplaats het venster naar een werkruimte op de monitor met de focus |
+| `Super + Shift + Alt + 1…9/0` | Verplaats het venster naar een werkruimte op de monitor met de focus, zonder mee te gaan |
+| `Super + Scroll Wheel` | Scroll door de werkruimten op de monitor met de focus |
+| `Super + S` | Volledige scratchpad aan-/uitzetten |
+| `Super + Alt + S` | Verplaats het venster naar de volledige scratchpad |
+| `Super + U` | Toon of verberg de agent-werkruimte, waar agents uit je weg werken |
+| `Super + the key above Tab` (grave on US layouts) | Quake-console aan-/uitzetten |
+| `Super + Shift + the key above Tab` (grave on US layouts) | Verplaats het venster naar de Quake-console |
 
 Op een touchpad wisselen veegbewegingen met drie en vier vingers van werkruimte, verplaatsen ze vensters en openen ze het menu en de Quake-console; zie [toetsenbord, muis en trackpad](35-keyboard-mouse-trackpad.md) voor de gebaren.
 
-### Monitoren en zoom
+### Monitors en zoom
 
 | Sneltoets | Functie |
 | --- | --- |
-| `Super + Shift + Ctrl + Arrows` | Venster verplaatsen naar de monitor in die richting |
-| `Super + Shift + Alt + Arrows` | Werkruimte verplaatsen naar de monitor in die richting |
-| `Ctrl + Alt + Tab`| Focus vooruit bladeren door monitoren |
-| `Ctrl + Alt + Shift + Tab`| Focus achteruit bladeren door monitoren |
-| `Super + /` | Vooruit stappen door de opties voor monitorschaling |
-| `Super + Alt + /` | Achteruit stappen door de opties voor monitorschaling |
-| `Super + Ctrl + Z` | Inzoomen op het scherm (herhalen voor meer zoom) |
+| `Super + Shift + Ctrl + Arrows` | Verplaats het venster naar de monitor in die richting |
+| `Super + Shift + Alt + Arrows` | Verplaats de werkruimte naar de monitor in die richting |
+| `Ctrl + Alt + Tab`| Focus vooruit door monitors bladeren |
+| `Ctrl + Alt + Shift + Tab`| Focus achteruit door monitors bladeren |
+| `Super + /` | Stap vooruit door de opties voor monitorschaling |
+| `Super + Alt + /` | Stap achteruit door de opties voor monitorschaling |
+| `Super + Ctrl + Z` | Inzoomen op het scherm (herhaal voor meer zoom) |
 | `Super + Ctrl + Alt + Z` | Volledig uitzoomen van het scherm |
 
 ### Venstergrootte aanpassen
@@ -123,43 +123,43 @@ Op een touchpad wisselen veegbewegingen met drie en vier vingers van werkruimte,
 | `Super + Alt + Home` | Vensterbreedte opslaan |
 | `Super + Home` | Opgeslagen vensterbreedte herstellen |
 
-Voor het aanpassen van de grootte gebruik je de twee toetsen rechts van 0, wat je toetsenbord er ook op drukt: `-` en `=` op Amerikaanse toetsenborden, `+` en `´` op Deense en Zweedse, `+` en `\` op Noorse, `ß` en `´` op Duitse, `'` en `¡` op Spaanse, en `-` en `^` op Japanse (JIS). `Super + K` geeft ze weer zoals je toetsenbord ze drukt. Op JIS is `Super + ^` gelijk aan `Super + Equal`, terwijl `Super + Shift + -` (wat `=` typt) gelijk is aan `Super + Shift + Minus`. Monitorschaling en de wachtwoordbeheerder gebruiken `/`; op indelingen die `/` alleen met Shift typen, zoals de meeste Europese doen, gebruiken ze in plaats daarvan de toets links van de rechter Shift (`-` op Deense en Duitse).
+Voor het aanpassen van de grootte gebruik je de twee toetsen rechts van 0, wat je toetsenbord er ook op afdrukt: `-` en `=` op Amerikaanse toetsenborden, `+` en `´` op Deense en Zweedse, `+` en `\` op Noorse, `ß` en `´` op Duitse, `'` en `¡` op Spaanse, en `-` en `^` op Japanse (JIS). `Super + K` vermeldt ze zoals je toetsenbord ze afdrukt. Op JIS is `Super + ^` gelijk aan `Super + Equal`, terwijl `Super + Shift + -` (wat `=` typt) gelijk is aan `Super + Shift + Minus`. Monitorschaling en de wachtwoordbeheerder gebruiken `/`; op indelingen die `/` alleen met Shift typen, zoals de meeste Europese doen, gebruiken ze in plaats daarvan de toets links van de rechter Shift (`-` op Deens en Duits).
 
 ### Venstergroepen
 
 | Sneltoets | Functie |
 | --- | --- |
-| `Super + G` | Venstergroepering in- of uitschakelen |
+| `Super + G` | Venstergroepering aan-/uitzetten |
 | `Super + Alt + G` | Venster uit de groepering verplaatsen |
-| `Super + Alt + Tab` | Bladeren tussen vensters in de groepering |
-| `Super + Alt + Shift + Tab` | Achteruit bladeren tussen vensters in de groepering |
-| `Super + Alt + Scroll Wheel` | Bladeren tussen vensters in de groepering |
-| `Super + Alt + 1/2/3/4/5` | Naar een specifiek venster in de groepering springen |
-| `Super + Alt + Arrow` | Venster in de groepering verplaatsen in de richting van de pijl, inclusief een venster op de monitor aan die kant |
-| `Super + Ctrl + Left/Right` | Bewegen tussen vensters binnen een tegelgroep |
+| `Super + Alt + Tab` | Tussen vensters in de groepering bladeren |
+| `Super + Alt + Shift + Tab` | Achteruit tussen vensters in de groepering bladeren |
+| `Super + Alt + Scroll Wheel` | Tussen vensters in de groepering bladeren |
+| `Super + Alt + 1/2/3/4/5` | Spring naar een specifiek venster in de groepering |
+| `Super + Alt + Arrow` | Verplaats het venster in de groepering in de richting van de pijl, inclusief een op de monitor aan die kant |
+| `Super + Ctrl + Left/Right` | Tussen vensters binnen een tegelgroep bewegen |
 
-## Systeembesturing
+## Systeembediening
 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Audiopaneel    |
 | `Super + Ctrl + B`           | Bluetooth-paneel    |
-| `Super + Ctrl + N`           | Wi-Fi/netwerkpaneel    |
-| `Super + Ctrl + D`           | Beeldschermpaneel    |
+| `Super + Ctrl + N`           | Wifi-/netwerkpaneel    |
+| `Super + Ctrl + D`           | Weergavepaneel    |
 | `Super + Ctrl + P`           | Energiepaneel    |
-| `Super + Ctrl + X`           | Agentspaneel    |
+| `Super + Ctrl + X`           | Agents-paneel    |
 | `Super + Ctrl + Alt + D`           | Kalenderpaneel    |
 | `Super + Ctrl + Alt + E`           | Wereldklokpaneel    |
-| `Super + Ctrl + 1-9`           | Balkpaneel op positie in- of uitschakelen    |
+| `Super + Ctrl + 1-9`           | Balkpaneel op positie aan-/uitschakelen    |
 | `Super + Ctrl + S` | Deelmenu (via LocalSend) |
 | `Super + Ctrl + C` | Vastlegmenu (schermafbeelding, opname, kleurkiezer) |
-| `Super + Ctrl + O` | Schakelmenu |
+| `Super + Ctrl + O` | Menu aan-/uitzetten |
 | `Super + Ctrl + H` | Hardwaremenu |
 | `Super + Ctrl + E` | Emoji-kiezer |
 | `Super + Ctrl + .` | Media transcoderen |
 | `Super + Shift + Ctrl + A` | Je standaardagent starten |
 | `Power` key | Systeemmenu |
-| `Super + Shift + Copilot` key | Omarchy-menu |
+| `Copilot` key | Begin of stop met praten met Omi |
 
 ## Aanpassingen
 
@@ -167,15 +167,15 @@ Voor het aanpassen van de grootte gebruik je de twee toetsen rechts van 0, wat j
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | Maximale schermhelderheid |
 | `Shift + Brightness Down` | Minimale schermhelderheid |
-| `Alt + Brightness Up/Down` | Nauwkeurige helderheidsveranderingen van 1% |
-| `Alt + Volume Up/Down` | Nauwkeurige volumeveranderingen van 1% |
-| `Keyboard Brightness Up/Down` | Toetsenbordverlichting helderder/donkerder |
-| `Keyboard Backlight` | Bladeren door de niveaus van de toetsenbordverlichting |
-| `Ctrl + Brightness Up/Down` | Toetsenbordverlichting helderder/donkerder, op toetsenborden zonder eigen toetsen daarvoor |
+| `Alt + Brightness Up/Down` | Nauwkeurige helderheidsaanpassingen van 1% |
+| `Alt + Volume Up/Down` | Nauwkeurige volumeaanpassingen van 1% |
+| `Keyboard Brightness Up/Down` | Toetsenbordverlichting feller/donkerder |
+| `Keyboard Backlight` | Door de niveaus van de toetsenbordverlichting bladeren |
+| `Ctrl + Brightness Up/Down` | Toetsenbordverlichting feller/donkerder, op toetsenborden zonder eigen toetsen daarvoor |
 | `Mic Mute` | De microfoon dempen |
-| `Shift + Mute` | Audio-uitvoer wisselen |
-| `Touchpad Toggle` | Het touchpad in- of uitschakelen |
-| `Display` key | De werkruimte-indeling doorlopen |
+| `Shift + Mute` | Van audio-uitvoer wisselen |
+| `Touchpad Toggle` | Het touchpad aan- of uitzetten |
+| `Display` key | Door de werkruimte-indeling bladeren |
 | `Alt + Play` | Volgend nummer |
 | `Alt + Shift + Play` | Vorig nummer |
 
@@ -194,7 +194,7 @@ Voor het aanpassen van de grootte gebruik je de twee toetsen rechts van 0, wat j
 | `Super + Shift + Alt + M`           | Muziek (cliamp)    |
 | `Super + Shift + /`           | Wachtwoordbeheerder (1password)    |
 | `Super + Shift + Q` or `Calculator` key  | Rekenmachine (Omacalc)    |
-| `Super + Shift + D`           | Docker (lazydocker, na installatie)    |
+| `Super + Shift + D`           | Docker (lazydocker, zodra geïnstalleerd)    |
 | `Super + Shift + T`           | Activiteit (btop)    |
 | `Super + Shift + N`           | Editor (Plain, of je gekozen standaard)  |
 | `Super + Shift + C`           | Kalender ([HEY](https://hey.com/))  |
@@ -202,20 +202,20 @@ Voor het aanpassen van de grootte gebruik je de twee toetsen rechts van 0, wat j
 | `Super + Shift + Alt + E`           | Nieuwe e-mail ([HEY](https://hey.com/))  |
 | `Super + Shift + A`           | AI (ChatGPT)  |
 | `Super + Shift + Alt + A`           | AI (Grok)  |
-| `Super + Shift + G`           | Messenger (Signal)  |
+| `Super + Shift + G`           | Berichten (Signal)  |
 | `Super + Shift + P`           | Google Photos  |
 | `Super + Shift + S`           | Google Maps  |
-| `Super + Shift + Alt + G`           | Messenger (WhatsApp)  |
-| `Super + Shift + Ctrl + G`           | Messenger (Google)  |
+| `Super + Shift + Alt + G`           | Berichten (WhatsApp)  |
+| `Super + Shift + Ctrl + G`           | Berichten (Google)  |
 | `Super + Shift + O`           | Obsidian  |
 | `Super + Shift + W`           | Schrijven (Omawrite)  |
 | `Super + Shift + X`           | X |
-| `Super + Shift + Alt + X`           | X (nieuw bericht) |
+| `Super + Shift + Alt + X`           | X (nieuwe post) |
 | `Super + Shift + Y`           | YouTube |
 
 Wijzig of voeg sneltoetsen toe onder _Setup > Keyboard > Keybindings_.
 
-In de China-editie gaan de sneltoetsen voor diensten die op het Chinese vasteland niet werken naar hun lokale tegenhangers: `Super + Shift + A` opent DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap en `Super + Shift + X` Weibo. De sneltoetsen voor Spotify, Signal, HEY, WhatsApp, Google Messages en Google Photos blijven daar ongebonden.
+Op de China-editie gaan de sneltoetsen voor diensten die niet werken in het vasteland van China naar hun lokale tegenhangers: `Super + Shift + A` opent DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap en `Super + Shift + X` Weibo. De sneltoetsen voor Spotify, Signal, HEY, WhatsApp, Google Messages en Google Photos zijn daar ongebonden gelaten.
 
 ## Universeel klembord
 
@@ -237,17 +237,17 @@ Deze werken overal, ook in de terminal. Zie [klembord](11-unified-clipboard-hist
 | `Super + Ctrl + Alt + C`            | Schermafbeelding (dezelfde opname, voor toetsenborden zonder Print Screen-toets) |
 | `Super + Ctrl + C` | Vastlegmenu |
 | `Alt + Print Screen`            | Schermopname                     |
-| `Super + Shift + Ctrl + Alt + C` | Schermopname zonder audio, met overslaan van het menu (druk nogmaals om te stoppen) |
+| `Super + Shift + Ctrl + Alt + C` | Schermopname zonder audio, zonder het menu (druk opnieuw om te stoppen) |
 | `Super + Print Screen` | Kleurkiezer |
 | `Super + Ctrl + Print Screen` | Tekstextractie naar het klembord |
 | `Super + Alt + [` | Webcam-overlay kleiner maken tijdens het opnemen |
 | `Super + Alt + ]` | Webcam-overlay groter maken tijdens het opnemen |
-| `Alt + Shift + L` | Huidige URL kopiëren uit webapp of browser |
-| `Alt + Shift + D` | De video op de huidige pagina downloaden naar `~/Videos` |
-| `Alt + Space` | Dicteren starten/stoppen (vereist _Setup > Defaults > Dictation_) |
-| `Right Alt` | Ingedrukt houden om te dicteren (vereist _Setup > Defaults > Dictation_) |
+| `Alt + Shift + L` | Kopieer de huidige URL uit de webapp of browser |
+| `Alt + Shift + D` | Download de video op de huidige pagina naar `~/Videos` |
+| `Alt + Space` | Dicteren starten/stoppen (vereist _Setup > Dictation > Engine_) |
+| `Right Alt` | Ingedrukt houden om te dicteren (vereist _Setup > Dictation > Engine_) |
 
-Bij schermopnamen vraagt de sneltoets eerst welke audio je wilt, en start dan de opname. Druk er nogmaals op om te stoppen. Zie [schermafbeeldingen en opname](14-screenshots-recording.md) voor de details.
+Bij schermopnamen vraagt de sneltoets eerst welke audio je wilt, en begint hij daarna met opnemen. Druk er opnieuw op om te stoppen. Zie [schermafbeeldingen en opnamen](14-screenshots-recording.md) voor de details.
 
 Alle vastlegopties zijn ook toegankelijk onder _Trigger > Capture_ in het Omarchy-menu (`Super + Space`).
 
@@ -255,37 +255,37 @@ Alle vastlegopties zijn ook toegankelijk onder _Trigger > Capture_ in het Omarch
 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Handelen op de nieuwste melding: deze openen of op de enige knop drukken, kiezen uit de opties, of deze verwerpen als ze er geen heeft  |
-| `Super + Shift + ,` | Alle meldingen verwerpen |
+| `Super + ,` | Handel de nieuwste melding af: open deze of druk op de enige knop ervan, kies uit de keuzemogelijkheden, of sluit deze als er geen zijn  |
+| `Super + Shift + ,` | Alle meldingen sluiten |
 | `Super + Ctrl + ,` | Meldingen bedienen met het toetsenbord  |
-| `Super + Alt + ,` | Nieuwste melding verwerpen  |
+| `Super + Alt + ,` | Nieuwste melding sluiten  |
 | `Super + Shift + Alt + ,` | Meldingsgeschiedenis openen  |
-| `Super + Ctrl + Alt + ,` | Meldingen dempen in- of uitschakelen  |
+| `Super + Ctrl + Alt + ,` | Meldingen dempen aan-/uitzetten  |
 
 ## Stijl
 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + T` | Een nieuw thema kiezen (ook `Super + Ctrl + Shift + Space`) |
-| `Super + Ctrl + W` | Thema-achtergrond kiezen (ook `Super + Ctrl + Space`) |
-| `Super + Backspace` | Transparantie op een venster in- of uitschakelen |
-| `Super + Ctrl + Backspace` | Vierkante verhouding voor één venster in- of uitschakelen |
+| `Super + Ctrl + T` | Kies een nieuw thema (ook `Super + Ctrl + Shift + Space`) |
+| `Super + Ctrl + W` | Kies een achtergrond voor het thema (ook `Super + Ctrl + Space`) |
+| `Super + Backspace` | Transparantie op een venster aan-/uitzetten |
+| `Super + Ctrl + Backspace` | Vierkante verhouding voor één venster aan-/uitzetten |
 
-Voeg je eigen achtergrondafbeeldingen toe met _Install > Style > Background_ in het Omarchy-menu.
+Voeg je eigen achtergrondafbeeldingen toe met _Appearance > Background > Install_ in het Omarchy-menu.
 
 Alle stijlopties zijn ook toegankelijk onder _Appearance_ in het Omarchy-menu (`Super + Space`).
 
-## Schakelaars
+## Schakelopties
 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | Vergrendelen bij inactiviteit in- of uitschakelen |
-| `Super + Ctrl + Delete` | Laptopscherm in- of uitschakelen |
-| `Super + Ctrl + Alt + Delete` | Laptopscherm spiegelen in- of uitschakelen |
-| `Super + Shift + Space` | De bovenbalk in- of uitschakelen  |
-| `Shift + Play` | Naar de volgende mediabron wisselen |
-| `Super + Shift + Backspace` | Vensterruimten in- of uitschakelen |
-| `Super + Ctrl + Alt + F` | Volledig scherm voor het bureaublad in- of uitschakelen (bovenbalk + vensterruimten) |
+| `Super + Ctrl + I` | Vergrendelen bij inactiviteit aan-/uitzetten |
+| `Super + Ctrl + Delete` | Laptopscherm aan-/uitzetten |
+| `Super + Ctrl + Alt + Delete` | Spiegelen van het laptopscherm aan-/uitzetten |
+| `Super + Shift + Space` | De bovenste balk aan-/uitzetten  |
+| `Shift + Play` | Naar de volgende mediabron schakelen |
+| `Super + Shift + Backspace` | Venstertussenruimten aan-/uitzetten |
+| `Super + Ctrl + Alt + F` | Bureaublad op volledig scherm aan-/uitzetten (bovenste balk + venstertussenruimten) |
 
 ## Herinneringen
 
@@ -295,41 +295,41 @@ Alle stijlopties zijn ook toegankelijk onder _Appearance_ in het Omarchy-menu (`
 | `Super + Ctrl + Alt + R` | Alle herinneringen bekijken  |
 | `Super + Ctrl + Shift + R` | Alle herinneringen wissen  |
 
-## Kennisgevingen
+## Mededelingen
 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + Alt + T` | Tijd tonen als melding  |
-| `Super + Ctrl + Alt + B` | Batterij tonen als melding  |
-| `Super + Ctrl + Alt + W` | Weer als melding in- of uitschakelen  |
+| `Super + Ctrl + Alt + T` | De tijd als melding tonen  |
+| `Super + Ctrl + Alt + B` | De batterij als melding tonen  |
+| `Super + Ctrl + Alt + W` | Het weer als melding aan-/uitzetten  |
 
 ## Tmux
 
-De meeste Tmux-sneltoetsen beginnen met de prefix-toets: druk erop, laat los en druk dan op de volgende toets. De prefix is `Ctrl + Space` (`Ctrl + B` werkt ook). Je kunt deze sneltoetsen wijzigen in `~/.config/tmux/tmux.conf`. Zie [terminal](25-terminal.md#tmux) voor wat Tmux is.
+De meeste Tmux-sneltoetsen beginnen met de prefix-toets: druk erop, laat los en druk daarna op de volgende toets. De prefix is `Ctrl + Space` (`Ctrl + B` werkt ook). Je kunt deze sneltoetsen wijzigen in `~/.config/tmux/tmux.conf`. Zie [terminal](25-terminal.md#tmux) voor wat Tmux is.
 
-### Panelen
+### Deelvensters
 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
-| `Prefix + v` | Paneel ernaast splitsen (verticaal) |
-| `Prefix + h` | Paneel eronder splitsen (horizontaal) |
-| `Prefix + x` | Paneel doden |
-| `Prefix + z` | Paneelzoom in- of uitschakelen (volledig scherm) |
-| `Alt + Return` | Paneel eronder splitsen (geen prefix) |
-| `Alt + Shift + Return` | Paneel ernaast splitsen (geen prefix) |
-| `Alt + Escape` | Paneel doden (geen prefix) |
-| `Ctrl + Alt + Arrows` | Bewegen tussen panelen |
-| `Ctrl + Alt + Shift + Arrows` | Panelen vergroten of verkleinen |
+| `Prefix + v` | Deelvenster ernaast splitsen (verticaal) |
+| `Prefix + h` | Deelvenster eronder splitsen (horizontaal) |
+| `Prefix + x` | Deelvenster beëindigen |
+| `Prefix + z` | Zoom van het deelvenster aan-/uitzetten (volledig scherm) |
+| `Alt + Return` | Deelvenster eronder splitsen (geen prefix) |
+| `Alt + Shift + Return` | Deelvenster ernaast splitsen (geen prefix) |
+| `Alt + Escape` | Deelvenster beëindigen (geen prefix) |
+| `Ctrl + Alt + Arrows` | Tussen deelvensters bewegen |
+| `Ctrl + Alt + Shift + Arrows` | Grootte van deelvensters aanpassen |
 
 ### Vensters
 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Nieuw venster |
-| `Prefix + k` | Venster doden |
+| `Prefix + k` | Venster beëindigen |
 | `Prefix + r` | Venster hernoemen |
 | `Alt + 1-9` | Naar een specifiek venster gaan |
-| `Alt + Arrow Left/Right` | Bewegen tussen vensters |
+| `Alt + Arrow Left/Right` | Tussen vensters bewegen |
 | `Alt + Shift + Arrow Left/Right` | Venster naar links/rechts verplaatsen |
 
 ### Sessies
@@ -337,11 +337,11 @@ De meeste Tmux-sneltoetsen beginnen met de prefix-toets: druk erop, laat los en 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Nieuwe sessie |
-| `Prefix + K` | Sessie doden |
+| `Prefix + K` | Sessie beëindigen |
 | `Prefix + R` | Sessie hernoemen |
 | `Prefix + N` | Volgende sessie |
 | `Prefix + P` | Vorige sessie |
-| `Alt + Arrow Up/Down` | Bewegen tussen sessies |
+| `Alt + Arrow Up/Down` | Tussen sessies bewegen |
 | `Prefix + s` | Sessies weergeven |
 | `Prefix + d` | Loskoppelen van de sessie |
 
@@ -357,45 +357,45 @@ De meeste Tmux-sneltoetsen beginnen met de prefix-toets: druk erop, laat los en 
 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
-| `Prefix + q` | Configuratie herladen |
-| `Prefix + ?` | Tmux-sneltoetsen tonen |
+| `Prefix + q` | Configuratie opnieuw laden |
+| `Prefix + ?` | Tmux-sneltoetsen weergeven |
 | `Prefix + :` | Opdrachtprompt |
 
 ### Tmux-indelingsfuncties
 
-Deze functies moeten worden uitgevoerd binnen een Tmux-sessie. Zie [Tmux-indelingsfuncties](25-terminal.md#tmux-layout-functions) voor hoe elk ervan eruitziet.
+Deze functies moeten binnen een Tmux-sessie worden uitgevoerd. Zie [Tmux-indelingsfuncties](25-terminal.md#tmux-layout-functions) om te zien hoe elk ervan eruitziet.
 
 | Opdracht | Functie |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Dev-indeling maken met editor, AI en terminal |
-| `tdlm <ai> [<second_ai>]` | Dev-indeling per submap maken |
-| `tds` | Dev-vierkant maken met editor, diff-watcher, terminal en opencode |
-| `tsl <count> <command>` | Swarm-indeling met meerdere panelen maken |
+| `tdl <ai> [<second_ai>]` | Maak een dev-indeling met editor, AI en terminal |
+| `tdlm <ai> [<second_ai>]` | Maak een dev-indeling per submap |
+| `tds` | Maak een dev-vierkant met editor, diff-watcher, terminal en opencode |
+| `tsl <count> <command>` | Maak een zwermindeling met meerdere deelvensters |
 
 ## Ghostty-terminal
 
-Ghostty is een van de [terminals](25-terminal.md) die je kunt installeren met _Install > Terminal_ in het Omarchy-menu.
+Ghostty is een van de [terminals](25-terminal.md) die je kunt installeren via _Install > Terminal_ in het Omarchy-menu.
 
 | Sneltoets                  | Functie              |
 | ----------------------- | --------------------- |
 | `Ctrl + Shift + E` | Nieuwe splitsing eronder |
 | `Ctrl + Shift + O` | Nieuwe splitsing ernaast |
-| `Ctrl + Alt + Arrows` | Bewegen tussen splitsingen |
-| `Super + Ctrl + Shift + Arrows` | Splitsing met 10 regels vergroten of verkleinen |
-| `Super + Ctrl + Shift + Alt + Arrows` | Splitsing met 100 regels vergroten of verkleinen |
+| `Ctrl + Alt + Arrows` | Tussen splitsingen bewegen |
+| `Super + Ctrl + Shift + Arrows` | Grootte van de splitsing met 10 regels aanpassen |
+| `Super + Ctrl + Shift + Alt + Arrows` | Grootte van de splitsing met 100 regels aanpassen |
 | `Ctrl + Shift + T` | Nieuw tabblad  |
-| `Ctrl + Shift + Arrows` | Bewegen tussen tabbladen |
+| `Ctrl + Shift + Arrows` | Tussen tabbladen bewegen |
 | `Alt + Numbers` | Naar een specifiek tabblad gaan |
 | `Shift + Pg Up/Down` | Door de geschiedenis scrollen |
-| `Ctrl + Left mouse` | Link openen in de browser |
+| `Ctrl + Left mouse` | Link in de browser openen |
 
 ## Bestandsbeheerder
 
 | Sneltoets              | Functie                       |
 | ------------------- | ------------------------------ |
-| `Ctrl + L`            | Naar pad gaan                     |
+| `Ctrl + L`            | Naar een pad gaan                     |
 | `Space`               | Bestand voorvertonen (pijlen navigeren) |
-| `Alt + Up`       | Omhoog gaan naar de bovenliggende map        |
+| `Alt + Up`       | Omhoog naar de bovenliggende map        |
 
 ## Neovim (met lazyvim)
 
@@ -403,12 +403,12 @@ Ghostty is een van de [terminals](25-terminal.md) die je kunt installeren met _I
 
 | Sneltoets                   | Functie                        |
 | ------------------------ | ------------------------------- |
-| `Space`                    | Opdrachtopties tonen            |
+| `Space`                    | Opdrachtopties weergeven            |
 | `Space Space`              | Bestand openen via fuzzy zoeken      |
-| `Space E`                  | Zijbalk in- of uitschakelen                  |
-| `Space G G`                | Git-bediening tonen               |
-| `Space S G`                | Bestandsinhoud zoeken             |
-| `Ctrl + W W`               | Springen tussen zijbalk en editor |
+| `Space E`                  | Zijbalk aan-/uitzetten                  |
+| `Space G G`                | git-bediening weergeven               |
+| `Space S G`                | Bestandsinhoud doorzoeken             |
+| `Ctrl + W W`               | Tussen de zijbalk en de editor springen |
 | `Ctrl + Left/right arrow`  | Grootte van de zijbalk wijzigen          |
 | `Shift + H`                      | Naar het linker bestandstabblad gaan             |
 | `Shift + L`                      | Naar het rechter bestandstabblad gaan            |
@@ -420,16 +420,16 @@ Ghostty is een van de [terminals](25-terminal.md) die je kunt installeren met _I
 | ------------------------ | ------------------------------- |
 | `A`                        | Nieuw bestand toevoegen in de bovenliggende map      |
 | `Shift + A`                | Nieuwe submap toevoegen in de bovenliggende map    |
-| `D`                        | Gemarkeerd bestand/map verwijderen     |
-| `M`                        | Gemarkeerd bestand/map verplaatsen       |
-| `R`                        | Gemarkeerd bestand/map hernoemen     |
-| `?`                        | Hulp tonen voor alle opdrachten      |
+| `D`                        | Gemarkeerd bestand/gemarkeerde map verwijderen     |
+| `M`                        | Gemarkeerd bestand/gemarkeerde map verplaatsen       |
+| `R`                        | Gemarkeerd bestand/gemarkeerde map hernoemen     |
+| `?`                        | Help voor alle opdrachten weergeven      |
 
-[Bekijk alle Neovim-sneltoetsen die LazyVim configureert](https://www.lazyvim.org/keymaps).
+[Bekijk alle Neovim-sneltoetsen die door LazyVim zijn geconfigureerd](https://www.lazyvim.org/keymaps).
 
 ## Snelle emoji's
 
-Je kunt `Super + Ctrl + E` gebruiken om een volledige emoji-kiezer te tonen die je keuze rechtstreeks typt in de app waarin je zit, of je kunt deze snelle toegangsopties gebruiken. Druk op `Shift + CapsLock`, laat los en typ dan de twee toetsen die volgen.
+Je kunt `Super + Ctrl + E` gebruiken om een volledige emoji-kiezer te tonen die je keuze rechtstreeks typt in de app waarin je zit, of je kunt deze snelle toegangsopties gebruiken. Druk op `Shift + CapsLock`, laat los en typ daarna de twee toetsen die volgen.
 
 | Sneltoets       | EM | Aanwijzing       |
 | ------------ | -- | ---------- |
@@ -451,9 +451,9 @@ Je kunt `Super + Ctrl + E` gebruiken om een volledige emoji-kiezer te tonen die 
 | `Shift + CapsLock M M` | 💰 | geld      |
 | `Shift + CapsLock M X` | 🎉 | xellebrate |
 | `Shift + CapsLock M 1` | 💯 | 100%       |
-| `Shift + CapsLock M T` | 🥂 | proost      |
+| `Shift + CapsLock M T` | 🥂 | toost      |
 | `Shift + CapsLock M O` |👌 | ok |
-| `Shift + CapsLock M G` |👋 | groet |
+| `Shift + CapsLock M G` |👋 | begroeting |
 | `Shift + CapsLock M A` |💪 | arm |
 | `Shift + CapsLock M B` |🤯 | blazen |
 
@@ -462,7 +462,7 @@ Je kunt `Super + Ctrl + E` gebruiken om een volledige emoji-kiezer te tonen die 
 | Sneltoets       | Aanvulling       |
 | ------------ |  ---------- |
 | `Shift + CapsLock Space Space` | — (mdash)   |
-| `Shift + CapsLock Space N` | Je naam (zoals ingevoerd tijdens de installatie)  |
-| `Shift + CapsLock Space E` | Je e-mail (zoals ingevoerd tijdens de installatie)  |
+| `Shift + CapsLock Space N` | Je naam (zoals ingevoerd bij het instellen)  |
+| `Shift + CapsLock Space E` | Je e-mail (zoals ingevoerd bij het instellen)  |
 
-Je kunt er meer van jezelf toevoegen door `~/.XCompose` te bewerken en daarna `omarchy restart xcompose` in de terminal uit te voeren om de wijzigingen te laten oppikken.
+Je kunt er zelf meer toevoegen door `~/.XCompose` te bewerken en daarna `omarchy restart xcompose` in de terminal uit te voeren, zodat de wijzigingen worden opgepikt.

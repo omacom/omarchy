@@ -2,6 +2,12 @@
 
 # omarchy:summary=Print the installed Omarchy version
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-version"; exit 0 ;;
+  *) echo "Usage: omarchy-version" >&2; exit 2 ;;
+esac
+
 omarchy_path=${OMARCHY_PATH:-/usr/share/omarchy}
 omarchy_path=${omarchy_path%/}
 

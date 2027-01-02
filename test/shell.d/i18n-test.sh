@@ -25,15 +25,14 @@ assert(badRegistry.length === 0, 'every registry entry is complete with a UTF-8 
 // relabeled row cannot leave translations pointing at stale English.
 const enMenu = readJson('en/menu.json')
 const menuItems = MenuModel.parseMenuJsonc(fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
-// A language's font must be one Install > Style > Font offers, from a package
-// the base install carries, so an install in that language finds it offline.
+// A language's font must be one Appearance > Font offers, from a package the base
+// install carries, so an install in that language finds it offline.
 const basePackages = fs.readFileSync(path.join(root, 'install/omarchy-base.packages'), 'utf8').split('\n').map((line) => line.trim())
-const fontRows = menuItems.filter((item) => item.id.startsWith('install.style.font.') && /^omarchy-install-font /.test(item.action || ''))
-  .map((item) => [...item.action.matchAll(/'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1))
+const fontRows = fs.readFileSync(path.join(root, 'default/omarchy/fonts.tsv'), 'utf8').trim().split('\n').map((line) => line.split('\t'))
 const languageFonts = codes.filter((code) => registry[code].font)
 assert(languageFonts.length > 0, 'some language names a font of its own')
-const unshipped = languageFonts.filter((code) => !fontRows.some(([, pkg, family]) => family === registry[code].font && basePackages.includes(pkg)))
-assert(unshipped.length === 0, 'every language font is one Install > Style > Font offers from a package the base install carries', JSON.stringify(unshipped))
+const unshipped = languageFonts.filter((code) => !fontRows.some(([family, pkg]) => family === registry[code].font && basePackages.includes(pkg)))
+assert(unshipped.length === 0, 'every language font is one Appearance > Font offers from a package the base install carries', JSON.stringify(unshipped))
 assertEqual(enMenu.root.label, 'Go', 'English menu catalog carries the injected root label')
 assert(menuItems.some((item) => item.id === 'setup.region.language' && item.provider === 'languages'), 'Setup > Region > Language row uses the languages provider')
 const staleMenu = menuItems.filter((item) => !enMenu[item.id] || enMenu[item.id].label !== item.label || (item.title && enMenu[item.id].title !== item.title) || (item.description && enMenu[item.id].description !== item.description))
@@ -113,6 +112,8 @@ function collectKeys(dir, extensions, pattern) {
       const full = path.join(current, entry.name)
       if (entry.isDirectory()) { if (entry.name !== '__pycache__') walk(full) }
       else if (extensions.some((ext) => entry.name.endsWith(ext))) {
+        // Dev link builds these binaries in bin/. Read their Go sources under cmd/ instead.
+        if (current === path.join(root, 'bin') && /^omarchy-.*-core$/.test(entry.name)) continue
         for (const match of fs.readFileSync(full, 'utf8').matchAll(pattern)) found.add(match[1])
       }
     }
@@ -130,12 +131,18 @@ const cliKeyPattern = /omarchy-i18n (?:--count \S+ )?([a-z][a-zA-Z0-9]*(?:\.[a-z
 const cliKeys = collectKeys(path.join(root, 'bin'), [''], cliKeyPattern)
 for (const key of collectKeys(path.join(root, 'install'), ['.sh', '.hook'], cliKeyPattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'default'), ['.py'], cliKeyPattern)) cliKeys.add(key)
-const voicePhrasePattern = /\bvoice_phrase\([^,\n]+,\s*"(voice\.[a-zA-Z0-9]+)"/g
+const voicePhrasePattern = /\b(?:voice_phrase\([^,\n]+,|(?:say|show|ask)\()\s*"((?:voice|tour)\.[a-zA-Z0-9]+)"/g
 for (const key of collectKeys(path.join(root, 'default', 'voice'), ['.py'], voicePhrasePattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'etc'), ['.jsonc'], cliKeyPattern)) cliKeys.add(key)
+for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-install-progress'], /\btr\("(install\.[a-zA-Z]+)"/g)) cliKeys.add(key)
 const formKeyPattern = /omarchy_form_text ([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)/g
 for (const key of collectKeys(path.join(root, 'install/provisioning'), ['setup-form.sh', 'oem.sh'], formKeyPattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-provision-owner'], formKeyPattern)) cliKeys.add(key)
+const goI18nPattern = /\bi18n(?:Count)?\(\s*"([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)"/g
+if (fs.existsSync(path.join(root, 'cmd'))) {
+  for (const key of collectKeys(path.join(root, 'cmd'), ['.go'], cliKeyPattern)) cliKeys.add(key)
+  for (const key of collectKeys(path.join(root, 'cmd'), ['.go'], goI18nPattern)) cliKeys.add(key)
+}
 const unreferencedCli = Object.keys(enCli).filter((key) => !cliKeys.has(key))
 assert(unreferencedCli.length === 0, 'every cli catalog key is referenced', JSON.stringify(unreferencedCli))
 const unknownCli = [...cliKeys].filter((key) => !Object.hasOwn(enCli, key))
@@ -170,6 +177,14 @@ const daMerged = MenuModel.mergeMenuSources(MenuModel.applyTranslations(menuItem
 for (const route of ['reboot', 'shutdown', 'logout', 'hibernate', 'lock', 'clock', 'danish', 'setup', 'settings', 'power-menu', 'language'])
   assertEqual(MenuModel.resolveRoute(daMerged.items, daMerged.itemOrder, route), MenuModel.resolveRoute(enMerged.items, enMerged.itemOrder, route), `route "${route}" resolves the same in Danish as in English`)
 assert(MenuModel.nameSearchText(daMerged.items.setup).includes('setup'), 'English labels remain searchable in Danish')
+const titled = { id: 'dock.position', kind: 'menu', parent: 'dock', label: 'Position', title: 'Dockside' }
+const titledItems = { dock: { id: 'dock', kind: 'menu', parent: 'root', label: 'Dock' }, 'dock.position': titled }
+const titledTop = { id: 'dock.position.top', kind: 'action', parent: 'dock.position', label: 'Top' }
+assert(!MenuModel.matchesQuery(titledItems, titled, 'dock', true), 'a parent name alone does not match a compound title')
+assert(MenuModel.matchesQuery(titledItems, titled, titled.title, true), 'a submenu is found by its title')
+assert(MenuModel.matchesQuery(titledItems, titledTop, titled.title + ' top', true), 'a row is found by the title of the submenu it is in')
+assert(!MenuModel.matchesQuery({ remove: { id: 'remove', parent: 'root', label: 'Remove' } }, { id: 'remove.ai', parent: 'remove', label: 'AI', title: 'Remove' }, 'remove', true), 'a title repeating a parent does not match')
+assert(!MenuModel.matchesQuery(titledItems, { ...titled, title: 'Dock Position' }, 'dock', true), 'a parent named in a title does not match its submenu')
 
 // JS models translate through the optional tr argument and stay English
 // without one (the audio/monitor/clipboard tests assert the same English).
@@ -319,6 +334,7 @@ STUB
 cat >"$work/stubs/omarchy-notification-send" <<'STUB'
 #!/bin/bash
 echo "$@" >>"$NOTIFY_LOG"
+exit "${TEST_NOTIFY_STATUS:-0}"
 STUB
 cat >"$work/stubs/omarchy-voice" <<'STUB'
 #!/bin/bash
@@ -455,7 +471,9 @@ assert_bash_equal "$(cat "$ELEVATE_LOG")" "" "no password prompt when nothing pr
 assert_bash_equal "$(head -n 1 "$SESSION_ENV_LOG")" 'eval hl.env("LANG", "da_DK.UTF-8", true)' "an already-generated locale still reaches the session"
 
 # Switching back writes the new LANG over the old one rather than adding to it.
-omarchy-language en </dev/null
+: >"$VOICE_LOG"
+TEST_NOTIFY_STATUS=1 omarchy-language en </dev/null || fail "a failed notification leaves the language switch successful"
+assert_bash_equal "$(cat "$VOICE_LOG")" "language --desktop-change da" "Voice still follows the language when notifications are unavailable"
 assert_bash_equal "$(grep -c '^export LANG=' "$session_env") $(grep '^export LANG=' "$session_env")" "1 export LANG=en_US.UTF-8" "switching language replaces the session LANG"
 
 # With etc/sudoers.d/omarchy-locale-generate installed, a language whose locale
@@ -466,7 +484,7 @@ cat >"$work/stubs/locale" <<'STUB'
 if [[ $1 == "-a" ]]; then echo "en_US.utf8"; else echo "LANG=en_US.UTF-8"; fi
 STUB
 : >"$LOCALE_GEN_LOG"; : >"$ELEVATE_LOG"
-TEST_VOICE_STATUS=1 TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
+TEST_NOTIFY_STATUS=1 TEST_VOICE_STATUS=1 TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
 assert_bash_equal "$(cat "$ELEVATE_LOG")" "sudo -n omarchy-locale-generate sv" "with the grant, a new language generates its locale without a password prompt"
 assert_bash_equal "$(cat "$LOCALE_GEN_LOG")" "sv_SE.UTF-8" "the passwordless helper generates the language's locale"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "sv" "the passwordless switch persists the choice"
@@ -581,8 +599,9 @@ pending_units=$(python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" pending | jq 
 assert_bash_equal "$pending_units" '["manual:02-new.md","shell:a.one"]' "sync detects changed English and missing chapters"
 
 printf 'Text {\n  text: "Brand new string"\n}\n' >"$fix/shell/Panel.qml"
+printf '\177ELF\0omarchy-notification-send "Compiled string"\n' >"$fix/bin/omarchy-theme-core"
 scan_strings=$(python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" extract-scan | jq -c '[.candidates[].string]')
-assert_bash_equal "$scan_strings" '["Brand new string"]' "extract-scan finds embedded English literals"
+assert_bash_equal "$scan_strings" '["Brand new string"]' "extract-scan finds embedded English literals and skips compiled cores"
 
 # Keybinding descriptions come from the bind calls: plain strings, a
 # concatenation becomes a %1 pattern, bind_hold describes press and release,

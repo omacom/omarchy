@@ -55,7 +55,7 @@ When Secure Boot is off, `omarchy-boot-sync` builds one UKI per image with `ukif
 - **Entry IDs.** Profile 0 is named after the file. The others are `<file>@<profile ID>`.
 - **Titles and order.** Each profile's `.osrel` carries the menu title (`PRETTY_NAME="Snapshot 12"`, `TITLE=<description> · <date>`) and its order (`IMAGE_VERSION`: the live system on top, then snapshots newest first).
 - **Tiny Omarchy.** The preferred kernel's live image carries one more profile, "Tiny Omarchy": the same command line with `omarchy.tiny` and, as a snapshot's, `noresume`, which makes that boot Tiny (`omarchy-system-tiny`), a way back in when the desktop won't start. It comes after the kernels and before the snapshots (`IMAGE_VERSION` 500000).
-- **Published state.** `$STORE/entries` maps profile IDs to entry IDs. The sync sets `loader.conf`'s `default`, on the ESP, to the preferred kernel's live entry (`omarchy-boot-sync prefer PKGBASE`, used by `omarchy-kernel set`).
+- **Published state.** `$STORE/entries` maps profile IDs to entry IDs. The sync sets `loader.conf`'s `default`, on the ESP, to the preferred kernel's live entry (`omarchy-boot-sync prefer PKGBASE`, used by `omarchy-kernel set`). Verification also checks whether a persistent EFI selection points at a different published Omarchy entry. A one-shot selection for a snapshot or restore leaves the persistent default alone.
 - **Writing and cleanup.** Images are written beside the old file and renamed over it, after checking the space on `$BOOT`. The sync deletes only its own namespace's files, and never the image a pending one-shot boot points at.
 
 A snapshot is pinned to the image that was current when it was taken (`/.snapshots/N/omarchy-boot-image`), not just to a kernel version. Rolling back from a broken kernel, initramfs or command-line change therefore boots the old ones. Images stay while a pin, the current pointer, the backup or a pending restore needs them.
@@ -70,14 +70,14 @@ The pipeline:
 
 ## The switch
 
-Setup > Security > Secure Boot (`omarchy-security-secure-boot`) starts it as its first step on a Limine machine, since Secure Boot is the only reason to move: a one-way warning, then `--check`, one confirmation and `--yes`, and the setup reopens after each reboot until the switch is done. On a Limine machine the row shows only where `omarchy-boot-switch --available` passes, which asks without root what the machine is: its platform, UEFI, not an Intel Mac, not already switched, Limine through `limine-entry-tool`, a btrfs root. The switch moves machines that boot from one ESP, as Limine does. Everything that can be put right first (booted into a snapshot, a GPT-partitioned ESP, snapper, owner setup, a running transaction, this version's initramfs hooks, free space) is left to `--check`, so the row never vanishes over something with a remedy and the terminal says what it is.
+Setup > Security > Secure Boot (`omarchy-security-secure-boot`) checks hardware and DKMS eligibility on a Limine machine with `omarchy-boot-secure --check-hardware`. After preflight passes, setup shows the one-way warning, runs `omarchy-boot-switch --check`, and asks for confirmation before running `omarchy-boot-switch --yes`. Setup reopens after each reboot until the switch is done. On a Limine machine the row shows only where `omarchy-boot-switch --available` passes, which asks without root what the machine is: its platform, UEFI, not an Intel Mac, not already switched, Limine through `limine-entry-tool`, a btrfs root. The switch moves machines that boot from one ESP, as Limine does. Everything that can be put right first (booted into a snapshot, a GPT-partitioned ESP, snapper, owner setup, a running transaction, this version's initramfs hooks, free space) is left to `--check`, so the row never vanishes over something with a remedy and the terminal says what it is.
 
 `omarchy-boot-switch` records its phase in `$STORE/state`.
 
 - **`staged`.**
   - The store is created.
   - The command line moves out of Limine's config: `/etc/default/limine` becomes `/etc/kernel/cmdline`, and each drop-in becomes `/etc/cmdline.d/<same name>.conf`.
-  - The result is checked against `limine-entry-tool --get-cmdline`: the same parameters, with repeated ones in the same order.
+  - The result is checked against `limine-entry-tool --get-cmdline`. Once the parameters and the order of repeated values match, the switch removes inline copies of known single-value options already supplied with the same value by Omarchy's defaults or a drop-in.
   - systemd-boot is copied to `EFI/systemd/` next to Limine, and the images are built.
 - **`trial`.** An NVRAM entry, "Omarchy Boot", is created and set as `BootNext`. Limine stays first in `BootOrder`, so a trial that fails falls back to Limine. `95-omarchy-boot-trial.hook` keeps the systemd-boot images current next to Limine's own hook.
 - **`promoted`.** `omarchy-boot-confirm.service` saw systemd-boot start the live root, so the entry moves to the front of `BootOrder`.
