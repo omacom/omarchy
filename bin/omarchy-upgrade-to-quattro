@@ -1299,13 +1299,29 @@ migrate_iwd_profiles() {
   as_root test -d /var/lib/iwd || return 0
   as_root bash -s <<'IWD_MIGRATION'
 set -uo pipefail
+# Create keyfiles owner-only from the start: with the default umask 022 the
+# redirect below would leave the Wi-Fi key readable by other local users before
+# the chmod runs (and NetworkManager ignores world-readable keyfiles).
+umask 077
 
 iwd_dir=/var/lib/iwd
 nm_dir=/etc/NetworkManager/system-connections
 
-# iwd escapes '=', '/' and non-printable bytes in profile filenames as =XX.
+# iwd stores the profile filename as the verbatim SSID when it contains only
+# alphanumeric characters, spaces, underscores or minus signs; otherwise the
+# whole SSID is lower-case hex-encoded after a single '=' (iwd.network(5)), so
+# 'Home.WiFi' becomes '=486f6d652e57694669.psk'. Decode that whole-SSID form
+# first, then fall back to per-character =XX unescaping.
 decode_ssid() {
   local encoded="$1" decoded="" i hex
+  if [[ $encoded == =* && ${encoded:1} =~ ^([0-9A-Fa-f]{2})+$ ]]; then
+    hex="${encoded:1}"
+    for (( i = 0; i < ${#hex}; i += 2 )); do
+      decoded+="$(printf "\\x${hex:i:2}")"
+    done
+    printf '%s' "$decoded"
+    return
+  fi
   for (( i = 0; i < ${#encoded}; i++ )); do
     if [[ ${encoded:i:1} == "=" && ${encoded:i+1:2} =~ ^[0-9A-Fa-f]{2}$ ]]; then
       hex="${encoded:i+1:2}"
@@ -1322,7 +1338,7 @@ shopt -s nullglob
 profiles=("$iwd_dir"/*.psk "$iwd_dir"/*.open)
 ((${#profiles[@]})) || exit 0
 
-install -d -m 0755 "$nm_dir"
+install -d -m 0700 "$nm_dir"
 imported=0
 for profile in "${profiles[@]}"; do
   base=$(basename "$profile")
@@ -1354,6 +1370,11 @@ for profile in "${profiles[@]}"; do
     autoconnect=false
   fi
 
+  hidden=false
+  if grep -qE '^[[:space:]]*Hidden[[:space:]]*=[[:space:]]*true' "$profile"; then
+    hidden=true
+  fi
+
   {
     echo "[connection]"
     echo "id=$ssid"
@@ -1364,6 +1385,9 @@ for profile in "${profiles[@]}"; do
     echo "[wifi]"
     echo "mode=infrastructure"
     echo "ssid=$ssid"
+    if [[ $hidden == true ]]; then
+      echo "hidden=true"
+    fi
     if [[ $security == psk ]]; then
       echo
       echo "[wifi-security]"
@@ -1422,7 +1446,10 @@ root_filesystem_encrypted() {
     [[ $root_type == crypt ]] && return 0
   fi
 
-  as_root bash -c '[[ -s /etc/crypttab ]] && grep -qvE "^[[:space:]]*(#|$)" /etc/crypttab' >/dev/null 2>&1
+  # Only count crypttab entries that unlock at boot. A 'noauto' data volume
+  # never prompts for a passphrase, so on its own it must not mark the root as
+  # encrypted and trigger SDDM autologin on an unencrypted system.
+  as_root bash -c '[[ -s /etc/crypttab ]] && grep -vE "^[[:space:]]*(#|$)" /etc/crypttab | grep -qvE "(^|[[:space:],])noauto([[:space:],]|$)"' >/dev/null 2>&1
 }
 
 should_enable_sddm_autologin() {
@@ -2154,7 +2181,16 @@ if [[ -d $legacy_omarchy_backup/themes && -d $legacy_omarchy_backup/.git ]]; the
   )
 fi
 if [[ -d $HOME/.config/omarchy/themes ]]; then
-  find "$HOME/.config/omarchy/themes" -mindepth 1 -maxdepth 1 -type l -delete
+  # Drop only the symlinks that pointed back into the legacy checkout; leave
+  # links to user-managed themes stored elsewhere (e.g. ~/src/my-theme) intact.
+  while IFS= read -r theme_link; do
+    link_dest=$(readlink "$theme_link" || true)
+    case "$link_dest" in
+      "$HOME/.local/share/omarchy" | "$HOME/.local/share/omarchy"/* | */.local/share/omarchy | */.local/share/omarchy/*)
+        rm -f "$theme_link"
+        ;;
+    esac
+  done < <(find "$HOME/.config/omarchy/themes" -mindepth 1 -maxdepth 1 -type l)
 fi
 
 # Retire legacy UI configs replaced by omarchy-shell. Hyprland .conf files are
