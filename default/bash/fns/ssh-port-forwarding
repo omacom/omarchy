@@ -11,10 +11,16 @@ fip() {
 dip() {
   (( $# == 0 )) && echo "Usage: dip <port1> [port2] ..." && return 1
   for port in "$@"; do
-    pkill -f "ssh.*-L ${port}:localhost:${port}" && echo "Stopped forwarding port $port" || echo "No forwarding on port $port"
+    # The command must start with ssh or its path. Only insert digits into
+    # the pattern and match the whole destination port.
+    if [[ $port =~ ^[0-9]+$ ]] && pkill -f "^([^ ]*/)?ssh (.* )?-L ${port}:localhost:${port}( |$)"; then
+      echo "Stopped forwarding port $port"
+    else
+      echo "No forwarding on port $port"
+    fi
   done
 }
 
 lip() {
-  pgrep -af "ssh.*-L [0-9]+:localhost:[0-9]+" || echo "No active forwards"
+  pgrep -af '^([^ ]*/)?ssh (.* )?-L [0-9]+:localhost:[0-9]+( |$)' || echo "No active forwards"
 }
