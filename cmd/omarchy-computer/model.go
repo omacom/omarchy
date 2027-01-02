@@ -75,8 +75,8 @@ type model struct {
 
 func newModel(address, name, key string) (*model, error) {
 	at := parsed(strings.TrimRight(address, "/"))
-	local := slices.Contains(localHosts, at.Hostname())
-	if at.Hostname() == "" || at.Scheme != "https" && !(at.Scheme == "http" && local) {
+	local := isLocalHost(at.Hostname())
+	if !isSecureWebURL(at) {
 		return nil, usage("--url is http://127.0.0.1:PORT/v1, or an https address if what the app shows may leave this machine")
 	}
 	return &model{at: at, name: name, key: key, local: local}, nil

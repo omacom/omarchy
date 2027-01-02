@@ -77,18 +77,23 @@ var secretLabel = rx.New(`(?i)pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp
 
 var webAddress = func(said string) (string, error) {
 	said = strings.TrimSpace(said)
+	lower := strings.ToLower(said)
 	for _, scheme := range []string{"http://", "https://", "about:", "file://", "data:"} {
-		if strings.HasPrefix(said, scheme) {
-			return said, nil
+		if strings.HasPrefix(lower, scheme) {
+			return scheme + said[len(scheme):], nil
 		}
 	}
-	if said == "" || strings.Contains(said, " ") {
+	if said == "" || strings.ContainsAny(said, " \t\r\n") {
 		return "", usage("%q is not a URL: give one such as example.com or https://example.com/page", said)
 	}
 	if scheme, _, found := strings.Cut(said, "://"); found {
 		return "", usage("%s addresses are not opened: use http or https", scheme)
 	}
-	if strings.HasPrefix(said, "localhost") || strings.HasPrefix(said, "127.0.0.1") {
+	authority := said
+	if end := strings.IndexAny(said, "/?#"); end >= 0 {
+		authority = said[:end]
+	}
+	if host := parsed("//" + authority).Hostname(); isLocalHost(host) || host == "127.0.0.1." {
 		return "http://" + said, nil
 	}
 	return "https://" + said, nil

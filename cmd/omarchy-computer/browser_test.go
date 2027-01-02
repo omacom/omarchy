@@ -35,8 +35,35 @@ func TestKey(t *testing.T) {
 }
 
 func TestWebAddress(t *testing.T) {
-	for said, want := range map[string]string{"example.com/a": "https://example.com/a", "localhost:3000": "http://localhost:3000", "about:blank": "about:blank",
-		"ftp://example.com": "", "two words": "", "": ""} {
+	for said, want := range map[string]string{
+		"example.com/a":                    "https://example.com/a",
+		"HTTPS://Example.COM/Path":         "https://Example.COM/Path",
+		"HTTP://example.com/a":             "http://example.com/a",
+		"ABOUT:blank":                      "about:blank",
+		"FILE:///tmp/test.html":            "file:///tmp/test.html",
+		"DATA:text/html,<h1>Hi there</h1>": "data:text/html,<h1>Hi there</h1>",
+		"localhost":                        "http://localhost",
+		"localhost.":                       "http://localhost.",
+		"localhost:3000":                   "http://localhost:3000",
+		"localhost:3000/#progress-100%":    "http://localhost:3000/#progress-100%",
+		"localhost.:3000":                  "http://localhost.:3000",
+		"localhost./app":                   "http://localhost./app",
+		"LOCALHOST/app":                    "http://LOCALHOST/app",
+		"127.0.0.1:8080/api":               "http://127.0.0.1:8080/api",
+		"127.0.0.1.:8080/api":              "http://127.0.0.1.:8080/api",
+		"127.0.0.1.:demo@example.com":      "https://127.0.0.1.:demo@example.com",
+		"[::1]:8080/api":                   "http://[::1]:8080/api",
+		"localhost..":                      "https://localhost..",
+		"localhost.example.com":            "https://localhost.example.com",
+		"localhost-staging.example.com":    "https://localhost-staging.example.com",
+		"127.0.0.1.nip.io/login":           "https://127.0.0.1.nip.io/login",
+		"about:blank":                      "about:blank",
+		"ftp://example.com":                "",
+		"two words":                        "",
+		"example.com\tbad":                 "",
+		"example.com\nbad":                 "",
+		"":                                 "",
+	} {
 		if got, err := webAddress(said); got != want || (err != nil) != (want == "") {
 			t.Errorf("%q: got %q, %v", said, got, err)
 		}

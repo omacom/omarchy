@@ -363,7 +363,17 @@ func below(n int) int {
 	return int(i.Int64())
 }
 
-var localHosts = []string{"localhost", "127.0.0.1", "::1"}
+func isLocalHost(host string) bool {
+	return slices.Contains([]string{"localhost", "localhost.", "127.0.0.1", "::1"}, strings.ToLower(host))
+}
+
+func isSecureWebURL(at *url.URL) bool {
+	if at == nil || at.Hostname() == "" {
+		return false
+	}
+	scheme := strings.ToLower(at.Scheme)
+	return scheme == "https" || (scheme == "http" && isLocalHost(at.Hostname()))
+}
 
 // where is the address the page is at.
 func (t *tab) where() (*url.URL, error) {
@@ -388,7 +398,7 @@ func (t *tab) fillNewPassword(n int) (*result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if at.Scheme != "https" && !slices.Contains(localHosts, at.Hostname()) {
+	if !isSecureWebURL(at) {
 		return nil, fail("A new password is only made for a page over https")
 	}
 	if takes, err := ask[bool](t, on("takesNewPassword", n)); a.Hidden || !takes || err != nil {

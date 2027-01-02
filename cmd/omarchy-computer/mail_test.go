@@ -8,8 +8,11 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -66,6 +69,15 @@ func TestConfirming(t *testing.T) {
 		{"evil.github.io", "x@victim.github.io", "Your code", "<b>482913</b> is your code", "", ""},
 		{"boardly.com", "team@boardly.com", "Your verification code", "<p>Reset your password with this code</p><b>482913</b>", "", ""},
 		{"boardly.com", "team@boardly.com", "Your code", "Your code:\n**482913**\nIf you did not ask, reset your password", "482913", ""},
+		{"localhost", "team@localhost", "Confirm your email", "<a href='http://localhost:8080/confirm/1'>Confirm my email</a>", "", "http://localhost:8080/confirm/1"},
+		{"localhost", "team@localhost", "Confirm your email", "<a href='http://localhost.:8080/confirm/1'>Confirm my email</a>", "", "http://localhost.:8080/confirm/1"},
+		{"localhost", "team@localhost", "Confirm your email", "<a href='file://localhost/etc/passwd'>Confirm my email</a>", "", ""},
+		{"localhost", "team@localhost", "Confirm your email", "<a href='file://localhost./etc/passwd'>Confirm my email</a>", "", ""},
+		{"localhost", "team@localhost", "Confirm your email", "<a href='javascript:void(0)//confirm'>Confirm my email</a>", "", ""},
+		{"localhost", "team@localhost", "Confirm your email", "<a href='http://evil.example/confirm/1'>Confirm my email</a>", "", ""},
+		{"127.0.0.1", "team@127.0.0.1", "Confirm your email", "<a href='http://127.0.0.1:8080/confirm/1'>Confirm my email</a>", "", "http://127.0.0.1:8080/confirm/1"},
+		{"127.0.0.1", "team@127.0.0.1", "Confirm your email", "<a href='http://127.0.0.1.:8080/confirm/1'>Confirm my email</a>", "", "http://127.0.0.1.:8080/confirm/1"},
+		{"127.0.0.1", "team@127.0.0.1", "Confirm your email", "<a href='file://127.0.0.1/etc/passwd'>Confirm my email</a>", "", ""},
 	} {
 		found := confirming(c.host, letter{time.Now(), c.from, c.subject, c.text})
 		if found == nil {
@@ -283,4 +295,295 @@ func TestSiteConcurrent(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestLeadsToHardening(t *testing.T) {
+	needsSites(t)
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/to-local":
+			http.Redirect(w, r, "http://localhost:8080/confirm/ok", http.StatusFound)
+		case "/to-evil-http":
+			http.Redirect(w, r, "http://evil.example/confirm/ok", http.StatusFound)
+		case "/to-file":
+			http.Redirect(w, r, "file://localhost/etc/passwd", http.StatusFound)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer srv.Close()
+
+	if got := leadsTo(srv.URL+"/confirm/ok", "127.0.0.1"); got != srv.URL+"/confirm/ok" {
+		t.Errorf("local http confirm link rejected: got %q", got)
+	}
+	if got := leadsTo("http://localhost.:8080/confirm/1", "localhost"); got != "http://localhost.:8080/confirm/1" {
+		t.Errorf("local fqdn http confirm link rejected: got %q", got)
+	}
+	if got := leadsTo("http://127.0.0.1.:8080/confirm/1", "127.0.0.1"); got != "http://127.0.0.1.:8080/confirm/1" {
+		t.Errorf("dotted loopback confirmation link rejected: got %q", got)
+	}
+	if got := leadsTo(srv.URL+"/to-local", "localhost"); got != "http://localhost:8080/confirm/ok" {
+		t.Errorf("local http redirect to localhost failed: got %q", got)
+	}
+	for _, c := range []struct{ link, own string }{
+		{"file://localhost/etc/passwd", "localhost"},
+		{"file://localhost./etc/passwd", "localhost"},
+		{"javascript:alert(1)", "localhost"},
+		{"http://evil.example/confirm", "localhost"},
+		{srv.URL + "/to-evil-http", "localhost"},
+		{srv.URL + "/to-file", "localhost"},
+		{srv.URL + "/confirm/ok", "boardly.com"},
+		{"http://boardly.com/confirm", "boardly.com"},
+	} {
+		if got := leadsTo(c.link, c.own); got != "" {
+			t.Errorf("leadsTo(%q, %q) = %q, want empty", c.link, c.own, got)
+		}
+	}
+}
+
+func TestIMAPHardening(t *testing.T) {
+	if !hasCapability([]answer{{line: "* CAPABILITY IMAP4rev1 STARTTLS AUTH=PLAIN"}}, "STARTTLS") {
+		t.Error("expected exact STARTTLS capability match")
+	}
+	if !hasCapability([]answer{{line: "* capability imap4rev1 starttls"}}, "STARTTLS") {
+		t.Error("expected case-insensitive STARTTLS capability match")
+	}
+	for _, line := range []string{
+		"* CAPABILITY IMAP4rev1 STARTTLS-DISABLED",
+		"* CAPABILITY IMAP4rev1 XSTARTTLS",
+		"* OK STARTTLS supported",
+		"* CAPABILITY",
+	} {
+		if hasCapability([]answer{{line: line}}, "STARTTLS") {
+			t.Errorf("unexpected STARTTLS match on %q", line)
+		}
+	}
+
+	// Self-signed cert for loopback STARTTLS test.
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotAfter: time.Now().Add(time.Hour)}
+	certDER, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tlsCfg := &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{certDER}, PrivateKey: key}}}
+
+	serve := func(t *testing.T, handle func(net.Conn)) *imap {
+		t.Helper()
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ln.Close() })
+		go func() {
+			for {
+				conn, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go func() {
+					defer conn.Close()
+					fmt.Fprint(conn, "* OK ready\r\n")
+					handle(conn)
+				}()
+			}
+		}()
+		return &imap{host: "127.0.0.1", port: ln.Addr().(*net.TCPAddr).Port, user: "ida@example.com", password: "secret"}
+	}
+
+	// 1. STARTTLS happy path: upgrades connection and authenticates only over TLS.
+	t.Run("starttls_upgrade", func(t *testing.T) {
+		var loginOverTLS atomic.Bool
+		client := serve(t, func(c net.Conn) {
+			r := bufio.NewReader(c)
+			for {
+				line, err := r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				tag, cmd, ok := strings.Cut(strings.TrimRight(line, "\r\n"), " ")
+				if !ok {
+					return // initial implicit-TLS probe
+				}
+				switch strings.ToUpper(cmd) {
+				case "CAPABILITY":
+					fmt.Fprintf(c, "* CAPABILITY IMAP4rev1 STARTTLS\r\n%s OK done\r\n", tag)
+				case "STARTTLS":
+					fmt.Fprintf(c, "%s OK begin TLS\r\n", tag)
+					tc := tls.Server(c, tlsCfg)
+					if err := tc.Handshake(); err != nil {
+						return
+					}
+					c = tc
+					r = bufio.NewReader(tc)
+				default:
+					if strings.HasPrefix(strings.ToUpper(cmd), "LOGIN ") {
+						if _, isTLS := c.(*tls.Conn); isTLS {
+							loginOverTLS.Store(true)
+						}
+						fmt.Fprintf(c, "%s OK logged in\r\n", tag)
+					} else {
+						fmt.Fprintf(c, "%s OK\r\n", tag)
+						if strings.EqualFold(cmd, "LOGOUT") {
+							return
+						}
+					}
+				}
+			}
+		})
+		s, err := client.enter()
+		if err != nil {
+			t.Fatalf("STARTTLS enter failed: %v", err)
+		}
+		s.leave()
+		if !loginOverTLS.Load() {
+			t.Error("LOGIN was not sent over upgraded TLS connection")
+		}
+	})
+
+	// 2. STARTTLS buffered plaintext injection must be rejected before handshake/LOGIN.
+	t.Run("starttls_plaintext_injection", func(t *testing.T) {
+		var sawLogin atomic.Bool
+		client := serve(t, func(c net.Conn) {
+			r := bufio.NewReader(c)
+			for {
+				line, err := r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				tag, cmd, ok := strings.Cut(strings.TrimRight(line, "\r\n"), " ")
+				if !ok {
+					return
+				}
+				switch strings.ToUpper(cmd) {
+				case "CAPABILITY":
+					fmt.Fprintf(c, "* CAPABILITY IMAP4rev1 STARTTLS\r\n%s OK done\r\n", tag)
+				case "STARTTLS":
+					fmt.Fprintf(c, "%s OK begin TLS\r\n* OK injected\r\n", tag)
+				default:
+					if strings.HasPrefix(strings.ToUpper(cmd), "LOGIN ") {
+						sawLogin.Store(true)
+					}
+					return
+				}
+			}
+		})
+		s, err := client.enter()
+		if err == nil {
+			s.Close()
+			t.Fatal("expected STARTTLS injection to fail")
+		}
+		if !strings.Contains(err.Error(), "unexpected data before TLS handshake") {
+			t.Errorf("unexpected error: %v", err)
+		}
+		if sawLogin.Load() {
+			t.Error("LOGIN sent after rejected STARTTLS injection")
+		}
+	})
+
+	// 3. Rejects NUL byte in credentials before sending LOGIN.
+	t.Run("credentials_nul_rejected", func(t *testing.T) {
+		var sawLogin atomic.Bool
+		client := serve(t, func(c net.Conn) {
+			for lines := bufio.NewScanner(c); lines.Scan(); {
+				tag, cmd, ok := strings.Cut(lines.Text(), " ")
+				if !ok {
+					return
+				}
+				if strings.HasPrefix(strings.ToUpper(cmd), "LOGIN ") {
+					sawLogin.Store(true)
+				}
+				fmt.Fprintf(c, "%s OK\r\n", tag)
+			}
+		})
+		client.password = "sec\x00ret"
+		if s, err := client.enter(); err == nil {
+			s.Close()
+			t.Fatal("expected NUL password to fail")
+		}
+		if sawLogin.Load() {
+			t.Error("LOGIN sent despite NUL byte in password")
+		}
+	})
+
+	// 4. command() strict OK matching and literal size / multi-literal cap checks.
+	t.Run("command_status_and_literals", func(t *testing.T) {
+		runCmd := func(reply string) error {
+			c1, c2 := net.Pipe()
+			defer c1.Close()
+			go func() {
+				defer c2.Close()
+				r := bufio.NewReader(c2)
+				_, _ = r.ReadString('\n')
+				_, _ = io.WriteString(c2, reply)
+			}()
+			s := &session{Conn: c1, in: bufio.NewReaderSize(c1, longestLine)}
+			_, err := s.command("NOOP")
+			return err
+		}
+
+		if err := runCmd("a1 OK\r\n"); err != nil {
+			t.Errorf("bare a1 OK failed: %v", err)
+		}
+		if err := runCmd("a1 OKAY\r\n"); err == nil {
+			t.Error("a1 OKAY must be rejected")
+		}
+		if err := runCmd("* 1 FETCH (BODY[] {99999999999999999999}\r\n"); err == nil || !strings.Contains(err.Error(), "too large") {
+			t.Errorf("overflow literal: got %v", err)
+		}
+		if err := runCmd(fmt.Sprintf("* 1 FETCH (BODY[] {%d}\r\n", largestMail+1)); err == nil || !strings.Contains(err.Error(), "too large") {
+			t.Errorf("oversized literal: got %v", err)
+		}
+		// Two literals on one line whose combined size exceeds largestMail must fail before allocating the second.
+		multi := fmt.Sprintf("* 1 FETCH (A {16}\r\n0123456789abcdef B {%d}\r\n", largestMail-8)
+		if err := runCmd(multi); err == nil || !strings.Contains(err.Error(), "more mail than can be read") {
+			t.Errorf("multi-literal overflow: got %v", err)
+		}
+	})
+}
+
+func TestReadLetterHardening(t *testing.T) {
+	// Leading whitespace on Content-Disposition: attachment must still skip the part.
+	l, ok := readLetter([]byte(strings.ReplaceAll(`From: hi@notely.so
+Content-Type: multipart/mixed; boundary=a
+
+--a
+Content-Type: text/plain
+
+Your code: 482913
+--a
+Content-Type: text/html
+Content-Disposition:   attachment; filename="fake.html"
+
+<b>Your code: 999999</b>
+--a--
+`, "\n", "\r\n")))
+	if !ok || !strings.Contains(l.text, "482913") || strings.Contains(l.text, "999999") {
+		t.Errorf("whitespace-padded attachment leaked: ok=%v text=%q", ok, l.text)
+	}
+
+	// Missing multipart boundary must not panic or hang.
+	l, ok = readLetter([]byte("From: hi@notely.so\r\nContent-Type: multipart/mixed\r\n\r\nbody\r\n"))
+	if !ok || l.text != "" {
+		t.Errorf("empty boundary multipart: ok=%v text=%q", ok, l.text)
+	}
+
+	// Deeply nested multipart must stop at maxMultipartDepth without stack overflow.
+	var b strings.Builder
+	b.WriteString("From: hi@notely.so\r\n")
+	for i := range maxMultipartDepth + 10 {
+		fmt.Fprintf(&b, "Content-Type: multipart/mixed; boundary=b%d\r\n\r\n--b%d\r\n", i, i)
+	}
+	b.WriteString("Content-Type: text/plain\r\n\r\nYour code: 777777\r\n")
+	for i := maxMultipartDepth + 9; i >= 0; i-- {
+		fmt.Fprintf(&b, "--b%d--\r\n", i)
+	}
+	l, ok = readLetter([]byte(b.String()))
+	if !ok || l.text != "" {
+		t.Errorf("excessively nested multipart should stop before leaf: ok=%v text=%q", ok, l.text)
+	}
 }

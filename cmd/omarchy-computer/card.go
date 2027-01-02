@@ -343,7 +343,7 @@ func (t *tab) payment() (*payment, error) {
 		addresses = append(addresses, p.address())
 	}
 	for _, at := range addresses {
-		if at.Scheme != "https" && !slices.Contains(localHosts, at.Hostname()) {
+		if !isSecureWebURL(at) {
 			return nil, fail("The page takes a card without https, so it gets none")
 		}
 	}
@@ -352,9 +352,7 @@ func (t *tab) payment() (*payment, error) {
 	}
 	if kind := chosenWallet(); kind != "" {
 		// Shopify's own checkouts take Shop Pay itself, which Shop asks agents to use there.
-		if kind == "shop" && slices.ContainsFunc(addresses[1:], func(at *url.URL) bool {
-			return strings.HasSuffix(at.Host, "shopifycs.com") || strings.HasSuffix(at.Host, "shopifyinc.com") || strings.HasSuffix(at.Host, ".shopify.com")
-		}) {
+		if kind == "shop" && slices.ContainsFunc(addresses[1:], isShopifyHost) {
 			return nil, fail("This shop takes Shop Pay itself: press its Shop Pay button instead, and have the person sign in to Shop there once")
 		}
 		pay.wallet = newWallet(kind)
@@ -364,6 +362,16 @@ func (t *tab) payment() (*payment, error) {
 		err = fail("The page asks for a card and the person has saved none. They can connect Link or Shop, save a card with omarchy agent browser wallet in a terminal, or fill it in here themselves")
 	}
 	return pay, err
+}
+
+func isShopifyHost(at *url.URL) bool {
+	if at == nil {
+		return false
+	}
+	host := strings.TrimSuffix(strings.ToLower(at.Hostname()), ".")
+	return host == "shopifycs.com" || strings.HasSuffix(host, ".shopifycs.com") ||
+		host == "shopifyinc.com" || strings.HasSuffix(host, ".shopifyinc.com") ||
+		strings.HasSuffix(host, ".shopify.com")
 }
 
 func (p *payment) pays() bool { return p.card != nil || p.wallet != nil }
