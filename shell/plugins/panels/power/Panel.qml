@@ -14,13 +14,19 @@ Panel {
   // permits — needed for the togglePercentage method below.
   manageIpc: false
   property var batteryInfo: ({})
+  // The battery's own power direction per UPower's device state — the same
+  // source the script's state field reads. Unlike `discharging` below (AC
+  // presence via UPower.onBattery), this stays true when a charger that
+  // supplies less than the machine draws leaves the battery draining, so a
+  // snapshot is always compared against the direction it was measured in.
+  readonly property bool batteryDraining: Model.isDischarging(UPower.displayDevice, upowerStates())
   // The power direction the last script snapshot was measured in. The 5s poll
   // pauses when the panel loses focus, so a snapshot can outlive the direction
   // it was taken in; the stats rows show its time/rate readings only while the
   // live direction still matches, and the snapshot is refreshed on the
   // direction-change event itself.
   property bool batteryInfoDischarging: false
-  readonly property bool batteryInfoDirectionCurrent: batteryInfoDischarging === discharging
+  readonly property bool batteryInfoDirectionCurrent: batteryInfoDischarging === batteryDraining
   property var profiles: []
   property string activeProfile: ""
   property int profileIndex: 0
@@ -116,12 +122,15 @@ Panel {
     chargeRateFresh = discharging
     if (discharging) chargeRateSettle.stop()
     else chargeRateSettle.restart()
-    // A plug/unplug changes what the snapshot's time and rate readings mean.
-    // Realign the snapshot on the event even while the focus-gated poll is
-    // paused, so the stats rows realign instead of relabeling the previous
-    // direction's readings. One subprocess per transition, not a poll.
-    if (opened) refreshBatteryInfo()
   }
+  // A direction change alters what the snapshot's time and rate readings
+  // mean. Realign the snapshot on the event even while the focus-gated poll
+  // is paused, so the stats rows realign instead of relabeling the previous
+  // direction's readings. One subprocess per transition, not a poll. This
+  // follows the battery's own state rather than AC presence: a weak adapter
+  // that leaves the direction unchanged needs no refresh, while a charger
+  // swap that flips it (weak to strong) still realigns.
+  onBatteryDrainingChanged: if (opened) refreshBatteryInfo()
   Timer {
     id: chargeRateSettle
     interval: 90000
@@ -267,7 +276,7 @@ Panel {
     // Remember the direction the script measured (its own state field, or the
     // live one when the field is absent) so readings from the other direction
     // are never shown under this direction's labels.
-    batteryInfoDischarging = next.state !== undefined ? next.state === "discharging" : discharging
+    batteryInfoDischarging = next.state !== undefined ? next.state === "discharging" : batteryDraining
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
     }
@@ -677,15 +686,16 @@ Panel {
             width: (parent.width - parent.spacing) / 2
             spacing: Style.spacing.labelGap
             InfoPair {
-              label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.discharging ? Commons.I18n.t("power.timeLeft") : Commons.I18n.t("power.timeToFull"))
-              // The label follows the live direction; the script's time reading
-              // is only shown while the snapshot was taken in that same
-              // direction, otherwise a cached time-to-full could be relabeled
-              // as time-left (and vice versa) across a plug/unplug.
+              label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.batteryDraining ? Commons.I18n.t("power.timeLeft") : Commons.I18n.t("power.timeToFull"))
+              // The label follows the same battery-state direction as the
+              // snapshot guard; the script's time reading is only shown while
+              // the snapshot was taken in that same direction, otherwise a
+              // cached time-to-full could be relabeled as time-left (and vice
+              // versa) across a plug/unplug.
               value: root.chargeThresholdActive ? (root.reading(root.batteryInfo.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.batteryInfoDirectionCurrent ? (root.batteryInfo.time || "—") : "—"))
             }
             InfoPair {
-              label: root.chargeThresholdActive ? Commons.I18n.t("power.batteryState") : (root.discharging ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
+              label: root.chargeThresholdActive ? Commons.I18n.t("power.batteryState") : (root.batteryDraining ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
               value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : (root.batteryInfoDirectionCurrent ? root.reading(root.batteryInfo.rate) : "—"))
             }
           }

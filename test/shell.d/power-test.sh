@@ -53,6 +53,17 @@ assertEqual(
   'power shows battery icon when unplugged before battery state refreshes'
 )
 
+// The snapshot guard's live direction reads the battery's own state — the same
+// source as the script's state field — not UPower.onBattery, which a charger
+// that supplies less than the machine draws leaves false while the battery
+// drains.
+assert(power.isDischarging({ isPresent: true, state: states.Discharging }, states), 'power reads the discharge direction from the battery state even while external power is present')
+assert(!power.isDischarging({ isPresent: true, state: states.Charging }, states), 'power reads the charge direction from the battery state')
+assert(!power.isDischarging({ isPresent: true, state: states.PendingCharge }, states), 'power does not read pending-charge as discharging')
+assert(!power.isDischarging({ isPresent: true, state: states.FullyCharged }, states), 'power does not read fully-charged as discharging')
+assert(!power.isDischarging({ isPresent: false, state: states.Discharging }, states), 'power requires a present battery for the discharge direction')
+assert(!power.isDischarging(null, states), 'power reads no discharge direction without a battery device')
+
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'off'), 'power does not flag stalled charging as threshold when limit is off')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'once'), 'power does not flag stalled charging as threshold during a one-time top-up')
 assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'on'), 'power flags stalled charging as threshold when limit is on')
