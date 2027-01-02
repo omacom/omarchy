@@ -1,0 +1,3 @@
+# Clamp Intel RAPL package power limits to hardware TDP on pre-T2 Intel MacBooks
+# when intel-rapl:0 appears.
+ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0", RUN+="/usr/bin/omarchy-hw-apple-intel-power-limit"
