@@ -186,15 +186,11 @@ brightness=$(run_brightness --monitor DP-1)
 [[ $brightness == "50" ]] || fail "expired unreadable DDC brightness is retried" "actual: $brightness"
 pass "expired unreadable DDC brightness is retried"
 
-<<<<<<< HEAD
 printf 'unavailable %s\n' "$(( $(date +%s) + 3600 ))" >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 [[ $(run_brightness --monitor DP-1) == "50" ]] || fail "DDC retries after the clock moves backwards"
 pass "DDC retries after the clock moves backwards"
 
-detect_count=$(grep -c ' detect --brief' "$call_log")
-=======
 detect_count=$(grep -c ' detect --brief' "$call_log" || true)
->>>>>>> d819b1db52 (Guard DDC brightness probes against unreadable I2C buses)
 if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
   fail "transient DDC read failure is reported"
 fi
