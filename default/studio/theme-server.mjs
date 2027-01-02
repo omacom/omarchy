@@ -193,6 +193,7 @@ function listThemes() {
         title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
         full: path.basename(file) === 'theme.toml',
         cursors: Boolean(isContainedDir(path.join(THEMES_DIR, slug), 'cursors')),
+        saver: themeSaver(path.join(THEMES_DIR, slug)),
         mode,
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
           const wallpapers = listWallpapers(slug, name);
@@ -203,6 +204,19 @@ function listThemes() {
         undoDepth: undoStacks.get(slug)?.length || 0,
       };
     });
+}
+
+// Movie first, as in omarchy-screensaver-run. Only the revision and kind travel
+// with the theme list. Nothing is decoded until the preview is opened.
+function themeSaver(root) {
+  const dir = isContainedDir(root, 'screensaver');
+  if (!dir) return;
+  try {
+    const files = fs.readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isFile()
+      && /^(screensaver\.(mp4|webm|frag|toml)|image[1-4]\.(png|jpg|webp))$/.test(entry.name));
+    const kind = ['mp4', 'webm', 'frag'].find(ext => files.some(entry => entry.name === 'screensaver.' + ext));
+    if (kind) return { kind, v: Math.max(fs.statSync(dir).ctimeMs, ...files.map(entry => fs.lstatSync(path.join(dir, entry.name)).ctimeMs)) };
+  } catch {}
 }
 
 // ---- Undo ------------------------------------------------------------------
@@ -490,6 +504,107 @@ async function applyTheme(slug, mode) {
   }
 }
 
+// ---- Screensaver preview ---------------------------------------------------
+// Only the fixed filenames below. Check the open file too, in case the folder
+// was replaced while the agent edited the theme.
+function openSaverFile(dir, name) {
+  const file = path.join(dir, name);
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const stat = fs.fstatSync(fd);
+    if (stat.isFile() && stat.size && fs.readlinkSync(`/proc/self/fd/${fd}`) === file) return { fd, size: stat.size };
+  } catch {}
+  if (fd !== undefined) fs.closeSync(fd);
+}
+
+function saverFile(dir, name, limit = 65536) {
+  const file = openSaverFile(dir, name);
+  if (!file) return;
+  try {
+    if (file.size > limit) return;
+    const data = Buffer.alloc(file.size);
+    if (fs.readSync(file.fd, data) === file.size) return data;
+  } catch {
+    return;
+  } finally {
+    fs.closeSync(file.fd);
+  }
+}
+
+// A shader from an arbitrary theme could hang the GPU. Draw only an exact
+// copy of one shipped with Omarchy. Never load QML from a theme.
+let shippedShaders;
+function saverShader(dir) {
+  const source = saverFile(dir, 'screensaver.frag');
+  if (!source) return;
+  if (!shippedShaders) {
+    const stock = fs.realpathSync(path.join(OMARCHY_PATH, 'themes'));
+    shippedShaders = fs.readdirSync(stock).map(name => saverFile(path.join(stock, name, 'screensaver'), 'screensaver.frag')).filter(Boolean);
+  }
+  const shader = shippedShaders.find(file => file.equals(source));
+  if (!shader) return;
+  const settings = saverFile(dir, 'screensaver.toml')?.toString() || '';
+  const options = {};
+  for (const [, key, value] of settings.matchAll(/^ *(fps|rows|smooth|feedback) *= *(\d{1,4}|true|false) *(?:#.*)?$/gm)) {
+    options[key] = /^\d/.test(value) ? Number(value) : value === 'true';
+  }
+  const images = {};
+  for (let i = 1; i <= 4; i++) {
+    if (!shader.includes('sampler2D image' + i)) continue;
+    for (const ext of ['.png', '.jpg', '.webp']) {
+      const image = saverFile(dir, 'image' + i + ext, 1024 * 1024);
+      if (image) images[i] = `data:${IMAGE_TYPES[ext]};base64,${image.toString('base64')}`;
+    }
+    if (!images[i]) return { missingImage: i };
+  }
+  return { source: shader.toString(), options, images };
+}
+
+function sendSaver(req, res, url) {
+  const error = verifyShellSecurity(req, { requireToken: false });
+  if (error) return sendJson(res, 403, { error });
+  if (url.pathname === '/theme-shader.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(fs.readFileSync(path.join(import.meta.dirname, 'theme-shader.js')));
+  }
+  const slug = url.searchParams.get('theme');
+  const root = isKnownItem(slug) && isContainedDir(THEMES_DIR, slug);
+  const saver = root && themeSaver(root);
+  const missing = () => sendJson(res, 404, { error: 'No such screensaver' });
+  if (!saver || url.searchParams.get('v') !== String(saver.v)) return missing();
+  const dir = path.join(root, 'screensaver');
+  if (saver.kind === 'frag') {
+    try {
+      return sendJson(res, 200, saverShader(dir) || { unsupported: true });
+    } catch {
+      return missing();
+    }
+  }
+
+  const file = openSaverFile(dir, 'screensaver.' + saver.kind);
+  if (!file) return missing();
+  const { size, fd } = file;
+  const headers = { 'Content-Type': 'video/' + saver.kind, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
+  let start = 0, end = size - 1;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    if (range[1] && range[2]) end = Math.min(end, Number(range[2]));
+    if (start > end) {
+      fs.closeSync(fd);
+      res.writeHead(416, { 'Content-Range': 'bytes */' + size });
+      return res.end();
+    }
+    headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  }
+  const stream = fs.createReadStream(null, { fd, start, end });
+  res.on('close', () => stream.destroy());
+  stream.on('error', () => res.destroy());
+  res.writeHead(headers['Content-Range'] ? 206 : 200, { ...headers, 'Content-Length': end - start + 1 });
+  stream.pipe(res);
+}
+
 // ---- Routes ----------------------------------------------------------------
 // A still of the first frame, which is all a video or an animation shows here.
 function still(file, v, size) {
@@ -525,6 +640,7 @@ async function sendWallpaper(req, res, url) {
 
 async function themeRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
+  if (req.method === 'GET' && ['/theme-saver', '/theme-shader.js'].includes(url.pathname)) return sendSaver(req, res, url);
   const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
   if (req.method !== 'POST' || !action) return;
 

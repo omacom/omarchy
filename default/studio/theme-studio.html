@@ -31,7 +31,7 @@
   display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
 }
 #pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
-#pin > div { display: flex; justify-content: space-between; gap: 8px; }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
@@ -146,6 +146,11 @@
 #elements { display: flex; flex-wrap: wrap; gap: 8px 6px; }
 #elements > * { padding: 3px 9px; font-size: 11.5px; }
 #pin .seg { background: var(--background); }
+#shows { flex-wrap: wrap; }
+@container (width < 390px) { #shows button { padding-inline: 5px; font-size: 11px; } }
+#desk #saver-preview { inset: 0; display: grid; place-items: center; background: black; color: white; font: 13px/1.5 var(--font); text-align: center; }
+#desk:not([data-shows="screensaver"]) #saver-preview { display: none; }
+#saver-preview :is(canvas, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #scope { width: max-content; margin: 0 auto 10px; }
 #new-card #scope-hint { display: block; font-size: 11.5px; }
 .locked :is(#looks, #elements button) { pointer-events: none; opacity: 0.55; }
@@ -225,7 +230,7 @@
         <div id="pin">
           <div id="desk" data-shows="windows"></div>
           <div>
-            <div class="seg" id="shows"><button class="active" data-shows="windows">Windows</button><button data-shows="menu">Menu</button><button data-shows="wallpaper">Wallpaper</button></div>
+            <div class="seg" id="shows"><button class="active" data-shows="windows">Windows</button><button data-shows="menu">Menu</button><button data-shows="wallpaper">Wallpaper</button><button id="show-saver" class="hidden" data-shows="screensaver">Screensaver</button></div>
             <div class="seg" id="modes"><button data-view="light">Light</button><button data-view="dark">Dark</button></div>
           </div>
         </div>
@@ -451,7 +456,8 @@
     + win('d-nvim', nvim()) + win('d-btop', btop()) + win('d-term', listing()) + win('d-folio active', folio())
     + `<div class="d-menu framed" data-surface="menu"><div style="opacity:0.6">Go…</div>${MENU.map(([code, name], i) => `<div class="row${i ? '' : ' on framed'}">${icon(code)}  ${name}</div>`).join('')}</div>`
     + `<div class="d-panel framed" data-surface="popups">${b('Audio')}<br>Output<u></u>Input<u></u></div>`
-    + `<div class="d-note framed" data-surface="notifications">${b('Theme Studio')}<br>Notifications look like this</div>`;
+    + `<div class="d-note framed" data-surface="notifications">${b('Theme Studio')}<br>Notifications look like this</div>`
+    + `<div id="saver-preview" role="status"></div>`;
 
   // The bar has no background, so the shell picks its text to suit the wallpaper.
   let barAsked = '';
@@ -629,7 +635,7 @@
     ['Desktop icons', (_theme, has) => has('desktop'), 'icons on the desktop'],
     ['Cursors', (theme, has) => theme.cursors || has('cursors'), 'a mouse cursor set'],
     ['Logo in About', (_theme, has) => has('branding.about'), 'a logo for About'],
-    ['Screensaver', (_theme, has) => has('branding.screensaver'), 'a logo for the screensaver'],
+    ['Screensaver logo', (_theme, has) => has('branding.screensaver'), 'a logo for the screensaver'],
     ['Keyboard lights', (_theme, has) => has('keyboard'), 'a color for the keyboard lights'],
   ];
 
@@ -642,6 +648,61 @@
     if (html !== elementsHtml) $('elements').innerHTML = elementsHtml = html;
     $('elements-section').classList.toggle('hidden', !missing.length);
   }
+
+  // Keep a movie or a GPU context only while the screensaver is on screen.
+  const preview = $('saver-preview');
+  let showingSaver, saverController;
+  async function renderSaver() {
+    const scene = findTheme(activeItem)?.saver;
+    const selected = $('desk').dataset.shows === 'screensaver';
+    $('show-saver').classList.toggle('hidden', !scene);
+    if (selected && !scene) return show('windows');
+    const url = selected && !document.hidden
+      ? `/theme-saver?${new URLSearchParams({ theme: activeItem, v: scene.v })}` : '';
+    if (showingSaver === url) return;
+    showingSaver = url;
+    saverController?.abort();
+    preview.textContent = url ? 'Loading…' : '';
+    if (!url) return;
+    saverController = new AbortController();
+    const { signal } = saverController;
+    const failed = message => {
+      if (signal.aborted) return;
+      saverController.abort();
+      preview.textContent = message;
+    };
+    try {
+      if (scene.kind !== 'frag') {
+        const video = document.createElement('video');
+        video.playsInline = video.loop = video.muted = true;
+        video.onerror = () => failed('This video could not be played in Studio.');
+        signal.addEventListener('abort', () => {
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        }, { once: true });
+        video.src = url;
+        await video.play();
+        if (!signal.aborted) preview.replaceChildren(video);
+      } else {
+        const response = await fetch(url, { signal });
+        if (!response.ok) throw new Error('Missing screensaver');
+        const shader = await response.json();
+        if (shader.unsupported) return failed('Studio can preview only shaders shipped with Omarchy.');
+        const missingImage = index => failed(`Screensaver image${index} is missing or unreadable.`);
+        if (shader.missingImage) return missingImage(shader.missingImage);
+        const { drawShader } = await import('/theme-shader.js');
+        if (signal.aborted) return;
+        const canvas = document.createElement('canvas');
+        canvas.addEventListener('webglcontextlost', () => failed('WebGL is unavailable.'), { signal });
+        await drawShader(canvas, shader, signal, missingImage);
+        if (!signal.aborted) preview.replaceChildren(canvas);
+      }
+    } catch {
+      failed(scene.kind === 'frag' ? 'This preview needs WebGL 2 and a supported shader.' : 'This video could not be played in Studio.');
+    }
+  }
+  document.addEventListener('visibilitychange', renderSaver);
 
   function renderModes(theme) {
     $('modes').classList.toggle('hidden', Object.keys(theme.modes).length < 2);
@@ -685,6 +746,7 @@
     $('new-wait').classList.toggle('hidden', !running);
     $('theme-stage').classList.toggle('hidden', !theme);
     $('theme-stage').classList.toggle('locked', running);
+    renderSaver();
     colorsHint();
     $('composer-path').textContent = `~/.config/omarchy/themes/${theme ? activeItem : '<new>'}`;
     if (theme) {
@@ -701,6 +763,7 @@
   }
 
   function openTheme(key) {
+    if ($('desk').dataset.shows === 'screensaver') show('windows');
     activeItem = findTheme(key) ? key : '__new__';
     shownMode = '';
     shownWallpaper = null;
@@ -779,9 +842,14 @@
   function show(what) {
     $('desk').dataset.shows = what;
     for (const button of $('shows').children) button.classList.toggle('active', button.dataset.shows === what);
+    renderSaver();
   }
   $('shows').addEventListener('click', e => { if (e.target.dataset.shows) show(e.target.dataset.shows); });
-  $('desk').addEventListener('click', () => show(($('shows').querySelector('.active').nextElementSibling || $('shows').firstElementChild).dataset.shows));
+  // Leave motion opt-in when clicking through the desktop views.
+  $('desk').addEventListener('click', () => {
+    const next = $('shows').querySelector('.active').nextElementSibling;
+    show(next && next !== $('show-saver') ? next.dataset.shows : 'windows');
+  });
   // The name and value of the color under the pointer, where the hint is.
   $('swatches').addEventListener('pointerover', e => { if (e.target.dataset.color) $('colors-hint').textContent = `${e.target.dataset.color.replaceAll('_', ' ')} ${e.target.value}`; });
   $('swatches').addEventListener('pointerleave', colorsHint);
@@ -791,6 +859,7 @@
     const action = e.target.dataset.do;
     const name = wall.dataset.name;
     if (!action) {
+      if ($('desk').dataset.shows === 'screensaver') show('wallpaper');
       shownWallpaper = { name, picked: wall.parentElement === $('wallpapers') };
       update();
       return;
