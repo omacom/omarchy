@@ -17,6 +17,7 @@ QtObject {
   property var barConfig: ({})
   property var idleConfig: ({})
   property var lockConfig: ({})
+  property var nightlightConfig: ({})
   property bool sessionLocked: false
 
   property var _serviceLookup: null

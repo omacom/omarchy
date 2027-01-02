@@ -4,9 +4,38 @@
 # omarchy:args=[--status]
 # omarchy:examples=omarchy toggle nightlight
 
-ON_TEMP=4000
+source omarchy-shell-config
+
+DEFAULT_ON_TEMP=4000
 OFF_TEMP=6500
 IDENTITY_TEMP=6000
+
+# Keep in sync with NightlightModel.js: hyprsunset rejects anything below
+# 1000K, and a temperature at or above the identity point would read back as
+# off, so the toggle could never turn it off again. Slurp so only a file
+# holding exactly one JSON document counts, as the shell's JSON.parse does.
+# A valid user shell.json wins; otherwise fall back to the defaults, as the
+# shell does.
+on_temp() {
+  local file temp
+
+  for file in "$CONFIG_FILE" "$DEFAULTS_FILE"; do
+    [[ -s $file ]] || continue
+    temp=$(jq -rs --argjson identity "$IDENTITY_TEMP" --argjson fallback "$DEFAULT_ON_TEMP" '
+      if length == 1 and (.[0] | type == "object" and .version == 1) then
+        (.[0].nightlight.temperature // $fallback)
+        | if type == "number" then floor as $temp
+          | if . == $temp and $temp >= 1000 and $temp < $identity then $temp else $fallback end
+          else $fallback end
+      else empty end
+    ' "$file" 2>/dev/null) || continue
+    if [[ -n $temp ]]; then
+      printf '%s\n' "$temp"
+      return
+    fi
+  done
+  printf '%s\n' "$DEFAULT_ON_TEMP"
+}
 
 current_temp() {
   local output
@@ -62,7 +91,7 @@ CURRENT_TEMP=$(current_temp)
 if [[ -n $CURRENT_TEMP ]] && (( CURRENT_TEMP < IDENTITY_TEMP )); then
   TARGET_TEMP=$OFF_TEMP
 else
-  TARGET_TEMP=$ON_TEMP
+  TARGET_TEMP=$(on_temp)
 fi
 
 # A freshly-started hyprsunset applies its default temperature at the end of
