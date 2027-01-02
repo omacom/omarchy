@@ -26,6 +26,8 @@ hl.on("hyprland.start", function()
   end
 
   hl.exec_cmd("omarchy-hyprland-software-rendering")
+  -- A shutdown while locked can leave systemd-backlight with the blanked level.
+  hl.exec_cmd("sleep 1.5 && omarchy-brightness-keyboard restore")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
   if
