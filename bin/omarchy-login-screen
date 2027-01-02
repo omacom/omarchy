@@ -94,27 +94,15 @@ resuming=$run/resuming-$SUDO_UID
 audio_marker=$run/audio-$SUDO_UID
 rm -f "$back"
 
-# Queue WirePlumber startup and confirm it reaches active state asynchronously
-# so unlock is never blocked and the marker is only cleared once confirmed.
+# Queue WirePlumber startup with systemd --user so it starts immediately or as
+# soon as any in-progress stop job finishes, without blocking unlock.
 restore_audio() {
   [[ -e $audio_marker ]] || return 0
-  (
-    exec </dev/null >/dev/null 2>&1
-    local attempt
-    for attempt in {1..5}; do
-      if user_systemctl 1 is-active --quiet wireplumber.service; then
-        rm -f "$audio_marker"
-        exit 0
-      fi
-      user_systemctl 1 start --no-block wireplumber.service || true
-      sleep 0.5
-    done
-    if user_systemctl 1 is-active --quiet wireplumber.service; then
-      rm -f "$audio_marker"
-    else
-      logger -t omarchy-login-screen "wireplumber.service did not become active for uid $SUDO_UID" || true
-    fi
-  ) &
+  if user_systemctl 1 start --no-block wireplumber.service 2>/dev/null; then
+    rm -f "$audio_marker"
+  else
+    logger -t omarchy-login-screen "failed to queue wireplumber.service start for uid $SUDO_UID" || true
+  fi
 }
 
 finger=""
@@ -149,8 +137,13 @@ if showing; then
   # omarchy-login-screen restores wireplumber even if the shell restarts off VT.
   audio_deadline=$(( $(mono_ms) + 300 ))
   wp_rc=0
-  user_systemctl 0.12 is-active --quiet wireplumber.service 2>/dev/null || wp_rc=$?
-  if (( wp_rc == 0 )); then
+  wp_state="" wp_job=""
+  if wp_info=$(user_systemctl 0.12 show -p ActiveState -p Job --value wireplumber.service 2>/dev/null); then
+    { IFS= read -r wp_state || true; IFS= read -r wp_job || true; } <<<"$wp_info"
+  else
+    wp_rc=$?
+  fi
+  if [[ $wp_state == "active" || $wp_state == "activating" || $wp_state == "reloading" || $wp_state == "deactivating" || ( -n $wp_job && $wp_job != "0" ) ]]; then
     touch "$audio_marker"
     rem_ms=$(( audio_deadline - $(mono_ms) ))
     if (( rem_ms > 0 )); then
@@ -159,7 +152,7 @@ if showing; then
         logger -t omarchy-login-screen "failed to stop wireplumber.service for uid $SUDO_UID before switching to tty$vt" || true
       fi
     fi
-  elif (( wp_rc != 3 && wp_rc != 4 )); then
+  elif (( wp_rc != 0 )); then
     logger -t omarchy-login-screen "wireplumber.service status check failed (rc=$wp_rc) for uid $SUDO_UID before switching to tty$vt" || true
   fi
   audio_released=0

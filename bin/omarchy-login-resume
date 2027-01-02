@@ -52,36 +52,22 @@ done
 rm -f "$run/waiting-$vt"
 # logind says so before the compositor has its display back.
 sleep 0.2
-touch "$run/back-$uid"
-rm -f "$resuming"
-
-# Restore WirePlumber asynchronously once the desktop is unlocking, and only
-# clear $audio_marker after confirming the service reached active state.
+# Queue WirePlumber startup with systemd --user before unlocking ($back) so it
+# starts immediately or once any in-progress stop job finishes, and cannot race
+# with a subsequent relock.
 audio_marker=$run/audio-$uid
 if [[ -e $audio_marker ]]; then
-  (
-    exec </dev/null >/dev/null 2>&1
-    user_ctl() {
-      timeout -k 0.05 1 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
-        env XDG_RUNTIME_DIR="/run/user/$uid" \
-        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
-        systemctl --user "$@"
-    }
-    for _ in {1..5}; do
-      if user_ctl is-active --quiet wireplumber.service; then
-        rm -f "$audio_marker"
-        exit 0
-      fi
-      user_ctl start --no-block wireplumber.service || true
-      sleep 0.5
-    done
-    if user_ctl is-active --quiet wireplumber.service; then
-      rm -f "$audio_marker"
-    else
-      logger -t omarchy-login-resume "wireplumber.service did not become active for uid $uid" || true
-    fi
-  ) &
+  if timeout -k 0.05 1 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+      env XDG_RUNTIME_DIR="/run/user/$uid" \
+      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+      systemctl --user start --no-block wireplumber.service 2>/dev/null; then
+    rm -f "$audio_marker"
+  else
+    logger -t omarchy-login-resume "failed to queue wireplumber.service start for uid $uid" || true
+  fi
 fi
+touch "$run/back-$uid"
+rm -f "$resuming"
 
 # The login screen is done. One that has been off screen gets no keyboard when
 # it returns, so each lock starts another.
