@@ -23,13 +23,21 @@ fail() {
   step=${step//[^a-z0-9-]/}
 
   [[ -n $detail ]] && printf '%s\n' "$detail" >&2
-  screenshot "failure-$step"
+  screenshot "failure-$step" || true
   printf 'not ok - %s\n' "$description" >&2
   exit 1
 }
 
 screenshot() {
-  timeout 10 grim "$ARTIFACTS/$1.png" 2>/dev/null || true
+  local snapshot="$ARTIFACTS/$1.png" status
+  if timeout 10 grim "$snapshot" 2>/dev/null; then
+    return 0
+  else
+    status=$?
+    rm -f "$snapshot"
+    printf 'could not capture screenshot %s (grim exit %s)\n' "$snapshot" "$status" >&2
+    return "$status"
+  fi
 }
 
 _screen_ocr_matches() {
@@ -40,26 +48,48 @@ _screen_ocr_matches() {
   if ((remaining <= 0)); then
     return 1
   fi
-  if ((remaining > 5)); then
-    remaining=5
+
+  local snapshot status
+  if ! snapshot=$(mktemp "$ARTIFACTS/ocr.XXXXXX.png"); then
+    printf 'could not create OCR screenshot file\n' >&2
+    return 2
   fi
 
-  timeout "$remaining" grim -s "$scale" - 2>/dev/null |
-    timeout "$remaining" tesseract stdin stdout --psm 11 "$@" 2>/dev/null |
-    grep -Fi -- "$text" >/dev/null
+  if timeout "$((remaining < 5 ? remaining : 5))" grim -s "$scale" "$snapshot" 2>/dev/null; then
+    remaining=$((deadline - SECONDS))
+    status=1
+    if ((remaining > 0)) &&
+      timeout "$((remaining < 5 ? remaining : 5))" tesseract stdin stdout --psm 11 "$@" <"$snapshot" 2>/dev/null |
+        grep -Fi -- "$text" >/dev/null; then
+      status=0
+    fi
+    rm -f "$snapshot"
+    return "$status"
+  else
+    status=$?
+    rm -f "$snapshot"
+    printf 'screen capture failed (grim exit %s); OCR was not run\n' "$status" >&2
+    return 2
+  fi
 }
 
 screen_contains() {
   local text="$1"
   local deadline=${OMARCHY_ACCEPTANCE_WAIT_DEADLINE:-$((SECONDS + 10))}
+  local scale status
 
   # Capture at 2x scale first: tesseract routinely drops small caption text at
   # native resolution (the weather panel's detail labels, for one). Fall back
   # to 1x (for upscaled toasts) and 2x Sauvola local thresholding (for dim
   # placeholder text over bright wallpapers).
-  _screen_ocr_matches "$text" "$deadline" 2 ||
-    _screen_ocr_matches "$text" "$deadline" 1 ||
-    _screen_ocr_matches "$text" "$deadline" 2 -c thresholding_method=2
+  for scale in 2 1; do
+    status=0
+    _screen_ocr_matches "$text" "$deadline" "$scale" || status=$?
+    if ((status != 1)); then
+      return "$status"
+    fi
+  done
+  _screen_ocr_matches "$text" "$deadline" 2 -c thresholding_method=2
 }
 
 # Poll a command until it succeeds; screenshot and fail on timeout.
@@ -69,14 +99,25 @@ wait_until() {
 
   local deadline=$((SECONDS + timeout))
   local OMARCHY_ACCEPTANCE_WAIT_DEADLINE=$deadline
+  local attempt_log status output
+  attempt_log=$(mktemp "$ARTIFACTS/wait.XXXXXX.log") || fail "$description" "could not create polling log"
 
-  until "$@" >/dev/null 2>&1; do
-    if ((SECONDS >= deadline)); then
-      fail "$description" "timed out after ${timeout}s waiting for: $*"
+  until "$@" >"$attempt_log" 2>&1; do
+    status=$?
+    if ((SECONDS < deadline)); then
+      sleep 1
+      # Only screen_contains stops before doing any work at the deadline.
+      # A final empty attempt would erase the last capture error.
+      if [[ $1 != "screen_contains" ]] || ((SECONDS < deadline)); then
+        continue
+      fi
     fi
-    sleep 1
+    output=$(<"$attempt_log")
+    rm -f "$attempt_log"
+    fail "$description" "timed out after ${timeout}s waiting for: $* (last exit $status)${output:+$'\n'$output}"
   done
 
+  rm -f "$attempt_log"
   pass "$description"
 }
 
