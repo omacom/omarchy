@@ -77,10 +77,9 @@ function batteryIcon(device, onBattery, states, rateFresh, limitState) {
   var index = Math.max(0, Math.min(9, Math.floor(d.percentage * 10)))
   var threshold = chargeThresholdActive(d, onBattery, states, rateFresh, limitState)
 
-  if (threshold) return defaultIcons[index]
-  if (d.state === states.FullyCharged) return "󰂅"
-  if (!onBattery) return chargingIcons[index]
-  return defaultIcons[index]
+  // Unplugging flips onBattery before UPower refreshes a full battery's state.
+  if (onBattery || threshold) return defaultIcons[index]
+  return chargingIcons[index]
 }
 
 function modeLabel(device, onBattery, states, tr, rateFresh, limitState) {
