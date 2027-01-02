@@ -54,11 +54,27 @@ watch_bin="$TMPDIR/watch-bin"
 watch_home="$TMPDIR/watch-home"
 NOTIFY_LOG="$TMPDIR/notify-log"
 JOURNAL_ENTRIES="$TMPDIR/journal-entries"
+KERNEL_ENTRIES="$TMPDIR/kernel-entries"
+KERNEL_LOG="$TMPDIR/kernel-log"
+KERNEL_DELAY_FILE="$TMPDIR/kernel-delay"
 
 mkdir -p "$watch_bin" "$watch_home"
+: >"$KERNEL_ENTRIES"
 
 cat >"$watch_bin/journalctl" <<'SH'
 #!/bin/bash
+if [[ " $* " == *" _TRANSPORT=kernel "* ]]; then
+  printf '%s\n' "$*" >>"$KERNEL_LOG"
+  if [[ -f $KERNEL_DELAY_FILE ]]; then
+    count=$(<"$KERNEL_DELAY_FILE")
+    if (( count > 0 )); then
+      printf '%s\n' "$(( count - 1 ))" >"$KERNEL_DELAY_FILE"
+      exit 1
+    fi
+  fi
+  cat "$KERNEL_ENTRIES"
+  exit 0
+fi
 cat "$JOURNAL_ENTRIES"
 SH
 
@@ -94,6 +110,9 @@ chmod +x "$watch_bin/journalctl" "$watch_bin/omarchy-default-agent" \
 
 reset_entries() {
   : >"$JOURNAL_ENTRIES"
+  : >"$KERNEL_ENTRIES"
+  : >"$KERNEL_LOG"
+  rm -f "$KERNEL_DELAY_FILE"
 }
 
 # One core dump as systemd-coredump journals it. The UID must be this user's, or
@@ -114,10 +133,14 @@ run_watch() {
   local status=0
 
   : >"$NOTIFY_LOG"
+  : >"$KERNEL_LOG"
 
   OMARCHY_PATH="$ROOT" \
   PATH="$watch_bin:$ROOT/bin:$PATH" \
   JOURNAL_ENTRIES="$JOURNAL_ENTRIES" \
+  KERNEL_ENTRIES="$KERNEL_ENTRIES" \
+  KERNEL_LOG="$KERNEL_LOG" \
+  KERNEL_DELAY_FILE="$KERNEL_DELAY_FILE" \
   NOTIFY_LOG="$NOTIFY_LOG" \
   HOME="$watch_home" \
     "$ROOT/bin/omarchy-crash-watch" || status=$?
@@ -398,11 +421,19 @@ pass "a mute that could not be written is not reported as one"
 # SD_MESSAGE_UNIT_OUT_OF_MEMORY with USER_UNIT, and Chrome's browser process
 # often dumps core right afterward in a sibling unit.
 oom_entry() {
-  local unit="$1" msg_id="${2:-d989611b15e44c9dbf31e3c81256e4ed}" ts="${3:-}"
+  local unit="$1" msg_id="${2:-d989611b15e44c9dbf31e3c81256e4ed}" ts="${3:-}" boot_id="${4:-}"
 
-  jq -cn --arg id "$msg_id" --arg uid "$UID" --arg unit "$unit" --arg ts "$ts" \
+  jq -cn --arg id "$msg_id" --arg uid "$UID" --arg unit "$unit" --arg ts "$ts" --arg boot "$boot_id" \
     '{MESSAGE_ID: $id, _UID: $uid, USER_UNIT: $unit}
-     + (if $ts != "" then {__REALTIME_TIMESTAMP: $ts} else {} end)' >>"$JOURNAL_ENTRIES"
+     + (if $ts != "" then {__REALTIME_TIMESTAMP: $ts} else {} end)
+     + (if $boot != "" then {_BOOT_ID: $boot} else {} end)' >>"$JOURNAL_ENTRIES"
+}
+
+kernel_oom_entry() {
+  local cursor="$1" ts="$2" msg="$3" boot_id="${4:-boot1}"
+
+  jq -cn --arg cursor "$cursor" --arg ts "$ts" --arg msg "$msg" --arg boot "$boot_id" \
+    '{__CURSOR: $cursor, __REALTIME_TIMESTAMP: $ts, _BOOT_ID: $boot, MESSAGE: $msg}' >>"$KERNEL_ENTRIES"
 }
 
 fake_data_home="$TMPDIR/data-home"
@@ -492,7 +523,127 @@ FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
   XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
 grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
   fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
+[[ ! -s $KERNEL_LOG ]] ||
+  fail "app scope OOM kills do not query the kernel journal" "$(cat "$KERNEL_LOG")"
 pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+# Container scopes hitting their own cgroup memory limit (CONSTRAINT_MEMCG
+# with oom_memcg at or inside the scope) do not raise an Out of memory toast
+# or start the crash grace window.
+podman_unit="libpod-83478dd70123456789abcdef0123456789abcdef.scope"
+other_podman_unit="libpod-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.scope"
+docker_unit="docker-0123456789abcdef0123456789abcdef.scope"
+user_cg="/user.slice/user-${UID}.slice/user@${UID}.service"
+
+reset_entries
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "nautilus", COREDUMP_PID: "4244",
+    COREDUMP_EXE: "/usr/bin/nautilus", COREDUMP_SIGNAL_NAME: "SIGSEGV",
+    COREDUMP_TIMESTAMP: "1795796599000000"}' >>"$JOURNAL_ENTRIES"
+kernel_oom_entry "c1" 1795796598150000 \
+  "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${user_cg}/user.slice/${podman_unit},task_memcg=${user_cg}/user.slice/${podman_unit}/container,task=php,pid=12345,uid=100999"
+run_watch
+! grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a podman container hitting its own memory limit should not announce Out of memory" "$(cat "$NOTIFY_LOG")"
+grep -Fq "Process crashed: nautilus" "$NOTIFY_LOG" ||
+  fail "a suppressed container memory-limit kill does not start the OOM crash grace window" "$(cat "$NOTIFY_LOG")"
+grep -Fq "_BOOT_ID=boot1" "$KERNEL_LOG" ||
+  fail "kernel OOM lookup scopes the query to the event boot ID" "$(cat "$KERNEL_LOG")"
+
+# Strictly nested oom_memcg inside a rootless docker scope is also suppressed.
+reset_entries
+oom_entry "$docker_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+kernel_oom_entry "c2" 1795796598180000 \
+  "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${user_cg}/app.slice/${docker_unit}/container,task_memcg=${user_cg}/app.slice/${docker_unit}/container,task=node,pid=12346,uid=${UID}"
+run_watch
+! grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a docker container hitting a nested cgroup limit should not announce Out of memory" "$(cat "$NOTIFY_LOG")"
+
+# Non-UTF-8 task names come from journalctl as byte arrays; still suppress.
+reset_entries
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+raw_msg="oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${user_cg}/user.slice/${podman_unit},task_memcg=${user_cg}/user.slice/${podman_unit}/container,task=X,pid=12347,uid=${UID}"
+jq -cn --arg cursor "c-bytes" --arg ts "1795796598190000" --arg boot "boot1" --arg msg "$raw_msg" \
+  '{__CURSOR: $cursor, __REALTIME_TIMESTAMP: $ts, _BOOT_ID: $boot,
+    MESSAGE: ($msg | explode | map(if . == 88 then 255 else . end))}' >>"$KERNEL_ENTRIES"
+run_watch
+! grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a byte-array kernel oom-kill message for a container self-limit still suppresses the toast" "$(cat "$NOTIFY_LOG")"
+
+# Retry once when the kernel oom-kill line lands slightly after the unit event.
+reset_entries
+printf '1\n' >"$KERNEL_DELAY_FILE"
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+kernel_oom_entry "c-delay" 1795796598220000 \
+  "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${user_cg}/user.slice/${podman_unit},task_memcg=${user_cg}/user.slice/${podman_unit}/container,task=php,pid=12348,uid=${UID}"
+run_watch
+! grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a slightly delayed kernel oom-kill record is caught on retry" "$(cat "$NOTIFY_LOG")"
+(( $(wc -l <"$KERNEL_LOG") == 2 )) ||
+  fail "missing kernel record triggers exactly one retry" "$(cat "$KERNEL_LOG")"
+
+# System-wide OOM killing a process in a container still announces.
+reset_entries
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+kernel_oom_entry "c-global" 1795796598190000 \
+  "oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=${user_cg}/user.slice/${podman_unit}/container,task=php,pid=12349,uid=${UID}"
+run_watch
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a system-wide OOM killing a container process still announces Out of memory" "$(cat "$NOTIFY_LOG")"
+
+# Parent-slice memory limits still announce even for a container scope.
+reset_entries
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+kernel_oom_entry "c-parent" 1795796598190000 \
+  "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${user_cg}/user.slice,task_memcg=${user_cg}/user.slice/${podman_unit}/container,task=php,pid=12350,uid=${UID}"
+run_watch
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a parent-slice memory limit killing a container process still announces Out of memory" "$(cat "$NOTIFY_LOG")"
+
+# A different container's self-limit kill or another UID's cgroup must not
+# suppress an event for this container.
+reset_entries
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+kernel_oom_entry "c-other" 1795796598190000 \
+  "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${user_cg}/user.slice/${other_podman_unit},task_memcg=${user_cg}/user.slice/${other_podman_unit}/container,task=php,pid=12351,uid=${UID}"
+kernel_oom_entry "c-other-uid" 1795796598190000 \
+  "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/user.slice/user-$((UID + 1)).slice/user@$((UID + 1)).service/user.slice/${podman_unit},task_memcg=/user.slice/user-$((UID + 1)).slice/user@$((UID + 1)).service/user.slice/${podman_unit}/container,task=php,pid=12352,uid=$((UID + 1))"
+run_watch
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "unrelated container or UID kernel records must not suppress a container OOM notification" "$(cat "$NOTIFY_LOG")"
+
+# Each kernel record is consumed once so a follow-up system-wide OOM in the
+# same container is never masked by the earlier self-limit kill.
+reset_entries
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796599500000 boot1
+kernel_oom_entry "c-self-first" 1795796598190000 \
+  "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${user_cg}/user.slice/${podman_unit},task_memcg=${user_cg}/user.slice/${podman_unit}/container,task=php,pid=12353,uid=${UID}"
+kernel_oom_entry "c-global-second" 1795796599490000 \
+  "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${user_cg}/user.slice,task_memcg=${user_cg}/user.slice/${podman_unit}/container,task=php,pid=12354,uid=${UID}"
+run_watch
+(( $(grep -Fc "Out of memory" "$NOTIFY_LOG") == 1 )) ||
+  fail "an earlier container self-limit kill must not mask a later parent-limit or global OOM in the same container" "$(cat "$NOTIFY_LOG")"
+
+# Mixed self-limit and global kills in the same burst fail open and announce.
+reset_entries
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+kernel_oom_entry "c-burst-self" 1795796598190000 \
+  "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${user_cg}/user.slice/${podman_unit},task_memcg=${user_cg}/user.slice/${podman_unit}/container,task=php,pid=12355,uid=${UID}"
+kernel_oom_entry "c-burst-global" 1795796598250000 \
+  "oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=${user_cg}/user.slice/${podman_unit}/container,task=php,pid=12356,uid=${UID}"
+run_watch
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "mixed self-limit and system-wide kills in the same burst fail open and announce" "$(cat "$NOTIFY_LOG")"
+
+# Missing kernel logs fail open and still announce.
+reset_entries
+oom_entry "$podman_unit" fe6faa94e7774663a0da52717891d8ef 1795796598200000 boot1
+run_watch
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "unreadable kernel logs fail open and still announce a container OOM" "$(cat "$NOTIFY_LOG")"
+pass "container memory-limit kills are suppressed without hiding system-wide or parent-slice OOMs"
 
 guard_bin="$TMPDIR/guard-bin"
 mkdir -p "$guard_bin"
