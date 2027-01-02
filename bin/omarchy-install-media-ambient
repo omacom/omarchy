@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Install Ambient's live scenes and Amiga demos for the screensaver and background
+# omarchy:requires-sudo=true
+
+set -e
+
+echo "Installing Ambient..."
+omarchy-pkg-add omarchy-ambient
+
+if omarchy-cmd-present omarchy-ambient; then
+  omarchy-ambient install
+fi
+
+echo ""
+echo "Ambient has been installed. Pick a scene under Appearance > Screensaver > Browse Scenes."

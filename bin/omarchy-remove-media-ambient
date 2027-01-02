@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# omarchy:summary=Remove Ambient and what it set up in the desktop
+# omarchy:requires-sudo=true
+
+set -e
+
+echo "Removing Ambient..."
+# Only Ambient can undo its own setup, so it goes first, and the package stays
+# if that fails.
+if omarchy-cmd-present omarchy-ambient; then
+  omarchy-ambient remove
+fi
+omarchy-pkg-drop omarchy-ambient
+
+echo ""
+echo "Ambient has been removed."

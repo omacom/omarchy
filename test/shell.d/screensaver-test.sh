@@ -172,3 +172,130 @@ if grep -qE -- "$pattern" <<<"nvim /home/user/omarchy/bin/omarchy-screensaver-ru
   fail "a stop leaves an editor with the runner open alone"
 fi
 pass "a stop reaches the screensaver and nothing that only names it"
+
+# A package's program. The launcher runs from a copy that names a stand-in for
+# the native screensaver, which would otherwise come up on the desktop of
+# whoever runs this.
+packaged="$test_tmp/packaged"
+program_home="$test_tmp/program-home"
+untrusted="$program_home/.config/omarchy/screensavers/untrusted"
+ran="$test_tmp/ran"
+fell_back="$test_tmp/fell-back"
+mkdir -p "$packaged/scenes" "$packaged/not-executable" "$packaged/theme" "$untrusted"
+
+cat >"$packaged/scenes/run" <<'SH'
+#!/bin/bash
+echo $$ >"$RAN"
+[[ -z ${PROGRAM_STATUS:-} ]] || exit "$PROGRAM_STATUS"
+exec sleep 30
+SH
+cp "$packaged/scenes/run" "$packaged/theme/run"
+cp "$packaged/scenes/run" "$untrusted/run"
+cp "$packaged/scenes/run" "$packaged/not-executable/run"
+chmod +x "$packaged"/{scenes,theme}/run "$untrusted/run"
+chmod -x "$packaged/not-executable/run"
+
+printf '#!/bin/bash\necho native >"$FELL_BACK"\n' >"$mock_bin/native-screensaver"
+sed "s|^native=.*|native=$mock_bin/native-screensaver|" "$ROOT/bin/omarchy-launch-screensaver" >"$test_tmp/launch"
+grep -q "^native=$mock_bin/native-screensaver$" "$test_tmp/launch" || fail "the launcher's native screensaver is stubbed"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-hw-software-rendering"
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
+chmod +x "$mock_bin"/* "$test_tmp/launch"
+
+program_env=(env HOME="$program_home" XDG_STATE_HOME="$program_home/.local/state" XDG_RUNTIME_DIR="$test_tmp"
+  OMARCHY_PATH="$ROOT" OMARCHY_PACKAGED_SCREENSAVERS_PATH="$packaged" PATH="$mock_bin:$ROOT/bin:$PATH" RAN="$ran" FELL_BACK="$fell_back")
+
+wait_for_program() {
+  for _ in {1..100}; do
+    [[ ! -s $ran ]] || return 0
+    sleep 0.05
+  done
+  fail "the program starts"
+}
+
+program_ended() {
+  for _ in {1..40}; do
+    kill -0 "$1" 2>/dev/null || return 0
+    sleep 0.05
+  done
+  return 1
+}
+
+listed=$("${program_env[@]}" omarchy-screensaver-list)
+[[ $listed == $'terminal-effects\nmedusa\nscenes' ]] ||
+  fail "only an executable run in the packaged folder is listed" "$listed"
+"${program_env[@]}" omarchy-screensaver-set scenes >/dev/null || fail "a package's program can be picked"
+[[ $("${program_env[@]}" omarchy-screensaver-current) == "scenes" ]] || fail "a picked program is the one in use"
+pass "a package's program is listed and picked"
+
+if "${program_env[@]}" omarchy-screensaver-set untrusted >/dev/null; then
+  fail "a program outside the packaged folder can't be picked"
+fi
+for name in untrusted not-executable theme ../packaged/scenes; do
+  if "${program_env[@]}" PROGRAM_STATUS=0 omarchy-screensaver-run "$name" 2>/dev/null; then
+    fail "omarchy-screensaver-run refuses the program of '$name'"
+  fi
+  [[ ! -e $ran ]] || fail "the program of '$name' is not run"
+done
+pass "a program of the user's own, or a theme's, is never run"
+
+status=0
+"${program_env[@]}" omarchy-screensaver-run scenes --look "$test_tmp" 2>"$test_tmp/err" || status=$?
+(( status == 1 )) && [[ ! -e $ran ]] || fail "--look refuses a program without running it" "status: $status"
+grep -q "scenes is a program screensaver and cannot be previewed" "$test_tmp/err" || fail "a refused --look says why" "$(<"$test_tmp/err")"
+pass "a program is refused a look in a window"
+
+for status in 0 143 137; do
+  rm -f "$ran" "$fell_back"
+  "${program_env[@]}" PROGRAM_STATUS="$status" "$test_tmp/launch" force
+  [[ -s $ran && ! -e $fell_back ]] || fail "a program that ends with $status was dismissed, not broken"
+done
+for status in 1 3; do
+  rm -f "$ran" "$fell_back"
+  "${program_env[@]}" PROGRAM_STATUS="$status" "$test_tmp/launch" force
+  [[ -s $ran && -e $fell_back ]] || fail "a program that fails with $status gives way to Terminal Effects"
+done
+pass "a program that fails gives way to Terminal Effects, and one that was dismissed does not"
+
+# Stopped as the lock and the idle service stop it: by the runner's command
+# line, here only the runner this launcher started.
+rm -f "$ran" "$fell_back"
+"${program_env[@]}" "$test_tmp/launch" force &
+launcher=$!
+wait_for_program
+program=$(<"$ran")
+runner=$(pgrep -P "$launcher" -f "$pattern") || fail "a stop reaches the runner while its program is up"
+[[ $(ps -o ppid= -p "$program" | tr -d ' ') == "$runner" ]] || fail "the program is the runner's child"
+kill -TERM "$runner"
+wait "$launcher" || true
+program_ended "$program" || fail "a stop ends the program too"
+[[ ! -e $fell_back ]] || fail "a stopped program does not give way to Terminal Effects"
+pass "a stop reaches the runner, and through it the program"
+
+rm -r "$packaged/scenes"
+[[ $("${program_env[@]}" omarchy-screensaver-current) == "terminal-effects" ]] ||
+  fail "Terminal Effects is back once the picked program's package is removed"
+pass "removing the package of the picked program brings back Terminal Effects"
+
+# Ambient undoes its own setup, which it can only do while it is installed.
+calls="$test_tmp/calls"
+for command in omarchy-pkg-add omarchy-pkg-drop omarchy-ambient; do
+  printf '#!/bin/bash\necho "%s $*" >>"$CALLS"\n[[ "%s $*" != "${CALL_FAILS:-}" ]]\n' "$command" "$command" >"$mock_bin/$command"
+  chmod +x "$mock_bin/$command"
+done
+ambient() {
+  : >"$calls"
+  "${program_env[@]}" CALLS="$calls" CALL_FAILS="${2:-}" "omarchy-$1-media-ambient" >/dev/null
+}
+
+ambient install || fail "omarchy-install-media-ambient installs Ambient"
+[[ $(<"$calls") == $'omarchy-pkg-add omarchy-ambient\nomarchy-ambient install' ]] || fail "Ambient sets itself up once installed" "$(<"$calls")"
+if ambient install "omarchy-pkg-add omarchy-ambient" || grep -q "^omarchy-ambient" "$calls"; then
+  fail "a failed install stops before Ambient's setup" "$(<"$calls")"
+fi
+ambient remove || fail "omarchy-remove-media-ambient removes Ambient"
+[[ $(<"$calls") == $'omarchy-ambient remove\nomarchy-pkg-drop omarchy-ambient' ]] || fail "Ambient undoes its setup before it is dropped" "$(<"$calls")"
+if ambient remove "omarchy-ambient remove" || grep -q "^omarchy-pkg-drop" "$calls"; then
+  fail "Ambient stays installed while its setup could not be undone" "$(<"$calls")"
+fi
+pass "Ambient is set up after its package is installed and undone before it is dropped"

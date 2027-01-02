@@ -1,6 +1,6 @@
 # Screensavers
 
-Omarchy has two kinds of screensaver behind one launcher, and a theme can bring one of a [third](#a-themes-own). Terminal Effects is the native one, the `omarchy-screensaver` package, which animates the branding text and is the default. Every other is a folder holding a `Screensaver.qml`, shipped in `default/screensavers/` or kept in `~/.config/omarchy/screensavers/`, where one of the user's goes ahead of a shipped one of its name. `omarchy-screensaver-current` names the one in use, from `~/.local/state/omarchy/current/screensaver.name`, and answers Terminal Effects when that one is gone.
+Omarchy has two kinds of screensaver behind one launcher, a theme can bring one of a [third](#a-themes-own), and a package can bring [a program](#a-packages-program). Terminal Effects is the native one, the `omarchy-screensaver` package, which animates the branding text and is the default. Every other is a folder holding a `Screensaver.qml`, shipped in `default/screensavers/` or kept in `~/.config/omarchy/screensavers/`, where one of the user's goes ahead of a shipped one of its name. `omarchy-screensaver-current` names the one in use, from `~/.local/state/omarchy/current/screensaver.name`, and answers Terminal Effects when that one is gone.
 
 ## Showing one
 
@@ -23,6 +23,17 @@ A theme with a `screensaver/` folder shows that one while it is on, and the pick
 The shader declares whichever of these it uses, after `mat4 qt_Matrix; float qt_Opacity;` in a `std140` uniform block at binding 0: `float time` in seconds, `float seed`, a random number for each showing, `vec2 size` in the shader's own pixels, and as `vec4` the theme's `background`, `foreground`, `accent`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue` and `magenta`. The images are `sampler2D image1` to `image4`, and the last frame is `sampler2D last`, transparent at first. What a screensaver must remember goes in the last frame's pixels.
 
 A shader can't read files or reach the network, and one that so much as uses the word `include` is refused. It can still keep the GPU too busy for the desktop, which nothing here prevents.
+
+## A package's program
+
+A pacman package can bring a screensaver that isn't Qt Quick, such as the live scenes and Amiga demos of `omarchy-ambient`, by installing `/usr/share/omarchy/default/screensavers/<name>/run`, an executable file. It is listed, picked and shown by that name like any other, and once the package is gone `omarchy-screensaver-current` answers Terminal Effects. Nothing changes on a machine with no such package.
+
+- **Where it counts.** Only the packaged folder, which root owns, is searched for a `run`. One in `~/.config/omarchy/screensavers`, whether made there or cloned from a URL, or in a theme's `screensaver/` is neither listed nor run. The packaged folder is searched by its own path rather than through `$OMARCHY_PATH`, so a linked checkout finds the same programs, and `OMARCHY_PACKAGED_SCREENSAVERS_PATH` points at another one, as `OMARCHY_PACKAGED_THEMES_PATH` does for themes. A `Screensaver.qml` of the same name, the user's or a shipped one, goes ahead of a `run`.
+- **How it runs.** `omarchy-screensaver-run <name>` starts it as a child, with no arguments, and stays until it ends, since the runner's name is what a stop looks for. The program covers every display and quits on the first input by itself. A stop reaches it as SIGTERM, which it has to end on, along with whatever it started: a shell script should `exec` its renderer, or trap the signal and pass it on.
+- **How it ends.** Exiting 0, or by SIGTERM (143) or SIGKILL (137), is a screensaver that was dismissed or stopped. Any other status is one that could not be shown, so the runner exits 1 and `omarchy-launch-screensaver` falls back to Terminal Effects.
+- **No preview.** The runner refuses `--look`, and so `omarchy agent look screensaver` fails, as there is no host to put a program in a window or measure it.
+
+_Install > Media > Ambient_ (`omarchy-install-media-ambient`) installs the `omarchy-ambient` package and runs its own setup, and _Remove > Media > Ambient_ undoes that setup before dropping the package. _Appearance > Screensaver > Browse Scenes_ is there while the package is.
 
 ## Checking one
 
