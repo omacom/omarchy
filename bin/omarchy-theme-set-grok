@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# omarchy:summary=Configure Grok to use terminal palette colors
+# omarchy:args=[--activate|--default]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+GROK_CONFIG_DIR="${GROK_CONFIG_DIR:-${GROK_HOME:-$HOME/.grok}}"
+GROK_CONFIG_PATH="${GROK_CONFIG_PATH:-$GROK_CONFIG_DIR/config.toml}"
+
+case "${1:-}" in
+  "") exit 0 ;;
+  --activate | --default) ;;
+  -h | --help) echo "Usage: omarchy-theme-set-grok [--activate|--default]"; exit 0 ;;
+  *) echo "Usage: omarchy-theme-set-grok [--activate|--default]" >&2; exit 1 ;;
+esac
+(( $# == 1 )) || exit 1
+
+# Grok's "minimal" color theme is independent of its screen mode and renders
+# with the terminal palette. Activate it once, then let later user choices win.
+python3 "$OMARCHY_PATH/install/helpers/activate-theme.py" "$1" "$GROK_CONFIG_PATH" minimal ui
+omarchy-done mark theme-activate-grok

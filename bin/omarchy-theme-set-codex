@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Configure Codex to use terminal palette colors
+# omarchy:args=[--activate|--default]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+CODEX_CONFIG_DIR="${CODEX_HOME:-$HOME/.codex}"
+CODEX_CONFIG_PATH="${CODEX_CONFIG_PATH:-$CODEX_CONFIG_DIR/config.toml}"
+
+case "${1:-}" in
+  "") exit 0 ;;
+  --activate | --default) ;;
+  -h | --help) echo "Usage: omarchy-theme-set-codex [--activate|--default]"; exit 0 ;;
+  *) echo "Usage: omarchy-theme-set-codex [--activate|--default]" >&2; exit 1 ;;
+esac
+(( $# == 1 )) || exit 1
+
+# Activation is deliberately separate from normal theme switches. Once Codex
+# uses its built-in ANSI theme, the terminal palette follows Omarchy without
+# repeatedly overwriting a later theme selected with Codex's /theme command.
+python3 "$OMARCHY_PATH/install/helpers/activate-theme.py" "$1" "$CODEX_CONFIG_PATH" ansi tui
+omarchy-done mark theme-activate-codex
