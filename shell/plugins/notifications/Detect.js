@@ -2,6 +2,7 @@
 // (offering "412" from "412 passed") is worse than a miss.
 .pragma library
 .import "Security.js" as Security
+.import "Markup.js" as Markup
 
 // A code is only a code if the sender says so: by shape alone it is also an
 // order number, a port, a build number or a year.
@@ -77,10 +78,12 @@ function codes(text) {
 
 function links(text) {
   var out = [], seen = {}, m
-  var re = /(https?:\/\/[^\s<>"']+)/g
-  while ((m = re.exec(Security.bounded(text, Security.MAX_BODY))) !== null) {
-    // Trailing punctuation belongs to the sentence, not the URL.
-    var url = Security.safeHttpUrl(m[1].replace(/[.,;:!?)\]}'"]+$/, ""))
+  text = Security.bounded(text, Security.MAX_BODY).trim()
+  var re = /https?:\/\/[^\s<>"']+/gi
+  while ((m = re.exec(text)) !== null) {
+    var left = text[m.index - 1], right = text[re.lastIndex]
+    var wrapped = (left === "<" && right === ">") || ((left === '"' || left === "'") && right === left)
+    var url = Security.safeHttpUrl(wrapped || m[0] === text ? m[0] : Markup.bareUrl(m[0]))
     if (!url || seen[url]) continue
     seen[url] = true
     out.push(url)
@@ -93,10 +96,10 @@ function links(text) {
 function scan(summary, body) {
   var text = String(summary || "") + "\n" + String(body || "")
   var code = codes(text)
-  var link = links(text)
+  var link = links(summary)[0] || links(Markup.decodeEntities(body))[0]
   return {
     code: code.length ? code[0] : "",
     codes: code.join(" "),
-    link: link.length ? link[0] : ""
+    link: link || ""
   }
 }

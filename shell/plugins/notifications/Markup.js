@@ -73,15 +73,15 @@ function hostname(value) { return Security.canonicalHostname(value) }
 // labelling itself. Lift it out as the source.
 function liftSource(body) {
   var text = Security.bounded(body, Security.MAX_BODY)
-  var m = text.match(/^\s*<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*/i)
+  var m = text.match(/^\s*<a\s+href=(["'])([^"']+)\1[^>]*>([\s\S]*?)<\/a>\s*/i)
   if (!m) return { source: "", body: text }
   // The origin is the href's host, which must pass the URL policy; the label
   // is the sender's text and never stands in for it.
-  var host = Security.hostOf(m[1])
+  var host = Security.hostOf(m[2])
   if (!host) return { source: "", body: text }
   // Only when the label is that host or a bare domain; a real in-body link
   // stays where the sender put it.
-  var label = String(m[2]).trim()
+  var label = String(m[3]).trim()
   var looksLikeSource = label === host || /^[\w.-]+\.[a-z]{2,}$/i.test(label)
   if (!looksLikeSource) return { source: "", body: text }
   return { source: host, body: text.slice(m[0].length) }
@@ -89,27 +89,27 @@ function liftSource(body) {
 
 // A closing bracket can belong to the path itself, as in /wiki/Mercury_(planet).
 function bareUrl(text) {
-  var pairs = { ")": "(", "]": "[", "}": "{" }
-  var extra = {}
-  for (var close in pairs)
-    extra[close] = text.split(close).length - text.split(pairs[close]).length
-
-  var end = text.length
-  while (end > 0) {
-    var last = text[end - 1]
-    if (pairs[last] ? extra[last]-- <= 0 : ".,;:!?<>'\"".indexOf(last) < 0) break
-    end--
+  var pairs = { "(": ")", "[": "]", "{": "}" }
+  var closing = [], end = 0
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i]
+    if (pairs[ch]) closing.push(pairs[ch])
+    else if (ch === closing[closing.length - 1]) closing.pop()
+    else if (/[.,;:!?)\]}<>'"]/.test(ch)) continue
+    end = i + 1
   }
   return text.slice(0, end)
 }
 
 function linkify(escaped) {
   var whole = escaped.trim()
-  return escaped.replace(/https?:\/\/[^\s<]+/g, function(raw, offset) {
+  return escaped.replace(/https?:\/\/[^\s<]+/gi, function(raw, offset) {
     // Undo escapeAll once so punctuation never splits an entity such as &amp;.
     var text = decodeOnce(raw)
     // Only guess where prose ends when the message gives no explicit boundary.
-    var close = escaped.endsWith("&lt;", offset) ? text.indexOf(">") : -1
+    var left = escaped[offset - 1]
+    var right = escaped.endsWith("&lt;", offset) ? ">" : left === '"' || left === "'" ? left : ""
+    var close = right ? text.indexOf(right) : -1
     var url = close >= 0 ? text.slice(0, close) : raw === whole ? text : bareUrl(text)
     var safe = Security.safeHttpUrl(url)
     return safe ? '<a href="' + safe + '">' + escapeAll(url) + '</a>' + escapeAll(text.slice(url.length)) : raw
