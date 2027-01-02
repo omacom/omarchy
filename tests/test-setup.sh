@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# tests/test-setup.sh — mock-based harness for setup.sh branch logic.
+# Shims external commands (uname/sysctl/diskutil/lsblk/curl/sha256sum/shasum/dd/sudo)
+# so every scenario is asserted without real disk I/O. Run: bash tests/test-setup.sh
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+MOCKS="$TMP/mocks"
+mkdir -p "$MOCKS"
+trap 'rm -rf "$TMP"' EXIT
+
+# --- shims ---
+cat > "$MOCKS/uname" <<'SH'
+#!/usr/bin/env bash
+[[ "${1:-}" == "-s" ]] && echo "${MOCK_OS:-Darwin}" || echo "${MOCK_ARCH:-arm64}"
+SH
+cat > "$MOCKS/sysctl" <<'SH'
+#!/usr/bin/env bash
+echo "${MOCK_ROSETTA:-0}"
+SH
+cat > "$MOCKS/diskutil" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in
+  list) printf '%s\n' "${MOCK_DISKUTIL:-}" ;;
+  info) printf 'Device / Media Name: %s\nDisk Size: %s (bytes)\n' "${MOCK_NAME:-USB}" "${MOCK_SIZE:-31.0 GB}" ;;
+  *) exit 0 ;;
+esac
+SH
+cat > "$MOCKS/lsblk" <<'SH'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "-dn" && "${2:-}" == "-o" && "${3:-}" == "NAME,TYPE,TRAN" ]]; then
+  printf '%s\n' "${MOCK_LSBLOCKS:-}"
+elif [[ "${1:-}" == "-dn" && "${2:-}" == "-o" && "${3:-}" == "SIZE" ]]; then
+  printf '%s\n' "${MOCK_SIZE_RAW:-31G}"
+fi
+SH
+cat > "$MOCKS/curl" <<'SH'
+#!/usr/bin/env bash
+if [[ "$*" == *api.github.com* ]]; then printf '%s' "${MOCK_RELEASE_JSON:-}"; exit 0; fi
+out=""; prev=""
+for a in "$@"; do [[ $prev == "-o" ]] && out="$a"; prev="$a"; done
+[[ -n $out ]] && : > "$out"
+exit 0
+SH
+cat > "$MOCKS/sha256sum" <<'SH'
+#!/usr/bin/env bash
+echo "${MOCK_ACTUAL_SHA:-0000000000000000000000000000000000000000000000000000000000000000}"
+SH
+cat > "$MOCKS/shasum" <<'SH'
+#!/usr/bin/env bash
+echo "${MOCK_ACTUAL_SHA:-0000000000000000000000000000000000000000000000000000000000000000}"
+SH
+cat > "$MOCKS/dd" <<'SH'
+#!/usr/bin/env bash
+echo "dd-mock: $*"
+SH
+cat > "$MOCKS/sudo" <<'SH'
+#!/usr/bin/env bash
+echo "sudo-mock: $*"
+SH
+chmod +x "$MOCKS"/*
+export PATH="$MOCKS:$PATH"
+export TMPDIR="$TMP"
+
+# Mock device nodes: real files so the device-node existence check passes.
+touch "$TMP/disk4" "$TMP/disk5"
+DEV4="$TMP/disk4 (external, physical):"
+DEV5="$TMP/disk5 (external, physical):"
+
+PASS=*** FAIL=0
+run() { out="$(bash "$ROOT/setup.sh" "$@" 2>&1 </dev/null)"; rc=$?; }
+ck()  { if [[ "$out" == *"$1"* ]]; then PASS=*** echo "  PASS: $2"; else FAIL=$((FAIL+1)); echo "  FAIL: $2  [expected: $1]"; fi; }
+ckrc(){ if [[ "$rc" == "$1" ]]; then PASS=*** echo "  PASS: $2"; else FAIL=$((FAIL+1)); echo "  FAIL: $2  [exit $rc != $1]"; fi; }
+# reset clears all MOCK vars (exported so the child bash inherits them).
+reset() { export MOCK_OS="" MOCK_ARCH="" MOCK_ROSETTA="" MOCK_DISKUTIL="" MOCK_LSBLOCKS="" MOCK_ACTUAL_SHA="" MOCK_RELEASE_JSON="" MOCK_NAME="" MOCK_SIZE="" MOCK_SIZE_RAW=""; }
+
+SHA_X86="c96912857727a267c074d984a5a6c86a3aa0665dd790a410ac64c2bc88472272"
+SHA_ARM="78031c1ac84db0f68f0b5b9b35c465dba4b65ff9f189263d48ef309edd2f1e2b"
+STUB_JSON='{"tag_name":"v4.6.3","body":"**x86_64:**\n\n- Download: https://iso.omarchy.org/omarchy-4.6.3-x86.iso\n- SHA256: `c96912857727a267c074d984a5a6c86a3aa0665dd790a410ac64c2bc88472272`\n\n**aarch64:**\n\n- Download: https://iso.omarchy.org/omarchy-4.6.3-aarch64.iso\n- SHA256: `78031c1ac84db0f68f0b5b9b35c465dba4b65ff9f189263d48ef309edd2f1e2b`\n"}'
+
+echo "== setup.sh mock harness =="
+
+# S1 Apple Silicon native
+reset; export MOCK_OS=Darwin MOCK_ARCH=arm64; run
+ck "Apple Silicon Mac detected" "S1 AppleSilicon: native guide"
+ckrc 0 "S1 exit 0"
+
+# S2 Rosetta (Apple Silicon under Rosetta)
+reset; export MOCK_OS=Darwin MOCK_ARCH=arm64 MOCK_ROSETTA=1; run
+ck "Apple Silicon Mac detected" "S2 Rosetta: native guide"
+ckrc 0 "S2 exit 0"
+
+# S3 Intel x86_64 (macOS) — single external disk, --yes -> writes
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4"
+run --yes
+ck "SHA-256 verified" "S3 IntelX86: verified"
+ck "Writing ISO to /dev/rdisk" "S3 IntelX86: dd to raw device"
+ckrc 0 "S3 exit 0"
+
+# S4 Linux x86_64 (USB transport) — detection selects USB disk; write needs real /dev/sda (Tier 3)
+reset; export MOCK_OS=Linux MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_LSBLOCKS="sda disk usb"
+run --yes
+ck "SHA-256 verified" "S4 LinuxX86: verified"
+ck "About to WIPE /dev/sda" "S4 LinuxX86: USB disk selected"
+ckrc 1 "S4 exit 1 (device-node check: mock /dev/sda absent)"
+
+# S5 Linux ARM aarch64 (USB transport)
+reset; export MOCK_OS=Linux MOCK_ARCH=aarch64 MOCK_ACTUAL_SHA="$SHA_ARM" MOCK_LSBLOCKS="sda disk usb"
+run --yes
+ck "SHA-256 verified" "S5 LinuxARM: verified"
+ck "About to WIPE /dev/sda" "S5 LinuxARM: USB disk selected"
+ckrc 1 "S5 exit 1 (device-node check)"
+
+# S6 --latest (parse version + SHA from stubbed API JSON)
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4" MOCK_RELEASE_JSON="$STUB_JSON"
+run --latest --yes
+ck "Latest: v4.6.3" "S6 --latest: version parsed"
+ck "SHA-256 verified" "S6 --latest: SHA verified"
+ckrc 0 "S6 exit 0"
+
+# S7 --arch override forces x86 on an arm64 host
+reset; export MOCK_OS=Darwin MOCK_ARCH=arm64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4"
+run --arch x86_64 --yes
+ck "SHA-256 verified" "S7 --arch override: x86 path"
+ckrc 0 "S7 exit 0"
+
+# S8 USB absent (no external disk)
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL=""
+run --yes
+ck "no external USB disk detected" "S8 USBabsent: clean error"
+ckrc 1 "S8 exit 1"
+
+# S9 --yes with multiple external disks aborts
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4"$'\n'"$DEV5"
+run --yes
+ck "error: --yes requires exactly one" "S9 --yes+multi: abort"
+ckrc 1 "S9 exit 1"
+
+# S10 internal drive refused
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="/dev/disk0 (external, physical):"
+run --yes
+ck "internal drive — refusing" "S10 internal: refuse"
+ckrc 1 "S10 exit 1"
+
+# S11 SHA mismatch aborts
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef" MOCK_DISKUTIL="$DEV4"
+run --yes
+ck "SHA-256 mismatch" "S11 SHA-mismatch: abort"
+ckrc 1 "S11 exit 1"
+
+# S12 multi-disk prompt: leading-zero "01" normalizes to index 1, proceeds (stdin: idx + proceed)
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4"$'\n'"$DEV5"
+out="$(printf '01\ny\n' | bash "$ROOT/setup.sh" 2>&1)"; rc=$?
+ck "Writing ISO to /dev/rdisk" "S12 idx '01' -> index 1, proceeds"
+ckrc 0 "S12 exit 0"
+
+# S13 multi-disk prompt: "08" is out of range -> clean invalid (no octal crash)
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_DISKUTIL="$DEV4"$'\n'"$DEV5"
+out="$(printf '08\n' | bash "$ROOT/setup.sh" 2>&1)"; rc=$?
+ck "invalid selection" "S13 idx '08' -> invalid (no octal crash)"
+ckrc 1 "S13 exit 1"
+
+# S14 invalid --arch value aborts
+reset; export MOCK_OS=Darwin MOCK_ARCH=x86_64
+run --arch foo --yes
+ck "error: --arch must be x86_64 or aarch64" "S14 invalid --arch: abort"
+ckrc 1 "S14 exit 1"
+
+echo
+echo "Result: $PASS passed, $FAIL failed"
+[[ $FAIL -eq 0 ]]

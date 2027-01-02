@@ -159,7 +159,7 @@ else
     fi
     echo "  [$i] ${EXT[$i]}  $size" >&2
   done
-  printf "Pick a disk index (0-%(( ${#EXT[@]} - 1 ))): " >&2
+  printf 'Pick a disk index (0-%d): ' "$(( ${#EXT[@]} - 1 ))" >&2
   read -r idx || true
   [[ "$idx" =~ ^[0-9]{1,3}$ ]] || { echo "error: invalid selection" >&2; exit 1; }
   idx=$((10#$idx))
