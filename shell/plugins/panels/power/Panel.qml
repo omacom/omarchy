@@ -24,14 +24,12 @@ Panel {
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool showPercentage: setting("showPercentage", false) === true
+  readonly property bool showingPercentage: showPercentage || batteryAlert === "urgent"
   // With the percentage shown the button paints a text block wider than an
   // icon, so the open-panel mark takes the painted width instead of the
   // icon-sized fraction of the slot the fallback assumes.
-  readonly property real openPanelIndicatorWidth: showPercentage && !button.vertical ? button.paintedContentWidth : 0
-  readonly property bool batteryPresent: {
-    var device = UPower.displayDevice
-    return !!(device && device.isPresent)
-  }
+  readonly property real openPanelIndicatorWidth: showingPercentage && !button.vertical ? button.paintedContentWidth : 0
+  readonly property bool batteryPresent: Model.batteryReady(UPower.displayDevice)
   readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
   readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
   readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
@@ -81,12 +79,12 @@ Panel {
 
   function batteryIcon() {
     var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.batteryIcon(device, UPower.onBattery, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
 
   function modeLabel() {
     var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    return Model.modeLabel(device, UPower.onBattery, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
   }
 
   function profileIcon(name) {
@@ -95,19 +93,17 @@ Panel {
 
   readonly property bool fullyCharged: {
     var device = UPower.displayDevice
-    return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
+    return !!device && root.batteryPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
   }
-  readonly property bool discharging: {
-    var device = UPower.displayDevice
-    return !!(device && device.isPresent && UPower.onBattery)
-  }
+  readonly property bool onBattery: UPower.onBattery
+  readonly property bool discharging: Model.batteryDischarging(UPower.displayDevice, onBattery, upowerStates(), chargeRateFresh)
   // False from the moment external power arrives until the battery has had
   // time to report a charge rate measured with it. Some batteries refresh
   // the rate only every half minute, and until then it reads 0 W.
   property bool chargeRateFresh: true
-  onDischargingChanged: {
-    chargeRateFresh = discharging
-    if (discharging) chargeRateSettle.stop()
+  onOnBatteryChanged: {
+    chargeRateFresh = onBattery
+    if (onBattery) chargeRateSettle.stop()
     else chargeRateSettle.restart()
   }
   Timer {
@@ -117,7 +113,7 @@ Panel {
   }
   readonly property bool chargeThresholdActive: {
     var device = UPower.displayDevice
-    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.chargeThresholdActive(device, UPower.onBattery, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
@@ -128,14 +124,16 @@ Panel {
     return Model.batteryFraction(d)
   }
 
-  readonly property bool charging: {
-    var d = UPower.displayDevice
-    return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
-  }
+  readonly property bool charging: batteryPresent && !discharging && !batteryFlowIdle
 
-  readonly property color batteryFillColor: {
+  readonly property color urgent: root.bar ? root.bar.urgent : Commons.Color.urgent
+  readonly property string batteryAlert: Model.batteryAlertLevel(UPower.displayDevice, UPower.onBattery, upowerStates(), root.chargeRateFresh)
+  readonly property color batteryToneColor: {
+    if (root.batteryAlert === "urgent") return root.urgent
+    if (root.batteryAlert === "warning") return Commons.Color.warning
     return root.bar ? root.bar.foreground : Commons.Color.foreground
   }
+  readonly property color batteryFillColor: root.batteryToneColor
 
   // Cute agent-flavored phrases shown in the hero status line, rotated on a
   // timer so the panel feels alive when current is flowing (either direction).
@@ -179,6 +177,7 @@ Panel {
   }
 
   readonly property string heroStatusText: {
+    if (!batteryPresent) return ""
     if (chargeThresholdActive && batteryInfo.threshold)
       return Commons.I18n.t("power.holdingAt").arg(root.reading(batteryInfo.threshold))
     if (fullyCharged) return Commons.I18n.t("power.fullyCharged")
@@ -284,7 +283,7 @@ Panel {
     activeProfile = profile
     var idx = profiles.indexOf(profile)
     if (idx >= 0) profileIndex = idx
-    actionProc.command = ["omarchy-powerprofiles-set", root.discharging ? "battery" : "ac", profile]
+    actionProc.command = ["omarchy-powerprofiles-set", UPower.onBattery ? "battery" : "ac", profile]
     actionProc.running = true
   }
 
@@ -466,12 +465,17 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.batteryIcon()
-    labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    labelText: root.showingPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    active: root.batteryAlert !== "none"
+    activeColor: root.batteryAlert === "urgent" ? root.urgent : Commons.Color.warning
     tooltipText: ""
     onPressed: function(b) {
       if (!root.batteryPresent) return
-      if (b === Qt.RightButton) root.togglePercentage()
-      else root.toggle()
+      if (b === Qt.RightButton) {
+        if (root.batteryAlert !== "urgent") root.togglePercentage()
+      } else {
+        root.toggle()
+      }
     }
   }
 
@@ -514,7 +518,7 @@ Panel {
             id: heroIcon
             textFormat: Text.PlainText
             text: root.batteryIcon()
-            color: root.bar.foreground
+            color: root.batteryToneColor
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.display
             anchors.left: parent.left
@@ -562,7 +566,7 @@ Panel {
             textFormat: Text.PlainText
             text: root.reading(root.batteryInfo.percentage)
               || (root.batteryPresent ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : "—")
-            color: root.bar.foreground
+            color: root.batteryToneColor
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.displayLarge
             font.bold: true
