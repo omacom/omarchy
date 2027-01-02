@@ -1,0 +1,44 @@
+#!/bin/bash
+
+# omarchy:summary=Supply a missing Bluetooth address on the Galaxy Book4 Edge 15.
+# omarchy:args=<hciN>
+# omarchy:hidden=true
+
+set -euo pipefail
+export LC_ALL=C
+
+hci=${1:-}
+[[ $hci =~ ^hci[0-9]+$ ]] || exit 2
+omarchy-hw-match-device-tree samsung,galaxy-book4-edge-15 || exit 0
+
+# The UART appears before the WCN7850 finishes loading firmware. During
+# setup the kernel rejects indexed management commands. Once ready, even a
+# controller with no missing options returns a "missing options:" line.
+index=${hci#hci}
+address_set=0
+for ((attempt = 0; attempt < 30; attempt++)); do
+  [[ $(readlink "/sys/class/bluetooth/$hci/device/driver") == */hci_uart_qca ]] || exit 0
+  if (( address_set )); then
+    # Setting the address starts another round of controller setup. Let
+    # bluetoothd see the configured adapter when both start at boot.
+    if info=$(timeout 2 btmgmt --index "$index" info 2>/dev/null) &&
+      grep -Eq "^$hci:[[:blank:]]+Primary controller" <<<"$info"; then
+      exit 0
+    fi
+  elif config=$(timeout 2 btmgmt --index "$index" config 2>/dev/null) &&
+    grep -q '^[[:blank:]]*missing options:' <<<"$config"; then
+    grep -Eq '^[[:blank:]]*missing options:[[:blank:]]+public-address[[:blank:]]*$' <<<"$config" || exit 0
+
+    # Stable across boots of this installation. Use a dedicated app ID so
+    # the controller never broadcasts the machine ID itself.
+    id=$(systemd-id128 machine-id --app-specific=d9bfd800bfa9490fa1150638951b4967)
+    [[ $id =~ ^[0-9a-f]{32}$ ]] || exit 1
+    addr="02:${id:0:2}:${id:2:2}:${id:4:2}:${id:6:2}:${id:8:2}"
+    timeout 5 btmgmt --index "$index" public-addr "$addr"
+    address_set=1
+  fi
+  sleep 0.5
+done
+
+echo "$hci did not finish Bluetooth setup" >&2
+exit 1
