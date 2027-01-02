@@ -15,6 +15,7 @@ Panel {
   manageIpc: false
   property var batteryInfo: ({})
   property var profiles: []
+  property bool profilesLoaded: false
   property string activeProfile: ""
   property int profileIndex: 0
   property string activeChargeLimit: ""
@@ -243,7 +244,7 @@ Panel {
 
     refreshBatteryInfo()
     usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
-    if (profiles.length === 0 && !profilesProc.running) profilesProc.running = true
+    if (!profilesLoaded && !profilesProc.running) profilesProc.running = true
   }
 
   function updateBatteryInfo(raw) {
@@ -255,21 +256,21 @@ Panel {
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
     }
-    if (next.limit_supported !== "1" && focusRow !== "profile") {
-      focusRow = "profile"
-    } else if (focusRow === "topup" && !chargeLimitEnabled) {
-      focusRow = "limit"
-    }
+    refreshFocus()
   }
 
-  function updateProfiles(raw) {
-    var parsed = Model.parseProfiles(raw, profileIndex)
-    // Same guard as battery: preserve the last known profile list across
-    // transient empty payloads so the buttons don't blink out.
-    if (parsed.profiles.length === 0) return
+  function refreshFocus() {
+    focusRow = Model.refreshFocus(cursorActive ? focusRow : "", chargeLimitSupported, showTopUpButton, profiles.length)
+  }
+
+  function updateProfiles(raw, exitCode) {
+    var parsed = Model.parseProfiles(raw, profileIndex, exitCode)
+    profilesLoaded = parsed !== null
+    if (!parsed) return
     profiles = parsed.profiles
     activeProfile = parsed.activeProfile
     profileIndex = parsed.profileIndex
+    refreshFocus()
     if (opened && !cursorActive) {
       var idx = profiles.indexOf(activeProfile)
       if (idx >= 0) profileIndex = idx
@@ -334,11 +335,12 @@ Panel {
       if (batteryService && batteryService.activePowerProfile)
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
+      profilesLoaded = false
       refresh()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
-      focusRow = "profile"
       cursorActive = false
+      refreshFocus()
     }
   }
 
@@ -384,7 +386,8 @@ Panel {
   Process {
     id: profilesProc
     command: ["omarchy-powerprofiles-list", "--active-state"]
-    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateProfiles(text) }
+    stdout: StdioCollector { id: profilesOutput; waitForEnd: true }
+    onExited: function(exitCode) { root.updateProfiles(profilesOutput.text, exitCode) }
   }
 
   Process {
@@ -983,10 +986,12 @@ Panel {
 
         // ---------- Power profile picker ----------
         PanelSeparator {
+          visible: root.profiles.length > 0
           foreground: root.bar.foreground
         }
 
         Column {
+          visible: root.profiles.length > 0
           width: parent.width
           spacing: Style.space(10)
 
