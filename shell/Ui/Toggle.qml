@@ -8,7 +8,7 @@ import qs.Commons as Commons
 // actual value so it composes cleanly with model-driven UI).
 //
 // Cursor and focus styling match the rest of the kit: hasCursor / mouse
-// hover and activeFocus share the hover-cursor defaults.
+// hover use hover-cursor tokens and activeFocus uses focus tokens.
 //
 // `rounded` is forwarded to the switch, which auto-detects from
 // Style.cornerRadius: pill shape when Hyprland corners are rounded, square on
