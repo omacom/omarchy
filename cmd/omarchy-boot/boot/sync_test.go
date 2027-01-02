@@ -3649,6 +3649,55 @@ func TestSyncRestorePublicationOrdering(t *testing.T) {
 		}
 	})
 
+	t.Run("failed re-arm does not advertise a snapshot as the old live root", func(t *testing.T) {
+		f := newFixture(t, false)
+		if err := f.CmdSync(); err != nil {
+			t.Fatal(err)
+		}
+		f.oneshot = f.entryID("omarchy-restore")
+		writeEFIVar(t, f.efivars, "LoaderEntryOneShot", f.oneshot)
+		f.failBootctl = true
+
+		// After a rebuild, the snapshot would be the old UKI's first profile.
+		f.MaxSnapshots = 1
+		dir := filepath.Join(f.snapshotsDir(), "5")
+		os.MkdirAll(filepath.Join(dir, "snapshot"), 0o755)
+		os.WriteFile(filepath.Join(dir, "omarchy-boot-image"), []byte("imgA\n"), 0o644)
+		os.Remove(filepath.Join(f.Store, "current/linux-omarchy"))
+		KVSet(filepath.Join(f.Store, "state"), "preferred", "linux-lts")
+		if err := f.CmdSync(); err != nil {
+			t.Fatal(err)
+		}
+		if id := f.entryID("snapshot-5"); id != "" {
+			t.Fatalf("unpublished snapshot points to %q", id)
+		}
+		f.failBootctl = false
+		if err := f.CmdSync(); err != nil {
+			t.Fatal(err)
+		}
+		if id := f.entryID("snapshot-5"); id != "omarchy-01234567-imgA.efi" {
+			t.Fatalf("snapshot entry after retry = %q", id)
+		}
+	})
+
+	t.Run("failed boot flush leaves the journal and firmware alone", func(t *testing.T) {
+		f := newFixture(t, false)
+		r := f.Runner.(*fakeRunner)
+		run := r.handler
+		r.handler = func(env []string, name string, args ...string) CmdResult {
+			if name == "sync" {
+				return CmdResult{ExitCode: 1, Err: io.ErrShortWrite}
+			}
+			return run(env, name, args...)
+		}
+		if err := f.CmdSync(); err == nil {
+			t.Fatal("sync succeeded despite failed boot flush")
+		}
+		if id, _ := KVGet(f.journal, "ONESHOT"); id != "" || len(f.bootctlCalls) != 0 {
+			t.Fatalf("journal = %q, bootctl calls = %v", id, f.bootctlCalls)
+		}
+	})
+
 	t.Run("Secure Boot Type 1 flushes $BOOT before re-arming and ignores omarchy-restored.conf", func(t *testing.T) {
 		f := newFixture(t, true)
 		if err := f.CmdSync(); err != nil {

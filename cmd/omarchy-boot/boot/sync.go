@@ -1213,22 +1213,35 @@ func (s *Syncer) entryID(pid string) string {
 	return ""
 }
 
-// reconcileRestoreOneshot keeps the restore journal's ONESHOT, PREVIOUS_IMAGE,
-// and SAME_IMAGE fields aligned with the published entries and re-arms the
-// maintenance boot entry if its entry ID changed across a sync. It reports
-// whether LoaderEntryOneShot was moved to a new entry ID.
-func (s *Syncer) reconcileRestoreOneshot(journal, live, oneshot string, isRestoreOneshot func(string) bool) (bool, error) {
+// Only publish restore targets once their boot files are durable. A deferred
+// UKI keeps its previous journal target until it has actually been rebuilt.
+func (s *Syncer) publishEntries(entries []string, restoring bool) error {
+	if !restoring {
+		return s.writeEntries(entries)
+	}
+	if err := s.syncBootFilesystems(); err != nil {
+		return err
+	}
+	if err := s.writeEntries(entries); err != nil {
+		return err
+	}
+	journal := filepath.Join(s.Store, "restore/journal")
 	if id := s.entryID("omarchy-restored"); id != "" {
 		cur, err := KVGet(journal, "ONESHOT")
 		if err != nil {
-			return false, err
+			return err
 		}
 		if id != cur {
 			if err := KVSet(journal, "ONESHOT", id); err != nil {
-				return false, err
+				return err
 			}
 		}
 	}
+	return nil
+}
+
+// reconcileRestoreOneshot reports whether the maintenance boot moved to a new entry.
+func (s *Syncer) reconcileRestoreOneshot(journal, live, oneshot string, isRestoreOneshot func(string) bool) (bool, error) {
 	jState, err := KVGet(journal, "STATE")
 	if err != nil {
 		return false, err
@@ -1551,22 +1564,8 @@ func (s *Syncer) CmdSync() error {
 		return err
 	}
 	var entries []string
-	// When a pending restore's maintenance entry is moving from an older UKI onto
-	// a new live UKI, defer rebuilding that older UKI until LoaderEntryOneShot
-	// has moved onto the new live UKI so a crash or bootctl failure never strips
-	// the armed @omarchy-restore profile in place.
-	deferOneshotImg := ""
-	if restoring && oneshotFile != "" && oneshotFile != liveFile && strings.HasSuffix(oneshot, "@omarchy-restore") {
-		for _, img := range images {
-			file := fmt.Sprintf("omarchy-%s-%s.efi", ns, img)
-			if file == oneshotFile && FileNonEmpty(filepath.Join(s.Boot, "EFI/Linux", file)) {
-				deferOneshotImg = img
-				break
-			}
-		}
-	}
-
-	publishUKI := func(img string, sorted []Profile) error {
+	publishUKI := func(img string) error {
+		sorted := SortProfilesDesc(profiles[img])
 		file := fmt.Sprintf("omarchy-%s-%s.efi", ns, img)
 		manifestRaw, err := os.ReadFile(filepath.Join(s.imageDir(img), "manifest"))
 		if err != nil {
@@ -1591,19 +1590,6 @@ func (s *Syncer) CmdSync() error {
 			}
 			curDefaultFile = s.loaderDefaultFile()
 		}
-		return nil
-	}
-
-	var deferredSorted []Profile
-	for _, img := range images {
-		sorted := SortProfilesDesc(profiles[img])
-		file := fmt.Sprintf("omarchy-%s-%s.efi", ns, img)
-		if img == deferOneshotImg {
-			deferredSorted = sorted
-		} else if err := publishUKI(img, sorted); err != nil {
-			return err
-		}
-
 		for i, p := range sorted {
 			if p.ID == "" {
 				continue
@@ -1618,22 +1604,38 @@ func (s *Syncer) CmdSync() error {
 			}
 			entries = append(entries, fmt.Sprintf("%s\t%s\t%s", p.ID, id, label))
 		}
+		return nil
 	}
 
-	if err := s.writeEntries(entries); err != nil {
+	// Keep the armed UKI and its profiles intact until firmware points elsewhere.
+	var deferred string
+	for _, img := range images {
+		file := fmt.Sprintf("omarchy-%s-%s.efi", ns, img)
+		if restoring && img != live && oneshot == file+"@omarchy-restore" && FileNonEmpty(filepath.Join(s.Boot, "EFI/Linux", file)) {
+			deferred = img
+			continue
+		}
+		if err := publishUKI(img); err != nil {
+			return err
+		}
+	}
+
+	if err := s.publishEntries(entries, restoring); err != nil {
 		return err
 	}
 
 	if restoring {
-		s.syncBootFilesystems()
 		movedOneshot, err := s.reconcileRestoreOneshot(journal, live, oneshot, func(v string) bool {
 			return strings.HasSuffix(v, "@omarchy-restore")
 		})
 		if err != nil {
 			return err
 		}
-		if deferOneshotImg != "" && movedOneshot {
-			if err := publishUKI(deferOneshotImg, deferredSorted); err != nil {
+		if deferred != "" && movedOneshot {
+			if err := publishUKI(deferred); err != nil {
+				return err
+			}
+			if err := s.publishEntries(entries, restoring); err != nil {
 				return err
 			}
 		}
@@ -1684,7 +1686,7 @@ func (s *Syncer) CmdSync() error {
 // syncBootFilesystems flushes the FAT boot filesystem(s) after publishing.
 // FAT can still have the old directory entry after file and directory fsyncs.
 // Keep any sync -f writeback error visible on stderr even if plain sync works.
-func (s *Syncer) syncBootFilesystems() {
+func (s *Syncer) syncBootFilesystems() error {
 	printErr := func(stderr string) {
 		if stderr == "" {
 			return
@@ -1694,16 +1696,19 @@ func (s *Syncer) syncBootFilesystems() {
 			fmt.Fprintln(s.Stderr)
 		}
 	}
+	var flushErr error
 	flush := func(path string) {
 		if res := s.Runner.Run("sync", "-f", path); res.Err != nil || res.ExitCode != 0 {
 			printErr(res.Stderr)
 			printErr(s.Runner.Run("sync", path).Stderr)
+			flushErr = fmt.Errorf("could not flush boot filesystem %s", path)
 		}
 	}
 	flush(s.Boot)
 	if s.ESP != s.Boot {
 		flush(s.ESP)
 	}
+	return flushErr
 }
 
 func (s *Syncer) retentionSet() (map[string]bool, error) {
