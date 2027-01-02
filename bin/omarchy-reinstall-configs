@@ -26,10 +26,11 @@ elif omarchy-cmd-present omarchy-nvim-setup; then
   omarchy-nvim-setup --force
 fi
 
-# /etc/skel holds the shared defaults, so put the Snapdragon camera and video
-# decoding settings back.
+# /etc/skel holds the shared defaults, so put hardware-specific Chromium
+# settings back.
 omarchy-install-camera
 omarchy-install-video-decode
+omarchy-lifecycle-dispatch post-install chromium
 
 # They also select Superwhisper, so pick and set up dictation as first run does.
 bash "$OMARCHY_PATH/install/user/first-run/dictation.sh"

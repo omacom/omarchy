@@ -31,6 +31,8 @@ setup_chromium() {
   local conf args status=0
 
   for conf in ~/.config/chromium-flags.conf ~/.config/chrome-flags.conf; do
+    # Chromium extension repair sets this to leave Chrome's flags untouched.
+    [[ ${OMARCHY_CHROMIUM_ONLY:-} == "1" && $conf == */chrome-flags.conf ]] && continue
     [[ -f $conf ]] || continue
     # Older migrations call this with errexit. Skip a browser we cannot read.
     args=$(chromium_args "$conf") || continue
