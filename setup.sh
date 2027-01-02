@@ -292,9 +292,10 @@ else
   while IFS= read -r mp; do
     [[ -n "$mp" ]] && $SUDO umount "$mp" 2>/dev/null || true
   done < <(lsblk -ln -o MOUNTPOINT "$DEVICE" 2>/dev/null | grep -v '^$')
-  # warn if anything is still mounted (a busy filesystem would be corrupted)
+  # abort if anything is still mounted (a busy filesystem would be corrupted)
   if lsblk -ln -o MOUNTPOINT "$DEVICE" 2>/dev/null | grep -q .; then
-    echo "warning: some filesystems on $DEVICE are still mounted — the write may corrupt them." >&2
+    echo "error: filesystems on $DEVICE are still mounted — close programs using them and re-run." >&2
+    exit 1
   fi
 fi
 echo "Writing ISO to $RAW (takes a few minutes; on macOS press Ctrl-T for progress)..."
