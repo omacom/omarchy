@@ -145,6 +145,19 @@ omarchy-update-requires-free-space
 if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   authorize_update
 
+  # A failed post-transaction hook cannot undo a kernel upgrade. Read the
+  # same configuration and check the same mount as Limine's root-run hooks.
+  managed_loaders=$(omarchy-boot-backend --managed)
+  if grep -qx limine <<<"$managed_loaders" && ! sudo /usr/bin/bash -c '
+    unset ESP_PATH BOOT_PATH
+    source /usr/lib/limine/limine-common-functions &&
+      load_config &&
+      check_boot_partition "$ESP_PATH"
+  '; then
+    printf '%s\n' "$(omarchy-i18n update.limineBootMount)" >&2
+    exit 1
+  fi
+
   # Before the snapshot: the cache is on the snapshotted subvolume, so pruning
   # after it frees nothing until that snapshot ages out.
   omarchy-update-pkg-prune
