@@ -374,3 +374,110 @@ for gone_at in 0 1; do
   [[ $result == "$gone_at" ]] || fail "the wait for a GPU ends once the session's /run is gone" "got: $result"
 done
 pass "the wait for a GPU ends once the session's /run is gone"
+
+# console_keys detects KEYMAP-only vconsole.conf files (other than us and
+# @kernel) directly from the image's vconsole.conf so ask-for-password hands
+# off to the console immediately without waiting for the splash to start.
+sed -n '/^console_keys() {/,/^}/p' "$ROOT/default/splash/plymouth" >"$test_tmp/console-keys.sh"
+grep -qF 'console_keys()' "$test_tmp/console-keys.sh" || fail "console_keys extracted from plymouth"
+ck_run=$test_tmp/console-keys-run
+mkdir -p "$ck_run"
+check_console_keys() {
+  local vc=$1
+  OMARCHY_SPLASH_VCONSOLE=$vc sh -c 'run=$1; . "$2"; console_keys' sh "$ck_run" "$test_tmp/console-keys.sh"
+}
+
+printf 'KEYMAP=azerty\n' >"$test_tmp/vc-azerty.conf"
+check_console_keys "$test_tmp/vc-azerty.conf" || fail "KEYMAP=azerty triggers console_keys"
+printf 'KEYMAP=azerty' >"$test_tmp/vc-azerty-nonl.conf"
+check_console_keys "$test_tmp/vc-azerty-nonl.conf" || fail "KEYMAP=azerty without trailing newline triggers console_keys"
+for vc_content in $'KEYMAP=us\n' $'KEYMAP=@kernel\n' $'XKBLAYOUT=fr,us\n' ""; do
+  printf '%s' "$vc_content" >"$test_tmp/vc-splash.conf"
+  if check_console_keys "$test_tmp/vc-splash.conf"; then
+    fail "console_keys stays off for ${vc_content%$'\n'}"
+  fi
+done
+if check_console_keys "$test_tmp/vc-missing.conf"; then
+  fail "console_keys stays off when vconsole.conf is missing"
+fi
+touch "$ck_run/console-keys"
+check_console_keys "$test_tmp/vc-missing.conf" || fail "existing console-keys marker triggers console_keys"
+rm -f "$ck_run/console-keys"
+pass "console_keys distinguishes KEYMAP-only configs from splash-handled layouts"
+
+rm -f "$mapper/root" "$standin_run/ready" "$standin_run/console-keys" "$standin_run/stopped" "$test_tmp/standin/attempts"
+cat >"$test_tmp/standin/stop" <<SH
+#!/bin/sh
+touch "$standin_run/stopped"
+SH
+chmod +x "$test_tmp/standin/stop"
+sleep 30 &
+session=$!
+echo "$session" >"$standin_run/session.pid"
+status=0
+OMARCHY_SPLASH_VCONSOLE=$test_tmp/vc-azerty.conf \
+  OMARCHY_SPLASH_STOP=$test_tmp/standin/stop \
+  OMARCHY_SPLASH_ANSWER=/nonexistent \
+  PATH="$test_tmp/standin/bin:$PATH" \
+  timeout 2 bash "$test_tmp/standin/plymouth" ask-for-password --number-of-tries=1 --command="$command" 2>/dev/null || status=$?
+kill "$session" 2>/dev/null || true
+wait "$session" 2>/dev/null || true
+(( status == 5 )) && [[ -e $standin_run/stopped ]] && (( $(wc -l <"$test_tmp/standin/attempts") == 1 )) ||
+  fail "KEYMAP=azerty without XKBLAYOUT hands off to console immediately without waiting for ready" "status: $status"
+pass "KEYMAP=azerty without XKBLAYOUT hands off to console immediately without waiting for ready"
+
+# stop sends SIGTERM to an omarchy-splashd that finishes spawning after stop
+# wrote stopping, so it restores the VT cleanly instead of timing out into
+# SIGKILL after 3 seconds.
+stop_run=$test_tmp/stop-race/run
+stop_bin=$test_tmp/stop-race/bin
+mkdir -p "$stop_run" "$stop_bin"
+sed -e "s|/run/omarchy-splash-progress|$stop_run/progress|g" \
+    -e "s|/run/omarchy-splash|$stop_run|g" \
+    "$ROOT/default/splash/stop" >"$stop_bin/stop"
+grep -qF "$stop_run" "$stop_bin/stop" || fail "stop reads its state from the fixture"
+cat >"$stop_bin/pidof" <<'SH'
+#!/bin/sh
+if [ "$1" = omarchy-splashd ]; then
+  if [ -e "$STOP_RUN/checked-daemon" ]; then
+    touch "$STOP_RUN/initial-lookup-complete"
+  else
+    touch "$STOP_RUN/checked-daemon"
+  fi
+fi
+exit 1
+SH
+cat >"$stop_bin/omarchy-splashd" <<'SH'
+#!/bin/sh
+sleep 10 &
+sleeper=$!
+trap 'kill "$sleeper" 2>/dev/null || true; touch "$STOP_RESTORED"; exit 0' TERM
+echo "$$" >"$STOP_RUN/splashd.pid"
+wait "$sleeper"
+SH
+cat >"$stop_bin/session" <<'SH'
+#!/bin/sh
+# The second daemon lookup is the initial TERM scan. It returns no PID.
+while [ ! -e "$STOP_RUN/initial-lookup-complete" ]; do sleep 0.01; done
+"$STOP_BIN/omarchy-splashd"
+SH
+chmod +x "$stop_bin/pidof" "$stop_bin/omarchy-splashd" "$stop_bin/session"
+STOP_RUN=$stop_run STOP_BIN=$stop_bin STOP_RESTORED=$stop_run/restored "$stop_bin/session" &
+race_session=$!
+echo "$race_session" >"$stop_run/session.pid"
+stop_sh=(sh)
+if [[ -x /usr/lib/initcpio/busybox ]]; then
+  stop_sh=(/usr/lib/initcpio/busybox ash)
+fi
+status=0
+STOP_RUN=$stop_run PATH="$stop_bin:$PATH" timeout 10 "${stop_sh[@]}" "$stop_bin/stop" 2>/dev/null || status=$?
+restored=false
+[[ -e $stop_run/restored ]] && restored=true
+if [[ -r $stop_run/splashd.pid ]]; then
+  kill "$(<"$stop_run/splashd.pid")" 2>/dev/null || true
+fi
+kill "$race_session" 2>/dev/null || true
+wait "$race_session" 2>/dev/null || true
+(( status == 0 )) && $restored ||
+  fail "stop sends SIGTERM to a late-starting omarchy-splashd instead of timing out into SIGKILL" "status: $status"
+pass "stop sends SIGTERM to a late-starting omarchy-splashd instead of timing out into SIGKILL"
