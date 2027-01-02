@@ -716,13 +716,12 @@ QtObject {
     onExited: {
       if (registry.destroying) return
       localPluginWatcher.running = true
-      registry.rescan()
     }
   }
 
   function reapOrphanedPluginWatchers() {
     watcherReaper.command = ["bash", "-c",
-      "for p in $(pgrep -f '[i]notifywait -m -r -q -e close_write,create,delete,move' || true); do "
+      "for p in $(pgrep -f '[i]notifywait -m -r (-q )?-e close_write,create,delete,move' || true); do "
         + "tr '\\0' '\\n' < \"/proc/$p/cmdline\" 2>/dev/null | grep -Fxq \"$1\" || continue; "
         + "parent=$(ps -o ppid= -p \"$p\" 2>/dev/null | tr -d ' '); "
         + "[[ $parent =~ ^[0-9]+$ ]] || continue; "
@@ -740,26 +739,56 @@ QtObject {
     localPluginWatcher.running = false
   }
 
+  property bool localPluginWatcherStale: false
+
+  function restartLocalPluginWatcher() {
+    localPluginWatcherStale = true
+    localPluginWatcher.running = false
+  }
+
+  // A rescan discovers a link added during startup, but only a new watch covers later edits.
+  property Process checkPluginLinks: Process {
+    command: localPluginWatcher.command.concat(["--list"])
+    stderr: SplitParser {
+      onRead: function(line) {
+        if (line.startsWith("links ") && localPluginWatcher.running && line !== localPluginWatcher.links)
+          registry.restartLocalPluginWatcher()
+      }
+    }
+  }
+
   property Process localPluginWatcher: Process {
-    command: [
-      "inotifywait",
-      "-m",
-      "-r",
-      "-q",
-      "-e",
-      "close_write,create,delete,move",
-      "--format",
-      "%w%f",
-      registry.pluginsDir
-    ]
+    property string links: ""
+    command: [registry.omarchyPath + "/shell/services/watch-plugins", registry.pluginsDir]
     stdout: SplitParser {
       onRead: function(path) {
         var pluginId = registry.localPluginIdForPath(path)
-        if (pluginId) registry.localPluginChanged(pluginId)
+        if (!pluginId) return
+        registry.localPluginChanged(pluginId)
+
+        // A plugin came or went. A linked one needs a watch of its own.
+        if (path === registry.pluginsDir + "/" + pluginId)
+          registry.restartLocalPluginWatcher()
+      }
+    }
+    // Pick up manifest edits made while the watches were going up.
+    stderr: SplitParser {
+      onRead: function(line) {
+        if (line.startsWith("links ")) localPluginWatcher.links = line
+        if (line === "Watches established.") {
+          registry.rescan()
+          checkPluginLinks.running = true
+        }
       }
     }
     onExited: {
-      if (!registry.destroying) localPluginWatcherRestart.restart()
+      if (registry.destroying) return
+      if (registry.localPluginWatcherStale) {
+        registry.localPluginWatcherStale = false
+        localPluginWatcher.running = true
+      } else {
+        localPluginWatcherRestart.restart()
+      }
     }
   }
 

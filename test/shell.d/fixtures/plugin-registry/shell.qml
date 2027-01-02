@@ -618,6 +618,15 @@ ShellRoot {
       root.config = next
     }
     onPluginsChanged: root.changeCount++
+    onLocalPluginChanged: function(id) {
+      console.log("local plugin changed: " + id)
+      registry.rescan()
+    }
+    onScanFinished: {
+      if (registry.rescanQueued) return
+      var names = Object.keys(registry.installedPlugins).map(id => id + "=" + registry.installedPlugins[id].name)
+      console.log("plugins scanned: " + names.join(" "))
+    }
   }
 
   Timer {
