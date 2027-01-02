@@ -5,7 +5,7 @@
 # omarchy:examples=omarchy install app 'LM Studio' lmstudio-bin
 
 if [[ ${1:-} == "--list" ]]; then
-  catalog="${OMARCHY_PATH:-/usr/share/omarchy}/default/omarchy/app-catalog"
+  catalog="$OMARCHY_PATH/default/omarchy/app-catalog"
   [[ -r $catalog ]] || {
     echo "No app catalog found at $catalog." >&2
     exit 1
