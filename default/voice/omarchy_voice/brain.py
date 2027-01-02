@@ -42,7 +42,7 @@ from . import commands, computer
 from .confirmation import Confirmation
 from .language import reply_language_instruction, voice_phrase
 
-VOICE_AGENTS = ("claude", "codex", "grok", "agy", "pi", "local")  # local is Pi on the local model
+VOICE_AGENTS = ("claude", "codex", "grok", "agy", "hermes", "pi", "local")  # local is Pi on the local model
 
 COMMAND_MODEL = Path("/usr/share/omarchy-voice-commands/commands.gguf")
 
@@ -1563,6 +1563,11 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
       return (update.get("content") or {}).get("text", ""), False
     tool = update.get("sessionUpdate") == "tool_call"
     return "\n\n" if tool and streamed else "", tool  # what it said before a tool is said while the tool runs
+  elif agent_id == "hermes":
+    text = event.get("text")
+    if event.get("type") == "text" and isinstance(text, str):
+      return text, False
+    return "", event.get("type") == "tool_use"
   elif agent_id in ("pi", "local"):
     update = event.get("assistantMessageEvent") or {}
     if update.get("type") == "text_start" and streamed:
@@ -1813,9 +1818,13 @@ class DefaultAgentBrain:
     return _run_quiet(["omarchy-agent-account-home", self.agent_id]).stdout
 
   def _start(self, cmd: list[str]) -> subprocess.Popen:
+    env = None
+    if self.agent_id == "hermes":
+      env = os.environ.copy()
+      env.pop("HERMES_SESSION_SOURCE", None)
     proc = subprocess.Popen(
       cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-      text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True,
+      text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True, env=env,
     )
     if self.agent_id == "codex":
       limits = {"approvalPolicy": "on-request", "approvalsReviewer": "auto_review", "sandbox": "workspace-write"} if (
@@ -1894,6 +1903,11 @@ class DefaultAgentBrain:
       cmd = ["codex", "app-server"]  # told what it may do as its conversation starts
     elif program == "grok":
       cmd = ["grok", *([] if act else ["--sandbox", "read-only", "--permission-mode", "plan", "--deny", "MCP"]), "agent", "--no-leader", "stdio"]
+    elif program == "hermes":
+      # A profile can add its own tools. A read-only prompt isn't a sandbox.
+      if not act:
+        return None
+      cmd = ["hermes", "chat", "--cli", "--in=.", "--format", "stream-json", "--query-file", "-"]
     elif program == "agy":
       cmd = ["agy", "--input-format", "stream-json", "--output-format", "stream-json"]
       if act:
@@ -2024,6 +2038,8 @@ class DefaultAgentBrain:
     started = time.monotonic()
     yielded_any = False
     used_tool = False
+    hermes = self.agent_id == "hermes"
+    hermes_text = ""
     finished = failed = declined = False
     cancelled = cancel_check or (lambda: False)
 
@@ -2063,7 +2079,11 @@ class DefaultAgentBrain:
 
       with suppress(BrokenPipeError):
         rpc = self.agent_id in ("codex", "grok")
-        if not rpc or agent.thread:
+        if hermes:
+          # --query-file - reads one plain prompt through EOF, not a JSON request.
+          proc.stdin.write(prompt)
+          proc.stdin.close()
+        elif not rpc or agent.thread:
           ask()
         for line in proc.stdout:
           if cancelled():
@@ -2118,6 +2138,19 @@ class DefaultAgentBrain:
           elif kind == "response" and event.get("success") is False:
             break
           speech, tool = _agent_event(self.agent_id, event, yielded_any)
+          if hermes:
+            # The result covers the final answer, not earlier tool narration.
+            if tool:
+              hermes_text = ""
+            elif event.get("type") == "result":
+              finished = event.get("exit_code") == 0 and not event.get("error")
+              text = event.get("text")
+              if finished and isinstance(text, str) and (not hermes_text or event.get("replay_gap")):
+                # A paragraph break can separate the answer from the tool.
+                sent = hermes_text if text.startswith(hermes_text) else hermes_text.lstrip("\n")
+                speech = text.removeprefix(sent)
+            else:
+              hermes_text += speech
           if tool:
             mark_tool()
           if speech:
@@ -2125,9 +2158,11 @@ class DefaultAgentBrain:
               on_answer()
             yielded_any = True
             yield speech
-          if kind in ("result", "agent_settled", "turn/completed"):
+          if not hermes and kind in ("result", "agent_settled", "turn/completed"):
             finished = not failed
             break
+        if hermes and not cancelled():
+          finished = proc.wait() == 0 and finished
     finally:
       done_ev.set()
       watchdog.join()
