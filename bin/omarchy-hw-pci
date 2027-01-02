@@ -11,6 +11,9 @@ pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 classes=()
 if [[ ${1:-} == "--class" ]]; then
   (( $# >= 2 )) || exit 2
+  # An empty prefix would match every device class.
+  prefix='(0x)?[[:xdigit:]]{1,6}'
+  [[ ${2,,} =~ ^$prefix(,$prefix)*$ ]] || exit 2
   IFS=, read -ra classes <<<"${2,,}"
   shift 2
 fi
