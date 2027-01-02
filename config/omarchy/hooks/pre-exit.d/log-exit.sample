@@ -1,6 +1,7 @@
 #!/bin/bash
 
-# This hook runs before Omarchy closes windows on logout, reboot, firmware, or shutdown.
+# This hook runs before Omarchy closes windows on logout, reboot, firmware, or shutdown
+# (skipped on Tiny-mode logout to stay within the sleep-lock deadline).
 # The exit action is passed in $1 (logout, reboot, firmware, or shutdown).
 # To put it into use, remove .sample from this file name.
 

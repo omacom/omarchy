@@ -10,6 +10,7 @@ call_log="$test_tmp/calls.log"
 mkdir -p "$mock_bin"
 export PATH="$mock_bin:$PATH" CALL_LOG="$call_log" OMARCHY_PATH="$ROOT"
 export HYPRLAND_INSTANCE_SIGNATURE="test-session"
+unset OMARCHY_TINY
 export EXPECTED_PATH="$PATH" EXPECTED_OMARCHY_PATH="$OMARCHY_PATH"
 
 cat >"$mock_bin/systemd-run" <<'SH'
@@ -92,8 +93,10 @@ case $command in
     duration=$1
     shift
     limit=5s
-    if [[ ( $duration == "2s" && ${BLOCK_WINDOW_CLOSE:-false} == "true" ) || ( $duration == "10s" && ${BLOCK_PRE_EXIT:-false} == "true" ) ]]; then
+    if [[ $duration == "2s" && ${BLOCK_WINDOW_CLOSE:-false} == "true" ]]; then
       limit=0.2s
+    elif [[ $duration == "10s" && ${BLOCK_PRE_EXIT:-false} == "true" ]]; then
+      limit=1s
     fi
     /usr/bin/timeout "$limit" "$@"
     status=$?
