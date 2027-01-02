@@ -1,0 +1,175 @@
+#!/bin/bash
+
+# omarchy:summary=Mount /tmp on a disk-backed btrfs subvolume instead of the size-capped tmpfs
+# omarchy:args=[DEVICE]
+# omarchy:examples=omarchy disk tmp | omarchy disk tmp /dev/nvme1n1
+# omarchy:requires-sudo=true
+
+# systemd's tmp.mount gives /tmp a tmpfs capped at size=50% of RAM: build
+# artifacts (pnpm stores, PR clones, build trees) fill that hard cap while
+# costing RAM. This opt-in command moves /tmp to a @tmp subvolume on a btrfs
+# disk through an fstab entry, effective at the next boot, keeping nosuid,nodev
+# and the 1777 mode; systemd-tmpfiles still cleans /tmp entries older than 10
+# days (tmpfiles.d/tmp.conf). DEVICE defaults to the root disk; pass a scratch
+# disk's device for multi-disk setups. A secondary disk gets nofail so a missing
+# disk never blocks boot, and an encrypted mapper without a /etc/crypttab entry
+# is rejected. Idempotent: a no-op when /tmp is a symlink, when an fstab /tmp
+# entry that is not omarchy's own @tmp entry already exists, or when omarchy's
+# entry already points at DEVICE; omarchy's own entry on another disk is moved
+# to DEVICE.
+
+set -euo pipefail
+
+# Root resolves every helper by bare name, so pin PATH to trusted system
+# directories; a dev link must not let root resolve tools from a checkout.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
+
+# Elevate through the root-owned packaged path, never the invoked copy ($0):
+# running $0 as root would execute whatever the caller's PATH resolved. With a
+# terminal, or a passwordless sudo grant for this exact command, sudo can
+# prompt; otherwise pkexec puts an authentication dialog on screen.
+PACKAGED_PATH=/usr/bin/omarchy-disk-tmp
+
+if (( EUID != 0 )); then
+  if [[ -t 0 ]] || sudo -n -l -l "$PACKAGED_PATH" "$@" 2>/dev/null | grep -q '!authenticate'; then
+    exec sudo "$PACKAGED_PATH" "$@"
+  else
+    exec pkexec "$PACKAGED_PATH" "$@"
+  fi
+fi
+
+device="${1:-}"
+
+# A symlinked /tmp would break the mount; leave it alone.
+if [[ -L /tmp ]]; then
+  echo "omarchy-disk-tmp: /tmp is a symlink; leaving it alone"
+  exit 0
+fi
+
+root_device=$(findmnt -no SOURCE / | sed 's/\[.*\]//')
+
+if [[ -z $device ]]; then
+  device=$root_device
+  if [[ $(findmnt -no FSTYPE /) != "btrfs" ]]; then
+    echo "omarchy-disk-tmp: root is not btrfs; pass a btrfs DEVICE or keep the default tmpfs /tmp"
+    exit 0
+  fi
+  uuid=$(findmnt -no UUID /)
+  options="rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@tmp,nosuid,nodev"
+else
+  [[ -b $device ]] || { echo "Error: $device is not a block device" >&2; exit 1; }
+  fstype=$(blkid -o value -s TYPE "$device" 2>/dev/null || true)
+  [[ $fstype == "btrfs" ]] || { echo "Error: $device is not btrfs (got: ${fstype:-unknown}); /tmp needs a subvolume" >&2; exit 1; }
+  uuid=$(blkid -o value -s UUID "$device")
+
+  # sysfs names block devices by kernel name (dm-0), not mapper name (root);
+  # canonicalize before comparing with the root device.
+  kname=$(basename "$(readlink -f "$device")")
+  root_kname=$(basename "$(readlink -f "$root_device")")
+  if [[ $kname == "$root_kname" ]]; then
+    options="rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@tmp,nosuid,nodev"
+  else
+    # Only the root disk is guaranteed present at boot, so a secondary disk
+    # gets nofail and a short device timeout: a missing disk must never block
+    # startup, /tmp just falls back to the root filesystem.
+      options="rw,noatime,nosuid,nodev,nofail,x-systemd.before=local-fs.target,x-systemd.device-timeout=10s,subvol=/@tmp"
+
+    # An encrypted mapper opened only for this session (omarchy-drive-mount
+    # uses udisksctl, which creates no boot-time unlock) would be absent at
+    # boot; require a boot-time unlock for its LUKS parent, either in
+    # /etc/crypttab or on the kernel cmdline (rd.luks.name=..., the way the
+    # root disk itself is unlocked).
+    if [[ -e /sys/class/block/$kname/dm ]]; then
+      slave=$(ls "/sys/class/block/$kname/slaves/" 2>/dev/null | head -1)
+      # The dm directory also exists for plain LVM volumes: only a crypto_LUKS
+      # parent needs a boot-time unlock, an unencrypted LVM scratch is fine.
+      slave_type=$(blkid -o value -s TYPE "/dev/$slave" 2>/dev/null || true)
+      luks_uuid=""
+      [[ $slave_type == "crypto_LUKS" ]] && luks_uuid=$(blkid -o value -s UUID "/dev/$slave" 2>/dev/null || true)
+      if [[ -n $luks_uuid ]] \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+(UUID=)?$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/disk/by-uuid/$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/$slave([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -q "$luks_uuid" /proc/cmdline 2>/dev/null; then
+        echo "Error: $device is an encrypted mapper with no boot-time unlock for its LUKS parent (not in /etc/crypttab nor on the kernel cmdline); it will not exist at boot. Add it to /etc/crypttab first, or use the root disk." >&2
+        exit 1
+      fi
+    fi
+  fi
+fi
+
+# An existing /tmp entry decides what this run does. fstab allows leading
+# whitespace; a commented-out row does not count, and /tmp must be the whole
+# mount-point field, not a prefix of /tmp-something. Only omarchy's own entry
+# — btrfs with subvol=/@tmp, the shape omarchy-apply-tmp and this command
+# write — may be replaced; any other /tmp entry is the user's own setup.
+entry_source=$(awk '$1 !~ /^#/ && $2 == "/tmp" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?@tmp(,|$)/ { print $1; exit }' /etc/fstab)
+if [[ -n $entry_source ]]; then
+  if [[ $entry_source == UUID=* ]]; then
+    entry_uuid=${entry_source#UUID=}
+  else
+    entry_uuid=$(blkid -o value -s UUID "$entry_source" 2>/dev/null || true)
+  fi
+  if [[ $entry_uuid == $uuid ]]; then
+    echo "omarchy-disk-tmp: /tmp already mounts @tmp from $device; nothing to do"
+    exit 0
+  fi
+  # omarchy's entry points at another disk: move it to this one.
+  move=1
+elif awk '$1 !~ /^#/ && $2 == "/tmp" { found = 1 } END { exit !found }' /etc/fstab; then
+  echo "omarchy-disk-tmp: /tmp already has an fstab entry; nothing to do"
+  exit 0
+fi
+
+# Create the subvolume at the top level of the device (sibling of @), the way
+# omarchy-system-factory-reset-finish does: mount subvolid=5, operate, unmount.
+top=/run/omarchy-disk-tmp-top
+mkdir -p "$top"
+mount -o subvolid=5 "$device" "$top"
+trap 'umount "$top" 2>/dev/null || true; rmdir "$top" 2>/dev/null || true' EXIT
+
+# The name alone cannot tell us whose files an existing @tmp holds: adopt it
+# only when omarchy tagged it, and tag a fresh one so omarchy-apply-tmp and
+# factory reset can tell it is ours (user.omarchy.tmp, as retire_tmp checks).
+if [[ -e $top/@tmp || -L $top/@tmp ]]; then
+  [[ ! -L $top/@tmp ]] || { echo "Error: @tmp on $device is a symlink; leaving it alone" >&2; exit 1; }
+  btrfs subvolume show "$top/@tmp" >/dev/null 2>&1 || { echo "Error: @tmp on $device exists but is not a btrfs subvolume" >&2; exit 1; }
+  [[ $(getfattr --only-values -n user.omarchy.tmp "$top/@tmp" 2>/dev/null) == "1" ]] ||
+    { echo "Error: @tmp on $device already exists without omarchy's user.omarchy.tmp tag; it may belong to another installation" >&2; exit 1; }
+else
+  # Publish only a tagged subvolume, as omarchy-apply-tmp does: create and tag
+  # under a hidden staging name, then rename into place. An interrupted setup
+  # (power cut, Ctrl-C, a failed setfattr) leaves @tmp itself free for retry.
+  stage=$(mktemp -d "$top/.omarchy-tmp.XXXXXXXX")
+  if ! btrfs -q subvolume create "$stage/@tmp" ||
+    ! setfattr -n user.omarchy.tmp -v 1 "$stage/@tmp" ||
+    ! mv -T --update=none-fail "$stage/@tmp" "$top/@tmp"; then
+    [[ ! -d $stage/@tmp ]] || btrfs subvolume delete "$stage/@tmp" >&2
+    rmdir "$stage"
+    exit 1
+  fi
+  rmdir "$stage"
+fi
+chmod 1777 "$top/@tmp"
+
+cp -a /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).bak"
+if [[ -n ${move:-} ]]; then
+  # Replace omarchy's existing @tmp entry with one for this device.
+  awk -v uuid="$uuid" -v options="$options" '
+    BEGIN { OFS = "\t"; replaced = 0 }
+    $1 !~ /^#/ && $2 == "/tmp" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?@tmp(,|$)/ {
+      if (!replaced) { print "UUID=" uuid, "/tmp", "btrfs", options, 0, 0; replaced = 1 }
+      next
+    }
+    { print }
+  ' /etc/fstab > /etc/fstab.new && mv /etc/fstab.new /etc/fstab
+else
+  printf "\n# /tmp on disk (btrfs subvolume %s) instead of tmpfs - avoids the RAM cap filling up\nUUID=%s\t/tmp\tbtrfs\t%s\t0\t0\n" "$device" "$uuid" "$options" >> /etc/fstab
+fi
+
+echo "omarchy-disk-tmp: /tmp will mount from the @tmp subvolume on $device at the next boot"
+if [[ -n ${move:-} ]]; then
+  echo "omarchy-disk-tmp: the previous @tmp on $entry_source is no longer mounted; delete it manually if you no longer need it"
+fi

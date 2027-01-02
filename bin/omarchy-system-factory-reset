@@ -31,6 +31,10 @@
 #  - LUKS re-keying changes passphrases, not the volume key. Freed extents
 #    remain readable to someone with raw-device access and a valid passphrase.
 #    Use cryptsetup reencrypt or a reinstall if you need certainty.
+#  - A /tmp scratch disk (omarchy disk tmp DEVICE) is wiped on the first boot
+#    after the reset; one that is absent or still locked then cannot be, and
+#    the finish worker logs a warning naming it. Erase it manually before
+#    handing the machine on.
 
 set -euo pipefail
 
@@ -291,6 +295,46 @@ retire_tmp() {
     mv -T --exchange "$fresh" "$tmp"
     retired_tmp=$fresh
   fi
+}
+
+# retire_tmp only ever sees the root device's top level. When the running
+# system's fstab points /tmp at another disk's @tmp (omarchy disk tmp DEVICE),
+# that disk's tagged @tmp holds the seller's temporary files, and nothing
+# after the reset mounts it — the factory fstab predates the entry — so the
+# files would survive the wipe, hidden on an unmounted disk. Record the disk
+# in the staged root instead; the finish worker deletes the tagged @tmp on the
+# first boot, when the factory fstab leaves the scratch disk unmounted. The
+# running root's fstab is read through the top-level mount, so a bind mount
+# over the live /etc cannot hide the entry. An @tmp orphaned by an earlier
+# move to another disk is not recorded: no fstab references it, and scanning
+# every disk could reach another installation's subvolumes.
+stage_scratch_tmp_wipe() {
+  local next=$1 fstab=$TOP_MNT/@/etc/fstab source dev recorded root_dev root_kname dev_kname uuid
+  [[ -f $fstab ]] || return 0
+  source=$(awk '$1 !~ /^#/ && $2 == "/tmp" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?@tmp(,|$)/ { print $1; exit }' "$fstab")
+  [[ -n $source ]] || return 0
+  case $source in
+    UUID=*) dev=/dev/disk/by-uuid/${source#UUID=} ;;
+    PARTUUID=*) dev=/dev/disk/by-partuuid/${source#PARTUUID=} ;;
+    *) dev=$source ;;
+  esac
+  if [[ ! -b $dev ]]; then
+    log "the /tmp entry points at $source, which is not present; the reset cannot wipe its @tmp"
+    return 0
+  fi
+  # The root device's own @tmp is retire_tmp's job; comparing kernel names
+  # canonicalizes mapper paths the way omarchy-disk-tmp does.
+  root_dev=$(root_device || true)
+  [[ -n $root_dev ]] || return 0
+  root_kname=$(basename "$(readlink -f "$root_dev" 2>/dev/null || true)")
+  dev_kname=$(basename "$(readlink -f "$dev" 2>/dev/null || true)")
+  [[ -n $root_kname && -n $dev_kname && $dev_kname != "$root_kname" ]] || return 0
+  # Record the UUID when there is one: device names can change across boots.
+  recorded=$source
+  uuid=$(blkid -o value -s UUID "$dev" 2>/dev/null || true)
+  [[ -z $uuid ]] || recorded=UUID=$uuid
+  printf '%s\n' "$recorded" >>"$next$PROVISIONING_DIR/tmp-scratch-devices"
+  log "staged $recorded: the finish worker will wipe its @tmp (the /tmp scratch disk)"
 }
 
 # The boot store and the roots snapshot restores replaced hold the old system:
@@ -1032,12 +1076,22 @@ stage_full_reset() {
 
   install_provisioning_units "$next" "$unit_src"
 
+  # The finish worker in the factory root may predate fixes (e.g. @tmp
+  # recreation on reset); install the current binary so the latest wipe
+  # logic runs on the first boot, same as retire_boot_store handles the
+  # boot store the factory root predates.
+  if [[ -f /usr/bin/omarchy-system-factory-reset-finish ]]; then
+    install -Dm755 /usr/bin/omarchy-system-factory-reset-finish \
+      "$next/usr/bin/omarchy-system-factory-reset-finish"
+  fi
+
   if encrypted_install; then
     stage_luks_rekey "$next"
   fi
 
   rebuild_next_boot "$next"
   retire_tmp "$next"
+  stage_scratch_tmp_wipe "$next"
 
   log "Activating the factory system"
   local old="@omarchy-old-$(date +%s)"
