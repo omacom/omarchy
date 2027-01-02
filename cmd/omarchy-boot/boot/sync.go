@@ -1403,19 +1403,20 @@ func (s *Syncer) CmdSync() error {
 	}
 
 	// Pending restore entries.
-	journal := filepath.Join(s.Store, "restore/journal")
+	rj := s.restoreJournal()
+	journal := rj.path
 	restoring := false
-	if IsRegularFile(journal) {
-		jState, err := KVGet(journal, "STATE")
+	if rj.exists() {
+		jState, err := rj.state()
 		if err != nil {
 			return err
 		}
-		if jState == "pending" || jState == "swapping" || jState == "swapped" {
-			tx, err := KVGet(journal, "TX")
+		if jState.emitsBootEntries() {
+			tx, err := rj.get("TX")
 			if err != nil {
 				return err
 			}
-			restored, err := KVGet(journal, "IMAGE")
+			restored, err := rj.get("IMAGE")
 			if err != nil {
 				return err
 			}
@@ -1732,9 +1733,9 @@ func (s *Syncer) retentionSet() (map[string]bool, error) {
 	if b != "" {
 		keep[b] = true
 	}
-	journal := filepath.Join(s.Store, "restore/journal")
+	rj := s.restoreJournal()
 	for _, k := range []string{"IMAGE", "PREVIOUS_IMAGE"} {
-		img, err := KVGet(journal, k)
+		img, err := rj.get(k)
 		if err != nil {
 			return nil, err
 		}
@@ -2130,13 +2131,13 @@ func (s *Syncer) CmdStatus() error {
 			fmt.Fprintf(s.Stdout, "  %s", line)
 		}
 	}
-	journal := filepath.Join(s.Store, "restore/journal")
-	if IsRegularFile(journal) {
-		jState, err := KVGet(journal, "STATE")
+	rj := s.restoreJournal()
+	if rj.exists() {
+		jState, err := rj.get("STATE")
 		if err != nil {
 			return err
 		}
-		jSource, err := KVGet(journal, "SOURCE")
+		jSource, err := rj.get("SOURCE")
 		if err != nil {
 			return err
 		}
@@ -2221,7 +2222,7 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 		return err
 	}
 	source := args[0]
-	journal := filepath.Join(s.Store, "restore/journal")
+	rj := s.restoreJournal()
 
 	phase, err := s.stateGet("phase")
 	if err != nil {
@@ -2230,13 +2231,13 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	if phase != "active" {
 		return errors.New("snapshots are restored this way only once the switch to systemd-boot is finished")
 	}
-	if IsRegularFile(journal) {
-		jState, err := KVGet(journal, "STATE")
+	if rj.exists() {
+		jState, err := rj.state()
 		if err != nil {
 			return err
 		}
-		if jState == "pending" || jState == "swapping" || jState == "swapped" {
-			jSource, err := KVGet(journal, "SOURCE")
+		if jState.blocksNewRestore() {
+			jSource, err := rj.get("SOURCE")
 			if err != nil {
 				return err
 			}
@@ -2463,36 +2464,35 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 		return fmt.Errorf("could not determine UUID of live root @: %w", err)
 	}
 
-	var jbuf strings.Builder
-	fmt.Fprintf(&jbuf, "TX=%s\n", tx)
-	fmt.Fprintf(&jbuf, "STATE=pending\n")
-	fmt.Fprintf(&jbuf, "SOURCE=%s\n", source)
-	fmt.Fprintf(&jbuf, "STAGED=%s\n", staged)
-	fmt.Fprintf(&jbuf, "STAGED_UUID=%s\n", stagedUUID)
-	fmt.Fprintf(&jbuf, "ROOT_UUID=%s\n", rootUUID)
-	fmt.Fprintf(&jbuf, "BACKUP=@backup-%s\n", tx)
-	fmt.Fprintf(&jbuf, "CHILDREN=%s\n", children)
-	fmt.Fprintf(&jbuf, "IMAGE=%s\n", image)
-	fmt.Fprintf(&jbuf, "PREVIOUS_IMAGE=%s\n", live)
-	if image == live {
-		jbuf.WriteString("SAME_IMAGE=1\n")
-	}
-	if err := WriteFileAtomic(journal, []byte(jbuf.String()), 0o644); err != nil {
-		if curTX, txErr := KVGet(journal, "TX"); txErr == nil && curTX == tx {
-			_ = os.Remove(journal)
-		}
+	if err := rj.writeStaging(restoreStageFields{
+		TX:            tx,
+		Source:        source,
+		Staged:        staged,
+		StagedUUID:    stagedUUID,
+		RootUUID:      rootUUID,
+		Backup:        "@backup-" + tx,
+		Children:      children,
+		Image:         image,
+		PreviousImage: live,
+	}); err != nil {
 		return err
 	}
 	journalWritten = true
 
-	if err := os.MkdirAll(s.SleepConfDir, 0o755); err != nil {
-		return err
-	}
-	sleepConf := "[Sleep]\nAllowHibernation=no\nAllowHybridSleep=no\nAllowSuspendThenHibernate=no\n"
-	if err := os.WriteFile(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf"), []byte(sleepConf), 0o644); err != nil {
+	stageComplete := false
+	syncedBoot := false
+	oneshotArmed := false
+	defer func() {
+		if !stageComplete && journalWritten {
+			s.rollbackStagedRestore(rj, stagedPath, syncedBoot, oneshotArmed)
+		}
+	}()
+
+	if err := s.writeHibernationBlock(); err != nil {
 		return err
 	}
 
+	syncedBoot = true
 	if err := s.CmdSync(); err != nil {
 		return err
 	}
@@ -2502,19 +2502,54 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	if maintenance == "" || restored == "" {
 		return errors.New("the restore entries were not published")
 	}
-	if err := KVSet(journal, "ONESHOT", restored); err != nil {
+	if err := rj.setIfChanged("ONESHOT", restored); err != nil {
 		return err
 	}
-	if res := s.Runner.Run("bootctl", "set-oneshot", maintenance); res.Err != nil {
-		return fmt.Errorf("bootctl set-oneshot %s failed: %w", maintenance, res.Err)
+	if err := rj.transition(restorePending); err != nil {
+		return err
 	}
+	if res := s.Runner.Run("bootctl", "set-oneshot", maintenance); res.Err != nil || res.ExitCode != 0 {
+		if res.Err != nil {
+			return fmt.Errorf("bootctl set-oneshot %s failed: %w", maintenance, res.Err)
+		}
+		return fmt.Errorf("bootctl set-oneshot %s failed (exit %d)", maintenance, res.ExitCode)
+	}
+	oneshotArmed = true
+	if image == live {
+		if err := rj.set("SAME_IMAGE", "1"); err != nil {
+			return err
+		}
+	}
+	stageComplete = true
 	s.log("snapshot %s is staged; it becomes the system on the next reboot", source)
 	return nil
 }
 
-func (s *Syncer) dropHibernationBlock() {
-	_ = os.Remove(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf"))
-	_ = os.Remove(filepath.Join(s.Top, "@/etc/systemd/sleep.conf.d/90-omarchy-restore-pending.conf"))
+func (s *Syncer) rollbackStagedRestore(rj restoreJournal, stagedPath string, syncedBoot, oneshotArmed bool) {
+	if err := rj.transition(restoreCancelling); err != nil {
+		s.warn("could not neutralize restore journal during rollback: %v", err)
+		return
+	}
+	if oneshotArmed {
+		if res := s.Runner.Run("bootctl", "set-oneshot", ""); res.Err != nil || res.ExitCode != 0 {
+			s.warn("could not clear LoaderEntryOneShot during restore rollback")
+		}
+	}
+	if !IsDir(stagedPath) {
+		if err := rj.remove(); err != nil {
+			s.warn("could not remove restore journal during rollback: %v", err)
+		}
+	} else if res := s.Runner.Run("btrfs", "-q", "subvolume", "delete", stagedPath); res.Err != nil || res.ExitCode != 0 {
+		s.warn("could not delete staged root %s during restore rollback", stagedPath)
+	} else if err := rj.remove(); err != nil {
+		s.warn("could not remove restore journal during rollback: %v", err)
+	}
+	s.dropHibernationBlock()
+	if syncedBoot {
+		if err := s.syncToStderr(); err != nil {
+			s.warn("could not refresh boot entries during restore rollback: %v", err)
+		}
+	}
 }
 
 // validateAndUpdateStagedCmdline validates all cmdline fragments in stagedPath
@@ -2569,35 +2604,43 @@ func (s *Syncer) CmdRestoreCancel() error {
 	if err := s.MountTop(); err != nil {
 		return err
 	}
-	journal := filepath.Join(s.Store, "restore/journal")
-	if !IsRegularFile(journal) {
+	rj := s.restoreJournal()
+	if !rj.exists() {
 		return errors.New("no restore is waiting")
 	}
-	jState, err := KVGet(journal, "STATE")
+	jState, err := rj.state()
 	if err != nil {
 		return err
 	}
-	if jState != "pending" {
+	if !jState.canCancel() {
 		return errors.New("the restore is past the point where it can be cancelled")
 	}
-	staged, err := KVGet(journal, "STAGED")
+	staged, err := rj.get("STAGED")
 	if err != nil {
 		return err
+	}
+	tx, err := rj.get("TX")
+	if err != nil {
+		return err
+	}
+	if err := rj.transition(restoreCancelling); err != nil {
+		return err
+	}
+	if res := s.Runner.Run("bootctl", "set-oneshot", ""); res.Err != nil || res.ExitCode != 0 {
+		s.warn("could not clear LoaderEntryOneShot; continuing restore cancellation")
 	}
 	if staged != "" && IsDir(filepath.Join(s.Top, staged)) {
-		if res := s.Runner.Run("btrfs", "-q", "subvolume", "delete", filepath.Join(s.Top, staged)); res.Err != nil {
-			return res.Err
+		if res := s.Runner.Run("btrfs", "-q", "subvolume", "delete", filepath.Join(s.Top, staged)); res.Err != nil || res.ExitCode != 0 {
+			if res.Err != nil {
+				return res.Err
+			}
+			return fmt.Errorf("btrfs subvolume delete %s failed (exit %d)", filepath.Join(s.Top, staged), res.ExitCode)
 		}
 	}
-	tx, err := KVGet(journal, "TX")
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(journal, filepath.Join(s.Store, "restore", "cancelled-"+tx)); err != nil {
-		return err
-	}
 	s.dropHibernationBlock()
-	_ = s.Runner.Run("bootctl", "set-oneshot", "")
+	if _, err := rj.archive("cancelled", tx); err != nil {
+		return err
+	}
 	if err := s.CmdSync(); err != nil {
 		return err
 	}
@@ -2854,13 +2897,13 @@ func (s *Syncer) checkSecureTransitionReady() error {
 	if phase != "active" {
 		return errors.New("systemd-boot phase is not active")
 	}
-	journal := filepath.Join(s.Store, "restore/journal")
-	if IsRegularFile(journal) {
-		jState, err := KVGet(journal, "STATE")
+	rj := s.restoreJournal()
+	if rj.exists() {
+		jState, err := rj.state()
 		if err != nil {
 			return err
 		}
-		if jState == "pending" || jState == "swapping" || jState == "swapped" {
+		if jState.blocksNewRestore() {
 			return errors.New("a snapshot restore is pending; finish or cancel it before changing Secure Boot mode")
 		}
 	}
