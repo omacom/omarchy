@@ -66,12 +66,11 @@ if [[ -z $state ]]; then
   exit 0
 fi
 
-# On a Mac still booting GRUB, hid_apple loads from an initramfs that
-# omarchy-boot-rebuild leaves untouched. Stop before changing the live mode.
+# The Limine marker can precede activation. Until then the Mac still loads
+# hid_apple from GRUB's initramfs, which omarchy-boot-rebuild leaves alone.
 if (( rebuild )) && omarchy-hw-aarch64-apple; then
-  backends=$(omarchy-boot-backend --managed)
-  if [[ -z $backends || $backends == "none" ]]; then
-    echo "Changing the top row on Apple Silicon requires a boot loader Omarchy manages." >&2
+  if ! omarchy-mac-limine-active || [[ $(omarchy-boot-backend --managed) != "limine" ]]; then
+    echo "Changing the top row on Apple Silicon requires an active Limine installation." >&2
     exit 1
   fi
 fi

@@ -20,6 +20,11 @@ cat >"$stub_bin/omarchy-hw-aarch64-apple" <<'SH'
 [[ -n ${APPLE_SILICON:-} ]]
 SH
 
+cat >"$stub_bin/omarchy-mac-limine-active" <<'SH'
+#!/bin/bash
+[[ -z ${LIMINE_INACTIVE:-} ]]
+SH
+
 cat >"$stub_bin/sudo" <<'SH'
 #!/bin/bash
 "$@"
@@ -156,6 +161,9 @@ printf '3\n' >"$apple_only/hid_apple/parameters/fnmode"
 printf 'options hid_apple fnmode=2\n' >"$modprobe_dir/hid_apple.conf"
 if APPLE_SILICON=1 TEST_BACKEND=none sys_module="$apple_only" toprow fnkeys >/dev/null 2>&1; then
   fail "toprow refuses a change the Mac cannot keep across boots"
+fi
+if APPLE_SILICON=1 LIMINE_INACTIVE=1 sys_module="$apple_only" toprow fnkeys >/dev/null 2>&1; then
+  fail "toprow refuses a Mac with only the Limine marker"
 fi
 [[ ! -e $conf && ! -e $test_tmp/rebuild-pending && $(<"$apple_only/hid_apple/parameters/fnmode") == "3" ]] || fail "toprow leaves the Mac untouched without a managed loader"
 APPLE_SILICON=1 sys_module="$apple_only" toprow fnkeys >/dev/null || fail "toprow sets the mode on Apple Silicon"
