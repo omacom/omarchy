@@ -140,14 +140,17 @@ function decodeFileUri(uri) {
   try { return decodeURIComponent(path) } catch (e) { return path }
 }
 
+// Copied files are nothing but file:// lines. Text that only mentions one stays text.
 function filePaths(entry) {
   if (!entry || entry.type !== "text") return []
 
   var lines = String(entry.text || "").split(/\r?\n/)
   var paths = []
   for (var i = 0; i < lines.length; i++) {
+    if (!lines[i].trim()) continue
     var path = decodeFileUri(lines[i])
-    if (path) paths.push(path)
+    if (!path) return []
+    paths.push(path)
   }
   return paths
 }
