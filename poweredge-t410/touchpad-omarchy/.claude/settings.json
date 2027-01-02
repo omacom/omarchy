@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if test -r .agents/.cache/graft-cli/tools/node_modules/@nanonets/graft/dist/cli.js && test -s graft/.graph/wiring.json; then .agents/context map --max-dirs 4 --json; fi",
+            "timeout": 8
+          }
+        ]
+      }
+    ]
+  }
+}

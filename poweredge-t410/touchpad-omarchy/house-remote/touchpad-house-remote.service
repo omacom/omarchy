@@ -1,0 +1,19 @@
+[Unit]
+Description=Paired HP TouchPad media controls for Home Assistant
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/touchpad-house-remote/bridge.py
+DynamicUser=yes
+LoadCredential=config.json:/etc/touchpad-house-remote/config.json
+LoadCredential=ha-token:/etc/touchpad-house-remote/ha-token
+LoadCredential=device-key:/etc/touchpad-house-remote/device-key
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

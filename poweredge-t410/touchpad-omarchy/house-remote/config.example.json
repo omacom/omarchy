@@ -1,0 +1,9 @@
+{
+  "port": 8137,
+  "ha_url": "https://ha.example.org",
+  "players": {
+    "media_player.example_tv": {"platform": "roku", "remote": "remote.example_tv"},
+    "media_player.example_screen": {"platform": "webostv"},
+    "media_player.example_speaker": {}
+  }
+}

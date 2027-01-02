@@ -1,0 +1,29 @@
+[Unit]
+Description=Collect display-safe Home Assistant telemetry
+
+[Service]
+Type=oneshot
+User=root
+Group=touchdesk
+ReadWritePaths=/var/lib/touchpad-telemetry
+EnvironmentFile=/etc/touchpad-omarchy/ha-reader.env
+UMask=0027
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+TemporaryFileSystem=/run/touchpad-ha-source:ro
+BindReadOnlyPaths=/etc/touchpad-omarchy/ha-config/.storage/core.device_registry:/run/touchpad-ha-source/.storage/core.device_registry
+BindReadOnlyPaths=/etc/touchpad-omarchy/ha-config/.storage/core.entity_registry:/run/touchpad-ha-source/.storage/core.entity_registry
+BindReadOnlyPaths=/etc/touchpad-omarchy/ha-config/home-assistant_v2.db:/run/touchpad-ha-source/home-assistant_v2.db
+BindReadOnlyPaths=-/etc/touchpad-omarchy/ha-config/home-assistant_v2.db-wal:/run/touchpad-ha-source/home-assistant_v2.db-wal
+BindReadOnlyPaths=-/etc/touchpad-omarchy/ha-config/home-assistant_v2.db-shm:/run/touchpad-ha-source/home-assistant_v2.db-shm
+ExecStart=/usr/bin/python3 -I /usr/local/lib/touchpad-omarchy/ha_publish.py --publish %I
+TimeoutStartSec=20

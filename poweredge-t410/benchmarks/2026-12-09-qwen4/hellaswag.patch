@@ -1,0 +1,47 @@
+--- a/tools/perplexity/perplexity.cpp
++++ b/tools/perplexity/perplexity.cpp
+@@ -820,11 +820,10 @@
+             }
+             hs_cur.common_prefix++;
+         }
+-        hs_cur.required_tokens = hs_cur.common_prefix +
+-            hs_cur.seq_tokens[0].size() - hs_cur.common_prefix +
+-            hs_cur.seq_tokens[1].size() - hs_cur.common_prefix +
+-            hs_cur.seq_tokens[2].size() - hs_cur.common_prefix +
+-            hs_cur.seq_tokens[3].size() - hs_cur.common_prefix;
++        hs_cur.required_tokens = 0;
++        for (const auto & sequence : hs_cur.seq_tokens) {
++            hs_cur.required_tokens += sequence.size();
++        }
+
+         //GGML_ASSERT(hs_cur.common_prefix >= ::llama_tokenize(ctx, hs_cur.context, true).size());
+
+@@ -868,7 +867,7 @@
+
+         // batch as much tasks as possible into the available context
+         // each task has 4 unique sequence ids - one for each ending
+-        // the common prefix is shared among the 4 sequences to save tokens
++        // Qwen4 PLE needs a separate copy of the prefix for each sequence.
+         // we extract logits only from the last common token and from all ending tokens of each sequence
+         while (n_cur + (int) hs_data[i1].required_tokens <= n_ctx) {
+             auto & hs_cur = hs_data[i1];
+@@ -879,13 +878,13 @@
+                 break;
+             }
+
+-            for (size_t i = 0; i < hs_cur.common_prefix; ++i) {
+-                batch.add(hs_cur.seq_tokens[0][i], i, { s0 + 0, s0 + 1, s0 + 2, s0 + 3 }, false);
+-            }
+-            batch.set_output(batch.size() - 1, true); // we need logits for the last token of the common prefix
+-            n_logits += 1;
+-
+             for (int s = 0; s < 4; ++s) {
++                for (size_t i = 0; i < hs_cur.common_prefix; ++i) {
++                    // Keep one copy of the last common logit at the original output index.
++                    const bool needs_logits = s == 0 && i + 1 == hs_cur.common_prefix;
++                    batch.add(hs_cur.seq_tokens[s][i], i, s0 + s, needs_logits);
++                    n_logits += needs_logits;
++                }
+                 const size_t seq_tokens_size = hs_cur.seq_tokens[s].size();
+                 // TODO: don't evaluate the last token of each sequence
+                 for (size_t i = hs_cur.common_prefix; i < seq_tokens_size; ++i) {

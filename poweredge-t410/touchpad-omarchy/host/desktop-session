@@ -1,0 +1,14 @@
+#!/bin/bash
+set -eu
+# /run is private to this unit. Only the virtual DRM node is allowed by systemd.
+install -d -o touchdesk -g touchdesk -m 0700 "$XDG_RUNTIME_DIR"
+seatd -u touchdesk &
+broker=$!
+for ((i=0; i<100; i++)); do
+  kill -0 "$broker"
+  [[ -S /run/seatd.sock ]] && break
+  sleep 0.05
+done
+[[ -S /run/seatd.sock ]]
+exec setpriv --reuid=touchdesk --regid=touchdesk --init-groups --no-new-privs \
+  dbus-run-session -- Hyprland -c /usr/local/lib/touchpad-omarchy/desktop.lua

@@ -1,0 +1,3 @@
+configuration,item,first_cap,auto_last_number,reviewed_correct,reason
+MiniCPM5-15B-A2.5B-direct,968,512,47,true,"Explicit final answer is 227 minutes. The trailing 3 hours 47 minutes is the same duration."
+pure-q4_0,36,512,30,true,"Explicit final answer is 75 dollars over 30 days. The trailing number is the duration."

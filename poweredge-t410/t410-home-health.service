@@ -1,0 +1,7 @@
+[Unit]
+Description=Read PowerEdge T410 health for Home Assistant
+
+[Service]
+Type=oneshot
+TimeoutStartSec=120
+ExecStart=/bin/bash -o pipefail -c '/usr/local/libexec/t410-home-health | /usr/bin/setpriv --reuid=REPLACE_UID --regid=REPLACE_GID --init-groups /usr/bin/python /REPLACE_CONFIG_DIR/t410-health-data.py write'

@@ -1,0 +1,10 @@
+{
+  "id": "org.touchpadomarchy.houseremote",
+  "version": "1.0.0",
+  "vendor": "TouchPad Omarchy contributors",
+  "type": "web",
+  "main": "index.html",
+  "title": "House Media Remote",
+  "icon": "icon.png",
+  "uiRevision": 2
+}

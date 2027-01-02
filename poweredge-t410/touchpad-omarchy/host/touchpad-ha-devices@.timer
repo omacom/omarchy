@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Home Assistant status for the TouchPad and desktop
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

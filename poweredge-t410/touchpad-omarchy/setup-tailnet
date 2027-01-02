@@ -1,0 +1,94 @@
+#!/bin/bash
+# Optional enrollment after LAN setup. Run as the same ordinary host user.
+set -euo pipefail
+umask 077
+project=$(cd -- "$(dirname -- "$0")" && pwd)
+novacom=${NOVACOM:-novacom}
+devices=$("$novacom" -l)
+[[ $(awk 'NF {n++} END {print n+0}' <<<"$devices") == 1 && $devices == *" usb topaz-linux"* ]] ||
+  { echo "Connect one running Wi-Fi TouchPad by USB." >&2; exit 1; }
+[[ -r /etc/touchpad-omarchy/host.env ]] || { echo "Set up the LAN desktop first." >&2; exit 1; }
+sudo install -d -o root -g root -m 755 /run/touchpad-omarchy-install
+sudo touch /run/touchpad-omarchy-install/lock
+sudo chmod 644 /run/touchpad-omarchy-install/lock
+exec 9</run/touchpad-omarchy-install/lock
+flock -n 9 || { echo "Another setup is using this host." >&2; exit 1; }
+sender=$(tailscale ip -4)
+python3 -c 'import ipaddress,sys; assert ipaddress.IPv4Address(sys.argv[1]) in ipaddress.ip_network("100.64.0.0/10")' "$sender"
+
+device_id=$(awk 'NF {print $2}' <<<"$devices")
+device=("$novacom" -d "$device_id")
+source "$project/tablet/setup-common.bash"
+require_receiver_pin /etc/touchpad-omarchy/touchpad-receiver.pem
+# Private directories on the ext3 /var volume protect both the identity and executable.
+device_apply <<'SH'
+set -e
+test -r /var/local/touchdesk/tablet.conf
+umask 077
+mkdir -p /var/local/touchdesk/tailnet
+chmod 700 /var/local/touchdesk/tailnet
+if [ ! -x /var/local/touchdesk/tailnet/tailscaled ]; then
+    test "$(df -k /var | awk 'END {print $4}')" -gt 27000 || { echo "Need 27 MiB free on /var"; exit 1; }
+    if pidof tailscaled >/dev/null; then echo "Another Tailscale daemon is already running"; exit 1; fi
+fi
+SH
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+revision=2f0c291b0017fe1a0d333b0d6d3752fe9d995ccd
+url="https://raw.githubusercontent.com/webOSArchive/webos-vpn-profiles/$revision/ipks/org.webosarchive.tailscale_1.78.1_all.ipk"
+curl --fail --location --retry 2 -o "$work/agent.ipk" "$url"
+printf '%s  %s\n' 1a1715118148f83838b53158e80cb7847f0283ce8b0de60df732a0f7db10d1a0 "$work/agent.ipk" | sha256sum -c -
+ar p "$work/agent.ipk" data.tar.gz | tar -xzO ./usr/palm/applications/org.webosarchive.tailscale/agent/tailscaled > "$work/tailscaled"
+"$project/stage-notices" tailnet "$work/notices"
+tar -cf "$work/notices.tar" -C "$work/notices" tailscale
+"${device[@]}" put file:///var/local/touchdesk/tailnet/notices.tar < "$work/notices.tar"
+device_apply <<'SH'
+cd /var/local/touchdesk/tailnet
+mkdir -p notices
+(cd notices && tar xf ../notices.tar)
+rm -f notices.tar
+SH
+installed=$(device_apply <<'SH'
+if [ -x /var/local/touchdesk/tailnet/tailscaled ]; then echo yes; else echo no; fi
+SH
+)
+[[ $installed == yes || $installed == no ]] || { echo 'Unexpected tablet binary state.' >&2; exit 1; }
+if [[ $installed == no ]]; then
+  "${device[@]}" put file:///var/local/touchdesk/tailnet/tailscaled.new < "$work/tailscaled"
+  device_apply <<'SH'
+set -e
+cd /var/local/touchdesk/tailnet
+chmod 700 tailscaled.new
+mv tailscaled.new tailscaled
+ln -sf tailscaled tailscale
+SH
+fi
+
+printf '%s\n' "$sender" | "${device[@]}" put file:///var/local/touchdesk/tailnet/sender-ip
+"${device[@]}" put file:///var/local/touchdesk/tailnet/job.new < "$project/tablet/touchpad-tailnet.conf"
+device_apply <<'SH'
+set -e
+if job_running touchpad-tailnet; then stop touchpad-tailnet; fi
+cp /var/local/touchdesk/tailnet/job.new /var/palm/event.d/.touchpad-tailnet-new
+mv /var/palm/event.d/.touchpad-tailnet-new /var/palm/event.d/touchpad-tailnet
+sleep 1
+start touchpad-tailnet
+cd /var/local/touchdesk/tailnet
+i=0
+while [ ! -S control.sock ] && [ "$i" -lt 15 ]; do sleep 1; i=$((i+1)); done
+test -S control.sock
+./tailscale --socket=/var/local/touchdesk/tailnet/control.sock up --hostname=hp-touchpad --accept-routes=false --accept-dns=false --netfilter-mode=off --timeout=10m
+SH
+address=$(device_apply <<'SH'
+job_running touchpad-tailnet
+/var/local/touchdesk/tailnet/tailscale --socket=/var/local/touchdesk/tailnet/control.sock ip -4
+SH
+)
+python3 -c 'import ipaddress,sys; assert ipaddress.IPv4Address(sys.argv[1]) in ipaddress.ip_network("100.64.0.0/10")' "$address"
+# Leave the home Wi-Fi address first in the connection order.
+sed '/^TABLET_TAILNET_ADDRESS=/d' /etc/touchpad-omarchy/host.env > "$work/host.env"
+printf 'TABLET_TAILNET_ADDRESS=%s\n' "$address" >> "$work/host.env"
+sudo install -m 0644 "$work/host.env" /etc/touchpad-omarchy/host.env.new
+sudo mv /etc/touchpad-omarchy/host.env.new /etc/touchpad-omarchy/host.env
+sudo systemctl restart touchpad-omarchy
+sudo systemctl is-active --quiet touchpad-omarchy

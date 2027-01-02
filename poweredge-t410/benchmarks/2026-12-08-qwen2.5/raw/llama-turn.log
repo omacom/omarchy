@@ -1,0 +1,28 @@
+warning: no usable GPU found, --gpu-layers option will be ignored
+warning: one possible reason is that llama.cpp was compiled without GPU support
+warning: consult docs/build.md for compilation instructions
+0.00.012.007 I llama_completion: llama backend init
+0.00.012.013 I llama_completion: load the model and apply lora adapter, if any
+0.00.644.674 W load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.00.745.474 I cmn          init: llama threadpool init, n_threads = 6
+0.00.752.005 I 
+0.00.752.050 I system_info: n_threads = 6 (n_threads_batch = 6) / 24 | CPU : SSE3 = 1 | SSSE3 = 1 | OPENMP = 1 | REPACK = 1 | 
+0.00.752.050 I 
+0.00.752.286 I sampler seed: 4294967295
+0.00.752.296 I sampler params: 
+	repeat_last_n = 64, repeat_penalty = 1.000, frequency_penalty = 0.000, presence_penalty = 0.000
+	dry_multiplier = 0.000, dry_base = 1.750, dry_allowed_length = 2, dry_penalty_last_n = 64
+	top_k = 40, top_p = 0.950, min_p = 0.050, xtc_probability = 0.000, xtc_threshold = 0.100, typical_p = 1.000, top_n_sigma = -1.000, temp = 0.000
+	mirostat = 0, mirostat_lr = 0.100, mirostat_ent = 5.000, adaptive_target = -1.000, adaptive_decay = 0.900
+0.00.752.300 I sampler chain: logits -> ?penalties -> ?dry -> ?top-n-sigma -> top-k -> ?typical -> top-p -> min-p -> ?xtc -> temp-ext -> greedy 
+0.00.752.301 I generate: n_ctx = 2048, n_batch = 2048, n_predict = 96, n_keep = 0
+0.00.752.301 I 
+0.03.557.792 I common_perf_print:    sampling time =      48.09 ms
+0.03.557.832 I common_perf_print:    samplers time =      15.42 ms /   139 tokens
+0.03.557.853 I common_perf_print:        load time =     459.73 ms
+0.03.557.873 I common_perf_print: prompt eval time =     459.38 ms /    43 tokens (   10.68 ms per token,    93.60 tokens per second)
+0.03.557.893 I common_perf_print:        eval time =    2288.28 ms /    95 runs   (   24.09 ms per token,    41.52 tokens per second)
+0.03.557.912 I common_perf_print:       total time =    2805.85 ms /   138 tokens
+0.03.557.931 I common_perf_print: unaccounted time =      10.10 ms /   0.4 %      (total - sampling - prompt eval - eval) / (total)
+0.03.557.958 I common_perf_print:    graphs reused =         94
+0.03.557.977 I common_perf_print:   graph reallocs =          0    /     0        (same size) / (changed size)

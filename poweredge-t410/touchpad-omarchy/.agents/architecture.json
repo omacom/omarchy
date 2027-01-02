@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "TouchPad Omarchy desktop", "output": "touchpad-desktop.html"},
+  "components": [
+    {"id":"desktop","type":"backend","label":"Omarchy desktop","sublabel":"Dedicated Hyprland","pos":[100,190],"size":[175,72]},
+    {"id":"sender","type":"backend","label":"OpenDisplay sender","sublabel":"Host H.264 encoder","pos":[360,190],"size":[185,72]},
+    {"id":"tls","type":"security","label":"Paired connection","sublabel":"LAN or Tailscale","pos":[640,190],"size":[175,72]},
+    {"id":"tablet","type":"frontend","label":"HP TouchPad","sublabel":"Palm H.264 decoder","pos":[910,190],"size":[175,72]}
+  ],
+  "connections": [
+    {"id":"capture","from":"desktop","to":"sender"},
+    {"id":"transport","from":"sender","to":"tls"},
+    {"id":"decode","from":"tls","to":"tablet"}
+  ]
+}

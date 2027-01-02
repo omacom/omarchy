@@ -1,4 +1,17 @@
-# Omarchy
+# Omarchy on the Dell PowerEdge T410
+
+My T410 runs Omarchy, Plex and Home Assistant.
+
+- Disk SMART data, chassis temperature and ECC counts in Home Assistant. [Server health setup](poweredge-t410/)
+- Local chat on two Xeon X5650s. Six llama.cpp workers finished a short reply faster than all 24 threads. [Benchmark and raw results](poweredge-t410/benchmarks/2026-12-08-qwen2.5/)
+- Qwen2.5-0.5B and LFM2.5-1.2B on WinoGrande and HellaSwag. [Scores and raw runs](poweredge-t410/benchmarks/2026-12-08-winogrande-hellaswag/)
+- Three mixture-of-experts models on the same Xeons, up to 24B parameters. [MoE benchmarks](poweredge-t410/benchmarks/2026-12-08-moe/)
+- Qwen4-35B-A3B is my pick when accuracy matters most. It scored 80/100 on HellaSwag and 16/16 on GSM8K. I’d still use MiniCPM5 for chat. Its median math reply took 26 seconds to Qwen4’s 104. [Head-to-head results and raw data](poweredge-t410/benchmarks/2026-12-09-qwen4/)
+- Qwen4 loaded faster from the Plex volume. The system volume was faster for writes. [Model placement and fio results](poweredge-t410/benchmarks/2026-12-09-raid/)
+
+If you try this on another PowerEdge, share your model, RAID controller, Linux distribution, and what worked or failed.
+
+## Upstream Omarchy
 
 Omarchy is a beautiful, fun & agentic Linux distribution by DHH.
 

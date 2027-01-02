@@ -1,0 +1,30 @@
+#!/bin/bash
+# Install pinned development tools into this checkout. The device is uninvolved.
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+cache="$root/.agents/.cache"
+work="$cache/graft-cli"
+archify_commit=c826e6c3a7abad19c0f3cd1ca57207d54b1ad8de
+mkdir -p "$work/tools" "$work/home"
+fetch() {
+  local url=$1 file=$2 hash=$3
+  if [[ ! -f $file ]]; then curl -fsSL --retry 2 "$url" -o "$file.new"; mv "$file.new" "$file"; fi
+  printf '%s  %s\n' "$hash" "$file" | sha256sum -c -
+}
+fetch https://registry.npmjs.org/npm/-/npm-11.6.2.tgz "$work/npm.tgz" 585f95094ee5cb2788ee11d90f2a518a7c9ef6e083fa141d0b63ca3383675a20
+mkdir -p "$work/npm"
+tar xzf "$work/npm.tgz" -C "$work/npm" --strip-components=1
+cp "$root"/.agents/tools/package*.json "$work/tools/"
+node=$(command -v node)
+clean=(env -i "HOME=$work/home" "PATH=$(dirname -- "$node"):/usr/bin:/bin" DO_NOT_TRACK=1 CI=1
+  npm_config_userconfig=/dev/null npm_config_update_notifier=false npm_config_audit=false npm_config_fund=false)
+headers=$(dirname -- "$(dirname -- "$(realpath "$node")")")
+if [[ -f $headers/include/node/node.h ]]; then clean+=("npm_config_nodedir=$headers"); fi
+npm=("$node" "$work/npm/bin/npm-cli.js" --prefix "$work/tools" --legacy-peer-deps)
+"${clean[@]}" "${npm[@]}" ci --ignore-scripts
+# This grammar ships C++ sources. The other grammar packages supply prebuilds on x86-64 Linux.
+"${clean[@]}" "${npm[@]}" rebuild tree-sitter-kotlin
+fetch "https://codeload.github.com/tt-a1i/archify/tar.gz/$archify_commit" "$cache/archify-source.tgz" aa4b6c05aafaa0152f680b891c2dacf2b5d0e79d1cb61f20d48bdfa646510657
+mkdir -p "$cache/archify"
+tar xzf "$cache/archify-source.tgz" -C "$cache/archify" --strip-components=2 "archify-$archify_commit/archify"
+echo "Development tools ready. Run .agents/context check."

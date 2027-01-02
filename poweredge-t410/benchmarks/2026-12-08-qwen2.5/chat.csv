@@ -1,0 +1,3 @@
+engine,physical_cores,trial,output_token_limit,first_text_s,last_text_s,process_exit_s
+llama.cpp,6,1,96,1.228,3.573,3.62
+Krafla,6,1,96,0.558,4.858,4.89

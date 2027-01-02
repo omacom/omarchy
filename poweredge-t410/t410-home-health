@@ -1,0 +1,40 @@
+#!/usr/bin/python
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+def read_command(*args):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+disks = {}
+temperatures = []
+for index in range(6):
+    output = read_command("/usr/bin/smartctl", "-H", "-A", "-d", f"megaraid,{index}", "/dev/bus/0")
+    health = re.search(r"SMART Health Status:\s*([^\n]+)", output)
+    temp = re.search(r"Current Drive Temperature:\s*(\d+)", output)
+    status = health[1].strip() if health else "Unavailable"
+    if temp:
+        temperatures.append(int(temp[1]))
+    disks[f"disk_{index}"] = f"{status} · {temp[1]} °C" if temp else status
+
+ambient = re.search(r"^Ambient Temp.*?\|\s*(\d+) degrees C", read_command("/usr/bin/ipmitool", "sdr", "type", "Temperature"), re.MULTILINE)
+ecc = {}
+for field in ("ce_count", "ue_count"):
+    readings = list(Path("/sys/devices/system/edac/mc").glob(f"mc*/{field}"))
+    ecc[field] = sum(int(path.read_text()) for path in readings) if readings else None
+
+healthy = sum(value == "OK" or value.startswith("OK ·") for value in disks.values())
+missing = sum(value == "Unavailable" for value in disks.values())
+status = "Attention" if healthy + missing < 6 or any(ecc.values()) else "Incomplete" if missing or not ambient or None in ecc.values() else "Healthy"
+json.dump({
+    "status": status, "sample_time": int(time.time()), "healthy_disks": healthy,
+    "ambient_c": int(ambient[1]) if ambient else None,
+    "max_disk_c": max(temperatures, default=None),
+    **ecc, **disks,
+}, sys.stdout)

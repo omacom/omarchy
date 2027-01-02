@@ -1,0 +1,12 @@
+[Unit]
+Description=LCARS telemetry for the Omarchy screensaver
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/lcars-screensaver/watch.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target
