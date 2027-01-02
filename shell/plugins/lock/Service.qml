@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Wayland
@@ -952,6 +953,17 @@ Item {
     return backgroundService.stillPending(screen, backgroundPath, backgroundSignature)
   }
 
+  // An output's size in physical pixels, turned the way the screen is. Only
+  // Hyprland knows it: a screen's devicePixelRatio is whole, 2 at 1.25x.
+  function outputPixels(screen) {
+    var monitor = screen ? Hyprland.monitorFor(screen) : null
+    if (!monitor || !(monitor.width > 0) || !(monitor.height > 0)) return null
+    var turned = (screen.width > screen.height) !== (monitor.width > monitor.height)
+    return turned
+      ? { width: monitor.height, height: monitor.width }
+      : { width: monitor.width, height: monitor.height }
+  }
+
   function lockWallpaperRequest(screen, fallbackWidth, fallbackHeight) {
     var entry = desktopStillEntry(screen)
     if (entry) {
@@ -963,11 +975,12 @@ Item {
         shared: true
       }
     }
+    var pixels = outputPixels(screen)
     return {
       version: backgroundVersion,
       versionPrefix: "lockv",
-      width: fallbackWidth,
-      height: fallbackHeight,
+      width: pixels ? pixels.width : fallbackWidth,
+      height: pixels ? pixels.height : fallbackHeight,
       shared: false
     }
   }
@@ -982,8 +995,10 @@ Item {
       readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
       visible: false
       source: desktopOwnsOutput ? "" : root.lockWallpaperUrl
-      sourceSize.width: modelData.width
-      sourceSize.height: modelData.height
+      // The size the lock view asks for, so both share one decode.
+      readonly property var request: root.lockWallpaperRequest(modelData, modelData.width, modelData.height)
+      sourceSize.width: request.width
+      sourceSize.height: request.height
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
       cache: true

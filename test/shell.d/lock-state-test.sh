@@ -106,6 +106,7 @@ const stillPendingFn = backgroundQml.match(/function stillPending\(screen, path,
 const desktopStillEntryFn = serviceQml.match(/function desktopStillEntry\(screen\) \{[\s\S]*?\n  \}/)
 const desktopStillPendingFn = serviceQml.match(/function desktopStillPending\(screen\) \{[\s\S]*?\n  \}/)
 const lockRequestFn = serviceQml.match(/function lockWallpaperRequest\(screen, fallbackWidth, fallbackHeight\) \{[\s\S]*?\n  \}/)
+const outputPixelsFn = serviceQml.match(/function outputPixels\(screen\) \{[\s\S]*?\n  \}/)
 const imageUrlExpr = backgroundMediaQml.match(/readonly property url imageUrl:\s*([^\n]+)/)[1]
 const lockUrlExpr = serviceQml.match(/readonly property string lockWallpaperUrl:\s*([\s\S]*?\n\s*:\s*"")/)[1]
 function evalImageUrl(pathVal, version, versionPrefix) {
@@ -191,7 +192,9 @@ const bgCtx = {
 }
 require('vm').runInNewContext(`${panelForScreenFn[0]}\n${stillCacheEntryFn[0]}\n${stillPendingFn[0]}`, bgCtx)
 
+const monitors = {}
 const lockCtx = {
+  Hyprland: { monitorFor: (screen) => monitors[screen.name] || null },
   videoBackground: false,
   readlinkProc: { running: false },
   lockRequested: false,
@@ -200,7 +203,7 @@ const lockCtx = {
   backgroundVersion: 0,
   backgroundService: bgCtx
 }
-require('vm').runInNewContext(`${desktopStillEntryFn[0]}\n${desktopStillPendingFn[0]}\n${lockRequestFn[0]}`, lockCtx)
+require('vm').runInNewContext(`${desktopStillEntryFn[0]}\n${desktopStillPendingFn[0]}\n${outputPixelsFn[0]}\n${lockRequestFn[0]}`, lockCtx)
 
 // Output with desktop panel shares desktop's physical size, reloadVersion, and ?v= prefix.
 const reqDp1 = lockCtx.lockWallpaperRequest(dp1, 1920, 1080)
@@ -257,7 +260,19 @@ bgCtx.suspended = false
 // Hotplugged output without a desktop panel yet falls back per-output instead of suppressing preload.
 const reqHdmi = lockCtx.lockWallpaperRequest(hdmi1, 1920, 1080)
 assertEqual(reqHdmi.shared, false, 'output without a desktop panel does not suppress preload')
-assertEqual(reqHdmi.width, 1920, 'unowned output falls back to logical width')
+assertEqual(reqHdmi.width, 1920, 'output Hyprland does not know falls back to logical width')
+
+// Qt rounds devicePixelRatio up to a whole number, so it must not size the decode.
+const unownedSize = (monitor, dpr, width, height) => {
+  monitors['HDMI-A-1'] = monitor
+  const request = lockCtx.lockWallpaperRequest({ ...hdmi1, width, height, devicePixelRatio: dpr }, width, height)
+  return `${request.width}x${request.height}`
+}
+assertEqual(unownedSize({ width: 1920, height: 1080 }, 2, 1536, 864), '1920x1080', 'unowned output at 1.25x decodes at its physical size')
+assertEqual(unownedSize({ width: 2560, height: 1440 }, 2, 1920, 1080), '2560x1440', 'unowned output at 1.33x decodes at its physical size')
+assertEqual(unownedSize({ width: 3840, height: 2160 }, 2, 1920, 1080), '3840x2160', 'unowned output at 2x decodes at its physical size')
+assertEqual(unownedSize({ width: 3840, height: 2160 }, 2, 1440, 2560), '2160x3840', 'unowned rotated output decodes at its turned physical size')
+delete monitors['HDMI-A-1']
 
 // Video wallpaper never suppresses preload.
 lockCtx.videoBackground = true
