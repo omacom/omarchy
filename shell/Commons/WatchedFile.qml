@@ -11,6 +11,10 @@ QtObject {
   property string path: ""
   readonly property string text: reader.text()
 
+  // A package swap can remove the whole directory and its watch.
+  // Retry only files the package is expected to bring back.
+  property bool packaged: false
+
   // Watch first, then read: FileView's reload() reads and only then replaces
   // its watcher, so a change landing between the two would be lost.
   function reread() {
@@ -20,6 +24,13 @@ QtObject {
 
   // Both FileViews follow `path` in no set order, so read again once both have.
   onPathChanged: Qt.callLater(function() { root.reader.reload() })
+
+  readonly property Timer search: Timer {
+    interval: 1000
+    repeat: true
+    running: root.packaged && root.text === ""
+    onTriggered: root.reread()
+  }
 
   readonly property FileView reader: FileView {
     path: root.path
