@@ -3,7 +3,7 @@
 # omarchy:summary=Prompt for text input from a menu
 # omarchy:group=menu
 # omarchy:name=input
-# omarchy:args=prompt [menu args...]
+# omarchy:args=prompt [--password] [--width <pixels>]
 # omarchy:examples=omarchy menu input Reminder|omarchy-menu-input "Reminder in minutes" --width 400
 
 set -euo pipefail
@@ -14,6 +14,7 @@ if (( $# > 0 )); then
 fi
 
 menu_width=""
+secret=false
 
 while (( $# > 0 )); do
   case "$1" in
@@ -29,6 +30,9 @@ while (( $# > 0 )); do
       fi
       menu_width="$1"
       ;;
+    --password)
+      secret=true
+      ;;
     *)
       echo "omarchy-menu-input: unknown option: $1" >&2
       exit 1
@@ -37,7 +41,7 @@ while (( $# > 0 )); do
   shift
 done
 
-work_dir=$(mktemp -d)
+work_dir=$(mktemp -d -p "${XDG_RUNTIME_DIR:-/tmp}")
 selection_file="$work_dir/selection"
 done_file="$work_dir/done"
 : >"$selection_file"
@@ -48,12 +52,14 @@ payload=$(jq -nc \
   --arg selectionFile "$selection_file" \
   --arg doneFile "$done_file" \
   --arg width "$menu_width" \
+  --argjson secret "$secret" \
   '
     {
       mode: "input",
       prompt: $prompt,
       selectionFile: $selectionFile,
-      doneFile: $doneFile
+      doneFile: $doneFile,
+      secret: $secret
     }
     + (if ($width | length) > 0 then { width: ($width | tonumber? // 0 | trunc) } else {} end)
   ')

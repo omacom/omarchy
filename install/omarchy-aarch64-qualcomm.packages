@@ -12,6 +12,12 @@ systemd-ukify
 systemd-stub-omarchy
 # Adreno GPUs.
 vulkan-freedreno
+# VA-API backend for Qualcomm Iris stateful V4L2 M2M hardware video decode/encode
+# (needed by Chrome on Linux ARM64).
+qcom-va-driver
 # The cameras run through libcamera, and apps reach them through this PipeWire
 # backend.
 pipewire-libcamera
+# Adreno isn't among gpu-screen-recorder's supported GPUs. If it exits at
+# startup, omarchy-capture-screenrecording falls back to wf-recorder.
+wf-recorder
