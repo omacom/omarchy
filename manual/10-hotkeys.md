@@ -57,6 +57,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | --- | --- |
 | `Super + W` or `Super + Q` | Close window |
 | `Ctrl + Alt + Del` | Close all windows |
+| `Super + Ctrl + Alt + K` | Kill a window's app by clicking it (Escape cancels) |
 | `Super + M` | Minimize window to the dock |
 | `Super + T` | Toggle window between tiling/floating |
 | `Super + J` | Toggle window position (horizontal/vertical) |
