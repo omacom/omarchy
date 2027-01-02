@@ -628,3 +628,178 @@ output=$(lua_scan) || fail "Lua bind scan ends an indexed walk over a stub colle
 [[ $output != *"lua bind scan failed"* ]] || fail "Lua bind scan does not abort on an indexed walk over a stub collection ($output)"
 grep -qF $'64\tKeybindings menu\tK\texec\tomarchy-menu keybindings' <<<"$output" || fail "Lua bind scan reports binds declared after an indexed walk (got: $output)"
 pass "Lua bind scan ends an indexed walk over a stub collection and keeps the binds after it"
+
+# Herdr entries are actionable: the menu dispatches the selected configured
+# chord, including the user's prefix, to the most recently focused Herdr window.
+herdr_stub_bin="$tmpdir/herdr-bin"
+mkdir -p "$herdr_stub_bin"
+cat >"$herdr_stub_bin/herdr" <<'HERDR'
+#!/bin/bash
+printf '%s\n' "$*" >>"${HERDR_CALL_LOG:-/dev/null}"
+if [[ $1 == "status" && $2 == "server" ]]; then
+  if [[ ${HERDR_RUNNING:-} == "1" ]]; then printf '{"running":true}\n'; else printf '{"running":false}\n'; fi
+  exit 0
+fi
+if [[ $1 == "server" && $2 == "reload-config" ]]; then
+  printf '{"result":{"status":"ok"}}\n'
+  exit 0
+fi
+cat <<'CONFIG'
+# [keys]
+# prefix = "ctrl+b"
+# split_vertical = "prefix+v"
+# new_tab = "prefix+c"
+# new_workspace = "prefix+C"
+# remote_image_paste = "ctrl+v"
+# navigate_pane_up = "k"
+CONFIG
+HERDR
+cat >"$herdr_stub_bin/hyprctl" <<'HYPRCTL'
+#!/bin/bash
+case "$1 $2" in
+  "monitors ") printf 'Monitor eDP-1\n  1920x1080@60\n  focused: yes\n' ;;
+  "-j clients") printf '[{"class":"org.omarchy.herdr","address":"0x123","focusHistoryID":1}]\n' ;;
+  "dispatch "*) printf '%s\n' "$*" >>"$HYPRCTL_LOG"; echo ok ;;
+esac
+HYPRCTL
+cat >"$herdr_stub_bin/omarchy-menu-select" <<'SELECT'
+#!/bin/bash
+cat >"$MENU_OPTIONS_FILE"
+printf '%s\n' "$SELECTED_OPTION"
+SELECT
+chmod +x "$herdr_stub_bin/herdr" "$herdr_stub_bin/hyprctl" "$herdr_stub_bin/omarchy-menu-select"
+herdr_config="$tmpdir/herdr-config.toml"
+cat >"$herdr_config" <<'CONFIG'
+[keys]
+prefix = "ctrl+space"
+CONFIG
+herdr_records=$(PATH="$herdr_stub_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --records --config "$herdr_config")
+[[ $herdr_records == *$'prefix+v\tctrl+space'* ]] || fail "Herdr records retain the configured prefix for dispatch" "$herdr_records"
+# Navigate rows would render as "NAVIGATE + K → Pane up": bind() prefixes the
+# combo with NAVIGATE + and describe() strips the navigate_ prefix, so a
+# lowercase "navigate" never appears in records even when the skip regresses.
+[[ $herdr_records != *NAVIGATE* && $herdr_records != *"Pane up"* ]] || fail "Herdr menu excludes navigation-only bindings" "$herdr_records"
+[[ $herdr_records != *"Remote image paste"* ]] || fail "Herdr menu excludes remote-only image paste from local sessions" "$herdr_records"
+herdr_selection=$(awk -F '\t' '$1 ~ /Split vertical$/ { print $1; exit }' <<<"$herdr_records")
+[[ -n $herdr_selection ]] || fail "Herdr menu exposes the split action as a selectable record" "$herdr_records"
+pass "Herdr menu records preserve configured chords and omit navigation-only actions"
+
+# The prefix on its own is not an actionable row: picking it would send the
+# bare prefix chord and leave Herdr waiting for a key, so the next keystroke
+# would run a Herdr command instead of reaching the pane. Records omit it,
+# while the printed listing still shows it for reference.
+! grep -qP '\tctrl\+space\tctrl\+space$' <<<"$herdr_records" ||
+  fail "no Herdr record dispatches the bare prefix chord" "$herdr_records"
+herdr_printed=$(PATH="$herdr_stub_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --print --config "$herdr_config")
+grep -qP '^PREFIX\s+→ CTRL \+ SPACE$' <<<"$herdr_printed" ||
+  fail "the printed Herdr listing still shows the prefix for reference" "$herdr_printed"
+pass "Herdr menu omits the bare prefix row but the printed listing keeps it"
+
+export HYPRCTL_LOG="$tmpdir/herdr-hyprctl.log"
+export MENU_OPTIONS_FILE="$tmpdir/herdr-menu-options"
+export SELECTED_OPTION="$herdr_selection"
+PATH="$herdr_stub_bin:$ROOT/bin:$PATH" HERDR_CONFIG_PATH="$herdr_config" \
+  "$ROOT/bin/omarchy-menu-herdr-keybindings" >/dev/null || fail "selecting a Herdr binding dispatches it"
+grep -q 'mods = "CTRL", key = "SPACE", state = "down", window = "address:0x123"' "$HYPRCTL_LOG" || fail "Herdr dispatch sends the configured prefix to the Herdr window" "$(cat "$HYPRCTL_LOG")"
+grep -q 'mods = "", key = "V", state = "down", window = "address:0x123"' "$HYPRCTL_LOG" || fail "Herdr dispatch sends the selected action to the Herdr window" "$(cat "$HYPRCTL_LOG")"
+pass "Herdr menu selection sends its prefix and action to the focused Herdr window"
+
+export HERDR_CALL_LOG="$tmpdir/herdr-calls.log"
+export HERDR_RUNNING=1
+: >"$HYPRCTL_LOG"
+PATH="$herdr_stub_bin:$ROOT/bin:$PATH" HERDR_CONFIG_PATH="$herdr_config" \
+  "$ROOT/bin/omarchy-menu-herdr-keybindings" --dispatch 'prefix+C' --prefix 'ctrl+space' --window 0x123 \
+  >/dev/null || fail "Herdr dispatch reloads the running config first"
+grep -q '^server reload-config$' "$HERDR_CALL_LOG" || fail "Herdr dispatch reloads a running server before sending keys" "$(cat "$HERDR_CALL_LOG")"
+grep -q 'mods = "SHIFT", key = "C", state = "down", window = "address:0x123"' "$HYPRCTL_LOG" || \
+  fail "Herdr dispatch sends uppercase bindings with Shift" "$(cat "$HYPRCTL_LOG")"
+pass "Herdr dispatch reloads config and sends uppercase bindings with Shift"
+
+# Literal-punctuation bindings are actionable too: a key written as the
+# character itself, such as "prefix+[" or "prefix+;", dispatches the keysym
+# its named form (bracketleft, semicolon) maps to.
+herdr_idx_bin="$tmpdir/herdr-idx-bin"
+mkdir -p "$herdr_idx_bin"
+cat >"$herdr_idx_bin/herdr" <<'HERDR'
+#!/bin/bash
+if [[ $1 == "status" && $2 == "server" ]]; then printf '{"running":false}\n'; exit 0; fi
+if [[ $1 == "server" && $2 == "reload-config" ]]; then printf '{"result":{"status":"ok"}}\n'; exit 0; fi
+cat <<'CONFIG'
+# [keys]
+# prefix = "ctrl+b"
+# copy_mode = "prefix+["
+# last_pane = "prefix+;"
+CONFIG
+HERDR
+cat >"$herdr_idx_bin/hyprctl" <<'HYPRCTL'
+#!/bin/bash
+case "$1 $2" in
+  "dispatch "*) printf '%s\n' "$*" >>"$HYPRCTL_LOG"; echo ok ;;
+esac
+HYPRCTL
+chmod +x "$herdr_idx_bin/herdr" "$herdr_idx_bin/hyprctl"
+
+idx_records=$(PATH="$herdr_idx_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --records --config /dev/null)
+grep -qP 'Copy mode\tprefix\+\[\tctrl\+b$' <<<"$idx_records" ||
+  fail "a literal [ binding keeps its chord in records" "$idx_records"
+grep -qP 'Last pane\tprefix\+;\tctrl\+b$' <<<"$idx_records" ||
+  fail "a literal ; binding keeps its chord in records" "$idx_records"
+pass "Herdr records keep literal punctuation chords"
+
+export HYPRCTL_LOG="$tmpdir/herdr-idx-hyprctl.log"
+: >"$HYPRCTL_LOG"
+PATH="$herdr_idx_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --dispatch 'prefix+[' --prefix 'ctrl+b' --window 0x123 >/dev/null ||
+  fail "dispatching a literal [ binding succeeds"
+grep -q 'key = "BRACKETLEFT", state = "down"' "$HYPRCTL_LOG" ||
+  fail "a literal [ dispatches BRACKETLEFT" "$(cat "$HYPRCTL_LOG")"
+: >"$HYPRCTL_LOG"
+PATH="$herdr_idx_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --dispatch 'prefix+;' --prefix 'ctrl+b' --window 0x123 >/dev/null ||
+  fail "dispatching a literal ; binding succeeds"
+grep -q 'key = "SEMICOLON", state = "down"' "$HYPRCTL_LOG" ||
+  fail "a literal ; dispatches SEMICOLON" "$(cat "$HYPRCTL_LOG")"
+pass "Herdr dispatch sends literal punctuation chords"
+
+# An indexed binding such as switch_tab = ["prefix+1..9", "alt+1..9"] names a
+# range of keys rather than one key, so it expands into one actionable row per
+# index, and each generated row keeps the full chord (prefix included) instead
+# of dispatching a bare digit into the focused pane.
+herdr_range_bin="$tmpdir/herdr-range-bin"
+mkdir -p "$herdr_range_bin"
+cat >"$herdr_range_bin/herdr" <<'HERDR'
+#!/bin/bash
+if [[ $1 == "status" && $2 == "server" ]]; then printf '{"running":false}\n'; exit 0; fi
+if [[ $1 == "server" && $2 == "reload-config" ]]; then printf '{"result":{"status":"ok"}}\n'; exit 0; fi
+cat <<'CONFIG'
+# [keys]
+# prefix = "ctrl+b"
+# switch_tab = ["prefix+1..9", "alt+1..9"]
+CONFIG
+HERDR
+cat >"$herdr_range_bin/hyprctl" <<'HYPRCTL'
+#!/bin/bash
+case "$1 $2" in
+  "dispatch "*) printf '%s\n' "$*" >>"$HYPRCTL_LOG"; echo ok ;;
+esac
+HYPRCTL
+chmod +x "$herdr_range_bin/herdr" "$herdr_range_bin/hyprctl"
+
+range_records=$(PATH="$herdr_range_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --records --config /dev/null)
+(( $(grep -cP '\tprefix\+[0-9]\tctrl\+b$' <<<"$range_records") == 9 )) ||
+  fail "switch_tab expands into nine prefix+N rows" "$range_records"
+grep -qP 'Switch tab 3\tprefix\+3\tctrl\+b$' <<<"$range_records" ||
+  fail "each tab row keeps prefix+ in its generated binding" "$range_records"
+! grep -qP '\t[0-9]\t' <<<"$range_records" ||
+  fail "no tab row dispatches a bare digit without the prefix" "$range_records"
+! grep -qP '\tprefix\+1\.\.9\t' <<<"$range_records" ||
+  fail "the raw 1..9 range is not dispatched verbatim" "$range_records"
+pass "Herdr records expand indexed ranges into per-key rows"
+
+export HYPRCTL_LOG="$tmpdir/herdr-range-hyprctl.log"
+: >"$HYPRCTL_LOG"
+PATH="$herdr_range_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --dispatch 'prefix+3' --prefix 'ctrl+b' --window 0x123 >/dev/null ||
+  fail "dispatching an expanded tab binding succeeds"
+grep -q 'key = "B", state = "down"' "$HYPRCTL_LOG" ||
+  fail "an expanded tab row sends the prefix first" "$(cat "$HYPRCTL_LOG")"
+grep -q 'key = "3", state = "down"' "$HYPRCTL_LOG" ||
+  fail "an expanded tab row dispatches its digit after the prefix" "$(cat "$HYPRCTL_LOG")"
+pass "Herdr dispatch sends an expanded tab chord after the prefix"
