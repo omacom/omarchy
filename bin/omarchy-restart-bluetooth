@@ -1,7 +1,107 @@
 #!/bin/bash
 
 # omarchy:summary=Unblock and restart the bluetooth service.
+# omarchy:requires-sudo=true
+
+# A stalled bluetoothctl can consume the whole wait in a few probes.
+wait_for_controller() {
+  local deadline=$((SECONDS + $1))
+
+  while :; do
+    controllers=$(timeout 2s bluetoothctl list 2>/dev/null | grep '^Controller ') && return 0
+    (( SECONDS < deadline )) || return 1
+    sleep 1
+  done
+}
+
+# Unloading affects every bound interface and can hang on a failed MediaTek
+# WMT setup. Only try the Intel firmware recovery when every btusb device is Intel.
+can_reload_btusb() {
+  local interface
+  local -a interfaces=(/sys/bus/usb/drivers/btusb/*:*)
+
+  for interface in "${interfaces[@]}"; do
+    [[ -r $interface/../idVendor && $(<"$interface/../idVendor") == "8087" ]] || return 1
+  done
+  (( ${#interfaces[@]} > 0 ))
+}
+
+# The panel uses the default adapter. A powered dongle can mask a failed
+# first power-on of that adapter after an HCI reset timeout.
+power_on_controller() {
+  local attempt
+
+  for attempt in 1 2 3; do
+    [[ $(timeout 2s bluetoothctl show 2>/dev/null) == *"Powered: yes"* ]] && return 0
+    (( attempt == 3 )) && return 1
+    timeout 5s bluetoothctl power on >/dev/null 2>&1
+    sleep 1
+  done
+}
+
+# Seconds to wait for a controller after the restart, and again after a btusb
+# reload, which has a firmware upload to get through. Overridable so the shell
+# tests can drive the escalation without spending the real budget.
+restart_wait="${OMARCHY_BLUETOOTH_RESTART_WAIT:-5}"
+reload_wait="${OMARCHY_BLUETOOTH_RELOAD_WAIT:-15}"
 
 echo -e "Unblocking bluetooth...\n"
 rfkill unblock bluetooth
 rfkill list bluetooth
+
+# Unconditional: a daemon that lost sync with D-Bus adapter state still lists
+# its controller, so there is no reliable way to tell that case from a healthy
+# one first. The restart is what the summary has always promised.
+echo -e "\nRestarting bluetooth service...\n"
+
+# A restart systemd began but could not finish has already stopped bluetoothd,
+# so this cannot promise that nothing changed.
+if ! sudo systemctl restart bluetooth.service; then
+  echo "Could not restart bluetooth.service. Check 'systemctl status bluetooth.service'." >&2
+  exit 1
+fi
+
+# The unit carries ConditionPathIsDirectory=/sys/class/bluetooth, so a machine
+# with no Bluetooth stack passes the restart above without ever starting
+# bluetoothd. Waiting for a controller would then burn the whole budget on a
+# daemon that was never meant to run, and reloading btusb cannot help either.
+if ! systemctl is-active --quiet bluetooth.service; then
+  echo "bluetooth.service is not running. Check 'systemctl status bluetooth.service'." >&2
+  exit 1
+fi
+
+# An adapter whose firmware handshake timed out stays in HCI_SETUP and is hidden
+# from bluetoothd, and restarting the daemon cannot clear that. Reloading the USB
+# driver re-runs the upload, which is the only way back without a reboot.
+if ! wait_for_controller "$restart_wait" && can_reload_btusb; then
+  echo -e "\nNo controller yet. Reloading btusb...\n"
+
+  # A failed unload leaves btusb loaded, so there is nothing to put back. Say so
+  # instead of reloading a driver that never came out.
+  if sudo modprobe -r btusb; then
+    sudo modprobe btusb || echo "Could not load btusb back after unloading it." >&2
+  else
+    echo "Could not unload btusb; the driver is still in use." >&2
+  fi
+
+  wait_for_controller "$reload_wait"
+fi
+
+if [[ -z $controllers ]]; then
+  echo "No Bluetooth controller is available."
+  echo "Check 'journalctl -b -k' for adapter firmware errors; bluetoothd's own log is 'journalctl -b -u bluetooth'."
+  exit 1
+fi
+
+if ! power_on_controller; then
+  echo "The default Bluetooth controller did not power on." >&2
+  exit 1
+fi
+
+# An agent skipped while bluetoothd was down has no pending retry.
+if systemctl --user is-enabled --quiet bt-agent.service; then
+  systemctl --user restart bt-agent.service || exit 1
+fi
+
+echo -e "\nBluetooth status:\n"
+echo "$controllers"
