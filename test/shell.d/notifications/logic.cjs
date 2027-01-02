@@ -7,6 +7,34 @@ const S = load('Security'), M = load('Markup'), D = load('Detect'), Store = load
 const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons')
 const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
 
+function newNotificationDesktop() {
+  const service = runIn(newCapacityScope(), 'windowsForSource', 'raiseUrgent')
+  const windows = [], commands = []
+  service.Hyprland.toplevels = { values: windows }
+  service.Hyprland.dispatch = command => commands.push(command)
+
+  function openWindow(wmClass, pid) {
+    const id = (windows.length + 1).toString(16)
+    windows.push({ lastIpcObject: { class: wmClass, pid, address: '0x' + id } })
+    return id
+  }
+
+  function clickNotification({ senderPid, ...fields }) {
+    const notification = Object.assign(service.fakeNotification(1), fields)
+    if (senderPid) notification.hints = { 'sender-pid': senderPid }
+    // Quickshell dismisses a non-resident notification without waiting for the app to raise its window.
+    notification.actions = [{ identifier: 'default', invoke: () => notification.dismiss() }]
+    service.admit(notification)
+    service.activate(service.newestLive())
+  }
+
+  function expectFocusOn(id) {
+    assert.deepEqual(commands, ['hl.dsp.focus({window = hl.get_window("address:0x' + id + '")})'])
+  }
+  function expectNoFocusChange() { assert.deepEqual(commands, []) }
+  return { openWindow, clickNotification, markUrgent: service.raiseUrgent, expectFocusOn, expectNoFocusChange }
+}
+
 // ---------------------------------------------------------------- URL policy
 // Hosts a WHATWG parser reads as IPv4. Node's URL proves each canonicalisation
 // is real before the policy is checked to refuse it.
@@ -266,6 +294,22 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   same(Icons.candidates(snap({ appName: 'notify-send', appIcon: 'dialog-information', summary: 'Hi' })).themed, ['dialog-information'])
   assert.equal(Icons.slug('  Google Chrome!! '), 'google-chrome')
   assert.equal(Icons.slug('../../etc/passwd'), 'etc-passwd')
+  // Fall back to exact case-insensitive desktop entry Name= matching for apps
+  // like Claude and Codex whose Name differs from desktop ID and WM_CLASS.
+  const entries = [
+    { name: 'No Icon', icon: '' },
+    { name: 'Claude', icon: 'claude-desktop' },
+    { name: 'Codex', icon: 'omarchy-agent-codex' },
+    { name: 'Claude Code', icon: 'omarchy-agent-claude' }
+  ]
+  assert.equal(Icons.entryByName(entries, 'Claude').icon, 'claude-desktop')
+  assert.equal(Icons.entryByName(entries, 'claude').icon, 'claude-desktop')
+  assert.equal(Icons.entryByName(entries, 'Codex').icon, 'omarchy-agent-codex')
+  assert.equal(Icons.entryByName(entries, 'Claude Code').icon, 'omarchy-agent-claude')
+  assert.equal(Icons.entryByName(entries, 'No Icon'), null)
+  assert.equal(Icons.entryByName(entries, 'Missing'), null)
+  assert.equal(Icons.entryByName(entries, ''), null)
+  assert.equal(Icons.entryByName(null, 'Claude'), null)
   // One-colour icons go by their freedesktop name, as a theme name or a file.
   for (const mono of ['image://icon/audio-volume-high-symbolic', 'file:///usr/share/icons/Adwaita/symbolic/apps/x.svg',
                       'file:///icons/signal-symbolic.svg', 'image://icon/x-symbolic?fallback=y'])
@@ -317,14 +361,14 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.ok(!Delivery.omarchyGlyph(''))
   assert.ok(!Delivery.omarchyGlyph(''))
 
-  // The deck clears the bar only on the top and right edges it touches.
+  // The deck clears the bar on whichever edge it is.
   const bar = { barHidden: false, barSize: 26, barSizeFor: name => name === 'notched' ? 40 : 26 }
   assert.equal(Delivery.barThickness(bar, 'notched', 26), 40)
   assert.equal(Delivery.barThickness(bar, 'plain', 26), 26)
   assert.equal(Delivery.barThickness({ barHidden: true }, 'plain', 26), 0)
   assert.equal(Delivery.barThickness(null, 'plain', 28), 28)
-  for (const [position, thickness, top, right] of [['top', 26, 36, 10], ['right', 40, 10, 50], ['bottom', 26, 10, 10], ['left', 26, 10, 10]])
-    assert.deepEqual({ ...Delivery.deckMargins(position, thickness, 10) }, { top, right }, position)
+  for (const position of ['top', 'right', 'bottom', 'left'])
+    assert.deepEqual({ ...Delivery.deckMargins(position, 26, 10) }, { top: 10, right: 10, bottom: 10, left: 10, [position]: 36 }, position)
 }
 
 // --------------------------------------------------- Service.qml functions
@@ -466,9 +510,13 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
+
+// The service's own display times, so the tests hold what the shell uses.
+const durations = Object.fromEntries(['lowDuration', 'normalDuration', 'maxDuration'].map(name =>
+  [name, Number(source.match(new RegExp('property int ' + name + ': (\\d+)'))[1])]))
 
 function newCapacityScope() {
   const toasts = { rows: [],
@@ -479,8 +527,8 @@ function newCapacityScope() {
     remove(i) { this.rows.splice(i, 1); if (this.rows.length === 0) s.deckDisplayName = '' } }
   const later = []
   const s = {
-    toasts, refs: {}, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
-    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
+    toasts, refs: {}, parked: {}, replayCount: 6, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
+    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, pendingSizes: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
@@ -493,7 +541,7 @@ function newCapacityScope() {
       return this.displayNames.indexOf(this.deckDisplayName) >= 0 ? this.deckDisplayName : this.focusedDisplayName
     },
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
-    lowDuration: 5000, normalDuration: 8000, maxDuration: 30000,
+    ...durations,
     Security: S, Delivery, Store, Markup: M,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     NotificationCloseReason: { CloseRequested: 3 },
@@ -502,7 +550,7 @@ function newCapacityScope() {
     Style: { space: n => n, duration: n => n },
     departureDeadline: { running: false, start() {}, restart() {} },
     holding: () => s.pointerHolding === true,
-    snapshot: () => ({}), deckHeight: 0, retarget: () => {}, land: () => {}, layout: { placements: {} },
+    snapshot: () => ({}), deckHeight: 0, retarget: () => {}, land: () => {}, layout: { placements: {} }, layoutWith: () => ({ placements: {} }),
   }
   // Bare QML properties and service-qualified accesses are the same object.
   s.service = s
@@ -537,6 +585,7 @@ function newCapacityScope() {
       replace(properties) {
         const changed = Object.keys(properties).filter(field => n[field] !== properties[field])
         Object.assign(n, properties)
+        if (properties.hints) n.desktopEntry = properties.hints['desktop-entry'] || ''
         for (const field of changed) n[field + 'Changed'].emit()
       },
     }
@@ -548,6 +597,92 @@ function newCapacityScope() {
   return s
 }
 const summaries = rows => Array.from(rows, row => row.summary)
+
+{ // When two windows share a desktop entry, focus the one that responds to the click.
+  const desktop = newNotificationDesktop()
+  desktop.openWindow('org.omarchy.agent')
+  const sender = desktop.openWindow('org.omarchy.agent')
+
+  // Some apps (e.g. Ghostty) omit appName but provide desktopEntry.
+  desktop.clickNotification({ appName: '', desktopEntry: 'org.omarchy.agent' })
+  desktop.markUrgent(sender)
+  desktop.expectFocusOn(sender)
+}
+
+{ // Claude sends no PID, and its app name alone does not match its window's class.
+  const desktop = newNotificationDesktop()
+  const claude = desktop.openWindow('com.anthropic.Claude')
+
+  desktop.clickNotification({ appName: 'Claude', desktopEntry: 'com.anthropic.Claude' })
+  desktop.markUrgent(claude)
+  desktop.expectFocusOn(claude)
+}
+
+for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from history still reaches its sender.
+  const s = newCapacityScope(), clicks = []
+  if (missed === 'fullscreen') s.fullscreenOn = () => true
+  const send = (id, app = 'Claude') => {
+    const n = Object.assign(s.fakeNotification(id, 'Session ' + id), { appName: app, desktopEntry: 'com.anthropic.Claude' })
+    n.actions = [{ identifier: 'default', invoke: () => { clicks.push(id); n.dismiss() } }]
+    s.admit(n)
+    if (missed === 'expired') s.finishClose(s.keyForOriginal(id), 'expired')
+    return n
+  }
+  const replay = () => { s.fullscreenOn = () => false; s.replayHistory(); s.drainCallLater() }
+  const [first, second] = [send(1), send(2)]
+  assert.deepEqual([first.closeAttempts, second.closeAttempts], [0, 0])
+
+  replay()
+  s.activate(s.toasts.rows.find(row => row.summary === 'Session 1').key)
+  assert.deepEqual(clicks, [1])
+  assert.equal(s.raiseFor.desktopEntry, 'com.anthropic.Claude', 'its window is still recognised')
+  s.clearAll('expired', true)
+  s.finishLeaving()
+  assert.equal(second.closeAttempts, 0, 'missed again, it still waits')
+
+  // An update to a missed notification arrives as a new card.
+  second.replace({ summary: 'Session 2 again' })
+  s.drainCallLater()
+  assert.equal(s.toasts.get(0).summary, 'Session 2 again')
+  assert.equal(s.refs[s.toasts.get(0).key], second)
+  s.clearAll('dismissed', true)
+  s.finishLeaving()
+
+  // Only what a replay can show stays open, and one its sender withdraws is let go.
+  if (missed === 'fullscreen') s.fullscreenOn = () => true
+  const third = send(3)
+  for (let id = 4; id < 10; id++) send(id)
+  assert.equal(third.expiries, 1)
+  const last = send(10)
+  last.dismiss()
+  assert.ok(!Object.values(s.parked).includes(last))
+  // A script waiting on notify-send is told at once.
+  assert.equal(send(11, 'notify-send').closeAttempts, 1)
+}
+
+{ // When no window matches the sender PID, fall back to the desktop entry.
+  const desktop = newNotificationDesktop()
+  const obsidian = desktop.openWindow('md.obsidian.Obsidian', 41)
+  const notifySendPid = 42
+
+  // A script sends a reminder via notify-send and asks Obsidian to raise its window on click.
+  desktop.clickNotification({ appName: 'Daily reminder', desktopEntry: 'md.obsidian.Obsidian', senderPid: notifySendPid })
+  desktop.markUrgent(obsidian)
+  desktop.expectFocusOn(obsidian)
+}
+
+{ // The sender PID identifies the right Firefox profile even when another matches the app name.
+  const desktop = newNotificationDesktop()
+  const personal = desktop.openWindow('firefox', 41)
+  // Firefox launched with --name firefox-work --class firefox-work still sends "firefox".
+  const work = desktop.openWindow('firefox-work', 42)
+
+  desktop.clickNotification({ appName: 'Firefox', desktopEntry: 'firefox', senderPid: 42 })
+  desktop.markUrgent(personal)
+  desktop.expectNoFocusChange()
+  desktop.markUrgent(work)
+  desktop.expectFocusOn(work)
+}
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
   const s = newCapacityScope()
@@ -881,7 +1016,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
   const other = s.fakeNotification(9, 'Other app')
   other.appName = 'Other'
   s.admit(other, ...[1, 2, 3, 4, 5].map(id => s.fakeNotification(id, 'Card ' + id)))
-  Object.assign(s, { Layout, gap: 6, marginsFor: () => ({ top: 10, right: 10 }),
+  Object.assign(s, { Layout, gap: 6, atBottom: false, marginsFor: () => ({ top: 10, right: 10 }),
     Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, keyboardMode: true, keyboardRejected: {} })
   runIn(s, 'layoutWith', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
   for (const row of s.toasts.rows) s.heights[row.key] = 100
@@ -935,6 +1070,18 @@ for (const held of [true, false]) { // Capacity: at most 100 live senders, held 
   assert.equal(replacements[0].body, 'Synthetic body: Latest replacement')
 }
 
+{ // What its sender withdraws stays readable, but a resident one, whose buttons only that sender hears, goes.
+  const s = newCapacityScope()
+  const message = s.fakeNotification(1, 'Message'), approval = s.fakeNotification(2, 'Approve?')
+  approval.hints = { resident: true }
+  s.admit(message, approval)
+  message.dismiss()
+  approval.dismiss()
+  s.finishLeaving()
+  s.drainCallLater()
+  assert.deepEqual(summaries(s.toasts.rows), ['Message'])
+}
+
 { // Visible replacements keep their position and expose only the latest sender's actions.
   const s = newCapacityScope()
   const updated = s.fakeNotification(1, 'Original')
@@ -944,12 +1091,12 @@ for (const held of [true, false]) { // Capacity: at most 100 live senders, held 
   const key = s.keyForOriginal(1), index = s.rowIndexFor(key)
   s.pointerHolding = true
   updated.replace({ summary: 'Updated', actions: [{ identifier: 'open', text: 'Updated' }] })
-  updated.replace({ summary: 'Same object latest', body: 'Latest body', expireTimeout: 12345 })
+  updated.replace({ summary: 'Same object latest', body: 'Latest body', expireTimeout: 23456 })
   s.drainCallLater()
   assert.equal(s.rowIndexFor(key), index)
   assert.equal(s.toasts.get(index).summary, 'Same object latest')
   assert.equal(s.toasts.get(index).body, 'Latest body')
-  assert.equal(s.toasts.get(index).duration, 12345)
+  assert.equal(s.toasts.get(index).duration, 23456)
   assert.equal(s.actionsOf(key)[0].text, 'Updated')
   assert.equal(s.held.length, 0)
   assert.equal(s.toasts.count, 100)
@@ -1089,7 +1236,19 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   assert.equal(s.actionsOf(s.keyForOriginal(1)).length, 0)
 }
 
-{ // Non-text updates refresh the snapshot too: urgency, and the sender-pid hint.
+{ // Low is brief only from Omarchy itself; any sender may ask for up to 30s.
+  const s = newCapacityScope()
+  const lasts = (app, urgency, expireTimeout = 0, sticky = false) => s.durationFor({ app, urgency, expireTimeout, sticky })
+  assert.equal(lasts('omarchy-action', 0), 5000)
+  assert.equal(lasts('omarchy-action', 1), 16000)
+  assert.equal(lasts('Claude', 0), 16000)
+  assert.equal(lasts('Claude', 0, 20000), 20000)
+  assert.equal(lasts('Claude', 1, 60000), 30000)
+  assert.equal(lasts('Claude', 2), 0)
+  assert.equal(lasts('omarchy-action', 0, 0, true), 0)
+}
+
+{ // Non-text updates refresh the snapshot too, including urgency and sender identity.
   const s = newCapacityScope()
   const n = s.fakeNotification(1, 'Unchanged text')
   s.admit(n)
@@ -1097,7 +1256,7 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   s.drainCallLater()
   assert.equal(s.toasts.get(0).urgency, 2)
   assert.equal(s.toasts.get(0).duration, 0)
-  n.replace({ hints: { 'sender-pid': 1234 } })
+  n.replace({ hints: { 'sender-pid': 1234, 'desktop-entry': 'org.gnome.Fractal' } })
   s.drainCallLater()
   assert.equal(s.toasts.get(0).senderPid, 1234)
   assert.equal(s.toasts.count, 1)
@@ -1467,6 +1626,146 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.width, 450)
 }
 
+{ // Deferred card size updates: synchronous Toast size changes triggered during
+  // placements / leaving / expanded / sole updates must queue to Qt.callLater
+  // instead of reading placements or incrementing layoutRevision mid-update,
+  // while preserving instant jumps for keyboard dismissals.
+  const s = newCapacityScope()
+  Object.assign(s, {
+    Layout, gap: 6, expanded: false, openDeck: '', hoverKey: '',
+    keyboardMode: false, keyboardKey: '', pendingSizes: {}, jumpedSinceMove: false,
+    sceneRun: { running: false, restart() { s.sceneRun.running = true }, stop() { s.sceneRun.running = false } },
+    t: 1, was: {}, deckWas: 0,
+    settled() {},
+    keepSelectionInReach() {},
+  })
+  runIn(s, 'at', 'layoutWith', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes')
+  let notifyingPlacements = false, reentrantReads = 0, rev = 0, retargetCalls = 0
+  const baseRetarget = s.retarget
+  s.retarget = function(...args) { retargetCalls++; return baseRetarget.apply(this, args) }
+
+  let leavingState = {}
+  const syncToastSizes = () => {
+    const pl = s.placements
+    notifyingPlacements = true
+    try {
+      for (let i = 0; i < s.toasts.count; i++) {
+        const row = s.toasts.get(i)
+        const p = pl[row.key]
+        if (!p) continue
+        const h = (p.front || (s.expanded && s.hoverKey === row.key)) ? 93 : 58
+        const w = (s.hoverKey === row.key) ? 210 : 180
+        s.queueSize(row.key, w, h)
+      }
+    } finally {
+      notifyingPlacements = false
+    }
+  }
+  Object.defineProperty(s, 'layout', {
+    get() { return s.layoutWith(s.expanded, s.openDeck) }
+  })
+  Object.defineProperty(s, 'placements', {
+    get() {
+      if (notifyingPlacements) reentrantReads++
+      const out = {}
+      const base = s.layout.placements
+      for (const k in base) out[k] = base[k]
+      for (const k in s.leaving) if (s.departures[k]) out[k] = s.departures[k]
+      return out
+    }
+  })
+  Object.defineProperty(s, 'leaving', {
+    get() { return leavingState },
+    set(v) {
+      leavingState = v
+      syncToastSizes()
+    }
+  })
+  Object.defineProperty(s, 'layoutRevision', {
+    get() { return rev },
+    set(v) {
+      rev = v
+      if (notifyingPlacements) reentrantReads++
+    }
+  })
+  Object.defineProperty(s, 'deckHeight', { get() { return s.layout.height } })
+
+  const n1 = s.fakeNotification(1, 'First'), n2 = s.fakeNotification(2, 'Second')
+  s.admit(n1, n2)
+  const [frontKey, backKey] = s.toasts.rows.map(r => r.key)
+  s.heights[frontKey] = 93
+  s.heights[backKey] = 58
+  s.widths[frontKey] = 180
+  s.widths[backKey] = 180
+  retargetCalls = 0
+
+  // Animated close promotes backKey while leaving is notifying: must defer cleanly.
+  s.closeToast(frontKey, 'dismissed', false)
+  assert.equal(reentrantReads, 0, 'closing a toast never re-enters placements synchronously')
+  assert.equal(retargetCalls, 1, 'animated close retargets once before deferred flush')
+  s.drainCallLater()
+  assert.equal(s.heights[backKey], 93, 'deferred flush applies promoted front card height')
+  assert.equal(retargetCalls, 2, 'deferred flush commits the promoted height in one move')
+  s.finishLeaving()
+
+  // Instant keyboard dismissal promotes the next card and jumps with it, then clears the jump flag.
+  const n3 = s.fakeNotification(3, 'Third')
+  s.admit(n3)
+  const [topKey, nextKey] = s.toasts.rows.map(r => r.key)
+  s.heights[topKey] = 93
+  s.heights[nextKey] = 58
+  s.widths[topKey] = 180
+  s.widths[nextKey] = 180
+  retargetCalls = 0
+  s.closeToast(topKey, 'dismissed', true)
+  assert.equal(reentrantReads, 0, 'instant dismissal never re-enters placements synchronously')
+  s.drainCallLater()
+  assert.equal(s.heights[nextKey], 93, 'instant dismissal applies promoted card height')
+  assert.equal(s.t, 1, 'promoted card size jumps with the keyboard dismissal')
+  assert.equal(s.jumpedSinceMove, false, 'jumpedSinceMove clears after flushing')
+  assert.equal(retargetCalls, 0, 'instant dismissal does not start an animation for the promoted height')
+
+  // A jump that queues no sizes still clears jumpedSinceMove via landed(), so a later resize animates.
+  s.land()
+  s.drainCallLater()
+  assert.equal(s.jumpedSinceMove, false, 'landed() clears jumpedSinceMove even with no queued sizes')
+  s.fresh = {}
+  s.queueSize(nextKey, 210, 93)
+  s.drainCallLater()
+  assert.equal(s.widths[nextKey], 210)
+  assert.equal(retargetCalls, 1, 'subsequent size change after a jump animates instead of jumping')
+
+  // Sizes queued for a card on its way out must not move the deck.
+  s.queueSize(nextKey, 240, 110)
+  s.closeToast(nextKey, 'dismissed', false)
+  const beforeLeavingFlush = retargetCalls
+  s.drainCallLater()
+  assert.equal(retargetCalls, beforeLeavingFlush, 'a queued size does not move the deck during departure')
+}
+
+{ // Ending a hover during dismissal still supplies the size if the card comes back.
+  const s = newCapacityScope()
+  Object.assign(s, { expanded: false, jumpedSinceMove: false, sceneRun: { running: false } })
+  runIn(s, 'queueSize', 'flushSizes', 'applySizes')
+  const note = s.fakeNotification(1, 'Compact toast')
+  note.body = ''
+  note.actions = []
+  s.admit(note)
+  const key = s.keyForOriginal(1)
+  s.widths[key] = 256
+  s.heights[key] = 58
+
+  s.closeToast(key, 'dismissed')
+  s.queueSize(key, 232, 58)
+  s.drainCallLater()
+  assert.equal(s.widths[key], 256, 'a departing card keeps its last drawn width')
+
+  note.replace({ expireTimeout: 14000 })
+  s.drainCallLater()
+  assert.ok(!s.leaving[key], 'the replacement revives the card at the same key')
+  assert.equal(s.widths[key], 232, 'the revived card uses its unhovered width')
+}
+
 { // Dismissing by summary cancels held and queued cards as well as visible ones,
   // so an alert cleared while the deck is held open cannot appear after release.
   const s = newCapacityScope()
@@ -1489,6 +1788,15 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
   assert.equal(s.toasts.get(0).summary, 'Keep me')
   assert.equal(s.dismissBySummary('Update needs your password'), false)
+}
+
+{ // A progress step for a card the user closed does not bring it back.
+  const step = { 'omarchy-progress': 40, 'omarchy-progress-update': true }
+  assert.equal(Store.isOrphanedProgress(step, ''), true)
+  assert.equal(Store.isOrphanedProgress(step, 'k'), false, 'a card still up takes the step')
+  assert.equal(Store.isOrphanedProgress({ 'omarchy-progress': 0 }, ''), false, 'the first step makes the card')
+  assert.equal(snap({ hints: step }).progress, 40)
+  assert.equal(snap({ hints: {} }).progress, -1, 'the result takes the bar off')
 }
 
 console.log('notification logic: passed')

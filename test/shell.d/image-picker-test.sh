@@ -10,6 +10,10 @@ const picker = requireFromRoot('shell/plugins/image-picker/ImagePickerModel.js')
 
 assertEqual(picker.nameForPath('/themes/nord-river.png'), 'nord-river', 'image picker strips directory and extension')
 assertEqual(picker.labelForPath('/themes/nord_river.png'), 'Nord River', 'image picker builds display labels')
+assertEqual(picker.labelForPath('/themes/forêt-d\'été.png'), 'Forêt D\'été', 'image picker capitalizes only the start of a word')
+assertEqual(picker.labelForPath('/themes/nord-(river).png'), 'Nord (River)', 'image picker capitalizes a word in brackets')
+assertEqual(picker.labelForPath('/themes/omac-os-x.png'), 'Omac OS X', 'image picker writes OS in capitals')
+assertEqual(picker.labelForPath('/themes/omarchy-xp.png'), 'Omarchy XP', 'image picker writes XP in capitals')
 
 const rows = [
   '/themes/a/nord-river.png\t/cache/nord-river.jpg',
@@ -197,9 +201,10 @@ const deleteFns = [
   imagePickerQml.match(/function cancelDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function confirmDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
-function deleteContext(path, extras, inThemeMode) {
+function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
   const ctx = {
     themeMode: inThemeMode,
+    themeDeleteMode: inThemeDeleteMode,
     extraThemeNames: extras,
     stockThemeNames: [],
     stockThemesKnown: true,
@@ -209,7 +214,7 @@ function deleteContext(path, extras, inThemeMode) {
     deleteConfirmOpen: false,
     imageArray: [{ filePath: path }],
     selectedIndex: 0,
-    filterText: '',
+    filterText: '', group: '',
     deleteThemeProc: { running: false, command: [] },
     deleteConfirm: { selectedIndex: 0 },
     ImagePickerModel: picker,
@@ -240,6 +245,27 @@ deletion.requestDeleteSelectedTheme()
 deletion.deleteThemeProc.running = true
 deletion.confirmDeleteTheme()
 assertEqual(deletion.deleteThemeProc.command.length, 0, 'a second removal cannot start while one is running')
+
+// omarchy-theme-switcher opens the generic picker with --theme-delete, which
+// arrives as themeDelete and turns on deletion; no other generic open does.
+const openFn = imagePickerQml.match(/function open\(payload\) \{[\s\S]*?\n  \}/)[0]
+const openCtx = {
+  themeDeleteMode: false, imageDirs: '', selectedImage: '', refreshed: 0,
+  openSelector(dirs, rows) { openCtx.themeDeleteMode = false; openCtx.rows = rows },
+  withMoreThemes(rows) { return rows + '\nmore:' },
+  refreshExtraThemes() { openCtx.refreshed += 1 },
+  refreshStockThemes() {}
+}
+require('vm').runInNewContext(openFn, openCtx)
+openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'true' }))
+assert(openCtx.themeDeleteMode && openCtx.refreshed === 1, 'a generic open with themeDelete allows deletion and lists the deletable themes')
+assertEqual(openCtx.rows, '/c/p/fjord.jpg\nmore:', 'themes opened from a terminal end in the card for more')
+openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'false' }))
+assert(!openCtx.themeDeleteMode, 'a generic open without themeDelete never allows deletion')
+assertEqual(openCtx.rows, '/c/p/fjord.jpg', 'other pictures have no card for more')
+deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false, true)
+deletion.requestDeleteSelectedTheme()
+assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'fjord', 'Delete asks to confirm an extra theme in the theme switcher\'s generic picker')
 
 assertEqual(typeof picker.replacementSelectionPath, 'function', 'image picker model finds where to land after a deletion')
 const siblings = ['/p/alpha.png', '/p/bravo.png', '/p/charlie.png'].map(filePath => ({ filePath }))
@@ -327,12 +353,15 @@ deletion.requestDeleteSelectedTheme()
 assert(!deletion.deleteConfirmOpen, 'Delete does not ask while the post-delete refresh is pending')
 
 const applyFn = imagePickerQml.match(/function applySelected\(\) \{[\s\S]*?\n  \}/)[0]
-function applyContext(awaiting) {
+function applyContext(awaiting, path = '/p/fjord.jpg') {
   const ctx = {
     themeMode: true, opened: true, awaitingDeleteRefresh: awaiting,
     deleteThemeProc: { running: false },
-    currentPath() { return '/p/fjord.jpg' },
+    currentPath() { return path },
     nameForPath: picker.nameForPath,
+    ImagePickerModel: picker,
+    cancel() { ctx.opened = false },
+    shell: { summon(...call) { ctx.summoned = call } },
     Util: { execArgv(argv) { ctx.applied = argv } }
   }
   ctx.root = ctx
@@ -345,12 +374,42 @@ assert(application.applied === undefined && application.opened, 'Enter cannot ap
 application = applyContext(false)
 application.applySelected()
 assertDeepEqual(application.applied, ['omarchy-theme-set', 'fjord'], 'Enter applies the selected theme once no deletion is pending')
+application = applyContext(false, 'more:')
+application.applySelected()
+assertDeepEqual([application.opened, application.applied, application.summoned],
+  [false, undefined, ['omarchy.theme-browser', '{}']], 'Enter on the last card opens the theme browser with an empty search')
+const withMore = picker.loadRows('/p/nord.png\nmore:')
+assertDeepEqual([picker.matchingIndices(withMore, 'nord'), picker.matchingIndices(withMore, 'dune')], [[0, 1], [1]],
+  'the last card stays whatever is typed')
+
+const previews = '/c/theme-selector/previews'
+const grouped = picker.loadRows([`${previews}/nord.png`, `${previews}/zen.png`, `${previews}/groups/Lone/solo.png`,
+  `${previews}/groups/Vintage Machines/amiga.png`, `${previews}/groups/Vintage Machines/c64.png`, 'more:'].join('\n'))
+const shown = (filter, group) => picker.matchingIndices(grouped, filter, group).map(index => picker.labelForPath(grouped[index].filePath))
+assertDeepEqual(shown('', '').slice(0, -1), ['Nord', 'Zen', 'Solo', 'Vintage Machines'], 'a group of themes is one card, and a theme alone in one is listed with the others')
+assertDeepEqual(shown('', 'Vintage Machines'), ['Amiga', 'C64'], 'an open group shows its themes alone')
+assertDeepEqual(shown('group', ''), ['More:'], 'the card of a group is found by its name alone')
+assertEqual(picker.loadRows(['a', 'b'].map(name => `${previews}/groups/constructor/${name}.png`).join('\n')).length, 3, 'a group can have any name')
+assertEqual(shown('c64', '')[0], 'C64', 'typing finds a theme inside a group')
+assertEqual(grouped[picker.nextSelectedIndexForFilter(grouped, 4, '', '')].filePath, 'group:Vintage Machines', 'a theme in use inside a group selects the card of the group')
 
 updateCtx.awaitingDeleteRefresh = true
 updateCtx.deleteSelectionPath = '/p/alpha.png'
 updateCtx.themeRows = 'new-rows'
 updateCtx.updateThemeRows('after-delete-rows')
 assertEqual(updateCtx.awaitingDeleteRefresh, false, 'the post-delete refresh loading rows releases the apply guard')
+
+// The theme switcher's generic picker shows its own rows; a themeRows cached by
+// an earlier menu open can already equal the post-delete list.
+updateCtx.themeMode = false
+updateCtx.themeDeleteMode = true
+updateCtx.awaitingDeleteRefresh = true
+updateCtx.themeRows = '/p/alpha.png'
+updateCtx.imageRows = '/p/alpha.png\n/p/extra.png'
+updateCtx.loaded = null
+updateCtx.updateThemeRows('/p/alpha.png')
+assertDeepEqual(updateCtx.loaded, ['/p/alpha.png', false], 'a deletion in the generic picker reloads the rows it shows though they match the cached theme rows')
+assertEqual(updateCtx.awaitingDeleteRefresh, false, 'the generic picker\'s post-delete refresh releases the apply guard')
 
 const iconAnchor = picker.createScrubAnchor(3, 1, 720, 1440)
 assertEqual(iconAnchor.leftPitch, 96, 'small collection clamps left scrub pitch to maxPitch')
@@ -406,9 +465,9 @@ const coldOpenFns = [
 ].join('\n')
 const coldCtx = {
   requestSerial: 0, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done',
-  filterText: '', releasedDoneFiles: [],
+  filterText: '', group: '', releasedDoneFiles: [],
   themeRows: '', backgroundRows: '', themeOpenPending: false, backgroundOpenPending: false,
-  themeMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
+  themeMode: false, themeDeleteMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
   awaitingDeleteRefresh: false, openedThemes: 0,
   finishDoneFile(path) { coldCtx.releasedDoneFiles.push(path) },
   openThemeRows() { coldCtx.openedThemes += 1 },
@@ -428,7 +487,7 @@ coldCtx.updateThemeRows('/themes/a.png')
 assertEqual(coldCtx.openedThemes, 0, 'a superseded theme scan caches rows without opening over pending backgrounds')
 
 const bgLoadRoot = {
-  filterText: '', selectedImage: '', requestSerial: 1, backgroundMode: true,
+  filterText: '', group: '', selectedImage: '', requestSerial: 1, backgroundMode: true,
   initialBackgroundSelection: '',
   indexForSelectedImage(images) { return picker.indexForSelectedImage(images, this.selectedImage) },
   currentPath() { return this.imageArray[this.selectedIndex]?.filePath || '' },
@@ -438,4 +497,38 @@ const bgLoadCtx = { root: bgLoadRoot, ImagePickerModel: picker, Qt: { callLater(
 require('vm').runInNewContext(`${refreshHandler}; loadRows`, bgLoadCtx)
 bgLoadCtx.loadRows('/bg/first.png\n/bg/active.png', false)
 assertEqual(bgLoadRoot.initialBackgroundSelection, '/bg/first.png', 'cold background load records initial selection so a late current-background lookup can still jump')
+
+const cardAtFn = imagePickerQml.match(/function imageCardAt\(x, y\) \{[\s\S]*?\n  \}/)[0]
+const skew = 28
+const card = (imageIndex, relativeIndex, selected, visible, x, y, width, height, z) => ({
+  imageIndex, relativeIndex, selected, visible, x, y, width, height, z,
+  topLeft: skew, topRight: width, bottomRight: width - skew, bottomLeft: 0
+})
+const cardItems = [
+  card(0, -1, false, true, 429, 21.5, 108, 432, 49),
+  card(1, 0, true, true, 507, 0, 768, 475, 100),
+  card(2, 1, false, true, 1245, 21.5, 108, 432, 49),
+  card(3, 2, false, true, 1323, 21.5, 108, 432, 48),
+  card(4, 3, false, false, 1245, 21.5, 108, 432, 200)
+]
+const cardAtCtx = { imageCards: { count: cardItems.length, itemAt(i) { return cardItems[i] } } }
+require('vm').runInNewContext(cardAtFn, cardAtCtx)
+assertEqual(cardAtCtx.imageCardAt(1260, 200), cardItems[1], 'right-edge interior resolves to the selected preview')
+assertEqual(cardAtCtx.imageCardAt(1249, 420), cardItems[1], 'right-edge slanted overlap resolves to the selected preview by z-order')
+assertEqual(cardAtCtx.imageCardAt(1265, 420), cardItems[2], 'right neighbor outside the selected preview slant resolves to the neighbor')
+assertEqual(cardAtCtx.imageCardAt(1340, 200), cardItems[2], 'right neighbor overlap resolves to the nearer slice by z-order')
+assertEqual(cardAtCtx.imageCardAt(1340, 420), cardItems[3], 'second right neighbor outside the first slice slant resolves to the second slice')
+assertEqual(cardAtCtx.imageCardAt(524, 200), cardItems[1], 'left-edge slanted overlap resolves to the selected preview by z-order')
+assertEqual(cardAtCtx.imageCardAt(520, 200), cardItems[0], 'left neighbor outside the selected preview slant resolves to the neighbor')
+assertEqual(cardAtCtx.imageCardAt(450, 200), cardItems[0], 'visible left neighbor resolves to that slice')
+assertEqual(cardAtCtx.imageCardAt(1255, 460), null, 'empty space outside the selected preview slant returns null')
+assertEqual(cardAtCtx.imageCardAt(10, 200), null, 'empty space outside carousel slices returns null')
+const negSkewCard = {
+  imageIndex: 0, relativeIndex: 0, selected: true, visible: true, x: 100, y: 0, width: 200, height: 100, z: 100,
+  topLeft: 0, topRight: 172, bottomRight: 200, bottomLeft: 28
+}
+const negSkewCtx = { imageCards: { count: 1, itemAt() { return negSkewCard } } }
+require('vm').runInNewContext(cardAtFn, negSkewCtx)
+assertEqual(negSkewCtx.imageCardAt(120, 90), null, 'negative skew excludes empty bottom-left corner')
+assertEqual(negSkewCtx.imageCardAt(290, 90), negSkewCard, 'negative skew includes filled bottom-right corner')
 JS

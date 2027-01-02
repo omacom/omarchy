@@ -9,12 +9,16 @@
 #   /var/lib/omarchy/image/target
 #     format=1
 #     platform=x86|aarch64|aarch64-apple|aarch64-qualcomm|aarch64-n1x|aarch64-gb10
+#     profile=desktop|cloud   (optional; defaults to desktop)
 #
 # While it exists, omarchy-apply-hardware queues each hardware leaf in
 # /var/lib/omarchy/image/deferred-steps instead of running it, and arms
-# omarchy-provision-hardware.service. On the machine's first boot that service,
-# or the platform's own first boot, retires the manifest (to target.booted) and
-# runs the queue on the real hardware. Unknown manifest keys are ignored so the
+# omarchy-provision-hardware.service. Cloud images (profile=cloud) skip the
+# desktop/laptop hardware leaves and arm omarchy-provision-hardware.service with
+# an empty queue so first boot retires the manifest and creates the instance's
+# own pacman keyring. On the machine's first boot that service, or the
+# platform's own first boot, retires the manifest (to target.booted) and runs
+# the queue on the real hardware. Unknown manifest keys are ignored so the
 # format can grow.
 #
 # An image carries no pacman master key of its own, or every machine flashed
@@ -66,9 +70,10 @@ omarchy_image_manifest_present() {
   [[ -e $omarchy_image_manifest || -L $omarchy_image_manifest ]]
 }
 
-# Sets omarchy_image_platform, or fails without guessing whether this is a build.
+# Sets omarchy_image_platform and omarchy_image_profile, or fails without
+# guessing whether this is a build.
 omarchy_image_read_manifest() {
-  local line key value format="" platform=""
+  local line key value format="" platform="" profile="desktop"
 
   if [[ ! -d $omarchy_image_dir || ! -f $omarchy_image_manifest ]] || ! omarchy_image_trusted "$omarchy_image_dir" ||
     ! omarchy_image_trusted "$omarchy_image_manifest"; then
@@ -87,6 +92,7 @@ omarchy_image_read_manifest() {
     case $key in
       format) format=$value ;;
       platform) platform=$value ;;
+      profile) profile=$value ;;
     esac
   done <"$omarchy_image_manifest"
 
@@ -109,8 +115,29 @@ omarchy_image_read_manifest() {
       return 1
       ;;
   esac
+  case $profile in
+    desktop | cloud) ;;
+    *)
+      echo "Error: $omarchy_image_manifest names no known profile: ${profile:-none}" >&2
+      return 1
+      ;;
+  esac
 
   omarchy_image_platform=$platform
+  omarchy_image_profile=$profile
+}
+
+# True when this root is a cloud image build (manifest profile=cloud) or a
+# booted cloud instance (/etc/omarchy/profile contains "cloud"). A malformed
+# manifest aborts rather than falling back to desktop behaviour.
+omarchy_image_is_cloud() {
+  omarchy_image_init || return 1
+  if omarchy_image_manifest_present; then
+    omarchy_image_read_manifest || exit 1
+    [[ $omarchy_image_profile == "cloud" ]]
+  else
+    [[ -f $omarchy_image_root/etc/omarchy/profile && $(<"$omarchy_image_root/etc/omarchy/profile") == "cloud" ]]
+  fi
 }
 
 # Holds the image state still for the rest of the caller, so hardware setup and
@@ -137,23 +164,29 @@ omarchy_image_write_queue() {
 }
 
 # Queue every leaf install/hardware/all.sh would run, in its order, running
-# none of them, then arm the first-boot service. Rerunning rewrites the same queue.
+# none of them, then arm the first-boot service. Cloud images skip the desktop
+# and laptop hardware leaves and write an empty queue, still arming the
+# first-boot service to retire the manifest and generate the pacman keyring.
+# Rerunning rewrites the same queue.
 omarchy_image_defer_hardware() {
   local listing
   local -a steps=()
 
-  listing=$(
-    run_logged() {
-      [[ $1 == "$OMARCHY_INSTALL"/hardware/*.sh && $1 != *..* ]] || {
-        echo "Error: cannot defer a step outside the hardware setup: $1" >&2
-        exit 1
+  if [[ ${omarchy_image_profile:-desktop} != "cloud" ]]; then
+    listing=$(
+      run_logged() {
+        [[ $1 == "$OMARCHY_INSTALL"/hardware/*.sh && $1 != *..* ]] || {
+          echo "Error: cannot defer a step outside the hardware setup: $1" >&2
+          exit 1
+        }
+        printf 'install/%s\n' "${1#"$OMARCHY_INSTALL"/}"
       }
-      printf 'install/%s\n' "${1#"$OMARCHY_INSTALL"/}"
-    }
-    source "$OMARCHY_INSTALL/hardware/all.sh"
-  ) || return 1
+      source "$OMARCHY_INSTALL/hardware/all.sh"
+    ) || return 1
 
-  [[ -z $listing ]] || mapfile -t steps <<<"$listing"
+    [[ -z $listing ]] || mapfile -t steps <<<"$listing"
+  fi
+
   omarchy_image_write_queue "${steps[@]}" || return 1
 
   install -d -m 0755 "$omarchy_image_systemd_dir/multi-user.target.wants" &&
@@ -161,5 +194,5 @@ omarchy_image_defer_hardware() {
     ln -sfn "/etc/systemd/system/$omarchy_image_unit" "$omarchy_image_systemd_dir/multi-user.target.wants/$omarchy_image_unit" ||
     return 1
 
-  echo "Image build for $omarchy_image_platform: deferred ${#steps[@]} hardware steps to first boot"
+  echo "Image build for $omarchy_image_platform (${omarchy_image_profile:-desktop}): deferred ${#steps[@]} hardware steps to first boot"
 }

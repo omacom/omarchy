@@ -48,14 +48,14 @@ elif [[ $1 == "agy" ]]; then
     omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningKeepTheirs)"
   else
     echo "$name now uses $active."
-    omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")"
+    omarchy-notification-send -u low -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")"
   fi
   omarchy-agent-usage-update --limits-only "$1" >/dev/null 2>&1 &
 elif [[ $seated == "true" ]]; then
   # The login moved into the home every session runs in, so running sessions
   # pick it up on their next message.
   echo "$name sessions now use $active, running ones included."
-  omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.sessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningFollow)"
+  omarchy-notification-send -u low -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.sessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningFollow)"
   omarchy-agent-usage-update --limits-only "$1" >/dev/null 2>&1 &
 else
   echo "New $name sessions now use $active. Running sessions stay on $running."

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Thinking Machines</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v1h-14zM2 4h5v3h-5zM11 4h5v3h-5zM7 6h1v2h-1zM2 7h2v8h-2zM8 7h1v3h-1zM14 7h2v8h-2zM9 8h1v3h-1zM10 10h1v2h-1zM4 11h3v4h-3zM11 11h3v4h-3zM7 14h4v1h-4zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM2 15h14v1h-14z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M7 4h4v2h-4zM8 6h3v1h-3zM4 7h3v4h-3zM9 7h5v1h-5zM7 8h1v6h-1zM10 8h4v2h-4zM8 10h1v4h-1zM11 10h3v1h-3zM9 11h1v3h-1zM10 12h1v2h-1z"/>
+</svg>

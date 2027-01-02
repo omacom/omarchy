@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Amp</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v5h-24zM3 4h1v24h-1zM28 4h1v24h-1zM2 5h1v22h-1zM29 5h1v22h-1zM4 8h6v1h-6zM22 8h6v1h-6zM4 9h5v1h-5zM23 9h5v1h-5zM4 10h4v19h-4zM24 10h4v19h-4zM10 14h1v1h-1zM13 14h1v4h-1zM15 14h4v1h-4zM21 14h1v1h-1zM15 15h2v2h-2zM18 15h1v3h-1zM10 16h1v1h-1zM14 16h1v1h-1zM21 16h1v1h-1zM11 17h2v1h-2zM19 17h2v1h-2zM8 22h1v7h-1zM23 22h1v7h-1zM9 23h1v6h-1zM22 23h1v6h-1zM10 24h12v5h-12z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#ff0000" stroke="#ff0000" stroke-width=".06" d="M10 8h12v6h-12zM9 9h1v14h-1zM22 9h1v14h-1zM8 10h1v12h-1zM23 10h1v12h-1zM11 14h2v3h-2zM14 14h1v2h-1zM19 14h2v3h-2zM10 15h1v1h-1zM17 15h1v9h-1zM21 15h1v1h-1zM10 17h1v7h-1zM14 17h3v7h-3zM21 17h1v7h-1zM11 18h3v6h-3zM18 18h3v6h-3z"/>
+</svg>
