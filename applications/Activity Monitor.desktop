@@ -1,6 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Name=Activity Monitor
+Name[ru]=Монитор активности
 Comment=See what's using the CPU, memory, disk and network
 Exec=omarchy-launch-tui btop
 Icon=btop
