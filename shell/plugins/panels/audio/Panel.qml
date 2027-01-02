@@ -465,14 +465,8 @@ Panel {
   function outputIcon(volume) {
     // Match the old Waybar pulseaudio glyph set. The Material Design speaker
     // icons render visually smaller in JetBrainsMono Nerd Font.
-    if (!volumeSink || !volumeSink.audio || outputMuted) return ""
     var v = volume === undefined ? outputVolume : volume
-    var port = PulseAudio.portFor(volumeSink)
-    if (v > 0 && Model.isHeadphones(volumeSink, port)) return Model.headphonesGlyph(port)
-    if (v >= 0.67) return ""
-    if (v >= 0.34) return ""
-    if (v > 0) return ""
-    return ""
+    return Model.outputBarIcon(volumeSink, v, outputMuted, PulseAudio.portFor(volumeSink))
   }
 
   function inputIcon() {
@@ -693,8 +687,23 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  PwObjectTracker { objects: root.candidateSinks }
-  PwObjectTracker { objects: root.candidateSources }
+
+  // Default sink/source can appear after shell start (Bluetooth). Keep them
+  // in the tracker set even if they are briefly missing from nodes.values,
+  // otherwise .audio stays null and the bar paints the muted glyph.
+  readonly property var trackedSinkObjects: {
+    var list = candidateSinks.slice()
+    if (sink && list.indexOf(sink) < 0) list.push(sink)
+    return list
+  }
+  readonly property var trackedSourceObjects: {
+    var list = candidateSources.slice()
+    if (source && list.indexOf(source) < 0) list.push(source)
+    return list
+  }
+
+  PwObjectTracker { objects: root.trackedSinkObjects }
+  PwObjectTracker { objects: root.trackedSourceObjects }
   PwObjectTracker { objects: root.audioStreams }
 
   PwNodePeakMonitor {
