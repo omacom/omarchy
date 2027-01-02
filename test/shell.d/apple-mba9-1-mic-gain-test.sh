@@ -19,10 +19,17 @@ cat >"$bin_dir/omarchy-hw-match" <<'SH'
 #!/bin/bash
 [[ ${FAKE_DMI:-} =~ $1 ]]
 SH
-cat >"$bin_dir/omarchy-pkg-missing" <<SH
+cat >"$bin_dir/pacman" <<SH
 #!/bin/bash
-printf 'checked %s\n' "\$*" >>"$pkg_log"
-exit 1
+if [[ \$1 == "-Q" ]]; then
+  [[ -s "$pkg_log" ]]
+else
+  printf '%s\\n' "\$*" >>"$pkg_log"
+fi
+SH
+cat >"$bin_dir/sudo" <<'SH'
+#!/bin/bash
+exec "$@"
 SH
 chmod +x "$bin_dir"/*
 
@@ -53,9 +60,11 @@ FAKE_T2=1 FAKE_DMI="MacBookAir9,1" OMARCHY_MBA9_1_PIPEWIRE_DIR="$pw_dir" \
 conf="$pw_dir/90-apple-t2-mic-boost.conf"
 [[ -f $conf ]] || fail "MacBookAir9,1 did not write mic boost config"
 [[ $(stat -c %a "$conf") == "644" ]] || fail "mic boost config permissions must be 644" "$(stat -c %a "$conf")"
-grep -Fq 'http://lsp-plug.in/plugins/lv2/limiter_mono' "$conf" || fail "mic boost config missing LSP mono limiter"
-grep -Fq 'alsa.card_name      = "Apple T2 Audio"' "$conf" || fail "mic boost config missing Apple T2 Audio target"
-grep -Fq 'device.profile.name = "HiFi: Mic: source"' "$conf" || fail "mic boost config missing internal mic profile target"
+spa-json-dump "$conf" | jq -e '
+  .["context.modules"][0].args |
+  any(.["filter.graph"].nodes[]; .plugin == "http://lsp-plug.in/plugins/lv2/limiter_mono") and
+  (.["playback.props"]["filter.smart.target"] == {"alsa.card_name":"Apple T2 Audio", "device.profile.name":"HiFi: Mic: source"})
+' >/dev/null || fail "expected a limiter targeting only the built-in T2 microphone"
 grep -Fqx 'lsp-plugins-lv2' "$pkg_log" || fail "expected deferred lsp-plugins-lv2 install" "$(cat "$pkg_log")"
 pass "MacBookAir9,1 writes mic boost filter and defers lsp-plugins-lv2"
 
@@ -64,5 +73,5 @@ unset OMARCHY_PKG_QUEUE_FILE
 : >"$pkg_log"
 FAKE_T2=1 FAKE_DMI="MacBookAir9,1" OMARCHY_IMAGE_DEFERRED_HARDWARE=1 OMARCHY_MBA9_1_PIPEWIRE_DIR="$pw_dir" \
   bash "$ROOT/install/hardware/apple/fix-mba9-1-mic-gain.sh"
-grep -Fqx 'checked lsp-plugins-lv2' "$pkg_log" || fail "expected immediate lsp-plugins-lv2 install in deferred hardware mode" "$(cat "$pkg_log")"
+grep -Eq '^-S .* lsp-plugins-lv2$' "$pkg_log" || fail "expected immediate lsp-plugins-lv2 install in deferred hardware mode" "$(cat "$pkg_log")"
 pass "MacBookAir9,1 installs lsp-plugins-lv2 immediately in deferred hardware mode"
