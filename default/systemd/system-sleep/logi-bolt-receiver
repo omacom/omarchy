@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# A Logi Bolt receiver can end suspend seconds after it begins, with no key
+# pressed. Only its boot keyboard interface does it, so that one is released for
+# the sleep. Its USB wakeup stays on, so a key press still wakes the machine.
+# Upstream: https://ratatoskr.run/linux-usb/2026/08/17390423
+
+usb="${OMARCHY_USB_BUS_PATH:-/sys/bus/usb}"
+
+for device in "$usb"/devices/*; do
+  [[ -r $device/idVendor && -r $device/idProduct ]] || continue
+  [[ $(<"$device/idVendor") == "046d" && $(<"$device/idProduct") == "c548" ]] || continue
+
+  interface="${device##*/}:1.0"
+  marker="${OMARCHY_SLEEP_RUN_DIR:-/run}/omarchy-logi-bolt-$interface"
+  if [[ $1 == "pre" ]]; then
+    rm -f "$marker"
+    [[ -e $usb/drivers/usbhid/$interface ]] || continue
+    : >"$marker" || continue
+    echo "$interface" >"$usb/drivers/usbhid/unbind" || rm -f "$marker"
+  elif [[ $1 == "post" && -f $marker ]]; then
+    rm -f "$marker"
+    [[ -e $usb/drivers/usbhid/$interface ]] || echo "$interface" >"$usb/drivers/usbhid/bind"
+  fi
+done
+
+exit 0
