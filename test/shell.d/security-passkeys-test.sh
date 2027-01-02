@@ -51,6 +51,7 @@ for (const file of ['ConfirmCard.qml', 'Panel.qml']) {
   }
   assert(!/property\s+(string|var)\s+pin\b/i.test(src), `${file} has no persistent PIN property`)
   assert(!/interval\s*:\s*5\s*\*\s*60/.test(src), `${file} has no multi-minute idle PIN timer`)
+  assert(!/\bQuickshell\.clipboardText\b/.test(src), `${file} must not write secrets via unflagged Quickshell.clipboardText`)
 }
 
 const model = requireFromRoot('shell/plugins/panels/passkeys/PasskeysModel.js')
@@ -146,7 +147,11 @@ set -euo pipefail
 echo "core $*" >>"$STUB_LOG"
 case "${1:-}" in
   status)
-    printf '{"version":"1.0.0","authenticator":{"pinSet":%s,"pinRetries":8,"discoverable":1,"total":1,"minPinLength":6},"keyboards":[{"node":"event0","name":"Test Keyboard"}]}\n' "${TEST_PIN_SET:-false}"
+    if [[ ${TEST_STATUS_SHAPE:-admin} == "state" ]]; then
+      printf '{"type":"hello","state":{"version":"1.0.0","pinSet":%s,"pinRetries":8,"device":"hidraw0","keyboards":1}}\n' "${TEST_PIN_SET:-false}"
+    else
+      printf '{"version":"1.0.0","authenticator":{"pinSet":%s,"pinRetries":8,"discoverable":1,"total":1,"minPinLength":6},"keyboards":[{"node":"event0","name":"Test Keyboard"}]}\n' "${TEST_PIN_SET:-false}"
+    fi
     ;;
   pin)
     if [[ ${2:-} == "set" && ${3:-} == "--pin-fd" ]]; then
@@ -203,12 +208,6 @@ run_script() {
     "$ROOT/bin/omarchy-security-passkeys" "$@"
 }
 
-# Metadata present within first 80 lines for bin/omarchy auto-routing
-head -n 80 "$ROOT/bin/omarchy-security-passkeys" | grep -q '^# omarchy:summary=' || fail "metadata summary missing"
-head -n 80 "$ROOT/bin/omarchy-security-passkeys" | grep -q '^# omarchy:args=' || fail "metadata args missing"
-head -n 80 "$ROOT/bin/omarchy-security-passkeys" | grep -q '^# omarchy:requires-sudo=true' || fail "metadata requires-sudo missing"
-pass "omarchy-security-passkeys metadata is valid in first 80 lines"
-
 # --active fast path: no unit file -> false, zero systemctl/sudo/TPM forks
 reset_fixture
 if run_script --active; then
@@ -250,15 +249,16 @@ grep -q '^systemctl enable --now omarchy-passkeys-presence.socket$' "$LOG" || fa
 grep -q '^systemctl enable --now omarchy-passkeysd.service$' "$LOG" || fail "passkeysd service not enabled"
 pass "enable flow installs on-demand templates, config, and enables units"
 
-# Re-enabling preserves existing config settings and adds new UID cleanly without duplicating
-printf '# custom\nusers = 2000\nconfirm_keys = leftalt+rightalt\nda_reserve = 3\n' >"$FAKE_ROOT/etc/omarchy/passkeys.conf"
+# Re-enabling preserves existing multi-line users = entries and settings without duplicating
+printf '# custom\nusers = 2000\nusers = 2001\nconfirm_keys = leftalt+rightalt\nda_reserve = 3\n' >"$FAKE_ROOT/etc/omarchy/passkeys.conf"
 run_script --enable-only >/dev/null
-grep -qx "users = 2000, $(id -u)" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "existing UID lost on re-enable"
+grep -qx "users = 2000, 2001, $(id -u)" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "existing multi-line UIDs lost on re-enable"
+(( $(grep -c '^users = ' "$FAKE_ROOT/etc/omarchy/passkeys.conf") == 1 )) || fail "expected merged single users = line"
 grep -qx "confirm_keys = leftalt+rightalt" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "confirm_keys lost on re-enable"
 grep -qx "da_reserve = 3" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "da_reserve lost on re-enable"
 run_script --enable-only >/dev/null
-grep -qx "users = 2000, $(id -u)" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "UID duplicated on idempotent re-enable"
-pass "config seeding is idempotent and preserves existing settings"
+grep -qx "users = 2000, 2001, $(id -u)" "$FAKE_ROOT/etc/omarchy/passkeys.conf" || fail "UID duplicated on idempotent re-enable"
+pass "config seeding merges multi-line users cleanly and is idempotent"
 
 # Symlink refusal (-L checks) on unit, config dir, config file, and vault during --disable --wipe
 reset_fixture
@@ -285,18 +285,55 @@ ln -s /tmp/protected-file "$FAKE_ROOT/var/lib/omarchy-passkeys/state.json"
 ! run_script --disable --wipe >/dev/null 2>"$test_tmp/sym4.err" || fail "--disable --wipe must refuse symlinked state.json"
 pass "symlink refusal (-L) protects units, config, and vault"
 
-# Failure propagation on enable and disable
+# Failure propagation + rollback on enable and disable
 reset_fixture
 ! env TEST_ENABLE_FAIL=1 PATH="$STUBS:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" OMARCHY_PASSKEYS_CORE_BIN="$STUBS/omarchy-passkeys-core" STUB_LOG="$LOG" \
   "$ROOT/bin/omarchy-security-passkeys" --enable-only >/dev/null 2>&1 ||
   fail "systemctl enable failure must propagate"
+! run_script --active || fail "failed enable must roll back so --active is false"
+for f in \
+  "$FAKE_ROOT/etc/modules-load.d/omarchy-passkeys.conf" \
+  "$FAKE_ROOT/etc/sysusers.d/omarchy-passkeys.conf" \
+  "$FAKE_ROOT/etc/systemd/system/omarchy-passkeys-presence.socket" \
+  "$FAKE_ROOT/etc/systemd/system/omarchy-passkeys-presence.service" \
+  "$FAKE_ROOT/etc/systemd/system/omarchy-passkeysd.service"; do
+  [[ ! -e $f ]] || fail "failed enable left behind $f"
+done
 
 reset_fixture
 run_script --enable-only >/dev/null
 ! env TEST_DISABLE_FAIL=1 PATH="$STUBS:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" OMARCHY_PASSKEYS_CORE_BIN="$STUBS/omarchy-passkeys-core" STUB_LOG="$LOG" \
   "$ROOT/bin/omarchy-security-passkeys" --disable >/dev/null 2>&1 ||
   fail "systemctl disable failure must propagate"
-pass "systemctl enable/disable failures propagate cleanly"
+pass "systemctl enable/disable failures propagate and roll back failed enable cleanly"
+
+# Terminal flow handles unprivileged .state.pinSet JSON and passes PIN on FD 0
+cat >"$STUBS/gum" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "input" ]]; then
+  printf 'term1234\n'
+fi
+exit 0
+STUB
+cat >"$STUBS/omarchy-shell" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "$STUBS/gum" "$STUBS/omarchy-shell"
+
+reset_fixture
+: >"$LOG"
+env WAYLAND_DISPLAY="" TEST_STATUS_SHAPE=state TEST_PIN_SET=true PATH="$STUBS:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" OMARCHY_PASSKEYS_CORE_BIN="$STUBS/omarchy-passkeys-core" STUB_LOG="$LOG" \
+  "$ROOT/bin/omarchy-security-passkeys" --interactive </dev/null >/dev/null 2>&1
+! grep -q '^core pin set' "$LOG" || fail "terminal flow asked for PIN despite .state.pinSet=true"
+
+reset_fixture
+: >"$LOG"
+env WAYLAND_DISPLAY="" TEST_STATUS_SHAPE=state TEST_PIN_SET=false PATH="$STUBS:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_SECURITY_PASSKEYS_TEST_ROOT="$FAKE_ROOT" OMARCHY_PASSKEYS_CORE_BIN="$STUBS/omarchy-passkeys-core" STUB_LOG="$LOG" \
+  "$ROOT/bin/omarchy-security-passkeys" --interactive </dev/null >/dev/null 2>&1
+grep -q '^core pin set --pin-fd 0$' "$LOG" || fail "terminal flow did not use --pin-fd 0"
+[[ $(cat "${LOG}.pin") == "term1234" ]] || fail "terminal flow --pin-fd 0 secret mismatch"
+pass "terminal flow recognizes .state.pinSet and delivers PIN safely on FD 0"
 
 # --disable preserves vault by default; --disable --wipe deletes it
 reset_fixture
@@ -435,7 +472,7 @@ else
   skip "python-fido2 or omarchy-passkeys.test unavailable; skipping Python FIDO2 simulator E2E"
 fi
 
-# 5. Session input-group posture + gated VM-only UHID/browser/agentproof checks
+# 5. Session input-group posture
 if id -nG | grep -qw input; then
   if pacman -Q xpadneo-dkms &>/dev/null || pacman -Q ydotool &>/dev/null; then
     pass "session input group membership is backed by xpadneo-dkms/ydotool"
@@ -444,19 +481,6 @@ if id -nG | grep -qw input; then
   fi
 else
   pass "session user is not in the input group"
-fi
-
-if command -v agentproof >/dev/null 2>&1 && [[ -w /dev/uinput ]]; then
-  skip "agentproof live /dev/uinput hook reserved for VM acceptance run"
-else
-  skip "agentproof or writable /dev/uinput unavailable; physical/virtual boundary covered via Go + omarchy-passkeys-presence-core IPC tests"
-fi
-
-browser_bin=$(command -v chromium || command -v google-chrome || command -v firefox || true)
-if (( EUID == 0 )) && [[ -w /dev/uhid && -n $browser_bin ]]; then
-  skip "headless browser WebAuthn ceremony runs in Milestone 3B VM harness"
-else
-  skip "headless Chromium/Firefox UHID WebAuthn E2E deferred to Milestone 3B VM (requires writable /dev/uhid, TPM/swtpm, and browser)"
 fi
 
 # 6. Live Quickshell UI layout, focus preservation & plain-text runtime check

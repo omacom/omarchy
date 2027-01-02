@@ -12,7 +12,7 @@ Linux UHID (/dev/uhid, passed via systemd OpenFile=/dev/uhid:uhid)
   │
   ▼
 omarchy-passkeysd.service (omarchy-passkeys-core serve)
-  │  User=omarchy-passkeys, SupplementaryGroups=tss
+  │  User=omarchy-passkeys, OpenFile=/dev/tpmrm0:tpmrm + OpenFile=/dev/uhid:uhid
   │  InaccessiblePaths=-/dev/input, StateDirectory=omarchy-passkeys (0700)
   ├──► /dev/tpmrm0          TPM 2.0 SRK, P-256 ECDSA, HMAC, DA-protected sealed PIN secret
   ├──► /run/omarchy-passkeys/status.sock   (0666, read-only status/prompt stream)
@@ -45,7 +45,7 @@ Desktop UI (AuthServiceStore: shell/plugins/panels/passkeys/)
 Omarchy never adds the logged-in desktop user to the `input` group (`test/acceptance.d/security-test.sh` enforces this invariant). Splitting `/dev/input` monitoring out of `omarchy-passkeys-core` preserves two boundaries:
 
 - `omarchy-passkeys-presence-core` runs as dedicated system user `omarchy-passkeys-presence` with `SupplementaryGroups=input` and `DeviceAllow=char-input r`, while blocking access to `/dev/tpmrm0`, `/dev/uhid`, `/var/lib/omarchy-passkeys`, `/run/omarchy-passkeys`, and all networking (`PrivateNetwork=yes`, `IPAddressDeny=any`). `SO_PEERCRED` limits IPC clients to `uid == 0` and `omarchy-passkeys`.
-- `omarchy-passkeysd.service` runs as `omarchy-passkeys` with `SupplementaryGroups=tss`, `DeviceAllow=/dev/tpmrm0 rw` and `/dev/uhid rw` (via systemd `OpenFile=/dev/uhid:uhid`), `InaccessiblePaths=-/dev/input`, and zero access to `/dev/input`. Both services score `0.6 SAFE` under `systemd-analyze security`.
+- `omarchy-passkeysd.service` runs as `omarchy-passkeys` with `DeviceAllow=/dev/tpmrm0 rw` and `/dev/uhid rw` passed via systemd `OpenFile=/dev/tpmrm0:tpmrm` and `OpenFile=/dev/uhid:uhid` (avoiding any `tss` group or `tpm2-tss` udev dependency), `InaccessiblePaths=-/dev/input`, and zero access to `/dev/input`. `omarchy-passkeysd.service` scores `0.5 SAFE` and `omarchy-passkeys-presence.service` scores `0.6 SAFE` under `systemd-analyze security`.
 - Presence inspection resolves `/sys/class/input/event*/device` and rejects symlinks resolving under `/sys/devices/virtual` or outside `/sys/devices`, preventing `uinput`, `ydotool`, `wtype`, remote-desktop virtual keyboards, or `uhid` BLE keyboards from confirming passkey operations or canceling prompts remotely.
 
 ## Root threat model & key hierarchy
@@ -75,7 +75,7 @@ To protect boot unlock:
 
 ## Opt-in `tpm protect` tradeoffs
 
-`omarchy-passkeys tpm protect` sets an authorization secret on `TPM_RH_LOCKOUT` using a newly generated 32-character code (`tpm.AuthValue`) and requires the operator to verify its final 6 characters after displaying the full code before committing `TPM2_HierarchyChangeAuth`:
+`omarchy-passkeys-core tpm protect` sets an authorization secret on `TPM_RH_LOCKOUT` using a newly generated 32-character code (`tpm.AuthValue`) and requires the operator to verify its final 6 characters after displaying the full code before committing `TPM2_HierarchyChangeAuth`:
 
 - **Stays opt-in**: locking `TPM_RH_LOCKOUT` with a single-purpose secret prevents root from calling `TPM2_DictionaryAttackLockReset`, which is irreversible without knowing the code or clearing the entire TPM.
 - **Dual-boot safety**: if `TPMPT_Permanent.LockoutAuthSet` is already set (e.g., Windows BitLocker owns `TPM_RH_LOCKOUT`), `ProtectLockout` refuses cleanly (`ErrLockoutAuthSet`) rather than disturbing another OS's TPM hierarchy.

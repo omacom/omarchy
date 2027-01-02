@@ -262,6 +262,21 @@
       ]
     },
     {
+      "path": "docs/passkeys.md",
+      "description": "Opt-in TPM-backed CTAP 2.1 passkeys architecture, isolated /dev/input presence split, TPM DA headroom guard with LUKS, polkit broker, and on-demand unit install",
+      "scope": [
+        "cmd/omarchy-passkeys/**",
+        "cmd/omarchy-passkeys-presence/**",
+        "bin/omarchy-security-passkeys",
+        "default/systemd/system/omarchy-passkeys*",
+        "default/sysusers.d/omarchy-passkeys.conf",
+        "default/modules-load.d/omarchy-passkeys.conf",
+        "default/polkit/org.omarchy.security-passkeys.policy",
+        "shell/plugins/panels/passkeys/**",
+        "manual/49-security.md"
+      ]
+    },
+    {
       "path": "docs/regions.md",
       "description": "Regional default profiles (ISO 3166-1 alpha-2 and global), package mirrors, web apps, and starting themes",
       "scope": [
