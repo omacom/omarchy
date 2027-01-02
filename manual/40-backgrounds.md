@@ -2,6 +2,10 @@
 
 Every theme ships with its own set of backgrounds. Press `Super + Ctrl + W` to pick between the ones for your current theme. A theme with no backgrounds of its own gets one drawn from its colors: the Omarchy logo in the theme's accent color on its background color.
 
+Type to filter backgrounds by filename. Press `Escape` to clear the filter, then again to close the picker.
+
+Filename captions are off by default. To enable them, add `"imagePicker": { "wallpaperCaptions": true }` to the top level of `~/.config/omarchy/shell.json`. If the file doesn't exist, run `omarchy refresh config omarchy/shell.json` first. Reopen the picker to see the change.
+
 ## Adding your own
 
 Extra backgrounds are kept per theme, so one you add shows up only with the theme you added it to. To add one:
