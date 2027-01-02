@@ -81,8 +81,6 @@
   "Monitor scaling down": "Monitor scaling down",
   "Monitor scaling up": "Monitor scaling up",
   "Move active window out of group": "Move active window out of group",
-  "Move grouped window focus left": "Move grouped window focus left",
-  "Move grouped window focus right": "Move grouped window focus right",
   "Move window": "Move window",
   "Move window silently to workspace %1": "Move window silently to workspace %1",
   "Move window to Quake console": "Move window to Quake console",
