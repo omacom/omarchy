@@ -288,4 +288,32 @@ sleep 0.6
 [[ ! -s $reload_log ]] || fail "a healthy machine is left alone" "$(<"$reload_log")"
 pass "a healthy machine is never reloaded"
 
+watcher_reads() {
+  local reads
+
+  reads=$(awk '$1 == "syscr:" { print $2; exit }' "/proc/$watch_pid/io") ||
+    fail "read the watcher's syscall count"
+  [[ $reads =~ ^[0-9]+$ ]] || fail "read the watcher's syscall count" "$reads"
+  printf '%s\n' "$reads"
+}
+
+printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitors_file"
+rm -f "$recovered"
+chatter_events=2000
+reads_before=$(watcher_reads)
+for (( i = 0; i < chatter_events; i++ )); do
+  printf 'windowtitlev2>>12345,Terminal title update\n'
+done >&"$events_fd"
+# An X11 title can carry a NUL byte, which must not switch grep to binary mode.
+printf 'windowtitlev2>>12345,X11 title\0\n' >&"$events_fd"
+printf 'configreloaded>>\n' >&"$events_fd"
+
+# Recovery confirms the watcher processed the event after the burst. Leave
+# room for reload handling while catching even one read per unrelated event.
+await_reloads 1 || fail "monitor recovery still triggers after unrelated socket2 chatter"
+reads_after=$(watcher_reads)
+(( reads_after - reads_before < chatter_events )) ||
+  fail "unrelated socket2 events stay out of the watcher's read loop" "$(( reads_after - reads_before )) read syscalls for $chatter_events unrelated events"
+pass "unrelated socket2 events are filtered without dropping configreloaded"
+
 stop_watcher
