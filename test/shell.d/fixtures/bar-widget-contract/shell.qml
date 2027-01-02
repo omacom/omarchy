@@ -273,6 +273,28 @@ ShellRoot {
     if (typeof item.setting === "function") {
       root.assertEqual(item.setting("missing", "fallback"), "fallback", entry.id + " exposes setting fallback")
     }
+    if (entry.id === "omarchy.workspaces") {
+      var first = findDescendant(item, function(n) { return n.slot === 1 && "shown" in n })
+      root.assertTrue(!!first, "the first workspace has a button")
+      if (first) {
+        var original = first.text
+        var motion = Style.reduceMotionOverride
+        Style.reduceMotionOverride = true
+        var empty = findDescendant(item, function(n) { return n.slot === 5 && !n.shown && !n.occupied })
+        item.settings = { imageEmpty: "marks/empty.svg" }
+        root.assertTrue(!!empty && empty.opacity === 1, "empty pictures keep their own opacity")
+        item.settings = { image: "workspace.svg", imageEmpty: "marks/empty.svg", labels: ["一", " ", "long", 4, "🚀"] }
+        root.assertTrue(!!empty && empty.opacity === 0.5, "empty slots dim custom labels even when a theme supplies an empty picture")
+        Style.reduceMotionOverride = motion
+        root.assertTrue(first.labelVisible && !first.picture, "a label takes precedence over the theme picture")
+        root.assertEqual(first.text, "一", "a configured label replaces the usual workspace text")
+        root.assertEqual(first.active, first.shown, "the label follows the visible workspace")
+        root.assertEqual(item.labelForSlot(item.slotOf(15)), "🚀", "labels repeat on the next monitor")
+        for (var slot of [2, 3, 4, 6]) root.assertEqual(item.labelForSlot(slot), "", "invalid or absent label falls back")
+        item.settings = {}
+        root.assertEqual(first.text, original, "removing labels restores the original workspace text")
+      }
+    }
     if (entry.id === "omarchy.agents") {
       root.assertTrue(typeof item.iconCandidatesForProvider === "function", entry.id + " resolves provider marks by convention")
       var darkIcons = item.iconCandidatesForProvider({ providerId: "codex" }, Qt.color("#1a1b26")).join(" ")
