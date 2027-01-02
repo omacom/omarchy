@@ -466,7 +466,13 @@ func atomicSymlink(target, link string) error {
 
 // copyFile copies src to dst atomically via a sibling temporary file so failed
 // copies never leave truncated destinations or write through destination symlinks.
+// On Linux filesystems that support FICLONE (such as Btrfs/XFS), it clones the
+// file copy-on-write and falls back to io.Copy on any clone failure.
 func copyFile(src, dst string) error {
+	return copyFileWithClone(src, dst, cloneFile)
+}
+
+func copyFileWithClone(src, dst string, cloneFn func(dst, src *os.File) error) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -478,6 +484,23 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return atomicPublishFile(dst, info.Mode().Perm(), true, func(out *os.File) error {
+		if info.Size() == 0 {
+			return nil
+		}
+		if cloneFn != nil {
+			if err := cloneFn(out, in); err == nil {
+				return nil
+			}
+			if _, err := in.Seek(0, io.SeekStart); err != nil {
+				return err
+			}
+			if err := out.Truncate(0); err != nil {
+				return err
+			}
+			if _, err := out.Seek(0, io.SeekStart); err != nil {
+				return err
+			}
+		}
 		_, err := io.Copy(out, in)
 		return err
 	})
