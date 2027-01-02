@@ -77,6 +77,7 @@ func moveIn() error {
 		os.Setenv("HYPRLAND_INSTANCE_SIGNATURE", env.Instance)
 		os.Setenv("WAYLAND_DISPLAY", env.Display)
 		os.Setenv("DBUS_SESSION_BUS_ADDRESS", env.Bus)
+		os.Setenv("DCONF_PROFILE", settingsProfile()) // for what this process starts itself, as the desktop's apps have it
 	}
 	entered = &in
 	return nil
@@ -93,6 +94,10 @@ func desktopDir() (string, error) {
 
 func desktopConfig() string {
 	return filepath.Join(os.Getenv("OMARCHY_PATH"), "default/computer/desktop.lua")
+}
+
+func settingsProfile() string {
+	return filepath.Join(filepath.Dir(desktopConfig()), "desktop.dconf")
 }
 
 var hyprctl = func(instance string, args ...string) (string, error) {
@@ -213,7 +218,7 @@ func desktopCommand(dir string) ([]string, error) {
 	// throughout if it could not narrow that: the STOPPING=1 Hyprland sends on exit would stop the person's session.
 	command := []string{"env", "-u", "NOTIFY_SOCKET", "OMARCHY_AGENT_HOST=" + os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"),
 		"OMARCHY_AGENT_HOST_BUS=" + dbus.Session(), "OMARCHY_AGENT_COMPUTER=" + program,
-		"DCONF_PROFILE=" + filepath.Join(filepath.Dir(desktopConfig()), "desktop.dconf")}
+		"DCONF_PROFILE=" + settingsProfile()}
 	for _, name := range []string{"kb_layout", "kb_variant", "kb_model", "kb_options"} {
 		var option struct{ Str string }
 		hyprland("getoption input:"+name, &option) // without one it has the usual layout

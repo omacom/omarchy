@@ -383,6 +383,15 @@ func TestDesktopOfThisLogin(t *testing.T) {
 			t.Error(env, got)
 		}
 	}
+	// What a verb starts itself saves its settings where the desktop's apps do.
+	for _, name := range []string{"OMARCHY_AGENT_HOST_BUS", "WAYLAND_DISPLAY", "DCONF_PROFILE"} {
+		t.Setenv(name, "")
+	}
+	os.WriteFile(filepath.Join(dir, "env.json"), []byte(plain(desktopEnv{"nested", "wayland-2", "unix:path=/x"})), 0o600)
+	defer func() { entered = nil }()
+	if err := moveIn(); err != nil || !*entered || os.Getenv("DCONF_PROFILE") != "/omarchy/default/computer/desktop.dconf" {
+		t.Error(err, os.Getenv("DCONF_PROFILE"))
+	}
 }
 
 // One that does not come up is asked to exit, and only one that had no output to draw on is not tried again in that login.
@@ -477,8 +486,8 @@ func TestDesktopSavesSettingsOfItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := run(`gsettings get "$0" color-scheme; gsettings set "$0" cursor-size 30; gsettings reset "$0" enable-animations`, command[:i+1]...)
-	if seen != "'prefer-light'" {
+	seen := run(`gsettings get "$0" color-scheme; gsettings set "$0" cursor-size 30; gsettings get "$0" cursor-size; gsettings reset "$0" enable-animations`, command[:i+1]...)
+	if seen != "'prefer-light'\n30" {
 		t.Error("the desktop reads", seen)
 	}
 	if after, err := os.ReadFile(theirs); err != nil {
