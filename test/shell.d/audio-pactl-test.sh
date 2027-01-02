@@ -65,6 +65,10 @@ Sink Input #42
 OUT
     ;;
   "-f json list sinks")
+    if [[ -n ${PARKED_TUNING:-} ]]; then
+      echo '[{"index":2,"name":"omarchy_speaker_tuning","description":"Speakers","volume":{"left":{"value_percent":"100%"}}}]'
+      exit 0
+    fi
     cat <<'OUT'
 [
   {
@@ -85,10 +89,13 @@ OUT
 OUT
     ;;
   "get-default-sink")
-    echo "alsa_output.speakers"
+    echo "${DEFAULT_SINK:-alsa_output.speakers}"
     ;;
   "get-sink-volume "*)
     echo "${SINK_VOLUME:-Volume: front-left: 32768 /  50% / -18.06 dB}"
+    ;;
+  "get-sink-mute omarchy_speaker_tuning")
+    echo "Mute: yes"
     ;;
   "get-sink-mute "*)
     echo "Mute: no"
@@ -138,6 +145,41 @@ grep -qx 'C pactl get-sink-mute alsa_output.headphones' "$CALLS" ||
 grep -Fxq 'omarchy-osd -i volume-medium -m Studio\DAC Headphones' "$CALLS" ||
   fail 'audio-output-switch preserves backslashes in sink descriptions' "$(calls)"
 pass 'audio-output-switch reads pactl outputs in the C locale'
+
+: >"$CALLS"
+if DEFAULT_SINK=omarchy_speaker_tuning omarchy-audio-output-volume lower 2>"$work/err"; then
+  fail 'volume keys stop at a parked tuning' "$(calls)"
+fi
+if grep -q 'pactl set-sink-' "$CALLS"; then
+  fail 'volume keys leave a parked tuning untouched' "$(calls)"
+fi
+pass 'volume keys leave a parked tuning untouched'
+
+# A directly selected Bluetooth output resolves to itself, so the keys write
+# its volume and mute instead of dead-ending on an unresolved sink.
+: >"$CALLS"
+DEFAULT_SINK=bluez_output.00_11_22_33_44_55.1 \
+  SINK_VOLUME='Volume: front-left: 32768 /  50% / -18.06 dB' \
+  omarchy-audio-output-volume lower
+grep -q 'pactl set-sink-volume bluez_output.00_11_22_33_44_55.1 29491$' "$CALLS" ||
+  fail 'volume keys adjust a directly selected Bluetooth output' "$(calls)"
+grep -q 'pactl set-sink-mute bluez_output.00_11_22_33_44_55.1 0$' "$CALLS" ||
+  fail 'volume keys unmute a directly selected Bluetooth output' "$(calls)"
+pass 'volume keys adjust a directly selected Bluetooth output'
+
+: >"$CALLS"
+mkdir -p "$work/bt-runtime"
+DEFAULT_SINK=bluez_output.00_11_22_33_44_55.1 XDG_RUNTIME_DIR="$work/bt-runtime" \
+  omarchy-audio-output-volume mute-toggle
+grep -q 'pactl set-sink-mute bluez_output.00_11_22_33_44_55.1 toggle$' "$CALLS" ||
+  fail 'mute key toggles a directly selected Bluetooth output' "$(calls)"
+pass 'mute key toggles a directly selected Bluetooth output'
+
+: >"$CALLS"
+PARKED_TUNING=1 omarchy-audio-output-switch
+grep -Fxq 'omarchy-osd -i volume-muted -m Speakers' "$CALLS" ||
+  fail 'output switcher shows a parked tuning as muted' "$(calls)"
+pass 'output switcher shows a parked tuning as muted'
 
 : >"$CALLS"
 LC_ALL=en_US.UTF-8 omarchy-audio-output-volume +5 2>/dev/null || true

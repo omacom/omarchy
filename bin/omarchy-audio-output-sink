@@ -86,12 +86,11 @@ if [[ $sink == "easyeffects_sink" ]]; then
     fi
   fi
 
-  if [[ -n $linked ]]; then
-    printf '%s\n' "$linked"
-    exit 0
-  fi
+  printf '%s\n' "${linked:-$sink}"
+elif [[ -z $downstream && $sink != effect_input.* && $sink != "omarchy_speaker_tuning" ]]; then
+  # Direct outputs without a playback stream still carry their own volume.
+  printf '%s\n' "$sink"
+elif [[ $sink == sgv2.voicing.* && $downstream == "4294967295" ]]; then
+  # Speakerguard feeds internal speakers that pactl reports as PA_INVALID_INDEX.
+  printf '%s\n' "$sink"
 fi
-
-# Nothing resolvable downstream -- the DSP sink may simply be idle and unlinked.
-# Fall back to the sink itself so callers still have something to act on.
-printf '%s\n' "$sink"
