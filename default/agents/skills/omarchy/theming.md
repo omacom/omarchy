@@ -10,6 +10,7 @@ omarchy theme list              # Show available themes
 omarchy theme current           # Show current theme
 omarchy theme set <name>        # Apply theme ("Tokyo Night" and "tokyo-night" both work)
 omarchy theme bg next           # Cycle background
+omarchy theme bg prev           # Cycle background backwards
 omarchy theme bg set <path>     # Use any image or video as the background
 omarchy theme bg intro <enable|disable>  # Background intros
 omarchy theme install <url>     # Install from git repo
