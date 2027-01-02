@@ -757,6 +757,87 @@ fi
 assert_bash_equal "$(jq -r '."a.one"' "$fix/default/i18n/da/shell.json")" "En opdateret" "valid edit patch updates existing translation"
 [[ -f $fix/manual/da/02-new.md && ! -e $fix/manual/da/01-hello.md ]] || fail "valid create and delete hunks apply cleanly"
 
+# Retranslating a changed chapter must offer the current translation as
+# reference. A chapter with no translation yet must keep the old prompt.
+re=$work/retranslate
+mkdir -p "$re/default/i18n/en" "$re/default/i18n/da" "$re/manual/da"
+cat >"$re/default/i18n/locales.json" <<'FIXJSON'
+{
+  "en": {"name": "English", "englishName": "English", "formatLocale": "en-US", "locale": "en_US.UTF-8"},
+  "da": {"name": "Dansk", "englishName": "Danish", "formatLocale": "da-DK", "locale": "da_DK.UTF-8"}
+}
+FIXJSON
+printf '{}\n' >"$re/default/i18n/en/shell.json"
+printf '{}\n' >"$re/default/i18n/en/cli.json"
+printf '{}\n' >"$re/default/i18n/en/keybindings.json"
+printf '{}\n' >"$re/default/i18n/en/menu.json"
+printf '{}\n' >"$re/default/i18n/da/shell.json"
+printf '{}\n' >"$re/default/i18n/da/cli.json"
+printf '{}\n' >"$re/default/i18n/da/keybindings.json"
+printf '{}\n' >"$re/default/i18n/da/menu.json"
+printf '# Hello\n\nWorld.\n' >"$re/manual/01-hello.md"
+printf '# Hej\n\nBEVARET-ORD.\n' >"$re/manual/da/01-hello.md"
+python3 "$ROOT/scripts/i18n-sync.py" --root "$re" manifest >/dev/null
+printf '# Hello\n\nWorld changed.\n' >"$re/manual/01-hello.md"
+printf '# New\n\nFresh chapter.\n' >"$re/manual/02-new.md"
+python3 - "$ROOT/scripts/i18n-sync.py" "$re" "$work/retranslate-prompts.json" <<'PY'
+import importlib.util, json, sys
+from pathlib import Path
+
+script, root, out = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+spec = importlib.util.spec_from_file_location("i18n_sync", script)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+prompts = []
+
+def fake_muse(prompt, model):
+    prompts.append(prompt)
+    start = prompt.rfind("<chapter>")
+    end = prompt.rfind("</chapter>")
+    source = json.loads(prompt[start + len("<chapter>"):end])["markdown"]
+    return {"markdown": source}
+
+mod.muse_json = fake_muse
+args = type("Args", (), {"root": str(root), "locale": "da", "concurrency": 1, "model": "test", "done_file": None})()
+status = mod.cmd_translate(args)
+if status:
+    raise SystemExit(f"translate failed with status {status}")
+out.write_text(json.dumps(prompts), encoding="utf-8")
+PY
+python3 - "$ROOT/scripts/i18n-sync.py" "$work/retranslate-prompts.json" <<'PY'
+import importlib.util, json, sys
+
+script, prompts_path = sys.argv[1], sys.argv[2]
+spec = importlib.util.spec_from_file_location("i18n_sync", script)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+prompts = json.loads(open(prompts_path, encoding="utf-8").read())
+changed = [p for p in prompts if "World changed." in p]
+fresh = [p for p in prompts if "Fresh chapter." in p]
+if len(changed) != 1 or len(fresh) != 1:
+    raise SystemExit(f"expected one prompt per chapter, got {len(prompts)}")
+if "BEVARET-ORD." not in changed[0] or "<reference>" not in changed[0]:
+    raise SystemExit("changed chapter prompt is missing the current translation")
+source = "# New\n\nFresh chapter.\n"
+note = mod.REGIONAL_NOTES.get("da", "")
+expected = f"""Translate this complete Omarchy manual chapter from English into Danish (da).{(" " + note) if note else ""}
+Return ONLY a JSON object with exactly one string field: "markdown".
+Translate everything; never summarize. Keep the author's direct, opinionated voice.
+Preserve Markdown structure and heading levels, link URLs (translate link text only), relative .md links, image references, code blocks and inline code verbatim. Full lines, no hard wrapping.
+{mod.BRIEF}
+<chapter>
+{json.dumps({"markdown": source}, ensure_ascii=False)}
+</chapter>
+"""
+if fresh[0] != expected:
+    raise SystemExit("new chapter prompt differs from the prompt used before a translation exists")
+if "BEVARET-ORD." in fresh[0]:
+    raise SystemExit("new chapter prompt includes another chapter's translation")
+PY
+pass "a changed manual chapter is retranslated with its current translation as reference"
+pass "a new manual chapter keeps the prompt used when no translation exists"
+
 # Every registry locale must be one glibc can actually generate.
 if [[ -f /usr/share/i18n/SUPPORTED ]]; then
   unsupported=""
