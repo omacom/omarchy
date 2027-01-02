@@ -1300,7 +1300,7 @@ ShellRoot {
   Connections {
     target: shell.pluginRegistry
     function onPluginsChanged() {
-      shell.syncPluginApis()
+      Qt.callLater(shell.syncPluginApis)
       if (shell.pluginReloading) return
       shell._syncServices()
       if (!shell.startupDeferring) shell.syncPanelEntries()
@@ -1310,7 +1310,7 @@ ShellRoot {
 
   Connections {
     target: shell.barWidgetRegistry
-    function onChanged() { shell.syncPluginApis() }
+    function onChanged() { Qt.callLater(shell.syncPluginApis) }
   }
 
   Connections {
