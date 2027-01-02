@@ -31,7 +31,7 @@ A theme installed from a git repo is held to a much shorter list; see [What an i
 
 1. Copy the first-party theme from `themes/<name>/`.
 2. Overlay `~/.config/omarchy/themes/<name>/`, in full when the user wrote it and filtered when it came from a git repo, naming anything it dropped on stderr.
-3. With a `theme.toml`, let `omarchy-theme-unpack` write `colors.toml` and the rest from it. When only the first-party theme has one, this comes before step 2, so files of the user's own, such as a `colors.toml`, win over it. Otherwise, if needed, generate `colors.toml` from `alacritty.toml`.
+3. With a `theme.toml`, let `omarchy-theme-unpack` write `colors.toml` and the rest from it. When only the first-party theme has one, this comes before step 2, so files of the user's own, such as a `colors.toml`, win over it. Otherwise, if needed, generate `colors.toml` from `alacritty.toml`. Switching to a theme that has neither is refused here, before anything is swapped in; refreshing the current one is not.
 4. Run `omarchy-theme-set-templates` to render templates into the staging
    theme.
 5. Move the staging theme into `~/.local/state/omarchy/current/theme`, write

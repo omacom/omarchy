@@ -187,6 +187,19 @@ func cmdSet(args []string, cio cmdIO) error {
 		}
 	}
 
+	// Every generated file comes from colors.toml. Without one, or an alacritty.toml
+	// it was to come from, leave the applied theme alone. A refresh still goes through.
+	if themeName != previousTheme && !isRegularFile(filepath.Join(nextTheme, "colors.toml")) {
+		alacritty := filepath.Join(nextTheme, "alacritty.toml")
+		if fromRepo && !isSymlink(filepath.Join(userDir, "alacritty.toml")) {
+			alacritty = filepath.Join(userDir, "alacritty.toml") // read there, never staged
+		}
+		if !isRegularFile(alacritty) {
+			fmt.Fprintf(cio.stderr, "Theme '%s' has no colors.toml, or alacritty.toml to make one from, so it was not applied.\n", themeName)
+			return exitError(1)
+		}
+	}
+
 	// Generate a background from the theme's colors if none exists.
 	if len(listBackgrounds(themeName, nextTheme)) == 0 {
 		_ = exec.Command("omarchy-theme-bg-generate", nextTheme).Run()
