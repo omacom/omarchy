@@ -37,10 +37,10 @@ function keyboard.vconsole()
 end
 
 -- Choices whose console keymap is plain US but whose desktop layout is not:
--- Korean keeps US letters, and Lao is non-Latin, so US still leads. Korean
--- installs take kr104, which adds Right Alt and Right Ctrl as 한/영 and 한자;
--- plain kr is what earlier installs saved.
-local desktop_overrides = { kr = true, ["kr:kr104"] = true, la = true }
+-- Korean keeps US letters, and Bengali and Lao are non-Latin, so US still
+-- leads. Korean installs take kr104, which adds Right Alt and Right Ctrl as
+-- 한/영 and 한자; plain kr is what earlier installs saved.
+local desktop_overrides = { bd = true, ["bd:basic"] = true, ["bd:probhat"] = true, kr = true, ["kr:kr104"] = true, la = true }
 
 function keyboard.installed()
   local values = keyboard.vconsole()
@@ -119,7 +119,7 @@ function keyboard.altgr()
     local key = entry[1] .. "\0" .. entry[2]
     if not seen[key] and not (entry[1] == "us" and entry[2] == "") and entry[1]:match("^[%w_]+$") and entry[2]:match("^[%w_-]*$") then
       seen[key] = true
-      table.insert(commands, "xkbcli compile-keymap --layout " .. entry[1] .. " --variant '" .. entry[2] .. "' </dev/null 2>/dev/null")
+      table.insert(commands, "timeout 2 xkbcli compile-keymap --layout " .. entry[1] .. " --variant '" .. entry[2] .. "' </dev/null 2>/dev/null")
     end
   end
   if #commands == 0 then

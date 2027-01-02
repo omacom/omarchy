@@ -279,5 +279,15 @@ class InputMethodTest(unittest.TestCase):
       command("cn")
 
 
+  def test_bengali_preferences_keep_us_fcitx_keyboard(self):
+    for layout, expected in (("bd", ("bd", "")), ("bd:basic", ("bd", "basic")), ("bd:probhat", ("bd", "probhat"))):
+      with self.subTest(layout=layout):
+        self.vconsole.write_text("XKBLAYOUT=us\n")
+        self.preference.write_text(f"INPUT_METHOD=none\nXKB_LAYOUT={layout}\n")
+        with patch.object(setup, "is_non_latin", wraps=setup.is_non_latin) as non_latin:
+          self.assertEqual(setup.selection(), ("none", "us"))
+        non_latin.assert_called_once_with(*expected)
+
+
 if __name__ == "__main__":
   unittest.main()

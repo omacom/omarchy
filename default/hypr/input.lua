@@ -77,6 +77,29 @@ if not kb_options:find("grp:alts_toggle", 1, true) then
   end
 end
 
+-- Stock XKB defaults bd to the BCC National (basic) layout; Bengali typists
+-- expect the Probhat phonetic variant unless another variant is explicit.
+do
+  local layouts, variants = {}, {}
+  for layout in (kb_layout .. ","):gmatch("([^,]*),") do
+    layouts[#layouts + 1] = layout
+  end
+  for variant in (kb_variant .. ","):gmatch("([^,]*),") do
+    variants[#variants + 1] = variant
+  end
+  local updated = false
+  for i, layout in ipairs(layouts) do
+    variants[i] = variants[i] or ""
+    if layout:match("^%s*(.-)%s*$") == "bd" and variants[i]:match("^%s*(.-)%s*$") == "" then
+      variants[i] = "probhat"
+      updated = true
+    end
+  end
+  if updated then
+    kb_variant = table.concat(variants, ",")
+  end
+end
+
 hl.config({
   input = {
     kb_layout = kb_layout,

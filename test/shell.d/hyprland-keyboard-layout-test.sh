@@ -141,6 +141,18 @@ XKBVARIANT=,,nodeadkeys
 assert_input "a us variant that can't type latin still gets a plain us in front" "[us,ru,us] [,,rus] [$toggle_options]" 'XKBLAYOUT=ru,us
 XKBVARIANT=,rus
 '
+assert_input "bare bd defaults to the probhat variant behind us" "[us,bd] [,probhat] [$toggle_options]" 'XKBLAYOUT=bd
+'
+assert_input "us,bd without a variant defaults bd to probhat" "[us,bd] [,probhat] [$toggle_options]" 'XKBLAYOUT=us,bd
+'
+assert_input "spaced us, bd without a variant defaults bd to probhat" "[us, bd] [,probhat] [$base_options]" 'XKBLAYOUT="us, bd"
+'
+assert_input "explicit bd variant is preserved" "[us,bd] [,basic] [$toggle_options]" 'XKBLAYOUT=us,bd
+XKBVARIANT=,basic
+'
+TEST_INPUT_PREFERENCE=$'INPUT_METHOD=none\nXKB_LAYOUT=bd:probhat\n' assert_input "Bengali Probhat selection gets probhat behind US on the desktop" "[us,bd] [,probhat] [$toggle_options]" $'XKBLAYOUT=us\n'
+TEST_INPUT_PREFERENCE=$'INPUT_METHOD=none\nXKB_LAYOUT=bd:basic\n' assert_input "Bengali basic selection keeps basic behind US on the desktop" "[us,bd] [,basic] [$toggle_options]" $'XKBLAYOUT=us\n'
+TEST_INPUT_PREFERENCE=$'INPUT_METHOD=none\nXKB_LAYOUT=bd\n' assert_input "plain bd selection defaults to probhat behind US on the desktop" "[us,bd] [,probhat] [$toggle_options]" $'XKBLAYOUT=us\n'
 
 caps=$(xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layout us,ru --options omarchy:shift_caps_compose | grep -A5 'key <CAPS>')
 [[ $caps == *"Caps_Lock,"*"Multi_key ]"* && $caps == *"LockMods(modifiers=Lock),"*"NoAction() ]"* ]] ||
@@ -209,6 +221,7 @@ io.popen = function(cmd)
 end
 local keyboard = require("default.hypr.keyboard")
 assert(keyboard.altgr(), "AltGr layout is detected")
+assert(seen_cmd:find("timeout 2 xkbcli compile%-keymap"), "xkbcli invocation is bounded by timeout")
 local _, count = seen_cmd:gsub("xkbcli compile%-keymap", "")
 print(count)
 LUA
