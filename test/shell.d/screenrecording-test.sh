@@ -95,6 +95,11 @@ export OMARCHY_TEST_MENU_ARGS="$tmp_dir/menu-args"
 export OMARCHY_TEST_RECORDER_ARGS="$tmp_dir/recorder-args"
 export OMARCHY_TEST_NOTIFICATION_ARGS="$tmp_dir/notification-args"
 
+# The recording settings are caller-owned; a machine that has them set must not
+# change what this suite asserts about its own defaults.
+unset OMARCHY_SCREENRECORD_ENCODER OMARCHY_SCREENRECORD_CODEC OMARCHY_SCREENRECORD_FALLBACK_CPU \
+  OMARCHY_SCREENRECORD_USE_PORTAL
+
 mapfile -t capture_devices < <(omarchy-capture-webcam-list)
 expected_capture_devices=(
   "/dev/video42  Built-in Webcam: Integrated Camera"
@@ -583,6 +588,20 @@ recorder_args_for_target() {
   cat "$run/args" 2>/dev/null || true
 }
 
+# The encoder, codec, and CPU-fallback toggles pass through to gpu-screen-recorder.
+# A Navi GPU is used so the default (auto) keeps hardware encoding.
+recorder_args_for_navi_with() {
+  local run="$tmp_dir/navi-$1"
+  shift
+  mkdir -p "$run/pci/0000:01:00.0" "$run/recordings"
+  echo 0x1002 >"$run/pci/0000:01:00.0/vendor"
+  echo 0x73df >"$run/pci/0000:01:00.0/device"
+  env "$@" XDG_RUNTIME_DIR="$run" OMARCHY_PCI_DEVICES_PATH="$run/pci" OMARCHY_TEST_GSR_ARGS="$run/args" \
+    OMARCHY_SCREENRECORD_DIR="$run/recordings" "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1
+  pkill -f "$stub_bin/gpu-screen-recorder" 2>/dev/null || true
+  cat "$run/args" 2>/dev/null || true
+}
+
 large_region_args=$(recorder_args_for_target large-5k "2000,100 2560x1408")
 [[ $large_region_args == *$'\n-s\n3840x2160\n'* ]] ||
   fail "a region exceeding 4K physical pixels on a scaled monitor is capped to 3840x2160" "$large_region_args"
@@ -603,6 +622,40 @@ unfocused_monitor_args=$(recorder_args_for_target monitor-6k "monitor:DP-2")
 [[ $unfocused_monitor_args == *$'\n-s\n3840x2160\n'* ]] ||
   fail "selecting an unfocused 6K monitor caps to 3840x2160" "$unfocused_monitor_args"
 pass "regions and monitors above 4K are capped to stay on hardware H.264"
+
+gpu_args=$(recorder_args_for_navi_with gpu OMARCHY_SCREENRECORD_ENCODER=gpu)
+[[ $gpu_args == *$'\n-encoder\ngpu\n'* ]] || fail "OMARCHY_SCREENRECORD_ENCODER=gpu forces the GPU encoder" "$gpu_args"
+cpu_args=$(recorder_args_for_navi_with cpu OMARCHY_SCREENRECORD_ENCODER=cpu)
+[[ $cpu_args == *$'\n-encoder\ncpu\n'* ]] || fail "OMARCHY_SCREENRECORD_ENCODER=cpu forces the CPU encoder" "$cpu_args"
+hevc_args=$(recorder_args_for_navi_with hevc OMARCHY_SCREENRECORD_CODEC=hevc)
+[[ $hevc_args == *$'\n-k\nhevc\n'* ]] || fail "OMARCHY_SCREENRECORD_CODEC=hevc selects the codec" "$hevc_args"
+nofallback_args=$(recorder_args_for_navi_with nocpu OMARCHY_SCREENRECORD_FALLBACK_CPU=no)
+[[ $nofallback_args == *$'\n-fallback-cpu-encoding\nno\n'* ]] || fail "OMARCHY_SCREENRECORD_FALLBACK_CPU=no disables the CPU fallback" "$nofallback_args"
+default_args=$(recorder_args_for_navi_with def)
+[[ -n $default_args && $default_args != *-encoder* && $default_args == *$'\n-k\nauto\n'* && $default_args == *$'\n-fallback-cpu-encoding\nyes\n'* ]] \
+  || fail "the defaults keep hardware encoding, auto codec, and CPU fallback" "$default_args"
+pass "encoder, codec, and CPU-fallback toggles"
+
+bad_run="$tmp_dir/bad"
+mkdir -p "$bad_run/recordings"
+if env OMARCHY_SCREENRECORD_ENCODER=garbage XDG_RUNTIME_DIR="$bad_run" OMARCHY_SCREENRECORD_DIR="$bad_run/recordings" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>"$bad_run/err"; then
+  fail "an invalid OMARCHY_SCREENRECORD_ENCODER value is rejected"
+fi
+[[ $(<"$bad_run/err") == *"Invalid encoder"* ]] ||
+  fail "an invalid encoder value is rejected for the encoder reason" "$(<"$bad_run/err")"
+pass "an invalid OMARCHY_SCREENRECORD_ENCODER value is rejected"
+
+# mp4 has no vp8 tag, so vp8 is not an accepted codec.
+bad_codec_run="$tmp_dir/bad-codec"
+mkdir -p "$bad_codec_run/recordings"
+if env OMARCHY_SCREENRECORD_CODEC=vp8 XDG_RUNTIME_DIR="$bad_codec_run" OMARCHY_SCREENRECORD_DIR="$bad_codec_run/recordings" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>"$bad_codec_run/err"; then
+  fail "OMARCHY_SCREENRECORD_CODEC=vp8 is rejected"
+fi
+[[ $(<"$bad_codec_run/err") == *"Invalid codec"* ]] ||
+  fail "vp8 is rejected for the codec reason" "$(<"$bad_codec_run/err")"
+pass "OMARCHY_SCREENRECORD_CODEC=vp8 is rejected"
 
 # gpu-screen-recorder aborts before recording on a GPU it does not know, such
 # as Apple Silicon's. wf-recorder takes over when it is installed, on the same
@@ -672,17 +725,96 @@ check_wf_size portrait "5000,10 270x480" 481x641 640x360
 check_wf_size smaller monitor:DP-2 1920x1080 960x540
 pass "wf-recorder honors the resolution limit before rotation without upscaling"
 
+# The GPU encoder forced off, or the CPU fallback refused, keeps wf-recorder
+# out too, so a GPU-only recording fails instead of silently encoding on CPU.
+for skip_case in "OMARCHY_SCREENRECORD_FALLBACK_CPU=no" "OMARCHY_SCREENRECORD_ENCODER=gpu"; do
+  skip_run="$tmp_dir/skip-wf-${skip_case##*=}"
+  mkdir -p "$skip_run/runtime" "$skip_run/recordings"
+  skip_status=0
+  env "$skip_case" XDG_RUNTIME_DIR="$skip_run/runtime" OMARCHY_TEST_WF_ARGS="$skip_run/args" \
+    OMARCHY_TEST_WF_PID="$skip_run/pid" OMARCHY_SCREENRECORD_DIR="$skip_run/recordings" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || skip_status=$?
+  (( skip_status != 0 )) || fail "$skip_case fails when it keeps wf-recorder out"
+  [[ ! -s $skip_run/args ]] || fail "$skip_case keeps wf-recorder out" "$(<"$skip_run/args")"
+  [[ ! -e $skip_run/runtime/omarchy-screenrecord-pid && ! -e $skip_run/runtime/omarchy-screenrecord-filename ]] ||
+    fail "$skip_case leaves no recording state" "$(ls -a "$skip_run/runtime")"
+done
+cpu_wf_run="$tmp_dir/cpu-wf"
+mkdir -p "$cpu_wf_run/runtime" "$cpu_wf_run/recordings"
+env OMARCHY_SCREENRECORD_ENCODER=cpu XDG_RUNTIME_DIR="$cpu_wf_run/runtime" OMARCHY_TEST_WF_ARGS="$cpu_wf_run/args" \
+  OMARCHY_TEST_WF_PID="$cpu_wf_run/pid" OMARCHY_SCREENRECORD_DIR="$cpu_wf_run/recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1
+pkill -f "$stub_bin/wf-recorder" 2>/dev/null || true
+[[ -s $cpu_wf_run/args ]] || fail "OMARCHY_SCREENRECORD_ENCODER=cpu still falls back to wf-recorder"
+pass "the CPU fallback refusal and a forced GPU encoder both skip wf-recorder"
+
 # Without wf-recorder, a recorder that cannot start leaves nothing behind.
 rm "$stub_bin/wf-recorder"
 none_runtime="$tmp_dir/none-runtime"
 none_recordings="$tmp_dir/none-recordings"
 mkdir -p "$none_runtime" "$none_recordings"
 echo 424242 >"$none_runtime/omarchy-screenrecord-pid"
+none_status=0
 XDG_RUNTIME_DIR="$none_runtime" OMARCHY_SCREENRECORD_DIR="$none_recordings" \
-  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || true
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || none_status=$?
+(( none_status != 0 )) || fail "a recorder that cannot start reports the failure"
 [[ ! -e $none_runtime/omarchy-screenrecord-pid && ! -e $none_runtime/omarchy-screenrecord-filename ]] ||
   fail "a recorder that cannot start records no state, and clears a stale pid" "$(ls -a "$none_runtime")"
 pass "a recorder that cannot start records no state, and clears a stale pid"
+
+# A picker dismissed without a selection is a cancel, not a failure.
+dismiss_run="$tmp_dir/dismiss"
+mkdir -p "$dismiss_run/runtime" "$dismiss_run/recordings"
+cat >"$stub_bin/omarchy-capture-region" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$stub_bin/omarchy-capture-region"
+dismiss_status=0
+XDG_RUNTIME_DIR="$dismiss_run/runtime" OMARCHY_SCREENRECORD_DIR="$dismiss_run/recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 || dismiss_status=$?
+(( dismiss_status == 0 )) || fail "a dismissed picker exits 0" "exit status $dismiss_status"
+[[ -z $(ls -A "$dismiss_run/recordings") ]] || fail "a dismissed picker writes no recording"
+[[ ! -e $dismiss_run/runtime/omarchy-screenrecord-pid && ! -e $dismiss_run/runtime/omarchy-screenrecord-starting &&
+  ! -e $dismiss_run/runtime/omarchy-screenrecord-cancel ]] ||
+  fail "a dismissed picker leaves no recording state" "$(ls -a "$dismiss_run/runtime")"
+pass "a dismissed picker exits 0 and writes no recording"
+
+# A toggle that arrives while the picker still runs cancels the start; that
+# cancel is not a failure, unlike a start with no usable backend.
+cancel_run="$tmp_dir/cancel"
+mkdir -p "$cancel_run/runtime" "$cancel_run/recordings"
+cat >"$stub_bin/omarchy-capture-region" <<'SH'
+#!/bin/bash
+for _ in {1..1200}; do
+  [[ -e $OMARCHY_TEST_PICKER_GATE ]] && break
+  sleep 0.05
+done
+printf '%s\n' "monitor:DP-1"
+SH
+chmod +x "$stub_bin/omarchy-capture-region"
+gate="$cancel_run/gate"
+env XDG_RUNTIME_DIR="$cancel_run/runtime" OMARCHY_TEST_PICKER_GATE="$gate" \
+  OMARCHY_SCREENRECORD_DIR="$cancel_run/recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 &
+cancel_pid=$!
+started=false
+for _ in {1..500}; do
+  if [[ -e $cancel_run/runtime/omarchy-screenrecord-starting ]]; then
+    started=true
+    break
+  fi
+  sleep 0.02
+done
+[[ $started == true ]] || fail "the start marks itself starting while the picker runs"
+env XDG_RUNTIME_DIR="$cancel_run/runtime" OMARCHY_SCREENRECORD_DIR="$cancel_run/recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1
+touch "$gate"
+cancel_status=0
+wait "$cancel_pid" || cancel_status=$?
+(( cancel_status == 0 )) || fail "a cancelled start exits 0" "exit status $cancel_status"
+[[ -z $(ls -A "$cancel_run/recordings") ]] || fail "a cancelled start writes no recording"
+pass "a cancelled start exits 0 and writes no recording"
 
 # Another recorder runs in both cases below: the helper answers for any
 # selection but a pid, and a stop by name ends it.
@@ -800,6 +932,21 @@ if status "$legacy_runtime"; then fail "--status reports nothing when no recorde
 ! grep -q -- '--signal' "$helper_calls" || fail "--status signals nothing" "$(<"$helper_calls")"
 [[ ! -e $OMARCHY_TEST_NOTIFICATION_ARGS ]] || fail "--status never notifies, even without a recordings directory" "$(<"$OMARCHY_TEST_NOTIFICATION_ARGS")"
 pass "--status answers what stop would act on, without a recordings directory, notifications or signals"
+
+# A recording setting gone bad must not blind the controls: the bar's --status
+# and the menu's --stop-recording still act, or a running recording is stranded.
+touch "$recording_flag"
+: >"$helper_calls"
+OMARCHY_SCREENRECORD_ENCODER=garbage status "$legacy_runtime" ||
+  fail "--status still answers with an invalid encoder setting"
+OMARCHY_SCREENRECORD_ENCODER=garbage XDG_RUNTIME_DIR="$legacy_runtime" OMARCHY_TEST_HELPER_CALLS="$helper_calls" \
+  OMARCHY_TEST_RECORDING="$recording_flag" OMARCHY_SCREENRECORD_DIR="$recording_dir" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --stop-recording >/dev/null 2>&1 ||
+  fail "--stop-recording still stops the recorder with an invalid encoder setting"
+grep -Fxq -- '--signal INT' "$helper_calls" ||
+  fail "stop with an invalid encoder setting signals the recorder" "$(<"$helper_calls")"
+rm -f "$recording_flag"
+pass "status and stop keep working with an invalid encoder setting"
 
 # A recording that ended without a stop leaves its audio loopbacks and sink
 # loaded. Status and stop unload them, newest first, once the saved recorder is
