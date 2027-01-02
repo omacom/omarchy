@@ -42,15 +42,12 @@ read_volume() {
   ((peak >= 0))
 }
 
-volume_muted() {
-  [[ $(LC_ALL=C pactl get-sink-mute "$sink" 2>/dev/null) == *yes ]]
-}
-
 case "$action" in
   raise) action="+5" ;;
   lower) action="-5" ;;
 esac
 
+muted=false
 if [[ $action == "mute-toggle" ]]; then
   runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
   debounce_file="$runtime_dir/omarchy-audio-output-volume-mute-toggle.last"
@@ -65,10 +62,8 @@ if [[ $action == "mute-toggle" ]]; then
 
   pactl set-sink-mute "$sink" toggle
   read_volume || percent=0
-  if volume_muted || ((${percent:-0} == 0)); then
-    icon="volume-muted"
-  else
-    icon="volume-high"
+  if [[ $(LC_ALL=C pactl get-sink-mute "$sink" 2>/dev/null) == *yes ]]; then
+    muted=true
   fi
 elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
   direction="${BASH_REMATCH[1]}"
@@ -107,14 +102,19 @@ elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
     percent=$next
   fi
   pactl set-sink-mute "$sink" 0 || exit 1
-  if ((percent == 0)); then
-    icon="volume-muted"
-  else
-    icon="volume-high"
-  fi
 else
   echo "Unknown volume action: $action"
   exit 1
 fi
 
-omarchy-osd -i "$icon" -p "${percent:-0}" --audio-sink "$sink"
+if [[ $muted == "true" ]] || ((percent <= 0)); then
+  icon="volume-muted"
+elif ((percent <= 33)); then
+  icon="volume-low"
+elif ((percent <= 66)); then
+  icon="volume-medium"
+else
+  icon="volume-high"
+fi
+
+omarchy-osd -i "$icon" -p "$percent" --audio-sink "$sink"

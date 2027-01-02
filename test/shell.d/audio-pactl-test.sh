@@ -181,6 +181,8 @@ many_channels=$(printf ', aux%s: 32768 /  50%% / -18.06 dB' {1..31})
 SINK_VOLUME="Volume: aux0: 65536 / 100% / 0.00 dB$many_channels" omarchy-audio-output-volume -50
 grep -q 'pactl set-sink-volume alsa_output.speakers 50%$' "$CALLS" ||
   fail 'audio-output-volume sets one level on a 32-channel sink' "$(calls)"
+grep -qx 'omarchy-osd -i volume-medium -p 50 --audio-sink alsa_output.speakers' "$CALLS" ||
+  fail 'audio-output-volume sends volume-medium at 50%' "$(calls)"
 pass 'audio-output-volume still adjusts a 32-channel sink'
 
 expect_volume_usage() {
