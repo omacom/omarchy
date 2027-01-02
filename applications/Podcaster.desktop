@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Podcaster
+Comment=Podcast player — no account, local data, offline downloads
+Exec=omarchy-launch-webapp https://podcaster.scivx.net/
+StartupWMClass=chrome-podcaster.scivx.net__-Default
+Terminal=false
+Type=Application
+Icon=omarchy-podcaster
+StartupNotify=true
+Categories=AudioVideo;Audio;Player;

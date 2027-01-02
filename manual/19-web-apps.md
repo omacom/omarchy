@@ -31,6 +31,7 @@ Two things to know:
 | [Netflix](https://www.netflix.com/) | Omarchy menu | Included on new installs |
 | [Zoom](https://zoom.us/) | Omarchy menu | The most popular video chat system used in the US. Omarchy wraps Zoom's web client, and Zoom meeting links open straight into it. 40-minute meetings can be held without a paying account |
 | [Discord](https://discord.com/) | Omarchy menu | Where most gaming and open source communities hang out, including [Omarchy's own](https://discord.gg/tXFUdasqhY) |
+| [Podcaster](https://podcaster.scivx.net/) | Omarchy menu | A podcast player with no account and no backend — subscriptions, progress, and offline downloads stay on your machine. Open source (MIT), OPML import/export, Podcasting 2.0 chapters/transcripts/live shows |
 
 [Spotify](22-commercial-apps-services.md#spotify) is a web app too, on `Super + Shift + M`. The China edition swaps the services that don't work in mainland China for local ones; see [launching apps](10-hotkeys.md#launching-apps).
 
