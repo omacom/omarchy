@@ -119,6 +119,15 @@ grep -qxF "$public_key" "$test_dir/success/home/.ssh/authorized_keys" || fail "S
 grep -q "Password logins are off" <<<"$output" || fail "SSH setup reports hardening after it succeeds"
 pass "SSH setup authorizes a key and disables password logins"
 
+for last_line in "ssh-ed25519 AAAA old@desktop" "# my keys"; do
+  mkdir -p "$test_dir/unterminated/home/.ssh"
+  printf '%s' "$last_line" >"$test_dir/unterminated/home/.ssh/authorized_keys"
+  run_setup unterminated >/dev/null
+  [[ $(<"$test_dir/unterminated/home/.ssh/authorized_keys") == "$last_line"$'\n'"$public_key" ]] ||
+    fail "SSH setup puts the key on its own line after: $last_line"
+done
+pass "SSH setup puts the key on its own line when authorized_keys has no final newline"
+
 output=$(SSHD_DUMP_LOWERCASE=1 run_setup success-legacy)
 config="$test_dir/success-legacy/root/etc/ssh/sshd_config.d/10-omarchy-hardening.conf"
 [[ -e $config ]] || fail "SSH setup accepts the lowercase sshd -T dump of OpenSSH 9.x"
