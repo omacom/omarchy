@@ -1,0 +1,69 @@
+#!/bin/bash
+
+# omarchy:summary=Run Hyprland session startup once per instance
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Called from default/hypr/autostart.lua on hyprland.start and config.reloaded.
+# Launched through hl.exec_cmd so Hyprland never waits on it; every startup
+# command below is backgrounded, matching the old per-command exec_cmd spawn.
+
+[[ -n ${WAYLAND_DISPLAY:-} ]] || exit 0
+
+# Claim atomically. The helper exits non-zero when the marker already exists,
+# so a concurrent or earlier startup wins and this run does nothing.
+omarchy-hyprland-autostart-claim 2>/dev/null || exit 0
+
+# A session that started before this helper existed has no marker but is
+# already running. The claim above created the marker; when the shell answers
+# here, startup already ran under the old config, so adopt the session without
+# repeating post-boot hooks or relaunching the shell. The ping targets this
+# instance's shell through its display-specific IPC socket, not a process
+# scan, so a shell on another display never matches.
+if omarchy-shell shell ping >/dev/null 2>&1; then
+  exit 0
+fi
+
+# Start the shell first so it brings up the desktop without competing with
+# session helpers.
+omarchy-launch-shell &
+
+# Export Wayland/Hyprland runtime vars to systemd and D-Bus so
+# omarchy-system-session wait-ready can release graphical-session.target.
+omarchy-system-session finalize &
+
+if [[ -z ${HOME:-} || ! -f $HOME/.local/state/omarchy/done/first-run-user ]]; then
+  omarchy-provision-first-run &
+fi
+
+if [[ -n ${HOME:-} && -f $HOME/.local/state/omarchy/current/cursors.name ]]; then
+  omarchy-theme-set-cursors &
+fi
+
+omarchy-hyprland-software-rendering &
+omarchy-launch-app -- omarchy-hyprland-monitor-watch &
+
+if [[ -e /sys/class/leds/asus::camera/brightness ||
+      -e /sys/class/leds/platform::camera/brightness ||
+      ( -e /sys/class/leds/orange:indicator/brightness && -e /proc/device-tree/compatible ) ]]; then
+  omarchy-camera-privacy sync &
+fi
+
+# Queued next-boot repairs (such as browser settings migrations) must land
+# before the user opens affected apps; with nothing queued this returns
+# immediately. Defer background daemons and browser prewarm so omarchy-shell
+# brings up the desktop without competing for CPU and I/O, and prewarm still
+# starts after next-boot.
+if [[ ${OMARCHY_CLOUD:-} == "1" ]]; then
+  omarchy-provision-next-boot &
+else
+  (sleep 1.5 && omarchy-powerprofiles-init) &
+  (omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service) &
+  # Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
+  (sleep 2 && omarchy-launch-app -- omarchy-drive-automount) &
+  (omarchy-toggle-enabled startup-sound-on && omarchy-theme-startup-sound play) &
+fi
+
+# Run post-boot hooks after startup config has loaded.
+(sleep 2 && omarchy-launch-app -- omarchy-hook post-boot) &

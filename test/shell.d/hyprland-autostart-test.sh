@@ -4,91 +4,124 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
-require_command lua
-
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
-harness="$tmpdir/autostart.lua"
-cat >"$harness" <<'LUA'
-local handlers = {}
-local commands = {}
-local waylandDisplay = nil
-local startupClaimed = false
+mock_bin="$tmpdir/bin"
+mkdir -p "$mock_bin"
+log="$tmpdir/commands.log"
+: >"$log"
 
-hl = {
-  on = function(event, callback) handlers[event] = callback end,
-  exec_cmd = function(command) table.insert(commands, command) end,
-}
-o = { launch = function(command) return command end, cloud = function() return false end }
-os.getenv = function(name)
-  if name == "WAYLAND_DISPLAY" then return waylandDisplay end
-end
-o.shell_succeeds = function(command)
-  assert(command == "omarchy-hyprland-autostart-claim", "unexpected startup guard command")
-  if startupClaimed then return false end
-  startupClaimed = true
-  return true
-end
+# Stub every startup command: log the invocation and exit 0. sleep is stubbed
+# so the deferred commands (sleep 1.5/sleep 2) run without delaying the test.
+for cmd in omarchy-launch-shell omarchy-system-session omarchy-provision-first-run \
+  omarchy-theme-set-cursors omarchy-hyprland-software-rendering omarchy-launch-app \
+  omarchy-camera-privacy omarchy-provision-next-boot omarchy-powerprofiles-init \
+  omarchy-toggle-enabled omarchy-theme-startup-sound omarchy-hook systemctl sleep; do
+  printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$log" >"$mock_bin/$cmd"
+  chmod +x "$mock_bin/$cmd"
+done
 
-dofile(arg[1])
-local function hasCommand(needle)
-  for _, command in ipairs(commands) do
-    if command:find(needle, 1, true) then return true end
-  end
-  return false
-end
+# Stub omarchy-shell: the ping succeeds only when the shell-running flag
+# exists, standing in for this instance's shell IPC socket being live.
+cat >"$mock_bin/omarchy-shell" <<SH
+#!/bin/bash
+[[ -f $tmpdir/shell-running ]]
+SH
+chmod +x "$mock_bin/omarchy-shell"
 
-if arg[2] == "normal" then
-  waylandDisplay = nil
-  handlers["config.reloaded"]()
-  assert(#commands == 0, "the initial config reload ran before Wayland was ready")
-  waylandDisplay = "wayland-1"
-  handlers["hyprland.start"]()
-  assert(#commands > 0, "normal startup did not launch session services")
-  assert(hasCommand("omarchy-launch-shell"), "normal startup did not restore the shell")
-  assert(hasCommand("omarchy-hook post-boot"), "normal startup did not run post-boot hooks")
-elseif arg[2] == "safe-mode" then
-  waylandDisplay = "wayland-1"
-  handlers["config.reloaded"]()
-  assert(#commands > 0, "loading the user config after safe-mode did not launch services")
-  assert(hasCommand("omarchy-launch-shell"), "safe-mode recovery did not restore the shell")
-  assert(hasCommand("omarchy-hook post-boot"), "safe-mode recovery did not run post-boot hooks")
-elseif arg[2] == "existing-session" then
-  waylandDisplay = "wayland-1"
-  startupClaimed = true
-  handlers["config.reloaded"]()
-  assert(#commands == 0, "a config reload repeated startup in an existing session")
-else
-  error("unknown startup scenario: " .. tostring(arg[2]))
-end
-
-local startupCommands = #commands
-waylandDisplay = "wayland-1"
--- A config reload creates a fresh Lua state, but the claim belongs to the
--- compositor's runtime directory and survives that reload.
-dofile(arg[1])
-handlers["config.reloaded"]()
-assert(#commands == startupCommands, "a fresh config reload repeated session startup")
--- The callback can also be delivered again in this Lua state.
-handlers["config.reloaded"]()
-assert(#commands == startupCommands, "a later config reload repeated session startup")
-LUA
-
-run_case() {
-  lua "$harness" "$ROOT/default/hypr/autostart.lua" "$1"
+run_helper() {
+  local instance="$1"
+  shift
+  mkdir -p "$tmpdir/runtime/hypr/$instance"
+  env -i PATH="$mock_bin:$ROOT/bin:/usr/bin:/bin" \
+    HOME="$tmpdir/home" \
+    XDG_RUNTIME_DIR="$tmpdir/runtime" \
+    HYPRLAND_INSTANCE_SIGNATURE="$instance" \
+    OMARCHY_PATH="$ROOT" \
+    "$@" \
+    "$ROOT/bin/omarchy-hyprland-autostart"
+  # Let backgrounded startup commands write to the log.
+  sleep 0.2
 }
 
-run_case normal
-pass "normal Hyprland startup launches services once across config reloads"
+commands_run() {
+  wc -l <"$log" | tr -d ' '
+}
 
-run_case safe-mode
-pass "loading the user config after Hyprland start restores session autostart once"
+log_contains() {
+  grep -qF -- "$1" "$log"
+}
 
-run_case existing-session
-pass "loading config in an already-running session does not repeat autostart"
+# No WAYLAND_DISPLAY: the session is not graphical yet, nothing runs.
+: >"$log"
+run_helper no-display
+(( $(commands_run) == 0 )) || fail "helper ran commands without WAYLAND_DISPLAY" "$(cat "$log")"
+[[ ! -e $tmpdir/runtime/hypr/no-display/omarchy-autostart ]] || fail "helper claimed without WAYLAND_DISPLAY"
+pass "helper does nothing without WAYLAND_DISPLAY"
 
-runtime_dir="$tmpdir/runtime"
+# Fresh session: claims the marker and runs startup exactly once.
+: >"$log"
+run_helper fresh WAYLAND_DISPLAY=wayland-1
+(( $(commands_run) > 0 )) || fail "fresh session did not run startup"
+log_contains "omarchy-launch-shell" || fail "fresh session did not launch the shell" "$(cat "$log")"
+log_contains "omarchy-hook post-boot" || fail "fresh session did not run post-boot hooks" "$(cat "$log")"
+[[ -d $tmpdir/runtime/hypr/fresh/omarchy-autostart ]] || fail "fresh session did not create the marker"
+pass "fresh session claims the marker and runs startup"
+
+# Config reload after startup: the marker exists, nothing runs again.
+: >"$log"
+run_helper fresh WAYLAND_DISPLAY=wayland-1
+(( $(commands_run) == 0 )) || fail "a config reload repeated startup" "$(cat "$log")"
+pass "a config reload after startup does not repeat it"
+
+# Safe-mode recovery: no marker, shell not running, startup runs on reload.
+: >"$log"
+run_helper safe-mode WAYLAND_DISPLAY=wayland-1
+(( $(commands_run) > 0 )) || fail "safe-mode recovery did not run startup"
+log_contains "omarchy-launch-shell" || fail "safe-mode recovery did not restore the shell" "$(cat "$log")"
+log_contains "omarchy-hook post-boot" || fail "safe-mode recovery did not run post-boot hooks" "$(cat "$log")"
+pass "safe-mode recovery runs startup once"
+
+# Existing session from before this helper existed: no marker, but the shell
+# answers the ping. Adopt it (create the marker) without repeating startup.
+: >"$log"
+touch "$tmpdir/shell-running"
+run_helper existing WAYLAND_DISPLAY=wayland-1
+(( $(commands_run) == 0 )) || fail "an already-running session repeated startup" "$(cat "$log")"
+[[ -d $tmpdir/runtime/hypr/existing/omarchy-autostart ]] || fail "existing session was not adopted (no marker created)"
+pass "an already-running session is adopted without repeating startup"
+
+# After adoption the marker exists, so later reloads also skip startup.
+: >"$log"
+run_helper existing WAYLAND_DISPLAY=wayland-1
+(( $(commands_run) == 0 )) || fail "a reload after adoption repeated startup" "$(cat "$log")"
+pass "a reload after adoption does not repeat startup"
+rm -f "$tmpdir/shell-running"
+
+# Cloud mode: only omarchy-provision-next-boot runs; desktop power, drive,
+# prewarm, and startup-sound commands are skipped.
+: >"$log"
+run_helper cloud WAYLAND_DISPLAY=wayland-1 OMARCHY_CLOUD=1
+(( $(commands_run) > 0 )) || fail "cloud session did not run startup"
+log_contains "omarchy-provision-next-boot" || fail "cloud session did not run next-boot provisioning" "$(cat "$log")"
+log_contains "omarchy-launch-shell" || fail "cloud session did not launch the shell" "$(cat "$log")"
+! log_contains "omarchy-powerprofiles-init" || fail "cloud session ran powerprofiles-init" "$(cat "$log")"
+! log_contains "omarchy-drive-automount" || fail "cloud session ran drive-automount" "$(cat "$log")"
+! log_contains "omarchy-browser-prewarm" || fail "cloud session ran browser-prewarm" "$(cat "$log")"
+! log_contains "omarchy-theme-startup-sound" || fail "cloud session ran startup-sound" "$(cat "$log")"
+pass "cloud session skips desktop power, drive, prewarm, and startup-sound"
+
+# Desktop mode (no OMARCHY_CLOUD): the full command set runs.
+: >"$log"
+run_helper desktop WAYLAND_DISPLAY=wayland-1
+log_contains "omarchy-powerprofiles-init" || fail "desktop session skipped powerprofiles-init" "$(cat "$log")"
+log_contains "omarchy-drive-automount" || fail "desktop session skipped drive-automount" "$(cat "$log")"
+log_contains "omarchy-browser-prewarm" || fail "desktop session skipped browser-prewarm" "$(cat "$log")"
+pass "desktop session runs the full startup command set"
+
+# The claim helper itself: first claim succeeds, a repeat across processes fails.
+runtime_dir="$tmpdir/claim-runtime"
 instance_dir="$runtime_dir/hypr/test-instance"
 mkdir -p "$instance_dir"
 if XDG_RUNTIME_DIR="$runtime_dir" HYPRLAND_INSTANCE_SIGNATURE=test-instance \

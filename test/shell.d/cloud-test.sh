@@ -15,7 +15,7 @@ trap 'rm -rf "$test_tmp"' EXIT
 #   launches omarchy-launch-shell (Quickshell), skips desktop power/drive/prewarm hooks.
 # - Desktop: ignores Cloud overrides.
 run_cloud_lua() {
-  # Each simulated login needs its own Hyprland startup claim.
+  # Each simulated login gets its own Hyprland instance signature.
   local instance="cloud-$1-tiny-$2"
   mkdir -p "$test_tmp/runtime/hypr/$instance"
   XDG_RUNTIME_DIR="$test_tmp/runtime" HYPRLAND_INSTANCE_SIGNATURE="$instance" \
@@ -53,15 +53,16 @@ local output
 for _, m in ipairs(monitors) do
   if m.output == cloud_output then output = m end
 end
-local has_cloud_bg, has_tiny_bg, has_status, has_shell, has_pp, has_drive, has_prewarm = false, false, false, false, false, false, false
+-- Autostart commands are spawned by bin/omarchy-hyprland-autostart, which
+-- autostart.lua launches through hl.exec_cmd; their per-mode gating is
+-- covered in hyprland-autostart-test.sh. Here we only check that the entry
+-- point fired (it does not in Tiny, where omarchy.lua skips autostart.lua).
+local has_cloud_bg, has_tiny_bg, has_status, has_autostart = false, false, false, false
 for cmd in pairs(ran) do
   if cmd == "omarchy-theme-set-cloud" then has_cloud_bg = true end
   if cmd == "omarchy-theme-set-tiny" then has_tiny_bg = true end
   if cmd:find("omarchy-tiny-status", 1, true) then has_status = true end
-  if cmd == "omarchy-launch-shell" then has_shell = true end
-  if cmd:find("omarchy-powerprofiles", 1, true) then has_pp = true end
-  if cmd:find("omarchy-drive-automount", 1, true) then has_drive = true end
-  if cmd:find("omarchy-browser-prewarm", 1, true) then has_prewarm = true end
+  if cmd == "omarchy-hyprland-autostart" then has_autostart = true end
 end
 local xwayland, startup_hold = nil, nil
 for _, c in ipairs(configs) do
@@ -77,9 +78,8 @@ if is_cloud and is_tiny then
   assert(output and output.mode == "1920x1080@60" and output.scale == 1 and output.position == "0x0",
     "Cloud+Tiny must configure the selected output at 1080p scale 1")
   assert(envs.GDK_SCALE == "1", "Cloud+Tiny must set GDK_SCALE=1")
-  assert(has_cloud_bg and not has_tiny_bg and has_status and not has_shell,
-    "Cloud+Tiny must launch Cloud background + status bar without Quickshell")
-  assert(not has_pp and not has_drive and not has_prewarm, "Cloud+Tiny must skip power/drive/prewarm hooks")
+  assert(has_cloud_bg and not has_tiny_bg and has_status and not has_autostart,
+    "Cloud+Tiny must launch Cloud background + status bar without Quickshell or session autostart")
   assert(xwayland == false and startup_hold == "", "Cloud+Tiny must disable Xwayland and startup hold")
   assert(not o.shell_shortcuts and not o.dictation_installed(), "Cloud+Tiny must skip shell shortcuts and dictation")
 elseif is_cloud and not is_tiny then
@@ -87,16 +87,14 @@ elseif is_cloud and not is_tiny then
   assert(output and output.mode == "1920x1080@60" and output.scale == 1 and output.position == "0x0",
     "Cloud+Full must configure the selected output at 1080p scale 1")
   assert(envs.GDK_SCALE == "1", "Cloud+Full must set GDK_SCALE=1")
-  assert(has_shell and not has_cloud_bg and not has_status,
-    "Cloud+Full must launch Quickshell without Tiny background/status")
-  assert(not has_pp and not has_drive and not has_prewarm,
-    "Cloud+Full must skip laptop powerprofiles, drive automount, and browser prewarm")
+  assert(has_autostart and not has_cloud_bg and not has_status,
+    "Cloud+Full must run session autostart without Tiny background/status")
   assert(xwayland ~= false and startup_hold == "", "Cloud+Full keeps Xwayland and clears startup hold")
   assert(o.shell_shortcuts, "Cloud+Full keeps shell shortcuts enabled")
 else
   assert(not o.cloud() and not o.tiny(), "Desktop must leave Cloud and Tiny off")
   assert(not output, "Desktop must ignore the Cloud output hint")
-  assert(has_shell and has_pp and has_drive and has_prewarm and not has_cloud_bg and not has_status,
+  assert(has_autostart and not has_cloud_bg and not has_status,
     "Desktop must run standard Full autostart")
   assert(xwayland ~= false and startup_hold ~= "", "Cloud must leave desktop Xwayland and startup hold alone")
   assert(o.shell_shortcuts and o.dictation_installed(), "Cloud guards must leave desktop features enabled")
