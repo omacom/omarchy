@@ -18,8 +18,9 @@ list_via_busctl() {
       json=$(busctl -j --timeout=1 call "$svc" "$path" org.freedesktop.DBus.Properties GetAll s "$svc" 2>/dev/null) || continue
       jq -er '
         .data[0] as $p |
-        ($p.ActiveProfile.data // "") as $active |
-        ($p.Profiles.data // [])[] | .Profile.data | select(type == "string" and length > 0) |
+        $p.ActiveProfile.data as $active |
+        [($p.Profiles.data // [])[] | .Profile.data | select(type == "string" and length > 0)] |
+        select(($active | type) == "string" and index($active) != null)[] |
         "\(.)\t\(if . == $active then 1 else 0 end)"
       ' <<<"$json" 2>/dev/null && return 0
     else

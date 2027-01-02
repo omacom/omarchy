@@ -48,6 +48,10 @@ if [[ ${BUSCTL_FAIL:-0} == "1" ]]; then
 fi
 
 if [[ $args == *"GetAll"* ]]; then
+  if [[ -n ${BUSCTL_GET_ALL:-} && $args != *"net.hadess"* ]]; then
+    printf '%s\n' "$BUSCTL_GET_ALL"
+    exit 0
+  fi
   active="balanced"
   [[ -n ${POWERPROFILES_ACTIVE:-} && -r $POWERPROFILES_ACTIVE ]] && active=$(<"$POWERPROFILES_ACTIVE")
   if [[ ${POWERPROFILES_EMPTY:-0} == "1" ]]; then
@@ -89,6 +93,20 @@ expected_state=$'power-saver\t0\nbalanced\t1\nperformance\t0'
 [[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list") == "$expected_list" ]] || fail "powerprofiles-list fallback matches busctl output"
 [[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list" --active-state) == "$expected_state" ]] || fail "powerprofiles-list --active-state fallback matches busctl output"
 pass "powerprofiles-list uses busctl fast path and falls back cleanly"
+
+# An incomplete primary reply lets the legacy service answer. When both services
+# name an active profile that is not in their list, the CLI answers instead.
+missing_active='{"type":"a{sv}","data":[{"Profiles":{"type":"aa{sv}","data":[{"Profile":{"type":"s","data":"balanced"}}]}}]}'
+actual=$(BUSCTL_GET_ALL="$missing_active" POWERPROFILESCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list" --active-state) || true
+[[ $actual == "$expected_state" ]] ||
+  fail "powerprofiles-list tries the legacy service when ActiveProfile is missing" "$actual"
+pass "powerprofiles-list tries the legacy service when ActiveProfile is missing"
+
+printf '%s\n' unknown >"$tmp_dir/unknown"
+actual=$(POWERPROFILES_ACTIVE="$tmp_dir/unknown" "$ROOT/bin/omarchy-powerprofiles-list" --active-state) || true
+[[ $actual == "$expected_state" ]] ||
+  fail "powerprofiles-list falls back to the CLI when ActiveProfile is not in Profiles" "$actual"
+pass "powerprofiles-list falls back to the CLI when ActiveProfile is not in Profiles"
 
 POWERPROFILESCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac balanced
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "powerprofiles-set applies profile via busctl without invoking powerprofilesctl"
