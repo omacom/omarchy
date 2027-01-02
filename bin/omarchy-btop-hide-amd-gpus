@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# omarchy:summary=Remove amd from btop's shown_gpus until its suspended-card crash is fixed upstream
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# btop 1.4.8's amdgpu sysfs backend pushes no gpu-pwr-totals sample for a
+# runtime-suspended card (its hwmon reads answer EBUSY), and the CPU box
+# then aborts on deque::back() at launch (#23433). Dropping "amd" from
+# shown_gpus avoids the crash until a fixed btop ships; re-add it then.
+#
+# A running btop holds its configuration in memory and writes it back on
+# exit (save_config_on_exit), which would undo this edit. So a running
+# btop is named and the command fails without editing, for the caller to
+# queue it for the next login (omarchy-provision-next-boot), before btop
+# is open again.
+
+btop_conf="${XDG_CONFIG_HOME:-$HOME/.config}/btop/btop.conf"
+
+[[ -f $btop_conf ]] || exit 0
+
+current=$(sed -n '/^[[:space:]]*shown_gpus[[:space:]]*=[[:space:]]*"\([^"]*\)".*/{s//\1/p;q;}' "$btop_conf")
+grep -Eq '^[[:space:]]*shown_gpus[[:space:]]*=' "$btop_conf" || exit 0
+[[ " $current " == *" amd "* ]] || exit 0
+
+if pgrep -u "$UID" -x btop >/dev/null; then
+  echo "btop"
+  exit 1
+fi
+
+updated=""
+read -ra tokens <<<"$current"
+for token in "${tokens[@]}"; do
+  [[ $token == "amd" ]] || updated+="${updated:+ }$token"
+done
+sed -i --follow-symlinks -E "s|^([[:space:]]*shown_gpus[[:space:]]*=[[:space:]]*\")[^\"]*(\".*)|\1${updated}\2|" "$btop_conf"
