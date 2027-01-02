@@ -113,10 +113,76 @@ say() {
   fi
 }
 
-# A signed-in agent gets a launcher of its own beside Agent, drawn by the
-# icon set: Claude Code, Codex, or Grok Build, whatever the default agent is.
+# A signed-in agent without a desktop app installed gets a launcher of its own
+# beside Agent, drawn by the icon set, whatever the default agent is.
 install_launcher() {
   omarchy-agent-launcher "$harness"
+}
+
+# A first sign-in keeps the subscription's desktop app in the dock, where there
+# is one and it's installed. Later accounts and renewed sign-ins leave the dock
+# alone, so an app taken out of it stays out.
+pin_desktop() {
+  local id
+  # An API key has no app of its own; OpenCode only runs it.
+  if [[ -z $key_provider ]] && id=$(omarchy-agent-app-id "$provider"); then
+    omarchy-dock pin "$id" >/dev/null 2>&1 || true
+  fi
+}
+
+# Claude's CLI and desktop app each need a sign-in of their own. The app keeps
+# its in the sessionKey cookie; only its presence is read, never its value. A
+# store that can't be read counts as signed out.
+claude_desktop_signed_out() {
+  local cookies="${XDG_CONFIG_HOME:-$HOME/.config}/Claude/Cookies"
+  omarchy-pkg-present claude-desktop || return 1
+  [[ $(sqlite3 "file:$cookies?immutable=1" "SELECT 1 FROM cookies WHERE name = 'sessionKey' LIMIT 1" 2>/dev/null) != "1" ]]
+}
+
+# Grok's CLI signs in with xAI, and its two desktop apps each with Cursor. Grok
+# Build keeps its token in the editor's store and Grok Bot names its active
+# account; as with Claude, only whether they're there is read. Prints the
+# desktop ids of the installed apps still to sign in to.
+grok_apps_signed_out() {
+  local config="${XDG_CONFIG_HOME:-$HOME/.config}"
+  if omarchy-pkg-present cursor-bin &&
+    [[ $(sqlite3 "file:$config/Cursor/User/globalStorage/state.vscdb?mode=ro" "SELECT 1 FROM ItemTable WHERE key = 'cursorAuth/accessToken' AND length(value) > 0" 2>/dev/null) != "1" ]]; then
+    echo cursor
+  fi
+  if omarchy-pkg-present grok-bot &&
+    ! jq -e '."cursor-accounts" | fromjson | .active' "$config/Grok Bot/sand-secrets.json" &>/dev/null; then
+    echo grok-bot
+  fi
+}
+
+# Without a word about it, an app asking for another sign-in looks like the
+# first one failed. One card follows them: it goes up as the browser opens, and
+# finish turns it into the way on to the apps.
+steps_card=""
+claude_needs_login=false
+grok_apps=()
+announce_steps() {
+  local body
+  [[ $events == "true" ]] || return 0
+  if [[ $provider == "claude" ]] && claude_desktop_signed_out; then
+    claude_needs_login=true
+    body=$(omarchy-i18n agents.claudeStepOneBody)
+  elif [[ $provider == "grok" ]] && mapfile -t grok_apps < <(grok_apps_signed_out) && (( ${#grok_apps[@]} > 0 )); then
+    body=$(omarchy-i18n agents.grokStepOneBody)
+  else
+    return 0
+  fi
+  steps_card=$(omarchy-notification-send -p --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
+    "$(omarchy-i18n agents.signInTo "$name")" "$body") || steps_card=""
+  # The panel opens over the corner the card is in.
+  [[ -z $steps_card ]] || omarchy-shell -q omarchy.agents close
+}
+
+close_steps() {
+  [[ -n $steps_card ]] || return 0
+  # Closing it over D-Bus would leave it up: visible cards outlive their sender.
+  omarchy-shell -q notifications dismissId "$steps_card" || true
+  steps_card=""
 }
 
 # The first agent signed in on a machine with none chosen becomes the
@@ -139,6 +205,7 @@ finish() {
   # however it was signed in to.
   omarchy-shell omarchy.agents showAgent "$provider" true >/dev/null 2>&1
   install_launcher
+  [[ ${2:-} == "ready" ]] && pin_desktop
   # A Claude subscription brings the Claude browser extension with it. The
   # installer is passwordless through etc/sudoers.d/omarchy-chromium-claude
   # and does nothing once the extension is seeded.
@@ -147,20 +214,54 @@ finish() {
   fi
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
-    if [[ ${2:-} == "ready" ]]; then
+    # A key's provider runs in OpenCode, which only a terminal opens on it.
+    ready_launch=(omarchy-agent --app-id="org.omarchy.$harness")
+    if [[ -n $key_provider ]]; then
+      ready_launch+=(--provider "$provider")
+    else
+      ready_launch+=(--pick --agent "$harness")
+    fi
+    if [[ ${2:-} == "ready" ]] && (( ${#grok_apps[@]} > 0 )); then
+      case "${grok_apps[*]}" in
+      cursor) body=$(omarchy-i18n agents.appNeedsLogin "Grok Build") ;;
+      grok-bot) body=$(omarchy-i18n agents.appNeedsLogin "Grok Bot") ;;
+      *) body=$(omarchy-i18n agents.grokAppsNeedLogin) ;;
+      esac
+      # Each button names the other app too, which is offered next.
+      buttons=()
+      [[ ${grok_apps[0]} == "cursor" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Build")" omarchy-agent-grok-step cursor "${grok_apps[@]:1}")
+      [[ ${grok_apps[-1]} == "grok-bot" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Bot")" omarchy-agent-grok-step grok-bot "${grok_apps[@]:0:${#grok_apps[@]}-1}")
+      omarchy-notification-send ${steps_card:+-r "$steps_card"} --sticky -g 󰚩 --image "$(omarchy-agent-logo grok)" \
+        "$(omarchy-i18n agents.readyToCode "Grok CLI")" "$body" \
+        "${buttons[@]}" \
+        --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
+      steps_card=""
+    elif [[ ${2:-} == "ready" && $provider == "claude" ]] && omarchy-pkg-present claude-desktop; then
+      # The choice of app or CLI is there whether or not the app is signed in.
+      if [[ $claude_needs_login == "true" ]]; then
+        body=$(omarchy-i18n agents.appNeedsLogin "Claude Desktop")
+      else
+        body=$(omarchy-i18n agents.readyToCodeBody)
+      fi
+      omarchy-notification-send ${steps_card:+-r "$steps_card"} --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
+        "$(omarchy-i18n agents.readyToCode "$ready_name")" "$body" \
+        --action "$(omarchy-i18n agents.openApp "Desktop")" omarchy-agent-desktop claude \
+        --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
+      steps_card=""
+    elif [[ ${2:-} == "ready" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.readyToCodeBody)" \
-        --exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec "${ready_launch[@]}"
     elif [[ ${2:-} == "more" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyForMore "$ready_name")" "$(omarchy-i18n agents.readyForMoreBody "$3")" \
-        --exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec "${ready_launch[@]}"
     elif [[ ${2:-} == "again" ]]; then
       # A click starts the agent only when sessions use the renewed account;
       # otherwise it would start on another one.
       start=()
       if [[ $3 == "1" ]]; then
-        start=(--exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness")
+        start=(--exec "${ready_launch[@]}")
       fi
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyAgain "$ready_name")" "$(omarchy-i18n agents.readyAgainBody)" "${start[@]}"
@@ -213,9 +314,10 @@ fail() {
 # Cancelling from the panel stops the CLI's login too, and leaves no
 # half-made home behind.
 home=""
-browser=""
+browser_dir=""
 cleanup() {
-  [[ -n $browser ]] && rm -f "$browser"
+  close_steps
+  [[ -n $browser_dir ]] && rm -rf "$browser_dir"
   [[ -n $home && -d $home && $home == */.pending/* ]] && rm -rf "$home"
 }
 trap cleanup EXIT
@@ -230,133 +332,76 @@ interruptible() {
   wait $!
 }
 
-# Each agent's CLI is a package installed the first time it's needed. Signing
-# in is often that time, so the install happens here, where the panel can show
-# it, rather than looking like the login hanging. pacman only draws progress
-# bars on a terminal, so the installer runs with a PTY on stdout while stdin
-# stays on /dev/null (keeping polkit graphical and non-terminal). The runner
-# sits behind a `wait`, like a login, so Cancel ends the add at once without
-# waiting on a privileged pacman transaction.
-install_cli() {
-  if [[ $events != "true" ]]; then
-    "$@"
-    return
+# Each agent's CLI (and on a first sign-in its desktop apps, where it has any)
+# is installed the first time it's needed, before the browser opens.
+# From the panel that's followed in the same notification as an install from the
+# menu, which also says why one failed. It sits behind a `wait`, like a login,
+# so Cancel ends the add at once; a pacman already running as root finishes.
+install_agent() {
+  if [[ $events == "true" ]]; then
+    printf '@@omarchy install %s\n' "$1"
+    omarchy-install-progress --foreground --quiet -- "$app" "${@:2}" &
+    wait $!
+  else
+    echo "$1"
+    "${@:2}"
   fi
-
-  printf '@@omarchy progress 0 0 0\n'
-  python3 - "$@" <<'PY' &
-import errno, fcntl, os, pty, re, signal, struct, subprocess, sys, termios
-
-UNITS = {"B": 1, "KB": 1000, "KIB": 1024, "MB": 1000**2, "MIB": 1024**2, "GB": 1000**3, "GIB": 1024**3}
-SPLIT = re.compile(r"\r+|\n+|\x1b\[\d*[EFGH]")
-ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
-BAR_END = re.compile(r"\[[^\]]*\]\s+\d+%$")
-DL_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*([KMG]?i?B)/s\s+(?:\d+(?::\d+)+|--:--)\s+\[[^\]]*\]\s+(\d+)%")
-TOTAL_RE = re.compile(r"^\s*\S+\s+\(\d+/\d+\)\s+")
-INST_RE = re.compile(r"^\s*\((\d+)/(\d+)\)\s+.*\[[^\]]*\]\s+(\d+)%")
-BAR_RE = re.compile(r"\[[^\]]*\]\s+(\d+)%")
-
-master_fd, slave_fd = pty.openpty()
-fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
-attrs = termios.tcgetattr(slave_fd)
-attrs[3] &= ~termios.ECHO
-termios.tcsetattr(slave_fd, termios.TCSANOW, attrs)
-
-proc = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=slave_fd, stderr=slave_fd)
-os.close(slave_fd)
-
-def stop(_sig, _frame):
-  for fn in (proc.terminate, lambda: os.close(master_fd)):
-    try: fn()
-    except OSError: pass
-  os._exit(130)
-
-signal.signal(signal.SIGTERM, stop)
-signal.signal(signal.SIGINT, stop)
-
-last = None
-seen_total = False
-stage = 0
-verify_step = 0
-
-def emit(pct, rate, name):
-  global last
-  state = (pct, rate, name)
-  if state != last:
-    sys.stdout.write(f"@@omarchy progress {pct} 100 {rate} {name}\n")
-    sys.stdout.flush()
-    last = state
-
-def handle(raw):
-  global seen_total, stage, verify_step
-  line = ANSI.sub("", raw).strip()
-  if not line:
-    return
-  if m := DL_RE.search(line):
-    if stage > 1 or ".sig" in line:
-      return
-    if TOTAL_RE.match(line):
-      seen_total = True
-    elif seen_total:
-      return
-    stage = 1
-    rate = int(float(m.group(1).replace(",", ".")) * UNITS.get(m.group(2).upper(), 1))
-    emit(min(100, int(m.group(3))), rate, "downloading")
-  elif m := INST_RE.match(line):
-    stage = 3
-    i, n, p = int(m.group(1)), max(1, int(m.group(2))), int(m.group(3))
-    emit(min(95, int(((i - 1) * 100 + p) * 95 / (n * 100))), 0, "installing")
-  elif stage <= 2 and (m := BAR_RE.search(line)):
-    stage = 2
-    p = int(m.group(1))
-    emit(min(100, verify_step * 25 + p // 4), 0, "verifying")
-    if p >= 100:
-      verify_step = min(3, verify_step + 1)
-  elif stage >= 3 and line.startswith("::"):
-    emit(98, 0, "installing")
-
-buf = ""
-while True:
-  try:
-    chunk = os.read(master_fd, 4096)
-  except OSError as exc:
-    if exc.errno == errno.EIO:
-      break
-    raise
-  if not chunk:
-    break
-  buf += chunk.decode("utf-8", errors="replace")
-  parts = SPLIT.split(buf)
-  for part in parts[:-1]:
-    handle(part)
-  buf = parts[-1]
-  if BAR_END.search(ANSI.sub("", buf).rstrip()):
-    handle(buf)
-    buf = ""
-
-if buf:
-  handle(buf)
-os.close(master_fd)
-sys.exit(proc.wait())
-PY
-  wait $!
 }
 
-if ! omarchy-install-ai-cli --check "$harness"; then
-  say "$(omarchy-i18n agents.installingCli "$name")"
-  install_cli omarchy-install-ai-cli "$harness" || fail "$(omarchy-i18n agents.installCliFailed "$name")"
+need_cli=false
+omarchy-install-ai-cli --check "$harness" || need_cli=true
+
+desktop_packages=()
+case "$provider" in
+claude) desktop_packages=(claude-desktop) ;;
+codex) desktop_packages=(openai-codex-desktop) ;;
+# Grok Build, then Grok Bot.
+grok) desktop_packages=(cursor-bin grok-bot) ;;
+agy) desktop_packages=(antigravity) ;;
+opencode) desktop_packages=(opencode-desktop) ;;
+esac
+need_desktop=false
+# The desktop apps aren't built for every platform, and the CLI does without.
+if [[ -n ${desktop_packages[*]} && -z $reauth ]] && ! primary_signed_in "$provider" &&
+  { [[ $provider == "opencode" ]] || omarchy-region-global; } &&
+  ! omarchy-pkg-present "${desktop_packages[@]}" && pacman -Si -- "${desktop_packages[@]}" &>/dev/null; then
+  need_desktop=true
+fi
+
+if [[ $need_cli == "true" ]]; then
+  # All in one transaction, so there's one download to follow.
+  with=()
+  [[ $need_desktop == "true" ]] && with=(env "OMARCHY_INSTALL_AI_CLI_WITH=${desktop_packages[*]}")
+  if ! install_agent "$(omarchy-i18n agents.installingCli "$name")" "${with[@]}" omarchy-install-ai-cli "$harness"; then
+    failed=$(omarchy-i18n agents.installCliFailed "$name")
+    # The install's own notification stays up with the reason.
+    [[ $events == "true" ]] && printf '@@omarchy error %s\n' "$failed" && exit 1
+    fail "$failed"
+  fi
+elif [[ $need_desktop == "true" ]]; then
+  # The CLI is there to sign in with, whether or not the app makes it.
+  install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "${desktop_packages[@]}" || true
 fi
 # A CLI installed outside Omarchy has no account dispatcher yet.
 omarchy-agent-account-dispatch "$harness"
 
 # Your main browser is almost certainly signed in to the account you already
 # have, and a login would quietly reuse it. The CLIs open their login page
-# through $BROWSER, so this points it at a private window instead.
-private_browser() {
-  browser=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-account-browser.XXXXXX") || fail "$(omarchy-i18n agents.homeFailed)"
+# through $BROWSER or xdg-open, so this points both at a wrapper. Google lets
+# you pick an account in your normal browser, so agy skips --private while
+# still restoring HOME and D-Bus for the isolated login.
+login_browser() {
+  local flags=()
+  [[ $provider == "agy" ]] || flags=(--private)
+  browser_dir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/omarchy-account-browser.XXXXXX") || fail "$(omarchy-i18n agents.homeFailed)"
+  browser="$browser_dir/xdg-open"
   # A login run with HOME pointed elsewhere (agy's) still opens the person's
-  # own browser, on their own desktop session.
-  printf '#!/bin/bash\nexport HOME=%q DBUS_SESSION_BUS_ADDRESS=%q\nexec omarchy-launch-browser --private "$1"\n' "$HOME" "${DBUS_SESSION_BUS_ADDRESS:-}" >"$browser" || fail "$(omarchy-i18n agents.homeFailed)"
+  # own browser, on their own desktop session. Putting the wrapper on PATH as
+  # xdg-open catches CLIs (like agy) that bypass $BROWSER and call xdg-open,
+  # which would otherwise ignore $HOME's mimeapps.list and launch a blank
+  # browser profile inside the isolated HOME.
+  printf '#!/bin/bash\nexport HOME=%q DBUS_SESSION_BUS_ADDRESS=%q\nexec omarchy-launch-browser%s "$1"\n' \
+    "$HOME" "${DBUS_SESSION_BUS_ADDRESS:-}" "${flags:+ ${flags[*]}}" >"$browser" || fail "$(omarchy-i18n agents.homeFailed)"
   chmod +x "$browser" || fail "$(omarchy-i18n agents.homeFailed)"
 }
 
@@ -447,9 +492,8 @@ login() {
   interruptible env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=" "${login_command[@]}" 2>&1
 }
 
-# Signing an account that's already here in again: the primary through the
-# normal browser, an added one through a private window. Its home is never
-# recreated or removed.
+# Renew the primary and Gemini accounts in the normal browser. Other added
+# accounts use a private window.
 if [[ -n $reauth ]]; then
   found=$(omarchy-agent-account-state homes "$provider" | awk -F'\t' -v id="$reauth" '$1 == id || (id == ":primary" && $4 == "1")' | head -1)
   account_home=$(cut -f2 <<<"$found")
@@ -466,14 +510,17 @@ if [[ -n $reauth ]]; then
   where=(env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=")
   [[ $target != "$HOME/.$provider" ]] && where+=("$home_env=$target" "${isolate[@]}")
 
-  if [[ $(cut -f4 <<<"$found") == "1" ]]; then
+  primary=$(cut -f4 <<<"$found")
+  if [[ $primary == "1" || $provider == "agy" ]]; then
     say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
-    interruptible "${where[@]}" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   else
     say "$(omarchy-i18n agents.signInAgainPrivate)"
-    private_browser
-    interruptible "${where[@]}" BROWSER="$browser" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   fi
+  if [[ $primary != "1" || $provider == "agy" ]]; then
+    login_browser
+    where+=(PATH="$browser_dir:$PATH" BROWSER="$browser")
+  fi
+  interruptible "${where[@]}" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   if [[ $provider == "claude" || $provider == "agy" ]]; then
     installed=$(omarchy-agent-account-state relogin "$provider" "$(cut -f1 <<<"$found")" "$home" 2>&1) || fail "$installed"
   fi
@@ -487,6 +534,7 @@ fi
 # normal browser: nothing is signed in there yet that it could be mistaken for.
 if ! primary_signed_in "$provider"; then
   say "$(omarchy-i18n agents.signInBrowser "$name")"
+  announce_steps
   if login && primary_signed_in "$provider"; then
     default_if_unset "$provider"
     omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
@@ -510,7 +558,19 @@ else
     label=$(gum input --placeholder "Work" --prompt "Name this $name account: ") || exit 130
   fi
 
-  if [[ $events == "true" ]]; then
+  if [[ $provider == "agy" ]]; then
+    if [[ $events == "true" ]]; then
+      say "$(omarchy-i18n agents.signInBrowser "$name")"
+    else
+      cat <<EOF
+
+Sign in as the account you're adding in the browser window that opens.
+
+Don't log out of the $name CLI to do this: logging out revokes the saved sign-in.
+
+EOF
+    fi
+  elif [[ $events == "true" ]]; then
     say "$(omarchy-i18n agents.signInPrivate)"
   else
     cat <<EOF
@@ -525,8 +585,8 @@ EOF
 
   home=$(omarchy-agent-account-state begin "$provider" "$label" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
 
-  private_browser
-  interruptible env BROWSER="$browser" "$home_env=$home" "${isolate[@]}" "${login_command[@]}" 2>&1
+  login_browser
+  interruptible env PATH="$browser_dir:$PATH" BROWSER="$browser" "$home_env=$home" "${isolate[@]}" "${login_command[@]}" 2>&1
 
   if account=$(omarchy-agent-account-state register "$provider" "$label" "$home" 2>&1); then
     home=""

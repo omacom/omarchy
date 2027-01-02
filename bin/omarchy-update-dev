@@ -24,4 +24,10 @@ remote=$(git -C "$OMARCHY_PATH" for-each-ref --format='%(upstream:remotename)' "
 if git -C "$OMARCHY_PATH" config "remote.$remote.url" >/dev/null && ! git -C "$OMARCHY_PATH" config "remote.$remote.promisor" >/dev/null; then
   git -C "$OMARCHY_PATH" fetch --filter=blob:none "$remote"
 fi
+before_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 git -C "$OMARCHY_PATH" pull --ff-only
+# Run the build logic from the revision we just pulled.
+script_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+build_cores="$OMARCHY_PATH/bin/omarchy-dev-build-cores"
+[[ -x $build_cores ]] || build_cores="$script_dir/omarchy-dev-build-cores"
+"$build_cores" "$before_head"

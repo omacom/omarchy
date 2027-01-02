@@ -1,20 +1,20 @@
-# 常見微調
+# 常見調整
 
-這些是大家最常對 Omarchy 外觀做的小幅調整。關於設定檔的存放位置與運作方式，請參閱[設定檔](44-dotfiles.md)。
+這些是大家最常對 Omarchy 做的一些小改動。關於設定檔存放的位置以及運作方式，請參閱[設定檔](44-dotfiles.md)。
 
-系統更新偶爾必須將某個設定還原成原始狀態。如果發生這種情況，你的變更不會遺失，而是會被放進原始檔案旁邊的 `.bak.<timestamp>` 檔案中。
+系統更新偶爾必須將某個設定還原成原始狀態。如果發生這種情況，你的變更不會遺失，而是會另存成原檔旁邊的 `.bak.<timestamp>` 檔案。
 
-如果你把什麼搞砸了，可以透過 Omarchy 選單（`Super + Space`）中的 _Update > Config_ 還原單一設定。如果你把一切都搞得一團糟，請參閱[重置為預設值](44-dotfiles.md#resetting-to-the-defaults)。
+如果你把某個東西搞砸了，可以透過 Omarchy 選單 (`Super + Space`) 中的 _更新 > 設定_ 還原個別設定。如果你真的把一切都搞砸了，請參閱[重設為預設值](44-dotfiles.md#resetting-to-the-defaults)。
 
-### 讓所有系統匣圖示隨時顯示
+### 隨時顯示所有系統匣圖示
 
-依預設，像 Dropbox、1Password 或 Steam 這類系統匣圖示會被藏在頂部列的系統匣展開箭頭後面，將游標移到上面時才會顯示出來。如果你希望它們隨時都露在外面，請在展開箭頭上按右鍵，開啟系統匣圖示管理工具，然後釘選你想保持可見的圖示。你也可以隱藏那些你永遠不想看到的圖示。
+預設情況下，像 Dropbox、1Password 或 Steam 這類系統匣圖示會藏在頂部列的系統匣展開箭頭後面，將滑鼠游標移到箭頭上時才會顯示。如果你想讓它們隨時都露出來，用滑鼠右鍵按一下展開箭頭，開啟系統匣圖示管理器，然後釘選你想保持顯示的圖示。你也可以隱藏那些你永遠不想看到的圖示。
 
 ### 視窗圓角
 
-Omarchy 的預設設計採用直角，但如果你喜歡讓它柔和一點，可以在 Omarchy 選單中選取 _Appearance > Windows > Window Corners > Rounded Corners_，或執行 `omarchy hyprland corners rounded`。_Theme Corners_ 則會回復為主題所使用的設定。
+Omarchy 的預設設計採用方角，但如果你想讓它稍微柔和一點，可以在 Omarchy 選單中選擇 _外觀 > 視窗 > 圓角 > 圓角_，或是執行 `omarchy hyprland corners rounded`。_主題_ 則會回到主題所用的設定。
 
-若要自訂半徑，請維持在 _Theme Corners_（`omarchy hyprland corners theme`），因為 Rounded 和 Sharp 會在你的設定載入後才載入，並覆蓋它。接著在 `~/.config/hypr/looknfeel.lua` 中取消 rounding 的註解：
+如果你想自訂圓角半徑，請保持在 _主題_ (`omarchy hyprland corners theme`)，因為 Rounded 和 Sharp 會在你的設定之後載入並覆寫它。接著取消註解 `~/.config/hypr/looknfeel.lua` 中的 rounding：
 
 ```lua
 hl.config({
@@ -25,19 +25,31 @@ hl.config({
 })
 ```
 
-### 移除視窗間隙
+### 移除視窗間距
 
-在筆記型電腦螢幕上，有些人不喜歡把任何像素浪費在視窗間隙上（甚至連頂部列也一樣，你可以用 `Super + Shift + Space` 將它關閉）。透過 Omarchy 選單中的 _Appearance > Windows > Window Gaps Off_，或按下 `Super + Shift + Backspace`，即可關閉所有間隙和邊框。在你重新開啟它們之前，它們會一直保持關閉狀態。
+在筆記型電腦螢幕上，有些人不喜歡把任何像素浪費在視窗間距上（甚至連頂部列都不想要，你可以用 `Super + Shift + Space` 將它關閉）。透過 Omarchy 選單中的 _外觀 > 視窗 > 關閉間距_，或是 `Super + Shift + Backspace`，就能關閉所有間距和邊框。在你重新開啟之前，它們會一直保持關閉。
 
 ### 讓畫面更容易看清
 
-當畫面難以閱讀或太過雜亂時，Omarchy 提供了一些設定可供使用：
+當螢幕難以閱讀或畫面太過雜亂時，Omarchy 提供了幾項設定：
 
-- **縮放整個畫面。** `Super + Ctrl + Z` 會放大游標所在的位置，視角也會隨著你移動游標而跟著移動。再按一次可進一步放大，按 `Super + Ctrl + Alt + Z` 則可一路縮小回原狀。
-- **放大所有文字。** 頂部列的顯示面板有一項文字大小設定，可在不放大其他所有內容的情況下，縮放 Omarchy 自己的選單與面板、應用程式和終端機中的文字。從終端機執行 `omarchy display text size 16` 也可達到相同效果，而 `omarchy display text size reset` 可回復原狀。
-- **放大所有內容。** `Super + /` 會調大顯示縮放比例，而 `Super + Alt + /` 會調小。請參閱[顯示器](34-monitors.md)。
-- **關閉動態效果。** Omarchy 選單中的 _Appearance > Animations Off_ 會關閉動畫、模糊和陰影。
-- **不透明視窗。** _Appearance > Windows > Window Opacity > Opaque Windows_ 會讓任何內容都無法在你正在閱讀的內容後方透出來。
-- **用聽寫取代打字。** 按住 `Right Alt` 並開口說話。請參閱[聽寫](15-text-extraction-dictation.md)。
+- **縮放整個畫面。** `Super + Ctrl + Z` 會放大游標所在的位置，畫面會隨著你移動游標而跟著移動。再按一次可進一步放大，按 `Super + Ctrl + Alt + Z` 則可一次縮回原始大小。
+- **讓所有文字變大。** 頂部列的顯示面板有一項文字大小設定，可調整 Omarchy 自家選單和面板、應用程式以及終端機中的文字大小，而不會把其他東西也一起放大。從終端機執行 `omarchy display text size 16` 也能做到，`omarchy display text size reset` 則可還原。
+- **讓所有東西都變大。** `Super + /` 會調高顯示縮放比例，`Super + Alt + /` 則會調低。請參閱[顯示器](34-monitors.md)。
+- **無動態效果。** Omarchy 選單中的 _外觀 > 關閉動畫_ 會關閉動畫、模糊和陰影。
+- **不透明視窗。** _外觀 > 視窗 > 不透明度 > 不透明_ 會讓你正在閱讀的內容背後不再透出任何東西。
+- **用口述代替打字。** 按住 `Right Alt` 並開口說話。請參閱[聽寫](15-text-extraction-dictation.md)。
 
 Omarchy 並未內建螢幕閱讀器、螢幕鍵盤或黏性按鍵。
+
+### 語言與地區
+
+Omarchy 支援 50 種語言，與 omarchy.org 提供的語言集合相同，預設為英文。若要切換，請開啟 Omarchy 選單並前往 _設定 > 地區 > 語言_，或在終端機中執行 `omarchy language <code>` (`omarchy language list` 會顯示各語言代碼)。選單、桌面和 Omarchy 自家的通知會立即切換語言，之後開啟的每個應用程式也會跟著切換。已經開啟的應用程式則要在重新啟動後才會切換。
+
+![Omarchy 選單在英文、加泰隆尼亞文、希臘文、波蘭文和僧伽羅文之間切換](images/language-menu.webp)
+
+若你想保留語言，但希望日期、時間、數字、金錢、單位和紙張大小採用另一個地區的寫法（例如使用歐洲日期格式和 24 小時制的英文），可以在 _設定 > 地區 > 格式_ 下選擇一個地區，每個選項都會顯示範例，或執行 `omarchy region formats <code>` (`omarchy region formats list` 會顯示各地區代碼)。_與語言相同_ 會回到該語言自己的格式。與切換語言一樣，這也會套用到你之後開啟的應用程式。
+
+Omarchy 提供兩種版本。中國版包含 Omarchy 的中國鏡像站（更新下載所用的伺服器），並以可在中國大陸使用的應用程式取代被封鎖的應用程式，同時提供其快捷鍵。全球版則是其他所有內容。安裝程式會根據中國大陸時區來選擇中國版。
+
+若要切換，請在 _設定 > 地區 > 版本_ 下選擇 _中國_ 或 _全球_，或執行 `omarchy region set cn` 或 `omarchy region set global`。它會立即加入該版本的應用程式和快捷鍵，並從其鏡像站更新系統；npm、pip 和 Go 等開發者工具則會在你下次重新啟動後跟著切換。

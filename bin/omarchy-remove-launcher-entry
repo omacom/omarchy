@@ -43,12 +43,12 @@ else
   desktop_dirs+=("/usr/local/share/applications" "/usr/share/applications")
 fi
 
-# Uninstalling a package asks for a password in a terminal. Say so on stdout
-# first, so the launcher knows to get out of the way, and leave the terminal
-# running on its own rather than as a child the shell would take down with it.
-uninstall_in_terminal() {
+# Uninstalling a package asks for a password in a dialog. Say so on stdout
+# first, so the launcher knows to get out of the way, and leave it running on
+# its own rather than as a child the shell would take down with it.
+uninstall() {
   echo "terminal"
-  omarchy-launch-floating-terminal-with-presentation "$1" &>/dev/null &
+  setsid omarchy-remove-app "${entry_name:-$desktop_name}" "$@" &>/dev/null &
 }
 
 desktop_file=""
@@ -98,17 +98,18 @@ if is_user_desktop_file; then
 fi
 
 if package_name="$(pacman -Qqo -- "$desktop_file" 2>/dev/null | head -1)" && [[ -n $package_name ]]; then
-  display_name="${entry_name:-$desktop_name}"
-  quoted_package="$(printf '%q' "$package_name")"
-  quoted_display="$(printf '%q' "$display_name")"
-  uninstall_in_terminal "echo Uninstalling $quoted_display...; sudo pacman -Rns $quoted_package"
+  uninstall omarchy-pkg-drop "$package_name"
   exit 0
 fi
 
 if omarchy-cmd-present flatpak && flatpak info -- "${desktop_file_name%.desktop}" >/dev/null 2>&1; then
-  flatpak_id="${desktop_file_name%.desktop}"
-  quoted_flatpak="$(printf '%q' "$flatpak_id")"
-  uninstall_in_terminal "flatpak uninstall $quoted_flatpak"
+  # The copy this entry belongs to, as there can be one for you and one for
+  # everybody. The latter asks for the password like a package does.
+  if [[ $desktop_file != /var/lib/flatpak/* ]] && flatpak info --user "${desktop_file_name%.desktop}" >/dev/null 2>&1; then
+    uninstall flatpak uninstall --user -y "${desktop_file_name%.desktop}"
+  else
+    uninstall omarchy-sudo-prompt flatpak uninstall --system -y "${desktop_file_name%.desktop}"
+  fi
   exit 0
 fi
 

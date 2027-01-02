@@ -32,9 +32,9 @@ if [[ ${1:-} == "switch" ]]; then
   if sudo -n /usr/bin/omarchy-apply-timezone "$4"; then
     rm -f "$stamp"
     omarchy-shell -q omarchy.clock refresh
-    omarchy-notification-send "$(omarchy-i18n timezone.changed "$4")"
+    omarchy-notification-send -u low "$(omarchy-i18n timezone.changed "$4")"
   else
-    omarchy-notification-send -u normal "$(omarchy-i18n timezone.failed "$4")"
+    omarchy-notification-send "$(omarchy-i18n timezone.failed "$4")"
   fi
 else
   zone=$(curl -fsS --max-time 5 https://geo.omarchy.org/ 2>/dev/null | jq -er '.timezone | strings' 2>/dev/null) || exit 0
@@ -51,7 +51,7 @@ else
   [[ ! -f $stamp || $(<"$stamp") != "$current $zone" ]] || exit 0
 
   city=${zone##*/}
-  omarchy-notification-send -g '󰴞' -t 30000 --transient \
+  omarchy-notification-send -g '󰴞' --transient \
     "$(omarchy-i18n timezone.suggest "${city//_/ }")" "$(omarchy-i18n timezone.preview "$here" "$there")" \
     --action "$(omarchy-i18n timezone.switch)" omarchy-network-suggest-timezone switch \
     --action "$(omarchy-i18n timezone.keep)" true --with "$network" "$current" "$zone"
