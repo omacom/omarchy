@@ -261,18 +261,31 @@ NVIDIA_GSP=0 INSTALLED_PKGS="lib32-nvidia-utils nvidia-prime" \
   fail "installing Steam leaves installed drivers alone" "$(cat "$tmp/calls")"
 pass "32-bit drivers: installing Steam leaves installed drivers alone"
 
-# In supergfxd Integrated mode the NVIDIA PCI device is detached, so hardware
-# probes return false. Fall back to the installed userspace driver package,
-# checking nvidia-580xx-utils before nvidia-utils (which 580xx provides).
+# Older Steam installs could pull in NVIDIA's Vulkan provider on an AMD machine.
+rm -f "$tmp/calls"
+GPU="Advanced Micro Devices, Inc. [AMD/ATI] Strix" INSTALLED_PKGS="lib32-vulkan-radeon nvidia-utils lib32-nvidia-utils" \
+  OMARCHY_SUPERGFXD_CONF="$tmp/no-supergfxd.conf" PATH="$gpu_bin:$PATH" \
+  bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" steam >"$tmp/output" 2>&1 ||
+  fail "Steam installs on AMD with leftover NVIDIA packages" "$(cat "$tmp/output")"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated steam" ]] ||
+  fail "leftover NVIDIA packages on AMD must not pull in nvidia-prime" "$(cat "$tmp/calls")"
+pass "32-bit drivers: leftover NVIDIA packages on AMD do not select NVIDIA drivers"
+
+# In Integrated mode supergfxd detaches the NVIDIA PCI device. If supergfxctl
+# is unavailable, even the hybrid probe sees only the iGPU.
+printf '{\n  "mode": "Integrated"\n}\n' >"$tmp/supergfxd-integrated.conf"
 rm -f "$tmp/calls"
 GPU="Intel Corporation Raptor Lake-P" INSTALLED_PKGS="nvidia-utils" \
+  HYBRID_GPU=1 OMARCHY_SUPERGFXD_CONF="$tmp/supergfxd-integrated.conf" \
   PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "Integrated mode with nvidia-utils installs lib32-nvidia-utils and nvidia-prime"
 [[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-vulkan-intel lib32-nvidia-utils nvidia-prime" ]] ||
   fail "Integrated mode with nvidia-utils gets iGPU Vulkan, lib32-nvidia-utils, and nvidia-prime" "$(cat "$tmp/calls")"
+# Prefer nvidia-580xx-utils over nvidia-utils, which it also provides.
 rm -f "$tmp/calls"
 GPU="Intel Corporation Raptor Lake-P" INSTALLED_PKGS="nvidia-580xx-utils" \
-  PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
+  HYBRID_GPU=0 OMARCHY_SUPERGFXD_CONF="$tmp/supergfxd-integrated.conf" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
+  PATH="$gpu_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "Integrated mode with nvidia-580xx-utils installs lib32-nvidia-580xx-utils and nvidia-prime"
 [[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-vulkan-intel lib32-nvidia-580xx-utils nvidia-prime" ]] ||
   fail "Integrated mode with nvidia-580xx-utils gets lib32-nvidia-580xx-utils rather than lib32-nvidia-utils" "$(cat "$tmp/calls")"
@@ -287,7 +300,6 @@ pass "32-bit drivers: aarch64 adds none, even with a supported GPU"
 
 # ── Hybrid GPU Integrated-mode hints ─────────────────────────────────────────
 
-printf '{\n  "mode": "Integrated"\n}\n' >"$tmp/supergfxd-integrated.conf"
 printf '{\n  "mode": "Hybrid"\n}\n' >"$tmp/supergfxd-hybrid.conf"
 
 # The shared lib32 driver step prints a hint once for all gaming installers
