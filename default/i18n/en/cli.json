@@ -786,5 +786,7 @@
   "users.turnOffDiskLock": "Turn off Disk Lock",
   "users.working": "This takes a few seconds.",
   "users.wrongPassword": "That isn't your password.",
-  "users.yourPassword": "Your password"
+  "users.yourPassword": "Your password",
+  "input.middleScrollEnabled": "Middle-button scrolling is on. Hold the middle button and move the pointer to scroll.",
+  "input.middleScrollDisabled": "Middle-button scrolling is off. The middle button clicks and pastes as usual."
 }

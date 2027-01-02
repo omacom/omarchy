@@ -20,6 +20,8 @@ local disabled_input_device = require("default.hypr.disabled-input-device")
 disabled_input_device("touchpad")
 disabled_input_device("touchscreen")
 
+require("default.hypr.middle-scroll")()
+
 require("default.hypr.workspace-layouts")
 
 -- After hypr/monitors.lua, so each monitor's mode, position and scale as
