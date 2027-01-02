@@ -22,7 +22,14 @@ o.bind("XF86TouchpadToggle", "Toggle touchpad", "omarchy-device-touchpad", { loc
 -- Some Samsung Galaxy Books send the touchpad key with Ctrl+Meta held.
 o.bind("CTRL + SUPER + XF86TouchpadToggle", "Toggle touchpad", "omarchy-device-touchpad", { locked = true })
 o.bind("XF86TouchpadOn", "Enable touchpad", "omarchy-device-touchpad on", { locked = true })
-o.bind("XF86TouchpadOff", "Disable touchpad", "omarchy-device-touchpad off", { locked = true })
+
+-- This Swift toggles the touchpad in firmware and reports Off in both directions.
+local product = io.open("/sys/class/dmi/id/product_name", "r")
+local model = product and product:read("*l")
+if product then product:close() end
+if model ~= "Swift SF515-51T" then
+  o.bind("XF86TouchpadOff", "Disable touchpad", "omarchy-device-touchpad off", { locked = true })
+end
 
 -- Precise volume and brightness controls.
 o.bind("ALT + XF86AudioRaiseVolume", "Volume up precise", "omarchy-audio-output-volume +1", { locked = true, repeating = true })
