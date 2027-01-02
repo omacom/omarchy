@@ -131,8 +131,12 @@ case "$action" in
         else
           printf 'mode\tthreshold\n'
         fi
-        [[ -n $end_val ]] && printf 'end\t%s\n' "$end_val"
-        [[ -n $start_val ]] && printf 'start\t%s\n' "$start_val"
+        if [[ -n $end_val ]]; then
+          printf 'end\t%s\n' "$end_val"
+        fi
+        if [[ -n $start_val ]]; then
+          printf 'start\t%s\n' "$start_val"
+        fi
       else
         printf 'supported\t0\n'
       fi

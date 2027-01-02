@@ -557,7 +557,7 @@ if [[ \$1 == "get-property" ]]; then
     ChargeThresholdEnabled) echo "b \$(cat "$hwdb_dir/upower-enabled")" ;;
     ChargeThresholdSettingsSupported) echo "u 3" ;;
     ChargeEndThreshold) echo "u 80" ;;
-    ChargeStartThreshold) echo "u 75" ;;
+    ChargeStartThreshold) [[ -z \$missing_start ]] || exit 1; echo "u 75" ;;
     NativePath) echo 's "BAT1"' ;;
   esac
   exit 0
@@ -589,6 +589,11 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
+
+limit_status=$(env "${limit_env[@]}" missing_start=1 "$ROOT/bin/omarchy-battery-limit" status --shell) ||
+  fail "a missing start threshold does not fail shell status" "$limit_status"
+grep -Fx $'end\t80' <<<"$limit_status" >/dev/null || fail "the available end threshold is still reported" "$limit_status"
+pass "omarchy-battery-limit reports shell status without a start threshold"
 
 # UPower reports the threshold enabled even when the driver refused its values.
 touch "$hwdb_dir/driver-rejects"
