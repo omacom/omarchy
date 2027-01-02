@@ -15,6 +15,7 @@ import (
 )
 
 type fakeRunner struct {
+	mu       sync.Mutex
 	handler  func(env []string, name string, args ...string) CmdResult
 	euid     int
 	pageSize int
@@ -27,7 +28,9 @@ func (f *fakeRunner) Run(name string, args ...string) CmdResult {
 }
 
 func (f *fakeRunner) RunWithEnv(env []string, name string, args ...string) CmdResult {
+	f.mu.Lock()
 	f.calls = append(f.calls, name+" "+strings.Join(args, " "))
+	f.mu.Unlock()
 	if f.handler != nil {
 		return f.handler(env, name, args...)
 	}

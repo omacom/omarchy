@@ -22,10 +22,10 @@ cat >"$test_tmp/bin/ukify" <<'SH'
 for arg; do
   case $arg in
   --output=*) out=${arg#--output=} ;;
-  --cmdline=@*) { cat "${arg#--cmdline=@}"; echo; } >>"$UKIFY_LOG.cmdlines" ;;
+  --cmdline=@*) printf '%s\n' "$(<"${arg#--cmdline=@}")" >>"$UKIFY_LOG.cmdlines" ;;
   esac
 done
-[[ " $* " != *" --linux="* ]] || echo "$*" >>"$UKIFY_LOG"
+[[ " $* " != *" --linux="* ]] || printf '%s\n' "$*" >>"$UKIFY_LOG"
 printf 'uki\n' >"$out"
 SH
 cat >"$test_tmp/bin/pacman" <<'SH'
@@ -942,7 +942,7 @@ cat >"$test_tmp/bin/ukify" <<'SH'
 for arg; do
   case $arg in --output=*) out=${arg#--output=} ;; esac
 done
-[[ " $* " != *" --linux="* ]] || echo "$*" >>"$UKIFY_LOG"
+[[ " $* " != *" --linux="* ]] || printf '%s\n' "$*" >>"$UKIFY_LOG"
 if [[ -n ${UKI_SIZE_BYTES:-} ]]; then
   truncate -s "$UKI_SIZE_BYTES" "$out"
 else
