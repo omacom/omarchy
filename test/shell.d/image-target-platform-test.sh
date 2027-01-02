@@ -590,6 +590,21 @@ SH
     fail "cloud.sh writes nothing on desktop builds"
   pass "install/config/cloud.sh configures cloud images, persists cloud profile, and skips desktop builds"
 
+  # Drain an empty queue so the real first-boot cleanup runs without touching hardware.
+  (
+    export OMARCHY_PATH="$ROOT" OMARCHY_INSTALL="$ROOT/install" OMARCHY_IMAGE_ROOT="$desktop_root"
+    source "$ROOT/install/helpers/image-target.sh"
+    omarchy_image_init
+    omarchy_image_read_manifest
+    omarchy_image_defer_hardware >/dev/null
+    hook=etc/systemd/system/systemd-zram-setup@zram0.service.d/10-omarchy-first-boot.conf
+    [[ -s $desktop_root/$hook && ! -e $cloud_root/$hook ]] || fail "only desktop images prepare zram before swap starts"
+    omarchy_image_write_queue
+    PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-provision-hardware" >/dev/null
+    [[ ! -e $desktop_root/$hook ]] || fail "completed provisioning retires the early zram hook"
+  )
+  pass "only desktop images arm the zram hook and only until provisioning finishes"
+
   # install/post-install/pacman.sh defers pacman-keyring and strips build-time
   # gnupg for cloud images on both x86 and aarch64.
   for cloud_plat in x86 aarch64; do

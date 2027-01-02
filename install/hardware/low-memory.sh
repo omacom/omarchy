@@ -18,7 +18,6 @@
 # 64-128 GiB hosts (including unified-memory boxes like GB10 and Strix Halo).
 meminfo=${OMARCHY_MEMINFO:-/proc/meminfo}
 sysctl_dir=${OMARCHY_SYSCTL_DIR:-/etc/sysctl.d}
-zram_dir=${OMARCHY_ZRAM_DIR:-/etc/systemd/zram-generator.conf.d}
 systemd_dir=${OMARCHY_SYSTEMD_DIR:-/etc/systemd}
 # 9 GiB catches 8 GiB machines (whose MemTotal reads ~7.3-7.9 GiB); 17, 34, and
 # 68 GiB catch 16, 32, and 64 GiB machines with headroom for firmware rounding.
@@ -42,6 +41,27 @@ if [[ ! $total_kib =~ ^[0-9]+$ ]] || (( total_kib == 0 )); then
   return 0 2>/dev/null || exit 0
 fi
 
+# An image's first swap starts before provisioning can write /etc.
+if [[ ${1:-} == "--early-zram" ]]; then
+  zram_dir=${OMARCHY_ZRAM_DIR:-/run/systemd/zram-generator.conf.d}
+else
+  zram_dir=${OMARCHY_ZRAM_DIR:-/etc/systemd/zram-generator.conf.d}
+fi
+
+if (( total_kib <= zram_profile_kib )); then
+  mkdir -p "$zram_dir"
+  write_atomic "$zram_dir/95-omarchy-low-memory.conf" <<'CONF'
+# <=16 GiB machines: full-RAM zstd zram; see install/hardware/low-memory.sh.
+[zram0]
+zram-size = ram
+compression-algorithm = zstd
+CONF
+fi
+
+if [[ ${1:-} == "--early-zram" ]]; then
+  return 0 2>/dev/null || exit 0
+fi
+
 if (( total_kib <= low_memory_kib )); then
   # The desktop's MemoryMin=1G floors are sized for 8 GiB. On less, 1G shields most
   # or all of RAM from reclaim and the kernel OOM-kills the session itself, so the
@@ -62,16 +82,7 @@ else
 fi
 
 if (( total_kib <= zram_profile_kib )); then
-  mkdir -p "$zram_dir" "$sysctl_dir"
-
-  # Named to sort after 90-omarchy.conf and 99-omarchy-sysctl.conf.
-  write_atomic "$zram_dir/95-omarchy-low-memory.conf" <<'CONF'
-# <=16 GiB machines: full-RAM zstd zram; see install/hardware/low-memory.sh.
-[zram0]
-zram-size = ram
-compression-algorithm = zstd
-CONF
-
+  mkdir -p "$sysctl_dir"
   write_atomic "$sysctl_dir/zz-omarchy-low-memory.conf" <<'CONF'
 # <=16 GiB machines: compress cold app.slice pages to RAM-backed zram instead of
 # evicting executable page cache to disk (session.slice has MemorySwapMax=0);

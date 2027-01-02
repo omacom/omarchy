@@ -54,6 +54,7 @@ omarchy_image_init() {
   omarchy_image_keyring_request=$omarchy_image_dir/pacman-keyring
   omarchy_image_unit=omarchy-provision-hardware.service
   omarchy_image_systemd_dir=$omarchy_image_root/etc/systemd/system
+  omarchy_image_zram_dropin=$omarchy_image_systemd_dir/systemd-zram-setup@zram0.service.d/10-omarchy-first-boot.conf
 }
 
 # Owned by whoever runs this (root on a live system), not a symlink, and not
@@ -185,6 +186,15 @@ omarchy_image_defer_hardware() {
     ) || return 1
 
     [[ -z $listing ]] || mapfile -t steps <<<"$listing"
+
+    # Swap starts before the queue runs. zram-generator rereads its config at
+    # device setup. If staging fails, let it use the vendor default.
+    install -Dm644 /dev/stdin "$omarchy_image_zram_dropin" <<UNIT || return 1
+[Service]
+ExecStartPre=-/bin/bash -e "$OMARCHY_INSTALL/hardware/low-memory.sh" --early-zram
+UNIT
+  else
+    rm -f "$omarchy_image_zram_dropin" || return 1
   fi
 
   omarchy_image_write_queue "${steps[@]}" || return 1
