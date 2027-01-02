@@ -2637,10 +2637,10 @@ func (s *Syncer) CmdRestoreCancel() error {
 			return fmt.Errorf("btrfs subvolume delete %s failed (exit %d)", filepath.Join(s.Top, staged), res.ExitCode)
 		}
 	}
+	s.dropHibernationBlock()
 	if _, err := rj.archive("cancelled", tx); err != nil {
 		return err
 	}
-	s.dropHibernationBlock()
 	if err := s.CmdSync(); err != nil {
 		return err
 	}

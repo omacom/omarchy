@@ -401,6 +401,10 @@ func TestRestoreStageAndCancelCrashOrdering(t *testing.T) {
 		if err := h.CmdRestoreCancel(); err == nil || !strings.Contains(err.Error(), "simulated archive dir fsync failure") {
 			t.Fatalf("expected archive dir fsync error, got %v", err)
 		}
+		if FileExists(filepath.Join(h.SleepConfDir, "90-omarchy-restore-pending.conf")) ||
+			FileExists(filepath.Join(h.Top, "@/etc/systemd/sleep.conf.d", "90-omarchy-restore-pending.conf")) {
+			t.Fatal("hibernation block should be cleared before archiving cancelled journal")
+		}
 	})
 
 	t.Run("corrupt journal STATE fails loudly", func(t *testing.T) {
