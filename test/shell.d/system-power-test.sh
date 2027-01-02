@@ -40,7 +40,7 @@ trap 'rm -f "$CALL_LOG.inhibited"' EXIT
 "$@"
 SH
 
-for command in omarchy-system-session omarchy-state omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl; do
+for command in omarchy-system-session omarchy-state omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl sudo; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 
@@ -92,6 +92,10 @@ case $command in
     fi
     touch "$CALL_LOG.poweroff"
     [[ ${FAIL_POWEROFF:-false} != "true" && ${FAIL_EXIT:-false} != "true" ]]
+    ;;
+  sudo)
+    [[ $1 == "-n" ]] || exit 2
+    [[ ${ALLOW_SUDO_FALLBACK:-false} == "true" ]]
     ;;
 esac
 SH
@@ -287,3 +291,17 @@ if FIRMWARE_SETUP=yes SHUTDOWN_COVER_MS=400 FAIL_EXIT=true bash "$CALL_LOG.worke
 fi
 grep -q '^omarchy-shell -q shell hideShutdownCover$' "$CALL_LOG" || fail "rejected exit hides the shutdown cover when shown"
 pass "firmware reboot checks support before closing applications"
+
+for action in reboot shutdown; do
+  run_power_command "$action" || fail "$action schedules worker for sudo fallback"
+  : >"$call_log"
+  rm -f "$CALL_LOG.grace" "$CALL_LOG.poweroff"
+  if ! FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true bash "$CALL_LOG.worker"; then
+    fail "$action falls back to sudo -n when systemctl is denied without a local seat"
+  fi
+  expected_cmd="systemctl reboot --no-wall"
+  [[ $action == "shutdown" ]] && expected_cmd="systemctl poweroff --no-wall"
+  grep -qx "sudo -n $expected_cmd" "$CALL_LOG" || fail "$action retries via sudo -n $expected_cmd" "$(<"$CALL_LOG")"
+  ! grep -q '^omarchy-notification-send ' "$CALL_LOG" || fail "$action sudo fallback sends no failure notification"
+  pass "$action falls back to sudo -n when polkit denies unprivileged systemctl"
+done

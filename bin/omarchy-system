@@ -89,6 +89,17 @@ confirm_others() {
   [[ $(user_choose "$(omarchy-i18n system.othersSignedIn "$others")" "$(omarchy-i18n users.cancel)" "$anyway") == "$anyway" ]]
 }
 
+run_command() {
+  "${command[@]}" && return 0
+  local status=$?
+  # Headless/SSH sessions have no active console seat, so polkit rejects
+  # unprivileged logind power actions; fall back to non-interactive sudo.
+  if [[ ${command[0]} == "systemctl" ]] && command -v sudo >/dev/null 2>&1; then
+    sudo -n "${command[@]}" && return 0
+  fi
+  return "$status"
+}
+
 exit_session() {
   # systemctl only finds out the firmware can't do it after the apps are gone.
   if [[ $action == "firmware" ]]; then
@@ -129,7 +140,7 @@ exit_session() {
     wait "$cover_pid"
   fi
 
-  if "${command[@]}"; then
+  if run_command; then
     # The unit kills the delayed OSD when this script exits, so stay until the session goes down.
     if [[ -n $osd_pid ]]; then
       wait "$osd_pid"
