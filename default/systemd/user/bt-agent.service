@@ -19,6 +19,10 @@ ExecCondition=/usr/bin/systemctl is-active --quiet bluetooth.service
 ExecStart=/usr/bin/bt-agent -c NoInputNoOutput
 Restart=on-failure
 RestartSec=2
+# Arch builds bluez-tools from 2017 source, where bt-agent takes SIGTERM as
+# its PIN reload signal and keeps running, so logout and shutdown wait out
+# the stop timeout. SIGINT unregisters the agent and exits.
+KillSignal=SIGINT
 
 [Install]
 WantedBy=graphical-session.target
