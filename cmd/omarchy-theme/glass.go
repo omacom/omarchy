@@ -30,6 +30,7 @@ func cmdSetGlass(args []string, _ cmdIO) error {
 	if glassy {
 		if err := applyGlassFile(filepath.Join(themeDir, "foot.ini"), true, "[colors-dark]", []glassRule{
 			{pattern: reFootBlur, line: "blur=yes"},
+			{pattern: reFootAlpha, line: "alpha=0.85"},
 		}); err != nil {
 			failed = true
 		}
