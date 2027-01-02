@@ -20,6 +20,11 @@ ShellRoot {
     PluginShellApi { }
   }
 
+  Component {
+    id: appLibraryApiComponent
+    PluginAppLibraryApi { }
+  }
+
   FileView {
     id: resultFile
     path: Quickshell.env("OMARCHY_QML_TEST_RESULT")
@@ -59,9 +64,31 @@ ShellRoot {
       }
     })
 
+    var appLib = appLibraryApiComponent.createObject(null, {
+      ownerPluginId: caller,
+      _refreshVersions: function() {
+        root.calls = root.calls.concat(["refreshVersions"])
+      },
+      _version: function(entry) {
+        return entry && entry.id === "chromium" ? "135.0" : ""
+      },
+      _dockClickMode: function(desktopId) {
+        return desktopId === "chromium.desktop" ? "new-window" : ""
+      }
+    })
+    var emptyAppLib = appLibraryApiComponent.createObject(null, {
+      ownerPluginId: caller
+    })
+    appLib.refreshVersions()
+    emptyAppLib.refreshVersions()
+
     var own = api.serviceFor(caller)
     var result = {
       detached: api.parent === undefined || api.parent === null,
+      appLibDetached: appLib.parent === undefined || appLib.parent === null,
+      appLibVersion: appLib.version({ id: "chromium" }) === "135.0" && appLib.version({ id: "other" }) === "",
+      appLibDockClickMode: appLib.dockClickMode("chromium.desktop") === "new-window" && appLib.dockClickMode(null) === "",
+      appLibUnboundSafe: emptyAppLib.version({ id: "chromium" }) === "" && emptyAppLib.dockClickMode("chromium.desktop") === "",
       ownService: own && own.marker === "own",
       foreignService: api.serviceFor("omarchy.lock") === null,
       firstPartyService: api.firstPartyServiceFor("omarchy.polkit") === null,
@@ -86,7 +113,7 @@ ShellRoot {
     }
     result.ok = Object.keys(result).every(function(key) {
       return key === "ok" || key === "calls" || result[key] === true
-    }) && JSON.stringify(result.calls) === JSON.stringify(["summon", "hide", "toggle", "settings"])
+    }) && JSON.stringify(result.calls) === JSON.stringify(["refreshVersions", "summon", "hide", "toggle", "settings"])
     resultFile.setText(JSON.stringify(result))
   }
 }

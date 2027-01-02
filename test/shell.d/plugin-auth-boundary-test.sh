@@ -48,6 +48,153 @@ assert(
   !store.has('omarchy.lock') && store.isTrusted('omarchy.lock'),
   'authentication classification survives service teardown'
 )
+
+const shellSource = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8').replace(/\r\n/g, '\n')
+const appLibApiSource = fs.readFileSync(path.join(root, 'shell/services/PluginAppLibraryApi.qml'), 'utf8').replace(/\r\n/g, '\n')
+
+function extractFn(source, name, indent = '  ') {
+  const re = new RegExp(`^${indent}function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n${indent}\\}`, 'm')
+  const match = source.match(re)
+  assert(match, `extracted function ${name}`)
+  return match[0]
+}
+
+// Build PluginAppLibraryApi instances from the real QML method definitions.
+const appLibMethodMatches = [...appLibApiSource.matchAll(/^  function (\w+)\([^)]*\)\s*\{[\s\S]*?\n  \}/gm)]
+assert(appLibMethodMatches.length >= 10, 'extracted PluginAppLibraryApi methods')
+const appLibMethodCode = appLibMethodMatches.map(m => m[0]).join('\n')
+const appLibMethodNames = appLibMethodMatches.map(m => m[1])
+const destroyedApis = []
+function createPluginAppLibraryApi(_parent, props) {
+  const scope = Object.assign({
+    _entryName: null,
+    _entrySubtext: null,
+    _sortedEntries: null,
+    _iconSource: null,
+    _refreshIcons: null,
+    _refreshVersions: null,
+    _version: null,
+    _dockClickMode: null,
+    _launch: null,
+    _remove: null,
+    destroy() { destroyedApis.push(this) }
+  }, props)
+  vm.createContext(scope)
+  vm.runInContext(appLibMethodCode, scope)
+  for (const fnName of appLibMethodNames) {
+    assert(typeof scope[fnName] === 'function', `PluginAppLibraryApi exposes ${fnName}`)
+  }
+  return scope
+}
+
+// Exercise real shell.qml app-library eligibility, facade forwarding, and revocation.
+let versionRefreshes = 0
+const hostAppLibrary = {
+  entryName: entry => entry.name || '',
+  entrySubtext: entry => entry.comment || '',
+  sortedEntries: query => [{ id: 'chromium', name: 'Chromium', query }],
+  iconSource: icon => `icon://${icon}`,
+  refreshIcons: () => {},
+  refreshVersions: () => { versionRefreshes += 1 },
+  version: entry => (entry && entry.id === 'chromium' ? '135.0' : ''),
+  dockClickMode: id => (id === 'chromium.desktop' ? 'new-window' : ''),
+  launch: () => {},
+  remove: () => {}
+}
+const installedPlugins = {
+  'tester.dock': { id: 'tester.dock', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.dock' } },
+  'tester.fake-dock': { id: 'tester.fake-dock', kinds: ['bar-widget'], omarchy: { clonedFrom: 'omarchy.dock' } },
+  'tester.other': { id: 'tester.other', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.idle' } }
+}
+const shellCtx = {
+  Util: { isPlainObject: v => !!v && typeof v === 'object' && !Array.isArray(v) },
+  _pluginAppLibraryApis: {},
+  _pluginFirstPartyServiceApis: {},
+  _pluginBarEntryShellApis: {},
+  _pluginShellApis: {},
+  _pluginShellApiDescriptors: {},
+  pluginAppLibraryApiComponent: { createObject: createPluginAppLibraryApi },
+  pluginShellApiComponent: { createObject: (_parent, props) => Object.assign({ destroy() {} }, props) },
+  appLibrary: hostAppLibrary,
+  pluginRegistry: { installedPlugins },
+  pluginBarStateFor: () => ({}),
+  publicBarConfig: () => ({}),
+  publicIdleConfigFor: () => ({})
+}
+shellCtx.shell = shellCtx
+vm.createContext(shellCtx)
+vm.runInContext([
+  '"use strict";',
+  extractFn(shellSource, 'manifestHasKind'),
+  extractFn(shellSource, 'pluginAppLibraryFor'),
+  extractFn(shellSource, 'pluginHasAppLibraryAccess'),
+  extractFn(shellSource, 'pluginShellCapabilityProfile'),
+  extractFn(shellSource, 'cacheWithoutKey'),
+  extractFn(shellSource, 'cacheWithoutPrefix'),
+  extractFn(shellSource, 'revokePluginShellApi'),
+  extractFn(shellSource, 'createScopedPluginShell')
+].join('\n'), shellCtx)
+
+const dockShell = shellCtx.createScopedPluginShell(installedPlugins['tester.dock'], 'service:tester.dock', true, false)
+assert(dockShell && dockShell.appLibrary, 'cloned omarchy.dock receives a scoped appLibrary facade')
+dockShell.appLibrary.refreshVersions()
+assert(versionRefreshes === 1, 'cloned dock appLibrary.refreshVersions invokes host AppLibrary.refreshVersions')
+assert(dockShell.appLibrary.version({ id: 'chromium' }) === '135.0', 'cloned dock appLibrary.version returns host package version')
+assert(dockShell.appLibrary.version({ id: 'missing' }) === '', 'cloned dock appLibrary.version returns empty string when unknown')
+assert(dockShell.appLibrary.dockClickMode('chromium.desktop') === 'new-window', 'cloned dock appLibrary.dockClickMode returns host click mode')
+assert(dockShell.appLibrary.dockClickMode(null) === '', 'cloned dock appLibrary.dockClickMode coerces null desktopId safely')
+
+const otherShell = shellCtx.createScopedPluginShell(installedPlugins['tester.other'], 'service:tester.other', true, false)
+assert(otherShell && otherShell.appLibrary === null, 'unrelated services do not receive appLibrary access')
+
+const fakeDockShell = shellCtx.createScopedPluginShell(installedPlugins['tester.fake-dock'], 'widget:tester.fake-dock', false, false)
+assert(fakeDockShell && fakeDockShell.appLibrary === null, 'non-service plugins claiming clonedFrom omarchy.dock do not receive appLibrary access')
+
+// Withdrawing clonedFrom revokes the cached dock facade and drops appLibrary access.
+const cachedDockAppLib = dockShell.appLibrary
+installedPlugins['tester.dock'] = { id: 'tester.dock', kinds: ['service'] }
+const revokedDockShell = shellCtx.createScopedPluginShell(installedPlugins['tester.dock'], 'service:tester.dock', true, false)
+assert(revokedDockShell && revokedDockShell.appLibrary === null, 'withdrawing omarchy.dock clone claim revokes appLibrary access')
+assert(destroyedApis.includes(cachedDockAppLib), 'revoked PluginAppLibraryApi instance is destroyed')
+
+// Exercise real loadService finalize() in strict mode against a read-only omarchyPath property.
+const readonlyInst = { shell: null, manifest: null, barWidgetRegistry: null, pluginRegistry: null }
+Object.defineProperty(readonlyInst, 'omarchyPath', { value: '/readonly/omarchy', enumerable: true, writable: false })
+const readonlyManifest = { id: 'tester.readonly', kinds: ['service'], entryPoints: { service: 'Service.qml' } }
+const serviceCtx = {
+  Component: { Loading: 2, Ready: 1 },
+  comp: { status: 1, createObject: () => readonlyInst, destroy: () => {} },
+  _pendingServices: { 'tester.readonly': 1 },
+  key: 'tester.readonly',
+  token: 1,
+  url: 'file:///tester.readonly/Service.qml',
+  manifest: readonlyManifest,
+  authenticationService: false,
+  serviceHost: {},
+  _services: {},
+  AuthServiceStore: { has: () => false, put: () => {} },
+  pluginRegistry: {
+    installedPlugins: { 'tester.readonly': readonlyManifest },
+    entryPointUrl: () => 'file:///tester.readonly/Service.qml',
+    isEnabled: () => true
+  },
+  shell: {
+    omarchyPath: '/usr/share/omarchy',
+    pluginReloading: false,
+    isAuthenticationService: () => false,
+    pluginShellFor: () => ({ pluginId: 'tester.readonly' }),
+    publicPluginManifest: m => ({ id: m.id }),
+    pluginBarWidgetRegistryFor: () => ({}),
+    pluginRegistryFor: () => ({})
+  },
+  console
+}
+vm.createContext(serviceCtx)
+vm.runInContext(`"use strict";\n${extractFn(shellSource, 'finalize', '    ')}\nfinalize()`, serviceCtx)
+assert(readonlyInst.omarchyPath === '/readonly/omarchy', 'read-only omarchyPath stays intact without throwing')
+assert(readonlyInst.shell && readonlyInst.shell.pluginId === 'tester.readonly', 'service startup continues to assign shell after read-only omarchyPath')
+assert(readonlyInst.manifest && readonlyInst.manifest.id === 'tester.readonly', 'service startup continues to assign manifest after read-only omarchyPath')
+assert(serviceCtx._services['tester.readonly'] === readonlyInst, 'service plugin registers in _services after read-only omarchyPath')
 JS
 
 qml_matches "$shell_qml" 'inst\.shell *= *shell\.pluginShellFor\( *manifest *\)' ||
