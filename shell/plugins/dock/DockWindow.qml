@@ -80,6 +80,11 @@ PanelWindow {
   readonly property bool menuOpen: menuItem !== null || settingsMenu
   readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
   readonly property bool contentShown: shown && !tucked
+  readonly property var batteryService: dock && dock.shell && typeof dock.shell.firstPartyServiceFor === "function"
+    ? dock.shell.firstPartyServiceFor("omarchy.battery") : null
+  readonly property bool screenOn: !batteryService || batteryService.screenOn !== false
+  readonly property bool sessionLocked: !!(dock && dock.shell && dock.shell.sessionLocked)
+  readonly property bool pulseVisible: window.visible && window.contentShown && window.screenOn && !window.sessionLocked
 
   readonly property int gap: inBar ? 0 : Style.spacing.xs
   readonly property int fullIconInset: inBar ? Style.spacing.xs : Style.spacing.md
@@ -765,6 +770,7 @@ PanelWindow {
     property point pressPoint
     property bool dragged: false
     property real pulse: 1
+    readonly property bool pulseRunning: launchPulse.running
 
     // Slots between where the dragged app was and where it would land step
     // aside to make room; the dragged one follows the pointer.
@@ -862,10 +868,11 @@ PanelWindow {
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
     }
 
-    // With animations off it holds still rather than spinning through
-    // zero-length steps.
+    // Hold still when animations are off or the dock is hidden, tucked,
+    // locked, or on an off display, rather than ticking an unseen pulse.
     SequentialAnimation {
-      running: appSlot.launching && !Style.reduceMotion
+      id: launchPulse
+      running: appSlot.launching && window.pulseVisible && !Style.reduceMotion
       loops: Animation.Infinite
       onRunningChanged: if (!running) appSlot.pulse = 1
 

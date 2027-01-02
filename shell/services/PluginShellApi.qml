@@ -33,8 +33,9 @@ QtObject {
     return _serviceLookup ? _serviceLookup(String(id || "")) : null
   }
 
-  // Only full-bar facades receive narrow proxies for the specific
-  // non-authentication services used by the built-in bar widgets.
+  // Full-bar facades receive narrow proxies for the non-authentication
+  // services used by built-in bar widgets; built-in clones that pause on
+  // screen-off receive the narrow battery service proxy.
   function firstPartyServiceFor(id) {
     return _firstPartyServiceLookup
       ? _firstPartyServiceLookup(String(id || "")) : null

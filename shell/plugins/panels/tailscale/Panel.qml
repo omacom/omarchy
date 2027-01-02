@@ -84,6 +84,13 @@ Panel {
   readonly property color barIconColor: tailscale.active ? barForeground : Qt.darker(barForeground, 1.55)
   readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Commons.Color.accent) : "transparent"
   readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "transparent"
+  readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
+    ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
+  readonly property bool screenOn: !batteryService || batteryService.screenOn !== false
+  readonly property bool sessionLocked: !!(root.bar
+    && (root.bar.sessionLocked || (root.bar.shell && root.bar.shell.sessionLocked)))
+  readonly property bool displayActive: root.opened && panel.visible && root.screenOn && !root.sessionLocked
+  readonly property bool phraseTimerRunning: phraseTimer.running
 
   // Large tailnets: the machine list renders through a virtualized
   // ListView over this filtered view instead of one eager row per peer.
@@ -1262,8 +1269,14 @@ Panel {
   Timer {
     id: phraseTimer
     interval: 2800
-    running: root.opened && tailscale.active
+    running: root.displayActive && tailscale.active
     repeat: true
+    onRunningChanged: {
+      if (!running) {
+        phraseSwap.stop()
+        if (hero) hero.metaOpacity = 1.0
+      }
+    }
     onTriggered: phraseSwap.restart()
   }
 
@@ -1353,6 +1366,8 @@ Panel {
     readonly property bool switchingAccount: account && !bridgeOnly && tailscale.switchingAccountId === String(account.id || "")
     readonly property bool renaming: account && !bridgeOnly && root.editingAccountId === String(account.id || "")
     readonly property bool renameInFlight: account && !bridgeOnly && tailscale.renamingAccountId === String(account.id || "")
+    readonly property bool pulseRunning: accountPulse.running
+    readonly property real glyphOpacity: accountGlyph.opacity
     readonly property string accountText: account ? tailscale.accountLabel(account) : Commons.I18n.t("tailscale.account")
     readonly property var bridge: tailscale.bridgeFor(account)
     readonly property bool bridgePending: account && tailscale.bridgePendingTailnet === String(account.tailnet || "")
@@ -1441,12 +1456,15 @@ Panel {
         Layout.preferredWidth: Style.space(22)
         horizontalAlignment: Text.AlignHCenter
         Layout.alignment: Qt.AlignVCenter
-        opacity: accountRow.switchingAccount || accountRow.renameInFlight ? 0.45 : 1.0
+        property real pulseOpacity: 0.45
+        opacity: accountPulse.running ? pulseOpacity : (accountRow.switchingAccount || accountRow.renameInFlight ? 0.45 : 1.0)
 
-        SequentialAnimation on opacity {
-          running: (accountRow.switchingAccount || accountRow.renameInFlight) && !Style.reduceMotion
-          NumberAnimation { to: 1.0; duration: Style.duration(420); easing.type: Easing.InOutQuad }
-          NumberAnimation { to: 0.45; duration: Style.duration(420); easing.type: Easing.InOutQuad }
+        SequentialAnimation {
+          id: accountPulse
+          running: (accountRow.switchingAccount || accountRow.renameInFlight) && root.displayActive && !Style.reduceMotion
+          onRunningChanged: if (!running) accountGlyph.pulseOpacity = 0.45
+          NumberAnimation { target: accountGlyph; property: "pulseOpacity"; from: 0.45; to: 1.0; duration: Style.duration(420); easing.type: Easing.InOutQuad }
+          NumberAnimation { target: accountGlyph; property: "pulseOpacity"; from: 1.0; to: 0.45; duration: Style.duration(420); easing.type: Easing.InOutQuad }
           loops: Animation.Infinite
         }
       }
@@ -1726,6 +1744,8 @@ Panel {
     readonly property bool addMullvad: peer && peer.AddMullvad === true
     readonly property bool activeExitNode: peer && peer.ExitNode === true
     readonly property bool settingExitNode: peer && tailscale.settingExitNodeId === String(peer.id || "")
+    readonly property bool spinRunning: exitNodeSpin.running
+    readonly property real glyphRotation: exitNodeGlyph.rotation
     readonly property string peerName: peer ? String(peer.DisplayName || peer.HostName || Commons.I18n.t("tailscale.unknown")) : Commons.I18n.t("tailscale.unknown")
     readonly property string actionTooltip: addMullvad ? "" : (activeExitNode ? Commons.I18n.t("tailscale.disconnect") : Commons.I18n.t("tailscale.connect"))
 
@@ -1758,14 +1778,14 @@ Panel {
         anchors.verticalCenter: parent.verticalCenter
 
         NumberAnimation on rotation {
-          running: exitNodeRow.settingExitNode && !Style.reduceMotion
+          id: exitNodeSpin
+          running: exitNodeRow.settingExitNode && root.displayActive && !Style.reduceMotion
+          onRunningChanged: if (!running && exitNodeGlyph.rotation !== 0) exitNodeGlyph.rotation = 0
           from: 0
           to: 360
           duration: Style.duration(900)
           loops: Animation.Infinite
         }
-
-        onRotationChanged: if (!exitNodeRow.settingExitNode && rotation !== 0) rotation = 0
       }
 
       Text {

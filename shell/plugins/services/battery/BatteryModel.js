@@ -129,6 +129,23 @@ function shouldSaveUsage(saved, now, force) {
   return now.at - saved.at >= 300
 }
 
+function parseDisplaysOn(text) {
+  try {
+    var monitors = JSON.parse(text)
+    if (!Array.isArray(monitors) || monitors.length === 0) return null
+    var enabled = 0
+    for (var i = 0; i < monitors.length; i++) {
+      var monitor = monitors[i]
+      if (!monitor || monitor.disabled === true) continue
+      enabled++
+      if (monitor.dpmsStatus === true) return true
+    }
+    return enabled > 0 ? false : null
+  } catch (e) {
+    return null
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     batteryPercentage: batteryPercentage,
@@ -140,6 +157,7 @@ if (typeof module !== "undefined") {
     parseUsage: parseUsage,
     parseUptime: parseUptime,
     recordUsage: recordUsage,
-    shouldSaveUsage: shouldSaveUsage
+    shouldSaveUsage: shouldSaveUsage,
+    parseDisplaysOn: parseDisplaysOn
   }
 }

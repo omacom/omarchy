@@ -1,7 +1,9 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.UPower
+import Quickshell.Wayland
 import qs.Commons
 import "BatteryModel.js" as BatteryModel
 
@@ -54,6 +56,18 @@ Item {
   property var usageHeld: null
   property var usageSaved: null
   property bool screenOn: true
+  readonly property bool screenWakeIdle: screenWakeMonitor.isIdle
+  readonly property bool screenOffVerifyRunning: screenOffVerifyTimer.running || displayStateProcess.running
+  property int screenStateGeneration: 0
+  property int displayStateRequest: -1
+  property bool displayStatePending: false
+  readonly property string monitorsKey: {
+    var list = Hyprland.monitors ? Hyprland.monitors.values : []
+    var names = []
+    for (var i = 0; i < list.length; i++) if (list[i]) names.push(String(list[i].name || ""))
+    return names.sort().join(",")
+  }
+  onMonitorsKeyChanged: if (!root.screenOn) root.syncScreenOnFromCompositor()
 
   FileView {
     id: usageFile
@@ -89,8 +103,33 @@ Item {
 
   function setScreenOn(on) {
     if (screenOn === on) return
+    screenStateGeneration++
     screenOn = on
+    if (on) {
+      screenOffVerifyTimer.stop()
+      displayStatePending = false
+    } else {
+      screenOffVerifyTimer.restart()
+    }
     recordUsage(true)
+  }
+
+  function syncScreenOnFromCompositor() {
+    if (screenOn) return
+    if (displayStateProcess.running) {
+      displayStatePending = true
+      return
+    }
+    displayStatePending = false
+    displayStateRequest = screenStateGeneration
+    displayStateProcess.running = true
+  }
+
+  function handleDisplayStateOutput(raw) {
+    if (displayStateRequest !== screenStateGeneration || screenOn) return
+    var lit = BatteryModel.parseDisplaysOn(raw)
+    if (lit === true) setScreenOn(true)
+    else if (lit === false && !screenWakeMonitor.isIdle) screenOffVerifyTimer.restart()
   }
 
   function batteryPercentage() {
@@ -166,6 +205,42 @@ Item {
   }
 
   Process { id: warningProcess }
+
+  Process {
+    id: displayStateProcess
+    command: ["hyprctl", "monitors", "-j"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.handleDisplayStateOutput(text)
+    }
+    onExited: {
+      if (!root.screenOn && root.displayStatePending) Qt.callLater(root.syncScreenOnFromCompositor)
+    }
+  }
+
+  // Hyprland's key_press_enables_dpms / mouse_move_enables_dpms can wake the
+  // display in an unlocked session without running omarchy-brightness-display
+  // on. Reconcile screenOn on Wayland idle resume so animations and usage
+  // accounting never stay frozen after input wakes the panel.
+  IdleMonitor {
+    id: screenWakeMonitor
+    enabled: !root.screenOn
+    timeout: 1
+    respectInhibitors: false
+    onIsIdleChanged: {
+      if (!isIdle && !root.screenOn) root.syncScreenOnFromCompositor()
+    }
+  }
+
+  // One-shot settle check after screen off: catches input wakes that occur
+  // before screenWakeMonitor's 1s idle window expires, and re-arms only while
+  // active input keeps screenWakeMonitor non-idle.
+  Timer {
+    id: screenOffVerifyTimer
+    interval: 1200
+    repeat: false
+    onTriggered: root.syncScreenOnFromCompositor()
+  }
 
   // No exit handler: a successful omarchy-battery-limit refreshes the shell
   // itself, and re-checking after a failed one would retry it in a tight loop.

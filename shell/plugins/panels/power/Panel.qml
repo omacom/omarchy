@@ -21,15 +21,24 @@ Panel {
   property string focusRow: "profile"
   property string chargeLimitError: ""
   property bool cursorActive: false
+  property var powerSource: UPower
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
+  readonly property bool screenOn: !batteryService || batteryService.screenOn !== false
+  readonly property bool sessionLocked: !!(root.bar
+    && (root.bar.sessionLocked || (root.bar.shell && root.bar.shell.sessionLocked)))
+  readonly property bool displayActive: root.opened && panel.visible && root.screenOn && !root.sessionLocked
+  readonly property bool chargingPulseRunning: !!(panel.loadedContent && panel.loadedContent.chargingPulseRunning)
+  readonly property bool refreshTimerRunning: refreshTimer.running
+  readonly property bool phraseTimerRunning: phraseTimer.running
+  property bool refreshDeferredWhileHidden: false
   readonly property bool showPercentage: setting("showPercentage", false) === true
   // With the percentage shown the button paints a text block wider than an
   // icon, so the open-panel mark takes the painted width instead of the
   // icon-sized fraction of the slot the fallback assumes.
   readonly property real openPanelIndicatorWidth: showPercentage && !button.vertical ? button.paintedContentWidth : 0
   readonly property bool batteryPresent: {
-    var device = UPower.displayDevice
+    var device = root.powerSource ? root.powerSource.displayDevice : null
     return !!(device && device.isPresent)
   }
   readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
@@ -80,12 +89,12 @@ Panel {
   }
 
   function batteryIcon() {
-    var device = UPower.displayDevice
+    var device = root.powerSource ? root.powerSource.displayDevice : null
     return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
 
   function modeLabel() {
-    var device = UPower.displayDevice
+    var device = root.powerSource ? root.powerSource.displayDevice : null
     return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
   }
 
@@ -94,12 +103,12 @@ Panel {
   }
 
   readonly property bool fullyCharged: {
-    var device = UPower.displayDevice
-    return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
+    var device = root.powerSource ? root.powerSource.displayDevice : null
+    return !!(device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive)
   }
   readonly property bool discharging: {
-    var device = UPower.displayDevice
-    return !!(device && device.isPresent && UPower.onBattery)
+    var device = root.powerSource ? root.powerSource.displayDevice : null
+    return !!(device && device.isPresent && root.powerSource.onBattery)
   }
   // False from the moment external power arrives until the battery has had
   // time to report a charge rate measured with it. Some batteries refresh
@@ -116,7 +125,7 @@ Panel {
     onTriggered: root.chargeRateFresh = true
   }
   readonly property bool chargeThresholdActive: {
-    var device = UPower.displayDevice
+    var device = root.powerSource ? root.powerSource.displayDevice : null
     return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
@@ -124,13 +133,13 @@ Panel {
 
   // 0..1 charge level, used by the visual progress bar.
   readonly property real batteryFraction: {
-    var d = UPower.displayDevice
+    var d = root.powerSource ? root.powerSource.displayDevice : null
     return Model.batteryFraction(d)
   }
 
   readonly property bool charging: {
-    var d = UPower.displayDevice
-    return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
+    var d = root.powerSource ? root.powerSource.displayDevice : null
+    return !!(d && d.isPresent && !root.powerSource.onBattery && !root.batteryFlowIdle)
   }
 
   readonly property color batteryFillColor: {
@@ -334,12 +343,27 @@ Panel {
       if (batteryService && batteryService.activePowerProfile)
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
-      refresh()
+      refreshDeferredWhileHidden = false
+      if (root.screenOn && !root.sessionLocked) refresh()
+      else refreshDeferredWhileHidden = true
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
       focusRow = "profile"
       cursorActive = false
+    } else {
+      refreshDeferredWhileHidden = false
     }
+  }
+
+  onDisplayActiveChanged: {
+    if (displayActive) {
+      if (refreshDeferredWhileHidden) {
+        refreshDeferredWhileHidden = false
+        refresh()
+      }
+      return
+    }
+    if (opened) refreshDeferredWhileHidden = true
   }
 
   onBatteryPresentChanged: if (!batteryPresent) close()
@@ -367,7 +391,8 @@ Panel {
       if (root.batteryService) root.syncActiveProfile(root.batteryService.activePowerProfile)
     }
     function onChargeLimitSignalsChanged() {
-      if (root.opened) root.refresh()
+      if (root.displayActive) root.refresh()
+      else if (root.opened) root.refreshDeferredWhileHidden = true
       else root.refreshBatteryInfo()
     }
   }
@@ -398,8 +423,10 @@ Panel {
         if (!profilesProc.running) profilesProc.running = true
       } else {
         if (deferred !== "") root.syncActiveProfile(deferred, true)
-        if (root.batteryService) root.batteryService.refreshPowerProfile()
-        else if (!profilesProc.running) profilesProc.running = true
+        if (root.batteryService && typeof root.batteryService.refreshPowerProfile === "function")
+          root.batteryService.refreshPowerProfile()
+        else if (!profilesProc.running)
+          profilesProc.running = true
       }
     }
   }
@@ -416,17 +443,23 @@ Panel {
     }
   }
 
-  Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refresh() }
+  Timer { id: refreshTimer; interval: 5000; running: root.displayActive; repeat: true; onTriggered: root.refresh() }
 
-  // Rotate the status phrase while the panel is open and we're in a
-  // rotating state (charging or on battery). The text swap is wrapped in a
-  // fade so the changeover reads as one organism rather than a hard cut.
+  // Rotate the status phrase while the panel is open, visible on an active
+  // display, and in a rotating state (charging or on battery). The text swap is
+  // wrapped in a fade so the changeover reads as one organism rather than a hard cut.
   Timer {
     id: phraseTimer
     interval: 2800
-    running: root.opened && root.rotatingPhrases
+    running: root.displayActive && root.rotatingPhrases
     repeat: true
     triggeredOnStart: false
+    onRunningChanged: {
+      if (!running) {
+        phraseSwap.stop()
+        if (panel.loadedContent) panel.loadedContent.heroStatus.opacity = 1.0
+      }
+    }
     onTriggered: phraseSwap.restart()
   }
 
@@ -488,6 +521,8 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroStatus: heroStatus
+      readonly property Item batteryBarFill: barFill
+      readonly property bool chargingPulseRunning: chargingPulse.running
       anchors.fill: parent
       implicitHeight: column.implicitHeight
       onMoveRequested: function(dx, dy) {
@@ -602,9 +637,10 @@ Panel {
 
             // Subtle pulse while charging — visible signal that energy is flowing in.
             SequentialAnimation on opacity {
-              running: root.charging && !root.fullyCharged && root.opened && !Style.reduceMotion
+              id: chargingPulse
+              running: root.charging && !root.fullyCharged && root.displayActive && !Style.reduceMotion
               loops: Animation.Infinite
-              alwaysRunToEnd: true
+              onRunningChanged: if (!running) barFill.opacity = 1.0
               NumberAnimation { from: 1.0; to: 0.55; duration: Style.duration(950); easing.type: Easing.InOutSine }
               NumberAnimation { from: 0.55; to: 1.0; duration: Style.duration(950); easing.type: Easing.InOutSine }
             }
