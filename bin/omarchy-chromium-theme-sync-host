@@ -1,0 +1,306 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Native messaging host: stream the current theme palette to the Theme Sync Chromium extension
+# omarchy:hidden=true
+
+# A read-only host. It sends the palette at the start and after each theme
+# change, and it ignores what the browser sends. One event loop owns stdin,
+# stdout and the inotify watch, so the host needs no child process, no lock and
+# no temporary file. A browser starts it with the browser's own environment: it
+# uses nothing from Omarchy's, and Python's isolated mode keeps PYTHON*
+# variables and the user's site directory out of its imports.
+
+import ctypes
+import json
+import os
+from pathlib import Path
+import re
+import selectors
+import signal
+import stat
+import struct
+import sys
+import time
+
+
+MAX_PALETTE_BYTES = 64 * 1024
+COLOR_KEYS = (
+  "accent", "background", "dark_background", "darker_background", "lighter_background",
+  "foreground", "dark_foreground", "light_foreground", "bright_foreground", "cursor",
+  "selection", "selection_background", "selection_foreground", "muted", "red", "green",
+  "yellow", "blue", "magenta", "cyan", "orange", "brown", "bright_red", "bright_green",
+  "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan",
+)
+HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+QUOTE = re.compile("[\"']")
+# omarchy-theme-color ignores a line whose key or value has another character.
+KEY = re.compile(r"[A-Za-z0-9_-]+")
+VALUE = re.compile(r"[A-Za-z0-9#(),._+/% -]*")
+# The characters that the shell trims from a value with no quotes. They are the
+# space class of a UTF-8 locale, which Omarchy uses. str.strip() uses a
+# different set.
+SPACE = " \t\n\v\f\r\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
+
+# The palette follows omarchy-theme-color, so a page gets the colors that the
+# desktop shows. A key takes the first value that is set among its own name and
+# these other names.
+ALIASES = {
+  "background": ("bg", "color0"), "foreground": ("fg", "color7"),
+  "dark_background": ("dark_bg",), "darker_background": ("darker_bg",),
+  "lighter_background": ("lighter_bg",), "dark_foreground": ("dark_fg", "color8"),
+  "light_foreground": ("light_fg",), "bright_foreground": ("bright_fg", "color15"),
+  "accent": ("color4", "blue"), "muted": ("color8",),
+  "selection": ("selection_background", "color8"),
+  "red": ("color1",), "green": ("color2",), "yellow": ("color3",),
+  "blue": ("color4",), "magenta": ("color5", "purple"), "cyan": ("color6",),
+  "bright_red": ("color9",), "bright_green": ("color10",), "bright_yellow": ("color11",),
+  "bright_blue": ("color12",), "bright_magenta": ("color13", "bright_purple"),
+  "bright_cyan": ("color14",),
+}
+# A key that is still unset takes the color of another key, in this order.
+FALLBACKS = (
+  ("light_foreground", "foreground"), ("bright_foreground", "foreground"),
+  ("lighter_background", "background"), ("dark_foreground", "foreground"),
+  ("muted", "dark_foreground"), ("selection", "background"),
+  ("selection_background", "selection"), ("selection_foreground", "bright_foreground"),
+  ("orange", "yellow"),
+)
+# A shade that is still unset is a mix of another key with black or white.
+SHADES = (
+  ("brown", "orange", 0, 50), ("dark_background", "background", 0, 25),
+  ("darker_background", "background", 0, 50), ("bright_red", "red", 255, 20),
+  ("bright_yellow", "yellow", 255, 20), ("bright_green", "green", 255, 20),
+  ("bright_cyan", "cyan", 255, 20), ("bright_blue", "blue", 255, 20),
+  ("bright_magenta", "magenta", 255, 20),
+)
+
+IN_CLOSE_WRITE = 0x8
+IN_MOVED_FROM = 0x40
+IN_MOVED_TO = 0x80
+IN_CREATE = 0x100
+IN_DELETE = 0x200
+IN_DELETE_SELF = 0x400
+IN_MOVE_SELF = 0x800
+IN_IGNORED = 0x8000
+IN_Q_OVERFLOW = 0x4000
+WATCH_EVENTS = (IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE |
+  IN_DELETE_SELF | IN_MOVE_SELF)
+
+
+def shade(digits, target, percent):
+  channels = (int(digits[i:i + 2], 16) for i in (0, 2, 4))
+  return "#" + "".join(f"{(value * (100 - percent) + target * percent + 50) // 100:02x}" for value in channels)
+
+
+def read_palette(path):
+  # The source must be a regular file. The host examines the type before the
+  # open. An open of a different file type can block, or it can change the
+  # state of a device. The file can change after that check. The flags then
+  # keep the open from blocking, and the second check refuses the file. The
+  # byte cap also applies when a regular file grows during the read.
+  try:
+    if not stat.S_ISREG(os.stat(path).st_mode):
+      return b""
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+    try:
+      if not stat.S_ISREG(os.fstat(fd).st_mode):
+        return b""
+      with os.fdopen(fd, "rb", closefd=False) as file:
+        data = file.read(MAX_PALETTE_BYTES + 1)
+    finally:
+      os.close(fd)
+  except OSError:
+    return b""
+  return data if len(data) <= MAX_PALETTE_BYTES else b""
+
+
+def palette_message(theme):
+  # Read the lines as omarchy-theme-color reads them, not as TOML. The two then
+  # agree on a file that is not valid TOML, and no file can make the parse slow.
+  # The key is the text before the first "=", without quotes and spaces. The
+  # value is the text after the first quote, up to the next quote if there is
+  # one. A value with no quote loses the spaces at its two ends. A later line
+  # replaces an earlier one. A line does not count if its key or its value has a
+  # character that omarchy-theme-color refuses. A last line with no newline also
+  # does not count. The shell drops each NUL byte, and it drops an "=" that is
+  # the last character and the only "=" of the value. A file that is not valid
+  # UTF-8 can give a different result on the desktop.
+  source = {}
+  data = read_palette(theme / "colors.toml")
+  for line in data.replace(b"\0", b"").decode("utf-8", "replace").split("\n")[:-1]:
+    key, _, value = line.partition("=")
+    key = QUOTE.sub("", key).replace(" ", "")
+    if value.endswith("=") and value.count("=") == 1:
+      value = value[:-1]
+    quoted = QUOTE.split(value, maxsplit=2)
+    value = quoted[1] if len(quoted) > 1 else value.strip(SPACE)
+    if KEY.fullmatch(key) and VALUE.fullmatch(value):
+      source[key] = value
+
+  colors = {}
+  for key in COLOR_KEYS:
+    colors[key] = next((source[name] for name in (key, *ALIASES.get(key, ())) if source.get(name)), "")
+  for key, fallback in FALLBACKS:
+    colors[key] = colors[key] or colors[fallback]
+  # Omarchy has no cursor key of its own: the cursor is the bright foreground.
+  colors["cursor"] = colors["bright_foreground"]
+  for key, base, target, percent in SHADES:
+    # The desktop makes a shade also from a base that has no "#".
+    digits = colors[base].removeprefix("#")
+    if not colors[key] and HEX_COLOR.fullmatch("#" + digits):
+      colors[key] = shade(digits, target, percent)
+
+  # The precedence and the RGB-sum threshold of omarchy-theme-color. The desktop
+  # is light only if the mode is the word "light", so the host exports no other
+  # text.
+  mode = source.get("mode") or source.get("theme_type")
+  if not mode:
+    background = colors["background"]
+    if (theme / "light.mode").is_file():
+      mode = "light"
+    elif HEX_COLOR.fullmatch(background) and sum(int(background[i:i + 2], 16) for i in (1, 3, 5)) > 382:
+      mode = "light"
+  # No arbitrary identifiers, theme names, or CSS expressions cross the native
+  # boundary. Only the fixed schema does, as six-digit hex. The host leaves out
+  # a key whose value on the desktop is not such a color. It also leaves out a
+  # shade whose base is not 6 hex digits after one optional "#", where the
+  # desktop shows a fixed dark color.
+  return {"type": "palette", "mode": "light" if mode == "light" else "dark",
+    "colors": {key: value.lower() for key, value in colors.items() if HEX_COLOR.fullmatch(value)}}
+
+
+def emit(message):
+  payload = json.dumps(message, separators=(",", ":")).encode("ascii")
+  sys.stdout.buffer.write(struct.pack("<I", len(payload)) + payload)
+  sys.stdout.buffer.flush()
+
+
+class Watcher:
+  def __init__(self, state):
+    self.state = state
+    self.libc = ctypes.CDLL(None, use_errno=True)
+    self.libc.inotify_init1.argtypes = (ctypes.c_int,)
+    self.libc.inotify_init1.restype = ctypes.c_int
+    self.libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
+    self.libc.inotify_add_watch.restype = ctypes.c_int
+    self.libc.inotify_rm_watch.argtypes = (ctypes.c_int, ctypes.c_int)
+    self.libc.inotify_rm_watch.restype = ctypes.c_int
+    self.fd = self.libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+    if self.fd < 0:
+      raise OSError(ctypes.get_errno(), "Cannot initialize theme watch")
+    try:
+      self.parent = self.add(state)
+      self.theme = None
+      self.arrived = False
+      self.watch_theme()
+    except BaseException:
+      self.close()
+      raise
+
+  def add(self, path):
+    descriptor = self.libc.inotify_add_watch(self.fd, os.fsencode(path), WATCH_EVENTS)
+    if descriptor < 0:
+      error = ctypes.get_errno()
+      raise OSError(error, os.strerror(error), path)
+    return descriptor
+
+  def watch_theme(self):
+    previous = self.theme
+    try:
+      self.theme = self.add(self.state / "theme")
+    except FileNotFoundError:
+      self.theme = None
+    if previous is not None and previous != self.theme:
+      self.libc.inotify_rm_watch(self.fd, previous)
+
+  def changed(self):
+    data = os.read(self.fd, 65536)
+    offset = 0
+    relevant = False
+    while offset < len(data):
+      descriptor, mask, _, length = struct.unpack_from("iIII", data, offset)
+      offset += 16
+      name = os.fsdecode(data[offset:offset + length].split(b"\0", 1)[0])
+      offset += length
+      if mask & IN_Q_OVERFLOW:
+        raise OSError("Theme watch overflowed")
+      if descriptor == self.parent:
+        if mask & (IN_DELETE_SELF | IN_MOVE_SELF | IN_IGNORED):
+          # A dead watch must disconnect, not keep an apparently healthy port.
+          raise OSError("Theme state directory was replaced")
+        if name == "theme":
+          self.watch_theme()
+          # After an event for the name theme, the directory counts as arrived
+          # if it is in place. A removal cancels an arrival that came before it.
+          self.arrived = self.theme is not None
+          relevant = True
+      elif descriptor == self.theme:
+        if mask & (IN_DELETE_SELF | IN_MOVE_SELF | IN_IGNORED):
+          if not mask & IN_IGNORED:
+            self.libc.inotify_rm_watch(self.fd, descriptor)
+          self.theme = None
+        if name in ("colors.toml", "light.mode") or not name:
+          relevant = True
+    return relevant
+
+  def close(self):
+    os.close(self.fd)
+
+
+def main():
+  state = Path.home() / ".local/state/omarchy/current"
+  state.mkdir(parents=True, exist_ok=True)
+  # A signal ends the host immediately. A handler in Python runs only between
+  # two instructions, so a signal that comes just before the wait stays unseen
+  # until the next event.
+  signal.signal(signal.SIGINT, signal.SIG_DFL)
+  watcher = Watcher(state)
+  deadline = None
+  sent = None
+  try:
+    with selectors.DefaultSelector() as selector:
+      os.set_blocking(sys.stdin.fileno(), False)
+      selector.register(sys.stdin, selectors.EVENT_READ, "browser")
+      selector.register(watcher.fd, selectors.EVENT_READ, "theme")
+      # A theme switch removes the files of the directory, then the directory,
+      # then moves the new one in. A page must not get the empty palette of
+      # that time. So the host sends nothing while colors.toml is gone, at the
+      # start too.
+      if (state / "theme/colors.toml").is_file():
+        sent = palette_message(state / "theme")
+        emit(sent)
+      while True:
+        timeout = None if deadline is None else max(0, deadline - time.monotonic())
+        for key, _ in selector.select(timeout):
+          if key.data == "theme":
+            if watcher.changed():
+              deadline = time.monotonic() + 0.2
+          elif not os.read(sys.stdin.fileno(), 65536):
+            # The browser closed the port. The extension sends no message, so
+            # the host reads the input only to find its end.
+            return
+        if deadline is not None and time.monotonic() >= deadline:
+          deadline = None
+          # A directory with no colors.toml counts only after it arrived, not
+          # while it goes away. A new theme with no palette then removes the
+          # colors of the theme before it.
+          if watcher.arrived or (state / "theme/colors.toml").is_file():
+            watcher.arrived = False
+            message = palette_message(state / "theme")
+            # A write that changes no color is no theme change for a page.
+            if message != sent:
+              sent = message
+              emit(message)
+  finally:
+    watcher.close()
+
+
+if __name__ == "__main__":
+  try:
+    main()
+  except BrokenPipeError:
+    # Avoid a second buffered flush while the interpreter exits.
+    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+  except OSError as error:
+    print(f"Theme Sync host: {error}", file=sys.stderr)
+    sys.exit(1)

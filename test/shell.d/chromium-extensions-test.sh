@@ -23,6 +23,7 @@ extension_id() {
 # would orphan the same things, so the ids that shipped stay pinned here.
 declare -A shipped_id=(
   [copy-url]=bgpiichlckmfanooecilcjemknkcpngb
+  [theme-sync]=ppnnomfimbfcofidkfmghapellfbgklc
   [whatsapp-slim]=amhpgjbcfakkmkeojmoaoiochhifohdi
   [yt-dlp]=dedjgknigfeelejglamclffonmophnfl
 )
@@ -181,6 +182,121 @@ repair brave-origin || fail "a commented-out --load-extension switch can be repa
   fail "the repair leaves the comment alone" "$(<"$flags_file")"
 [[ $(sed -n 2p "$flags_file") == "--load-extension=$(sed -n 's/^--load-extension=//p' "$ROOT/config/chromium-flags.conf")" ]] ||
   fail "the repair adds a live --load-extension switch" "$(<"$flags_file")"
+
+# A migration that ships a new extension adds that one alone. A bundled
+# extension that the user removed from the flags file then does not return.
+shipped=/usr/share/omarchy/default/chromium/extensions
+printf -- '--load-extension=%s/copy-url\n' "$shipped" >"$flags_file"
+repair --only theme-sync brave-origin || fail "one bundled extension can be added alone"
+[[ $(<"$flags_file") == "--load-extension=$shipped/copy-url,$shipped/theme-sync" ]] ||
+  fail "--only adds the named extension and no other" "$(<"$flags_file")"
+repair --only copy-url brave-origin || fail "--only accepts an extension that the flags file loads"
+[[ $(<"$flags_file") == "--load-extension=$shipped/copy-url,$shipped/theme-sync" ]] ||
+  fail "--only adds no extension that the flags file loads" "$(<"$flags_file")"
+# A part of a name is no name, and an empty name must not add each extension.
+for name in sync ""; do
+  if repair --only "$name" brave-origin 2>/dev/null; then
+    fail "--only refuses a name that is no bundled extension" "name: '$name'"
+  fi
+done
+
+# The browser uses only its last switch. So --only adds no second switch to a
+# file that names one where the repair cannot read it. The launcher of Edge
+# passes a switch in a comment line, and a new switch would remove its
+# extensions. The command names the path that it did not add.
+edge_flags=$home/.config/microsoft-edge-stable-flags.conf
+printf -- '# -load-extension=/home/me/a,%s/copy-url\n' "$shipped" >"$edge_flags"
+unread=$(<"$edge_flags")
+notice=$(repair --only theme-sync edge 2>&1 >/dev/null) || fail "--only accepts a flags file whose switch it cannot read"
+[[ $(<"$edge_flags") == "$unread" ]] || fail "--only adds no second --load-extension switch" "$(<"$edge_flags")"
+[[ $notice == *"add $shipped/theme-sync to the active"* ]] || fail "--only names the path that it did not add" "$notice"
+
+# The launcher of Chromium splits its flags file into words as xargs does, so
+# quotes or a backslash keep a path with a space whole. The repair adds its
+# paths to the word, also when the quotes are around the whole switch. It adds
+# no path that the word has.
+chromium_flags=$home/.config/chromium-flags.conf
+launcher_words() {
+  grep -vE '^[[:space:]]*(#|$)' "$chromium_flags" | tr -d '\r' | xargs -r printf '[%s]'
+}
+for switch in "--load-extension=\"/home/me/My Extension\",$shipped/copy-url" "\"--load-extension=/home/me/My Extension,$shipped/copy-url\"" \
+  "--load-extension=/home/me/My\\ Extension,$shipped/copy-url" "\"--load-extension=/home/me/My Extension,$shipped/copy-url,$shipped/theme-sync\""; do
+  printf -- '%s --force-dark-mode\n' "$switch" >"$chromium_flags"
+  repair --only theme-sync chromium || fail "a flags file with a quoted path can be repaired"
+  [[ $(launcher_words) == "[--load-extension=/home/me/My Extension,$shipped/copy-url,$shipped/theme-sync][--force-dark-mode]" ]] ||
+    fail "the repair keeps a quoted path with a space whole" "$(<"$chromium_flags")"
+done
+
+# That launcher drops a line whose first character that is not whitespace is a
+# #, and it deletes each CR. A # at a different place is a plain character
+# there. The browser reads a switch with one dash too.
+printf -- '--force-dark-mode #note -load-extension=/home/me/a,%s/copy-url\r\n\f# --load-extension=/home/me/old\r\n' "$shipped" >"$chromium_flags"
+repair --only theme-sync chromium || fail "a Chromium flags file with CRLF line ends can be repaired"
+[[ $(head -n1 "$chromium_flags") == "--force-dark-mode #note -load-extension=/home/me/a,$shipped/copy-url,$shipped/theme-sync"$'\r' ]] ||
+  fail "the repair extends the switch that the Chromium launcher passes" "$(<"$chromium_flags")"
+[[ $(sed -n 2p "$chromium_flags") == $'\f'"# --load-extension=/home/me/old"$'\r' ]] ||
+  fail "the repair leaves a comment line of a Chromium flags file alone" "$(<"$chromium_flags")"
+
+# A backslash at the end of a line joins the next line to the word. The repair
+# adds its paths before that backslash and before an escaped space that
+# precedes it, with a comma after them. So the next line stays a part of the
+# word, and a second run finds the new path.
+for eol in '\n' '\r\n'; do
+  printf -- "--load-extension=/home/me/a,%s/copy-url\\\\ \\\\$eol--force-dark-mode$eol" "$shipped" >"$chromium_flags"
+  for run in 1 2; do
+    repair --only theme-sync chromium || fail "a Chromium flags file with a line that ends in a backslash can be repaired"
+    [[ $(launcher_words) == "[--load-extension=/home/me/a,$shipped/copy-url,$shipped/theme-sync, "$'\n'"--force-dark-mode]" ]] ||
+      fail "the repair keeps the next line in a word that ends in a backslash" "run $run: $(<"$chromium_flags")"
+  done
+done
+
+# A new switch line stays a word of its own after such a backslash. The
+# launcher drops an empty line, a line that has only whitespace and a comment
+# line before it joins lines. The file has no newline at its end, so the
+# repair adds one first.
+printf -- '--force-dark-mode\\\r\n\r\n\n# mine' >"$chromium_flags"
+repair --only theme-sync chromium || fail "a Chromium flags file whose last kept line ends in a backslash can be repaired"
+[[ $(launcher_words) == "[--force-dark-mode"$'\n'"][--load-extension=$shipped/theme-sync]" ]] ||
+  fail "the repair adds a switch that is a word of its own" "$(<"$chromium_flags")"
+
+# The launcher of Edge has no quote rules, so an apostrophe hides no switch from
+# the repair. That launcher keeps the CR of a CRLF line end in the last word,
+# and the browser removes whitespace at the ends of an argument. So the new path
+# goes before the CR, and a second run finds it there.
+printf -- "--user-agent=Bob's --load-extension=/home/me/e,%s/copy-url\r\n" "$shipped" >"$edge_flags"
+for run in 1 2; do
+  repair --only theme-sync edge || fail "an Edge flags file with an apostrophe can be repaired"
+  [[ $(<"$edge_flags") == "--user-agent=Bob's --load-extension=/home/me/e,$shipped/copy-url,$shipped/theme-sync"$'\r' ]] ||
+    fail "the repair adds the new path before the CR of an Edge line" "run $run: $(<"$edge_flags")"
+done
+
+# The launchers of Brave and Brave Origin pass a line as one argument. So a
+# path there can have a space with no quotes. A switch that text precedes on
+# its line is no switch, and text after a path is a part of that path. --only
+# changes no such line. Its advice is to add the path to a line that starts
+# with the switch, or else to add a switch line. --only reads whitespace at
+# the end of a line as no text, and a second run finds the new path.
+for browser in brave brave-origin; do
+  brave_flags=$home/.config/$browser-flags.conf
+  for line in "--load-extension=/home/me/My Extension,$shipped/copy-url" "--user-data-dir=/home/me/work --load-extension=$shipped/copy-url" \
+    "--load-extension=$shipped/theme-sync --force-dark-mode"; do
+    printf -- '%s\n' "$line" >"$brave_flags"
+    notice=$(repair --only theme-sync "$browser" 2>&1 >/dev/null) || fail "--only accepts a $browser flags file that it does not change"
+    [[ $(<"$brave_flags") == "$line" ]] || fail "--only changes no $browser line that has text around its switch" "$(<"$brave_flags")"
+    if [[ $line == --load-extension=* ]]; then
+      advice=",$shipped/theme-sync"
+    else
+      advice="--load-extension=$shipped/theme-sync"
+    fi
+    [[ $notice == *"$advice"* && $notice != *"to the active"* ]] || fail "--only tells how to add the path that it did not add" "$browser: $notice"
+  done
+  printf -- '--load-extension=%s/copy-url \r\n' "$shipped" >"$brave_flags"
+  for run in 1 2; do
+    repair --only theme-sync "$browser" || fail "a $browser flags file with CRLF line ends can be repaired"
+    [[ $(<"$brave_flags") == "--load-extension=$shipped/copy-url,$shipped/theme-sync "$'\r' ]] ||
+      fail "--only adds the new path before whitespace at the end of a $browser line" "run $run: $(<"$brave_flags")"
+  done
+done
 pass "switching to a browser repairs the bundled extensions it lacks and keeps the user's own"
 
 # --- WhatsApp Slim ---
