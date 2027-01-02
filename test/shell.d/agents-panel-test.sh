@@ -459,18 +459,32 @@ assertEqual(selectedDefault, '', 'choosing a network model leaves an existing de
 
 // Keep the current model until its successor is saved.
 const removedModels = []
+const localModels = { current: { recipe: 'current', kind: 'text', unit: 'active' } }
+const [currentModel, failedModel] = build(localModels, [
+  { recipe: 'next', kind: 'text', unit: 'installing', panelSetup: true, install: { phase: 'failed' } }
+], {}, [])
 const selection = {
-  usage: { defaultAgent: 'local', reloadDefaults() {} },
+  usage: { defaultAgent: 'local', reloadDefaults() {}, lineId: line => line.lineId, panelProviders: [currentModel, failedModel] },
   selectDefault: { running: false }, deleteTarget: null,
-  defaultIdFor: p => p.providerId, defaultSuccessor: () => ({ providerId: 'codex' }),
+  defaultIdFor: p => p.providerId, localModels,
   opensByDefault: () => true, withCli: (id, run) => run(),
   removeLocalModel: line => removedModels.push(line.localModel.target)
 }
-const confirmDelete = new Function('with (this) { ' + ['confirmDelete', 'makeDefault', 'selectAgent'].map(fn).join('\n') +
-  '\nreturn confirmDelete }').call(selection)
+const { defaultSuccessor, confirmDelete } = new Function('with (this) { ' +
+  ['defaultSuccessor', 'localStartBlocked', 'confirmDelete', 'makeDefault', 'selectAgent'].map(fn).join('\n') +
+  '\nreturn { defaultSuccessor, confirmDelete } }').call(selection)
+assertEqual(defaultSuccessor(currentModel), null, 'a failed setup cannot replace the only working model')
+for (const unit of ['installing', 'removing', 'failed']) {
+  localModels.next = { unit }
+  assertEqual(defaultSuccessor(currentModel), null, 'a model in state ' + unit + ' cannot take over')
+}
+localModels.next = { unit: 'inactive', fits: true }
+assertEqual(defaultSuccessor(currentModel), failedModel, 'an installed model that can start is eligible')
+localModels.next.fits = false
+selection.usage.panelProviders.push({ providerId: 'codex', lineId: 'codex' })
 const finishSelection = new Function('with (this) { return ' + source.match(/id: selectDefault[^]*?onExited: (function[^]*?\n    \})/)[1] + ' }').call(selection)
 for (const [code, status] of [[1, 0], [0, 1], [0, 0]]) {
-  selection.deleteTarget = { localModel: { target: 'current' } }
+  selection.deleteTarget = currentModel
   confirmDelete()
   assertDeepEqual(removedModels, [], 'a pending or rejected selection keeps the current model')
   assertDeepEqual(selection.selectDefault.command, ['omarchy-default-agent', '--select', '--installed-only', 'codex'], 'the selector cannot install the successor')

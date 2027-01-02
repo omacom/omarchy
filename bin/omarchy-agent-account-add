@@ -135,6 +135,27 @@ pin_desktop() {
   fi
 }
 
+# The dock and keyboard shortcut use --pick, which would otherwise install
+# the desktop app just declined. Keep any preference the account already has.
+remember_cli() {
+  local file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
+  local key=$provider modes='{}' tmp
+  if [[ $accounts == "true" ]]; then
+    key=$(omarchy-agent-account-state desktop "$provider" | jq -r '.launchKey // empty')
+    key=${key:-$provider/main}
+  fi
+  if [[ -f $file ]]; then
+    modes=$(<"$file") || return 1
+  fi
+  modes=$(jq -e --arg key "$key" 'select(type == "object" and (has($key) | not)) | .[$key] = "cli"' <<<"$modes") || return 0
+  mkdir -p "${file%/*}" || return 1
+  tmp=$(mktemp "$file.XXXXXX") || return 1
+  if ! printf '%s\n' "$modes" >"$tmp" || ! mv -f "$tmp" "$file"; then
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
 # Claude's CLI and desktop app each need a sign-in of their own. The app keeps
 # its in the sessionKey cookie; only its presence is read, never its value. A
 # store that can't be read counts as signed out.
@@ -210,7 +231,10 @@ finish() {
   # however it was signed in to.
   omarchy-shell omarchy.agents showAgent "$provider" true >/dev/null 2>&1
   install_launcher
-  [[ ${2:-} == "ready" ]] && pin_desktop
+  if [[ ${2:-} == "ready" ]]; then
+    [[ $skipped_desktop == "true" ]] && remember_cli
+    pin_desktop
+  fi
   # A Claude subscription brings the Claude browser extension with it. The
   # installer is passwordless through etc/sudoers.d/omarchy-chromium-claude
   # and does nothing once the extension is seeded.
@@ -386,8 +410,9 @@ add_desktop() {
 }
 
 need_desktop=false
-if [[ -z $reauth && ( $accounts == "true" || $provider == "opencode" ) ]] && ! primary_signed_in "$provider" &&
-  { [[ $provider == "opencode" ]] || omarchy-region-global; }; then
+skipped_desktop=false
+if [[ -z $reauth && $provider == "opencode" ]] ||
+  { [[ -z $reauth && $accounts == "true" ]] && ! primary_signed_in "$provider" && omarchy-region-global; }; then
   case "$provider" in
   claude) add_desktop claude-desktop "Claude Desktop" ;;
   codex) add_desktop openai-codex-desktop "ChatGPT Desktop" ;;
@@ -436,6 +461,10 @@ if [[ $panel == "true" ]]; then
     printf '@@omarchy %s %s\n' "$prompt" "$(IFS='|'; printf '%s' "${missing[*]}")"
     IFS= read -r answer || exit 130
     if [[ $answer == "cli-only" && $prompt != "confirm" ]]; then
+      # Grok Bot alone doesn't change how Grok Build should open.
+      if [[ $need_desktop == "true" && ${desktop_packages[0]} != "grok-bot" ]]; then
+        skipped_desktop=true
+      fi
       need_desktop=false
       install_extension=false
     elif [[ $answer != "install" ]]; then

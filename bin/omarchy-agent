@@ -251,7 +251,7 @@ if [[ $installed_only == "true" ]] && omarchy-cmd-missing "$agent"; then
   echo "$agent is not installed." >&2
   exit 1
 fi
-if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
+if [[ $installed_only == "false" && $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
   # An agent you still have a sign-in for can be missing its CLI: removed, or
   # signed in to on another machine and copied over. Launching it installs the
   # CLI first and then opens as asked, in this terminal or a floating one.
@@ -325,6 +325,7 @@ openclaw)
   # prompts to skip, and --message seeds the session while keeping it
   # interactive.
   command=(omarchy-launch-openclaw --tui)
+  [[ $installed_only == "true" ]] && command+=(--installed-only)
   [[ -n ${prompt:-} ]] && command+=(--message "$prompt")
   ;;
 codex)

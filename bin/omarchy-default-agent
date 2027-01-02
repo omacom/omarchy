@@ -133,6 +133,18 @@ if [[ $installing == "true" ]] && ! agent_install; then
   exit 1
 fi
 
+# A panel selection can authorize removal of the previous model. Recheck
+# the target itself before writing either default, even when Pi is present.
+if [[ $installed_only == "true" && $agent == "local" && -n ${2:-} ]]; then
+  if [[ $2 == */* ]]; then
+    models=$(omarchy-models network --json) || exit 1
+    jq -e --arg id "$2" '.models[$id] | .kind == "text" and .paired == true and (.offline // "") == "" and .unit == "active"' <<<"$models" >/dev/null || exit 1
+  else
+    models=$(omarchy-models status --json) || exit 1
+    jq -e --arg id "$2" '.models[$id] | .kind == "text" and (.unit == "active" or (.unit == "inactive" and .fits != false))' <<<"$models" >/dev/null || exit 1
+  fi
+fi
+
 mkdir -p "$(dirname "$agent_file")" || exit 1
 printf '%s\n' "$agent" >"$agent_file" || exit 1
 if [[ $agent == "local" && -n ${2:-} ]]; then

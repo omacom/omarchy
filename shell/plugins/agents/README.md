@@ -57,7 +57,7 @@ per local coding model added.
   a model on this machine removes it, download and all
   (`omarchy-models remove`), after asking, and + can set it up again; on a
   paired machine's, it unlinks it from the panel, still running there. The
-  panel removes the default model only after it saves the highest eligible remaining line as the new default. Pairing uses `omarchy models pair`. Image, video and music models aren't shown.
+  panel removes the default model only after it saves the highest eligible remaining line as the new default. It checks that a replacement model is running or can start here, or is still paired and running on another machine. Pairing uses `omarchy models pair`. Image, video and music models aren't shown.
 - **Default** — each line that can be the default carries a star, filled on
   the default agent (`omarchy default agent`) and, for an agent with several
   accounts, on the account in use. Any other line's star shows while the line
@@ -71,9 +71,7 @@ per local coding model added.
   meter that fills as the funded credit is spent, and the remaining credit.
 - **Terminal and desktop app buttons** — at the end of a line, the panel shows
   whichever launch mode that account used last, saved per account in
-  `~/.local/state/omarchy/agents/launch-modes.json` and defaulting to GUI on
-  new setups and newly added accounts; the other mode reveals beside it when
-  the line is hovered or focused. Interactive default-agent launches
+  `~/.local/state/omarchy/agents/launch-modes.json`. New accounts default to the desktop app. If you skip that app during first sign-in, a successful login saves CLI mode unless the account already has a preference. The other mode appears beside it when you hover or focus the line. Interactive default-agent launches
   (`Super + Shift + Ctrl + A`, bar right-click, dock `Agent`, sign-in ready
   notifications, and Make tasks for themes, plugins, and apps) follow the
   active account's preference, while the Quake console, `--inline`, and

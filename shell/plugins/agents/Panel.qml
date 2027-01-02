@@ -75,7 +75,12 @@ Panel {
   // The highest line but this one that can be the default.
   function defaultSuccessor(line) {
     return usage.panelProviders.find(function(other) {
-      return usage.lineId(other) !== usage.lineId(line) && defaultIdFor(other) !== ""
+      if (usage.lineId(other) === usage.lineId(line) || defaultIdFor(other) === "") return false
+      // Paired models only have lines while running. A model here can
+      // have a line before it even starts downloading.
+      if (!other.localModel || other.localModel.host !== "") return true
+      var model = localModels[other.localModel.target]
+      return !!model && (model.unit === "active" || (model.unit === "inactive" && !localStartBlocked(model)))
     }) || null
   }
 

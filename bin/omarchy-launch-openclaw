@@ -6,10 +6,15 @@
 set -euo pipefail
 
 tui=false
+installed_only=false
 message=()
 if [[ ${1:-} == "--tui" ]]; then
   tui=true
   shift
+  if [[ ${1:-} == "--installed-only" ]]; then
+    installed_only=true
+    shift
+  fi
   if [[ ${1:-} == "--message" ]]; then
     message=(--message "${2:?--message needs a value}")
     shift 2
@@ -20,6 +25,7 @@ fi
 # seed before this user's OpenClaw moved, as for one installed while waiting
 # for the seed by a route that never ran the migration again. --now sets it up.
 if ! omarchy-cmd-present openclaw && omarchy-pkg-present openclaw; then
+  [[ $installed_only == "false" ]] || exit 1
   if [[ $tui == "true" ]]; then
     # The agent's terminal closes when this exits, so a failure waits to be read.
     if ! omarchy-install-openclaw-cli --now; then

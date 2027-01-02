@@ -715,6 +715,17 @@ grep -q "Fireworks is ready" "$notifications" && ! grep -q "OpenCode is ready" "
   fail "a key's sign-in says the provider is ready, not OpenCode" "$(cat "$notifications")"
 pass "a Fireworks key is saved in OpenCode"
 
+# OpenCode has one launch preference and no subscription account registry.
+(
+  export HOME="$test_tmp/zen" XDG_STATE_HOME="$test_tmp/zen/state" PATH="$fireworks_bin:$PATH"
+  export XDG_DATA_HOME="$HOME/data" XDG_DATA_DIRS="$test_tmp/no-data"
+  mkdir -p "$HOME"
+  omarchy-agent-account-add --panel opencode <<<cli-only >"$test_tmp/zen-out" 2>"$test_tmp/zen-err"
+  [[ ! -s $test_tmp/zen-err && $(omarchy-agent --pick-mode opencode) == "cli" ]] ||
+    fail "skipping OpenCode Desktop saves the CLI preference without a registry lookup" "$(cat "$test_tmp/zen-out" "$test_tmp/zen-err")"
+)
+pass "a first OpenCode sign-in can keep the CLI for the next launch"
+
 # Removing a key's sign-in logs out each of the provider's OpenCode
 # credentials, and only those.
 remove_bin="$test_tmp/remove-bin"
@@ -805,7 +816,7 @@ lazy_bin="$test_tmp/lazy-bin"
 lazy_pkexec="$test_tmp/lazy-pkexec"
 lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mkdir -p "$lazy_bin" "$lazy_pkexec"
-for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser; do
+for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser omarchy-test-default-browser; do
   ln -s "$mock_bin/$helper" "$lazy_bin/$helper"
 done
 ln -s /usr/bin/true "$lazy_bin/herdr"
@@ -1062,6 +1073,10 @@ pass "Claude's panel notification offers the installed app and CLI"
   export HOME="$two/panel" XDG_STATE_HOME="$two/panel/state" XDG_DATA_DIRS="$test_tmp/no-data"
   export XDG_DATA_HOME="$HOME/data" OMARCHY_TEST_LOGIN_UUID=u-panel OMARCHY_TEST_LOGIN_EMAIL=panel@example.com
   mkdir -p "$HOME/.claude"
+  if OMARCHY_TEST_LOGIN_UUID="" omarchy-agent-account-add --panel claude <<<cli-only >"$two/failed-login" ||
+    [[ -e $XDG_STATE_HOME/omarchy/agents/launch-modes.json ]]; then
+    fail "a failed first sign-in saves no launch preference" "$(<"$two/failed-login")"
+  fi
   : >"$notifications"
   omarchy-agent-account-add --panel claude <<<install >"$two/first" &&
     grep -q 'omarchy-launch-tui .*claude-desktop' "$notifications" && grep -q '^@@omarchy done ' "$two/first" ||
@@ -1071,6 +1086,7 @@ pass "Claude's panel notification offers the installed app and CLI"
     grep -qx "@@omarchy optional $(omarchy-i18n agents.claudeExtension)" "$two/renew" &&
     grep -q '^@@omarchy done ' "$two/renew" && [[ ! -s $OMARCHY_TEST_EXTENSION_LOG ]] ||
     fail "renewing a Claude login can skip the missing extension" "$(cat "$two/renew" "$OMARCHY_TEST_EXTENSION_LOG")"
+  [[ ! -e $XDG_STATE_HOME/omarchy/agents/launch-modes.json ]] || fail "declining only an extension leaves launch preferences alone"
 )
 pass "optional desktop software and browser extensions do not block Claude sign-in"
 
@@ -1160,7 +1176,7 @@ pass "refresh saves who each home is signed in as now"
 # A first sign-in for Claude, Codex, and Gemini installs the desktop app along
 # with the CLI, in one transaction followed in the install notification, before
 # the browser opens. Where the app isn't built, the CLI installs by itself.
-for desktop in missing unavailable installed skipped; do
+for desktop in missing unavailable installed skipped saved; do
   : >"$test_tmp/lazy-log"
   : >"$notifications"
   rm -f "$lazy_bin/codex"
@@ -1177,9 +1193,26 @@ SH
     mkdir -p "$HOME/.codex" "$XDG_DATA_HOME/applications"
     [[ $desktop == "installed" ]] && touch "$XDG_DATA_HOME/applications/chatgpt.desktop"
     answer=install
-    [[ $desktop == "skipped" ]] && answer=cli-only
+    modes="$XDG_STATE_HOME/omarchy/agents/launch-modes.json"
+    if [[ $desktop == "skipped" || $desktop == "saved" ]]; then
+      answer=cli-only
+      mkdir -p "${modes%/*}"
+      if [[ $desktop == "saved" ]]; then
+        echo '{"codex/main":"gui"}' >"$modes"
+      else
+        echo '{"claude/main":"cli"}' >"$modes"
+      fi
+    fi
     OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com PATH="$lazy_path" MISE_DATA_DIR="$lazy_data" \
-      omarchy-agent-account-add --panel codex <<<"$answer" >"$test_tmp/first-output" 2>&1
+      omarchy-agent-account-add --panel codex <<<"$answer" >"$test_tmp/first-output" 2>&1 || exit 1
+    if [[ $desktop == "skipped" ]]; then
+      [[ $(omarchy-agent --pick-mode codex) == "cli" && $(omarchy-agent --pick-mode claude) == "cli" ]] ||
+        fail "the next pick honors CLI-only without changing other accounts"
+    elif [[ $desktop == "saved" ]]; then
+      [[ $(<"$modes") == '{"codex/main":"gui"}' ]] || fail "CLI-only preserves an existing launch preference"
+    else
+      [[ ! -e $modes ]] || fail "an ordinary setup creates no launch-mode file"
+    fi
   ) || fail "a panel first sign-in installs and signs in" "$(cat "$test_tmp/first-output")"
   packages="openai-codex openai-codex-desktop"
   [[ $desktop == "missing" ]] || packages="openai-codex"
