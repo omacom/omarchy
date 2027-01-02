@@ -236,7 +236,7 @@ export default function (pi: ExtensionAPI) {
       text ??= decode(body.bytes, contentType);
       if (mimeType.includes("html") && !params.raw) {
         const html = text;
-        details.title = titleOf(html);
+        details.title = titleOf(html, mimeType);
         text = htmlToMarkdown(html, finalUrl);
         if (details.title) header.push(`Title: ${details.title}`);
         if (challenged(response)) {

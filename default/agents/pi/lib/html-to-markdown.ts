@@ -82,10 +82,37 @@ function inner(html: string, tag: string): string | undefined {
   return close > open.index ? html.slice(open.index + open[0].length, close) : html.slice(open.index + open[0].length);
 }
 
-export function titleOf(html: string): string | undefined {
-  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  const title = match ? decodeEntities(match[1]).replace(/\s+/g, " ").trim() : "";
-  return title || undefined;
+export function titleOf(html: string, mimeType = "text/html"): string | undefined {
+  const tags = /<!--[\s\S]*?-->|<([a-z][^\s/>]*)/gi;
+  // Only a quote at the start of an attribute value opens a quoted string.
+  // Consume unquoted values whole, including apostrophes in words like Today's.
+  const attributes = />|=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/g;
+  let tag;
+  while ((tag = tags.exec(html))) {
+    if (!tag[1]) continue;
+    attributes.lastIndex = tags.lastIndex;
+    let part;
+    do {
+      part = attributes.exec(html);
+      if (!part) return undefined;
+    } while (part[0] !== ">");
+    tags.lastIndex = attributes.lastIndex;
+    // In HTML a trailing slash on a script tag still leaves the script open.
+    if (mimeType === "application/xhtml+xml" && html[part.index - 1] === "/") continue;
+
+    const name = tag[1].toLowerCase();
+    if (!["script", "style", "textarea", "noscript", "template", "title"].includes(name)) continue;
+    // A script can contain a template with its own <title>.
+    const end = new RegExp(`</${name}\\s*>`, "gi");
+    end.lastIndex = tags.lastIndex;
+    const close = end.exec(html);
+    if (!close) return undefined;
+    if (name === "title") {
+      return decodeEntities(html.slice(tags.lastIndex, close.index)).replace(/\s+/g, " ").trim() || undefined;
+    }
+    tags.lastIndex = end.lastIndex;
+  }
+  return undefined;
 }
 
 // The page's main content: its first <main> or <article>, unless that holds
