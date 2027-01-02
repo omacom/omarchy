@@ -186,3 +186,126 @@ run_lid_open
 [[ ${calls[0]:-} == "omarchy-hyprland-monitor-clamshell" && ${calls[*]} != *omarchy-shell* && ${calls[*]} != *omarchy-system-wake* ]] ||
   fail "replayed lid-open while closed reconciles displays without waking" "calls: ${calls[*]}"
 pass "replayed lid-open while closed reconciles displays without waking"
+
+# omarchy-hw-laptop-closed: reads ACPI lid state first, then queries the
+# kernel SW_LID switch via EVIOCGSW when accessible (covering non-ACPI laptops
+# such as Apple Silicon SMC when logind misses the switch), and falls back to
+# logind when the event node cannot be opened or queried.
+hw_lid="$ROOT/bin/omarchy-hw-laptop-closed"
+hw_dir="$tmpdir/hw_lid"
+hw_bin="$hw_dir/bin"
+hw_acpi="$hw_dir/acpi"
+hw_input="$hw_dir/input"
+hw_dev="$hw_dir/dev"
+hw_log="$hw_dir/calls"
+mkdir -p "$hw_bin" "$hw_acpi" "$hw_input" "$hw_dev"
+
+cat >"$hw_bin/busctl" <<'SH'
+#!/bin/bash
+printf 'busctl %s\n' "$*" >>"$HW_CALL_LOG"
+[[ ${MOCK_BUSCTL_FAIL:-0} == "1" ]] && exit 1
+printf '%s\n' "${MOCK_LID_PROP:-b false}"
+SH
+chmod +x "$hw_bin/busctl"
+
+run_hw_lid() {
+  : >"$hw_log"
+  local status=0
+  HW_CALL_LOG="$hw_log" \
+    OMARCHY_ACPI_LID_PATH="$hw_acpi" \
+    OMARCHY_INPUT_CLASS_PATH="$hw_input" \
+    PATH="$hw_bin:$PATH" \
+    "$hw_lid" || status=$?
+  return "$status"
+}
+
+# ACPI lid state takes precedence without querying logind.
+mkdir -p "$hw_acpi/LID0"
+printf 'state:      closed\n' >"$hw_acpi/LID0/state"
+run_hw_lid || fail "ACPI closed lid returns 0"
+[[ ! -s $hw_log ]] || fail "ACPI closed lid does not query busctl" "$(<"$hw_log")"
+pass "ACPI closed lid returns 0 without querying busctl"
+
+printf 'state:      open\n' >"$hw_acpi/LID0/state"
+run_hw_lid && fail "ACPI open lid returns 1"
+[[ ! -s $hw_log ]] || fail "ACPI open lid does not query busctl" "$(<"$hw_log")"
+pass "ACPI open lid returns 1 without querying busctl"
+rm -rf "$hw_acpi/LID0"
+
+# Without ACPI or a SW_LID input device, reports open without querying busctl.
+mkdir -p "$hw_input/input0/capabilities"
+printf '2\n' >"$hw_input/input0/capabilities/sw"
+run_hw_lid && fail "non-lid input switch reports open"
+[[ ! -s $hw_log ]] || fail "non-lid input switch does not query busctl" "$(<"$hw_log")"
+pass "non-lid input switch reports open without querying busctl"
+
+# With a SW_LID input device whose event node cannot be ioctl-queried (e.g.
+# regular file returning ENOTTY or missing /dev/input access), real perl
+# falls back cleanly to logind.
+mkdir -p "$hw_input/input1/capabilities" "$hw_input/input1/event3"
+printf '0 1\n' >"$hw_input/input1/capabilities/sw"
+: >"$hw_dev/event3"
+
+MOCK_LID_PROP="b true" OMARCHY_INPUT_DEV_PATH="$hw_dev" run_hw_lid ||
+  fail "unqueryable evdev node falls back to logind closed state"
+grep -q 'LidClosed' "$hw_log" || fail "fallback queries logind LidClosed" "$(<"$hw_log")"
+pass "unqueryable evdev node falls back cleanly to logind"
+
+MOCK_LID_PROP="b false" OMARCHY_INPUT_DEV_PATH="$hw_dev" run_hw_lid &&
+  fail "logind open fallback returns 1"
+pass "logind open fallback returns 1"
+
+MOCK_BUSCTL_FAIL=1 OMARCHY_INPUT_DEV_PATH="$hw_dev" run_hw_lid &&
+  fail "failing logind fallback returns 1"
+pass "failing logind fallback returns 1"
+
+# Exercise the real embedded Perl EVIOCGSW query and SW_LID bit decoding by
+# intercepting CORE::GLOBAL::ioctl in Perl: the interceptor rejects any ioctl
+# request other than EVIOCGSW(8) (0x8008451b) and supplies the raw switch
+# bitmap bytes, so an incorrect ioctl number, inverted bit, or wrong mask fails.
+evdev_lib="$hw_dir/perl-lib"
+mkdir -p "$evdev_lib"
+cat >"$evdev_lib/MockEviocgsw.pm" <<'PM'
+package MockEviocgsw;
+use strict;
+use warnings;
+BEGIN {
+  *CORE::GLOBAL::ioctl = sub (*$$) {
+    my ($fh, $req, undef) = @_;
+    if (defined $ENV{HW_CALL_LOG}) {
+      if (open my $log, '>>', $ENV{HW_CALL_LOG}) {
+        printf $log "ioctl 0x%08x\n", $req;
+        close $log;
+      }
+    }
+    return undef unless $req == 0x8008451b;
+    my $byte = hex($ENV{MOCK_SW_BYTE} // '00');
+    $_[2] = chr($byte) . ("\0" x 7);
+    return 8;
+  };
+}
+1;
+PM
+
+check_hw_lid_evdev() {
+  local sw_byte=$1 logind_prop=$2 expected=$3 description=$4 status=0
+  MOCK_LID_PROP="$logind_prop" MOCK_SW_BYTE="$sw_byte" \
+    PERL5OPT="-I$evdev_lib -MMockEviocgsw" OMARCHY_INPUT_DEV_PATH="$hw_dev" \
+    run_hw_lid || status=$?
+  (( status == expected )) || fail "$description" "exit $status, expected $expected"
+  grep -Fxq 'ioctl 0x8008451b' "$hw_log" || fail "lid check issues EVIOCGSW(8)" "$(<"$hw_log")"
+  if [[ ${5:-} == "fallback" ]]; then
+    grep -q 'LidClosed' "$hw_log" || fail "partial read queries logind" "$(<"$hw_log")"
+  else
+    grep -q 'busctl' "$hw_log" && fail "complete lid read skips busctl" "$(<"$hw_log")"
+  fi
+  pass "$description"
+}
+
+check_hw_lid_evdev 01 "b false" 0 "SW_LID overrides a missed close in logind"
+check_hw_lid_evdev 00 "b true" 1 "an open lid overrides lagging logind"
+check_hw_lid_evdev 02 "b true" 1 "SW_TABLET_MODE alone does not indicate a closed lid"
+
+mkdir -p "$hw_input/input2/capabilities"
+printf '1\n' >"$hw_input/input2/capabilities/sw"
+check_hw_lid_evdev 00 "b true" 0 "one open switch cannot rule out a second unreadable lid" fallback

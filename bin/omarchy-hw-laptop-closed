@@ -8,25 +8,7 @@ input_class="${OMARCHY_INPUT_CLASS_PATH:-/sys/class/input}"
 
 shopt -s nullglob
 acpi_states=("$acpi_lid"/*/state)
-input_switches=("$input_class"/*/capabilities/sw)
 shopt -u nullglob
-
-# An input device that reports a lid switch: SW_LID, bit 0 of the last word
-# of its switch bitmap.
-has_lid_switch() {
-  local switches word
-  local -a words
-
-  for switches in "${input_switches[@]}"; do
-    [[ -r $switches ]] || continue
-    read -r -a words <"$switches" || true
-    (( ${#words[@]} )) || continue
-    word=${words[-1]}
-    [[ $word =~ ^[0-9a-fA-F]+$ ]] || continue
-    (( 16#$word & 1 )) && return 0
-  done
-  return 1
-}
 
 if (( ${#acpi_states[@]} )); then
   # An ACPI lid reports its own state.
@@ -34,14 +16,69 @@ if (( ${#acpi_states[@]} )); then
     [[ -r $state ]] || continue
     [[ $(<"$state") == *"closed"* ]] && exit 0
   done
-elif has_lid_switch; then
-  # Elsewhere (Apple Silicon's SMC, for one) only logind reads the switch. Ask
-  # it only then: it answers "open" when it tracks no lid. This runs in sudo's
-  # and polkit's PAM stack where fingerprint login is set up, so a stalled
-  # logind must not hold up every sudo.
-  lid_state=$(busctl --timeout=2 get-property org.freedesktop.login1 \
-    /org/freedesktop/login1 org.freedesktop.login1.Manager LidClosed 2>/dev/null)
-  [[ $lid_state == "b true" ]] && exit 0
+  exit 1
 fi
+
+# Collect input devices that report a lid switch: SW_LID, bit 0 of the last
+# word of their switch bitmap.
+lid_inputs=()
+for switches in "$input_class"/*/capabilities/sw; do
+  [[ -r $switches ]] || continue
+  read -r -a words <"$switches" || true
+  (( ${#words[@]} )) || continue
+  word=${words[-1]}
+  [[ $word =~ ^[0-9a-fA-F]+$ ]] || continue
+  if (( 16#$word & 1 )); then
+    lid_inputs+=("${switches%/capabilities/sw}")
+  fi
+done
+
+(( ${#lid_inputs[@]} )) || exit 1
+
+# A synthetic input tree must never resolve event names against the host.
+if [[ $input_class == "/sys/class/input" ]]; then
+  input_dev=${OMARCHY_INPUT_DEV_PATH-/dev/input}
+else
+  input_dev=${OMARCHY_INPUT_DEV_PATH-}
+fi
+
+# A closed switch is conclusive. Trust an open lid only if every switch
+# answered. Otherwise fall back to logind.
+evdev_lid_state() {
+  [[ -n $input_dev ]] || return 2
+
+  perl -MFcntl -e '
+    use strict;
+    use warnings;
+    my $EVIOCGSW = 0x8008451b; # _IOC(_IOC_READ, "E", 0x1b, 8)
+    my $dev_dir = shift @ARGV;
+    my $missed = 0;
+    for my $input (@ARGV) {
+      opendir my $dh, $input or do { $missed = 1; next };
+      my @events = sort grep { /^event[0-9]+$/ } readdir $dh;
+      closedir $dh;
+      my $input_ok = 0;
+      for my $name (@events) {
+        sysopen my $fh, "$dev_dir/$name", O_RDONLY | O_NONBLOCK or next;
+        my $state = "\0" x 8;
+        ioctl($fh, $EVIOCGSW, $state) or next;
+        $input_ok = 1;
+        exit 0 if ord($state) & 1;
+      }
+      $missed = 1 unless $input_ok;
+    }
+    exit($missed ? 2 : 1);
+  ' -- "$input_dev" "${lid_inputs[@]}" 2>/dev/null
+}
+
+evdev_status=0
+evdev_lid_state || evdev_status=$?
+(( evdev_status < 2 )) && exit "$evdev_status"
+
+# This runs in sudo's and polkit's PAM stack where fingerprint login is set
+# up, so a stalled logind must not hold up every sudo.
+lid_state=$(busctl --timeout=2 get-property org.freedesktop.login1 \
+  /org/freedesktop/login1 org.freedesktop.login1.Manager LidClosed 2>/dev/null)
+[[ $lid_state == "b true" ]] && exit 0
 
 exit 1
