@@ -161,12 +161,13 @@ exit_session() {
   fi
 }
 
+cloud_headless=${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-cloud-headless
 if [[ ${2:-} == "--inhibited" ]]; then
   exit_session
 elif [[ ${2:-} == "--execute" ]]; then
   # Lid handling ignores high-level sleep inhibitors. A headless Cloud session
   # has no local seat, so logind denies the lid inhibitor before poweroff.
-  if [[ $action == "shutdown" && ! -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-cloud-headless ]]; then
+  if [[ $action == "shutdown" && ! -f $cloud_headless ]]; then
     systemd-inhibit --what=sleep:idle:handle-lid-switch \
       --who=Omarchy --why="Shutdown in progress" --mode=block \
       "$0" "$action" --inhibited
@@ -180,9 +181,15 @@ elif [[ ${2:-} == "--execute" ]]; then
   fi
 elif [[ -z ${2:-} ]]; then
   confirm_others || exit 1
-  # Outside Hyprland (e.g., SSH or headless shell) there are no desktop windows
-  # that would kill the launching terminal, so run directly to keep interactive
-  # sudo prompts and exit status attached to the caller.
+  # SSH doesn't inherit the local desktop's signature. Cloud publishes one
+  # too, but has no local seat, so SSH must stay attached for sudo there.
+  if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} && $action != "logout" && ! -f $cloud_headless ]]; then
+    export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$UID}
+    HYPRLAND_INSTANCE_SIGNATURE=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p')
+    export HYPRLAND_INSTANCE_SIGNATURE
+  fi
+
+  # Without a desktop, stay attached for the sudo prompt and exit status.
   if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} && $action != "logout" ]]; then
     if [[ $action == "firmware" ]] && ! can_reboot_to_firmware; then
       exit 1

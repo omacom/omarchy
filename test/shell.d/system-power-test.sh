@@ -81,6 +81,10 @@ case $command in
     exit "$status"
     ;;
   omarchy-system-session | systemctl)
+    if [[ $* == "--user show-environment" ]]; then
+      echo "HYPRLAND_INSTANCE_SIGNATURE=${MANAGER_SIGNATURE:-}"
+      exit 0
+    fi
     if [[ $1 != "suspend" && $1 != "hibernate" && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
       [[ -f $CALL_LOG.grace ]] || exit 2
       if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
@@ -337,9 +341,23 @@ for action in reboot shutdown; do
   pass "outside Hyprland, $action runs directly and uses interactive sudo on a TTY"
 done
 
+HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session run_power_command shutdown || fail "SSH finds the active desktop"
+[[ -s $CALL_LOG.worker ]] || fail "SSH shutdown schedules desktop preparation"
+HYPRLAND_INSTANCE_SIGNATURE="" bash "$CALL_LOG.worker" </dev/null || fail "SSH shutdown runs the desktop worker"
+[[ -f $CALL_LOG.environment ]] || fail "SSH shutdown forwards the desktop signature"
+grep -qx 'timeout 2s omarchy-hyprland-window-close-all --wait' "$CALL_LOG" || fail "SSH shutdown waits for desktop applications"
+grep -q '^systemd-inhibit ' "$CALL_LOG" || fail "SSH shutdown protects the desktop against lid closure"
+pass "SSH shutdown prepares an active desktop before poweroff"
+
 run_power_command shutdown || fail "Cloud shutdown schedules its worker"
 touch "$test_tmp/omarchy-cloud-headless"
 XDG_RUNTIME_DIR="$test_tmp" FAIL_INHIBIT=true FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true bash "$CALL_LOG.worker" </dev/null ||
   fail "headless Cloud shutdown reaches poweroff without a local seat"
 grep -qx 'sudo -n systemctl poweroff --no-wall' "$CALL_LOG" || fail "Cloud shutdown retries poweroff through sudo"
 pass "headless Cloud shutdown reaches sudo even when logind denies lid inhibition"
+
+XDG_RUNTIME_DIR="$test_tmp" HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=test-session FAIL_EXIT=true ALLOW_SUDO_FALLBACK=true \
+  run_power_command shutdown </dev/null || fail "SSH into Cloud keeps the caller attached"
+[[ ! -e $CALL_LOG.worker ]] || fail "SSH into Cloud must not detach into the headless compositor"
+grep -qx 'sudo -n systemctl poweroff --no-wall' "$CALL_LOG" || fail "SSH into Cloud retries poweroff directly"
+pass "SSH into Cloud stays attached even with a running headless compositor"
