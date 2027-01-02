@@ -59,6 +59,20 @@ assertEqual(audio.unmatchedMprisStreamLabel('audio-src', players, streams), 'Spo
 assertEqual(audio.streamLabel(streams[1], players, streams), 'Spotify', 'audio labels generic streams from MPRIS')
 assert(audio.streamRepresentsPlayer(streams[1], players[0], players, streams), 'audio links generic streams to active player')
 
+const generic = { description: 'audio-src' }
+assertEqual(audio.streamLabel(generic, players, [...streams, generic]), 'audio-src', 'two anonymous streams cannot both be assigned to the remaining player')
+const browsers = [{ identity: 'Firefox', canPlay: true }, { identity: 'Firefox Nightly', isPlaying: true }]
+assertEqual(audio.streamLabel({ description: 'Firefox' }, browsers, []), 'Firefox', 'an exact name wins over a playing variant')
+assert(!audio.streamRepresentsPlayer({ description: 'Firefox Nightly' }, browsers[0], browsers, []), 'the stable browser does not highlight the nightly stream')
+
+const stable = { description: 'Firefox' }
+assertEqual(audio.streamLabel(stable, [...browsers, browsers[0]], []), 'Firefox', 'two matching players cannot promote a different variant')
+assertEqual(audio.streamLabel(generic, browsers, [stable, generic]), 'Firefox Nightly', 'a named stream only excludes its own browser')
+
+const playerList = { 0: browsers[0], 1: browsers[1], length: 2 }
+assert(!audio.streamRepresentsPlayer(stable, browsers[1], playerList, [stable, generic]), 'the playing variant does not highlight the named stream')
+assert(audio.streamRepresentsPlayer(generic, browsers[1], playerList, [stable, generic]), 'the mixer highlights the remaining player from a Quickshell list')
+
 // A virtual source is untyped in Quickshell (no audio); PulseAudio's source
 // listing is what names it a source.
 const availability = { virtual_mic: true, 'alsa_input.usb': false }
