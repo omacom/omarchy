@@ -1,6 +1,6 @@
 # Power, Sleep & Hibernation
 
-This chapter covers how your machine saves power: the power profile it runs in, suspend (sleep, with your session kept in memory), and hibernation (your session saved to disk and the machine powered off). Suspend is on by default. Hibernation takes one command to set up. If either misbehaves on your hardware, you can turn it off.
+This chapter covers how your machine saves power: the power profile it runs in, suspend (sleep, with your session kept in memory), and hibernation (your session saved to disk and the machine powered off). Suspend is on by default. Hibernation takes one command to set up.
 
 ### Power profiles
 
@@ -24,9 +24,13 @@ On a machine with very little memory, or one that should give everything it has 
 
 ### Toggle suspend
 
-Suspend is in the system menu, under _System_ in the Omarchy menu or on `Super + Esc`. Closing a laptop's lid on battery suspends too (see [monitors](34-monitors.md#extending-and-mirroring-laptop-displays) for what the lid does when you're plugged in).
+Suspend is in the system menu, under _System_ in the Omarchy menu or on `Super + Esc`.
 
 If suspend doesn't work consistently on your machine, run `omarchy toggle suspend` in the terminal to hide the option from the system menu. The same command brings it back.
+
+Hiding Suspend doesn't change what closing the lid does. On battery with no external display, closing the lid still suspends the laptop (see [monitors](34-monitors.md#extending-and-mirroring-laptop-displays) for what happens when you're plugged in).
+
+If you run Omarchy from a USB drive and have trouble resuming, save your work and shut down instead of suspending.
 
 ### Toggle hibernation
 
