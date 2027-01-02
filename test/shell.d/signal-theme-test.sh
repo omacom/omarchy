@@ -183,6 +183,15 @@ assert restored == open(orig_main, "rb").read()
 PY
 pass "unpatch restores original bundles/main.js byte-for-byte"
 
+# A Signal release that moves its main script is left alone with a note, so
+# the pacman hook does not end an update with a traceback.
+sed -i 's/"main\.js"/"mian.js"/' "$asar_path"
+cp "$asar_path" "$test_tmp/moved.asar"
+moved_out=$("$ROOT/bin/omarchy-theme-patch-signal" --asar "$asar_path" 2>&1) || fail "an unknown Signal layout is skipped" "$moved_out"
+[[ $moved_out == "Signal is not themed: "* && $moved_out != *$'\n'* ]] || fail "an unknown Signal layout is skipped with one line" "$moved_out"
+cmp -s "$asar_path" "$test_tmp/moved.asar" || fail "an unknown Signal layout is left untouched"
+pass "an unknown Signal layout is skipped, untouched"
+
 # 4. signal.css.tpl renders cleanly with no unresolved placeholders.
 home="$test_tmp/home"
 next="$home/.local/state/omarchy/current/next-theme"

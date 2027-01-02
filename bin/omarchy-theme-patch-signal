@@ -235,7 +235,13 @@ def main() -> int:
   if not os.path.isfile(args.asar):
     return 0
 
-  changed = patch_asar(args.asar, unpatch=args.unpatch)
+  # Runs as a pacman hook: a Signal release packed another way goes unthemed,
+  # which is no reason to end an update with an error.
+  try:
+    changed = patch_asar(args.asar, unpatch=args.unpatch)
+  except (KeyError, ValueError, RuntimeError) as error:
+    print(f"Signal is not themed: {args.asar} is not laid out as expected ({error!r})", file=sys.stderr)
+    return 0
   if changed:
     action = "Unpatched" if args.unpatch else "Patched"
     print(f"{action} {args.asar}")
