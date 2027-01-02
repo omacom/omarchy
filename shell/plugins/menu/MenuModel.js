@@ -389,11 +389,10 @@ function termInSearchWords(term, text) {
   return false
 }
 
-function phraseInSearchWords(phrase, text) {
-  var needle = String(phrase || "").toLowerCase().trim().replace(/\s+/g, " ")
+function phraseInSearchWords(needle, label) {
   if (!needle) return false
-  var haystack = " " + String(text || "").toLowerCase().trim().replace(/\s+/g, " ") + " "
-  return haystack.indexOf(" " + needle + " ") >= 0
+  var words = " " + label.replace(/\s+/g, " ") + " "
+  return words.indexOf(" " + needle.replace(/\s+/g, " ") + " ") >= 0
 }
 
 function termPrefixesWord(term, text) {
