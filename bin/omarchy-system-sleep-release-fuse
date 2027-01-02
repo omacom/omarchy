@@ -1,0 +1,46 @@
+#!/bin/bash
+
+# omarchy:summary=Let go of network drives that hang before sleep
+# omarchy:group=system
+# omarchy:hidden=true
+
+# A program reading a file on a GVfs network drive waits in the kernel for its server. Closing the lid takes Wi-Fi down,
+# the server can no longer answer, and neither systemd nor the kernel can freeze the program: sleep fails after more than
+# a minute. SIGKILL does not end that wait and neither does a lazy unmount, but aborting the FUSE connection does: the
+# read returns an error.
+#
+# The sleep units run this before systemd-sleep, which freezes user.slice before it calls the system-sleep hooks. The
+# unmount-fuse hook starts GVfs again after waking.
+
+set -uo pipefail
+
+mountinfo=${OMARCHY_FUSE_MOUNTINFO:-/proc/self/mountinfo}
+connections=${OMARCHY_FUSE_CONNECTIONS:-/sys/fs/fuse/connections}
+
+declare -A busy=()
+
+# id parent major:minor root mountpoint options [optional fields] - type source options
+while read -r _ _ device _ mountpoint _ rest; do
+  [[ " $rest" == *" - fuse.gvfsd-fuse "* ]] || continue
+  connection=$connections/${device#*:}
+  [[ -w $connection/abort ]] && busy[$connection]=$mountpoint
+done <"$mountinfo"
+
+# Requests that are there at every look for two seconds belong to a server that does not answer, or to a copy that is
+# still running. Both block sleep: GVfs is in user.slice too, so it freezes while the copy waits for its next answer. The
+# copy would not outlive sleep either, as the unmount-fuse hook restarts GVfs. Without requests, this ends at once.
+for (( look = 0; look <= 10; look++ )); do
+  for connection in "${!busy[@]}"; do
+    waiting=0
+    read -r waiting 2>/dev/null <"$connection/waiting"
+    (( waiting > 0 )) || unset "busy[$connection]"
+  done
+
+  (( ${#busy[@]} > 0 )) || exit 0
+  (( look == 10 )) || sleep 0.2
+done
+
+for connection in "${!busy[@]}"; do
+  echo "Requests still wait on ${busy[$connection]}: aborting them so that the machine can sleep"
+  echo 1 >"$connection/abort"
+done
