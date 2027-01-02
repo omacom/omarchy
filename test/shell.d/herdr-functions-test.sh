@@ -16,7 +16,14 @@ calls_log="$test_dir/herdr.log"
 herdr() {
   printf '%s\n' "$*" >>"$calls_log"
   if [[ ${1:-} == "pane" && ${2:-} == "split" ]]; then
+    case ${split_result:-} in
+      missing) echo '{"result":{}}'; return ;;
+      empty) return 0 ;;
+    esac
     echo '{"result":{"pane":{"pane_id":"split-pane"}}}'
+    [[ ${split_result:-} != "failed" ]]
+  elif [[ $1 == "pane" && $2 == "run" ]]; then
+    [[ $3 != "${fail_pane:-}" ]]
   elif [[ ${1:-} == "tab" && ${2:-} == "create" ]]; then
     echo '{"result":{"root_pane":{"pane_id":"new-pane"}}}'
   fi
@@ -54,3 +61,27 @@ check_extra_arg_rejected hdl inside
 check_extra_arg_rejected hdl outside
 check_extra_arg_rejected hdlm inside
 check_extra_arg_rejected hdlm outside
+
+HERDR_TAB_ID=tab HERDR_PANE_ID=main EDITOR=nvim
+_herdr_tab_state="$test_dir/tab-state"
+omarchy-cmd-missing() { return 1; }
+for split_result in failed missing empty; do
+  : >"$calls_log"
+  if [[ $split_result == "failed" ]]; then
+    if hdl pi; then fail "hdl ignored a failed split"; fi
+  else
+    if (set +u; hds); then fail "hds accepted a split without a pane ID"; fi
+  fi
+  if grep -q '^pane run ' "$calls_log"; then fail "launched a command after an invalid split"; fi
+done
+pass "Herdr stops before launching commands on incomplete layouts"
+
+unset split_result
+(set +u; hds)
+hdl pi
+if fail_pane=main hsl 2 pi; then fail "a later pane masked the first launch failure"; fi
+: >"$calls_log"
+hsl 2 pi
+grep -qx 'pane run main pi' "$calls_log"
+grep -qx 'pane run split-pane pi' "$calls_log"
+pass "Herdr reports launch failures and runs both commands on success"

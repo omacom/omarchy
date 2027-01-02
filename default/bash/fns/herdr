@@ -7,8 +7,9 @@ _herdr_ratio() {
 # Split a herdr pane and echo the id of the new pane
 # Usage: _herdr_split <pane_id> <right|down> <ratio> <cwd>
 _herdr_split() {
-  herdr pane split "$1" --direction "$2" --ratio "$3" --cwd "$4" --no-focus |
-    jq -r '.result.pane.pane_id'
+  local result
+  result=$(herdr pane split "$1" --direction "$2" --ratio "$3" --cwd "$4" --no-focus) || return 1
+  jq -ser 'select(length == 1) | .[0].result.pane.pane_id | select(type == "number" or (type == "string" and test("\\S")))' <<<"$result"
 }
 
 # Rename the current herdr tab and record the name, so the directory hook below
@@ -78,22 +79,22 @@ hdl() {
   _herdr_tab_rename "$(basename "$current_dir")"
 
   # Split tab vertically - top 85%, bottom 15%
-  _herdr_split "$editor_pane" down 0.85 "$current_dir" >/dev/null
+  _herdr_split "$editor_pane" down 0.85 "$current_dir" >/dev/null || return 1
 
   # Split editor pane horizontally - AI on right 30%
-  ai_pane=$(_herdr_split "$editor_pane" right 0.7 "$current_dir")
+  ai_pane=$(_herdr_split "$editor_pane" right 0.7 "$current_dir") || return 1
 
   # If second AI provided, split the AI pane vertically
   if [[ -n $ai2 ]]; then
-    ai2_pane=$(_herdr_split "$ai_pane" down 0.5 "$current_dir")
-    herdr pane run "$ai2_pane" "$ai2" >/dev/null
+    ai2_pane=$(_herdr_split "$ai_pane" down 0.5 "$current_dir") || return 1
+    herdr pane run "$ai2_pane" "$ai2" >/dev/null || return 1
   fi
 
   # Run ai in the right pane
-  herdr pane run "$ai_pane" "$ai" >/dev/null
+  herdr pane run "$ai_pane" "$ai" >/dev/null || return 1
 
   # Run nvim in the left pane
-  herdr pane run "$editor_pane" "$EDITOR ." >/dev/null
+  herdr pane run "$editor_pane" "$EDITOR ." >/dev/null || return 1
 }
 
 # Create a Herdr Dev Square layout with editor, diff watch, terminal, and opencode
@@ -117,13 +118,13 @@ hds() {
 
   _herdr_tab_rename "$(basename "$current_dir")"
 
-  terminal_pane=$(_herdr_split "$editor_pane" down 0.5 "$current_dir")
-  diff_pane=$(_herdr_split "$editor_pane" right 0.5 "$current_dir")
-  opencode_pane=$(_herdr_split "$terminal_pane" right 0.5 "$current_dir")
+  terminal_pane=$(_herdr_split "$editor_pane" down 0.5 "$current_dir") || return 1
+  diff_pane=$(_herdr_split "$editor_pane" right 0.5 "$current_dir") || return 1
+  opencode_pane=$(_herdr_split "$terminal_pane" right 0.5 "$current_dir") || return 1
 
-  herdr pane run "$editor_pane" "nvim ." >/dev/null
-  herdr pane run "$diff_pane" "hunk diff --watch" >/dev/null
-  herdr pane run "$opencode_pane" "opencode" >/dev/null
+  herdr pane run "$editor_pane" "nvim ." >/dev/null || return 1
+  herdr pane run "$diff_pane" "hunk diff --watch" >/dev/null || return 1
+  herdr pane run "$opencode_pane" "opencode" >/dev/null || return 1
 }
 
 # Create multiple hdl tabs with one per subdirectory in the current directory
@@ -194,7 +195,7 @@ hsl() {
   columns=("$HERDR_PANE_ID")
   local k
   for (( k = 1; k < cols; k++ )); do
-    columns+=("$(_herdr_split "${columns[-1]}" right "$(_herdr_ratio 1 $((cols - k + 1)))" "$current_dir")")
+    columns+=("$(_herdr_split "${columns[-1]}" right "$(_herdr_ratio 1 $((cols - k + 1)))" "$current_dir")") || return 1
   done
 
   # Split each column into its share of rows, again evenly and top-to-bottom
@@ -206,13 +207,13 @@ hsl() {
     panes+=("$col")
     last="$col"
     for (( j = 1; j < rows; j++ )); do
-      last=$(_herdr_split "$last" down "$(_herdr_ratio 1 $((rows - j + 1)))" "$current_dir")
+      last=$(_herdr_split "$last" down "$(_herdr_ratio 1 $((rows - j + 1)))" "$current_dir") || return 1
       panes+=("$last")
     done
   done
 
   local pane
   for pane in "${panes[@]}"; do
-    herdr pane run "$pane" "$cmd" >/dev/null
+    herdr pane run "$pane" "$cmd" >/dev/null || return 1
   done
 }
