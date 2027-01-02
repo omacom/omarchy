@@ -23,7 +23,7 @@ prompt_reboot=1
 sudoers_file="/etc/sudoers.d/omarchy-dev-path"
 system_secure_path="/usr/local/sbin:/usr/local/bin:/usr/bin"
 
-if (( $# < 1 || $# > 2 )) || [[ $1 == "-h" || $1 == "--help" ]]; then
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
   cat <<USAGE
 Usage: omarchy dev link <path-to-checkout> [--no-reboot]
 
@@ -50,13 +50,11 @@ USAGE
   exit 0
 fi
 
-if (( $# == 2 )); then
-  if [[ $2 == "--no-reboot" ]]; then
-    prompt_reboot=0
-  else
-    echo "Usage: omarchy dev link <path-to-checkout> [--no-reboot]" >&2
-    exit 1
-  fi
+if (( $# == 2 )) && [[ $2 == "--no-reboot" ]]; then
+  prompt_reboot=0
+elif (( $# != 1 )); then
+  echo "Usage: omarchy dev link <path-to-checkout> [--no-reboot]" >&2
+  exit 1
 fi
 
 omarchy_conf_quote() {
@@ -78,10 +76,15 @@ sudoers_quote() {
   printf '"%s"' "$value"
 }
 
-target=$(realpath -e "$1" 2>/dev/null) || {
+target=$(realpath -e -- "$1" 2>/dev/null) || {
   echo "Error: path does not exist: $1" >&2
   exit 1
 }
+
+if [[ ! -d $target ]]; then
+  echo "Error: path is not a directory: $1" >&2
+  exit 1
+fi
 
 for required in bin default shell; do
   if [[ ! -d $target/$required ]]; then
