@@ -159,6 +159,8 @@ The first time it opens, it starts a terminal. If you'd rather have your default
 
 While the console holds a single window, it drops down as a centered panel rather than spanning the screen. Put a second app on it and it goes back to the full width, so the two have room to sit side by side.
 
+A browser opened while the console is down, by you or your agent, opens on the workspace underneath and puts the console away. To have it on the console instead, place it there with `Super + Shift + the key above Tab`.
+
 To move a window off either the scratchpad or the console, send it directly to another workspace with something like `Super + Shift + 1`.
 
 ### It takes some getting used to!
