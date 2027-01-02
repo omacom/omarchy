@@ -159,11 +159,13 @@ grok_apps_signed_out() {
 # first one failed. One card follows them: it goes up as the browser opens, and
 # finish turns it into the way on to the apps.
 steps_card=""
+claude_needs_login=false
 grok_apps=()
 announce_steps() {
   local body
   [[ $events == "true" ]] || return 0
   if [[ $provider == "claude" ]] && claude_desktop_signed_out; then
+    claude_needs_login=true
     body=$(omarchy-i18n agents.claudeStepOneBody)
   elif [[ $provider == "grok" ]] && mapfile -t grok_apps < <(grok_apps_signed_out) && (( ${#grok_apps[@]} > 0 )); then
     body=$(omarchy-i18n agents.grokStepOneBody)
@@ -219,7 +221,7 @@ finish() {
     else
       ready_launch+=(--pick --agent "$harness")
     fi
-    if [[ ${2:-} == "ready" && -n $steps_card && $provider == "grok" ]]; then
+    if [[ ${2:-} == "ready" ]] && (( ${#grok_apps[@]} > 0 )); then
       case "${grok_apps[*]}" in
       cursor) body=$(omarchy-i18n agents.appNeedsLogin "Grok Build") ;;
       grok-bot) body=$(omarchy-i18n agents.appNeedsLogin "Grok Bot") ;;
@@ -229,15 +231,18 @@ finish() {
       buttons=()
       [[ ${grok_apps[0]} == "cursor" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Build")" omarchy-agent-grok-step cursor "${grok_apps[@]:1}")
       [[ ${grok_apps[-1]} == "grok-bot" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Bot")" omarchy-agent-grok-step grok-bot "${grok_apps[@]:0:${#grok_apps[@]}-1}")
-      omarchy-notification-send -r "$steps_card" --sticky -g 󰚩 --image "$(omarchy-agent-logo grok)" \
+      omarchy-notification-send ${steps_card:+-r "$steps_card"} --sticky -g 󰚩 --image "$(omarchy-agent-logo grok)" \
         "$(omarchy-i18n agents.readyToCode "Grok CLI")" "$body" \
         "${buttons[@]}" \
         --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
       steps_card=""
     elif [[ ${2:-} == "ready" && $provider == "claude" ]] && omarchy-pkg-present claude-desktop; then
       # The choice of app or CLI is there whether or not the app is signed in.
-      body=$(omarchy-i18n agents.readyToCodeBody)
-      [[ -z $steps_card ]] || body=$(omarchy-i18n agents.appNeedsLogin "Claude Desktop")
+      if [[ $claude_needs_login == "true" ]]; then
+        body=$(omarchy-i18n agents.appNeedsLogin "Claude Desktop")
+      else
+        body=$(omarchy-i18n agents.readyToCodeBody)
+      fi
       omarchy-notification-send ${steps_card:+-r "$steps_card"} --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
         "$(omarchy-i18n agents.readyToCode "$ready_name")" "$body" \
         --action "$(omarchy-i18n agents.openApp "Desktop")" omarchy-agent-desktop claude \

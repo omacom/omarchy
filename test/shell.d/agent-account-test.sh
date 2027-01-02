@@ -1043,6 +1043,13 @@ if grep -qE -- "^-p |^-r 7 " "$notifications"; then
 fi
 pass "a first Grok sign-in leads on to the apps still signed out"
 
+printf '#!/bin/bash\n[[ $1 != -p ]] || exit 1\necho "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n' >"$two/bin/omarchy-notification-send"
+grok_sign_in grok-retry && grep -q -- "^--sticky .*grok-step cursor grok-bot --action .*grok-step grok-bot cursor" "$notifications" ||
+  fail "a missed first notification still offers both Grok apps" "$(cat "$notifications")"
+first_sign_in claude-retry u-two && grep -qF "$(omarchy-i18n agents.appNeedsLogin "Claude Desktop")" "$notifications" ||
+  fail "a missed first notification still explains the Claude Desktop login" "$(cat "$notifications")"
+pass "desktop sign-in guidance survives a failed first notification"
+
 printf '#!/bin/bash\nexit 1\n' >"$two/bin/omarchy-notification-send"
 printf '#!/bin/bash\necho "$*"\n' >"$two/bin/omarchy-launch-app"
 chmod +x "$two/bin/omarchy-launch-app"
