@@ -350,6 +350,18 @@ assertEqual(network.shouldRepromptPassphrase(reasons.WifiNetworkLost, true, reas
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiNetworkLost, false, reasons), false, 'network does not reprompt an open network after WifiNetworkLost')
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiNetworkLost, true, reasons, true), false, 'network does not reprompt an enterprise network after WifiNetworkLost')
 
+// A failed poll keeps the last good controls. A successful empty poll means disconnect.
+{
+  const handler = panelSource.split('id: bandProc')[1].match(/onExited: (function\(exitCode\) \{[^}]+\})/)
+  const updates = []
+  const finish = new Function('root', 'bandOutput', 'return ' + handler[1])(
+    { updateBand: text => updates.push(text) }, { text: '' })
+  finish(1)
+  assertDeepEqual(updates, [], 'failed band poll preserves the last reading')
+  finish(0)
+  assertDeepEqual(updates, [''], 'successful disconnect clears the band reading')
+}
+
 assertEqual(network.bandLabel('2.4'), '2.4ghz', 'network labels the 2.4GHz band')
 assertEqual(network.bandLabel('6'), '6ghz', 'network labels the 6GHz band')
 assertEqual(network.bandLabel('auto'), 'Auto', 'network labels the automatic band choice')
@@ -703,6 +715,8 @@ if stripped[:2] == ["connection", "show"]:
             print("wpa-psk")
             raise SystemExit(0)
         if field == "802-11-wireless.band":
+            if os.environ.get("TEST_BAND_READ_ERROR"):
+                raise SystemExit(7)
             if uid == "55555555-5555-5555-5555-555555555555":
                 print("bg")
             else:
@@ -1082,6 +1096,16 @@ PY
 printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/band_pin"
+if out=$(TEST_IW_SSID=Quattro TEST_BAND_READ_ERROR=1 band_cli 2>/dev/null); then
+  fail "a failed band lookup must not report automatic selection" "$out"
+fi
+[[ -z $out ]] || fail "a failed query emitted partial band data" "$out"
+if TEST_IW_SSID=Quattro TEST_BAND_READ_ERROR=1 wifi_cli band --json 2>/dev/null; then
+  fail "Wi-Fi CLI hid the band read error"
+fi
+out=$(TEST_DUAL_WIFI=1 TEST_BAND_READ_ERROR=1 wifi_cli status wlan1 --json)
+jq -e 'has("band_selected") and .band_selected == null and .band == "2.4"' <<<"$out" >/dev/null ||
+  fail "a failed saved-band lookup leaves the current band visible" "$out"
 TEST_IW_SSID=Quattro band_cli 5
 grep -q "connection modify Quattro 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
   fail "wpa_supplicant backend pins available 5GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"

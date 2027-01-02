@@ -95,7 +95,9 @@ wifi_backend_is_iwd() {
 }
 
 selected_band() {
-  band_from_nm "$(nm_get 802-11-wireless.band connection show "$1")"
+  local saved
+  saved=$(nm_get 802-11-wireless.band connection show "$1") || return 1
+  band_from_nm "$saved"
 }
 
 # Sets $ssid and $freq from one `iw dev <device> link`. iw prints the SSID as
@@ -138,7 +140,7 @@ available_bands() {
 }
 
 print_status() {
-  local device profile band available
+  local device profile band available selected
 
   device=$(wifi_device)
   [[ -n $device ]] || return 0
@@ -150,9 +152,16 @@ print_status() {
   available=$(available_bands "$device" "$ssid" "$band")
   profile=$(wifi_profile "$device")
 
+  if [[ -n $profile ]]; then
+    selected=$(selected_band "$profile") || {
+      echo "Error: could not read the saved Wi-Fi band." >&2
+      return 1
+    }
+  fi
+
   printf 'band\t%s\n' "$band"
   printf 'available\t%s\n' "$available"
-  if [[ -n $profile ]]; then printf 'selected\t%s\n' "$(selected_band "$profile")"; fi
+  if [[ -n $profile ]]; then printf 'selected\t%s\n' "$selected"; fi
 }
 
 set_band() {
