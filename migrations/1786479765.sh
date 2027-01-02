@@ -36,5 +36,12 @@ fi
 booted=$(<"$running_cmdline")
 [[ " $booted " != *" initramfs_async=0 "* ]] || exit 0
 
-sudo limine-mkinitcpio
+# Only record the rebuild once it actually succeeded. Without this guard a
+# failed limine-mkinitcpio would still leave the marker behind (and a zero
+# exit for omarchy-migrate), marking the migration complete while the boot
+# entries never got the parameter.
+if ! sudo limine-mkinitcpio; then
+  echo "limine-mkinitcpio failed; the initramfs was not rebuilt. Fix the error and re-run this migration." >&2
+  exit 1
+fi
 sudo install -Dm644 /dev/null "$rebuild_marker"
