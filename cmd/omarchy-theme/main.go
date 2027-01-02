@@ -166,10 +166,19 @@ func xdgDataHome() string {
 	return cmp.Or(os.Getenv("XDG_DATA_HOME"), filepath.Join(homeDir(), ".local/share"))
 }
 
-// runtimeDir returns XDG_RUNTIME_DIR when set, falling back to /tmp so lock
-// paths match cooperating shell scripts (${XDG_RUNTIME_DIR:-/tmp}/...).
-func runtimeDir() string {
-	return cmp.Or(os.Getenv("XDG_RUNTIME_DIR"), "/tmp")
+// Theme commands and the shell must agree on the lock directory outside a desktop session.
+func acquireThemeLock(name string) (*os.File, error) {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		dir = filepath.Join(homeDir(), ".local/state/omarchy")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	return acquireFlock(filepath.Join(dir, name))
 }
 
 func currentStateDir() string {

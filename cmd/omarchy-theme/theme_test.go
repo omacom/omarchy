@@ -1323,15 +1323,25 @@ func TestSplashIconAndRetroarchAndTinyHelpers(t *testing.T) {
 	}
 	os.Chmod(ro, 0o644)
 
-	// Shell-compatible runtimeDir fallback (/tmp when XDG_RUNTIME_DIR is empty).
-	t.Setenv("XDG_RUNTIME_DIR", "")
+	t.Setenv("HOME", tmp)
 	t.Setenv("TMPDIR", tmp)
-	if rd := runtimeDir(); rd != "/tmp" {
-		t.Errorf("runtimeDir() with empty XDG_RUNTIME_DIR = %q, want /tmp", rd)
-	}
-	t.Setenv("XDG_RUNTIME_DIR", tmp)
-	if rd := runtimeDir(); rd != tmp {
-		t.Errorf("runtimeDir() with XDG_RUNTIME_DIR = %q, want %q", rd, tmp)
+	for _, runtime := range []string{"", tmp} {
+		t.Setenv("XDG_RUNTIME_DIR", runtime)
+		lock, err := acquireThemeLock("test.lock")
+		if err != nil {
+			t.Fatal(err)
+		}
+		releaseFlock(lock)
+		want := runtime
+		if want == "" {
+			want = filepath.Join(tmp, ".local/state/omarchy")
+			if info, err := os.Stat(want); err != nil || info.Mode().Perm() != 0o700 {
+				t.Fatal("theme lock directory is not private")
+			}
+		}
+		if lock.Name() != filepath.Join(want, "test.lock") {
+			t.Errorf("theme lock %q, want it under %q", lock.Name(), want)
+		}
 	}
 }
 

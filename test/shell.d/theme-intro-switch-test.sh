@@ -289,3 +289,9 @@ read_monotonic_ms
 elapsed_ms=$((REPLY - start))
 (( elapsed_ms < 2000 )) || fail "captured theme switch does not wait 3s for snapshot cleanup (${elapsed_ms}ms)"
 pass "captured theme switch closes stdio on background snapshot cleanup (${elapsed_ms}ms)"
+
+env -u XDG_RUNTIME_DIR HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" TEST_LOG="$log" \
+  /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$sky"
+lock="$home/.local/state/omarchy/omarchy-theme-set.lock"
+[[ -f $lock && ! -L $lock ]] || fail "background selection takes the private theme lock"
+pass "background selection lock stays out of /tmp"

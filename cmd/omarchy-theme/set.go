@@ -102,9 +102,8 @@ func cmdSet(args []string, cio cmdIO) error {
 	bgStatePath := filepath.Join(homeDir(), ".local/state/omarchy/theme-backgrounds")
 	bgCachePath := filepath.Join(homeDir(), ".cache/omarchy/background-transitions")
 	themeGenPath := filepath.Join(currentStateDir(), "theme.generation")
-	lockPath := filepath.Join(runtimeDir(), "omarchy-theme-set.lock")
 
-	lock, err := acquireFlock(lockPath)
+	lock, err := acquireThemeLock("omarchy-theme-set.lock")
 	if err != nil {
 		return err
 	}
@@ -1208,7 +1207,7 @@ func applyOtherThemeCommands(detached bool, themeName, appliedGen, introToken st
 		}
 	}
 
-	retintLock, lockErr := acquireFlock(filepath.Join(runtimeDir(), "omarchy-theme-set-retint.lock"))
+	retintLock, lockErr := acquireThemeLock("omarchy-theme-set-retint.lock")
 	if lockErr != nil {
 		lf, errWriter := openAppendLog()
 		fmt.Fprintf(errWriter, "omarchy-theme-set: failed to acquire retint lock (%v); skipping deferred retints\n", lockErr)

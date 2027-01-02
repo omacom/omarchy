@@ -641,7 +641,7 @@ func cmdSetTiny(_ []string, cio cmdIO) error {
 	if os.Getenv("OMARCHY_CLOUD") == "1" || fileExists(filepath.Join(cloudRuntime, "omarchy-cloud")) {
 		return nil
 	}
-	lock, err := acquireFlock(filepath.Join(runtimeDir(), "omarchy-theme-set-tiny.lock"))
+	lock, err := acquireThemeLock("omarchy-theme-set-tiny.lock")
 	if err != nil {
 		return err
 	}
