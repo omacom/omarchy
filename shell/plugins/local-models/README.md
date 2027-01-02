@@ -6,7 +6,7 @@ It has no panel of its own. Coding models are managed from the agents panel, whi
 
 What it does beyond following the files:
 
-- **Setups** — `setUp(recipe)` runs `omarchy-models use --detach`, which installs Podman through polkit first on a machine without it. One runs at a time; others chosen meanwhile wait their turn. Until `status.json` lists a setup, `setupRows()` stands in for it: starting, installing, waiting, or failed with the reason the command gave.
+- **Setups** — `setUp(recipe, packages)` queues the recipe with the packages approved in the agents panel. It passes them to `omarchy-models use --detach` in `OMARCHY_MODEL_APPROVED_PACKAGES`. An empty list allows only the download. If another dependency is missing when setup starts, the command exits with 125 before calling polkit or starting the download. An open picker asks again. Otherwise the row explains how to retry. Until `status.json` lists a setup, `setupRows()` shows whether it's starting, installing, waiting, or failed, with the reason the command gave.
 - **Ready to code** — a coding model set up here sends a notification once it has downloaded and loaded, whose click opens an agent on it.
 - **Launchers** — every model set up gets an app launcher, drawn by `omarchy-models-launchers`, run again when a setup finishes in the background or a model goes.
 - **Memory** — `readMemory()` asks `omarchy-models memory --json` what each running model holds now, into `modelMemory`; nothing reads it until a panel showing memory calls it.

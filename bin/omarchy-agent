@@ -6,6 +6,7 @@
 
 inline=false
 pick=false
+installed_only=false
 force_cli=false
 check_only=false
 use_local=false
@@ -22,6 +23,38 @@ launch_dir=""
 launch_dir_arg_indices=()
 launch_args=("$@")
 
+launch_mode_key() {
+  case "$agent" in
+    claude | codex | agy | grok)
+      local key=""
+      key=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null | jq -r '.launchKey // empty' 2>/dev/null)
+      printf '%s\n' "${key:-$agent/main}"
+      ;;
+    cursor-agent) printf 'cursor\n' ;;
+    *) printf '%s\n' "$agent" ;;
+  esac
+}
+
+launch_mode() {
+  local agent=$1 modes_file launch_mode mode_key saved_mode
+  modes_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
+  launch_mode="gui"
+  if [[ -f $modes_file ]]; then
+    mode_key=$(launch_mode_key)
+    saved_mode=$(jq -r --arg key "$mode_key" '.[$key] // empty' "$modes_file" 2>/dev/null)
+    [[ $saved_mode == "cli" ]] && launch_mode="cli"
+  fi
+  echo "$launch_mode"
+}
+
+# The bar needs the active account's preference before it can offer a
+# missing app. Resolve it here just as --pick does, without launching it.
+if [[ ${1:-} == "--pick-mode" ]]; then
+  (($# == 2)) || exit 2
+  launch_mode "$2"
+  exit 0
+fi
+
 # Flags only. A bare prompt would shadow the subcommands under this group, so
 # prompts go through omarchy-agent-prompt, which passes one here as --prompt.
 while (($#)); do
@@ -32,6 +65,11 @@ while (($#)); do
       ;;
     --pick)
       pick=true
+      shift
+      ;;
+    --installed-only)
+      # A sign-in notification can outlive the software it offers to open.
+      installed_only=true
       shift
       ;;
     --cli)
@@ -184,18 +222,6 @@ if [[ -n $account_override && $check_only != "true" ]]; then
   esac
 fi
 
-launch_mode_key() {
-  case "$agent" in
-    claude | codex | agy | grok)
-      local key=""
-      key=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null | jq -r '.launchKey // empty' 2>/dev/null)
-      printf '%s\n' "${key:-$agent/main}"
-      ;;
-    cursor-agent) printf 'cursor\n' ;;
-    *) printf '%s\n' "$agent" ;;
-  esac
-}
-
 # Interactive desktop launches (--pick from the keybinding, dock, bar right-click,
 # ready notification, or Make tasks) follow the per-account GUI/CLI preference
 # remembered by the agents panel, defaulting to GUI on new setups and newly
@@ -204,15 +230,10 @@ launch_mode_key() {
 # CLI-only flags (--inline, --session, --continue, --local-model, --provider,
 # --cli, or --prompt without --pick) always open in a terminal.
 if [[ $pick == "true" && $force_cli != "true" && $inline != "true" && $check_only != "true" && $use_local != "true" && -z $provider && -z $session && $continue_last != "true" ]]; then
-  modes_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
-  launch_mode="gui"
-  if [[ -f $modes_file ]]; then
-    mode_key=$(launch_mode_key)
-    saved_mode=$(jq -r --arg key "$mode_key" '.[$key] // empty' "$modes_file" 2>/dev/null)
-    [[ $saved_mode == "cli" ]] && launch_mode="cli"
-  fi
-  if [[ $launch_mode == "gui" ]]; then
-    omarchy-agent-desktop "$agent" ${prompt:+--prompt "$prompt"} ${launch_dir:+--dir "$launch_dir"}
+  if [[ $(launch_mode "$agent") == "gui" ]]; then
+    desktop_args=()
+    [[ $installed_only == "true" ]] && desktop_args+=(--installed-only)
+    omarchy-agent-desktop "$agent" "${desktop_args[@]}" ${prompt:+--prompt "$prompt"} ${launch_dir:+--dir "$launch_dir"}
     status=$?
     # 3 means there is no desktop app to open.
     (( status == 3 )) || exit "$status"
@@ -226,7 +247,11 @@ fi
 
 # OpenClaw's launcher sets OpenClaw up when the package became the seed before
 # this user's OpenClaw moved, so with the package a missing command is its to fix.
-if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
+if [[ $installed_only == "true" ]] && omarchy-cmd-missing "$agent"; then
+  echo "$agent is not installed." >&2
+  exit 1
+fi
+if [[ $installed_only == "false" && $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
   # An agent you still have a sign-in for can be missing its CLI: removed, or
   # signed in to on another machine and copied over. Launching it installs the
   # CLI first and then opens as asked, in this terminal or a floating one.
@@ -300,6 +325,7 @@ openclaw)
   # prompts to skip, and --message seeds the session while keeping it
   # interactive.
   command=(omarchy-launch-openclaw --tui)
+  [[ $installed_only == "true" ]] && command+=(--installed-only)
   [[ -n ${prompt:-} ]] && command+=(--message "$prompt")
   ;;
 codex)

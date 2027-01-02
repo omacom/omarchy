@@ -46,6 +46,11 @@ SH
 
 cat >"$mock_bin/omarchy-cmd-missing" <<'SH'
 #!/bin/bash
+if [[ $1 == "codex" && -n ${OMARCHY_TEST_DISAPPEARS:-} ]]; then
+  [[ -e $OMARCHY_TEST_DISAPPEARS ]] && exit 0
+  touch "$OMARCHY_TEST_DISAPPEARS"
+  exit 1
+fi
 [[ $1 == ${OMARCHY_TEST_MISSING_COMMAND:-} ]]
 SH
 
@@ -333,14 +338,20 @@ unset XDG_DATA_DIRS
   fail "default agent stores its selection in Omarchy user config"
 pass "default agent stores its selection in Omarchy user config"
 
-# The agents panel's star selects without opening, and only what is installed.
+# The CLI may disappear between the panel's check and the selection.
+: >"$terminal_log"
 : >"$agent_open_log"
-OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --select codex
+OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --select --installed-only codex
 [[ $(omarchy-default-agent) == "codex" && ! -s $agent_open_log ]] || fail "--select makes an agent the default without opening it"
 pass "--select makes an installed agent the default without opening it"
+OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --installed claude
+if OMARCHY_TEST_AGENT_INSTALLED=false omarchy-default-agent --select --installed-only claude 2>/dev/null ||
+  [[ -s $terminal_log || $(omarchy-default-agent) != "codex" ]]; then
+  fail "a missing CLI leaves the default alone without opening an installer"
+fi
+pass "panel selection refuses a CLI that disappeared after the check"
 
-# Starring a subscription whose CLI isn't installed here installs it in a
-# terminal first; the default changes only once it's there.
+# Ordinary --select still installs a missing CLI in a terminal first.
 : >"$terminal_log"
 OMARCHY_TEST_AGENT_INSTALLED=false omarchy-default-agent --select claude
 [[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-ai-cli claude && omarchy-default-agent --select claude " ]] ||
@@ -633,7 +644,20 @@ XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-studio --new --agent grok them
 mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *"grok"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
   fail "make starts the named agent on the task: ${launch_args[*]}"
+# The login shell can have a different PATH from the panel that checked it.
+: >"$terminal_log"
+if OMARCHY_TEST_MISSING_COMMAND=grok omarchy-studio --new --agent grok theme --installed-only </dev/null 2>/dev/null ||
+  [[ -s $terminal_log ]]; then
+  fail "a missing CLI at launch cannot start an unconfirmed install through Studio"
+fi
 pass "make starts the named agent on the task"
+
+: >"$install_log"
+: >"$terminal_log"
+OMARCHY_TEST_DISAPPEARS="$test_tmp/probed" omarchy-agent --installed-only --agent codex </dev/null || true
+[[ -e $test_tmp/probed && ! -s $terminal_log && ! -s $install_log ]] ||
+  fail "a command disappearing after the first probe cannot trigger an installed-only install"
+pass "an installed-only launch never falls through to the installer"
 
 omarchy-agent-prompt --inline "Review this project"
 mapfile -d '' -t inline_args <"$inline_log"
@@ -714,6 +738,13 @@ else
 fi
 SH
 chmod +x "$gui_bin"/*
+
+# A sign-in card offers an installed agent, never a second install. The
+# ordinary --pick exercised below still installs an absent desktop app.
+: >"$launch_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  OMARCHY_REGION_FILE="$test_tmp/global-region" omarchy-agent --pick --installed-only --agent codex
+[[ -s $launch_log && ! -s $gui_pkg_log ]] || fail "a sign-in card opens the installed CLI when the desktop is absent"
 
 # New setup (no launch-mode file) with no desktop app installed yet installs
 # Claude, Codex, Antigravity, and OpenCode passwordlessly via omarchy-pkg-add-curated
@@ -1093,6 +1124,7 @@ cat >"$mock_bin/omarchy-models" <<'SH'
 #!/bin/bash
 case $1 in
 status) [[ -n ${OMARCHY_TEST_LOCAL_STATUS:-} ]] && printf '%s\n' "$OMARCHY_TEST_LOCAL_STATUS" || exit 1 ;;
+network) printf '%s\n' "$OMARCHY_TEST_NETWORK" ;;
 overlay) printf '%s\n' "/overlays/$2-${3:-last}.config" omarchy-local "${3:-last}" ;;
 esac
 SH
@@ -1111,6 +1143,22 @@ mapfile -d '' -t launch_args <"$launch_log"
 running='{"last":"small","models":{"big":{"unit":"active","sub_state":"running"},"small":{"unit":"active","sub_state":"running"}}}'
 omarchy-default-agent --select local big
 [[ $(<"${agent_file%/*}/local-model") == "big" ]] || fail "starring a local model pins it"
+for status in 'null' '{"kind":"text","unit":"installing"}' '{"kind":"text","unit":"removing"}' '{"kind":"text","unit":"inactive","fits":false}'; do
+  if OMARCHY_TEST_LOCAL_STATUS="{\"models\":{\"small\":$status}}" omarchy-default-agent --select --installed-only local small; then
+    fail "the panel cannot replace a working pin with an unavailable model" "$status"
+  fi
+done
+if OMARCHY_TEST_NETWORK='{"models":{"box/q":{"kind":"text","paired":true,"unit":"active","offline":"offline"}}}' \
+  omarchy-default-agent --select --installed-only local box/q; then
+  fail "a paired successor must still be online"
+fi
+[[ $(<"${agent_file%/*}/local-model") == "big" ]] || fail "a refused successor keeps the old pin"
+OMARCHY_TEST_NETWORK='{"models":{"box/q":{"kind":"text","paired":true,"unit":"active"}}}' \
+  omarchy-default-agent --select --installed-only local box/q
+[[ $(<"${agent_file%/*}/local-model") == "box/q" ]] || fail "a running paired model can take over"
+available='{"models":{"big":{"kind":"text","unit":"inactive"},"small":{"kind":"text","unit":"active"}}}'
+OMARCHY_TEST_LOCAL_STATUS=$available omarchy-default-agent --select --installed-only local big
+pass "panel selection rechecks the replacement model before changing the pin"
 : >"$launch_log"
 OMARCHY_TEST_LOCAL_STATUS=$running omarchy-agent --pick
 mapfile -d '' -t launch_args <"$launch_log"
@@ -1121,6 +1169,11 @@ mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *"--model last" ]] || fail "a pin to a removed model opens the last one instead: ${launch_args[*]}"
 omarchy-default-agent --select local
 [[ ! -e ${agent_file%/*}/local-model ]] || fail "choosing local alone clears the pin"
+mkdir "${agent_file%/*}/local-model"
+if OMARCHY_TEST_LOCAL_STATUS=$available omarchy-default-agent --select --installed-only local small 2>/dev/null; then
+  fail "a pin that could not be saved must not authorize removal of the previous model"
+fi
+rmdir "${agent_file%/*}/local-model"
 printf '%s\n' "opencode" >"$agent_file"
 pass "a default of local opens the local model in pi"
 
@@ -1302,6 +1355,19 @@ if OMARCHY_TEST_MISSING_COMMAND=openclaw OMARCHY_TEST_PACKAGES= omarchy-agent >/
 fi
 [[ ! -s $launch_log ]] || fail "OpenClaw's agent without the package starts nothing"
 pass "OpenClaw's agent hands a missing command to its launcher only when the package is there"
+
+# The terminal can lose the runtime after omarchy-agent's check.
+handoff="$test_tmp/handoff"
+mkdir "$handoff"
+ln -s "$ROOT/bin/omarchy-launch-openclaw" "$handoff/"
+ln -s /usr/bin/false "$handoff/omarchy-cmd-present"
+ln -s /usr/bin/false "$handoff/omarchy-openclaw-onboard"
+: >"$stub_log"
+if PATH="$handoff:$PATH" OMARCHY_TEST_PACKAGES=openclaw omarchy-agent --inline --installed-only --agent openclaw ||
+  grep -q 'install-openclaw-cli' "$stub_log"; then
+  fail "an installed-only OpenClaw terminal must not install a missing runtime"
+fi
+pass "OpenClaw honors installed-only in the terminal too"
 
 # Each local model that is set up gets a launcher of its own, and the warm-up
 # behind it starts a stopped model before its agent opens.

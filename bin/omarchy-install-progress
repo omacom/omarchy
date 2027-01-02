@@ -226,6 +226,11 @@ def main() -> int:
     if quiet:
         args = args[1:]
     original = list(args)
+    # Some callers have to check the missing packages and ask again. Even
+    # clicking the body of a failure card would run its first action.
+    no_retry = args[:1] == ["--no-retry"]
+    if no_retry:
+        args = args[1:]
     options = {"--open": "", "--apps": "", "--icon": ""}
     while args[:1] and args[0] in options:
         options[args[0]], args = (args[1] if len(args) > 1 else ""), args[2:]
@@ -294,13 +299,14 @@ def main() -> int:
             opener = ["--exec", "omarchy-shell", "omarchy.dock", "searchApps", search]
         toast.show("-g", GLYPH_DONE, *picture, ready, "--body-text", body, *opener)
     else:
-        terminal = "omarchy-launch-floating-terminal-with-presentation"
-        toast.show(
-            "--sticky", "-g", GLYPH_FAILED, tr("install.failed", name), "--body-text", reason[:300],
-            "--action", tr("install.retry"), os.path.abspath(sys.argv[0]), *original,
-            "--action", tr("install.log"), "omarchy-launch-tui", "--title=" + name, "less", "+G", log_path,
-            "--action", tr("install.terminal"), terminal, shlex.join(command),
-        )
+        actions = ["--action", tr("install.log"), "omarchy-launch-tui", "--title=" + name, "less", "+G", log_path]
+        if not no_retry:
+            actions = [
+                "--action", tr("install.retry"), os.path.abspath(sys.argv[0]), *original,
+                *actions,
+                "--action", tr("install.terminal"), "omarchy-launch-floating-terminal-with-presentation", shlex.join(command),
+            ]
+        toast.show("--sticky", "-g", GLYPH_FAILED, tr("install.failed", name), "--body-text", reason[:300], *actions)
     return status
 
 

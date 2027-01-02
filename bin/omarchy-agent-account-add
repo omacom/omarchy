@@ -7,15 +7,19 @@
 set -uo pipefail
 
 # --check prints, per provider, whether adding one now would be its first
-# sign-in, an additional account, or not possible yet. --events is for the
-# agents panel: progress arrives as `@@omarchy <event> <detail>` lines mixed
+# sign-in, an additional account, or not possible yet. With --events,
+# progress arrives as `@@omarchy <event> <detail>` lines mixed
 # into the CLI's own output (which carries codes the panel shows), nothing
 # waits on a terminal, and the result also lands as a notification in case
 # the panel has closed.
+# --panel waits for "install" for the whole list. "cli-only" skips all
+# optional software, including the extension when renewing a Claude login.
+# Other --events callers already use stdin for the sign-in itself.
 # --reauth <account> signs an account that's already here in again, in its
 # own home, for when its sign-in has lapsed.
 check=false
 events=false
+panel=false
 reauth=""
 usage() {
   echo "Usage: omarchy-agent-account-add [--check] [--events] [--reauth <account>] [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [label]" >&2
@@ -26,6 +30,7 @@ while [[ ${1:-} == --* ]]; do
   case "$1" in
   --check) check=true ;;
   --events) events=true ;;
+  --panel) panel=true; events=true ;;
   --reauth)
     reauth="${2:-}"
     [[ -n $reauth && $reauth != --* ]] || usage
@@ -130,6 +135,27 @@ pin_desktop() {
   fi
 }
 
+# The dock and keyboard shortcut use --pick, which would otherwise install
+# the desktop app just declined. Keep any preference the account already has.
+remember_cli() {
+  local file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
+  local key=$provider modes='{}' tmp
+  if [[ $accounts == "true" ]]; then
+    key=$(omarchy-agent-account-state desktop "$provider" | jq -r '.launchKey // empty')
+    key=${key:-$provider/main}
+  fi
+  if [[ -f $file ]]; then
+    modes=$(<"$file") || return 1
+  fi
+  modes=$(jq -e --arg key "$key" 'select(type == "object" and (has($key) | not)) | .[$key] = "cli"' <<<"$modes") || return 0
+  mkdir -p "${file%/*}" || return 1
+  tmp=$(mktemp "$file.XXXXXX") || return 1
+  if ! printf '%s\n' "$modes" >"$tmp" || ! mv -f "$tmp" "$file"; then
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
 # Claude's CLI and desktop app each need a sign-in of their own. The app keeps
 # its in the sessionKey cookie; only its presence is read, never its value. A
 # store that can't be read counts as signed out.
@@ -205,17 +231,30 @@ finish() {
   # however it was signed in to.
   omarchy-shell omarchy.agents showAgent "$provider" true >/dev/null 2>&1
   install_launcher
-  [[ ${2:-} == "ready" ]] && pin_desktop
+  if [[ ${2:-} == "ready" ]]; then
+    [[ $skipped_desktop == "true" ]] && remember_cli
+    pin_desktop
+  fi
   # A Claude subscription brings the Claude browser extension with it. The
   # installer is passwordless through etc/sudoers.d/omarchy-chromium-claude
   # and does nothing once the extension is seeded.
-  if [[ $provider == "claude" ]]; then
-    interruptible omarchy-install-chromium-claude </dev/null >/dev/null 2>&1 || true
+  if [[ $install_extension == "true" ]]; then
+    if [[ $panel == "true" ]]; then
+      # A failure here leaves the successful sign-in intact.
+      interruptible omarchy-install-progress --foreground --quiet --no-retry -- "$(omarchy-i18n agents.claudeExtension)" omarchy-install-chromium-claude </dev/null || true
+    else
+      interruptible omarchy-install-chromium-claude </dev/null >/dev/null 2>&1 || true
+    fi
   fi
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
     # A key's provider runs in OpenCode, which only a terminal opens on it.
     ready_launch=(omarchy-agent --app-id="org.omarchy.$harness")
+    desktop_launch=(omarchy-agent-desktop claude)
+    if [[ $panel == "true" ]]; then
+      ready_launch+=(--installed-only)
+      desktop_launch+=(--installed-only)
+    fi
     if [[ -n $key_provider ]]; then
       ready_launch+=(--provider "$provider")
     else
@@ -245,7 +284,7 @@ finish() {
       fi
       omarchy-notification-send ${steps_card:+-r "$steps_card"} --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
         "$(omarchy-i18n agents.readyToCode "$ready_name")" "$body" \
-        --action "$(omarchy-i18n agents.openApp "Desktop")" omarchy-agent-desktop claude \
+        --action "$(omarchy-i18n agents.openApp "Desktop")" "${desktop_launch[@]}" \
         --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
       steps_card=""
     elif [[ ${2:-} == "ready" ]]; then
@@ -339,8 +378,10 @@ interruptible() {
 # so Cancel ends the add at once; a pacman already running as root finishes.
 install_agent() {
   if [[ $events == "true" ]]; then
+    local options=()
+    [[ $panel == "true" ]] && options=(--no-retry)
     printf '@@omarchy install %s\n' "$1"
-    omarchy-install-progress --foreground --quiet -- "$app" "${@:2}" &
+    omarchy-install-progress --foreground --quiet "${options[@]}" -- "$app" "${@:2}" &
     wait $!
   else
     echo "$1"
@@ -352,34 +393,104 @@ need_cli=false
 omarchy-install-ai-cli --check "$harness" || need_cli=true
 
 desktop_packages=()
-case "$provider" in
-claude) desktop_packages=(claude-desktop) ;;
-codex) desktop_packages=(openai-codex-desktop) ;;
-# Grok Build, then Grok Bot.
-grok) desktop_packages=(cursor-bin grok-bot) ;;
-agy) desktop_packages=(antigravity) ;;
-opencode) desktop_packages=(opencode-desktop) ;;
-esac
+desktop_items=()
+desktop_name=""
+add_desktop() {
+  local package=$1 title=$2 agent=${3:-$provider}
+  # Grok Build and Grok Bot can be installed independently, including
+  # outside the package manager. Only offer the apps still missing.
+  if [[ $panel == "true" ]]; then
+    if omarchy-agent-app-id "$agent" >/dev/null || omarchy-pkg-present "$package"; then
+      return 0
+    fi
+    desktop_items+=("$title ($package)")
+    desktop_name+="${desktop_name:+, }$title"
+  fi
+  desktop_packages+=("$package")
+}
+
 need_desktop=false
-# The desktop apps aren't built for every platform, and the CLI does without.
-if [[ -n ${desktop_packages[*]} && -z $reauth ]] && ! primary_signed_in "$provider" &&
-  { [[ $provider == "opencode" ]] || omarchy-region-global; } &&
-  ! omarchy-pkg-present "${desktop_packages[@]}" && pacman -Si -- "${desktop_packages[@]}" &>/dev/null; then
-  need_desktop=true
+skipped_desktop=false
+if [[ -z $reauth && $provider == "opencode" ]] ||
+  { [[ -z $reauth && $accounts == "true" ]] && ! primary_signed_in "$provider" && omarchy-region-global; }; then
+  case "$provider" in
+  claude) add_desktop claude-desktop "Claude Desktop" ;;
+  codex) add_desktop openai-codex-desktop "ChatGPT Desktop" ;;
+  grok)
+    add_desktop cursor-bin "Grok Build Desktop"
+    add_desktop grok-bot "Grok Bot" grokbot
+    ;;
+  agy) add_desktop antigravity "Antigravity Desktop" ;;
+  opencode) add_desktop opencode-desktop "OpenCode Desktop" ;;
+  esac
+  # The desktop apps aren't built for every platform, and the CLI does without.
+  if (( ${#desktop_packages[@]} )) && { [[ $panel == "true" ]] || ! omarchy-pkg-present "${desktop_packages[@]}"; } &&
+    pacman -Si -- "${desktop_packages[@]}" &>/dev/null; then
+    need_desktop=true
+  fi
+fi
+
+install_extension=false
+[[ $provider == "claude" ]] && install_extension=true
+if [[ $panel == "true" ]]; then
+  # Ask about exactly this transaction, before a browser, a key prompt or
+  # an account home. A key provider like OpenRouter needs OpenCode, not a
+  # CLI of the provider's own. The extension follows a successful sign-in.
+  missing=()
+  if [[ $need_cli == "true" ]]; then
+    package=$(omarchy-install-ai-cli --package "$harness") || exit 1
+    missing+=("${app% CLI} CLI ($package)")
+  fi
+  [[ $need_desktop == "true" ]] && missing+=("${desktop_items[@]}")
+  if [[ $install_extension == "true" ]]; then
+    if omarchy-install-chromium-claude --check; then
+      install_extension=false
+    else
+      missing+=("$(omarchy-i18n agents.claudeExtension)")
+    fi
+  fi
+  if (( ${#missing[@]} )); then
+    prompt=confirm
+    if [[ $need_desktop == "true" || $install_extension == "true" ]]; then
+      if [[ $need_cli == "true" ]]; then
+        prompt=bundle
+      else
+        prompt=optional
+      fi
+    fi
+    printf '@@omarchy %s %s\n' "$prompt" "$(IFS='|'; printf '%s' "${missing[*]}")"
+    IFS= read -r answer || exit 130
+    if [[ $answer == "cli-only" && $prompt != "confirm" ]]; then
+      # Grok Bot alone doesn't change how Grok Build should open.
+      if [[ $need_desktop == "true" && ${desktop_packages[0]} != "grok-bot" ]]; then
+        skipped_desktop=true
+      fi
+      need_desktop=false
+      install_extension=false
+    elif [[ $answer != "install" ]]; then
+      exit 130
+    fi
+  fi
+  # An inherited companion package isn't part of what the panel offered.
+  unset OMARCHY_INSTALL_AI_CLI_WITH
+  name_for_install=${app% CLI}
+  [[ $need_cli == "false" && $need_desktop == "true" ]] && app=$desktop_name
+else
+  name_for_install=$name
 fi
 
 if [[ $need_cli == "true" ]]; then
   # All in one transaction, so there's one download to follow.
   with=()
   [[ $need_desktop == "true" ]] && with=(env "OMARCHY_INSTALL_AI_CLI_WITH=${desktop_packages[*]}")
-  if ! install_agent "$(omarchy-i18n agents.installingCli "$name")" "${with[@]}" omarchy-install-ai-cli "$harness"; then
-    failed=$(omarchy-i18n agents.installCliFailed "$name")
+  if ! install_agent "$(omarchy-i18n agents.installingCli "$name_for_install")" "${with[@]}" omarchy-install-ai-cli "$harness"; then
+    failed=$(omarchy-i18n agents.installCliFailed "$name_for_install")
     # The install's own notification stays up with the reason.
     [[ $events == "true" ]] && printf '@@omarchy error %s\n' "$failed" && exit 1
     fail "$failed"
   fi
 elif [[ $need_desktop == "true" ]]; then
-  # The CLI is there to sign in with, whether or not the app makes it.
+  # The CLI can still sign in. The install notification reports an app failure.
   install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "${desktop_packages[@]}" || true
 fi
 # A CLI installed outside Omarchy has no account dispatcher yet.

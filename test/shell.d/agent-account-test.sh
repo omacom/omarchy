@@ -102,6 +102,7 @@ SH
 
 cat >"$mock_bin/omarchy-install-chromium-claude" <<'SH'
 #!/bin/bash
+[[ ${1:-} == "--check" ]] && exit 1
 echo "$(basename "$0") $*" >>"$OMARCHY_TEST_EXTENSION_LOG"
 SH
 
@@ -387,7 +388,7 @@ dispatchers="$HOME/.local/state/omarchy/agent-accounts/bin"
 system_bin="$test_tmp/system-bin"
 mkdir -p "$system_bin"
 ln -s /usr/bin/* "$system_bin/"
-rm -f "$system_bin/claude" "$system_bin/codex" "$system_bin/grok"
+rm -f "$system_bin/claude" "$system_bin/codex" "$system_bin/grok" "$system_bin/opencode"
 cli_only_path="$mock_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mv "$mock_bin/grok" "$test_tmp/grok-aside"
 PATH=$cli_only_path omarchy-agent-account-dispatch
@@ -714,6 +715,17 @@ grep -q "Fireworks is ready" "$notifications" && ! grep -q "OpenCode is ready" "
   fail "a key's sign-in says the provider is ready, not OpenCode" "$(cat "$notifications")"
 pass "a Fireworks key is saved in OpenCode"
 
+# OpenCode has one launch preference and no subscription account registry.
+(
+  export HOME="$test_tmp/zen" XDG_STATE_HOME="$test_tmp/zen/state" PATH="$fireworks_bin:$PATH"
+  export XDG_DATA_HOME="$HOME/data" XDG_DATA_DIRS="$test_tmp/no-data"
+  mkdir -p "$HOME"
+  omarchy-agent-account-add --panel opencode <<<cli-only >"$test_tmp/zen-out" 2>"$test_tmp/zen-err"
+  [[ ! -s $test_tmp/zen-err && $(omarchy-agent --pick-mode opencode) == "cli" ]] ||
+    fail "skipping OpenCode Desktop saves the CLI preference without a registry lookup" "$(cat "$test_tmp/zen-out" "$test_tmp/zen-err")"
+)
+pass "a first OpenCode sign-in can keep the CLI for the next launch"
+
 # Removing a key's sign-in logs out each of the provider's OpenCode
 # credentials, and only those.
 remove_bin="$test_tmp/remove-bin"
@@ -804,7 +816,7 @@ lazy_bin="$test_tmp/lazy-bin"
 lazy_pkexec="$test_tmp/lazy-pkexec"
 lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mkdir -p "$lazy_bin" "$lazy_pkexec"
-for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser; do
+for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser omarchy-test-default-browser; do
   ln -s "$mock_bin/$helper" "$lazy_bin/$helper"
 done
 ln -s /usr/bin/true "$lazy_bin/herdr"
@@ -835,9 +847,52 @@ add_lazy() {
   PATH="$lazy_path" MISE_DATA_DIR="$lazy_data" omarchy-agent-account-add --events codex "$@" </dev/null
 }
 
+# A pasted key, or the panel going away, must never authorize a package.
+if PATH="$lazy_path" omarchy-agent-account-add --panel openrouter <<<"not-consent" >"$test_tmp/declined" ||
+  [[ $(<"$test_tmp/declined") != "@@omarchy confirm OpenCode CLI (opencode)" || -s $test_tmp/lazy-log ]]; then
+  fail "OpenRouter asks for OpenCode before an install or a key" "$(<"$test_tmp/declined")"
+fi
+if HOME="$test_tmp/empty" XDG_STATE_HOME="$test_tmp/empty/state" XDG_DATA_HOME="$test_tmp/empty/data" XDG_DATA_DIRS="$test_tmp/no-data" \
+  PATH="$lazy_path" omarchy-agent-account-add --panel codex </dev/null >"$test_tmp/closed" ||
+  [[ $(<"$test_tmp/closed") != "@@omarchy bundle Codex CLI (openai-codex)|ChatGPT Desktop (openai-codex-desktop)" || -s $test_tmp/lazy-log ]]; then
+  fail "closing the panel declines both the CLI and desktop app" "$(<"$test_tmp/closed")"
+fi
+pass "the panel names the missing software and waits for consent"
+
+# A first Grok login can need three packages. Retry must check them again:
+# a desktop app may have appeared outside the package manager in the meantime.
+(
+  export HOME="$test_tmp/first-grok" XDG_STATE_HOME="$test_tmp/first-grok/state" PATH="$lazy_path"
+  export XDG_DATA_HOME="$HOME/data" XDG_DATA_DIRS="$test_tmp/no-data" OMARCHY_TEST_INSTALL_FAILS=1
+  mkdir -p "$XDG_DATA_HOME/applications"
+  prompt="@@omarchy bundle Grok Build CLI (grok-cli)|Grok Build Desktop (cursor-bin)|Grok Bot (grok-bot)"
+  if omarchy-agent-account-add --panel grok </dev/null >"$test_tmp/grok-closed" ||
+    [[ $(<"$test_tmp/grok-closed") != "$prompt" || -s $test_tmp/lazy-log ]]; then
+    fail "closing the panel declines all three Grok packages" "$(<"$test_tmp/grok-closed")"
+  fi
+  : >"$notifications"
+  if omarchy-agent-account-add --panel grok <<<install >"$test_tmp/grok-failed" ||
+    [[ $(<"$test_tmp/lazy-log") != "pkexec "*" grok-cli cursor-bin grok-bot" ]] || ! grep -q '^@@omarchy error ' "$test_tmp/grok-failed"; then
+    fail "one approved Grok install reports failure before login" "$(cat "$test_tmp/grok-failed" "$test_tmp/lazy-log")"
+  fi
+  grep -q 'omarchy-launch-tui ' "$notifications" && ! grep -q 'omarchy-install-ai-cli' "$notifications" ||
+    fail "the failure card opens the log without replaying the approved install" "$(<"$notifications")"
+  : >"$test_tmp/lazy-log"
+  touch "$XDG_DATA_HOME/applications/cursor.desktop"
+  if omarchy-agent-account-add --panel grok <<<install >"$test_tmp/grok-retry" ||
+    [[ $(head -1 "$test_tmp/grok-retry") != "@@omarchy bundle Grok Build CLI (grok-cli)|Grok Bot (grok-bot)" ||
+      $(<"$test_tmp/lazy-log") != "pkexec "*" grok-cli grok-bot" ]]; then
+    fail "retry offers and installs only the missing Grok packages" "$(cat "$test_tmp/grok-retry" "$test_tmp/lazy-log")"
+  fi
+)
+pass "Grok asks before installing its CLI and each missing desktop app"
+
+: >"$notifications"
 if OMARCHY_TEST_INSTALL_FAILS=1 add_lazy Lazy >"$test_tmp/lazy-failed" 2>&1; then
   fail "a CLI install that fails stops the add"
 fi
+grep -q 'omarchy-install-progress .*omarchy-install-ai-cli codex' "$notifications" ||
+  fail "ordinary --events installs keep the notification's retry action" "$(<"$notifications")"
 grep -qx "@@omarchy error Installing the Codex CLI didn't finish." "$test_tmp/lazy-failed" ||
   fail "a failed CLI install is reported as a tagged error" "$(cat "$test_tmp/lazy-failed")"
 grep -q "^run codex" "$test_tmp/lazy-log" && fail "a failed CLI install never starts the login" "$(cat "$test_tmp/lazy-log")"
@@ -994,7 +1049,7 @@ first_sign_in() {
   mkdir -p "$two/$1/.claude" "$two/$1/.config/Claude"
   [[ -z ${3:-} ]] || sqlite3 "$two/$1/.config/Claude/Cookies" "CREATE TABLE cookies (name TEXT); INSERT INTO cookies VALUES ('$3')"
   env -u XDG_CONFIG_HOME HOME="$two/$1" XDG_STATE_HOME="$two/$1/state" PATH="$two/bin:$PATH" OMARCHY_TEST_LOGIN_UUID="$2" \
-    OMARCHY_TEST_LOGIN_EMAIL=two@example.com omarchy-agent-account-add --events claude </dev/null >/dev/null 2>&1
+    OMARCHY_TEST_LOGIN_EMAIL=two@example.com omarchy-agent-account-add "${4:---events}" claude <<<cli-only >/dev/null 2>&1
 }
 first_sign_in out u-two ajs_anonymous_id || fail "a first Claude sign-in with the app signed out finishes"
 [[ $(head -1 "$notifications") == "-p "* ]] && grep -q -- "^-r 7 .*--action .* omarchy-agent-desktop claude --action .* --cli$" "$notifications" ||
@@ -1008,13 +1063,39 @@ grep -q -- "^--sticky .*--action .* omarchy-agent-desktop claude --action .* --c
 if first_sign_in failed ""; then fail "a sign-in that doesn't finish fails"; fi
 grep -q "^shell -q notifications dismissId 7$" "$notifications" || fail "a failed sign-in takes its card down" "$(cat "$notifications")"
 pass "a first Claude sign-in leads on to the desktop app's"
+first_sign_in panel-actions u-two "" --panel &&
+  grep -q -- 'omarchy-agent-desktop claude --installed-only --action .* --installed-only --pick --agent claude --cli$' "$notifications" ||
+  fail "both Claude follow-up actions use only installed software" "$(cat "$notifications")"
+pass "Claude's panel notification offers the installed app and CLI"
+
+# The CLI works even if the desktop package fails, or the extension is declined.
+(
+  export HOME="$two/panel" XDG_STATE_HOME="$two/panel/state" XDG_DATA_DIRS="$test_tmp/no-data"
+  export XDG_DATA_HOME="$HOME/data" OMARCHY_TEST_LOGIN_UUID=u-panel OMARCHY_TEST_LOGIN_EMAIL=panel@example.com
+  mkdir -p "$HOME/.claude"
+  if OMARCHY_TEST_LOGIN_UUID="" omarchy-agent-account-add --panel claude <<<cli-only >"$two/failed-login" ||
+    [[ -e $XDG_STATE_HOME/omarchy/agents/launch-modes.json ]]; then
+    fail "a failed first sign-in saves no launch preference" "$(<"$two/failed-login")"
+  fi
+  : >"$notifications"
+  omarchy-agent-account-add --panel claude <<<install >"$two/first" &&
+    grep -q 'omarchy-launch-tui .*claude-desktop' "$notifications" && grep -q '^@@omarchy done ' "$two/first" ||
+    fail "a desktop failure offers its log and lets the CLI sign in" "$(cat "$two/first" "$notifications")"
+  : >"$OMARCHY_TEST_EXTENSION_LOG"
+  omarchy-agent-account-add --panel --reauth :primary claude <<<cli-only >"$two/renew" &&
+    grep -qx "@@omarchy optional $(omarchy-i18n agents.claudeExtension)" "$two/renew" &&
+    grep -q '^@@omarchy done ' "$two/renew" && [[ ! -s $OMARCHY_TEST_EXTENSION_LOG ]] ||
+    fail "renewing a Claude login can skip the missing extension" "$(cat "$two/renew" "$OMARCHY_TEST_EXTENSION_LOG")"
+  [[ ! -e $XDG_STATE_HOME/omarchy/agents/launch-modes.json ]] || fail "declining only an extension leaves launch preferences alone"
+)
+pass "optional desktop software and browser extensions do not block Claude sign-in"
 
 # Grok has two apps, each with a sign-in of its own. The card offers the
 # ones still signed out, and opening one leaves a card for the other.
 grok_sign_in() {
   : >"$notifications"
   env -u XDG_CONFIG_HOME HOME="$two/$1" XDG_STATE_HOME="$two/$1/state" PATH="$two/bin:$PATH" \
-    omarchy-agent-account-add --events grok </dev/null >/dev/null 2>&1
+    omarchy-agent-account-add "${2:---events}" grok </dev/null >/dev/null 2>&1
 }
 build_signed_in() {
   mkdir -p "$two/$1/.config/Cursor/User/globalStorage"
@@ -1042,6 +1123,10 @@ if grep -qE -- "^-p |^-r 7 " "$notifications"; then
   fail "Grok apps that are signed in need no more steps" "$(cat "$notifications")"
 fi
 pass "a first Grok sign-in leads on to the apps still signed out"
+grok_sign_in grok-panel --panel &&
+  grep -q -- 'grok-step cursor grok-bot --action .*grok-step grok-bot cursor --action .* --installed-only --pick --agent grok --cli$' "$notifications" ||
+  fail "Grok offers both installed apps and an installed-only CLI" "$(cat "$notifications")"
+pass "Grok's panel notification offers the installed apps and CLI"
 
 printf '#!/bin/bash\n[[ $1 != -p ]] || exit 1\necho "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n' >"$two/bin/omarchy-notification-send"
 grok_sign_in grok-retry && grep -q -- "^--sticky .*grok-step cursor grok-bot --action .*grok-step grok-bot cursor" "$notifications" ||
@@ -1091,7 +1176,7 @@ pass "refresh saves who each home is signed in as now"
 # A first sign-in for Claude, Codex, and Gemini installs the desktop app along
 # with the CLI, in one transaction followed in the install notification, before
 # the browser opens. Where the app isn't built, the CLI installs by itself.
-for not_built in "" 1; do
+for desktop in missing unavailable installed skipped saved; do
   : >"$test_tmp/lazy-log"
   : >"$notifications"
   rm -f "$lazy_bin/codex"
@@ -1099,16 +1184,38 @@ for not_built in "" 1; do
 #!/bin/bash
 echo "pkexec \$*" >>"$test_tmp/lazy-log"
 ln -s "$lazy_bin/mise" "$lazy_bin/codex"
+if [[ " \$* " == *" openai-codex-desktop "* ]]; then touch "\$XDG_DATA_HOME/applications/chatgpt.desktop"; fi
 SH
   (
-    export HOME="$test_tmp/first-home$not_built" XDG_STATE_HOME="$test_tmp/first-state$not_built" OMARCHY_TEST_NOT_BUILT=$not_built
+    export HOME="$test_tmp/first-home-$desktop" XDG_STATE_HOME="$test_tmp/first-state-$desktop"
+    [[ $desktop == "unavailable" ]] && export OMARCHY_TEST_NOT_BUILT=1
     export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
     mkdir -p "$HOME/.codex" "$XDG_DATA_HOME/applications"
-    [[ -n $not_built ]] || touch "$XDG_DATA_HOME/applications/chatgpt.desktop"
-    OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com add_lazy >"$test_tmp/first-output" 2>&1
+    [[ $desktop == "installed" ]] && touch "$XDG_DATA_HOME/applications/chatgpt.desktop"
+    answer=install
+    modes="$XDG_STATE_HOME/omarchy/agents/launch-modes.json"
+    if [[ $desktop == "skipped" || $desktop == "saved" ]]; then
+      answer=cli-only
+      mkdir -p "${modes%/*}"
+      if [[ $desktop == "saved" ]]; then
+        echo '{"codex/main":"gui"}' >"$modes"
+      else
+        echo '{"claude/main":"cli"}' >"$modes"
+      fi
+    fi
+    OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com PATH="$lazy_path" MISE_DATA_DIR="$lazy_data" \
+      omarchy-agent-account-add --panel codex <<<"$answer" >"$test_tmp/first-output" 2>&1 || exit 1
+    if [[ $desktop == "skipped" ]]; then
+      [[ $(omarchy-agent --pick-mode codex) == "cli" && $(omarchy-agent --pick-mode claude) == "cli" ]] ||
+        fail "the next pick honors CLI-only without changing other accounts"
+    elif [[ $desktop == "saved" ]]; then
+      [[ $(<"$modes") == '{"codex/main":"gui"}' ]] || fail "CLI-only preserves an existing launch preference"
+    else
+      [[ ! -e $modes ]] || fail "an ordinary setup creates no launch-mode file"
+    fi
   ) || fail "a panel first sign-in installs and signs in" "$(cat "$test_tmp/first-output")"
   packages="openai-codex openai-codex-desktop"
-  [[ -z $not_built ]] || packages="openai-codex"
+  [[ $desktop == "missing" ]] || packages="openai-codex"
   grep '^pkexec' "$test_tmp/lazy-log" | grep -qE -- " $packages\$" && [[ $(grep -c '^pkexec' "$test_tmp/lazy-log") == 1 ]] ||
     fail "a first sign-in installs $packages at once" "$(cat "$test_tmp/lazy-log")"
   grep -qF -- "$(omarchy-i18n install.title Codex)" "$notifications" ||
@@ -1116,12 +1223,12 @@ SH
   [[ $(grep -cF -- "$(omarchy-i18n install.ready Codex)" "$notifications") == 1 ]] || fail "only the sign-in says the agent is ready" "$(cat "$notifications")"
   grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/first-output" ||
     fail "a panel first sign-in completes after installing" "$(cat "$test_tmp/first-output")"
-  pinned=$(HOME="$test_tmp/first-home$not_built" omarchy-dock pinned)
-  if [[ -z $not_built ]]; then
+  pinned=$(HOME="$test_tmp/first-home-$desktop" omarchy-dock pinned)
+  if [[ $desktop == "missing" || $desktop == "installed" ]]; then
     grep -qx "chatgpt" <<<"$pinned" || fail "a first sign-in keeps the desktop app in the dock" "$pinned"
     # Taken out of the dock, it stays out when another account is added.
     (
-      export HOME="$test_tmp/first-home" XDG_STATE_HOME="$test_tmp/first-state"
+      export HOME="$test_tmp/first-home-$desktop" XDG_STATE_HOME="$test_tmp/first-state-$desktop"
       export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
       omarchy-dock unpin chatgpt
       OMARCHY_TEST_LOGIN_UUID=acct-second OMARCHY_TEST_LOGIN_EMAIL=second@example.com add_lazy Second >"$test_tmp/second-output" 2>&1 ||

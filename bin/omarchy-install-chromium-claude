@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Install the Claude extension for Chromium-based browsers
+# omarchy:args=[--check]
 # omarchy:requires-sudo=true
 
 set -euo pipefail
@@ -30,9 +31,8 @@ for dir in "${EXTENSION_DIRS[@]}"; do
   fi
 done
 
-if [[ $installed == "true" ]]; then
-  exit 0
-fi
+[[ $installed == "true" ]] && exit 0
+[[ ${1:-} == "--check" ]] && exit 1
 
 if (( EUID == 0 )); then
   for dir in "${EXTENSION_DIRS[@]}"; do

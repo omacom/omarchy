@@ -408,6 +408,14 @@ Item {
     localPinFile.reload()
   }
 
+  // A right-click can be the first use since the default was created,
+  // before the panel has opened and refreshed its file watches.
+  function readDefaultAgent() {
+    defaultAgentFile.reload()
+    defaultAgentFile.waitForJob()
+    return defaultAgent
+  }
+
   FileView {
     id: defaultAgentFile
     path: root.home + "/.config/omarchy/defaults/agent"
@@ -440,9 +448,18 @@ Item {
     return key !== "" && launchModes[key] === "cli" ? "cli" : "gui"
   }
 
+  // Account setup can create both the file and its directory after the
+  // watch started. Finish any pending write before reading its changes.
+  function reloadLaunchModes() {
+    launchModesFile.waitForJob()
+    launchModesFile.reload()
+    launchModesFile.waitForJob()
+  }
+
   function setLaunchMode(provider, mode) {
     var key = launchModeKey(provider)
     if (key === "") return
+    reloadLaunchModes()
     var next = mode === "cli" ? "cli" : "gui"
     var updated = Object.assign({}, launchModes)
     updated[key] = next

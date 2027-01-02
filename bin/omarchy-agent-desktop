@@ -11,9 +11,19 @@ agent=""
 account=""
 prompt=""
 launch_dir=""
+installed_only=false
+progress_options=()
 
 while (($#)); do
   case "$1" in
+    --installed-only)
+      installed_only=true
+      shift
+      ;;
+    --no-retry)
+      progress_options=(--no-retry)
+      shift
+      ;;
     --account)
       account=${2:?--account needs an account id}
       shift 2
@@ -141,7 +151,7 @@ install_desktop() {
 
   # In the foreground, since the app opens once it is there. A failure says so itself.
   local status=0
-  omarchy-install-progress --foreground --open "$desktop_id" "$display_name" omarchy-pkg-add-curated "$package" || status=$?
+  omarchy-install-progress --foreground "${progress_options[@]}" --open "$desktop_id" "$display_name" omarchy-pkg-add-curated "$package" || status=$?
   flock -u 9 2>/dev/null || true
   exec 9>&-
   (( status == 0 )) || exit "$status"
@@ -223,6 +233,7 @@ fi
 
 desktop_file=""
 if ! desktop_file=$(find_desktop_file "$desktop_id"); then
+  [[ $installed_only == "false" ]] || exit 3
   # OpenCode is reachable from mainland China; the others aren't.
   [[ $agent == "opencode" ]] || omarchy-region-global || no_desktop_app "$agent's desktop app isn't installed"
   case "$agent" in
