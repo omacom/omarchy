@@ -176,6 +176,50 @@ function decodeIwSsid(value) {
   }
 }
 
+// Wi-Fi generation from `iw dev X link` followed by `iw dev X scan dump`.
+// `link` is what this connection negotiated; `bySsid` is the best each network
+// advertises, which can be higher than what this laptop actually gets.
+function wifiGeneration(n, freq) {
+  return n === 6 && freq >= 5925 ? "6E" : String(n)
+}
+
+function unionBands(a, b) {
+  return (a || []).concat(b).filter(function(x, i, all) { return all.indexOf(x) === i })
+    .sort(function(x, y) { return x - y })
+}
+
+function parseWifiGenerations(raw) {
+  var best = Object.create(null), bands = Object.create(null)
+  var link = 0, linkFreq = 0, freq = 0, n = 0, ssid = ""
+  var lines = String(raw || "").split("\n").concat("BSS 00:00:00:00:00:00")
+
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i], m
+    if (/^BSS [0-9a-f:]{17}/.test(line)) {
+      // 6E outranks 6, whichever access point the dump lists first.
+      var rank = n === 6 && freq >= 5925 ? 6.5 : n
+      if (ssid && n && (!best[ssid] || rank > best[ssid].rank)) best[ssid] = { n: n, freq: freq, rank: rank }
+      if (ssid && freq) bands[ssid] = unionBands(bands[ssid], [freq < 2500 ? "2.4" : freq < 5925 ? "5" : "6"])
+      freq = 0; n = 0; ssid = ""
+    } else if ((m = /^\s+freq: (\d+)/.exec(line))) {
+      freq = Number(m[1])
+      if (!linkFreq) linkFreq = freq
+    } else if ((m = /^\tSSID: (.*)$/.exec(line))) {
+      ssid = decodeIwSsid(m[1])
+    } else if ((m = /^\s+(EHT|HE|VHT|HT) capabilities:/.exec(line))) {
+      n = Math.max(n, { EHT: 7, HE: 6, VHT: 5, HT: 4 }[m[1]])
+    } else if (/^\s+(rx|tx) bitrate:/.test(line)) {
+      var rate = / EHT-MCS /.test(line) ? 7 : / HE-MCS /.test(line) ? 6
+        : / VHT-MCS /.test(line) ? 5 : / MCS /.test(line) ? 4 : 0
+      link = Math.max(link, rate)
+    }
+  }
+
+  var bySsid = Object.create(null)
+  for (var key in best) bySsid[key] = wifiGeneration(best[key].n, best[key].freq)
+  return { link: link ? wifiGeneration(link, linkFreq) : "", bySsid: bySsid, bands: bands }
+}
+
 function parseKeyValue(raw) {
   var next = {}
   var lines = String(raw || "").split("\n")
@@ -448,6 +492,18 @@ function requiresCredentials(security, openSecurity, oweSecurity) {
   return security !== openSecurity && security !== oweSecurity
 }
 
+// Right-click entries for a network row. Unlike canForgetNetwork, the menu
+// offers Forget on the connected network too: it is an explicit choice there.
+function networkMenuOptions(net, tr) {
+  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  if (!net) return []
+  var options = [net.connected
+    ? { kind: "disconnect", label: t("network.disconnect", "Disconnect") }
+    : { kind: "connect", label: t("network.connect", "Connect") }]
+  if (net.known) options.push({ kind: "forget", label: t("network.forgetNetwork", "Forget network") })
+  return options
+}
+
 function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
@@ -522,6 +578,8 @@ if (typeof module !== "undefined") {
     parseBandStatus: parseBandStatus,
     decodeIwSsid: decodeIwSsid,
     parseKeyValue: parseKeyValue,
+    parseWifiGenerations: parseWifiGenerations,
+    unionBands: unionBands,
     throughputState: throughputState,
     pingLatencyState: pingLatencyState,
     pingPacketLossPercent: pingPacketLossPercent,
@@ -537,6 +595,7 @@ if (typeof module !== "undefined") {
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
+    networkMenuOptions: networkMenuOptions,
     wifiCredentialValidationError: wifiCredentialValidationError,
     networkFailureReason: networkFailureReason,
     shouldRepromptPassphrase: shouldRepromptPassphrase,

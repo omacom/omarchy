@@ -657,6 +657,7 @@
   "network.bandAuto": "Auto",
   "network.bandAutoTooltip": "Let Wi-Fi pick the band",
   "network.connect": "Connect",
+  "network.disconnect": "Disconnect",
   "network.connected": "Connected",
   "network.connecting": "Connecting…",
   "network.connectionFailed": "Connection failed",

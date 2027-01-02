@@ -18,7 +18,30 @@ Panel {
   manageIpc: false
 
   // Centralized close so callers can't forget to drop the passphrase prompt.
+  // Right-click menu, one shared instance created with the panel content.
+  property var rowMenu: null
+
+  function openRowMenu(net, item, x, y) {
+    if (!rowMenu) return
+    var point = item.mapToItem(rowMenu.parent, x, y)
+    rowMenu.close()
+    rowMenu.net = net
+    rowMenu.x = point.x
+    rowMenu.y = point.y
+    rowMenu.open()
+  }
+
+  function runRowMenu(kind, net) {
+    rowMenu.close()
+    if (busy) return
+    if (kind === "disconnect") disconnectRow(net.ssid)
+    else if (kind === "forget") forget(net)
+    else if (requiresCredentials(net.security) && !net.known) openPasswordPrompt(net.ssid)
+    else connectDirectly(net.ssid)
+  }
+
   function close() {
+    if (rowMenu) rowMenu.close()
     root.controller.hide()
     cancelPasswordPrompt()
   }
@@ -113,6 +136,7 @@ Panel {
   property bool wifiOrderSettled: false
   readonly property bool wifiOrderHeld: wifiOrderSettled || passwordSsid !== ""
   property bool wifiRowsUpdating: false
+  property var generations: ({ link: "", bySsid: ({}), bands: ({}) })
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
@@ -403,6 +427,7 @@ Panel {
   }
 
   Component.onDestruction: {
+    WifiLink.users--
     if (scannerDevice && !otherPanelOpen()) scannerDevice.scannerEnabled = false
   }
 
@@ -487,6 +512,7 @@ Panel {
   onWifiRadioOnChanged: if (!wifiRadioOn && passwordSsid !== "") cancelPasswordPrompt()
 
   onWifiDeviceChanged: {
+    WifiLink.device = wifiDevice ? wifiDevice.name : ""
     setScannerEnabled(true)
     syncWifiNetworks()
     resetActiveApSignal()
@@ -500,6 +526,12 @@ Panel {
   onWifiStateKeyChanged: {
     Qt.callLater(checkWifiActions)
     wifiRowsUpdate.start()
+  }
+
+  // The link badge belongs to the previous connection until iw is read again.
+  onConnectedWifiNetworkChanged: {
+    generations = Object.assign({}, generations, { link: "" })
+    WifiLink.refresh()
   }
 
   function hoverWifiRow(index, actionFocused) {
@@ -869,6 +901,7 @@ Panel {
   }
 
   function syncWifiNetworks() {
+    if (opened) WifiLink.read()
     rebuildWifiRows()
     wifiStationAvailable = !!wifiDevice
     scanning = false
@@ -1244,7 +1277,10 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  Component.onCompleted: refresh()
+  Component.onCompleted: {
+    WifiLink.users++
+    refresh()
+  }
 
   // Pulls everything we want about the active route's interface in one shot.
   Process {
@@ -1266,6 +1302,18 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.finishWifiHardwareCheck(text)
+    }
+  }
+
+  Connections {
+    target: WifiLink
+    function onDumped(text) {
+      // The kernel drops scan entries after ~30s, so keep networks this dump
+      // no longer lists. A listed network replaces what was seen before.
+      var next = Model.parseWifiGenerations(text)
+      next.bySsid = Object.assign(Object.create(null), root.generations.bySsid, next.bySsid)
+      next.bands = Object.assign(Object.create(null), root.generations.bands, next.bands)
+      root.generations = next
     }
   }
 
@@ -1476,6 +1524,17 @@ Panel {
       // that deferral and stalling the open on NetworkManager's AP flood.
       else root.open()
     }
+
+    GenerationBadge {
+      generation: root.kind === "wifi" ? root.generations.link : ""
+      color: button.foreground
+      // Sized from the glyph, so it keeps pace with any bar or text scale.
+      font.pixelSize: Math.max(7, Math.round(button.glyphPaintedHeight))
+      // Sit in the empty corner beside the fan's point, on the same bottom
+      // line as the glyph as painted, not the larger bar slot.
+      x: Math.round(button.width / 2 + button.glyphPaintedWidth * 0.4)
+      y: Math.round(button.height / 2 + button.glyphPaintedHeight / 2 - baselineOffset)
+    }
   }
 
   // Keyboard-driven popup anchored to the bar widget icon. The shared
@@ -1503,6 +1562,80 @@ Panel {
       property alias heroMeta: heroMeta
       implicitHeight: column.implicitHeight
       anchors.fill: parent
+      Popup {
+        id: contextMenu
+        property var net: null
+        property int currentIndex: -1
+        readonly property var options: Model.networkMenuOptions(net, Commons.I18n.t)
+        readonly property var borderSpec: Border.localOrSurfaceSpec("popups", "border", Commons.Color.popups.border, Commons.Color.popups.border, Style.normalBorderWidth)
+
+        Component.onCompleted: root.rowMenu = contextMenu
+        width: Style.space(160)
+        // Keeps the menu inside the window when the click is near an edge.
+        margins: Style.space(4)
+        padding: Style.space(4)
+        // Modal so the click that closes the menu does not reach the row underneath.
+        modal: true
+        dim: false
+        focus: true
+        onOpened: { currentIndex = -1; menuColumn.forceActiveFocus() }
+        onClosed: if (root.passwordSsid === "") keyCatcher.forceActiveFocus()
+
+        background: BorderSurface {
+          color: Commons.Color.popups.background
+          borderSpec: contextMenu.borderSpec
+          radius: Style.cornerRadius
+        }
+
+        contentItem: Column {
+          id: menuColumn
+
+          Keys.onPressed: function(event) {
+            var count = contextMenu.options.length
+            if (event.key === Qt.Key_Down || event.text === "j")
+              contextMenu.currentIndex = (contextMenu.currentIndex + 1) % count
+            else if (event.key === Qt.Key_Up || event.text === "k")
+              contextMenu.currentIndex = (Math.max(0, contextMenu.currentIndex) + count - 1) % count
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && contextMenu.currentIndex >= 0)
+              root.runRowMenu(contextMenu.options[contextMenu.currentIndex].kind, contextMenu.net)
+            else return
+            event.accepted = true
+          }
+
+          Repeater {
+            model: contextMenu.options
+            delegate: Rectangle {
+              required property var modelData
+              required property int index
+              width: menuColumn.width
+              height: Style.spacing.popupRowHeight
+              radius: Style.cornerRadius
+              color: index === contextMenu.currentIndex
+                ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: Style.spacing.controlPaddingX
+                text: modelData.label
+                color: modelData.kind === "forget" ? root.bar.urgent : root.bar.foreground
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onContainsMouseChanged: if (containsMouse) contextMenu.currentIndex = index
+                onClicked: root.runRowMenu(modelData.kind, contextMenu.net)
+              }
+            }
+          }
+        }
+      }
+
       // Freeze the cursor model while the inline password prompt is open;
       // the TextField inside owns input until Esc/Enter/Cancel.
       blocked: root.passwordSsid !== ""
@@ -1624,6 +1757,13 @@ Panel {
           opacity: root.networkManagerAvailable || root.kind !== "disconnected" ? 1.0 : 0.5
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
+
+          GenerationBadge {
+            generation: root.kind === "wifi" ? root.generations.link : ""
+            anchors.left: parent.right
+            anchors.leftMargin: -Style.space(4)
+            anchors.bottom: parent.bottom
+          }
         }
 
         // Sharing belongs to the connected-network hero rather than the scan
@@ -2174,6 +2314,18 @@ Panel {
     }
   }
 
+  // The Wi-Fi generation number tucked beside a signal icon, as phones do.
+  component GenerationBadge: Text {
+    property string generation: ""
+    textFormat: Text.PlainText
+    text: generation
+    visible: generation !== ""
+    color: root.bar.foreground
+    font.family: root.bar.fontFamily
+    font.pixelSize: Math.round(Style.font.caption * 0.8)
+    font.bold: true
+  }
+
   // A single Wi-Fi network entry. Collapses to a one-line pill normally;
   // expands inline to a passphrase prompt when the user picks a network that
   // requires credentials we do not have. Clicking a connected row
@@ -2252,6 +2404,13 @@ Panel {
       NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
     }
 
+    TapHandler {
+      acceptedButtons: Qt.RightButton
+      onTapped: function(point) {
+        if (row.net && !row.isPasswordOpen && !root.busy) root.openRowMenu(row.net, row, point.position.x, point.position.y)
+      }
+    }
+
     MouseArea {
       id: rowMouse
       anchors.left: parent.left
@@ -2305,6 +2464,14 @@ Panel {
         font.pixelSize: Style.font.title
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
+
+        GenerationBadge {
+          generation: row.net ? (root.generations.bySsid[row.net.ssid] || "") : ""
+          color: row.statusColor
+          anchors.left: parent.right
+          anchors.leftMargin: -Style.space(3)
+          anchors.bottom: parent.bottom
+        }
       }
 
       // The right edge shows a lock for networks that require credentials and
@@ -2383,8 +2550,10 @@ Panel {
           // so the second line only carries action status (Connecting…,
           // Connected, Failed, etc.). The column skips it when empty, so
           // rows without status keep a tight one-line look.
-          text: row.statusText
-          visible: row.statusText !== ""
+          readonly property string detail: [((row.net && root.generations.bands[row.net.ssid]) || []).map(root.bandLabel).join(" + "), row.statusText]
+            .filter(function(part) { return part !== "" }).join(" · ")
+          text: detail
+          visible: detail !== ""
           color: row.statusColor
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
