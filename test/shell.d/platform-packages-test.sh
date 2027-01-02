@@ -226,6 +226,20 @@ fi
 [[ $(cat "$STUB_LOG") == "refresh stable" ]] || fail "reinstall runs nothing after a failed refresh" "$(cat "$STUB_LOG")"
 pass "omarchy-reinstall-pkgs stops when the refresh fails"
 
+ln -s "$ROOT/install/helpers" "$tree/install/helpers"
+OMARCHY_PATH="$tree" reinstall_on x86 || fail "reinstall can read the fixture's package lists"
+for problem in missing empty; do
+  if [[ $problem == "missing" ]]; then
+    rm "$tree/install/omarchy-base.packages"
+  else
+    echo '# no packages' >"$tree/install/omarchy-base.packages"
+  fi
+  if OMARCHY_PATH="$tree" reinstall_on x86 || [[ -s $STUB_LOG ]]; then
+    fail "$problem package lists stop reinstall before the channel refresh" "$(cat "$STUB_LOG")"
+  fi
+done
+pass "reinstall checks the default packages before switching channels"
+
 export STUB_LOG="$work/undetected.log"
 : >"$STUB_LOG"
 if PATH="$failing_bin:$work/stubs:$ROOT/bin:$PATH" omarchy-reinstall-pkgs >/dev/null 2>&1; then
