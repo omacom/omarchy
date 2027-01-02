@@ -121,6 +121,52 @@ assert(
   !bluetooth.bluetoothSinkMatchesDevice({ isSink: false, isStream: false, ready: true, name: 'bluez_output.AA_BB_CC_DD_EE_FF.1', properties: {} }, { address: 'AA:BB:CC:DD:EE:FF', name: 'JBL Go 3' }),
   'bluetooth ignores non-sink nodes when matching audio outputs'
 )
+
+// Runs the panel's own functions on what BlueZ reports at each look, and
+// collects the outputs the sound moves to. Both outputs carry the headset's
+// name, so only its address tells them apart.
+const panelSource = require('fs').readFileSync(root + '/shell/plugins/panels/bluetooth/Panel.qml', 'utf8')
+const panelFunctions = ['audioSinks', 'bluetoothAudioSink', 'setDefaultAudioSink', 'scheduleAudioOutputSwitch',
+  'switchPendingAudioOutput', 'syncPendingActions', 'actsForAllMonitors', 'syncReconnectedHeadset', 'refreshDeviceCursor']
+  .map(name => (panelSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}')) || [''])[0]).join('\n')
+const bluetoothPanel = bar => new Function('Model', 'bar', `
+  const root = {}, moduleName = 'omarchy.bluetooth', moved = []
+  const Pipewire = {}, Quickshell = { execDetached: command => moved.push(command[2]) }
+  const audioSwitchTimer = { restart() {}, stop() {} }
+  const reselectFocusedDevice = () => true, cloneMap = Model.cloneMap
+  const pipewireNodes = ['alsa_output.usb', 'bluez_output.AA_BB_CC_DD_EE_01.1']
+    .map((name, id) => ({ id, name, description: 'Headset', isSink: true }))
+  let devices, connectedDevices, knownDevices, pendingActions = {}, awayDevices = []
+  let pendingAudioOutputDevice, pendingAudioOutputAttempts
+  ${panelFunctions}
+  return { root, moved, look: device => {
+    const lists = Model.deviceLists([device])
+    devices = [device]; connectedDevices = lists.connected; knownDevices = lists.known
+    refreshDeviceCursor()
+    switchPendingAudioOutput()
+  }}`)(bluetooth, bar)
+const headset = (connected, other) => Object.assign({ address: 'AA:BB:CC:DD:EE:01', name: 'Headset', icon: 'audio-headset', paired: true, connected }, other)
+const movedAfter = (...looks) => {
+  const panel = bluetoothPanel(null)
+  looks.forEach(panel.look)
+  return panel.moved
+}
+
+for (const icon of ['audio-headset', 'audio-headphones']) {
+  assertDeepEqual(movedAfter(headset(false, { icon }), headset(true, { icon }), headset(true, { icon })), ['bluez_output.AA_BB_CC_DD_EE_01.1'],
+    'bluetooth moves the sound once to an ' + icon + ' that reconnects on its own')
+}
+assertDeepEqual(movedAfter(headset(true)), [], 'bluetooth keeps the chosen output when the shell starts with a headset connected')
+for (const other of [{ icon: 'audio-card' }, { paired: false }]) {
+  assertDeepEqual(movedAfter(headset(false, other), headset(true, other)), [],
+    'bluetooth keeps the chosen output when a device with ' + JSON.stringify(other) + ' connects on its own')
+}
+
+const monitors = []
+const monitorBar = { moduleWidgets: () => monitors.map(panel => panel.root) }
+monitors.push(bluetoothPanel(monitorBar), bluetoothPanel(monitorBar))
+for (const connected of [false, true]) monitors.forEach(panel => panel.look(headset(connected)))
+assertDeepEqual(monitors.map(panel => panel.moved.length), [1, 0], 'bluetooth moves the sound from one monitor only')
 JS
 
 # Turning Bluetooth off is an rfkill soft block, not a bluetoothctl power off,
