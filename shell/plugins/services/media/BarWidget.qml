@@ -325,6 +325,21 @@ BarWidget {
               cursorShape: Qt.PointingHandCursor
               onClicked: if (root.mediaService) root.mediaService.selectPlayer(root.mediaService.playerKey(sourceRow.player))
             }
+
+            MouseArea {
+              anchors.left: parent.left
+              anchors.top: parent.top
+              anchors.bottom: parent.bottom
+              width: sourceInner.x + Style.space(26)
+              enabled: !!(sourceRow.player && (sourceRow.player.canTogglePlaying
+                || (sourceRow.player.isPlaying ? sourceRow.player.canPause : sourceRow.player.canPlay)))
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                if (!root.mediaService) return
+                const key = root.mediaService.playerKey(sourceRow.player)
+                if (key) root.mediaService.runAction("playPause", false, key)
+              }
+            }
           }
         }
       }
