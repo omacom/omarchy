@@ -1,3 +1,28 @@
+# FastConnectable keeps the adapter answerable to incoming pages right after
+# bluetoothd starts and on resume from sleep, so paired keyboards and mice
+# reconnect faster. Only the exact stock commented default is flipped, so a
+# hand-set value survives; writing beside readlink -f preserves symlinks.
+# Run before starting bluetooth.service so first-boot deferred hardware setup
+# picks up the change immediately.
+if [[ -f /etc/bluetooth/main.conf ]] &&
+  grep -q '^#FastConnectable = false$' /etc/bluetooth/main.conf &&
+  ! grep -qE '^[[:space:]]*FastConnectable[[:space:]]*=' /etc/bluetooth/main.conf; then
+  (
+    target=$(readlink -f /etc/bluetooth/main.conf)
+    target_dir=$(dirname -- "$target")
+    if mountpoint -q "$target" || [[ ! -w $target_dir || ! -w $target ]] || ! staged=$(mktemp "$target.XXXXXX" 2>/dev/null); then
+      echo "Skipping FastConnectable: cannot replace $target" >&2
+      exit 0
+    fi
+    trap 'rm -f -- "$staged"' EXIT
+    sed 's/^#FastConnectable = false$/FastConnectable = true/' "$target" >"$staged"
+    chmod --reference="$target" "$staged"
+    chown --reference="$target" "$staged"
+    mv -f "$staged" "$target"
+    trap - EXIT
+  )
+fi
+
 systemctl enable bluetooth.service
 
 # An image's first boot runs this after the adapter has brought up (or queued)
