@@ -476,8 +476,8 @@
     el.classList.toggle('hidden', !queue.length);
     const choices = chat?.choices?.map(studio.find).filter(Boolean);
     const choose = choices ? `<label class="queue-item"><span class="tag">Queue for</span>
-      <select class="key text">
-        <option value="" disabled selected>Choose a ${studio.kind}…</option>
+      <select class="key text" ${choices.length ? '' : 'disabled'}>
+        <option value="" disabled selected>${choices.length ? `Choose a ${studio.kind}…` : `No ${studio.kind}s available`}</option>
         ${choices.map(item => {
           const duplicate = choices.some(other => other !== item && other.title === item.title);
           const label = duplicate ? `${item.title} (${item.name})` : item.title;
@@ -549,7 +549,7 @@
       if (key === '__new__' || !chat.choices || studio.find(key)) continue;
       chats.delete(key);
       chats.set('__new__', chat);
-      return;
+      return key;
     }
   }
 
@@ -744,7 +744,7 @@
     await api('POST', '/api/vibe/reset', target(activeItem)).catch(() => {});
     chats.set(activeItem, { messages: [], queue: [], running: false, currentTurn: null });
     renderChat();
-    renderQueue();
+    updateDeck();
   });
   $('queue-list').addEventListener('change', e => {
     const chat = chatOf(activeItem);

@@ -540,8 +540,10 @@
       if (ev.from === '__new__' && Array.isArray(ev.added) && ev.added.length) {
         adoptNewChat(ev.added[0]);
       }
+      const recovered = recoverQueue();
+      if (mode === 'studio' && recovered === activeItem) return openNewGame();
       // If we're in New Game mode and a brand-new game just appeared on disk, open it live!
-      if (mode === 'studio' && activeItem === '__new__' && Array.isArray(ev.added) && ev.added.length) {
+      if (mode === 'studio' && activeItem === '__new__' && !chats.get('__new__')?.choices && Array.isArray(ev.added) && ev.added.length) {
         const created = ev.added[0];
         adoptNewChat(created);
         openGame(created, { openVibe: true });
@@ -669,6 +671,7 @@
         showToast(`Reverted ${slug} to shipped`);
         updateStudioChrome();
       } else {
+        recoverQueue();
         chats.delete(slug);
         backToLauncher();
       }
