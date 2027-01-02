@@ -442,10 +442,11 @@ def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, st
   return apps
 
 
-def _match_desktop_app(spoken: str, apps: list[tuple[str, str]], *, exact_short_name: bool = False) -> tuple[str, str] | None:
+def _match_desktop_app(spoken: str, apps: list[tuple[str, str]], *, exact: bool = False) -> tuple[str, str] | None:
   candidates = [spoken.strip()]
   trimmed = re.sub(r"\s+(?:app|application|mail|email|client|music|chat)$", "", spoken.strip(), flags=re.IGNORECASE).strip()
-  if trimmed and trimmed != candidates[0]:
+  # HEY mail names HEY, but YouTube Music and YouTube are different apps.
+  if trimmed and trimmed != candidates[0] and (not exact or candidates[0].casefold() in ("hey mail", "hey email")):
     candidates.append(trimmed)
 
   for cand in candidates:
@@ -464,8 +465,7 @@ def _match_desktop_app(spoken: str, apps: list[tuple[str, str]], *, exact_short_
     for name, desktop_id in apps:
       if _norm_key(desktop_id.removesuffix(".desktop")) == wanted:
         return name, desktop_id
-    # "HEY mail" can mean HEY, but "Google Chat" mustn't open Google Maps via "Google".
-    if exact_short_name and cand != candidates[0]:
+    if exact:
       continue
     # Prefix match for >=3 chars (e.g. "libre" -> "LibreOffice").
     if len(wanted) >= 3:
@@ -764,7 +764,7 @@ def try_local_reflex(
     if match_only:
       return ""
     return execute_desktop_tool(
-      "open_app", {"name": m.group(1)}, app_opener=lambda name: _open_app_tool(name, launch, app_dirs, exact_short_name=True),
+      "open_app", {"name": m.group(1)}, app_opener=lambda name: _open_app_tool(name, launch, app_dirs, switching=True),
     )
 
   # Instant browser / terminal / editor / files / URL / installed desktop app launch.
@@ -906,7 +906,7 @@ def _open_app_tool(
   spawn: Callable[[list[str]], None] | None = None,
   app_dirs: list[Path] | None = None,
   *,
-  exact_short_name: bool = False,
+  switching: bool = False,
 ) -> str:
   """Safely launch an installed app or Omarchy launcher; never spawns missing binaries."""
   launch = spawn or _launch_detached
@@ -922,7 +922,7 @@ def _open_app_tool(
     return "exit=0"
 
   apps = _list_desktop_apps(app_dirs=app_dirs)
-  match = _match_desktop_app(target, apps, exact_short_name=exact_short_name)
+  match = _match_desktop_app(target, apps, exact=switching and len(target.split()) > 1)
   if match:
     _app_name, desktop_id = match
     launch(["omarchy-launch-app", "--", "gtk-launch", "--", desktop_id])

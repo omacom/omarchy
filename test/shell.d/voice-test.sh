@@ -494,10 +494,16 @@ switched = []
 assert try_local_reflex("Switch to the app.", match_only=True) is None
 assert try_local_reflex("Could you switch to the Spotify app?", spawn=switched.append, app_dirs=[fake_apps]) == "Opening Spotify."
 assert try_local_reflex("Switch to the Google Chat app.", spawn=switched.append, app_dirs=[fake_apps]) == "Google Chat isn't installed on this machine."
+for installed, missing in (("YouTube", "YouTube Music"), ("Basecamp", "Basecamp Chat")):
+  (fake_apps / f"{installed}.desktop").write_text(f"[Desktop Entry]\nName={installed}\n")
+  assert try_local_reflex(f"Switch to the {missing} app.", spawn=switched.append, app_dirs=[fake_apps]) == f"{missing} isn't installed on this machine."
 assert try_local_reflex("Switch to the Nord app.", spawn=switched.append, app_dirs=[fake_apps]) == "Nord isn't installed on this machine."
 assert switched == [["omarchy-launch-app", "--", "gtk-launch", "--", "Spotify.desktop"]]
 assert try_local_reflex("Switch to the HEY mail app.", spawn=switched.append, app_dirs=[fake_apps]) == "Opening HEY mail."
 assert switched[-1][-1] == "HEY.desktop"
+(fake_apps / "Komikku.desktop").write_text("[Desktop Entry]\nName=Komikku\n")
+assert try_local_reflex("Switch to the Kamiku app.", spawn=switched.append, app_dirs=[fake_apps]) == "Opening Kamiku."
+assert switched[-1][-1] == "Komikku.desktop"
 assert _open_app_tool("HEY mail", spawn=spawned.append, app_dirs=[fake_apps]) == "exit=0"
 assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "HEY.desktop"]
 assert try_local_reflex("open HiddenApp", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
