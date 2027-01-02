@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import stat as stat_mod
 import subprocess
 import sys
 import heapq
@@ -57,39 +58,60 @@ def scan_dropbox(path, limit):
   counter = 0
   recent = []
   internal_names = {".dropbox", ".dropbox.cache"}
-  try:
-    for root, dirs, files in os.walk(path):
-      # Internal metadata and staged downloads are not account files or stored usage.
-      dirs[:] = [name for name in dirs if not (root == path and name in internal_names) and not os.path.islink(os.path.join(root, name))]
-      for name in files:
-        if root == path and name in internal_names:
-          continue
-        file_path = os.path.join(root, name)
-        if os.path.islink(file_path):
-          continue
-        try:
-          stat = os.stat(file_path)
-        except OSError:
-          continue
-        total += stat.st_size
-        rel = os.path.relpath(file_path, path)
-        folder = os.path.dirname(rel)
-        row = {
-          "name": name,
-          "path": file_path,
-          "folder": "/" if folder in ("", ".") else folder,
-          "modifiedTs": int(stat.st_mtime),
-          "sizeBytes": stat.st_size,
-        }
-        counter += 1
-        entry = (row["modifiedTs"], counter, row)
-        if len(recent) < limit:
-          heapq.heappush(recent, entry)
-        else:
-          heapq.heappushpop(recent, entry)
-  except OSError:
-    return 0, []
-  rows = [entry[2] for entry in sorted(recent, reverse=True)]
+  stack = [(path, "/")]
+  while stack:
+    current_dir, folder = stack.pop()
+    is_root = folder == "/"
+    # Recheck queued subdirectories so a directory replaced with a symlink
+    # during the scan is not followed (while still allowing a symlinked root).
+    if not is_root and os.path.islink(current_dir):
+      continue
+    subdirs = []
+    # Note: an OSError mid-directory stops that directory while keeping entries
+    # already visited in it.
+    try:
+      with os.scandir(current_dir) as entries:
+        for entry in entries:
+          name = entry.name
+          # Internal metadata and staged downloads are not account files or stored usage.
+          if is_root and name in internal_names:
+            continue
+          try:
+            if entry.is_symlink():
+              continue
+            if entry.is_dir(follow_symlinks=False):
+              next_folder = name if is_root else f"{folder}/{name}"
+              subdirs.append((entry.path, next_folder))
+              continue
+            st = entry.stat(follow_symlinks=False)
+          except OSError:
+            continue
+          if stat_mod.S_ISLNK(st.st_mode) or stat_mod.S_ISDIR(st.st_mode):
+            continue
+          size = st.st_size
+          total += size
+          if limit <= 0:
+            continue
+          mtime = int(st.st_mtime)
+          counter += 1
+          if len(recent) < limit:
+            heapq.heappush(recent, (mtime, counter, name, entry.path, folder, size))
+          elif mtime >= recent[0][0]:
+            heapq.heapreplace(recent, (mtime, counter, name, entry.path, folder, size))
+    except OSError:
+      continue
+    if subdirs:
+      stack.extend(reversed(subdirs))
+  rows = [
+    {
+      "name": name,
+      "path": file_path,
+      "folder": folder,
+      "modifiedTs": mtime,
+      "sizeBytes": size,
+    }
+    for mtime, _, name, file_path, folder, size in sorted(recent, reverse=True)
+  ]
   return total, rows
 
 
