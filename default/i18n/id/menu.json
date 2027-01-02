@@ -892,7 +892,7 @@
     "label": "Trackpad"
   },
   "trigger.toggle.crash-capture-off": {
-    "label": "Rekam Crash Nonaktif"
+    "label": "Tangkapan Crash Nonaktif"
   },
   "trigger.hardware.laptop-display-on": {
     "label": "Layar Laptop Aktif"
@@ -1055,7 +1055,7 @@
     "label": "Game Vibes"
   },
   "update.games": {
-    "label": "Game Vibes Game"
+    "label": "Game di Game Vibes"
   },
   "setup.network.hostname": {
     "label": "Nama host"
@@ -1329,7 +1329,7 @@
     "label": "Dock"
   },
   "update.process.browser": {
-    "label": "Browser"
+    "label": "Peramban"
   },
   "setup.region.edition": {
     "label": "Edisi",
@@ -1531,7 +1531,7 @@
     "label": "Tampilkan"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Sembunyikan di Aplikasi"
+    "label": "Sembunyikan saat Ada Aplikasi"
   },
   "appearance.dock.visibility.hidden": {
     "label": "Sembunyikan"
@@ -1615,7 +1615,7 @@
     "label": "Audio"
   },
   "setup.hardware.display": {
-    "label": "Tampilan"
+    "label": "Layar"
   },
   "setup.hardware.power": {
     "label": "Daya"
@@ -1627,7 +1627,7 @@
     "label": "Screensaver"
   },
   "appearance.screensaver.install": {
-    "label": "Instal"
+    "label": "Pasang"
   },
   "appearance.screensaver.update": {
     "label": "Perbarui"
