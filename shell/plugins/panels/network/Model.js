@@ -536,17 +536,39 @@ function parseKnownProfiles(raw) {
 }
 
 // Two adapters can each hold a profile for the same SSID; the options
-// must edit the one bound to the adapter the panel is showing. Prefer an
-// exact interface match, fall back to the first profile with the SSID.
+// must edit the one for the adapter the panel is showing. Preference
+// mirrors matching_wifi_profiles() in omarchy-network-wifi: exact
+// adapter match, then unbound; a profile bound to another adapter is
+// incompatible and never a fallback. A trimmed-name match (the CLI
+// trims SSIDs from nmcli output; Quickshell keeps exact names, trailing
+// spaces included) is the last resort, after every exact match.
 function profileForSsid(profiles, ssid, iface) {
   var list = Array.isArray(profiles) ? profiles : []
-  var fallback = null
+  var exact = null
+  var unbound = null
+  var trimmedExact = null
+  var trimmedUnbound = null
   for (var i = 0; i < list.length; i++) {
-    if (!list[i] || list[i].ssid !== ssid) continue
-    if (iface && list[i].interface === iface) return list[i]
-    if (!fallback) fallback = list[i]
+    var profile = list[i]
+    if (!profile || !profile.ssid) continue
+    var exactMatch = profile.ssid === ssid
+    var trimmedMatch = !exactMatch && profile.ssid.trim() === String(ssid || "").trim()
+    if (!exactMatch && !trimmedMatch) continue
+    var bound = profile.interface || ""
+    if (iface) {
+      if (bound === iface) {
+        if (exactMatch && !exact) exact = profile
+        else if (!exactMatch && !trimmedExact) trimmedExact = profile
+      } else if (bound === "") {
+        if (exactMatch && !unbound) unbound = profile
+        else if (!exactMatch && !trimmedUnbound) trimmedUnbound = profile
+      }
+    } else {
+      if (exactMatch && !exact) exact = profile
+      else if (!exactMatch && !trimmedExact) trimmedExact = profile
+    }
   }
-  return fallback
+  return exact || unbound || trimmedExact || trimmedUnbound
 }
 
 // `nmcli -t -f connection.metered connection show` answers

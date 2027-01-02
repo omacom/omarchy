@@ -197,6 +197,40 @@ assertEqual(
   'b',
   'network picks the saved profile bound to the shown adapter'
 )
+assertEqual(
+  network.profileForSsid(
+    [{ ssid: 'Quattro', uuid: 'a', interface: 'wlan0' }], 'Quattro', 'wlan1'), null,
+  'network profile lookup excludes profiles bound to another adapter'
+)
+assertEqual(
+  network.profileForSsid(
+    [
+      { ssid: 'Quattro', uuid: 'a', interface: 'wlan0' },
+      { ssid: 'Quattro', uuid: 'b', interface: '' }
+    ],
+    'Quattro', 'wlan1'
+  ).uuid,
+  'b',
+  'network profile lookup prefers an unbound profile over another adapter'
+)
+assertEqual(
+  network.profileForSsid(
+    [{ ssid: 'Cafe', uuid: 'a', interface: 'wlan0' }], 'Cafe ', 'wlan0'
+  ).uuid,
+  'a',
+  'network profile lookup falls back to the trimmed SSID'
+)
+assertEqual(
+  network.profileForSsid(
+    [
+      { ssid: 'Cafe', uuid: 'a', interface: '' },
+      { ssid: 'Cafe ', uuid: 'b', interface: '' }
+    ],
+    'Cafe '
+  ).uuid,
+  'b',
+  'network profile lookup prefers an exact SSID over a trimmed match'
+)
 assertDeepEqual(network.parseKnownProfiles('not json'), [], 'network known profiles tolerate bad json')
 assertEqual(
   network.profileForSsid([{ ssid: 'Home', uuid: 'u' }], 'Home').uuid, 'u',
@@ -730,6 +764,9 @@ if stripped[:2] == ["connection", "show"]:
         if field == "802-11-wireless-security.key-mgmt":
             print("wpa-psk")
             raise SystemExit(0)
+        if field == "connection.timestamp":
+            print("0" if os.environ.get("TEST_NEVER_CONNECTED") == "1" else "1700000000")
+            raise SystemExit(0)
         if field == "802-11-wireless.band":
             if uid == "55555555-5555-5555-5555-555555555555":
                 print("bg")
@@ -1004,6 +1041,12 @@ grep -Fxq "connection modify uuid 66666666-6666-6666-6666-666666666666 connectio
   fail "connecting with an updated PSK must preserve the reused profile's autoconnect setting"
 
 : >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'upgraded-psk\n' | TEST_SAVED_SIXONLY=1 TEST_NEVER_CONNECTED=1 wifi_cli connect SixOnly --password-stdin --json >/dev/null
+grep -Fxq "connection modify uuid 66666666-6666-6666-6666-666666666666 connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" ||
+  fail "first successful connect of a never-activated profile must enable autoconnect"
+
+: >"$NET_STATE_DIR/nmcli.log"
 printf 'pinned-psk\n' | TEST_SAVED_MIXEDPIN=1 wifi_cli connect MixedPin --password-stdin --json >/dev/null
 grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" &&
   fail "5 GHz-pinned WPA2 profile must not switch to sae due to 6 GHz WPA3 AP" "$(cat "$NET_STATE_DIR/nmcli.log")"
@@ -1055,7 +1098,7 @@ status=0
 printf 'corp-secret\n' | TEST_FAIL_UP=1 TEST_FAIL_DELETE=1 wifi_cli connect CorpWiFi --identity alice --password-stdin >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "enterprise connect with failing delete should exit 1" "got $status"
 grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "failed enterprise profile delete should be attempted"
-grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "leftover profile from failed delete must keep autoconnect enabled"
+grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "leftover profile from failed delete must not enable autoconnect before first successful connect"
 
 : >"$NET_STATE_DIR/nmcli.log"
 PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" TEST_SLEEP_UP=10 \
