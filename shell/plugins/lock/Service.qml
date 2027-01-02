@@ -1332,6 +1332,8 @@ Item {
 
     function lock(): string {
       if (!root.passwordPamConfigured) return "missing-pam"
+      // A repeat request must blank a display relit without input to the lock.
+      if (root.lockRequested && !root.authenticatingPassword) root.armBlankTimer()
       // omarchy-system-sleep-lock asks for the lock before every suspend.
       if (!root.currentlyLocked() && !root.beginLock()) return "failed"
       // The panel can still blank between this request and the suspend.

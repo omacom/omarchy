@@ -143,15 +143,25 @@ assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside th
 
 // The lock a suspend asks for can blank before that suspend begins, so the
 // request that starts the lock watches for the sleep too.
-let locked = false, watches = 0
-const ipc = { root: {
-  passwordPamConfigured: true, currentlyLocked: () => locked,
-  beginLock() { locked = true; return true }, noteSleepRequested() { if (locked) watches++ } } }
-const lockIpc = () => vm.runInNewContext('(function() {' + bodyAfter(qml, 'function lock(): string') + '})()', ipc)
+let starts = 0, watches = 0
+state.passwordPamConfigured = true
+state.currentlyLocked = () => state.lockRequested
+state.beginLock = () => { starts++; state.lockRequested = true; return true }
+state.noteSleepRequested = () => { if (state.lockRequested) watches++ }
+const lockIpc = () => vm.runInContext('(function() {' + bodyAfter(qml, 'function lock(): string') + '})()', context)
 assertEqual(lockIpc(), 'ok', 'a lock request locks')
+assertEqual(starts, 1, 'the first request begins the session lock')
+assert(!state.idleBlankTimer.running, 'the first request leaves blanking to beginLock')
 assertEqual(watches, 1, 'the request that starts the lock watches for a sleep')
-lockIpc()
+assertEqual(lockIpc(), 'ok', 'a repeated lock request succeeds')
+assertEqual(starts, 1, 'a repeated request keeps the existing lock')
+assert(state.idleBlankTimer.running, 'a repeated request re-arms the display blank')
 assertEqual(watches, 2, 'a request while locked watches for a sleep')
+state.idleBlankTimer.stop()
+state.authenticatingPassword = true
+assertEqual(lockIpc(), 'ok', 'a lock request during a password check succeeds')
+assert(!state.idleBlankTimer.running, 'a repeated request leaves a password check lit')
+assertEqual(watches, 3, 'a request during a password check still watches for a sleep')
 JS
 
 # Exercise the real PAM message and idle-blank handlers from Service.qml:
