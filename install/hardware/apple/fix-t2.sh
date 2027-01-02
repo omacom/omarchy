@@ -3,11 +3,12 @@
 if omarchy-hw-pci 106b:1801 106b:1802; then
   echo "Detected MacBook with T2 chip. Installing support items..."
 
-  # apple-bcm-firmware-fetcher reads its firmware off an on-disk macOS volume —
-  # Wi-Fi firmware for T2 Macs is only legally obtainable from there. A
-  # single-boot install that wiped macOS has no such volume, so the fetch comes
-  # up empty; those machines need the firmware supplied from a macOS copy or a
-  # downloaded recovery image instead.
+  # apple-bcm-firmware-fetcher reads the Wi-Fi firmware off an on-disk macOS
+  # volume, the only place Apple licenses it from. A single-boot install has
+  # wiped that volume by now, so its service downloads Apple's macOS Recovery
+  # image instead, verifies it against Apple's signature and takes the firmware
+  # from it, once the Mac is online (a USB Ethernet adapter, a phone's USB
+  # tethering or a Wi-Fi dongle is enough).
   omarchy-pkg-add \
     linux-t2 \
     linux-t2-headers \
@@ -17,6 +18,18 @@ if omarchy-hw-pci 106b:1801 106b:1802; then
 
   # Enable T2 fan control
   systemctl enable t2fanrd.service
+
+  # Not before a fetcher that has the service; a later update's migration enables it then.
+  # A service an administrator masked stays off; enabling it would fail the setup.
+  if [[ -f /usr/lib/systemd/system/apple-bcm-firmware-fetcher.service ]] &&
+    [[ $(systemctl is-enabled apple-bcm-firmware-fetcher.service 2>/dev/null) != masked* ]]; then
+    systemctl enable apple-bcm-firmware-fetcher.service
+
+    # An image's first boot runs this after boot queued its units, so the fetch starts now rather than at the next boot.
+    if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
+      systemctl start --no-block apple-bcm-firmware-fetcher.service || true
+    fi
+  fi
 
   mkdir -p /etc/modules-load.d
   {
