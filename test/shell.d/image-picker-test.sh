@@ -123,6 +123,12 @@ assertEqual(refreshRoot.selectedIndex, 0, 'unfiltered refresh retains its first-
 refreshContext.loadRows('', false)
 assertEqual(refreshRoot.selectedIndex, -1, 'empty refresh has no selected image')
 
+const wide = picker.desktopPreview(3440, 1440, [28, 26, 0, 0])
+assert(Math.abs(wide.cardWidth - wide.cardHeight * 3440 / 1440) < 1, 'position previews preserve the monitor aspect ratio')
+assertDeepEqual([wide.x, wide.y, wide.width, wide.height], [28 * wide.scale, 26 * wide.scale, 3412, 1414], 'the preview keeps out of the reserved left and top edges')
+const portrait = picker.desktopPreview(900, 1600, [0, 0, 24, 32])
+assertDeepEqual([portrait.width, portrait.height], [876, 1568], 'a right or bottom bar reduces the available area')
+
 const sourceWidth = imagePickerQml.match(/sourceSize\.width: ([^\n]+)/)[1]
 const sourceHeight = imagePickerQml.match(/sourceSize\.height: ([^\n]+)/)[1]
 const decodeSize = new Function('root', 'Screen', `return [${sourceWidth}, ${sourceHeight}]`)
@@ -355,7 +361,7 @@ assert(!deletion.deleteConfirmOpen, 'Delete does not ask while the post-delete r
 const applyFn = imagePickerQml.match(/function applySelected\(\) \{[\s\S]*?\n  \}/)[0]
 function applyContext(awaiting, path = '/p/fjord.jpg') {
   const ctx = {
-    themeMode: true, opened: true, awaitingDeleteRefresh: awaiting,
+    themeMode: true, themeDeleteMode: false, widgetPicker: null, opened: true, awaitingDeleteRefresh: awaiting,
     deleteThemeProc: { running: false },
     currentPath() { return path },
     nameForPath: picker.nameForPath,
@@ -374,6 +380,14 @@ assert(application.applied === undefined && application.opened, 'Enter cannot ap
 application = applyContext(false)
 application.applySelected()
 assertDeepEqual(application.applied, ['omarchy-theme-set', 'fjord'], 'Enter applies the selected theme once no deletion is pending')
+application = applyContext(false, 'bottom-right')
+application.themeMode = false
+application.widgetPicker = { id: 'date', action: 'position' }
+application.applyProc = {}
+application.requestSerial = 3
+application.applySelected()
+assertDeepEqual(application.applyProc.command, ['omarchy-widgets', 'position', 'date', 'bottom-right'], 'Enter places only the selected widget')
+assert(application.opened && application.applyProc.running && application.applySerial === 3, 'the preview stays up until the new layout is in place')
 application = applyContext(false, 'more:')
 application.applySelected()
 assertDeepEqual([application.opened, application.applied, application.summoned],

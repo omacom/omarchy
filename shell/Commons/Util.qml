@@ -28,6 +28,13 @@ QtObject {
     return Array.isArray(value) ? value.filter(isPlainObject) : []
   }
 
+  // Keep hidden widgets in the layout so they can return with their
+  // typeface and placement. Resolve personal colors against the current theme.
+  function desktopWidgets(widgets, palette) {
+    return widgetList(widgets).filter(widget => !widget.hidden).map(widget =>
+      widget.color === "auto" ? Object.assign({}, widget, { color: [palette.foreground, palette.background] }) : widget)
+  }
+
   // Where something goes in an area by its { position, offset }: a corner, a side
   // or the center, the offset counted inward from the edges it hangs from.
   function placed(spec, width, height, area) {

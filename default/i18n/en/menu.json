@@ -378,6 +378,9 @@
   "appearance.branding.screensaver.default": {
     "label": "Restore Default"
   },
+  "appearance.widgets": {
+    "label": "Widgets"
+  },
   "appearance.desktop-icons": {
     "label": "Desktop Icons"
   },

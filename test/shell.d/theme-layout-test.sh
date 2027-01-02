@@ -151,3 +151,28 @@ echo '{"mine":{"lock":{"layout":"corner","blur":false}},"other":{"lock":{"layout
 env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-lock-screen layout theme >/dev/null 2>&1 || fail "the theme's lock screen comes back without a shell"
 [[ $(<"$state/theme-layout-edits.json") == '{"mine":{"lock":{"blur":false}},"other":{"lock":{"layout":"corner"}}}' ]] || fail "only the layout picked over this theme's lock screen is dropped" "$(<"$state/theme-layout-edits.json")"
 pass "only the layout picked over this theme's lock screen is dropped"
+
+# The menu must edit one entry in place, even in a hand-written layout.
+run_desktop_widgets() {
+  env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" PATH="$ROOT/bin:$PATH" omarchy-widgets "$@"
+}
+config="$HOME/.config/omarchy/shell.json"
+own='[{"id":"clock","size":123,"position":"left","font":"Stripes.ttf"},{"id":"picture","image":"art/moth.svg"},{"id":"extra"}]'
+printf '{"desktop":{"widgets":%s}}\n' "$own" >"$config"
+run_desktop_widgets set date 32
+run_desktop_widgets position date bottom-right
+run_desktop_widgets hide clock
+[[ $(run_desktop_widgets list) == $'date\npicture' ]] || fail "hiding the clock leaves the date and picture visible"
+run_desktop_widgets set clock
+if run_desktop_widgets set picture "$HOME/missing.png" 2>/dev/null; then fail "an unreadable picture is refused"; fi
+jq -e --argjson own "$own" '.desktop.widgets | .[:-1] == $own and .[-1].position == "bottom-right" and .[-1].size == 32' "$config" >/dev/null || fail "a widget keeps its settings and its neighbors"
+pass "desktop widgets are placed and hidden independently"
+
+omarchy-file-select() { return "$CHOOSER_STATUS"; }
+export -f omarchy-file-select
+before=$(<"$config")
+CHOOSER_STATUS=1 run_desktop_widgets choose picture || fail "cancelling the picture chooser is a clean exit"
+status=0
+CHOOSER_STATUS=2 run_desktop_widgets choose picture || status=$?
+(( status == 2 )) && [[ $(<"$config") == "$before" ]] || fail "only a chooser error fails, and neither changes the picture"
+pass "the picture picker distinguishes cancellation from a chooser failure"

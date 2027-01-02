@@ -43,6 +43,32 @@ Item {
   // behind it.
   property string themeRows: ""
   property bool themeMode: false
+  property var widgetPicker: null
+  readonly property bool previewingWidgets: opened && !!widgetPicker
+  property int widgetFrames: 0
+  readonly property bool showingWidgets: previewingWidgets && layoutSettled && panel.contentRevealed
+  readonly property var widgetPreviewScreen: widgetFrames >= 2 ? panel.screen : null
+  onShowingWidgetsChanged: if (!showingWidgets) widgetFrames = 0
+  // Match the desktop's cached image, including its version. Every card
+  // needs the same wallpaper, even when rapidly switching positions.
+  readonly property var widgetBackground: widgetPicker && previewHold.held ? shell?.firstPartyServiceFor("omarchy.background") : null
+  readonly property string widgetWallpaper: widgetBackground?.currentBackground ?? ""
+  readonly property var widgetStill: widgetBackground?.stillCacheEntry(panel.screen, widgetWallpaper, widgetBackground.nativeSizes[widgetWallpaper]?.signature)
+  readonly property var widgetLabels: ({
+    clock: Commons.I18n.t("desktopWidgets.clock"),
+    date: Commons.I18n.t("desktopWidgets.date"),
+    playing: Commons.I18n.t("desktopWidgets.playing"),
+    picture: Commons.I18n.t("desktopWidgets.picture"),
+    "top-left": Commons.I18n.t("imagePicker.topLeft"),
+    top: Commons.I18n.t("imagePicker.top"),
+    "top-right": Commons.I18n.t("imagePicker.topRight"),
+    left: Commons.I18n.t("imagePicker.left"),
+    center: Commons.I18n.t("imagePicker.center"),
+    right: Commons.I18n.t("imagePicker.right"),
+    "bottom-left": Commons.I18n.t("imagePicker.bottomLeft"),
+    bottom: Commons.I18n.t("imagePicker.bottom"),
+    "bottom-right": Commons.I18n.t("imagePicker.bottomRight")
+  })
   // A caller's generic picker over theme previews, opened with --theme-delete.
   property bool themeDeleteMode: false
   property bool themeOpenPending: false
@@ -67,10 +93,12 @@ Item {
   property color foreground: Commons.Color.imagePicker.text
   property color selectedBorder: Commons.Color.imagePicker.selectedBorder
   property color unselectedBorder: Commons.Color.imagePicker.unselectedBorder
-  property int expandedWidth: 768
-  property int expandedHeight: 475
+  readonly property var desktopPreview: widgetPicker?.action === "position" && panel.geometryReady
+    ? ImagePickerModel.desktopPreview(panel.width, panel.height, panel.targetMonitor?.lastIpcObject?.reserved) : null
+  property int expandedWidth: desktopPreview?.cardWidth ?? 768
+  property int expandedHeight: desktopPreview?.cardHeight ?? 475
   property int sliceWidth: 108
-  property int sliceHeight: 432
+  property int sliceHeight: Math.min(432, Math.round(expandedHeight * 0.91))
   property int sliceSpacing: -30
   property int skewOffset: 28
   property int bottomChromeHeight: showLabels ? (filterable ? 104 : 74) : (filterable ? 60 : 30)
@@ -161,6 +189,11 @@ Item {
     var path = currentPath()
     if (!path) return filterText ? Commons.I18n.t("common.noMatches") : ""
 
+    if (widgetPicker) {
+      var name = widgetLabels[widgetPicker.id]
+      if (widgetPicker.action === "position") return Commons.I18n.t("imagePicker.widgetPosition").arg(name).arg(widgetLabels[path])
+      return Commons.I18n.t("imagePicker.widgetSize").arg(name).arg(Commons.I18n.formatNumber(Number(path)))
+    }
     return ImagePickerModel.isMore(path) ? Commons.I18n.t("imagePicker.moreThemes") : labelForPath(path)
   }
 
@@ -265,6 +298,15 @@ Item {
       return
     }
 
+    if (widgetPicker) {
+      // Keep the preview up until the new layout is in place.
+      if (!path || applyProc.running) return
+      applySerial = requestSerial
+      applyProc.command = ["omarchy-widgets", widgetPicker.action, widgetPicker.id, path]
+      applyProc.running = true
+      return
+    }
+
     if (themeMode) {
       themeMode = false
       root.opened = false
@@ -350,7 +392,7 @@ Item {
     }
   }
 
-  function openSelector(nextImageDirs, nextImageRows, nextSelectedImage, nextSelectionFile, nextDoneFile, nextShowLabels, nextFilterable) {
+  function openSelector(nextImageDirs, nextImageRows, nextSelectedImage, nextSelectionFile, nextDoneFile, nextShowLabels, nextFilterable, nextWidgetPicker) {
     deleteConfirmOpen = false
     pendingDeleteTheme = ""
     deleteSelectionPath = ""
@@ -360,6 +402,7 @@ Item {
 
     requestSerial += 1
     themeMode = false
+    widgetPicker = nextWidgetPicker || null
     themeDeleteMode = false
     themeOpenPending = false
     backgroundMode = false
@@ -807,6 +850,12 @@ Item {
       openBackgrounds()
       return
     }
+    if (args.source === "widgets") {
+      var picker = args.picker
+      if (Array.isArray(picker?.choices) && picker.choices.length)
+        openSelector("", picker.choices.map(choice => choice.key).join("\n"), String(picker.selected), "", "", true, false, picker)
+      return
+    }
     var dirs = String(args.imageDirs || imageDirs)
     var rows = String(args.imageRows || "")
     var sel = String(args.selectedImage || selectedImage)
@@ -835,6 +884,7 @@ Item {
     if (opened || requestActive) return
 
     requestSerial += 1
+    widgetPicker = null
     imageRows = nextImageRows
     selectedImage = nextSelectedImage
     showLabels = nextShowLabels === true || nextShowLabels === "true"
@@ -871,6 +921,16 @@ Item {
     shown: root.opened
     shownKeyboardFocus: root.imagesLoaded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-image-selector"
+
+    // Wait for the preview before hiding the widgets behind it. The
+    // first swap can still be a transparent frame already in flight.
+    Connections {
+      target: root.showingWidgets && root.widgetFrames < 2 ? card.Window.window : null
+      function onFrameSwapped() {
+        root.widgetFrames++
+        card.Window.window.update()
+      }
+    }
 
     MouseArea {
       anchors.fill: parent
@@ -981,7 +1041,10 @@ Item {
               readonly property var imageData: root.imageArray[imageIndex]
               readonly property string filePath: imageData ? imageData.filePath : ""
               readonly property string fileName: imageData ? imageData.fileName : ""
-              readonly property string thumbnailPath: imageData ? imageData.thumbnailPath : ""
+              readonly property string thumbnailPath: {
+                if (!root.widgetPicker) return imageData ? imageData.thumbnailPath : ""
+                return Util.isVideoPath(root.widgetWallpaper) ? "" : root.widgetWallpaper
+              }
 
               // The themes in a group, side by side on its card.
               readonly property var strips: imageData && imageData.previews || []
@@ -1002,7 +1065,8 @@ Item {
               y: selected ? 0 : (root.expandedHeight - root.sliceHeight) / 2
               z: selected ? 100 : 50 - Math.min(Math.abs(relativeIndex), 40)
 
-              readonly property real skAbs: Math.abs(root.skewOffset)
+              // A slant would cut off widgets placed in the screen corners.
+              readonly property real skAbs: selected && root.desktopPreview ? 0 : Math.abs(root.skewOffset)
               readonly property real topLeft: root.skewOffset >= 0 ? skAbs : 0
               readonly property real topRight: root.skewOffset >= 0 ? width : width - skAbs
               readonly property real bottomRight: root.skewOffset >= 0 ? width - skAbs : width
@@ -1052,12 +1116,13 @@ Item {
                   // every preview visited in a large collection.
                   // Queue the selected preview first; neighbors must not delay
                   // the image the user opened the picker to see.
-                  source: previewHold.held && (item.selected || root.neighborImagesEnabled) && item.thumbnailPath ? Util.fileUrl(item.thumbnailPath) : ""
-                  sourceSize.width: Math.ceil(root.expandedWidth * Screen.devicePixelRatio)
-                  sourceSize.height: Math.ceil(root.expandedHeight * Screen.devicePixelRatio)
+                  source: previewHold.held && (item.selected || root.neighborImagesEnabled) && item.thumbnailPath
+                    ? Util.fileUrl(item.thumbnailPath) + (root.widgetStill?.version ? "?v=" + root.widgetStill.version : "") : ""
+                  sourceSize.width: root.widgetStill?.width ?? Math.ceil(root.expandedWidth * Screen.devicePixelRatio)
+                  sourceSize.height: root.widgetStill?.height ?? Math.ceil(root.expandedHeight * Screen.devicePixelRatio)
                   fillMode: Image.PreserveAspectCrop
                   asynchronous: true
-                  cache: false
+                  cache: !!root.widgetPicker
                   smooth: true
                   opacity: status === Image.Ready ? 1 : 0
                   onStatusChanged: if (item.selected && (status === Image.Ready || status === Image.Error)) root.neighborImagesEnabled = true
@@ -1129,6 +1194,19 @@ Item {
                   anchors.fill: parent
                   color: Util.alpha(root.dimColor, item.selected ? 0 : 0.42)
                 }
+
+                Loader {
+                  id: widgetPreview
+                  property alias card: item
+                  anchors.fill: parent
+                  active: !!root.widgetPicker
+                  sourceComponent: WidgetPreview {
+                    shell: root.shell
+                    widget: root.widgetPicker?.choices[widgetPreview.card.imageIndex]?.widget ?? null
+                    desktop: root.desktopPreview
+                    selected: widgetPreview.card.selected
+                  }
+                }
               }
 
               Rectangle {
@@ -1187,7 +1265,7 @@ Item {
           anchors.top: carousel.bottom
           anchors.topMargin: Style.space(16)
           anchors.horizontalCenter: carousel.horizontalCenter
-          width: root.expandedWidth
+          width: root.desktopPreview ? parent.width : root.expandedWidth
           text: root.currentLabel()
           color: root.foreground
           style: Text.Outline

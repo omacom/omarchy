@@ -1,0 +1,117 @@
+#!/bin/bash
+
+# omarchy:summary=Choose and place individual desktop widgets
+# omarchy:group=widgets
+# omarchy:subcommand=list — List visible desktop widgets
+# omarchy:subcommand=choose <clock|date|playing|picture> — Preview sizes or pick a picture
+# omarchy:subcommand=set <clock|date|playing|picture> [size|file] — Show a widget, optionally choosing its size or picture
+# omarchy:subcommand=position <widget> [place] — Preview positions or move a widget to a corner, side or the center
+# omarchy:subcommand=hide <widget> — Hide one widget, keeping its settings
+# omarchy:examples=omarchy widgets choose clock | omarchy widgets set date 32 | omarchy widgets position date bottom-right | omarchy widgets hide clock
+
+set -euo pipefail
+
+source omarchy-shell-config
+
+command=${1:-}
+id=${2:-}
+value=${3:-}
+
+if [[ $command == "list" ]]; then
+  (( $# == 1 )) || fail "list takes no arguments"
+  shown_config | jq -r '
+    [.desktop.widgets[]? | objects | select(.id | IN("clock", "date", "playing", "picture"))]
+    | unique_by(.id)[] | select(.hidden != true) | .id'
+  exit 0
+fi
+
+(( $# >= 2 && $# <= 3 )) || fail "usage: omarchy widgets <choose|set|position|hide> <widget> [value]"
+case "$id" in
+  clock) sizes='[64,96,144]' ;;
+  date) sizes='[24,36,48]' ;;
+  playing) sizes='[18,24,32]' ;;
+  picture) sizes='[]' ;;
+  *) fail "expected clock, date, playing or picture" ;;
+esac
+
+# Change the first entry of this kind in place. Extra pictures, a theme's
+# lettering and any widgets we don't know about stay as they are.
+layout='
+  def place($at):
+    if (.position // "center") == $at then .
+    else . + {position: $at, offset: [
+      (if $at | test("left$|right$") then 52 else 0 end),
+      (if $at | test("^top|^bottom") then 44 else 0 end)
+    ]} end;
+  def new_widget:
+    (map(.position? // "center")) as $used
+    | (["top-right","bottom-right","bottom-left","top-left","top","bottom","left","right","center"] - $used) as $free
+    | if $id == "picture" then {id: $id, size: 200}
+      elif $id == "playing" then {id: $id, size: $sizes[1], color: "auto", maxWidth: 560}
+      else {id: $id, size: $sizes[1], color: "auto"} end
+    | place($free[0] // "center");
+  .desktop |= object_or_empty
+  | .desktop.widgets |= array_or_empty
+  | .desktop.widgets as $widgets
+  | ($widgets | map(.id? // null) | index($id) // length) as $i
+  | ($widgets[$i] // ($widgets | new_widget)) as $widget
+'
+args=(--arg id "$id" --argjson sizes "$sizes")
+program="$NORMALIZE | $layout"
+
+if [[ $command == "choose" ]]; then
+  (( $# == 2 )) || fail "choose takes one widget"
+  if [[ $id == "picture" ]]; then
+    status=0
+    value=$(omarchy-file-select --extensions "png jpg jpeg webp svg") || status=$?
+    (( status < 2 )) || exit "$status"
+    (( status == 0 )) && [[ -n $value ]] || exit 0
+    command=set
+  fi
+fi
+
+# Use the same placement rules for the preview and the saved widget.
+if [[ $command == "choose" || ( $command == "position" && -z $value ) ]]; then
+  picker=$(shown_config | jq -ce "${args[@]}" --arg command "$command" "$program"' |
+    if $command == "choose" then
+      {action: "set", selected: ($widget.size // (if $id == "clock" then 96 else 24 end)),
+        choices: [$sizes + [$widget.size] | map(numbers) | unique[]
+          | {key: tostring, widget: ($widget + {size: .} | del(.hidden))}]}
+    elif $widgets[$i] == null or $widget.hidden then error("choose the widget first")
+    else
+      {action: "position", selected: ($widget.position // "center"),
+        choices: ["top-left","top","top-right","left","center","right","bottom-left","bottom","bottom-right"
+          | . as $at | {key: $at, widget: ($widget | place($at))}]}
+    end | {source: "widgets", picker: (. + {id: $id})}')
+  omarchy-shell shell summon omarchy.image-picker "$picker"
+else
+  case "$command" in
+    set)
+      if [[ $id == "picture" && -n $value ]]; then
+        [[ -f $value && -r $value && ${value,,} =~ \.(png|jpe?g|webp|svg)$ ]] || fail "expected a readable picture"
+        file=$(realpath -e -- "$value")
+        change='del(.hidden, .image) | .file = $file'
+        args+=(--arg file "$file")
+      elif [[ -n $value ]]; then
+        if [[ ! $value =~ ^[1-9][0-9]{0,2}$ ]] || (( value < 8 || value > 800 )); then
+          fail "expected a size between 8 and 800"
+        fi
+        change='del(.hidden) | .size = $size'
+        args+=(--argjson size "$value")
+      else
+        change='if $id == "picture" and (.file // .image) == null then error("choose a picture first") else del(.hidden) end'
+      fi
+      ;;
+    position)
+      [[ $value =~ ^((top|bottom)(-(left|right))?|left|center|right)$ ]] || fail "expected a corner, side or center"
+      change='if $widgets[$i] == null or .hidden then error("choose the widget first") else place($at) end'
+      args+=(--arg at "$value")
+      ;;
+    hide)
+      (( $# == 2 )) || fail "hide takes one widget"
+      change='if $widgets[$i] == null then error("widget is not on the desktop") else .hidden = true end'
+      ;;
+    *) fail "expected choose, set, position or hide" ;;
+  esac
+  commit "$program | .desktop.widgets[\$i] = (\$widget | $change)" "${args[@]}"
+fi

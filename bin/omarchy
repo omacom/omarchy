@@ -112,6 +112,7 @@ GROUP_DESCRIPTIONS[vm]="Virtual Omarchy VMs via Omamox"
 GROUP_DESCRIPTIONS[voice]="Talk to Omarchy and hear it talk back"
 GROUP_DESCRIPTIONS[weather]="Weather status"
 GROUP_DESCRIPTIONS[webapp]="Web app launchers"
+GROUP_DESCRIPTIONS[widgets]="Widgets on the desktop"
 GROUP_DESCRIPTIONS[windows]="Windows VM management"
 
 join_words() {

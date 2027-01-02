@@ -218,6 +218,18 @@ function scrubPosition(count, selectedPos, anchor, currX) {
   return Math.max(0, Math.min(count - 1, raw))
 }
 
+// The wallpaper covers the whole monitor. The desktop widget surface starts
+// inside the edges reserved for the bar and other panels. Scale both together.
+function desktopPreview(width, height, reserved) {
+  var scale = Math.min(0.7, 475 / height)
+  var [left, top, right, bottom] = reserved || [0, 0, 0, 0]
+  return {
+    cardWidth: Math.round(width * scale), cardHeight: Math.round(height * scale),
+    x: left * scale, y: top * scale, scale: scale,
+    width: width - left - right, height: height - top - bottom
+  }
+}
+
 // Preserve overlapping delegates as selection moves, including their decoded
 // images. Replacing the entire model on every keypress makes previews flicker.
 function syncWindow(model, items) {
@@ -258,6 +270,7 @@ if (typeof module !== "undefined") {
     visibleWindow: visibleWindow,
     createScrubAnchor: createScrubAnchor,
     scrubPosition: scrubPosition,
+    desktopPreview: desktopPreview,
     syncWindow: syncWindow
   }
 }

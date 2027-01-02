@@ -186,6 +186,8 @@ These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpa
 
 `widgets` in `[desktop]` stand on the wallpaper, under every window, on every screen. They can't be clicked.
 
+_Appearance > Widgets_ edits `desktop.widgets` like any other layout key. If the theme supplies that key, the edited list belongs to the theme. Otherwise the menu edits the user's list in `shell.json`. It changes the first entry of the chosen kind in place, leaving any additional entries alone. Hidden entries keep their settings. Lock screen widgets are independent.
+
 ```toml
 [desktop]
 widgets = [

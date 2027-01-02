@@ -597,6 +597,16 @@ assert(
   'app merge leaves the map it was handed untouched'
 )
 
+// A hide or a theme switch must replace the old action immediately,
+// even when no menu guard batch has completed in between.
+const withWidgets = (menuState, widgets) => menu.swapProviderRows(menuState.items, menuState.itemOrder, 'widgets', menu.desktopWidgetRows('widgets', widgets, {}))
+const showing = withWidgets({ items: {}, itemOrder: [] }, [{ id: 'clock' }, { id: 'date' }, { id: 'extra' }])
+const hiding = withWidgets(showing, [{ id: 'clock' }, { id: 'date', hidden: true }])
+assert(showing.items['widgets.date.hide'] && !hiding.items['widgets.date.hide'], 'hiding the date retires its Hide action')
+assertEqual(hiding.items['widgets.date.show'].action, 'omarchy-widgets set date', 'Show brings the saved date back')
+assertEqual(hiding.items['widgets.clock.position'].action, 'omarchy-widgets position clock', 'the clock can still be placed')
+assert(!showing.items['widgets.extra'] && !hiding.items['widgets.picture.position'], 'custom and absent widgets have no placement actions')
+
 const providerRowsFor = values => values.map(value => ({ id: `style.font.${value}`, kind: 'action', parent: 'style.font', label: value }))
 const firstProviderMerge = menu.swapProviderRows(nonAppItems, nonAppOrder, 'style.font', providerRowsFor(['mono', 'serif']))
 assert(

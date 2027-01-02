@@ -108,7 +108,7 @@ const ctx = { Qt: { color: (hex) => {
   const [a, r, g, b] = hex.slice(1).padStart(8, 'f').match(/../g).map((channel) => parseInt(channel, 16) / 255)
   return { a, r, g, b }
 } } }
-for (const name of ['clamp', 'luminance', 'standout'])
+for (const name of ['clamp', 'luminance', 'standout', 'desktopWidgets', 'widgetList', 'isPlainObject'])
   vm.runInNewContext(utilQml.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n  \\}`))[0], ctx)
 
 // Dark in the middle left, light elsewhere, and the outer columns cut off on a square screen.
@@ -120,5 +120,12 @@ assert.equal(pick(60), '#000000')
 assert.equal(pick(5, ['#000000']), '#000000')
 assert.equal(pick(5, ['#00ffffff', '#ffff00']), '#ffff00')
 assert.equal(ctx.standout(['#000000', '#ffffff'], null, { x: 5, y: 10, width: 30, height: 20 }, square), '#000000')
+
+const pieces = [{ id: 'date', color: 'auto' }, { id: 'clock', hidden: true }, { id: 'picture', image: 'art/mark.svg' }]
+const shown = ctx.desktopWidgets(pieces, { foreground: '#fff', background: '#000' })
+assert.equal(shown.length, 2)
+assert.deepEqual([...shown[0].color], ['#fff', '#000'])
+assert.equal(shown[1], pieces[2])
+assert.equal(pieces[0].color, 'auto', 'a palette change can recolor a personal widget')
 JS
-pass "a widget takes the color that stands out from the wallpaper behind it"
+pass "visible widgets take the color that stands out from the wallpaper"
