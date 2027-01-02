@@ -270,39 +270,334 @@ func vibeReadStrictJSON(path string) (any, error) {
 	return v, nil
 }
 
-func vibeApplyProjectionOp(op map[string]any, entries []map[string]any, envelope map[string]any) ([]map[string]any, map[string]any) {
+type vibeIDKind uint8
+
+const (
+	vibeIDUnindexed vibeIDKind = iota
+	vibeIDScalar
+	vibeIDNaN
+)
+
+func vibeClassifyID(v any) vibeIDKind {
+	switch x := v.(type) {
+	case nil, string, bool,
+		int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64, uintptr:
+		return vibeIDScalar
+	case float64:
+		if math.IsNaN(x) {
+			return vibeIDNaN
+		}
+		return vibeIDScalar
+	case float32:
+		if math.IsNaN(float64(x)) {
+			return vibeIDNaN
+		}
+		return vibeIDScalar
+	default:
+		return vibeIDUnindexed
+	}
+}
+
+func insertSortedInt(s []int, v int) []int {
+	n := len(s)
+	if n == 0 || s[n-1] < v {
+		return append(s, v)
+	}
+	pos := sort.SearchInts(s, v)
+	s = append(s, 0)
+	copy(s[pos+1:], s[pos:])
+	s[pos] = v
+	return s
+}
+
+type vibeScalarIndex[K comparable] struct {
+	first map[K]int
+	dups  map[K][]int
+}
+
+func (ix *vibeScalarIndex[K]) initCap(n int) {
+	ix.first = make(map[K]int, n)
+	ix.dups = nil
+}
+
+func (ix *vibeScalarIndex[K]) add(id K, idx int) {
+	if ix.first == nil {
+		ix.first = map[K]int{id: idx}
+		return
+	}
+	if _, exists := ix.first[id]; !exists {
+		ix.first[id] = idx
+		return
+	}
+	if ix.dups == nil {
+		ix.dups = map[K][]int{}
+	}
+	ix.dups[id] = append(ix.dups[id], idx)
+}
+
+func (ix *vibeScalarIndex[K]) insert(id K, idx int) {
+	if ix.first == nil {
+		ix.first = map[K]int{id: idx}
+		return
+	}
+	cur, exists := ix.first[id]
+	if !exists {
+		ix.first[id] = idx
+		return
+	}
+	if ix.dups == nil {
+		ix.dups = map[K][]int{}
+	}
+	if idx < cur {
+		ix.first[id] = idx
+		dups := ix.dups[id]
+		dups = append(dups, 0)
+		copy(dups[1:], dups)
+		dups[0] = cur
+		ix.dups[id] = dups
+	} else {
+		ix.dups[id] = insertSortedInt(ix.dups[id], idx)
+	}
+}
+
+func (ix *vibeScalarIndex[K]) popFirst(id K) (int, bool) {
+	idx, ok := ix.first[id]
+	if !ok {
+		return 0, false
+	}
+	if dups := ix.dups[id]; len(dups) > 0 {
+		ix.first[id] = dups[0]
+		if len(dups) == 1 {
+			delete(ix.dups, id)
+		} else {
+			ix.dups[id] = dups[1:]
+		}
+	} else {
+		delete(ix.first, id)
+	}
+	return idx, true
+}
+
+func (ix *vibeScalarIndex[K]) removeAll(id K, entries []map[string]any) bool {
+	first, ok := ix.first[id]
+	if !ok {
+		return false
+	}
+	entries[first] = nil
+	delete(ix.first, id)
+	if ix.dups != nil {
+		for _, idx := range ix.dups[id] {
+			entries[idx] = nil
+		}
+		delete(ix.dups, id)
+	}
+	return true
+}
+
+type vibeProjectionState struct {
+	entries   []map[string]any
+	envelope  map[string]any
+	indexed   bool
+	hasNil    bool
+	byStr     vibeScalarIndex[string]
+	byOther   vibeScalarIndex[any]
+	unindexed []int
+}
+
+func (s *vibeProjectionState) setEntries(entries []map[string]any) {
+	s.entries = entries
+	s.indexed = false
+	s.hasNil = false
+	s.byStr = vibeScalarIndex[string]{}
+	s.byOther = vibeScalarIndex[any]{}
+	s.unindexed = nil
+}
+
+func (s *vibeProjectionState) indexAppend(idx int, id any) {
+	if str, ok := id.(string); ok {
+		s.byStr.add(str, idx)
+		return
+	}
+	switch vibeClassifyID(id) {
+	case vibeIDScalar:
+		s.byOther.add(id, idx)
+	case vibeIDUnindexed:
+		s.unindexed = append(s.unindexed, idx)
+	}
+}
+
+func (s *vibeProjectionState) indexInsert(idx int, id any) {
+	if str, ok := id.(string); ok {
+		s.byStr.insert(str, idx)
+		return
+	}
+	switch vibeClassifyID(id) {
+	case vibeIDScalar:
+		s.byOther.insert(id, idx)
+	case vibeIDUnindexed:
+		s.unindexed = insertSortedInt(s.unindexed, idx)
+	}
+}
+
+func (s *vibeProjectionState) ensureIndex() {
+	if s.indexed {
+		return
+	}
+	s.byStr.initCap(len(s.entries))
+	s.byOther = vibeScalarIndex[any]{}
+	s.unindexed = nil
+	for i, cur := range s.entries {
+		s.indexAppend(i, cur["id"])
+	}
+	s.indexed = true
+}
+
+func (s *vibeProjectionState) applyOp(op map[string]any) {
 	switch Str(op["op"]) {
 	case "append_entry":
 		if e, ok := op["entry"].(map[string]any); ok {
-			entries = append(entries, e)
+			idx := len(s.entries)
+			s.entries = append(s.entries, e)
+			if s.indexed {
+				s.indexAppend(idx, e["id"])
+			}
 		}
 	case "replace_entry":
-		if e, ok := op["entry"].(map[string]any); ok {
-			id := op["id"]
-			for i, cur := range entries {
-				if reflect.DeepEqual(cur["id"], id) {
-					entries[i] = e
+		e, ok := op["entry"].(map[string]any)
+		if !ok {
+			return
+		}
+		s.ensureIndex()
+		id := op["id"]
+		if str, ok := id.(string); ok {
+			idx, found := s.byStr.first[str]
+			if !found {
+				return
+			}
+			s.entries[idx] = e
+			if newStr, ok := e["id"].(string); ok && newStr == str {
+				return
+			}
+			s.byStr.popFirst(str)
+			s.indexInsert(idx, e["id"])
+			return
+		}
+		switch vibeClassifyID(id) {
+		case vibeIDScalar:
+			idx, found := s.byOther.first[id]
+			if !found {
+				return
+			}
+			s.entries[idx] = e
+			newID := e["id"]
+			if vibeClassifyID(newID) == vibeIDScalar && newID == id {
+				return
+			}
+			s.byOther.popFirst(id)
+			s.indexInsert(idx, newID)
+		case vibeIDUnindexed:
+			for pos, idx := range s.unindexed {
+				if reflect.DeepEqual(s.entries[idx]["id"], id) {
+					s.entries[idx] = e
+					newID := e["id"]
+					if vibeClassifyID(newID) != vibeIDUnindexed {
+						s.unindexed = append(s.unindexed[:pos], s.unindexed[pos+1:]...)
+						s.indexInsert(idx, newID)
+					}
 					break
 				}
 			}
 		}
 	case "remove_entry":
+		s.ensureIndex()
 		id := op["id"]
-		out := entries[:0]
-		for _, cur := range entries {
-			if !reflect.DeepEqual(cur["id"], id) {
-				out = append(out, cur)
+		if str, ok := id.(string); ok {
+			if s.byStr.removeAll(str, s.entries) {
+				s.hasNil = true
 			}
+			return
 		}
-		entries = out
+		switch vibeClassifyID(id) {
+		case vibeIDScalar:
+			if s.byOther.removeAll(id, s.entries) {
+				s.hasNil = true
+			}
+		case vibeIDUnindexed:
+			out := s.unindexed[:0]
+			for _, idx := range s.unindexed {
+				if reflect.DeepEqual(s.entries[idx]["id"], id) {
+					s.entries[idx] = nil
+					s.hasNil = true
+				} else {
+					out = append(out, idx)
+				}
+			}
+			s.unindexed = out
+		}
 	case "set_history_entries":
-		entries = sliceOfMaps(op["entries"])
+		s.setEntries(sliceOfMaps(op["entries"]))
 	case "set_envelope":
 		if st, ok := op["state"].(map[string]any); ok {
-			envelope = st
+			s.envelope = st
 		}
 	}
-	return entries, envelope
+}
+
+func (s *vibeProjectionState) compactEntries() []map[string]any {
+	if !s.hasNil {
+		return s.entries
+	}
+	out := s.entries[:0]
+	for _, cur := range s.entries {
+		if cur != nil {
+			out = append(out, cur)
+		}
+	}
+	s.entries = out
+	s.hasNil = false
+	s.indexed = false
+	s.byStr = vibeScalarIndex[string]{}
+	s.byOther = vibeScalarIndex[any]{}
+	s.unindexed = nil
+	return s.entries
+}
+
+func vibeApplyProjectionOp(op map[string]any, entries []map[string]any, envelope map[string]any) ([]map[string]any, map[string]any) {
+	state := vibeProjectionState{entries: entries, envelope: envelope}
+	state.applyOp(op)
+	return state.compactEntries(), state.envelope
+}
+
+func vibeReplayJournal(data []byte, entries []map[string]any, envelope, metadata map[string]any) (map[string]any, []map[string]any, map[string]any) {
+	state := vibeProjectionState{entries: entries, envelope: envelope}
+	for _, raw := range bytes.SplitAfter(data, []byte("\n")) {
+		if len(raw) == 0 || raw[len(raw)-1] != '\n' {
+			break
+		}
+		var rec map[string]any
+		if json.Unmarshal(raw, &rec) != nil || rec == nil {
+			continue
+		}
+		payload := Obj(rec["payload"])
+		kind := Str(rec["type"])
+		if kind == "projection_advanced" {
+			if snap, ok := payload["snapshot"].(map[string]any); ok {
+				state.envelope = snap
+				state.setEntries(sliceOfMaps(Obj(snap["history"])["entries"]))
+			}
+		} else if kind == "projection_delta" || kind == "session_relocated" {
+			for _, op := range sliceOfMaps(payload["delta"]) {
+				state.applyOp(op)
+			}
+			if kind == "session_relocated" {
+				if md, ok := payload["metadata"].(map[string]any); ok {
+					metadata = md
+				}
+			}
+		}
+	}
+	return state.envelope, state.compactEntries(), metadata
 }
 
 func vibeUnifiedState(sessionDir string) (map[string]any, []map[string]any, map[string]any, error) {
@@ -368,32 +663,7 @@ func vibeUnifiedState(sessionDir string) (map[string]any, []map[string]any, map[
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			for _, raw := range bytes.SplitAfter(data, []byte("\n")) {
-				if len(raw) == 0 || raw[len(raw)-1] != '\n' {
-					break
-				}
-				var rec map[string]any
-				if json.Unmarshal(raw, &rec) != nil || rec == nil {
-					continue
-				}
-				payload := Obj(rec["payload"])
-				kind := Str(rec["type"])
-				if kind == "projection_advanced" {
-					if snap, ok := payload["snapshot"].(map[string]any); ok {
-						envelope = snap
-						entries = sliceOfMaps(Obj(envelope["history"])["entries"])
-					}
-				} else if kind == "projection_delta" || kind == "session_relocated" {
-					for _, op := range sliceOfMaps(payload["delta"]) {
-						entries, envelope = vibeApplyProjectionOp(op, entries, envelope)
-					}
-					if kind == "session_relocated" {
-						if md, ok := payload["metadata"].(map[string]any); ok {
-							metadata = md
-						}
-					}
-				}
-			}
+			envelope, entries, metadata = vibeReplayJournal(data, entries, envelope, metadata)
 		}
 	}
 	return envelope, entries, metadata, nil
