@@ -525,9 +525,46 @@ normalize_limine_config() {
   fi
 }
 
+# Print the boot artifacts — /boot/limine.conf and each UKI — whose embedded
+# kernel cmdline still lacks root=. Empty output means every artifact carries
+# it. The cmdline that actually boots is the one embedded in the UKIs, so the
+# saved config alone cannot confirm a machine is safe to reboot.
+boot_artifacts_missing_root() {
+  local uki
+
+  as_root grep -qE '(^|[[:space:]])root=' /boot/limine.conf || echo /boot/limine.conf
+
+  if command -v objcopy >/dev/null 2>&1; then
+    while read -r uki; do
+      [[ -n $uki ]] || continue
+      as_root objcopy -O binary --only-section=.cmdline "$uki" /dev/stdout 2>/dev/null |
+        tr -d '\0' | grep -E '(^|[[:space:]])root=' >/dev/null || echo "$uki"
+    done < <(as_root find /boot/EFI/Linux -maxdepth 1 -name 'omarchy_linux*.efi' 2>/dev/null)
+  fi
+}
+
+# Regenerate the boot entries and confirm root= reached them, setting
+# boot_cmdline_unsafe when it did not.
+rebuild_and_verify_boot_root() {
+  local missing=()
+
+  # Keep going on failure so the verification below still runs; the unsafe
+  # flag blocks the reboot at the end of the upgrade.
+  if ! as_root limine-mkinitcpio; then
+    warn "limine-mkinitcpio failed; the boot entries were not regenerated."
+    boot_cmdline_unsafe=1
+  fi
+
+  mapfile -t missing < <(boot_artifacts_missing_root)
+  if ((${#missing[@]})); then
+    warn "root= is still missing from ${missing[*]}. Do not reboot until the kernel cmdline is repaired, or the system will drop to an emergency shell."
+    boot_cmdline_unsafe=1
+  fi
+}
+
 preserve_kernel_cmdline_root() {
   local default_conf=/etc/default/limine
-  local cmdline param key root_source root_stack root_uuid subvol uki
+  local cmdline param key root_source root_stack root_uuid subvol
   local boot_params=()
   local missing=()
   local have_root=0 have_mount_mode=0 have_unlock=0
@@ -544,6 +581,15 @@ preserve_kernel_cmdline_root() {
   # layers ourselves.
   if as_root limine-entry-tool --get-cmdline default 2>/dev/null |
     grep -qE '(^|[[:space:]])root='; then
+    # The config already states root=. That alone is not enough to skip the
+    # rebuild: a previous attempt may have saved the config and then failed
+    # limine-mkinitcpio, and a retry must regenerate the boot entries instead
+    # of returning early on the saved config. Only skip when the artifacts
+    # actually embed root= too.
+    mapfile -t missing < <(boot_artifacts_missing_root)
+    if ((${#missing[@]})); then
+      rebuild_and_verify_boot_root
+    fi
     return 0
   fi
 
@@ -613,28 +659,7 @@ preserve_kernel_cmdline_root() {
 KERNEL_CMDLINE[default]+=" ${boot_params[*]}"
 EOF
 
-  # Keep going on failure so the verification below still runs; the unsafe
-  # flag blocks the reboot at the end of the upgrade.
-  if ! as_root limine-mkinitcpio; then
-    warn "limine-mkinitcpio failed; the boot entries were not regenerated."
-    boot_cmdline_unsafe=1
-  fi
-
-  as_root grep -qE '(^|[[:space:]])root=' /boot/limine.conf || missing+=(/boot/limine.conf)
-
-  # The cmdline that boots is the one embedded in the UKIs, so check those too.
-  if command -v objcopy >/dev/null 2>&1; then
-    while read -r uki; do
-      [[ -n $uki ]] || continue
-      as_root objcopy -O binary --only-section=.cmdline "$uki" /dev/stdout 2>/dev/null |
-        tr -d '\0' | grep -E '(^|[[:space:]])root=' >/dev/null || missing+=("$uki")
-    done < <(as_root find /boot/EFI/Linux -maxdepth 1 -name 'omarchy_linux*.efi' 2>/dev/null)
-  fi
-
-  if ((${#missing[@]})); then
-    warn "root= is still missing from ${missing[*]}. Do not reboot until the kernel cmdline is repaired, or the system will drop to an emergency shell."
-    boot_cmdline_unsafe=1
-  fi
+  rebuild_and_verify_boot_root
 }
 
 configure_snapper_policy() {
