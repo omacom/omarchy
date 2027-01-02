@@ -116,6 +116,10 @@ function isDuplicate(row, shown) {
 // A restored row has no live sender, and its original timeout has long run
 // out. It gets a short grace instead; critical still waits for you.
 var RESTORE_GRACE = 20000
+// Startup restore bounds: after a crash or power loss, put back only recent,
+// distinct cards and move the rest to history instead of flooding the desktop.
+var RESTORE_LIMIT = 10
+var RESTORE_MAX_AGE = 30 * 60
 
 // Every field a row can have, with its default. A ListModel fixes its roles
 // from the first row it sees and silently drops keys that row lacked, so every
@@ -175,6 +179,77 @@ function restored(entry) {
   row.duration = row.urgency === 2 || row.sticky ? 0 : RESTORE_GRACE
   row.restored = true
   return row
+}
+
+function duplicateSignature(entry) {
+  var parts = []
+  for (var i = 0; i < DUPLICATE_ROLES.length; i++) {
+    var role = DUPLICATE_ROLES[i]
+    parts.push(entry[role] !== undefined ? entry[role] : SHAPE[role])
+  }
+  return JSON.stringify(parts)
+}
+
+function entryTs(entry) {
+  return typeof entry.ts === "number" && isFinite(entry.ts) && entry.ts > 0 ? entry.ts : 0
+}
+
+// Bound startup restore: coalesce identical persisted rows (keeping the newest
+// copy by timestamp, breaking ties by later array index), move stale or
+// overflow rows to history, and return the recent subset to put back on
+// screen, both in their original order. When capping, critical rows take
+// priority over sticky rows, and both over normal/low rows (highest timestamp
+// first within each tier, since putLive updates timestamps in place).
+function planRestore(entries, now, limit, maxAge) {
+  if (!Array.isArray(entries) || !entries.length) return { restore: [], archived: [] }
+  var cap = typeof limit === "number" && isFinite(limit) && limit >= 0 ? Math.floor(limit) : RESTORE_LIMIT
+  var ageCap = typeof maxAge === "number" && isFinite(maxAge) && maxAge >= 0 ? maxAge : RESTORE_MAX_AGE
+  var clock = typeof now === "number" && isFinite(now) ? now : Date.now() / 1000
+
+  var valid = [], bestBySig = Object.create(null)
+  for (var i = 0; i < entries.length; i++) {
+    var entry = entries[i]
+    if (!entry || typeof entry !== "object") continue
+    var sig = duplicateSignature(entry)
+    var ts = entryTs(entry)
+    var best = bestBySig[sig]
+    if (!best || ts >= best.ts) bestBySig[sig] = { index: i, ts: ts }
+    valid.push({ index: i, entry: entry, sig: sig })
+  }
+
+  var archived = [], fresh = []
+  for (var j = 0; j < valid.length; j++) {
+    var rec = valid[j]
+    if (bestBySig[rec.sig].index !== rec.index) continue
+    var item = rec.entry
+    var itemTs = entryTs(item)
+    if (itemTs > 0 && clock - itemTs > ageCap) archived.push(item)
+    else fresh.push(item)
+  }
+
+  if (fresh.length <= cap) return { restore: fresh, archived: archived }
+
+  var ranked = []
+  for (var k = 0; k < fresh.length; k++) {
+    var cand = fresh[k]
+    var tier = cand.urgency === 2 ? 0 : cand.sticky ? 1 : 2
+    ranked.push({ index: k, tier: tier, ts: entryTs(cand) })
+  }
+  ranked.sort(function(a, b) {
+    if (a.tier !== b.tier) return a.tier - b.tier
+    if (a.ts !== b.ts) return b.ts - a.ts
+    return b.index - a.index
+  })
+
+  var keep = Object.create(null)
+  for (var r = 0; r < cap && r < ranked.length; r++) keep[ranked[r].index] = true
+
+  var restore = []
+  for (var m = 0; m < fresh.length; m++) {
+    if (keep[m]) restore.push(fresh[m])
+    else archived.push(fresh[m])
+  }
+  return { restore: restore, archived: archived }
 }
 
 // ------------------------------------------------------------ persistence
