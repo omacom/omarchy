@@ -433,6 +433,13 @@ rm -r "$fake/sys/class/power_supply/CMB0"
 make_laptop
 expect "a laptop that reports no battery fails" "fail: the laptop reports no battery" "$(outcome battery)"
 
+# A device-tree desktop can have neither a lid nor DMI.
+new_root
+output=$(OMARCHY_ACPI_LID_PATH=$fake/proc/acpi/button/lid OMARCHY_INPUT_CLASS_PATH=$fake/sys/class/input \
+  OMARCHY_DMI_CHASSIS_TYPE_PATH=$fake/missing "$ROOT/bin/omarchy-hw-laptop" 2>&1) &&
+  fail "a desktop without DMI is not a laptop"
+expect "a missing chassis type is silent" "" "$output"
+
 # Panel and touchpad, on a laptop.
 new_root
 expect "a desktop skips the built-in panel" "skip: not a laptop" "$(outcome panel)"
