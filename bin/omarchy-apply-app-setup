@@ -142,7 +142,13 @@ brave | brave-origin)
   ;;
 firefox) with_browser_policies setup_firefox_policies /usr/lib/firefox/distribution ;;
 zen) with_browser_policies setup_firefox_policies /opt/zen-browser-bin/distribution ;;
-1password) add_1password_extension ;;
+1password)
+  add_1password_extension
+  # The package's install hook never runs vendor after-install.sh, so polkit
+  # owners stay as the build host and the MCP helper never gets its setgid group.
+  # Already root here, so its privileged steps run directly.
+  OMARCHY_SUDO=env "$OMARCHY_PATH/bin/omarchy-1password-finish-install"
+  ;;
 nordvpn)
   systemctl enable --now nordvpnd
   add_caller_to_group nordvpn

@@ -81,6 +81,17 @@ for pkg in "${packages[@]}"; do
   fi
 done
 
+# The 1password package never runs its vendor after-install steps (#11830), so
+# finish them from the install path too. The helper elevates itself, and the
+# migration and the alpm hook retry whatever a missing password leaves.
+for pkg in "${packages[@]}"; do
+  [[ $pkg == 1password ]] || continue
+  if command -v omarchy-1password-finish-install >/dev/null 2>&1; then
+    omarchy-1password-finish-install ||
+      echo "omarchy-pkg-add: 1password finish step did not complete; omarchy update retries it" >&2
+  fi
+done
+
 if (( flushed_queue )); then
   : >"$OMARCHY_PKG_QUEUE_FILE" || exit 1
 fi
