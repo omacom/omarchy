@@ -407,6 +407,12 @@ def resolve_device(query: str) -> tuple[dict, bool]:
     raise RuntimeError(f"Bluetooth device '{query}' not found (run `omarchy bluetooth scan` first)")
 
 
+def connected_devices() -> list[dict]:
+    # A device can disconnect between "devices Connected" and its "info" reply.
+    devices = list_devices(include_unnamed=True, filters=["Connected"])
+    return [d for d in devices if d["connected"]]
+
+
 def read_status() -> dict:
     if bluetooth_service_stopped():
         return {
@@ -421,11 +427,7 @@ def read_status() -> dict:
     controllers = read_controllers()
     powered = any_powered(controllers)
     default_ctrl = next((c for c in controllers if c["default"]), controllers[0] if controllers else None)
-    connected = (
-        list_devices(include_unnamed=True, filters=["Connected"])
-        if powered
-        else []
-    )
+    connected = connected_devices() if powered else []
     return {
         "service": "running",
         "available": bool(controllers),
@@ -527,13 +529,11 @@ def cmd_list(args: list[str], as_json: bool) -> int:
         else:
             raise UsageError(f"unknown option '{tok}'")
     if connected_only:
-        devices = list_devices(include_unnamed=True, filters=["Connected"])
+        devices = connected_devices()
     elif paired_only:
         devices = list_devices(include_unnamed=True, filters=["Paired", "Trusted"])
     else:
         devices = list_devices(include_unnamed=include_unnamed)
-    if connected_only:
-        devices = [d for d in devices if d["connected"]]
     if paired_only:
         devices = [d for d in devices if d["paired"] or d["trusted"]]
     print_device_list(devices, as_json)

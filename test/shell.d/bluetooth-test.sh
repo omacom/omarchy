@@ -345,7 +345,10 @@ if cmd[:1] == ["devices"]:
     filt = cmd[1] if len(cmd) >= 2 else ""
     if not filt or (filt == "Connected" and read_s("airpods_connected", "yes") == "yes") or filt in ("Paired", "Trusted"):
         print("Device AA:BB:CC:DD:EE:01 AirPods Pro")
-    if read_s("mouse_present", "yes") == "yes":
+    # The mouse disconnects between "devices Connected" and "info".
+    if filt == "Connected" and os.environ.get("TEST_MOUSE_DISCONNECTED"):
+        print("Device AA:BB:CC:DD:EE:02 MX Master 3S")
+    elif read_s("mouse_present", "yes") == "yes":
         if not filt or (filt == "Connected" and read_s("mouse_connected", "no") == "yes") or filt in ("Paired", "Trusted"):
             print("Device AA:BB:CC:DD:EE:02 MX Master 3S")
     if (
@@ -502,7 +505,7 @@ bt_cli() {
     OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 "$ROOT/bin/omarchy-bluetooth" "$@"
 }
 
-out=$(bt_cli status --json)
+out=$(TEST_MOUSE_DISCONNECTED=1 bt_cli status --json)
 python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
