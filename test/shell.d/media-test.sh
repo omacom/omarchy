@@ -7,6 +7,11 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const media = requireFromRoot('shell/plugins/services/media/MediaModel.js')
 
+const stream = name => ({ ready: true, properties: { 'application.name': name } })
+assert(media.playerHasPlaybackStream({ identity: 'Радио' }, [stream('PipeWire ALSA [радио]')]), 'media matches a non-ASCII player name through the ALSA wrapper')
+assert(!media.playerHasPlaybackStream({ identity: 'Радио 1' }, [stream('Музыка 1')]), 'media distinguishes player names that share only a number')
+assert(media.playerHasPlaybackStream({ desktopEntry: 'my-player' }, [stream('My Player')]), 'media still ignores spaces and punctuation in desktop ids')
+
 const track = { trackTitle: 'Song', trackArtist: 'Artist', trackArtUrl: 'file:///cover.jpg', isPlaying: true }
 const skip = { message: media.osdMessage(track, ''), wasPlaying: true }
 assert(media.skipLanded(skip, { ...track, trackTitle: 'Next song' }), 'media shows the track a skip lands on')

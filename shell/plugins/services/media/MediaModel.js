@@ -90,7 +90,9 @@ function streamLabelKey(label) {
   key = key.replace(/^pipewire alsa \[/, "")
   key = key.replace(/\]$/, "")
   key = key.replace(/^alsa playback \[/, "")
-  key = key.replace(/[^a-z0-9]+/g, "")
+  // Dropping non-ASCII letters leaves some player names empty, or just a
+  // digit that also matches unrelated streams.
+  key = key.replace(/\s+|[^a-z0-9\u0080-\uffff]+/g, "")
   return key
 }
 
