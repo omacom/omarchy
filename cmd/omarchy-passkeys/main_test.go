@@ -349,6 +349,21 @@ func TestBrokerCLIAndNonTTYFlows(t *testing.T) {
 	}
 }
 
+func TestDefaultCLIEnvPresenceSocket(t *testing.T) {
+	t.Setenv("OMARCHY_PASSKEYS_PRESENCE_SOCKET", "")
+	t.Setenv("OMARCHY_PASSKEYS_RUN_DIR", "/tmp/other-run-dir")
+	env := defaultCLIEnv()
+	if env.presenceSocket != presenceclient.DefaultSocketPath {
+		t.Fatalf("defaultCLIEnv().presenceSocket = %q, want %q", env.presenceSocket, presenceclient.DefaultSocketPath)
+	}
+
+	custom := "/tmp/custom-presence/presence.sock"
+	t.Setenv("OMARCHY_PASSKEYS_PRESENCE_SOCKET", custom)
+	if got := defaultCLIEnv().presenceSocket; got != custom {
+		t.Fatalf("overridden presenceSocket = %q, want %q", got, custom)
+	}
+}
+
 func itoa(n int) string {
 	if n == 0 {
 		return "0"

@@ -82,10 +82,6 @@ Item {
   readonly property color cardAccent: Commons.Color.polkit.accent
   readonly property color insetFill: Qt.alpha(Commons.Color.polkit.text, 0.04)
 
-  Component.onCompleted: connectStatusIfPresent()
-
-  onVisibleChanged: {}
-
   function clearSensitiveFields() {
     currentPinField.text = ""
     newPinField.text = ""

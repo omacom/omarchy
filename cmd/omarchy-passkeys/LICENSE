@@ -1,9 +1,7 @@
 MIT License
 
-Copyright (c) 2026 Basecamp / Omarchy contributors
-
-Contains code adapted from Divanyx/omapasskey (MIT License):
-Copyright (c) 2026 Divanyx
+Copyright (c) David Heinemeier Hansson
+Copyright (c) 2026 Divanyx (adapted from github.com/Divanyx/omapasskey)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

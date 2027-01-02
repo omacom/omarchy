@@ -70,7 +70,7 @@ func defaultCLIEnv() *cliEnv {
 		stderr:         os.Stderr,
 		adminSocket:    filepath.Join(runDir, "admin.sock"),
 		statusSocket:   filepath.Join(runDir, "status.sock"),
-		presenceSocket: envOr("OMARCHY_PASSKEYS_PRESENCE_SOCKET", filepath.Join(runDir, "presence.sock")),
+		presenceSocket: envOr("OMARCHY_PASSKEYS_PRESENCE_SOCKET", presenceclient.DefaultSocketPath),
 		configPath:     envOr("OMARCHY_PASSKEYS_CONFIG", defaultConfigPath),
 		openFD: func(fd int) (*os.File, error) {
 			if fd < 0 {
