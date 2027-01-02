@@ -1,35 +1,35 @@
 # Benachrichtigungen & Hinweise
 
-Benachrichtigungen von Apps und von Omarchy selbst landen in der oberen rechten Ecke des fokussierten Bildschirms. Hinweise sind Benachrichtigungen, die du per Hotkey anforderst: Datum und Uhrzeit, Akkustatus und aktuelles Wetter.
+Benachrichtigungen von Apps und von Omarchy selbst landen in der oberen rechten Ecke des fokussierten Displays, es sei denn, dein Theme platziert sie woanders. Hinweise sind Benachrichtigungen, die du per Hotkey anforderst: das Datum und die Uhrzeit, den Akkustatus und das aktuelle Wetter.
 
 ## Benachrichtigungen
 
-Benachrichtigungen derselben App oder Website stapeln sich zu einem Stapel, damit ein geschwätziger Slack-Kanal deinen fehlgeschlagenen Build nicht vom Bildschirm schiebt. Fahre mit dem Mauszeiger über einen Stapel, um ihn aufzufächern; während du liest, rutscht nichts Neues unter deinen Zeiger. Klicke auf eine Karte, um zu der Stelle zu springen, von der sie stammt. Rechtsklicke, mittelklicke oder tippe auf das ✕, um sie zu schließen.
+Benachrichtigungen derselben App oder Website stapeln sich zu einem Stapel, sodass ein geschwätziger Slack-Kanal nicht deinen fehlgeschlagenen Build vom Bildschirm schiebt. Bewege die Maus über einen Stapel, um ihn aufzufächern; nichts Neues rutscht unter deinen Zeiger, während du liest. Klicke auf eine Karte, um dorthin zu springen, wo sie herkommt. Schließe sie per Rechtsklick, Mittelklick oder über das ✕.
 
-Karten bieten an, was sie mitbringen: _Code kopieren_ für Verifizierungscodes (aus dem [Zwischenablageverlauf](11-unified-clipboard-history.md) herausgehalten und nach einer Minute gelöscht) sowie alle Schaltflächen, die die App bereitstellt. Links im Text einer Benachrichtigung öffnen sich beim Anklicken.
+Karten bieten, was sie mitbringen: _Code kopieren_ für Bestätigungscodes (aus dem [Zwischenablageverlauf](11-unified-clipboard-history.md) herausgehalten und nach einer Minute gelöscht), plus alle Schaltflächen, die die App bereitstellt. Links im Text einer Benachrichtigung öffnen sich beim Anklicken.
 
 ### Hotkeys für Benachrichtigungen
 
 | Hotkey | Funktion |
 | --- | --- |
-| `Super + ,` | Die neueste Benachrichtigung schließen oder das öffnen, worauf sie zeigt, wenn sie das anbietet |
-| `Super + Alt + ,` | Nur die letzte schließen |
-| `Super + Shift + ,` | Alle schließen |
-| `Super + Shift + Alt + ,` | Den Verlauf öffnen |
-| `Super + Ctrl + ,` | Benachrichtigungen mit der Tastatur steuern |
-| `Super + Ctrl + Alt + ,` | Benachrichtigungen stummschalten oder die Stummschaltung wieder aufheben |
+| `Super + ,` | Schließe die neueste Benachrichtigung, oder öffne, worauf sie zeigt, wenn sie das anbietet |
+| `Super + Alt + ,` | Schließe nur die letzte |
+| `Super + Shift + ,` | Schließe sie alle |
+| `Super + Shift + Alt + ,` | Öffne den Verlauf |
+| `Super + Ctrl + ,` | Steuere Benachrichtigungen mit der Tastatur |
+| `Super + Ctrl + Alt + ,` | Schalte Benachrichtigungen stumm, oder hebe die Stummschaltung auf |
 
-Mit `Super + Ctrl + ,` kannst du Benachrichtigungen ohne Maus nutzen. Die neueste Benachrichtigung ist ausgewählt und ihre Schaltflächen sind nummeriert: Drücke eine Zahl, um eine zu verwenden, `Return`, um auf die Benachrichtigung zu klicken, `↑` und `↓`, um zwischen Benachrichtigungen zu wechseln, `Delete`, um eine zu schließen, und `Esc`, um die Tastatur wieder freizugeben. Nach ein paar Sekunden ohne Eingabe gibt sie sie auch von selbst wieder frei.
+`Super + Ctrl + ,` lässt dich Benachrichtigungen ohne Maus nutzen. Die neueste Benachrichtigung ist ausgewählt und ihre Schaltflächen sind nummeriert: Drücke eine Zahl, um eine zu nutzen, `Return`, um die Benachrichtigung anzuklicken, `↑` und `↓`, um zwischen Benachrichtigungen zu wechseln, `Delete`, um eine zu schließen, und `Esc`, um die Tastatur zurückzugeben. Nach ein paar Sekunden ohne Eingabe gibt sie auch von selbst wieder frei.
 
 ### Benachrichtigungen stummschalten
 
-`Super + Ctrl + Alt + ,` schaltet Benachrichtigungen stumm (nicht stören). Während die Stummschaltung aktiv ist, poppt nichts auf, und das durchgestrichene Glockensymbol sitzt in der oberen Leiste, um dich daran zu erinnern, warum es auf dem Desktop so ruhig geworden ist. Die Funktion befindet sich auch unter _Trigger > Toggle_ im Omarchy-Menü, zusammen mit den anderen [Umschaltern](16-toggles-idle-screensaver.md).
+`Super + Ctrl + Alt + ,` schaltet Benachrichtigungen stumm (nicht stören). Solange das aktiv ist, taucht nichts auf, und die durchgestrichene Glocke in der oberen Leiste erinnert dich daran, warum der Desktop so still geworden ist. Es steht auch unter _Trigger > Toggle_ im Omarchy-Menü, bei den anderen [Umschaltern](16-toggles-idle-screensaver.md).
 
-Drei Arten von Nachrichten kommen trotzdem durch: Omarchys eigene Bestätigungen für etwas, das du gerade getan hast („Design geändert“, „Screenshot gespeichert“), kritische Warnungen, die von der Befehlszeile gesendet wurden, und Verifizierungscodes. Chat-Apps, die alles als kritisch markieren, um sich dir aufzudrängen, fallen nicht darunter.
+Drei Arten von Nachrichten kommen trotzdem durch: Omarchys eigene Bestätigungen für etwas, das du gerade getan hast ("Theme changed", "Screenshot saved"), kritische Warnungen, die von der Kommandozeile gesendet werden, und Bestätigungscodes. Chat-Apps, die alles als kritisch markieren, um sich vor dich zu drängen, zählen nicht dazu.
 
-Benachrichtigungen werden auf dieselbe Weise zurückgehalten, während sich ein Fenster auf diesem Bildschirm im Vollbildmodus befindet, damit ein Spiel oder ein Video nicht unterbrochen wird.
+Benachrichtigungen werden auf die gleiche Weise zurückgehalten, solange ein Fenster auf diesem Display im Vollbild ist, sodass ein Spiel oder ein Video nicht unterbrochen wird.
 
-Trotzdem geht nichts verloren. Hole die letzten paar mit `Super + Shift + Alt + ,` wieder auf den Bildschirm, ob sie zurückgehalten wurden oder nicht. Der Verlauf wird einen Tag lang aufbewahrt.
+Verloren geht aber nichts. Hole die letzten paar zurück auf den Bildschirm, ob zurückgehalten oder nicht, mit `Super + Shift + Alt + ,`. Der Verlauf wird einen Tag lang aufbewahrt.
 
 ## Hinweise per Hotkey
 
@@ -37,20 +37,20 @@ Trotzdem geht nichts verloren. Hole die letzten paar mit `Super + Shift + Alt + 
 
 `Super + Ctrl + Alt + T`
 
-![Ein Hinweis mit Tag, Uhrzeit, Datum und Wochennummer](images/notice-datetime.webp)
+![Ein Hinweis, der den Tag, die Uhrzeit, das Datum und die Wochennummer zeigt](images/notice-datetime.webp)
 
 ### Wetter
 
 `Super + Ctrl + Alt + W`
 
-![Ein Wetterhinweis mit der aktuellen Temperatur, Wind, Luftfeuchtigkeit und einer Vorhersage für drei Tage](images/notice-weather.webp)
+![Ein Wetterhinweis mit der aktuellen Temperatur, Wind, Luftfeuchtigkeit und einer Drei-Tage-Vorhersage](images/notice-weather.webp)
 
-Der Standort wird anhand deiner IP-Adresse erkannt, was normalerweise genau genug ist, aber nicht immer. Du kannst ihn mit `omarchy weather location --set Malibu` festlegen oder es mit Koordinaten ganz genau machen: `omarchy weather location --set Malibu 34.0259,-118.7798`. Führe `omarchy weather location` allein aus, um zu sehen, wo das System dich vermutet, und `--clear`, um zur automatischen Erkennung zurückzukehren.
+Der Standort wird anhand deiner IP-Adresse ermittelt, was meist nah genug dran ist, aber nicht immer. Du kannst ihn mit `omarchy weather location --set Malibu` festlegen, oder es genau machen, indem du Koordinaten hinzufügst: `omarchy weather location --set Malibu 34.0259,-118.7798`. Führe `omarchy weather location` für sich aus, um zu sehen, wo es dich vermutet, und `--clear`, um zur automatischen Erkennung zurückzukehren.
 
-Die Einheiten (°C oder °F) richten sich nach dem Land des festgelegten Ortes, wenn eines gespeichert ist, und die Auswahl eines Suchvorschlags speichert dessen Land für dich. Über das Terminal übergibst du einen zweibuchstabigen Ländercode: `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` sorgt dafür, dass Melbourne in °C bleibt, auch wenn deine Systemsprache US English ist. Ohne ein gespeichertes Land richten sich die Einheiten nach dem Land, das der Wetterdienst meldet, und danach nach der Sprache und den Formaten deines Systems.
+Die Einheiten (°C oder °F) richten sich nach dem Land des festgelegten Orts, wenn eines gespeichert ist, und die Auswahl eines Suchvorschlags speichert dessen Land für dich. Über das Terminal übergibst du einen zweibuchstabigen Ländercode: `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` lässt Melbourne in °C, selbst wenn deine Systemsprache US-Englisch ist. Ohne gespeichertes Land richten sich die Einheiten nach dem Land, das der Wetterdienst meldet, und dann nach der Sprache und den Formaten deines Systems.
 
 ### Akku
 
 `Super + Ctrl + Alt + B`
 
-![Ein Hinweis mit Akkuprozentsatz, Zeit bis zur vollständigen Ladung und Leistungsaufnahme](images/notice-battery.webp)
+![Ein Hinweis, der den Akkustand in Prozent, die Zeit bis zur vollständigen Ladung und die Leistungsaufnahme zeigt](images/notice-battery.webp)

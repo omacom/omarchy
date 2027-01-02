@@ -85,23 +85,6 @@ LOGO_HEIGHT=$(wc -l <"$LOGO_PATH" 2>/dev/null || echo 0)
 (( LOGO_HEIGHT > 0 )) || LOGO_HEIGHT=1
 LOGO_COLOR=2
 
-# The screens setup opens and ends on, the greeter and the agreement, carry
-# the brand: an OEM's logo where it left one, in its colour where it named one
-# (the palette's bright red, which setup draws nothing else in), else Omarchy's.
-brand_logo() {
-  BRAND_LOGO_PATH=$1
-  BRAND_LOGO_WIDTH=$(awk '{ if (length > max) max = length } END { print max+0 }' "$1" 2>/dev/null || echo 0)
-  BRAND_LOGO_HEIGHT=$(wc -l <"$1" 2>/dev/null || echo 0)
-  (( BRAND_LOGO_HEIGHT > 0 )) || BRAND_LOGO_HEIGHT=1
-}
-brand_logo "${OMARCHY_OEM_LOGO:-$LOGO_PATH}"
-BRAND_LOGO_COLOR=2
-BRAND_SHIMMER=(2 10 6 10)
-if [[ -n $OMARCHY_OEM_COLOR ]]; then
-  BRAND_LOGO_COLOR=9
-  BRAND_SHIMMER=(9 9 15 9)
-fi
-
 # The language setup is in: what an attempt picked, for the retry that follows a
 # failed one, and the preset the installed system reads its language from.
 LANGUAGE_FILE=/run/omarchy-provision-owner.language
@@ -117,22 +100,6 @@ fit_console_font() {
   omarchy_console_font "$tty" || OMARCHY_FORM_CONSOLE_LANGUAGES=en
 }
 
-# An OEM's logo may be drawn in braille dots, which the console font has none
-# of: for as long as a branded screen is up the font draws the ones this logo
-# uses, in place of characters that neither the logo nor that screen's text
-# does. fit_console_font puts the form's font back. A console that cannot be
-# given them shows Omarchy's logo instead.
-brand_console_font() {
-  local tty
-  # U+2800 to U+28FF, by their bytes: a range of the characters needs a locale that collates them.
-  [[ $BRAND_LOGO_PATH != "$LOGO_PATH" ]] && LC_ALL=C grep -q $'\xe2[\xa0-\xa3]' "$BRAND_LOGO_PATH" || return 0
-  tty=$(tty 2>/dev/null) || tty=""
-  [[ $tty == /dev/tty[0-9]* ]] || return 0
-
-  omarchy_console_font "$tty" "$BRAND_LOGO_PATH" "${OMARCHY_OEM_DIR:-/etc/omarchy/oem}/oem.json" ${OMARCHY_OEM_EULA:+"$OMARCHY_OEM_EULA"} \
-    "$OMARCHY_PATH/default/i18n/en/cli.json" "$OMARCHY_PATH/default/i18n/${OMARCHY_FORM_LANGUAGE:-en}/cli.json" || brand_logo "$LOGO_PATH"
-}
-
 # Same Tokyo Night VT palette the ISO configurator sets, so the first-boot
 # form looks like a continuation of the install.
 set_tokyo_night_colors() {
@@ -143,7 +110,6 @@ set_tokyo_night_colors() {
   echo -en "\e]P9f7768e"; echo -en "\e]PA9ece6a"; echo -en "\e]PBe0af68"
   echo -en "\e]PC7aa2f7"; echo -en "\e]PDbb9af7"; echo -en "\e]PE7dcfff"
   echo -en "\e]PFc0caf5"
-  [[ -z $OMARCHY_OEM_COLOR ]] || echo -en "\e]P9${OMARCHY_OEM_COLOR#\#}"
   echo -en "\033[0m"
   clear
 }
@@ -178,8 +144,7 @@ measure_terminal() {
 clear_logo() {
   measure_terminal
   printf "\033[H\033[2J"
-  # An OEM's logo is art, which may open with dashes.
-  gum style --foreground "$LOGO_COLOR" --padding "1 0 0 $PADDING_LEFT" -- "$(<"$LOGO_PATH")"
+  gum style --foreground "$LOGO_COLOR" --padding "1 0 0 $PADDING_LEFT" "$(<"$LOGO_PATH")"
 }
 
 step() {
@@ -220,7 +185,7 @@ DIM="${CSI}2m"
 HIDE_CURSOR="${CSI}?25l"
 SHOW_CURSOR="${CSI}?25h"
 CLEAR="${CSI}2J${CSI}H"
-BRAND_LOGO_SGR="${CSI}$((BRAND_LOGO_COLOR < 8 ? 30 + BRAND_LOGO_COLOR : 82 + BRAND_LOGO_COLOR))m"
+LOGO_SGR="${CSI}$((30 + LOGO_COLOR))m"
 
 STATE_FILE=/run/omarchy-provision-owner.state
 FINALIZE_WARNING_FLAG=/run/omarchy-provision-owner.finalize-warning
@@ -442,7 +407,7 @@ greeter_screen() {
     rows=$(stty size 2>/dev/null </dev/tty | awk '{print $1}') || rows=""
     [[ $rows =~ ^[0-9]+$ ]] || rows=${LINES:-24}
 
-    tagline=${OMARCHY_OEM_TAGLINE:-"Beautiful, Fun & Agentic Linux by DHH"}
+    tagline="Beautiful, Fun & Agentic Linux by DHH"
     hint="Press Return to Start Setup"
 
     printf '%s%s' "$HIDE_CURSOR" "$CLEAR"
@@ -450,7 +415,7 @@ greeter_screen() {
     # Console still too narrow for the logo (a transient small mode): skip the
     # logo and animation rather than wrap them into mush — just center the
     # words. The redraw loop repaints the full splash once the VT widens.
-    if (( cols <= BRAND_LOGO_WIDTH )); then
+    if (( cols <= LOGO_WIDTH )); then
       local mid=$(( rows / 2 ))
       tpad=$(( (cols - ${#tagline}) / 2 )); (( tpad < 0 )) && tpad=0
       hpad=$(( (cols - ${#hint}) / 2 )); (( hpad < 0 )) && hpad=0
@@ -460,20 +425,20 @@ greeter_screen() {
     fi
 
     # logo + blank + tagline + blank + hint
-    content_h=$(( BRAND_LOGO_HEIGHT + 4 ))
+    content_h=$(( LOGO_HEIGHT + 4 ))
     top=$(( (rows - content_h) / 2 )); (( top < 0 )) && top=0
     logo_row=$(( top + 1 ))
-    tagline_row=$(( top + BRAND_LOGO_HEIGHT + 2 ))
-    hint_row=$(( top + BRAND_LOGO_HEIGHT + 4 ))
+    tagline_row=$(( top + LOGO_HEIGHT + 2 ))
+    hint_row=$(( top + LOGO_HEIGHT + 4 ))
 
     # Draw each logo row at an explicit column so nothing can wrap it even if a
     # measurement is off by one; left_padding centers it for the current width.
-    pad="$(left_padding "$BRAND_LOGO_WIDTH")" || pad=""
+    pad="$(left_padding "$LOGO_WIDTH")" || pad=""
     i=0
     while IFS= read -r line; do
-      printf '%s%d;1H%s%b%s%b' "$CSI" "$((logo_row + i))" "$pad" "$BRAND_LOGO_SGR" "$line" "$RESET"
+      printf '%s%d;1H%s%b%s%b' "$CSI" "$((logo_row + i))" "$pad" "$LOGO_SGR" "$line" "$RESET"
       i=$((i + 1))
-    done <"$BRAND_LOGO_PATH"
+    done <"$LOGO_PATH"
 
     tpad=$(( (cols - ${#tagline}) / 2 )); (( tpad < 0 )) && tpad=0
     printf '%s%d;%dH%s' "$CSI" "$tagline_row" "$((tpad + 1))" "$tagline"
@@ -501,31 +466,29 @@ greeter_screen() {
     #
     # kmscon draws 256-colour codes as xterm's own colours, not the palette's,
     # and draws 24-bit ones as given: there the stops are the palette's colours.
-    local stops=("${BRAND_SHIMMER[@]}" "$BRAND_LOGO_COLOR") indexed=(--xterm-colors) i
+    local stops=(2 10 6 10 "$LOGO_COLOR") indexed=(--xterm-colors) i
     if [[ ${OMARCHY_KMSCON:-} == 1 ]]; then
       indexed=()
       for i in "${!stops[@]}"; do
         case ${stops[i]} in
           6) stops[i]=7dcfff ;;
-          9) stops[i]=${OMARCHY_OEM_COLOR#\#} ;;
-          15) stops[i]=c0caf5 ;;
           *) stops[i]=9ece6a ;;
         esac
       done
     fi
-    printf '%s%d;1H\0337' "$CSI" "$((logo_row + BRAND_LOGO_HEIGHT))"
+    printf '%s%d;1H\0337' "$CSI" "$((logo_row + LOGO_HEIGHT))"
     # Run ttfx directly (not inside a `while` subshell) so $anim is ttfx's own
     # PID: killing a wrapping subshell would orphan ttfx, which then keeps
     # painting the logo over the keyboard step. --cycles is high enough that it
     # never ends on its own before Return.
-    ttfx -i "$BRAND_LOGO_PATH" \
+    ttfx -i "$LOGO_PATH" \
       --canvas-width "$((cols > 2 ? cols - 2 : cols))" \
       --anchor-text c \
       --frame-rate 60 \
       --reuse-canvas \
       "${indexed[@]}" \
       colorshift \
-      --gradient-stops "${stops[@]:0:${#BRAND_SHIMMER[@]}}" \
+      --gradient-stops "${stops[@]:0:4}" \
       --gradient-frames 3 \
       --cycles 1000 \
       --final-gradient-stops "${stops[-1]}" \
@@ -546,7 +509,6 @@ greeter_screen() {
   # Let the console settle before the first paint, then size the font to it.
   wait_console_stable 100 15 || true
   fit_console_font
-  brand_console_font
   wait_console_stable 30 5 || true
 
   trap 'resized=1' WINCH
@@ -568,7 +530,6 @@ greeter_screen() {
       fit_console_font
       confirm_reboot && exec systemctl reboot
       trap 'interrupted=1' INT
-      brand_console_font
       resized=0
       _greeter_draw
       drawn_sig=$(console_signature 2>/dev/null) || drawn_sig=""
@@ -581,12 +542,8 @@ greeter_screen() {
     if (( resized )) || [[ -n $cur_sig && $cur_sig != "$drawn_sig" ]]; then
       _greeter_kill_anim
       stty sane </dev/tty 2>/dev/null || true
-      # Cleared before the font changes under it: what is on screen is drawn
-      # from whichever font is set, and the brand's dots are in only one.
-      printf '%s' "$CLEAR"
       wait_console_stable 50 5 || true
       fit_console_font
-      brand_console_font
       wait_console_stable 30 5 || true
       _greeter_draw
       drawn_sig=$(console_signature 2>/dev/null) || drawn_sig=""
@@ -717,11 +674,6 @@ eula_form() {
   local status
   [[ -n $OMARCHY_OEM_EULA ]] || return 0
 
-  # Setup ends as it opened, under the brand.
-  printf '\033[H\033[2J'
-  brand_console_font
-  local LOGO_PATH=$BRAND_LOGO_PATH LOGO_HEIGHT=$BRAND_LOGO_HEIGHT LOGO_COLOR=$BRAND_LOGO_COLOR
-
   # The agreement reads its own keys, so there Ctrl+C is a signal, and one
   # that lands while the screen after it is drawn must not end setup.
   trap : INT
@@ -739,8 +691,6 @@ eula_form() {
     fi
   done
   trap - INT
-  printf '\033[H\033[2J'
-  fit_console_font
   return "$status"
 }
 
@@ -1638,7 +1588,7 @@ main() {
       # In the background its input is not the console, so it is told which.
       show_finished_icon "$(tty)" &
       painter=$!
-      omarchy_kmscon "$KMSCON_STATE/kmscon.log" "$keymap" "$language" "$OMARCHY_OEM_COLOR" "$0"
+      omarchy_kmscon "$KMSCON_STATE/kmscon.log" "$keymap" "$language" "" "$0"
       touch "$FINISHED_ICON_GO"
       wait "$painter" || true
     done

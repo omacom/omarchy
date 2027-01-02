@@ -1,7 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Type text into the phone's focused field
-# omarchy:args=<text|-> [--no-changes] [--device serial] [--json]
-# omarchy:examples=omarchy phone type 'see you at 8'
-
-PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone type "$@"
