@@ -39,6 +39,15 @@ grep -Fq 'Not a shipped user config: hypr/missing.lua' "$tmpdir/err" ||
 
 pass "refresh-config validates against OMARCHY_PATH/config"
 
+# A partial install has the toggle defaults but is missing the first config.
+mkdir -p "$omarchy_path/default/hypr/toggles"
+touch "$omarchy_path/default/hypr/toggles/flags.lua"
+if HOME="$tmpdir/hypr-home" OMARCHY_PATH="$omarchy_path" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-refresh-hyprland" >"$tmpdir/out" 2>&1; then
+  fail "refresh-hyprland reports a missing shipped config"
+fi
+[[ ! -e $tmpdir/hypr-home/.config/hypr/bindings.lua ]] || fail "refresh-hyprland stops before replacing later configs"
+pass "refresh-hyprland stops on a failed config refresh"
+
 # Both sides of a traversal have to exist for the escape to be live: without a
 # mirrored source the pre-existing "Not a shipped user config" check rejects it
 # anyway, and the test passes with the guard deleted.
