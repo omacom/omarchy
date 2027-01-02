@@ -1761,6 +1761,10 @@ Item {
     // Put the last few back on screen.
     function showHistory(): string { service.replayHistory(); return "ok" }
 
+    function isLive(notificationId: string): string {
+      return service.keyForOriginal(Number(notificationId)) ? "yes" : "no"
+    }
+
     // Two installs can have the same title while one waits for the other.
     function dismissId(notificationId: int): string {
       var key = service.keyForOriginal(notificationId)
