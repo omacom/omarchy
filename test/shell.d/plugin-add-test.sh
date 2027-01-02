@@ -106,7 +106,8 @@ output=$(add_placed --yes) || fail "plugin add without a placement" "$output"
 [[ ! -e $enable_log ]] || fail "plugin add --yes without a placement leaves the plugin disabled"
 pass "plugin add --yes without a placement still lands disabled"
 
-for bad in "--section nowhere" "--index first" "--before a --after b" "--section"; do
+for bad in "--section nowhere" "--index first" "--before a --after b" "--section" \
+  "--section left --section right" "--before --enable" "--after -y"; do
   # shellcheck disable=SC2086 # each case is a list of arguments
   output=$(add_placed $bad --yes) &&
     fail "plugin add refuses a bad placement: $bad" "$output"

@@ -34,6 +34,13 @@ grep -Fqx 'shell enablePlugin omarchy.clock {"before":"omarchy.weather"}' "$call
   fail "plugin enable did not preserve relative placement"
 pass "plugin enable forwards relative placement"
 
+for option in --before --after; do
+  if run_enable omarchy.clock "$option" --section >/dev/null 2>&1; then
+    fail "plugin enable accepts an option as the widget id after $option"
+  fi
+done
+pass "plugin enable refuses an option in place of a widget id"
+
 run_enable omarchy.dropbox >/dev/null
 grep -Fqx 'shell enablePlugin omarchy.dropbox {}' "$calls" ||
   fail "plugin enable did not use manifest-default placement"
