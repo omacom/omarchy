@@ -77,7 +77,7 @@ const [, , root, themes, candidates] = process.argv;
   const document = {
     getElementById(id) {
       return nodes[id] ??= {
-        style: {}, classList: { add() {}, toggle() {} },
+        style: {}, classList: { add() {}, toggle() {} }, querySelector() {},
         addEventListener(event, handler) { this[event] = handler; },
       };
     },
@@ -85,15 +85,21 @@ const [, , root, themes, candidates] = process.argv;
   const requests = [];
   const page = new Function('BOOT', 'studio', 'document', 'window', 'matchMedia', 'setInterval', 'setTimeout', 'fetch',
     fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf8') + `
-    return { adoptNewChat, chatOf, open(key) { activeItem = key; }, loadModelsForAgent, sendPrompt };`);
+    return { adoptNewChat, chatOf, open(key) { activeItem = key; renderChat(); }, loadModelsForAgent, sendPrompt };`);
   const deck = page({ token: 'test', agents: [{ id: 'a' }, { id: 'b' }] },
-    { kind: 'theme', update() {}, emptyChat: () => '' }, document, { addEventListener() {} },
+    { kind: 'theme', showing: () => true, update() {}, emptyChat: () => '' }, document, { addEventListener() {} },
     () => ({}), () => {}, () => {}, (url, opts) => new Promise((resolve, reject) => {
       requests.push({ body: JSON.parse(opts.body || 'null'), reject,
         reply(data) { resolve({ ok: true, json: async () => data }); } });
     }));
 
+  const input = nodes['prompt-input'];
   deck.open('tea');
+  input.value = 'Keep the dark background';
+  deck.open('__new__');
+  assert.equal(input.value, '');
+  deck.open('tea');
+  assert.equal(input.value, 'Keep the dark background');
   deck.chatOf('tea').messages.push({ role: 'user', text: 'tea' });
   deck.chatOf('tea').queue.push({ text: 'pending' });
   deck.chatOf('sky').messages.push({ role: 'user', text: 'sky' });
@@ -109,6 +115,7 @@ const [, , root, themes, candidates] = process.argv;
   assert.equal(deck.chatOf('tea').messages[0].text, 'tea');
   assert.equal(deck.chatOf('tea').queue[0].text, 'pending');
   assert.match(nodes['toast-text'].textContent, /offline/);
+  assert.equal(input.value, 'next prompt');
 
   const retry = reset();
   deck.open('sky');
@@ -117,6 +124,17 @@ const [, , root, themes, candidates] = process.argv;
   assert.equal(deck.chatOf('tea').messages.length, 0);
   assert.equal(deck.chatOf('tea').queue.length, 0);
   assert.equal(deck.chatOf('sky').messages[0].text, 'sky');
+
+  deck.open('tea');
+  assert.equal(input.value, '');
+
+  const slow = reset();
+  input.value = 'typed while resetting';
+  deck.open('sky');
+  requests.shift().reply({ ok: true });
+  await slow;
+  deck.open('tea');
+  assert.equal(input.value, 'typed while resetting');
 
   deck.open('__new__');
   const pending = reset();
@@ -141,7 +159,6 @@ const [, , root, themes, candidates] = process.argv;
 
   nodes['agent-select'].change({ target: { value: 'b' } });
   const loading = requests.shift();
-  const input = nodes['prompt-input'];
   input.value = 'draft';
   nodes['send-btn'].click();
   nodes['toast-text'].textContent = '';
