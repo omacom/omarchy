@@ -69,6 +69,8 @@ local function cleanup()
     local monitor = monitor_named(workspace.monitor)
     if workspace.persistent or windows_on(workspace.id) > 0 or (monitor and monitor.active == workspace.id) then
       kept[#kept + 1] = workspace
+    else
+      workspace.gone = true
     end
   end
   world.workspaces = kept
@@ -100,6 +102,7 @@ end
 function workspace_object(workspace)
   if not workspace then return nil end
   return setmetatable({}, { __name = "HLWorkspace", __index = function(_, key)
+    if workspace.gone then return nil end
     if key == "id" then return workspace.id end
     if key == "name" then return tostring(workspace.id) end
     if key == "special" then return false end
@@ -1095,6 +1098,45 @@ check(world.windows["0xa"], "the laptop window disappeared during reconcile")
 check(shows("DP-1") == world.windows["0xa"].workspace, "the laptop window was left on a hidden workspace")
 ' || fail "lid close does not refocus a window while no monitor is active"
 pass "lid close does not refocus a window while no monitor is active"
+
+run_lua only_monitor_away '
+plug("DP-1", 0, "Dell", 1)
+world.focused = "DP-1"
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+window("0xb", 2)
+hl.dispatch(hl.dsp.focus({ window = "address:0xb" }))
+
+-- Hyprland moves everything to FALLBACK, which it opens on an empty workspace.
+plug("FALLBACK", 1, "", 3, "headless")
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(world.windows["0xa"].workspace == 1 and world.windows["0xb"].workspace == 2, "the waiting workspaces were renumbered")
+check(shows("FALLBACK") == 2, "the focused window went out of view")
+check(not state_file():find("FALLBACK", 1, true), "FALLBACK took a block: " .. state_file())
+
+-- On another connector, Hyprland starts the monitor on an empty workspace too.
+plug("DP-2", 2, "Dell", 3)
+world.handlers["monitor.added"]({ name = "DP-2" })
+check(on(1) == "DP-2" and on(2) == "DP-2", "the workspaces did not come back")
+check(shows("DP-2") == 2, "the monitor came back to an empty workspace")
+' || fail "workspaces wait under their own numbers while the only monitor is away"
+pass "workspaces wait under their own numbers while the only monitor is away"
+
+run_lua first_monitor_late '
+plug("FALLBACK", 0, "", 1, "headless")
+world.focused = "FALLBACK"
+load_module()
+world.handlers["hyprland.start"]()
+
+-- Hyprland starts a monitor on the lowest number nothing shows.
+plug("DP-1", 1, "Dell", shows("FALLBACK") == 1 and 2 or 1)
+world.handlers["monitor.added"]({ name = "DP-1" })
+check(shows("DP-1") == 1, "the first monitor started on " .. shows("DP-1"))
+' || fail "a first monitor that comes up late starts on its first workspace"
+pass "a first monitor that comes up late starts on its first workspace"
 
 run_lua persistent_restore '
 plug("eDP-1", 0, "Panel", 1)
