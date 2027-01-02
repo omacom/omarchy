@@ -502,7 +502,7 @@ print_title "Omarchy Battery Usage Soak Test"
 printf '  Machine:    %s\n' "$machine_name"
 printf '  Kernel:     %s\n' "$kernel_ver"
 printf '  Battery:    %s Wh (%s%% charged)\n' "$full_wh" "$init_pct"
-printf '  Sleep mode: %s\n' "$sleep_mode"
+printf '  Sleep mode: %s (at start)\n' "$sleep_mode"
 
 wait_for_battery_power
 
@@ -589,7 +589,7 @@ fi
 # --- Step: Deep sleep ---
 if [[ $skip_sleep == "false" ]]; then
   (( ++current_step ))
-  print_step "Step $current_step of $step_num: Deep sleep ($sleep_mode)"
+  print_step "Step $current_step of $step_num: Deep sleep"
   echo "  The laptop will suspend on battery. Leave it asleep for at least 10 minutes"
   echo "  (30+ minutes or overnight is ideal) without plugging it in, then wake it up"
   echo "  to finish the report."
@@ -646,6 +646,8 @@ if [[ $skip_sleep == "false" ]]; then
     post_energy=$(read_battery_energy_uwh)
     IFS=$'\t' read -r post_now_uwh post_full_uwh <<<"$post_energy"
     post_uptime_us=$(read_uptime_us)
+    # systemd can apply MemorySleepMode= as suspend begins.
+    sleep_mode=$(read_sleep_mode)
     post_total_hw_sleep_us=$(read_int "$suspend_stats_path/total_hw_sleep" 2>/dev/null || true)
     post_lpi_us=$(read_int "$cpuidle_path/low_power_idle_system_residency_us" 2>/dev/null || true)
     post_ac=false
