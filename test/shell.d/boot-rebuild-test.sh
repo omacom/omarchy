@@ -143,7 +143,14 @@ rm -f "$test_tmp/pacman.lck"
 touch -d @1700000000.1 "$test_tmp/pacman-local"
 (
   # touch sets mtime but leaves ctime on the wall clock. Use the controlled mtime for both fields.
-  stat() { command stat "$1" "${2//Z/Y}" "$3"; }
+  stat() {
+    if [[ $# == 3 && $1 == -c && $3 == "$OMARCHY_PACMAN_LOCAL_DB" ]]; then
+      case $2 in
+      '%Y:%Z' | '%.9Y:%.9Z') set -- "$1" "${2//Z/Y}" "$3" ;;
+      esac
+    fi
+    command stat "$@"
+  }
   export -f stat
   PACMAN_DB_TIME=@1700000000.2 rebuild --prebuilt
 ) || fail "--prebuilt defers after a quick transaction" "$(<"$test_tmp/out")"
