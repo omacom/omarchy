@@ -51,7 +51,11 @@ display="$drive"
 
 # Append compact partition summary
 part_summary=$(lsblk -nro TYPE,NAME,FSTYPE,MOUNTPOINT "$root_drive" 2>/dev/null | \
-  awk '$1=="part" { printf "%s%s%s", s, ($3==""?"unknown":$3), ($4==""?"":"("$4")"); s=", " }')
+  awk '$1=="part" {
+    gsub(/\\x20/, " ", $4)
+    printf "%s%s%s", s, ($3==""?"unknown":$3), ($4==""?"":"("$4")")
+    s=", "
+  }')
 [[ -n $part_summary ]] && display+=" [$part_summary]"
 
 echo "$display"
