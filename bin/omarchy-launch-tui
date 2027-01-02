@@ -22,7 +22,7 @@ if [[ -z $TITLE ]]; then
     for arg in "${@:2}"; do
       if (( skip )); then skip=0; continue; fi
       [[ $arg == "-u" ]] && { skip=1; continue; }
-      [[ $arg != -* && $arg != *=* ]] && { TITLE=$arg; break; }
+      [[ $arg != -* && $arg != *=* && $arg != "env" ]] && { TITLE=$arg; break; }
     done
   fi
   TITLE=$(basename -- "$TITLE")
