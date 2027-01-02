@@ -33,5 +33,18 @@ run_latehook() {
     -o "lowerdir=$work/lower,upperdir=$work/rw/upper,workdir=$work/rw/work" "$root_mnt"; then
     err "omarchy-snapshot-overlay: overlay mount failed; booting the snapshot read-only"
     mount --move "$work/lower" "$root_mnt"
+    return 0
   fi
+
+  # The write lands in the tmpfs layer only; the snapshot stays untouched.
+  local fstab="$root_mnt/etc/fstab"
+  if [ -f "$fstab" ] && omarchy_snapshot_fstab "$fstab" >"$work/rw/fstab"; then
+    cat "$work/rw/fstab" >"$fstab"
+  fi
+}
+
+# systemd-remount-fs remounts / with the fstab line's btrfs options, which the
+# overlay refuses. Prints the fstab with / described as the overlay it is.
+omarchy_snapshot_fstab() {
+  awk '!/^[[:space:]]*#/ && $2 == "/" { print "omarchy-snapshot / overlay rw 0 0"; next } { print }' "$1"
 }
