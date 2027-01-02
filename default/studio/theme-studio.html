@@ -31,7 +31,7 @@
   display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
 }
 #pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
-#pin > div { display: flex; justify-content: space-between; gap: 8px; }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
@@ -46,6 +46,18 @@
 #desk b { font-weight: 700; }
 #desk { cursor: pointer; user-select: none; }
 #desk:not([data-shows="windows"]) .d-win, #desk:not([data-shows="menu"]) :is(.d-menu, .d-panel, .d-note) { display: none; }
+
+#desk[data-shows="icons"] .d-bar { display: none; }
+#desk #icon-preview {
+  inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3.5cqw;
+  background: var(--t-background); font-size: 1.8cqw; line-height: 1.4;
+}
+#icon-preview > div { display: flex; justify-content: center; gap: 1cqw; }
+#icon-preview figure { width: 14cqw; text-align: center; }
+#icon-preview img { display: block; margin: auto; width: 9cqw; height: 9cqw; object-fit: contain; }
+#icon-preview figcaption { margin-top: 1cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#icon-preview > img { width: auto; height: 100%; max-width: 100%; margin: 0; }
+#icon-preview > div + img { height: 30cqw; }
 
 .d-bar { inset: 0 0 auto; height: 2.03cqw; padding: 0 0.8cqw; display: flex; align-items: center; justify-content: space-between; }
 #desk .d-bar { color: var(--bar-text, var(--t-foreground)); }
@@ -146,6 +158,8 @@
 #elements { display: flex; flex-wrap: wrap; gap: 8px 6px; }
 #elements > * { padding: 3px 9px; font-size: 11.5px; }
 #pin .seg { background: var(--background); }
+#shows { flex-wrap: wrap; }
+@container (width < 390px) { #shows button { padding-inline: 5px; font-size: 11px; } }
 #scope { width: max-content; margin: 0 auto 10px; }
 #new-card #scope-hint { display: block; font-size: 11.5px; }
 .locked :is(#looks, #elements button) { pointer-events: none; opacity: 0.55; }
@@ -593,6 +607,52 @@
     $('candidates').innerHTML = draw(view.candidates, false);
   }
 
+  // Load only on demand. A theme or palette can change while its sheet is being drawn.
+  let iconKey;
+  async function renderIcons() {
+    const theme = findTheme(activeItem);
+    const view = theme?.modes[shownMode];
+    const set = view?.settings.icons?.name;
+    const apps = theme?.icons || (typeof set === 'string' && set.trim() && set.trim().toLowerCase() !== 'original');
+    const name = view?.settings.cursors?.name;
+    const cursors = theme?.cursors || (typeof name === 'string' && name.trim());
+    let button = $('shows').querySelector('[data-shows="icons"]');
+    if (apps || cursors) {
+      if (!button) {
+        button = document.createElement('button');
+        button.dataset.shows = 'icons';
+        $('shows').append(button);
+      }
+      button.textContent = apps && cursors ? 'Icons & cursors' : apps ? 'Icons' : 'Cursors';
+    } else {
+      button?.remove();
+      if ($('desk').dataset.shows === 'icons') show('wallpaper');
+    }
+
+    const key = $('desk').dataset.shows === 'icons' ? JSON.stringify([activeItem, shownMode, view.settings.colors, view.settings.icons, theme.icons, cursors]) : '';
+    if (key && key === iconKey) return;
+    iconKey = key;
+    $('icon-preview')?.remove();
+    if (!key) return;
+
+    const sheet = document.createElement('div');
+    sheet.id = 'icon-preview';
+    sheet.role = 'status';
+    sheet.textContent = 'Drawing icons…';
+    $('desk').append(sheet);
+    const result = await api('POST', '/api/theme/icons', { theme: activeItem, mode: shownMode }).catch(() => null);
+    if (!sheet.isConnected) return;
+    const labels = { folio: 'Files', 'omarchy-terminal': 'Terminal', 'omarchy-browser': 'Browser',
+      'omarchy-agent': 'Agent', omacalc: 'Calculator', omawrite: 'Write', cliamp: 'Music', btop: 'Monitor' };
+    const icons = result?.apps.filter(app => app.image).map(({ name, image }) => {
+      const label = Object.hasOwn(labels, name) ? labels[name] : name;
+      return `<figure><img src="data:image/png;base64,${image}" alt=""><figcaption title="${esc(name)}">${esc(label)}</figcaption></figure>`;
+    }).join('');
+    const pointers = result?.cursors && `<img src="data:image/png;base64,${result.cursors}" alt="Mouse cursors">`;
+    sheet.innerHTML = (apps ? `<div>${icons || 'Cannot preview these icons'}</div>` : '')
+      + (cursors ? pointers || 'Cannot preview these cursors' : '');
+  }
+
   function renderLooks(theme, view) {
     $('looks-section').classList.toggle('hidden', !theme.full);
     const box = $('looks');
@@ -685,6 +745,7 @@
     $('new-wait').classList.toggle('hidden', !running);
     $('theme-stage').classList.toggle('hidden', !theme);
     $('theme-stage').classList.toggle('locked', running);
+    renderIcons();
     colorsHint();
     $('composer-path').textContent = `~/.config/omarchy/themes/${theme ? activeItem : '<new>'}`;
     if (theme) {
@@ -720,7 +781,10 @@
       if (activeItem !== '__new__' && !findTheme(activeItem)) return openTheme('__new__');
       update();
     } else if (ev.type === 'reload') {
-      if (ev.theme === activeItem) checkSoon();
+      if (ev.theme === activeItem) {
+        iconKey = undefined;
+        checkSoon();
+      }
     } else if (ev.type === 'open') {
       THEMES = ev.themes;
       AGENTS = ev.agents;
@@ -778,6 +842,7 @@
   });
   function show(what) {
     $('desk').dataset.shows = what;
+    renderIcons();
     for (const button of $('shows').children) button.classList.toggle('active', button.dataset.shows === what);
   }
   $('shows').addEventListener('click', e => { if (e.target.dataset.shows) show(e.target.dataset.shows); });
@@ -791,6 +856,7 @@
     const action = e.target.dataset.do;
     const name = wall.dataset.name;
     if (!action) {
+      if ($('desk').dataset.shows === 'icons') show('wallpaper');
       shownWallpaper = { name, picked: wall.parentElement === $('wallpapers') };
       update();
       return;
