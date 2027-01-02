@@ -758,11 +758,58 @@ func waitTinyLaunch(pid int, grace time.Duration, keepOverlap bool) error {
 
 // --- omarchy-theme-set-foot ---
 
-var reFootAlpha = regexp.MustCompile(`^[ \t]*alpha[ \t]*=[ \t]*([0-9.]+)`)
+var reFootNumber = regexp.MustCompile(`^[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$`)
+
+// Settings before the first section belong to [main]. The last assignment wins.
+func footIniValue(data []byte, section, key string) string {
+	current := "main"
+	found := ""
+	for line := range strings.Lines(string(data)) {
+		line, _, _ = strings.Cut(strings.TrimRight(line, "\r\n"), "#")
+		line = strings.Trim(line, " \t")
+		if header, ok := strings.CutPrefix(line, "["); ok {
+			current, ok = strings.CutSuffix(header, "]")
+			if !ok {
+				current = ""
+			}
+			continue
+		}
+		if current == section {
+			name, value, ok := strings.Cut(line, "=")
+			if ok && strings.TrimRight(name, " \t") == key {
+				found = strings.TrimLeft(value, " \t")
+			}
+		}
+	}
+	return found
+}
+
+// A retint uses the configured startup palette. Foot can switch palettes after launch.
+func footBackgroundAlpha(themeIni, userIni []byte) float64 {
+	palette := footIniValue(userIni, "main", "initial-color-theme")
+	if palette == "" {
+		palette = footIniValue(themeIni, "main", "initial-color-theme")
+	}
+	if palette != "light" {
+		palette = "dark"
+	}
+
+	// Keep explicit theme opacity ahead of the user's fallback during live retints.
+	for _, ini := range [][]byte{themeIni, userIni} {
+		alpha := footIniValue(ini, "colors-"+palette, "alpha")
+		if reFootNumber.MatchString(alpha) {
+			if v, err := strconv.ParseFloat(alpha, 64); err == nil && v >= 0 && v <= 1 {
+				return v
+			}
+		}
+	}
+	return 1
+}
 
 func cmdSetFoot(_ []string, cio cmdIO) error {
 	colorsToml := filepath.Join(currentThemeDir(), "colors.toml")
 	footIni := filepath.Join(currentThemeDir(), "foot.ini")
+	userFootIni := filepath.Join(xdgConfigHome(), "foot", "foot.ini")
 	if !isRegularFile(colorsToml) {
 		return nil
 	}
@@ -783,16 +830,9 @@ func cmdSetFoot(_ []string, cio cmdIO) error {
 		return nil
 	}
 
-	alpha := 1.0
-	if data, err := os.ReadFile(footIni); err == nil {
-		for line := range strings.Lines(string(data)) {
-			if m := reFootAlpha.FindStringSubmatch(line); m != nil {
-				if v, err := strconv.ParseFloat(m[1], 64); err == nil {
-					alpha = v
-				}
-			}
-		}
-	}
+	themeFootIni, _ := os.ReadFile(footIni)
+	userFootIniData, _ := os.ReadFile(userFootIni)
+	alpha := footBackgroundAlpha(themeFootIni, userFootIniData)
 	bg := colors["background"]
 	if _, useSelf := resolveSelfOrExternal("omarchy-theme-color", os.Getenv("PATH")); !useSelf && bg == "" {
 		bg, _ = colorValueOrExternal(colorsToml, true, "background", cmdIO{stderr: nil})

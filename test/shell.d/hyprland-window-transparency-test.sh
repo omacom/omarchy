@@ -178,7 +178,10 @@ if command -v script >/dev/null; then
   script -qfc "sleep 30" "$tmpdir/typescript" >/dev/null 2>&1 &
   script_pid=$!
   bg_pids+=("$script_pid")
-  for _ in {1..50}; do pgrep -P "$script_pid" >/dev/null && break; sleep 0.1; done
+  for _ in {1..50}; do
+    [[ -f $tmpdir/typescript ]] && pgrep -P "$script_pid" >/dev/null && break
+    sleep 0.1
+  done
 
   # Only the foot lookup is faked; anything else goes to the real pgrep. Every
   # call is logged, since each one scans the whole process table.
@@ -187,6 +190,8 @@ if command -v script >/dev/null; then
   chmod +x "$tmpdir/foot-bin/pgrep"
 
   set_foot() {
+    local offset alpha
+    offset=$(stat -c %s "$tmpdir/typescript")
     : >"$tmpdir/pgrep.log"
     HOME="$foot_home" PATH="$tmpdir/foot-bin:$PATH" omarchy-theme-set-foot
     sleep 0.3
@@ -197,14 +202,46 @@ if command -v script >/dev/null; then
       scans=2
     fi
     (( $(wc -l <"$tmpdir/pgrep.log") == scans )) || fail "a foot retint scans the processes once" "$(cat "$tmpdir/pgrep.log")"
+    # A previous retint can have the same alpha. Check only this call's bytes.
+    alpha=$(tail -c "+$((offset + 1))" "$tmpdir/typescript" | sed -n 's/.*\x1b]11;\[\([0-9]*\)\]#102030.*/\1/p' | tail -n 1)
+    [[ $alpha == "$1" ]] || fail "$2" "expected $1, got ${alpha:-no alpha}"
   }
 
-  set_foot
-  grep -qF $'\e]11;[100]#102030' "$tmpdir/typescript" || fail "running foot terminals stay opaque without glass"
+  set_foot 100 "running foot terminals stay opaque without glass"
   printf '# omarchy-glass begin\n[colors-dark]\nalpha=0.65\nblur=yes\n# omarchy-glass end\n' >>"$foot_theme/foot.ini"
-  set_foot
-  grep -qF $'\e]11;[65]#102030' "$tmpdir/typescript" || fail "running foot terminals turn glassy"
+  set_foot 65 "running foot terminals turn glassy"
   pass "running foot terminals take the theme's background alpha, found in one process scan"
+
+  printf '[colors-dark]\nbackground=102030\n' >"$foot_theme/foot.ini"
+  mkdir -p "$foot_home/.config/foot"
+  printf '[colors-dark]\nalpha = 0.7\n' >"$foot_home/.config/foot/foot.ini"
+  set_foot 70 "running foot terminals take the user's foot.ini alpha when the theme sets none"
+  printf '# omarchy-glass begin\n[colors-dark] # theme opacity\nalpha=0.55\nblur=yes\n# omarchy-glass end\n' >>"$foot_theme/foot.ini"
+  set_foot 55 "a theme foot.ini alpha still wins over the user's"
+  pass "running foot terminals fall back to the user's foot.ini alpha"
+
+  printf '[colors-dark]\nalpha=invalid\n' >"$foot_theme/foot.ini"
+  set_foot 70 "an invalid theme alpha falls back to the user's alpha"
+  printf '[colors-dark]\nalpha=0.5 junk\n' >"$foot_theme/foot.ini"
+  set_foot 70 "trailing text invalidates the theme alpha"
+  printf '[colors-dark\nalpha=0.5\n' >"$foot_theme/foot.ini"
+  set_foot 70 "an unclosed palette header cannot set alpha"
+
+  printf '[colors-dark]\nbackground=102030\n' >"$foot_theme/foot.ini"
+  printf '[colors-light]\nalpha=0.1\n' >"$foot_home/.config/foot/foot.ini"
+  set_foot 100 "an alpha under the inactive palette leaves running foot terminals opaque"
+  printf 'initial-color-theme = light\n\n[colors-light]\nalpha=0.8\n' >"$foot_home/.config/foot/foot.ini"
+  set_foot 80 "running foot terminals take the light palette alpha when configured to start light"
+
+  # A theme's foot.ini can pick the palette too, and its alpha follows it.
+  printf '[main]\ninitial-color-theme=light\n\n[colors-light]\nalpha=0.6\n' >"$foot_theme/foot.ini"
+  printf '[colors-dark]\nalpha=0.3\n' >"$foot_home/.config/foot/foot.ini"
+  set_foot 60 "a theme foot.ini can pick the light palette"
+  pass "running foot terminals take alpha from the configured startup palette"
+
+  # Restore the files the tests below start from.
+  printf '[colors-dark]\nbackground=102030\n' >"$foot_theme/foot.ini"
+  printf '[colors-dark]\nalpha=0.7\n' >"$foot_home/.config/foot/foot.ini"
 
   # A child that redirects stdin, stdout, and stderr away from the PTY cannot
   # be reached through child fds at all, exercising foot's /proc fdinfo path.
