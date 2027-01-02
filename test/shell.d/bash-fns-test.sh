@@ -142,3 +142,12 @@ pass "rsw rejects empty, missing, and non-directory sources without starting a w
   done
 ) || fail "rsw accepts root directory paths without stripping / to empty"
 pass "rsw accepts root directory paths without stripping / to empty"
+
+(
+  source "$ROOT/default/bash/fns/compression"
+  cd "$work"
+  echo data > ./-notes
+  compress -notes || exit 1
+  [[ $(tar -xOzf ./-notes.tar.gz) == "data" ]]
+) || fail "compress archives names starting with a dash"
+pass "compress archives names starting with a dash"

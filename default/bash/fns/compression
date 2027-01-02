@@ -4,7 +4,7 @@ compress() {
     echo "Usage: compress <file-or-directory>"
     return 1
   fi
-  tar -czf "${1%/}.tar.gz" "${1%/}"
+  tar -czf "${1%/}.tar.gz" -- "${1%/}"
 }
 unalias decompress 2>/dev/null || true
 decompress() {
