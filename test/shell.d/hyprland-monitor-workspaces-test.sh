@@ -67,7 +67,7 @@ local function cleanup()
   local kept = {}
   for _, workspace in ipairs(world.workspaces) do
     local monitor = monitor_named(workspace.monitor)
-    if workspace.persistent or windows_on(workspace.id) > 0 or (monitor and monitor.active == workspace.id) then
+    if workspace.persistent or workspace.special or windows_on(workspace.id) > 0 or (monitor and monitor.active == workspace.id) then
       kept[#kept + 1] = workspace
     end
   end
@@ -78,6 +78,16 @@ local function lowest_free()
   local id = 1
   while workspace_numbered(id) do id = id + 1 end
   return id
+end
+
+local function first_window_on(id)
+  local first = nil
+  for address, entry in pairs(world.windows) do
+    if entry.workspace == id and (not first or address < first) then
+      first = address
+    end
+  end
+  return first
 end
 
 local function move_workspace(workspace, target)
@@ -101,8 +111,9 @@ function workspace_object(workspace)
   if not workspace then return nil end
   return setmetatable({}, { __name = "HLWorkspace", __index = function(_, key)
     if key == "id" then return workspace.id end
-    if key == "name" then return tostring(workspace.id) end
-    if key == "special" then return false end
+    if key == "name" then return workspace.name or tostring(workspace.id) end
+    if key == "special" then return workspace.special == true end
+    if key == "visible" then return workspace.visible == true end
     if key == "is_persistent" then return workspace.persistent == true end
     if key == "windows" then return windows_on(workspace.id) end
     if key == "monitor" then return monitor_object(monitor_named(workspace.monitor)) end
@@ -179,7 +190,9 @@ hl = {
     return list
   end,
   get_active_window = function()
-    return world.active_window and { address = world.active_window } or nil
+    if not world.active_window then return nil end
+    local win = world.windows[world.active_window]
+    return { address = world.active_window, workspace = win and workspace_object(workspace_numbered(win.workspace)) or nil }
   end,
   get_window = function(selector)
     local address = selector:match("^address:(.+)$")
@@ -188,6 +201,14 @@ hl = {
   end,
   get_workspace_windows = function(selector)
     local id = tonumber(selector)
+    if not id then
+      for _, workspace in ipairs(world.workspaces) do
+        if workspace.name == selector then
+          id = workspace.id
+          break
+        end
+      end
+    end
     local addresses = {}
     for address, win in pairs(world.windows) do
       if win.workspace == id then addresses[#addresses + 1] = address end
@@ -197,6 +218,10 @@ hl = {
     for _, address in ipairs(addresses) do
       list[#list + 1] = setmetatable({}, { __index = function(_, key)
         if key == "address" then return address end
+        if key == "pinned" then
+          local win = world.windows[address]
+          return win and win.pinned == true or false
+        end
         if key == "workspace" then
           local win = world.windows[address]
           return win and workspace_object(workspace_numbered(win.workspace)) or nil
@@ -231,6 +256,10 @@ hl = {
           end
           activate(workspace)
           world.focused = workspace.monitor
+          world.active_window = first_window_on(workspace.id)
+          for _, other in ipairs(world.workspaces) do
+            if other.special and other.monitor == workspace.monitor then other.visible = false end
+          end
         end
         cleanup()
       end
@@ -361,9 +390,13 @@ function unplug(name)
   if world.focused == name then world.focused = world.monitors[1].name end
 end
 
-function window(address, id, group)
+function window(address, id, third)
   if not workspace_numbered(id) then create(id, world.focused) end
-  world.windows[address] = { workspace = id, group = group }
+  if type(third) == "table" then
+    world.windows[address] = { workspace = id, group = third.group, pinned = third.pinned == true }
+  else
+    world.windows[address] = { workspace = id, group = third }
+  end
 end
 
 function group_members(group)
@@ -379,6 +412,15 @@ function persistent(id, monitor)
   local workspace = workspace_numbered(id) or create(id, monitor)
   workspace.monitor = monitor
   workspace.persistent = true
+end
+
+function special(id, name, monitor, visible)
+  local workspace = workspace_numbered(id) or create(id, monitor)
+  workspace.name = name
+  workspace.special = true
+  workspace.monitor = monitor
+  workspace.visible = visible == true
+  return workspace
 end
 
 function on(id)
@@ -1349,3 +1391,75 @@ check(shows("DP-3") == 11 and shows("eDP-1") == 1 and world.active_window == "0x
   "monitors, focus, and cleanup stayed clean")
 ' || fail "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
 pass "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
+
+run_lua move_all '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 11)
+window("0xb", 11)
+window("0xc", 2)
+window("0xp", 11, { pinned = true })
+world.active_window = "0xb"
+
+hl.dispatch(m.move_all_windows(3))
+check(world.windows["0xa"].workspace == 13 and world.windows["0xb"].workspace == 13, "all workspace windows moved to the focused monitor'"'"'s slot 3")
+check(world.windows["0xc"].workspace == 2, "windows on other monitors stayed put")
+check(world.windows["0xp"].workspace == 11, "pinned windows were left alone")
+check(shows("DP-1") == 13 and world.focused == "DP-1" and world.active_window == "0xb", "focus followed to slot 3 on the active window")
+check(shows("eDP-1") == 1, "the other monitor stayed where it was")
+
+-- Moving to the workspace already in view is a no-op (only the outer test hl.dispatch call increments world.calls).
+local calls = world.calls
+hl.dispatch(m.move_all_windows(3))
+check(world.calls == calls + 1 and world.windows["0xa"].workspace == 13 and shows("DP-1") == 13, "moving to the active workspace did nothing")
+
+-- An empty workspace does nothing and stays put.
+hl.dispatch(m.focus(4))
+check(shows("DP-1") == 14, "slot 4 is empty")
+calls = world.calls
+hl.dispatch(m.move_all_windows(5))
+check(world.calls == calls + 1 and shows("DP-1") == 14 and on(15) == nil, "an empty workspace stays put")
+
+-- Silent moves leave focus behind, even when reclaiming a straggler from another monitor.
+hl.dispatch(m.focus(3))
+window("0xd", 15)
+world.workspaces[#world.workspaces].monitor = "eDP-1"
+monitor_named("eDP-1").active = 15
+world.swaps = 0
+world.focused = "DP-1"
+world.active_window = "0xc"
+hl.dispatch(m.move_all_windows(5, false))
+check(world.swaps == 0 and on(15) == "DP-1", "silent move reclaims destination without swapping")
+check(world.windows["0xa"].workspace == 15 and world.windows["0xb"].workspace == 15 and world.windows["0xd"].workspace == 15, "all windows landed on slot 5")
+check(shows("DP-1") == 13 and world.focused == "DP-1", "silent move kept focus on the source workspace")
+check(shows("eDP-1") >= 1 and shows("eDP-1") <= 10, "the other monitor settled back onto its own block")
+
+-- An active window outside the moved set does not pull focus away on a following move.
+hl.dispatch(m.focus(5))
+world.active_window = "0xc"
+hl.dispatch(m.move_all_windows(6))
+check(world.windows["0xa"].workspace == 16 and world.windows["0xb"].workspace == 16 and world.windows["0xd"].workspace == 16, "windows followed to slot 6")
+check(shows("DP-1") == 16 and world.focused == "DP-1" and world.active_window == "0xa", "unmoved active window did not steal workspace focus")
+check(o.bind_expressions[m.move_all_windows(3)] == "o.workspaces.move_all_windows(3)", "the menu can replay move_all_windows")
+check(o.bind_expressions[m.move_all_windows(3, false)] == "o.workspaces.move_all_windows(3, false)", "the menu can replay a silent move_all_windows")
+
+-- Focusing a special workspace moves its windows instead of the workspace underneath,
+-- and an empty visible special workspace leaves underlying windows untouched.
+local scratchpad = special(-99, "special:scratchpad", "DP-1", true)
+window("0xs1", -99)
+window("0xs2", -99)
+world.active_window = "0xs2"
+hl.dispatch(m.move_all_windows(4))
+check(world.windows["0xs1"].workspace == 14 and world.windows["0xs2"].workspace == 14, "special workspace windows moved to slot 4")
+check(world.windows["0xa"].workspace == 16 and world.windows["0xb"].workspace == 16 and world.windows["0xd"].workspace == 16, "underlying workspace windows stayed untouched")
+check(shows("DP-1") == 14 and world.active_window == "0xs2" and not scratchpad.visible, "following moved focus from the scratchpad and closed it")
+
+scratchpad.visible = true
+world.active_window = nil
+hl.dispatch(m.move_all_windows(3))
+check(world.windows["0xa"].workspace == 16 and shows("DP-1") == 14 and scratchpad.visible, "an empty visible special workspace leaves underlying windows and the scratchpad alone")
+' || fail "moving all windows acts on the active workspace of the focused monitor"
+pass "moving all windows acts on the active workspace of the focused monitor"
