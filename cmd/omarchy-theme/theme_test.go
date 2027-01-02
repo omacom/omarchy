@@ -924,6 +924,32 @@ func TestGlassMarkersAndSymlinks(t *testing.T) {
 	}
 }
 
+func TestGlassKeepsFollowingCSS(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gtk.css")
+	const rule = "button { color: blue; }\r\n"
+	const begin = "/* omarchy-glass begin */\r\n"
+	const end = "/* omarchy-glass end */\r\n"
+	const appended = "/* omarchy-glass begin after a line without a newline */\r\n"
+	for _, tc := range []struct{ before, want string }{
+		{begin + end + rule, rule},
+		{begin + rule, begin + rule},
+		{begin + rule + begin + end, begin + rule},
+		{rule + appended + end, "button { color: blue; }"},
+		{rule + strings.ReplaceAll(appended+end, "\r\n", "\n"), "button { color: blue; }\r"},
+		{rule + appended + end + rule, rule + rule},
+	} {
+		if err := os.WriteFile(path, []byte(tc.before), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := removeGlassBlock(path, "/*", " */"); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != tc.want {
+			t.Errorf("removing glass from %q got %q (%v), want %q", tc.before, got, err, tc.want)
+		}
+	}
+}
+
 func TestColorsFromAlacritty(t *testing.T) {
 	tmp := t.TempDir()
 	os.WriteFile(filepath.Join(tmp, "alacritty.toml"), []byte(`
