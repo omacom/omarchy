@@ -943,5 +943,20 @@
   "dock.backgroundAuto": "Auto",
   "dock.backgroundClear": "Clear",
   "dock.backgroundGlassy": "Glassy",
-  "voice.confirmDirectory": "In %1"
+  "voice.clearHistory": "Clear",
+  "voice.confirmClear": "Confirm clear",
+  "voice.confirmDirectory": "In %1",
+  "voice.conversationTab": "Conversation",
+  "voice.emptyHistory": "No messages yet",
+  "voice.emptyNotifications": "No Omi notifications",
+  "voice.history": "History",
+  "voice.mute": "Mute voice",
+  "voice.notificationsTab": "Notifications",
+  "voice.omiSpeaker": "Omi",
+  "voice.openTerminal": "Open in terminal (stops Omi)",
+  "voice.stop": "Stop Omi",
+  "voice.subtitles": "Subtitles",
+  "voice.tabCount": "%1 (%2)",
+  "voice.youLine": "You: %1",
+  "voice.youSpeaker": "You"
 }

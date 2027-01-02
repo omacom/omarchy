@@ -470,6 +470,27 @@ class AudioPlayer:
     self._lock = threading.Lock()
     self._proc: subprocess.Popen[bytes] | None = None
     self._interrupted = threading.Event()
+    self._muted = threading.Event()
+    self._muted_proc: subprocess.Popen[bytes] | None = None
+
+  def set_muted(self, enabled: bool) -> None:
+    """Silence active and future playback without flagging a barge-in interrupt."""
+    if enabled:
+      self._muted.set()
+      with self._lock:
+        proc = self._proc
+        if proc is not None and proc.poll() is None:
+          self._muted_proc = proc
+          try:
+            proc.kill()
+          except OSError:
+            pass
+    else:
+      self._muted.clear()
+
+  @property
+  def is_muted(self) -> bool:
+    return self._muted.is_set()
 
   def clear_interrupt(self) -> None:
     self._interrupted.clear()
@@ -487,7 +508,11 @@ class AudioPlayer:
 
   def play_pcm_s16(self, pcm: bytes | Iterable[bytes], sample_rate: int) -> bool:
     """Play mono s16le PCM, all of it or as it comes. Returns False if interrupted by barge-in."""
-    if not pcm or self._interrupted.is_set():
+    if self._interrupted.is_set():
+      return False
+    if self._muted.is_set():
+      return True
+    if not pcm:
       return False
 
     if not shutil.which("pw-play"):
@@ -509,6 +534,8 @@ class AudioPlayer:
     with self._lock:
       if self._interrupted.is_set():
         return False
+      if self._muted.is_set():
+        return True
       env = os.environ.copy()
       env["PIPEWIRE_PROPS"] = 'application.name="Omi"'
       proc = subprocess.Popen(
@@ -529,21 +556,34 @@ class AudioPlayer:
           if self._interrupted.is_set():
             proc.kill()
             return False
+          if self._muted.is_set():
+            with self._lock:
+              self._muted_proc = proc
+            proc.kill()
+            return True
           try:
             proc.stdin.write(view[offset : offset + chunk_size])
             proc.stdin.flush()
           except BrokenPipeError:
-            return False
+            with self._lock:
+              muted_here = self._muted.is_set() or self._muted_proc is proc
+            return muted_here and not self._interrupted.is_set()
       try:
         proc.stdin.close()
       except (BrokenPipeError, OSError):
         pass
       proc.wait()
-      return not self._interrupted.is_set() and proc.returncode == 0
+      if self._interrupted.is_set():
+        return False
+      with self._lock:
+        muted_here = self._muted.is_set() or self._muted_proc is proc
+      return muted_here or proc.returncode == 0
     finally:
       with self._lock:
         if self._proc is proc:
           self._proc = None
+        if self._muted_proc is proc:
+          self._muted_proc = None
       if proc.stdin is not None:
         try:
           proc.stdin.close()

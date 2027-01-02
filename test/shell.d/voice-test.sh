@@ -2475,7 +2475,7 @@ try:
   assert Path(rec_local["cwd"]).resolve() == proj_dir.resolve(), rec_local
 
   def exchange(question, answer):
-    return [{"role": "user", "content": question}, {"role": "assistant", "content": answer, "at": time.time()}]
+    return [{"role": "user", "content": question, "at": (now := time.time())}, {"role": "assistant", "content": answer, "at": now}]
 
   # Codex stays open too, asks aloud what it can't settle itself, and says so when it breaks off.
   account = tmp / "codex-account"
@@ -3315,6 +3315,23 @@ with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice), 
     assert len(preview_requests) == 2
     asking.release.set()
     preview.cancel()
+  # Muting stops the speech that was prepared, and not the reply. Muted, none is prepared.
+  for muted_from_start in (True, False):
+    quieted = PreviewVoice()
+    quieted.cancel_speech = quieted.release.set
+    mute = threading.Event()
+    if muted_from_start:
+      mute.set()
+    with patch("omarchy_voice.preview.VoiceAPIClient", return_value=quieted):
+      preview = VoiceTurnPreview(preferred_preview.preview_brain(), preview_endpoint, lambda: quiet,
+                                 16000, [], "woman", 1.08, accept_preview, muted=mute.is_set)
+      if not muted_from_start:
+        assert quieted.started.wait(2)
+        mute.set()
+        preview.cancel_speech()
+      assert "".join(preferred_preview.stream_reply("Partial.", [], prepared=preview)) == "Prepared reply. "
+      assert quieted.synthesis_calls == (0 if muted_from_start else 1) and not quieted.aborted.is_set()
+      preview.cancel()
 no_window.stop()
 
 with patch("omarchy_voice.preview.VoiceAPIClient", return_value=PreviewVoice("Slow.")):
@@ -3669,3 +3686,386 @@ fi
 "$ROOT/bin/omarchy-voice" language auto
 pass "Omi follows the desktop language with an English fallback and saves an explicit override"
 
+# Omi's menu: live subtitles, mute, and history
+node - "$ROOT" <<'JS'
+const assert = require("assert")
+const VM = require(process.argv[2] + "/shell/plugins/voice/VoiceModel.js")
+
+// 1. prefsFromConfig fails closed on malformed or non-boolean values
+assert.deepStrictEqual(VM.prefsFromConfig(""), { effect: "auto", subtitles: false, muted: false })
+assert.deepStrictEqual(VM.prefsFromConfig("{bad"), { effect: "auto", subtitles: false, muted: false })
+assert.deepStrictEqual(VM.prefsFromConfig('{"subtitles":"yes","muted":1,"effect":"orb"}'), { effect: "orb", subtitles: false, muted: false })
+assert.deepStrictEqual(VM.prefsFromConfig('{"subtitles":true,"muted":true,"effect":"halo"}'), { effect: "halo", subtitles: true, muted: true })
+
+// 2. stateFromPayload keeps spokenText separate from replyText unless text_reply/muted/confirmation
+const spoken = VM.stateFromPayload(JSON.stringify({
+  active: true, phase: "speaking", user_text: "Hola Omi", assistant_text: "Todo listo.", text_reply: false, muted: false, filler: false
+}))
+assert.strictEqual(spoken.userText, "Hola Omi")
+assert.strictEqual(spoken.spokenText, "Todo listo.")
+assert.strictEqual(spoken.replyText, "")
+assert.strictEqual(spoken.muted, false)
+assert.strictEqual(spoken.isFiller, false)
+
+const mutedState = VM.stateFromPayload(JSON.stringify({
+  active: true, phase: "thinking", user_text: "Silencio", assistant_text: "Respuesta escrita.", text_reply: false, muted: true
+}))
+assert.strictEqual(mutedState.replyText, "Respuesta escrita.")
+assert.strictEqual(mutedState.muted, true)
+
+// 3. parseHistory filters expired screen entries and preserves timestamps
+const now = 2000
+const screenHistory = JSON.stringify({
+  history: [
+    { role: "user", content: "Primero", at: 1000 },
+    { role: "assistant", content: "Respuesta 1", at: 1001 },
+    { role: "user", content: "De la pantalla", at: 1200 },
+    { role: "assistant", content: "Vi tu pantalla", at: 1201 }
+  ],
+  before_screen: 2,
+  screen_at: 1200
+})
+assert.strictEqual(VM.parseHistory(screenHistory, true, now).length, 4, "nothing goes while Omi is open")
+const hist = VM.parseHistory(screenHistory, false, now)
+assert.strictEqual(hist.length, 2)
+assert.strictEqual(hist[0].content, "Primero")
+assert.strictEqual(hist[1].at, 1001)
+
+// 4. isOmiNotification / filterOmiNotifications: zero false positives on T3 Code, 100% recall on Omi
+const liveJson = JSON.stringify([
+  { key: "k1", app: "omarchy-action", glyph: "\ue900", summary: "Omi", plainBody: true, body: "Voice ready", ts: 1700000100 },
+  { key: "k2", app: "T3 Code Nightly", glyph: "", summary: "Entorno XPS para OMI", plainBody: true, body: "PR #26329", ts: 1700000200 }
+])
+const histJson = JSON.stringify([
+  { key: "k1", app: "omarchy-action", glyph: "\ue900", summary: "Omi", plainBody: true, body: "Voice ready", ts: 1700000100 },
+  { key: "k3", app: "omarchy-action", glyph: "", summary: "Omarchy Timer", plainBody: true, body: "Tea is ready", closed_ts: 1700000300 },
+  { key: "k4", app: "omarchy-action", glyph: "\uf10ac", summary: "Update", plainBody: true, body: "System updated", ts: 1700000400 },
+  { key: "k5", app: "omarchy-action", glyph: "", execArgv: '["omarchy-voice","language","--install"]', summary: "Install voice", ts: 1700000050 }
+])
+const filtered = VM.filterOmiNotifications(liveJson, histJson)
+assert.deepStrictEqual(filtered.map(n => n.key), ["k3", "k1", "k5"])
+assert.strictEqual(filtered[0].body, "Tea is ready")
+assert.strictEqual(filtered[1].body, "Voice ready")
+JS
+
+mkdir -p "$TMP_ROOT/menu-home/rt"
+HOME="$TMP_ROOT/menu-home" XDG_CONFIG_HOME="$TMP_ROOT/menu-home/.config" XDG_STATE_HOME="$TMP_ROOT/menu-home/.local/state" \
+  XDG_DATA_HOME="$TMP_ROOT/menu-home/.local/share" XDG_RUNTIME_DIR="$TMP_ROOT/menu-home/rt" \
+  PYTHONPATH="$ROOT/default/voice" OMARCHY_PATH="$ROOT" python3 - <<'PY'
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+from omarchy_voice import conversation
+from omarchy_voice.audio import AudioPlayer
+from omarchy_voice.brain import Confirmation
+from omarchy_voice.engine import (
+  ShellOverlayBridge,
+  VoiceEngine,
+  read_voice_history,
+  send_control_command,
+)
+
+# 1. AudioPlayer.set_muted(True) returns True (never mistaken for barge-in abort)
+ap = AudioPlayer()
+ap.set_muted(True)
+assert ap.is_muted is True
+assert ap.play_pcm_s16(b"\x01\x02" * 64, 24000) is True
+ap.set_muted(False)
+assert ap.is_muted is False
+
+# 2. Live mute mid-reply skips further TTS, preserves Confirmation & history, and unmute restores speech
+with tempfile.TemporaryDirectory() as td:
+  rdir = Path(td)
+  ov = ShellOverlayBridge(rdir, enable_ipc=False, language="en")
+  synth_calls = []
+  confirm_seen = []
+
+  class FakeClient:
+    tts_languages = ("en",)
+    has_turn = False
+    def is_speech(self, pcm, threshold=0.5):
+      return False
+    def reset_vad(self):
+      pass
+    def cancel_speech(self):
+      pass
+    def synthesize(self, text, **kw):
+      synth_calls.append(text)
+      return (b"\x01\x02" * 64, 24000)
+    def close(self):
+      pass
+
+  class FakeBrain:
+    name = "test"
+    agent = "claude"
+    switched = False
+    session = None
+    started_over = 0
+    def start_over(self):
+      self.started_over += 1
+    def cancel(self):
+      pass
+
+  player = AudioPlayer()
+  brain = FakeBrain()
+  flushed = []
+
+  eng = VoiceEngine(
+    FakeClient(), brain, player, ov,
+    language="en",
+    muted=True,
+    on_history_change=lambda: flushed.append(len(eng.history)),
+    control_dir=rdir,
+  )
+  eng._confirm = lambda conf, clause, pcm, sr, cancelled, lang: (confirm_seen.append((conf.question, pcm)), conf.done.set())
+  eng._active_turn_id = 1
+  items = ["First muted clause. ", "Second muted clause.", Confirmation("Run command?", "ls", "/tmp")]
+  eng._speak_stream("hello", iter(items), 1, threading.Event(), language="en")
+
+  assert synth_calls == [], f"muted turn must skip TTS synthesis, got {synth_calls}"
+  assert confirm_seen == [("Run command?", b"")], confirm_seen
+  assert len(eng.history) == 2 and eng.history[0]["role"] == "user" and "at" in eng.history[0], eng.history
+  assert flushed == [2], flushed
+  state = json.loads(ov.state_file.read_text())
+  assert state["text_reply"] is True and state["muted"] is True, state
+
+  # 3. Control socket live commands: mute off & clear history
+  eng._start_control_server()
+  try:
+    assert send_control_command("mute off", rdir) is True
+    assert eng._muted.is_set() is False
+    assert send_control_command("clear", rdir) is True
+    assert eng.history == []
+    assert brain.started_over == 1
+  finally:
+    eng._stop_control_server()
+
+  # What came from the screen stays in the history until the session ends, and another agent isn't told any of it
+  conversation.keep(rdir, "claude", {"history": [{"role": "user", "content": "seen"}], "before_screen": 0, "screen_at": 1.0, "switched": True})
+  eng._start_control_server()
+  assert len(read_voice_history(rdir)) == 1
+  eng._stop_control_server()
+  assert read_voice_history(rdir) == []
+  assert conversation.kept(rdir, "claude", screen=False) == {}
+
+  # Called again, she keeps only what she goes on with
+  keep = eng._on_history_change
+  eng._on_history_change = lambda: conversation.keep(rdir, "claude", eng.conversation())
+  for before_screen, left in ((1, ["said"]), (0, [])):
+    conversation.keep(rdir, "claude", {"history": [{"role": "user", "content": "said"}, {"role": "user", "content": "seen"}],
+                                       "before_screen": before_screen, "screen_at": 1.0, "tasks": [], "where": "", "window": ""})
+    eng._start_control_server()
+    eng.take_up(conversation.kept(rdir, "claude", screen=False))
+    assert [entry["content"] for entry in read_voice_history(rdir)] == left
+    eng._stop_control_server()
+  eng._on_history_change = keep
+
+  # Muted while speech is made, the reply goes on in writing, and the turn stays at work
+  eng.voice = "af_heart"  # one from a server, also where Omi has her own
+  player.clear_interrupt()
+  for unmuted_at_once in (False, True):
+    eng.set_muted(False)
+    eng.history = []
+    def broken_off(text, **kw):
+      eng.set_muted(True)
+      if unmuted_at_once:
+        eng.set_muted(False)
+      raise RuntimeError("the request was broken off")
+    eng.client.synthesize = broken_off
+    eng._speak_stream("hello", iter(["First clause. "]), eng._active_turn_id, threading.Event(), language="en")
+    assert eng.history[-1]["content"] == "First clause. ", eng.history
+  eng.set_muted(False)
+  eng.client.synthesize = lambda text, **kw: (b"\x01\x02" * 64, 24000)
+  def muted_halfway(pcm, rate):
+    eng.set_muted(True)
+    return True
+  seen = []
+  def reply():
+    yield "The first clause is here. And this one "
+    deadline = time.monotonic() + 5
+    while not eng._muted.is_set() and time.monotonic() < deadline:
+      time.sleep(0.01)
+    time.sleep(0.1)
+    seen.append((eng._muted.is_set(), eng._thinking_event.is_set(), eng._speaking_event.is_set()))
+  eng.player = type("Player", (), {"clear_interrupt": lambda self: None, "interrupt": lambda self: None, "set_muted": lambda self, on: None,
+                                   "play_pcm_s16": lambda self, pcm, rate: muted_halfway(pcm, rate)})()
+  eng._speak_stream("hello", reply(), eng._active_turn_id, threading.Event(), language="en")
+  assert seen == [(True, True, False)], seen
+  eng._thinking_event.clear()
+
+  # Muting leaves a question that waits for approval as it is
+  eng.set_muted(False)
+  eng._saying = ("hello", ["Let me check."])
+  eng._confirmation_active.set()
+  ov.update(phase="listening", assistant_text="Run command?")
+  eng.set_muted(True)
+  state = json.loads(ov.state_file.read_text())
+  assert (state["assistant_text"], state["phase"], state["muted"]) == ("Run command?", "listening", True), state
+  eng._confirmation_active.clear()
+  eng._saying = None
+
+  # Cleared as Omi closes, she stays closed
+  ov.update(active=False, phase="idle")
+  eng._control_stop.set()
+  eng.clear_history()
+  assert json.loads(ov.state_file.read_text())["active"] is False
+  eng._control_stop.clear()
+
+  # The socket outlives a turn, and a cleared turn can't put its words back
+  eng._turn_active.set()
+  eng._run_announce_turn("", "All done.", "en", 1, threading.Event())
+  gen, started_over = eng._history_gen, brain.started_over
+  with patch("omarchy_voice.engine.clear_saved_session") as clear_saved:
+    eng.clear_history()
+  assert brain.started_over == started_over + 1 and not clear_saved.called, "only the brain knows whether the saved session is its own"
+  eng._remember("old", "late reply", expected_gen=gen)
+  assert eng.history == [], eng.history
+  assert json.loads(ov.state_file.read_text())["phase"] == "listening"
+
+# Muting and unmuting at once goes on with the reply, and what is silenced is no interruption
+with tempfile.TemporaryDirectory() as td:
+  fake = Path(td) / "pw-play"
+  fake.write_text("#!/bin/bash\nexec cat >/dev/null\n")
+  fake.chmod(0o755)
+  path_before = os.environ["PATH"]
+  os.environ["PATH"] = f"{td}:{path_before}"
+  try:
+    live = AudioPlayer()
+    started = threading.Event()
+    def slow_pcm():
+      for _ in range(100):
+        started.set()
+        time.sleep(0.01)
+        yield b"\x01\x02" * 512
+    result = []
+    t = threading.Thread(target=lambda: result.append(live.play_pcm_s16(slow_pcm(), 24000)))
+    t.start()
+    assert started.wait(5)
+    while live._proc is None and t.is_alive():
+      time.sleep(0.005)
+    live.set_muted(True)
+    live.set_muted(False)
+    t.join(10)
+    assert result == [True], result
+  finally:
+    os.environ["PATH"] = path_before
+
+# Several threads keep the conversation at once
+with tempfile.TemporaryDirectory() as td:
+  rdir = Path(td)
+  failed = []
+  def write(n):
+    try:
+      for i in range(100):
+        conversation.keep(rdir, "claude", {"history": [{"role": "user", "content": f"{n}-{i}"}]})
+        json.loads((rdir / "conversation.json").read_text())
+    except Exception as exc:
+      failed.append(exc)
+  threads = [threading.Thread(target=write, args=(n,)) for n in range(4)]
+  for t in threads: t.start()
+  for t in threads: t.join()
+  assert failed == [], failed[:2]
+  assert [p.name for p in rdir.iterdir()] == ["conversation.json"]
+
+# 4. CLI subtitles, mute, and history preserve existing voice.json keys under isolated HOME/XDG
+with tempfile.TemporaryDirectory() as td:
+  tmp = Path(td)
+  cfg_dir = tmp / "cfg"
+  rt_dir = tmp / "rt"
+  cfg_dir.mkdir()
+  rt_dir.mkdir()
+  (cfg_dir / "omarchy").mkdir()
+  (cfg_dir / "omarchy" / "voice.json").write_text(json.dumps({"voice": "man", "effect": "orb"}))
+  env = {
+    **os.environ,
+    "HOME": str(tmp),
+    "XDG_CONFIG_HOME": str(cfg_dir),
+    "XDG_STATE_HOME": str(tmp / "state"),
+    "XDG_RUNTIME_DIR": str(rt_dir),
+    "OMARCHY_VOICE_RUNTIME_DIR": str(rt_dir),
+    "OMARCHY_PATH": os.environ["OMARCHY_PATH"],
+  }
+  cli_bin = str(Path(os.environ["OMARCHY_PATH"]) / "bin" / "omarchy-voice")
+  assert subprocess.check_output([cli_bin, "subtitles", "on"], env=env, text=True).strip() == "on"
+  assert subprocess.check_output([cli_bin, "mute", "on"], env=env, text=True).strip() == "on"
+  saved = json.loads((cfg_dir / "omarchy" / "voice.json").read_text())
+  assert saved == {"voice": "man", "effect": "orb", "subtitles": True, "muted": True}, saved
+  assert subprocess.check_output([cli_bin, "mute", "off"], env=env, text=True).strip() == "off"
+
+  conversation.keep(rt_dir, "claude", {
+    "history": [{"role": "user", "content": "hola", "at": time.time()}, {"role": "assistant", "content": "listo", "at": time.time()}],
+    "before_screen": 2,
+    "screen_at": 0.0,
+  })
+  hist_out = json.loads(subprocess.check_output([cli_bin, "history", "--json"], env=env, text=True))
+  assert len(hist_out["history"]) == 2
+  subprocess.check_call([cli_bin, "history", "clear"], env=env)
+  assert json.loads(subprocess.check_output([cli_bin, "history", "--json"], env=env, text=True)) == {"history": []}
+PY
+PYTHONPATH="$ROOT/default/voice" OMARCHY_PATH="$ROOT" python3 - <<'PY'
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+from unittest.mock import MagicMock, patch
+
+with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"HOME": td, "XDG_STATE_HOME": f"{td}/state", "XDG_CONFIG_HOME": f"{td}/config"}):
+  from omarchy_voice.brain import DefaultAgentBrain
+  from omarchy_voice.engine import clear_voice_history
+  from omarchy_voice.tour import Tour
+
+  # Cleared from another directory, the session of the conversation goes and no other
+  rdir, sessions = Path(td) / "run", Path(td) / ".local/state/omarchy/voice-sessions.json"  # where earlier versions kept them
+  rdir.mkdir()
+  sessions.parent.mkdir(parents=True)
+  sessions.write_text(json.dumps({"/work/project": {"id": "a"}, "/work/other": {"id": "b"}}))
+  (rdir / "conversation.json").write_text(json.dumps({"history": [], "session": {"id": "a", "dir": "/work/project"}}))
+  clear_voice_history(rdir)
+  assert json.loads(sessions.read_text()) == {"/work/other": {"id": "b"}}
+  assert not (rdir / "conversation.json").exists()
+
+  # Claude's session here stays when another agent's conversation is cleared
+  here = str(DefaultAgentBrain("claude")._work_dir())
+  kept = {here: {"id": "c"}, "/work/other": {"id": "b"}}
+  sessions.write_text(json.dumps(kept))
+  (rdir / "conversation.json").write_text(json.dumps({"brain": "codex", "history": [], "session": None}))
+  with patch("omarchy_voice.engine.default_agent", return_value="claude"):
+    clear_voice_history(rdir)
+  assert json.loads(sessions.read_text()) == kept and not (rdir / "conversation.json").exists()
+  for agent, left in (("codex", kept), ("claude", {"/work/other": {"id": "b"}})):
+    with patch("omarchy_voice.engine.default_agent", return_value=agent):
+      clear_voice_history(rdir)
+    assert json.loads(sessions.read_text()) == left, agent
+
+  # The tour goes on in writing once it is muted, also halfway through a sentence
+  class Desktop:
+    def __init__(self): self.changed = threading.Condition()
+    def wait(self, done, seconds):
+      with self.changed:
+        return self.changed.wait_for(done, min(seconds, 0.25))
+    def nudge(self):
+      with self.changed:
+        self.changed.notify_all()
+
+  playing, cut = threading.Event(), threading.Event()
+  player, overlay, muted = MagicMock(), MagicMock(), threading.Event()
+  player.play_pcm_s16.side_effect = lambda *_: (playing.set(), cut.wait(5))
+  player.interrupt.side_effect = cut.set
+  tour = Tour(Desktop(), overlay, player, {}, "", "en", MagicMock())
+  with patch("omarchy_voice.tour.load_mute_preference", side_effect=muted.is_set), \
+       patch("omarchy_voice.tour.synthesize_speech", return_value=(b"", 24000)):
+    threading.Thread(target=lambda: (playing.wait(5), muted.set()), daemon=True).start()
+    tour._speak("Hello there. And more.")
+    assert cut.is_set() and player.play_pcm_s16.call_count == 1
+    assert any(call.kwargs.get("text_reply") is True for call in overlay.update.call_args_list)
+    tour._speak("Still quiet.")
+    assert player.play_pcm_s16.call_count == 1
+PY
+pass "Omi context menu, live subtitles, live mute, and history/notifications work"

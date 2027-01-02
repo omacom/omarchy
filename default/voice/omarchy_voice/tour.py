@@ -18,7 +18,7 @@ from .audio import AudioPlayer
 from .brain import SpokenProseChunker
 from .client import ModelHold, VoiceAPIClient, discover_voice_model, ensure_voice_model_running
 from .engine import (
-  ShellOverlayBridge, acquire_session_lock, find_voice_plugin, is_session_locked, load_voice_preference,
+  ShellOverlayBridge, acquire_session_lock, find_voice_plugin, is_session_locked, load_mute_preference, load_voice_preference,
   release_session_lock, runtime_dir, synthesize_speech, voice_language, voice_plugin_speaks,
 )
 from .language import language_matches, voice_phrase
@@ -111,19 +111,27 @@ class Tour:
     self._speak(text, done)
 
   def _speak(self, text: str, done: Callable[[], bool] = lambda: False) -> None:
-    self.overlay.update(active=True, phase="speaking", assistant_text=text, text_reply=not self.speaks)
-    if self.speaks:
-      self._speak_aloud(text, done)
-    else:
+    aloud = self.speaks and not load_mute_preference()
+    self.overlay.update(active=True, phase="speaking", assistant_text=text, text_reply=not aloud)
+    if aloud:
+      aloud = self._speak_aloud(text, done)
+    if not aloud:
+      self.overlay.update(text_reply=True)
       self.desktop.wait(done, max(2.5, len(text) / CHARACTERS_A_SECOND))
     self.overlay.update(phase="idle")
 
-  def _speak_aloud(self, text: str, done: Callable[[], bool]) -> None:
-    finished = threading.Event()
-    over = lambda: finished.is_set() or done()
+  def _speak_aloud(self, text: str, done: Callable[[], bool]) -> bool:
+    """Whether it was said, rather than muted on the way."""
+    finished, muted = threading.Event(), threading.Event()
+    over = lambda: finished.is_set() or muted.is_set() or done()
 
     def cut_short() -> None:  # she needn't finish asking for what they already did
-      self.desktop.wait(over, 120)
+      for _ in range(480):
+        if self.desktop.wait(over, 0.25):
+          break
+        if load_mute_preference():
+          muted.set()
+          break
       if not finished.is_set():
         self.player.interrupt()
 
@@ -141,6 +149,7 @@ class Tour:
       finished.set()
       self.desktop.nudge()
       watch.join()
+    return not muted.is_set()
 
   def show_keys(self, action: str, key: str = "", yours: bool = False) -> None:
     *modifiers, last = self.chords[action]
