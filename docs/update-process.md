@@ -26,6 +26,8 @@ The design goal is:
 | `/tmp/omarchy-update.log` | user | Transcript of `omarchy update`, used by `omarchy-update-analyze-logs`. |
 | `~/.local/state/omarchy/current/` | user | Generated active theme, selected theme name, and current background symlink. |
 | `~/.local/state/omarchy/migrations/` | user | Per-user migration markers. |
+| `~/.local/state/omarchy/migrations-receipts/<machine-id>/` | user | Per-user receipts: a root record was written for this migration on this machine. |
+| `/var/lib/omarchy/migration-records/<uid>/` | user | Root records of completed migrations, on the root filesystem so a snapshot restore takes them back. Created with `sudo -n` by a migration run that inherited the update lock. |
 | `~/.local/state/omarchy/reboot-required` | user | Optional reboot marker checked by `omarchy-update-restart`. |
 | `~/.local/state/omarchy/restart-*-required` | user | Optional service/app restart markers checked by `omarchy-update-restart`. The shell needs no marker: it is restarted unconditionally after every update. |
 
@@ -56,6 +58,8 @@ Every user gets a chance to run every migration. Migrations run as the user;
 privileged work should invoke the appropriate helper or privilege prompt.
 Migrations must be idempotent; if one user already applied a machine-wide repair,
 the migration should no-op for other users.
+
+A root snapshot restore leaves home markers in place. When possible, the runner also writes a record on the root filesystem and a receipt in the user's home directory. A marked migration runs again if this machine's receipt exists and the root record is missing. See [migration tracking](../agents/skills/migrations.md#migration-model).
 
 When invoked by the update, migrations share its single sudo authorization. The standalone migration runner has its own security changes in the migration-boundary PR; this update change does not establish that standalone boundary. Historical migrations remain strictly ordered.
 
@@ -175,7 +179,7 @@ sudo pacman -Syu
        ├─ graphical-session.target starts
        ├─ omarchy-migrate-notify.service starts after it
        ├─ omarchy-migrate-notify checks omarchy-migrate --pending
-       ├─ if this user has missing migration state, show notification
+       ├─ if --pending lists any (unmarked, or rolled back by a restore), show notification
        └─ click opens terminal: omarchy-migrate
 ```
 
@@ -222,9 +226,7 @@ Fallbacks:
 - A session that is already open when another user updates is not re-checked;
   it picks the migrations up at its next login, or whenever that user runs
   `omarchy-migrate` or `omarchy update`.
-- Direct pacman updates do not run `omarchy-hook post-update` unless the user
-  explicitly runs that hook; without a package-update marker, the only pending
-  state we can derive is missing per-user migration markers.
+- Direct pacman updates skip `omarchy-hook post-update` unless the user explicitly runs it. The login notifier uses `omarchy-migrate --pending` to find both unmarked migrations and those rolled back by a snapshot restore.
 
 ## Shell update indicator
 
@@ -329,8 +331,7 @@ scripts.
 
 6. **Direct pacman user follow-up is based on actual migration state**
    - Direct `sudo pacman -Syu` no longer uses a fake user-update marker.
-   - User notifications are shown only when `omarchy-migrate --pending` finds
-     missing per-user migration state.
+   - User notifications are shown only when `omarchy-migrate --pending` lists a migration: one with no per-user marker, or a marked one whose receipt for this machine is there while its root record is gone.
 
 ## Remaining concerns
 

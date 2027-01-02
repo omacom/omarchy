@@ -25,7 +25,9 @@ Completion state is per-user:
 ~/.local/state/omarchy/migrations/<migration filename>
 ```
 
-That means every user gets a chance to run every migration. Migrations run as the
+A marker means the migration is complete unless a snapshot restore rolled it back: its receipt for this machine is there while its root record is gone (see below), and then it is pending again.
+
+Because markers are per-user, every user gets a chance to run every migration. Migrations run as the
 user; privileged operations should invoke the appropriate helper or privilege
 prompt themselves. Migrations must be idempotent: if one user already applied a
 machine-wide repair, the same migration running for another user should detect
@@ -35,7 +37,18 @@ An account outside `wheel` can't use sudo, so `omarchy-migrate` leaves every
 `sudo` step of its run out, reporting success, and runs the rest. An
 administrator's run normally installed the packages already. Where one is
 missing, `omarchy-pkg-add` fails, which ends the migration for that account and
-counts as run. Keep a user's own changes out of `sudo` steps.
+counts as run: it gets a marker, and a receipt only when its root record is written. Keep a user's own changes out of `sudo` steps.
+
+The marker is in the home directory, which a snapshot restore of the root filesystem leaves alone, while much of what migrations change goes back with the root. So the runner keeps two more empty files for each migration it completes:
+
+```text
+/var/lib/omarchy/migration-records/<uid>/<migration filename>            (root record, on the root filesystem)
+~/.local/state/omarchy/migrations-receipts/<machine-id>/<migration filename>   (receipt: a root record was written on this machine)
+```
+
+A migration whose receipt for this machine is there while its root record is gone has been rolled back: the root filesystem was restored to a point before it ran. It is pending again, `omarchy-migrate --pending` lists it, and the next run announces it as running again after a snapshot restore. A marker without a receipt is trusted as before, which covers every marker written before the records existed, the markers seeded from `/etc/skel`, and a home directory carried to another machine or a reinstall.
+
+The records directory belongs to the user but sits under root-owned directories, so creating it takes root once. The runner creates it only in a process that inherited the update lock, which is what `omarchy update` gives it along with its sudo authorization, and it uses `sudo -n`, so it never asks for a password. Any other run writes records when the directory is there and otherwise completes without them. Records and receipts are best effort. If a rerun succeeds and the runner cannot write its root record, it clears the receipt and keeps the original marker. It stays marked complete, so a later restore can miss it. This is one more reason migrations must be idempotent: a rolled-back migration runs a second time against a home directory that already has its changes.
 
 ## When migrations run
 
@@ -63,8 +76,7 @@ omarchy-migrate --pending
 It stays silent while `omarchy update` holds its lock, since that update applies
 the pending migrations itself.
 
-If that user has pending migrations, it shows a notification that opens a
-terminal for:
+If that user has pending migrations: ones with no marker, and marked ones a snapshot restore rolled back (this machine's receipt is there and the root record is gone), it shows a notification that opens a terminal for:
 
 ```bash
 omarchy-migrate
@@ -83,13 +95,7 @@ also fires during a normal `omarchy update`, which prompts for migrations that
 
 ### Manually
 
-Users can safely run:
-
-```bash
-omarchy-migrate
-```
-
-at any time. Already-completed migrations are skipped.
+Run `omarchy-migrate` to apply pending migrations. This includes a marked migration when this machine's receipt exists but its root record is missing. After a restore, prefer `omarchy update` so the runner can recreate the records directory.
 
 ## Inspecting pending migrations
 
@@ -169,6 +175,12 @@ To rerun a migration locally, remove its marker and run the migrator:
 ```bash
 rm ~/.local/state/omarchy/migrations/<migration>.sh
 omarchy-migrate
+```
+
+To accept a rolled-back migration as done without running it again, remove its receipt and leave its marker:
+
+```bash
+rm ~/.local/state/omarchy/migrations-receipts/"$(cat /etc/machine-id)"/<migration>.sh
 ```
 
 Don't add a test for a migration under `test/`. It runs once per machine and is frozen once it ships, so the test stops guarding anything. If a migration needs logic worth testing, put that logic in a `bin/` command the migration calls and test the command. Tests of `omarchy-migrate`, the login notifier, and `omarchy-upgrade-to-quattro` stay.
