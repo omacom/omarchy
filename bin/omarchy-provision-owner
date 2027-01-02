@@ -174,7 +174,7 @@ log_step() {
 #
 # The ISO install dashboard's own screen, drawn by the file it vendors from this
 # package, so first-boot account setup continues the install on the screen it
-# started on: the same traced icon, percentage and rotating tips. Position =
+# started on: the same Omi, percentage and rotating tips. Position =
 # max(floor, work) in per-mille, monotonic; the floor is asymptotic per phase
 # band and the work signal counts finalize-user's run_logged scripts in the log.
 source "$OMARCHY_PATH/install/provisioning/progress-icon.sh"

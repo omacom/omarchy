@@ -330,17 +330,19 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
   source "$ROOT/install/provisioning/progress-icon.sh"
 
   # The Linux VT draws a bright background (SGR 100-107) as the normal one
-  # (40-47), so a frame must never ask for one: the grey half of a cell under
-  # the green tip would vanish. Trace every step at every size the screen draws.
+  # (40-47), so a frame must never ask for one: the grey half of a cell under a
+  # green one would vanish. Omi's light goes all the way around at every size.
   for scale in 1 2 3; do
     progress_icon_build "$scale"
-    for ((pm = 1; pm <= 1000; pm++)); do
-      progress_icon_render "$pm"
-    done >"$tmp/trace"
-    ! grep -qaE $'\033\\[[0-9]+;10[0-7]m' "$tmp/trace" ||
-      fail "the icon at scale $scale never asks for a bright background" "$(grep -aoE $'\033\\[[0-9]+;10[0-7]m.' "$tmp/trace" | sort -u | cat -v)"
+    for ((ICON_TIME = 0; ICON_TIME <= ICON_OPENING + ICON_WAKING + ICON_LAP; ICON_TIME += 20)); do
+      OMARCHY_KMSCON=0 progress_icon_render 500
+    done >"$tmp/omi"
+    grep -qaE $'\033\\[90;' "$tmp/omi" || fail "Omi at scale $scale fades through grey on the VT"
+    ! grep -qaE $'\033\\[[0-9]+;10[0-7]m' "$tmp/omi" ||
+      fail "Omi at scale $scale never asks for a bright background" "$(grep -aoE $'\033\\[[0-9]+;10[0-7]m.' "$tmp/omi" | sort -u | cat -v)"
   done
-  pass "the traced icon never asks the VT for a bright background"
+  ICON_TIME=0
+  pass "Omi never asks the VT for a bright background"
 
   # The icon is sized to the console font's real cell, which first boot can set
   # to sun12x22. Every grid column must still get the same whole number of
@@ -350,11 +352,10 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
     read -r CELL_WIDTH CELL_HEIGHT <<<"$cell"
     for scale in 1 2 3; do
       progress_icon_build "$scale"
-      row=""
-      for ((x = 0; x < ICON_WIDTH; x++)); do
-        row+=${ICON_FILL[scale * ICON_WIDTH + x]}
-      done
-      read -ra strokes <<<"${row//0/ }"
+      # The console row that shows the second grid row in both its halves, or at
+      # scale 1 in its lower half.
+      row=$(progress_icon_render 1000 | command sed "s/\\x1b\\[$((ICON_TOP + scale - 1));/\\n&/; s/\\x1b\\[$((ICON_TOP + scale));/\\n&/" | command sed -n 2p | command sed 's/\x1b\[[0-9;]*[A-Za-z]//g')
+      read -ra strokes <<<"${row//[!█]/ }"
       (( ${#strokes[@]} == 3 )) && [[ ${strokes[0]} == "${strokes[1]}" && ${strokes[1]} == "${strokes[2]}" ]] ||
         fail "a ${cell/ /x} font at scale $scale draws all three strokes of the icon's second row, equally wide" "$row"
     done
@@ -401,7 +402,7 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
   cur_size="40 120"
   progress_icon_term_size() { echo "$cur_size"; }
   progress_icon_cell_size() { echo cell >>"$tmp/layout-calls"; echo "8 16"; }
-  ICON_STEPS=0 ICON_SIZE="" ICON_FRAMES=0 ICON_DISPLAY_PM=0 ICON_TARGET_PM=0
+  ICON_SIZE="" ICON_FRAMES=0 ICON_DISPLAY_PM=0 ICON_TARGET_PM=0
   progress_icon_layout /dev/null 78
   progress_icon_static >/dev/null
   (( $(wc -l <"$tmp/layout-calls") == 1 )) ||
@@ -413,7 +414,7 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
     fail "a terminal resize still rebuilds the icon layout" "calls=$(wc -l <"$tmp/layout-calls") size=$ICON_SIZE"
   pass "progress_icon_static reuses a fresh layout and rebuilds on resize"
 
-  # progress_icon_finish sweeps the remaining trace smoothly in a bounded
+  # progress_icon_finish sweeps to the end smoothly in a bounded
   # number of frames (<= 6 draws, <= 0.20s sleep) instead of crawling
   # asymptotically 1/4 at a time down to 999, and starts no stty/sed processes.
   eval "$(declare -f _orig_progress_icon_term_size | command sed '1s/_orig_progress_icon_term_size/progress_icon_term_size/')"
