@@ -1560,13 +1560,9 @@ func (s *Syncer) CmdSync() error {
 		}
 		key := UKICacheKey(signing, manifestRaw, sorted, ukiInputs)
 		efiPath := filepath.Join(s.Boot, "EFI/Linux", file)
-		keyPath := filepath.Join(s.Store, "published", file+".key")
-		existingKey, _ := os.ReadFile(keyPath)
-		if !FileNonEmpty(efiPath) || strings.TrimSpace(string(existingKey)) != key {
-			if err := s.buildUKI(img, sorted, efiPath, ns, wanted, curDefaultFile); err != nil {
-				return err
-			}
-			if err := WriteFileAtomic(keyPath, []byte(key+"\n"), 0o644); err != nil {
+		existingKey, err := s.publishedUKIKey(img, efiPath)
+		if err != nil || existingKey != key {
+			if err := s.buildUKI(img, key, sorted, efiPath, ns, wanted, curDefaultFile); err != nil {
 				return err
 			}
 			s.log("wrote %s", file)
@@ -2033,8 +2029,8 @@ func (s *Syncer) CmdVerify() error {
 				failMsg("The boot image for %s is %s, but %s is installed", k.Pkgbase, imgKver, k.Kver)
 			} else {
 				file := filepath.Join(s.Boot, "EFI/Linux", fmt.Sprintf("omarchy-%s-%s.efi", ns, img))
-				if !FileNonEmpty(file) {
-					failMsg("%s is missing", file)
+				if _, err := s.publishedUKIKey(img, file); err != nil {
+					failMsg("%v", err)
 				}
 			}
 		}
