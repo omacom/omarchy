@@ -9,9 +9,9 @@ Built-in collectors live in the compiled Go core in [`cmd/omarchy-agents/`](../c
 - Built-in wrappers use `#!/bin/bash` with `# omarchy:summary=...`, `# omarchy:args=[--force] [--limits-only]`, `# omarchy:hidden=true`, and `exec omarchy-agents-core usage collect <id> "$@"`.
 - Custom external collectors may be any executable `bin/omarchy-agent-usage-<id>` with those same `# omarchy:*` header lines and CLI flags:
   - Accept `--force` and `--limits-only`:
-    - A normal run reuses a local scan for `ScanReuseSeconds = 20` and a limits probe for `ProbeMinIntervalSeconds = 15`.
+    - A normal run reuses a local scan for `ScanReuseSeconds = 20` and a limits probe for `ProbeMinIntervalSeconds = 15` by default. A confirmed Free Claude plan has a longer interval (see [Limits](#limits)).
     - `--limits-only` (the panel's near-limit refresh) reuses a local scan for `LimitsOnlyReuseSeconds = 900`, but asks for limits like a normal run.
-    - `--force` (a person pressing refresh) reuses nothing.
+    - `--force` (a person pressing refresh) bypasses both intervals.
 - The single JSON record (matching [The record](#the-record)) is printed on stdout. Diagnostics go to stderr and never carry a credential.
 - A collector never writes to an agent's own files. Credentials are only read, and a token is refreshed only where the agent's own CLI does the same under its lock, never by rewriting another harness's store.
 
@@ -79,12 +79,13 @@ The detail goes in `authHelpText`: what failed and the one thing to do about it.
 ## Limits
 
 - Each credential or account caches its own last good answer as `<id>-limits-<key>.json` inside the `CacheRoot()` directory (`$XDG_CACHE_HOME/omarchy/agent-usage`), created via `NewLimitsCache(id, "limits", identity...)` (or `LimitsCachePath` + `LimitsCacheAt`), holding `{fetchedAtMs, limits, ...}` where `<key>` is a short hash of who the credential signs in as (a JWT subject, an email, an account id) or of the credential itself. Another sign-in never shows this one's numbers. An answer of another kind from the same credential (credits, a balance) sits beside it as `<id>-<kind>-<key>.json`.
-- An answer stands in for a probe for 15 seconds, even one with no windows (a plan without quotas, credits, a balance), so long as the collector keeps it. Refreshes can overlap, so an answer that only replaces one fetched before it never rolls a newer one back.
+- By default, an answer stands in for a probe for 15 seconds, even one with no windows (a plan without quotas, credits, a balance), so long as the collector keeps it. Refreshes can overlap, so an answer that only replaces one fetched before it never rolls a newer one back.
 - Where a failed check falls decides `retryAdvised`:
   - A connection that fails or drops before any reply (no DNS, no route, refused, reset, a timeout, a server hanging up without a word) is transport: nothing answered, so `retryAdvised: true` asks the panel to try again soon.
   - A reply that arrived but was cut short or garbled on the way (a malformed HTTP status/header or an incomplete read such as `io.ErrUnexpectedEOF`) is an answer, `cut_short` and not `transport`, so there is no sooner retry. Neither is there for an error status or a body that isn't the expected JSON.
 - The cache is read whatever its file time, so a clock that went back doesn't lose it, and every age check is `0 <= age < N`. Stamps are floored (`time.Now().UnixMilli()`), never rounded: a stamp half a millisecond ahead reads as a clock that went back, and the next run probes again.
-- A failed check keeps the cached limits with `limitsStale: true` and their `limitsFetchedAt`. The panel shows their age on hover. The one exception is a service that rate-limits its own usage endpoint (Claude's answers 429 readily): a 429 only says "ask later", so numbers measured within the last 15 minutes still read as current. Past that, the Claude collector asks the account's profile whether the subscription has ended, and if it has, drops the limits.
+- A failed check keeps the cached limits with `limitsStale: true` and their `limitsFetchedAt`. The panel shows their age on hover. The one exception is a service that rate-limits its own usage endpoint (Claude's answers 429 readily): a 429 only says "ask later", so numbers measured within the last 15 minutes still read as current. If the limits are older or missing, the Claude collector checks the profile on a 429. Only `organization_type: "claude_free"` clears the paid limits.
+- After the profile confirms Free, normal and `--limits-only` runs skip both the usage and profile requests for 15 minutes. `--force` bypasses that interval. If the profile is unavailable after another 429, the collector keeps the last confirmed plan without extending the interval.
 - A kept window whose `resetsAt` has passed comes back at `percent: 0` with `resetsAt: ""`, never dropped: a reset allowance is untouched, not unknown. A window with no reset time is kept as it is. Reset times are only ever the service's own, never computed.
 - A meter for a balance or allowance is a real ratio of the service's numbers, never estimated from local usage unless its label says `(est.)`.
 
