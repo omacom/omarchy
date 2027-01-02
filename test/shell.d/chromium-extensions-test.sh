@@ -227,8 +227,16 @@ printf '{"browser":{}}\n' >"$brave/Default/Preferences"
 ln -s "host-12345" "$brave/SingletonLock"
 set_title_bar() { env -u XDG_CONFIG_HOME HOME="$title_bar_home" "$ROOT/bin/omarchy-install-chromium-system-title-bar"; }
 
+first_run="$title_bar_home/.config/chromium/Default"
+mkdir -p "$chrome/Managed" "$first_run"
+echo '{}' >"$test_tmp/preferences"
+ln -s "$test_tmp/preferences" "$chrome/Managed/Preferences"
+ln -s "$test_tmp/missing" "$first_run/Preferences"
+
 status=0
 running=$(set_title_bar) || status=$?
+[[ -L $chrome/Managed/Preferences ]] || fail "title bar setup preserves managed preference links"
+[[ -L $first_run/Preferences && ! -e $test_tmp/missing ]] || fail "title bar setup leaves dangling preference links alone"
 (( status != 0 )) || fail "a running browser makes the command fail"
 [[ $running == "$brave" ]] || fail "the running browser's profile directory is named" "$running"
 jq -e '.browser.custom_chrome_frame == false and .browser.theme.color_scheme == 2' "$chrome/Default/Preferences" >/dev/null ||
