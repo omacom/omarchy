@@ -12,6 +12,16 @@ require("default.hypr.helpers")
 -- The tag the titlebars plugin draws its added bar on (workspace-modes.lua).
 local TITLEBAR_TAG = "omarchy-titlebar"
 
+-- Lua-pattern twins of the bare-overlay no_bar rules in workspace-modes.lua.
+-- The rule regexes cannot be reused here: string.match() takes Lua patterns,
+-- where | is a literal and an unescaped - is a quantifier.
+local WEBCAM_OVERLAY_CLASS_PATTERNS = {
+  "^WebcamOverlay%-small$",
+  "^WebcamOverlay%-medium$",
+  "^WebcamOverlay%-large$",
+}
+local HERMES_CLASS_PATTERNS = { "^Hermes$", "^com%.nousresearch%.hermes$" }
+
 -- Height of the added titlebar on this window, 0 when it has none: hyprbars
 -- not loaded, no titlebar tag, or a no_bar rule matching (the same rules
 -- workspace-modes.lua sets: self-framed browsers keep their own frame, and
@@ -20,28 +30,26 @@ local function added_titlebar_height(window)
   if not (hl.plugin and hl.plugin.hyprbars) then
     return 0
   end
+  if not o.has_tag(window, TITLEBAR_TAG) then
+    return 0
+  end
   local class = window.class or ""
-  if class:match(o.self_framed_apps) then
+  if o.matches_any(class, o.chromium_browser_patterns) then
     return 0
   end
-  if class:match("^WebcamOverlay%-(small|medium|large)$") then
+  if o.matches_any(class, WEBCAM_OVERLAY_CLASS_PATTERNS) then
     return 0
   end
-  if class:match("^Hermes$") and (window.title or ""):match("^Hermes HUD$") then
+  if o.matches_any(class, HERMES_CLASS_PATTERNS) and (window.title or ""):match("^Hermes HUD$") then
     return 0
   end
-  for _, tag in ipairs(window.tags or {}) do
-    if tag == "pip" then
-      return 0
-    end
+  if o.has_tag(window, "pip") then
+    return 0
   end
-  for _, tag in ipairs(window.tags or {}) do
-    -- Window rules store the tag with a suffix, so match its prefix.
-    if tag:sub(1, #TITLEBAR_TAG) == TITLEBAR_TAG then
-      return 30
-    end
-  end
-  return 0
+  -- The height is the one the shell configured for hyprbars, which themes
+  -- override (workspace-modes.lua sets bar_height, place() reads it back the
+  -- same way), not a fixed constant.
+  return tonumber(hl.get_config("plugin.hyprbars.bar_height")) or 30
 end
 
 -- The strip the bar currently reserves on top of the given monitor, in
