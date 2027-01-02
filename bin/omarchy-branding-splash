@@ -1,0 +1,99 @@
+#!/bin/bash
+
+# omarchy:summary=Set or reset boot splash and login screen branding
+# omarchy:group=branding
+# omarchy:name=splash
+# omarchy:args=<image [file]|reset>
+# omarchy:examples=omarchy branding splash image | omarchy branding splash image ~/logo.svg | omarchy branding splash reset
+
+set -euo pipefail
+
+branding_dir="$HOME/.config/omarchy/branding"
+target="$branding_dir/splash.png"
+
+usage() {
+  echo "Usage: omarchy-branding-splash <image [file]|reset>" >&2
+}
+
+case "${1:-}" in
+image)
+  if (( $# > 2 )); then
+    usage
+    exit 1
+  fi
+
+  if (( $# == 2 )); then
+    image=$2
+  else
+    status=0
+    image=$(omarchy-file-select --title "$(omarchy-i18n branding.pickSplashImage)" --extensions "png svg") || status=$?
+    if (( status == 1 )); then
+      exit 0
+    elif (( status != 0 )); then
+      exit "$status"
+    fi
+  fi
+
+  if [[ ! -f $image || ! -r $image ]]; then
+    echo "omarchy-branding-splash: cannot read image: $image" >&2
+    exit 1
+  fi
+
+  mkdir -p "$branding_dir"
+
+  tmp_png=""
+  backup=""
+  cleanup() {
+    if [[ -n $tmp_png ]]; then
+      rm -f "$tmp_png"
+    fi
+    if [[ -n $backup ]]; then
+      rm -f "$backup"
+    fi
+  }
+  trap cleanup EXIT
+
+  tmp_png=$(mktemp "$branding_dir/.splash.XXXXXX.png")
+  if [[ ${image,,} == *.svg ]]; then
+    magick -limit width 8KP -limit height 8KP -background none -size 1920x1200 svg:- -resize '1920x1200>' -strip "png:$tmp_png" <"$image"
+  else
+    magick -limit width 8KP -limit height 8KP 'png:-[0]' -strip -resize '1920x1200>' "png:$tmp_png" <"$image"
+  fi
+  chmod 0644 "$tmp_png"
+
+  had_target=0
+  if [[ -e $target || -L $target ]]; then
+    had_target=1
+    backup=$(mktemp "$branding_dir/.splash-backup.XXXXXX.png")
+    cp -af "$target" "$backup"
+  fi
+
+  mv -f "$tmp_png" "$target"
+  tmp_png=""
+
+  status=0
+  omarchy-theme-set-splash || status=$?
+  if (( status != 0 )); then
+    if (( had_target )); then
+      mv -f "$backup" "$target"
+      backup=""
+    else
+      rm -f "$target"
+    fi
+    exit "$status"
+  fi
+  ;;
+reset)
+  if (( $# > 1 )); then
+    usage
+    exit 1
+  fi
+
+  rm -f "$target"
+  omarchy-theme-set-splash
+  ;;
+*)
+  usage
+  exit 1
+  ;;
+esac

@@ -896,6 +896,17 @@ func cmdSetGnome(_ []string, cio cmdIO) error {
 
 var reLowerHex6 = regexp.MustCompile(`^[0-9a-f]{6}$`)
 
+func splashPictureCandidates(screen string) []string {
+	themeImage := filepath.Join(currentThemeDir(), "splash", screen+".png")
+	if screen == "unlock" {
+		return []string{
+			filepath.Join(homeDir(), ".config", "omarchy", "branding", "splash.png"),
+			themeImage,
+		}
+	}
+	return []string{themeImage}
+}
+
 func cmdSetSplash(_ []string, cio cmdIO) error {
 	systemCopy := cmp.Or(os.Getenv("OMARCHY_SPLASH_COLORS_PATH"), "/var/lib/omarchy/login/colors")
 	shutdownIcon := filepath.Join(filepath.Dir(systemCopy), "shutdown.png")
@@ -920,9 +931,9 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 	accent := pickHex("a8cd76", "splash_accent", "accent")
 	errCol := pickHex("f7768e", "splash_error", "red")
 
-	// The theme's own pictures for the unlock and shutdown screens, or the last
-	// theme's taken away. A new unlock picture marks the colors as not yet on the
-	// ESP, so the writer below runs and copies it there.
+	// User branding (for unlock) or the theme's own pictures for the unlock and
+	// shutdown screens, or the last picture taken away. A new unlock picture marks
+	// the colors as not yet on the ESP, so the writer below runs and copies it there.
 	var pictureErr error
 	for _, screen := range []string{"unlock", "shutdown"} {
 		setPicture := func(args ...string) error {
@@ -932,15 +943,24 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 		if screen == "unlock" {
 			shownOn = "#" + bg
 		}
-		image := filepath.Join(currentThemeDir(), "splash", screen+".png")
-		// Root decodes no theme's image, so its own themes show none.
-		if os.Geteuid() != 0 && isRegularFile(image) {
-			err := setPicture(image, shownOn)
-			if err == nil {
-				continue
+		shown := false
+		// Root decodes no user or theme image, so its own themes show none.
+		if os.Geteuid() != 0 {
+			for _, image := range splashPictureCandidates(screen) {
+				if !isRegularFile(image) {
+					continue
+				}
+				if err := setPicture(image, shownOn); err == nil {
+					shown = true
+					break
+				} else {
+					fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash: cannot show %s: %v\n", image, err)
+					pictureErr = err
+				}
 			}
-			fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash: cannot show %s: %v\n", image, err)
-			pictureErr = err
+		}
+		if shown {
+			continue
 		}
 		last := filepath.Join(filepath.Dir(systemCopy), screen+"-picture")
 		if isRegularFile(last) || isRegularFile(last+".png") {

@@ -71,7 +71,100 @@ if (( EUID != 0 )); then
   ! set_splash || fail "a picture that can't be shown is reported"
   [[ $(<"$test_tmp/calls") == "omarchy-theme-set-splash-picture unlock 0" ]] || fail "a picture that can't be shown takes the last one away"
   pass "a theme without a picture that works takes the last one away, and says what failed"
+
+  user_branding="$test_tmp/home/.config/omarchy/branding/splash.png"
+  mkdir -p "$(dirname "$user_branding")"
+  magick -size 40x20 xc:red "png:$test_tmp/user.png"
+  magick -size 60x30 xc:blue "png:$test_tmp/theme.png"
+  user_grid_bytes=$((4 + 48 + 40 * 20))
+  theme_grid_bytes=$((4 + 48 + 60 * 30))
+
+  cp "$test_tmp/user.png" "$user_branding"
+  cp "$test_tmp/theme.png" "$theme/splash/unlock.png"
+  set_splash
+  [[ $(<"$test_tmp/calls") == "omarchy-theme-set-splash-picture unlock $user_grid_bytes" ]] || fail "user splash branding overrides theme unlock picture"
+
+  rm -f "$theme/splash/unlock.png"
+  set_splash
+  [[ $(<"$test_tmp/calls") == "omarchy-theme-set-splash-picture unlock $user_grid_bytes" ]] || fail "user splash branding works when theme has no unlock picture"
+  pass "user splash branding overrides the theme unlock picture and works without one"
+
+  cp "$test_tmp/bad.png" "$user_branding"
+  cp "$test_tmp/theme.png" "$theme/splash/unlock.png"
+  ! set_splash || fail "corrupt user splash branding is reported"
+  [[ $(<"$test_tmp/calls") == "omarchy-theme-set-splash-picture unlock $theme_grid_bytes" ]] || fail "corrupt user splash branding falls back to theme unlock picture"
+
+  rm -f "$theme/splash/unlock.png"
+  touch "$login/unlock-picture"
+  ! set_splash || fail "corrupt user splash branding without theme fallback is reported"
+  [[ $(<"$test_tmp/calls") == "omarchy-theme-set-splash-picture unlock 0" ]] || fail "corrupt user splash branding without theme fallback removes last picture"
+  rm -f "$user_branding"
+  pass "corrupt user splash branding reports failure and falls back to theme picture or removes last picture"
 fi
+
+# omarchy-branding-splash CLI: image (PNG/SVG/invalid/canceled) and reset.
+brand_tmp="$test_tmp/branding"
+brand_home="$brand_tmp/home"
+brand_bin="$brand_tmp/bin"
+brand_target="$brand_home/.config/omarchy/branding/splash.png"
+mkdir -p "$brand_home" "$brand_bin"
+cat >"$brand_bin/omarchy-theme-set-splash" <<SH
+#!/bin/bash
+echo "called" >>"$brand_tmp/splash-calls"
+[[ ! -e "$brand_tmp/fail-set-splash" ]]
+SH
+cat >"$brand_bin/omarchy-file-select" <<'SH'
+#!/bin/bash
+[[ -n ${TEST_FILE_SELECT_OUT:-} ]] && printf '%s\n' "$TEST_FILE_SELECT_OUT"
+exit "${TEST_FILE_SELECT_STATUS:-1}"
+SH
+chmod +x "$brand_bin/omarchy-theme-set-splash" "$brand_bin/omarchy-file-select"
+run_branding() {
+  : >"$brand_tmp/splash-calls"
+  HOME="$brand_home" PATH="$brand_bin:$PATH" "$ROOT/bin/omarchy-branding-splash" "$@"
+}
+
+magick -size 1600x1000 xc:green "png:$brand_tmp/logo.png"
+run_branding image "$brand_tmp/logo.png"
+[[ -f $brand_target ]] || fail "omarchy-branding-splash image <png> writes splash.png"
+[[ $(magick identify -format '%m %wx%h' "$brand_target") == "PNG 1600x1000" ]] || fail "omarchy-branding-splash image <png> preserves high-res detail within 1920x1200"
+[[ $(<"$brand_tmp/splash-calls") == "called" ]] || fail "omarchy-branding-splash image <png> invokes omarchy-theme-set-splash"
+
+magick -size 2400x1600 xc:green "png:$brand_tmp/oversized.png"
+run_branding image "$brand_tmp/oversized.png"
+[[ $(magick identify -format '%m %wx%h' "$brand_target") == "PNG 1800x1200" ]] || fail "omarchy-branding-splash image <png> caps oversized PNGs to fit 1920x1200"
+
+cat >"$brand_tmp/logo.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50">
+  <rect width="100" height="50" fill="#7aa2f7"/>
+</svg>
+SVG
+run_branding image "$brand_tmp/logo.svg"
+[[ -f $brand_target ]] || fail "omarchy-branding-splash image <svg> writes splash.png"
+[[ $(magick identify -format '%m %wx%h' "$brand_target") == "PNG 1920x960" ]] || fail "omarchy-branding-splash image <svg> rasterizes small SVGs at high resolution"
+[[ $(<"$brand_tmp/splash-calls") == "called" ]] || fail "omarchy-branding-splash image <svg> invokes omarchy-theme-set-splash"
+pass "omarchy-branding-splash image accepts PNG and SVG and runs omarchy-theme-set-splash"
+
+before=$(sha256sum <"$brand_target")
+! run_branding image "$test_tmp/bad.png" 2>/dev/null || fail "omarchy-branding-splash image rejects an invalid image"
+[[ $(sha256sum <"$brand_target") == "$before" ]] || fail "invalid image leaves existing splash.png untouched"
+[[ ! -s $brand_tmp/splash-calls ]] || fail "invalid image does not invoke omarchy-theme-set-splash"
+
+touch "$brand_tmp/fail-set-splash"
+! run_branding image "$brand_tmp/logo.png" 2>/dev/null || fail "omarchy-branding-splash propagates omarchy-theme-set-splash failure"
+[[ $(sha256sum <"$brand_target") == "$before" ]] || fail "failed omarchy-theme-set-splash restores previous splash.png"
+rm -f "$brand_tmp/fail-set-splash"
+pass "omarchy-branding-splash leaves existing splash.png intact on invalid image or apply failure"
+
+TEST_FILE_SELECT_STATUS=1 run_branding image
+[[ $(sha256sum <"$brand_target") == "$before" ]] || fail "canceled file selection leaves splash.png untouched"
+[[ ! -s $brand_tmp/splash-calls ]] || fail "canceled file selection does not invoke omarchy-theme-set-splash"
+pass "canceled omarchy-file-select exits cleanly without changing splash.png"
+
+run_branding reset
+[[ ! -e $brand_target ]] || fail "omarchy-branding-splash reset removes splash.png"
+[[ $(<"$brand_tmp/splash-calls") == "called" ]] || fail "omarchy-branding-splash reset invokes omarchy-theme-set-splash"
+pass "omarchy-branding-splash reset removes splash.png and runs omarchy-theme-set-splash"
 
 if ! unshare --user --map-root-user --mount true 2>/dev/null || [[ ! -d /var/lib/omarchy/login || ! -d /usr/local/bin ]]; then
   skip "unshare or /var/lib/omarchy/login unavailable; skipping the root half"
