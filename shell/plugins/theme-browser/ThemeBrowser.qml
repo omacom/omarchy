@@ -602,7 +602,7 @@ Item {
     color: theme ? theme.colors.background : "transparent"
     border.color: root.accent
 
-    Image {
+    ColorManagedImage {
       anchors.fill: parent
       anchors.margins: parent.border.width
       source: parent.theme && root.opened ? parent.theme.preview + "/" + parent.size + ".webp" : ""

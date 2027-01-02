@@ -614,7 +614,7 @@ Item {
         onReadyChanged: panel.readyFrames = 0
       }
 
-      Image {
+      ColorManagedImage {
         id: oldFrame
         anchors.fill: parent
         readonly property size decode: panel.decodeSize(root.oldBackground)
@@ -645,7 +645,7 @@ Item {
           maskSpreadAtMin: 0.02
         }
 
-        Image {
+        ColorManagedImage {
           id: incomingFrame
           anchors.fill: parent
           // The same URL and size as a prepared frame keeps its decoded

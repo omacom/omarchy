@@ -67,7 +67,7 @@ Item {
     width: Style.space(100)
     height: Style.space(92)
 
-    Image {
+    ColorManagedImage {
       anchors.horizontalCenter: parent.horizontalCenter
       y: Style.space(4)
       width: Style.space(56)

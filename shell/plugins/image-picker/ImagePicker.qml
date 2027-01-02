@@ -1043,7 +1043,7 @@ Item {
 
                 Rectangle { anchors.fill: parent; color: root.dimColor }
 
-                Image {
+                ColorManagedImage {
                   id: image
                   anchors.fill: parent
                   // Decode at the expanded card's physical size, off the GUI
@@ -1104,7 +1104,7 @@ Item {
                       }
                     }
 
-                    Image {
+                    ColorManagedImage {
                       anchors.fill: parent
                       layer.enabled: stripMask.layer.enabled
                       layer.smooth: true

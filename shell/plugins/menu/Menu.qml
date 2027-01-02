@@ -1884,7 +1884,7 @@ Item {
                 }
               }
 
-              Image {
+              ColorManagedImage {
                 id: appIconImage
                 visible: row.isApp
                 width: Style.font.iconLarge
