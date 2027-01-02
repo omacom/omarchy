@@ -9,6 +9,14 @@ hl.config({
     },
   },
 
+  -- Glow colors are configured separately from general.col borders in Hyprland.
+  decoration = {
+    glow = {
+      color = active_border_color,
+      color_inactive = inactive_border_color,
+    },
+  },
+
   group = {
     col = {
       border_active = active_border_color,
