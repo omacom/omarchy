@@ -12,6 +12,7 @@ end
 -- Before any monitor rule, so every one of them passes through it.
 require("default.hypr.wide-gamut")
 require("default.hypr.monitors")
+require("default.hypr.window-fullscreen")
 require("default.hypr.monitor-workspaces")
 -- Without the default bindings it still has what the menu bar and scripts call.
 require("default.hypr.bindings.clipboard")
