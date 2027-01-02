@@ -133,10 +133,40 @@ term_pt_for() {
     'BEGIN { printf "%d", int(s * p / b + 0.5) }'
 }
 
+# Foot's keypad font shortcuts work across keyboard layouts. Step each window
+# by 0.5pt at a time via Hyprland without focusing it.
+resize_foot_windows() {
+  local old_pt="$1" new_pt="$2" foot_pids="$3"
+  local steps key
+  steps="$(awk -v from="$old_pt" -v to="$new_pt" 'BEGIN { printf "%d", (to - from) * 2 }')"
+  ((steps != 0)) || return 0
+  key="KP_Add"
+  if ((steps < 0)); then
+    key="KP_Subtract"
+    steps=$((-steps))
+  fi
+
+  # Match the process so TUIs launched in Foot with their own app IDs resize too.
+  local addresses
+  addresses="$(hyprctl clients -j 2>/dev/null | jq -r --argjson pids "[$foot_pids]" \
+    '.[] | select(.pid as $pid | $pids | index($pid)) | .address')"
+  [[ -n $addresses ]] || return 1
+
+  local address press
+  for address in $addresses; do
+    for ((press = 0; press < steps; press++)); do
+      # A missing target can produce a warning with exit status zero.
+      [[ $(hyprctl dispatch "hl.dsp.send_shortcut({ window = \"address:$address\", mods = \"CTRL\", key = \"$key\" })" 2>/dev/null) == "ok" ]] ||
+        [[ $(hyprctl dispatch sendshortcut "CTRL, $key, address:$address" 2>/dev/null) == "ok" ]] ||
+        return 1
+    done
+  done
+}
+
 # Set the font point size in terminal configs, creating Kitty overrides when
 # it inherits its size from the system config. Family is left
 # untouched — that is omarchy-font-set's job. Live-reload signals mirror
-# omarchy-font-set; foot has no reload signal, so running instances are nudged.
+# omarchy-font-set; foot's running windows are stepped to the new size instead.
 set_terminal_size() {
   local pt="$1"
 
@@ -160,12 +190,14 @@ set_terminal_size() {
   fi
 
   if [[ -f ~/.config/foot/foot.ini ]]; then
+    local old_pt foot_pids
+    old_pt="$(grep -oP ':size=\K[0-9.]+' ~/.config/foot/foot.ini | head -1)"
     sed --follow-symlinks -i -E "s/(:size=)[0-9.]+/\1$pt/" ~/.config/foot/foot.ini
-    # Foot has no config-reload signal, so a running instance keeps its startup
-    # size until relaunched (new windows pick up the change). Nudge the user —
-    # but reuse the same notification id (freedesktop replaces_id) so dragging
-    # through several sizes refreshes one toast instead of stacking a pile.
-    if pgrep -x foot >/dev/null 2>&1; then
+    foot_pids="$(pgrep -d , -x foot)"
+    if [[ -n $foot_pids ]] && ! resize_foot_windows "${old_pt:-$pt}" "$pt" "$foot_pids"; then
+      # Stepping the running windows failed (no Hyprland?), so nudge the user —
+      # reusing the same notification id (freedesktop replaces_id) so dragging
+      # through several sizes refreshes one toast instead of stacking a pile.
       local id_file="${XDG_RUNTIME_DIR:-/tmp}/omarchy-display-text-size.foot-notif-id"
       local prev_id=""
       [[ -f $id_file ]] && read -r prev_id <"$id_file" 2>/dev/null
