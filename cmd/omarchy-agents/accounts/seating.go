@@ -768,7 +768,8 @@ func settle(provider string, reg *Registry) error {
 			if curRaw := cfg["oauthAccount"]; len(curRaw) > 0 {
 				_ = json.Unmarshal(curRaw, &curObj)
 			}
-			if !reflect.DeepEqual(curObj["accountUuid"], profileObj["accountUuid"]) {
+			if !reflect.DeepEqual(curObj["accountUuid"], profileObj["accountUuid"]) ||
+				!reflect.DeepEqual(curObj["organizationUuid"], profileObj["organizationUuid"]) {
 				err := withSeatLocks("claude", nil, func() error {
 					cfg, err := accountConfig(path)
 					if err != nil {

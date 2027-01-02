@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -116,6 +117,15 @@ type transferAccountEntry struct {
 	Primary   bool                       `json:"primary"`
 	AccountID string                     `json:"accountId"`
 	Files     map[string]json.RawMessage `json:"files"`
+}
+
+// identity is the subscription the entry's login belongs to. The organization
+// comes from the copied profile, which every Claude entry carries, so streams
+// from any version compare alike.
+func (e transferAccountEntry) identity() Identity {
+	var profile map[string]any
+	_ = json.Unmarshal(e.Files[".claude.json"], &profile)
+	return Identity{AccountID: e.AccountID, OrgID: strField(mapField(profile, "oauthAccount"), "organizationUuid")}
 }
 
 type transferProviderPayload struct {
@@ -275,7 +285,6 @@ func parseAndValidateTransfer(raw []byte) (map[string]transferProviderPayload, e
 		}
 
 		ids := map[string]bool{}
-		identities := map[string]bool{}
 		entries := make([]transferAccountEntry, 0, len(rawAccs))
 		for _, item := range rawAccs {
 			em, ok := decodeObjectBytes(item)
@@ -295,10 +304,6 @@ func parseAndValidateTransfer(raw []byte) (map[string]transferProviderPayload, e
 			if !ok || ids[id] {
 				return nil, accountErr("Invalid account transfer account")
 			}
-			if identities[accountID] {
-				return nil, accountErr("Duplicate account transfer identity")
-			}
-			identities[accountID] = true
 			ids[id] = true
 
 			rawFiles, ok := decodeObjectBytes(em["files"])
@@ -335,13 +340,17 @@ func parseAndValidateTransfer(raw []byte) (map[string]transferProviderPayload, e
 					return nil, accountErr("Invalid Claude account transfer fields")
 				}
 			}
-			entries = append(entries, transferAccountEntry{
+			entry := transferAccountEntry{
 				ID:        id,
 				Label:     label,
 				Primary:   primary,
 				AccountID: accountID,
 				Files:     files,
-			})
+			}
+			if slices.ContainsFunc(entries, func(e transferAccountEntry) bool { return e.identity().same(entry.identity()) }) {
+				return nil, accountErr("Duplicate account transfer identity")
+			}
+			entries = append(entries, entry)
 		}
 		if !ids[act] {
 			return nil, accountErr("Invalid active account in transfer")
@@ -673,12 +682,25 @@ func importProvider(provider string, incoming transferProviderPayload, replace b
 		}
 
 		for _, entry := range incoming.Accounts {
+			incomingIdentity := entry.identity()
 			var existing *Account
 			for _, a := range reg.Accounts {
-				if identity(provider, loginHome(provider, reg, a)).AccountID == entry.AccountID {
+				local := a.withSavedOrg(identity(provider, loginHome(provider, reg, a)))
+				if !local.same(incomingIdentity) {
+					continue
+				}
+				if incomingIdentity.OrgID != "" && local.OrgID == incomingIdentity.OrgID {
 					existing = a
 					break
 				}
+				if existing != nil {
+					return accountErr("More than one local account matches %s. Sign in again to identify its organization.", entry.Label)
+				}
+				existing = a
+			}
+			// A login here that names no organization matches each of its user's.
+			if existing != nil && slices.ContainsFunc(copied, func(p copiedPair) bool { return p.account == existing }) {
+				return accountErr("Two copied accounts match %s here. Copy with --replace to replace its login.", labelOf(existing))
 			}
 			if existing != nil && len(transferLoginFiles(provider, loginHome(provider, reg, existing))) > 0 && !replace {
 				copied = append(copied, copiedPair{entry, existing})
@@ -733,6 +755,7 @@ func importProvider(provider string, incoming transferProviderPayload, replace b
 				reg.Accounts = append(reg.Accounts, account)
 				receiptEntry := account.clone()
 				receiptEntry.AccountID = entry.AccountID
+				receiptEntry.OrgID = incomingIdentity.OrgID
 				if err := writeReceipt(home, &loginReceiptData{
 					Label:   label,
 					Owner:   os.Getpid(),
@@ -792,7 +815,7 @@ func importProvider(provider string, incoming transferProviderPayload, replace b
 			}
 
 			found := identity(provider, home)
-			if found.AccountID != entry.AccountID || len(transferLoginFiles(provider, home)) == 0 {
+			if !found.same(incomingIdentity) || len(transferLoginFiles(provider, home)) == 0 {
 				return accountErr("Transferred credentials do not match their account identity")
 			}
 			if !account.Primary && home != primaryHome(provider) {

@@ -870,3 +870,114 @@ func TestClaudeIndexNanosecondMtimeSkipsReread(t *testing.T) {
 		t.Fatal("claude index file was rewritten even though transcript was unchanged")
 	}
 }
+
+// One claude.ai user in two organizations has two allowances, so each keeps
+// its own last-known limits.
+func TestClaudeLimitsCachePerOrganization(t *testing.T) {
+	home := setupIsolatedHome(t)
+	accountsDir := filepath.Join(home, ".local", "state", "omarchy", "agents", "accounts")
+	primary := filepath.Join(home, ".claude")
+	team := filepath.Join(accountsDir, "claude", "team")
+	signIn := func(dir, profile, org, tok string) {
+		account := map[string]any{"accountUuid": "u-shared", "emailAddress": "me@example.com"}
+		if org != "" {
+			account["organizationUuid"] = org
+		}
+		_ = WriteJSON(profile, map[string]any{"oauthAccount": account})
+		_ = WriteJSON(filepath.Join(dir, ".credentials.json"), map[string]any{"claudeAiOauth": map[string]any{
+			"accessToken": tok, "expiresAt": time.Now().Add(time.Hour).UnixMilli(), "subscriptionType": "max",
+		}})
+	}
+	signIn(primary, filepath.Join(home, ".claude.json"), "org-personal", "token-personal")
+	signIn(team, filepath.Join(team, ".claude.json"), "org-team", "token-team")
+	registry := filepath.Join(accountsDir, "claude.json")
+	register := func(orgs bool) {
+		main := map[string]any{"id": "main", "label": "Main", "home": "", "primary": true, "accountId": "u-shared"}
+		work := map[string]any{"id": "team", "label": "Team", "home": team, "primary": false, "accountId": "u-shared"}
+		if orgs {
+			main["orgId"], work["orgId"] = "org-personal", "org-team"
+		}
+		_ = WriteJSON(registry, map[string]any{"active": "main", "accounts": []any{main, work}})
+	}
+
+	cacheDir, err := CacheRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Written before organizations were told apart, so whose it is is unknown.
+	_ = WriteJSON(filepath.Join(cacheDir, "claude-limits-u-shared.json"), map[string]any{
+		"fetchedAtMs": NowMs(),
+		"limits":      []any{map[string]any{"label": "Session (5-hour)", "percent": 0.55, "resetsAt": time.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)}},
+	})
+
+	online := false
+	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+		used, ok := map[string]float64{"Bearer token-personal": 90, "Bearer token-team": 10}[r.Header.Get("Authorization")]
+		if !online || !ok {
+			return nil, errors.New("down")
+		}
+		return jsonResponse(200, map[string]any{"five_hour": map[string]any{
+			"utilization": used, "resets_at": time.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339),
+		}}), nil
+	})
+	collect := func() map[string]any {
+		t.Helper()
+		rec, err := collectClaude(CollectOptions{Force: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec
+	}
+	percents := func(rec map[string]any) []float64 {
+		var out []float64
+		accounts, _ := rec["accounts"].([]map[string]any)
+		for _, a := range accounts {
+			used := -1.0
+			if limits := a["limits"].([]map[string]any); len(limits) > 0 {
+				used = Finite(limits[0]["percent"])
+			}
+			out = append(out, used)
+		}
+		return out
+	}
+	expect := func(what string, personal, teamUsed float64) {
+		t.Helper()
+		if got := percents(collect()); len(got) != 2 || got[0] != personal || got[1] != teamUsed {
+			t.Fatalf("%s: limits = %v, want [%v %v]", what, got, personal, teamUsed)
+		}
+	}
+
+	register(true)
+	expect("only the shared cache", -1, -1)
+	online = true
+	expect("online", 0.9, 0.1)
+	online = false
+	expect("offline", 0.9, 0.1)
+	register(false)
+	expect("registry without organizations", 0.9, 0.1)
+
+	register(true)
+	signIn(team, filepath.Join(team, ".claude.json"), "", "token-team")
+	expect("profile lost its organization", 0.9, 0.1)
+	_ = WriteJSON(filepath.Join(primary, ".config.json"), map[string]any{"oauthAccount": map[string]any{
+		"accountUuid": "u-shared", "organizationUuid": "org-team",
+	}})
+	expect("stale legacy profile", 0.9, 0.1)
+	_ = os.Remove(filepath.Join(primary, ".config.json"))
+
+	// With the profile gone, the registry still says whose cache it is.
+	register(true)
+	_ = os.Remove(filepath.Join(team, ".claude.json"))
+	expect("profile gone", 0.9, 0.1)
+
+	// A home nobody registered shares the cache of its subscription.
+	_ = os.Remove(registry)
+	if limits := collect()["limits"].([]map[string]any); len(limits) != 1 || Finite(limits[0]["percent"]) != 0.9 {
+		t.Fatalf("unregistered home: limits = %v", limits)
+	}
+	// A profile that names no organization keeps the per-user cache.
+	signIn(primary, filepath.Join(home, ".claude.json"), "", "token-personal")
+	if limits := collect()["limits"].([]map[string]any); len(limits) != 1 || Finite(limits[0]["percent"]) != 0.55 {
+		t.Fatalf("no organization: limits = %v", limits)
+	}
+}

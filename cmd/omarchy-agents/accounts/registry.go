@@ -19,9 +19,19 @@ import (
 // Tokens never enter this struct or the registry JSON.
 type Identity struct {
 	AccountID string
+	OrgID     string
 	Email     string
 	Org       string
 	Plan      string
+}
+
+// same reports whether two identities are one subscription. A claude.ai user
+// can belong to several organizations, each with its own limits and billing.
+// Registries and profiles from before the organization was recorded name none,
+// so those match on the user alone and no saved login is orphaned.
+func (id Identity) same(other Identity) bool {
+	return id.AccountID == other.AccountID &&
+		(id.OrgID == "" || other.OrgID == "" || id.OrgID == other.OrgID)
 }
 
 // Account is one entry in a provider's registry.
@@ -31,6 +41,7 @@ type Account struct {
 	Home      string `json:"home"`
 	Primary   bool   `json:"primary"`
 	AccountID string `json:"accountId"`
+	OrgID     string `json:"orgId,omitempty"`
 	Email     string `json:"email"`
 	Org       string `json:"org"`
 	Plan      string `json:"plan"`
@@ -38,11 +49,25 @@ type Account struct {
 	Login     string `json:"login,omitempty"`
 }
 
+// A partial profile can omit the organization while still naming the same user.
+func (a *Account) withSavedOrg(id Identity) Identity {
+	if id.AccountID == a.AccountID && id.OrgID == "" {
+		id.OrgID = a.OrgID
+	}
+	return id
+}
+
 func (a *Account) applyIdentity(id Identity) {
+	id = a.withSavedOrg(id)
 	a.AccountID = id.AccountID
+	a.OrgID = id.OrgID
 	a.Email = id.Email
 	a.Org = id.Org
 	a.Plan = id.Plan
+}
+
+func (a *Account) identity() Identity {
+	return Identity{AccountID: a.AccountID, OrgID: a.OrgID, Email: a.Email, Org: a.Org, Plan: a.Plan}
 }
 
 func (a *Account) clone() *Account {
@@ -128,14 +153,20 @@ func mapField(m map[string]any, key string) map[string]any {
 	return sub
 }
 
+// ClaudeProfile reads the same account file that switching a login updates.
+func ClaudeProfile(home string) map[string]any {
+	return mapField(readJSONMap(claudeAccountFile(home)), "oauthAccount")
+}
+
 // identity extracts display-safe identity from the CLI's login files in home.
 func identity(provider, home string) Identity {
 	switch provider {
 	case "claude":
-		acc := mapField(readJSONMap(claudeAccountFile(home)), "oauthAccount")
+		acc := ClaudeProfile(home)
 		login := mapField(readJSONMap(filepath.Join(home, ".credentials.json")), "claudeAiOauth")
 		return Identity{
 			AccountID: strField(acc, "accountUuid"),
+			OrgID:     strField(acc, "organizationUuid"),
 			Email:     strField(acc, "emailAddress"),
 			Org:       strField(acc, "organizationName"),
 			Plan:      planLabel(strField(login, "rateLimitTier"), strField(login, "subscriptionType")),
@@ -302,6 +333,7 @@ func normalizeRegistry(provider string, data map[string]any) *Registry {
 					Home:      strField(m, "home"),
 					Primary:   primary,
 					AccountID: strField(m, "accountId"),
+					OrgID:     strField(m, "orgId"),
 					Email:     strField(m, "email"),
 					Org:       strField(m, "org"),
 					Plan:      strField(m, "plan"),
@@ -611,7 +643,7 @@ func registerAccount(provider, label, pendingPath string) (*Account, error) {
 			a.applyIdentity(identity(provider, loginHome(provider, reg, a)))
 		}
 		for _, a := range reg.Accounts {
-			if a.AccountID == found.AccountID {
+			if a.identity().same(found) {
 				os.RemoveAll(pending)
 				if found.Email != "" {
 					if provider == "agy" {
@@ -727,7 +759,7 @@ func recoverHome(provider, home string) (*Account, error) {
 			return nil
 		}
 		for _, a := range reg.Accounts {
-			if identity(provider, loginHome(provider, reg, a)).AccountID == found.AccountID {
+			if a.withSavedOrg(identity(provider, loginHome(provider, reg, a))).same(found) {
 				_ = os.RemoveAll(home)
 				return nil
 			}
@@ -895,6 +927,18 @@ func useAccount(provider, target string) (*Account, *Account, followResult, erro
 	return prev, acc, followed, err
 }
 
+// recordedIdentity is who the registry says an account is, with the
+// organization its saved profile names when the registry predates organizations.
+func recordedIdentity(provider string, reg *Registry, a *Account) Identity {
+	recorded := a.identity()
+	if provider == "claude" && recorded.OrgID == "" {
+		if saved := identity(provider, loginHome(provider, reg, a)); saved.AccountID == recorded.AccountID {
+			recorded.OrgID = saved.OrgID
+		}
+	}
+	return recorded
+}
+
 func reloginAccount(provider, target, pendingPath string) (*Account, error) {
 	pending := resolvePath(pendingPath)
 	expectedParent := resolvePath(filepath.Join(accountsRoot(), provider, ".pending"))
@@ -921,12 +965,23 @@ func reloginAccount(provider, target, pendingPath string) (*Account, error) {
 		if a == nil {
 			return accountErr("No %s account named %s", providers[provider].Name, target)
 		}
-		if a.AccountID != "" && a.AccountID != found.AccountID {
+		// A login naming no organization can't show it is this account's when
+		// this account's is known.
+		recorded := recordedIdentity(provider, reg, a)
+		if a.AccountID != "" && (!recorded.same(found) || (recorded.OrgID != "" && found.OrgID == "")) {
 			who := found.Email
 			if who == "" {
 				who = found.AccountID
 			}
 			return accountErr("%s", tr("omarchy-i18n agents.wrongAccount", "That's %1, not %2. Try again, and sign in as %2.", who, labelOf(a)))
+		}
+		for _, other := range reg.Accounts {
+			if other == a {
+				continue
+			}
+			if taken := recordedIdentity(provider, reg, other); taken.OrgID != "" && taken.same(found) {
+				return accountErr("%s", tr("omarchy-i18n agents.wrongAccount", "That's %1, not %2. Try again, and sign in as %2.", labelOf(other), labelOf(a)))
+			}
 		}
 		home := loginHome(provider, reg, a)
 		if home != primaryHome(provider) {

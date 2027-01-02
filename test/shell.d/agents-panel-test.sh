@@ -173,6 +173,13 @@ panelProviders = orderedProviders([{providerId: 'claude', lineId: 'claude/main'}
 assertDeepEqual(panelProviders.map(lineId), ['codex', 'claude/main', 'claude/work'], 'account lines keep the place saved for their agent')
 moveProvider('claude/work', 0)
 assertDeepEqual(JSON.parse(saved).slice(0, 3), ['claude/work', 'codex', 'claude/main'], 'an account line moves on its own')
+
+const shared = accountLines([{providerId: 'claude', accounts: [
+  {id: 'personal', email: 'same@example.com'}, {id: 'team', email: 'same@example.com'}
+]}])
+panelProviders = shared
+moveProvider(lineId(shared[1]), 0)
+assertDeepEqual(orderedProviders(shared).map(p => p.account.id), ['team', 'personal'], 'two subscriptions on one email move separately')
 JS
 
 # Exercise the panel's drag lifecycle with Elsewhen's real variable-height math.

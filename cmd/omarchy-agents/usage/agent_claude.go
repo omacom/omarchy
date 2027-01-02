@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"omarchy-agents/accounts"
 )
 
 const (
@@ -216,8 +218,7 @@ func claudeProfilePath(home string) string {
 	return filepath.Join(home, ".claude.json")
 }
 
-func claudeProfileTier(claudeDir string) string {
-	account := Obj(ReadJSON(claudeProfilePath(claudeDir))["oauthAccount"])
+func claudeProfileTier(account map[string]any) string {
 	for _, k := range []string{"userRateLimitTier", "organizationRateLimitTier"} {
 		if tier := Str(account[k]); tier != "" {
 			return tier
@@ -241,12 +242,12 @@ func claudePlanLabel(tier, subscription string) string {
 	return plan + " " + m[1]
 }
 
-func claudeOAuthLogin(claudeDir string) (accessToken string, expiresAtMs, refreshExpiresAtMs int64, plan string) {
+func claudeOAuthLogin(claudeDir string, profile map[string]any) (accessToken string, expiresAtMs, refreshExpiresAtMs int64, plan string) {
 	login, ok := ReadJSON(filepath.Join(claudeDir, ".credentials.json"))["claudeAiOauth"].(map[string]any)
 	if !ok {
 		return "", 0, 0, ""
 	}
-	tier := claudeProfileTier(claudeDir)
+	tier := claudeProfileTier(profile)
 	if !claudeMaxMultRe.MatchString(tier) {
 		tier = Str(login["rateLimitTier"])
 	}
@@ -254,12 +255,13 @@ func claudeOAuthLogin(claudeDir string) (accessToken string, expiresAtMs, refres
 	return Str(login["accessToken"]), Number(login["expiresAt"]), Number(login["refreshTokenExpiresAt"]), plan
 }
 
-func claudeCurrentAccountID(home string) string {
-	return Str(Obj(ReadJSON(claudeProfilePath(home))["oauthAccount"])["accountUuid"])
-}
-
-func claudeCurrentAccountEmail(home string) string {
-	return Str(Obj(ReadJSON(claudeProfilePath(home))["oauthAccount"])["emailAddress"])
+// claudeSubscriptionKey names the limits cache of a user in an organization:
+// one claude.ai user has separate limits in each.
+func claudeSubscriptionKey(accountID, orgID string) string {
+	if accountID != "" && orgID != "" {
+		accountID += "-" + orgID
+	}
+	return claudeKeyClean.ReplaceAllString(accountID, "")
 }
 
 func claudeNormalizeUtil(v any) float64 {
@@ -565,11 +567,16 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 			if where != "" {
 				h = ExpandAbs(where)
 			}
-			tok, exp, rexp, pl := claudeOAuthLogin(h)
+			profile := accounts.ClaudeProfile(h)
+			user, org := Str(profile["accountUuid"]), Str(profile["organizationUuid"])
+			if user == Str(acc["accountId"]) && org == "" {
+				org = Str(acc["orgId"])
+			}
+			tok, exp, rexp, pl := claudeOAuthLogin(h, profile)
 			logins = append(logins, claudeAccLogin{
 				token: tok, expMs: exp, refreshExpMs: rexp, plan: pl,
-				identity: claudeCurrentAccountID(h),
-				email:    claudeCurrentAccountEmail(h),
+				identity: claudeSubscriptionKey(user, org),
+				email:    Str(profile["emailAddress"]),
 			})
 		}
 	}); err != nil {
@@ -578,10 +585,9 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 
 	accounts, current := collectAccounts(registered, func(i int, acc map[string]any) map[string]any {
 		lg := logins[i]
-		rawKey := cmp.Or(lg.identity, Str(acc["accountId"]))
-		key := cmp.Or(claudeKeyClean.ReplaceAllString(rawKey, ""), Str(acc["id"]))
+		key := cmp.Or(lg.identity, claudeSubscriptionKey(Str(acc["accountId"]), Str(acc["orgId"])), Str(acc["id"]))
 		cacheName := "claude-limits-" + key + ".json"
-		if acc["primary"] == true && lg.identity == "" {
+		if acc["primary"] == true && lg.identity == "" && Str(acc["orgId"]) == "" {
 			cacheName = "claude-limits.json"
 		}
 		lim := claudeCollectLimits(lg.token, lg.expMs, lg.refreshExpMs, opts.Force, cacheName)
@@ -609,9 +615,10 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 		stale, _ = current["stale"].(bool)
 		fetchedAt = Stamp(current["fetchedAt"])
 	} else {
-		tok, exp, rexp, pl := claudeOAuthLogin(claudeDir)
+		profile := Obj(ReadJSON(claudeProfilePath(claudeDir))["oauthAccount"])
+		tok, exp, rexp, pl := claudeOAuthLogin(claudeDir, profile)
 		plan = pl
-		id := claudeKeyClean.ReplaceAllString(claudeCurrentAccountID(claudeDir), "")
+		id := claudeSubscriptionKey(Str(profile["accountUuid"]), Str(profile["organizationUuid"]))
 		cacheName := "claude-limits.json"
 		if id != "" {
 			cacheName = "claude-limits-" + id + ".json"
@@ -629,7 +636,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 			Number(stats["todayPrompts"]) > 0 ||
 			len(limList) > 0
 		if inUse {
-			accountName = claudeCurrentAccountEmail(claudeDir)
+			accountName = Str(profile["emailAddress"])
 		} else {
 			limits = map[string]any{"limits": []map[string]any{}, "usageStatusText": "", "authHelpText": ""}
 			stale, fetchedAt = false, 0
