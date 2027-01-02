@@ -147,10 +147,39 @@ GUM
 cat >"$stubs/curl" <<'CURL'
 #!/bin/bash
 printf '%s\n' "$*" >>"$CURL_LOG"
-exit 1
+[[ -n $ICON_HREF ]] || exit 1
+while (( $# > 1 )); do
+  case $1 in
+  -o) dest=$2 ;;
+  -w) write_out=$2 ;;
+  esac
+  shift
+done
+if [[ -z $dest ]]; then
+  printf '<link rel="apple-touch-icon" href="%s">\n' "$ICON_HREF"
+  if [[ $write_out == *'%{stderr}'*'%{url_effective}'* ]]; then
+    printf '\nhttps://media.example/app/view?session=1#main' >&2
+  fi
+elif [[ $1 == "https://media.example/app/$ICON_TARGET" ]]; then
+  cp "$ICON_FIXTURE" "$dest"
+else
+  exit 22
+fi
 CURL
 
 chmod +x "$stubs/gum" "$stubs/curl"
+
+for pair in 'icon.png|icon.png' '?icon=1|view?icon=1'; do
+  : >"$tmpdir/curl-log"
+  ICON_HREF="${pair%%|*}" ICON_TARGET="${pair#*|}" ICON_FIXTURE="$ROOT/applications/icons/HEY.png" \
+    CURL_LOG="$tmpdir/curl-log" PATH="$stubs:$PATH" install_webapp "Media" "https://media.example" "" >"$tmpdir/out" 2>"$tmpdir/err" ||
+    fail "webapp install resolves ${pair%%|*} after a redirect" "$(cat "$tmpdir/out" "$tmpdir/err" "$tmpdir/curl-log")"
+  grep -Fq "https://media.example/app/${pair#*|}" "$tmpdir/curl-log" || fail "webapp install requests the resolved icon" "$(cat "$tmpdir/curl-log")"
+  [[ -s $home/.local/share/icons/hicolor/256x256/apps/media.png ]] || fail "webapp install saves the page-relative icon" "$(cat "$tmpdir/curl-log")"
+  grep -Fxq 'Icon=media' "$(desktop_for Media)" ||
+    fail "webapp install points at the fetched icon" "$(cat "$(desktop_for Media)")"
+  pass "webapp install resolves ${pair%%|*} against the redirected page"
+done
 
 printf 'Evil\nfile:///etc/passwd\n' >"$tmpdir/answers"
 : >"$tmpdir/gum-count"
