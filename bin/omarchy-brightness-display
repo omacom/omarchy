@@ -95,13 +95,19 @@ use_ddc_display() {
 # I2C buses, slowly, so only a connector with a ddc node is probed. Everywhere
 # else every external monitor is.
 monitor_may_have_ddc() {
-  local displays_conf=/usr/share/omarchy-platform/displays.conf directive argument
+  local displays_conf=/usr/share/omarchy-platform/displays.conf directive argument ddc status
   [[ -r $displays_conf ]] || return 0
 
   while IFS=$' \t\r' read -r directive argument || [[ -n $directive ]]; do
     if [[ $directive == "ddc-require-connector-ddc" && -z $argument ]]; then
-      compgen -G "/sys/class/drm/card*-$monitor/ddc" >/dev/null
-      return
+      # Some drivers keep the ddc link even after unplug. Another card can
+      # have a connector of the same name, so check each link's own status.
+      for ddc in /sys/class/drm/card*-"$monitor"/ddc; do
+        [[ -e $ddc ]] || continue
+        status="${ddc%/*}/status"
+        [[ -r $status && $(<"$status") == "disconnected" ]] || return 0
+      done
+      return 1
     fi
   done <"$displays_conf"
   return 0
