@@ -19,16 +19,21 @@ if path != config and not (os.access(path, os.W_OK) and os.access(path.parent, o
 
 text = path.read_text(encoding="utf-8")
 lines = text.splitlines(keepends=True)
-in_trigger = False
+section = ""
 has_trigger = False
 keys = {}
 for index, line in enumerate(lines):
   stripped = line.strip()
   if stripped.startswith("[") and stripped.endswith("]"):
-    in_trigger = stripped == "[TriggerKey]"
-    if in_trigger:
+    section = stripped[1:-1]
+    if section.startswith("TriggerKey/"):
+      sys.exit(0)
+    if section == "TriggerKey":
       has_trigger = True
-  elif in_trigger and "=" in stripped and not stripped.startswith("#"):
+  elif not section and stripped.startswith(("TriggerKey=", "TriggerKey/")):
+    # Fcitx also saves a cleared list as TriggerKey= and accepts explicit paths like TriggerKey/0.
+    sys.exit(0)
+  elif section == "TriggerKey" and "=" in stripped and not stripped.startswith("#"):
     keys[index] = stripped.partition("=")[2].strip()
 
 replacement = "0=Super+period\n"
