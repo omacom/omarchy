@@ -276,6 +276,19 @@ pass "updating icon sets pulls only the ones cloned from git"
 
 # Removing the set in use falls back to the default one.
 icons icons-set Mine
+mkdir -p "$test_tmp/refuse"
+cat >"$test_tmp/refuse/rm" <<'SH'
+#!/bin/bash
+[[ ${*: -1} == "$HOME/.config/omarchy/icons/mine" ]] && exit 1
+exec /usr/bin/rm "$@"
+SH
+chmod +x "$test_tmp/refuse/rm"
+if PATH="$test_tmp/refuse:$PATH" icons icons-remove Mine >/dev/null; then
+  fail "removing an icon set reports a failed deletion"
+fi
+[[ -d $sets/mine && $(icons icons-current --id) == "mine" ]] || fail "a failed removal keeps the current set"
+pass "a failed removal keeps the current set"
+
 icons icons-remove Mine >/dev/null
 [[ ! -d $sets/mine && $(icons icons-current --id) == "papercraft" && -L $apps/omawrite.svg && ! -e $apps/custom-app.svg ]] || fail "removing the icon set in use falls back to the default"
 ! icons icons-remove "../themes" >/dev/null 2>&1 || fail "removing an icon set can't climb out of the sets dir"
