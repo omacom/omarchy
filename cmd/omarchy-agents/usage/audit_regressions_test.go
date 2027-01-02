@@ -875,7 +875,7 @@ func TestAgyUsageKillsChildProcessGroup(t *testing.T) {
 	if err := os.WriteFile(fakeAgy, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = agyRunUsage(fakeAgy, "", false)
+	_, _ = agyRunUsage(fakeAgy, "")
 	raw, err := os.ReadFile(pidFile)
 	if err != nil {
 		t.Fatalf("fake agy did not record child pid: %v", err)
@@ -889,6 +889,23 @@ func TestAgyUsageKillsChildProcessGroup(t *testing.T) {
 	}
 	_ = syscall.Kill(pid, syscall.SIGKILL)
 	t.Fatalf("#22455 regression: child pid %d survived agyRunUsage", pid)
+}
+
+func TestAgyUsageIgnoresWorkspaceMCPConfig(t *testing.T) {
+	workspace := t.TempDir()
+	t.Chdir(workspace)
+	t.Setenv("CWD_FILE", filepath.Join(workspace, "cwd"))
+	if err := os.WriteFile("agy", []byte("#!/bin/bash\npwd > \"$CWD_FILE\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = agyRunUsage("./agy", "")
+	raw, err := os.ReadFile("cwd")
+	if err != nil {
+		t.Fatalf("fake agy did not record its working directory: %v", err)
+	}
+	if strings.TrimSpace(string(raw)) == workspace {
+		t.Fatalf("agyRunUsage inherited the caller's workspace directory")
+	}
 }
 
 func TestCopilotQuotaRemainingFallback(t *testing.T) {
@@ -1003,7 +1020,7 @@ func TestAgyUsageKillsInheritedStdioChildBeforeWait(t *testing.T) {
 	if err := os.WriteFile(fakeAgy, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	data, kind := agyRunUsage(fakeAgy, "", false)
+	data, kind := agyRunUsage(fakeAgy, "")
 	raw, err := os.ReadFile(pidFile)
 	if err != nil {
 		t.Fatalf("fake agy did not record child pid: %v", err)

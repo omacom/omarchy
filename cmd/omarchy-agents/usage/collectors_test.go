@@ -444,10 +444,12 @@ func TestAgyCLITimeoutAndNoBrowserOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeExec("xdg-open", "#!/bin/bash\n: > \"$HOME/browser-opened\"\n")
+	writeExec("xdg-open", "#!/bin/bash\n: > \"$0.opened\"\n")
 	writeExec("secret-tool", "#!/bin/bash\ncat \"$HOME/keyring.json\" 2>/dev/null\n")
 	t.Setenv("PATH", binDir+":/usr/bin:/bin")
 	t.Setenv("AGY_DIR", filepath.Join(home, "agy"))
+	t.Chdir(home)
+	t.Setenv("TMPDIR", ".")
 	_ = WriteJSON(filepath.Join(home, "keyring.json"), map[string]any{
 		"auth_method": "consumer",
 		"token":       map[string]any{"access_token": "tok", "refresh_token": "ref", "expiry": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)},
@@ -474,7 +476,7 @@ printf '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":
 	if elapsed >= 2*time.Second {
 		t.Fatalf("auth timeout probe hung past deadline: elapsed=%v", elapsed)
 	}
-	if _, err := os.Stat(filepath.Join(home, "browser-opened")); err == nil {
+	if _, err := os.Stat(filepath.Join(binDir, "xdg-open.opened")); err == nil {
 		t.Fatal("background agy probe opened browser via xdg-open")
 	}
 	if Str(authRec["usageStatusText"]) != "Sign-in expired" || authRec["limitsStale"] != true || authRec["retryAdvised"] != false {

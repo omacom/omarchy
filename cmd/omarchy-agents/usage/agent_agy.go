@@ -383,9 +383,13 @@ func agyExtractLimits(data map[string]any) ([]map[string]any, bool) {
 	return limits, true
 }
 
-func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string) {
+func agyRunUsage(agyBin, signIn string) ([]map[string]any, string) {
 	const authPrompt = "authentication required."
-	scratch, err := os.MkdirTemp("", "omarchy-agy-*")
+	tmp, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return nil, "error"
+	}
+	scratch, err := os.MkdirTemp(tmp, "omarchy-agy-*")
 	if err != nil {
 		return nil, "error"
 	}
@@ -395,7 +399,9 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 	if err := os.MkdirAll(noBrowser, 0755); err != nil {
 		return nil, "error"
 	}
-	_ = os.Symlink("/usr/bin/true", filepath.Join(noBrowser, "xdg-open"))
+	if err := os.Symlink("/usr/bin/true", filepath.Join(noBrowser, "xdg-open")); err != nil {
+		return nil, "error"
+	}
 
 	envMap := map[string]string{}
 	for _, kv := range os.Environ() {
@@ -409,27 +415,30 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 	}
 	envMap["PATH"] = noBrowser + string(os.PathListSeparator) + curPath
 
-	args := []string{"-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"}
-	if isolated {
-		probeHome := filepath.Join(scratch, "home")
-		tokPath := filepath.Join(probeHome, agyTokenFiles[0])
-		if err := os.MkdirAll(filepath.Dir(tokPath), 0700); err != nil {
-			return nil, "error"
-		}
-		if err := os.WriteFile(tokPath, []byte(signIn), 0600); err != nil {
-			return nil, "error"
-		}
-		envMap["HOME"] = probeHome
-		envMap["DBUS_SESSION_BUS_ADDRESS"] = "disabled:"
-		args = append(args, "--no-server")
+	probeHome := filepath.Join(scratch, "home")
+	tokPath := filepath.Join(probeHome, agyTokenFiles[0])
+	if err := os.MkdirAll(filepath.Dir(tokPath), 0700); err != nil {
+		return nil, "error"
 	}
+	if err := os.WriteFile(tokPath, []byte(signIn), 0600); err != nil {
+		return nil, "error"
+	}
+	envMap["HOME"] = probeHome
+	envMap["DBUS_SESSION_BUS_ADDRESS"] = "disabled:"
+	args := []string{"-p", "/usage", "--output-format", "json", "--log-file", "/dev/null", "--no-server"}
 	env := make([]string, 0, len(envMap))
 	for k, v := range envMap {
 		env = append(env, k+"="+v)
 	}
 
 	cmd := exec.Command(agyBin, args...)
+	if cmd.Path, err = filepath.Abs(cmd.Path); err != nil {
+		return nil, "error"
+	}
 	cmd.Env = env
+	// Never inherit the caller's directory: agy also reads workspace MCP
+	// configuration from it, which would start the user's servers.
+	cmd.Dir = scratch
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = 500 * time.Millisecond
 	var stdout, stderr strings.Builder
@@ -502,7 +511,7 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 	return limits, ""
 }
 
-func agyCollectLimits(entry *agyLoginInfo, agyBin string, force, isolated bool) map[string]any {
+func agyCollectLimits(entry *agyLoginInfo, agyBin string, force bool) map[string]any {
 	res := map[string]any{
 		"limits":          []map[string]any{},
 		"tierLabel":       "",
@@ -547,7 +556,7 @@ func agyCollectLimits(entry *agyLoginInfo, agyBin string, force, isolated bool) 
 		}
 		return res
 	}
-	limits, errKind := agyRunUsage(agyBin, entry.signIn, isolated)
+	limits, errKind := agyRunUsage(agyBin, entry.signIn)
 	if limits != nil {
 		var fetched int64
 		if cache != nil {
@@ -819,7 +828,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 	}
 
 	accounts, current := collectAccounts(registered, func(i int, acc map[string]any) map[string]any {
-		lim := agyCollectLimits(entries[i], agyBin, opts.Force, true)
+		lim := agyCollectLimits(entries[i], agyBin, opts.Force)
 		email := cmp.Or(Str(lim["accountName"]), Str(acc["email"]))
 		return AccountEntry(acc, lim, Str(lim["tierLabel"]), map[string]any{"email": email})
 	})
@@ -839,7 +848,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 			"retryAdvised":    current["retryAdvised"],
 		}
 	} else if ready {
-		limits = agyCollectLimits(seated, agyBin, opts.Force, false)
+		limits = agyCollectLimits(seated, agyBin, opts.Force)
 	} else {
 		limits = map[string]any{
 			"limits": []map[string]any{}, "tierLabel": "", "accountName": "",

@@ -58,11 +58,17 @@ agy_payload = json.dumps({
     ]},
   ]}},
 })
-machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n", expiry=iso_in(-3600))
+machine(agy_script=f"""#!/bin/bash
+printf '%s %s %s\\n' "$HOME" "$DBUS_SESSION_BUS_ADDRESS" "$*" > "$0.call"
+printf '%s\\n' '{agy_payload}'
+""", expiry=iso_in(-3600))
 record = agy()
 expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
        [(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]],
        [("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], record)
+call = (home() / "bin" / "agy.call").read_text().strip()
+check("the seated probe runs from a scratch HOME with the keyring off and its own server",
+      call.split()[0] != str(home()) and " disabled: " in call and "--no-server" in call)
 
 # agy 1.6 keeps a second entry for the same account, with its own tokens and
 # the plan: the one that lasts longer is read, as switching reads it.
@@ -116,14 +122,14 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
 # A manual sign-in prompt from agy is an auth failure and must not open the
 # browser via xdg-open (timeout variants are also covered in Go unit tests).
 browser = home() / "bin" / "xdg-open"
-browser.write_text('#!/bin/bash\n: > "$HOME/browser-opened"\n')
+browser.write_text('#!/bin/bash\n: > "$0.opened"\n')
 browser.chmod(0o755)
-agy_bin.write_text('#!/bin/bash\nxdg-open https://example.test/\necho "Authentication required. Please visit the URL to log in:" >&2\nexit 1\n')
+agy_bin.write_text('#!/bin/bash\nxdg-open https://example.test/ || exit 1\necho "Authentication required. Please visit the URL to log in:" >&2\nexit 1\n')
 agy_bin.chmod(0o755)
 record = agy()
 check("the background agy probe does not hand the sign-in URL to the browser",
-      not (home() / "browser-opened").exists())
-expect("an agy sign-in prompt keeps stale limits without scheduling a retry",
+      not (home() / "bin" / "xdg-open.opened").exists())
+expect("xdg-open succeeds and the sign-in prompt keeps stale limits without scheduling a retry",
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
        ("Sign-in expired", True, 3, False), record)
 
@@ -153,9 +159,7 @@ expect("without agy, omp's and pi's Antigravity sign-ins are never used and no r
        (record["limits"], record["usageStatusText"]),
        ([], "Gemini limits unavailable"), record)
 
-# Two accounts: the seated one is asked as the person, the other through agy
-# run with HOME set to a copy of its own home, the keyring out of reach, and
-# its own server.
+# Each probe must see only its own account's sign-in.
 def payload(fraction):
   return json.dumps({"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [
     {"name": "Gemini Models", "buckets": [{"id": "gemini-5h", "window": "5h", "remaining_fraction": fraction, "reset_time": reset_early}]},
