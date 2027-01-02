@@ -66,6 +66,16 @@ if [[ -z $state ]]; then
   exit 0
 fi
 
+# On a Mac still booting GRUB, hid_apple loads from an initramfs that
+# omarchy-boot-rebuild leaves untouched. Stop before changing the live mode.
+if (( rebuild )) && omarchy-hw-aarch64-apple; then
+  backends=$(omarchy-boot-backend --managed)
+  if [[ -z $backends || $backends == "none" ]]; then
+    echo "Changing the top row on Apple Silicon requires a boot loader Omarchy manages." >&2
+    exit 1
+  fi
+fi
+
 if [[ $state == "fnkeys" ]]; then
   fnmode=2 fnlock=1 first="F1-F12" second="the media keys"
 else
@@ -85,7 +95,8 @@ legacy_apple="options hid_apple fnmode=2"
 legacy_asus="# ASUS ProArt P14: the top row sends media keys by default; Fn+Esc switches to F1-F12.
 options hid_asus fnlock_default=0"
 legacy=()
-if [[ -f $modprobe_dir/hid_apple.conf && ! -L $modprobe_dir/hid_apple.conf && $(<"$modprobe_dir/hid_apple.conf") == "$legacy_apple" ]]; then
+# On Apple Silicon, omarchy-mac documents this exact line as an owner's setting.
+if [[ -f $modprobe_dir/hid_apple.conf && ! -L $modprobe_dir/hid_apple.conf && $(<"$modprobe_dir/hid_apple.conf") == "$legacy_apple" ]] && ! omarchy-hw-aarch64-apple; then
   legacy+=("$modprobe_dir/hid_apple.conf")
 fi
 if [[ -f $modprobe_dir/hid_asus.conf && ! -L $modprobe_dir/hid_asus.conf && $(<"$modprobe_dir/hid_asus.conf") == "$legacy_asus" ]]; then
