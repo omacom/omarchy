@@ -91,7 +91,7 @@ Chrome and other Chromium-based browsers get the same titlebar, because Omarchy 
 
 ### The dock
 
-Every workspace has a dock, with your pinned apps, everything that's running, and an apps button that opens a grid of every app. `Super + Alt + Space` and _Apps_ in the Omarchy menu open that grid too. The dock stays out while a workspace is empty, and once the workspace has a window it hides until the pointer reaches its edge. A fullscreen window hides it altogether.
+Every workspace has a dock, with your pinned apps, everything that's running, and an apps button that opens a grid of every app. `Super + Alt + Space`, _Apps_ in the Omarchy menu, and (on floating workspaces) a tap of `Super` on its own open that grid too. The dock stays out while a workspace is empty, and once the workspace has a window it hides until the pointer reaches its edge. A fullscreen window hides it altogether.
 
 ![The dock shown over two tiled windows, the file manager and Neovim](images/navigation-dock-windows.webp)
 
@@ -121,6 +121,8 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 Unless you set a background, the icons stand bare on an empty workspace, and on a glassy shelf that blurs whatever is behind them once the workspace has a window.
 
 To turn the dock off, use _Appearance > Dock > Visibility > Disable_ or `omarchy dock visibility off`. It then only comes out while a window is minimized, so you can get that window back, unless the bar has a [window list or menu bar](09-the-top-bar.md#a-taskbar-or-a-menu-bar).
+
+A menu plugin, such as a start menu, can take the apps button's place: `omarchy dock launcher <plugin-id>` hands it over, and `omarchy dock launcher grid` brings the grid back.
 
 ### Desktop icons
 

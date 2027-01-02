@@ -303,13 +303,68 @@ Item {
     for (var i = 0; i < windows.length; i++) windows[i].toplevel.close()
   }
 
-  function openApps(search) {
-    if (root.shell) root.shell.hide("omarchy.menu")
-    appGrid.open(search)
+  // A menu, panel or overlay plugin named under dock.launcher takes the apps
+  // button over, the way a start menu hangs from its taskbar: it is toggled
+  // from the button and from `omarchy-shell omarchy.dock apps`, and told where
+  // the button is. One that is not installed, is switched off, or is of
+  // another kind leaves the grid in its place.
+  readonly property string launcherId: typeof dockConfig.launcher === "string" ? dockConfig.launcher.trim() : ""
+  readonly property string launcher: {
+    var registry = shell ? shell.pluginRegistry : null
+    if (!root.launcherId || !registry) return ""
+    var id = registry.resolveEnabledId(root.launcherId)
+    return DockModel.isLauncher(registry.installedPlugins[id]) && registry.isEnabled(id) ? id : ""
+  }
+  readonly property bool appsOpen: root.launcher ? root.shell.isPluginOpen(root.launcher) : appGrid.opened
+  // The screen the apps were opened on from its dock, whose dock stays out
+  // while they are open. Opened any other way, they hold no dock out.
+  property var appsScreen: null
+  // A launcher loaded on demand reads closed for a moment between loading and
+  // being opened, so only one still closed after that lets the dock go.
+  onAppsOpenChanged: if (!appsOpen) Qt.callLater(function() { if (!root.appsOpen) root.appsScreen = null })
+  // Switching launchers puts away the one that was showing, which appsOpen and
+  // closeApps no longer follow.
+  property string shownLauncher: ""
+  onLauncherChanged: switchLauncher()
+
+  function switchLauncher() {
+    if (root.shownLauncher) {
+      if (root.shell && root.shell.isPluginOpen(root.shownLauncher)) root.shell.hide(root.shownLauncher)
+    } else if (appGrid.opened) appGrid.close()
+    root.shownLauncher = root.launcher
   }
 
+  // From a screen's dock, or from the focused screen when there is none.
+  function toggleApps(window) {
+    // A search opens the grid even where a launcher has the button.
+    if (appGrid.opened) {
+      appGrid.close()
+      return
+    }
+    if (!root.launcher) {
+      root.openApps()
+      return
+    }
+    // Like the grid, a launcher never stacks on the root menu.
+    if (!root.appsOpen) root.shell.hide("omarchy.menu")
+    // Without a dock to hang from, the launcher still learns which screen to
+    // place itself on: the focused one.
+    var monitor = Hyprland.focusedMonitor
+    var payload = window ? window.launcherPayload() : { screen: monitor ? String(monitor.name || "") : "", position: root.position }
+    root.appsScreen = window ? window.screen : null
+    root.shell.toggle(root.launcher, JSON.stringify(payload))
+  }
+
+  // Using the dock for anything else puts the launcher away.
   function closeApps() {
-    if (appGrid.opened) appGrid.close()
+    if (root.launcher && root.appsOpen) root.shell.hide(root.launcher)
+    else if (appGrid.opened) appGrid.close()
+  }
+
+  function openApps(search) {
+    if (root.launcher && root.appsOpen) root.shell.hide(root.launcher)
+    if (root.shell) root.shell.hide("omarchy.menu")
+    appGrid.open(search)
   }
 
   readonly property var pinnedKeys: root.pendingPins || root.savedPins()
@@ -404,6 +459,7 @@ Item {
   }
 
   Component.onCompleted: {
+    shownLauncher = launcher
     refresh()
     syncItemModel()
     Util.execDetached("omarchy-dock sync-glass")
@@ -449,9 +505,18 @@ Item {
 
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
-    function apps(): void { appGrid.opened ? appGrid.close() : root.openApps() }
+    function apps(): void { root.toggleApps(root.dockOn(root.focusedScreen())) }
     // Opens the grid with a search already typed in.
     function searchApps(query: string): void { root.openApps(query) }
+  }
+
+  function focusedScreen() {
+    var monitor = Hyprland.focusedMonitor
+    var screens = Quickshell.screens
+    for (var i = 0; i < screens.length; i++) {
+      if (monitor && screens[i].name === monitor.name) return screens[i]
+    }
+    return null
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and
