@@ -83,6 +83,48 @@ else
   cat "$profile/mirrorlist-$channel.prepend" "$templates/mirrorlist-$channel" > "$staging/mirrorlist"
 fi
 
+# Preserve active IgnorePkg and IgnoreGroup holds from the existing [options]
+# section so channel switches and pacman refreshes do not silently downgrade
+# pinned packages (for example, kernel or bootloader holds on Apple Silicon).
+if [[ -e $etc/pacman.conf ]]; then
+  if [[ ! -r $etc/pacman.conf ]]; then
+    echo "Cannot read existing $etc/pacman.conf to preserve package holds" >&2
+    exit 1
+  fi
+  holds_file="$staging/holds"
+  awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*\[options\][[:space:]]*$/ { in_options = 1; next }
+    /^[[:space:]]*\[[^]]+\][[:space:]]*$/ { in_options = 0; next }
+    in_options && /^[[:space:]]*(IgnorePkg|IgnoreGroup)[[:space:]]*=[[:space:]]*[^[:space:]]/ {
+      sub(/^[[:space:]]+/, "")
+      print
+    }
+  ' "$etc/pacman.conf" > "$holds_file"
+
+  if [[ -s $holds_file ]]; then
+    awk -v holds="$holds_file" '
+      { lines[NR] = $0 }
+      /^[[:space:]]*\[options\][[:space:]]*$/ { in_options = 1; last_opt = NR; next }
+      /^[[:space:]]*\[[^]]+\][[:space:]]*$/ { in_options = 0; next }
+      in_options && $0 !~ /^[[:space:]]*(#|$)/ { last_opt = NR }
+      END {
+        if (last_opt == 0) exit 1
+        for (i = 1; i <= NR; i++) {
+          print lines[i]
+          if (i == last_opt) {
+            while ((getline line < holds) > 0) print line
+            close(holds)
+          }
+        }
+      }
+    ' "$staging/pacman.conf" > "$staging/pacman.conf.with-holds" ||
+      { echo "pacman-$channel.conf has no [options] section" >&2; exit 1; }
+    mv -f "$staging/pacman.conf.with-holds" "$staging/pacman.conf"
+  fi
+  rm -f "$holds_file"
+fi
+
 if [[ -z $render_dir ]]; then
   mkdir -p "$etc/pacman.d"
   for file in pacman.conf pacman.d/mirrorlist; do
