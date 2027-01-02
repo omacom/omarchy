@@ -402,7 +402,10 @@ Item {
   // isPlaying state: onPlayersChanged covers players appearing/disappearing,
   // and the Instantiator wires isPlayingChanged for each live player.
   Component.onCompleted: root.syncPlayingOrder()
-  onPlayersChanged: root.syncPlayingOrder()
+  onPlayersChanged: {
+    root.syncPlayingOrder()
+    root.pendingTrackOsd = MediaModel.pendingSkip(root.pendingTrackOsd, root.players)
+  }
 
   Instantiator {
     model: root.players

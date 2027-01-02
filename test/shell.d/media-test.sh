@@ -20,6 +20,10 @@ const otherTab = { trackTitle: 'Some video', trackArtist: 'Channel', isPlaying: 
 assert(!media.skipLanded(skip, otherTab), 'media waits through another tab\'s paused media mid-skip')
 assert(media.skipLanded({ ...skip, wasPlaying: false }, otherTab), 'media shows a paused track when the skip was made paused')
 
+const pending = { ...skip, player: track }
+assert(media.pendingSkip(pending, [track]) === pending, 'media keeps a skip when a different player closes')
+assert(media.pendingSkip(pending, [{ ...track }]) === null, 'media drops a skip when its player closes and another takes its place')
+
 const boosted = media.volumeKeyStep('raise', 130.4, true)
 assert(boosted.percent === 130.4 && !boosted.muted, 'volume up preserves the exact boosted level and unmutes')
 assert(media.volumeKeyStep('raise', 98, false).percent === 100, 'volume up still stops at 100%')
