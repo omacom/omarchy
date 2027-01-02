@@ -216,6 +216,7 @@ Item {
     if (!isPersistedEcho) {
       root.persistableEntry = normalized
     } else if (!root.inHistory(key)) {
+      root.clearRemovedSelection([normalized])
       root.pruneRemovedImages([normalized], root.history)
       return
     }
@@ -235,9 +236,14 @@ Item {
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
 
+  function clearRemovedSelection(entries) {
+    clearSelectionComponent.createObject(root, { payload: JSON.stringify(entries), running: true })
+  }
+
   function confirmClearHistory() {
     var previous = root.history
     root.history = ClipboardHistory.clearHistory()
+    root.clearRemovedSelection(previous)
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
     root.selectedIndex = 0
@@ -254,6 +260,7 @@ Item {
     var row = displayModel.get(index)
     var previous = root.history
     root.history = ClipboardHistory.removeEntryAt(previous, row.historyIndex)
+    root.clearRemovedSelection([previous[row.historyIndex]])
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
 
@@ -462,6 +469,22 @@ Item {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.addClipboardJson(text)
+    }
+  }
+
+  Component {
+    id: clearSelectionComponent
+
+    Process {
+      required property string payload
+      command: [root.captureScript, "--clear-matching"]
+      stdinEnabled: true
+      onStarted: {
+        write(payload)
+        payload = ""
+        stdinEnabled = false
+      }
+      onExited: destroy()
     }
   }
 
