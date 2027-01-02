@@ -6,7 +6,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
@@ -315,8 +314,7 @@ func devinReadQuota() map[string]any {
 		prevSet[n] = true
 	}
 
-	matches, _ := filepath.Glob(filepath.Join(devinUserStatusDir(), "user_status.*.bin"))
-	sort.Strings(matches)
+	matches := globUnder(devinUserStatusDir(), "user_status.*.bin")
 	hasBest := false
 	var bestFetched float64
 	var bestTier, bestName string

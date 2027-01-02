@@ -239,3 +239,23 @@ func intToStr(n int64) string {
 	b, _ := json.Marshal(n)
 	return string(b)
 }
+
+func TestCodexConfigURLsUsesLiteralHome(t *testing.T) {
+	home := setupIsolatedHome(t)
+	for _, name := range []string{"work[1]", "work1"} {
+		dir := filepath.Join(home, name)
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		config := "[model_providers.fixture]\nbase_url = \"https://example.test/" + name + "\"\n"
+		if err := os.WriteFile(filepath.Join(dir, "test.config.toml"), []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, root := range []string{home + "/work[1]", home + "/missing/../work[1]"} {
+		t.Setenv("CODEX_HOME", root)
+		if got := CodexConfigURLs()["fixture"]; got != "https://example.test/work[1]" {
+			t.Fatalf("CODEX_HOME=%q returned provider URL %q", root, got)
+		}
+	}
+}

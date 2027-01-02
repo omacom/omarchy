@@ -70,8 +70,7 @@ func grokLocalStats(home string) map[string]any {
 	models := map[string]map[string]int64{}
 	seen := map[string]bool{}
 
-	matches, _ := filepath.Glob(filepath.Join(home, "sessions", "*", "*"))
-	sort.Strings(matches)
+	matches := globUnder(home, "sessions/*/*")
 	for _, sessDir := range matches {
 		if !dirExists(sessDir) {
 			continue

@@ -263,6 +263,7 @@ func TestLinkSharedAndWritePrivateSymlink(t *testing.T) {
 
 func TestRegisterRollbackAndRecovery(t *testing.T) {
 	home, _ := setupTestEnv(t)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state[1]"))
 	seedClaude(t, filepath.Join(home, ".claude"), "u-main", "main@example.com", "tok-main", "default_claude_max_20x")
 
 	pending, err := beginLogin("claude", "Stranded", 0)
@@ -1659,5 +1660,23 @@ func TestSettleNonComparableAccountUUIDDoesNotPanic(t *testing.T) {
 	}
 	if err := settle("claude", reg); err != nil {
 		t.Fatalf("settle with equal non-comparable accountUuid failed: %v", err)
+	}
+}
+
+func TestCleanupTransfersUsesLiteralParent(t *testing.T) {
+	root := t.TempDir()
+	parent := filepath.Join(root, "state[1]")
+	sibling := filepath.Join(root, "state1")
+	const stage = ".account-copy-stale"
+	for _, dir := range []string{parent, sibling} {
+		writeJSONTest(t, filepath.Join(dir, stage, "owner.json"), map[string]any{"pid": 999999, "started": "stale-start"})
+	}
+
+	cleanupTransfers(parent)
+	if pathExists(filepath.Join(parent, stage)) {
+		t.Error("stale transfer left in the selected directory")
+	}
+	if !pathExists(filepath.Join(sibling, stage)) {
+		t.Error("removed a transfer from another directory")
 	}
 }

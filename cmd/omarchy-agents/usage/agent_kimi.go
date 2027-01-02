@@ -771,9 +771,7 @@ func readKimiWire(path string) (bool, []kimiWireRow, error) {
 func loadKimiHarnessSnapshot() *kimiHarnessSnapshot {
 	snap := &kimiHarnessSnapshot{byOwner: map[string][]UsageRow{}, complete: true}
 	routes := kimiCodeRoutes()
-	pattern := filepath.Join(kimiCodeHome(), "sessions", "*", "*", "agents", "*", "wire.jsonl")
-	matches, _ := filepath.Glob(pattern)
-	sort.Strings(matches)
+	matches := globUnder(kimiCodeHome(), "sessions/*/*/agents/*/wire.jsonl")
 	type wireFile struct {
 		forked bool
 		path   string

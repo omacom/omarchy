@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -754,9 +755,9 @@ func recoverProvider(provider string) []*Account {
 	recovered := []*Account{}
 	root := filepath.Join(accountsRoot(), provider)
 	var candidates []string
-	if pending, err := filepath.Glob(filepath.Join(root, ".pending", "login-*")); err == nil {
-		sort.Strings(pending)
-		candidates = append(candidates, pending...)
+	pending, _ := fs.Glob(os.DirFS(root), ".pending/login-*")
+	for _, path := range pending {
+		candidates = append(candidates, filepath.Join(root, path))
 	}
 	if entries, err := os.ReadDir(root); err == nil {
 		var dirs []string

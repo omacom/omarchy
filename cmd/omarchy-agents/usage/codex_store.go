@@ -140,10 +140,7 @@ func CodexConfigURLs() map[string]string {
 	plainModel := ""
 
 	paths := []string{"/etc/codex/config.toml", filepath.Join(home, "config.toml")}
-	if matches, err := filepath.Glob(filepath.Join(home, "*.config.toml")); err == nil {
-		sort.Strings(matches)
-		paths = append(paths, matches...)
-	}
+	paths = append(paths, globUnder(home, "*.config.toml")...)
 
 	for _, p := range paths {
 		cfg, err := ReadTOMLFile(p)

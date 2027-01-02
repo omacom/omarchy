@@ -89,11 +89,7 @@ func qwenChatFiles() []string {
 	var files []string
 	seen := map[string]bool{}
 	for _, base := range qwenRuntimeDirs() {
-		matches, err := filepath.Glob(filepath.Join(base, "projects", "*", "chats", "*.jsonl"))
-		if err != nil {
-			continue
-		}
-		sort.Strings(matches)
+		matches := globUnder(base, "projects/*/chats/*.jsonl")
 		for _, p := range matches {
 			if !strings.HasSuffix(p, ".ledger.jsonl") && !seen[p] {
 				seen[p] = true
@@ -198,8 +194,7 @@ func loadQwenRouteConfig(home string) qwenRouteConfig {
 
 	// omarchyLaunches
 	launched := map[[2]string]bool{}
-	overlayMatches, _ := filepath.Glob(filepath.Join(homeDir(), ".config", "omarchy", "agent-local", "overlays", "qwen-*.json"))
-	sort.Strings(overlayMatches)
+	overlayMatches := globUnder(homeDir(), ".config/omarchy/agent-local/overlays/qwen-*.json")
 	for _, p := range overlayMatches {
 		if m, ok := ReadJSON(p)["model"].(string); ok && m != "" {
 			launched[[2]string{"openai", m}] = true
