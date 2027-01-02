@@ -2507,7 +2507,7 @@ Panel {
           PanelHero {
             id: hero
             width: parent.width
-            title: root.setupShown ? root.addProviderEntry.providerName
+            title: root.setupShown && root.addProviderEntry ? root.addProviderEntry.providerName
               : root.picking || root.addStage === "more" ? (root.blankSlate ? Commons.I18n.t("agents.setUpTitle") : Commons.I18n.t("agents.addTitle"))
               : Commons.I18n.t("agents.title")
             meta: root.heroPhrase

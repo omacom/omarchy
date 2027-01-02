@@ -552,6 +552,13 @@ handleAddLine('@@omarchy install Installing')
 handleAddLine('@@omarchy error Offline')
 assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addResult], [true, 'error', 'Offline'], 'an install failure brings the panel back with the error')
 
+// Dismissing a sign-in error can clear the provider before setupShown changes.
+const heroTitle = new Function('root', 'Commons', 'return ' + source.match(/id: hero\b[^]*?title: (.*(?:\n\s+: .*)*)/)[1])
+const setup = { setupShown: true, addProviderEntry: { providerName: 'Codex' } }
+assertEqual(heroTitle(setup, pasteState.Commons), 'Codex', 'the sign-in error names its provider')
+setup.addProviderEntry = null
+assertEqual(heroTitle(setup, pasteState.Commons), 'agents.title', 'the title falls back as soon as the provider clears')
+
 // Backing out right after a pick, before anything shows, still cancels it.
 for (const [stage, running, after] of [['more', true, ''], ['', true, ''], ['more', false, 'pick']]) {
   const signals = []
