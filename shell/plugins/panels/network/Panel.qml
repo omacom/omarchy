@@ -2065,6 +2065,13 @@ Panel {
           }
         }
 
+        // A scan can replace the delegate before its queued scroll runs.
+        function revealPrompt() {
+          if (root.passwordSsid === "") return
+          const index = root.wifiIndexForSsid(root.passwordSsid)
+          if (index >= 0) positionViewAtIndex(index, ListView.Contain)
+        }
+
         // Wrapper takes the required props from ListView's delegate context
         // (which doesn't bind into nested `component` declarations like
         // NetworkRow) and passes them down explicitly.
@@ -2077,10 +2084,10 @@ Panel {
 
           // Opening the passphrase prompt grows the row, which can push the
           // field below the list's clip on the bottom rows; scroll it in.
-          function revealPrompt() {
-            if (row.isPasswordOpen) networkList.positionViewAtIndex(index, ListView.Contain)
+          onHeightChanged: {
+            const list = ListView.view
+            if (list && row.isPasswordOpen) Qt.callLater(list.revealPrompt)
           }
-          onHeightChanged: if (row.isPasswordOpen) Qt.callLater(revealPrompt)
 
           Column {
             id: delegateColumn
