@@ -60,7 +60,8 @@ threshold_enabled() {
 
   if [[ -n $native && -r $end_file ]]; then
     sysfs_end=$(<"$end_file")
-    if (( sysfs_end > 0 && sysfs_end < 100 )); then
+    if [[ $sysfs_end =~ ^[0-9]+$ ]] && (( sysfs_end > 0 && sysfs_end < 100 )) &&
+       [[ $(<"$end_file") != "100" ]] 2>/dev/null; then
       printf 'true\n'
     else
       printf 'false\n'
