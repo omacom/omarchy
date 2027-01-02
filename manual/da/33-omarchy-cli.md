@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Og du kan dykke dybere ned i hver eneste gruppe:
+Og du kan dykke dybere ned i hver gruppe:
 
 ```
 ~ ❯ omarchy capture
@@ -60,9 +60,9 @@ Det rigtige output viser også de indstillinger, hver kommando tager.
 
 Hver kommando tager også `--help`, uanset om du spørger en hel gruppe (`omarchy capture --help`) eller en enkelt kommando (`omarchy capture screenshot --help`).
 
-### Sådan åbner du menuen fra terminalen
+### Åbning af menuen fra terminalen
 
-Omarchy-menuen kan også scriptes, hvilket er praktisk til dine egne genvejstaster. `omarchy menu` åbner den ved roden, og du kan springe direkte til ethvert punkt i træet ved at navngive det: `omarchy menu summon appearance.theme` går direkte til temavælgeren, `omarchy menu toggle system` åbner systemmenuen og lukker den igen, hvis den allerede er oppe, og `omarchy menu close` lukker den.
+Omarchy-menuen kan også scriptes, hvilket er praktisk til dine egne genvejstaster. `omarchy menu` åbner den ved roden, og du kan springe direkte til ethvert punkt i træet ved at navngive det: `omarchy menu summon theme` går direkte til temavælgeren, `omarchy menu toggle system` åbner systemmenuen og lukker den igen, hvis den allerede er oppe, og `omarchy menu close` lægger den væk.
 
 ### Diagnostik
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Give logged-in users' work a CPU frequency floor that follows the power profile
-# omarchy:args=[monitor|apply|release]
+# omarchy:args=[monitor|apply|release|supports]
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -26,42 +26,204 @@
 # The service releases it after the monitor stops, since stopping signals
 # every process the monitor would release it with.
 
+# A floor at or above a core's capacity fails the scheduler's fits_capacity()
+# margin (util * 1280 < capacity * 1024, i.e. 80%) and get_actual_cpu_capacity()
+# under any IRQ/RT/thermal pressure, steering tasks onto bigger cores. A
+# platform whose smallest cores have less capacity than 768 (Apple Silicon's
+# efficiency cores: about 460 to 530) sets OMARCHY_POWERPROFILES_FLOOR_BALANCED
+# to smallest-core, and balanced then floors at 75% of that capacity (matching
+# 768/1024 on symmetric cores with ~6% headroom inside the 80% margin). A
+# number sets the balanced floor directly. Unset, it stays 768.
+#
+# Setting OMARCHY_POWERPROFILES_FLOOR_BALANCED_ON_BATTERY overrides the
+# balanced floor while UPower reports OnBattery=true (for example 0 to avoid
+# pinning efficiency cores at high OPPs on battery). Unset, balanced uses the
+# same floor on AC and battery.
+smallest_core_capacity() {
+  local file capacity smallest=1024
+  for file in "${OMARCHY_CPU_SYSFS_DIR:-/sys/devices/system/cpu}"/cpu[0-9]*/cpu_capacity; do
+    [[ -r $file ]] || continue
+    capacity=$(<"$file")
+    if [[ $capacity =~ ^[0-9]{1,4}$ ]] && (( 10#$capacity > 0 && 10#$capacity < smallest )); then
+      smallest=$(( 10#$capacity ))
+    fi
+  done
+  echo "$smallest"
+}
+
+resolve_floor_spec() {
+  local floor=$1 fallback=$2 smallest
+  if [[ $floor == "smallest-core" ]]; then
+    smallest=$(smallest_core_capacity)
+    floor=$(( smallest * 3 / 4 ))
+    (( floor > 768 )) && floor=768
+  fi
+  # Read as decimal: at most four digits cannot overflow, and 10# keeps a
+  # leading zero from being taken as octal
+  if [[ ! $floor =~ ^[0-9]{1,4}$ ]] || (( 10#$floor > 1024 )); then
+    floor=$fallback
+  fi
+  echo "$(( 10#$floor ))"
+}
+
+on_battery() {
+  [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
+    org.freedesktop.UPower OnBattery 2>/dev/null || true) == "b true" ]]
+}
+
+balanced_floor() {
+  local ac_floor
+  ac_floor=$(resolve_floor_spec "${OMARCHY_POWERPROFILES_FLOOR_BALANCED:-768}" 768)
+  if [[ -n ${OMARCHY_POWERPROFILES_FLOOR_BALANCED_ON_BATTERY:-} ]] && on_battery; then
+    resolve_floor_spec "$OMARCHY_POWERPROFILES_FLOOR_BALANCED_ON_BATTERY" "$ac_floor"
+  else
+    echo "$ac_floor"
+  fi
+}
+
 floor_for_profile() {
   case $1 in
     performance) echo 1024 ;;
-    balanced) echo 768 ;;
+    balanced) balanced_floor ;;
     *) echo 0 ;;
   esac
 }
 
 apply_floor() {
-  local floor=$1 uid pid
+  local floor=$1 users uid pids pid rc status=0
 
-  for uid in $(loginctl list-users --no-legend | awk '{ print $1 }'); do
-    for pid in $(pgrep -U "$uid"); do
-      # A process can exit between the listing and the write
-      uclampset -m "$floor" -a -p "$pid" >/dev/null 2>&1 || true
-    done
-  done
+  users=$(loginctl list-users --no-legend) || return 1
+  while read -r uid _; do
+    [[ -n $uid ]] || continue
+    rc=0
+    pids=$(pgrep -U "$uid") || rc=$?
+    if (( rc == 0 )); then
+      while read -r pid; do
+        [[ -n $pid ]] || continue
+        # A process can exit between the listing and the write
+        uclampset -m "$floor" -a -p "$pid" >/dev/null 2>&1 || true
+      done <<<"$pids"
+    elif (( rc != 1 )); then
+      status=1
+    fi
+  done <<<"$users"
+  return "$status"
 }
 
+# Prefer direct D-Bus reads unless a caller shadowed powerprofilesctl earlier in
+# PATH without also providing busctl (for example in an integration test stub).
+use_busctl() {
+  local rest="${PATH-}:" dir found_busctl=0 found_ppctl=0
+
+  while [[ -n $rest ]]; do
+    dir=${rest%%:*}
+    rest=${rest#*:}
+    dir=${dir:-.}
+    dir=${dir%/}
+    [[ -x $dir/busctl && ! -d $dir/busctl ]] && found_busctl=1
+    [[ -x $dir/powerprofilesctl && ! -d $dir/powerprofilesctl ]] && found_ppctl=1
+    if (( found_busctl )); then
+      return 0
+    elif (( found_ppctl )); then
+      return 1
+    fi
+  done
+  return 1
+}
+
+active_profile() {
+  local svc reply re='^v[[:space:]]+s[[:space:]]+"([^"]+)"$'
+
+  if use_busctl; then
+    for svc in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
+      reply=$(busctl --timeout=1 call "$svc" "/${svc//.//}" org.freedesktop.DBus.Properties Get ss "$svc" ActiveProfile 2>/dev/null) || continue
+      if [[ $reply =~ $re ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
+        return
+      fi
+    done
+  fi
+  powerprofilesctl get 2>/dev/null || true
+}
+
+last_floor=""
+
 apply_profile_floor() {
-  apply_floor "$(floor_for_profile "$(powerprofilesctl get)")"
+  local mode=${1:-apply} floor
+
+  floor=$(floor_for_profile "$(active_profile)")
+  case $mode in
+    property)
+      [[ $floor == "$last_floor" ]] && return 0
+      ;;
+    session)
+      [[ $floor == 0 && $last_floor == 0 ]] && return 0
+      ;;
+  esac
+  if apply_floor "$floor"; then
+    last_floor=$floor
+    return 0
+  fi
+  last_floor=""
+  return 1
 }
 
 monitor() {
-  local line listening=0
+  local line listening=0 name_owner_changed=0
+  local -a matches=(
+    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.UPower.PowerProfiles',arg2=''"
+    "type='signal',sender='org.freedesktop.UPower.PowerProfiles',path='/org/freedesktop/UPower/PowerProfiles',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'"
+    "type='signal',sender='org.freedesktop.login1',interface='org.freedesktop.login1.Manager',member='SessionNew'"
+  )
+
+  if [[ -n ${OMARCHY_POWERPROFILES_FLOOR_BALANCED_ON_BATTERY:-} ]]; then
+    matches+=(
+      "type='signal',sender='org.freedesktop.UPower',path='/org/freedesktop/UPower',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'"
+      "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.UPower'"
+    )
+  fi
 
   # dbus-monitor prints its first line once it is listening, so the first
   # floor is applied then: a profile change before it would be missed
   while IFS= read -r line; do
-    if (( !listening )) || [[ $line == signal* && ($line == *member=PropertiesChanged* || $line == *member=SessionNew*) ]]; then
-      listening=1
-      apply_profile_floor
+    if (( name_owner_changed )); then
+      name_owner_changed=0
+      if [[ $line == *'string "org.freedesktop.UPower.PowerProfiles"'* ]]; then
+        # The daemon exited without a last profile change. Reading the
+        # profile here would start it again through D-Bus activation.
+        if apply_floor 0; then
+          last_floor=0
+        else
+          last_floor=""
+        fi
+        continue
+      elif [[ $line == *'string "org.freedesktop.UPower"'* ]]; then
+        apply_profile_floor property || true
+        continue
+      fi
     fi
-  done < <(dbus-monitor --system \
-    "type='signal',sender='org.freedesktop.UPower.PowerProfiles',path='/org/freedesktop/UPower/PowerProfiles',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'" \
-    "type='signal',sender='org.freedesktop.login1',interface='org.freedesktop.login1.Manager',member='SessionNew'")
+
+    if [[ $line == signal* && $line == *member=NameOwnerChanged* ]]; then
+      if [[ -z ${OMARCHY_POWERPROFILES_FLOOR_BALANCED_ON_BATTERY:-} ]]; then
+        # The daemon exited without a last profile change. Reading the
+        # profile here would start it again through D-Bus activation.
+        if apply_floor 0; then
+          last_floor=0
+        else
+          last_floor=""
+        fi
+      else
+        name_owner_changed=1
+      fi
+    elif (( !listening )); then
+      apply_profile_floor init || true
+    elif [[ $line == signal* && $line == *member=PropertiesChanged* ]]; then
+      apply_profile_floor property || true
+    elif [[ $line == signal* && $line == *member=SessionNew* ]]; then
+      apply_profile_floor session || true
+    fi
+    listening=1
+  done < <(dbus-monitor --system "${matches[@]}")
 
   # The monitor only ends if it lost the bus; fail so the service restarts it
   echo "The D-Bus monitor stopped" >&2
@@ -70,10 +232,16 @@ monitor() {
 
 case ${1:-monitor} in
   monitor) monitor ;;
-  apply) apply_profile_floor ;;
+  apply) apply_profile_floor apply ;;
   release) apply_floor 0 ;;
+  supports)
+    case ${2:-} in
+      smallest-core | battery-balanced) exit 0 ;;
+      *) exit 1 ;;
+    esac
+    ;;
   *)
-    echo "Usage: omarchy-powerprofiles-floor [monitor|apply|release]" >&2
+    echo "Usage: omarchy-powerprofiles-floor [monitor|apply|release|supports]" >&2
     exit 1
     ;;
 esac

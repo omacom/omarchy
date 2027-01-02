@@ -3,6 +3,13 @@
 # omarchy:summary=Record dictation using Superwhisper
 # omarchy:args=<start|stop|toggle>
 
+# Installed the first time it's used. In the background, as the setup needs the
+# lock that recording holds, and only once however often the key is pressed.
+if [[ ${1:-} == "toggle" ]] && omarchy-cmd-missing superwhisper; then
+  flock -n "$XDG_RUNTIME_DIR/omarchy-dictation-superwhisper.lock" omarchy-default-dictation superwhisper &
+  exit 0
+fi
+
 case "${1:-}" in
   start) superwhisper start ;;
   stop)

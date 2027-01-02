@@ -43,7 +43,17 @@ TOP_MNT=/run/omarchy-system-factory-reset/top
 ESP_MNT=/run/omarchy-system-factory-reset/esp
 XBOOTLDR_MNT=/run/omarchy-system-factory-reset/xbootldr
 NEXT_NAME=@omarchy-reset-next
+retired_tmp=""
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
+
+# Let sole --yes reach the Secure Boot guard (omarchy-iso SB-4).
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: $(basename "$0")"
+  exit 0
+elif (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != "--yes" ]]; }; then
+  echo "Usage: $(basename "$0")" >&2
+  exit 2
+fi
 
 # Never replace a newer checkout reset with a different installed implementation.
 if ! /usr/bin/cmp -s -- "${BASH_SOURCE[0]}" "$PACKAGED_PATH"; then
@@ -262,6 +272,27 @@ drop_stale_limine_entries() {
   ' "$conf" >"$conf.new" && mv "$conf.new" "$conf"
 }
 
+# Exchange directly into the finish worker's deletion list, even if power fails
+# before the next command. Never take over a subvolume just because of its name.
+retire_tmp() {
+  local tmp=$TOP_MNT/@tmp fresh=$TOP_MNT/@tmp
+  if [[ ! -L $tmp && $(getfattr --only-values -n user.omarchy.tmp "$tmp" 2>/dev/null) == "1" ]]; then
+    fresh=$TOP_MNT/@omarchy-old-tmp-$(date +%s)
+  elif awk '$2 == "/tmp" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?@tmp(,|$)/ { found = 1 } END { exit !found }' "$1/etc/fstab"; then
+    [[ ! -e $tmp && ! -L $tmp ]] || fail "the factory system needs @tmp but it belongs to another installation"
+  else
+    return 0
+  fi
+
+  btrfs subvolume create "$fresh" >>"$LOG_FILE" 2>&1
+  setfattr -n user.omarchy.tmp -v 1 "$fresh"
+  chmod 1777 "$fresh"
+  if [[ $fresh != "$tmp" ]]; then
+    mv -T --exchange "$fresh" "$tmp"
+    retired_tmp=$fresh
+  fi
+}
+
 # The boot store and the roots snapshot restores replaced hold the old system:
 # its boot images, its signing key, and the seller's files in a replaced root.
 # The finish worker comes from the factory root, which predates them, so they go
@@ -387,6 +418,9 @@ cleanup() {
     # Never delete the staged root while there is no @: after a root switch
     # that could not be undone, it is one of the two systems left to recover.
     if [[ -d $TOP_MNT/$NEXT_NAME && ${swap_done:-0} == 0 && -d $TOP_MNT/@ ]]; then
+      if [[ -n ${retired_tmp:-} ]] && mv -T --exchange "$retired_tmp" "$TOP_MNT/@tmp"; then
+        btrfs subvolume delete "$retired_tmp" >/dev/null 2>&1 || true
+      fi
       btrfs subvolume delete --recursive "$TOP_MNT/$NEXT_NAME" >/dev/null 2>&1 || true
     fi
     umount -R "$TOP_MNT" 2>/dev/null || true
@@ -1003,6 +1037,7 @@ stage_full_reset() {
   fi
 
   rebuild_next_boot "$next"
+  retire_tmp "$next"
 
   log "Activating the factory system"
   local old="@omarchy-old-$(date +%s)"
@@ -1075,6 +1110,11 @@ main() {
   fi
   if [[ $(boot_state secure_boot) == "enabled" ]]; then
     fail "Omarchy Secure Boot is enabled. Disable Secure Boot in firmware and run omarchy-boot-secure disable before factory resetting."
+  fi
+
+  if (( $# > 0 )); then
+    echo "Usage: $(basename "$0")" >&2
+    exit 2
   fi
 
   omarchy-cmd-present btrfs || { echo "Error: btrfs-progs is required" >&2; exit 1; }

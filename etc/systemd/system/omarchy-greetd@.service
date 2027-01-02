@@ -1,0 +1,19 @@
+# Another login screen, on console %i, while the desktops on the others stay
+# (omarchy-login-screen). Whoever signs in there has their desktop there.
+[Unit]
+Description=Login screen on console %i
+After=greetd.service
+# As for greetd itself: on shutdown its desktop stays until Plymouth takes over.
+Before=omarchy-shutdown-splash.service
+# greetd ends when its login screen can't start, as one caught by sleep can't,
+# and nothing else would bring this one back.
+StartLimitIntervalSec=0
+
+[Service]
+Restart=always
+RestartSec=1
+ExecStart=greetd --config /run/omarchy-login/%i.toml
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=30s
+KeyringMode=shared

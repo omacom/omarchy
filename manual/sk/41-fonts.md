@@ -1,30 +1,30 @@
-# Písma
+# Fonty
 
-Omarchy používa na všetko jeden monospace font: terminál, horný panel aj čokoľvek ďalšie, čo si ho vyžiada. Hneď po inštalácii je to JetBrainsMono Nerd Font, s výnimkou inštalácie v zjednodušenej čínštine, ktorá začína s Maple Mono CN (pozri nižšie).
+Omarchy používa jeden monospace font na všetko: na terminál, na hornú lištu a na čokoľvek ďalšie, čo si ho vyžiada. V predvolenom stave je to JetBrainsMono Nerd Font, okrem inštalácie v zjednodušenej čínštine, ktorá začína s Maple Mono CN (pozri nižšie).
 
-![Neovim zobrazujúci kód v Ruby v JetBrainsMono Nerd Font](images/fonts-jetbrainsmono.webp)
+![Neovim zobrazujúci kód v Ruby vo fonte JetBrainsMono Nerd Font](images/fonts-jetbrainsmono.webp)
 
-Zmeníte ho v časti _Appearance > Font_ v ponuke Omarchy (`Super + Space`).
+Zmeníte ho v časti _Appearance > Font_ v menu Omarchy (`Super + Space`).
 
-Ďalšie populárne programátorské fonty si nainštalujete cez _Install > Style > Font_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka a Maple Mono CN sú všetky na jedno kliknutie. Dodávajú sa vo svojich verziách Nerd Font, ktoré pridávajú ikonové glyfy, na ktoré sa spoliehajú horný panel a terminál. Nainštalovaním jedného z nich sa naň prepne aj celý systém a kedykoľvek sa môžete vrátiť späť v časti _Appearance > Font_.
+V zozname sú aj ďalšie obľúbené programátorské fonty: Cascadia Mono (ako CaskaydiaMono), Meslo LG Mono, Fira Code, Victor Mono, Bitstream Vera Mono (ako BitstromWera), Iosevka a Maple Mono CN. Vyberte si jeden, ktorý ešte nemáte, a Omarchy ho stiahne skôr, než naň prepne. Dodávajú sa vo svojich verziách Nerd Font, ktoré pridávajú glyfy ikon, na ktoré sa spolieha horná lišta aj terminál.
 
 ## Čínština, japončina a kórejčina
 
-Čínština, japončina a kórejčina zdieľajú mnoho znakov, niektoré z nich však kreslia odlišne, takže ten istý znak vyzerá pre jedného čitateľa správne a pre iného cudzo. Výberom jedného z týchto jazykov v časti _Setup > Region > Language_ alebo jeho metódy vstupu sa zodpovedajúce tvary nastavia za vás.
+Čínština, japončina a kórejčina zdieľajú mnohé znaky, niektoré z nich však kreslia odlišne, takže ten istý znak vyzerá pre jedného čitateľa správne a pre druhého cudzo. Výber jedného z týchto jazykov v časti _Setup > Region > Language_ alebo jeho metódy vstupu nastaví zodpovedajúce formy za vás.
 
 Ak si ich chcete vybrať sami, spustite v termináli `omarchy font cjk` s jedným z týchto argumentov:
 
-| Argument | Tvary |
+| Argument | Formy |
 | --- | --- |
 | `jp` | Japonské |
 | `kr` | Kórejské |
 | `sc` | Zjednodušená čínština |
 | `tc` | Tradičná čínština (Taiwan) |
 | `hk` | Tradičná čínština (Hongkong) |
-| `default` | Voľba systému, ktorou sú japonské tvary |
+| `default` | Voľba systému, ktorou sú japonské formy |
 
-Dve veci si zachovávajú vlastné tvary bez ohľadu na vaše nastavenie: text, ktorý webová stránka alebo dokument označí vlastným jazykom, a celé pracovné prostredie, kým je jeho jazykom jeden z týchto troch.
+Dve veci si zachovávajú svoje vlastné formy, nech nastavíte čokoľvek: text, ktorý webová stránka alebo dokument označí vlastným jazykom, a celé pracovné prostredie, pokiaľ je jeho jazykom jeden z týchto troch.
 
-Pre terminál, ktorý zobrazuje čínštinu, použite Maple Mono CN. Znaky Han kreslí sám, každý s presnou šírkou dvoch buniek, v rovnakom štýle ako svoje latinské písmená a ikony. Omarchy nainštalované v zjednodušenej čínštine s ním začína a neskoršia zmena jazyka font nemení.
+Pre terminál, ktorý zobrazuje čínštinu, použite Maple Mono CN. Znaky Han kreslí sám, každý presne na šírku dvoch buniek, v rovnakom štýle ako svoje latinské písmená a ikony. Omarchy nainštalované v zjednodušenej čínštine s ním začína a neskoršia zmena jazyka font nezmení.
 
-Maple Mono CN kreslí znaky Han vždy vo tvaroch pevninskej Číny. Takže všade tam, kde je vaším monospace fontom, vyzerá monospace text Han po jeho, a nezmení to ani vyššie uvedené nastavenie tvarov, ani vlastná jazyková značka stránky. Tie ovplyvňujú iba ostatné fonty.
+Maple Mono CN kreslí znaky Han vždy vo formách pevninskej Číny. Takže všade, kde je vaším monospace fontom, vyzerá monospace text v Han podľa neho a nezmení to ani nastavenie foriem vyššie, ani vlastná jazyková značka stránky. Tie dosiahnu len na ostatné fonty.
