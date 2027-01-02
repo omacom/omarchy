@@ -348,7 +348,9 @@ dispatch_chord() {
           echo "Herdr keybinding has more than one non-modifier key: $binding" >&2
           return 1
         fi
-        if [[ $token =~ ^[A-Z]$ && " $modifiers " != *" SHIFT "* ]]; then
+        # Uppercase letters and shifted punctuation (?, +, &) need SHIFT on the
+        # unshifted keymap Hyprland uses; herdr_key maps them to shifted keysyms.
+        if [[ ( $token =~ ^[A-Z]$ || $token == "?" || $token == "plus" || $token == "ampersand" ) && " $modifiers " != *" SHIFT "* ]]; then
           modifiers+="${modifiers:+ }SHIFT"
         fi
         key=$(herdr_key "${token,,}")
