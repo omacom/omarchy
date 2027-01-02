@@ -8,37 +8,117 @@ require_command jq
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cat >"$tmp/catalog.json" <<'JSON'
-[
-  {"key":"remove.x.first","display":"Group — First","when":"true","action":"omarchy-remove-app First omarchy-remove-x first"},
-  {"key":"remove.x.second","display":"Group — Second","when":"false","action":"omarchy-remove-app Second omarchy-remove-x second"}
-]
-JSON
-cat >"$tmp/omarchy-menu-select" <<STUB
-#!/bin/bash
-printf '%s\n' "\$@" >"$tmp/args"
-printf '["Group — First"]\n'
-STUB
+
 cat >"$tmp/omarchy-i18n" <<'STUB'
 #!/bin/bash
 echo "$1"
 STUB
-cat >"$tmp/omarchy-remove-app" <<STUB
+chmod +x "$tmp/omarchy-i18n"
+
+# --- Batch removal runs every selected action -------------------------------
+
+batch="$tmp/batch"
+mkdir -p "$batch"
+
+cat >"$batch/catalog.json" <<'JSON'
+[
+  {"key":"remove.x.first","display":"Group — First","when":"true","action":"omarchy-remove-app First omarchy-remove-x first"},
+  {"key":"remove.x.second","display":"Group — Second","when":"true","action":"omarchy-remove-app Second omarchy-remove-x second"},
+  {"key":"remove.development.ruby","display":"Development — Ruby on Rails","when":"true","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env ruby'"},
+  {"key":"remove.x.hidden","display":"Group — Hidden","when":"false","action":"omarchy-remove-app Hidden omarchy-remove-x hidden"}
+]
+JSON
+
+# Answer with every installed row only when the caller passes --multiple, so
+# the test fails when the picker is opened in single-select mode.
+cat >"$batch/omarchy-menu-select" <<STUB
 #!/bin/bash
-printf '%s\n' "\$*" >"$tmp/action"
-STUB
-chmod +x "$tmp"/*
-OMARCHY_REMOVE_CATALOG="$tmp/catalog.json" OMARCHY_PATH="$ROOT" PATH="$tmp:$PATH" \
-  "$ROOT/bin/omarchy-remove-multiple" || fail "omarchy-remove-multiple exits cleanly"
-if grep -qx 'First omarchy-remove-x first' "$tmp/action"; then
-  pass "remove-multiple runs the selected removal action"
+printf '%s\n' "\$@" >"$batch/args"
+multiple=0
+for arg in "\$@"; do
+  [[ \$arg == --multiple ]] && multiple=1
+done
+if (( multiple )); then
+  printf '["Group — First", "Group — Second", "Development — Ruby on Rails"]\n'
 else
-  fail "remove-multiple runs the selected removal action" "$(cat "$tmp/action" 2>/dev/null || echo nothing)"
+  printf '["Group — First"]\n'
 fi
-if ! grep -q 'Group — Second' "$tmp/args"; then
+STUB
+
+cat >"$batch/omarchy-remove-app" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >>"$batch/action"
+STUB
+
+cat >"$batch/omarchy-remove-dev-env" <<STUB
+#!/bin/bash
+printf 'dev-env %s\n' "\$*" >>"$batch/action"
+STUB
+
+chmod +x "$batch/omarchy-menu-select" "$batch/omarchy-remove-app" "$batch/omarchy-remove-dev-env"
+
+OMARCHY_REMOVE_CATALOG="$batch/catalog.json" OMARCHY_PATH="$ROOT" PATH="$batch:$tmp:$PATH" \
+  "$ROOT/bin/omarchy-remove-multiple" || fail "omarchy-remove-multiple exits cleanly"
+
+# All three selected rows run, in selection order; the quoted development
+# action loses its terminal wrapper and surrounding quotes before it runs.
+expected=$'First omarchy-remove-x first\nSecond omarchy-remove-x second\ndev-env ruby'
+if [[ $(cat "$batch/action" 2>/dev/null) == "$expected" ]]; then
+  pass "remove-multiple runs every selected removal action"
+else
+  fail "remove-multiple runs every selected removal action" "$(cat "$batch/action" 2>/dev/null || echo nothing)"
+fi
+
+if grep -qx -- '--multiple' "$batch/args"; then
+  pass "remove-multiple opens the picker in multi-select mode"
+else
+  fail "remove-multiple opens the picker in multi-select mode"
+fi
+
+if ! grep -q 'Group — Hidden' "$batch/args"; then
   pass "remove-multiple lists only installed entries"
 else
   fail "remove-multiple lists only installed entries"
+fi
+
+# --- Dependent removals run before the rows that depend on them -------------
+
+order="$tmp/order"
+mkdir -p "$order"
+
+cat >"$order/catalog.json" <<'JSON'
+[
+  {"key":"remove.ai.cli.claude","display":"Ai Cli — Claude Code","when":"true","action":"omarchy-remove-app Cli omarchy-remove-ai-cli claude"},
+  {"key":"remove.ai.service.claude","display":"Ai Service — Claude Code","when":"true","action":"omarchy-remove-app Service omarchy-remove-ai-service claude"},
+  {"key":"remove.development.php.php","display":"Development Php — PHP","when":"true","action":"omarchy-remove-app Php omarchy-remove-dev-env php"},
+  {"key":"remove.development.php.laravel","display":"Development Php — Laravel","when":"true","action":"omarchy-remove-app Laravel omarchy-remove-dev-env laravel"}
+]
+JSON
+
+# The picker returns checked rows in catalog order: the CLI before its service
+# and PHP before Laravel, the opposite of the order their removals require.
+cat >"$order/omarchy-menu-select" <<'STUB'
+#!/bin/bash
+printf '["Ai Cli — Claude Code", "Ai Service — Claude Code", "Development Php — PHP", "Development Php — Laravel"]\n'
+STUB
+
+cat >"$order/omarchy-remove-app" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >>"$order/action"
+STUB
+
+chmod +x "$order/omarchy-menu-select" "$order/omarchy-remove-app"
+
+OMARCHY_REMOVE_CATALOG="$order/catalog.json" OMARCHY_PATH="$ROOT" PATH="$order:$tmp:$PATH" \
+  "$ROOT/bin/omarchy-remove-multiple" || fail "omarchy-remove-multiple exits cleanly for ordered removals"
+
+# Services run before their AI CLIs and Laravel before PHP, regardless of the
+# order the picker returned the rows in.
+expected=$'Service omarchy-remove-ai-service claude\nLaravel omarchy-remove-dev-env laravel\nCli omarchy-remove-ai-cli claude\nPhp omarchy-remove-dev-env php'
+if [[ $(cat "$order/action" 2>/dev/null) == "$expected" ]]; then
+  pass "remove-multiple removes services and Laravel before the rows that need them"
+else
+  fail "remove-multiple removes services and Laravel before the rows that need them" "$(cat "$order/action" 2>/dev/null || echo nothing)"
 fi
 
 pass "omarchy-remove-multiple"
