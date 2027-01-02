@@ -46,8 +46,72 @@ var VERTICAL_CLOCK_FORMATS = [
 // is text rather than a token, and an opening quote with no closing one runs
 // to the end of the format the way Qt reads it.
 function clockNeedsSeconds(format) {
+  return /s/.test(formatTokens(format))
+}
+
+function formatTokens(format) {
   var text = String(format === undefined || format === null ? "" : format)
-  return /s/.test(text.replace(/'[^']*'?/g, ""))
+  return text.replace(/'[^']*'?/g, "")
+}
+
+// ---- Extra timezones beside the local time. QML has no Intl, so the offsets
+//      come from the system's own timezone data: every clock change until 2100
+//      in one read, which leaves nothing to poll for.
+
+// The setting, [{ name, zone }], without entries that could never be a zone.
+// A missing name is the zone's own city.
+function extraTimezones(setting) {
+  var out = []
+  for (var i = 0; Array.isArray(setting) && i < setting.length; i++) {
+    var entry = setting[i] || {}
+    var zone = String(entry.zone || "")
+    if (!/^[A-Za-z][A-Za-z0-9_+\-\/]*$/.test(zone)) continue
+    var name = String(entry.name || "").replace(/\s+/g, " ").trim()
+    out.push({ name: name || zone.split("/").pop().replace(/_/g, " "), zone: zone })
+  }
+  return out
+}
+
+// One zdump per zone, since it stops at the first zone it does not know.
+function timezoneCommand(zones) {
+  return ["bash", "-c", 'for zone in "$@"; do zdump -i -c 2000,2100 "$zone"; done', "bash"].concat(zones)
+}
+
+// zdump's table as { zone: [{ since, offset }] }, both in milliseconds. Each
+// zone opens with its offset in 2000, on a line with dashes for a date; the
+// rest are changes, dated in the local time they bring. An unknown zone prints
+// nothing, so it gets no entry.
+function parseTimezones(text) {
+  var zones = Object.create(null)
+  var changes = []
+  var lines = String(text || "").split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var header = /^TZ="(.+)"$/.exec(lines[i])
+    if (header) changes = zones[header[1]] = []
+    var m = /^(?:-\t-|(\d+)-(\d+)-(\d+)\t(\d+):?(\d+)?)\t([+-])(\d\d)(\d\d)?(?:\t|$)/.exec(lines[i])
+    if (!m) continue
+    var offset = (m[6] + "1") * (m[7] * 60 + Number(m[8] || 0)) * 60000
+    changes.push({ since: m[1] ? Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5] || 0) - offset : -Infinity, offset: offset })
+  }
+  return zones
+}
+
+// A zone's hour and minute as a local Date, for Qt to format. The day is one on
+// which no zone changes its clocks: today could be missing that hour here.
+function timezoneTime(changes, now) {
+  var current = null
+  for (var i = 0; changes && i < changes.length && changes[i].since <= now; i++) current = changes[i]
+  if (!current) return null
+  var there = new Date(Number(now) + current.offset)
+  return new Date(2000, 0, 1, there.getUTCHours(), there.getUTCMinutes())
+}
+
+// 24-hour or AM/PM, whichever the label uses; "" for a label with no time.
+function timezoneFormat(format) {
+  var tokens = formatTokens(format)
+  var meridiem = /ap?/i.exec(tokens)
+  if (!/h/i.test(tokens)) return ""
+  return meridiem ? "h:mm " + meridiem[0] : "HH:mm"
 }
 
 function clockFormats(vertical) {
@@ -310,6 +374,11 @@ if (typeof module !== "undefined") {
     stepMonth: stepMonth,
     clockFormats: clockFormats,
     clockNeedsSeconds: clockNeedsSeconds,
+    extraTimezones: extraTimezones,
+    timezoneCommand: timezoneCommand,
+    parseTimezones: parseTimezones,
+    timezoneTime: timezoneTime,
+    timezoneFormat: timezoneFormat,
     clockFormatRing: clockFormatRing,
     nextClockFormat: nextClockFormat,
     isoWeekLiteral: isoWeekLiteral

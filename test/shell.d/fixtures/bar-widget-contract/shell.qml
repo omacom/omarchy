@@ -237,6 +237,23 @@ ShellRoot {
     desktopClock.destroy()
   }
 
+  function verifyClockTimezones(item, done) {
+    function label(format) {
+      item.settings = { format: format, extraTimezones: [{ name: "CT", zone: "America/Chicago" }, { zone: "Nope/Bad" }, { zone: "Asia/Tokyo" }] }
+      item.displayDate = new Date(Date.UTC(2027, 0, 15, 18, 5))
+      return item.displayText.replace(item.formatted(item.displayDate), "local")
+    }
+
+    root.assertEqual(item.displayText, item.formatted(item.displayDate), "omarchy.clock shows only the local time by default")
+    item.timezonesChanged.connect(function() {
+      root.assertEqual(label("HH:mm"), "local · CT 12:05 · Tokyo 03:05", "omarchy.clock shows the extra timezones it knows")
+      root.assertEqual(label("h:mm AP"), "local · CT 12:05 PM · Tokyo 3:05 AM", "omarchy.clock shows extra timezones in AM/PM")
+      root.assertEqual(label("yyyy-MM-dd"), "local", "omarchy.clock leaves extra timezones out of a date")
+      done()
+    })
+    label("HH:mm")
+  }
+
   function loadWidget(entry) {
     var component = Qt.createComponent(entry.url, Component.PreferSynchronous)
     if (component.status !== Component.Ready) {
@@ -406,12 +423,16 @@ ShellRoot {
 
       Qt.callLater(function() {
         var mediaItem = null
+        var clockItem = null
         for (var j = 0; j < root.createdObjects.length; j++) {
           var item = root.createdObjects[j]
           var id = root.createdIds[j]
           root.assertTrue(root.finiteDimension(item.implicitWidth), id + " has a finite implicitWidth")
           root.assertTrue(root.finiteDimension(item.implicitHeight), id + " has a finite implicitHeight")
-          if (id === "omarchy.clock") root.assertClockResyncs(item)
+          if (id === "omarchy.clock") {
+            root.assertClockResyncs(item)
+            clockItem = item
+          }
           if (id === "omarchy.active-window") {
             root.assertTrue("tooltipHovered" in item && item.tooltipHovered === false, id + " exposes tooltipHovered for bar tooltips")
             item.settings = { label: "Finder" }
@@ -430,9 +451,10 @@ ShellRoot {
             for (var k = 0; k < root.createdObjects.length; k++) {
               var verticalItem = root.createdObjects[k]
               var verticalId = root.createdIds[k]
-              if (verticalId === "omarchy.clock")
+              if (verticalId === "omarchy.clock") {
                 root.assertEqual(verticalItem.implicitHeight, Style.bar.iconSlot * 3, verticalId + " uses one slot per line")
-              else if (verticalId === "omarchy.weather" || verticalId === "omarchy.system-update")
+                root.assertEqual(verticalItem.displayText, verticalItem.formatted(verticalItem.displayDate), verticalId + " shows only the local time on a side bar")
+              } else if (verticalId === "omarchy.weather" || verticalId === "omarchy.system-update")
                 root.assertEqual(verticalItem.implicitHeight, Style.bar.statusSlot, verticalId + " uses one compact status slot")
               else if (verticalId === "omarchy.tray")
                 root.assertTrayChevronTogglesManage(verticalItem, verticalId + " vertical")
@@ -443,8 +465,10 @@ ShellRoot {
           })
         }
 
-        if (mediaItem) root.verifyMediaIdleAndPopup(mediaItem, runVerticalChecks)
-        else runVerticalChecks()
+        root.verifyClockTimezones(clockItem, function() {
+          if (mediaItem) root.verifyMediaIdleAndPopup(mediaItem, runVerticalChecks)
+          else runVerticalChecks()
+        })
       })
     }
   }
