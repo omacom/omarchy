@@ -35,6 +35,10 @@ QtObject {
   // A caution short of urgent: the theme's yellow.
   property color warning: _paletteDefaults.warning
   property color muted: _paletteDefaults.muted
+  property color cyan: _paletteDefaults.accent
+  property color magenta: _paletteDefaults.accent
+  // The theme's red, green, yellow, blue, magenta and cyan, without the ones it leaves out.
+  property var hues: []
 
   // Flat dictionary of "section.key" -> raw string from shell.toml.
   // Reassigning this whole property is what makes surface bindings below
@@ -55,6 +59,8 @@ QtObject {
   }
 
   function firstColorToken(value) {
+    var bevel = Geometry.bevelColors(value)
+    if (bevel.length > 0) return bevel[bevel.length - 1]
     var parts = String(value || "").replace(/^\s+|\s+$/g, "").split(/\s+/)
     for (var i = 0; i < parts.length; i++) {
       if (!parts[i].match(/^-?\d+(?:\.\d+)?deg$/)) return parts[i]
@@ -106,6 +112,16 @@ QtObject {
     return colors.length > 1 ? { colors: colors.slice(0, 10), angle: angle } : null
   }
 
+  // A button's or a text field's own fill, when the theme gives its state one:
+  // [controls] normal-background, field-background. A solid color is a gradient
+  // of one stop. Null leaves the control its usual fill.
+  function controlFill(state) { return ownFill("controls." + state + "-background") }
+
+  function ownFill(key) {
+    if (pick(key, "") === "") return null
+    return fillGradient(key, "", root.background, 1) || { colors: [flatColor(pick(key, ""), root.background)], angle: 0 }
+  }
+
   // A surface fill where only a solid color fits: the gradient's first stop, as
   // opaque as its most opaque one, so text stays readable on it.
   function fillColor(gradient, colorKey, alphaKey, colorFallback, alphaFallback) {
@@ -114,7 +130,8 @@ QtObject {
   }
 
   readonly property QtObject bar: QtObject {
-    property color background: root.composed("bar.background", "bar.background-alpha", root.background, 1.0)
+    property color background: root.fillColor(backgroundGradient, "bar.background", "bar.background-alpha", root.background, 1.0)
+    property var backgroundGradient: root.fillGradient("bar.background", "bar.background-alpha", root.background, 1.0)
     property color text: root.pick("bar.text", root.foreground)
     property color active: root.pick("bar.active", root.urgent)
   }
@@ -202,12 +219,17 @@ QtObject {
     urgent = nextUrgent
     warning = nextWarning
     muted = named.muted || named.color8 || foreground
+    cyan = named.cyan || named.color6 || accent
+    magenta = named.magenta || named.color5 || accent
+    hues = ["red", "green", "yellow", "blue", "magenta", "cyan"]
+      .map((name, index) => named[name] || named["color" + (index + 1)]).filter(value => value)
   }
 
   // Last theme-supplied and user-supplied shell.toml dicts, kept separate so
   // either can be reloaded without re-reading the other. `shellValues` is
   // always the merge of theme (base) and user (override) — see mergeShell.
   property var themeShellValues: ({})
+  property int themeRevision: 0
   property var userShellValues: ({})
 
   // Single TOML walker for shell.toml. Both Color (surface roles) and Style
@@ -252,6 +274,7 @@ QtObject {
 
   function loadShell(raw) {
     themeShellValues = parseShell(raw)
+    themeRevision++
     mergeShell()
   }
 

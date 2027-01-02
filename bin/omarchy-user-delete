@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# omarchy:summary=Delete a person from this computer
+# omarchy:args=NAME
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+
+if (( $# != 1 )); then
+  echo "Usage: omarchy-user-delete NAME" >&2
+  exit 2
+fi
+name=$1
+
+user_require_admin
+user_require_exists "$name" "$(omarchy-i18n users.deleteFailed "$name")"
+
+if [[ $name == "$(id -un)" ]]; then
+  user_problem "$(omarchy-i18n users.deleteSelf)" "$(omarchy-i18n users.deleteSelfBody)"
+  exit 1
+fi
+
+keep=$(omarchy-i18n users.keepFiles)
+delete=$(omarchy-i18n users.deleteFiles)
+flags=()
+gone=$(omarchy-i18n users.keptBody "$(getent passwd "$name" | cut -d: -f6)")
+case $(user_choose "$(omarchy-i18n users.confirmDelete "$name")" "$(omarchy-i18n users.cancel)" "$keep" "$delete") in
+  "$keep") ;;
+  "$delete") flags=(--delete-home) gone=$(omarchy-i18n users.deletedBody) ;;
+  *) exit 1 ;;
+esac
+user_helper "" 󰀕 "$(omarchy-i18n users.deleting "$name")" "$(omarchy-i18n users.deleteFailed "$name")" \
+  "$(omarchy-i18n users.deleted "$name")" "$gone" delete "$name" "${flags[@]}"

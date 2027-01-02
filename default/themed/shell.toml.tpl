@@ -7,8 +7,26 @@
 background       = "{{ background }}"
 background-alpha = 1.0
 text             = "{{ foreground }}"
-# Modules calling attention to themselves (recording, voxtype, alerts, updates)
+# Modules calling attention to themselves (recording, dictation, alerts, updates)
 active           = "{{ red }}"
+# An edge around a solid bar, and lines over its background. Both are off
+# unless set, and are written as under [controls] and [popups].
+# border             = "bevel(#ffffff #808080)"
+# border-width       = "1 0 0"
+# background-texture = "stripes(#ffffff #eeeeee 2)"
+# background also takes a gradient, "#3c8cf0 #1941a5 90deg", turned with the bar
+# when that is at a side. So do the fills of the items with a label, the one in
+# use and the menu button.
+# item-background          = "#3c81f3 #2b64d8 90deg"
+# active-item-background   = "#1e52b7"
+# menu-background          = "#3c9a3c #2a7a2a 90deg"
+# An edge around the items with a label, and the one in use.
+# item-border              = "bevel(#ffffff #808080)"
+# item-border-width        = 1
+# active-item-border       = "bevel(#808080 #ffffff)"
+# active-item-border-width = 1
+# Carries the bar's color around the desktop, this many pixels wide.
+# frame = 48
 # Cross-axis size at font base-size 12. size-horizontal is the height of
 # top/bottom bars; size-vertical is the width of left/right bars. With
 # scale-with-font enabled, these grow/shrink with [font] base-size.
@@ -33,6 +51,8 @@ active-border-foreground = "{{ shell_gradient hyprland_active_border foreground 
 # N, "Y X", "T X B", or "T R B L". Per-side keys like
 # normal-border-width-left override the list. Each *-border accepts either a
 # solid color or a Hyprland-style gradient, e.g. "rgba(...) rgba(...) 45deg".
+# A border can also be a raised edge, "bevel(outer-light inner-light inner-dark
+# outer-dark)", or two colors for a single ring; reversed, it is sunken.
 normal-color        = "{{ foreground }}"
 normal-fill-alpha   = 0.04
 normal-border       = "{{ foreground }}"
@@ -65,6 +85,16 @@ selected-border-alpha = 1.0
 # Momentary fills.
 pressed-fill-alpha   = 0.22
 selection-fill-alpha = 0.35
+
+# Off unless set: a held button's own border, a text field's border, and a fill
+# for fields and for buttons in each state (normal, hover-cursor, focus,
+# selected, pressed), in place of the ones above. A fill is a color or a
+# gradient, as in [menu].
+# pressed-border    = "bevel(#808080 #ffffff)"
+# field-border      = "bevel(#808080 #ffffff)"
+# field-focus-border = "{{ accent }}"
+# field-background  = "#ffffff"
+# normal-background = "#ffffff #dddddd 90deg"
 
 [spacing]
 # `scale` multiplies shared margins, gaps, padding, controls, and panel
@@ -148,6 +178,19 @@ text             = "{{ foreground }}"
 border           = "hyprland.active-border"
 border-alpha     = 1.0
 # border-width     = 2
+# Lines over the background, "stripes(color color [px])", in hex. [bar], [menu],
+# [notifications] and [polkit] take them too.
+# background-texture = "stripes(#ffffff #eeeeee 2)"
+
+[dock]
+# The shelf behind a glassy dock, its icons, and an icon for the apps button.
+# Off unless set.
+# background-texture = "stripes(#ffffff #eeeeee 2)"
+# background-alpha   = 0.75
+# border             = "#8a8a8a"
+# border-width       = 1
+# icon-size          = 56
+# apps-icon          = "apps"
 
 [tooltip]
 # Hover tooltips across the bar, panels, and buttons. background-alpha of
@@ -168,6 +211,7 @@ border           = "hyprland.active-border"
 border-alpha     = 1.0
 # border-width     = 2
 countdown        = "{{ accent }}"
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [launcher]
 # Same six tokens as [menu], applied to the launcher overlay. Alpha
@@ -206,6 +250,7 @@ selected-background-alpha = 0.08
 selected-text             = "{{ accent }}"
 selected-border           = "hyprland.active-border-foreground"
 selected-border-alpha     = 0.25
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [polkit]
 # Polkit authentication prompt (sudo/password dialogs). scrim is the
@@ -224,6 +269,7 @@ scrim            = "{{ background }}"
 scrim-alpha      = 0.5
 # accent is the lock-icon glyph color + text-selection tint.
 accent           = "{{ accent }}"
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [lock]
 # Lock screen password input. background/background-alpha control the

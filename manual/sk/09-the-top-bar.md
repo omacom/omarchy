@@ -1,58 +1,58 @@
 # Horný panel
 
-Pás pozdĺž hornej časti vašej obrazovky je horný panel. Zobrazuje vaše pracovné plochy, hodiny a stav zvuku, siete, batérie a všetkého ostatného a každá ikona na ňom otvára panel, kde tieto veci meníte. Je to jediná časť pracovnej plochy, ktorá je vždy na obrazovke, takže stojí za to vedieť, čo robia všetky tie malé glyfy.
+Prúžok pozdĺž hornej časti obrazovky je horný panel. Zobrazuje vaše pracovné plochy, hodiny a stav zvuku, siete, batérie a všetkého ostatného a každá ikona na ňom otvára panel, kde tieto veci meníte. Je to jediná časť pracovnej plochy, ktorá je vždy na obrazovke, takže sa oplatí vedieť, čo všetky tie malé glyfy robia.
 
-Horný panel je súčasťou shellu Omarchy, jediného programu, ktorý kreslí aj menu, oznámenia, vyskakovacie okná hlasitosti a jasu a uzamykaciu obrazovku. Preto dokonale ladí so všetkým ostatným a preto sa panel otvorí okamžite, namiesto aby sa spúšťala nová aplikácia.
+Horný panel je súčasťou shellu Omarchy, jediného programu, ktorý kreslí aj ponuku, oznámenia, vyskakovacie okná hlasitosti a jasu a uzamykaciu obrazovku. Preto perfektne ladí so všetkým ostatným a preto sa panel otvára okamžite, namiesto toho, aby spúšťal novú aplikáciu.
 
-## Čo je na ňom v predvolenom nastavení
+## Čo je na ňom predvolene
 
 Horný panel má tri časti:
 
-- **Vľavo:** logo Omarchy (ktoré otvára menu Omarchy) a indikátory pracovných plôch.
-- **V strede:** stavové [indikátory](#indicators), hodiny, Elsewhen (svetové hodiny), počasie a odznak aktualizácie Omarchy.
-- **Vpravo:** systémová lišta (ikony spustených aplikácií), rozloženie klávesnice, agenti, bluetooth, zvuk, sieť, displej a napájanie.
+- **Vľavo:** logo Omarchy (ktoré otvára ponuku Omarchy) a indikátory pracovných plôch.
+- **V strede:** stavové [indikátory](#indicators), hodiny, Elsewhen (svetový čas), počasie a odznak aktualizácie Omarchy.
+- **Vpravo:** systémová lišta (ikony spustených aplikácií), rozloženie klávesnice, agenti, bluetooth, zvuk, sieť, displej a napájanie. Keď [počítač zdieľa](49-security.md#sharing-a-computer) viac ľudí, na konci je ikona na prepínanie medzi nimi.
 
 ![Ľavá časť horného panela: logo Omarchy a čísla pracovných plôch](images/top-bar-left.webp)
-![Stredná časť horného panela: stavové indikátory, hodiny, svetové hodiny a počasie](images/top-bar-center.webp)
+![Stred horného panela: stavové indikátory, hodiny, svetový čas a počasie](images/top-bar-center.webp)
 
-![Pravá časť horného panela: systémová lišta, potom agenti, bluetooth, zvuk, displej, sieť a napájanie](images/top-bar-right.webp)
+![Pravá časť horného panela: lišta, potom agenti, bluetooth, zvuk, displej, sieť a napájanie](images/top-bar-right.webp)
 
-Niektoré z nich sa zobrazujú, len keď majú čo povedať:
+Niekoľko z nich sa zobrazuje, len keď majú čo povedať:
 
-- Rozloženie klávesnice sa zobrazí len vtedy, ak máte nakonfigurované viac ako jedno rozloženie alebo metódu vstupu.
-- Odznak aktualizácie sa zobrazí len vtedy, keď čaká aktualizácia Omarchy.
-- Widget kamery sa zobrazí vpravo, kým sa používa vaša webkamera, s gamou, kontrastom a sýtosťou jej obrazu.
-- Widget Shure MV7+ sa zobrazí vpravo, kým je tento mikrofón pripojený.
+- Rozloženie klávesnice sa zobrazuje, len ak ste nakonfigurovali viac než jedno rozloženie alebo metódu vstupu.
+- Odznak aktualizácie sa zobrazuje, len keď čaká aktualizácia Omarchy.
+- Napravo sa zobrazuje widget kamery, kým sa používa vaša webkamera, s hodnotami gamma, kontrastu a sýtosti pre jej obraz.
+- Napravo sa zobrazuje widget Shure MV7+, kým je zapojený tento mikrofón.
 
 ## Klikanie
 
-Takmer každý widget robí niečo pri kliknutí ľavým, pravým a stredným tlačidlom a niekoľko z nich reaguje na rolovanie. Toto je časť, ktorú ľudia prehliadajú: pravé a stredné tlačidlo sú miestom, kde sa skrýva veľa dobrých vecí.
+Takmer každý widget niečo robí pri kliknutí ľavým, pravým a stredným tlačidlom a niekoľko z nich reaguje na posúvanie. Toto je časť, ktorú ľudia prehliadajú: za pravým a stredným tlačidlom sa skrýva veľa dobrých vecí.
 
-| Widget | Ľavé | Pravé | Stredné / rolovanie |
+| Widget | Ľavé | Pravé | Stredné / posúvanie |
 | --- | --- | --- | --- |
-| Menu | Menu Omarchy | Nový terminál | — |
-| Pracovné plochy | Zamerať túto pracovnú plochu na tomto monitore | — | Rolovanie: ďalšia/predchádzajúca pracovná plocha |
-| Hodiny | Vyskakovacie okno kalendára | Prepnúť formát popisku | Stredné: výber časového pásma |
-| Svetové hodiny | Panel svetových hodín | Obnoviť | Stredné: obnoviť |
-| Počasie | Vyskakovacie okno predpovede | Úplné počasie ako oznámenie | Stredné: obnoviť |
-| Zvuk | Panel zvuku | Stlmiť | Stredné: panel · rolovanie: hlasitosť |
-| Mikrofón | Stlmiť mikrofón | — | Stredné: panel zvuku · rolovanie: vstupná hlasitosť |
+| Ponuka | Ponuka Omarchy | Nový terminál | — |
+| Pracovné plochy | Zamerať danú pracovnú plochu na tomto monitore | — | Posúvanie: ďalšia/predchádzajúca pracovná plocha |
+| Hodiny | Vyskakovací kalendár | Prechádzať formáty popisku | Stredné: výber časového pásma |
+| Svetový čas | Panel svetového času | Obnoviť | Stredné: obnoviť |
+| Počasie | Vyskakovacia predpoveď | Úplné počasie ako oznámenie | Stredné: obnoviť |
+| Zvuk | Panel zvuku | Stlmiť | Stredné: panel · posúvanie: hlasitosť |
+| Mikrofón | Stlmiť mikrofón | — | Stredné: panel zvuku · posúvanie: vstupná hlasitosť |
 | Sieť | Panel siete | — | — |
 | Bluetooth | Panel Bluetooth | Prepnúť rádio | — |
-| Displej | Panel displeja | — | Rolovanie: jas |
+| Displej | Panel displeja | — | Posúvanie: jas |
 | Napájanie | Panel napájania | Prepnúť percento batérie | — |
-| Médiá | Prehrať/pozastaviť | Vyskakovacie okno s obalom | Stredné: ďalšie · rolovanie: predchádzajúce/ďalšie |
+| Médiá | Prehrať/pozastaviť | Vyskakovací obal albumu | Stredné: ďalšie · posúvanie: predchádzajúce/ďalšie |
 | Agenti | Panel agentov | Spustiť vášho agenta | Stredné: obnoviť využitie |
-| Systémová lišta | Prejdením myšou odhaliť zásuvku | Pravé kliknutie na šípku pre správu | — |
+| Lišta | Prejdením myšou odhaliť zásuvku | Pravým tlačidlom na šípku spravovať | — |
 | Aktualizácia Omarchy | Spustiť aktualizáciu | — | — |
 
-Nie všetko v tejto tabuľke je na vašom hornom paneli hneď po vybalení. Widget médií (čo práve hrá, s posúvajúcou sa skladbou a interpretom) a widget mikrofónu sú oba vstavané, ale v predvolenom nastavení vypnuté. Pridajte ich, ak ich chcete, ako je popísané v časti o [preskupovaní panela](#rearranging-the-bar).
+Nie všetko v tejto tabuľke je na vašom hornom paneli hneď od začiatku. Widget médií (čo sa práve hrá, s posúvajúcou sa skladbou a interpretom) a widget mikrofónu sú oba vstavané, ale predvolene vypnuté. Pridajte si ich, ak ich chcete, ako je opísané v časti [preusporiadanie panela](#rearranging-the-bar).
 
 ## Panely
 
-Kliknutím na ikonu na hornom paneli sa otvára panel, čo je riadne vyskakovacie okno s posuvníkmi, zoznamami a navigáciou klávesnicou namiesto tooltipu. Každý z nich má aj klávesovú skratku, takže nikdy nemusíte mieriť na 16-pixelový glyf:
+Kliknutím na ikonu na hornom paneli sa otvára panel, čo je poriadne vyskakovacie okno s posuvníkmi, zoznamami a klávesovou navigáciou, a nie popisok. Každý má aj klávesovú skratku, takže nikdy nemusíte mieriť na 16-pixelový glyf:
 
-| Skratka | Panel |
+| Klávesová skratka | Panel |
 | --- | --- |
 | `Super + Ctrl + A` | Zvuk |
 | `Super + Ctrl + N` | Sieť |
@@ -60,61 +60,61 @@ Kliknutím na ikonu na hornom paneli sa otvára panel, čo je riadne vyskakovaci
 | `Super + Ctrl + D` | Displej |
 | `Super + Ctrl + P` | Napájanie |
 | `Super + Ctrl + Alt + D` | Kalendár |
-| `Super + Ctrl + Alt + E` | Svetové hodiny |
+| `Super + Ctrl + Alt + E` | Svetový čas |
 | `Super + Ctrl + X` | Agenti |
 | `Super + Ctrl + 1-9` | Prepnúť n-tý panel v pravej časti |
 
-Bluetooth, Zvuk, Displej a Napájanie sú aj v menu Omarchy pod _Setup > Hardware_ a Wi-Fi pod _Setup > Network_, a to vždy, kým je ich ikona na paneli.
+Bluetooth, Zvuk, Displej a Napájanie sú aj v ponuke Omarchy pod _Nastavenie > Hardvér_ a Wi-Fi pod _Nastavenie > Sieť_, každý dovtedy, kým je jeho ikona na paneli.
 
 Panely nie sú len údaje na čítanie. Sú miestom, kde vec skutočne urobíte:
 
-- **Zvuk** má hlavný posuvník hlasitosti, výber výstupného zariadenia a mixér pre jednotlivé aplikácie, takže môžete stíšiť tú jednu kartu prehliadača bez toho, aby ste zasiahli všetko ostatné.
+- **Zvuk** má hlavný posuvník hlasitosti, výber výstupného zariadenia a mixér pre jednotlivé aplikácie, takže môžete stíšiť práve tú jednu kartu prehliadača bez toho, aby ste sa dotkli všetkého ostatného.
 - **Sieť** vyhľadáva Wi-Fi, zobrazuje silu signálu, pripája a umožňuje vám vybrať poskytovateľa DNS.
-- **Bluetooth** uvádza vaše zariadenia s pripojením/odpojením a úrovňami batérie. Párovanie nového zariadenia je popísané v časti [zvuk a Bluetooth](#sound-and-bluetooth).
-- **Napájanie** zobrazuje nabitie, veľkosť a zdravie vašej batérie a koľko batérie spotreboval posledný spánok. Graficky znázorňuje posledných 24 hodín úrovne batérie a času na napájaní (prejdite myšou nad hodinu, aby ste videli, čo spotrebovala) spolu s vaším časom zapnutej obrazovky. Tiež obmedzuje nabíjanie, aby šetrilo batériu (s jednorazovým dobitím na 100 % na čas, keď cestujete), a prepína profily napájania (pamätá si samostatnú voľbu pre batériu a AC).
-- **Displej** zobrazuje jeden displej naraz s jeho jasom, veľkosťou textu, mierkou, rozlíšením a obnovovacou frekvenciou. Pri viac ako jednej obrazovke mapa nižšie zobrazuje všetky v ich relatívnych veľkostiach: potiahnite jeden vedľa druhého, aby ste ich usporiadali, kliknite pravým tlačidlom na jeden, aby ste ho otočili, alebo prepnite celé nastavenie medzi Extend a Mirror. Viac nájdete v časti [monitory](34-monitors.md).
+- **Bluetooth** uvádza vaše zariadenia s pripojením/odpojením a úrovňami batérie. Spárovanie nového zariadenia je popísané v časti [zvuk a Bluetooth](#sound-and-bluetooth).
+- **Napájanie** zobrazuje nabitie, veľkosť a zdravie vašej batérie a koľko batérie spotreboval posledný spánok. Graficky znázorňuje posledných 24 hodín úrovne batérie a času na napájaní (prejdením nad hodinou uvidíte, čo spotrebovala) spolu s časom zapnutej obrazovky. Takisto obmedzuje nabíjanie, aby šetrilo batériu (s jednorazovým dobitím na 100 % na cesty), a prepína profily napájania (pamätá si samostatnú voľbu pre batériu a AC).
+- **Displej** zobrazuje jeden displej naraz s jeho jasom, veľkosťou textu, mierkou, rozlíšením a obnovovacou frekvenciou. Pri viac než jednej obrazovke mapa nižšie zobrazuje všetky v ich relatívnych veľkostiach: potiahnutím jednej vedľa druhej ich usporiadate, kliknutím pravým tlačidlom jednu otočíte alebo prepnete celé nastavenie medzi Rozšíriť a Zrkadliť. Viac nájdete v časti [monitory](34-monitors.md).
 - **Hodiny** otvárajú mesačnú mriežku s číslami týždňov podľa ISO a krokovaním po mesiacoch.
-- **Svetové hodiny** uchovávajú riadok pre každé mesto s jeho počasím a tým, ako prebieha jeho deň. Vyhľadávanie nájde mestečká aj časové pásma, takže Fort Lauderdale je Fort Lauderdale a nie New York. Ak riadok na vrchu uvádza nesprávne mesto, kliknite naň a povedzte, kde ste. Vyberte miesto v inom časovom pásme a systémové hodiny sa tam presunú tiež, čo je šikovné, keď cestujete. Prejdite myšou nad mesto a kliknite na tlačidlo osoby, aby ste povedali, kto tam žije: obyčajné mená alebo používateľské mená na GitHube s `@`, aby ste priniesli aj ich tváre.
+- **Svetový čas** má riadok pre každé mesto s jeho počasím a ako prebieha jeho deň. Vyhľadávanie nájde aj mestečká, nielen časové pásma, takže Fort Lauderdale je Fort Lauderdale, a nie New York. Ak riadok navrchu uvádza nesprávne mesto, kliknite naň a povedzte, kde ste. Vyberte si niekde v inom časovom pásme a systémové hodiny sa tam presunú tiež, čo sa hodí na cestách. Prejdite nad mesto a kliknite na tlačidlo osoby, aby ste povedali, kto tam žije: obyčajné mená alebo handle na GitHube so znakom `@`, aby ste so sebou priniesli aj ich tváre.
 
-Každý panel prijíma klávesnicu aj myš: šípky sa pohybujú, `Return` aktivuje, `Tab` prejde na susedný panel a `Esc` zatvára.
+Každý panel prijíma aj klávesnicu, nielen myš: šípky presúvajú, `Return` aktivuje, `Tab` prejde na susedný panel a `Esc` zatvára.
 
-`Super + Ctrl + 1-9` počíta panely zľava doprava v pravej časti, pričom preskakuje systémovú lištu, pretože nemá vlastný panel. Takže číslo zodpovedá ikone, na ktorú by ste ukázali.
+`Super + Ctrl + 1-9` počíta panely zľava doprava v pravej časti, pričom preskakuje lištu, keďže nemá vlastný panel. Číslo teda zodpovedá ikone, na ktorú by ste ukázali.
 
 ### Tailscale a Dropbox
 
-Ďalšie dva widgety sa na hornom paneli zobrazia, len keď nainštalujete zodpovedajúcu službu z _Install > Service_, a oba robia viac než len hlásia stav. Samotné služby nájdete v časti [komerčné aplikácie a služby](22-commercial-apps-services.md).
+Ďalšie dva widgety sa na hornom paneli objavia, až keď nainštalujete zodpovedajúcu službu z _Inštalovať > Služba_, a oba robia viac než len hlásia stav. Samotné služby nájdete v časti [komerčné aplikácie a služby](22-commercial-apps-services.md).
 
-Panel **Tailscale** pripája a odpája váš tailnet (súkromnú sieť, ktorú Tailscale vytvára z vašich strojov), prepína medzi účtami a vyberá výstupný uzol, stroj, cez ktorý opúšťa vaša internetová prevádzka (vo zozname sa zobrazia vaše vlastné stroje aj regióny Mullvad).
+Panel **Tailscale** pripája a odpája vašu sieť tailnet (súkromnú sieť, ktorú Tailscale vytvára z vašich zariadení), prepína medzi účtami a vyberá výstupný uzol, zariadenie, cez ktoré vaša internetová prevádzka odchádza (v tomto zozname sa zobrazujú vaše vlastné zariadenia aj regióny Mullvad).
 
-Prechádza aj vaše stroje. Keď je jeden vybraný, `s` mu odosiela súbory cez Taildrop, prenos súborov Tailscale, čo je najrýchlejší spôsob, ako presunúť súbor do vášho telefónu alebo iného laptopu. `c` kopíruje IP stroja, `n` jeho názov a `d` jeho úplný názov DNS. Na každom riadku stroja je aj tlačidlo odoslania, ak radšej klikáte. To isté z terminálu je `omarchy tailscale send <machine> [file...]`. Viac nájdete v časti [sieťovanie](36-networking.md).
+Prechádza aj vaše zariadenia. Keď je jedno vybrané, `s` mu odosiela súbory cez Taildrop, prenos súborov v Tailscale, čo je najrýchlejší spôsob, ako presunúť súbor do telefónu alebo iného notebooku. `c` kopíruje IP adresu zariadenia, `n` jeho názov a `d` jeho úplný názov DNS. Na každom riadku zariadenia je aj tlačidlo odoslania, ak radšej klikáte. To isté z terminálu je `omarchy tailscale send <machine> [file...]`. Viac nájdete v časti [sieťovanie](36-networking.md).
 
-Panel **Dropbox** rieši prihlásenie, zobrazuje, koľko úložiska ste využili, a uvádza nedávno synchronizované súbory.
+Panel **Dropbox** spravuje prihlásenie, zobrazuje, koľko úložiska ste využili, a uvádza nedávno synchronizované súbory.
 
-Odstránením ktorejkoľvek služby sa jej widget z horného panela zase odstráni.
+Odstránením ktorejkoľvek služby sa jej widget vráti z horného panela preč.
 
 ## Zvuk a Bluetooth
 
 Dva panely pokrývajú všetko o tom, čo počujete a čo počuje vás: Zvuk na `Super + Ctrl + A` a Bluetooth na `Super + Ctrl + B`. Oba sa otvárajú aj z ich ikon na hornom paneli.
 
-### Pripájanie Bluetooth slúchadiel, reproduktorov, myší a klávesníc
+### Pripájanie slúchadiel, reproduktorov, myší a klávesníc Bluetooth
 
-1. Prepnite zariadenie do režimu párovania. Zvyčajne je to dlhé stlačenie jeho tlačidla napájania alebo Bluetooth, kým nezačne blikať svetlo.
+1. Prepnite zariadenie do režimu párovania. Zvyčajne je to dlhé stlačenie jeho tlačidla napájania alebo Bluetooth, až kým nezabliká kontrolka.
 2. Otvorte panel Bluetooth pomocou `Super + Ctrl + B`. Hneď po otvorení vyhľadáva. Ak je Bluetooth vypnuté, najprv ho v paneli zapnite.
-3. Nájdite zariadenie pod _AVAILABLE_ a stlačte _Pair_.
+3. Nájdite zariadenie pod _DOSTUPNÉ_ a stlačte _Spárovať_.
 
-To je všetko. Zariadenie sa presunie do _CONNECTED_ a odvtedy sa samo znova pripojí, keď je zapnuté v blízkosti. Kým je preč, zostáva v paneli pod _PAIRED_, kde ho môžete ručne _Connect_, _Disconnect_ alebo _Forget_, aby ste začali odznova.
+To je všetko. Zariadenie sa presunie do _PRIPOJENÉ_ a odvtedy sa samo znova pripojí, keď je zapnuté v blízkosti. Kým je preč, zostáva v paneli pod _SPÁROVANÉ_, kde ho môžete ručne _Pripojiť_, _Odpojiť_ alebo _Zabudnúť_, aby ste začali odznova.
 
-Ak zvuk po pripojení slúchadiel stále vychádza z laptopu, vyberte ich ako výstup v paneli Zvuk.
+Ak zvuk po pripojení slúchadiel naďalej vychádza z notebooku, vyberte ich ako výstup v paneli Zvuk.
 
-### Výber, odkiaľ zvuk vychádza a kam ide
+### Výber, odkiaľ zvuk vychádza a kam smeruje
 
 Panel Zvuk má tri časti:
 
-- _OUTPUT_ má hlasitosť a každé miesto, kam môže zvuk ísť: reproduktory laptopu, slúchadlá, monitor cez HDMI, Bluetooth reproduktor. Kliknite na jedno, aby ste tam poslali všetko vrátane toho, čo už hrá. AirPods s potlačením hluku tu zobrazujú aj svoju batériu a tri režimy počúvania: _Noiseless_ blokuje vonkajší svet, _Adaptive_ sa mu prispôsobuje a _Transparent_ ho púšťa dnu.
-- _INPUT_ robí to isté pre mikrofóny.
-- _SOURCES_ uvádza každú aplikáciu, ktorá práve vydáva zvuk, s vlastnou hlasitosťou, takže môžete stíšiť jednu kartu prehliadača alebo hru bez toho, aby ste zasiahli zvyšok. Zobrazuje sa len vtedy, keď niečo hrá.
+- _VÝSTUP_ má hlasitosť a každé miesto, kam môže zvuk ísť: reproduktory notebooku, slúchadlá, monitor cez HDMI, reproduktor Bluetooth. Kliknutím na jedno tam pošlete všetko vrátane toho, čo sa už hrá. AirPods s potlačením hluku tu zobrazujú aj svoju batériu a tri režimy počúvania: _Bezhlukový_ blokuje okolitý svet, _Adaptívny_ sa mu prispôsobuje a _Transparentný_ ho prepúšťa dnu.
+- _VSTUP_ robí to isté pre mikrofóny.
+- _ZDROJE_ uvádza každú aplikáciu, ktorá práve vydáva zvuk, s vlastnou hlasitosťou, takže môžete stíšiť jednu kartu prehliadača alebo hru bez toho, aby ste sa dotkli zvyšku. Zobrazuje sa len vtedy, kým sa niečo hrá.
 
-Na klávesnici robia klávesy hlasitosti a stlmenia to, čo by ste očakávali, a `Alt` s hlasitosťou nahor alebo nadol sa pohybuje v jemnejších krokoch. `Shift + Mute` preskočí na ďalší výstup, čo je rýchly spôsob prepínania medzi reproduktormi a slúchadlami. Kláves stlmenia mikrofónu stlmí mikrofón.
+Na klávesnici robia klávesy hlasitosti a stlmenia to, čo by ste očakávali, a `Alt` so zvýšením alebo znížením hlasitosti sa pohybuje v jemnejších krokoch. `Shift + Mute` preskočí na ďalší výstup, čo je rýchly spôsob prepínania medzi reproduktormi a slúchadlami. Kláves stlmenia mikrofónu stlmí mikrofón.
 
 ### Z terminálu
 
@@ -122,8 +122,8 @@ Na klávesnici robia klávesy hlasitosti a stlmenia to, čo by ste očakávali, 
 | --- | --- |
 | `omarchy bluetooth status` | Či je Bluetooth zapnuté a čo je pripojené |
 | `omarchy bluetooth on`, `off`, `toggle` | Rádio Bluetooth, zapamätané aj po reštartoch |
-| `omarchy bluetooth scan` | Vyhľadať zariadenia v blízkosti |
-| `omarchy bluetooth pair "AirPods Pro"` | Spárovať, dôverovať a pripojiť zariadenie, podľa názvu alebo adresy |
+| `omarchy bluetooth scan` | Vyhľadať zariadenia v okolí |
+| `omarchy bluetooth pair "AirPods Pro"` | Spárovať, dôverovať a pripojiť zariadenie podľa názvu alebo adresy |
 | `omarchy bluetooth connect`, `disconnect`, `forget` | To isté ako tlačidlá panela |
 | `omarchy audio output switch` | Preskočiť na ďalší výstup |
 | `omarchy audio output volume raise`, `lower`, `mute-toggle` | Hlasitosť, alebo `+1` a `-1` pre jemné kroky |
@@ -133,23 +133,25 @@ Ak zvuk alebo Bluetooth prestane úplne fungovať, pozrite si [riešenie problé
 
 ## Indikátory
 
-Malý zhluk v strede je widget indikátorov. Sú to stavové glyfy pre režimy, ktoré ste zapli: nerušiť, nočné svetlo, zaradená [pripomienka](13-reminders.md), aktívne nahrávanie obrazovky a zostať bdelý, plus červené varovania, kým je zapnuté sudo bez hesla alebo [prihlásenie bez hesla](49-security.md#passwordless-login). Rozsvietia sa, keď je režim aktívny, a inak zostávajú mimo cesty. Prejdite myšou hneď vedľa nich, kde by sedeli tie neaktívne, a tie sa objavia stmavené, takže môžete kliknúť na jeden a zapnúť ho bez toho, aby ste poznali jeho skratku. Kliknutím na aktívny ho znova vypnete. Ešte jeden je len stavový: vzdialená relácia svieti na červeno, kým je niekto pripojený k tomuto stroju cez gliff. Samotné režimy sú popísané v časti [prepínače](16-toggles-idle-screensaver.md).
+Malý zhluk v strede je widget indikátorov. Sú to stavové glyfy pre režimy, ktoré ste zapli: nerušiť, nočné svetlo, zaradenú [pripomienku](13-reminders.md), aktívne nahrávanie obrazovky a zostať hore, plus varovania, vo väčšine tém červenou, kým je zapnuté sudo bez hesla alebo [prihlásenie bez hesla](49-security.md#passwordless-login). Rozsvietia sa, keď je režim aktívny, a inak zostávajú mimo cesty. Prejdite tesne vedľa nich, kde by sedeli neaktívne, a tie sa vyblednuto zobrazia, takže môžete kliknúť na jeden a zapnúť ho bez toho, aby ste poznali jeho klávesovú skratku. Kliknutím na aktívny ho znova vypnete. Ešte jeden je len stavový: vzdialená relácia svieti načerveno, kým je niekto pripojený k tomuto zariadeniu cez gliff. Samotné režimy sú popísané v časti [prepínače](16-toggles-idle-screensaver.md).
 
-Ak by ste ich radšej mali vždy viditeľné, nastavte `alwaysShow` na `true` na položke `omarchy.indicators` v [konfiguračnom súbore](#the-config-file). A ak vám záleží len na niektorých z nich, uveďte tie, ktoré chcete, v `items`: `["Dnd", "Reminder", "NightLight"]`. Môžete mať viac ako jeden widget indikátorov, takže rôzne časti môžu zobrazovať rôzne podmnožiny.
+Kým [Omarchy Dictation](15-text-extraction-dictation.md) počúva, v paneli sa zobrazí mikrofón. Kliknutím naň zastavíte nahrávanie a prilepíte text.
 
-## Preskupovanie panela
+Ak by ste radšej mali, aby boli vždy viditeľné, nastavte `alwaysShow` na `true` na položke `omarchy.indicators` v [konfiguračnom súbore](#the-config-file). A ak vám záleží len na niektorých z nich, uveďte tie, ktoré chcete, v `items`: `["Dnd", "Reminder", "NightLight"]`. Môžete mať viac než jeden widget indikátorov, takže rôzne časti môžu zobrazovať rôzne podmnožiny.
+
+## Preusporiadanie panela
 
 Nemusíte otvárať konfiguračný súbor, aby ste veci presúvali. Robíte to myšou:
 
 - **Presunutie panela.** Chyťte prázdne miesto panela okolo stredu a potiahnite ho k inému okraju obrazovky a panel sa tam presunie. Vľavo, vpravo, hore alebo dole funguje všetko a každý widget sa prispôsobí (zvislé panely sa vrátia ku kompaktným formám len s ikonami). Kliknutie a podržanie spustí rovnaké ťahanie.
-- **Zmena jeho pozadia.** Dvakrát kliknite ľavým tlačidlom na to isté prázdne miesto, aby ste prepli pozadie panela z priehľadného na sklenené a na nepriehľadné.
-- **Presunutie widgetu.** Potiahnite ľubovoľný widget, aby ste zmenili jeho poradie alebo ho hodili do inej časti. Ostatné widgety sa posunú od seba, aby urobili miesto tam, kde pristane.
+- **Zmena jeho pozadia.** Dvojitým kliknutím ľavým tlačidlom na to isté prázdne miesto prepínate pozadie panela z priehľadného na sklené a na nepriehľadné.
+- **Presunutie widgetu.** Potiahnite ľubovoľný widget, aby ste zmenili jeho poradie alebo ho hodili do inej časti. Ostatné widgety sa rozostúpia, aby uvoľnili miesto tam, kde pristane.
 
-Stred panela je box: čokoľvek je v ňom, zostáva vycentrované ako jedna skupina a widgety po jeho stranách visia z jeho okrajov. Kým ťaháte widget, box sa zobrazuje ako obrys, alebo ako čiara cez panel, keď je prázdny, a môžete ho pustiť doň alebo vedľa neho. Keď by pustenie pristálo v boxe, box narastie, aby widget prijal.
+Stred panela je box: čokoľvek v ňom zostáva vycentrované ako jedna skupina a widgety po jeho stranách visia z jeho okrajov. Kým ťaháte widget, box sa zobrazuje ako obrys, alebo ako čiara cez panel, keď je prázdny, a môžete ho pustiť doň alebo vedľa neho. Keď by pustenie pristálo v boxe, box narastie, aby widget prijal.
 
-Widget, ktorý chcete mať nablízku, ale nie vždy na očiach, môže ísť do zásuvky systémovej lišty: potiahnite ho na systémovú lištu a zásuvka sa otvorí, aby ho prijala. Sedí tam za ikonami aplikácií, zobrazí sa vždy, keď sa zobrazí zásuvka, a kým je jeho panel hore, nechá svoju zásuvku otvorenú. Potiahnite ho späť na panel, aby ste ho vrátili.
+Widget, ktorý chcete mať poruke, ale nie vždy na očiach, môže ísť do zásuvky lišty: potiahnite ho na lištu a zásuvka sa otvorí, aby ho prijala. Sedí tam za ikonami aplikácií, zobrazuje sa vždy, keď sa zobrazí zásuvka, a kým je jeho panel hore, drží svoju zásuvku otvorenú. Potiahnite ho späť na panel, aby ste ho vrátili.
 
-Ak by ste si radšej vybrali z menu, _Appearance > Menu Bar_ má polohu a _Background_ vyberá, ako sa panel kreslí: _Opaque_, _Glassy_ (priehľadné, s tým, čo je za ním, rozostreným) alebo _Clear_.
+Ak si radšej vyberáte z ponuky, _Vzhľad > Panel ponuky_ má polohu a _Pozadie_ vyberá, ako sa panel kreslí: _Nepriehľadné_, _Sklené_ (priehľadné, s rozmazaným pozadím za ním) alebo _Priehľadné_.
 
 Tie isté veci majú príkazy, čo je to, čo chcete pre nastavenie [dotfiles](44-dotfiles.md):
 
@@ -162,34 +164,40 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Na pridanie alebo úplné odstránenie widgetu použite príkazy pluginov. `omarchy plugin list` vypíše každý widget, ktorý shell pozná, s jeho id, a potom:
+Ak chcete widget úplne pridať alebo odstrániť, použite príkazy pluginov. `omarchy plugin list` vypíše každý widget, ktorý shell pozná, s jeho id, a potom:
 
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
-### Panel úloh alebo panel menu
+### Panel úloh alebo panel ponuky
 
-Ďalšie tri widgety sú vstavané a v predvolenom nastavení vypnuté, pre panel, ktorý funguje ako ten na počítači, z ktorého ste prišli. Zobrazujú sa na paneli pozdĺž hornej alebo dolnej časti.
+Ďalšie tri widgety sú vstavané a predvolene vypnuté, pre panel, ktorý funguje ako ten na počítači, z ktorého ste prišli. Zobrazujú sa na paneli pozdĺž hornej alebo dolnej časti.
 
 | Widget | Čo to je | Zapnutie |
 | --- | --- | --- |
-| Zoznam okien | Okná pracovnej plochy podľa ikony a názvu. Kliknite na jedno, aby ste ho zamerali, alebo aby ste minimalizovali to, v ktorom ste; stredné kliknutie ho zatvorí | `omarchy plugin enable omarchy.window-list` |
-| Panel menu | Menu pre aplikáciu, v ktorej ste, a jej okná, a jedno pre systém, keď menu Omarchy nie je na paneli | `omarchy plugin enable omarchy.menu-bar` |
+| Zoznam okien | Okná pracovnej plochy podľa ikony a názvu. Kliknutím na jedno ho zameriate alebo minimalizujete to, v ktorom ste; stredným kliknutím ho zatvoríte | `omarchy plugin enable omarchy.window-list` |
+| Panel ponuky | Ponuky pre aplikáciu, v ktorej ste, a jej okná a jedna pre systém, keď ponuka Omarchy nie je na paneli | `omarchy plugin enable omarchy.menu-bar` |
 | Názov obrazovky | Verzia Omarchy a voľná pamäť | `omarchy plugin enable omarchy.screen-title` |
 
-Zoznam okien a panel menu tiež prinášajú minimalizované okná späť. Bez ktoréhokoľvek z nich sa vypnutý dok objaví, kým je okno minimalizované.
+Zoznam okien a panel ponuky tiež vracajú minimalizované okná späť. Bez jedného z nich sa vypnutý dock objaví, kým je okno minimalizované.
 
-Menu Omarchy môže niesť slovo vedľa svojho loga, napríklad Start:
+Ponuka Omarchy môže mať vedľa svojho loga slovo, napríklad Start:
 
 ```bash
 omarchy bar set omarchy.menu label Start
 ```
 
+Ponuka sa otvára v strede obrazovky. Ak chcete, aby sa otvárala pri svojom tlačidle, ako to robí ponuka štart:
+
+```bash
+omarchy bar set omarchy.menu attached true --json
+```
+
 ## Skrytie panela
 
-`Super + Shift + Space` prepína panel vypnutý a späť zapnutý. Panely a skratky fungujú ďalej, len získate späť pixely. Je to aj v menu pod _Appearance > Menu Bar > Hide_.
+`Super + Shift + Space` panel vypína a znova zapína. Panely a klávesové skratky fungujú ďalej, len získate späť pixely. Je to aj v ponuke pod _Vzhľad > Panel ponuky > Skryť_.
 
 ## Konfiguračný súbor
 
@@ -212,10 +220,10 @@ Všetko je uložené v `~/.config/omarchy/shell.json` pod kľúčom `bar`. Tu je
 }
 ```
 
-Každý widget je jedna položka v jednom z piatich polí rozloženia a jeho nastavenia sedia priamo na tej položke. Neexistuje samostatný súbor nastavení a žiadny podobjekt `config`. `format`, `formatAlt` (na čo prepína pravé kliknutie) a `verticalFormat` hodín žijú priamo tam na `{ "id": "omarchy.clock" }`.
+Každý widget je jedna položka v jednom z piatich polí rozloženia a jeho nastavenia sedia priamo na tej položke. Neexistuje samostatný súbor nastavení ani podobjekt `config`. Hodnoty `format`, `formatAlt` (na čo prepína kliknutie pravým tlačidlom) a `verticalFormat` hodín žijú priamo tam na `{ "id": "omarchy.clock" }`.
 
-`center` je box v strede panela: všetko v ňom je vycentrované na obrazovke ako jedna skupina. `centerBegin` a `centerEnd` visia z oboch strán boxu, čo je spôsob, ako hodiny zostávajú presne v strede, aj keď počasie a odznak aktualizácie prichádzajú a odchádzajú. Vložte viac ako jeden widget do `center` a budú vycentrované spolu; nechajte ho prázdny a `centerBegin` a `centerEnd` sa stretnú v strede panela.
+`center` je box v strede panela: všetko v ňom je vycentrované na obrazovke ako jedna skupina. `centerBegin` a `centerEnd` visia z oboch strán boxu, vďaka čomu hodiny zostávajú presne v strede, aj keď počasie a odznak aktualizácie prichádzajú a odchádzajú. Vložte do `center` viac než jeden widget a budú vycentrované spolu; nechajte ho prázdny a `centerBegin` a `centerEnd` sa stretnú v strede panela.
 
-Jedno pravidlo, ktoré stojí za to si osvojiť: **keď máte vlastný `shell.json`, počíta sa ten**. Kým si nič neprispôsobíte, shell číta predvolený súbor Omarchy. V okamihu, keď potiahnete widget, spustíte `omarchy bar` alebo súbor sami upravíte, vlastníte ho. Omarchy nezlučuje svoje predvolené hodnoty do vášho súboru, takže nové predvolené widgety v budúcich vydaniach Omarchy sa na vašom paneli automaticky neobjavia. `omarchy bar defaults` vráti dodávané rozloženie, kedykoľvek chcete čistý štít.
+Jedno pravidlo, ktoré sa oplatí si osvojiť: **keď máte vlastný `shell.json`, počíta sa ten**. Kým si nič neprispôsobíte, shell číta predvolený súbor Omarchy. V momente, keď potiahnete widget, spustíte `omarchy bar` alebo sami upravíte súbor, vlastníte ho. Omarchy nezlučuje svoje predvolené hodnoty do vášho súboru, takže nové predvolené widgety v budúcich vydaniach Omarchy sa na vašom paneli automaticky neobjavia. `omarchy bar defaults` vráti dodávané rozloženie, kedykoľvek chcete čistý štít.
 
-Ten istý súbor uchováva aj vaše časovania nečinnosti na najvyššej úrovni, mimo kľúča `bar`. Pozrite si [nečinnosť](16-toggles-idle-screensaver.md#idle).
+Ten istý súbor obsahuje aj vaše časovania nečinnosti na najvyššej úrovni, mimo kľúča `bar`. Pozrite si [nečinnosť](16-toggles-idle-screensaver.md#idle).

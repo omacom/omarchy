@@ -19,6 +19,10 @@ fi
 region=$1
 environment="$OMARCHY_PATH/default/regions/$region/environment.conf"
 
+if ! omarchy-update-lock held; then
+  exec omarchy-update-lock run "$0" "$@"
+fi
+
 # sudo remembers a password per terminal and script(1) opens a new one, so
 # start the update's log here, as omarchy-channel-set does: the update this
 # hands off to then asks no second time.

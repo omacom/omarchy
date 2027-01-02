@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Schriftart"
   },
-  "appearance.font.install": {
-    "label": "Installieren",
-    "title": "Schriftart installieren"
-  },
   "appearance.top-bar": {
     "label": "Menüleiste"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktat",
-    "title": "Standard-Diktat"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Standard-Terminal"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Editor"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Spiele"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Absturzerfassung an"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Tastatur"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "China"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "gcr-Agent ausschalten"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-Effekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische Bänder"
@@ -1443,7 +1399,7 @@
     "label": "Finsternis-Halo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardstimme"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1414,6 @@
   "setup.security.tpm": {
     "label": "Festplattensperre",
     "description": "Festplatte nur auf diesem Computer über dessen TPM-Sicherheitschip entsperren"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice-Sprachgehirn"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-Tuning",
@@ -1721,5 +1674,88 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Aus"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mehr"
+  },
+  "install.ai.service": {
+    "label": "Service"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Service",
+    "title": "Entfernen"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kugel"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blöcke"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Balken"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Design"
+  },
+  "setup.dictation": {
+    "label": "Diktieren"
+  },
+  "setup.dictation.words": {
+    "label": "Wörter"
+  },
+  "setup.dictation.engine": {
+    "label": "Engine",
+    "title": "Diktier-Engine"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Tour mit Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Sichtbare Tastenkürzel ein"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Sichtbare Tastenkürzel aus"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Benutzer"
+  },
+  "setup.users.add": {
+    "label": "Hinzufügen"
   }
 }

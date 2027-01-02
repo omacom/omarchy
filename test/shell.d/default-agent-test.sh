@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
 
 test_tmp=$(mktemp -d)
@@ -1049,6 +1050,23 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
   CODEX_HOME="$test_tmp/other-codex-home" omarchy-agent-desktop codex
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- chatgpt --user-data-dir=$codex_desktop " ]] && grep -qx 'CODEX_HOME=unset' "$multi_env_log" ||
   fail "promoted Codex uses the default CLI home with its existing desktop profile" "$(<"$multi_env_log")"
+
+# Grok Build's editor and agents window share a class; Grok is only the latter.
+touch "$multi_data/applications/cursor.desktop"
+grok_editor='{"class":"cursor","address":"0xeditor","initialTitle":"Grok Build"}'
+grok_agents='{"class":"cursor","address":"0xagents","initialTitle":"Grok Build Agents"}'
+: >"$gui_app_log"
+: >"$gui_focus_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[$grok_editor]" omarchy-agent-desktop grok
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- cursor --glass " && ! -s $gui_focus_log ]] ||
+  fail "Grok opens its agents window beside an open editor" "$(tr '\0' ' ' <"$gui_app_log")"
+: >"$gui_app_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[$grok_editor,$grok_agents]" omarchy-agent-desktop grok
+[[ $(<"$gui_focus_log") == *'address:0xagents'* && ! -s $gui_app_log ]] ||
+  fail "Grok focuses its open agents window" "$(<"$gui_focus_log")"
+pass "Grok opens Grok Build's agents window, never its editor"
 
 # Antigravity running on Main or an unknown account restarts when launching Work.
 for running_account in main ""; do
