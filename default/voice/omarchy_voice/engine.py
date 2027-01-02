@@ -2667,6 +2667,8 @@ class VoiceEngine:
             pre_roll.clear()
           over_omi.clear()
 
+        if settling and self._enrollment is None:  # cancelled, so she listens as usual
+          settling = 0
         if settling:
           settling = min_silence_frames if is_speech else settling - 1
           if is_speech:

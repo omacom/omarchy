@@ -4613,9 +4613,17 @@ def frames():
   assert engine._handle_control_command("enroll now Bea")
   yield from [sound(ANA)] * 3
   assert state()["enrolling"]["name"] == "Bea"
+  yield from [sound(QUIET)] * 10
+  assert not engine._active_turn_id and not client.turns
+  # Cancelled with a film still on, a request without a pause before it is heard
+  engine._handle_control_command("enroll cancel")
+  engine._handle_control_command("enroll now Bea")
+  yield from [sound(FILM)] * 20
+  assert state()["enrolling"]["name"] == "Bea"
   engine._handle_control_command("enroll cancel")
   yield from says(ANA, 10)
-  assert not engine._active_turn_id and not client.turns
+  until(lambda: client.turns)
+  assert sound(ANA, 10) in client.turns[0] and sound(FILM) not in client.turns[0]
 engine.run_frames(frames())
 
 # The rest of it isn't taken for the sentence either, asked for in the menu or not
