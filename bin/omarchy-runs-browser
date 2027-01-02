@@ -4,7 +4,7 @@
 
 # Every window a browser draws belongs to one of its processes, the hidden
 # prewarmed one included. When the windows can't be listed, assume some are open.
-mapfile -t pids < <(pgrep -u "$USER" -x 'chrome|chromium|brave|msedge|firefox')
+mapfile -t pids < <(pgrep -u "$USER" -x 'chrome|chromium|brave|msedge|firefox|librewolf')
 ((${#pids[@]})) || exit 1
 
 clients=$(hyprctl clients -j 2>/dev/null)
