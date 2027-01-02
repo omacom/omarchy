@@ -319,3 +319,61 @@ run_wait_camera 50
 wait "$updater_pid"
 (( sleeps > 0 && sleeps < 49 )) || fail "waits for a CCI camera to get its subdevice and stops once it does" "sleeps=$sleeps"
 pass "waits for a CCI camera to get its subdevice and stops once it does"
+
+# NetworkManager-dispatcher must persist and stop after NetworkManager so
+# shutdown events do not fail D-Bus activation (NetworkManager #1643).
+nm_dropin="$ROOT/etc/systemd/system/NetworkManager-dispatcher.service.d/10-omarchy-persist.conf"
+[[ -f $nm_dropin ]] || fail "missing NetworkManager-dispatcher persist drop-in"
+nm_root="$tmpdir/nm-dispatcher-root"
+mkdir -p "$nm_root/usr/lib/systemd/system" \
+  "$nm_root/etc/systemd/system/NetworkManager-dispatcher.service.d" \
+  "$nm_root/usr/bin" "$nm_root/usr/lib"
+install -m 644 "$nm_dropin" "$nm_root/etc/systemd/system/NetworkManager-dispatcher.service.d/10-omarchy-persist.conf"
+printf '#!/bin/sh\nexit 0\n' >"$nm_root/usr/bin/NetworkManager"
+printf '#!/bin/sh\nexit 0\n' >"$nm_root/usr/lib/nm-dispatcher"
+printf '#!/bin/sh\nexit 0\n' >"$nm_root/usr/bin/dbus-broker-launch"
+chmod +x "$nm_root/usr/bin/NetworkManager" "$nm_root/usr/lib/nm-dispatcher" "$nm_root/usr/bin/dbus-broker-launch"
+for target in sysinit.target basic.target network.target network-pre.target shutdown.target; do
+  printf '[Unit]\nDescription=Fixture %s\nDefaultDependencies=no\n' "$target" >"$nm_root/usr/lib/systemd/system/$target"
+done
+printf '[Unit]\nDescription=Fixture D-Bus socket\nDefaultDependencies=no\n[Socket]\nListenStream=/run/dbus/system_bus_socket\n' \
+  >"$nm_root/usr/lib/systemd/system/dbus.socket"
+printf '[Unit]\nDescription=Fixture D-Bus service\nDefaultDependencies=no\n[Service]\nExecStart=/usr/bin/dbus-broker-launch\n' \
+  >"$nm_root/usr/lib/systemd/system/dbus.service"
+cat >"$nm_root/usr/lib/systemd/system/NetworkManager.service" <<'UNIT'
+[Unit]
+Description=Network Manager
+Wants=network.target
+After=network-pre.target dbus.service
+Before=network.target
+BindsTo=dbus.service
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.NetworkManager
+ExecStart=/usr/bin/NetworkManager --no-daemon
+UNIT
+cat >"$nm_root/usr/lib/systemd/system/NetworkManager-dispatcher.service" <<'UNIT'
+[Unit]
+Description=Network Manager Script Dispatcher Service
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.nm_dispatcher
+ExecStart=/usr/lib/nm-dispatcher
+NotifyAccess=main
+KillMode=process
+UNIT
+if command -v systemd-analyze >/dev/null; then
+  systemd-analyze --root="$nm_root" verify --man=no \
+    /usr/lib/systemd/system/NetworkManager-dispatcher.service \
+    /usr/lib/systemd/system/NetworkManager.service ||
+    fail "systemd-analyze rejected NetworkManager-dispatcher persist drop-in"
+fi
+grep -Fxq "Before=NetworkManager.service" "$nm_dropin" ||
+  fail "NetworkManager-dispatcher drop-in must order before NetworkManager.service"
+grep -Fxq "ExecStart=" "$nm_dropin" ||
+  fail "NetworkManager-dispatcher drop-in must clear upstream ExecStart before overriding"
+grep -Fxq "ExecStart=/usr/lib/nm-dispatcher --persist" "$nm_dropin" ||
+  fail "NetworkManager-dispatcher drop-in must run nm-dispatcher with --persist"
+pass "NetworkManager-dispatcher persist drop-in passes systemd-analyze verify without ordering cycles"
