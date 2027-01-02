@@ -1,0 +1,54 @@
+#!/bin/bash
+
+# omarchy:summary=Open a studio's window, or hand over to the one already open
+# omarchy:args=<id> <server> <item> <new> <agent> <model> <inside>
+# omarchy:hidden=true
+
+# A studio is a local server (default/studio/server.mjs) behind Chrome --app.
+# Any of item, agent and model can be empty; new and inside are true or false.
+# inside is for an agent running in the studio: it never opens a window, and
+# leaves the one it is in on what it shows.
+
+set -euo pipefail
+
+id=$1 server=$2 slug=$3 new=$4 agent=$5 model=$6 inside=$7
+
+runtime_dir="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/run}"
+mkdir -p -m 700 "$runtime_dir"
+runtime_file="$runtime_dir/omarchy-$id.json"
+if [[ -f $runtime_file && ! -L $runtime_file && -O $runtime_file ]]; then
+  IFS=$'\t' read -r pid port ipc_token < <(jq -r '[.pid // "", .shellPort // "", .ipcToken // ""] | @tsv' "$runtime_file" 2>/dev/null) || true
+  if [[ ${pid:-} =~ ^[0-9]+$ && ${port:-} =~ ^[0-9]+$ && -n ${ipc_token:-} ]] && kill -0 "$pid" 2>/dev/null; then
+    payload=$(jq -nc --arg open "$slug" --argjson new "$new" --arg agent "$agent" --arg model "$model" --argjson keepMode "$inside" \
+      '{$open, $new, $agent, $model, $keepMode}')
+    if curl -fsS -m 2 -X POST "http://127.0.0.1:$port/ipc/open" \
+      -H "Content-Type: application/json" \
+      -H "X-Vibes-IPC: $ipc_token" \
+      -d "$payload" >/dev/null 2>&1; then
+      exit 0
+    fi
+  fi
+fi
+[[ $inside == "true" ]] && exit 0
+
+ready_dir=$(mktemp -d "$runtime_dir/omarchy-$id-ready.XXXXXX")
+trap 'rm -rf "$ready_dir"' EXIT
+mkfifo -m 600 "$ready_dir/ready"
+
+server_args=(--ready-file "$ready_dir/ready")
+[[ -z $slug ]] || server_args+=(--open "$slug")
+[[ $new == "false" ]] || server_args+=(--new)
+[[ -z $agent ]] || server_args+=(--agent "$agent")
+[[ -z $model ]] || server_args+=(--model "$model")
+setsid node "$OMARCHY_PATH/default/$server" "${server_args[@]}" </dev/null >/dev/null 2>&1 &
+ready_json=$(timeout 5 cat "$ready_dir/ready" || true)
+rm -rf "$ready_dir"
+trap - EXIT
+
+boot_url=$(jq -r '.bootUrl // empty' <<<"$ready_json" 2>/dev/null || true)
+if [[ -z $boot_url ]]; then
+  echo "Failed to start the $id server" >&2
+  exit 1
+fi
+
+exec omarchy-launch-webapp "$boot_url"

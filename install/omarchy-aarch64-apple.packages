@@ -11,11 +11,14 @@ omarchy-mac
 omarchy-mac-boot
 
 # Picks the startup volume (macOS or Omarchy) from Linux.
-asahi-bless
+aurora-bless
 
 # Hardware video decode.
 avd-fw
 libva-v4l2_request-avd
+
+# Temporal noise filtering for the built-in apple-isp camera.
+aurora-camera-denoise
 
 # Widevine for DRM streaming.
 widevine

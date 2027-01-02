@@ -53,13 +53,15 @@ colors=""
 if [[ -n $theme ]]; then
   slug=$(tr '[:upper:] ' '[:lower:]-' <<<"$theme")
   for dir in "$theme" "$HOME/.config/omarchy/themes/$slug" "$OMARCHY_PATH/themes/$slug"; do
-    if [[ -f $dir/colors.toml ]]; then
-      colors=$dir/colors.toml
-      break
-    fi
+    for file in theme.toml colors.toml; do
+      if [[ -f $dir/$file ]]; then
+        colors=$dir/$file
+        break 2
+      fi
+    done
   done
   if [[ -z $colors ]]; then
-    echo "No theme $theme with a colors.toml: pass a theme's name or its directory." >&2
+    echo "No theme $theme with a theme.toml or colors.toml: pass a theme's name or its directory." >&2
     exit 2
   fi
 fi
@@ -82,6 +84,14 @@ finish() {
   exit 0
 }
 
+# A relative path is relative to here, and a command run from the wrong
+# directory would otherwise be blamed on the app.
+if ! type -P -- "$1" >/dev/null; then
+  echo "No program $1 here in $PWD: build it first, or cd to the app's directory (each shell command starts in the same place)." >&2
+  rm -f "$log"
+  exit 2
+fi
+
 # Only a program carrying the template's hook draws itself offscreen: the
 # built binary, not a script that starts it. Run this way, any other would
 # open a focused window on the user's desktop.
@@ -91,7 +101,11 @@ if grep -qa OMARCHY_LOOK_SCREENSHOT "$(type -P -- "$1")" 2>/dev/null; then
     # What isn't asked for comes from the user's own theme and language.
     home=$(mktemp -d)
     mkdir -p "$home/.local/state/omarchy/current/theme" "$home/.config/omarchy"
-    cp "${colors:-$HOME/.local/state/omarchy/current/theme/colors.toml}" "$home/.local/state/omarchy/current/theme/colors.toml" 2>/dev/null
+    if [[ $colors == */theme.toml ]]; then
+      omarchy-theme-unpack --colors "$colors" >"$home/.local/state/omarchy/current/theme/colors.toml"
+    else
+      cp "${colors:-$HOME/.local/state/omarchy/current/theme/colors.toml}" "$home/.local/state/omarchy/current/theme/colors.toml" 2>/dev/null
+    fi
     if [[ -n $language ]]; then
       echo "$language" >"$home/.config/omarchy/language"
     else

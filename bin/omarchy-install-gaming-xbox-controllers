@@ -3,37 +3,19 @@
 # omarchy:summary=Install support for using Xbox controllers with Steam/RetroArch/etc.
 # omarchy:group=install
 # omarchy:name=gaming xbox-controllers
-# omarchy:requires-sudo=true
 
 set -e
 
 echo "Installing Xbox controller Bluetooth support..."
+omarchy-apply-app-setup xbox-controllers
 
-# Install xpadneo to ensure controllers work out of the box
-omarchy-pkg-add xpadneo-dkms
+# Controllers need no input group: uaccess gives the active seat's user the joystick
+# nodes, while input would let any process they run read and inject keystrokes.
 
-# Prevent xpad/xpadneo driver conflict
-echo blacklist xpad | sudo tee /etc/modprobe.d/blacklist-xpad.conf >/dev/null
-echo hid_xpadneo | sudo tee /etc/modules-load.d/xpadneo.conf >/dev/null
-
-# Ensure user is in the input group (controllers need it)
-needs_reboot=false
-if ! id -nG "$USER" | grep -qw input; then
-  sudo usermod -aG input "$USER"
-  needs_reboot=true
+if [[ -d /sys/module/hid_xpadneo ]]; then
+  omarchy-install-note "Now you can pair your Xbox controller with Bluetooth using Super + Ctrl + B."
+elif omarchy-pkg-present xpadneo-dkms && grep -qs -e '\[integrity\]' -e '\[confidentiality\]' /sys/kernel/security/lockdown; then
+  omarchy-install-note "Secure Boot refuses the driver DKMS built. Xbox controllers load under Secure Boot when linux-omarchy is the only kernel."
+else
+  omarchy-install-note "Reboot to load the Xbox controller driver."
 fi
-
-# Swap drivers in the running kernel so a reboot isn't needed otherwise
-if lsmod | grep -q '^xpad '; then
-  sudo modprobe -r xpad 2>/dev/null || needs_reboot=true
-fi
-
-if $needs_reboot; then
-  gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n xbox.rebootNeeded)" && sudo reboot now
-  exit 0
-fi
-
-sudo modprobe hid_xpadneo
-
-echo ""
-echo "Now you can pair your Xbox controller with Bluetooth using Super + Ctrl + B."

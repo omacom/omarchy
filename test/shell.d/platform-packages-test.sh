@@ -25,11 +25,21 @@ for platform in aarch64-apple aarch64 x86; do
     fail "$platform: the detected platform selects its own list"
   printf '%s\n' "$defaults" >"$work/$platform.packages"
 
-  grep -Fxq superwhisper-bin "$work/$platform.packages" || fail "$platform: Superwhisper is a default package"
+  ! grep -Fxq superwhisper-bin "$work/$platform.packages" || fail "$platform: Superwhisper is only installed when it is used"
+  grep -Fxq omarchy-dictation "$work/$platform.packages" || fail "$platform: Omarchy Dictation is a default package"
   [[ -z $(sort "$work/$platform.packages" | uniq -d) ]] || fail "$platform: each package is listed once"
-  # aarch64 platforms leave out the base packages only x86_64 builds.
+  # aarch64 platforms leave out the base packages only x86_64 builds, and
+  # Apple Silicon also leaves out omarchy-boot-secure (Macs boot via m1n1).
   expected_base=$base
-  [[ $platform == "x86" ]] || expected_base=$(grep -vxF -f <(names "$ROOT/install/omarchy-x86_64-only.packages") <<<"$base")
+  if [[ $platform != "x86" ]]; then
+    skips=$(names "$ROOT/install/omarchy-x86_64-only.packages")
+    if [[ $platform == "aarch64-apple" ]]; then
+      skips=$(printf '%s\nomarchy-boot-secure\n' "$skips" | sed '/^$/d')
+    fi
+    if [[ -n $skips ]]; then
+      expected_base=$(grep -vxF -f <(printf '%s\n' "$skips") <<<"$base")
+    fi
+  fi
   [[ $(head -n "$(wc -l <<<"$expected_base")" "$work/$platform.packages") == "$expected_base" ]] ||
     fail "$platform: the base list comes first, unchanged"
 
@@ -85,9 +95,11 @@ for family in aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   while IFS= read -r package; do
     grep -Fxq "$package" <<<"$defaults" || fail "$family keeps the aarch64 addition $package"
   done < <(names_of aarch64)
+  # Use the tree with a synthetic Apple list: two families can request the
+  # same package independently, as Apple Silicon and Snapdragon do for wf-recorder.
   for other in aarch64 aarch64-apple x86; do
     while IFS= read -r package; do
-      ! grep -Fxq "$package" <<<"$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$other")" ||
+      ! grep -Fxq "$package" <<<"$(OMARCHY_PATH="$tree" omarchy-pkg-defaults "$other")" ||
         fail "$other leaves out $family's $package"
     done < <(names_of "$family")
   done
@@ -103,8 +115,9 @@ for legacy in apple-silicon:aarch64-apple generic-aarch64:aarch64 generic:x86 qu
 done
 pass "the old platform names compose the same sets"
 
-# Base packages that only x86_64 builds stay out of every aarch64 set.
-for platform in aarch64-apple aarch64 x86; do
+# Base packages that only x86_64 builds stay out of every aarch64 set;
+# omarchy-boot-secure ships on x86 and non-Apple aarch64, never Apple Silicon.
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   defaults=$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$platform")
   while read -r name; do
     [[ -n $name && $name != \#* ]] || continue
@@ -114,8 +127,29 @@ for platform in aarch64-apple aarch64 x86; do
       ! grep -Fxq "$name" <<<"$defaults" || fail "$platform leaves out the x86_64-only $name"
     fi
   done <"$ROOT/install/omarchy-x86_64-only.packages"
+  if [[ $platform == "aarch64-apple" ]]; then
+    ! grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "Apple Silicon leaves out omarchy-boot-secure"
+  else
+    grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "$platform includes omarchy-boot-secure"
+  fi
 done
-pass "base packages only x86_64 builds stay out of every aarch64 set"
+# Exercise x86_64-only exclusion even when the real exclusion list is empty.
+printf '# synthetic test\nzram-generator\nstarship\n' >"$tree/install/omarchy-x86_64-only.packages"
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+  defaults=$(OMARCHY_PATH="$tree" omarchy-pkg-defaults "$platform")
+  if [[ $platform == "x86" ]]; then
+    grep -Fxq starship <<<"$defaults" || fail "x86 keeps synthetic x86_64-only package"
+  else
+    ! grep -Fxq starship <<<"$defaults" || fail "$platform leaves out synthetic x86_64-only package"
+  fi
+done
+pass "base packages only x86_64 builds stay out of every aarch64 set, and omarchy-boot-secure stays off Apple Silicon"
+
+mv "$tree/install/omarchy-x86_64-only.packages" "$work/exclusions"
+if OMARCHY_PATH="$tree" omarchy-pkg-defaults aarch64-apple >"$work/defaults" 2>/dev/null || [[ -s $work/defaults ]]; then
+  fail "a missing exclusion list must not publish an unfiltered ARM package set"
+fi
+pass "ARM package selection stops when the exclusion list is missing"
 
 ! omarchy-pkg-defaults riscv 2>/dev/null || fail "an unknown platform is refused"
 failing_bin="$work/failing-bin"
@@ -199,3 +233,14 @@ if PATH="$failing_bin:$work/stubs:$ROOT/bin:$PATH" omarchy-reinstall-pkgs >/dev/
 fi
 ! grep -q -- '--needed' "$STUB_LOG" || fail "reinstall installs nothing when the platform cannot be told" "$(cat "$STUB_LOG")"
 pass "omarchy-reinstall-pkgs stops when the platform cannot be told"
+
+# Optional mirror lists stay free of duplicates and do not overlap base or each other.
+other=$(names "$ROOT/install/omarchy-other.packages")
+other_aarch64=$(names "$ROOT/install/omarchy-other-aarch64.packages")
+[[ -z $(sort <<<"$other" | uniq -d) ]] || fail "omarchy-other.packages has no duplicate entries" "$(sort <<<"$other" | uniq -d)"
+[[ -z $(sort <<<"$other_aarch64" | uniq -d) ]] || fail "omarchy-other-aarch64.packages has no duplicate entries" "$(sort <<<"$other_aarch64" | uniq -d)"
+overlap_base=$(comm -12 <(sort <<<"$base") <(sort <<<"$other"))
+[[ -z $overlap_base ]] || fail "omarchy-other.packages does not duplicate omarchy-base.packages" "$overlap_base"
+overlap_other=$(comm -12 <(sort <<<"$other") <(sort <<<"$other_aarch64"))
+[[ -z $overlap_other ]] || fail "omarchy-other.packages and omarchy-other-aarch64.packages do not overlap" "$overlap_other"
+pass "optional mirror lists have no duplicates or overlap with base or each other"

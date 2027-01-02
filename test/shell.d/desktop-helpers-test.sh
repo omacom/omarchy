@@ -29,6 +29,9 @@ ln -s "$tmp/dots/ghostty.conf" "$tmp/home/.config/ghostty/config"
 ln -s "$tmp/dots/foot.ini" "$tmp/home/.config/foot/foot.ini"
 ln -s "$tmp/dots/shell.toml" "$tmp/home/.config/omarchy/shell.toml"
 
+theme_font="$tmp/home/.local/state/omarchy/current/theme/unpacked/fontconfig.conf"
+mkdir -p "$(dirname "$theme_font")"
+printf '<test name="prgname"><string>%s</string></test><edit name="family"><string>Hyprland</string></edit>\n' foot Hyprland >"$theme_font"
 font_name='B&H <Mono> "Pro" / 1'\''s'
 HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name"
 
@@ -43,6 +46,64 @@ grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=11' "$tmp/dots/foot.ini" ||
 grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tmp/home/.config/fontconfig/fonts.conf" ||
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
+grep -q Hyprland "$theme_font" && ! grep -q foot "$theme_font" || fail "a font the user picks takes the place of the theme's in terminals"
+pass "omarchy-font-set takes the place of a theme's terminal font"
+
+# Headless, as install sets a language's font, it writes the configs and signals,
+# restarts and notifies nothing.
+mkdir -p "$tmp/headless-bin" "$tmp/headless-home/.config/ghostty" "$tmp/headless-home/.config/kitty"
+printf '#!/bin/bash\necho "Maple Mono NF CN"\n' >"$tmp/headless-bin/fc-list"
+for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; do
+  printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$tmp/headless-session.log" >"$tmp/headless-bin/$cmd"
+done
+chmod +x "$tmp/headless-bin/"*
+printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
+printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
+  grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
+  grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
+  fail "a headless font set writes the terminal configs and the monospace default"
+[[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
+pass "omarchy-font-set headless writes the font and touches no session"
+
+# A font Omarchy offers but that isn't installed is downloaded first. One whose
+# package is there but whose family isn't fails, rather than installing forever.
+printf '#!/bin/bash\necho "$*" >>"%s"\n' "$tmp/font-install.log" >"$tmp/bin/omarchy-install-font"
+printf '#!/bin/bash\n[[ ! -e "%s" ]]\n' "$tmp/font-package" >"$tmp/bin/omarchy-pkg-missing"
+chmod +x "$tmp/bin/omarchy-install-font" "$tmp/bin/omarchy-pkg-missing"
+font_set() { HOME="$tmp/home" OMARCHY_PATH="$ROOT" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$1" >/dev/null; }
+font_set "FiraCode Nerd Font" || fail "a font that isn't installed is downloaded"
+[[ $(<"$tmp/font-install.log") == "FiraCode Nerd Font ttf-firacode-nerd FiraCode Nerd Font" ]] ||
+  fail "a font that isn't installed is downloaded from its package" "$(<"$tmp/font-install.log")"
+rm "$tmp/font-install.log"
+! font_set "No Such Font" || fail "a font Omarchy doesn't offer fails"
+touch "$tmp/font-package"
+! font_set "FiraCode Nerd Font" || fail "a font its package doesn't bring fails"
+[[ ! -e $tmp/font-install.log ]] || fail "only a missing font Omarchy offers is downloaded" "$(<"$tmp/font-install.log")"
+pass "omarchy-font-set downloads a font that isn't installed yet"
+
+# The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
+# beside single-width ones and the ones to download, each once.
+mkdir -p "$tmp/list-bin"
+cat >"$tmp/list-bin/fc-list" <<'SH'
+#!/bin/bash
+[[ $2 == "-f" && $3 == '%{family[0]}\n' ]] || exit 1
+case $1 in
+:spacing=100) printf '%s\n' "JetBrainsMono Nerd Font" "FiraCode Nerd Font" "Noto Color Emoji" "Omarchy" ;;
+:spacing=90) printf '%s\n' "Dual Mono" "Dual Mono" ;;
+esac
+SH
+chmod +x "$tmp/list-bin/fc-list"
+font_list=$(OMARCHY_PATH="$ROOT" PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list")
+expected=$({ printf '%s\n' "Dual Mono" "JetBrainsMono Nerd Font"; cut -f1 "$ROOT/default/omarchy/fonts.tsv"; } | sort)
+[[ $font_list == "$expected" ]] || fail "the font list mixes installed monospace fonts with the ones to download, once each" "$font_list"
+pass "the font list mixes installed monospace fonts with the ones to download, once each"
+
+while IFS=$'\t' read -r _ package; do
+  grep -qxF "$package" "$ROOT/default/omarchy/curated.packages" || fail "every font to download installs without a password" "$package"
+done <"$ROOT/default/omarchy/fonts.tsv"
+pass "every font to download installs without a password"
 
 # Stub gsettings and treat foot as not running for omarchy-display-text-size
 # (after omarchy-font-set has run with the original pgrep=0 stub above).
@@ -93,6 +154,53 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
 [[ $(<"$tmp/wtype-out") == "-- -leading-dash" ]] ||
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
+
+# A clipboard of one type and content, in two files.
+mkdir "$tmp/clip-bin"
+cat >"$tmp/clip-bin/wl-copy" <<SH
+#!/bin/bash
+type=text/plain
+echo "\$*" >>"$tmp/clip-copies"
+if [[ \$1 == "--type" && -e $tmp/failed-restore ]]; then exit 1; fi
+while (( \$# > 0 )); do [[ \$1 == "--type" ]] && type=\$2; shift; done
+cat >"$tmp/clip"; echo "\$type" >"$tmp/clip-types"
+SH
+cat >"$tmp/clip-bin/wl-paste" <<SH
+#!/bin/bash
+if [[ \$1 == "--list-types" ]]; then
+  cat "$tmp/clip-types"
+else
+  cat "$tmp/clip"
+  if (( \$# == 1 )) && [[ -e $tmp/failed-read ]]; then exit 1; fi
+fi
+SH
+cat >"$tmp/clip-bin/hyprctl" <<SH
+#!/bin/bash
+cat "$tmp/clip" >"$tmp/pasted"
+[[ ! -e $tmp/copy-meanwhile ]] || printf 'Dictated. \n' >"$tmp/clip"
+SH
+chmod +x "$tmp/clip-bin/wl-copy" "$tmp/clip-bin/wl-paste" "$tmp/clip-bin/hyprctl"
+
+paste_dictation() { XDG_RUNTIME_DIR="$tmp" PATH="$tmp/clip-bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --universal "Dictated. "; }
+printf 'image bytes' >"$tmp/clip"; echo image/png >"$tmp/clip-types"
+paste_dictation
+[[ $(<"$tmp/pasted") == "Dictated. " && $(<"$tmp/clip") == "image bytes" && $(<"$tmp/clip-types") == "image/png" ]] ||
+  fail "pasted dictation gives back what was copied before" "$(<"$tmp/clip")"
+[[ $(<"$tmp/clip-copies") == $'--sensitive\n--type image/png' ]] ||
+  fail "pasted dictation stays out of the clipboard history" "$(<"$tmp/clip-copies")"
+touch "$tmp/failed-restore"
+paste_dictation || fail "a failed restore does not report a failed paste"
+rm "$tmp/failed-restore"
+printf 'original' >"$tmp/clip"
+touch "$tmp/failed-read"
+paste_dictation
+[[ $(<"$tmp/clip") == "Dictated. " ]] || fail "a failed clipboard read cannot authorize a restore"
+rm "$tmp/failed-read"
+printf 'original' >"$tmp/clip"
+touch "$tmp/copy-meanwhile"
+paste_dictation
+cmp -s "$tmp/clip" <(printf 'Dictated. \n') || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
+pass "pasted dictation gives back what was copied before, unless something newer was"
 
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
@@ -160,7 +268,7 @@ rm -f "$tmp/hyprctl-pop-calls"
 POP_ACTIVE_JSON='{"address":"0x1234","pinned":false}' POP_BATCH_MODE=ok \
   PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop" 1200 800
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
-  grep -Fq 'hl.dsp.window.float({ window = "address:0x1234", action = "toggle" })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'hl.dsp.window.float({ window = "address:0x1234", action = "on" })' "$tmp/hyprctl-pop-calls" &&
   grep -Fq 'hl.dsp.window.center({ window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" &&
   grep -Fq 'hl.dsp.window.tag({ window = "address:0x1234", tag = "+pop" })' "$tmp/hyprctl-pop-calls" ||
   fail "omarchy-hyprland-window-pop batches unpinned window pop in one IPC call" "$(<"$tmp/hyprctl-pop-calls")"

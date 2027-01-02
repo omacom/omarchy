@@ -1,0 +1,129 @@
+#!/bin/bash
+
+# omarchy:summary=Put fingerprint authentication first in the sudo and polkit PAM stacks
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+set -e
+
+# The fingerprint setup runs this once a print is enrolled and verified: from a
+# terminal as the user, where sudo asks, and from the fingerprint panel's
+# helper, which pkexec has already made root.
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+# A clamshell gate runs before pam_fprintd in every stack: when the lid is
+# shut the reader is unreachable, so it skips fingerprint (success=1) and PAM
+# drops straight to the password prompt instead of blocking on the reader
+# until it times out. Lid open → fingerprint, then password as the fallback.
+#
+# pam_exec needs a literal absolute path (no env expansion). Point at the
+# fixed /usr/bin path the omarchy package always provides, so the gate keeps
+# working across package installs and dev-link — the latter overlays
+# $OMARCHY_PATH trees but leaves /usr/bin untouched.
+fprintd_gate="auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed"
+# Non-interactive sudo (such as `setsid -w sudo -S` from a graphical panel) has
+# no controlling terminal and pipes a password on stdin. Skip both the clamshell
+# probe and pam_fprintd so PAM reads that password immediately instead of
+# waiting on the fingerprint reader for 30 seconds.
+fprintd_tty_gate="auth      [success=2 default=ignore] pam_succeed_if.so quiet tty in :unknown"
+
+# Configure sudo: keep the exact contiguous Omarchy-owned sequence
+# (non-TTY gate -> clamshell gate -> pam_fprintd.so) and normalize any older
+# success=1 non-TTY gate only when it sits directly above the contiguous
+# clamshell + pam_fprintd pair. Unfamiliar custom PAM layouts are preserved.
+if ! grep -Eq '^[[:space:]]*auth[[:space:]].*pam_fprintd\.so' /etc/pam.d/sudo; then
+  echo "Configuring sudo for fingerprint authentication..."
+  as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/sudo
+fi
+if ! grep -Eq '^[[:space:]]*auth[[:space:]].*omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
+  echo "Adding clamshell gate to sudo..."
+  # Insert immediately before pam_fprintd so success=1 skips exactly it.
+  as_root sed -i "/^[[:space:]]*auth[[:space:]].*pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/sudo
+fi
+sudo_pam_tmp=$(mktemp)
+trap 'rm -f "$sudo_pam_tmp"' EXIT
+pam_status=0
+awk -v tty2="$fprintd_tty_gate" '
+  function is_active(line) {
+    return line !~ /^[[:space:]]*($|#|-?(account|session|password)[[:space:]])/
+  }
+  {
+    lines[NR] = $0
+    if (is_active($0)) active_idx[++n_active] = NR
+  }
+  END {
+    changed = 0
+    for (i = 1; i <= n_active; i++) {
+      ln = active_idx[i]
+      if (lines[ln] ~ /^[[:space:]]*auth[[:space:]]+\[success=1 default=ignore\][[:space:]]+pam_succeed_if\.so quiet tty in :unknown[[:space:]]*$/) {
+        if (i + 2 <= n_active &&
+            lines[active_idx[i + 1]] ~ /^[[:space:]]*auth[[:space:]]+\[success=1 default=ignore\][[:space:]]+pam_exec\.so quiet \/usr\/bin\/omarchy-hw-laptop-closed[[:space:]]*$/ &&
+            lines[active_idx[i + 2]] ~ /^[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_fprintd\.so([[:space:]]|$)/) {
+          lines[ln] = tty2
+          changed = 1
+        }
+        break
+      }
+      if (lines[ln] ~ /^[[:space:]]*auth[[:space:]].*pam_succeed_if\.so quiet tty in :unknown/) {
+        break
+      }
+      if (lines[ln] ~ /^[[:space:]]*auth[[:space:]]+\[success=1 default=ignore\][[:space:]]+pam_exec\.so quiet \/usr\/bin\/omarchy-hw-laptop-closed([[:space:]]|$)/) {
+        if (i + 1 <= n_active &&
+            lines[active_idx[i + 1]] ~ /^[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_fprintd\.so([[:space:]]|$)/) {
+          insert_at = ln
+          changed = 1
+        }
+        break
+      }
+    }
+    if (!changed) exit 2
+    for (k = 1; k <= NR; k++) {
+      if (k == insert_at) print tty2
+      print lines[k]
+    }
+  }
+' /etc/pam.d/sudo >"$sudo_pam_tmp" || pam_status=$?
+if (( pam_status == 0 )) && [[ -s $sudo_pam_tmp ]]; then
+  echo "Adding non-TTY gate to sudo..."
+  staged=$(as_root mktemp /etc/pam.d/sudo.XXXXXX)
+  if ! as_root install -m 644 "$sudo_pam_tmp" "$staged" || ! as_root mv -fT "$staged" /etc/pam.d/sudo; then
+    as_root rm -f "$staged"
+    exit 1
+  fi
+elif (( pam_status != 2 )); then
+  exit "$pam_status"
+fi
+rm -f "$sudo_pam_tmp"
+trap - EXIT
+
+# Configure polkit
+if [[ -f /etc/pam.d/polkit-1 ]]; then
+  if ! grep -q 'pam_fprintd.so' /etc/pam.d/polkit-1; then
+    echo "Configuring polkit for fingerprint authentication..."
+    as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/polkit-1
+  fi
+  if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/polkit-1; then
+    echo "Adding clamshell gate to polkit..."
+    as_root sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/polkit-1
+  fi
+else
+  echo "Creating polkit configuration with fingerprint authentication..."
+  # omarchy:heredoc-expands paths=none -- $fprintd_gate is the literal PAM
+  # line defined above, shared with the sed insertions so the gate cannot
+  # drift between files. The only path in it is the fixed /usr/bin one.
+  as_root tee /etc/pam.d/polkit-1 >/dev/null <<EOF
+$fprintd_gate
+auth      sufficient pam_fprintd.so
+auth      include system-auth
+
+account   include system-auth
+password  include system-auth
+session   include system-auth
+EOF
+fi

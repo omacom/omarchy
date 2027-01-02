@@ -4,6 +4,7 @@ Name=Crush
 Comment=Start Crush in a terminal
 Exec=omarchy-agent --agent crush --app-id=org.omarchy.crush
 Icon=omarchy-agent-crush
+X-Omarchy-Titlebar-Icon=omarchy-agent-crush-logo
 StartupWMClass=org.omarchy.crush
 Terminal=false
 Type=Application

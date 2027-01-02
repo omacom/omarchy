@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>OBS Studio</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 0h6v2h-6zM4 1h2v2h-2zM12 1h2v2h-2zM3 2h1v2h-1zM14 2h1v2h-1zM2 3h1v3h-1zM15 3h1v3h-1zM1 4h1v10h-1zM16 4h1v10h-1zM0 6h1v6h-1zM17 6h1v6h-1zM2 12h1v3h-1zM15 12h1v3h-1zM3 14h1v2h-1zM14 14h1v2h-1zM4 15h2v2h-2zM12 15h2v2h-2zM6 16h6v2h-6z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M6 2h6v1h-6zM4 3h2v1h-2zM12 3h2v1h-2zM3 4h1v2h-1zM6 4h1v3h-1zM14 4h1v2h-1zM2 6h1v6h-1zM15 6h1v6h-1zM7 7h1v1h-1zM10 7h3v1h-3zM8 8h2v2h-2zM13 8h1v2h-1zM8 10h1v2h-1zM3 12h1v2h-1zM5 12h3v1h-3zM14 12h1v2h-1zM4 14h2v1h-2zM12 14h2v1h-2zM6 15h6v1h-6z"/>
+  <path fill="#8cc8d8" stroke="#8cc8d8" stroke-width=".06" d="M6 3h6v1h-6zM4 4h2v8h-2zM7 4h7v3h-7zM3 6h1v6h-1zM14 6h1v6h-1zM6 7h1v5h-1zM8 7h2v1h-2zM13 7h1v1h-1zM7 8h1v4h-1zM10 8h3v6h-3zM9 10h1v5h-1zM13 10h1v4h-1zM4 12h1v2h-1zM8 12h1v3h-1zM5 13h3v1h-3zM6 14h2v1h-2zM10 14h2v1h-2z"/>
+</svg>
