@@ -42,7 +42,6 @@ grok-cli
 helix
 hermes-desktop
 heroic-games-launcher-bin
-hex-bin
 hey-cli
 hunk
 kdenlive
@@ -69,6 +68,7 @@ ollama-cuda
 ollama-rocm
 ollama-vulkan
 omarchy-dictation
+omarchy-dictation-npu
 omarchy-emacs
 once-bin
 openai-codex
@@ -100,21 +100,19 @@ ttf-victor-mono-nerd
 umu-launcher
 vim
 visual-studio-code-bin
-voxtype-bin
 wechat-bin
 zed
 zen-browser-bin
 
 # Installed beside an app
 
-# 1Password, Bitwarden, Dropbox, Zed, Voxtype
+# 1Password, Bitwarden, Dropbox, Zed
 1password-cli
 bitwarden-cli
 dropbox-cli
 libappindicator
 python-gpgme
 omazed
-wtype
 
 # Games: controllers and 32-bit graphics drivers
 steam-devices

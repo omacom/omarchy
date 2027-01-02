@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Set the system monospace font
+# omarchy:summary=Set the system monospace font, downloading it first if needed
 # omarchy:args=<font-name>
 # omarchy:complete=omarchy-font-list
 # omarchy:examples=omarchy font list | omarchy font set "CaskaydiaMono Nerd Font"
@@ -27,6 +27,13 @@ headless=false
 [[ ${OMARCHY_FONT_HEADLESS:-} == "1" ]] && headless=true
 
 if ! fc-list | grep -Fqi -- "$font_name"; then
+  package=$(awk -F'\t' -v font="$font_name" '$1 == font { print $2 }' "$OMARCHY_PATH/default/omarchy/fonts.tsv")
+
+  # The install comes back here once the font is in place.
+  if ! $headless && [[ -n $package ]] && omarchy-pkg-missing "$package"; then
+    exec omarchy-install-font "$font_name" "$package" "$font_name"
+  fi
+
   echo "Font '$font_name' not found."
   exit 1
 fi
@@ -89,7 +96,8 @@ fi
 # fontconfig is the canonical source of truth — the omarchy shell, Qt apps,
 # and anything resolving "monospace" all read from here. This file is loaded
 # after the package-owned default, and prepend_first puts the chosen family at
-# the head of the list so it wins over the family that default prefers.
+# the head of the list so it wins over the family that default prefers, but not
+# over the font a theme gives terminals, which is ahead of it by then.
 fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
 xml_font_name=$(xml_escape "$font_name")
 mkdir -p "$(dirname "$fontconfig_file")"
@@ -101,6 +109,7 @@ cat >"$fontconfig_file" <<XML
     <test name="family" qual="any">
       <string>monospace</string>
     </test>
+    <test name="family" qual="first" compare="not_contains"><string>Omarchy theme</string></test>
     <edit name="family" mode="prepend_first" binding="strong">
       <string>$xml_font_name</string>
     </edit>
@@ -108,8 +117,14 @@ cat >"$fontconfig_file" <<XML
 </fontconfig>
 XML
 
-# A font picked while the theme brings one for terminals takes its place.
-rm -f ~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
+# A font picked while the theme brings one for terminals takes its place. The
+# theme's titlebars keep theirs.
+theme_fonts=~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
+if grep -q 'prgname"><string>Hyprland<' "$theme_fonts" 2>/dev/null; then
+  sed -i '/name="prgname"/{/prgname"><string>Hyprland</!d}' "$theme_fonts"
+else
+  rm -f ~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
+fi
 
 if ! $headless; then
   omarchy-restart-shell

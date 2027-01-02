@@ -25,7 +25,8 @@ for platform in aarch64-apple aarch64 x86; do
     fail "$platform: the detected platform selects its own list"
   printf '%s\n' "$defaults" >"$work/$platform.packages"
 
-  grep -Fxq superwhisper-bin "$work/$platform.packages" || fail "$platform: Superwhisper is a default package"
+  ! grep -Fxq superwhisper-bin "$work/$platform.packages" || fail "$platform: Superwhisper is only installed when it is used"
+  grep -Fxq omarchy-dictation "$work/$platform.packages" || fail "$platform: Omarchy Dictation is a default package"
   [[ -z $(sort "$work/$platform.packages" | uniq -d) ]] || fail "$platform: each package is listed once"
   # aarch64 platforms leave out the base packages only x86_64 builds, and
   # Apple Silicon also leaves out omarchy-boot-secure (Macs boot via m1n1).
@@ -133,16 +134,22 @@ for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-g
   fi
 done
 # Exercise x86_64-only exclusion even when the real exclusion list is empty.
-printf '# synthetic test\nzram-generator\nsuperwhisper-bin\n' >"$tree/install/omarchy-x86_64-only.packages"
+printf '# synthetic test\nzram-generator\nstarship\n' >"$tree/install/omarchy-x86_64-only.packages"
 for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   defaults=$(OMARCHY_PATH="$tree" omarchy-pkg-defaults "$platform")
   if [[ $platform == "x86" ]]; then
-    grep -Fxq superwhisper-bin <<<"$defaults" || fail "x86 keeps synthetic x86_64-only package"
+    grep -Fxq starship <<<"$defaults" || fail "x86 keeps synthetic x86_64-only package"
   else
-    ! grep -Fxq superwhisper-bin <<<"$defaults" || fail "$platform leaves out synthetic x86_64-only package"
+    ! grep -Fxq starship <<<"$defaults" || fail "$platform leaves out synthetic x86_64-only package"
   fi
 done
 pass "base packages only x86_64 builds stay out of every aarch64 set, and omarchy-boot-secure stays off Apple Silicon"
+
+mv "$tree/install/omarchy-x86_64-only.packages" "$work/exclusions"
+if OMARCHY_PATH="$tree" omarchy-pkg-defaults aarch64-apple >"$work/defaults" 2>/dev/null || [[ -s $work/defaults ]]; then
+  fail "a missing exclusion list must not publish an unfiltered ARM package set"
+fi
+pass "ARM package selection stops when the exclusion list is missing"
 
 ! omarchy-pkg-defaults riscv 2>/dev/null || fail "an unknown platform is refused"
 failing_bin="$work/failing-bin"

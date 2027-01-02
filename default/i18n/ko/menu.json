@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "글꼴"
   },
-  "appearance.font.install": {
-    "label": "설치",
-    "title": "글꼴 설치"
-  },
   "appearance.top-bar": {
     "label": "메뉴 막대"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "받아쓰기",
-    "title": "기본 받아쓰기"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "터미널",
     "title": "기본 터미널"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "편집기"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "게임"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "커널"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "키보드"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "중국"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "gcr 에이전트 끄기"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice 효과"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "하모닉 리본"
@@ -1443,7 +1399,7 @@
     "label": "이클립스 헤일로"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "기본 음성"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1414,6 @@
   "setup.security.tpm": {
     "label": "디스크 잠금",
     "description": "TPM 보안 칩을 이용해 이 컴퓨터에서만 디스크를 열 수 있도록 합니다"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice 브레인"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM 튜닝",
@@ -1722,10 +1675,87 @@
   "appearance.sounds.startup.off": {
     "label": "끄기"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "더보기"
+  },
+  "install.ai.service": {
+    "label": "서비스"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "서비스",
+    "title": "제거"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "오브"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "블록"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "막대"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "테마"
+  },
+  "setup.dictation": {
+    "label": "받아쓰기"
+  },
+  "setup.dictation.words": {
+    "label": "단어"
+  },
+  "setup.dictation.engine": {
+    "label": "엔진",
+    "title": "받아쓰기 엔진"
+  },
+  "setup.dictation.live": {
+    "label": "실시간"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Omi 투어"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "단축키 표시 켜기"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "단축키 표시 끄기"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "사용자"
+  },
+  "setup.users.add": {
+    "label": "추가"
   }
 }

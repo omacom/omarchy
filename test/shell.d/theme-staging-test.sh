@@ -11,7 +11,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+# The theme picker draws thumbnails in the background, which may still add files.
+trap 'until rm -rf "$test_tmp" 2>/dev/null; do sleep 0.1; done' EXIT
 
 home="$test_tmp/home"
 state="$home/.local/state/omarchy/current"
@@ -143,7 +144,7 @@ program = "$marker"
 background = "#102030"
 foreground = "#a0b0c0"
 
-[colors.normal]
+[colors.normal] # Normal colors
 black = "#102030"
 red = "#ff0000"
 green = "#00ff00"
@@ -172,6 +173,25 @@ grep -q '#abcdef' "$(staged colors.toml)" || fail "a user overlay still replaces
 assert_no_marker hyprland.lua "a user overlay cannot add Lua to a stock theme"
 
 pass "an overlay on a stock theme repaints it without adding code"
+
+# So does one on a stock theme that is a theme.toml, which keeps the rest of its look.
+mkdir -p "$themes/ristretto/unpacked"
+write_colors "$themes/ristretto/colors.toml"
+echo "$marker" >"$themes/ristretto/unpacked/icons"
+set_theme ristretto || fail "a user's colors apply over a stock theme.toml" "$(cat "$test_tmp/stderr")"
+grep -q '#7aa2f7' "$(staged colors.toml)" && [[ $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's colors go over a stock theme.toml, and nothing unchecked with them"
+rm -r "$themes/ristretto"
+
+mkdir -p "$themes/bound/backgrounds/dark" "$themes/bound/icons"
+touch "$themes/bound/backgrounds/dark/night.jpg" "$themes/bound/icons/firefox.svg"
+echo dark >"$state/../theme-mode"
+set_theme bound || fail "a user's wallpapers and icons apply over a stock theme.toml" "$(cat "$test_tmp/stderr")"
+rm "$state/../theme-mode"
+assert_staged backgrounds/night.jpg "a user's wallpaper for a mode is picked with a stock theme.toml"
+[[ -f $(staged icons/firefox.svg) && $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's icon leaves a stock theme.toml's icon set in use"
+rm -r "$themes/bound"
+
+pass "an overlay repaints a stock theme.toml"
 
 # A theme the user wrote themselves has no git repo behind it and is theirs.
 mine="$themes/mine"
@@ -240,10 +260,16 @@ for font in one two; do
   set_theme lettered || fail "omarchy-theme-set applies a theme with fonts" "$(cat "$test_tmp/stderr")"
   last=$folder
   folder=$(sed -n '/^\[fonts\]$/,$s/^folder = "\(.*\)"$/\1/p' "$(staged shell.toml)")
-  [[ $folder != "$last" && $(cat "$(staged "$folder/letters.ttf")") == "$font" ]] || fail "a theme's fonts folder is named after what is in it"
+  [[ $folder != "$last" && $(cat "$state/../theme-fonts/$folder/letters.ttf") == "$font" ]] || fail "a theme's fonts are kept in a folder named after what is in them"
 done
+set_theme tokyo-night
+[[ $(cat "$state/../theme-fonts/$last/letters.ttf" "$state/../theme-fonts/$folder/letters.ttf") == "onetwo" ]] || fail "a theme's fonts stay when it goes, as the shell still holds them"
+mv "$themes/lettered/fonts/letters.ttf" "$themes/lettered/fonts/text.ttf"
+set_theme lettered
+folder=$(sed -n '/^\[fonts\]$/,$s/^folder = "\(.*\)"$/\1/p' "$(staged shell.toml)")
+[[ -f $state/../theme-fonts/$folder/text.ttf ]] || fail "a theme's renamed font is kept by its new name"
 [[ $(wc -l <"$test_tmp/shell.toml") == 2 ]] || fail "a linked shell.toml is left as it was"
-pass "a theme's fonts are staged under a name of their own"
+pass "a theme's fonts are kept under a name of their own"
 
 mkdir -p "$themes/linked" "$test_tmp/elsewhere"
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "Mono"\n' >"$themes/linked/theme.toml"
@@ -259,9 +285,12 @@ if [[ -x /usr/bin/fc-match ]] && letters=$(fc-match -f '%{file}' monospace) && [
   cp "$letters" "$themes/typed/fonts/$bundled"
   family=$(fc-match -f '%{family[0]}' monospace)
   printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
+  # A font picked before the theme came stays everywhere but in terminals. Its rule
+  # is for what asks for monospace, which fontconfig's own rules add, as below.
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" OMARCHY_FONT_HEADLESS=1 "$ROOT/bin/omarchy-font-set" "$family" || fail "a font can be picked"
   set_theme typed || fail "a theme with a terminal font applies" "$(cat "$test_tmp/stderr")"
   cat >"$test_tmp/fonts/fonts.conf" <<XML
-<fontconfig><dir>$(dirname "$letters")</dir><cachedir>$test_tmp/fonts/cache</cachedir><include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include></fontconfig>
+<fontconfig><dir>$(dirname "$letters")</dir><cachedir>$test_tmp/fonts/cache</cachedir><match target="pattern"><edit name="family" mode="append_last"><string>monospace</string></edit></match><include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include><include>~/.config/fontconfig/fonts.conf</include></fontconfig>
 XML
   font_for() {
     cp /usr/bin/fc-match "$test_tmp/fonts/$1"
@@ -270,6 +299,7 @@ XML
   for terminal in alacritty foot ghostty kitty; do
     [[ $(font_for "$terminal") == "$state/theme/fonts/$bundled" ]] || fail "$terminal shows the theme's font" "$(font_for "$terminal")"
   done
+  [[ $(font_for foot monospace) == "$state/theme/fonts/$bundled" ]] || fail "a terminal set to monospace shows the theme's font" "$(font_for foot monospace)"
   [[ $(font_for browser) == "$letters" ]] || fail "other apps keep the system's font of the same name" "$(font_for browser)"
   # Of two fonts with the same characters, the newer version wins, whatever it is.
   sed 's#</fontconfig>#<match target="scan"><test name="file" compare="contains"><string>/theme/fonts</string></test><edit name="fontversion" mode="assign"><int>2147483647</int></edit></match>&#' \
@@ -283,6 +313,16 @@ XML
   rm "$state/theme/unpacked/fontconfig.conf"
   [[ $(font_for foot) == "$letters" ]] || fail "terminals go back to the user's font" "$(font_for foot)"
   pass "a theme's terminal font shows in terminals alone"
+  # Hyprland's config takes plainer names than a terminal's.
+  if [[ $family =~ ^[A-Za-z0-9\ .+-]+$ ]]; then
+    printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[windows.titlebar]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
+    set_theme typed || fail "a theme with a titlebar font applies" "$(cat "$test_tmp/stderr")"
+    [[ $(font_for Hyprland) == "$state/theme/fonts/$bundled" ]] || fail "titlebars show the theme's font" "$(font_for Hyprland)"
+    [[ $(font_for foot) == "$letters" ]] || fail "a titlebar font leaves terminals alone" "$(font_for foot)"
+    pass "a theme's titlebar font shows in titlebars alone"
+  else
+    skip "$family can't be a titlebar's font"
+  fi
 else
   skip "no monospace font to check a theme's terminal font with"
 fi
@@ -612,6 +652,44 @@ set_theme whole || fail "the theme applies without its theme.toml" "$(cat "$test
 [[ ! -e $(staged unpacked) ]] || fail "an unpacked folder without a theme.toml is dropped"
 pass "theme.toml sets titlebars and a frame, from checked values and pictures"
 
+# The shell only gets PNGs drawn from a theme's pictures, never the files themselves.
+decorations <<'TOML'
+[bar]
+left = [{ id = "omarchy.workspaces", image = "good.svg", image_active = "slow.svg" }]
+[shell.menu]
+art = "good.svg"
+frame_image = "good.svg"
+frame_size = 10
+frame_slice = 5
+frame_repeat = 5
+[shell.popups]
+frame_image = "../outside.svg"
+[shell.notifications]
+frame_image = "good.svg"
+frame_size = 64
+frame_slice = 1
+[shell.lock]
+frame_size = 40
+[desktop]
+widgets = [{ id = "clock", color = "#11223344" }, { id = "date", color = ["#112233", "#11223344"] }, { id = "playing", color = [] }, { id = "picture", image = "torn.svg" }]
+[notifications]
+position = "middle"
+[lock]
+offset = [84, 330]
+widgets = [{ id = "date" }, { id = "playing" }]
+TOML
+marks=$(jq -r '.bar.layout.left[0] | .image, .imageActive' "$(staged unpacked/shell.json)")
+[[ $marks == unpacked/pictures/*.png$'\n'null ]] || fail "a workspace's picture is drawn for the shell, and a slow one left out" "$marks"
+[[ $(jq -c '.desktop.widgets' "$(staged unpacked/shell.json)") == '[{"id":"clock","color":"#44112233"},{"id":"date","color":["#112233","#44112233"]},{"id":"playing"},{"id":"picture"}]' ]] || fail "desktop widgets keep only what was checked" "$(cat "$(staged unpacked/shell.json)")"
+frame=$(sed -n 's/^frame-image = "\(.*\)"/\1/p' "$(staged shell.toml)")
+[[ $frame == unpacked/pictures/*.png && $(magick identify -format %wx%h "$(staged "$frame")") == 60x60 ]] || fail "a card's frame is drawn at twice its size, and a bad one left out" "$frame"
+grep -q 'art = "unpacked/pictures/' "$(staged shell.toml)" && ! grep -q '\.svg' "$(staged shell.toml)" || fail "the menu's art is drawn too"
+[[ $(jq -c .lock "$(staged unpacked/shell.json)") == '{"offset":[84,330],"layout":"theme"}' ]] || fail "a lock screen of the theme's own replaces the user's layout, and can't say what is playing" "$(cat "$(staged unpacked/shell.json)")"
+grep -q "notifications.position must be" "$test_tmp/stderr" || fail "an unknown place for notifications is reported" "$(cat "$test_tmp/stderr")"
+grep -q "shell.lock.frame_size must be" "$test_tmp/stderr" || fail "a frame that would cover the password is reported" "$(cat "$test_tmp/stderr")"
+rm "$whole/theme.toml"
+pass "pictures for the shell are checked and drawn first"
+
 before=$(cat "$state/theme.name")
 for broken in '[colors' '[hyprland]\ngaps_in = 3' 'x = "\xff"'; do
   mkdir -p "$themes/broken"
@@ -697,12 +775,13 @@ pass "a palette may be written in any of the documented ways"
 
 # --- Branding, cursors and the layout, in place of the user's while it is on ---
 
-printf '\n[branding]\nabout = "assets/logo.txt"\nscreensaver = "assets/logo.svg"\n[cursors]\nname = "Monolith"\n[hyprland]\nlayout = "floating"\n' >>"$themes/own/theme.toml"
+printf '\n[branding]\nabout = "assets/logo.txt"\nscreensaver = "assets/logo.svg"\n[cursors]\nname = "Monolith"\n[icons]\nname = "Cutout"\nmark = "accent"\n[hyprland]\nlayout = "floating"\n' >>"$themes/own/theme.toml"
 printf 'LOGO \033]0;evil\007\033[31m\342\200\256\n\342\226\210 \356\234\262\n' >"$themes/own/assets/logo.txt"
 echo '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="20" y="20" width="160" height="60"/></svg>' >"$themes/own/assets/logo.svg"
 set_theme own || fail "a theme with branding applies" "$(cat "$test_tmp/stderr")"
 [[ $(<"$(staged unpacked/about.txt)") == $'LOGO ]0;evil[31m\n\u2588 \ue732' ]] || fail "only what draws something is taken from a logo" "$(cat -v "$(staged unpacked/about.txt)")"
-[[ -s $(staged unpacked/screensaver.txt) && $(<"$(staged unpacked/cursors)") == "Monolith" && $(<"$(staged unpacked/layout)") == "floating" ]] || fail "a picture becomes text, and picks are staged" "$(cat "$test_tmp/stderr")"
+cp "$(staged colors.toml)" "$test_tmp/own-colors.toml"
+[[ -s $(staged unpacked/screensaver.txt) && $(<"$(staged unpacked/cursors)") == "Monolith" && $(<"$(staged unpacked/icons)") == "Cutout" && $(grep ^icon_mark "$(staged colors.toml)") == "icon_$(grep ^accent "$(staged colors.toml)" | sed s/accent/mark/)" && $(<"$(staged unpacked/layout)") == "floating" ]] || fail "a picture becomes text, and picks are staged" "$(cat "$test_tmp/stderr")"
 
 branding_of() {
   HOME="$home" OMARCHY_PATH="$ROOT" bash "$ROOT/bin/omarchy-branding-file" "$1"
@@ -729,7 +808,56 @@ for setting in branding.about branding.screensaver hyprland.layout; do
 done
 [[ ! -e $(staged unpacked/about.txt) ]] || fail "a theme can't bring unchecked branding"
 
-pass "a theme brings its branding, cursors and layout"
+cp "$test_tmp/good.toml" "$themes/own/theme.toml"
+icon_mark=$(HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-theme-color --file "$themes/own/theme.toml" icon_mark)
+[[ -n $icon_mark && $icon_mark == "$(sed -n 's/^icon_mark = "\(.*\)"$/\1/p' "$test_tmp/own-colors.toml")" ]] || fail "a theme that isn't set tells its icon colors" "$icon_mark"
+
+pass "a theme brings its branding, cursors, icons and layout"
+
+# --- The bar, dock and desktop icons ---
+
+cat >>"$themes/own/theme.toml" <<'TOML'
+[bar]
+position = "bottom"
+background = "opaque"
+left = [{ id = "omarchy.menu", label = "Start", attached = true }, "omarchy.window-list"]
+right = [{ id = "omarchy.clock", format = "h:mm AP", vertical_format = "HH\nmm" }]
+[dock]
+position = "bar"
+visibility = "off"
+[desktop]
+side = "left"
+icons = ["home", { id = "trash", label = "Regret Bin" }]
+[lock]
+layout = "clock"
+blur = false
+TOML
+set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
+jq -e '. == {
+  bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
+    left: [{ id: "omarchy.menu", label: "Start", attached: true }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
+    right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
+  dock: { position: "bar", visibility: "off", autohide: null },
+  desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null },
+  lock: { layout: "clock", blur: false }
+}' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock, desktop and lock screen are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
+
+# Nothing that would run a command or load a file gets through.
+cp "$themes/own/theme.toml" "$test_tmp/good.toml"
+for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", type = "command" }' '{ id = "omarchy.clock", source = "~/x.qml" }' \
+  '{ id = "omarchy.clock", on_click = "id" }' '{ id = "omarchy.clock", onClick = "id" }' '"acme.vpn"' '"../x"' '"omarchy.nothing"' '{ id = ["omarchy.clock"] }' '"omarchy.lock"' '{ id = "omarchy.menu", label = "<img src=x>" }'; do
+  sed "s|^right = .*|right = [$widget]|" "$test_tmp/good.toml" >"$themes/own/theme.toml"
+  set_theme own || fail "a refused widget leaves the rest" "$(cat "$test_tmp/stderr")"
+  grep -q 'bar' "$test_tmp/stderr" || fail "a refused widget is reported" "$widget"
+  jq -e '[.bar.layout.right[]? | select(. != { id: "omarchy.clock" } and . != { id: "omarchy.menu" })] == []' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar runs nothing" "$widget: $(cat "$(staged unpacked/shell.json)")"
+done
+sed '/^left = /d; s|^right = |widgets = |' "$test_tmp/good.toml" >"$themes/own/theme.toml"
+set_theme own || fail "a theme that styles the user's widgets applies" "$(cat "$test_tmp/stderr")"
+jq -e '.bar == { position: "bottom", background: "opaque", transparent: null, widgets: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }] }' \
+  "$(staged unpacked/shell.json)" >/dev/null || fail "styled widgets leave the bar's layout alone" "$(cat "$(staged unpacked/shell.json)")"
+cp "$test_tmp/good.toml" "$themes/own/theme.toml"
+set_theme tokyo-night && [[ ! -e $(staged unpacked/shell.json) ]] || fail "a theme's bar goes with it"
+pass "a theme arranges the bar, dock, desktop and lock screen with Omarchy's own plugins alone"
 
 # Glassy goes over what a theme sets for terminals, and leaves it as it was.
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'"$hues"'[terminal]\nopacity = 0.8\nblur = false\n' >"$themes/own/theme.toml"
@@ -770,3 +898,9 @@ touch -d '@1700000000.200' "$moded/backgrounds/dark"
 pick_rows >/dev/null
 [[ $home/.cache/omarchy/theme-selector/previews/moded.png -ef $moded/backgrounds/dark/2-night.png ]] || fail "the picker follows a wallpaper renamed within a second"
 pass "the theme picker lists themes with only light or dark wallpapers"
+
+printf '[theme]\ngroup = "Night Shift"\n' >>"$moded/theme.toml"
+pick_rows | grep -q "/previews/groups/Night Shift/moded.png" || fail "the picker keeps a theme with its group"
+sed -i 's/Night Shift/..\/..\/out/' "$moded/theme.toml"
+pick_rows | grep -q "/previews/moded.png" || fail "a group that isn't a plain name is left out"
+pass "the theme picker keeps a theme with its group"

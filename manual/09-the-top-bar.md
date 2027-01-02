@@ -10,7 +10,7 @@ The top bar has three sections:
 
 - **Left:** the Omarchy logo (which opens the Omarchy menu) and the workspace indicators.
 - **Center:** the status [indicators](#indicators), the clock, Elsewhen (a world clock), the weather, and an Omarchy update badge.
-- **Right:** the system tray (icons from running apps), the keyboard layout, agents, bluetooth, audio, network, display, and power.
+- **Right:** the system tray (icons from running apps), the keyboard layout, agents, bluetooth, audio, network, display, and power. When several people [share the computer](49-security.md#sharing-a-computer), there is an icon for switching between them at the end.
 
 ![The left of the top bar: the Omarchy logo and the workspace numbers](images/top-bar-left.webp)
 ![The center of the top bar: status indicators, the clock, the world clock, and the weather](images/top-bar-center.webp)
@@ -133,7 +133,7 @@ If sound or Bluetooth stops working altogether, see [troubleshooting](50-trouble
 
 ## Indicators
 
-The little cluster in the center is the indicators widget. These are status glyphs for modes you've turned on: do not disturb, night light, a queued [reminder](13-reminders.md), an active screen recording, and stay awake, plus red warnings while passwordless sudo or [passwordless login](49-security.md#passwordless-login) is on. They light up when the mode is active and otherwise stay out of the way. Hover just beside them, where the inactive ones would sit, and those fade in dimmed, so you can click one to turn it on without knowing its hotkey. Clicking an active one turns it back off. One more is status only: a remote session lights up red while someone is connected to this machine through gliff. The modes themselves are covered in [toggles](16-toggles-idle-screensaver.md).
+The little cluster in the center is the indicators widget. These are status glyphs for modes you've turned on: do not disturb, night light, a queued [reminder](13-reminders.md), an active screen recording, and stay awake, plus warnings, red in most themes, while passwordless sudo or [passwordless login](49-security.md#passwordless-login) is on. They light up when the mode is active and otherwise stay out of the way. Hover just beside them, where the inactive ones would sit, and those fade in dimmed, so you can click one to turn it on without knowing its hotkey. Clicking an active one turns it back off. One more is status only: a remote session lights up red while someone is connected to this machine through gliff. The modes themselves are covered in [toggles](16-toggles-idle-screensaver.md).
 
 While [Omarchy Dictation](15-text-extraction-dictation.md) is listening, a microphone appears in the bar. Click it to stop recording and paste the text.
 
@@ -187,6 +187,12 @@ The Omarchy menu can carry a word beside its logo, such as Start:
 
 ```bash
 omarchy bar set omarchy.menu label Start
+```
+
+The menu opens in the middle of the screen. To have it open against its button instead, as a start menu does:
+
+```bash
+omarchy bar set omarchy.menu attached true --json
 ```
 
 ## Hiding the bar

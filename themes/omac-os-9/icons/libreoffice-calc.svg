@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>LibreOffice Calc</title>
+  <path fill="#143d1b" stroke="#143d1b" stroke-width=".06" d="M3 4h26v1h-26zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h26v1h-26z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M3 5h26v2h-26zM3 7h2v20h-2zM27 7h2v20h-2zM5 10h22v1h-22zM9 11h1v16h-1zM18 11h1v16h-1zM5 14h4v1h-4zM19 14h8v1h-8zM5 18h4v1h-4zM10 18h8v1h-8zM19 18h8v1h-8zM5 21h4v1h-4zM10 21h8v1h-8zM19 21h8v1h-8zM5 25h4v2h-4zM10 25h8v2h-8zM19 25h8v2h-8z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM4 28h25v1h-25z"/>
+  <path fill="#339944" stroke="#339944" stroke-width=".06" d="M5 7h22v3h-22z"/>
+  <path fill="#010101" stroke="#010101" stroke-width=".06" d="M5 11h4v3h-4zM5 15h4v3h-4zM5 19h4v2h-4zM5 22h4v3h-4z"/>
+  <path fill="#b3b3b3" stroke="#b3b3b3" stroke-width=".06" d="M10 11h8v3h-8zM19 11h8v3h-8zM19 15h8v3h-8zM10 19h8v2h-8zM19 19h8v2h-8zM10 22h8v3h-8zM19 22h8v3h-8z"/>
+  <path fill="#55bb44" stroke="#55bb44" stroke-width=".06" d="M10 14h8v4h-8z"/>
+</svg>

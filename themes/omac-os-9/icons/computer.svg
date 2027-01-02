@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Computer</title>
+  <path fill="#333344" stroke="#333344" stroke-width=".06" d="M7 0h20v1h-20zM6 1h1v1h-1zM27 1h1v16h-1zM5 2h1v17h-1zM4 3h1v16h-1zM6 3h19v1h-19zM24 4h1v15h-1zM8 6h14v1h-14zM8 7h1v9h-1zM26 17h1v2h-1zM6 18h18v1h-18zM25 18h1v1h-1zM27 18h3v1h-3zM3 19h1v1h-1zM30 19h1v7h-1zM2 20h1v9h-1zM1 21h1v7h-1zM3 21h25v1h-25zM27 22h1v7h-1zM17 24h8v1h-8zM29 26h1v1h-1zM3 27h24v2h-24zM28 27h1v1h-1z"/>
+  <path fill="#f4f4f8" stroke="#f4f4f8" stroke-width=".06" d="M7 1h20v1h-20zM6 2h20v1h-20zM4 19h7v2h-7zM20 19h10v1h-10zM3 20h1v1h-1zM19 20h10v1h-10z"/>
+  <path fill="#a4a4b8" stroke="#a4a4b8" stroke-width=".06" d="M26 2h1v15h-1zM25 3h1v15h-1zM19 19h1v1h-1zM29 20h1v6h-1zM28 21h1v6h-1z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M28 2h1v16h-1zM27 17h1v1h-1zM31 20h1v7h-1zM30 26h1v2h-1zM29 27h1v2h-1zM28 28h1v2h-1zM3 29h25v1h-25z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M6 4h17v1h-17zM6 5h1v12h-1zM10 9h7v4h-7zM3 22h23v1h-23zM3 23h1v3h-1zM17 25h8v1h-8z"/>
+  <path fill="#9999aa" stroke="#9999aa" stroke-width=".06" d="M23 4h1v14h-1zM6 17h14v1h-14zM21 17h2v1h-2zM11 19h8v2h-8zM26 22h1v5h-1zM3 26h23v1h-23z"/>
+  <path fill="#dddddd" stroke="#dddddd" stroke-width=".06" d="M7 5h16v1h-16zM7 6h1v11h-1zM22 6h1v11h-1zM8 16h14v1h-14zM4 23h22v1h-22zM6 24h11v2h-11zM25 24h1v2h-1zM4 25h2v1h-2z"/>
+  <path fill="#9999dd" stroke="#9999dd" stroke-width=".06" d="M9 7h13v1h-13zM9 8h1v8h-1zM17 8h5v8h-5zM10 13h7v3h-7z"/>
+  <path fill="#333399" stroke="#333399" stroke-width=".06" d="M10 8h7v1h-7z"/>
+  <path fill="#66bb66" stroke="#66bb66" stroke-width=".06" d="M20 17h1v1h-1z"/>
+  <path fill="#338844" stroke="#338844" stroke-width=".06" d="M4 24h2v1h-2z"/>
+</svg>
