@@ -19,6 +19,7 @@ text)
   omarchy-launch-editor ~/.config/omarchy/branding/about.txt >/dev/null 2>&1 && omarchy-launch-about >/dev/null 2>&1
   ;;
 reset)
+  mkdir -p ~/.config/omarchy/branding
   cp "$OMARCHY_PATH/icon.txt" ~/.config/omarchy/branding/about.txt && omarchy-launch-about >/dev/null 2>&1
   ;;
 *)
