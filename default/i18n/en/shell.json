@@ -284,6 +284,7 @@
   "audio.airpods.adaptiveHint": "Adjusts to the noise around you",
   "audio.airpods.anc": "Noiseless",
   "audio.airpods.ancHint": "Blocks out the world around you",
+  "audio.airpods.case": "Case %1",
   "audio.airpods.left": "L %1",
   "audio.airpods.right": "R %1",
   "audio.airpods.transparency": "Transparent",

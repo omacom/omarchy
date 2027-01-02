@@ -660,6 +660,7 @@ Panel {
     if (battery.left !== undefined) parts.push(Commons.I18n.t("audio.airpods.left").arg(level(battery.left)))
     if (battery.right !== undefined) parts.push(Commons.I18n.t("audio.airpods.right").arg(level(battery.right)))
     if (battery.single !== undefined) parts.push(level(battery.single))
+    if (battery.case !== undefined) parts.push(Commons.I18n.t("audio.airpods.case").arg(level(battery.case)))
     return parts.join("  ")
   }
 
