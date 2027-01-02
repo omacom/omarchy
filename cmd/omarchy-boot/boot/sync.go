@@ -1519,7 +1519,9 @@ func (s *Syncer) CmdSync() error {
 		if err := s.renderSecureBootEntries(ns, preferred, restoring, profiles); err != nil {
 			return err
 		}
-		s.syncBootFilesystems()
+		if err := s.syncBootFilesystems(); err != nil && restoring {
+			return err
+		}
 		return nil
 	}
 
@@ -1691,7 +1693,9 @@ func (s *Syncer) CmdSync() error {
 		s.cleanupType1Artifacts(ns, wantedConf, wantedImg, false, true)
 	}
 
-	s.syncBootFilesystems()
+	if err := s.syncBootFilesystems(); err != nil && restoring {
+		return err
+	}
 	s.gcImages()
 	return nil
 }

@@ -3643,23 +3643,33 @@ func TestSyncRestorePublicationOrdering(t *testing.T) {
 		}
 	})
 
-	t.Run("failed boot flush leaves the journal and firmware alone", func(t *testing.T) {
-		f := newFixture(t, false)
-		r := f.Runner.(*fakeRunner)
-		run := r.handler
-		r.handler = func(env []string, name string, args ...string) CmdResult {
-			if name == "sync" {
-				return CmdResult{ExitCode: 1, Err: io.ErrShortWrite}
+	for _, tc := range []struct {
+		name       string
+		secureBoot bool
+		final      bool
+	}{
+		{"failed boot flush leaves the journal and firmware alone", false, false},
+		{"UKI reports failed final flush", false, true},
+		{"Type 1 reports failed final flush", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, tc.secureBoot)
+			r := f.Runner.(*fakeRunner)
+			run := r.handler
+			r.handler = func(env []string, name string, args ...string) CmdResult {
+				if name == "sync" && (!tc.final || len(f.durableEntries) > 0) {
+					return CmdResult{ExitCode: 1, Err: io.ErrShortWrite}
+				}
+				return run(env, name, args...)
 			}
-			return run(env, name, args...)
-		}
-		if err := f.CmdSync(); err == nil {
-			t.Fatal("sync succeeded despite failed boot flush")
-		}
-		if id, _ := KVGet(f.journal, "ONESHOT"); id != "" || len(f.bootctlCalls) != 0 {
-			t.Fatalf("journal = %q, bootctl calls = %v", id, f.bootctlCalls)
-		}
-	})
+			if err := f.CmdSync(); err == nil || !strings.Contains(err.Error(), "could not flush") {
+				t.Fatalf("expected boot flush error, got %v", err)
+			}
+			if id, _ := KVGet(f.journal, "ONESHOT"); (id != "") != tc.final || len(f.bootctlCalls) != 0 {
+				t.Fatalf("journal = %q, bootctl calls = %v", id, f.bootctlCalls)
+			}
+		})
+	}
 
 	t.Run("Secure Boot Type 1 flushes $BOOT before re-arming and ignores omarchy-restored.conf", func(t *testing.T) {
 		f := newFixture(t, true)
