@@ -97,14 +97,25 @@ pass "LM Studio removal follows a relocated home pointer"
 [[ ! -e "$HOME/.config/LM Studio" ]] || fail "LM Studio removal deletes its config"
 pass "LM Studio removal deletes its config"
 
-# A pointer that resolves to the home directory itself would take everything.
+# A pointer that resolves to the home directory itself or an ancestor would take everything.
 fresh_home
-printf '%s' "$HOME" >"$HOME/.lmstudio-home-pointer"
-mkdir -p "$HOME/Documents"
-"$ROOT/bin/omarchy-remove-ai-lm-studio" >/dev/null
+ln -s "$HOME" "$tmp_dir/home-link"
+for dangerous in "$HOME" "$HOME/" "$HOME/." "$HOME/../$(basename "$HOME")" "$(dirname "$HOME")" "$tmp_dir/home-link" "$tmp_dir/home-link/"; do
+  mkdir -p "$HOME/Documents"
+  printf '%s' "$dangerous" >"$HOME/.lmstudio-home-pointer"
+  "$ROOT/bin/omarchy-remove-ai-lm-studio" >/dev/null
+  [[ -d $HOME/Documents && -L $tmp_dir/home-link ]] || fail "LM Studio removal refuses a pointer aimed at or above the home directory" "$dangerous"
+done
+rm -f "$tmp_dir/home-link"
+pass "LM Studio removal refuses a pointer aimed at or above the home directory"
 
-[[ -d $HOME/Documents ]] || fail "LM Studio removal refuses a pointer aimed at the home directory"
-pass "LM Studio removal refuses a pointer aimed at the home directory"
+: >"$TEST_LOG"
+if env -u HOME "$ROOT/bin/omarchy-remove-ai-lm-studio" </dev/null >/dev/null 2>&1 ||
+  HOME="" "$ROOT/bin/omarchy-remove-ai-lm-studio" </dev/null >/dev/null 2>&1 ||
+  [[ -s $TEST_LOG ]]; then
+  fail "LM Studio removal refuses to run without HOME"
+fi
+pass "LM Studio removal refuses to run without HOME"
 
 # T3 Code bootstraps the agents it drives; their state outlives it.
 fresh_home

@@ -3,7 +3,10 @@
 # omarchy:summary=Remove LM Studio along with its configuration and every model it downloaded.
 # omarchy:requires-sudo=true
 
-set -e
+# -u and the non-empty check make a missing HOME an error before dropping the
+# package or building rm -rf paths rooted at /.
+set -euo pipefail
+[[ -n $HOME ]]
 
 echo "Removing LM Studio..."
 omarchy-pkg-drop lmstudio-bin
@@ -21,9 +24,14 @@ rm -rf \
   "$HOME/.lmstudio" \
   "$HOME/.lmstudio-home-pointer"
 
-if [[ -n $lmstudio_home && $lmstudio_home == /* && -d $lmstudio_home ]] &&
-  [[ $lmstudio_home != "/" && $lmstudio_home != "$HOME" ]]; then
-  rm -rf "$lmstudio_home"
+if [[ -n $lmstudio_home && $lmstudio_home == /* && -d $lmstudio_home ]]; then
+  real_home=$(realpath -e -- "$HOME" 2>/dev/null || true)
+  real_lmstudio_home=$(realpath -e -- "$lmstudio_home" 2>/dev/null || true)
+  if [[ -n $real_home && -n $real_lmstudio_home &&
+    $real_lmstudio_home != "/" && $real_lmstudio_home != "$real_home" &&
+    $real_home/ != "$real_lmstudio_home/"* ]]; then
+    rm -rf -- "$lmstudio_home"
+  fi
 fi
 
 echo ""
