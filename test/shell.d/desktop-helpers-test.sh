@@ -221,6 +221,22 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+# A picture's colors survive losing its profile: this orange is another one once Adobe RGB is taken for sRGB.
+rm "$tmp/bin/file" "$tmp/bin/magick"
+profiles=/usr/share/ghostscript/iccprofiles
+magick -size 8x8 "xc:rgb(230,120,40)" -profile "$profiles/srgb.icc" -profile "$profiles/a98.icc" "$tmp/pics/tagged.png"
+for format in jpg png; do
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-media-transcode" "$tmp/pics/tagged.png" "$format" low >/dev/null
+  off=$(magick "$tmp/pics/tagged-low.$format" -format '%[fx:int(255*max(abs(p.r-230/255),max(abs(p.g-120/255),abs(p.b-40/255))))]' info:)
+  (( off <= 3 )) || fail "omarchy-media-transcode keeps the colors of a picture with a profile ($format)" "off by $off"
+done
+pass "omarchy-media-transcode keeps the colors of a picture with a profile"
+
+sed "s|$profiles|$tmp/missing|g" "$ROOT/bin/omarchy-media-transcode" >"$tmp/transcode"
+HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" bash "$tmp/transcode" "$tmp/pics/tagged.png" png medium >/dev/null
+magick identify "$tmp/pics/tagged-medium.png" >/dev/null || fail "omarchy-media-transcode writes a PNG without Ghostscript"
+pass "omarchy-media-transcode works without Ghostscript"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.
