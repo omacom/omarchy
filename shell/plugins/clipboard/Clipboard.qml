@@ -244,6 +244,9 @@ Item {
     root.history = ClipboardHistory.clearHistory()
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
+    // Every entry is gone, so no mark can still refer to one; keeping them
+    // would route the next Delete into a group deletion that matches nothing.
+    root.markedKeys = []
     root.selectedIndex = 0
     root.cursorActive = false
     root.disarmPointer()
@@ -264,9 +267,14 @@ Item {
   }
 
   function removeMarkedEntries() {
-    if (root.markedKeys.length === 0) return false
+    // A mark can outlive its entry (a clear or a historyLimit eviction), so
+    // only keys still in history count; stale ones are dropped rather than
+    // letting a group deletion that would remove nothing consume Delete.
+    var keys = (root.markedKeys || []).filter(function(key) { return root.inHistory(key) })
+    root.markedKeys = keys
+    if (keys.length === 0) return false
     var previous = root.history
-    root.history = ClipboardHistory.removeEntries(previous, root.markedKeys)
+    root.history = ClipboardHistory.removeEntries(previous, keys)
     root.pruneRemovedImages(previous, root.history)
     root.markedKeys = []
     root.saveHistory()
@@ -299,9 +307,12 @@ Item {
     root.rebuildDisplay(true)
   }
 
+  // Returns true when a marked group was removed, false when the single row
+  // under the cursor was removed instead (no live marks).
   function deleteAt(index) {
-    if ((root.markedKeys || []).length > 0) root.removeMarkedEntries()
-    else root.removeDisplayIndex(index)
+    if (root.removeMarkedEntries()) return true
+    root.removeDisplayIndex(index)
+    return false
   }
 
   function rebuildDisplay(preserveScroll) {
@@ -622,15 +633,16 @@ Item {
             root.setFilter(Util.editedFilter(event, root.filterText))
             event.accepted = true
           } else if (event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
-            if (root.cursorActive && root.selectedIndex < displayModel.count) root.toggleMarked(root.selectedIndex)
+            // Ignore auto-repeat: each repeat would toggle the mark again, so
+            // holding the keys could flip it back off before Delete is pressed.
+            if (!event.isAutoRepeat && root.cursorActive && root.selectedIndex < displayModel.count) root.toggleMarked(root.selectedIndex)
             event.accepted = true
           } else if (event.key === Qt.Key_Delete) {
             if (event.modifiers & Qt.ShiftModifier) root.requestClearHistory()
             else if (event.isAutoRepeat && root.groupDeleteOnThisPress) {
               // Ignore repeats once the marked group has been removed by this press.
             } else {
-              root.groupDeleteOnThisPress = (root.markedKeys || []).length > 0
-              root.deleteAt(root.selectedIndex)
+              root.groupDeleteOnThisPress = root.deleteAt(root.selectedIndex)
             }
             event.accepted = true
           } else if (event.key === Qt.Key_Up) {

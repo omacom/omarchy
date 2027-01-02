@@ -465,6 +465,144 @@ assertDeepEqual(positioned, [[4, 1, 0]], 'clipboard rebuildDisplay without prese
 scrollCtx.history = [{ type: 'text', text: 'last' }]; scrollCtx.rebuildDisplay(); flush()
 scrollCtx.removeDisplayIndex(0); flush()
 assert(rows.length === 0 && !scrollCtx.cursorActive && positioned.length === 0, 'clipboard removeDisplayIndex skips positioning on empty list')
+
+// Grouped deletion, driven through the real key handler: a held Ctrl+Space
+// must not auto-repeat the mark toggle, and marks must never outlive the
+// entries they refer to, or Delete gets swallowed by a group deletion that
+// matches nothing.
+const markRows = []
+const markCtx = {
+  history: [
+    { type: 'text', text: 'alpha' },
+    { type: 'text', text: 'beta' },
+    { type: 'text', text: 'gamma' }
+  ],
+  markedKeys: [],
+  filterText: '',
+  selectedIndex: 0,
+  cursorActive: true,
+  groupDeleteOnThisPress: false,
+  clearConfirmOpen: false,
+  historyLimit: 500,
+  ClipboardHistory: clipboard,
+  Commons: { I18n: { t: (k, e) => e, tn: (k, c, e) => (c === 1 ? e.one : e.other), formatNumber: v => String(v) } },
+  Util: { fileUrl: p => p, clampContentY() {}, editsFilter: () => false, editedFilter: (e, f) => f },
+  Qt: {
+    callLater: fn => fn(),
+    Key_Escape: 0x01000000, Key_Return: 0x01000004, Key_Enter: 0x01000005,
+    Key_Delete: 0x01000007, Key_Home: 0x01000010, Key_End: 0x01000011,
+    Key_Up: 0x01000013, Key_Down: 0x01000015, Key_PageUp: 0x01000016,
+    Key_PageDown: 0x01000017, Key_Space: 0x20,
+    ShiftModifier: 0x02000000, ControlModifier: 0x04000000,
+    AltModifier: 0x08000000, KeypadModifier: 0x20000000
+  },
+  ListView: { Contain: 1 },
+  displayModel: {
+    get count() { return markRows.length },
+    get(i) { return markRows[i] },
+    clear() { markRows.length = 0 },
+    append(r) { markRows.push(r) }
+  },
+  resultList: { contentY: 0, positionViewAtIndex() {} },
+  keyCatcher: { forceActiveFocus() {} },
+  clearConfirm: { handleKey: () => false },
+  pruneRemovedImages() {}, saveHistory() {}, disarmPointer() {},
+  select() {}, selectAbsolute() {}, setFilter() {}, close() {},
+  requestClearHistory() {}, sendSelected() {}, openIndex() {}, copyIndex() {}, activateIndex() {}
+}
+markCtx.root = markCtx
+require('vm').runInNewContext([
+  clipboardQml.match(/function inHistory\(key\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function toggleMarked\(index\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function removeMarkedEntries\(\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function removeDisplayIndex\(index\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function deleteAt\(index\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function rebuildDisplay\(preserveScroll\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0]
+].join('\n'), markCtx)
+const onPressed = require('vm').runInNewContext('(' + clipboardQml.match(/Keys\.onPressed: (function\(event\) \{[\s\S]*?\n        \})/)[1] + ')', markCtx)
+const onReleased = require('vm').runInNewContext('(' + clipboardQml.match(/Keys\.onReleased: (function\(event\) \{[\s\S]*?\n        \})/)[1] + ')', markCtx)
+const keyEvent = (key, modifiers = 0, isAutoRepeat = false) => ({ key, modifiers, isAutoRepeat, text: '', accepted: false })
+const ctrlSpace = repeat => keyEvent(0x20, 0x04000000, repeat)
+const deleteKey = (modifiers = 0, repeat = false) => keyEvent(0x01000007, modifiers, repeat)
+const historyText = () => markCtx.history.map(e => e.text)
+
+markCtx.rebuildDisplay()
+assertEqual(markRows.length, 3, 'clipboard mark test setup builds three rows')
+
+// Holding Ctrl+Space past the repeat delay must leave the mark on.
+onPressed(ctrlSpace(false))
+assertDeepEqual(markCtx.markedKeys, ['text:alpha'], 'clipboard Ctrl+Space marks the row under the cursor')
+onPressed(ctrlSpace(true))
+onPressed(ctrlSpace(true))
+onPressed(ctrlSpace(true))
+assertDeepEqual(markCtx.markedKeys, ['text:alpha'], 'clipboard held Ctrl+Space auto-repeat does not toggle the mark off')
+onPressed(ctrlSpace(false))
+assertDeepEqual(markCtx.markedKeys, [], 'clipboard a fresh Ctrl+Space press still toggles the mark off')
+
+// Clearing history drops every mark, so the next Delete cannot be routed
+// into a group deletion whose keys match nothing.
+onPressed(ctrlSpace(false))
+assertDeepEqual(markCtx.markedKeys, ['text:alpha'], 'clipboard row is marked before the clear')
+markCtx.confirmClearHistory()
+assertDeepEqual(markCtx.history, [], 'clipboard confirmClearHistory empties history')
+assertDeepEqual(markCtx.markedKeys, [], 'clipboard confirmClearHistory drops all marks')
+markCtx.history = clipboard.addEntry(markCtx.history, { type: 'text', text: 'alpha' }, markCtx.historyLimit)
+markCtx.cursorActive = true
+markCtx.selectedIndex = 0
+markCtx.rebuildDisplay()
+onPressed(deleteKey())
+assertDeepEqual(historyText(), [], 'clipboard Delete after a clear removes the new row instead of doing nothing')
+assertEqual(markCtx.groupDeleteOnThisPress, false, 'clipboard Delete without live marks does not arm the group-repeat guard')
+
+// A mark whose entry left history by other means (historyLimit eviction)
+// must not swallow Delete either: fall back to the row under the cursor.
+markCtx.history = [{ type: 'text', text: 'alpha' }, { type: 'text', text: 'beta' }]
+markCtx.markedKeys = ['text:ghost']
+markCtx.selectedIndex = 0
+markCtx.cursorActive = true
+markCtx.groupDeleteOnThisPress = false
+markCtx.rebuildDisplay()
+onPressed(deleteKey())
+assertDeepEqual(historyText(), ['beta'], 'clipboard Delete falls back to the cursor row when every mark is stale')
+assertDeepEqual(markCtx.markedKeys, [], 'clipboard stale marks are pruned on Delete')
+assertEqual(markCtx.groupDeleteOnThisPress, false, 'clipboard stale-mark Delete does not arm the group-repeat guard')
+
+// Live marks still group-delete, and the repeat guard still holds until release.
+markCtx.history = [
+  { type: 'text', text: 'alpha' },
+  { type: 'text', text: 'beta' },
+  { type: 'text', text: 'gamma' }
+]
+markCtx.markedKeys = []
+markCtx.selectedIndex = 0
+markCtx.cursorActive = true
+markCtx.groupDeleteOnThisPress = false
+markCtx.rebuildDisplay()
+onPressed(ctrlSpace(false))
+markCtx.selectedIndex = 2
+onPressed(ctrlSpace(false))
+assertDeepEqual(markCtx.markedKeys, ['text:alpha', 'text:gamma'], 'clipboard Ctrl+Space marks two rows')
+markCtx.selectedIndex = 1
+onPressed(deleteKey())
+assertDeepEqual(historyText(), ['beta'], 'clipboard Delete removes the marked group')
+assertEqual(markCtx.groupDeleteOnThisPress, true, 'clipboard group Delete arms the repeat guard')
+onPressed(deleteKey(0, true))
+assertDeepEqual(historyText(), ['beta'], 'clipboard auto-repeat Delete is ignored after a group deletion')
+onReleased(deleteKey())
+assertEqual(markCtx.groupDeleteOnThisPress, false, 'clipboard releasing Delete disarms the repeat guard')
+onPressed(deleteKey(0, true))
+assertDeepEqual(historyText(), [], 'clipboard Delete after release removes the row under the cursor')
+
+// A mix of live and stale marks deletes the live ones and reports a group deletion.
+markCtx.history = [{ type: 'text', text: 'alpha' }, { type: 'text', text: 'beta' }]
+markCtx.markedKeys = ['text:alpha', 'text:ghost']
+markCtx.selectedIndex = 0
+markCtx.cursorActive = true
+markCtx.rebuildDisplay()
+assertEqual(markCtx.deleteAt(1), true, 'clipboard deleteAt reports a group deletion when some marks are live')
+assertDeepEqual(historyText(), ['beta'], 'clipboard group deletion removes live marks and ignores stale ones')
+assertDeepEqual(markCtx.markedKeys, [], 'clipboard group deletion clears the marks')
 JS
 
 TMPDIR=$(mktemp -d)
