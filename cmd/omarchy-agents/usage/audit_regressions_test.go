@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -791,6 +792,70 @@ func TestClaudeDanglingSymlinkAndDeltaJournal(t *testing.T) {
 	if fileExists(claudeDeltaPath(idxPath)) {
 		t.Fatal("expected delta journal to be removed after compaction")
 	}
+}
+
+func TestClaudeJournalKeepsUnchangedHistory(t *testing.T) {
+	setupIsolatedHome(t)
+	projects := t.TempDir()
+	path := filepath.Join(projects, "active.jsonl")
+	reply := func(id, tokens int) string {
+		return `{"type":"assistant","message":{"id":"m` + strconv.Itoa(id) + `","usage":{"output_tokens":` + strconv.Itoa(tokens) + `}}}` + "\n"
+	}
+	var history strings.Builder
+	for i := range 64 {
+		history.WriteString(reply(i, 1))
+	}
+	history.WriteString(`{"type":"user","uuid":"u","message":{"content":"hello"}}` + "\n")
+	history.WriteString(`{"type":"cost-state","startTime":1,"modelUsage":{"claude":{"outputTokens":64}}}` + "\n")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(history.String()); err != nil {
+		t.Fatal(err)
+	}
+	loadClaudeParsedStore(projects, true, false)
+	idx, err := ClaudeCodeIndexPath(projects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := os.Stat(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A streaming update can replace a reply and answer a pending prompt.
+	checkUpdate := func(update string) {
+		t.Helper()
+		if _, err := f.WriteString(update); err != nil {
+			t.Fatal(err)
+		}
+		loadClaudeParsedStore(projects, true, false)
+		want, err := readClaudeTranscript(path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := loadClaudeIndex(idx)[path]; !reflect.DeepEqual(got, want) {
+			t.Fatal("journal replay differs from a full transcript scan")
+		}
+	}
+	checkUpdate(reply(63, 5))
+	checkUpdate(reply(64, 2))
+	journal := claudeDeltaPath(idx)
+	delta, err := os.ReadFile(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if int64(len(delta)) >= base.Size() {
+		t.Fatalf("two small updates wrote %d bytes for a %d-byte index", len(delta), base.Size())
+	}
+
+	// A torn write must not swallow the next update.
+	if err := os.WriteFile(journal, append(delta, `{"g":`...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	checkUpdate(reply(65, 3))
 }
 
 func TestDSHUndatedMidnightRolloverAndInodeSwap(t *testing.T) {
