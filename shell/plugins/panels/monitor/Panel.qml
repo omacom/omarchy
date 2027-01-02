@@ -1065,10 +1065,10 @@ Panel {
                 anchors.fill: parent
                 anchors.leftMargin: Style.space(6)
                 anchors.rightMargin: Style.space(6)
-                minimum: 1
+                minimum: 0
                 maximum: 100
                 step: 1
-                value: Math.max(1, root.currentBrightness)
+                value: Math.max(minimum, root.currentBrightness)
                 integer: true
                 onMoved: function(v) { if (root.current) root.previewBrightness(root.current.name, v) }
                 onReleased: function(v) {
