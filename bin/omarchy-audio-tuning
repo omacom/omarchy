@@ -76,7 +76,7 @@ wait_for_sink() {
 sku_matches() {
   local LC_ALL=C
   local sku want
-  sku="$(cat /sys/class/dmi/id/product_sku 2>/dev/null)"
+  sku="$(cat "${OMARCHY_DMI_PATH:-/sys/class/dmi/id}/product_sku" 2>/dev/null)"
   [[ -n $sku ]] || return 1
   for want in "$@"; do
     [[ ${sku,,} == "${want,,}" ]] && return 0

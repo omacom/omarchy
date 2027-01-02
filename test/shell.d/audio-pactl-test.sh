@@ -571,16 +571,42 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
 
+# --- flower-sakura SKU matching ---
+
+sku_work="$work/flower-sakura"
+sku_bin="$sku_work/bin"
+sku_dmi="$sku_work/dmi"
+mkdir -p "$sku_bin" "$sku_dmi"
+
+cat >"$sku_bin/omarchy-hw-match" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$sku_bin/omarchy-hw-match"
+
+match_for_sku() {
+  printf '%s\n' "$1" >"$sku_dmi/product_sku"
+  PATH="$sku_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_DMI_PATH="$sku_dmi" \
+    "$ROOT/bin/omarchy-audio-tuning" match
+}
+
+for sku in FRANMJCP07 franmjcp07 FRANQE0006; do
+  matched=$(match_for_sku "$sku") || fail "audio-tuning matches $sku"
+  [[ $matched == "$ROOT/default/audio/tunings/flower-sakura" ]] ||
+    fail "$sku resolves to flower-sakura" "$matched"
+done
+for unrelated in FRANOTHER01 FRANMJCP070 FRANQE000; do
+  if matched=$(match_for_sku "$unrelated"); then
+    fail "unrelated SKU $unrelated must not match flower-sakura" "$matched"
+  fi
+done
+pass 'audio-tuning matches FRANMJCP07 and FRANQE0006 to flower-sakura and rejects unrelated SKUs'
+
 # Product SKU matching in sku_matches ignores case across locales.
 (
   source <(sed -n '/^sku_matches()/,/^}/p' "$ROOT/bin/omarchy-audio-tuning")
-  cat() {
-    if [[ ${1:-} == /sys/class/dmi/id/product_sku ]]; then
-      echo "SKU-INTEL-1"
-    else
-      command cat "$@"
-    fi
-  }
+  OMARCHY_DMI_PATH="$sku_dmi"
+  echo "SKU-INTEL-1" >"$sku_dmi/product_sku"
 
   LC_ALL=C sku_matches "sku-intel-1" || fail "sku_matches matches SKU in C locale"
 
