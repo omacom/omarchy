@@ -43,6 +43,7 @@ case "$name" in
     [[ ${TEST_CANCEL_ENABLE:-0} != 1 ]] || kill -TERM "$PPID"
     ;;
   omarchy-shell) ;;
+  id) echo "${TEST_GROUPS:-audituser wheel}" ;;
   getent) printf '%s:x:1000:1000:Test:/nonexistent:/bin/bash\n' "${TEST_ACCOUNT:-audituser}" ;;
   sudo)
     if [[ ${1:-} == -n && ${2:-} == -l ]]; then
@@ -63,7 +64,7 @@ case "$name" in
 esac
 STUB
 chmod +x "$test_tmp/bin/mock"
-for name in stat chown install rm mv getent sudo gum omarchy-shell; do
+for name in stat chown install rm mv id getent sudo gum omarchy-shell; do
   ln -s mock "$test_tmp/bin/$name"
 done
 
@@ -76,7 +77,7 @@ for name in ('omarchy-sudo-passwordless', 'omarchy-security-functions'):
     for path in ('/etc/', '/var/lib', '/run/'):
         text = text.replace(path, str(temp) + path)
     text = text.replace('((EUID == 0))', '((${TEST_EUID:-1} == 0))')
-    for command in ('stat', 'chown', 'install', 'rm', 'mv', 'getent', 'sudo', 'gum', 'omarchy-shell'):
+    for command in ('stat', 'chown', 'install', 'rm', 'mv', 'id -nG', 'getent', 'sudo', 'gum', 'omarchy-shell'):
         text = text.replace('/usr/bin/' + command, str(temp/'bin'/command))
     (temp/name).write_text(text)
     (temp/name).chmod(0o755)
