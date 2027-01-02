@@ -276,6 +276,19 @@ grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
   fail "Chromium browser installer applies the current theme"
 pass "Chromium browser installer restores the complete Omarchy setup"
 
+: >"$setup_log"
+if OMARCHY_PATH="$test_tmp" omarchy-refresh-chromium >/dev/null 2>&1; then
+  fail "Chromium refresh reports missing default flags"
+fi
+[[ ! -s $setup_log ]] || fail "Chromium refresh stops before changing the old configuration"
+
+if OMARCHY_TEST_SETUP_FAIL=omarchy-install-chromium-copy-url omarchy-refresh-chromium >/dev/null; then
+  fail "Chromium refresh reports a failed native messaging host installation"
+fi
+grep -Fxq 'omarchy-install-video-decode:' "$setup_log" ||
+  fail "Chromium refresh still restores video decoding after a host installation fails"
+pass "Chromium refresh requires the default flags and reports partial setup failures"
+
 : >"$install_log"
 : >"$setup_log"
 rm -f "$installed_dir/firefox"
