@@ -614,3 +614,10 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 cmp -s "$vdec_chromium_conf" "$test_tmp/unreadable-flags" || fail "unreadable flags must stay unchanged"
 grep -Fq AcceleratedVideoDecoder "$vdec_chrome_conf" || fail "Chrome still gets video decode"
 pass "Snapdragon camera and video setup skip unreadable flags and configure the other browser"
+
+echo '--app=https://example.org/#page --enable-features=Old # --enable-features=Ignored' >"$vdec_chromium_conf"
+HOME="$vdec_home" "$ROOT/bin/omarchy-chromium-add-feature" New
+HOME="$vdec_home" "$ROOT/bin/omarchy-chromium-add-feature" New
+[[ $(<"$vdec_chromium_conf") == "--app=https://example.org/#page --enable-features=Old,New # --enable-features=Ignored" ]] ||
+  fail "extend the active feature list once after a URL fragment" "$(<"$vdec_chromium_conf")"
+pass "a URL fragment does not start a flags comment"
