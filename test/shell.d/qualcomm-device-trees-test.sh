@@ -81,3 +81,16 @@ HOOK_CALLER=omarchy-boot-rebuild run_update >/dev/null
 grep -Fq "$dtb_dir/x1e80100-hp-omnibook-x.dtb" "$uki_conf" ||
   fail "HOOK_CALLER=omarchy-boot-rebuild adds new DTBs to uki.conf" "$(<"$uki_conf")"
 pass "refreshes uki.conf for HOOK_CALLER=omarchy-boot-rebuild"
+
+# Without the closing marker, the following settings might belong to the user.
+cp "$uki_conf" "$tmp/complete"
+sed -i '$d' "$uki_conf"
+printf '%s\n' '[UKI]' 'Splash=/boot/custom.bmp' >>"$uki_conf"
+cp "$uki_conf" "$tmp/before"
+run_update >/dev/null 2>&1
+cmp -s "$tmp/before" "$uki_conf" || fail "refresh leaves an unterminated block and later settings intact" "$(<"$uki_conf")"
+cat "$tmp/complete" >>"$uki_conf"
+cp "$uki_conf" "$tmp/before"
+run_update >/dev/null 2>&1
+cmp -s "$tmp/before" "$uki_conf" || fail "a second block cannot close the unfinished one"
+pass "leaves uki.conf alone when the device tree block has no end marker"

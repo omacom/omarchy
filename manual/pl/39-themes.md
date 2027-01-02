@@ -1,38 +1,51 @@
 # Motywy
 
-Motyw ustawia kolory i tło całego systemu naraz. Omarchy zawiera dwadzieścia trzy piękne motywy. Możesz wybierać spośród nich przez _Wygląd > Motyw_ w menu Omarchy (`Super + Space`) albo przejść bezpośrednio do selektora motywów za pomocą `Super + Ctrl + T`.
+Motyw ustawia kolory i tło całego systemu za jednym razem. Omarchy ma trzydzieści pięknych motywów. Możesz wybierać między nimi przez _Wygląd > Motyw > Wybierz_ w menu Omarchy (`Super + Space`) albo przejść bezpośrednio do wyboru motywu za pomocą `Super + Ctrl + T`.
 
-Każdy motyw nadaje styl pulpitowi, terminalowi, Neovim, Monitorowi aktywności (btop), Twojej przeglądarce (Chrome, Chromium, Edge lub Brave) oraz całej powłoce Omarchy: górnemu paskowi, menu, powiadomieniom, wyskakującym okienkom głośności i jasności oraz ekranowi blokady. W przypadku Obsidian musisz ręcznie wybrać motyw Omarchy przez _Wygląd > Motywy_ wewnątrz aplikacji.
+Każdy motyw stylizuje pulpit, terminal, Neovim, Monitor aktywności (btop), Twoją przeglądarkę (Chrome, Chromium, Edge lub Brave) i całą powłokę Omarchy: górny pasek, menu, powiadomienia, wyskakujące okienka głośności i jasności oraz ekran blokady. W przypadku Obsidian musisz ręcznie wybrać motyw Omarchy przez _Wygląd > Motywy_ wewnątrz aplikacji.
 
 Motywy mają zestaw obrazów tła, spośród których możesz wybierać za pomocą `Super + Ctrl + W`. Zobacz [tła](40-backgrounds.md), aby dodać własne.
 
-Jeszcze więcej motywów znajdziesz na [stronie z dodatkowymi motywami](https://omarchy.org/themes/) albo możesz nawet [stworzyć własny motyw](43-making-your-own-theme.md).
+_Vintage Machines_ to osobna karta pod koniec. Naciśnij `Enter`, aby ją otworzyć i wybrać spośród _Omarchy 95_, _Omadore 64_, _Omiga Workbench_, _Omac OS 9_, _Omac OS X_ i _Omarchy XP_, które zamieniają cały pulpit w inny komputer, z własnymi ikonami, wskaźnikami, paskami tytułu, paskiem, wygaszaczem ekranu i ekranem blokady. `Escape` wraca.
+
+Ostatnia karta, _More themes_, otwiera motywy stworzone przez społeczność na [themes.omarchy.org](https://themes.omarchy.org). Wpisz, aby wyszukać, i naciśnij `Enter`, aby zainstalować wybrany i przełączyć się na niego. _Wygląd > Motyw > Aktualizuj_ pobiera ich najnowsze wersje. Możesz też [stworzyć własny motyw](43-making-your-own-theme.md).
+
+### Kursory myszy
+
+Otwórz _Wygląd > Kursory > Wybierz_, aby podejrzeć zestawy w swoich obecnych kolorach. **Kite**, domyślny, ma złożony wskaźnik i wirujący pierścień. **Arcade** łączy schodkowe krawędzie i pikselową klepsydrę z ikonami Arcade. **Monolith** to ten trzeźwy: klin bez ogona, proste krawędzie i twarde rogi w całym zestawie oraz pierścień z bloków na czas oczekiwania. Wszystkie trzy podążają za Twoimi kolorami, gdy zmieniasz motywy. Wybierz **Adwaita**, aby wrócić do standardowego kursora.
+
+Motywy kursorów, które instalujesz samodzielnie, z pakietu lub do `~/.local/share/icons`, pojawiają się w tym samym wyborze z własnym podglądem. Zachowują własne kolory.
+
+Możesz też uruchomić `omarchy cursors list`, `omarchy cursors current` i `omarchy cursors set Kite`. Zainstaluj zestaw z repozytorium Git w _Wygląd > Kursory > Zainstaluj_ albo za pomocą `omarchy cursors install <git-url>`. Aby usunąć któryś, użyj _Wygląd > Kursory > Usuń_ albo `omarchy cursors remove <name>`. Usunięcie aktywnego zestawu przywraca Kite.
+
+Wskaźnik na pulpicie zmienia się od razu. Jeśli okno nadal pokazuje poprzedni wskaźnik, zamknij i otwórz ponownie aplikację z launchera. Aplikacje Qt, Electron, XWayland i Flatpak mogą zachować kursor wczytany przy starcie. Terminal, który był już otwarty, może przekazać poprzedni wybór swoim procesom potomnym.
 
 ### Ikony aplikacji
 
-Ikony w programie uruchamiającym aplikacje i w docku są rysowane w kolorach Twojego motywu, więc zmieniają się razem z nim. Pochodzą one z zestawu ikon, który wybierasz niezależnie od motywu w _Wygląd > Ikony_, na podstawie podglądów każdego zestawu, w ten sam sposób, w jaki wybierasz motyw:
+Ikony w launcherze aplikacji i w docku są rysowane w kolorach Twojego motywu, więc zmieniają się razem z nim. Pochodzą z zestawu ikon, który wybierasz osobno od motywu w _Wygląd > Ikony > Wybierz_, z podglądów każdego zestawu, w ten sam sposób, w jaki wybierasz motyw:
 
-- _Papercraft_ to zestaw domyślny: wszystko, co jest zainstalowane, narysowane w jednym stylu. Aplikacje rozpoznawalne po swoim logo, takie jak Chrome, HEY czy YouTube, zachowują jego kształt i przyjmują kolory motywu.
-- _Arcade_ rysuje te same aplikacje jako 8-bitową grafikę pikselową, tak jak zrobiłaby to stara konsola do gier.
-- _Original_ pokazuje każdą aplikację z ikoną, którą nadał jej jej twórca.
+- _Papercraft_ to domyślny: wszystko, co jest zainstalowane, narysowane w jednym stylu. Aplikacje znane ze swojego logo, jak Chrome, HEY czy YouTube, zachowują swój kształt i przyjmują kolory motywu.
+- _Arcade_ rysuje te same aplikacje jako 8-bitową grafikę pikselową, jak na starej konsoli do gier.
+- _Cutout_ rysuje je jako wyraziste, ręcznie wycinane odbitki z papierową krawędzią. To zestaw, z którym przychodzi _Bound_.
+- _Original_ pokazuje każdą aplikację z ikoną, którą dał jej twórca.
 
 #### Instalowanie i tworzenie zestawów ikon
 
-Zestaw ikon stworzony przez kogoś innego możesz zainstalować przez _Instaluj > Styl > Ikony_ (lub `omarchy icons install <git url>`), a usunąć go ponownie w _Usuń > Ikony_. _Aktualizuj > Dodatkowe ikony_ pobiera najnowszą wersję zestawów, które masz zainstalowane.
+Możesz zainstalować zestaw ikon stworzony przez kogoś innego za pomocą _Wygląd > Ikony > Zainstaluj_ (albo `omarchy icons install <git url>`) i usunąć go ponownie w _Wygląd > Ikony > Usuń_. _Wygląd > Ikony > Aktualizuj_ pobiera najnowszą wersję zestawów, które masz zainstalowane.
 
-Aby stworzyć własny zestaw, umieść swoje ikony w `~/.config/omarchy/icons/<name>/`, jeden plik na aplikację, nazwany na podstawie wiersza `Icon=` z pliku `.desktop` aplikacji (jej wpisu w programie uruchamiającym):
+Aby stworzyć własny, umieść swoje ikony w `~/.config/omarchy/icons/<name>/`, jeden plik na aplikację, nazwany zgodnie z linią `Icon=` z pliku `.desktop` aplikacji (jej wpisu w launcherze):
 
-- Plik kończący się na `.svg` jest wyświetlany tak, jak jest.
-- Plik kończący się na `.svg.tpl` jest rysowany w kolorach motywu: wpisz `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` lub `{{ icon_orange }}` tam, gdzie ma znaleźć się kolor.
-- Dodaj `preview.png`, aby pokazać swój zestaw w selektorze. Bez niego Omarchy narysuje podgląd na podstawie Twoich ikon.
+- Plik kończący się na `.svg` jest pokazywany taki, jaki jest.
+- Plik kończący się na `.svg.tpl` jest rysowany w kolorach motywu: wpisz `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` lub `{{ icon_orange }}` tam, gdzie ma być kolor.
+- Dodaj `preview.png`, aby pokazać swój zestaw w wyborze. Bez niego Omarchy rysuje podgląd z Twoich ikon.
 
-Domyślny zestaw w `/usr/share/omarchy/icons/papercraft/` to dobry punkt wyjścia. Aby zmienić pojedynczą ikonę domyślnego zestawu, umieść swoją wersję w `~/.config/omarchy/icons/papercraft/`.
+Domyślny zestaw w `/usr/share/omarchy/icons/papercraft/` to dobre miejsce, aby zacząć. Aby zmienić pojedynczą ikonę domyślnego zestawu, umieść swoją wersję w `~/.config/omarchy/icons/papercraft/`.
 
-### Uruchamianie i logowanie
+### Rozruch i logowanie
 
-Ekran, który prosi o hasło dysku podczas uruchamiania komputera, oraz ekran logowania również podążają za motywem. Za każdym razem, gdy zmieniasz motyw, przejmują one jego tło, tekst, kolory akcentu i czerwieni, więc nie ma osobnego wyglądu odblokowywania do wyboru. Na Macach z Apple Silicon ekran hasła dysku zachowuje domyślny wygląd Omarchy bez względu na motyw.
+Ekran, który prosi o hasło do dysku przy starcie komputera, oraz ekran logowania również podążają za motywem. Za każdym razem, gdy zmieniasz motywy, przejmują jego tło, tekst, kolory akcentu i czerwieni oraz jego własny obraz zamiast logo Omarchy, jeśli go ma, więc nie ma osobnego projektu odblokowywania do wyboru. Motyw może mieć też obraz na ekran wyłączania. Na Macach z Apple Silicon ekran hasła do dysku zachowuje domyślny wygląd Omarchy niezależnie od motywu.
 
-![Ekran hasła dysku w trzech motywach, każdy z logo Omarchy i polem hasła w kolorach tego motywu](images/themes-login.webp)
+![Ekran hasła do dysku w trzech motywach, każdy z logo Omarchy i polem hasła w kolorach tego motywu](images/themes-login.webp)
 
 ### Motywy
 
@@ -104,3 +117,9 @@ _Solitude_
 
  ![starship](../themes/starship/preview.png)
 _Starship_
+
+ ![bound](../themes/bound/preview.png)
+_Bound_
+
+ ![giants](../themes/giants/preview.png)
+_Giants_

@@ -8,6 +8,12 @@ QtObject {
 
   // Whether keys edit the password: while the field is up.
   property bool editable: false
+  onEditableChanged: {
+    if (!editable) {
+      revealed = false
+      revealHeld = false
+    }
+  }
   property string text: ""
   // The last attempt failed; typing clears it.
   property bool failed: false
@@ -40,10 +46,10 @@ QtObject {
       return !isAutoRepeat && fieldVisible && layoutCount > 1 ? "nextLayout" : "ignore"
     }
     if (key === Qt.Key_Tab && !extraModifiers) {
-      return !isAutoRepeat && fieldVisible ? "toggleReveal" : "ignore"
+      return !isAutoRepeat && fieldVisible && editable ? "toggleReveal" : "ignore"
     }
     if (key === Qt.Key_F8 && (modifiers & Qt.AltModifier)) {
-      return "reveal"
+      return !isAutoRepeat && fieldVisible && editable ? "reveal" : "ignore"
     }
     if (key === Qt.Key_Escape || text === "\x1b") {
       return "dismiss"
