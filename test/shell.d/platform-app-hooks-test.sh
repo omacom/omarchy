@@ -117,6 +117,18 @@ for browser in chromium chrome; do
 done
 pass "apple and qualcomm: Chromium and Chrome install with PipeWire camera support, and x86 keeps the shipped flags"
 
+# The helper fails when either flags file can't be written.
+printf '#!/bin/bash\nexit 4\n' >"$stub_bin/omarchy-chromium-add-feature"
+chmod +x "$stub_bin/omarchy-chromium-add-feature"
+for browser in chrome brave; do
+  run apple "$ROOT/bin/omarchy-install-browser" "$browser" ||
+    fail "apple: $browser installs when another browser's flags are read-only" "$(cat "$tmp/output")"
+  grep -qx "post-install $browser" "$tmp/calls" ||
+    fail "apple: $browser setup finishes when another browser's flags are read-only" "$(cat "$tmp/calls")"
+done
+rm "$stub_bin/omarchy-chromium-add-feature"
+pass "apple: read-only flags for one browser don't stop another's install"
+
 touch "$tmp/fail"
 for browser in chromium brave; do
   if run apple "$ROOT/bin/omarchy-install-browser" "$browser"; then
