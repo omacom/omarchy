@@ -24,7 +24,14 @@ address=${url#*://}
 address=${address%%[?#]*}
 host=${address%%/*}
 path=${address:${#host}}
+path=${path//:/_}
 host=${host##*@}
+
+# Chromium replaces colons with underscores. Keep the ones inside an IPv6
+# literal separate from the port separator.
+if [[ $host =~ ^(\[[^]]+\]) ]]; then
+  host=${BASH_REMATCH[1]//:/_}
+fi
 host=${host%%:*}
 ascii_lower host "$host"
 
