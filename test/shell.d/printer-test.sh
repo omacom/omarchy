@@ -136,8 +136,8 @@ spec.loader.exec_module(status)
 
 
 def check(condition, message):
-    if not condition:
-        sys.exit(f"FAIL: {message}")
+  if not condition:
+    sys.exit(f"FAIL: {message}")
 
 
 markers = status.markers_from({"marker-names": "BK,Drum Unit,Tank 3,Waste Box,Maintenance Kit,tri-color ink,Cartridge", "marker-levels": "40,-2,10,90,50,20,60",
@@ -171,7 +171,7 @@ fresh = dict(entry, addrs=[("v4", "10.0.0.6", 631, "")], uri="ipp://10.0.0.6/ipp
 with patch.object(status, "resolve_network", return_value={"Office Brother": fresh}), \
      patch.object(status, "knock", side_effect=lambda targets: targets == fresh["addrs"]), \
      patch.object(status, "run_ipptool", return_value=[]):
-    watch.cycle()
+  watch.cycle()
 network, offline, _ = watch.snapshot()
 check(network["Office Brother"] == fresh and not offline, "a DNS-SD printer that moved recovers at the short discovery interval")
 
@@ -187,14 +187,14 @@ check(watch.snapshot()[1:] == (set(), {}), "a replaced printer leaves no reading
 watch.set_printers(lan)
 with patch.object(status, "resolve_network", return_value={}), patch.object(status, "knock", return_value=True), \
      patch.object(status, "run_ipptool", side_effect=lambda *_: watch.set_printers(usb) or [[{"marker-names": "BK"}]]):
-    watch.cycle()
+  watch.cycle()
 check(watch.snapshot()[2] == {}, "an answer that arrives after the printer was replaced is dropped")
 
 # The user's own default, from the file lpoptions -d writes, comes before the scheduler's.
 home = tempfile.mkdtemp()
 os.makedirs(os.path.join(home, ".cups"))
 with open(os.path.join(home, ".cups", "lpoptions"), "w") as fh:
-    fh.write("Dest Attic UUID=1\nDefault Workshop/draft sides=two-sided\n")
+  fh.write("Dest Attic UUID=1\nDefault Workshop/draft sides=two-sided\n")
 os.environ["HOME"] = home
 check(status.user_default() == "Workshop", "the Default line names the printer, without the instance after the slash")
 os.remove(os.path.join(home, ".cups", "lpoptions"))
@@ -207,37 +207,37 @@ check(status.poll_interval(True, False, True) == status.POLL_ACTIVE, "a printing
 
 with patch.object(status.subprocess, "Popen", side_effect=OSError) as launch, \
      patch.object(status.time, "clock_gettime", return_value=10.0) as clock:
-    events = status.Events({})
-    events.maintain()
-    check(not events.ok and launch.call_count == 1, "a failed D-Bus monitor waits before restarting")
-    clock.return_value += status.POLL_NO_EVENTS
-    events.maintain()
-    check(launch.call_count == 2, "the D-Bus monitor retries at the fallback polling interval")
+  events = status.Events({})
+  events.maintain()
+  check(not events.ok and launch.call_count == 1, "a failed D-Bus monitor waits before restarting")
+  clock.return_value += status.POLL_NO_EVENTS
+  events.maintain()
+  check(launch.call_count == 2, "the D-Bus monitor retries at the fallback polling interval")
 
 with tempfile.TemporaryDirectory() as directory:
-    net = status.NetWatch({}, -1)
-    monitor = status.Monitor(directory, net)
-    monitor.cups_ok = True
-    office = {"printer-name": "Büro(2)", "printer-state": "processing", "printer-state-reasons": "offline-report"}
-    job = {"job-id": "7", "job-printer-uri": "ipp://localhost/printers/B%C3%BCro(2)", "job-state": "processing"}
-    monitor.cups = ([office], [job], [], "Büro(2)")
-    payload = monitor.build()
-    check(payload["printers"][0]["name"] == payload["jobs"][0]["printer"] == "Büro(2)", "CUPS names match their jobs' encoded URIs")
-    check(monitor.waiting and not monitor.busy, "an offline printer with a job does not cause fast polling")
-    office["printer-state-reasons"] = "none"
-    monitor.build()
-    check(monitor.busy, "fast polling resumes when the printer is reachable")
-    net.device["Büro(2)"] = {"printer-state-reasons": "media-jam-warning"}
-    payload = monitor.build()
-    check(payload["printers"][0]["problems"] == ["paperJam"] and not monitor.events,
-          "the first direct reading shows an existing problem without announcing it")
-    net.device["Büro(2)"]["printer-state-reasons"] = "cover-open-warning"
-    monitor.build()
-    check([event["code"] for event in monitor.events] == ["coverOpen"], "subsequent direct readings announce new problems")
+  net = status.NetWatch({}, -1)
+  monitor = status.Monitor(directory, net)
+  monitor.cups_ok = True
+  office = {"printer-name": "Büro(2)", "printer-state": "processing", "printer-state-reasons": "offline-report"}
+  job = {"job-id": "7", "job-printer-uri": "ipp://localhost/printers/B%C3%BCro(2)", "job-state": "processing"}
+  monitor.cups = ([office], [job], [], "Büro(2)")
+  payload = monitor.build()
+  check(payload["printers"][0]["name"] == payload["jobs"][0]["printer"] == "Büro(2)", "CUPS names match their jobs' encoded URIs")
+  check(monitor.waiting and not monitor.busy, "an offline printer with a job does not cause fast polling")
+  office["printer-state-reasons"] = "none"
+  monitor.build()
+  check(monitor.busy, "fast polling resumes when the printer is reachable")
+  net.device["Büro(2)"] = {"printer-state-reasons": "media-jam-warning"}
+  payload = monitor.build()
+  check(payload["printers"][0]["problems"] == ["paperJam"] and not monitor.events,
+        "the first direct reading shows an existing problem without announcing it")
+  net.device["Büro(2)"]["printer-state-reasons"] = "cover-open-warning"
+  monitor.build()
+  check([event["code"] for event in monitor.events] == ["coverOpen"], "subsequent direct readings announce new problems")
 
 
 class ProbeFinished(Exception):
-    pass
+  pass
 
 
 select_ready = status.select.select
@@ -245,38 +245,38 @@ drain = status.Events.drain
 
 
 def check_commands(watch, *args):
-    ready = select_ready(watch, [], [], 0)
-    if not ready[0]:
-        raise ProbeFinished
-    return ready
+  ready = select_ready(watch, [], [], 0)
+  if not ready[0]:
+    raise ProbeFinished
+  return ready
 
 
 read_fd, write_fd = os.pipe()
 event_fd, event_out = os.pipe()
 try:
-    os.write(write_fd, b"open\nrefresh\nclose\n")
-    os.write(event_out, b"interface=org.cups.cupsd.Notifier; member=PrinterStateChanged\n")
-    os.set_blocking(event_fd, False)
-    with os.fdopen(read_fd) as commands, patch.object(status.sys, "stdin", commands), \
-         patch.object(status, "Monitor") as monitor, patch.object(status, "NetWatch") as net, \
-         patch.object(status, "Events") as events, patch.object(status.select, "select", side_effect=check_commands):
-        monitor.return_value.busy = monitor.return_value.waiting = False
-        events.return_value.fd = event_fd
-        events.return_value.drain.side_effect = lambda: drain(SimpleNamespace(fd=event_fd))
-        events.return_value.renew_at = float("inf")
-        events.return_value.clock.return_value = 0.0
-        events.return_value.maintain.return_value = False
-        try:
-            status.main()
-        except ProbeFinished:
-            pass
-        check(net.return_value.set_watching.call_args.args == (False,), "the last command in a single pipe read closes the panel")
-        check(net.return_value.request_device.call_count == 3, "each refresh command and the printer event request a device reading")
-        check(monitor.return_value.poll_cups.call_count == 3, "closing the panel leaves the requested refresh pending")
+  os.write(write_fd, b"open\nrefresh\nclose\n")
+  os.write(event_out, b"interface=org.cups.cupsd.Notifier; member=PrinterStateChanged\n")
+  os.set_blocking(event_fd, False)
+  with os.fdopen(read_fd) as commands, patch.object(status.sys, "stdin", commands), \
+       patch.object(status, "Monitor") as monitor, patch.object(status, "NetWatch") as net, \
+       patch.object(status, "Events") as events, patch.object(status.select, "select", side_effect=check_commands):
+    monitor.return_value.busy = monitor.return_value.waiting = False
+    events.return_value.fd = event_fd
+    events.return_value.drain.side_effect = lambda: drain(SimpleNamespace(fd=event_fd))
+    events.return_value.renew_at = float("inf")
+    events.return_value.clock.return_value = 0.0
+    events.return_value.maintain.return_value = False
+    try:
+      status.main()
+    except ProbeFinished:
+      pass
+    check(net.return_value.set_watching.call_args.args == (False,), "the last command in a single pipe read closes the panel")
+    check(net.return_value.request_device.call_count == 3, "each refresh command and the printer event request a device reading")
+    check(monitor.return_value.poll_cups.call_count == 3, "closing the panel leaves the requested refresh pending")
 finally:
-    os.close(write_fd)
-    os.close(event_fd)
-    os.close(event_out)
+  os.close(write_fd)
+  os.close(event_fd)
+  os.close(event_out)
 
 # Each change is announced once, and what was already so at start is not.
 monitor = status.Monitor.__new__(status.Monitor)
