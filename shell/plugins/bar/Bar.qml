@@ -1639,9 +1639,10 @@ Item {
   onMistReadyChanged: if (mistReady && mistWait.running) settleTransparentForeground()
 
   // A sleeping output may never present a frame.
+  property int mistFrameTimeout: 500
   Timer {
     id: mistWait
-    interval: 500
+    interval: root.mistFrameTimeout
     onTriggered: root.settleTransparentForeground(true)
   }
 
