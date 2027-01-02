@@ -299,7 +299,9 @@ enable_internal() {
     omarchy-restart-hyprctl
   fi
 
-  [[ -f $MANUAL_DISABLE_FLAG ]] && omarchy-hyprland-monitor-external-active && return 0
+  # Recovery already checked for an unplug. If the manual rule survived,
+  # scale sync must not turn the panel back on after an unanswered query.
+  [[ -f $MANUAL_DISABLE_FLAG ]] && return 0
   sync_internal_scale
 
   if (( changed )); then
