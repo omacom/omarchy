@@ -1,9 +1,107 @@
 #!/bin/bash
 
-# omarchy:summary=Display the Omarchy logo in the terminal using green color.
+# omarchy:summary=Display the Omarchy logo in the terminal, in the login screen's colors.
+
+# logo.txt is UTF-8 block characters, read one character at a time.
+export LC_ALL=C.UTF-8
 
 clear
-echo -e "\033[32m"
-cat <$OMARCHY_PATH/logo.txt
-echo -e "\033[0m"
+echo
+
+# Shade the logo the way the login screen does (default/splash/ui/Logo.qml):
+# the theme's splash accent, or its accent, in five bands from light at the top
+# to dark at the bottom (omarchy-theme-logo-colors). logo.txt draws the same
+# 19-row pixel grid in half blocks, one blank half row above it, so each cell's
+# top and bottom half land in the band Logo.qml gives that pixel row. The Linux
+# console has no truecolor, and a theme without an accent keeps the plain
+# green logo.
+accent=$(omarchy-theme-color splash_accent 2>/dev/null || omarchy-theme-color accent 2>/dev/null)
+bands=()
+if [[ $TERM != linux && $accent =~ ^#[[:xdigit:]]{6}$ ]]; then
+  mapfile -t rows < <(omarchy-theme-logo-colors "$accent" 2>/dev/null)
+  if (( ${#rows[@]} == 15 )); then
+    for row in "${rows[0]}" "${rows[4]}" "${rows[6]}" "${rows[9]}" "${rows[11]}"; do
+      bands+=("$((16#${row:1:2})) $((16#${row:3:2})) $((16#${row:5:2}))")
+    done
+  fi
+fi
+
+if (( ${#bands[@]} != 5 )); then
+  printf '\e[32m'
+  cat <"$OMARCHY_PATH/logo.txt"
+  printf '\e[0m\n\n'
+  exit 0
+fi
+
+band_for_pixel_row=(0 0 0 0 0 1 1 2 2 2 2 3 3 3 4 4 4 4 4)
+band() {
+  local pixel_row=$1
+  (( pixel_row < 0 )) && pixel_row=0
+  (( pixel_row > 18 )) && pixel_row=18
+  echo "${bands[${band_for_pixel_row[pixel_row]}]}"
+}
+
+mapfile -t lines <"$OMARCHY_PATH/logo.txt"
+width=0
+top_colors=() bottom_colors=()
+for ((line_number = 0; line_number < ${#lines[@]}; line_number++)); do
+  (( ${#lines[line_number]} > width )) && width=${#lines[line_number]}
+  top_colors+=("$(band $((line_number * 2 - 1)))")
+  bottom_colors+=("$(band $((line_number * 2)))")
+done
+
+# Lift "r g b" toward white by $2 percent, as an SGR color.
+lift() {
+  local -a c=($1)
+  REPLY="$(( c[0] + (255 - c[0]) * $2 / 100 ));$(( c[1] + (255 - c[1]) * $2 / 100 ));$(( c[2] + (255 - c[2]) * $2 / 100 ))"
+}
+
+# One sweep of light across the wordmark, slanted like a reflection, then the
+# logo at rest. The highlight eases each half block toward white by how close
+# it sits to the beam, so the bands still read through it.
+draw() {
+  local beam=$1 frame="" line_number line i x amount top bottom
+  for ((line_number = 0; line_number < ${#lines[@]}; line_number++)); do
+    line=${lines[line_number]}
+    for ((i = 0; i < ${#line}; i++)); do
+      case ${line:i:1} in
+        " ") frame+=" "; continue ;;
+      esac
+      x=$(( i + ${#lines[@]} - line_number - beam ))
+      amount=$(( x < 0 ? -x : x ))
+      amount=$(( amount < 7 ? (7 - amount) * 12 : 0 ))
+      if (( amount )); then
+        lift "${top_colors[line_number]}" "$amount"; top=$REPLY
+        lift "${bottom_colors[line_number]}" "$amount"; bottom=$REPLY
+      else
+        top=${top_colors[line_number]// /;} bottom=${bottom_colors[line_number]// /;}
+      fi
+      case ${line:i:1} in
+        "▀") frame+="\e[38;2;${top}m▀" ;;
+        "▄") frame+="\e[38;2;${bottom}m▄" ;;
+        "█")
+          if [[ $top == "$bottom" ]]; then
+            frame+="\e[38;2;${top}m█"
+          else
+            frame+="\e[38;2;${top};48;2;${bottom}m▀\e[49m"
+          fi
+          ;;
+        *) frame+="${line:i:1}" ;;
+      esac
+    done
+    frame+="\e[0m\n"
+  done
+  printf '\e[2;1H%b' "$frame"
+}
+
+if [[ -t 1 ]]; then
+  printf '\e[?25l'
+  for ((beam = -8; beam < width + ${#lines[@]} + 8; beam += 7)); do
+    draw "$beam"
+  done
+  printf '\e[?25h'
+fi
+draw -100
+
+echo
 echo
