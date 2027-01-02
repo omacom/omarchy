@@ -53,7 +53,7 @@ process 200 "0::/system.slice/kiosk.service" 3 "$dri/card2"
 for pidof_target in omarchy-splashd sway; do
   for cgroup in "0::/" "0::/init.scope" $'1:net_cls:/\n0::/init.scope'; do
     process 100 "$cgroup" 3 "$dri/card1" 4 "$dri/card0" 5 "$dri/card1" 6 "$dri/renderD128" 7 "$test_tmp/other"
-    found=$(splash_devices | tr '\n' ' ')
+    found=$(splash_devices | cut -d: -f3- | tr '\n' ' ')
     [[ $found == "$dri/card0 $dri/card1 " ]] ||
       fail "every card the splash draws on is held, and only those" "$pidof_target in $cgroup, found: $found"
   done
@@ -71,27 +71,55 @@ ln -sfn "$drivers/nvidia" "$drm/card1/device/driver"
 ln -sfn "$drivers/nvidia-drm" "$drm/card2/device/driver"
 rm -rf "$proc/100"
 process 100 "0::/init.scope" 3 "$dri/card0" 4 "$dri/card1" 5 "$dri/card2"
-found=$(splash_devices | tr '\n' ' ')
+found=$(splash_devices | cut -d: -f3- | tr '\n' ' ')
 [[ $found == "$dri/card0 " ]] ||
   fail "hold skips nvidia and nvidia-drm cards on hybrid systems" "found: $found"
 
 rm -rf "$proc/100"
 process 100 "0::/init.scope" 3 "$dri/card1"
-found=$(splash_devices | tr '\n' ' ')
+found=$(splash_devices | cut -d: -f3- | tr '\n' ' ')
 [[ -z $found ]] ||
   fail "hold skips nvidia-only systems so drm_lastclose runs" "found: $found"
 rm -rf "$drm"
 pass "hold skips nvidia and nvidia-drm cards"
 
-# The one DROP_MASTER error the holder goes on from is EINVAL, a file that isn't
-# the master. On any other, as a plain file's ENOTTY, it gives up rather than
-# keep a file that may be.
+# A plain file's ENOTTY is neither a non-master (EINVAL) nor an unplug
+# (ENODEV). Give up rather than keep a file that may be master.
 exec {fd}<"$dri/card0"
-if drop_master "$fd:$dri/card0" 2>/dev/null; then
+if drop_master "$fd:$(stat -Lc '%d:%i' "$dri/card0"):$dri/card0" 2>/dev/null; then
   fail "a file whose DRM master can't be dropped is not held"
 fi
 exec {fd}<&-
 pass "a file whose DRM master can't be dropped is not held"
+
+# A card can disappear before DROP_MASTER while the other is still usable.
+# Stand in for the kernel on regular files, including a reused card name.
+cat >"$test_tmp/Drm.pm" <<'PERL'
+use Errno qw(ENODEV EINVAL);
+my $calls = 0;
+*CORE::GLOBAL::ioctl = sub {
+  $! = $calls++ == 0 ? ENODEV : EINVAL;
+  return undef;
+};
+1;
+PERL
+cards=()
+for card in "$dri"/card*; do
+  identity=$(stat -Lc '%d:%i' "$card")
+  if [[ $card == "$dri/card2" ]]; then
+    mv "$card" "$card.old"
+    touch "$card"
+  fi
+  exec {fd}<"$card"
+  cards+=("$fd:$identity:$card")
+done
+PERL5OPT=-MDrm PERL5LIB="$test_tmp" drop_master "${cards[@]}" ||
+  fail "an unplug during DROP_MASTER is harmless"
+[[ ! -e /dev/fd/${cards[0]%%:*} && ! -e /dev/fd/${cards[2]%%:*} ]] ||
+  fail "the holder closes unplugged and replacement cards while another display remains"
+[[ /dev/fd/${cards[1]%%:*} -ef $dri/card1 ]] ||
+  fail "the holder keeps the surviving original card open"
+pass "DROP_MASTER skips unplugged and replaced cards and keeps the other display"
 
 adopt=$test_tmp/adopt
 
@@ -99,8 +127,18 @@ adopt=$test_tmp/adopt
 # 300), its events read from $1 and its time limit $2 seconds, in a process of
 # its own given 5 seconds.
 holder_waits() {
-  timeout 5 bash -c '. "$1"; proc=$2; nodes=("$3" "$4"); logind=300 adopt=$5 cap=$6; exec {events}<>"$7"; wait_for_session' \
-    _ "$hold" "$proc" "$dri/card0" "$dri/card1" "$adopt" "${2:-20}" "$1"
+  timeout 5 bash -c '
+    . "$1"
+    proc=$2 nodes=("$3" "$4") logind=300 adopt=$5 cap=$6
+    exec {first}<"$3" {second}<"$4" {events}<>"$7"
+    opened=("$first:$3" "$second:$4")
+    if [[ $8 == "unplug" ]]; then
+      rm "$3" "$4"
+      touch "$3"
+    fi
+    wait_for_session
+  ' \
+    _ "$hold" "$proc" "$dri/card0" "$dri/card1" "$adopt" "${2:-20}" "$1" "${3:-}"
 }
 
 # A session's compositor takes the GPUs one at a time: the first one ends the
@@ -125,6 +163,13 @@ mkfifo "$test_tmp/events"
 out=$(holder_waits "$test_tmp/events" 1) || fail "the holder lets go at its time limit when no session comes" "still holding after 5 s"
 [[ $out == *"no session took"* ]] || fail "the holder lets go at its time limit when no session comes" "$out"
 pass "the holder lets go at its time limit when no session comes"
+
+# A replacement can reuse the path before the holder sees the unplug.
+# Neither it nor a vanished card has the frame the holder opened.
+touch "$adopt"
+out=$(holder_waits "$test_tmp/events" 20 unplug) || fail "the holder lets go after unplug" "$out"
+[[ ! -e $adopt ]] || fail "a replacement cannot adopt the removed cards' frame" "$out"
+pass "unplugging the last held card ends adoption even when its name is reused"
 
 # When the splash already exited before hold starts (e.g. Escape or simpledrm
 # unbind in the real root), hold notifies systemd and exits 0 without creating
