@@ -200,6 +200,8 @@ if [[ -f $HOME/.hermes/hermes-agent/.hermes-bootstrap-complete ]]; then
     fi
   done
 
+  omarchy-remove-stale-hermes-launcher
+
   # When Hermes brought its own Node it symlinked these next to its own commands,
   # and they point at what we just deleted. Only the links into ~/.hermes: a
   # system Node, or someone else's, lives somewhere else entirely.

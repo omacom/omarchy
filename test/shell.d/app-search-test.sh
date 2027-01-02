@@ -53,13 +53,34 @@ const entries = [
   }
 ]
 
-// Keep the packaged launcher when upstream rebuilds register their own entry.
 const configuredHides = new Set(fs.readFileSync(path.join(root, 'default/omarchy/launcher.hides'), 'utf8').trim().split(/\n/))
-const hermesEntries = [{ name: 'Hermes', id: 'hermes' }, { name: 'Hermes', id: 'com.nousresearch.hermes' }, { name: 'Hermes', id: 'hermes-desktop' }]
-for (const query of ['', 'hermes']) {
-  const visible = search.sortedEntries(hermesEntries, query, entry => configuredHides.has(entry.id))
-  assertDeepEqual(visible.map(row => row.entry.id), ['hermes-desktop'], 'only the packaged Hermes launcher is visible')
+const desktopHides = new Set()
+const hermesEntries = [{ name: 'Hermes', id: 'hermes' }, { name: 'Hermes', id: 'com.nousresearch.hermes' }]
+const packagedHermes = { name: 'Hermes', id: 'hermes-desktop' }
+
+function assertVisibleHermes(ids, description) {
+  for (const query of ['', 'hermes']) {
+    const visible = search.sortedEntries(hermesEntries, query, entry => configuredHides.has(entry.id) || desktopHides.has(entry.id))
+    assertDeepEqual(visible.map(row => row.entry.id), ids, description)
+  }
 }
+
+assertVisibleHermes(['hermes'], 'standalone Hermes remains visible without the packaged app')
+hermesEntries.push(packagedHermes)
+assertVisibleHermes(['hermes-desktop'], 'only the packaged Hermes launcher is visible')
+packagedHermes.noDisplay = true
+assertVisibleHermes(['hermes'], 'a NoDisplay override for the packaged app leaves standalone Hermes visible')
+delete packagedHermes.noDisplay
+configuredHides.add('hermes-desktop')
+assertVisibleHermes(['hermes'], 'hiding the packaged app in launcher.hides leaves standalone Hermes visible')
+configuredHides.delete('hermes-desktop')
+desktopHides.add('hermes-desktop')
+assertVisibleHermes(['hermes'], 'desktop visibility rules for the packaged app leave standalone Hermes visible')
+desktopHides.clear()
+hermesEntries.pop()
+assertVisibleHermes(['hermes'], 'removing the packaged app restores the standalone launcher')
+desktopHides.add('hermes')
+assertVisibleHermes([], 'standalone Hermes still honors desktop visibility')
 
 const contactMatches = search.sortedEntries(entries, 'contact').map(row => search.entryName(row.entry))
 assertDeepEqual(contactMatches, ['Google Contacts'], 'contact search only returns direct contact matches')

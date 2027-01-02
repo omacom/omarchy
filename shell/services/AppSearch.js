@@ -98,10 +98,17 @@ function sortedEntries(values, query, hiddenCallback) {
   var q = String(query || "").trim()
   var rows = []
 
+  function visible(entry) {
+    return entry && !entry.noDisplay && !(hiddenCallback && hiddenCallback(entry))
+  }
+
   for (var i = 0; i < values.length; i++) {
     var entry = values[i]
-    if (!entry || entry.noDisplay) continue
-    if (hiddenCallback && hiddenCallback(entry)) continue
+    if (!visible(entry)) continue
+    // Only a visible packaged launcher can replace the one Hermes registers.
+    if (entry.id === "hermes" && values.some(function(other) {
+      return other && other.id === "hermes-desktop" && visible(other)
+    })) continue
     var name = entryName(entry)
     if (!name) continue
     var score = fuzzyScore(entry, q)
