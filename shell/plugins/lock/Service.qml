@@ -750,6 +750,7 @@ Item {
         anchors.fill: parent
         visible: !root.loginScreenHandingOff
         readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
+        userName: root.accountLabel
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
         backgroundVersion: wallpaperRequest.version
@@ -832,6 +833,7 @@ Item {
     LockView {
       anchors.fill: parent
       readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
+      userName: root.accountLabel
       backgroundPath: root.backgroundPath
       videoPosterPath: root.videoPosterPath
       backgroundVersion: wallpaperRequest.version
@@ -1286,6 +1288,36 @@ Item {
     if (!lockRequested) return
     if (authenticatingPassword) idleBlankTimer.stop()
     else armBlankTimer()
+  }
+
+  property string accountLabel: ""
+
+  function sessionLabel(passwd, owner) {
+    // Match the splash greeter's regular login accounts.
+    let foundOwner = false
+    let foundOther = false
+    for (const line of passwd.split("\n")) {
+      const fields = line.split(":")
+      if (fields.length !== 7 || !fields[0] || !/^\d+$/.test(fields[2])) continue
+      const uid = Number(fields[2])
+      if (uid < 1000 || uid >= 60000 || /(nologin|false)$/.test(fields[6])) continue
+      if (fields[0] === owner) foundOwner = true
+      else foundOther = true
+      if (foundOwner && foundOther) return owner
+    }
+    return ""
+  }
+
+  FileView {
+    path: "/etc/passwd"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.accountLabel = root.sessionLabel(text(), root.userName)
+    onLoadFailed: root.accountLabel = ""
+    onFileChanged: {
+      root.accountLabel = ""
+      reload()
+    }
   }
 
   onFingerprintMonitoringChanged: syncFingerprintMonitor()

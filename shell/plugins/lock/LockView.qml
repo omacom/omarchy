@@ -8,6 +8,7 @@ import qs.Ui
 Item {
   id: root
 
+  property string userName: ""
   // Right-to-left languages read the lock screen mirrored.
   LayoutMirroring.enabled: Commons.I18n.rightToLeft
   LayoutMirroring.childrenInherit: true
@@ -181,7 +182,7 @@ Item {
       id: mark
       objectName: "lockMark"
       transformOrigin: Item.Top
-      scale: item ? Util.clamp((inputField.y - 16) / Math.max(1, item.markBottom), 0, 1) : 1
+      scale: item ? Util.clamp((inputField.y - inputField.accountSpace - 16) / Math.max(1, item.markBottom), 0, 1) : 1
       anchors.fill: parent
       active: root.splash && root.loadBackground
       source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
@@ -248,6 +249,32 @@ Item {
       onPositionChanged: root.wakeRequested()
     }
 
+    Rectangle {
+      id: accountBadge
+      opacity: inputField.opacity
+      anchors.bottom: inputField.top
+      anchors.bottomMargin: 14
+      anchors.horizontalCenter: inputField.horizontalCenter
+      visible: root.userName.length > 0
+      width: Math.min(inputField.width, account.implicitWidth + 32)
+      height: account.implicitHeight + 14
+      radius: Style.cornerRadius
+      color: Commons.Color.lock.background
+
+      Text {
+        id: account
+        anchors.centerIn: parent
+        width: parent.width - 32
+        textFormat: Text.PlainText
+        text: root.userName
+        color: Commons.Color.lock.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.heading
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideMiddle
+      }
+    }
+
     // A sibling keeps the shadow outside the password field's content clip.
     Loader {
       id: inputFieldShadow
@@ -272,8 +299,9 @@ Item {
       height: root.fieldHeight
       readonly property point place: Util.placed(root.themed ? root.config : {}, width, height, parent)
       x: Util.clamp(place.x, 0, parent.width - width)
+      readonly property real accountSpace: accountBadge.visible ? accountBadge.height + accountBadge.anchors.bottomMargin : 0
       // Under the mark, with room below for the fingerprint notice.
-      y: Util.clamp(mark.item ? Math.round(mark.item.markBottom + 40) : place.y, 0, parent.height - height - 64)
+      y: Util.clamp(mark.item ? Math.round(mark.item.markBottom + 40 + accountSpace) : place.y, accountSpace, parent.height - height - 64)
       // Solid among widgets, so one behind the field never muddles the password.
       color: root.themed ? Util.alpha(Commons.Color.lock.background, 1) : Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
