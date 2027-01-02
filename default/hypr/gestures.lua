@@ -1,4 +1,4 @@
--- Touchpad gestures. See https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/
+-- Touchpad gestures. See https://wiki.hypr.land/configuring/core/binds/gestures/
 --
 -- Hyprland rejects a second gesture on the same fingers and direction, so
 -- overriding one of these means unsetting it first:

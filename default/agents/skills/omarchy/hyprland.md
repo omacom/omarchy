@@ -123,7 +123,7 @@ List monitors and supported modes: `hyprctl monitors all`
 **CRITICAL: Hyprland window rules syntax changes frequently between versions.**
 
 Before writing ANY window rules, you MUST fetch the current documentation from the official Hyprland wiki:
-- https://wiki.hypr.land/Configuring/Basics/Window-Rules/
+- https://wiki.hypr.land/configuring/core/rules/window-rules/
 
 DO NOT rely on cached or memorized window rule syntax. The format has changed multiple times and using outdated syntax will cause errors or unexpected behavior.
 
