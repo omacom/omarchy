@@ -1,6 +1,7 @@
 #!/usr/bin/python
-"""Terminus for the setup console, plus the half blocks the Omarchy logo needs,
-drawn in the slots of ŉ and ₧, which nothing setup prints uses.
+"""Terminus for the setup console, plus the half blocks the Omarchy progress icon
+needs, drawn in the slots of ŉ and ₧, and the Braille glyphs the Omarchy logo
+uses, appended as new glyphs.
 
 Usage: console-font.py <terminus .psf[.gz]> <output .psf>
 """
@@ -16,8 +17,45 @@ PSF1_MAGIC = b"\x36\x04"
 PSF2_MAGIC = b"\x72\xb5\x4a\x86"
 
 UPPER_HALF, LOWER_HALF = 0x2580, 0x2584
-# Glyphs that draw only this one character, so nothing else loses its glyph.
-SACRIFICED = {0x0149: UPPER_HALF, 0x20A7: LOWER_HALF}
+# Braille codepoints the Omarchy logo actually uses (from logo.txt).
+BRAILLE_USED = {
+0x2801,
+    0x2803,
+    0x2807,
+    0x2809,
+    0x280B,
+    0x280F,
+    0x2818,
+    0x2819,
+    0x281B,
+    0x283F,
+    0x2840,
+    0x2844,
+    0x2847,
+    0x284F,
+    0x285F,
+    0x287F,
+    0x2880,
+    0x28A0,
+    0x28B0,
+    0x28B8,
+    0x28B9,
+    0x28BB,
+    0x28BF,
+    0x28C0,
+    0x28C4,
+    0x28C7,
+    0x28E0,
+    0x28E4,
+    0x28E7,
+    0x28F4,
+    0x28F6,
+    0x28F7,
+    0x28F8,
+    0x28FC,
+    0x28FE,
+    0x28FF
+}
 
 # Characters setup and gum print, drawn with Terminus's closest glyph.
 ALIASES = {
@@ -109,14 +147,32 @@ def half_block(width: int, height: int, upper: bool) -> bytes:
     return b"".join(row.to_bytes(row_bytes, "big") for row in rows)
 
 
+def braille_glyph(width: int, height: int, pattern: int) -> bytes:
+    dot_w, dot_h = width // 4, height // 8
+    x0, y0 = (width - 3 * dot_w) // 2, (height - 7 * dot_h) // 2
+    step = 2 * dot_h
+    dots = ((0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3))
+    pixels = [[False] * width for _ in range(height)]
+    for dot, (col, row) in enumerate(dots):
+        if pattern & (1 << dot):
+            x = x0 + col * 2 * dot_w
+            y = y0 + row * step
+            for py in range(y, y + dot_h):
+                for px in range(x, x + dot_w):
+                    pixels[py][px] = True
+    row_bytes = (width + 7) // 8
+    out = bytearray()
+    for row in pixels:
+        value = 0
+        for x, on in enumerate(row):
+            if on:
+                value |= 1 << (row_bytes * 8 - 1 - x)
+        out += value.to_bytes(row_bytes, "big")
+    return bytes(out)
+
+
 def patch(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) -> None:
     owner = {codepoint: index for index, codepoints in enumerate(table) for codepoint in codepoints}
-    for codepoint, block in SACRIFICED.items():
-        index = owner[codepoint]
-        if table[index] != [codepoint]:
-            raise ValueError(f"U+{codepoint:04X} shares its glyph with {table[index]}")
-        glyphs[index] = half_block(width, height, block == UPPER_HALF)
-        table[index] = [block]
     for codepoint, bitmap in RUSSIAN_FORMS.get((width, height), {}).items():
         index = owner.get(codepoint)
         if index is not None and table[index] == [codepoint]:
@@ -127,6 +183,34 @@ def patch(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) 
     for codepoint, glyph_of in ALIASES.items():
         if codepoint not in owner and glyph_of in owner:
             table[owner[glyph_of]].append(codepoint)
+    # The kernel rejects console fonts with more than 512 glyphs, so the Braille
+    # patterns cannot be appended as new slots. Reuse glyph slots that carry no
+    # codepoint; Terminus maps all 512, so fall back to its last slots, which
+    # hold rarely used symbols, and drop their old codepoints.
+    # Keep the euro sign and the characters setup's aliases draw through (such as
+    # √ for ✓) in their own slots. Overwrite only the slots actually reused:
+    # clearing every candidate up front would drop the mappings of the candidates
+    # left over, which is what cost setup its punctuation.
+    protected = {0x0149, 0x20A7, 0x20AC} | set(ALIASES.values())
+    unused = [index for index, codepoints in enumerate(table) if not codepoints]
+    if not unused:
+      unused = [index for index in range(len(glyphs) - 64, len(glyphs))
+                if not (set(table[index]) & protected)]
+    generated = [UPPER_HALF, LOWER_HALF] + sorted(BRAILLE_USED)
+    for codepoint in generated:
+        if codepoint in owner:
+            continue
+        if not unused:
+            break
+        index = unused.pop()
+        if codepoint == UPPER_HALF:
+            glyphs[index] = half_block(width, height, True)
+        elif codepoint == LOWER_HALF:
+            glyphs[index] = half_block(width, height, False)
+        else:
+            glyphs[index] = braille_glyph(width, height, codepoint - 0x2800)
+        table[index] = [codepoint]
+        owner[codepoint] = index
 
 
 def write_psf2(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) -> bytes:

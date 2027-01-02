@@ -1,7 +1,7 @@
 # The console font setup is drawn in: Terminus, which covers every language the
-# setup form can be read in, patched with the half blocks the Omarchy logo and
-# the progress icon are made of (console-font.py). The kernel's own fonts carry
-# only the IBM PC character set.
+# setup form can be read in, patched with the half blocks the progress icon is
+# made of and the Braille glyphs the Omarchy logo is made of
+# (console-font.py). The kernel's own fonts carry only the IBM PC character set.
 #
 # Sourced by first-boot owner setup (omarchy-provision-owner) and, through the
 # copy the ISO vendors beside its copy of setup-form.sh, by the installer, so an
