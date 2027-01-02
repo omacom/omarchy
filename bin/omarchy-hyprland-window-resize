@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# omarchy:summary=Resize the focused window, using column resize on a scrolling workspace
+# omarchy:args=<dx> <dy>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+dx=${1:-0}
+dy=${2:-0}
+[[ $dx =~ ^-?[0-9]+$ && $dy =~ ^-?[0-9]+$ ]] || exit 1
+
+workspace=$(hyprctl activewindow -j | jq -r 'select(.floating == false) | .workspace.id // empty')
+if [[ -n $workspace && $dy == "0" && $dx != "0" ]] &&
+  [[ $(omarchy-hyprland-workspace-layout-current "$workspace") == "scrolling" ]] &&
+  [[ $(hyprctl getoption scrolling:direction -j | jq -r .str) =~ ^(left|right)$ ]]; then
+  width=$(hyprctl monitors -j | jq -r '.[] | select(.focused) | (if .transform % 2 == 1 then .height else .width end) / .scale')
+  [[ $width =~ ^[0-9]+([.][0-9]+)?$ && $width != "0" ]] || width=1920
+
+  # The pixel binding moves the left edge. Column resize changes width.
+  delta=$(awk -v dx="$dx" -v width="$width" 'BEGIN { printf "%+.3f", (-dx) / width }')
+  hyprctl dispatch "hl.dsp.layout(\"colresize $delta\")" >/dev/null
+else
+  hyprctl dispatch "hl.dsp.window.resize({ x = $dx, y = $dy, relative = true })" >/dev/null
+fi
