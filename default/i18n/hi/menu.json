@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "फ़ॉन्ट"
   },
-  "appearance.font.install": {
-    "label": "इंस्टॉल करें",
-    "title": "फ़ॉन्ट इंस्टॉल करें"
-  },
   "appearance.top-bar": {
     "label": "मेनू बार"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "संपादक"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "गेमिंग"
@@ -1008,9 +986,6 @@
   "update.kernel": {
     "label": "कर्नेल"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "setup.keyboard": {
     "label": "कीबोर्ड"
   },
@@ -1365,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "चीन"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1762,9 +1734,6 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
@@ -1776,5 +1745,17 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "दृश्य हॉटकी बंद"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "उपयोगकर्ता"
+  },
+  "setup.users.add": {
+    "label": "जोड़ें"
   }
 }

@@ -806,7 +806,7 @@ ShellRoot {
       }
     })
     if (!api) return null
-    if (barCapabilities)
+    if (barCapabilities || shell.manifestHasKind(manifest, "service"))
       api.sessionLocked = Qt.binding(function() { return shell.sessionLocked })
 
     var next = ({})

@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Fontti"
   },
-  "appearance.font.install": {
-    "label": "Asenna",
-    "title": "Asenna fontti"
-  },
   "appearance.top-bar": {
     "label": "Valikkopalkki"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "Editori"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Pelaaminen"
@@ -1008,9 +986,6 @@
   "update.kernel": {
     "label": "Ydin"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "setup.keyboard": {
     "label": "Näppäimistö"
   },
@@ -1365,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "Kiina"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1762,9 +1734,6 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
@@ -1776,5 +1745,17 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "Pikanäppäimet piiloon"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Käyttäjät"
+  },
+  "setup.users.add": {
+    "label": "Lisää"
   }
 }

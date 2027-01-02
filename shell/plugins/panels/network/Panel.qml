@@ -73,7 +73,7 @@ Panel {
   property bool wifiHardwareMissing: false
   property int wifiHardwareGeneration: 0
   property int wifiHardwareRequest: -1
-  readonly property bool needsWifiHardwareCheck: kind === "disconnected" && !wifiDevice
+  readonly property bool needsWifiHardwareCheck: networkManagerAvailable && kind === "disconnected" && !wifiDevice
   // No bound Wi-Fi device is a different state from a link that is down,
   // but a wired desktop with no Wi-Fi card at all is also disconnected when
   // its cable is unplugged. Ask `omarchy-rollcall` whether a Wi-Fi card is
@@ -567,6 +567,9 @@ Panel {
     // for the open SSID looks out of range even while it is connected. Trust
     // the device's own state then instead of flickering to disconnected.
     if (wifiDevice && wifiDevice.connected) return "wifi"
+    // Cloud VMs and other systemd-networkd hosts run without NetworkManager,
+    // so fall back to the active wired route reported by omarchy-network-status.
+    if (!networkManagerAvailable && info.type === "ethernet" && info.iface) return "ethernet"
     return "disconnected"
   }
   readonly property int signalStrength: kind === "wifi"
@@ -1618,7 +1621,7 @@ Panel {
           color: root.restricted ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.display
-          opacity: root.networkManagerAvailable ? 1.0 : 0.5
+          opacity: root.networkManagerAvailable || root.kind !== "disconnected" ? 1.0 : 0.5
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
         }
@@ -1741,7 +1744,7 @@ Panel {
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
-            font.letterSpacing: 1.2
+            font.letterSpacing: Commons.I18n.letterSpacing(1.2)
             elide: Text.ElideRight
           }
 
