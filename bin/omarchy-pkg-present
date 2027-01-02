@@ -3,8 +3,16 @@
 # omarchy:summary=Returns true if all of the named packages are installed on the system (or false if any of them are missing).
 # omarchy:args=<packages...>
 
-for pkg in "$@"; do
-  pacman -Q -- "$pkg" &>/dev/null || exit 1
-done
+# pacman -Q with no names lists every installed package, so an empty check
+# stays a no-op the way a per-package loop would.
+if (( $# == 0 )); then
+  exit 0
+fi
 
-exit 0
+# One query covers the whole list. pacman -Q already resolves provides, and it
+# exits 0 only when every named package is installed.
+if pacman -Q -- "$@" &>/dev/null; then
+  exit 0
+else
+  exit 1
+fi

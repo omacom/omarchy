@@ -41,7 +41,9 @@ case "$1" in
     else
       shift
     fi
-    grep -qx -- "$1" <<< "${INSTALLED:-}"
+    for pkg in "$@"; do
+      grep -qx -- "$pkg" <<< "${INSTALLED:-}" || exit 1
+    done
     ;;
   # Ownership query, not a transaction: answer it without logging a call.
   # Only the library the setup cares about has an owner here, so any other path

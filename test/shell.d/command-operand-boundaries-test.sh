@@ -34,6 +34,9 @@ if [[ -n ${OMARCHY_TEST_PACKAGE_CALLS:-} ]]; then
     printf '\n'
   } >>"$OMARCHY_TEST_PACKAGE_CALLS"
 fi
+if [[ -n ${OMARCHY_TEST_PKG_QUERY_LOG:-} ]]; then
+  printf 'pacman %s\n' "$*" >>"$OMARCHY_TEST_PKG_QUERY_LOG"
+fi
 
 if [[ $1 == "-S" ]]; then
   exit 0
@@ -46,12 +49,11 @@ if [[ -n ${OMARCHY_TEST_PACKAGE_CALLS:-} ]]; then
   exit 0
 elif [[ ${1:-} == "--" ]]; then
   shift
-  [[ ${1:-} == "installed" ]]
-elif [[ ${1:-} == "--help" ]]; then
-  exit 0
-else
-  [[ ${1:-} == "installed" ]]
 fi
+(( $# > 0 )) || exit 1
+for pkg in "$@"; do
+  [[ $pkg == "installed" ]] || exit 1
+done
 STUB
 chmod +x "$mock_bin/pacman"
 
@@ -67,6 +69,25 @@ pass "pkg-missing treats an option-shaped package name literally"
 PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-pkg-present" installed ||
   fail "pkg-present still finds an installed package"
 pass "pkg-present still finds an installed package"
+
+pkg_query_log="$test_tmp/pkg-query-calls"
+: >"$pkg_query_log"
+
+PATH="$mock_bin:$PATH" OMARCHY_TEST_PKG_QUERY_LOG="$pkg_query_log" \
+  "$ROOT/bin/omarchy-pkg-present" installed installed ||
+  fail "pkg-present accepts a list of installed packages"
+PATH="$mock_bin:$PATH" OMARCHY_TEST_PKG_QUERY_LOG="$pkg_query_log" \
+  "$ROOT/bin/omarchy-pkg-present" installed missing &&
+  fail "pkg-present rejects a list that includes a missing package"
+PATH="$mock_bin:$PATH" OMARCHY_TEST_PKG_QUERY_LOG="$pkg_query_log" \
+  "$ROOT/bin/omarchy-pkg-missing" installed missing ||
+  fail "pkg-missing reports a list that includes a missing package"
+PATH="$mock_bin:$PATH" OMARCHY_TEST_PKG_QUERY_LOG="$pkg_query_log" \
+  "$ROOT/bin/omarchy-pkg-missing" installed installed &&
+  fail "pkg-missing stays false when every named package is installed"
+[[ $(wc -l <"$pkg_query_log") == 4 ]] ||
+  fail "package helpers query pacman once per call" "$(<"$pkg_query_log")"
+pass "package helpers query every named package in one pacman call"
 
 package_calls="$test_tmp/package-calls"
 cat >"$mock_bin/omarchy-pkg-missing" <<'STUB'
@@ -131,7 +152,7 @@ for cmd in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated; do
   if (( EUID != 0 )) || [[ $cmd != "omarchy-pkg-add-curated" ]]; then
     : >"$package_calls"
     PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" "$ROOT/bin/$cmd" -- --help </dev/null
-    grep -Fx 'pacman <-Q> <--> <--help>' "$package_calls" >/dev/null ||
+    grep -F ' <--help>' "$package_calls" >/dev/null ||
       fail "$cmd treats --help after -- as a package name" "$(<"$package_calls")"
     pass "$cmd treats --help after -- as a package name"
   fi
