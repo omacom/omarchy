@@ -301,6 +301,25 @@ OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,040
 ! OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,0403 14e4:* || fail "omarchy-hw-pci enforces class prefix"
 pass "omarchy-hw-pci matches PCI vendor/device IDs and classes from sysfs"
 
+# A PCI device can disappear between reading its class and its ID.
+nvidia="$test_tmp/pci-nvidia"
+mkdir -p "$nvidia/0000:01:00.0" "$nvidia/0000:02:00.0"
+for gpu in "$nvidia"/*; do
+  echo 0x10de >"$gpu/vendor"
+  echo 0x030000 >"$gpu/class"
+done
+for probe in gsp without-gsp; do
+  if [[ $probe == "gsp" ]]; then
+    echo 0x2204 >"$nvidia/0000:02:00.0/device"
+  else
+    echo 0x1b80 >"$nvidia/0000:02:00.0/device"
+  fi
+  OMARCHY_PCI_DEVICES_PATH="$nvidia" "$ROOT/bin/omarchy-hw-nvidia-$probe" 2>"$test_tmp/errors" ||
+    fail "the $probe probe finds the next GPU"
+  [[ ! -s $test_tmp/errors ]] || fail "the $probe probe skips a missing PCI ID quietly"
+done
+pass "NVIDIA driver probes skip a missing PCI ID and keep looking"
+
 # omarchy-hw-intel-sof matches only Intel SOF DSP classes (0x040100, 0x040380)
 # and skips legacy Intel HD Audio (0x040300) and non-Intel audio controllers.
 sof_legacy="$test_tmp/pci-sof-legacy"
