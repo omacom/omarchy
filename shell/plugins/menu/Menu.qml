@@ -1745,6 +1745,8 @@ Item {
             echoMode: root.dmenuSecret ? TextInput.Password : TextInput.Normal
             inputMethodHints: root.dmenuSecret ? Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
             color: root.foreground
+            selectionColor: root.selectedBackground
+            selectedTextColor: root.selectedText
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
             onTextChanged: if (text !== root.filterText) root.setFilter(text)
