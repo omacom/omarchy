@@ -37,8 +37,19 @@ mount_filesystem() {
   done
 }
 
+declare -A seen_blocks=()
+
+forget_drive() {
+  local drive_path=$1 path
+
+  for path in "${!seen_blocks[@]}"; do
+    [[ ${seen_blocks[$path]} == "$drive_path|"* ]] && unset 'seen_blocks[$path]'
+  done
+}
+
 handle_block_device() {
   local path=$1 name dev hint_path backing mount_points cleartext
+  local drive_path media_prop media_key=""
   local -a props
 
   name=$(decode_udisks_name "${path##*/}")
@@ -58,14 +69,37 @@ handle_block_device() {
 
   mapfile -t props < <(
     busctl get-property org.freedesktop.UDisks2 "$hint_path" \
-      org.freedesktop.UDisks2.Block HintAuto HintIgnore 2>/dev/null
+      org.freedesktop.UDisks2.Block HintAuto HintIgnore Drive IdUUID 2>/dev/null
   )
   [[ ${props[0]:-} == "b true" && ${props[1]:-} == "b false" ]] || return 0
+
+  # Rescans announce ejected partitions again. A new detection time means new
+  # media, and a changed filesystem UUID means a reformat on the same media.
+  if [[ $hint_path == "$path" && ${props[2]:-} =~ ^o\ \"(/org/freedesktop/UDisks2/drives/.+)\"$ ]]; then
+    drive_path=${BASH_REMATCH[1]}
+    media_prop=$(
+      busctl get-property org.freedesktop.UDisks2 "$drive_path" \
+        org.freedesktop.UDisks2.Drive TimeMediaDetected 2>/dev/null
+    )
+    if [[ $media_prop =~ ^t\ ([1-9][0-9]*)$ ]]; then
+      media_key="$drive_path|${BASH_REMATCH[1]}|"
+      local previous=${seen_blocks[$path]:-} uuid=${props[3]:-}
+      [[ $uuid == 's ""' ]] && uuid=""
+      if [[ $previous == "$media_key"* ]]; then
+        [[ -n $uuid && $previous != "$media_key" && $previous != "$media_key$uuid" ]] || return 0
+      fi
+      media_key+=$uuid
+    fi
+  fi
+
+  # A failed lookup doesn't make a known partition new. Always allow cleartext devices.
+  [[ -n $media_key || $hint_path != "$path" || -z ${seen_blocks[$path]:-} ]] || return 0
 
   if mount_points=$(
     busctl get-property org.freedesktop.UDisks2 "$path" \
       org.freedesktop.UDisks2.Filesystem MountPoints 2>/dev/null
   ); then
+    [[ -z $media_key ]] || seen_blocks[$path]=$media_key
     if [[ $mount_points == "aay 0" ]]; then
       mount_filesystem "$dev" &
     fi
@@ -76,6 +110,7 @@ handle_block_device() {
     busctl get-property org.freedesktop.UDisks2 "$path" \
       org.freedesktop.UDisks2.Encrypted CleartextDevice 2>/dev/null
   ); then
+    [[ -z $media_key ]] || seen_blocks[$path]=$media_key
     if [[ $cleartext == 'o "/"' ]]; then
       omarchy-drive-unlock "$dev" >/dev/null 2>&1 &
     fi
@@ -103,8 +138,10 @@ IFS= read -r _ <&"${MONITOR[0]}" || exit 0
 
 scan_existing
 
-while IFS= read -r line <&"${MONITOR[0]}"; do
+while IFS= read -r line; do
   if [[ $line =~ InterfacesAdded\ \(objectpath\ \'(/org/freedesktop/UDisks2/block_devices/[^\']+)\' ]]; then
     handle_block_device "${BASH_REMATCH[1]}"
+  elif [[ $line =~ InterfacesRemoved\ \(objectpath\ \'(/org/freedesktop/UDisks2/drives/[^\']+)\' && $line == *"'org.freedesktop.UDisks2.Drive'"* ]]; then
+    forget_drive "${BASH_REMATCH[1]}"
   fi
-done
+done <&"${MONITOR[0]}"

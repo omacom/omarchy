@@ -128,6 +128,58 @@ STUB
     (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 3 )) ||
     fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
   pass "a freshly unlocked drive is mounted once UDisks2 allows it"
+
+  # Distinguish a drive disappearing from a rescan or an optional interface disappearing.
+  cat >"$fake_bin/gdbus" <<'STUB'
+#!/bin/bash
+signal() { printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"; }
+printf 'Monitoring signals\n'
+signal # plug
+signal # rescan
+signal # failed media lookup
+printf "InterfacesRemoved (objectpath '%s', ['org.freedesktop.UDisks2.Drive.Ata'])\n" "$TEST_DRIVE"
+signal # rescan after losing an optional interface
+signal # reformat
+printf "InterfacesRemoved (objectpath '%s', ['org.freedesktop.UDisks2.Drive'])\n" "$TEST_DRIVE"
+signal # same identifiers after drive removal
+signal # new media in the same reader
+until [[ -f $TEST_LOG.at ]] && grep -qx 7 "$TEST_LOG.at"; do sleep 0.05; done
+until (( $(wc -l <"$TEST_LOG") >= 4 )); do sleep 0.05; done
+STUB
+
+  cat >"$fake_bin/busctl" <<'STUB'
+#!/bin/bash
+[[ $1 == get-property ]] || exit 0
+case $5 in
+  CryptoBackingDevice) printf 'o "/"\n' ;;
+  HintAuto)
+    echo read >>"$TEST_LOG.signals"
+    uuid=AAAA
+    if (( $(wc -l <"$TEST_LOG.signals") >= 5 )); then uuid=BBBB; fi
+    printf 'b true\nb false\no "%s"\ns "%s"\n' "$TEST_DRIVE" "$uuid" ;;
+  TimeMediaDetected)
+    signal=$(wc -l <"$TEST_LOG.signals")
+    (( signal != 3 )) || exit 1
+    printf 't %s\n' "$((100 + (signal == 7)))" ;;
+  MountPoints)
+    # Record the event synchronously, before the mount runs in the background.
+    wc -l <"$TEST_LOG.signals" >>"$TEST_LOG.at"
+    printf 'aay 0\n' ;;
+esac
+STUB
+
+  cat >"$fake_bin/udisksctl" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_LOG"
+STUB
+
+  : >"$test_tmp/calls.log"
+  TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
+    TEST_DRIVE=/org/freedesktop/UDisks2/drives/stick PATH="$fake_bin:$PATH" timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
+    [[ $(<"$test_tmp/calls.log.at") == $'1\n5\n6\n7' ]] &&
+    (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 4 )) ||
+    fail "only plug, reformat, replug and new media mount the drive" "$(cat "$test_tmp/calls.log" "$test_tmp/calls.log.at")"
+  pass "only plug, reformat, replug and new media mount the drive"
 fi
 
 # --- omarchy-drive-mount and omarchy-drive-unmount ---
