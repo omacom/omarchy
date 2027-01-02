@@ -12,10 +12,10 @@ qml_fixture_scratch
 stub_login_shell "$QML_FIXTURE_TMP/bin"
 
 mkdir -p "$QML_FIXTURE_TMP/input-root/dev/input" "$QML_FIXTURE_TMP/input-root/run/udev/data"
-if ! command -v inotifywait >/dev/null 2>&1; then
-  printf '#!/bin/bash\nexec sleep 60\n' >"$QML_FIXTURE_TMP/bin/inotifywait"
-  chmod +x "$QML_FIXTURE_TMP/bin/inotifywait"
-fi
+# A failed watch makes the widget query on every unlock. Give the settled
+# keyboard a healthy, quiet watch even when the host is out of inotify slots.
+printf '#!/bin/bash\nexec sleep 60\n' >"$QML_FIXTURE_TMP/bin/inotifywait"
+chmod +x "$QML_FIXTURE_TMP/bin/inotifywait"
 
 update_calls="$QML_FIXTURE_TMP/update-calls.log"
 update_gate="$QML_FIXTURE_TMP/update-gate"
