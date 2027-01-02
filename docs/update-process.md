@@ -125,6 +125,8 @@ omarchy-update
   ├─ create snapper snapshot (skipped silently without snapper; snapper
   │  installed but unconfigured fails the snapshot loudly, pointing at
   │  install/config/snapper.sh, and the update continues without one)
+  ├─ on systemd-boot machines, verify the ESP (and XBOOTLDR, if separate) is
+  │  mounted read-write via omarchy-boot-sync check-writable before changing packages
   ├─ omarchy-update-stay-awake start
   ├─ put `[omarchy]` ahead of the Arch repositories when it is listed later
   ├─ run system-package updates
@@ -161,7 +163,8 @@ Important behavior:
   `omarchy-migrate` after pacman finishes.
 - A failure should leave enough output in `/tmp/omarchy-update.log` and the
   terminal transcript to debug.
-- The boot check runs the [lifecycle dispatch](lifecycle-dispatch.md) operation `update-verify` on platforms with a boot package, or `omarchy-boot-sync verify` on `systemd-boot` machines; on other machines (such as x86 Limine) it is a no-op and asks for no root. It is the last sudo-capable step, after AUR packages. The update also withholds the reboot prompt if the systemd-boot install hook or the Omarchy initramfs hook reported a failure in the shared transcript, including during a channel or region switch, even when the old image still matches the installed kernel version. When it fails, the update finishes its remaining steps, then exits non-zero without the reboot prompt: the update is not finished. A machine without its platform's boot package at all predates it: the update warns that its boot files were not verified and finishes. There is no check before the packages change: where `omarchy-hw-platform` can't tell the platform, the update installs its packages, and the update then fails verification, without the reboot prompt.
+- On `systemd-boot` machines, right after snapshot creation and before any package changes, `omarchy-update` runs `omarchy-boot-sync check-writable` as the current user to check that the ESP (and separate XBOOTLDR, if present) is mounted read-write. If either partition is mounted read-only or cannot be verified as read-write (for example after a FAT error during snapshot creation), the update aborts before touching packages so a kernel upgrade cannot leave `loader.conf` pointing at an older kernel.
+- The boot check runs the [lifecycle dispatch](lifecycle-dispatch.md) operation `update-verify` on platforms with a boot package, or `omarchy-boot-sync verify` on `systemd-boot` machines (confirming the boot store is mounted, the ESP/XBOOTLDR are mounted read-write, the published boot files match the installed kernels, and `loader.conf` defaults cleanly to the current live entry); on other machines (such as x86 Limine) it is a no-op and asks for no root. It is the last sudo-capable step, after AUR packages. The update also withholds the reboot prompt if the systemd-boot install hook or the Omarchy initramfs hook reported a failure in the shared transcript, including during a channel or region switch, even when the old image still matches the installed kernel version. When it fails, the update finishes its remaining steps, then exits non-zero without the reboot prompt: the update is not finished. A machine without its platform's boot package at all predates it: the update warns that its boot files were not verified and finishes. Aside from the `systemd-boot` writable-partition check above, there is no platform-verification check before packages change: where `omarchy-hw-platform` can't tell the platform, the update installs its packages, and the update then fails verification, without the reboot prompt.
 
 ## Path 2: direct `sudo pacman -Syu` attempt
 

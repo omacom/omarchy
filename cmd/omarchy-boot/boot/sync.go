@@ -50,6 +50,7 @@ type Syncer struct {
 	SleepConfDir       string
 	CommitRoot         string
 	TestMode           bool
+	CheckWritable      bool
 	DeferDefault       bool
 	ModeOverride       string
 
@@ -125,6 +126,7 @@ func NewSyncerFromEnv(r Runner, subcmd string) (*Syncer, error) {
 		SleepConfDir:       "/etc/systemd/sleep.conf.d",
 		CommitRoot:         "/",
 		TestMode:           os.Getenv("OMARCHY_BOOT_TEST") == "1",
+		CheckWritable:      os.Getenv("OMARCHY_BOOT_CHECK_WRITABLE") == "1",
 		DeferDefault:       os.Getenv("OMARCHY_BOOT_DEFER_DEFAULT") == "1",
 		Runner:             r,
 		Stdout:             os.Stdout,
@@ -157,7 +159,7 @@ func RunSync(args []string) int {
 // Dispatch executes the given omarchy-boot-sync subcommand and arguments.
 func (s *Syncer) Dispatch(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit")
+		return errors.New("usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | check-writable | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit")
 	}
 	withLock := func(fn func() error) error {
 		lock, err := AcquireLock(s.LockPath, s.LockWait)
@@ -223,6 +225,8 @@ func (s *Syncer) Dispatch(args []string) error {
 		return withLock(s.CmdSecureEnable)
 	case "secure-disable":
 		return withLock(s.CmdSecureDisable)
+	case "check-writable":
+		return s.CheckESPWritable()
 	case "verify":
 		return withLock(s.CmdVerify)
 	case "status":
@@ -234,7 +238,7 @@ func (s *Syncer) Dispatch(args []string) error {
 	case "restore-commit":
 		return withLock(s.CmdRestoreCommit)
 	default:
-		return errors.New("usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit")
+		return errors.New("usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | check-writable | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit")
 	}
 }
 
@@ -507,6 +511,38 @@ func (s *Syncer) CheckESP() error {
 		if s.Runner.Run("omarchy-boot-partitions", "--expect", s.ESP, s.Boot).ExitCode != 0 {
 			return fmt.Errorf("the boot partitions aren't the ones named (%s, %s)", s.ESP, s.Boot)
 		}
+	}
+	return nil
+}
+
+// CheckESPWritable checks that the ESP (and separate XBOOTLDR, if distinct)
+// is mounted read-write according to findmnt's top-most mount options.
+func (s *Syncer) CheckESPWritable() error {
+	mountpoints := []string{s.ESP}
+	if s.Boot != "" && s.Boot != s.ESP {
+		mountpoints = append(mountpoints, s.Boot)
+	}
+	failed := false
+	for _, mp := range mountpoints {
+		opts := ""
+		res := s.Runner.Run("findmnt", "-n", "-o", "OPTIONS", "--mountpoint", mp)
+		if res.Err == nil && res.ExitCode == 0 {
+			lines := strings.Split(strings.TrimRight(res.Stdout, "\r\n"), "\n")
+			if len(lines) > 0 {
+				opts = strings.TrimSpace(lines[len(lines)-1])
+			}
+		}
+		wrapped := "," + opts + ","
+		if strings.Contains(wrapped, ",ro,") {
+			fmt.Fprintf(s.Stderr, "%s is mounted read-only\n", mp)
+			failed = true
+		} else if !strings.Contains(wrapped, ",rw,") {
+			fmt.Fprintf(s.Stderr, "%s could not be verified as mounted read-write\n", mp)
+			failed = true
+		}
+	}
+	if failed {
+		return errors.New("")
 	}
 	return nil
 }
@@ -1825,6 +1861,12 @@ func (s *Syncer) CmdVerify() error {
 	if err := s.CheckESP(); err != nil {
 		return err
 	}
+	failed := false
+	if !s.TestMode || s.CheckWritable {
+		if err := s.CheckESPWritable(); err != nil {
+			failed = true
+		}
+	}
 	vroot := "/"
 	if s.TestMode {
 		vroot = s.LiveRoot()
@@ -1833,7 +1875,6 @@ func (s *Syncer) CmdVerify() error {
 	if err != nil {
 		return err
 	}
-	failed := false
 	failMsg := func(format string, args ...any) {
 		fmt.Fprintf(s.Stderr, format+"\n", args...)
 		failed = true

@@ -155,6 +155,12 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-snapshot create || (($? == 127)) ||
     echo -e "\e[33m$(omarchy-i18n update.noSnapshot)\e[0m" >&2
 
+  # Snapshot creation can leave the ESP read-only after a FAT error.
+  if omarchy-boot-backend --managed 2>/dev/null | grep -qx 'systemd-boot' && ! omarchy-boot-sync check-writable; then
+    printf '\e[31m\n%s\e[0m\n' "$(omarchy-i18n update.bootNotWritable 'omarchy update')" >&2
+    exit 1
+  fi
+
   omarchy-update-stay-awake start
 
   # Preserve the established development-checkout update ordering.

@@ -82,7 +82,7 @@ pass "x86 and plain aarch64 Limine updates are unchanged: no boot check runs, no
 cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-sync" <<'STUB'
 #!/bin/bash
 printf 'boot-sync:%s\n' "$*" >>"$SUDO_TEST_LOG"
-if [[ ${SUDO_TEST_BOOT_SYNC_FAIL:-0} == "1" ]]; then
+if [[ ${1:-} == "verify" && ${SUDO_TEST_BOOT_SYNC_FAIL:-0} == "1" ]]; then
   echo "The boot image for linux-omarchy is 7.3.10, but 7.4.0 is installed" >&2
   exit 1
 fi
