@@ -418,6 +418,9 @@ cleanup() {
     # Never delete the staged root while there is no @: after a root switch
     # that could not be undone, it is one of the two systems left to recover.
     if [[ -d $TOP_MNT/$NEXT_NAME && ${swap_done:-0} == 0 && -d $TOP_MNT/@ ]]; then
+      if [[ ${factory_swap_pending:-0} == "1" ]]; then
+        swapoff "$TOP_MNT/$NEXT_NAME/swap/swapfile" >>"$LOG_FILE" 2>&1 || true
+      fi
       if [[ -n ${retired_tmp:-} ]] && mv -T --exchange "$retired_tmp" "$TOP_MNT/@tmp"; then
         btrfs subvolume delete "$retired_tmp" >/dev/null 2>&1 || true
       fi
@@ -794,6 +797,14 @@ rebuild_next_boot() {
   # subvolume can be recreated.
   if [[ -x $next/usr/bin/omarchy-hibernation-setup ]] && grep -q "/swap/swapfile" "$next/etc/fstab"; then
     log "Recreating the hibernation swapfile in the factory system"
+    # The setup command in an older factory snapshot predates the space check.
+    # Check on the host before removing the placeholder or resume configuration.
+    local creating_swap=false
+    if [[ ! -f $next/swap/swapfile ]]; then
+      creating_swap=true
+      source /usr/bin/omarchy-hibernation-functions || fail "could not load the hibernation space check"
+      new_swapfile_size_kb "$next/swap" >/dev/null || fail "cannot create the hibernation swapfile in the factory root"
+    fi
     if [[ -d $next/swap ]] && ! btrfs subvolume show "$next/swap" >/dev/null 2>&1; then
       rmdir "$next/swap" 2>/dev/null || true
     fi
@@ -801,9 +812,10 @@ rebuild_next_boot() {
     # install, which make hibernation-setup conclude it has nothing to do.
     # Remove them so setup reconfigures from scratch and a failed lookup
     # cannot leave the old swapfile's offset behind in the rebuilt UKI.
-    if [[ ! -f $next/swap/swapfile ]]; then
+    if $creating_swap; then
       rm -f "$next/etc/mkinitcpio.conf.d/omarchy_resume.conf" \
         "$next/etc/limine-entry-tool.d/resume.conf" "$next/etc/cmdline.d/resume.conf"
+      factory_swap_pending=1
     fi
     if ! chroot "$next" env OMARCHY_PATH=/usr/share/omarchy \
       /usr/bin/omarchy-hibernation-setup --force --no-rebuild >>"$LOG_FILE" 2>&1; then
@@ -813,7 +825,14 @@ rebuild_next_boot() {
       fail "hibernation setup did not recreate $next/swap/swapfile (see $LOG_FILE)"
     # Setup switched the new swapfile on, and an active swapfile keeps its
     # subvolume busy. The factory root turns it on only to hibernate.
-    swapoff "$next/swap/swapfile" 2>/dev/null || true
+    if $creating_swap; then
+      swapoff "$next/swap/swapfile" >>"$LOG_FILE" 2>&1 || fail "could not deactivate the new factory swapfile (see $LOG_FILE)"
+      factory_swap_pending=0
+      swaplabel "$next/swap/swapfile" >>"$LOG_FILE" 2>&1 || fail "invalid factory swapfile (see $LOG_FILE)"
+      check_swap_space "$next/swap/swapfile" 0 || fail "not enough space after creating the factory swapfile"
+    else
+      swapoff "$next/swap/swapfile" 2>/dev/null || true
+    fi
   fi
 
   # The running system's identity is the one the reset replaces.
