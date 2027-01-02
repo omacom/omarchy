@@ -56,9 +56,14 @@ try:
     if byte == b"\x1a":
       # Ctrl-Z suspends like stock sudo: restore the terminal, stop the
       # foreground process group, and re-enter raw mode when resumed.
-      termios.tcsetattr(fd, termios.TCSADRAIN, old)
+      # TCSAFLUSH, not TCSADRAIN: ISIG is off, so the driver did not flush
+      # the input queue when Ctrl-Z arrived, and unread keys must not cross
+      # the suspend boundary — after the stop the shell reads the terminal
+      # with echo back on and would display them, and on the way back in
+      # they would be captured as password input.
+      termios.tcsetattr(fd, termios.TCSAFLUSH, old)
       os.kill(0, signal.SIGTSTP)
-      termios.tcsetattr(fd, termios.TCSADRAIN, new)
+      termios.tcsetattr(fd, termios.TCSAFLUSH, new)
       continue
     if byte[0] < 0x80 or (byte[0] & 0xC0) == 0xC0:
       os.write(fd, "•".encode())
