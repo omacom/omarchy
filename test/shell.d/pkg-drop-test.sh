@@ -475,6 +475,18 @@ OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
 [[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips aarch64 machines" "$(cat "$rocm_queue")"
 pass "install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 AMD GPUs"
 
+# An EEVDF module still needs the 580xx utilities when the package queue flushes.
+printf '%s\n' linux-omarchy-eevdf-nvidia-580xx nvidia-580xx-utils >"$test_tmp/installed"
+sed "s|/etc/|$test_tmp/etc/|g" "$ROOT/install/hardware/nvidia.sh" >"$test_tmp/nvidia.sh"
+PATH="$add_bin:$hw_x86_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  OMARCHY_PCI_DEVICES_PATH="$rocm_pci_nvidia" OMARCHY_PKG_QUEUE_FILE="$queue_file" \
+  bash -eE -c 'source "$1"' bash "$test_tmp/nvidia.sh"
+grep -qx nvidia-container-toolkit "$queue_file" || fail "NVIDIA setup must still queue the container toolkit"
+if grep -Eq '^(linux-omarchy-nvidia-open|nvidia-utils)$' "$queue_file"; then
+  fail "NVIDIA setup must not queue a conflicting driver alongside EEVDF 580xx"
+fi
+pass "NVIDIA setup keeps the EEVDF 580xx driver through deferred installation"
+
 # install/hardware/network.sh batches systemctl disable and falls back per-unit on error.
 # Copy the script with /etc/systemd/network pointed at test_tmp so host files are never touched.
 net_bin="$test_tmp/net-bin"

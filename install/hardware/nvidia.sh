@@ -12,7 +12,38 @@ elif omarchy-hw-nvidia; then
   has_gsp=0
   if omarchy-hw-nvidia-gsp; then
     has_gsp=1
+    # A Pascal card swapped for a Turing-or-newer GPU leaves the 580xx
+    # packages behind. Those modules cannot drive the new card.
+    leftover_r580=()
+    for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx nvidia-580xx-utils lib32-nvidia-580xx-utils; do
+      if omarchy-pkg-present "$pkg"; then
+        leftover_r580+=("$pkg")
+      fi
+    done
     PACKAGES=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
+    # A Pascal card still beside the new one needs them.
+    # Only swap automatically on stock single-kernel linux-omarchy installs;
+    # EEVDF/MUQSS legacy modules still depend on nvidia-580xx-utils, and
+    # DKMS modules are unsigned under Secure Boot lockdown.
+    if (( ${#leftover_r580[@]} )) && ! omarchy-hw-nvidia-without-gsp &&
+      omarchy-pkg-present linux-omarchy &&
+      [[ $(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u) == "linux-omarchy" ]] &&
+      ! omarchy-pkg-present linux-omarchy-eevdf-nvidia-580xx &&
+      ! omarchy-pkg-present linux-omarchy-muqss-nvidia-580xx; then
+      # One transaction with --ask 4: the open packages conflict with the
+      # 580xx ones, so pacman replaces the family in place instead of
+      # refusing to remove a Vulkan provider (e.g. for Steam) that nothing
+      # replaces yet. lib32-nvidia-utils joins when its legacy counterpart
+      # is installed, to keep Steam's lib32-vulkan-driver satisfied.
+      if omarchy-pkg-present lib32-nvidia-580xx-utils; then
+        PACKAGES+=(lib32-nvidia-utils)
+      fi
+      sudo pacman -S --noconfirm --ask 4 --needed -- "${PACKAGES[@]}"
+      omarchy-pkg-drop "${leftover_r580[@]}"
+    elif (( ${#leftover_r580[@]} )); then
+      # The deferred install must keep the same driver family too.
+      PACKAGES=("${leftover_r580[@]}")
+    fi
   elif omarchy-hw-nvidia-without-gsp && omarchy-hw-x86; then
     installed_r580=()
     for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx; do
