@@ -28,9 +28,103 @@ qml_matches "$shell_qml" 'AuthServiceStore\.isTrusted\( *key *\)' ||
   fail "live authentication classification survives public manifest mutation"
 qml_matches "$shell_qml" 'AuthServiceStore\.updateManifest\( *id, *shell\.publicPluginManifest\( *m *\) *\)' ||
   fail "kept authentication services receive only a public manifest snapshot"
-qml_matches "$shell_qml" 'if *\( *!serviceKeepLoaded\( *authenticationId *\) *\) *AuthServiceStore\.destroy\( *authenticationId *\)' ||
-  fail "keepLoaded authentication services survive plugin rescans"
 pass "third-party and authentication services are detached from the host object tree"
+
+
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const qml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+function grab(name) {
+  const start = qml.indexOf('function ' + name)
+  if (start < 0) throw new Error('missing ' + name)
+  let depth = 0
+  for (let j = qml.indexOf('{', start); j < qml.length; j++) {
+    if (qml[j] === '{') depth++
+    else if (qml[j] === '}') {
+      depth--
+      if (depth === 0) return qml.slice(start, j + 1)
+    }
+  }
+  throw new Error('unclosed ' + name)
+}
+const store = {}
+vm.createContext(store)
+vm.runInContext(fs.readFileSync(path.join(root, 'shell/services/AuthServiceStore.js'), 'utf8'), store)
+
+function harness(enabled) {
+  const destroyed = []
+  const service = {
+    locked: true,
+    destroyed: false,
+    lockedChanged: {
+      handlers: [],
+      connect(fn) { this.handlers.push(fn) },
+      disconnect(fn) { this.handlers = this.handlers.filter((handler) => handler !== fn) },
+      fire() { this.handlers.slice().forEach((handler) => handler()) }
+    },
+    destroy() { this.destroyed = true; destroyed.push('lock') }
+  }
+  store.put('lock', service)
+  const ctx = {
+    pluginRegistry: {
+      installedPlugins: {
+        lock: { keepLoaded: true, enabled, kinds: ['service'], entryPoints: { service: 'Lock.qml' } },
+        other: { keepLoaded: false, enabled: false, kinds: ['service'], entryPoints: { service: 'Other.qml' } }
+      },
+      isEnabled(id) { return !!(this.installedPlugins[id] && this.installedPlugins[id].enabled !== false) }
+    },
+    _services: {},
+    _waitingForServiceUnlock: new Set(),
+    _pendingServices: {},
+    Qt: { callLater(fn) { ctx.later = fn } },
+    AuthServiceStore: store,
+    isAuthenticationService() { return true },
+    publicPluginManifest(manifest) { return manifest }
+  }
+  ctx.shell = ctx
+  ctx.started = []
+  ctx.ensureService = (id) => ctx.started.push(id)
+  vm.createContext(ctx)
+  vm.runInContext(
+    ['_syncServices', 'serviceKeepLoaded', 'shouldRetainDisabledKeepLoaded', 'lockedCounterpartRetained'].map(grab).join('\n'),
+    ctx
+  )
+  return { ctx, service, destroyed }
+}
+
+const held = harness(false)
+held.ctx._syncServices()
+assert(store.has('lock') && !held.service.destroyed, 'a locked keepLoaded service stays alive while disabled')
+held.service.locked = false
+held.service.lockedChanged.fire()
+assert(typeof held.ctx.later === 'function', 'unlock schedules another service sync')
+held.ctx.later()
+assert(!store.has('lock') && held.destroyed.length === 1, 'unlocking a disabled keepLoaded service destroys it')
+
+// Disabling a locked clone re-enables its original, which must not start yet.
+const clone = harness(false)
+clone.ctx.pluginRegistry.installedPlugins.lock.omarchy = { clonedFrom: 'builtin' }
+clone.ctx.pluginRegistry.installedPlugins.builtin =
+  { enabled: true, kinds: ['service'], entryPoints: { service: 'Lock.qml' } }
+clone.ctx._syncServices()
+assert(clone.ctx.started.indexOf('builtin') === -1, 'the original waits while its disabled clone holds the lock')
+clone.service.locked = false
+clone.service.lockedChanged.fire()
+clone.ctx.later()
+assert(clone.ctx.started.indexOf('builtin') !== -1, 'the original starts once the clone unlocks')
+
+const open = harness(false)
+open.service.locked = false
+open.ctx._syncServices()
+assert(!store.has('lock') && open.service.destroyed, 'an unlocked keepLoaded service is dropped on disable')
+
+const plain = harness(false)
+store.put('other', { locked: true, destroy() { plain.destroyed.push('other') } })
+plain.ctx.pluginRegistry.installedPlugins.other.keepLoaded = false
+plain.ctx._syncServices()
+assert(plain.destroyed.indexOf('other') !== -1, 'locked alone does not keep a normal service')
+JS
 
 run_node_test <<'JS'
 const fs = require('fs')
