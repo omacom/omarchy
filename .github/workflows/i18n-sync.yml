@@ -2,8 +2,8 @@ name: Sync translations
 
 # Keeps the 49 translations converged with English without blocking it.
 # Extraction runs without credentials and ships a patch; a trusted job
-# vets and publishes it to the i18n-sync branch; one credential-less Muse
-# runner per pending language translates; a single collect job validates
+# vets and publishes it to the i18n-sync branch. Small catalog updates share
+# a translation runner. A single collect job validates
 # everything and land merges it as one pull request. Modeled on
 # omarchy-site's translate-news workflow; keep the Muse install pin in step
 # with it.
@@ -43,6 +43,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       locales: ${{ steps.pending.outputs.locales }}
+      matrix: ${{ steps.pending.outputs.matrix }}
       extract: ${{ steps.pending.outputs.extract }}
       has_work: ${{ steps.pending.outputs.has_work }}
     steps:
@@ -68,7 +69,22 @@ jobs:
               locales = sorted(code for code in registry if code != 'en')
           else:
               locales = pending['locales']
+          # Short catalog updates share setup. Extraction can introduce more
+          # work after this plan, and manual chapters can take a whole job.
+          small = []
+          batches = []
+          for code in locales:
+              job = pending['jobs'].get(code)
+              if (not extract and job and job['count'] <= 5
+                      and all(unit.startswith(('cli:', 'shell:', 'menu:', 'keybindings:'))
+                              for unit in job['pending'] + job['prune'])):
+                  small.append(code)
+              else:
+                  batches.append([code])
+          batches.extend(small[i:i + 4] for i in range(0, len(small), 4))
+          matrix = {'include': [{'locales': batch, 'minutes': 45 * len(batch)} for batch in batches]}
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f"matrix={json.dumps(matrix)}\n")
               out.write(f"locales={json.dumps(locales)}\n")
               out.write(f"extract={'true' if extract else 'false'}\n")
               out.write(f"has_work={'true' if locales or extract else 'false'}\n")
@@ -255,10 +271,12 @@ jobs:
     if: ${{ always() && !cancelled() && needs.prepare.result == 'success' && needs.publish-extract.result == 'success' && needs.prepare.outputs.locales != '[]' }}
     strategy:
       fail-fast: false
-      matrix:
-        locale: ${{ fromJSON(needs.prepare.outputs.locales) }}
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    name: translate (${{ join(matrix.locales, ', ') }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.minutes }}
+    env:
+      MUSE_MODEL: ${{ vars.MUSE_MODEL || 'muse-spark-1.3-contributor' }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -273,6 +291,7 @@ jobs:
           echo "MUSE_NO_AUTO_UPDATE=1" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/muse-bin" >> "$GITHUB_PATH"
       - name: Configure Muse
+        id: configure
         env:
           MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
         run: |
@@ -288,24 +307,29 @@ jobs:
           auth.write_text(json.dumps({'schema_version': 1, 'providers': {'meta': {'api_key': key}}}))
           auth.chmod(0o600)
           PY
-      - name: Translate this language's pending units
-        continue-on-error: true
-        env:
-          MUSE_MODEL: ${{ vars.MUSE_MODEL || 'muse-spark-1.3-contributor' }}
-          LOCALE: ${{ matrix.locale }}
-        run: python3 scripts/i18n-sync.py translate --locale "$LOCALE" --concurrency 2 --model "$MUSE_MODEL" --done-file "$RUNNER_TEMP/done.json"
-      - name: Package only this language's translations
-        env:
-          LOCALE: ${{ matrix.locale }}
-        run: python3 scripts/i18n-sync.py pack "$LOCALE" "$RUNNER_TEMP/translations" --done-file "$RUNNER_TEMP/done.json"
-      - uses: actions/upload-artifact@v4.6.2
+      - name: Translate ${{ matrix.locales[0] }}
+        timeout-minutes: 45
+        uses: $/.github/actions/translate-locale
         with:
-          name: translations-${{ matrix.locale }}
-          path: |
-            ${{ runner.temp }}/translations/*.patch
-            ${{ runner.temp }}/translations/*.done.json
-          retention-days: 3
-          if-no-files-found: error
+          locale: ${{ matrix.locales[0] }}
+      - name: Translate ${{ matrix.locales[1] }}
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' && matrix.locales[1] != '' }}
+        timeout-minutes: 45
+        uses: $/.github/actions/translate-locale
+        with:
+          locale: ${{ matrix.locales[1] }}
+      - name: Translate ${{ matrix.locales[2] }}
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' && matrix.locales[2] != '' }}
+        timeout-minutes: 45
+        uses: $/.github/actions/translate-locale
+        with:
+          locale: ${{ matrix.locales[2] }}
+      - name: Translate ${{ matrix.locales[3] }}
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' && matrix.locales[3] != '' }}
+        timeout-minutes: 45
+        uses: $/.github/actions/translate-locale
+        with:
+          locale: ${{ matrix.locales[3] }}
       - name: Remove Muse credentials
         if: always()
         run: rm -f "$HOME/.config/muse/auth.json"
