@@ -183,3 +183,20 @@ rebuild --initramfs "linux-omarchy=$test_tmp/prebuilt.img" linux-omarchy ||
   fail "prebuilt import forwards vmlinuz.efi.signed as 5th argument" "$(cat "$test_tmp/calls")"
 rm -f "$test_tmp/modules/7.2.1/vmlinuz.efi.signed"
 pass "omarchy-boot-rebuild passes vmlinuz.efi.signed to import and handles its pacman trigger"
+
+# The splash update follows the same drop-in order as mkinitcpio.
+config="$test_tmp/mkinitcpio.conf"
+mkdir "$config.d"
+echo 'HOOKS=(base)' >"$config"
+echo 'HOOKS=(base keyboard)' >"$config.d/2-keyboard.conf"
+echo 'HOOKS+=(omarchy-splash)' >"$config.d/10-splash.conf"
+sed "s|/etc/mkinitcpio.conf|$config|g" "$ROOT/bin/omarchy-update-boot-splash" >"$test_tmp/splash"
+printf '#!/bin/bash\necho rebuild\n' >"$test_tmp/bin/omarchy-boot-rebuild"
+chmod +x "$test_tmp/bin/omarchy-boot-rebuild"
+[[ $(PATH="$test_tmp/bin:$PATH" bash "$test_tmp/splash") == "rebuild" ]] ||
+  fail "a later drop-in adding the splash triggers a rebuild"
+echo 'HOOKS=(base)' >"$config.d/100-disable.conf"
+result=$(PATH="$test_tmp/bin:$PATH" bash "$test_tmp/splash")
+[[ -z $result ]] ||
+  fail "a later drop-in removing the splash skips the rebuild"
+pass "the splash rebuild uses mkinitcpio's version order for drop-ins"

@@ -10,7 +10,14 @@
 
 set -euo pipefail
 
-hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "')
+# mkinitcpio sorts drop-in names by version, so 10-splash.conf follows 2-local.conf.
+hooks=$(bash -c '
+  config=/etc/mkinitcpio.conf
+  mapfile -d "" -t dropins < <(
+    find "$config.d" -maxdepth 1 -xtype f -name "*.conf" -printf "%f\0" 2>/dev/null | LC_ALL=C.UTF-8 sort -zVu
+  )
+  source <(cat -- "$config" "${dropins[@]/#/$config.d/}" 2>/dev/null) && echo " ${HOOKS[*]} "
+')
 [[ $hooks == *" omarchy-splash "* ]] || exit 0
 
 if [[ $(omarchy-boot-backend) == none ]]; then
