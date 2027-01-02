@@ -784,6 +784,7 @@
   "power.profilePowerSaver": "Power-saver",
   "power.screenOn": "Screen on (24h)",
   "power.shallowSleep": "Last sleep stayed shallow (S0ix %1)",
+  "power.sleep": "Sleep",
   "power.standby": "Stand-by",
   "power.threshold": "Threshold",
   "power.timeLeft": "Time left",

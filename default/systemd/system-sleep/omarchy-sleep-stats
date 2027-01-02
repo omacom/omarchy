@@ -106,6 +106,28 @@ read_sleep_mode() {
   printf '%s\n' "$sleep_type"
 }
 
+# Platforms (e.g. Apple Silicon) can veto a configured "deep" suspend in
+# pm_suspend() or enter_state() and fall back to s2idle without changing
+# /sys/power/mem_sleep. Inspect kernel logs since pre-sleep for the actual
+# mode entered by the just-completed suspend, falling back cleanly if
+# journalctl is unavailable or returns no matching entry.
+detect_actual_sleep_mode() {
+  local configured_mode=$1 since_ts=${2:-} start_ts detected
+
+  if [[ $configured_mode == "deep" && $since_ts =~ ^[0-9]+$ ]]; then
+    start_ts=$(( since_ts > 2 ? since_ts - 2 : 0 ))
+    detected=$(journalctl -b 0 -k --no-pager -o cat --since="@$start_ts" 2>/dev/null | awk '
+      /PM: suspend entry \(s2idle\)/ { mode = "s2idle" }
+      /PM: suspend entry \(deep\)/ { mode = "deep" }
+      /PM: deep sleep vetoed by the platform, suspending to idle/ { mode = "s2idle" }
+      /PM: deep sleep refused .*, falling back to s2idle/ { mode = "s2idle" }
+      END { if (mode != "") print mode }
+    ')
+  fi
+
+  printf '%s\n' "${detected:-$configured_mode}"
+}
+
 # Aggregate present system batteries (excluding wireless peripherals with
 # scope=Device). Prefer energy_now/energy_full (µWh); on charge-based batteries
 # multiply µAh by voltage_min_design (µV) rather than instantaneous voltage_now
@@ -170,12 +192,14 @@ if [[ $action == "pre" ]]; then
   energy=$(read_battery_energy) || exit 0
   IFS=$'\t' read -r now_uwh full_uwh <<<"$energy"
   uptime_us=$(read_uptime_us) || exit 0
+  pre_ts=$(date +%s)
   ac_online=$(read_ac_online)
   mode=$(read_sleep_mode)
   lpi_us=$(read_lpi_us)
   pmc_us=$(read_pmc_slp_s0_us)
 
   atomic_write "$pre_file" <<EOF
+timestamp	$pre_ts
 uptime_us	$uptime_us
 now_uwh	$now_uwh
 full_uwh	$full_uwh
@@ -190,9 +214,10 @@ fi
 if [[ $action == "post" ]]; then
   [[ -r $pre_file ]] || exit 0
 
-  pre_uptime_us="" pre_now_uwh="" pre_full_uwh="" pre_ac="0" pre_mode="" pre_lpi_us="" pre_pmc_us=""
+  pre_ts="" pre_uptime_us="" pre_now_uwh="" pre_full_uwh="" pre_ac="0" pre_mode="" pre_lpi_us="" pre_pmc_us=""
   while IFS=$'\t' read -r key val; do
     case "$key" in
+      timestamp) pre_ts=$val ;;
       uptime_us) pre_uptime_us=$val ;;
       now_uwh) pre_now_uwh=$val ;;
       full_uwh) pre_full_uwh=$val ;;
@@ -205,6 +230,7 @@ if [[ $action == "post" ]]; then
   rm -f "$pre_file"
 
   [[ -n $pre_uptime_us && -n $pre_now_uwh && -n $pre_full_uwh ]] || exit 0
+  actual_mode=$(detect_actual_sleep_mode "$pre_mode" "$pre_ts")
   energy=$(read_battery_energy) || exit 0
   IFS=$'\t' read -r post_now_uwh post_full_uwh <<<"$energy"
   post_uptime_us=$(read_uptime_us) || exit 0
@@ -232,7 +258,7 @@ if [[ $action == "post" ]]; then
   # report a bogus low percentage. Fall through to the 64-bit cpuidle LPI
   # residency counter in that case.
   s0ix_pct=""
-  if [[ $pre_mode == "s2idle" ]]; then
+  if [[ $actual_mode == "s2idle" ]]; then
     u32_us=4294967296
     pmc_delta=""
     [[ -n $pre_pmc_us && -n $post_pmc_us ]] && pmc_delta=$(( post_pmc_us - pre_pmc_us ))
@@ -295,7 +321,7 @@ if [[ $action == "post" ]]; then
 
   atomic_write "$last_file" <<EOF
 timestamp	$timestamp
-mode	$pre_mode
+mode	$actual_mode
 duration_s	$duration_s
 ac_plugged	$ac_plugged
 delta_pct	$delta_pct
@@ -309,7 +335,7 @@ EOF
   {
     [[ -r $history_file ]] && tail -n 49 "$history_file"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$timestamp" "$pre_mode" "$duration_s" "$ac_plugged" \
+      "$timestamp" "$actual_mode" "$duration_s" "$ac_plugged" \
       "$delta_pct" "$delta_wh" "$drain_pct_hr" "$drain_w" "$s0ix_pct"
   } | atomic_write "$history_file"
 fi

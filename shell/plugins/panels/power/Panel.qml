@@ -38,6 +38,7 @@ Panel {
   readonly property string chargeLimitLabel: Model.chargeLimitLabel(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
   readonly property bool showTopUpButton: root.chargeLimitSupported && root.chargeLimitEnabled
   readonly property bool toppingUpOnce: root.chargeLimitSupported && root.activeChargeLimit === "once"
+  readonly property string sleepLabel: Model.sleepLabel(root.batteryInfo, Commons.I18n.t)
   readonly property string sleepShort: Model.formatSleepShort(root.batteryInfo, Commons.I18n.formatNumber)
   readonly property string sleepTooltip: Model.formatSleepTooltip(root.batteryInfo, Commons.I18n.formatNumber)
   readonly property string standbyRemaining: Model.formatStandbyRemaining(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
@@ -786,7 +787,7 @@ Panel {
 
                 InfoPair {
                   id: sleepPair
-                  label: Commons.I18n.t("power.deepSleep")
+                  label: root.sleepLabel
                   value: root.sleepShort || "—"
                   valueColor: root.sleepLowS0ix ? Commons.Color.warning : root.bar.foreground
                 }

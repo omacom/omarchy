@@ -73,6 +73,26 @@ assertEqual(power.chargeLimitLabel({ limit_mode: 'threshold', limit_end: '80' })
 assertEqual(power.chargeLimitLabel({ limit_mode: 'firmware' }), 'Charge limit', 'power omits percentage on firmware-only charge limit label')
 
 assertEqual(
+  power.sleepLabel({ sleep_mode: 'deep' }),
+  'Deep sleep',
+  'power labels deep sleep as Deep sleep'
+)
+assertEqual(
+  power.sleepLabel({ sleep_mode: 's2idle' }),
+  'Sleep',
+  'power labels s2idle sleep as Sleep instead of Deep sleep'
+)
+assertEqual(
+  power.sleepLabel({}),
+  'Deep sleep',
+  'power defaults unmeasured sleep label to Deep sleep'
+)
+assertEqual(
+  power.sleepLabel({ sleep_mode: 's2idle' }, function(key) { return 'tr:' + key }),
+  'tr:power.sleep',
+  'power translates sleep label through tr'
+)
+assertEqual(
   power.formatSleepShort({ sleep_duration: '8h 12m', sleep_drain_pct_hr: '0.4%/h', sleep_drain_w: '0.3W', sleep_mode: 's2idle', sleep_s0ix: '97%' }),
   '0.3W',
   'power shows deep sleep wattage in battery history'
@@ -86,6 +106,11 @@ assertEqual(
   power.formatSleepTooltip({ sleep_duration: '8h 12m', sleep_drain_pct: '3.3%', sleep_drain_pct_hr: '0.4%/h', sleep_drain_w: '0.3W', sleep_mode: 's2idle', sleep_s0ix: '97%' }),
   '8h 12m · −3.3% · 0.4%/h · 0.3W · S0ix 97%',
   'power puts full sleep drain breakdown and S0ix in tooltip'
+)
+assertEqual(
+  power.formatSleepTooltip({ sleep_duration: '1h 30m', sleep_drain_pct: '8.4%', sleep_drain_pct_hr: '5.6%/h', sleep_drain_w: '5.2W', sleep_mode: 's2idle' }),
+  '1h 30m · −8.4% · 5.6%/h · 5.2W · s2idle',
+  'power marks s2idle in tooltip when S0ix residency is absent'
 )
 assertEqual(
   power.formatSleepTooltip({ sleep_duration: '3h', sleep_drain_pct_hr: '0.2%/h', sleep_mode: 'deep' }),
