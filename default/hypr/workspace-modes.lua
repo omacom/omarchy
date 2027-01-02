@@ -496,6 +496,13 @@ function M.titlebars()
     return
   end
 
+  -- Leave an already-registered foreign hyprbars alone. Stock titlebars
+  -- expose workspace_tag.
+  if hl.plugin.hyprbars and hl.get_config("plugin.hyprbars.workspace_tag") == nil then
+    return
+  end
+
+  -- Config-managed plugins have to be requested again on each reload.
   hl.plugin.load(TITLEBARS)
 
   if not hl.plugin.hyprbars then
