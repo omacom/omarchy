@@ -237,6 +237,7 @@ Panel {
   readonly property bool bandBusy: pendingBand !== ""
   // The DNS pills show a choice the moment it's made, and fall back if it fails.
   readonly property string dnsEffective: pendingDnsProvider !== "" ? pendingDnsProvider : dnsProvider
+  property var dnsFailure: null
   // The speed test needs an interface to test, so its hero action only
   // appears once there is one.
   readonly property bool canRunSpeedTest: !!info.iface
@@ -410,6 +411,7 @@ Panel {
   // what makes the SUPER+CTRL+W keybind land here with navigation ready.
   onOpenedChanged: {
     if (opened) {
+      dnsFailure = null
       refresh(!(wifiDevice && wifiDevice.scannerEnabled))
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
@@ -974,6 +976,7 @@ Panel {
 
     // The panel stays open, so the choice can be seen taking hold and another
     // tried without reopening it.
+    root.dnsFailure = null
     root.pendingDnsProvider = provider
     actionProc.command = ["bash", "-c", root.dnsCommand(provider)]
     actionProc.running = true
@@ -1359,6 +1362,7 @@ Panel {
     onExited: function(exitCode) {
       if (root.pendingDnsProvider !== "") {
         if (exitCode === 0) root.dnsProvider = root.pendingDnsProvider
+        else root.dnsFailure = { provider: root.pendingDnsProvider, detail: actionStderr.text }
         root.pendingDnsProvider = ""
       }
       if (root.pendingBand !== "") {
@@ -2008,6 +2012,19 @@ Panel {
               onClicked: root.setDns(provider)
             }
           }
+        }
+
+        Text {
+          width: parent.width
+          visible: text !== ""
+          wrapMode: Text.WordWrap
+          textFormat: Text.PlainText
+          text: root.dnsFailure
+            ? Model.dnsFailureMessage(root.dnsFailure.detail, root.dnsFailure.provider, Commons.I18n.t)
+            : ""
+          color: root.bar.urgent
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
         }
       }
 

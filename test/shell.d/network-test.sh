@@ -335,6 +335,18 @@ assertEqual(network.networkFailureReason(99, true, reasons), 'Failed to connect'
 assertEqual(network.wifiCredentialValidationError('omarchy-network-wifi: Wi-Fi passphrase must be 8-63 characters (or 64 hex characters)'), 'Use 8–63 characters or 64 hex digits', 'network shows the allowed passphrase length')
 assertEqual(network.wifiCredentialValidationError('omarchy-network-wifi: passphrase cannot contain newlines'), 'Password cannot contain line breaks', 'network explains why a multiline credential is invalid')
 assertEqual(network.wifiCredentialValidationError('omarchy-network-wifi: unexpected diagnostic'), '', 'network leaves unknown CLI diagnostics to the generic failure path')
+assertEqual(
+  network.dnsFailureMessage('Error executing command as another user: No such file or directory\n', 'Cloudflare'),
+  'Could not set DNS to Cloudflare. Error executing command as another user: No such file or directory',
+  'network shows the DNS command error under the provider that did not change'
+)
+assertEqual(network.dnsFailureMessage("Failed to modify connection 'Lab $&'", 'Google'), "Could not set DNS to Google. Failed to modify connection 'Lab $&'", 'network preserves dollar sequences in DNS errors')
+assertEqual(network.dnsFailureMessage('   \n', 'Google'), 'Could not set DNS to Google.', 'network still names the provider when a DNS change prints nothing')
+assertEqual(
+  network.dnsFailureMessage('x'.repeat(200), 'DHCP'),
+  'Could not set DNS to DHCP. ' + 'x'.repeat(179) + '…',
+  'network keeps a long DNS error on one short line'
+)
 
 assertEqual(network.canForgetNetwork({ known: true, connected: false, security: security.Owe }), true, 'network can forget known disconnected OWE networks')
 assertEqual(network.canForgetNetwork({ known: true, connected: false, security: security.Open }), true, 'network can forget known disconnected open networks')
