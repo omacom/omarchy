@@ -101,6 +101,9 @@ case ${1:-} in
   fi
   backends=$("$BACKEND_CMD" --managed)
   if [[ -z $backends || $backends == "none" ]] || ! has_installed_kernels; then
+    if [[ ${1:-} == "--pacman-hook" ]]; then
+      echo "Omarchy initramfs inputs unchanged."
+    fi
     exit 0
   fi
 
@@ -116,6 +119,9 @@ case ${1:-} in
   fi
 
   if [[ $previous_hash == "$current_hash" ]]; then
+    if [[ ${1:-} == "--pacman-hook" ]]; then
+      echo "Omarchy initramfs inputs unchanged."
+    fi
     exit 0
   fi
 
@@ -125,6 +131,9 @@ case ${1:-} in
     exit 1
   fi
   write_state "$current_hash"
+  if [[ ${1:-} == "--pacman-hook" ]]; then
+    echo "Omarchy initramfs inputs up to date."
+  fi
   ;;
 *)
   echo "Usage: omarchy-boot-sync-initcpio [--pacman-hook|--record|--print-hash]" >&2

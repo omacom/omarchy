@@ -95,7 +95,7 @@ run_pre_hooks() {
 
 rebuild_systemd_boot() {
   local -a only=("$@")
-  local pkgbase kver initramfs db_before failed=0 built=0 used_prebuilt=0 deferred=0
+  local pkgbase kver initramfs db_before failed=0 sync_failed=0 built=0 used_prebuilt=0 deferred=0
   with_rebuild_lock || return 1
   if ((DEFER_ON_PACMAN)); then
     [[ -e $PREBUILT_MARKER && ! -e $PACMAN_LOCK ]] || return 0
@@ -122,6 +122,7 @@ rebuild_systemd_boot() {
         used_prebuilt=1
       else
         failed=1
+        sync_failed=1
       fi
       built=1
     else
@@ -132,7 +133,10 @@ rebuild_systemd_boot() {
           rm -f "$initramfs"
           break
         fi
-        omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}" || failed=1
+        if ! omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}"; then
+          failed=1
+          sync_failed=1
+        fi
         built=1
       else
         echo "mkinitcpio failed for kernel $pkgbase ($kver)" >&2
@@ -145,7 +149,14 @@ rebuild_systemd_boot() {
     echo "Kernel $pkgbase isn't installed or isn't being rebuilt; ignoring its pre-built initramfs" >&2
   done
   if ((built)); then
-    omarchy-boot-sync sync || failed=1
+    if omarchy-boot-sync sync; then
+      if (( sync_failed == 0 )); then
+        echo "Omarchy boot images synced."
+      fi
+    else
+      failed=1
+      sync_failed=1
+    fi
   fi
   if ((failed == 0 && built && !deferred)); then
     if ((used_prebuilt)); then
@@ -195,6 +206,7 @@ case ${1:-} in
   if ((${#kernels[@]} == 0)); then
     record_initcpio_state
   fi
+  echo "Omarchy boot images updated."
   ;;
 --pacman-remove)
   # After the transaction: the sync drops the live entries of a kernel that is

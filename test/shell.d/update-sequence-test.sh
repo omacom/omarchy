@@ -166,7 +166,7 @@ for start in "" 999999 "a[0]"; do
 done
 pass "the log check reads only the update's own output, or all of it without a usable offset"
 
-printf '%s\r\n' "(4/9) Updating Omarchy boot images..." "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+printf '%s\r\n' "(4/9) Updating Omarchy boot images..." "==> Initcpio image generation successful" "Omarchy boot images updated." >"$test_tmp/analyze.log"
 [[ -z $(analyze) ]] || fail "a successful boot-image rebuild warns"
 printf '%s\r\n' "omarchy-boot-rebuild: pacman install hook failed" >>"$test_tmp/analyze.log"
 mkdir -p "$test_tmp/catalog/default/i18n/da"
@@ -189,7 +189,7 @@ OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
   fail "a scoped systemd-boot mkinitcpio failure should record only the failed kernel in shared state" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
 # An older clean build whose pre-package stamp was 'missing' must not erase a newer shared failure.
-printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" "Omarchy boot images updated." >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="missing" analyze >/dev/null
 [[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "an older clean build cleared a newer shared boot failure"
@@ -220,12 +220,13 @@ printf '%s\n' \
   "==> Initcpio image generation successful" \
   "==> Starting build: '6.12.1-lts'" \
   "==> ERROR: module not found" \
-  "mkinitcpio failed for kernel linux-lts (6.12.1-lts)" >"$test_tmp/analyze.log"
+  "mkinitcpio failed for kernel linux-lts (6.12.1-lts)" \
+  "Omarchy boot images synced." >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="$current_stamp" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux-lts" && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
   fail "repairing linux while linux-lts failed left stale linux in shared state" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
 current_stamp=$(stat -c '%y:%i' -- "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")
-printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.12.1-lts'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.12.1-lts'" "==> Initcpio image generation successful" "Omarchy boot images updated." >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="$current_stamp" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "rebuilding only linux-lts after linux was already repaired left a stale warning" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
@@ -235,7 +236,7 @@ mkdir -p "$test_tmp/state/omarchy" "$test_tmp/sb-mods/6.17.1-zen1-1"
 printf 'linux-zen\n' >"$test_tmp/sb-mods/6.17.1-zen1-1/pkgbase"
 printf 'linux\n' >"$test_tmp/state/omarchy/initramfs-warning"
 printf 'linux-lts\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
-printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-zen1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-zen1-1'" "==> Initcpio image generation successful" "Omarchy boot images updated." >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="missing" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'linux\nlinux-lts' && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
   fail "promoting private linux warning lost linux when shared marker changed concurrently" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
@@ -268,7 +269,7 @@ printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-a
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
   fail "Limine linux failure did not record linux"
-printf '%s\n' "(4/9) Updating staged systemd-boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+printf '%s\n' "(4/9) Updating staged systemd-boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" "Omarchy boot images updated." >"$test_tmp/analyze.log"
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
   fail "a staged systemd-boot trial rebuild cleared a failed Limine linux warning"
@@ -299,7 +300,7 @@ printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-a
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:linux" ]] ||
   fail "a Limine-only rebuild cleared a failed hook 91 staged warning during trial" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
-printf '%s\n' "(4/9) Updating staged systemd-boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+printf '%s\n' "(4/9) Updating staged systemd-boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" "Omarchy boot images updated." >"$test_tmp/analyze.log"
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "rebuilding the staged image did not clear staged:linux after hook 91 failure"
@@ -313,29 +314,80 @@ OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" a
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:*" ]] ||
   fail "Limine-only rebuild of all kernels cleared staged:* during trial" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
-# If the settings hook dies during Checking Omarchy initramfs inputs... (before
-# printing Omarchy initramfs inputs changed), pacman's error must still record a warning.
-printf '%s\n' "(4/9) Checking Omarchy initramfs inputs..." "error: command failed to execute correctly" >"$test_tmp/analyze.log"
+# If the settings hook dies or is killed during Checking Omarchy initramfs inputs...
+# (with no stdout completion line, even when stderr is deferred past the next hook),
+# it must still fail closed and record a warning.
+printf '%s\n' "(4/9) Checking Omarchy initramfs inputs..." "(5/9) Refreshing icon cache..." $'\033]1337;omarchy-hook-end\007' "error: command failed to execute correctly" >"$test_tmp/analyze.log"
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'*\nstaged:*' ]] ||
   fail "failed Checking Omarchy initramfs inputs... hook went unrecorded" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
-# A killed hook cannot report its failure from the EXIT trap.
-printf '%s\n' "(4/9) Checking Omarchy initramfs inputs..." "error: command terminated by signal 9: Killed" "(5/9) Refreshing icon cache..." >"$test_tmp/analyze.log"
+# A killed hook cannot report its failure from the EXIT trap; missing confirmation fails closed.
+printf '%s\n' "(4/9) Checking Omarchy initramfs inputs..." "(5/9) Refreshing icon cache..." $'\033]1337;omarchy-hook-end\007' "error: command terminated by signal 9: Killed" >"$test_tmp/analyze.log"
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'*\nstaged:*' ]] ||
   fail "a killed settings hook left reboot available during a boot trial"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+# Reversing the hooks: a failing icon-cache hook before a clean unchanged settings hook
+# must not block reboot even when buffered stderr replays after the settings hook.
+printf '%s\n' "(4/9) Refreshing icon cache..." "(5/9) Checking Omarchy initramfs inputs..." "Omarchy initramfs inputs unchanged." "error: command failed to execute correctly" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "reversed icon-cache error blocked reboot after clean unchanged settings hook"
+# A killed Updating Omarchy boot images... hook after mkinitcpio (during omarchy-boot-sync)
+# omits Omarchy boot images updated. and must fail closed.
+printf '%s\n' "(4/4) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Image generation successful" "(5/5) Refreshing icon cache..." >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "*" ]] ||
+  fail "killed Updating Omarchy boot images... after mkinitcpio did not fail closed"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # Unrelated makepkg/AUR errors or post-boundary errors after a clean final boot
 # hook must not be blamed on that boot hook.
-printf '%s\n' "(4/4) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Image generation successful" "==> Making package: some-aur 1.0-1" "==> ERROR: Failure while downloading" >"$test_tmp/analyze.log"
+printf '%s\n' "(4/4) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Image generation successful" "Omarchy boot images updated." "==> Making package: some-aur 1.0-1" "==> ERROR: Failure while downloading" >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "unrelated makepkg ERROR after final boot hook triggered initramfs-warning"
-printf '%s\n' "(4/4) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Image generation successful" $'\033]1337;omarchy-hook-end\007' "error: command failed to execute correctly" >"$test_tmp/analyze.log"
+printf '%s\n' "(4/4) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Image generation successful" "Omarchy boot images updated." $'\033]1337;omarchy-hook-end\007' "error: command failed to execute correctly" >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "error after omarchy-hook-end boundary triggered initramfs-warning"
+# End-to-end through omarchy-update-system-pkgs on a PTY: buffered stderr never
+# swaps errors between adjacent hooks regardless of hook ordering.
+pkgs_hook_dir="$test_tmp/pkgs-hook-order"
+mkdir -p "$pkgs_hook_dir/bin"
+cat >"$pkgs_hook_dir/bin/pacman" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+cat >"$pkgs_hook_dir/bin/omarchy-i18n" <<'STUB'
+#!/bin/bash
+echo "Updating system packages..."
+STUB
+cat >"$pkgs_hook_dir/bin/omarchy-update-pacman" <<'STUB'
+#!/bin/bash
+if [[ $HOOK_ORDER == "boot-killed-first" ]]; then
+  echo "(1/2) Checking Omarchy initramfs inputs..."
+  echo "error: command terminated by signal 9: Killed" >&2
+  echo "(2/2) Updating icon theme caches..."
+else
+  echo "(1/2) Updating icon theme caches..."
+  echo "error: command failed to execute correctly" >&2
+  echo "(2/2) Checking Omarchy initramfs inputs..."
+  echo "Omarchy initramfs inputs unchanged."
+fi
+STUB
+chmod +x "$pkgs_hook_dir/bin/"*
+HOOK_ORDER=boot-killed-first PATH="$pkgs_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+  script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "omarchy-update-system-pkgs missed a killed initramfs settings hook followed by icon-cache"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+HOOK_ORDER=icon-failed-first PATH="$pkgs_hook_dir/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+  script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" "$test_tmp/analyze.log" >/dev/null 2>&1
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "omarchy-update-system-pkgs let an icon-cache error block reboot after a clean settings hook"
 # Rebuilding both loaders via hook 90 + real omarchy-update-boot-splash must also clear staged:linux.
 splash_test_dir="$test_tmp/splash-test"
 mkdir -p "$splash_test_dir/bin" "$splash_test_dir/mkinitcpio.conf.d"
@@ -392,10 +444,14 @@ printf '\r\033[0Komarchy-boot-rebuild: pacman install hook failed\n' >"$test_tmp
 [[ -n $(OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze) && -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "CR/ANSI-prefixed omarchy-boot-rebuild failure went unreported"
 rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
-# A failing 90-omarchy-boot-splash.hook rebuild must warn, while a silent no-op splash hook must not.
+# A failing or killed 90-omarchy-boot-splash.hook must warn, while a confirmed no-op splash hook must not.
 rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
-printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." >"$test_tmp/analyze.log"
-[[ -z $(analyze) ]] || fail "a no-op splash hook warned"
+printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." "Omarchy boot splash hook not enabled; skipping rebuild." >"$test_tmp/analyze.log"
+[[ -z $(analyze) ]] || fail "a confirmed no-op splash hook warned"
+printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." "(5/9) Refreshing icon cache..." >"$test_tmp/analyze.log"
+[[ $(analyze) == *"may have failed"* ]] ||
+  fail "a killed splash rebuild hook did not warn"
+rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." "==> Building image from preset: /etc/mkinitcpio.d/linux.preset: 'default'" "==> ERROR: hook failed" >"$test_tmp/analyze.log"
 [[ $(analyze) == *"may have failed"* ]] ||
   fail "a failed splash rebuild hook did not warn"

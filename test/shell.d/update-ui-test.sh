@@ -904,14 +904,14 @@ OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarc
 
 # An unrelated kernel rebuilding cleanly must NOT clear an earlier failed kernel.
 : >"$events"
-printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.12.10-lts'\''\n==> Image generation successful\n' >"$custom_log"
+printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.12.10-lts'\''\n==> Image generation successful\nOmarchy boot images updated.\n' >"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -s $events && -e $marker ]] || fail "unrelated linux-lts rebuild must not clear earlier linux boot warning" "$(cat "$marker" 2>/dev/null || true)"
 
 # Rebuilding the failed kernel cleanly clears the marker, and padded ( 5/12) closes the hook
 # so a later unrelated hook error does not cause a false positive.
 : >"$events"
-printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.17.2-arch1-1'\''\n==> Image generation successful\n( 5/12) Running unrelated hook...\n==> ERROR: unrelated hook failure\n' >"$custom_log"
+printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.17.2-arch1-1'\''\n==> Image generation successful\nOmarchy boot images updated.\n( 5/12) Running unrelated hook...\n==> ERROR: unrelated hook failure\n' >"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -s $events && ! -e $marker ]] || fail "rebuilding linux cleanly clears marker and ignores later padded-counter hook errors" "$(cat "$events" "$marker" 2>/dev/null || true)"
 
@@ -921,7 +921,7 @@ printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.17.2-
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ $(<"$events") == "warn=initramfs" && -e $marker ]] || fail "omarchy-boot-sync publish failure inside hook records initramfs marker" "$(cat "$events")"
 : >"$events"
-printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: 6.12.10-lts\n==> Image generation successful\n' >"$custom_log"
+printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: 6.12.10-lts\n==> Image generation successful\nOmarchy boot images updated.\n' >"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -s $events && -e $marker ]] || fail "a partial rebuild cleared a failed boot sync"
 printf 'removed-kernel\n' >"$marker"
@@ -938,10 +938,10 @@ printf '*\n' >"$marker"
 PATH="$test_tmp/owners:$PATH" OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -e $marker ]] || fail "a retained unowned module tree blocked reboot"
 
-printf 'Checking Omarchy initramfs inputs...\n' >"$custom_log"
+printf 'Checking Omarchy initramfs inputs...\nOmarchy initramfs inputs unchanged.\n' >"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -e $marker ]] || fail "unchanged inputs raised a warning"
-printf 'Omarchy initramfs inputs changed; rebuilding boot images...\n==> ERROR: failed\n' >>"$custom_log"
+printf 'Checking Omarchy initramfs inputs...\nOmarchy initramfs inputs changed; rebuilding boot images...\n==> ERROR: failed\n' >"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
 [[ -e $marker ]] || fail "an initcpio input rebuild failure left reboot available"
 rm -f "$marker" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
@@ -1300,7 +1300,7 @@ def initramfs_warning():
     state = live.wait_done()
     assert state["initramfsWarning"], f"shared warning not reflected on finished run: {state}"
     assert not private_initramfs.exists(), "read_events recreated an empty private marker alongside a scoped shared marker"
-    log.write_text("Updating Omarchy boot images...\n==> Starting build: 6.17.2-arch1-1\n==> Initcpio image generation successful\n")
+    log.write_text("Updating Omarchy boot images...\n==> Starting build: 6.17.2-arch1-1\n==> Initcpio image generation successful\nOmarchy boot images updated.\n")
     live.run(f"{ROOT}/bin/omarchy-update-analyze-logs", "0")
     assert not (shared / "initramfs-warning").exists(), "targeted linux rebuild could not clear scoped shared warning"
 

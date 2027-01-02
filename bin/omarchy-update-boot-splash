@@ -11,7 +11,10 @@
 set -euo pipefail
 
 hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "')
-[[ $hooks == *" omarchy-splash "* ]] || exit 0
+if [[ $hooks != *" omarchy-splash "* ]]; then
+  echo "Omarchy boot splash hook not enabled; skipping rebuild."
+  exit 0
+fi
 
 # Migrations can run this directly, without pacman announcing the hook.
 echo "Rebuilding the boot images for the updated boot splash..."
@@ -24,3 +27,4 @@ if ! "${rebuild[@]}"; then
   echo "omarchy-boot-rebuild: pacman install hook failed" >&2
   exit 1
 fi
+echo "Omarchy boot splash rebuild complete."

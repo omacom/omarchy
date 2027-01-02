@@ -39,10 +39,16 @@ else
   initcpio_hook="Updating linux initcpios..."
 fi
 boot_images_hook="Updating Omarchy boot images..."
+boot_images_synced="Omarchy boot images synced."
+boot_images_done="Omarchy boot images updated."
 staged_boot_hook="Updating staged systemd-boot images..."
 initcpio_check_hook="Checking Omarchy initramfs inputs..."
 initcpio_sync_hook="Omarchy initramfs inputs changed; rebuilding boot images..."
+initcpio_noop_done="Omarchy initramfs inputs unchanged."
+initcpio_sync_done="Omarchy initramfs inputs up to date."
 splash_boot_hook="Rebuilding the boot images for the updated boot splash..."
+splash_noop_done="Omarchy boot splash hook not enabled; skipping rebuild."
+splash_boot_done="Omarchy boot splash rebuild complete."
 modules_dir="${OMARCHY_BOOT_MODULES:-/usr/lib/modules}"
 
 # Check for initramfs/boot-image generation failure across every hook invocation
@@ -126,10 +132,16 @@ mapfile -t scan_lines < <(
   update_output | awk \
     -v hook_str="$initcpio_hook" \
     -v boot_hook_str="$boot_images_hook" \
+    -v boot_synced_str="$boot_images_synced" \
+    -v boot_done_str="$boot_images_done" \
     -v staged_hook_str="$staged_boot_hook" \
     -v check_hook_str="$initcpio_check_hook" \
     -v sync_hook_str="$initcpio_sync_hook" \
+    -v sync_noop_str="$initcpio_noop_done" \
+    -v sync_done_str="$initcpio_sync_done" \
     -v splash_hook_str="$splash_boot_hook" \
+    -v splash_noop_str="$splash_noop_done" \
+    -v splash_done_str="$splash_boot_done" \
     -v limine_skipped="$limine_skipped" \
     -v trial_active="$trial_active" \
     -v modules_dir="$modules_dir" '
@@ -143,10 +155,10 @@ mapfile -t scan_lines < <(
       close(path)
       return kver
     }
-    function close_hook(    t) {
+    function close_hook(    t, any_named_fail) {
       if (!in_hook) return
       in_hook = 0
-      if ((skipped || optional_noop) && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) return
+      if ((skipped || noop_confirmed) && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) return
       hooks++
       if (successes == 0 || successes < builds) {
         hook_failed = 1
@@ -155,23 +167,27 @@ mapfile -t scan_lines < <(
         }
         if (builds == 0) hook_unscoped_fail = 1
       }
+      any_named_fail = 0
+      for (t in h_fail) any_named_fail = 1
+      if (require_complete && !complete_confirmed) {
+        hook_failed = 1
+        if (builds == 0 || (successes > 0 && !(sync_confirmed && any_named_fail))) hook_unscoped_fail = 1
+      }
       if (hook_failed || boot_hook_failed) {
         if (hook_failed) failed = 1
-        any_named_fail = 0
         for (t in h_fail) {
           failed_targets[target_prefix t] = 1
           if (is_both_loaders && trial_active) failed_targets["staged:" t] = 1
-          any_named_fail = 1
         }
         # A post-mkinitcpio boot-sync failure (successes > 0) or an unnamed failure
         # cannot be scoped to one kernel, whereas a hook where mkinitcpio failed
         # for named kernel(s) and built nothing never ran omarchy-boot-sync.
-        if (hook_unscoped_fail || !any_named_fail || (boot_hook_failed && successes > 0)) {
+        if (hook_unscoped_fail || !any_named_fail || (boot_hook_failed && successes > 0 && !sync_confirmed)) {
           failed_targets[target_prefix "*"] = 1
           if (is_both_loaders && trial_active) failed_targets["staged:*"] = 1
         }
       }
-      if (!hook_unscoped_fail && !boot_hook_failed) {
+      if (!hook_unscoped_fail && (!boot_hook_failed || sync_confirmed)) {
         for (t in h_builds) {
           if (h_ok[t] >= h_builds[t] && !(t in h_fail)) {
             succeeded_targets[target_prefix t] = 1
@@ -190,12 +206,24 @@ mapfile -t scan_lines < <(
       gsub(/\033\][^\007\033]*(\007|\033\\)/, "")
       gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "")
       if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, check_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0) {
+        # The settings hook announces a rebuild inside its Checking... hook, and
+        # the splash helper repeats its heading right after pacman prints the hook
+        # description; keep the outer fail-closed section open in both cases.
+        if (in_hook && is_sync && require_complete && index($0, sync_hook_str) > 0 && !hook_failed && !boot_hook_failed && !noop_confirmed && !complete_confirmed) {
+          next
+        }
+        if (in_hook && is_splash && index($0, splash_hook_str) > 0 && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed && !noop_confirmed && !complete_confirmed) {
+          next
+        }
         close_hook()
         is_boot_images = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, check_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
         is_sync = (index($0, check_hook_str) > 0 || index($0, sync_hook_str) > 0)
-        is_both_loaders = (is_sync || index($0, splash_hook_str) > 0)
+        is_splash = (index($0, splash_hook_str) > 0)
+        is_both_loaders = (is_sync || is_splash)
         target_prefix = (index($0, staged_hook_str) > 0 ? "staged:" : "")
-        optional_noop = (index($0, check_hook_str) > 0 || index($0, splash_hook_str) > 0)
+        require_complete = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, check_hook_str) > 0 || is_splash)
+        noop_str = (index($0, check_hook_str) > 0 ? sync_noop_str : (is_splash ? splash_noop_str : ""))
+        complete_str = (index($0, check_hook_str) > 0 ? sync_done_str : (is_splash ? splash_done_str : ((index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0) ? boot_done_str : "")))
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
         in_hook = 1
@@ -205,6 +233,9 @@ mapfile -t scan_lines < <(
         hook_failed = 0
         boot_hook_failed = 0
         hook_unscoped_fail = 0
+        noop_confirmed = 0
+        sync_confirmed = 0
+        complete_confirmed = 0
         cur_target = ""
         delete h_builds
         delete h_ok
@@ -226,6 +257,20 @@ mapfile -t scan_lines < <(
       }
       if (!in_hook) next
       if ($0 ~ /^(\([[:space:]]*[0-9]+\/[[:space:]]*[0-9]+\)|:: |-> |==> (Making package:|Retrieving sources|Validating |Extracting |Starting (prepare|pkgver|build|check|package)\())/) {
+        close_hook()
+        next
+      }
+      if (noop_str != "" && index($0, noop_str) > 0) {
+        noop_confirmed = 1
+        close_hook()
+        next
+      }
+      if (index($0, boot_synced_str) > 0) {
+        sync_confirmed = 1
+        next
+      }
+      if (complete_str != "" && index($0, complete_str) > 0) {
+        complete_confirmed = 1
         close_hook()
         next
       }
@@ -281,7 +326,7 @@ mapfile -t scan_lines < <(
         sub(/[,[:space:]].*$/, "", line)
         if (line != "") h_fail[kver_to_target(line)] = 1
         else hook_unscoped_fail = 1
-      } else if ($0 ~ /(error: command (failed to execute correctly|terminated by signal [0-9]+)|Boot hook .* failed)/) {
+      } else if ($0 ~ /(error: command (failed to execute correctly|terminated by signal [0-9]+)|Boot hook .* failed|One or more kernel installations failed\.|Boot entries may be unusable\.)/) {
         hook_failed = 1
         hook_unscoped_fail = 1
       } else if ($0 ~ /(Image generation FAILED|ERROR:.*mkinitcpio|==> ERROR:)/) {

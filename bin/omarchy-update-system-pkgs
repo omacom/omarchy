@@ -58,42 +58,30 @@ fi
 
 echo -e "\e[32m\n$(omarchy-i18n update.systemPackages)\e[0m"
 
-errors_dir=$(mktemp -d)
-errors_fifo="$errors_dir/stderr.fifo"
-mkfifo -m 600 "$errors_fifo"
 errors=$(mktemp)
-tee_pid=""
-cleanup_errors() {
-  if [[ -n $tee_pid ]]; then
-    kill "$tee_pid" 2>/dev/null || true
-    wait "$tee_pid" 2>/dev/null || true
-  fi
-  rm -rf "$errors_dir"
-  rm -f "$errors"
-}
-trap cleanup_errors EXIT
+trap 'rm -f "$errors"' EXIT
 
 # /usr/share/omarchy is wholly Omarchy's; files can land there unowned and would
 # otherwise abort the upgrade. Packaged content wins there.
 #
-# Progress bars stay on stdout. Errors stream to stderr in real time (so hook
-# errors stay in their own hook section in the transcript) while also being
-# saved for the conflict handler below; LC_ALL=C keeps them parseable in any
-# locale.
-tee "$errors" <"$errors_fifo" >&2 &
-tee_pid=$!
-if {
-  LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
-    --overwrite '/usr/share/omarchy/*' "${also[@]}" &&
-  swap_dev_pkgs
-} 2>"$errors_fifo"; then
-  wait "$tee_pid" || true
-  tee_pid=""
+# Progress bars stay on stdout. Errors are on stderr, kept for the conflict
+# handler below; LC_ALL=C is what keeps them parseable in any locale. Emit a
+# hook-end boundary before replaying buffered stderr so an earlier unrelated
+# hook's error never lands inside the final boot hook in the transcript;
+# Omarchy's boot hooks confirm completion on stdout and fail closed without it.
+if LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
+  --overwrite '/usr/share/omarchy/*' "${also[@]}" 2>"$errors" &&
+  swap_dev_pkgs 2>>"$errors"; then
+  if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    printf '\033]1337;omarchy-hook-end\007'
+  fi
+  cat "$errors" >&2
   exit 0
 fi
-wait "$tee_pid" || true
-tee_pid=""
-rm -rf "$errors_dir"
+if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+  printf '\033]1337;omarchy-hook-end\007'
+fi
+cat "$errors" >&2
 
 # The handler takes it from here: it clears files pacman doesn't own yet and
 # runs this again, and puts a package conflict to whoever started the update.
