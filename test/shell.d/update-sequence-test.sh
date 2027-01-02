@@ -448,14 +448,22 @@ OMARCHY_LIMINE_ETC_DROPIN_DIR="$quiet_limine_dropin" OMARCHY_LIMINE_DEFAULT="$te
   fail "missing Limine publication went unnoticed after a verbose override"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # Limine sorts drop-in filenames in byte order (B before a), regardless of locale collation.
-locale_limine_dropin="$test_tmp/limine-locale.d"
-mkdir -p "$locale_limine_dropin"
-printf 'QUIET_MODE=no\n' >"$locale_limine_dropin/B-vendor.conf"
-printf 'QUIET_MODE=yes\n' >"$locale_limine_dropin/a-local.conf"
-printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
-LC_ALL=en_US.UTF-8 OMARCHY_LIMINE_ETC_DROPIN_DIR="$locale_limine_dropin" OMARCHY_LIMINE_DEFAULT="$test_tmp/nonexistent-limine" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
-[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
-  fail "locale collation sorted Limine drop-ins differently from Limine ConfigReader" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+if locale -a 2>/dev/null | grep -qix 'en_US.utf-\?8'; then
+  locale_limine_dropin="$test_tmp/limine-locale.d"
+  mkdir -p "$locale_limine_dropin"
+  printf 'QUIET_MODE=no\n' >"$locale_limine_dropin/B-vendor.conf"
+  printf 'QUIET_MODE=yes\n' >"$locale_limine_dropin/a-local.conf"
+  locale_order=$(LC_ALL=en_US.UTF-8 bash -c 'printf "%s\n" "$1"/*.conf' _ "$locale_limine_dropin")
+  [[ ${locale_order%%$'\n'*} == */a-local.conf ]] ||
+    fail "en_US.UTF-8 did not collate a-local.conf before B-vendor.conf" "$locale_order"
+  printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+  LC_ALL=en_US.UTF-8 OMARCHY_LIMINE_ETC_DROPIN_DIR="$locale_limine_dropin" OMARCHY_LIMINE_DEFAULT="$test_tmp/nonexistent-limine" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+  [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+    fail "locale collation sorted Limine drop-ins differently from Limine ConfigReader" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+  pass "Limine drop-in sorting follows byte order regardless of locale collation"
+else
+  skip "no en_US.UTF-8 locale; skipping Limine drop-in collation check"
+fi
 # On Limine, when linux-lts publishes cleanly and only linux fails, Limine's
 # generic summary lines must preserve the scoped linux failure without adding *.
 printf '%s\n' \
