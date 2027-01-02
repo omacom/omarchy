@@ -1,10 +1,31 @@
 local keyboard = require("default.hypr.keyboard")
 
+function o.toggle_window_split()
+  local workspace = hl.get_active_special_workspace() or hl.get_active_workspace()
+  if not workspace or workspace.tiled_layout ~= "dwindle" then
+    return
+  end
+
+  local window = hl.get_active_window()
+  if not window or window.workspace ~= workspace or window.floating or window.fullscreen ~= 0 then
+    return
+  end
+
+  -- Hidden members of a window group share a tile with the visible member.
+  for _, other in ipairs(hl.get_windows({ workspace = workspace, floating = false })) do
+    if other ~= window and not other.hidden then
+      return hl.dispatch(hl.dsp.layout("togglesplit"))
+    end
+  end
+end
+
+o.bind_expressions[o.toggle_window_split] = "o.toggle_window_split"
+
 o.bind("SUPER + W", "Close window", hl.dsp.window.close())
 o.bind("SUPER + Q", "Close window", hl.dsp.window.close())
 o.bind("CTRL + ALT + DELETE", "Close all windows", "omarchy-hyprland-window-close-all")
 
-o.bind("SUPER + J", "Toggle window split", hl.dsp.layout("togglesplit"))
+o.bind("SUPER + J", "Toggle window split", o.toggle_window_split)
 o.bind("SUPER + T", "Toggle window floating/tiling", hl.dsp.window.float({ action = "toggle" }))
 o.bind("SUPER + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 o.bind("SUPER + CTRL + F", "Tiled full screen", "omarchy-hyprland-window-tiled-fullscreen-toggle")
