@@ -24,6 +24,10 @@ Item {
   readonly property string position: DockModel.normalizePosition(inBar && shell && shell.bar ? shell.bar.position : dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  readonly property bool extend: dockConfig.extend === true
+  readonly property string align: DockModel.normalizeAlign(dockConfig.align)
+  readonly property bool hasIconSize: typeof dockConfig.iconSize === "string" && dockConfig.iconSize.trim() !== ""
+  readonly property string iconSize: DockModel.normalizeIconSize(dockConfig.iconSize)
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
@@ -36,6 +40,7 @@ Item {
   property var moveScreen: null
   property string moveEdge: ""
   property int moveSlotSize: 0
+  property real moveExclusiveZone: 0
 
   // The dock's order for the session, as desktop ids, set when the user moves
   // an app: a drag moves it, and keeping it in the dock puts it at the end. An
@@ -369,15 +374,22 @@ Item {
   property int modeGeneration: 0
   property int modeProcWorkspace: -1
   property int modeProcGeneration: 0
+  property bool modeProcStale: false
 
   function isFloating(workspaceId) {
     return root.modes[workspaceId] === "floating"
   }
 
-  function readMode(workspaceId) {
-    if (!(workspaceId >= 1) || root.readModes[workspaceId]) return
+  function readMode(workspaceId, force) {
+    if (!(workspaceId >= 1)) return
+    if (!force && root.readModes[workspaceId]) return
     root.readModes[workspaceId] = true
-    root.pendingModes.push(workspaceId)
+    if (modeProc.running && root.modeProcWorkspace === workspaceId) {
+      root.modeProcStale = true
+    }
+    if (root.pendingModes.indexOf(workspaceId) < 0) {
+      root.pendingModes.push(workspaceId)
+    }
     root.readNextMode()
   }
 
@@ -385,6 +397,7 @@ Item {
     if (modeProc.running || root.pendingModes.length === 0) return
     root.modeProcWorkspace = root.pendingModes.shift()
     root.modeProcGeneration = root.modeGeneration
+    root.modeProcStale = false
     modeProc.command = ["omarchy-hyprland-workspace-layout-current", String(root.modeProcWorkspace)]
     modeProc.running = true
   }
@@ -393,6 +406,7 @@ Item {
     root.readModes = ({})
     root.pendingModes = []
     root.modeGeneration++
+    root.modeProcStale = false
     var monitors = Hyprland.monitors.values
     for (var i = 0; i < monitors.length; i++) {
       if (monitors[i].activeWorkspace) root.readMode(monitors[i].activeWorkspace.id)
@@ -414,8 +428,8 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: {
         var mode = text.trim()
-        // A read that started before a refresh may predate the change.
-        if (root.modeProcGeneration !== root.modeGeneration) return
+        // A read that started before a refresh or forced re-read may predate the change.
+        if (root.modeProcGeneration !== root.modeGeneration || root.modeProcStale) return
         // A failed read is tried again the next time it is asked for.
         if (!mode) {
           delete root.readModes[root.modeProcWorkspace]
@@ -441,6 +455,20 @@ Item {
         Hyprland.refreshWorkspaces()
         Hyprland.refreshToplevels()
       }
+      // Keep dodge visibility responsive on events Hyprland actually emits.
+      // Hyprland does not emit events for moving or resizing a window within
+      // its own workspace (movewindow/movewindowv2 only cover cross-workspace
+      // moves), so DockWindow also refreshes toplevels when the pointer nears
+      // the dock edge.
+      else if (root.visibility === "dodge"
+        && (name === "movewindow" || name === "movewindowv2"
+          || name === "changefloatingmode" || name === "openwindow" || name === "closewindow"
+          || name === "activewindow" || name === "activewindowv2"
+          || name === "workspace" || name === "workspacev2"
+          || name === "activespecial" || name === "activespecialv2")) {
+        if (name === "activespecial" || name === "activespecialv2") Hyprland.refreshMonitors()
+        Hyprland.refreshToplevels()
+      }
     }
   }
 
@@ -452,6 +480,16 @@ Item {
     function apps(): void { appGrid.opened ? appGrid.close() : root.openApps() }
     // Opens the grid with a search already typed in.
     function searchApps(query: string): void { root.openApps(query) }
+    function settings(): void {
+      var monitor = Hyprland.focusedMonitor
+      var windows = docks.instances
+      for (var i = 0; i < windows.length; i++) {
+        if (!monitor || (windows[i].monitor && windows[i].monitor.name === monitor.name)) {
+          windows[i].toggleSettingsMenu()
+          return
+        }
+      }
+    }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and
