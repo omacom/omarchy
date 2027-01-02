@@ -453,7 +453,11 @@ def cmd_static(args: list[str], as_json: bool) -> int:
             if i + 1 >= len(args):
                 raise UsageError("--dns requires comma-separated IPv4 address(es)")
             dns_specified = True
-            dns_list.extend(x.strip() for x in args[i + 1].split(",") if x.strip())
+            value = args[i + 1]
+            entries = [x.strip() for x in value.split(",") if x.strip()]
+            if value and not entries:
+                raise UsageError("--dns requires comma-separated IPv4 address(es)")
+            dns_list.extend(entries)
             i += 2
         elif not after_dash and tok.startswith("-"):
             raise UsageError(f"unknown option '{tok}'")
@@ -534,7 +538,7 @@ def cmd_static(args: list[str], as_json: bool) -> int:
                     "method": "manual",
                     "address": str(iface_net),
                     "gateway": str(gw_ip),
-                    "dns": validated_dns,
+                    "dns": validated_dns if dns_specified else None,
                     "interfaces": updated,
                 }
             )
