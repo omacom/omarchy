@@ -55,3 +55,18 @@ for backend in systemd-boot none; do
     fail "with backend $backend, snapshot configure enables cleanup without Limine snapshot sync" "$(cat "$test_tmp/calls.log")"
   pass "with backend $backend, Limine snapshot sync stays off"
 done
+
+cat >"$test_tmp/custom-root" <<'EOF'
+SUBVOLUME="/"
+FSTYPE="btrfs"
+NUMBER_LIMIT="25"
+NUMBER_LIMIT_IMPORTANT="10"
+NUMBER_MIN_AGE="7200"
+TIMELINE_CREATE="yes"
+EOF
+cp "$test_tmp/custom-root" "$test_tmp/etc/snapper/configs/root"
+: >"$test_tmp/calls.log"
+configure
+cmp -s "$test_tmp/custom-root" "$test_tmp/etc/snapper/configs/root" ||
+  fail "snapshot configure preserves an existing root Snapper config" "$(cat "$test_tmp/etc/snapper/configs/root")"
+pass "snapshot configure preserves an existing root Snapper config"
