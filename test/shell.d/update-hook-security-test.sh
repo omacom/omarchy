@@ -660,7 +660,9 @@ grep -Fxq 'step:yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs,repo
   fail "real omarchy-update-aur-pkgs did not invoke yay with expected ignore list when TMPDIR vanished" "$(<"$SUDO_TEST_LOG")"
 grep -Fxq 'step:omarchy-update-boot ' "$SUDO_TEST_LOG" ||
   fail "omarchy-update skipped omarchy-update-boot when cache mktemp failed" "$(<"$SUDO_TEST_LOG")"
-if grep -Fq "Some AUR packages could not be updated" "$boundary_tmp/output"; then
+aur_failed_msg=$(jq -er '."update.aurFailed"' "$catalog")
+aur_failed_msg="${aur_failed_msg//%1/\'omarchy update aur pkgs\'}"
+if grep -Fq "$aur_failed_msg" "$boundary_tmp/output"; then
   fail "omarchy-update reported AUR failure when real omarchy-update-aur-pkgs succeeded without TMPDIR" "$(<"$boundary_tmp/output")"
 fi
 pass "nonexistent TMPDIR before AUR phase still runs real omarchy-update-aur-pkgs and omarchy-update-boot"
