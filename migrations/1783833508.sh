@@ -27,7 +27,12 @@ if [[ -f $tmux_config ]]; then
     sed -i "/^set -g set-titles on$/a\\set -g set-titles-string '#h:#W'" "$tmux_config"
   fi
 
-  omarchy-restart-tmux
+  # Restart tmux to pick up the new bindings, but do not fail the migration
+  # when the user runs tmux on a custom socket (-L work): omarchy-restart-tmux
+  # finds the process with pgrep but tmux source-file tries the default
+  # socket, where no server is running. The config file is already updated;
+  # the bindings take effect on the next tmux start.
+  omarchy-restart-tmux || true
 fi
 
 # alacritty: replace the old Shift+Return binding with CSI-u encodings
