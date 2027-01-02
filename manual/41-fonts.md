@@ -8,6 +8,8 @@ Change it under _Appearance > Font_ in the Omarchy menu (`Super + Space`).
 
 The list also has other popular programming fonts: Cascadia Mono (as CaskaydiaMono), Meslo LG Mono, Fira Code, Victor Mono, Bitstream Vera Mono (as BitstromWera), Iosevka, and Maple Mono CN. Pick one you don't have yet, and Omarchy downloads it before switching to it. They come in their Nerd Font versions, which add the icon glyphs the top bar and terminal rely on.
 
+Terminal size is per machine, so a laptop and a desktop can share the rest of the config. `omarchy display text size` (and `omarchy font size` for the terminal only) writes overlay files on this computer (`~/.config/ghostty/local`, plus the same idea for Kitty, Foot, and Alacritty). The bar's type scale is `[font] base-size` in `~/.config/omarchy/shell.toml`.
+
 ## Chinese, Japanese, and Korean
 
 Chinese, Japanese, and Korean share many characters but draw some of them differently, so the same character looks right to one reader and foreign to another. Picking one of these languages under _Setup > Region > Language_, or its input method, sets the matching forms for you.
