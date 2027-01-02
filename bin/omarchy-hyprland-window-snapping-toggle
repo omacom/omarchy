@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle snapping floating windows to the screen's halves and quarters, by dragging or with Super + Arrow.
+
+case $(omarchy-hyprland-toggle window-snapping) in
+  on) omarchy-notification-send -g 󰕰 "$(omarchy-i18n window.snappingOn)" ;;
+  off) omarchy-notification-send -g 󰕰 "$(omarchy-i18n window.snappingOff)" ;;
+esac

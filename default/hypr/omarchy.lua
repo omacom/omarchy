@@ -13,6 +13,8 @@ end
 require("default.hypr.wide-gamut")
 require("default.hypr.monitors")
 require("default.hypr.monitor-workspaces")
+-- Before any binding: o.snap.key is one a binding can use.
+require("default.hypr.window-snapping")
 -- Without the default bindings it still has what the menu bar and scripts call.
 require("default.hypr.bindings.clipboard")
 if _G.omarchy_default_bindings ~= false then
