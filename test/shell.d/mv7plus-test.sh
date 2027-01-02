@@ -322,4 +322,12 @@ sandbox.unregister(hotA)
 assert(sandbox.isLeader(hotB), 'hotB becomes leader when hotA disconnects during hotplug')
 assertEqual(execLog.length, beforeHandoff + 1, 'new leader triggers CLI probe when MV7+ is present')
 assertDeepEqual(execLog[execLog.length - 1], { id: 'HB', args: ['status'] }, 'new leader runs status probe')
+
+sandbox.markDisconnected()
+sandbox.enqueue(['status'], hotB)
+sandbox.finishExec(JSON.stringify({ connected: true, state: { gain_db: 24 } }))
+assertEqual(hotB.synced.deviceConnected, false, 'a late status cannot revive an unplugged microphone')
+assertEqual(execLog.length, beforeHandoff + 2, 'the queued reconnect probe still runs')
+sandbox.finishExec(JSON.stringify({ connected: true, state: { gain_db: 27 } }))
+assertEqual(hotB.synced.gainDb, 27, 'the fresh reconnect snapshot is applied')
 JS

@@ -8,6 +8,7 @@ var listeners = []
 var leader = null
 var pendingCmds = []
 var running = false
+var discardSnapshot = false
 
 var state = {
   deviceConnected: false,
@@ -89,6 +90,7 @@ function unregister(panel) {
   listeners = listeners.filter(function(p) { return p !== panel })
   if (leader === panel) {
     var wasRunning = running
+    discardSnapshot = false
     running = false
     leader = listeners.length > 0 ? listeners[0] : null
     if (leader) {
@@ -172,11 +174,13 @@ function applySnapshot(raw) {
 
 function finishExec(raw) {
   running = false
-  applySnapshot(raw)
+  if (!discardSnapshot) applySnapshot(raw)
+  discardSnapshot = false
   drainNext()
 }
 
 function markDisconnected() {
+  discardSnapshot = running
   state.deviceConnected = false
   state.deviceError = ""
   pendingCmds = []
