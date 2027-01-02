@@ -25,15 +25,21 @@ esac
 without_gpu="$HOME/.local/state/omarchy/toggles/animations-without-gpu"
 
 # The flag records animations being off, so on and off swap on the way through.
+previous=off
+[[ -f $without_gpu ]] && previous=on
 if [[ $animations == "on" ]]; then
   if [[ -e $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/omarchy-software-rendering ]]; then
-    mkdir -p "${without_gpu%/*}"
-    touch "$without_gpu"
+    omarchy-toggle animations-without-gpu on || exit 1
   fi
-  omarchy-hyprland-toggle no-animations off
+  disable=off
 else
-  rm -f "$without_gpu"
-  omarchy-hyprland-toggle no-animations on
+  omarchy-toggle animations-without-gpu off || exit 1
+  disable=on
+fi
+
+if ! omarchy-hyprland-toggle no-animations "$disable"; then
+  omarchy-toggle animations-without-gpu "$previous"
+  exit 1
 fi
 
 if omarchy-hyprland-animations-off; then

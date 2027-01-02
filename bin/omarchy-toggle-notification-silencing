@@ -12,5 +12,5 @@ if (( $# > 0 )); then
   exit 1
 fi
 
-state=$(omarchy-shell notifications toggleDnd 2>/dev/null || echo "")
+omarchy-shell notifications toggleDnd >/dev/null || exit 1
 omarchy-shell -q omarchy.indicators refresh

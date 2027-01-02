@@ -154,6 +154,26 @@ for virt in vm none; do
 done
 pass "a VM install starts without animations and with opaque windows"
 
+(
+  desktop_home="$TMPDIR/desktop-home"
+  side_effects="$TMPDIR/desktop-notifications"
+  printf '#!/bin/bash\necho sent >>"$GUARD_SIDE_EFFECTS"\n' >"$stub_bin/omarchy-notification-send"
+  printf '#!/bin/bash\n[[ $1 == "-q" ]]\n' >"$stub_bin/omarchy-shell"
+  printf '#!/bin/bash\nexit 1\n' >"$stub_bin/systemctl"
+  chmod +x "$stub_bin"/{systemctl,omarchy-shell,omarchy-notification-send}
+  export GUARD_SIDE_EFFECTS="$side_effects" PATH="$stub_bin:$PATH"
+  HOME="$desktop_home" omarchy-toggle-notification-silencing && fail "indicator refresh cannot hide a failed DND toggle"
+  HOME="$desktop_home" omarchy-toggle-crash-capture && fail "a failed service stop propagates"
+  mv "$desktop_home/.local/state/omarchy/toggles" "$desktop_home/saved"
+  touch "$desktop_home/.local/state/omarchy/toggles"
+  HOME="$desktop_home" omarchy-toggle-screensaver 2>/dev/null && fail "a failed flag write propagates"
+  # A directory in the flag's place makes the real rm fail even as root.
+  mkdir -p "$animations_flag"
+  cpu_session omarchy-toggle-animations on 2>/dev/null && fail "a failed animation flag removal propagates"
+  [[ ! -e $without_gpu && ! -s $side_effects ]] || fail "failed toggles leave no override or success notification"
+  pass "toggle failures propagate without announcing success"
+)
+
 # Help and invalid arguments must stop before a command changes state,
 # queries the network, opens a panel or sends a notification.
 guard_home="$TMPDIR/guard-home"
