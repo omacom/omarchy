@@ -123,32 +123,16 @@ Panel {
     return section === "discovered" ? discoveredRows : Model.sectionDevices(deviceGroups, section)
   }
 
-  // The scrollable half of the panel — remembered devices, then whatever the
-  // scan turned up — flattened into one model so a ListView can own the
-  // viewport. Each entry carries the section it came from, which is what lets
-  // the delegate and the cursor keep working in section-relative terms.
-  readonly property var scrollRows: {
-    var rows = []
-    for (var k = 0; k < knownDevices.length; k++)
-      rows.push({ dev: Model.deviceRow(knownDevices[k]), section: "known", indexInSection: k })
-    if (adapter && adapter.discovering)
-      for (var d = 0; d < discoveredRows.length; d++)
-        rows.push({ dev: discoveredRows[d], section: "discovered", indexInSection: d })
-    return rows
-  }
-
-  // Connected devices render above the scroll area; same primitives-only
-  // projection so those delegates never hold Device QObject wrappers either.
-  readonly property var connectedRows: {
-    var rows = []
-    for (var i = 0; i < connectedDevices.length; i++)
-      rows.push(Model.deviceRow(connectedDevices[i]))
-    return rows
-  }
-
-  readonly property var scrollRowsByKey: {
+  // One live row per key, even when pairing briefly puts a device in two sections.
+  readonly property var rowsByKey: {
     var rows = new Map()
-    for (var i = 0; i < scrollRows.length; i++) rows.set(Model.rowKey(scrollRows[i].dev), scrollRows[i])
+    function add(dev, section, index) {
+      rows.set(Model.rowKey(dev), { dev: dev, section: section, indexInSection: index })
+    }
+    knownDevices.forEach(function (dev, i) { add(Model.deviceRow(dev), "known", i) })
+    if (adapter && adapter.discovering)
+      discoveredRows.forEach(function (dev, i) { add(dev, "discovered", i) })
+    connectedDevices.forEach(function (dev, i) { add(Model.deviceRow(dev), "connected", i) })
     return rows
   }
 
@@ -176,21 +160,21 @@ Panel {
     expandedDiscoveryGroups = expanded
   }
 
-  // The hero and connected devices live outside the scroll area.
-  readonly property int scrollRowIndex: {
-    if (!focusedDeviceKey) return -1
-    for (var i = 0; i < scrollRows.length; i++) {
-      if (Model.rowKey(scrollRows[i].dev) === focusedDeviceKey) return i
-    }
-    return -1
-  }
+  property var shown: ({ connected: [], scroll: [] })
+
+  // A device that just connected may still have a slot in the scroll area.
+  readonly property int scrollRowIndex: shown.scroll.findIndex(function (row) {
+    return Model.rowKey(row.dev) === focusedDeviceKey
+  })
 
   // A row opens a section when it is the first of its kind in the flat list.
   function scrollSectionTitle(index) {
-    var rows = scrollRows
-    if (index < 0 || index >= rows.length) return ""
-    if (index > 0 && rows[index - 1].section === rows[index].section) return ""
-    return rows[index].section === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
+    var row = shown.scroll[index]
+    if (!row) return ""
+    var section = row.displaySection || row.section
+    var previous = shown.scroll[index - 1]
+    if (previous && (previous.displaySection || previous.section) === section) return ""
+    return section === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
   }
 
   function audioSinks() {
@@ -341,20 +325,10 @@ Panel {
   function moveCursor(delta) {
     reselectFocusedDevice()
     cursorActive = true
-    var sections = ["header"].concat(visibleSections)
-    var sectionIndex = sections.indexOf(focusSection)
-    var index = selectedIndex + delta
-    if (index >= 0 && index < sectionCount(focusSection)) {
-      selectCursor(focusSection, index, false)
-      revealCursor()
-      return
-    }
-
-    var nextSection = sections[sectionIndex + delta]
-    if (nextSection) {
-      selectCursor(nextSection, delta < 0 ? Math.max(0, sectionCount(nextSection) - 1) : 0, false)
-      revealCursor()
-    }
+    var next = Model.cursorRow(shown, focusedDeviceKey, delta)
+    if (!next) return
+    selectCursor(next.section, next.indexInSection, false)
+    revealCursor()
   }
 
   function revealCursor() {
@@ -767,7 +741,7 @@ Panel {
 
         Column {
           id: connectedList
-          visible: root.connectedDevices.length > 0
+          visible: root.shown.connected.length > 0
           width: parent.width
           spacing: Style.space(4)
 
@@ -779,13 +753,13 @@ Panel {
           }
 
           Repeater {
-            model: root.connectedRows
+            model: root.shown.connected
             DeviceRow {
               required property var modelData
-              required property int index
               width: connectedList.width
-              dev: modelData
-              rowIndex: index
+              dev: modelData.dev
+              rowIndex: modelData.indexInSection
+              inConnectedList: true
               sectionName: "connected"
               isDiscovered: false
             }
@@ -793,7 +767,7 @@ Panel {
         }
 
         PanelSeparator {
-          visible: root.connectedDevices.length > 0 && root.scrollRows.length > 0
+          visible: root.shown.connected.length > 0 && root.shown.scroll.length > 0
           foreground: root.bar.foreground
         }
 
@@ -818,10 +792,12 @@ Panel {
           }
 
           function refreshRows() {
-            var rows = root.scrollRows
-            var rowsByKey = root.scrollRowsByKey
+            var held = root.opened && listHover.hovered ? root.shown.scroll : []
+            var next = Model.displayRows(root.rowsByKey, held)
+            var rows = next.scroll
+            var keys = new Set(rows.map(function (row) { return Model.rowKey(row.dev) }))
             for (var i = scrollModel.count - 1; i >= 0; i--) {
-              if (!rowsByKey.has(scrollModel.get(i).deviceKey)) scrollModel.remove(i)
+              if (!keys.has(scrollModel.get(i).deviceKey)) scrollModel.remove(i)
             }
             for (var index = 0; index < rows.length; index++) {
               var key = Model.rowKey(rows[index].dev)
@@ -832,18 +808,25 @@ Panel {
               else if (existing !== index)
                 scrollModel.move(existing, index, 1)
             }
+            root.shown = next
+          }
+
+          HoverHandler {
+            id: listHover
+            onHoveredChanged: if (!hovered) deviceListView.refreshRows()
           }
 
           Component.onCompleted: refreshRows()
           Connections {
             target: root
-            function onScrollRowsByKeyChanged() { deviceListView.refreshRows() }
+            function onOpenedChanged() { if (!root.opened) deviceListView.refreshRows() }
+            function onRowsByKeyChanged() { deviceListView.refreshRows() }
           }
 
           delegate: Item {
             required property string deviceKey
             required property int index
-            readonly property var rowData: root.scrollRowsByKey.get(deviceKey)
+            readonly property var rowData: root.rowsByKey.get(deviceKey)
             readonly property string sectionTitle: root.scrollSectionTitle(index)
 
             width: ListView.view.width
@@ -881,7 +864,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
-          visible: root.connectedDevices.length === 0 && root.scrollRows.length === 0
+          visible: root.rowsByKey.size === 0
           text: !root.adapter ? Commons.I18n.t("bluetooth.noBluetoothAdapter")
               : !root.adapter.enabled ? Commons.I18n.t("bluetooth.turnOnToScan")
               : Commons.I18n.t("bluetooth.scanning")
@@ -903,6 +886,7 @@ Panel {
     required property int rowIndex
     required property string sectionName
     required property bool isDiscovered
+    property bool inConnectedList: false
 
     readonly property bool isConnected: !!(dev && dev.connected)
     readonly property int devState: dev && dev.state !== undefined ? dev.state : -1
@@ -931,7 +915,7 @@ Panel {
       if (action === "disconnecting" || devState === 2) return Commons.I18n.t("bluetooth.disconnecting")
       if (isConnected) {
         if (dev.batteryAvailable) return Commons.I18n.formatNumber(Math.round(dev.battery * 100)) + "%"
-        return sectionName === "connected" ? "" : Commons.I18n.t("bluetooth.connectedStatus")
+        return inConnectedList ? "" : Commons.I18n.t("bluetooth.connectedStatus")
       }
       if (action === "connecting" || devState === 3 || dev.pairing === true) return Commons.I18n.t("bluetooth.connecting")
       if (isDiscovered) return ""
