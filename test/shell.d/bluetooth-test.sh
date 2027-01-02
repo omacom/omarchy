@@ -470,6 +470,75 @@ printf 'rfkill %s\n' "$*" >>"$TEST_STATE_DIR/bt.log"
 exit 0
 SH
 
+# BlueZ over D-Bus, for adapters other than bluetoothctl's default. The second
+# adapter and its speaker exist only with TEST_SECOND_ADAPTER=1.
+cat >"$cli_tmp/bin/busctl" <<'PY'
+#!/usr/bin/python3
+import json
+import os
+import sys
+
+state = os.environ["TEST_STATE_DIR"]
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+speaker = "/org/bluez/hci1/dev_AA_BB_CC_DD_EE_05"
+
+with open(os.path.join(state, "bt.log"), "a", encoding="utf-8") as log:
+    log.write("busctl " + " ".join(args) + "\n")
+
+def read_s(name, default=""):
+    try:
+        return open(os.path.join(state, name), encoding="utf-8").read().strip()
+    except OSError:
+        return default
+
+def write_s(name, value):
+    with open(os.path.join(state, name), "w", encoding="utf-8") as fh:
+        fh.write(value + "\n")
+
+def v(kind, data):
+    return {"type": kind, "data": data}
+
+# A real call starts a stopped bluetooth.service unless told not to.
+if read_s("bt_service", "active") != "active":
+    if "--auto-start=no" in sys.argv:
+        raise SystemExit("Call failed: Destination does not exist")
+    write_s("bt_service", "active")
+
+if args[-1:] == ["GetManagedObjects"]:
+    objects = {"/org/bluez/hci0": {"org.bluez.Adapter1": {"Address": v("s", "50:2E:66:58:2A:60"), "Powered": v("b", True)}}}
+    if os.environ.get("TEST_SECOND_ADAPTER") == "1":
+        objects["/org/bluez/hci1"] = {"org.bluez.Adapter1": {"Address": v("s", "11:22:33:44:55:66"), "Powered": v("b", read_s("hci1_powered", "yes") == "yes")}}
+        if read_s("remote_present", "yes") == "yes":
+            objects[speaker] = {
+                "org.bluez.Device1": {
+                    "Address": v("s", "AA:BB:CC:DD:EE:05"),
+                    "Name": v("s", "Marley Get Together"),
+                    "Alias": v("s", "Marley Get Together"),
+                    "Paired": v("b", read_s("remote_paired", "no") == "yes"),
+                    "Trusted": v("b", read_s("remote_trusted", "no") == "yes"),
+                    "Connected": v("b", read_s("remote_connected", "no") == "yes"),
+                    "UUIDs": v("as", ["0000110b-0000-1000-8000-00805f9b34fb"]),
+                    "Adapter": v("o", "/org/bluez/hci1"),
+                },
+                "org.bluez.Battery1": {"Percentage": v("y", 70)},
+            }
+        if os.environ.get("TEST_DUPLICATE") == "1":
+            airpods = {"Address": v("s", "AA:BB:CC:DD:EE:01"), "Name": v("s", "AirPods Pro"), "Paired": v("b", True)}
+            objects["/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01"] = {"org.bluez.Device1": airpods}
+            objects["/org/bluez/hci1/dev_AA_BB_CC_DD_EE_01"] = {"org.bluez.Device1": {**airpods, "Connected": v("b", True)}}
+    print(json.dumps({"type": "a{oa{sa{sv}}}", "data": [objects]}))
+elif args[:3] == ["call", "org.bluez", speaker] and args[-1] == "Pair":
+    write_s("remote_paired", "yes")
+elif args[:2] == ["set-property", "org.bluez"] and args[2:6] == [speaker, "org.bluez.Device1", "Trusted", "b"]:
+    write_s("remote_trusted", "yes" if args[6] == "true" else "no")
+elif args[:3] == ["call", "org.bluez", speaker] and args[-1] in ("Connect", "Disconnect"):
+    write_s("remote_connected", "yes" if args[-1] == "Connect" else "no")
+elif args[:2] == ["set-property", "org.bluez"] and args[2:5] == ["/org/bluez/hci1", "org.bluez.Adapter1", "Powered"]:
+    write_s("hci1_powered", "yes")
+elif args[:2] == ["call", "org.bluez"] and args[-2:] == ["o", speaker]:
+    write_s("remote_present", "no")
+PY
+
 cat >"$cli_tmp/bin/systemctl" <<'SH'
 #!/bin/bash
 printf 'systemctl %s\n' "$*" >>"$TEST_STATE_DIR/bt.log"
@@ -495,7 +564,7 @@ fi
 exit 0
 SH
 
-chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/systemctl" "$cli_tmp/bin/sudo"
+chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/busctl" "$cli_tmp/bin/systemctl" "$cli_tmp/bin/sudo"
 
 bt_cli() {
   PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" \
@@ -620,6 +689,52 @@ out=$(bt_cli scan --timeout 1 --json)
 grep -qx "rfkill unblock bluetooth" "$BT_STATE_DIR/bt.log" || fail "bluetooth scan powers adapter on via rfkill unblock"
 grep -q "bluetoothctl --timeout 1 scan on" "$BT_STATE_DIR/bt.log" || fail "bluetooth scan passes --timeout to bluetoothctl"
 pass "bluetooth CLI off/on/toggle uses rfkill persistence and scan auto-powers adapter on"
+
+export TEST_SECOND_ADAPTER=1
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair --json -- /org/bluez/hci1/dev_AA_BB_CC_DD_EE_05) || fail "pair a device on a second adapter by its object path"
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] and d["trusted"] and d["connected"], d
+PY
+grep -q "busctl call org.bluez /org/bluez/hci1/dev_AA_BB_CC_DD_EE_05 org.bluez.Device1 Pair" "$BT_STATE_DIR/bt.log" ||
+  fail "pair drives the second adapter's device over D-Bus" "$(cat "$BT_STATE_DIR/bt.log")"
+! grep -qE "bluetoothctl.* (pair|trust|connect) " "$BT_STATE_DIR/bt.log" || fail "pair must not ask the default controller"
+out=$(bt_cli untrust --json -- /org/bluez/hci1/dev_AA_BB_CC_DD_EE_05)
+[[ $out == *'"trusted": false'* ]] || fail "untrust reports the second adapter's device" "$out"
+bt_cli trust -- /org/bluez/hci1/dev_AA_BB_CC_DD_EE_05 || fail "trust a device on a second adapter"
+bt_cli disconnect -- /org/bluez/hci1/dev_AA_BB_CC_DD_EE_05 || fail "disconnect after pairing on a second adapter"
+out=$(bt_cli list --paired --json)
+python3 - "$out" <<'PY'
+import json, sys
+devs = {d["label"]: d for d in json.loads(sys.argv[1])}
+assert devs["Marley Get Together"]["battery"] == 70 and devs["Marley Get Together"]["profiles"] == ["Audio Sink"], devs
+PY
+: >"$BT_STATE_DIR/bt.log"
+bt_cli connect "Marley Get Together" >/dev/null || fail "connect a device on a second adapter by name"
+grep -q "busctl call org.bluez /org/bluez/hci1/dev_AA_BB_CC_DD_EE_05 org.bluez.Device1 Connect" "$BT_STATE_DIR/bt.log" ||
+  fail "connect drives the second adapter's device over D-Bus" "$(cat "$BT_STATE_DIR/bt.log")"
+! grep -q "bluetoothctl.* connect" "$BT_STATE_DIR/bt.log" || fail "connect must not ask the default controller"
+bt_cli disconnect -- /org/bluez/hci1/dev_AA_BB_CC_DD_EE_05 >/dev/null || fail "disconnect a device by its object path"
+[[ $(cat "$BT_STATE_DIR/remote_connected") == "no" ]] || fail "disconnect by path reaches the second adapter"
+printf 'no\n' >"$BT_STATE_DIR/hci1_powered"
+bt_cli forget AA:BB:CC:DD:EE:05 >/dev/null || fail "forget a device on a second adapter by MAC"
+grep -q "busctl set-property org.bluez /org/bluez/hci1 org.bluez.Adapter1 Powered b true" "$BT_STATE_DIR/bt.log" ||
+  fail "forget powers the device's own adapter"
+grep -q "busctl call org.bluez /org/bluez/hci1 org.bluez.Adapter1 RemoveDevice o /org/bluez/hci1/dev_AA_BB_CC_DD_EE_05" "$BT_STATE_DIR/bt.log" ||
+  fail "forget removes the device from its own adapter"
+: >"$BT_STATE_DIR/bt.log"
+TEST_DUPLICATE=1 bt_cli disconnect -- /org/bluez/hci0/dev_AA_BB_CC_DD_EE_01 >/dev/null || fail "disconnect by a default-adapter path"
+grep -q "bluetoothctl --timeout 10 disconnect AA:BB:CC:DD:EE:01" "$BT_STATE_DIR/bt.log" &&
+  ! grep -q "busctl call org.bluez /org/bluez/hci1/dev_AA_BB_CC_DD_EE_01" "$BT_STATE_DIR/bt.log" ||
+  fail "a default-adapter path acts there even when another adapter has the same device connected" "$(cat "$BT_STATE_DIR/bt.log")"
+printf 'inactive\n' >"$BT_STATE_DIR/bt_service"
+bt_cli info AA:BB:CC:DD:EE:01 >/dev/null 2>&1 || true
+[[ $(cat "$BT_STATE_DIR/bt_service") == "inactive" ]] || fail "looking up a device must not start a stopped Bluetooth service"
+printf 'active\n' >"$BT_STATE_DIR/bt_service"
+unset TEST_SECOND_ADAPTER
+pass "bluetooth CLI lists and drives devices on an adapter other than the default"
 
 status=0
 bt_cli scan --timeout 0 >/dev/null 2>&1 || status=$?
