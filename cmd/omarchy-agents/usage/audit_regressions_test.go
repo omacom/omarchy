@@ -970,6 +970,30 @@ func TestAgyTranscriptTopLevelTokensWithoutModelOrUsage(t *testing.T) {
 	}
 }
 
+func TestDeepseekAPIKeyPrefersOpenCodeOverPi(t *testing.T) {
+	home := setupIsolatedHome(t)
+	writeJSONL(t, filepath.Join(home, ".pi", "agent", "auth.json"), []any{json.RawMessage(`{"deepseek":{"key":"ds-old-pi"}}`)})
+	writeJSONL(t, filepath.Join(home, ".local", "share", "opencode", "auth.json"), []any{json.RawMessage(`{"deepseek":{"key":"ds-opencode"}}`)})
+	if k := deepseekAPIKey(nil); k != "ds-opencode" {
+		t.Errorf("deepseek key = %q, want the OpenCode key before pi's", k)
+	}
+
+	t.Run("active panel credential", func(t *testing.T) {
+		sqlite := sqlite3Path()
+		if sqlite == "" {
+			t.Skip("sqlite3 not installed")
+		}
+		sql := `CREATE TABLE credential (integration_id TEXT, active INTEGER, time_updated INTEGER, value TEXT);
+INSERT INTO credential VALUES ('deepseek', 1, 1, '{"type":"key","key":"ds-panel"}');`
+		if out, err := exec.Command(sqlite, OpenCodeDB(), sql).CombinedOutput(); err != nil {
+			t.Fatalf("create credential: %v: %s", err, out)
+		}
+		if k := deepseekAPIKey(NewSharedSnapshot(true)); k != "ds-panel" {
+			t.Fatalf("deepseek key = %q, want the active panel credential", k)
+		}
+	})
+}
+
 func waitChildDeadOrZombie(t *testing.T, pid int, timeout time.Duration) bool {
 	t.Helper()
 	isGoneOrZombie := func(p int) bool {

@@ -79,13 +79,13 @@ func deepseekAPIKey(snap *SharedSnapshot) string {
 	dsh := DSHHome()
 	fields := []string{"key", "apiKey", "api_key"}
 	for _, fn := range []func() string{
-		func() string { k, _ := readAuthJSONKey(piAuthPaths()[0], []string{"deepseek"}, fields, true); return k },
-		func() string { k, _ := readAuthJSONKey(piAuthPaths()[1], []string{"deepseek"}, fields, true); return k },
 		func() string { return OpenCodeCredentialKeyWithSnap(snap, "deepseek") },
 		func() string {
 			k, _ := readAuthJSONKey(opencodeAuthPath(), []string{"deepseek"}, fields, true)
 			return k
 		},
+		func() string { k, _ := readAuthJSONKey(piAuthPaths()[0], []string{"deepseek"}, fields, true); return k },
+		func() string { k, _ := readAuthJSONKey(piAuthPaths()[1], []string{"deepseek"}, fields, true); return k },
 		func() string { return deepseekReadDSHCredsKey(filepath.Join(dsh, ".credentials.yaml")) },
 		func() string { return ParseDotenv(filepath.Join(dsh, ".env"))["DEEPSEEK_API_KEY"] },
 	} {
