@@ -210,6 +210,10 @@ run_logged() {
     omarchy_log_line "[$ts] Completed: $script"
   else
     omarchy_log_line "[$ts] Failed: $script (exit code: $exit_code)"
+    if ! omarchy_log_to_stdout; then
+      printf 'Error: setup failed in %s (exit code: %s). See %s for details.\n' \
+        "$script" "$exit_code" "$OMARCHY_INSTALL_LOG_FILE" >&2
+    fi
   fi
 
   return $exit_code
