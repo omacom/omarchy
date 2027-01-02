@@ -130,6 +130,6 @@ Item {
   }
 
   function openSettings() {
-    Quickshell.execDetached(["uwsm-app", "--", "system-config-printer"])
+    Util.execArgv(["omarchy-launch-app", "--", "system-config-printer"])
   }
 }
