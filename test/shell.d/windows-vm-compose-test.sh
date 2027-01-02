@@ -43,6 +43,30 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
     write_compose_atomically 4G 2 64G alice test UTC
     [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host,driftfix=slew" ]] ||
       fail "Windows VM on x86_64 keeps RTC drift correction"
+
+    if [[ -e /dev/kvm ]]; then
+      export TEST_MACHINE=aarch64
+      export OMARCHY_PROC_ROOT="$architecture_tmp/proc"
+      unset OMARCHY_WINDOWS_ALLOW_J714S
+      available_storage_gb() { echo 100; }
+      mkdir -p "$OMARCHY_PROC_ROOT/device-tree"
+      compatible="$OMARCHY_PROC_ROOT/device-tree/compatible"
+      printf 'apple,j714s\0apple,t6050\0apple,arm-platform\0' >"$compatible"
+
+      output=$(check_prerequisites 64 2>&1) &&
+        fail "Windows VM blocks broken KVM boot on apple,j714s"
+      [[ $output == *"OMARCHY_WINDOWS_ALLOW_J714S=1"* ]] ||
+        fail "Windows VM explains how to bypass the apple,j714s guard" "$output"
+      (OMARCHY_WINDOWS_ALLOW_J714S=1 check_prerequisites 64) ||
+        fail "Windows VM allows opting back in on apple,j714s for re-testing"
+
+      printf 'apple,j614s\0apple,t6040\0apple,arm-platform\0' >"$compatible"
+      (check_prerequisites 64) ||
+        fail "Windows VM does not block other Apple Silicon boards"
+      pass "Windows VM fails fast on apple,j714s KVM dead-loop unless overridden"
+    else
+      skip "/dev/kvm unavailable; skipping apple,j714s KVM guard checks"
+    fi
   )
   pass "Windows VM writes architecture-specific RTC arguments for native guests"
 fi

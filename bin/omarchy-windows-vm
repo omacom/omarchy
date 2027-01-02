@@ -1168,6 +1168,26 @@ check_prerequisites() {
     exit 1
   fi
 
+  # On MacBook Pro 14-inch M5 Pro (apple,j714s / apple,t6050), dockur/windows-arm
+  # v6.06 (QEMU v11.1.0, EDK2 2026.05-2) dead-loops in EDK2 right after
+  # "BdsDxe: starting Boot0002" under KVM on linux-aurora 7.3.0-23-1-ARCH,
+  # pinning a vCPU at 100% with all interrupts masked (PSTATE=0x620003c5) and
+  # leaving data.img unwritten. Reproduces with gic-version=3/host, its=off,
+  # highmem=off, smp=1, pauth=off, sve=off, -cpu max, non-Btrfs writeback I/O,
+  # and without UninstallMemAttrProtocol; only accel=tcg avoids it. Fail fast
+  # before downloading an 8 GB ISO, keeping an env override for re-testing.
+  if omarchy-hw-match-device-tree apple,j714s && [[ ${OMARCHY_WINDOWS_ALLOW_J714S:-0} != "1" ]]; then
+    gum style \
+      --border normal \
+      --padding "1 2" \
+      --margin "1" \
+      "❌ Windows VM KVM boot is currently broken on MacBook Pro M5 Pro (apple,j714s)!" \
+      "" \
+      "QEMU hangs in an EDK2 dead-loop right after starting Boot0002 under KVM." \
+      "Set OMARCHY_WINDOWS_ALLOW_J714S=1 to bypass this check when testing a fix."
+    exit 1
+  fi
+
   # Check disk space
   AVAILABLE_SPACE=$(available_storage_gb) || {
     echo "❌ Could not determine available space for $HOME/.windows" >&2
