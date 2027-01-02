@@ -62,8 +62,8 @@ fi
 
 # Cloned beside the sets and moved into place once it is whole, so a clone that
 # fails leaves the set that was there as it was.
-mkdir -p "$SETS_DIR"
-staging=$(mktemp -d "$HOME/.config/omarchy/.icons-install.XXXXXX")
+mkdir -p "$SETS_DIR" || exit 1
+staging=$(mktemp -d "$HOME/.config/omarchy/.icons-install.XXXXXX") || exit 1
 trap 'rm -rf "$staging"' EXIT
 
 if ! git clone -- "$REPO_URL" "$staging/$SET_NAME"; then
@@ -71,8 +71,8 @@ if ! git clone -- "$REPO_URL" "$staging/$SET_NAME"; then
   exit 1
 fi
 
-rm -rf "$SET_PATH"
-mv "$staging/$SET_NAME" "$SET_PATH"
+rm -rf "$SET_PATH" || exit 1
+mv "$staging/$SET_NAME" "$SET_PATH" || exit 1
 
 # Only the set's icons are ever read, and they are drawings: nothing in the
 # repo is run.
