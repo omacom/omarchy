@@ -208,7 +208,10 @@ hl = {
   dsp = {
     focus = function(spec)
       return function()
-        if spec.monitor then
+        if not world.focused and not spec.window then
+          -- Hyprland moves neither kind of focus while no monitor has it.
+          return
+        elseif spec.monitor then
           world.focused = spec.monitor
         elseif spec.window then
           -- Hyprland 0.57.2 segfaults in rawWindowFocus when no monitor is active.
@@ -342,6 +345,7 @@ function plug(name, id, description, active, backend, width, height)
     hardware_details = backend and { backend = backend } or nil,
   }
   if not workspace_numbered(active) then create(active, name) end
+  world.focused = world.focused or name
 end
 
 function unplug(name)
@@ -1095,6 +1099,29 @@ check(world.windows["0xa"], "the laptop window disappeared during reconcile")
 check(shows("DP-1") == world.windows["0xa"].workspace, "the laptop window was left on a hidden workspace")
 ' || fail "lid close does not refocus a window while no monitor is active"
 pass "lid close does not refocus a window while no monitor is active"
+
+run_lua lid_close_mirrored '
+plug("eDP-1", 0, "Panel", 1)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+
+-- A monitor that mirrors the laptop has no workspace. When the lid closes,
+-- Hyprland starts it on the lowest free number and focuses no monitor at first.
+plug("DP-1", 1, "LG", 2)
+unplug("eDP-1")
+world.focused = nil
+world.handlers["monitor.removed"]({ name = "eDP-1" })
+world.handlers["config.reloaded"]()
+fire_timers()
+
+-- The focus returns a moment later, and is reported before it takes effect.
+if world.handlers["monitor.focused"] then world.handlers["monitor.focused"]({ name = "DP-1" }) end
+world.focused = "DP-1"
+fire_timers()
+check(shows("DP-1") == 11, "the monitor was left on workspace " .. shows("DP-1"))
+' || fail "a monitor shows its own workspace once the laptop it mirrored closes its lid"
+pass "a monitor shows its own workspace once the laptop it mirrored closes its lid"
 
 run_lua persistent_restore '
 plug("eDP-1", 0, "Panel", 1)
