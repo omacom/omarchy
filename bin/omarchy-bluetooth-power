@@ -2,7 +2,7 @@
 
 # omarchy:summary=Turn Bluetooth on or off, remembered across reboots
 # omarchy:group=bluetooth
-# omarchy:args=<on|off|toggle|is-on>
+# omarchy:args=<on|off|toggle|is-on|is-blocked>
 
 # BlueZ never persists an adapter's Powered property, so turning Bluetooth off
 # through bluetoothctl lasts only until the next boot. The rfkill soft block does
@@ -35,6 +35,18 @@ powered() {
   return 1
 }
 
+# Whether any Bluetooth radio is soft-blocked, which is a question BlueZ cannot
+# answer. Where the block cuts power to the controller — a platform kill switch
+# rather than the controller's own — hci0 stops existing and bluetoothd drops the
+# adapter off D-Bus, so "turned off" and "no Bluetooth hardware" both reach a
+# BlueZ client as an absent adapter. The rfkill switch is still listed while
+# blocked, and that is what separates them. Soft blocks only: a hard block is a
+# physical switch that power_on below has no way to lift. rfkill translates the
+# column ("gesperrt", "bloqueado"), so the query is pinned to the C locale.
+blocked() {
+  LC_ALL=C rfkill --noheadings --output SOFT list bluetooth 2>/dev/null | grep -qw "blocked"
+}
+
 # One deadline around the whole wait rather than a fixed number of probes: every
 # probe can sit on its own timeout when D-Bus is wedged, and counting probes then
 # stretches a two-second wait into half a minute.
@@ -43,6 +55,9 @@ wait_powered() {
 
   while :; do
     powered && return 0
+    # systemd-rfkill can restore the controller's own block when it returns
+    # after the platform switch was unblocked, even during the fallback wait.
+    blocked && rfkill unblock bluetooth
     ((SECONDS < deadline)) || return 1
     sleep 0.2
   done
@@ -104,8 +119,11 @@ case "${1:-}" in
   is-on)
     powered
     ;;
+  is-blocked)
+    blocked
+    ;;
   *)
-    echo "Usage: omarchy-bluetooth-power <on|off|toggle|is-on>" >&2
+    echo "Usage: omarchy-bluetooth-power <on|off|toggle|is-on|is-blocked>" >&2
     exit 1
     ;;
 esac
