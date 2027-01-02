@@ -117,13 +117,17 @@ export function sendJson(res, status, data, extraHeaders = {}) {
 }
 
 export function readFilePrefix(filePath, maxBytes = 8192) {
+  return readFileBytes(filePath, maxBytes)?.toString('utf8') ?? null;
+}
+
+export function readFileBytes(filePath, maxBytes) {
   let fd = null;
   try {
     fd = fs.openSync(filePath, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
     if (!fs.fstatSync(fd).isFile()) return null;
     const buf = Buffer.allocUnsafe(maxBytes);
     const n = fs.readSync(fd, buf, 0, maxBytes, 0);
-    return buf.subarray(0, n).toString('utf8');
+    return buf.subarray(0, n);
   } catch {
     return null;
   } finally {
@@ -882,8 +886,10 @@ const shellServer = http.createServer(async (req, res) => {
     const body = await readJsonBody(req).catch(() => ({}));
     const slug = slugIn(body);
     if (!slug) return sendJson(res, 400, { error: 'Invalid name' });
-    let ok = false;
-    try { ok = !activeTurns.has(slug) && studio.undo(slug); } catch {}
+    let result = false;
+    try { result = !activeTurns.has(slug) && studio.undo(slug); } catch {}
+    if (result?.error) return sendJson(res, 409, result);
+    const ok = result === true;
     if (ok) {
       broadcast({ type: 'reload', [studio.kind]: slug, file: `${studio.mainFiles[0]} (restored)`, at: Date.now() });
       broadcastList();
@@ -924,7 +930,7 @@ const shellServer = http.createServer(async (req, res) => {
 //   list()                          every item, with its undoDepth, for the page
 //   prepareTurn(slug)               { dir, copied } to run the agent in, or { error }
 //   buildPrompt(key, prompt, isFirstTurn, isNew)
-//   undo(slug)
+//   undo(slug)                      true if restored, false if unavailable, or { error }
 //   env, bootstrap(), route(req, res, url), frameOrigin, close()   optional extras
 export async function startStudio(given) {
   studio = given;

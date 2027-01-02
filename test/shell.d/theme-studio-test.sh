@@ -127,8 +127,14 @@ try {
   assert.equal((await request('GET', '/wallpaper?theme=..&name=1-lantern.jpg&picked=1')).status, 404);
 
   const before = colors();
+  const palette = path.join(theme, 'colors.toml');
+  const backup = path.join(process.env.HOME, 'saved-colors.toml');
+  fs.chmodSync(palette, 0o600);
+  fs.linkSync(palette, backup);
   assert.equal((await change('set', { key: 'colors.accent', value: '#abcdef' })).status, 200);
   assert.equal(colors(), before.replace('accent = "#7aa2f7"', 'accent = "#abcdef"'), 'only the one color changes');
+  assert.equal(fs.readFileSync(backup, 'utf8'), before, 'editing a color leaves a hard-linked backup intact');
+  assert.equal(fs.statSync(palette).mode & 0o777, 0o600, 'the new palette keeps the file permissions');
   assert.equal((await change('set', { key: 'colors.accent', value: 'red"\nx = "' })).status, 400);
   assert.equal((await change('set', { key: 'colors.nope', value: '#abcdef' })).status, 400);
 
@@ -159,10 +165,16 @@ try {
   assert.equal((await undone()).status, 404);
   assert.deepEqual([colors(), wallpapers()], kept, 'an undo that fails changes nothing');
   fs.renameSync(`${undoCache}-gone`, undoCache);
-  for (let i = 0; i < 5; i++) assert.equal((await undone()).status, 200);
+  for (let i = 0; i < 4; i++) assert.equal((await undone()).status, 200);
   assert.equal(wallpapers(), '1-lantern.jpg 2-garden.jpg', 'undo takes back added wallpapers too');
   assert.equal(intros(), '2-garden.mp4');
+
+  const added = path.join(theme, 'backgrounds/3-imported.jpg');
+  fs.writeFileSync(added, 'imported');
+  assert.equal((await undone()).status, 200);
   assert.equal(colors(), before);
+  assert.equal(fs.readFileSync(added, 'utf8'), 'imported', 'undoing a color keeps a wallpaper added by hand');
+  fs.unlinkSync(added);
   assert.equal(fs.readFileSync(path.join(theme, '.git/HEAD'), 'utf8'), 'kept');
 
   // A theme from a git repo may not lead to pictures elsewhere.
@@ -348,6 +360,24 @@ blur = true
   const applied = path.join(process.env.HOME, '.local/state/omarchy/current/theme/backgrounds');
   assert.equal(fs.readFileSync(path.join(applied, '1-shore.jpg'), 'utf8'), 'light/2-shore.jpg');
   assert.equal(fs.readFileSync(path.join(applied, 'intros/1-shore.mp4'), 'utf8'), '2-shore');
+
+  assert.equal((await set('dark', 'colors.accent', '#fedcba')).status, 200);
+  const undoFull = () => request('POST', '/api/vibe/undo', { theme: 'full' });
+  const undoDepth = (await fullTheme()).undoDepth;
+  const edited = saved();
+  const later = edited.replace('[hyprland]', '[hyprland]\nrounding = 21');
+  fs.writeFileSync(path.join(full, 'theme.toml'), later);
+  const conflict = await undoFull();
+  assert.equal(conflict.status, 409);
+  assert.match(conflict.json().error, /theme\.toml/);
+  assert.equal(saved(), later, 'undo leaves a file changed in another editor alone');
+  assert.equal((await fullTheme()).undoDepth, undoDepth, 'a conflict keeps the edit available for retry');
+
+  fs.renameSync(full, path.join(process.env.HOME, 'old-full'));
+  fs.mkdirSync(full);
+  fs.writeFileSync(path.join(full, 'theme.toml'), edited);
+  assert.notEqual((await undoFull()).status, 200);
+  assert.equal(saved(), edited, 'a reinstall can have the same settings as the previous theme');
   fs.rmSync(full, { recursive: true });
 
   await request('POST', '/api/vibe', { theme: 'tea-house', prompt: 'calmer', agent: 'claude' });

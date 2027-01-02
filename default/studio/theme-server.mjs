@@ -6,7 +6,6 @@
 // applies the theme.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -14,7 +13,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { OMARCHY_PATH, OMARCHY_BIN, HOME } from './agents.mjs';
 import {
   startStudio, activeTurns, broadcastList, isKnownItem,
-  isContainedDir, readFilePrefix, readJsonBody, sendJson, verifyShellSecurity,
+  isContainedDir, readFileBytes, readFilePrefix, readJsonBody, sendJson, verifyShellSecurity,
 } from './server.mjs';
 
 const THEMES_DIR = path.join(HOME, '.config', 'omarchy', 'themes');
@@ -36,7 +35,7 @@ const COLOR_RE = /^#[0-9a-f]{6}$/i;
 // The commands run here find each other on the PATH.
 process.env.PATH = `${OMARCHY_BIN}${path.delimiter}${process.env.PATH}`;
 for (const dir of [CANDIDATES_DIR, THUMBS_DIR]) fs.mkdirSync(dir, { recursive: true });
-const undoStacks = new Map();     // slug -> [snapshot dir]
+const undoStacks = new Map();     // slug -> [{ dir, edit }]
 
 // A theme.toml holds everything, and takes the place of a colors.toml.
 const MAIN_FILES = ['theme.toml', 'colors.toml'];
@@ -206,43 +205,60 @@ function listThemes() {
 }
 
 // ---- Undo ------------------------------------------------------------------
-// A copy of the whole theme, wallpapers included, on disk, where a filesystem
-// with reflinks makes it free. A .git beside them is left alone both ways.
+// A setting touches just the file it lives in. Wallpaper changes and agent
+// turns can touch the whole theme. A .git beside it is left alone both ways.
 const visible = dir => fs.readdirSync(dir).filter(name => !name.startsWith('.'));
 
-function copyInto(from, to) {
-  for (const name of visible(from)) {
+// A reinstall can put the very same text under the same name.
+function folderId(dir) {
+  const { dev, ino, birthtimeNs } = fs.statSync(dir, { bigint: true });
+  return `${dev}:${ino}:${birthtimeNs}`;
+}
+
+function copyInto(from, to, file) {
+  for (const name of file ? [path.basename(file)] : visible(from)) {
     fs.cpSync(path.join(from, name), path.join(to, name), { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
   }
 }
 
-function snapshot(slug, change) {
+function snapshot(slug, change, edit) {
   const stack = undoStacks.get(slug) || [];
   const dir = path.join(UNDO_DIR, slug, crypto.randomBytes(6).toString('hex'));
   fs.mkdirSync(dir, { recursive: true });
   let result;
   try {
-    copyInto(path.join(THEMES_DIR, slug), dir);
+    copyInto(path.join(THEMES_DIR, slug), dir, edit?.file);
     result = change?.();
   } catch (err) {
     fs.rmSync(dir, { recursive: true, force: true });
     throw err;
   }
-  stack.push(dir);
-  if (stack.length > MAX_UNDO_STEPS) fs.rmSync(stack.shift(), { recursive: true, force: true });
+  stack.push({ dir, edit });
+  if (stack.length > MAX_UNDO_STEPS) fs.rmSync(stack.shift().dir, { recursive: true, force: true });
   undoStacks.set(slug, stack);
   return result;
 }
 
 function undo(slug) {
   const theme = isContainedDir(THEMES_DIR, slug);
-  const dir = theme && undoStacks.get(slug)?.at(-1);
-  if (!dir) return false;
+  const step = theme && undoStacks.get(slug)?.at(-1);
+  if (!step) return false;
+  const { dir, edit } = step;
+  if (edit) {
+    const { file, written, folder } = edit;
+    if (folderId(theme) !== folder) return { error: "Can't undo. This theme was replaced." };
+    // One byte more catches an append without reading an arbitrarily large file.
+    if (mainFile(slug) !== file || !readFileBytes(file, written.length + 1)?.equals(written)) {
+      return { error: `Can't undo. ${path.basename(file)} changed since this edit.` };
+    }
+  }
   // Copied beside the theme's files first, so a copy that fails costs nothing.
   const restored = fs.mkdtempSync(path.join(theme, '.undo-'));
   try {
-    copyInto(dir, restored);
-    for (const name of visible(theme)) fs.rmSync(path.join(theme, name), { recursive: true, force: true });
+    copyInto(dir, restored, edit?.file);
+    if (!edit) {
+      for (const name of visible(theme)) fs.rmSync(path.join(theme, name), { recursive: true, force: true });
+    }
     for (const name of visible(restored)) fs.renameSync(path.join(restored, name), path.join(theme, name));
   } finally {
     fs.rmSync(restored, { recursive: true, force: true });
@@ -291,19 +307,23 @@ function setValue(slug, mode, name, value) {
   const full = path.basename(file) === 'theme.toml';
   const table = keys.slice(0, -1).join('.');
   const edited = editToml(text, full ? [`${mode}.${table}`, table] : [''], keys.at(-1), value);
-  // TOML can write the same thing in ways this doesn't read, so make sure of it.
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'theme-studio-'));
+  // Stage the new file beside the original so a short write leaves it intact.
+  fs.accessSync(file, fs.constants.W_OK);
+  const dir = path.dirname(file);
+  const edit = { file, written: Buffer.from(edited), folder: folderId(dir) };
+  const scratch = fs.mkdtempSync(path.join(dir, '.edit-'));
   try {
     const copy = path.join(scratch, path.basename(file));
-    fs.writeFileSync(copy, edited);
+    fs.writeFileSync(copy, edit.written, { flush: true });
+    fs.chmodSync(copy, fs.statSync(file).mode & 0o777);
+    // TOML can write the same thing in ways this doesn't read, so make sure of it.
     let landed = false;
     try { landed = isDeepStrictEqual(get(describe(copy, edited)), value); } catch {}
     if (!landed) throw new Error(`Couldn't change ${name} in ${path.basename(file)}; ask the agent to`);
+    snapshot(slug, () => fs.renameSync(copy, file), edit);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
-  snapshot(slug);
-  fs.writeFileSync(file, edited);
 }
 
 // Backgrounds are shown in name order, so their numbers are their order. A mode's
