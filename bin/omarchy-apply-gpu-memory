@@ -76,8 +76,11 @@ cmdline() {
   OMARCHY_BOOT_LIMINE_DROPINS=$(dirname "$drop_in") omarchy-boot-cmdline "$1" "$(basename "$drop_in" .conf)" "${@:2}"
 }
 
-if [[ $(cmdline get) == "ttm.pages_limit=$pages" ]]; then
-  echo "The GPU can already map $(( pages * page_kib / 1024 / 1024 )) GiB"
+# MemTotal can drift between boots. Allow the same 16 MiB as the zram check.
+tolerance=$(( 16 * 1024 / page_kib ))
+if [[ $(cmdline get) =~ ^ttm\.pages_limit=([1-9][0-9]{0,17})$ ]] &&
+  (( BASH_REMATCH[1] >= pages - tolerance && BASH_REMATCH[1] <= pages + tolerance )); then
+  echo "The GPU can already map $(( BASH_REMATCH[1] * page_kib / 1024 / 1024 )) GiB"
 else
   cmdline set "ttm.pages_limit=$pages"
   echo "Letting the GPU map $(( pages * page_kib / 1024 / 1024 )) GiB from the next boot"
