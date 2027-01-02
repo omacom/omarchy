@@ -5,10 +5,23 @@ set -euo pipefail
 source "$(dirname "$0")/base-test.sh"
 
 tmp_dir=$(mktemp -d)
-trap 'rm -rf "$tmp_dir"' EXIT
+fixture_pids=()
+trap 'kill -KILL "${fixture_pids[@]}" 2>/dev/null || true; rm -rf "$tmp_dir"' EXIT
 
 stub_bin="$tmp_dir/bin"
 mkdir -p "$stub_bin"
+
+# A developer may be recording while the suite runs. Limit overlay lookups
+# and signals to this test's children, including on the earlier stop paths.
+export OMARCHY_TEST_PARENT=$$
+cat >"$stub_bin/pkill" <<'SH'
+#!/bin/bash
+if [[ $* == *WebcamOverlay* ]]; then
+  set -- -P "$OMARCHY_TEST_PARENT" "$@"
+fi
+exec "/usr/bin/${0##*/}" "$@"
+SH
+ln -s pkill "$stub_bin/pgrep"
 
 cat >"$stub_bin/v4l2-ctl" <<'SH'
 #!/bin/bash
@@ -800,6 +813,45 @@ if status "$legacy_runtime"; then fail "--status reports nothing when no recorde
 ! grep -q -- '--signal' "$helper_calls" || fail "--status signals nothing" "$(<"$helper_calls")"
 [[ ! -e $OMARCHY_TEST_NOTIFICATION_ARGS ]] || fail "--status never notifies, even without a recordings directory" "$(<"$OMARCHY_TEST_NOTIFICATION_ARGS")"
 pass "--status answers what stop would act on, without a recordings directory, notifications or signals"
+
+# Hold both ends open so the fixtures can block without spawning children.
+mkfifo "$tmp_dir/overlay-pipe"
+bash -c 'read -t 30' bystander -window_title WebcamOverlay <>"$tmp_dir/overlay-pipe" &
+bystander_pid=$!
+fixture_pids+=("$bystander_pid")
+
+touch "$recording_flag"
+# The first stop ends the recording. The second sees only the overlay.
+for expected in 0 1; do
+  rm -f "$tmp_dir/overlay-ready"
+  (exec -a ffplay bash -c 'trap "" TERM; touch "$0"; read -t 15' \
+    "$tmp_dir/overlay-ready" -f v4l2 -i "$tmp_dir/video" -window_title WebcamOverlay -noborder -an) <>"$tmp_dir/overlay-pipe" &
+  overlay_pid=$!
+  fixture_pids+=("$overlay_pid")
+  for tick in {1..50}; do
+    [[ -e $tmp_dir/overlay-ready ]] && break
+    sleep 0.1
+  done
+  [[ -e $tmp_dir/overlay-ready ]] || fail "the stuck overlay fixture starts"
+
+  stop_status=0
+  XDG_RUNTIME_DIR="$legacy_runtime" OMARCHY_TEST_HELPER_CALLS="$helper_calls" OMARCHY_TEST_RECORDING="$recording_flag" \
+    OMARCHY_SCREENRECORD_DIR="$recording_dir" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --stop-recording >/dev/null 2>&1 || stop_status=$?
+  (( stop_status == expected )) || fail "stop returns $expected" "exit $stop_status"
+
+  overlay_status=0
+  wait "$overlay_pid" 2>/dev/null || overlay_status=$?
+  (( overlay_status == 128 + 9 )) || fail "stop kills the TERM-resistant overlay" "exit $overlay_status"
+  fixture_pids=("$bystander_pid")
+  pass "stop removes the stuck overlay with exit status $expected"
+done
+
+kill -0 "$bystander_pid" 2>/dev/null || fail "removing the overlay signals only ffplay"
+pass "removing the overlay signals only ffplay"
+kill "$bystander_pid"
+wait "$bystander_pid" 2>/dev/null || true
+fixture_pids=()
 
 # A recording that ended without a stop leaves its audio loopbacks and sink
 # loaded. Status and stop unload them, newest first, once the saved recorder is
