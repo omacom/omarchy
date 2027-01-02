@@ -16,7 +16,7 @@ name=$2
 done_dir="$HOME/.local/state/omarchy/done"
 marker="$done_dir/$name"
 
-if [[ $name == */* || $name == "." || $name == ".." ]]; then
+if [[ -z $name || $name == */* || $name == "." || $name == ".." ]]; then
   echo "Invalid done marker name: $name" >&2
   exit 1
 fi
