@@ -1306,6 +1306,21 @@ with patch.object(ear, "transcribe", side_effect=("Öffne den", "Mach das Licht 
   ear._complete = None
   assert ear.turn_complete(b"")
 
+for language, complete, phrases in (
+  ("es", False, ("Necesito que...", "Necesito que.", "Manda un mensaje a mi hermano diciendo que.", "«Dile que.»",
+                 "Quiero abrir el.", "Pon la música para.", "Hola...", "Hola…", "Abre el navegador y", "Abre el navegador y.")),
+  ("es", True, ("Sube el volumen al 50%.", "¿Qué hora es?", "Silencio por favor.", "¡Perfecto!", "¿Vas a EE.UU.?",
+                "No quiero.", "Eso creo.", "Solo una.", "")),
+  ("en", False, ("Wait...", "Wait…")),
+  ("en", True, ("Turn off the lights.", "")),
+  ("de", False, ("«Hallo...»",)),
+):
+  for phrase in phrases:
+    ear = hearing.Hearing()
+    ear.language = language
+    with patch.object(ear, "transcribe", return_value=phrase):
+      assert ear.turn_complete(b"") is complete, (language, phrase)
+
 # --- Concurrent background LLM task while user keeps issuing local commands ---
 class ConcurrentBrain:
   name = "router:test->local:qwen4+agent:codex"
@@ -3667,37 +3682,3 @@ if "$ROOT/bin/omarchy-voice" language xx; then
 fi
 "$ROOT/bin/omarchy-voice" language auto
 pass "Omi follows the desktop language with an English fallback and saves an explicit override"
-
-# Cut-off Spanish sentences and trailing ellipses wait for the speaker to finish
-PYTHONPATH="$ROOT/default/voice" python3 - <<'PY'
-from omarchy_voice.hearing import looks_complete
-
-for cut in (
-  "Necesito que...",
-  "Necesito que.",
-  "Manda un mensaje a mi hermano diciendo que.",
-  "Quiero abrir el.",
-  "Pon la música para.",
-  "Hola...",
-  "Hola…",
-  "Abre el navegador y",
-):
-  assert not looks_complete(cut, "es"), f"expected unfinished: {cut!r}"
-
-for done in (
-  "Sube el volumen al 50%.",
-  "¿Qué hora es?",
-  "Silencio por favor.",
-  "¡Perfecto!",
-  "No quiero.",
-  "Eso creo.",
-  "Solo una.",
-  "",
-):
-  assert looks_complete(done, "es"), f"expected complete: {done!r}"
-
-assert not looks_complete("Wait...", "en")
-assert looks_complete("Turn off the lights.", "en")
-assert looks_complete("", "en")
-PY
-pass "Omi waits when a Spanish sentence or ellipsis trails off"

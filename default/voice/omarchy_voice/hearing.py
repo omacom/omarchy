@@ -23,26 +23,24 @@ _UNFINISHED_RE = re.compile(
 )
 # Spanish connectors and open leads that mean the speaker paused mid-thought even with a period.
 _UNFINISHED_ES_RE = re.compile(
-  r"(?:[,…-]|\b(?:que|y|e|o|u|de|del|al|a|en|con|por|para|sin|pero|porque|si|como|cuando|donde|mientras"
-  r"|el|la|los|las|un|unos|unas|mi|mis|tu|tus|su|sus|diciendo)[.…]*)\s*$", re.IGNORECASE,
+  r"\b(?:que|y|e|o|u|de|del|al|a|en|con|por|para|sin|pero|porque|si|como|cuando|donde|mientras"
+  r"|el|la|los|las|un|unos|unas|mi|mis|tu|tus|su|sus|diciendo)\.$", re.IGNORECASE,
 )
-# In the other languages, one that is cut off often has no mark at its end.
-_FINISHED_RE = re.compile(r"""(?<!\.)[.!?。！？؟;]["'”»」』)]*$""")
-_ELLIPSIS_RE = re.compile(r"""(?:\.{2,}|…)["'”»」』)]*\s*$""")
 
 
 def looks_complete(words: str, language: str = "en") -> bool:
   text = words.strip()
   if not text:
     return True
-  if _ELLIPSIS_RE.search(text):
+  sentence = text.rstrip("\"'”»」』)")
+  if sentence.endswith(("..", "…")):
     return False
   base = language.split("-")[0].lower()
   if base == "en":
     return not _UNFINISHED_RE.search(text)
-  if base == "es":
-    return bool(_FINISHED_RE.search(text)) and not _UNFINISHED_ES_RE.search(text)
-  return bool(_FINISHED_RE.search(text))
+  if base == "es" and _UNFINISHED_ES_RE.search(sentence):
+    return False
+  return bool(sentence) and sentence[-1] in ".!?。！？؟;"
 
 
 def available() -> bool:
