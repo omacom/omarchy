@@ -123,6 +123,14 @@ grep -qx $'portal_iface\twlan0' <<<"$out" || fail "IPv6 default-route portal sti
 pass "IPv6 default-route portal still appears with a limited IPv4 default route"
 
 out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+  TEST_IP_ROUTE='[{"dev":"eth0"}]' \
+  TEST_IP6_ROUTE='[{"dev":"wlan0"}]' \
+  TEST_NMCLI_STATUS=$'eth0:ethernet:connecting (externally):portal:none\nwlan0:wifi:connected (externally):none:portal' \
+  "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'portal_iface\twlan0' <<<"$out" || fail "only the activated external link reports a portal" "$out"
+pass "only the activated external link reports a portal"
+
+out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   TEST_IP_ROUTE='[{"dev":"eth0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
   TEST_IP6_ROUTE='[{"dev":"wlan0","gateway":"fe80::1"}]' \
   TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:portal\nwlan0:wifi:connected:portal:limited' \

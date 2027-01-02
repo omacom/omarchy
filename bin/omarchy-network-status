@@ -88,7 +88,8 @@ print_portal_iface() {
   [[ -n $v4_iface || -n $v6_iface ]] || return 0
 
   while IFS=: read -r dev type state ip4 ip6; do
-    [[ $state == "connected" && ( $type == "wifi" || $type == "ethernet" ) ]] || continue
+    [[ $type == "wifi" || $type == "ethernet" ]] || continue
+    [[ $state == "connected" || $state == "connected (externally)" ]] || continue
     if [[ $dev == "$v4_iface" && $ip4 == "portal" ]]; then
       printf 'portal_iface\t%s\n' "$dev"
       return 0
