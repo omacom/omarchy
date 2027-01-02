@@ -21,6 +21,26 @@ set_fallback_default_browser() {
   fi
 }
 
+drop_brave_package() {
+  local package=$1
+  local sibling=$2
+
+  # Both read the same policies, so they stay for as long as either does.
+  # Remove only Omarchy-owned files so administrator settings under /etc/brave survive.
+  "${OMARCHY_SUDO:-sudo}" bash -ec '
+    omarchy-pkg-drop "$1"
+    omarchy-pkg-present "$2" && exit 0
+    policies=/etc/brave/policies
+    [[ -L /etc/brave || -L $policies ]] && exit 0
+    if [[ -d $policies/managed && ! -L $policies/managed ]]; then
+      rm -f "$policies/managed/"{color.json,omarchy.json,omarchy-low-memory.json}
+    fi
+    if [[ -d $policies/recommended && ! -L $policies/recommended ]]; then
+      rm -f "$policies/recommended/omarchy.json"
+    fi
+  ' _ "$package" "$sibling"
+}
+
 case $1 in
 chrome)
   echo "Removing Chrome..."
@@ -45,17 +65,13 @@ edge)
   ;;
 brave)
   echo "Removing Brave..."
-  # Both read the same policies, so they stay for as long as either does.
-  "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop brave-bin
-    pacman -Q brave-origin-bin &>/dev/null || rm -rf /etc/brave" || exit
+  drop_brave_package brave-bin brave-origin-bin || exit
   set_fallback_default_browser brave-browser.desktop
   rm -f ~/.config/brave-flags.conf
   ;;
 brave-origin)
   echo "Removing Brave Origin..."
-  # Both read the same policies, so they stay for as long as either does.
-  "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop brave-origin-bin
-    pacman -Q brave-bin &>/dev/null || rm -rf /etc/brave" || exit
+  drop_brave_package brave-origin-bin brave-bin || exit
   set_fallback_default_browser brave-origin.desktop
   rm -f ~/.config/brave-origin-flags.conf
   ;;
