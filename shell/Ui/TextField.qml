@@ -48,6 +48,9 @@ TextField {
   // Use Style.font.body rather than font.pixelSize here so updating
   // font.letterSpacing doesn't trigger a Qt6 fontChanged binding loop.
   echoMode: _masked ? TextInput.Password : TextInput.Normal
+  // Qt asks the input method not to predict or learn the text only while it
+  // is masked, so a revealed password needs the same hints set explicitly.
+  inputMethodHints: password ? (Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase) : Qt.ImhNone
   passwordCharacter: "\u25CF"
   font.family: Style.font.family
   font.pixelSize: Style.font.body
