@@ -40,6 +40,10 @@ case "$1" in
     elif [[ ! -f $restore_marker ]]; then
       /usr/bin/grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' /etc/supergfxd.conf 2>/dev/null || exit 0
       /usr/bin/install -m 0600 -o root -g root -T /dev/null "$restore_marker"
+    elif /usr/bin/grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Hybrid"' /etc/supergfxd.conf 2>/dev/null; then
+      # A new Hybrid choice supersedes a failed restore. Keep retrying for Vfio.
+      /usr/bin/rm -f -- "$restore_marker"
+      exit 0
     fi
 
     # Before hibernating, switch to Vfio so the nvidia driver is detached from the dGPU.
