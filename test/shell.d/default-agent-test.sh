@@ -816,12 +816,67 @@ printf '%s\n' codex >"$agent_file"
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch chatgpt.desktop codex://threads/new?prompt=Make%20plugin&path=$(jq -rn --arg v "$make_dir" '$v | @uri') " ]] ||
   fail "Codex GUI --pick --prompt resolves relative --dir to an absolute path" "$(tr '\0' ' ' <"$gui_app_log")"
 
+# Cold-starting Antigravity with a prompt launches it without the deep link
+# first, waits for its window to map, and then delivers antigravity://open via
+# the single-instance handler so Antigravity does not open a second blank window.
 printf '%s\n' agy >"$agent_file"
-: >"$gui_app_log"
-PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+agy_prompt_bin="$test_tmp/agy-prompt-bin"
+agy_prompt_log="$test_tmp/agy-prompt-launches"
+agy_polls="$test_tmp/agy-polls"
+mkdir -p "$agy_prompt_bin"
+env -u OMARCHY_AGENT_ACCOUNT_EMAIL OMARCHY_AGENT_ACCOUNT=main python3 -c 'import time; time.sleep(30)' &
+agy_prompt_pid=$!
+cat >"$agy_prompt_bin/omarchy-launch-app" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$agy_prompt_log"
+if [[ \$* == "-- gtk-launch antigravity.desktop" ]]; then
+  echo 0 >"$agy_polls"
+fi
+SH
+cat >"$agy_prompt_bin/hyprctl" <<SH
+#!/bin/bash
+if [[ \$1 == "clients" ]]; then
+  polls=0
+  if [[ -f "$agy_polls" ]]; then
+    polls=\$(<"$agy_polls")
+    echo \$((++polls)) >"$agy_polls"
+  fi
+  if (( polls < 3 )); then
+    printf '%s\n' "\${OMARCHY_TEST_HYPR_CLIENTS:-[]}"
+  else
+    (( polls == 3 )) && echo mapped >>"$agy_prompt_log"
+    printf '[{"class":"Antigravity","address":"0xagy1","pid":%s}]\n' "$agy_prompt_pid"
+  fi
+else
+  printf '%s\n' "\$*" >"$gui_focus_log"
+fi
+SH
+chmod +x "$agy_prompt_bin"/*
+for start in cold switch; do
+  clients='[]'
+  if [[ $start == "switch" ]]; then
+    # Hyprland can reuse the previous account's window address for the new process.
+    env -u OMARCHY_AGENT_ACCOUNT_EMAIL OMARCHY_AGENT_ACCOUNT=other sleep 30 &
+    clients="[{\"class\":\"Antigravity\",\"address\":\"0xagy1\",\"pid\":$!}]"
+  fi
+  rm -f "$agy_polls"
+  : >"$agy_prompt_log"
+  PATH="$agy_prompt_bin:$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+    OMARCHY_TEST_HYPR_CLIENTS="$clients" omarchy-agent --pick --prompt "Build app"
+  [[ $(<"$agy_prompt_log") == $'-- gtk-launch antigravity.desktop\nmapped\n-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app' ]] ||
+    fail "Antigravity $start waits for the new window before sending the prompt" "$(<"$agy_prompt_log")"
+  (( $(<"$agy_polls") < 10 )) || fail "Antigravity $start kept polling after the new window appeared"
+done
+
+# When Antigravity is already running, --pick --prompt sends antigravity://open immediately.
+: >"$agy_prompt_log"
+: >"$gui_focus_log"
+PATH="$agy_prompt_bin:$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
   omarchy-agent --pick --prompt "Build app"
-[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app " ]] ||
-  fail "Antigravity GUI --pick --prompt passes antigravity://open" "$(tr '\0' ' ' <"$gui_app_log")"
+kill "$agy_prompt_pid" 2>/dev/null || true
+wait "$agy_prompt_pid" 2>/dev/null || true
+[[ $(cat "$agy_prompt_log") == "-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app" && $(<"$gui_focus_log") == *'address:0xagy1'* ]] ||
+  fail "running Antigravity --pick --prompt sends antigravity://open in one step" "$(cat "$agy_prompt_log") / $(<"$gui_focus_log")"
 
 # OpenCode takes a prompt with a folder, and a running window doesn't swallow it.
 printf '%s\n' opencode >"$agent_file"

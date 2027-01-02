@@ -315,6 +315,8 @@ if [[ $agent == "claude" || $agent == "codex" ]]; then
   env_cmd+=(OMARCHY_AGENT_ACCOUNT="$account_id")
   exec "${env_cmd[@]}" omarchy-launch-app -- "${app_cmd[@]}" "${url_args[@]}"
 elif [[ $agent == "agy" ]]; then
+  agy_running=false
+  win_pid=""
   if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
     address=${matches[0]%%$'\t'*}
     win_pid=${matches[0]#*$'\t'}
@@ -351,10 +353,29 @@ elif [[ $agent == "agy" ]]; then
     else
       focus_window "$address"
       [[ -z $prompt_url ]] && exit 0
+      agy_running=true
     fi
   fi
-  exec env OMARCHY_AGENT_ACCOUNT="$account_id" OMARCHY_AGENT_ACCOUNT_EMAIL="$account_email" \
-    omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
+  app_cmd=(env OMARCHY_AGENT_ACCOUNT="$account_id" OMARCHY_AGENT_ACCOUNT_EMAIL="$account_email"
+    omarchy-launch-app -- gtk-launch "$desktop_id.desktop")
+  if [[ -n $prompt_url && $agy_running != "true" ]]; then
+    # A deep link at startup opens two Hub windows. Let the first window map
+    # before handing the prompt to Antigravity's single-instance handler.
+    "${app_cmd[@]}" || exit $?
+    if hyprctl clients -j >/dev/null 2>&1; then
+      for _ in {1..150}; do
+        while IFS=$'\t' read -r win_addr pid; do
+          # Hyprland can reuse the old window's address after an account switch.
+          if [[ -n $win_addr && ( -z $win_pid || $pid != "$win_pid" ) ]]; then
+            sleep 0.5
+            break 2
+          fi
+        done < <(desktop_windows "$desktop_id" "$desktop_file")
+        sleep 0.1
+      done
+    fi
+  fi
+  exec "${app_cmd[@]}" "${url_args[@]}"
 else
   if [[ -z $prompt_url ]] && (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
     focus_window "${matches[0]%%$'\t'*}"
