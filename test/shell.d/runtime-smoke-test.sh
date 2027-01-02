@@ -453,6 +453,9 @@ done
 (( $(text_color_count) > before )) || fail_with_log "repointing the background re-samples the wallpaper"
 pass "unrelated state writes leave the transparent bar alone"
 
+data_events_before=$(grep -Fc "Local plugin changed: $plain_service_id" "$SCRATCH_LOG" || true)
+printf '{"updated":true}\n' >"$plain_service_dir/data.json.tmp"
+mv "$plain_service_dir/data.json.tmp" "$plain_service_dir/data.json"
 jq '.name = "After Hot Reload"' "$hot_reload_dir/manifest.json" >"$hot_reload_dir/manifest.json.tmp"
 mv "$hot_reload_dir/manifest.json.tmp" "$hot_reload_dir/manifest.json"
 
@@ -469,6 +472,10 @@ done
 [[ $hot_reload_name == "After Hot Reload" ]] ||
   fail_with_log "installed plugin changes reload without an explicit rescan"
 pass "installed plugin changes reload without an explicit rescan"
+data_events_after=$(grep -Fc "Local plugin changed: $plain_service_id" "$SCRATCH_LOG" || true)
+[[ $data_events_after == "$data_events_before" ]] ||
+  fail_with_log "atomic plugin state writes triggered the local plugin watcher"
+pass "atomic plugin state writes do not trigger a reload"
 
 [[ $(scratch_ipc shell setPluginEnabled "$hot_reload_id" true) == "ok" ]] ||
   fail_with_log "installed plugin could not be enabled"

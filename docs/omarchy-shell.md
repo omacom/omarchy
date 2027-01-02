@@ -84,8 +84,9 @@ Cloning `omarchy.clock`, for example, creates and switches to
 `~/.config/omarchy/plugins/<username>.clock/` (e.g. `dhh.clock`), names it
 `My Clock`, and preserves the built-in IPC identity so existing shortcuts keep
 working. The username prefix keeps a shared clone from colliding with anyone
-else's. Saving files in any installed plugin reloads its code automatically,
-and removing an active clone switches back to its built-in source.
+else's. Removing an active clone switches back to its built-in source.
+
+The shell watches plugin manifests, `*.qml`, `*.js`, `*.mjs`, and `qmldir` under `~/.config/omarchy/plugins/` for changes. Plugin state writes such as `data.json` are ignored. After changing a helper script or moving a batch of sources, run `omarchy-shell shell reloadPlugins`. Restart the shell if it still serves cached QML or JavaScript.
 
 For a bar widget, on and off means its place in the bar. Everything else is
 loaded by default when it is built in, so `shell.json` records only the
