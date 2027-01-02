@@ -675,7 +675,10 @@ prefix = "ctrl+space"
 CONFIG
 herdr_records=$(PATH="$herdr_stub_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --records --config "$herdr_config")
 [[ $herdr_records == *$'prefix+v\tctrl+space'* ]] || fail "Herdr records retain the configured prefix for dispatch" "$herdr_records"
-[[ $herdr_records != *navigate* ]] || fail "Herdr menu excludes navigation-only bindings" "$herdr_records"
+# Navigate rows would render as "NAVIGATE + K → Pane up": bind() prefixes the
+# combo with NAVIGATE + and describe() strips the navigate_ prefix, so a
+# lowercase "navigate" never appears in records even when the skip regresses.
+[[ $herdr_records != *NAVIGATE* && $herdr_records != *"Pane up"* ]] || fail "Herdr menu excludes navigation-only bindings" "$herdr_records"
 [[ $herdr_records != *"Remote image paste"* ]] || fail "Herdr menu excludes remote-only image paste from local sessions" "$herdr_records"
 herdr_selection=$(awk -F '\t' '$1 ~ /Split vertical$/ { print $1; exit }' <<<"$herdr_records")
 [[ -n $herdr_selection ]] || fail "Herdr menu exposes the split action as a selectable record" "$herdr_records"
