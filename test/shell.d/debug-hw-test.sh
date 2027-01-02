@@ -419,3 +419,125 @@ grep -Fq 'configured: deep, target: mem' <<<"$sleep_deep" ||
 [[ $(<"$ufs_sys/power/pm_test") == "none" ]] ||
   fail "--sleep restored pm_test to none after deep dry-run" "$(<"$ufs_sys/power/pm_test")"
 pass "omarchy-debug-hw --sleep respects [Sleep] MemorySleepMode and [s2idle]-only platforms"
+
+# 11. Hung audio playback reports [FAIL] cleanly instead of an unhandled TimeoutExpired traceback.
+timeout_mock_bin="$test_tmp/timeout-mock-bin"
+mkdir -p "$timeout_mock_bin"
+cat >"$timeout_mock_bin/pw-play" <<'SH'
+#!/bin/bash
+sleep 5
+SH
+chmod +x "$timeout_mock_bin/pw-play"
+
+if PATH="$timeout_mock_bin:$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$sys" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  OMARCHY_DEBUG_HW_IO_DIR="$io_dir" \
+  OMARCHY_DEBUG_HW_AUDIO_TIMEOUT="0.2" \
+  "$ROOT/bin/omarchy-debug-hw" --stress --duration 1 --no-sudo >"$test_tmp/timeout-stress.log" 2>&1; then
+  fail "stress fails when pw-play times out"
+fi
+grep -Fq '[FAIL] Quiet audio playback attempt 1/3 timed out after 0.2s' "$test_tmp/timeout-stress.log" ||
+  fail "stress reports clean audio timeout failure" "$(cat "$test_tmp/timeout-stress.log")"
+! grep -Fq 'Traceback (most recent call last)' "$test_tmp/timeout-stress.log" ||
+  fail "stress does not emit a Python traceback on pw-play timeout" "$(cat "$test_tmp/timeout-stress.log")"
+pass "omarchy-debug-hw --stress reports hung pw-play cleanly without a traceback"
+
+# 12. --wifi falls back to nmcli when wpa_cli is unavailable and to iwctl when nmcli does not manage the interface.
+wifi_nm_bin="$test_tmp/wifi-nm-bin"
+nm_log="$test_tmp/nm-actions.log"
+mkdir -p "$wifi_nm_bin"
+cat >"$wifi_nm_bin/iw" <<'SH'
+#!/bin/bash
+printf 'phy#0\n\tInterface wlan0\n'
+SH
+cat >"$wifi_nm_bin/wpa_cli" <<'SH'
+#!/bin/bash
+echo "Failed to connect to non-global ctrl_ifname: wlan0" >&2
+exit 1
+SH
+cat >"$wifi_nm_bin/nmcli" <<'SH'
+#!/bin/bash
+if [[ "$*" == *"device show wlan0"* ]]; then
+  if [[ "$*" == *"GENERAL.CON-UUID"* ]]; then
+    printf '100 (connected)\n11111111-2222-3333-4444-555555555555\n'
+  else
+    printf '100 (connected)\n'
+  fi
+  exit 0
+fi
+printf '%s\n' "$*" >>"${NM_LOG:?}"
+exit 0
+SH
+chmod +x "$wifi_nm_bin"/*
+
+wifi_nm_out=$(
+  NM_LOG="$nm_log" \
+  PATH="$wifi_nm_bin:$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$sys" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  "$ROOT/bin/omarchy-debug-hw" --wifi --no-sudo
+)
+grep -Fq '[PASS] wlan0: completed 5 NetworkManager reconnect cycles' <<<"$wifi_nm_out" ||
+  fail "--wifi succeeds via nmcli when wpa_cli is unavailable" "$wifi_nm_out"
+[[ $(grep -cx 'connection down uuid 11111111-2222-3333-4444-555555555555' "$nm_log") -eq 5 ]] ||
+  fail "--wifi ran 5 nmcli connection down calls" "$(cat "$nm_log")"
+[[ $(grep -cx 'connection up uuid 11111111-2222-3333-4444-555555555555' "$nm_log") -eq 5 ]] ||
+  fail "--wifi ran 5 nmcli connection up calls" "$(cat "$nm_log")"
+
+wifi_iwd_bin="$test_tmp/wifi-iwd-bin"
+iwd_log="$test_tmp/iwd-actions.log"
+mkdir -p "$wifi_iwd_bin"
+cp "$wifi_nm_bin/iw" "$wifi_nm_bin/wpa_cli" "$wifi_iwd_bin/"
+cat >"$wifi_iwd_bin/nmcli" <<'SH'
+#!/bin/bash
+printf '10 (unmanaged)\n\n'
+SH
+cat >"$wifi_iwd_bin/iwctl" <<'SH'
+#!/bin/bash
+if [[ "$*" == "station wlan0 show" ]]; then
+  printf '                                 Station: wlan0\n'
+  printf '  State                 connected\n'
+  printf '  Connected network     Coffee Shop Wi-Fi\n'
+  exit 0
+fi
+printf '%s\n' "$*" >>"${IWD_LOG:?}"
+exit 0
+SH
+chmod +x "$wifi_iwd_bin"/*
+
+wifi_iwd_out=$(
+  IWD_LOG="$iwd_log" \
+  PATH="$wifi_iwd_bin:$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$sys" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  "$ROOT/bin/omarchy-debug-hw" --wifi --no-sudo
+)
+grep -Fq '[PASS] wlan0: completed 5 iwd reconnect cycles' <<<"$wifi_iwd_out" ||
+  fail "--wifi falls back to iwctl when nmcli reports unmanaged" "$wifi_iwd_out"
+[[ $(grep -cx 'station wlan0 disconnect' "$iwd_log") -eq 5 ]] ||
+  fail "--wifi ran 5 iwctl disconnect calls" "$(cat "$iwd_log")"
+[[ $(grep -cx 'station wlan0 connect Coffee Shop Wi-Fi' "$iwd_log") -eq 5 ]] ||
+  fail "--wifi preserved spaces in iwd SSID across 5 connect calls" "$(cat "$iwd_log")"
+
+# Managed-but-disconnected nmcli interface skips without falling through to iwctl.
+cat >"$wifi_iwd_bin/nmcli" <<'SH'
+#!/bin/bash
+printf '30 (disconnected)\n\n'
+SH
+rm -f "$iwd_log"
+wifi_nm_skip_out=$(
+  IWD_LOG="$iwd_log" \
+  PATH="$wifi_iwd_bin:$mock_hw:$PATH" \
+  OMARCHY_DEBUG_HW_SYSFS="$sys" \
+  OMARCHY_DEBUG_HW_PROC_CMDLINE="$cmdline" \
+  OMARCHY_DEBUG_HW_DMESG_FILE="$dmesg_log" \
+  "$ROOT/bin/omarchy-debug-hw" --wifi --no-sudo
+)
+grep -Fq '[SKIP] wlan0: not currently connected (NetworkManager state: 30 (disconnected))' <<<"$wifi_nm_skip_out" ||
+  fail "--wifi skips managed disconnected nmcli interface" "$wifi_nm_skip_out"
+[[ ! -f $iwd_log ]] || fail "--wifi did not fall through to iwctl when nmcli manages interface" "$(cat "$iwd_log")"
+pass "omarchy-debug-hw --wifi supports NetworkManager (nmcli) and standalone iwd (iwctl)"
