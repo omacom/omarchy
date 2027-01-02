@@ -163,9 +163,121 @@ assertEqual(dock.pickClickWindow('workspace', foot, 4), 2, 'a click on a workspa
 assertEqual(dock.pickClickWindow('workspace', foot, 3), 1, 'a click on a workspace app restores a minimized one rather than leaving for another workspace')
 assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a click on a workspace app opens another when none is on this workspace')
 
+assertDeepEqual(
+  dock.workspaceIndicator([], 1),
+  { state: 'none', total: 0, here: 0, minimized: 0, elsewhere: 0, count: 0, marks: 0 },
+  'a closed app shows no dock indicator'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([{ workspaceId: 2, minimized: false, activated: true }], 2),
+  { state: 'focused', total: 1, here: 1, minimized: 0, elsewhere: 0, count: 1, marks: 1 },
+  'a focused window on this workspace marks the app focused'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([
+    { workspaceId: 2, minimized: false, activated: true },
+    { workspaceId: 2, minimized: false, activated: false },
+    { workspaceId: 2, minimized: false, activated: false },
+    { workspaceId: 2, minimized: false, activated: false }
+  ], 2),
+  { state: 'focused', total: 4, here: 4, minimized: 0, elsewhere: 0, count: 4, marks: 3 },
+  'multi-window indicators cap visible marks at three while reporting the full count'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([
+    { workspaceId: 2, minimized: false, activated: false },
+    { workspaceId: 5, minimized: false, activated: true }
+  ], 2),
+  { state: 'here', total: 2, here: 1, minimized: 0, elsewhere: 1, count: 1, marks: 1 },
+  'a window focused on another workspace does not mark this workspace focused'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([
+    { workspaceId: -99, minimized: true, activated: false },
+    { workspaceId: -99, minimized: true, activated: false },
+    { workspaceId: 4, minimized: false, activated: false }
+  ], 1),
+  { state: 'minimized', total: 3, here: 0, minimized: 2, elsewhere: 1, count: 2, marks: 2 },
+  'minimized windows take priority over windows on other workspaces'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([
+    { workspaceId: 3, minimized: false, activated: false },
+    { workspaceId: 4, minimized: false, activated: false }
+  ], 1),
+  { state: 'elsewhere', total: 2, here: 0, minimized: 0, elsewhere: 2, count: 2, marks: 2 },
+  'windows only on other workspaces show the muted elsewhere indicator'
+)
+
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
+const dockWindowQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/DockWindow.qml'), 'utf8')
+
+// Execute the real Dock.qml items property and DockWindow.qml indicator binding
+// so dialog attachment and modal dialog focus are tested through production code.
+const itemsBody = dockQml.match(/readonly property var items: \{([\s\S]*?)\n  \}/)[1]
+const indicatorExpr = dockWindowQml.match(/readonly property var indicator: (DockModel\.workspaceIndicator\([\s\S]*?\n    \))/)[1]
+const modalParent = { appId: 'app.test', activated: false, parent: null }
+const modalChild = { appId: 'app.test', activated: true, parent: modalParent }
+const modalGrandchild = { appId: 'app.test', activated: false, parent: modalChild }
+const minimizedDialog = { appId: 'app.test', activated: false, parent: modalParent }
+const cycleA = { appId: 'app.test', activated: false, parent: null }
+const cycleB = { appId: 'app.test', activated: false, parent: cycleA }
+cycleA.parent = cycleB
+const itemsCtx = {
+  DesktopEntries: { applications: { values: [] }, byId: () => null },
+  DockModel: dock,
+  Hyprland: {
+    toplevels: {
+      values: [
+        { address: '0x1', workspace: { id: 2, name: '2' }, wayland: modalParent },
+        { address: '0x2', workspace: { id: 2, name: '2' }, wayland: modalChild },
+        { address: '0x3', workspace: { id: 2, name: '2' }, wayland: modalGrandchild },
+        { address: '0x4', workspace: { id: -99, name: 'special:minimized' }, wayland: minimizedDialog },
+        { address: '0x5', workspace: { id: 2, name: '2' }, wayland: cycleA },
+        { address: '0x6', workspace: { id: 2, name: '2' }, wayland: cycleB }
+      ]
+    }
+  },
+  root: {
+    pendingPins: [],
+    savedPins: () => [],
+    order: [],
+    entryForAppId: () => ({ id: 'app.test', categories: [], noDisplay: false })
+  }
+}
+const builtItems = vm.runInNewContext(`(function() {${itemsBody}\n})()`, itemsCtx)
+const modalItem = builtItems.find(item => item.key === 'app.test')
+assertDeepEqual(
+  modalItem.windows.map(win => win.address),
+  ['0x1', '0x4'],
+  'Dock.qml hides non-minimized dialogs from standalone entries while keeping minimized dialogs'
+)
+assertDeepEqual(
+  modalItem.windows[0].dialogs,
+  [modalChild, modalGrandchild],
+  'Dock.qml attaches child and grandchild modal dialogs to their root ancestor window without looping on cyclic parents'
+)
+const evalIndicator = (modelData, workspaceId) =>
+  vm.runInNewContext(`(${indicatorExpr})`, { DockModel: dock, modelData, window: { workspaceId } })
+assertDeepEqual(
+  evalIndicator(modalItem, 2),
+  { state: 'focused', total: 2, here: 1, minimized: 1, elsewhere: 0, count: 1, marks: 1 },
+  'DockWindow.qml keeps the parent app dock indicator focused while an attached modal child dialog holds focus'
+)
+modalChild.activated = false
+assertDeepEqual(
+  evalIndicator(modalItem, 2),
+  { state: 'here', total: 2, here: 1, minimized: 1, elsewhere: 0, count: 1, marks: 1 },
+  'DockWindow.qml drops the focused pill once neither the parent nor any attached dialog is active'
+)
+modalGrandchild.activated = true
+assertDeepEqual(
+  evalIndicator(modalItem, 2),
+  { state: 'focused', total: 2, here: 1, minimized: 1, elsewhere: 0, count: 1, marks: 1 },
+  'DockWindow.qml keeps the parent app dock indicator focused while a nested grandchild dialog holds focus'
+)
 const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?\n  \}/)[0]
 const dispatches = []
 const unsets = []
@@ -535,3 +647,4 @@ trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
 run_qml_fixture dock-position "moving the dock across edges reanchors without Wayland errors" Ui Commons
 run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
+run_qml_fixture dock-dialog-focus "focusing a modal child dialog keeps its parent app dock indicator focused" Ui Commons

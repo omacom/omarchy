@@ -100,6 +100,7 @@ Item {
     })
 
     var windows = []
+    var dialogs = []
     var toplevels = Hyprland.toplevels.values
     for (var i = 0; i < toplevels.length; i++) {
       var toplevel = toplevels[i].wayland
@@ -108,7 +109,12 @@ Item {
       var minimized = !!workspace && DockModel.isMinimizedWorkspace(workspace.name)
       // A dialog belongs to its parent's window and has no place of its own,
       // unless it is minimized: the dock is then the only way back to it.
-      if (toplevel.parent && !minimized) continue
+      // Still track non-minimized dialogs so focusing a modal child keeps the
+      // parent app's dock indicator shown as focused.
+      if (toplevel.parent && !minimized) {
+        dialogs.push(toplevel)
+        continue
+      }
       var entry = root.entryForAppId(toplevel.appId)
       windows.push({
         key: entry ? DockModel.standInKey(entry.id, entry.categories, pinned) : toplevel.appId,
@@ -116,8 +122,20 @@ Item {
         workspaceId: workspace ? workspace.id : -1,
         minimized: minimized,
         address: toplevels[i].address,
-        toplevel: toplevel
+        toplevel: toplevel,
+        dialogs: []
       })
+    }
+
+    for (var d = 0; d < dialogs.length; d++) {
+      var anc = dialogs[d].parent
+      for (var depth = 0; anc && anc.parent && depth < 16; depth++) anc = anc.parent
+      for (var w = 0; w < windows.length; w++) {
+        if (windows[w].toplevel === anc) {
+          windows[w].dialogs.push(dialogs[d])
+          break
+        }
+      }
     }
 
     return DockModel.orderItems(DockModel.buildItems(pinned, windows), root.order)
