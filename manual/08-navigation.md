@@ -91,7 +91,7 @@ Chrome and other Chromium-based browsers get the same titlebar, because Omarchy 
 
 ### The dock
 
-Every workspace has a dock, with your pinned apps, everything that's running, and an apps button that opens a grid of every app. `Super + Alt + Space` and _Apps_ in the Omarchy menu open that grid too. The dock stays out while a workspace is empty, and once the workspace has a window it hides until the pointer reaches its edge. A fullscreen window hides it altogether.
+Every workspace has a dock, with your pinned apps, everything that's running, and an apps button that opens a grid of every app. `Super + Alt + Space` opens that grid, and _Apps_ in the Omarchy menu lists every app. The dock stays out while a workspace is empty, and once the workspace has a window it hides until the pointer reaches its edge. A fullscreen window hides it altogether.
 
 ![The dock shown over two tiled windows, the file manager and Neovim](images/navigation-dock-windows.webp)
 

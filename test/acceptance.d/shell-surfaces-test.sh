@@ -96,8 +96,9 @@ omarchy-shell notifications dismissAll >/dev/null
 notifications_cleared() { [[ $(omarchy-shell notifications count) == "0" ]]; }
 wait_until "notification popup closes" 15 notifications_cleared
 
-# Summoning the Apps route opens the dock app grid, which does the full
-# launcher loop: open, search by typing, launch the top hit.
+# Open the grid through the dock's own apps IPC; the Apps menu route now
+# opens the provider submenu instead. The grid runs the full launcher loop:
+# open, search by typing, launch the top hit.
 if layer_present "omarchy-dock-apps" >/dev/null 2>&1; then
   fail "app launch test starts with app grid closed" "omarchy-dock-apps is already open"
 fi
@@ -114,7 +115,7 @@ cleanup_app_grid() {
 }
 trap cleanup_app_grid EXIT
 
-omarchy-menu summon apps >/dev/null
+omarchy-shell omarchy.dock apps >/dev/null
 wait_until "app grid opens" 15 layer_on_overlay "omarchy-dock-apps"
 sleep 1
 screenshot "success-app-grid-open"
