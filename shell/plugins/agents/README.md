@@ -180,6 +180,8 @@ written by `omarchy-agent-usage-update`. That command runs one
 on its refresh timer and whenever you ask for a refresh, and picks up any
 record that lands in the directory regardless of who wrote it.
 
+After eight minutes the widget sends SIGTERM to the updater's process group. If the updater is still running ten seconds later, the group gets SIGKILL. Once the updater exits, a queued refresh can start even if a helper ignored SIGTERM and is still running.
+
 Adding an agent needs no QML changes: add a built-in collector to the Go core in [`cmd/omarchy-agents/usage/`](../../../cmd/omarchy-agents/usage/) (with `agent_claude.go` as the reference) plus a thin `bin/omarchy-agent-usage-<id>` wrapper, or ship any standalone executable `bin/omarchy-agent-usage-<id>` following the contract in [`docs/agent-usage-collectors.md`](../../../docs/agent-usage-collectors.md), and the panel gains a section. An `assets/<id>.svg` mark is optional, with an `assets/<id>-light.svg` twin if the mark needs a dark variant for light surfaces; the bar glyph stands in when there is none.
 
 | Collector | Limits | Local stats |

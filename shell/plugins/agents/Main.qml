@@ -183,7 +183,8 @@ Item {
   }
 
   function updateCommand(kind, agentIds) {
-    var command = ["omarchy-agent-usage-update"]
+    // Signal the updater's process group so account helpers get SIGTERM too.
+    var command = ["timeout", "--verbose", "--kill-after=10", "8m", "omarchy-agent-usage-update"]
     if (kind === "force") command.push("--force")
     if (kind === "limits") command.push("--limits-only")
     var providers = settings && settings.providers ? settings.providers : {}
