@@ -16,7 +16,9 @@ trap 'rm -rf "$test_tmp"' EXIT
 mkdir -p "$test_tmp/bin" "$test_tmp/home/.local/state/omarchy/current/theme"
 colors_file="$test_tmp/home/.local/state/omarchy/current/theme/colors.toml"
 system_copy="$test_tmp/system-colors"
+plymouth_conf="$test_tmp/plymouthd.conf"
 call_log="$test_tmp/splash-colors.log"
+printf '[Daemon]\nTheme=omarchy\n' >"$plymouth_conf"
 
 cat >"$test_tmp/bin/omarchy-theme-set-splash-colors" <<'SH'
 #!/bin/bash
@@ -35,11 +37,16 @@ SH
 chmod +x "$test_tmp/bin/id"
 
 run_set_splash() {
-  : >"$call_log"
   rm -f "$system_copy"
+  run_set_splash_with_system_colors
+}
+
+run_set_splash_with_system_colors() {
+  : >"$call_log"
   HOME="$test_tmp/home" \
     PATH="$test_tmp/bin:$PATH" \
     OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
+    OMARCHY_PLYMOUTH_CONF="$plymouth_conf" \
     TEST_CALL_LOG="$call_log" \
     "$ROOT/bin/omarchy-theme-set-splash"
 }
@@ -161,23 +168,34 @@ fi
 cp "$ROOT/themes/tokyo-night/colors.toml" "$colors_file"
 printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n' >"$system_copy"
 rm -f "$test_tmp/shutdown.png"
-: >"$call_log"
-HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$PATH" \
-  OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
-  TEST_CALL_LOG="$call_log" \
-  "$ROOT/bin/omarchy-theme-set-splash"
+run_set_splash_with_system_colors
 assert_args "matching system colors without shutdown.png still call omarchy-theme-set-splash-colors" "1a1b26 c0caf5 a8cd76 f7768e"
 
 # Already-matching system copy and shutdown icon skip the privileged write.
 touch "$test_tmp/shutdown.png"
-: >"$call_log"
-HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$PATH" \
-  OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
-  TEST_CALL_LOG="$call_log" \
-  "$ROOT/bin/omarchy-theme-set-splash"
+run_set_splash_with_system_colors
 assert_args "matching system colors and shutdown.png skip calling omarchy-theme-set-splash-colors" ""
+
+# Custom Plymouth theme skips when colors carry the skipped-shutdown-icon marker,
+# even without shutdown.png.
+printf '[Daemon]\nTheme=spinner\n' >"$plymouth_conf"
+printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n# Shutdown icon skipped for custom Plymouth theme.\n' >"$system_copy"
+rm -f "$test_tmp/shutdown.png"
+run_set_splash_with_system_colors
+assert_args "custom Plymouth theme with skipped marker skips calling omarchy-theme-set-splash-colors without shutdown.png" ""
+
+# Custom Plymouth theme without the skipped marker invokes the writer.
+printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n' >"$system_copy"
+run_set_splash_with_system_colors
+assert_args "custom Plymouth theme without skipped marker calls omarchy-theme-set-splash-colors" "1a1b26 c0caf5 a8cd76 f7768e"
+
+# Restoring Theme=omarchy while colors carry the skipped marker invokes the
+# writer so shutdown.png is regenerated.
+printf '[Daemon]\nTheme=omarchy\n' >"$plymouth_conf"
+printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n# Shutdown icon skipped for custom Plymouth theme.\n' >"$system_copy"
+touch "$test_tmp/shutdown.png"
+run_set_splash_with_system_colors
+assert_args "restoring Theme=omarchy with skipped marker calls omarchy-theme-set-splash-colors" "1a1b26 c0caf5 a8cd76 f7768e"
 
 # Direct tests of omarchy-theme-set-splash-icon.
 icon_amber="$test_tmp/amber.png"
@@ -296,9 +314,11 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
   ns_dir="$test_tmp/ns-login"
   ns_boot="$test_tmp/ns-boot"
   ns_bin="$test_tmp/ns-local-bin"
+  ns_plymouth="$test_tmp/ns-plymouth"
   ns_untrusted="$test_tmp/ns-untrusted-bin"
   ns_decoy="$test_tmp/decoy-target"
-  mkdir -p "$ns_dir" "$ns_boot" "$ns_bin" "$ns_untrusted"
+  mkdir -p "$ns_dir" "$ns_boot" "$ns_bin" "$ns_plymouth" "$ns_untrusted"
+  printf '[Daemon]\nTheme=omarchy\n' >"$ns_plymouth/plymouthd.conf"
   ln -s "$ROOT/cmd/omarchy-theme/build/omarchy-theme-core" "$ns_bin/omarchy-theme-core"
   ln -s "$ROOT/bin/omarchy-theme-set-splash-icon" "$ns_bin/omarchy-theme-set-splash-icon"
   printf '#!/bin/bash\nexit 99\n' >"$ns_untrusted/omarchy-theme-core"
@@ -339,8 +359,11 @@ EOF
       mount --bind "$1" /var/lib/omarchy/login
       mount --bind "$2" "$3"
       mount --bind "$4" /usr/local/bin
-      "$5" "$6" "$7" "$8" "$9"
-    ' _ "$ns_dir" "$ns_boot" "$ns_esp" "$ns_bin" "$ROOT/bin/omarchy-theme-set-splash-colors" "$bg" "$fg" "$accent" "$err"
+      if [[ -d /etc/plymouth ]]; then
+        mount --bind "$5" /etc/plymouth
+      fi
+      "$6" "$7" "$8" "$9" "${10}"
+    ' _ "$ns_dir" "$ns_boot" "$ns_esp" "$ns_bin" "$ns_plymouth" "$ROOT/bin/omarchy-theme-set-splash-colors" "$bg" "$fg" "$accent" "$err"
   }
 
   if [[ -d /var/lib/omarchy/login && -d $ns_esp && -d /usr/local/bin ]]; then
@@ -351,6 +374,33 @@ EOF
     [[ $(stat -c %a "$ns_dir/shutdown.png") == "644" ]] || fail "shutdown.png is mode 0644"
     cmp -s "$icon_amber" "$ns_dir/shutdown.png" || fail "omarchy-theme-set-splash-colors writes the icon from omarchy-theme-set-splash-icon"
     pass "omarchy-theme-set-splash-colors atomically publishes mode 0644 shutdown.png without following symlinks"
+
+    if [[ -d /etc/plymouth ]]; then
+      # Custom Plymouth theme leaves shutdown.png untouched (ignoring any
+      # OMARCHY_PLYMOUTH_CONF env override as root) and records the marker in
+      # colors; restoring Theme=omarchy regenerates shutdown.png.
+      printf 'custom-shutdown-icon' >"$ns_dir/shutdown.png"
+      printf '[Daemon]\nTheme=spinner\nTheme=omarchy\n' >"$ns_plymouth/plymouthd.conf"
+      OMARCHY_PLYMOUTH_CONF="$plymouth_conf" run_in_ns 1a1b26 c0caf5 205ea6 f7768e
+
+      [[ $(cat "$ns_dir/shutdown.png") == "custom-shutdown-icon" ]] ||
+        fail "custom Plymouth theme leaves existing shutdown.png untouched"
+      grep -Fxq '# Shutdown icon skipped for custom Plymouth theme.' "$ns_dir/colors" ||
+        fail "custom Plymouth theme records skipped-shutdown-icon marker in colors"
+      pass "omarchy-theme-set-splash-colors leaves shutdown.png untouched and marks colors for custom Plymouth themes"
+
+      printf '[Daemon]\nTheme=omarchy\n' >"$ns_plymouth/plymouthd.conf"
+      run_in_ns 1a1b26 c0caf5 205ea6 f7768e
+
+      cmp -s "$icon_blue" "$ns_dir/shutdown.png" ||
+        fail "restoring Theme=omarchy regenerates shutdown.png"
+      if grep -Fxq '# Shutdown icon skipped for custom Plymouth theme.' "$ns_dir/colors"; then
+        fail "restoring Theme=omarchy clears skipped-shutdown-icon marker from colors"
+      fi
+      pass "restoring Theme=omarchy regenerates shutdown.png and clears the skipped marker"
+    else
+      skip "/etc/plymouth missing; skipping custom Plymouth theme root test"
+    fi
 
     # A failing icon render must return non-zero, remove its temp file, and mark
     # colors for retry so the next theme switch tries again.

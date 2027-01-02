@@ -2192,6 +2192,121 @@ func TestApplyThemeTomlGoesOverTheTemplates(t *testing.T) {
 	}
 }
 
+func TestUsesOmarchyPlymouthTheme(t *testing.T) {
+	tmp := t.TempDir()
+	writeConf := func(name, content string) string {
+		p := filepath.Join(tmp, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	cases := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{"missing", filepath.Join(tmp, "missing.conf"), true},
+		{"empty-file", writeConf("empty.conf", ""), true},
+		{"empty-theme", writeConf("empty-theme.conf", "[Daemon]\nTheme=\n"), true},
+		{"omarchy", writeConf("omarchy.conf", "[Daemon]\nTheme=omarchy\n"), true},
+		{"custom", writeConf("custom.conf", "[Daemon]\nTheme=spinner\n"), false},
+		{"comments-whitespace-crlf", writeConf("crlf.conf", "# header\r\n  [Daemon] # section\r\n  Theme = bgrt # inline\r\n"), false},
+		{"omarchy-crlf-comments", writeConf("omarchy-crlf.conf", "[Daemon]\r\n  Theme = omarchy  # stock\r\n"), true},
+		{"non-daemon-ignored", writeConf("other.conf", "Theme=before\n[Other]\nTheme=spinner\n[Daemon]\nShowDelay=0\n[Another]\nTheme=bgrt\n"), true},
+		{"first-in-daemon-wins-omarchy", writeConf("first-omarchy.conf", "[Daemon]\nTheme=omarchy\nTheme=bgrt\n"), true},
+		{"first-in-daemon-wins-custom", writeConf("first-custom.conf", "[Daemon]\nTheme=spinner\n[Other]\nTheme=bgrt\n[Daemon]\nTheme=omarchy\n"), false},
+	}
+	for _, tc := range cases {
+		if got := usesOmarchyPlymouthTheme(tc.path); got != tc.want {
+			t.Errorf("%s: usesOmarchyPlymouthTheme = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestSetSplashPlymouthThemeSkipBehavior(t *testing.T) {
+	tmp := t.TempDir()
+	home := filepath.Join(tmp, "home")
+	stubDir := filepath.Join(tmp, "bin")
+	loginDir := filepath.Join(tmp, "login")
+	for _, d := range []string{
+		filepath.Join(home, ".local/state/omarchy/current/theme"),
+		stubDir,
+		loginDir,
+	} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	colorsToml := "background = \"#1a1b26\"\nforeground = \"#c0caf5\"\naccent = \"#a8cd76\"\nred = \"#f7768e\"\n"
+	if err := os.WriteFile(filepath.Join(home, ".local/state/omarchy/current/theme/colors.toml"), []byte(colorsToml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	callLog := filepath.Join(tmp, "splash-colors.log")
+	writeStub(t, stubDir, "id", "echo wheel")
+	writeStub(t, stubDir, "omarchy-theme-set-splash-colors", fmt.Sprintf("printf '%%s\\n' \"$*\" >> %q", callLog))
+
+	systemCopy := filepath.Join(loginDir, "colors")
+	shutdownIcon := filepath.Join(loginDir, "shutdown.png")
+	plymouthConf := filepath.Join(tmp, "plymouthd.conf")
+
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", stubDir)
+	t.Setenv("OMARCHY_SPLASH_COLORS_PATH", systemCopy)
+	t.Setenv("OMARCHY_PLYMOUTH_CONF", plymouthConf)
+
+	baseColors := "background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n"
+	markedColors := baseColors + splashSkippedShutdownNote + "\n"
+	wantArgs := "1a1b26 c0caf5 a8cd76 f7768e"
+
+	cases := []struct {
+		name        string
+		conf        string
+		colors      string
+		hasShutdown bool
+		wantCall    string
+	}{
+		{"omarchy-matching-with-icon-skips", "[Daemon]\nTheme=omarchy\n", baseColors, true, ""},
+		{"omarchy-missing-icon-runs", "[Daemon]\nTheme=omarchy\n", baseColors, false, wantArgs},
+		{"omarchy-with-skipped-marker-runs", "[Daemon]\nTheme=omarchy\n", markedColors, true, wantArgs},
+		{"custom-with-marker-no-icon-skips", "[Daemon]\nTheme=spinner\n", markedColors, false, ""},
+		{"custom-without-marker-no-icon-runs", "[Daemon]\nTheme=spinner\n", baseColors, false, wantArgs},
+		{"custom-without-marker-with-icon-runs", "[Daemon]\nTheme=spinner\n", baseColors, true, wantArgs},
+		{"custom-with-marker-color-mismatch-runs", "[Daemon]\nTheme=spinner\n", strings.ReplaceAll(markedColors, "a8cd76", "112233"), false, wantArgs},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(plymouthConf, []byte(tc.conf), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(systemCopy, []byte(tc.colors), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tc.hasShutdown {
+				if err := os.WriteFile(shutdownIcon, []byte("png"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				_ = os.Remove(shutdownIcon)
+			}
+			if err := os.WriteFile(callLog, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmdSetSplash(nil, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard}); err != nil {
+				t.Fatalf("cmdSetSplash: %v", err)
+			}
+			got := strings.TrimSpace(readTrimmed(callLog))
+			if got != tc.wantCall {
+				t.Fatalf("omarchy-theme-set-splash-colors args = %q, want %q", got, tc.wantCall)
+			}
+		})
+	}
+}
+
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && (os.Args[1] == "_cleanup-snapshots" || os.Args[1] == "_detached-retint") {
 		os.Exit(0)

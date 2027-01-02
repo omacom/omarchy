@@ -894,7 +894,34 @@ func cmdSetGnome(_ []string, cio cmdIO) error {
 
 // --- omarchy-theme-set-splash, -splash-icon, -splash-colors ---
 
+const (
+	plymouthConfPath          = "/etc/plymouth/plymouthd.conf"
+	splashSkippedShutdownNote = "# Shutdown icon skipped for custom Plymouth theme."
+)
+
 var reLowerHex6 = regexp.MustCompile(`^[0-9a-f]{6}$`)
+
+func usesOmarchyPlymouthTheme(confPath string) bool {
+	data, err := os.ReadFile(confPath)
+	if err != nil {
+		return true
+	}
+	inDaemon := false
+	for line := range strings.Lines(string(data)) {
+		line, _, _ = strings.Cut(line, "#")
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			inDaemon = strings.TrimSpace(line[1:len(line)-1]) == "Daemon"
+			continue
+		}
+		if key, val, ok := strings.Cut(line, "="); inDaemon && ok && strings.TrimSpace(key) == "Theme" {
+			// Plymouth uses the first Theme entry, even across repeated sections.
+			theme := strings.TrimSpace(val)
+			return theme == "" || theme == "omarchy"
+		}
+	}
+	return true
+}
 
 func cmdSetSplash(_ []string, cio cmdIO) error {
 	systemCopy := cmp.Or(os.Getenv("OMARCHY_SPLASH_COLORS_PATH"), "/var/lib/omarchy/login/colors")
@@ -951,8 +978,13 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 		}
 	}
 
+	plymouthConf := cmp.Or(os.Getenv("OMARCHY_PLYMOUTH_CONF"), plymouthConfPath)
 	expected := fmt.Sprintf("background=#%s\nforeground=#%s\naccent=#%s\nerror=#%s", bg, fg, accent, errCol)
-	if isRegularFile(systemCopy) && isRegularFile(shutdownIcon) {
+	requireShutdownIcon := usesOmarchyPlymouthTheme(plymouthConf)
+	if !requireShutdownIcon {
+		expected += "\n" + splashSkippedShutdownNote
+	}
+	if isRegularFile(systemCopy) && (!requireShutdownIcon || isRegularFile(shutdownIcon)) {
 		if data, err := os.ReadFile(systemCopy); err == nil && strings.TrimRight(string(data), "\n") == expected {
 			return pictureErr
 		}
@@ -1572,15 +1604,21 @@ func cmdSetSplashColors(args []string, cio cmdIO) error {
 		return exitError(1)
 	}
 
-	// Publish shutdown icon atomically beside login colors.
-	shutdownDest := filepath.Join(systemDir, "shutdown.png")
-	if err := publishShutdownIcon(args[2], shutdownDest, trustedRootPath, rootEnv, cio); err != nil {
-		fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash-colors: cannot write %s\n", shutdownDest)
-		failed = true
+	// Publish shutdown icon atomically beside login colors unless a custom
+	// Plymouth theme is configured in /etc/plymouth/plymouthd.conf.
+	requireShutdownIcon := usesOmarchyPlymouthTheme(plymouthConfPath)
+	if requireShutdownIcon {
+		shutdownDest := filepath.Join(systemDir, "shutdown.png")
+		if err := publishShutdownIcon(args[2], shutdownDest, trustedRootPath, rootEnv, cio); err != nil {
+			fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash-colors: cannot write %s\n", shutdownDest)
+			failed = true
+		}
 	}
 
 	if failed {
 		colorsText += "# The boot splash or shutdown copy did not take these colors.\n"
+	} else if !requireShutdownIcon {
+		colorsText += splashSkippedShutdownNote + "\n"
 	}
 	if err := atomicWriteFile(filepath.Join(systemDir, "colors"), []byte(colorsText), 0o644, true); err != nil {
 		failed = true
