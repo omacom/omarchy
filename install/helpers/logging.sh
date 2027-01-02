@@ -102,7 +102,6 @@ omarchy_leaf_platform() {
       hardware/dell/fix-dell-xps13-9345-camera.sh | \
       hardware/asus/fix-asus-zenbook-a16-speakers.sh | \
       hardware/asus/fix-asus-zenbook-a16-boot.sh | \
-      hardware/asus/fix-asus-zenbook-a16-nvme.sh | \
       hardware/asus/fix-asus-zenbook-a16-firmware.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-audio.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-boot.sh | \
