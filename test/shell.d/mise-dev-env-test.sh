@@ -23,6 +23,14 @@ export OMARCHY_TEST_MISE_LOG="$mise_log"
 export PATH="$mock_bin:$ROOT/bin:$PATH"
 
 touch "$test_home/.local/bin/uv" "$test_home/.local/bin/uvx" "$test_home/.cargo/bin/uv"
+# The system update should reach the runtimes installed by Install > Development
+# even when run inside a project with its own version of the same tool.
+: >"$mise_log"
+bash "$ROOT/bin/omarchy-update-mise" >/dev/null
+grep -Fx 'up --global' "$mise_log" >/dev/null ||
+  fail "mise updates target the global tools" "$(cat "$mise_log")"
+pass "mise updates target the global tools"
+
 : >"$mise_log"
 bash "$ROOT/bin/omarchy-remove-dev-env" python >/dev/null
 grep -Fx 'uninstall python --all' "$mise_log" >/dev/null || fail "Python removal uninstalls mise Python"
