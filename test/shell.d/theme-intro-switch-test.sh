@@ -242,6 +242,17 @@ wait "$holder" "$change"
 grep -Fxq "shell: shell switchBackground $sky " "$log" || fail "the background change goes ahead once the theme switch is done" "$(cat "$log")"
 pass "background changes take turns with theme switches"
 
+blocked="$test_tmp/blocked"
+mkdir -p "$blocked/.local/state/omarchy/current/background"
+: >"$log"
+if HOME="$blocked" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" TEST_OLD_SHELL=true \
+  "$ROOT/bin/omarchy-theme-bg-set" "$sky" 2>"$test_tmp/stderr"; then
+  fail "the fallback fails when a directory occupies the background link" "$(cat "$log")"
+fi
+[[ ! -L $blocked/.local/state/omarchy/current/background/${sky##*/} ]] || fail "the fallback leaves the directory alone"
+! grep -q '^shell: -q background set ' "$log" || fail "a failed link change never reaches the renderer"
+pass "the background fallback reports a blocked link without writing inside it"
+
 # Cycling moves on from a selection the shell has not linked yet.
 next_background() {
   : >"$log"
