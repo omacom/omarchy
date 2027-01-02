@@ -17,10 +17,13 @@ for command in omarchy-update omarchy-update-lock omarchy-update-stay-awake; do
   rm -f "$SUDO_TEST_ROOT/bin/$command"
   copy_boundary_file "bin/$command"
 done
+# Stay-awake locks the whole runtime directory, which update-stay-awake-security-test.sh
+# holds for seconds at a time, so this copy locks a directory of its own.
 sed -i \
   -e "s#/tmp/omarchy-update\.log#$test_tmp/update.log#g" \
   -e "s/omarchy-update\.lock/$update_lock_name/g" \
   -e "s#state_dir=\"\$state_base/omarchy-update-stay-awake\"#state_dir=\"\$state_base/$stay_awake_dir_name\"#" \
+  -e "s#{state_lock_fd}<\"\$state_base\"#{state_lock_fd}<\"$test_tmp\"#" \
   "$SUDO_TEST_ROOT/bin/omarchy-update" \
   "$SUDO_TEST_ROOT/bin/omarchy-update-lock" \
   "$SUDO_TEST_ROOT/bin/omarchy-update-stay-awake"
