@@ -13,6 +13,7 @@ require_command lua
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
+unset OMARCHY_WIDE_GAMUT_PANEL
 mkdir -p "$tmpdir/state/omarchy/monitors"
 settings="$tmpdir/state/omarchy/monitors/settings"
 
@@ -516,6 +517,60 @@ pass "port rule inherits cm from the last matching description rule"
 run_lua "apple = false $wide_gamut"'
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 hl.monitor({ output = "DP-2", scale = 2 })
-check(#applied == 2 and applied[1].cm == nil and applied[2].cm == nil, "changes no rule off Apple Silicon")
-' || fail "monitors keep sRGB off Apple Silicon"
-pass "monitors keep sRGB off Apple Silicon"
+check(#applied == 2 and applied[1].cm == nil and applied[2].cm == nil, "changes no rule on other machines")
+' || fail "monitors keep sRGB on other machines"
+pass "monitors keep sRGB on other machines"
+
+# Exercise both login paths without changing the desktop running the test.
+zenbook_login() (
+  omarchy-hw-match() { [[ $1 == "$model" ]]; }
+  omarchy-hw-amd-gfx6-8() { return 1; }
+  omarchy-hibernation-encrypted() { return 1; }
+  omarchy-dock() { :; }
+  omarchy-system-tiny() { return 1; }
+  export PATH="$ROOT/bin:$PATH" OMARCHY_SYS_ROOT="$tmpdir/sys" OMARCHY_PROC_ROOT="$tmpdir/proc"
+  source "$ROOT/default/uwsm/default"
+  run_lua "apple = false $wide_gamut $1"
+)
+
+model=UX3607OA zenbook_login '
+oled = "Samsung Display Corp. ATNA60HR07-0"
+monitors = {}
+plug("eDP-1", "", { description = oled })
+plug("HDMI-A-1", "", { description = lg })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "HDMI-A-1", scale = 1 })
+check(rule_for("eDP-1", oled).cm == "edid" and rule_for("eDP-1", oled).supports_wide_color == -1,
+  "gives Zenbook A16 OLED EDID color without wide-gamut signalling")
+check(rule_for("HDMI-A-1", lg).cm == "srgb" and rule_for("HDMI-A-1", lg).supports_wide_color == 0,
+  "leaves external monitors on sRGB")
+check(rule_for("DP-1", xdr).cm ~= "edid", "does not apply Apple external display rules on Zenbook A16")
+hl.monitor({ output = "eDP-1", scale = 1.25, cm = "srgb" })
+check(rule_for("eDP-1", oled).cm == "srgb" and rule_for("eDP-1", oled).scale == 1.25,
+  "keeps an explicit cm choice for the Zenbook A16 panel")
+' || fail "Zenbook A16 OLED gets EDID color while external monitors keep sRGB"
+
+model=UX3607OA zenbook_login '
+oled = "Samsung Display Corp. ATNA60HR07-0"
+monitors = {}
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+plug("eDP-1", "", { description = oled })
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("eDP-1", oled).cm == "edid" and rule_for("eDP-1", oled).supports_wide_color == -1,
+  "gives Zenbook A16 OLED EDID color when connected at startup")
+' || fail "Zenbook A16 OLED gets EDID color at cold startup"
+
+pass "Zenbook A16 OLED gets EDID color while external monitors keep sRGB"
+
+require_platform_fixtures "the Zenbook A16 device-tree fallback"
+mkdir -p "$tmpdir/sys/firmware/devicetree/base"
+printf 'asus,zenbook-a16-ux3607oa\0qcom,glymur\0' >"$tmpdir/sys/firmware/devicetree/base/compatible"
+model="" zenbook_login '
+oled = "Samsung Display Corp. ATNA60HR07-0"
+monitors = {}
+plug("eDP-1", "", { description = oled })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+check(rule_for("eDP-1", oled).cm == "edid" and rule_for("eDP-1", oled).supports_wide_color == -1,
+  "matches Zenbook A16 via device-tree compatible string")
+' || fail "Zenbook A16 matches via device-tree compatible fallback"
+pass "Zenbook A16 matches via device-tree compatible fallback"

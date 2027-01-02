@@ -1,20 +1,22 @@
--- On Apple Silicon, Apple's wide-gamut displays show sRGB oversaturated: the
--- built-in panel, the Pro Display XDR, the Studio Display and the Studio XDR.
--- macOS matches colors to them itself, so the Mac's display controller sends
--- their native gamut unless told otherwise. Have Hyprland map sRGB into the
--- gamut their EDID reports, and on kernels whose display driver exposes
--- Colorspace keep it from signalling a wide gamut (supports_wide_color = -1):
--- Hyprland labels the edid preset BT.2020, but the picture is already in the
--- display's own gamut, and asking for BT.2020 can be rejected by a display or
--- the kernel, leaving the screen black. That also turns off Hyprland's HDR
--- detection on those displays, which Asahi can't drive yet. Other monitors get
--- sRGB, Hyprland's default: they map the signal themselves, and mapping it
--- twice washes the colors out. A desc: rule of the user's that matches an
--- Apple display and another monitor is one rule with one cm, so that monitor
--- gets EDID color too, until a rule for its port or a narrower description
--- says otherwise.
+-- On Apple Silicon and on wide-gamut laptop panels whose kernel display driver
+-- does not expose DRM Colorspace (such as the ASUS Zenbook A16 UX3607OA's
+-- Samsung ATNA60HR07-0 OLED on Qualcomm msm_dpu), sending raw sRGB values to
+-- the panel renders them oversaturated in its native gamut. On Apple Silicon
+-- this covers the built-in panel plus Apple's external wide-gamut displays
+-- (Pro Display XDR, Studio Display, Studio XDR); on Zenbook A16 it covers only
+-- the built-in eDP panel. Have Hyprland map sRGB into the gamut the EDID
+-- reports, and on kernels whose display driver exposes Colorspace keep it from
+-- signalling a wide gamut (supports_wide_color = -1): Hyprland labels the edid
+-- preset BT.2020, but the picture is already in the display's own gamut, and
+-- asking for BT.2020 can be rejected by a display or the kernel, leaving the
+-- screen black. That also turns off Hyprland's HDR detection on those displays,
+-- which those drivers can't drive yet. Other monitors get sRGB, Hyprland's
+-- default: they map the signal themselves, and mapping it twice washes the
+-- colors out. A desc: rule of the user's that matches a wide-gamut display and
+-- another monitor is one rule with one cm, so that monitor gets EDID color too,
+-- until a rule for its port or a narrower description says otherwise.
 --
--- A workaround for the Asahi display driver: remove it once that handles color.
+-- A workaround until the display drivers handle color: remove it once they do.
 --
 -- Every monitor rule goes through hl.monitor, from the config and from the
 -- bin/ commands' hyprctl eval alike, so wrap it. The rule for every monitor
@@ -28,16 +30,18 @@
 
 local paths = require("default.hypr.paths")
 
+local apple = o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple"))
+
 -- libdisplay-info names Apple's EDID vendor "Apple Computer Inc"; "Apple Inc"
 -- covers a display that reports the newer name.
-local apple_displays = {
+local apple_displays = apple and {
   "Apple Computer Inc ProDisplayXDR",
   "Apple Computer Inc Studio XDR",
   "Apple Computer Inc StudioDisplay",
   "Apple Inc ProDisplayXDR",
   "Apple Inc Studio XDR",
   "Apple Inc StudioDisplay",
-}
+} or {}
 
 local function starts_with(text, prefix)
   return text:sub(1, #prefix) == prefix
@@ -201,7 +205,7 @@ local function decided(output)
   return edid_default and "default" or cm
 end
 
-if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple")) then
+if apple or os.getenv("OMARCHY_WIDE_GAMUT_PANEL") == "1" then
   local monitor = hl.monitor
 
   local function apply(rule)
