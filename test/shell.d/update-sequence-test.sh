@@ -35,6 +35,7 @@ steps=(
   omarchy-migrate
   omarchy-restart-shell
   omarchy-hook
+  omarchy-invite-fingerprint
   omarchy-update-aur-pkgs
   omarchy-restart-browser
   omarchy-update-mise
@@ -112,6 +113,7 @@ expected_steps() {
     omarchy-shell \
     omarchy-update-restart \
     omarchy-hook \
+    omarchy-invite-fingerprint \
     omarchy-update-mise \
     omarchy-update-aur-pkgs:--pending \
     omarchy-update-aur-pkgs \

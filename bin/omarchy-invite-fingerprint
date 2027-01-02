@@ -1,0 +1,59 @@
+#!/bin/bash
+
+# omarchy:summary=Invite fingerprint setup once the notification server and network are ready
+# omarchy:args=[--post-update]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Called after an update (--post-update) or queued for next login when a
+# machine has not yet received the fingerprint invitation (for example, when a
+# kernel or platform update enables Touch ID only after reboot).
+if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] || omarchy-done check fingerprint-setup-invitation; then
+  exit 0
+fi
+
+if [[ ${1:-} == "--post-update" ]]; then
+  if [[ -f $OMARCHY_PATH/install/user/first-run/setup-fingerprint.hook ]]; then
+    bash "$OMARCHY_PATH/install/user/first-run/setup-fingerprint.hook" || true
+  fi
+  if [[ ! -f /etc/pam.d/omarchy-lock-fingerprint ]] && ! omarchy-done check fingerprint-setup-invitation; then
+    omarchy-provision-next-boot add omarchy-invite-fingerprint || true
+  fi
+  exit 0
+fi
+
+queue_entry="$HOME/.local/state/omarchy/next-boot/omarchy-invite-fingerprint"
+
+(
+  # Wait for the notification server first so platform services (such as
+  # Touch ID status) have also settled before checking hardware presence.
+  if ! omarchy-notification-wait >/dev/null 2>&1; then
+    omarchy-provision-next-boot add omarchy-invite-fingerprint >/dev/null 2>&1 || true
+    exit 0
+  fi
+
+  if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] || omarchy-done check fingerprint-setup-invitation || ! omarchy-hw-fingerprint; then
+    rm -f "$queue_entry"
+    exit 0
+  fi
+
+  nm-online -q -s -t 30 >/dev/null 2>&1 || true
+  if ! nm-online -q -x -t 30 >/dev/null 2>&1; then
+    # Keep the next-boot entry queued in case the session ends while still
+    # offline, and wait for a connection in this session just like wifi.sh.
+    omarchy-provision-next-boot add omarchy-invite-fingerprint >/dev/null 2>&1 || true
+    started=$SECONDS
+    until nm-online -q -t 86400 >/dev/null 2>&1; do
+      (( SECONDS - started < 5 )) && sleep 5
+      started=$SECONDS
+    done
+  fi
+
+  if bash "$OMARCHY_PATH/install/user/first-run/setup-fingerprint.hook" >/dev/null 2>&1 &&
+    { omarchy-done check fingerprint-setup-invitation || [[ -f /etc/pam.d/omarchy-lock-fingerprint ]]; }; then
+    rm -f "$queue_entry"
+  else
+    omarchy-provision-next-boot add omarchy-invite-fingerprint >/dev/null 2>&1 || true
+  fi
+) </dev/null >/dev/null 2>&1 &
