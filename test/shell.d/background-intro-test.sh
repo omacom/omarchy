@@ -235,6 +235,21 @@ PATH="$command_bin:$PATH" HOME="$intro_home" OMARCHY_PATH="$prepare_root" COMMAN
 grep -Fxq "owe: intro-prepare $prepare_backgrounds/intros/2-remembered.mp4" "$command_log" || fail "picker preparation follows the theme's remembered background"
 ! grep -q '^owe: intro ' "$command_log" || fail "preparation does not play an intro"
 [[ $(<"$marker") == "$marker_before" ]] || fail "preparation leaves login startup alone"
+custom="$intro_home/.config/omarchy/backgrounds/custom"
+mkdir -p "$custom/intros"
+touch "$custom/.DS_Store" "$custom/road.webp" "$custom/intros/road.mp4"
+: >"$command_log"
+PATH="$command_bin:$PATH" HOME="$intro_home" OMARCHY_PATH="$prepare_root" COMMAND_LOG="$command_log" "$ROOT/bin/omarchy-theme-bg-boot-intro" --prepare-theme custom
+grep -Fxq "owe: intro-prepare $custom/intros/road.mp4" "$command_log" || fail "picker preparation ignores non-media files" "$(cat "$command_log")"
+pass "picker preparation ignores non-media files among custom backgrounds"
+
+touch "$prepare_backgrounds/0-video.webm" "$prepare_backgrounds/intros/1-first.mp4"
+rm "$intro_home/.local/state/omarchy/theme-backgrounds/demo"
+: >"$command_log"
+PATH="$command_bin:$PATH" HOME="$intro_home" OMARCHY_PATH="$prepare_root" COMMAND_LOG="$command_log" "$ROOT/bin/omarchy-theme-bg-boot-intro" --prepare-theme demo
+! grep -q '^owe: intro-prepare ' "$command_log" || fail "a video comes before a later still" "$(cat "$command_log")"
+pass "picker preparation skips a later still when the first background is a video"
+
 touch "$toggle"
 : >"$command_log"
 PATH="$command_bin:$PATH" HOME="$intro_home" OMARCHY_PATH="$prepare_root" COMMAND_LOG="$command_log" "$ROOT/bin/omarchy-theme-bg-boot-intro" --prepare-theme demo

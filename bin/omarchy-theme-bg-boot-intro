@@ -43,6 +43,9 @@ prepare_theme_intro() {
   # A dev-linked $OMARCHY_PATH has no stills; omarchy-themes-backgrounds installs them here.
   local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}
   local -a names=()
+  # Follow listBackgrounds in omarchy-theme. A video can come first even
+  # though only a still has an intro to prepare.
+  local media='.*\.(jpe?g|png|gif|bmp|webp|mp4|m4v|mov|webm|mkv|avi)'
   [[ -n $theme && $theme != .* && $theme != */* ]] || return 0
   [[ ! -f $toggle ]] && ! animations_off || return 0
   owe warm >/dev/null 2>&1 || return 0
@@ -54,14 +57,15 @@ prepare_theme_intro() {
     background="$remembered"
   else
     mapfile -d '' -t names < <(
-      find -L "$HOME/.config/omarchy/backgrounds/$theme" -maxdepth 1 -type f -print0 2>/dev/null | sort -z
+      LC_ALL=C find -L "$HOME/.config/omarchy/backgrounds/$theme" -maxdepth 1 -type f \
+        -regextype posix-extended -iregex "$media" -print0 2>/dev/null | LC_ALL=C sort -z
     )
     if (( ${#names[@]} > 0 )); then
       background=${names[0]}
     else
       mapfile -d '' -t names < <(
-        find -L "$OMARCHY_PATH/themes/$theme/backgrounds" "$packaged_themes/$theme/backgrounds" "$HOME/.config/omarchy/themes/$theme/backgrounds" -maxdepth 1 -type f \
-          \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.bmp' -o -iname '*.webp' \) -printf '%f\0' 2>/dev/null | sort -zu
+        LC_ALL=C find -L "$OMARCHY_PATH/themes/$theme/backgrounds" "$packaged_themes/$theme/backgrounds" "$HOME/.config/omarchy/themes/$theme/backgrounds" -maxdepth 1 -type f \
+          -regextype posix-extended -iregex "$media" -printf '%f\0' 2>/dev/null | LC_ALL=C sort -zu
       )
       (( ${#names[@]} > 0 )) || return 0
       name=${names[0]}
