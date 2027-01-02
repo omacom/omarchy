@@ -7,6 +7,14 @@
 
 set -euo pipefail
 
+# The environment bootstrap owns OMARCHY_PATH; bin/ must not default it. Every
+# caller (refresh, channel-set, provision-owner, post-install) reaches this
+# command through $OMARCHY_PATH, so a missing value means a broken environment.
+if [[ -z ${OMARCHY_PATH:-} ]]; then
+  echo "OMARCHY_PATH is not set. Run this from an Omarchy session or pass the environment through." >&2
+  exit 1
+fi
+
 usage() {
   echo "Usage: omarchy-apply-pacman <stable|rc|edge> [target-root]" >&2
   echo "       omarchy-apply-pacman --render <stable|rc|edge> <output-dir> [target-root]" >&2

@@ -102,6 +102,22 @@ if "$ROOT/bin/omarchy-apply-pacman" --render dev "$scratch/rendered" "$TARGET_RO
 fi
 pass "render rejects channels without pacman templates"
 
+# A missing bootstrap path must fail clearly instead of silently switching to
+# the installed tree, so an unset OMARCHY_PATH never renders from the wrong
+# checkout. Keep sudo off PATH in case refresh falls back to the installed tree.
+if env -u OMARCHY_PATH PATH="$scratch/bin" "$ROOT/bin/omarchy-refresh-pacman" > "$scratch/error" 2>&1; then
+  fail "refresh-pacman runs without OMARCHY_PATH"
+fi
+rg -q 'OMARCHY_PATH is not set' "$scratch/error" || fail "refresh explains the missing OMARCHY_PATH" "$(<"$scratch/error")"
+
+mkdir -p "$scratch/unset-render"
+if env -u OMARCHY_PATH "$ROOT/bin/omarchy-apply-pacman" --render stable "$scratch/unset-render" > "$scratch/error" 2>&1; then
+  fail "apply-pacman renders without OMARCHY_PATH"
+fi
+rg -q 'OMARCHY_PATH is not set' "$scratch/error" || fail "apply explains the missing OMARCHY_PATH" "$(<"$scratch/error")"
+[[ ! -e $scratch/unset-render/pacman.conf ]] || fail "apply wrote files without OMARCHY_PATH"
+pass "refresh and apply fail clearly when the bootstrap path is missing"
+
 # ARM platforms take China's ARM mirrors from the profile directory named like
 # their template directory; Snapdragon shares plain aarch64's.
 for platform in aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do

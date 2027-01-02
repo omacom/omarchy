@@ -5,6 +5,13 @@
 
 set -e
 
+# The environment bootstrap owns OMARCHY_PATH; bin/ must not default it. This
+# command runs in the user session, where the bootstrap has already exported it.
+if [[ -z ${OMARCHY_PATH:-} ]]; then
+  echo "OMARCHY_PATH is not set. Run omarchy refresh pacman from an Omarchy session." >&2
+  exit 1
+fi
+
 if (( $# > 1 )); then
   echo "Usage: omarchy refresh pacman [stable|rc|edge]" >&2
   exit 2
