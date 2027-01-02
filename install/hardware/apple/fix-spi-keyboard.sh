@@ -14,4 +14,9 @@ if [[ $product_name =~ MacBook[89],1|MacBook1[02],1|MacBookPro13,[123]|MacBookPr
     echo "MODULES+=(applespi intel_lpss_pci spi_pxa2xx_platform)" | \
       sudo tee /etc/mkinitcpio.conf.d/macbook_spi_modules.conf >/dev/null
   fi
+
+  if [[ $product_name == "MacBookPro13,3" ]]; then
+    source "$OMARCHY_PATH/install/helpers/apple-spi-keyboard.sh"
+    install_apple_spi_keyboard_quirk /etc/libinput
+  fi
 fi
