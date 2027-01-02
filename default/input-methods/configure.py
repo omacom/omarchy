@@ -167,13 +167,22 @@ def transaction(config_home):
     raise
 
 
+def xkb_list(value):
+  # Empty variants keep the following entries paired with their layouts.
+  return [item.strip() for item in value.split(",")]
+
+
 def selection():
   vconsole = values(read(Path(os.environ.get("OMARCHY_VCONSOLE", "/etc/vconsole.conf"))))
   preference = values(read(Path(os.environ.get("OMARCHY_INPUT_SELECTION", "/etc/omarchy/input-method"))))
-  layout = vconsole.get("XKBLAYOUT", "us").split(",")[0] or "us"
-  variant = vconsole.get("XKBVARIANT", "").split(",")[0]
-  if preference.get("XKB_LAYOUT") in ("kr", "kr:kr104", "la") and vconsole.get("XKBLAYOUT", "us") == "us" and not variant:
+  layouts = vconsole.get("XKBLAYOUT", "us")
+  variants = vconsole.get("XKBVARIANT", "")
+  # Match keyboard.installed() before trimming the desktop layout.
+  if preference.get("XKB_LAYOUT") in ("kr", "kr:kr104", "la") and layouts == "us" and not variants:
     layout, _, variant = preference["XKB_LAYOUT"].partition(":")
+  else:
+    layout = xkb_list(layouts)[0] or "us"
+    variant = xkb_list(variants)[0]
   method = preference.get("INPUT_METHOD", "mozc" if layout == "jp" else "none")
   if method not in PRESETS:
     raise ValueError(f"Unknown installed input method: {method}")

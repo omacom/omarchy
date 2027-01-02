@@ -19,8 +19,13 @@ local function is_non_latin(layout, variant)
   return non_latin_layouts:find(" " .. (layout or "") .. " ", 1, true) ~= nil
 end
 
-local kb_layout = vconsole.XKBLAYOUT or "us"
-local kb_variant = vconsole.XKBVARIANT or ""
+-- Normalize the lists here so loading the bindings never starts an extra AltGr probe.
+local function trim_list(value)
+  return value:match("^%s*(.-)%s*$"):gsub("%s*,%s*", ",")
+end
+
+local kb_layout = trim_list(vconsole.XKBLAYOUT or "us")
+local kb_variant = trim_list(vconsole.XKBVARIANT or "")
 -- Caps Lock is Caps Lock, and Shift + Caps Lock is the compose key. Stock XKB
 -- has no such option, so Omarchy defines it in /etc/xkb.
 local kb_options = "omarchy:shift_caps_compose"

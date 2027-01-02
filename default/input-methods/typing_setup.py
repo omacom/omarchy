@@ -51,10 +51,10 @@ done <<<"$OMARCHY_KEYBOARD_LAYOUTS"''', "bash", str(setup.ROOT / "install/provis
 
 
 def keyboard_selection():
-  layouts = json.loads(setup.run(["hyprctl", "-j", "getoption", "input:kb_layout"]))["str"].split(",")
-  variants = json.loads(setup.run(["hyprctl", "-j", "getoption", "input:kb_variant"]))["str"].split(",")
+  layouts = setup.xkb_list(json.loads(setup.run(["hyprctl", "-j", "getoption", "input:kb_layout"]))["str"])
+  variants = setup.xkb_list(json.loads(setup.run(["hyprctl", "-j", "getoption", "input:kb_variant"]))["str"])
   return [layout + (":" + variants[index] if index < len(variants) and variants[index] else "")
-          for index, layout in enumerate(layouts)]
+          for index, layout in enumerate(layouts) if layout]
 
 
 def picker_rows(catalog, selected):

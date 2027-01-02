@@ -32,6 +32,8 @@ io.open = function(path, mode)
     return file
   end
 
+  if os.getenv("CHECK_ALTGR") and path:match("/fcitx5/profile$") then return nil end
+
   if path ~= "/etc/vconsole.conf" then
     return real_open(path, mode)
   end
@@ -59,6 +61,10 @@ hl = {
 
 o = { window = function() end }
 
+if os.getenv("CHECK_ALTGR") then
+  io.popen = function() error("spaced layouts started a blocking AltGr probe") end
+  require("default.hypr.keyboard").altgr()
+end
 require(os.getenv("OMARCHY_MODULE"))
 LUA
 }
@@ -112,6 +118,8 @@ assert_greeter_input() {
 base_options="omarchy:shift_caps_compose"
 toggle_options="$base_options,grp:alts_toggle"
 
+CHECK_ALTGR=1 TEST_KEYBOARD_SELECTION=$'XKBLAYOUT="us, de"\n' assert_input "spaced layouts reach Hyprland trimmed without a new AltGr probe" "[us,de] [] [$base_options]"
+
 assert_input "missing vconsole.conf falls back to us" "[us] [] [$base_options]"
 
 assert_input "us layout passes through" "[us] [intl] [$base_options]" 'XKBLAYOUT=us
@@ -135,6 +143,10 @@ assert_input "a trailing us is not duplicated, so the toggle has one stop per la
 assert_input "moving us keeps every layout paired with its variant" "[us,ru] [intl,phonetic] [$toggle_options]" 'XKBLAYOUT=ru,us
 XKBVARIANT=phonetic,intl
 '
+assert_input "spaces around comma-separated layouts and variants are trimmed" "[us,ru] [intl,phonetic] [$toggle_options]" 'XKBLAYOUT="ru , us"
+XKBVARIANT="phonetic , intl"
+'
+
 assert_input "a third layout keeps its place and variant" "[us,ua,de] [,,nodeadkeys] [$toggle_options]" 'XKBLAYOUT=ua,us,de
 XKBVARIANT=,,nodeadkeys
 '
@@ -185,6 +197,7 @@ TEST_INPUT_PREFERENCE=$'INPUT_METHOD=hangul\nXKB_LAYOUT=kr\n' assert_input "a la
 TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,fr\nXKBVARIANT=intl,\n' assert_input "menu selections replace installer desktop defaults" "[us,fr] [intl,] [$base_options]" $'XKBLAYOUT=jp\n'
 
 TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,ru\nXKBVARIANT=,phonetic\n' assert_input "saved non-Latin selections retain the layout shortcut" "[us,ru] [,phonetic] [$toggle_options]" $'XKBLAYOUT=us\n'
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT="us, ru"\nXKBVARIANT=", phonetic"\n' assert_input "spaced saved non-Latin layout still enables layout toggle" "[us,ru] [,phonetic] [$toggle_options]" $'XKBLAYOUT=us\n'
 assert_input "Serbian Latin stays native on the desktop without a forced US prefix" "[rs] [latin] [$base_options]" $'XKBLAYOUT=rs\nXKBVARIANT=latin\n'
 assert_input "Serbian Latin Unicode still gets US first because Q/W/X are replaced" "[us,rs] [,latinunicode] [$toggle_options]" $'XKBLAYOUT=rs\nXKBVARIANT=latinunicode\n'
 assert_input "existing US + Serbian Latin keeps the desktop toggle shortcut" "[us,rs] [,latin] [$toggle_options]" $'XKBLAYOUT=us,rs\nXKBVARIANT=,latin\n'

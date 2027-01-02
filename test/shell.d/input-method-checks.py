@@ -82,10 +82,19 @@ class InputMethodTest(unittest.TestCase):
     data = setup.sections((self.config / "fcitx5/profile").read_text())
     self.assertEqual(data["Groups/0/Items/1"], {"Name": "hangul", "Layout": "us"})
 
+  def test_padded_us_matches_hyprland_with_a_korean_preference(self):
+    self.preference.write_text("INPUT_METHOD=hangul\nXKB_LAYOUT=kr:kr104\n")
+    self.vconsole.write_text('XKBLAYOUT=" us "\n')
+    self.assertEqual(setup.selection(), ("hangul", "us"))
+
   def test_vconsole_variants_quotes_and_japanese_without_preference(self):
     self.preference.unlink()
     self.vconsole.write_text('XKBLAYOUT="jp" # JIS\n')
     self.assertEqual(setup.selection(), ("mozc", "jp"))
+    self.vconsole.write_text('XKBLAYOUT="jp , us"\n')
+    self.assertEqual(setup.selection(), ("mozc", "jp"))
+    self.vconsole.write_text('XKBLAYOUT="de , us"\nXKBVARIANT="nodeadkeys , intl"\n')
+    self.assertEqual(setup.selection(), ("none", "de-nodeadkeys"))
     self.vconsole.write_text("XKBLAYOUT='de'\nXKBVARIANT=nodeadkeys\n")
     self.seed()
     self.assertIn("Default Layout=de-nodeadkeys", (self.config / "fcitx5/profile").read_text())

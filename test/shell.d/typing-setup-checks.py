@@ -198,6 +198,14 @@ class TypingSetupTest(unittest.TestCase):
       self.assertEqual(setter.call_args.args, after)
       self.assertEqual((Path(temporary) / "omarchy/keyboard-layouts").read_text(), "XKBLAYOUT=fr,us\nXKBVARIANT=,intl\n")
 
+  def test_keyboard_selection_trims_whitespace_and_skips_empty(self):
+    replies = [json.dumps({"str": "us, de"}), json.dumps({"str": ", nodeadkeys"})]
+    with patch.object(typing.setup, "run", side_effect=replies):
+      self.assertEqual(typing.keyboard_selection(), ["us", "de:nodeadkeys"])
+    empty_replies = [json.dumps({"str": ""}), json.dumps({"str": ""})]
+    with patch.object(typing.setup, "run", side_effect=empty_replies):
+      self.assertEqual(typing.keyboard_selection(), [])
+
 
 if __name__ == "__main__":
   unittest.main()
