@@ -20,6 +20,53 @@ test_home="$TMPDIR/home"
 flag="$test_home/.local/state/omarchy/toggles/example"
 bar_flag="$test_home/.local/state/omarchy/toggles/bar-off"
 
+# Check the wrapper's status and refresh ordering without a desktop session.
+bar_stubs="$TMPDIR/bar-stubs"
+mkdir -p "$bar_stubs"
+cat >"$bar_stubs/omarchy-shell" <<'SH'
+#!/bin/bash
+echo "$*" >>"${BAR_REFRESH_LOG:?}"
+exit 9
+SH
+chmod +x "$bar_stubs/omarchy-shell"
+
+assert_rejected() {
+  local usage=$1 status=0
+  shift
+  HOME="$test_home" PATH="$bar_stubs:$PATH" BAR_REFRESH_LOG="$TMPDIR/refresh" \
+    "$@" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 1 )) && [[ ! -s $TMPDIR/out && $(<"$TMPDIR/err") == "Usage: $usage" ]] ||
+    fail "$* reports a usage error"
+  [[ ! -e $TMPDIR/refresh ]] || fail "$* refreshed the bar"
+}
+
+bar_usage="omarchy-toggle-bar [toggle|on|off]"
+assert_rejected "$bar_usage" omarchy-toggle-bar on extra
+assert_rejected "$bar_usage" omarchy-toggle-bar bogus
+[[ ! -e $bar_flag ]] || fail "invalid arguments hid the bar"
+HOME="$test_home" omarchy-toggle bar-off on
+assert_rejected "$bar_usage" omarchy-toggle-bar off extra
+assert_rejected "$bar_usage" omarchy-toggle-bar toggle extra
+assert_rejected "omarchy-toggle <flag-name> [toggle|on|off]" omarchy-toggle bar-off off extra
+[[ -f $bar_flag ]] || fail "extra arguments showed the bar"
+HOME="$test_home" omarchy-toggle bar-off off
+pass "bar and generic toggles reject invalid arguments without changing state"
+
+cat >"$bar_stubs/omarchy-toggle" <<'SH'
+#!/bin/bash
+[[ $* == "bar-off toggle" ]] || exit 99
+exit "${BAR_UPDATE_STATUS:?}"
+SH
+chmod +x "$bar_stubs/omarchy-toggle"
+status=0
+PATH="$bar_stubs:$PATH" BAR_UPDATE_STATUS=7 BAR_REFRESH_LOG="$TMPDIR/refresh" \
+  "$ROOT/bin/omarchy-toggle-bar" || status=$?
+(( status == 7 )) && [[ ! -e $TMPDIR/refresh ]] || fail "bar reports an update failure without refreshing"
+PATH="$bar_stubs:$PATH" BAR_UPDATE_STATUS=0 BAR_REFRESH_LOG="$TMPDIR/refresh" \
+  "$ROOT/bin/omarchy-toggle-bar" || fail "failed refresh does not fail a successful update"
+[[ $(<"$TMPDIR/refresh") == "-q omarchy.bar syncHidden" ]] || fail "a successful bar update requests exactly one refresh"
+pass "bar preserves update failures and treats refresh as best effort"
+
 HOME="$test_home" omarchy-toggle example on
 [[ -f $flag ]] || fail "generic toggle enables explicit on state"
 pass "generic toggle enables explicit on state"
