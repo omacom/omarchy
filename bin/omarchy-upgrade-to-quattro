@@ -171,6 +171,14 @@ if ! getent passwd "$target_user" >/dev/null; then
   fail "User '$target_user' does not exist."
 fi
 
+# run_as_user can only switch to another account when running as root; a
+# non-root invocation always acts as the invoking user. Accepting a different
+# --user here would refresh the invoking user's files while writing to the
+# target's home, so reject the mismatched invocation up front.
+if (( EUID != 0 )) && [[ $target_user != "$(id -un)" ]]; then
+  fail "Cannot upgrade user '$target_user' while running as '$(id -un)'. Re-run with sudo, or as '$target_user' without --user."
+fi
+
 target_home=$(getent passwd "$target_user" | cut -d: -f6)
 [[ -n $target_home && -d $target_home ]] || fail "Home directory for '$target_user' was not found."
 target_uid=$(id -u "$target_user")
