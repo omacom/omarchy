@@ -13,12 +13,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { OMARCHY_PATH, OMARCHY_BIN, HOME } from './agents.mjs';
 import {
-  startStudio, activeTurns, broadcastList, isKnownItem,
+  startStudio, activeTurns, broadcast, broadcastList, isKnownItem,
   isContainedDir, readFilePrefix, readJsonBody, sendJson, verifyShellSecurity,
 } from './server.mjs';
 
 const THEMES_DIR = path.join(HOME, '.config', 'omarchy', 'themes');
 const CURRENT_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'current');
+const TOGGLES_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'toggles');
 // Light or dark, as omarchy theme mode remembers it.
 const MODE_FILE = path.join(HOME, '.local', 'state', 'omarchy', 'theme-mode');
 const CACHE_DIR = path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'omarchy', 'theme-studio');
@@ -35,7 +36,7 @@ const COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 // The commands run here find each other on the PATH.
 process.env.PATH = `${OMARCHY_BIN}${path.delimiter}${process.env.PATH}`;
-for (const dir of [CANDIDATES_DIR, THUMBS_DIR]) fs.mkdirSync(dir, { recursive: true });
+for (const dir of [CANDIDATES_DIR, THUMBS_DIR, TOGGLES_DIR]) fs.mkdirSync(dir, { recursive: true });
 const undoStacks = new Map();     // slug -> [snapshot dir]
 
 // A theme.toml holds everything, and takes the place of a colors.toml.
@@ -164,6 +165,27 @@ const newest = dir => Math.max(fs.statSync(dir).mtimeMs, ...visible(dir).map(nam
   return st.isDirectory() ? newest(path.join(dir, name)) : st.mtimeMs;
 }));
 
+// The first picture is the still. As in splashPictureEncode, a gap ends
+// the sequence. Keep the revisions so a redraw under the same name shows up.
+function splashFrames(dir, kind) {
+  const frames = [];
+  for (let i = 1; i <= 16; i++) {
+    const name = `${kind}${i === 1 ? '' : '-' + i}.png`;
+    const st = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
+    if (!st?.isFile() || !st.size || st.size > 8 * 1024 * 1024) break;
+    frames.push({ name, v: st.ctimeMs });
+  }
+  return frames;
+}
+
+function splashPictures(dir) {
+  const splash = isContainedDir(dir, 'splash');
+  if (!splash) return;
+  try {
+    return { unlock: splashFrames(splash, 'unlock'), shutdown: splashFrames(splash, 'shutdown') };
+  } catch {}
+}
+
 // The mode the desktop shows this theme in, as it is now, edits included.
 function appliedMode(slug) {
   try {
@@ -190,6 +212,7 @@ function listThemes() {
       const candidates = listImages(wallpaperDir(slug, false));
       return {
         name: slug,
+        splash: splashPictures(path.dirname(file)),
         title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
         full: path.basename(file) === 'theme.toml',
         cursors: Boolean(isContainedDir(path.join(THEMES_DIR, slug), 'cursors')),
@@ -505,6 +528,44 @@ function still(file, v, size) {
   });
 }
 
+async function sendSplash(req, res, url) {
+  const err = verifyShellSecurity(req, { requireToken: false });
+  if (err) return sendJson(res, 403, { error: err });
+  const slug = url.searchParams.get('theme');
+  const dir = isKnownItem(slug) && isContainedDir(THEMES_DIR, slug);
+  const pictures = dir && splashPictures(dir);
+  const frame = pictures && [...pictures.unlock, ...pictures.shutdown].find(({ name }) => name === url.searchParams.get('name'));
+  const missing = () => sendJson(res, 404, { error: 'No such splash picture' });
+  if (!frame || String(frame.v) !== url.searchParams.get('v')) return missing();
+
+  let fd;
+  try {
+    fd = fs.openSync(path.join(dir, 'splash', frame.name), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    if (fs.readlinkSync(`/proc/self/fd/${fd}`) !== path.join(fs.realpathSync(THEMES_DIR), slug, 'splash', frame.name)) return missing();
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > 8 * 1024 * 1024 || st.ctimeMs !== frame.v) return missing();
+    let data = Buffer.alloc(st.size);
+    if (fs.readSync(fd, data) !== data.length || data.length < 24 || data.readUInt32BE() !== 0x89504e47 ||
+        data.readUInt32BE(12) !== 0x49484452 || data.readUInt32BE(16) * data.readUInt32BE(20) > 8 * 1024 * 1024) return missing();
+    // Omarchy reads one still per file. Do not let an animated PNG play
+    // independently of the sequence or the reduced-motion preference.
+    if (data.includes('acTL')) {
+      data = await new Promise(resolve => {
+        const child = execFile('magick', ['png:-[0]', '-strip', 'png:-'], { encoding: 'buffer', timeout: 1500, maxBuffer: 8 * 1024 * 1024 },
+          (err, png) => resolve(err ? null : png));
+        child.stdin.on('error', () => {}).end(data);
+      });
+      if (!data) return missing();
+    }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+    res.end(data);
+  } catch {
+    missing();
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 async function sendWallpaper(req, res, url) {
   const err = verifyShellSecurity(req, { requireToken: false });
   if (err) return sendJson(res, 403, { error: err });
@@ -526,6 +587,12 @@ async function sendWallpaper(req, res, url) {
 async function themeRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
   const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
+  if (req.method === 'GET' && url.pathname === '/splash-preview') return sendSplash(req, res, url);
+  if (req.method === 'GET' && url.pathname === '/api/animations') {
+    const enabled = await new Promise(resolve => execFile(path.join(OMARCHY_BIN, 'omarchy-hyprland-animations-off'), { timeout: 1000 },
+      err => resolve(err?.code === 1)));
+    return sendJson(res, 200, { enabled });
+  }
   if (req.method !== 'POST' || !action) return;
 
   const body = await readJsonBody(req).catch(() => ({}));
@@ -580,6 +647,15 @@ const candidatesWatcher = fs.watch(CANDIDATES_DIR, { recursive: true, persistent
   candidatesTimer = setTimeout(broadcastList, 300);
 });
 candidatesWatcher.on('error', () => {});
+
+// The toggle can change both flags together, or create hypr on its first use.
+let animationTimer;
+const animationWatcher = fs.watch(TOGGLES_DIR, { recursive: true, persistent: false }, (_, name) => {
+  if (!['hypr', 'hypr/no-animations.lua', 'animations-without-gpu'].includes(name)) return;
+  clearTimeout(animationTimer);
+  animationTimer = setTimeout(() => broadcast({ type: 'animations' }), 50);
+});
+animationWatcher.on('error', () => {});
 
 await startStudio({
   kind: 'theme',
