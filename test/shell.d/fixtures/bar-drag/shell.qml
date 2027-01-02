@@ -3,11 +3,12 @@ import QtTest
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Ui
 
 // Drags widgets along the real bar through its own pointer handlers, and
 // checks where they land and that each arrives as the very instance that was
 // dragged: two entries alike in every way stay apart, and nothing is built
-// again.
+// again. A popout hung from a dragged widget opens where the widget landed.
 ShellRoot {
   id: root
 
@@ -22,6 +23,9 @@ ShellRoot {
   property var firstTwin: null
   property var secondTwin: null
   property var shown: null
+  // The widget a popout hangs from, and that popout.
+  property var hung: null
+  property var popout: null
   // The slot the pointer is holding.
   property var held: null
   property string counts: ""
@@ -125,6 +129,16 @@ ShellRoot {
         implicitWidth: childrenRect.width
         implicitHeight: childrenRect.height
       }
+    }
+  }
+
+  // A widget's popout, as its panel builds one: hung from the widget, on its bar.
+  Component {
+    id: hungPopout
+
+    KeyboardPanel {
+      contentWidth: 120
+      contentHeight: 60
     }
   }
 
@@ -243,6 +257,24 @@ ShellRoot {
       [function() {
         root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.twin", "test.twin", "test.c", "test.b"]), "a widget dropped beside one that showed itself mid-drag lands there: " + JSON.stringify(root.ids("right")))
         root.check(root.countsNow() === root.counts, "the drag builds nothing again: " + root.countsNow())
+
+        // A popout follows its widget to where a drag sets it down. The
+        // center section is where it hangs under the widget itself.
+        var b = root.slotOf("test.b", "right")
+        root.hung = b.activeItem
+        root.popout = hungPopout.createObject(root, { anchorItem: root.hung, owner: root.hung, bar: root.bar })
+        root.lift(b)
+      }, 180],
+      [function() { root.pointAt(root.slotOf("test.clock", "center"), 0.2) }, 180],
+      [function() { root.letGo(root.slotOf("test.clock", "center"), 0.2) }, 400],
+      [function() {
+        root.check(root.slotOf("test.b", "center") && root.slotOf("test.b", "center").activeItem === root.hung, "the widget lands in the center section: " + JSON.stringify(root.ids("center")))
+        root.popout.open = true
+      }, 250],
+      [function() {
+        var under = Math.round(root.along(root.hung) + root.hung.width / 2 - root.popout.contentWidth / 2)
+        root.check(Math.abs(root.popout.cardTarget.x - under) <= 1, "a popout opens under its widget where a drag set it down: at " + root.popout.cardTarget.x + ", with the widget over " + under)
+        root.popout.open = false
 
         // The tray section's widgets grow from the edge the tray anchors the
         // section by, wherever the tray goes.
