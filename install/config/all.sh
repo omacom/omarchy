@@ -13,6 +13,7 @@ run_logged "$OMARCHY_INSTALL/config/lockscreen-pam.sh"
 run_logged "$OMARCHY_INSTALL/config/ssh-command-path.sh"
 run_logged "$OMARCHY_INSTALL/config/ssh-keepalive.sh"
 run_logged "$OMARCHY_INSTALL/config/docker.sh"
+run_logged "$OMARCHY_INSTALL/config/binfmt.sh"
 if (( ! omarchy_cloud_image )); then
   run_logged "$OMARCHY_INSTALL/config/ntsync.sh"
 fi
