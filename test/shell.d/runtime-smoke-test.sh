@@ -359,6 +359,12 @@ mkdir -p "$state_dir/current/theme"
 : >"$state_dir/current/theme/b.png"
 ln -s "$state_dir/current/theme/a.png" "$state_dir/current/background"
 
+picker_background="$state_dir/current/theme/backgrounds/smoke-wallpaper.png"
+picker_theme="$SCRATCH_HOME/.config/omarchy/themes/smoke-theme/preview.png"
+mkdir -p "$(dirname "$picker_background")" "$(dirname "$picker_theme")"
+cp "$ROOT/themes/nord/preview.png" "$picker_background"
+cp "$ROOT/themes/gruvbox/preview.png" "$picker_theme"
+
 start_scratch_shell
 wait_scratch_shell
 
@@ -531,6 +537,34 @@ for _ in {1..80}; do
 done
 [[ $plain_marker_set == "ok" ]] || fail_with_log "plain fixture service IPC responds"
 [[ $(scratch_ipc image-selector ping) == "ok" ]] || fail_with_log "image selector IPC responds"
+check_desktop_picker() {
+  local button="$1" expected_path="$2"
+
+  [[ $(scratch_ipc background desktopDoubleClick "$button") == "ok" ]] ||
+    fail_with_log "background desktopDoubleClick IPC returns ok for $button"
+  for _ in {1..80}; do
+    if [[ $(scratch_ipc shell call omarchy.image-picker currentPath "") == "$expected_path" &&
+          $(scratch_layer_state omarchy-image-selector) == "mapped" ]]; then
+      break
+    fi
+    sleep 0.1
+  done
+  [[ $(scratch_ipc shell call omarchy.image-picker currentPath "") == "$expected_path" &&
+      $(scratch_layer_state omarchy-image-selector) == "mapped" ]] ||
+    fail_with_log "background desktopDoubleClick $button opens the picker at $expected_path"
+
+  [[ $(scratch_ipc background desktopDoubleClick middle) == "ok" ]] ||
+    fail_with_log "background desktopDoubleClick IPC returns ok for middle"
+  [[ $(scratch_ipc shell call omarchy.image-picker currentPath "") == "$expected_path" &&
+      $(scratch_layer_state omarchy-image-selector) == "mapped" ]] ||
+    fail_with_log "an unsupported desktop double-click leaves the $button picker at its selection"
+  scratch_ipc shell hide omarchy.image-picker
+  wait_scratch_layer omarchy-image-selector absent || fail_with_log "the desktop picker closes"
+}
+
+check_desktop_picker left "$picker_background"
+check_desktop_picker right "$SCRATCH_HOME/.cache/omarchy/theme-selector/previews/smoke-theme.png"
+pass "desktop double-click IPC opens the requested picker and ignores unsupported buttons"
 [[ $(scratch_ipc osd ping) == "ok" ]] || fail_with_log "OSD IPC responds"
 [[ $(scratch_ipc osd show '{"message":"Runtime smoke","duration":0}') == "ok" ]] || fail_with_log "OSD IPC opens"
 [[ $(scratch_ipc osd close) == "ok" ]] || fail_with_log "OSD IPC closes"
