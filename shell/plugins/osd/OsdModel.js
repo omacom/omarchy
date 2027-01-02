@@ -18,6 +18,8 @@ function iconFor(name, percent, port) {
   if (n === "camera-off" || n === "camera-muted" || n === "camera-disabled") return "󰗟"
   if (n === "camera" || n === "webcam") return "󰄀"
   if (n === "keyboard") return "󰌌"
+  if (n === "capslock" || n === "capslock-on" || n === "caps-lock" || n === "caps-lock-on") return "󰌎"
+  if (n === "capslock-off" || n === "caps-lock-off") return "󰌌"
   if (n === "brightness" || n === "display") return "󰍹"
   if (n === "touchpad") return "󰟸"
   if (n === "touch" || n === "touchscreen") return "󰝁"

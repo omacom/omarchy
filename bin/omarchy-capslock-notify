@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# omarchy:summary=Refresh the Caps Lock bar indicator and show an OSD toast on state change
+# omarchy:hidden=true
+
+set -euo pipefail
+
+state_file="${OMARCHY_CAPSLOCK_STATE_FILE:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-capslock-state}"
+state_dir=$(dirname "$state_file")
+mkdir -p "$state_dir"
+
+# Serialize rapid toggles before querying Hyprland so an older event cannot
+# overwrite a newer state or emit a stale OSD toast.
+exec 9>"${state_file}.lock"
+flock 9
+
+# Read Caps Lock across real typed keyboards rather than relying on Hyprland's
+# `main` flag, which virtual keyboards such as fcitx5 can temporarily claim.
+devices_json=$(hyprctl -j devices 2>/dev/null || true)
+[[ -n $devices_json ]] || exit 0
+
+state=$(jq -r '
+  if (.keyboards | type) != "array" then
+    ""
+  elif any(
+    .keyboards[];
+    ((.name // "") | test("^(hl-virtual-keyboard|power-button|sleep-button|lid-switch|video-bus)|(-wmi-hotkeys|-wireless-radio-control)(-[0-9]+)?$") | not)
+    and (.capsLock == true)
+  ) then
+    "1"
+  else
+    "0"
+  end
+' <<<"$devices_json" 2>/dev/null || true)
+
+[[ $state == "0" || $state == "1" ]] || exit 0
+
+# Always sync the bar indicator so it stays accurate with zero polling.
+omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true
+
+# Shift + Caps_Lock triggers XCompose without toggling Caps Lock. Only show the
+# OSD when the lock state actually changed from the last observed value.
+prev="0"
+if [[ -r $state_file ]]; then
+  prev=$(<"$state_file")
+fi
+
+if [[ $state == "$prev" ]]; then
+  exit 0
+fi
+
+tmp_file=$(mktemp "$state_dir/.omarchy-capslock-state.XXXXXX")
+printf '%s\n' "$state" >"$tmp_file"
+mv -f "$tmp_file" "$state_file"
+
+if [[ $state == "1" ]]; then
+  omarchy-osd -i capslock -m "$(omarchy-i18n input.capsLockOn)"
+else
+  omarchy-osd -i capslock-off -m "$(omarchy-i18n input.capsLockOff)"
+fi

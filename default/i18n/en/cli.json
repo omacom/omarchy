@@ -221,6 +221,8 @@
   "icons.repoPlaceholder": "Git repo URL (https or git@host:org/repo.git)",
   "icons.themed": "This theme has its own icons",
   "icons.themedBody": "Your pick will show with other themes",
+  "input.capsLockOff": "Caps Lock off",
+  "input.capsLockOn": "Caps Lock on",
   "input.inputMethodsFailed": "Input methods could not be updated",
   "input.keyboardLayoutsFailed": "Keyboard layouts could not be updated",
   "input.keyboardLayoutRequired": "Select at least one keyboard layout",
