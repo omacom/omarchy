@@ -747,10 +747,27 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
+// The first drawn slot in a section, in layout order, so the bar's leading
+// edge margin can forward blind corner clicks to it. An optional `accept`
+// predicate lets callers skip drawn but non-clickable slots (such as spacers).
+function firstDrawnSlotInSection(keys, slots, accept) {
+  if (!Array.isArray(keys) || !Array.isArray(slots)) return null
+  var match = typeof accept === "function" ? accept : null
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i]
+    for (var j = 0; j < slots.length; j++) {
+      var slot = slots[j]
+      if (slot && slot.widgetKey === key && isDrawnSlot(slot) && (!match || match(slot))) return slot
+    }
+  }
+  return null
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
+    firstDrawnSlotInSection: firstDrawnSlotInSection,
     centerBesideRight: centerBesideRight,
     notchSpan: notchSpan,
     notchFit: notchFit,

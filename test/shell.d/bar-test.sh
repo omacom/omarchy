@@ -26,6 +26,19 @@ assertEqual(bar.pickDrawnSlot([undrawn]), undrawn, 'bar falls back to an undrawn
 assertEqual(bar.pickDrawnSlot([]), null, 'bar reports no slot when there are none')
 assertEqual(bar.pickDrawnSlot(null), null, 'bar tolerates a missing slot list')
 
+// The leading edge margin forwards blind corner clicks to the first drawn
+// widget in the left section, following layout order rather than registration order.
+const leadingMenuSlot = { widgetKey: 'k-menu', moduleName: 'omarchy.menu', visible: true, width: 28, height: 28 }
+const leadingSpacerSlot = { widgetKey: 'k-spacer', moduleName: 'omarchy.spacer', visible: true, width: 12, height: 28 }
+const leadingWsSlot = { widgetKey: 'k-ws', moduleName: 'omarchy.workspaces', visible: true, width: 80, height: 28 }
+const leadingHiddenSlot = { widgetKey: 'k-menu', moduleName: 'omarchy.menu', visible: false, width: 28, height: 28 }
+assertEqual(bar.firstDrawnSlotInSection(['k-menu', 'k-ws'], [leadingWsSlot, leadingMenuSlot]), leadingMenuSlot, 'leading edge picks the first drawn slot in layout order')
+assertEqual(bar.firstDrawnSlotInSection(['k-menu', 'k-ws'], [leadingHiddenSlot, leadingWsSlot]), leadingWsSlot, 'leading edge skips an undrawn first slot')
+assertEqual(bar.firstDrawnSlotInSection(['k-spacer', 'k-menu'], [leadingSpacerSlot, leadingMenuSlot], slot => slot.moduleName !== 'omarchy.spacer'), leadingMenuSlot, 'leading edge skips drawn non-clickable slots like spacers')
+assertEqual(bar.firstDrawnSlotInSection(['k-menu'], [leadingHiddenSlot]), null, 'leading edge returns null when no left slot is drawn')
+assertEqual(bar.firstDrawnSlotInSection([], [leadingMenuSlot]), null, 'leading edge returns null for an empty section')
+assertEqual(bar.firstDrawnSlotInSection(null, null), null, 'leading edge tolerates missing inputs')
+
 // A described cutoutWidth, or a calibrated [bar] notch-width, splits the center
 // sections around the notch instead of moving them beside the right one.
 const mode = (width, height) => ({ width, height })
