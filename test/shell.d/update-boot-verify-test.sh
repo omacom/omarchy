@@ -120,7 +120,11 @@ pass "the snapshot guard covers the managed Limine fallback after promotion"
 cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-sync" <<'STUB'
 #!/bin/bash
 printf 'boot-sync:%s\n' "$*" >>"$SUDO_TEST_LOG"
-if [[ ${SUDO_TEST_BOOT_SYNC_FAIL:-0} == "1" ]]; then
+if [[ ${SUDO_TEST_BOOT_SYNC_FAIL:-0} == "unpublished" ]]; then
+  [[ $1 == "sync" ]] || grep -qx 'boot-sync:sync' "$SUDO_TEST_LOG"
+  exit $?
+fi
+if [[ ${SUDO_TEST_BOOT_SYNC_FAIL:-0} == "1" && $1 == "verify" ]]; then
   echo "The boot image for linux-omarchy is 7.3.10, but 7.4.0 is installed" >&2
   exit 1
 fi
@@ -157,6 +161,10 @@ for active in limine systemd-boot; do
   recovery=$(at 'sudo omarchy-boot-rebuild --recover-limine' || true) verify=$(at 'sudo omarchy-boot-sync verify')
   [[ -n $recovery && -n $verify ]] && (( recovery < verify )) ||
     fail "$active active: Limine recovery precedes systemd-boot verification" "$(cat "$SUDO_TEST_LOG")"
+  SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot' unpublished
+  (( status == 0 )) && reboot_offered &&
+    [[ $(grep '^boot-sync:' "$SUDO_TEST_LOG") == $'boot-sync:verify\nboot-sync:sync\nboot-sync:verify' ]] ||
+    fail "$active active: republish an interrupted import and verify again" "$(cat "$SUDO_TEST_LOG")"
   TEST_RECOVERY_STATUS=1 SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot'
   (( status == 1 )) && ! reboot_offered || fail "$active active: failed Limine recovery blocks reboot" "$(cat "$tmp/err")"
   SUDO_TEST_BOOT_ACTIVE=$active run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 1

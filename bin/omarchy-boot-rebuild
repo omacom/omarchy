@@ -186,7 +186,7 @@ recover_dkms() {
 recover_limine() (
   local modules package kver fstype db_before entries kernel stale=0
   local -a packages=() unindexed=() expected=() required=()
-  local boot_guid="" backends
+  local boot_guid="" backends pkgbase trial_only=0
   with_rebuild_lock
   db_before=$(pacman_db_stamp)
   limine_package_state_matches "$db_before"
@@ -235,12 +235,30 @@ recover_limine() (
       stale=1
     fi
   done
+  backends=$(omarchy-boot-backend --managed)
   if [[ ! -e $LIMINE_RECOVERY_MARKER ]] && ((${#unindexed[@]} == 0 && !stale)); then
-    return 0
+    # Pacman can also stop between hooks. The trial store uses pkgbase, not
+    # the package name in the Limine menu. Full verification still runs next.
+    if grep -qx systemd-boot <<<"$backends"; then
+      while read -r pkgbase kver; do
+        if ! grep -Fqx -- "KVER=$kver" "$STORE/current/$pkgbase/manifest" 2>/dev/null; then
+          trial_only=1
+          break
+        fi
+      done < <(installed_kernels)
+    fi
+    ((trial_only)) || return 0
   fi
   if ! fstype=$(findmnt -nro FSTYPE --target /) || [[ -z $fstype || $fstype == "overlay" ]]; then
     echo "Cannot repair Limine boot images outside the live system." >&2
     return 1
+  fi
+
+  limine_package_state_matches "$db_before"
+  if ((trial_only)); then
+    rebuild_systemd_boot_locked
+    limine_package_state_matches "$db_before"
+    return 0
   fi
 
   mkdir -p "$STORE"
@@ -274,7 +292,6 @@ recover_limine() (
 
   # The same interruption can skip the systemd-boot trial hook. Keep the
   # marker until both loaders have the new kernel, even on a promoted trial.
-  backends=$(omarchy-boot-backend --managed)
   if grep -qx systemd-boot <<<"$backends"; then
     rebuild_systemd_boot_locked
     limine_package_state_matches "$db_before"

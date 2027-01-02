@@ -366,3 +366,16 @@ fi
 rebuild --recover-limine && grep -qx sync "$test_tmp/calls" && [[ ! -e $test_tmp/store/limine-recovery-pending ]] ||
   fail "trial recovery republishes the systemd-boot images before clearing the marker" "$(cat "$test_tmp/calls")"
 pass "recovery covers the selected fallback and the managed systemd-boot trial"
+
+# Pacman can stop between the two hooks, leaving only the trial image stale.
+mkdir -p "$test_tmp/store/current"/{linux-omarchy,different-pkgbase}
+echo KVER=7.2.1 >"$test_tmp/store/current/linux-omarchy/manifest"
+echo KVER=6.12.8 >"$test_tmp/store/current/different-pkgbase/manifest"
+if (export FAIL_SYNC_STEP=sync; rebuild --recover-limine) || [[ -e $test_tmp/store/limine-recovery-pending ]]; then
+  fail "failed trial publication does not mark Limine for a rebuild"
+fi
+rebuild --recover-limine && grep -qx sync "$test_tmp/calls" && ! grep -q limine-mkinitcpio "$test_tmp/calls" ||
+  fail "a stale trial alone rebuilds systemd-boot without touching healthy Limine images" "$(cat "$test_tmp/calls")"
+echo KVER=6.12.9 >"$test_tmp/store/current/different-pkgbase/manifest"
+rebuild --recover-limine && [[ ! -s $test_tmp/calls ]] || fail "healthy dual loaders skip both rebuilds"
+pass "trial recovery catches an interruption between boot hooks"

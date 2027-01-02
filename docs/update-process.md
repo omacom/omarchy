@@ -171,7 +171,7 @@ Important behavior:
   sudo. The updater refreshes authorization before recovery or verification.
   When no platform handler owns verification and Limine is managed, it runs `sudo omarchy-boot-rebuild --recover-limine`.
   A pending retry marker, missing module indexes, a missing menu, stale kernel entries or missing boot images trigger recovery. It retries DKMS builds, repairs the indexes and rebuilds the images, including configured fallback entries and managed systemd-boot trial images.
-  A failed driver build keeps the retry marker even after image repair.
+  If only the systemd-boot trial image is missing or stale, the updater rebuilds it without changing the healthy Limine images. If trial verification fails after import, the updater retries publication once and verifies again. A failed driver build keeps the retry marker even after image repair.
 - The helper resolves the [lifecycle dispatch](lifecycle-dispatch.md)
   operation `update-verify` as the user. It runs the entrypoint under sudo when present.
   Otherwise, it runs `sudo omarchy-boot-sync verify` for managed systemd-boot images. A machine that predates its platform's boot package receives a

@@ -62,7 +62,11 @@ else
   if ((recover_limine)); then
     sudo omarchy-boot-rebuild --recover-limine
   fi
-  if ((verify_systemd_boot)); then
+  if ((verify_systemd_boot)) && ! sudo omarchy-boot-sync verify; then
+    # An interrupted trial hook may have imported the right kernel without
+    # publishing it. Retry publication once, then require full verification.
+    ((recover_limine)) || exit 1
+    sudo omarchy-boot-sync sync
     sudo omarchy-boot-sync verify
   fi
 fi
