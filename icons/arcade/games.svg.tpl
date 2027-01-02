@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" shape-rendering="crispEdges">
-  <title>Game Vibes</title>
+  <title>Games</title>
   <desc>A game cartridge in pixels: a dark shell with a grip ridge, a label in the main color showing an invader, and a connector edge with contacts.</desc>
   <!-- A 16 by 16 grid of 28 unit pixels. Each color is one path of rectangles,
        with a hairline stroke of its own so no seam shows between neighbors. -->

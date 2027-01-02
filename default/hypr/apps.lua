@@ -7,7 +7,6 @@ local modules = {
   "browser",
   "captive-portal",
   "davinci-resolve",
-  "game-vibes",
   "games",
   "geforce",
   "hermes",

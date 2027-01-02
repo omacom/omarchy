@@ -118,7 +118,7 @@ per local coding model added.
   A section with a balance shows the balance alone, without the spend.
 - **Vibe Studios** — a new theme or game, side by side, through
   `omarchy studio`.
-  Themes open in Theme Studio and games in Game Vibes Studio, for the agents those run.
+  Themes open in Theme Studio and games in Games, for the agents those run.
 - **Adding a subscription** — the + in the hero's corner swaps the page for
   three blocks: _Use a subscription_ (Claude, Codex, Grok, Gemini,
   signed in through Antigravity, Muse, Cursor, Copilot, and More: the

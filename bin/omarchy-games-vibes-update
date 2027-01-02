@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Update the Game Vibes games installed from git repositories
+# omarchy:summary=Update the web games installed from git repositories
 
 # Only the games that came from a clone. A symlinked game is someone's working
 # copy, and a game made here has no repository to pull from.

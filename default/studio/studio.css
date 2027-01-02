@@ -85,42 +85,31 @@ button { cursor: pointer; background: none; border: none; }
   --face: var(--surface-hi); --hi: var(--border-hi); --lip: var(--shadow);
   color: var(--foreground);
 }
-.key, .kbd, .quick-prompt, .seg button.active, .msg-reloaded button {
+.key, .quick-prompt, .seg button.active {
   background: var(--face); border-radius: 2px;
   box-shadow: inset 0 1px 0 var(--hi), 0 2px 0 var(--lip);
 }
-.key, .quick-prompt, .msg-reloaded button {
+.key, .quick-prompt {
   transition: transform 60ms, box-shadow 60ms, filter 60ms, color 60ms;
 }
-.key:hover:not(:disabled), .quick-prompt:hover, .msg-reloaded button:hover {
+.key:hover:not(:disabled), .quick-prompt:hover {
   transform: translateY(1px); box-shadow: inset 0 1px 0 var(--hi), 0 1px 0 var(--lip);
   filter: brightness(1.08);
 }
-.key:active:not(:disabled), .quick-prompt:active, .msg-reloaded button:active {
+.key:active:not(:disabled), .quick-prompt:active {
   transform: translateY(2px); box-shadow: inset 0 1px 0 var(--hi), 0 0 0 var(--lip);
 }
 .key:disabled { opacity: 0.4; cursor: default; }
 .key:not(.candy):hover:not(:disabled), .quick-prompt:hover { color: var(--ink); }
 
 /* Candy keys take their hue from --k, like the cracktro's deck */
-.candy, .kbd, .seg button.active, .msg-reloaded button {
+.candy, .seg button.active {
   --face: color-mix(in srgb, var(--k, var(--accent)) var(--candy), white);
   --hi: color-mix(in srgb, var(--k, var(--accent)) 28%, white);
   --lip: color-mix(in srgb, var(--k, var(--accent)) 45%, black);
   color: color-mix(in srgb, var(--k, var(--accent)) 14%, black);
   font-weight: 800;
 }
-.k-red, .kbd.red { --k: var(--red); }
-.k-green { --k: var(--green); }
-.k-yellow { --k: var(--yellow); }
-.k-cyan { --k: var(--cyan); }
-.k-magenta { --k: var(--magenta); }
-
-.kbd {
-  display: inline-block; min-width: 18px; padding: 0 5px; text-align: center;
-  font-size: 10.5px; line-height: 16px; margin-bottom: 2px;
-}
-
 /* ---- Top bar ---------------------------------------------------------- */
 #topbar {
   height: 46px; flex-shrink: 0; position: relative; z-index: 5;
@@ -143,27 +132,8 @@ button { cursor: pointer; background: none; border: none; }
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
   padding: 4px 9px; font-size: 12px; white-space: nowrap;
 }
-.bar-btn .kbd { margin-bottom: 0; box-shadow: inset 0 1px 0 var(--hi), 0 1px 0 var(--lip); }
 .bar-btn.quit { color: var(--bad); }
 
-.game-id {
-  display: flex; align-items: center; gap: 10px; min-width: 0; margin-left: 4px;
-  padding: 2px 6px 2px 2px; border-radius: 2px; cursor: pointer; transition: background 80ms;
-}
-.game-id:hover { background: var(--surface-hi); }
-.game-id .caret { color: var(--dim); font-size: 10px; flex-shrink: 0; }
-/* Carousel tile: dark inner ring, hue-cycling frame, hard pixel shadow */
-#bar-icon {
-  width: 32px; height: 32px; flex-shrink: 0; padding: 1px; image-rendering: pixelated;
-  background: var(--surface-deep); border: 2px solid var(--accent);
-  box-shadow: 2px 2px 0 var(--shadow);
-  animation: hue-frame 7s linear infinite;
-}
-.game-id .title {
-  color: var(--ink); font-size: 14px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
-  text-shadow: 2px 2px 0 var(--title-shadow);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2px;
-}
 .dot { width: 7px; height: 7px; background: var(--green); display: inline-block; flex-shrink: 0; }
 .dot.pulse { box-shadow: 0 0 8px var(--green); }
 .dot.busy { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: blink 1s steps(2, jump-none) infinite; }
@@ -201,9 +171,6 @@ button { cursor: pointer; background: none; border: none; }
 }
 .new-card .insert.warn { color: var(--warn); animation: none; }
 .new-card p { color: var(--foreground); font-size: 12.5px; margin-bottom: 18px; }
-.blank-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.blank-actions .candy { padding: 6px 14px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
-.blank-actions .key:not(.candy) { padding: 6px 12px; font-size: 12px; }
 .idea-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 10px; }
 .idea-chip { padding: 8px 10px; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
 .idea-chip::before { content: "▸ "; }
@@ -212,7 +179,7 @@ button { cursor: pointer; background: none; border: none; }
 .idea-chip:nth-child(4n+3) { --k: var(--magenta); }
 .idea-chip:nth-child(4n+4) { --k: var(--green); }
 
-/* Hot-reload pill and error bar over the stage */
+/* Hot-reload pill over the stage */
 #stage-toast, .msg-reloaded {
   background: color-mix(in srgb, var(--green) 13%, var(--surface));
   border: 1px solid var(--phosphor); color: var(--phosphor);
@@ -225,17 +192,6 @@ button { cursor: pointer; background: none; border: none; }
   opacity: 0; transform: translateY(8px); transition: opacity 120ms, transform 120ms steps(4);
 }
 #stage-toast.show { opacity: 1; transform: translateY(0); }
-
-#error-banner {
-  position: absolute; bottom: 14px; left: 14px; right: 14px; max-width: 680px;
-  background: color-mix(in srgb, var(--red) 10%, var(--surface));
-  border: 2px solid var(--red); box-shadow: 3px 3px 0 var(--shadow);
-  padding: 7px 10px 9px; font-size: 12px;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-}
-#error-banner .err-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bad); min-width: 0; }
-#error-banner .err-actions { display: flex; gap: 8px; flex-shrink: 0; }
-.fix-btn { padding: 3px 10px; font-size: 11.5px; white-space: nowrap; }
 
 /* ---- Splitter --------------------------------------------------------- */
 #splitter {
@@ -437,7 +393,6 @@ option:checked { color: var(--accent); }
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 4px 6px 6px 10px; margin-right: 2px;
 }
-.msg-reloaded button { --k: var(--green); padding: 1px 8px; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; flex-shrink: 0; }
 
 /* Composer: flat and razor-sharp, with one fat arcade button */
 #composer {
@@ -504,7 +459,6 @@ option:checked { color: var(--accent); }
 }
 @media (max-width: 1099px) {
   .bar-group { gap: 6px; }
-  .game-id .title { font-size: 13px; letter-spacing: 0.1em; }
 }
 /* Narrow and half-screen tiles: game on top, Vibe deck below */
 @media (max-width: 959px) {
@@ -530,7 +484,7 @@ option:checked { color: var(--accent); }
   .msg-trace-body, .msg-trace.running .msg-trace-body { max-height: 28vh; }
 }
 @media (max-width: 679px) {
-  .bar-mid > .kbd, .bar-btn .kbd, .composer-foot .hint { display: none; }
+  .composer-foot .hint { display: none; }
 }
 @media (max-height: 620px) {
   .composer-foot { display: none; }

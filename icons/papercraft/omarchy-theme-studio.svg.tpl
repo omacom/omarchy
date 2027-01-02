@@ -7,7 +7,7 @@
       <stop offset="1" stop-color="{{ icon_main_end }}"/>
     </linearGradient>
   </defs>
-  <!-- The board, with its thumb hole cut out; one hard shadow, as Game Vibes' shell. -->
+  <!-- The board, with its thumb hole cut out; one hard shadow, as Games' shell. -->
   <path d="M248 62C128 62 38 146 38 260C38 374 126 458 240 458C284 458 304 432 298 400C292 366 312 342 350 342H396C446 342 474 310 474 258C474 146 374 62 248 62ZM216 334A34 34 0 1 1 216 402A34 34 0 1 1 216 334Z" fill-rule="evenodd" fill="{{ icon_shadow }}" transform="translate(0 8)"/>
   <path d="M248 62C128 62 38 146 38 260C38 374 126 458 240 458C284 458 304 432 298 400C292 366 312 342 350 342H396C446 342 474 310 474 258C474 146 374 62 248 62ZM216 334A34 34 0 1 1 216 402A34 34 0 1 1 216 334Z" fill-rule="evenodd" fill="{{ icon_body }}" stroke="{{ icon_edge }}" stroke-width="3"/>
   <!-- Dabs of paint. -->
