@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 
 # Owns org.freedesktop.ScreenSaver for the idle service, which runs it as a
-# child and reads one JSON line per change in the outstanding inhibits.
+# child and reads one JSON line per change in the outstanding inhibits, and one
+# each time the machine is about to sleep.
 # Browsers and players request idle inhibition over this D-Bus name
 # (xdg-desktop-portal-gtk forwards the Inhibit portal here too), and QML has
 # no way to export a D-Bus object of its own.
@@ -59,8 +60,7 @@ name_owned = False
 main_loop = None
 
 
-def publish():
-  payload = {"inhibitors": [{"app": i["app"], "reason": i["reason"]} for i in inhibitors.values()]}
+def send(payload):
   try:
     print(json.dumps(payload), flush=True)
   except BrokenPipeError:
@@ -71,6 +71,10 @@ def publish():
       main_loop.quit()
     return False
   return True
+
+
+def publish():
+  return send({"inhibitors": [{"app": i["app"], "reason": i["reason"]} for i in inhibitors.values()]})
 
 
 def allocate_cookie():
@@ -147,6 +151,13 @@ def on_name_lost(connection, name):
       publish()
 
 
+# logind announces every sleep, whoever asked for it: true before, false after.
+def on_prepare_for_sleep(connection, sender, path, interface, signal_name, params):
+  (sleeping,) = params.unpack()
+  if sleeping:
+    send({"sleeping": True})
+
+
 # The shell holds this pipe open for as long as it runs, so its closing means
 # the shell is gone, however it went.
 def on_stdin(fd, condition, loop):
@@ -166,6 +177,22 @@ def main():
 
   loop = GLib.MainLoop()
   main_loop = loop
+
+  # Inhibits work without the system bus, so losing it must not end the helper.
+  try:
+    system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    system_bus.set_exit_on_close(False)
+    system_bus.signal_subscribe(
+      "org.freedesktop.login1",
+      "org.freedesktop.login1.Manager",
+      "PrepareForSleep",
+      "/org/freedesktop/login1",
+      None,
+      Gio.DBusSignalFlags.NONE,
+      on_prepare_for_sleep,
+    )
+  except GLib.Error:
+    pass
 
   for path in PATHS:
     connection.register_object(path, INTERFACE, on_method_call)

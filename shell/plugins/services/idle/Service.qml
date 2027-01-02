@@ -21,12 +21,16 @@ Item {
     ? shell.shellConfig.idle : (shell && shell.idleConfig ? shell.idleConfig : ({}))
   readonly property int screensaverTimeoutSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
   readonly property int lockTimeoutSeconds: secondsFromConfig(idleConfig.lock, defaultLockSeconds)
+  // Off unless set: suspending is a power decision, and some machines don't wake reliably.
+  readonly property int suspendTimeoutSeconds: secondsFromConfig(idleConfig.suspend, 0)
   readonly property bool screensaverEnabled: screensaverTimeoutSeconds > 0
   readonly property bool lockEnabled: lockTimeoutSeconds > 0
-  readonly property bool idleTimersEnabled: screensaverEnabled || lockEnabled
-  readonly property int firstIdleTimeoutSeconds: IdleModel.firstIdleTimeout(screensaverTimeoutSeconds, lockTimeoutSeconds)
+  readonly property bool suspendEnabled: suspendTimeoutSeconds > 0
+  readonly property bool idleTimersEnabled: screensaverEnabled || lockEnabled || suspendEnabled
+  readonly property int firstIdleTimeoutSeconds: IdleModel.firstIdleTimeout(screensaverTimeoutSeconds, lockTimeoutSeconds, suspendTimeoutSeconds)
   readonly property int screensaverDelaySeconds: IdleModel.delayAfterFirstIdle(screensaverTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property int lockDelaySeconds: IdleModel.delayAfterFirstIdle(lockTimeoutSeconds, firstIdleTimeoutSeconds)
+  readonly property int suspendDelaySeconds: IdleModel.delayAfterFirstIdle(suspendTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property bool idleEnabled: stayAwakeStateLoaded && !stayAwake && !appInhibited
 
   // A retimed IdleMonitor can reuse its notification's address and never rebind isIdle; pulsing it off sends the pointer through null.
@@ -57,6 +61,7 @@ Item {
   // stay-awake without writing the user's stay-awake toggle.
   property var appInhibitors: []
   readonly property bool appInhibited: appInhibitors.length > 0
+  readonly property bool sessionLocked: !!(shell && shell.sessionLocked)
 
   function secondsFromConfig(value, fallback) {
     return IdleModel.secondsFromConfig(value, fallback)
@@ -116,7 +121,7 @@ Item {
       return
     }
 
-    logEvent("idle-cycle-start", "screensaver=" + root.screensaverTimeoutSeconds + " lock=" + root.lockTimeoutSeconds)
+    logEvent("idle-cycle-start", "screensaver=" + root.screensaverTimeoutSeconds + " lock=" + root.lockTimeoutSeconds + " suspend=" + root.suspendTimeoutSeconds)
     root.idledThisCycle = true
     root.screensaverStartedThisCycle = false
 
@@ -137,12 +142,45 @@ Item {
         lockTimer.restart()
       }
     }
+
+    // Locking ends the cycle, and the monitor can stay idle all night without
+    // starting another, so the suspend deadline outlives the cycle that set it.
+    // Only the user coming back (or stay-awake, or an app inhibit) clears it.
+    if (root.suspendEnabled && !suspendTimer.running) {
+      if (root.suspendDelaySeconds === 0) suspendSystem("suspend-timeout-immediate")
+      else {
+        suspendTimer.interval = root.suspendDelaySeconds * 1000
+        suspendTimer.restart()
+      }
+    }
+  }
+
+  function suspendSystem(reason) {
+    logEvent("suspend-system", reason || "requested")
+    runProcess(suspendProcess, "suspend", "systemctl suspend")
+
+    // Qt timers don't count time asleep, so a machine that wakes without the
+    // user (a stray lid event, a wake alarm) sleeps again after a full timeout.
+    suspendTimer.interval = root.suspendTimeoutSeconds * 1000
+    suspendTimer.restart()
+  }
+
+  // Qt timers stand still while the machine sleeps, so a countdown it slept
+  // through (a closed lid, the menu) would resume where it left off and put the
+  // machine back to sleep soon after it wakes. Neither opening the lid nor a
+  // fingerprint unlock is input that would clear it.
+  function restartSuspendCountdown(reason) {
+    if (!suspendTimer.running) return
+    logEvent("suspend-countdown-restart", reason)
+    suspendTimer.interval = root.suspendTimeoutSeconds * 1000
+    suspendTimer.restart()
   }
 
   function cancelIdleCycle(reason) {
     logEvent("idle-cycle-cancel", reason || "requested")
     screensaverTimer.stop()
     lockTimer.stop()
+    suspendTimer.stop()
     screensaverLaunchGraceTimer.stop()
 
     if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
@@ -165,8 +203,6 @@ Item {
   }
 
   function handleActiveSignal() {
-    if (!root.idledThisCycle) return
-
     // Starting the screensaver can make the compositor report activity, so the
     // launch grace ignores it.
     if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running) {
@@ -174,7 +210,9 @@ Item {
       return
     }
 
-    userReturned()
+    if (root.idledThisCycle) userReturned()
+    // The cycle ended at the lock, but the user is back at the lock screen.
+    else if (suspendTimer.running) cancelIdleCycle("activity")
   }
 
   function userReturned() {
@@ -210,17 +248,21 @@ Item {
       screensaverStarted: root.screensaverStartedThisCycle,
       screensaver: root.screensaverTimeoutSeconds,
       lock: root.lockTimeoutSeconds,
+      suspend: root.suspendTimeoutSeconds,
       screensaverDelay: root.screensaverDelaySeconds,
       lockDelay: root.lockDelaySeconds,
+      suspendDelay: root.suspendDelaySeconds,
       timers: {
         idleMonitorRearm: idleMonitorRearmTimer.running,
         screensaver: screensaverTimer.running,
         lock: lockTimer.running,
+        suspend: suspendTimer.running,
         screensaverLaunchGrace: screensaverLaunchGraceTimer.running
       },
       processes: {
         screensaver: screensaverProcess.running,
         lock: lockProcess.running,
+        suspend: suspendProcess.running,
         wake: wakeProcess.running
       },
       lastEvent: root.lastEvent,
@@ -269,15 +311,20 @@ Item {
     return applyStayAwake(!value, true, "ipc")
   }
 
-  function applyAppInhibitors(line) {
-    var inhibitors
+  function handleHelperLine(line) {
+    var message
     try {
-      inhibitors = JSON.parse(line).inhibitors
+      message = JSON.parse(line)
     } catch (error) {
       return
     }
-    if (!Array.isArray(inhibitors)) return
+    if (!message) return
 
+    if (message.sleeping) restartSuspendCountdown("sleep")
+    if (Array.isArray(message.inhibitors)) applyAppInhibitors(message.inhibitors)
+  }
+
+  function applyAppInhibitors(inhibitors) {
     logEvent("app-inhibitors", inhibitors.map(function(inhibitor) { return inhibitor.app }).join(", ") || "none")
     root.appInhibitors = inhibitors
   }
@@ -291,6 +338,8 @@ Item {
       Qt.callLater(root.handleIdleChanged)
     }
   }
+
+  onSessionLockedChanged: if (!sessionLocked) restartSuspendCountdown("unlock")
 
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
   onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
@@ -329,6 +378,17 @@ Item {
   }
 
   Timer {
+    id: suspendTimer
+    repeat: false
+    onTriggered: {
+      if (!root.idleEnabled || !root.suspendEnabled) return
+      // A deadline inside the launch grace must not suspend a user who is already back.
+      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
+      else root.suspendSystem("suspend-timeout")
+    }
+  }
+
+  Timer {
     id: screensaverLaunchGraceTimer
     interval: 3000
     repeat: false
@@ -356,6 +416,10 @@ Item {
     }
   }
   Process {
+    id: suspendProcess
+    onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "suspend exitCode=" + exitCode + " status=" + exitStatus) }
+  }
+  Process {
     id: wakeProcess
     onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "wake exitCode=" + exitCode + " status=" + exitStatus) }
   }
@@ -367,7 +431,7 @@ Item {
     stdinEnabled: true
     running: true
     stdout: SplitParser {
-      onRead: function(line) { root.applyAppInhibitors(line) }
+      onRead: function(line) { root.handleHelperLine(line) }
     }
     onExited: function(exitCode, exitStatus) {
       root.logEvent("process-exit", "screensaver-inhibit exitCode=" + exitCode + " status=" + exitStatus)
