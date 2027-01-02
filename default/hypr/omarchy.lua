@@ -11,6 +11,7 @@ if not o.tiny() then
 end
 -- Before any monitor rule, so every one of them passes through it.
 require("default.hypr.wide-gamut")
+require("default.hypr.panel-defaults")
 require("default.hypr.monitors")
 require("default.hypr.monitor-workspaces")
 -- Without the default bindings it still has what the menu bar and scripts call.
