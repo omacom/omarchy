@@ -119,3 +119,16 @@ chmod +x "$mock_bin/xdg-settings" "$mock_bin/xdg-mime"
   fail "default browser skips an xdg-settings answer that is not installed" "$(omarchy-cmd-default-browser)"
 
 pass "default browser checks that fallback answers are installed"
+
+# A hidden user entry masks the system browser even when its command still exists.
+printf '[Default Applications]\nx-scheme-handler/http=removed.desktop;chromium.desktop;\n' >"$XDG_CONFIG_HOME/mimeapps.list"
+printf '[Desktop Entry]\nExec=firefox %%u\nHidden=true\n' >"$XDG_DATA_HOME/applications/removed.desktop"
+printf '[Desktop Entry]\nNoDisplay=true\nExec=chromium %%U\n[Desktop Action New]\nHidden=true\n' >"$XDG_DATA_HOME/applications/chromium.desktop"
+[[ $(omarchy-cmd-default-browser) == "chromium.desktop" ]] ||
+  fail "default browser skips Hidden entries but keeps NoDisplay handlers"
+pass "default browser respects Hidden in the main desktop entry"
+
+printf '[Desktop Entry]\nExec=firefox %%u\nHidden = true\n' >"$XDG_DATA_HOME/applications/removed.desktop"
+[[ $(omarchy-cmd-default-browser) == "chromium.desktop" ]] ||
+  fail "default browser skips Hidden entries with spaces around the equals sign"
+pass "default browser allows spaces around the Hidden key separator"

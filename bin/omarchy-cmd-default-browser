@@ -23,10 +23,14 @@ installed() {
     command=""
     while IFS= read -r line || [[ -n $line ]]; do
       line=${line%$'\r'}
-      if [[ $line == Exec=* ]]; then
+      # Hidden masks this desktop ID, even when it comes after Exec.
+      if [[ $line =~ ^Hidden[[:blank:]]*=[[:blank:]]*true[[:blank:]]*$ ]]; then
+        return 1
+      elif [[ $line == "["* && $line != "[Desktop Entry]"* ]]; then
+        break
+      elif [[ -z $command && $line == Exec=* ]]; then
         command=${line#Exec=}
         command=${command%% *}
-        break
       fi
     done <"$data_dir/applications/$1"
     [[ -n $command ]] && command -v "$command" >/dev/null
