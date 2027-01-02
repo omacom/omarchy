@@ -228,14 +228,18 @@ cat >"$TMPDIR/home/.config/omarchy/shell.json" <<'JSON'
   "version": 1,
   "bar": {
     "layout": {
-      "left": [{ "id": "omarchy.menu" }, { "id": "omarchy.workspaces" }, { "id": "omarchy.active-window" }],
-      "center": [{ "id": "omarchy.clock" }, { "id": "omarchy.weather" }, { "id": "omarchy.system-update" }, { "id": "omarchy.tailscale" }],
+      "left": ["omarchy.menu", { "id": "omarchy.workspaces" }, { "id": "omarchy.active-window" }],
+      "center": [{ "id": "omarchy.clock", "format": "HH:mm" }, { "id": "omarchy.weather" }, { "id": "omarchy.system-update" }, { "id": "omarchy.tailscale" }],
       "right": [{ "id": "omarchy.tray" }, { "id": "omarchy.microphone" }, { "id": "omarchy.bluetooth" }]
     }
   },
   "plugins": []
 }
 JSON
+
+[[ $(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar get omarchy.clock format) == "HH:mm" ]] ||
+  fail "bar get missed the clock format after a shorthand widget"
+pass "bar get reads settings after a shorthand widget"
 
 mkdir -p "$TMPDIR/home/.config/omarchy/plugins/local.demo-bar"
 cat >"$TMPDIR/home/.config/omarchy/plugins/local.demo-bar/manifest.json" <<'JSON'
