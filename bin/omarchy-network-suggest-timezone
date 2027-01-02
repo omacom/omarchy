@@ -29,8 +29,11 @@ if [[ ${1:-} == "switch" ]]; then
   # The notification may have outlived its network or a manual clock change.
   [[ $network == "$2" && $current == "$3" ]] || exit 0
   [[ -f $stamp && $(<"$stamp") == "$current $4" ]] || exit 0
-  if sudo -n /usr/bin/omarchy-apply-timezone "$4"; then
-    rm -f "$stamp"
+  status=0
+  sudo -n /usr/bin/omarchy-apply-timezone "$4" || status=$?
+  # A failed switch can be offered again. Keep any newer suggestion.
+  if [[ -f $stamp && $(<"$stamp") == "$current $4" ]]; then rm -f "$stamp"; fi
+  if (( status == 0 )); then
     omarchy-shell -q omarchy.clock refresh
     omarchy-notification-send -u low "$(omarchy-i18n timezone.changed "$4")"
   else
