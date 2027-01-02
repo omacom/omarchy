@@ -108,12 +108,6 @@
     "action": "omarchy-remove-app Claude omarchy-remove-ai-claude"
   },
   {
-    "key": "remove.dictation.hex",
-    "display": "Dictation — Hex",
-    "when": "omarchy-pkg-present hex-bin",
-    "action": "omarchy-remove-app Hex omarchy-remove-dictation-hex"
-  },
-  {
     "key": "remove.dictation.dictate",
     "display": "Dictation — Omarchy",
     "when": "omarchy-pkg-present omarchy-dictation",
@@ -124,12 +118,6 @@
     "display": "Dictation — Superwhisper",
     "when": "omarchy-pkg-present superwhisper-bin",
     "action": "omarchy-remove-app Superwhisper omarchy-remove-dictation-superwhisper"
-  },
-  {
-    "key": "remove.dictation.voxtype",
-    "display": "Dictation — Voxtype",
-    "when": "omarchy-pkg-present voxtype-bin",
-    "action": "omarchy-remove-app Voxtype omarchy-remove-dictation-voxtype"
   },
   {
     "key": "remove.ai.desktop.grok-bot",
@@ -494,7 +482,7 @@
   {
     "key": "remove.development.ocaml",
     "display": "Development — OCaml",
-    "when": "[[ -d $HOME/.opam || -f /usr/local/bin/opam ]",
+    "when": "[[ -d $HOME/.opam || -f /usr/local/bin/opam ]]",
     "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env ocaml'"
   },
   {

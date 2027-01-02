@@ -63,12 +63,16 @@ python)
   mise uninstall python --all
   mise rm -g python
   ;;
-elixir|phoenix)
+elixir)
   echo -e "Removing Elixir/Erlang...\n"
   mise uninstall elixir --all
   mise uninstall erlang --all
   mise rm -g elixir
   mise rm -g erlang
+  ;;
+phoenix)
+  echo -e "Removing Phoenix...\n"
+  mise x elixir -- mix archive.remove phx_new --force 2>/dev/null || true
   ;;
 zig)
   echo -e "Removing Zig...\n"
