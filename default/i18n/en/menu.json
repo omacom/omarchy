@@ -1294,6 +1294,9 @@
   "install.development.scala": {
     "label": "Scala"
   },
+  "install.development.lean": {
+    "label": "Lean 4"
+  },
   "install.development.javascript.node": {
     "label": "Node.js"
   },
@@ -1649,6 +1652,9 @@
   },
   "remove.development.scala": {
     "label": "Scala"
+  },
+  "remove.development.lean": {
+    "label": "Lean 4"
   },
   "remove.development.javascript.node": {
     "label": "Node.js"
