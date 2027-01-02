@@ -79,8 +79,9 @@ dir=${0%/*}
 n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))
 read -r duration code <<<"$(sed -n "${n}p" "$dir/plan")"
 [[ -n $duration && -n $code ]] || exit 99
-printf '%s\n' "$n" >"$dir/count.tmp"
-mv -f "$dir/count.tmp" "$dir/count"
+# Ctrl-C can miss the retry while mv exits. Overwrite the growing count
+# in place so the poller never sees it truncated between attempts.
+printf '%s\n' "$n" 1<>"$dir/count"
 sleep "$duration"
 exit "$code"
 EOF
