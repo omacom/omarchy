@@ -71,14 +71,14 @@ if [[ -n $gpu_sysfs && ( -r $gpu_sysfs/mem_info_vram_used || ( $gpu_unified == "
   fi
   [[ $vram_used =~ ^[0-9]+$ ]] || vram_used=0
   gpu_used_kib=$(( (vram_used + gtt_used) / 1024 ))
-elif [[ $gpu_vendor == "nvidia" && $gpu_unified == "false" ]] && omarchy-cmd-present nvidia-smi; then
+elif [[ $gpu_vendor == "nvidia" && $gpu_unified == "false" ]]; then
   nv_args=(--query-gpu=memory.used,memory.free --format=csv,noheader,nounits)
-  [[ -n $gpu_nv_id ]] && nv_args+=(-i "$gpu_nv_id")
-  IFS=',' read -r nv_used nv_free < <(nvidia-smi "${nv_args[@]}" 2>/dev/null | head -n 1 || true) || true
-  if [[ -n ${nv_free:-} ]]; then
-    gpu_used_kib=$(( ${nv_used// /} * 1024 ))
-    gpu_free_kib=$(( ${nv_free// /} * 1024 ))
-  fi
+  [[ -z $gpu_nv_id ]] || nv_args+=(-i "$gpu_nv_id")
+  IFS=', ' read -r nv_used nv_free < <(nvidia-smi "${nv_args[@]}" 2>/dev/null) || true
+  # Either field can be N/A. Keep a usable reading without treating missing usage as zero.
+  gpu_used_kib=""
+  [[ $nv_used =~ ^[0-9]+$ ]] && gpu_used_kib=$((10#$nv_used * 1024))
+  [[ $nv_free =~ ^[0-9]+$ ]] && gpu_free_kib=$((10#$nv_free * 1024))
 fi
 
 IFS='|' read -r models_kib models_note < <(
@@ -96,8 +96,7 @@ IFS='|' read -r models_kib models_note < <(
 # Classify processes into Apps (launched app scopes), Shell (compositor, desktop shell, portals, session services),
 # and System (/system.slice, /init.scope) using systemd cgroups, summing RssAnon per process name.
 # Read each status file with getline so a process exiting mid-scan is skipped rather than aborting awk.
-apps_kib=0 apps_top="" shell_kib=0 shell_top="" sys_kib=0 sys_top=""
-IFS='|' read -r apps_kib apps_top shell_kib shell_top sys_kib sys_top < <(
+mapfile -t buckets < <(
   LC_ALL=C awk -v proc_root="$proc_root" '
     function fmt_top(arr,    out, i, best_n, best_v, n, s) {
       out = ""
@@ -113,6 +112,8 @@ IFS='|' read -r apps_kib apps_top shell_kib shell_top sys_kib sys_top < <(
         out = (out ? out ", " : "") best_n " " s
         delete arr[best_n]
       }
+      # Decode procfs backslash pairs after grouping. Keep escaped newlines on one line.
+      gsub(/\\\\/, "\\", out)
       return out
     }
     BEGIN {
@@ -120,7 +121,7 @@ IFS='|' read -r apps_kib apps_top shell_kib shell_top sys_kib sys_top < <(
         status_path = ARGV[i]
         name = ""; anon = 0
         while ((getline line < status_path) > 0) {
-          if (line ~ /^Name:/) { split(line, f); name = f[2] }
+          if (line ~ /^Name:/) { sub(/^Name:\t/, "", line); name = line }
           else if (line ~ /^RssAnon:/) { split(line, f); anon = f[2] + 0 }
         }
         close(status_path)
@@ -140,21 +141,19 @@ IFS='|' read -r apps_kib apps_top shell_kib shell_top sys_kib sys_top < <(
         else if (bucket == "shell") { shell_total += anon; shell_sum[name] += anon }
         else { sys_total += anon; sys_sum[name] += anon }
       }
-      printf "%d|%s|%d|%s|%d|%s\n", apps_total + 0, fmt_top(app_sum), shell_total + 0, fmt_top(shell_sum), sys_total + 0, fmt_top(sys_sum)
+      printf "%d\n%s\n%d\n%s\n%d\n%s\n", apps_total + 0, fmt_top(app_sum), shell_total + 0, fmt_top(shell_sum), sys_total + 0, fmt_top(sys_sum)
       exit
     }
   ' "$proc_root"/[0-9]*/status 2>/dev/null || true
-) || true
+)
 
-LC_ALL=C awk \
+# Pass names literally. awk -v expands backslash escapes in its arguments.
+apps_top="${buckets[1]:-}" shell_top="${buckets[3]:-}" sys_top="${buckets[5]:-}" LC_ALL=C awk \
   -v zoneinfo="$zoneinfo" \
   -v page_kib="$page_kib" \
-  -v apps_kib="$apps_kib" \
-  -v apps_top="$apps_top" \
-  -v shell_kib="$shell_kib" \
-  -v shell_top="$shell_top" \
-  -v sys_kib="$sys_kib" \
-  -v sys_top="$sys_top" \
+  -v apps_kib="${buckets[0]:-0}" \
+  -v shell_kib="${buckets[2]:-0}" \
+  -v sys_kib="${buckets[4]:-0}" \
   -v scale="$watermark_scale" \
   -v gpu_vendor="$gpu_vendor" \
   -v gpu_unified="$gpu_unified" \
@@ -189,6 +188,9 @@ LC_ALL=C awk \
     printf "%-22s %8s%s\n", label, val, (note != "" ? "   " note : "")
   }
   BEGIN {
+    apps_top = ENVIRON["apps_top"]
+    shell_top = ENVIRON["shell_top"]
+    sys_top = ENVIRON["sys_top"]
     # Per-CPU free page lists (pagesets) are free RAM not counted in MemFree or MemAvailable.
     in_pcp = 0; pcp_pages = 0
     while ((getline zline < zoneinfo) > 0) {
@@ -249,9 +251,15 @@ LC_ALL=C awk \
     show_uma = (uma_free > 0 && gib(uma_free) != "0.0 GiB")
 
     if (gpu_vendor != "" && gpu_unified == "false") {
-      gpu_free = (gpu_free_override != "") ? gpu_free_override + 0 : (gpu_cap > gpu_used ? gpu_cap - gpu_used : 0)
-      avail_models = gpu_free
-      note = sprintf("VRAM (%s - %s used; %s RAM available)", gib(gpu_cap), gib(gpu_used), gib(ram_avail))
+      if (gpu_used == "" && gpu_free_override == "") {
+        unknown_vram = 1
+        note = sprintf("VRAM usage unavailable (%s RAM available)", gib(ram_avail))
+      } else {
+        gpu_free = (gpu_free_override != "") ? gpu_free_override + 0 : (gpu_cap > gpu_used ? gpu_cap - gpu_used : 0)
+        avail_models = gpu_free
+        usage = (gpu_used == "") ? "" : " - " gib(gpu_used) " used"
+        note = sprintf("VRAM (%s%s; %s RAM available)", gib(gpu_cap), usage, gib(ram_avail))
+      }
     } else if (gpu_vendor != "" && gpu_cap > 0 && (gpu_capped || uma_total > 0)) {
       if (gpu_vendor == "intel") gpu_used = gpu_active
       if (!gpu_capped && gpu_cap < pool_total) gpu_cap = pool_total
@@ -270,7 +278,7 @@ LC_ALL=C awk \
       }
     }
 
-    row("Available for models", gib(avail_models), note)
+    row("Available for models", unknown_vram ? "unknown" : gib(avail_models), note)
     if (models_kib > 0) row("  Running models", gib(models_kib), "(" models_note ")")
     print ""
     row("Used", gib(used), "/ " gib(total))

@@ -70,7 +70,7 @@ fi
 EOF
 cat >"$mock_bin/nvidia-smi" <<'EOF'
 #!/bin/bash
-echo "2048, 22528"
+echo "${MOCK_NV-2048, 22528}"
 EOF
 chmod +x "$mock_bin"/*
 
@@ -182,3 +182,24 @@ printf '%d\n' $((8 * 1024 * 1024 * 1024)) >"$amd_small_sysfs/mem_info_gtt_used"
 out=$(MOCK_PROFILE="{\"gpus\":[{\"vendor\":\"amd\",\"unified\":true,\"memory_gib\":34.0,\"sysfs\":\"$amd_small_sysfs\"}]}" run_mem)
 [[ $out == *"Available for models   22.0 GiB   (GPU cap 34.0 GiB - 12.0 GiB active; 28.0 GiB RAM available)"* ]] || fail "amd empty vram used: $out"
 pass "unified AMD APU validates VRAM and GTT sysfs counters independently"
+
+# Linux task names can contain spaces, punctuation and literal backslashes.
+printf 'Name:\tWeb Content\nRssAnon:\t614400 kB\n' >"$proc_dir/100/status"
+printf 'Name:\tWeb Worker\nRssAnon:\t409600 kB\n' >"$proc_dir/101/status"
+printf 'Name:\tbar|clock\nRssAnon:\t204800 kB\n' >"$proc_dir/102/status"
+printf 'Name:\t bar|clock\nRssAnon:\t102400 kB\n' >"$proc_dir/103/status"
+printf 'Name:\tC:\\\\tools\nRssAnon:\t51200 kB\n' >"$proc_dir/104/status"
+out=$(run_mem)
+[[ $out == *'Web Content 600 MiB, Web Worker 400 MiB'* && $out == *'bar|clock 200 MiB,  bar|clock 100 MiB'* && $out == *'C:\tools 50 MiB'* ]] || fail "process names keep their own memory and bucket" "$out"
+pass "memory report preserves task names across all three buckets"
+
+profile='{"gpus":[{"vendor":"nvidia","unified":false,"memory_gib":24}]}'
+for sample in '2048, N/A' 'N/A, 22528'; do
+  out=$(MOCK_PROFILE=$profile MOCK_NV="$sample" run_mem)
+  [[ $out == *'Available for models   22.0 GiB'* ]] || fail "use the available NVIDIA reading for $sample" "$out"
+done
+for sample in "[N/A], [N/A]" ""; do
+  out=$(MOCK_PROFILE=$profile MOCK_NV="$sample" run_mem)
+  [[ $out == *'Available for models'*unknown* && $out == *'Used '* ]] || fail "unavailable NVIDIA readings keep the RAM report" "$out"
+done
+pass "memory report handles partial and unavailable NVIDIA readings"
