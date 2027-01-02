@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# omarchy:summary=Detect an enabled Apple graphics multiplexer
+# omarchy:hidden=true
+
+acpi_devices=/sys/bus/acpi/devices
+if (( EUID != 0 )); then
+  acpi_devices="${OMARCHY_ACPI_DEVICES:-$acpi_devices}"
+fi
+
+for device in "$acpi_devices"/APP000B:*; do
+  [[ -e $device ]] || continue
+  # ACPI defaults a missing _STA to 15. Bits 0 and 1 mean present and enabled.
+  status=15
+  [[ -r $device/status ]] && status=$(<"$device/status")
+  if [[ $status =~ ^[0-9]+$ ]] && (( (10#$status & 3) == 3 )); then
+    exit 0
+  fi
+done
+
+exit 1

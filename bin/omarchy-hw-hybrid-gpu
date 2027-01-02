@@ -17,7 +17,10 @@ multiple_gpus() {
   ((count >= 2))
 }
 
-if omarchy-cmd-present supergfxctl; then
+# Apple gmux handles switching. Only offer to undo an earlier switch to Integrated.
+if omarchy-hw-apple-gmux; then
+  grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' /etc/supergfxd.conf 2>/dev/null || exit 1
+elif omarchy-cmd-present supergfxctl; then
   # A wedged supergfxd blocks its clients forever, and this gate runs while
   # the menu renders. Bound the query, and treat a daemon that cannot answer
   # like a machine without supergfxctl: count GPUs instead of hiding hardware

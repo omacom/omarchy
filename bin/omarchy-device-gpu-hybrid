@@ -32,7 +32,15 @@ safe_stage_path() {
   [[ $suffix =~ ^[[:alnum:]]{6}$ ]]
 }
 
-if omarchy-cmd-missing supergfxctl; then
+gpu_mode=""
+# Undo an earlier switch on gmux Macs without asking supergfxd to manage the GPU.
+if omarchy-hw-apple-gmux; then
+  if ! grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' /etc/supergfxd.conf 2>/dev/null; then
+    echo "Hybrid GPU switching via supergfxd is not supported on Apple gmux Macs." >&2
+    exit 1
+  fi
+  gpu_mode="Integrated"
+elif omarchy-cmd-missing supergfxctl; then
   echo "Installing supergfxctl..."
   omarchy-pkg-add supergfxctl
 
@@ -52,15 +60,16 @@ CONF
   sudo systemctl enable --now supergfxd
 fi
 
-gpu_mode=""
-for attempt in {1..3}; do
-  if gpu_mode=$(timeout --kill-after=1s 3s supergfxctl -g 2>/dev/null) && [[ -n $gpu_mode ]]; then
-    break
-  fi
+if [[ -z $gpu_mode ]]; then
+  for attempt in {1..3}; do
+    if gpu_mode=$(timeout --kill-after=1s 3s supergfxctl -g 2>/dev/null) && [[ -n $gpu_mode ]]; then
+      break
+    fi
 
-  gpu_mode=""
-  (( attempt < 3 )) && sleep 1
-done
+    gpu_mode=""
+    (( attempt < 3 )) && sleep 1
+  done
+fi
 
 if [[ -z $gpu_mode ]]; then
   echo "supergfxd is not responding. Try again, or check: systemctl status supergfxd" >&2
@@ -71,7 +80,7 @@ case "$gpu_mode" in
 "Integrated")
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n gpu.enableDedicated)"; then
     # Switch to hybrid mode
-    sudo sed -i "s/\"mode\": \".*\"/\"mode\": \"Hybrid\"/" /etc/supergfxd.conf
+    sudo sed -Ei 's/"mode"[[:space:]]*:[[:space:]]*"[^"]*"/"mode": "Hybrid"/' /etc/supergfxd.conf || exit 1
 
     # Let hybrid mode be the default after system sleep
     sudo rm -rf /usr/lib/systemd/system-sleep/force-igpu
